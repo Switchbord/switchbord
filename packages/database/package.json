@@ -1,0 +1,30 @@
+{
+	"name": "@repo/database",
+	"version": "0.0.0",
+	"main": "./index.ts",
+	"types": "./index.ts",
+	"exports": {
+		".": "./index.ts",
+		"./keys": "./keys.ts",
+		"./types": "./types.ts"
+	},
+	"scripts": {
+		"build": "tsc --noEmit --emitDeclarationOnly false",
+		"clean": "git clean -xdf .cache .turbo dist node_modules",
+		"typecheck": "tsc --noEmit --emitDeclarationOnly false"
+	},
+	"dependencies": {
+		"@repo/domain": "workspace:*",
+		"@supabase/supabase-js": "^2.50.5",
+		"@t3-oss/env-nextjs": "^0.13.10",
+		"pg": "^8.16.3",
+		"zod": "^4.3.6"
+	},
+	"devDependencies": {
+		"@repo/typescript-config": "workspace:*",
+		"@types/node": "25.3.5",
+		"@types/pg": "^8.15.6",
+		"dotenv": "^16.5.0",
+		"typescript": "^5.9.3"
+	}
+}

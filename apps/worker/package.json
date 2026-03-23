@@ -1,0 +1,26 @@
+{
+	"name": "worker",
+	"version": "0.0.1",
+	"private": true,
+	"type": "module",
+	"scripts": {
+		"dev": "tsx watch src/worker.ts",
+		"build": "tsup --config tsup.config.ts",
+		"start": "node dist/worker.js",
+		"test": "vitest run",
+		"typecheck": "tsc --noEmit"
+	},
+	"dependencies": {
+		"@repo/database": "workspace:*",
+		"@repo/domain": "workspace:*",
+		"@repo/observability": "workspace:*",
+		"@repo/whatsapp": "workspace:*"
+	},
+	"devDependencies": {
+		"@repo/typescript-config": "workspace:*",
+		"@types/node": "^25.3.5",
+		"tsx": "^4.21.0",
+		"tsup": "^8.5.1",
+		"vitest": "^4.0.18"
+	}
+}

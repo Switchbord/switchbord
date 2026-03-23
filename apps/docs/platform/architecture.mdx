@@ -1,0 +1,47 @@
+---
+title: Platform Architecture
+description: Service boundaries, runtime topology, and deployment model.
+---
+
+# Platform Architecture
+
+We split the system into a frontend/app layer, a provider ingress API, a durable worker/control plane, and Supabase as the common data plane. The fuller architecture narrative is also maintained in the repo-level `docs/PLATFORM_ARCHITECTURE.md`.
+
+## Topology
+
+- **`apps/web`**: marketing site, QR/opt-in flows, gated landing pages.
+- **`apps/app`**: operator inbox, contacts, templates, campaigns, journeys, diagnostics.
+- **`apps/docs`**: Mintlify-based internal documentation.
+- **`apps/api`**: webhook ingestion, compatibility endpoints, health/status surfaces.
+- **`apps/worker`**: queue processing, retries, campaign/journey schedulers, replay tooling.
+- **Supabase**: Postgres/Auth/Storage/Realtime, RLS protections, feature flags.
+
+## Core Runtime Paths
+
+1. **Inbound webhook** – Meta delivers a webhook → `apps/api` verifies + stores the envelope → Supabase event/outbox write → `apps/worker` routes to message, status, template, or journey processors.
+2. **Outbound send** – Operator or automation creates intent → Supabase records send intent → `apps/worker` schedules against throughput/pair limits → Meta response is logged → status webhooks update the ledger.
+3. **Campaigns & journeys** – Audience snapshots, template validation, and scheduler-run automation emit progress to Supabase Broadcast topics for realtime dashboards.
+
+## Data & Security Principles
+
+- Every envelope is immutable; we keep raw body + metadata and retention controls.
+- Delivery history is append-only (`outbound_message_intents`, `message_status_events`), not overwritten.
+- RBAC, feature flags, and provider secrets remain server-only.
+- Private Supabase Broadcast topics power operator realtime feeds; no Postgres Changes for scaling.
+- Audit log every operator action and credential rotation.
+
+## Monitoring + Deployment
+
+- Required health endpoints: `/health`, `/ready`, `/internal/runtime`.
+- Operational endpoints: `/internal/webhooks`, `/internal/webhook-rejections`, `/internal/webhooks/:id/replay`.
+- Deploy frontends/docs to Vercel; API/worker to Railway; rely on Supabase for backend storage.
+- CI must validate builds, migrations, docs, and secret scans as described in [CI/CD](/operations/cicd).
+
+## Current implementation note
+
+The repo already carries the Supabase env contract and schema baseline, but some product surfaces still use the typed mock store by default. That is a runtime mode choice, not a separate architecture.
+
+## Read next
+
+- [Feature Matrix](/platform/feature-matrix)
+- [Operations Runbook](/operations/runbook)

@@ -1,0 +1,31 @@
+{
+	"name": "control-plane",
+	"version": "0.0.1",
+	"private": true,
+	"type": "module",
+	"scripts": {
+		"dev": "tsx watch src/server.ts",
+		"build": "tsup --config tsup.config.ts",
+		"start": "node dist/server.js",
+		"test": "vitest run",
+		"typecheck": "tsc --noEmit"
+	},
+	"dependencies": {
+		"@repo/database": "workspace:*",
+		"@repo/domain": "workspace:*",
+		"@repo/observability": "workspace:*",
+		"@repo/whatsapp": "workspace:*",
+		"fastify": "^4.22.1",
+		"pino": "^8.17.0",
+		"zod": "^4.3.6"
+	},
+	"devDependencies": {
+		"@repo/typescript-config": "workspace:*",
+		"@types/node": "^25.3.5",
+		"@types/supertest": "^6.0.3",
+		"supertest": "^7.0.0",
+		"tsx": "^4.21.0",
+		"tsup": "^8.5.1",
+		"vitest": "^4.0.18"
+	}
+}

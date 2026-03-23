@@ -1,0 +1,37 @@
+import { createEnv } from "@t3-oss/env-nextjs";
+import { z } from "zod";
+
+const defaultSupabaseUrl = "http://127.0.0.1:54321";
+const defaultSupabasePublishableKey = "local-development-publishable-key";
+
+export const keys = () =>
+	createEnv({
+		server: {
+			SUPABASE_SECRET_KEY: z.string().optional(),
+			SUPABASE_SERVICE_ROLE_KEY: z.string().optional(),
+		},
+		client: {
+			NEXT_PUBLIC_SUPABASE_URL: z.string().url().default(defaultSupabaseUrl),
+			NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: z.string().min(1).optional(),
+			NEXT_PUBLIC_SUPABASE_ANON_KEY: z.string().min(1).optional(),
+		},
+		runtimeEnv: {
+			SUPABASE_SECRET_KEY: process.env.SUPABASE_SECRET_KEY,
+			SUPABASE_SERVICE_ROLE_KEY: process.env.SUPABASE_SERVICE_ROLE_KEY,
+			NEXT_PUBLIC_SUPABASE_URL:
+				process.env.NEXT_PUBLIC_SUPABASE_URL ?? defaultSupabaseUrl,
+			NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY:
+				process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY,
+			NEXT_PUBLIC_SUPABASE_ANON_KEY: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
+		},
+	});
+
+export const resolveSupabasePublicKey = (env = keys()): string =>
+	env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ??
+	env.NEXT_PUBLIC_SUPABASE_ANON_KEY ??
+	defaultSupabasePublishableKey;
+
+export const resolveSupabaseServerKey = (env = keys()): string =>
+	env.SUPABASE_SECRET_KEY ??
+	env.SUPABASE_SERVICE_ROLE_KEY ??
+	"local-development-secret-key";

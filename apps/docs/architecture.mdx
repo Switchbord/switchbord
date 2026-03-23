@@ -1,0 +1,48 @@
+---
+title: Architecture
+description: The platform shape and why the control plane is separate from the frontend.
+---
+
+## Topology
+
+The monorepo is split into:
+
+- `apps/app`: operator-facing control surface
+- `apps/web`: public site
+- `apps/api`: provider and internal API surface
+- `apps/docs`: Mintlify docs
+- `apps/storybook`: component development
+
+Shared packages:
+
+- `@repo/domain`
+- `@repo/database`
+- `@repo/whatsapp`
+- `@repo/auth`
+- `@repo/feature-flags`
+- `@repo/design-system`
+
+## Control plane
+
+Meta webhooks are treated as first-class objects.
+
+That means:
+
+- inbound webhooks are durable inputs
+- status updates are part of the canonical message lifecycle
+- provider constraints shape the send scheduler
+- the inbox reads from the same message and conversation model that the API writes
+
+## Data model
+
+The initial typed domain includes:
+
+- conversations
+- contacts
+- messages
+- templates
+- campaigns
+- journeys
+- runtime status
+
+The current implementation can run against a typed mock backing store or the Supabase-backed path, depending on runtime configuration. The contract requirement is that the UI and API surfaces remain stable across both modes.

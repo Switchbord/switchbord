@@ -1,0 +1,79 @@
+---
+title: Feature Matrix
+description: Charles capability map and internal replacement priorities.
+---
+
+# Feature Matrix
+
+This page mirrors the repository feature matrix and serves as the Mintlify-native parity view.
+
+## Public Charles evidence that shapes parity
+
+The public Charles help surface makes several modules non-optional for replacement work:
+
+- the Conversations help collection covers the conversation screen, templates in chat, flow triggering from the feed, service-window behavior, carts, and contact editing
+- the Journeys docs expose legacy trigger APIs and partner-triggered automations
+- the Integrations overview describes webhooks, REST retrieval, exports, and partner sync patterns
+- the Contact update API documents a legacy mutation surface already used by external systems
+
+Those documented surfaces are why this repo treats compatibility, inbox operations, templates, and webhooks as first-wave work rather than later polish.
+
+## Priority summary
+
+### P0 continuity
+
+- webhook ingest, replay, and operational forensics
+- provider dispatch and status reconciliation
+- contacts, subscriber state, and opt-out handling
+- inbox core with service-window awareness
+- provider templates plus shared replies
+- Charles-compatible trigger and contact endpoints
+- runtime diagnostics, audit logs, and queue visibility
+
+### P1 operational parity
+
+- journeys runtime and wait/branch execution
+- campaigns and audience snapshots
+- segments, tags, and customer property writes
+- cart and checkout-link workflows
+- Twenty CRM field mapping and sync health
+- reporting essentials for operators and admins
+
+### P2 expansion
+
+- richer AI assist and FAQ automation
+- experimentation and journey A/B tooling
+- broader channel coverage beyond the WhatsApp-first scope
+
+## Module summary
+
+### Inbox and conversations
+
+- thread list, filters, unread state, assignment, notes, tags
+- service-window gating and template-only warnings
+- shared replies, provider templates, carts, and quick actions
+
+### Compatibility and integrations
+
+- legacy contact update path
+- legacy journey-trigger path
+- partner webhook ingestion such as Emarsys custom events
+- webhook replay and request-level auditability
+
+### Campaigns and journeys
+
+- publishable journey definitions with versioning
+- schedule-safe campaign execution
+- contact/property/tag mutations inside automations
+
+### Governance
+
+- runtime identity via `/health` and `/ready`
+- webhook rejections, queue pressure, replay tools, and build version visibility
+- feature flags and credential/channel administration
+
+## Read next
+
+- [Product Requirements](/platform/prd)
+- [Compatibility Surface](/api-reference/compatibility)
+- [Webhook Model](/operations/webhooks)

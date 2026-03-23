@@ -1,0 +1,73 @@
+{
+  "$schema": "https://mintlify.com/schema.json",
+  "name": "GB WhatsApp Ops",
+  "logo": {
+    "dark": "/logo/dark.svg",
+    "light": "/logo/light.svg"
+  },
+  "favicon": "/favicon.svg",
+  "colors": {
+    "primary": "#0f766e",
+    "light": "#14b8a6",
+    "dark": "#0f766e",
+    "anchors": {
+      "from": "#0f766e",
+      "to": "#14b8a6"
+    }
+  },
+  "topbarLinks": [
+    {
+      "name": "Repository",
+      "url": "https://github.com/mlenarciak/gb-fu-charles"
+    }
+  ],
+  "topbarCtaButton": {
+    "name": "Migration Plan",
+    "url": "/platform/migration"
+  },
+  "tabs": [
+    {
+      "name": "API Reference",
+      "url": "api-reference"
+    }
+  ],
+  "navigation": [
+    {
+      "group": "Get Started",
+      "pages": ["introduction", "quickstart", "environment", "development"]
+    },
+    {
+      "group": "Platform",
+      "pages": [
+        "platform/prd",
+        "platform/architecture",
+        "platform/data-model",
+        "platform/feature-matrix",
+        "like-for-like",
+        "roadmap",
+        "platform/migration"
+      ]
+    },
+    {
+      "group": "Operations",
+      "pages": [
+        "operations/webhooks",
+        "operations/repo-fit",
+        "operations/runbook",
+        "operations/cicd",
+        "operations/adversarial-review"
+      ]
+    },
+    {
+      "group": "API Reference",
+      "pages": [
+        "api-reference/introduction",
+        "api-reference/compatibility",
+        "api-reference/internal-spec"
+      ]
+    }
+  ],
+  "footerSocials": {
+    "github": "https://github.com/mlenarciak/gb-fu-charles"
+  }
+}

@@ -1,0 +1,98 @@
+---
+title: Data Model
+description: Canonical schema shape for inbox, campaigns, journeys, webhooks, and operations.
+---
+
+# Data Model
+
+The detailed typed schema lives in the Supabase migrations and `packages/database/types.ts`. This page summarizes the parts of the model that matter for product and operational reasoning.
+
+## Design rules
+
+- Supabase Postgres is the system of record.
+- Webhooks are stored as first-class operational records.
+- Conversations are derived from durable message history.
+- Outbox jobs are explicit rows, not hidden queue internals.
+- Workspace scoping and RLS are mandatory.
+
+## Core entity groups
+
+### Workspace and access
+
+- `workspaces`
+- `workspace_members`
+
+These tables scope all business data and enforce operator permissions.
+
+### Channel and contact plane
+
+- `channels`
+- `contacts`
+- `tags`
+- `contact_tag_links`
+
+These tables define the WhatsApp number registry, normalized contact identities, subscriber state, and segmentation primitives.
+
+### Inbox and message ledger
+
+- `conversations`
+- `messages`
+- `message_events`
+
+The platform treats message state as an append-only ledger. Conversation rows are convenience projections over that ledger, not the sole source of truth.
+
+### Templates, campaigns, and journeys
+
+- `templates`
+- `campaigns`
+- `campaign_recipients`
+- `journeys`
+
+These tables model outbound programs, provider template state, and automation definitions.
+
+### Webhook and operational plane
+
+- `webhook_events`
+- `outbox_jobs`
+- `audit_logs`
+
+This is the core control plane:
+
+- `webhook_events` stores inbound provider and partner deliveries
+- `outbox_jobs` stores asynchronous follow-up work
+- `audit_logs` stores operator and system actions that need review later
+
+## Webhook-first design
+
+Webhook records carry:
+
+- source and topic
+- verification result
+- dedupe keys
+- processing status
+- attempt counts
+- payload summaries
+
+That gives the platform replay, forensics, and incident recovery without depending on external provider consoles.
+
+## Realtime posture
+
+The schema enables Supabase Realtime on operational tables such as:
+
+- `conversations`
+- `messages`
+- `webhook_events`
+- `outbox_jobs`
+- `campaigns`
+
+The intended use is private, workspace-scoped operator updates, not unrestricted fan-out.
+
+## Current implementation note
+
+The repo currently preserves route and UI contracts with a typed in-memory implementation in `@repo/database` when `WHATSAPP_PLATFORM_DATA_MODE=mock`. That is a delivery choice, not a different schema. The canonical schema still lives in the Supabase migrations and generated types.
+
+## Read next
+
+- [Platform Architecture](/platform/architecture)
+- [Webhook Operations](/operations/webhooks)
+- [Migration Plan](/platform/migration)

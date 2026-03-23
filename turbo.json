@@ -1,0 +1,47 @@
+{
+	"$schema": "https://turborepo.com/schema.json",
+	"globalDependencies": ["**/.env.*local"],
+	"ui": "tui",
+	"envMode": "loose",
+	"tasks": {
+		"build": {
+			"dependsOn": ["^build", "^typecheck", "^test", "typecheck", "test"],
+			"outputs": [
+				".next/**",
+				"!.next/cache/**",
+				"**/generated/**",
+				"storybook-static/**",
+				".react-email/**"
+			]
+		},
+		"docs#build": {
+			"outputs": []
+		},
+		"lint": {
+			"dependsOn": ["^lint"]
+		},
+		"typecheck": {
+			"dependsOn": ["^typecheck"]
+		},
+		"test": {
+			"dependsOn": ["^test"]
+		},
+		"analyze": {
+			"dependsOn": ["^analyze"]
+		},
+		"dev": {
+			"cache": false,
+			"persistent": true
+		},
+		"translate": {
+			"dependsOn": ["^translate"],
+			"cache": false
+		},
+		"clean": {
+			"cache": false
+		},
+		"//#clean": {
+			"cache": false
+		}
+	}
+}

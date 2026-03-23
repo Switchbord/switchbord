@@ -1,0 +1,166 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "GB WhatsApp Ops API",
+    "version": "0.1.0"
+  },
+  "servers": [
+    {
+      "url": "http://localhost:3002"
+    }
+  ],
+  "paths": {
+    "/health": {
+      "get": {
+        "summary": "Health probe with runtime identity",
+        "responses": {
+          "200": {
+            "description": "Service health payload with build version and environment"
+          }
+        }
+      }
+    },
+    "/ready": {
+      "get": {
+        "summary": "Runtime readiness and provider summary",
+        "responses": {
+          "200": {
+            "description": "Runtime status payload"
+          }
+        }
+      }
+    },
+    "/internal/runtime": {
+      "get": {
+        "summary": "Runtime, campaigns, journeys, and provider constraints",
+        "responses": {
+          "200": {
+            "description": "Internal runtime snapshot"
+          }
+        }
+      }
+    },
+    "/internal/conversations": {
+      "get": {
+        "summary": "List conversations from the current backing store",
+        "responses": {
+          "200": {
+            "description": "Conversation list"
+          }
+        }
+      }
+    },
+    "/compat/contact": {
+      "post": {
+        "summary": "Upsert a contact using the Charles-style compatibility contract",
+        "responses": {
+          "200": {
+            "description": "Accepted contact synchronization response"
+          },
+          "400": {
+            "description": "Validation failure"
+          }
+        }
+      }
+    },
+    "/api/v1beta/contact/": {
+      "put": {
+        "summary": "Legacy Charles-compatible contact mutation endpoint",
+        "responses": {
+          "200": {
+            "description": "Legacy success response"
+          },
+          "400": {
+            "description": "Validation failure"
+          }
+        }
+      }
+    },
+    "/compat/journey-trigger/{path}": {
+      "post": {
+        "summary": "Trigger a journey using the compatibility trigger contract",
+        "responses": {
+          "200": {
+            "description": "Accepted compatibility trigger response"
+          },
+          "400": {
+            "description": "Validation failure"
+          }
+        }
+      }
+    },
+    "/webhooks/v0/rest-trigger/organization/{organizationId}/flow/{flowId}/trigger/": {
+      "post": {
+        "summary": "Legacy Charles-compatible journey trigger endpoint",
+        "responses": {
+          "200": {
+            "description": "Legacy success response"
+          },
+          "400": {
+            "description": "Validation failure"
+          }
+        }
+      }
+    },
+    "/webhooks/v0/rest-trigger/organization/{organizationId}/flow/{flowId}/trigger/{triggerId}/": {
+      "post": {
+        "summary": "Legacy Charles-compatible journey trigger endpoint with trigger identifier",
+        "responses": {
+          "200": {
+            "description": "Legacy success response"
+          },
+          "400": {
+            "description": "Validation failure"
+          }
+        }
+      }
+    },
+    "/api/v0/webhooks/incoming/emarsys/custom_external_event": {
+      "post": {
+        "summary": "Legacy Emarsys custom-event webhook compatibility endpoint",
+        "responses": {
+          "200": {
+            "description": "Accepted compatibility webhook response"
+          },
+          "400": {
+            "description": "Validation failure"
+          },
+          "401": {
+            "description": "Secret validation failed"
+          }
+        }
+      }
+    },
+    "/webhooks/whatsapp": {
+      "get": {
+        "summary": "Meta webhook verification",
+        "responses": {
+          "200": {
+            "description": "Verification challenge response"
+          }
+        }
+      },
+      "post": {
+        "summary": "Receive WhatsApp webhook events or local mock send requests",
+        "responses": {
+          "200": {
+            "description": "Accepted payload response"
+          }
+        }
+      }
+    },
+    "/internal/webhook-events/{webhookEventId}/replay": {
+      "post": {
+        "summary": "Replay a previously recorded webhook delivery",
+        "responses": {
+          "202": {
+            "description": "Replay job accepted"
+          },
+          "404": {
+            "description": "Webhook delivery not found"
+          }
+        }
+      }
+    }
+  }
+}

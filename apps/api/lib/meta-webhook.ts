@@ -1,0 +1,191 @@
+import {
+	createHash,
+	createHmac,
+	randomUUID,
+	timingSafeEqual,
+} from "node:crypto";
+import { queueOutboxJob, recordWebhookEvent } from "@repo/database";
+import {
+	summarizeWebhookEnvelope,
+	webhookEnvelopeSchema,
+} from "@repo/whatsapp";
+import { NextResponse } from "next/server";
+import { toJson } from "@/lib/json";
+
+const toBuffer = (value: string) => Buffer.from(value, "utf8");
+
+const normalizeHeaders = (headers: Headers): Record<string, string> =>
+	Object.fromEntries(headers.entries());
+
+const createBodyHash = (rawBody: string) =>
+	createHash("sha256").update(rawBody).digest("hex");
+
+export const isMetaSignatureValid = (
+	rawBody: string,
+	signatureHeader: string | null,
+	secret: string | undefined,
+) => {
+	if (!signatureHeader || !secret) {
+		return false;
+	}
+
+	const digest = createHmac("sha256", secret).update(rawBody).digest("hex");
+	const expected = `sha256=${digest}`;
+
+	try {
+		return timingSafeEqual(toBuffer(signatureHeader), toBuffer(expected));
+	} catch {
+		return false;
+	}
+};
+
+export const verifyMetaWebhookChallenge = (request: Request) => {
+	const url = new URL(request.url);
+	const mode = url.searchParams.get("hub.mode");
+	const token = url.searchParams.get("hub.verify_token");
+	const challenge = url.searchParams.get("hub.challenge");
+	const configuredToken = process.env.META_WEBHOOK_VERIFY_TOKEN;
+
+	if (
+		mode === "subscribe" &&
+		token &&
+		(configuredToken ? token === configuredToken : true)
+	) {
+		return new Response(challenge ?? "ok", { status: 200 });
+	}
+
+	return NextResponse.json(
+		{
+			ok: false,
+			error: "verification_failed",
+		},
+		{ status: 400 },
+	);
+};
+
+export const ingestMetaWebhook = async (request: Request, source = "meta") => {
+	const requestId = randomUUID();
+	const rawBody = await request.text();
+	const signatureHeader =
+		request.headers.get("x-hub-signature-256") ??
+		request.headers.get("x-meta-signature");
+	const signatureValid = isMetaSignatureValid(
+		rawBody,
+		signatureHeader,
+		process.env.WEBHOOK_SIGNATURE_SECRET,
+	);
+	const normalizedHeaders = normalizeHeaders(request.headers);
+	const deliveryId =
+		request.headers.get("x-meta-delivery-id") ??
+		request.headers.get("x-hub-delivery-id") ??
+		undefined;
+	const bodyHash = createBodyHash(rawBody);
+
+	let parsedBody: unknown = null;
+	try {
+		parsedBody = JSON.parse(rawBody) as unknown;
+	} catch {
+		const event = await recordWebhookEvent({
+			source,
+			topic: "invalid_json",
+			deliveryId,
+			dedupeKey: `${source}:${deliveryId ?? bodyHash}`,
+			signatureHeader: signatureHeader ?? undefined,
+			signatureValid,
+			requestHeaders: normalizedHeaders,
+			rawBody,
+			payload: {
+				parseError: true,
+				bodyHash,
+			},
+		});
+
+		return NextResponse.json(
+			{
+				accepted: false,
+				reason: "invalid_json",
+				requestId,
+				webhookEventId: event.id,
+				signatureValid,
+			},
+			{ status: 400 },
+		);
+	}
+
+	const payload = webhookEnvelopeSchema.safeParse(parsedBody);
+	if (!payload.success) {
+		const event = await recordWebhookEvent({
+			source,
+			topic: "invalid_payload",
+			deliveryId,
+			dedupeKey: `${source}:${deliveryId ?? bodyHash}`,
+			signatureHeader: signatureHeader ?? undefined,
+			signatureValid,
+			requestHeaders: normalizedHeaders,
+			rawBody,
+			payload: {
+				validationIssues: payload.error.flatten(),
+				bodyHash,
+			},
+		});
+
+		return NextResponse.json(
+			{
+				accepted: false,
+				reason: "invalid_payload",
+				requestId,
+				webhookEventId: event.id,
+				signatureValid,
+			},
+			{ status: 400 },
+		);
+	}
+
+	const summary = summarizeWebhookEnvelope(payload.data);
+	const webhookEvent = await recordWebhookEvent({
+		source,
+		topic: summary.topic,
+		deliveryId,
+		dedupeKey: `${source}:${deliveryId ?? bodyHash}`,
+		signatureHeader: signatureHeader ?? undefined,
+		signatureValid,
+		requestHeaders: normalizedHeaders,
+		rawBody,
+		payload: toJson(payload.data),
+	});
+
+	if (!signatureValid) {
+		return NextResponse.json(
+			{
+				accepted: false,
+				reason: "invalid_signature",
+				requestId,
+				webhookEventId: webhookEvent.id,
+				signatureValid,
+				summary,
+			},
+			{ status: 401 },
+		);
+	}
+
+	const outboxJob = await queueOutboxJob({
+		jobType: "process_webhook_event",
+		dedupeKey: `webhook:${webhookEvent.id}`,
+		priority: 10,
+		payload: toJson({
+			webhookEventId: webhookEvent.id,
+			topic: summary.topic,
+			messageCount: summary.messageCount,
+			statusCount: summary.statusCount,
+		}),
+	});
+
+	return NextResponse.json({
+		accepted: true,
+		requestId,
+		signatureValid,
+		webhookEventId: webhookEvent.id,
+		outboxJobId: outboxJob.id,
+		summary,
+	});
+};

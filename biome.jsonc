@@ -1,0 +1,36 @@
+{
+	"$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
+	"javascript": {
+		"globals": ["Liveblocks"]
+	},
+	"linter": {
+		"rules": {
+			"performance": {
+				"noBarrelFile": "off"
+			}
+		}
+	},
+	"files": {
+		"includes": [
+			"**/*",
+			"!**/node_modules",
+			"!**/.next",
+			"!**/.turbo",
+			"!**/dist",
+			"!**/storybook-static",
+			"!**/coverage",
+			"!packages/design-system/components/ui",
+			"!packages/design-system/lib",
+			"!packages/design-system/hooks",
+			"!packages/design-system/styles/globals.css",
+			"!packages/ai",
+			"!packages/collaboration",
+			"!packages/cms",
+			"!docs",
+			"!apps/docs/**/*.json",
+			"!apps/email",
+			"!apps/studio",
+			"!pnpm-lock.yaml"
+		]
+	}
+}

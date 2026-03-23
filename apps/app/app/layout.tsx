@@ -1,0 +1,25 @@
+import { DesignSystemProvider } from "@repo/design-system";
+import "@repo/design-system/styles/globals.css";
+import type { Metadata } from "next";
+import type { ReactNode } from "react";
+
+export const metadata: Metadata = {
+	title: "GB WhatsApp Ops",
+	description: "Internal WhatsApp control plane and Charles replacement.",
+};
+
+const RootLayout = ({ children }: { children: ReactNode }) => (
+	<html lang="en" suppressHydrationWarning>
+		<body>
+			<DesignSystemProvider
+				attribute="class"
+				defaultTheme="light"
+				enableSystem={false}
+			>
+				{children}
+			</DesignSystemProvider>
+		</body>
+	</html>
+);
+
+export default RootLayout;

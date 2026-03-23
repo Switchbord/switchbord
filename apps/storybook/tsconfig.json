@@ -1,0 +1,18 @@
+{
+	"extends": "@repo/typescript-config/nextjs.json",
+	"compilerOptions": {
+		"baseUrl": "."
+	},
+	"include": [
+		"next-env.d.ts",
+		"next.config.ts",
+		".storybook/**/*.ts",
+		".storybook/**/*.tsx",
+		"stories/conversation-status-badge.stories.tsx",
+		"stories/delivery-status-badge.stories.tsx",
+		"stories/metric-card.stories.tsx",
+		"stories/service-window-badge.stories.tsx",
+		"stories/whatsapp-dashboard.stories.tsx",
+		".next/types/**/*.ts"
+	]
+}

@@ -1,0 +1,62 @@
+{
+	"name": "gb-fu-charles",
+	"version": "0.1.0",
+	"private": true,
+	"description": "An internal and open-source WhatsApp operations platform intended as a Charles replacement.",
+	"type": "module",
+	"packageManager": "pnpm@10.31.0",
+	"engines": {
+		"node": ">=24.0.0"
+	},
+	"scripts": {
+		"build": "turbo build",
+		"dev": "turbo dev",
+		"lint": "biome check .",
+		"docs:lint": "pnpm --filter docs lint",
+		"docs:build": "pnpm --filter docs build",
+		"format": "biome format --write .",
+		"typecheck": "turbo typecheck",
+		"test": "turbo test",
+		"check": "pnpm lint && pnpm docs:lint && pnpm typecheck && pnpm test && pnpm build",
+		"analyze": "turbo analyze",
+		"boundaries": "turbo boundaries",
+		"bump-deps": "pnpm dlx npm-check-updates --deep -u && pnpm install",
+		"bump-ui": "pnpm dlx shadcn@latest add --all --overwrite -c packages/design-system",
+		"clean": "git clean -xdf node_modules",
+		"release": "turbo run release"
+	},
+	"devDependencies": {
+		"@biomejs/biome": "2.4.6",
+		"@repo/typescript-config": "workspace:*",
+		"@turbo/gen": "^2.8.14",
+		"@types/node": "^25.3.5",
+		"turbo": "^2.8.14",
+		"typescript": "^5.9.3",
+		"tsx": "^4.21.0",
+		"vitest": "^4.0.18"
+	},
+	"dependencies": {
+		"fastify": "^4.22.1",
+		"fastify-helmet": "^7.1.0",
+		"pino": "^8.17.0"
+	},
+	"workspaces": [
+		"apps/app",
+		"apps/api",
+		"apps/control-plane",
+		"apps/docs",
+		"apps/storybook",
+		"apps/web",
+		"apps/worker",
+		"packages/auth",
+		"packages/database",
+		"packages/design-system",
+		"packages/domain",
+		"packages/feature-flags",
+		"packages/next-config",
+		"packages/observability",
+		"packages/security",
+		"packages/typescript-config",
+		"packages/whatsapp"
+	]
+}

@@ -1,0 +1,74 @@
+---
+title: Quickstart
+description: Run the operator app, public site, API, docs, and Storybook locally.
+---
+
+## Install
+
+```bash
+pnpm install
+```
+
+## Validate the workspace
+
+```bash
+pnpm lint
+pnpm docs:lint
+pnpm typecheck
+pnpm test
+```
+
+## Configure environment files
+
+Copy the example files before you start the workspace:
+
+```bash
+cp apps/app/.env.example apps/app/.env.local
+cp apps/api/.env.example apps/api/.env.local
+cp apps/web/.env.example apps/web/.env.local
+```
+
+For dedicated queue or webhook-runtime work, also seed:
+
+- `apps/worker/.env.example`
+- `apps/control-plane/.env.example`
+
+Minimum Supabase variables:
+
+- `NEXT_PUBLIC_SUPABASE_URL`
+- `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`
+- `SUPABASE_SECRET_KEY` for server-side admin paths
+- `WHATSAPP_PLATFORM_DATA_MODE=supabase` when you want to exercise the Supabase-backed path instead of the mock store
+
+The repo still accepts `NEXT_PUBLIC_SUPABASE_ANON_KEY` and `SUPABASE_SERVICE_ROLE_KEY` as legacy aliases, but new setup should use the publishable key and secret key.
+
+See [Environment](/environment) for the full runtime configuration contract.
+
+## Start the workspace
+
+```bash
+pnpm dev
+```
+
+## Local ports
+
+- app: `3000`
+- web: `3001`
+- api: `3002`
+- docs: `3004`
+- storybook: `6006`
+
+## High-value routes
+
+- operator app: `/inbox`
+- runtime diagnostics: `/runtime`
+- operations: `/operations`
+- API readiness: `http://localhost:3002/ready`
+- Meta webhook ingress: `http://localhost:3002/webhooks/meta`
+
+## Working assumptions
+
+- feature flags default to `on`
+- the default backing store is mock unless `WHATSAPP_PLATFORM_DATA_MODE=supabase`
+- forward-only migration is the active posture
+- historical message migration is intentionally out of scope for the first cut

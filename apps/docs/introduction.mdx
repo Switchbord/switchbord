@@ -1,0 +1,45 @@
+---
+title: Introduction
+description: Forward-only WhatsApp operations platform intended as a Charles replacement.
+---
+
+## Why this exists
+
+This project exists because businesses need a self-hostable WhatsApp operations layer that does not depend on a single SaaS control plane for:
+
+- inbox operations
+- template-aware sending
+- contact and subscriber state
+- campaigns and journeys
+- webhook durability
+- provider reconciliation
+
+The design is intentionally pragmatic:
+
+- `next-forge`-aligned monorepo
+- Vercel-friendly frontend
+- Supabase-first backend posture
+- dedicated API/control-plane runtime for webhooks and provider workflows
+- Mintlify docs
+- Storybook-backed component development
+
+## What is already in the repo
+
+- operator app shell with an inbox-first surface
+- public web app
+- API app with health, ready, runtime, conversations, and WhatsApp webhook routes
+- typed domain package
+- typed data layer that can run in mock mode and is wired for Supabase-backed mode
+- feature flags defaulted on
+
+## What this aims to replace
+
+The target replacement surface includes:
+
+- conversations/inbox
+- contacts and subscriber state
+- templates
+- campaigns
+- journeys
+- webhook-driven provider lifecycle handling
+- admin/runtime inspection

@@ -1,0 +1,27 @@
+---
+title: Migration
+description: Forward-only migration posture for replacing Charles.
+---
+
+## Assumptions
+
+- WABA ownership is already under our control
+- phone number ownership is already under our control
+- forward-only cutover is acceptable
+- historical data remains in the CRM
+
+## Migration model
+
+1. Rebuild the operational surface from scratch.
+2. Preserve current integration semantics where they matter.
+3. Import only the data needed to operate forward.
+4. Dual-run and compare before switching traffic.
+5. Keep rollback on every switch.
+
+## Critical objects
+
+- templates
+- contacts and subscriber state
+- campaign and journey definitions
+- internal trigger aliases
+- provider credentials

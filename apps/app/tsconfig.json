@@ -1,0 +1,29 @@
+{
+	"extends": "@repo/typescript-config/nextjs.json",
+	"compilerOptions": {
+		"baseUrl": ".",
+		"paths": {
+			"@/*": ["./*"],
+			"@repo/auth/*": ["../../packages/auth/*"],
+			"@repo/database": ["../../packages/database/index.ts"],
+			"@repo/design-system": ["../../packages/design-system/index.tsx"],
+			"@repo/design-system/*": ["../../packages/design-system/*"],
+			"@repo/domain": ["../../packages/domain/index.ts"],
+			"@repo/domain/*": ["../../packages/domain/*"],
+			"@repo/feature-flags": ["../../packages/feature-flags/index.ts"],
+			"@repo/feature-flags/*": ["../../packages/feature-flags/*"],
+			"@repo/next-config": ["../../packages/next-config/index.ts"],
+			"@repo/next-config/*": ["../../packages/next-config/*"],
+			"@repo/observability/*": ["../../packages/observability/*"],
+			"@repo/security/*": ["../../packages/security/*"],
+			"@repo/whatsapp": ["../../packages/whatsapp/index.ts"]
+		}
+	},
+	"include": [
+		"next-env.d.ts",
+		"next.config.ts",
+		"**/*.ts",
+		"**/*.tsx",
+		".next/types/**/*.ts"
+	]
+}

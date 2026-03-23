@@ -1,0 +1,632 @@
+import { randomUUID } from "node:crypto";
+import {
+	type AuditLogEntry,
+	type Campaign,
+	type Contact,
+	type Conversation,
+	type Journey,
+	type Message,
+	mockAuditLogEntries,
+	mockCampaigns,
+	mockContacts,
+	mockConversations,
+	mockJourneys,
+	mockOutboxJobs,
+	mockRuntimeStatus,
+	mockTemplates,
+	mockWebhookDeliveries,
+	type OperationsSnapshot,
+	type OutboxJob,
+	type RuntimeStatus,
+	type Template,
+	type WebhookDelivery,
+} from "@repo/domain";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import {
+	keys,
+	resolveSupabasePublicKey,
+	resolveSupabaseServerKey,
+} from "../keys";
+import type { Database, Json, RecordWebhookEventInput } from "../types";
+
+export const createAdminClient = (): SupabaseClient<Database> => {
+	const env = keys();
+	return createClient<Database>(
+		env.NEXT_PUBLIC_SUPABASE_URL,
+		resolveSupabaseServerKey(env),
+	);
+};
+
+export const createAnonClient = (): SupabaseClient<Database> => {
+	const env = keys();
+	return createClient<Database>(
+		env.NEXT_PUBLIC_SUPABASE_URL,
+		resolveSupabasePublicKey(env),
+	);
+};
+
+const clone = <T>(value: T): T => structuredClone(value);
+const nowIso = () => new Date().toISOString();
+
+const detectRuntimeEnvironment = (): RuntimeStatus["environment"] => {
+	if (process.env.VERCEL_ENV === "production") {
+		return "production";
+	}
+
+	if (process.env.VERCEL_ENV === "preview") {
+		return "preview";
+	}
+
+	const railwayEnvironment =
+		process.env.RAILWAY_ENVIRONMENT_NAME?.toLowerCase() ?? "";
+
+	if (railwayEnvironment.includes("prod")) {
+		return "production";
+	}
+
+	if (
+		railwayEnvironment.includes("preview") ||
+		railwayEnvironment.includes("staging")
+	) {
+		return "preview";
+	}
+
+	return process.env.NODE_ENV === "production" ? "production" : "development";
+};
+
+const resolveBuildVersion = () =>
+	process.env.BUILD_VERSION ??
+	process.env.VERCEL_GIT_COMMIT_SHA?.slice(0, 12) ??
+	process.env.RAILWAY_GIT_COMMIT_SHA?.slice(0, 12) ??
+	process.env.GITHUB_SHA?.slice(0, 12) ??
+	process.env.npm_package_version ??
+	mockRuntimeStatus.buildVersion;
+
+let contacts: Contact[] = clone(mockContacts) as Contact[];
+let conversations: Conversation[] = clone(mockConversations) as Conversation[];
+let webhookDeliveries: WebhookDelivery[] = clone(
+	mockWebhookDeliveries,
+) as WebhookDelivery[];
+let outboxJobs: OutboxJob[] = clone(mockOutboxJobs) as OutboxJob[];
+let auditLogEntries: AuditLogEntry[] = clone(
+	mockAuditLogEntries,
+) as AuditLogEntry[];
+
+const summarizePayload = (
+	payload: Record<string, unknown> | null | undefined,
+): WebhookDelivery["payloadSummary"] => ({
+	object:
+		typeof payload?.object === "string" ? payload.object : "unknown_payload",
+	entryCount: Array.isArray(payload?.entry) ? payload.entry.length : 0,
+});
+
+const summarizeJobPayload = (payload: Json | undefined) => {
+	if (payload == null) {
+		return "No payload";
+	}
+	if (typeof payload === "string") {
+		return payload;
+	}
+	return JSON.stringify(payload).slice(0, 180);
+};
+
+const appendAuditLog = (entry: Omit<AuditLogEntry, "id" | "createdAt">) => {
+	auditLogEntries = [
+		{
+			id: randomUUID(),
+			createdAt: nowIso(),
+			...entry,
+		},
+		...auditLogEntries,
+	];
+};
+
+const appendOutboxJob = (job: Omit<OutboxJob, "id">): OutboxJob => {
+	const createdJob: OutboxJob = {
+		id: randomUUID(),
+		...job,
+	};
+	outboxJobs = [createdJob, ...outboxJobs];
+	return clone(createdJob);
+};
+
+export const listContacts = async (): Promise<Contact[]> => clone(contacts);
+export const listTemplates = async (): Promise<Template[]> =>
+	clone(mockTemplates) as Template[];
+export const listCampaigns = async (): Promise<Campaign[]> =>
+	clone(mockCampaigns) as Campaign[];
+export const listJourneys = async (): Promise<Journey[]> =>
+	clone(mockJourneys) as Journey[];
+export const listConversations = async (): Promise<Conversation[]> =>
+	clone(conversations);
+
+export const getRuntimeStatus = async (): Promise<RuntimeStatus> => ({
+	...clone(mockRuntimeStatus),
+	buildVersion: resolveBuildVersion(),
+	environment: detectRuntimeEnvironment(),
+	queueBacklog: outboxJobs.filter(
+		({ status }) => status === "pending" || status === "running",
+	).length,
+	failedWebhookCount: webhookDeliveries.filter(
+		({ processingStatus }) =>
+			processingStatus === "failed" || processingStatus === "dead_letter",
+	).length,
+});
+
+export const listWebhookDeliveries = async (
+	limit = 25,
+): Promise<WebhookDelivery[]> => clone(webhookDeliveries.slice(0, limit));
+export const listWebhookEvents = listWebhookDeliveries;
+export const listWebhookRejections = async (): Promise<WebhookDelivery[]> =>
+	clone(webhookDeliveries.filter(({ signatureValid }) => !signatureValid));
+export const listOutboxJobs = async (limit = 25): Promise<OutboxJob[]> =>
+	clone(outboxJobs.slice(0, limit));
+
+export const claimNextOutboxJob = async (): Promise<OutboxJob | null> => {
+	const next = [...outboxJobs]
+		.filter(({ status }) => status === "pending")
+		.sort((left, right) => {
+			if (left.priority !== right.priority) {
+				return left.priority - right.priority;
+			}
+
+			return Date.parse(left.scheduledAt) - Date.parse(right.scheduledAt);
+		})[0];
+
+	if (!next) {
+		return null;
+	}
+
+	const claimed: OutboxJob = {
+		...next,
+		status: "running",
+		startedAt: nowIso(),
+		attemptCount: next.attemptCount + 1,
+	};
+
+	outboxJobs = outboxJobs.map((job) => (job.id === claimed.id ? claimed : job));
+	return clone(claimed);
+};
+
+export const completeOutboxJob = async (
+	jobId: string,
+): Promise<OutboxJob | null> => {
+	const current = outboxJobs.find((job) => job.id === jobId) ?? null;
+	if (!current) {
+		return null;
+	}
+
+	const completed: OutboxJob = {
+		...current,
+		status: "completed",
+		finishedAt: nowIso(),
+		lastError: undefined,
+	};
+
+	outboxJobs = outboxJobs.map((job) => (job.id === jobId ? completed : job));
+	return clone(completed);
+};
+
+export const failOutboxJob = async (
+	jobId: string,
+	errorMessage: string,
+): Promise<OutboxJob | null> => {
+	const current = outboxJobs.find((job) => job.id === jobId) ?? null;
+	if (!current) {
+		return null;
+	}
+
+	const failed: OutboxJob = {
+		...current,
+		status: "failed",
+		finishedAt: nowIso(),
+		lastError: errorMessage,
+	};
+
+	outboxJobs = outboxJobs.map((job) => (job.id === jobId ? failed : job));
+	return clone(failed);
+};
+
+export const listAuditLogEntries = async (
+	limit = 25,
+): Promise<AuditLogEntry[]> => clone(auditLogEntries.slice(0, limit));
+
+export const getOperationsSnapshot = async (): Promise<OperationsSnapshot> => {
+	const last24HoursCutoff = Date.now() - 24 * 60 * 60 * 1000;
+	return {
+		webhookQueueDepth: webhookDeliveries.filter(
+			({ processingStatus }) =>
+				processingStatus === "received" || processingStatus === "queued",
+		).length,
+		pendingOutboxJobs: outboxJobs.filter(
+			({ status }) => status === "pending" || status === "running",
+		).length,
+		failedOutboxJobs: outboxJobs.filter(({ status }) => status === "failed")
+			.length,
+		unresolvedWebhookFailures: webhookDeliveries.filter(
+			({ processingStatus }) =>
+				processingStatus === "failed" || processingStatus === "dead_letter",
+		).length,
+		auditEntriesLast24Hours: auditLogEntries.filter(
+			(entry) => Date.parse(entry.createdAt) >= last24HoursCutoff,
+		).length,
+	};
+};
+
+export const getConversationById = async (
+	conversationId: string,
+): Promise<Conversation | null> =>
+	clone(conversations.find((entry) => entry.id === conversationId) ?? null);
+
+export interface InboxSummary {
+	readonly totalConversations: number;
+	readonly openConversations: number;
+	readonly pendingConversations: number;
+	readonly templateOnlyConversations: number;
+	readonly resolvedConversations: number;
+	readonly unreadMessages: number;
+	readonly contactCount: number;
+	readonly templateCount: number;
+	readonly activeCampaignCount: number;
+}
+
+export const getInboxSummary = async (): Promise<InboxSummary> => ({
+	totalConversations: conversations.length,
+	openConversations: conversations.filter(({ status }) => status === "open")
+		.length,
+	pendingConversations: conversations.filter(
+		({ status }) => status === "pending",
+	).length,
+	templateOnlyConversations: conversations.filter(
+		({ serviceWindowState }) => serviceWindowState === "template_only",
+	).length,
+	resolvedConversations: conversations.filter(
+		({ status }) => status === "resolved",
+	).length,
+	unreadMessages: conversations.reduce(
+		(total, conversation) => total + conversation.unreadCount,
+		0,
+	),
+	contactCount: contacts.length,
+	templateCount: mockTemplates.length,
+	activeCampaignCount: mockCampaigns.filter(
+		({ status }) => status === "running",
+	).length,
+});
+
+export interface AppendOutboundMessageInput {
+	readonly body: string;
+	readonly sendMode: Message["sendMode"];
+	readonly templateName?: string;
+}
+
+export interface ContactSyncInput {
+	readonly externalReferenceId?: string;
+	readonly phoneNumber: string;
+	readonly displayName?: string;
+	readonly email?: string;
+	readonly locale?: string;
+	readonly subscriberStatus?: Contact["subscriberStatus"];
+}
+
+export const queueOutboxJob = async (input: {
+	readonly jobType: string;
+	readonly priority?: number;
+	readonly scheduledAt?: string;
+	readonly dedupeKey?: string;
+	readonly payload?: Json;
+	readonly maxAttempts?: number;
+}): Promise<OutboxJob> => {
+	const job = appendOutboxJob({
+		jobType: input.jobType,
+		status: "pending",
+		priority: input.priority ?? 100,
+		scheduledAt: input.scheduledAt ?? nowIso(),
+		attemptCount: 0,
+		maxAttempts: input.maxAttempts ?? 10,
+		dedupeKey: input.dedupeKey,
+		payloadSummary: summarizeJobPayload(input.payload),
+	});
+	appendAuditLog({
+		actorType: "system",
+		action: "outbox.queued",
+		entityType: "outbox_job",
+		entityId: job.id,
+		summary: `Queued outbox job ${job.id} (${job.jobType}).`,
+	});
+	return job;
+};
+
+export const appendOutboundMessage = async (
+	conversationId: string,
+	input: AppendOutboundMessageInput,
+): Promise<Message | null> => {
+	const conversation = conversations.find(
+		(entry) => entry.id === conversationId,
+	);
+	if (!conversation) {
+		return null;
+	}
+	const createdAt = nowIso();
+	const message: Message = {
+		id: randomUUID(),
+		direction: "outbound",
+		deliveryStatus: "queued",
+		sendMode: input.sendMode,
+		authorLabel: "Operator",
+		body: input.body,
+		createdAt,
+		templateName: input.templateName,
+	};
+	conversations = conversations.map((entry) =>
+		entry.id === conversationId
+			? {
+					...entry,
+					lastMessageAt: createdAt,
+					messages: [...entry.messages, message],
+				}
+			: entry,
+	);
+	await queueOutboxJob({
+		jobType: "message.dispatch",
+		priority: input.sendMode === "template" ? 40 : 80,
+		dedupeKey: `${conversationId}:${message.id}`,
+		payload: {
+			body: input.body,
+			conversationId,
+			sendMode: input.sendMode,
+			templateName: input.templateName,
+		},
+	});
+	appendAuditLog({
+		actorType: "operator",
+		action: "message.queued",
+		entityType: "message",
+		entityId: message.id,
+		summary:
+			input.sendMode === "template"
+				? `Queued template send in conversation ${conversationId}.`
+				: `Queued freeform reply in conversation ${conversationId}.`,
+	});
+	return clone(message);
+};
+
+export const syncContact = async (
+	input: ContactSyncInput,
+): Promise<{
+	readonly mode: "created" | "updated";
+	readonly contact: Contact;
+}> => {
+	const existing =
+		contacts.find(
+			(contact) =>
+				contact.externalReferenceId === input.externalReferenceId ||
+				contact.phoneNumber === input.phoneNumber,
+		) ?? null;
+	if (existing) {
+		const updatedContact: Contact = {
+			...existing,
+			externalReferenceId:
+				input.externalReferenceId ?? existing.externalReferenceId,
+			name: input.displayName ?? existing.name,
+			phoneNumber: input.phoneNumber,
+			email: input.email ?? existing.email,
+			locale: input.locale ?? existing.locale,
+			subscriberStatus: input.subscriberStatus ?? existing.subscriberStatus,
+		};
+		contacts = contacts.map((contact) =>
+			contact.id === existing.id ? updatedContact : contact,
+		);
+		conversations = conversations.map((conversation) =>
+			conversation.contact.id === existing.id
+				? { ...conversation, contact: updatedContact }
+				: conversation,
+		);
+		appendAuditLog({
+			actorType: "integration",
+			action: "contact.updated",
+			entityType: "contact",
+			entityId: existing.id,
+			summary: `Updated contact ${existing.externalReferenceId ?? existing.phoneNumber} from compatibility sync.`,
+		});
+		return { mode: "updated", contact: clone(updatedContact) };
+	}
+	const contact: Contact = {
+		id: randomUUID(),
+		externalReferenceId:
+			input.externalReferenceId ?? `twenty-contact-${Date.now()}`,
+		name: input.displayName ?? "Unknown contact",
+		phoneNumber: input.phoneNumber,
+		email: input.email,
+		locale: input.locale ?? "en-US",
+		subscriberStatus: input.subscriberStatus ?? "unknown",
+		totalOrders: 0,
+		lifetimeValue: 0,
+		notes: [],
+		tags: [],
+	};
+	contacts = [contact, ...contacts];
+	appendAuditLog({
+		actorType: "integration",
+		action: "contact.created",
+		entityType: "contact",
+		entityId: contact.id,
+		summary: `Created contact ${contact.externalReferenceId} from compatibility sync.`,
+	});
+	return { mode: "created", contact: clone(contact) };
+};
+
+export const recordWebhookDelivery = async (input: {
+	readonly source?: string;
+	readonly direction?: WebhookDelivery["direction"];
+	readonly topic?: string;
+	readonly deliveryId?: string;
+	readonly dedupeKey?: string;
+	readonly signatureValid?: boolean;
+	readonly processingStatus?: WebhookDelivery["processingStatus"];
+	readonly attemptCount?: number;
+	readonly lastError?: string;
+	readonly payload?: Record<string, unknown> | null;
+}): Promise<WebhookDelivery> => {
+	const timestamp = nowIso();
+	const delivery: WebhookDelivery = {
+		id: randomUUID(),
+		source: input.source ?? "meta",
+		direction: input.direction ?? "inbound",
+		topic: input.topic,
+		deliveryId: input.deliveryId,
+		dedupeKey: input.dedupeKey,
+		signatureValid: input.signatureValid ?? false,
+		processingStatus: input.processingStatus ?? "received",
+		attemptCount: input.attemptCount ?? 1,
+		lastError: input.lastError,
+		receivedAt: timestamp,
+		processedAt: input.processingStatus === "processed" ? timestamp : undefined,
+		payloadSummary: summarizePayload(input.payload),
+	};
+	webhookDeliveries = [delivery, ...webhookDeliveries];
+	appendAuditLog({
+		actorType: "system",
+		action: delivery.signatureValid ? "webhook.accepted" : "webhook.rejected",
+		entityType: "webhook_delivery",
+		entityId: delivery.id,
+		summary: delivery.signatureValid
+			? `Recorded ${delivery.source} webhook for topic ${delivery.topic ?? "unknown"}.`
+			: `Rejected ${delivery.source} webhook because signature validation failed.`,
+	});
+	return clone(delivery);
+};
+
+export const recordWebhookEvent = async (
+	input: RecordWebhookEventInput,
+): Promise<{
+	readonly id: string;
+	readonly source: string;
+	readonly topic?: string;
+	readonly signatureValid: boolean;
+	readonly receivedAt: string;
+	readonly payload: Json;
+}> => {
+	const payload =
+		input.payload &&
+		typeof input.payload === "object" &&
+		!Array.isArray(input.payload)
+			? (input.payload as Record<string, unknown>)
+			: null;
+	const delivery = await recordWebhookDelivery({
+		source: input.source,
+		direction: input.direction,
+		topic: input.topic,
+		deliveryId: input.deliveryId ?? undefined,
+		dedupeKey: input.dedupeKey ?? undefined,
+		signatureValid: input.signatureValid,
+		processingStatus:
+			input.processingStatus ?? (input.signatureValid ? "processed" : "failed"),
+		attemptCount: input.attemptCount,
+		lastError:
+			input.lastError ??
+			(input.signatureValid ? undefined : "invalid_signature"),
+		payload,
+	});
+	return {
+		id: delivery.id,
+		source: delivery.source,
+		topic: delivery.topic,
+		signatureValid: delivery.signatureValid,
+		receivedAt: delivery.receivedAt,
+		payload: input.payload,
+	};
+};
+
+export const getWebhookEventById = async (
+	webhookId: string,
+): Promise<WebhookDelivery | null> =>
+	clone(webhookDeliveries.find(({ id }) => id === webhookId) ?? null);
+
+export interface IngestMetaWebhookResult {
+	readonly accepted: boolean;
+	readonly mode: "mock";
+	readonly duplicate: boolean;
+	readonly webhookEventId: string;
+	readonly processedMessages: number;
+	readonly processedStatuses: number;
+	readonly receivedAt: string;
+}
+
+export const ingestMetaWebhook = async (
+	input: RecordWebhookEventInput,
+): Promise<IngestMetaWebhookResult> => {
+	const event = await recordWebhookEvent(input);
+	return {
+		accepted: true,
+		mode: "mock",
+		duplicate: false,
+		webhookEventId: event.id,
+		processedMessages:
+			input.payload &&
+			typeof input.payload === "object" &&
+			!Array.isArray(input.payload)
+				? summarizePayload(input.payload as Record<string, unknown>).entryCount
+				: 0,
+		processedStatuses: 0,
+		receivedAt: event.receivedAt,
+	};
+};
+
+export const replayWebhookDelivery = async (
+	webhookDeliveryId: string,
+): Promise<{
+	readonly delivery: WebhookDelivery;
+	readonly job: OutboxJob;
+} | null> => {
+	const existing = webhookDeliveries.find(({ id }) => id === webhookDeliveryId);
+	if (!existing) {
+		return null;
+	}
+	const replayedDelivery: WebhookDelivery = {
+		...existing,
+		attemptCount: existing.attemptCount + 1,
+		lastError: undefined,
+		processingStatus: "queued",
+		receivedAt: nowIso(),
+	};
+	webhookDeliveries = webhookDeliveries.map((delivery) =>
+		delivery.id === webhookDeliveryId ? replayedDelivery : delivery,
+	);
+	const job = await queueOutboxJob({
+		jobType: "webhook.replay",
+		dedupeKey: `replay:${webhookDeliveryId}:${replayedDelivery.attemptCount}`,
+		priority: 10,
+		payload: { webhookDeliveryId },
+	});
+	appendAuditLog({
+		actorType: "operator",
+		action: "webhook.replayed",
+		entityType: "webhook_delivery",
+		entityId: webhookDeliveryId,
+		summary: `Queued replay for webhook delivery ${webhookDeliveryId}.`,
+	});
+	return { delivery: clone(replayedDelivery), job };
+};
+
+export const replayWebhookEvent = async (
+	webhookId: string,
+): Promise<{
+	readonly replayedFromId: string;
+	readonly webhookEvent: WebhookDelivery;
+	readonly outboxJob: OutboxJob;
+} | null> => {
+	const replay = await replayWebhookDelivery(webhookId);
+
+	if (!replay) {
+		return null;
+	}
+
+	return {
+		replayedFromId: webhookId,
+		webhookEvent: replay.delivery,
+		outboxJob: replay.job,
+	};
+};
+
+export type { Database } from "../types";

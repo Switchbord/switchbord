@@ -1,0 +1,61 @@
+---
+title: Development
+description: How to extend the monorepo safely.
+---
+
+## Repo standards
+
+- keep the code fully typed
+- add Storybook stories for any custom UI surface
+- document runtime changes in docs
+- keep feature flags additive
+- prefer boring operational behavior over abstraction theater
+
+## Pull request standard
+
+Every feature slice should include:
+
+- typed application and package changes
+- tests for the changed behavior
+- updated documentation in `apps/docs` and `docs/*.md` where relevant
+- explicit rollout, replay, or rollback notes for operational changes
+- adversarial review notes when the feature touches correctness or safety boundaries
+
+## Repository fit
+
+The repo is expected to fit the operating style of `gb-travio-webhooks`:
+
+- direct and explicit repository purpose
+- legible CI and release process
+- low-magic runtime behavior
+- documented internal contracts
+- runbooks and review notes stored in-repo
+
+See [Repo Fit](/operations/repo-fit) for the repo-level conventions carried over from `gb-travio-webhooks`.
+
+## Current implementation note
+
+The current codebase can run in two modes:
+
+- `mock` mode for fast contract development and UI iteration
+- `supabase` mode for the real database-backed path
+
+The delivery requirement is that app and API contracts stay stable across both modes.
+
+## High-value commands
+
+```bash
+pnpm lint
+pnpm typecheck
+pnpm test
+pnpm build
+```
+
+Use targeted package runs to narrow failures quickly:
+
+```bash
+pnpm --filter api test
+pnpm --filter worker test
+pnpm --filter control-plane test
+pnpm --filter @repo/database typecheck
+```

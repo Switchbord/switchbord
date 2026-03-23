@@ -1,0 +1,40 @@
+---
+title: CI/CD
+description: Required checks, release discipline, and deployment process.
+---
+
+# CI/CD
+
+This page is the published CI/CD policy for the repo.
+
+## Required checks
+
+- lint
+- docs lint
+- typecheck
+- tests
+- builds
+- Mintlify link validation and docs build validation
+
+## Planned hardening gates
+
+These are intended additions, but they are not yet part of the default repo contract:
+
+- production container builds
+- migration validation
+- dependency review
+- secret scanning
+
+## Branch policy
+
+- protected `main`
+- review required
+- green checks required
+- no direct pushes
+
+## Release policy
+
+- semver for intentional releases
+- build identity separate from semver
+- release notes from merged work
+- rollback notes in behavior-changing PRs

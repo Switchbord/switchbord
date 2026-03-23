@@ -1,0 +1,167 @@
+# GB WhatsApp Platform
+
+`gb-whatsapp-platform` is a monorepo for an internal, eventually open-source, replacement for Charles.
+
+## Service overview
+
+This service is a WhatsApp operating layer for GB. It is intended to replace the external Charles dependency with an internal control plane that owns inbox workflows, webhook intake and replay, contact sync, journey triggers, outbound dispatch, delivery-state reconciliation, operational visibility, and the compatibility endpoints needed by Twenty CRM and adjacent systems.
+
+The repo is structured so the operator surface, API surface, docs, worker processes, and shared typed packages can evolve together while preserving Charles-era contracts during migration.
+
+## Origin
+
+The original vendor dependency failed the reliability and ownership bar, so this replacement was built from scratch. The initial repo shape and implementation were produced in three prompts using GPT-5.4 on Codev `0.1.115`, then iterated inside the repository with typed contracts, tests, docs, and CI.
+
+## Why this repo exists
+
+The purpose of this repository is to own the WhatsApp control plane directly instead of outsourcing inbox operations, template-aware sending, webhook durability, and automation behavior to a vendor layer.
+
+The platform is designed to own:
+
+- inbound webhook ingestion
+- outbound message dispatch
+- delivery-state reconciliation
+- operator inbox workflows
+- templates and send validation
+- contacts and subscriber state
+- event-triggered automations
+- campaign and journey execution
+- auditability, replay, and operational visibility
+
+## Monorepo shape
+
+It is built around:
+
+- `apps/app` for the operator and admin application
+- `apps/web` for the public product and documentation-adjacent web surface
+- `apps/api` for HTTP control-plane endpoints and compatibility APIs
+- `apps/docs` for Mintlify-ready product and developer documentation
+- `apps/storybook` for shared UI components and operator-facing interface primitives
+- shared packages for domain contracts, observability, feature flags, auth, storage, realtime, and provider adapters
+
+```text
+apps/
+  app/         operator and admin frontend
+  web/         public-facing website
+  api/         control-plane HTTP surface
+  docs/        Mintlify docs
+  storybook/   component workbench
+packages/
+  ...          shared packages
+docs/
+  ...          architecture, CI/CD, migration, and review notes
+```
+
+## Runtime surfaces
+
+Core HTTP and operator surfaces currently modeled in the repo:
+
+- `GET /health`
+- `GET /ready`
+- `GET /internal/runtime`
+- `GET /internal/operations`
+- `GET /internal/conversations`
+- `GET /internal/webhooks`
+- `POST /webhooks/meta`
+- `POST /webhooks/whatsapp`
+- `POST /compat/contact`
+- `POST /compat/journey-trigger/{legacyPath}`
+- `PUT /api/v1beta/contact/`
+- `POST /webhooks/v0/rest-trigger/organization/{org}/flow/{flow}/trigger/`
+- `POST /webhooks/v0/rest-trigger/organization/{org}/flow/{flow}/trigger/{triggerId}/`
+- `POST /api/v0/webhooks/incoming/emarsys/custom_external_event`
+
+The operator app is inbox-first and currently exposes:
+
+- `/inbox`
+- `/runtime`
+- `/operations`
+- `/contacts`
+- `/templates`
+- `/campaigns`
+- `/journeys`
+- `/settings`
+
+## Engineering standards
+
+- fully typed TypeScript
+- explicit runtime config and environment validation
+- repo-driven CI/CD
+- adversarial review notes kept in the repo
+- feature work shipped in narrow pull requests with tests and docs
+
+## Local development
+
+Install and validate the workspace:
+
+```bash
+pnpm install
+cp apps/app/.env.example apps/app/.env.local
+cp apps/api/.env.example apps/api/.env.local
+cp apps/web/.env.example apps/web/.env.local
+pnpm lint
+pnpm docs:lint
+pnpm typecheck
+pnpm test
+```
+
+If you need the worker or control-plane runtimes for dedicated webhook and queue testing, use [apps/worker/.env.example](/home/max/gb/gb-fu-charles/apps/worker/.env.example) and [apps/control-plane/.env.example](/home/max/gb/gb-fu-charles/apps/control-plane/.env.example) as the starting point for those processes.
+
+Start the full workspace:
+
+```bash
+pnpm dev
+```
+
+Default local ports:
+
+- app: `3000`
+- web: `3001`
+- api: `3002`
+- docs: `3004`
+- storybook: `6006`
+
+Minimum Supabase variables for active development:
+
+- `NEXT_PUBLIC_SUPABASE_URL` for every runtime that creates a Supabase client
+- `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` for browser and request-scoped clients
+- `SUPABASE_SECRET_KEY` for server-only runtimes that need admin access
+- `WHATSAPP_PLATFORM_DATA_MODE=supabase` only when you want to leave the mock store and hit Supabase-backed data paths
+
+The optional legacy aliases `NEXT_PUBLIC_SUPABASE_ANON_KEY` and `SUPABASE_SERVICE_ROLE_KEY` are still accepted during the transition, but the repo now treats the publishable key and secret key as the primary inputs.
+
+## CI/CD posture
+
+This repo follows the same operational posture as `gb-travio-webhooks`, adapted for a monorepo:
+
+- GitHub Actions is the source of truth for verification
+- pull requests are the delivery unit
+- semver tags gate intentional releases
+- docs lint runs alongside code lint
+- Vercel is the intended deploy path for frontend surfaces
+- Railway is the intended deploy path for long-running API/worker runtimes
+- Supabase changes must remain in-repo and migration-driven
+- build identity should be visible through `/health`, `/ready`, and runtime/admin pages
+
+## Verification contract
+
+The default repository contract is:
+
+- `pnpm lint`
+- `pnpm docs:lint`
+- `pnpm typecheck`
+- `pnpm test`
+- `pnpm build`
+
+## Current state
+
+This repository started from a `next-forge`-aligned baseline and is being adapted to a Supabase-backed, WhatsApp-first control plane.
+
+Planning documents currently available:
+
+- `docs/internal-whatsapp-platform-prd.md`
+- `docs/charles-platform-map.md`
+- `docs/CHARLES_FEATURE_MATRIX.md`
+- `docs/PLATFORM_ARCHITECTURE.md`
+- `docs/WEBHOOK_SPEC.md`
+- `docs/CICD.md`

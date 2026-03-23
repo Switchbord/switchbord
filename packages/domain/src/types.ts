@@ -1,0 +1,235 @@
+export type ConversationStatus =
+	| "open"
+	| "pending"
+	| "needs_template"
+	| "resolved";
+export type AssignmentStatus = "unassigned" | "assigned" | "escalated";
+export type MessageDirection = "inbound" | "outbound" | "internal";
+export type DeliveryStatus =
+	| "draft"
+	| "queued"
+	| "accepted"
+	| "sent"
+	| "delivered"
+	| "read"
+	| "failed";
+export type SendMode = "freeform" | "template" | "interactive" | "media";
+export type TemplateCategory = "marketing" | "utility" | "authentication";
+export type SubscriberStatus = "subscribed" | "paused" | "blocked" | "unknown";
+export type Tone = "neutral" | "success" | "warning" | "danger" | "accent";
+export type QuickActionTone = "neutral" | "success" | "warning" | "danger";
+export type CampaignStatus =
+	| "draft"
+	| "scheduled"
+	| "running"
+	| "paused"
+	| "completed";
+export type JourneyStatus = "draft" | "active" | "paused";
+export type RuntimeEnvironment = "development" | "preview" | "production";
+export type WebhookMode = "mock" | "supabase";
+export type WebhookProcessingStatus =
+	| "received"
+	| "validated"
+	| "queued"
+	| "processed"
+	| "failed"
+	| "dead_letter";
+export type OutboxJobStatus =
+	| "pending"
+	| "running"
+	| "completed"
+	| "failed"
+	| "cancelled";
+
+export interface Operator {
+	readonly id: string;
+	readonly name: string;
+	readonly email: string;
+	readonly avatar?: string;
+	readonly role: "admin" | "manager" | "agent" | "analyst";
+}
+
+export interface Tag {
+	readonly id: string;
+	readonly label: string;
+	readonly tone: Tone;
+}
+
+export interface Note {
+	readonly id: string;
+	readonly authorName: string;
+	readonly createdAt: string;
+	readonly body: string;
+}
+
+export interface Message {
+	readonly id: string;
+	readonly direction: MessageDirection;
+	readonly deliveryStatus: DeliveryStatus;
+	readonly sendMode?: SendMode;
+	readonly authorLabel: string;
+	readonly body: string;
+	readonly createdAt: string;
+	readonly providerMessageId?: string;
+	readonly templateName?: string;
+	readonly meta?: {
+		readonly errorCode?: string;
+		readonly interactiveReplyId?: string;
+		readonly mediaType?: string;
+	};
+}
+
+export interface Contact {
+	readonly id: string;
+	readonly externalReferenceId: string;
+	readonly name: string;
+	readonly phoneNumber: string;
+	readonly email?: string;
+	readonly locale: string;
+	readonly subscriberStatus: SubscriberStatus;
+	readonly totalOrders: number;
+	readonly lifetimeValue: number;
+	readonly lastInboundAt?: string;
+	readonly lastOutboundAt?: string;
+	readonly notes: readonly Note[];
+	readonly tags: readonly Tag[];
+}
+
+export interface Template {
+	readonly id: string;
+	readonly name: string;
+	readonly category: TemplateCategory;
+	readonly locale: string;
+	readonly status: "approved" | "pending" | "rejected" | "paused";
+	readonly variables: readonly string[];
+	readonly preview: string;
+	readonly lastSyncedAt: string;
+}
+
+export interface QuickAction {
+	readonly id: string;
+	readonly label: string;
+	readonly description: string;
+	readonly tone: QuickActionTone;
+	readonly templateId?: string;
+}
+
+export interface Campaign {
+	readonly id: string;
+	readonly name: string;
+	readonly audience: string;
+	readonly status: CampaignStatus;
+	readonly sendStartAt?: string;
+	readonly messageTemplate: string;
+	readonly sentCount: number;
+	readonly deliveredCount: number;
+	readonly failedCount: number;
+}
+
+export interface Journey {
+	readonly id: string;
+	readonly name: string;
+	readonly trigger: string;
+	readonly version: number;
+	readonly status: JourneyStatus;
+	readonly lastPublishedAt?: string;
+}
+
+export interface Conversation {
+	readonly id: string;
+	readonly contact: Contact;
+	readonly subject: string;
+	readonly assignmentStatus: AssignmentStatus;
+	readonly status: ConversationStatus;
+	readonly assignee?: Operator;
+	readonly queue: string;
+	readonly unreadCount: number;
+	readonly lastMessageAt: string;
+	readonly serviceWindowClosesAt: string;
+	readonly serviceWindowState: "open" | "template_only";
+	readonly draftError?: string;
+	readonly tags: readonly Tag[];
+	readonly notes: readonly Note[];
+	readonly quickActions: readonly QuickAction[];
+	readonly messages: readonly Message[];
+}
+
+export interface RuntimeStatus {
+	readonly buildVersion: string;
+	readonly environment: RuntimeEnvironment;
+	readonly providerApiVersion: string;
+	readonly webhookMode: WebhookMode;
+	readonly queueBacklog: number;
+	readonly failedWebhookCount: number;
+	readonly activeCampaigns: number;
+	readonly providerLatencyMsP50: number;
+	readonly providerLatencyMsP95: number;
+}
+
+export interface WebhookDelivery {
+	readonly id: string;
+	readonly source: string;
+	readonly direction: "inbound" | "outbound";
+	readonly topic?: string;
+	readonly deliveryId?: string;
+	readonly dedupeKey?: string;
+	readonly signatureValid: boolean;
+	readonly processingStatus: WebhookProcessingStatus;
+	readonly attemptCount: number;
+	readonly lastError?: string;
+	readonly receivedAt: string;
+	readonly processedAt?: string;
+	readonly payloadSummary: {
+		readonly object: string;
+		readonly entryCount: number;
+	};
+}
+
+export interface OutboxJob {
+	readonly id: string;
+	readonly jobType: string;
+	readonly status: OutboxJobStatus;
+	readonly priority: number;
+	readonly scheduledAt: string;
+	readonly startedAt?: string;
+	readonly finishedAt?: string;
+	readonly attemptCount: number;
+	readonly maxAttempts: number;
+	readonly dedupeKey?: string;
+	readonly lastError?: string;
+	readonly payloadSummary: string;
+}
+
+export interface AuditLogEntry {
+	readonly id: string;
+	readonly actorType: "system" | "operator" | "integration";
+	readonly action: string;
+	readonly entityType: string;
+	readonly entityId?: string;
+	readonly createdAt: string;
+	readonly summary: string;
+}
+
+export interface OperationsSnapshot {
+	readonly webhookQueueDepth: number;
+	readonly pendingOutboxJobs: number;
+	readonly failedOutboxJobs: number;
+	readonly unresolvedWebhookFailures: number;
+	readonly auditEntriesLast24Hours: number;
+}
+
+export interface WebhookEntry {
+	readonly id: string;
+	readonly changes: Array<Record<string, unknown>>;
+}
+
+export interface WebhookEnvelope {
+	readonly object: string;
+	readonly entry: readonly WebhookEntry[];
+}
+
+export interface WebhookEvent {
+	readonly id: string;
+	readonly payload: WebhookEnvelope;
+	readonly receivedAt: string;
+}

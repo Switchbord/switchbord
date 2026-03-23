@@ -1,0 +1,13 @@
+{
+  "name": "docs",
+  "private": true,
+  "scripts": {
+    "build": "mintlify validate",
+    "dev": "mintlify dev --port 3004",
+    "lint": "mintlify broken-links"
+  },
+  "devDependencies": {
+    "mintlify": "^4.2.446",
+    "typescript": "^5.9.3"
+  }
+}

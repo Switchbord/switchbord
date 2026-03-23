@@ -1,0 +1,73 @@
+---
+title: API Reference
+description: Current API, compatibility, and operational surfaces in the control-plane app.
+openapi: ./openapi.json
+---
+
+This page summarizes the API surface already modeled in `apps/api` and cross-links the [Internal API Spec](/api-reference/internal-spec).
+
+The OpenAPI file attached to this page covers the primary compatibility and health surfaces. Some internal operator endpoints are documented here before they are fully represented in the OpenAPI document.
+
+## Health and readiness
+
+- `GET /health`
+- `GET /ready`
+
+These endpoints exist for deployment checks and runtime identity verification.
+
+## Provider webhook ingress
+
+- `GET /webhooks/meta`
+- `POST /webhooks/meta`
+- `GET /webhooks/whatsapp`
+- `POST /webhooks/whatsapp`
+
+These routes handle challenge verification, signature validation, webhook-event persistence, and replay-safe job enqueueing.
+
+## Compatibility endpoints
+
+Staged compatibility aliases currently exist under:
+
+- `POST /compat/contact`
+- `POST /compat/journey-trigger/{legacyPath}`
+
+Legacy Charles-style paths now also exist:
+
+- `PUT /api/v1beta/contact/`
+- `POST /webhooks/v0/rest-trigger/organization/{organizationId}/flow/{flowId}/trigger/`
+- `POST /webhooks/v0/rest-trigger/organization/{organizationId}/flow/{flowId}/trigger/{triggerId}/`
+- `POST /api/v0/webhooks/incoming/emarsys/custom_external_event`
+
+See [Compatibility Surface](/api-reference/compatibility) for the exact contracts currently modeled by the repo.
+
+## Operator and admin reads
+
+- `GET /internal/runtime`
+- `GET /internal/operations`
+- `GET /internal/conversations`
+- `GET /internal/conversations/{conversationId}`
+- `GET /internal/inbox/summary`
+- `GET /internal/contacts`
+- `GET /internal/templates`
+- `GET /internal/campaigns`
+- `GET /internal/journeys`
+- `GET /internal/outbox`
+- `GET /internal/outbox-jobs`
+- `GET /internal/audit-logs`
+- `GET /internal/webhooks`
+- `GET /internal/webhooks/{webhookId}`
+- `GET /internal/webhook-events`
+- `GET /internal/webhook-rejections`
+
+## Operator and admin mutations
+
+- `POST /internal/conversations/{conversationId}/messages`
+- `POST /internal/webhooks/{webhookId}/replay`
+- `POST /internal/webhook-events/{webhookEventId}/replay`
+
+## Current posture
+
+- The API package is fully typed.
+- Webhook payloads and compatibility inputs are normalized before queueing.
+- The current repo defaults to a mock-backed store so the app, API, docs, and worker can iterate in lockstep.
+- Supabase-backed mode is already wired into the runtime contract and can be enabled where those paths are implemented without changing route contracts.
