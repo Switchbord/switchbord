@@ -45,7 +45,7 @@
 		"worktree:new": "node ./scripts/create-worktree.mjs"
 	},
 	"devDependencies": {
-		"@biomejs/biome": "2.4.6",
+		"@biomejs/biome": "2.4.8",
 		"@repo/typescript-config": "workspace:*",
 		"@turbo/gen": "^2.8.14",
 		"@types/node": "^25.3.5",
