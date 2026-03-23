@@ -1,8 +1,25 @@
 {
 	"name": "gb-fu-charles",
-	"version": "0.1.0",
+	"version": "0.0.1",
 	"private": true,
 	"description": "An internal and open-source WhatsApp operations platform intended as a Charles replacement.",
+	"license": "MIT",
+	"homepage": "https://github.com/GBVAI/gb-fu-charles",
+	"bugs": {
+		"url": "https://github.com/GBVAI/gb-fu-charles/issues"
+	},
+	"repository": {
+		"type": "git",
+		"url": "https://github.com/GBVAI/gb-fu-charles.git"
+	},
+	"keywords": [
+		"whatsapp",
+		"supabase",
+		"nextjs",
+		"monorepo",
+		"operations",
+		"webhooks"
+	],
 	"type": "module",
 	"packageManager": "pnpm@10.31.0",
 	"engines": {
@@ -23,7 +40,9 @@
 		"bump-deps": "pnpm dlx npm-check-updates --deep -u && pnpm install",
 		"bump-ui": "pnpm dlx shadcn@latest add --all --overwrite -c packages/design-system",
 		"clean": "git clean -xdf node_modules",
-		"release": "turbo run release"
+		"release:tag": "node ./scripts/tag-release.mjs",
+		"release:tag:push": "node ./scripts/tag-release.mjs --push",
+		"worktree:new": "node ./scripts/create-worktree.mjs"
 	},
 	"devDependencies": {
 		"@biomejs/biome": "2.4.6",

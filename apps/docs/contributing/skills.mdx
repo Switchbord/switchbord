@@ -1,0 +1,76 @@
+---
+title: Contributor Skills
+description: Repo-local agent skills for worktree isolation, release discipline, and future contributor workflows.
+---
+
+# Contributor Skills
+
+This repository carries local skills to keep agent-driven work aligned with the same standards expected from human contributors.
+
+The goal is not automation for its own sake. The goal is to preserve:
+
+- narrow reviewable change sets
+- truthful docs
+- deliberate semver
+- clean worktree isolation
+
+## Current repo-local skills
+
+### `gb-worktree-feature-flow`
+
+Use this when a change should move into its own branch and checkout.
+
+It standardizes:
+
+- one worktree per coherent concern
+- one branch per worktree
+- reviewable slices instead of stacked unrelated edits
+
+Default entrypoint:
+
+```bash
+pnpm worktree:new <branch-name>
+```
+
+### `gb-oss-release-discipline`
+
+Use this when a change touches:
+
+- `package.json` versioning
+- release tags
+- contributor docs
+- public-facing repo hygiene
+
+It enforces the split between:
+
+- semver as release identity
+- `buildVersion` as runtime deployment identity
+
+## Repository fit
+
+These skills are intentionally shaped around the same repository posture used in `gb-travio-webhooks`:
+
+- direct documentation
+- small PRs
+- repo-led deployment
+- explicit operational behavior
+
+## Adding more skills
+
+When adding a new skill for this repo:
+
+1. keep the scope narrow
+2. write the skill around a repeated workflow, not a one-off task
+3. point to existing docs instead of duplicating them
+4. add metadata so future sessions can discover it quickly
+
+## Current locations
+
+- `skills/gb-worktree-feature-flow`
+- `skills/gb-oss-release-discipline`
+
+## Read next
+
+- [Contribution Workflow](/contributing/workflow)
+- [Worktrees](/contributing/worktrees)
+- [Versioning](/contributing/versioning)

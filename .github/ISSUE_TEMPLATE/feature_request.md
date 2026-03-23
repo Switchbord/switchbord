@@ -1,17 +1,29 @@
 ---
 name: Feature request
-about: Suggest an idea for this project
+about: Propose a concrete improvement to platform behavior, contributor workflow, or documentation.
 title: ''
 labels: enhancement
 assignees: ''
 
 ---
 
-**Is your feature request related to a problem? Please describe.**
-A clear and concise description of what the problem is. Ex. I'm always frustrated when [...]
+**Problem**
+What problem or gap does this request address?
 
-**Describe the solution you'd like**
-A clear and concise description of what you want to happen.
+**Proposed change**
+Describe the behavior you want.
 
-**Describe alternatives you've considered**
-A clear and concise description of any alternative solutions or features you've considered.
+**Affected surface**
+- app
+- api
+- control-plane
+- worker
+- docs
+- contributor workflow
+- other
+
+**Alternatives considered**
+List any alternatives you already rejected.
+
+**Operational or migration impact**
+Call out compatibility, rollout, replay, or release implications if you see them.

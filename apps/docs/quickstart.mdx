@@ -1,6 +1,6 @@
 ---
 title: Quickstart
-description: Run the operator app, public site, API, docs, and Storybook locally.
+description: Run the repository locally as a contributor.
 ---
 
 ## Install
@@ -28,7 +28,7 @@ cp apps/api/.env.example apps/api/.env.local
 cp apps/web/.env.example apps/web/.env.local
 ```
 
-For dedicated queue or webhook-runtime work, also seed:
+If you are working on dedicated queue or webhook-runtime behavior, also seed:
 
 - `apps/worker/.env.example`
 - `apps/control-plane/.env.example`
@@ -38,7 +38,7 @@ Minimum Supabase variables:
 - `NEXT_PUBLIC_SUPABASE_URL`
 - `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`
 - `SUPABASE_SECRET_KEY` for server-side admin paths
-- `WHATSAPP_PLATFORM_DATA_MODE=supabase` when you want to exercise the Supabase-backed path instead of the mock store
+- `WHATSAPP_PLATFORM_DATA_MODE=supabase` only for surfaces that already have a real Supabase-backed implementation
 
 The repo still accepts `NEXT_PUBLIC_SUPABASE_ANON_KEY` and `SUPABASE_SERVICE_ROLE_KEY` as legacy aliases, but new setup should use the publishable key and secret key.
 
@@ -55,8 +55,10 @@ pnpm dev
 - app: `3000`
 - web: `3001`
 - api: `3002`
+- control-plane: `4000` by default
 - docs: `3004`
 - storybook: `6006`
+- worker: background process, no HTTP port
 
 ## High-value routes
 
@@ -65,10 +67,18 @@ pnpm dev
 - operations: `/operations`
 - API readiness: `http://localhost:3002/ready`
 - Meta webhook ingress: `http://localhost:3002/webhooks/meta`
+- Control-plane health: `http://localhost:4000/health`
 
 ## Working assumptions
 
 - feature flags default to `on`
-- the default backing store is mock unless `WHATSAPP_PLATFORM_DATA_MODE=supabase`
+- the default backing store is mock
+- the Supabase env contract exists before every runtime uses Supabase directly
 - forward-only migration is the active posture
 - historical message migration is intentionally out of scope for the first cut
+
+## Read next
+
+- [Contributing](/contributing)
+- [Contributor Architecture](/contributing/architecture)
+- [Development](/development)

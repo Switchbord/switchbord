@@ -33,8 +33,29 @@ These are intended additions, but they are not yet part of the default repo cont
 ## Releases
 
 - Use semver for deliberate releases (`v*.*.*` tags).
-- The release workflow verifies the tag matches `package.json`, reruns all checks, rebuilds containers, and creates a GitHub release with generated release notes.
+- Keep semver separate from runtime `buildVersion`.
+- The release workflow verifies the tag matches `package.json`, reruns all checks, rebuilds containers where configured, and creates a GitHub release with generated release notes.
 - `buildVersion` remains the runtime identity exposed via `/ready`.
+
+## Versioning Policy
+
+- `package.json` is the intentional release version, not a per-commit counter.
+- `0.0.x` is the current pre-1.0 release line.
+- patch bumps are for bug fixes, contract corrections, and release hygiene
+- minor bumps are for significant feature slices or compatibility/runtime expansions
+- major bumps should be reserved for deliberate contract breaks once the project is stable enough for 1.0 semantics
+
+Preferred release flow:
+
+1. open a normal pull request that updates `package.json`
+2. merge to `main`
+3. create a matching tag such as `v0.0.1`
+4. let GitHub Actions create the release artifact and notes
+
+Repository helpers:
+
+- `pnpm release:tag`
+- `pnpm release:tag:push`
 
 ## Repository Settings
 

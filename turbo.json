@@ -17,6 +17,15 @@
 		"docs#build": {
 			"outputs": []
 		},
+		"@repo/database#build": {
+			"outputs": []
+		},
+		"control-plane#build": {
+			"outputs": ["dist/**"]
+		},
+		"worker#build": {
+			"outputs": ["dist/**"]
+		},
 		"lint": {
 			"dependsOn": ["^lint"]
 		},

@@ -1,10 +1,11 @@
 {
 	"name": "studio",
-	"version": "0.0.0",
+	"version": "0.0.1",
+	"private": true,
 	"scripts": {
 		"dev": "prisma studio --config ../../packages/database/prisma.config.ts --port 3005",
 		"clean": "git clean -xdf .cache .turbo dist node_modules",
-		"typecheck": "tsc --noEmit --emitDeclarationOnly false"
+		"typecheck": "node -e \"console.log('No runtime TypeScript sources in studio')\""
 	},
 	"devDependencies": {
 		"prisma": "7.4.2"

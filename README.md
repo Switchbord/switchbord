@@ -1,6 +1,6 @@
 # GB WhatsApp Platform
 
-`gb-whatsapp-platform` is a monorepo for an internal, eventually open-source, replacement for Charles.
+`gb-whatsapp-platform` is a monorepo for an internal-first, open-source-ready replacement for Charles.
 
 ## Service overview
 
@@ -52,6 +52,30 @@ docs/
   ...          architecture, CI/CD, migration, and review notes
 ```
 
+## Active workspace boundary
+
+`0.0.1` intentionally verifies and ships a narrowed active workspace:
+
+- `apps/app`
+- `apps/api`
+- `apps/control-plane`
+- `apps/docs`
+- `apps/storybook`
+- `apps/web`
+- `apps/worker`
+- `packages/auth`
+- `packages/database`
+- `packages/design-system`
+- `packages/domain`
+- `packages/feature-flags`
+- `packages/next-config`
+- `packages/observability`
+- `packages/security`
+- `packages/typescript-config`
+- `packages/whatsapp`
+
+The repository still contains additional `next-forge`-derived apps and packages as scaffold material for later activation. Those dormant surfaces are kept `private`, but they are not part of the default `0.0.1` verification or runtime contract yet.
+
 ## Runtime surfaces
 
 Core HTTP and operator surfaces currently modeled in the repo:
@@ -89,6 +113,23 @@ The operator app is inbox-first and currently exposes:
 - repo-driven CI/CD
 - adversarial review notes kept in the repo
 - feature work shipped in narrow pull requests with tests and docs
+
+## Contributing
+
+The repo is being prepared for public contribution. The working standard is:
+
+- small pull requests
+- direct docs updates for any contract or workflow change
+- explicit testing notes
+- explicit rollout or rollback notes when runtime behavior changes
+- no undocumented local-only deploy flow
+
+Contributor-facing docs live in `apps/docs` and start with:
+
+- `contributing`
+- `contributing/workflow`
+- `contributing/versioning`
+- `contributing/worktrees`
 
 ## Local development
 
@@ -142,6 +183,30 @@ This repo follows the same operational posture as `gb-travio-webhooks`, adapted 
 - Railway is the intended deploy path for long-running API/worker runtimes
 - Supabase changes must remain in-repo and migration-driven
 - build identity should be visible through `/health`, `/ready`, and runtime/admin pages
+
+## Build versioning
+
+This repo follows the same basic split as `gb-travio-webhooks`:
+
+- `package.json` semver is for intentional releases
+- `buildVersion` is the deployment identity exposed at runtime
+- semver tags must match `package.json`
+
+While the project is pre-1.0:
+
+- `0.0.x` is used for early intentional releases
+- patch releases are for fixes, contract corrections, and hygiene-only releases
+- minor releases are for meaningful feature slices or compatibility/runtime expansions
+- major releases should be reserved for deliberate contract-breaking milestones once the platform stabilizes
+
+Example release flow:
+
+1. update `package.json` intentionally in a normal pull request
+2. merge to `main`
+3. run `pnpm release:tag` or `pnpm release:tag:push`
+4. let `.github/workflows/release.yml` verify the tag and create the GitHub release
+
+This keeps semver meaningful while still allowing deployment identity to move independently through commit and environment metadata.
 
 ## Verification contract
 

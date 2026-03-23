@@ -1,0 +1,59 @@
+---
+title: Versioning
+description: Semver, build identity, and release tagging rules for the repository.
+---
+
+# Versioning
+
+This repository follows deliberate semver, not commit-count versioning.
+
+## Two version concepts
+
+### Release version
+
+The root `package.json` version is the repository release version.
+
+Use it for:
+
+- intentional releases
+- matching semver tags
+- human-readable release history
+
+### Build version
+
+`buildVersion` is the runtime deployment identity.
+
+Use it for:
+
+- `/health` and `/ready` reporting
+- tracing a deployed artifact back to a commit
+- distinguishing two deployments with the same semver release
+
+## Current policy
+
+The current release line is `0.0.x`.
+
+- patch bumps are for bug fixes, contract corrections, and release hygiene
+- minor bumps are for meaningful feature slices or compatibility/runtime expansions
+- major bumps should wait until the project is stable enough for 1.0 semantics
+
+## Release rule
+
+Every release tag must match the root `package.json` version.
+
+Examples:
+
+- `package.json` = `0.0.1` then tag `v0.0.1`
+- `package.json` = `0.0.2` then tag `v0.0.2`
+
+## Helper commands
+
+```bash
+pnpm release:tag
+pnpm release:tag:push
+```
+
+## Read next
+
+- [Release Process](/contributing/release-process)
+- [CI/CD](/operations/cicd)

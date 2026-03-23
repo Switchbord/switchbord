@@ -6,7 +6,9 @@ openapi: ./openapi.json
 
 This page summarizes the API surface already modeled in `apps/api` and cross-links the [Internal API Spec](/api-reference/internal-spec).
 
-The OpenAPI file attached to this page covers the primary compatibility and health surfaces. Some internal operator endpoints are documented here before they are fully represented in the OpenAPI document.
+The OpenAPI file attached to this page is the authoritative contract for the stable public and compatibility-facing HTTP surface in this release.
+
+Internal operator and forensic endpoints are documented below as implementation surfaces, but they are not yet treated as a stable external contract.
 
 ## Health and readiness
 
@@ -70,4 +72,4 @@ See [Compatibility Surface](/api-reference/compatibility) for the exact contract
 - The API package is fully typed.
 - Webhook payloads and compatibility inputs are normalized before queueing.
 - The current repo defaults to a mock-backed store so the app, API, docs, and worker can iterate in lockstep.
-- Supabase-backed mode is already wired into the runtime contract and can be enabled where those paths are implemented without changing route contracts.
+- Supabase-backed persistence is planned behind the same route contracts, but the durable implementation is not complete for every surface in `0.0.1`.

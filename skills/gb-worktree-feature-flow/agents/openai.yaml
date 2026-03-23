@@ -1,0 +1,4 @@
+interface:
+  display_name: "GB Worktree Flow"
+  short_description: "Create and manage clean feature worktrees for GB repositories"
+  default_prompt: "Use the repo worktree flow to isolate a coherent feature, keep the branch narrow, and point me to the next docs I should read."

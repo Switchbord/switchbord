@@ -1,48 +1,73 @@
-# Contributing to This Project
+# Contributing
 
-Thank you for your interest in contributing! This document outlines the process for contributing to our project.
+This repository is maintained as operational infrastructure first and product surface second.
 
-## Getting Started
+Contributions are welcome, but the bar is intentionally high:
 
-1. Fork the repository
-2. Create a new branch for your feature or bug fix: `git checkout -b feature/your-feature-name`
-3. Make your changes
-4. Test your changes thoroughly
-5. Commit your changes with clear, descriptive commit messages
-6. Push to your fork
-7. Submit a Pull Request
+- keep changes narrow
+- keep docs truthful
+- keep contracts explicit
+- keep runtime behavior auditable
 
-## Pull Request Guidelines
+## Start here
 
-- Ensure your PR addresses a specific issue or adds value to the project
-- Include a clear description of the changes
-- Keep changes focused and atomic
-- Follow existing code style and conventions
-- Include tests if applicable
-- Update documentation as needed
-- Ensure your PR follows the [project's philosophy](/docs/overview.mdx)
+Read these in order before opening a pull request:
 
-## Code Style
+1. `README.md`
+2. `apps/docs/contributing.mdx`
+3. `apps/docs/contributing/workflow.mdx`
+4. `apps/docs/contributing/versioning.mdx`
+5. `docs/CICD.md`
+6. `docs/GB_TRAVIO_REPO_FIT.md`
 
-- Follow the existing code formatting in the project (ensure you have Biome installed)
-- Write clear, self-documenting code
-- Add comments only when necessary to explain complex logic
-- Use meaningful variable and function names
+## Default contribution flow
 
-## Reporting Issues
+1. Open or confirm an issue if the change affects behavior, architecture, docs policy, or contributor workflow.
+2. Create a focused branch or worktree.
+3. Implement one coherent change set.
+4. Update tests and docs alongside the code.
+5. Run the local verification contract.
+6. Open a pull request with rollout and risk notes where relevant.
 
-- Use the GitHub issue tracker
-- Check if the issue already exists before creating a new one
-- Provide a clear description of the issue
-- Include steps to reproduce if applicable
-- Add relevant labels
+## Local verification contract
 
-## Questions or Need Help?
+```bash
+pnpm lint
+pnpm docs:lint
+pnpm typecheck
+pnpm test
+pnpm build
+```
 
-Feel free to open an issue for questions or join our discussions. We're here to help!
+## Pull request expectations
 
-## Code of Conduct
+Every pull request should state:
 
-Please note that this project follows a Code of Conduct. By participating, you are expected to uphold this code.
+- what changed
+- why it changed
+- which surfaces are affected
+- how it was verified
+- which docs were updated
+- rollout, replay, or rollback implications when applicable
 
-Thank you for contributing!
+Good pull requests stay small enough that a reviewer can understand them without reconstructing the whole repo.
+
+## Documentation rules
+
+- If you change behavior, update docs in the same pull request.
+- If you change a runtime or compatibility contract, update both Mintlify docs and the relevant `docs/*.md` operational note.
+- Do not document target-state behavior as if it already exists.
+
+## Versioning and release posture
+
+- Semver tags are for deliberate releases, not routine commits.
+- `package.json` must match any release tag.
+- Runtime build identity is tracked separately through `buildVersion`.
+
+## Security
+
+Do not file public issues for security vulnerabilities. Follow `.github/SECURITY.md`.
+
+## Code of conduct
+
+By participating, you agree to the repository code of conduct.

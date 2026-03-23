@@ -1,6 +1,6 @@
 ---
 title: Introduction
-description: Forward-only WhatsApp operations platform intended as a Charles replacement.
+description: OSS-oriented introduction to the WhatsApp operations platform replacing Charles.
 ---
 
 ## Why this exists
@@ -29,8 +29,17 @@ The design is intentionally pragmatic:
 - public web app
 - API app with health, ready, runtime, conversations, and WhatsApp webhook routes
 - typed domain package
-- typed data layer that can run in mock mode and is wired for Supabase-backed mode
+- typed data layer that currently defaults to a mock-backed store, with Supabase env and schema contracts already defined for the durable path
 - feature flags defaulted on
+
+## For contributors
+
+If you are approaching the repo as an OSS contributor rather than an internal operator, start here:
+
+- [Quickstart](/quickstart)
+- [Environment](/environment)
+- [Contributing](/contributing)
+- [Contributor Architecture](/contributing/architecture)
 
 ## What this aims to replace
 
@@ -43,3 +52,13 @@ The target replacement surface includes:
 - journeys
 - webhook-driven provider lifecycle handling
 - admin/runtime inspection
+
+## Documentation shape
+
+The Mintlify docs are split into:
+
+- **Get Started** for setup and repo basics
+- **Contributing** for OSS-facing contributor guidance
+- **Platform** for product and architecture detail
+- **Operations** for runtime and incident handling
+- **API Reference** for modeled HTTP contracts

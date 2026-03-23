@@ -12,13 +12,14 @@ We split the system into a frontend/app layer, a provider ingress API, a durable
 - **`apps/web`**: marketing site, QR/opt-in flows, gated landing pages.
 - **`apps/app`**: operator inbox, contacts, templates, campaigns, journeys, diagnostics.
 - **`apps/docs`**: Mintlify-based internal documentation.
-- **`apps/api`**: webhook ingestion, compatibility endpoints, health/status surfaces.
+- **`apps/api`**: Next.js API surface for compatibility endpoints, health/status reads, and internal JSON routes.
+- **`apps/control-plane`**: dedicated Node runtime for webhook-oriented control-plane work.
 - **`apps/worker`**: queue processing, retries, campaign/journey schedulers, replay tooling.
 - **Supabase**: Postgres/Auth/Storage/Realtime, RLS protections, feature flags.
 
 ## Core Runtime Paths
 
-1. **Inbound webhook** – Meta delivers a webhook → `apps/api` verifies + stores the envelope → Supabase event/outbox write → `apps/worker` routes to message, status, template, or journey processors.
+1. **Inbound webhook** – Meta delivers a webhook → `apps/api` or `apps/control-plane` verifies + stores the envelope → Supabase event/outbox write → `apps/worker` routes to message, status, template, or journey processors.
 2. **Outbound send** – Operator or automation creates intent → Supabase records send intent → `apps/worker` schedules against throughput/pair limits → Meta response is logged → status webhooks update the ledger.
 3. **Campaigns & journeys** – Audience snapshots, template validation, and scheduler-run automation emit progress to Supabase Broadcast topics for realtime dashboards.
 
@@ -43,5 +44,6 @@ The repo already carries the Supabase env contract and schema baseline, but some
 
 ## Read next
 
+- [Contributor Architecture](/contributing/architecture)
 - [Feature Matrix](/platform/feature-matrix)
 - [Operations Runbook](/operations/runbook)

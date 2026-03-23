@@ -1,0 +1,4 @@
+interface:
+  display_name: "GB OSS Release Discipline"
+  short_description: "Apply GB release/versioning and contributor-hygiene rules"
+  default_prompt: "Review this repository change for release discipline, semver correctness, contributor workflow fit, and public-facing repo hygiene."

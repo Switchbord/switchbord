@@ -1,8 +1,8 @@
 packages:
   - "apps/app"
   - "apps/api"
-  - "apps/docs"
   - "apps/control-plane"
+  - "apps/docs"
   - "apps/storybook"
   - "apps/worker"
   - "apps/web"

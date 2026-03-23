@@ -18,7 +18,7 @@
   "topbarLinks": [
     {
       "name": "Repository",
-      "url": "https://github.com/mlenarciak/gb-fu-charles"
+      "url": "https://github.com/GBVAI/gb-fu-charles"
     }
   ],
   "topbarCtaButton": {
@@ -34,7 +34,21 @@
   "navigation": [
     {
       "group": "Get Started",
-      "pages": ["introduction", "quickstart", "environment", "development"]
+      "pages": ["introduction", "quickstart", "environment"]
+    },
+    {
+      "group": "Contributing",
+      "pages": [
+        "contributing",
+        "contributing/architecture",
+        "development",
+        "contributing/workflow",
+        "contributing/skills",
+        "contributing/worktrees",
+        "contributing/issue-pr-etiquette",
+        "contributing/versioning",
+        "contributing/release-process"
+      ]
     },
     {
       "group": "Platform",
@@ -68,6 +82,6 @@
     }
   ],
   "footerSocials": {
-    "github": "https://github.com/mlenarciak/gb-fu-charles"
+    "github": "https://github.com/GBVAI/gb-fu-charles"
   }
 }

@@ -1,24 +1,49 @@
-## Description
+## Summary
 
-Please provide a brief description of the changes introduced in this pull request.
+Describe the change in 2-5 sentences.
 
-## Related Issues
+## Problem
 
-Closes #<issue_number>
+What problem, risk, or missing capability does this PR address?
+
+## Scope
+
+List the main surfaces touched:
+
+- app / api / control-plane / worker / docs / shared package
+- runtime contract changes
+- compatibility or webhook changes
+
+## Verification
+
+List the commands you ran and any targeted checks.
+
+```bash
+pnpm lint
+pnpm docs:lint
+pnpm typecheck
+pnpm test
+pnpm build
+```
+
+## Docs
+
+Which docs changed, and what contract or workflow do they now describe?
+
+## Rollout and rollback
+
+- rollout impact:
+- rollback path:
+- replay / migration concerns:
+
+## Risks
+
+Call out any known gaps, mock behavior, or follow-up work.
 
 ## Checklist
 
-- [ ] My code follows the code style of this project.
-- [ ] I have performed a self-review of my code.
-- [ ] I have commented my code, particularly in hard-to-understand areas.
-- [ ] I have updated the documentation, if necessary.
-- [ ] I have added tests that prove my fix is effective or my feature works.
-- [ ] New and existing tests pass locally with my changes.
-
-## Screenshots (if applicable)
-
-<!-- Add screenshots to help explain your changes, especially if this is a UI-related PR. -->
-
-## Additional Notes
-
-<!-- Add any additional information or context about the pull request here. -->
+- [ ] The PR is one coherent change set.
+- [ ] I updated docs for any changed behavior or workflow.
+- [ ] I added or updated tests for the main affected path.
+- [ ] I called out rollout or rollback implications when relevant.
+- [ ] I did not document target-state behavior as if it already exists.

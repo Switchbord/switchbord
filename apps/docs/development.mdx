@@ -35,12 +35,13 @@ See [Repo Fit](/operations/repo-fit) for the repo-level conventions carried over
 
 ## Current implementation note
 
-The current codebase can run in two modes:
+The repo already carries both a typed mock-backed repository layer and the Supabase schema/env contract.
 
-- `mock` mode for fast contract development and UI iteration
-- `supabase` mode for the real database-backed path
+For contributors, the safe assumption today is:
 
-The delivery requirement is that app and API contracts stay stable across both modes.
+- most UI and API iteration still happens against the mock-backed path
+- Supabase-backed behavior should be documented explicitly when a surface is actually wired
+- app and API contracts should stay stable as storage implementation changes underneath them
 
 ## High-value commands
 
@@ -59,3 +60,9 @@ pnpm --filter worker test
 pnpm --filter control-plane test
 pnpm --filter @repo/database typecheck
 ```
+
+## Read next
+
+- [Contribution Workflow](/contributing/workflow)
+- [Issue & PR Etiquette](/contributing/issue-pr-etiquette)
+- [Release Process](/contributing/release-process)
