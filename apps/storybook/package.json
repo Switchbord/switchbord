@@ -28,7 +28,7 @@
 		"@chromatic-com/storybook": "^5.0.1",
 		"@repo/typescript-config": "workspace:*",
 		"@storybook/addon-onboarding": "^10.2.16",
-		"@storybook/addon-themes": "^10.2.16",
+		"@storybook/addon-themes": "^10.3.3",
 		"@storybook/nextjs": "^10.2.16",
 		"@storybook/react": "^10.2.16",
 		"@types/node": "^25",
