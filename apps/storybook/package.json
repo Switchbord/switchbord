@@ -29,7 +29,7 @@
 		"@repo/typescript-config": "workspace:*",
 		"@storybook/addon-onboarding": "^10.2.16",
 		"@storybook/addon-themes": "^10.2.16",
-		"@storybook/nextjs": "^10.2.16",
+		"@storybook/nextjs": "^10.3.3",
 		"@storybook/react": "^10.2.16",
 		"@types/node": "^25",
 		"@types/react": "19.2.14",
