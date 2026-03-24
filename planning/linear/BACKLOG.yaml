@@ -167,3 +167,16 @@ initiatives:
           - Keep contributor docs and skills aligned
           - Add dependency review, secret scan, and migration validation to CI backlog
           - Maintain release notes and semver discipline
+      - name: Developer experience and platform ergonomics
+        outcome: Sidebar-first navigation, clear developer surfaces, and explicit API and credential hierarchy make the platform intuitive to use and safe to automate.
+        milestones:
+          - Sidebar-first shell
+          - Developer surface IA
+          - API and credential hierarchy
+        issues:
+          - Replace top navigation shell with sidebar-first grouped navigation
+          - Add workspace and environment context to the application shell
+          - Define developer surface information architecture for APIs, keys, webhooks, and SDKs
+          - Split the platform contract into Data API and Management API surfaces
+          - Introduce API key taxonomy for publishable, data, management, webhook, and provider secrets
+          - Repair shadcn design-system configuration so the CLI works against packages/design-system

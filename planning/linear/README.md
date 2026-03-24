@@ -9,6 +9,7 @@ It also defines the rule that substantial implementation discoveries belong in L
 
 - `OPERATING_MODEL.md` – how this product should be managed in Linear
 - `PROJECT_BRIEF.md` – concise project brief for the main Linear project overview
+- `DEVELOPER_EXPERIENCE_BRIEF.md` – developer-first shell and API ergonomics brief
 - `BACKLOG.yaml` – canonical initiative/project/milestone/issue hierarchy for manual or scripted sync
 - `ISSUE_TEMPLATES.md` – issue and project update templates
 
