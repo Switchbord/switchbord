@@ -23,6 +23,12 @@ cp apps/web/.env.example apps/web/.env.local
 - `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` for browser and request-scoped clients
 - `SUPABASE_SECRET_KEY` for server-only admin access
 
+## Required Meta variables for real sends and webhook verification
+
+- `WHATSAPP_META_ACCESS_TOKEN` for worker-side outbound dispatch against the Meta Graph API
+- `WEBHOOK_SIGNATURE_SECRET` for validating `x-hub-signature-256` on inbound webhooks
+- `META_WEBHOOK_VERIFY_TOKEN` if you want deterministic challenge verification for the Meta webhook handshake
+
 ## Accepted legacy aliases
 
 The repo still accepts these while integrations are being migrated:
@@ -42,6 +48,7 @@ If the variable is omitted, the repo stays in `mock` mode by default.
 ## Optional variables
 
 - `SUPABASE_DB_URL` for direct Postgres tooling, migrations, and server-side jobs that need the connection string
+- `WHATSAPP_META_API_VERSION` to override the default Graph API version. The repo defaults to `v23.0`.
 - `DEFAULT_WORKSPACE_SLUG` for bootstrapping the default workspace context
 - `DEFAULT_CHANNEL_WABA_ID`, `DEFAULT_CHANNEL_PHONE_NUMBER_ID`, `DEFAULT_CHANNEL_PHONE_E164`, and `DEFAULT_CHANNEL_DISPLAY_NAME` for default channel metadata
 
@@ -49,6 +56,8 @@ If the variable is omitted, the repo stays in `mock` mode by default.
 
 - Vercel frontends should receive `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`
 - server runtimes such as `apps/api`, `apps/worker`, and `apps/control-plane` also need `SUPABASE_SECRET_KEY`
+- `apps/worker` needs `WHATSAPP_META_ACCESS_TOKEN` for real provider dispatch
+- `apps/api` and `apps/control-plane` need `WEBHOOK_SIGNATURE_SECRET` for signed webhook ingestion
 - only server runtimes should receive `SUPABASE_DB_URL`
 
 ## Read next

@@ -81,6 +81,43 @@ export interface NormalizedWebhookEnvelope {
 	readonly statuses: readonly NormalizedWebhookStatus[];
 }
 
+export interface MetaTextSendPayload {
+	readonly messaging_product: "whatsapp";
+	readonly recipient_type: "individual";
+	readonly to: string;
+	readonly type: "text";
+	readonly text: {
+		readonly preview_url: boolean;
+		readonly body: string;
+	};
+}
+
+export interface MetaTemplateSendPayload {
+	readonly messaging_product: "whatsapp";
+	readonly recipient_type: "individual";
+	readonly to: string;
+	readonly type: "template";
+	readonly template: {
+		readonly name: string;
+		readonly language: {
+			readonly code: string;
+		};
+	};
+}
+
+export type MetaSendPayload = MetaTextSendPayload | MetaTemplateSendPayload;
+
+export interface MetaSendResponse {
+	readonly contacts: readonly {
+		readonly input?: string;
+		readonly wa_id?: string;
+	}[];
+	readonly messages: readonly {
+		readonly id: string;
+		readonly message_status?: string;
+	}[];
+}
+
 export const providerConstraints = {
 	apiVersion: "v23.0",
 	serviceWindowHours: 24,
@@ -161,6 +198,127 @@ const getMessageBody = (message: Record<string, unknown>): string => {
 	}
 
 	return `[${type} message]`;
+};
+
+export const normalizeMetaRecipient = (recipient: string) => {
+	const trimmed = recipient.trim();
+	if (trimmed.startsWith("+")) {
+		return trimmed;
+	}
+
+	return `+${trimmed.replace(/\D+/g, "")}`;
+};
+
+export const normalizeMetaTemplateLanguage = (language: string) =>
+	language.replace(/-/g, "_");
+
+export const buildMetaSendPayload = (input: {
+	readonly to: string;
+	readonly body: string;
+	readonly sendMode: "freeform" | "template";
+	readonly templateName?: string;
+	readonly templateLanguage?: string;
+	readonly previewUrl?: boolean;
+}): MetaSendPayload => {
+	const to = normalizeMetaRecipient(input.to);
+
+	if (input.sendMode === "template") {
+		if (!input.templateName) {
+			throw new Error("template_name_required");
+		}
+
+		return {
+			messaging_product: "whatsapp",
+			recipient_type: "individual",
+			to,
+			type: "template",
+			template: {
+				name: input.templateName,
+				language: {
+					code: normalizeMetaTemplateLanguage(
+						input.templateLanguage ?? "en_US",
+					),
+				},
+			},
+		};
+	}
+
+	return {
+		messaging_product: "whatsapp",
+		recipient_type: "individual",
+		to,
+		type: "text",
+		text: {
+			preview_url: input.previewUrl ?? true,
+			body: input.body,
+		},
+	};
+};
+
+export const parseMetaSendResponse = (
+	value: unknown,
+): MetaSendResponse | null => {
+	const payload =
+		typeof value === "object" && value !== null && !Array.isArray(value)
+			? (value as Record<string, unknown>)
+			: null;
+
+	if (!payload) {
+		return null;
+	}
+
+	const contacts = Array.isArray(payload.contacts)
+		? payload.contacts
+				.map((entry) =>
+					typeof entry === "object" && entry !== null && !Array.isArray(entry)
+						? {
+								input:
+									typeof (entry as Record<string, unknown>).input === "string"
+										? ((entry as Record<string, unknown>).input as string)
+										: undefined,
+								wa_id:
+									typeof (entry as Record<string, unknown>).wa_id === "string"
+										? ((entry as Record<string, unknown>).wa_id as string)
+										: undefined,
+							}
+						: null,
+				)
+				.filter((entry): entry is NonNullable<typeof entry> => entry !== null)
+		: [];
+
+	const messages = Array.isArray(payload.messages)
+		? payload.messages
+				.map((entry) => {
+					if (
+						typeof entry !== "object" ||
+						entry === null ||
+						Array.isArray(entry)
+					) {
+						return null;
+					}
+
+					const record = entry as Record<string, unknown>;
+					return typeof record.id === "string"
+						? {
+								id: record.id,
+								message_status:
+									typeof record.message_status === "string"
+										? record.message_status
+										: undefined,
+							}
+						: null;
+				})
+				.filter((entry): entry is NonNullable<typeof entry> => entry !== null)
+		: [];
+
+	if (messages.length === 0) {
+		return null;
+	}
+
+	return {
+		contacts,
+		messages,
+	};
 };
 
 export const extractMetaWebhookSignals = (

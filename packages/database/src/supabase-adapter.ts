@@ -14,7 +14,9 @@ import type {
 	WebhookDelivery,
 } from "@repo/domain";
 import {
+	buildMetaSendPayload,
 	extractMetaWebhookSignals,
+	parseMetaSendResponse,
 	providerConstraints,
 	webhookEnvelopeSchema,
 } from "@repo/whatsapp";
@@ -50,6 +52,9 @@ const extractPayloadRecord = (payload: Json): Record<string, unknown> | null =>
 	payload && typeof payload === "object" && !Array.isArray(payload)
 		? (payload as Record<string, unknown>)
 		: null;
+
+const toJson = (value: unknown): Json =>
+	JSON.parse(JSON.stringify(value ?? null)) as Json;
 
 const mapSubscriberStatus = (
 	status: Row<"contacts">["subscriber_status"],
@@ -2115,6 +2120,267 @@ const failMessageDispatchInSupabase = async (
 	});
 };
 
+const mergeMessagePayload = (
+	currentPayload: Json,
+	patch: Record<string, Json | undefined>,
+): Json => ({
+	...((extractPayloadRecord(currentPayload) as Record<
+		string,
+		Json | undefined
+	> | null) ?? {}),
+	...patch,
+});
+
+const loadMessageDispatchContext = async (
+	admin: SupabaseClient<any>,
+	job: Row<"outbox_jobs">,
+) => {
+	const payload = extractPayloadRecord(job.payload);
+	const messageId =
+		typeof payload?.messageId === "string" ? payload.messageId : undefined;
+
+	if (!messageId) {
+		throw new Error(`outbox job ${job.id} is missing messageId`);
+	}
+
+	const messageResult = await admin
+		.from("messages")
+		.select("*")
+		.eq("id", messageId)
+		.eq("workspace_id", job.workspace_id)
+		.maybeSingle();
+	const message = expectData(
+		messageResult.data,
+		messageResult.error,
+		`load message for dispatch ${messageId}`,
+	);
+
+	const [conversationResult, contactResult, channelResult] = await Promise.all([
+		admin
+			.from("conversations")
+			.select("*")
+			.eq("id", message.conversation_id)
+			.eq("workspace_id", job.workspace_id)
+			.maybeSingle(),
+		admin
+			.from("contacts")
+			.select("*")
+			.eq("id", message.contact_id)
+			.eq("workspace_id", job.workspace_id)
+			.maybeSingle(),
+		admin
+			.from("channels")
+			.select("*")
+			.eq("id", message.channel_id)
+			.eq("workspace_id", job.workspace_id)
+			.maybeSingle(),
+	]);
+
+	const conversation = expectData(
+		conversationResult.data,
+		conversationResult.error,
+		`load conversation for dispatch ${message.conversation_id}`,
+	);
+	const contact = expectData(
+		contactResult.data,
+		contactResult.error,
+		`load contact for dispatch ${message.contact_id}`,
+	);
+	const channel = expectData(
+		channelResult.data,
+		channelResult.error,
+		`load channel for dispatch ${message.channel_id}`,
+	);
+
+	let template: Row<"templates"> | null = null;
+	if (message.send_mode === "template") {
+		if (!message.template_name) {
+			throw new Error("template_name_required");
+		}
+
+		const templateResult = await admin
+			.from("templates")
+			.select("*")
+			.eq("workspace_id", job.workspace_id)
+			.eq("name", message.template_name)
+			.order("updated_at", { ascending: false })
+			.limit(1)
+			.maybeSingle();
+
+		template = expectData(
+			templateResult.data,
+			templateResult.error,
+			`load template for dispatch ${message.template_name}`,
+		);
+	}
+
+	return {
+		message,
+		conversation,
+		contact,
+		channel,
+		template,
+	};
+};
+
+const dispatchMessageViaMetaInSupabase = async (
+	admin: SupabaseClient<any>,
+	job: Row<"outbox_jobs">,
+) => {
+	const env = keys();
+	const accessToken = env.WHATSAPP_META_ACCESS_TOKEN?.trim();
+	if (!accessToken) {
+		await failMessageDispatchInSupabase(admin, job, "meta_credentials_missing");
+		throw new Error("Meta access token is not configured");
+	}
+
+	const { message, conversation, contact, channel, template } =
+		await loadMessageDispatchContext(admin, job);
+
+	if (!channel.is_active) {
+		await failMessageDispatchInSupabase(admin, job, "channel_inactive");
+		throw new Error(`channel ${channel.id} is inactive`);
+	}
+
+	if (contact.subscriber_status === "unsubscribed") {
+		await failMessageDispatchInSupabase(admin, job, "contact_unsubscribed");
+		throw new Error(`contact ${contact.id} is unsubscribed`);
+	}
+
+	if (
+		message.send_mode !== "template" &&
+		conversation.service_window_state !== "open"
+	) {
+		await failMessageDispatchInSupabase(admin, job, "service_window_closed");
+		throw new Error(
+			`conversation ${conversation.id} is not eligible for freeform sends`,
+		);
+	}
+
+	if (message.send_mode === "template") {
+		if (!template) {
+			await failMessageDispatchInSupabase(admin, job, "template_not_found");
+			throw new Error(`template ${message.template_name} was not found`);
+		}
+
+		if (template.status !== "approved") {
+			await failMessageDispatchInSupabase(admin, job, "template_not_approved");
+			throw new Error(
+				`template ${template.name} is not approved for send (${template.status})`,
+			);
+		}
+	}
+
+	const recipient = contact.wa_id ?? contact.phone_e164;
+	const payload = buildMetaSendPayload({
+		to: recipient,
+		body: message.body,
+		sendMode: message.send_mode === "template" ? "template" : "freeform",
+		templateName:
+			template?.meta_template_id ??
+			template?.name ??
+			message.template_name ??
+			undefined,
+		templateLanguage: template?.locale,
+	});
+	const apiVersion =
+		env.WHATSAPP_META_API_VERSION?.trim() || providerConstraints.apiVersion;
+	const endpoint = `https://graph.facebook.com/${apiVersion}/${channel.phone_number_id}/messages`;
+
+	await insertMessageEvent(admin, {
+		workspaceId: job.workspace_id,
+		messageId: message.id,
+		eventType: "provider.dispatch_requested",
+		providerEventId: `${job.id}:dispatch_requested`,
+		payload: toJson(payload),
+	});
+
+	const response = await fetch(endpoint, {
+		method: "POST",
+		headers: {
+			Authorization: `Bearer ${accessToken}`,
+			"Content-Type": "application/json",
+		},
+		body: JSON.stringify(payload),
+	});
+
+	const rawResponse = (await response.json().catch(() => null)) as unknown;
+	const parsedResponse = parseMetaSendResponse(rawResponse);
+
+	if (!response.ok || !parsedResponse) {
+		const responseRecord =
+			typeof rawResponse === "object" &&
+			rawResponse !== null &&
+			!Array.isArray(rawResponse)
+				? (rawResponse as Record<string, unknown>)
+				: null;
+		const errorRecord =
+			responseRecord &&
+			typeof responseRecord.error === "object" &&
+			responseRecord.error !== null &&
+			!Array.isArray(responseRecord.error)
+				? (responseRecord.error as Record<string, unknown>)
+				: null;
+		const providerReason =
+			typeof errorRecord?.code === "number"
+				? `meta_${errorRecord.code}`
+				: "meta_dispatch_failed";
+
+		await failMessageDispatchInSupabase(admin, job, providerReason);
+		throw new Error(
+			`Meta dispatch failed: ${typeof errorRecord?.message === "string" ? errorRecord.message : response.statusText}`,
+		);
+	}
+
+	const providerMessage = parsedResponse.messages[0];
+	const acceptedStatus = mapProviderMessageStatus(
+		providerMessage.message_status ?? "accepted",
+	);
+	const updateResult = await admin
+		.from("messages")
+		.update({
+			provider_message_id: providerMessage.id,
+			status: acceptedStatus,
+			error_code: null,
+			payload: mergeMessagePayload(message.payload, {
+				dispatchRequest: toJson(payload),
+				dispatchResponse: toJson(rawResponse),
+				lastProviderStatus: providerMessage.message_status ?? "accepted",
+			}),
+		})
+		.eq("id", message.id)
+		.select("*")
+		.single();
+
+	const updatedMessage = expectData(
+		updateResult.data,
+		updateResult.error,
+		`update message after dispatch ${message.id}`,
+	);
+
+	await insertMessageEvent(admin, {
+		workspaceId: job.workspace_id,
+		messageId: message.id,
+		eventType: "provider.dispatch_accepted",
+		providerEventId: providerMessage.id,
+		payload: toJson(rawResponse),
+	});
+	await insertAuditLog(admin, {
+		workspaceId: job.workspace_id,
+		actorType: "system",
+		action: "message.dispatched",
+		entityType: "message",
+		entityId: message.id,
+		summary: `Dispatched outbound ${message.send_mode} message ${message.id} to Meta.`,
+	});
+
+	return {
+		message: updatedMessage,
+		providerMessageId: providerMessage.id,
+		providerStatus: acceptedStatus,
+	};
+};
+
 export const executeOutboxJobInSupabase = async (
 	admin: SupabaseClient<any>,
 	jobId: string,
@@ -2182,12 +2448,11 @@ export const executeOutboxJobInSupabase = async (
 	}
 
 	if (job.job_type === "message.dispatch") {
-		await failMessageDispatchInSupabase(
-			admin,
-			job,
-			"provider_dispatch_not_configured",
-		);
-		throw new Error("provider dispatch is not configured yet");
+		const result = await dispatchMessageViaMetaInSupabase(admin, job);
+		return {
+			jobType: job.job_type,
+			summary: `dispatched message ${result.message.id} as ${result.providerMessageId} (${result.providerStatus})`,
+		};
 	}
 
 	throw new Error(`unsupported outbox job type: ${job.job_type}`);

@@ -8,6 +8,14 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { type FormEvent, useState, useTransition } from "react";
 import { createBrowserSupabaseClient } from "../client";
 
+export const sanitizeNextPath = (candidate: string | null): Route => {
+	if (!candidate || !candidate.startsWith("/") || candidate.startsWith("//")) {
+		return "/inbox" as Route;
+	}
+
+	return candidate as Route;
+};
+
 export const SignIn = () => {
 	const router = useRouter();
 	const searchParams = useSearchParams();
@@ -15,7 +23,7 @@ export const SignIn = () => {
 	const [password, setPassword] = useState("");
 	const [error, setError] = useState<string | null>(null);
 	const [isPending, startTransition] = useTransition();
-	const nextPath = (searchParams.get("next") || "/inbox") as Route;
+	const nextPath = sanitizeNextPath(searchParams.get("next"));
 
 	const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
 		event.preventDefault();

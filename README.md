@@ -169,6 +169,13 @@ Minimum Supabase variables for active development:
 - `SUPABASE_SECRET_KEY` for server-only runtimes that need admin access
 - `WHATSAPP_PLATFORM_DATA_MODE=supabase` only when you want to leave the mock store and hit Supabase-backed data paths
 
+Minimum Meta variables for a real webhook and send loop:
+
+- `WHATSAPP_META_ACCESS_TOKEN` for worker-side message dispatch
+- `WEBHOOK_SIGNATURE_SECRET` for signed inbound webhook validation
+- `META_WEBHOOK_VERIFY_TOKEN` if you want explicit webhook challenge verification
+- `WHATSAPP_META_API_VERSION` only if you need to override the default Graph API version (`v23.0`)
+
 The optional legacy aliases `NEXT_PUBLIC_SUPABASE_ANON_KEY` and `SUPABASE_SERVICE_ROLE_KEY` are still accepted during the transition, but the repo now treats the publishable key and secret key as the primary inputs.
 
 ## CI/CD posture

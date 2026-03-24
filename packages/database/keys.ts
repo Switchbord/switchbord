@@ -1,5 +1,7 @@
 export interface DatabaseKeys {
 	readonly WHATSAPP_PLATFORM_DATA_MODE: "mock" | "supabase";
+	readonly WHATSAPP_META_ACCESS_TOKEN?: string;
+	readonly WHATSAPP_META_API_VERSION?: string;
 	readonly DEFAULT_WORKSPACE_SLUG: string;
 	readonly DEFAULT_CHANNEL_WABA_ID: string;
 	readonly DEFAULT_CHANNEL_PHONE_NUMBER_ID?: string;
@@ -21,6 +23,8 @@ export const keys = (): DatabaseKeys => ({
 		process.env.WHATSAPP_PLATFORM_DATA_MODE === "supabase"
 			? "supabase"
 			: "mock",
+	WHATSAPP_META_ACCESS_TOKEN: process.env.WHATSAPP_META_ACCESS_TOKEN,
+	WHATSAPP_META_API_VERSION: process.env.WHATSAPP_META_API_VERSION,
 	DEFAULT_WORKSPACE_SLUG: process.env.DEFAULT_WORKSPACE_SLUG ?? "default",
 	DEFAULT_CHANNEL_WABA_ID:
 		process.env.DEFAULT_CHANNEL_WABA_ID ?? "waba-default",

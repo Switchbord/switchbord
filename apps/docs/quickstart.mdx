@@ -40,6 +40,12 @@ Minimum Supabase variables:
 - `SUPABASE_SECRET_KEY` for server-side admin paths
 - `WHATSAPP_PLATFORM_DATA_MODE=supabase` only for surfaces that already have a real Supabase-backed implementation
 
+Minimum Meta variables for a real webhook-plus-send loop:
+
+- `WHATSAPP_META_ACCESS_TOKEN` for the worker
+- `WEBHOOK_SIGNATURE_SECRET` for `apps/api` and `apps/control-plane`
+- `META_WEBHOOK_VERIFY_TOKEN` if you want the webhook challenge flow to be explicit instead of permissive
+
 The repo still accepts `NEXT_PUBLIC_SUPABASE_ANON_KEY` and `SUPABASE_SERVICE_ROLE_KEY` as legacy aliases, but new setup should use the publishable key and secret key.
 
 See [Environment](/environment) for the full runtime configuration contract.

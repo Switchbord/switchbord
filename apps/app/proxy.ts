@@ -35,7 +35,7 @@ const withAuthCookies = (baseResponse: NextResponse, redirectUrl: URL) => {
 	const redirectResponse = NextResponse.redirect(redirectUrl);
 
 	for (const cookie of baseResponse.cookies.getAll()) {
-		redirectResponse.cookies.set(cookie.name, cookie.value);
+		redirectResponse.cookies.set(cookie);
 	}
 
 	return redirectResponse;
