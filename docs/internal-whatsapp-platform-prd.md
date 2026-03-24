@@ -378,14 +378,16 @@ Recommended repository layout:
     seed/                # non-production seed scripts
     functions/           # small edge/helper functions only where useful
   docs/
-    ADR/
     CICD.md
-    ADVERSARIAL_REVIEW_NOTES.md
+    CHARLES_FEATURE_MATRIX.md
     PLATFORM_ARCHITECTURE.md
-    MIGRATION_PLAN.md
-    OPERATIONS_RUNBOOK.md
     WEBHOOK_SPEC.md
     INTERNAL_API_SPEC.md
+  planning/
+    linear/
+      BACKLOG.yaml
+      OPERATING_MODEL.md
+      PROJECT_BRIEF.md
 ```
 
 ## 15. Domain Model
@@ -837,12 +839,11 @@ The repo must always contain:
 
 - `README.md`
 - `docs/CICD.md`
-- `docs/ADVERSARIAL_REVIEW_NOTES.md`
 - `docs/PLATFORM_ARCHITECTURE.md`
-- `docs/OPERATIONS_RUNBOOK.md`
 - `docs/WEBHOOK_SPEC.md`
 - `docs/INTERNAL_API_SPEC.md`
-- `docs/MIGRATION_PLAN.md`
+- `docs/CHARLES_FEATURE_MATRIX.md`
+- `planning/linear/README.md`
 
 Each feature PR must update docs if it changes runtime behavior, public interfaces, storage, or operational assumptions.
 
@@ -977,7 +978,7 @@ Must include:
 
 - `README.md`
 - `docs/CICD.md`
-- `docs/ADVERSARIAL_REVIEW_NOTES.md`
+- `planning/linear/README.md`
 - branch protection checklist
 
 Tests:
@@ -1478,7 +1479,7 @@ Scope:
 
 Output:
 
-- updated `docs/ADVERSARIAL_REVIEW_NOTES.md`
+- updated hardening issues in `planning/linear/BACKLOG.yaml` and synced Linear entries
 
 ### PR-034: Performance and Capacity Validation
 
@@ -1494,9 +1495,9 @@ Scope:
 Scope:
 
 - finalize architecture docs
-- finalize operations runbook
-- finalize migration plan
-- finalize incident playbooks
+- finalize internal API and webhook docs
+- finalize CI/release policy
+- finalize published operator docs in `apps/docs`
 
 ## 29. Definition Of Done Per PR
 

@@ -69,4 +69,4 @@ This follows the `gb-travio-webhooks` posture:
 ## Read next
 
 - `apps/docs/contributing/worktrees.mdx`
-- `docs/GB_TRAVIO_REPO_FIT.md`
+- `apps/docs/operations/repo-fit.mdx`

@@ -18,7 +18,7 @@ Read these in order before opening a pull request:
 3. `apps/docs/contributing/workflow.mdx`
 4. `apps/docs/contributing/versioning.mdx`
 5. `docs/CICD.md`
-6. `docs/GB_TRAVIO_REPO_FIT.md`
+6. `apps/docs/operations/repo-fit.mdx`
 
 ## Default contribution flow
 

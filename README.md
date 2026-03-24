@@ -49,7 +49,7 @@ apps/
 packages/
   ...          shared packages
 docs/
-  ...          architecture, CI/CD, migration, and review notes
+  ...          durable technical reference docs
 ```
 
 ## Active workspace boundary
@@ -222,11 +222,13 @@ The default repository contract is:
 
 This repository started from a `next-forge`-aligned baseline and is being adapted to a Supabase-backed, WhatsApp-first control plane.
 
-Planning documents currently available:
+Execution planning now lives in `planning/linear/*`.
+
+The root `docs/` directory is reserved for longer-lived technical/reference material:
 
 - `docs/internal-whatsapp-platform-prd.md`
-- `docs/charles-platform-map.md`
 - `docs/CHARLES_FEATURE_MATRIX.md`
 - `docs/PLATFORM_ARCHITECTURE.md`
 - `docs/WEBHOOK_SPEC.md`
+- `docs/INTERNAL_API_SPEC.md`
 - `docs/CICD.md`

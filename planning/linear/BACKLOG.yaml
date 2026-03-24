@@ -52,6 +52,8 @@ initiatives:
           - Implement Supabase-backed repositories for webhook events and replay attempts
           - Implement durable compatibility contact upserts
           - Move runtime and operations endpoints to durable reads
+          - Add replay-safe dedupe rules and dead-letter inspection for webhook and outbox jobs
+          - Enforce workspace scoping and operator/admin access on replay and runtime endpoints
       - name: Single ingress/runtime ownership
         outcome: "`apps/api`, `apps/control-plane`, and `apps/worker` stop overlapping ambiguously."
         issues:
@@ -78,6 +80,8 @@ initiatives:
           - Implement queue-backed template send intent
           - Dispatch template sends through worker
           - Reconcile status updates into thread state
+          - Enforce opt-out, service-window, and send-eligibility checks before queueing sends
+          - Mirror provider templates and validate send payloads against template revisions
 
   - name: Compatibility and migration
     goal: Preserve the existing Twenty CRM integration and make cutover manageable.

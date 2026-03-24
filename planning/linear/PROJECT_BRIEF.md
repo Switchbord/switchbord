@@ -66,7 +66,7 @@ We need direct control over:
 ## Source docs
 
 - `docs/internal-whatsapp-platform-prd.md`
-- `docs/NEXT_IMPLEMENTATION_SEQUENCE.md`
-- `docs/MIGRATION_PLAN.md`
-- `docs/ADVERSARIAL_REVIEW_NOTES.md`
-- `docs/USER_CUSTOMIZATION_AND_WORKFLOW_BUILDER_REVIEW.md`
+- `docs/CHARLES_FEATURE_MATRIX.md`
+- `docs/PLATFORM_ARCHITECTURE.md`
+- `docs/WEBHOOK_SPEC.md`
+- `docs/CICD.md`

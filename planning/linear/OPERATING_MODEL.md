@@ -185,11 +185,12 @@ The active execution model should become:
 ## Repo-to-Linear mapping
 
 - `docs/internal-whatsapp-platform-prd.md` → source narrative only
-- `docs/NEXT_IMPLEMENTATION_SEQUENCE.md` → source for immediate project ordering
-- `docs/MIGRATION_PLAN.md` → source for the migration initiative and cutover project
-- `docs/ADVERSARIAL_REVIEW_NOTES.md` → source for hardening issues and risk tracking
-- `docs/FEATURE_FLAG_STRATEGY.md` → source for the feature-flag project and issues
-- `docs/USER_CUSTOMIZATION_AND_WORKFLOW_BUILDER_REVIEW.md` → source for customization and builder initiative/projects
+- `docs/CHARLES_FEATURE_MATRIX.md` → source for parity priorities and continuity scope
+- `docs/PLATFORM_ARCHITECTURE.md` → source for runtime boundaries and data-plane ownership
+- `docs/WEBHOOK_SPEC.md` → source for webhook/event and replay issues
+- `docs/INTERNAL_API_SPEC.md` → source for internal and compatibility API work
+- `docs/CICD.md` → source for CI, release, and repo-hardening issues
+- `apps/docs/*` → published summaries only; do not treat Mintlify pages as a second planning system
 
 ## Best-practice rule
 

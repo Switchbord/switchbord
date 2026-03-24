@@ -64,7 +64,7 @@ We treat Meta as the messaging infrastructure and build the orchestration layer 
 
 - `apps/web`, `apps/app`, `apps/docs`: Vercel with preview deployments per branch.
 - `apps/api`, `apps/worker`: Railway (or equivalent) with staged environments, container builds, and `READY` health checks.
-- Main branch deployment policy: only after CI (lint, typecheck, tests, build, migration validation, docs smoke, secret scan) passes.
+- Main branch deployment policy: only after the current required GitHub checks pass; migration validation and automated secret scanning remain hardening work until enabled in the live workflow set.
 - Runtime build identity should be exposed via `buildVersion` in `/ready`; semver releases remain tag-driven.
 
 ## Observability & Operations
@@ -72,7 +72,7 @@ We treat Meta as the messaging infrastructure and build the orchestration layer 
 - Capture structured JSON logs with request IDs and trace IDs that span inbound webhook -> internal event -> send attempt -> status update.
 - Track queue depth, webhook latency, rejection rates, template validation failures, delivery error distributions, per-phone-number throughput, and pair-rate backoff events.
 - Provide internal endpoints: `/ready`, `/health`, `/internal/runtime`, `/internal/webhooks`, `/internal/webhooks/:id`, `/internal/webhook-rejections`, `/internal/webhook-rejections/:id`.
-- Maintain adversarial review notes inside `docs/ADVERSARIAL_REVIEW_NOTES.md`.
+- Track hardening follow-ups in the Linear backlog and keep the published adversarial-review summary in `apps/docs/operations/adversarial-review.mdx` aligned.
 
 ## Why This Shape
 

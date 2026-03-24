@@ -34,7 +34,7 @@ Start with:
 
 - `README.md`
 - `apps/docs/contributing/architecture.mdx`
-- `docs/NEXT_IMPLEMENTATION_SEQUENCE.md`
+- `planning/linear/README.md`
 
 ### 2. Prefer one owner per concern
 
@@ -81,7 +81,6 @@ Define flags in `packages/feature-flags`, but do not regress the repo back to a 
 
 Read:
 
-- `docs/FEATURE_FLAG_STRATEGY.md`
 - `apps/docs/operations/feature-flags.mdx`
 
 ### 7. Prefer truthful incrementalism
