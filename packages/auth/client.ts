@@ -3,6 +3,7 @@
 import { createBrowserClient } from "@supabase/ssr";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createElement } from "react";
+import { UserButton as SupabaseUserButton } from "./components/user-button";
 import { keys, resolveSupabasePublicKey } from "./keys";
 
 let browserClient: SupabaseClient | null = null;
@@ -31,12 +32,4 @@ export const OrganizationSwitcher = () =>
 		"Workspace",
 	);
 
-export const UserButton = () =>
-	createElement(
-		"div",
-		{
-			className:
-				"rounded-full border border-border bg-background px-3 py-1 text-sm text-muted-foreground",
-		},
-		"Operator",
-	);
+export const UserButton = () => createElement(SupabaseUserButton);

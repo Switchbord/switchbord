@@ -3,6 +3,7 @@
 This directory is the canonical planning pack for Linear.
 
 It exists to stop planning state from drifting across long-form PRDs, roadmap notes, migration notes, adversarial review logs, and one-off strategy documents.
+It also defines the rule that substantial implementation discoveries belong in Linear, not just in chat or PR prose.
 
 ## Files
 
@@ -37,6 +38,7 @@ pnpm linear:sync:apply:with-updates
 2. Keep Linear issues and project updates aligned with the files in this directory.
 3. Update this directory when strategy changes, not every time an issue status moves.
 4. If a source doc becomes obsolete because the content is now captured in Linear and this pack, archive or reduce it instead of letting parallel plans accumulate.
+5. If implementation work exposes a substantial blocker, parity gap, or architectural gap, create or update the corresponding Linear issue before the session closes.
 
 By default, the sync seeds:
 

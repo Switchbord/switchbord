@@ -1,6 +1,8 @@
+import "./load-env";
 import {
 	claimNextOutboxJob,
 	completeOutboxJob,
+	executeOutboxJob,
 	failOutboxJob,
 } from "@repo/database";
 import { JobQueue, parseWorkerEnv } from "@repo/domain";
@@ -40,7 +42,12 @@ export const runWorkerCycle = async (
 			jobId: job.id,
 			jobType: job.jobType,
 		});
-		await Promise.resolve();
+		const result = await executeOutboxJob(job.id);
+		logger.info("Completed outbox job execution", {
+			jobId: job.id,
+			jobType: job.jobType,
+			summary: result?.summary,
+		});
 		await completeOutboxJob(job.id);
 	} catch (error) {
 		logger.error("Outbox job failed", { err: error, jobId: job.id });

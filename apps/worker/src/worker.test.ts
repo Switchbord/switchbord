@@ -1,7 +1,19 @@
-import { listOutboxJobs } from "@repo/database";
 import { JobQueue } from "@repo/domain";
-import { describe, expect, test } from "vitest";
-import { runWorkerCycle } from "./worker";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+
+let runWorkerCycle: typeof import("./worker").runWorkerCycle;
+let listOutboxJobs: typeof import("@repo/database").listOutboxJobs;
+
+beforeEach(async () => {
+	process.env.WHATSAPP_PLATFORM_DATA_MODE = "mock";
+	vi.resetModules();
+	({ listOutboxJobs } = await import("@repo/database"));
+	({ runWorkerCycle } = await import("./worker"));
+});
+
+afterEach(() => {
+	delete process.env.WHATSAPP_PLATFORM_DATA_MODE;
+});
 
 describe("worker cycle", () => {
 	test("processes queued jobs", async () => {

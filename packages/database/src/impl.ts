@@ -28,6 +28,34 @@ import {
 	resolveSupabaseServerKey,
 } from "../keys";
 import type { Database, Json, RecordWebhookEventInput } from "../types";
+import {
+	appendOutboundMessageInSupabase,
+	claimNextOutboxJobFromSupabase,
+	completeOutboxJobInSupabase,
+	executeOutboxJobInSupabase,
+	failOutboxJobInSupabase,
+	getConversationByIdFromSupabase,
+	getInboxSummaryFromSupabase,
+	getOperationsSnapshotFromSupabase,
+	getRuntimeStatusFromSupabase,
+	getWebhookEventByIdFromSupabase,
+	ingestMetaWebhookInSupabase,
+	listAuditLogsFromSupabase,
+	listCampaignsFromSupabase,
+	listContactsFromSupabase,
+	listConversationsFromSupabase,
+	listJourneysFromSupabase,
+	listOutboxJobsFromSupabase,
+	listTemplatesFromSupabase,
+	listWebhookDeliveriesFromSupabase,
+	listWebhookRejectionsFromSupabase,
+	queueOutboxJobInSupabase,
+	recordWebhookDeliveryInSupabase,
+	recordWebhookEventInSupabase,
+	replayWebhookDeliveryInSupabase,
+	replayWebhookEventInSupabase,
+	syncContactInSupabase,
+} from "./supabase-adapter";
 
 export const createAdminClient = (): SupabaseClient<Database> => {
 	const env = keys();
@@ -130,39 +158,90 @@ const appendOutboxJob = (job: Omit<OutboxJob, "id">): OutboxJob => {
 	return clone(createdJob);
 };
 
-export const listContacts = async (): Promise<Contact[]> => clone(contacts);
-export const listTemplates = async (): Promise<Template[]> =>
-	clone(mockTemplates) as Template[];
-export const listCampaigns = async (): Promise<Campaign[]> =>
-	clone(mockCampaigns) as Campaign[];
-export const listJourneys = async (): Promise<Journey[]> =>
-	clone(mockJourneys) as Journey[];
-export const listConversations = async (): Promise<Conversation[]> =>
-	clone(conversations);
+const isSupabaseMode = () => keys().WHATSAPP_PLATFORM_DATA_MODE === "supabase";
 
-export const getRuntimeStatus = async (): Promise<RuntimeStatus> => ({
-	...clone(mockRuntimeStatus),
-	buildVersion: resolveBuildVersion(),
-	environment: detectRuntimeEnvironment(),
-	queueBacklog: outboxJobs.filter(
-		({ status }) => status === "pending" || status === "running",
-	).length,
-	failedWebhookCount: webhookDeliveries.filter(
-		({ processingStatus }) =>
-			processingStatus === "failed" || processingStatus === "dead_letter",
-	).length,
-});
+export const listContacts = async (): Promise<Contact[]> => {
+	if (isSupabaseMode()) {
+		return listContactsFromSupabase(createAdminClient());
+	}
+
+	return clone(contacts);
+};
+export const listTemplates = async (): Promise<Template[]> =>
+	isSupabaseMode()
+		? listTemplatesFromSupabase(createAdminClient())
+		: (clone(mockTemplates) as Template[]);
+export const listCampaigns = async (): Promise<Campaign[]> =>
+	isSupabaseMode()
+		? listCampaignsFromSupabase(createAdminClient())
+		: (clone(mockCampaigns) as Campaign[]);
+export const listJourneys = async (): Promise<Journey[]> =>
+	isSupabaseMode()
+		? listJourneysFromSupabase(createAdminClient())
+		: (clone(mockJourneys) as Journey[]);
+export const listConversations = async (): Promise<Conversation[]> => {
+	if (isSupabaseMode()) {
+		return listConversationsFromSupabase(createAdminClient());
+	}
+
+	return clone(conversations);
+};
+
+export const getRuntimeStatus = async (): Promise<RuntimeStatus> => {
+	if (isSupabaseMode()) {
+		return getRuntimeStatusFromSupabase(
+			createAdminClient(),
+			resolveBuildVersion(),
+			detectRuntimeEnvironment(),
+		);
+	}
+
+	return {
+		...clone(mockRuntimeStatus),
+		buildVersion: resolveBuildVersion(),
+		environment: detectRuntimeEnvironment(),
+		queueBacklog: outboxJobs.filter(
+			({ status }) => status === "pending" || status === "running",
+		).length,
+		failedWebhookCount: webhookDeliveries.filter(
+			({ processingStatus }) =>
+				processingStatus === "failed" || processingStatus === "dead_letter",
+		).length,
+	};
+};
 
 export const listWebhookDeliveries = async (
 	limit = 25,
-): Promise<WebhookDelivery[]> => clone(webhookDeliveries.slice(0, limit));
+): Promise<WebhookDelivery[]> => {
+	if (isSupabaseMode()) {
+		return listWebhookDeliveriesFromSupabase(createAdminClient(), limit);
+	}
+
+	return clone(webhookDeliveries.slice(0, limit));
+};
 export const listWebhookEvents = listWebhookDeliveries;
-export const listWebhookRejections = async (): Promise<WebhookDelivery[]> =>
-	clone(webhookDeliveries.filter(({ signatureValid }) => !signatureValid));
-export const listOutboxJobs = async (limit = 25): Promise<OutboxJob[]> =>
-	clone(outboxJobs.slice(0, limit));
+export const listWebhookRejections = async (): Promise<WebhookDelivery[]> => {
+	if (isSupabaseMode()) {
+		return listWebhookRejectionsFromSupabase(createAdminClient());
+	}
+
+	return clone(
+		webhookDeliveries.filter(({ signatureValid }) => !signatureValid),
+	);
+};
+export const listOutboxJobs = async (limit = 25): Promise<OutboxJob[]> => {
+	if (isSupabaseMode()) {
+		return listOutboxJobsFromSupabase(createAdminClient(), limit);
+	}
+
+	return clone(outboxJobs.slice(0, limit));
+};
 
 export const claimNextOutboxJob = async (): Promise<OutboxJob | null> => {
+	if (isSupabaseMode()) {
+		return claimNextOutboxJobFromSupabase(createAdminClient());
+	}
+
 	const next = [...outboxJobs]
 		.filter(({ status }) => status === "pending")
 		.sort((left, right) => {
@@ -191,6 +270,10 @@ export const claimNextOutboxJob = async (): Promise<OutboxJob | null> => {
 export const completeOutboxJob = async (
 	jobId: string,
 ): Promise<OutboxJob | null> => {
+	if (isSupabaseMode()) {
+		return completeOutboxJobInSupabase(createAdminClient(), jobId);
+	}
+
 	const current = outboxJobs.find((job) => job.id === jobId) ?? null;
 	if (!current) {
 		return null;
@@ -211,6 +294,10 @@ export const failOutboxJob = async (
 	jobId: string,
 	errorMessage: string,
 ): Promise<OutboxJob | null> => {
+	if (isSupabaseMode()) {
+		return failOutboxJobInSupabase(createAdminClient(), jobId, errorMessage);
+	}
+
 	const current = outboxJobs.find((job) => job.id === jobId) ?? null;
 	if (!current) {
 		return null;
@@ -227,11 +314,42 @@ export const failOutboxJob = async (
 	return clone(failed);
 };
 
+export const executeOutboxJob = async (
+	jobId: string,
+): Promise<{
+	readonly jobType: string;
+	readonly summary: string;
+} | null> => {
+	if (isSupabaseMode()) {
+		return executeOutboxJobInSupabase(createAdminClient(), jobId);
+	}
+
+	const job = outboxJobs.find((entry) => entry.id === jobId) ?? null;
+	if (!job) {
+		return null;
+	}
+
+	return {
+		jobType: job.jobType,
+		summary: "processed in mock mode",
+	};
+};
+
 export const listAuditLogEntries = async (
 	limit = 25,
-): Promise<AuditLogEntry[]> => clone(auditLogEntries.slice(0, limit));
+): Promise<AuditLogEntry[]> => {
+	if (isSupabaseMode()) {
+		return listAuditLogsFromSupabase(createAdminClient(), limit);
+	}
+
+	return clone(auditLogEntries.slice(0, limit));
+};
 
 export const getOperationsSnapshot = async (): Promise<OperationsSnapshot> => {
+	if (isSupabaseMode()) {
+		return getOperationsSnapshotFromSupabase(createAdminClient());
+	}
+
 	const last24HoursCutoff = Date.now() - 24 * 60 * 60 * 1000;
 	return {
 		webhookQueueDepth: webhookDeliveries.filter(
@@ -255,8 +373,15 @@ export const getOperationsSnapshot = async (): Promise<OperationsSnapshot> => {
 
 export const getConversationById = async (
 	conversationId: string,
-): Promise<Conversation | null> =>
-	clone(conversations.find((entry) => entry.id === conversationId) ?? null);
+): Promise<Conversation | null> => {
+	if (isSupabaseMode()) {
+		return getConversationByIdFromSupabase(createAdminClient(), conversationId);
+	}
+
+	return clone(
+		conversations.find((entry) => entry.id === conversationId) ?? null,
+	);
+};
 
 export interface InboxSummary {
 	readonly totalConversations: number;
@@ -270,29 +395,35 @@ export interface InboxSummary {
 	readonly activeCampaignCount: number;
 }
 
-export const getInboxSummary = async (): Promise<InboxSummary> => ({
-	totalConversations: conversations.length,
-	openConversations: conversations.filter(({ status }) => status === "open")
-		.length,
-	pendingConversations: conversations.filter(
-		({ status }) => status === "pending",
-	).length,
-	templateOnlyConversations: conversations.filter(
-		({ serviceWindowState }) => serviceWindowState === "template_only",
-	).length,
-	resolvedConversations: conversations.filter(
-		({ status }) => status === "resolved",
-	).length,
-	unreadMessages: conversations.reduce(
-		(total, conversation) => total + conversation.unreadCount,
-		0,
-	),
-	contactCount: contacts.length,
-	templateCount: mockTemplates.length,
-	activeCampaignCount: mockCampaigns.filter(
-		({ status }) => status === "running",
-	).length,
-});
+export const getInboxSummary = async (): Promise<InboxSummary> => {
+	if (isSupabaseMode()) {
+		return getInboxSummaryFromSupabase(createAdminClient());
+	}
+
+	return {
+		totalConversations: conversations.length,
+		openConversations: conversations.filter(({ status }) => status === "open")
+			.length,
+		pendingConversations: conversations.filter(
+			({ status }) => status === "pending",
+		).length,
+		templateOnlyConversations: conversations.filter(
+			({ serviceWindowState }) => serviceWindowState === "template_only",
+		).length,
+		resolvedConversations: conversations.filter(
+			({ status }) => status === "resolved",
+		).length,
+		unreadMessages: conversations.reduce(
+			(total, conversation) => total + conversation.unreadCount,
+			0,
+		),
+		contactCount: contacts.length,
+		templateCount: mockTemplates.length,
+		activeCampaignCount: mockCampaigns.filter(
+			({ status }) => status === "running",
+		).length,
+	};
+};
 
 export interface AppendOutboundMessageInput {
 	readonly body: string;
@@ -317,6 +448,10 @@ export const queueOutboxJob = async (input: {
 	readonly payload?: Json;
 	readonly maxAttempts?: number;
 }): Promise<OutboxJob> => {
+	if (isSupabaseMode()) {
+		return queueOutboxJobInSupabase(createAdminClient(), input);
+	}
+
 	const job = appendOutboxJob({
 		jobType: input.jobType,
 		status: "pending",
@@ -341,6 +476,14 @@ export const appendOutboundMessage = async (
 	conversationId: string,
 	input: AppendOutboundMessageInput,
 ): Promise<Message | null> => {
+	if (isSupabaseMode()) {
+		return appendOutboundMessageInSupabase(
+			createAdminClient(),
+			conversationId,
+			input,
+		);
+	}
+
 	const conversation = conversations.find(
 		(entry) => entry.id === conversationId,
 	);
@@ -397,6 +540,10 @@ export const syncContact = async (
 	readonly mode: "created" | "updated";
 	readonly contact: Contact;
 }> => {
+	if (isSupabaseMode()) {
+		return syncContactInSupabase(createAdminClient(), input);
+	}
+
 	const existing =
 		contacts.find(
 			(contact) =>
@@ -468,6 +615,10 @@ export const recordWebhookDelivery = async (input: {
 	readonly lastError?: string;
 	readonly payload?: Record<string, unknown> | null;
 }): Promise<WebhookDelivery> => {
+	if (isSupabaseMode()) {
+		return recordWebhookDeliveryInSupabase(createAdminClient(), input);
+	}
+
 	const timestamp = nowIso();
 	const delivery: WebhookDelivery = {
 		id: randomUUID(),
@@ -507,6 +658,10 @@ export const recordWebhookEvent = async (
 	readonly receivedAt: string;
 	readonly payload: Json;
 }> => {
+	if (isSupabaseMode()) {
+		return recordWebhookEventInSupabase(createAdminClient(), input);
+	}
+
 	const payload =
 		input.payload &&
 		typeof input.payload === "object" &&
@@ -540,12 +695,17 @@ export const recordWebhookEvent = async (
 
 export const getWebhookEventById = async (
 	webhookId: string,
-): Promise<WebhookDelivery | null> =>
-	clone(webhookDeliveries.find(({ id }) => id === webhookId) ?? null);
+): Promise<WebhookDelivery | null> => {
+	if (isSupabaseMode()) {
+		return getWebhookEventByIdFromSupabase(createAdminClient(), webhookId);
+	}
+
+	return clone(webhookDeliveries.find(({ id }) => id === webhookId) ?? null);
+};
 
 export interface IngestMetaWebhookResult {
 	readonly accepted: boolean;
-	readonly mode: "mock";
+	readonly mode: "mock" | "supabase";
 	readonly duplicate: boolean;
 	readonly webhookEventId: string;
 	readonly processedMessages: number;
@@ -556,6 +716,13 @@ export interface IngestMetaWebhookResult {
 export const ingestMetaWebhook = async (
 	input: RecordWebhookEventInput,
 ): Promise<IngestMetaWebhookResult> => {
+	if (isSupabaseMode()) {
+		return ingestMetaWebhookInSupabase(
+			createAdminClient(),
+			input,
+		) as Promise<IngestMetaWebhookResult>;
+	}
+
 	const event = await recordWebhookEvent(input);
 	return {
 		accepted: true,
@@ -579,6 +746,13 @@ export const replayWebhookDelivery = async (
 	readonly delivery: WebhookDelivery;
 	readonly job: OutboxJob;
 } | null> => {
+	if (isSupabaseMode()) {
+		return replayWebhookDeliveryInSupabase(
+			createAdminClient(),
+			webhookDeliveryId,
+		);
+	}
+
 	const existing = webhookDeliveries.find(({ id }) => id === webhookDeliveryId);
 	if (!existing) {
 		return null;
@@ -616,6 +790,10 @@ export const replayWebhookEvent = async (
 	readonly webhookEvent: WebhookDelivery;
 	readonly outboxJob: OutboxJob;
 } | null> => {
+	if (isSupabaseMode()) {
+		return replayWebhookEventInSupabase(createAdminClient(), webhookId);
+	}
+
 	const replay = await replayWebhookDelivery(webhookId);
 
 	if (!replay) {

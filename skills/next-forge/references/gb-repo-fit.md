@@ -44,9 +44,17 @@ When adding logic:
 - shared UI belongs in `packages/design-system`
 - provider logic belongs in `packages/whatsapp`
 - persistence boundaries belong in `packages/database`
+- Supabase auth/session helpers belong in `packages/auth`
 - rollout controls belong in `packages/feature-flags`
 
 Avoid parallel helpers with overlapping responsibility.
+
+For database work specifically:
+
+- do not add direct app-level `@supabase/supabase-js` data access for feature work
+- keep provider-specific query logic inside `packages/database`
+- do not claim a swappable ORM or backend until repository interfaces exist across mock and Supabase adapters
+- treat `supabase/migrations` as part of the `@repo/database` contract even though the files are outside the package directory
 
 ### 3. Keep docs and navigation in lockstep
 
@@ -54,7 +62,7 @@ When a task adds a new operator flow, runtime behavior, or contributor policy:
 
 - update the Mintlify page
 - update `apps/docs/mint.json` if the page should be navigable
-- update repo-level markdown in `docs/*.md` when the change affects architecture, CI/CD, migration, or operational posture
+- update repo-level markdown in `docs/*.md` when the change affects architecture, CI/CD, migration, operational posture, or persistence ownership
 
 ### 4. Treat Storybook as required for shared UI work
 
@@ -76,6 +84,7 @@ For dependency upkeep in this repo:
 - keep Dependabot scoped to the root workspace and grouped into fewer PRs
 - use a dedicated maintenance worktree for dependency changes
 - run `pnpm install`, `pnpm check`, `pnpm docs:build`, and `pnpm boundaries` when the update touches workspace shape
+- use `pnpm build:tracked <target>` and `pnpm typecheck:tracked <target>` when Storybook, Next.js, or validation runs are long enough that you need a durable log and heartbeat
 - use `pnpm format` or targeted Biome formatting only when the update actually changes formatting output
 
 ### 6. Keep feature flags coherent with the repo strategy

@@ -22,7 +22,7 @@ Where should a contributor make a change?
 ## Shared packages
 
 - **`packages/auth`**: Supabase auth helpers and session plumbing
-- **`packages/database`**: typed data access and mock-backed repository behavior
+- **`packages/database`**: the only supported data-plane boundary, including repository contracts, adapters, and migration-facing ownership
 - **`packages/design-system`**: shared UI primitives
 - **`packages/domain`**: domain contracts, mock data, and runtime env parsing
 - **`packages/feature-flags`**: flag helpers and toolbar utilities
@@ -58,10 +58,12 @@ Supabase is the common data plane across those layers.
 
 - The repo already carries a Supabase schema baseline and auth/env contract.
 - Many contributor-visible product surfaces still run against the typed mock-backed repository layer.
+- The repo does not yet have a true ORM abstraction; do not describe it that way until mock and Supabase adapters conform to shared repository interfaces.
 - When changing behavior, document whether your change affects the mock path, the Supabase path, or both.
 
 ## Read next
 
 - [Development](/development)
+- [Persistence Boundary](/contributing/persistence)
 - [Platform Architecture](/platform/architecture)
 - [Contribution Workflow](/contributing/workflow)

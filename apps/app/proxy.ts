@@ -5,15 +5,67 @@ import {
 	securityMiddleware,
 } from "@repo/security/proxy";
 import type { NextRequest } from "next/server";
+import { NextResponse } from "next/server";
 import { env } from "./env";
 
 const securityHeaders = env.FLAGS_SECRET
 	? securityMiddleware(noseconeOptionsWithToolbar)
 	: securityMiddleware(noseconeOptions);
 
+const protectedPrefixes = [
+	"/",
+	"/inbox",
+	"/contacts",
+	"/templates",
+	"/campaigns",
+	"/journeys",
+	"/operations",
+	"/runtime",
+	"/settings",
+] as const;
+
+const publicPrefixes = ["/sign-in", "/sign-up"] as const;
+
+const matchesPrefix = (pathname: string, prefixes: readonly string[]) =>
+	prefixes.some((prefix) =>
+		prefix === "/" ? pathname === "/" : pathname.startsWith(prefix),
+	);
+
+const withAuthCookies = (baseResponse: NextResponse, redirectUrl: URL) => {
+	const redirectResponse = NextResponse.redirect(redirectUrl);
+
+	for (const cookie of baseResponse.cookies.getAll()) {
+		redirectResponse.cookies.set(cookie.name, cookie.value);
+	}
+
+	return redirectResponse;
+};
+
 const proxy = async (request: NextRequest) => {
-	const authResponse = await updateSession(request);
+	const { response: authResponse, userId } = await updateSession(request);
 	const securityResponse = await Promise.resolve(securityHeaders());
+	const pathname = request.nextUrl.pathname;
+
+	if (!userId && matchesPrefix(pathname, protectedPrefixes)) {
+		const signInUrl = request.nextUrl.clone();
+		signInUrl.pathname = "/sign-in";
+		signInUrl.searchParams.set("next", pathname);
+		return mergeProxyResponses(
+			withAuthCookies(authResponse, signInUrl),
+			securityResponse,
+		);
+	}
+
+	if (userId && matchesPrefix(pathname, publicPrefixes)) {
+		const inboxUrl = request.nextUrl.clone();
+		inboxUrl.pathname = "/inbox";
+		inboxUrl.searchParams.delete("next");
+		return mergeProxyResponses(
+			withAuthCookies(authResponse, inboxUrl),
+			securityResponse,
+		);
+	}
+
 	return mergeProxyResponses(authResponse, securityResponse);
 };
 

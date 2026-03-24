@@ -30,6 +30,8 @@ Use this skill when a task touches:
 - prefer outcome-based projects and PR-sized issues
 - keep planning changes syncable through `pnpm linear:sync`
 - treat project `Overview` documents as the default Linear doc surface; do not spray placeholder updates into every project
+- if coding reveals a substantial blocker, missing feature-parity requirement, or architectural gap that is not already clearly tracked, create or update a Linear issue before ending the session
+- do not leave substantial discoveries only in chat, scratch notes, or PR prose
 
 ## Current Linear fit
 
@@ -63,3 +65,5 @@ pnpm linear:sync:apply:with-updates
 - use `PROJECT_BRIEF.md` for the concise product narrative
 - keep issue descriptions aligned with `ISSUE_TEMPLATES.md`
 - only tighten skill enforcement after the planning pack reflects the real workspace shape
+- treat a discovery as substantial when it blocks the current slice, forces cross-surface follow-up, reveals parity drift, or requires an architectural decision outside the current PR
+- prefer updating an existing Linear issue when the discovery is already in scope; otherwise create a new issue in the relevant project or triage lane

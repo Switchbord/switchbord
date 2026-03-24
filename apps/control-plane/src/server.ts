@@ -1,3 +1,4 @@
+import "./load-env";
 import { createHmac, randomUUID } from "node:crypto";
 import { ingestMetaWebhook } from "@repo/database";
 import type { Json } from "@repo/database/types";

@@ -67,6 +67,10 @@ It standardizes:
 - maintenance commands such as `pnpm boundaries`, `pnpm bump-deps`, and `pnpm bump-ui`
 - dependency maintenance as a dedicated root-level slice rather than scattered package-by-package updates
 - Biome via `pnpm lint` and `pnpm format` as the repo formatting/lint path
+- `pnpm build:tracked <target>` and `pnpm typecheck:tracked <target>` for long-running Storybook, Next.js, and validation tasks
+- `@repo/database` as the only supported data-plane boundary
+- `@repo/auth` as the only supported Supabase auth/session boundary
+- no app-level direct `@supabase/supabase-js` data access without an explicit boundary change
 
 ### `gb-linear-execution`
 
@@ -78,6 +82,7 @@ It standardizes:
 - initiatives, projects, milestones, and issues instead of parallel roadmap docs
 - `pnpm linear:sync` for preview and `pnpm linear:sync:apply` for import
 - the current Linear workspace shape anchored on the `GB` team
+- creation or update of a Linear issue when implementation work uncovers a substantial blocker, parity gap, or architectural gap
 
 ## Repository fit
 
@@ -109,5 +114,6 @@ When adding a new skill for this repo:
 ## Read next
 
 - [Contribution Workflow](/contributing/workflow)
+- [Persistence Boundary](/contributing/persistence)
 - [Worktrees](/contributing/worktrees)
 - [Versioning](/contributing/versioning)

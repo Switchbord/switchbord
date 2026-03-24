@@ -3,9 +3,14 @@ import type { NextRequest } from "next/server";
 import { NextResponse } from "next/server";
 import { keys, resolveSupabasePublicKey } from "./keys";
 
+export interface SessionUpdateResult {
+	readonly response: NextResponse;
+	readonly userId: string | null;
+}
+
 export const updateSession = async (
 	request: NextRequest,
-): Promise<NextResponse> => {
+): Promise<SessionUpdateResult> => {
 	let supabaseResponse = NextResponse.next({
 		request,
 	});
@@ -36,13 +41,21 @@ export const updateSession = async (
 		},
 	);
 
+	let userId: string | null = null;
+
 	try {
-		await supabase.auth.getClaims();
+		const {
+			data: { user },
+		} = await supabase.auth.getUser();
+		userId = user?.id ?? null;
 	} catch {
 		// Anonymous and bootstrapping flows are allowed while auth is still being wired.
 	}
 
-	return supabaseResponse;
+	return {
+		response: supabaseResponse,
+		userId,
+	};
 };
 
 export const mergeProxyResponses = (

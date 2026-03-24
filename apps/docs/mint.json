@@ -41,6 +41,7 @@
       "pages": [
         "contributing",
         "contributing/architecture",
+        "contributing/persistence",
         "development",
         "contributing/workflow",
         "contributing/skills",

@@ -96,11 +96,16 @@ Default standards:
 - use the design-system package as the default home for shared UI primitives
 - define feature flags in `packages/feature-flags` first, then adapt runtime resolution to the repo's actual rollout model
 - prefer the root maintenance commands already provided by the repo such as `pnpm boundaries`, `pnpm bump-deps`, and `pnpm bump-ui`
+- prefer `pnpm build:tracked <target>` and `pnpm typecheck:tracked <target>` for long-running Storybook, Next.js, and validation work so progress is logged under `logs/tracked/`
 
 If the repository is `gb-fu-charles`, also follow these rules:
 
 - do not activate dormant scaffold apps or packages unless the task explicitly expands the active workspace contract
 - do not revert the repo to generic next-forge providers when the repo has already replaced them with Supabase, Railway, or other domain-specific runtime choices
+- treat `@repo/database` as the only supported data-plane boundary and `@repo/auth` as the only supported Supabase auth/session boundary
+- do not claim the repo already has a swappable ORM or backend unless shared repository interfaces actually exist across adapters
+- do not introduce direct app-level `@supabase/supabase-js` data access for feature work; put persistence changes behind `@repo/database`
+- keep `supabase/migrations` and the `@repo/database` contract aligned whenever schema or persistence behavior changes
 - keep Mintlify navigation updated when adding docs pages
 - add stories for custom design-system components or non-trivial shared UI
 - treat feature-flag guidance in this repo as Supabase-first operational control, not generic PostHog-only experimentation
@@ -121,6 +126,12 @@ pnpm --filter web dev        # Marketing site (port 3001)
 After changing `packages/database/prisma/schema.prisma`:
 
 Use the migration command exposed by the current repository. In upstream next-forge that may be a Prisma-based migrate script; in `gb-fu-charles`, follow the repo-specific Supabase flow instead of assuming Prisma.
+
+For `gb-fu-charles`, also apply these persistence rules:
+
+- schema and migration work may live physically under `supabase/`, but the owning boundary is still `@repo/database`
+- keep mock and Supabase adapters explicit rather than expanding a single monolithic implementation file
+- update contributor docs when the database contract changes
 
 ### Adding shadcn/ui Components
 
@@ -186,6 +197,9 @@ pnpm test                    # Run tests across monorepo
 
 ```bash
 pnpm build                   # Build all apps and packages
+pnpm build:tracked repo      # Build with timestamps, heartbeat, and log file
+pnpm build:tracked storybook # Track Storybook progress specifically
+pnpm typecheck:tracked repo  # Track long-running type/runtime validation
 pnpm analyze                 # Bundle analysis
 ```
 

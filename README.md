@@ -218,6 +218,17 @@ The default repository contract is:
 - `pnpm test`
 - `pnpm build`
 
+For long-running build and validation work, use the tracked wrappers so progress and the latest stage are written to a log file under `logs/tracked/`:
+
+- `pnpm build:tracked repo`
+- `pnpm build:tracked storybook`
+- `pnpm build:tracked app`
+- `pnpm typecheck:tracked repo`
+- `pnpm typecheck:tracked app`
+
+Each tracked run prints the log path up front and emits a periodic heartbeat so slow Storybook and Next.js phases are easier to distinguish from a real hang.
+The runner also maintains a `logs/tracked/latest-<task>-<target>.log` pointer so you can `tail -f` the newest run without looking up the timestamped filename first.
+
 ## Current state
 
 This repository started from a `next-forge`-aligned baseline and is being adapted to a Supabase-backed, WhatsApp-first control plane.
@@ -229,6 +240,15 @@ The root `docs/` directory is reserved for longer-lived technical/reference mate
 - `docs/internal-whatsapp-platform-prd.md`
 - `docs/CHARLES_FEATURE_MATRIX.md`
 - `docs/PLATFORM_ARCHITECTURE.md`
+- `docs/PERSISTENCE_MIGRATION_PLAN.md`
 - `docs/WEBHOOK_SPEC.md`
 - `docs/INTERNAL_API_SPEC.md`
 - `docs/CICD.md`
+
+Persistence follows a package-owned boundary:
+
+- `packages/database` owns the data plane
+- `packages/auth` owns Supabase auth/session helpers
+- `supabase/migrations` remains the migration source of truth
+
+The repo is Supabase-first and typed, but it is not yet a fully swappable ORM-backed system. Treat backend portability as a target state that still requires explicit repository contracts and adapter separation.
