@@ -46,6 +46,12 @@ It enforces the split between:
 - semver as release identity
 - `buildVersion` as runtime deployment identity
 
+It also standardizes post-push CI discipline:
+
+- check recent GitHub Actions runs with `gh`
+- read out failed jobs or steps instead of only saying CI failed
+- propose the next fix when a workflow is red
+
 ### `next-forge`
 
 Use this when a task touches monorepo structure, shared package ownership, design-system work, Storybook, feature flags, or deployment conventions inherited from the template.

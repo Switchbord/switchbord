@@ -14,6 +14,7 @@ Use this skill when the task touches versioning, release tags, contributor docs,
 - `buildVersion` is deployment identity, not release identity
 - docs must describe current behavior, not target state
 - PRs should explain verification plus rollout or rollback implications
+- after pushing release-affecting or workflow-affecting changes, check the latest GitHub Actions runs with `gh`; if a run failed, summarize the failing job or step and propose the next fix
 
 ## Release helpers
 
@@ -22,12 +23,25 @@ pnpm release:tag
 pnpm release:tag:push
 ```
 
+## Preferred CI check
+
+Use `gh` when available:
+
+```bash
+gh run list --limit 5
+gh run view <run-id> --log-failed
+```
+
+If a run is still in progress, say that explicitly.
+If a run failed, report the failing job or step and propose the next remediation instead of just noting that CI is red.
+
 ## Before tagging
 
 1. ensure the worktree is clean
 2. ensure `pnpm check` passes
 3. ensure `package.json` reflects the intended release
 4. ensure docs and changelog are coherent enough for public readers
+5. after push or tag, inspect the corresponding GitHub Actions run status
 
 ## Current policy
 

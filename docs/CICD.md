@@ -26,7 +26,7 @@ These are intended additions, but they are not yet part of the default repo cont
 
 - production container build (`apps/api`, `apps/worker`)
 - migration validation (`supabase` schema)
-- secret scan
+- automatic secret scan after replacing the current paid gitleaks path with a free or licensed alternative
 - dependency review
 - release note generation (for tagged releases)
 
@@ -63,7 +63,7 @@ Repository helpers:
 - Require `CI/verify` and `Dependency Review` when supported.
 - Block direct pushes.
 - Use GitHub Environments (staging, production) with scoped secrets.
-- Dependabot updates enablement for workflows and package ecosystems.
+- Dependabot updates should target the root pnpm workspace rather than per-app or per-package subdirectories.
 
 ## Docs & Operational Notes
 
