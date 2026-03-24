@@ -19,7 +19,7 @@ We treat Meta as the messaging infrastructure and build the orchestration layer 
 | `apps/docs` | Internal Mintlify documentation | Vercel |
 | `apps/api` | Provider-facing ingress, compatibility endpoints, media helpers | Railway |
 | `apps/worker` | Outbound dispatch, retries, scheduled journeys, campaign scheduler | Railway |
-| Supabase | Postgres, Auth, Storage, Realtime, RLS, feature flag storage | Supabase |
+| Supabase | Postgres, Auth, Storage, Realtime, RLS, and planned operational flag storage | Supabase |
 
 ## Principal Runtime Paths
 
@@ -34,7 +34,7 @@ We treat Meta as the messaging infrastructure and build the orchestration layer 
 - `apps/web`: marketing site, QR/opt-in flows, public widgets, path to docs.
 - `apps/api`: webhook ingress, compatibility endpoints, health/status surfaces, media upload helpers, template sync webhook callbacks.
 - `apps/worker`: outbound dispatcher, retries, dead-letter handling, campaign scheduler, journey timer resumption, template sync, analytics aggregation, replay tooling.
-- `Supabase`: canonical data, RLS-protected query surfaces for frontend, feature-flag storage, realtime Broadcast topics for conversation/campaign updates.
+- `Supabase`: canonical data, RLS-protected query surfaces for frontend, realtime Broadcast topics for conversation/campaign updates, and the planned home for runtime feature-flag state.
 
 ## Data Principles
 
@@ -48,7 +48,8 @@ We treat Meta as the messaging infrastructure and build the orchestration layer 
 
 - Strict RBAC protects API, worker, and operator surfaces.
 - Provider secrets stay server-only; no tokens are embedded in frontend bundles.
-- Feature flags live in Supabase and default to `on` for each next-forge capability, with kill-switch controls per tenant.
+- Current implementation: feature flags are still code-defined with env-backed defaults.
+- Target implementation: move runtime flag state into Supabase with workspace-aware kill-switch controls.
 - Raw envelope retention is controlled by explicit policies; rejected payloads are stored with capped sizes.
 - Audit log records every operator send, assignment, template change, and credential rotation.
 

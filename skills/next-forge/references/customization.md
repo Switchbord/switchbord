@@ -1,5 +1,7 @@
 # Customization
 
+> Repo note: this customization guide is useful when reviving dormant next-forge scaffold pieces, but it does not override the repo's current active workspace boundary, CI contract, or Supabase-first architecture decisions.
+
 ## Swapping Providers
 
 next-forge is designed to be modular. Each integration can be replaced by modifying its corresponding package.

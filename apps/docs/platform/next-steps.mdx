@@ -1,0 +1,64 @@
+---
+title: Next Steps
+description: Numbered implementation sequence after v0.0.1.
+---
+
+# Next Steps
+
+This is the current numbered implementation sequence after `v0.0.1`.
+
+It is intentionally ordered by dependency and risk, not by calendar.
+
+## Sequence
+
+1. Canonical model alignment
+2. Single ingress/runtime decision
+3. Durable Supabase-backed webhook and compatibility slice
+4. Coherent feature-flag and migration control system
+5. Inbox read-path hardening and one real template-send path
+6. Auth/RBAC and workspace scoping
+7. Broader contact/template sync
+8. Campaigns and journeys later
+9. Hardening and staged cutover
+
+## Why this order changed
+
+The current repo state and adversarial review made three things clear:
+
+- compatibility needs to stay earlier than broad parity work
+- ingress ownership should not stay split between multiple runtimes
+- the current flag system is not strong enough to steer cutover safely
+
+## Current mini-PRD slices
+
+### 3. Durable Supabase-backed webhook and compatibility slice
+
+Focus:
+
+- make `supabase` mode real for webhook, replay, outbox, and compatibility contact writes
+- preserve existing route contracts
+- keep `mock` available while durable paths are verified
+
+### 4. Coherent feature-flag and migration control system
+
+Focus:
+
+- keep the typed flag catalog in code
+- move runtime state and workspace overrides into Supabase
+- add explicit kill switches and migration flags
+- remove hardcoded UI-only flag drift
+
+### 5. Inbox read-path hardening and one real template-send path
+
+Focus:
+
+- harden the inbox around stable read contracts
+- ship one real thread-scoped template send
+- reconcile queued, sent, delivered, and read states through the ledger
+
+## Read next
+
+- [Product Requirements](/platform/prd)
+- [Migration Plan](/platform/migration)
+- [Feature Flags](/operations/feature-flags)
+- [Adversarial Review](/operations/adversarial-review)

@@ -1,3 +1,5 @@
+> Repo note: this setup page is upstream-oriented. For `gb-fu-charles`, prefer the repo's documented local flow: `pnpm install`, app-local `.env.example` files, current Supabase env naming, and the verification contract in `README.md` and `apps/docs/quickstart.mdx`.
+
 # Setup
 
 ## Prerequisites

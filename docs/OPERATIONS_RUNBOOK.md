@@ -6,7 +6,8 @@ This runbook gathers the operational guidance needed to keep the WhatsApp platfo
 - Run the `CI` workflow on every PR, covering lint, docs lint, typecheck, tests, and builds.
 - Treat container builds, migration validation, secret scanning, and dependency review as hardening backlog until they are added to the default workflow.
 - Release via tags (`v*.*.*`) only after the current repo contract is green.
-- Use feature flags in Supabase to gate new capabilities; the defaults are `on`.
+- Current implementation uses code-defined flags with env-backed defaults.
+- Planned implementation should move rollout and migration flags into Supabase with workspace-aware overrides.
 - Keep `docs/CICD.md` synchronized with actual branch protection, GitHub environment, and Railway/Vercel settings.
 
 ## Incident Response

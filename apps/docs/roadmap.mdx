@@ -5,14 +5,15 @@ description: Delivery sequence for the internal WhatsApp platform.
 
 ## Delivery sequence
 
-1. Repo bootstrap and CI/CD
-2. Domain model and mock-backed UI/API
-3. Supabase-backed persistence and typed data access
-4. WhatsApp webhook durability and replay
-5. Outbound send scheduler and reconciliation
-6. Contacts, templates, campaigns, and journeys
-7. Compatibility endpoints for incumbent integrations
-8. Hardening, adversarial review, and staging cutover
+1. Canonical model alignment
+2. Single ingress/runtime decision
+3. Durable Supabase-backed persistence for webhook, outbox, and compatibility state
+4. Coherent feature-flag and migration control system
+5. Inbox read-path hardening and one real outbound template-send path
+6. Auth/RBAC and workspace scoping on internal surfaces
+7. Broader contacts and template sync
+8. Campaigns and journeys after the control plane is real
+9. Hardening, adversarial review, and staged cutover
 
 ## Pull request standard
 

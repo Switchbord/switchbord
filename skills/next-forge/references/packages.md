@@ -1,3 +1,5 @@
+> Repo note: package descriptions below are upstream next-forge defaults. In `gb-fu-charles`, treat them as examples of package responsibilities, not as the current provider contract. Check `README.md`, `apps/docs/contributing/architecture.mdx`, and package-local code before assuming upstream providers are active here.
+
 # Packages
 
 All packages live in `/packages/` and are imported as `@repo/<name>`.

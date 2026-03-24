@@ -37,6 +37,26 @@ pnpm worktree:new fix/runtime-versioning --base main
 - do not mix unrelated dependency churn into a feature worktree
 - do not revert another worktree's branch history to resolve local confusion
 
+## next-forge Boundary Split
+
+When choosing worktree scope in `gb-fu-charles`, split by app or package boundary first.
+
+Preferred split:
+
+- one worktree for `apps/app` UI and directly supporting shared UI
+- one worktree for `apps/api` ingress or API contracts
+- one worktree for `apps/worker` or `apps/control-plane`
+- one worktree for `supabase/` schema or durable data work
+- one worktree for docs, process, or skills only
+
+If a change crosses multiple boundaries, center the PR on the shared package or contract that actually owns the behavior.
+
+Before handoff on structural work, run:
+
+```bash
+pnpm boundaries
+```
+
 ## Repository fit
 
 This follows the `gb-travio-webhooks` posture:

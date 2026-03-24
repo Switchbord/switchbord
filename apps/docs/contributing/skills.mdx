@@ -46,14 +46,41 @@ It enforces the split between:
 - semver as release identity
 - `buildVersion` as runtime deployment identity
 
+### `next-forge`
+
+Use this when a task touches monorepo structure, shared package ownership, design-system work, Storybook, feature flags, or deployment conventions inherited from the template.
+
+In this repo, it should be read as a structural reference, not a command to activate every dormant scaffold surface. The active workspace boundary in `README.md` remains the source of truth.
+
+It standardizes:
+
+- self-contained apps and shared packages
+- Storybook as the review surface for shared UI
+- Mintlify as a first-class docs surface
+- boundary-aware structural changes
+- maintenance commands such as `pnpm boundaries`, `pnpm bump-deps`, and `pnpm bump-ui`
+
+### `gb-linear-execution`
+
+Use this when a task touches roadmap organization, project planning, issue slicing, milestones, or Linear sync.
+
+It standardizes:
+
+- `planning/linear/*` as the canonical planning pack
+- initiatives, projects, milestones, and issues instead of parallel roadmap docs
+- `pnpm linear:sync` for preview and `pnpm linear:sync:apply` for import
+- the current Linear workspace shape anchored on the `GB` team
+
 ## Repository fit
 
-These skills are intentionally shaped around the same repository posture used in `gb-travio-webhooks`:
+These skills are intentionally shaped around the same repository posture used in `gb-travio-webhooks`, while preserving the structural discipline inherited from `next-forge`:
 
 - direct documentation
 - small PRs
 - repo-led deployment
 - explicit operational behavior
+- clear app/package boundaries
+- first-class docs and Storybook surfaces
 
 ## Adding more skills
 
@@ -68,6 +95,8 @@ When adding a new skill for this repo:
 
 - `skills/gb-worktree-feature-flow`
 - `skills/gb-oss-release-discipline`
+- `skills/gb-linear-execution`
+- `skills/next-forge`
 
 ## Read next
 

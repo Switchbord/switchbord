@@ -1,0 +1,165 @@
+workspace:
+  name: GB WhatsApp Platform
+  team: Platform
+  project: GB WhatsApp Platform
+
+labels:
+  type:
+    - feature
+    - bug
+    - spike
+    - hardening
+    - docs
+    - migration
+  track:
+    - control-plane
+    - inbox
+    - compatibility
+    - provider
+    - customization
+    - builder
+    - campaigns
+    - journeys
+    - ops
+    - oss
+  surface:
+    - app
+    - api
+    - worker
+    - control-plane
+    - supabase
+    - design-system
+    - docs
+  risk:
+    - provider-risk
+    - schema-risk
+    - runtime-risk
+    - auth-risk
+    - migration-risk
+
+initiatives:
+  - name: Control plane and durable runtime
+    goal: Replace mock-backed ingress and outbox behavior with durable, inspectable, replay-safe runtime ownership.
+    projects:
+      - name: Durable webhook and compatibility slice
+        outcome: Webhook, replay, outbox, and compatibility contact writes are durable in Supabase.
+        milestones:
+          - Durable webhook persistence
+          - Replay from persisted records
+          - Runtime counts from durable state
+        issues:
+          - Canonicalize domain-to-schema mappings for webhook, outbox, and contact records
+          - Implement Supabase-backed repositories for webhook events and replay attempts
+          - Implement durable compatibility contact upserts
+          - Move runtime and operations endpoints to durable reads
+      - name: Single ingress/runtime ownership
+        outcome: "`apps/api`, `apps/control-plane`, and `apps/worker` stop overlapping ambiguously."
+        issues:
+          - Decide canonical ingress owner and document it
+          - "Reduce or repurpose `apps/control-plane`"
+          - Define worker ownership for outbox and provider writes
+
+  - name: Inbox and operator workflows
+    goal: Make the operator surface useful against real runtime state.
+    projects:
+      - name: Inbox read-path hardening
+        outcome: Operators can inspect real conversations, tags, service-window state, and runtime diagnostics.
+        milestones:
+          - Real conversation read path
+          - Contact side-panel parity
+          - Runtime diagnostics visible in app
+        issues:
+          - Replace local inbox state transitions with API-backed contracts
+          - Normalize conversation tag model
+          - Add configurable inbox and contact views
+      - name: One real template-send path
+        outcome: A thread-scoped template send works end-to-end with reconciliation.
+        issues:
+          - Implement queue-backed template send intent
+          - Dispatch template sends through worker
+          - Reconcile status updates into thread state
+
+  - name: Compatibility and migration
+    goal: Preserve the existing Twenty CRM integration and make cutover manageable.
+    projects:
+      - name: Charles compatibility stability
+        outcome: Legacy contact and trigger paths remain stable while internals change.
+        issues:
+          - Harden compatibility endpoint tests
+          - Add migration-focused rollback notes per compatibility surface
+          - Document canonical compatibility contract ownership
+      - name: Cutover planning
+        outcome: Migration steps, rollback paths, and staged adoption are clear.
+        milestones:
+          - Forward-only migration plan
+          - Workspace cutover checklist
+          - Rollback-ready compatibility switch
+        issues:
+          - Convert migration plan into cutover checklist issues
+          - Track workspace-level migration flags
+
+  - name: Customization and audience model
+    goal: Let workspace users define useful messaging context without developer intervention.
+    projects:
+      - name: Contact attributes and tags
+        outcome: Workspace-defined contact attributes and normalized tags are available.
+        milestones:
+          - Attribute definition model
+          - Attribute values model
+          - Normalized conversation/contact tags
+        issues:
+          - Design custom attribute definitions and values schema
+          - Normalize tag links for conversations
+          - Expose configurable side-panel fields
+      - name: Segments and views
+        outcome: Users can define saved segments and workspace-specific views.
+        issues:
+          - Define segment AST and preview-count model
+          - Add segment snapshots for campaigns
+          - Add configurable inbox/contact views
+
+  - name: Journeys, builder, and automation
+    goal: Move from JSON-only journeys to a typed, eventually graphical builder.
+    projects:
+      - name: Typed journey schema
+        outcome: Journey definitions are validated and compiled before publish.
+        milestones:
+          - Node taxonomy
+          - Validation rules
+          - Publish-time compiler
+        issues:
+          - Define minimal journey node set
+          - Implement typed schema validation
+          - Add publish/draft/version semantics
+      - name: Graphical builder alpha
+        outcome: An internal alpha canvas exists for a small set of safe workflow nodes.
+        milestones:
+          - Canvas foundation
+          - Node inspector
+          - Preview/test harness
+        issues:
+          - "Evaluate `@xyflow/react` as builder foundation"
+          - Build minimal canvas with trigger, condition, wait, send template, tag, set attribute, webhook, end
+          - Add scenario preview and dry-run testing
+      - name: Knowledge and tools
+        outcome: Reusable capability catalogs exist for future FAQ and integration work.
+        issues:
+          - Define tool catalog model for internal actions and webhooks
+          - Define knowledge asset model for FAQ/policy content
+          - Track dependency visibility between assets and journeys
+
+  - name: Operations, security, and OSS readiness
+    goal: Keep the runtime safe, observable, and contributor-ready.
+    projects:
+      - name: Feature-flag and rollout control
+        outcome: A coherent runtime-safe flag system exists.
+        issues:
+          - Implement Supabase-backed flag state
+          - Remove conflicting hardcoded UI flag path
+          - Add kill-switch enforcement in app, api, and worker
+      - name: OSS and release discipline
+        outcome: The repo is clean enough for outside contributors and intentional releases.
+        issues:
+          - Keep contributor docs and skills aligned
+          - Add dependency review, secret scan, and migration validation to CI backlog
+          - Maintain release notes and semver discipline

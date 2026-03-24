@@ -1,0 +1,65 @@
+---
+name: gb-linear-execution
+description: Use when working in gb-fu-charles on roadmap organization, issue slicing, milestones, or Linear sync. Keeps planning work anchored to planning/linear and the current GB team in Linear instead of creating parallel planning docs.
+---
+
+# GB Linear Execution
+
+Use this skill when a task touches:
+
+- roadmap or backlog organization
+- project and milestone structure
+- issue creation or refinement
+- planning doc consolidation
+- Linear import or sync behavior
+
+## First reads
+
+- `planning/linear/README.md`
+- `planning/linear/OPERATING_MODEL.md`
+- `planning/linear/PROJECT_BRIEF.md`
+- `planning/linear/BACKLOG.yaml`
+- `planning/linear/ISSUE_TEMPLATES.md`
+- `apps/docs/operations/linear-planning.mdx`
+
+## Core rules
+
+- treat `planning/linear/*` as the canonical planning pack
+- treat long-form docs in `docs/` as source material, not the day-to-day execution surface
+- do not create new roadmap docs if the change belongs in an initiative, project, milestone, issue, or project document
+- prefer outcome-based projects and PR-sized issues
+- keep planning changes syncable through `pnpm linear:sync`
+- treat project `Overview` documents as the default Linear doc surface; do not spray placeholder updates into every project
+
+## Current Linear fit
+
+- current workspace organization: `gb-wap`
+- current execution team: `GB`
+- initiatives, projects, milestones, project `Overview` documents, labels, and seed issues are imported from `planning/linear/BACKLOG.yaml`
+
+## Commands
+
+Preview the next sync:
+
+```bash
+pnpm linear:sync
+```
+
+Apply the sync:
+
+```bash
+pnpm linear:sync:apply
+```
+
+Apply the sync and seed one initial project update when a project has none:
+
+```bash
+pnpm linear:sync:apply:with-updates
+```
+
+## Practical guidance
+
+- update `BACKLOG.yaml` before changing Linear structure manually
+- use `PROJECT_BRIEF.md` for the concise product narrative
+- keep issue descriptions aligned with `ISSUE_TEMPLATES.md`
+- only tighten skill enforcement after the planning pack reflects the real workspace shape

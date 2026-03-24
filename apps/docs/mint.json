@@ -54,8 +54,10 @@
       "group": "Platform",
       "pages": [
         "platform/prd",
+        "platform/next-steps",
         "platform/architecture",
         "platform/data-model",
+        "platform/customization-and-builder",
         "platform/feature-matrix",
         "like-for-like",
         "roadmap",
@@ -66,6 +68,8 @@
       "group": "Operations",
       "pages": [
         "operations/webhooks",
+        "operations/linear-planning",
+        "operations/feature-flags",
         "operations/repo-fit",
         "operations/runbook",
         "operations/cicd",

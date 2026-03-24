@@ -1,11 +1,13 @@
 ---
 name: next-forge
-description: Expert assistance for next-forge — a production-grade Turborepo template for Next.js SaaS apps. Triggers on questions about next-forge installation, setup, architecture, packages, customization, deployment, and development workflows.
+description: Expert assistance for next-forge and next-forge-derived monorepos. Use for installation, setup, architecture, packages, customization, deployment, feature flags, Storybook, and workflow questions, especially when adapting next-forge conventions to a repo with a deliberately narrowed active workspace.
 ---
 
 # next-forge
 
 next-forge is a production-grade Turborepo template for building Next.js SaaS applications. It provides a monorepo structure with multiple apps, shared packages, and integrations for authentication, database, payments, email, CMS, analytics, observability, security, and more.
+
+When working in a next-forge-derived repository, do not assume the entire template surface is active. Read the repo's active workspace contract first. In `gb-fu-charles`, load `references/gb-repo-fit.md` before giving structural guidance.
 
 ## Quick Start
 
@@ -15,12 +17,14 @@ Initialize a new project:
 npx next-forge@latest init
 ```
 
-The CLI prompts for a project name and package manager (bun, npm, yarn, or pnpm). After installation:
+The CLI prompts for a project name and package manager. Use the repository's configured package manager after installation. In `gb-fu-charles`, that is `pnpm`.
+
+After installation:
 
 1. Set the `DATABASE_URL` in `packages/database/.env` pointing to a PostgreSQL database (Neon recommended).
 2. Run database migrations: `bun run migrate`
 3. Add any optional integration keys to the appropriate `.env.local` files.
-4. Start development: `bun run dev`
+4. Start development with the repository package manager, for example: `pnpm dev`
 
 All integrations besides the database are optional. Missing environment variables gracefully disable features rather than causing errors.
 
@@ -78,25 +82,45 @@ Update these to production domains when deploying (e.g., `app.yourdomain.com`, `
 
 All integrations beyond the database are optional. Clients use optional chaining (e.g., `stripe?.prices.list()`, `resend?.emails.send()`). If the corresponding environment variable is not set, the feature is silently disabled.
 
+## Guidance For next-forge-Derived Repositories
+
+Use the template as structural guidance, not as permission to expand a repo casually.
+
+Default standards:
+
+- preserve clear app and package ownership instead of adding parallel abstractions
+- keep deployable apps self-contained and independently runnable
+- keep package boundaries explicit and use the repo boundary check before handoff
+- keep app-level runtime configuration close to the app, and shared package validation inside the package that owns it
+- treat docs and Storybook as first-class surfaces, not optional afterthoughts
+- use the design-system package as the default home for shared UI primitives
+- define feature flags in `packages/feature-flags` first, then adapt runtime resolution to the repo's actual rollout model
+- prefer the root maintenance commands already provided by the repo such as `pnpm boundaries`, `pnpm bump-deps`, and `pnpm bump-ui`
+
+If the repository is `gb-fu-charles`, also follow these rules:
+
+- do not activate dormant scaffold apps or packages unless the task explicitly expands the active workspace contract
+- do not revert the repo to generic next-forge providers when the repo has already replaced them with Supabase, Railway, or other domain-specific runtime choices
+- keep Mintlify navigation updated when adding docs pages
+- add stories for custom design-system components or non-trivial shared UI
+- treat feature-flag guidance in this repo as Supabase-first operational control, not generic PostHog-only experimentation
+- keep the repo truthful: document current behavior, not just target architecture
+
 ## Common Tasks
 
 ### Running Development
 
 ```bash
-bun run dev                  # All apps
-bun dev --filter app         # Single app (port 3000)
-bun dev --filter web         # Marketing site (port 3001)
+pnpm dev                     # All apps
+pnpm --filter app dev        # Single app (port 3000)
+pnpm --filter web dev        # Marketing site (port 3001)
 ```
 
 ### Database Migrations
 
 After changing `packages/database/prisma/schema.prisma`:
 
-```bash
-bun run migrate
-```
-
-This runs Prisma format, generate, and db push in sequence.
+Use the migration command exposed by the current repository. In upstream next-forge that may be a Prisma-based migrate script; in `gb-fu-charles`, follow the repo-specific Supabase flow instead of assuming Prisma.
 
 ### Adding shadcn/ui Components
 
@@ -107,7 +131,7 @@ npx shadcn@latest add [component] -c packages/design-system
 Update existing components:
 
 ```bash
-bun run bump-ui
+pnpm bump-ui
 ```
 
 ### Adding a New Package
@@ -117,21 +141,21 @@ Create a new directory in `/packages/` with a `package.json` using the `@repo/<n
 ### Linting and Formatting
 
 ```bash
-bun run lint                 # Check code style (Ultracite/Biome)
-bun run format               # Fix code style
+pnpm lint                    # Check code style
+pnpm format                  # Fix code style
 ```
 
 ### Testing
 
 ```bash
-bun run test                 # Run tests across monorepo
+pnpm test                    # Run tests across monorepo
 ```
 
 ### Building
 
 ```bash
-bun run build                # Build all apps and packages
-bun run analyze              # Bundle analysis
+pnpm build                   # Build all apps and packages
+pnpm analyze                 # Bundle analysis
 ```
 
 ### Deployment
@@ -144,3 +168,4 @@ For detailed setup and customization instructions, see:
 - `references/packages.md` — Detailed documentation for every package
 - `references/customization.md` — Swapping providers, extending features, deployment configuration
 - `references/architecture.md` — Full monorepo structure, Turborepo pipeline, scripts
+- `references/gb-repo-fit.md` — How to apply next-forge conventions inside `gb-fu-charles`
