@@ -27,17 +27,17 @@
 	"devDependencies": {
 		"@chromatic-com/storybook": "^5.0.1",
 		"@repo/typescript-config": "workspace:*",
-		"@storybook/addon-onboarding": "^10.2.16",
-		"@storybook/addon-themes": "^10.2.16",
-		"@storybook/nextjs": "^10.2.16",
-		"@storybook/react": "^10.2.16",
+		"@storybook/addon-onboarding": "^10.3.3",
+		"@storybook/addon-themes": "^10.3.3",
+		"@storybook/nextjs": "^10.3.3",
+		"@storybook/react": "^10.3.3",
 		"@types/node": "^25",
 		"@types/react": "19.2.14",
 		"@types/react-dom": "19.2.3",
-		"chromatic": "^15.2.0",
+		"chromatic": "^16.0.0",
 		"postcss": "^8",
 		"storybook": "^10.2.16",
 		"tailwindcss": "^4.2.1",
-		"typescript": "^5"
+		"typescript": "^6"
 	}
 }
