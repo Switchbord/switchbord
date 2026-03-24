@@ -1,5 +1,5 @@
 import { sanitizeNextPath } from "@repo/auth/components/sign-in";
-import { render } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import { expect, test, vi } from "vitest";
 import Page from "../app/(unauthenticated)/sign-in/[[...sign-in]]/page";
 
@@ -12,8 +12,9 @@ vi.mock("next/navigation", () => ({
 }));
 
 test("Sign In Page", () => {
-	const { container } = render(<Page />);
-	expect(container).toBeDefined();
+	render(<Page />);
+	expect(screen.getByRole("heading", { name: "Sign in" })).toBeDefined();
+	expect(screen.getByRole("link", { name: "Sign up" })).toBeDefined();
 });
 
 test("sanitizeNextPath only allows local absolute paths", () => {

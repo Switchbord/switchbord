@@ -4,6 +4,7 @@ import { Button } from "@repo/design-system/components/ui/button";
 import { Input } from "@repo/design-system/components/ui/input";
 import { Label } from "@repo/design-system/components/ui/label";
 import type { Route } from "next";
+import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { type FormEvent, useState, useTransition } from "react";
 import { createBrowserSupabaseClient } from "../client";
@@ -24,6 +25,7 @@ export const SignIn = () => {
 	const [error, setError] = useState<string | null>(null);
 	const [isPending, startTransition] = useTransition();
 	const nextPath = sanitizeNextPath(searchParams.get("next"));
+	const signUpPath = "/sign-up" as Route;
 
 	const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
 		event.preventDefault();
@@ -90,6 +92,15 @@ export const SignIn = () => {
 				<Button className="w-full" disabled={isPending} type="submit">
 					{isPending ? "Signing in..." : "Sign in"}
 				</Button>
+				<p className="text-center text-sm text-slate-300">
+					Need an account?{" "}
+					<Link
+						className="text-white underline underline-offset-4"
+						href={signUpPath}
+					>
+						Sign up
+					</Link>
+				</p>
 			</form>
 		</div>
 	);

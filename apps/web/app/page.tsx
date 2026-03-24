@@ -37,7 +37,10 @@ const Page = () => (
 				</div>
 				<div className="flex flex-wrap gap-3">
 					<Button asChild size="lg">
-						<Link href="http://localhost:3000/inbox">Open operator app</Link>
+						<Link href="http://localhost:3000/sign-in">Sign in</Link>
+					</Button>
+					<Button asChild size="lg" variant="secondary">
+						<Link href="http://localhost:3000/sign-up">Sign up</Link>
 					</Button>
 					<Button asChild size="lg" variant="outline">
 						<Link href="http://localhost:3004">Read docs</Link>
