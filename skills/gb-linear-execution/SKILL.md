@@ -30,6 +30,10 @@ Use this skill when a task touches:
 - prefer outcome-based projects and PR-sized issues
 - keep planning changes syncable through `pnpm linear:sync`
 - treat project `Overview` documents as the default Linear doc surface; do not spray placeholder updates into every project
+- before starting a substantial coding slice, identify the active Linear issue and move it to `In Progress` if it is the current execution focus
+- after landing code, mark clearly completed issues `Done`, move partial follow-ons to `In Progress` or `Backlog`, and collapse obvious duplicates instead of leaving stale parallel issues
+- set priorities explicitly for active blockers and near-term runtime work; do not leave everything at priority `0`
+- treat project progress as issue-derived signal; do not rely on project `backlog` state alone to understand current execution
 - if coding reveals a substantial blocker, missing feature-parity requirement, or architectural gap that is not already clearly tracked, create or update a Linear issue before ending the session
 - do not leave substantial discoveries only in chat, scratch notes, or PR prose
 
@@ -67,3 +71,4 @@ pnpm linear:sync:apply:with-updates
 - only tighten skill enforcement after the planning pack reflects the real workspace shape
 - treat a discovery as substantial when it blocks the current slice, forces cross-surface follow-up, reveals parity drift, or requires an architectural decision outside the current PR
 - prefer updating an existing Linear issue when the discovery is already in scope; otherwise create a new issue in the relevant project or triage lane
+- when reviewing Linear health, compare live issue and project state against the implemented repo state, not just `planning/linear/BACKLOG.yaml`
