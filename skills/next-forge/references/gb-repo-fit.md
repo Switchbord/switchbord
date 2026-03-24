@@ -70,6 +70,14 @@ Prefer:
 
 Do not run broad update commands as part of unrelated feature work.
 
+For dependency upkeep in this repo:
+
+- prefer root-level workspace updates over package-by-package churn
+- keep Dependabot scoped to the root workspace and grouped into fewer PRs
+- use a dedicated maintenance worktree for dependency changes
+- run `pnpm install`, `pnpm check`, `pnpm docs:build`, and `pnpm boundaries` when the update touches workspace shape
+- use `pnpm format` or targeted Biome formatting only when the update actually changes formatting output
+
 ### 6. Keep feature flags coherent with the repo strategy
 
 Define flags in `packages/feature-flags`, but do not regress the repo back to a generic toolbar-only or env-only posture. This repo's intended direction is:

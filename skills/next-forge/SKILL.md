@@ -145,6 +145,37 @@ pnpm lint                    # Check code style
 pnpm format                  # Fix code style
 ```
 
+### Dependency and template upkeep
+
+Prefer centralized maintenance over ad hoc package bumps:
+
+```bash
+npx next-forge@latest update # bring template-owned files forward
+pnpm bump-deps               # update repo dependencies in one slice
+pnpm bump-ui                 # refresh shadcn/ui design-system components
+```
+
+Use these only in dedicated maintenance work, not inside unrelated feature branches.
+
+For `gb-fu-charles`, follow the maintenance pass with:
+
+```bash
+pnpm install
+pnpm lint
+pnpm docs:lint
+pnpm typecheck
+pnpm test
+pnpm build
+```
+
+If the change is structural or package-boundary-sensitive, also run:
+
+```bash
+pnpm boundaries
+```
+
+If the update is pushed, inspect GitHub Actions with `gh run list` / `gh run view` and read out any failures with a proposed remediation.
+
 ### Testing
 
 ```bash
