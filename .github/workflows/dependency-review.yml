@@ -1,7 +1,7 @@
 name: Dependency Review
 
 on:
-  pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -12,6 +12,9 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
+      - name: Explain current posture
+        run: echo "Dependency Review is manual-only until GitHub Dependency Graph and the required repository security features are enabled."
+
       - name: Check out repository
         uses: actions/checkout@v6
 

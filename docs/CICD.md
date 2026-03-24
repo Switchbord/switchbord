@@ -27,7 +27,7 @@ These are intended additions, but they are not yet part of the default repo cont
 - production container build (`apps/api`, `apps/worker`)
 - migration validation (`supabase` schema)
 - automatic secret scan after replacing the current paid gitleaks path with a free or licensed alternative
-- dependency review
+- automatic dependency review after GitHub Dependency Graph and the required repository security features are enabled
 - release note generation (for tagged releases)
 
 ## Releases
