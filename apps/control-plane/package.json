@@ -15,9 +15,9 @@
 		"@repo/domain": "workspace:*",
 		"@repo/observability": "workspace:*",
 		"@repo/whatsapp": "workspace:*",
-		"dotenv": "^16.5.0",
-		"fastify": "^4.22.1",
-		"pino": "^8.17.0",
+		"dotenv": "^17.3.1",
+		"fastify": "^5.8.4",
+		"pino": "^10.3.1",
 		"zod": "^4.3.6"
 	},
 	"devDependencies": {
