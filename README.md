@@ -178,6 +178,14 @@ Minimum Meta variables for a real webhook and send loop:
 
 The optional legacy aliases `NEXT_PUBLIC_SUPABASE_ANON_KEY` and `SUPABASE_SERVICE_ROLE_KEY` are still accepted during the transition, but the repo now treats the publishable key and secret key as the primary inputs.
 
+Shared UI work should go through `packages/design-system`. Before adding or changing shared UI with the shadcn CLI, refresh project context with:
+
+```bash
+pnpm dlx shadcn@latest info -c packages/design-system --json
+```
+
+The current design-system baseline is `radix-nova` with an olive token set and Tailwind v4 CSS variables.
+
 ## CI/CD posture
 
 This repo follows the same operational posture as `gb-travio-webhooks`, adapted for a monorepo:

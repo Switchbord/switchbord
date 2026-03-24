@@ -1,8 +1,27 @@
 "use client";
 
+import {
+	Alert,
+	AlertDescription,
+	AlertTitle,
+} from "@repo/design-system/components/ui/alert";
 import { Button } from "@repo/design-system/components/ui/button";
+import {
+	Card,
+	CardContent,
+	CardDescription,
+	CardFooter,
+	CardHeader,
+	CardTitle,
+} from "@repo/design-system/components/ui/card";
+import {
+	Field,
+	FieldDescription,
+	FieldError,
+	FieldGroup,
+	FieldLabel,
+} from "@repo/design-system/components/ui/field";
 import { Input } from "@repo/design-system/components/ui/input";
-import { Label } from "@repo/design-system/components/ui/label";
 import type { Route } from "next";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -52,56 +71,74 @@ export const SignIn = () => {
 	};
 
 	return (
-		<div className="rounded-3xl border border-white/10 bg-white/5 p-6 text-sm text-slate-200">
-			<p className="text-xs uppercase tracking-[0.3em] text-slate-400">Auth</p>
-			<h1 className="mt-3 text-2xl font-semibold text-white">Sign in</h1>
-			<p className="mt-2 text-slate-300">
-				Use an operator account provisioned in Supabase Auth. This flow keeps
-				session handling server-compatible without widening onboarding yet.
-			</p>
-			<form className="mt-6 space-y-4" onSubmit={handleSubmit}>
-				<div className="space-y-2">
-					<Label className="text-slate-200" htmlFor="email">
-						Email
-					</Label>
-					<Input
-						autoComplete="email"
-						id="email"
-						inputMode="email"
-						onChange={(event) => setEmail(event.target.value)}
-						placeholder="operator@example.com"
-						required
-						type="email"
-						value={email}
-					/>
-				</div>
-				<div className="space-y-2">
-					<Label className="text-slate-200" htmlFor="password">
-						Password
-					</Label>
-					<Input
-						autoComplete="current-password"
-						id="password"
-						onChange={(event) => setPassword(event.target.value)}
-						required
-						type="password"
-						value={password}
-					/>
-				</div>
-				{error ? <p className="text-sm text-red-300">{error}</p> : null}
-				<Button className="w-full" disabled={isPending} type="submit">
-					{isPending ? "Signing in..." : "Sign in"}
-				</Button>
-				<p className="text-center text-sm text-slate-300">
+		<Card className="border-border/70 bg-card/95 shadow-xl shadow-black/5 backdrop-blur">
+			<CardHeader className="gap-3">
+				<p className="text-xs uppercase tracking-[0.3em] text-muted-foreground">
+					Auth
+				</p>
+				<CardTitle>
+					<h1 className="text-2xl">Sign in</h1>
+				</CardTitle>
+				<CardDescription>
+					Use an operator account provisioned in Supabase Auth. This flow keeps
+					session handling server-compatible without widening onboarding yet.
+				</CardDescription>
+			</CardHeader>
+			<CardContent>
+				<form className="flex flex-col gap-5" onSubmit={handleSubmit}>
+					<FieldGroup>
+						<Field>
+							<FieldLabel htmlFor="email">Email</FieldLabel>
+							<Input
+								autoComplete="email"
+								id="email"
+								inputMode="email"
+								onChange={(event) => setEmail(event.target.value)}
+								placeholder="operator@example.com"
+								required
+								type="email"
+								value={email}
+							/>
+						</Field>
+						<Field>
+							<FieldLabel htmlFor="password">Password</FieldLabel>
+							<Input
+								autoComplete="current-password"
+								id="password"
+								onChange={(event) => setPassword(event.target.value)}
+								required
+								type="password"
+								value={password}
+							/>
+							<FieldDescription>
+								Use the workspace credentials provisioned in Supabase Auth.
+							</FieldDescription>
+						</Field>
+					</FieldGroup>
+					{error ? (
+						<Alert variant="destructive">
+							<AlertTitle>Sign-in failed</AlertTitle>
+							<AlertDescription>
+								<FieldError>{error}</FieldError>
+							</AlertDescription>
+						</Alert>
+					) : null}
+					<Button className="w-full" disabled={isPending} type="submit">
+						{isPending ? "Signing in..." : "Sign in"}
+					</Button>
+				</form>
+			</CardContent>
+			<CardFooter className="justify-center border-t border-border/70 pt-6 text-sm text-muted-foreground">
+				<p className="text-center">
 					Need an account?{" "}
 					<Link
-						className="text-white underline underline-offset-4"
+						className="font-medium text-foreground underline underline-offset-4"
 						href={signUpPath}
 					>
 						Sign up
 					</Link>
 				</p>
-			</form>
-		</div>
+			</CardFooter>
+		</Card>
 	);
 };

@@ -110,6 +110,11 @@ If the repository is `gb-fu-charles`, also follow these rules:
 - add stories for custom design-system components or non-trivial shared UI
 - treat feature-flag guidance in this repo as Supabase-first operational control, not generic PostHog-only experimentation
 - keep the repo truthful: document current behavior, not just target architecture
+- treat `packages/design-system` as the only supported shadcn CLI target in this repo; do not run root-level `shadcn init`
+- refresh shadcn context with `pnpm dlx shadcn@latest info -c packages/design-system --json` before shared UI work
+- use `pnpm dlx shadcn@latest docs <component> -c packages/design-system` before composing unfamiliar shared UI
+- keep the current shadcn baseline aligned with `radix-nova`, olive tokens, Tailwind v4, and semantic colors in `packages/design-system/styles/globals.css`
+- if a preset cannot be applied directly because the design-system package is a manual workspace, materialize it in a scratch project and merge the resulting theme/config intentionally instead of force-resetting the repo
 
 ## Common Tasks
 

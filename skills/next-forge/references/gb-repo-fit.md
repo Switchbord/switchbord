@@ -68,6 +68,14 @@ When a task adds a new operator flow, runtime behavior, or contributor policy:
 
 If you add or materially change shared components, add or update stories so the component can be reviewed in isolation.
 
+For shadcn-specific work in this repo:
+
+- the active CLI target is `packages/design-system`, not the repo root
+- refresh context with `pnpm dlx shadcn@latest info -c packages/design-system --json`
+- use `pnpm dlx shadcn@latest docs <component> -c packages/design-system` before composing unfamiliar components
+- keep the current preset baseline aligned with `radix-nova`, olive semantic tokens, and Tailwind v4 CSS variables
+- if a preset cannot be applied directly because the design-system package is a manual workspace, materialize it in a scratch project and merge the resulting theme/config deliberately instead of force-resetting the repo
+
 ### 5. Use the repo-maintenance commands before broad structural work
 
 Prefer:

@@ -62,6 +62,9 @@ It standardizes:
 
 - self-contained apps and shared packages
 - Storybook as the review surface for shared UI
+- `packages/design-system` as the only supported shadcn CLI target in this repo
+- `pnpm dlx shadcn@latest info -c packages/design-system --json` before shared UI work
+- `radix-nova` plus olive semantic tokens as the current shared UI baseline
 - Mintlify as a first-class docs surface
 - boundary-aware structural changes
 - maintenance commands such as `pnpm boundaries`, `pnpm bump-deps`, and `pnpm bump-ui`
@@ -106,6 +109,7 @@ When adding a new skill for this repo:
 
 ## Current locations
 
+- `.agents/skills/shadcn`
 - `skills/gb-worktree-feature-flow`
 - `skills/gb-oss-release-discipline`
 - `skills/gb-linear-execution`

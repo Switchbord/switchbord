@@ -1,15 +1,17 @@
 {
 	"$schema": "https://ui.shadcn.com/schema.json",
-	"style": "new-york",
+	"style": "radix-nova",
+	"base": "radix",
 	"rsc": true,
 	"tsx": true,
 	"tailwind": {
 		"config": "",
 		"css": "styles/globals.css",
-		"baseColor": "neutral",
+		"baseColor": "olive",
 		"cssVariables": true,
 		"prefix": ""
 	},
+	"rtl": false,
 	"aliases": {
 		"components": "@repo/design-system/components",
 		"utils": "@repo/design-system/lib/utils",
@@ -17,5 +19,8 @@
 		"lib": "@repo/design-system/lib",
 		"ui": "@repo/design-system/components/ui"
 	},
-	"iconLibrary": "lucide"
+	"iconLibrary": "lucide",
+	"menuColor": "default",
+	"menuAccent": "subtle",
+	"registries": {}
 }

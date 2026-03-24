@@ -1,8 +1,27 @@
 "use client";
 
+import {
+	Alert,
+	AlertDescription,
+	AlertTitle,
+} from "@repo/design-system/components/ui/alert";
 import { Button } from "@repo/design-system/components/ui/button";
+import {
+	Card,
+	CardContent,
+	CardDescription,
+	CardFooter,
+	CardHeader,
+	CardTitle,
+} from "@repo/design-system/components/ui/card";
+import {
+	Field,
+	FieldDescription,
+	FieldError,
+	FieldGroup,
+	FieldLabel,
+} from "@repo/design-system/components/ui/field";
 import { Input } from "@repo/design-system/components/ui/input";
-import { Label } from "@repo/design-system/components/ui/label";
 import type { Route } from "next";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -51,57 +70,81 @@ export const SignUp = () => {
 	};
 
 	return (
-		<div className="rounded-3xl border border-white/10 bg-white/5 p-6 text-sm text-slate-200">
-			<p className="text-xs uppercase tracking-[0.3em] text-slate-400">Auth</p>
-			<h1 className="mt-3 text-2xl font-semibold text-white">Sign up</h1>
-			<p className="mt-2 text-slate-300">
-				Create an operator account for the local or staged workspace.
-			</p>
-			<form className="mt-6 space-y-4" onSubmit={handleSubmit}>
-				<div className="space-y-2">
-					<Label className="text-slate-200" htmlFor="email">
-						Email
-					</Label>
-					<Input
-						autoComplete="email"
-						id="email"
-						inputMode="email"
-						onChange={(event) => setEmail(event.target.value)}
-						placeholder="operator@example.com"
-						required
-						type="email"
-						value={email}
-					/>
-				</div>
-				<div className="space-y-2">
-					<Label className="text-slate-200" htmlFor="password">
-						Password
-					</Label>
-					<Input
-						autoComplete="new-password"
-						id="password"
-						minLength={8}
-						onChange={(event) => setPassword(event.target.value)}
-						required
-						type="password"
-						value={password}
-					/>
-				</div>
-				{error ? <p className="text-sm text-red-300">{error}</p> : null}
-				{success ? <p className="text-sm text-emerald-300">{success}</p> : null}
-				<Button className="w-full" disabled={isPending} type="submit">
-					{isPending ? "Creating account..." : "Sign up"}
-				</Button>
-				<p className="text-center text-sm text-slate-300">
+		<Card className="border-border/70 bg-card/95 shadow-xl shadow-black/5 backdrop-blur">
+			<CardHeader className="gap-3">
+				<p className="text-xs uppercase tracking-[0.3em] text-muted-foreground">
+					Auth
+				</p>
+				<CardTitle>
+					<h1 className="text-2xl">Sign up</h1>
+				</CardTitle>
+				<CardDescription>
+					Create an operator account for the local or staged workspace.
+				</CardDescription>
+			</CardHeader>
+			<CardContent>
+				<form className="flex flex-col gap-5" onSubmit={handleSubmit}>
+					<FieldGroup>
+						<Field>
+							<FieldLabel htmlFor="email">Email</FieldLabel>
+							<Input
+								autoComplete="email"
+								id="email"
+								inputMode="email"
+								onChange={(event) => setEmail(event.target.value)}
+								placeholder="operator@example.com"
+								required
+								type="email"
+								value={email}
+							/>
+						</Field>
+						<Field>
+							<FieldLabel htmlFor="password">Password</FieldLabel>
+							<Input
+								autoComplete="new-password"
+								id="password"
+								minLength={8}
+								onChange={(event) => setPassword(event.target.value)}
+								required
+								type="password"
+								value={password}
+							/>
+							<FieldDescription>
+								Use at least eight characters for local and staged operator
+								accounts.
+							</FieldDescription>
+						</Field>
+					</FieldGroup>
+					{error ? (
+						<Alert variant="destructive">
+							<AlertTitle>Sign-up failed</AlertTitle>
+							<AlertDescription>
+								<FieldError>{error}</FieldError>
+							</AlertDescription>
+						</Alert>
+					) : null}
+					{success ? (
+						<Alert>
+							<AlertTitle>Account created</AlertTitle>
+							<AlertDescription>{success}</AlertDescription>
+						</Alert>
+					) : null}
+					<Button className="w-full" disabled={isPending} type="submit">
+						{isPending ? "Creating account..." : "Sign up"}
+					</Button>
+				</form>
+			</CardContent>
+			<CardFooter className="justify-center border-t border-border/70 pt-6 text-sm text-muted-foreground">
+				<p className="text-center">
 					Already have an account?{" "}
 					<Link
-						className="text-white underline underline-offset-4"
+						className="font-medium text-foreground underline underline-offset-4"
 						href={signInPath}
 					>
 						Sign in
 					</Link>
 				</p>
-			</form>
-		</div>
+			</CardFooter>
+		</Card>
 	);
 };
