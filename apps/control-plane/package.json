@@ -15,7 +15,7 @@
 		"@repo/domain": "workspace:*",
 		"@repo/observability": "workspace:*",
 		"@repo/whatsapp": "workspace:*",
-		"fastify": "^4.22.1",
+		"fastify": "^5.8.4",
 		"pino": "^8.17.0",
 		"zod": "^4.3.6"
 	},
