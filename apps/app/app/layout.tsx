@@ -8,6 +8,9 @@ export const metadata: Metadata = {
 	description: "Internal WhatsApp control plane and Charles replacement.",
 };
 
+export const dynamic = "force-dynamic";
+export const revalidate = 0;
+
 const RootLayout = ({ children }: { children: ReactNode }) => (
 	<html lang="en" suppressHydrationWarning>
 		<body>

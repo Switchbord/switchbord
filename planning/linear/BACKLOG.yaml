@@ -201,6 +201,7 @@ initiatives:
         issues:
           - Replace top navigation shell with sidebar-first grouped navigation
           - Add workspace and environment context to the application shell
+          - Build operator management workspaces for contacts, templates, campaigns, and journeys
           - Define developer surface information architecture for APIs, keys, webhooks, and SDKs
           - Split the platform contract into Data API and Management API surfaces
           - Introduce API key taxonomy for publishable, data, management, webhook, and provider secrets

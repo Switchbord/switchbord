@@ -1,4 +1,9 @@
-import { getRuntimeStatus, getWorkspaceContext } from "@repo/database";
+import { auth } from "@repo/auth/server";
+import {
+	ensureOperatorWorkspaceMembership,
+	getRuntimeStatus,
+	getWorkspaceContext,
+} from "@repo/database";
 import { Badge } from "@repo/design-system/components/ui/badge";
 import { Button } from "@repo/design-system/components/ui/button";
 import { Separator } from "@repo/design-system/components/ui/separator";
@@ -44,6 +49,14 @@ export const AppShell = async ({
 	runtimeStatus?: RuntimeStatus;
 	workspaceContext?: WorkspaceContext;
 }) => {
+	const authState = await auth();
+
+	if (authState.userId) {
+		await ensureOperatorWorkspaceMembership({
+			userId: authState.userId,
+		});
+	}
+
 	const [resolvedRuntimeStatus, resolvedWorkspaceContext] = await Promise.all([
 		runtimeStatus ?? getRuntimeStatus(),
 		workspaceContext ?? getWorkspaceContext(),

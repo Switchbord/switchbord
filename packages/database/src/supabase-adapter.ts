@@ -440,6 +440,66 @@ const readSingleWorkspace = async (admin: SupabaseClient<any>) => {
 	return expectData(upsert.data, upsert.error, "ensure default workspace");
 };
 
+export const ensureWorkspaceMembershipInSupabase = async (
+	admin: SupabaseClient<any>,
+	input: {
+		readonly userId: string;
+	},
+) => {
+	const workspace = await readSingleWorkspace(admin);
+	const existingMember = await admin
+		.from("workspace_members")
+		.select("role")
+		.eq("workspace_id", workspace.id)
+		.eq("user_id", input.userId)
+		.maybeSingle();
+
+	if (existingMember.error) {
+		throw existingMember.error;
+	}
+
+	if (existingMember.data) {
+		return existingMember.data;
+	}
+
+	const memberCountResult = await admin
+		.from("workspace_members")
+		.select("user_id", {
+			count: "exact",
+			head: true,
+		})
+		.eq("workspace_id", workspace.id);
+
+	if (memberCountResult.error) {
+		throw memberCountResult.error;
+	}
+
+	const role =
+		(memberCountResult.count ?? 0) === 0
+			? ("owner" as const)
+			: ("agent" as const);
+
+	const upsert = await admin.from("workspace_members").upsert(
+		{
+			workspace_id: workspace.id,
+			user_id: input.userId,
+			role,
+		},
+		{
+			onConflict: "workspace_id,user_id",
+			ignoreDuplicates: true,
+		},
+	);
+
+	if (upsert.error) {
+		throw upsert.error;
+	}
+
+	return {
+		role,
+	};
+};
+
 const readPrimaryChannel = async (
 	admin: SupabaseClient<any>,
 	workspaceId: string,

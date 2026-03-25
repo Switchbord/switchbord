@@ -38,6 +38,7 @@ import {
 	appendOutboundMessageInSupabase,
 	claimNextOutboxJobFromSupabase,
 	completeOutboxJobInSupabase,
+	ensureWorkspaceMembershipInSupabase,
 	executeOutboxJobInSupabase,
 	failOutboxJobInSupabase,
 	getConversationByIdFromSupabase,
@@ -229,6 +230,16 @@ export const getWorkspaceContext = async (): Promise<WorkspaceContext> => {
 	}
 
 	return clone(mockWorkspaceContext);
+};
+
+export const ensureOperatorWorkspaceMembership = async (input: {
+	readonly userId: string;
+}): Promise<void> => {
+	if (!isSupabaseMode()) {
+		return;
+	}
+
+	await ensureWorkspaceMembershipInSupabase(createAdminClient(), input);
 };
 
 export const getSettingsOverview = async (): Promise<SettingsOverview> => {
