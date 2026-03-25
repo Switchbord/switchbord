@@ -49,6 +49,7 @@ import {
 	TriangleAlertIcon,
 } from "lucide-react";
 import { type FormEvent, useState, useTransition } from "react";
+import { ProviderSecretsPanel } from "./provider-secrets-panel";
 
 type SaveState = {
 	readonly kind: "idle" | "saving" | "saved" | "error";
@@ -333,10 +334,11 @@ export const SettingsAdmin = ({
 			</div>
 
 			<Tabs className="gap-4" defaultValue="general">
-				<TabsList className="grid w-full grid-cols-2 lg:grid-cols-5">
+				<TabsList className="grid w-full grid-cols-2 lg:grid-cols-6">
 					<TabsTrigger value="general">General</TabsTrigger>
 					<TabsTrigger value="customer-data">Customer data</TabsTrigger>
 					<TabsTrigger value="billing">Billing</TabsTrigger>
+					<TabsTrigger value="provider">Provider</TabsTrigger>
 					<TabsTrigger value="developer">Developer</TabsTrigger>
 					<TabsTrigger value="rollout">Rollout</TabsTrigger>
 				</TabsList>
@@ -735,6 +737,55 @@ export const SettingsAdmin = ({
 					</Card>
 				</TabsContent>
 
+				<TabsContent value="provider">
+					<div className="grid gap-4">
+						<Card className="border-border/70">
+							<CardHeader>
+								<div className="flex flex-wrap items-center justify-between gap-3">
+									<div className="space-y-1">
+										<CardTitle>WhatsApp provider readiness</CardTitle>
+										<CardDescription>
+											Connection progress for the workspace-managed provider
+											credentials and webhook verification path.
+										</CardDescription>
+									</div>
+									<Badge
+										variant={
+											overview.onboarding.complete ? "secondary" : "outline"
+										}
+									>
+										{overview.onboarding.completedCount}/
+										{overview.onboarding.totalCount} complete
+									</Badge>
+								</div>
+							</CardHeader>
+							<CardContent className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+								{overview.onboarding.checklist.map((item) => (
+									<div
+										className="rounded-xl border border-border/70 p-4"
+										key={item.id}
+									>
+										<div className="flex items-center justify-between gap-3">
+											<div className="font-medium">{item.label}</div>
+											<Badge variant={item.complete ? "secondary" : "outline"}>
+												{item.complete ? "done" : "pending"}
+											</Badge>
+										</div>
+										<p className="mt-2 text-sm text-muted-foreground">
+											{item.description}
+										</p>
+									</div>
+								))}
+							</CardContent>
+						</Card>
+
+						<ProviderSecretsPanel
+							onOverviewChange={applyOverview}
+							overview={overview}
+						/>
+					</div>
+				</TabsContent>
+
 				<TabsContent value="developer">
 					<div className="grid gap-4 xl:grid-cols-[minmax(0,1.2fr)_minmax(0,0.8fr)]">
 						<div className="flex flex-col gap-4">
@@ -786,10 +837,10 @@ export const SettingsAdmin = ({
 
 							<Card className="border-border/70">
 								<CardHeader>
-									<CardTitle>Credential readiness</CardTitle>
+									<CardTitle>Credential inventory</CardTitle>
 									<CardDescription>
-										Secrets stay out of product state. This surface only reports
-										whether the expected runtime credentials are present.
+										Platform bootstrap credentials remain environment-managed,
+										while provider secrets move to the dedicated Provider tab.
 									</CardDescription>
 								</CardHeader>
 								<CardContent className="grid gap-3 md:grid-cols-2">
@@ -800,13 +851,18 @@ export const SettingsAdmin = ({
 										>
 											<div className="flex items-center justify-between gap-3">
 												<div className="font-medium">{credential.label}</div>
-												<Badge
-													variant={
-														credential.configured ? "secondary" : "destructive"
-													}
-												>
-													{credential.configured ? "configured" : "missing"}
-												</Badge>
+												<div className="flex flex-wrap gap-2">
+													<Badge
+														variant={
+															credential.configured
+																? "secondary"
+																: "destructive"
+														}
+													>
+														{credential.configured ? "configured" : "missing"}
+													</Badge>
+													<Badge variant="outline">{credential.source}</Badge>
+												</div>
 											</div>
 											<p className="mt-2 text-sm text-muted-foreground">
 												{credential.description}

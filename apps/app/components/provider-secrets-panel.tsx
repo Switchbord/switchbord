@@ -1,0 +1,379 @@
+"use client";
+
+import { Badge } from "@repo/design-system/components/ui/badge";
+import { Button } from "@repo/design-system/components/ui/button";
+import {
+	Card,
+	CardContent,
+	CardDescription,
+	CardHeader,
+	CardTitle,
+} from "@repo/design-system/components/ui/card";
+import {
+	Field,
+	FieldDescription,
+	FieldGroup,
+	FieldLabel,
+	FieldSet,
+} from "@repo/design-system/components/ui/field";
+import { Input } from "@repo/design-system/components/ui/input";
+import type { SettingsOverview, WorkspaceSecretKind } from "@repo/domain";
+import {
+	CheckCircle2Icon,
+	KeyRoundIcon,
+	ShieldCheckIcon,
+	TriangleAlertIcon,
+} from "lucide-react";
+import { type FormEvent, useMemo, useState, useTransition } from "react";
+
+type SaveState = {
+	readonly kind: "idle" | "saving" | "saved" | "error";
+	readonly message?: string;
+};
+
+const initialState: SaveState = { kind: "idle" };
+
+const secretDefinitions: ReadonlyArray<{
+	readonly helper: string;
+	readonly id: WorkspaceSecretKind;
+	readonly label: string;
+	readonly placeholder: string;
+}> = [
+	{
+		id: "meta-access-token",
+		label: "Meta access token",
+		helper:
+			"Used by the worker to dispatch outbound messages through the Graph API.",
+		placeholder: "EAAG...",
+	},
+	{
+		id: "webhook-signing-secret",
+		label: "Webhook signing secret",
+		helper:
+			"Used to validate x-hub-signature-256 for inbound Meta webhook deliveries.",
+		placeholder: "Enter webhook secret",
+	},
+	{
+		id: "meta-verify-token",
+		label: "Meta verify token",
+		helper:
+			"Returned during Meta webhook challenge verification and kept server-side only.",
+		placeholder: "Enter verify token",
+	},
+] as const;
+
+const saveMessageClassName = (status: SaveState) =>
+	status.kind === "error"
+		? "text-sm text-destructive"
+		: "text-sm text-muted-foreground";
+
+const validationVariant = (status: string) => {
+	switch (status) {
+		case "valid":
+			return "secondary";
+		case "invalid":
+			return "destructive";
+		default:
+			return "outline";
+	}
+};
+
+const sourceLabel = (source: string) => {
+	switch (source) {
+		case "vault":
+			return "Workspace-managed";
+		case "environment":
+			return "Environment-managed";
+		default:
+			return "Missing";
+	}
+};
+
+export const ProviderSecretsPanel = ({
+	mode = "settings",
+	onOverviewChange,
+	overview,
+}: {
+	mode?: "settings" | "setup";
+	onOverviewChange?: (overview: SettingsOverview) => void;
+	overview: SettingsOverview;
+}) => {
+	const workspaceCredentials = useMemo(
+		() =>
+			overview.developer.credentials.filter(
+				(credential) => credential.managedBy === "workspace",
+			),
+		[overview.developer.credentials],
+	);
+	const webhookEndpoint = overview.developer.endpoints.find(
+		(endpoint) => endpoint.id === "meta-webhook",
+	);
+	const [formValues, setFormValues] = useState<
+		Record<WorkspaceSecretKind, string>
+	>({
+		"meta-access-token": "",
+		"meta-verify-token": "",
+		"webhook-signing-secret": "",
+	});
+	const [saveState, setSaveState] = useState<SaveState>(initialState);
+	const [validationState, setValidationState] =
+		useState<SaveState>(initialState);
+	const [, startTransition] = useTransition();
+
+	const applyOverview = (nextOverview: SettingsOverview) => {
+		onOverviewChange?.(nextOverview);
+	};
+
+	const handleSave = (event: FormEvent<HTMLFormElement>) => {
+		event.preventDefault();
+
+		const secrets = Object.entries(formValues)
+			.map(([kind, value]) => ({
+				kind: kind as WorkspaceSecretKind,
+				value: value.trim(),
+			}))
+			.filter((secret) => secret.value.length > 0);
+
+		if (secrets.length === 0) {
+			setSaveState({
+				kind: "error",
+				message: "Add at least one secret value before saving.",
+			});
+			return;
+		}
+
+		setSaveState({ kind: "saving", message: "Saving secrets…" });
+
+		startTransition(() => {
+			void fetch("/api/settings/secrets", {
+				method: "POST",
+				headers: {
+					"Content-Type": "application/json",
+				},
+				body: JSON.stringify({ secrets }),
+			})
+				.then(async (response) => {
+					const body = (await response.json()) as {
+						error?: string;
+						overview?: SettingsOverview;
+					};
+
+					if (!response.ok || !body.overview) {
+						throw new Error(body.error ?? "secret_update_failed");
+					}
+
+					applyOverview(body.overview);
+					setFormValues({
+						"meta-access-token": "",
+						"meta-verify-token": "",
+						"webhook-signing-secret": "",
+					});
+					setSaveState({
+						kind: "saved",
+						message: "Workspace-managed secrets stored successfully.",
+					});
+				})
+				.catch((error) => {
+					setSaveState({
+						kind: "error",
+						message:
+							error instanceof Error ? error.message : "secret_update_failed",
+					});
+				});
+		});
+	};
+
+	const handleValidate = () => {
+		setValidationState({
+			kind: "saving",
+			message: "Validating provider configuration…",
+		});
+
+		startTransition(() => {
+			void fetch("/api/settings/secrets/validate", {
+				method: "POST",
+			})
+				.then(async (response) => {
+					const body = (await response.json()) as {
+						error?: string;
+						overview?: SettingsOverview;
+					};
+
+					if (!response.ok || !body.overview) {
+						throw new Error(body.error ?? "secret_validation_failed");
+					}
+
+					applyOverview(body.overview);
+					setValidationState({
+						kind: "saved",
+						message: "Validation completed. Review the status badges below.",
+					});
+				})
+				.catch((error) => {
+					setValidationState({
+						kind: "error",
+						message:
+							error instanceof Error
+								? error.message
+								: "secret_validation_failed",
+					});
+				});
+		});
+	};
+
+	return (
+		<div className="grid gap-4 xl:grid-cols-[minmax(0,1.15fr)_minmax(320px,0.85fr)]">
+			<Card className="border-border/70">
+				<CardHeader>
+					<div className="flex flex-wrap items-center justify-between gap-3">
+						<div className="space-y-1">
+							<CardTitle>
+								{mode === "setup"
+									? "Connect WhatsApp credentials"
+									: "Provider secrets"}
+							</CardTitle>
+							<CardDescription>
+								Secrets are written server-side, stored in Vault, and only
+								return to the UI as masked status and validation metadata.
+							</CardDescription>
+						</div>
+						<Button onClick={handleValidate} type="button" variant="outline">
+							<ShieldCheckIcon data-icon="inline-start" />
+							Validate configuration
+						</Button>
+					</div>
+				</CardHeader>
+				<CardContent className="space-y-5">
+					<form className="space-y-5" onSubmit={handleSave}>
+						<FieldSet>
+							<FieldGroup>
+								{secretDefinitions.map((secret) => (
+									<Field key={secret.id}>
+										<FieldLabel htmlFor={secret.id}>{secret.label}</FieldLabel>
+										<Input
+											autoComplete="off"
+											id={secret.id}
+											onChange={(event) =>
+												setFormValues((current) => ({
+													...current,
+													[secret.id]: event.target.value,
+												}))
+											}
+											placeholder={secret.placeholder}
+											type="password"
+											value={formValues[secret.id]}
+										/>
+										<FieldDescription>{secret.helper}</FieldDescription>
+									</Field>
+								))}
+							</FieldGroup>
+						</FieldSet>
+						<div className="flex flex-wrap items-center justify-between gap-3">
+							<p className={saveMessageClassName(saveState)}>
+								{saveState.message}
+							</p>
+							<Button type="submit">
+								<KeyRoundIcon data-icon="inline-start" />
+								Save provider secrets
+							</Button>
+						</div>
+					</form>
+					<p className={saveMessageClassName(validationState)}>
+						{validationState.message}
+					</p>
+				</CardContent>
+			</Card>
+
+			<div className="flex flex-col gap-4">
+				<Card className="border-border/70">
+					<CardHeader>
+						<CardTitle className="text-base">Runtime status</CardTitle>
+						<CardDescription>
+							The UI never hydrates plaintext secrets. Use this surface to
+							inspect source, masking, and validation health only.
+						</CardDescription>
+					</CardHeader>
+					<CardContent className="space-y-3">
+						{workspaceCredentials.map((credential) => (
+							<div
+								className="rounded-lg border border-border/70 p-3"
+								key={credential.id}
+							>
+								<div className="flex flex-wrap items-start justify-between gap-3">
+									<div className="space-y-1">
+										<p className="text-sm font-medium">{credential.label}</p>
+										<p className="text-xs text-muted-foreground">
+											{credential.description}
+										</p>
+									</div>
+									<div className="flex flex-wrap gap-2">
+										<Badge
+											variant={credential.configured ? "secondary" : "outline"}
+										>
+											{credential.configured ? "Configured" : "Missing"}
+										</Badge>
+										<Badge variant="outline">
+											{sourceLabel(credential.source)}
+										</Badge>
+										<Badge
+											variant={validationVariant(credential.validationStatus)}
+										>
+											{credential.validationStatus}
+										</Badge>
+									</div>
+								</div>
+								<div className="mt-3 flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
+									<span>
+										{credential.maskedValue ?? "No stored value visible."}
+									</span>
+									{credential.lastValidatedAt ? (
+										<span>Validated {credential.lastValidatedAt}</span>
+									) : null}
+									{credential.lastErrorCode ? (
+										<span className="text-destructive">
+											Error: {credential.lastErrorCode}
+										</span>
+									) : null}
+								</div>
+							</div>
+						))}
+					</CardContent>
+				</Card>
+
+				<Card className="border-border/70">
+					<CardHeader>
+						<CardTitle className="text-base">Webhook target</CardTitle>
+						<CardDescription>
+							Configure this endpoint in Meta when you connect the channel.
+						</CardDescription>
+					</CardHeader>
+					<CardContent className="space-y-3 text-sm text-muted-foreground">
+						<div className="rounded-lg border border-dashed border-border/70 bg-muted/30 px-3 py-2 font-mono text-xs">
+							{webhookEndpoint?.url ?? "Webhook endpoint unavailable"}
+						</div>
+						<div className="flex items-start gap-2 rounded-lg border border-border/70 px-3 py-2">
+							<CheckCircle2Icon className="mt-0.5 size-4 text-emerald-600" />
+							<div>
+								<p className="font-medium text-foreground">Recommended flow</p>
+								<p>
+									Enter or rotate the three secrets here, then validate the Meta
+									token before sending traffic.
+								</p>
+							</div>
+						</div>
+						<div className="flex items-start gap-2 rounded-lg border border-border/70 px-3 py-2">
+							<TriangleAlertIcon className="mt-0.5 size-4 text-amber-600" />
+							<div>
+								<p className="font-medium text-foreground">Operational note</p>
+								<p>
+									Environment values still work as bootstrap fallbacks, but
+									workspace-managed Vault entries take precedence once present.
+								</p>
+							</div>
+						</div>
+					</CardContent>
+				</Card>
+			</div>
+		</div>
+	);
+};

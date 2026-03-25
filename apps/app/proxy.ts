@@ -21,6 +21,7 @@ const protectedPrefixes = [
 	"/journeys",
 	"/operations",
 	"/runtime",
+	"/setup",
 	"/settings",
 ] as const;
 
@@ -58,7 +59,7 @@ const proxy = async (request: NextRequest) => {
 
 	if (userId && matchesPrefix(pathname, publicPrefixes)) {
 		const inboxUrl = request.nextUrl.clone();
-		inboxUrl.pathname = "/inbox";
+		inboxUrl.pathname = "/";
 		inboxUrl.searchParams.delete("next");
 		return mergeProxyResponses(
 			withAuthCookies(authResponse, inboxUrl),

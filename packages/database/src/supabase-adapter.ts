@@ -6,13 +6,16 @@ import type {
 	ChannelSettingsSummary,
 	Contact,
 	Conversation,
+	CredentialSource,
 	CredentialStatus,
+	CredentialValidationStatus,
 	CustomerDataSettings,
 	DeveloperEndpoint,
 	DeveloperSettings,
 	IntegrationInstall,
 	Journey,
 	Message,
+	OnboardingStatus,
 	OperationsSnapshot,
 	OutboxJob,
 	RuntimeStatus,
@@ -21,6 +24,7 @@ import type {
 	Template,
 	WebhookDelivery,
 	WorkspaceContext,
+	WorkspaceSecretKind,
 } from "@repo/domain";
 import {
 	buildMetaSendPayload,
@@ -36,6 +40,12 @@ import {
 	resolveSupabaseServerKey,
 } from "../keys";
 import type { Json, RecordWebhookEventInput, Row } from "../types";
+import {
+	listWorkspaceSecretBindings,
+	readWorkspaceSecret,
+	storeWorkspaceSecret,
+	updateWorkspaceSecretValidation,
+} from "./vault-store";
 
 const nowIso = () => new Date().toISOString();
 const addHours = (timestamp: string, hours: number) =>
@@ -136,6 +146,35 @@ const defaultDeveloperIntegrations = (): readonly IntegrationInstall[] => [
 	},
 ];
 
+const workspaceSecretDescriptors: ReadonlyArray<{
+	readonly fallbackEnvKey:
+		| "META_WEBHOOK_VERIFY_TOKEN"
+		| "WEBHOOK_SIGNATURE_SECRET"
+		| "WHATSAPP_META_ACCESS_TOKEN";
+	readonly id: WorkspaceSecretKind;
+	readonly label: string;
+	readonly description: string;
+}> = [
+	{
+		id: "meta-access-token",
+		label: "Meta access token",
+		description: "Outbound provider dispatch token.",
+		fallbackEnvKey: "WHATSAPP_META_ACCESS_TOKEN",
+	},
+	{
+		id: "webhook-signing-secret",
+		label: "Webhook signing secret",
+		description: "Inbound webhook signature validation secret.",
+		fallbackEnvKey: "WEBHOOK_SIGNATURE_SECRET",
+	},
+	{
+		id: "meta-verify-token",
+		label: "Meta verify token",
+		description: "Webhook verification challenge token.",
+		fallbackEnvKey: "META_WEBHOOK_VERIFY_TOKEN",
+	},
+] as const;
+
 const resolveDeveloperEndpoints = (): readonly DeveloperEndpoint[] => {
 	const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
 	const apiUrl = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3002";
@@ -180,41 +219,162 @@ const resolveDeveloperEndpoints = (): readonly DeveloperEndpoint[] => {
 	];
 };
 
-const resolveCredentialStatuses = (): readonly CredentialStatus[] => {
+const buildCredentialStatus = (input: {
+	readonly configured: boolean;
+	readonly description: string;
+	readonly id: CredentialStatus["id"];
+	readonly label: string;
+	readonly managedBy: CredentialStatus["managedBy"];
+	readonly source: CredentialSource;
+	readonly validationStatus: CredentialValidationStatus;
+	readonly maskedValue?: string;
+	readonly lastValidatedAt?: string;
+	readonly lastErrorCode?: string;
+}): CredentialStatus => ({
+	id: input.id,
+	label: input.label,
+	description: input.description,
+	configured: input.configured,
+	source: input.source,
+	managedBy: input.managedBy,
+	maskedValue: input.maskedValue,
+	lastValidatedAt: input.lastValidatedAt,
+	validationStatus: input.validationStatus,
+	lastErrorCode: input.lastErrorCode,
+});
+
+const resolvePlatformCredentialStatuses = (): readonly CredentialStatus[] => {
 	const env = keys();
 
 	return [
-		{
+		buildCredentialStatus({
 			id: "supabase-publishable",
 			label: "Supabase publishable key",
 			description: "Browser-safe auth bootstrap key.",
 			configured: Boolean(resolveSupabasePublicKey(env)),
-		},
-		{
+			source: "environment",
+			managedBy: "platform",
+			validationStatus: "valid",
+		}),
+		buildCredentialStatus({
 			id: "supabase-server",
 			label: "Supabase server key",
 			description: "Privileged server-side access for app and workers.",
 			configured: Boolean(resolveSupabaseServerKey(env)),
+			source: "environment",
+			managedBy: "platform",
+			validationStatus: "valid",
+		}),
+	];
+};
+
+const resolveWorkspaceCredentialStatuses = async (
+	workspaceId: string,
+): Promise<readonly CredentialStatus[]> => {
+	const bindings = await listWorkspaceSecretBindings(workspaceId);
+	const bindingMap = new Map(
+		bindings.map((binding) => [binding.kind, binding]),
+	);
+
+	return workspaceSecretDescriptors.map((descriptor) => {
+		const binding = bindingMap.get(descriptor.id);
+		const fallbackValue = process.env[descriptor.fallbackEnvKey]?.trim();
+		const source: CredentialSource = binding
+			? "vault"
+			: fallbackValue
+				? "environment"
+				: "missing";
+
+		return buildCredentialStatus({
+			id: descriptor.id,
+			label: descriptor.label,
+			description: descriptor.description,
+			configured: Boolean(binding ?? fallbackValue),
+			source,
+			managedBy: "workspace",
+			maskedValue:
+				binding?.maskedHint ??
+				(source === "environment" ? "Environment-managed" : undefined),
+			lastValidatedAt: binding?.lastValidatedAt,
+			validationStatus: binding?.validationStatus ?? "unknown",
+			lastErrorCode: binding?.lastErrorCode,
+		});
+	});
+};
+
+const resolveOnboardingStatus = (input: {
+	readonly channel: ChannelSettingsSummary;
+	readonly credentials: readonly CredentialStatus[];
+	readonly workspace: WorkspaceContext;
+}): OnboardingStatus => {
+	const credentialMap = new Map(
+		input.credentials.map((credential) => [credential.id, credential]),
+	);
+	const checklist = [
+		{
+			id: "workspace-profile",
+			label: "Workspace profile",
+			description: "Workspace name, locale, and timezone are set.",
+			complete: Boolean(
+				input.workspace.name.trim() &&
+					input.workspace.locale.trim() &&
+					input.workspace.timezone.trim(),
+			),
+			actionLabel: "Review general settings",
+		},
+		{
+			id: "channel-identity",
+			label: "Channel identity",
+			description: "A WhatsApp number is attached to this workspace.",
+			complete: Boolean(
+				input.channel.phoneNumberE164.trim() &&
+					input.channel.displayName.trim(),
+			),
+			actionLabel: "Review general settings",
 		},
 		{
 			id: "meta-access-token",
 			label: "Meta access token",
-			description: "Outbound provider dispatch token.",
-			configured: Boolean(env.WHATSAPP_META_ACCESS_TOKEN?.trim()),
+			description:
+				"A workspace-managed provider token is stored for outbound sends.",
+			complete: Boolean(credentialMap.get("meta-access-token")?.configured),
+			actionLabel: "Add token",
 		},
 		{
 			id: "webhook-signing-secret",
 			label: "Webhook signing secret",
-			description: "Inbound webhook signature validation secret.",
-			configured: Boolean(process.env.WEBHOOK_SIGNATURE_SECRET?.trim()),
+			description: "Inbound webhook signature validation is configured.",
+			complete: Boolean(
+				credentialMap.get("webhook-signing-secret")?.configured,
+			),
+			actionLabel: "Add secret",
 		},
 		{
 			id: "meta-verify-token",
 			label: "Meta verify token",
-			description: "Webhook verification challenge token.",
-			configured: Boolean(process.env.META_WEBHOOK_VERIFY_TOKEN?.trim()),
+			description: "The Meta challenge response token is configured.",
+			complete: Boolean(credentialMap.get("meta-verify-token")?.configured),
+			actionLabel: "Add token",
 		},
-	];
+	] satisfies OnboardingStatus["checklist"];
+
+	const completedCount = checklist.filter((item) => item.complete).length;
+	const totalCount = checklist.length;
+	const metaTokenStatus = credentialMap.get("meta-access-token");
+
+	return {
+		complete:
+			completedCount === totalCount &&
+			metaTokenStatus?.validationStatus === "valid",
+		completedCount,
+		totalCount,
+		nextStep:
+			completedCount === totalCount &&
+			metaTokenStatus?.validationStatus === "valid"
+				? "Open the inbox and run a live send validation."
+				: "Finish the remaining setup items and get a valid Meta token check before routing production traffic.",
+		checklist,
+	};
 };
 
 const parsePositiveNumber = (value: unknown, fallback: number) =>
@@ -257,10 +417,12 @@ const parseIntegrationStatus = (
 	}
 };
 
-const readSettingsMetadata = (
+const readSettingsMetadata = async (
 	workspace: WorkspaceContext,
 	metadata: Json,
-): Pick<SettingsOverview, "billing" | "customerData" | "developer"> => {
+): Promise<
+	Pick<SettingsOverview, "billing" | "customerData" | "developer">
+> => {
 	const metadataRecord = extractPayloadRecord(metadata) ?? {};
 	const customerDataRecord =
 		extractPayloadRecord((metadataRecord.customerData as Json) ?? null) ?? {};
@@ -272,6 +434,10 @@ const readSettingsMetadata = (
 	const defaultCustomerData = defaultCustomerDataSettings(workspace);
 	const defaultBilling = defaultBillingSettings(workspace);
 	const defaultIntegrations = defaultDeveloperIntegrations();
+	const credentials = [
+		...resolvePlatformCredentialStatuses(),
+		...(await resolveWorkspaceCredentialStatuses(workspace.id)),
+	];
 
 	return {
 		customerData: {
@@ -322,7 +488,7 @@ const readSettingsMetadata = (
 		},
 		developer: {
 			endpoints: resolveDeveloperEndpoints(),
-			credentials: resolveCredentialStatuses(),
+			credentials,
 			integrations:
 				integrationsArray.length > 0
 					? integrationsArray.map((candidate, index) => {
@@ -749,8 +915,13 @@ export const getSettingsOverviewFromSupabase = async (
 	};
 	const [channel, metadata] = await Promise.all([
 		readPrimaryChannel(admin, workspace.id),
-		Promise.resolve(readSettingsMetadata(workspaceContext, workspace.metadata)),
+		readSettingsMetadata(workspaceContext, workspace.metadata),
 	]);
+	const onboarding = resolveOnboardingStatus({
+		channel,
+		credentials: metadata.developer.credentials,
+		workspace: workspaceContext,
+	});
 
 	return {
 		workspace: workspaceContext,
@@ -758,6 +929,7 @@ export const getSettingsOverviewFromSupabase = async (
 		customerData: metadata.customerData,
 		billing: metadata.billing,
 		developer: metadata.developer,
+		onboarding,
 	};
 };
 
@@ -918,6 +1090,148 @@ export const updateDeveloperIntegrationsInSupabase = async (
 	}
 
 	return getSettingsOverviewFromSupabase(admin);
+};
+
+export const upsertWorkspaceSecretsInSupabase = async (
+	admin: SupabaseClient<any>,
+	input: {
+		readonly actorUserId?: string;
+		readonly secrets: ReadonlyArray<{
+			readonly kind: WorkspaceSecretKind;
+			readonly value: string;
+		}>;
+	},
+): Promise<SettingsOverview> => {
+	const workspace = await readSingleWorkspace(admin);
+
+	for (const secret of input.secrets) {
+		await storeWorkspaceSecret({
+			workspaceId: workspace.id,
+			actorUserId: input.actorUserId,
+			kind: secret.kind,
+			secret: secret.value,
+		});
+	}
+
+	return getSettingsOverviewFromSupabase(admin);
+};
+
+const readPrimaryChannelIdentifiers = async (
+	admin: SupabaseClient<any>,
+	workspaceId: string,
+) => {
+	const channelId = await ensureDefaultChannel(admin, workspaceId);
+	const result = await admin
+		.from("channels")
+		.select("phone_number_id, waba_id")
+		.eq("id", channelId)
+		.eq("workspace_id", workspaceId)
+		.single();
+
+	return expectData(result.data, result.error, "read channel identifiers");
+};
+
+export const validateWorkspaceSecretsInSupabase = async (
+	admin: SupabaseClient<any>,
+): Promise<SettingsOverview> => {
+	const workspace = await readSingleWorkspace(admin);
+	const [channel, metaAccessToken] = await Promise.all([
+		readPrimaryChannelIdentifiers(admin, workspace.id),
+		readWorkspaceSecret({
+			workspaceId: workspace.id,
+			kind: "meta-access-token",
+			fallbackValue: keys().WHATSAPP_META_ACCESS_TOKEN,
+		}),
+	]);
+
+	if (metaAccessToken) {
+		try {
+			const apiVersion =
+				keys().WHATSAPP_META_API_VERSION ?? providerConstraints.apiVersion;
+			const response = await fetch(
+				`https://graph.facebook.com/${apiVersion}/${channel.phone_number_id}?fields=verified_name,display_phone_number`,
+				{
+					headers: {
+						Authorization: `Bearer ${metaAccessToken}`,
+					},
+					cache: "no-store",
+				},
+			);
+
+			if (!response.ok) {
+				const body = (await response.json().catch(() => null)) as {
+					error?: {
+						code?: number;
+						message?: string;
+						type?: string;
+					};
+				} | null;
+				const errorCode =
+					typeof body?.error?.code === "number"
+						? `meta_graph_${body.error.code}`
+						: "meta_token_validation_failed";
+
+				await updateWorkspaceSecretValidation({
+					workspaceId: workspace.id,
+					kind: "meta-access-token",
+					validationStatus: "invalid",
+					lastErrorCode: errorCode,
+				});
+			} else {
+				await updateWorkspaceSecretValidation({
+					workspaceId: workspace.id,
+					kind: "meta-access-token",
+					validationStatus: "valid",
+				});
+			}
+		} catch {
+			await updateWorkspaceSecretValidation({
+				workspaceId: workspace.id,
+				kind: "meta-access-token",
+				validationStatus: "invalid",
+				lastErrorCode: "meta_token_validation_failed",
+			});
+		}
+	}
+
+	for (const kind of [
+		"webhook-signing-secret",
+		"meta-verify-token",
+	] satisfies readonly WorkspaceSecretKind[]) {
+		const secret = await readWorkspaceSecret({
+			workspaceId: workspace.id,
+			kind,
+			fallbackValue:
+				kind === "webhook-signing-secret"
+					? process.env.WEBHOOK_SIGNATURE_SECRET
+					: process.env.META_WEBHOOK_VERIFY_TOKEN,
+		});
+
+		await updateWorkspaceSecretValidation({
+			workspaceId: workspace.id,
+			kind,
+			validationStatus: secret ? "unknown" : "invalid",
+			lastErrorCode: secret ? undefined : "secret_missing",
+		});
+	}
+
+	return getSettingsOverviewFromSupabase(admin);
+};
+
+export const resolveWorkspaceSecretInSupabase = async (
+	admin: SupabaseClient<any>,
+	input: {
+		readonly fallbackValue?: string;
+		readonly kind: WorkspaceSecretKind;
+	},
+): Promise<string | undefined> => {
+	const workspace = await readSingleWorkspace(admin);
+
+	return readWorkspaceSecret({
+		workspaceId: workspace.id,
+		kind: input.kind,
+		fallbackValue: input.fallbackValue,
+	});
 };
 
 const fetchContactTags = async (
@@ -2780,7 +3094,12 @@ const dispatchMessageViaMetaInSupabase = async (
 	job: Row<"outbox_jobs">,
 ) => {
 	const env = keys();
-	const accessToken = env.WHATSAPP_META_ACCESS_TOKEN?.trim();
+	const workspace = await readSingleWorkspace(admin);
+	const accessToken = await readWorkspaceSecret({
+		workspaceId: workspace.id,
+		kind: "meta-access-token",
+		fallbackValue: env.WHATSAPP_META_ACCESS_TOKEN,
+	});
 	if (!accessToken) {
 		await failMessageDispatchInSupabase(admin, job, "meta_credentials_missing");
 		throw new Error("Meta access token is not configured");

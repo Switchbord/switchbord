@@ -1,0 +1,295 @@
+import { randomUUID } from "node:crypto";
+import type {
+	CredentialValidationStatus,
+	WorkspaceSecretKind,
+} from "@repo/domain";
+import { Pool } from "pg";
+import { keys } from "../keys";
+
+type SecretBindingRow = {
+	readonly secret_kind: WorkspaceSecretKind;
+	readonly masked_hint: string | null;
+	readonly last_validated_at: string | null;
+	readonly validation_status: CredentialValidationStatus;
+	readonly last_error_code: string | null;
+	readonly rotated_at: string | null;
+};
+
+type SecretMaterialRow = {
+	readonly decrypted_secret: string;
+};
+
+type WorkspaceSecretBinding = {
+	readonly kind: WorkspaceSecretKind;
+	readonly maskedHint?: string;
+	readonly lastValidatedAt?: string;
+	readonly validationStatus: CredentialValidationStatus;
+	readonly lastErrorCode?: string;
+	readonly rotatedAt?: string;
+};
+
+let pool: Pool | null = null;
+
+const workspaceSecretNames: Record<WorkspaceSecretKind, string> = {
+	"meta-access-token": "Meta access token",
+	"meta-verify-token": "Meta verify token",
+	"webhook-signing-secret": "Webhook signing secret",
+};
+
+const assertDatabaseUrl = () => {
+	const databaseUrl = keys().SUPABASE_DB_URL?.trim();
+
+	if (!databaseUrl) {
+		throw new Error("supabase_db_url_missing");
+	}
+
+	return databaseUrl;
+};
+
+const hasDatabaseUrl = () => Boolean(keys().SUPABASE_DB_URL?.trim());
+
+const getPool = () => {
+	if (pool) {
+		return pool;
+	}
+
+	pool = new Pool({
+		connectionString: assertDatabaseUrl(),
+		max: 3,
+		ssl:
+			process.env.NODE_ENV === "production"
+				? {
+						rejectUnauthorized: true,
+					}
+				: undefined,
+	});
+
+	return pool;
+};
+
+const secretVaultName = (workspaceId: string, kind: WorkspaceSecretKind) =>
+	`gb_fu_charles_${workspaceId}_${kind.replaceAll("-", "_")}`;
+
+const describeSecret = (workspaceId: string, kind: WorkspaceSecretKind) =>
+	`Workspace ${workspaceId} ${workspaceSecretNames[kind]}`;
+
+const maskSecret = (secret: string) => {
+	const trimmed = secret.trim();
+
+	if (trimmed.length <= 4) {
+		return "••••";
+	}
+
+	return `••••${trimmed.slice(-4)}`;
+};
+
+const toBinding = (row: SecretBindingRow): WorkspaceSecretBinding => ({
+	kind: row.secret_kind,
+	maskedHint: row.masked_hint ?? undefined,
+	lastValidatedAt: row.last_validated_at ?? undefined,
+	validationStatus: row.validation_status,
+	lastErrorCode: row.last_error_code ?? undefined,
+	rotatedAt: row.rotated_at ?? undefined,
+});
+
+export const listWorkspaceSecretBindings = async (
+	workspaceId: string,
+): Promise<readonly WorkspaceSecretBinding[]> => {
+	if (!hasDatabaseUrl()) {
+		return [];
+	}
+
+	try {
+		const result = await getPool().query<SecretBindingRow>(
+			`
+				select
+					secret_kind,
+					masked_hint,
+					last_validated_at::text,
+					validation_status,
+					last_error_code,
+					rotated_at::text
+				from app_private.workspace_secret_bindings
+				where workspace_id = $1
+			`,
+			[workspaceId],
+		);
+
+		return result.rows.map(toBinding);
+	} catch {
+		return [];
+	}
+};
+
+export const storeWorkspaceSecret = async (input: {
+	readonly workspaceId: string;
+	readonly actorUserId?: string;
+	readonly kind: WorkspaceSecretKind;
+	readonly secret: string;
+}) => {
+	const client = await getPool().connect();
+	const secret = input.secret.trim();
+
+	if (!secret) {
+		throw new Error("secret_value_required");
+	}
+
+	try {
+		await client.query("begin");
+
+		const existing = await client.query<{
+			readonly id: string;
+			readonly vault_secret_id: string;
+		}>(
+			`
+				select id, vault_secret_id::text
+				from app_private.workspace_secret_bindings
+				where workspace_id = $1
+					and secret_kind = $2
+				for update
+			`,
+			[input.workspaceId, input.kind],
+		);
+
+		const maskedHint = maskSecret(secret);
+		const vaultName = secretVaultName(input.workspaceId, input.kind);
+		const description = describeSecret(input.workspaceId, input.kind);
+
+		if (existing.rowCount === 0) {
+			const created = await client.query<{ readonly create_secret: string }>(
+				`
+					select vault.create_secret($1::text, $2::text, $3::text)
+				`,
+				[secret, vaultName, description],
+			);
+			const vaultSecretId = created.rows[0]?.create_secret;
+
+			if (!vaultSecretId) {
+				throw new Error("vault_secret_create_failed");
+			}
+
+			await client.query(
+				`
+					insert into app_private.workspace_secret_bindings (
+						id,
+						workspace_id,
+						secret_kind,
+						vault_secret_id,
+						masked_hint,
+						created_by,
+						rotated_by,
+						rotated_at,
+						validation_status,
+						last_error_code
+					)
+					values ($1, $2, $3, $4::uuid, $5, $6::uuid, $6::uuid, timezone('utc', now()), 'unknown', null)
+				`,
+				[
+					randomUUID(),
+					input.workspaceId,
+					input.kind,
+					vaultSecretId,
+					maskedHint,
+					input.actorUserId ?? null,
+				],
+			);
+		} else {
+			const binding = existing.rows[0];
+			await client.query(
+				`
+					select vault.update_secret($1::uuid, $2::text, $3::text, $4::text)
+				`,
+				[binding.vault_secret_id, secret, vaultName, description],
+			);
+			await client.query(
+				`
+					update app_private.workspace_secret_bindings
+					set
+						masked_hint = $3,
+						rotated_by = $4::uuid,
+						rotated_at = timezone('utc', now()),
+						updated_at = timezone('utc', now()),
+						validation_status = 'unknown',
+						last_error_code = null
+					where workspace_id = $1
+						and secret_kind = $2
+				`,
+				[input.workspaceId, input.kind, maskedHint, input.actorUserId ?? null],
+			);
+		}
+
+		await client.query("commit");
+	} catch (error) {
+		await client.query("rollback");
+		throw error;
+	} finally {
+		client.release();
+	}
+};
+
+export const readWorkspaceSecret = async (input: {
+	readonly workspaceId: string;
+	readonly kind: WorkspaceSecretKind;
+	readonly fallbackValue?: string;
+}): Promise<string | undefined> => {
+	if (!hasDatabaseUrl()) {
+		return input.fallbackValue?.trim() ?? undefined;
+	}
+
+	try {
+		const result = await getPool().query<SecretMaterialRow>(
+			`
+				select secrets.decrypted_secret
+				from app_private.workspace_secret_bindings bindings
+				join vault.decrypted_secrets secrets
+					on secrets.id = bindings.vault_secret_id
+				where bindings.workspace_id = $1
+					and bindings.secret_kind = $2
+				limit 1
+			`,
+			[input.workspaceId, input.kind],
+		);
+
+		return (
+			result.rows[0]?.decrypted_secret ??
+			input.fallbackValue?.trim() ??
+			undefined
+		);
+	} catch {
+		return input.fallbackValue?.trim() ?? undefined;
+	}
+};
+
+export const updateWorkspaceSecretValidation = async (input: {
+	readonly workspaceId: string;
+	readonly kind: WorkspaceSecretKind;
+	readonly lastErrorCode?: string;
+	readonly validationStatus: CredentialValidationStatus;
+}) => {
+	if (!hasDatabaseUrl()) {
+		return;
+	}
+
+	try {
+		await getPool().query(
+			`
+				update app_private.workspace_secret_bindings
+				set
+					last_validated_at = timezone('utc', now()),
+					updated_at = timezone('utc', now()),
+					validation_status = $3,
+					last_error_code = $4
+				where workspace_id = $1
+					and secret_kind = $2
+			`,
+			[
+				input.workspaceId,
+				input.kind,
+				input.validationStatus,
+				input.lastErrorCode ?? null,
+			],
+		);
+	} catch {
+		return;
+	}
+};

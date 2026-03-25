@@ -45,6 +45,7 @@ Minimum Meta variables for a real webhook-plus-send loop:
 - `WHATSAPP_META_ACCESS_TOKEN` for the worker
 - `WEBHOOK_SIGNATURE_SECRET` for `apps/api` and `apps/control-plane`
 - `META_WEBHOOK_VERIFY_TOKEN` if you want the webhook challenge flow to be explicit instead of permissive
+- `SUPABASE_DB_URL` if you want the in-product setup flow to store workspace-managed provider secrets in Supabase Vault
 
 The repo still accepts `NEXT_PUBLIC_SUPABASE_ANON_KEY` and `SUPABASE_SERVICE_ROLE_KEY` as legacy aliases, but new setup should use the publishable key and secret key.
 

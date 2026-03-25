@@ -1,0 +1,62 @@
+---
+title: Connect WhatsApp
+description: What to configure in Meta and in this platform to connect a WhatsApp number safely.
+---
+
+# Connect WhatsApp
+
+This page is the operator-facing checklist for connecting a WhatsApp channel to the platform.
+
+## In Meta
+
+Prepare the provider side first:
+
+1. Own the WABA and phone number you plan to use.
+2. Generate or rotate the access token that will be used for outbound sends.
+3. Choose the webhook verify token you want Meta to present during challenge verification.
+4. Configure the webhook endpoint shown in the operator app.
+5. Keep the signing secret available for inbound signature validation.
+
+## In This Platform
+
+Open `Setup` at `/setup` or the Provider tab in `Settings` at `/settings` and enter:
+
+- Meta access token
+- webhook signing secret
+- Meta verify token
+
+These values are sent to the server, written into Vault, and then shown only as masked status.
+
+## Validation Model
+
+After saving the secrets:
+
+1. Run **Validate configuration**.
+2. Confirm the Meta token no longer shows an invalid status.
+3. Confirm the webhook endpoint in Meta matches the value shown in the product.
+4. Send a controlled test message before using the workspace for production traffic.
+
+## What The Product Will Not Show You
+
+For safety, the product does not echo stored secret values back to the browser.
+
+You will only see:
+
+- configured or missing state
+- whether the value came from Vault or from environment fallback
+- masked hints where available
+- last validation status and error code
+
+## Ongoing Maintenance
+
+After cutover:
+
+- rotate tokens from Settings instead of redeploying the app
+- re-run validation after rotation
+- keep environment values only as bootstrap or emergency fallback
+
+## Read next
+
+- [Operator Onboarding](/platform/onboarding)
+- [Platform Architecture](/platform/architecture)
+- [Internal API](/api-reference/introduction)

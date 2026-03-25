@@ -65,7 +65,10 @@ const navigationGroups: NavigationGroup[] = [
 	},
 	{
 		label: "Settings",
-		items: [{ href: "/settings", label: "Settings", icon: Settings2Icon }],
+		items: [
+			{ href: "/setup" as Route, label: "Setup", icon: Settings2Icon },
+			{ href: "/settings", label: "Settings", icon: Settings2Icon },
+		],
 	},
 ] as const;
 

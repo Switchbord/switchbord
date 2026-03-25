@@ -206,5 +206,6 @@ initiatives:
           - Split the platform contract into Data API and Management API surfaces
           - Introduce API key taxonomy for publishable, data, management, webhook, and provider secrets
           - Repair shadcn design-system configuration so the CLI works against packages/design-system
+          - Add onboarding flow and Vault-backed workspace secret management for provider credentials
           - Add self-serve API key management UI with scoped keys, rotation, and audit trail
           - Add integration marketplace install flows for service and CRM connectors

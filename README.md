@@ -97,6 +97,7 @@ Core HTTP and operator surfaces currently modeled in the repo:
 
 The operator app is inbox-first and currently exposes:
 
+- `/setup`
 - `/inbox`
 - `/runtime`
 - `/operations`
@@ -174,6 +175,7 @@ Minimum Meta variables for a real webhook and send loop:
 - `WHATSAPP_META_ACCESS_TOKEN` for worker-side message dispatch
 - `WEBHOOK_SIGNATURE_SECRET` for signed inbound webhook validation
 - `META_WEBHOOK_VERIFY_TOKEN` if you want explicit webhook challenge verification
+- `SUPABASE_DB_URL` if you want the in-product setup flow to store workspace-managed provider secrets in Supabase Vault
 - `WHATSAPP_META_API_VERSION` only if you need to override the default Graph API version (`v23.0`)
 
 The optional legacy aliases `NEXT_PUBLIC_SUPABASE_ANON_KEY` and `SUPABASE_SERVICE_ROLE_KEY` are still accepted during the transition, but the repo now treats the publishable key and secret key as the primary inputs.

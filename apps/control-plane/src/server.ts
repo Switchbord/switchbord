@@ -1,6 +1,6 @@
 import "./load-env";
 import { createHmac, randomUUID } from "node:crypto";
-import { ingestMetaWebhook } from "@repo/database";
+import { ingestMetaWebhook, resolveWorkspaceSecret } from "@repo/database";
 import type { Json } from "@repo/database/types";
 import {
 	JobQueue,
@@ -47,9 +47,13 @@ export const createControlPlaneServer = (
 		const rawBody = JSON.stringify(
 			(request.body as WebhookEnvelope | undefined) ?? {},
 		);
+		const signingSecret =
+			(await resolveWorkspaceSecret("webhook-signing-secret").catch(
+				() => undefined,
+			)) ?? env.WEBHOOK_SIGNATURE_SECRET;
 		const signature =
 			(request.headers["x-hub-signature-256"] as string | undefined) ?? "";
-		const expected = `sha256=${createHmac("sha256", env.WEBHOOK_SIGNATURE_SECRET).update(rawBody).digest("hex")}`;
+		const expected = `sha256=${createHmac("sha256", signingSecret).update(rawBody).digest("hex")}`;
 
 		if (signature !== expected) {
 			logger.warn("Webhook signature mismatch", { signature, expected });

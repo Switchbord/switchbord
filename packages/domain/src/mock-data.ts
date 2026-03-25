@@ -8,6 +8,7 @@ import type {
 	CustomerDataSettings,
 	DeveloperSettings,
 	Journey,
+	OnboardingStatus,
 	OutboxJob,
 	RuntimeStatus,
 	SettingsOverview,
@@ -198,24 +199,45 @@ export const mockDeveloperSettings: DeveloperSettings = {
 			label: "Supabase publishable key",
 			description: "Browser-safe auth bootstrap key.",
 			configured: true,
+			source: "environment",
+			managedBy: "platform",
+			validationStatus: "valid",
 		},
 		{
 			id: "supabase-server",
 			label: "Supabase server key",
 			description: "Privileged server-side access for app and workers.",
 			configured: true,
+			source: "environment",
+			managedBy: "platform",
+			validationStatus: "valid",
 		},
 		{
 			id: "meta-access-token",
 			label: "Meta access token",
 			description: "Outbound provider dispatch token.",
 			configured: false,
+			source: "missing",
+			managedBy: "workspace",
+			validationStatus: "unknown",
 		},
 		{
 			id: "webhook-signing-secret",
 			label: "Webhook signing secret",
 			description: "Inbound webhook signature validation secret.",
 			configured: false,
+			source: "missing",
+			managedBy: "workspace",
+			validationStatus: "unknown",
+		},
+		{
+			id: "meta-verify-token",
+			label: "Meta verify token",
+			description: "Webhook verification challenge token.",
+			configured: false,
+			source: "missing",
+			managedBy: "workspace",
+			validationStatus: "unknown",
 		},
 	],
 	integrations: [
@@ -258,12 +280,60 @@ export const mockDeveloperSettings: DeveloperSettings = {
 	],
 };
 
+export const mockOnboardingStatus: OnboardingStatus = {
+	complete: false,
+	completedCount: 2,
+	totalCount: 5,
+	nextStep:
+		"Add Meta provider credentials and validate the channel connection.",
+	checklist: [
+		{
+			id: "workspace-profile",
+			label: "Workspace profile",
+			description: "Workspace name, locale, and timezone are set.",
+			complete: true,
+			actionLabel: "Review general settings",
+		},
+		{
+			id: "channel-identity",
+			label: "Channel identity",
+			description: "A WhatsApp channel is attached to the workspace.",
+			complete: true,
+			actionLabel: "Review general settings",
+		},
+		{
+			id: "meta-access-token",
+			label: "Meta access token",
+			description: "Store a workspace-managed token for outbound sends.",
+			complete: false,
+			actionLabel: "Add token",
+		},
+		{
+			id: "webhook-signing-secret",
+			label: "Webhook signing secret",
+			description:
+				"Store the x-hub-signature validation secret for inbound webhooks.",
+			complete: false,
+			actionLabel: "Add secret",
+		},
+		{
+			id: "meta-verify-token",
+			label: "Meta verify token",
+			description:
+				"Store the challenge token used during Meta webhook verification.",
+			complete: false,
+			actionLabel: "Add token",
+		},
+	],
+};
+
 export const mockSettingsOverview: SettingsOverview = {
 	workspace: mockWorkspaceContext,
 	channel: mockChannelSettings,
 	customerData: mockCustomerDataSettings,
 	billing: mockBillingSettings,
 	developer: mockDeveloperSettings,
+	onboarding: mockOnboardingStatus,
 };
 
 export const mockConversations: readonly Conversation[] = [

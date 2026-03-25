@@ -209,11 +209,25 @@ export interface DeveloperEndpoint {
 	readonly url: string;
 }
 
+export type CredentialSource = "environment" | "vault" | "missing";
+export type CredentialValidationStatus = "unknown" | "valid" | "invalid";
+export type CredentialManager = "platform" | "workspace";
+export type WorkspaceSecretKind =
+	| "meta-access-token"
+	| "webhook-signing-secret"
+	| "meta-verify-token";
+
 export interface CredentialStatus {
 	readonly id: string;
 	readonly label: string;
 	readonly description: string;
 	readonly configured: boolean;
+	readonly source: CredentialSource;
+	readonly managedBy: CredentialManager;
+	readonly maskedValue?: string;
+	readonly lastValidatedAt?: string;
+	readonly validationStatus: CredentialValidationStatus;
+	readonly lastErrorCode?: string;
 }
 
 export interface IntegrationInstall {
@@ -232,12 +246,29 @@ export interface DeveloperSettings {
 	readonly integrations: readonly IntegrationInstall[];
 }
 
+export interface SetupChecklistItem {
+	readonly id: string;
+	readonly label: string;
+	readonly description: string;
+	readonly complete: boolean;
+	readonly actionLabel?: string;
+}
+
+export interface OnboardingStatus {
+	readonly complete: boolean;
+	readonly completedCount: number;
+	readonly totalCount: number;
+	readonly nextStep?: string;
+	readonly checklist: readonly SetupChecklistItem[];
+}
+
 export interface SettingsOverview {
 	readonly workspace: WorkspaceContext;
 	readonly channel: ChannelSettingsSummary;
 	readonly customerData: CustomerDataSettings;
 	readonly billing: BillingSettings;
 	readonly developer: DeveloperSettings;
+	readonly onboarding: OnboardingStatus;
 }
 
 export interface WebhookDelivery {

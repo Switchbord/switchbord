@@ -41,3 +41,21 @@ export const integrationInstallSchema = z.object({
 export const developerIntegrationsSchema = z.object({
 	integrations: z.array(integrationInstallSchema).min(1).max(12),
 });
+
+export const workspaceSecretKindSchema = z.enum([
+	"meta-access-token",
+	"webhook-signing-secret",
+	"meta-verify-token",
+]);
+
+export const workspaceSecretUpdateSchema = z.object({
+	secrets: z
+		.array(
+			z.object({
+				kind: workspaceSecretKindSchema,
+				value: z.string().trim().min(6).max(4096),
+			}),
+		)
+		.min(1)
+		.max(3),
+});

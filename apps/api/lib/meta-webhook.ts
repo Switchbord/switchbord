@@ -4,7 +4,11 @@ import {
 	randomUUID,
 	timingSafeEqual,
 } from "node:crypto";
-import { queueOutboxJob, recordWebhookEvent } from "@repo/database";
+import {
+	queueOutboxJob,
+	recordWebhookEvent,
+	resolveWorkspaceSecret,
+} from "@repo/database";
 import {
 	summarizeWebhookEnvelope,
 	webhookEnvelopeSchema,
@@ -39,17 +43,18 @@ export const isMetaSignatureValid = (
 	}
 };
 
-export const verifyMetaWebhookChallenge = (request: Request) => {
+export const verifyMetaWebhookChallenge = async (request: Request) => {
 	const url = new URL(request.url);
 	const mode = url.searchParams.get("hub.mode");
 	const token = url.searchParams.get("hub.verify_token");
 	const challenge = url.searchParams.get("hub.challenge");
-	const configuredToken = process.env.META_WEBHOOK_VERIFY_TOKEN;
+	const configuredToken = await resolveWorkspaceSecret("meta-verify-token");
 
 	if (
 		mode === "subscribe" &&
 		token &&
-		(configuredToken ? token === configuredToken : true)
+		configuredToken &&
+		token === configuredToken
 	) {
 		return new Response(challenge ?? "ok", { status: 200 });
 	}
@@ -69,10 +74,13 @@ export const ingestMetaWebhook = async (request: Request, source = "meta") => {
 	const signatureHeader =
 		request.headers.get("x-hub-signature-256") ??
 		request.headers.get("x-meta-signature");
+	const signatureSecret = await resolveWorkspaceSecret(
+		"webhook-signing-secret",
+	);
 	const signatureValid = isMetaSignatureValid(
 		rawBody,
 		signatureHeader,
-		process.env.WEBHOOK_SIGNATURE_SECRET,
+		signatureSecret,
 	);
 	const normalizedHeaders = normalizeHeaders(request.headers);
 	const deliveryId =
