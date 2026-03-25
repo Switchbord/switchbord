@@ -22,6 +22,7 @@ const InboxPage = async () => {
 				</Button>
 			}
 			description="Operator console for conversations, quick actions, template sends, notes, and customer context."
+			runtimeStatus={runtimeStatus}
 			title="Inbox"
 		>
 			<InboxWorkspace

@@ -9,6 +9,7 @@ import type {
 	Tag,
 	Template,
 	WebhookDelivery,
+	WorkspaceContext,
 } from "./types";
 
 const tags = {
@@ -119,6 +120,14 @@ export const mockTemplates: readonly Template[] = [
 		lastSyncedAt: "2026-03-22T08:00:00Z",
 	},
 ];
+
+export const mockWorkspaceContext: WorkspaceContext = {
+	id: "workspace-default",
+	slug: "gb-whatsapp-platform",
+	name: "GB WhatsApp Platform",
+	locale: "en-GB",
+	timezone: "Europe/Rome",
+};
 
 export const mockConversations: readonly Conversation[] = [
 	{

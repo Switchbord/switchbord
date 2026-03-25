@@ -15,11 +15,13 @@ import {
 	mockRuntimeStatus,
 	mockTemplates,
 	mockWebhookDeliveries,
+	mockWorkspaceContext,
 	type OperationsSnapshot,
 	type OutboxJob,
 	type RuntimeStatus,
 	type Template,
 	type WebhookDelivery,
+	type WorkspaceContext,
 } from "@repo/domain";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import {
@@ -39,6 +41,7 @@ import {
 	getOperationsSnapshotFromSupabase,
 	getRuntimeStatusFromSupabase,
 	getWebhookEventByIdFromSupabase,
+	getWorkspaceContextFromSupabase,
 	ingestMetaWebhookInSupabase,
 	listAuditLogsFromSupabase,
 	listCampaignsFromSupabase,
@@ -208,6 +211,14 @@ export const getRuntimeStatus = async (): Promise<RuntimeStatus> => {
 				processingStatus === "failed" || processingStatus === "dead_letter",
 		).length,
 	};
+};
+
+export const getWorkspaceContext = async (): Promise<WorkspaceContext> => {
+	if (isSupabaseMode()) {
+		return getWorkspaceContextFromSupabase(createAdminClient());
+	}
+
+	return clone(mockWorkspaceContext);
 };
 
 export const listWebhookDeliveries = async (

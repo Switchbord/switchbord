@@ -84,7 +84,6 @@
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-heading: var(--font-geist-sans);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
   --color-sidebar-ring: var(--sidebar-ring);
@@ -169,7 +168,6 @@
   }
   html {
     text-rendering: optimizelegibility;
-    @apply font-sans;
   }
   body {
     @apply min-h-[100dvh];

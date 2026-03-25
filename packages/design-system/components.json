@@ -1,7 +1,6 @@
 {
 	"$schema": "https://ui.shadcn.com/schema.json",
 	"style": "radix-nova",
-	"base": "radix",
 	"rsc": true,
 	"tsx": true,
 	"tailwind": {
@@ -11,7 +10,6 @@
 		"cssVariables": true,
 		"prefix": ""
 	},
-	"rtl": false,
 	"aliases": {
 		"components": "@repo/design-system/components",
 		"utils": "@repo/design-system/lib/utils",
@@ -20,7 +18,5 @@
 		"ui": "@repo/design-system/components/ui"
 	},
 	"iconLibrary": "lucide",
-	"menuColor": "default",
-	"menuAccent": "subtle",
 	"registries": {}
 }

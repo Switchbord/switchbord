@@ -82,6 +82,10 @@ initiatives:
           - Reconcile status updates into thread state
           - Enforce opt-out, service-window, and send-eligibility checks before queueing sends
           - Mirror provider templates and validate send payloads against template revisions
+      - name: Service desk handoff and escalation
+        outcome: Support teams can hand off WhatsApp threads into service-desk systems without losing context or post-window response capability.
+        issues:
+          - Build service-desk handoff layer for Zendesk/Gorgias/Freshdesk with ticket creation, thread linking, and post-window template replies
 
   - name: Compatibility and migration
     goal: Preserve the existing Twenty CRM integration and make cutover manageable.
@@ -115,12 +119,20 @@ initiatives:
           - Design custom attribute definitions and values schema
           - Normalize tag links for conversations
           - Expose configurable side-panel fields
+      - name: Consent, subscriber collection, and sync
+        outcome: Workspaces can collect compliant subscribers and move audience state safely between the platform and connected systems.
+        issues:
+          - Implement subscriber collection flows with double opt-in, keyword capture, and wa.me/click-to-message attribution
+          - Add consent ledger and workspace-level opt-in policy controls
+          - Implement audience import/export jobs for CRM and ESP connectors
+          - Add connector-backed segment sync for Klaviyo and Emarsys
       - name: Segments and views
         outcome: Users can define saved segments and workspace-specific views.
         issues:
           - Define segment AST and preview-count model
           - Add segment snapshots for campaigns
           - Add configurable inbox/contact views
+          - Ingest external audience lists and recurring segment sync from partner systems
 
   - name: Journeys, builder, and automation
     goal: Move from JSON-only journeys to a typed, eventually graphical builder.
@@ -145,12 +157,21 @@ initiatives:
           - "Evaluate `@xyflow/react` as builder foundation"
           - Build minimal canvas with trigger, condition, wait, send template, tag, set attribute, webhook, end
           - Add scenario preview and dry-run testing
+      - name: Campaign execution
+        outcome: Campaigns can be scheduled, validated, and observed without depending on Charles.
+        issues:
+          - Add campaign scheduling, experimentation, and rich-payload execution with dry-run validation
       - name: Knowledge and tools
         outcome: Reusable capability catalogs exist for future FAQ and integration work.
         issues:
           - Define tool catalog model for internal actions and webhooks
           - Define knowledge asset model for FAQ/policy content
           - Track dependency visibility between assets and journeys
+          - Model product feed enrichment for SKU-driven journeys and campaigns
+          - Design integration marketplace metadata and admin install flows for native apps
+          - Add FAQ agent runtime with human handoff thresholds and escalation paths
+          - Add knowledge upload, versioning, and evaluation harness for support automation
+          - Add agent test sandbox with trace logs and scenario playback
 
   - name: Operations, security, and OSS readiness
     goal: Keep the runtime safe, observable, and contributor-ready.
@@ -161,6 +182,10 @@ initiatives:
           - Implement Supabase-backed flag state
           - Remove conflicting hardcoded UI flag path
           - Add kill-switch enforcement in app, api, and worker
+      - name: Analytics and channel health
+        outcome: Operators can inspect journey outcomes, revenue impact, and provider health without leaving the platform.
+        issues:
+          - Add journey analytics, revenue attribution, and channel-health reporting
       - name: OSS and release discipline
         outcome: The repo is clean enough for outside contributors and intentional releases.
         issues:
@@ -180,3 +205,5 @@ initiatives:
           - Split the platform contract into Data API and Management API surfaces
           - Introduce API key taxonomy for publishable, data, management, webhook, and provider secrets
           - Repair shadcn design-system configuration so the CLI works against packages/design-system
+          - Add self-serve API key management UI with scoped keys, rotation, and audit trail
+          - Add integration marketplace install flows for service and CRM connectors

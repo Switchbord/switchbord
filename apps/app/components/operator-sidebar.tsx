@@ -72,7 +72,15 @@ const navigationGroups: NavigationGroup[] = [
 const isActivePath = (pathname: string, href: string) =>
 	pathname === href || pathname.startsWith(`${href}/`);
 
-export const OperatorSidebar = () => {
+export const OperatorSidebar = ({
+	environmentLabel,
+	workspaceName,
+	workspaceSlug,
+}: {
+	environmentLabel: string;
+	workspaceName: string;
+	workspaceSlug: string;
+}) => {
 	const pathname = usePathname();
 
 	return (
@@ -83,12 +91,15 @@ export const OperatorSidebar = () => {
 						<p className="text-xs uppercase tracking-[0.32em] text-sidebar-foreground/60">
 							GB
 						</p>
-						<div className="text-sm font-semibold">WhatsApp Platform</div>
+						<div className="text-sm font-semibold">{workspaceName}</div>
 						<p className="text-xs text-sidebar-foreground/60">
-							Operator control plane
+							{workspaceSlug} · {environmentLabel}
 						</p>
 					</div>
-					<OrganizationSwitcher />
+					<OrganizationSwitcher
+						description={workspaceSlug}
+						label={workspaceName}
+					/>
 				</SidebarHeader>
 				<SidebarContent>
 					{navigationGroups.map((group) => (

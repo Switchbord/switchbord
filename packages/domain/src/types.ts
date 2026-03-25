@@ -166,6 +166,14 @@ export interface RuntimeStatus {
 	readonly providerLatencyMsP95: number;
 }
 
+export interface WorkspaceContext {
+	readonly id: string;
+	readonly slug: string;
+	readonly name: string;
+	readonly locale: string;
+	readonly timezone: string;
+}
+
 export interface WebhookDelivery {
 	readonly id: string;
 	readonly source: string;

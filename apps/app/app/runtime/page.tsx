@@ -22,6 +22,7 @@ const RuntimePage = async () => {
 	return (
 		<AppShell
 			description="Operational state, webhook ledger, outbox pressure, and provider constraints."
+			runtimeStatus={runtimeStatus}
 			title="Runtime"
 		>
 			<div className="grid gap-4 lg:grid-cols-2">

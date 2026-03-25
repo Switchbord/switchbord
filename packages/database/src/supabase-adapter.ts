@@ -12,6 +12,7 @@ import type {
 	Tag,
 	Template,
 	WebhookDelivery,
+	WorkspaceContext,
 } from "@repo/domain";
 import {
 	buildMetaSendPayload,
@@ -55,6 +56,13 @@ const extractPayloadRecord = (payload: Json): Record<string, unknown> | null =>
 
 const toJson = (value: unknown): Json =>
 	JSON.parse(JSON.stringify(value ?? null)) as Json;
+
+const formatWorkspaceNameFromSlug = (slug: string) =>
+	slug
+		.split(/[-_\s]+/)
+		.filter(Boolean)
+		.map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+		.join(" ");
 
 const mapSubscriberStatus = (
 	status: Row<"contacts">["subscriber_status"],
@@ -311,14 +319,28 @@ const readSingleWorkspace = async (admin: SupabaseClient<any>) => {
 		.upsert(
 			{
 				slug: env.DEFAULT_WORKSPACE_SLUG,
-				name: "Default Workspace",
+				name: formatWorkspaceNameFromSlug(env.DEFAULT_WORKSPACE_SLUG),
 			},
 			{ onConflict: "slug" },
 		)
-		.select("id, slug, name")
+		.select("id, slug, name, locale, timezone")
 		.single();
 
 	return expectData(upsert.data, upsert.error, "ensure default workspace");
+};
+
+export const getWorkspaceContextFromSupabase = async (
+	admin: SupabaseClient<any>,
+): Promise<WorkspaceContext> => {
+	const workspace = await readSingleWorkspace(admin);
+
+	return {
+		id: workspace.id,
+		slug: workspace.slug,
+		name: workspace.name,
+		locale: workspace.locale,
+		timezone: workspace.timezone,
+	};
 };
 
 const ensureDefaultChannel = async (

@@ -22,14 +22,49 @@ export const createBrowserSupabaseClient = (): SupabaseClient => {
 	return browserClient;
 };
 
-export const OrganizationSwitcher = () =>
+export const OrganizationSwitcher = ({
+	description,
+	label = "Workspace",
+}: {
+	description?: string;
+	label?: string;
+}) =>
 	createElement(
 		"div",
 		{
 			className:
-				"rounded-full border border-border bg-background px-3 py-1 text-sm text-muted-foreground",
+				"rounded-2xl border border-border bg-background px-3 py-2 text-left shadow-xs",
 		},
-		"Workspace",
+		createElement(
+			"div",
+			{
+				className: "flex flex-col gap-0.5",
+			},
+			createElement(
+				"span",
+				{
+					className:
+						"text-[11px] uppercase tracking-[0.24em] text-muted-foreground",
+				},
+				"Workspace",
+			),
+			createElement(
+				"span",
+				{
+					className: "text-sm font-medium text-foreground",
+				},
+				label,
+			),
+			description
+				? createElement(
+						"span",
+						{
+							className: "text-xs text-muted-foreground",
+						},
+						description,
+					)
+				: null,
+		),
 	);
 
 export const UserButton = () => createElement(SupabaseUserButton);
