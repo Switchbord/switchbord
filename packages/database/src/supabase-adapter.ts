@@ -6,7 +6,11 @@ import type {
 	ChannelSettingsSummary,
 	Contact,
 	Conversation,
+	CredentialStatus,
 	CustomerDataSettings,
+	DeveloperEndpoint,
+	DeveloperSettings,
+	IntegrationInstall,
 	Journey,
 	Message,
 	OperationsSnapshot,
@@ -26,7 +30,11 @@ import {
 	webhookEnvelopeSchema,
 } from "@repo/whatsapp";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { keys } from "../keys";
+import {
+	keys,
+	resolveSupabasePublicKey,
+	resolveSupabaseServerKey,
+} from "../keys";
 import type { Json, RecordWebhookEventInput, Row } from "../types";
 
 const nowIso = () => new Date().toISOString();
@@ -89,6 +97,126 @@ const defaultBillingSettings = (
 	taxId: "",
 });
 
+const defaultDeveloperIntegrations = (): readonly IntegrationInstall[] => [
+	{
+		id: "meta-whatsapp",
+		name: "Meta WhatsApp Cloud",
+		category: "provider",
+		status: "configured",
+		enabled: true,
+		endpointUrl: "https://graph.facebook.com",
+		notes: "Primary provider for inbound and outbound traffic.",
+	},
+	{
+		id: "twenty-crm",
+		name: "Twenty CRM",
+		category: "crm",
+		status: "configured",
+		enabled: true,
+		endpointUrl: "",
+		notes: "Custom CRM integration for contact and event sync.",
+	},
+	{
+		id: "emarsys",
+		name: "Emarsys",
+		category: "marketing",
+		status: "planned",
+		enabled: false,
+		endpointUrl: "",
+		notes: "Partner marketing and event ingestion connector.",
+	},
+	{
+		id: "zendesk",
+		name: "Zendesk",
+		category: "support",
+		status: "attention",
+		enabled: false,
+		endpointUrl: "",
+		notes: "Support handoff and ticketing connector.",
+	},
+];
+
+const resolveDeveloperEndpoints = (): readonly DeveloperEndpoint[] => {
+	const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
+	const apiUrl = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3002";
+	const docsUrl = process.env.NEXT_PUBLIC_DOCS_URL ?? "http://localhost:3004";
+
+	return [
+		{
+			id: "app",
+			label: "Operator app",
+			kind: "app",
+			purpose: "Primary operator surface for inbox, runtime, and settings.",
+			url: appUrl,
+		},
+		{
+			id: "api",
+			label: "Control plane API",
+			kind: "api",
+			purpose: "Management and compatibility ingress surface.",
+			url: apiUrl,
+		},
+		{
+			id: "meta-webhook",
+			label: "Meta webhook",
+			kind: "webhook",
+			purpose: "Inbound provider verification, status, and message events.",
+			url: `${apiUrl}/webhooks/meta`,
+		},
+		{
+			id: "compat-contact",
+			label: "Contact compatibility",
+			kind: "api",
+			purpose: "Charles-style contact sync ingress for external systems.",
+			url: `${apiUrl}/api/v1beta/contact`,
+		},
+		{
+			id: "docs",
+			label: "Docs",
+			kind: "docs",
+			purpose: "Mintlify documentation for platform and operational setup.",
+			url: docsUrl,
+		},
+	];
+};
+
+const resolveCredentialStatuses = (): readonly CredentialStatus[] => {
+	const env = keys();
+
+	return [
+		{
+			id: "supabase-publishable",
+			label: "Supabase publishable key",
+			description: "Browser-safe auth bootstrap key.",
+			configured: Boolean(resolveSupabasePublicKey(env)),
+		},
+		{
+			id: "supabase-server",
+			label: "Supabase server key",
+			description: "Privileged server-side access for app and workers.",
+			configured: Boolean(resolveSupabaseServerKey(env)),
+		},
+		{
+			id: "meta-access-token",
+			label: "Meta access token",
+			description: "Outbound provider dispatch token.",
+			configured: Boolean(env.WHATSAPP_META_ACCESS_TOKEN?.trim()),
+		},
+		{
+			id: "webhook-signing-secret",
+			label: "Webhook signing secret",
+			description: "Inbound webhook signature validation secret.",
+			configured: Boolean(process.env.WEBHOOK_SIGNATURE_SECRET?.trim()),
+		},
+		{
+			id: "meta-verify-token",
+			label: "Meta verify token",
+			description: "Webhook verification challenge token.",
+			configured: Boolean(process.env.META_WEBHOOK_VERIFY_TOKEN?.trim()),
+		},
+	];
+};
+
 const parsePositiveNumber = (value: unknown, fallback: number) =>
 	typeof value === "number" && Number.isFinite(value) && value > 0
 		? value
@@ -100,17 +228,50 @@ const parseString = (value: unknown, fallback: string) =>
 const parseBoolean = (value: unknown, fallback: boolean) =>
 	typeof value === "boolean" ? value : fallback;
 
+const parseIntegrationCategory = (
+	value: unknown,
+	fallback: IntegrationInstall["category"],
+): IntegrationInstall["category"] => {
+	switch (value) {
+		case "crm":
+		case "provider":
+		case "marketing":
+		case "support":
+			return value;
+		default:
+			return fallback;
+	}
+};
+
+const parseIntegrationStatus = (
+	value: unknown,
+	fallback: IntegrationInstall["status"],
+): IntegrationInstall["status"] => {
+	switch (value) {
+		case "configured":
+		case "attention":
+		case "planned":
+			return value;
+		default:
+			return fallback;
+	}
+};
+
 const readSettingsMetadata = (
 	workspace: WorkspaceContext,
 	metadata: Json,
-): Pick<SettingsOverview, "billing" | "customerData"> => {
+): Pick<SettingsOverview, "billing" | "customerData" | "developer"> => {
 	const metadataRecord = extractPayloadRecord(metadata) ?? {};
 	const customerDataRecord =
 		extractPayloadRecord((metadataRecord.customerData as Json) ?? null) ?? {};
 	const billingRecord =
 		extractPayloadRecord((metadataRecord.billing as Json) ?? null) ?? {};
+	const integrationsArray = Array.isArray(metadataRecord.integrations)
+		? metadataRecord.integrations
+		: [];
 	const defaultCustomerData = defaultCustomerDataSettings(workspace);
 	const defaultBilling = defaultBillingSettings(workspace);
+	const defaultIntegrations = defaultDeveloperIntegrations();
 
 	return {
 		customerData: {
@@ -159,12 +320,46 @@ const readSettingsMetadata = (
 					? billingRecord.taxId
 					: defaultBilling.taxId,
 		},
+		developer: {
+			endpoints: resolveDeveloperEndpoints(),
+			credentials: resolveCredentialStatuses(),
+			integrations:
+				integrationsArray.length > 0
+					? integrationsArray.map((candidate, index) => {
+							const record = extractPayloadRecord(candidate as Json) ?? {};
+							const fallback =
+								defaultIntegrations[index] ??
+								defaultIntegrations[defaultIntegrations.length - 1];
+
+							return {
+								id: parseString(record.id, fallback.id),
+								name: parseString(record.name, fallback.name),
+								category: parseIntegrationCategory(
+									record.category,
+									fallback.category,
+								),
+								status: parseIntegrationStatus(record.status, fallback.status),
+								enabled: parseBoolean(record.enabled, fallback.enabled),
+								endpointUrl:
+									typeof record.endpointUrl === "string"
+										? record.endpointUrl
+										: fallback.endpointUrl,
+								notes:
+									typeof record.notes === "string"
+										? record.notes
+										: fallback.notes,
+							};
+						})
+					: defaultIntegrations,
+		},
 	};
 };
 
 const mergeWorkspaceMetadata = (
 	existingMetadata: Json,
-	update: Partial<Pick<SettingsOverview, "billing" | "customerData">>,
+	update: Partial<Pick<SettingsOverview, "billing" | "customerData">> & {
+		readonly integrations?: readonly IntegrationInstall[];
+	},
 ): Json => {
 	const metadataRecord = extractPayloadRecord(existingMetadata) ?? {};
 
@@ -172,6 +367,7 @@ const mergeWorkspaceMetadata = (
 		...metadataRecord,
 		...(update.customerData ? { customerData: update.customerData } : {}),
 		...(update.billing ? { billing: update.billing } : {}),
+		...(update.integrations ? { integrations: update.integrations } : {}),
 	});
 };
 
@@ -561,6 +757,7 @@ export const getSettingsOverviewFromSupabase = async (
 		channel,
 		customerData: metadata.customerData,
 		billing: metadata.billing,
+		developer: metadata.developer,
 	};
 };
 
@@ -697,6 +894,27 @@ export const updateBillingSettingsInSupabase = async (
 
 	if (update.error) {
 		throw new Error(`update billing settings: ${update.error.message}`);
+	}
+
+	return getSettingsOverviewFromSupabase(admin);
+};
+
+export const updateDeveloperIntegrationsInSupabase = async (
+	admin: SupabaseClient<any>,
+	input: readonly IntegrationInstall[],
+): Promise<SettingsOverview> => {
+	const workspace = await readSingleWorkspace(admin);
+	const update = await admin
+		.from("workspaces")
+		.update({
+			metadata: mergeWorkspaceMetadata(workspace.metadata, {
+				integrations: input,
+			}),
+		})
+		.eq("id", workspace.id);
+
+	if (update.error) {
+		throw new Error(`update developer integrations: ${update.error.message}`);
 	}
 
 	return getSettingsOverviewFromSupabase(admin);

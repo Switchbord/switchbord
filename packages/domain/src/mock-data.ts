@@ -6,6 +6,7 @@ import type {
 	Contact,
 	Conversation,
 	CustomerDataSettings,
+	DeveloperSettings,
 	Journey,
 	OutboxJob,
 	RuntimeStatus,
@@ -160,11 +161,109 @@ export const mockBillingSettings: BillingSettings = {
 	taxId: "GB-INT-001",
 };
 
+export const mockDeveloperSettings: DeveloperSettings = {
+	endpoints: [
+		{
+			id: "app",
+			label: "Operator app",
+			kind: "app",
+			purpose: "Primary operator surface for inbox, runtime, and settings.",
+			url: "http://localhost:3000",
+		},
+		{
+			id: "api",
+			label: "Control plane API",
+			kind: "api",
+			purpose: "Management and compatibility ingress for the platform.",
+			url: "http://localhost:3002",
+		},
+		{
+			id: "meta-webhook",
+			label: "Meta webhook",
+			kind: "webhook",
+			purpose: "Inbound provider status and message ingress.",
+			url: "http://localhost:3002/webhooks/meta",
+		},
+		{
+			id: "docs",
+			label: "Docs",
+			kind: "docs",
+			purpose: "Mintlify docs surface for operators and developers.",
+			url: "http://localhost:3004",
+		},
+	],
+	credentials: [
+		{
+			id: "supabase-publishable",
+			label: "Supabase publishable key",
+			description: "Browser-safe auth bootstrap key.",
+			configured: true,
+		},
+		{
+			id: "supabase-server",
+			label: "Supabase server key",
+			description: "Privileged server-side access for app and workers.",
+			configured: true,
+		},
+		{
+			id: "meta-access-token",
+			label: "Meta access token",
+			description: "Outbound provider dispatch token.",
+			configured: false,
+		},
+		{
+			id: "webhook-signing-secret",
+			label: "Webhook signing secret",
+			description: "Inbound webhook signature validation secret.",
+			configured: false,
+		},
+	],
+	integrations: [
+		{
+			id: "meta-whatsapp",
+			name: "Meta WhatsApp Cloud",
+			category: "provider",
+			status: "configured",
+			enabled: true,
+			endpointUrl: "https://graph.facebook.com",
+			notes: "Primary provider for inbound and outbound traffic.",
+		},
+		{
+			id: "twenty-crm",
+			name: "Twenty CRM",
+			category: "crm",
+			status: "configured",
+			enabled: true,
+			endpointUrl: "https://crm.gb.example",
+			notes: "Custom contact and trigger integration.",
+		},
+		{
+			id: "emarsys",
+			name: "Emarsys",
+			category: "marketing",
+			status: "planned",
+			enabled: false,
+			endpointUrl: "",
+			notes: "Partner event ingestion for special occasions and audience sync.",
+		},
+		{
+			id: "zendesk",
+			name: "Zendesk",
+			category: "support",
+			status: "attention",
+			enabled: false,
+			endpointUrl: "",
+			notes: "Service-desk handoff path not yet wired.",
+		},
+	],
+};
+
 export const mockSettingsOverview: SettingsOverview = {
 	workspace: mockWorkspaceContext,
 	channel: mockChannelSettings,
 	customerData: mockCustomerDataSettings,
 	billing: mockBillingSettings,
+	developer: mockDeveloperSettings,
 };
 
 export const mockConversations: readonly Conversation[] = [

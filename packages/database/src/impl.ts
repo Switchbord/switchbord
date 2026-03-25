@@ -6,6 +6,7 @@ import {
 	type Contact,
 	type Conversation,
 	type CustomerDataSettings,
+	type IntegrationInstall,
 	type Journey,
 	type Message,
 	mockAuditLogEntries,
@@ -67,6 +68,7 @@ import {
 	updateBillingSettingsInSupabase,
 	updateChannelSettingsInSupabase,
 	updateCustomerDataSettingsInSupabase,
+	updateDeveloperIntegrationsInSupabase,
 	updateWorkspaceProfileInSupabase,
 } from "./supabase-adapter";
 
@@ -317,6 +319,24 @@ export const updateBillingSettings = async (
 	settingsOverview = {
 		...settingsOverview,
 		billing: clone(input),
+	};
+
+	return clone(settingsOverview);
+};
+
+export const updateDeveloperIntegrations = async (
+	input: readonly IntegrationInstall[],
+): Promise<SettingsOverview> => {
+	if (isSupabaseMode()) {
+		return updateDeveloperIntegrationsInSupabase(createAdminClient(), input);
+	}
+
+	settingsOverview = {
+		...settingsOverview,
+		developer: {
+			...settingsOverview.developer,
+			integrations: clone(input),
+		},
 	};
 
 	return clone(settingsOverview);

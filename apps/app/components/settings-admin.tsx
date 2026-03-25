@@ -36,9 +36,18 @@ import {
 import type {
 	BillingSettings,
 	CustomerDataSettings,
+	IntegrationInstall,
 	SettingsOverview,
 } from "@repo/domain";
 import { providerConstraints } from "@repo/whatsapp";
+import {
+	CheckCircle2Icon,
+	CopyIcon,
+	KeyRoundIcon,
+	PlugZapIcon,
+	RouteIcon,
+	TriangleAlertIcon,
+} from "lucide-react";
 import { type FormEvent, useState, useTransition } from "react";
 
 type SaveState = {
@@ -46,7 +55,12 @@ type SaveState = {
 	readonly message?: string;
 };
 
-type SaveKey = "billing" | "channel" | "customerData" | "workspace";
+type SaveKey =
+	| "billing"
+	| "channel"
+	| "customerData"
+	| "integrations"
+	| "workspace";
 
 const initialSaveState: SaveState = { kind: "idle" };
 
@@ -54,6 +68,17 @@ const saveMessageClassName = (status: SaveState) =>
 	status.kind === "error"
 		? "text-sm text-destructive"
 		: "text-sm text-muted-foreground";
+
+const integrationStatusVariant = (status: IntegrationInstall["status"]) => {
+	switch (status) {
+		case "configured":
+			return "secondary";
+		case "attention":
+			return "destructive";
+		default:
+			return "outline";
+	}
+};
 
 const SurfaceCard = ({
 	audience,
@@ -113,10 +138,15 @@ export const SettingsAdmin = ({
 		initialOverview.customerData,
 	);
 	const [billingForm, setBillingForm] = useState(initialOverview.billing);
+	const [integrationsForm, setIntegrationsForm] = useState(
+		initialOverview.developer.integrations,
+	);
+	const [copiedEndpointId, setCopiedEndpointId] = useState<string | null>(null);
 	const [statuses, setStatuses] = useState<Record<SaveKey, SaveState>>({
 		billing: initialSaveState,
 		channel: initialSaveState,
 		customerData: initialSaveState,
+		integrations: initialSaveState,
 		workspace: initialSaveState,
 	});
 	const [, startTransition] = useTransition();
@@ -134,6 +164,7 @@ export const SettingsAdmin = ({
 		});
 		setCustomerDataForm(nextOverview.customerData);
 		setBillingForm(nextOverview.billing);
+		setIntegrationsForm(nextOverview.developer.integrations);
 	};
 
 	const saveSection = (
@@ -142,6 +173,9 @@ export const SettingsAdmin = ({
 		payload:
 			| BillingSettings
 			| CustomerDataSettings
+			| {
+					readonly integrations: readonly IntegrationInstall[];
+			  }
 			| {
 					readonly displayName: string;
 					readonly isActive: boolean;
@@ -205,6 +239,22 @@ export const SettingsAdmin = ({
 			workspaceForm,
 			"Workspace profile updated.",
 		);
+	};
+
+	const handleIntegrationsSubmit = (event: FormEvent<HTMLFormElement>) => {
+		event.preventDefault();
+		saveSection(
+			"integrations",
+			"/api/settings/integrations",
+			{ integrations: integrationsForm },
+			"Integration inventory updated.",
+		);
+	};
+
+	const copyToClipboard = async (id: string, value: string) => {
+		await navigator.clipboard.writeText(value);
+		setCopiedEndpointId(id);
+		window.setTimeout(() => setCopiedEndpointId(null), 1500);
 	};
 
 	const handleChannelSubmit = (event: FormEvent<HTMLFormElement>) => {
@@ -686,49 +736,266 @@ export const SettingsAdmin = ({
 				</TabsContent>
 
 				<TabsContent value="developer">
-					<div className="grid gap-4 lg:grid-cols-2">
-						<SurfaceCard
-							audience="Control"
-							description="State-changing application surface for workspace administration and automation."
-							items={[
-								"Provision channels, templates, journeys, campaigns, and workspace members.",
-								"Own feature flags, webhook endpoints, provider configuration, and future permissions.",
-								"Remain the only supported surface for mutating platform configuration.",
-							]}
-							title="Management API"
-						/>
-						<SurfaceCard
-							audience="Read-oriented"
-							description="Developer-facing data access for conversations, deliveries, diagnostics, and reporting."
-							items={[
-								"Expose conversations, contacts, delivery ledgers, runtime metrics, and audit history.",
-								"Prefer stable read contracts and pagination over hidden operator-only joins.",
-								"Stay safe to automate without granting config mutation powers.",
-							]}
-							title="Data API"
-							tone="secondary"
-						/>
-						<SurfaceCard
-							audience="Ingress"
-							description="Webhook contracts that let external systems push events into the platform."
-							items={[
-								"Meta status and inbound-message webhooks remain first-class runtime inputs.",
-								"Compatibility and partner trigger surfaces stay explicit instead of being hidden inside CRM glue.",
-								"Replay, dedupe, and dead-letter behavior should be inspectable from the operator surface.",
-							]}
-							title="Webhook contracts"
-						/>
-						<SurfaceCard
-							audience="Secrets"
-							description="Credential hierarchy should separate browser-safe usage from privileged automation."
-							items={[
-								"Publishable keys belong to browser and session bootstrap flows only.",
-								"Server secrets own provider dispatch, admin tasks, and background workers.",
-								"Webhook verification secrets and provider tokens should stay isolated from product UI credentials.",
-							]}
-							title="Key taxonomy"
-							tone="secondary"
-						/>
+					<div className="grid gap-4 xl:grid-cols-[minmax(0,1.2fr)_minmax(0,0.8fr)]">
+						<div className="flex flex-col gap-4">
+							<Card className="border-border/70">
+								<CardHeader>
+									<CardTitle>Endpoint catalog</CardTitle>
+									<CardDescription>
+										These are the live app, API, webhook, and docs entrypoints
+										currently exposed from runtime configuration.
+									</CardDescription>
+								</CardHeader>
+								<CardContent className="flex flex-col gap-3">
+									{overview.developer.endpoints.map((endpoint) => (
+										<div
+											className="rounded-xl border border-border/70 p-4"
+											key={endpoint.id}
+										>
+											<div className="flex items-start justify-between gap-3">
+												<div className="flex flex-col gap-1">
+													<div className="flex items-center gap-2">
+														<RouteIcon className="size-4 text-muted-foreground" />
+														<span className="font-medium">
+															{endpoint.label}
+														</span>
+														<Badge variant="outline">{endpoint.kind}</Badge>
+													</div>
+													<p className="text-sm text-muted-foreground">
+														{endpoint.purpose}
+													</p>
+												</div>
+												<Button
+													onClick={() =>
+														void copyToClipboard(endpoint.id, endpoint.url)
+													}
+													size="sm"
+													variant="outline"
+												>
+													<CopyIcon data-icon="inline-start" />
+													{copiedEndpointId === endpoint.id ? "Copied" : "Copy"}
+												</Button>
+											</div>
+											<div className="mt-3 rounded-lg bg-muted/60 px-3 py-2 font-mono text-xs text-muted-foreground">
+												{endpoint.url}
+											</div>
+										</div>
+									))}
+								</CardContent>
+							</Card>
+
+							<Card className="border-border/70">
+								<CardHeader>
+									<CardTitle>Credential readiness</CardTitle>
+									<CardDescription>
+										Secrets stay out of product state. This surface only reports
+										whether the expected runtime credentials are present.
+									</CardDescription>
+								</CardHeader>
+								<CardContent className="grid gap-3 md:grid-cols-2">
+									{overview.developer.credentials.map((credential) => (
+										<div
+											className="rounded-xl border border-border/70 p-4"
+											key={credential.id}
+										>
+											<div className="flex items-center justify-between gap-3">
+												<div className="font-medium">{credential.label}</div>
+												<Badge
+													variant={
+														credential.configured ? "secondary" : "destructive"
+													}
+												>
+													{credential.configured ? "configured" : "missing"}
+												</Badge>
+											</div>
+											<p className="mt-2 text-sm text-muted-foreground">
+												{credential.description}
+											</p>
+										</div>
+									))}
+								</CardContent>
+							</Card>
+						</div>
+
+						<Card className="border-border/70">
+							<CardHeader>
+								<CardTitle>Integration inventory</CardTitle>
+								<CardDescription>
+									Track connector readiness for provider, CRM, marketing, and
+									support surfaces. This persists at the workspace level.
+								</CardDescription>
+							</CardHeader>
+							<CardContent>
+								<form
+									className="flex flex-col gap-5"
+									onSubmit={handleIntegrationsSubmit}
+								>
+									<div className="flex flex-col gap-4">
+										{integrationsForm.map((integration, index) => (
+											<div
+												className="rounded-xl border border-border/70 p-4"
+												key={integration.id}
+											>
+												<div className="flex items-start justify-between gap-3">
+													<div className="flex flex-col gap-1">
+														<div className="flex items-center gap-2">
+															<PlugZapIcon className="size-4 text-muted-foreground" />
+															<span className="font-medium">
+																{integration.name}
+															</span>
+															<Badge variant="outline">
+																{integration.category}
+															</Badge>
+														</div>
+														<p className="text-sm text-muted-foreground">
+															{integration.notes || "No connector notes yet."}
+														</p>
+													</div>
+													<Badge
+														variant={integrationStatusVariant(
+															integration.status,
+														)}
+													>
+														{integration.status}
+													</Badge>
+												</div>
+
+												<div className="mt-4 flex flex-col gap-4">
+													<FieldGroup>
+														<Field>
+															<FieldLabel
+																htmlFor={`integration-endpoint-${integration.id}`}
+															>
+																Endpoint URL
+															</FieldLabel>
+															<Input
+																id={`integration-endpoint-${integration.id}`}
+																onChange={(event) =>
+																	setIntegrationsForm((current) =>
+																		current.map((candidate, candidateIndex) =>
+																			candidateIndex === index
+																				? {
+																						...candidate,
+																						endpointUrl: event.target.value,
+																					}
+																				: candidate,
+																		),
+																	)
+																}
+																placeholder="https://service.example.com"
+																value={integration.endpointUrl}
+															/>
+														</Field>
+														<Field>
+															<FieldLabel>Readiness</FieldLabel>
+															<Select
+																onValueChange={(value) =>
+																	setIntegrationsForm((current) =>
+																		current.map((candidate, candidateIndex) =>
+																			candidateIndex === index
+																				? {
+																						...candidate,
+																						status:
+																							value as IntegrationInstall["status"],
+																					}
+																				: candidate,
+																		),
+																	)
+																}
+																value={integration.status}
+															>
+																<SelectTrigger className="w-full">
+																	<SelectValue />
+																</SelectTrigger>
+																<SelectContent>
+																	<SelectGroup>
+																		<SelectItem value="configured">
+																			Configured
+																		</SelectItem>
+																		<SelectItem value="attention">
+																			Attention
+																		</SelectItem>
+																		<SelectItem value="planned">
+																			Planned
+																		</SelectItem>
+																	</SelectGroup>
+																</SelectContent>
+															</Select>
+														</Field>
+														<Field>
+															<FieldLabel
+																htmlFor={`integration-notes-${integration.id}`}
+															>
+																Notes
+															</FieldLabel>
+															<Input
+																id={`integration-notes-${integration.id}`}
+																onChange={(event) =>
+																	setIntegrationsForm((current) =>
+																		current.map((candidate, candidateIndex) =>
+																			candidateIndex === index
+																				? {
+																						...candidate,
+																						notes: event.target.value,
+																					}
+																				: candidate,
+																		),
+																	)
+																}
+																placeholder="Runtime notes or ownership details"
+																value={integration.notes}
+															/>
+														</Field>
+														<Field orientation="horizontal">
+															<Switch
+																checked={integration.enabled}
+																onCheckedChange={(checked) =>
+																	setIntegrationsForm((current) =>
+																		current.map((candidate, candidateIndex) =>
+																			candidateIndex === index
+																				? {
+																						...candidate,
+																						enabled: checked,
+																					}
+																				: candidate,
+																		),
+																	)
+																}
+															/>
+															<FieldContent>
+																<FieldTitle>Enabled</FieldTitle>
+																<FieldDescription>
+																	Disable connectors that should stay visible
+																	but out of runtime use.
+																</FieldDescription>
+															</FieldContent>
+														</Field>
+													</FieldGroup>
+												</div>
+											</div>
+										))}
+									</div>
+									<div className="flex items-center justify-between gap-3">
+										<div className="flex items-center gap-2 text-sm text-muted-foreground">
+											{overview.developer.credentials.every(
+												({ configured }) => configured,
+											) ? (
+												<CheckCircle2Icon className="size-4" />
+											) : (
+												<TriangleAlertIcon className="size-4" />
+											)}
+											<KeyRoundIcon className="size-4" />
+											Runtime credential coverage is reported separately from
+											connector inventory.
+										</div>
+										<div className="flex items-center gap-3">
+											<SaveStatus status={statuses.integrations} />
+											<Button type="submit">Save integrations</Button>
+										</div>
+									</div>
+								</form>
+							</CardContent>
+						</Card>
 					</div>
 				</TabsContent>
 

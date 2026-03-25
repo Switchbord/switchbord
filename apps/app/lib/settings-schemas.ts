@@ -27,3 +27,17 @@ export const billingSettingsSchema = z.object({
 	purchaseOrderNumber: z.string().trim().max(40),
 	taxId: z.string().trim().max(40),
 });
+
+export const integrationInstallSchema = z.object({
+	id: z.string().trim().min(2).max(80),
+	name: z.string().trim().min(2).max(80),
+	category: z.enum(["crm", "provider", "marketing", "support"]),
+	status: z.enum(["configured", "attention", "planned"]),
+	enabled: z.boolean(),
+	endpointUrl: z.string().trim().max(200),
+	notes: z.string().trim().max(240),
+});
+
+export const developerIntegrationsSchema = z.object({
+	integrations: z.array(integrationInstallSchema).min(1).max(12),
+});

@@ -201,11 +201,43 @@ export interface BillingSettings {
 	readonly taxId: string;
 }
 
+export interface DeveloperEndpoint {
+	readonly id: string;
+	readonly label: string;
+	readonly kind: "app" | "api" | "webhook" | "docs";
+	readonly purpose: string;
+	readonly url: string;
+}
+
+export interface CredentialStatus {
+	readonly id: string;
+	readonly label: string;
+	readonly description: string;
+	readonly configured: boolean;
+}
+
+export interface IntegrationInstall {
+	readonly id: string;
+	readonly name: string;
+	readonly category: "crm" | "provider" | "marketing" | "support";
+	readonly status: "configured" | "attention" | "planned";
+	readonly enabled: boolean;
+	readonly endpointUrl: string;
+	readonly notes: string;
+}
+
+export interface DeveloperSettings {
+	readonly endpoints: readonly DeveloperEndpoint[];
+	readonly credentials: readonly CredentialStatus[];
+	readonly integrations: readonly IntegrationInstall[];
+}
+
 export interface SettingsOverview {
 	readonly workspace: WorkspaceContext;
 	readonly channel: ChannelSettingsSummary;
 	readonly customerData: CustomerDataSettings;
 	readonly billing: BillingSettings;
+	readonly developer: DeveloperSettings;
 }
 
 export interface WebhookDelivery {
