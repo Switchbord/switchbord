@@ -74,6 +74,7 @@ initiatives:
           - Replace local inbox state transitions with API-backed contracts
           - Normalize conversation tag model
           - Add configurable inbox and contact views
+          - Separate workspace access claim side effects from protected-route resolution and add bootstrap health invariants
       - name: One real template-send path
         outcome: A thread-scoped template send works end-to-end with reconciliation.
         issues:
