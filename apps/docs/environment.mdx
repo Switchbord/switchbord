@@ -65,6 +65,7 @@ If the variable is omitted, the repo stays in `mock` mode by default.
 - only server runtimes should receive `SUPABASE_DB_URL`
 - the operator app server needs `SUPABASE_DB_URL` if you want `/setup` and `Settings -> Provider` to store or rotate workspace-managed secrets
 - the operator app server also needs `WORKSPACE_BOOTSTRAP_ADMIN_EMAILS` if you want the first privileged operator path to be explicit instead of invite-only
+- if a first authenticated operator reaches `/pending-access` with zero workspace members, recover by setting `WORKSPACE_BOOTSTRAP_ADMIN_EMAILS`, temporarily enabling `WORKSPACE_ALLOW_FIRST_CLAIM=true`, or manually provisioning the `workspace_members` row; deleting the auth user is not required
 
 ## Read next
 

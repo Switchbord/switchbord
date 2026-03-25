@@ -51,6 +51,8 @@ Minimum Meta variables for a real webhook-plus-send loop:
 
 If a signed-in user is authenticated but not yet provisioned into the workspace, the operator app will route them to `/pending-access` until an invite is accepted or bootstrap rules grant membership.
 
+If the first local operator gets stranded on `/pending-access`, do not delete the auth user. Fix bootstrap by setting `WORKSPACE_BOOTSTRAP_ADMIN_EMAILS`, temporarily enabling `WORKSPACE_ALLOW_FIRST_CLAIM=true`, or manually inserting the missing `workspace_members` row.
+
 The repo still accepts `NEXT_PUBLIC_SUPABASE_ANON_KEY` and `SUPABASE_SERVICE_ROLE_KEY` as legacy aliases, but new setup should use the publishable key and secret key.
 
 See [Environment](/environment) for the full runtime configuration contract.
