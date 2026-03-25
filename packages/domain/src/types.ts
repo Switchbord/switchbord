@@ -174,6 +174,40 @@ export interface WorkspaceContext {
 	readonly timezone: string;
 }
 
+export interface ChannelSettingsSummary {
+	readonly id: string;
+	readonly provider: "meta_whatsapp_cloud";
+	readonly displayName: string;
+	readonly phoneNumberE164: string;
+	readonly qualityRating?: string;
+	readonly throughputTier?: string;
+	readonly isActive: boolean;
+}
+
+export interface CustomerDataSettings {
+	readonly retentionWindowDays: number;
+	readonly exportCadence: "daily" | "weekly" | "monthly";
+	readonly deletionRequestEmail: string;
+	readonly piiAccess: "restricted" | "standard";
+	readonly allowCsvExports: boolean;
+}
+
+export interface BillingSettings {
+	readonly planName: string;
+	readonly billingEmail: string;
+	readonly billingInterval: "monthly" | "annual";
+	readonly invoiceReference: string;
+	readonly purchaseOrderNumber: string;
+	readonly taxId: string;
+}
+
+export interface SettingsOverview {
+	readonly workspace: WorkspaceContext;
+	readonly channel: ChannelSettingsSummary;
+	readonly customerData: CustomerDataSettings;
+	readonly billing: BillingSettings;
+}
+
 export interface WebhookDelivery {
 	readonly id: string;
 	readonly source: string;

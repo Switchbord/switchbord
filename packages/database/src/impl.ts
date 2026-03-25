@@ -1,9 +1,11 @@
 import { randomUUID } from "node:crypto";
 import {
 	type AuditLogEntry,
+	type BillingSettings,
 	type Campaign,
 	type Contact,
 	type Conversation,
+	type CustomerDataSettings,
 	type Journey,
 	type Message,
 	mockAuditLogEntries,
@@ -13,12 +15,14 @@ import {
 	mockJourneys,
 	mockOutboxJobs,
 	mockRuntimeStatus,
+	mockSettingsOverview,
 	mockTemplates,
 	mockWebhookDeliveries,
 	mockWorkspaceContext,
 	type OperationsSnapshot,
 	type OutboxJob,
 	type RuntimeStatus,
+	type SettingsOverview,
 	type Template,
 	type WebhookDelivery,
 	type WorkspaceContext,
@@ -40,6 +44,7 @@ import {
 	getInboxSummaryFromSupabase,
 	getOperationsSnapshotFromSupabase,
 	getRuntimeStatusFromSupabase,
+	getSettingsOverviewFromSupabase,
 	getWebhookEventByIdFromSupabase,
 	getWorkspaceContextFromSupabase,
 	ingestMetaWebhookInSupabase,
@@ -58,6 +63,10 @@ import {
 	replayWebhookDeliveryInSupabase,
 	replayWebhookEventInSupabase,
 	syncContactInSupabase,
+	updateBillingSettingsInSupabase,
+	updateChannelSettingsInSupabase,
+	updateCustomerDataSettingsInSupabase,
+	updateWorkspaceProfileInSupabase,
 } from "./supabase-adapter";
 
 export const createAdminClient = (): SupabaseClient<Database> => {
@@ -122,6 +131,7 @@ let outboxJobs: OutboxJob[] = clone(mockOutboxJobs) as OutboxJob[];
 let auditLogEntries: AuditLogEntry[] = clone(
 	mockAuditLogEntries,
 ) as AuditLogEntry[];
+let settingsOverview: SettingsOverview = clone(mockSettingsOverview);
 
 const summarizePayload = (
 	payload: Record<string, unknown> | null | undefined,
@@ -219,6 +229,86 @@ export const getWorkspaceContext = async (): Promise<WorkspaceContext> => {
 	}
 
 	return clone(mockWorkspaceContext);
+};
+
+export const getSettingsOverview = async (): Promise<SettingsOverview> => {
+	if (isSupabaseMode()) {
+		return getSettingsOverviewFromSupabase(createAdminClient());
+	}
+
+	return clone(settingsOverview);
+};
+
+export const updateWorkspaceProfile = async (input: {
+	readonly name: string;
+	readonly locale: string;
+	readonly timezone: string;
+}): Promise<SettingsOverview> => {
+	if (isSupabaseMode()) {
+		return updateWorkspaceProfileInSupabase(createAdminClient(), input);
+	}
+
+	settingsOverview = {
+		...settingsOverview,
+		workspace: {
+			...settingsOverview.workspace,
+			name: input.name,
+			locale: input.locale,
+			timezone: input.timezone,
+		},
+	};
+
+	return clone(settingsOverview);
+};
+
+export const updateChannelSettings = async (input: {
+	readonly displayName: string;
+	readonly isActive: boolean;
+}): Promise<SettingsOverview> => {
+	if (isSupabaseMode()) {
+		return updateChannelSettingsInSupabase(createAdminClient(), input);
+	}
+
+	settingsOverview = {
+		...settingsOverview,
+		channel: {
+			...settingsOverview.channel,
+			displayName: input.displayName,
+			isActive: input.isActive,
+		},
+	};
+
+	return clone(settingsOverview);
+};
+
+export const updateCustomerDataSettings = async (
+	input: CustomerDataSettings,
+): Promise<SettingsOverview> => {
+	if (isSupabaseMode()) {
+		return updateCustomerDataSettingsInSupabase(createAdminClient(), input);
+	}
+
+	settingsOverview = {
+		...settingsOverview,
+		customerData: clone(input),
+	};
+
+	return clone(settingsOverview);
+};
+
+export const updateBillingSettings = async (
+	input: BillingSettings,
+): Promise<SettingsOverview> => {
+	if (isSupabaseMode()) {
+		return updateBillingSettingsInSupabase(createAdminClient(), input);
+	}
+
+	settingsOverview = {
+		...settingsOverview,
+		billing: clone(input),
+	};
+
+	return clone(settingsOverview);
 };
 
 export const listWebhookDeliveries = async (

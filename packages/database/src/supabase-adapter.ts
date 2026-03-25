@@ -1,14 +1,18 @@
 import { randomUUID } from "node:crypto";
 import type {
 	AuditLogEntry,
+	BillingSettings,
 	Campaign,
+	ChannelSettingsSummary,
 	Contact,
 	Conversation,
+	CustomerDataSettings,
 	Journey,
 	Message,
 	OperationsSnapshot,
 	OutboxJob,
 	RuntimeStatus,
+	SettingsOverview,
 	Tag,
 	Template,
 	WebhookDelivery,
@@ -63,6 +67,113 @@ const formatWorkspaceNameFromSlug = (slug: string) =>
 		.filter(Boolean)
 		.map((part) => part.charAt(0).toUpperCase() + part.slice(1))
 		.join(" ");
+
+const defaultCustomerDataSettings = (
+	workspace: Pick<WorkspaceContext, "slug">,
+): CustomerDataSettings => ({
+	retentionWindowDays: 365,
+	exportCadence: "weekly",
+	deletionRequestEmail: `privacy@${workspace.slug}.local`,
+	piiAccess: "standard",
+	allowCsvExports: true,
+});
+
+const defaultBillingSettings = (
+	workspace: Pick<WorkspaceContext, "slug" | "name">,
+): BillingSettings => ({
+	planName: "Internal migration",
+	billingEmail: `finance@${workspace.slug}.local`,
+	billingInterval: "monthly",
+	invoiceReference: workspace.slug.toUpperCase(),
+	purchaseOrderNumber: "",
+	taxId: "",
+});
+
+const parsePositiveNumber = (value: unknown, fallback: number) =>
+	typeof value === "number" && Number.isFinite(value) && value > 0
+		? value
+		: fallback;
+
+const parseString = (value: unknown, fallback: string) =>
+	typeof value === "string" && value.trim().length > 0 ? value : fallback;
+
+const parseBoolean = (value: unknown, fallback: boolean) =>
+	typeof value === "boolean" ? value : fallback;
+
+const readSettingsMetadata = (
+	workspace: WorkspaceContext,
+	metadata: Json,
+): Pick<SettingsOverview, "billing" | "customerData"> => {
+	const metadataRecord = extractPayloadRecord(metadata) ?? {};
+	const customerDataRecord =
+		extractPayloadRecord((metadataRecord.customerData as Json) ?? null) ?? {};
+	const billingRecord =
+		extractPayloadRecord((metadataRecord.billing as Json) ?? null) ?? {};
+	const defaultCustomerData = defaultCustomerDataSettings(workspace);
+	const defaultBilling = defaultBillingSettings(workspace);
+
+	return {
+		customerData: {
+			retentionWindowDays: parsePositiveNumber(
+				customerDataRecord.retentionWindowDays,
+				defaultCustomerData.retentionWindowDays,
+			),
+			exportCadence:
+				customerDataRecord.exportCadence === "daily" ||
+				customerDataRecord.exportCadence === "monthly"
+					? customerDataRecord.exportCadence
+					: defaultCustomerData.exportCadence,
+			deletionRequestEmail: parseString(
+				customerDataRecord.deletionRequestEmail,
+				defaultCustomerData.deletionRequestEmail,
+			),
+			piiAccess:
+				customerDataRecord.piiAccess === "restricted"
+					? "restricted"
+					: defaultCustomerData.piiAccess,
+			allowCsvExports: parseBoolean(
+				customerDataRecord.allowCsvExports,
+				defaultCustomerData.allowCsvExports,
+			),
+		},
+		billing: {
+			planName: parseString(billingRecord.planName, defaultBilling.planName),
+			billingEmail: parseString(
+				billingRecord.billingEmail,
+				defaultBilling.billingEmail,
+			),
+			billingInterval:
+				billingRecord.billingInterval === "annual"
+					? "annual"
+					: defaultBilling.billingInterval,
+			invoiceReference: parseString(
+				billingRecord.invoiceReference,
+				defaultBilling.invoiceReference,
+			),
+			purchaseOrderNumber:
+				typeof billingRecord.purchaseOrderNumber === "string"
+					? billingRecord.purchaseOrderNumber
+					: defaultBilling.purchaseOrderNumber,
+			taxId:
+				typeof billingRecord.taxId === "string"
+					? billingRecord.taxId
+					: defaultBilling.taxId,
+		},
+	};
+};
+
+const mergeWorkspaceMetadata = (
+	existingMetadata: Json,
+	update: Partial<Pick<SettingsOverview, "billing" | "customerData">>,
+): Json => {
+	const metadataRecord = extractPayloadRecord(existingMetadata) ?? {};
+
+	return toJson({
+		...metadataRecord,
+		...(update.customerData ? { customerData: update.customerData } : {}),
+		...(update.billing ? { billing: update.billing } : {}),
+	});
+};
 
 const mapSubscriberStatus = (
 	status: Row<"contacts">["subscriber_status"],
@@ -323,10 +434,36 @@ const readSingleWorkspace = async (admin: SupabaseClient<any>) => {
 			},
 			{ onConflict: "slug" },
 		)
-		.select("id, slug, name, locale, timezone")
+		.select("id, slug, name, locale, timezone, metadata")
 		.single();
 
 	return expectData(upsert.data, upsert.error, "ensure default workspace");
+};
+
+const readPrimaryChannel = async (
+	admin: SupabaseClient<any>,
+	workspaceId: string,
+): Promise<ChannelSettingsSummary> => {
+	const channelId = await ensureDefaultChannel(admin, workspaceId);
+	const result = await admin
+		.from("channels")
+		.select(
+			"id, provider, display_name, phone_number_e164, quality_rating, throughput_tier, is_active",
+		)
+		.eq("id", channelId)
+		.eq("workspace_id", workspaceId)
+		.single();
+	const channel = expectData(result.data, result.error, "read primary channel");
+
+	return {
+		id: channel.id,
+		provider: channel.provider,
+		displayName: channel.display_name ?? "Unnamed channel",
+		phoneNumberE164: channel.phone_number_e164,
+		qualityRating: channel.quality_rating ?? undefined,
+		throughputTier: channel.throughput_tier ?? undefined,
+		isActive: channel.is_active,
+	};
 };
 
 export const getWorkspaceContextFromSupabase = async (
@@ -340,6 +477,30 @@ export const getWorkspaceContextFromSupabase = async (
 		name: workspace.name,
 		locale: workspace.locale,
 		timezone: workspace.timezone,
+	};
+};
+
+export const getSettingsOverviewFromSupabase = async (
+	admin: SupabaseClient<any>,
+): Promise<SettingsOverview> => {
+	const workspace = await readSingleWorkspace(admin);
+	const workspaceContext: WorkspaceContext = {
+		id: workspace.id,
+		slug: workspace.slug,
+		name: workspace.name,
+		locale: workspace.locale,
+		timezone: workspace.timezone,
+	};
+	const [channel, metadata] = await Promise.all([
+		readPrimaryChannel(admin, workspace.id),
+		Promise.resolve(readSettingsMetadata(workspaceContext, workspace.metadata)),
+	]);
+
+	return {
+		workspace: workspaceContext,
+		channel,
+		customerData: metadata.customerData,
+		billing: metadata.billing,
 	};
 };
 
@@ -388,6 +549,97 @@ const resolveWorkspaceContext = async (
 		workspaceId: input?.workspaceId ?? workspace.id,
 		channelId,
 	};
+};
+
+export const updateWorkspaceProfileInSupabase = async (
+	admin: SupabaseClient<any>,
+	input: {
+		readonly name: string;
+		readonly locale: string;
+		readonly timezone: string;
+	},
+): Promise<SettingsOverview> => {
+	const workspace = await readSingleWorkspace(admin);
+	const update = await admin
+		.from("workspaces")
+		.update({
+			name: input.name,
+			locale: input.locale,
+			timezone: input.timezone,
+		})
+		.eq("id", workspace.id);
+
+	if (update.error) {
+		throw new Error(`update workspace profile: ${update.error.message}`);
+	}
+
+	return getSettingsOverviewFromSupabase(admin);
+};
+
+export const updateChannelSettingsInSupabase = async (
+	admin: SupabaseClient<any>,
+	input: {
+		readonly displayName: string;
+		readonly isActive: boolean;
+	},
+): Promise<SettingsOverview> => {
+	const { workspaceId, channelId } = await resolveWorkspaceContext(admin);
+	const update = await admin
+		.from("channels")
+		.update({
+			display_name: input.displayName,
+			is_active: input.isActive,
+		})
+		.eq("id", channelId)
+		.eq("workspace_id", workspaceId);
+
+	if (update.error) {
+		throw new Error(`update channel settings: ${update.error.message}`);
+	}
+
+	return getSettingsOverviewFromSupabase(admin);
+};
+
+export const updateCustomerDataSettingsInSupabase = async (
+	admin: SupabaseClient<any>,
+	input: CustomerDataSettings,
+): Promise<SettingsOverview> => {
+	const workspace = await readSingleWorkspace(admin);
+	const update = await admin
+		.from("workspaces")
+		.update({
+			metadata: mergeWorkspaceMetadata(workspace.metadata, {
+				customerData: input,
+			}),
+		})
+		.eq("id", workspace.id);
+
+	if (update.error) {
+		throw new Error(`update customer data settings: ${update.error.message}`);
+	}
+
+	return getSettingsOverviewFromSupabase(admin);
+};
+
+export const updateBillingSettingsInSupabase = async (
+	admin: SupabaseClient<any>,
+	input: BillingSettings,
+): Promise<SettingsOverview> => {
+	const workspace = await readSingleWorkspace(admin);
+	const update = await admin
+		.from("workspaces")
+		.update({
+			metadata: mergeWorkspaceMetadata(workspace.metadata, {
+				billing: input,
+			}),
+		})
+		.eq("id", workspace.id);
+
+	if (update.error) {
+		throw new Error(`update billing settings: ${update.error.message}`);
+	}
+
+	return getSettingsOverviewFromSupabase(admin);
 };
 
 const fetchContactTags = async (

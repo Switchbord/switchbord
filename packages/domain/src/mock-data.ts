@@ -1,11 +1,15 @@
 import type {
 	AuditLogEntry,
+	BillingSettings,
 	Campaign,
+	ChannelSettingsSummary,
 	Contact,
 	Conversation,
+	CustomerDataSettings,
 	Journey,
 	OutboxJob,
 	RuntimeStatus,
+	SettingsOverview,
 	Tag,
 	Template,
 	WebhookDelivery,
@@ -127,6 +131,40 @@ export const mockWorkspaceContext: WorkspaceContext = {
 	name: "GB WhatsApp Platform",
 	locale: "en-GB",
 	timezone: "Europe/Rome",
+};
+
+export const mockChannelSettings: ChannelSettingsSummary = {
+	id: "channel-default",
+	provider: "meta_whatsapp_cloud",
+	displayName: "GB Passenger Support",
+	phoneNumberE164: "+15551230000",
+	qualityRating: "GREEN",
+	throughputTier: "STANDARD",
+	isActive: true,
+};
+
+export const mockCustomerDataSettings: CustomerDataSettings = {
+	retentionWindowDays: 365,
+	exportCadence: "weekly",
+	deletionRequestEmail: "privacy@gb.example",
+	piiAccess: "standard",
+	allowCsvExports: true,
+};
+
+export const mockBillingSettings: BillingSettings = {
+	planName: "Internal migration",
+	billingEmail: "finance@gb.example",
+	billingInterval: "monthly",
+	invoiceReference: "GB-WAP-INT",
+	purchaseOrderNumber: "PO-CHARLES-BCP",
+	taxId: "GB-INT-001",
+};
+
+export const mockSettingsOverview: SettingsOverview = {
+	workspace: mockWorkspaceContext,
+	channel: mockChannelSettings,
+	customerData: mockCustomerDataSettings,
+	billing: mockBillingSettings,
 };
 
 export const mockConversations: readonly Conversation[] = [
