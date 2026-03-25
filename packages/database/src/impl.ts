@@ -19,14 +19,18 @@ import {
 	mockSettingsOverview,
 	mockTemplates,
 	mockWebhookDeliveries,
+	mockWorkspaceAccessSettings,
 	mockWorkspaceContext,
 	type OperationsSnapshot,
+	type OperatorAccessState,
 	type OutboxJob,
 	type RuntimeStatus,
 	type SettingsOverview,
 	type Template,
 	type WebhookDelivery,
+	type WorkspaceAccessSettings,
 	type WorkspaceContext,
+	type WorkspaceMemberRole,
 } from "@repo/domain";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import {
@@ -39,7 +43,7 @@ import {
 	appendOutboundMessageInSupabase,
 	claimNextOutboxJobFromSupabase,
 	completeOutboxJobInSupabase,
-	ensureWorkspaceMembershipInSupabase,
+	createWorkspaceInviteInSupabase,
 	executeOutboxJobInSupabase,
 	failOutboxJobInSupabase,
 	getConversationByIdFromSupabase,
@@ -48,6 +52,7 @@ import {
 	getRuntimeStatusFromSupabase,
 	getSettingsOverviewFromSupabase,
 	getWebhookEventByIdFromSupabase,
+	getWorkspaceAccessSettingsFromSupabase,
 	getWorkspaceContextFromSupabase,
 	ingestMetaWebhookInSupabase,
 	listAuditLogsFromSupabase,
@@ -64,7 +69,9 @@ import {
 	recordWebhookEventInSupabase,
 	replayWebhookDeliveryInSupabase,
 	replayWebhookEventInSupabase,
+	resolveOperatorAccessInSupabase,
 	resolveWorkspaceSecretInSupabase,
+	revokeWorkspaceInviteInSupabase,
 	syncContactInSupabase,
 	updateBillingSettingsInSupabase,
 	updateChannelSettingsInSupabase,
@@ -93,6 +100,8 @@ export const createAnonClient = (): SupabaseClient<Database> => {
 
 const clone = <T>(value: T): T => structuredClone(value);
 const nowIso = () => new Date().toISOString();
+const addHours = (timestamp: string, hours: number) =>
+	new Date(Date.parse(timestamp) + hours * 60 * 60 * 1000).toISOString();
 
 const detectRuntimeEnvironment = (): RuntimeStatus["environment"] => {
 	if (process.env.VERCEL_ENV === "production") {
@@ -138,6 +147,9 @@ let auditLogEntries: AuditLogEntry[] = clone(
 	mockAuditLogEntries,
 ) as AuditLogEntry[];
 let settingsOverview: SettingsOverview = clone(mockSettingsOverview);
+let workspaceAccessSettings: WorkspaceAccessSettings = clone(
+	mockWorkspaceAccessSettings,
+);
 
 const summarizePayload = (
 	payload: Record<string, unknown> | null | undefined,
@@ -312,20 +324,42 @@ export const getWorkspaceContext = async (): Promise<WorkspaceContext> => {
 	return clone(mockWorkspaceContext);
 };
 
-export const ensureOperatorWorkspaceMembership = async (input: {
+export const getWorkspaceAccessSettings =
+	async (): Promise<WorkspaceAccessSettings> => {
+		if (isSupabaseMode()) {
+			return getWorkspaceAccessSettingsFromSupabase(createAdminClient());
+		}
+
+		return clone(workspaceAccessSettings);
+	};
+
+export const resolveOperatorWorkspaceAccess = async (input: {
 	readonly userId: string;
-}): Promise<void> => {
+	readonly email?: string | null;
+	readonly emailConfirmed?: boolean;
+}): Promise<OperatorAccessState> => {
 	if (!isSupabaseMode()) {
-		return;
+		return {
+			status: "active",
+			workspace: clone(mockWorkspaceContext),
+			role: "owner",
+			provisioningMode: workspaceAccessSettings.provisioningMode,
+			nextStep: "Continue to workspace setup and operational validation.",
+		};
 	}
 
-	await ensureWorkspaceMembershipInSupabase(createAdminClient(), input);
+	return resolveOperatorAccessInSupabase(createAdminClient(), input);
 };
 
 export const getSettingsOverview = async (): Promise<SettingsOverview> => {
 	if (isSupabaseMode()) {
 		return getSettingsOverviewFromSupabase(createAdminClient());
 	}
+
+	settingsOverview = {
+		...settingsOverview,
+		access: clone(workspaceAccessSettings),
+	};
 
 	return clone(settingsOverview);
 };
@@ -362,6 +396,80 @@ export const getWorkspaceRole = async (
 	} | null;
 
 	return membership?.role ?? null;
+};
+
+export const createWorkspaceInvite = async (input: {
+	readonly actorUserId: string;
+	readonly email: string;
+	readonly role: Exclude<WorkspaceMemberRole, "owner">;
+	readonly expiresInDays?: number;
+}): Promise<SettingsOverview> => {
+	if (isSupabaseMode()) {
+		const access = await createWorkspaceInviteInSupabase(
+			createAdminClient(),
+			input,
+		);
+		const overview = await getSettingsOverviewFromSupabase(createAdminClient());
+		return {
+			...overview,
+			access,
+		};
+	}
+
+	const now = nowIso();
+	workspaceAccessSettings = {
+		...workspaceAccessSettings,
+		invites: [
+			{
+				id: randomUUID(),
+				email: input.email.trim().toLowerCase(),
+				role: input.role,
+				status: "pending",
+				createdAt: now,
+				expiresAt: addHours(now, (input.expiresInDays ?? 14) * 24),
+			},
+			...workspaceAccessSettings.invites,
+		],
+	};
+	settingsOverview = {
+		...settingsOverview,
+		access: clone(workspaceAccessSettings),
+	};
+	return clone(settingsOverview);
+};
+
+export const revokeWorkspaceInvite = async (input: {
+	readonly actorUserId: string;
+	readonly inviteId: string;
+}): Promise<SettingsOverview> => {
+	if (isSupabaseMode()) {
+		const access = await revokeWorkspaceInviteInSupabase(
+			createAdminClient(),
+			input,
+		);
+		const overview = await getSettingsOverviewFromSupabase(createAdminClient());
+		return {
+			...overview,
+			access,
+		};
+	}
+
+	workspaceAccessSettings = {
+		...workspaceAccessSettings,
+		invites: workspaceAccessSettings.invites.map((invite) =>
+			invite.id === input.inviteId
+				? {
+						...invite,
+						status: "revoked",
+					}
+				: invite,
+		),
+	};
+	settingsOverview = {
+		...settingsOverview,
+		access: clone(workspaceAccessSettings),
+	};
+	return clone(settingsOverview);
 };
 
 export const updateWorkspaceProfile = async (input: {

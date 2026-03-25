@@ -15,6 +15,7 @@ import type {
 	Tag,
 	Template,
 	WebhookDelivery,
+	WorkspaceAccessSettings,
 	WorkspaceContext,
 } from "./types";
 
@@ -327,6 +328,34 @@ export const mockOnboardingStatus: OnboardingStatus = {
 	],
 };
 
+export const mockWorkspaceAccessSettings: WorkspaceAccessSettings = {
+	provisioningMode: "first_claim",
+	members: [
+		{
+			userId: "operator-owner",
+			email: "owner@gb.example",
+			role: "owner",
+			joinedAt: "2026-03-20T08:00:00Z",
+		},
+		{
+			userId: "operator-dev",
+			email: "dev@gb.example",
+			role: "developer",
+			joinedAt: "2026-03-21T10:30:00Z",
+		},
+	],
+	invites: [
+		{
+			id: "invite-ops-1",
+			email: "ops@gb.example",
+			role: "agent",
+			status: "pending",
+			createdAt: "2026-03-24T12:00:00Z",
+			expiresAt: "2026-04-07T12:00:00Z",
+		},
+	],
+};
+
 export const mockSettingsOverview: SettingsOverview = {
 	workspace: mockWorkspaceContext,
 	channel: mockChannelSettings,
@@ -334,6 +363,7 @@ export const mockSettingsOverview: SettingsOverview = {
 	billing: mockBillingSettings,
 	developer: mockDeveloperSettings,
 	onboarding: mockOnboardingStatus,
+	access: mockWorkspaceAccessSettings,
 };
 
 export const mockConversations: readonly Conversation[] = [

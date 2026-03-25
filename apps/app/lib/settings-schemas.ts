@@ -59,3 +59,17 @@ export const workspaceSecretUpdateSchema = z.object({
 		.min(1)
 		.max(3),
 });
+
+export const workspaceInviteRoleSchema = z.enum([
+	"admin",
+	"agent",
+	"analyst",
+	"developer",
+	"viewer",
+]);
+
+export const workspaceInviteCreateSchema = z.object({
+	email: z.email(),
+	role: workspaceInviteRoleSchema,
+	expiresInDays: z.number().int().min(1).max(90).optional(),
+});

@@ -51,6 +51,8 @@ If the variable is omitted, the repo stays in `mock` mode by default.
 
 - `SUPABASE_DB_URL` for direct Postgres tooling, migrations, and server-side jobs that need the connection string. It is also required if you want workspace-managed provider secrets to be stored in Supabase Vault from the product UI.
 - `WHATSAPP_META_API_VERSION` to override the default Graph API version. The repo defaults to `v23.0`.
+- `WORKSPACE_BOOTSTRAP_ADMIN_EMAILS` as a comma-separated list of emails allowed to bootstrap privileged workspace access without an invite.
+- `WORKSPACE_ALLOW_FIRST_CLAIM` to permit a single first-user owner claim when no workspace members exist yet. Default behavior is disabled unless you explicitly set this to `true`.
 - `DEFAULT_WORKSPACE_SLUG` for bootstrapping the default workspace context
 - `DEFAULT_CHANNEL_WABA_ID`, `DEFAULT_CHANNEL_PHONE_NUMBER_ID`, `DEFAULT_CHANNEL_PHONE_E164`, and `DEFAULT_CHANNEL_DISPLAY_NAME` for default channel metadata
 
@@ -62,6 +64,7 @@ If the variable is omitted, the repo stays in `mock` mode by default.
 - `apps/api` and `apps/control-plane` need `WEBHOOK_SIGNATURE_SECRET` for signed webhook ingestion
 - only server runtimes should receive `SUPABASE_DB_URL`
 - the operator app server needs `SUPABASE_DB_URL` if you want `/setup` and `Settings -> Provider` to store or rotate workspace-managed secrets
+- the operator app server also needs `WORKSPACE_BOOTSTRAP_ADMIN_EMAILS` if you want the first privileged operator path to be explicit instead of invite-only
 
 ## Read next
 

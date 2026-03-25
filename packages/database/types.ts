@@ -110,6 +110,47 @@ export interface Database {
 					role?: MemberRole;
 				};
 			};
+			workspace_invites: {
+				Row: {
+					id: string;
+					workspace_id: string;
+					email: string;
+					role: MemberRole;
+					status: "pending" | "accepted" | "revoked" | "expired";
+					invited_by_user_id: string | null;
+					accepted_by_user_id: string | null;
+					expires_at: string | null;
+					accepted_at: string | null;
+					revoked_at: string | null;
+					created_at: string;
+					updated_at: string;
+				};
+				Insert: {
+					id?: string;
+					workspace_id: string;
+					email: string;
+					role?: MemberRole;
+					status?: "pending" | "accepted" | "revoked" | "expired";
+					invited_by_user_id?: string | null;
+					accepted_by_user_id?: string | null;
+					expires_at?: string | null;
+					accepted_at?: string | null;
+					revoked_at?: string | null;
+					created_at?: string;
+					updated_at?: string;
+				};
+				Update: {
+					email?: string;
+					role?: MemberRole;
+					status?: "pending" | "accepted" | "revoked" | "expired";
+					invited_by_user_id?: string | null;
+					accepted_by_user_id?: string | null;
+					expires_at?: string | null;
+					accepted_at?: string | null;
+					revoked_at?: string | null;
+					updated_at?: string;
+				};
+			};
 			channels: {
 				Row: {
 					id: string;

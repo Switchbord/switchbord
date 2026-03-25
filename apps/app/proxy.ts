@@ -23,6 +23,7 @@ const protectedPrefixes = [
 	"/runtime",
 	"/setup",
 	"/settings",
+	"/pending-access",
 ] as const;
 
 const publicPrefixes = ["/sign-in", "/sign-up"] as const;

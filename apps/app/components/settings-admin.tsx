@@ -33,11 +33,13 @@ import {
 	TabsList,
 	TabsTrigger,
 } from "@repo/design-system/components/ui/tabs";
+import { cn } from "@repo/design-system/lib/utils";
 import type {
 	BillingSettings,
 	CustomerDataSettings,
 	IntegrationInstall,
 	SettingsOverview,
+	WorkspaceMemberRole,
 } from "@repo/domain";
 import { providerConstraints } from "@repo/whatsapp";
 import {
@@ -49,6 +51,7 @@ import {
 	TriangleAlertIcon,
 } from "lucide-react";
 import { type FormEvent, useState, useTransition } from "react";
+import { AccessManagementPanel } from "./access-management-panel";
 import { ProviderSecretsPanel } from "./provider-secrets-panel";
 
 type SaveState = {
@@ -121,10 +124,13 @@ const SaveStatus = ({ status }: { status: SaveState }) => {
 };
 
 export const SettingsAdmin = ({
+	currentRole,
 	initialOverview,
 }: {
+	currentRole: WorkspaceMemberRole | null;
 	initialOverview: SettingsOverview;
 }) => {
+	const canManageAccess = currentRole === "owner" || currentRole === "admin";
 	const [overview, setOverview] = useState(initialOverview);
 	const [workspaceForm, setWorkspaceForm] = useState({
 		name: initialOverview.workspace.name,
@@ -334,12 +340,20 @@ export const SettingsAdmin = ({
 			</div>
 
 			<Tabs className="gap-4" defaultValue="general">
-				<TabsList className="grid w-full grid-cols-2 lg:grid-cols-6">
+				<TabsList
+					className={cn(
+						"grid w-full grid-cols-2",
+						canManageAccess ? "lg:grid-cols-7" : "lg:grid-cols-6",
+					)}
+				>
 					<TabsTrigger value="general">General</TabsTrigger>
 					<TabsTrigger value="customer-data">Customer data</TabsTrigger>
 					<TabsTrigger value="billing">Billing</TabsTrigger>
 					<TabsTrigger value="provider">Provider</TabsTrigger>
 					<TabsTrigger value="developer">Developer</TabsTrigger>
+					{canManageAccess ? (
+						<TabsTrigger value="access">Access</TabsTrigger>
+					) : null}
 					<TabsTrigger value="rollout">Rollout</TabsTrigger>
 				</TabsList>
 
@@ -1054,6 +1068,15 @@ export const SettingsAdmin = ({
 						</Card>
 					</div>
 				</TabsContent>
+
+				{canManageAccess ? (
+					<TabsContent value="access">
+						<AccessManagementPanel
+							onOverviewChange={applyOverview}
+							overview={overview}
+						/>
+					</TabsContent>
+				) : null}
 
 				<TabsContent value="rollout">
 					<div className="grid gap-4 lg:grid-cols-2">

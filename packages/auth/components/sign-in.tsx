@@ -30,7 +30,7 @@ import { createBrowserSupabaseClient } from "../client";
 
 export const sanitizeNextPath = (candidate: string | null): Route => {
 	if (!candidate || !candidate.startsWith("/") || candidate.startsWith("//")) {
-		return "/inbox" as Route;
+		return "/" as Route;
 	}
 
 	return candidate as Route;
@@ -80,8 +80,8 @@ export const SignIn = () => {
 					<h1 className="text-2xl">Sign in</h1>
 				</CardTitle>
 				<CardDescription>
-					Use an operator account provisioned in Supabase Auth. This flow keeps
-					session handling server-compatible without widening onboarding yet.
+					Use an operator account provisioned in Supabase Auth. First entry will
+					route through workspace access checks before onboarding or inbox.
 				</CardDescription>
 			</CardHeader>
 			<CardContent>

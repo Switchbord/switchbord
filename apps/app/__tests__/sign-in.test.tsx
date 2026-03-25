@@ -19,7 +19,7 @@ test("Sign In Page", () => {
 
 test("sanitizeNextPath only allows local absolute paths", () => {
 	expect(sanitizeNextPath("/runtime")).toBe("/runtime");
-	expect(sanitizeNextPath("https://example.com")).toBe("/inbox");
-	expect(sanitizeNextPath("//evil.example")).toBe("/inbox");
-	expect(sanitizeNextPath(null)).toBe("/inbox");
+	expect(sanitizeNextPath("https://example.com")).toBe("/");
+	expect(sanitizeNextPath("//evil.example")).toBe("/");
+	expect(sanitizeNextPath(null)).toBe("/");
 });

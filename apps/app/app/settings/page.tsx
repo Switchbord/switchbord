@@ -1,11 +1,20 @@
-import { getRuntimeStatus, getSettingsOverview } from "@repo/database";
+import { auth } from "@repo/auth/server";
+import {
+	getRuntimeStatus,
+	getSettingsOverview,
+	getWorkspaceRole,
+} from "@repo/database";
 import { AppShell } from "@/components/app-shell";
 import { SettingsAdmin } from "@/components/settings-admin";
 
 const SettingsPage = async () => {
-	const [runtimeStatus, settingsOverview] = await Promise.all([
+	const authState = await auth();
+	const [runtimeStatus, settingsOverview, currentRole] = await Promise.all([
 		getRuntimeStatus(),
 		getSettingsOverview(),
+		authState.userId
+			? getWorkspaceRole(authState.userId)
+			: Promise.resolve(null),
 	]);
 
 	return (
@@ -15,7 +24,10 @@ const SettingsPage = async () => {
 			workspaceContext={settingsOverview.workspace}
 			title="Settings"
 		>
-			<SettingsAdmin initialOverview={settingsOverview} />
+			<SettingsAdmin
+				currentRole={currentRole}
+				initialOverview={settingsOverview}
+			/>
 		</AppShell>
 	);
 };

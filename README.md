@@ -97,6 +97,7 @@ Core HTTP and operator surfaces currently modeled in the repo:
 
 The operator app is inbox-first and currently exposes:
 
+- `/pending-access`
 - `/setup`
 - `/inbox`
 - `/runtime`
@@ -168,6 +169,7 @@ Minimum Supabase variables for active development:
 - `NEXT_PUBLIC_SUPABASE_URL` for every runtime that creates a Supabase client
 - `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` for browser and request-scoped clients
 - `SUPABASE_SECRET_KEY` for server-only runtimes that need admin access
+- `WORKSPACE_BOOTSTRAP_ADMIN_EMAILS` for any non-local environment where the first privileged operator should not rely on invite-only provisioning
 - `WHATSAPP_PLATFORM_DATA_MODE=supabase` only when you want to leave the mock store and hit Supabase-backed data paths
 
 Minimum Meta variables for a real webhook and send loop:

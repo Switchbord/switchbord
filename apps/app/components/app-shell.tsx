@@ -1,8 +1,8 @@
 import { auth } from "@repo/auth/server";
 import {
-	ensureOperatorWorkspaceMembership,
 	getRuntimeStatus,
 	getWorkspaceContext,
+	resolveOperatorWorkspaceAccess,
 } from "@repo/database";
 import { Badge } from "@repo/design-system/components/ui/badge";
 import { Button } from "@repo/design-system/components/ui/button";
@@ -14,6 +14,8 @@ import {
 } from "@repo/design-system/components/ui/sidebar";
 import type { RuntimeStatus, WorkspaceContext } from "@repo/domain";
 import { BookOpenTextIcon } from "lucide-react";
+import type { Route } from "next";
+import { redirect } from "next/navigation";
 import type { ReactNode } from "react";
 import { OperatorSidebar } from "./operator-sidebar";
 
@@ -52,9 +54,15 @@ export const AppShell = async ({
 	const authState = await auth();
 
 	if (authState.userId) {
-		await ensureOperatorWorkspaceMembership({
+		const access = await resolveOperatorWorkspaceAccess({
 			userId: authState.userId,
+			email: authState.user?.email,
+			emailConfirmed: Boolean(authState.user?.email_confirmed_at),
 		});
+
+		if (access.status !== "active") {
+			redirect("/pending-access" as Route);
+		}
 	}
 
 	const [resolvedRuntimeStatus, resolvedWorkspaceContext] = await Promise.all([

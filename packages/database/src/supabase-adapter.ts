@@ -17,13 +17,19 @@ import type {
 	Message,
 	OnboardingStatus,
 	OperationsSnapshot,
+	OperatorAccessState,
 	OutboxJob,
 	RuntimeStatus,
 	SettingsOverview,
 	Tag,
 	Template,
 	WebhookDelivery,
+	WorkspaceAccessSettings,
 	WorkspaceContext,
+	WorkspaceInviteSummary,
+	WorkspaceMemberRole,
+	WorkspaceMemberSummary,
+	WorkspaceProvisioningMode,
 	WorkspaceSecretKind,
 } from "@repo/domain";
 import {
@@ -50,6 +56,27 @@ import {
 const nowIso = () => new Date().toISOString();
 const addHours = (timestamp: string, hours: number) =>
 	new Date(Date.parse(timestamp) + hours * 60 * 60 * 1000).toISOString();
+const normalizeEmail = (value: string) => value.trim().toLowerCase();
+const splitEmailList = (value: string | undefined) =>
+	(value ?? "")
+		.split(/[,\n;]+/)
+		.map((candidate) => normalizeEmail(candidate))
+		.filter(Boolean);
+
+const resolveProvisioningMode = (): WorkspaceProvisioningMode => {
+	const bootstrapEmails = splitEmailList(
+		process.env.WORKSPACE_BOOTSTRAP_ADMIN_EMAILS,
+	);
+
+	if (bootstrapEmails.length > 0) {
+		return "allowlist";
+	}
+
+	const allowFirstClaim =
+		process.env.WORKSPACE_ALLOW_FIRST_CLAIM?.trim() === "true";
+
+	return allowFirstClaim ? "first_claim" : "invite_only";
+};
 
 const summarizePayload = (
 	payload: Record<string, unknown> | null | undefined,
@@ -802,17 +829,17 @@ const readSingleWorkspace = async (admin: SupabaseClient<any>) => {
 	return expectData(upsert.data, upsert.error, "ensure default workspace");
 };
 
-export const ensureWorkspaceMembershipInSupabase = async (
+const readWorkspaceMembership = async (
 	admin: SupabaseClient<any>,
 	input: {
+		readonly workspaceId: string;
 		readonly userId: string;
 	},
 ) => {
-	const workspace = await readSingleWorkspace(admin);
 	const existingMember = await admin
 		.from("workspace_members")
-		.select("role")
-		.eq("workspace_id", workspace.id)
+		.select("role, created_at")
+		.eq("workspace_id", input.workspaceId)
 		.eq("user_id", input.userId)
 		.maybeSingle();
 
@@ -820,32 +847,47 @@ export const ensureWorkspaceMembershipInSupabase = async (
 		throw existingMember.error;
 	}
 
-	if (existingMember.data) {
-		return existingMember.data;
+	return existingMember.data;
+};
+
+const resolveUserEmailById = async (
+	admin: SupabaseClient<any>,
+	userId: string,
+): Promise<string> => {
+	const response = await admin.auth.admin.getUserById(userId);
+
+	if (response.error) {
+		return userId;
 	}
 
+	return response.data.user.email ?? userId;
+};
+
+const upsertWorkspaceMembership = async (
+	admin: SupabaseClient<any>,
+	input: {
+		readonly workspaceId: string;
+		readonly userId: string;
+		readonly role: WorkspaceMemberRole;
+	},
+) => {
 	const memberCountResult = await admin
 		.from("workspace_members")
 		.select("user_id", {
 			count: "exact",
 			head: true,
 		})
-		.eq("workspace_id", workspace.id);
+		.eq("workspace_id", input.workspaceId);
 
 	if (memberCountResult.error) {
 		throw memberCountResult.error;
 	}
 
-	const role =
-		(memberCountResult.count ?? 0) === 0
-			? ("owner" as const)
-			: ("agent" as const);
-
 	const upsert = await admin.from("workspace_members").upsert(
 		{
-			workspace_id: workspace.id,
+			workspace_id: input.workspaceId,
 			user_id: input.userId,
-			role,
+			role: input.role,
 		},
 		{
 			onConflict: "workspace_id,user_id",
@@ -858,7 +900,403 @@ export const ensureWorkspaceMembershipInSupabase = async (
 	}
 
 	return {
-		role,
+		isFirstMember: (memberCountResult.count ?? 0) === 0,
+		role: input.role,
+	};
+};
+
+const listWorkspaceMembersInSupabase = async (
+	admin: SupabaseClient<any>,
+	workspaceId: string,
+): Promise<readonly WorkspaceMemberSummary[]> => {
+	const result = await admin
+		.from("workspace_members")
+		.select("user_id, role, created_at")
+		.eq("workspace_id", workspaceId)
+		.order("created_at", { ascending: true });
+
+	const rows = expectData(result.data, result.error, "list workspace members");
+	const members = await Promise.all(
+		rows.map(async (row) => ({
+			userId: row.user_id,
+			email: await resolveUserEmailById(admin, row.user_id),
+			role: row.role,
+			joinedAt: row.created_at,
+		})),
+	);
+
+	return members;
+};
+
+const countWorkspaceMembersInSupabase = async (
+	admin: SupabaseClient<any>,
+	workspaceId: string,
+) => {
+	const result = await admin
+		.from("workspace_members")
+		.select("user_id", {
+			count: "exact",
+			head: true,
+		})
+		.eq("workspace_id", workspaceId);
+
+	if (result.error) {
+		throw result.error;
+	}
+
+	return result.count ?? 0;
+};
+
+const mapWorkspaceInviteRow = (
+	row: Row<"workspace_invites">,
+): WorkspaceInviteSummary => ({
+	id: row.id,
+	email: row.email,
+	role: row.role,
+	status: row.status,
+	createdAt: row.created_at,
+	expiresAt: row.expires_at ?? undefined,
+});
+
+const listWorkspaceInvitesInSupabase = async (
+	admin: SupabaseClient<any>,
+	workspaceId: string,
+): Promise<readonly WorkspaceInviteSummary[]> => {
+	const result = await admin
+		.from("workspace_invites")
+		.select("*")
+		.eq("workspace_id", workspaceId)
+		.order("created_at", { ascending: false });
+
+	const rows = expectData(result.data, result.error, "list workspace invites");
+	return rows.map(mapWorkspaceInviteRow);
+};
+
+export const getWorkspaceAccessSettingsFromSupabase = async (
+	admin: SupabaseClient<any>,
+): Promise<WorkspaceAccessSettings> => {
+	const workspace = await readSingleWorkspace(admin);
+	const [members, invites] = await Promise.all([
+		listWorkspaceMembersInSupabase(admin, workspace.id),
+		listWorkspaceInvitesInSupabase(admin, workspace.id),
+	]);
+
+	return {
+		provisioningMode: resolveProvisioningMode(),
+		members,
+		invites,
+	};
+};
+
+export const createWorkspaceInviteInSupabase = async (
+	admin: SupabaseClient<any>,
+	input: {
+		readonly actorUserId: string;
+		readonly email: string;
+		readonly role: Exclude<WorkspaceMemberRole, "owner">;
+		readonly expiresInDays?: number;
+	},
+): Promise<WorkspaceAccessSettings> => {
+	const workspace = await readSingleWorkspace(admin);
+	const email = normalizeEmail(input.email);
+	const existingMembers = await listWorkspaceMembersInSupabase(
+		admin,
+		workspace.id,
+	);
+
+	if (
+		existingMembers.some((member) => normalizeEmail(member.email) === email)
+	) {
+		throw new Error("workspace_member_already_exists");
+	}
+
+	const expiresAt =
+		typeof input.expiresInDays === "number" && input.expiresInDays > 0
+			? addHours(nowIso(), input.expiresInDays * 24)
+			: addHours(nowIso(), 24 * 14);
+	const existing = await admin
+		.from("workspace_invites")
+		.select("id")
+		.eq("workspace_id", workspace.id)
+		.eq("email", email)
+		.eq("status", "pending")
+		.maybeSingle();
+
+	if (existing.error) {
+		throw new Error(`load workspace invite: ${existing.error.message}`);
+	}
+
+	if (existing.data) {
+		const update = await admin
+			.from("workspace_invites")
+			.update({
+				role: input.role,
+				invited_by_user_id: input.actorUserId,
+				expires_at: expiresAt,
+				updated_at: nowIso(),
+			})
+			.eq("id", existing.data.id);
+
+		if (update.error) {
+			throw new Error(`update workspace invite: ${update.error.message}`);
+		}
+	} else {
+		const insert = await admin.from("workspace_invites").insert({
+			workspace_id: workspace.id,
+			email,
+			role: input.role,
+			status: "pending",
+			invited_by_user_id: input.actorUserId,
+			expires_at: expiresAt,
+			accepted_by_user_id: null,
+			accepted_at: null,
+			revoked_at: null,
+		});
+
+		if (insert.error) {
+			throw new Error(`create workspace invite: ${insert.error.message}`);
+		}
+	}
+
+	await insertAuditLog(admin, {
+		workspaceId: workspace.id,
+		actorType: "operator",
+		action: "workspace.invite.created",
+		entityType: "workspace_invite",
+		summary: `Created ${input.role} invite for ${email}.`,
+	});
+
+	return getWorkspaceAccessSettingsFromSupabase(admin);
+};
+
+export const revokeWorkspaceInviteInSupabase = async (
+	admin: SupabaseClient<any>,
+	input: {
+		readonly actorUserId: string;
+		readonly inviteId: string;
+	},
+): Promise<WorkspaceAccessSettings> => {
+	const workspace = await readSingleWorkspace(admin);
+	const revoke = await admin
+		.from("workspace_invites")
+		.update({
+			status: "revoked",
+			revoked_at: nowIso(),
+			updated_at: nowIso(),
+		})
+		.eq("workspace_id", workspace.id)
+		.eq("id", input.inviteId)
+		.eq("status", "pending");
+
+	if (revoke.error) {
+		throw new Error(`revoke workspace invite: ${revoke.error.message}`);
+	}
+
+	await insertAuditLog(admin, {
+		workspaceId: workspace.id,
+		actorType: "operator",
+		action: "workspace.invite.revoked",
+		entityType: "workspace_invite",
+		entityId: input.inviteId,
+		summary: `Revoked workspace invite ${input.inviteId}.`,
+	});
+
+	return getWorkspaceAccessSettingsFromSupabase(admin);
+};
+
+const acceptMatchingInviteInSupabase = async (
+	admin: SupabaseClient<any>,
+	input: {
+		readonly workspaceId: string;
+		readonly userId: string;
+		readonly email: string;
+	},
+): Promise<WorkspaceMemberRole | null> => {
+	const inviteResult = await admin
+		.from("workspace_invites")
+		.select("*")
+		.eq("workspace_id", input.workspaceId)
+		.eq("email", normalizeEmail(input.email))
+		.eq("status", "pending")
+		.order("created_at", { ascending: false })
+		.limit(1)
+		.maybeSingle();
+
+	if (inviteResult.error) {
+		throw inviteResult.error;
+	}
+
+	const invite = inviteResult.data;
+
+	if (!invite) {
+		return null;
+	}
+
+	if (invite.expires_at && Date.parse(invite.expires_at) < Date.now()) {
+		const expireResult = await admin
+			.from("workspace_invites")
+			.update({
+				status: "expired",
+				updated_at: nowIso(),
+			})
+			.eq("id", invite.id);
+
+		if (expireResult.error) {
+			throw expireResult.error;
+		}
+
+		return null;
+	}
+
+	const acceptResult = await admin.rpc("accept_workspace_invite", {
+		target_invite_id: invite.id,
+		target_user_id: input.userId,
+	});
+
+	if (acceptResult.error) {
+		throw acceptResult.error;
+	}
+
+	const acceptedRole =
+		typeof acceptResult.data === "string"
+			? (acceptResult.data as WorkspaceMemberRole)
+			: null;
+
+	if (!acceptedRole) {
+		return null;
+	}
+
+	await insertAuditLog(admin, {
+		workspaceId: input.workspaceId,
+		actorType: "operator",
+		action: "workspace.invite.accepted",
+		entityType: "workspace_invite",
+		entityId: invite.id,
+		summary: `Accepted workspace invite for ${invite.email}.`,
+	});
+
+	return acceptedRole;
+};
+
+const canBootstrapEmail = (email: string, memberCount: number) => {
+	const normalizedEmail = normalizeEmail(email);
+	const bootstrapEmails = splitEmailList(
+		process.env.WORKSPACE_BOOTSTRAP_ADMIN_EMAILS,
+	);
+
+	if (bootstrapEmails.includes(normalizedEmail)) {
+		return true;
+	}
+
+	return (
+		bootstrapEmails.length === 0 &&
+		resolveProvisioningMode() === "first_claim" &&
+		memberCount === 0
+	);
+};
+
+export const resolveOperatorAccessInSupabase = async (
+	admin: SupabaseClient<any>,
+	input: {
+		readonly userId: string;
+		readonly email?: string | null;
+		readonly emailConfirmed?: boolean;
+	},
+): Promise<OperatorAccessState> => {
+	const workspace = await readSingleWorkspace(admin);
+	const workspaceContext: WorkspaceContext = {
+		id: workspace.id,
+		slug: workspace.slug,
+		name: workspace.name,
+		locale: workspace.locale,
+		timezone: workspace.timezone,
+	};
+	const existingMember = await readWorkspaceMembership(admin, {
+		workspaceId: workspace.id,
+		userId: input.userId,
+	});
+
+	if (existingMember) {
+		return {
+			status: "active",
+			workspace: workspaceContext,
+			role: existingMember.role,
+			provisioningMode: resolveProvisioningMode(),
+			nextStep: "Continue to workspace setup and operational validation.",
+		};
+	}
+
+	const normalizedEmail = input.email ? normalizeEmail(input.email) : null;
+	const memberCount = await countWorkspaceMembersInSupabase(
+		admin,
+		workspace.id,
+	);
+
+	if (!input.emailConfirmed) {
+		return {
+			status: "pending_access",
+			workspace: workspaceContext,
+			provisioningMode: resolveProvisioningMode(),
+			nextStep:
+				"Confirm the account email before workspace provisioning can accept an invite or bootstrap access.",
+		};
+	}
+
+	if (normalizedEmail) {
+		const invitedRole = await acceptMatchingInviteInSupabase(admin, {
+			workspaceId: workspace.id,
+			userId: input.userId,
+			email: normalizedEmail,
+		});
+
+		if (invitedRole) {
+			return {
+				status: "active",
+				workspace: workspaceContext,
+				role: invitedRole,
+				provisioningMode: resolveProvisioningMode(),
+				nextStep: "Your workspace invite has been accepted.",
+			};
+		}
+
+		if (canBootstrapEmail(normalizedEmail, memberCount)) {
+			const role = memberCount === 0 ? ("owner" as const) : ("admin" as const);
+
+			await upsertWorkspaceMembership(admin, {
+				workspaceId: workspace.id,
+				userId: input.userId,
+				role,
+			});
+
+			await insertAuditLog(admin, {
+				workspaceId: workspace.id,
+				actorType: "operator",
+				action: "workspace.member.provisioned",
+				entityType: "workspace_member",
+				entityId: input.userId,
+				summary: `Provisioned ${normalizedEmail} as ${role} during workspace bootstrap.`,
+			});
+
+			return {
+				status: "active",
+				workspace: workspaceContext,
+				role,
+				provisioningMode: resolveProvisioningMode(),
+				nextStep: "Bootstrap access granted.",
+			};
+		}
+	}
+
+	return {
+		status: "pending_access",
+		workspace: workspaceContext,
+		provisioningMode: resolveProvisioningMode(),
+		nextStep:
+			memberCount === 0 && resolveProvisioningMode() === "invite_only"
+				? "Workspace bootstrap is not configured. Add WORKSPACE_BOOTSTRAP_ADMIN_EMAILS or temporarily enable WORKSPACE_ALLOW_FIRST_CLAIM before inviting operators."
+				: resolveProvisioningMode() === "allowlist"
+					? "Ask an administrator to add your email to the bootstrap allowlist or send a workspace invite."
+					: "Ask an administrator to send a workspace invite before continuing.",
 	};
 };
 
@@ -913,9 +1351,10 @@ export const getSettingsOverviewFromSupabase = async (
 		locale: workspace.locale,
 		timezone: workspace.timezone,
 	};
-	const [channel, metadata] = await Promise.all([
+	const [channel, metadata, access] = await Promise.all([
 		readPrimaryChannel(admin, workspace.id),
 		readSettingsMetadata(workspaceContext, workspace.metadata),
+		getWorkspaceAccessSettingsFromSupabase(admin),
 	]);
 	const onboarding = resolveOnboardingStatus({
 		channel,
@@ -930,6 +1369,7 @@ export const getSettingsOverviewFromSupabase = async (
 		billing: metadata.billing,
 		developer: metadata.developer,
 		onboarding,
+		access,
 	};
 };
 

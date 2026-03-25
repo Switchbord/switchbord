@@ -174,6 +174,55 @@ export interface WorkspaceContext {
 	readonly timezone: string;
 }
 
+export type WorkspaceMemberRole =
+	| "owner"
+	| "admin"
+	| "agent"
+	| "analyst"
+	| "developer"
+	| "viewer";
+
+export type WorkspaceInviteStatus =
+	| "pending"
+	| "accepted"
+	| "revoked"
+	| "expired";
+
+export type WorkspaceProvisioningMode =
+	| "allowlist"
+	| "first_claim"
+	| "invite_only";
+
+export interface WorkspaceMemberSummary {
+	readonly userId: string;
+	readonly email: string;
+	readonly role: WorkspaceMemberRole;
+	readonly joinedAt: string;
+}
+
+export interface WorkspaceInviteSummary {
+	readonly id: string;
+	readonly email: string;
+	readonly role: WorkspaceMemberRole;
+	readonly status: WorkspaceInviteStatus;
+	readonly createdAt: string;
+	readonly expiresAt?: string;
+}
+
+export interface WorkspaceAccessSettings {
+	readonly provisioningMode: WorkspaceProvisioningMode;
+	readonly members: readonly WorkspaceMemberSummary[];
+	readonly invites: readonly WorkspaceInviteSummary[];
+}
+
+export interface OperatorAccessState {
+	readonly status: "active" | "pending_access";
+	readonly workspace: WorkspaceContext;
+	readonly role?: WorkspaceMemberRole;
+	readonly provisioningMode: WorkspaceProvisioningMode;
+	readonly nextStep: string;
+}
+
 export interface ChannelSettingsSummary {
 	readonly id: string;
 	readonly provider: "meta_whatsapp_cloud";
@@ -269,6 +318,7 @@ export interface SettingsOverview {
 	readonly billing: BillingSettings;
 	readonly developer: DeveloperSettings;
 	readonly onboarding: OnboardingStatus;
+	readonly access: WorkspaceAccessSettings;
 }
 
 export interface WebhookDelivery {
