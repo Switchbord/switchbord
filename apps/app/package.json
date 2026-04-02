@@ -21,6 +21,7 @@
 		"@repo/security": "workspace:*",
 		"@repo/whatsapp": "workspace:*",
 		"@sentry/nextjs": "^10.42.0",
+		"@supabase/supabase-js": "^2.99.3",
 		"@t3-oss/env-nextjs": "^0.13.10",
 		"fuse.js": "^7.1.0",
 		"import-in-the-middle": "^3.0.0",

@@ -30,7 +30,19 @@ import {
 	SendIcon,
 	ShieldCheckIcon,
 } from "lucide-react";
-import { useMemo, useState, useCallback } from "react";
+import { createClient } from "@supabase/supabase-js";
+import { useMemo, useState, useCallback, useEffect } from "react";
+
+// Build a browser-only Supabase client without importing @repo/database,
+// which chains to vault-store.ts → pg (a Node.js-only module that breaks
+// client bundle compilation).
+const createBrowserSupabaseClient = () =>
+	createClient(
+		process.env.NEXT_PUBLIC_SUPABASE_URL ?? "http://127.0.0.1:54321",
+		process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ??
+			process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ??
+			"local-development-publishable-key",
+	);
 
 const formatCurrency = (value: number) =>
 	new Intl.NumberFormat("en-US", {
@@ -43,10 +55,12 @@ export const InboxWorkspace = ({
 	initialConversations,
 	templates,
 	runtimeStatus,
+	workspaceId,
 }: {
 	initialConversations: Conversation[];
 	templates: Template[];
 	runtimeStatus: RuntimeStatus;
+	workspaceId?: string;
 }) => {
 	const [query, setQuery] = useState("");
 	const [selectedId, setSelectedId] = useState(
@@ -82,6 +96,61 @@ export const InboxWorkspace = ({
 		) ??
 		filteredConversations[0] ??
 		null;
+
+	// Realtime subscription: refresh messages when conversation messages change
+	useEffect(() => {
+		if (!workspaceId) return;
+
+		const supabase = createBrowserSupabaseClient();
+
+		const handleMessageChange = (event: {
+			new?: Record<string, unknown>;
+			old?: Record<string, unknown>;
+		}) => {
+			const record = event.new ?? event.old;
+			const conversationId =
+				record && typeof record.conversation_id === "string"
+					? record.conversation_id
+					: null;
+			if (!conversationId) return;
+
+			// Refresh from API to get updated messages for affected conversation
+			const apiBase =
+				process.env.NEXT_PUBLIC_API_URL ??
+				(typeof window !== "undefined" ? window.location.origin : "");
+
+			fetch(`${apiBase}/internal/conversations/${conversationId}`)
+				.then((res) => (res.ok ? res.json() : null))
+				.then((data: { conversation?: Conversation } | null) => {
+					if (!data?.conversation) return;
+					setLocalConversations((current) =>
+						current.map((conv) =>
+							conv.id === conversationId
+								? (data.conversation ?? conv)
+								: conv,
+						),
+					);
+				})
+				.catch(() => {
+					// Silently ignore refresh errors
+				});
+		};
+
+		const realtimeChannel = supabase
+			.channel(`workspace-messages:${workspaceId}`)
+			// eslint-disable-next-line @typescript-eslint/no-explicit-any
+			.on("postgres_changes" as any, {
+				event: "*",
+				schema: "public",
+				table: "messages",
+				filter: `workspace_id=eq.${workspaceId}`,
+			}, handleMessageChange)
+			.subscribe();
+
+		return () => {
+			void supabase.removeChannel(realtimeChannel);
+		};
+	}, [workspaceId]);
 
 	const sendDraft = useCallback(
 		async (mode: "freeform" | "template") => {
