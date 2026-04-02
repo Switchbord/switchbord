@@ -13,7 +13,12 @@ export const env = createEnv({
 		WHATSAPP_PLATFORM_DATA_MODE: z.enum(["mock", "supabase"]).default("mock"),
 		INTERNAL_API_KEY: z.string().min(1),
 	},
-	client: {},
+	client: {
+		NEXT_PUBLIC_APP_URL: z.string().url().optional(),
+		NEXT_PUBLIC_WEB_URL: z.string().url().optional(),
+		NEXT_PUBLIC_API_URL: z.string().url().optional(),
+		NEXT_PUBLIC_DOCS_URL: z.string().url().optional(),
+	},
 	runtimeEnv: {
 		NEXT_PUBLIC_APP_URL:
 			process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000",

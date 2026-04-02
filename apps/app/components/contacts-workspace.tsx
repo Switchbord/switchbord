@@ -60,7 +60,9 @@ const subscriberVariant = (status: Contact["subscriberStatus"]) => {
 			return "secondary";
 		case "blocked":
 			return "destructive";
-		case "paused":
+		case "unsubscribed":
+			return "outline";
+		case "pending":
 			return "outline";
 		default:
 			return "outline";
@@ -70,9 +72,9 @@ const subscriberVariant = (status: Contact["subscriberStatus"]) => {
 const subscriberFilters = [
 	{ label: "All", value: "all" },
 	{ label: "Subscribed", value: "subscribed" },
-	{ label: "Paused", value: "paused" },
+	{ label: "Pending", value: "pending" },
+	{ label: "Unsubscribed", value: "unsubscribed" },
 	{ label: "Blocked", value: "blocked" },
-	{ label: "Unknown", value: "unknown" },
 ] as const;
 
 type SubscriberFilter = (typeof subscriberFilters)[number]["value"];
