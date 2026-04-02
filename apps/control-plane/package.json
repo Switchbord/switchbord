@@ -22,11 +22,11 @@
 	},
 	"devDependencies": {
 		"@repo/typescript-config": "workspace:*",
-		"@types/node": "^25.3.5",
-		"@types/supertest": "^6.0.3",
+		"@types/node": "^25.5.0",
+		"@types/supertest": "^7.2.0",
 		"supertest": "^7.0.0",
 		"tsx": "^4.21.0",
 		"tsup": "^8.5.1",
-		"vitest": "^4.0.18"
+		"vitest": "^4.1.2"
 	}
 }
