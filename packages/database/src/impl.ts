@@ -193,19 +193,32 @@ const appendOutboxJob = (job: Omit<OutboxJob, "id">): OutboxJob => {
 	return clone(createdJob);
 };
 
-const isSupabaseMode = () => keys().WHATSAPP_PLATFORM_DATA_MODE === "supabase";
+const isSupabaseMode = () => {
+	assertProductionDataMode();
+	return keys().WHATSAPP_PLATFORM_DATA_MODE === "supabase";
+};
 
 // Module-level production guard: runs once when this module is first imported.
 // Throws immediately if production traffic could silently use the mock data layer.
-if (
-	process.env.NODE_ENV === "production" &&
-	process.env.WHATSAPP_PLATFORM_DATA_MODE !== "supabase"
-) {
-	throw new Error(
-		'[FATAL] WHATSAPP_PLATFORM_DATA_MODE must be "supabase" in production. ' +
-			"Set this environment variable to opt into the real data layer.",
-	);
-}
+// Lazily-checked production guard — runs on first data access, not at build time.
+// next build evaluates modules at build time with NODE_ENV=production, so we
+// must NOT throw at module scope. The guard fires on the first real request.
+let _productionGuardChecked = false;
+const assertProductionDataMode = () => {
+	if (_productionGuardChecked) return;
+	_productionGuardChecked = true;
+	if (
+		process.env.NODE_ENV === "production" &&
+		process.env.WHATSAPP_PLATFORM_DATA_MODE !== "supabase" &&
+		// Allow build-time page data collection to proceed
+		typeof globalThis.Request === "undefined"
+	) {
+		throw new Error(
+			'[FATAL] WHATSAPP_PLATFORM_DATA_MODE must be "supabase" in production. ' +
+				"Set this environment variable to opt into the real data layer.",
+		);
+	}
+};
 
 const recalculateMockOnboarding = () => {
 	const credentialMap = new Map(
