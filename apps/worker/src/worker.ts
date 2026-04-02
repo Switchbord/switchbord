@@ -51,10 +51,32 @@ export const runWorkerCycle = async (
 		await completeOutboxJob(job.id);
 	} catch (error) {
 		logger.error("Outbox job failed", { err: error, jobId: job.id });
-		await failOutboxJob(
-			job.id,
-			error instanceof Error ? error.message : "Unknown worker failure",
-		);
+		const errorMessage =
+			error instanceof Error ? error.message : "Unknown worker failure";
+		const attemptCount = job.attemptCount ?? 1;
+		const maxAttempts = job.maxAttempts ?? 10;
+		if (attemptCount < maxAttempts) {
+			const delayMs = Math.min(
+				30 * 1000 * Math.pow(2, attemptCount - 1),
+				30 * 60 * 1000,
+			);
+			const retryAt = new Date(Date.now() + delayMs).toISOString();
+			logger.info("Scheduling job retry with backoff", {
+				jobId: job.id,
+				attemptCount,
+				maxAttempts,
+				delayMs,
+				retryAt,
+			});
+			await failOutboxJob(job.id, errorMessage, retryAt);
+		} else {
+			logger.warn("Job exhausted all attempts, marking as permanently failed", {
+				jobId: job.id,
+				attemptCount,
+				maxAttempts,
+			});
+			await failOutboxJob(job.id, errorMessage);
+		}
 	}
 };
 
@@ -64,13 +86,35 @@ export const startWorker = (
 	const env = parseWorkerEnv(envOverride);
 	const queue = new JobQueue();
 	const logger = createLogger("worker");
+	let stopped = false;
+	let currentTimeout: ReturnType<typeof setTimeout> | null = null;
 
-	const handle = setInterval(() => {
-		void runWorkerCycle(undefined, logger);
+	const scheduleNextCycle = async () => {
+		if (stopped) {
+			return;
+		}
+
+		await runWorkerCycle(undefined, logger);
+
+		if (!stopped) {
+			currentTimeout = setTimeout(() => {
+				void scheduleNextCycle();
+			}, env.WORKER_POLL_INTERVAL_MS);
+		}
+	};
+
+	currentTimeout = setTimeout(() => {
+		void scheduleNextCycle();
 	}, env.WORKER_POLL_INTERVAL_MS);
 
 	return {
-		stop: () => clearInterval(handle),
+		stop: () => {
+			stopped = true;
+			if (currentTimeout !== null) {
+				clearTimeout(currentTimeout);
+				currentTimeout = null;
+			}
+		},
 		queue,
 		env,
 	};

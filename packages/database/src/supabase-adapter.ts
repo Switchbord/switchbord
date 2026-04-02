@@ -16,6 +16,7 @@ import type {
 	Journey,
 	Message,
 	OnboardingStatus,
+	Operator,
 	OperationsSnapshot,
 	OperatorAccessState,
 	OutboxJob,
@@ -571,9 +572,11 @@ const mapSubscriberStatus = (
 		case "subscribed":
 			return "subscribed";
 		case "unsubscribed":
-			return "blocked";
+			return "unsubscribed";
+		case "pending":
+			return "pending";
 		default:
-			return "unknown";
+			return "unsubscribed";
 	}
 };
 
@@ -1789,12 +1792,18 @@ const buildQuickActions = (
 const fetchTemplatesForWorkspace = async (
 	admin: SupabaseClient<any>,
 	workspaceId: string,
+	limit?: number,
+	offset?: number,
 ): Promise<Template[]> => {
-	const templateResult = await admin
+	let query = admin
 		.from("templates")
 		.select("*")
 		.eq("workspace_id", workspaceId)
 		.order("updated_at", { ascending: false });
+	if (limit !== undefined && offset !== undefined) {
+		query = query.range(offset, offset + limit - 1);
+	}
+	const templateResult = await query;
 	const templateRows = expectData(
 		templateResult.data,
 		templateResult.error,
@@ -1815,13 +1824,17 @@ const fetchTemplatesForWorkspace = async (
 
 export const listContactsFromSupabase = async (
 	admin: SupabaseClient<any>,
+	limit = 50,
+	offset = 0,
 ): Promise<Contact[]> => {
+	const safeLimit = Math.min(limit, 200);
 	const { workspaceId } = await resolveWorkspaceContext(admin);
 	const contactResult = await admin
 		.from("contacts")
 		.select("*")
 		.eq("workspace_id", workspaceId)
-		.order("updated_at", { ascending: false });
+		.order("updated_at", { ascending: false })
+		.range(offset, offset + safeLimit - 1);
 	const contactRows = expectData(
 		contactResult.data,
 		contactResult.error,
@@ -1839,9 +1852,12 @@ export const listContactsFromSupabase = async (
 
 export const listTemplatesFromSupabase = async (
 	admin: SupabaseClient<any>,
+	limit = 50,
+	offset = 0,
 ): Promise<Template[]> => {
+	const safeLimit = Math.min(limit, 200);
 	const { workspaceId } = await resolveWorkspaceContext(admin);
-	return fetchTemplatesForWorkspace(admin, workspaceId);
+	return fetchTemplatesForWorkspace(admin, workspaceId, safeLimit, offset);
 };
 
 export const listCampaignsFromSupabase = async (
@@ -1979,13 +1995,17 @@ export const listJourneysFromSupabase = async (
 
 export const listConversationsFromSupabase = async (
 	admin: SupabaseClient<any>,
+	limit = 50,
+	offset = 0,
 ): Promise<Conversation[]> => {
+	const safeLimit = Math.min(limit, 200);
 	const { workspaceId } = await resolveWorkspaceContext(admin);
 	const conversationResult = await admin
 		.from("conversations")
 		.select("*")
 		.eq("workspace_id", workspaceId)
-		.order("last_message_at", { ascending: false });
+		.order("last_message_at", { ascending: false })
+		.range(offset, offset + safeLimit - 1);
 	const conversationRows = expectData(
 		conversationResult.data,
 		conversationResult.error,
@@ -2023,6 +2043,31 @@ export const listConversationsFromSupabase = async (
 		]);
 	}
 
+	// Fetch workspace member info for assignees
+	const assigneeUserIds = [
+		...new Set(
+			conversationRows
+				.map((c) => c.assignee_user_id)
+				.filter((id): id is string => typeof id === "string"),
+		),
+	];
+	const assigneeMap = new Map<string, { userId: string; role: string }>();
+	if (assigneeUserIds.length > 0) {
+		const memberResult = await admin
+			.from("workspace_members")
+			.select("user_id, role")
+			.eq("workspace_id", workspaceId)
+			.in("user_id", assigneeUserIds);
+		if (!memberResult.error && memberResult.data) {
+			for (const member of memberResult.data) {
+				assigneeMap.set(member.user_id, {
+					userId: member.user_id,
+					role: member.role,
+				});
+			}
+		}
+	}
+
 	return conversationRows.map((conversation) => {
 		const contact = contactsById.get(conversation.contact_id);
 		if (!contact) {
@@ -2035,6 +2080,18 @@ export const listConversationsFromSupabase = async (
 			createConversationTag(conversation.id, label, index),
 		);
 
+		const assigneeMember = conversation.assignee_user_id
+			? assigneeMap.get(conversation.assignee_user_id)
+			: undefined;
+		const assignee = assigneeMember
+			? ({
+					id: assigneeMember.userId,
+					name: assigneeMember.userId,
+					email: assigneeMember.userId,
+					role: (assigneeMember.role as Operator["role"]) ?? "agent",
+				} satisfies Operator)
+			: undefined;
+
 		return {
 			id: conversation.id,
 			contact,
@@ -2043,7 +2100,7 @@ export const listConversationsFromSupabase = async (
 				? "assigned"
 				: "unassigned",
 			status: mapConversationStatus(conversation),
-			assignee: undefined,
+			assignee,
 			queue: conversation.queue,
 			unreadCount: conversation.unread_count,
 			lastMessageAt: conversation.last_message_at,
@@ -2144,49 +2201,23 @@ export const claimNextOutboxJobFromSupabase = async (
 ): Promise<OutboxJob | null> => {
 	const { workspaceId } = await resolveWorkspaceContext(admin);
 
-	for (let attempt = 0; attempt < 3; attempt += 1) {
-		const nextResult = await admin
-			.from("outbox_jobs")
-			.select("*")
-			.eq("workspace_id", workspaceId)
-			.eq("status", "pending")
-			.lte("scheduled_at", nowIso())
-			.order("priority", { ascending: true })
-			.order("scheduled_at", { ascending: true })
-			.limit(1)
-			.maybeSingle();
+	// Use the atomic claim_next_outbox_job DB function which uses
+	// SELECT FOR UPDATE SKIP LOCKED to prevent double-processing under
+	// concurrent workers - no retry loop required.
+	const result = await admin.rpc("claim_next_outbox_job", {
+		p_workspace_id: workspaceId,
+	});
 
-		if (nextResult.error) {
-			throw new Error(`claim next outbox job: ${nextResult.error.message}`);
-		}
-
-		const next = nextResult.data;
-		if (!next) {
-			return null;
-		}
-
-		const updateResult = await admin
-			.from("outbox_jobs")
-			.update({
-				status: "running",
-				started_at: nowIso(),
-				attempt_count: next.attempt_count + 1,
-			})
-			.eq("id", next.id)
-			.eq("status", "pending")
-			.select("*")
-			.maybeSingle();
-
-		if (updateResult.error) {
-			throw new Error(`claim outbox job update: ${updateResult.error.message}`);
-		}
-
-		if (updateResult.data) {
-			return mapOutboxRow(updateResult.data);
-		}
+	if (result.error) {
+		throw new Error(`claim next outbox job: ${result.error.message}`);
 	}
 
-	return null;
+	const rows = result.data as unknown[];
+	if (!rows || rows.length === 0) {
+		return null;
+	}
+
+	return mapOutboxRow(rows[0] as Parameters<typeof mapOutboxRow>[0]);
 };
 
 export const completeOutboxJobInSupabase = async (
@@ -2215,14 +2246,22 @@ export const failOutboxJobInSupabase = async (
 	admin: SupabaseClient<any>,
 	jobId: string,
 	errorMessage: string,
+	scheduledAt?: string,
 ): Promise<OutboxJob | null> => {
+	const updatePayload: Record<string, unknown> = {
+		status: "failed",
+		finished_at: nowIso(),
+		last_error: errorMessage,
+	};
+	if (scheduledAt) {
+		// Schedule a retry: reset to pending with the specified scheduled_at time
+		updatePayload.status = "pending";
+		updatePayload.finished_at = null;
+		updatePayload.scheduled_at = scheduledAt;
+	}
 	const result = await admin
 		.from("outbox_jobs")
-		.update({
-			status: "failed",
-			finished_at: nowIso(),
-			last_error: errorMessage,
-		})
+		.update(updatePayload)
 		.eq("id", jobId)
 		.select("*")
 		.maybeSingle();
@@ -2298,11 +2337,74 @@ export const getConversationByIdFromSupabase = async (
 	admin: SupabaseClient<any>,
 	conversationId: string,
 ): Promise<Conversation | null> => {
-	const conversations = await listConversationsFromSupabase(admin);
-	return (
-		conversations.find((conversation) => conversation.id === conversationId) ??
-		null
+	// Direct single-row lookup - avoids the full-table scan that
+	// listConversationsFromSupabase performs, which fetches every conversation
+	// in the workspace just to find one by id.
+	const conversationResult = await admin
+		.from("conversations")
+		.select("*")
+		.eq("id", conversationId)
+		.maybeSingle();
+
+	if (conversationResult.error) {
+		throw new Error(
+			`get conversation by id: ${conversationResult.error.message}`,
+		);
+	}
+
+	const conversation = conversationResult.data;
+	if (!conversation) {
+		return null;
+	}
+
+	const contactsById = await fetchContactsByIds(admin, [
+		conversation.contact_id,
+	]);
+	const templates = await fetchTemplatesForWorkspace(
+		admin,
+		conversation.workspace_id,
 	);
+
+	const messageResult = await admin
+		.from("messages")
+		.select("*")
+		.eq("conversation_id", conversationId)
+		.order("created_at", { ascending: true });
+	const messageRows = expectData(
+		messageResult.data,
+		messageResult.error,
+		"get messages for conversation",
+	);
+
+	const contact = contactsById.get(conversation.contact_id);
+	if (!contact) {
+		throw new Error(
+			`conversation ${conversationId} references missing contact ${conversation.contact_id}`,
+		);
+	}
+
+	const tags = conversation.tags.map((label: string, index: number) =>
+		createConversationTag(conversation.id, label, index),
+	);
+
+	return {
+		id: conversation.id,
+		contact,
+		subject: conversation.subject,
+		assignmentStatus: conversation.assignee_user_id ? "assigned" : "unassigned",
+		status: mapConversationStatus(conversation),
+		assignee: undefined,
+		queue: conversation.queue,
+		unreadCount: conversation.unread_count,
+		lastMessageAt: conversation.last_message_at,
+		serviceWindowClosesAt: resolveServiceWindowClosesAt(conversation),
+		serviceWindowState: conversation.service_window_state,
+		draftError: undefined,
+		tags,
+		notes: [],
+		quickActions: buildQuickActions(conversation, templates),
+		messages: messageRows.map(mapMessageRow),
+	};
 };
 
 export const getInboxSummaryFromSupabase = async (
@@ -2785,6 +2887,23 @@ const insertMessageEvent = async (
 	}
 };
 
+const OPT_OUT_KEYWORDS = [
+	"STOP",
+	"FINE",
+	"CANCELLA",
+	"BASTA",
+	"NO PIU",
+	"ANNULLA",
+	"UNSUBSCRIBE",
+	"FERMATI",
+	"DISISCRIVITI",
+];
+
+const isOptOutMessage = (body: string): boolean => {
+	const normalized = body.trim().toUpperCase();
+	return OPT_OUT_KEYWORDS.some((keyword) => normalized === keyword);
+};
+
 const upsertInboundMessage = async (
 	admin: SupabaseClient<any>,
 	input: {
@@ -2840,11 +2959,32 @@ const upsertInboundMessage = async (
 		.select("*")
 		.single();
 
-	return expectData(
+	const persistedMessage = expectData(
 		insertResult.data,
 		insertResult.error,
 		"insert inbound message",
 	);
+
+	// H-07: Reset service window to now + 24h on every inbound message
+	const serviceWindowClosesAt = addHours(
+		input.timestamp,
+		providerConstraints.serviceWindowHours,
+	);
+	const serviceWindowUpdate = await admin
+		.from("conversations")
+		.update({
+			service_window_state: "open",
+			service_window_closes_at: serviceWindowClosesAt,
+		})
+		.eq("id", input.conversationId);
+
+	if (serviceWindowUpdate.error) {
+		throw new Error(
+			`update service window for conversation ${input.conversationId}: ${serviceWindowUpdate.error.message}`,
+		);
+	}
+
+	return persistedMessage;
 };
 
 const applyProviderStatusUpdate = async (
@@ -3010,7 +3150,8 @@ export const syncContactInSupabase = async (
 	const subscriberStatus =
 		input.subscriberStatus === "subscribed"
 			? "subscribed"
-			: input.subscriberStatus === "blocked"
+			: input.subscriberStatus === "blocked" ||
+				  input.subscriberStatus === "unsubscribed"
 				? "unsubscribed"
 				: "pending";
 
@@ -3326,6 +3467,29 @@ const processStoredWebhookEventInSupabase = async (
 			providerEventId: `${webhookEventId}:message:${message.providerMessageId}`,
 			payload: message.raw as Json,
 		});
+
+		// H-06: Opt-out keyword detection
+		if (!existingMessage.data && isOptOutMessage(message.body)) {
+			const unsubscribeResult = await admin
+				.from("contacts")
+				.update({ subscriber_status: "unsubscribed" })
+				.eq("id", contact.id);
+
+			if (unsubscribeResult.error) {
+				throw new Error(
+					`update subscriber_status for opt-out contact ${contact.id}: ${unsubscribeResult.error.message}`,
+				);
+			}
+
+			await insertAuditLog(admin, {
+				workspaceId: context.workspaceId,
+				actorType: "system",
+				action: "contact.unsubscribed",
+				entityType: "contact",
+				entityId: contact.id,
+				summary: `Contact ${contact.id} sent opt-out keyword "${message.body.trim()}" and was unsubscribed.`,
+			});
+		}
 
 		if (existingMessage.data) {
 			duplicateMessages += 1;
@@ -3763,6 +3927,65 @@ export const executeOutboxJobInSupabase = async (
 		return {
 			jobType: job.job_type,
 			summary: `dispatched message ${result.message.id} as ${result.providerMessageId} (${result.providerStatus})`,
+		};
+	}
+
+	if (
+		job.job_type === "journey_trigger" ||
+		job.job_type === "journey.trigger.legacy"
+	) {
+		// Stub handler: acknowledge journey trigger jobs without crashing the worker.
+		// A full journey engine integration should replace this body.
+		const contactId =
+			typeof payload?.contactId === "string" ? payload.contactId : null;
+		const journeyId =
+			typeof payload?.journeyId === "string" ? payload.journeyId : null;
+		console.info(
+			`[executeOutboxJob] journey trigger stub: job=${jobId} type=${job.job_type} contactId=${contactId} journeyId=${journeyId}`,
+		);
+		await insertAuditLog(admin, {
+			actorType: "system",
+			action: "journey_triggered",
+			entityType: "outbox_job",
+			entityId: jobId,
+			summary: `Journey trigger acknowledged for job ${jobId} (${job.job_type}). contactId=${contactId ?? "unknown"} journeyId=${journeyId ?? "unknown"}.`,
+		});
+		return {
+			jobType: job.job_type,
+			summary: `journey trigger acknowledged for job ${jobId}`,
+		};
+	}
+
+	if (job.job_type === "emarsys.event.process") {
+		const eventType =
+			typeof payload?.eventType === "string" ? payload.eventType : "unknown";
+		const contactId =
+			typeof payload?.contactId === "string" ? payload.contactId : null;
+		const externalId =
+			typeof payload?.externalId === "string" ? payload.externalId : null;
+		console.info(
+			`[executeOutboxJob] emarsys event process: job=${jobId} eventType=${eventType} contactId=${contactId}`,
+		);
+		// Log the full emarsys payload to audit_logs for traceability
+		const { workspaceId } = await resolveWorkspaceContext(admin);
+		const auditResult = await admin.from("audit_logs").insert({
+			workspace_id: workspaceId,
+			actor_type: "integration",
+			action: "emarsys.event.process",
+			entity_type: "outbox_job",
+			entity_id: jobId,
+			before_state: null,
+			after_state: job.payload ?? null,
+			summary: `Emarsys event processed for job ${jobId}. eventType=${eventType}${contactId ? ` contactId=${contactId}` : ""}${externalId ? ` externalId=${externalId}` : ""}.`,
+		});
+		if (auditResult.error) {
+			console.warn(
+				`[executeOutboxJob] failed to insert audit log for emarsys event job ${jobId}: ${auditResult.error.message}`,
+			);
+		}
+		return {
+			jobType: job.job_type,
+			summary: `emarsys event processed for job ${jobId} eventType=${eventType}`,
 		};
 	}
 

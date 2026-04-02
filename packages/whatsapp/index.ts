@@ -58,6 +58,7 @@ export interface NormalizedWebhookMessage {
 	readonly timestamp: string;
 	readonly type: string;
 	readonly body: string;
+	readonly mediaId?: string;
 	readonly raw: Record<string, unknown>;
 }
 
@@ -92,6 +93,20 @@ export interface MetaTextSendPayload {
 	};
 }
 
+export interface TemplateComponentParameter {
+	readonly type: "text" | "currency" | "date_time" | "image" | "document" | "video" | "payload" | "action";
+	readonly text?: string;
+	readonly payload?: string;
+	readonly [key: string]: unknown;
+}
+
+export interface TemplateComponent {
+	readonly type: "header" | "body" | "footer" | "button";
+	readonly sub_type?: "quick_reply" | "url" | "catalog" | "mpm" | "copy_code" | "flow" | "order_details" | "order_status";
+	readonly index?: number;
+	readonly parameters?: readonly TemplateComponentParameter[];
+}
+
 export interface MetaTemplateSendPayload {
 	readonly messaging_product: "whatsapp";
 	readonly recipient_type: "individual";
@@ -102,6 +117,7 @@ export interface MetaTemplateSendPayload {
 		readonly language: {
 			readonly code: string;
 		};
+		readonly components?: readonly TemplateComponent[];
 	};
 }
 
@@ -186,18 +202,49 @@ const getMessageBody = (message: Record<string, unknown>): string => {
 		return emoji ? `[reaction] ${emoji}` : "[reaction]";
 	}
 
+	if (type === "image" || type === "video" || type === "document") {
+		const media = asRecord(message[type]);
+		const caption = asString(media?.caption);
+		return caption ? `[${type}] ${caption}` : `[${type} - no caption]`;
+	}
+
+	if (type === "audio") {
+		return "[audio message]";
+	}
+
+	if (type === "sticker") {
+		return "[sticker]";
+	}
+
+	if (type === "location") {
+		const location = asRecord(message.location);
+		const name = asString(location?.name);
+		const lat = location?.latitude;
+		const lng = location?.longitude;
+		if (name) {
+			return `[location] ${name}`;
+		}
+		if (lat !== undefined && lng !== undefined) {
+			return `[location] ${lat},${lng}`;
+		}
+		return "[location]";
+	}
+
+	return `[${type} message]`;
+};
+
+const getMediaId = (message: Record<string, unknown>): string | undefined => {
+	const type = asString(message.type);
 	if (
 		type === "image" ||
 		type === "video" ||
 		type === "audio" ||
-		type === "document" ||
-		type === "sticker" ||
-		type === "location"
+		type === "document"
 	) {
-		return `[${type} message]`;
+		const media = asRecord(message[type]);
+		return asString(media?.id);
 	}
-
-	return `[${type} message]`;
+	return undefined;
 };
 
 export const normalizeMetaRecipient = (recipient: string) => {
@@ -219,6 +266,7 @@ export const buildMetaSendPayload = (input: {
 	readonly templateName?: string;
 	readonly templateLanguage?: string;
 	readonly previewUrl?: boolean;
+	readonly templateComponents?: readonly TemplateComponent[];
 }): MetaSendPayload => {
 	const to = normalizeMetaRecipient(input.to);
 
@@ -239,6 +287,9 @@ export const buildMetaSendPayload = (input: {
 						input.templateLanguage ?? "en_US",
 					),
 				},
+				...(input.templateComponents && input.templateComponents.length > 0
+					? { components: input.templateComponents }
+					: {}),
 			},
 		};
 	}
@@ -364,6 +415,7 @@ export const extractMetaWebhookSignals = (
 					timestamp: toIsoTimestamp(message.timestamp),
 					type: asString(message.type) ?? "unknown",
 					body: getMessageBody(message),
+					mediaId: getMediaId(message),
 					raw: message,
 				});
 			}

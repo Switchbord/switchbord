@@ -116,7 +116,9 @@ export const ingestMetaWebhook = async (request: Request, source = "meta") => {
 				webhookEventId: event.id,
 				signatureValid,
 			},
-			{ status: 400 },
+			// Meta requires HTTP 200 for all webhook POST requests - non-200 triggers
+			// exponential retries. The event is recorded so operators can inspect it.
+			{ status: 200 },
 		);
 	}
 
@@ -145,7 +147,8 @@ export const ingestMetaWebhook = async (request: Request, source = "meta") => {
 				webhookEventId: event.id,
 				signatureValid,
 			},
-			{ status: 400 },
+			// Meta requires HTTP 200 for all webhook POST requests.
+			{ status: 200 },
 		);
 	}
 
@@ -172,7 +175,9 @@ export const ingestMetaWebhook = async (request: Request, source = "meta") => {
 				signatureValid,
 				summary,
 			},
-			{ status: 401 },
+			// Meta requires HTTP 200 for all webhook POST requests.
+			// The event is recorded so operators can audit invalid-signature deliveries.
+			{ status: 200 },
 		);
 	}
 

@@ -30,7 +30,7 @@ import {
 	SendIcon,
 	ShieldCheckIcon,
 } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useMemo, useState, useCallback } from "react";
 
 const formatCurrency = (value: number) =>
 	new Intl.NumberFormat("en-US", {
@@ -56,6 +56,8 @@ export const InboxWorkspace = ({
 	const [selectedTemplateId, setSelectedTemplateId] = useState<string>("");
 	const [localConversations, setLocalConversations] =
 		useState(initialConversations);
+	const [isSending, setIsSending] = useState(false);
+	const [sendError, setSendError] = useState<string | null>(null);
 
 	const filteredConversations = useMemo(
 		() =>
@@ -81,39 +83,94 @@ export const InboxWorkspace = ({
 		filteredConversations[0] ??
 		null;
 
-	const sendDraft = (mode: "freeform" | "template") => {
-		if (!selectedConversation || !draft.trim()) {
-			return;
-		}
+	const sendDraft = useCallback(
+		async (mode: "freeform" | "template") => {
+			if (!selectedConversation || !draft.trim() || isSending) {
+				return;
+			}
 
-		const selectedTemplate =
-			mode === "template"
-				? templates.find((template) => template.id === selectedTemplateId)
-				: undefined;
-		const message: Message = {
-			id: `local-${Date.now()}`,
-			direction: "outbound",
-			deliveryStatus: "queued",
-			sendMode: mode,
-			authorLabel: "Operator",
-			body: draft.trim(),
-			createdAt: new Date().toISOString(),
-			templateName: selectedTemplate?.name,
-		};
+			const selectedTemplate =
+				mode === "template"
+					? templates.find((template) => template.id === selectedTemplateId)
+					: undefined;
 
-		setLocalConversations((current) =>
-			current.map((conversation) =>
-				conversation.id === selectedConversation.id
-					? {
-							...conversation,
-							lastMessageAt: message.createdAt,
-							messages: [...conversation.messages, message],
-						}
-					: conversation,
-			),
-		);
-		setDraft("");
-	};
+			const optimisticMessage: Message = {
+				id: `local-${Date.now()}`,
+				direction: "outbound",
+				deliveryStatus: "queued",
+				sendMode: mode,
+				authorLabel: "Operator",
+				body: draft.trim(),
+				createdAt: new Date().toISOString(),
+				templateName: selectedTemplate?.name,
+			};
+
+			// Optimistically add message and clear draft
+			setLocalConversations((current) =>
+				current.map((conversation) =>
+					conversation.id === selectedConversation.id
+						? {
+								...conversation,
+								lastMessageAt: optimisticMessage.createdAt,
+								messages: [...conversation.messages, optimisticMessage],
+							}
+						: conversation,
+				),
+			);
+			setDraft("");
+			setSendError(null);
+			setIsSending(true);
+
+			try {
+				const apiBase =
+					process.env.NEXT_PUBLIC_API_URL ??
+					(typeof window !== "undefined" ? window.location.origin : "");
+
+				const response = await fetch(
+					`${apiBase}/internal/conversations/${selectedConversation.id}/messages`,
+					{
+						method: "POST",
+						headers: { "Content-Type": "application/json" },
+						body: JSON.stringify({
+							body: optimisticMessage.body,
+							sendMode: mode,
+							templateName: selectedTemplate?.name,
+						}),
+					},
+				);
+
+				if (!response.ok) {
+					const errorData = (await response.json().catch(() => ({}))) as {
+						error?: string;
+					};
+					throw new Error(
+						errorData.error ?? `Request failed with status ${response.status}`,
+					);
+				}
+			} catch (error) {
+				// Rollback optimistic message on failure
+				setLocalConversations((current) =>
+					current.map((conversation) =>
+						conversation.id === selectedConversation.id
+							? {
+									...conversation,
+									messages: conversation.messages.filter(
+										(m) => m.id !== optimisticMessage.id,
+									),
+								}
+							: conversation,
+					),
+				);
+				setDraft(optimisticMessage.body);
+				setSendError(
+					error instanceof Error ? error.message : "Failed to send message",
+				);
+			} finally {
+				setIsSending(false);
+			}
+		},
+		[selectedConversation, draft, isSending, templates, selectedTemplateId],
+	);
 
 	return (
 		<div className="space-y-6">
@@ -260,53 +317,57 @@ export const InboxWorkspace = ({
 						</ScrollArea>
 						<Separator />
 						<CardContent className="space-y-4 py-4">
-							{selectedConversation.draftError ? (
-								<div className="rounded-lg border border-destructive/40 bg-destructive/5 px-3 py-2 text-sm text-destructive">
-									{selectedConversation.draftError}
-								</div>
-							) : null}
-							<div className="grid gap-3 md:grid-cols-[1fr_220px]">
-								<Textarea
-									onChange={(event) => setDraft(event.target.value)}
-									placeholder="Compose operator reply, note, or template seed..."
-									value={draft}
-								/>
-								<div className="space-y-3">
-									<select
-										className="h-10 w-full rounded-md border bg-background px-3 text-sm"
-										onChange={(event) =>
-											setSelectedTemplateId(event.target.value)
-										}
-										value={selectedTemplateId}
+					{(selectedConversation.draftError ?? sendError) ? (
+							<div className="rounded-lg border border-destructive/40 bg-destructive/5 px-3 py-2 text-sm text-destructive">
+								{selectedConversation.draftError ?? sendError}
+							</div>
+						) : null}
+						<div className="grid gap-3 md:grid-cols-[1fr_220px]">
+							<Textarea
+								disabled={isSending}
+								onChange={(event) => setDraft(event.target.value)}
+								placeholder="Compose operator reply, note, or template seed..."
+								value={draft}
+							/>
+							<div className="space-y-3">
+								<select
+									className="h-10 w-full rounded-md border bg-background px-3 text-sm"
+									disabled={isSending}
+									onChange={(event) =>
+										setSelectedTemplateId(event.target.value)
+									}
+									value={selectedTemplateId}
+								>
+									<option value="">No template</option>
+									{templates.map((template) => (
+										<option key={template.id} value={template.id}>
+											{template.name} · {template.locale}
+										</option>
+									))}
+								</select>
+								<div className="grid grid-cols-2 gap-2">
+									<Button
+										className="gap-2"
+										disabled={isSending}
+										onClick={() => void sendDraft("freeform")}
+										type="button"
+										variant="outline"
 									>
-										<option value="">No template</option>
-										{templates.map((template) => (
-											<option key={template.id} value={template.id}>
-												{template.name} · {template.locale}
-											</option>
-										))}
-									</select>
-									<div className="grid grid-cols-2 gap-2">
-										<Button
-											className="gap-2"
-											onClick={() => sendDraft("freeform")}
-											type="button"
-											variant="outline"
-										>
-											<SendIcon className="size-4" />
-											Freeform
-										</Button>
-										<Button
-											className="gap-2"
-											onClick={() => sendDraft("template")}
-											type="button"
-										>
-											<ShieldCheckIcon className="size-4" />
-											Template
-										</Button>
-									</div>
+										<SendIcon className="size-4" />
+										{isSending ? "Sending…" : "Freeform"}
+									</Button>
+									<Button
+										className="gap-2"
+										disabled={isSending}
+										onClick={() => void sendDraft("template")}
+										type="button"
+									>
+										<ShieldCheckIcon className="size-4" />
+										{isSending ? "Sending…" : "Template"}
+									</Button>
 								</div>
 							</div>
+						</div>
 						</CardContent>
 					</Card>
 				) : null}
