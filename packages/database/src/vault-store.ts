@@ -48,6 +48,17 @@ const assertDatabaseUrl = () => {
 
 const hasDatabaseUrl = () => Boolean(keys().SUPABASE_DB_URL?.trim());
 
+// Startup observability: warn once in production when the direct DB URL is absent.
+// The vault store will silently fall back to env-var secrets without this URL,
+// which is acceptable in dev/preview but should be visible in production logs.
+if (process.env.NODE_ENV === "production" && !hasDatabaseUrl()) {
+	console.warn(
+		"[vault-store] SUPABASE_DB_URL is not set in production. " +
+			"Workspace secret reads will fall back to environment variables. " +
+			"Set SUPABASE_DB_URL to enable the Supabase Vault secret store.",
+	);
+}
+
 const getPool = () => {
 	if (pool) {
 		return pool;

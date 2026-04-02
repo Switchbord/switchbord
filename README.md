@@ -169,6 +169,7 @@ Minimum Supabase variables for active development:
 - `NEXT_PUBLIC_SUPABASE_URL` for every runtime that creates a Supabase client
 - `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` for browser and request-scoped clients
 - `SUPABASE_SECRET_KEY` for server-only runtimes that need admin access
+- `SUPABASE_DB_URL` for the in-product setup flow and any path that needs direct Postgres access (e.g. Supabase Vault operations); typically `postgresql://postgres:postgres@127.0.0.1:54322/postgres` for local dev
 - `WORKSPACE_BOOTSTRAP_ADMIN_EMAILS` for any non-local environment where the first privileged operator should not rely on invite-only provisioning
 - `WHATSAPP_PLATFORM_DATA_MODE=supabase` only when you want to leave the mock store and hit Supabase-backed data paths
 

@@ -1,5 +1,5 @@
 import "./load-env";
-import { createHmac, randomUUID } from "node:crypto";
+import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 import { ingestMetaWebhook, resolveWorkspaceSecret } from "@repo/database";
 import type { Json } from "@repo/database/types";
 import {
@@ -55,7 +55,14 @@ export const createControlPlaneServer = (
 			(request.headers["x-hub-signature-256"] as string | undefined) ?? "";
 		const expected = `sha256=${createHmac("sha256", signingSecret).update(rawBody).digest("hex")}`;
 
-		if (signature !== expected) {
+		// Use timing-safe comparison to prevent timing-based signature oracle attacks.
+		const signatureBuffer = Buffer.from(signature, "utf8");
+		const expectedBuffer = Buffer.from(expected, "utf8");
+		const signatureValid =
+			signatureBuffer.length === expectedBuffer.length &&
+			timingSafeEqual(signatureBuffer, expectedBuffer);
+
+		if (!signatureValid) {
 			logger.warn("Webhook signature mismatch", { signature, expected });
 			return reply.code(401).send({ status: "unauthorized" });
 		}

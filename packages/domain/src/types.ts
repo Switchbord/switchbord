@@ -15,7 +15,7 @@ export type DeliveryStatus =
 	| "failed";
 export type SendMode = "freeform" | "template" | "interactive" | "media";
 export type TemplateCategory = "marketing" | "utility" | "authentication";
-export type SubscriberStatus = "subscribed" | "paused" | "blocked" | "unknown";
+export type SubscriberStatus = "subscribed" | "unsubscribed" | "pending" | "blocked";
 export type Tone = "neutral" | "success" | "warning" | "danger" | "accent";
 export type QuickActionTone = "neutral" | "success" | "warning" | "danger";
 export type CampaignStatus =

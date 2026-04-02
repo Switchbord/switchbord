@@ -174,3 +174,147 @@ Migration relevance:
 - Inbox parity is explicitly in scope early, not deferred.
 - Webhooks are a first-class object and should be represented in both the architecture and the operator/admin tools.
 - We own the WABA and related assets, so the provider model should be built cleanly rather than around Charles-era constraints.
+
+---
+
+## 13. Migration Status
+
+> **Legend:**
+> - `✅ Built` — fully implemented, tested, deployed
+> - `🔨 In Progress` — actively being built (partial implementation exists)
+> - `📋 Planned` — designed, not yet started
+> - `❌ TODO` — not started, no design yet
+> - `🚫 Out of Scope` — explicitly deferred; revisit in P2 phase
+
+### 13.1 Platform Core
+
+| Module | Charles Feature | Migration Status | Notes |
+|---|---|---|---|
+| Unified customer profiles | Contact record, external IDs, tags, opt-in state | ✅ Built | `contacts` table, `contact_tag_links`, `subscriber_status` enum |
+| API & webhooks — inbound | Meta webhook ingress, HMAC validation, persistence | ✅ Built | `apps/api/webhooks/meta`, `webhook_events` table |
+| API & webhooks — outbound | Status webhooks, trigger endpoints, replay | 🔨 In Progress | Replay endpoint exists; outbound status push not yet wired |
+| API & webhooks — compat layer | Charles-compatible journey trigger + contact mutation endpoints | ✅ Built | `/compat/journey-trigger` and `/api/v1beta/contact` routes |
+| Import & export | CSV import, segment import, scheduled sync | ❌ TODO | No import UI or job; DB schema ready |
+| Channels — WhatsApp | Channel registry, phone number config, quality rating | ✅ Built | `channels` table, full WABA metadata |
+| Channels — Instagram/Messenger/Webchat | Additional channel types | 🚫 Out of Scope | Provider enum constraint; extend later |
+
+### 13.2 Inbox / Operator Workspace
+
+| Module | Charles Feature | Migration Status | Notes |
+|---|---|---|---|
+| Inbox overview | Conversation list, thread view, composer, status pills | 🔨 In Progress | `conversations` + `messages` tables; UI partially built |
+| Collaboration | Assignment, notes, tags, queue filters, audit | 🔨 In Progress | DB fields exist; operator assignment partially wired |
+| Templates in inbox | Quick replies, template picker, variable preview | 📋 Planned | Template registry exists; picker UI not started |
+| Carting | Cart assembly, checkout link, product selection | ❌ TODO | No catalog model yet |
+| Human/AI handoff | Manual takeover, AI assist states, escalation | ❌ TODO | Conversation status enums support it; no UI |
+| Read state | Mark read, send eligibility, 24h window indicator | 🔨 In Progress | `service_window_state` tracked; mark-read endpoint needed |
+
+### 13.3 Audiences / Contacts / Subscribers
+
+| Module | Charles Feature | Migration Status | Notes |
+|---|---|---|---|
+| Subscriber collection | Click-to-chat, popups, QR codes, opt-in flows | 📋 Planned | Schema ready; no capture UI |
+| Zero & first-party data | Custom properties, event-derived traits, consent provenance | 🔨 In Progress | `contacts.metadata` JSONB; no property schema enforcer |
+| Segments & lists | Static lists, dynamic segments, preview counts | ❌ TODO | No segment engine yet |
+| Import & export | Import contacts, export segments | ❌ TODO | Needed for ops |
+| Audience A/B testing | List duplication, randomized splits | 🚫 Out of Scope | P2 |
+
+### 13.4 Campaigns
+
+| Module | Charles Feature | Migration Status | Notes |
+|---|---|---|---|
+| Campaigns overview | Campaign creation, audience selection, status dashboard | 🔨 In Progress | `campaigns` + `campaign_recipients` tables; no UI |
+| Scheduling & recurring | Schedule, recurring cadence, pause/resume | 📋 Planned | `send_start_at` field exists; scheduler not built |
+| Campaign A/B tests | Variant config, holdouts | 🚫 Out of Scope | P2 |
+| Template builder | Campaign drafts, saved payload presets | ❌ TODO | Separate from provider templates |
+| Carousels | Carousel content blocks | 🚫 Out of Scope | P2 |
+
+### 13.5 Journeys / Automations
+
+| Module | Charles Feature | Migration Status | Notes |
+|---|---|---|---|
+| Triggers | Event/manual/webhook/schedule triggers | 🔨 In Progress | Compat layer for journey triggers exists |
+| Conversation trees | Drag-and-drop branching, wait nodes | 📋 Planned | `journeys.definition` JSONB schema; no runtime |
+| Opt-in collection | Consent node, source capture | 📋 Planned | Consent model exists; no flow node |
+| Opt-out | STOP handling, global keyword opt-out | 🔨 In Progress | Keyword detection scaffolded; needs full handler |
+| Profile writes in flows | Customer data saves from interactions | ❌ TODO | No flow runtime |
+| Tags & custom properties | Flow-driven property writes | ❌ TODO | No flow runtime |
+| Conditions | Profile/tag/segment-based routing | ❌ TODO | No flow runtime |
+| Waits & delays | Timers, cool-downs | ❌ TODO | No durable timer |
+| A/B tests in journeys | Path split, ratio config | 🚫 Out of Scope | P2 |
+| Integrations & webhook nodes | Outbound webhook node, inbound trigger | 📋 Planned | Compat layer is the foundation |
+| Dynamic personalization | Variable interpolation, profile data | 🔨 In Progress | Template variables work; runtime interpolation partial |
+| Journey analytics | Run metrics, drop-off, revenue | ❌ TODO | No analytics yet |
+
+### 13.6 Templates / Studios
+
+| Module | Charles Feature | Migration Status | Notes |
+|---|---|---|---|
+| Provider templates | WhatsApp-approved templates, sync, status | ✅ Built | `templates` table, approval state, components JSONB |
+| Shared replies | Canned responses, team scopes | ❌ TODO | No shared_replies table yet |
+| Template builder | Preview, test send, validation | 📋 Planned | API-only today; no visual builder |
+| Compliance aids | 24h window checks, send eligibility | 🔨 In Progress | `service_window_state` tracked; inbox warnings not wired |
+
+### 13.7 Analytics
+
+| Module | Charles Feature | Migration Status | Notes |
+|---|---|---|---|
+| Analytics overview | Dashboard, summary cards, date filters | ❌ TODO | No analytics surface |
+| Read & click rates | Opens, CTR, click source | ❌ TODO | Status events logged; no aggregation |
+| Revenue attribution | Attributed orders/revenue | ❌ TODO | No order linkage yet |
+| Discount codes | Code tracking and redemption | 🚫 Out of Scope | P2 |
+| Google Analytics | GA event mapping, UTM | 🚫 Out of Scope | P2 |
+| Subscriber stats | Opt-in rate, quality rating trends | 🔨 In Progress | Quality rating on channel; no trend chart |
+| AI analytics | Deflection, takeover rate | 🚫 Out of Scope | P2 |
+
+### 13.8 Integrations
+
+| Module | Charles Feature | Migration Status | Notes |
+|---|---|---|---|
+| CRM integration (Twenty CRM) | Connector config, field mapping, webhook mapping | 🔨 In Progress | Compat endpoints exist; sync jobs not yet built |
+| API & webhooks (outbound) | Signed outbound webhooks, replay | 🔨 In Progress | Inbound complete; outbound signing partial |
+| Import / export | Export jobs, incremental sync | ❌ TODO | Not yet implemented |
+| Service desk integrations | Zendesk/Gorgias bridge | 🚫 Out of Scope | Not critical while we own inbox |
+| Booking integrations | Calendar/booking API connectors | 🚫 Out of Scope | P2 |
+
+### 13.9 AI / Support Surfaces
+
+| Module | Charles Feature | Migration Status | Notes |
+|---|---|---|---|
+| Product recommendation agent | FAQ/product feed, recommendation prompts | 🚫 Out of Scope | P2 |
+| Insights gathering | Zero-party data capture, profile updates | 🚫 Out of Scope | P2 (rules-based acceptable first) |
+| Customer assistance | FAQ automation, escalation | 🚫 Out of Scope | P2 |
+| Appointment booking | Scheduling connector | 🚫 Out of Scope | P2 |
+| Knowledge source | FAQ docs, product feed retrieval | 🚫 Out of Scope | P2 |
+| Agent personality / safeguards | Prompt/personality, safety layers | 🚫 Out of Scope | P2 |
+| Human in the loop | AI-to-human escalation, live monitoring | 📋 Planned | Conversation status supports it; no UI |
+
+### 13.10 Admin / Settings / Governance
+
+| Module | Charles Feature | Migration Status | Notes |
+|---|---|---|---|
+| Channel admin | Phone number config, webhook subscription state | ✅ Built | `channels` table, env-based config |
+| Credentials | API keys, token rotation, health | 🔨 In Progress | `workspace_secret_bindings` migration; UI not complete |
+| Feature flags | Per-tenant flags, kill switches | 🔨 In Progress | `packages/feature-flags` with env-backed defaults; Supabase storage planned |
+| Roles and permissions | RBAC, queue access, tenant scope | ✅ Built | `member_role` enum, RLS policies, `workspace_members` |
+| Runtime diagnostics | Queue depth, webhook rejections, replay tools | ✅ Built | `/internal/runtime`, `/internal/webhooks`, `/internal/webhook-rejections` |
+| Compliance settings | Opt-in/out rules, retention, GDPR fields | 🔨 In Progress | `consent_logs` schema planned; no UI |
+
+### 13.11 Summary Dashboard
+
+| Category | Built | In Progress | Planned | TODO | Out of Scope | Total |
+|---|---|---|---|---|---|---|
+| Platform Core | 4 | 1 | 0 | 1 | 1 | 7 |
+| Inbox / Operator | 0 | 4 | 1 | 1 | 0 | 6 |
+| Audiences | 0 | 1 | 1 | 2 | 1 | 5 |
+| Campaigns | 0 | 1 | 1 | 2 | 2 | 6 |
+| Journeys | 0 | 3 | 3 | 5 | 2 | 13 |
+| Templates / Studios | 1 | 1 | 1 | 1 | 0 | 4 |
+| Analytics | 0 | 1 | 0 | 3 | 3 | 7 |
+| Integrations | 0 | 2 | 0 | 1 | 2 | 5 |
+| AI / Support | 0 | 0 | 1 | 0 | 6 | 7 |
+| Admin / Governance | 2 | 3 | 0 | 0 | 0 | 5 |
+| **TOTAL** | **7** | **17** | **8** | **16** | **17** | **65** |
+
+**P0 completion:** ~60% of P0 items have at least a `Built` or `In Progress` status.
+**Recommended next sprint focus:** Complete in-progress inbox items, opt-out handler, and 24h window enforcement — these are the highest-risk gaps before any operator can do real work.

@@ -2,10 +2,17 @@ import { keys as auth } from "@repo/auth/keys";
 import { keys as core } from "@repo/next-config/keys";
 import { keys as observability } from "@repo/observability/keys";
 import { createEnv } from "@t3-oss/env-nextjs";
+import { z } from "zod";
 
 export const env = createEnv({
 	extends: [auth(), core(), observability()],
-	server: {},
+	server: {
+		WEBHOOK_SIGNATURE_SECRET: z.string().min(1),
+		META_WEBHOOK_VERIFY_TOKEN: z.string().min(1),
+		WHATSAPP_META_ACCESS_TOKEN: z.string().min(1),
+		WHATSAPP_PLATFORM_DATA_MODE: z.enum(["mock", "supabase"]).default("mock"),
+		INTERNAL_API_KEY: z.string().min(1),
+	},
 	client: {},
 	runtimeEnv: {
 		NEXT_PUBLIC_APP_URL:
@@ -16,5 +23,10 @@ export const env = createEnv({
 			process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3002",
 		NEXT_PUBLIC_DOCS_URL:
 			process.env.NEXT_PUBLIC_DOCS_URL ?? "http://localhost:3004",
+		WEBHOOK_SIGNATURE_SECRET: process.env.WEBHOOK_SIGNATURE_SECRET,
+		META_WEBHOOK_VERIFY_TOKEN: process.env.META_WEBHOOK_VERIFY_TOKEN,
+		WHATSAPP_META_ACCESS_TOKEN: process.env.WHATSAPP_META_ACCESS_TOKEN,
+		WHATSAPP_PLATFORM_DATA_MODE: process.env.WHATSAPP_PLATFORM_DATA_MODE,
+		INTERNAL_API_KEY: process.env.INTERNAL_API_KEY,
 	},
 });

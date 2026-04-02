@@ -191,6 +191,18 @@ const appendOutboxJob = (job: Omit<OutboxJob, "id">): OutboxJob => {
 
 const isSupabaseMode = () => keys().WHATSAPP_PLATFORM_DATA_MODE === "supabase";
 
+// Module-level production guard: runs once when this module is first imported.
+// Throws immediately if production traffic could silently use the mock data layer.
+if (
+	process.env.NODE_ENV === "production" &&
+	process.env.WHATSAPP_PLATFORM_DATA_MODE !== "supabase"
+) {
+	throw new Error(
+		'[FATAL] WHATSAPP_PLATFORM_DATA_MODE must be "supabase" in production. ' +
+			"Set this environment variable to opt into the real data layer.",
+	);
+}
+
 const recalculateMockOnboarding = () => {
 	const credentialMap = new Map(
 		settingsOverview.developer.credentials.map((credential) => [
@@ -266,16 +278,22 @@ const recalculateMockOnboarding = () => {
 	};
 };
 
-export const listContacts = async (): Promise<Contact[]> => {
+export const listContacts = async (
+	limit = 50,
+	offset = 0,
+): Promise<Contact[]> => {
 	if (isSupabaseMode()) {
-		return listContactsFromSupabase(createAdminClient());
+		return listContactsFromSupabase(createAdminClient(), limit, offset);
 	}
 
 	return clone(contacts);
 };
-export const listTemplates = async (): Promise<Template[]> =>
+export const listTemplates = async (
+	limit = 50,
+	offset = 0,
+): Promise<Template[]> =>
 	isSupabaseMode()
-		? listTemplatesFromSupabase(createAdminClient())
+		? listTemplatesFromSupabase(createAdminClient(), limit, offset)
 		: (clone(mockTemplates) as Template[]);
 export const listCampaigns = async (): Promise<Campaign[]> =>
 	isSupabaseMode()
@@ -285,9 +303,12 @@ export const listJourneys = async (): Promise<Journey[]> =>
 	isSupabaseMode()
 		? listJourneysFromSupabase(createAdminClient())
 		: (clone(mockJourneys) as Journey[]);
-export const listConversations = async (): Promise<Conversation[]> => {
+export const listConversations = async (
+	limit = 50,
+	offset = 0,
+): Promise<Conversation[]> => {
 	if (isSupabaseMode()) {
-		return listConversationsFromSupabase(createAdminClient());
+		return listConversationsFromSupabase(createAdminClient(), limit, offset);
 	}
 
 	return clone(conversations);
@@ -749,9 +770,15 @@ export const completeOutboxJob = async (
 export const failOutboxJob = async (
 	jobId: string,
 	errorMessage: string,
+	scheduledAt?: string,
 ): Promise<OutboxJob | null> => {
 	if (isSupabaseMode()) {
-		return failOutboxJobInSupabase(createAdminClient(), jobId, errorMessage);
+		return failOutboxJobInSupabase(
+			createAdminClient(),
+			jobId,
+			errorMessage,
+			scheduledAt,
+		);
 	}
 
 	const current = outboxJobs.find((job) => job.id === jobId) ?? null;
