@@ -56,6 +56,14 @@ docs/
 
 `0.0.1` intentionally verifies and ships a narrowed active workspace:
 
+Current hosted alpha contract:
+- `apps/web`: Vercel
+- `apps/app`: Vercel
+- `apps/api`: Vercel
+- `apps/worker`: Railway
+- Supabase: Postgres/Auth/Storage/Realtime
+- `apps/control-plane` remains in the repository, but is not part of the current hosted alpha contract while ingress ownership remains open
+
 - `apps/app`
 - `apps/api`
 - `apps/control-plane`

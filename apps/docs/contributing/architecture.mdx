@@ -13,10 +13,10 @@ Where should a contributor make a change?
 
 - **`apps/app`**: operator UI for inbox, contacts, templates, campaigns, journeys, settings, and runtime views.
 - **`apps/web`**: public-facing site and marketing-adjacent pages.
-- **`apps/api`**: Next.js API surface for compatibility routes, health/readiness, and internal JSON endpoints.
-- **`apps/control-plane`**: dedicated Node runtime for webhook-oriented and queue-oriented control-plane work.
-- **`apps/worker`**: background worker loop for outbox processing and reconciliation.
-- **`apps/docs`**: Mintlify documentation.
+- **`apps/api`**: Next.js API surface for internal endpoints, compatibility routes, and the current hosted alpha ingress on Vercel.
+- **`apps/control-plane`**: dedicated Node runtime for webhook-oriented and queue-oriented control-plane work. It remains in the repository, but is not part of the current hosted alpha contract.
+- **`apps/worker`**: background worker loop for outbox processing and reconciliation, intended for Railway in alpha.
+
 - **`apps/storybook`**: shared component workbench.
 
 ## Shared packages
