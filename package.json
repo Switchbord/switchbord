@@ -28,6 +28,7 @@
 	"scripts": {
 		"build": "turbo build",
 		"build:tracked": "node ./scripts/track-task.mjs build",
+		"database:generate": "pnpm --filter @repo/database generate:types",
 		"dev": "turbo dev",
 		"lint": "biome check .",
 		"docs:lint": "pnpm --filter docs lint",

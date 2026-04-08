@@ -30,6 +30,7 @@
 			"!apps/docs/**/*.json",
 			"!apps/email",
 			"!apps/studio",
+			"!packages/database/types.generated.ts",
 			"!pnpm-lock.yaml"
 		]
 	}
