@@ -6,7 +6,7 @@
 	"scripts": {
 		"dev": "tsx watch src/worker.ts",
 		"build": "tsup --config tsup.config.ts",
-		"start": "node dist/worker.js",
+		"start": "tsx src/worker.ts",
 		"test": "vitest run",
 		"typecheck": "tsc --noEmit"
 	},
