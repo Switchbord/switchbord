@@ -21,6 +21,7 @@ import type {
 	RuntimeStatus,
 	Template,
 } from "@repo/domain";
+import { createClient } from "@supabase/supabase-js";
 import {
 	ActivityIcon,
 	AlertTriangleIcon,
@@ -30,8 +31,7 @@ import {
 	SendIcon,
 	ShieldCheckIcon,
 } from "lucide-react";
-import { createClient } from "@supabase/supabase-js";
-import { useMemo, useState, useCallback, useEffect } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
 // Build a browser-only Supabase client without importing @repo/database,
 // which chains to vault-store.ts → pg (a Node.js-only module that breaks
@@ -125,9 +125,7 @@ export const InboxWorkspace = ({
 					if (!data?.conversation) return;
 					setLocalConversations((current) =>
 						current.map((conv) =>
-							conv.id === conversationId
-								? (data.conversation ?? conv)
-								: conv,
+							conv.id === conversationId ? (data.conversation ?? conv) : conv,
 						),
 					);
 				})
@@ -139,12 +137,16 @@ export const InboxWorkspace = ({
 		const realtimeChannel = supabase
 			.channel(`workspace-messages:${workspaceId}`)
 			// eslint-disable-next-line @typescript-eslint/no-explicit-any
-			.on("postgres_changes" as any, {
-				event: "*",
-				schema: "public",
-				table: "messages",
-				filter: `workspace_id=eq.${workspaceId}`,
-			}, handleMessageChange)
+			.on(
+				"postgres_changes" as any,
+				{
+					event: "*",
+					schema: "public",
+					table: "messages",
+					filter: `workspace_id=eq.${workspaceId}`,
+				},
+				handleMessageChange,
+			)
 			.subscribe();
 
 		return () => {
@@ -386,57 +388,57 @@ export const InboxWorkspace = ({
 						</ScrollArea>
 						<Separator />
 						<CardContent className="space-y-4 py-4">
-					{(selectedConversation.draftError ?? sendError) ? (
-							<div className="rounded-lg border border-destructive/40 bg-destructive/5 px-3 py-2 text-sm text-destructive">
-								{selectedConversation.draftError ?? sendError}
-							</div>
-						) : null}
-						<div className="grid gap-3 md:grid-cols-[1fr_220px]">
-							<Textarea
-								disabled={isSending}
-								onChange={(event) => setDraft(event.target.value)}
-								placeholder="Compose operator reply, note, or template seed..."
-								value={draft}
-							/>
-							<div className="space-y-3">
-								<select
-									className="h-10 w-full rounded-md border bg-background px-3 text-sm"
+							{(selectedConversation.draftError ?? sendError) ? (
+								<div className="rounded-lg border border-destructive/40 bg-destructive/5 px-3 py-2 text-sm text-destructive">
+									{selectedConversation.draftError ?? sendError}
+								</div>
+							) : null}
+							<div className="grid gap-3 md:grid-cols-[1fr_220px]">
+								<Textarea
 									disabled={isSending}
-									onChange={(event) =>
-										setSelectedTemplateId(event.target.value)
-									}
-									value={selectedTemplateId}
-								>
-									<option value="">No template</option>
-									{templates.map((template) => (
-										<option key={template.id} value={template.id}>
-											{template.name} · {template.locale}
-										</option>
-									))}
-								</select>
-								<div className="grid grid-cols-2 gap-2">
-									<Button
-										className="gap-2"
+									onChange={(event) => setDraft(event.target.value)}
+									placeholder="Compose operator reply, note, or template seed..."
+									value={draft}
+								/>
+								<div className="space-y-3">
+									<select
+										className="h-10 w-full rounded-md border bg-background px-3 text-sm"
 										disabled={isSending}
-										onClick={() => void sendDraft("freeform")}
-										type="button"
-										variant="outline"
+										onChange={(event) =>
+											setSelectedTemplateId(event.target.value)
+										}
+										value={selectedTemplateId}
 									>
-										<SendIcon className="size-4" />
-										{isSending ? "Sending…" : "Freeform"}
-									</Button>
-									<Button
-										className="gap-2"
-										disabled={isSending}
-										onClick={() => void sendDraft("template")}
-										type="button"
-									>
-										<ShieldCheckIcon className="size-4" />
-										{isSending ? "Sending…" : "Template"}
-									</Button>
+										<option value="">No template</option>
+										{templates.map((template) => (
+											<option key={template.id} value={template.id}>
+												{template.name} · {template.locale}
+											</option>
+										))}
+									</select>
+									<div className="grid grid-cols-2 gap-2">
+										<Button
+											className="gap-2"
+											disabled={isSending}
+											onClick={() => void sendDraft("freeform")}
+											type="button"
+											variant="outline"
+										>
+											<SendIcon className="size-4" />
+											{isSending ? "Sending…" : "Freeform"}
+										</Button>
+										<Button
+											className="gap-2"
+											disabled={isSending}
+											onClick={() => void sendDraft("template")}
+											type="button"
+										>
+											<ShieldCheckIcon className="size-4" />
+											{isSending ? "Sending…" : "Template"}
+										</Button>
+									</div>
 								</div>
 							</div>
-						</div>
 						</CardContent>
 					</Card>
 				) : null}

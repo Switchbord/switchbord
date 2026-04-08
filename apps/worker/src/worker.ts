@@ -57,7 +57,7 @@ export const runWorkerCycle = async (
 		const maxAttempts = job.maxAttempts ?? 10;
 		if (attemptCount < maxAttempts) {
 			const delayMs = Math.min(
-				30 * 1000 * Math.pow(2, attemptCount - 1),
+				30 * 1000 * 2 ** (attemptCount - 1),
 				30 * 60 * 1000,
 			);
 			const retryAt = new Date(Date.now() + delayMs).toISOString();
