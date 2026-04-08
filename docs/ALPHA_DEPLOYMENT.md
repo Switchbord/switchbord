@@ -79,7 +79,16 @@ These establish the initial committed deploy story for the worker. They should b
 
 ## Important caveat
 
-The worker currently starts correctly through the TypeScript runtime path (`pnpm --filter worker exec tsx src/worker.ts`) but the built production start path still depends on workspace package resolution that is not yet production-safe. That is an active alpha blocker, not a closed problem.
+For alpha, the committed Railway worker path now intentionally runs through the TypeScript runtime entrypoint (`pnpm start` -> `tsx src/worker.ts`) instead of the built `dist/worker.js` artifact.
+
+This is a deliberate alpha trade-off:
+
+- it restores a working long-running worker path more quickly
+- it avoids the current workspace ESM packaging break in the built production start flow
+- it currently relies on the safe subset of database exports that boot cleanly for worker usage
+- it should be treated as an alpha expedient, not the final production packaging model
+
+The longer-term hardening task is to restore a clean built-runtime worker artifact once package export/build boundaries are corrected and the currently deferred campaign/template sync database paths are reintroduced safely.
 
 ## Current fork in the road
 

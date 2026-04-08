@@ -16,21 +16,12 @@ COPY packages/whatsapp/package.json packages/whatsapp/package.json
 COPY packages/typescript-config/package.json packages/typescript-config/package.json
 RUN pnpm install --filter worker... --frozen-lockfile
 
-FROM deps AS build
-COPY . .
-RUN pnpm --filter worker build
-
 FROM base AS runtime
 WORKDIR /app
 ENV NODE_ENV=production
 COPY --from=deps /app/node_modules ./node_modules
 COPY --from=deps /app/package.json ./package.json
 COPY --from=deps /app/pnpm-workspace.yaml ./pnpm-workspace.yaml
-COPY --from=build /app/apps/worker ./apps/worker
-COPY --from=build /app/packages/domain ./packages/domain
-COPY --from=build /app/packages/database ./packages/database
-COPY --from=build /app/packages/observability ./packages/observability
-COPY --from=build /app/packages/whatsapp ./packages/whatsapp
-COPY --from=build /app/packages/typescript-config ./packages/typescript-config
+COPY . .
 WORKDIR /app/apps/worker
 CMD ["pnpm", "start"]

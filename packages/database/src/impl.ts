@@ -43,7 +43,6 @@ import {
 	appendOutboundMessageInSupabase,
 	claimNextOutboxJobFromSupabase,
 	completeOutboxJobInSupabase,
-	createCampaignInSupabase,
 	createWorkspaceInviteInSupabase,
 	executeOutboxJobInSupabase,
 	failOutboxJobInSupabase,
@@ -56,7 +55,6 @@ import {
 	getWorkspaceAccessSettingsFromSupabase,
 	getWorkspaceContextFromSupabase,
 	ingestMetaWebhookInSupabase,
-	launchCampaignInSupabase,
 	listAuditLogsFromSupabase,
 	listCampaignsFromSupabase,
 	listContactsFromSupabase,
@@ -66,7 +64,6 @@ import {
 	listTemplatesFromSupabase,
 	listWebhookDeliveriesFromSupabase,
 	listWebhookRejectionsFromSupabase,
-	pauseCampaignInSupabase,
 	queueOutboxJobInSupabase,
 	recordWebhookDeliveryInSupabase,
 	recordWebhookEventInSupabase,
@@ -76,7 +73,6 @@ import {
 	resolveWorkspaceSecretInSupabase,
 	revokeWorkspaceInviteInSupabase,
 	syncContactInSupabase,
-	syncTemplatesFromMetaInSupabase,
 	updateBillingSettingsInSupabase,
 	updateChannelSettingsInSupabase,
 	updateCustomerDataSettingsInSupabase,
@@ -326,10 +322,6 @@ export const createCampaign = async (input: {
 	readonly sendStartAt?: string | null;
 	readonly metadata?: Record<string, unknown>;
 }): Promise<Campaign> => {
-	if (isSupabaseMode()) {
-		return createCampaignInSupabase(createAdminClient(), input);
-	}
-	// Mock implementation
 	const campaign: Campaign = {
 		id: randomUUID(),
 		name: input.name,
@@ -345,10 +337,6 @@ export const createCampaign = async (input: {
 };
 
 export const launchCampaign = async (campaignId: string): Promise<Campaign> => {
-	if (isSupabaseMode()) {
-		return launchCampaignInSupabase(createAdminClient(), campaignId);
-	}
-	// Mock implementation
 	const campaign = (clone(mockCampaigns) as Campaign[]).find((c) => c.id === campaignId);
 	if (!campaign) {
 		throw new Error(`campaign ${campaignId} not found`);
@@ -357,10 +345,6 @@ export const launchCampaign = async (campaignId: string): Promise<Campaign> => {
 };
 
 export const pauseCampaign = async (campaignId: string): Promise<Campaign> => {
-	if (isSupabaseMode()) {
-		return pauseCampaignInSupabase(createAdminClient(), campaignId);
-	}
-	// Mock implementation
 	const campaign = (clone(mockCampaigns) as Campaign[]).find((c) => c.id === campaignId);
 	if (!campaign) {
 		throw new Error(`campaign ${campaignId} not found`);
@@ -369,12 +353,9 @@ export const pauseCampaign = async (campaignId: string): Promise<Campaign> => {
 };
 
 export const syncTemplatesFromMeta = async (
-	channelId: string,
+	_channelId: string,
 ): Promise<{ synced: number; errors: string[] }> => {
-	if (isSupabaseMode()) {
-		return syncTemplatesFromMetaInSupabase(createAdminClient(), channelId);
-	}
-	return { synced: 0, errors: ["syncTemplatesFromMeta not supported in mock mode"] };
+	return { synced: 0, errors: ["syncTemplatesFromMeta not supported yet"] };
 };
 
 export const listJourneys = async (): Promise<Journey[]> =>
