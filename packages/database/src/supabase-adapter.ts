@@ -16,8 +16,8 @@ import type {
 	Journey,
 	Message,
 	OnboardingStatus,
-	Operator,
 	OperationsSnapshot,
+	Operator,
 	OperatorAccessState,
 	OutboxJob,
 	RuntimeStatus,
@@ -3151,7 +3151,7 @@ export const syncContactInSupabase = async (
 		input.subscriberStatus === "subscribed"
 			? "subscribed"
 			: input.subscriberStatus === "blocked" ||
-				  input.subscriberStatus === "unsubscribed"
+					input.subscriberStatus === "unsubscribed"
 				? "unsubscribed"
 				: "pending";
 

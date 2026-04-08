@@ -94,7 +94,15 @@ export interface MetaTextSendPayload {
 }
 
 export interface TemplateComponentParameter {
-	readonly type: "text" | "currency" | "date_time" | "image" | "document" | "video" | "payload" | "action";
+	readonly type:
+		| "text"
+		| "currency"
+		| "date_time"
+		| "image"
+		| "document"
+		| "video"
+		| "payload"
+		| "action";
 	readonly text?: string;
 	readonly payload?: string;
 	readonly [key: string]: unknown;
@@ -102,7 +110,15 @@ export interface TemplateComponentParameter {
 
 export interface TemplateComponent {
 	readonly type: "header" | "body" | "footer" | "button";
-	readonly sub_type?: "quick_reply" | "url" | "catalog" | "mpm" | "copy_code" | "flow" | "order_details" | "order_status";
+	readonly sub_type?:
+		| "quick_reply"
+		| "url"
+		| "catalog"
+		| "mpm"
+		| "copy_code"
+		| "flow"
+		| "order_details"
+		| "order_status";
 	readonly index?: number;
 	readonly parameters?: readonly TemplateComponentParameter[];
 }

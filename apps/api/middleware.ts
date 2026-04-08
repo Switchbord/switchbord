@@ -25,16 +25,14 @@ export const middleware = (request: NextRequest) => {
 	const authHeader = request.headers.get("authorization");
 	const xApiKey = request.headers.get("x-api-key");
 
-	const bearerToken =
-		authHeader?.startsWith("Bearer ") ? authHeader.slice(7) : null;
+	const bearerToken = authHeader?.startsWith("Bearer ")
+		? authHeader.slice(7)
+		: null;
 
 	const providedKey = bearerToken ?? xApiKey;
 
 	if (!providedKey || providedKey !== apiKey) {
-		return NextResponse.json(
-			{ error: "unauthorized" },
-			{ status: 401 },
-		);
+		return NextResponse.json({ error: "unauthorized" }, { status: 401 });
 	}
 
 	return NextResponse.next();

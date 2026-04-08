@@ -1,5 +1,5 @@
 import { getInboxSummary, listConversations } from "@repo/database";
-import { type NextRequest } from "next/server";
+import type { NextRequest } from "next/server";
 
 export const GET = async (req: NextRequest) => {
 	const { searchParams } = req.nextUrl;

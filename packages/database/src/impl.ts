@@ -337,7 +337,9 @@ export const createCampaign = async (input: {
 };
 
 export const launchCampaign = async (campaignId: string): Promise<Campaign> => {
-	const campaign = (clone(mockCampaigns) as Campaign[]).find((c) => c.id === campaignId);
+	const campaign = (clone(mockCampaigns) as Campaign[]).find(
+		(c) => c.id === campaignId,
+	);
 	if (!campaign) {
 		throw new Error(`campaign ${campaignId} not found`);
 	}
@@ -345,7 +347,9 @@ export const launchCampaign = async (campaignId: string): Promise<Campaign> => {
 };
 
 export const pauseCampaign = async (campaignId: string): Promise<Campaign> => {
-	const campaign = (clone(mockCampaigns) as Campaign[]).find((c) => c.id === campaignId);
+	const campaign = (clone(mockCampaigns) as Campaign[]).find(
+		(c) => c.id === campaignId,
+	);
 	if (!campaign) {
 		throw new Error(`campaign ${campaignId} not found`);
 	}

@@ -397,12 +397,14 @@ const mutate = async ({ label, query, variables, dryRunMessage }) => {
 const main = async () => {
 	const viewerAndTeams = await fetchViewerAndTeams();
 	const preferredTeamKey =
-		typeof backlog?.workspace?.team === "string" && backlog.workspace.team.length > 0
+		typeof backlog?.workspace?.team === "string" &&
+		backlog.workspace.team.length > 0
 			? backlog.workspace.team
 			: "BORD";
 	const team =
-		viewerAndTeams.teams.nodes.find((entry) => entry.key === preferredTeamKey) ??
-		viewerAndTeams.teams.nodes[0];
+		viewerAndTeams.teams.nodes.find(
+			(entry) => entry.key === preferredTeamKey,
+		) ?? viewerAndTeams.teams.nodes[0];
 
 	if (!team) {
 		throw new Error("No Linear team was found for the authenticated user.");
