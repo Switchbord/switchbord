@@ -1,6 +1,6 @@
 ---
 name: gb-linear-execution
-description: Use when working in gb-fu-charles on roadmap organization, issue slicing, milestones, or Linear sync. Keeps planning work anchored to planning/linear and the current GB team in Linear instead of creating parallel planning docs.
+description: Use when working in switchbord on roadmap organization, issue slicing, milestones, or Linear sync. Keeps planning work anchored to planning/linear and the current GB team in Linear instead of creating parallel planning docs.
 ---
 
 # GB Linear Execution

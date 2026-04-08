@@ -1,6 +1,6 @@
 # Architecture
 
-> Repo note: this file describes upstream next-forge defaults. In `gb-fu-charles`, use it for app/package structure and boundary discipline only. Provider choices, package-manager commands, active workspaces, and deployment/runtime ownership are defined by `README.md` and the contributor docs.
+> Repo note: this file describes upstream next-forge defaults. In `switchbord`, use it for app/package structure and boundary discipline only. Provider choices, package-manager commands, active workspaces, and deployment/runtime ownership are defined by `README.md` and the contributor docs.
 
 ## Monorepo Structure
 

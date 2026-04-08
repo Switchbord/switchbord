@@ -1,6 +1,6 @@
-# GB WhatsApp Platform
+# Switchbord
 
-`gb-whatsapp-platform` is a monorepo for an internal-first, open-source-ready replacement for Charles.
+`switchbord` is a monorepo for an internal-first, open-source-ready replacement for Charles.
 
 ## Service overview
 
@@ -126,6 +126,12 @@ The repo is being prepared for public contribution. The working standard is:
 - explicit rollout or rollback notes when runtime behavior changes
 - no undocumented local-only deploy flow
 
+Top-level contributor and trust files now live at the repo root:
+
+- `CONTRIBUTING.md`
+- `SECURITY.md`
+- `CODE_OF_CONDUCT.md`
+
 Contributor-facing docs live in `apps/docs` and start with:
 
 - `contributing`
@@ -148,7 +154,7 @@ pnpm typecheck
 pnpm test
 ```
 
-If you need the worker or control-plane runtimes for dedicated webhook and queue testing, use [apps/worker/.env.example](/home/max/gb/gb-fu-charles/apps/worker/.env.example) and [apps/control-plane/.env.example](/home/max/gb/gb-fu-charles/apps/control-plane/.env.example) as the starting point for those processes.
+If you need the worker or control-plane runtimes for dedicated webhook and queue testing, use `apps/worker/.env.example` and `apps/control-plane/.env.example` as the starting point for those processes.
 
 Start the full workspace:
 
@@ -169,7 +175,7 @@ Minimum Supabase variables for active development:
 - `NEXT_PUBLIC_SUPABASE_URL` for every runtime that creates a Supabase client
 - `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` for browser and request-scoped clients
 - `SUPABASE_SECRET_KEY` for server-only runtimes that need admin access
-- `SUPABASE_DB_URL` for the in-product setup flow and any path that needs direct Postgres access (e.g. Supabase Vault operations); typically `postgresql://postgres:postgres@127.0.0.1:54322/postgres` for local dev
+- `SUPABASE_DB_URL` for the in-product setup flow and any path that needs direct Postgres access (e.g. Supabase Vault operations); typically `postgresql://postgres:***@127.0.0.1:54322/postgres` for local dev
 - `WORKSPACE_BOOTSTRAP_ADMIN_EMAILS` for any non-local environment where the first privileged operator should not rely on invite-only provisioning
 - `WHATSAPP_PLATFORM_DATA_MODE=supabase` only when you want to leave the mock store and hit Supabase-backed data paths
 
@@ -199,10 +205,11 @@ This repo follows the same operational posture as `gb-travio-webhooks`, adapted 
 - pull requests are the delivery unit
 - semver tags gate intentional releases
 - docs lint runs alongside code lint
-- Vercel is the intended deploy path for frontend surfaces
-- Railway is the intended deploy path for long-running API/worker runtimes
+- Vercel is the intended deploy path for `apps/web`, `apps/app`, and `apps/api` in the current alpha posture
+- Railway is the intended deploy path for `apps/worker`
 - Supabase changes must remain in-repo and migration-driven
 - build identity should be visible through `/health`, `/ready`, and runtime/admin pages
+- `docs/ALPHA_DEPLOYMENT.md` is the current hosted deployment reference for alpha
 
 ## Build versioning
 

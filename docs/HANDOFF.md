@@ -1,8 +1,8 @@
-# Handoff: GB WhatsApp Platform (gb-fu-charles)
+# Handoff: GB WhatsApp Platform (switchbord)
 
 ## 1. What This Is
 
-Internal Charles replacement. gb-fu-charles is the WhatsApp control plane for GB — it owns
+Internal Charles replacement. switchbord is the WhatsApp control plane for GB — it owns
 inbound/outbound message flow, the operator inbox, message templates, contacts, campaigns, and
 journeys.
 
@@ -180,7 +180,7 @@ but the setup is correct.
 
 ## 4. Integration Strategy (The Why of This Document)
 
-The question that prompted this handoff document: should we continue investing in gb-fu-charles,
+The question that prompted this handoff document: should we continue investing in switchbord,
 or should we rebuild the WhatsApp layer inside gb-switchboard (the parallel project using Clerk
 + Neon + Hono)?
 
@@ -356,7 +356,7 @@ All vars grouped by their source of truth.
     Meta phone number ID for the default channel.
 
   DEFAULT_CHANNEL_PHONE_E164
-    E.164 phone number for the default channel (e.g. "+15550000000").
+    E.164 phone number for the default channel (e.g. "+155****0000").
 
   DEFAULT_CHANNEL_DISPLAY_NAME
     Display name for the default channel. Default: "Default WhatsApp Number"

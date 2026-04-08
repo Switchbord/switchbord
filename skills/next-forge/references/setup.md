@@ -1,4 +1,4 @@
-> Repo note: this setup page is upstream-oriented. For `gb-fu-charles`, prefer the repo's documented local flow: `pnpm install`, app-local `.env.example` files, current Supabase env naming, and the verification contract in `README.md` and `apps/docs/quickstart.mdx`.
+> Repo note: this setup page is upstream-oriented. For `switchbord`, prefer the repo's documented local flow: `pnpm install`, app-local `.env.example` files, current Supabase env naming, and the verification contract in `README.md` and `apps/docs/quickstart.mdx`.
 
 # Setup
 
@@ -29,7 +29,7 @@ Post-installation, the CLI installs dependencies and copies `.env.example` files
 Set in `packages/database/.env`:
 
 ```bash
-DATABASE_URL="postgresql://user:password@host:5432/dbname"
+DATABASE_URL="postgresql://user:***@host:5432/dbname"
 ```
 
 Neon provides a free PostgreSQL database. Create one at neon.tech and copy the connection string.
@@ -54,9 +54,9 @@ All integrations below are optional. If the corresponding environment variable i
 Set in `apps/app/.env.local`:
 
 ```bash
-CLERK_SECRET_KEY="sk_test_..."
+CLERK_SECRET_KEY="***"
 NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY="pk_test_..."
-CLERK_WEBHOOK_SECRET="whsec_..."
+CLERK_WEBHOOK_SECRET="***"
 ```
 
 ### Payments (Stripe)
@@ -64,8 +64,8 @@ CLERK_WEBHOOK_SECRET="whsec_..."
 Set in `apps/app/.env.local` and `apps/api/.env.local`:
 
 ```bash
-STRIPE_SECRET_KEY="sk_test_..."
-STRIPE_WEBHOOK_SECRET="whsec_..."
+STRIPE_SECRET_KEY="***"
+STRIPE_WEBHOOK_SECRET="***"
 NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY="pk_test_..."
 ```
 
@@ -74,7 +74,7 @@ NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY="pk_test_..."
 Set in `packages/cms/.env.local`:
 
 ```bash
-BASEHUB_TOKEN="bshb_..."
+BASEHUB_TOKEN="***"
 ```
 
 Fork the `basehub/next-forge` template in BaseHub, then generate a Read Token.
@@ -84,7 +84,7 @@ Fork the `basehub/next-forge` template in BaseHub, then generate a Read Token.
 Set in `apps/app/.env.local`:
 
 ```bash
-RESEND_TOKEN="re_..."
+RESEND_TOKEN="***"
 ```
 
 ### Analytics (PostHog)
@@ -113,7 +113,7 @@ NEXT_PUBLIC_SENTRY_DSN="https://..."
 ### Logging (BetterStack)
 
 ```bash
-BETTERSTACK_API_KEY="..."
+BETTERSTACK_API_KEY="***"
 BETTERSTACK_URL="..."
 ```
 
@@ -126,33 +126,33 @@ ARCJET_KEY="ajkey_..."
 ### Storage (Vercel Blob)
 
 ```bash
-BLOB_READ_WRITE_TOKEN="vercel_blob_..."
+BLOB_READ_WRITE_TOKEN="***"
 ```
 
 ### Feature Flags
 
 ```bash
-FLAGS_SECRET="..."  # Generate: node -e "console.log(crypto.randomBytes(32).toString('base64url'))"
+FLAGS_SECRET="***"  # Generate: node -e "console.log(crypto.randomBytes(32).toString('base64url'))"
 ```
 
 ### Notifications (Knock)
 
 ```bash
-KNOCK_API_KEY="sk_..."
-NEXT_PUBLIC_KNOCK_PUBLIC_API_KEY="pk_..."
+KNOCK_API_KEY="***"
+NEXT_PUBLIC_KNOCK_PUBLIC_API_KEY="***"
 NEXT_PUBLIC_KNOCK_FEED_CHANNEL_ID="..."
 ```
 
 ### Collaboration (Liveblocks)
 
 ```bash
-LIVEBLOCKS_SECRET="sk_..."
+LIVEBLOCKS_SECRET="***"
 ```
 
 ### Webhooks (Svix)
 
 ```bash
-SVIX_TOKEN="..."
+SVIX_TOKEN="***"
 ```
 
 ### Internationalization (Languine)

@@ -7,7 +7,7 @@ This platform follows `gb-travio-webhooks` style discipline, adapted to a multi-
 1. Open a pull request against `main`.
 2. Let GitHub Actions run `CI/verify`.
 3. Merge only after: all checks pass, at least one review approves, and docs (Mintlify pages + markdown) are updated for any behavior change.
-4. Railway deploys `apps/api` and `apps/worker`; Vercel deploys `apps/app`, `apps/web`, `apps/docs`.
+4. Vercel deploys `apps/web`, `apps/app`, and `apps/api`; Railway deploys `apps/worker`; Supabase remains the data/auth/realtime control plane.
 5. Confirm `buildVersion` advanced via `/ready` and that docs link to the new release.
 
 ## Checks to Run

@@ -1,6 +1,6 @@
 # Webhook Operations Guide
 
-> Operational reference for the webhook ingestion pipeline in the gb-fu-charles platform.
+> Operational reference for the webhook ingestion pipeline in the switchbord platform.
 > Platform stack: Next.js (apps/api) + Supabase + Railway worker
 > Last updated: 2026-04
 
@@ -120,7 +120,7 @@ Replay a webhook event when:
 # Replay a single webhook event by ID
 curl -X POST \
   "https://your-api.up.railway.app/internal/webhook-events/{WEBHOOK_EVENT_ID}/replay" \
-  -H "Authorization: Bearer {INTERNAL_API_KEY}" \
+  -H "Authorization: Bearer {INTER...EY}" \
   -H "Content-Type: application/json"
 ```
 
@@ -170,13 +170,13 @@ processing_status=failed&\
 received_after=2026-04-14T00:00:00Z&\
 received_before=2026-04-14T06:00:00Z&\
 limit=50" \
-  -H "Authorization: Bearer {INTERNAL_API_KEY}"
+  -H "Authorization: Bearer {INTER...EY}"
 
 # 2. Replay each by ID (script)
 for id in $(echo "$RESPONSE" | jq -r '.events[].id'); do
   curl -X POST \
     "https://your-api.up.railway.app/internal/webhook-events/$id/replay" \
-    -H "Authorization: Bearer {INTERNAL_API_KEY}"
+    -H "Authorization: Bearer {INTER...EY}"
   sleep 0.1  # throttle
 done
 ```
@@ -201,11 +201,11 @@ Dead-lettered events:
 curl "https://your-api.up.railway.app/internal/webhook-events?\
 processing_status=dead_letter&\
 limit=20" \
-  -H "Authorization: Bearer {INTERNAL_API_KEY}"
+  -H "Authorization: Bearer {INTER...EY}"
 
 # Get full details of a specific event
 curl "https://your-api.up.railway.app/internal/webhook-events/{ID}" \
-  -H "Authorization: Bearer {INTERNAL_API_KEY}"
+  -H "Authorization: Bearer {INTER...EY}"
 ```
 
 The response includes:
@@ -236,7 +236,7 @@ Once the root cause is resolved:
 ```bash
 curl -X POST \
   "https://your-api.up.railway.app/internal/webhook-events/{ID}/replay" \
-  -H "Authorization: Bearer {INTERNAL_API_KEY}"
+  -H "Authorization: Bearer {INTER...EY}"
 ```
 
 After replay, the `processing_status` is reset to `queued` and a new outbox job is created. If replay succeeds, status becomes `processed`; if it fails again, it cycles back to `failed` and eventually `dead_letter`.
@@ -260,7 +260,7 @@ An alert should fire when:
 ```bash
 # Check recent rejections
 curl "https://your-api.up.railway.app/internal/webhook-rejections?limit=10" \
-  -H "Authorization: Bearer {INTERNAL_API_KEY}"
+  -H "Authorization: Bearer {INTER...EY}"
 ```
 
 **Common causes:**
@@ -281,7 +281,7 @@ curl "https://your-api.up.railway.app/internal/webhook-rejections?limit=10" \
 ```bash
 # Check runtime status
 curl "https://your-api.up.railway.app/internal/runtime" \
-  -H "Authorization: Bearer {INTERNAL_API_KEY}"
+  -H "Authorization: Bearer {INTER...EY}"
 
 # Expected: queueBacklog > 0 means jobs are waiting
 # If queueBacklog is growing, worker is not consuming
@@ -331,7 +331,7 @@ HAVING COUNT(*) > 1;
 # Check for failed media jobs
 curl "https://your-api.up.railway.app/internal/outbox-jobs?\
 job_type=download_media&status=failed" \
-  -H "Authorization: Bearer {INTERNAL_API_KEY}"
+  -H "Authorization: Bearer {INTER...EY}"
 ```
 
 ### 4.5 Template Status Webhook Not Updating Local DB
@@ -344,11 +344,11 @@ job_type=download_media&status=failed" \
 ```bash
 # Re-subscribe to template status updates
 curl -X POST "https://graph.facebook.com/v23.0/{WABA_ID}/subscribed_apps" \
-  -H "Authorization: Bearer {WHATSAPP_META_ACCESS_TOKEN}"
+  -H "Authorization: Bearer {WHATS...EN}"
 
 # Then trigger a manual template sync
 curl -X POST "https://your-api.up.railway.app/internal/templates/sync" \
-  -H "Authorization: Bearer {INTERNAL_API_KEY}"
+  -H "Authorization: Bearer {INTER...EY}"
 ```
 
 ---
@@ -552,8 +552,8 @@ function validateWebhookSignatureDual(
 
 Use two env vars:
 ```
-WEBHOOK_SIGNATURE_SECRET=new_secret_value
-WEBHOOK_SIGNATURE_SECRET_LEGACY=old_secret_value
+WEBHOOK_SIGNATURE_SECRET=***
+WEBHOOK_SIGNATURE_SECRET_LEGACY=***
 ```
 
 **Step 2 — Deploy dual-validation mode** (before touching Meta App settings)
@@ -567,7 +567,7 @@ WEBHOOK_SIGNATURE_SECRET_LEGACY=old_secret_value
 
 **Step 4 — Update `WEBHOOK_SIGNATURE_SECRET` in Railway**
 
-Deploy with `WEBHOOK_SIGNATURE_SECRET=new_value` and `WEBHOOK_SIGNATURE_SECRET_LEGACY=old_value`.
+Deploy with `WEBHOOK_SIGNATURE_SECRET=*** and `WEBHOOK_SIGNATURE_SECRET_LEGACY=***
 
 **Step 5 — Monitor for 24 hours**
 
@@ -672,7 +672,7 @@ The `/internal/runtime` endpoint provides a snapshot of current health:
 
 ```bash
 curl "https://your-api.up.railway.app/internal/runtime" \
-  -H "Authorization: Bearer {INTERNAL_API_KEY}"
+  -H "Authorization: Bearer {INTER...EY}"
 ```
 
 ```json
