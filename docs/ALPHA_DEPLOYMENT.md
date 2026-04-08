@@ -14,6 +14,8 @@ Current alpha assumption:
 
 This is the currently chosen alpha posture even though longer-term ingress ownership is still an open architecture decision.
 
+`apps/control-plane` remains in the repository for local development and future architectural work, but it is not part of the current hosted alpha contract.
+
 ## Why the worker is separate
 
 `apps/worker` is a long-running polling/background process.

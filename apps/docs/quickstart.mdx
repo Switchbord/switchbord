@@ -82,6 +82,8 @@ pnpm dev
 - Meta webhook ingress: `http://localhost:3002/webhooks/meta`
 - Control-plane health: `http://localhost:4000/health`
 
+For the current hosted alpha posture, treat `apps/api` as the hosted ingress surface. `apps/control-plane` is still available locally for development and architectural exploration, but it is not part of the current hosted alpha contract.
+
 ## Working assumptions
 
 - feature flags default to `on`
