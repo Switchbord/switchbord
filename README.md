@@ -187,6 +187,13 @@ Minimum Supabase variables for active development:
 - `WORKSPACE_BOOTSTRAP_ADMIN_EMAILS` for any non-local environment where the first privileged operator should not rely on invite-only provisioning
 - `WHATSAPP_PLATFORM_DATA_MODE=supabase` only when you want to leave the mock store and hit Supabase-backed data paths
 
+Database type generation lives in `packages/database`:
+
+- start local Supabase and apply migrations with `supabase db reset --local --workdir ../..` from `packages/database`, or run the equivalent command from the repo root with the repo path as the workdir
+- regenerate schema types with `pnpm database:generate` or `pnpm --filter @repo/database generate:types`
+- committed generated output lives at `packages/database/types.generated.ts`
+- `packages/database/types.ts` stays the stable import boundary for `@repo/database/types`
+
 Minimum Meta variables for a real webhook and send loop:
 
 - `WHATSAPP_META_ACCESS_TOKEN` for worker-side message dispatch
@@ -282,7 +289,7 @@ The root `docs/` directory is reserved for longer-lived technical/reference mate
 
 Persistence follows a package-owned boundary:
 
-- `packages/database` owns the data plane
+- `packages/database` owns the data plane and committed generated schema types
 - `packages/auth` owns Supabase auth/session helpers
 - `supabase/migrations` remains the migration source of truth
 

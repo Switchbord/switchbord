@@ -3,6 +3,13 @@
 	"compilerOptions": {
 		"baseUrl": "."
 	},
-	"include": ["index.ts", "src/index.ts", "src/impl.ts", "keys.ts", "types.ts"],
+	"include": [
+		"index.ts",
+		"src/index.ts",
+		"src/impl.ts",
+		"keys.ts",
+		"types.ts",
+		"types.generated.ts"
+	],
 	"exclude": ["node_modules", "prisma", "prisma.config.ts"]
 }

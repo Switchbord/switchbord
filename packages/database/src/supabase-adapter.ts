@@ -27,6 +27,7 @@ import type {
 	WebhookDelivery,
 	WorkspaceAccessSettings,
 	WorkspaceContext,
+	WorkspaceInviteStatus,
 	WorkspaceInviteSummary,
 	WorkspaceMemberRole,
 	WorkspaceMemberSummary,
@@ -956,7 +957,7 @@ const mapWorkspaceInviteRow = (
 	id: row.id,
 	email: row.email,
 	role: row.role,
-	status: row.status,
+	status: row.status as WorkspaceInviteStatus,
 	createdAt: row.created_at,
 	expiresAt: row.expires_at ?? undefined,
 });
