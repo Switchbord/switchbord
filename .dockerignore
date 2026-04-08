@@ -1,0 +1,14 @@
+node_modules
+.pnpm-store
+.git
+.gitignore
+.next
+.turbo
+coverage
+logs
+.env
+.env.*
+apps/*/.env
+apps/*/.env.*
+dist
+storybook-static

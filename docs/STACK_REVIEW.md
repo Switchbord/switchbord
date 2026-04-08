@@ -1,4 +1,4 @@
-# Stack Review: gb-fu-charles
+# Stack Review: switchbord
 
 Audience: senior developer inheriting this codebase. This document is opinionated. Each
 section states the current choice, gives an honest evaluation, and delivers a verdict:
@@ -117,7 +117,7 @@ sub-100ms responses at scale), Fastify would need to be replaced.
 
 The alternative to watch: Hono. Hono is multi-runtime (Node, Bun, Cloudflare Workers,
 Deno), TypeScript-first, and has an RPC client (hono/client) that enables type-safe internal
-HTTP calls between services. If gb-fu-charles ever adds service-to-service communication or
+HTTP calls between services. If switchbord ever adds service-to-service communication or
 needs runtime portability, Hono is the migration target. The API surface is close enough to
 Fastify that migration is not a rewrite — it is a port.
 

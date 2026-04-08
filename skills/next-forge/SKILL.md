@@ -7,7 +7,7 @@ description: Expert assistance for next-forge and next-forge-derived monorepos. 
 
 next-forge is a production-grade Turborepo template for building Next.js SaaS applications. It provides a monorepo structure with multiple apps, shared packages, and integrations for authentication, database, payments, email, CMS, analytics, observability, security, and more.
 
-When working in a next-forge-derived repository, do not assume the entire template surface is active. Read the repo's active workspace contract first. In `gb-fu-charles`, load `references/gb-repo-fit.md` before giving structural guidance.
+When working in a next-forge-derived repository, do not assume the entire template surface is active. Read the repo's active workspace contract first. In `switchbord`, load `references/gb-repo-fit.md` before giving structural guidance.
 
 ## Quick Start
 
@@ -17,7 +17,7 @@ Initialize a new project:
 npx next-forge@latest init
 ```
 
-The CLI prompts for a project name and package manager. Use the repository's configured package manager after installation. In `gb-fu-charles`, that is `pnpm`.
+The CLI prompts for a project name and package manager. Use the repository's configured package manager after installation. In `switchbord`, that is `pnpm`.
 
 After installation:
 
@@ -98,7 +98,7 @@ Default standards:
 - prefer the root maintenance commands already provided by the repo such as `pnpm boundaries`, `pnpm bump-deps`, and `pnpm bump-ui`
 - prefer `pnpm build:tracked <target>` and `pnpm typecheck:tracked <target>` for long-running Storybook, Next.js, and validation work so progress is logged under `logs/tracked/`
 
-If the repository is `gb-fu-charles`, also follow these rules:
+If the repository is `switchbord`, also follow these rules:
 
 - do not activate dormant scaffold apps or packages unless the task explicitly expands the active workspace contract
 - do not revert the repo to generic next-forge providers when the repo has already replaced them with Supabase, Railway, or other domain-specific runtime choices
@@ -130,9 +130,9 @@ pnpm --filter web dev        # Marketing site (port 3001)
 
 After changing `packages/database/prisma/schema.prisma`:
 
-Use the migration command exposed by the current repository. In upstream next-forge that may be a Prisma-based migrate script; in `gb-fu-charles`, follow the repo-specific Supabase flow instead of assuming Prisma.
+Use the migration command exposed by the current repository. In upstream next-forge that may be a Prisma-based migrate script; in `switchbord`, follow the repo-specific Supabase flow instead of assuming Prisma.
 
-For `gb-fu-charles`, also apply these persistence rules:
+For `switchbord`, also apply these persistence rules:
 
 - schema and migration work may live physically under `supabase/`, but the owning boundary is still `@repo/database`
 - keep mock and Supabase adapters explicit rather than expanding a single monolithic implementation file
@@ -173,7 +173,7 @@ pnpm bump-ui                 # refresh shadcn/ui design-system components
 
 Use these only in dedicated maintenance work, not inside unrelated feature branches.
 
-For `gb-fu-charles`, follow the maintenance pass with:
+For `switchbord`, follow the maintenance pass with:
 
 ```bash
 pnpm install
@@ -218,4 +218,4 @@ For detailed setup and customization instructions, see:
 - `references/packages.md` — Detailed documentation for every package
 - `references/customization.md` — Swapping providers, extending features, deployment configuration
 - `references/architecture.md` — Full monorepo structure, Turborepo pipeline, scripts
-- `references/gb-repo-fit.md` — How to apply next-forge conventions inside `gb-fu-charles`
+- `references/gb-repo-fit.md` — How to apply next-forge conventions inside `switchbord`

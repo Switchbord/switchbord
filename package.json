@@ -1,16 +1,16 @@
 {
-	"name": "gb-fu-charles",
+	"name": "switchbord",
 	"version": "0.0.1",
 	"private": true,
 	"description": "An internal and open-source WhatsApp operations platform intended as a Charles replacement.",
 	"license": "MIT",
-	"homepage": "https://github.com/GBVAI/gb-fu-charles",
+	"homepage": "https://github.com/GBVAI/switchbord",
 	"bugs": {
-		"url": "https://github.com/GBVAI/gb-fu-charles/issues"
+		"url": "https://github.com/GBVAI/switchbord/issues"
 	},
 	"repository": {
 		"type": "git",
-		"url": "https://github.com/GBVAI/gb-fu-charles.git"
+		"url": "https://github.com/GBVAI/switchbord.git"
 	},
 	"keywords": [
 		"whatsapp",

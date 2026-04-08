@@ -58,14 +58,15 @@ If the variable is omitted, the repo stays in `mock` mode by default.
 
 ## Deployment split
 
-- Vercel frontends should receive `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`
+- Vercel-hosted `apps/web`, `apps/app`, and `apps/api` should receive the public Supabase variables they need for their runtime path
 - server runtimes such as `apps/api`, `apps/worker`, and `apps/control-plane` also need `SUPABASE_SECRET_KEY`
-- `apps/worker` needs `WHATSAPP_META_ACCESS_TOKEN` for real provider dispatch
-- `apps/api` and `apps/control-plane` need `WEBHOOK_SIGNATURE_SECRET` for signed webhook ingestion
+- `apps/worker` on Railway needs `WHATSAPP_META_ACCESS_TOKEN` for real provider dispatch
+- `apps/api` on Vercel needs `WEBHOOK_SIGNATURE_SECRET` for signed webhook ingestion in the current alpha posture
 - only server runtimes should receive `SUPABASE_DB_URL`
 - the operator app server needs `SUPABASE_DB_URL` if you want `/setup` and `Settings -> Provider` to store or rotate workspace-managed secrets
 - the operator app server also needs `WORKSPACE_BOOTSTRAP_ADMIN_EMAILS` if you want the first privileged operator path to be explicit instead of invite-only
 - if a first authenticated operator reaches `/pending-access` with zero workspace members, recover by setting `WORKSPACE_BOOTSTRAP_ADMIN_EMAILS`, temporarily enabling `WORKSPACE_ALLOW_FIRST_CLAIM=true`, or manually provisioning the `workspace_members` row; deleting the auth user is not required
+- `apps/control-plane` remains in the repo but is not part of the current hosted alpha contract unless the ingress decision changes
 
 ## Read next
 

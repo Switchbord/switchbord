@@ -1,4 +1,4 @@
-# GB WhatsApp Platform
+# Switchbord
 
 ## Project summary
 

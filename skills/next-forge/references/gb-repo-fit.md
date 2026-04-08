@@ -1,6 +1,6 @@
 # GB Repo Fit
 
-Use this reference when applying next-forge conventions inside `gb-fu-charles`.
+Use this reference when applying next-forge conventions inside `switchbord`.
 
 ## What to preserve from next-forge
 

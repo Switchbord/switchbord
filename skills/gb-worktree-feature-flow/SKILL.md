@@ -39,7 +39,7 @@ pnpm worktree:new fix/runtime-versioning --base main
 
 ## next-forge Boundary Split
 
-When choosing worktree scope in `gb-fu-charles`, split by app or package boundary first.
+When choosing worktree scope in `switchbord`, split by app or package boundary first.
 
 Preferred split:
 

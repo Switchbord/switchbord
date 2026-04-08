@@ -1,6 +1,6 @@
 {
   "$schema": "https://mintlify.com/schema.json",
-  "name": "GB WhatsApp Ops",
+  "name": "Switchbord",
   "logo": {
     "dark": "/logo/dark.svg",
     "light": "/logo/light.svg"
@@ -18,7 +18,7 @@
   "topbarLinks": [
     {
       "name": "Repository",
-      "url": "https://github.com/GBVAI/gb-fu-charles"
+      "url": "https://github.com/GBVAI/switchbord"
     }
   ],
   "topbarCtaButton": {
@@ -89,6 +89,6 @@
     }
   ],
   "footerSocials": {
-    "github": "https://github.com/GBVAI/gb-fu-charles"
+    "github": "https://github.com/GBVAI/switchbord"
   }
 }

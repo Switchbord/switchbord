@@ -130,8 +130,8 @@ export const mockTemplates: readonly Template[] = [
 
 export const mockWorkspaceContext: WorkspaceContext = {
 	id: "workspace-default",
-	slug: "gb-whatsapp-platform",
-	name: "GB WhatsApp Platform",
+	slug: "switchbord",
+	name: "Switchbord",
 	locale: "en-GB",
 	timezone: "Europe/Rome",
 };

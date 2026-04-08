@@ -1,6 +1,6 @@
 # Persistence Migration Plan
 
-This document defines how `gb-fu-charles` should align its persistence layer with `next-forge`'s package-boundary philosophy without regressing to a generic Prisma-first template.
+This document defines how `switchbord` should align its persistence layer with `next-forge`'s package-boundary philosophy without regressing to a generic Prisma-first template.
 
 ## 1. Upstream posture to preserve
 

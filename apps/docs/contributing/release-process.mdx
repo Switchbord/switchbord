@@ -11,8 +11,8 @@ This page describes the current repository release flow, not the ideal future-st
 
 - Pull requests are the unit of delivery.
 - GitHub Actions is the source of truth for repository checks.
-- Frontend surfaces are intended for Vercel deployment.
-- background and control-plane runtimes are intended for Railway-style deployment.
+- `apps/web`, `apps/app`, and `apps/api` are intended for Vercel deployment in the current alpha posture.
+- `apps/worker` is intended for Railway-style deployment.
 - Semver tags are used for deliberate releases.
 - Runtime `buildVersion` is distinct from semver release version.
 
