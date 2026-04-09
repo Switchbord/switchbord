@@ -61,7 +61,11 @@ export const AppShell = async ({
 		});
 
 		if (access.status !== "active") {
-			redirect("/pending-access" as Route);
+			const reason =
+				access.provisioningMode === "invite_only" && !access.role
+					? "no-bootstrap"
+					: "pending";
+			redirect(`/pending-access?reason=${reason}` as Route);
 		}
 	}
 

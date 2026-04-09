@@ -1192,6 +1192,15 @@ const canBootstrapEmail = (email: string, memberCount: number) => {
 		return true;
 	}
 
+	// BORD-74: If no members exist and no bootstrap emails configured, allow
+	// the first authenticated user to claim the workspace regardless of
+	// WORKSPACE_ALLOW_FIRST_CLAIM. This prevents the deadlock where the default
+	// config (invite_only + no allowlist + zero members) makes the workspace
+	// permanently inaccessible.
+	if (memberCount === 0 && bootstrapEmails.length === 0) {
+		return true;
+	}
+
 	return (
 		bootstrapEmails.length === 0 &&
 		resolveProvisioningMode() === "first_claim" &&
@@ -1265,6 +1274,11 @@ export const resolveOperatorAccessInSupabase = async (
 
 		if (canBootstrapEmail(normalizedEmail, memberCount)) {
 			const role = memberCount === 0 ? ("owner" as const) : ("admin" as const);
+			const isEmptyWorkspaceClaim =
+				memberCount === 0 &&
+				splitEmailList(process.env.WORKSPACE_BOOTSTRAP_ADMIN_EMAILS).length ===
+					0 &&
+				resolveProvisioningMode() !== "first_claim";
 
 			await upsertWorkspaceMembership(admin, {
 				workspaceId: workspace.id,
@@ -1278,7 +1292,9 @@ export const resolveOperatorAccessInSupabase = async (
 				action: "workspace.member.provisioned",
 				entityType: "workspace_member",
 				entityId: input.userId,
-				summary: `Provisioned ${normalizedEmail} as ${role} during workspace bootstrap.`,
+				summary: isEmptyWorkspaceClaim
+					? `Auto-claimed empty workspace: provisioned ${normalizedEmail} as ${role} (BORD-74 bootstrap fallback).`
+					: `Provisioned ${normalizedEmail} as ${role} during workspace bootstrap.`,
 			});
 
 			return {
