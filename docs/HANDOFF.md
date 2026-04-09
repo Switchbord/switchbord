@@ -269,8 +269,9 @@ Follow these steps in order on day 1:
    - packages/database/.env: NEXT_PUBLIC_SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY,
      WHATSAPP_PLATFORM_DATA_MODE=supabase
    - apps/control-plane/.env.local: WEBHOOK_SIGNATURE_SECRET, SUPABASE_URL, SUPABASE_KEY
-   - apps/api/.env.local: WEBHOOK_SIGNATURE_SECRET, META_WEBHOOK_VERIFY_TOKEN,
-     WHATSAPP_META_ACCESS_TOKEN, WHATSAPP_PLATFORM_DATA_MODE, INTERNAL_API_KEY,
+   - apps/api/.env.local: WHATSAPP_PLATFORM_DATA_MODE, INTERNAL_API_KEY,
+     (WEBHOOK_SIGNATURE_SECRET, META_WEBHOOK_VERIFY_TOKEN, WHATSAPP_META_ACCESS_TOKEN
+     are optional here — workspace-managed via Vault is preferred),
      NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY
    - apps/app/.env.local: NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY
    apps/control-plane/src/load-env.ts loads from ../.env.local, ../.env, and
@@ -296,7 +297,8 @@ Follow these steps in order on day 1:
 7. Register the Meta webhook
    In Meta for Developers, configure the webhook URL to point at:
    https://<your-control-plane-host>/webhooks/meta
-   Use META_WEBHOOK_VERIFY_TOKEN as the verify token. Meta will send a GET request to
+   Use the meta-verify-token value from workspace secrets (or the META_WEBHOOK_VERIFY_TOKEN
+   env var fallback) as the verify token. Meta will send a GET request to
    verify the endpoint before activating it. The control-plane also supports GET /webhooks/meta
    for this verification challenge.
 
@@ -339,7 +341,8 @@ All vars grouped by their source of truth.
 
   WHATSAPP_META_ACCESS_TOKEN
     Meta system user access token. Used by packages/database and packages/whatsapp for
-    outbound API calls.
+    outbound API calls. Optional as env var — workspace-managed via Vault is preferred.
+    Set through Settings → Provider → Provider secrets in the operator UI.
 
   WHATSAPP_META_API_VERSION
     Meta Graph API version string (e.g. "v18.0"). Optional, uses a default if not set.
@@ -366,7 +369,8 @@ All vars grouped by their source of truth.
 
   WEBHOOK_SIGNATURE_SECRET
     HMAC-SHA256 signing secret for verifying Meta webhook signatures (x-hub-signature-256).
-    Must be at least 16 characters. Required.
+    Must be at least 16 characters. Required for control-plane; optional for apps/api
+    where workspace-managed via Vault is preferred.
 
   FEATURE_FLAGS
     Comma-separated feature flag names. Optional, defaults to empty string.
@@ -382,7 +386,8 @@ All vars grouped by their source of truth.
 **apps/api (apps/api/env.ts)**
 
   META_WEBHOOK_VERIFY_TOKEN
-    Token used to verify Meta webhook GET challenge requests.
+    Token used to verify Meta webhook GET challenge requests. Optional as env var —
+    workspace-managed via Vault is preferred.
 
   INTERNAL_API_KEY
     API key required on requests to internal endpoints.

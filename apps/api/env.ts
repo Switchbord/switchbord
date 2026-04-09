@@ -7,9 +7,9 @@ import { z } from "zod";
 export const env = createEnv({
 	extends: [auth(), core(), observability()],
 	server: {
-		WEBHOOK_SIGNATURE_SECRET: z.string().min(1),
-		META_WEBHOOK_VERIFY_TOKEN: z.string().min(1),
-		WHATSAPP_META_ACCESS_TOKEN: z.string().min(1),
+		WEBHOOK_SIGNATURE_SECRET: z.string().optional(),
+		META_WEBHOOK_VERIFY_TOKEN: z.string().optional(),
+		WHATSAPP_META_ACCESS_TOKEN: z.string().optional(),
 		WHATSAPP_PLATFORM_DATA_MODE: z.enum(["mock", "supabase"]).default("mock"),
 		INTERNAL_API_KEY: z.string().min(1),
 	},

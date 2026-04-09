@@ -15,6 +15,7 @@
 			"**/*",
 			"!**/node_modules",
 			"!**/.next",
+			"!**/.vercel",
 			"!**/.turbo",
 			"!**/dist",
 			"!**/storybook-static",

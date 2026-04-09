@@ -85,7 +85,7 @@ Temporary tokens expire after 24 hours. Production systems require a System User
    - `business_management`
 7. Set expiration to **Never** (or 60/90 days for rotation policy).
 8. Copy the token — it will not be shown again.
-9. Store it in the platform as `WHATSAPP_META_ACCESS_TOKEN`.
+9. Store it in the platform via **Settings → Provider → Provider secrets** in the workspace UI (stored in Supabase Vault). The `WHATSAPP_META_ACCESS_TOKEN` environment variable is supported as a fallback.
 
 > **Security:** System User tokens are server-side secrets only. Never embed them in frontend code or expose them in client responses.
 
@@ -574,7 +574,7 @@ No body required. The app associated with the access token is subscribed.
 1. Go to your Meta App → **WhatsApp → Configuration**.
 2. Set **Callback URL** to your public endpoint, e.g.:
    `https://api.yourplatform.com/webhooks/meta`
-3. Set **Verify Token** to the value of `META_WEBHOOK_VERIFY_TOKEN` in your env.
+3. Set **Verify Token** to the value configured in **Settings → Provider → Provider secrets** (or the `META_WEBHOOK_VERIFY_TOKEN` env var fallback).
 4. Click **Verify and Save** — Meta will immediately send a `GET` challenge.
 5. Subscribe to the **messages** field.
 

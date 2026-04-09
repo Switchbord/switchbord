@@ -466,11 +466,11 @@ Configura queste variabili in **Railway** (per `apps/api` e `apps/worker`) e **V
 
 | Variabile | Dove | Descrizione |
 |---|---|---|
-| `WHATSAPP_META_ACCESS_TOKEN` | Railway | System User token generato in §1.4 di [META_WHATSAPP_CLOUD_API.md](./META_WHATSAPP_CLOUD_API.md) |
+| `WHATSAPP_META_ACCESS_TOKEN` | Railway | _(opzionale — preferire gestione workspace via Vault)_ System User token generato in §1.4 di [META_WHATSAPP_CLOUD_API.md](./META_WHATSAPP_CLOUD_API.md) |
 | `WHATSAPP_META_API_VERSION` | Railway | `v23.0` |
 | `WHATSAPP_PLATFORM_DATA_MODE` | Railway | `supabase` (non `mock`) |
-| `META_WEBHOOK_VERIFY_TOKEN` | Railway | Token generato in Step 5 |
-| `WEBHOOK_SIGNATURE_SECRET` | Railway | Secret per validare firme HMAC dei webhook Meta |
+| `META_WEBHOOK_VERIFY_TOKEN` | Railway | _(opzionale — preferire gestione workspace via Vault)_ Token generato in Step 5 |
+| `WEBHOOK_SIGNATURE_SECRET` | Railway | _(opzionale — preferire gestione workspace via Vault)_ Secret per validare firme HMAC dei webhook Meta |
 | `SUPABASE_DB_URL` | Railway | URL diretto al database Supabase (dalla dashboard Supabase) |
 | `SUPABASE_SECRET_KEY` | Railway | Supabase service role key |
 | `INTERNAL_API_KEY` | Railway | Token per chiamate interne tra `apps/api` e `apps/worker` |

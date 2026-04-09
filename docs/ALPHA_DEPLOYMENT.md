@@ -32,7 +32,7 @@ At minimum, the Railway worker must receive:
 - `SUPABASE_SECRET_KEY`
 - `SUPABASE_DB_URL` when direct Postgres/Vault-backed flows are required
 - `WHATSAPP_PLATFORM_DATA_MODE=supabase`
-- `WHATSAPP_META_ACCESS_TOKEN`
+- `WHATSAPP_META_ACCESS_TOKEN` _(optional — workspace-managed via Vault preferred)_
 - `WHATSAPP_META_API_VERSION` if overriding the default
 
 ## Required Vercel environment
@@ -62,10 +62,10 @@ At minimum, the Railway worker must receive:
 - `SUPABASE_SECRET_KEY`
 - `SUPABASE_DB_URL` where required
 - `WHATSAPP_PLATFORM_DATA_MODE`
-- `WHATSAPP_META_ACCESS_TOKEN` where API routes need provider access
+- `WHATSAPP_META_ACCESS_TOKEN` _(optional — workspace-managed via Vault preferred)_
 - `WHATSAPP_META_API_VERSION`
-- `WEBHOOK_SIGNATURE_SECRET`
-- `META_WEBHOOK_VERIFY_TOKEN`
+- `WEBHOOK_SIGNATURE_SECRET` _(optional — workspace-managed via Vault preferred)_
+- `META_WEBHOOK_VERIFY_TOKEN` _(optional — workspace-managed via Vault preferred)_
 - `INTERNAL_API_KEY`
 
 ## Railway worker config in repo

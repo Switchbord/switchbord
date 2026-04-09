@@ -853,8 +853,10 @@ export const SettingsAdmin = ({
 								<CardHeader>
 									<CardTitle>Credential inventory</CardTitle>
 									<CardDescription>
-										Platform bootstrap credentials remain environment-managed,
-										while provider secrets move to the dedicated Provider tab.
+										Provider secrets (Meta access token, webhook signing secret,
+										verify token) are workspace-managed through the Provider
+										tab. Platform bootstrap credentials use environment
+										variables.
 									</CardDescription>
 								</CardHeader>
 								<CardContent className="grid gap-3 md:grid-cols-2">
