@@ -136,9 +136,8 @@ export const InboxWorkspace = ({
 
 		const realtimeChannel = supabase
 			.channel(`workspace-messages:${workspaceId}`)
-			// eslint-disable-next-line @typescript-eslint/no-explicit-any
 			.on(
-				"postgres_changes" as any,
+				"postgres_changes",
 				{
 					event: "*",
 					schema: "public",

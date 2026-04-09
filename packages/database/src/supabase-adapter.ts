@@ -11,7 +11,6 @@ import type {
 	CredentialValidationStatus,
 	CustomerDataSettings,
 	DeveloperEndpoint,
-	DeveloperSettings,
 	IntegrationInstall,
 	Journey,
 	Message,
@@ -47,7 +46,7 @@ import {
 	resolveSupabasePublicKey,
 	resolveSupabaseServerKey,
 } from "../keys";
-import type { Json, RecordWebhookEventInput, Row } from "../types";
+import type { Database, Json, RecordWebhookEventInput, Row } from "../types";
 import {
 	listWorkspaceSecretBindings,
 	readWorkspaceSecret,
@@ -790,7 +789,7 @@ const expectData = <T>(
 };
 
 const countRows = async (
-	admin: SupabaseClient<any>,
+	admin: SupabaseClient<Database>,
 	table:
 		| "campaigns"
 		| "contacts"
@@ -799,6 +798,7 @@ const countRows = async (
 		| "audit_logs"
 		| "templates"
 		| "conversations",
+	// biome-ignore lint/suspicious/noExplicitAny: generic query builder callback across multiple table types
 	builder: (query: any) => any,
 ) => {
 	const query = builder(
@@ -816,7 +816,7 @@ const countRows = async (
 	return count ?? 0;
 };
 
-const readSingleWorkspace = async (admin: SupabaseClient<any>) => {
+const readSingleWorkspace = async (admin: SupabaseClient<Database>) => {
 	const env = keys();
 	const upsert = await admin
 		.from("workspaces")
@@ -834,7 +834,7 @@ const readSingleWorkspace = async (admin: SupabaseClient<any>) => {
 };
 
 const readWorkspaceMembership = async (
-	admin: SupabaseClient<any>,
+	admin: SupabaseClient<Database>,
 	input: {
 		readonly workspaceId: string;
 		readonly userId: string;
@@ -855,7 +855,7 @@ const readWorkspaceMembership = async (
 };
 
 const resolveUserEmailById = async (
-	admin: SupabaseClient<any>,
+	admin: SupabaseClient<Database>,
 	userId: string,
 ): Promise<string> => {
 	const response = await admin.auth.admin.getUserById(userId);
@@ -868,7 +868,7 @@ const resolveUserEmailById = async (
 };
 
 const upsertWorkspaceMembership = async (
-	admin: SupabaseClient<any>,
+	admin: SupabaseClient<Database>,
 	input: {
 		readonly workspaceId: string;
 		readonly userId: string;
@@ -910,7 +910,7 @@ const upsertWorkspaceMembership = async (
 };
 
 const listWorkspaceMembersInSupabase = async (
-	admin: SupabaseClient<any>,
+	admin: SupabaseClient<Database>,
 	workspaceId: string,
 ): Promise<readonly WorkspaceMemberSummary[]> => {
 	const result = await admin
@@ -933,7 +933,7 @@ const listWorkspaceMembersInSupabase = async (
 };
 
 const countWorkspaceMembersInSupabase = async (
-	admin: SupabaseClient<any>,
+	admin: SupabaseClient<Database>,
 	workspaceId: string,
 ) => {
 	const result = await admin
@@ -963,7 +963,7 @@ const mapWorkspaceInviteRow = (
 });
 
 const listWorkspaceInvitesInSupabase = async (
-	admin: SupabaseClient<any>,
+	admin: SupabaseClient<Database>,
 	workspaceId: string,
 ): Promise<readonly WorkspaceInviteSummary[]> => {
 	const result = await admin
@@ -977,7 +977,7 @@ const listWorkspaceInvitesInSupabase = async (
 };
 
 export const getWorkspaceAccessSettingsFromSupabase = async (
-	admin: SupabaseClient<any>,
+	admin: SupabaseClient<Database>,
 ): Promise<WorkspaceAccessSettings> => {
 	const workspace = await readSingleWorkspace(admin);
 	const [members, invites] = await Promise.all([
@@ -993,7 +993,7 @@ export const getWorkspaceAccessSettingsFromSupabase = async (
 };
 
 export const createWorkspaceInviteInSupabase = async (
-	admin: SupabaseClient<any>,
+	admin: SupabaseClient<Database>,
 	input: {
 		readonly actorUserId: string;
 		readonly email: string;
@@ -1074,7 +1074,7 @@ export const createWorkspaceInviteInSupabase = async (
 };
 
 export const revokeWorkspaceInviteInSupabase = async (
-	admin: SupabaseClient<any>,
+	admin: SupabaseClient<Database>,
 	input: {
 		readonly actorUserId: string;
 		readonly inviteId: string;
@@ -1109,7 +1109,7 @@ export const revokeWorkspaceInviteInSupabase = async (
 };
 
 const acceptMatchingInviteInSupabase = async (
-	admin: SupabaseClient<any>,
+	admin: SupabaseClient<Database>,
 	input: {
 		readonly workspaceId: string;
 		readonly userId: string;
@@ -1200,7 +1200,7 @@ const canBootstrapEmail = (email: string, memberCount: number) => {
 };
 
 export const resolveOperatorAccessInSupabase = async (
-	admin: SupabaseClient<any>,
+	admin: SupabaseClient<Database>,
 	input: {
 		readonly userId: string;
 		readonly email?: string | null;
@@ -1305,7 +1305,7 @@ export const resolveOperatorAccessInSupabase = async (
 };
 
 const readPrimaryChannel = async (
-	admin: SupabaseClient<any>,
+	admin: SupabaseClient<Database>,
 	workspaceId: string,
 ): Promise<ChannelSettingsSummary> => {
 	const channelId = await ensureDefaultChannel(admin, workspaceId);
@@ -1321,7 +1321,7 @@ const readPrimaryChannel = async (
 
 	return {
 		id: channel.id,
-		provider: channel.provider,
+		provider: channel.provider as "meta_whatsapp_cloud",
 		displayName: channel.display_name ?? "Unnamed channel",
 		phoneNumberE164: channel.phone_number_e164,
 		qualityRating: channel.quality_rating ?? undefined,
@@ -1331,7 +1331,7 @@ const readPrimaryChannel = async (
 };
 
 export const getWorkspaceContextFromSupabase = async (
-	admin: SupabaseClient<any>,
+	admin: SupabaseClient<Database>,
 ): Promise<WorkspaceContext> => {
 	const workspace = await readSingleWorkspace(admin);
 
@@ -1345,7 +1345,7 @@ export const getWorkspaceContextFromSupabase = async (
 };
 
 export const getSettingsOverviewFromSupabase = async (
-	admin: SupabaseClient<any>,
+	admin: SupabaseClient<Database>,
 ): Promise<SettingsOverview> => {
 	const workspace = await readSingleWorkspace(admin);
 	const workspaceContext: WorkspaceContext = {
@@ -1378,7 +1378,7 @@ export const getSettingsOverviewFromSupabase = async (
 };
 
 const ensureDefaultChannel = async (
-	admin: SupabaseClient<any>,
+	admin: SupabaseClient<Database>,
 	workspaceId: string,
 ) => {
 	const env = keys();
@@ -1404,14 +1404,14 @@ const ensureDefaultChannel = async (
 };
 
 const resolveWorkspaceContext = async (
-	admin: SupabaseClient<any>,
+	admin: SupabaseClient<Database>,
 	input?: {
 		readonly workspaceId?: string;
 		readonly channelId?: string;
 	},
 ) => {
 	if (input?.workspaceId && input?.channelId) {
-		return input;
+		return { workspaceId: input.workspaceId, channelId: input.channelId };
 	}
 
 	const workspace = await readSingleWorkspace(admin);
@@ -1425,7 +1425,7 @@ const resolveWorkspaceContext = async (
 };
 
 export const updateWorkspaceProfileInSupabase = async (
-	admin: SupabaseClient<any>,
+	admin: SupabaseClient<Database>,
 	input: {
 		readonly name: string;
 		readonly locale: string;
@@ -1450,7 +1450,7 @@ export const updateWorkspaceProfileInSupabase = async (
 };
 
 export const updateChannelSettingsInSupabase = async (
-	admin: SupabaseClient<any>,
+	admin: SupabaseClient<Database>,
 	input: {
 		readonly displayName: string;
 		readonly isActive: boolean;
@@ -1474,7 +1474,7 @@ export const updateChannelSettingsInSupabase = async (
 };
 
 export const updateCustomerDataSettingsInSupabase = async (
-	admin: SupabaseClient<any>,
+	admin: SupabaseClient<Database>,
 	input: CustomerDataSettings,
 ): Promise<SettingsOverview> => {
 	const workspace = await readSingleWorkspace(admin);
@@ -1495,7 +1495,7 @@ export const updateCustomerDataSettingsInSupabase = async (
 };
 
 export const updateBillingSettingsInSupabase = async (
-	admin: SupabaseClient<any>,
+	admin: SupabaseClient<Database>,
 	input: BillingSettings,
 ): Promise<SettingsOverview> => {
 	const workspace = await readSingleWorkspace(admin);
@@ -1516,7 +1516,7 @@ export const updateBillingSettingsInSupabase = async (
 };
 
 export const updateDeveloperIntegrationsInSupabase = async (
-	admin: SupabaseClient<any>,
+	admin: SupabaseClient<Database>,
 	input: readonly IntegrationInstall[],
 ): Promise<SettingsOverview> => {
 	const workspace = await readSingleWorkspace(admin);
@@ -1537,7 +1537,7 @@ export const updateDeveloperIntegrationsInSupabase = async (
 };
 
 export const upsertWorkspaceSecretsInSupabase = async (
-	admin: SupabaseClient<any>,
+	admin: SupabaseClient<Database>,
 	input: {
 		readonly actorUserId?: string;
 		readonly secrets: ReadonlyArray<{
@@ -1561,7 +1561,7 @@ export const upsertWorkspaceSecretsInSupabase = async (
 };
 
 const readPrimaryChannelIdentifiers = async (
-	admin: SupabaseClient<any>,
+	admin: SupabaseClient<Database>,
 	workspaceId: string,
 ) => {
 	const channelId = await ensureDefaultChannel(admin, workspaceId);
@@ -1576,7 +1576,7 @@ const readPrimaryChannelIdentifiers = async (
 };
 
 export const validateWorkspaceSecretsInSupabase = async (
-	admin: SupabaseClient<any>,
+	admin: SupabaseClient<Database>,
 ): Promise<SettingsOverview> => {
 	const workspace = await readSingleWorkspace(admin);
 	const [channel, metaAccessToken] = await Promise.all([
@@ -1663,7 +1663,7 @@ export const validateWorkspaceSecretsInSupabase = async (
 };
 
 export const resolveWorkspaceSecretInSupabase = async (
-	admin: SupabaseClient<any>,
+	admin: SupabaseClient<Database>,
 	input: {
 		readonly fallbackValue?: string;
 		readonly kind: WorkspaceSecretKind;
@@ -1679,7 +1679,7 @@ export const resolveWorkspaceSecretInSupabase = async (
 };
 
 const fetchContactTags = async (
-	admin: SupabaseClient<any>,
+	admin: SupabaseClient<Database>,
 	contactIds: readonly string[],
 ) => {
 	if (contactIds.length === 0) {
@@ -1722,7 +1722,7 @@ const fetchContactTags = async (
 };
 
 const fetchContactsByIds = async (
-	admin: SupabaseClient<any>,
+	admin: SupabaseClient<Database>,
 	contactIds: readonly string[],
 ) => {
 	if (contactIds.length === 0) {
@@ -1791,7 +1791,7 @@ const buildQuickActions = (
 };
 
 const fetchTemplatesForWorkspace = async (
-	admin: SupabaseClient<any>,
+	admin: SupabaseClient<Database>,
 	workspaceId: string,
 	limit?: number,
 	offset?: number,
@@ -1824,7 +1824,7 @@ const fetchTemplatesForWorkspace = async (
 };
 
 export const listContactsFromSupabase = async (
-	admin: SupabaseClient<any>,
+	admin: SupabaseClient<Database>,
 	limit = 50,
 	offset = 0,
 ): Promise<Contact[]> => {
@@ -1852,7 +1852,7 @@ export const listContactsFromSupabase = async (
 };
 
 export const listTemplatesFromSupabase = async (
-	admin: SupabaseClient<any>,
+	admin: SupabaseClient<Database>,
 	limit = 50,
 	offset = 0,
 ): Promise<Template[]> => {
@@ -1862,7 +1862,7 @@ export const listTemplatesFromSupabase = async (
 };
 
 export const listCampaignsFromSupabase = async (
-	admin: SupabaseClient<any>,
+	admin: SupabaseClient<Database>,
 ): Promise<Campaign[]> => {
 	const { workspaceId } = await resolveWorkspaceContext(admin);
 	const campaignsResult = await admin
@@ -1970,7 +1970,7 @@ export const listCampaignsFromSupabase = async (
 };
 
 export const listJourneysFromSupabase = async (
-	admin: SupabaseClient<any>,
+	admin: SupabaseClient<Database>,
 ): Promise<Journey[]> => {
 	const { workspaceId } = await resolveWorkspaceContext(admin);
 	const journeysResult = await admin
@@ -1995,7 +1995,7 @@ export const listJourneysFromSupabase = async (
 };
 
 export const listConversationsFromSupabase = async (
-	admin: SupabaseClient<any>,
+	admin: SupabaseClient<Database>,
 	limit = 50,
 	offset = 0,
 ): Promise<Conversation[]> => {
@@ -2117,7 +2117,7 @@ export const listConversationsFromSupabase = async (
 };
 
 export const getRuntimeStatusFromSupabase = async (
-	admin: SupabaseClient<any>,
+	admin: SupabaseClient<Database>,
 	buildVersion: string,
 	environment: RuntimeStatus["environment"],
 ): Promise<RuntimeStatus> => {
@@ -2154,7 +2154,7 @@ export const getRuntimeStatusFromSupabase = async (
 };
 
 export const listWebhookDeliveriesFromSupabase = async (
-	admin: SupabaseClient<any>,
+	admin: SupabaseClient<Database>,
 	limit = 25,
 ): Promise<WebhookDelivery[]> => {
 	const { workspaceId } = await resolveWorkspaceContext(admin);
@@ -2169,7 +2169,7 @@ export const listWebhookDeliveriesFromSupabase = async (
 };
 
 export const listWebhookRejectionsFromSupabase = async (
-	admin: SupabaseClient<any>,
+	admin: SupabaseClient<Database>,
 ): Promise<WebhookDelivery[]> => {
 	const { workspaceId } = await resolveWorkspaceContext(admin);
 	const result = await admin
@@ -2183,7 +2183,7 @@ export const listWebhookRejectionsFromSupabase = async (
 };
 
 export const listOutboxJobsFromSupabase = async (
-	admin: SupabaseClient<any>,
+	admin: SupabaseClient<Database>,
 	limit = 25,
 ): Promise<OutboxJob[]> => {
 	const { workspaceId } = await resolveWorkspaceContext(admin);
@@ -2198,7 +2198,7 @@ export const listOutboxJobsFromSupabase = async (
 };
 
 export const claimNextOutboxJobFromSupabase = async (
-	admin: SupabaseClient<any>,
+	admin: SupabaseClient<Database>,
 ): Promise<OutboxJob | null> => {
 	const { workspaceId } = await resolveWorkspaceContext(admin);
 
@@ -2222,7 +2222,7 @@ export const claimNextOutboxJobFromSupabase = async (
 };
 
 export const completeOutboxJobInSupabase = async (
-	admin: SupabaseClient<any>,
+	admin: SupabaseClient<Database>,
 	jobId: string,
 ): Promise<OutboxJob | null> => {
 	const result = await admin
@@ -2244,7 +2244,7 @@ export const completeOutboxJobInSupabase = async (
 };
 
 export const failOutboxJobInSupabase = async (
-	admin: SupabaseClient<any>,
+	admin: SupabaseClient<Database>,
 	jobId: string,
 	errorMessage: string,
 	scheduledAt?: string,
@@ -2275,7 +2275,7 @@ export const failOutboxJobInSupabase = async (
 };
 
 export const listAuditLogsFromSupabase = async (
-	admin: SupabaseClient<any>,
+	admin: SupabaseClient<Database>,
 	limit = 25,
 ): Promise<AuditLogEntry[]> => {
 	const { workspaceId } = await resolveWorkspaceContext(admin);
@@ -2290,7 +2290,7 @@ export const listAuditLogsFromSupabase = async (
 };
 
 export const getOperationsSnapshotFromSupabase = async (
-	admin: SupabaseClient<any>,
+	admin: SupabaseClient<Database>,
 ): Promise<OperationsSnapshot> => {
 	const { workspaceId } = await resolveWorkspaceContext(admin);
 	const last24Hours = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
@@ -2335,7 +2335,7 @@ export const getOperationsSnapshotFromSupabase = async (
 };
 
 export const getConversationByIdFromSupabase = async (
-	admin: SupabaseClient<any>,
+	admin: SupabaseClient<Database>,
 	conversationId: string,
 ): Promise<Conversation | null> => {
 	// Direct single-row lookup - avoids the full-table scan that
@@ -2409,7 +2409,7 @@ export const getConversationByIdFromSupabase = async (
 };
 
 export const getInboxSummaryFromSupabase = async (
-	admin: SupabaseClient<any>,
+	admin: SupabaseClient<Database>,
 ): Promise<{
 	totalConversations: number;
 	openConversations: number;
@@ -2453,7 +2453,7 @@ export const getInboxSummaryFromSupabase = async (
 };
 
 const insertAuditLog = async (
-	admin: SupabaseClient<any>,
+	admin: SupabaseClient<Database>,
 	entry: {
 		workspaceId?: string;
 		actorType: AuditLogEntry["actorType"];
@@ -2483,7 +2483,7 @@ const insertAuditLog = async (
 };
 
 export const queueOutboxJobInSupabase = async (
-	admin: SupabaseClient<any>,
+	admin: SupabaseClient<Database>,
 	input: {
 		readonly jobType: string;
 		readonly priority?: number;
@@ -2524,7 +2524,7 @@ export const queueOutboxJobInSupabase = async (
 };
 
 export const appendOutboundMessageInSupabase = async (
-	admin: SupabaseClient<any>,
+	admin: SupabaseClient<Database>,
 	conversationId: string,
 	input: {
 		readonly body: string;
@@ -2675,7 +2675,7 @@ const resolveServiceWindowState = (
 };
 
 const ensureChannelForSignal = async (
-	admin: SupabaseClient<any>,
+	admin: SupabaseClient<Database>,
 	workspaceId: string,
 	input: {
 		readonly phoneNumberId?: string;
@@ -2714,7 +2714,7 @@ const ensureChannelForSignal = async (
 };
 
 const upsertInboundContact = async (
-	admin: SupabaseClient<any>,
+	admin: SupabaseClient<Database>,
 	workspaceId: string,
 	input: {
 		readonly waId: string;
@@ -2787,7 +2787,7 @@ const upsertInboundContact = async (
 };
 
 const findOrCreateConversation = async (
-	admin: SupabaseClient<any>,
+	admin: SupabaseClient<Database>,
 	input: {
 		readonly workspaceId: string;
 		readonly channelId: string;
@@ -2863,7 +2863,7 @@ const findOrCreateConversation = async (
 };
 
 const insertMessageEvent = async (
-	admin: SupabaseClient<any>,
+	admin: SupabaseClient<Database>,
 	input: {
 		readonly workspaceId: string;
 		readonly messageId: string;
@@ -2906,7 +2906,7 @@ const isOptOutMessage = (body: string): boolean => {
 };
 
 const upsertInboundMessage = async (
-	admin: SupabaseClient<any>,
+	admin: SupabaseClient<Database>,
 	input: {
 		readonly workspaceId: string;
 		readonly conversationId: string;
@@ -2989,7 +2989,7 @@ const upsertInboundMessage = async (
 };
 
 const applyProviderStatusUpdate = async (
-	admin: SupabaseClient<any>,
+	admin: SupabaseClient<Database>,
 	workspaceId: string,
 	input: {
 		readonly providerMessageId: string;
@@ -3076,7 +3076,7 @@ const applyProviderStatusUpdate = async (
 };
 
 const markWebhookEventProcessing = async (
-	admin: SupabaseClient<any>,
+	admin: SupabaseClient<Database>,
 	webhookEventId: string,
 	input: {
 		readonly status: Row<"webhook_events">["processing_status"];
@@ -3099,7 +3099,7 @@ const markWebhookEventProcessing = async (
 };
 
 export const syncContactInSupabase = async (
-	admin: SupabaseClient<any>,
+	admin: SupabaseClient<Database>,
 	input: {
 		readonly externalReferenceId?: string;
 		readonly phoneNumber: string;
@@ -3148,7 +3148,7 @@ export const syncContactInSupabase = async (
 		existing = byPhone.data;
 	}
 
-	const subscriberStatus =
+	const subscriberStatus: "pending" | "subscribed" | "unsubscribed" =
 		input.subscriberStatus === "subscribed"
 			? "subscribed"
 			: input.subscriberStatus === "blocked" ||
@@ -3214,7 +3214,7 @@ export const syncContactInSupabase = async (
 };
 
 const findExistingWebhookEvent = async (
-	admin: SupabaseClient<any>,
+	admin: SupabaseClient<Database>,
 	input: RecordWebhookEventInput,
 ): Promise<Row<"webhook_events"> | null> => {
 	if (input.deliveryId) {
@@ -3256,7 +3256,7 @@ const findExistingWebhookEvent = async (
 };
 
 export const recordWebhookDeliveryInSupabase = async (
-	admin: SupabaseClient<any>,
+	admin: SupabaseClient<Database>,
 	input: {
 		readonly source?: string;
 		readonly direction?: WebhookDelivery["direction"];
@@ -3287,7 +3287,7 @@ export const recordWebhookDeliveryInSupabase = async (
 };
 
 const recordWebhookEventRowInSupabase = async (
-	admin: SupabaseClient<any>,
+	admin: SupabaseClient<Database>,
 	input: RecordWebhookEventInput,
 ): Promise<Row<"webhook_events">> => {
 	const existing = await findExistingWebhookEvent(admin, input);
@@ -3338,7 +3338,7 @@ const recordWebhookEventRowInSupabase = async (
 };
 
 export const recordWebhookEventInSupabase = async (
-	admin: SupabaseClient<any>,
+	admin: SupabaseClient<Database>,
 	input: RecordWebhookEventInput,
 ): Promise<{
 	readonly id: string;
@@ -3360,7 +3360,7 @@ export const recordWebhookEventInSupabase = async (
 };
 
 export const getWebhookEventByIdFromSupabase = async (
-	admin: SupabaseClient<any>,
+	admin: SupabaseClient<Database>,
 	webhookId: string,
 ): Promise<WebhookDelivery | null> => {
 	const result = await admin
@@ -3377,7 +3377,7 @@ export const getWebhookEventByIdFromSupabase = async (
 };
 
 const processStoredWebhookEventInSupabase = async (
-	admin: SupabaseClient<any>,
+	admin: SupabaseClient<Database>,
 	webhookEventId: string,
 ) => {
 	const eventResult = await admin
@@ -3543,7 +3543,7 @@ const processStoredWebhookEventInSupabase = async (
 };
 
 const failMessageDispatchInSupabase = async (
-	admin: SupabaseClient<any>,
+	admin: SupabaseClient<Database>,
 	job: Row<"outbox_jobs">,
 	reason: string,
 ) => {
@@ -3603,7 +3603,7 @@ const mergeMessagePayload = (
 });
 
 const loadMessageDispatchContext = async (
-	admin: SupabaseClient<any>,
+	admin: SupabaseClient<Database>,
 	job: Row<"outbox_jobs">,
 ) => {
 	const payload = extractPayloadRecord(job.payload);
@@ -3695,7 +3695,7 @@ const loadMessageDispatchContext = async (
 };
 
 const dispatchMessageViaMetaInSupabase = async (
-	admin: SupabaseClient<any>,
+	admin: SupabaseClient<Database>,
 	job: Row<"outbox_jobs">,
 ) => {
 	const env = keys();
@@ -3858,7 +3858,7 @@ const dispatchMessageViaMetaInSupabase = async (
 };
 
 export const executeOutboxJobInSupabase = async (
-	admin: SupabaseClient<any>,
+	admin: SupabaseClient<Database>,
 	jobId: string,
 ): Promise<{
 	readonly jobType: string;
@@ -3994,7 +3994,7 @@ export const executeOutboxJobInSupabase = async (
 };
 
 export const ingestMetaWebhookInSupabase = async (
-	admin: SupabaseClient<any>,
+	admin: SupabaseClient<Database>,
 	input: RecordWebhookEventInput,
 ): Promise<{
 	readonly accepted: boolean;
@@ -4022,7 +4022,7 @@ export const ingestMetaWebhookInSupabase = async (
 };
 
 export const replayWebhookDeliveryInSupabase = async (
-	admin: SupabaseClient<any>,
+	admin: SupabaseClient<Database>,
 	webhookDeliveryId: string,
 ): Promise<{
 	readonly delivery: WebhookDelivery;
@@ -4084,7 +4084,7 @@ export const replayWebhookDeliveryInSupabase = async (
 };
 
 export const replayWebhookEventInSupabase = async (
-	admin: SupabaseClient<any>,
+	admin: SupabaseClient<Database>,
 	webhookId: string,
 ): Promise<{
 	readonly replayedFromId: string;

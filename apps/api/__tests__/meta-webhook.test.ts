@@ -59,10 +59,13 @@ test("rejects invalid webhook signatures when a secret is configured", async () 
 		}),
 	);
 
-	expect(response.status).toBe(401);
+	// Meta requires HTTP 200 for all webhook POSTs; non-200 triggers exponential retries.
+	// Invalid signatures are recorded and surfaced via the response body, not status code.
+	expect(response.status).toBe(200);
 	expect(await response.json()).toMatchObject({
 		accepted: false,
 		reason: "invalid_signature",
+		signatureValid: false,
 	});
 });
 
