@@ -12,7 +12,7 @@ Current alpha assumption:
 - `apps/worker`: Railway
 - Postgres/Auth/Storage/Realtime: Supabase
 
-This is the currently chosen alpha posture even though longer-term ingress ownership is still an open architecture decision.
+This is the canonical deployment posture. `apps/api` is the decided ingress owner for webhook reception and all HTTP surfaces.
 
 `apps/control-plane` remains in the repository for local development and future architectural work, but it is not part of the current hosted alpha contract.
 
@@ -90,8 +90,8 @@ This is a deliberate alpha trade-off:
 
 The longer-term hardening task is to restore a clean built-runtime worker artifact once package export/build boundaries are corrected and the currently deferred campaign/template sync database paths are reintroduced safely.
 
-## Current fork in the road
+## Ingress ownership decision
 
-The chosen alpha posture keeps `apps/api` on Vercel.
+**Decided:** `apps/api` is the canonical ingress owner for webhook reception and all provider-facing HTTP surfaces. It runs on Vercel.
 
-However, there is still an open decision about whether long-term webhook ingress should remain in `apps/api` or move behind `apps/control-plane`. When that decision is forced, update this doc, `docs/PLATFORM_ARCHITECTURE.md`, and the Linear alpha project together.
+`apps/control-plane` remains in the repository for future multi-tenant or hosted control-plane use cases, but it is not the active ingress surface and is not part of the current deployment contract.

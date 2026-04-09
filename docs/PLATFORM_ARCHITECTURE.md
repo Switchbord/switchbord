@@ -17,7 +17,7 @@ We treat Meta as the messaging infrastructure and build the orchestration layer 
 | `apps/web` | Public marketing, opt-in flows, QR landing pages | Vercel |
 | `apps/app` | Operator inbox, campaigns, journeys, diagnostics | Vercel |
 | `apps/docs` | Internal Mintlify documentation | Vercel |
-| `apps/api` | Provider-facing ingress, compatibility endpoints, media helpers | Vercel (current alpha posture) |
+| `apps/api` | Canonical provider-facing ingress, webhook reception, compatibility endpoints, media helpers | Vercel |
 | `apps/worker` | Outbound dispatch, retries, scheduled journeys, campaign scheduler | Railway |
 | Supabase | Postgres, Auth, Storage, Realtime, RLS, and planned operational flag storage | Supabase |
 
@@ -63,7 +63,7 @@ We treat Meta as the messaging infrastructure and build the orchestration layer 
 ## Deployment Notes
 
 - `apps/web`, `apps/app`, `apps/docs`: Vercel with preview deployments per branch.
-- `apps/api`: Vercel in the current alpha posture.
+- `apps/api`: Vercel — canonical ingress owner for all webhook and provider-facing HTTP surfaces.
 - `apps/worker`: Railway (or equivalent) with staged environments, container builds, and restart-on-failure behavior.
 - Main branch deployment policy: only after the current required GitHub checks pass; migration validation and automated secret scanning remain hardening work until enabled in the live workflow set.
 - Runtime build identity should be exposed via `buildVersion` in `/ready`; semver releases remain tag-driven.

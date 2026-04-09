@@ -227,11 +227,11 @@ reference auth.uid(). That is a significant migration. Recommendation: do not mi
 systems here. Keep Supabase Auth for fu-charles.
 
 **apps/api vs apps/control-plane dual surfaces**
+*(Original handoff note preserved for context; superseded by the ingress ownership decision below.)*
 apps/api (Next.js routes) mirrors several control-plane endpoints. This creates two HTTP
-surfaces that can drift independently. The correct long-term architecture: all non-UI HTTP
-lives in apps/control-plane (Fastify). apps/api should either be eliminated or reduced to a
-thin proxy. For now the duplication exists. New endpoints should be added to control-plane
-only.
+surfaces that can drift independently.
+
+**Decision (updated):** `apps/api` on Vercel is the canonical ingress owner for webhook reception and all provider-facing HTTP surfaces. New endpoints should be added to `apps/api`. `apps/control-plane` remains in the repository for future multi-tenant or hosted control-plane use but is not the active ingress surface and is not part of the current deployment contract. See `docs/ALPHA_DEPLOYMENT.md`.
 
 **apps/worker executeOutboxJob is a stub**
 The claim loop and retry/backoff logic are well-designed. But executeOutboxJob() in
@@ -241,10 +241,8 @@ is implementing a send_message job handler that reads the outbox_jobs payload an
 the Meta Cloud API.
 
 **No production deployment config**
-There is no Dockerfile, Railway config, Fly.toml, or Render config for apps/control-plane or
-apps/worker. Both need to run as persistent Node processes (not serverless). apps/app and
-apps/api can deploy to Vercel. The worker and control-plane need a non-serverless host.
-This gap must be closed before production deployment.
+*(Partially resolved: `apps/worker` now has `Dockerfile.worker` and `railway.worker.json` for Railway deployment. `apps/api` deploys to Vercel. `apps/control-plane` is not part of the current deployment contract.)*
+apps/app and apps/api deploy to Vercel. apps/worker runs on Railway as a persistent Node process. See `docs/ALPHA_DEPLOYMENT.md` for the current hosting split.
 
 **No CI/CD pipeline**
 GitHub Actions are defined in docs/CICD.md as a spec but not yet implemented as .github/
