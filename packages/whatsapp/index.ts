@@ -1,5 +1,153 @@
 import { z } from "zod";
 
+// ---------------------------------------------------------------------------
+// Meta Template API types (Graph API v21.0)
+// ---------------------------------------------------------------------------
+
+/**
+ * A single component definition from the Meta template response.
+ * This is the _template definition_ component (different from the send-time
+ * TemplateComponent which carries parameter values).
+ */
+export interface MetaTemplateComponent {
+	readonly type: string;
+	readonly format?: string;
+	readonly text?: string;
+	readonly buttons?: readonly Record<string, unknown>[];
+	readonly example?: Record<string, unknown>;
+	readonly [key: string]: unknown;
+}
+
+/** A single template record returned by the Meta Graph API. */
+export interface MetaTemplateRecord {
+	readonly id: string;
+	readonly name: string;
+	readonly status: string;
+	readonly category: string;
+	readonly language: string;
+	readonly components: readonly MetaTemplateComponent[];
+}
+
+/** The paging cursors that Meta returns for cursor-based pagination. */
+export interface MetaPagingCursors {
+	readonly before?: string;
+	readonly after?: string;
+}
+
+/** Full response shape from GET /{waba-id}/message_templates. */
+export interface MetaTemplateListResponse {
+	readonly data: readonly MetaTemplateRecord[];
+	readonly paging?: {
+		readonly cursors?: MetaPagingCursors;
+		readonly next?: string;
+	};
+}
+
+// ---------------------------------------------------------------------------
+// fetchMetaTemplates – paginated fetch of all templates from Meta
+// ---------------------------------------------------------------------------
+
+export const fetchMetaTemplates = async (input: {
+	readonly wabaId: string;
+	readonly accessToken: string;
+	readonly apiVersion?: string;
+	readonly fetchFn?: typeof globalThis.fetch;
+}): Promise<readonly MetaTemplateRecord[]> => {
+	const version = input.apiVersion ?? "v21.0";
+	const fetchFn = input.fetchFn ?? globalThis.fetch;
+	const allTemplates: MetaTemplateRecord[] = [];
+
+	let url: string | null =
+		`https://graph.facebook.com/${version}/${input.wabaId}/message_templates?fields=name,status,category,language,components&limit=100`;
+
+	while (url) {
+		const response = await fetchFn(url, {
+			method: "GET",
+			headers: {
+				Authorization: `Bearer ${input.accessToken}`,
+				"Content-Type": "application/json",
+			},
+		});
+
+		if (!response.ok) {
+			const errorBody = await response.text().catch(() => "unknown error");
+			throw new Error(
+				`Meta template fetch failed (${response.status}): ${errorBody}`,
+			);
+		}
+
+		const body = (await response.json()) as MetaTemplateListResponse;
+
+		if (Array.isArray(body.data)) {
+			for (const record of body.data) {
+				allTemplates.push(record);
+			}
+		}
+
+		// Follow cursor-based pagination
+		const nextCursor = body.paging?.cursors?.after;
+		if (nextCursor && body.paging?.next) {
+			url = body.paging.next;
+		} else {
+			url = null;
+		}
+	}
+
+	return allTemplates;
+};
+
+// ---------------------------------------------------------------------------
+// validateTemplateSend – send-time template validation
+// ---------------------------------------------------------------------------
+
+export interface TemplateSendValidationInput {
+	readonly templateName: string;
+	readonly locale: string;
+}
+
+export interface KnownTemplate {
+	readonly name: string;
+	readonly locale: string;
+	readonly status: string;
+	readonly [key: string]: unknown;
+}
+
+export type TemplateSendValidationResult =
+	| { readonly valid: true; readonly template: KnownTemplate }
+	| { readonly valid: false; readonly reason: string };
+
+/**
+ * Validates that a template send is allowed based on locally-synced templates.
+ * Returns the matching template on success, or a descriptive error reason.
+ */
+export const validateTemplateSend = (
+	input: TemplateSendValidationInput,
+	knownTemplates: readonly KnownTemplate[],
+): TemplateSendValidationResult => {
+	const normalizedLocale = input.locale.replace(/-/g, "_");
+	const match = knownTemplates.find(
+		(t) =>
+			t.name === input.templateName &&
+			t.locale.replace(/-/g, "_") === normalizedLocale,
+	);
+
+	if (!match) {
+		return {
+			valid: false,
+			reason: `Template "${input.templateName}" with locale "${input.locale}" not found. Run a template sync or check the template name.`,
+		};
+	}
+
+	if (match.status !== "approved") {
+		return {
+			valid: false,
+			reason: `Template "${input.templateName}" (${input.locale}) has status "${match.status}" — only approved templates can be sent.`,
+		};
+	}
+
+	return { valid: true, template: match };
+};
+
 export const messageStatusSchema = z.enum([
 	"accepted",
 	"queued",

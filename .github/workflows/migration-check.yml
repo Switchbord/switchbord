@@ -1,0 +1,57 @@
+name: Migration Check
+
+on:
+  pull_request:
+    paths:
+      - "supabase/migrations/**"
+
+permissions:
+  contents: read
+
+jobs:
+  validate-migrations:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v6
+
+      - name: Validate migration file naming
+        run: |
+          echo "Checking migration file naming conventions..."
+          errors=0
+
+          for file in $(git diff --name-only --diff-filter=A HEAD~1 HEAD -- 'supabase/migrations/*.sql' 2>/dev/null || ls supabase/migrations/*.sql 2>/dev/null); do
+            basename="$(basename "$file")"
+            # Expect format: YYYYMMDDHHmmss_description.sql (14-digit timestamp prefix)
+            if ! echo "$basename" | grep -qE '^[0-9]{14}_[a-z][a-z0-9_]*\.sql$'; then
+              echo "::error file=${file}::Invalid migration filename '${basename}'. Expected format: YYYYMMDDHHmmss_description.sql (lowercase, underscores)"
+              errors=$((errors + 1))
+            fi
+          done
+
+          if [ "$errors" -gt 0 ]; then
+            echo "Found ${errors} naming violation(s)."
+            exit 1
+          fi
+          echo "All migration filenames are valid."
+
+      - name: Check for destructive operations
+        run: |
+          echo "Scanning migrations for destructive operations..."
+          warnings=0
+
+          for file in $(git diff --name-only --diff-filter=A HEAD~1 HEAD -- 'supabase/migrations/*.sql' 2>/dev/null || ls supabase/migrations/*.sql 2>/dev/null); do
+            # Check for destructive SQL operations
+            if grep -inE '^\s*(DROP\s+TABLE|DROP\s+SCHEMA|TRUNCATE|DELETE\s+FROM)\b' "$file"; then
+              echo "::warning file=${file}::Destructive operation found. Please verify this is intentional."
+              warnings=$((warnings + 1))
+            fi
+          done
+
+          if [ "$warnings" -gt 0 ]; then
+            echo "Found ${warnings} file(s) with destructive operations. Review carefully."
+          else
+            echo "No destructive operations detected."
+          fi

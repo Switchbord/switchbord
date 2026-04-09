@@ -73,6 +73,7 @@ import {
 	resolveWorkspaceSecretInSupabase,
 	revokeWorkspaceInviteInSupabase,
 	syncContactInSupabase,
+	syncTemplatesFromMetaInSupabase,
 	updateBillingSettingsInSupabase,
 	updateChannelSettingsInSupabase,
 	updateCustomerDataSettingsInSupabase,
@@ -357,9 +358,17 @@ export const pauseCampaign = async (campaignId: string): Promise<Campaign> => {
 };
 
 export const syncTemplatesFromMeta = async (
-	_channelId: string,
+	_channelId?: string,
 ): Promise<{ synced: number; errors: string[] }> => {
-	return { synced: 0, errors: ["syncTemplatesFromMeta not supported yet"] };
+	if (isSupabaseMode()) {
+		const result = await syncTemplatesFromMetaInSupabase(createAdminClient());
+		return { synced: result.total, errors: [] };
+	}
+
+	return {
+		synced: 0,
+		errors: ["syncTemplatesFromMeta not supported in mock mode"],
+	};
 };
 
 export const listJourneys = async (): Promise<Journey[]> =>

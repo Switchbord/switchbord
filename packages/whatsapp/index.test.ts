@@ -1,8 +1,11 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import type { KnownTemplate, MetaTemplateListResponse } from "./index";
 import {
 	buildMetaSendPayload,
+	fetchMetaTemplates,
 	parseMetaSendResponse,
 	providerConstraints,
+	validateTemplateSend,
 } from "./index";
 
 describe("buildMetaSendPayload", () => {
@@ -82,5 +85,217 @@ describe("providerConstraints", () => {
 	it("keeps the load-bearing api version and pair rate limit visible", () => {
 		expect(providerConstraints.apiVersion).toBe("v23.0");
 		expect(providerConstraints.pairRateLimitSeconds).toBe(6);
+	});
+});
+
+// ---------------------------------------------------------------------------
+// fetchMetaTemplates
+// ---------------------------------------------------------------------------
+
+describe("fetchMetaTemplates", () => {
+	const mockTemplate = (name: string, language = "en_US") => ({
+		id: `tpl-${name}`,
+		name,
+		status: "APPROVED",
+		category: "MARKETING",
+		language,
+		components: [
+			{
+				type: "BODY",
+				text: `Hello {{1}}, welcome to ${name}!`,
+			},
+		],
+	});
+
+	it("fetches a single page of templates", async () => {
+		const response: MetaTemplateListResponse = {
+			data: [mockTemplate("welcome_v1"), mockTemplate("order_update_v2")],
+			paging: {
+				cursors: { before: "abc", after: undefined },
+			},
+		};
+
+		const mockFetch = vi.fn().mockResolvedValueOnce({
+			ok: true,
+			json: async () => response,
+		} as unknown as Response);
+
+		const templates = await fetchMetaTemplates({
+			wabaId: "12345",
+			accessToken: "test-token",
+			fetchFn: mockFetch,
+		});
+
+		expect(templates).toHaveLength(2);
+		expect(templates[0]?.name).toBe("welcome_v1");
+		expect(templates[1]?.name).toBe("order_update_v2");
+		expect(mockFetch).toHaveBeenCalledTimes(1);
+		expect(mockFetch).toHaveBeenCalledWith(
+			expect.stringContaining(
+				"https://graph.facebook.com/v21.0/12345/message_templates",
+			),
+			expect.objectContaining({
+				headers: expect.objectContaining({
+					Authorization: "Bearer test-token",
+				}),
+			}),
+		);
+	});
+
+	it("handles cursor-based pagination across multiple pages", async () => {
+		const page1: MetaTemplateListResponse = {
+			data: [mockTemplate("page1_tpl")],
+			paging: {
+				cursors: { before: "a", after: "cursor-abc" },
+				next: "https://graph.facebook.com/v21.0/12345/message_templates?after=cursor-abc",
+			},
+		};
+
+		const page2: MetaTemplateListResponse = {
+			data: [mockTemplate("page2_tpl")],
+			paging: {
+				cursors: { before: "cursor-abc" },
+			},
+		};
+
+		const mockFetch = vi
+			.fn()
+			.mockResolvedValueOnce({
+				ok: true,
+				json: async () => page1,
+			} as unknown as Response)
+			.mockResolvedValueOnce({
+				ok: true,
+				json: async () => page2,
+			} as unknown as Response);
+
+		const templates = await fetchMetaTemplates({
+			wabaId: "12345",
+			accessToken: "test-token",
+			fetchFn: mockFetch,
+		});
+
+		expect(templates).toHaveLength(2);
+		expect(templates[0]?.name).toBe("page1_tpl");
+		expect(templates[1]?.name).toBe("page2_tpl");
+		expect(mockFetch).toHaveBeenCalledTimes(2);
+	});
+
+	it("throws on non-OK responses", async () => {
+		const mockFetch = vi.fn().mockResolvedValueOnce({
+			ok: false,
+			status: 401,
+			text: async () => '{"error": "Invalid token"}',
+		} as unknown as Response);
+
+		await expect(
+			fetchMetaTemplates({
+				wabaId: "12345",
+				accessToken: "bad-token",
+				fetchFn: mockFetch,
+			}),
+		).rejects.toThrow("Meta template fetch failed (401)");
+	});
+
+	it("uses the specified API version", async () => {
+		const response: MetaTemplateListResponse = {
+			data: [],
+			paging: {},
+		};
+
+		const mockFetch = vi.fn().mockResolvedValueOnce({
+			ok: true,
+			json: async () => response,
+		} as unknown as Response);
+
+		await fetchMetaTemplates({
+			wabaId: "99999",
+			accessToken: "tok",
+			apiVersion: "v19.0",
+			fetchFn: mockFetch,
+		});
+
+		expect(mockFetch).toHaveBeenCalledWith(
+			expect.stringContaining("v19.0"),
+			expect.anything(),
+		);
+	});
+});
+
+// ---------------------------------------------------------------------------
+// validateTemplateSend
+// ---------------------------------------------------------------------------
+
+describe("validateTemplateSend", () => {
+	const knownTemplates: KnownTemplate[] = [
+		{ name: "welcome_v1", locale: "en_US", status: "approved" },
+		{ name: "welcome_v1", locale: "de_DE", status: "approved" },
+		{ name: "promo_offer", locale: "en_US", status: "pending" },
+		{ name: "auth_code", locale: "en_US", status: "rejected" },
+	];
+
+	it("returns valid for an approved template with matching name and locale", () => {
+		const result = validateTemplateSend(
+			{ templateName: "welcome_v1", locale: "en_US" },
+			knownTemplates,
+		);
+
+		expect(result.valid).toBe(true);
+		if (result.valid) {
+			expect(result.template.name).toBe("welcome_v1");
+		}
+	});
+
+	it("normalizes locale dashes to underscores", () => {
+		const result = validateTemplateSend(
+			{ templateName: "welcome_v1", locale: "en-US" },
+			knownTemplates,
+		);
+		expect(result.valid).toBe(true);
+	});
+
+	it("returns invalid when template does not exist", () => {
+		const result = validateTemplateSend(
+			{ templateName: "does_not_exist", locale: "en_US" },
+			knownTemplates,
+		);
+
+		expect(result.valid).toBe(false);
+		if (!result.valid) {
+			expect(result.reason).toContain("not found");
+		}
+	});
+
+	it("returns invalid when template exists but is not approved", () => {
+		const result = validateTemplateSend(
+			{ templateName: "promo_offer", locale: "en_US" },
+			knownTemplates,
+		);
+
+		expect(result.valid).toBe(false);
+		if (!result.valid) {
+			expect(result.reason).toContain("pending");
+			expect(result.reason).toContain("only approved");
+		}
+	});
+
+	it("returns invalid for a rejected template", () => {
+		const result = validateTemplateSend(
+			{ templateName: "auth_code", locale: "en_US" },
+			knownTemplates,
+		);
+
+		expect(result.valid).toBe(false);
+		if (!result.valid) {
+			expect(result.reason).toContain("rejected");
+		}
+	});
+
+	it("returns invalid when name matches but locale does not", () => {
+		const result = validateTemplateSend(
+			{ templateName: "welcome_v1", locale: "fr_FR" },
+			knownTemplates,
+		);
+		expect(result.valid).toBe(false);
 	});
 });

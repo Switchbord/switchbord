@@ -36,8 +36,10 @@ import type {
 import {
 	buildMetaSendPayload,
 	extractMetaWebhookSignals,
+	fetchMetaTemplates,
 	parseMetaSendResponse,
 	providerConstraints,
+	validateTemplateSend,
 	webhookEnvelopeSchema,
 } from "@repo/whatsapp";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -1877,6 +1879,219 @@ export const listTemplatesFromSupabase = async (
 	return fetchTemplatesForWorkspace(admin, workspaceId, safeLimit, offset);
 };
 
+// ---------------------------------------------------------------------------
+// syncTemplatesFromMetaInSupabase – full Meta→local template mirror
+// ---------------------------------------------------------------------------
+
+const mapMetaCategoryToLocal = (
+	category: string,
+): Row<"templates">["category"] => {
+	switch (category.toUpperCase()) {
+		case "MARKETING":
+			return "marketing";
+		case "UTILITY":
+			return "utility";
+		case "AUTHENTICATION":
+			return "authentication";
+		default:
+			return "utility";
+	}
+};
+
+const mapMetaStatusToLocal = (status: string): Row<"templates">["status"] => {
+	switch (status.toUpperCase()) {
+		case "APPROVED":
+			return "approved";
+		case "PENDING":
+		case "IN_APPEAL":
+			return "pending_approval";
+		case "REJECTED":
+			return "rejected";
+		case "PAUSED":
+		case "DISABLED":
+		case "LIMIT_EXCEEDED":
+			return "paused";
+		default:
+			return "draft";
+	}
+};
+
+const extractPreviewFromComponents = (
+	components: readonly Record<string, unknown>[],
+): string => {
+	for (const component of components) {
+		if (
+			component.type === "BODY" &&
+			typeof component.text === "string" &&
+			component.text.length > 0
+		) {
+			return component.text;
+		}
+	}
+	return "";
+};
+
+const extractVariablesFromComponents = (
+	components: readonly Record<string, unknown>[],
+): string[] => {
+	const variables: string[] = [];
+	for (const component of components) {
+		if (typeof component.text === "string") {
+			const matches = component.text.match(/\{\{\d+\}\}/g);
+			if (matches) {
+				for (const m of matches) {
+					if (!variables.includes(m)) {
+						variables.push(m);
+					}
+				}
+			}
+		}
+	}
+	return variables;
+};
+
+export interface TemplateSyncSummary {
+	readonly added: number;
+	readonly updated: number;
+	readonly unchanged: number;
+	readonly total: number;
+}
+
+export const syncTemplatesFromMetaInSupabase = async (
+	admin: SupabaseClient<Database>,
+): Promise<TemplateSyncSummary> => {
+	const { workspaceId, channelId } = await resolveWorkspaceContext(admin);
+
+	// Read WABA ID from the channel
+	const channelResult = await admin
+		.from("channels")
+		.select("waba_id")
+		.eq("id", channelId)
+		.maybeSingle();
+	if (channelResult.error) {
+		throw new Error(`read channel waba_id: ${channelResult.error.message}`);
+	}
+	const wabaId = channelResult.data?.waba_id;
+	if (!wabaId) {
+		throw new Error(
+			"Cannot sync templates: no WABA ID found on channel. Configure the channel first.",
+		);
+	}
+
+	// Read Meta access token from vault
+	const accessToken = await readWorkspaceSecret({
+		workspaceId,
+		kind: "meta-access-token",
+		fallbackValue: keys().WHATSAPP_META_ACCESS_TOKEN,
+	});
+	if (!accessToken) {
+		throw new Error("Cannot sync templates: no Meta access token configured.");
+	}
+
+	// Fetch all templates from Meta
+	const metaTemplates = await fetchMetaTemplates({
+		wabaId,
+		accessToken,
+	});
+
+	// Get existing templates for comparison
+	const existingResult = await admin
+		.from("templates")
+		.select("id, name, locale, status, meta_template_id")
+		.eq("workspace_id", workspaceId);
+	if (existingResult.error) {
+		throw new Error(`read existing templates: ${existingResult.error.message}`);
+	}
+	const existingMap = new Map<string, (typeof existingResult.data)[0]>();
+	for (const row of existingResult.data ?? []) {
+		existingMap.set(`${row.name}:${row.locale}`, row);
+	}
+
+	let added = 0;
+	let updated = 0;
+	let unchanged = 0;
+	const now = nowIso();
+
+	for (const metaTemplate of metaTemplates) {
+		const key = `${metaTemplate.name}:${metaTemplate.language}`;
+		const existing = existingMap.get(key);
+		const category = mapMetaCategoryToLocal(metaTemplate.category);
+		const status = mapMetaStatusToLocal(metaTemplate.status);
+		const preview = extractPreviewFromComponents(
+			metaTemplate.components as unknown as readonly Record<string, unknown>[],
+		);
+		const variables = extractVariablesFromComponents(
+			metaTemplate.components as unknown as readonly Record<string, unknown>[],
+		);
+		const components = metaTemplate.components as unknown as Json;
+
+		if (existing) {
+			// Check if anything changed
+			if (
+				existing.status === status &&
+				existing.meta_template_id === metaTemplate.id
+			) {
+				unchanged++;
+			} else {
+				const updateResult = await admin
+					.from("templates")
+					.update({
+						category,
+						status,
+						preview,
+						variables,
+						components,
+						meta_template_id: metaTemplate.id,
+						last_synced_at: now,
+						updated_at: now,
+					})
+					.eq("id", existing.id);
+				if (updateResult.error) {
+					throw new Error(
+						`update template ${existing.id}: ${updateResult.error.message}`,
+					);
+				}
+				updated++;
+			}
+		} else {
+			const insertResult = await admin.from("templates").insert({
+				workspace_id: workspaceId,
+				channel_id: channelId,
+				name: metaTemplate.name,
+				locale: metaTemplate.language,
+				category,
+				status,
+				preview,
+				variables,
+				components,
+				meta_template_id: metaTemplate.id,
+				last_synced_at: now,
+			});
+			if (insertResult.error) {
+				throw new Error(
+					`insert template ${metaTemplate.name}: ${insertResult.error.message}`,
+				);
+			}
+			added++;
+		}
+	}
+
+	await insertAuditLog(admin, {
+		workspaceId,
+		actorType: "system",
+		action: "templates.synced",
+		entityType: "template",
+		summary: `Synced templates from Meta: ${added} added, ${updated} updated, ${unchanged} unchanged out of ${metaTemplates.length} total.`,
+	});
+
+	return {
+		added,
+		updated,
+		unchanged,
+		total: metaTemplates.length,
+	};
+};
+
 export const listCampaignsFromSupabase = async (
 	admin: SupabaseClient<Database>,
 ): Promise<Campaign[]> => {
@@ -2563,6 +2778,26 @@ export const appendOutboundMessageInSupabase = async (
 	const conversation = conversationResult.data;
 	if (!conversation) {
 		return null;
+	}
+
+	// Send-time template validation: reject sends for unknown/non-approved templates
+	if (input.sendMode === "template" && input.templateName) {
+		const knownTemplates = await fetchTemplatesForWorkspace(
+			admin,
+			conversation.workspace_id,
+		);
+		const locale = "en_US"; // default locale when not explicitly provided
+		const validation = validateTemplateSend(
+			{ templateName: input.templateName, locale },
+			knownTemplates.map((t) => ({
+				name: t.name,
+				locale: t.locale,
+				status: t.status,
+			})),
+		);
+		if (!validation.valid) {
+			throw new Error(`template_validation_failed: ${validation.reason}`);
+		}
 	}
 
 	const createdAt = nowIso();
@@ -4003,6 +4238,15 @@ export const executeOutboxJobInSupabase = async (
 		return {
 			jobType: job.job_type,
 			summary: `emarsys event processed for job ${jobId} eventType=${eventType}`,
+		};
+	}
+
+	if (job.job_type === "template.sync") {
+		console.info(`[executeOutboxJob] template sync: job=${jobId}`);
+		const syncResult = await syncTemplatesFromMetaInSupabase(admin);
+		return {
+			jobType: job.job_type,
+			summary: `template sync: added=${syncResult.added} updated=${syncResult.updated} unchanged=${syncResult.unchanged} total=${syncResult.total}`,
 		};
 	}
 

@@ -1,6 +1,7 @@
 name: Dependency Review
 
 on:
+  pull_request:
   workflow_dispatch:
 
 permissions:
@@ -10,13 +11,14 @@ permissions:
 jobs:
   dependency-review:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
 
     steps:
-      - name: Explain current posture
-        run: echo "Dependency Review is manual-only until GitHub Dependency Graph and the required repository security features are enabled."
-
       - name: Check out repository
         uses: actions/checkout@v6
 
       - name: Dependency review
         uses: actions/dependency-review-action@v4
+        with:
+          fail-on-severity: high
+          comment-summary-in-pr: on-failure
