@@ -1,0 +1,102 @@
+import type { SendMode, SubscriberStatus } from "@repo/domain";
+
+// ---------------------------------------------------------------------------
+// Send-eligibility checks (BORD-46)
+//
+// Pure functions that decide whether an outbound message may be queued.
+// Used by the database adapter *before* inserting the message row.
+// ---------------------------------------------------------------------------
+
+export interface EligibilityInput {
+	/** The contact's current opt-in status. */
+	readonly subscriberStatus: SubscriberStatus;
+	/** The conversation's service-window state. */
+	readonly serviceWindowState: "open" | "template_only";
+	/** ISO timestamp when the 24-hour window closes (may be in the past). */
+	readonly serviceWindowClosesAt: string | null;
+	/** The intended send mode for this message. */
+	readonly sendMode: SendMode;
+	/** Reference time for service-window comparison (defaults to now). */
+	readonly now?: Date;
+}
+
+export type EligibilityResult =
+	| { readonly eligible: true }
+	| { readonly eligible: false; readonly reason: string };
+
+/** Contacts with these statuses must never receive messages. */
+const BLOCKED_STATUSES: ReadonlySet<SubscriberStatus> = new Set([
+	"unsubscribed",
+	"blocked",
+]);
+
+/**
+ * Check whether the contact has opted out (unsubscribed / blocked).
+ */
+export const checkOptOut = (
+	subscriberStatus: SubscriberStatus,
+): EligibilityResult => {
+	if (BLOCKED_STATUSES.has(subscriberStatus)) {
+		return {
+			eligible: false,
+			reason: `contact_opted_out: subscriber status is '${subscriberStatus}'`,
+		};
+	}
+	return { eligible: true };
+};
+
+/**
+ * Check whether the 24-hour WhatsApp service window is still open.
+ * Only relevant for freeform sends — templates may be sent at any time.
+ */
+export const checkServiceWindow = (
+	serviceWindowState: EligibilityInput["serviceWindowState"],
+	serviceWindowClosesAt: string | null,
+	now: Date = new Date(),
+): EligibilityResult => {
+	if (serviceWindowState === "template_only") {
+		return {
+			eligible: false,
+			reason: "service_window_closed: conversation is in template-only mode",
+		};
+	}
+
+	if (serviceWindowClosesAt) {
+		const closesAt = new Date(serviceWindowClosesAt);
+		if (now >= closesAt) {
+			return {
+				eligible: false,
+				reason: `service_window_expired: window closed at ${serviceWindowClosesAt}`,
+			};
+		}
+	}
+
+	return { eligible: true };
+};
+
+/**
+ * Combined eligibility gate for outbound sends.
+ *
+ * - **Template** sends only check opt-out (templates bypass the service window).
+ * - **Freeform** (and other non-template) sends check opt-out _and_ service window.
+ */
+export const validateSendEligibility = (
+	input: EligibilityInput,
+): EligibilityResult => {
+	// 1) Opt-out is always enforced
+	const optOut = checkOptOut(input.subscriberStatus);
+	if (!optOut.eligible) return optOut;
+
+	// 2) Templates bypass the service window
+	if (input.sendMode === "template") {
+		return { eligible: true };
+	}
+
+	// 3) Non-template sends must be inside the 24-hour window
+	const sw = checkServiceWindow(
+		input.serviceWindowState,
+		input.serviceWindowClosesAt,
+		input.now ?? new Date(),
+	);
+	return sw;
+};

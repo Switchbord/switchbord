@@ -1,5 +1,16 @@
 import { z } from "zod";
 
+export type {
+	EligibilityInput,
+	EligibilityResult,
+} from "./send-eligibility";
+// Re-export send-eligibility checks (BORD-46)
+export {
+	checkOptOut,
+	checkServiceWindow,
+	validateSendEligibility,
+} from "./send-eligibility";
+
 // ---------------------------------------------------------------------------
 // Meta Template API types (Graph API v21.0)
 // ---------------------------------------------------------------------------

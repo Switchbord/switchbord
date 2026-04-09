@@ -39,6 +39,7 @@ import {
 	fetchMetaTemplates,
 	parseMetaSendResponse,
 	providerConstraints,
+	validateSendEligibility,
 	validateTemplateSend,
 	webhookEnvelopeSchema,
 } from "@repo/whatsapp";
@@ -2778,6 +2779,32 @@ export const appendOutboundMessageInSupabase = async (
 	const conversation = conversationResult.data;
 	if (!conversation) {
 		return null;
+	}
+
+	// BORD-46: Send eligibility check (opt-out + service window)
+	const contactResult = await admin
+		.from("contacts")
+		.select("subscriber_status")
+		.eq("id", conversation.contact_id)
+		.maybeSingle();
+
+	if (contactResult.error) {
+		throw new Error(
+			`load contact for eligibility check: ${contactResult.error.message}`,
+		);
+	}
+
+	const contactRow = contactResult.data;
+	if (contactRow) {
+		const eligibility = validateSendEligibility({
+			subscriberStatus: mapSubscriberStatus(contactRow.subscriber_status),
+			serviceWindowState: conversation.service_window_state,
+			serviceWindowClosesAt: conversation.service_window_closes_at,
+			sendMode: input.sendMode ?? "freeform",
+		});
+		if (!eligibility.eligible) {
+			throw new Error(`send_eligibility_failed: ${eligibility.reason}`);
+		}
 	}
 
 	// Send-time template validation: reject sends for unknown/non-approved templates
