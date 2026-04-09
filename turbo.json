@@ -20,9 +20,6 @@
 		"@repo/database#build": {
 			"outputs": []
 		},
-		"control-plane#build": {
-			"outputs": ["dist/**"]
-		},
 		"worker#build": {
 			"outputs": ["dist/**"]
 		},

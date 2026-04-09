@@ -11,7 +11,7 @@ const meta: Meta<typeof AspectRatio> = {
 	tags: ["autodocs"],
 	argTypes: {},
 	render: (args) => (
-		<AspectRatio {...args} className="bg-slate-50 dark:bg-slate-800">
+		<AspectRatio {...args} className="bg-muted dark:bg-muted">
 			<Image
 				alt="Photo by Alvaro Pinot"
 				className="rounded-md object-cover"

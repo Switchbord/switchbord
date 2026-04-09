@@ -61,15 +61,10 @@
 		"vitest": "^4.0.18",
 		"yaml": "^2.8.3"
 	},
-	"dependencies": {
-		"fastify": "^4.22.1",
-		"fastify-helmet": "^7.1.0",
-		"pino": "^8.17.0"
-	},
+
 	"workspaces": [
 		"apps/app",
 		"apps/api",
-		"apps/control-plane",
 		"apps/docs",
 		"apps/storybook",
 		"apps/web",

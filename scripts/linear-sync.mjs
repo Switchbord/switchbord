@@ -129,9 +129,7 @@ const inferSurfaceLabels = (issueTitle) => {
 	if (/\bworker\b|dispatch|queue/.test(lower)) {
 		labels.push("surface:worker");
 	}
-	if (/control-plane/.test(lower)) {
-		labels.push("surface:control-plane");
-	}
+
 	if (/supabase|schema|database|migration/.test(lower)) {
 		labels.push("surface:supabase");
 	}
@@ -149,9 +147,6 @@ const inferSurfaceLabels = (issueTitle) => {
 };
 
 const inferTrackLabel = (initiativeName) => {
-	if (/control plane/i.test(initiativeName)) {
-		return "track:control-plane";
-	}
 	if (/inbox/i.test(initiativeName)) {
 		return "track:inbox";
 	}

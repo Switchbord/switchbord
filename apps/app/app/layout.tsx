@@ -1,4 +1,5 @@
 import { DesignSystemProvider } from "@repo/design-system";
+import { fonts } from "@repo/design-system/lib/fonts";
 import "@repo/design-system/styles/globals.css";
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
@@ -13,7 +14,7 @@ export const revalidate = 0;
 
 const RootLayout = ({ children }: { children: ReactNode }) => (
 	<html lang="en" suppressHydrationWarning>
-		<body>
+		<body className={fonts}>
 			<DesignSystemProvider
 				attribute="class"
 				defaultTheme="light"

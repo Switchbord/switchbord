@@ -7,7 +7,7 @@ interface UnauthenticatedLayoutProperties {
 const UnauthenticatedLayout = ({
 	children,
 }: UnauthenticatedLayoutProperties) => (
-	<main className="min-h-screen bg-slate-950 px-6 py-16 text-slate-100">
+	<main className="min-h-screen bg-background px-6 py-16 text-foreground">
 		<div className="mx-auto max-w-xl">{children}</div>
 	</main>
 );
