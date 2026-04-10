@@ -98,7 +98,7 @@ export const OperatorSidebar = ({
 								alt="Switchbord"
 								width={24}
 								height={24}
-								className="shrink-0"
+								className="shrink-0 group-data-[collapsible=icon]:block hidden"
 							/>
 							<Image
 								src="/switchbord_wordmark_white.png"
