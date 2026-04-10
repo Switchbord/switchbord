@@ -377,6 +377,26 @@ export interface OperationsSnapshot {
 	readonly auditEntriesLast24Hours: number;
 }
 
+export type ApiKeyScope = "management" | "data_read" | "data_write" | "webhook";
+
+export interface ApiKey {
+	readonly id: string;
+	readonly workspaceId: string;
+	readonly name: string;
+	readonly keyPrefix: string;
+	readonly scope: ApiKeyScope;
+	readonly lastUsedAt?: string;
+	readonly expiresAt?: string;
+	readonly revokedAt?: string;
+	readonly createdAt: string;
+	readonly createdBy: string;
+}
+
+export interface ApiKeyCreateResult {
+	readonly key: ApiKey;
+	readonly fullKey: string;
+}
+
 export interface WebhookEntry {
 	readonly id: string;
 	readonly changes: Array<Record<string, unknown>>;

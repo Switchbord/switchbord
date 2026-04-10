@@ -4422,3 +4422,174 @@ export const replayWebhookEventInSupabase = async (
 		outboxJob: replay.job,
 	};
 };
+
+// ---------------------------------------------------------------------------
+// API key management
+// ---------------------------------------------------------------------------
+
+import { createHash, randomBytes } from "node:crypto";
+import type { ApiKey, ApiKeyCreateResult, ApiKeyScope } from "@repo/domain";
+
+const generateApiKey = (): string => {
+	const randomPart = randomBytes(16).toString("hex"); // 32 hex chars
+	return `sk_live_${randomPart}`;
+};
+
+const hashApiKey = (fullKey: string): string =>
+	createHash("sha256").update(fullKey).digest("hex");
+
+interface ApiKeyRow {
+	id: string;
+	workspace_id: string;
+	name: string;
+	key_prefix: string;
+	key_hash: string;
+	scope: string;
+	last_used_at: string | null;
+	expires_at: string | null;
+	revoked_at: string | null;
+	created_at: string;
+	created_by: string;
+}
+
+const mapApiKeyRow = (row: ApiKeyRow): ApiKey => ({
+	id: row.id,
+	workspaceId: row.workspace_id,
+	name: row.name,
+	keyPrefix: row.key_prefix,
+	scope: row.scope as ApiKeyScope,
+	lastUsedAt: row.last_used_at ?? undefined,
+	expiresAt: row.expires_at ?? undefined,
+	revokedAt: row.revoked_at ?? undefined,
+	createdAt: row.created_at,
+	createdBy: row.created_by,
+});
+
+/**
+ * The api_keys table is added by migration 20260410000000_api_keys.sql.
+ * Since the generated Supabase types won't include this table until the
+ * schema types are regenerated, we use the raw rpc/SQL approach via the
+ * Supabase client's underlying postgrest client with type casts.
+ */
+
+// biome-ignore lint/suspicious/noExplicitAny: Supabase client .from() with unknown tables requires any cast until types are regenerated
+const apiKeysTable = (admin: SupabaseClient<Database>) =>
+	(admin as any).from("api_keys");
+
+export const createApiKeyInSupabase = async (
+	admin: SupabaseClient<Database>,
+	input: {
+		readonly workspaceId: string;
+		readonly name: string;
+		readonly scope: ApiKeyScope;
+		readonly createdBy: string;
+		readonly expiresAt?: string;
+	},
+): Promise<ApiKeyCreateResult> => {
+	const fullKey = generateApiKey();
+	const keyHash = hashApiKey(fullKey);
+	const keyPrefix = fullKey.slice(0, 16); // "sk_live_" + first 8 hex chars
+
+	const { data, error } = await apiKeysTable(admin)
+		.insert({
+			workspace_id: input.workspaceId,
+			name: input.name,
+			key_prefix: keyPrefix,
+			key_hash: keyHash,
+			scope: input.scope,
+			created_by: input.createdBy,
+			expires_at: input.expiresAt ?? null,
+		})
+		.select()
+		.single();
+
+	if (error || !data) {
+		throw new Error(
+			`Failed to create API key: ${(error as Error | null)?.message ?? "unknown"}`,
+		);
+	}
+
+	return {
+		key: mapApiKeyRow(data as ApiKeyRow),
+		fullKey,
+	};
+};
+
+export const listApiKeysFromSupabase = async (
+	admin: SupabaseClient<Database>,
+	workspaceId: string,
+): Promise<ApiKey[]> => {
+	const { data, error } = await apiKeysTable(admin)
+		.select("*")
+		.eq("workspace_id", workspaceId)
+		.order("created_at", { ascending: false });
+
+	if (error) {
+		throw new Error(`Failed to list API keys: ${(error as Error).message}`);
+	}
+
+	return ((data ?? []) as ApiKeyRow[]).map(mapApiKeyRow);
+};
+
+export const revokeApiKeyInSupabase = async (
+	admin: SupabaseClient<Database>,
+	keyId: string,
+): Promise<ApiKey> => {
+	const { data, error } = await apiKeysTable(admin)
+		.update({ revoked_at: nowIso() })
+		.eq("id", keyId)
+		.select()
+		.single();
+
+	if (error || !data) {
+		throw new Error(
+			`Failed to revoke API key: ${(error as Error | null)?.message ?? "not found"}`,
+		);
+	}
+
+	return mapApiKeyRow(data as ApiKeyRow);
+};
+
+export const deleteApiKeyFromSupabase = async (
+	admin: SupabaseClient<Database>,
+	keyId: string,
+): Promise<void> => {
+	const { error } = await apiKeysTable(admin).delete().eq("id", keyId);
+
+	if (error) {
+		throw new Error(`Failed to delete API key: ${(error as Error).message}`);
+	}
+};
+
+export const validateApiKeyInSupabase = async (
+	admin: SupabaseClient<Database>,
+	fullKey: string,
+): Promise<ApiKey | null> => {
+	const keyHash = hashApiKey(fullKey);
+
+	const { data, error } = await apiKeysTable(admin)
+		.select("*")
+		.eq("key_hash", keyHash)
+		.maybeSingle();
+
+	if (error || !data) {
+		return null;
+	}
+
+	const row = data as ApiKeyRow;
+
+	// Check if revoked
+	if (row.revoked_at) {
+		return null;
+	}
+
+	// Check if expired
+	if (row.expires_at && new Date(row.expires_at) < new Date()) {
+		return null;
+	}
+
+	// Update last_used_at (fire-and-forget)
+	void apiKeysTable(admin).update({ last_used_at: nowIso() }).eq("id", row.id);
+
+	return mapApiKeyRow(row);
+};

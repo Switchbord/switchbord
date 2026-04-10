@@ -30,7 +30,9 @@ import {
 	appendOutboundMessageInSupabase,
 	claimNextOutboxJobFromSupabase,
 	completeOutboxJobInSupabase,
+	createApiKeyInSupabase,
 	createWorkspaceInviteInSupabase,
+	deleteApiKeyFromSupabase,
 	executeOutboxJobInSupabase,
 	failOutboxJobInSupabase,
 	getConversationByIdFromSupabase,
@@ -42,6 +44,7 @@ import {
 	getWorkspaceAccessSettingsFromSupabase,
 	getWorkspaceContextFromSupabase,
 	ingestMetaWebhookInSupabase,
+	listApiKeysFromSupabase,
 	listAuditLogsFromSupabase,
 	listCampaignsFromSupabase,
 	listContactsFromSupabase,
@@ -58,6 +61,7 @@ import {
 	replayWebhookEventInSupabase,
 	resolveOperatorAccessInSupabase,
 	resolveWorkspaceSecretInSupabase,
+	revokeApiKeyInSupabase,
 	revokeWorkspaceInviteInSupabase,
 	syncContactInSupabase,
 	syncTemplatesFromMetaInSupabase,
@@ -67,6 +71,7 @@ import {
 	updateDeveloperIntegrationsInSupabase,
 	updateWorkspaceProfileInSupabase,
 	upsertWorkspaceSecretsInSupabase,
+	validateApiKeyInSupabase,
 	validateWorkspaceSecretsInSupabase,
 } from "./supabase-adapter";
 
@@ -542,6 +547,40 @@ export const replayWebhookEvent = async (
 	const admin = createAdminClient();
 	const workspace = await getWorkspaceContextFromSupabase(admin);
 	return replayWebhookEventInSupabase(admin, webhookId, workspace.id);
+};
+
+// ---------------------------------------------------------------------------
+// API key management
+// ---------------------------------------------------------------------------
+
+import type { ApiKey, ApiKeyCreateResult, ApiKeyScope } from "@repo/domain";
+
+export const createApiKey = async (input: {
+	readonly workspaceId: string;
+	readonly name: string;
+	readonly scope: ApiKeyScope;
+	readonly createdBy: string;
+	readonly expiresAt?: string;
+}): Promise<ApiKeyCreateResult> => {
+	return createApiKeyInSupabase(createAdminClient(), input);
+};
+
+export const listApiKeys = async (workspaceId: string): Promise<ApiKey[]> => {
+	return listApiKeysFromSupabase(createAdminClient(), workspaceId);
+};
+
+export const revokeApiKey = async (keyId: string): Promise<ApiKey> => {
+	return revokeApiKeyInSupabase(createAdminClient(), keyId);
+};
+
+export const deleteApiKey = async (keyId: string): Promise<void> => {
+	return deleteApiKeyFromSupabase(createAdminClient(), keyId);
+};
+
+export const validateApiKey = async (
+	fullKey: string,
+): Promise<ApiKey | null> => {
+	return validateApiKeyInSupabase(createAdminClient(), fullKey);
 };
 
 export type { Database } from "../types";

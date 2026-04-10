@@ -52,6 +52,7 @@ import {
 } from "lucide-react";
 import { type FormEvent, useState, useTransition } from "react";
 import { AccessManagementPanel } from "./access-management-panel";
+import { ApiKeyManagementPanel } from "./api-key-management-panel";
 import { ProviderSecretsPanel } from "./provider-secrets-panel";
 
 type SaveState = {
@@ -343,7 +344,7 @@ export const SettingsAdmin = ({
 				<TabsList
 					className={cn(
 						"grid w-full grid-cols-2",
-						canManageAccess ? "lg:grid-cols-7" : "lg:grid-cols-6",
+						canManageAccess ? "lg:grid-cols-8" : "lg:grid-cols-7",
 					)}
 				>
 					<TabsTrigger value="general">General</TabsTrigger>
@@ -351,6 +352,7 @@ export const SettingsAdmin = ({
 					<TabsTrigger value="billing">Billing</TabsTrigger>
 					<TabsTrigger value="provider">Provider</TabsTrigger>
 					<TabsTrigger value="developer">Developer</TabsTrigger>
+					<TabsTrigger value="api-keys">API keys</TabsTrigger>
 					{canManageAccess ? (
 						<TabsTrigger value="access">Access</TabsTrigger>
 					) : null}
@@ -1069,6 +1071,10 @@ export const SettingsAdmin = ({
 							</CardContent>
 						</Card>
 					</div>
+				</TabsContent>
+
+				<TabsContent value="api-keys">
+					<ApiKeyManagementPanel />
 				</TabsContent>
 
 				{canManageAccess ? (
