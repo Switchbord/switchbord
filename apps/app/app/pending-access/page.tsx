@@ -46,7 +46,7 @@ const PendingAccessPage = async (props: {
 				<div className="flex items-center justify-between gap-3">
 					<div>
 						<p className="text-xs uppercase tracking-[0.32em] text-muted-foreground">
-							GB
+							Switchbord
 						</p>
 						<h1 className="text-2xl font-semibold tracking-tight">
 							{isBootstrapMisconfiguration

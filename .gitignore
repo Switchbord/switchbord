@@ -279,4 +279,5 @@ packages/database/generated
 # Documentation
 .contentlayer
 .content-collections
-.source
+.sourceswitchbord_logo_*.png
+switchbord_wordmark_*.png

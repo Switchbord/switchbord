@@ -1267,6 +1267,48 @@ export const resolveOperatorAccessInSupabase = async (
 		};
 	}
 
+	// BORD-74: Auto-claim empty workspace — first confirmed user becomes owner.
+	// This MUST run before invite/allowlist checks to prevent the deadlock where
+	// zero members + no bootstrap env vars = permanently inaccessible workspace.
+	if (memberCount === 0) {
+		const bootstrapEmails = splitEmailList(
+			process.env.WORKSPACE_BOOTSTRAP_ADMIN_EMAILS,
+		);
+		const isAllowlisted =
+			normalizedEmail && bootstrapEmails.includes(normalizedEmail);
+		const isFirstClaimAllowed =
+			resolveProvisioningMode() === "first_claim" ||
+			bootstrapEmails.length === 0;
+
+		if (isAllowlisted || isFirstClaimAllowed) {
+			const role = "owner" as const;
+			const emailLabel = normalizedEmail ?? input.userId;
+
+			await upsertWorkspaceMembership(admin, {
+				workspaceId: workspace.id,
+				userId: input.userId,
+				role,
+			});
+
+			await insertAuditLog(admin, {
+				workspaceId: workspace.id,
+				actorType: "operator",
+				action: "workspace.member.provisioned",
+				entityType: "workspace_member",
+				entityId: input.userId,
+				summary: `Auto-claimed empty workspace: provisioned ${emailLabel} as ${role} (first confirmed user bootstrap).`,
+			});
+
+			return {
+				status: "active",
+				workspace: workspaceContext,
+				role,
+				provisioningMode: resolveProvisioningMode(),
+				nextStep: "Bootstrap access granted — you are the workspace owner.",
+			};
+		}
+	}
+
 	if (normalizedEmail) {
 		const invitedRole = await acceptMatchingInviteInSupabase(admin, {
 			workspaceId: workspace.id,
@@ -1285,12 +1327,7 @@ export const resolveOperatorAccessInSupabase = async (
 		}
 
 		if (canBootstrapEmail(normalizedEmail, memberCount)) {
-			const role = memberCount === 0 ? ("owner" as const) : ("admin" as const);
-			const isEmptyWorkspaceClaim =
-				memberCount === 0 &&
-				splitEmailList(process.env.WORKSPACE_BOOTSTRAP_ADMIN_EMAILS).length ===
-					0 &&
-				resolveProvisioningMode() !== "first_claim";
+			const role = "admin" as const;
 
 			await upsertWorkspaceMembership(admin, {
 				workspaceId: workspace.id,
@@ -1304,9 +1341,7 @@ export const resolveOperatorAccessInSupabase = async (
 				action: "workspace.member.provisioned",
 				entityType: "workspace_member",
 				entityId: input.userId,
-				summary: isEmptyWorkspaceClaim
-					? `Auto-claimed empty workspace: provisioned ${normalizedEmail} as ${role} (BORD-74 bootstrap fallback).`
-					: `Provisioned ${normalizedEmail} as ${role} during workspace bootstrap.`,
+				summary: `Provisioned ${normalizedEmail} as ${role} during workspace bootstrap.`,
 			});
 
 			return {
