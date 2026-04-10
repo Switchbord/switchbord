@@ -1,0 +1,185 @@
+# Switchbord Self-Hosted Docker Compose
+#
+# Prerequisites:
+#   1. Copy .env.example to .env and fill in all required values
+#   2. A running Supabase instance (local via `supabase start` or hosted)
+#   3. Docker & Docker Compose v2
+#
+# Usage:
+#   docker compose up --build        # build and start all services
+#   docker compose up -d             # start in background
+#   docker compose logs -f api       # follow api logs
+#   docker compose down              # stop all services
+#
+# See docs/SELF_HOSTING.md for full setup instructions.
+
+x-common-env: &common-env
+  # -- Supabase --
+  NEXT_PUBLIC_SUPABASE_URL: ${NEXT_PUBLIC_SUPABASE_URL}
+  NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY}
+  SUPABASE_SECRET_KEY: ${SUPABASE_SECRET_KEY}
+  SUPABASE_DB_URL: ${SUPABASE_DB_URL:-}
+  # Legacy aliases (remove once migration complete)
+  NEXT_PUBLIC_SUPABASE_ANON_KEY: ${NEXT_PUBLIC_SUPABASE_ANON_KEY:-}
+  SUPABASE_SERVICE_ROLE_KEY: ${SUPABASE_SERVICE_ROLE_KEY:-}
+  DATABASE_URL: ${DATABASE_URL:-}
+  # -- WhatsApp / Meta --
+  WHATSAPP_PLATFORM_DATA_MODE: ${WHATSAPP_PLATFORM_DATA_MODE:-supabase}
+  WHATSAPP_META_ACCESS_TOKEN: ${WHATSAPP_META_ACCESS_TOKEN}
+  WHATSAPP_META_API_VERSION: ${WHATSAPP_META_API_VERSION:-v23.0}
+  WEBHOOK_SIGNATURE_SECRET: ${WEBHOOK_SIGNATURE_SECRET}
+  META_WEBHOOK_VERIFY_TOKEN: ${META_WEBHOOK_VERIFY_TOKEN}
+  # -- Internal --
+  INTERNAL_API_KEY: ${INTERNAL_API_KEY}
+  # -- URLs (inter-service) --
+  NEXT_PUBLIC_APP_URL: ${NEXT_PUBLIC_APP_URL:-http://localhost:3000}
+  NEXT_PUBLIC_WEB_URL: ${NEXT_PUBLIC_WEB_URL:-http://localhost:3001}
+  NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:3002}
+  NEXT_PUBLIC_DOCS_URL: ${NEXT_PUBLIC_DOCS_URL:-http://localhost:3004}
+
+x-common-build: &common-build
+  context: .
+  dockerfile: Dockerfile.nextjs
+
+services:
+  # ---------------------------------------------------------------------------
+  # app -- Main application UI (Next.js, port 3000)
+  # ---------------------------------------------------------------------------
+  app:
+    build:
+      <<: *common-build
+      args:
+        APP_NAME: app
+        APP_PORT: "3000"
+    ports:
+      - "${APP_PORT:-3000}:3000"
+    environment:
+      <<: *common-env
+      VERCEL_PROJECT_PRODUCTION_URL: ${NEXT_PUBLIC_APP_URL:-http://localhost:3000}
+      # -- Auth --
+      # -- Email --
+      RESEND_FROM: ${RESEND_FROM:-}
+      RESEND_TOKEN: ${RESEND_TOKEN:-}
+      # -- Payments --
+      STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
+      STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
+      # -- Observability --
+      BETTERSTACK_API_KEY: ${BETTERSTACK_API_KEY:-}
+      BETTERSTACK_URL: ${BETTERSTACK_URL:-}
+      # -- Security (optional) --
+      ARCJET_KEY: ${ARCJET_KEY:-}
+      # -- Feature flags --
+      FLAGS_SECRET: ${FLAGS_SECRET:-}
+      # -- Notifications --
+      KNOCK_API_KEY: ${KNOCK_API_KEY:-}
+      KNOCK_FEED_CHANNEL_ID: ${KNOCK_FEED_CHANNEL_ID:-}
+      KNOCK_SECRET_API_KEY: ${KNOCK_SECRET_API_KEY:-}
+      NEXT_PUBLIC_KNOCK_API_KEY: ${NEXT_PUBLIC_KNOCK_API_KEY:-}
+      NEXT_PUBLIC_KNOCK_FEED_CHANNEL_ID: ${NEXT_PUBLIC_KNOCK_FEED_CHANNEL_ID:-}
+      # -- Workspace --
+      WORKSPACE_BOOTSTRAP_ADMIN_EMAILS: ${WORKSPACE_BOOTSTRAP_ADMIN_EMAILS:-}
+      WORKSPACE_ALLOW_FIRST_CLAIM: ${WORKSPACE_ALLOW_FIRST_CLAIM:-false}
+      # -- Analytics --
+      NEXT_PUBLIC_GA_MEASUREMENT_ID: ${NEXT_PUBLIC_GA_MEASUREMENT_ID:-}
+      NEXT_PUBLIC_POSTHOG_KEY: ${NEXT_PUBLIC_POSTHOG_KEY:-}
+      NEXT_PUBLIC_POSTHOG_HOST: ${NEXT_PUBLIC_POSTHOG_HOST:-}
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:3000/"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    restart: unless-stopped
+
+  # ---------------------------------------------------------------------------
+  # web -- Marketing / landing site (Next.js, port 3001)
+  # ---------------------------------------------------------------------------
+  web:
+    build:
+      <<: *common-build
+      args:
+        APP_NAME: web
+        APP_PORT: "3001"
+    ports:
+      - "${WEB_PORT:-3001}:3001"
+    environment:
+      <<: *common-env
+      VERCEL_PROJECT_PRODUCTION_URL: ${NEXT_PUBLIC_WEB_URL:-http://localhost:3001}
+      RESEND_FROM: ${RESEND_FROM:-}
+      RESEND_TOKEN: ${RESEND_TOKEN:-}
+      BETTERSTACK_API_KEY: ${BETTERSTACK_API_KEY:-}
+      BETTERSTACK_URL: ${BETTERSTACK_URL:-}
+      ARCJET_KEY: ${ARCJET_KEY:-}
+      FLAGS_SECRET: ${FLAGS_SECRET:-}
+      SVIX_TOKEN: ${SVIX_TOKEN:-}
+      KNOCK_API_KEY: ${KNOCK_API_KEY:-}
+      KNOCK_FEED_CHANNEL_ID: ${KNOCK_FEED_CHANNEL_ID:-}
+      NEXT_PUBLIC_GA_MEASUREMENT_ID: ${NEXT_PUBLIC_GA_MEASUREMENT_ID:-}
+      NEXT_PUBLIC_POSTHOG_KEY: ${NEXT_PUBLIC_POSTHOG_KEY:-}
+      NEXT_PUBLIC_POSTHOG_HOST: ${NEXT_PUBLIC_POSTHOG_HOST:-}
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:3001/"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    restart: unless-stopped
+
+  # ---------------------------------------------------------------------------
+  # api -- API server & webhook ingestion (Next.js, port 3002)
+  # ---------------------------------------------------------------------------
+  api:
+    build:
+      <<: *common-build
+      args:
+        APP_NAME: api
+        APP_PORT: "3002"
+    ports:
+      - "${API_PORT:-3002}:3002"
+    environment:
+      <<: *common-env
+      VERCEL_PROJECT_PRODUCTION_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:3002}
+      RESEND_FROM: ${RESEND_FROM:-}
+      RESEND_TOKEN: ${RESEND_TOKEN:-}
+      STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
+      STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
+      BETTERSTACK_API_KEY: ${BETTERSTACK_API_KEY:-}
+      BETTERSTACK_URL: ${BETTERSTACK_URL:-}
+      ARCJET_KEY: ${ARCJET_KEY:-}
+      FLAGS_SECRET: ${FLAGS_SECRET:-}
+      SVIX_TOKEN: ${SVIX_TOKEN:-}
+      KNOCK_API_KEY: ${KNOCK_API_KEY:-}
+      KNOCK_FEED_CHANNEL_ID: ${KNOCK_FEED_CHANNEL_ID:-}
+      NEXT_PUBLIC_GA_MEASUREMENT_ID: ${NEXT_PUBLIC_GA_MEASUREMENT_ID:-}
+      NEXT_PUBLIC_POSTHOG_KEY: ${NEXT_PUBLIC_POSTHOG_KEY:-}
+      NEXT_PUBLIC_POSTHOG_HOST: ${NEXT_PUBLIC_POSTHOG_HOST:-}
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:3002/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    restart: unless-stopped
+
+  # ---------------------------------------------------------------------------
+  # worker -- Background job processor (Node.js)
+  # ---------------------------------------------------------------------------
+  worker:
+    build:
+      context: .
+      dockerfile: Dockerfile.worker
+    environment:
+      WORKER_POLL_INTERVAL_MS: ${WORKER_POLL_INTERVAL_MS:-5000}
+      NEXT_PUBLIC_SUPABASE_URL: ${NEXT_PUBLIC_SUPABASE_URL}
+      NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY}
+      SUPABASE_SECRET_KEY: ${SUPABASE_SECRET_KEY}
+      SUPABASE_SERVICE_ROLE_KEY: ${SUPABASE_SERVICE_ROLE_KEY:-}
+      SUPABASE_DB_URL: ${SUPABASE_DB_URL:-}
+      WHATSAPP_PLATFORM_DATA_MODE: ${WHATSAPP_PLATFORM_DATA_MODE:-supabase}
+      WHATSAPP_META_ACCESS_TOKEN: ${WHATSAPP_META_ACCESS_TOKEN}
+      WHATSAPP_META_API_VERSION: ${WHATSAPP_META_API_VERSION:-v23.0}
+      INTERNAL_API_KEY: ${INTERNAL_API_KEY}
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy

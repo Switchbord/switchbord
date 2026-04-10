@@ -1,4 +1,5 @@
 import { deleteApiKey, revokeApiKey, validateApiKey } from "@repo/database";
+import { securePublicApi } from "@repo/security";
 import { NextResponse } from "next/server";
 
 const extractBearerToken = (request: Request): string | null => {
@@ -20,6 +21,14 @@ export const DELETE = async (
 	request: Request,
 	{ params }: { params: Promise<{ keyId: string }> },
 ) => {
+	try {
+		await securePublicApi(request);
+	} catch (error) {
+		const message =
+			error instanceof Error ? error.message : "API access denied";
+		return NextResponse.json({ error: message }, { status: 429 });
+	}
+
 	try {
 		const { keyId } = await params;
 		const url = new URL(request.url);

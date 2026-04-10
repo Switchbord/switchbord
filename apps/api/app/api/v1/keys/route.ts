@@ -1,5 +1,6 @@
 import { createApiKey, validateApiKey } from "@repo/database";
 import type { ApiKeyScope } from "@repo/domain";
+import { securePublicApi } from "@repo/security";
 import { NextResponse } from "next/server";
 
 const validScopes = new Set<string>([
@@ -22,6 +23,14 @@ const extractBearerToken = (request: Request): string | null => {
  * Requires a valid API key with 'management' scope.
  */
 export const GET = async (request: Request) => {
+	try {
+		await securePublicApi(request);
+	} catch (error) {
+		const message =
+			error instanceof Error ? error.message : "API access denied";
+		return NextResponse.json({ error: message }, { status: 429 });
+	}
+
 	try {
 		const token = extractBearerToken(request);
 		if (!token) {
@@ -59,6 +68,14 @@ export const GET = async (request: Request) => {
  * via workspace context (for the settings UI).
  */
 export const POST = async (request: Request) => {
+	try {
+		await securePublicApi(request);
+	} catch (error) {
+		const message =
+			error instanceof Error ? error.message : "API access denied";
+		return NextResponse.json({ error: message }, { status: 429 });
+	}
+
 	try {
 		const body = (await request.json()) as {
 			name?: string;

@@ -1,6 +1,13 @@
 import { randomUUID } from "node:crypto";
 import { vi } from "vitest";
 
+// Mock @repo/security so tests don't need ARCJET_KEY
+vi.mock("@repo/security", () => ({
+	secure: vi.fn().mockResolvedValue(undefined),
+	secureWebhook: vi.fn().mockResolvedValue(undefined),
+	securePublicApi: vi.fn().mockResolvedValue(undefined),
+}));
+
 // Mock @repo/database at module level so all tests get fake implementations
 // instead of trying to hit a real Supabase instance.
 vi.mock("@repo/database", () => {

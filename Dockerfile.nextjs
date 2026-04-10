@@ -1,0 +1,52 @@
+# syntax=docker/dockerfile:1.7
+#
+# Multi-stage Dockerfile for Next.js apps (web, app, api).
+# Build arg APP_NAME selects which app to build.
+# Build arg APP_PORT sets the port (default 3000).
+#
+# Usage:
+#   docker build --build-arg APP_NAME=api --build-arg APP_PORT=3002 -f Dockerfile.nextjs .
+#   docker build --build-arg APP_NAME=app --build-arg APP_PORT=3000 -f Dockerfile.nextjs .
+#   docker build --build-arg APP_NAME=web --build-arg APP_PORT=3001 -f Dockerfile.nextjs .
+
+FROM node:24-bookworm-slim AS base
+WORKDIR /app
+ENV PNPM_HOME=/pnpm
+ENV PATH=$PNPM_HOME:$PATH
+RUN corepack enable
+
+# ---------------------------------------------------------------------------
+# Stage 1: Install ALL workspace dependencies
+# ---------------------------------------------------------------------------
+FROM base AS deps
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml turbo.json ./
+# Copy every package.json so pnpm can resolve the full workspace graph
+COPY apps/ apps/
+COPY packages/ packages/
+RUN pnpm install --frozen-lockfile
+
+# ---------------------------------------------------------------------------
+# Stage 2: Build the target Next.js app
+# ---------------------------------------------------------------------------
+FROM deps AS builder
+ARG APP_NAME
+ENV NEXT_TELEMETRY_DISABLED=1
+RUN pnpm --filter ${APP_NAME} build
+
+# ---------------------------------------------------------------------------
+# Stage 3: Production runtime
+# ---------------------------------------------------------------------------
+FROM base AS runtime
+ARG APP_NAME
+ARG APP_PORT=3000
+WORKDIR /app
+ENV NODE_ENV=production
+ENV NEXT_TELEMETRY_DISABLED=1
+ENV PORT=${APP_PORT}
+
+# Copy full workspace (deps + build output)
+COPY --from=builder /app ./
+
+WORKDIR /app/apps/${APP_NAME}
+EXPOSE ${APP_PORT}
+CMD ["pnpm", "start"]

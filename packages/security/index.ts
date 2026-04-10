@@ -2,13 +2,19 @@ import arcjet, {
 	type ArcjetBotCategory,
 	type ArcjetWellKnownBot,
 	detectBot,
+	fixedWindow,
 	request,
 	shield,
+	slidingWindow,
 } from "@arcjet/next";
 import { keys } from "./keys";
 
 const arcjetKey = keys().ARCJET_KEY;
 
+/**
+ * Base secure() -- Shield WAF + bot detection.
+ * Gracefully degrades when ARCJET_KEY is not set.
+ */
 export const secure = async (
 	allow: (ArcjetWellKnownBot | ArcjetBotCategory)[],
 	sourceRequest?: Request,
@@ -46,5 +52,93 @@ export const secure = async (
 		}
 
 		throw new Error("Access denied");
+	}
+};
+
+/**
+ * Rate-limited protection for webhook ingestion endpoints.
+ * Uses a fixed window of 100 requests per 60 seconds per IP.
+ * Webhooks from Meta/WhatsApp arrive in bursts, so the limit is generous.
+ *
+ * Usage in route handlers:
+ *   import { secureWebhook } from "@repo/security";
+ *   await secureWebhook(request);
+ */
+export const secureWebhook = async (sourceRequest: Request) => {
+	if (!arcjetKey) {
+		return;
+	}
+
+	const aj = arcjet({
+		key: arcjetKey,
+		characteristics: ["ip.src"],
+		rules: [
+			shield({ mode: "LIVE" }),
+			// Generous fixed-window limit for webhook ingestion.
+			// Meta batches updates and retries on failure, so we allow bursts
+			// but cap per-IP volume to prevent abuse.
+			fixedWindow({
+				mode: "LIVE",
+				window: "60s",
+				max: 100,
+			}),
+		],
+	});
+
+	const decision = await aj.protect(sourceRequest);
+
+	if (decision.isDenied()) {
+		if (decision.reason.isRateLimit()) {
+			throw new Error("Webhook rate limit exceeded");
+		}
+		throw new Error("Webhook access denied");
+	}
+};
+
+/**
+ * Protection for public API endpoints (/api/v1/*).
+ * Combines Shield WAF + bot protection + sliding window rate limiting.
+ *
+ * Usage in route handlers:
+ *   import { securePublicApi } from "@repo/security";
+ *   await securePublicApi(request);
+ */
+export const securePublicApi = async (sourceRequest: Request) => {
+	if (!arcjetKey) {
+		return;
+	}
+
+	const aj = arcjet({
+		key: arcjetKey,
+		characteristics: ["ip.src"],
+		rules: [
+			shield({ mode: "LIVE" }),
+			detectBot({
+				mode: "LIVE",
+				allow: [
+					// Allow well-known monitoring and CI bots
+					"CATEGORY:MONITOR",
+				],
+			}),
+			// Sliding window: 60 requests per 60 seconds per IP.
+			// More restrictive than webhooks since these are user-facing API calls.
+			slidingWindow({
+				mode: "LIVE",
+				interval: "60s",
+				max: 60,
+			}),
+		],
+	});
+
+	const decision = await aj.protect(sourceRequest);
+
+	if (decision.isDenied()) {
+		if (decision.reason.isBot()) {
+			throw new Error("Bot access denied");
+		}
+		if (decision.reason.isRateLimit()) {
+			throw new Error("API rate limit exceeded");
+		}
+		throw new Error("API access denied");
 	}
 };

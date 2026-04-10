@@ -1,6 +1,9 @@
+import { noseconeOptions, securityMiddleware } from "@repo/security/proxy";
 import { type NextRequest, NextResponse } from "next/server";
 
 const PROTECTED_PREFIXES = ["/internal/", "/api/"];
+
+const securityHeaders = securityMiddleware(noseconeOptions);
 
 /**
  * BORD-45: Currently all /internal/* routes are protected by a shared
@@ -14,7 +17,10 @@ const PROTECTED_PREFIXES = ["/internal/", "/api/"];
  * verify the caller is a member of that workspace, and enforce RBAC
  * (operator/admin) for sensitive operations like replay and settings.
  */
-export const middleware = (request: NextRequest) => {
+export const middleware = async (request: NextRequest) => {
+	// Apply Nosecone security headers to every matched request
+	const securityResponse = await Promise.resolve(securityHeaders());
+
 	const { pathname } = request.nextUrl;
 
 	const isProtected = PROTECTED_PREFIXES.some((prefix) =>
@@ -22,7 +28,12 @@ export const middleware = (request: NextRequest) => {
 	);
 
 	if (!isProtected) {
-		return NextResponse.next();
+		// Merge security headers into passthrough response
+		const response = NextResponse.next();
+		for (const [key, value] of securityResponse.headers.entries()) {
+			response.headers.set(key, value);
+		}
+		return response;
 	}
 
 	const apiKey = process.env.INTERNAL_API_KEY;
@@ -31,7 +42,11 @@ export const middleware = (request: NextRequest) => {
 		console.warn(
 			"[middleware] INTERNAL_API_KEY is not set - allowing request through (dev mode)",
 		);
-		return NextResponse.next();
+		const response = NextResponse.next();
+		for (const [key, value] of securityResponse.headers.entries()) {
+			response.headers.set(key, value);
+		}
+		return response;
 	}
 
 	const authHeader = request.headers.get("authorization");
@@ -47,9 +62,19 @@ export const middleware = (request: NextRequest) => {
 		return NextResponse.json({ error: "unauthorized" }, { status: 401 });
 	}
 
-	return NextResponse.next();
+	const response = NextResponse.next();
+	for (const [key, value] of securityResponse.headers.entries()) {
+		response.headers.set(key, value);
+	}
+	return response;
 };
 
 export const config = {
-	matcher: ["/internal/:path*", "/api/:path*"],
+	matcher: [
+		"/internal/:path*",
+		"/api/:path*",
+		"/webhooks/:path*",
+		"/health",
+		"/ready",
+	],
 };

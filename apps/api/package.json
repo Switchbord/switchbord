@@ -16,6 +16,7 @@
 		"@repo/domain": "workspace:*",
 		"@repo/next-config": "workspace:*",
 		"@repo/observability": "workspace:*",
+		"@repo/security": "workspace:*",
 		"@repo/whatsapp": "workspace:*",
 		"@sentry/nextjs": "^10.42.0",
 		"@t3-oss/env-nextjs": "^0.13.10",
