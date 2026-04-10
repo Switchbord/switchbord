@@ -77,7 +77,20 @@ const Page = () => (
 		{/* Navigation */}
 		<header className="border-b">
 			<div className="mx-auto flex max-w-5xl items-center justify-between px-6 py-4">
-				<span className="text-lg font-semibold tracking-tight">switchbord</span>
+				<div className="flex items-center gap-2">
+					<Image
+						src="/switchbord_logo_white_300.png"
+						alt=""
+						width={28}
+						height={28}
+					/>
+					<Image
+						src="/switchbord_wordmark_white.png"
+						alt="Switchbord"
+						width={120}
+						height={24}
+					/>
+				</div>
 				<nav className="flex items-center gap-4">
 					<Button asChild variant="ghost" size="sm">
 						<a href="https://docs.switchbord.ai">Docs</a>

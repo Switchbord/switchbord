@@ -25,6 +25,7 @@ import {
 	WaypointsIcon,
 } from "lucide-react";
 import type { Route } from "next";
+import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
@@ -90,6 +91,24 @@ export const OperatorSidebar = ({
 		<Sidebar collapsible="icon" variant="inset">
 			<SidebarHeader>
 				<SidebarMenu>
+					<SidebarMenuItem>
+						<div className="flex items-center gap-2 px-2 py-1.5">
+							<Image
+								src="/switchbord_logo_white_300.png"
+								alt="Switchbord"
+								width={24}
+								height={24}
+								className="shrink-0"
+							/>
+							<Image
+								src="/switchbord_wordmark_white.png"
+								alt="Switchbord"
+								width={120}
+								height={24}
+								className="group-data-[collapsible=icon]:hidden"
+							/>
+						</div>
+					</SidebarMenuItem>
 					<SidebarMenuItem>
 						<OrganizationSwitcher
 							description={`${workspaceSlug} · ${environmentLabel}`}
