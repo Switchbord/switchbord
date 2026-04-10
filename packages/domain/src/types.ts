@@ -220,10 +220,10 @@ export interface WorkspaceAccessSettings {
 }
 
 export interface OperatorAccessState {
-	readonly status: "active" | "pending_access";
-	readonly workspace: WorkspaceContext;
+	readonly status: "active" | "pending_access" | "no_workspace";
+	readonly workspace?: WorkspaceContext;
 	readonly role?: WorkspaceMemberRole;
-	readonly provisioningMode: WorkspaceProvisioningMode;
+	readonly provisioningMode?: WorkspaceProvisioningMode;
 	readonly nextStep: string;
 }
 

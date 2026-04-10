@@ -9,20 +9,22 @@ import { redirect } from "next/navigation";
 const Page = async () => {
 	const authState = await auth();
 
-	if (authState.userId) {
-		const access = await resolveOperatorWorkspaceAccess({
-			userId: authState.userId,
-			email: authState.user?.email,
-			emailConfirmed: Boolean(authState.user?.email_confirmed_at),
-		});
+	if (!authState.userId) {
+		redirect("/sign-in" as Route);
+	}
 
-		if (access.status !== "active") {
-			const reason =
-				access.provisioningMode === "invite_only" && !access.role
-					? "no-bootstrap"
-					: "pending";
-			redirect(`/pending-access?reason=${reason}` as Route);
-		}
+	const access = await resolveOperatorWorkspaceAccess({
+		userId: authState.userId,
+		email: authState.user?.email,
+		emailConfirmed: Boolean(authState.user?.email_confirmed_at),
+	});
+
+	if (access.status === "no_workspace") {
+		redirect("/create-workspace" as Route);
+	}
+
+	if (access.status !== "active") {
+		redirect("/pending-access?reason=pending" as Route);
 	}
 
 	const settingsOverview = await getSettingsOverview();

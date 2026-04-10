@@ -58,12 +58,12 @@ export const AppShell = async ({
 			emailConfirmed: Boolean(authState.user?.email_confirmed_at),
 		});
 
+		if (access.status === "no_workspace") {
+			redirect("/create-workspace" as Route);
+		}
+
 		if (access.status !== "active") {
-			const reason =
-				access.provisioningMode === "invite_only" && !access.role
-					? "no-bootstrap"
-					: "pending";
-			redirect(`/pending-access?reason=${reason}` as Route);
+			redirect("/pending-access?reason=pending" as Route);
 		}
 	}
 

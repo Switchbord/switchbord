@@ -31,6 +31,7 @@ import {
 	claimNextOutboxJobFromSupabase,
 	completeOutboxJobInSupabase,
 	createApiKeyInSupabase,
+	createWorkspaceInSupabase,
 	createWorkspaceInviteInSupabase,
 	deleteApiKeyFromSupabase,
 	executeOutboxJobInSupabase,
@@ -40,6 +41,7 @@ import {
 	getOperationsSnapshotFromSupabase,
 	getRuntimeStatusFromSupabase,
 	getSettingsOverviewFromSupabase,
+	getUserWorkspacesFromSupabase,
 	getWebhookEventByIdFromSupabase,
 	getWorkspaceAccessSettingsFromSupabase,
 	getWorkspaceContextFromSupabase,
@@ -206,6 +208,19 @@ export const resolveOperatorWorkspaceAccess = async (input: {
 	readonly emailConfirmed?: boolean;
 }): Promise<OperatorAccessState> => {
 	return resolveOperatorAccessInSupabase(createAdminClient(), input);
+};
+
+export const getUserWorkspaces = async (userId: string) => {
+	return getUserWorkspacesFromSupabase(createAdminClient(), userId);
+};
+
+export const createWorkspace = async (input: {
+	readonly name: string;
+	readonly slug: string;
+	readonly timezone?: string;
+	readonly ownerUserId: string;
+}) => {
+	return createWorkspaceInSupabase(createAdminClient(), input);
 };
 
 export const getSettingsOverview = async (): Promise<SettingsOverview> => {

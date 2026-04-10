@@ -30,7 +30,6 @@ import type {
 	WorkspaceInviteSummary,
 	WorkspaceMemberRole,
 	WorkspaceMemberSummary,
-	WorkspaceProvisioningMode,
 	WorkspaceSecretKind,
 } from "@repo/domain";
 import {
@@ -61,26 +60,11 @@ const nowIso = () => new Date().toISOString();
 const addHours = (timestamp: string, hours: number) =>
 	new Date(Date.parse(timestamp) + hours * 60 * 60 * 1000).toISOString();
 const normalizeEmail = (value: string) => value.trim().toLowerCase();
-const splitEmailList = (value: string | undefined) =>
+const _splitEmailList = (value: string | undefined) =>
 	(value ?? "")
 		.split(/[,\n;]+/)
 		.map((candidate) => normalizeEmail(candidate))
 		.filter(Boolean);
-
-const resolveProvisioningMode = (): WorkspaceProvisioningMode => {
-	const bootstrapEmails = splitEmailList(
-		process.env.WORKSPACE_BOOTSTRAP_ADMIN_EMAILS,
-	);
-
-	if (bootstrapEmails.length > 0) {
-		return "allowlist";
-	}
-
-	const allowFirstClaim =
-		process.env.WORKSPACE_ALLOW_FIRST_CLAIM?.trim() === "true";
-
-	return allowFirstClaim ? "first_claim" : "invite_only";
-};
 
 const summarizePayload = (
 	payload: Record<string, unknown> | null | undefined,
@@ -845,7 +829,7 @@ const readSingleWorkspace = async (admin: SupabaseClient<Database>) => {
 	return expectData(upsert.data, upsert.error, "ensure default workspace");
 };
 
-const readWorkspaceMembership = async (
+const _readWorkspaceMembership = async (
 	admin: SupabaseClient<Database>,
 	input: {
 		readonly workspaceId: string;
@@ -944,7 +928,7 @@ const listWorkspaceMembersInSupabase = async (
 	return members;
 };
 
-const countWorkspaceMembersInSupabase = async (
+const _countWorkspaceMembersInSupabase = async (
 	admin: SupabaseClient<Database>,
 	workspaceId: string,
 ) => {
@@ -998,7 +982,7 @@ export const getWorkspaceAccessSettingsFromSupabase = async (
 	]);
 
 	return {
-		provisioningMode: resolveProvisioningMode(),
+		provisioningMode: "invite_only",
 		members,
 		invites,
 	};
@@ -1194,30 +1178,72 @@ const acceptMatchingInviteInSupabase = async (
 	return acceptedRole;
 };
 
-const canBootstrapEmail = (email: string, memberCount: number) => {
-	const normalizedEmail = normalizeEmail(email);
-	const bootstrapEmails = splitEmailList(
-		process.env.WORKSPACE_BOOTSTRAP_ADMIN_EMAILS,
-	);
+export const getUserWorkspacesFromSupabase = async (
+	admin: SupabaseClient<Database>,
+	userId: string,
+): Promise<
+	Array<{ workspace: WorkspaceContext; role: WorkspaceMemberRole }>
+> => {
+	const result = await admin
+		.from("workspace_members")
+		.select("role, workspaces(id, slug, name, locale, timezone)")
+		.eq("user_id", userId);
 
-	if (bootstrapEmails.includes(normalizedEmail)) {
-		return true;
-	}
+	if (result.error) throw result.error;
 
-	// BORD-74: If no members exist and no bootstrap emails configured, allow
-	// the first authenticated user to claim the workspace regardless of
-	// WORKSPACE_ALLOW_FIRST_CLAIM. This prevents the deadlock where the default
-	// config (invite_only + no allowlist + zero members) makes the workspace
-	// permanently inaccessible.
-	if (memberCount === 0 && bootstrapEmails.length === 0) {
-		return true;
-	}
+	return (result.data ?? []).map((row) => ({
+		workspace: row.workspaces as unknown as WorkspaceContext,
+		role: row.role as WorkspaceMemberRole,
+	}));
+};
 
-	return (
-		bootstrapEmails.length === 0 &&
-		resolveProvisioningMode() === "first_claim" &&
-		memberCount === 0
-	);
+export const createWorkspaceInSupabase = async (
+	admin: SupabaseClient<Database>,
+	input: {
+		readonly name: string;
+		readonly slug: string;
+		readonly timezone?: string;
+		readonly ownerUserId: string;
+	},
+): Promise<WorkspaceContext> => {
+	// 1. Insert workspace
+	const wsResult = await admin
+		.from("workspaces")
+		.insert({
+			name: input.name,
+			slug: input.slug,
+			timezone: input.timezone ?? "UTC",
+		})
+		.select("id, slug, name, locale, timezone")
+		.single();
+
+	if (wsResult.error) throw wsResult.error;
+	const workspace = wsResult.data;
+
+	// 2. Create owner membership
+	await upsertWorkspaceMembership(admin, {
+		workspaceId: workspace.id,
+		userId: input.ownerUserId,
+		role: "owner",
+	});
+
+	// 3. Audit log
+	await insertAuditLog(admin, {
+		workspaceId: workspace.id,
+		actorType: "operator",
+		action: "workspace.created",
+		entityType: "workspace",
+		entityId: workspace.id,
+		summary: `Workspace "${input.name}" created by owner.`,
+	});
+
+	return {
+		id: workspace.id,
+		slug: workspace.slug,
+		name: workspace.name,
+		locale: workspace.locale,
+		timezone: workspace.timezone,
+	};
 };
 
 export const resolveOperatorAccessInSupabase = async (
@@ -1228,142 +1254,69 @@ export const resolveOperatorAccessInSupabase = async (
 		readonly emailConfirmed?: boolean;
 	},
 ): Promise<OperatorAccessState> => {
-	const workspace = await readSingleWorkspace(admin);
-	const workspaceContext: WorkspaceContext = {
-		id: workspace.id,
-		slug: workspace.slug,
-		name: workspace.name,
-		locale: workspace.locale,
-		timezone: workspace.timezone,
-	};
-	const existingMember = await readWorkspaceMembership(admin, {
-		workspaceId: workspace.id,
-		userId: input.userId,
-	});
+	// 1. Check existing workspace memberships
+	const memberships = await getUserWorkspacesFromSupabase(admin, input.userId);
 
-	if (existingMember) {
+	if (memberships.length > 0) {
+		const first = memberships[0];
 		return {
 			status: "active",
-			workspace: workspaceContext,
-			role: existingMember.role,
-			provisioningMode: resolveProvisioningMode(),
+			workspace: first.workspace,
+			role: first.role,
 			nextStep: "Continue to workspace setup and operational validation.",
 		};
 	}
 
+	// 2. Check for pending invite by email (across all workspaces)
 	const normalizedEmail = input.email ? normalizeEmail(input.email) : null;
-	const memberCount = await countWorkspaceMembersInSupabase(
-		admin,
-		workspace.id,
-	);
 
 	if (!input.emailConfirmed) {
 		return {
 			status: "pending_access",
-			workspace: workspaceContext,
-			provisioningMode: resolveProvisioningMode(),
 			nextStep:
-				"Confirm the account email before workspace provisioning can accept an invite or bootstrap access.",
+				"Confirm the account email before workspace provisioning can accept an invite.",
 		};
 	}
 
-	// BORD-74: Auto-claim empty workspace — first confirmed user becomes owner.
-	// This MUST run before invite/allowlist checks to prevent the deadlock where
-	// zero members + no bootstrap env vars = permanently inaccessible workspace.
-	if (memberCount === 0) {
-		const bootstrapEmails = splitEmailList(
-			process.env.WORKSPACE_BOOTSTRAP_ADMIN_EMAILS,
-		);
-		const isAllowlisted =
-			normalizedEmail && bootstrapEmails.includes(normalizedEmail);
-		const isFirstClaimAllowed =
-			resolveProvisioningMode() === "first_claim" ||
-			bootstrapEmails.length === 0;
-
-		if (isAllowlisted || isFirstClaimAllowed) {
-			const role = "owner" as const;
-			const emailLabel = normalizedEmail ?? input.userId;
-
-			await upsertWorkspaceMembership(admin, {
-				workspaceId: workspace.id,
-				userId: input.userId,
-				role,
-			});
-
-			await insertAuditLog(admin, {
-				workspaceId: workspace.id,
-				actorType: "operator",
-				action: "workspace.member.provisioned",
-				entityType: "workspace_member",
-				entityId: input.userId,
-				summary: `Auto-claimed empty workspace: provisioned ${emailLabel} as ${role} (first confirmed user bootstrap).`,
-			});
-
-			return {
-				status: "active",
-				workspace: workspaceContext,
-				role,
-				provisioningMode: resolveProvisioningMode(),
-				nextStep: "Bootstrap access granted — you are the workspace owner.",
-			};
-		}
-	}
-
 	if (normalizedEmail) {
-		const invitedRole = await acceptMatchingInviteInSupabase(admin, {
-			workspaceId: workspace.id,
-			userId: input.userId,
-			email: normalizedEmail,
-		});
+		const pendingInvite = await admin
+			.from("workspace_invites")
+			.select(
+				"id, workspace_id, role, workspaces(id, slug, name, locale, timezone)",
+			)
+			.eq("email", normalizedEmail)
+			.eq("status", "pending")
+			.order("created_at", { ascending: true })
+			.limit(1)
+			.maybeSingle();
 
-		if (invitedRole) {
-			return {
-				status: "active",
-				workspace: workspaceContext,
-				role: invitedRole,
-				provisioningMode: resolveProvisioningMode(),
-				nextStep: "Your workspace invite has been accepted.",
-			};
-		}
+		if (pendingInvite.error) throw pendingInvite.error;
 
-		if (canBootstrapEmail(normalizedEmail, memberCount)) {
-			const role = "admin" as const;
-
-			await upsertWorkspaceMembership(admin, {
-				workspaceId: workspace.id,
+		if (pendingInvite.data) {
+			const invite = pendingInvite.data;
+			const invitedRole = await acceptMatchingInviteInSupabase(admin, {
+				workspaceId: invite.workspace_id,
 				userId: input.userId,
-				role,
+				email: normalizedEmail,
 			});
 
-			await insertAuditLog(admin, {
-				workspaceId: workspace.id,
-				actorType: "operator",
-				action: "workspace.member.provisioned",
-				entityType: "workspace_member",
-				entityId: input.userId,
-				summary: `Provisioned ${normalizedEmail} as ${role} during workspace bootstrap.`,
-			});
-
-			return {
-				status: "active",
-				workspace: workspaceContext,
-				role,
-				provisioningMode: resolveProvisioningMode(),
-				nextStep: "Bootstrap access granted.",
-			};
+			if (invitedRole) {
+				const inviteWorkspace =
+					invite.workspaces as unknown as WorkspaceContext;
+				return {
+					status: "active",
+					workspace: inviteWorkspace,
+					role: invitedRole,
+					nextStep: "Your workspace invite has been accepted.",
+				};
+			}
 		}
 	}
 
+	// 3. No memberships and no matching invite → user needs to create a workspace
 	return {
-		status: "pending_access",
-		workspace: workspaceContext,
-		provisioningMode: resolveProvisioningMode(),
-		nextStep:
-			memberCount === 0 && resolveProvisioningMode() === "invite_only"
-				? "Workspace bootstrap is not configured. Add WORKSPACE_BOOTSTRAP_ADMIN_EMAILS or temporarily enable WORKSPACE_ALLOW_FIRST_CLAIM before inviting operators."
-				: resolveProvisioningMode() === "allowlist"
-					? "Ask an administrator to add your email to the bootstrap allowlist or send a workspace invite."
-					: "Ask an administrator to send a workspace invite before continuing.",
+		status: "no_workspace",
+		nextStep: "Create a workspace to get started.",
 	};
 };
 

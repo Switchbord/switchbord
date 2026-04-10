@@ -1,0 +1,145 @@
+"use client";
+
+import { Button } from "@repo/design-system/components/ui/button";
+import {
+	Card,
+	CardContent,
+	CardDescription,
+	CardHeader,
+	CardTitle,
+} from "@repo/design-system/components/ui/card";
+import { Input } from "@repo/design-system/components/ui/input";
+import { useRouter } from "next/navigation";
+import { useMemo, useState } from "react";
+
+const toSlug = (value: string) =>
+	value
+		.toLowerCase()
+		.replace(/[^a-z0-9]+/g, "-")
+		.replace(/^-|-$/g, "")
+		.slice(0, 48) || "workspace";
+
+export const CreateWorkspaceForm = () => {
+	const router = useRouter();
+	const [name, setName] = useState("");
+	const [timezone, setTimezone] = useState(
+		() => Intl.DateTimeFormat().resolvedOptions().timeZone,
+	);
+	const [loading, setLoading] = useState(false);
+	const [error, setError] = useState<string | null>(null);
+
+	const slug = useMemo(() => toSlug(name), [name]);
+
+	const timezones = useMemo(() => {
+		try {
+			return Intl.supportedValuesOf("timeZone");
+		} catch {
+			return ["UTC"];
+		}
+	}, []);
+
+	const handleSubmit = async (e: React.FormEvent) => {
+		e.preventDefault();
+		setError(null);
+
+		const trimmed = name.trim();
+		if (trimmed.length < 2 || trimmed.length > 64) {
+			setError("Workspace name must be 2-64 characters.");
+			return;
+		}
+
+		setLoading(true);
+
+		try {
+			const res = await fetch("/api/workspaces", {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({ name: trimmed, timezone }),
+			});
+
+			if (!res.ok) {
+				const data = (await res.json()) as { error?: string };
+				setError(data.error ?? "Something went wrong.");
+				return;
+			}
+
+			router.push("/setup");
+		} catch {
+			setError("Network error. Please try again.");
+		} finally {
+			setLoading(false);
+		}
+	};
+
+	return (
+		<Card className="border-border/70">
+			<CardHeader>
+				<CardTitle>Workspace details</CardTitle>
+				<CardDescription>
+					Choose a name for your workspace. You can change it later.
+				</CardDescription>
+			</CardHeader>
+			<CardContent>
+				<form onSubmit={handleSubmit} className="flex flex-col gap-4">
+					<div className="flex flex-col gap-1.5">
+						<label
+							htmlFor="workspace-name"
+							className="text-sm font-medium text-foreground"
+						>
+							Workspace name
+						</label>
+						<Input
+							id="workspace-name"
+							type="text"
+							required
+							minLength={2}
+							maxLength={64}
+							placeholder="My Company"
+							value={name}
+							onChange={(e) => setName(e.target.value)}
+							disabled={loading}
+							autoFocus
+						/>
+						{name.trim().length > 0 && (
+							<p className="text-xs text-muted-foreground">
+								Slug: <span className="font-mono">{slug}</span>
+							</p>
+						)}
+					</div>
+
+					<div className="flex flex-col gap-1.5">
+						<label
+							htmlFor="workspace-timezone"
+							className="text-sm font-medium text-foreground"
+						>
+							Timezone
+						</label>
+						<select
+							id="workspace-timezone"
+							value={timezone}
+							onChange={(e) => setTimezone(e.target.value)}
+							disabled={loading}
+							className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm transition-colors placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
+						>
+							{timezones.map((tz) => (
+								<option key={tz} value={tz}>
+									{tz}
+								</option>
+							))}
+						</select>
+					</div>
+
+					{error && (
+						<p className="text-sm text-destructive" role="alert">
+							{error}
+						</p>
+					)}
+
+					<Button type="submit" disabled={loading} className="w-full">
+						{loading ? "Creating…" : "Create Workspace"}
+					</Button>
+				</form>
+			</CardContent>
+		</Card>
+	);
+};

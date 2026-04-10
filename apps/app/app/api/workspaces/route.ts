@@ -1,0 +1,51 @@
+import { auth } from "@repo/auth/server";
+import { createWorkspace, getUserWorkspaces } from "@repo/database";
+import { NextResponse } from "next/server";
+
+export const POST = async (request: Request) => {
+	const authState = await auth();
+	if (!authState.userId) {
+		return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+	}
+
+	// Prevent creating multiple workspaces (alpha: 1 per user)
+	const existing = await getUserWorkspaces(authState.userId);
+	if (existing.length > 0) {
+		return NextResponse.json(
+			{ error: "You already have a workspace" },
+			{ status: 409 },
+		);
+	}
+
+	const body = (await request.json()) as Record<string, unknown>;
+	const name = typeof body.name === "string" ? body.name.trim() : "";
+	if (!name || name.length < 2 || name.length > 64) {
+		return NextResponse.json(
+			{ error: "Workspace name must be 2-64 characters" },
+			{ status: 400 },
+		);
+	}
+
+	// Generate slug from name
+	let slug = name
+		.toLowerCase()
+		.replace(/[^a-z0-9]+/g, "-")
+		.replace(/^-|-$/g, "")
+		.slice(0, 48);
+
+	if (!slug) slug = "workspace";
+
+	// Add random suffix to avoid collisions
+	slug = `${slug}-${Math.random().toString(36).slice(2, 6)}`;
+
+	const timezone = typeof body.timezone === "string" ? body.timezone : "UTC";
+
+	const workspace = await createWorkspace({
+		name,
+		slug,
+		timezone,
+		ownerUserId: authState.userId,
+	});
+
+	return NextResponse.json({ workspace }, { status: 201 });
+};
