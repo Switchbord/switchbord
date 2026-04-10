@@ -4464,17 +4464,12 @@ const mapApiKeyRow = (row: ApiKeyRow): ApiKey => ({
 	createdAt: row.created_at,
 	createdBy: row.created_by,
 });
-
 /**
- * The api_keys table is added by migration 20260410000000_api_keys.sql.
- * Since the generated Supabase types won't include this table until the
- * schema types are regenerated, we use the raw rpc/SQL approach via the
- * Supabase client's underlying postgrest client with type casts.
+ * ========== API KEY MANAGEMENT ==========
  */
 
-// biome-ignore lint/suspicious/noExplicitAny: Supabase client .from() with unknown tables requires any cast until types are regenerated
 const apiKeysTable = (admin: SupabaseClient<Database>) =>
-	(admin as any).from("api_keys");
+	admin.from("api_keys");
 
 export const createApiKeyInSupabase = async (
 	admin: SupabaseClient<Database>,

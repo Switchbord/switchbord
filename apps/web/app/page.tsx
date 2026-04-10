@@ -22,6 +22,7 @@ import {
 	StarIcon,
 	WebhookIcon,
 } from "lucide-react";
+import Image from "next/image";
 
 const features = [
 	{
@@ -124,12 +125,12 @@ const Page = () => (
 
 				{/* GitHub stars badge */}
 				<div className="mt-8">
-					{/* biome-ignore lint/a11y/noSvgWithoutTitle: decorative badge */}
-					<img
+					<Image
 						src="https://img.shields.io/github/stars/GBVAI/switchbord?style=social"
 						alt="GitHub stars"
 						height={20}
 						width={120}
+						unoptimized
 					/>
 				</div>
 			</div>
