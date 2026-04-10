@@ -819,6 +819,15 @@ const countRows = async (
 	return count ?? 0;
 };
 
+/**
+ * BORD-45: Single-tenant alpha — workspace is resolved from DEFAULT_WORKSPACE_SLUG
+ * env var. All adapter functions that call this are implicitly workspace-scoped.
+ *
+ * TODO(multi-tenant): Replace this with a workspace resolver that accepts the
+ * caller's workspace ID (from JWT or request context) and validates membership.
+ * Every query must then filter by the authenticated workspace to prevent cross-
+ * workspace data access.
+ */
 const readSingleWorkspace = async (admin: SupabaseClient<Database>) => {
 	const env = keys();
 	const upsert = await admin
@@ -4308,9 +4317,16 @@ export const ingestMetaWebhookInSupabase = async (
 	};
 };
 
+/**
+ * BORD-45: Replay a webhook delivery, with workspace-scoping validation.
+ * When workspaceId is provided the function verifies the webhook event
+ * belongs to that workspace before replaying. This prevents cross-workspace
+ * replay in multi-tenant scenarios.
+ */
 export const replayWebhookDeliveryInSupabase = async (
 	admin: SupabaseClient<Database>,
 	webhookDeliveryId: string,
+	workspaceId?: string,
 ): Promise<{
 	readonly delivery: WebhookDelivery;
 	readonly job: OutboxJob;
@@ -4327,6 +4343,18 @@ export const replayWebhookDeliveryInSupabase = async (
 
 	const current = currentResult.data;
 	if (!current) {
+		return null;
+	}
+
+	// BORD-45: Verify the webhook event belongs to the caller's workspace
+	if (
+		workspaceId &&
+		current.workspace_id &&
+		current.workspace_id !== workspaceId
+	) {
+		console.warn(
+			`[replay] workspace scope violation: webhook ${webhookDeliveryId} belongs to workspace ${current.workspace_id}, caller workspace ${workspaceId}`,
+		);
 		return null;
 	}
 
@@ -4373,12 +4401,17 @@ export const replayWebhookDeliveryInSupabase = async (
 export const replayWebhookEventInSupabase = async (
 	admin: SupabaseClient<Database>,
 	webhookId: string,
+	workspaceId?: string,
 ): Promise<{
 	readonly replayedFromId: string;
 	readonly webhookEvent: WebhookDelivery;
 	readonly outboxJob: OutboxJob;
 } | null> => {
-	const replay = await replayWebhookDeliveryInSupabase(admin, webhookId);
+	const replay = await replayWebhookDeliveryInSupabase(
+		admin,
+		webhookId,
+		workspaceId,
+	);
 	if (!replay) {
 		return null;
 	}

@@ -87,76 +87,65 @@ export const OperatorSidebar = ({
 	const pathname = usePathname();
 
 	return (
-		<>
-			<Sidebar collapsible="icon" variant="inset">
-				<SidebarHeader className="gap-4">
-					<div className="flex flex-col gap-1 px-2">
-						<p className="text-xs uppercase tracking-[0.32em] text-sidebar-foreground/60">
-							GB
-						</p>
-						<div className="text-sm font-semibold">{workspaceName}</div>
-						<p className="text-xs text-sidebar-foreground/60">
-							{workspaceSlug} · {environmentLabel}
-						</p>
-					</div>
-					<OrganizationSwitcher
-						description={workspaceSlug}
-						label={workspaceName}
-					/>
-				</SidebarHeader>
-				<SidebarContent>
-					{navigationGroups.map((group) => (
-						<SidebarGroup key={group.label}>
-							<SidebarGroupLabel>{group.label}</SidebarGroupLabel>
-							<SidebarGroupContent>
-								<SidebarMenu>
-									{group.items.map((item) => {
-										const Icon = item.icon;
+		<Sidebar collapsible="icon" variant="inset">
+			<SidebarHeader>
+				<SidebarMenu>
+					<SidebarMenuItem>
+						<OrganizationSwitcher
+							description={`${workspaceSlug} · ${environmentLabel}`}
+							label={workspaceName}
+						/>
+					</SidebarMenuItem>
+				</SidebarMenu>
+			</SidebarHeader>
+			<SidebarContent>
+				{navigationGroups.map((group) => (
+					<SidebarGroup key={group.label}>
+						<SidebarGroupLabel>{group.label}</SidebarGroupLabel>
+						<SidebarGroupContent>
+							<SidebarMenu>
+								{group.items.map((item) => {
+									const Icon = item.icon;
 
-										return (
-											<SidebarMenuItem key={item.href}>
-												<SidebarMenuButton
-													asChild
-													isActive={isActivePath(pathname, item.href)}
-													tooltip={item.label}
-												>
-													<Link href={item.href}>
-														<Icon />
-														<span>{item.label}</span>
-													</Link>
-												</SidebarMenuButton>
-											</SidebarMenuItem>
-										);
-									})}
-								</SidebarMenu>
-							</SidebarGroupContent>
-						</SidebarGroup>
-					))}
-				</SidebarContent>
-				<SidebarFooter className="gap-3">
-					<SidebarMenu>
-						<SidebarMenuItem>
-							<SidebarMenuButton
-								asChild
-								isActive={false}
-								tooltip="Docs"
-								variant="outline"
-							>
-								<a
-									href="http://localhost:3004"
-									rel="noreferrer"
-									target="_blank"
-								>
-									<BookOpenTextIcon />
-									<span>Docs</span>
-								</a>
-							</SidebarMenuButton>
-						</SidebarMenuItem>
-					</SidebarMenu>
-					<UserButton />
-				</SidebarFooter>
-			</Sidebar>
+									return (
+										<SidebarMenuItem key={item.href}>
+											<SidebarMenuButton
+												asChild
+												isActive={isActivePath(pathname, item.href)}
+												tooltip={item.label}
+											>
+												<Link href={item.href}>
+													<Icon />
+													<span>{item.label}</span>
+												</Link>
+											</SidebarMenuButton>
+										</SidebarMenuItem>
+									);
+								})}
+							</SidebarMenu>
+						</SidebarGroupContent>
+					</SidebarGroup>
+				))}
+			</SidebarContent>
+			<SidebarFooter>
+				<SidebarMenu>
+					<SidebarMenuItem>
+						<SidebarMenuButton
+							asChild
+							isActive={false}
+							tooltip="Docs"
+							variant="outline"
+						>
+							<a href="http://localhost:3004" rel="noreferrer" target="_blank">
+								<BookOpenTextIcon />
+								<span>Docs</span>
+							</a>
+						</SidebarMenuButton>
+					</SidebarMenuItem>
+				</SidebarMenu>
+				<UserButton />
+			</SidebarFooter>
 			<SidebarRail />
-		</>
+		</Sidebar>
 	);
 };

@@ -512,15 +512,23 @@ export const ingestMetaWebhook = async (
 	) as Promise<IngestMetaWebhookResult>;
 };
 
+/**
+ * BORD-45: Replay functions now resolve the current workspace and pass it
+ * through to the adapter for workspace-scoping validation. The webhook event
+ * must belong to the caller's workspace or the replay is rejected.
+ */
 export const replayWebhookDelivery = async (
 	webhookDeliveryId: string,
 ): Promise<{
 	readonly delivery: WebhookDelivery;
 	readonly job: OutboxJob;
 } | null> => {
+	const admin = createAdminClient();
+	const workspace = await getWorkspaceContextFromSupabase(admin);
 	return replayWebhookDeliveryInSupabase(
-		createAdminClient(),
+		admin,
 		webhookDeliveryId,
+		workspace.id,
 	);
 };
 
@@ -531,7 +539,9 @@ export const replayWebhookEvent = async (
 	readonly webhookEvent: WebhookDelivery;
 	readonly outboxJob: OutboxJob;
 } | null> => {
-	return replayWebhookEventInSupabase(createAdminClient(), webhookId);
+	const admin = createAdminClient();
+	const workspace = await getWorkspaceContextFromSupabase(admin);
+	return replayWebhookEventInSupabase(admin, webhookId, workspace.id);
 };
 
 export type { Database } from "../types";

@@ -2,6 +2,18 @@ import { type NextRequest, NextResponse } from "next/server";
 
 const PROTECTED_PREFIXES = ["/internal/", "/api/"];
 
+/**
+ * BORD-45: Currently all /internal/* routes are protected by a shared
+ * INTERNAL_API_KEY. In single-tenant alpha this is acceptable because
+ * workspace scoping is implicit via readSingleWorkspace(). When we move
+ * to multi-tenant, this middleware must also validate the caller's
+ * workspace membership and enforce operator/admin role requirements
+ * per-endpoint.
+ *
+ * TODO(multi-tenant): Extract workspace ID from request (header or JWT),
+ * verify the caller is a member of that workspace, and enforce RBAC
+ * (operator/admin) for sensitive operations like replay and settings.
+ */
 export const middleware = (request: NextRequest) => {
 	const { pathname } = request.nextUrl;
 

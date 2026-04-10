@@ -6,8 +6,19 @@ interface RouteContext {
 	}>;
 }
 
+/**
+ * BORD-45: Replay a specific webhook delivery.
+ * Workspace scoping is enforced in the database layer — replayWebhookDelivery
+ * resolves the current workspace and validates the event belongs to it before
+ * allowing the replay. Audit logging is handled by the adapter.
+ */
 export const POST = async (_request: Request, context: RouteContext) => {
 	const { webhookEventId } = await context.params;
+
+	console.info(
+		`[replay] POST /internal/webhook-events/${webhookEventId}/replay`,
+	);
+
 	const result = await replayWebhookDelivery(webhookEventId);
 
 	if (!result) {
