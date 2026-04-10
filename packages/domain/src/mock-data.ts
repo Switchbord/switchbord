@@ -553,7 +553,7 @@ export const mockRuntimeStatus: RuntimeStatus = {
 	buildVersion: "0.1.0-dev",
 	environment: "development",
 	providerApiVersion: "v23.0",
-	webhookMode: "mock",
+	webhookMode: "supabase",
 	queueBacklog: 16,
 	failedWebhookCount: 1,
 	activeCampaigns: 1,

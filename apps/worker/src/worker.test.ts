@@ -1,22 +1,40 @@
+import { randomUUID } from "node:crypto";
 import { JobQueue } from "@repo/domain";
-import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 
-let runWorkerCycle: typeof import("./worker").runWorkerCycle;
-let listOutboxJobs: typeof import("@repo/database").listOutboxJobs;
+const nowIso = () => new Date().toISOString();
 
-beforeEach(async () => {
-	process.env.WHATSAPP_PLATFORM_DATA_MODE = "mock";
-	vi.resetModules();
-	({ listOutboxJobs } = await import("@repo/database"));
-	({ runWorkerCycle } = await import("./worker"));
+const mockOutboxJob = (overrides: Record<string, unknown> = {}) => ({
+	id: randomUUID(),
+	jobType: "process_webhook_event",
+	status: "pending" as const,
+	priority: 100,
+	scheduledAt: nowIso(),
+	attemptCount: 0,
+	maxAttempts: 10,
+	dedupeKey: undefined,
+	payloadSummary: "No payload",
+	...overrides,
 });
 
-afterEach(() => {
-	delete process.env.WHATSAPP_PLATFORM_DATA_MODE;
-});
+const mockClaimNextOutboxJob = vi.fn();
+const mockCompleteOutboxJob = vi.fn();
+const mockExecuteOutboxJob = vi.fn();
+const mockFailOutboxJob = vi.fn();
+const mockListOutboxJobs = vi.fn();
+
+// Mock @repo/database so tests don't need a real Supabase connection
+vi.mock("@repo/database", () => ({
+	claimNextOutboxJob: mockClaimNextOutboxJob,
+	completeOutboxJob: mockCompleteOutboxJob,
+	executeOutboxJob: mockExecuteOutboxJob,
+	failOutboxJob: mockFailOutboxJob,
+	listOutboxJobs: mockListOutboxJobs,
+}));
 
 describe("worker cycle", () => {
 	test("processes queued jobs", async () => {
+		const { runWorkerCycle } = await import("./worker");
 		const queue = new JobQueue();
 		queue.enqueue({ task: "demo" });
 		await runWorkerCycle(queue);
@@ -24,16 +42,28 @@ describe("worker cycle", () => {
 	});
 
 	test("processes the next outbox job when no in-memory queue is provided", async () => {
-		const before = await listOutboxJobs();
-		const pendingBefore = before.find((job) => job.status === "pending");
+		const pendingJob = mockOutboxJob({ id: "pending-job-1" });
+		mockClaimNextOutboxJob.mockResolvedValueOnce({
+			...pendingJob,
+			status: "running",
+			startedAt: nowIso(),
+			attemptCount: 1,
+		});
+		mockExecuteOutboxJob.mockResolvedValueOnce({
+			jobType: "process_webhook_event",
+			summary: "executed pending-job-1",
+		});
+		mockCompleteOutboxJob.mockResolvedValueOnce({
+			...pendingJob,
+			status: "completed",
+			finishedAt: nowIso(),
+		});
 
-		expect(pendingBefore).toBeDefined();
-
+		const { runWorkerCycle } = await import("./worker");
 		await runWorkerCycle();
 
-		const after = await listOutboxJobs();
-		const processed = after.find((job) => job.id === pendingBefore?.id);
-
-		expect(processed?.status).toBe("completed");
+		expect(mockClaimNextOutboxJob).toHaveBeenCalled();
+		expect(mockExecuteOutboxJob).toHaveBeenCalled();
+		expect(mockCompleteOutboxJob).toHaveBeenCalled();
 	});
 });

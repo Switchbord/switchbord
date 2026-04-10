@@ -1,5 +1,4 @@
 export interface DatabaseKeys {
-	readonly WHATSAPP_PLATFORM_DATA_MODE: "mock" | "supabase";
 	readonly WHATSAPP_META_ACCESS_TOKEN?: string;
 	readonly WHATSAPP_META_API_VERSION?: string;
 	readonly DEFAULT_WORKSPACE_SLUG: string;
@@ -19,10 +18,6 @@ const defaultSupabaseUrl = "http://127.0.0.1:54321";
 const defaultSupabasePublishableKey = "local-development-publishable-key";
 
 export const keys = (): DatabaseKeys => ({
-	WHATSAPP_PLATFORM_DATA_MODE:
-		process.env.WHATSAPP_PLATFORM_DATA_MODE === "supabase"
-			? "supabase"
-			: "mock",
 	WHATSAPP_META_ACCESS_TOKEN: process.env.WHATSAPP_META_ACCESS_TOKEN,
 	WHATSAPP_META_API_VERSION: process.env.WHATSAPP_META_API_VERSION,
 	DEFAULT_WORKSPACE_SLUG: process.env.DEFAULT_WORKSPACE_SLUG ?? "default",

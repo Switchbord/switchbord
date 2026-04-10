@@ -30,8 +30,8 @@ const formatEnvironmentLabel = (environment: RuntimeStatus["environment"]) => {
 	}
 };
 
-const formatWebhookModeLabel = (mode: RuntimeStatus["webhookMode"]) =>
-	mode === "supabase" ? "Durable runtime" : "Mock runtime";
+const formatWebhookModeLabel = (_mode: RuntimeStatus["webhookMode"]) =>
+	"Durable runtime";
 
 const formatBuildLabel = (buildVersion: string) =>
 	buildVersion.length > 12 ? buildVersion.slice(0, 12) : buildVersion;

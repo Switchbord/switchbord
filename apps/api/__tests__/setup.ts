@@ -1,0 +1,277 @@
+import { randomUUID } from "node:crypto";
+import { vi } from "vitest";
+
+// Mock @repo/database at module level so all tests get fake implementations
+// instead of trying to hit a real Supabase instance.
+vi.mock("@repo/database", () => {
+	const nowIso = () => new Date().toISOString();
+
+	const mockWebhookDelivery = (overrides: Record<string, unknown> = {}) => ({
+		id: randomUUID(),
+		source: "meta",
+		direction: "inbound" as const,
+		topic: "messages",
+		deliveryId: undefined,
+		dedupeKey: undefined,
+		signatureValid: true,
+		processingStatus: "processed" as const,
+		attemptCount: 1,
+		lastError: undefined,
+		receivedAt: nowIso(),
+		processedAt: nowIso(),
+		payloadSummary: { object: "whatsapp_business_account", entryCount: 1 },
+		...overrides,
+	});
+
+	const mockOutboxJob = (overrides: Record<string, unknown> = {}) => ({
+		id: randomUUID(),
+		jobType: "process_webhook_event",
+		status: "pending" as const,
+		priority: 100,
+		scheduledAt: nowIso(),
+		attemptCount: 0,
+		maxAttempts: 10,
+		dedupeKey: undefined,
+		payloadSummary: "No payload",
+		...overrides,
+	});
+
+	const mockAuditEntry = (overrides: Record<string, unknown> = {}) => ({
+		id: randomUUID(),
+		createdAt: nowIso(),
+		actorType: "system",
+		action: "webhook.accepted",
+		entityType: "webhook_delivery",
+		entityId: randomUUID(),
+		summary: "Recorded webhook.",
+		...overrides,
+	});
+
+	return {
+		createAdminClient: vi.fn(),
+		createAnonClient: vi.fn(),
+		listContacts: vi.fn().mockResolvedValue([]),
+		listTemplates: vi.fn().mockResolvedValue([]),
+		listCampaigns: vi.fn().mockResolvedValue([]),
+		createCampaign: vi
+			.fn()
+			.mockRejectedValue(new Error("not implemented in test")),
+		launchCampaign: vi
+			.fn()
+			.mockRejectedValue(new Error("not implemented in test")),
+		pauseCampaign: vi
+			.fn()
+			.mockRejectedValue(new Error("not implemented in test")),
+		syncTemplatesFromMeta: vi.fn().mockResolvedValue({ synced: 0, errors: [] }),
+		listJourneys: vi.fn().mockResolvedValue([]),
+		listConversations: vi.fn().mockResolvedValue([]),
+		getRuntimeStatus: vi.fn().mockResolvedValue({
+			buildVersion: "test",
+			environment: "development",
+			providerApiVersion: "v21.0",
+			webhookMode: "supabase",
+			queueBacklog: 0,
+			failedWebhookCount: 0,
+			activeCampaigns: 0,
+		}),
+		getWorkspaceContext: vi.fn().mockResolvedValue({
+			id: "ws-test",
+			slug: "default",
+			name: "Test Workspace",
+			locale: "en-US",
+			timezone: "UTC",
+		}),
+		getWorkspaceAccessSettings: vi.fn().mockResolvedValue({
+			provisioningMode: "invite_only",
+			invites: [],
+			members: [],
+		}),
+		resolveOperatorWorkspaceAccess: vi.fn().mockResolvedValue({
+			status: "active",
+			workspace: {
+				id: "ws-test",
+				slug: "default",
+				name: "Test Workspace",
+				locale: "en-US",
+				timezone: "UTC",
+			},
+			role: "owner",
+			provisioningMode: "invite_only",
+			nextStep: "Continue to workspace setup.",
+		}),
+		getSettingsOverview: vi.fn().mockResolvedValue({
+			workspace: { name: "Test", locale: "en-US", timezone: "UTC" },
+			channel: {
+				displayName: "Test",
+				phoneNumberE164: "+1555",
+				isActive: true,
+			},
+			customerData: { retentionDays: 90 },
+			billing: { plan: "free" },
+			developer: { credentials: [], integrations: [] },
+			access: { provisioningMode: "invite_only", invites: [], members: [] },
+			onboarding: {
+				complete: false,
+				completedCount: 0,
+				totalCount: 5,
+				nextStep: "Setup",
+				checklist: [],
+			},
+		}),
+		getWorkspaceRole: vi.fn().mockResolvedValue("owner"),
+		createWorkspaceInvite: vi.fn().mockResolvedValue({}),
+		revokeWorkspaceInvite: vi.fn().mockResolvedValue({}),
+		updateWorkspaceProfile: vi.fn().mockResolvedValue({}),
+		updateChannelSettings: vi.fn().mockResolvedValue({}),
+		updateCustomerDataSettings: vi.fn().mockResolvedValue({}),
+		updateBillingSettings: vi.fn().mockResolvedValue({}),
+		updateDeveloperIntegrations: vi.fn().mockResolvedValue({}),
+		updateWorkspaceSecrets: vi.fn().mockResolvedValue({}),
+		validateWorkspaceSecrets: vi.fn().mockResolvedValue({}),
+		resolveWorkspaceSecret: vi.fn().mockImplementation(async (kind: string) => {
+			if (kind === "webhook-signing-secret") {
+				return process.env.WEBHOOK_SIGNATURE_SECRET;
+			}
+			if (kind === "meta-verify-token") {
+				return process.env.META_WEBHOOK_VERIFY_TOKEN;
+			}
+			return process.env.WHATSAPP_META_ACCESS_TOKEN;
+		}),
+		listWebhookDeliveries: vi.fn().mockResolvedValue([
+			mockWebhookDelivery(),
+			mockWebhookDelivery({
+				processingStatus: "failed",
+				signatureValid: false,
+			}),
+		]),
+		listWebhookEvents: vi.fn().mockResolvedValue([mockWebhookDelivery()]),
+		listWebhookRejections: vi.fn().mockResolvedValue([]),
+		listOutboxJobs: vi
+			.fn()
+			.mockResolvedValue([
+				mockOutboxJob(),
+				mockOutboxJob({ status: "completed" }),
+			]),
+		claimNextOutboxJob: vi.fn().mockResolvedValue(
+			mockOutboxJob({
+				status: "running",
+				startedAt: nowIso(),
+				attemptCount: 1,
+			}),
+		),
+		completeOutboxJob: vi.fn().mockImplementation(async (jobId: string) => ({
+			...mockOutboxJob({ status: "completed", finishedAt: nowIso() }),
+			id: jobId,
+		})),
+		failOutboxJob: vi
+			.fn()
+			.mockImplementation(async (jobId: string, errorMessage: string) => ({
+				...mockOutboxJob({
+					status: "failed",
+					finishedAt: nowIso(),
+					lastError: errorMessage,
+				}),
+				id: jobId,
+			})),
+		executeOutboxJob: vi.fn().mockImplementation(async (jobId: string) => ({
+			jobType: "process_webhook_event",
+			summary: `executed ${jobId}`,
+		})),
+		listAuditLogEntries: vi.fn().mockResolvedValue([mockAuditEntry()]),
+		getOperationsSnapshot: vi.fn().mockResolvedValue({
+			webhookQueueDepth: 0,
+			pendingOutboxJobs: 1,
+			failedOutboxJobs: 0,
+			unresolvedWebhookFailures: 0,
+			auditEntriesLast24Hours: 1,
+		}),
+		getConversationById: vi.fn().mockResolvedValue(null),
+		getInboxSummary: vi.fn().mockResolvedValue({
+			totalConversations: 0,
+			openConversations: 0,
+			pendingConversations: 0,
+			templateOnlyConversations: 0,
+			resolvedConversations: 0,
+			unreadMessages: 0,
+			contactCount: 0,
+			templateCount: 0,
+			activeCampaignCount: 0,
+		}),
+		queueOutboxJob: vi
+			.fn()
+			.mockImplementation(async (input: Record<string, unknown>) => ({
+				...mockOutboxJob(),
+				jobType: input.jobType ?? "unknown",
+				dedupeKey: input.dedupeKey,
+				priority: input.priority ?? 100,
+			})),
+		appendOutboundMessage: vi.fn().mockResolvedValue(null),
+		syncContact: vi
+			.fn()
+			.mockImplementation(async (input: Record<string, unknown>) => ({
+				mode: "updated" as const,
+				contact: {
+					id: randomUUID(),
+					externalReferenceId: input.externalReferenceId ?? "ext-1",
+					name: input.displayName ?? "Test Contact",
+					phoneNumber: input.phoneNumber ?? "+1555",
+					email: input.email,
+					locale: input.locale ?? "en-US",
+					subscriberStatus: input.subscriberStatus ?? "subscribed",
+					totalOrders: 0,
+					lifetimeValue: 0,
+					notes: [],
+					tags: [],
+				},
+			})),
+		recordWebhookDelivery: vi
+			.fn()
+			.mockImplementation(async (input: Record<string, unknown>) =>
+				mockWebhookDelivery({
+					source: input.source,
+					signatureValid: input.signatureValid,
+					processingStatus: input.processingStatus,
+				}),
+			),
+		recordWebhookEvent: vi
+			.fn()
+			.mockImplementation(async (input: Record<string, unknown>) => ({
+				id: randomUUID(),
+				source: input.source ?? "meta",
+				topic: input.topic,
+				signatureValid: input.signatureValid ?? false,
+				receivedAt: nowIso(),
+				payload: input.payload ?? {},
+			})),
+		getWebhookEventById: vi.fn().mockResolvedValue(null),
+		ingestMetaWebhook: vi.fn().mockImplementation(async () => ({
+			accepted: true,
+			mode: "supabase" as const,
+			duplicate: false,
+			webhookEventId: randomUUID(),
+			processedMessages: 1,
+			processedStatuses: 0,
+			receivedAt: nowIso(),
+		})),
+		replayWebhookDelivery: vi
+			.fn()
+			.mockImplementation(async (webhookDeliveryId: string) => ({
+				delivery: mockWebhookDelivery({
+					id: webhookDeliveryId,
+					processingStatus: "queued",
+					attemptCount: 2,
+				}),
+				job: mockOutboxJob({ jobType: "webhook.replay" }),
+			})),
+		replayWebhookEvent: vi
+			.fn()
+			.mockImplementation(async (webhookId: string) => ({
+				replayedFromId: webhookId,
+				webhookEvent: mockWebhookDelivery({
+					processingStatus: "queued",
+					attemptCount: 2,
+				}),
+				outboxJob: mockOutboxJob({ jobType: "webhook.replay" }),
+			})),
+	};
+});

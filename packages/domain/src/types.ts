@@ -30,7 +30,7 @@ export type CampaignStatus =
 	| "completed";
 export type JourneyStatus = "draft" | "active" | "paused";
 export type RuntimeEnvironment = "development" | "preview" | "production";
-export type WebhookMode = "mock" | "supabase";
+export type WebhookMode = "supabase";
 export type WebhookProcessingStatus =
 	| "received"
 	| "validated"
