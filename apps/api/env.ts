@@ -10,8 +10,11 @@ export const env = createEnv({
 		WEBHOOK_SIGNATURE_SECRET: z.string().optional(),
 		META_WEBHOOK_VERIFY_TOKEN: z.string().optional(),
 		WHATSAPP_META_ACCESS_TOKEN: z.string().optional(),
-		WHATSAPP_PLATFORM_DATA_MODE: z.enum(["mock", "supabase"]).default("mock"),
-		INTERNAL_API_KEY: z.string().min(1),
+		WHATSAPP_PLATFORM_DATA_MODE: z
+			.enum(["mock", "supabase"])
+			.optional()
+			.default("mock"),
+		INTERNAL_API_KEY: z.string().optional(),
 	},
 	client: {
 		NEXT_PUBLIC_APP_URL: z.string().url().optional(),
