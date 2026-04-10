@@ -45,10 +45,18 @@ export const SignUp = () => {
 		startTransition(() => {
 			const supabase = createBrowserSupabaseClient();
 
+			const siteUrl =
+				typeof window !== "undefined"
+					? window.location.origin
+					: "http://localhost:3000";
+
 			void supabase.auth
 				.signUp({
 					email,
 					password,
+					options: {
+						emailRedirectTo: `${siteUrl}/auth/callback`,
+					},
 				})
 				.then(({ data, error: signUpError }) => {
 					if (signUpError) {

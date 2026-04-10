@@ -44,6 +44,7 @@ export const SignIn = () => {
 	const [error, setError] = useState<string | null>(null);
 	const [isPending, startTransition] = useTransition();
 	const nextPath = sanitizeNextPath(searchParams.get("next"));
+	const callbackError = searchParams.get("error");
 	const signUpPath = "/sign-up" as Route;
 
 	const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
@@ -115,6 +116,16 @@ export const SignIn = () => {
 							</FieldDescription>
 						</Field>
 					</FieldGroup>
+					{callbackError ? (
+						<Alert variant="destructive">
+							<AlertTitle>Authentication error</AlertTitle>
+							<AlertDescription>
+								The email confirmation link may have expired or already been
+								used. Please sign in with your credentials or request a new
+								confirmation email.
+							</AlertDescription>
+						</Alert>
+					) : null}
 					{error ? (
 						<Alert variant="destructive">
 							<AlertTitle>Sign-in failed</AlertTitle>
