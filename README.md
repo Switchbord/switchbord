@@ -54,7 +54,7 @@ docs/
 
 ## Active workspace boundary
 
-`0.0.1` intentionally verifies and ships a narrowed active workspace:
+`0.1.x` intentionally verifies and ships a narrowed active workspace:
 
 Current hosted alpha contract:
 - `apps/web`: Vercel
@@ -82,7 +82,7 @@ Current hosted alpha contract:
 - `packages/typescript-config`
 - `packages/whatsapp`
 
-The repository still contains additional `next-forge`-derived apps and packages as scaffold material for later activation. Those dormant surfaces are kept `private`, but they are not part of the default `0.0.1` verification or runtime contract yet.
+The repository still contains additional `next-forge`-derived apps and packages as scaffold material for later activation. Those dormant surfaces are kept `private`, but they are not part of the default `0.1.x` verification or runtime contract yet.
 
 ## Runtime surfaces
 
@@ -236,7 +236,7 @@ This repo follows the same basic split as `gb-travio-webhooks`:
 
 While the project is pre-1.0:
 
-- `0.0.x` is used for early intentional releases
+- `0.1.x` is used for the current pre-1.0 intentional releases
 - patch releases are for fixes, contract corrections, and hygiene-only releases
 - minor releases are for meaningful feature slices or compatibility/runtime expansions
 - major releases should be reserved for deliberate contract-breaking milestones once the platform stabilizes

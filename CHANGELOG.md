@@ -8,6 +8,17 @@ This file stays intentionally short:
 - this changelog records the important repository milestones
 - release tags must match the root `package.json` version
 
+## v0.1.1 - 2026-04-11
+
+Semver hygiene and release-line consistency update.
+
+Highlights:
+
+- bumped root repository version from `0.1.0` to `0.1.1`
+- aligned versioning docs from stale `0.0.x` language to current `0.1.x` pre-1.0 line
+- updated release-process examples and references to reflect current semver/tag policy
+- clarified that release tags must continue matching root `package.json` version
+
 ## v0.1.0 - 2026-04-11
 
 SecretInput component and token generation for WhatsApp provider setup.
