@@ -8,6 +8,17 @@ This file stays intentionally short:
 - this changelog records the important repository milestones
 - release tags must match the root `package.json` version
 
+## v0.1.0 - 2026-04-11
+
+SecretInput component and token generation for WhatsApp provider setup.
+
+Highlights:
+
+- **SecretInput component** in design-system: InputGroup-based secret field with eye toggle (reveal/hide), copy-to-clipboard with checkmark feedback, and optional generate button
+- **useClipboard hook** in design-system: shared clipboard hook replacing inline duplications
+- **Token generation endpoint** (`/api/settings/secrets/generate`): auth-gated, generates `swb_`-prefixed cryptographically secure tokens (32 bytes base64url)
+- **Provider secrets panel upgraded**: all credential fields now use SecretInput; Meta verify token field has one-click generation for the WhatsApp webhook callback setup flow
+
 ## v0.0.1 - 2026-03-23
 
 Initial repository release.

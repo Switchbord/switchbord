@@ -16,7 +16,7 @@ import {
 	FieldLabel,
 	FieldSet,
 } from "@repo/design-system/components/ui/field";
-import { Input } from "@repo/design-system/components/ui/input";
+import { SecretInput } from "@repo/design-system/components/ui/secret-input";
 import type { SettingsOverview, WorkspaceSecretKind } from "@repo/domain";
 import {
 	CheckCircle2Icon,
@@ -24,7 +24,13 @@ import {
 	ShieldCheckIcon,
 	TriangleAlertIcon,
 } from "lucide-react";
-import { type FormEvent, useMemo, useState, useTransition } from "react";
+import {
+	type FormEvent,
+	useCallback,
+	useMemo,
+	useState,
+	useTransition,
+} from "react";
 
 type SaveState = {
 	readonly kind: "idle" | "saving" | "saved" | "error";
@@ -34,6 +40,7 @@ type SaveState = {
 const initialState: SaveState = { kind: "idle" };
 
 const secretDefinitions: ReadonlyArray<{
+	readonly canGenerate: boolean;
 	readonly helper: string;
 	readonly id: WorkspaceSecretKind;
 	readonly label: string;
@@ -45,6 +52,7 @@ const secretDefinitions: ReadonlyArray<{
 		helper:
 			"Used by the worker to dispatch outbound messages through the Graph API.",
 		placeholder: "EAAG...",
+		canGenerate: false,
 	},
 	{
 		id: "webhook-signing-secret",
@@ -52,6 +60,7 @@ const secretDefinitions: ReadonlyArray<{
 		helper:
 			"Used to validate x-hub-signature-256 for inbound Meta webhook deliveries.",
 		placeholder: "Enter webhook secret",
+		canGenerate: false,
 	},
 	{
 		id: "meta-verify-token",
@@ -59,6 +68,7 @@ const secretDefinitions: ReadonlyArray<{
 		helper:
 			"Returned during Meta webhook challenge verification and kept server-side only.",
 		placeholder: "Enter verify token",
+		canGenerate: true,
 	},
 ] as const;
 
@@ -123,6 +133,28 @@ export const ProviderSecretsPanel = ({
 	const applyOverview = (nextOverview: SettingsOverview) => {
 		onOverviewChange?.(nextOverview);
 	};
+
+	const handleGenerate = useCallback((kind: WorkspaceSecretKind) => {
+		void fetch("/api/settings/secrets/generate", {
+			method: "POST",
+		})
+			.then(async (response) => {
+				const body = (await response.json()) as { token?: string };
+				if (!response.ok || !body.token) {
+					throw new Error("token_generation_failed");
+				}
+				setFormValues((current) => ({
+					...current,
+					[kind]: body.token as string,
+				}));
+			})
+			.catch(() => {
+				setSaveState({
+					kind: "error",
+					message: "Failed to generate token. Try again.",
+				});
+			});
+	}, []);
 
 	const handleSave = (event: FormEvent<HTMLFormElement>) => {
 		event.preventDefault();
@@ -250,17 +282,22 @@ export const ProviderSecretsPanel = ({
 								{secretDefinitions.map((secret) => (
 									<Field key={secret.id}>
 										<FieldLabel htmlFor={secret.id}>{secret.label}</FieldLabel>
-										<Input
+										<SecretInput
 											autoComplete="off"
 											id={secret.id}
-											onChange={(event) =>
+											onChange={(value) =>
 												setFormValues((current) => ({
 													...current,
-													[secret.id]: event.target.value,
+													[secret.id]: value,
 												}))
 											}
+											onGenerate={
+												secret.canGenerate
+													? () => handleGenerate(secret.id)
+													: undefined
+											}
 											placeholder={secret.placeholder}
-											type="password"
+											showGenerate={secret.canGenerate}
 											value={formValues[secret.id]}
 										/>
 										<FieldDescription>{secret.helper}</FieldDescription>
