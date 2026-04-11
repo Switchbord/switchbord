@@ -29,7 +29,7 @@ import { type FormEvent, useState, useTransition } from "react";
 import { createBrowserSupabaseClient } from "../client";
 
 export const sanitizeNextPath = (candidate: string | null): Route => {
-	if (!candidate || !candidate.startsWith("/") || candidate.startsWith("//")) {
+	if (!candidate?.startsWith("/") || candidate.startsWith("//")) {
 		return "/" as Route;
 	}
 
