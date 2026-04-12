@@ -76,7 +76,8 @@
         "operations/repo-fit",
         "operations/runbook",
         "operations/cicd",
-        "operations/adversarial-review"
+        "operations/adversarial-review",
+        "operations/pending-doc-updates"
       ]
     },
     {

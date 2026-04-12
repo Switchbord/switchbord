@@ -1,0 +1,107 @@
+{
+  "$schema": "https://mintlify.com/docs.json",
+  "theme": "mint",
+  "name": "Switchbord",
+  "colors": {
+    "primary": "#0f766e",
+    "light": "#14b8a6",
+    "dark": "#0f766e"
+  },
+  "favicon": "/favicon.svg",
+  "navigation": {
+    "tabs": [
+      {
+        "tab": "Documentation",
+        "groups": [
+          {
+            "group": "Get Started",
+            "pages": [
+              "introduction",
+              "quickstart",
+              "environment"
+            ]
+          },
+          {
+            "group": "Contributing",
+            "pages": [
+              "contributing",
+              "contributing/architecture",
+              "contributing/persistence",
+              "development",
+              "contributing/workflow",
+              "contributing/skills",
+              "contributing/worktrees",
+              "contributing/issue-pr-etiquette",
+              "contributing/versioning",
+              "contributing/release-process"
+            ]
+          },
+          {
+            "group": "Platform",
+            "pages": [
+              "platform/prd",
+              "platform/next-steps",
+              "platform/architecture",
+              "platform/data-model",
+              "platform/onboarding",
+              "platform/connect-whatsapp",
+              "platform/customization-and-builder",
+              "platform/feature-matrix",
+              "like-for-like",
+              "roadmap",
+              "platform/migration"
+            ]
+          },
+          {
+            "group": "Operations",
+            "pages": [
+              "operations/webhooks",
+              "operations/linear-planning",
+              "operations/feature-flags",
+              "operations/repo-fit",
+              "operations/runbook",
+              "operations/cicd",
+              "operations/adversarial-review",
+              "operations/pending-doc-updates"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "API Reference",
+        "groups": [
+          {
+            "group": "API Reference",
+            "pages": [
+              "api-reference/introduction",
+              "api-reference/compatibility",
+              "api-reference/internal-spec"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "logo": {
+    "light": "/logo/light.svg",
+    "dark": "/logo/dark.svg"
+  },
+  "navbar": {
+    "links": [
+      {
+        "label": "Repository",
+        "href": "https://github.com/GBVAI/switchbord"
+      }
+    ],
+    "primary": {
+      "type": "button",
+      "label": "Migration Plan",
+      "href": "/platform/migration"
+    }
+  },
+  "footer": {
+    "socials": {
+      "github": "https://github.com/GBVAI/switchbord"
+    }
+  }
+}
