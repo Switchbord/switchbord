@@ -9,7 +9,7 @@
 #   docker build --build-arg APP_NAME=app --build-arg APP_PORT=3000 -f Dockerfile.nextjs .
 #   docker build --build-arg APP_NAME=web --build-arg APP_PORT=3001 -f Dockerfile.nextjs .
 
-FROM node:24-bookworm-slim AS base
+FROM node:25-bookworm-slim AS base
 WORKDIR /app
 ENV PNPM_HOME=/pnpm
 ENV PATH=$PNPM_HOME:$PATH
