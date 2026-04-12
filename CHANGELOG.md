@@ -8,6 +8,17 @@ This file stays intentionally short:
 - this changelog records the important repository milestones
 - release tags must match the root `package.json` version
 
+## v0.1.5 - 2026-04-12
+
+Analytics dependency wiring for hosted surfaces and post-hygiene stability follow-through.
+
+Highlights:
+
+- bumped root repository version from `0.1.4` to `0.1.5`
+- added `@vercel/analytics` dependency to `apps/web` and `apps/api`
+- regenerated lockfile entries for analytics dependency updates on mainline after CI stabilization work
+- confirmed app/api/web preview checks pass with canonical Vercel project routing while root duplicate project remains non-canonical noise
+
 ## v0.1.4 - 2026-04-12
 
 Alpha polish, legal-page hardening, and docs-automation hygiene.
