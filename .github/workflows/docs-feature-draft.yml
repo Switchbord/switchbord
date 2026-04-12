@@ -31,7 +31,7 @@ jobs:
             "${{ github.event.pull_request.html_url }}"
 
       - name: Create PR if tracker changed
-        uses: peter-evans/create-pull-request@v7
+        uses: peter-evans/create-pull-request@v8
         with:
           branch: ci/docs-followup-tracker
           title: "docs: track follow-up items from merged PRs"
