@@ -40,6 +40,7 @@ import {
 	XCircleIcon,
 } from "lucide-react";
 import { useCallback, useEffect, useState, useTransition } from "react";
+import { API_KEYS_MIGRATION_REQUIRED_MESSAGE } from "@/lib/api-keys-errors";
 
 const scopeLabels: Record<ApiKeyScope, string> = {
 	management: "Management",
@@ -70,10 +71,13 @@ const formatDate = (date: string | undefined) => {
 	});
 };
 
+type ApiKeysPanelStatus = "ok" | "migration_required";
+
 export const ApiKeyManagementPanel = () => {
 	const [keys, setKeys] = useState<ApiKey[]>([]);
 	const [loading, setLoading] = useState(true);
 	const [error, setError] = useState<string | null>(null);
+	const [panelStatus, setPanelStatus] = useState<ApiKeysPanelStatus>("ok");
 	const [showCreateDialog, setShowCreateDialog] = useState(false);
 	const [newKeyName, setNewKeyName] = useState("");
 	const [newKeyScope, setNewKeyScope] = useState<ApiKeyScope>("data_read");
@@ -88,14 +92,22 @@ export const ApiKeyManagementPanel = () => {
 				const body = (await response.json()) as {
 					keys?: ApiKey[];
 					error?: string;
+					message?: string;
+					status?: ApiKeysPanelStatus;
 				};
 				if (!response.ok || !body.keys) {
 					throw new Error(body.error ?? "fetch_failed");
 				}
 				setKeys(body.keys);
-				setError(null);
+				setPanelStatus(body.status ?? "ok");
+				setError(
+					body.status === "migration_required"
+						? (body.message ?? API_KEYS_MIGRATION_REQUIRED_MESSAGE)
+						: null,
+				);
 			})
 			.catch((fetchError) => {
+				setPanelStatus("ok");
 				setError(
 					fetchError instanceof Error
 						? fetchError.message
@@ -219,6 +231,7 @@ export const ApiKeyManagementPanel = () => {
 
 	const activeKeys = keys.filter((k) => !k.revokedAt);
 	const revokedKeys = keys.filter((k) => k.revokedAt);
+	const apiKeysDisabled = panelStatus === "migration_required";
 
 	return (
 		<div className="grid gap-4">
@@ -232,7 +245,11 @@ export const ApiKeyManagementPanel = () => {
 								workspace. Keys are shown only once on creation.
 							</CardDescription>
 						</div>
-						<Button onClick={() => setShowCreateDialog(true)} size="sm">
+						<Button
+							disabled={apiKeysDisabled}
+							onClick={() => setShowCreateDialog(true)}
+							size="sm"
+						>
 							<PlusIcon data-icon="inline-start" />
 							Create key
 						</Button>
@@ -240,7 +257,13 @@ export const ApiKeyManagementPanel = () => {
 				</CardHeader>
 				<CardContent>
 					{error ? (
-						<div className="rounded-lg border border-destructive/30 bg-destructive/5 p-4 text-sm text-destructive">
+						<div
+							className={
+								apiKeysDisabled
+									? "rounded-lg border border-amber-500/30 bg-amber-500/10 p-4 text-sm text-amber-700 dark:text-amber-300"
+									: "rounded-lg border border-destructive/30 bg-destructive/5 p-4 text-sm text-destructive"
+							}
+						>
 							{error}
 						</div>
 					) : null}
