@@ -37,6 +37,7 @@ import {
 	extractMetaWebhookSignals,
 	fetchMetaTemplates,
 	parseMetaSendResponse,
+	resolveProviderApiVersion,
 	providerConstraints,
 	validateSendEligibility,
 	validateTemplateSend,
@@ -97,6 +98,20 @@ const extractPayloadRecord = (payload: Json): Record<string, unknown> | null =>
 
 const toJson = (value: unknown): Json =>
 	JSON.parse(JSON.stringify(value ?? null)) as Json;
+
+const resolveEffectiveProviderApiVersion = (env = keys()) => {
+	const resolved = resolveProviderApiVersion(env);
+	const legacyVersion = env.WHATSAPP_PROVIDER_API_VERSION?.trim();
+	const primaryVersion = env.WHATSAPP_META_API_VERSION?.trim();
+
+	if (legacyVersion && primaryVersion && legacyVersion !== primaryVersion) {
+		console.warn(
+			`WHATSAPP_PROVIDER_API_VERSION (${legacyVersion}) is deprecated and ignored because WHATSAPP_META_API_VERSION (${primaryVersion}) is set.`,
+		);
+	}
+
+	return resolved;
+};
 
 const formatWorkspaceNameFromSlug = (slug: string) =>
 	slug
@@ -1788,8 +1803,7 @@ export const validateWorkspaceSecretsInSupabase = async (
 
 	if (metaAccessToken) {
 		try {
-			const apiVersion =
-				keys().WHATSAPP_META_API_VERSION ?? providerConstraints.apiVersion;
+			const apiVersion = resolveEffectiveProviderApiVersion();
 			const response = await fetch(
 				`https://graph.facebook.com/${apiVersion}/${channel.phone_number_id}?fields=verified_name,display_phone_number`,
 				{
@@ -2554,7 +2568,7 @@ export const getRuntimeStatusFromSupabase = async (
 	return {
 		buildVersion,
 		environment,
-		providerApiVersion: process.env.WHATSAPP_PROVIDER_API_VERSION ?? "v23.0",
+		providerApiVersion: resolveEffectiveProviderApiVersion(),
 		webhookMode: "supabase",
 		queueBacklog,
 		failedWebhookCount,
@@ -4220,8 +4234,7 @@ const dispatchMessageViaMetaInSupabase = async (
 			undefined,
 		templateLanguage: template?.locale,
 	});
-	const apiVersion =
-		env.WHATSAPP_META_API_VERSION?.trim() || providerConstraints.apiVersion;
+	const apiVersion = resolveEffectiveProviderApiVersion(env);
 	const endpoint = `https://graph.facebook.com/${apiVersion}/${channel.phone_number_id}/messages`;
 
 	await insertMessageEvent(admin, {

@@ -317,6 +317,23 @@ export const providerConstraints = {
 	eligibleUpgradeThroughputMessagesPerSecond: 1000,
 } as const;
 
+export interface ProviderApiVersionEnv {
+	readonly WHATSAPP_META_API_VERSION?: string;
+	readonly WHATSAPP_PROVIDER_API_VERSION?: string;
+}
+
+const normalizeProviderApiVersion = (value: string | undefined) => {
+	const normalized = value?.trim();
+	return normalized && normalized.length > 0 ? normalized : undefined;
+};
+
+export const resolveProviderApiVersion = (
+	env: ProviderApiVersionEnv = process.env as ProviderApiVersionEnv,
+): string =>
+	normalizeProviderApiVersion(env.WHATSAPP_META_API_VERSION) ??
+	normalizeProviderApiVersion(env.WHATSAPP_PROVIDER_API_VERSION) ??
+	providerConstraints.apiVersion;
+
 const asRecord = (value: unknown): Record<string, unknown> | null =>
 	typeof value === "object" && value !== null && !Array.isArray(value)
 		? (value as Record<string, unknown>)
