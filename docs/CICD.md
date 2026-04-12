@@ -64,6 +64,7 @@ Repository helpers:
 - Block direct pushes.
 - Use GitHub Environments (staging, production) with scoped secrets.
 - Dependabot updates should target the root pnpm workspace rather than per-app or per-package subdirectories.
+- Dependabot is configured for weekly grouped updates across GitHub Actions, npm workspace dependencies, and Dockerfiles with scoped labels and conventional commit prefixes.
 
 ## Docs & Operational Notes
 
