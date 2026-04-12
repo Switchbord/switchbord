@@ -1,15 +1,23 @@
 #!/usr/bin/env node
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 
-const root = resolve(process.cwd());
-const sourcePath = resolve(root, "apps/docs/api-reference/internal-spec.mdx");
-const outPath = resolve(root, "apps/docs/api-reference/openapi.json");
+const scriptDir = dirname(fileURLToPath(import.meta.url));
+const repoRoot = resolve(scriptDir, "..");
+const sourcePath = resolve(
+	repoRoot,
+	"apps/docs/api-reference/internal-spec.mdx",
+);
+const outPath = resolve(repoRoot, "apps/docs/api-reference/openapi.json");
 
 const source = readFileSync(sourcePath, "utf8");
 const fenceMatch = source.match(/```json\n([\s\S]*?)\n```/);
 if (!fenceMatch) {
-	throw new Error("No JSON code fence found in internal-spec.mdx");
+	console.log(
+		"No embedded JSON fence found in internal-spec.mdx; leaving existing openapi.json unchanged.",
+	);
+	process.exit(0);
 }
 
 const parsed = JSON.parse(fenceMatch[1]);
