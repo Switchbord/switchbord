@@ -40,7 +40,7 @@ These are intended additions, but they are not yet part of the default repo cont
 ## Versioning Policy
 
 - `package.json` is the intentional release version, not a per-commit counter.
-- `0.0.x` is the current pre-1.0 release line.
+- `0.1.x` is the current pre-1.0 release line.
 - patch bumps are for bug fixes, contract corrections, and release hygiene
 - minor bumps are for significant feature slices or compatibility/runtime expansions
 - major bumps should be reserved for deliberate contract breaks once the project is stable enough for 1.0 semantics
@@ -49,7 +49,7 @@ Preferred release flow:
 
 1. open a normal pull request that updates `package.json`
 2. merge to `main`
-3. create a matching tag such as `v0.0.1`
+3. create a matching tag such as `v0.1.1`
 4. let GitHub Actions create the release artifact and notes
 
 Repository helpers:
