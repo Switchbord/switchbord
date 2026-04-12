@@ -30,7 +30,7 @@ jobs:
         run: node scripts/docs-generate-changelog.mjs
 
       - name: Create PR if changelog changed
-        uses: peter-evans/create-pull-request@v7
+        uses: peter-evans/create-pull-request@v8
         with:
           branch: ci/docs-changelog-sync
           title: "docs(changelog): sync release notes from recent commits"
