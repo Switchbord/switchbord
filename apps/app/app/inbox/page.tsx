@@ -1,8 +1,10 @@
+import { auth } from "@repo/auth/server";
 import {
 	getRuntimeStatus,
 	getSettingsOverview,
 	listConversations,
 	listTemplates,
+	resolveOperatorWorkspaceAccess,
 } from "@repo/database";
 import { Button } from "@repo/design-system/components/ui/button";
 import type { Route } from "next";
@@ -11,6 +13,26 @@ import { AppShell } from "@/components/app-shell";
 import { InboxWorkspace } from "@/components/inbox-workspace";
 
 const InboxPage = async () => {
+	const authState = await auth();
+
+	if (!authState.userId) {
+		redirect("/sign-in" as Route);
+	}
+
+	const access = await resolveOperatorWorkspaceAccess({
+		userId: authState.userId,
+		email: authState.user?.email,
+		emailConfirmed: Boolean(authState.user?.email_confirmed_at),
+	});
+
+	if (access.status === "no_workspace") {
+		redirect("/create-workspace" as Route);
+	}
+
+	if (access.status !== "active" || !access.workspace) {
+		redirect("/pending-access?reason=pending" as Route);
+	}
+
 	const [conversations, templates, runtimeStatus, settingsOverview] =
 		await Promise.all([
 			listConversations(),
@@ -38,6 +60,7 @@ const InboxPage = async () => {
 				initialConversations={conversations}
 				runtimeStatus={runtimeStatus}
 				templates={templates}
+				workspaceId={access.workspace.id}
 			/>
 		</AppShell>
 	);

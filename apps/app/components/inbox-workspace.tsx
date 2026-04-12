@@ -1,5 +1,6 @@
 "use client";
 
+import { createBrowserSupabaseClient } from "@repo/auth/client";
 import { Button } from "@repo/design-system/components/ui/button";
 import {
 	Card,
@@ -9,6 +10,13 @@ import {
 } from "@repo/design-system/components/ui/card";
 import { Input } from "@repo/design-system/components/ui/input";
 import { ScrollArea } from "@repo/design-system/components/ui/scroll-area";
+import {
+	Select,
+	SelectContent,
+	SelectItem,
+	SelectTrigger,
+	SelectValue,
+} from "@repo/design-system/components/ui/select";
 import { Separator } from "@repo/design-system/components/ui/separator";
 import { Textarea } from "@repo/design-system/components/ui/textarea";
 import { ConversationStatusBadge } from "@repo/design-system/components/whatsapp/conversation-status-badge";
@@ -21,7 +29,6 @@ import type {
 	RuntimeStatus,
 	Template,
 } from "@repo/domain";
-import { createClient } from "@supabase/supabase-js";
 import {
 	ActivityIcon,
 	AlertTriangleIcon,
@@ -31,18 +38,7 @@ import {
 	SendIcon,
 	ShieldCheckIcon,
 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
-
-// Build a browser-only Supabase client without importing @repo/database,
-// which chains to vault-store.ts → pg (a Node.js-only module that breaks
-// client bundle compilation).
-const createBrowserSupabaseClient = () =>
-	createClient(
-		process.env.NEXT_PUBLIC_SUPABASE_URL ?? "http://127.0.0.1:54321",
-		process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ??
-			process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ??
-			"local-development-publishable-key",
-	);
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 const formatCurrency = (value: number) =>
 	new Intl.NumberFormat("en-US", {
@@ -50,6 +46,41 @@ const formatCurrency = (value: number) =>
 		currency: "USD",
 		maximumFractionDigits: 0,
 	}).format(value);
+
+const DEFAULT_INBOX_PAGE_SIZE = 200;
+const NO_TEMPLATE_VALUE = "__none__";
+
+const toTimestamp = (value: string) => {
+	const timestamp = new Date(value).getTime();
+	return Number.isNaN(timestamp) ? 0 : timestamp;
+};
+
+const mergeConversations = (
+	current: Conversation[],
+	incoming: Conversation[],
+): Conversation[] => {
+	if (incoming.length === 0) {
+		return current;
+	}
+
+	const incomingById = new Map(
+		incoming.map((conversation) => [conversation.id, conversation]),
+	);
+	const existingIds = new Set(current.map((conversation) => conversation.id));
+	const merged = current.map(
+		(conversation) => incomingById.get(conversation.id) ?? conversation,
+	);
+
+	for (const conversation of incoming) {
+		if (!existingIds.has(conversation.id)) {
+			merged.push(conversation);
+		}
+	}
+
+	return merged.sort(
+		(a, b) => toTimestamp(b.lastMessageAt) - toTimestamp(a.lastMessageAt),
+	);
+};
 
 export const InboxWorkspace = ({
 	initialConversations,
@@ -66,12 +97,21 @@ export const InboxWorkspace = ({
 	const [selectedId, setSelectedId] = useState(
 		initialConversations[0]?.id ?? "",
 	);
+	const selectedConversationIdRef = useRef(selectedId);
 	const [draft, setDraft] = useState("");
-	const [selectedTemplateId, setSelectedTemplateId] = useState<string>("");
+	const [selectedTemplateId, setSelectedTemplateId] =
+		useState<string>(NO_TEMPLATE_VALUE);
 	const [localConversations, setLocalConversations] =
 		useState(initialConversations);
 	const [isSending, setIsSending] = useState(false);
 	const [sendError, setSendError] = useState<string | null>(null);
+	const [isRefreshingConversation, setIsRefreshingConversation] =
+		useState(false);
+	const isMountedRef = useRef(true);
+	const refreshDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+	const pendingConversationRefreshIdsRef = useRef<Set<string>>(new Set());
+	const refreshInFlightCountRef = useRef(0);
+	const latestRefreshRequestRef = useRef(0);
 
 	const filteredConversations = useMemo(
 		() =>
@@ -91,17 +131,145 @@ export const InboxWorkspace = ({
 	);
 
 	const selectedConversation =
-		filteredConversations.find(
-			(conversation) => conversation.id === selectedId,
-		) ??
+		localConversations.find((conversation) => conversation.id === selectedId) ??
 		filteredConversations[0] ??
 		null;
 
-	// Realtime subscription: refresh messages when conversation messages change
+	const refreshConversations = useCallback(
+		async (conversationIds?: readonly string[]) => {
+			const uniqueConversationIds = Array.from(new Set(conversationIds ?? []));
+			const requestId = latestRefreshRequestRef.current + 1;
+			latestRefreshRequestRef.current = requestId;
+			refreshInFlightCountRef.current += 1;
+			if (isMountedRef.current) {
+				setIsRefreshingConversation(true);
+			}
+
+			try {
+				const params = new URLSearchParams({
+					limit: String(DEFAULT_INBOX_PAGE_SIZE),
+					offset: "0",
+				});
+
+				if (uniqueConversationIds.length > 0) {
+					params.set("ids", uniqueConversationIds.join(","));
+				}
+
+				const response = await fetch(
+					`/api/inbox/conversations?${params.toString()}`,
+					{
+						cache: "no-store",
+					},
+				);
+
+				if (!response.ok) {
+					throw new Error(`refresh_failed_${response.status}`);
+				}
+
+				const payload = (await response.json()) as {
+					conversations?: Conversation[];
+				};
+				const refreshedConversations = payload.conversations ?? [];
+
+				if (
+					!isMountedRef.current ||
+					latestRefreshRequestRef.current !== requestId
+				) {
+					return;
+				}
+
+				if (uniqueConversationIds.length > 0) {
+					setLocalConversations((current) =>
+						mergeConversations(current, refreshedConversations),
+					);
+				} else {
+					setLocalConversations(refreshedConversations);
+				}
+			} catch {
+				// Ignore refresh failures; realtime follow-up events can recover state.
+			} finally {
+				refreshInFlightCountRef.current = Math.max(
+					0,
+					refreshInFlightCountRef.current - 1,
+				);
+				if (isMountedRef.current && refreshInFlightCountRef.current === 0) {
+					setIsRefreshingConversation(false);
+				}
+			}
+		},
+		[],
+	);
+
 	useEffect(() => {
-		if (!workspaceId) return;
+		return () => {
+			isMountedRef.current = false;
+		};
+	}, []);
+
+	// Keep local state aligned with server-rendered data from route transitions.
+	useEffect(() => {
+		setLocalConversations(initialConversations);
+		setSelectedId((current) => {
+			const nextSelectedId = initialConversations.some(
+				(conversation) => conversation.id === current,
+			)
+				? current
+				: (initialConversations[0]?.id ?? "");
+			selectedConversationIdRef.current = nextSelectedId;
+			return nextSelectedId;
+		});
+	}, [initialConversations]);
+
+	useEffect(() => {
+		selectedConversationIdRef.current = selectedId;
+	}, [selectedId]);
+
+	useEffect(() => {
+		if (
+			selectedTemplateId === NO_TEMPLATE_VALUE ||
+			templates.some((template) => template.id === selectedTemplateId)
+		) {
+			return;
+		}
+
+		setSelectedTemplateId(NO_TEMPLATE_VALUE);
+	}, [selectedTemplateId, templates]);
+
+	// Refresh selected conversation when switching in case data changed while idle.
+	useEffect(() => {
+		if (!selectedConversation?.id) {
+			return;
+		}
+
+		void refreshConversations([selectedConversation.id]);
+	}, [refreshConversations, selectedConversation?.id]);
+
+	// Realtime subscription: refresh conversation list/detail for message + status changes.
+	useEffect(() => {
+		if (!workspaceId) {
+			return;
+		}
 
 		const supabase = createBrowserSupabaseClient();
+
+		const queueConversationRefresh = (conversationId: string | null) => {
+			if (!conversationId) {
+				void refreshConversations();
+				return;
+			}
+
+			pendingConversationRefreshIdsRef.current.add(conversationId);
+			if (refreshDebounceRef.current) {
+				clearTimeout(refreshDebounceRef.current);
+			}
+
+			refreshDebounceRef.current = setTimeout(() => {
+				const pendingIds = Array.from(pendingConversationRefreshIdsRef.current);
+				pendingConversationRefreshIdsRef.current.clear();
+				refreshDebounceRef.current = null;
+				void refreshConversations(pendingIds);
+			}, 120);
+		};
 
 		const handleMessageChange = (event: {
 			new?: Record<string, unknown>;
@@ -112,30 +280,21 @@ export const InboxWorkspace = ({
 				record && typeof record.conversation_id === "string"
 					? record.conversation_id
 					: null;
-			if (!conversationId) return;
+			queueConversationRefresh(conversationId);
+		};
 
-			// Refresh from API to get updated messages for affected conversation
-			const apiBase =
-				process.env.NEXT_PUBLIC_API_URL ??
-				(typeof window !== "undefined" ? window.location.origin : "");
-
-			fetch(`${apiBase}/internal/conversations/${conversationId}`)
-				.then((res) => (res.ok ? res.json() : null))
-				.then((data: { conversation?: Conversation } | null) => {
-					if (!data?.conversation) return;
-					setLocalConversations((current) =>
-						current.map((conv) =>
-							conv.id === conversationId ? (data.conversation ?? conv) : conv,
-						),
-					);
-				})
-				.catch(() => {
-					// Silently ignore refresh errors
-				});
+		const handleConversationChange = (event: {
+			new?: Record<string, unknown>;
+			old?: Record<string, unknown>;
+		}) => {
+			const record = event.new ?? event.old;
+			const conversationId =
+				record && typeof record.id === "string" ? record.id : null;
+			queueConversationRefresh(conversationId);
 		};
 
 		const realtimeChannel = supabase
-			.channel(`workspace-messages:${workspaceId}`)
+			.channel(`workspace-inbox:${workspaceId}`)
 			.on(
 				"postgres_changes",
 				{
@@ -146,23 +305,45 @@ export const InboxWorkspace = ({
 				},
 				handleMessageChange,
 			)
+			.on(
+				"postgres_changes",
+				{
+					event: "*",
+					schema: "public",
+					table: "conversations",
+					filter: `workspace_id=eq.${workspaceId}`,
+				},
+				handleConversationChange,
+			)
 			.subscribe();
 
 		return () => {
+			if (refreshDebounceRef.current) {
+				clearTimeout(refreshDebounceRef.current);
+				refreshDebounceRef.current = null;
+			}
+			pendingConversationRefreshIdsRef.current.clear();
 			void supabase.removeChannel(realtimeChannel);
 		};
-	}, [workspaceId]);
+	}, [workspaceId, refreshConversations]);
 
 	const sendDraft = useCallback(
 		async (mode: "freeform" | "template") => {
-			if (!selectedConversation || !draft.trim() || isSending) {
+			const selectedConversationId = selectedConversationIdRef.current;
+			const trimmedDraft = draft.trim();
+			if (!selectedConversationId || !trimmedDraft || isSending) {
 				return;
 			}
 
 			const selectedTemplate =
-				mode === "template"
+				mode === "template" && selectedTemplateId !== NO_TEMPLATE_VALUE
 					? templates.find((template) => template.id === selectedTemplateId)
 					: undefined;
+
+			if (mode === "template" && !selectedTemplate) {
+				setSendError("Select a template before sending.");
+				return;
+			}
 
 			const optimisticMessage: Message = {
 				id: `local-${Date.now()}`,
@@ -170,34 +351,41 @@ export const InboxWorkspace = ({
 				deliveryStatus: "queued",
 				sendMode: mode,
 				authorLabel: "Operator",
-				body: draft.trim(),
+				body: trimmedDraft,
 				createdAt: new Date().toISOString(),
 				templateName: selectedTemplate?.name,
 			};
 
-			// Optimistically add message and clear draft
+			let rollbackSnapshot: {
+				readonly lastMessageAt: string;
+			} | null = null;
+
+			// Optimistically add message and clear draft.
 			setLocalConversations((current) =>
-				current.map((conversation) =>
-					conversation.id === selectedConversation.id
-						? {
-								...conversation,
-								lastMessageAt: optimisticMessage.createdAt,
-								messages: [...conversation.messages, optimisticMessage],
-							}
-						: conversation,
-				),
+				current.map((conversation) => {
+					if (conversation.id !== selectedConversationId) {
+						return conversation;
+					}
+
+					rollbackSnapshot = {
+						lastMessageAt: conversation.lastMessageAt,
+					};
+
+					return {
+						...conversation,
+						lastMessageAt: optimisticMessage.createdAt,
+						messages: [...conversation.messages, optimisticMessage],
+					};
+				}),
 			);
 			setDraft("");
 			setSendError(null);
 			setIsSending(true);
+			setIsRefreshingConversation(true);
 
 			try {
-				const apiBase =
-					process.env.NEXT_PUBLIC_API_URL ??
-					(typeof window !== "undefined" ? window.location.origin : "");
-
 				const response = await fetch(
-					`${apiBase}/internal/conversations/${selectedConversation.id}/messages`,
+					`/api/inbox/conversations/${selectedConversationId}/messages`,
 					{
 						method: "POST",
 						headers: { "Content-Type": "application/json" },
@@ -217,19 +405,24 @@ export const InboxWorkspace = ({
 						errorData.error ?? `Request failed with status ${response.status}`,
 					);
 				}
+
+				await refreshConversations([selectedConversationId]);
 			} catch (error) {
-				// Rollback optimistic message on failure
+				// Rollback optimistic message on failure.
 				setLocalConversations((current) =>
-					current.map((conversation) =>
-						conversation.id === selectedConversation.id
-							? {
-									...conversation,
-									messages: conversation.messages.filter(
-										(m) => m.id !== optimisticMessage.id,
-									),
-								}
-							: conversation,
-					),
+					current.map((conversation) => {
+						if (conversation.id !== selectedConversationId) {
+							return conversation;
+						}
+						return {
+							...conversation,
+							lastMessageAt:
+								rollbackSnapshot?.lastMessageAt ?? conversation.lastMessageAt,
+							messages: conversation.messages.filter(
+								(message) => message.id !== optimisticMessage.id,
+							),
+						};
+					}),
 				);
 				setDraft(optimisticMessage.body);
 				setSendError(
@@ -237,9 +430,10 @@ export const InboxWorkspace = ({
 				);
 			} finally {
 				setIsSending(false);
+				setIsRefreshingConversation(false);
 			}
 		},
-		[selectedConversation, draft, isSending, templates, selectedTemplateId],
+		[draft, isSending, refreshConversations, selectedTemplateId, templates],
 	);
 
 	return (
@@ -274,11 +468,13 @@ export const InboxWorkspace = ({
 			<div className="grid gap-4 xl:grid-cols-[360px_minmax(0,1fr)_320px]">
 				<Card className="overflow-hidden">
 					<CardHeader className="space-y-3">
-						<div className="flex items-center justify-between">
+						<div className="flex items-center justify-between gap-2">
 							<CardTitle>Queue</CardTitle>
-							<Button size="sm" variant="outline">
-								Filter
-							</Button>
+							{isRefreshingConversation ? (
+								<span className="text-xs text-muted-foreground">
+									Refreshing…
+								</span>
+							) : null}
 						</div>
 						<Input
 							onChange={(event) => setQuery(event.target.value)}
@@ -288,6 +484,11 @@ export const InboxWorkspace = ({
 					</CardHeader>
 					<ScrollArea className="h-[720px]">
 						<CardContent className="space-y-3">
+							{filteredConversations.length === 0 ? (
+								<div className="rounded-xl border border-dashed p-6 text-sm text-muted-foreground">
+									No conversations match your filters yet.
+								</div>
+							) : null}
 							{filteredConversations.map((conversation) => (
 								<button
 									className={`w-full rounded-xl border p-4 text-left transition ${
@@ -400,21 +601,25 @@ export const InboxWorkspace = ({
 									value={draft}
 								/>
 								<div className="space-y-3">
-									<select
-										className="h-10 w-full rounded-md border bg-background px-3 text-sm"
+									<Select
 										disabled={isSending}
-										onChange={(event) =>
-											setSelectedTemplateId(event.target.value)
-										}
+										onValueChange={setSelectedTemplateId}
 										value={selectedTemplateId}
 									>
-										<option value="">No template</option>
-										{templates.map((template) => (
-											<option key={template.id} value={template.id}>
-												{template.name} · {template.locale}
-											</option>
-										))}
-									</select>
+										<SelectTrigger className="w-full">
+											<SelectValue placeholder="No template" />
+										</SelectTrigger>
+										<SelectContent>
+											<SelectItem value={NO_TEMPLATE_VALUE}>
+												No template
+											</SelectItem>
+											{templates.map((template) => (
+												<SelectItem key={template.id} value={template.id}>
+													{template.name} · {template.locale}
+												</SelectItem>
+											))}
+										</SelectContent>
+									</Select>
 									<div className="grid grid-cols-2 gap-2">
 										<Button
 											className="gap-2"
@@ -428,7 +633,9 @@ export const InboxWorkspace = ({
 										</Button>
 										<Button
 											className="gap-2"
-											disabled={isSending}
+											disabled={
+												isSending || selectedTemplateId === NO_TEMPLATE_VALUE
+											}
 											onClick={() => void sendDraft("template")}
 											type="button"
 										>

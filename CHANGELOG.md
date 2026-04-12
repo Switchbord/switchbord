@@ -8,6 +8,21 @@ This file stays intentionally short:
 - this changelog records the important repository milestones
 - release tags must match the root `package.json` version
 
+## v0.2.0 - 2026-04-12
+
+Inbox production hardening and Flows planning foundations.
+
+Highlights:
+
+- bumped root repository version from `0.1.8` to `0.2.0`
+- added app-local inbox API surface (`/api/inbox/conversations`, `/api/inbox/conversations/[conversationId]`, `/api/inbox/conversations/[conversationId]/messages`) with auth and workspace-access gating
+- hardened `/inbox` route access checks and wired workspace-scoped realtime context end-to-end
+- upgraded inbox realtime behavior with batched/debounced refreshes, safer optimistic send reconciliation, and stale-response/race mitigation
+- replaced remaining mock-driven inbox dashboard usage path with a deprecated placeholder so active inbox runtime stays real-data-only
+- added PM/UX PRD for inbox realtime evolution (`docs/prd/inbox-realtime-prd.md`)
+- added WhatsApp Flows reference research artifact (`docs/research/whatsapp-flows-reference-patterns.md`)
+- added detailed Flows Builder objective map with acceptance criteria (`docs/prd/whatsapp-flows-builder-objectives.md`)
+
 ## v0.1.8 - 2026-04-12
 
 Setup semantics and runtime status clarity for Meta webhook onboarding.

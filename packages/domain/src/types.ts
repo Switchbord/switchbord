@@ -231,6 +231,8 @@ export interface ChannelSettingsSummary {
 	readonly id: string;
 	readonly provider: "meta_whatsapp_cloud";
 	readonly displayName: string;
+	readonly phoneNumberId: string;
+	readonly wabaId: string;
 	readonly phoneNumberE164: string;
 	readonly qualityRating?: string;
 	readonly throughputTier?: string;

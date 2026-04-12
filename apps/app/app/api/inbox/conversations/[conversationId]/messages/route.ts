@@ -1,0 +1,144 @@
+import { auth } from "@repo/auth/server";
+import {
+	appendOutboundMessage,
+	getWorkspaceContext,
+	resolveOperatorWorkspaceAccess,
+} from "@repo/database";
+import { NextResponse } from "next/server";
+import { z } from "zod";
+
+const sendModeSchema = z.enum(["freeform", "template", "interactive", "media"]);
+
+const sendMessageSchema = z
+	.object({
+		body: z.string().trim().min(1).max(4096),
+		sendMode: sendModeSchema.default("freeform"),
+		templateName: z.string().trim().min(1).max(256).optional(),
+	})
+	.superRefine((value, context) => {
+		if (value.sendMode === "template" && !value.templateName) {
+			context.addIssue({
+				code: z.ZodIssueCode.custom,
+				message: "templateName is required when sendMode is template",
+				path: ["templateName"],
+			});
+		}
+		if (value.sendMode !== "template" && value.templateName) {
+			context.addIssue({
+				code: z.ZodIssueCode.custom,
+				message: "templateName is only allowed when sendMode is template",
+				path: ["templateName"],
+			});
+		}
+	});
+
+const resolveInboxAccess = async () => {
+	const authState = await auth();
+	if (!authState.userId) {
+		throw new Error("unauthenticated");
+	}
+
+	const [access, workspaceContext] = await Promise.all([
+		resolveOperatorWorkspaceAccess({
+			userId: authState.userId,
+			email: authState.user?.email,
+			emailConfirmed: Boolean(authState.user?.email_confirmed_at),
+		}),
+		getWorkspaceContext(),
+	]);
+
+	if (access.status !== "active" || !access.workspace) {
+		throw new Error("forbidden");
+	}
+
+	if (access.workspace.id !== workspaceContext.id) {
+		throw new Error("forbidden");
+	}
+};
+
+interface RouteContext {
+	readonly params: Promise<{
+		readonly conversationId: string;
+	}>;
+}
+
+const validateConversationId = (conversationId: string) => {
+	const normalized = conversationId.trim();
+	if (!normalized || normalized.length > 128) {
+		throw new Error("invalid_conversation_id");
+	}
+	return normalized;
+};
+
+const parseJsonBody = async (request: Request) => {
+	try {
+		return await request.json();
+	} catch {
+		throw new Error("invalid_json");
+	}
+};
+
+const mapSendErrorToStatus = (errorMessage: string) => {
+	if (
+		errorMessage.startsWith("send_eligibility_failed") ||
+		errorMessage.startsWith("template_validation_failed")
+	) {
+		return 409;
+	}
+	return 500;
+};
+
+export const POST = async (request: Request, context: RouteContext) => {
+	try {
+		await resolveInboxAccess();
+		const { conversationId } = await context.params;
+		const normalizedConversationId = validateConversationId(conversationId);
+		const payload = sendMessageSchema.safeParse(await parseJsonBody(request));
+
+		if (!payload.success) {
+			return NextResponse.json(
+				{
+					error: "invalid_outbound_message",
+					issues: payload.error.flatten(),
+				},
+				{ status: 400 },
+			);
+		}
+
+		const message = await appendOutboundMessage(
+			normalizedConversationId,
+			payload.data,
+		);
+		if (!message) {
+			return NextResponse.json(
+				{ error: "conversation_not_found" },
+				{ status: 404 },
+			);
+		}
+
+		return NextResponse.json({ accepted: true, message }, { status: 201 });
+	} catch (error) {
+		if (error instanceof Error && error.message === "unauthenticated") {
+			return NextResponse.json({ error: "unauthenticated" }, { status: 401 });
+		}
+		if (error instanceof Error && error.message === "forbidden") {
+			return NextResponse.json({ error: "forbidden" }, { status: 403 });
+		}
+		if (error instanceof Error && error.message === "invalid_conversation_id") {
+			return NextResponse.json(
+				{ error: "invalid_conversation_id" },
+				{ status: 400 },
+			);
+		}
+		if (error instanceof Error && error.message === "invalid_json") {
+			return NextResponse.json({ error: "invalid_json" }, { status: 400 });
+		}
+		if (error instanceof Error) {
+			return NextResponse.json(
+				{ error: error.message },
+				{ status: mapSendErrorToStatus(error.message) },
+			);
+		}
+		return NextResponse.json({ error: "inbox_send_failed" }, { status: 500 });
+	}
+};
