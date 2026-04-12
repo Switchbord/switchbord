@@ -56,18 +56,18 @@ const secretDefinitions: ReadonlyArray<{
 	},
 	{
 		id: "webhook-signing-secret",
-		label: "Webhook signing secret",
+		label: "Meta App Secret",
 		helper:
-			"Used to validate x-hub-signature-256 for inbound Meta webhook deliveries.",
-		placeholder: "Enter webhook secret",
+			"Copy from Meta App Dashboard > Settings > Basic. Used to validate x-hub-signature-256 for inbound webhook deliveries.",
+		placeholder: "Paste Meta App Secret",
 		canGenerate: false,
 	},
 	{
 		id: "meta-verify-token",
-		label: "Meta verify token",
+		label: "Webhook verify token",
 		helper:
-			"Returned during Meta webhook challenge verification and kept server-side only.",
-		placeholder: "Enter verify token",
+			"Create your own token (or generate one here) and enter the same value in Meta's Verify token field during webhook setup.",
+		placeholder: "Create or paste verify token",
 		canGenerate: true,
 	},
 ] as const;
@@ -136,6 +136,13 @@ export const ProviderSecretsPanel = ({
 		() =>
 			overview.developer.credentials.filter(
 				(credential) => credential.managedBy === "workspace",
+			),
+		[overview.developer.credentials],
+	);
+	const supabaseDbUrlCredential = useMemo(
+		() =>
+			overview.developer.credentials.find(
+				(credential) => credential.id === "supabase-db-url",
 			),
 		[overview.developer.credentials],
 	);
@@ -356,6 +363,13 @@ export const ProviderSecretsPanel = ({
 						</CardDescription>
 					</CardHeader>
 					<CardContent className="space-y-3">
+						{supabaseDbUrlCredential?.configured === false ? (
+							<div className="rounded-lg border border-destructive/40 bg-destructive/5 px-3 py-2 text-xs text-destructive">
+								Workspace secret storage is unavailable: SUPABASE_DB_URL is not
+								configured for this app runtime. Saving workspace-managed
+								provider secrets will fail until it is set.
+							</div>
+						) : null}
 						{workspaceCredentials.length === 0 ? (
 							<div className="rounded-lg border border-dashed border-border/70 bg-muted/30 px-3 py-2 text-xs text-muted-foreground">
 								No workspace-managed credential statuses are available yet. Save
@@ -425,8 +439,9 @@ export const ProviderSecretsPanel = ({
 							<div>
 								<p className="font-medium text-foreground">Recommended flow</p>
 								<p>
-									Enter or rotate the three secrets here, then validate the Meta
-									token before sending traffic.
+									Paste your Meta App Secret and access token, then generate or
+									paste a verify token and enter that same verify token in
+									Meta's webhook configuration.
 								</p>
 							</div>
 						</div>

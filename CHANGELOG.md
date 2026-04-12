@@ -8,6 +8,19 @@ This file stays intentionally short:
 - this changelog records the important repository milestones
 - release tags must match the root `package.json` version
 
+## v0.1.8 - 2026-04-12
+
+Setup semantics and runtime status clarity for Meta webhook onboarding.
+
+Highlights:
+
+- bumped root repository version from `0.1.7` to `0.1.8`
+- relabeled webhook signing secret field to **Meta App Secret** with explicit App Dashboard sourcing guidance
+- clarified verify token field copy to emphasize shared value between Switchbord and Meta webhook configuration
+- updated setup recommended-flow copy to distinguish App Secret vs verify token responsibilities
+- added platform runtime signal for missing `SUPABASE_DB_URL` (`supabase-db-url`) in settings overview metadata
+- surfaced a prominent Runtime status warning in setup/settings when `SUPABASE_DB_URL` is absent (workspace-managed secret saves unavailable)
+
 ## v0.1.7 - 2026-04-12
 
 Setup UX hardening for provider credentials and webhook onboarding.
