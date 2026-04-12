@@ -293,6 +293,19 @@ const resolvePlatformCredentialStatuses = (): readonly CredentialStatus[] => {
 			managedBy: "platform",
 			validationStatus: "valid",
 		}),
+		buildCredentialStatus({
+			id: "supabase-db-url",
+			label: "Supabase DB URL",
+			description:
+				"Required for workspace-managed Vault secret writes from setup/settings APIs.",
+			configured: Boolean(env.SUPABASE_DB_URL?.trim()),
+			source: "environment",
+			managedBy: "platform",
+			validationStatus: env.SUPABASE_DB_URL?.trim() ? "valid" : "invalid",
+			lastErrorCode: env.SUPABASE_DB_URL?.trim()
+				? undefined
+				: "workspace_secret_store_unavailable",
+		}),
 	];
 };
 
