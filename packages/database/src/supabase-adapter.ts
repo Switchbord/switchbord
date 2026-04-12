@@ -2703,8 +2703,12 @@ export const listAuditLogsFromSupabase = async (
 export const getOperationsSnapshotFromSupabase = async (
 	admin: SupabaseClient<Database>,
 ): Promise<OperationsSnapshot> => {
-	const { workspaceId } = await resolveWorkspaceContext(admin);
-	const last24Hours = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+	const lookbackWindowHours = 24;
+	const lookbackWindowStart = new Date(
+		Date.now() - lookbackWindowHours * 60 * 60 * 1000,
+	).toISOString();
+	const workspace = await readSingleWorkspace(admin);
+	const channel = await readPrimaryChannel(admin, workspace.id, workspace.metadata);
 
 	const [
 		webhookQueueDepth,
@@ -2712,29 +2716,63 @@ export const getOperationsSnapshotFromSupabase = async (
 		failedOutboxJobs,
 		unresolvedWebhookFailures,
 		auditEntriesLast24Hours,
+		webhooksReceivedInLookbackWindow,
+		validSignaturesInLookbackWindow,
+		invalidSignaturesInLookbackWindow,
+		latestWebhookResult,
 	] = await Promise.all([
 		countRows(admin, "webhook_events", (query) =>
 			query
-				.eq("workspace_id", workspaceId)
+				.eq("workspace_id", workspace.id)
 				.in("processing_status", ["received", "queued"]),
 		),
 		countRows(admin, "outbox_jobs", (query) =>
 			query
-				.eq("workspace_id", workspaceId)
+				.eq("workspace_id", workspace.id)
 				.in("status", ["pending", "running"]),
 		),
 		countRows(admin, "outbox_jobs", (query) =>
-			query.eq("workspace_id", workspaceId).eq("status", "failed"),
+			query.eq("workspace_id", workspace.id).eq("status", "failed"),
 		),
 		countRows(admin, "webhook_events", (query) =>
 			query
-				.eq("workspace_id", workspaceId)
+				.eq("workspace_id", workspace.id)
 				.in("processing_status", ["failed", "dead_letter"]),
 		),
 		countRows(admin, "audit_logs", (query) =>
-			query.eq("workspace_id", workspaceId).gte("created_at", last24Hours),
+			query
+				.eq("workspace_id", workspace.id)
+				.gte("created_at", lookbackWindowStart),
 		),
+		countRows(admin, "webhook_events", (query) =>
+			query
+				.eq("workspace_id", workspace.id)
+				.gte("received_at", lookbackWindowStart),
+		),
+		countRows(admin, "webhook_events", (query) =>
+			query
+				.eq("workspace_id", workspace.id)
+				.gte("received_at", lookbackWindowStart)
+				.eq("signature_valid", true),
+		),
+		countRows(admin, "webhook_events", (query) =>
+			query
+				.eq("workspace_id", workspace.id)
+				.gte("received_at", lookbackWindowStart)
+				.eq("signature_valid", false),
+		),
+		admin
+			.from("webhook_events")
+			.select("received_at")
+			.eq("workspace_id", workspace.id)
+			.order("received_at", { ascending: false })
+			.limit(1)
+			.maybeSingle(),
 	]);
+
+	if (latestWebhookResult.error) {
+		throw new Error(`read latest webhook timestamp: ${latestWebhookResult.error.message}`);
+	}
 
 	return {
 		webhookQueueDepth,
@@ -2742,6 +2780,21 @@ export const getOperationsSnapshotFromSupabase = async (
 		failedOutboxJobs,
 		unresolvedWebhookFailures,
 		auditEntriesLast24Hours,
+		noTrafficDiagnostics: {
+			lookbackWindowHours,
+			latestWebhookReceivedAt: latestWebhookResult.data?.received_at ?? undefined,
+			webhooksReceivedInLookbackWindow,
+			validSignaturesInLookbackWindow,
+			invalidSignaturesInLookbackWindow,
+			workspaceName: workspace.name,
+			workspaceSlug: workspace.slug,
+			channelResolved: true,
+			channelId: channel.id,
+			channelDisplayName: channel.displayName,
+			channelPhoneNumberId: channel.phoneNumberId,
+			channelWabaId: channel.wabaId,
+			channelIsActive: channel.isActive,
+		},
 	};
 };
 
