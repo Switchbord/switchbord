@@ -87,9 +87,8 @@ export const SignUp = () => {
 					<h1 className="text-2xl">Sign up</h1>
 				</CardTitle>
 				<CardDescription>
-					Create an operator account for the local or staged workspace. Access
-					provisioning still happens separately through bootstrap rules or
-					workspace invites.
+					Create an operator account. After email confirmation, you'll create
+					your workspace (first-time) or be routed to your existing workspace.
 				</CardDescription>
 			</CardHeader>
 			<CardContent>

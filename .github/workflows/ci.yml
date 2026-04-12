@@ -43,6 +43,9 @@ jobs:
       - name: Docs lint
         run: pnpm docs:lint
 
+      - name: Docs hygiene
+        run: pnpm --filter docs docs:hygiene
+
       - name: Docs build
         run: pnpm docs:build
 

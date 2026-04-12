@@ -4,9 +4,17 @@
   "scripts": {
     "build": "mintlify validate",
     "dev": "mintlify dev --port 3004",
-    "lint": "mintlify broken-links"
+    "lint": "mintlify broken-links",
+    "lint:links:strict": "mintlify broken-links --check-anchors --check-snippets",
+    "lint:seo": "node ../../scripts/docs-seo-audit.mjs",
+    "lint:spelling": "cspell \"**/*.{md,mdx}\"",
+    "lint:markdown": "markdownlint \"**/*.{md,mdx}\"",
+    "openapi:sync": "node ../../scripts/docs-openapi-sync.mjs",
+    "docs:hygiene": "pnpm lint && pnpm lint:links:strict && pnpm lint:seo && pnpm lint:spelling && pnpm lint:markdown"
   },
   "devDependencies": {
+    "cspell": "^8.17.0",
+    "markdownlint-cli": "^0.43.0",
     "mintlify": "^4.2.504",
     "typescript": "^6.0.2"
   }

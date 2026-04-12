@@ -1,0 +1,43 @@
+name: Docs / Feature draft tracker
+
+on:
+  pull_request:
+    types: [closed]
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  track-doc-followups:
+    if: ${{ github.event.pull_request.merged == true && github.event.pull_request.base.ref == 'main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v6
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: 20
+
+      - name: Add draft docs follow-up note
+        run: |
+          node scripts/docs-issue-draft.mjs \
+            "${{ github.event.pull_request.number }}" \
+            "${{ github.event.pull_request.title }}" \
+            "${{ github.event.pull_request.html_url }}"
+
+      - name: Create PR if tracker changed
+        uses: peter-evans/create-pull-request@v7
+        with:
+          branch: ci/docs-followup-tracker
+          title: "docs: track follow-up items from merged PRs"
+          commit-message: "docs: track follow-up items from merged PRs"
+          body: |
+            Automated update to pending documentation follow-ups from merged PR activity.
+          labels: |
+            documentation
+            automation

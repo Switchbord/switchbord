@@ -314,13 +314,13 @@ const Page = () => (
 						Docs
 					</a>
 					<a
-						href="https://switchbord.ai/privacy"
+						href="https://switchbord.ai/legal/privacy"
 						className="transition-colors hover:text-foreground"
 					>
 						Privacy
 					</a>
 					<a
-						href="https://switchbord.ai/terms"
+						href="https://switchbord.ai/legal/terms"
 						className="transition-colors hover:text-foreground"
 					>
 						Terms

@@ -1,0 +1,42 @@
+name: Docs / Changelog sync
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  changelog:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: 20
+
+      - name: Generate changelog section
+        run: node scripts/docs-generate-changelog.mjs
+
+      - name: Create PR if changelog changed
+        uses: peter-evans/create-pull-request@v7
+        with:
+          branch: ci/docs-changelog-sync
+          title: "docs(changelog): sync release notes from recent commits"
+          commit-message: "docs(changelog): sync release notes from recent commits"
+          body: |
+            Automated changelog sync generated from commit history.
+          labels: |
+            documentation
+            automation

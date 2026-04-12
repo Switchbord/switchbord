@@ -1,0 +1,30 @@
+{
+  "version": "0.2",
+  "language": "en",
+  "words": [
+    "Switchbord",
+    "WhatsApp",
+    "Supabase",
+    "Turborepo",
+    "shadcn",
+    "vercel",
+    "railway",
+    "mintlify",
+    "emarsys",
+    "automations",
+    "worktree",
+    "worktrees",
+    "travio",
+    "waba",
+    "hostable",
+    "cutover",
+    "frontends",
+    "gbcrm",
+    "bord"
+  ],
+  "ignorePaths": [
+    "node_modules",
+    ".next",
+    "api-reference/openapi.json"
+  ]
+}

@@ -20,8 +20,13 @@ describe("getStatusPriority", () => {
 			"read",
 		];
 		for (let i = 1; i < happyPath.length; i++) {
-			expect(getStatusPriority(happyPath[i]!)).toBeGreaterThan(
-				getStatusPriority(happyPath[i - 1]!),
+			const current = happyPath[i];
+			const previous = happyPath[i - 1];
+			if (!current || !previous) {
+				continue;
+			}
+			expect(getStatusPriority(current)).toBeGreaterThan(
+				getStatusPriority(previous),
 			);
 		}
 	});

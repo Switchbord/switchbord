@@ -15,6 +15,7 @@ This platform follows `gb-travio-webhooks` style discipline, adapted to a multi-
 - install
 - lint
 - docs lint
+- docs hygiene (strict links, SEO metadata audit, spelling, markdown style)
 - typecheck
 - unit tests
 - build (all apps/packages)
@@ -28,6 +29,7 @@ These are intended additions, but they are not yet part of the default repo cont
 - migration validation (`supabase` schema)
 - enforce licensed gitleaks scanning by setting `GITLEAKS_LICENSE` repository secret (currently optional-gated to avoid hard-fail)
 - enforce dependency review by setting repository variable `ENABLE_DEPENDENCY_REVIEW=true` after enabling required GitHub security features
+- docs translation pipeline (locale sync + QA)
 - release note generation (for tagged releases)
 
 ## Releases
@@ -65,6 +67,7 @@ Repository helpers:
 - Use GitHub Environments (staging, production) with scoped secrets.
 - Dependabot updates should target the root pnpm workspace rather than per-app or per-package subdirectories.
 - Dependabot is configured for weekly grouped updates across GitHub Actions, npm workspace dependencies, and Dockerfiles with scoped labels and conventional commit prefixes.
+- `deleteBranchOnMerge` is enabled to keep merged hygiene branches from accumulating.
 
 ## Docs & Operational Notes
 

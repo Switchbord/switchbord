@@ -8,6 +8,21 @@ This file stays intentionally short:
 - this changelog records the important repository milestones
 - release tags must match the root `package.json` version
 
+## v0.1.4 - 2026-04-12
+
+Alpha polish, legal-page hardening, and docs-automation hygiene.
+
+Highlights:
+
+- bumped root repository version from `0.1.3` to `0.1.4`
+- updated root package description to `An open-source Whatsapp operations platform.`
+- fixed landing-page footer legal links to use live routes (`/legal/privacy`, `/legal/terms`)
+- replaced legal placeholders with alpha-ready Privacy Policy and Terms of Service content + page metadata
+- updated sign-up copy to reflect the current workspace-creation onboarding flow (removed legacy bootstrap/invite phrasing)
+- added docs hygiene scaffolding: markdown + spelling checks, SEO audit script, OpenAPI sync script, changelog sync script, and pending-doc-updates tracker
+- added new docs automation workflows for hygiene, changelog sync, OpenAPI sync, and merged-PR docs follow-up tracking
+- enabled automatic branch deletion on merge and cleaned stale PR backlog to reduce branch sprawl
+
 ## v0.1.3 - 2026-04-11
 
 Dependabot policy and dependency update hygiene improvements.
