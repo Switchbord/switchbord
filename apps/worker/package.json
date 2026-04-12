@@ -15,7 +15,7 @@
 		"@repo/domain": "workspace:*",
 		"@repo/observability": "workspace:*",
 		"@repo/whatsapp": "workspace:*",
-		"dotenv": "^16.5.0"
+		"dotenv": "^17.4.1"
 	},
 	"devDependencies": {
 		"@repo/typescript-config": "workspace:*",
