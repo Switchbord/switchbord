@@ -8,6 +8,17 @@ This file stays intentionally short:
 - this changelog records the important repository milestones
 - release tags must match the root `package.json` version
 
+## v0.1.6 - 2026-04-12
+
+Settings auth hardening for workspace-scoped secret operations.
+
+Highlights:
+
+- bumped root repository version from `0.1.5` to `0.1.6`
+- fixed false 403 responses on `/api/settings/secrets/generate` by aligning settings authorization with `resolveOperatorWorkspaceAccess(...).role`
+- removed mixed auth-path role resolution that incorrectly depended on default-workspace lookups
+- added targeted tests in `apps/app/lib/settings-auth.test.ts` covering unauthenticated, allowed-role, missing-role, and access-management role gates
+
 ## v0.1.5 - 2026-04-12
 
 Analytics dependency wiring for hosted surfaces and post-hygiene stability follow-through.
