@@ -28,7 +28,9 @@ describe("settings auth role enforcement", () => {
 			user: null,
 		});
 
-		await expect(requireSettingsAccess()).rejects.toThrowError("unauthenticated");
+		await expect(requireSettingsAccess()).rejects.toThrowError(
+			"unauthenticated",
+		);
 		expect(resolveOperatorWorkspaceAccessMock).not.toHaveBeenCalled();
 	});
 
