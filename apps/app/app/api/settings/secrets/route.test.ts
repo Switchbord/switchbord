@@ -45,7 +45,9 @@ describe("POST /api/settings/secrets", () => {
 
 	it("returns a 400 for other secret update failures", async () => {
 		requireSettingsAccessMock.mockResolvedValue({ userId: "user-2" });
-		updateWorkspaceSecretsMock.mockRejectedValue(new Error("secret_update_failed"));
+		updateWorkspaceSecretsMock.mockRejectedValue(
+			new Error("secret_update_failed"),
+		);
 
 		const response = await POST(
 			new Request("http://localhost/api/settings/secrets", {

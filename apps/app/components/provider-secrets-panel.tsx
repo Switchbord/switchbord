@@ -99,7 +99,10 @@ const sourceLabel = (source: string) => {
 	}
 };
 
-const friendlyErrorMessage = (errorCode: string, context: "save" | "validate") => {
+const friendlyErrorMessage = (
+	errorCode: string,
+	context: "save" | "validate",
+) => {
 	switch (errorCode) {
 		case "workspace_secret_store_unavailable":
 			return "Workspace secret storage is unavailable right now (database URL missing). Ask an admin to configure SUPABASE_DB_URL, then retry.";
@@ -355,7 +358,9 @@ export const ProviderSecretsPanel = ({
 					<CardContent className="space-y-3">
 						{workspaceCredentials.length === 0 ? (
 							<div className="rounded-lg border border-dashed border-border/70 bg-muted/30 px-3 py-2 text-xs text-muted-foreground">
-								No workspace-managed credential statuses are available yet. Save provider secrets, then review updates in this Runtime status panel.
+								No workspace-managed credential statuses are available yet. Save
+								provider secrets, then review updates in this Runtime status
+								panel.
 							</div>
 						) : null}
 						{workspaceCredentials.map((credential) => (
