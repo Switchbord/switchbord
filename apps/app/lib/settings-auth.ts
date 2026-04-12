@@ -1,8 +1,5 @@
 import { auth } from "@repo/auth/server";
-import {
-	getWorkspaceRole,
-	resolveOperatorWorkspaceAccess,
-} from "@repo/database";
+import { resolveOperatorWorkspaceAccess } from "@repo/database";
 
 const allowedSettingsRoles = new Set(["owner", "admin", "developer"]);
 const allowedAccessManagementRoles = new Set(["owner", "admin"]);
@@ -24,7 +21,7 @@ const requireAuthorizedRole = async (allowedRoles: ReadonlySet<string>) => {
 		throw new Error("forbidden");
 	}
 
-	const role = await getWorkspaceRole(authState.userId);
+	const role = access.role;
 
 	if (!role || !allowedRoles.has(role)) {
 		throw new Error("forbidden");
