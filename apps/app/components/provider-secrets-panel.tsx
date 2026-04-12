@@ -289,22 +289,16 @@ export const ProviderSecretsPanel = ({
 		<div className="grid gap-4 xl:grid-cols-[minmax(0,1.15fr)_minmax(320px,0.85fr)]">
 			<Card className="border-border/70">
 				<CardHeader>
-					<div className="flex flex-wrap items-center justify-between gap-3">
-						<div className="space-y-1">
-							<CardTitle>
-								{mode === "setup"
-									? "Connect WhatsApp credentials"
-									: "Provider secrets"}
-							</CardTitle>
-							<CardDescription>
-								Secrets are written server-side, stored in Vault, and only
-								return to the UI as masked status and validation metadata.
-							</CardDescription>
-						</div>
-						<Button onClick={handleValidate} type="button" variant="outline">
-							<ShieldCheckIcon data-icon="inline-start" />
-							Validate configuration
-						</Button>
+					<div className="space-y-1">
+						<CardTitle>
+							{mode === "setup"
+								? "Connect WhatsApp credentials"
+								: "Provider secrets"}
+						</CardTitle>
+						<CardDescription>
+							Secrets are written server-side, stored in Vault, and only return
+							to the UI as masked status and validation metadata.
+						</CardDescription>
 					</div>
 				</CardHeader>
 				<CardContent className="space-y-5">
@@ -341,10 +335,20 @@ export const ProviderSecretsPanel = ({
 							<p className={saveMessageClassName(saveState)}>
 								{saveState.message}
 							</p>
-							<Button type="submit">
-								<KeyRoundIcon data-icon="inline-start" />
-								Save provider secrets
-							</Button>
+							<div className="flex items-center gap-2">
+								<Button type="submit">
+									<KeyRoundIcon data-icon="inline-start" />
+									Save provider secrets
+								</Button>
+								<Button
+									onClick={handleValidate}
+									type="button"
+									variant="outline"
+								>
+									<ShieldCheckIcon data-icon="inline-start" />
+									Validate configuration
+								</Button>
+							</div>
 						</div>
 					</form>
 					<p className={saveMessageClassName(validationState)}>

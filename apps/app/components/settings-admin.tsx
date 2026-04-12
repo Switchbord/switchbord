@@ -48,9 +48,11 @@ import {
 	KeyRoundIcon,
 	PlugZapIcon,
 	RouteIcon,
+	ShieldEllipsisIcon,
 	TriangleAlertIcon,
 } from "lucide-react";
-import { type FormEvent, useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
+import { type FormEvent, useMemo, useState, useTransition } from "react";
 import { AccessManagementPanel } from "./access-management-panel";
 import { ApiKeyManagementPanel } from "./api-key-management-panel";
 import { ProviderSecretsPanel } from "./provider-secrets-panel";
@@ -124,6 +126,17 @@ const SaveStatus = ({ status }: { status: SaveState }) => {
 	return <p className={saveMessageClassName(status)}>{status.message}</p>;
 };
 
+const friendlySaveError = (errorCode: string) => {
+	switch (errorCode) {
+		case "workspace_slug_taken":
+			return "This workspace slug is already in use. Choose a different slug.";
+		case "slug_invalid":
+			return "Slug must use lowercase letters, numbers, and hyphens only.";
+		default:
+			return errorCode;
+	}
+};
+
 export const SettingsAdmin = ({
 	currentRole,
 	initialOverview,
@@ -132,15 +145,20 @@ export const SettingsAdmin = ({
 	initialOverview: SettingsOverview;
 }) => {
 	const canManageAccess = currentRole === "owner" || currentRole === "admin";
+	const router = useRouter();
 	const [overview, setOverview] = useState(initialOverview);
 	const [workspaceForm, setWorkspaceForm] = useState({
 		name: initialOverview.workspace.name,
+		slug: initialOverview.workspace.slug,
 		locale: initialOverview.workspace.locale,
 		timezone: initialOverview.workspace.timezone,
 	});
 	const [channelForm, setChannelForm] = useState({
 		displayName: initialOverview.channel.displayName,
 		isActive: initialOverview.channel.isActive,
+		phoneNumberId: initialOverview.channel.phoneNumberId,
+		wabaId: initialOverview.channel.wabaId,
+		phoneNumberE164: initialOverview.channel.phoneNumberE164,
 	});
 	const [customerDataForm, setCustomerDataForm] = useState(
 		initialOverview.customerData,
@@ -163,12 +181,16 @@ export const SettingsAdmin = ({
 		setOverview(nextOverview);
 		setWorkspaceForm({
 			name: nextOverview.workspace.name,
+			slug: nextOverview.workspace.slug,
 			locale: nextOverview.workspace.locale,
 			timezone: nextOverview.workspace.timezone,
 		});
 		setChannelForm({
 			displayName: nextOverview.channel.displayName,
 			isActive: nextOverview.channel.isActive,
+			phoneNumberId: nextOverview.channel.phoneNumberId,
+			wabaId: nextOverview.channel.wabaId,
+			phoneNumberE164: nextOverview.channel.phoneNumberE164,
 		});
 		setCustomerDataForm(nextOverview.customerData);
 		setBillingForm(nextOverview.billing);
@@ -187,9 +209,13 @@ export const SettingsAdmin = ({
 			| {
 					readonly displayName: string;
 					readonly isActive: boolean;
+					readonly phoneNumberId: string;
+					readonly wabaId: string;
+					readonly phoneNumberE164?: string;
 			  }
 			| {
 					readonly name: string;
+					readonly slug: string;
 					readonly locale: string;
 					readonly timezone: string;
 			  },
@@ -223,16 +249,18 @@ export const SettingsAdmin = ({
 						...current,
 						[key]: { kind: "saved", message: successMessage },
 					}));
+					if (key === "workspace") {
+						router.refresh();
+					}
 				})
 				.catch((error) => {
+					const errorCode =
+						error instanceof Error ? error.message : "Something went wrong.";
 					setStatuses((current) => ({
 						...current,
 						[key]: {
 							kind: "error",
-							message:
-								error instanceof Error
-									? error.message
-									: "Something went wrong.",
+							message: friendlySaveError(errorCode),
 						},
 					}));
 				});
@@ -245,7 +273,7 @@ export const SettingsAdmin = ({
 			"workspace",
 			"/api/settings/workspace",
 			workspaceForm,
-			"Workspace profile updated.",
+			"Workspace profile updated. Refreshing navigation…",
 		);
 	};
 
@@ -295,6 +323,14 @@ export const SettingsAdmin = ({
 		);
 	};
 
+	const timezoneOptions = useMemo(() => {
+		try {
+			return Intl.supportedValuesOf("timeZone");
+		} catch {
+			return ["UTC"];
+		}
+	}, []);
+
 	return (
 		<>
 			<div className="grid gap-4 lg:grid-cols-3">
@@ -316,6 +352,8 @@ export const SettingsAdmin = ({
 					</CardHeader>
 					<CardContent className="space-y-2 text-sm text-muted-foreground">
 						<div>Phone: {overview.channel.phoneNumberE164}</div>
+						<div>Phone Number ID: {overview.channel.phoneNumberId}</div>
+						<div>WABA ID: {overview.channel.wabaId}</div>
 						<div>Provider API: {providerConstraints.apiVersion}</div>
 						<div>
 							Status: {overview.channel.isActive ? "active" : "inactive"}
@@ -344,7 +382,7 @@ export const SettingsAdmin = ({
 				<TabsList
 					className={cn(
 						"grid w-full grid-cols-2",
-						canManageAccess ? "lg:grid-cols-8" : "lg:grid-cols-7",
+						canManageAccess ? "lg:grid-cols-10" : "lg:grid-cols-9",
 					)}
 				>
 					<TabsTrigger value="general">General</TabsTrigger>
@@ -353,6 +391,7 @@ export const SettingsAdmin = ({
 					<TabsTrigger value="provider">Provider</TabsTrigger>
 					<TabsTrigger value="developer">Developer</TabsTrigger>
 					<TabsTrigger value="api-keys">API keys</TabsTrigger>
+					<TabsTrigger value="operations">Operations</TabsTrigger>
 					{canManageAccess ? (
 						<TabsTrigger value="access">Access</TabsTrigger>
 					) : null}
@@ -388,6 +427,23 @@ export const SettingsAdmin = ({
 											/>
 										</Field>
 										<Field>
+											<FieldLabel htmlFor="workspace-slug">Slug</FieldLabel>
+											<Input
+												id="workspace-slug"
+												onChange={(event) =>
+													setWorkspaceForm((current) => ({
+														...current,
+														slug: event.target.value,
+													}))
+												}
+												placeholder="workspace-slug"
+												value={workspaceForm.slug}
+											/>
+											<FieldDescription>
+												Used by URLs and workspace identity.
+											</FieldDescription>
+										</Field>
+										<Field>
 											<FieldLabel htmlFor="workspace-locale">Locale</FieldLabel>
 											<Input
 												id="workspace-locale"
@@ -397,8 +453,12 @@ export const SettingsAdmin = ({
 														locale: event.target.value,
 													}))
 												}
+												placeholder="en"
 												value={workspaceForm.locale}
 											/>
+											<FieldDescription>
+												Use BCP-47 locale (for example en, en-GB, it-IT).
+											</FieldDescription>
 										</Field>
 										<Field>
 											<FieldLabel htmlFor="workspace-timezone">
@@ -406,14 +466,21 @@ export const SettingsAdmin = ({
 											</FieldLabel>
 											<Input
 												id="workspace-timezone"
+												list="workspace-timezone-options"
 												onChange={(event) =>
 													setWorkspaceForm((current) => ({
 														...current,
 														timezone: event.target.value,
 													}))
 												}
+												placeholder="Europe/Rome"
 												value={workspaceForm.timezone}
 											/>
+											<datalist id="workspace-timezone-options">
+												{timezoneOptions.map((timezone) => (
+													<option key={timezone} value={timezone} />
+												))}
+											</datalist>
 										</Field>
 									</FieldGroup>
 									<div className="flex items-center justify-between gap-3">
@@ -454,11 +521,52 @@ export const SettingsAdmin = ({
 											/>
 										</Field>
 										<Field>
-											<FieldLabel htmlFor="channel-phone">Phone</FieldLabel>
+											<FieldLabel htmlFor="channel-phone-number-id">
+												Phone Number ID
+											</FieldLabel>
 											<Input
-												disabled
+												id="channel-phone-number-id"
+												onChange={(event) =>
+													setChannelForm((current) => ({
+														...current,
+														phoneNumberId: event.target.value,
+													}))
+												}
+												placeholder="1035860172949802"
+												value={channelForm.phoneNumberId}
+											/>
+											<FieldDescription>
+												Exact Meta Phone Number ID used for send + validation.
+											</FieldDescription>
+										</Field>
+										<Field>
+											<FieldLabel htmlFor="channel-waba-id">WABA ID</FieldLabel>
+											<Input
+												id="channel-waba-id"
+												onChange={(event) =>
+													setChannelForm((current) => ({
+														...current,
+														wabaId: event.target.value,
+													}))
+												}
+												placeholder="123456789012345"
+												value={channelForm.wabaId}
+											/>
+										</Field>
+										<Field>
+											<FieldLabel htmlFor="channel-phone">
+												Display phone
+											</FieldLabel>
+											<Input
 												id="channel-phone"
-												value={overview.channel.phoneNumberE164}
+												onChange={(event) =>
+													setChannelForm((current) => ({
+														...current,
+														phoneNumberE164: event.target.value,
+													}))
+												}
+												placeholder="+393289214993"
+												value={channelForm.phoneNumberE164}
 											/>
 										</Field>
 										<Field>
@@ -503,7 +611,7 @@ export const SettingsAdmin = ({
 												</Badge>
 											) : null}
 										</div>
-										<Button type="submit">Save channel</Button>
+										<Button type="submit">Save channel mapping</Button>
 									</div>
 									<SaveStatus status={statuses.channel} />
 								</form>
@@ -855,10 +963,9 @@ export const SettingsAdmin = ({
 								<CardHeader>
 									<CardTitle>Credential inventory</CardTitle>
 									<CardDescription>
-										Provider secrets (Meta access token, webhook signing secret,
-										verify token) are workspace-managed through the Provider
-										tab. Platform bootstrap credentials use environment
-										variables.
+										Provider secrets (Meta access token, Meta App Secret, verify
+										token) are workspace-managed through the Provider tab.
+										Platform bootstrap credentials use environment variables.
 									</CardDescription>
 								</CardHeader>
 								<CardContent className="grid gap-3 md:grid-cols-2">
@@ -1075,6 +1182,29 @@ export const SettingsAdmin = ({
 
 				<TabsContent value="api-keys">
 					<ApiKeyManagementPanel />
+				</TabsContent>
+
+				<TabsContent value="operations">
+					<Card className="border-border/70">
+						<CardHeader>
+							<CardTitle>Runtime event stream</CardTitle>
+							<CardDescription>
+								Use the dedicated Operations view for near-real-time webhook,
+								outbox, and audit activity.
+							</CardDescription>
+						</CardHeader>
+						<CardContent className="flex items-center justify-between gap-3">
+							<p className="text-sm text-muted-foreground">
+								This surface shows ingress, processing, and dispatch attempts.
+							</p>
+							<Button asChild>
+								<a href="/operations" rel="noreferrer">
+									<ShieldEllipsisIcon data-icon="inline-start" />
+									Open Operations
+								</a>
+							</Button>
+						</CardContent>
+					</Card>
 				</TabsContent>
 
 				{canManageAccess ? (

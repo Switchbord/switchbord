@@ -2,6 +2,12 @@ import { z } from "zod";
 
 export const workspaceProfileSchema = z.object({
 	name: z.string().trim().min(2).max(80),
+	slug: z
+		.string()
+		.trim()
+		.min(2)
+		.max(64)
+		.regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, "slug_invalid"),
 	locale: z.string().trim().min(2).max(16),
 	timezone: z.string().trim().min(2).max(64),
 });
@@ -9,6 +15,9 @@ export const workspaceProfileSchema = z.object({
 export const channelSettingsSchema = z.object({
 	displayName: z.string().trim().min(2).max(80),
 	isActive: z.boolean(),
+	phoneNumberId: z.string().trim().min(3).max(64),
+	wabaId: z.string().trim().min(3).max(64),
+	phoneNumberE164: z.string().trim().min(3).max(32).optional(),
 });
 
 export const customerDataSettingsSchema = z.object({

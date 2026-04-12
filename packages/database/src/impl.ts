@@ -291,6 +291,7 @@ export const revokeWorkspaceInvite = async (input: {
 
 export const updateWorkspaceProfile = async (input: {
 	readonly name: string;
+	readonly slug: string;
 	readonly locale: string;
 	readonly timezone: string;
 }): Promise<SettingsOverview> => {
@@ -300,6 +301,9 @@ export const updateWorkspaceProfile = async (input: {
 export const updateChannelSettings = async (input: {
 	readonly displayName: string;
 	readonly isActive: boolean;
+	readonly phoneNumberId: string;
+	readonly wabaId: string;
+	readonly phoneNumberE164?: string;
 }): Promise<SettingsOverview> => {
 	return updateChannelSettingsInSupabase(createAdminClient(), input);
 };

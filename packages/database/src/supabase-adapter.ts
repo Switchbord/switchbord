@@ -566,6 +566,7 @@ const mergeWorkspaceMetadata = (
 	existingMetadata: Json,
 	update: Partial<Pick<SettingsOverview, "billing" | "customerData">> & {
 		readonly integrations?: readonly IntegrationInstall[];
+		readonly activeChannelId?: string;
 	},
 ): Json => {
 	const metadataRecord = extractPayloadRecord(existingMetadata) ?? {};
@@ -575,6 +576,9 @@ const mergeWorkspaceMetadata = (
 		...(update.customerData ? { customerData: update.customerData } : {}),
 		...(update.billing ? { billing: update.billing } : {}),
 		...(update.integrations ? { integrations: update.integrations } : {}),
+		...(update.activeChannelId
+			? { activeChannelId: update.activeChannelId }
+			: {}),
 	});
 };
 
@@ -840,19 +844,45 @@ const countRows = async (
  */
 const readSingleWorkspace = async (admin: SupabaseClient<Database>) => {
 	const env = keys();
-	const upsert = await admin
+	const existing = await admin
 		.from("workspaces")
-		.upsert(
-			{
-				slug: env.DEFAULT_WORKSPACE_SLUG,
-				name: formatWorkspaceNameFromSlug(env.DEFAULT_WORKSPACE_SLUG),
-			},
-			{ onConflict: "slug" },
-		)
+		.select("id, slug, name, locale, timezone, metadata")
+		.eq("slug", env.DEFAULT_WORKSPACE_SLUG)
+		.maybeSingle();
+
+	if (existing.error) {
+		throw new Error(`read default workspace: ${existing.error.message}`);
+	}
+
+	if (existing.data) {
+		return existing.data;
+	}
+
+	const firstWorkspace = await admin
+		.from("workspaces")
+		.select("id, slug, name, locale, timezone, metadata")
+		.order("created_at", { ascending: true })
+		.limit(1)
+		.maybeSingle();
+
+	if (firstWorkspace.error) {
+		throw new Error(`read first workspace: ${firstWorkspace.error.message}`);
+	}
+
+	if (firstWorkspace.data) {
+		return firstWorkspace.data;
+	}
+
+	const insert = await admin
+		.from("workspaces")
+		.insert({
+			slug: env.DEFAULT_WORKSPACE_SLUG,
+			name: formatWorkspaceNameFromSlug(env.DEFAULT_WORKSPACE_SLUG),
+		})
 		.select("id, slug, name, locale, timezone, metadata")
 		.single();
 
-	return expectData(upsert.data, upsert.error, "ensure default workspace");
+	return expectData(insert.data, insert.error, "create default workspace");
 };
 
 const _readWorkspaceMembership = async (
@@ -1349,27 +1379,89 @@ export const resolveOperatorAccessInSupabase = async (
 const readPrimaryChannel = async (
 	admin: SupabaseClient<Database>,
 	workspaceId: string,
+	workspaceMetadata?: Json,
 ): Promise<ChannelSettingsSummary> => {
-	const channelId = await ensureDefaultChannel(admin, workspaceId);
-	const result = await admin
-		.from("channels")
-		.select(
-			"id, provider, display_name, phone_number_e164, quality_rating, throughput_tier, is_active",
-		)
-		.eq("id", channelId)
-		.eq("workspace_id", workspaceId)
-		.single();
-	const channel = expectData(result.data, result.error, "read primary channel");
+	const metadataRecord =
+		workspaceMetadata && typeof workspaceMetadata === "object"
+			? extractPayloadRecord(workspaceMetadata)
+			: null;
+	const activeChannelId =
+		typeof metadataRecord?.activeChannelId === "string"
+			? metadataRecord.activeChannelId
+			: null;
 
-	return {
+	const mapChannel = (channel: {
+		readonly id: string;
+		readonly provider: string;
+		readonly display_name: string | null;
+		readonly phone_number_id: string;
+		readonly waba_id: string;
+		readonly phone_number_e164: string;
+		readonly quality_rating: string | null;
+		readonly throughput_tier: string | null;
+		readonly is_active: boolean;
+	}): ChannelSettingsSummary => ({
 		id: channel.id,
 		provider: channel.provider as "meta_whatsapp_cloud",
 		displayName: channel.display_name ?? "Unnamed channel",
+		phoneNumberId: channel.phone_number_id,
+		wabaId: channel.waba_id,
 		phoneNumberE164: channel.phone_number_e164,
 		qualityRating: channel.quality_rating ?? undefined,
 		throughputTier: channel.throughput_tier ?? undefined,
 		isActive: channel.is_active,
-	};
+	});
+
+	if (activeChannelId) {
+		const activeResult = await admin
+			.from("channels")
+			.select(
+				"id, provider, display_name, phone_number_id, waba_id, phone_number_e164, quality_rating, throughput_tier, is_active",
+			)
+			.eq("id", activeChannelId)
+			.eq("workspace_id", workspaceId)
+			.maybeSingle();
+
+		if (activeResult.error) {
+			throw new Error(`read active channel: ${activeResult.error.message}`);
+		}
+
+		if (activeResult.data) {
+			return mapChannel(activeResult.data);
+		}
+	}
+
+	const latestResult = await admin
+		.from("channels")
+		.select(
+			"id, provider, display_name, phone_number_id, waba_id, phone_number_e164, quality_rating, throughput_tier, is_active",
+		)
+		.eq("workspace_id", workspaceId)
+		.order("created_at", { ascending: false })
+		.limit(1)
+		.maybeSingle();
+
+	if (latestResult.error) {
+		throw new Error(`read latest channel: ${latestResult.error.message}`);
+	}
+
+	if (latestResult.data) {
+		return mapChannel(latestResult.data);
+	}
+
+	const channelId = await ensureDefaultChannel(admin, workspaceId);
+	const defaultResult = await admin
+		.from("channels")
+		.select(
+			"id, provider, display_name, phone_number_id, waba_id, phone_number_e164, quality_rating, throughput_tier, is_active",
+		)
+		.eq("id", channelId)
+		.eq("workspace_id", workspaceId)
+		.single();
+
+	return mapChannel(
+		expectData(defaultResult.data, defaultResult.error, "read default channel"),
+	);
 };
 
 export const getWorkspaceContextFromSupabase = async (
@@ -1398,7 +1490,7 @@ export const getSettingsOverviewFromSupabase = async (
 		timezone: workspace.timezone,
 	};
 	const [channel, metadata, access] = await Promise.all([
-		readPrimaryChannel(admin, workspace.id),
+		readPrimaryChannel(admin, workspace.id, workspace.metadata),
 		readSettingsMetadata(workspaceContext, workspace.metadata),
 		getWorkspaceAccessSettingsFromSupabase(admin),
 	]);
@@ -1470,15 +1562,37 @@ export const updateWorkspaceProfileInSupabase = async (
 	admin: SupabaseClient<Database>,
 	input: {
 		readonly name: string;
+		readonly slug: string;
 		readonly locale: string;
 		readonly timezone: string;
 	},
 ): Promise<SettingsOverview> => {
 	const workspace = await readSingleWorkspace(admin);
+	const normalizedSlug = input.slug.trim().toLowerCase();
+	const currentSlug = workspace.slug.trim().toLowerCase();
+
+	if (normalizedSlug !== currentSlug) {
+		const existing = await admin
+			.from("workspaces")
+			.select("id")
+			.eq("slug", normalizedSlug)
+			.neq("id", workspace.id)
+			.maybeSingle();
+
+		if (existing.error) {
+			throw new Error(`check workspace slug: ${existing.error.message}`);
+		}
+
+		if (existing.data) {
+			throw new Error("workspace_slug_taken");
+		}
+	}
+
 	const update = await admin
 		.from("workspaces")
 		.update({
 			name: input.name,
+			slug: normalizedSlug,
 			locale: input.locale,
 			timezone: input.timezone,
 		})
@@ -1496,20 +1610,62 @@ export const updateChannelSettingsInSupabase = async (
 	input: {
 		readonly displayName: string;
 		readonly isActive: boolean;
+		readonly phoneNumberId: string;
+		readonly wabaId: string;
+		readonly phoneNumberE164?: string;
 	},
 ): Promise<SettingsOverview> => {
-	const { workspaceId, channelId } = await resolveWorkspaceContext(admin);
+	const workspace = await readSingleWorkspace(admin);
+	const { workspaceId, channelId } = await resolveWorkspaceContext(admin, {
+		workspaceId: workspace.id,
+	});
+
+	const targetChannelResult = await admin
+		.from("channels")
+		.select("id")
+		.eq("workspace_id", workspaceId)
+		.eq("phone_number_id", input.phoneNumberId)
+		.maybeSingle();
+
+	if (targetChannelResult.error) {
+		throw new Error(
+			`resolve channel by phone number id: ${targetChannelResult.error.message}`,
+		);
+	}
+
+	const targetChannelId = targetChannelResult.data?.id ?? channelId;
+
 	const update = await admin
 		.from("channels")
 		.update({
 			display_name: input.displayName,
 			is_active: input.isActive,
+			phone_number_id: input.phoneNumberId,
+			waba_id: input.wabaId,
+			...(input.phoneNumberE164
+				? { phone_number_e164: input.phoneNumberE164 }
+				: {}),
 		})
-		.eq("id", channelId)
+		.eq("id", targetChannelId)
 		.eq("workspace_id", workspaceId);
 
 	if (update.error) {
 		throw new Error(`update channel settings: ${update.error.message}`);
+	}
+
+	const metadataUpdate = await admin
+		.from("workspaces")
+		.update({
+			metadata: mergeWorkspaceMetadata(workspace.metadata, {
+				activeChannelId: targetChannelId,
+			}),
+		})
+		.eq("id", workspace.id);
+
+	if (metadataUpdate.error) {
+		throw new Error(
+			`update active channel metadata: ${metadataUpdate.error.message}`,
+		);
 	}
 
 	return getSettingsOverviewFromSupabase(admin);
@@ -2596,10 +2752,12 @@ export const getConversationByIdFromSupabase = async (
 	// Direct single-row lookup - avoids the full-table scan that
 	// listConversationsFromSupabase performs, which fetches every conversation
 	// in the workspace just to find one by id.
+	const { workspaceId } = await resolveWorkspaceContext(admin);
 	const conversationResult = await admin
 		.from("conversations")
 		.select("*")
 		.eq("id", conversationId)
+		.eq("workspace_id", workspaceId)
 		.maybeSingle();
 
 	if (conversationResult.error) {
@@ -2787,10 +2945,12 @@ export const appendOutboundMessageInSupabase = async (
 		readonly templateName?: string;
 	},
 ): Promise<Message | null> => {
+	const { workspaceId } = await resolveWorkspaceContext(admin);
 	const conversationResult = await admin
 		.from("conversations")
 		.select("*")
 		.eq("id", conversationId)
+		.eq("workspace_id", workspaceId)
 		.maybeSingle();
 
 	if (conversationResult.error) {

@@ -19,6 +19,13 @@ export const POST = async (request: Request) => {
 			return NextResponse.json({ error: "forbidden" }, { status: 403 });
 		}
 
+		if (error instanceof Error && error.message === "workspace_slug_taken") {
+			return NextResponse.json(
+				{ error: "workspace_slug_taken" },
+				{ status: 409 },
+			);
+		}
+
 		return NextResponse.json(
 			{
 				error:
