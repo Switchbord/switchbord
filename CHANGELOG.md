@@ -8,6 +8,30 @@ This file stays intentionally short:
 - this changelog records the important repository milestones
 - release tags must match the root `package.json` version
 
+## v0.1.3 - 2026-04-11
+
+Dependabot policy and dependency update hygiene improvements.
+
+Highlights:
+
+- bumped root repository version from `0.1.2` to `0.1.3`
+- switched Dependabot cadence from monthly to weekly for faster security and maintenance response
+- added grouped update policy for GitHub Actions and npm workspace dependencies
+- added Docker ecosystem updates for root Dockerfiles
+- added labels and conventional commit prefixes to improve triage and release-note hygiene
+- deferred major updates for `next`, `react`, and `react-dom` to reduce surprise framework jumps
+
+## v0.1.2 - 2026-04-11
+
+CI workflow hygiene improvements and reliability cleanup.
+
+Highlights:
+
+- bumped root repository version from `0.1.1` to `0.1.2`
+- aligned GitHub Actions Node runtime to `20` in verify/release workflows to match repo engines baseline
+- narrowed dependency review trigger scope to `main` pull requests
+- made secret scan workflow resilient when `GITLEAKS_LICENSE` is not configured by adding an explicit skip path with guidance
+
 ## v0.1.1 - 2026-04-11
 
 Semver hygiene and release-line consistency update.

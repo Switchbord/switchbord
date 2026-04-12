@@ -26,8 +26,8 @@ These are intended additions, but they are not yet part of the default repo cont
 
 - production container build (`apps/api`, `apps/worker`)
 - migration validation (`supabase` schema)
-- automatic secret scan after replacing the current paid gitleaks path with a free or licensed alternative
-- automatic dependency review after GitHub Dependency Graph and the required repository security features are enabled
+- enforce licensed gitleaks scanning by setting `GITLEAKS_LICENSE` repository secret (currently optional-gated to avoid hard-fail)
+- enforce dependency review by setting repository variable `ENABLE_DEPENDENCY_REVIEW=true` after enabling required GitHub security features
 - release note generation (for tagged releases)
 
 ## Releases
@@ -64,6 +64,7 @@ Repository helpers:
 - Block direct pushes.
 - Use GitHub Environments (staging, production) with scoped secrets.
 - Dependabot updates should target the root pnpm workspace rather than per-app or per-package subdirectories.
+- Dependabot is configured for weekly grouped updates across GitHub Actions, npm workspace dependencies, and Dockerfiles with scoped labels and conventional commit prefixes.
 
 ## Docs & Operational Notes
 
