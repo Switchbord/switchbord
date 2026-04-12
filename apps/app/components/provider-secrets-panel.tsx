@@ -99,6 +99,27 @@ const sourceLabel = (source: string) => {
 	}
 };
 
+const friendlyErrorMessage = (errorCode: string, context: "save" | "validate") => {
+	switch (errorCode) {
+		case "workspace_secret_store_unavailable":
+			return "Workspace secret storage is unavailable right now (database URL missing). Ask an admin to configure SUPABASE_DB_URL, then retry.";
+		case "supabase_db_url_missing":
+			return "Workspace secret storage is unavailable right now. Ask an admin to configure SUPABASE_DB_URL, then retry.";
+		case "secret_update_failed":
+			return "Unable to save provider secrets right now. Review the Runtime status panel and try again.";
+		case "secret_validation_failed":
+			return "Validation failed. Review the Runtime status panel for the latest credential health and retry.";
+		case "unauthenticated":
+			return "Your session expired. Sign in again and retry.";
+		case "forbidden":
+			return "You do not have permission to manage provider secrets for this workspace.";
+		default:
+			return context === "save"
+				? `Unable to save provider secrets (${errorCode}). Review the Runtime status panel and retry.`
+				: `Validation failed (${errorCode}). Review the Runtime status panel and retry.`;
+	}
+};
+
 export const ProviderSecretsPanel = ({
 	mode = "settings",
 	onOverviewChange,
@@ -206,10 +227,11 @@ export const ProviderSecretsPanel = ({
 					});
 				})
 				.catch((error) => {
+					const errorCode =
+						error instanceof Error ? error.message : "secret_update_failed";
 					setSaveState({
 						kind: "error",
-						message:
-							error instanceof Error ? error.message : "secret_update_failed",
+						message: friendlyErrorMessage(errorCode, "save"),
 					});
 				});
 		});
@@ -238,16 +260,16 @@ export const ProviderSecretsPanel = ({
 					applyOverview(body.overview);
 					setValidationState({
 						kind: "saved",
-						message: "Validation completed. Review the status badges below.",
+						message:
+							"Validation completed. Review the Runtime status panel for updated credential badges.",
 					});
 				})
 				.catch((error) => {
+					const errorCode =
+						error instanceof Error ? error.message : "secret_validation_failed";
 					setValidationState({
 						kind: "error",
-						message:
-							error instanceof Error
-								? error.message
-								: "secret_validation_failed",
+						message: friendlyErrorMessage(errorCode, "validate"),
 					});
 				});
 		});
@@ -331,6 +353,11 @@ export const ProviderSecretsPanel = ({
 						</CardDescription>
 					</CardHeader>
 					<CardContent className="space-y-3">
+						{workspaceCredentials.length === 0 ? (
+							<div className="rounded-lg border border-dashed border-border/70 bg-muted/30 px-3 py-2 text-xs text-muted-foreground">
+								No workspace-managed credential statuses are available yet. Save provider secrets, then review updates in this Runtime status panel.
+							</div>
+						) : null}
 						{workspaceCredentials.map((credential) => (
 							<div
 								className="rounded-lg border border-border/70 p-3"

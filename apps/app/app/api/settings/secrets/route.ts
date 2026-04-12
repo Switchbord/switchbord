@@ -22,6 +22,13 @@ export const POST = async (request: Request) => {
 			return NextResponse.json({ error: "forbidden" }, { status: 403 });
 		}
 
+		if (error instanceof Error && error.message === "supabase_db_url_missing") {
+			return NextResponse.json(
+				{ error: "workspace_secret_store_unavailable" },
+				{ status: 503 },
+			);
+		}
+
 		return NextResponse.json(
 			{
 				error: error instanceof Error ? error.message : "secret_update_failed",

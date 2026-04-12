@@ -8,6 +8,20 @@ This file stays intentionally short:
 - this changelog records the important repository milestones
 - release tags must match the root `package.json` version
 
+## v0.1.7 - 2026-04-12
+
+Setup UX hardening for provider credentials and webhook onboarding.
+
+Highlights:
+
+- bumped root repository version from `0.1.6` to `0.1.7`
+- fixed webhook callback endpoint rendering to trim whitespace from `NEXT_PUBLIC_*` URLs before composing `/webhooks/meta`
+- mapped `supabase_db_url_missing` to `workspace_secret_store_unavailable` (`503`) on provider secret save route for clearer operational diagnostics
+- upgraded setup save/validate UX with user-friendly error translations instead of raw backend error codes
+- clarified validate success copy to point explicitly to the Runtime status panel
+- added a Runtime status fallback message when no workspace-managed credential badges are available yet
+- added route tests for `/api/settings/secrets` error mapping
+
 ## v0.1.6 - 2026-04-12
 
 Settings auth hardening for workspace-scoped secret operations.
