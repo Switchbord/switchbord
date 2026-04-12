@@ -44,7 +44,7 @@ jobs:
         run: pnpm docs:build
 
       - name: Create PR if files changed
-        uses: peter-evans/create-pull-request@v7
+        uses: peter-evans/create-pull-request@v8
         with:
           branch: ci/docs-openapi-sync
           title: "docs(api): sync OpenAPI reference"
