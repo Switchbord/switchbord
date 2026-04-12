@@ -7,7 +7,7 @@
     "lint": "mintlify broken-links"
   },
   "devDependencies": {
-    "mintlify": "^4.2.504",
+    "mintlify": "^4.2.507",
     "typescript": "^6.0.2"
   }
 }
