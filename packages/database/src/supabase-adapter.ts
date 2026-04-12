@@ -60,6 +60,10 @@ const nowIso = () => new Date().toISOString();
 const addHours = (timestamp: string, hours: number) =>
 	new Date(Date.parse(timestamp) + hours * 60 * 60 * 1000).toISOString();
 const normalizeEmail = (value: string) => value.trim().toLowerCase();
+const resolvePublicUrl = (value: string | undefined, fallback: string) => {
+	const normalized = value?.trim();
+	return normalized && normalized.length > 0 ? normalized : fallback;
+};
 const _splitEmailList = (value: string | undefined) =>
 	(value ?? "")
 		.split(/[,\n;]+/)
@@ -191,9 +195,18 @@ const workspaceSecretDescriptors: ReadonlyArray<{
 ] as const;
 
 const resolveDeveloperEndpoints = (): readonly DeveloperEndpoint[] => {
-	const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
-	const apiUrl = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3002";
-	const docsUrl = process.env.NEXT_PUBLIC_DOCS_URL ?? "http://localhost:3004";
+	const appUrl = resolvePublicUrl(
+		process.env.NEXT_PUBLIC_APP_URL,
+		"http://localhost:3000",
+	);
+	const apiUrl = resolvePublicUrl(
+		process.env.NEXT_PUBLIC_API_URL,
+		"http://localhost:3002",
+	);
+	const docsUrl = resolvePublicUrl(
+		process.env.NEXT_PUBLIC_DOCS_URL,
+		"http://localhost:3004",
+	);
 
 	return [
 		{
