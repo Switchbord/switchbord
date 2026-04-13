@@ -13,9 +13,7 @@ const outPath = resolve(
 const existing = readFileSync(outPath, "utf8");
 
 // Wrap bare URLs in Markdown link syntax to satisfy MD034/no-bare-urls
-const formattedBody = body?.match(/^https?:\/\//)
-	? `[${body}](${body})`
-	: body;
+const formattedBody = body?.match(/^https?:\/\//) ? `[${body}](${body})` : body;
 const entry = `\n- ${now} — **${identifier}**: ${title}${formattedBody ? `\n  - Notes: ${formattedBody}` : ""}`;
 
 if (existing.includes(`**${identifier}**`)) {
