@@ -43,7 +43,9 @@ export const buildNoTrafficDiagnosticsChecklist = (
 			id: "recent-ingress",
 			label: `Inbound webhook events (${diagnostics.lookbackWindowHours}h)`,
 			status: ingressStatus,
-			statusLabel: hasRecentTraffic ? "Traffic observed" : "No traffic observed",
+			statusLabel: hasRecentTraffic
+				? "Traffic observed"
+				: "No traffic observed",
 			value: `${diagnostics.webhooksReceivedInLookbackWindow} received in the last ${diagnostics.lookbackWindowHours}h`,
 			hint: `Latest webhook: ${formatTimestamp(diagnostics.latestWebhookReceivedAt)}`,
 		},

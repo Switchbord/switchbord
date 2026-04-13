@@ -44,24 +44,44 @@ const OperationsPage = async () => {
 		>
 			<div className="grid grid-cols-2 md:grid-cols-5 border-b pb-6 mb-6">
 				<div className="flex flex-col border-r px-4 first:pl-0">
-					<span className="text-sm font-medium text-muted-foreground mb-1">Webhook Queue</span>
-					<span className="text-3xl font-semibold">{snapshot.webhookQueueDepth}</span>
+					<span className="text-sm font-medium text-muted-foreground mb-1">
+						Webhook Queue
+					</span>
+					<span className="text-3xl font-semibold">
+						{snapshot.webhookQueueDepth}
+					</span>
 				</div>
 				<div className="flex flex-col border-r px-4">
-					<span className="text-sm font-medium text-muted-foreground mb-1">Pending Jobs</span>
-					<span className="text-3xl font-semibold">{snapshot.pendingOutboxJobs}</span>
+					<span className="text-sm font-medium text-muted-foreground mb-1">
+						Pending Jobs
+					</span>
+					<span className="text-3xl font-semibold">
+						{snapshot.pendingOutboxJobs}
+					</span>
 				</div>
 				<div className="flex flex-col md:border-r px-4">
-					<span className="text-sm font-medium text-muted-foreground mb-1">Failed Jobs</span>
-					<span className="text-3xl font-semibold">{snapshot.failedOutboxJobs}</span>
+					<span className="text-sm font-medium text-muted-foreground mb-1">
+						Failed Jobs
+					</span>
+					<span className="text-3xl font-semibold">
+						{snapshot.failedOutboxJobs}
+					</span>
 				</div>
 				<div className="flex flex-col border-r px-4">
-					<span className="text-sm font-medium text-muted-foreground mb-1">Webhook Failures</span>
-					<span className="text-3xl font-semibold">{snapshot.unresolvedWebhookFailures}</span>
+					<span className="text-sm font-medium text-muted-foreground mb-1">
+						Webhook Failures
+					</span>
+					<span className="text-3xl font-semibold">
+						{snapshot.unresolvedWebhookFailures}
+					</span>
 				</div>
 				<div className="flex flex-col px-4">
-					<span className="text-sm font-medium text-muted-foreground mb-1">Audit Entries 24h</span>
-					<span className="text-3xl font-semibold">{snapshot.auditEntriesLast24Hours}</span>
+					<span className="text-sm font-medium text-muted-foreground mb-1">
+						Audit Entries 24h
+					</span>
+					<span className="text-3xl font-semibold">
+						{snapshot.auditEntriesLast24Hours}
+					</span>
 				</div>
 			</div>
 
@@ -74,12 +94,19 @@ const OperationsPage = async () => {
 				</div>
 				<div className="flex flex-col">
 					{diagnosticsChecklist.map((item) => (
-						<div className="flex items-start justify-between gap-3 border-b py-4 first:pt-0 last:border-0 last:pb-0" key={item.id}>
+						<div
+							className="flex items-start justify-between gap-3 border-b py-4 first:pt-0 last:border-0 last:pb-0"
+							key={item.id}
+						>
 							<div>
 								<div className="font-medium">{item.label}</div>
-								<div className="text-sm text-muted-foreground">{item.value}</div>
+								<div className="text-sm text-muted-foreground">
+									{item.value}
+								</div>
 								{item.hint ? (
-									<div className="mt-1 text-xs text-muted-foreground">{item.hint}</div>
+									<div className="mt-1 text-xs text-muted-foreground">
+										{item.hint}
+									</div>
 								) : null}
 							</div>
 							<Badge variant={diagnosticsStatusVariant(item.status)}>
@@ -95,7 +122,10 @@ const OperationsPage = async () => {
 					<h2 className="text-lg font-semibold mb-4">Recent Webhooks</h2>
 					<div className="flex flex-col">
 						{webhookDeliveries.map((delivery) => (
-							<div className="border-b py-4 first:pt-0 last:border-0 last:pb-0" key={delivery.id}>
+							<div
+								className="border-b py-4 first:pt-0 last:border-0 last:pb-0"
+								key={delivery.id}
+							>
 								<div className="flex items-start justify-between gap-3">
 									<div>
 										<div className="font-medium">
@@ -130,7 +160,10 @@ const OperationsPage = async () => {
 					<h2 className="text-lg font-semibold mb-4">Outbox Jobs</h2>
 					<div className="flex flex-col">
 						{outboxJobs.map((job) => (
-							<div className="border-b py-4 first:pt-0 last:border-0 last:pb-0" key={job.id}>
+							<div
+								className="border-b py-4 first:pt-0 last:border-0 last:pb-0"
+								key={job.id}
+							>
 								<div className="flex items-start justify-between gap-3">
 									<div>
 										<div className="font-medium">{job.jobType}</div>
@@ -159,7 +192,10 @@ const OperationsPage = async () => {
 					<h2 className="text-lg font-semibold mb-4">Audit Trail</h2>
 					<div className="flex flex-col">
 						{auditLogEntries.map((entry) => (
-							<div className="border-b py-4 first:pt-0 last:border-0 last:pb-0" key={entry.id}>
+							<div
+								className="border-b py-4 first:pt-0 last:border-0 last:pb-0"
+								key={entry.id}
+							>
 								<div className="flex items-start justify-between gap-3">
 									<div>
 										<div className="font-medium">{entry.action}</div>

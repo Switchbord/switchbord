@@ -11,12 +11,16 @@ describe("isApiKeysTableMissingError", () => {
 	});
 
 	it("does not match unrelated failures", () => {
-		expect(isApiKeysTableMissingError(new Error("network timeout"))).toBe(false);
-		expect(
-			isApiKeysTableMissingError(new Error("relation public.contacts does not exist")),
-		).toBe(false);
-		expect(isApiKeysTableMissingError("Could not find table public.api_keys")).toBe(
+		expect(isApiKeysTableMissingError(new Error("network timeout"))).toBe(
 			false,
 		);
+		expect(
+			isApiKeysTableMissingError(
+				new Error("relation public.contacts does not exist"),
+			),
+		).toBe(false);
+		expect(
+			isApiKeysTableMissingError("Could not find table public.api_keys"),
+		).toBe(false);
 	});
 });

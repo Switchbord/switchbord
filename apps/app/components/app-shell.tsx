@@ -5,18 +5,18 @@ import {
 	resolveOperatorWorkspaceAccess,
 } from "@repo/database";
 import { Badge } from "@repo/design-system/components/ui/badge";
-import { Separator } from "@repo/design-system/components/ui/separator";
-import {
-	SidebarInset,
-	SidebarProvider,
-	SidebarTrigger,
-} from "@repo/design-system/components/ui/sidebar";
 import {
 	Breadcrumb,
 	BreadcrumbItem,
 	BreadcrumbList,
 	BreadcrumbPage,
 } from "@repo/design-system/components/ui/breadcrumb";
+import { Separator } from "@repo/design-system/components/ui/separator";
+import {
+	SidebarInset,
+	SidebarProvider,
+	SidebarTrigger,
+} from "@repo/design-system/components/ui/sidebar";
 import type { RuntimeStatus, WorkspaceContext } from "@repo/domain";
 import type { Route } from "next";
 import { redirect } from "next/navigation";

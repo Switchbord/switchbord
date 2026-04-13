@@ -37,8 +37,8 @@ import {
 	extractMetaWebhookSignals,
 	fetchMetaTemplates,
 	parseMetaSendResponse,
-	resolveProviderApiVersion,
 	providerConstraints,
+	resolveProviderApiVersion,
 	validateSendEligibility,
 	validateTemplateSend,
 	webhookEnvelopeSchema,
@@ -2722,7 +2722,11 @@ export const getOperationsSnapshotFromSupabase = async (
 		Date.now() - lookbackWindowHours * 60 * 60 * 1000,
 	).toISOString();
 	const workspace = await readSingleWorkspace(admin);
-	const channel = await readPrimaryChannel(admin, workspace.id, workspace.metadata);
+	const channel = await readPrimaryChannel(
+		admin,
+		workspace.id,
+		workspace.metadata,
+	);
 
 	const [
 		webhookQueueDepth,
@@ -2785,7 +2789,9 @@ export const getOperationsSnapshotFromSupabase = async (
 	]);
 
 	if (latestWebhookResult.error) {
-		throw new Error(`read latest webhook timestamp: ${latestWebhookResult.error.message}`);
+		throw new Error(
+			`read latest webhook timestamp: ${latestWebhookResult.error.message}`,
+		);
 	}
 
 	return {
@@ -2796,7 +2802,8 @@ export const getOperationsSnapshotFromSupabase = async (
 		auditEntriesLast24Hours,
 		noTrafficDiagnostics: {
 			lookbackWindowHours,
-			latestWebhookReceivedAt: latestWebhookResult.data?.received_at ?? undefined,
+			latestWebhookReceivedAt:
+				latestWebhookResult.data?.received_at ?? undefined,
 			webhooksReceivedInLookbackWindow,
 			validSignaturesInLookbackWindow,
 			invalidSignaturesInLookbackWindow,
