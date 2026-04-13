@@ -88,23 +88,23 @@ export const OperatorSidebar = ({
 	const pathname = usePathname();
 
 	return (
-		<Sidebar collapsible="icon" variant="inset">
+		<Sidebar collapsible="icon" variant="inset" className="dark">
 			<SidebarHeader>
 				<SidebarMenu>
 					<SidebarMenuItem>
-						<div className="flex items-center gap-2 px-2 py-1.5">
+						<div className="flex justify-center items-center gap-2 px-2 py-3">
 							<Image
-								src="/switchbord_logo_white_300.png"
+								src="/switchbord_icon_transparent.png"
 								alt="Switchbord"
-								width={24}
-								height={24}
+								width={32}
+								height={32}
 								className="shrink-0 group-data-[collapsible=icon]:block hidden"
 							/>
 							<Image
 								src="/switchbord_wordmark_white.png"
 								alt="Switchbord"
-								width={120}
-								height={24}
+								width={140}
+								height={28}
 								className="group-data-[collapsible=icon]:hidden"
 							/>
 						</div>

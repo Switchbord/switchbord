@@ -11,6 +11,12 @@ import {
 	SidebarProvider,
 	SidebarTrigger,
 } from "@repo/design-system/components/ui/sidebar";
+import {
+	Breadcrumb,
+	BreadcrumbItem,
+	BreadcrumbList,
+	BreadcrumbPage,
+} from "@repo/design-system/components/ui/breadcrumb";
 import type { RuntimeStatus, WorkspaceContext } from "@repo/domain";
 import type { Route } from "next";
 import { redirect } from "next/navigation";
@@ -82,12 +88,18 @@ export const AppShell = async ({
 				workspaceName={resolvedWorkspaceContext.name}
 				workspaceSlug={resolvedWorkspaceContext.slug}
 			/>
-			<SidebarInset className="min-h-screen bg-background text-foreground">
+			<SidebarInset className="min-h-screen">
 				<header className="sticky top-0 z-20 flex h-14 items-center gap-3 border-b bg-background/90 px-4 backdrop-blur">
 					<SidebarTrigger />
 					<Separator className="h-4" orientation="vertical" />
 					<div className="flex min-w-0 flex-1 items-center gap-2">
-						<span className="truncate text-sm font-medium">{title}</span>
+						<Breadcrumb>
+							<BreadcrumbList>
+								<BreadcrumbItem>
+									<BreadcrumbPage>{title}</BreadcrumbPage>
+								</BreadcrumbItem>
+							</BreadcrumbList>
+						</Breadcrumb>
 						<Badge className="hidden md:inline-flex" variant="outline">
 							{environmentLabel}
 						</Badge>
@@ -98,17 +110,11 @@ export const AppShell = async ({
 							Build {formatBuildLabel(resolvedRuntimeStatus.buildVersion)}
 						</Badge>
 					</div>
+					{actions ? (
+						<div className="flex items-center gap-2">{actions}</div>
+					) : null}
 				</header>
 				<div className="mx-auto flex w-full max-w-[1600px] flex-col gap-6 px-6 py-6">
-					<div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
-						<div className="space-y-1">
-							<h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
-							<p className="text-sm text-muted-foreground">{description}</p>
-						</div>
-						{actions ? (
-							<div className="flex flex-wrap items-center gap-2">{actions}</div>
-						) : null}
-					</div>
 					{children}
 				</div>
 			</SidebarInset>
