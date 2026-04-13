@@ -12,7 +12,9 @@ const outPath = resolve(
 );
 const existing = readFileSync(outPath, "utf8");
 
-const entry = `\n- ${now} — **${identifier}**: ${title}${body ? `\n  - Notes: ${body}` : ""}`;
+// Wrap bare URLs in Markdown link syntax to satisfy MD034/no-bare-urls
+const formattedBody = body?.match(/^https?:\/\//) ? `[${body}](${body})` : body;
+const entry = `\n- ${now} — **${identifier}**: ${title}${formattedBody ? `\n  - Notes: ${formattedBody}` : ""}`;
 
 if (existing.includes(`**${identifier}**`)) {
 	console.log(`Entry for ${identifier} already exists`);
