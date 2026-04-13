@@ -34,6 +34,17 @@ import {
 	TabsTrigger,
 } from "@repo/design-system/components/ui/tabs";
 import { cn } from "@repo/design-system/lib/utils";
+import {
+	Tooltip,
+	TooltipContent,
+	TooltipProvider,
+	TooltipTrigger,
+} from "@repo/design-system/components/ui/tooltip";
+import {
+	Alert,
+	AlertDescription,
+	AlertTitle,
+} from "@repo/design-system/components/ui/alert";
 import type {
 	BillingSettings,
 	CustomerDataSettings,
@@ -44,6 +55,7 @@ import type {
 import {
 	CheckCircle2Icon,
 	CopyIcon,
+	HelpCircleIcon,
 	KeyRoundIcon,
 	PlugZapIcon,
 	RouteIcon,
@@ -294,6 +306,27 @@ export const SettingsAdmin = ({
 			"Billing settings updated.",
 		);
 	};
+
+	const applyGDPRBaseline = () => {
+		setCustomerDataForm((current) => ({
+			...current,
+			retentionWindowDays: 90,
+			exportCadence: "monthly",
+			piiAccess: "restricted",
+			allowCsvExports: false,
+		}));
+	};
+
+	const defaultPolicy: CustomerDataSettings = {
+		retentionWindowDays: 365,
+		exportCadence: "weekly",
+		deletionRequestEmail: `privacy@${initialOverview.workspace.slug}.local`,
+		piiAccess: "standard",
+		allowCsvExports: true,
+	};
+
+	const isDefaultSetting = (key: keyof CustomerDataSettings) =>
+		customerDataForm[key] === defaultPolicy[key];
 
 	const timezoneOptions = useMemo(() => {
 		try {
@@ -594,13 +627,27 @@ export const SettingsAdmin = ({
 
 				<TabsContent value="customer-data">
 					<section className="flex flex-col py-8 first:pt-4 border-b border-border last:border-0 w-full mb-6">
-						<div className="mb-6 space-y-1">
-							<h2 className="text-xl font-semibold tracking-tight">Customer-data policy</h2>
-							<p className="text-sm text-muted-foreground">
-								Control retention, export cadence, and PII access defaults for
-								this workspace.
-							</p>
+						<div className="mb-6 space-y-1 flex justify-between items-start">
+							<div>
+								<h2 className="text-xl font-semibold tracking-tight">Customer-data policy</h2>
+								<p className="text-sm text-muted-foreground">
+									Control retention, export cadence, and PII access defaults for
+									this workspace.
+								</p>
+							</div>
+							<Button variant="outline" size="sm" onClick={applyGDPRBaseline}>
+								Apply GDPR Baseline
+							</Button>
 						</div>
+
+						<Alert className="mb-6">
+							<TriangleAlertIcon className="h-4 w-4" />
+							<AlertTitle>Legal Disclaimer</AlertTitle>
+							<AlertDescription>
+								These are internal workspace policy mechanisms, not Meta WhatsApp provider settings, and do not constitute legal compliance. Please refer to the <a href="/docs/CUSTOMER_DATA_POLICY.md" className="underline underline-offset-4">internal docs</a> for more details.
+							</AlertDescription>
+						</Alert>
+
 						<div className="space-y-6 flex flex-col">
 							<form
 								className="flex flex-col gap-5"
@@ -608,8 +655,19 @@ export const SettingsAdmin = ({
 							>
 								<FieldGroup>
 									<Field>
-										<FieldLabel htmlFor="retention-window-days">
+										<FieldLabel htmlFor="retention-window-days" className="flex items-center gap-2">
 											Retention window (days)
+											<TooltipProvider>
+												<Tooltip>
+													<TooltipTrigger asChild>
+														<HelpCircleIcon className="h-4 w-4 text-muted-foreground" />
+													</TooltipTrigger>
+													<TooltipContent>
+														<p>How long conversational and customer interaction records remain accessible.</p>
+													</TooltipContent>
+												</Tooltip>
+											</TooltipProvider>
+											<Badge variant="outline">{isDefaultSetting('retentionWindowDays') ? 'Default' : 'Workspace Override'}</Badge>
 										</FieldLabel>
 										<Input
 											id="retention-window-days"
@@ -625,7 +683,20 @@ export const SettingsAdmin = ({
 										/>
 									</Field>
 									<Field>
-										<FieldLabel>Export cadence</FieldLabel>
+										<FieldLabel className="flex items-center gap-2">
+											Export cadence
+											<TooltipProvider>
+												<Tooltip>
+													<TooltipTrigger asChild>
+														<HelpCircleIcon className="h-4 w-4 text-muted-foreground" />
+													</TooltipTrigger>
+													<TooltipContent>
+														<p>Frequency at which automated bulk exports of customer data are compiled.</p>
+													</TooltipContent>
+												</Tooltip>
+											</TooltipProvider>
+											<Badge variant="outline">{isDefaultSetting('exportCadence') ? 'Default' : 'Workspace Override'}</Badge>
+										</FieldLabel>
 										<Select
 											onValueChange={(value) =>
 												setCustomerDataForm((current) => ({
@@ -649,8 +720,19 @@ export const SettingsAdmin = ({
 										</Select>
 									</Field>
 									<Field>
-										<FieldLabel htmlFor="deletion-request-email">
+										<FieldLabel htmlFor="deletion-request-email" className="flex items-center gap-2">
 											Deletion request email
+											<TooltipProvider>
+												<Tooltip>
+													<TooltipTrigger asChild>
+														<HelpCircleIcon className="h-4 w-4 text-muted-foreground" />
+													</TooltipTrigger>
+													<TooltipContent>
+														<p>Internal email address routed for user deletion or data access requests.</p>
+													</TooltipContent>
+												</Tooltip>
+											</TooltipProvider>
+											<Badge variant="outline">{isDefaultSetting('deletionRequestEmail') ? 'Default' : 'Workspace Override'}</Badge>
 										</FieldLabel>
 										<Input
 											id="deletion-request-email"
@@ -665,7 +747,20 @@ export const SettingsAdmin = ({
 										/>
 									</Field>
 									<Field>
-										<FieldLabel>PII access</FieldLabel>
+										<FieldLabel className="flex items-center gap-2">
+											PII access
+											<TooltipProvider>
+												<Tooltip>
+													<TooltipTrigger asChild>
+														<HelpCircleIcon className="h-4 w-4 text-muted-foreground" />
+													</TooltipTrigger>
+													<TooltipContent>
+														<p>Controls whether standard operators can view Personally Identifiable Information.</p>
+													</TooltipContent>
+												</Tooltip>
+											</TooltipProvider>
+											<Badge variant="outline">{isDefaultSetting('piiAccess') ? 'Default' : 'Workspace Override'}</Badge>
+										</FieldLabel>
 										<Select
 											onValueChange={(value) =>
 												setCustomerDataForm((current) => ({
@@ -697,7 +792,20 @@ export const SettingsAdmin = ({
 											}
 										/>
 										<FieldContent>
-											<FieldTitle>Allow CSV exports</FieldTitle>
+											<FieldTitle className="flex items-center gap-2">
+												Allow CSV exports
+												<TooltipProvider>
+													<Tooltip>
+														<TooltipTrigger asChild>
+															<HelpCircleIcon className="h-4 w-4 text-muted-foreground" />
+														</TooltipTrigger>
+														<TooltipContent>
+															<p>Allows workspace operators to download bulk tabular customer data directly in CSV format.</p>
+														</TooltipContent>
+													</Tooltip>
+												</TooltipProvider>
+												<Badge variant="outline">{isDefaultSetting('allowCsvExports') ? 'Default' : 'Workspace Override'}</Badge>
+											</FieldTitle>
 											<FieldDescription>
 												Disable this if customer exports should stay API-only.
 											</FieldDescription>
