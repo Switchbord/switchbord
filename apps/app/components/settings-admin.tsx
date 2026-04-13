@@ -1,5 +1,10 @@
 "use client";
 
+import {
+	Alert,
+	AlertDescription,
+	AlertTitle,
+} from "@repo/design-system/components/ui/alert";
 import { Badge } from "@repo/design-system/components/ui/badge";
 import { Button } from "@repo/design-system/components/ui/button";
 import {
@@ -33,18 +38,13 @@ import {
 	TabsList,
 	TabsTrigger,
 } from "@repo/design-system/components/ui/tabs";
-import { cn } from "@repo/design-system/lib/utils";
 import {
 	Tooltip,
 	TooltipContent,
 	TooltipProvider,
 	TooltipTrigger,
 } from "@repo/design-system/components/ui/tooltip";
-import {
-	Alert,
-	AlertDescription,
-	AlertTitle,
-} from "@repo/design-system/components/ui/alert";
+import { cn } from "@repo/design-system/lib/utils";
 import type {
 	BillingSettings,
 	CustomerDataSettings,
@@ -97,8 +97,6 @@ const integrationStatusVariant = (status: IntegrationInstall["status"]) => {
 			return "outline";
 	}
 };
-
-
 
 const SaveStatus = ({ status }: { status: SaveState }) => {
 	if (status.kind === "idle") {
@@ -342,7 +340,9 @@ export const SettingsAdmin = ({
 				<section className="flex flex-col py-8 first:pt-4 border-b border-border last:border-0 w-full mb-6">
 					<div className="mb-6 space-y-1">
 						<p className="text-sm text-muted-foreground">Workspace</p>
-						<h2 className="text-xl font-semibold tracking-tight">{overview.workspace.name}</h2>
+						<h2 className="text-xl font-semibold tracking-tight">
+							{overview.workspace.name}
+						</h2>
 					</div>
 					<div className="space-y-6 flex flex-col space-y-2 text-sm text-muted-foreground">
 						<div>Slug: {overview.workspace.slug}</div>
@@ -353,7 +353,9 @@ export const SettingsAdmin = ({
 				<section className="flex flex-col py-8 first:pt-4 border-b border-border last:border-0 w-full mb-6">
 					<div className="mb-6 space-y-1">
 						<p className="text-sm text-muted-foreground">Channel</p>
-						<h2 className="text-xl font-semibold tracking-tight">{overview.channel.displayName}</h2>
+						<h2 className="text-xl font-semibold tracking-tight">
+							{overview.channel.displayName}
+						</h2>
 					</div>
 					<div className="space-y-6 flex flex-col space-y-2 text-sm text-muted-foreground">
 						<div>Phone: {overview.channel.phoneNumberE164}</div>
@@ -407,7 +409,9 @@ export const SettingsAdmin = ({
 					<div className="grid gap-4 lg:grid-cols-2">
 						<section className="flex flex-col py-8 first:pt-4 border-b border-border last:border-0 w-full mb-6">
 							<div className="mb-6 space-y-1">
-								<h2 className="text-xl font-semibold tracking-tight">Workspace profile</h2>
+								<h2 className="text-xl font-semibold tracking-tight">
+									Workspace profile
+								</h2>
 								<p className="text-sm text-muted-foreground">
 									Update the operator-facing identity for this workspace.
 								</p>
@@ -498,7 +502,9 @@ export const SettingsAdmin = ({
 
 						<section className="flex flex-col py-8 first:pt-4 border-b border-border last:border-0 w-full mb-6">
 							<div className="mb-6 space-y-1">
-								<h2 className="text-xl font-semibold tracking-tight">Channel controls</h2>
+								<h2 className="text-xl font-semibold tracking-tight">
+									Channel controls
+								</h2>
 								<p className="text-sm text-muted-foreground">
 									Manage the active WhatsApp channel surfaced in the operator
 									app.
@@ -629,7 +635,9 @@ export const SettingsAdmin = ({
 					<section className="flex flex-col py-8 first:pt-4 border-b border-border last:border-0 w-full mb-6">
 						<div className="mb-6 space-y-1 flex justify-between items-start">
 							<div>
-								<h2 className="text-xl font-semibold tracking-tight">Customer-data policy</h2>
+								<h2 className="text-xl font-semibold tracking-tight">
+									Customer-data policy
+								</h2>
 								<p className="text-sm text-muted-foreground">
 									Control retention, export cadence, and PII access defaults for
 									this workspace.
@@ -644,7 +652,16 @@ export const SettingsAdmin = ({
 							<TriangleAlertIcon className="h-4 w-4" />
 							<AlertTitle>Legal Disclaimer</AlertTitle>
 							<AlertDescription>
-								These are internal workspace policy mechanisms, not Meta WhatsApp provider settings, and do not constitute legal compliance. Please refer to the <a href="/docs/CUSTOMER_DATA_POLICY.md" className="underline underline-offset-4">internal docs</a> for more details.
+								These are internal workspace policy mechanisms, not Meta
+								WhatsApp provider settings, and do not constitute legal
+								compliance. Please refer to the{" "}
+								<a
+									href="/docs/CUSTOMER_DATA_POLICY.md"
+									className="underline underline-offset-4"
+								>
+									internal docs
+								</a>{" "}
+								for more details.
 							</AlertDescription>
 						</Alert>
 
@@ -655,7 +672,10 @@ export const SettingsAdmin = ({
 							>
 								<FieldGroup>
 									<Field>
-										<FieldLabel htmlFor="retention-window-days" className="flex items-center gap-2">
+										<FieldLabel
+											htmlFor="retention-window-days"
+											className="flex items-center gap-2"
+										>
 											Retention window (days)
 											<TooltipProvider>
 												<Tooltip>
@@ -663,11 +683,18 @@ export const SettingsAdmin = ({
 														<HelpCircleIcon className="h-4 w-4 text-muted-foreground" />
 													</TooltipTrigger>
 													<TooltipContent>
-														<p>How long conversational and customer interaction records remain accessible.</p>
+														<p>
+															How long conversational and customer interaction
+															records remain accessible.
+														</p>
 													</TooltipContent>
 												</Tooltip>
 											</TooltipProvider>
-											<Badge variant="outline">{isDefaultSetting('retentionWindowDays') ? 'Default' : 'Workspace Override'}</Badge>
+											<Badge variant="outline">
+												{isDefaultSetting("retentionWindowDays")
+													? "Default"
+													: "Workspace Override"}
+											</Badge>
 										</FieldLabel>
 										<Input
 											id="retention-window-days"
@@ -691,11 +718,18 @@ export const SettingsAdmin = ({
 														<HelpCircleIcon className="h-4 w-4 text-muted-foreground" />
 													</TooltipTrigger>
 													<TooltipContent>
-														<p>Frequency at which automated bulk exports of customer data are compiled.</p>
+														<p>
+															Frequency at which automated bulk exports of
+															customer data are compiled.
+														</p>
 													</TooltipContent>
 												</Tooltip>
 											</TooltipProvider>
-											<Badge variant="outline">{isDefaultSetting('exportCadence') ? 'Default' : 'Workspace Override'}</Badge>
+											<Badge variant="outline">
+												{isDefaultSetting("exportCadence")
+													? "Default"
+													: "Workspace Override"}
+											</Badge>
 										</FieldLabel>
 										<Select
 											onValueChange={(value) =>
@@ -720,7 +754,10 @@ export const SettingsAdmin = ({
 										</Select>
 									</Field>
 									<Field>
-										<FieldLabel htmlFor="deletion-request-email" className="flex items-center gap-2">
+										<FieldLabel
+											htmlFor="deletion-request-email"
+											className="flex items-center gap-2"
+										>
 											Deletion request email
 											<TooltipProvider>
 												<Tooltip>
@@ -728,11 +765,18 @@ export const SettingsAdmin = ({
 														<HelpCircleIcon className="h-4 w-4 text-muted-foreground" />
 													</TooltipTrigger>
 													<TooltipContent>
-														<p>Internal email address routed for user deletion or data access requests.</p>
+														<p>
+															Internal email address routed for user deletion or
+															data access requests.
+														</p>
 													</TooltipContent>
 												</Tooltip>
 											</TooltipProvider>
-											<Badge variant="outline">{isDefaultSetting('deletionRequestEmail') ? 'Default' : 'Workspace Override'}</Badge>
+											<Badge variant="outline">
+												{isDefaultSetting("deletionRequestEmail")
+													? "Default"
+													: "Workspace Override"}
+											</Badge>
 										</FieldLabel>
 										<Input
 											id="deletion-request-email"
@@ -755,11 +799,18 @@ export const SettingsAdmin = ({
 														<HelpCircleIcon className="h-4 w-4 text-muted-foreground" />
 													</TooltipTrigger>
 													<TooltipContent>
-														<p>Controls whether standard operators can view Personally Identifiable Information.</p>
+														<p>
+															Controls whether standard operators can view
+															Personally Identifiable Information.
+														</p>
 													</TooltipContent>
 												</Tooltip>
 											</TooltipProvider>
-											<Badge variant="outline">{isDefaultSetting('piiAccess') ? 'Default' : 'Workspace Override'}</Badge>
+											<Badge variant="outline">
+												{isDefaultSetting("piiAccess")
+													? "Default"
+													: "Workspace Override"}
+											</Badge>
 										</FieldLabel>
 										<Select
 											onValueChange={(value) =>
@@ -800,11 +851,18 @@ export const SettingsAdmin = ({
 															<HelpCircleIcon className="h-4 w-4 text-muted-foreground" />
 														</TooltipTrigger>
 														<TooltipContent>
-															<p>Allows workspace operators to download bulk tabular customer data directly in CSV format.</p>
+															<p>
+																Allows workspace operators to download bulk
+																tabular customer data directly in CSV format.
+															</p>
 														</TooltipContent>
 													</Tooltip>
 												</TooltipProvider>
-												<Badge variant="outline">{isDefaultSetting('allowCsvExports') ? 'Default' : 'Workspace Override'}</Badge>
+												<Badge variant="outline">
+													{isDefaultSetting("allowCsvExports")
+														? "Default"
+														: "Workspace Override"}
+												</Badge>
 											</FieldTitle>
 											<FieldDescription>
 												Disable this if customer exports should stay API-only.
@@ -824,7 +882,9 @@ export const SettingsAdmin = ({
 				<TabsContent value="billing">
 					<section className="flex flex-col py-8 first:pt-4 border-b border-border last:border-0 w-full mb-6">
 						<div className="mb-6 space-y-1">
-							<h2 className="text-xl font-semibold tracking-tight">Billing workspace</h2>
+							<h2 className="text-xl font-semibold tracking-tight">
+								Billing workspace
+							</h2>
 							<p className="text-sm text-muted-foreground">
 								Store the operational billing identity and invoice metadata the
 								team needs for rollout and procurement.
@@ -947,7 +1007,9 @@ export const SettingsAdmin = ({
 							<div className="mb-6 space-y-1">
 								<div className="flex flex-wrap items-center justify-between gap-3">
 									<div className="space-y-1">
-										<h2 className="text-xl font-semibold tracking-tight">WhatsApp provider readiness</h2>
+										<h2 className="text-xl font-semibold tracking-tight">
+											WhatsApp provider readiness
+										</h2>
 										<p className="text-sm text-muted-foreground">
 											Connection progress for the workspace-managed provider
 											credentials and webhook verification path.
@@ -995,7 +1057,9 @@ export const SettingsAdmin = ({
 						<div className="flex flex-col gap-4">
 							<section className="flex flex-col py-8 first:pt-4 border-b border-border last:border-0 w-full mb-6">
 								<div className="mb-6 space-y-1">
-									<h2 className="text-xl font-semibold tracking-tight">Endpoint catalog</h2>
+									<h2 className="text-xl font-semibold tracking-tight">
+										Endpoint catalog
+									</h2>
 									<p className="text-sm text-muted-foreground">
 										These are the live app, API, webhook, and docs entrypoints
 										currently exposed from runtime configuration.
@@ -1041,7 +1105,9 @@ export const SettingsAdmin = ({
 
 							<section className="flex flex-col py-8 first:pt-4 border-b border-border last:border-0 w-full mb-6">
 								<div className="mb-6 space-y-1">
-									<h2 className="text-xl font-semibold tracking-tight">Credential inventory</h2>
+									<h2 className="text-xl font-semibold tracking-tight">
+										Credential inventory
+									</h2>
 									<p className="text-sm text-muted-foreground">
 										Provider secrets (Meta access token, Meta App Secret, verify
 										token) are workspace-managed through the Provider tab.
@@ -1080,7 +1146,9 @@ export const SettingsAdmin = ({
 
 						<section className="flex flex-col py-8 first:pt-4 border-b border-border last:border-0 w-full mb-6">
 							<div className="mb-6 space-y-1">
-								<h2 className="text-xl font-semibold tracking-tight">Integration inventory</h2>
+								<h2 className="text-xl font-semibold tracking-tight">
+									Integration inventory
+								</h2>
 								<p className="text-sm text-muted-foreground">
 									Track connector readiness for provider, CRM, marketing, and
 									support surfaces. This persists at the workspace level.
@@ -1267,7 +1335,9 @@ export const SettingsAdmin = ({
 				<TabsContent value="operations">
 					<section className="flex flex-col py-8 first:pt-4 border-b border-border last:border-0 w-full mb-6">
 						<div className="mb-6 space-y-1">
-							<h2 className="text-xl font-semibold tracking-tight">Runtime event stream</h2>
+							<h2 className="text-xl font-semibold tracking-tight">
+								Runtime event stream
+							</h2>
 							<p className="text-sm text-muted-foreground">
 								Use the dedicated Operations view for near-real-time webhook,
 								outbox, and audit activity.
@@ -1298,42 +1368,69 @@ export const SettingsAdmin = ({
 
 				<TabsContent value="rollout">
 					<div className="grid gap-4 lg:grid-cols-2">
-													<fieldset className="flex flex-col py-8 first:pt-4 border-b border-border last:border-0 w-full mb-6">
-								<div className="flex flex-col sm:flex-row sm:items-start gap-4 flex-1">
-									<div className="flex-1 space-y-1">
-										<div className="flex items-center gap-3">
-											<h2 className="text-sm font-medium text-foreground">Release discipline</h2>
-											<Badge variant="outline">Safety</Badge>
-										</div>
-										<p className="text-sm text-muted-foreground">Release posture for staged cutover away from Charles.</p>
+						<fieldset className="flex flex-col py-8 first:pt-4 border-b border-border last:border-0 w-full mb-6">
+							<div className="flex flex-col sm:flex-row sm:items-start gap-4 flex-1">
+								<div className="flex-1 space-y-1">
+									<div className="flex items-center gap-3">
+										<h2 className="text-sm font-medium text-foreground">
+											Release discipline
+										</h2>
+										<Badge variant="outline">Safety</Badge>
 									</div>
-									<div className="flex-1 sm:max-w-xs space-y-1 mt-2 sm:mt-0">
-										<ul className="flex flex-col gap-2 text-sm text-muted-foreground">
-											<li>Forward-only migration remains the baseline operational stance.</li>
-											<li>Runtime-safe feature flags should gate destructive or incomplete surfaces across app, API, and worker.</li>
-											<li>Compatibility stability and replayability stay ahead of broad campaign or journey expansion.</li>
-										</ul>
-									</div>
+									<p className="text-sm text-muted-foreground">
+										Release posture for staged cutover away from Charles.
+									</p>
 								</div>
-							</fieldset>
-													<fieldset className="flex flex-col py-8 first:pt-4 border-b border-border last:border-0 w-full mb-6">
-								<div className="flex flex-col sm:flex-row sm:items-start gap-4 flex-1">
-									<div className="flex-1 space-y-1">
-										<div className="flex items-center gap-3">
-											<h2 className="text-sm font-medium text-foreground">Current priority posture</h2>
-											<Badge variant="secondary">Delivery</Badge>
-										</div>
-										<p className="text-sm text-muted-foreground">What matters most before public contributor and partner expansion.</p>
-									</div>
-									<div className="flex-1 sm:max-w-xs space-y-1 mt-2 sm:mt-0">
-										<ul className="flex flex-col gap-2 text-sm text-muted-foreground">
-											<li>Durable runtime ownership, auth hardening, and provider truth outrank aesthetic polish.</li>
-											<li>Developer-facing information architecture should reduce ambiguity about keys, APIs, and webhook roles.</li>
-											<li>Documentation and product UI should tell the same story about how the platform is operated.</li>
-										</ul>
-									</div>
+								<div className="flex-1 sm:max-w-xs space-y-1 mt-2 sm:mt-0">
+									<ul className="flex flex-col gap-2 text-sm text-muted-foreground">
+										<li>
+											Forward-only migration remains the baseline operational
+											stance.
+										</li>
+										<li>
+											Runtime-safe feature flags should gate destructive or
+											incomplete surfaces across app, API, and worker.
+										</li>
+										<li>
+											Compatibility stability and replayability stay ahead of
+											broad campaign or journey expansion.
+										</li>
+									</ul>
 								</div>
-							</fieldset>
+							</div>
+						</fieldset>
+						<fieldset className="flex flex-col py-8 first:pt-4 border-b border-border last:border-0 w-full mb-6">
+							<div className="flex flex-col sm:flex-row sm:items-start gap-4 flex-1">
+								<div className="flex-1 space-y-1">
+									<div className="flex items-center gap-3">
+										<h2 className="text-sm font-medium text-foreground">
+											Current priority posture
+										</h2>
+										<Badge variant="secondary">Delivery</Badge>
+									</div>
+									<p className="text-sm text-muted-foreground">
+										What matters most before public contributor and partner
+										expansion.
+									</p>
+								</div>
+								<div className="flex-1 sm:max-w-xs space-y-1 mt-2 sm:mt-0">
+									<ul className="flex flex-col gap-2 text-sm text-muted-foreground">
+										<li>
+											Durable runtime ownership, auth hardening, and provider
+											truth outrank aesthetic polish.
+										</li>
+										<li>
+											Developer-facing information architecture should reduce
+											ambiguity about keys, APIs, and webhook roles.
+										</li>
+										<li>
+											Documentation and product UI should tell the same story
+											about how the platform is operated.
+										</li>
+									</ul>
+								</div>
+							</div>
+						</fieldset>
 					</div>
 				</TabsContent>
 			</Tabs>
