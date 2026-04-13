@@ -86,36 +86,7 @@ const integrationStatusVariant = (status: IntegrationInstall["status"]) => {
 	}
 };
 
-const SurfaceCard = ({
-	audience,
-	description,
-	items,
-	title,
-	tone = "outline",
-}: {
-	audience: string;
-	description: string;
-	items: readonly string[];
-	title: string;
-	tone?: "outline" | "secondary";
-}) => (
-	<Card className="border-border/70">
-		<CardHeader className="gap-3">
-			<div className="flex items-center justify-between gap-3">
-				<CardTitle className="text-base">{title}</CardTitle>
-				<Badge variant={tone}>{audience}</Badge>
-			</div>
-			<CardDescription>{description}</CardDescription>
-		</CardHeader>
-		<CardContent>
-			<ul className="flex flex-col gap-2 text-sm text-muted-foreground">
-				{items.map((item) => (
-					<li key={item}>{item}</li>
-				))}
-			</ul>
-		</CardContent>
-	</Card>
-);
+
 
 const SaveStatus = ({ status }: { status: SaveState }) => {
 	if (status.kind === "idle") {
@@ -335,23 +306,23 @@ export const SettingsAdmin = ({
 	return (
 		<>
 			<div className="grid gap-4 lg:grid-cols-3">
-				<Card className="border-border/70">
-					<CardHeader>
-						<CardDescription>Workspace</CardDescription>
-						<CardTitle>{overview.workspace.name}</CardTitle>
-					</CardHeader>
-					<CardContent className="space-y-2 text-sm text-muted-foreground">
+				<section className="flex flex-col py-8 first:pt-4 border-b border-border last:border-0 w-full mb-6">
+					<div className="mb-6 space-y-1">
+						<p className="text-sm text-muted-foreground">Workspace</p>
+						<h2 className="text-xl font-semibold tracking-tight">{overview.workspace.name}</h2>
+					</div>
+					<div className="space-y-6 flex flex-col space-y-2 text-sm text-muted-foreground">
 						<div>Slug: {overview.workspace.slug}</div>
 						<div>Locale: {overview.workspace.locale}</div>
 						<div>Timezone: {overview.workspace.timezone}</div>
-					</CardContent>
-				</Card>
-				<Card className="border-border/70">
-					<CardHeader>
-						<CardDescription>Channel</CardDescription>
-						<CardTitle>{overview.channel.displayName}</CardTitle>
-					</CardHeader>
-					<CardContent className="space-y-2 text-sm text-muted-foreground">
+					</div>
+				</section>
+				<section className="flex flex-col py-8 first:pt-4 border-b border-border last:border-0 w-full mb-6">
+					<div className="mb-6 space-y-1">
+						<p className="text-sm text-muted-foreground">Channel</p>
+						<h2 className="text-xl font-semibold tracking-tight">{overview.channel.displayName}</h2>
+					</div>
+					<div className="space-y-6 flex flex-col space-y-2 text-sm text-muted-foreground">
 						<div>Phone: {overview.channel.phoneNumberE164}</div>
 						<div>Phone Number ID: {overview.channel.phoneNumberId}</div>
 						<div>WABA ID: {overview.channel.wabaId}</div>
@@ -359,24 +330,24 @@ export const SettingsAdmin = ({
 						<div>
 							Status: {overview.channel.isActive ? "active" : "inactive"}
 						</div>
-					</CardContent>
-				</Card>
-				<Card className="border-border/70">
-					<CardHeader>
-						<CardDescription>Customer data</CardDescription>
-						<CardTitle>
+					</div>
+				</section>
+				<section className="flex flex-col py-8 first:pt-4 border-b border-border last:border-0 w-full mb-6">
+					<div className="mb-6 space-y-1">
+						<p className="text-sm text-muted-foreground">Customer data</p>
+						<h2 className="text-xl font-semibold tracking-tight">
 							{overview.customerData.retentionWindowDays} days
-						</CardTitle>
-					</CardHeader>
-					<CardContent className="space-y-2 text-sm text-muted-foreground">
+						</h2>
+					</div>
+					<div className="space-y-6 flex flex-col space-y-2 text-sm text-muted-foreground">
 						<div>Export cadence: {overview.customerData.exportCadence}</div>
 						<div>PII access: {overview.customerData.piiAccess}</div>
 						<div>
 							CSV exports:{" "}
 							{overview.customerData.allowCsvExports ? "enabled" : "disabled"}
 						</div>
-					</CardContent>
-				</Card>
+					</div>
+				</section>
 			</div>
 
 			<Tabs className="gap-4" defaultValue="general">
@@ -401,14 +372,14 @@ export const SettingsAdmin = ({
 
 				<TabsContent value="general">
 					<div className="grid gap-4 lg:grid-cols-2">
-						<Card className="border-border/70">
-							<CardHeader>
-								<CardTitle>Workspace profile</CardTitle>
-								<CardDescription>
+						<section className="flex flex-col py-8 first:pt-4 border-b border-border last:border-0 w-full mb-6">
+							<div className="mb-6 space-y-1">
+								<h2 className="text-xl font-semibold tracking-tight">Workspace profile</h2>
+								<p className="text-sm text-muted-foreground">
 									Update the operator-facing identity for this workspace.
-								</CardDescription>
-							</CardHeader>
-							<CardContent>
+								</p>
+							</div>
+							<div className="space-y-6 flex flex-col">
 								<form
 									className="flex flex-col gap-5"
 									onSubmit={handleWorkspaceSubmit}
@@ -489,18 +460,18 @@ export const SettingsAdmin = ({
 										<Button type="submit">Save workspace</Button>
 									</div>
 								</form>
-							</CardContent>
-						</Card>
+							</div>
+						</section>
 
-						<Card className="border-border/70">
-							<CardHeader>
-								<CardTitle>Channel controls</CardTitle>
-								<CardDescription>
+						<section className="flex flex-col py-8 first:pt-4 border-b border-border last:border-0 w-full mb-6">
+							<div className="mb-6 space-y-1">
+								<h2 className="text-xl font-semibold tracking-tight">Channel controls</h2>
+								<p className="text-sm text-muted-foreground">
 									Manage the active WhatsApp channel surfaced in the operator
 									app.
-								</CardDescription>
-							</CardHeader>
-							<CardContent>
+								</p>
+							</div>
+							<div className="space-y-6 flex flex-col">
 								<form
 									className="flex flex-col gap-5"
 									onSubmit={handleChannelSubmit}
@@ -616,21 +587,21 @@ export const SettingsAdmin = ({
 									</div>
 									<SaveStatus status={statuses.channel} />
 								</form>
-							</CardContent>
-						</Card>
+							</div>
+						</section>
 					</div>
 				</TabsContent>
 
 				<TabsContent value="customer-data">
-					<Card className="border-border/70">
-						<CardHeader>
-							<CardTitle>Customer-data policy</CardTitle>
-							<CardDescription>
+					<section className="flex flex-col py-8 first:pt-4 border-b border-border last:border-0 w-full mb-6">
+						<div className="mb-6 space-y-1">
+							<h2 className="text-xl font-semibold tracking-tight">Customer-data policy</h2>
+							<p className="text-sm text-muted-foreground">
 								Control retention, export cadence, and PII access defaults for
 								this workspace.
-							</CardDescription>
-						</CardHeader>
-						<CardContent>
+							</p>
+						</div>
+						<div className="space-y-6 flex flex-col">
 							<form
 								className="flex flex-col gap-5"
 								onSubmit={handleCustomerDataSubmit}
@@ -738,20 +709,20 @@ export const SettingsAdmin = ({
 									<Button type="submit">Save customer data policy</Button>
 								</div>
 							</form>
-						</CardContent>
-					</Card>
+						</div>
+					</section>
 				</TabsContent>
 
 				<TabsContent value="billing">
-					<Card className="border-border/70">
-						<CardHeader>
-							<CardTitle>Billing workspace</CardTitle>
-							<CardDescription>
+					<section className="flex flex-col py-8 first:pt-4 border-b border-border last:border-0 w-full mb-6">
+						<div className="mb-6 space-y-1">
+							<h2 className="text-xl font-semibold tracking-tight">Billing workspace</h2>
+							<p className="text-sm text-muted-foreground">
 								Store the operational billing identity and invoice metadata the
 								team needs for rollout and procurement.
-							</CardDescription>
-						</CardHeader>
-						<CardContent>
+							</p>
+						</div>
+						<div className="space-y-6 flex flex-col">
 							<form
 								className="flex flex-col gap-5"
 								onSubmit={handleBillingSubmit}
@@ -858,21 +829,21 @@ export const SettingsAdmin = ({
 									<Button type="submit">Save billing settings</Button>
 								</div>
 							</form>
-						</CardContent>
-					</Card>
+						</div>
+					</section>
 				</TabsContent>
 
 				<TabsContent value="provider">
 					<div className="grid gap-4">
-						<Card className="border-border/70">
-							<CardHeader>
+						<section className="flex flex-col py-8 first:pt-4 border-b border-border last:border-0 w-full mb-6">
+							<div className="mb-6 space-y-1">
 								<div className="flex flex-wrap items-center justify-between gap-3">
 									<div className="space-y-1">
-										<CardTitle>WhatsApp provider readiness</CardTitle>
-										<CardDescription>
+										<h2 className="text-xl font-semibold tracking-tight">WhatsApp provider readiness</h2>
+										<p className="text-sm text-muted-foreground">
 											Connection progress for the workspace-managed provider
 											credentials and webhook verification path.
-										</CardDescription>
+										</p>
 									</div>
 									<Badge
 										variant={
@@ -883,8 +854,8 @@ export const SettingsAdmin = ({
 										{overview.onboarding.totalCount} complete
 									</Badge>
 								</div>
-							</CardHeader>
-							<CardContent className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+							</div>
+							<div className="space-y-6 flex flex-col grid gap-3 md:grid-cols-2 xl:grid-cols-3">
 								{overview.onboarding.checklist.map((item) => (
 									<div
 										className="rounded-xl border border-border/70 p-4"
@@ -901,8 +872,8 @@ export const SettingsAdmin = ({
 										</p>
 									</div>
 								))}
-							</CardContent>
-						</Card>
+							</div>
+						</section>
 
 						<ProviderSecretsPanel
 							onOverviewChange={applyOverview}
@@ -914,15 +885,15 @@ export const SettingsAdmin = ({
 				<TabsContent value="developer">
 					<div className="grid gap-4 xl:grid-cols-[minmax(0,1.2fr)_minmax(0,0.8fr)]">
 						<div className="flex flex-col gap-4">
-							<Card className="border-border/70">
-								<CardHeader>
-									<CardTitle>Endpoint catalog</CardTitle>
-									<CardDescription>
+							<section className="flex flex-col py-8 first:pt-4 border-b border-border last:border-0 w-full mb-6">
+								<div className="mb-6 space-y-1">
+									<h2 className="text-xl font-semibold tracking-tight">Endpoint catalog</h2>
+									<p className="text-sm text-muted-foreground">
 										These are the live app, API, webhook, and docs entrypoints
 										currently exposed from runtime configuration.
-									</CardDescription>
-								</CardHeader>
-								<CardContent className="flex flex-col gap-3">
+									</p>
+								</div>
+								<div className="space-y-6 flex flex-col gap-3">
 									{overview.developer.endpoints.map((endpoint) => (
 										<div
 											className="rounded-xl border border-border/70 p-4"
@@ -957,19 +928,19 @@ export const SettingsAdmin = ({
 											</div>
 										</div>
 									))}
-								</CardContent>
-							</Card>
+								</div>
+							</section>
 
-							<Card className="border-border/70">
-								<CardHeader>
-									<CardTitle>Credential inventory</CardTitle>
-									<CardDescription>
+							<section className="flex flex-col py-8 first:pt-4 border-b border-border last:border-0 w-full mb-6">
+								<div className="mb-6 space-y-1">
+									<h2 className="text-xl font-semibold tracking-tight">Credential inventory</h2>
+									<p className="text-sm text-muted-foreground">
 										Provider secrets (Meta access token, Meta App Secret, verify
 										token) are workspace-managed through the Provider tab.
 										Platform bootstrap credentials use environment variables.
-									</CardDescription>
-								</CardHeader>
-								<CardContent className="grid gap-3 md:grid-cols-2">
+									</p>
+								</div>
+								<div className="space-y-6 flex flex-col grid gap-3 md:grid-cols-2">
 									{overview.developer.credentials.map((credential) => (
 										<div
 											className="rounded-xl border border-border/70 p-4"
@@ -995,19 +966,19 @@ export const SettingsAdmin = ({
 											</p>
 										</div>
 									))}
-								</CardContent>
-							</Card>
+								</div>
+							</section>
 						</div>
 
-						<Card className="border-border/70">
-							<CardHeader>
-								<CardTitle>Integration inventory</CardTitle>
-								<CardDescription>
+						<section className="flex flex-col py-8 first:pt-4 border-b border-border last:border-0 w-full mb-6">
+							<div className="mb-6 space-y-1">
+								<h2 className="text-xl font-semibold tracking-tight">Integration inventory</h2>
+								<p className="text-sm text-muted-foreground">
 									Track connector readiness for provider, CRM, marketing, and
 									support surfaces. This persists at the workspace level.
-								</CardDescription>
-							</CardHeader>
-							<CardContent>
+								</p>
+							</div>
+							<div className="space-y-6 flex flex-col">
 								<form
 									className="flex flex-col gap-5"
 									onSubmit={handleIntegrationsSubmit}
@@ -1176,8 +1147,8 @@ export const SettingsAdmin = ({
 										</div>
 									</div>
 								</form>
-							</CardContent>
-						</Card>
+							</div>
+						</section>
 					</div>
 				</TabsContent>
 
@@ -1186,15 +1157,15 @@ export const SettingsAdmin = ({
 				</TabsContent>
 
 				<TabsContent value="operations">
-					<Card className="border-border/70">
-						<CardHeader>
-							<CardTitle>Runtime event stream</CardTitle>
-							<CardDescription>
+					<section className="flex flex-col py-8 first:pt-4 border-b border-border last:border-0 w-full mb-6">
+						<div className="mb-6 space-y-1">
+							<h2 className="text-xl font-semibold tracking-tight">Runtime event stream</h2>
+							<p className="text-sm text-muted-foreground">
 								Use the dedicated Operations view for near-real-time webhook,
 								outbox, and audit activity.
-							</CardDescription>
-						</CardHeader>
-						<CardContent className="flex items-center justify-between gap-3">
+							</p>
+						</div>
+						<div className="space-y-6 flex flex-col flex items-center justify-between gap-3">
 							<p className="text-sm text-muted-foreground">
 								This surface shows ingress, processing, and dispatch attempts.
 							</p>
@@ -1204,8 +1175,8 @@ export const SettingsAdmin = ({
 									Open Operations
 								</a>
 							</Button>
-						</CardContent>
-					</Card>
+						</div>
+					</section>
 				</TabsContent>
 
 				{canManageAccess ? (
@@ -1219,27 +1190,42 @@ export const SettingsAdmin = ({
 
 				<TabsContent value="rollout">
 					<div className="grid gap-4 lg:grid-cols-2">
-						<SurfaceCard
-							audience="Safety"
-							description="Release posture for staged cutover away from Charles."
-							items={[
-								"Forward-only migration remains the baseline operational stance.",
-								"Runtime-safe feature flags should gate destructive or incomplete surfaces across app, API, and worker.",
-								"Compatibility stability and replayability stay ahead of broad campaign or journey expansion.",
-							]}
-							title="Release discipline"
-						/>
-						<SurfaceCard
-							audience="Delivery"
-							description="What matters most before public contributor and partner expansion."
-							items={[
-								"Durable runtime ownership, auth hardening, and provider truth outrank aesthetic polish.",
-								"Developer-facing information architecture should reduce ambiguity about keys, APIs, and webhook roles.",
-								"Documentation and product UI should tell the same story about how the platform is operated.",
-							]}
-							title="Current priority posture"
-							tone="secondary"
-						/>
+													<fieldset className="flex flex-col py-8 first:pt-4 border-b border-border last:border-0 w-full mb-6">
+								<div className="flex flex-col sm:flex-row sm:items-start gap-4 flex-1">
+									<div className="flex-1 space-y-1">
+										<div className="flex items-center gap-3">
+											<h2 className="text-sm font-medium text-foreground">Release discipline</h2>
+											<Badge variant="outline">Safety</Badge>
+										</div>
+										<p className="text-sm text-muted-foreground">Release posture for staged cutover away from Charles.</p>
+									</div>
+									<div className="flex-1 sm:max-w-xs space-y-1 mt-2 sm:mt-0">
+										<ul className="flex flex-col gap-2 text-sm text-muted-foreground">
+											<li>Forward-only migration remains the baseline operational stance.</li>
+											<li>Runtime-safe feature flags should gate destructive or incomplete surfaces across app, API, and worker.</li>
+											<li>Compatibility stability and replayability stay ahead of broad campaign or journey expansion.</li>
+										</ul>
+									</div>
+								</div>
+							</fieldset>
+													<fieldset className="flex flex-col py-8 first:pt-4 border-b border-border last:border-0 w-full mb-6">
+								<div className="flex flex-col sm:flex-row sm:items-start gap-4 flex-1">
+									<div className="flex-1 space-y-1">
+										<div className="flex items-center gap-3">
+											<h2 className="text-sm font-medium text-foreground">Current priority posture</h2>
+											<Badge variant="secondary">Delivery</Badge>
+										</div>
+										<p className="text-sm text-muted-foreground">What matters most before public contributor and partner expansion.</p>
+									</div>
+									<div className="flex-1 sm:max-w-xs space-y-1 mt-2 sm:mt-0">
+										<ul className="flex flex-col gap-2 text-sm text-muted-foreground">
+											<li>Durable runtime ownership, auth hardening, and provider truth outrank aesthetic polish.</li>
+											<li>Developer-facing information architecture should reduce ambiguity about keys, APIs, and webhook roles.</li>
+											<li>Documentation and product UI should tell the same story about how the platform is operated.</li>
+										</ul>
+									</div>
+								</div>
+							</fieldset>
 					</div>
 				</TabsContent>
 			</Tabs>
