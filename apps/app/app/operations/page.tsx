@@ -5,13 +5,6 @@ import {
 	listWebhookDeliveries,
 } from "@repo/database";
 import { Badge } from "@repo/design-system/components/ui/badge";
-import {
-	Card,
-	CardContent,
-	CardDescription,
-	CardHeader,
-	CardTitle,
-} from "@repo/design-system/components/ui/card";
 import { AppShell } from "@/components/app-shell";
 import {
 	buildNoTrafficDiagnosticsChecklist,
@@ -49,84 +42,60 @@ const OperationsPage = async () => {
 			description="Webhook ingress, replay pressure, queue state, and audit history."
 			title="Operations"
 		>
-			<div className="grid gap-4 md:grid-cols-2 xl:grid-cols-5">
-				<Card>
-					<CardHeader>
-						<CardTitle>Webhook Queue</CardTitle>
-					</CardHeader>
-					<CardContent className="text-3xl font-semibold">
-						{snapshot.webhookQueueDepth}
-					</CardContent>
-				</Card>
-				<Card>
-					<CardHeader>
-						<CardTitle>Pending Jobs</CardTitle>
-					</CardHeader>
-					<CardContent className="text-3xl font-semibold">
-						{snapshot.pendingOutboxJobs}
-					</CardContent>
-				</Card>
-				<Card>
-					<CardHeader>
-						<CardTitle>Failed Jobs</CardTitle>
-					</CardHeader>
-					<CardContent className="text-3xl font-semibold">
-						{snapshot.failedOutboxJobs}
-					</CardContent>
-				</Card>
-				<Card>
-					<CardHeader>
-						<CardTitle>Webhook Failures</CardTitle>
-					</CardHeader>
-					<CardContent className="text-3xl font-semibold">
-						{snapshot.unresolvedWebhookFailures}
-					</CardContent>
-				</Card>
-				<Card>
-					<CardHeader>
-						<CardTitle>Audit Entries 24h</CardTitle>
-					</CardHeader>
-					<CardContent className="text-3xl font-semibold">
-						{snapshot.auditEntriesLast24Hours}
-					</CardContent>
-				</Card>
+			<div className="grid grid-cols-2 md:grid-cols-5 border-b pb-6 mb-6">
+				<div className="flex flex-col border-r px-4 first:pl-0">
+					<span className="text-sm font-medium text-muted-foreground mb-1">Webhook Queue</span>
+					<span className="text-3xl font-semibold">{snapshot.webhookQueueDepth}</span>
+				</div>
+				<div className="flex flex-col border-r px-4">
+					<span className="text-sm font-medium text-muted-foreground mb-1">Pending Jobs</span>
+					<span className="text-3xl font-semibold">{snapshot.pendingOutboxJobs}</span>
+				</div>
+				<div className="flex flex-col md:border-r px-4">
+					<span className="text-sm font-medium text-muted-foreground mb-1">Failed Jobs</span>
+					<span className="text-3xl font-semibold">{snapshot.failedOutboxJobs}</span>
+				</div>
+				<div className="flex flex-col border-r px-4">
+					<span className="text-sm font-medium text-muted-foreground mb-1">Webhook Failures</span>
+					<span className="text-3xl font-semibold">{snapshot.unresolvedWebhookFailures}</span>
+				</div>
+				<div className="flex flex-col px-4">
+					<span className="text-sm font-medium text-muted-foreground mb-1">Audit Entries 24h</span>
+					<span className="text-3xl font-semibold">{snapshot.auditEntriesLast24Hours}</span>
+				</div>
 			</div>
 
-			<Card>
-				<CardHeader>
-					<CardTitle>No traffic diagnostics</CardTitle>
-					<CardDescription>
+			<div className="mb-8">
+				<div className="mb-4">
+					<h2 className="text-lg font-semibold">No traffic diagnostics</h2>
+					<p className="text-sm text-muted-foreground">
 						Actionable checks for inbound webhook visibility issues.
-					</CardDescription>
-				</CardHeader>
-				<CardContent className="space-y-3">
+					</p>
+				</div>
+				<div className="flex flex-col">
 					{diagnosticsChecklist.map((item) => (
-						<div className="rounded-xl border p-4" key={item.id}>
-							<div className="flex items-start justify-between gap-3">
-								<div>
-									<div className="font-medium">{item.label}</div>
-									<div className="text-sm text-muted-foreground">{item.value}</div>
-								</div>
-								<Badge variant={diagnosticsStatusVariant(item.status)}>
-									{item.statusLabel}
-								</Badge>
+						<div className="flex items-start justify-between gap-3 border-b py-4 first:pt-0 last:border-0 last:pb-0" key={item.id}>
+							<div>
+								<div className="font-medium">{item.label}</div>
+								<div className="text-sm text-muted-foreground">{item.value}</div>
+								{item.hint ? (
+									<div className="mt-1 text-xs text-muted-foreground">{item.hint}</div>
+								) : null}
 							</div>
-							{item.hint ? (
-								<div className="mt-2 text-xs text-muted-foreground">{item.hint}</div>
-							) : null}
+							<Badge variant={diagnosticsStatusVariant(item.status)}>
+								{item.statusLabel}
+							</Badge>
 						</div>
 					))}
-				</CardContent>
-			</Card>
+				</div>
+			</div>
 
-			<div className="grid gap-4 xl:grid-cols-3">
-				<Card>
-					<CardHeader>
-						<CardTitle>Recent Webhooks</CardTitle>
-					</CardHeader>
-					<CardContent className="space-y-3">
+			<div className="grid gap-8 xl:grid-cols-3">
+				<div>
+					<h2 className="text-lg font-semibold mb-4">Recent Webhooks</h2>
+					<div className="flex flex-col">
 						{webhookDeliveries.map((delivery) => (
-							<div className="rounded-xl border p-4" key={delivery.id}>
+							<div className="border-b py-4 first:pt-0 last:border-0 last:pb-0" key={delivery.id}>
 								<div className="flex items-start justify-between gap-3">
 									<div>
 										<div className="font-medium">
@@ -154,16 +123,14 @@ const OperationsPage = async () => {
 								</div>
 							</div>
 						))}
-					</CardContent>
-				</Card>
+					</div>
+				</div>
 
-				<Card>
-					<CardHeader>
-						<CardTitle>Outbox Jobs</CardTitle>
-					</CardHeader>
-					<CardContent className="space-y-3">
+				<div>
+					<h2 className="text-lg font-semibold mb-4">Outbox Jobs</h2>
+					<div className="flex flex-col">
 						{outboxJobs.map((job) => (
-							<div className="rounded-xl border p-4" key={job.id}>
+							<div className="border-b py-4 first:pt-0 last:border-0 last:pb-0" key={job.id}>
 								<div className="flex items-start justify-between gap-3">
 									<div>
 										<div className="font-medium">{job.jobType}</div>
@@ -185,16 +152,14 @@ const OperationsPage = async () => {
 								</div>
 							</div>
 						))}
-					</CardContent>
-				</Card>
+					</div>
+				</div>
 
-				<Card>
-					<CardHeader>
-						<CardTitle>Audit Trail</CardTitle>
-					</CardHeader>
-					<CardContent className="space-y-3">
+				<div>
+					<h2 className="text-lg font-semibold mb-4">Audit Trail</h2>
+					<div className="flex flex-col">
 						{auditLogEntries.map((entry) => (
-							<div className="rounded-xl border p-4" key={entry.id}>
+							<div className="border-b py-4 first:pt-0 last:border-0 last:pb-0" key={entry.id}>
 								<div className="flex items-start justify-between gap-3">
 									<div>
 										<div className="font-medium">{entry.action}</div>
@@ -211,8 +176,8 @@ const OperationsPage = async () => {
 								</div>
 							</div>
 						))}
-					</CardContent>
-				</Card>
+					</div>
+				</div>
 			</div>
 		</AppShell>
 	);
