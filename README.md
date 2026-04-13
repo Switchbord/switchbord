@@ -200,7 +200,8 @@ Minimum Meta variables for a real webhook and send loop:
 - `WEBHOOK_SIGNATURE_SECRET` for signed inbound webhook validation
 - `META_WEBHOOK_VERIFY_TOKEN` if you want explicit webhook challenge verification
 - `SUPABASE_DB_URL` if you want the in-product setup flow to store workspace-managed provider secrets in Supabase Vault
-- `WHATSAPP_META_API_VERSION` only if you need to override the default Graph API version (`v23.0`)
+- `WHATSAPP_META_API_VERSION` only if you need to override the default Graph API version (`v23.0` at time of writing)
+  - legacy fallback: `WHATSAPP_PROVIDER_API_VERSION` (deprecated; kept for compatibility)
 
 The optional legacy aliases `NEXT_PUBLIC_SUPABASE_ANON_KEY` and `SUPABASE_SERVICE_ROLE_KEY` are still accepted during the transition, but the repo now treats the publishable key and secret key as the primary inputs.
 

@@ -5,6 +5,7 @@ import {
 	fetchMetaTemplates,
 	parseMetaSendResponse,
 	providerConstraints,
+	resolveProviderApiVersion,
 	validateTemplateSend,
 } from "./index";
 
@@ -85,6 +86,34 @@ describe("providerConstraints", () => {
 	it("keeps the load-bearing api version and pair rate limit visible", () => {
 		expect(providerConstraints.apiVersion).toBe("v23.0");
 		expect(providerConstraints.pairRateLimitSeconds).toBe(6);
+	});
+});
+
+describe("resolveProviderApiVersion", () => {
+	it("prefers WHATSAPP_META_API_VERSION when both variables are present", () => {
+		expect(
+			resolveProviderApiVersion({
+				WHATSAPP_META_API_VERSION: "v24.0",
+				WHATSAPP_PROVIDER_API_VERSION: "v22.0",
+			}),
+		).toBe("v24.0");
+	});
+
+	it("falls back to legacy WHATSAPP_PROVIDER_API_VERSION when primary is absent", () => {
+		expect(
+			resolveProviderApiVersion({
+				WHATSAPP_PROVIDER_API_VERSION: "v22.0",
+			}),
+		).toBe("v22.0");
+	});
+
+	it("ignores blank values and falls back to provider constraints default", () => {
+		expect(
+			resolveProviderApiVersion({
+				WHATSAPP_META_API_VERSION: "   ",
+				WHATSAPP_PROVIDER_API_VERSION: "",
+			}),
+		).toBe(providerConstraints.apiVersion);
 	});
 });
 

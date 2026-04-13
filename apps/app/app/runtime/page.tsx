@@ -43,7 +43,7 @@ const RuntimePage = async () => {
 						<CardTitle>Provider Constraints</CardTitle>
 					</CardHeader>
 					<CardContent className="space-y-2 text-sm text-muted-foreground">
-						<div>API version: {providerConstraints.apiVersion}</div>
+						<div>API version: {runtimeStatus.providerApiVersion}</div>
 						<div>Service window: {providerConstraints.serviceWindowHours}h</div>
 						<div>
 							Pair limit: {providerConstraints.pairRateLimitSeconds}s /

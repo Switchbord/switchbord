@@ -33,6 +33,7 @@ const SettingsPage = async () => {
 			<SettingsAdmin
 				currentRole={currentRole}
 				initialOverview={settingsOverview}
+				runtimeProviderApiVersion={runtimeStatus.providerApiVersion}
 			/>
 		</AppShell>
 	);

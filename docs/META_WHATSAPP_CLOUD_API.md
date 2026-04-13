@@ -1,7 +1,7 @@
 # Meta WhatsApp Cloud API — Complete Reference
 
-> **API Version:** v23.0 (default for this platform, set via `WHATSAPP_META_API_VERSION`)
-> **Base URL:** `https://graph.facebook.com/v23.0`
+> **API Version:** Runtime-configurable (default currently `v23.0`, set via `WHATSAPP_META_API_VERSION`)
+> **Base URL:** `https://graph.facebook.com/{WHATSAPP_META_API_VERSION}`
 > **Last updated:** 2026-04
 
 ---
@@ -1402,15 +1402,19 @@ Always log the `fbtrace_id` — Meta support requires it for incident investigat
 
 ### 16.1 Current Default
 
-This platform is pinned to **v23.0**, set via the environment variable:
+This platform resolves API version from runtime env with this precedence:
+1. `WHATSAPP_META_API_VERSION` (primary)
+2. `WHATSAPP_PROVIDER_API_VERSION` (legacy fallback, deprecated)
+3. default constraint (`v23.0` at time of writing)
 
+Example:
 ```
 WHATSAPP_META_API_VERSION=v23.0
 ```
 
 All API calls use:
 ```
-https://graph.facebook.com/v23.0/{endpoint}
+https://graph.facebook.com/{resolved_api_version}/{endpoint}
 ```
 
 ### 16.2 Version Lifecycle

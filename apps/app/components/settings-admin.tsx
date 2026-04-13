@@ -41,7 +41,6 @@ import type {
 	SettingsOverview,
 	WorkspaceMemberRole,
 } from "@repo/domain";
-import { providerConstraints } from "@repo/whatsapp";
 import {
 	CheckCircle2Icon,
 	CopyIcon,
@@ -140,9 +139,11 @@ const friendlySaveError = (errorCode: string) => {
 export const SettingsAdmin = ({
 	currentRole,
 	initialOverview,
+	runtimeProviderApiVersion,
 }: {
 	currentRole: WorkspaceMemberRole | null;
 	initialOverview: SettingsOverview;
+	runtimeProviderApiVersion: string;
 }) => {
 	const canManageAccess = currentRole === "owner" || currentRole === "admin";
 	const router = useRouter();
@@ -354,7 +355,7 @@ export const SettingsAdmin = ({
 						<div>Phone: {overview.channel.phoneNumberE164}</div>
 						<div>Phone Number ID: {overview.channel.phoneNumberId}</div>
 						<div>WABA ID: {overview.channel.wabaId}</div>
-						<div>Provider API: {providerConstraints.apiVersion}</div>
+						<div>Provider API: {runtimeProviderApiVersion}</div>
 						<div>
 							Status: {overview.channel.isActive ? "active" : "inactive"}
 						</div>
