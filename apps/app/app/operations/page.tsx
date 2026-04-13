@@ -4,16 +4,33 @@ import {
 	listOutboxJobs,
 	listWebhookDeliveries,
 } from "@repo/database";
+import { Badge } from "@repo/design-system/components/ui/badge";
 import {
 	Card,
 	CardContent,
+	CardDescription,
 	CardHeader,
 	CardTitle,
 } from "@repo/design-system/components/ui/card";
 import { AppShell } from "@/components/app-shell";
+import {
+	buildNoTrafficDiagnosticsChecklist,
+	type DiagnosticsChecklistStatus,
+} from "./no-traffic-diagnostics";
 
 const formatDateTime = (value: string | undefined) =>
 	value ? new Date(value).toLocaleString() : "Not available";
+
+const diagnosticsStatusVariant = (status: DiagnosticsChecklistStatus) => {
+	switch (status) {
+		case "good":
+			return "secondary" as const;
+		case "warning":
+			return "outline" as const;
+		case "critical":
+			return "destructive" as const;
+	}
+};
 
 const OperationsPage = async () => {
 	const [snapshot, webhookDeliveries, outboxJobs, auditLogEntries] =
@@ -23,6 +40,9 @@ const OperationsPage = async () => {
 			listOutboxJobs(12),
 			listAuditLogEntries(12),
 		]);
+	const diagnosticsChecklist = buildNoTrafficDiagnosticsChecklist(
+		snapshot.noTrafficDiagnostics,
+	);
 
 	return (
 		<AppShell
@@ -71,6 +91,33 @@ const OperationsPage = async () => {
 					</CardContent>
 				</Card>
 			</div>
+
+			<Card>
+				<CardHeader>
+					<CardTitle>No traffic diagnostics</CardTitle>
+					<CardDescription>
+						Actionable checks for inbound webhook visibility issues.
+					</CardDescription>
+				</CardHeader>
+				<CardContent className="space-y-3">
+					{diagnosticsChecklist.map((item) => (
+						<div className="rounded-xl border p-4" key={item.id}>
+							<div className="flex items-start justify-between gap-3">
+								<div>
+									<div className="font-medium">{item.label}</div>
+									<div className="text-sm text-muted-foreground">{item.value}</div>
+								</div>
+								<Badge variant={diagnosticsStatusVariant(item.status)}>
+									{item.statusLabel}
+								</Badge>
+							</div>
+							{item.hint ? (
+								<div className="mt-2 text-xs text-muted-foreground">{item.hint}</div>
+							) : null}
+						</div>
+					))}
+				</CardContent>
+			</Card>
 
 			<div className="grid gap-4 xl:grid-cols-3">
 				<Card>

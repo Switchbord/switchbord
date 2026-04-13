@@ -371,12 +371,29 @@ export interface AuditLogEntry {
 	readonly summary: string;
 }
 
+export interface NoTrafficDiagnosticsSnapshot {
+	readonly lookbackWindowHours: number;
+	readonly latestWebhookReceivedAt?: string;
+	readonly webhooksReceivedInLookbackWindow: number;
+	readonly validSignaturesInLookbackWindow: number;
+	readonly invalidSignaturesInLookbackWindow: number;
+	readonly workspaceName: string;
+	readonly workspaceSlug: string;
+	readonly channelResolved: boolean;
+	readonly channelId?: string;
+	readonly channelDisplayName?: string;
+	readonly channelPhoneNumberId?: string;
+	readonly channelWabaId?: string;
+	readonly channelIsActive: boolean;
+}
+
 export interface OperationsSnapshot {
 	readonly webhookQueueDepth: number;
 	readonly pendingOutboxJobs: number;
 	readonly failedOutboxJobs: number;
 	readonly unresolvedWebhookFailures: number;
 	readonly auditEntriesLast24Hours: number;
+	readonly noTrafficDiagnostics: NoTrafficDiagnosticsSnapshot;
 }
 
 export type ApiKeyScope = "management" | "data_read" | "data_write" | "webhook";

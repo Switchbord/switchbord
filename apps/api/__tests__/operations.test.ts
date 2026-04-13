@@ -7,14 +7,32 @@ import { POST as receiveWebhook } from "../app/webhooks/whatsapp/route";
 test("operations route returns snapshot and recent operational data", async () => {
 	const response = await getOperations();
 	const payload = (await response.json()) as {
-		snapshot: Record<string, unknown>;
+		snapshot: {
+			webhookQueueDepth: number;
+			noTrafficDiagnostics: {
+				lookbackWindowHours: number;
+				webhooksReceivedInLookbackWindow: number;
+				validSignaturesInLookbackWindow: number;
+				invalidSignaturesInLookbackWindow: number;
+			};
+		};
 		webhookDeliveries: unknown[];
 		outboxJobs: unknown[];
 		auditLogEntries: unknown[];
 	};
 
 	expect(response.status).toBe(200);
-	expect(payload.snapshot).toHaveProperty("webhookQueueDepth");
+	expect(payload.snapshot.webhookQueueDepth).toBeGreaterThanOrEqual(0);
+	expect(payload.snapshot.noTrafficDiagnostics.lookbackWindowHours).toBe(24);
+	expect(
+		payload.snapshot.noTrafficDiagnostics.webhooksReceivedInLookbackWindow,
+	).toBeGreaterThanOrEqual(0);
+	expect(
+		payload.snapshot.noTrafficDiagnostics.validSignaturesInLookbackWindow,
+	).toBeGreaterThanOrEqual(0);
+	expect(
+		payload.snapshot.noTrafficDiagnostics.invalidSignaturesInLookbackWindow,
+	).toBeGreaterThanOrEqual(0);
 	expect(payload.webhookDeliveries.length).toBeGreaterThan(0);
 	expect(payload.outboxJobs.length).toBeGreaterThan(0);
 	expect(payload.auditLogEntries.length).toBeGreaterThan(0);
