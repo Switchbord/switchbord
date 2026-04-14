@@ -71,6 +71,7 @@ import {
 	removeWorkspaceMemberFromSupabase,
 	replayWebhookDeliveryInSupabase,
 	replayWebhookEventInSupabase,
+	resolveCallerWorkspaceFromSupabase,
 	resolveOperatorAccessInSupabase,
 	resolveWorkspaceSecretInSupabase,
 	revokeApiKeyInSupabase,
@@ -365,6 +366,9 @@ export const removeWorkspaceMember = async (input: {
 }): Promise<void> => {
 	await removeWorkspaceMemberFromSupabase(createAdminClient(), input);
 };
+
+export const resolveCallerWorkspace = async (userId: string) =>
+	resolveCallerWorkspaceFromSupabase(createAdminClient(), userId);
 
 export const updateWorkspaceProfile = async (input: {
 	readonly name: string;

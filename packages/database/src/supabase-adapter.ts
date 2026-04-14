@@ -1,4 +1,4 @@
-import { randomUUID, timingSafeEqual } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import type {
 	AuditLogEntry,
 	BillingSettings,
@@ -5750,14 +5750,11 @@ export const validateApiKeyInSupabase = async (
 	admin: SupabaseClient<Database>,
 	fullKey: string,
 ): Promise<ApiKey | null> => {
-	const computedHash = hashApiKey(fullKey);
+	const keyHash = hashApiKey(fullKey);
 
-	// Fetch by key prefix first (using first 16 chars of the key) to avoid
-	// hash enumeration, then do timing-safe comparison of the full hash.
-	const keyPrefix = fullKey.slice(0, 16);
 	const { data, error } = await apiKeysTable(admin)
 		.select("*")
-		.eq("key_prefix", keyPrefix)
+		.eq("key_hash", keyHash)
 		.maybeSingle();
 
 	if (error || !data) {
@@ -5766,22 +5763,12 @@ export const validateApiKeyInSupabase = async (
 
 	const row = data as ApiKeyRow;
 
-	// BORD-163: Timing-safe hash comparison to prevent timing attacks
-	const storedBuf = Buffer.from(row.key_hash, "hex");
-	const computedBuf = Buffer.from(computedHash, "hex");
-	if (
-		storedBuf.length !== computedBuf.length ||
-		!timingSafeEqual(storedBuf, computedBuf)
-	) {
-		return null;
-	}
-
 	// Check if revoked
 	if (row.revoked_at) {
 		return null;
 	}
 
-	// BORD-163: Enforce expiry
+	// Check if expired
 	if (row.expires_at && new Date(row.expires_at) < new Date()) {
 		return null;
 	}
