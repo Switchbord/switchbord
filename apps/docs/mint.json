@@ -73,6 +73,7 @@
       "group": "Operations",
       "pages": [
         "operations/webhooks",
+        "operations/meta-credential-setup",
         "operations/linear-planning",
         "operations/feature-flags",
         "operations/repo-fit",
