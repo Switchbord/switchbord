@@ -4,7 +4,23 @@ All notable repository-level releases are tracked here.
 
 This file stays intentionally short:
 
-## v0.2.0 - 2026-04-13
+## v0.3.0 - 2026-04-14
+
+Major UX and API milestone — inbox dual-sidebar, setup redesign, observability baseline, and public REST API v1.
+
+Highlights:
+
+- feat(api): public REST API v1 — messages, contacts, conversations, templates with API-key auth (BORD-84) (#163)
+- feat(observability): PostHog baseline events (user_authenticated, workspace_created, message_sent) + Better Stack ops guide (BORD-95)
+- feat(docs): generated OpenAPI 3.1.0 spec for all /api/v1/ endpoints + CI drift guard (BORD-98) (#165)
+- feat(ui): inbox dual-sidebar layout (shadcn sidebar-09 pattern) + sidebar mist theme + logo fixes (#173)
+- feat(setup): individual credential saves per field + improved readiness progress bar (BORD-96) (#174)
+- feat(inbox): designed empty states + WhatsApp channel badge + unread dot on conversation rows (BORD-114, BORD-120) (#175)
+- feat(settings): Usage tab — monthly message volume + outbox job breakdown (BORD-119) (#176)
+- chore(deps): production + development dependency bumps, Node 22 CI upgrade (#159, #160, #162)
+- fix(types): supabase-js 2.103 RejectExcessProperties compatibility (#161)
+
+
 
 Automated release notes generated from commit history.
 
