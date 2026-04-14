@@ -2401,6 +2401,157 @@ export const listCampaignsFromSupabase = async (
 	});
 };
 
+export const getCampaignByIdFromSupabase = async (
+	admin: SupabaseClient<Database>,
+	campaignId: string,
+): Promise<Campaign | null> => {
+	const { data, error } = await admin
+		.from("campaigns")
+		.select("*")
+		.eq("id", campaignId)
+		.maybeSingle();
+	if (error) throw new Error(`getCampaignById: ${error.message}`);
+	if (!data) return null;
+
+	const templateName =
+		data.template_id
+			? await (async () => {
+					const { data: tmpl } = await admin
+						.from("templates")
+						.select("name")
+						.eq("id", data.template_id as string)
+						.maybeSingle();
+					return tmpl?.name ?? "Unmapped template";
+				})()
+			: "Unmapped template";
+
+	const recipientsResult = await admin
+		.from("campaign_recipients")
+		.select("status")
+		.eq("campaign_id", campaignId);
+	const recipients = recipientsResult.data ?? [];
+	let sentCount = 0;
+	let deliveredCount = 0;
+	let failedCount = 0;
+	for (const r of recipients) {
+		if (
+			r.status === "accepted" ||
+			r.status === "sent" ||
+			r.status === "delivered" ||
+			r.status === "read"
+		) {
+			sentCount += 1;
+		}
+		if (r.status === "delivered" || r.status === "read") {
+			deliveredCount += 1;
+		}
+		if (r.status === "failed") {
+			failedCount += 1;
+		}
+	}
+
+	return {
+		id: data.id,
+		name: data.name,
+		audience: data.audience,
+		status: mapCampaignStatus(data.status),
+		sendStartAt: data.send_start_at ?? undefined,
+		messageTemplate: templateName,
+		sentCount,
+		deliveredCount,
+		failedCount,
+	};
+};
+
+export const createCampaignInSupabase = async (
+	admin: SupabaseClient<Database>,
+	input: {
+		readonly workspaceId: string;
+		readonly channelId: string;
+		readonly name: string;
+		readonly templateId?: string | null;
+		readonly audience?: string;
+		readonly sendStartAt?: string | null;
+		readonly metadata?: Record<string, unknown>;
+	},
+): Promise<Campaign> => {
+	const insert: TablesInsert<"campaigns"> = {
+		workspace_id: input.workspaceId,
+		channel_id: input.channelId,
+		name: input.name,
+		template_id: input.templateId ?? null,
+		audience: input.audience ?? "all",
+		status: "draft",
+		send_start_at: input.sendStartAt ?? null,
+		metadata: (input.metadata ?? {}) as Json,
+	};
+	const { data, error } = await admin
+		.from("campaigns")
+		.insert(insert)
+		.select("*")
+		.single();
+	if (error) throw new Error(`createCampaign: ${error.message}`);
+	return {
+		id: data.id,
+		name: data.name,
+		audience: data.audience,
+		status: mapCampaignStatus(data.status),
+		sendStartAt: data.send_start_at ?? undefined,
+		messageTemplate: "Unmapped template",
+		sentCount: 0,
+		deliveredCount: 0,
+		failedCount: 0,
+	};
+};
+
+export const launchCampaignInSupabase = async (
+	admin: SupabaseClient<Database>,
+	campaignId: string,
+): Promise<Campaign> => {
+	const { data, error } = await admin
+		.from("campaigns")
+		.update({ status: "running" })
+		.eq("id", campaignId)
+		.select("*")
+		.single();
+	if (error) throw new Error(`launchCampaign: ${error.message}`);
+	return {
+		id: data.id,
+		name: data.name,
+		audience: data.audience,
+		status: mapCampaignStatus(data.status),
+		sendStartAt: data.send_start_at ?? undefined,
+		messageTemplate: "Unmapped template",
+		sentCount: 0,
+		deliveredCount: 0,
+		failedCount: 0,
+	};
+};
+
+export const pauseCampaignInSupabase = async (
+	admin: SupabaseClient<Database>,
+	campaignId: string,
+): Promise<Campaign> => {
+	const { data, error } = await admin
+		.from("campaigns")
+		.update({ status: "paused" })
+		.eq("id", campaignId)
+		.select("*")
+		.single();
+	if (error) throw new Error(`pauseCampaign: ${error.message}`);
+	return {
+		id: data.id,
+		name: data.name,
+		audience: data.audience,
+		status: mapCampaignStatus(data.status),
+		sendStartAt: data.send_start_at ?? undefined,
+		messageTemplate: "Unmapped template",
+		sentCount: 0,
+		deliveredCount: 0,
+		failedCount: 0,
+	};
+};
+
 export const listJourneysFromSupabase = async (
 	admin: SupabaseClient<Database>,
 ): Promise<Journey[]> => {
@@ -4540,6 +4691,21 @@ export const executeOutboxJobInSupabase = async (
 		return {
 			jobType: job.job_type,
 			summary: `template sync: added=${syncResult.added} updated=${syncResult.updated} unchanged=${syncResult.unchanged} total=${syncResult.total}`,
+		};
+	}
+
+	if (job.job_type === "campaign.dispatch") {
+		const campaignId =
+			typeof payload?.campaignId === "string" ? payload.campaignId : null;
+		if (!campaignId)
+			throw new Error(`campaign.dispatch job ${jobId} missing campaignId`);
+		// Stub: acknowledge the job and log. Full dispatch engine is a future task.
+		console.info(
+			`[executeOutboxJob] campaign dispatch stub: job=${jobId} campaignId=${campaignId}`,
+		);
+		return {
+			jobType: job.job_type,
+			summary: `campaign dispatch acknowledged for campaign ${campaignId}`,
 		};
 	}
 

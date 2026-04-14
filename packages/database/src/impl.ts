@@ -31,11 +31,13 @@ import {
 	claimNextOutboxJobFromSupabase,
 	completeOutboxJobInSupabase,
 	createApiKeyInSupabase,
+	createCampaignInSupabase,
 	createWorkspaceInSupabase,
 	createWorkspaceInviteInSupabase,
 	deleteApiKeyFromSupabase,
 	executeOutboxJobInSupabase,
 	failOutboxJobInSupabase,
+	getCampaignByIdFromSupabase,
 	getConversationByIdFromSupabase,
 	getInboxSummaryFromSupabase,
 	getOperationsSnapshotFromSupabase,
@@ -47,6 +49,7 @@ import {
 	getWorkspaceAccessSettingsFromSupabase,
 	getWorkspaceContextFromSupabase,
 	ingestMetaWebhookInSupabase,
+	launchCampaignInSupabase,
 	listApiKeysFromSupabase,
 	listAuditLogsFromSupabase,
 	listCampaignsFromSupabase,
@@ -57,6 +60,7 @@ import {
 	listTemplatesFromSupabase,
 	listWebhookDeliveriesFromSupabase,
 	listWebhookRejectionsFromSupabase,
+	pauseCampaignInSupabase,
 	queueOutboxJobInSupabase,
 	recordWebhookDeliveryInSupabase,
 	recordWebhookEventInSupabase,
@@ -147,7 +151,12 @@ export const listTemplates = async (
 export const listCampaigns = async (): Promise<Campaign[]> =>
 	listCampaignsFromSupabase(createAdminClient());
 
-export const createCampaign = async (_input: {
+export const getCampaignById = async (
+	campaignId: string,
+): Promise<Campaign | null> =>
+	getCampaignByIdFromSupabase(createAdminClient(), campaignId);
+
+export const createCampaign = async (input: {
 	readonly workspaceId?: string;
 	readonly channelId?: string;
 	readonly name: string;
@@ -156,20 +165,53 @@ export const createCampaign = async (_input: {
 	readonly sendStartAt?: string | null;
 	readonly metadata?: Record<string, unknown>;
 }): Promise<Campaign> => {
-	// TODO: implement createCampaign in supabase-adapter
-	throw new Error("createCampaign not yet implemented in Supabase adapter");
+	const admin = createAdminClient();
+	// Resolve workspaceId + channelId via the same helper used by other functions
+	const workspace = await admin
+		.from("workspaces")
+		.select("id")
+		.order("created_at", { ascending: true })
+		.limit(1)
+		.single();
+	if (workspace.error)
+		throw new Error(`createCampaign: resolve workspace: ${workspace.error.message}`);
+	const workspaceId = input.workspaceId ?? workspace.data.id;
+
+	let channelId = input.channelId;
+	if (!channelId) {
+		const channel = await admin
+			.from("channels")
+			.select("id")
+			.eq("workspace_id", workspaceId)
+			.order("created_at", { ascending: true })
+			.limit(1)
+			.maybeSingle();
+		if (channel.error)
+			throw new Error(`createCampaign: resolve channel: ${channel.error.message}`);
+		if (!channel.data)
+			throw new Error(`createCampaign: no channel found for workspace ${workspaceId}`);
+		channelId = channel.data.id;
+	}
+
+	return createCampaignInSupabase(admin, {
+		workspaceId,
+		channelId,
+		name: input.name,
+		templateId: input.templateId,
+		audience: input.audience,
+		sendStartAt: input.sendStartAt,
+		metadata: input.metadata,
+	});
 };
 
 export const launchCampaign = async (
-	_campaignId: string,
+	campaignId: string,
 ): Promise<Campaign> => {
-	// TODO: implement launchCampaign in supabase-adapter
-	throw new Error("launchCampaign not yet implemented in Supabase adapter");
+	return launchCampaignInSupabase(createAdminClient(), campaignId);
 };
 
-export const pauseCampaign = async (_campaignId: string): Promise<Campaign> => {
-	// TODO: implement pauseCampaign in supabase-adapter
-	throw new Error("pauseCampaign not yet implemented in Supabase adapter");
+export const pauseCampaign = async (campaignId: string): Promise<Campaign> => {
+	return pauseCampaignInSupabase(createAdminClient(), campaignId);
 };
 
 export const syncTemplatesFromMeta = async (
