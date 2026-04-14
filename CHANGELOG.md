@@ -4,6 +4,21 @@ All notable repository-level releases are tracked here.
 
 This file stays intentionally short:
 
+## v0.5.0 - 2026-04-14
+
+Rich media, interactive messages, click-to-chat, campaign dispatch engine, and Margaret agent executor.
+
+Highlights:
+
+- feat(media): rich media sends — image/video/document/audio outbound messages via Meta WhatsApp API (BORD-86)
+- feat(interactive): outbound button/list messages via Meta WhatsApp API (BORD-87)
+- feat(utilities): click-to-chat link generator page (BORD-88)
+- feat(broadcasts): implement campaign dispatch fan-out engine — worker fans out messages to campaign recipients
+- feat(margaret): agent executor runtime — execute AI agents with tool calling, thread persistence, execution history (BORD-140..143)
+- feat(ui): sidebar-09 collapsible groups, settings sub-nav, breadcrumbs
+- test(api): harden compatibility endpoint tests with negative/edge cases (BORD-18)
+- docs: remove remaining control-plane and WHATSAPP_PLATFORM_DATA_MODE references
+
 ## v0.4.0 - 2026-04-14
 
 Supabase migrations shipped, broadcast engine foundation, and doc hygiene sprint.
