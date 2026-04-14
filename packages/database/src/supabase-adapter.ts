@@ -1,4 +1,4 @@
-import { randomUUID, timingSafeEqual } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import type {
 	AuditLogEntry,
 	BillingSettings,
@@ -929,11 +929,7 @@ export async function resolveCallerWorkspaceFromSupabase(
 	if (error) throw new Error(`Workspace resolution failed: ${error.message}`);
 	if (!data) throw new Error("no_workspace_access");
 
-	const ws = data.workspaces as unknown as {
-		id: string;
-		slug: string;
-		name: string;
-	};
+	const ws = data.workspaces as unknown as { id: string; slug: string; name: string };
 	return { id: ws.id, slug: ws.slug, name: ws.name };
 }
 
@@ -1602,15 +1598,14 @@ export const getSettingsOverviewFromSupabase = async (
 ): Promise<SettingsOverview> => {
 	const workspace = workspaceId
 		? await admin
-				.from("workspaces")
-				.select("id, slug, name, locale, timezone, metadata")
-				.eq("id", workspaceId)
-				.single()
-				.then((r) => {
-					if (r.error)
-						throw new Error(`read workspace by id: ${r.error.message}`);
-					return r.data!;
-				})
+			.from("workspaces")
+			.select("id, slug, name, locale, timezone, metadata")
+			.eq("id", workspaceId)
+			.single()
+			.then((r) => {
+				if (r.error) throw new Error(`read workspace by id: ${r.error.message}`);
+				return r.data!;
+			})
 		: await readSingleWorkspace(admin);
 	const workspaceContext: WorkspaceContext = {
 		id: workspace.id,
@@ -1700,15 +1695,14 @@ export const updateWorkspaceProfileInSupabase = async (
 ): Promise<SettingsOverview> => {
 	const workspace = input.workspaceId
 		? await admin
-				.from("workspaces")
-				.select("id, slug, name, locale, timezone, metadata")
-				.eq("id", input.workspaceId)
-				.single()
-				.then((r) => {
-					if (r.error)
-						throw new Error(`read workspace by id: ${r.error.message}`);
-					return r.data!;
-				})
+			.from("workspaces")
+			.select("id, slug, name, locale, timezone, metadata")
+			.eq("id", input.workspaceId)
+			.single()
+			.then((r) => {
+				if (r.error) throw new Error(`read workspace by id: ${r.error.message}`);
+				return r.data!;
+			})
 		: await readSingleWorkspace(admin);
 	const normalizedSlug = input.slug.trim().toLowerCase();
 	const currentSlug = workspace.slug.trim().toLowerCase();
@@ -1760,15 +1754,14 @@ export const updateChannelSettingsInSupabase = async (
 ): Promise<SettingsOverview> => {
 	const workspace = input.workspaceId
 		? await admin
-				.from("workspaces")
-				.select("id, slug, name, locale, timezone, metadata")
-				.eq("id", input.workspaceId)
-				.single()
-				.then((r) => {
-					if (r.error)
-						throw new Error(`read workspace by id: ${r.error.message}`);
-					return r.data!;
-				})
+			.from("workspaces")
+			.select("id, slug, name, locale, timezone, metadata")
+			.eq("id", input.workspaceId)
+			.single()
+			.then((r) => {
+				if (r.error) throw new Error(`read workspace by id: ${r.error.message}`);
+				return r.data!;
+			})
 		: await readSingleWorkspace(admin);
 	const { workspaceId, channelId } = await resolveWorkspaceContext(admin, {
 		workspaceId: workspace.id,
@@ -1831,15 +1824,14 @@ export const updateCustomerDataSettingsInSupabase = async (
 ): Promise<SettingsOverview> => {
 	const workspace = input.workspaceId
 		? await admin
-				.from("workspaces")
-				.select("id, slug, name, locale, timezone, metadata")
-				.eq("id", input.workspaceId)
-				.single()
-				.then((r) => {
-					if (r.error)
-						throw new Error(`read workspace by id: ${r.error.message}`);
-					return r.data!;
-				})
+			.from("workspaces")
+			.select("id, slug, name, locale, timezone, metadata")
+			.eq("id", input.workspaceId)
+			.single()
+			.then((r) => {
+				if (r.error) throw new Error(`read workspace by id: ${r.error.message}`);
+				return r.data!;
+			})
 		: await readSingleWorkspace(admin);
 	const update = await admin
 		.from("workspaces")
@@ -1863,15 +1855,14 @@ export const updateBillingSettingsInSupabase = async (
 ): Promise<SettingsOverview> => {
 	const workspace = input.workspaceId
 		? await admin
-				.from("workspaces")
-				.select("id, slug, name, locale, timezone, metadata")
-				.eq("id", input.workspaceId)
-				.single()
-				.then((r) => {
-					if (r.error)
-						throw new Error(`read workspace by id: ${r.error.message}`);
-					return r.data!;
-				})
+			.from("workspaces")
+			.select("id, slug, name, locale, timezone, metadata")
+			.eq("id", input.workspaceId)
+			.single()
+			.then((r) => {
+				if (r.error) throw new Error(`read workspace by id: ${r.error.message}`);
+				return r.data!;
+			})
 		: await readSingleWorkspace(admin);
 	const update = await admin
 		.from("workspaces")
@@ -1896,15 +1887,14 @@ export const updateDeveloperIntegrationsInSupabase = async (
 ): Promise<SettingsOverview> => {
 	const workspace = workspaceId
 		? await admin
-				.from("workspaces")
-				.select("id, slug, name, locale, timezone, metadata")
-				.eq("id", workspaceId)
-				.single()
-				.then((r) => {
-					if (r.error)
-						throw new Error(`read workspace by id: ${r.error.message}`);
-					return r.data!;
-				})
+			.from("workspaces")
+			.select("id, slug, name, locale, timezone, metadata")
+			.eq("id", workspaceId)
+			.single()
+			.then((r) => {
+				if (r.error) throw new Error(`read workspace by id: ${r.error.message}`);
+				return r.data!;
+			})
 		: await readSingleWorkspace(admin);
 	const update = await admin
 		.from("workspaces")
@@ -5744,14 +5734,11 @@ export const validateApiKeyInSupabase = async (
 	admin: SupabaseClient<Database>,
 	fullKey: string,
 ): Promise<ApiKey | null> => {
-	const computedHash = hashApiKey(fullKey);
+	const keyHash = hashApiKey(fullKey);
 
-	// Fetch by key prefix first (using first 16 chars of the key) to avoid
-	// hash enumeration, then do timing-safe comparison of the full hash.
-	const keyPrefix = fullKey.slice(0, 16);
 	const { data, error } = await apiKeysTable(admin)
 		.select("*")
-		.eq("key_prefix", keyPrefix)
+		.eq("key_hash", keyHash)
 		.maybeSingle();
 
 	if (error || !data) {
@@ -5760,22 +5747,12 @@ export const validateApiKeyInSupabase = async (
 
 	const row = data as ApiKeyRow;
 
-	// BORD-163: Timing-safe hash comparison to prevent timing attacks
-	const storedBuf = Buffer.from(row.key_hash, "hex");
-	const computedBuf = Buffer.from(computedHash, "hex");
-	if (
-		storedBuf.length !== computedBuf.length ||
-		!timingSafeEqual(storedBuf, computedBuf)
-	) {
-		return null;
-	}
-
 	// Check if revoked
 	if (row.revoked_at) {
 		return null;
 	}
 
-	// BORD-163: Enforce expiry
+	// Check if expired
 	if (row.expires_at && new Date(row.expires_at) < new Date()) {
 		return null;
 	}
