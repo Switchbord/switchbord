@@ -45,7 +45,7 @@ Preferred split:
 
 - one worktree for `apps/app` UI and directly supporting shared UI
 - one worktree for `apps/api` ingress or API contracts
-- one worktree for `apps/worker` or `apps/control-plane`
+- one worktree for `apps/worker`
 - one worktree for `supabase/` schema or durable data work
 - one worktree for docs, process, or skills only
 

@@ -19,7 +19,7 @@ Current differences:
 
 - the active `0.0.1` workspace boundary is intentionally narrower than the dormant scaffold surface
 - Supabase is the primary data and auth boundary, not the template's default database/auth stack
-- Railway is the intended long-running runtime target for `apps/api`, `apps/control-plane`, and `apps/worker`
+- Railway is the intended long-running runtime target for `apps/worker`
 - Vercel remains the intended frontend/docs deploy target
 - feature flags are evolving toward a Supabase-backed operational model rather than a purely app-centric experimentation model
 - the repo is compatibility-sensitive because it is replacing Charles in a live stack

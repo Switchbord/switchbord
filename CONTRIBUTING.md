@@ -42,10 +42,9 @@ pnpm typecheck
 pnpm test
 ```
 
-If you are working on queue, webhook, or provider-runtime behavior, also configure:
+If you are working on queue or worker behavior, also configure:
 
 - `apps/worker/.env.example`
-- `apps/control-plane/.env.example`
 
 ## Verification contract
 
@@ -80,7 +79,7 @@ Current alpha hosting assumptions:
 - `apps/worker`: Railway
 - Postgres/Auth/Realtime/Storage: Supabase
 
-There is still an open architecture decision around the long-term canonical ingress/runtime owner versus `apps/control-plane`. Do not expand that boundary casually in drive-by PRs.
+`apps/api` is the canonical ingress owner. `apps/control-plane` was removed (2026-04-09).
 
 ## Security
 
