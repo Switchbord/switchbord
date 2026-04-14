@@ -120,9 +120,7 @@ export const PATCH = async (request: Request, context: RouteContext) => {
 			);
 		}
 
-		// Queue dispatch outbox job
-		const { queueOutboxJobInSupabase } = await import("@repo/database");
-		// queueOutboxJobInSupabase is not exported from impl; use the admin client directly
+		// Queue dispatch outbox job directly
 		await admin.from("outbox_jobs").insert({
 			workspace_id: message.workspace_id,
 			job_type: "message.dispatch",

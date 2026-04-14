@@ -5,6 +5,7 @@
  */
 import type { LanguageModelV3 } from "@ai-sdk/provider";
 import { generateText, stepCountIs } from "ai";
+import type { ToolSet } from "ai";
 import type { z } from "zod";
 import { buildCustomerResponseAgentPrompt } from "../prompts";
 import { ASSISTANT_TOOLS } from "../tools";
@@ -57,8 +58,8 @@ export type AgentToolCall = {
  * Resolves agent tool definitions to Vercel AI SDK tool objects.
  * Currently maps built-in tools; webhook/MCP tools are future work.
  */
-function assembleTools(agentTools: AgentToolDef[]): Record<string, unknown> {
-	const tools: Record<string, unknown> = {};
+function assembleTools(agentTools: AgentToolDef[]): ToolSet {
+	const tools: ToolSet = {};
 
 	for (const toolDef of agentTools) {
 		if (toolDef.type === "function" && toolDef.handler) {
@@ -158,7 +159,7 @@ export async function executeAgent(
 			messages,
 			tools,
 			temperature: context.agent.temperature,
-			maxTokens: context.agent.maxTokens,
+			maxOutputTokens: context.agent.maxTokens,
 			stopWhen: stepCountIs(5), // Safety: max 5 steps
 			onStepFinish: ({ toolCalls: tc, toolResults }) => {
 				for (let i = 0; i < tc.length; i++) {

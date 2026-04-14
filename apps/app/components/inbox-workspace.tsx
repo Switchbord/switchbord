@@ -423,42 +423,44 @@ export const InboxWorkspace = ({
 
 const approveDraft = useCallback(
 	async (messageId: string) => {
-		if (!selectedConversationId) return;
+		const cid = selectedConversationIdRef.current;
+		if (!cid) return;
 		try {
 			const res = await fetch(
-				`/api/inbox/conversations/${selectedConversationId}/messages/${messageId}`,
+				`/api/inbox/conversations/${cid}/messages/${messageId}`,
 				{ method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "approve" }) },
 			);
 			if (!res.ok) throw new Error("Approve failed");
 			setIsRefreshingConversation(true);
-			await refreshConversations();
+			await refreshConversations([cid]);
 		} catch (err) {
 			console.error("Draft approve error:", err);
 		} finally {
 			setIsRefreshingConversation(false);
 		}
 	},
-	[selectedConversationId, refreshConversations],
+	[refreshConversations],
 );
 
 const dismissDraft = useCallback(
 	async (messageId: string) => {
-		if (!selectedConversationId) return;
+		const cid = selectedConversationIdRef.current;
+		if (!cid) return;
 		try {
 			const res = await fetch(
-				`/api/inbox/conversations/${selectedConversationId}/messages/${messageId}`,
+				`/api/inbox/conversations/${cid}/messages/${messageId}`,
 				{ method: "DELETE" },
 			);
 			if (!res.ok) throw new Error("Dismiss failed");
 			setIsRefreshingConversation(true);
-			await refreshConversations();
+			await refreshConversations([cid]);
 		} catch (err) {
 			console.error("Draft dismiss error:", err);
 		} finally {
 			setIsRefreshingConversation(false);
 		}
 	},
-	[selectedConversationId, refreshConversations],
+	[refreshConversations],
 );
 
 const editDraft = useCallback(

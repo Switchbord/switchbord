@@ -4940,58 +4940,58 @@ export const executeOutboxJobInSupabase = async (
 			conversationId,
 			messages: conversationMessages,
 			apiKey,
-			tracking: {
-				onStart: async (executionId: string) => {
-					try {
-						await admin.from("ai_agent_executions").insert({
-							id: executionId,
-							workspace_id: conversation.workspace_id,
-							agent_id: agentIdStr,
-							conversation_id: conversationId,
-							trigger_type: "inbound_message",
-							status: "running",
-						});
-					} catch {
-						// Non-critical — tracking insert failure should not block execution
-					}
-				},
-				onComplete: async (executionId, agentResult) => {
-					try {
-						await admin
-							.from("ai_agent_executions")
-							.update({
-								status: "completed",
-								input_tokens: agentResult.usage.promptTokens,
-								output_tokens: agentResult.usage.completionTokens,
-								tool_calls: agentResult.toolCalls.map((tc) => ({
-									name: tc.name,
-									args: tc.args,
-									result: tc.result,
-									duration_ms: tc.durationMs,
-								})),
-								result: agentResult.text,
-								duration_ms: agentResult.durationMs,
-							})
-							.eq("id", executionId);
-					} catch {
-						// Non-critical
-					}
-				},
-				onFailure: async (executionId, error, durationMs) => {
-					try {
-						await admin
-							.from("ai_agent_executions")
-							.update({
-								status: "failed",
-								error,
-								duration_ms: durationMs,
-							})
-							.eq("id", executionId);
-					} catch {
-						// Non-critical
-					}
-				},
+		tracking: {
+			onStart: async (executionId: string) => {
+				try {
+					await (admin as any).from("ai_agent_executions").insert({
+						id: executionId,
+						workspace_id: conversation.workspace_id,
+						agent_id: agentIdStr,
+						conversation_id: conversationId,
+						trigger_type: "inbound_message",
+						status: "running",
+					});
+				} catch {
+					// Non-critical — tracking insert failure should not block execution
+				}
 			},
+			onComplete: async (executionId, agentResult) => {
+				try {
+					await (admin as any)
+						.from("ai_agent_executions")
+						.update({
+							status: "completed",
+							input_tokens: agentResult.usage.promptTokens,
+							output_tokens: agentResult.usage.completionTokens,
+							tool_calls: agentResult.toolCalls.map((tc) => ({
+								name: tc.name,
+								args: tc.args,
+								result: tc.result,
+								duration_ms: tc.durationMs,
+							})),
+							result: agentResult.text,
+							duration_ms: agentResult.durationMs,
+						})
+						.eq("id", executionId);
+				} catch {
+					// Non-critical
+				}
+			},
+			onFailure: async (executionId, error, durationMs) => {
+				try {
+					await (admin as any)
+						.from("ai_agent_executions")
+						.update({
+							status: "failed",
+							error,
+							duration_ms: durationMs,
+						})
+						.eq("id", executionId);
+				} catch {
+					// Non-critical
+				}
+			},
+		},
 		});
 
 		// Determine message status based on send_mode
