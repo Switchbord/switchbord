@@ -929,7 +929,11 @@ export async function resolveCallerWorkspaceFromSupabase(
 	if (error) throw new Error(`Workspace resolution failed: ${error.message}`);
 	if (!data) throw new Error("no_workspace_access");
 
-	const ws = data.workspaces as unknown as { id: string; slug: string; name: string };
+	const ws = data.workspaces as unknown as {
+		id: string;
+		slug: string;
+		name: string;
+	};
 	return { id: ws.id, slug: ws.slug, name: ws.name };
 }
 
@@ -1598,14 +1602,15 @@ export const getSettingsOverviewFromSupabase = async (
 ): Promise<SettingsOverview> => {
 	const workspace = workspaceId
 		? await admin
-			.from("workspaces")
-			.select("id, slug, name, locale, timezone, metadata")
-			.eq("id", workspaceId)
-			.single()
-			.then((r) => {
-				if (r.error) throw new Error(`read workspace by id: ${r.error.message}`);
-				return r.data!;
-			})
+				.from("workspaces")
+				.select("id, slug, name, locale, timezone, metadata")
+				.eq("id", workspaceId)
+				.single()
+				.then((r) => {
+					if (r.error)
+						throw new Error(`read workspace by id: ${r.error.message}`);
+					return r.data!;
+				})
 		: await readSingleWorkspace(admin);
 	const workspaceContext: WorkspaceContext = {
 		id: workspace.id,
@@ -1695,14 +1700,15 @@ export const updateWorkspaceProfileInSupabase = async (
 ): Promise<SettingsOverview> => {
 	const workspace = input.workspaceId
 		? await admin
-			.from("workspaces")
-			.select("id, slug, name, locale, timezone, metadata")
-			.eq("id", input.workspaceId)
-			.single()
-			.then((r) => {
-				if (r.error) throw new Error(`read workspace by id: ${r.error.message}`);
-				return r.data!;
-			})
+				.from("workspaces")
+				.select("id, slug, name, locale, timezone, metadata")
+				.eq("id", input.workspaceId)
+				.single()
+				.then((r) => {
+					if (r.error)
+						throw new Error(`read workspace by id: ${r.error.message}`);
+					return r.data!;
+				})
 		: await readSingleWorkspace(admin);
 	const normalizedSlug = input.slug.trim().toLowerCase();
 	const currentSlug = workspace.slug.trim().toLowerCase();
@@ -1754,14 +1760,15 @@ export const updateChannelSettingsInSupabase = async (
 ): Promise<SettingsOverview> => {
 	const workspace = input.workspaceId
 		? await admin
-			.from("workspaces")
-			.select("id, slug, name, locale, timezone, metadata")
-			.eq("id", input.workspaceId)
-			.single()
-			.then((r) => {
-				if (r.error) throw new Error(`read workspace by id: ${r.error.message}`);
-				return r.data!;
-			})
+				.from("workspaces")
+				.select("id, slug, name, locale, timezone, metadata")
+				.eq("id", input.workspaceId)
+				.single()
+				.then((r) => {
+					if (r.error)
+						throw new Error(`read workspace by id: ${r.error.message}`);
+					return r.data!;
+				})
 		: await readSingleWorkspace(admin);
 	const { workspaceId, channelId } = await resolveWorkspaceContext(admin, {
 		workspaceId: workspace.id,
@@ -1824,14 +1831,15 @@ export const updateCustomerDataSettingsInSupabase = async (
 ): Promise<SettingsOverview> => {
 	const workspace = input.workspaceId
 		? await admin
-			.from("workspaces")
-			.select("id, slug, name, locale, timezone, metadata")
-			.eq("id", input.workspaceId)
-			.single()
-			.then((r) => {
-				if (r.error) throw new Error(`read workspace by id: ${r.error.message}`);
-				return r.data!;
-			})
+				.from("workspaces")
+				.select("id, slug, name, locale, timezone, metadata")
+				.eq("id", input.workspaceId)
+				.single()
+				.then((r) => {
+					if (r.error)
+						throw new Error(`read workspace by id: ${r.error.message}`);
+					return r.data!;
+				})
 		: await readSingleWorkspace(admin);
 	const update = await admin
 		.from("workspaces")
@@ -1855,14 +1863,15 @@ export const updateBillingSettingsInSupabase = async (
 ): Promise<SettingsOverview> => {
 	const workspace = input.workspaceId
 		? await admin
-			.from("workspaces")
-			.select("id, slug, name, locale, timezone, metadata")
-			.eq("id", input.workspaceId)
-			.single()
-			.then((r) => {
-				if (r.error) throw new Error(`read workspace by id: ${r.error.message}`);
-				return r.data!;
-			})
+				.from("workspaces")
+				.select("id, slug, name, locale, timezone, metadata")
+				.eq("id", input.workspaceId)
+				.single()
+				.then((r) => {
+					if (r.error)
+						throw new Error(`read workspace by id: ${r.error.message}`);
+					return r.data!;
+				})
 		: await readSingleWorkspace(admin);
 	const update = await admin
 		.from("workspaces")
@@ -1887,14 +1896,15 @@ export const updateDeveloperIntegrationsInSupabase = async (
 ): Promise<SettingsOverview> => {
 	const workspace = workspaceId
 		? await admin
-			.from("workspaces")
-			.select("id, slug, name, locale, timezone, metadata")
-			.eq("id", workspaceId)
-			.single()
-			.then((r) => {
-				if (r.error) throw new Error(`read workspace by id: ${r.error.message}`);
-				return r.data!;
-			})
+				.from("workspaces")
+				.select("id, slug, name, locale, timezone, metadata")
+				.eq("id", workspaceId)
+				.single()
+				.then((r) => {
+					if (r.error)
+						throw new Error(`read workspace by id: ${r.error.message}`);
+					return r.data!;
+				})
 		: await readSingleWorkspace(admin);
 	const update = await admin
 		.from("workspaces")

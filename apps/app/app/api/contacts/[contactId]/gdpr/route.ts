@@ -47,8 +47,7 @@ export const GET = async (
 
 		return NextResponse.json(
 			{
-				error:
-					error instanceof Error ? error.message : "gdpr_export_failed",
+				error: error instanceof Error ? error.message : "gdpr_export_failed",
 			},
 			{ status: 500 },
 		);
@@ -94,8 +93,7 @@ export const DELETE = async (
 
 		return NextResponse.json(
 			{
-				error:
-					error instanceof Error ? error.message : "gdpr_erasure_failed",
+				error: error instanceof Error ? error.message : "gdpr_erasure_failed",
 			},
 			{ status: 500 },
 		);
