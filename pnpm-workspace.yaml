@@ -15,4 +15,5 @@ packages:
   - "packages/observability"
   - "packages/security"
   - "packages/typescript-config"
+  - "packages/ai"
   - "packages/whatsapp"

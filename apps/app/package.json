@@ -11,6 +11,9 @@
 		"typecheck": "tsc --noEmit --emitDeclarationOnly false"
 	},
 	"dependencies": {
+		"@ai-sdk/react": "^3.0.0",
+		"ai": "^6.0.0",
+		"@repo/ai": "workspace:*",
 		"@repo/analytics": "workspace:*",
 		"@repo/auth": "workspace:*",
 		"@repo/database": "workspace:*",

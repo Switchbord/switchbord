@@ -7,7 +7,9 @@
 		"typecheck": "tsc --noEmit --emitDeclarationOnly false"
 	},
 	"dependencies": {
-		"@ai-sdk/openai": "^3.0.41",
+		"@ai-sdk/anthropic": "^3.0.0",
+		"@ai-sdk/openai": "^3.0.0",
+		"@ai-sdk/provider": "^3.0.0",
 		"@t3-oss/env-nextjs": "^0.13.10",
 		"ai": "^6.0.116",
 		"react": "19.2.4",

@@ -23,7 +23,7 @@ import type { RuntimeStatus, WorkspaceContext } from "@repo/domain";
 import type { Route } from "next";
 import { redirect } from "next/navigation";
 import type { ReactNode } from "react";
-import { OperatorSidebar } from "./operator-sidebar";
+import { MargaretProvider } from "./margaret-provider";
 
 const formatEnvironmentLabel = (environment: RuntimeStatus["environment"]) => {
 	switch (environment) {
@@ -101,62 +101,63 @@ export const AppShell = async ({
 
 	return (
 		<SidebarProvider defaultOpen>
-			<OperatorSidebar
+			<MargaretProvider
 				environmentLabel={environmentLabel}
 				workspaceName={resolvedWorkspaceContext.name}
 				workspaceSlug={resolvedWorkspaceContext.slug}
-			/>
-			<SidebarInset className="min-h-screen">
-				<header className="sticky top-0 z-20 flex h-14 items-center gap-3 border-b bg-background/90 px-4 backdrop-blur">
-					<SidebarTrigger />
-					<Separator className="h-4" orientation="vertical" />
-					<div className="flex min-w-0 flex-1 items-center gap-2">
-						<Breadcrumb>
-							<BreadcrumbList>
-								{crumbItems.map((crumb, i) => (
-									<span key={crumb.label} className="contents">
-										{i > 0 && (
-											<BreadcrumbSeparator className="hidden md:block" />
-										)}
-										<BreadcrumbItem
-											className={i > 0 ? "hidden md:block" : undefined}
-										>
-											{crumb.href ? (
-												<BreadcrumbLink href={crumb.href}>
-													{crumb.label}
-												</BreadcrumbLink>
-											) : (
-												<BreadcrumbPage>{crumb.label}</BreadcrumbPage>
+			>
+				<SidebarInset className="min-h-screen">
+					<header className="sticky top-0 z-20 flex h-14 items-center gap-3 border-b bg-background/90 px-4 backdrop-blur">
+						<SidebarTrigger />
+						<Separator className="h-4" orientation="vertical" />
+						<div className="flex min-w-0 flex-1 items-center gap-2">
+							<Breadcrumb>
+								<BreadcrumbList>
+									{crumbItems.map((crumb, i) => (
+										<span key={crumb.label} className="contents">
+											{i > 0 && (
+												<BreadcrumbSeparator className="hidden md:block" />
 											)}
-										</BreadcrumbItem>
-									</span>
-								))}
-							</BreadcrumbList>
-						</Breadcrumb>
-						<Badge className="hidden md:inline-flex" variant="outline">
-							{environmentLabel}
-						</Badge>
-						<Badge className="hidden lg:inline-flex" variant="secondary">
-							{formatWebhookModeLabel(resolvedRuntimeStatus.webhookMode)}
-						</Badge>
-						<Badge className="hidden xl:inline-flex" variant="outline">
-							Build {formatBuildLabel(resolvedRuntimeStatus.buildVersion)}
-						</Badge>
-					</div>
-					{actions ? (
-						<div className="flex items-center gap-2">{actions}</div>
-					) : null}
-				</header>
-				{noPadding ? (
-					<div className="flex flex-col flex-1 min-h-0 overflow-hidden">
-						{children}
-					</div>
-				) : (
-					<div className="mx-auto flex w-full max-w-[1600px] flex-col gap-6 px-6 py-6">
-						{children}
-					</div>
-				)}
-			</SidebarInset>
+											<BreadcrumbItem
+												className={i > 0 ? "hidden md:block" : undefined}
+											>
+												{crumb.href ? (
+													<BreadcrumbLink href={crumb.href}>
+														{crumb.label}
+													</BreadcrumbLink>
+												) : (
+													<BreadcrumbPage>{crumb.label}</BreadcrumbPage>
+												)}
+											</BreadcrumbItem>
+										</span>
+									))}
+								</BreadcrumbList>
+							</Breadcrumb>
+							<Badge className="hidden md:inline-flex" variant="outline">
+								{environmentLabel}
+							</Badge>
+							<Badge className="hidden lg:inline-flex" variant="secondary">
+								{formatWebhookModeLabel(resolvedRuntimeStatus.webhookMode)}
+							</Badge>
+							<Badge className="hidden xl:inline-flex" variant="outline">
+								Build {formatBuildLabel(resolvedRuntimeStatus.buildVersion)}
+							</Badge>
+						</div>
+						{actions ? (
+							<div className="flex items-center gap-2">{actions}</div>
+						) : null}
+					</header>
+					{noPadding ? (
+						<div className="flex flex-col flex-1 min-h-0 overflow-hidden">
+							{children}
+						</div>
+					) : (
+						<div className="mx-auto flex w-full max-w-[1600px] flex-col gap-6 px-6 py-6">
+							{children}
+						</div>
+					)}
+				</SidebarInset>
+			</MargaretProvider>
 		</SidebarProvider>
 	);
 };

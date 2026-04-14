@@ -1,0 +1,286 @@
+"use client";
+
+import { useChat } from "@ai-sdk/react";
+import { Button } from "@repo/design-system/components/ui/button";
+import { ScrollArea } from "@repo/design-system/components/ui/scroll-area";
+import {
+	Sheet,
+	SheetContent,
+	SheetHeader,
+	SheetTitle,
+} from "@repo/design-system/components/ui/sheet";
+import { Textarea } from "@repo/design-system/components/ui/textarea";
+import { DefaultChatTransport } from "ai";
+import {
+	Bot,
+	MessageSquare,
+	Search,
+	Send,
+	Sparkles,
+	Square,
+	Zap,
+} from "lucide-react";
+import {
+	type FormEvent,
+	useCallback,
+	useEffect,
+	useRef,
+	useState,
+} from "react";
+import type { PageContext } from "@/hooks/use-page-context";
+
+interface MargaretPanelProps {
+	isOpen: boolean;
+	onClose: () => void;
+	pageContext?: PageContext;
+}
+
+const SUGGESTIONS = [
+	{ icon: MessageSquare, text: "Summarize recent conversations" },
+	{ icon: Search, text: "Find a contact by phone number" },
+	{ icon: Zap, text: "Draft a reply for the current conversation" },
+	{ icon: Bot, text: "Show workspace usage stats" },
+];
+
+export function MargaretPanel({
+	isOpen,
+	onClose,
+	pageContext,
+}: MargaretPanelProps) {
+	const { messages, sendMessage, status, stop } = useChat({
+		transport: new DefaultChatTransport({
+			api: "/api/ai-assistant",
+			body: { context: pageContext },
+		}),
+	});
+
+	const [input, setInput] = useState("");
+	const scrollRef = useRef<HTMLDivElement>(null);
+	const msgCount = messages.length;
+
+	// biome-ignore lint/correctness/useExhaustiveDependencies: auto-scroll on new messages only
+	useEffect(() => {
+		if (scrollRef.current) {
+			scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
+		}
+	}, [msgCount]);
+
+	const handleSubmit = useCallback(
+		(e: FormEvent) => {
+			e.preventDefault();
+			if (!input.trim() || status === "streaming" || status === "submitted")
+				return;
+			sendMessage({ text: input.trim() });
+			setInput("");
+		},
+		[input, status, sendMessage],
+	);
+
+	const handleKeyDown = useCallback(
+		(e: React.KeyboardEvent) => {
+			if (e.key === "Enter" && !e.shiftKey) {
+				e.preventDefault();
+				handleSubmit(e);
+			}
+		},
+		[handleSubmit],
+	);
+
+	const isStreaming = status === "streaming" || status === "submitted";
+
+	return (
+		<Sheet open={isOpen} onOpenChange={(open) => !open && onClose()}>
+			<SheetContent
+				side="right"
+				className="w-[512px] max-w-[90vw] sm:max-w-[512px] flex flex-col p-0"
+			>
+				<SheetHeader className="border-b px-4 py-3">
+					<div className="flex items-center gap-2">
+						<div className="flex size-7 items-center justify-center rounded-lg bg-emerald-100 dark:bg-emerald-950/30">
+							<Sparkles className="size-4 text-emerald-600" />
+						</div>
+						<SheetTitle className="text-sm">Margaret</SheetTitle>
+					</div>
+					{pageContext?.breadcrumb ? (
+						<p className="text-xs text-muted-foreground mt-1">
+							Viewing: {pageContext.breadcrumb}
+						</p>
+					) : null}
+				</SheetHeader>
+
+				<ScrollArea ref={scrollRef} className="flex-1 px-4 py-3">
+					{messages.length === 0 ? (
+						<div className="flex flex-col items-center justify-center gap-6 py-12 text-center">
+							<div className="rounded-full bg-emerald-50 p-4 dark:bg-emerald-950/30">
+								<Sparkles className="size-8 text-emerald-600" />
+							</div>
+							<div className="space-y-1">
+								<h3 className="text-sm font-semibold">
+									Hey — I&apos;m Margaret.
+								</h3>
+								<p className="text-xs text-muted-foreground max-w-[260px]">
+									I know every corner of this workspace. Ask me anything about
+									your conversations, contacts, or just say &quot;help&quot; to
+									get started.
+								</p>
+							</div>
+							<div className="grid grid-cols-1 gap-2 w-full max-w-[280px]">
+								{SUGGESTIONS.map((s) => (
+									<button
+										type="button"
+										key={s.text}
+										className="flex items-center gap-2 rounded-lg border border-border/70 px-3 py-2 text-xs text-left hover:bg-muted transition-colors"
+										onClick={() => sendMessage({ text: s.text })}
+									>
+										<s.icon className="size-3.5 text-muted-foreground" />
+										{s.text}
+									</button>
+								))}
+							</div>
+						</div>
+					) : (
+						<div className="flex flex-col gap-3">
+							{messages.map((message) => (
+								<div
+									key={message.id}
+									className={`flex flex-col gap-px w-full ${
+										message.role === "user" ? "items-end" : "items-start"
+									}`}
+								>
+									<div
+										className={`max-w-[85%] rounded-lg border px-3 py-2 text-sm ${
+											message.role === "user"
+												? "bg-emerald-600 text-white border-emerald-600 font-medium"
+												: "bg-background"
+										}`}
+									>
+										{message.parts.map((part, i) => {
+											if (part.type === "text") {
+												return (
+													<p
+														// biome-ignore lint/suspicious/noArrayIndexKey: AI SDK message parts lack stable IDs
+														key={`${message.id}-${i}`}
+														className="whitespace-pre-wrap"
+													>
+														{part.text}
+													</p>
+												);
+											}
+
+											if (part.type.startsWith("tool-") && "state" in part) {
+												const p = part as Record<string, unknown>;
+												const st = p.state as string;
+												const toolKey = `${message.id}-tool-${i}`;
+
+												if (
+													st === "input-streaming" ||
+													st === "input-available"
+												) {
+													return (
+														<p
+															key={toolKey}
+															className="text-xs text-muted-foreground flex items-center gap-1"
+														>
+															<span className="size-3 animate-pulse rounded-full bg-emerald-400" />
+															{part.type.replace("tool-", "")}…
+														</p>
+													);
+												}
+
+												if (
+													st === "output-available" &&
+													p.output !== undefined
+												) {
+													return (
+														<div
+															key={toolKey}
+															className="rounded-md border bg-muted/30 p-2 text-xs"
+														>
+															<p className="font-medium text-muted-foreground mb-1">
+																✓ {part.type.replace("tool-", "")}
+															</p>
+															<pre className="whitespace-pre-wrap text-[11px] max-h-32 overflow-y-auto">
+																{typeof p.output === "string"
+																	? (p.output as string)
+																	: JSON.stringify(p.output, null, 2)}
+															</pre>
+														</div>
+													);
+												}
+
+												if (st === "output-error" && p.errorText) {
+													return (
+														<p
+															key={toolKey}
+															className="text-xs text-destructive"
+														>
+															Error: {String(p.errorText)}
+														</p>
+													);
+												}
+											}
+
+											return null;
+										})}
+									</div>
+								</div>
+							))}
+							{isStreaming &&
+								messages[messages.length - 1]?.role === "user" && (
+									<div className="flex items-start">
+										<div className="rounded-lg border bg-background px-3 py-2">
+											<div className="flex items-center gap-1.5">
+												<span className="size-2 animate-pulse rounded-full bg-emerald-400" />
+												<span className="text-xs text-muted-foreground">
+													Margaret is thinking…
+												</span>
+											</div>
+										</div>
+									</div>
+								)}
+						</div>
+					)}
+				</ScrollArea>
+
+				<div className="border-t p-3">
+					<form onSubmit={handleSubmit} className="flex gap-2">
+						<Textarea
+							value={input}
+							onChange={(e) => setInput(e.target.value)}
+							onKeyDown={handleKeyDown}
+							placeholder="Ask Margaret anything…"
+							rows={2}
+							className="resize-none text-sm"
+							disabled={isStreaming}
+						/>
+						<div className="flex flex-col gap-1">
+							{isStreaming ? (
+								<Button
+									size="icon"
+									variant="ghost"
+									type="button"
+									onClick={stop}
+									className="size-8"
+								>
+									<Square className="size-3" />
+								</Button>
+							) : (
+								<Button
+									size="icon"
+									type="submit"
+									disabled={!input.trim()}
+									className="size-8"
+								>
+									<Send className="size-3" />
+								</Button>
+							)}
+						</div>
+					</form>
+					<p className="mt-1.5 text-[10px] text-muted-foreground text-center">
+						Shift+Enter for new line · Enter to send
+					</p>
+				</div>
+			</SheetContent>
+		</Sheet>
+	);
+}
