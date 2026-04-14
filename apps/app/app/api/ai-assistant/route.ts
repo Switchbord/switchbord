@@ -13,6 +13,7 @@ import {
 	resolveModel,
 	splitModelRef,
 } from "@repo/ai";
+import { auth } from "@repo/auth/server";
 import { createAdminClient } from "@repo/database";
 import { streamText } from "ai";
 import { NextResponse } from "next/server";
@@ -28,6 +29,25 @@ type RequestBody = {
 
 export async function POST(request: Request) {
 	try {
+		// Auth guard — require authenticated session
+		const authState = await auth();
+		if (!authState.userId) {
+			return NextResponse.json({ error: "unauthenticated" }, { status: 401 });
+		}
+
+		// Workspace membership check — query workspace_members directly
+		const adminClient = createAdminClient();
+		const { data: membership } = await adminClient
+			.from("workspace_members")
+			.select("user_id")
+			.eq("user_id", authState.userId)
+			.limit(1)
+			.maybeSingle();
+
+		if (!membership) {
+			return NextResponse.json({ error: "forbidden" }, { status: 403 });
+		}
+
 		const body = (await request.json()) as RequestBody;
 		const { messages, context, modelRef, threadId } = body;
 
