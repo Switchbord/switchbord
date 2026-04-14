@@ -1,62 +1,257 @@
 ---
 title: Connect WhatsApp
-description: What to configure in Meta and in this platform to connect a WhatsApp number safely.
+description: Complete step-by-step guide for connecting a WhatsApp Business number to Switchbord — including Meta setup, credential configuration, and troubleshooting.
 ---
 
 # Connect WhatsApp
 
-This page is the operator-facing checklist for connecting a WhatsApp channel to the platform.
+This guide walks you through the complete process of connecting a WhatsApp Business number to Switchbord.
+It covers what to configure in Meta Business Suite, what to enter in Switchbord settings, and how to
+diagnose the most common errors.
 
-## In Meta
+<Note>
+  This process involves both Meta (developers.facebook.com / business.facebook.com) and the Switchbord
+  settings UI. Have both open in separate tabs. The full setup takes 15–30 minutes the first time.
+</Note>
 
-Prepare the provider side first:
+---
 
-1. Own the WABA and phone number you plan to use.
-2. Generate or rotate the access token that will be used for outbound sends.
-3. Choose the webhook verify token you want Meta to present during challenge verification.
-4. Configure the webhook endpoint shown in the operator app.
-5. Keep the signing secret available for inbound signature validation.
+## Complete Setup — Step by Step
 
-## In This Platform
+Follow these steps in order. Skipping or reordering them (especially steps 5–7) is the most common source of errors.
 
-Open `Setup` at `/setup` or the Provider tab in `Settings` at `/settings` and enter:
+<Steps>
 
-- Meta access token
-- webhook signing secret
-- Meta verify token
+<Step title="Create a Meta App">
+  Go to [developers.facebook.com](https://developers.facebook.com) → **My Apps** → **Create App**.
 
-These values are sent to the server, written into Vault, and then shown only as masked status.
+  - App type: **Business**
+  - Add your Business Portfolio when prompted
+  - After creation, click **Add Product** → find **WhatsApp** → click **Set Up**
 
-## Validation Model
+  <Tip>
+    If you already have a Meta app with WhatsApp added, you can skip this step.
+    Just make sure it is in **Live** mode (not Development) before going to production.
+  </Tip>
+</Step>
 
-After saving the secrets:
+<Step title="Create or connect a WhatsApp Business Account (WABA)">
+  During the WhatsApp product setup in your app, Meta will prompt you to select or create a
+  WhatsApp Business Account. Either:
 
-1. Run **Validate configuration**.
-2. Confirm the Meta token no longer shows an invalid status.
-3. Confirm the webhook endpoint in Meta matches the value shown in the product.
-4. Send a controlled test message before using the workspace for production traffic.
+  - **Create a new WABA** — follow the prompts to set up a new account, or
+  - **Connect an existing WABA** — select it from the dropdown if you already have one
 
-## What The Product Will Not Show You
+  Once connected, the WABA will appear in [Meta Business Settings](https://business.facebook.com/settings)
+  under **Accounts → WhatsApp Accounts**.
+</Step>
 
-For safety, the product does not echo stored secret values back to the browser.
+<Step title="Get your WABA ID">
+  In [Meta Business Settings](https://business.facebook.com/settings):
+
+  **Accounts → WhatsApp Accounts → [your WABA] → Settings tab**
+
+  Copy the **Account ID** — it is a 15-digit numeric string. This is your **WABA ID**.
+
+  <Warning>
+    Do not enter the WABA *name* (e.g. "My Business"). You need the numeric Account ID.
+    It looks like `123456789012345`.
+  </Warning>
+</Step>
+
+<Step title="Get your Phone Number ID">
+  In [Meta Business Settings](https://business.facebook.com/settings):
+
+  **Accounts → WhatsApp Accounts → [your WABA] → Phone Numbers tab**
+
+  Click on your phone number and copy the **Phone Number ID** — a 15-digit numeric string.
+
+  <Warning>
+    This is NOT the display phone number like `+1 555 123 4567`. It is the internal Meta ID
+    for that number, a long numeric string. Using the display number will cause `meta_graph_100` errors.
+  </Warning>
+</Step>
+
+<Step title="Create a System User">
+  In [Meta Business Settings](https://business.facebook.com/settings):
+
+  **Users → System Users → Add**
+
+  - Role: **Admin**
+  - Name: something recognizable, e.g. `switchbord`
+
+  Click **Create System User**.
+
+  <Note>
+    System User tokens are permanent (non-expiring) and are not tied to any individual person's account.
+    This is why they are strongly preferred over personal user tokens or page tokens for production integrations.
+    If the person who created a user token leaves the organization, the token stops working. System User tokens do not have this problem.
+  </Note>
+</Step>
+
+<Step title="Assign the System User to your WABA">
+  <Warning>
+    **This is the most commonly missed step.** Skipping it causes `meta_graph_190` (OAuthException)
+    even when your token is valid, has correct scopes, and has never expired.
+    The token is fine — the System User just isn't authorized for the WABA yet.
+  </Warning>
+
+  In [Meta Business Settings](https://business.facebook.com/settings):
+
+  **Accounts → WhatsApp Accounts → [your WABA] → Settings tab → Assigned system users**
+
+  1. Click **Add people**
+  2. Select your System User (e.g. `switchbord`)
+  3. Set permission level to **Full control**
+  4. Click **Save**
+
+  You should now see your System User listed under assigned users for the WABA.
+</Step>
+
+<Step title="Generate a System User access token">
+  In [Meta Business Settings](https://business.facebook.com/settings):
+
+  **Users → System Users → [your system user] → Generate new token**
+
+  - Select your Meta App (the one you created in Step 1)
+  - Grant these scopes:
+    - `whatsapp_business_messaging`
+    - `whatsapp_business_management`
+  - Set token expiry to **Never**
+  - Click **Generate Token** and copy the full token immediately
+
+  <Warning>
+    You only get to see this token once. Copy it to a secure password manager before closing the dialog.
+    If you lose it, you will need to generate a new one.
+  </Warning>
+
+  <Tip>
+    Generate the token *after* assigning the System User to the WABA (Step 6). Some users generate
+    the token first and then assign — the token itself does not pick up the new WABA access automatically
+    in all cases. When in doubt, generate a fresh token after assigning.
+  </Tip>
+</Step>
+
+<Step title="Get your App Secret">
+  Go to [developers.facebook.com](https://developers.facebook.com) → **My Apps** → your app →
+  **Settings → Basic → App Secret → Show**.
+
+  Copy the App Secret. You will need it for webhook signature validation in Switchbord.
+</Step>
+
+<Step title="Configure Switchbord — Channel settings">
+  In Switchbord, open **Settings → Channel**:
+
+  - **Phone Number ID**: paste the 15-digit numeric ID from Step 4
+  - **WABA ID**: paste the 15-digit numeric ID from Step 3
+
+  Save the channel settings.
+</Step>
+
+<Step title="Configure Switchbord — Provider credentials">
+  In Switchbord, open **Settings → Provider**:
+
+  - **Meta access token**: paste the System User token from Step 7
+  - **Meta App Secret**: paste the App Secret from Step 8
+  - **Verify Token**: click **Generate** to create a random verify token (or enter your own)
+
+  Save the provider settings. Copy the generated Verify Token — you will need it in the next step.
+</Step>
+
+<Step title="Configure the Meta webhook">
+  Go to [developers.facebook.com](https://developers.facebook.com) → **My Apps** → your app →
+  **WhatsApp → Configuration → Webhook**.
+
+  - **Callback URL**: `https://api.switchbord.ai/webhooks/meta`
+  - **Verify Token**: paste the exact value from Switchbord Settings → Provider
+
+  Click **Verify and Save**. Meta will make a challenge request to the webhook URL to confirm it responds correctly.
+
+  <Warning>
+    If webhook verification fails, the most likely causes are:
+    1. The WABA is not yet connected (go back and complete Steps 3–6)
+    2. The Verify Token does not match exactly (check for leading/trailing spaces)
+    3. The callback URL has a typo
+  </Warning>
+</Step>
+
+<Step title="Subscribe to webhook fields">
+  After verifying the webhook, click **Manage** next to webhook subscriptions and enable at minimum:
+
+  - `messages`
+  - `message_deliveries`
+  - `messaging_optins`
+
+  Click **Done**.
+</Step>
+
+<Step title="Validate configuration in Switchbord">
+  In Switchbord, open **Settings** and run **Validate configuration**.
+
+  All indicators should turn green. If any are red, see the Troubleshooting section below.
+
+  <Tip>
+    Send a test message to your WhatsApp number from a personal phone to confirm end-to-end delivery
+    before moving to production traffic.
+  </Tip>
+</Step>
+
+</Steps>
+
+---
+
+## Troubleshooting — Error Codes
+
+| Error | Meaning | Fix |
+|---|---|---|
+| `meta_graph_190` | OAuthException — System User not assigned to WABA, or token expired | **Most likely:** assign the System User to the WABA (Step 6 above). If already assigned, check the token hasn't expired. If using a User token instead of a System User token, generate a proper System User token. |
+| `meta_graph_100` | Invalid Phone Number ID | Your Phone Number ID in Settings → Channel is wrong or still a placeholder. Get the real 15-digit numeric ID from Meta Business Settings → Phone Numbers tab. Do not use the display number (+1 555...). |
+| Webhook callback failure `#N/A:WBxP...` | Meta cannot complete the verify handshake | Check: (1) webhook URL is exactly `https://api.switchbord.ai/webhooks/meta` with no trailing slash; (2) the verify token in Meta matches exactly what is saved in Switchbord — no extra spaces; (3) the WABA must be connected before subscribing the webhook. |
+| `workspace_secret_store_unavailable` | `SUPABASE_DB_URL` is missing from Vercel environment | Contact your Switchbord administrator — this is an infrastructure configuration issue, not a Meta credential issue. |
+| Token works in Meta API Explorer but fails in Switchbord | Token type mismatch | The API Explorer uses a temporary User token. Switchbord requires a permanent System User token. Generate a System User token with the steps above. |
+
+---
+
+## Common Mistakes
+
+Even experienced operators hit these. Do not feel bad — the Meta Business Suite UI makes all of them easy to do by accident.
+
+- **Entering the display phone number** (+1 555 123 4567) instead of the Phone Number ID (15-digit numeric). These look completely different; the ID does not contain country code formatting.
+- **Entering the WABA name** instead of the WABA Account ID. The name is a human label; the ID is the numeric string.
+- **Generating the System User token before assigning it to the WABA.** Always assign first, then generate. If you did it in the wrong order, generate a fresh token after assigning.
+- **Using a User token or Page token** instead of a permanent System User token. User tokens expire or break when the user's account changes. System User tokens are persistent.
+- **Leaving the Meta app in Development mode.** In Development mode, only test numbers can send/receive messages. Switch the app to **Live** mode for production use.
+- **Verify token mismatch from copy-paste.** A trailing space or newline in the verify token will cause webhook verification to fail silently. Use the copy button in Switchbord rather than selecting text manually.
+
+---
+
+## What Switchbord Will Not Show You
+
+For security, Switchbord does not echo stored secret values back to the browser.
 
 You will only see:
 
-- configured or missing state
-- whether the value came from Vault or from environment fallback
-- masked hints where available
-- last validation status and error code
+- Configured or missing state
+- Whether the value came from Vault or environment fallback
+- Masked hints where available
+- Last validation status and error code
+
+---
 
 ## Ongoing Maintenance
 
-After cutover:
+After go-live:
 
-- rotate tokens from Settings instead of redeploying the app
-- re-run validation after rotation
-- keep environment values only as bootstrap or emergency fallback
+- Rotate tokens from Settings instead of redeploying the app
+- Re-run validation after rotation
+- Keep environment values only as bootstrap or emergency fallback
+- System User tokens set to Never expire do not need rotation on a schedule, but rotate them if you suspect compromise
 
-## Read next
+---
 
+## Read Next
+
+- [Meta Credential Setup — Operator Guide](/operations/meta-credential-setup)
 - [Operator Onboarding](/platform/onboarding)
 - [Platform Architecture](/platform/architecture)
 - [Internal API](/api-reference/introduction)
