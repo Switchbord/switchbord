@@ -1,3 +1,4 @@
+import { analytics } from "@repo/analytics/server";
 import { auth } from "@repo/auth/server";
 import { createWorkspace, getUserWorkspaces } from "@repo/database";
 import { NextResponse } from "next/server";
@@ -46,6 +47,17 @@ export const POST = async (request: Request) => {
 		timezone,
 		ownerUserId: authState.userId,
 	});
+
+	analytics?.capture({
+		distinctId: authState.userId,
+		event: "workspace_created",
+		properties: {
+			workspaceId: workspace.id,
+			workspaceName: workspace.name,
+			workspaceSlug: workspace.slug,
+		},
+	});
+	await analytics?.shutdown();
 
 	return NextResponse.json({ workspace }, { status: 201 });
 };

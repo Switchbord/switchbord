@@ -1,3 +1,4 @@
+import { analytics } from "@repo/analytics/server";
 import { createServerSupabaseClient } from "@repo/auth/server";
 import type { NextRequest } from "next/server";
 import { NextResponse } from "next/server";
@@ -24,15 +25,36 @@ export const GET = async (request: NextRequest) => {
 	if (code) {
 		try {
 			const supabase = await createServerSupabaseClient();
-			const { error } = await supabase.auth.exchangeCodeForSession(code);
+			const { data, error } = await supabase.auth.exchangeCodeForSession(code);
 
-			if (!error) {
+			if (!error && data.session) {
+				const userId = data.session.user.id;
+				const createdAt = data.session.user.created_at;
+				const lastSignIn = data.session.user.last_sign_in_at;
+
+				// Fire user_authenticated on every successful exchange
+				analytics?.capture({ distinctId: userId, event: "user_authenticated" });
+
+				// Detect new signups: created_at and last_sign_in_at within 10s of each other
+				const isNewSignup =
+					createdAt &&
+					lastSignIn &&
+					Math.abs(
+						new Date(createdAt).getTime() - new Date(lastSignIn).getTime(),
+					) < 10_000;
+
+				if (isNewSignup) {
+					analytics?.capture({ distinctId: userId, event: "user_signed_up" });
+				}
+
+				await analytics?.shutdown();
+
 				// Successful auth — redirect into the app
 				const redirectUrl = new URL(next, origin);
 				return NextResponse.redirect(redirectUrl);
 			}
 
-			console.error("[auth/callback] Code exchange failed:", error.message);
+			console.error("[auth/callback] Code exchange failed:", error?.message);
 		} catch (err) {
 			console.error("[auth/callback] Unexpected error:", err);
 		}
