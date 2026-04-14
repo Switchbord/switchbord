@@ -50,7 +50,7 @@ fail at runtime, which is dangerous in a production messaging system.
 OTel and observability SDKs: OpenTelemetry async_hooks context propagation works correctly
 on Node 24. On Bun, async_hooks is partially implemented and OTel trace context can leak or
 drop between async operations. For a service that will eventually need distributed tracing
-(multiple services: control-plane, worker, app, api), broken context propagation is a
+(multiple services: api, worker, app), broken context propagation is a
 hard blocker.
 
 SDK compatibility: Datadog, Sentry, BetterStack, and Supabase all test and ship against
@@ -84,7 +84,7 @@ self-hosted) can make CI rebuild times near-zero for unchanged packages.
 Zero-config for pnpm workspaces: Turborepo infers workspace package graph from
 pnpm-lock.yaml automatically. No separate graph definition file needed.
 
-Right-sized: this repo has 3 apps (app, api, control-plane) + 5 named package workspaces
+Right-sized: this repo has 3 apps (app, api, worker) + named package workspaces
 (auth, database, design-system, domain, observability, security, whatsapp, feature-flags,
 next-config, typescript-config). Turborepo handles this without ceremony.
 
@@ -100,34 +100,31 @@ VERDICT: KEEP
 
 ---
 
-## HTTP Framework: Fastify 4.x (apps/control-plane)
+## HTTP Framework: Fastify 4.x (apps/control-plane) *(removed with control-plane 2026-04-09)*
 
-Current: fastify 4.22.1, fastify-helmet 7.1.0. Fastify is used only in apps/control-plane.
-apps/app and apps/api use Next.js route handlers (not Fastify).
+~~Current: fastify 4.22.1, fastify-helmet 7.1.0.~~ Fastify was used only in `apps/control-plane`,
+which was removed 2026-04-09. `apps/api` and `apps/app` use Next.js route handlers. `apps/worker`
+is a standalone Node process without an HTTP framework.
 
-Evaluation: Fastify is production-proven, well-typed, and the correct choice for a
-Node-based webhook receiver at this point.
+Evaluation (historical): Fastify was production-proven, well-typed, and the correct choice for a
+Node-based webhook receiver at that point.
 
 Strengths: mature plugin ecosystem, full TypeScript types, JSON schema validation via
 ajv, low overhead, tested with supertest, easy to instrument with Pino (already integrated
 via @repo/observability).
 
 Weakness: Node-only. Fastify does not run on Bun natively (it works but is untested and
-unsupported), and it cannot run on Cloudflare Workers or edge runtimes. If the control-plane
-ever needs to move to an edge runtime for low-latency webhook ACK (especially if Meta requires
-sub-100ms responses at scale), Fastify would need to be replaced.
+unsupported), and it cannot run on Cloudflare Workers or edge runtimes.
 
-The alternative to watch: Hono. Hono is multi-runtime (Node, Bun, Cloudflare Workers,
-Deno), TypeScript-first, and has an RPC client (hono/client) that enables type-safe internal
-HTTP calls between services. If switchbord ever adds service-to-service communication or
-needs runtime portability, Hono is the migration target. The API surface is close enough to
-Fastify that migration is not a rewrite — it is a port.
+The alternative to watch (if an HTTP framework is needed again): Hono. Hono is multi-runtime
+(Node, Bun, Cloudflare Workers, Deno), TypeScript-first, and has an RPC client (hono/client)
+that enables type-safe internal HTTP calls between services.
 
-For now: Fastify is fine. The control-plane is not at scale where edge latency matters, and
-the codebase is not yet multi-service.
+Current state: `apps/api` on Vercel handles webhook ingress via Next.js route handlers.
+`apps/worker` on Railway handles queue processing. No Fastify dependency remains in the codebase.
 
-VERDICT: WATCH. Keep Fastify now. Log Hono as the migration target if runtime portability
-becomes a requirement.
+VERDICT: RESOLVED. Fastify was removed with control-plane. If a dedicated HTTP framework is
+needed in the future, Hono is the recommended target.
 
 ---
 
@@ -144,7 +141,7 @@ correct and only correct tool here. It passes the Authorization header with the 
 which activates RLS. postgres.js or Drizzle with a direct connection would bypass RLS and
 return data the user should not see.
 
-Pattern 2 — service-internal queries (apps/worker, apps/control-plane): these run as the
+Pattern 2 — service-internal queries (apps/worker): these run as the
 service role, bypass RLS by design, and need throughput. The Supabase REST client wraps
 every query in an HTTP call to PostgREST. For the worker doing claim_next_outbox_job() in
 a tight poll loop, or for campaign fan-out that might insert thousands of outbox_jobs in a
@@ -152,12 +149,12 @@ single run, this HTTP overhead is real. postgres.js with a direct connection to 
 DB URL is 2-5x faster for these workloads.
 
 Recommendation: add postgres.js (or the postgres package) as a second DB access path,
-scoped exclusively to packages/database internals used by the worker and control-plane.
+scoped exclusively to packages/database internals used by the worker.
 The Supabase JS client stays as-is for all operator-facing paths. The SUPABASE_DB_URL env
 var is already defined in packages/database/keys.ts — the infrastructure for this is in place.
 
 VERDICT: KEEP Supabase JS for RLS/Realtime paths. SUPPLEMENT with postgres.js for heavy
-worker and service-internal queries.
+worker service-internal queries.
 
 ---
 
@@ -196,7 +193,7 @@ paths in v0.2.
 ## Testing: Vitest
 
 Current: vitest 4.0.18 as a root devDependency. Per-package vitest.config.ts files.
-Test files exist in apps/worker/src/worker.test.ts and apps/control-plane/src/server.test.ts.
+Test files exist in apps/worker/src/worker.test.ts.
 
 Evaluation: Vitest is the correct choice for this stack.
 
@@ -286,20 +283,20 @@ VERDICT: KEEP
 ## Observability: Pino (packages/observability)
 
 Current: Pino 8.17.0 for structured logging. createLogger() from @repo/observability used
-in control-plane and worker. Sentry is wired in apps/app and apps/api via instrumentation.ts.
+in the worker. Sentry is wired in apps/app and apps/api via instrumentation.ts.
 BetterStack keys are defined but not yet confirmed as active.
 
 Evaluation: Pino is correct for structured logging. The gap is distributed tracing.
 
-This is a multi-process system: control-plane receives webhooks, enqueues jobs, worker
-processes jobs, apps/api serves internal HTTP. When a message fails to deliver, you need
+This is a multi-process system: apps/api receives webhooks on Vercel, worker
+processes jobs on Railway. When a message fails to deliver, you need
 to trace the event from webhook ingestion through job creation through worker execution.
 Structured logs alone require manual correlation via request/event IDs. Distributed tracing
 (spans with parent-child relationships) makes this automatic.
 
 The recommended upgrade: add @opentelemetry/api as a dependency in packages/observability
 now, with a no-op SDK (the default when no OTel SDK is initialized). Instrument:
-- Fastify routes in control-plane with trace spans
+- API routes in apps/api with trace spans
 - DB calls in packages/database with spans
 - Worker job execution with spans
 
@@ -308,7 +305,7 @@ ready to activate tracing, you add the OTel SDK (e.g. @opentelemetry/sdk-node) a
 it at Grafana Tempo, Honeycomb, or any OTel-compatible collector.
 
 The marginal cost of adding OTel instrumentation stubs now is near-zero. The payoff when
-debugging a failed campaign dispatch across control-plane and worker is significant.
+debugging a failed campaign dispatch across api and worker is significant.
 
 The auto-instrumentation packages (@opentelemetry/auto-instrumentations-node) will pick up
 Fastify, postgres, and fetch calls automatically on Node 24 — very little manual work.
@@ -416,7 +413,7 @@ trivial. The constraint is the only blocker.
 | pnpm            | pnpm 10.31.0         | A     | Keep                                              |
 | Runtime         | Node 24              | A     | Keep; explore Bun for local dev only              |
 | Orchestrator    | Turborepo 2.x        | A     | Keep                                              |
-| HTTP framework  | Fastify 4.x          | B+    | Keep; watch Hono for future runtime portability   |
+| HTTP framework  | Fastify 4.x (removed)  | n/a   | Resolved with control-plane; Hono if needed again |
 | DB client       | Supabase JS          | B     | Add postgres.js for worker/service-internal paths |
 | Query layer     | Raw Supabase queries | B-    | Consider Drizzle for service-internal paths v0.2  |
 | Testing         | Vitest 4.x           | A     | Keep                                              |
@@ -443,8 +440,8 @@ if you cannot tell whether main is broken.
 Week 2: executeOutboxJob() worker handler. Implement the send_message job type. Without
 this, the platform cannot deliver outbound messages in production.
 
-Week 3: Production deployment. Dockerfile and Railway/Fly config for control-plane and
-worker. Vercel config for apps/app. Confirm the end-to-end flow works in a staging environment.
+Week 3: Production deployment. Railway config for worker.
+Vercel config for apps/app and apps/api. Confirm the end-to-end flow works in a staging environment.
 
 Week 4+: Campaign fan-out, journey runtime, OTel stubs, postgres.js for worker, multi-provider
 migration. These are the v0.2 milestones.

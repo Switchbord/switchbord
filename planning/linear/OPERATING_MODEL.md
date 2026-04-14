@@ -112,7 +112,7 @@ Use labels for orthogonal slicing, not as a replacement for projects.
 
 ### Track labels
 
-- `control-plane`
+- `api`
 - `inbox`
 - `compatibility`
 - `provider`
@@ -128,7 +128,6 @@ Use labels for orthogonal slicing, not as a replacement for projects.
 - `app`
 - `api`
 - `worker`
-- `control-plane`
 - `supabase`
 - `design-system`
 - `docs`
