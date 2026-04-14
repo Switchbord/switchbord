@@ -5713,10 +5713,12 @@ export const listApiKeysFromSupabase = async (
 export const revokeApiKeyInSupabase = async (
 	admin: SupabaseClient<Database>,
 	keyId: string,
+	workspaceId: string,
 ): Promise<ApiKey> => {
 	const { data, error } = await apiKeysTable(admin)
 		.update({ revoked_at: nowIso() })
 		.eq("id", keyId)
+		.eq("workspace_id", workspaceId)
 		.select()
 		.single();
 
@@ -5732,8 +5734,12 @@ export const revokeApiKeyInSupabase = async (
 export const deleteApiKeyFromSupabase = async (
 	admin: SupabaseClient<Database>,
 	keyId: string,
+	workspaceId: string,
 ): Promise<void> => {
-	const { error } = await apiKeysTable(admin).delete().eq("id", keyId);
+	const { error } = await apiKeysTable(admin)
+		.delete()
+		.eq("id", keyId)
+		.eq("workspace_id", workspaceId);
 
 	if (error) {
 		throw new Error(`Failed to delete API key: ${(error as Error).message}`);
