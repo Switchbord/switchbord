@@ -100,13 +100,17 @@ export const OperatorSidebar = ({
 								height={28}
 								className="shrink-0 group-data-[collapsible=icon]:block hidden"
 							/>
-							<Image
-								src="/switchbord_wordmark_white.png"
-								alt="Switchbord"
-								width={150}
-								height={30}
-								className="group-data-[collapsible=icon]:hidden"
-							/>
+							<div className="group-data-[collapsible=icon]:hidden flex items-center gap-2">
+								<Image
+									src="/switchbord_icon_transparent.png"
+									alt="Switchbord"
+									width={24}
+									height={24}
+								/>
+								<span className="text-sm font-semibold text-white">
+									switchbord
+								</span>
+							</div>
 						</div>
 					</SidebarMenuItem>
 					<SidebarMenuItem>
