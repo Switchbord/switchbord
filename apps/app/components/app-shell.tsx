@@ -53,6 +53,7 @@ type BreadcrumbCrumb = {
 
 export const AppShell = async ({
 	title,
+	// biome-ignore lint/correctness/noUnusedFunctionParameters: kept for API compatibility
 	description,
 	breadcrumbs,
 	actions,

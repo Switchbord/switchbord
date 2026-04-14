@@ -417,8 +417,11 @@ function RightContentPanel({
 // ---------------------------------------------------------------------------
 
 export const OperatorSidebar = ({
+	// biome-ignore lint/correctness/noUnusedFunctionParameters: kept for API compatibility
 	environmentLabel,
+	// biome-ignore lint/correctness/noUnusedFunctionParameters: kept for API compatibility
 	workspaceName,
+	// biome-ignore lint/correctness/noUnusedFunctionParameters: kept for API compatibility
 	workspaceSlug,
 	onMargaretOpen,
 }: {

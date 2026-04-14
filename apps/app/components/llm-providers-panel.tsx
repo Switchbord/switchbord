@@ -266,7 +266,7 @@ export const LlmProvidersPanel = () => {
 					}
 					// Update the provider status in local state
 					setProviders((current) =>
-						current.map((p) => (p.id === id ? body.provider! : p)),
+						current.map((p) => (p.id === id ? (body.provider ?? p) : p)),
 					);
 					setFormValues((current) => ({ ...current, [id]: "" }));
 					setSaveStates((current) => ({

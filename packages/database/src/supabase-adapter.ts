@@ -2616,7 +2616,7 @@ export const dispatchCampaignInSupabase = async (
 	const skipped = 0;
 
 	// 4. Process each recipient
-	for (const recipient of recipients!) {
+	for (const recipient of recipients ?? []) {
 		try {
 			// Find or create conversation for this contact
 			const existingConv = await admin
@@ -5155,6 +5155,7 @@ export const executeOutboxJobInSupabase = async (
 			tracking: {
 				onStart: async (executionId: string) => {
 					try {
+						// biome-ignore lint/suspicious/noExplicitAny: ai_agent_executions not yet in generated types
 						await (admin as any).from("ai_agent_executions").insert({
 							id: executionId,
 							workspace_id: conversation.workspace_id,
@@ -5169,6 +5170,7 @@ export const executeOutboxJobInSupabase = async (
 				},
 				onComplete: async (executionId, agentResult) => {
 					try {
+						// biome-ignore lint/suspicious/noExplicitAny: ai_agent_executions not yet in generated types
 						await (admin as any)
 							.from("ai_agent_executions")
 							.update({
@@ -5191,6 +5193,7 @@ export const executeOutboxJobInSupabase = async (
 				},
 				onFailure: async (executionId, error, durationMs) => {
 					try {
+						// biome-ignore lint/suspicious/noExplicitAny: ai_agent_executions not yet in generated types
 						await (admin as any)
 							.from("ai_agent_executions")
 							.update({

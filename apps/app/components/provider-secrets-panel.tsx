@@ -112,6 +112,7 @@ const friendlyErrorMessage = (errorCode: string) => {
 };
 
 export const ProviderSecretsPanel = ({
+	// biome-ignore lint/correctness/noUnusedFunctionParameters: kept for API compatibility
 	mode = "settings",
 	onOverviewChange,
 	overview,
