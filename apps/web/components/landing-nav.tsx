@@ -7,7 +7,6 @@ import {
 	NavigationMenuLink,
 	NavigationMenuList,
 	NavigationMenuTrigger,
-	NavigationMenuViewport,
 } from "@repo/design-system/components/ui/navigation-menu";
 import {
 	ArrowRightLeft,
@@ -326,7 +325,7 @@ function MegaMenuContent({ columns }: { columns: MenuColumn[] }) {
 					<div className="space-y-1">
 						{col.features.map((f) => (
 							<NavigationMenuLink key={f.name} asChild>
-								<Link
+								<a
 									href={f.href}
 									className="flex items-start gap-3 rounded-md px-3 py-2 transition-colors hover:bg-accent"
 								>
@@ -337,7 +336,7 @@ function MegaMenuContent({ columns }: { columns: MenuColumn[] }) {
 											{f.description}
 										</p>
 									</div>
-								</Link>
+								</a>
 							</NavigationMenuLink>
 						))}
 					</div>
@@ -352,7 +351,7 @@ export function LandingNav() {
 		<header className="border-b">
 			<div className="mx-auto flex max-w-6xl items-center justify-between px-6 py-4">
 				{/* Logo */}
-				<Link href="/" className="flex items-center gap-2.5">
+				<a href="/" className="flex items-center gap-2.5">
 					<img
 						src="/switchbord_icon_transparent.png"
 						alt="Switchbord"
@@ -362,7 +361,7 @@ export function LandingNav() {
 					<span className="text-lg font-semibold tracking-tight">
 						switchbord
 					</span>
-				</Link>
+				</a>
 
 				{/* Navigation */}
 				<NavigationMenu className="hidden lg:flex">
@@ -419,19 +418,15 @@ export function LandingNav() {
 
 				{/* CTA */}
 				<div className="flex items-center gap-3">
-					<Link
+					<a
 						href="https://app.switchbord.ai"
 						className="inline-flex h-9 items-center rounded-md bg-emerald-600 px-4 text-sm font-medium text-white transition-colors hover:bg-emerald-700"
 					>
 						Sign in
-					</Link>
+					</a>
 				</div>
 			</div>
 
-			{/* NavigationMenuViewport — required for dropdown to render */}
-			<div className="absolute left-0 top-full flex justify-center">
-				<NavigationMenuViewport className="origin-top-center rounded-xl border bg-popover text-popover-foreground shadow-lg" />
-			</div>
 		</header>
 	);
 }
