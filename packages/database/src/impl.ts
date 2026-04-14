@@ -28,6 +28,7 @@ import {
 import type { Database, Json, RecordWebhookEventInput } from "../types";
 import {
 	appendOutboundMessageInSupabase,
+	type ContactDataExport,
 	claimNextOutboxJobFromSupabase,
 	completeOutboxJobInSupabase,
 	createApiKeyInSupabase,
@@ -36,7 +37,9 @@ import {
 	createWorkspaceInviteInSupabase,
 	deleteApiKeyFromSupabase,
 	dispatchCampaignInSupabase,
+	eraseContactDataFromSupabase,
 	executeOutboxJobInSupabase,
+	exportContactDataFromSupabase,
 	failOutboxJobInSupabase,
 	getCampaignByIdFromSupabase,
 	getConversationByIdFromSupabase,
@@ -65,6 +68,7 @@ import {
 	queueOutboxJobInSupabase,
 	recordWebhookDeliveryInSupabase,
 	recordWebhookEventInSupabase,
+	removeWorkspaceMemberFromSupabase,
 	replayWebhookDeliveryInSupabase,
 	replayWebhookEventInSupabase,
 	resolveOperatorAccessInSupabase,
@@ -84,7 +88,7 @@ import {
 	validateWorkspaceSecretsInSupabase,
 } from "./supabase-adapter";
 
-export type { UsageStats } from "./supabase-adapter";
+export type { ContactDataExport, UsageStats } from "./supabase-adapter";
 
 export const createAdminClient = (): SupabaseClient<Database> => {
 	const env = keys();
@@ -353,6 +357,13 @@ export const revokeWorkspaceInvite = async (input: {
 		...overview,
 		access,
 	};
+};
+
+export const removeWorkspaceMember = async (input: {
+	readonly actorUserId: string;
+	readonly targetUserId: string;
+}): Promise<void> => {
+	await removeWorkspaceMemberFromSupabase(createAdminClient(), input);
 };
 
 export const updateWorkspaceProfile = async (input: {
@@ -682,6 +693,34 @@ export const validateApiKey = async (
 	fullKey: string,
 ): Promise<ApiKey | null> => {
 	return validateApiKeyInSupabase(createAdminClient(), fullKey);
+};
+
+// ---------------------------------------------------------------------------
+// GDPR: Contact data export and erasure (BORD-165)
+// ---------------------------------------------------------------------------
+
+export const exportContactData = async (
+	contactId: string,
+	workspaceId: string,
+): Promise<ContactDataExport> => {
+	return exportContactDataFromSupabase(
+		createAdminClient(),
+		contactId,
+		workspaceId,
+	);
+};
+
+export const eraseContactData = async (
+	contactId: string,
+	workspaceId: string,
+	requestedBy: string,
+): Promise<void> => {
+	return eraseContactDataFromSupabase(
+		createAdminClient(),
+		contactId,
+		workspaceId,
+		requestedBy,
+	);
 };
 
 export type { Database } from "../types";
