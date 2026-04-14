@@ -4,8 +4,8 @@ import { requireSettingsAccess } from "@/lib/settings-auth";
 
 export const POST = async () => {
 	try {
-		await requireSettingsAccess();
-		const overview = await validateWorkspaceSecrets();
+		const { workspaceId } = await requireSettingsAccess();
+		const overview = await validateWorkspaceSecrets(workspaceId);
 
 		return NextResponse.json({ overview });
 	} catch (error) {

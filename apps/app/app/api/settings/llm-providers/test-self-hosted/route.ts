@@ -97,9 +97,7 @@ export const POST = async (request: Request) => {
 		return NextResponse.json(
 			{
 				error:
-					error instanceof Error
-						? error.message
-						: "connection_test_failed",
+					error instanceof Error ? error.message : "connection_test_failed",
 			},
 			{ status: 502 },
 		);

@@ -7,11 +7,12 @@ export const DELETE = async (
 	context: { params: Promise<{ inviteId: string }> },
 ) => {
 	try {
-		const { userId } = await requireAccessManagementAccess();
+		const { userId, workspaceId } = await requireAccessManagementAccess();
 		const { inviteId } = await context.params;
 		const overview = await revokeWorkspaceInvite({
 			actorUserId: userId,
 			inviteId,
+			workspaceId,
 		});
 
 		return NextResponse.json({ overview });

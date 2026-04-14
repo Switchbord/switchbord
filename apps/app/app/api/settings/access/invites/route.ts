@@ -5,13 +5,14 @@ import { workspaceInviteCreateSchema } from "@/lib/settings-schemas";
 
 export const POST = async (request: Request) => {
 	try {
-		const { userId } = await requireAccessManagementAccess();
+		const { userId, workspaceId } = await requireAccessManagementAccess();
 		const payload = workspaceInviteCreateSchema.parse(await request.json());
 		const overview = await createWorkspaceInvite({
 			actorUserId: userId,
 			email: payload.email,
 			role: payload.role,
 			expiresInDays: payload.expiresInDays,
+			workspaceId,
 		});
 
 		return NextResponse.json({ overview });

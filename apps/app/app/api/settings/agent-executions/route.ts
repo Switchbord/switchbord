@@ -33,8 +33,8 @@ type AgentStats = {
 
 export const GET = async () => {
 	try {
-		await requireSettingsAccess();
-		const overview = await getSettingsOverview();
+		const { workspaceId } = await requireSettingsAccess();
+		const overview = await getSettingsOverview(workspaceId);
 
 		// Read agent executions via Supabase admin client
 		let executions: AgentExecution[] = [];

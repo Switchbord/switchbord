@@ -35,8 +35,8 @@ const PROVIDER_DEFS: ReadonlyArray<{
 
 export const GET = async () => {
 	try {
-		await requireSettingsAccess();
-		const overview = await getSettingsOverview();
+		const { workspaceId } = await requireSettingsAccess();
+		const overview = await getSettingsOverview(workspaceId);
 
 		const providerStatuses: LlmProviderStatus[] = PROVIDER_DEFS.map((def) => {
 			const credential = overview.developer.credentials.find(
@@ -96,7 +96,7 @@ export const GET = async () => {
 
 export const POST = async (request: Request) => {
 	try {
-		const { userId } = await requireSettingsAccess();
+		const { userId, workspaceId } = await requireSettingsAccess();
 
 		const body = (await request.json()) as {
 			provider?: string;
@@ -130,6 +130,7 @@ export const POST = async (request: Request) => {
 		// Save the secret via the existing vault mechanism
 		const overview = await updateWorkspaceSecrets({
 			actorUserId: userId,
+			workspaceId,
 			secrets: [{ kind, value: apiKey.trim() }],
 		});
 

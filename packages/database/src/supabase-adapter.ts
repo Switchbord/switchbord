@@ -1085,7 +1085,13 @@ export const getWorkspaceAccessSettingsFromSupabase = async (
 	workspaceId?: string,
 ): Promise<WorkspaceAccessSettings> => {
 	const workspace = workspaceId
-		? (await admin.from("workspaces").select("id, slug, name, locale, timezone, metadata").eq("id", workspaceId).single()).data!
+		? (
+				await admin
+					.from("workspaces")
+					.select("id, slug, name, locale, timezone, metadata")
+					.eq("id", workspaceId)
+					.single()
+			).data!
 		: await readSingleWorkspace(admin);
 	const [members, invites] = await Promise.all([
 		listWorkspaceMembersInSupabase(admin, workspace.id),
@@ -1110,7 +1116,13 @@ export const createWorkspaceInviteInSupabase = async (
 	workspaceId?: string,
 ): Promise<WorkspaceAccessSettings> => {
 	const workspace = workspaceId
-		? (await admin.from("workspaces").select("id, slug, name, locale, timezone, metadata").eq("id", workspaceId).single()).data!
+		? (
+				await admin
+					.from("workspaces")
+					.select("id, slug, name, locale, timezone, metadata")
+					.eq("id", workspaceId)
+					.single()
+			).data!
 		: await readSingleWorkspace(admin);
 	const email = normalizeEmail(input.email);
 	const existingMembers = await listWorkspaceMembersInSupabase(
@@ -1192,7 +1204,13 @@ export const revokeWorkspaceInviteInSupabase = async (
 	workspaceId?: string,
 ): Promise<WorkspaceAccessSettings> => {
 	const workspace = workspaceId
-		? (await admin.from("workspaces").select("id, slug, name, locale, timezone, metadata").eq("id", workspaceId).single()).data!
+		? (
+				await admin
+					.from("workspaces")
+					.select("id, slug, name, locale, timezone, metadata")
+					.eq("id", workspaceId)
+					.single()
+			).data!
 		: await readSingleWorkspace(admin);
 	const revoke = await admin
 		.from("workspace_invites")
@@ -1240,7 +1258,13 @@ export const removeWorkspaceMemberFromSupabase = async (
 	workspaceId?: string,
 ): Promise<WorkspaceAccessSettings> => {
 	const workspace = workspaceId
-		? (await admin.from("workspaces").select("id, slug, name, locale, timezone, metadata").eq("id", workspaceId).single()).data!
+		? (
+				await admin
+					.from("workspaces")
+					.select("id, slug, name, locale, timezone, metadata")
+					.eq("id", workspaceId)
+					.single()
+			).data!
 		: await readSingleWorkspace(admin);
 
 	// Prevent self-removal via this path (the caller should handle that UX).
@@ -1955,7 +1979,13 @@ export const upsertWorkspaceSecretsInSupabase = async (
 	},
 ): Promise<SettingsOverview> => {
 	const workspace = input.workspaceId
-		? (await admin.from("workspaces").select("id, slug, name, locale, timezone, metadata").eq("id", input.workspaceId).single()).data!
+		? (
+				await admin
+					.from("workspaces")
+					.select("id, slug, name, locale, timezone, metadata")
+					.eq("id", input.workspaceId)
+					.single()
+			).data!
 		: await readSingleWorkspace(admin);
 
 	for (const secret of input.secrets) {
@@ -1990,7 +2020,13 @@ export const validateWorkspaceSecretsInSupabase = async (
 	workspaceId?: string,
 ): Promise<SettingsOverview> => {
 	const workspace = workspaceId
-		? (await admin.from("workspaces").select("id, slug, name, locale, timezone, metadata").eq("id", workspaceId).single()).data!
+		? (
+				await admin
+					.from("workspaces")
+					.select("id, slug, name, locale, timezone, metadata")
+					.eq("id", workspaceId)
+					.single()
+			).data!
 		: await readSingleWorkspace(admin);
 	const [channel, metaAccessToken] = await Promise.all([
 		readPrimaryChannelIdentifiers(admin, workspace.id),
@@ -2083,7 +2119,13 @@ export const resolveWorkspaceSecretInSupabase = async (
 	},
 ): Promise<string | undefined> => {
 	const workspace = input.workspaceId
-		? (await admin.from("workspaces").select("id, slug, name, locale, timezone, metadata").eq("id", input.workspaceId).single()).data!
+		? (
+				await admin
+					.from("workspaces")
+					.select("id, slug, name, locale, timezone, metadata")
+					.eq("id", input.workspaceId)
+					.single()
+			).data!
 		: await readSingleWorkspace(admin);
 
 	return readWorkspaceSecret({

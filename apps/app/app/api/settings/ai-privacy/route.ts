@@ -49,7 +49,8 @@ export const GET = async () => {
 		return NextResponse.json({
 			piiPseudonymizationEnabled:
 				data?.llm_pii_pseudonymization_enabled ?? true,
-			piiLevel: (data?.llm_pii_pseudonymization_level ?? "conservative") as PiiLevel,
+			piiLevel: (data?.llm_pii_pseudonymization_level ??
+				"conservative") as PiiLevel,
 		} satisfies AiPrivacySettings);
 	} catch (error) {
 		if (error instanceof Error && error.message === "unauthenticated") {
@@ -61,9 +62,7 @@ export const GET = async () => {
 		return NextResponse.json(
 			{
 				error:
-					error instanceof Error
-						? error.message
-						: "ai_privacy_fetch_failed",
+					error instanceof Error ? error.message : "ai_privacy_fetch_failed",
 			},
 			{ status: 500 },
 		);
@@ -92,10 +91,7 @@ export const POST = async (request: Request) => {
 			piiLevel !== undefined &&
 			!["conservative", "aggressive", "disabled"].includes(piiLevel)
 		) {
-			return NextResponse.json(
-				{ error: "invalid_pii_level" },
-				{ status: 400 },
-			);
+			return NextResponse.json({ error: "invalid_pii_level" }, { status: 400 });
 		}
 
 		// GDPR guard: if disabling pseudonymization, verify a self-hosted provider
@@ -154,9 +150,7 @@ export const POST = async (request: Request) => {
 		return NextResponse.json(
 			{
 				error:
-					error instanceof Error
-						? error.message
-						: "ai_privacy_save_failed",
+					error instanceof Error ? error.message : "ai_privacy_save_failed",
 			},
 			{ status: 500 },
 		);

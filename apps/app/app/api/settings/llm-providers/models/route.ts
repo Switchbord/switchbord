@@ -50,7 +50,9 @@ export const POST = async (request: Request) => {
 					.from("llm_provider_configs")
 					.update({
 						...(workflowModel ? { workflow_model: workflowModel } : {}),
-						...(conversationModel ? { conversation_model: conversationModel } : {}),
+						...(conversationModel
+							? { conversation_model: conversationModel }
+							: {}),
 					})
 					.eq("id", firstConfig.id);
 			} else {
@@ -60,7 +62,9 @@ export const POST = async (request: Request) => {
 					provider: "openai",
 					is_enabled: false,
 					...(workflowModel ? { workflow_model: workflowModel } : {}),
-					...(conversationModel ? { conversation_model: conversationModel } : {}),
+					...(conversationModel
+						? { conversation_model: conversationModel }
+						: {}),
 				});
 			}
 		}
@@ -76,7 +80,9 @@ export const POST = async (request: Request) => {
 		return NextResponse.json(
 			{
 				error:
-					error instanceof Error ? error.message : "model_preferences_save_failed",
+					error instanceof Error
+						? error.message
+						: "model_preferences_save_failed",
 			},
 			{ status: 500 },
 		);

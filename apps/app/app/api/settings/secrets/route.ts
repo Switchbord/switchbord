@@ -5,10 +5,11 @@ import { workspaceSecretUpdateSchema } from "@/lib/settings-schemas";
 
 export const POST = async (request: Request) => {
 	try {
-		const { userId } = await requireSettingsAccess();
+		const { userId, workspaceId } = await requireSettingsAccess();
 		const payload = workspaceSecretUpdateSchema.parse(await request.json());
 		const overview = await updateWorkspaceSecrets({
 			actorUserId: userId,
+			workspaceId,
 			secrets: payload.secrets,
 		});
 

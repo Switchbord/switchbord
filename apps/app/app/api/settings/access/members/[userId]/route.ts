@@ -16,7 +16,8 @@ export const DELETE = async (
 	context: { params: Promise<{ userId: string }> },
 ) => {
 	try {
-		const { userId: actorUserId } = await requireAccessManagementAccess();
+		const { userId: actorUserId, workspaceId } =
+			await requireAccessManagementAccess();
 		const { userId: targetUserId } = await context.params;
 
 		if (actorUserId === targetUserId) {
@@ -29,6 +30,7 @@ export const DELETE = async (
 		const overview = await removeWorkspaceMember({
 			actorUserId,
 			targetUserId,
+			workspaceId,
 		});
 
 		return NextResponse.json({ overview });

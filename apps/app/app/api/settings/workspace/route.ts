@@ -5,9 +5,12 @@ import { workspaceProfileSchema } from "@/lib/settings-schemas";
 
 export const POST = async (request: Request) => {
 	try {
-		await requireSettingsAccess();
+		const session = await requireSettingsAccess();
 		const payload = workspaceProfileSchema.parse(await request.json());
-		const overview = await updateWorkspaceProfile(payload);
+		const overview = await updateWorkspaceProfile({
+			...payload,
+			workspaceId: session.workspaceId,
+		});
 
 		return NextResponse.json({ overview });
 	} catch (error) {

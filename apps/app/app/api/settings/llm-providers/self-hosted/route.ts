@@ -78,9 +78,7 @@ export const POST = async (request: Request) => {
 		return NextResponse.json(
 			{
 				error:
-					error instanceof Error
-						? error.message
-						: "self_hosted_save_failed",
+					error instanceof Error ? error.message : "self_hosted_save_failed",
 			},
 			{ status: 500 },
 		);
