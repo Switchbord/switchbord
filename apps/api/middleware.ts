@@ -52,10 +52,7 @@ export const middleware = async (request: NextRequest) => {
 	const origin = request.headers.get("origin");
 
 	// BORD-161: Handle CORS preflight requests for /api/v1/* routes
-	if (
-		request.method === "OPTIONS" &&
-		pathname.startsWith("/api/v1")
-	) {
+	if (request.method === "OPTIONS" && pathname.startsWith("/api/v1")) {
 		const preflightResponse = new NextResponse(null, { status: 204 });
 		for (const [key, value] of securityResponse.headers.entries()) {
 			preflightResponse.headers.set(key, value);

@@ -13,7 +13,7 @@ function isSafeRedirect(url: string): boolean {
 		const parsed = new URL(url);
 		return ["app.switchbord.ai", "localhost"].some(
 			(host) =>
-				parsed.hostname === host || parsed.hostname.endsWith("." + host),
+				parsed.hostname === host || parsed.hostname.endsWith(`.${host}`),
 		);
 	} catch {
 		return false;

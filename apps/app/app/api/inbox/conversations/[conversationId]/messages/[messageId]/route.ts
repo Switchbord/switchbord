@@ -148,10 +148,7 @@ export const PATCH = async (request: Request, context: RouteContext) => {
 			return NextResponse.json({ error: "forbidden" }, { status: 403 });
 		}
 		console.error("[draft-approve] Error:", error);
-		return NextResponse.json(
-			{ error: "approve_failed" },
-			{ status: 500 },
-		);
+		return NextResponse.json({ error: "approve_failed" }, { status: 500 });
 	}
 };
 
@@ -207,9 +204,6 @@ export const DELETE = async (_request: Request, context: RouteContext) => {
 			return NextResponse.json({ error: "forbidden" }, { status: 403 });
 		}
 		console.error("[draft-dismiss] Error:", error);
-		return NextResponse.json(
-			{ error: "dismiss_failed" },
-			{ status: 500 },
-		);
+		return NextResponse.json({ error: "dismiss_failed" }, { status: 500 });
 	}
 };
