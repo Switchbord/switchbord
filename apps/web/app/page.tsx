@@ -81,8 +81,8 @@ const Page = () => (
 					<Image
 						src="/switchbord_wordmark_white.png"
 						alt="Switchbord"
-						width={140}
-						height={28}
+						width={160}
+						height={32}
 					/>
 				</div>
 				<nav className="flex items-center gap-4">
@@ -105,6 +105,21 @@ const Page = () => (
 				<Badge variant="secondary" className="mb-6">
 					Open Source WhatsApp Business Platform
 				</Badge>
+
+				<div className="mb-6 flex items-center gap-3">
+					<Image
+						src="/switchbord_icon_transparent.png"
+						alt="Switchbord icon"
+						width={48}
+						height={48}
+					/>
+					<Image
+						src="/switchbord_wordmark_white.png"
+						alt="Switchbord"
+						width={160}
+						height={32}
+					/>
+				</div>
 
 				<h1 className="max-w-3xl text-5xl font-bold tracking-tight sm:text-6xl">
 					Own your WhatsApp conversations

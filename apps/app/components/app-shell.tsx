@@ -47,6 +47,7 @@ export const AppShell = async ({
 	children,
 	runtimeStatus,
 	workspaceContext,
+	noPadding = false,
 }: {
 	title: string;
 	description: string;
@@ -54,6 +55,7 @@ export const AppShell = async ({
 	children: ReactNode;
 	runtimeStatus?: RuntimeStatus;
 	workspaceContext?: WorkspaceContext;
+	noPadding?: boolean;
 }) => {
 	const authState = await auth();
 
@@ -114,9 +116,15 @@ export const AppShell = async ({
 						<div className="flex items-center gap-2">{actions}</div>
 					) : null}
 				</header>
-				<div className="mx-auto flex w-full max-w-[1600px] flex-col gap-6 px-6 py-6">
-					{children}
-				</div>
+				{noPadding ? (
+					<div className="flex flex-col flex-1 min-h-0 overflow-hidden">
+						{children}
+					</div>
+				) : (
+					<div className="mx-auto flex w-full max-w-[1600px] flex-col gap-6 px-6 py-6">
+						{children}
+					</div>
+				)}
 			</SidebarInset>
 		</SidebarProvider>
 	);
