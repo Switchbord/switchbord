@@ -49,7 +49,14 @@ import {
 	resolveSupabasePublicKey,
 	resolveSupabaseServerKey,
 } from "../keys";
-import type { Database, Json, RecordWebhookEventInput, Row } from "../types";
+import type {
+	Database,
+	Json,
+	RecordWebhookEventInput,
+	Row,
+	TablesInsert,
+	TablesUpdate,
+} from "../types";
 import {
 	listWorkspaceSecretBindings,
 	readWorkspaceSecret,
@@ -2674,7 +2681,7 @@ export const failOutboxJobInSupabase = async (
 	errorMessage: string,
 	scheduledAt?: string,
 ): Promise<OutboxJob | null> => {
-	const updatePayload: Record<string, unknown> = {
+	const updatePayload: TablesUpdate<"outbox_jobs"> = {
 		status: "failed",
 		finished_at: nowIso(),
 		last_error: errorMessage,
@@ -4503,7 +4510,7 @@ export const executeOutboxJobInSupabase = async (
 		);
 		// Log the full emarsys payload to audit_logs for traceability
 		const { workspaceId } = await resolveWorkspaceContext(admin);
-		const auditResult = await admin.from("audit_logs").insert({
+		const auditInsert: TablesInsert<"audit_logs"> = {
 			workspace_id: workspaceId,
 			actor_type: "integration",
 			action: "emarsys.event.process",
@@ -4511,8 +4518,11 @@ export const executeOutboxJobInSupabase = async (
 			entity_id: jobId,
 			before_state: null,
 			after_state: job.payload ?? null,
-			summary: `Emarsys event processed for job ${jobId}. eventType=${eventType}${contactId ? ` contactId=${contactId}` : ""}${externalId ? ` externalId=${externalId}` : ""}.`,
-		});
+			metadata: {
+				summary: `Emarsys event processed for job ${jobId}. eventType=${eventType}${contactId ? ` contactId=${contactId}` : ""}${externalId ? ` externalId=${externalId}` : ""}`,
+			},
+		};
+		const auditResult = await admin.from("audit_logs").insert(auditInsert);
 		if (auditResult.error) {
 			console.warn(
 				`[executeOutboxJob] failed to insert audit log for emarsys event job ${jobId}: ${auditResult.error.message}`,
