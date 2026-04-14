@@ -252,6 +252,21 @@ export interface MetaTextSendPayload {
 	};
 }
 
+/** Common fields for image/video/document/audio media payloads. */
+interface MetaMediaObject {
+	readonly link: string;
+	readonly caption?: string;
+	readonly filename?: string;
+}
+
+export interface MetaMediaSendPayload {
+	readonly messaging_product: "whatsapp";
+	readonly recipient_type: "individual";
+	readonly to: string;
+	readonly type: "image" | "video" | "document" | "audio";
+	readonly [mediaType: string]: unknown; // index sig for dynamic key: "image" | "video" | "document" | "audio"
+}
+
 export interface TemplateComponentParameter {
 	readonly type:
 		| "text"
@@ -296,7 +311,10 @@ export interface MetaTemplateSendPayload {
 	};
 }
 
-export type MetaSendPayload = MetaTextSendPayload | MetaTemplateSendPayload;
+export type MetaSendPayload =
+	| MetaTextSendPayload
+	| MetaTemplateSendPayload
+	| MetaMediaSendPayload;
 
 export interface MetaSendResponse {
 	readonly contacts: readonly {
@@ -454,11 +472,15 @@ export const normalizeMetaTemplateLanguage = (language: string) =>
 export const buildMetaSendPayload = (input: {
 	readonly to: string;
 	readonly body: string;
-	readonly sendMode: "freeform" | "template";
+	readonly sendMode: "freeform" | "template" | "media";
 	readonly templateName?: string;
 	readonly templateLanguage?: string;
 	readonly previewUrl?: boolean;
 	readonly templateComponents?: readonly TemplateComponent[];
+	readonly mediaUrl?: string;
+	readonly mediaType?: "image" | "video" | "document" | "audio";
+	readonly mediaCaption?: string;
+	readonly mediaFilename?: string;
 }): MetaSendPayload => {
 	const to = normalizeMetaRecipient(input.to);
 
@@ -484,6 +506,33 @@ export const buildMetaSendPayload = (input: {
 					: {}),
 			},
 		};
+	}
+
+	if (input.sendMode === "media") {
+		if (!input.mediaUrl) {
+			throw new Error("media_url_required");
+		}
+		if (!input.mediaType) {
+			throw new Error("media_type_required");
+		}
+
+		const mediaObject: Record<string, string> = {
+			link: input.mediaUrl,
+		};
+		if (input.mediaCaption) {
+			mediaObject.caption = input.mediaCaption;
+		}
+		if (input.mediaFilename && input.mediaType === "document") {
+			mediaObject.filename = input.mediaFilename;
+		}
+
+		return {
+			messaging_product: "whatsapp",
+			recipient_type: "individual",
+			to,
+			type: input.mediaType,
+			[input.mediaType]: mediaObject,
+		} as MetaMediaSendPayload;
 	}
 
 	return {

@@ -61,6 +61,128 @@ describe("buildMetaSendPayload", () => {
 			}),
 		).toThrowError("template_name_required");
 	});
+
+	it("builds an image media payload", () => {
+		const payload = buildMetaSendPayload({
+			to: "15551234567",
+			body: "",
+			sendMode: "media",
+			mediaUrl: "https://example.com/photo.jpg",
+			mediaType: "image",
+			mediaCaption: "Check this out",
+		});
+
+		expect(payload).toEqual({
+			messaging_product: "whatsapp",
+			recipient_type: "individual",
+			to: "+15551234567",
+			type: "image",
+			image: {
+				link: "https://example.com/photo.jpg",
+				caption: "Check this out",
+			},
+		});
+	});
+
+	it("builds a video media payload", () => {
+		const payload = buildMetaSendPayload({
+			to: "15551234567",
+			body: "",
+			sendMode: "media",
+			mediaUrl: "https://example.com/video.mp4",
+			mediaType: "video",
+		});
+
+		expect(payload).toEqual({
+			messaging_product: "whatsapp",
+			recipient_type: "individual",
+			to: "+15551234567",
+			type: "video",
+			video: {
+				link: "https://example.com/video.mp4",
+			},
+		});
+	});
+
+	it("builds a document media payload with filename", () => {
+		const payload = buildMetaSendPayload({
+			to: "15551234567",
+			body: "",
+			sendMode: "media",
+			mediaUrl: "https://example.com/invoice.pdf",
+			mediaType: "document",
+			mediaCaption: "Your invoice",
+			mediaFilename: "invoice-2026.pdf",
+		});
+
+		expect(payload).toEqual({
+			messaging_product: "whatsapp",
+			recipient_type: "individual",
+			to: "+15551234567",
+			type: "document",
+			document: {
+				link: "https://example.com/invoice.pdf",
+				caption: "Your invoice",
+				filename: "invoice-2026.pdf",
+			},
+		});
+	});
+
+	it("builds an audio media payload (no caption, no filename)", () => {
+		const payload = buildMetaSendPayload({
+			to: "15551234567",
+			body: "",
+			sendMode: "media",
+			mediaUrl: "https://example.com/voice.ogg",
+			mediaType: "audio",
+		});
+
+		expect(payload).toEqual({
+			messaging_product: "whatsapp",
+			recipient_type: "individual",
+			to: "+15551234567",
+			type: "audio",
+			audio: {
+				link: "https://example.com/voice.ogg",
+			},
+		});
+	});
+
+	it("omits filename for non-document media types", () => {
+		const payload = buildMetaSendPayload({
+			to: "15551234567",
+			body: "",
+			sendMode: "media",
+			mediaUrl: "https://example.com/photo.jpg",
+			mediaType: "image",
+			mediaFilename: "should-be-ignored.jpg",
+		}) as Record<string, unknown>;
+
+		const imageObj = payload.image as Record<string, unknown>;
+		expect(imageObj.filename).toBeUndefined();
+	});
+
+	it("throws when media send is missing mediaUrl", () => {
+		expect(() =>
+			buildMetaSendPayload({
+				to: "+15551234567",
+				body: "",
+				sendMode: "media",
+				mediaType: "image",
+			}),
+		).toThrowError("media_url_required");
+	});
+
+	it("throws when media send is missing mediaType", () => {
+		expect(() =>
+			buildMetaSendPayload({
+				to: "+15551234567",
+				body: "",
+				sendMode: "media",
+				mediaUrl: "https://example.com/photo.jpg",
+			}),
+		).toThrowError("media_type_required");
+	});
 });
 
 describe("parseMetaSendResponse", () => {

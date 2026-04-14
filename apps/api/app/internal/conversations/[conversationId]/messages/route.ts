@@ -7,6 +7,10 @@ const sendMessageSchema = z.object({
 		.enum(["freeform", "template", "interactive", "media"])
 		.default("freeform"),
 	templateName: z.string().optional(),
+	mediaUrl: z.string().url().optional(),
+	mediaType: z.enum(["image", "video", "document", "audio"]).optional(),
+	mediaCaption: z.string().trim().max(1024).optional(),
+	mediaFilename: z.string().trim().max(256).optional(),
 });
 
 interface RouteContext {

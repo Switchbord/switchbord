@@ -494,6 +494,10 @@ export interface AppendOutboundMessageInput {
 	readonly body: string;
 	readonly sendMode: Message["sendMode"];
 	readonly templateName?: string;
+	readonly mediaUrl?: string;
+	readonly mediaType?: "image" | "video" | "document" | "audio";
+	readonly mediaCaption?: string;
+	readonly mediaFilename?: string;
 }
 
 export interface ContactSyncInput {

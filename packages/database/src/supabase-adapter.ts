@@ -3175,6 +3175,10 @@ export const appendOutboundMessageInSupabase = async (
 		readonly body: string;
 		readonly sendMode: Message["sendMode"];
 		readonly templateName?: string;
+		readonly mediaUrl?: string;
+		readonly mediaType?: "image" | "video" | "document" | "audio";
+		readonly mediaCaption?: string;
+		readonly mediaFilename?: string;
 	},
 ): Promise<Message | null> => {
 	const { workspaceId } = await resolveWorkspaceContext(admin);
@@ -3257,11 +3261,19 @@ export const appendOutboundMessageInSupabase = async (
 			author_label: "Operator",
 			body: input.body,
 			template_name: input.templateName ?? null,
-			payload: {
-				body: input.body,
-				sendMode: input.sendMode,
-				templateName: input.templateName,
-			},
+		payload: {
+			body: input.body,
+			sendMode: input.sendMode,
+			templateName: input.templateName,
+			...(input.mediaUrl
+				? {
+						mediaUrl: input.mediaUrl,
+						mediaType: input.mediaType,
+						mediaCaption: input.mediaCaption,
+						mediaFilename: input.mediaFilename,
+					}
+				: {}),
+		},
 		})
 		.select("*")
 		.single();
@@ -4441,16 +4453,54 @@ const dispatchMessageViaMetaInSupabase = async (
 	}
 
 	const recipient = contact.wa_id ?? contact.phone_e164;
+	const messagePayload =
+		typeof message.payload === "object" &&
+		message.payload !== null &&
+		!Array.isArray(message.payload)
+			? (message.payload as Record<string, unknown>)
+			: {};
+
+	const resolvedSendMode =
+		message.send_mode === "template"
+			? ("template" as const)
+			: message.send_mode === "media"
+				? ("media" as const)
+				: ("freeform" as const);
+
 	const payload = buildMetaSendPayload({
 		to: recipient,
 		body: message.body,
-		sendMode: message.send_mode === "template" ? "template" : "freeform",
+		sendMode: resolvedSendMode,
 		templateName:
 			template?.meta_template_id ??
 			template?.name ??
 			message.template_name ??
 			undefined,
 		templateLanguage: template?.locale,
+		...(resolvedSendMode === "media"
+			? {
+					mediaUrl:
+						typeof messagePayload.mediaUrl === "string"
+							? messagePayload.mediaUrl
+							: undefined,
+					mediaType:
+						typeof messagePayload.mediaType === "string"
+							? (messagePayload.mediaType as
+									| "image"
+									| "video"
+									| "document"
+									| "audio")
+							: undefined,
+					mediaCaption:
+						typeof messagePayload.mediaCaption === "string"
+							? messagePayload.mediaCaption
+							: undefined,
+					mediaFilename:
+						typeof messagePayload.mediaFilename === "string"
+							? messagePayload.mediaFilename
+							: undefined,
+				}
+			: {}),
 	});
 	const apiVersion = resolveEffectiveProviderApiVersion(env);
 	const endpoint = `https://graph.facebook.com/${apiVersion}/${channel.phone_number_id}/messages`;

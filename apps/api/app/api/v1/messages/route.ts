@@ -22,6 +22,10 @@ const sendMessageSchema = z.object({
 	sendMode: z
 		.enum(["freeform", "template", "interactive", "media"])
 		.default("freeform"),
+	mediaUrl: z.string().url().optional(),
+	mediaType: z.enum(["image", "video", "document", "audio"]).optional(),
+	mediaCaption: z.string().trim().max(1024).optional(),
+	mediaFilename: z.string().trim().max(256).optional(),
 });
 
 /**
@@ -143,12 +147,29 @@ export const POST = async (request: Request) => {
 			);
 		}
 
-		const { conversationId, text, templateName, sendMode } = parsed.data;
+		const {
+			conversationId,
+			text,
+			templateName,
+			sendMode,
+			mediaUrl,
+			mediaType,
+			mediaCaption,
+			mediaFilename,
+		} = parsed.data;
 
-		const messageBody = text ?? templateName ?? "";
-		if (!messageBody) {
+		const messageBody =
+			text ?? templateName ?? (sendMode === "media" ? mediaCaption ?? "[media]" : "");
+		if (!messageBody && sendMode !== "media") {
 			return NextResponse.json(
 				{ error: "text_or_templateName_required" },
+				{ status: 400 },
+			);
+		}
+
+		if (sendMode === "media" && !mediaUrl) {
+			return NextResponse.json(
+				{ error: "mediaUrl_required_for_media_send" },
 				{ status: 400 },
 			);
 		}
@@ -157,6 +178,10 @@ export const POST = async (request: Request) => {
 			body: messageBody,
 			sendMode,
 			templateName,
+			mediaUrl,
+			mediaType,
+			mediaCaption,
+			mediaFilename,
 		});
 
 		if (!message) {

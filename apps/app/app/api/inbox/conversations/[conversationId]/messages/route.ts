@@ -15,6 +15,10 @@ const sendMessageSchema = z
 		body: z.string().trim().min(1).max(4096),
 		sendMode: sendModeSchema.default("freeform"),
 		templateName: z.string().trim().min(1).max(256).optional(),
+		mediaUrl: z.string().url().optional(),
+		mediaType: z.enum(["image", "video", "document", "audio"]).optional(),
+		mediaCaption: z.string().trim().max(1024).optional(),
+		mediaFilename: z.string().trim().max(256).optional(),
 	})
 	.superRefine((value, context) => {
 		if (value.sendMode === "template" && !value.templateName) {
@@ -29,6 +33,29 @@ const sendMessageSchema = z
 				code: z.ZodIssueCode.custom,
 				message: "templateName is only allowed when sendMode is template",
 				path: ["templateName"],
+			});
+		}
+		if (value.sendMode === "media") {
+			if (!value.mediaUrl) {
+				context.addIssue({
+					code: z.ZodIssueCode.custom,
+					message: "mediaUrl is required when sendMode is media",
+					path: ["mediaUrl"],
+				});
+			}
+			if (!value.mediaType) {
+				context.addIssue({
+					code: z.ZodIssueCode.custom,
+					message: "mediaType is required when sendMode is media",
+					path: ["mediaType"],
+				});
+			}
+		}
+		if (value.sendMode !== "media" && (value.mediaUrl || value.mediaType)) {
+			context.addIssue({
+				code: z.ZodIssueCode.custom,
+				message: "mediaUrl/mediaType are only allowed when sendMode is media",
+				path: ["mediaUrl"],
 			});
 		}
 	});
