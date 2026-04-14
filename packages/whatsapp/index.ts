@@ -12,7 +12,7 @@ export {
 } from "./send-eligibility";
 
 // ---------------------------------------------------------------------------
-// Meta Template API types (Graph API v21.0)
+// Meta Template API types (Graph API v25.0)
 // ---------------------------------------------------------------------------
 
 /**
@@ -64,7 +64,7 @@ export const fetchMetaTemplates = async (input: {
 	readonly apiVersion?: string;
 	readonly fetchFn?: typeof globalThis.fetch;
 }): Promise<readonly MetaTemplateRecord[]> => {
-	const version = input.apiVersion ?? "v21.0";
+	const version = input.apiVersion ?? "v25.0";
 	const fetchFn = input.fetchFn ?? globalThis.fetch;
 	const allTemplates: MetaTemplateRecord[] = [];
 
@@ -393,7 +393,7 @@ export interface MetaSendResponse {
 }
 
 export const providerConstraints = {
-	apiVersion: "v23.0",
+	apiVersion: "v25.0",
 	serviceWindowHours: 24,
 	pairRateLimitSeconds: 6,
 	defaultThroughputMessagesPerSecond: 80,
