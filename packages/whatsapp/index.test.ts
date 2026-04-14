@@ -477,7 +477,7 @@ describe("parseMetaSendResponse", () => {
 
 describe("providerConstraints", () => {
 	it("keeps the load-bearing api version and pair rate limit visible", () => {
-		expect(providerConstraints.apiVersion).toBe("v23.0");
+		expect(providerConstraints.apiVersion).toBe("v25.0");
 		expect(providerConstraints.pairRateLimitSeconds).toBe(6);
 	});
 });
@@ -554,7 +554,7 @@ describe("fetchMetaTemplates", () => {
 		expect(mockFetch).toHaveBeenCalledTimes(1);
 		expect(mockFetch).toHaveBeenCalledWith(
 			expect.stringContaining(
-				"https://graph.facebook.com/v21.0/12345/message_templates",
+				"https://graph.facebook.com/v25.0/12345/message_templates",
 			),
 			expect.objectContaining({
 				headers: expect.objectContaining({
@@ -569,7 +569,7 @@ describe("fetchMetaTemplates", () => {
 			data: [mockTemplate("page1_tpl")],
 			paging: {
 				cursors: { before: "a", after: "cursor-abc" },
-				next: "https://graph.facebook.com/v21.0/12345/message_templates?after=cursor-abc",
+				next: "https://graph.facebook.com/v25.0/12345/message_templates?after=cursor-abc",
 			},
 		};
 

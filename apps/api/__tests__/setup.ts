@@ -75,7 +75,7 @@ vi.mock("@repo/database", () => {
 		getRuntimeStatus: vi.fn().mockResolvedValue({
 			buildVersion: "test",
 			environment: "development",
-			providerApiVersion: "v21.0",
+			providerApiVersion: "v25.0",
 			webhookMode: "supabase",
 			queueBacklog: 0,
 			failedWebhookCount: 0,
