@@ -498,6 +498,12 @@ export interface AppendOutboundMessageInput {
 	readonly mediaType?: "image" | "video" | "document" | "audio";
 	readonly mediaCaption?: string;
 	readonly mediaFilename?: string;
+	// Interactive message fields
+	readonly interactiveType?: "button" | "list";
+	readonly interactiveBody?: string;
+	readonly interactiveButtons?: readonly { readonly id: string; readonly title: string }[];
+	readonly interactiveListSections?: readonly import("@repo/whatsapp").InteractiveListSection[];
+	readonly interactiveListButtonLabel?: string;
 }
 
 export interface ContactSyncInput {

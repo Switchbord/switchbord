@@ -311,10 +311,82 @@ export interface MetaTemplateSendPayload {
 	};
 }
 
+// ---------------------------------------------------------------------------
+// Interactive message types (buttons, list messages)
+// ---------------------------------------------------------------------------
+
+/** A reply button used in interactive button messages. */
+export interface InteractiveReplyButton {
+	readonly type: "reply";
+	readonly reply: {
+		readonly id: string;
+		readonly title: string;
+	};
+}
+
+/** A single row inside an interactive list section. */
+export interface InteractiveListRow {
+	readonly id: string;
+	readonly title: string;
+	readonly description?: string;
+}
+
+/** A section inside an interactive list message. */
+export interface InteractiveListSection {
+	readonly title?: string;
+	readonly rows: readonly InteractiveListRow[];
+}
+
+/** Action block for button-type interactive messages. */
+export interface InteractiveButtonAction {
+	readonly buttons: readonly InteractiveReplyButton[];
+}
+
+/** Action block for list-type interactive messages. */
+export interface InteractiveListAction {
+	readonly button: string;
+	readonly sections: readonly InteractiveListSection[];
+}
+
+/** Optional header for an interactive message. */
+export interface InteractiveHeader {
+	readonly type: "text" | "image" | "document" | "video";
+	readonly text?: string;
+	readonly image?: { readonly link: string };
+	readonly document?: { readonly link: string; readonly filename?: string };
+	readonly video?: { readonly link: string };
+}
+
+/** Body of an interactive message. */
+export interface InteractiveBody {
+	readonly text: string;
+}
+
+/** Optional footer for an interactive message. */
+export interface InteractiveFooter {
+	readonly text: string;
+}
+
+/** Full Meta WhatsApp Cloud API payload for interactive (button / list) messages. */
+export interface MetaInteractiveSendPayload {
+	readonly messaging_product: "whatsapp";
+	readonly recipient_type: "individual";
+	readonly to: string;
+	readonly type: "interactive";
+	readonly interactive: {
+		readonly type: "button" | "list";
+		readonly header?: InteractiveHeader;
+		readonly body: InteractiveBody;
+		readonly footer?: InteractiveFooter;
+		readonly action: InteractiveButtonAction | InteractiveListAction;
+	};
+}
+
 export type MetaSendPayload =
 	| MetaTextSendPayload
 	| MetaTemplateSendPayload
-	| MetaMediaSendPayload;
+	| MetaMediaSendPayload
+	| MetaInteractiveSendPayload;
 
 export interface MetaSendResponse {
 	readonly contacts: readonly {
@@ -472,7 +544,7 @@ export const normalizeMetaTemplateLanguage = (language: string) =>
 export const buildMetaSendPayload = (input: {
 	readonly to: string;
 	readonly body: string;
-	readonly sendMode: "freeform" | "template" | "media";
+	readonly sendMode: "freeform" | "template" | "media" | "interactive";
 	readonly templateName?: string;
 	readonly templateLanguage?: string;
 	readonly previewUrl?: boolean;
@@ -481,6 +553,13 @@ export const buildMetaSendPayload = (input: {
 	readonly mediaType?: "image" | "video" | "document" | "audio";
 	readonly mediaCaption?: string;
 	readonly mediaFilename?: string;
+	readonly interactiveType?: "button" | "list";
+	readonly interactiveBody?: string;
+	readonly interactiveHeader?: InteractiveHeader;
+	readonly interactiveFooter?: InteractiveFooter;
+	readonly interactiveButtons?: readonly { readonly id: string; readonly title: string }[];
+	readonly interactiveListSections?: readonly InteractiveListSection[];
+	readonly interactiveListButtonLabel?: string;
 }): MetaSendPayload => {
 	const to = normalizeMetaRecipient(input.to);
 
@@ -533,6 +612,76 @@ export const buildMetaSendPayload = (input: {
 			type: input.mediaType,
 			[input.mediaType]: mediaObject,
 		} as MetaMediaSendPayload;
+	}
+
+	if (input.sendMode === "interactive") {
+		if (!input.interactiveType) {
+			throw new Error("interactive_type_required");
+		}
+
+		const bodyText = input.interactiveBody ?? input.body;
+
+		if (input.interactiveType === "button") {
+			if (!input.interactiveButtons || input.interactiveButtons.length === 0) {
+				throw new Error("interactive_buttons_required");
+			}
+
+			const action: InteractiveButtonAction = {
+				buttons: input.interactiveButtons.map((btn) => ({
+					type: "reply" as const,
+					reply: { id: btn.id, title: btn.title },
+				})),
+			};
+
+			const interactive: MetaInteractiveSendPayload["interactive"] = {
+				type: "button",
+				body: { text: bodyText },
+				action,
+				...(input.interactiveHeader ? { header: input.interactiveHeader } : {}),
+				...(input.interactiveFooter ? { footer: input.interactiveFooter } : {}),
+			};
+
+			return {
+				messaging_product: "whatsapp",
+				recipient_type: "individual",
+				to,
+				type: "interactive",
+				interactive,
+			};
+		}
+
+		// list type
+		if (!input.interactiveListSections || input.interactiveListSections.length === 0) {
+			throw new Error("interactive_list_sections_required");
+		}
+
+		const action: InteractiveListAction = {
+			button: input.interactiveListButtonLabel ?? "View options",
+			sections: input.interactiveListSections.map((section) => ({
+				...(section.title ? { title: section.title } : {}),
+				rows: section.rows.map((row) => ({
+					id: row.id,
+					title: row.title,
+					...(row.description ? { description: row.description } : {}),
+				})),
+			})),
+		};
+
+		const interactive: MetaInteractiveSendPayload["interactive"] = {
+			type: "list",
+			body: { text: bodyText },
+			action,
+			...(input.interactiveHeader ? { header: input.interactiveHeader } : {}),
+			...(input.interactiveFooter ? { footer: input.interactiveFooter } : {}),
+		};
+
+		return {
+			messaging_product: "whatsapp",
+			recipient_type: "individual",
+			to,
+			type: "interactive",
+			interactive,
+		};
 	}
 
 	return {

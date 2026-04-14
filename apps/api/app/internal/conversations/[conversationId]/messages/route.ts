@@ -11,6 +11,32 @@ const sendMessageSchema = z.object({
 	mediaType: z.enum(["image", "video", "document", "audio"]).optional(),
 	mediaCaption: z.string().trim().max(1024).optional(),
 	mediaFilename: z.string().trim().max(256).optional(),
+	// Interactive message fields
+	interactiveType: z.enum(["button", "list"]).optional(),
+	interactiveBody: z.string().trim().max(1024).optional(),
+	interactiveButtons: z
+		.array(z.object({ id: z.string().min(1), title: z.string().min(1).max(20) }))
+		.max(3)
+		.optional(),
+	interactiveListSections: z
+		.array(
+			z.object({
+				title: z.string().max(24).optional(),
+				rows: z
+					.array(
+						z.object({
+							id: z.string().min(1),
+							title: z.string().min(1).max(24),
+							description: z.string().max(72).optional(),
+						}),
+					)
+					.min(1)
+					.max(10),
+			}),
+		)
+		.min(1)
+		.optional(),
+	interactiveListButtonLabel: z.string().trim().max(20).optional(),
 });
 
 interface RouteContext {

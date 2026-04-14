@@ -3179,6 +3179,12 @@ export const appendOutboundMessageInSupabase = async (
 		readonly mediaType?: "image" | "video" | "document" | "audio";
 		readonly mediaCaption?: string;
 		readonly mediaFilename?: string;
+		// Interactive message fields
+		readonly interactiveType?: "button" | "list";
+		readonly interactiveBody?: string;
+		readonly interactiveButtons?: readonly { readonly id: string; readonly title: string }[];
+		readonly interactiveListSections?: readonly import("@repo/whatsapp").InteractiveListSection[];
+		readonly interactiveListButtonLabel?: string;
 	},
 ): Promise<Message | null> => {
 	const { workspaceId } = await resolveWorkspaceContext(admin);
@@ -3273,7 +3279,22 @@ export const appendOutboundMessageInSupabase = async (
 						mediaFilename: input.mediaFilename,
 					}
 				: {}),
-		},
+			...(input.sendMode === "interactive"
+				? {
+						interactiveType: input.interactiveType,
+						interactiveBody: input.interactiveBody,
+						...(input.interactiveButtons
+							? { interactiveButtons: input.interactiveButtons }
+							: {}),
+						...(input.interactiveListSections
+							? { interactiveListSections: input.interactiveListSections }
+							: {}),
+						...(input.interactiveListButtonLabel
+							? { interactiveListButtonLabel: input.interactiveListButtonLabel }
+							: {}),
+					}
+				: {}),
+		} as unknown as Json,
 		})
 		.select("*")
 		.single();
@@ -4465,7 +4486,9 @@ const dispatchMessageViaMetaInSupabase = async (
 			? ("template" as const)
 			: message.send_mode === "media"
 				? ("media" as const)
-				: ("freeform" as const);
+				: message.send_mode === "interactive"
+					? ("interactive" as const)
+					: ("freeform" as const);
 
 	const payload = buildMetaSendPayload({
 		to: recipient,
@@ -4498,6 +4521,43 @@ const dispatchMessageViaMetaInSupabase = async (
 					mediaFilename:
 						typeof messagePayload.mediaFilename === "string"
 							? messagePayload.mediaFilename
+							: undefined,
+				}
+			: {}),
+		...(resolvedSendMode === "interactive"
+			? {
+					interactiveType:
+						typeof messagePayload.interactiveType === "string"
+							? (messagePayload.interactiveType as "button" | "list")
+							: undefined,
+					interactiveBody:
+						typeof messagePayload.interactiveBody === "string"
+							? messagePayload.interactiveBody
+							: undefined,
+					interactiveHeader:
+						typeof messagePayload.interactiveHeader === "object" &&
+						messagePayload.interactiveHeader !== null
+							? (messagePayload.interactiveHeader as import("@repo/whatsapp").InteractiveHeader)
+							: undefined,
+					interactiveFooter:
+						typeof messagePayload.interactiveFooter === "object" &&
+						messagePayload.interactiveFooter !== null
+							? (messagePayload.interactiveFooter as import("@repo/whatsapp").InteractiveFooter)
+							: undefined,
+					interactiveButtons: Array.isArray(messagePayload.interactiveButtons)
+						? (messagePayload.interactiveButtons as readonly {
+								readonly id: string;
+								readonly title: string;
+							}[])
+						: undefined,
+					interactiveListSections: Array.isArray(
+						messagePayload.interactiveListSections,
+					)
+						? (messagePayload.interactiveListSections as readonly import("@repo/whatsapp").InteractiveListSection[])
+						: undefined,
+					interactiveListButtonLabel:
+						typeof messagePayload.interactiveListButtonLabel === "string"
+							? messagePayload.interactiveListButtonLabel
 							: undefined,
 				}
 			: {}),

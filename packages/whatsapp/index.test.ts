@@ -183,6 +183,287 @@ describe("buildMetaSendPayload", () => {
 			}),
 		).toThrowError("media_type_required");
 	});
+
+	// -------------------------------------------------------------------------
+	// Interactive — button type
+	// -------------------------------------------------------------------------
+
+	it("builds an interactive button payload with 2 buttons", () => {
+		const payload = buildMetaSendPayload({
+			to: "15551234567",
+			body: "Pick one",
+			sendMode: "interactive",
+			interactiveType: "button",
+			interactiveButtons: [
+				{ id: "yes", title: "Yes" },
+				{ id: "no", title: "No" },
+			],
+		});
+
+		expect(payload).toEqual({
+			messaging_product: "whatsapp",
+			recipient_type: "individual",
+			to: "+15551234567",
+			type: "interactive",
+			interactive: {
+				type: "button",
+				body: { text: "Pick one" },
+				action: {
+					buttons: [
+						{ type: "reply", reply: { id: "yes", title: "Yes" } },
+						{ type: "reply", reply: { id: "no", title: "No" } },
+					],
+				},
+			},
+		});
+	});
+
+	it("includes a text header in interactive button payload", () => {
+		const payload = buildMetaSendPayload({
+			to: "15551234567",
+			body: "Question",
+			sendMode: "interactive",
+			interactiveType: "button",
+			interactiveButtons: [{ id: "ok", title: "OK" }],
+			interactiveHeader: { type: "text", text: "Important" },
+		});
+
+		expect(payload).toEqual({
+			messaging_product: "whatsapp",
+			recipient_type: "individual",
+			to: "+15551234567",
+			type: "interactive",
+			interactive: {
+				type: "button",
+				header: { type: "text", text: "Important" },
+				body: { text: "Question" },
+				action: {
+					buttons: [
+						{ type: "reply", reply: { id: "ok", title: "OK" } },
+					],
+				},
+			},
+		});
+	});
+
+	it("includes footer text in interactive button payload", () => {
+		const payload = buildMetaSendPayload({
+			to: "15551234567",
+			body: "Choose",
+			sendMode: "interactive",
+			interactiveType: "button",
+			interactiveButtons: [{ id: "a", title: "A" }],
+			interactiveFooter: { text: "Terms apply" },
+		});
+
+		expect(payload).toEqual({
+			messaging_product: "whatsapp",
+			recipient_type: "individual",
+			to: "+15551234567",
+			type: "interactive",
+			interactive: {
+				type: "button",
+				body: { text: "Choose" },
+				footer: { text: "Terms apply" },
+				action: {
+					buttons: [
+						{ type: "reply", reply: { id: "a", title: "A" } },
+					],
+				},
+			},
+		});
+	});
+
+	it("throws when interactiveType is missing", () => {
+		expect(() =>
+			buildMetaSendPayload({
+				to: "+15551234567",
+				body: "Hello",
+				sendMode: "interactive",
+			}),
+		).toThrowError("interactive_type_required");
+	});
+
+	it("throws when interactiveType is button but no buttons are provided", () => {
+		expect(() =>
+			buildMetaSendPayload({
+				to: "+15551234567",
+				body: "Hello",
+				sendMode: "interactive",
+				interactiveType: "button",
+			}),
+		).toThrowError("interactive_buttons_required");
+	});
+
+	it("throws when interactiveType is button but buttons array is empty", () => {
+		expect(() =>
+			buildMetaSendPayload({
+				to: "+15551234567",
+				body: "Hello",
+				sendMode: "interactive",
+				interactiveType: "button",
+				interactiveButtons: [],
+			}),
+		).toThrowError("interactive_buttons_required");
+	});
+
+	// -------------------------------------------------------------------------
+	// Interactive — list type
+	// -------------------------------------------------------------------------
+
+	it("builds an interactive list payload with sections and rows", () => {
+		const payload = buildMetaSendPayload({
+			to: "15551234567",
+			body: "Choose an option",
+			sendMode: "interactive",
+			interactiveType: "list",
+			interactiveListSections: [
+				{
+					title: "Section 1",
+					rows: [
+						{ id: "r1", title: "Row 1", description: "First row" },
+						{ id: "r2", title: "Row 2" },
+					],
+				},
+				{
+					rows: [{ id: "r3", title: "Row 3" }],
+				},
+			],
+		});
+
+		expect(payload).toEqual({
+			messaging_product: "whatsapp",
+			recipient_type: "individual",
+			to: "+15551234567",
+			type: "interactive",
+			interactive: {
+				type: "list",
+				body: { text: "Choose an option" },
+				action: {
+					button: "View options",
+					sections: [
+						{
+							title: "Section 1",
+							rows: [
+								{ id: "r1", title: "Row 1", description: "First row" },
+								{ id: "r2", title: "Row 2" },
+							],
+						},
+						{
+							rows: [{ id: "r3", title: "Row 3" }],
+						},
+					],
+				},
+			},
+		});
+	});
+
+	it("uses custom button label for interactive list", () => {
+		const payload = buildMetaSendPayload({
+			to: "15551234567",
+			body: "Pick",
+			sendMode: "interactive",
+			interactiveType: "list",
+			interactiveListButtonLabel: "Browse menu",
+			interactiveListSections: [
+				{ rows: [{ id: "i1", title: "Item 1" }] },
+			],
+		}) as Record<string, unknown>;
+
+		const interactive = payload.interactive as Record<string, unknown>;
+		const action = interactive.action as Record<string, unknown>;
+		expect(action.button).toBe("Browse menu");
+	});
+
+	it("defaults list button label to 'View options' when not provided", () => {
+		const payload = buildMetaSendPayload({
+			to: "15551234567",
+			body: "Pick",
+			sendMode: "interactive",
+			interactiveType: "list",
+			interactiveListSections: [
+				{ rows: [{ id: "i1", title: "Item 1" }] },
+			],
+		}) as Record<string, unknown>;
+
+		const interactive = payload.interactive as Record<string, unknown>;
+		const action = interactive.action as Record<string, unknown>;
+		expect(action.button).toBe("View options");
+	});
+
+	it("includes header and footer in interactive list payload", () => {
+		const payload = buildMetaSendPayload({
+			to: "15551234567",
+			body: "Body text",
+			sendMode: "interactive",
+			interactiveType: "list",
+			interactiveHeader: { type: "text", text: "Menu" },
+			interactiveFooter: { text: "Thanks" },
+			interactiveListSections: [
+				{ rows: [{ id: "x", title: "X" }] },
+			],
+		}) as Record<string, unknown>;
+
+		const interactive = payload.interactive as Record<string, unknown>;
+		expect(interactive.header).toEqual({ type: "text", text: "Menu" });
+		expect(interactive.footer).toEqual({ text: "Thanks" });
+	});
+
+	it("throws when interactiveType is list but sections are missing", () => {
+		expect(() =>
+			buildMetaSendPayload({
+				to: "+15551234567",
+				body: "Hello",
+				sendMode: "interactive",
+				interactiveType: "list",
+			}),
+		).toThrowError("interactive_list_sections_required");
+	});
+
+	it("throws when interactiveType is list but sections array is empty", () => {
+		expect(() =>
+			buildMetaSendPayload({
+				to: "+15551234567",
+				body: "Hello",
+				sendMode: "interactive",
+				interactiveType: "list",
+				interactiveListSections: [],
+			}),
+		).toThrowError("interactive_list_sections_required");
+	});
+
+	// -------------------------------------------------------------------------
+	// Interactive — body fallback / override
+	// -------------------------------------------------------------------------
+
+	it("falls back to body when interactiveBody is not provided", () => {
+		const payload = buildMetaSendPayload({
+			to: "15551234567",
+			body: "Fallback text",
+			sendMode: "interactive",
+			interactiveType: "button",
+			interactiveButtons: [{ id: "b1", title: "B1" }],
+		}) as Record<string, unknown>;
+
+		const interactive = payload.interactive as Record<string, unknown>;
+		const body = interactive.body as Record<string, unknown>;
+		expect(body.text).toBe("Fallback text");
+	});
+
+	it("uses interactiveBody over body when both are provided", () => {
+		const payload = buildMetaSendPayload({
+			to: "15551234567",
+			body: "Ignored",
+			sendMode: "interactive",
+			interactiveType: "button",
+			interactiveBody: "Override text",
+			interactiveButtons: [{ id: "b1", title: "B1" }],
+		}) as Record<string, unknown>;
+
+		const interactive = payload.interactive as Record<string, unknown>;
+		const body = interactive.body as Record<string, unknown>;
+		expect(body.text).toBe("Override text");
+	});
 });
 
 describe("parseMetaSendResponse", () => {
