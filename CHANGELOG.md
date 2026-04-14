@@ -4,6 +4,17 @@ All notable repository-level releases are tracked here.
 
 This file stays intentionally short:
 
+## v0.4.0 - 2026-04-14
+
+Supabase migrations shipped, broadcast engine foundation, and doc hygiene sprint.
+
+Highlights:
+
+- feat(broadcasts): broadcast engine — create/launch/pause campaigns + v1 API endpoints (BORD-85)
+- feat(db): pushed api_keys and llm_providers_and_ai_agents migrations to Supabase
+- docs: remove stale control-plane and WHATSAPP_PLATFORM_DATA_MODE references from all docs
+
+
 ## v0.3.0 - 2026-04-14
 
 Major UX and API milestone — inbox dual-sidebar, setup redesign, observability baseline, and public REST API v1.
