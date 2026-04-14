@@ -12,7 +12,7 @@ import {
 	CodeIcon,
 	ContainerIcon,
 	ExternalLinkIcon,
-	GithubIcon,
+	GitForkIcon,
 	InboxIcon,
 	LayersIcon,
 	LockIcon,
@@ -238,7 +238,7 @@ const Page = () => (
 				<div className="mt-10 flex flex-wrap items-center justify-center gap-4">
 					<Button asChild variant="outline" size="lg">
 						<a href="https://github.com/GBVAI/switchbord">
-							<GithubIcon />
+							<GitForkIcon />
 							View on GitHub
 						</a>
 					</Button>
