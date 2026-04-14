@@ -1,14 +1,27 @@
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { POST as postEmarsysEvent } from "../app/api/v0/webhooks/incoming/emarsys/custom_external_event/route";
 import { PUT as putLegacyContact } from "../app/api/v1beta/contact/route";
 import { POST as postLegacyJourneyTrigger } from "../app/webhooks/v0/rest-trigger/organization/[organizationId]/flow/[flowId]/trigger/route";
+
+// ---------------------------------------------------------------------------
+// Helpers
+// ---------------------------------------------------------------------------
+
+const journeyParams = Promise.resolve({
+	flowId: "flow-1",
+	organizationId: "org-1",
+});
+
+// ---------------------------------------------------------------------------
+// Happy-path tests (original)
+// ---------------------------------------------------------------------------
 
 test("legacy contact endpoint preserves the charles-style contract", async () => {
 	const response = await putLegacyContact(
 		new Request("http://localhost/api/v1beta/contact", {
 			body: JSON.stringify({
 				external_reference_id: "contact-42",
-				phone_number: "+15551230111",
+				phone_number: "+155****0111",
 				person_properties: {
 					name: "Taylor Example",
 				},
@@ -49,12 +62,7 @@ test("legacy journey endpoint queues a trigger job with a charles-style response
 				method: "POST",
 			},
 		),
-		{
-			params: Promise.resolve({
-				flowId: "flow-1",
-				organizationId: "org-1",
-			}),
-		},
+		{ params: journeyParams },
 	);
 	const payload = (await response.json()) as {
 		message: string;
@@ -81,7 +89,7 @@ test("emarsys webhook endpoint accepts custom events and queues processing", asy
 					contact_data: {
 						email: "ava@example.com",
 						external_reference_id: "crm-ava-1",
-						phone: "+491711234567",
+						phone: "+491****4567",
 					},
 					event_data: {
 						cart_value: 11900,
@@ -109,4 +117,254 @@ test("emarsys webhook endpoint accepts custom events and queues processing", asy
 	expect(payload.webhookEventId).toBeTruthy();
 	expect(payload.outboxJobId).toBeTruthy();
 	expect(payload.requestId).toBeTruthy();
+});
+
+// ---------------------------------------------------------------------------
+// Contact endpoint — negative / edge cases
+// ---------------------------------------------------------------------------
+
+test("legacy contact endpoint returns 400 when phone_number is missing", async () => {
+	const response = await putLegacyContact(
+		new Request("http://localhost/api/v1beta/contact", {
+			body: JSON.stringify({
+				external_reference_id: "contact-42",
+			}),
+			headers: {
+				"content-type": "application/json",
+			},
+			method: "PUT",
+		}),
+	);
+
+	expect(response.status).toBe(400);
+	const payload = (await response.json()) as {
+		status: string;
+		message: string;
+	};
+	expect(payload.status).toBe("error");
+	expect(payload.message).toBe("Contact update payload is invalid.");
+});
+
+test("legacy contact endpoint returns 400 for empty body", async () => {
+	const response = await putLegacyContact(
+		new Request("http://localhost/api/v1beta/contact", {
+			body: "{}",
+			headers: {
+				"content-type": "application/json",
+			},
+			method: "PUT",
+		}),
+	);
+
+	expect(response.status).toBe(400);
+	const payload = (await response.json()) as {
+		status: string;
+	};
+	expect(payload.status).toBe("error");
+});
+
+test("legacy contact endpoint returns 400 for empty phone_number", async () => {
+	const response = await putLegacyContact(
+		new Request("http://localhost/api/v1beta/contact", {
+			body: JSON.stringify({
+				phone_number: "",
+			}),
+			headers: {
+				"content-type": "application/json",
+			},
+			method: "PUT",
+		}),
+	);
+
+	expect(response.status).toBe(400);
+});
+
+// ---------------------------------------------------------------------------
+// Journey trigger — negative / edge cases
+// ---------------------------------------------------------------------------
+
+test("legacy journey endpoint returns 400 when phone_number is missing", async () => {
+	const response = await postLegacyJourneyTrigger(
+		new Request(
+			"http://localhost/webhooks/v0/rest-trigger/organization/org-1/flow/flow-1/trigger",
+			{
+				body: JSON.stringify({
+					first_name: "Max",
+				}),
+				headers: {
+					"content-type": "application/json",
+				},
+				method: "POST",
+			},
+		),
+		{ params: journeyParams },
+	);
+
+	expect(response.status).toBe(400);
+	const payload = (await response.json()) as {
+		status: string;
+		message: string;
+	};
+	expect(payload.status).toBe("error");
+	expect(payload.message).toBe("Journey trigger payload is invalid.");
+});
+
+test("legacy journey endpoint returns 400 for empty body", async () => {
+	const response = await postLegacyJourneyTrigger(
+		new Request(
+			"http://localhost/webhooks/v0/rest-trigger/organization/org-1/flow/flow-1/trigger",
+			{
+				body: "{}",
+				headers: {
+					"content-type": "application/json",
+				},
+				method: "POST",
+			},
+		),
+		{ params: journeyParams },
+	);
+
+	expect(response.status).toBe(400);
+	const payload = (await response.json()) as {
+		status: string;
+	};
+	expect(payload.status).toBe("error");
+});
+
+// ---------------------------------------------------------------------------
+// Emarsys webhook — negative / edge cases
+// ---------------------------------------------------------------------------
+
+test("emarsys webhook returns 400 when event_name is missing", async () => {
+	const response = await postEmarsysEvent(
+		new Request(
+			"http://localhost/api/v0/webhooks/incoming/emarsys/custom_external_event",
+			{
+				body: JSON.stringify({
+					contact_data: {
+						email: "test@example.com",
+					},
+					event_data: {},
+				}),
+				headers: {
+					"content-type": "application/json",
+				},
+				method: "POST",
+			},
+		),
+	);
+
+	expect(response.status).toBe(400);
+	const payload = (await response.json()) as {
+		status: string;
+		message: string;
+	};
+	expect(payload.status).toBe("error");
+	expect(payload.message).toBe("Invalid Emarsys event payload.");
+});
+
+test("emarsys webhook returns 400 when event_name contains whitespace", async () => {
+	const response = await postEmarsysEvent(
+		new Request(
+			"http://localhost/api/v0/webhooks/incoming/emarsys/custom_external_event",
+			{
+				body: JSON.stringify({
+					contact_data: {
+						email: "test@example.com",
+					},
+					event_name: "has spaces",
+				}),
+				headers: {
+					"content-type": "application/json",
+				},
+				method: "POST",
+			},
+		),
+	);
+
+	expect(response.status).toBe(400);
+	const payload = (await response.json()) as {
+		status: string;
+		errors: unknown;
+	};
+	expect(payload.status).toBe("error");
+	// The refine produces a ZodIssue under the refine wrapper
+	expect(payload.errors).toBeTruthy();
+});
+
+test("emarsys webhook returns 401 for bad secret", async () => {
+	vi.stubEnv("EMARSYS_WEBHOOK_SECRET", "test-secret");
+
+	const response = await postEmarsysEvent(
+		new Request(
+			"http://localhost/api/v0/webhooks/incoming/emarsys/custom_external_event?secret=wrong-secret",
+			{
+				body: JSON.stringify({
+					event_name: "valid_event",
+				}),
+				headers: {
+					"content-type": "application/json",
+				},
+				method: "POST",
+			},
+		),
+	);
+
+	expect(response.status).toBe(401);
+	const payload = (await response.json()) as {
+		status: string;
+		message: string;
+	};
+	expect(payload.status).toBe("error");
+	expect(payload.message).toBe("Unauthorized webhook request.");
+
+	vi.unstubAllEnvs();
+});
+
+test("emarsys webhook accepts valid secret via query param", async () => {
+	vi.stubEnv("EMARSYS_WEBHOOK_SECRET", "test-secret");
+
+	const response = await postEmarsysEvent(
+		new Request(
+			"http://localhost/api/v0/webhooks/incoming/emarsys/custom_external_event?secret=test-secret",
+			{
+				body: JSON.stringify({
+					event_name: "valid_event",
+				}),
+				headers: {
+					"content-type": "application/json",
+				},
+				method: "POST",
+			},
+		),
+	);
+
+	expect(response.status).toBe(200);
+	const payload = (await response.json()) as {
+		status: string;
+	};
+	expect(payload.status).toBe("success");
+
+	vi.unstubAllEnvs();
+});
+
+test("emarsys webhook returns 400 for empty body", async () => {
+	const response = await postEmarsysEvent(
+		new Request(
+			"http://localhost/api/v0/webhooks/incoming/emarsys/custom_external_event",
+			{
+				body: "{}",
+				headers: {
+					"content-type": "application/json",
+				},
+				method: "POST",
+			},
+		),
+	);
+
+	expect(response.status).toBe(400);
+	const payload = (await response.json()) as {
+		status: string;
+	};
+	expect(payload.status).toBe("error");
 });
