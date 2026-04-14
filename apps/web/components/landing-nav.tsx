@@ -426,7 +426,6 @@ export function LandingNav() {
 					</a>
 				</div>
 			</div>
-
 		</header>
 	);
 }
