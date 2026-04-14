@@ -4809,6 +4809,69 @@ export const executeOutboxJobInSupabase = async (
 		};
 	}
 
+	if (job.job_type === "agent.run") {
+		const agentConfig =
+			typeof payload?.agentConfig === "object" && payload.agentConfig
+				? (payload.agentConfig as Record<string, unknown>)
+				: null;
+		const conversationId =
+			typeof payload?.conversationId === "string"
+				? payload.conversationId
+				: null;
+
+		if (!agentConfig || !conversationId) {
+			throw new Error(
+				`agent.run job ${jobId} missing agentConfig or conversationId`,
+			);
+		}
+
+		// Load recent messages for the conversation
+		const msgsResult = await admin
+			.from("messages")
+			.select("id, role, body, created_at, conversation_id")
+			.eq("conversation_id", conversationId)
+			.order("created_at", { ascending: false })
+			.limit(20);
+
+		if (msgsResult.error) {
+			throw new Error(
+				`Failed to load messages: ${msgsResult.error.message}`,
+			);
+		}
+
+		const conversationMessages = (msgsResult.data ?? [])
+			.reverse()
+			.map((m) => ({
+				id: m.id,
+				role: (m.role === "assistant" ? "assistant" : "user") as
+					| "user"
+					| "assistant"
+					| "system",
+				content: m.body ?? "",
+				createdAt: m.created_at,
+			}));
+
+		// Stub: acknowledge agent.run job.
+		// Full executor integration happens when @repo/ai is wired into the
+		// database package or the worker handles the dispatch directly.
+		console.info(
+			`[executeOutboxJob] agent.run: job=${jobId} conversationId=${conversationId} messages=${conversationMessages.length}`,
+		);
+
+		await insertAuditLog(admin, {
+			actorType: "system",
+			action: "agent_executed",
+			entityType: "outbox_job",
+			entityId: jobId,
+			summary: `Agent run acknowledged for job ${jobId}. conversationId=${conversationId} messages=${conversationMessages.length}.`,
+		});
+
+		return {
+			jobType: job.job_type,
+			summary: `agent.run acknowledged for conversation ${conversationId} (${conversationMessages.length} messages)`,
+		};
+	}
+
 	if (job.job_type === "campaign.dispatch") {
 		const campaignId =
 			typeof payload?.campaignId === "string" ? payload.campaignId : null;

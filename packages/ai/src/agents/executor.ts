@@ -1,0 +1,211 @@
+/**
+ * Agent executor — runs an agent with context and returns the result.
+ *
+ * BORD-140: The core execution engine for Margaret agents.
+ */
+import type { LanguageModelV3 } from "@ai-sdk/provider";
+import { generateText, stepCountIs } from "ai";
+import type { z } from "zod";
+import { buildCustomerResponseAgentPrompt } from "../prompts";
+import { ASSISTANT_TOOLS } from "../tools";
+import type { AgentConfig, AgentToolDef } from "./types";
+
+// ---------------------------------------------------------------------------
+// Types
+// ---------------------------------------------------------------------------
+
+export type AgentExecutionContext = {
+	agent: AgentConfig;
+	workspaceId: string;
+	conversationId: string;
+	messages: ConversationMessage[];
+	apiKey: string;
+};
+
+export type ConversationMessage = {
+	id: string;
+	role: "user" | "assistant" | "system";
+	content: string;
+	createdAt: string;
+};
+
+export type AgentResult = {
+	text: string;
+	toolCalls: AgentToolCall[];
+	usage: {
+		promptTokens: number;
+		completionTokens: number;
+		totalTokens: number;
+	};
+	finishReason: string;
+	durationMs: number;
+};
+
+export type AgentToolCall = {
+	name: string;
+	args: Record<string, unknown>;
+	result: unknown;
+	durationMs: number;
+};
+
+// ---------------------------------------------------------------------------
+// Tool assembly
+// ---------------------------------------------------------------------------
+
+/**
+ * Resolves agent tool definitions to Vercel AI SDK tool objects.
+ * Currently maps built-in tools; webhook/MCP tools are future work.
+ */
+function assembleTools(agentTools: AgentToolDef[]): Record<string, unknown> {
+	const tools: Record<string, unknown> = {};
+
+	for (const toolDef of agentTools) {
+		if (toolDef.type === "function" && toolDef.handler) {
+			// Map handler name to built-in tool
+			const builtin = ASSISTANT_TOOLS[toolDef.handler as keyof typeof ASSISTANT_TOOLS];
+			if (builtin) {
+				tools[toolDef.name || toolDef.handler] = builtin;
+			}
+		}
+		// webhook tools: POST to URL — future
+		// MCP tools: connect to MCP server — future
+	}
+
+	// Always include core tools for customer_response agents
+	if (!tools.searchConversations) {
+		tools.searchConversations = ASSISTANT_TOOLS.searchConversations;
+	}
+	if (!tools.getContactDetails) {
+		tools.getContactDetails = ASSISTANT_TOOLS.getContactDetails;
+	}
+
+	return tools;
+}
+
+// ---------------------------------------------------------------------------
+// Message history builder
+// ---------------------------------------------------------------------------
+
+/**
+ * Converts conversation messages to AI SDK message format.
+ * Caps at the last `maxMessages` for context window management.
+ */
+function buildMessageHistory(
+	messages: ConversationMessage[],
+	maxMessages = 20,
+): { role: "user" | "assistant"; content: string }[] {
+	const recent = messages.slice(-maxMessages);
+
+	return recent
+		.filter((m) => m.role === "user" || m.role === "assistant")
+		.map((m) => ({
+			role: m.role as "user" | "assistant",
+			content: m.content,
+		}));
+}
+
+// ---------------------------------------------------------------------------
+// Main executor
+// ---------------------------------------------------------------------------
+
+/**
+ * Execute an agent with the given context.
+ *
+ * - Resolves the LLM model from the agent's provider config
+ * - Builds a system prompt from the agent's config + use case
+ * - Assembles conversation history (last 20 messages)
+ * - Merges agent tools with built-in tools
+ * - Calls generateText with the assembled context
+ * - Returns the result with token usage and tool call traces
+ */
+export async function executeAgent(
+	context: AgentExecutionContext,
+): Promise<AgentResult> {
+	const startTime = Date.now();
+
+	// 1. Resolve model
+	const { resolveModel } = await import("../providers");
+	const model = resolveModel(
+		context.agent.provider,
+		context.agent.model,
+		context.apiKey,
+	);
+
+	// 2. Build system prompt
+	const systemPrompt = buildCustomerResponseAgentPrompt(
+		context.agent.name,
+		context.agent.systemPrompt,
+	);
+
+	// 3. Build message history
+	const messages = buildMessageHistory(context.messages);
+
+	// 4. Assemble tools
+	const tools = assembleTools(context.agent.tools || []);
+
+	// 5. Execute
+	const toolCalls: AgentToolCall[] = [];
+
+	const result = await generateText({
+		model,
+		system: systemPrompt,
+		messages,
+		tools,
+		temperature: context.agent.temperature,
+		maxTokens: context.agent.maxTokens,
+		stopWhen: stepCountIs(5), // Safety: max 5 steps
+		onStepFinish: ({ toolCalls: tc, toolResults }) => {
+			for (let i = 0; i < tc.length; i++) {
+				const tcItem = tc[i];
+				if (tcItem) {
+					toolCalls.push({
+						name: tcItem.toolName,
+						args: tcItem.input as Record<string, unknown>,
+						result: toolResults[i]?.output ?? null,
+						durationMs: 0, // We don't get per-tool timing from AI SDK
+					});
+				}
+			}
+		},
+	});
+
+	const durationMs = Date.now() - startTime;
+
+	return {
+		text: result.text,
+		toolCalls,
+		usage: {
+			promptTokens: result.usage.inputTokens ?? 0,
+			completionTokens: result.usage.outputTokens ?? 0,
+			totalTokens: (result.usage.inputTokens ?? 0) + (result.usage.outputTokens ?? 0),
+		},
+		finishReason: result.finishReason ?? "unknown",
+		durationMs,
+	};
+}
+
+// ---------------------------------------------------------------------------
+// Higher-level entry point for worker integration
+// ---------------------------------------------------------------------------
+
+/**
+ * Execute an agent for a conversation — fetches messages from DB, runs agent, returns result.
+ * This is the function the worker calls.
+ */
+export async function executeAgentJob(params: {
+	agentConfig: AgentConfig;
+	workspaceId: string;
+	conversationId: string;
+	apiKey: string;
+	getMessages: (conversationId: string, limit: number) => Promise<ConversationMessage[]>;
+}): Promise<AgentResult> {
+	const messages = await params.getMessages(params.conversationId, 20);
+
+	return executeAgent({
+		agent: params.agentConfig,
+		workspaceId: params.workspaceId,
+		conversationId: params.conversationId,
+		messages,
+		apiKey: params.apiKey,
+	});
+}

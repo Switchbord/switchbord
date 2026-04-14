@@ -8,3 +8,10 @@ export { buildSystemPrompt, buildCustomerResponseAgentPrompt } from "./src/promp
 export type { PageContext } from "./src/prompts";
 export { ASSISTANT_TOOLS } from "./src/tools";
 export type { AgentConfig, AgentToolDef, MCPServer, AgentUseCase } from "./src/agents/types";
+export { executeAgent, executeAgentJob } from "./src/agents/executor";
+export type {
+	AgentExecutionContext,
+	AgentResult,
+	AgentToolCall,
+	ConversationMessage,
+} from "./src/agents/executor";
