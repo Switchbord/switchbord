@@ -20,6 +20,7 @@ export type AgentExecutionContext = {
 	conversationId: string;
 	messages: ConversationMessage[];
 	apiKey: string;
+	tracking?: ExecutionTrackingHooks;
 };
 
 export type ConversationMessage = {
@@ -122,67 +123,110 @@ export async function executeAgent(
 	context: AgentExecutionContext,
 ): Promise<AgentResult> {
 	const startTime = Date.now();
+	const executionId = crypto.randomUUID();
 
-	// 1. Resolve model
-	const { resolveModel } = await import("../providers");
-	const model = resolveModel(
-		context.agent.provider,
-		context.agent.model,
-		context.apiKey,
-	);
+	// Call tracking onStart hook if provided
+	await context.tracking?.onStart?.(executionId);
 
-	// 2. Build system prompt
-	const systemPrompt = buildCustomerResponseAgentPrompt(
-		context.agent.name,
-		context.agent.systemPrompt,
-	);
+	try {
+		// 1. Resolve model
+		const { resolveModel } = await import("../providers");
+		const model = resolveModel(
+			context.agent.provider,
+			context.agent.model,
+			context.apiKey,
+		);
 
-	// 3. Build message history
-	const messages = buildMessageHistory(context.messages);
+		// 2. Build system prompt
+		const systemPrompt = buildCustomerResponseAgentPrompt(
+			context.agent.name,
+			context.agent.systemPrompt,
+		);
 
-	// 4. Assemble tools
-	const tools = assembleTools(context.agent.tools || []);
+		// 3. Build message history
+		const messages = buildMessageHistory(context.messages);
 
-	// 5. Execute
-	const toolCalls: AgentToolCall[] = [];
+		// 4. Assemble tools
+		const tools = assembleTools(context.agent.tools || []);
 
-	const result = await generateText({
-		model,
-		system: systemPrompt,
-		messages,
-		tools,
-		temperature: context.agent.temperature,
-		maxTokens: context.agent.maxTokens,
-		stopWhen: stepCountIs(5), // Safety: max 5 steps
-		onStepFinish: ({ toolCalls: tc, toolResults }) => {
-			for (let i = 0; i < tc.length; i++) {
-				const tcItem = tc[i];
-				if (tcItem) {
-					toolCalls.push({
-						name: tcItem.toolName,
-						args: tcItem.input as Record<string, unknown>,
-						result: toolResults[i]?.output ?? null,
-						durationMs: 0, // We don't get per-tool timing from AI SDK
-					});
+		// 5. Execute
+		const toolCalls: AgentToolCall[] = [];
+
+		const result = await generateText({
+			model,
+			system: systemPrompt,
+			messages,
+			tools,
+			temperature: context.agent.temperature,
+			maxTokens: context.agent.maxTokens,
+			stopWhen: stepCountIs(5), // Safety: max 5 steps
+			onStepFinish: ({ toolCalls: tc, toolResults }) => {
+				for (let i = 0; i < tc.length; i++) {
+					const tcItem = tc[i];
+					if (tcItem) {
+						toolCalls.push({
+							name: tcItem.toolName,
+							args: tcItem.input as Record<string, unknown>,
+							result: toolResults[i]?.output ?? null,
+							durationMs: 0, // We don't get per-tool timing from AI SDK
+						});
+					}
 				}
-			}
-		},
-	});
+			},
+		});
 
-	const durationMs = Date.now() - startTime;
+		const durationMs = Date.now() - startTime;
 
-	return {
-		text: result.text,
-		toolCalls,
-		usage: {
-			promptTokens: result.usage.inputTokens ?? 0,
-			completionTokens: result.usage.outputTokens ?? 0,
-			totalTokens: (result.usage.inputTokens ?? 0) + (result.usage.outputTokens ?? 0),
-		},
-		finishReason: result.finishReason ?? "unknown",
-		durationMs,
-	};
+		const agentResult: AgentResult = {
+			text: result.text,
+			toolCalls,
+			usage: {
+				promptTokens: result.usage.inputTokens ?? 0,
+				completionTokens: result.usage.outputTokens ?? 0,
+				totalTokens: (result.usage.inputTokens ?? 0) + (result.usage.outputTokens ?? 0),
+			},
+			finishReason: result.finishReason ?? "unknown",
+			durationMs,
+		};
+
+		// Call tracking onComplete hook if provided
+		await context.tracking?.onComplete?.(executionId, agentResult);
+
+		return agentResult;
+	} catch (error) {
+		const durationMs = Date.now() - startTime;
+		const errorMessage = error instanceof Error ? error.message : "Unknown execution error";
+
+		// Call tracking onFailure hook if provided
+		await context.tracking?.onFailure?.(executionId, errorMessage, durationMs);
+
+		// Re-throw so the caller can handle it
+		throw error;
+	}
 }
+
+// ---------------------------------------------------------------------------
+// Execution tracking types
+// ---------------------------------------------------------------------------
+
+export type ExecutionTracker = {
+	recordStart: (executionId: string) => Promise<void>;
+	recordComplete: (
+		executionId: string,
+		result: AgentResult,
+	) => Promise<void>;
+	recordFailure: (
+		executionId: string,
+		error: string,
+		durationMs: number,
+	) => Promise<void>;
+};
+
+export type ExecutionTrackingHooks = {
+	onStart?: (executionId: string) => Promise<void>;
+	onComplete?: (executionId: string, result: AgentResult) => Promise<void>;
+	onFailure?: (executionId: string, error: string, durationMs: number) => Promise<void>;
+};
 
 // ---------------------------------------------------------------------------
 // Higher-level entry point for worker integration
@@ -191,6 +235,8 @@ export async function executeAgent(
 /**
  * Execute an agent for a conversation — fetches messages from DB, runs agent, returns result.
  * This is the function the worker calls.
+ *
+ * Optionally accepts tracking hooks to persist execution records.
  */
 export async function executeAgentJob(params: {
 	agentConfig: AgentConfig;
@@ -198,6 +244,7 @@ export async function executeAgentJob(params: {
 	conversationId: string;
 	apiKey: string;
 	getMessages: (conversationId: string, limit: number) => Promise<ConversationMessage[]>;
+	tracking?: ExecutionTrackingHooks;
 }): Promise<AgentResult> {
 	const messages = await params.getMessages(params.conversationId, 20);
 
@@ -207,5 +254,6 @@ export async function executeAgentJob(params: {
 		conversationId: params.conversationId,
 		messages,
 		apiKey: params.apiKey,
+		tracking: params.tracking,
 	});
 }

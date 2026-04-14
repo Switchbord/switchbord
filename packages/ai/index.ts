@@ -14,4 +14,6 @@ export type {
 	AgentResult,
 	AgentToolCall,
 	ConversationMessage,
+	ExecutionTracker,
+	ExecutionTrackingHooks,
 } from "./src/agents/executor";
