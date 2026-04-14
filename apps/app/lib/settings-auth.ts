@@ -30,6 +30,7 @@ const requireAuthorizedRole = async (allowedRoles: ReadonlySet<string>) => {
 	return {
 		role,
 		userId: authState.userId,
+		workspaceId: access.workspace?.id ?? "",
 	};
 };
 

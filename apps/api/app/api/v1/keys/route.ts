@@ -97,31 +97,23 @@ export const POST = async (request: Request) => {
 			return NextResponse.json({ error: "invalid_scope" }, { status: 400 });
 		}
 
-		// Authenticate via bearer token or require workspaceId + createdBy from internal caller
+		// Authenticate via bearer token only — workspaceId is never accepted from body (BORD-151)
 		const token = extractBearerToken(request);
-		let workspaceId: string;
-		let createdBy: string;
-
-		if (token) {
-			const caller = await validateApiKey(token);
-			if (!caller || caller.scope !== "management") {
-				return NextResponse.json(
-					{ error: "invalid_or_insufficient_key" },
-					{ status: 403 },
-				);
-			}
-			workspaceId = caller.workspaceId;
-			createdBy = caller.createdBy;
-		} else if (body.workspaceId && body.createdBy) {
-			// Internal call from settings UI (already authenticated by the app)
-			workspaceId = body.workspaceId;
-			createdBy = body.createdBy;
-		} else {
+		if (!token) {
 			return NextResponse.json(
 				{ error: "missing_authorization" },
 				{ status: 401 },
 			);
 		}
+		const caller = await validateApiKey(token);
+		if (!caller || caller.scope !== "management") {
+			return NextResponse.json(
+				{ error: "invalid_or_insufficient_key" },
+				{ status: 403 },
+			);
+		}
+		const workspaceId = caller.workspaceId;
+		const createdBy = caller.createdBy;
 
 		const result = await createApiKey({
 			workspaceId,

@@ -47,6 +47,13 @@ export const DELETE = async (
 					{ status: 403 },
 				);
 			}
+			// Use caller's workspaceId for workspace-scoped operations (BORD-151)
+			if (mode === "delete") {
+				await deleteApiKey(keyId, caller.workspaceId);
+				return NextResponse.json({ deleted: true });
+			}
+			const revoked = await revokeApiKey(keyId, caller.workspaceId);
+			return NextResponse.json({ key: revoked });
 		} else if (!internalWorkspaceId || !internalActorId) {
 			return NextResponse.json(
 				{ error: "missing_authorization" },
@@ -55,11 +62,11 @@ export const DELETE = async (
 		}
 
 		if (mode === "delete") {
-			await deleteApiKey(keyId);
+			await deleteApiKey(keyId, internalWorkspaceId);
 			return NextResponse.json({ deleted: true });
 		}
 
-		const revoked = await revokeApiKey(keyId);
+		const revoked = await revokeApiKey(keyId, internalWorkspaceId);
 		return NextResponse.json({ key: revoked });
 	} catch (error) {
 		return NextResponse.json(

@@ -681,12 +681,18 @@ export const listApiKeys = async (workspaceId: string): Promise<ApiKey[]> => {
 	return listApiKeysFromSupabase(createAdminClient(), workspaceId);
 };
 
-export const revokeApiKey = async (keyId: string): Promise<ApiKey> => {
-	return revokeApiKeyInSupabase(createAdminClient(), keyId);
+export const revokeApiKey = async (
+	keyId: string,
+	workspaceId: string,
+): Promise<ApiKey> => {
+	return revokeApiKeyInSupabase(createAdminClient(), keyId, workspaceId);
 };
 
-export const deleteApiKey = async (keyId: string): Promise<void> => {
-	return deleteApiKeyFromSupabase(createAdminClient(), keyId);
+export const deleteApiKey = async (
+	keyId: string,
+	workspaceId: string,
+): Promise<void> => {
+	return deleteApiKeyFromSupabase(createAdminClient(), keyId, workspaceId);
 };
 
 export const validateApiKey = async (

@@ -58,6 +58,7 @@ describe("settings auth role enforcement", () => {
 		await expect(requireSettingsAccess()).resolves.toEqual({
 			role: "developer",
 			userId: "user-1",
+			workspaceId: "ws-1",
 		});
 		expect(resolveOperatorWorkspaceAccessMock).toHaveBeenCalledWith({
 			userId: "user-1",
