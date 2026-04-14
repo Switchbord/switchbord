@@ -27,9 +27,15 @@ const requireAuthorizedRole = async (allowedRoles: ReadonlySet<string>) => {
 		throw new Error("forbidden");
 	}
 
+	const workspaceId = access.workspace?.id;
+	if (!workspaceId) {
+		throw new Error("forbidden");
+	}
+
 	return {
 		role,
 		userId: authState.userId,
+		workspaceId,
 	};
 };
 

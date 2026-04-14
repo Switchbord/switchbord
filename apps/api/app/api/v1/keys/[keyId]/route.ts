@@ -39,6 +39,8 @@ export const DELETE = async (
 		const internalWorkspaceId = request.headers.get("x-workspace-id");
 		const internalActorId = request.headers.get("x-actor-id");
 
+		let workspaceId: string;
+
 		if (token) {
 			const caller = await validateApiKey(token);
 			if (!caller || caller.scope !== "management") {
@@ -47,7 +49,10 @@ export const DELETE = async (
 					{ status: 403 },
 				);
 			}
-		} else if (!internalWorkspaceId || !internalActorId) {
+			workspaceId = caller.workspaceId;
+		} else if (internalWorkspaceId && internalActorId) {
+			workspaceId = internalWorkspaceId;
+		} else {
 			return NextResponse.json(
 				{ error: "missing_authorization" },
 				{ status: 401 },
@@ -55,11 +60,11 @@ export const DELETE = async (
 		}
 
 		if (mode === "delete") {
-			await deleteApiKey(keyId);
+			await deleteApiKey(keyId, workspaceId);
 			return NextResponse.json({ deleted: true });
 		}
 
-		const revoked = await revokeApiKey(keyId);
+		const revoked = await revokeApiKey(keyId, workspaceId);
 		return NextResponse.json({ key: revoked });
 	} catch (error) {
 		return NextResponse.json(

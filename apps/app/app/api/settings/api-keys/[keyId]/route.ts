@@ -7,17 +7,17 @@ export const DELETE = async (
 	{ params }: { params: Promise<{ keyId: string }> },
 ) => {
 	try {
-		await requireSettingsAccess();
+		const { workspaceId } = await requireSettingsAccess();
 		const { keyId } = await params;
 		const url = new URL(_request.url);
 		const mode = url.searchParams.get("mode");
 
 		if (mode === "delete") {
-			await deleteApiKey(keyId);
+			await deleteApiKey(keyId, workspaceId);
 			return NextResponse.json({ deleted: true });
 		}
 
-		const key = await revokeApiKey(keyId);
+		const key = await revokeApiKey(keyId, workspaceId);
 		return NextResponse.json({ key });
 	} catch (error) {
 		if (error instanceof Error && error.message === "unauthenticated") {

@@ -5439,7 +5439,7 @@ export const replayWebhookEventInSupabase = async (
 // API key management
 // ---------------------------------------------------------------------------
 
-import { createHash, randomBytes } from "node:crypto";
+import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import type { ApiKey, ApiKeyCreateResult, ApiKeyScope } from "@repo/domain";
 
 const generateApiKey = (): string => {
@@ -5541,10 +5541,12 @@ export const listApiKeysFromSupabase = async (
 export const revokeApiKeyInSupabase = async (
 	admin: SupabaseClient<Database>,
 	keyId: string,
+	workspaceId: string,
 ): Promise<ApiKey> => {
 	const { data, error } = await apiKeysTable(admin)
 		.update({ revoked_at: nowIso() })
 		.eq("id", keyId)
+		.eq("workspace_id", workspaceId)
 		.select()
 		.single();
 
@@ -5560,8 +5562,12 @@ export const revokeApiKeyInSupabase = async (
 export const deleteApiKeyFromSupabase = async (
 	admin: SupabaseClient<Database>,
 	keyId: string,
+	workspaceId: string,
 ): Promise<void> => {
-	const { error } = await apiKeysTable(admin).delete().eq("id", keyId);
+	const { error } = await apiKeysTable(admin)
+		.delete()
+		.eq("id", keyId)
+		.eq("workspace_id", workspaceId);
 
 	if (error) {
 		throw new Error(`Failed to delete API key: ${(error as Error).message}`);
@@ -5572,11 +5578,12 @@ export const validateApiKeyInSupabase = async (
 	admin: SupabaseClient<Database>,
 	fullKey: string,
 ): Promise<ApiKey | null> => {
-	const keyHash = hashApiKey(fullKey);
+	const computedHash = hashApiKey(fullKey);
+	const keyPrefix = fullKey.slice(0, 16);
 
 	const { data, error } = await apiKeysTable(admin)
 		.select("*")
-		.eq("key_hash", keyHash)
+		.eq("key_prefix", keyPrefix)
 		.maybeSingle();
 
 	if (error || !data) {
@@ -5584,6 +5591,16 @@ export const validateApiKeyInSupabase = async (
 	}
 
 	const row = data as ApiKeyRow;
+
+	// Timing-safe hash comparison
+	const storedBuf = Buffer.from(row.key_hash, "hex");
+	const computedBuf = Buffer.from(computedHash, "hex");
+	if (
+		storedBuf.length !== computedBuf.length ||
+		!timingSafeEqual(storedBuf, computedBuf)
+	) {
+		return null;
+	}
 
 	// Check if revoked
 	if (row.revoked_at) {

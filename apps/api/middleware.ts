@@ -3,6 +3,18 @@ import { type NextRequest, NextResponse } from "next/server";
 
 const PROTECTED_PREFIXES = ["/internal/", "/api/"];
 
+const ALLOWED_ORIGINS = [
+	"https://app.switchbord.ai",
+	"http://localhost:3000",
+];
+
+const CORS_HEADERS = {
+	"Access-Control-Allow-Methods": "GET, POST, PUT, PATCH, DELETE, OPTIONS",
+	"Access-Control-Allow-Headers":
+		"Content-Type, Authorization, X-Api-Key, X-Workspace-Id, X-Actor-Id",
+	"Access-Control-Max-Age": "86400",
+};
+
 const securityHeaders = securityMiddleware(noseconeOptions);
 
 /**
@@ -22,6 +34,24 @@ export const middleware = async (request: NextRequest) => {
 	const securityResponse = await Promise.resolve(securityHeaders());
 
 	const { pathname } = request.nextUrl;
+	const origin = request.headers.get("origin") ?? "";
+	const isAllowedOrigin = ALLOWED_ORIGINS.includes(origin);
+	const isApiV1 = pathname.startsWith("/api/v1/");
+
+	// Handle CORS preflight for /api/v1/* routes
+	if (request.method === "OPTIONS" && isApiV1) {
+		const preflightResponse = new Response(null, { status: 204 });
+		if (isAllowedOrigin) {
+			preflightResponse.headers.set("Access-Control-Allow-Origin", origin);
+		}
+		for (const [key, value] of Object.entries(CORS_HEADERS)) {
+			preflightResponse.headers.set(key, value);
+		}
+		for (const [key, value] of securityResponse.headers.entries()) {
+			preflightResponse.headers.set(key, value);
+		}
+		return preflightResponse;
+	}
 
 	const isProtected = PROTECTED_PREFIXES.some((prefix) =>
 		pathname.startsWith(prefix),
@@ -32,6 +62,12 @@ export const middleware = async (request: NextRequest) => {
 		const response = NextResponse.next();
 		for (const [key, value] of securityResponse.headers.entries()) {
 			response.headers.set(key, value);
+		}
+		if (isApiV1 && isAllowedOrigin) {
+			response.headers.set("Access-Control-Allow-Origin", origin);
+			for (const [key, value] of Object.entries(CORS_HEADERS)) {
+				response.headers.set(key, value);
+			}
 		}
 		return response;
 	}
@@ -46,6 +82,12 @@ export const middleware = async (request: NextRequest) => {
 		for (const [key, value] of securityResponse.headers.entries()) {
 			response.headers.set(key, value);
 		}
+		if (isApiV1 && isAllowedOrigin) {
+			response.headers.set("Access-Control-Allow-Origin", origin);
+			for (const [key, value] of Object.entries(CORS_HEADERS)) {
+				response.headers.set(key, value);
+			}
+		}
 		return response;
 	}
 
@@ -58,13 +100,20 @@ export const middleware = async (request: NextRequest) => {
 
 	const providedKey = bearerToken ?? xApiKey;
 
-	if (!providedKey || providedKey !== apiKey) {
+	// /api/v1/* routes handle their own auth — only protect /internal/ and non-v1 /api/ routes
+	if (!isApiV1 && (!providedKey || providedKey !== apiKey)) {
 		return NextResponse.json({ error: "unauthorized" }, { status: 401 });
 	}
 
 	const response = NextResponse.next();
 	for (const [key, value] of securityResponse.headers.entries()) {
 		response.headers.set(key, value);
+	}
+	if (isApiV1 && isAllowedOrigin) {
+		response.headers.set("Access-Control-Allow-Origin", origin);
+		for (const [key, value] of Object.entries(CORS_HEADERS)) {
+			response.headers.set(key, value);
+		}
 	}
 	return response;
 };
