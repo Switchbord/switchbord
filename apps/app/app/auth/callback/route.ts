@@ -4,6 +4,23 @@ import type { NextRequest } from "next/server";
 import { NextResponse } from "next/server";
 
 /**
+ * Validates that a redirect URL is safe (same-origin or trusted host).
+ * Prevents open redirect attacks via the `next` query parameter.
+ */
+function isSafeRedirect(url: string): boolean {
+	if (url.startsWith("/") && !url.startsWith("//")) return true;
+	try {
+		const parsed = new URL(url);
+		return ["app.switchbord.ai", "localhost"].some(
+			(host) =>
+				parsed.hostname === host || parsed.hostname.endsWith("." + host),
+		);
+	} catch {
+		return false;
+	}
+}
+
+/**
  * Supabase Auth callback handler.
  *
  * After a user confirms their email (or completes an OAuth flow), Supabase
@@ -63,8 +80,9 @@ export const GET = async (request: NextRequest) => {
 
 				await analytics?.shutdown();
 
-				// Successful auth — redirect into the app
-				const redirectUrl = new URL(next, origin);
+				// Successful auth — redirect into the app (validated safe target)
+				const safeNext = isSafeRedirect(next) ? next : "/";
+				const redirectUrl = new URL(safeNext, origin);
 				return NextResponse.redirect(redirectUrl);
 			}
 

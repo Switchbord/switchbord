@@ -48,7 +48,7 @@ export const GET = async () => {
 
 		return NextResponse.json(
 			{
-				error: error instanceof Error ? error.message : "list_keys_failed",
+				error: "list_keys_failed",
 			},
 			{ status: 500 },
 		);
@@ -98,7 +98,7 @@ export const POST = async (request: Request) => {
 
 		return NextResponse.json(
 			{
-				error: error instanceof Error ? error.message : "create_key_failed",
+				error: "create_key_failed",
 			},
 			{ status: 400 },
 		);

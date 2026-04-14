@@ -5,6 +5,33 @@ const PROTECTED_PREFIXES = ["/internal/", "/api/"];
 
 const securityHeaders = securityMiddleware(noseconeOptions);
 
+// BORD-161: CORS allowed origins for the public v1 API.
+// Only known origins are permitted to prevent cross-origin abuse.
+const CORS_ALLOWED_ORIGINS = new Set([
+	"https://app.switchbord.ai",
+	"http://localhost:3000",
+]);
+
+const CORS_ALLOWED_METHODS = "GET, POST, DELETE, OPTIONS";
+const CORS_ALLOWED_HEADERS =
+	"Content-Type, Authorization, X-API-Key, X-Workspace-Id, X-Actor-Id";
+const CORS_MAX_AGE = "86400";
+
+const applyCorsHeaders = (
+	response: NextResponse,
+	origin: string | null,
+): NextResponse => {
+	const allowed = origin && CORS_ALLOWED_ORIGINS.has(origin);
+	if (allowed) {
+		response.headers.set("Access-Control-Allow-Origin", origin);
+		response.headers.set("Vary", "Origin");
+	}
+	response.headers.set("Access-Control-Allow-Methods", CORS_ALLOWED_METHODS);
+	response.headers.set("Access-Control-Allow-Headers", CORS_ALLOWED_HEADERS);
+	response.headers.set("Access-Control-Max-Age", CORS_MAX_AGE);
+	return response;
+};
+
 /**
  * BORD-45: Currently all /internal/* routes are protected by a shared
  * INTERNAL_API_KEY. In single-tenant alpha this is acceptable because
@@ -22,6 +49,19 @@ export const middleware = async (request: NextRequest) => {
 	const securityResponse = await Promise.resolve(securityHeaders());
 
 	const { pathname } = request.nextUrl;
+	const origin = request.headers.get("origin");
+
+	// BORD-161: Handle CORS preflight requests for /api/v1/* routes
+	if (
+		request.method === "OPTIONS" &&
+		pathname.startsWith("/api/v1")
+	) {
+		const preflightResponse = new NextResponse(null, { status: 204 });
+		for (const [key, value] of securityResponse.headers.entries()) {
+			preflightResponse.headers.set(key, value);
+		}
+		return applyCorsHeaders(preflightResponse, origin);
+	}
 
 	const isProtected = PROTECTED_PREFIXES.some((prefix) =>
 		pathname.startsWith(prefix),
@@ -46,6 +86,10 @@ export const middleware = async (request: NextRequest) => {
 		for (const [key, value] of securityResponse.headers.entries()) {
 			response.headers.set(key, value);
 		}
+		// Apply CORS for /api/v1 routes even in dev mode
+		if (pathname.startsWith("/api/v1")) {
+			return applyCorsHeaders(response, origin);
+		}
 		return response;
 	}
 
@@ -57,6 +101,15 @@ export const middleware = async (request: NextRequest) => {
 		: null;
 
 	const providedKey = bearerToken ?? xApiKey;
+
+	// /api/v1/* routes use their own API key auth — don't require INTERNAL_API_KEY
+	if (pathname.startsWith("/api/v1")) {
+		const response = NextResponse.next();
+		for (const [key, value] of securityResponse.headers.entries()) {
+			response.headers.set(key, value);
+		}
+		return applyCorsHeaders(response, origin);
+	}
 
 	if (!providedKey || providedKey !== apiKey) {
 		return NextResponse.json({ error: "unauthorized" }, { status: 401 });

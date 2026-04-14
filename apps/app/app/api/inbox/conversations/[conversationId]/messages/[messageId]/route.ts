@@ -149,7 +149,7 @@ export const PATCH = async (request: Request, context: RouteContext) => {
 		}
 		console.error("[draft-approve] Error:", error);
 		return NextResponse.json(
-			{ error: error instanceof Error ? error.message : "approve_failed" },
+			{ error: "approve_failed" },
 			{ status: 500 },
 		);
 	}
@@ -208,7 +208,7 @@ export const DELETE = async (_request: Request, context: RouteContext) => {
 		}
 		console.error("[draft-dismiss] Error:", error);
 		return NextResponse.json(
-			{ error: error instanceof Error ? error.message : "dismiss_failed" },
+			{ error: "dismiss_failed" },
 			{ status: 500 },
 		);
 	}

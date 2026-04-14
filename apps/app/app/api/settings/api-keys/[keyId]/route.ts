@@ -30,7 +30,7 @@ export const DELETE = async (
 
 		return NextResponse.json(
 			{
-				error: error instanceof Error ? error.message : "key_operation_failed",
+				error: "key_operation_failed",
 			},
 			{ status: 400 },
 		);
