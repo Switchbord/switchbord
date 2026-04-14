@@ -1,5 +1,6 @@
 "use client";
 
+import type { UsageStats } from "@repo/database";
 import {
 	Alert,
 	AlertDescription,
@@ -67,6 +68,7 @@ import { type FormEvent, useMemo, useState, useTransition } from "react";
 import { AccessManagementPanel } from "./access-management-panel";
 import { ApiKeyManagementPanel } from "./api-key-management-panel";
 import { ProviderSecretsPanel } from "./provider-secrets-panel";
+import { UsagePanel } from "./usage-panel";
 
 type SaveState = {
 	readonly kind: "idle" | "saving" | "saved" | "error";
@@ -121,10 +123,12 @@ export const SettingsAdmin = ({
 	currentRole,
 	initialOverview,
 	runtimeProviderApiVersion,
+	usageStats,
 }: {
 	currentRole: WorkspaceMemberRole | null;
 	initialOverview: SettingsOverview;
 	runtimeProviderApiVersion: string;
+	usageStats: UsageStats;
 }) => {
 	const canManageAccess = currentRole === "owner" || currentRole === "admin";
 	const router = useRouter();
@@ -389,7 +393,7 @@ export const SettingsAdmin = ({
 				<TabsList
 					className={cn(
 						"grid w-full grid-cols-2",
-						canManageAccess ? "lg:grid-cols-10" : "lg:grid-cols-9",
+						canManageAccess ? "lg:grid-cols-11" : "lg:grid-cols-10",
 					)}
 				>
 					<TabsTrigger value="general">General</TabsTrigger>
@@ -403,6 +407,7 @@ export const SettingsAdmin = ({
 						<TabsTrigger value="access">Access</TabsTrigger>
 					) : null}
 					<TabsTrigger value="rollout">Rollout</TabsTrigger>
+					<TabsTrigger value="usage">Usage</TabsTrigger>
 				</TabsList>
 
 				<TabsContent value="general">
@@ -1432,6 +1437,10 @@ export const SettingsAdmin = ({
 							</div>
 						</fieldset>
 					</div>
+				</TabsContent>
+
+				<TabsContent value="usage">
+					<UsagePanel stats={usageStats} />
 				</TabsContent>
 			</Tabs>
 		</>
