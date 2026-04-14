@@ -41,6 +41,7 @@ import {
 	getOperationsSnapshotFromSupabase,
 	getRuntimeStatusFromSupabase,
 	getSettingsOverviewFromSupabase,
+	getUsageStatsFromSupabase,
 	getUserWorkspacesFromSupabase,
 	getWebhookEventByIdFromSupabase,
 	getWorkspaceAccessSettingsFromSupabase,
@@ -67,6 +68,7 @@ import {
 	revokeWorkspaceInviteInSupabase,
 	syncContactInSupabase,
 	syncTemplatesFromMetaInSupabase,
+	type UsageStats,
 	updateBillingSettingsInSupabase,
 	updateChannelSettingsInSupabase,
 	updateCustomerDataSettingsInSupabase,
@@ -76,6 +78,8 @@ import {
 	validateApiKeyInSupabase,
 	validateWorkspaceSecretsInSupabase,
 } from "./supabase-adapter";
+
+export type { UsageStats } from "./supabase-adapter";
 
 export const createAdminClient = (): SupabaseClient<Database> => {
 	const env = keys();
@@ -225,6 +229,10 @@ export const createWorkspace = async (input: {
 
 export const getSettingsOverview = async (): Promise<SettingsOverview> => {
 	return getSettingsOverviewFromSupabase(createAdminClient());
+};
+
+export const getUsageStats = async (): Promise<UsageStats> => {
+	return getUsageStatsFromSupabase(createAdminClient());
 };
 
 export const getWorkspaceRole = async (

@@ -4845,3 +4845,48 @@ export const validateApiKeyInSupabase = async (
 
 	return mapApiKeyRow(row);
 };
+
+export type UsageStats = {
+	messagesSentThisMonth: number;
+	messagesSentLast30Days: number;
+	outboxJobsSuccess: number;
+	outboxJobsFailed: number;
+	outboxJobsPending: number;
+};
+
+export const getUsageStatsFromSupabase = async (
+	admin: SupabaseClient<Database>,
+): Promise<UsageStats> => {
+	const now = new Date();
+	const startOfMonth = new Date(
+		now.getFullYear(),
+		now.getMonth(),
+		1,
+	).toISOString();
+	const thirtyDaysAgo = new Date(
+		Date.now() - 30 * 24 * 60 * 60 * 1000,
+	).toISOString();
+
+	const [monthlyMessages, last30Messages, jobStats] = await Promise.all([
+		admin
+			.from("messages")
+			.select("id", { count: "exact", head: true })
+			.gte("created_at", startOfMonth)
+			.eq("direction", "outbound"),
+		admin
+			.from("messages")
+			.select("id", { count: "exact", head: true })
+			.gte("created_at", thirtyDaysAgo)
+			.eq("direction", "outbound"),
+		admin.from("outbox_jobs").select("status").limit(1000),
+	]);
+
+	const jobs = jobStats.data ?? [];
+	return {
+		messagesSentThisMonth: monthlyMessages.count ?? 0,
+		messagesSentLast30Days: last30Messages.count ?? 0,
+		outboxJobsSuccess: jobs.filter((j) => j.status === "completed").length,
+		outboxJobsFailed: jobs.filter((j) => j.status === "failed").length,
+		outboxJobsPending: jobs.filter((j) => j.status === "pending").length,
+	};
+};
