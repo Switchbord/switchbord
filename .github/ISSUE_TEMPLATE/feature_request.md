@@ -16,7 +16,6 @@ Describe the behavior you want.
 **Affected surface**
 - app
 - api
-- control-plane
 - worker
 - docs
 - contributor workflow

@@ -10,7 +10,7 @@ What problem, risk, or missing capability does this PR address?
 
 List the main surfaces touched:
 
-- app / api / control-plane / worker / docs / shared package
+- app / api / worker / docs / shared package
 - runtime contract changes
 - compatibility or webhook changes
 

@@ -13,7 +13,6 @@ A direct description of the bug.
 **Affected surface**
 - app
 - api
-- control-plane
 - worker
 - docs
 - other
@@ -34,7 +33,6 @@ What happened in practice.
 **Contract or environment details**
 - route or page:
 - feature flag state:
-- `WHATSAPP_PLATFORM_DATA_MODE`:
 - browser or runtime:
 - commit / build version if known:
 
