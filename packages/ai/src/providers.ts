@@ -5,7 +5,7 @@ import { createAnthropic } from "@ai-sdk/anthropic";
 import { createOpenAI } from "@ai-sdk/openai";
 import type { LanguageModelV3 } from "@ai-sdk/provider";
 
-export type LLMProvider = "openai" | "anthropic" | "openrouter";
+export type LLMProvider = "openai" | "anthropic" | "openrouter" | "ollama" | "vllm";
 
 /**
  * Resolves a Vercel AI SDK LanguageModel instance.
@@ -38,8 +38,87 @@ export function resolveModel(
 			return openrouter(modelId);
 		}
 
+		case "ollama": {
+			// Ollama exposes an OpenAI-compatible /v1 endpoint
+			// apiKey encodes the baseUrl when provider is ollama (format: "baseUrl|optionalKey")
+			// Fall back to localhost default if no baseUrl provided
+			const baseUrl = apiKey && apiKey !== "ollama" && apiKey.startsWith("http")
+				? apiKey
+				: "http://localhost:11434";
+			const ollama = createOpenAI({
+				baseURL: `${baseUrl}/v1`,
+				apiKey: "ollama", // Ollama doesn't require a real key
+			});
+			return ollama(modelId || "llama3.2");
+		}
+
+		case "vllm": {
+			// vLLM exposes an OpenAI-compatible /v1 endpoint
+			// apiKey field contains the actual API key (optional for local deployments)
+			const vllmBaseUrl = "http://localhost:8000"; // Default; overridden by config
+			const vllm = createOpenAI({
+				baseURL: `${vllmBaseUrl}/v1`,
+				apiKey: apiKey || "vllm",
+			});
+			return vllm(modelId);
+		}
+
 		default:
 			throw new Error(`unsupported_llm_provider: ${provider}`);
+	}
+}
+
+/**
+ * Resolve model with full config object (supports baseUrl for self-hosted providers).
+ */
+export function resolveModelFromConfig(config: {
+	provider: LLMProvider;
+	model: string;
+	apiKey?: string;
+	baseUrl?: string;
+}): LanguageModelV3 {
+	switch (config.provider) {
+		case "anthropic": {
+			const client = createAnthropic({ apiKey: config.apiKey ?? "" });
+			return client(config.model);
+		}
+
+		case "openai": {
+			const client = createOpenAI({ apiKey: config.apiKey ?? "" });
+			return client(config.model);
+		}
+
+		case "openrouter": {
+			const openrouter = createOpenAI({
+				baseURL: "https://openrouter.ai/api/v1",
+				apiKey: config.apiKey ?? "",
+				headers: {
+					"HTTP-Referer": "https://switchbord.ai",
+					"X-Title": "Switchbord",
+				},
+			});
+			return openrouter(config.model);
+		}
+
+		case "ollama": {
+			const baseUrl = config.baseUrl ?? "http://localhost:11434";
+			const ollama = createOpenAI({
+				baseURL: `${baseUrl}/v1`,
+				apiKey: config.apiKey ?? "ollama",
+			});
+			return ollama(config.model || "llama3.2");
+		}
+
+		case "vllm": {
+			const vllm = createOpenAI({
+				baseURL: `${config.baseUrl ?? "http://localhost:8000"}/v1`,
+				apiKey: config.apiKey ?? "vllm",
+			});
+			return vllm(config.model);
+		}
+
+		default:
+			throw new Error(`unsupported_llm_provider: ${config.provider}`);
 	}
 }
 

@@ -2,7 +2,7 @@
 export * from "ai";
 
 // @repo/ai exports
-export { resolveModel, splitModelRef, MODEL_OPTIONS } from "./src/providers";
+export { resolveModel, resolveModelFromConfig, splitModelRef, MODEL_OPTIONS } from "./src/providers";
 export type { LLMProvider } from "./src/providers";
 export { buildSystemPrompt, buildCustomerResponseAgentPrompt } from "./src/prompts";
 export type { PageContext } from "./src/prompts";
@@ -17,3 +17,5 @@ export type {
 	ExecutionTracker,
 	ExecutionTrackingHooks,
 } from "./src/agents/executor";
+export { redactPII, restorePII } from "./src/pii-redactor";
+export type { PiiLevel, RedactionResult } from "./src/pii-redactor";
