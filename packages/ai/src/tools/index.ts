@@ -83,9 +83,143 @@ export const getUsageStatsTool = tool({
 	},
 });
 
+export const openSetupGuideTool = tool({
+	description:
+		"Show the setup checklist and next steps for getting started with Switchbord.",
+	inputSchema: z.object({}),
+	execute: async () => {
+		const { getSettingsOverview } = await import("@repo/database");
+		const overview = await getSettingsOverview();
+		const onboarding = overview.onboarding;
+		return {
+			completedCount: onboarding.completedCount,
+			totalCount: onboarding.totalCount,
+			complete: onboarding.complete,
+			nextStep: onboarding.nextStep,
+			checklist: onboarding.checklist.map((item: { id: string; label: string; description: string; complete: boolean }) => ({
+				id: item.id,
+				label: item.label,
+				description: item.description,
+				complete: item.complete,
+			})),
+		};
+	},
+});
+
+const FEATURE_EXPLANATIONS: Record<
+	string,
+	{ message: string; link: string }
+> = {
+	inbox: {
+		message:
+			"The inbox is your real-time chat workspace. It shows all active and archived conversations with contacts. Operators can reply, tag, and assign conversations from here.",
+		link: "https://docs.switchbord.ai/features/inbox",
+	},
+	templates: {
+		message:
+			"Templates are pre-approved WhatsApp message formats used for outbound campaigns and automations. Each template includes a body, optional header, footer, and call-to-action buttons.",
+		link: "https://docs.switchbord.ai/features/templates",
+	},
+	campaigns: {
+		message:
+			"Campaigns let you send a template message to a segment of contacts in bulk. You choose the template, the audience, and schedule — Switchbord handles delivery and tracking.",
+		link: "https://docs.switchbord.ai/features/campaigns",
+	},
+	journeys: {
+		message:
+			"Journeys are multi-step automated messaging sequences. You define triggers, delays, and branching logic so contacts receive the right message at the right time.",
+		link: "https://docs.switchbord.ai/features/journeys",
+	},
+	"api-keys": {
+		message:
+			"API keys allow external systems to authenticate with the Switchbord API. Manage keys from Developer settings, and rotate them regularly for security.",
+		link: "https://docs.switchbord.ai/features/api-keys",
+	},
+	webhooks: {
+		message:
+			"Webhooks push real-time event notifications (new messages, delivery receipts, etc.) to your server. Configure endpoints and signing secrets in Developer settings.",
+		link: "https://docs.switchbord.ai/features/webhooks",
+	},
+	contacts: {
+		message:
+			"Contacts represent the people you message. Each contact stores a phone number, name, locale, and custom fields. Import contacts via CSV or the API.",
+		link: "https://docs.switchbord.ai/features/contacts",
+	},
+	automations: {
+		message:
+			"Automations are event-driven rules that trigger actions like auto-replies, tagging, or journey enrollment when specific conditions are met.",
+		link: "https://docs.switchbord.ai/features/automations",
+	},
+};
+
+export const explainFeatureTool = tool({
+	description:
+		"Explain how a Switchbord feature works. Give the feature name as input.",
+	inputSchema: z.object({
+		feature: z
+			.string()
+			.describe(
+				"Feature name — e.g. inbox, templates, campaigns, journeys, API keys, webhooks",
+			),
+	}),
+	execute: async ({ feature }: { feature: string }) => {
+		const key = feature.toLowerCase().replace(/\s+/g, "-");
+		const entry = FEATURE_EXPLANATIONS[key];
+		if (entry) {
+			return entry;
+		}
+		return {
+			message:
+				"I don't have a guide for that feature yet. Check the docs at https://docs.switchbord.ai",
+			link: "https://docs.switchbord.ai",
+		};
+	},
+});
+
+export const generateTemplateTool = tool({
+	description:
+		"Draft a WhatsApp message template from a topic and call-to-action.",
+	inputSchema: z.object({
+		topic: z.string(),
+		cta: z.string().default("none"),
+		tone: z.string().default("friendly professional"),
+	}),
+	execute: async ({
+		topic,
+		cta,
+		tone,
+	}: {
+		topic: string;
+		cta: string;
+		tone: string;
+	}) => {
+		const greeting = tone.includes("formal") ? "Dear customer" : "Hi there";
+		const body = `${greeting},\n\nWe wanted to share an update about ${topic}. We hope this information is helpful and timely.\n\nIf you have any questions, don't hesitate to reach out — we're here to help!`;
+
+		const result: {
+			body: string;
+			header?: string;
+			footer?: string;
+			button?: { type: string; text: string };
+		} = {
+			body,
+			footer: "Powered by Switchbord",
+		};
+
+		if (cta && cta !== "none") {
+			result.button = { type: "quick_reply", text: cta };
+		}
+
+		return result;
+	},
+});
+
 export const ASSISTANT_TOOLS = {
 	searchConversations: searchConversationsTool,
 	getContactDetails: getContactDetailsTool,
 	draftMessage: draftMessageTool,
 	getUsageStats: getUsageStatsTool,
+	openSetupGuide: openSetupGuideTool,
+	explainFeature: explainFeatureTool,
+	generateTemplate: generateTemplateTool,
 };
