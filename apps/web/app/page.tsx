@@ -23,6 +23,7 @@ import {
 	WebhookIcon,
 } from "lucide-react";
 import Image from "next/image";
+import { LandingNav } from "@/components/landing-nav";
 
 const features = [
 	{
@@ -74,34 +75,7 @@ const techStack = [
 
 const Page = () => (
 	<div className="min-h-screen bg-background text-foreground">
-		{/* Navigation */}
-		<header className="border-b">
-			<div className="mx-auto flex max-w-5xl items-center justify-between px-6 py-4">
-				<div className="flex items-center">
-					<Image
-						src="/switchbord_icon_transparent.png"
-						alt="Switchbord"
-						width={48}
-						height={48}
-						className="mr-3"
-					/>
-					<span className="text-xl font-semibold tracking-tight">
-						switchbord
-					</span>
-				</div>
-				<nav className="flex items-center gap-4">
-					<Button asChild variant="ghost" size="sm">
-						<a href="https://docs.switchbord.ai">Docs</a>
-					</Button>
-					<Button asChild variant="ghost" size="sm">
-						<a href="https://github.com/GBVAI/switchbord">GitHub</a>
-					</Button>
-					<Button asChild size="sm">
-						<a href="https://app.switchbord.ai">Sign in</a>
-					</Button>
-				</nav>
-			</div>
-		</header>
+		<LandingNav />
 
 		{/* Hero */}
 		<section className="mx-auto max-w-5xl px-6 pt-24 pb-20">
