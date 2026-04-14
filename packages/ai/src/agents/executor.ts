@@ -8,6 +8,8 @@ import { generateText, stepCountIs } from "ai";
 import type { ToolSet } from "ai";
 import type { z } from "zod";
 import { buildCustomerResponseAgentPrompt } from "../prompts";
+import { redactPII, restorePII } from "../pii-redactor";
+import type { PiiLevel } from "../pii-redactor";
 import { ASSISTANT_TOOLS } from "../tools";
 import type { AgentConfig, AgentToolDef } from "./types";
 
@@ -91,10 +93,13 @@ function assembleTools(agentTools: AgentToolDef[]): ToolSet {
 /**
  * Converts conversation messages to AI SDK message format.
  * Caps at the last `maxMessages` for context window management.
+ * Optionally redacts PII from message content.
  */
 function buildMessageHistory(
 	messages: ConversationMessage[],
 	maxMessages = 20,
+	piiEnabled?: boolean,
+	piiLevel?: PiiLevel,
 ): { role: "user" | "assistant"; content: string }[] {
 	const recent = messages.slice(-maxMessages);
 
@@ -144,8 +149,26 @@ export async function executeAgent(
 			context.agent.systemPrompt,
 		);
 
-		// 3. Build message history
-		const messages = buildMessageHistory(context.messages);
+		// 3. Build message history (with optional PII redaction)
+		const piiEnabled = context.agent.piiPseudonymizationEnabled ?? false;
+		const piiLevel = context.agent.piiLevel ?? "conservative";
+
+		let piiTokens = new Map<string, string>();
+		let rawMessages = buildMessageHistory(context.messages);
+
+		if (piiEnabled) {
+			const redactedMessages = rawMessages.map((m) => {
+				const result = redactPII(m.content, piiLevel);
+				// Merge tokens from all messages into one map
+				for (const [token, original] of result.tokens) {
+					piiTokens.set(token, original);
+				}
+				return { ...m, content: result.redacted };
+			});
+			rawMessages = redactedMessages;
+		}
+
+		const messages = rawMessages;
 
 		// 4. Assemble tools
 		const tools = assembleTools(context.agent.tools || []);
@@ -178,8 +201,13 @@ export async function executeAgent(
 
 		const durationMs = Date.now() - startTime;
 
+		// Restore PII tokens in the response text if pseudonymization was enabled
+		const responseText = piiEnabled
+			? restorePII(result.text, piiTokens)
+			: result.text;
+
 		const agentResult: AgentResult = {
-			text: result.text,
+			text: responseText,
 			toolCalls,
 			usage: {
 				promptTokens: result.usage.inputTokens ?? 0,

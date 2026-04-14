@@ -5,9 +5,12 @@ import { customerDataSettingsSchema } from "@/lib/settings-schemas";
 
 export const POST = async (request: Request) => {
 	try {
-		await requireSettingsAccess();
+		const { workspaceId } = await requireSettingsAccess();
 		const payload = customerDataSettingsSchema.parse(await request.json());
-		const overview = await updateCustomerDataSettings(payload);
+		const overview = await updateCustomerDataSettings({
+			...payload,
+			workspaceId,
+		});
 
 		return NextResponse.json({ overview });
 	} catch (error) {

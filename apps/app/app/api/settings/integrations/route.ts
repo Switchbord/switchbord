@@ -5,9 +5,12 @@ import { developerIntegrationsSchema } from "@/lib/settings-schemas";
 
 export const POST = async (request: Request) => {
 	try {
-		await requireSettingsAccess();
+		const { workspaceId } = await requireSettingsAccess();
 		const payload = developerIntegrationsSchema.parse(await request.json());
-		const overview = await updateDeveloperIntegrations(payload.integrations);
+		const overview = await updateDeveloperIntegrations(
+			payload.integrations,
+			workspaceId,
+		);
 
 		return NextResponse.json({ overview });
 	} catch (error) {

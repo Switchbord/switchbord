@@ -40,7 +40,7 @@ export interface AgentConfig {
 	id: string;
 	name: string;
 	description?: string;
-	provider: "openai" | "anthropic" | "openrouter";
+	provider: "openai" | "anthropic" | "openrouter" | "ollama" | "vllm";
 	model: string;
 	systemPrompt: string;
 	firstMessage?: string;
@@ -51,4 +51,7 @@ export interface AgentConfig {
 	useCase: AgentUseCase;
 	isActive: boolean;
 	sendMode: AgentSendMode;
+	// GDPR Art.25: PII pseudonymization settings
+	piiPseudonymizationEnabled?: boolean;
+	piiLevel?: "conservative" | "aggressive";
 }

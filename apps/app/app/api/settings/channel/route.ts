@@ -5,9 +5,12 @@ import { channelSettingsSchema } from "@/lib/settings-schemas";
 
 export const POST = async (request: Request) => {
 	try {
-		await requireSettingsAccess();
+		const { workspaceId } = await requireSettingsAccess();
 		const payload = channelSettingsSchema.parse(await request.json());
-		const overview = await updateChannelSettings(payload);
+		const overview = await updateChannelSettings({
+			...payload,
+			workspaceId,
+		});
 
 		return NextResponse.json({ overview });
 	} catch (error) {

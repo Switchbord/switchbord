@@ -290,8 +290,10 @@ export const createWorkspace = async (input: {
 	return createWorkspaceInSupabase(createAdminClient(), input);
 };
 
-export const getSettingsOverview = async (): Promise<SettingsOverview> => {
-	return getSettingsOverviewFromSupabase(createAdminClient());
+export const getSettingsOverview = async (
+	workspaceId?: string,
+): Promise<SettingsOverview> => {
+	return getSettingsOverviewFromSupabase(createAdminClient(), workspaceId);
 };
 
 export const getUsageStats = async (): Promise<UsageStats> => {
@@ -333,12 +335,16 @@ export const createWorkspaceInvite = async (input: {
 	readonly email: string;
 	readonly role: Exclude<WorkspaceMemberRole, "owner">;
 	readonly expiresInDays?: number;
+	readonly workspaceId?: string;
 }): Promise<SettingsOverview> => {
 	const access = await createWorkspaceInviteInSupabase(
 		createAdminClient(),
 		input,
 	);
-	const overview = await getSettingsOverviewFromSupabase(createAdminClient());
+	const overview = await getSettingsOverviewFromSupabase(
+		createAdminClient(),
+		input.workspaceId,
+	);
 	return {
 		...overview,
 		access,
@@ -348,12 +354,16 @@ export const createWorkspaceInvite = async (input: {
 export const revokeWorkspaceInvite = async (input: {
 	readonly actorUserId: string;
 	readonly inviteId: string;
+	readonly workspaceId?: string;
 }): Promise<SettingsOverview> => {
 	const access = await revokeWorkspaceInviteInSupabase(
 		createAdminClient(),
 		input,
 	);
-	const overview = await getSettingsOverviewFromSupabase(createAdminClient());
+	const overview = await getSettingsOverviewFromSupabase(
+		createAdminClient(),
+		input.workspaceId,
+	);
 	return {
 		...overview,
 		access,
@@ -363,6 +373,7 @@ export const revokeWorkspaceInvite = async (input: {
 export const removeWorkspaceMember = async (input: {
 	readonly actorUserId: string;
 	readonly targetUserId: string;
+	readonly workspaceId?: string;
 }): Promise<void> => {
 	await removeWorkspaceMemberFromSupabase(createAdminClient(), input);
 };
@@ -375,6 +386,7 @@ export const updateWorkspaceProfile = async (input: {
 	readonly slug: string;
 	readonly locale: string;
 	readonly timezone: string;
+	readonly workspaceId?: string;
 }): Promise<SettingsOverview> => {
 	return updateWorkspaceProfileInSupabase(createAdminClient(), input);
 };
@@ -385,30 +397,37 @@ export const updateChannelSettings = async (input: {
 	readonly phoneNumberId: string;
 	readonly wabaId: string;
 	readonly phoneNumberE164?: string;
+	readonly workspaceId?: string;
 }): Promise<SettingsOverview> => {
 	return updateChannelSettingsInSupabase(createAdminClient(), input);
 };
 
 export const updateCustomerDataSettings = async (
-	input: CustomerDataSettings,
+	input: CustomerDataSettings & { readonly workspaceId?: string },
 ): Promise<SettingsOverview> => {
 	return updateCustomerDataSettingsInSupabase(createAdminClient(), input);
 };
 
 export const updateBillingSettings = async (
-	input: BillingSettings,
+	input: BillingSettings & { readonly workspaceId?: string },
 ): Promise<SettingsOverview> => {
 	return updateBillingSettingsInSupabase(createAdminClient(), input);
 };
 
 export const updateDeveloperIntegrations = async (
 	input: readonly IntegrationInstall[],
+	workspaceId?: string,
 ): Promise<SettingsOverview> => {
-	return updateDeveloperIntegrationsInSupabase(createAdminClient(), input);
+	return updateDeveloperIntegrationsInSupabase(
+		createAdminClient(),
+		input,
+		workspaceId,
+	);
 };
 
 export const updateWorkspaceSecrets = async (input: {
 	readonly actorUserId?: string;
+	readonly workspaceId?: string;
 	readonly secrets: ReadonlyArray<{
 		readonly kind:
 			| "meta-access-token"
@@ -423,8 +442,10 @@ export const updateWorkspaceSecrets = async (input: {
 	return upsertWorkspaceSecretsInSupabase(createAdminClient(), input);
 };
 
-export const validateWorkspaceSecrets = async (): Promise<SettingsOverview> => {
-	return validateWorkspaceSecretsInSupabase(createAdminClient());
+export const validateWorkspaceSecrets = async (
+	workspaceId?: string,
+): Promise<SettingsOverview> => {
+	return validateWorkspaceSecretsInSupabase(createAdminClient(), workspaceId);
 };
 
 export const resolveWorkspaceSecret = async (

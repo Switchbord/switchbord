@@ -1085,7 +1085,13 @@ export const getWorkspaceAccessSettingsFromSupabase = async (
 	workspaceId?: string,
 ): Promise<WorkspaceAccessSettings> => {
 	const workspace = workspaceId
-		? { id: workspaceId }
+		? (
+				await admin
+					.from("workspaces")
+					.select("id, slug, name, locale, timezone, metadata")
+					.eq("id", workspaceId)
+					.single()
+			).data!
 		: await readSingleWorkspace(admin);
 	const [members, invites] = await Promise.all([
 		listWorkspaceMembersInSupabase(admin, workspace.id),
@@ -1107,8 +1113,17 @@ export const createWorkspaceInviteInSupabase = async (
 		readonly role: Exclude<WorkspaceMemberRole, "owner">;
 		readonly expiresInDays?: number;
 	},
+	workspaceId?: string,
 ): Promise<WorkspaceAccessSettings> => {
-	const workspace = await readSingleWorkspace(admin);
+	const workspace = workspaceId
+		? (
+				await admin
+					.from("workspaces")
+					.select("id, slug, name, locale, timezone, metadata")
+					.eq("id", workspaceId)
+					.single()
+			).data!
+		: await readSingleWorkspace(admin);
 	const email = normalizeEmail(input.email);
 	const existingMembers = await listWorkspaceMembersInSupabase(
 		admin,
@@ -1177,7 +1192,7 @@ export const createWorkspaceInviteInSupabase = async (
 		summary: `Created ${input.role} invite for ${email}.`,
 	});
 
-	return getWorkspaceAccessSettingsFromSupabase(admin);
+	return getWorkspaceAccessSettingsFromSupabase(admin, workspace.id);
 };
 
 export const revokeWorkspaceInviteInSupabase = async (
@@ -1186,8 +1201,17 @@ export const revokeWorkspaceInviteInSupabase = async (
 		readonly actorUserId: string;
 		readonly inviteId: string;
 	},
+	workspaceId?: string,
 ): Promise<WorkspaceAccessSettings> => {
-	const workspace = await readSingleWorkspace(admin);
+	const workspace = workspaceId
+		? (
+				await admin
+					.from("workspaces")
+					.select("id, slug, name, locale, timezone, metadata")
+					.eq("id", workspaceId)
+					.single()
+			).data!
+		: await readSingleWorkspace(admin);
 	const revoke = await admin
 		.from("workspace_invites")
 		.update({
@@ -1212,7 +1236,7 @@ export const revokeWorkspaceInviteInSupabase = async (
 		summary: `Revoked workspace invite ${input.inviteId}.`,
 	});
 
-	return getWorkspaceAccessSettingsFromSupabase(admin);
+	return getWorkspaceAccessSettingsFromSupabase(admin, workspace.id);
 };
 
 /**
@@ -1231,8 +1255,17 @@ export const removeWorkspaceMemberFromSupabase = async (
 		readonly actorUserId: string;
 		readonly targetUserId: string;
 	},
+	workspaceId?: string,
 ): Promise<WorkspaceAccessSettings> => {
-	const workspace = await readSingleWorkspace(admin);
+	const workspace = workspaceId
+		? (
+				await admin
+					.from("workspaces")
+					.select("id, slug, name, locale, timezone, metadata")
+					.eq("id", workspaceId)
+					.single()
+			).data!
+		: await readSingleWorkspace(admin);
 
 	// Prevent self-removal via this path (the caller should handle that UX).
 	if (input.actorUserId === input.targetUserId) {
@@ -1275,7 +1308,7 @@ export const removeWorkspaceMemberFromSupabase = async (
 		summary: `Removed workspace member ${input.targetUserId}.`,
 	});
 
-	return getWorkspaceAccessSettingsFromSupabase(admin);
+	return getWorkspaceAccessSettingsFromSupabase(admin, workspace.id);
 };
 
 const acceptMatchingInviteInSupabase = async (
@@ -1584,8 +1617,20 @@ const readPrimaryChannel = async (
 
 export const getWorkspaceContextFromSupabase = async (
 	admin: SupabaseClient<Database>,
+	workspaceId?: string,
 ): Promise<WorkspaceContext> => {
-	const workspace = await readSingleWorkspace(admin);
+	const workspace = workspaceId
+		? await admin
+				.from("workspaces")
+				.select("id, slug, name, locale, timezone, metadata")
+				.eq("id", workspaceId)
+				.single()
+				.then((r) => {
+					if (r.error)
+						throw new Error(`read workspace by id: ${r.error.message}`);
+					return r.data!;
+				})
+		: await readSingleWorkspace(admin);
 
 	return {
 		id: workspace.id,
@@ -1934,7 +1979,13 @@ export const upsertWorkspaceSecretsInSupabase = async (
 	},
 ): Promise<SettingsOverview> => {
 	const workspace = input.workspaceId
-		? { id: input.workspaceId }
+		? (
+				await admin
+					.from("workspaces")
+					.select("id, slug, name, locale, timezone, metadata")
+					.eq("id", input.workspaceId)
+					.single()
+			).data!
 		: await readSingleWorkspace(admin);
 
 	for (const secret of input.secrets) {
@@ -1969,7 +2020,13 @@ export const validateWorkspaceSecretsInSupabase = async (
 	workspaceId?: string,
 ): Promise<SettingsOverview> => {
 	const workspace = workspaceId
-		? { id: workspaceId }
+		? (
+				await admin
+					.from("workspaces")
+					.select("id, slug, name, locale, timezone, metadata")
+					.eq("id", workspaceId)
+					.single()
+			).data!
 		: await readSingleWorkspace(admin);
 	const [channel, metaAccessToken] = await Promise.all([
 		readPrimaryChannelIdentifiers(admin, workspace.id),
@@ -2050,7 +2107,7 @@ export const validateWorkspaceSecretsInSupabase = async (
 		});
 	}
 
-	return getSettingsOverviewFromSupabase(admin);
+	return getSettingsOverviewFromSupabase(admin, workspace.id);
 };
 
 export const resolveWorkspaceSecretInSupabase = async (
@@ -2058,9 +2115,18 @@ export const resolveWorkspaceSecretInSupabase = async (
 	input: {
 		readonly fallbackValue?: string;
 		readonly kind: WorkspaceSecretKind;
+		readonly workspaceId?: string;
 	},
 ): Promise<string | undefined> => {
-	const workspace = await readSingleWorkspace(admin);
+	const workspace = input.workspaceId
+		? (
+				await admin
+					.from("workspaces")
+					.select("id, slug, name, locale, timezone, metadata")
+					.eq("id", input.workspaceId)
+					.single()
+			).data!
+		: await readSingleWorkspace(admin);
 
 	return readWorkspaceSecret({
 		workspaceId: workspace.id,
@@ -3258,12 +3324,24 @@ export const listAuditLogsFromSupabase = async (
 
 export const getOperationsSnapshotFromSupabase = async (
 	admin: SupabaseClient<Database>,
+	workspaceId?: string,
 ): Promise<OperationsSnapshot> => {
 	const lookbackWindowHours = 24;
 	const lookbackWindowStart = new Date(
 		Date.now() - lookbackWindowHours * 60 * 60 * 1000,
 	).toISOString();
-	const workspace = await readSingleWorkspace(admin);
+	const workspace = workspaceId
+		? await admin
+				.from("workspaces")
+				.select("id, slug, name, locale, timezone, metadata")
+				.eq("id", workspaceId)
+				.single()
+				.then((r) => {
+					if (r.error)
+						throw new Error(`read workspace by id: ${r.error.message}`);
+					return r.data!;
+				})
+		: await readSingleWorkspace(admin);
 	const channel = await readPrimaryChannel(
 		admin,
 		workspace.id,
@@ -4815,7 +4893,16 @@ const dispatchMessageViaMetaInSupabase = async (
 	job: Row<"outbox_jobs">,
 ) => {
 	const env = keys();
-	const workspace = await readSingleWorkspace(admin);
+	// Use job.workspace_id for multi-tenant isolation — never use env-var workspace (BORD-152)
+	const workspace = job.workspace_id
+		? ((
+				await admin
+					.from("workspaces")
+					.select("id, slug, name, locale, timezone, metadata")
+					.eq("id", job.workspace_id)
+					.single()
+			).data ?? (await readSingleWorkspace(admin)))
+		: await readSingleWorkspace(admin);
 	const accessToken = await readWorkspaceSecret({
 		workspaceId: workspace.id,
 		kind: "meta-access-token",

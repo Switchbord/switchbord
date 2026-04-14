@@ -15,6 +15,12 @@ import {
 	FieldLabel,
 	FieldSet,
 } from "@repo/design-system/components/ui/field";
+import { Input } from "@repo/design-system/components/ui/input";
+import { Label } from "@repo/design-system/components/ui/label";
+import {
+	RadioGroup,
+	RadioGroupItem,
+} from "@repo/design-system/components/ui/radio-group";
 import { SecretInput } from "@repo/design-system/components/ui/secret-input";
 import {
 	Select,
@@ -23,11 +29,15 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from "@repo/design-system/components/ui/select";
+import { Switch } from "@repo/design-system/components/ui/switch";
 import {
 	ActivityIcon,
 	CheckCircle2Icon,
 	CircleIcon,
 	KeyRoundIcon,
+	ServerIcon,
+	ShieldIcon,
+	WifiIcon,
 } from "lucide-react";
 import { useCallback, useEffect, useState, useTransition } from "react";
 import { AgentExecutionsPanel } from "./agent-executions-panel";
@@ -59,10 +69,26 @@ type ProviderSaveState = {
 	readonly error: string | null;
 };
 
+type SelfHostedSaveState = {
+	saving: boolean;
+	saved: boolean;
+	error: string | null;
+	testResult: string | null;
+	testing: boolean;
+};
+
 const initialSaveState: ProviderSaveState = {
 	saving: false,
 	saved: false,
 	error: null,
+};
+
+const initialSelfHostedState: SelfHostedSaveState = {
+	saving: false,
+	saved: false,
+	error: null,
+	testResult: null,
+	testing: false,
 };
 
 const providerDefs: ReadonlyArray<{
@@ -204,6 +230,34 @@ export const LlmProvidersPanel = () => {
 		useState("openai/gpt-4o-mini");
 	const [modelSaving, setModelSaving] = useState(false);
 
+	// Ollama state
+	const [ollamaBaseUrl, setOllamaBaseUrl] = useState("http://localhost:11434");
+	const [ollamaModel, setOllamaModel] = useState("llama3.2");
+	const [ollamaState, setOllamaState] = useState<SelfHostedSaveState>(
+		initialSelfHostedState,
+	);
+	const [ollamaModels, setOllamaModels] = useState<string[]>([]);
+
+	// vLLM state
+	const [vllmBaseUrl, setVllmBaseUrl] = useState("http://localhost:8000");
+	const [vllmModel, setVllmModel] = useState("");
+	const [vllmApiKey, setVllmApiKey] = useState("");
+	const [vllmState, setVllmState] = useState<SelfHostedSaveState>(
+		initialSelfHostedState,
+	);
+	const [vllmModels, setVllmModels] = useState<string[]>([]);
+
+	// PII pseudonymization state
+	const [piiEnabled, setPiiEnabled] = useState(true);
+	const [piiLevel, setPiiLevel] = useState<"conservative" | "aggressive">(
+		"conservative",
+	);
+	const [savingPii, setSavingPii] = useState(false);
+	const [piiSaveResult, setPiiSaveResult] = useState<{
+		success?: boolean;
+		error?: string;
+	} | null>(null);
+
 	const [, startTransition] = useTransition();
 
 	const loadProviders = useCallback(async () => {
@@ -231,9 +285,29 @@ export const LlmProvidersPanel = () => {
 		}
 	}, []);
 
+	const loadPiiSettings = useCallback(async () => {
+		try {
+			const response = await fetch("/api/settings/ai-privacy");
+			if (!response.ok) return;
+			const body = (await response.json()) as {
+				piiPseudonymizationEnabled?: boolean;
+				piiLevel?: "conservative" | "aggressive";
+			};
+			if (typeof body.piiPseudonymizationEnabled === "boolean") {
+				setPiiEnabled(body.piiPseudonymizationEnabled);
+			}
+			if (body.piiLevel) {
+				setPiiLevel(body.piiLevel);
+			}
+		} catch {
+			// Non-critical — keep defaults
+		}
+	}, []);
+
 	useEffect(() => {
 		void loadProviders();
-	}, [loadProviders]);
+		void loadPiiSettings();
+	}, [loadProviders, loadPiiSettings]);
 
 	const handleConnect = (id: LlmProviderId) => {
 		const value = formValues[id].trim();
@@ -298,6 +372,188 @@ export const LlmProvidersPanel = () => {
 			headers: { "Content-Type": "application/json" },
 			body: JSON.stringify({ workflowModel, conversationModel }),
 		}).finally(() => setModelSaving(false));
+	};
+
+	const handleTestOllama = async () => {
+		setOllamaState((s) => ({
+			...s,
+			testing: true,
+			testResult: null,
+			error: null,
+		}));
+		try {
+			const res = await fetch(`/api/settings/llm-providers/test-self-hosted`, {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({ provider: "ollama", baseUrl: ollamaBaseUrl }),
+			});
+			const body = (await res.json()) as { models?: string[]; error?: string };
+			if (!res.ok || body.error) {
+				setOllamaState((s) => ({
+					...s,
+					testing: false,
+					testResult: null,
+					error: body.error ?? "Connection failed",
+				}));
+			} else {
+				const models = body.models ?? [];
+				setOllamaModels(models);
+				setOllamaState((s) => ({
+					...s,
+					testing: false,
+					testResult: `Connected — ${models.length} model(s) available`,
+					error: null,
+				}));
+			}
+		} catch {
+			setOllamaState((s) => ({
+				...s,
+				testing: false,
+				testResult: null,
+				error: "Network error — check the Ollama URL",
+			}));
+		}
+	};
+
+	const handleSaveOllama = () => {
+		setOllamaState((s) => ({ ...s, saving: true, error: null }));
+		void fetch("/api/settings/llm-providers/self-hosted", {
+			method: "POST",
+			headers: { "Content-Type": "application/json" },
+			body: JSON.stringify({
+				provider: "ollama",
+				baseUrl: ollamaBaseUrl,
+				model: ollamaModel,
+			}),
+		})
+			.then(async (res) => {
+				const body = (await res.json()) as { error?: string };
+				if (!res.ok) {
+					setOllamaState((s) => ({
+						...s,
+						saving: false,
+						error: body.error ?? "Save failed",
+					}));
+				} else {
+					setOllamaState((s) => ({ ...s, saving: false, saved: true }));
+				}
+			})
+			.catch(() =>
+				setOllamaState((s) => ({
+					...s,
+					saving: false,
+					error: "Network error",
+				})),
+			);
+	};
+
+	const handleTestVllm = async () => {
+		setVllmState((s) => ({
+			...s,
+			testing: true,
+			testResult: null,
+			error: null,
+		}));
+		try {
+			const res = await fetch(`/api/settings/llm-providers/test-self-hosted`, {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({
+					provider: "vllm",
+					baseUrl: vllmBaseUrl,
+					apiKey: vllmApiKey || undefined,
+				}),
+			});
+			const body = (await res.json()) as { models?: string[]; error?: string };
+			if (!res.ok || body.error) {
+				setVllmState((s) => ({
+					...s,
+					testing: false,
+					testResult: null,
+					error: body.error ?? "Connection failed",
+				}));
+			} else {
+				const models = body.models ?? [];
+				setVllmModels(models);
+				setVllmState((s) => ({
+					...s,
+					testing: false,
+					testResult: `Connected — ${models.length} model(s) available`,
+					error: null,
+				}));
+			}
+		} catch {
+			setVllmState((s) => ({
+				...s,
+				testing: false,
+				testResult: null,
+				error: "Network error — check the vLLM URL",
+			}));
+		}
+	};
+
+	const handleSaveVllm = () => {
+		if (!vllmModel.trim()) {
+			setVllmState((s) => ({ ...s, error: "Enter a model name" }));
+			return;
+		}
+		setVllmState((s) => ({ ...s, saving: true, error: null }));
+		void fetch("/api/settings/llm-providers/self-hosted", {
+			method: "POST",
+			headers: { "Content-Type": "application/json" },
+			body: JSON.stringify({
+				provider: "vllm",
+				baseUrl: vllmBaseUrl,
+				model: vllmModel,
+				apiKey: vllmApiKey || undefined,
+			}),
+		})
+			.then(async (res) => {
+				const body = (await res.json()) as { error?: string };
+				if (!res.ok) {
+					setVllmState((s) => ({
+						...s,
+						saving: false,
+						error: body.error ?? "Save failed",
+					}));
+				} else {
+					setVllmState((s) => ({ ...s, saving: false, saved: true }));
+				}
+			})
+			.catch(() =>
+				setVllmState((s) => ({ ...s, saving: false, error: "Network error" })),
+			);
+	};
+
+	const savePiiSettings = async () => {
+		setSavingPii(true);
+		setPiiSaveResult(null);
+		try {
+			const res = await fetch("/api/settings/ai-privacy", {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({
+					piiPseudonymizationEnabled: piiEnabled,
+					piiLevel,
+				}),
+			});
+			const body = (await res.json()) as {
+				success?: boolean;
+				error?: string;
+				message?: string;
+			};
+			if (!res.ok) {
+				setPiiSaveResult({
+					error: body.message ?? body.error ?? "Save failed",
+				});
+			} else {
+				setPiiSaveResult({ success: true });
+			}
+		} catch {
+			setPiiSaveResult({ error: "Network error — retry" });
+		} finally {
+			setSavingPii(false);
+		}
 	};
 
 	const stats = totalUsageStats(configs);
@@ -424,6 +680,205 @@ export const LlmProvidersPanel = () => {
 						})}
 			</div>
 
+			{/* Self-hosted providers: Ollama + vLLM */}
+			<div className="grid gap-4 md:grid-cols-2">
+				{/* Ollama */}
+				<Card className="border-border/70">
+					<CardHeader className="pb-3">
+						<div className="flex items-center justify-between gap-3">
+							<div className="flex items-center gap-2">
+								<ServerIcon className="size-4 text-sky-600" />
+								<CardTitle className="text-sm font-semibold">Ollama</CardTitle>
+							</div>
+							{ollamaState.saved ? (
+								<Badge
+									className="gap-1 bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/30 dark:text-emerald-400 dark:border-emerald-800"
+									variant="outline"
+								>
+									<CheckCircle2Icon className="size-3" />
+									Saved
+								</Badge>
+							) : (
+								<Badge className="text-muted-foreground" variant="outline">
+									Self-hosted
+								</Badge>
+							)}
+						</div>
+						<CardDescription className="text-xs">
+							Run open-source models locally. No API key required. Data never
+							leaves your infrastructure.
+						</CardDescription>
+					</CardHeader>
+					<CardContent className="pt-0 space-y-3">
+						<div className="space-y-1.5">
+							<Label htmlFor="ollama-base-url" className="text-xs">
+								Base URL
+							</Label>
+							<Input
+								id="ollama-base-url"
+								placeholder="http://localhost:11434"
+								value={ollamaBaseUrl}
+								onChange={(e) => setOllamaBaseUrl(e.target.value)}
+							/>
+						</div>
+						<div className="space-y-1.5">
+							<Label htmlFor="ollama-model" className="text-xs">
+								Model name
+							</Label>
+							<Input
+								id="ollama-model"
+								placeholder="llama3.2"
+								value={ollamaModel}
+								onChange={(e) => setOllamaModel(e.target.value)}
+							/>
+							{ollamaModels.length > 0 && (
+								<p className="text-xs text-muted-foreground">
+									Available: {ollamaModels.slice(0, 5).join(", ")}
+									{ollamaModels.length > 5
+										? ` +${ollamaModels.length - 5} more`
+										: ""}
+								</p>
+							)}
+						</div>
+						{ollamaState.error && (
+							<p className="text-xs text-destructive">{ollamaState.error}</p>
+						)}
+						{ollamaState.testResult && (
+							<p className="text-xs text-emerald-600 flex items-center gap-1">
+								<CheckCircle2Icon className="size-3" />
+								{ollamaState.testResult}
+							</p>
+						)}
+						<div className="flex gap-2 pt-1">
+							<Button
+								variant="outline"
+								size="sm"
+								type="button"
+								disabled={ollamaState.testing || !ollamaBaseUrl.trim()}
+								onClick={() => void handleTestOllama()}
+							>
+								<WifiIcon className="size-3" />
+								{ollamaState.testing ? "Testing…" : "Test connection"}
+							</Button>
+							<Button
+								variant="secondary"
+								size="sm"
+								type="button"
+								disabled={ollamaState.saving || !ollamaBaseUrl.trim()}
+								onClick={handleSaveOllama}
+							>
+								{ollamaState.saving ? "Saving…" : "Save"}
+							</Button>
+						</div>
+					</CardContent>
+				</Card>
+
+				{/* vLLM */}
+				<Card className="border-border/70">
+					<CardHeader className="pb-3">
+						<div className="flex items-center justify-between gap-3">
+							<div className="flex items-center gap-2">
+								<ServerIcon className="size-4 text-violet-600" />
+								<CardTitle className="text-sm font-semibold">vLLM</CardTitle>
+							</div>
+							{vllmState.saved ? (
+								<Badge
+									className="gap-1 bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/30 dark:text-emerald-400 dark:border-emerald-800"
+									variant="outline"
+								>
+									<CheckCircle2Icon className="size-3" />
+									Saved
+								</Badge>
+							) : (
+								<Badge className="text-muted-foreground" variant="outline">
+									Self-hosted
+								</Badge>
+							)}
+						</div>
+						<CardDescription className="text-xs">
+							High-throughput LLM serving. OpenAI-compatible API. Deploy on your
+							own GPU infrastructure.
+						</CardDescription>
+					</CardHeader>
+					<CardContent className="pt-0 space-y-3">
+						<div className="space-y-1.5">
+							<Label htmlFor="vllm-base-url" className="text-xs">
+								Endpoint URL
+							</Label>
+							<Input
+								id="vllm-base-url"
+								placeholder="http://localhost:8000"
+								value={vllmBaseUrl}
+								onChange={(e) => setVllmBaseUrl(e.target.value)}
+							/>
+						</div>
+						<div className="space-y-1.5">
+							<Label htmlFor="vllm-model" className="text-xs">
+								Model name
+							</Label>
+							<Input
+								id="vllm-model"
+								placeholder="meta-llama/Llama-3.1-8B-Instruct"
+								value={vllmModel}
+								onChange={(e) => setVllmModel(e.target.value)}
+							/>
+							{vllmModels.length > 0 && (
+								<p className="text-xs text-muted-foreground">
+									Available: {vllmModels.slice(0, 5).join(", ")}
+									{vllmModels.length > 5
+										? ` +${vllmModels.length - 5} more`
+										: ""}
+								</p>
+							)}
+						</div>
+						<div className="space-y-1.5">
+							<Label htmlFor="vllm-api-key" className="text-xs">
+								API key (optional)
+							</Label>
+							<SecretInput
+								id="vllm-api-key"
+								placeholder="Leave blank if not required"
+								value={vllmApiKey}
+								onChange={setVllmApiKey}
+								showGenerate={false}
+							/>
+						</div>
+						{vllmState.error && (
+							<p className="text-xs text-destructive">{vllmState.error}</p>
+						)}
+						{vllmState.testResult && (
+							<p className="text-xs text-emerald-600 flex items-center gap-1">
+								<CheckCircle2Icon className="size-3" />
+								{vllmState.testResult}
+							</p>
+						)}
+						<div className="flex gap-2 pt-1">
+							<Button
+								variant="outline"
+								size="sm"
+								type="button"
+								disabled={vllmState.testing || !vllmBaseUrl.trim()}
+								onClick={() => void handleTestVllm()}
+							>
+								<WifiIcon className="size-3" />
+								{vllmState.testing ? "Testing…" : "Test connection"}
+							</Button>
+							<Button
+								variant="secondary"
+								size="sm"
+								type="button"
+								disabled={
+									vllmState.saving || !vllmBaseUrl.trim() || !vllmModel.trim()
+								}
+								onClick={handleSaveVllm}
+							>
+								{vllmState.saving ? "Saving…" : "Save"}
+							</Button>
+						</div>
+					</CardContent>
+				</Card>
+			</div>
+
 			{/* Model selection */}
 			<Card className="border-border/70">
 				<CardHeader>
@@ -540,6 +995,93 @@ export const LlmProvidersPanel = () => {
 					</CardContent>
 				</Card>
 			) : null}
+
+			{/* Privacy & Data Protection (BORD-176) */}
+			<Card className="border-border/70">
+				<CardHeader>
+					<CardTitle className="flex items-center gap-2 text-base">
+						<ShieldIcon className="size-4" />
+						Privacy &amp; Data Protection
+					</CardTitle>
+					<CardDescription>
+						GDPR Art.25: Control how customer data is handled when using AI
+						features.
+					</CardDescription>
+				</CardHeader>
+				<CardContent className="space-y-4">
+					<div className="flex items-center justify-between">
+						<div className="space-y-0.5">
+							<Label className="text-sm font-medium">
+								Pseudonymize customer data before AI processing
+							</Label>
+							<p className="text-xs text-muted-foreground">
+								Replaces personal identifiers (phone numbers, names) with tokens
+								before sending to LLM providers.
+							</p>
+						</div>
+						<Switch checked={piiEnabled} onCheckedChange={setPiiEnabled} />
+					</div>
+
+					{piiEnabled && (
+						<RadioGroup
+							value={piiLevel}
+							onValueChange={(v) =>
+								setPiiLevel(v as "conservative" | "aggressive")
+							}
+							className="space-y-2"
+						>
+							<div className="flex items-center space-x-2">
+								<RadioGroupItem value="conservative" id="pii-conservative" />
+								<Label
+									htmlFor="pii-conservative"
+									className="font-normal cursor-pointer"
+								>
+									Conservative — phone numbers and emails only
+								</Label>
+							</div>
+							<div className="flex items-center space-x-2">
+								<RadioGroupItem value="aggressive" id="pii-aggressive" />
+								<Label
+									htmlFor="pii-aggressive"
+									className="font-normal cursor-pointer"
+								>
+									Aggressive — all detected PII including names
+								</Label>
+							</div>
+						</RadioGroup>
+					)}
+
+					{!piiEnabled && (
+						<div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-300">
+							<strong>Warning:</strong> Disabling pseudonymization means
+							customer PII (phone numbers, names, message content) will be sent
+							directly to your configured LLM providers. Only disable this if
+							using a self-hosted provider (Ollama or vLLM) with no data leaving
+							your infrastructure.
+						</div>
+					)}
+
+					{piiSaveResult?.error && (
+						<p className="text-sm text-destructive">{piiSaveResult.error}</p>
+					)}
+					{piiSaveResult?.success && (
+						<p className="text-sm text-emerald-600 flex items-center gap-1">
+							<CheckCircle2Icon className="size-3" />
+							Privacy settings saved
+						</p>
+					)}
+
+					<Button
+						onClick={() => void savePiiSettings()}
+						disabled={savingPii}
+						size="sm"
+						type="button"
+						variant="secondary"
+					>
+						{savingPii ? "Saving…" : "Save privacy settings"}
+					</Button>
+				</CardContent>
+			</Card>
 
 			{/* Agent execution history */}
 			<AgentExecutionsPanel />

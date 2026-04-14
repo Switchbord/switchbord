@@ -5,9 +5,12 @@ import { billingSettingsSchema } from "@/lib/settings-schemas";
 
 export const POST = async (request: Request) => {
 	try {
-		await requireSettingsAccess();
+		const { workspaceId } = await requireSettingsAccess();
 		const payload = billingSettingsSchema.parse(await request.json());
-		const overview = await updateBillingSettings(payload);
+		const overview = await updateBillingSettings({
+			...payload,
+			workspaceId,
+		});
 
 		return NextResponse.json({ overview });
 	} catch (error) {
