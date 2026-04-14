@@ -1,3 +1,4 @@
+import { analytics } from "@repo/analytics/server";
 import { auth } from "@repo/auth/server";
 import {
 	appendOutboundMessage,
@@ -54,6 +55,8 @@ const resolveInboxAccess = async () => {
 	if (access.workspace.id !== workspaceContext.id) {
 		throw new Error("forbidden");
 	}
+
+	return authState.userId;
 };
 
 interface RouteContext {
@@ -90,7 +93,7 @@ const mapSendErrorToStatus = (errorMessage: string) => {
 
 export const POST = async (request: Request, context: RouteContext) => {
 	try {
-		await resolveInboxAccess();
+		const userId = await resolveInboxAccess();
 		const { conversationId } = await context.params;
 		const normalizedConversationId = validateConversationId(conversationId);
 		const payload = sendMessageSchema.safeParse(await parseJsonBody(request));
@@ -115,6 +118,16 @@ export const POST = async (request: Request, context: RouteContext) => {
 				{ status: 404 },
 			);
 		}
+
+		analytics?.capture({
+			distinctId: userId,
+			event: "message_sent",
+			properties: {
+				sendMode: payload.data.sendMode,
+				hasTemplate: !!payload.data.templateName,
+			},
+		});
+		await analytics?.shutdown();
 
 		return NextResponse.json({ accepted: true, message }, { status: 201 });
 	} catch (error) {
