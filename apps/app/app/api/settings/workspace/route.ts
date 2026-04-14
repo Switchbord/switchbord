@@ -28,8 +28,7 @@ export const POST = async (request: Request) => {
 
 		return NextResponse.json(
 			{
-				error:
-					error instanceof Error ? error.message : "workspace_update_failed",
+				error: "workspace_update_failed",
 			},
 			{ status: 400 },
 		);

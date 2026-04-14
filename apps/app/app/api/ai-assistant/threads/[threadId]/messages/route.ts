@@ -57,10 +57,7 @@ export async function GET(_request: Request, { params }: ThreadParams) {
 		return NextResponse.json({ messages: data ?? [] });
 	} catch (error) {
 		console.error("[margaret-messages] GET error:", error);
-		return NextResponse.json(
-			{ error: error instanceof Error ? error.message : "messages_error" },
-			{ status: 500 },
-		);
+		return NextResponse.json({ error: "internal_error" }, { status: 500 });
 	}
 }
 
@@ -138,9 +135,6 @@ export async function POST(request: Request, { params }: ThreadParams) {
 		return NextResponse.json({ messages: data ?? [] }, { status: 201 });
 	} catch (error) {
 		console.error("[margaret-messages] POST error:", error);
-		return NextResponse.json(
-			{ error: error instanceof Error ? error.message : "messages_save_error" },
-			{ status: 500 },
-		);
+		return NextResponse.json({ error: "internal_error" }, { status: 500 });
 	}
 }

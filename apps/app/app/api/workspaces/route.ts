@@ -2,6 +2,18 @@ import { analytics } from "@repo/analytics/server";
 import { auth } from "@repo/auth/server";
 import { createWorkspace, getUserWorkspaces } from "@repo/database";
 import { NextResponse } from "next/server";
+import { z } from "zod";
+
+const createWorkspaceSchema = z.object({
+	name: z.string().min(2).max(80),
+	slug: z
+		.string()
+		.min(2)
+		.max(40)
+		.regex(/^[a-z0-9-]+$/)
+		.optional(),
+	timezone: z.string().optional(),
+});
 
 export const POST = async (request: Request) => {
 	const authState = await auth();
@@ -18,14 +30,22 @@ export const POST = async (request: Request) => {
 		);
 	}
 
-	const body = (await request.json()) as Record<string, unknown>;
-	const name = typeof body.name === "string" ? body.name.trim() : "";
-	if (!name || name.length < 2 || name.length > 64) {
+	let rawBody: unknown;
+	try {
+		rawBody = await request.json();
+	} catch {
+		return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
+	}
+
+	const parsed = createWorkspaceSchema.safeParse(rawBody);
+	if (!parsed.success) {
 		return NextResponse.json(
-			{ error: "Workspace name must be 2-64 characters" },
+			{ error: "Invalid request body", details: parsed.error.flatten() },
 			{ status: 400 },
 		);
 	}
+
+	const { name, timezone = "UTC" } = parsed.data;
 
 	// Generate slug from name
 	let slug = name
@@ -38,8 +58,6 @@ export const POST = async (request: Request) => {
 
 	// Add random suffix to avoid collisions
 	slug = `${slug}-${Math.random().toString(36).slice(2, 6)}`;
-
-	const timezone = typeof body.timezone === "string" ? body.timezone : "UTC";
 
 	const workspace = await createWorkspace({
 		name,

@@ -111,10 +111,7 @@ export async function POST(request: Request) {
 		return result.toUIMessageStreamResponse();
 	} catch (error) {
 		console.error("[margaret] Error:", error);
-		return NextResponse.json(
-			{ error: error instanceof Error ? error.message : "margaret_error" },
-			{ status: 500 },
-		);
+		return NextResponse.json({ error: "internal_error" }, { status: 500 });
 	}
 }
 

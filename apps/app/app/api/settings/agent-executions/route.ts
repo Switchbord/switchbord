@@ -161,10 +161,7 @@ export const GET = async () => {
 		}
 		return NextResponse.json(
 			{
-				error:
-					error instanceof Error
-						? error.message
-						: "agent_executions_fetch_failed",
+				error: "agent_executions_fetch_failed",
 			},
 			{ status: 500 },
 		);

@@ -31,7 +31,7 @@ export const POST = async (request: Request) => {
 
 		return NextResponse.json(
 			{
-				error: error instanceof Error ? error.message : "secret_update_failed",
+				error: "secret_update_failed",
 			},
 			{ status: 400 },
 		);

@@ -21,10 +21,7 @@ export const POST = async (request: Request) => {
 
 		return NextResponse.json(
 			{
-				error:
-					error instanceof Error
-						? error.message
-						: "developer_integrations_update_failed",
+				error: "developer_integrations_update_failed",
 			},
 			{ status: 400 },
 		);

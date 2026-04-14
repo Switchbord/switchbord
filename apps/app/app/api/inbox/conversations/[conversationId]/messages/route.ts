@@ -174,8 +174,9 @@ export const POST = async (request: Request, context: RouteContext) => {
 			return NextResponse.json({ error: "invalid_json" }, { status: 400 });
 		}
 		if (error instanceof Error) {
+			console.error("[inbox-send] Error:", error);
 			return NextResponse.json(
-				{ error: error.message },
+				{ error: "send_failed" },
 				{ status: mapSendErrorToStatus(error.message) },
 			);
 		}

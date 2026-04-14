@@ -37,10 +37,7 @@ export async function GET() {
 		return NextResponse.json({ threads: data ?? [] });
 	} catch (error) {
 		console.error("[margaret-threads] GET error:", error);
-		return NextResponse.json(
-			{ error: error instanceof Error ? error.message : "threads_error" },
-			{ status: 500 },
-		);
+		return NextResponse.json({ error: "internal_error" }, { status: 500 });
 	}
 }
 
@@ -87,9 +84,6 @@ export async function POST(request: Request) {
 		return NextResponse.json({ thread: data }, { status: 201 });
 	} catch (error) {
 		console.error("[margaret-threads] POST error:", error);
-		return NextResponse.json(
-			{ error: error instanceof Error ? error.message : "thread_create_error" },
-			{ status: 500 },
-		);
+		return NextResponse.json({ error: "internal_error" }, { status: 500 });
 	}
 }
