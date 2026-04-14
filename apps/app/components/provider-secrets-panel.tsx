@@ -11,7 +11,6 @@ import {
 } from "@repo/design-system/components/ui/card";
 import {
 	Field,
-	FieldDescription,
 	FieldGroup,
 	FieldLabel,
 	FieldSet,
@@ -24,13 +23,7 @@ import {
 	ShieldCheckIcon,
 	TriangleAlertIcon,
 } from "lucide-react";
-import {
-	type FormEvent,
-	useCallback,
-	useMemo,
-	useState,
-	useTransition,
-} from "react";
+import { useCallback, useMemo, useState, useTransition } from "react";
 
 type CredentialSaveState = {
 	readonly saving: boolean;
@@ -93,7 +86,7 @@ const validationVariant = (status: string) => {
 	}
 };
 
-const sourceLabel = (source: string) => {
+const _sourceLabel = (source: string) => {
 	switch (source) {
 		case "vault":
 			return "Workspace-managed";

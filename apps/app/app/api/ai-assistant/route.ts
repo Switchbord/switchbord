@@ -2,7 +2,7 @@
  * Margaret AI assistant API — streaming chat endpoint.
  *
  * POST /api/ai-assistant
- * Body: { messages: UIMessage[], context?: PageContext, modelRef?: string }
+ * Body: { messages: UIMessage[], context?: PageContext, modelRef?: string, threadId?: string }
  * Returns: SSE stream via toUIMessageStreamResponse()
  */
 
@@ -13,6 +13,7 @@ import {
 	resolveModel,
 	splitModelRef,
 } from "@repo/ai";
+import { createAdminClient } from "@repo/database";
 import { streamText } from "ai";
 import { NextResponse } from "next/server";
 
@@ -22,15 +23,21 @@ type RequestBody = {
 	messages: { role: string; parts: { type: string; text?: string }[] }[];
 	context?: PageContext;
 	modelRef?: string;
+	threadId?: string;
 };
 
 export async function POST(request: Request) {
 	try {
 		const body = (await request.json()) as RequestBody;
-		const { messages, context, modelRef } = body;
+		const { messages, context, modelRef, threadId } = body;
 
 		if (!messages?.length) {
 			return NextResponse.json({ error: "messages_required" }, { status: 400 });
+		}
+
+		// Save user message to thread if threadId provided
+		if (threadId) {
+			await saveThreadMessage(threadId, messages[messages.length - 1]);
 		}
 
 		const modelRefStr =
@@ -65,6 +72,20 @@ export async function POST(request: Request) {
 			tools: ASSISTANT_TOOLS,
 			temperature: 0.7,
 			abortSignal: request.signal,
+			onFinish: async (completion) => {
+				// Save assistant message to thread if threadId provided
+				if (threadId) {
+					const assistantContent = completion.text ?? "";
+					if (assistantContent) {
+						await saveMessageDirect(threadId, {
+							role: "assistant",
+							content: assistantContent,
+							input_tokens: completion.usage?.inputTokens ?? null,
+							output_tokens: completion.usage?.outputTokens ?? null,
+						});
+					}
+				}
+			},
 		});
 
 		return result.toUIMessageStreamResponse();
@@ -74,6 +95,59 @@ export async function POST(request: Request) {
 			{ error: error instanceof Error ? error.message : "margaret_error" },
 			{ status: 500 },
 		);
+	}
+}
+
+async function saveThreadMessage(
+	threadId: string,
+	message: { role: string; parts: { type: string; text?: string }[] },
+) {
+	const content = message.parts
+		.filter(
+			(p): p is { type: "text"; text: string } =>
+				p.type === "text" && "text" in p && typeof p.text === "string",
+		)
+		.map((p) => p.text)
+		.join("\n");
+
+	if (!content) return;
+
+	await saveMessageDirect(threadId, {
+		role: message.role as "user" | "assistant" | "tool",
+		content,
+	});
+}
+
+async function saveMessageDirect(
+	threadId: string,
+	message: {
+		role: "user" | "assistant" | "tool";
+		content: string;
+		tool_name?: string | null;
+		tool_call_id?: string | null;
+		input_tokens?: number | null;
+		output_tokens?: number | null;
+	},
+) {
+	try {
+		const admin = createAdminClient();
+		await admin.from("ai_thread_messages").insert({
+			thread_id: threadId,
+			role: message.role,
+			content: message.content,
+			tool_name: message.tool_name ?? null,
+			tool_call_id: message.tool_call_id ?? null,
+			input_tokens: message.input_tokens ?? null,
+			output_tokens: message.output_tokens ?? null,
+		});
+
+		// Update thread timestamp
+		await admin
+			.from("ai_threads")
+			.update({ updated_at: new Date().toISOString() })
+			.eq("id", threadId);
+	} catch (err) {
+		console.error("[margaret] Failed to save message:", err);
 	}
 }
 

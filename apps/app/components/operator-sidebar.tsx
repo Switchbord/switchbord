@@ -26,14 +26,12 @@ import {
 	BookOpenTextIcon,
 	BoxesIcon,
 	ContactRoundIcon,
-	FolderKanbanIcon,
 	KeyRoundIcon,
 	MessageSquareIcon,
 	Settings2Icon,
 	ShieldEllipsisIcon,
 	SidebarIcon,
 	Sparkles,
-	WaypointsIcon,
 } from "lucide-react";
 import type { Route } from "next";
 import Image from "next/image";
@@ -91,7 +89,7 @@ const settingsNav: NavCollapsible = {
 	],
 };
 
-const isActive = (pathname: string, href: string) => {
+const _isActive = (pathname: string, href: string) => {
 	// Strip query params for matching
 	const cleanPath = href.split("?")[0];
 	const cleanHref = href;
@@ -109,7 +107,7 @@ const isActive = (pathname: string, href: string) => {
 	return pathname === cleanPath || pathname.startsWith(`${cleanPath}/`);
 };
 
-const isActiveTab = (pathname: string, searchParams: string, href: string) => {
+const _isActiveTab = (pathname: string, searchParams: string, href: string) => {
 	if (!href.includes("?")) return false;
 	const [path, query] = href.split("?");
 	if (pathname !== path) return false;
