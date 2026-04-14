@@ -1,1 +1,10 @@
+// Vercel AI SDK re-exports
 export * from "ai";
+
+// @repo/ai exports
+export { resolveModel, splitModelRef, MODEL_OPTIONS } from "./src/providers";
+export type { LLMProvider } from "./src/providers";
+export { buildSystemPrompt, buildCustomerResponseAgentPrompt } from "./src/prompts";
+export type { PageContext } from "./src/prompts";
+export { ASSISTANT_TOOLS } from "./src/tools";
+export type { AgentConfig, AgentToolDef, MCPServer, AgentUseCase } from "./src/agents/types";

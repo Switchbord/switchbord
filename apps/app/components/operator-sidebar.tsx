@@ -124,10 +124,12 @@ export const OperatorSidebar = ({
 	environmentLabel,
 	workspaceName,
 	workspaceSlug,
+	onMargaretOpen,
 }: {
 	environmentLabel: string;
 	workspaceName: string;
 	workspaceSlug: string;
+	onMargaretOpen?: () => void;
 }) => {
 	const pathname = usePathname();
 
@@ -280,6 +282,20 @@ export const OperatorSidebar = ({
 
 			<SidebarFooter>
 				<SidebarMenu>
+					{onMargaretOpen && (
+						<SidebarMenuItem>
+							<SidebarMenuButton
+								type="button"
+								onClick={onMargaretOpen}
+								tooltip="Margaret — AI Assistant"
+								variant="outline"
+								className="text-emerald-400 hover:text-emerald-300"
+							>
+								<Sparkles />
+								<span>Margaret</span>
+							</SidebarMenuButton>
+						</SidebarMenuItem>
+					)}
 					<SidebarMenuItem>
 						<SidebarMenuButton
 							asChild
