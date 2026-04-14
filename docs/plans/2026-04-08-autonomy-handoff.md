@@ -18,7 +18,7 @@ Current architecture decisions in force:
 - `apps/web`, `apps/app`, `apps/api`: Vercel for current alpha posture
 - `apps/worker`: Railway
 - Supabase: Postgres/Auth/Storage/Realtime
-- `apps/control-plane` remains in repo, not part of current hosted alpha contract
+- `apps/control-plane` removed from repo 2026-04-09 (was not part of hosted alpha contract)
 
 Current branch baseline:
 - B1 committed: `aac3946 feat(database): add generated Supabase type workflow`

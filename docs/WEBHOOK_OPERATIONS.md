@@ -107,7 +107,7 @@ The `dedupe_key` is derived from the `delivery_id` or the internal `event_id`. I
 Replay a webhook event when:
 - The original processing failed due to a transient error (DB timeout, worker crash, downstream API unavailable).
 - A bug was deployed and then fixed — you want to reprocess events that landed during the broken window.
-- The event was silently dropped due to a misconfiguration (e.g., wrong `WHATSAPP_PLATFORM_DATA_MODE`).
+- The event was silently dropped due to a misconfiguration (e.g., wrong `SUPABASE_DB_URL` or invalid `SUPABASE_SECRET_KEY`).
 - A Supabase outage caused the worker to miss events.
 
 **Do NOT replay:**
@@ -296,7 +296,6 @@ railway logs --service worker --tail 100
 |---|---|
 | Worker crashed / not running | Restart worker service on Railway |
 | `SUPABASE_DB_URL` incorrect or expired | Verify env var in Railway |
-| `WHATSAPP_PLATFORM_DATA_MODE=mock` | Set to `supabase` in production |
 | Database connection pool exhausted | Scale worker replicas or tune pool size |
 | `claim_outbox_job` function not deployed | Run pending Supabase migrations |
 

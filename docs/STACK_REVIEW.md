@@ -1,5 +1,7 @@
 # Stack Review: switchbord
 
+> **Note (2026-04-09):** This is a historical architectural review. `apps/control-plane` has since been removed. `apps/api` (Next.js/Vercel) is now the canonical ingress owner. The Fastify/control-plane sections are retained for historical context only.
+
 Audience: senior developer inheriting this codebase. This document is opinionated. Each
 section states the current choice, gives an honest evaluation, and delivers a verdict:
 KEEP, UPGRADE, or WATCH.

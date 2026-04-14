@@ -68,7 +68,7 @@ So the correct approach is:
 - Use Supabase as the system of record for application state, auth, storage, and realtime coordination.
 - Use Vercel for the operator-facing frontend.
 - Do not force Vercel or Next.js request handlers to own durable webhook ingestion and queue workers.
-- Keep a separate control-plane runtime for ingestion, dispatch, retries, and reconciliation. *(Note: as of the alpha deployment decision, `apps/api` on Vercel is the canonical ingress owner. `apps/control-plane` remains in the repo for future multi-tenant/hosted use but is not the active ingress surface. See `docs/ALPHA_DEPLOYMENT.md`.)*
+- Keep a separate control-plane runtime for ingestion, dispatch, retries, and reconciliation. *(Note: `apps/control-plane` was removed 2026-04-09. `apps/api` on Vercel is the canonical ingress owner. `apps/worker` on Railway handles queue processing. See `docs/ALPHA_DEPLOYMENT.md`.)*
 - Prefer compatibility shims over broad upstream rewrites.
 - Prefer explicit SQL schemas and generated types over hidden runtime shape drift.
 - Make every public and internal interface documented.
@@ -314,11 +314,11 @@ Recommended topology:
 - `apps/docs` on Vercel for internal docs
 - `apps/storybook` optional but recommended for operator UI primitives
 - `apps/api` on Vercel as the canonical ingress owner for webhook reception and provider-facing HTTP surfaces
-- `apps/control-plane` as a Node service retained for future multi-tenant/hosted control-plane use (not the active ingress surface — see `docs/ALPHA_DEPLOYMENT.md`)
+- `apps/control-plane` as a Node service *(removed 2026-04-09; `apps/api` on Vercel is now the canonical ingress owner)*
 - `apps/worker` as a Node service for asynchronous jobs and reconciliation
 - Supabase for Postgres, Auth, Storage, Realtime, SQL functions, and row-level access control
 
-The worker runtime is logically separated from the frontend from day one. `apps/api` owns ingress; `apps/control-plane` is retained for future architectural options.
+The worker runtime is logically separated from the frontend from day one. `apps/api` owns ingress; `apps/worker` owns queue processing. (`apps/control-plane` was removed 2026-04-09.)
 
 ## 13.2 Why Not Frontend-Only On Vercel
 
@@ -363,7 +363,7 @@ Recommended repository layout:
     docs/                # internal docs site
     storybook/           # component workshop
     api/                 # canonical webhook ingress + provider-facing HTTP (Vercel)
-    control-plane/       # retained for future multi-tenant/hosted use (not active ingress)
+    control-plane/       # removed 2026-04-09 — `apps/api` is the canonical ingress owner
     worker/              # dispatch/reconciliation jobs
   packages/
     ui/                  # shared shadcn wrappers and primitives
@@ -897,8 +897,7 @@ Every PR should run:
 - unit tests
 - integration tests
 - build all apps/packages
-- build control-plane production container
-- build worker production container
+- build worker production container (control-plane removed 2026-04-09)
 - database migration validation
 - Playwright smoke for UI changes
 - secret scan

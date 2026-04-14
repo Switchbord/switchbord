@@ -73,7 +73,7 @@ Storybook app exists as a scaffold for component browsing.
 **packages/observability**
 Pino-based structured logging via createLogger(). BetterStack and Sentry keys defined.
 
-**apps/control-plane**
+**apps/control-plane** *(removed 2026-04-09 — retained here for historical context)*
 Fastify server (server.ts) with:
 - GET /health — uptime + version
 - GET /runtime — queue stats + env info
@@ -86,8 +86,8 @@ CONTROL_PLANE_PORT (default 4000), WEBHOOK_SIGNATURE_SECRET, FEATURE_FLAGS.
 **apps/app**
 Next.js 15 operator frontend with app router. Real UI pages with shadcn components:
 inbox workspace, templates management, campaigns, contacts, journeys, settings/admin panels.
-Data mode is configurable: WHATSAPP_PLATFORM_DATA_MODE=mock uses local mock data,
-=supabase uses real Supabase client queries.
+Data mode was previously configurable via WHATSAPP_PLATFORM_DATA_MODE (mock/supabase), but
+mock mode and that env var have since been removed (2026-04-10). Supabase is now always used.
 
 **apps/api**
 Next.js 15 API routes. Endpoints cover: conversations, messages, contacts, templates,
@@ -95,7 +95,7 @@ campaigns (with launch/pause actions), journeys, outbox-jobs, webhook-events,
 webhook-rejections, audit-logs, internal/runtime. Also has Charles-compatibility endpoints:
 PUT /api/v1beta/contact and POST /api/v0/webhooks/incoming/emarsys/custom_external_event.
 Env vars: WEBHOOK_SIGNATURE_SECRET, META_WEBHOOK_VERIFY_TOKEN, WHATSAPP_META_ACCESS_TOKEN,
-WHATSAPP_PLATFORM_DATA_MODE, INTERNAL_API_KEY.
+INTERNAL_API_KEY.
 
 **Planning artifacts**
 planning/linear/ contains BACKLOG.yaml, project brief, and operating model. FU_SCORE file
@@ -149,11 +149,12 @@ rotated_by). RLS policies use auth.uid() via app.has_workspace_access(). Realtim
 for inbox updates are configured at the migration level. This is a tight integration — Supabase
 Auth is not decorative, it is structural.
 
-**Fastify for control-plane**
-apps/control-plane/src/server.ts uses Fastify. It is built with tsup, tested with supertest.
-This is the right choice for a Node-based webhook receiver: fast startup, low overhead,
-explicit plugin model. The control-plane is not serverless — it needs to run as a persistent
-process (webhook delivery requires a stable TCP endpoint).
+**Fastify for control-plane** *(historical — apps/control-plane removed 2026-04-09)*
+apps/control-plane/src/server.ts used Fastify. It was built with tsup, tested with supertest.
+This was the right choice for a Node-based webhook receiver: fast startup, low overhead,
+explicit plugin model. The control-plane was not serverless — it needed to run as a persistent
+process (webhook delivery requires a stable TCP endpoint). `apps/api` on Vercel is now the
+canonical ingress owner.
 
 **Next.js 15 for apps/app and apps/api**
 Both use the app router and Server Components. Supabase server client is used for SSR.
@@ -188,7 +189,7 @@ The answer is: keep fu-charles as the canonical WhatsApp infrastructure layer.
 
 Reasons:
 
-fu-charles already has the hardest parts. The control-plane webhook ingestion works. The full
+fu-charles already has the hardest parts. The control-plane webhook ingestion worked (control-plane has since been removed; `apps/api` now owns ingress). The full
 Supabase schema with RLS policies, Realtime config, and Vault integration is in place. The
 operator inbox UI is built with real components. The typed WhatsApp adapter exists. This is
 2-3 months of foundational work. Throwing it away to start over in gb-switchboard would cost
@@ -231,7 +232,7 @@ systems here. Keep Supabase Auth for fu-charles.
 apps/api (Next.js routes) mirrors several control-plane endpoints. This creates two HTTP
 surfaces that can drift independently.
 
-**Decision (updated):** `apps/api` on Vercel is the canonical ingress owner for webhook reception and all provider-facing HTTP surfaces. New endpoints should be added to `apps/api`. `apps/control-plane` remains in the repository for future multi-tenant or hosted control-plane use but is not the active ingress surface and is not part of the current deployment contract. See `docs/ALPHA_DEPLOYMENT.md`.
+**Decision (updated):** `apps/api` on Vercel is the canonical ingress owner for webhook reception and all provider-facing HTTP surfaces. New endpoints should be added to `apps/api`. `apps/control-plane` has been removed from the repository (2026-04-09). See `docs/ALPHA_DEPLOYMENT.md`.
 
 **apps/worker executeOutboxJob is a stub**
 The claim loop and retry/backoff logic are well-designed. But executeOutboxJob() in
@@ -241,7 +242,7 @@ is implementing a send_message job handler that reads the outbox_jobs payload an
 the Meta Cloud API.
 
 **No production deployment config**
-*(Partially resolved: `apps/worker` now has `Dockerfile.worker` and `railway.worker.json` for Railway deployment. `apps/api` deploys to Vercel. `apps/control-plane` is not part of the current deployment contract.)*
+*(Partially resolved: `apps/worker` now has `Dockerfile.worker` and `railway.worker.json` for Railway deployment. `apps/api` deploys to Vercel. `apps/control-plane` has been removed from the repository.)*
 apps/app and apps/api deploy to Vercel. apps/worker runs on Railway as a persistent Node process. See `docs/ALPHA_DEPLOYMENT.md` for the current hosting split.
 
 **No CI/CD pipeline**
@@ -266,16 +267,12 @@ Follow these steps in order on day 1:
 
 3. Set up .env files
    Each app and the database package reads env vars independently. At minimum:
-   - packages/database/.env: NEXT_PUBLIC_SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY,
-     WHATSAPP_PLATFORM_DATA_MODE=supabase
-   - apps/control-plane/.env.local: WEBHOOK_SIGNATURE_SECRET, SUPABASE_URL, SUPABASE_KEY
-   - apps/api/.env.local: WHATSAPP_PLATFORM_DATA_MODE, INTERNAL_API_KEY,
+   - packages/database/.env: NEXT_PUBLIC_SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY
+   - apps/api/.env.local: INTERNAL_API_KEY,
      (WEBHOOK_SIGNATURE_SECRET, META_WEBHOOK_VERIFY_TOKEN, WHATSAPP_META_ACCESS_TOKEN
      are optional here — workspace-managed via Vault is preferred),
      NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY
    - apps/app/.env.local: NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY
-   apps/control-plane/src/load-env.ts loads from ../.env.local, ../.env, and
-   packages/database/.env in that order.
 
 4. Apply migrations
    Run: supabase db push
@@ -292,18 +289,17 @@ Follow these steps in order on day 1:
    - apps/app: 3000
    - apps/web: 3001
    - apps/api: 3002
-   - apps/control-plane: 4000 (configurable via CONTROL_PLANE_PORT)
 
 7. Register the Meta webhook
    In Meta for Developers, configure the webhook URL to point at:
-   https://<your-control-plane-host>/webhooks/meta
+   https://<your-api-host>/api/webhooks/meta
    Use the meta-verify-token value from workspace secrets (or the META_WEBHOOK_VERIFY_TOKEN
    env var fallback) as the verify token. Meta will send a GET request to
-   verify the endpoint before activating it. The control-plane also supports GET /webhooks/meta
+   verify the endpoint before activating it. apps/api supports GET /api/webhooks/meta
    for this verification challenge.
 
 8. Test with a real message or Meta test mode
-   Use Meta's test phone number to send a message. Watch control-plane logs for "Webhook
+   Use Meta's test phone number to send a message. Watch apps/api logs for "Webhook
    accepted". Check the webhook_events table in Supabase for the ingested envelope.
 
 9. Wire upstream callers to the compat endpoints
@@ -336,8 +332,8 @@ All vars grouped by their source of truth.
     Direct postgres connection string. Used by packages/database for direct queries if set.
 
   WHATSAPP_PLATFORM_DATA_MODE
-    "mock" (default) or "supabase". Controls whether DB calls go to real Supabase or return
-    mock data. Set to "supabase" for any real environment.
+    Removed (2026-04-10). The mock data layer no longer exists. Supabase is always used.
+    This variable is no longer a valid configuration option.
 
   WHATSAPP_META_ACCESS_TOKEN
     Meta system user access token. Used by packages/database and packages/whatsapp for
@@ -362,15 +358,14 @@ All vars grouped by their source of truth.
   DEFAULT_CHANNEL_DISPLAY_NAME
     Display name for the default channel. Default: "Default WhatsApp Number"
 
-**Control Plane (packages/domain/src/env.ts)**
+**Control Plane (packages/domain/src/env.ts)** *(historical — apps/control-plane removed 2026-04-09)*
 
   CONTROL_PLANE_PORT
     Port for the Fastify server. Default: 4000
 
   WEBHOOK_SIGNATURE_SECRET
     HMAC-SHA256 signing secret for verifying Meta webhook signatures (x-hub-signature-256).
-    Must be at least 16 characters. Required for control-plane; optional for apps/api
-    where workspace-managed via Vault is preferred.
+    Must be at least 16 characters. Used by apps/api (workspace-managed via Vault is preferred).
 
   FEATURE_FLAGS
     Comma-separated feature flag names. Optional, defaults to empty string.
@@ -430,20 +425,14 @@ Vercel. Next.js 15, next start. Set all NEXT_PUBLIC_* vars as Vercel env vars.
 Uses Supabase client for RLS-protected queries. Realtime subscriptions from the browser.
 
 **apps/api**
-Vercel or consolidate into control-plane. Currently deployed as a separate Next.js app.
-Long-term: eliminate this surface and route all non-UI HTTP through the control-plane.
-If kept on Vercel, note the serverless execution model — stateful connections (Supabase
-Realtime, long-running jobs) do not belong here.
+Vercel. Next.js 15, next start. This is the canonical ingress owner for all webhook and provider-facing HTTP surfaces.
 
-**apps/control-plane**
-Railway, Render, or Fly.io. Must run as a persistent Node process, not serverless.
-Webhook delivery from Meta requires a stable, always-on TCP endpoint. The Fastify server
-listens on CONTROL_PLANE_PORT (default 4000). Add a Dockerfile or Railway config.
+**apps/control-plane** *(removed 2026-04-09)*
+Previously: Railway, Render, or Fly.io. The Fastify webhook ingestion server. Removed in
+favour of apps/api on Vercel as the canonical ingress owner.
 
 **apps/worker**
-Same host as control-plane — long-running Node process. The worker polls outbox_jobs
-every WORKER_POLL_INTERVAL_MS. It should not be serverless. Co-locate with control-plane
-on the same Railway/Fly service or run as a separate process on the same host.
+Railway. Long-running Node process. The worker polls outbox_jobs
 
 **Database**
 Supabase hosted (supabase.com project). Alternatively, self-hosted via supabase CLI with
@@ -460,11 +449,9 @@ Vault at runtime — if Vault is not configured, it falls back to env vars.
 
 These need explicit decisions before certain milestones are reached.
 
-**apps/api consolidation**
-Do we want to keep apps/api as a separate Next.js app, or consolidate all HTTP into
-apps/control-plane? The two surfaces can drift. If the answer is consolidate, the migration
-is: port the route.ts handlers to Fastify route handlers, remove apps/api. If the answer is
-keep, enforce that all new endpoints go into control-plane only and apps/api proxies them.
+**apps/api consolidation** *(resolved 2026-04-09)*
+`apps/api` is the canonical ingress owner. `apps/control-plane` has been removed. All new
+endpoints go into `apps/api`.
 
 **Worker job handler priority**
 The worker poll loop is wired. executeOutboxJob() is a stub. What is the first job type

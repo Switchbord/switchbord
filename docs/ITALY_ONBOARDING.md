@@ -468,7 +468,6 @@ Configura queste variabili in **Railway** (per `apps/api` e `apps/worker`) e **V
 |---|---|---|
 | `WHATSAPP_META_ACCESS_TOKEN` | Railway | _(opzionale — preferire gestione workspace via Vault)_ System User token generato in §1.4 di [META_WHATSAPP_CLOUD_API.md](./META_WHATSAPP_CLOUD_API.md) |
 | `WHATSAPP_META_API_VERSION` | Railway | `v23.0` |
-| `WHATSAPP_PLATFORM_DATA_MODE` | Railway | `supabase` (non `mock`) |
 | `META_WEBHOOK_VERIFY_TOKEN` | Railway | _(opzionale — preferire gestione workspace via Vault)_ Token generato in Step 5 |
 | `WEBHOOK_SIGNATURE_SECRET` | Railway | _(opzionale — preferire gestione workspace via Vault)_ Secret per validare firme HMAC dei webhook Meta |
 | `SUPABASE_DB_URL` | Railway | URL diretto al database Supabase (dalla dashboard Supabase) |
@@ -789,7 +788,7 @@ Per riscriverti: acme.it/whatsapp-optin
 ### Q: Come faccio a testare senza esaurire il budget di messaggi Meta?
 
 **A:**
-1. Usa la modalità sandbox (`WHATSAPP_PLATFORM_DATA_MODE=mock`) per sviluppo locale — non invia messaggi reali
+1. Per il testing locale, usa l'integrazione Supabase con un ambiente di staging separato — la modalità mock non è più disponibile
 2. Testa solo con i numeri nel "test phone numbers" di Meta
 3. Usa il template di test gratuito fornito da Meta (`hello_world`)
 4. Tieni d'occhio il contatore di conversazioni nella Meta Business Suite

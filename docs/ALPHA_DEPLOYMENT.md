@@ -14,7 +14,6 @@ Current alpha assumption:
 
 This is the canonical deployment posture. `apps/api` is the decided ingress owner for webhook reception and all HTTP surfaces.
 
-`apps/control-plane` remains in the repository for local development and future architectural work, but it is not part of the current hosted alpha contract.
 
 ## Why the worker is separate
 
@@ -31,7 +30,6 @@ At minimum, the Railway worker must receive:
 - `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`
 - `SUPABASE_SECRET_KEY`
 - `SUPABASE_DB_URL` when direct Postgres/Vault-backed flows are required
-- `WHATSAPP_PLATFORM_DATA_MODE=supabase`
 - `WHATSAPP_META_ACCESS_TOKEN` _(optional — workspace-managed via Vault preferred)_
 - `WHATSAPP_META_API_VERSION` if overriding the default
 
@@ -61,7 +59,6 @@ At minimum, the Railway worker must receive:
 - `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`
 - `SUPABASE_SECRET_KEY`
 - `SUPABASE_DB_URL` where required
-- `WHATSAPP_PLATFORM_DATA_MODE`
 - `WHATSAPP_META_ACCESS_TOKEN` _(optional — workspace-managed via Vault preferred)_
 - `WHATSAPP_META_API_VERSION`
 - `WEBHOOK_SIGNATURE_SECRET` _(optional — workspace-managed via Vault preferred)_
@@ -94,4 +91,4 @@ The longer-term hardening task is to restore a clean built-runtime worker artifa
 
 **Decided:** `apps/api` is the canonical ingress owner for webhook reception and all provider-facing HTTP surfaces. It runs on Vercel.
 
-`apps/control-plane` remains in the repository for future multi-tenant or hosted control-plane use cases, but it is not the active ingress surface and is not part of the current deployment contract.
+`apps/api` is the canonical ingress owner. `apps/control-plane` has been removed from the repository.
