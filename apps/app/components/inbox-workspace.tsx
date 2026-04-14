@@ -26,6 +26,7 @@ import {
 	AlertTriangleIcon,
 	Clock3Icon,
 	ContactRoundIcon,
+	InboxIcon,
 	MessageSquareIcon,
 	SendIcon,
 	ShieldCheckIcon,
@@ -687,9 +688,15 @@ export const InboxWorkspace = ({
 							</div>
 						</div>
 					) : (
-						<div className="flex flex-1 items-center justify-center bg-background flex-col min-w-0">
-							<div className="text-sm text-muted-foreground">
-								Select a conversation
+						<div className="flex flex-1 flex-col items-center justify-center gap-3 text-center p-8">
+							<div className="rounded-full bg-muted/50 p-4">
+								<InboxIcon className="size-8 text-muted-foreground/50" />
+							</div>
+							<div className="space-y-1">
+								<h3 className="text-sm font-semibold">Select a conversation</h3>
+								<p className="text-xs text-muted-foreground">
+									Choose a conversation from the list to view messages.
+								</p>
 							</div>
 						</div>
 					)}

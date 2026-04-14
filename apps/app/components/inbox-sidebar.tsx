@@ -1,5 +1,6 @@
 "use client";
 
+import { Button } from "@repo/design-system/components/ui/button";
 import {
 	Sidebar,
 	SidebarContent,
@@ -15,7 +16,15 @@ import {
 } from "@repo/design-system/components/ui/sidebar";
 import { cn } from "@repo/design-system/lib/utils";
 import type { Conversation } from "@repo/domain";
-import { CheckCheck, Clock, Inbox, MessageSquare, User } from "lucide-react";
+import {
+	CheckCheck,
+	Clock,
+	Inbox,
+	MessageSquare,
+	MessageSquareIcon,
+	User,
+} from "lucide-react";
+import Link from "next/link";
 import { useState } from "react";
 
 // ── Types ──────────────────────────────────────────────────────────────────
@@ -174,8 +183,22 @@ const InnerSidebar = ({
 						<SidebarGroupContent className="h-full overflow-y-auto">
 							<SidebarMenu className="gap-0">
 								{filtered.length === 0 ? (
-									<div className="px-4 py-8 text-center text-xs text-sidebar-foreground/50">
-										No conversations
+									<div className="flex flex-1 flex-col items-center justify-center gap-4 px-6 py-12 text-center">
+										<div className="rounded-full bg-emerald-50 p-4 dark:bg-emerald-950/30">
+											<MessageSquareIcon className="size-8 text-emerald-600" />
+										</div>
+										<div className="space-y-1">
+											<h3 className="text-sm font-semibold">
+												No conversations yet
+											</h3>
+											<p className="text-xs text-muted-foreground max-w-[200px]">
+												When customers message you, their conversations will
+												appear here.
+											</p>
+										</div>
+										<Button asChild size="sm" variant="outline">
+											<Link href="/setup">Connect a channel</Link>
+										</Button>
 									</div>
 								) : null}
 								{filtered.map((conversation) => {
@@ -183,14 +206,14 @@ const InnerSidebar = ({
 									const lastMsg =
 										conversation.messages[conversation.messages.length - 1];
 									const preview = lastMsg?.body ?? conversation.subject;
-									const hasUnread = conversation.unreadCount > 0;
+									const isOpen = conversation.status === "open";
 
 									return (
 										<SidebarMenuItem key={conversation.id}>
 											<SidebarMenuButton
 												asChild
 												isActive={isSelected}
-												className="h-auto px-3 py-3 items-start rounded-none border-b border-sidebar-border/40 last:border-b-0"
+												className="h-auto px-3 py-3 items-start rounded-none border-b border-sidebar-border/40 last:border-b-0 hover:bg-sidebar-accent transition-colors"
 											>
 												<button
 													type="button"
@@ -198,30 +221,41 @@ const InnerSidebar = ({
 													className="flex flex-col w-full text-left gap-1"
 												>
 													<div className="flex items-center justify-between gap-2 w-full">
-														<span
-															className={cn(
-																"truncate text-sm leading-none",
-																hasUnread
-																	? "font-semibold text-sidebar-foreground"
-																	: "font-medium text-sidebar-foreground/80",
-															)}
-														>
-															{conversation.contact.name}
-														</span>
-														<span className="shrink-0 text-[10px] text-sidebar-foreground/40">
-															{formatRelativeTime(conversation.lastMessageAt)}
-														</span>
-													</div>
-													<div className="flex items-center justify-between gap-2 w-full">
-														<span className="truncate text-xs text-sidebar-foreground/50">
-															{preview}
-														</span>
-														{hasUnread ? (
-															<span className="shrink-0 min-w-[18px] rounded-full bg-sidebar-primary px-1.5 py-0.5 text-center text-[10px] font-semibold leading-none text-sidebar-primary-foreground">
-																{conversation.unreadCount}
+														<div className="flex items-center gap-1.5 min-w-0">
+															<span
+																className="inline-flex size-4 items-center justify-center rounded-sm bg-[#25D366] text-white text-[9px] font-bold shrink-0"
+																role="img"
+																aria-label="WhatsApp"
+															>
+																W
 															</span>
-														) : null}
+															<span
+																className={cn(
+																	"truncate text-sm leading-none",
+																	isOpen
+																		? "font-medium text-sidebar-foreground"
+																		: "text-sidebar-foreground/80",
+																)}
+															>
+																{conversation.contact.name}
+															</span>
+														</div>
+														<div className="flex items-center gap-1.5 shrink-0">
+															<span className="text-[10px] text-sidebar-foreground/40">
+																{formatRelativeTime(conversation.lastMessageAt)}
+															</span>
+															{isOpen ? (
+																<span
+																	className="size-2 rounded-full bg-emerald-500 shrink-0"
+																	role="img"
+																	aria-label="Unread"
+																/>
+															) : null}
+														</div>
 													</div>
+													<span className="line-clamp-2 text-xs text-sidebar-foreground/50 leading-relaxed">
+														{preview}
+													</span>
 												</button>
 											</SidebarMenuButton>
 										</SidebarMenuItem>
