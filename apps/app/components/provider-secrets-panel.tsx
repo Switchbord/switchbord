@@ -146,6 +146,9 @@ export const ProviderSecretsPanel = ({
 		"meta-access-token": "",
 		"meta-verify-token": "",
 		"webhook-signing-secret": "",
+		"openai-api-key": "",
+		"anthropic-api-key": "",
+		"openrouter-api-key": "",
 	});
 
 	// Per-credential save state
@@ -155,6 +158,9 @@ export const ProviderSecretsPanel = ({
 		"meta-access-token": initialCredState,
 		"meta-verify-token": initialCredState,
 		"webhook-signing-secret": initialCredState,
+		"openai-api-key": initialCredState,
+		"anthropic-api-key": initialCredState,
+		"openrouter-api-key": initialCredState,
 	});
 
 	const [validationState, setValidationState] = useState<ValidationState>({
@@ -230,7 +236,16 @@ export const ProviderSecretsPanel = ({
 						throw new Error(body.error ?? "secret_update_failed");
 					}
 					onOverviewChange?.(body.overview);
-					setFormValues((current) => ({ ...current, [kind]: "" }));
+					setFormValues((current) => ({
+						...current,
+						[kind]: "",
+						"meta-access-token": "",
+						"meta-verify-token": "",
+						"webhook-signing-secret": "",
+						"openai-api-key": "",
+						"anthropic-api-key": "",
+						"openrouter-api-key": "",
+					}));
 					setCredStates((current) => ({
 						...current,
 						[kind]: { saving: false, saved: true, error: null },

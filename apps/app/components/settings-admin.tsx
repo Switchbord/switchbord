@@ -67,6 +67,7 @@ import { useRouter } from "next/navigation";
 import { type FormEvent, useMemo, useState, useTransition } from "react";
 import { AccessManagementPanel } from "./access-management-panel";
 import { ApiKeyManagementPanel } from "./api-key-management-panel";
+import { LlmProvidersPanel } from "./llm-providers-panel";
 import { ProviderSecretsPanel } from "./provider-secrets-panel";
 import { UsagePanel } from "./usage-panel";
 
@@ -393,7 +394,7 @@ export const SettingsAdmin = ({
 				<TabsList
 					className={cn(
 						"grid w-full grid-cols-2",
-						canManageAccess ? "lg:grid-cols-11" : "lg:grid-cols-10",
+						canManageAccess ? "lg:grid-cols-12" : "lg:grid-cols-11",
 					)}
 				>
 					<TabsTrigger value="general">General</TabsTrigger>
@@ -408,6 +409,7 @@ export const SettingsAdmin = ({
 					) : null}
 					<TabsTrigger value="rollout">Rollout</TabsTrigger>
 					<TabsTrigger value="usage">Usage</TabsTrigger>
+					<TabsTrigger value="ai-providers">AI Providers</TabsTrigger>
 				</TabsList>
 
 				<TabsContent value="general">
@@ -1441,6 +1443,9 @@ export const SettingsAdmin = ({
 
 				<TabsContent value="usage">
 					<UsagePanel stats={usageStats} />
+				</TabsContent>
+				<TabsContent value="ai-providers">
+					<LlmProvidersPanel />
 				</TabsContent>
 			</Tabs>
 		</>

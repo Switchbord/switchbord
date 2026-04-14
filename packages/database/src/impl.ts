@@ -340,7 +340,10 @@ export const updateWorkspaceSecrets = async (input: {
 		readonly kind:
 			| "meta-access-token"
 			| "meta-verify-token"
-			| "webhook-signing-secret";
+			| "webhook-signing-secret"
+			| "openai-api-key"
+			| "anthropic-api-key"
+			| "openrouter-api-key";
 		readonly value: string;
 	}>;
 }): Promise<SettingsOverview> => {

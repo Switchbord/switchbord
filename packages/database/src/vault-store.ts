@@ -34,6 +34,9 @@ const workspaceSecretNames: Record<WorkspaceSecretKind, string> = {
 	"meta-access-token": "Meta access token",
 	"meta-verify-token": "Meta verify token",
 	"webhook-signing-secret": "Webhook signing secret",
+	"openai-api-key": "OpenAI API key",
+	"anthropic-api-key": "Anthropic API key",
+	"openrouter-api-key": "OpenRouter API key",
 };
 
 const assertDatabaseUrl = () => {
