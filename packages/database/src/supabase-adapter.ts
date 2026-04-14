@@ -2551,6 +2551,219 @@ export const pauseCampaignInSupabase = async (
 	};
 };
 
+export const dispatchCampaignInSupabase = async (
+	admin: SupabaseClient<Database>,
+	campaignId: string,
+): Promise<{
+	readonly dispatched: number;
+	readonly failed: number;
+	readonly skipped: number;
+	readonly total: number;
+}> => {
+	// 1. Load campaign
+	const { data: campaign, error: campaignError } = await admin
+		.from("campaigns")
+		.select("*")
+		.eq("id", campaignId)
+		.maybeSingle();
+	if (campaignError)
+		throw new Error(
+			`dispatchCampaign: load campaign: ${campaignError.message}`,
+		);
+	if (!campaign)
+		throw new Error(`dispatchCampaign: campaign ${campaignId} not found`);
+	if (campaign.status !== "running") {
+		throw new Error(
+			`dispatchCampaign: campaign ${campaignId} has status '${campaign.status}', expected 'running'`,
+		);
+	}
+
+	// 2. Resolve template name if template_id is set
+	let templateName: string | null = null;
+	if (campaign.template_id) {
+		const { data: tmpl } = await admin
+			.from("templates")
+			.select("name")
+			.eq("id", campaign.template_id)
+			.maybeSingle();
+		templateName = tmpl?.name ?? null;
+	}
+
+	// 3. Load all queued recipients
+	const { data: recipients, error: recipientsError } = await admin
+		.from("campaign_recipients")
+		.select("*")
+		.eq("campaign_id", campaignId)
+		.eq("status", "queued");
+	if (recipientsError)
+		throw new Error(
+			`dispatchCampaign: load recipients: ${recipientsError.message}`,
+		);
+
+	const total = recipients?.length ?? 0;
+	if (total === 0) {
+		// No queued recipients — mark campaign as completed
+		await admin
+			.from("campaigns")
+			.update({ status: "completed" })
+			.eq("id", campaignId);
+		return { dispatched: 0, failed: 0, skipped: 0, total: 0 };
+	}
+
+	const timestamp = nowIso();
+	let dispatched = 0;
+	let failed = 0;
+	let skipped = 0;
+
+	// 4. Process each recipient
+	for (const recipient of recipients!) {
+		try {
+			// Find or create conversation for this contact
+			const existingConv = await admin
+				.from("conversations")
+				.select("*")
+				.eq("workspace_id", campaign.workspace_id)
+				.eq("channel_id", campaign.channel_id)
+				.eq("contact_id", recipient.contact_id)
+				.order("last_message_at", { ascending: false })
+				.limit(1)
+				.maybeSingle();
+
+			let conversationId: string;
+
+			if (existingConv.data) {
+				conversationId = existingConv.data.id;
+				// Update conversation timestamp
+				await admin
+					.from("conversations")
+					.update({ last_message_at: timestamp })
+					.eq("id", conversationId);
+			} else {
+				// Create new conversation
+				const { data: newConv, error: convError } = await admin
+					.from("conversations")
+					.insert({
+						workspace_id: campaign.workspace_id,
+						channel_id: campaign.channel_id,
+						contact_id: recipient.contact_id,
+						subject: "",
+						queue: "general",
+						status: "open",
+						last_message_at: timestamp,
+					})
+					.select("*")
+					.single();
+				if (convError) {
+					throw new Error(
+						`create conversation for contact ${recipient.contact_id}: ${convError.message}`,
+					);
+				}
+				conversationId = newConv.id;
+			}
+
+			// Insert message record
+			const clientMessageId = randomUUID();
+			const { data: message, error: msgError } = await admin
+				.from("messages")
+				.insert({
+					workspace_id: campaign.workspace_id,
+					conversation_id: conversationId,
+					channel_id: campaign.channel_id,
+					contact_id: recipient.contact_id,
+					client_message_id: clientMessageId,
+					direction: "outbound",
+					status: "queued",
+					send_mode: "template",
+					author_label: "Campaign",
+					body: "",
+					template_name: templateName,
+					payload: {
+						sendMode: "template",
+						templateName,
+						campaignId,
+					} as unknown as Json,
+				})
+				.select("*")
+				.single();
+			if (msgError) {
+				throw new Error(
+					`insert message for contact ${recipient.contact_id}: ${msgError.message}`,
+				);
+			}
+
+			// Queue message.dispatch outbox job
+			await queueOutboxJobInSupabase(admin, {
+				jobType: "message.dispatch",
+				priority: 40, // template priority
+				dedupeKey: `${conversationId}:${message.id}`,
+				payload: {
+					body: "",
+					conversationId,
+					messageId: message.id,
+					sendMode: "template",
+					templateName,
+					campaignId,
+				} as unknown as Json,
+			});
+
+			// Update contact outbound timestamp
+			await admin
+				.from("contacts")
+				.update({ last_outbound_at: timestamp })
+				.eq("id", recipient.contact_id);
+
+			// Mark recipient as accepted
+			await admin
+				.from("campaign_recipients")
+				.update({
+					status: "accepted",
+					message_id: message.id,
+					attempt_count: recipient.attempt_count + 1,
+					last_attempt_at: timestamp,
+				})
+				.eq("id", recipient.id);
+
+			dispatched++;
+		} catch (err) {
+			const errorMessage =
+				err instanceof Error ? err.message : "Unknown dispatch error";
+			console.error(
+				`[dispatchCampaign] failed for recipient ${recipient.id}: ${errorMessage}`,
+			);
+
+			// Mark recipient as failed
+			await admin
+				.from("campaign_recipients")
+				.update({
+					status: "failed",
+					error_message: errorMessage,
+					attempt_count: recipient.attempt_count + 1,
+					last_attempt_at: timestamp,
+					failed_at: timestamp,
+				})
+				.eq("id", recipient.id);
+
+			failed++;
+		}
+	}
+
+	// 5. Check if all recipients are now processed — mark campaign completed
+	const { data: remaining } = await admin
+		.from("campaign_recipients")
+		.select("id", { count: "exact", head: true })
+		.eq("campaign_id", campaignId)
+		.eq("status", "queued");
+
+	if ((remaining?.length ?? 0) === 0) {
+		await admin
+			.from("campaigns")
+			.update({ status: "completed" })
+			.eq("id", campaignId);
+	}
+
+	return { dispatched, failed, skipped, total };
+};
+
 export const listJourneysFromSupabase = async (
 	admin: SupabaseClient<Database>,
 ): Promise<Journey[]> => {
@@ -4814,13 +5027,10 @@ export const executeOutboxJobInSupabase = async (
 			typeof payload?.campaignId === "string" ? payload.campaignId : null;
 		if (!campaignId)
 			throw new Error(`campaign.dispatch job ${jobId} missing campaignId`);
-		// Stub: acknowledge the job and log. Full dispatch engine is a future task.
-		console.info(
-			`[executeOutboxJob] campaign dispatch stub: job=${jobId} campaignId=${campaignId}`,
-		);
+		const result = await dispatchCampaignInSupabase(admin, campaignId);
 		return {
 			jobType: job.job_type,
-			summary: `campaign dispatch acknowledged for campaign ${campaignId}`,
+			summary: `campaign dispatch: dispatched=${result.dispatched} failed=${result.failed} total=${result.total}`,
 		};
 	}
 

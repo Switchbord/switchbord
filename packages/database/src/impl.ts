@@ -35,6 +35,7 @@ import {
 	createWorkspaceInSupabase,
 	createWorkspaceInviteInSupabase,
 	deleteApiKeyFromSupabase,
+	dispatchCampaignInSupabase,
 	executeOutboxJobInSupabase,
 	failOutboxJobInSupabase,
 	getCampaignByIdFromSupabase,
@@ -216,6 +217,17 @@ export const launchCampaign = async (campaignId: string): Promise<Campaign> => {
 
 export const pauseCampaign = async (campaignId: string): Promise<Campaign> => {
 	return pauseCampaignInSupabase(createAdminClient(), campaignId);
+};
+
+export const dispatchCampaign = async (
+	campaignId: string,
+): Promise<{
+	readonly dispatched: number;
+	readonly failed: number;
+	readonly skipped: number;
+	readonly total: number;
+}> => {
+	return dispatchCampaignInSupabase(createAdminClient(), campaignId);
 };
 
 export const syncTemplatesFromMeta = async (
