@@ -81,6 +81,18 @@
       ]
     },
     {
+      "group": "Security & Compliance",
+      "pages": [
+        "security/overview",
+        "security/multi-tenancy",
+        "security/authentication",
+        "security/data-protection",
+        "security/secrets-and-encryption",
+        "security/audit-and-monitoring",
+        "security/compliance-matrix"
+      ]
+    },
+    {
       "group": "API Reference",
       "pages": [
         "api-reference/introduction",
