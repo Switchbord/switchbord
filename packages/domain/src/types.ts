@@ -270,7 +270,11 @@ export type CredentialManager = "platform" | "workspace";
 export type WorkspaceSecretKind =
 	| "meta-access-token"
 	| "webhook-signing-secret"
-	| "meta-verify-token";
+	| "meta-verify-token"
+	// LLM providers
+	| "openai-api-key"
+	| "anthropic-api-key"
+	| "openrouter-api-key";
 
 export interface CredentialStatus {
 	readonly id: string;
