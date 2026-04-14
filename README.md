@@ -4,7 +4,7 @@
 
 ## Service overview
 
-This service is a WhatsApp operating layer for GB. It is intended to replace the external Charles dependency with an internal control plane that owns inbox workflows, webhook intake and replay, contact sync, journey triggers, outbound dispatch, delivery-state reconciliation, operational visibility, and the compatibility endpoints needed by Twenty CRM and adjacent systems.
+The service is a WhatsApp operating layer for GB. It is intended to replace the external Charles dependency with an internal platform that owns inbox workflows, webhook intake and replay, contact sync, journey triggers, outbound dispatch, delivery-state reconciliation, operational visibility, and the compatibility endpoints needed by Twenty CRM and adjacent systems.
 
 The repo is structured so the operator surface, API surface, docs, worker processes, and shared typed packages can evolve together while preserving Charles-era contracts during migration.
 
@@ -25,7 +25,7 @@ The platform is designed to own:
 - templates and send validation
 - contacts and subscriber state
 - event-triggered automations
-- campaign and journey execution
+- broadcast campaigns
 - auditability, replay, and operational visibility
 
 ## Monorepo shape
@@ -34,7 +34,7 @@ It is built around:
 
 - `apps/app` for the operator and admin application
 - `apps/web` for the public product and documentation-adjacent web surface
-- `apps/api` for HTTP control-plane endpoints and compatibility APIs
+- `apps/api` for HTTP API endpoints and compatibility APIs
 - `apps/docs` for Mintlify-ready product and developer documentation
 - `apps/storybook` for shared UI components and operator-facing interface primitives
 - shared packages for domain contracts, observability, feature flags, auth, storage, realtime, and provider adapters
@@ -43,7 +43,7 @@ It is built around:
 apps/
   app/         operator and admin frontend
   web/         public-facing website
-  api/         control-plane HTTP surface
+  api/         HTTP API surface
   docs/        Mintlify docs
   storybook/   component workbench
 packages/
@@ -62,11 +62,9 @@ Current hosted alpha contract:
 - `apps/api`: Vercel
 - `apps/worker`: Railway
 - Supabase: Postgres/Auth/Storage/Realtime
-- `apps/control-plane` remains in the repository, but is not part of the current hosted alpha contract while ingress ownership remains open
 
 - `apps/app`
 - `apps/api`
-- `apps/control-plane`
 - `apps/docs`
 - `apps/storybook`
 - `apps/web`
@@ -162,7 +160,7 @@ pnpm typecheck
 pnpm test
 ```
 
-If you need the worker or control-plane runtimes for dedicated webhook and queue testing, use `apps/worker/.env.example` and `apps/control-plane/.env.example` as the starting point for those processes.
+If you need the worker runtime for dedicated webhook and queue testing, use `apps/worker/.env.example` as the starting point.
 
 Start the full workspace:
 
@@ -184,8 +182,6 @@ Minimum Supabase variables for active development:
 - `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` for browser and request-scoped clients
 - `SUPABASE_SECRET_KEY` for server-only runtimes that need admin access
 - `SUPABASE_DB_URL` for the in-product setup flow and any path that needs direct Postgres access (e.g. Supabase Vault operations); typically `postgresql://postgres:***@127.0.0.1:54322/postgres` for local dev
-- `WORKSPACE_BOOTSTRAP_ADMIN_EMAILS` for any non-local environment where the first privileged operator should not rely on invite-only provisioning
-- `WHATSAPP_PLATFORM_DATA_MODE=supabase` only when you want to leave the mock store and hit Supabase-backed data paths
 
 Database type generation lives in `packages/database`:
 

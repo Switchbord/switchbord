@@ -46,9 +46,7 @@ execute to service_role.
 
 **packages/domain**
 Full typed entity model and Zod schemas. Enums mirror the DB types. JobQueue class for
-in-memory queueing. parseControlPlaneEnv() and parseWorkerEnv() for typed env parsing.
-Mock data for local development (mock-data.ts with full Contact, Conversation, Template,
-Campaign, Journey objects).
+in-memory queueing. Mock data for local development has been removed (2026-04-10).
 
 **packages/database**
 Supabase JS client setup, Vault integration via resolveWorkspaceSecret(), typed repository
@@ -86,8 +84,7 @@ CONTROL_PLANE_PORT (default 4000), WEBHOOK_SIGNATURE_SECRET, FEATURE_FLAGS.
 **apps/app**
 Next.js 15 operator frontend with app router. Real UI pages with shadcn components:
 inbox workspace, templates management, campaigns, contacts, journeys, settings/admin panels.
-Data mode was previously configurable via WHATSAPP_PLATFORM_DATA_MODE (mock/supabase), but
-mock mode and that env var have since been removed (2026-04-10). Supabase is now always used.
+Supabase is the only data path — mock mode was removed 2026-04-10.
 
 **apps/api**
 Next.js 15 API routes. Endpoints cover: conversations, messages, contacts, templates,
@@ -149,12 +146,9 @@ rotated_by). RLS policies use auth.uid() via app.has_workspace_access(). Realtim
 for inbox updates are configured at the migration level. This is a tight integration — Supabase
 Auth is not decorative, it is structural.
 
-**Fastify for control-plane** *(historical — apps/control-plane removed 2026-04-09)*
-apps/control-plane/src/server.ts used Fastify. It was built with tsup, tested with supertest.
-This was the right choice for a Node-based webhook receiver: fast startup, low overhead,
-explicit plugin model. The control-plane was not serverless — it needed to run as a persistent
-process (webhook delivery requires a stable TCP endpoint). `apps/api` on Vercel is now the
-canonical ingress owner.
+**Fastify for control-plane** *(historical — removed 2026-04-09)*
+apps/control-plane used Fastify for webhook ingestion. It has been removed; `apps/api` on
+Vercel is now the canonical ingress owner.
 
 **Next.js 15 for apps/app and apps/api**
 Both use the app router and Server Components. Supabase server client is used for SSR.
@@ -227,12 +221,8 @@ need to drop this FK, change user_id to a text column, and rewrite all RLS polic
 reference auth.uid(). That is a significant migration. Recommendation: do not mix auth
 systems here. Keep Supabase Auth for fu-charles.
 
-**apps/api vs apps/control-plane dual surfaces**
-*(Original handoff note preserved for context; superseded by the ingress ownership decision below.)*
-apps/api (Next.js routes) mirrors several control-plane endpoints. This creates two HTTP
-surfaces that can drift independently.
-
-**Decision (updated):** `apps/api` on Vercel is the canonical ingress owner for webhook reception and all provider-facing HTTP surfaces. New endpoints should be added to `apps/api`. `apps/control-plane` has been removed from the repository (2026-04-09). See `docs/ALPHA_DEPLOYMENT.md`.
+**apps/api is the canonical ingress owner** *(resolved 2026-04-09)*
+`apps/control-plane` has been removed. All new endpoints go into `apps/api`.
 
 **apps/worker executeOutboxJob is a stub**
 The claim loop and retry/backoff logic are well-designed. But executeOutboxJob() in
@@ -241,13 +231,14 @@ This means the worker runs but doesn't deliver messages. The first production re
 is implementing a send_message job handler that reads the outbox_jobs payload and calls
 the Meta Cloud API.
 
-**No production deployment config**
-*(Partially resolved: `apps/worker` now has `Dockerfile.worker` and `railway.worker.json` for Railway deployment. `apps/api` deploys to Vercel. `apps/control-plane` has been removed from the repository.)*
-apps/app and apps/api deploy to Vercel. apps/worker runs on Railway as a persistent Node process. See `docs/ALPHA_DEPLOYMENT.md` for the current hosting split.
+**Production deployment**
+`apps/worker` has `Dockerfile.worker` and `railway.worker.json` for Railway deployment.
+`apps/api` deploys to Vercel. `apps/control-plane` has been removed from the repository.
+See `docs/ALPHA_DEPLOYMENT.md` for the current hosting split.
 
-**No CI/CD pipeline**
-GitHub Actions are defined in docs/CICD.md as a spec but not yet implemented as .github/
-workflow YAML files. See STACK_REVIEW.md for the CI/CD verdict.
+**CI/CD pipeline**
+GitHub Actions workflows are defined in `.github/workflows/` (ci.yml, secret-scan.yml,
+dependency-review.yml, migration-check.yml). See `docs/CICD.md` for the full spec.
 
 ---
 
@@ -331,10 +322,6 @@ All vars grouped by their source of truth.
   SUPABASE_DB_URL
     Direct postgres connection string. Used by packages/database for direct queries if set.
 
-  WHATSAPP_PLATFORM_DATA_MODE
-    Removed (2026-04-10). The mock data layer no longer exists. Supabase is always used.
-    This variable is no longer a valid configuration option.
-
   WHATSAPP_META_ACCESS_TOKEN
     Meta system user access token. Used by packages/database and packages/whatsapp for
     outbound API calls. Optional as env var — workspace-managed via Vault is preferred.
@@ -357,21 +344,6 @@ All vars grouped by their source of truth.
 
   DEFAULT_CHANNEL_DISPLAY_NAME
     Display name for the default channel. Default: "Default WhatsApp Number"
-
-**Control Plane (packages/domain/src/env.ts)** *(historical — apps/control-plane removed 2026-04-09)*
-
-  CONTROL_PLANE_PORT
-    Port for the Fastify server. Default: 4000
-
-  WEBHOOK_SIGNATURE_SECRET
-    HMAC-SHA256 signing secret for verifying Meta webhook signatures (x-hub-signature-256).
-    Must be at least 16 characters. Used by apps/api (workspace-managed via Vault is preferred).
-
-  FEATURE_FLAGS
-    Comma-separated feature flag names. Optional, defaults to empty string.
-
-  NODE_ENV
-    "development", "test", or "production". Default: "development"
 
 **Worker (packages/domain/src/env.ts)**
 
@@ -427,10 +399,6 @@ Uses Supabase client for RLS-protected queries. Realtime subscriptions from the 
 **apps/api**
 Vercel. Next.js 15, next start. This is the canonical ingress owner for all webhook and provider-facing HTTP surfaces.
 
-**apps/control-plane** *(removed 2026-04-09)*
-Previously: Railway, Render, or Fly.io. The Fastify webhook ingestion server. Removed in
-favour of apps/api on Vercel as the canonical ingress owner.
-
 **apps/worker**
 Railway. Long-running Node process. The worker polls outbox_jobs
 
@@ -448,10 +416,6 @@ Vault at runtime — if Vault is not configured, it falls back to env vars.
 ## 9. Open Questions for Next Developer
 
 These need explicit decisions before certain milestones are reached.
-
-**apps/api consolidation** *(resolved 2026-04-09)*
-`apps/api` is the canonical ingress owner. `apps/control-plane` has been removed. All new
-endpoints go into `apps/api`.
 
 **Worker job handler priority**
 The worker poll loop is wired. executeOutboxJob() is a stub. What is the first job type
