@@ -10,6 +10,10 @@ const SetupPage = async () => {
 
 	return (
 		<AppShell
+			breadcrumbs={[
+				{ label: "Settings", href: "/settings" },
+				{ label: "Setup" },
+			]}
 			description="Connect the workspace to Meta, store provider credentials safely, and validate the runtime before routing traffic."
 			runtimeStatus={runtimeStatus}
 			workspaceContext={settingsOverview.workspace}

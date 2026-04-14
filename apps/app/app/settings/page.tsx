@@ -28,6 +28,7 @@ const SettingsPage = async () => {
 
 	return (
 		<AppShell
+			breadcrumbs={[{ label: "Settings" }]}
 			description="Runtime ownership, customer-data policy, billing metadata, and developer-facing platform controls."
 			runtimeStatus={runtimeStatus}
 			workspaceContext={settingsOverview.workspace}

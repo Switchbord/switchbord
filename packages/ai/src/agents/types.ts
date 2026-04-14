@@ -1,0 +1,51 @@
+/**
+ * Agent configuration types — ElevenLabs-inspired schema.
+ */
+
+export type AgentUseCase =
+	| "assistant"
+	| "customer_response"
+	| "workflow"
+	| "campaign"
+	| "support";
+
+export type ToolType = "webhook" | "function" | "mcp";
+
+export interface AgentToolDef {
+	type: ToolType;
+	name: string;
+	description: string;
+	// webhook tools
+	url?: string;
+	method?: "POST" | "GET";
+	headers?: Record<string, string>;
+	// function tools (predefined in @repo/ai)
+	handler?: string;
+	// MCP tools
+	serverUrl?: string;
+	apiKey?: string;
+	toolsFilter?: string[];
+}
+
+export interface MCPServer {
+	name: string;
+	url: string;
+	apiKey?: string;
+	toolsFilter?: string[];
+}
+
+export interface AgentConfig {
+	id: string;
+	name: string;
+	description?: string;
+	provider: "openai" | "anthropic" | "openrouter";
+	model: string;
+	systemPrompt: string;
+	firstMessage?: string;
+	temperature: number;
+	maxTokens: number;
+	tools: AgentToolDef[];
+	mcpServers: MCPServer[];
+	useCase: AgentUseCase;
+	isActive: boolean;
+}

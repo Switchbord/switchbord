@@ -63,7 +63,7 @@ import {
 	ShieldEllipsisIcon,
 	TriangleAlertIcon,
 } from "lucide-react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { type FormEvent, useMemo, useState, useTransition } from "react";
 import { AccessManagementPanel } from "./access-management-panel";
 import { ApiKeyManagementPanel } from "./api-key-management-panel";
@@ -133,6 +133,8 @@ export const SettingsAdmin = ({
 }) => {
 	const canManageAccess = currentRole === "owner" || currentRole === "admin";
 	const router = useRouter();
+	const searchParams = useSearchParams();
+	const activeTab = searchParams.get("tab") ?? "general";
 	const [overview, setOverview] = useState(initialOverview);
 	const [workspaceForm, setWorkspaceForm] = useState({
 		name: initialOverview.workspace.name,
@@ -390,10 +392,26 @@ export const SettingsAdmin = ({
 				</section>
 			</div>
 
-			<Tabs className="gap-4" defaultValue="general">
+			<Tabs
+				className="gap-4"
+				value={activeTab}
+				onValueChange={(tab) => {
+					const params = new URLSearchParams(searchParams.toString());
+					if (tab === "general") {
+						params.delete("tab");
+					} else {
+						params.set("tab", tab);
+					}
+					const qs = params.toString();
+					router.replace(qs ? `/settings?${qs}` : "/settings", {
+						scroll: false,
+					});
+				}}
+			>
 				<TabsList
 					className={cn(
 						"grid w-full grid-cols-2",
+						"hidden md:grid",
 						canManageAccess ? "lg:grid-cols-12" : "lg:grid-cols-11",
 					)}
 				>
