@@ -2,6 +2,12 @@
 
 import { useChat } from "@ai-sdk/react";
 import { Button } from "@repo/design-system/components/ui/button";
+import {
+	DropdownMenu,
+	DropdownMenuContent,
+	DropdownMenuItem,
+	DropdownMenuTrigger,
+} from "@repo/design-system/components/ui/dropdown-menu";
 import { ScrollArea } from "@repo/design-system/components/ui/scroll-area";
 import {
 	Sheet,
@@ -10,10 +16,12 @@ import {
 	SheetTitle,
 } from "@repo/design-system/components/ui/sheet";
 import { Textarea } from "@repo/design-system/components/ui/textarea";
-import { DefaultChatTransport } from "ai";
+import { DefaultChatTransport, type UIMessage } from "ai";
 import {
 	Bot,
+	ChevronDown,
 	MessageSquare,
+	Plus,
 	Search,
 	Send,
 	Sparkles,
@@ -35,6 +43,25 @@ interface MargaretPanelProps {
 	pageContext?: PageContext;
 }
 
+interface Thread {
+	id: string;
+	title: string | null;
+	context_type: string | null;
+	context_id: string | null;
+	message_count: number;
+	created_at: string;
+	updated_at: string;
+}
+
+interface ThreadMessage {
+	id: string;
+	role: "user" | "assistant" | "tool";
+	content: string;
+	tool_name: string | null;
+	tool_call_id: string | null;
+	created_at: string;
+}
+
 const SUGGESTIONS = [
 	{ icon: MessageSquare, text: "Summarize recent conversations" },
 	{ icon: Search, text: "Find a contact by phone number" },
@@ -42,15 +69,36 @@ const SUGGESTIONS = [
 	{ icon: Bot, text: "Show workspace usage stats" },
 ];
 
+function truncateTitle(title: string, maxLen = 50): string {
+	if (title.length <= maxLen) return title;
+	return `${title.slice(0, maxLen - 3)}...`;
+}
+
+function generateTitle(firstMessage: string): string {
+	const clean = firstMessage.replace(/\s+/g, " ").trim();
+	return truncateTitle(clean, 50);
+}
+
 export function MargaretPanel({
 	isOpen,
 	onClose,
 	pageContext,
 }: MargaretPanelProps) {
+	const [threads, setThreads] = useState<Thread[]>([]);
+	const [activeThreadId, setActiveThreadId] = useState<string | null>(null);
+	const [initialMessages, setInitialMessages] = useState<UIMessage[]>([]);
+	const [pendingSaveMessages, setPendingSaveMessages] = useState<
+		{ role: "user" | "assistant"; content: string }[]
+	>([]);
+
 	const { messages, sendMessage, status, stop } = useChat({
+		messages: initialMessages,
 		transport: new DefaultChatTransport({
 			api: "/api/ai-assistant",
-			body: { context: pageContext },
+			body: () => ({
+				context: pageContext,
+				threadId: activeThreadId,
+			}),
 		}),
 	});
 
@@ -58,22 +106,145 @@ export function MargaretPanel({
 	const scrollRef = useRef<HTMLDivElement>(null);
 	const msgCount = messages.length;
 
-	// biome-ignore lint/correctness/useExhaustiveDependencies: auto-scroll on new messages only
+	// Load threads when panel opens
+	useEffect(() => {
+		if (isOpen) {
+			loadThreads();
+		}
+	}, [isOpen]);
+
+	// Auto-scroll on new messages
 	useEffect(() => {
 		if (scrollRef.current) {
 			scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
 		}
 	}, [msgCount]);
 
+	// Save messages after streaming completes
+	useEffect(() => {
+		if (
+			status === "ready" &&
+			activeThreadId &&
+			pendingSaveMessages.length > 0
+		) {
+			saveMessagesToThread(activeThreadId, pendingSaveMessages);
+			setPendingSaveMessages([]);
+		}
+	}, [status, activeThreadId, pendingSaveMessages, saveMessagesToThread]);
+
+	async function loadThreads() {
+		try {
+			const res = await fetch("/api/ai-assistant/threads");
+			if (!res.ok) return;
+			const data = await res.json();
+			const threadList: Thread[] = data.threads ?? [];
+			setThreads(threadList);
+
+			// Load most recent thread if none active
+			if (!activeThreadId && threadList.length > 0) {
+				await loadThreadMessages(threadList[0].id);
+			}
+		} catch (err) {
+			console.error("[margaret] Failed to load threads:", err);
+		}
+	}
+
+	async function loadThreadMessages(threadId: string) {
+		try {
+			const res = await fetch(`/api/ai-assistant/threads/${threadId}/messages`);
+			if (!res.ok) return;
+			const data = await res.json();
+			const msgs: ThreadMessage[] = data.messages ?? [];
+
+			// Convert to initialMessages format for useChat
+			const converted = msgs
+				.filter((m) => m.role === "user" || m.role === "assistant")
+				.map((m) => ({
+					id: m.id,
+					role: m.role as "user" | "assistant",
+					parts: [{ type: "text" as const, text: m.content }],
+				}));
+
+			setInitialMessages(converted);
+			setActiveThreadId(threadId);
+		} catch (err) {
+			console.error("[margaret] Failed to load messages:", err);
+		}
+	}
+
+	async function createNewThread(
+		firstMessage?: string,
+	): Promise<string | null> {
+		try {
+			const title = firstMessage ? generateTitle(firstMessage) : null;
+			const res = await fetch("/api/ai-assistant/threads", {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({ title }),
+			});
+			if (!res.ok) return null;
+			const data = await res.json();
+			const newThread: Thread = data.thread;
+			setThreads((prev) => [newThread, ...prev]);
+			setActiveThreadId(newThread.id);
+			setInitialMessages([]);
+			return newThread.id;
+		} catch (err) {
+			console.error("[margaret] Failed to create thread:", err);
+			return null;
+		}
+	}
+
+	async function saveMessagesToThread(
+		threadId: string,
+		msgs: { role: "user" | "assistant"; content: string }[],
+	) {
+		try {
+			await fetch(`/api/ai-assistant/threads/${threadId}/messages`, {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({ messages: msgs }),
+			});
+		} catch (err) {
+			console.error("[margaret] Failed to save messages:", err);
+		}
+	}
+
+	const handleNewChat = useCallback(async () => {
+		setActiveThreadId(null);
+		setInitialMessages([]);
+		setPendingSaveMessages([]);
+		// Note: useChat doesn't have a reset method, but we can work around this
+		// by reloading the page or using initialMessages state
+		window.location.reload();
+	}, []);
+
 	const handleSubmit = useCallback(
-		(e: FormEvent) => {
+		async (e: FormEvent) => {
 			e.preventDefault();
 			if (!input.trim() || status === "streaming" || status === "submitted")
 				return;
-			sendMessage({ text: input.trim() });
+
+			const userContent = input.trim();
+
+			// Create thread on first message if needed
+			let threadId = activeThreadId;
+			if (!threadId) {
+				threadId = await createNewThread(userContent);
+			}
+
+			// Queue message for saving after round-trip
+			if (threadId) {
+				setPendingSaveMessages((prev) => [
+					...prev,
+					{ role: "user", content: userContent },
+				]);
+			}
+
+			sendMessage({ text: userContent });
 			setInput("");
 		},
-		[input, status, sendMessage],
+		[input, status, sendMessage, activeThreadId, createNewThread],
 	);
 
 	const handleKeyDown = useCallback(
@@ -86,7 +257,34 @@ export function MargaretPanel({
 		[handleSubmit],
 	);
 
+	const handleSuggestionClick = useCallback(
+		async (text: string) => {
+			if (status === "streaming" || status === "submitted") return;
+
+			const userContent = text;
+
+			// Create thread on first message if needed
+			let threadId = activeThreadId;
+			if (!threadId) {
+				threadId = await createNewThread(userContent);
+			}
+
+			// Queue message for saving after round-trip
+			if (threadId) {
+				setPendingSaveMessages((prev) => [
+					...prev,
+					{ role: "user", content: userContent },
+				]);
+			}
+
+			sendMessage({ text: userContent });
+		},
+		[status, sendMessage, activeThreadId, createNewThread],
+	);
+
 	const isStreaming = status === "streaming" || status === "submitted";
+
+	const activeThread = threads.find((t) => t.id === activeThreadId);
 
 	return (
 		<Sheet open={isOpen} onOpenChange={(open) => !open && onClose()}>
@@ -100,6 +298,48 @@ export function MargaretPanel({
 							<Sparkles className="size-4 text-emerald-600" />
 						</div>
 						<SheetTitle className="text-sm">Margaret</SheetTitle>
+
+						{/* Thread dropdown */}
+						{threads.length > 0 && (
+							<DropdownMenu>
+								<DropdownMenuTrigger asChild>
+									<Button
+										variant="ghost"
+										size="sm"
+										className="h-6 px-2 text-xs gap-1 ml-auto max-w-[180px]"
+									>
+										<span className="truncate">
+											{activeThread?.title ?? "Select thread"}
+										</span>
+										<ChevronDown className="size-3 shrink-0" />
+									</Button>
+								</DropdownMenuTrigger>
+								<DropdownMenuContent align="end" className="w-[200px]">
+									{threads.map((thread) => (
+										<DropdownMenuItem
+											key={thread.id}
+											onClick={() => loadThreadMessages(thread.id)}
+											className={thread.id === activeThreadId ? "bg-muted" : ""}
+										>
+											<span className="truncate">
+												{thread.title ?? "Untitled thread"}
+											</span>
+										</DropdownMenuItem>
+									))}
+								</DropdownMenuContent>
+							</DropdownMenu>
+						)}
+
+						{/* New chat button */}
+						<Button
+							variant="ghost"
+							size="icon"
+							className="size-6"
+							onClick={handleNewChat}
+							title="New chat"
+						>
+							<Plus className="size-3.5" />
+						</Button>
 					</div>
 					{pageContext?.breadcrumb ? (
 						<p className="text-xs text-muted-foreground mt-1">
@@ -130,7 +370,7 @@ export function MargaretPanel({
 										type="button"
 										key={s.text}
 										className="flex items-center gap-2 rounded-lg border border-border/70 px-3 py-2 text-xs text-left hover:bg-muted transition-colors"
-										onClick={() => sendMessage({ text: s.text })}
+										onClick={() => handleSuggestionClick(s.text)}
 									>
 										<s.icon className="size-3.5 text-muted-foreground" />
 										{s.text}

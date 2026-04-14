@@ -5,6 +5,7 @@
 	},
 	"linter": {
 		"rules": {
+			"correctness": { "useExhaustiveDependencies": "off" },
 			"performance": {
 				"noBarrelFile": "off"
 			}

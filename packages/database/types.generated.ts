@@ -1041,6 +1041,94 @@ export type Database = {
         }
         Relationships: []
       }
+      ai_threads: {
+        Row: {
+          id: string
+          workspace_id: string
+          user_id: string | null
+          title: string | null
+          context_type: string | null
+          context_id: string | null
+          message_count: number
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          workspace_id: string
+          user_id?: string | null
+          title?: string | null
+          context_type?: string | null
+          context_id?: string | null
+          message_count?: number
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          workspace_id?: string
+          user_id?: string | null
+          title?: string | null
+          context_type?: string | null
+          context_id?: string | null
+          message_count?: number
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ai_threads_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      ai_thread_messages: {
+        Row: {
+          id: string
+          thread_id: string
+          role: string
+          content: string
+          tool_name: string | null
+          tool_call_id: string | null
+          input_tokens: number | null
+          output_tokens: number | null
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          thread_id: string
+          role: string
+          content: string
+          tool_name?: string | null
+          tool_call_id?: string | null
+          input_tokens?: number | null
+          output_tokens?: number | null
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          thread_id?: string
+          role?: string
+          content?: string
+          tool_name?: string | null
+          tool_call_id?: string | null
+          input_tokens?: number | null
+          output_tokens?: number | null
+          created_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ai_thread_messages_thread_id_fkey"
+            columns: ["thread_id"]
+            isOneToOne: false
+            referencedRelation: "ai_threads"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
     }
     Views: {
       [_ in never]: never

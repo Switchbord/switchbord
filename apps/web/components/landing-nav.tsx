@@ -16,25 +16,18 @@ import {
 	CalendarCheck,
 	CalendarDays,
 	ChartNetwork,
-	ChartSpline,
 	Clock,
 	FileText,
 	FlaskConical,
 	FolderTree,
-	Hash,
 	HeartHandshake,
 	Inbox,
-	Link2,
 	MessageCircle,
 	MessageSquare,
 	MessagesSquare,
-	Package,
-	PanelTop,
 	PartyPopper,
 	RefreshCw,
-	Repeat,
 	SendHorizontal,
-	Settings,
 	ShieldCheck,
 	ShoppingBag,
 	ShoppingCart,
@@ -43,12 +36,10 @@ import {
 	Tag,
 	Target,
 	TreeDeciduous,
-	TrendingUp,
 	Users,
 	Wand2,
 	Webhook,
 } from "lucide-react";
-import Link from "next/link";
 
 type MenuFeature = {
 	name: string;
