@@ -5022,6 +5022,266 @@ export const executeOutboxJobInSupabase = async (
 		};
 	}
 
+	if (job.job_type === "agent.run") {
+		const agentConfig =
+			typeof payload?.agentConfig === "object" && payload.agentConfig
+				? (payload.agentConfig as Record<string, unknown>)
+				: null;
+		const conversationId =
+			typeof payload?.conversationId === "string"
+				? payload.conversationId
+				: null;
+
+		if (!agentConfig || !conversationId) {
+			throw new Error(
+				`agent.run job ${jobId} missing agentConfig or conversationId`,
+			);
+		}
+
+		// Load conversation to get workspace context
+		const convResult = await admin
+			.from("conversations")
+			.select("id, workspace_id, channel_id, contact_id")
+			.eq("id", conversationId)
+			.maybeSingle();
+
+		if (convResult.error || !convResult.data) {
+			throw new Error(
+				`agent.run job ${jobId}: conversation not found — ${convResult.error?.message ?? "missing"}`,
+			);
+		}
+
+		const conversation = convResult.data;
+
+		// Load recent messages for the conversation
+		const msgsResult = await admin
+			.from("messages")
+			.select("id, direction, body, created_at")
+			.eq("conversation_id", conversationId)
+			.order("created_at", { ascending: false })
+			.limit(20);
+
+		if (msgsResult.error) {
+			throw new Error(
+				`Failed to load messages: ${msgsResult.error.message}`,
+			);
+		}
+
+		const conversationMessages = (msgsResult.data ?? [])
+			.reverse()
+			.map((m) => ({
+				id: m.id,
+				role: (m.direction === "outbound" || m.direction === "system"
+					? "assistant"
+					: "user") as "user" | "assistant" | "system",
+				content: m.body ?? "",
+				createdAt: m.created_at,
+			}));
+
+		// Resolve agent config fields
+		const agentName =
+			typeof agentConfig.name === "string" ? agentConfig.name : "Margaret";
+		const provider =
+			agentConfig.provider === "openai" ||
+			agentConfig.provider === "anthropic" ||
+			agentConfig.provider === "openrouter"
+				? agentConfig.provider
+				: ("openrouter" as const);
+		const model =
+			typeof agentConfig.model === "string"
+				? agentConfig.model
+				: "openrouter/anthropic/claude-sonnet-4";
+		const systemPrompt =
+			typeof agentConfig.systemPrompt === "string"
+				? agentConfig.systemPrompt
+				: "";
+		const temperature =
+			typeof agentConfig.temperature === "number"
+				? agentConfig.temperature
+				: 0.7;
+		const maxTokens =
+			typeof agentConfig.maxTokens === "number"
+				? agentConfig.maxTokens
+				: 1024;
+		const sendMode =
+			agentConfig.sendMode === "auto_send" ? "auto_send" : "draft_only";
+
+		// Resolve the API key for the agent's provider
+		const secretKind =
+			provider === "openai"
+				? "openai-api-key"
+				: provider === "anthropic"
+					? "anthropic-api-key"
+					: "openrouter-api-key";
+
+		const apiKey = await readWorkspaceSecret({
+			workspaceId: conversation.workspace_id,
+			kind: secretKind,
+			fallbackValue: process.env[
+				secretKind.toUpperCase().replaceAll("-", "_") as keyof NodeJS.ProcessEnv
+			],
+		});
+
+		if (!apiKey) {
+			throw new Error(
+				`agent.run job ${jobId}: no API key found for provider ${provider}`,
+			);
+		}
+
+		// Execute the agent with execution tracking
+		const agentIdStr = (typeof agentConfig.id === "string" ? agentConfig.id : jobId) as string;
+		const { executeAgent } = await import("@repo/ai");
+
+		const result = await executeAgent({
+			agent: {
+				id: agentIdStr,
+				name: agentName,
+				provider,
+				model,
+				systemPrompt,
+				temperature,
+				maxTokens,
+				tools: Array.isArray(agentConfig.tools)
+					? (agentConfig.tools as import("@repo/ai").AgentToolDef[])
+					: [],
+				mcpServers: [],
+				useCase: "customer_response",
+				isActive: true,
+				sendMode,
+			},
+			workspaceId: conversation.workspace_id,
+			conversationId,
+			messages: conversationMessages,
+			apiKey,
+		tracking: {
+			onStart: async (executionId: string) => {
+				try {
+					await (admin as any).from("ai_agent_executions").insert({
+						id: executionId,
+						workspace_id: conversation.workspace_id,
+						agent_id: agentIdStr,
+						conversation_id: conversationId,
+						trigger_type: "inbound_message",
+						status: "running",
+					});
+				} catch {
+					// Non-critical — tracking insert failure should not block execution
+				}
+			},
+			onComplete: async (executionId, agentResult) => {
+				try {
+					await (admin as any)
+						.from("ai_agent_executions")
+						.update({
+							status: "completed",
+							input_tokens: agentResult.usage.promptTokens,
+							output_tokens: agentResult.usage.completionTokens,
+							tool_calls: agentResult.toolCalls.map((tc) => ({
+								name: tc.name,
+								args: tc.args,
+								result: tc.result,
+								duration_ms: tc.durationMs,
+							})),
+							result: agentResult.text,
+							duration_ms: agentResult.durationMs,
+						})
+						.eq("id", executionId);
+				} catch {
+					// Non-critical
+				}
+			},
+			onFailure: async (executionId, error, durationMs) => {
+				try {
+					await (admin as any)
+						.from("ai_agent_executions")
+						.update({
+							status: "failed",
+							error,
+							duration_ms: durationMs,
+						})
+						.eq("id", executionId);
+				} catch {
+					// Non-critical
+				}
+			},
+		},
+		});
+
+		// Determine message status based on send_mode
+		const messageStatus = sendMode === "auto_send" ? "queued" : "draft";
+		const createdAt = nowIso();
+
+		// Insert agent reply into messages table
+		const insertResult = await admin
+			.from("messages")
+			.insert({
+				workspace_id: conversation.workspace_id,
+				conversation_id: conversationId,
+				channel_id: conversation.channel_id,
+				contact_id: conversation.contact_id,
+				client_message_id: randomUUID(),
+				direction: "outbound",
+				status: messageStatus,
+				send_mode: "freeform",
+				author_label: agentName,
+				body: result.text,
+				payload: {
+					body: result.text,
+					sendMode: "freeform",
+					agentId: agentConfig.id,
+					agentName,
+					sendModeConfig: sendMode,
+				} as unknown as Json,
+			})
+			.select("id")
+			.single();
+
+		if (insertResult.error) {
+			throw new Error(
+				`agent.run: failed to insert message — ${insertResult.error.message}`,
+			);
+		}
+
+		// Update conversation last_message_at
+		await admin
+			.from("conversations")
+			.update({ last_message_at: createdAt })
+			.eq("id", conversationId);
+
+		// If auto_send, queue dispatch outbox job
+		if (sendMode === "auto_send") {
+			await queueOutboxJobInSupabase(admin, {
+				jobType: "message.dispatch",
+				priority: 80,
+				dedupeKey: `${conversationId}:${insertResult.data.id}`,
+				payload: {
+					body: result.text,
+					conversationId,
+					messageId: insertResult.data.id,
+					sendMode: "freeform",
+				},
+			});
+		}
+
+		const summary = sendMode === "draft_only"
+			? `Agent ${agentName} generated draft for conversation ${conversationId}`
+			: `Agent ${agentName} queued reply for conversation ${conversationId}`;
+
+		await insertAuditLog(admin, {
+			workspaceId: conversation.workspace_id,
+			actorType: "system",
+			action: sendMode === "draft_only" ? "agent_draft_created" : "agent_executed",
+			entityType: "message",
+			entityId: insertResult.data.id,
+			summary,
+		});
+
+		return {
+			jobType: job.job_type,
+			summary,
+		};
+	}
+
 	if (job.job_type === "campaign.dispatch") {
 		const campaignId =
 			typeof payload?.campaignId === "string" ? payload.campaignId : null;

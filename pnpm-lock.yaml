@@ -568,6 +568,9 @@ importers:
 
   packages/database:
     dependencies:
+      '@repo/ai':
+        specifier: workspace:*
+        version: link:../ai
       '@repo/domain':
         specifier: workspace:*
         version: link:../domain

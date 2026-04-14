@@ -29,6 +29,7 @@ import {
 	CircleIcon,
 	KeyRoundIcon,
 } from "lucide-react";
+import { AgentExecutionsPanel } from "./agent-executions-panel";
 import { useCallback, useEffect, useState, useTransition } from "react";
 
 type LlmProviderId = "openai" | "anthropic" | "openrouter";
@@ -539,6 +540,9 @@ export const LlmProvidersPanel = () => {
 					</CardContent>
 				</Card>
 			) : null}
+
+			{/* Agent execution history */}
+			<AgentExecutionsPanel />
 		</div>
 	);
 };

@@ -25,18 +25,22 @@ import {
 import {
 	BookOpenTextIcon,
 	BoxesIcon,
+	ChevronRight,
 	ContactRoundIcon,
 	KeyRoundIcon,
 	MessageSquareIcon,
 	Settings2Icon,
 	ShieldEllipsisIcon,
-	SidebarIcon,
 	Sparkles,
 } from "lucide-react";
 import type { Route } from "next";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+
+// ---------------------------------------------------------------------------
+// Navigation data
+// ---------------------------------------------------------------------------
 
 type NavItem = {
 	label: string;
@@ -52,6 +56,7 @@ type NavCollapsible = {
 
 type NavEntry = NavItem | NavCollapsible;
 
+/** Main navigation items (always visible) */
 const navigation: NavEntry[] = [
 	{ href: "/inbox", label: "Inbox", icon: MessageSquareIcon },
 	{ href: "/contacts", label: "Contacts", icon: ContactRoundIcon },
@@ -74,109 +79,193 @@ const navigation: NavEntry[] = [
 	},
 ];
 
-const settingsNav: NavCollapsible = {
-	label: "Settings",
-	icon: Settings2Icon,
-	items: [
-		{ href: "/setup", label: "Setup" },
-		{ href: "/settings", label: "General" },
-		{ href: "/settings?tab=provider", label: "Provider" },
-		{ href: "/settings?tab=ai-providers", label: "AI Providers" },
-		{ href: "/settings?tab=api-keys", label: "API Keys" },
-		{ href: "/settings?tab=usage", label: "Usage" },
-		{ href: "/settings?tab=customer-data", label: "Customer Data" },
-		{ href: "/settings?tab=billing", label: "Billing" },
-	],
-};
+/** Settings items — flat list under Settings group label */
+const settingsItems = [
+	{ href: "/setup" as Route, label: "Setup", icon: Settings2Icon },
+	{ href: "/settings" as Route, label: "General", icon: ChevronRight },
+	{ href: "/settings?tab=provider" as Route, label: "Provider", icon: ChevronRight },
+	{ href: "/settings?tab=ai-providers" as Route, label: "AI Providers", icon: Sparkles },
+	{ href: "/settings?tab=api-keys" as Route, label: "API Keys", icon: KeyRoundIcon },
+	{ href: "/settings?tab=usage" as Route, label: "Usage", icon: ChevronRight },
+	{ href: "/settings?tab=customer-data" as Route, label: "Customer Data", icon: ChevronRight },
+	{ href: "/settings?tab=billing" as Route, label: "Billing", icon: ChevronRight },
+];
 
-const _isActive = (pathname: string, href: string) => {
-	// Strip query params for matching
+// ---------------------------------------------------------------------------
+// Helpers
+// ---------------------------------------------------------------------------
+
+const isActivePath = (pathname: string, href: string) => {
 	const cleanPath = href.split("?")[0];
-	const cleanHref = href;
-
-	// For query-param routes, match exactly on the path
-	if (href.includes("?")) {
-		if (pathname === cleanPath) {
-			// Match only when no other settings tab is active and this is the default
-			return href === "/settings" && !cleanHref.includes("?");
-		}
-		// Check if current URL + query matches
-		return false; // will be handled by isActiveTab below
-	}
-
+	if (href.includes("?")) return false;
 	return pathname === cleanPath || pathname.startsWith(`${cleanPath}/`);
-};
-
-const _isActiveTab = (pathname: string, searchParams: string, href: string) => {
-	if (!href.includes("?")) return false;
-	const [path, query] = href.split("?");
-	if (pathname !== path) return false;
-	return searchParams.includes(query);
 };
 
 function isCollapsible(entry: NavEntry): entry is NavCollapsible {
 	return "items" in entry;
 }
 
-export const OperatorSidebar = ({
-	environmentLabel,
-	workspaceName,
-	workspaceSlug,
-	onMargaretOpen,
+// ---------------------------------------------------------------------------
+// Left icon rail (sidebar-09 left panel)
+// ---------------------------------------------------------------------------
+
+function LeftIconRail({
+	navigation,
+	settingsItems,
+	pathname,
 }: {
-	environmentLabel: string;
-	workspaceName: string;
-	workspaceSlug: string;
-	onMargaretOpen?: () => void;
-}) => {
-	const pathname = usePathname();
-
-	const isItemActive = (href: string) => {
-		const cleanPath = href.split("?")[0];
-		if (href.includes("?")) {
-			return false; // query-param tabs handled separately
-		}
-		return pathname === cleanPath || pathname.startsWith(`${cleanPath}/`);
-	};
-
+	navigation: NavEntry[];
+	settingsItems: { href: Route; label: string; icon: typeof Sparkles }[];
+	pathname: string;
+}) {
 	return (
-		<Sidebar collapsible="icon" variant="inset" className="dark">
+		<Sidebar
+			collapsible="none"
+			className="w-[calc(var(--sidebar-width-icon)+1px)]! border-r"
+		>
 			<SidebarHeader>
 				<SidebarMenu>
 					<SidebarMenuItem>
-						<div className="flex justify-center items-center gap-2 px-2 py-3">
-							<Image
-								src="/switchbord_icon_transparent.png"
-								alt="Switchbord"
-								width={28}
-								height={28}
-								className="shrink-0 group-data-[collapsible=icon]:block hidden"
-							/>
-							<div className="group-data-[collapsible=icon]:hidden flex items-center gap-2">
-								<Image
-									src="/switchbord_icon_transparent.png"
-									alt="Switchbord"
-									width={24}
-									height={24}
-								/>
-								<span className="text-sm font-semibold text-white">
-									switchbord
-								</span>
-							</div>
-						</div>
-					</SidebarMenuItem>
-					<SidebarMenuItem>
-						<OrganizationSwitcher
-							description={`${workspaceSlug} · ${environmentLabel}`}
-							label={workspaceName}
-						/>
+						<SidebarMenuButton size="lg" asChild className="md:h-8 md:p-0">
+							<Link href="/inbox">
+								<div className="flex aspect-square size-8 items-center justify-center rounded-lg bg-sidebar-primary text-sidebar-primary-foreground">
+									<Image
+										src="/switchbord_icon_transparent.png"
+										alt="Switchbord"
+										width={20}
+										height={20}
+									/>
+								</div>
+								<div className="grid flex-1 text-left text-sm leading-tight">
+									<span className="truncate font-medium">
+										switchbord
+									</span>
+								</div>
+							</Link>
+						</SidebarMenuButton>
 					</SidebarMenuItem>
 				</SidebarMenu>
 			</SidebarHeader>
-
 			<SidebarContent>
-				{/* Main nav items */}
 				<SidebarGroup>
+					<SidebarGroupContent className="px-1.5 md:px-0">
+						<SidebarMenu>
+							{navigation.map((entry) => {
+								const Icon = entry.icon;
+								if (!isCollapsible(entry)) {
+									return (
+										<SidebarMenuItem key={entry.label}>
+											<SidebarMenuButton
+												tooltip={entry.label}
+												isActive={isActivePath(pathname, entry.href)}
+												className="px-2.5 md:px-2"
+											>
+												<Link href={entry.href}>
+													<Icon />
+													<span>{entry.label}</span>
+												</Link>
+											</SidebarMenuButton>
+										</SidebarMenuItem>
+									);
+								}
+								// Collapsible groups — show icon with tooltip, click opens right panel
+								const anyActive = entry.items.some(
+									(si) =>
+										isActivePath(pathname, si.href) ||
+										pathname.startsWith(si.href.split("?")[0] + "/"),
+								);
+								return (
+									<SidebarMenuItem key={entry.label}>
+										<SidebarMenuButton
+											tooltip={entry.label}
+											isActive={anyActive}
+											className="px-2.5 md:px-2"
+										>
+											<Link href={entry.items[0].href}>
+												<Icon />
+												<span>{entry.label}</span>
+											</Link>
+										</SidebarMenuButton>
+									</SidebarMenuItem>
+								);
+							})}
+						</SidebarMenu>
+					</SidebarGroupContent>
+				</SidebarGroup>
+
+				<SidebarGroup className="mt-auto">
+					<SidebarGroupContent className="px-1.5 md:px-0">
+						<SidebarMenu>
+							{settingsItems.map((item) => {
+								const Icon = item.icon;
+								return (
+									<SidebarMenuItem key={item.label}>
+										<SidebarMenuButton
+											tooltip={item.label}
+											isActive={isActivePath(pathname, item.href)}
+											className="px-2.5 md:px-2"
+										>
+											<Link href={item.href}>
+												<Icon />
+												<span>{item.label}</span>
+											</Link>
+										</SidebarMenuButton>
+									</SidebarMenuItem>
+								);
+							})}
+						</SidebarMenu>
+					</SidebarGroupContent>
+				</SidebarGroup>
+			</SidebarContent>
+			<SidebarFooter>
+				<SidebarMenu>
+					<SidebarMenuItem>
+						<SidebarMenuButton tooltip="Docs" className="px-2.5 md:px-2">
+							<a
+								href="https://docs.switchbord.ai"
+								rel="noreferrer"
+								target="_blank"
+							>
+								<BookOpenTextIcon />
+							</a>
+						</SidebarMenuButton>
+					</SidebarMenuItem>
+				</SidebarMenu>
+				<UserButton />
+			</SidebarFooter>
+		</Sidebar>
+	);
+}
+
+// ---------------------------------------------------------------------------
+// Right content panel (sidebar-09 right panel)
+// ---------------------------------------------------------------------------
+
+function RightContentPanel({
+	navigation,
+	settingsItems,
+	pathname,
+	onMargaretOpen,
+}: {
+	navigation: NavEntry[];
+	settingsItems: { href: Route; label: string; icon: typeof Sparkles }[];
+	pathname: string;
+	onMargaretOpen?: () => void;
+}) {
+	return (
+		<Sidebar
+			collapsible="none"
+			className="hidden flex-1 md:flex"
+		>
+			<SidebarHeader className="gap-3.5 border-b p-4">
+				<div className="text-base font-medium text-foreground">
+					Navigation
+				</div>
+			</SidebarHeader>
+			<SidebarContent>
+				{/* Main nav groups */}
+				<SidebarGroup>
+					<SidebarGroupLabel>Platform</SidebarGroupLabel>
 					<SidebarGroupContent>
 						<SidebarMenu>
 							{navigation.map((entry) => {
@@ -186,7 +275,10 @@ export const OperatorSidebar = ({
 										<SidebarMenuItem key={entry.label}>
 											<SidebarMenuButton
 												asChild
-												isActive={isItemActive(entry.href)}
+												isActive={isActivePath(
+													pathname,
+													entry.href,
+												)}
 												tooltip={entry.label}
 											>
 												<Link href={entry.href}>
@@ -199,37 +291,49 @@ export const OperatorSidebar = ({
 								}
 
 								const Icon = entry.icon;
-								const isAnyChildActive = entry.items.some((sub) =>
-									sub.href.includes("?")
-										? false
-										: pathname === sub.href.split("?")[0] ||
-											pathname.startsWith(`${sub.href.split("?")[0]}/`),
+								const anyActive = entry.items.some(
+									(si) =>
+										isActivePath(pathname, si.href) ||
+										pathname.startsWith(
+											si.href.split("?")[0] + "/",
+										),
 								);
 
 								return (
 									<Collapsible
 										key={entry.label}
 										asChild
-										defaultOpen={isAnyChildActive}
+										defaultOpen={anyActive}
 										className="group/collapsible"
 									>
 										<SidebarMenuItem>
 											<CollapsibleTrigger asChild>
-												<SidebarMenuButton tooltip={entry.label}>
+												<SidebarMenuButton
+													tooltip={entry.label}
+												>
 													<Icon />
 													<span>{entry.label}</span>
-													<SidebarIcon className="ml-auto size-4 transition-transform group-data-[state=open]/collapsible:rotate-90" />
+													<ChevronRight className="ml-auto size-4 transition-transform duration-200 group-data-[state=open]/collapsible:rotate-90" />
 												</SidebarMenuButton>
 											</CollapsibleTrigger>
 											<CollapsibleContent>
 												<SidebarMenuSub>
 													{entry.items.map((sub) => (
-														<SidebarMenuSubItem key={sub.href}>
+														<SidebarMenuSubItem
+															key={sub.href}
+														>
 															<SidebarMenuSubButton
 																asChild
-																isActive={isItemActive(sub.href)}
+																isActive={isActivePath(
+																	pathname,
+																	sub.href,
+																)}
 															>
-																<Link href={sub.href as Route}>
+																<Link
+																	href={
+																		sub.href as Route
+																	}
+																>
 																	{sub.label}
 																</Link>
 															</SidebarMenuSubButton>
@@ -245,34 +349,32 @@ export const OperatorSidebar = ({
 					</SidebarGroupContent>
 				</SidebarGroup>
 
-				{/* Settings collapsible group */}
+				{/* Settings group */}
 				<SidebarGroup>
-					<SidebarGroupLabel>{settingsNav.label}</SidebarGroupLabel>
+					<SidebarGroupLabel>Settings</SidebarGroupLabel>
 					<SidebarGroupContent>
 						<SidebarMenu>
-							{settingsNav.items.map((sub) => (
-								<SidebarMenuItem key={sub.href}>
-									<SidebarMenuButton
-										asChild
-										isActive={isItemActive(sub.href)}
-										tooltip={sub.label}
-										size="sm"
-									>
-										<Link href={sub.href as Route}>
-											{sub.label === "AI Providers" ? (
-												<Sparkles className="size-3.5" />
-											) : sub.label === "API Keys" ? (
-												<KeyRoundIcon className="size-3.5" />
-											) : sub.label === "Setup" ? (
-												<Settings2Icon className="size-3.5" />
-											) : (
-												<SidebarIcon className="size-3.5 opacity-0" />
+							{settingsItems.map((item) => {
+								const Icon = item.icon;
+								return (
+									<SidebarMenuItem key={item.label}>
+										<SidebarMenuButton
+											asChild
+											isActive={isActivePath(
+												pathname,
+												item.href,
 											)}
-											<span>{sub.label}</span>
-										</Link>
-									</SidebarMenuButton>
-								</SidebarMenuItem>
-							))}
+											tooltip={item.label}
+											size="sm"
+										>
+											<Link href={item.href}>
+												<Icon className="size-3.5" />
+												<span>{item.label}</span>
+											</Link>
+										</SidebarMenuButton>
+									</SidebarMenuItem>
+								);
+							})}
 						</SidebarMenu>
 					</SidebarGroupContent>
 				</SidebarGroup>
@@ -312,10 +414,47 @@ export const OperatorSidebar = ({
 						</SidebarMenuButton>
 					</SidebarMenuItem>
 				</SidebarMenu>
-				<UserButton />
 			</SidebarFooter>
+		</Sidebar>
+	);
+}
 
-			<SidebarRail />
+// ---------------------------------------------------------------------------
+// Main export
+// ---------------------------------------------------------------------------
+
+export const OperatorSidebar = ({
+	environmentLabel,
+	workspaceName,
+	workspaceSlug,
+	onMargaretOpen,
+}: {
+	environmentLabel: string;
+	workspaceName: string;
+	workspaceSlug: string;
+	onMargaretOpen?: () => void;
+}) => {
+	const pathname = usePathname();
+
+	return (
+		<Sidebar
+			collapsible="icon"
+			className="overflow-hidden *:data-[sidebar=sidebar]:flex-row"
+		>
+			{/* Left icon rail — always visible, never collapses to 0 */}
+			<LeftIconRail
+				navigation={navigation}
+				settingsItems={settingsItems}
+				pathname={pathname}
+			/>
+
+			{/* Right content panel — shows nested items when open */}
+			<RightContentPanel
+				navigation={navigation}
+				settingsItems={settingsItems}
+				pathname={pathname}
+				onMargaretOpen={onMargaretOpen}
+			/>
 		</Sidebar>
 	);
 };

@@ -34,6 +34,8 @@ export interface MCPServer {
 	toolsFilter?: string[];
 }
 
+export type AgentSendMode = "auto_send" | "draft_only";
+
 export interface AgentConfig {
 	id: string;
 	name: string;
@@ -48,4 +50,5 @@ export interface AgentConfig {
 	mcpServers: MCPServer[];
 	useCase: AgentUseCase;
 	isActive: boolean;
+	sendMode: AgentSendMode;
 }
