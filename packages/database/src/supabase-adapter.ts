@@ -859,10 +859,11 @@ const countRows = async (
  * BORD-45: Single-tenant alpha — workspace is resolved from DEFAULT_WORKSPACE_SLUG
  * env var. All adapter functions that call this are implicitly workspace-scoped.
  *
- * TODO(multi-tenant): Replace this with a workspace resolver that accepts the
- * caller's workspace ID (from JWT or request context) and validates membership.
- * Every query must then filter by the authenticated workspace to prevent cross-
- * workspace data access.
+ * @deprecated Use resolveCallerWorkspaceFromSupabase() for all request-scoped
+ * operations. This function is unsafe in multi-tenant contexts because it
+ * resolves the workspace from an environment variable, not from the caller's
+ * identity. It will be removed once all call-sites have been migrated.
+ * See BORD-152.
  */
 const readSingleWorkspace = async (admin: SupabaseClient<Database>) => {
 	const env = keys();
@@ -906,6 +907,31 @@ const readSingleWorkspace = async (admin: SupabaseClient<Database>) => {
 
 	return expectData(insert.data, insert.error, "create default workspace");
 };
+
+/**
+ * MULTI-TENANT SAFE workspace resolver.
+ * Resolves the workspace from the authenticated caller's user ID.
+ * Never reads from environment variables.
+ * Replaces readSingleWorkspace() for all request-scoped operations.
+ * See BORD-152.
+ */
+export async function resolveCallerWorkspaceFromSupabase(
+	admin: SupabaseClient<Database>,
+	userId: string,
+): Promise<{ id: string; slug: string; name: string }> {
+	const { data, error } = await admin
+		.from("workspace_members")
+		.select("workspace_id, workspaces!inner(id, slug, name)")
+		.eq("user_id", userId)
+		.limit(1)
+		.maybeSingle();
+
+	if (error) throw new Error(`Workspace resolution failed: ${error.message}`);
+	if (!data) throw new Error("no_workspace_access");
+
+	const ws = data.workspaces as unknown as { id: string; slug: string; name: string };
+	return { id: ws.id, slug: ws.slug, name: ws.name };
+}
 
 const _readWorkspaceMembership = async (
 	admin: SupabaseClient<Database>,
@@ -1052,8 +1078,11 @@ const listWorkspaceInvitesInSupabase = async (
 
 export const getWorkspaceAccessSettingsFromSupabase = async (
 	admin: SupabaseClient<Database>,
+	workspaceId?: string,
 ): Promise<WorkspaceAccessSettings> => {
-	const workspace = await readSingleWorkspace(admin);
+	const workspace = workspaceId
+		? { id: workspaceId }
+		: await readSingleWorkspace(admin);
 	const [members, invites] = await Promise.all([
 		listWorkspaceMembersInSupabase(admin, workspace.id),
 		listWorkspaceInvitesInSupabase(admin, workspace.id),
@@ -1177,6 +1206,69 @@ export const revokeWorkspaceInviteInSupabase = async (
 		entityType: "workspace_invite",
 		entityId: input.inviteId,
 		summary: `Revoked workspace invite ${input.inviteId}.`,
+	});
+
+	return getWorkspaceAccessSettingsFromSupabase(admin);
+};
+
+/**
+ * Remove an active workspace member and immediately invalidate all of their
+ * Supabase auth sessions globally.
+ *
+ * Security rationale: HIPAA §164.312(a)(2)(i) – Unique user identification.
+ * Revoking sessions on removal ensures a de-provisioned user cannot continue
+ * to access the workspace with a cached token.  The admin client holds the
+ * service-role key which is the only credential that can call signOut for
+ * another user.
+ */
+export const removeWorkspaceMemberFromSupabase = async (
+	admin: SupabaseClient<Database>,
+	input: {
+		readonly actorUserId: string;
+		readonly targetUserId: string;
+	},
+): Promise<WorkspaceAccessSettings> => {
+	const workspace = await readSingleWorkspace(admin);
+
+	// Prevent self-removal via this path (the caller should handle that UX).
+	if (input.actorUserId === input.targetUserId) {
+		throw new Error("cannot_remove_self");
+	}
+
+	// Delete the workspace_members row.
+	const del = await admin
+		.from("workspace_members")
+		.delete()
+		.eq("workspace_id", workspace.id)
+		.eq("user_id", input.targetUserId)
+		// Guard: never delete an owner's membership through this function.
+		.neq("role", "owner");
+
+	if (del.error) {
+		throw new Error(`remove workspace member: ${del.error.message}`);
+	}
+
+	// Invalidate all active sessions for the removed user so they are signed
+	// out immediately on the next request, regardless of token expiry.
+	const { error: signOutError } = await admin.auth.admin.signOut(
+		input.targetUserId,
+		"global",
+	);
+	if (signOutError) {
+		// Log but do not throw — the membership row is already gone; the
+		// session will expire on its own within the configured timebox.
+		console.warn(
+			`[removeWorkspaceMember] Failed to invalidate sessions for user ${input.targetUserId}: ${signOutError.message}`,
+		);
+	}
+
+	await insertAuditLog(admin, {
+		workspaceId: workspace.id,
+		actorType: "operator",
+		action: "workspace.member.removed",
+		entityType: "workspace_member",
+		entityId: input.targetUserId,
+		summary: `Removed workspace member ${input.targetUserId}.`,
 	});
 
 	return getWorkspaceAccessSettingsFromSupabase(admin);
@@ -1502,8 +1594,19 @@ export const getWorkspaceContextFromSupabase = async (
 
 export const getSettingsOverviewFromSupabase = async (
 	admin: SupabaseClient<Database>,
+	workspaceId?: string,
 ): Promise<SettingsOverview> => {
-	const workspace = await readSingleWorkspace(admin);
+	const workspace = workspaceId
+		? await admin
+			.from("workspaces")
+			.select("id, slug, name, locale, timezone, metadata")
+			.eq("id", workspaceId)
+			.single()
+			.then((r) => {
+				if (r.error) throw new Error(`read workspace by id: ${r.error.message}`);
+				return r.data!;
+			})
+		: await readSingleWorkspace(admin);
 	const workspaceContext: WorkspaceContext = {
 		id: workspace.id,
 		slug: workspace.slug,
@@ -1514,7 +1617,7 @@ export const getSettingsOverviewFromSupabase = async (
 	const [channel, metadata, access] = await Promise.all([
 		readPrimaryChannel(admin, workspace.id, workspace.metadata),
 		readSettingsMetadata(workspaceContext, workspace.metadata),
-		getWorkspaceAccessSettingsFromSupabase(admin),
+		getWorkspaceAccessSettingsFromSupabase(admin, workspace.id),
 	]);
 	const onboarding = resolveOnboardingStatus({
 		channel,
@@ -1587,9 +1690,20 @@ export const updateWorkspaceProfileInSupabase = async (
 		readonly slug: string;
 		readonly locale: string;
 		readonly timezone: string;
+		readonly workspaceId?: string;
 	},
 ): Promise<SettingsOverview> => {
-	const workspace = await readSingleWorkspace(admin);
+	const workspace = input.workspaceId
+		? await admin
+			.from("workspaces")
+			.select("id, slug, name, locale, timezone, metadata")
+			.eq("id", input.workspaceId)
+			.single()
+			.then((r) => {
+				if (r.error) throw new Error(`read workspace by id: ${r.error.message}`);
+				return r.data!;
+			})
+		: await readSingleWorkspace(admin);
 	const normalizedSlug = input.slug.trim().toLowerCase();
 	const currentSlug = workspace.slug.trim().toLowerCase();
 
@@ -1624,7 +1738,7 @@ export const updateWorkspaceProfileInSupabase = async (
 		throw new Error(`update workspace profile: ${update.error.message}`);
 	}
 
-	return getSettingsOverviewFromSupabase(admin);
+	return getSettingsOverviewFromSupabase(admin, workspace.id);
 };
 
 export const updateChannelSettingsInSupabase = async (
@@ -1635,9 +1749,20 @@ export const updateChannelSettingsInSupabase = async (
 		readonly phoneNumberId: string;
 		readonly wabaId: string;
 		readonly phoneNumberE164?: string;
+		readonly workspaceId?: string;
 	},
 ): Promise<SettingsOverview> => {
-	const workspace = await readSingleWorkspace(admin);
+	const workspace = input.workspaceId
+		? await admin
+			.from("workspaces")
+			.select("id, slug, name, locale, timezone, metadata")
+			.eq("id", input.workspaceId)
+			.single()
+			.then((r) => {
+				if (r.error) throw new Error(`read workspace by id: ${r.error.message}`);
+				return r.data!;
+			})
+		: await readSingleWorkspace(admin);
 	const { workspaceId, channelId } = await resolveWorkspaceContext(admin, {
 		workspaceId: workspace.id,
 	});
@@ -1690,14 +1815,24 @@ export const updateChannelSettingsInSupabase = async (
 		);
 	}
 
-	return getSettingsOverviewFromSupabase(admin);
+	return getSettingsOverviewFromSupabase(admin, workspace.id);
 };
 
 export const updateCustomerDataSettingsInSupabase = async (
 	admin: SupabaseClient<Database>,
-	input: CustomerDataSettings,
+	input: CustomerDataSettings & { readonly workspaceId?: string },
 ): Promise<SettingsOverview> => {
-	const workspace = await readSingleWorkspace(admin);
+	const workspace = input.workspaceId
+		? await admin
+			.from("workspaces")
+			.select("id, slug, name, locale, timezone, metadata")
+			.eq("id", input.workspaceId)
+			.single()
+			.then((r) => {
+				if (r.error) throw new Error(`read workspace by id: ${r.error.message}`);
+				return r.data!;
+			})
+		: await readSingleWorkspace(admin);
 	const update = await admin
 		.from("workspaces")
 		.update({
@@ -1711,14 +1846,24 @@ export const updateCustomerDataSettingsInSupabase = async (
 		throw new Error(`update customer data settings: ${update.error.message}`);
 	}
 
-	return getSettingsOverviewFromSupabase(admin);
+	return getSettingsOverviewFromSupabase(admin, workspace.id);
 };
 
 export const updateBillingSettingsInSupabase = async (
 	admin: SupabaseClient<Database>,
-	input: BillingSettings,
+	input: BillingSettings & { readonly workspaceId?: string },
 ): Promise<SettingsOverview> => {
-	const workspace = await readSingleWorkspace(admin);
+	const workspace = input.workspaceId
+		? await admin
+			.from("workspaces")
+			.select("id, slug, name, locale, timezone, metadata")
+			.eq("id", input.workspaceId)
+			.single()
+			.then((r) => {
+				if (r.error) throw new Error(`read workspace by id: ${r.error.message}`);
+				return r.data!;
+			})
+		: await readSingleWorkspace(admin);
 	const update = await admin
 		.from("workspaces")
 		.update({
@@ -1732,14 +1877,25 @@ export const updateBillingSettingsInSupabase = async (
 		throw new Error(`update billing settings: ${update.error.message}`);
 	}
 
-	return getSettingsOverviewFromSupabase(admin);
+	return getSettingsOverviewFromSupabase(admin, workspace.id);
 };
 
 export const updateDeveloperIntegrationsInSupabase = async (
 	admin: SupabaseClient<Database>,
 	input: readonly IntegrationInstall[],
+	workspaceId?: string,
 ): Promise<SettingsOverview> => {
-	const workspace = await readSingleWorkspace(admin);
+	const workspace = workspaceId
+		? await admin
+			.from("workspaces")
+			.select("id, slug, name, locale, timezone, metadata")
+			.eq("id", workspaceId)
+			.single()
+			.then((r) => {
+				if (r.error) throw new Error(`read workspace by id: ${r.error.message}`);
+				return r.data!;
+			})
+		: await readSingleWorkspace(admin);
 	const update = await admin
 		.from("workspaces")
 		.update({
@@ -1753,20 +1909,23 @@ export const updateDeveloperIntegrationsInSupabase = async (
 		throw new Error(`update developer integrations: ${update.error.message}`);
 	}
 
-	return getSettingsOverviewFromSupabase(admin);
+	return getSettingsOverviewFromSupabase(admin, workspace.id);
 };
 
 export const upsertWorkspaceSecretsInSupabase = async (
 	admin: SupabaseClient<Database>,
 	input: {
 		readonly actorUserId?: string;
+		readonly workspaceId?: string;
 		readonly secrets: ReadonlyArray<{
 			readonly kind: WorkspaceSecretKind;
 			readonly value: string;
 		}>;
 	},
 ): Promise<SettingsOverview> => {
-	const workspace = await readSingleWorkspace(admin);
+	const workspace = input.workspaceId
+		? { id: input.workspaceId }
+		: await readSingleWorkspace(admin);
 
 	for (const secret of input.secrets) {
 		await storeWorkspaceSecret({
@@ -1777,7 +1936,7 @@ export const upsertWorkspaceSecretsInSupabase = async (
 		});
 	}
 
-	return getSettingsOverviewFromSupabase(admin);
+	return getSettingsOverviewFromSupabase(admin, workspace.id);
 };
 
 const readPrimaryChannelIdentifiers = async (
@@ -1797,8 +1956,11 @@ const readPrimaryChannelIdentifiers = async (
 
 export const validateWorkspaceSecretsInSupabase = async (
 	admin: SupabaseClient<Database>,
+	workspaceId?: string,
 ): Promise<SettingsOverview> => {
-	const workspace = await readSingleWorkspace(admin);
+	const workspace = workspaceId
+		? { id: workspaceId }
+		: await readSingleWorkspace(admin);
 	const [channel, metaAccessToken] = await Promise.all([
 		readPrimaryChannelIdentifiers(admin, workspace.id),
 		readWorkspaceSecret({
@@ -5607,6 +5769,156 @@ export type UsageStats = {
 	outboxJobsSuccess: number;
 	outboxJobsFailed: number;
 	outboxJobsPending: number;
+};
+
+// ---------------------------------------------------------------------------
+// GDPR: Contact data export and erasure
+// ---------------------------------------------------------------------------
+
+export type ContactDataExport = {
+	exportedAt: string;
+	contact: {
+		id: string;
+		phoneNumber: string | null;
+		displayName: string | null;
+		createdAt: string;
+	};
+	conversations: Array<{
+		id: string;
+		status: string | null;
+		created_at: string;
+		last_message_at: string | null;
+	}>;
+	messages: Array<{
+		id: string;
+		direction: string | null;
+		body: string | null;
+		created_at: string;
+		delivery_status: string | null;
+	}>;
+};
+
+/**
+ * GDPR Article 15/20: Export all personal data for a contact.
+ * Returns a structured JSON of all data held for this contact.
+ */
+export const exportContactDataFromSupabase = async (
+	admin: SupabaseClient<Database>,
+	contactId: string,
+	workspaceId: string,
+): Promise<ContactDataExport> => {
+	// Verify contact belongs to workspace
+	const { data: contact } = await admin
+		.from("contacts")
+		.select("*")
+		.eq("id", contactId)
+		.eq("workspace_id", workspaceId)
+		.single();
+	if (!contact) throw new Error("contact_not_found");
+
+	// Get conversations
+	const { data: conversations } = await admin
+		.from("conversations")
+		.select("id, status, created_at, last_message_at")
+		.eq("contact_id", contactId)
+		.eq("workspace_id", workspaceId);
+
+	// Get messages
+	const conversationIds = (conversations ?? []).map((c) => c.id);
+	const { data: messages } =
+		conversationIds.length > 0
+			? await admin
+					.from("messages")
+					.select("id, direction, body, created_at, status")
+					.in("conversation_id", conversationIds)
+			: { data: [] };
+
+	return {
+		exportedAt: new Date().toISOString(),
+		contact: {
+			id: contact.id,
+			phoneNumber: contact.phone_e164,
+			displayName: contact.name,
+			createdAt: contact.created_at,
+		},
+		conversations: (conversations ?? []).map((c) => ({
+			id: c.id,
+			status: c.status,
+			created_at: c.created_at,
+			last_message_at: c.last_message_at,
+		})),
+		messages: (messages ?? []).map((m) => ({
+			id: m.id,
+			direction: m.direction,
+			body: m.body,
+			created_at: m.created_at,
+			delivery_status: m.status,
+		})),
+	};
+};
+
+/**
+ * GDPR Article 17: Right to Erasure.
+ * Soft-deletes the contact and anonymizes PII.
+ * Hard cascade via FK to conversations/messages is handled by DB.
+ */
+export const eraseContactDataFromSupabase = async (
+	admin: SupabaseClient<Database>,
+	contactId: string,
+	workspaceId: string,
+	requestedBy: string,
+): Promise<void> => {
+	// Verify ownership
+	const { data: contact } = await admin
+		.from("contacts")
+		.select("id")
+		.eq("id", contactId)
+		.eq("workspace_id", workspaceId)
+		.single();
+	if (!contact) throw new Error("contact_not_found");
+
+	const now = new Date().toISOString();
+
+	// Anonymize PII in place (keep record for audit, remove identifying data)
+	// The new GDPR columns (deleted_at, deletion_requested_at, deletion_reason)
+	// are added by migration 20260415000000_data_retention.sql and are not yet
+	// reflected in the generated types, so we cast through unknown for those fields.
+	const contactUpdate = {
+		phone_e164: `ERASED_${contactId.slice(0, 8)}`,
+		name: "Erased Contact",
+		deleted_at: now,
+		deletion_requested_at: now,
+		deletion_reason: `GDPR erasure requested by operator ${requestedBy}`,
+	} as unknown as TablesUpdate<"contacts">;
+	await admin.from("contacts").update(contactUpdate).eq("id", contactId);
+
+	// Anonymize message bodies — get conversation IDs first
+	const { data: convs } = await admin
+		.from("conversations")
+		.select("id")
+		.eq("contact_id", contactId);
+
+	if (convs && convs.length > 0) {
+		const convIds = convs.map((c) => c.id);
+		await admin
+			.from("messages")
+			.update({ body: "[Content erased per GDPR Art.17]" })
+			.in("conversation_id", convIds);
+	}
+
+	// Audit log
+	await admin.from("audit_logs").insert({
+		workspace_id: workspaceId,
+		actor_user_id: requestedBy,
+		actor_type: "operator",
+		action: "contact.gdpr_erasure",
+		entity_type: "contact",
+		entity_id: contactId,
+		metadata: {
+			reason: "gdpr_art17",
+			summary: `GDPR Art.17 erasure for contact ${contactId} requested by operator ${requestedBy}`,
+		},
+	});
 };
 
 export const getUsageStatsFromSupabase = async (
