@@ -15,7 +15,9 @@ const sendMessageSchema = z.object({
 	interactiveType: z.enum(["button", "list"]).optional(),
 	interactiveBody: z.string().trim().max(1024).optional(),
 	interactiveButtons: z
-		.array(z.object({ id: z.string().min(1), title: z.string().min(1).max(20) }))
+		.array(
+			z.object({ id: z.string().min(1), title: z.string().min(1).max(20) }),
+		)
 		.max(3)
 		.optional(),
 	interactiveListSections: z

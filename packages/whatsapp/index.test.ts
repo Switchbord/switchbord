@@ -238,9 +238,7 @@ describe("buildMetaSendPayload", () => {
 				header: { type: "text", text: "Important" },
 				body: { text: "Question" },
 				action: {
-					buttons: [
-						{ type: "reply", reply: { id: "ok", title: "OK" } },
-					],
+					buttons: [{ type: "reply", reply: { id: "ok", title: "OK" } }],
 				},
 			},
 		});
@@ -266,9 +264,7 @@ describe("buildMetaSendPayload", () => {
 				body: { text: "Choose" },
 				footer: { text: "Terms apply" },
 				action: {
-					buttons: [
-						{ type: "reply", reply: { id: "a", title: "A" } },
-					],
+					buttons: [{ type: "reply", reply: { id: "a", title: "A" } }],
 				},
 			},
 		});
@@ -365,9 +361,7 @@ describe("buildMetaSendPayload", () => {
 			sendMode: "interactive",
 			interactiveType: "list",
 			interactiveListButtonLabel: "Browse menu",
-			interactiveListSections: [
-				{ rows: [{ id: "i1", title: "Item 1" }] },
-			],
+			interactiveListSections: [{ rows: [{ id: "i1", title: "Item 1" }] }],
 		}) as Record<string, unknown>;
 
 		const interactive = payload.interactive as Record<string, unknown>;
@@ -381,9 +375,7 @@ describe("buildMetaSendPayload", () => {
 			body: "Pick",
 			sendMode: "interactive",
 			interactiveType: "list",
-			interactiveListSections: [
-				{ rows: [{ id: "i1", title: "Item 1" }] },
-			],
+			interactiveListSections: [{ rows: [{ id: "i1", title: "Item 1" }] }],
 		}) as Record<string, unknown>;
 
 		const interactive = payload.interactive as Record<string, unknown>;
@@ -399,9 +391,7 @@ describe("buildMetaSendPayload", () => {
 			interactiveType: "list",
 			interactiveHeader: { type: "text", text: "Menu" },
 			interactiveFooter: { text: "Thanks" },
-			interactiveListSections: [
-				{ rows: [{ id: "x", title: "X" }] },
-			],
+			interactiveListSections: [{ rows: [{ id: "x", title: "X" }] }],
 		}) as Record<string, unknown>;
 
 		const interactive = payload.interactive as Record<string, unknown>;

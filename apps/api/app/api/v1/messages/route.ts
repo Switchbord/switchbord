@@ -159,7 +159,9 @@ export const POST = async (request: Request) => {
 		} = parsed.data;
 
 		const messageBody =
-			text ?? templateName ?? (sendMode === "media" ? mediaCaption ?? "[media]" : "");
+			text ??
+			templateName ??
+			(sendMode === "media" ? (mediaCaption ?? "[media]") : "");
 		if (!messageBody && sendMode !== "media") {
 			return NextResponse.json(
 				{ error: "text_or_templateName_required" },

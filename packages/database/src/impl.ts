@@ -174,7 +174,9 @@ export const createCampaign = async (input: {
 		.limit(1)
 		.single();
 	if (workspace.error)
-		throw new Error(`createCampaign: resolve workspace: ${workspace.error.message}`);
+		throw new Error(
+			`createCampaign: resolve workspace: ${workspace.error.message}`,
+		);
 	const workspaceId = input.workspaceId ?? workspace.data.id;
 
 	let channelId = input.channelId;
@@ -187,9 +189,13 @@ export const createCampaign = async (input: {
 			.limit(1)
 			.maybeSingle();
 		if (channel.error)
-			throw new Error(`createCampaign: resolve channel: ${channel.error.message}`);
+			throw new Error(
+				`createCampaign: resolve channel: ${channel.error.message}`,
+			);
 		if (!channel.data)
-			throw new Error(`createCampaign: no channel found for workspace ${workspaceId}`);
+			throw new Error(
+				`createCampaign: no channel found for workspace ${workspaceId}`,
+			);
 		channelId = channel.data.id;
 	}
 
@@ -204,9 +210,7 @@ export const createCampaign = async (input: {
 	});
 };
 
-export const launchCampaign = async (
-	campaignId: string,
-): Promise<Campaign> => {
+export const launchCampaign = async (campaignId: string): Promise<Campaign> => {
 	return launchCampaignInSupabase(createAdminClient(), campaignId);
 };
 
@@ -501,7 +505,10 @@ export interface AppendOutboundMessageInput {
 	// Interactive message fields
 	readonly interactiveType?: "button" | "list";
 	readonly interactiveBody?: string;
-	readonly interactiveButtons?: readonly { readonly id: string; readonly title: string }[];
+	readonly interactiveButtons?: readonly {
+		readonly id: string;
+		readonly title: string;
+	}[];
 	readonly interactiveListSections?: readonly import("@repo/whatsapp").InteractiveListSection[];
 	readonly interactiveListButtonLabel?: string;
 }

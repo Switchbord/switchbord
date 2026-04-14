@@ -557,7 +557,10 @@ export const buildMetaSendPayload = (input: {
 	readonly interactiveBody?: string;
 	readonly interactiveHeader?: InteractiveHeader;
 	readonly interactiveFooter?: InteractiveFooter;
-	readonly interactiveButtons?: readonly { readonly id: string; readonly title: string }[];
+	readonly interactiveButtons?: readonly {
+		readonly id: string;
+		readonly title: string;
+	}[];
 	readonly interactiveListSections?: readonly InteractiveListSection[];
 	readonly interactiveListButtonLabel?: string;
 }): MetaSendPayload => {
@@ -651,7 +654,10 @@ export const buildMetaSendPayload = (input: {
 		}
 
 		// list type
-		if (!input.interactiveListSections || input.interactiveListSections.length === 0) {
+		if (
+			!input.interactiveListSections ||
+			input.interactiveListSections.length === 0
+		) {
 			throw new Error("interactive_list_sections_required");
 		}
 

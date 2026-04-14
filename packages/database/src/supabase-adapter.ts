@@ -2413,17 +2413,16 @@ export const getCampaignByIdFromSupabase = async (
 	if (error) throw new Error(`getCampaignById: ${error.message}`);
 	if (!data) return null;
 
-	const templateName =
-		data.template_id
-			? await (async () => {
-					const { data: tmpl } = await admin
-						.from("templates")
-						.select("name")
-						.eq("id", data.template_id as string)
-						.maybeSingle();
-					return tmpl?.name ?? "Unmapped template";
-				})()
-			: "Unmapped template";
+	const templateName = data.template_id
+		? await (async () => {
+				const { data: tmpl } = await admin
+					.from("templates")
+					.select("name")
+					.eq("id", data.template_id as string)
+					.maybeSingle();
+				return tmpl?.name ?? "Unmapped template";
+			})()
+		: "Unmapped template";
 
 	const recipientsResult = await admin
 		.from("campaign_recipients")
@@ -3182,7 +3181,10 @@ export const appendOutboundMessageInSupabase = async (
 		// Interactive message fields
 		readonly interactiveType?: "button" | "list";
 		readonly interactiveBody?: string;
-		readonly interactiveButtons?: readonly { readonly id: string; readonly title: string }[];
+		readonly interactiveButtons?: readonly {
+			readonly id: string;
+			readonly title: string;
+		}[];
 		readonly interactiveListSections?: readonly import("@repo/whatsapp").InteractiveListSection[];
 		readonly interactiveListButtonLabel?: string;
 	},
@@ -3267,34 +3269,37 @@ export const appendOutboundMessageInSupabase = async (
 			author_label: "Operator",
 			body: input.body,
 			template_name: input.templateName ?? null,
-		payload: {
-			body: input.body,
-			sendMode: input.sendMode,
-			templateName: input.templateName,
-			...(input.mediaUrl
-				? {
-						mediaUrl: input.mediaUrl,
-						mediaType: input.mediaType,
-						mediaCaption: input.mediaCaption,
-						mediaFilename: input.mediaFilename,
-					}
-				: {}),
-			...(input.sendMode === "interactive"
-				? {
-						interactiveType: input.interactiveType,
-						interactiveBody: input.interactiveBody,
-						...(input.interactiveButtons
-							? { interactiveButtons: input.interactiveButtons }
-							: {}),
-						...(input.interactiveListSections
-							? { interactiveListSections: input.interactiveListSections }
-							: {}),
-						...(input.interactiveListButtonLabel
-							? { interactiveListButtonLabel: input.interactiveListButtonLabel }
-							: {}),
-					}
-				: {}),
-		} as unknown as Json,
+			payload: {
+				body: input.body,
+				sendMode: input.sendMode,
+				templateName: input.templateName,
+				...(input.mediaUrl
+					? {
+							mediaUrl: input.mediaUrl,
+							mediaType: input.mediaType,
+							mediaCaption: input.mediaCaption,
+							mediaFilename: input.mediaFilename,
+						}
+					: {}),
+				...(input.sendMode === "interactive"
+					? {
+							interactiveType: input.interactiveType,
+							interactiveBody: input.interactiveBody,
+							...(input.interactiveButtons
+								? { interactiveButtons: input.interactiveButtons }
+								: {}),
+							...(input.interactiveListSections
+								? { interactiveListSections: input.interactiveListSections }
+								: {}),
+							...(input.interactiveListButtonLabel
+								? {
+										interactiveListButtonLabel:
+											input.interactiveListButtonLabel,
+									}
+								: {}),
+						}
+					: {}),
+			} as unknown as Json,
 		})
 		.select("*")
 		.single();
