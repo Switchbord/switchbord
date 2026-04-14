@@ -130,13 +130,9 @@ export const GET = async () => {
 									(e) => e.created_at >= thirtyDaysAgo,
 								).length,
 								avg_input_tokens:
-									execs.length > 0
-										? Math.round(totalInput / execs.length)
-										: 0,
+									execs.length > 0 ? Math.round(totalInput / execs.length) : 0,
 								avg_output_tokens:
-									execs.length > 0
-										? Math.round(totalOutput / execs.length)
-										: 0,
+									execs.length > 0 ? Math.round(totalOutput / execs.length) : 0,
 								avg_duration_ms:
 									execs.length > 0
 										? Math.round(totalDuration / execs.length)

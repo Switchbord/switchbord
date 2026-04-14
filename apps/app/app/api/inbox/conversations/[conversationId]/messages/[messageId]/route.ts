@@ -8,7 +8,6 @@
 import { analytics } from "@repo/analytics/server";
 import { auth } from "@repo/auth/server";
 import {
-	appendOutboundMessage,
 	createAdminClient,
 	getWorkspaceContext,
 	resolveOperatorWorkspaceAccess,
@@ -79,25 +78,21 @@ export const PATCH = async (request: Request, context: RouteContext) => {
 		// Load the draft message to verify it exists and is a draft
 		const msgResult = await admin
 			.from("messages")
-			.select("id, status, body, conversation_id, workspace_id, channel_id, contact_id, send_mode, template_name")
+			.select(
+				"id, status, body, conversation_id, workspace_id, channel_id, contact_id, send_mode, template_name",
+			)
 			.eq("id", messageId)
 			.eq("conversation_id", conversationId)
 			.maybeSingle();
 
 		if (msgResult.error || !msgResult.data) {
-			return NextResponse.json(
-				{ error: "message_not_found" },
-				{ status: 404 },
-			);
+			return NextResponse.json({ error: "message_not_found" }, { status: 404 });
 		}
 
 		const message = msgResult.data;
 
 		if (message.status !== "draft") {
-			return NextResponse.json(
-				{ error: "message_not_draft" },
-				{ status: 409 },
-			);
+			return NextResponse.json({ error: "message_not_draft" }, { status: 409 });
 		}
 
 		// If body was provided, update the message body first
@@ -115,9 +110,7 @@ export const PATCH = async (request: Request, context: RouteContext) => {
 			.single();
 
 		if (updateResult.error) {
-			throw new Error(
-				`Failed to approve draft: ${updateResult.error.message}`,
-			);
+			throw new Error(`Failed to approve draft: ${updateResult.error.message}`);
 		}
 
 		// Queue dispatch outbox job directly
@@ -181,17 +174,11 @@ export const DELETE = async (_request: Request, context: RouteContext) => {
 			.maybeSingle();
 
 		if (msgResult.error || !msgResult.data) {
-			return NextResponse.json(
-				{ error: "message_not_found" },
-				{ status: 404 },
-			);
+			return NextResponse.json({ error: "message_not_found" }, { status: 404 });
 		}
 
 		if (msgResult.data.status !== "draft") {
-			return NextResponse.json(
-				{ error: "message_not_draft" },
-				{ status: 409 },
-			);
+			return NextResponse.json({ error: "message_not_draft" }, { status: 409 });
 		}
 
 		// Delete the draft message
@@ -201,9 +188,7 @@ export const DELETE = async (_request: Request, context: RouteContext) => {
 			.eq("id", messageId);
 
 		if (deleteResult.error) {
-			throw new Error(
-				`Failed to dismiss draft: ${deleteResult.error.message}`,
-			);
+			throw new Error(`Failed to dismiss draft: ${deleteResult.error.message}`);
 		}
 
 		analytics?.capture({

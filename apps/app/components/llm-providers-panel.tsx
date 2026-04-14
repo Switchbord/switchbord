@@ -29,8 +29,8 @@ import {
 	CircleIcon,
 	KeyRoundIcon,
 } from "lucide-react";
-import { AgentExecutionsPanel } from "./agent-executions-panel";
 import { useCallback, useEffect, useState, useTransition } from "react";
+import { AgentExecutionsPanel } from "./agent-executions-panel";
 
 type LlmProviderId = "openai" | "anthropic" | "openrouter";
 

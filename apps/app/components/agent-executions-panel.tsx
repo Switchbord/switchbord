@@ -8,7 +8,13 @@ import {
 	CardHeader,
 	CardTitle,
 } from "@repo/design-system/components/ui/card";
-import { ActivityIcon, AlertCircleIcon, CheckCircle2Icon, ClockIcon, XCircleIcon } from "lucide-react";
+import {
+	ActivityIcon,
+	AlertCircleIcon,
+	CheckCircle2Icon,
+	ClockIcon,
+	XCircleIcon,
+} from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 
 type AgentExecution = {
@@ -47,11 +53,14 @@ const TOKEN_COSTS: Record<string, { input: number; output: number }> = {
 	openrouter: { input: 0.003, output: 0.015 },
 };
 
-const estimateCost = (inputTokens: number, outputTokens: number, provider = "openrouter") => {
+const estimateCost = (
+	inputTokens: number,
+	outputTokens: number,
+	provider = "openrouter",
+) => {
 	const costs = TOKEN_COSTS[provider] ?? TOKEN_COSTS.openrouter;
 	return (
-		(inputTokens / 1000) * costs.input +
-		(outputTokens / 1000) * costs.output
+		(inputTokens / 1000) * costs.input + (outputTokens / 1000) * costs.output
 	);
 };
 
@@ -128,14 +137,26 @@ export const AgentExecutionsPanel = () => {
 		0,
 	);
 	const totalTokens7d = agentStats.reduce(
-		(s, a) => s + a.avg_input_tokens * a.execution_count_7d + a.avg_output_tokens * a.execution_count_7d,
+		(s, a) =>
+			s +
+			a.avg_input_tokens * a.execution_count_7d +
+			a.avg_output_tokens * a.execution_count_7d,
 		0,
 	);
-	const totalToolCalls7d = agentStats.reduce((s, a) => s + a.tool_call_count, 0);
-	const totalFailed7d = agentStats.reduce((s, a) => s + a.failed_count, 0);
+	const totalToolCalls7d = agentStats.reduce(
+		(s, a) => s + a.tool_call_count,
+		0,
+	);
+	const _totalFailed7d = agentStats.reduce((s, a) => s + a.failed_count, 0);
 	const estimatedCost7d = estimateCost(
-		agentStats.reduce((s, a) => s + a.avg_input_tokens * a.execution_count_7d, 0),
-		agentStats.reduce((s, a) => s + a.avg_output_tokens * a.execution_count_7d, 0),
+		agentStats.reduce(
+			(s, a) => s + a.avg_input_tokens * a.execution_count_7d,
+			0,
+		),
+		agentStats.reduce(
+			(s, a) => s + a.avg_output_tokens * a.execution_count_7d,
+			0,
+		),
 	);
 
 	const hasData = executions.length > 0 || agentStats.length > 0;
@@ -158,9 +179,12 @@ export const AgentExecutionsPanel = () => {
 		<div className="flex flex-col gap-6">
 			{/* Header */}
 			<section className="space-y-1">
-				<h2 className="text-xl font-semibold tracking-tight">Agent Execution History</h2>
+				<h2 className="text-xl font-semibold tracking-tight">
+					Agent Execution History
+				</h2>
 				<p className="text-sm text-muted-foreground">
-					Track agent execution performance, token usage, and tool call activity.
+					Track agent execution performance, token usage, and tool call
+					activity.
 				</p>
 			</section>
 
@@ -200,7 +224,8 @@ export const AgentExecutionsPanel = () => {
 							<CardHeader>
 								<CardTitle className="text-base">Execution by Agent</CardTitle>
 								<CardDescription>
-									Breakdown of execution counts, token usage, and tool calls per agent.
+									Breakdown of execution counts, token usage, and tool calls per
+									agent.
 								</CardDescription>
 							</CardHeader>
 							<CardContent>
@@ -220,7 +245,8 @@ export const AgentExecutionsPanel = () => {
 											</div>
 											<div className="flex flex-col items-end gap-1 text-right text-xs">
 												<span className="text-muted-foreground">
-													Avg tokens: {stat.avg_input_tokens + stat.avg_output_tokens}
+													Avg tokens:{" "}
+													{stat.avg_input_tokens + stat.avg_output_tokens}
 												</span>
 												<span className="text-muted-foreground">
 													Tool calls: {stat.tool_call_count}
@@ -304,7 +330,8 @@ export const AgentExecutionsPanel = () => {
 						<ActivityIcon className="size-8 text-muted-foreground mb-3" />
 						<p className="text-sm font-medium">No executions yet</p>
 						<p className="text-xs text-muted-foreground mt-1">
-							Agent executions will appear here once Margaret starts processing conversations.
+							Agent executions will appear here once Margaret starts processing
+							conversations.
 						</p>
 					</CardContent>
 				</Card>

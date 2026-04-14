@@ -2613,7 +2613,7 @@ export const dispatchCampaignInSupabase = async (
 	const timestamp = nowIso();
 	let dispatched = 0;
 	let failed = 0;
-	let skipped = 0;
+	const skipped = 0;
 
 	// 4. Process each recipient
 	for (const recipient of recipients!) {
@@ -5062,21 +5062,17 @@ export const executeOutboxJobInSupabase = async (
 			.limit(20);
 
 		if (msgsResult.error) {
-			throw new Error(
-				`Failed to load messages: ${msgsResult.error.message}`,
-			);
+			throw new Error(`Failed to load messages: ${msgsResult.error.message}`);
 		}
 
-		const conversationMessages = (msgsResult.data ?? [])
-			.reverse()
-			.map((m) => ({
-				id: m.id,
-				role: (m.direction === "outbound" || m.direction === "system"
-					? "assistant"
-					: "user") as "user" | "assistant" | "system",
-				content: m.body ?? "",
-				createdAt: m.created_at,
-			}));
+		const conversationMessages = (msgsResult.data ?? []).reverse().map((m) => ({
+			id: m.id,
+			role: (m.direction === "outbound" || m.direction === "system"
+				? "assistant"
+				: "user") as "user" | "assistant" | "system",
+			content: m.body ?? "",
+			createdAt: m.created_at,
+		}));
 
 		// Resolve agent config fields
 		const agentName =
@@ -5100,9 +5096,7 @@ export const executeOutboxJobInSupabase = async (
 				? agentConfig.temperature
 				: 0.7;
 		const maxTokens =
-			typeof agentConfig.maxTokens === "number"
-				? agentConfig.maxTokens
-				: 1024;
+			typeof agentConfig.maxTokens === "number" ? agentConfig.maxTokens : 1024;
 		const sendMode =
 			agentConfig.sendMode === "auto_send" ? "auto_send" : "draft_only";
 
@@ -5117,9 +5111,12 @@ export const executeOutboxJobInSupabase = async (
 		const apiKey = await readWorkspaceSecret({
 			workspaceId: conversation.workspace_id,
 			kind: secretKind,
-			fallbackValue: process.env[
-				secretKind.toUpperCase().replaceAll("-", "_") as keyof NodeJS.ProcessEnv
-			],
+			fallbackValue:
+				process.env[
+					secretKind
+						.toUpperCase()
+						.replaceAll("-", "_") as keyof NodeJS.ProcessEnv
+				],
 		});
 
 		if (!apiKey) {
@@ -5129,7 +5126,9 @@ export const executeOutboxJobInSupabase = async (
 		}
 
 		// Execute the agent with execution tracking
-		const agentIdStr = (typeof agentConfig.id === "string" ? agentConfig.id : jobId) as string;
+		const agentIdStr = (
+			typeof agentConfig.id === "string" ? agentConfig.id : jobId
+		) as string;
 		const { executeAgent } = await import("@repo/ai");
 
 		const result = await executeAgent({
@@ -5153,58 +5152,58 @@ export const executeOutboxJobInSupabase = async (
 			conversationId,
 			messages: conversationMessages,
 			apiKey,
-		tracking: {
-			onStart: async (executionId: string) => {
-				try {
-					await (admin as any).from("ai_agent_executions").insert({
-						id: executionId,
-						workspace_id: conversation.workspace_id,
-						agent_id: agentIdStr,
-						conversation_id: conversationId,
-						trigger_type: "inbound_message",
-						status: "running",
-					});
-				} catch {
-					// Non-critical — tracking insert failure should not block execution
-				}
+			tracking: {
+				onStart: async (executionId: string) => {
+					try {
+						await (admin as any).from("ai_agent_executions").insert({
+							id: executionId,
+							workspace_id: conversation.workspace_id,
+							agent_id: agentIdStr,
+							conversation_id: conversationId,
+							trigger_type: "inbound_message",
+							status: "running",
+						});
+					} catch {
+						// Non-critical — tracking insert failure should not block execution
+					}
+				},
+				onComplete: async (executionId, agentResult) => {
+					try {
+						await (admin as any)
+							.from("ai_agent_executions")
+							.update({
+								status: "completed",
+								input_tokens: agentResult.usage.promptTokens,
+								output_tokens: agentResult.usage.completionTokens,
+								tool_calls: agentResult.toolCalls.map((tc) => ({
+									name: tc.name,
+									args: tc.args,
+									result: tc.result,
+									duration_ms: tc.durationMs,
+								})),
+								result: agentResult.text,
+								duration_ms: agentResult.durationMs,
+							})
+							.eq("id", executionId);
+					} catch {
+						// Non-critical
+					}
+				},
+				onFailure: async (executionId, error, durationMs) => {
+					try {
+						await (admin as any)
+							.from("ai_agent_executions")
+							.update({
+								status: "failed",
+								error,
+								duration_ms: durationMs,
+							})
+							.eq("id", executionId);
+					} catch {
+						// Non-critical
+					}
+				},
 			},
-			onComplete: async (executionId, agentResult) => {
-				try {
-					await (admin as any)
-						.from("ai_agent_executions")
-						.update({
-							status: "completed",
-							input_tokens: agentResult.usage.promptTokens,
-							output_tokens: agentResult.usage.completionTokens,
-							tool_calls: agentResult.toolCalls.map((tc) => ({
-								name: tc.name,
-								args: tc.args,
-								result: tc.result,
-								duration_ms: tc.durationMs,
-							})),
-							result: agentResult.text,
-							duration_ms: agentResult.durationMs,
-						})
-						.eq("id", executionId);
-				} catch {
-					// Non-critical
-				}
-			},
-			onFailure: async (executionId, error, durationMs) => {
-				try {
-					await (admin as any)
-						.from("ai_agent_executions")
-						.update({
-							status: "failed",
-							error,
-							duration_ms: durationMs,
-						})
-						.eq("id", executionId);
-				} catch {
-					// Non-critical
-				}
-			},
-		},
 		});
 
 		// Determine message status based on send_mode
@@ -5263,14 +5262,16 @@ export const executeOutboxJobInSupabase = async (
 			});
 		}
 
-		const summary = sendMode === "draft_only"
-			? `Agent ${agentName} generated draft for conversation ${conversationId}`
-			: `Agent ${agentName} queued reply for conversation ${conversationId}`;
+		const summary =
+			sendMode === "draft_only"
+				? `Agent ${agentName} generated draft for conversation ${conversationId}`
+				: `Agent ${agentName} queued reply for conversation ${conversationId}`;
 
 		await insertAuditLog(admin, {
 			workspaceId: conversation.workspace_id,
 			actorType: "system",
-			action: sendMode === "draft_only" ? "agent_draft_created" : "agent_executed",
+			action:
+				sendMode === "draft_only" ? "agent_draft_created" : "agent_executed",
 			entityType: "message",
 			entityId: insertResult.data.id,
 			summary,

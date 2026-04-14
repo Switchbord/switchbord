@@ -252,13 +252,6 @@ export interface MetaTextSendPayload {
 	};
 }
 
-/** Common fields for image/video/document/audio media payloads. */
-interface MetaMediaObject {
-	readonly link: string;
-	readonly caption?: string;
-	readonly filename?: string;
-}
-
 export interface MetaMediaSendPayload {
 	readonly messaging_product: "whatsapp";
 	readonly recipient_type: "individual";

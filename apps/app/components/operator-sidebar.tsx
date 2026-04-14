@@ -1,6 +1,6 @@
 "use client";
 
-import { OrganizationSwitcher, UserButton } from "@repo/auth/client";
+import { UserButton } from "@repo/auth/client";
 import {
 	Collapsible,
 	CollapsibleContent,
@@ -20,7 +20,6 @@ import {
 	SidebarMenuSub,
 	SidebarMenuSubButton,
 	SidebarMenuSubItem,
-	SidebarRail,
 } from "@repo/design-system/components/ui/sidebar";
 import {
 	BookOpenTextIcon,
@@ -83,12 +82,32 @@ const navigation: NavEntry[] = [
 const settingsItems = [
 	{ href: "/setup" as Route, label: "Setup", icon: Settings2Icon },
 	{ href: "/settings" as Route, label: "General", icon: ChevronRight },
-	{ href: "/settings?tab=provider" as Route, label: "Provider", icon: ChevronRight },
-	{ href: "/settings?tab=ai-providers" as Route, label: "AI Providers", icon: Sparkles },
-	{ href: "/settings?tab=api-keys" as Route, label: "API Keys", icon: KeyRoundIcon },
+	{
+		href: "/settings?tab=provider" as Route,
+		label: "Provider",
+		icon: ChevronRight,
+	},
+	{
+		href: "/settings?tab=ai-providers" as Route,
+		label: "AI Providers",
+		icon: Sparkles,
+	},
+	{
+		href: "/settings?tab=api-keys" as Route,
+		label: "API Keys",
+		icon: KeyRoundIcon,
+	},
 	{ href: "/settings?tab=usage" as Route, label: "Usage", icon: ChevronRight },
-	{ href: "/settings?tab=customer-data" as Route, label: "Customer Data", icon: ChevronRight },
-	{ href: "/settings?tab=billing" as Route, label: "Billing", icon: ChevronRight },
+	{
+		href: "/settings?tab=customer-data" as Route,
+		label: "Customer Data",
+		icon: ChevronRight,
+	},
+	{
+		href: "/settings?tab=billing" as Route,
+		label: "Billing",
+		icon: ChevronRight,
+	},
 ];
 
 // ---------------------------------------------------------------------------
@@ -137,9 +156,7 @@ function LeftIconRail({
 									/>
 								</div>
 								<div className="grid flex-1 text-left text-sm leading-tight">
-									<span className="truncate font-medium">
-										switchbord
-									</span>
+									<span className="truncate font-medium">switchbord</span>
 								</div>
 							</Link>
 						</SidebarMenuButton>
@@ -172,7 +189,7 @@ function LeftIconRail({
 								const anyActive = entry.items.some(
 									(si) =>
 										isActivePath(pathname, si.href) ||
-										pathname.startsWith(si.href.split("?")[0] + "/"),
+										pathname.startsWith(`${si.href.split("?")[0]}/`),
 								);
 								return (
 									<SidebarMenuItem key={entry.label}>
@@ -253,14 +270,9 @@ function RightContentPanel({
 	onMargaretOpen?: () => void;
 }) {
 	return (
-		<Sidebar
-			collapsible="none"
-			className="hidden flex-1 md:flex"
-		>
+		<Sidebar collapsible="none" className="hidden flex-1 md:flex">
 			<SidebarHeader className="gap-3.5 border-b p-4">
-				<div className="text-base font-medium text-foreground">
-					Navigation
-				</div>
+				<div className="text-base font-medium text-foreground">Navigation</div>
 			</SidebarHeader>
 			<SidebarContent>
 				{/* Main nav groups */}
@@ -275,10 +287,7 @@ function RightContentPanel({
 										<SidebarMenuItem key={entry.label}>
 											<SidebarMenuButton
 												asChild
-												isActive={isActivePath(
-													pathname,
-													entry.href,
-												)}
+												isActive={isActivePath(pathname, entry.href)}
 												tooltip={entry.label}
 											>
 												<Link href={entry.href}>
@@ -294,9 +303,7 @@ function RightContentPanel({
 								const anyActive = entry.items.some(
 									(si) =>
 										isActivePath(pathname, si.href) ||
-										pathname.startsWith(
-											si.href.split("?")[0] + "/",
-										),
+										pathname.startsWith(`${si.href.split("?")[0]}/`),
 								);
 
 								return (
@@ -308,9 +315,7 @@ function RightContentPanel({
 									>
 										<SidebarMenuItem>
 											<CollapsibleTrigger asChild>
-												<SidebarMenuButton
-													tooltip={entry.label}
-												>
+												<SidebarMenuButton tooltip={entry.label}>
 													<Icon />
 													<span>{entry.label}</span>
 													<ChevronRight className="ml-auto size-4 transition-transform duration-200 group-data-[state=open]/collapsible:rotate-90" />
@@ -319,21 +324,12 @@ function RightContentPanel({
 											<CollapsibleContent>
 												<SidebarMenuSub>
 													{entry.items.map((sub) => (
-														<SidebarMenuSubItem
-															key={sub.href}
-														>
+														<SidebarMenuSubItem key={sub.href}>
 															<SidebarMenuSubButton
 																asChild
-																isActive={isActivePath(
-																	pathname,
-																	sub.href,
-																)}
+																isActive={isActivePath(pathname, sub.href)}
 															>
-																<Link
-																	href={
-																		sub.href as Route
-																	}
-																>
+																<Link href={sub.href as Route}>
 																	{sub.label}
 																</Link>
 															</SidebarMenuSubButton>
@@ -360,10 +356,7 @@ function RightContentPanel({
 									<SidebarMenuItem key={item.label}>
 										<SidebarMenuButton
 											asChild
-											isActive={isActivePath(
-												pathname,
-												item.href,
-											)}
+											isActive={isActivePath(pathname, item.href)}
 											tooltip={item.label}
 											size="sm"
 										>
