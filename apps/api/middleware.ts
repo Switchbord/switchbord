@@ -3,10 +3,7 @@ import { type NextRequest, NextResponse } from "next/server";
 
 const PROTECTED_PREFIXES = ["/internal/", "/api/"];
 
-const ALLOWED_ORIGINS = [
-	"https://app.switchbord.ai",
-	"http://localhost:3000",
-];
+const ALLOWED_ORIGINS = ["https://app.switchbord.ai", "http://localhost:3000"];
 
 const CORS_HEADERS = {
 	"Access-Control-Allow-Methods": "GET, POST, PUT, PATCH, DELETE, OPTIONS",
