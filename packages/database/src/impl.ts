@@ -28,6 +28,7 @@ import {
 import type { Database, Json, RecordWebhookEventInput } from "../types";
 import {
 	appendOutboundMessageInSupabase,
+	type ContactDataExport,
 	claimNextOutboxJobFromSupabase,
 	completeOutboxJobInSupabase,
 	createApiKeyInSupabase,
@@ -36,7 +37,9 @@ import {
 	createWorkspaceInviteInSupabase,
 	deleteApiKeyFromSupabase,
 	dispatchCampaignInSupabase,
+	eraseContactDataFromSupabase,
 	executeOutboxJobInSupabase,
+	exportContactDataFromSupabase,
 	failOutboxJobInSupabase,
 	getCampaignByIdFromSupabase,
 	getConversationByIdFromSupabase,
@@ -65,13 +68,13 @@ import {
 	queueOutboxJobInSupabase,
 	recordWebhookDeliveryInSupabase,
 	recordWebhookEventInSupabase,
+	removeWorkspaceMemberFromSupabase,
 	replayWebhookDeliveryInSupabase,
 	replayWebhookEventInSupabase,
 	resolveOperatorAccessInSupabase,
 	resolveWorkspaceSecretInSupabase,
 	revokeApiKeyInSupabase,
 	revokeWorkspaceInviteInSupabase,
-	removeWorkspaceMemberFromSupabase,
 	syncContactInSupabase,
 	syncTemplatesFromMetaInSupabase,
 	type UsageStats,
@@ -83,12 +86,9 @@ import {
 	upsertWorkspaceSecretsInSupabase,
 	validateApiKeyInSupabase,
 	validateWorkspaceSecretsInSupabase,
-	exportContactDataFromSupabase,
-	eraseContactDataFromSupabase,
-	type ContactDataExport,
 } from "./supabase-adapter";
 
-export type { UsageStats, ContactDataExport } from "./supabase-adapter";
+export type { ContactDataExport, UsageStats } from "./supabase-adapter";
 
 export const createAdminClient = (): SupabaseClient<Database> => {
 	const env = keys();
