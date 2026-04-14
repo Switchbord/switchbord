@@ -4893,7 +4893,16 @@ const dispatchMessageViaMetaInSupabase = async (
 	job: Row<"outbox_jobs">,
 ) => {
 	const env = keys();
-	const workspace = await readSingleWorkspace(admin);
+	// Use job.workspace_id for multi-tenant isolation — never use env-var workspace (BORD-152)
+	const workspace = job.workspace_id
+		? ((
+				await admin
+					.from("workspaces")
+					.select("id, slug, name, locale, timezone, metadata")
+					.eq("id", job.workspace_id)
+					.single()
+			).data ?? (await readSingleWorkspace(admin)))
+		: await readSingleWorkspace(admin);
 	const accessToken = await readWorkspaceSecret({
 		workspaceId: workspace.id,
 		kind: "meta-access-token",
