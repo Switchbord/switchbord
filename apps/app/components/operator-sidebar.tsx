@@ -96,15 +96,15 @@ export const OperatorSidebar = ({
 							<Image
 								src="/switchbord_icon_transparent.png"
 								alt="Switchbord"
-								width={32}
-								height={32}
+								width={28}
+								height={28}
 								className="shrink-0 group-data-[collapsible=icon]:block hidden"
 							/>
 							<Image
 								src="/switchbord_wordmark_white.png"
 								alt="Switchbord"
-								width={140}
-								height={28}
+								width={150}
+								height={30}
 								className="group-data-[collapsible=icon]:hidden"
 							/>
 						</div>
@@ -155,7 +155,11 @@ export const OperatorSidebar = ({
 							tooltip="Docs"
 							variant="outline"
 						>
-							<a href="http://localhost:3004" rel="noreferrer" target="_blank">
+							<a
+								href="https://docs.switchbord.ai"
+								rel="noreferrer"
+								target="_blank"
+							>
 								<BookOpenTextIcon />
 								<span>Docs</span>
 							</a>

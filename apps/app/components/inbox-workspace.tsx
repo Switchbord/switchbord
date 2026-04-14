@@ -2,7 +2,6 @@
 
 import { createBrowserSupabaseClient } from "@repo/auth/client";
 import { Button } from "@repo/design-system/components/ui/button";
-import { Input } from "@repo/design-system/components/ui/input";
 import { ScrollArea } from "@repo/design-system/components/ui/scroll-area";
 import {
 	Select,
@@ -32,6 +31,7 @@ import {
 	ShieldCheckIcon,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { InboxSidebar } from "./inbox-sidebar";
 
 const formatCurrency = (value: number) =>
 	new Intl.NumberFormat("en-US", {
@@ -86,7 +86,6 @@ export const InboxWorkspace = ({
 	runtimeStatus: RuntimeStatus;
 	workspaceId?: string;
 }) => {
-	const [query, setQuery] = useState("");
 	const [selectedId, setSelectedId] = useState(
 		initialConversations[0]?.id ?? "",
 	);
@@ -100,33 +99,22 @@ export const InboxWorkspace = ({
 	const [sendError, setSendError] = useState<string | null>(null);
 	const [isRefreshingConversation, setIsRefreshingConversation] =
 		useState(false);
+	const [unreadOnly, setUnreadOnly] = useState(false);
 	const isMountedRef = useRef(true);
 	const refreshDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 	const pendingConversationRefreshIdsRef = useRef<Set<string>>(new Set());
 	const refreshInFlightCountRef = useRef(0);
 	const latestRefreshRequestRef = useRef(0);
 
-	const filteredConversations = useMemo(
+	const selectedConversation = useMemo(
 		() =>
-			localConversations.filter((conversation) => {
-				const target = [
-					conversation.contact.name,
-					conversation.subject,
-					conversation.queue,
-					conversation.contact.phoneNumber,
-				]
-					.join(" ")
-					.toLowerCase();
-
-				return target.includes(query.toLowerCase());
-			}),
-		[localConversations, query],
+			localConversations.find(
+				(conversation) => conversation.id === selectedId,
+			) ??
+			localConversations[0] ??
+			null,
+		[localConversations, selectedId],
 	);
-
-	const selectedConversation =
-		localConversations.find((conversation) => conversation.id === selectedId) ??
-		filteredConversations[0] ??
-		null;
 
 	const refreshConversations = useCallback(
 		async (conversationIds?: readonly string[]) => {
@@ -429,324 +417,283 @@ export const InboxWorkspace = ({
 		[draft, isSending, refreshConversations, selectedTemplateId, templates],
 	);
 
-	return (
-		<div className="flex h-full w-full flex-col border-t">
-			<div className="flex items-center gap-6 border-b border-border bg-background py-3 px-6 text-sm text-muted-foreground w-full">
-				<div className="flex items-center gap-2">
-					<MessageSquareIcon className="size-4" />
-					<span className="font-medium text-foreground">
-						{localConversations.length}
-					</span>{" "}
-					Active Threads
-				</div>
-				<Separator orientation="vertical" className="h-4" />
-				<div className="flex items-center gap-2">
-					<Clock3Icon className="size-4" />
-					<span className="font-medium text-foreground">
-						{runtimeStatus.queueBacklog}
-					</span>{" "}
-					Queue Backlog
-				</div>
-				<Separator orientation="vertical" className="h-4" />
-				<div className="flex items-center gap-2">
-					<AlertTriangleIcon className="size-4" />
-					<span className="font-medium text-foreground">
-						{runtimeStatus.failedWebhookCount}
-					</span>{" "}
-					Webhook Failures
-				</div>
-				<Separator orientation="vertical" className="h-4" />
-				<div className="flex items-center gap-2">
-					<ActivityIcon className="size-4" />
-					<span className="font-medium text-foreground">
-						{runtimeStatus.providerLatencyMsP95} ms
-					</span>{" "}
-					Provider P95
-				</div>
+	// Stats bar rendered above the sidebar layout
+	const statsBar = (
+		<div className="flex items-center gap-6 border-b border-border bg-background py-3 px-6 text-sm text-muted-foreground w-full shrink-0">
+			<div className="flex items-center gap-2">
+				<MessageSquareIcon className="size-4" />
+				<span className="font-medium text-foreground">
+					{localConversations.length}
+				</span>{" "}
+				Active Threads
 			</div>
+			<Separator orientation="vertical" className="h-4" />
+			<div className="flex items-center gap-2">
+				<Clock3Icon className="size-4" />
+				<span className="font-medium text-foreground">
+					{runtimeStatus.queueBacklog}
+				</span>{" "}
+				Queue Backlog
+			</div>
+			<Separator orientation="vertical" className="h-4" />
+			<div className="flex items-center gap-2">
+				<AlertTriangleIcon className="size-4" />
+				<span className="font-medium text-foreground">
+					{runtimeStatus.failedWebhookCount}
+				</span>{" "}
+				Webhook Failures
+			</div>
+			<Separator orientation="vertical" className="h-4" />
+			<div className="flex items-center gap-2">
+				<ActivityIcon className="size-4" />
+				<span className="font-medium text-foreground">
+					{runtimeStatus.providerLatencyMsP95} ms
+				</span>{" "}
+				Provider P95
+			</div>
+			{isRefreshingConversation ? (
+				<span className="ml-auto text-xs text-muted-foreground">
+					Refreshing…
+				</span>
+			) : null}
+		</div>
+	);
 
-			<div className="flex flex-1 overflow-hidden w-full">
-				<div className="flex w-[360px] flex-col border-r border-border bg-background">
-					<div className="flex-none space-y-3 p-4">
-						<div className="flex items-center justify-between gap-2">
-							<div className="font-semibold tracking-tight text-foreground">
-								Queue
-							</div>
-							{isRefreshingConversation ? (
-								<span className="text-xs text-muted-foreground">
-									Refreshing…
-								</span>
-							) : null}
-						</div>
-						<Input
-							onChange={(event) => setQuery(event.target.value)}
-							placeholder="Search contact, phone, queue"
-							value={query}
-							className="bg-muted/50"
-						/>
-					</div>
-					<Separator />
-					<div className="flex-1 overflow-hidden">
-						<ScrollArea className="h-full px-2">
-							<div className="flex flex-col pb-2 pt-2">
-								{filteredConversations.length === 0 ? (
-									<div className="p-6 text-center text-sm text-muted-foreground">
-										No conversations match your filters yet.
-									</div>
-								) : null}
-								{filteredConversations.map((conversation) => (
-									<button
-										className={`group flex w-full flex-col border-b border-border py-4 px-2 text-left transition-colors ${selectedConversation?.id === conversation.id ? "bg-slate-50/50 dark:bg-sidebar-accent" : "hover:bg-slate-50/50 dark:hover:bg-sidebar-accent"}`}
-										key={conversation.id}
-										onClick={() => setSelectedId(conversation.id)}
-										type="button"
-									>
-										<div className="flex w-full items-start justify-between gap-3">
-											<div className="min-w-0 flex-1 space-y-1">
-												<div className="truncate font-medium text-foreground">
-													{conversation.contact.name}
+	return (
+		<div className="flex h-full w-full flex-col">
+			{statsBar}
+			<div className="flex flex-1 min-h-0 overflow-hidden">
+				<InboxSidebar
+					conversations={localConversations}
+					selectedId={selectedId}
+					onSelect={setSelectedId}
+					unreadOnly={unreadOnly}
+					onUnreadToggle={setUnreadOnly}
+				>
+					{/* Conversation detail + contact drawer */}
+					{selectedConversation ? (
+						<div className="flex flex-1 overflow-hidden min-w-0">
+							{/* Message thread */}
+							<div className="flex flex-1 flex-col border-r border-border bg-background min-w-0">
+								<div className="flex-none p-4">
+									<div className="flex flex-row items-start justify-between gap-4">
+										<div className="space-y-2">
+											<div className="flex flex-wrap items-center gap-2">
+												<div className="text-lg font-semibold tracking-tight">
+													{selectedConversation.contact.name}
 												</div>
-												<div className="truncate text-sm text-muted-foreground">
-													{conversation.subject}
-												</div>
+												<ConversationStatusBadge
+													status={selectedConversation.status}
+												/>
+												<ServiceWindowBadge
+													state={selectedConversation.serviceWindowState}
+												/>
 											</div>
-											<div className="text-xs text-muted-foreground whitespace-nowrap">
-												{conversation.unreadCount > 0
-													? `${conversation.unreadCount} new`
-													: "quiet"}
-											</div>
-										</div>
-										<div className="mt-3 flex w-full flex-wrap items-center gap-2">
-											<ConversationStatusBadge status={conversation.status} />
-											<ServiceWindowBadge
-												state={conversation.serviceWindowState}
-											/>
-											<span className="text-xs text-muted-foreground">
-												{conversation.queue}
-											</span>
-										</div>
-									</button>
-								))}
-							</div>
-						</ScrollArea>
-					</div>
-				</div>
-
-				{selectedConversation ? (
-					<div className="flex flex-1 flex-col border-r border-border bg-background min-w-0">
-						<div className="flex-none p-4">
-							<div className="flex flex-row items-start justify-between gap-4">
-								<div className="space-y-2">
-									<div className="flex flex-wrap items-center gap-2">
-										<div className="text-lg font-semibold tracking-tight">
-											{selectedConversation.contact.name}
-										</div>
-										<ConversationStatusBadge
-											status={selectedConversation.status}
-										/>
-										<ServiceWindowBadge
-											state={selectedConversation.serviceWindowState}
-										/>
-									</div>
-									<p className="text-sm text-muted-foreground">
-										{selectedConversation.subject} ·{" "}
-										{selectedConversation.contact.phoneNumber}
-									</p>
-								</div>
-								<div className="flex flex-wrap gap-2">
-									{selectedConversation.quickActions.map((action) => (
-										<Button key={action.id} size="sm" variant="outline">
-											{action.label}
-										</Button>
-									))}
-								</div>
-							</div>
-						</div>
-						<Separator />
-						<div className="flex-1 overflow-hidden">
-							<ScrollArea className="h-full">
-								<div className="space-y-4 p-4">
-									{selectedConversation.messages.map((message) => (
-										<div
-											className={`flex ${
-												message.direction === "outbound"
-													? "justify-end"
-													: "justify-start"
-											}`}
-											key={message.id}
-										>
-											<div
-												className={`max-w-[80%] space-y-2 rounded-2xl border px-4 py-3 shadow-sm ${message.direction === "outbound" ? "bg-primary/5 border-primary/20" : "bg-card"}`}
-											>
-												<div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-													<span>{message.authorLabel}</span>
-													<span>
-														{new Date(message.createdAt).toLocaleString()}
-													</span>
-													<DeliveryStatusBadge
-														status={message.deliveryStatus}
-													/>
-												</div>
-												<div className="whitespace-pre-wrap text-sm leading-6">
-													{message.body}
-												</div>
-											</div>
-										</div>
-									))}
-								</div>
-							</ScrollArea>
-						</div>
-						<Separator />
-						<div className="flex-none space-y-4 p-4 bg-muted/10">
-							{(selectedConversation.draftError ?? sendError) ? (
-								<div className="rounded-lg border border-destructive/40 bg-destructive/5 px-3 py-2 text-sm text-destructive">
-									{selectedConversation.draftError ?? sendError}
-								</div>
-							) : null}
-							<div className="grid gap-3 md:grid-cols-[1fr_220px]">
-								<Textarea
-									disabled={isSending}
-									onChange={(event) => setDraft(event.target.value)}
-									placeholder="Compose operator reply, note, or template seed..."
-									value={draft}
-									className="resize-none"
-								/>
-								<div className="space-y-3">
-									<Select
-										disabled={isSending}
-										onValueChange={setSelectedTemplateId}
-										value={selectedTemplateId}
-									>
-										<SelectTrigger className="w-full bg-background">
-											<SelectValue placeholder="No template" />
-										</SelectTrigger>
-										<SelectContent>
-											<SelectItem value={NO_TEMPLATE_VALUE}>
-												No template
-											</SelectItem>
-											{templates.map((template) => (
-												<SelectItem key={template.id} value={template.id}>
-													{template.name} · {template.locale}
-												</SelectItem>
-											))}
-										</SelectContent>
-									</Select>
-									<div className="grid grid-cols-2 gap-2">
-										<Button
-											className="gap-2"
-											disabled={isSending}
-											onClick={() => void sendDraft("freeform")}
-											type="button"
-											variant="outline"
-										>
-											<SendIcon className="size-4" />
-											{isSending ? "Sending…" : "Freeform"}
-										</Button>
-										<Button
-											className="gap-2"
-											disabled={
-												isSending || selectedTemplateId === NO_TEMPLATE_VALUE
-											}
-											onClick={() => void sendDraft("template")}
-											type="button"
-										>
-											<ShieldCheckIcon className="size-4" />
-											{isSending ? "Sending…" : "Template"}
-										</Button>
-									</div>
-								</div>
-							</div>
-						</div>
-					</div>
-				) : (
-					<div className="flex flex-1 items-center justify-center border-r border-border bg-background flex-col min-w-0">
-						<div className="text-sm text-muted-foreground">
-							Select a conversation
-						</div>
-					</div>
-				)}
-
-				{selectedConversation ? (
-					<div className="flex w-[320px] flex-col bg-background">
-						<div className="flex-none p-4">
-							<div className="font-semibold tracking-tight">Contact Drawer</div>
-						</div>
-						<Separator />
-						<div className="flex-1 overflow-hidden">
-							<ScrollArea className="h-full">
-								<div className="space-y-6 p-4">
-									<section className="space-y-2">
-										<div className="text-sm font-medium">Profile</div>
-										<div className="text-sm text-muted-foreground">
-											{selectedConversation.contact.name}
-										</div>
-										<div className="text-sm text-muted-foreground">
-											{selectedConversation.contact.phoneNumber}
-										</div>
-										<div className="text-sm text-muted-foreground">
-											{selectedConversation.contact.email ?? "No email"}
-										</div>
-										<div className="text-sm text-muted-foreground">
-											Subscriber status:{" "}
-											{selectedConversation.contact.subscriberStatus}
-										</div>
-									</section>
-									<Separator />
-									<section className="grid grid-cols-2 gap-3">
-										<div className="rounded-lg border p-3">
-											<div className="text-xs text-muted-foreground">
-												Orders
-											</div>
-											<div className="text-xl font-semibold">
-												{selectedConversation.contact.totalOrders}
-											</div>
-										</div>
-										<div className="rounded-lg border p-3">
-											<div className="text-xs text-muted-foreground">LTV</div>
-											<div className="text-xl font-semibold">
-												{formatCurrency(
-													selectedConversation.contact.lifetimeValue,
-												)}
-											</div>
-										</div>
-									</section>
-									<Separator />
-									<section className="space-y-2">
-										<div className="flex items-center gap-2 text-sm font-medium">
-											<ContactRoundIcon className="size-4" />
-											Tags
+											<p className="text-sm text-muted-foreground">
+												{selectedConversation.subject} ·{" "}
+												{selectedConversation.contact.phoneNumber}
+											</p>
 										</div>
 										<div className="flex flex-wrap gap-2">
-											{selectedConversation.tags.map((tag) => (
-												<span
-													className="rounded-full border px-2 py-1 text-xs text-muted-foreground"
-													key={tag.id}
-												>
-													{tag.label}
-												</span>
+											{selectedConversation.quickActions.map((action) => (
+												<Button key={action.id} size="sm" variant="outline">
+													{action.label}
+												</Button>
 											))}
 										</div>
-									</section>
-									<Separator />
-									<section className="space-y-3">
-										<div className="text-sm font-medium">Notes</div>
-										{selectedConversation.notes.map((note) => (
-											<div className="rounded-xl border p-3" key={note.id}>
-												<div className="text-xs text-muted-foreground">
-													{note.authorName} ·{" "}
-													{new Date(note.createdAt).toLocaleString()}
-												</div>
-												<div className="mt-2 text-sm leading-6">
-													{note.body}
-												</div>
-											</div>
-										))}
-									</section>
+									</div>
 								</div>
-							</ScrollArea>
+								<Separator />
+								<div className="flex-1 overflow-hidden">
+									<ScrollArea className="h-full">
+										<div className="space-y-4 p-4">
+											{selectedConversation.messages.map((message) => (
+												<div
+													className={`flex ${
+														message.direction === "outbound"
+															? "justify-end"
+															: "justify-start"
+													}`}
+													key={message.id}
+												>
+													<div
+														className={`max-w-[80%] space-y-2 rounded-2xl border px-4 py-3 shadow-sm ${message.direction === "outbound" ? "bg-primary/5 border-primary/20" : "bg-card"}`}
+													>
+														<div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+															<span>{message.authorLabel}</span>
+															<span>
+																{new Date(message.createdAt).toLocaleString()}
+															</span>
+															<DeliveryStatusBadge
+																status={message.deliveryStatus}
+															/>
+														</div>
+														<div className="whitespace-pre-wrap text-sm leading-6">
+															{message.body}
+														</div>
+													</div>
+												</div>
+											))}
+										</div>
+									</ScrollArea>
+								</div>
+								<Separator />
+								<div className="flex-none space-y-4 p-4 bg-muted/10">
+									{(selectedConversation.draftError ?? sendError) ? (
+										<div className="rounded-lg border border-destructive/40 bg-destructive/5 px-3 py-2 text-sm text-destructive">
+											{selectedConversation.draftError ?? sendError}
+										</div>
+									) : null}
+									<div className="grid gap-3 md:grid-cols-[1fr_220px]">
+										<Textarea
+											disabled={isSending}
+											onChange={(event) => setDraft(event.target.value)}
+											placeholder="Compose operator reply, note, or template seed..."
+											value={draft}
+											className="resize-none"
+										/>
+										<div className="space-y-3">
+											<Select
+												disabled={isSending}
+												onValueChange={setSelectedTemplateId}
+												value={selectedTemplateId}
+											>
+												<SelectTrigger className="w-full bg-background">
+													<SelectValue placeholder="No template" />
+												</SelectTrigger>
+												<SelectContent>
+													<SelectItem value={NO_TEMPLATE_VALUE}>
+														No template
+													</SelectItem>
+													{templates.map((template) => (
+														<SelectItem key={template.id} value={template.id}>
+															{template.name} · {template.locale}
+														</SelectItem>
+													))}
+												</SelectContent>
+											</Select>
+											<div className="grid grid-cols-2 gap-2">
+												<Button
+													className="gap-2"
+													disabled={isSending}
+													onClick={() => void sendDraft("freeform")}
+													type="button"
+													variant="outline"
+												>
+													<SendIcon className="size-4" />
+													{isSending ? "Sending…" : "Freeform"}
+												</Button>
+												<Button
+													className="gap-2"
+													disabled={
+														isSending ||
+														selectedTemplateId === NO_TEMPLATE_VALUE
+													}
+													onClick={() => void sendDraft("template")}
+													type="button"
+												>
+													<ShieldCheckIcon className="size-4" />
+													{isSending ? "Sending…" : "Template"}
+												</Button>
+											</div>
+										</div>
+									</div>
+								</div>
+							</div>
+
+							{/* Contact drawer */}
+							<div className="flex w-[320px] flex-col bg-background">
+								<div className="flex-none p-4">
+									<div className="font-semibold tracking-tight">
+										Contact Drawer
+									</div>
+								</div>
+								<Separator />
+								<div className="flex-1 overflow-hidden">
+									<ScrollArea className="h-full">
+										<div className="space-y-6 p-4">
+											<section className="space-y-2">
+												<div className="text-sm font-medium">Profile</div>
+												<div className="text-sm text-muted-foreground">
+													{selectedConversation.contact.name}
+												</div>
+												<div className="text-sm text-muted-foreground">
+													{selectedConversation.contact.phoneNumber}
+												</div>
+												<div className="text-sm text-muted-foreground">
+													{selectedConversation.contact.email ?? "No email"}
+												</div>
+												<div className="text-sm text-muted-foreground">
+													Subscriber status:{" "}
+													{selectedConversation.contact.subscriberStatus}
+												</div>
+											</section>
+											<Separator />
+											<section className="grid grid-cols-2 gap-3">
+												<div className="rounded-lg border p-3">
+													<div className="text-xs text-muted-foreground">
+														Orders
+													</div>
+													<div className="text-xl font-semibold">
+														{selectedConversation.contact.totalOrders}
+													</div>
+												</div>
+												<div className="rounded-lg border p-3">
+													<div className="text-xs text-muted-foreground">
+														LTV
+													</div>
+													<div className="text-xl font-semibold">
+														{formatCurrency(
+															selectedConversation.contact.lifetimeValue,
+														)}
+													</div>
+												</div>
+											</section>
+											<Separator />
+											<section className="space-y-2">
+												<div className="flex items-center gap-2 text-sm font-medium">
+													<ContactRoundIcon className="size-4" />
+													Tags
+												</div>
+												<div className="flex flex-wrap gap-2">
+													{selectedConversation.tags.map((tag) => (
+														<span
+															className="rounded-full border px-2 py-1 text-xs text-muted-foreground"
+															key={tag.id}
+														>
+															{tag.label}
+														</span>
+													))}
+												</div>
+											</section>
+											<Separator />
+											<section className="space-y-3">
+												<div className="text-sm font-medium">Notes</div>
+												{selectedConversation.notes.map((note) => (
+													<div className="rounded-xl border p-3" key={note.id}>
+														<div className="text-xs text-muted-foreground">
+															{note.authorName} ·{" "}
+															{new Date(note.createdAt).toLocaleString()}
+														</div>
+														<div className="mt-2 text-sm leading-6">
+															{note.body}
+														</div>
+													</div>
+												))}
+											</section>
+										</div>
+									</ScrollArea>
+								</div>
+							</div>
 						</div>
-					</div>
-				) : null}
+					) : (
+						<div className="flex flex-1 items-center justify-center bg-background flex-col min-w-0">
+							<div className="text-sm text-muted-foreground">
+								Select a conversation
+							</div>
+						</div>
+					)}
+				</InboxSidebar>
 			</div>
 		</div>
 	);
