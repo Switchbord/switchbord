@@ -30,6 +30,9 @@ import {
 	MessageSquareIcon,
 	SendIcon,
 	ShieldCheckIcon,
+	CheckIcon,
+	PencilIcon,
+	XIcon,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { InboxSidebar } from "./inbox-sidebar";
@@ -415,10 +418,57 @@ export const InboxWorkspace = ({
 				setIsRefreshingConversation(false);
 			}
 		},
-		[draft, isSending, refreshConversations, selectedTemplateId, templates],
-	);
+	[draft, isSending, refreshConversations, selectedTemplateId, templates],
+);
 
-	// Stats bar rendered above the sidebar layout
+const approveDraft = useCallback(
+	async (messageId: string) => {
+		if (!selectedConversationId) return;
+		try {
+			const res = await fetch(
+				`/api/inbox/conversations/${selectedConversationId}/messages/${messageId}`,
+				{ method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "approve" }) },
+			);
+			if (!res.ok) throw new Error("Approve failed");
+			setIsRefreshingConversation(true);
+			await refreshConversations();
+		} catch (err) {
+			console.error("Draft approve error:", err);
+		} finally {
+			setIsRefreshingConversation(false);
+		}
+	},
+	[selectedConversationId, refreshConversations],
+);
+
+const dismissDraft = useCallback(
+	async (messageId: string) => {
+		if (!selectedConversationId) return;
+		try {
+			const res = await fetch(
+				`/api/inbox/conversations/${selectedConversationId}/messages/${messageId}`,
+				{ method: "DELETE" },
+			);
+			if (!res.ok) throw new Error("Dismiss failed");
+			setIsRefreshingConversation(true);
+			await refreshConversations();
+		} catch (err) {
+			console.error("Draft dismiss error:", err);
+		} finally {
+			setIsRefreshingConversation(false);
+		}
+	},
+	[selectedConversationId, refreshConversations],
+);
+
+const editDraft = useCallback(
+	(body: string) => {
+		setDraft(body);
+	},
+	[],
+);
+
+// Stats bar rendered above the sidebar layout
 	const statsBar = (
 		<div className="flex items-center gap-6 border-b border-border bg-background py-3 px-6 text-sm text-muted-foreground w-full shrink-0">
 			<div className="flex items-center gap-2">
@@ -508,33 +558,71 @@ export const InboxWorkspace = ({
 								<div className="flex-1 overflow-hidden">
 									<ScrollArea className="h-full">
 										<div className="space-y-4 p-4">
-											{selectedConversation.messages.map((message) => (
-												<div
-													className={`flex ${
-														message.direction === "outbound"
-															? "justify-end"
-															: "justify-start"
-													}`}
-													key={message.id}
-												>
-													<div
-														className={`max-w-[80%] space-y-2 rounded-2xl border px-4 py-3 shadow-sm ${message.direction === "outbound" ? "bg-primary/5 border-primary/20" : "bg-card"}`}
-													>
-														<div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-															<span>{message.authorLabel}</span>
-															<span>
-																{new Date(message.createdAt).toLocaleString()}
-															</span>
-															<DeliveryStatusBadge
-																status={message.deliveryStatus}
-															/>
-														</div>
-														<div className="whitespace-pre-wrap text-sm leading-6">
-															{message.body}
-														</div>
-													</div>
-												</div>
-											))}
+				{selectedConversation.messages.map((message) => {
+					const isDraft = message.deliveryStatus === "draft";
+					return (
+						<div
+							className={`flex ${
+								message.direction === "outbound"
+									? "justify-end"
+									: "justify-start"
+							}`}
+							key={message.id}
+						>
+							<div
+								className={`max-w-[80%] space-y-2 rounded-2xl border px-4 py-3 shadow-sm ${
+									isDraft
+										? "border-dashed border-amber-400/60 bg-amber-50/50"
+										: message.direction === "outbound"
+											? "bg-primary/5 border-primary/20"
+											: "bg-card"
+								}`}
+							>
+								<div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+									<span>{message.authorLabel}</span>
+									<span>
+										{new Date(message.createdAt).toLocaleString()}
+									</span>
+									{isDraft ? (
+										<span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 font-medium text-amber-700">
+											<PencilIcon className="size-3" />
+											Draft
+										</span>
+									) : (
+										<DeliveryStatusBadge
+											status={message.deliveryStatus}
+										/>
+									)}
+								</div>
+								<div className="whitespace-pre-wrap text-sm leading-6">
+									{message.body}
+								</div>
+								{isDraft ? (
+									<div className="flex items-center gap-2 border-t border-amber-200 pt-2">
+										<Button
+											size="sm"
+											variant="default"
+											className="gap-1"
+											onClick={() => void approveDraft(message.id)}
+										>
+											<CheckIcon className="size-3" />
+											Approve
+										</Button>
+										<Button
+											size="sm"
+											variant="outline"
+											className="gap-1"
+											onClick={() => void dismissDraft(message.id)}
+										>
+											<XIcon className="size-3" />
+											Dismiss
+										</Button>
+									</div>
+								) : null}
+							</div>
+						</div>
+					);
+				})}
 										</div>
 									</ScrollArea>
 								</div>
