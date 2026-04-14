@@ -37,8 +37,8 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Sync OpenAPI JSON
-        run: pnpm --filter docs openapi:sync
+      - name: Generate OpenAPI JSON
+        run: node scripts/generate-openapi.mjs
 
       - name: Validate docs
         run: pnpm docs:build

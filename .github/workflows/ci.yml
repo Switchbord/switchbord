@@ -46,6 +46,14 @@ jobs:
       - name: Docs hygiene
         run: pnpm --filter docs docs:hygiene
 
+      - name: OpenAPI spec drift check
+        run: |
+          node scripts/generate-openapi.mjs
+          if ! git diff --exit-code apps/docs/api-reference/openapi.json; then
+            echo "ERROR: openapi.json is stale. Run 'node scripts/generate-openapi.mjs' and commit the result."
+            exit 1
+          fi
+
       - name: Docs build
         run: pnpm docs:build
 
