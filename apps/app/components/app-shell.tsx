@@ -8,8 +8,10 @@ import { Badge } from "@repo/design-system/components/ui/badge";
 import {
 	Breadcrumb,
 	BreadcrumbItem,
+	BreadcrumbLink,
 	BreadcrumbList,
 	BreadcrumbPage,
+	BreadcrumbSeparator,
 } from "@repo/design-system/components/ui/breadcrumb";
 import { Separator } from "@repo/design-system/components/ui/separator";
 import {
@@ -40,9 +42,19 @@ const formatWebhookModeLabel = (_mode: RuntimeStatus["webhookMode"]) =>
 const formatBuildLabel = (buildVersion: string) =>
 	buildVersion.length > 12 ? buildVersion.slice(0, 12) : buildVersion;
 
+/**
+ * Multi-level breadcrumb: [{ label: "Settings", href?: "/settings" }, { label: "Provider" }]
+ * For single-level (most pages), just pass [{ label: "Inbox" }] which renders the same as before.
+ */
+type BreadcrumbCrumb = {
+	label: string;
+	href?: Route;
+};
+
 export const AppShell = async ({
 	title,
 	description,
+	breadcrumbs,
 	actions,
 	children,
 	runtimeStatus,
@@ -51,6 +63,7 @@ export const AppShell = async ({
 }: {
 	title: string;
 	description: string;
+	breadcrumbs?: BreadcrumbCrumb[];
 	actions?: ReactNode;
 	children: ReactNode;
 	runtimeStatus?: RuntimeStatus;
@@ -83,6 +96,9 @@ export const AppShell = async ({
 		resolvedRuntimeStatus.environment,
 	);
 
+	// Build breadcrumb items — either from explicit prop or fallback to title
+	const crumbItems: BreadcrumbCrumb[] = breadcrumbs ?? [{ label: title }];
+
 	return (
 		<SidebarProvider defaultOpen>
 			<OperatorSidebar
@@ -97,9 +113,24 @@ export const AppShell = async ({
 					<div className="flex min-w-0 flex-1 items-center gap-2">
 						<Breadcrumb>
 							<BreadcrumbList>
-								<BreadcrumbItem>
-									<BreadcrumbPage>{title}</BreadcrumbPage>
-								</BreadcrumbItem>
+								{crumbItems.map((crumb, i) => (
+									<span key={crumb.label} className="contents">
+										{i > 0 && (
+											<BreadcrumbSeparator className="hidden md:block" />
+										)}
+										<BreadcrumbItem
+											className={i > 0 ? "hidden md:block" : undefined}
+										>
+											{crumb.href ? (
+												<BreadcrumbLink href={crumb.href}>
+													{crumb.label}
+												</BreadcrumbLink>
+											) : (
+												<BreadcrumbPage>{crumb.label}</BreadcrumbPage>
+											)}
+										</BreadcrumbItem>
+									</span>
+								))}
 							</BreadcrumbList>
 						</Breadcrumb>
 						<Badge className="hidden md:inline-flex" variant="outline">
