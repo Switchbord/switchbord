@@ -1,277 +1,583 @@
 "use client";
 
 import { Badge } from "@repo/design-system/components/ui/badge";
-import { Button } from "@repo/design-system/components/ui/button";
 import {
-	Field,
-	FieldContent,
-	FieldDescription,
-	FieldGroup,
-	FieldLabel,
-	FieldTitle,
-} from "@repo/design-system/components/ui/field";
-import { Input } from "@repo/design-system/components/ui/input";
-import { Switch } from "@repo/design-system/components/ui/switch";
-import type { SettingsOverview } from "@repo/domain";
-import { useRouter } from "next/navigation";
-import { type FormEvent, useState, useTransition } from "react";
-import { ProviderSecretsPanel } from "./provider-secrets-panel";
+	CheckCircle2Icon,
+	CircleIcon,
+	Loader2Icon,
+	ShieldAlertIcon,
+	StarIcon,
+	TriangleAlertIcon,
+} from "lucide-react";
+import type { SettingsOverview, WorkspaceSecretKind } from "@repo/domain";
+import { useCallback, useState, useTransition } from "react";
+import { ConfigField } from "./config-field";
+import { ConfigToggle } from "./config-toggle";
 import { useSettingsOverview } from "./settings-context";
 
-type SaveState = {
-	readonly kind: "idle" | "saving" | "saved" | "error";
-	readonly message?: string;
+// ── Placeholder detection ──────────────────────────────────────────────────
+
+const PLACEHOLDER_IDS = new Set([
+	"12345",
+	"123456123",
+	"default-phone",
+	"pnid-live-1",
+	"waba-default",
+	"waba-1",
+	"waba-test-live",
+	"0",
+	"",
+]);
+
+const isPlaceholder = (value: string | undefined | null): boolean => {
+	if (!value) return true;
+	return PLACEHOLDER_IDS.has(value);
 };
 
-const saveMessageClassName = (status: SaveState) =>
-	status.kind === "error"
-		? "text-sm text-destructive"
-		: "text-sm text-muted-foreground";
+// ── Masking helpers ─────────────────────────────────────────────────────────
 
-const SaveStatus = ({ status }: { status: SaveState }) => {
-	if (status.kind === "idle") {
-		return null;
+const maskId = (value: string): string => {
+	if (!value || value.length < 9)
+		return "\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022";
+	const first4 = value.slice(0, 4);
+	const last4 = value.slice(-4);
+	return `${first4}\u2022\u2022\u2022\u2022${last4}`;
+};
+
+const maskSecret = (value: string): string => {
+	if (!value || value.length < 5)
+		return "\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022";
+	const first4 = value.slice(0, 4);
+	return `${first4}\u2022\u2022\u2022\u2022`;
+};
+
+const maskSecretWithLast4 = (last4: string | undefined): string => {
+	if (!last4) return "\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022";
+	return `\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022${last4}`;
+};
+
+// ── Secret field definitions ────────────────────────────────────────────────
+
+const SECRET_DEFINITIONS: ReadonlyArray<{
+	readonly id: WorkspaceSecretKind;
+	readonly label: string;
+	readonly description: string;
+	readonly placeholder: string;
+	readonly canGenerate: boolean;
+}> = [
+	{
+		id: "meta-access-token",
+		label: "Meta Access Token",
+		description:
+			"System User token from Meta App Dashboard. Used by the worker to dispatch outbound messages.",
+		placeholder: "EAAG...",
+		canGenerate: false,
+	},
+	{
+		id: "meta-verify-token",
+		label: "Meta Verify Token",
+		description:
+			"Your custom verify token for webhook URL validation. Set this in Meta App Dashboard \u2192 Webhooks.",
+		placeholder: "Create or paste verify token",
+		canGenerate: true,
+	},
+	{
+		id: "webhook-signing-secret",
+		label: "Webhook Signing Secret",
+		description:
+			"App Secret from Meta App Dashboard \u003E Settings \u003E Basic. Used to validate inbound webhook signatures.",
+		placeholder: "Paste Meta App Secret",
+		canGenerate: false,
+	},
+] as const;
+
+// ── Quality rating display ─────────────────────────────────────────────────
+
+const qualityStars = (rating: string | undefined): string => {
+	if (!rating) return "";
+	const normalized = rating.toLowerCase();
+	let stars = 3;
+	if (normalized.includes("green")) stars = 4;
+	else if (normalized.includes("yellow")) stars = 2;
+	else if (normalized.includes("red")) stars = 1;
+	return `${"\u2605".repeat(stars)}${"\u2606".repeat(5 - stars)}`;
+};
+
+const qualityColor = (rating: string | undefined): string => {
+	if (!rating) return "text-muted-foreground";
+	const normalized = rating.toLowerCase();
+	if (normalized.includes("green")) return "text-emerald-600";
+	if (normalized.includes("yellow")) return "text-amber-600";
+	if (normalized.includes("red")) return "text-red-600";
+	return "text-muted-foreground";
+};
+
+// ── Friendly error messages ────────────────────────────────────────────────
+
+const friendlyErrorMessage = (errorCode: string): string => {
+	switch (errorCode) {
+		case "workspace_secret_store_unavailable":
+		case "supabase_db_url_missing":
+			return "Secret storage unavailable — configure SUPABASE_DB_URL and retry.";
+		case "unauthenticated":
+			return "Session expired. Sign in again.";
+		case "forbidden":
+			return "You don't have permission to manage secrets for this workspace.";
+		default:
+			return `Unable to save (${errorCode}). Retry or check the Runtime status panel.`;
 	}
-	return <p className={saveMessageClassName(status)}>{status.message}</p>;
 };
+
+// ── Main component ─────────────────────────────────────────────────────────
 
 export const SettingsChannelSection = () => {
 	const { overview, setOverview } = useSettingsOverview();
-	const router = useRouter();
-	const [channelForm, setChannelForm] = useState({
-		displayName: overview.channel.displayName,
-		isActive: overview.channel.isActive,
-		phoneNumberId: overview.channel.phoneNumberId,
-		wabaId: overview.channel.wabaId,
-		phoneNumberE164: overview.channel.phoneNumberE164,
-	});
-	const [saveStatus, setSaveStatus] = useState<SaveState>({ kind: "idle" });
 	const [, startTransition] = useTransition();
 
-	const applyOverview = (nextOverview: SettingsOverview) => {
-		setOverview(nextOverview);
-		setChannelForm({
-			displayName: nextOverview.channel.displayName,
-			isActive: nextOverview.channel.isActive,
-			phoneNumberId: nextOverview.channel.phoneNumberId,
-			wabaId: nextOverview.channel.wabaId,
-			phoneNumberE164: nextOverview.channel.phoneNumberE164,
-		});
-	};
+	// ── Channel field state ───────────────────────────────────────────────
 
-	const handleChannelSubmit = (event: FormEvent<HTMLFormElement>) => {
-		event.preventDefault();
-		setSaveStatus({ kind: "saving", message: "Saving…" });
+	const applyOverview = useCallback(
+		(nextOverview: SettingsOverview) => {
+			setOverview(nextOverview);
+		},
+		[setOverview],
+	);
 
-		startTransition(() => {
-			void fetch("/api/settings/channel", {
-				method: "POST",
-				headers: { "Content-Type": "application/json" },
-				body: JSON.stringify(channelForm),
+	// ── Channel field save handler ───────────────────────────────────────
+
+	const saveChannelField = useCallback(
+		(field: string, value: string | boolean) =>
+			new Promise<SettingsOverview>((resolve, reject) => {
+				startTransition(() => {
+					void fetch("/api/settings/channel-field", {
+						method: "POST",
+						headers: { "Content-Type": "application/json" },
+						body: JSON.stringify({ field, value }),
+					})
+						.then(async (response) => {
+							const body = (await response.json()) as {
+								error?: string;
+								overview?: SettingsOverview;
+							};
+							if (!response.ok || !body.overview) {
+								throw new Error(body.error ?? "save_failed");
+							}
+							applyOverview(body.overview);
+							resolve(body.overview);
+						})
+						.catch(reject);
+				});
+			}),
+		[applyOverview, startTransition],
+	);
+
+	// ── Secret save handler ──────────────────────────────────────────────
+
+	const saveSecret = useCallback(
+		(kind: WorkspaceSecretKind, value: string) =>
+			new Promise<SettingsOverview>((resolve, reject) => {
+				startTransition(() => {
+					void fetch("/api/settings/secrets", {
+						method: "POST",
+						headers: { "Content-Type": "application/json" },
+						body: JSON.stringify({ secrets: [{ kind, value }] }),
+					})
+						.then(async (response) => {
+							const body = (await response.json()) as {
+								error?: string;
+								overview?: SettingsOverview;
+							};
+							if (!response.ok || !body.overview) {
+								throw new Error(body.error ?? "secret_update_failed");
+							}
+							applyOverview(body.overview);
+							resolve(body.overview);
+						})
+						.catch(reject);
+				});
+			}),
+		[applyOverview, startTransition],
+	);
+
+	// ── Generate verify token handler ────────────────────────────────────
+
+	const generateVerifyToken = useCallback(() => {
+		void fetch("/api/settings/secrets/generate", { method: "POST" })
+			.then(async (response) => {
+				const body = (await response.json()) as { token?: string };
+				if (!response.ok || !body.token) {
+					throw new Error("token_generation_failed");
+				}
+				// Auto-save the generated token
+				return saveSecret("meta-verify-token", body.token as string);
 			})
+			.catch(() => {
+				// Swallow — ConfigField will handle its own error state
+			});
+	}, [saveSecret]);
+
+	// ── Validate credentials handler ─────────────────────────────────────
+
+	const [validationState, setValidationState] = useState<{
+		kind: "idle" | "saving" | "saved" | "error";
+		message?: string;
+	}>({ kind: "idle" });
+
+	const handleValidate = useCallback(() => {
+		setValidationState({ kind: "saving", message: "Validating\u2026" });
+		startTransition(() => {
+			void fetch("/api/settings/secrets/validate", { method: "POST" })
 				.then(async (response) => {
 					const body = (await response.json()) as {
 						error?: string;
 						overview?: SettingsOverview;
 					};
 					if (!response.ok || !body.overview) {
-						throw new Error(body.error ?? "save_failed");
+						throw new Error(body.error ?? "secret_validation_failed");
 					}
 					applyOverview(body.overview);
-					setSaveStatus({
+					setValidationState({
 						kind: "saved",
-						message: "Channel settings updated.",
+						message:
+							"Validation complete \u2014 see credential badges for updated status.",
 					});
 				})
 				.catch((error) => {
 					const errorCode =
-						error instanceof Error ? error.message : "Something went wrong.";
-					setSaveStatus({
+						error instanceof Error ? error.message : "secret_validation_failed";
+					setValidationState({
 						kind: "error",
-						message: errorCode,
+						message: `Validation failed (${errorCode}). Review credentials and retry.`,
 					});
 				});
 		});
-	};
+	}, [applyOverview, startTransition]);
+
+	// ── Resolve credential statuses ──────────────────────────────────────
+
+	const getCredential = useCallback(
+		(kind: WorkspaceSecretKind) => {
+			return overview.developer.credentials.find(
+				(c) => c.id === kind && c.managedBy === "workspace",
+			);
+		},
+		[overview.developer.credentials],
+	);
+
+	const webhookEndpoint = overview.developer.endpoints.find(
+		(endpoint) => endpoint.id === "meta-webhook",
+	);
+
+	// ── Computed masking for channel fields ───────────────────────────────
+
+	const channel = overview.channel;
+	const phoneNumberIdIsReal = !isPlaceholder(channel.phoneNumberId);
+	const wabaIdIsReal = !isPlaceholder(channel.wabaId);
+
+	// ── Render ───────────────────────────────────────────────────────────
 
 	return (
-		<>
-			<section className="flex flex-col py-8 first:pt-4 border-b border-border last:border-0 w-full mb-6">
-				<div className="mb-6 space-y-1">
+		<div className="flex flex-col gap-8 w-full">
+			{/* Page header */}
+			<div className="space-y-1">
+				<h1 className="text-xl font-semibold tracking-tight">
+					Channel configuration
+				</h1>
+				<p className="text-sm text-muted-foreground">
+					Connect your WhatsApp Business API channel.
+				</p>
+			</div>
+
+			{/* ── Channel identity section ──────────────────────────────────────── */}
+			<section className="rounded-lg border p-6 space-y-8">
+				<h2 className="text-xl font-semibold tracking-tight">
+					Channel identity
+				</h2>
+
+				<ConfigField
+					id="channel-display-name"
+					label="Display name"
+					description="How this channel appears in the operator app."
+					value={channel.displayName}
+					placeholder="My Business WhatsApp"
+					onSave={(v) => saveChannelField("displayName", v)}
+				/>
+
+				<ConfigField
+					id="channel-phone-number-id"
+					label="Phone Number ID"
+					description="15-digit numeric ID from Meta Business Suite \u2192 WhatsApp Accounts \u2192 Phone Numbers."
+					value={phoneNumberIdIsReal ? channel.phoneNumberId : ""}
+					maskedValue={
+						phoneNumberIdIsReal ? maskId(channel.phoneNumberId) : undefined
+					}
+					isSecret={phoneNumberIdIsReal}
+					isConfigured={phoneNumberIdIsReal}
+					placeholder="1035860172949802"
+					onSave={(v) => saveChannelField("phoneNumberId", v)}
+				/>
+
+				<ConfigField
+					id="channel-waba-id"
+					label="WABA ID"
+					description="WhatsApp Business Account ID from Meta Business Suite \u2192 Accounts \u2192 WhatsApp Accounts."
+					value={wabaIdIsReal ? channel.wabaId : ""}
+					maskedValue={wabaIdIsReal ? maskId(channel.wabaId) : undefined}
+					isSecret={wabaIdIsReal}
+					isConfigured={wabaIdIsReal}
+					placeholder="123456789012345"
+					onSave={(v) => saveChannelField("wabaId", v)}
+				/>
+
+				<ConfigField
+					id="channel-phone-e164"
+					label="Display phone"
+					description="The phone number customers see (E.164 format)."
+					value={
+						!isPlaceholder(channel.phoneNumberE164)
+							? channel.phoneNumberE164
+							: ""
+					}
+					placeholder="+1 555 123 4567"
+					onSave={(v) => saveChannelField("phoneNumberE164", v)}
+				/>
+
+				<ConfigToggle
+					id="channel-active"
+					label="Channel active"
+					description="Inactive channels are visible but not used for dispatch."
+					checked={channel.isActive}
+					onSave={async (v) => {
+						await saveChannelField("isActive", v);
+					}}
+				/>
+			</section>
+
+			{/* ── Provider credentials section ──────────────────────────────────── */}
+			<section className="rounded-lg border p-6 space-y-6">
+				<div className="space-y-3">
 					<h2 className="text-xl font-semibold tracking-tight">
-						Channel controls
+						Provider credentials
 					</h2>
-					<p className="text-sm text-muted-foreground">
-						Manage the active WhatsApp channel surfaced in the operator app.
-					</p>
-				</div>
-				<div className="space-y-6 flex flex-col">
-					<form className="flex flex-col gap-5" onSubmit={handleChannelSubmit}>
-						<div className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
-							<p className="font-semibold mb-1">⚠️ Before saving credentials</p>
-							<p>
-								Your System User must be assigned to this WhatsApp Business
-								Account in Meta Business Suite before validation will work:
-							</p>
-							<ol className="mt-2 list-decimal list-inside space-y-1">
-								<li>Business Settings → Accounts → WhatsApp Accounts</li>
-								<li>Select your WABA → Settings → Assigned system users</li>
-								<li>
-									Add your System User with <strong>Full control</strong>
-								</li>
-							</ol>
-							<p className="mt-2">
-								Without this step, validation fails with error 190 even with a
-								valid token.
-							</p>
-						</div>
-						<FieldGroup>
-							<Field>
-								<FieldLabel htmlFor="channel-display-name">
-									Display name
-								</FieldLabel>
-								<Input
-									id="channel-display-name"
-									onChange={(event) =>
-										setChannelForm((current) => ({
-											...current,
-											displayName: event.target.value,
-										}))
-									}
-									value={channelForm.displayName}
-								/>
-							</Field>
-							<Field>
-								<FieldLabel htmlFor="channel-phone-number-id">
-									Phone Number ID
-								</FieldLabel>
-								<Input
-									id="channel-phone-number-id"
-									onChange={(event) =>
-										setChannelForm((current) => ({
-											...current,
-											phoneNumberId: event.target.value,
-										}))
-									}
-									placeholder="1035860172949802"
-									value={channelForm.phoneNumberId}
-								/>
-								<FieldDescription>
-									15-digit numeric ID from: Meta Business Suite → Business
-									Settings → WhatsApp Accounts → [WABA] → Phone Numbers tab. NOT
-									the display number (+1...)
-								</FieldDescription>
-							</Field>
-							<Field>
-								<FieldLabel htmlFor="channel-waba-id">WABA ID</FieldLabel>
-								<Input
-									id="channel-waba-id"
-									onChange={(event) =>
-										setChannelForm((current) => ({
-											...current,
-											wabaId: event.target.value,
-										}))
-									}
-									placeholder="123456789012345"
-									value={channelForm.wabaId}
-								/>
-								<FieldDescription>
-									15-digit numeric Account ID from: Meta Business Suite →
-									Business Settings → Accounts → WhatsApp Accounts
-								</FieldDescription>
-							</Field>
-							<Field>
-								<FieldLabel htmlFor="channel-phone">Display phone</FieldLabel>
-								<Input
-									id="channel-phone"
-									onChange={(event) =>
-										setChannelForm((current) => ({
-											...current,
-											phoneNumberE164: event.target.value,
-										}))
-									}
-									placeholder="+393****4993"
-									value={channelForm.phoneNumberE164}
-								/>
-							</Field>
-							<Field>
-								<FieldLabel htmlFor="channel-provider">Provider</FieldLabel>
-								<Input
-									disabled
-									id="channel-provider"
-									value={overview.channel.provider}
-								/>
-							</Field>
-							<Field orientation="horizontal">
-								<Switch
-									checked={channelForm.isActive}
-									onCheckedChange={(checked) =>
-										setChannelForm((current) => ({
-											...current,
-											isActive: checked,
-										}))
-									}
-								/>
-								<FieldContent>
-									<FieldTitle>Channel active</FieldTitle>
-									<FieldDescription>
-										Inactive channels stay visible but should not be used for
-										dispatch.
-									</FieldDescription>
-								</FieldContent>
-							</Field>
-						</FieldGroup>
-						<div className="flex items-center justify-between gap-3">
-							<div className="flex flex-wrap items-center gap-2">
-								{overview.channel.qualityRating ? (
-									<Badge variant="secondary">
-										Quality {overview.channel.qualityRating}
-									</Badge>
-								) : null}
-								{overview.channel.throughputTier ? (
-									<Badge variant="outline">
-										Tier {overview.channel.throughputTier}
-									</Badge>
-								) : null}
+					<div className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200">
+						<div className="flex items-start gap-2">
+							<TriangleAlertIcon className="size-4 shrink-0 mt-0.5" />
+							<div className="space-y-1">
+								<p className="font-semibold">
+									Your System User must be assigned to this WABA
+								</p>
+								<p>
+									in Meta Business Suite before validation will work: Business
+									Settings \u2192 Accounts \u2192 WhatsApp Accounts \u2192
+									select your WABA \u2192 Settings \u2192 Assigned system users.
+									Add your System User with <strong>Full control</strong>.
+								</p>
 							</div>
-							<Button type="submit">Save channel mapping</Button>
 						</div>
-						<SaveStatus status={saveStatus} />
-					</form>
+					</div>
+				</div>
+
+				<div className="space-y-8">
+					{SECRET_DEFINITIONS.map((secret) => {
+						const existing = getCredential(secret.id);
+						const isConfigured = existing?.configured === true;
+						const maskedValue = existing?.maskedValue ?? undefined;
+
+						return (
+							<ConfigField
+								key={secret.id}
+								id={`secret-${secret.id}`}
+								label={secret.label}
+								description={secret.description}
+								value="" // secrets are never pre-populated
+								maskedValue={isConfigured ? maskedValue : undefined}
+								isSecret
+								isConfigured={isConfigured}
+								placeholder={secret.placeholder}
+								onSave={(v) => saveSecret(secret.id, v)}
+								successMessage={
+									existing?.lastValidatedAt
+										? `Saved \u00B7 Validated ${existing.lastValidatedAt}`
+										: undefined
+								}
+							/>
+						);
+					})}
 				</div>
 			</section>
 
-			{/* Provider readiness / onboarding checklist */}
-			<section className="flex flex-col py-8 first:pt-4 border-b border-border last:border-0 w-full mb-6">
-				<div className="mb-6 space-y-1">
-					<div className="flex flex-wrap items-center justify-between gap-3">
-						<div className="space-y-1">
-							<h2 className="text-xl font-semibold tracking-tight">
-								WhatsApp provider readiness
-							</h2>
-							<p className="text-sm text-muted-foreground">
-								Connection progress for the workspace-managed provider
-								credentials and webhook verification path.
-							</p>
+			{/* ── Connection status section ────────────────────────────────────── */}
+			<section className="rounded-lg border p-6 space-y-4">
+				<h2 className="text-xl font-semibold tracking-tight">
+					Connection status
+				</h2>
+
+				<div className="space-y-3">
+					{/* Connection indicator */}
+					<div className="flex items-center gap-2 text-sm">
+						<CircleIcon
+							className={`size-2.5 fill-current ${
+								phoneNumberIdIsReal && wabaIdIsReal
+									? "text-emerald-500"
+									: "text-muted-foreground"
+							}`}
+						/>
+						<span>
+							{phoneNumberIdIsReal && wabaIdIsReal
+								? "Connected to Meta Graph API"
+								: "Not connected \u2014 configure Phone Number ID and WABA ID"}
+						</span>
+						{phoneNumberIdIsReal && wabaIdIsReal && (
+							<Badge variant="secondary" className="ml-1">
+								Active
+							</Badge>
+						)}
+					</div>
+
+					{/* Webhook endpoint */}
+					{webhookEndpoint?.url && (
+						<div className="flex items-center gap-2 text-sm">
+							<span className="text-muted-foreground">Webhook endpoint:</span>
+							<code className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs">
+								{webhookEndpoint.url}
+							</code>
 						</div>
-						<Badge
-							variant={overview.onboarding.complete ? "secondary" : "outline"}
+					)}
+
+					{/* Quality rating */}
+					{channel.qualityRating && (
+						<div className="flex items-center gap-2 text-sm">
+							<span className="text-muted-foreground">
+								Phone number quality:
+							</span>
+							<span className={qualityColor(channel.qualityRating)}>
+								{qualityStars(channel.qualityRating)} {channel.qualityRating}
+							</span>
+						</div>
+					)}
+
+					{/* Throughput tier */}
+					{channel.throughputTier && (
+						<div className="flex items-center gap-2 text-sm">
+							<span className="text-muted-foreground">Throughput tier:</span>
+							<Badge variant="outline">{channel.throughputTier}</Badge>
+						</div>
+					)}
+
+					{/* Credential validation badges */}
+					<div className="pt-2 space-y-2">
+						<div className="flex flex-wrap items-center gap-2">
+							{overview.developer.credentials
+								.filter((c) => SECRET_DEFINITIONS.some((s) => s.id === c.id))
+								.map((cred) => (
+									<div key={cred.id} className="flex items-center gap-1.5">
+										<span className="text-xs text-muted-foreground">
+											{SECRET_DEFINITIONS.find((s) => s.id === cred.id)?.label}:
+										</span>
+										{cred.configured ? (
+											<Badge
+												variant="outline"
+												className="gap-1 bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/30 dark:text-emerald-400 dark:border-emerald-800"
+											>
+												<CheckCircle2Icon className="size-3" />
+												Saved
+											</Badge>
+										) : (
+											<Badge
+												variant="outline"
+												className="text-muted-foreground"
+											>
+												Not set
+											</Badge>
+										)}
+										{cred.validationStatus &&
+											cred.validationStatus !== "unknown" && (
+												<Badge
+													variant={
+														cred.validationStatus === "valid"
+															? "secondary"
+															: cred.validationStatus === "invalid"
+																? "destructive"
+																: "outline"
+													}
+												>
+													{cred.validationStatus}
+												</Badge>
+											)}
+										{cred.lastValidatedAt && (
+											<span className="text-xs text-muted-foreground">
+												{cred.lastValidatedAt}
+											</span>
+										)}
+									</div>
+								))}
+						</div>
+					</div>
+
+					{/* Validate button */}
+					<div className="pt-2">
+						<button
+							type="button"
+							onClick={handleValidate}
+							disabled={validationState.kind === "saving"}
+							className="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-all border bg-background shadow-xs hover:bg-accent hover:text-accent-foreground dark:bg-input/30 dark:border-input dark:hover:bg-input/50 h-8 px-2.5 disabled:pointer-events-none disabled:opacity-50"
 						>
-							{overview.onboarding.completedCount}/
-							{overview.onboarding.totalCount} complete
-						</Badge>
+							<ShieldAlertIcon className="size-3.5" />
+							{validationState.kind === "saving"
+								? "Validating\u2026"
+								: "Validate credentials"}
+						</button>
+						{validationState.message && (
+							<p
+								className={`mt-1.5 text-xs ${
+									validationState.kind === "error"
+										? "text-destructive"
+										: "text-emerald-600"
+								}`}
+							>
+								{validationState.message}
+							</p>
+						)}
 					</div>
 				</div>
-				<div className="space-y-6 flex flex-col grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+			</section>
+
+			{/* ── Onboarding checklist section ──────────────────────────────────── */}
+			<section className="rounded-lg border p-6 space-y-6">
+				<div className="flex flex-wrap items-center justify-between gap-3">
+					<div className="space-y-1">
+						<h2 className="text-xl font-semibold tracking-tight">
+							Onboarding checklist
+						</h2>
+						<p className="text-sm text-muted-foreground">
+							Complete these steps to get your channel fully operational.
+						</p>
+					</div>
+					<Badge
+						variant={overview.onboarding.complete ? "secondary" : "outline"}
+					>
+						{overview.onboarding.completedCount}/
+						{overview.onboarding.totalCount} complete
+					</Badge>
+				</div>
+
+				<div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
 					{overview.onboarding.checklist.map((item) => (
 						<div
 							className="rounded-xl border border-border/70 p-4"
 							key={item.id}
 						>
 							<div className="flex items-center justify-between gap-3">
-								<div className="font-medium">{item.label}</div>
+								<div className="font-medium text-sm">{item.label}</div>
 								<Badge variant={item.complete ? "secondary" : "outline"}>
-									{item.complete ? "done" : "pending"}
+									{item.complete ? (
+										<span className="flex items-center gap-1">
+											<CheckCircle2Icon className="size-3" />
+											Done
+										</span>
+									) : (
+										"Pending"
+									)}
 								</Badge>
 							</div>
 							<p className="mt-2 text-sm text-muted-foreground">
@@ -281,11 +587,6 @@ export const SettingsChannelSection = () => {
 					))}
 				</div>
 			</section>
-
-			<ProviderSecretsPanel
-				onOverviewChange={applyOverview}
-				overview={overview}
-			/>
-		</>
+		</div>
 	);
 };
