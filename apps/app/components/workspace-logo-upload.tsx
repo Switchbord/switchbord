@@ -1,0 +1,147 @@
+"use client";
+import { useCallback, useRef, useState } from "react";
+import Image from "next/image";
+import { UploadIcon, Loader2Icon } from "lucide-react";
+import { Button } from "@repo/design-system/components/ui/button";
+
+interface Props {
+	currentLogoUrl?: string | null;
+	workspaceName: string;
+	onUpload?: (logoUrl: string, thumbUrl: string) => void;
+	size?: "sm" | "md" | "lg";
+}
+
+export function WorkspaceLogoUpload({
+	currentLogoUrl,
+	workspaceName,
+	onUpload,
+	size = "md",
+}: Props) {
+	const inputRef = useRef<HTMLInputElement>(null);
+	const [uploading, setUploading] = useState(false);
+	const [preview, setPreview] = useState<string | null>(currentLogoUrl ?? null);
+	const [error, setError] = useState<string | null>(null);
+
+	const sizePx = { sm: 48, md: 80, lg: 128 }[size];
+
+	const handleFile = useCallback(
+		async (file: File) => {
+			if (!file.type.startsWith("image/")) {
+				setError("Please upload an image file");
+				return;
+			}
+			if (file.size > 5 * 1024 * 1024) {
+				setError("Image must be under 5MB");
+				return;
+			}
+			setError(null);
+			setUploading(true);
+
+			// Show preview immediately
+			const reader = new FileReader();
+			reader.onload = (e) => setPreview(e.target?.result as string);
+			reader.readAsDataURL(file);
+
+			try {
+				const form = new FormData();
+				form.append("file", file);
+				const res = await fetch("/api/settings/workspace/logo", {
+					method: "POST",
+					body: form,
+				});
+				const data = (await res.json()) as {
+					logoUrl?: string;
+					thumbUrl?: string;
+					error?: string;
+				};
+				if (!res.ok) throw new Error(data.error ?? "Upload failed");
+				if (data.logoUrl) {
+					setPreview(data.logoUrl);
+					onUpload?.(data.logoUrl, data.thumbUrl ?? data.logoUrl);
+				}
+			} catch (err) {
+				setError(err instanceof Error ? err.message : "Upload failed");
+				setPreview(currentLogoUrl ?? null);
+			} finally {
+				setUploading(false);
+			}
+		},
+		[currentLogoUrl, onUpload],
+	);
+
+	const handleDrop = useCallback(
+		(e: React.DragEvent) => {
+			e.preventDefault();
+			const file = e.dataTransfer.files[0];
+			if (file) handleFile(file);
+		},
+		[handleFile],
+	);
+
+	const initials = workspaceName.slice(0, 2).toUpperCase();
+
+	return (
+		<div className="flex flex-col items-start gap-3">
+			<div
+				className="relative cursor-pointer rounded-xl border-2 border-dashed border-zinc-200 hover:border-zinc-400 transition-colors group overflow-hidden"
+				style={{ width: sizePx, height: sizePx }}
+				onClick={() => !uploading && inputRef.current?.click()}
+				onDrop={handleDrop}
+				onDragOver={(e) => e.preventDefault()}
+				role="button"
+				tabIndex={0}
+				onKeyDown={(e) => {
+					if (e.key === "Enter" || e.key === " ") {
+						e.preventDefault();
+						if (!uploading) inputRef.current?.click();
+					}
+				}}
+				aria-label="Upload workspace logo"
+			>
+				{preview ? (
+					<Image
+						src={preview}
+						alt={workspaceName}
+						fill
+						className="object-cover"
+					/>
+				) : (
+					<div className="w-full h-full flex items-center justify-center bg-zinc-100 text-zinc-500 font-semibold text-lg">
+						{initials}
+					</div>
+				)}
+				<div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
+					{uploading ? (
+						<Loader2Icon className="size-5 text-white animate-spin" />
+					) : (
+						<UploadIcon className="size-5 text-white" />
+					)}
+				</div>
+			</div>
+			<div className="space-y-1">
+				<Button
+					size="sm"
+					variant="outline"
+					onClick={() => inputRef.current?.click()}
+					disabled={uploading}
+				>
+					{uploading ? "Uploading..." : "Upload logo"}
+				</Button>
+				<p className="text-xs text-muted-foreground">
+					PNG, JPG, WebP up to 5MB. Cropped to square.
+				</p>
+				{error && <p className="text-xs text-destructive">{error}</p>}
+			</div>
+			<input
+				ref={inputRef}
+				type="file"
+				accept="image/*"
+				className="hidden"
+				onChange={(e) => {
+					const f = e.target.files?.[0];
+					if (f) handleFile(f);
+				}}
+			/>
+		</div>
+	);
+}

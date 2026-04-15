@@ -2,6 +2,13 @@
 import dynamic from "next/dynamic";
 import { useState, useCallback } from "react";
 import { WhatsAppTemplatePreview } from "./whatsapp-template-preview";
+import { AssetLibrary } from "./asset-library";
+import {
+	Tabs,
+	TabsContent,
+	TabsList,
+	TabsTrigger,
+} from "@repo/design-system/components/ui/tabs";
 
 // Lazy load Monaco to avoid SSR issues
 const MonacoEditor = dynamic(() => import("@monaco-editor/react"), {
@@ -134,12 +141,25 @@ export function TemplateStudio() {
 				)}
 			</div>
 
-			{/* Pane 3: Margaret AI */}
-			<div className="flex flex-col w-1/3">
-				<div className="px-4 py-2 border-b bg-muted/30">
-					<span className="text-sm font-medium">Margaret AI</span>
+		{/* Pane 3: Assets + Margaret AI */}
+		<div className="flex flex-col w-1/3">
+			<Tabs defaultValue="assets" className="flex flex-col h-full">
+				<div className="px-4 py-1 border-b bg-muted/30">
+					<TabsList className="h-8">
+						<TabsTrigger value="assets" className="text-xs px-3">Assets</TabsTrigger>
+						<TabsTrigger value="margaret" className="text-xs px-3">Margaret AI</TabsTrigger>
+					</TabsList>
 				</div>
-				<div className="flex-1 flex items-center justify-center p-8 text-center">
+			<TabsContent value="assets" className="flex-1 overflow-auto p-3 mt-0">
+				<AssetLibrary
+					compact
+					onSelect={(asset) => {
+						// Copy asset URL to clipboard for pasting into the JSON editor
+						navigator.clipboard.writeText(asset.public_url).catch(() => null);
+					}}
+				/>
+			</TabsContent>
+				<TabsContent value="margaret" className="flex-1 flex items-center justify-center p-8 text-center mt-0">
 					<div className="space-y-2">
 						<p className="text-sm font-medium">AI Template Composer</p>
 						<p className="text-xs text-muted-foreground">
@@ -150,8 +170,9 @@ export function TemplateStudio() {
 							Coming soon — Margaret integration in progress.
 						</p>
 					</div>
-				</div>
-			</div>
+				</TabsContent>
+			</Tabs>
 		</div>
-	);
+	</div>
+);
 }

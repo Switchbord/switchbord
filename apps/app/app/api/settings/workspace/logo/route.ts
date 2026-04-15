@@ -1,0 +1,106 @@
+import { requireSettingsAccess } from "@/lib/settings-auth";
+import { createAdminClient } from "@repo/database";
+import {
+	IMAGE_SIZES,
+	MAX_FILE_SIZES,
+	isAllowedType,
+	isImageType,
+	processImage,
+	uploadFile,
+} from "@repo/storage";
+import { NextResponse } from "next/server";
+
+export const POST = async (request: Request) => {
+	try {
+		const session = await requireSettingsAccess();
+		const formData = await request.formData();
+		const file = formData.get("file") as File | null;
+		if (!file) return NextResponse.json({ error: "no_file" }, { status: 400 });
+
+		if (!isAllowedType(file.type) || !isImageType(file.type))
+			return NextResponse.json({ error: "invalid_type" }, { status: 400 });
+
+		const maxSize = MAX_FILE_SIZES[file.type] ?? 5 * 1024 * 1024;
+		if (file.size > maxSize)
+			return NextResponse.json({ error: "file_too_large" }, { status: 400 });
+
+		const buffer = Buffer.from(await file.arrayBuffer());
+
+		// Process and upload logo (512x512 cover crop)
+		const {
+			buffer: logoBuffer,
+			contentType,
+			ext,
+		} = await processImage(buffer, {
+			...IMAGE_SIZES.logo,
+			fit: "cover",
+		});
+		const logoKey = `${session.workspaceId}/logo.${ext}`;
+		const logoUrl = await uploadFile(
+			"workspace-logos",
+			logoKey,
+			logoBuffer,
+			contentType,
+		);
+
+		// Thumbnail (64x64)
+		const {
+			buffer: thumbBuffer,
+			ext: thumbExt,
+			contentType: thumbCt,
+		} = await processImage(buffer, { ...IMAGE_SIZES.logoThumb, fit: "cover" });
+		const thumbKey = `${session.workspaceId}/logo-thumb.${thumbExt}`;
+		const thumbUrl = await uploadFile(
+			"workspace-logos",
+			thumbKey,
+			thumbBuffer,
+			thumbCt,
+		);
+
+		// Persist URLs to workspaces table
+		const admin = createAdminClient();
+		// biome-ignore lint/suspicious/noExplicitAny: logo_url/logo_thumb_url added by BORD-187 migration
+		await (admin as any)
+			.from("workspaces")
+			.update({ logo_url: logoUrl, logo_thumb_url: thumbUrl })
+			.eq("id", session.workspaceId);
+
+		// Also record in asset_files
+		// biome-ignore lint/suspicious/noExplicitAny: asset_files added by BORD-187 migration
+		await (admin as any).from("asset_files").insert({
+			workspace_id: session.workspaceId,
+			uploaded_by: session.userId,
+			bucket: "workspace-logos",
+			storage_key: logoKey,
+			public_url: logoUrl,
+			thumb_url: thumbUrl,
+			file_name: file.name,
+			content_type: contentType,
+			file_size_bytes: logoBuffer.length,
+			asset_type: "logo",
+		});
+
+		return NextResponse.json({ logoUrl, thumbUrl });
+	} catch (error) {
+		if (error instanceof Error && error.message === "unauthenticated")
+			return NextResponse.json({ error: "unauthenticated" }, { status: 401 });
+		console.error("[logo-upload]", error);
+		return NextResponse.json({ error: "upload_failed" }, { status: 500 });
+	}
+};
+
+export const GET = async () => {
+	try {
+		const session = await requireSettingsAccess();
+		const admin = createAdminClient();
+		// biome-ignore lint/suspicious/noExplicitAny: logo_url/logo_thumb_url added by BORD-187 migration
+		const { data } = await (admin as any)
+			.from("workspaces")
+			.select("logo_url, logo_thumb_url")
+			.eq("id", session.workspaceId)
+			.single();
+		return NextResponse.json(data ?? { logo_url: null, logo_thumb_url: null });
+	} catch {
+		return NextResponse.json({ error: "internal_error" }, { status: 500 });
+	}
+};

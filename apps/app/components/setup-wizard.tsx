@@ -14,6 +14,7 @@ import {
 	ArrowRightIcon,
 	CheckCircle2Icon,
 	CircleIcon,
+	ImageIcon,
 	MessageSquareMoreIcon,
 	Settings2Icon,
 	Zap,
@@ -21,6 +22,7 @@ import {
 import Link from "next/link";
 import { useState } from "react";
 import { ProviderSecretsPanel } from "./provider-secrets-panel";
+import { WorkspaceLogoUpload } from "./workspace-logo-upload";
 
 export const SetupWizard = ({
 	initialOverview,
@@ -159,12 +161,29 @@ export const SetupWizard = ({
 				</Card>
 			</div>
 
-			{/* Credentials */}
-			<ProviderSecretsPanel
-				mode="setup"
-				onOverviewChange={setOverview}
-				overview={overview}
-			/>
+		{/* Credentials */}
+		<ProviderSecretsPanel
+			mode="setup"
+			onOverviewChange={setOverview}
+			overview={overview}
+		/>
+
+		{/* Optional: Workspace Logo */}
+		<Card className="border-border/70">
+			<CardHeader>
+				<CardDescription>Branding (optional)</CardDescription>
+				<CardTitle className="text-base flex items-center gap-2">
+					<ImageIcon className="size-4" />
+					Upload your workspace logo
+				</CardTitle>
+			</CardHeader>
+			<CardContent>
+				<WorkspaceLogoUpload
+					workspaceName={overview.workspace.name}
+					size="md"
+				/>
+			</CardContent>
+		</Card>
 		</div>
 	);
 };
