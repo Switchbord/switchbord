@@ -12,7 +12,6 @@
 	},
 	"dependencies": {
 		"@ai-sdk/react": "^3.0.0",
-		"ai": "^6.0.0",
 		"@repo/ai": "workspace:*",
 		"@repo/analytics": "workspace:*",
 		"@repo/auth": "workspace:*",
@@ -27,6 +26,7 @@
 		"@sentry/nextjs": "^10.48.0",
 		"@supabase/supabase-js": "^2.103.0",
 		"@t3-oss/env-nextjs": "^0.13.11",
+		"ai": "^6.0.0",
 		"fuse.js": "^7.3.0",
 		"import-in-the-middle": "^3.0.1",
 		"lucide-react": "^1.8.0",
@@ -35,7 +35,8 @@
 		"react": "19.2.5",
 		"react-dom": "19.2.5",
 		"require-in-the-middle": "8.0.1",
-		"zod": "^4.3.6"
+		"zod": "^4.3.6",
+		"zustand": "^5.0.12"
 	},
 	"devDependencies": {
 		"@repo/typescript-config": "workspace:*",

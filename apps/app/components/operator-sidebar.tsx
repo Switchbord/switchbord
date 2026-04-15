@@ -36,6 +36,7 @@ import type { Route } from "next";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useSettingsStore } from "@/stores";
 
 // ---------------------------------------------------------------------------
 // Navigation data
@@ -269,6 +270,8 @@ function RightContentPanel({
 	pathname: string;
 	onMargaretOpen?: () => void;
 }) {
+	const { dirtyPanels } = useSettingsStore();
+	const hasUnsavedSettings = dirtyPanels.size > 0;
 	return (
 		<Sidebar collapsible="none" className="hidden flex-1 md:flex">
 			<SidebarHeader className="gap-3.5 border-b p-4">
@@ -347,7 +350,10 @@ function RightContentPanel({
 
 				{/* Settings group */}
 				<SidebarGroup>
-					<SidebarGroupLabel>Settings</SidebarGroupLabel>
+					<SidebarGroupLabel>
+						Settings
+						{hasUnsavedSettings && <span className="ml-auto size-2 rounded-full bg-amber-500" />}
+					</SidebarGroupLabel>
 					<SidebarGroupContent>
 						<SidebarMenu>
 							{settingsItems.map((item) => {
