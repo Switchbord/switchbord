@@ -419,6 +419,17 @@ const resolveOnboardingStatus = (input: {
 			complete: Boolean(credentialMap.get("meta-verify-token")?.configured),
 			actionLabel: "Add token",
 		},
+		{
+			id: "channel-configured",
+			label: "Channel IDs configured",
+			description: "Phone Number ID and WABA ID are real Meta values",
+			complete: (() => {
+				const PLACEHOLDER_IDS = new Set(['12345','123456123','default-phone','pnid-live-1','waba-default','waba-1','waba-test-live','0','']);
+				return !PLACEHOLDER_IDS.has(input.channel.phoneNumberId ?? '') &&
+					!PLACEHOLDER_IDS.has(input.channel.wabaId ?? '');
+			})(),
+			actionLabel: "Set channel IDs",
+		},
 	] satisfies OnboardingStatus["checklist"];
 
 	const completedCount = checklist.filter((item) => item.complete).length;
@@ -2642,12 +2653,14 @@ export const listCampaignsFromSupabase = async (
 export const getCampaignByIdFromSupabase = async (
 	admin: SupabaseClient<Database>,
 	campaignId: string,
+	workspaceId?: string,
 ): Promise<Campaign | null> => {
-	const { data, error } = await admin
+	let query = admin
 		.from("campaigns")
 		.select("*")
-		.eq("id", campaignId)
-		.maybeSingle();
+		.eq("id", campaignId);
+	if (workspaceId) query = query.eq("workspace_id", workspaceId);
+	const { data, error } = await query.maybeSingle();
 	if (error) throw new Error(`getCampaignById: ${error.message}`);
 	if (!data) return null;
 
@@ -2744,13 +2757,14 @@ export const createCampaignInSupabase = async (
 export const launchCampaignInSupabase = async (
 	admin: SupabaseClient<Database>,
 	campaignId: string,
+	workspaceId?: string,
 ): Promise<Campaign> => {
-	const { data, error } = await admin
+	let query = admin
 		.from("campaigns")
 		.update({ status: "running" })
-		.eq("id", campaignId)
-		.select("*")
-		.single();
+		.eq("id", campaignId);
+	if (workspaceId) query = query.eq("workspace_id", workspaceId);
+	const { data, error } = await query.select("*").single();
 	if (error) throw new Error(`launchCampaign: ${error.message}`);
 	return {
 		id: data.id,
@@ -2768,13 +2782,14 @@ export const launchCampaignInSupabase = async (
 export const pauseCampaignInSupabase = async (
 	admin: SupabaseClient<Database>,
 	campaignId: string,
+	workspaceId?: string,
 ): Promise<Campaign> => {
-	const { data, error } = await admin
+	let query = admin
 		.from("campaigns")
 		.update({ status: "paused" })
-		.eq("id", campaignId)
-		.select("*")
-		.single();
+		.eq("id", campaignId);
+	if (workspaceId) query = query.eq("workspace_id", workspaceId);
+	const { data, error } = await query.select("*").single();
 	if (error) throw new Error(`pauseCampaign: ${error.message}`);
 	return {
 		id: data.id,
@@ -4556,12 +4571,14 @@ export const recordWebhookEventInSupabase = async (
 export const getWebhookEventByIdFromSupabase = async (
 	admin: SupabaseClient<Database>,
 	webhookId: string,
+	workspaceId?: string,
 ): Promise<WebhookDelivery | null> => {
-	const result = await admin
+	let query = admin
 		.from("webhook_events")
 		.select("*")
-		.eq("id", webhookId)
-		.maybeSingle();
+		.eq("id", webhookId);
+	if (workspaceId) query = query.eq("workspace_id", workspaceId);
+	const result = await query.maybeSingle();
 
 	if (result.error) {
 		throw new Error(`get webhook event by id: ${result.error.message}`);
@@ -6026,6 +6043,7 @@ export const eraseContactDataFromSupabase = async (
 
 export const getUsageStatsFromSupabase = async (
 	admin: SupabaseClient<Database>,
+	workspaceId?: string,
 ): Promise<UsageStats> => {
 	const now = new Date();
 	const startOfMonth = new Date(
@@ -6037,18 +6055,27 @@ export const getUsageStatsFromSupabase = async (
 		Date.now() - 30 * 24 * 60 * 60 * 1000,
 	).toISOString();
 
+	let monthlyQuery = admin
+		.from("messages")
+		.select("id", { count: "exact", head: true })
+		.gte("created_at", startOfMonth)
+		.eq("direction", "outbound");
+	if (workspaceId) monthlyQuery = monthlyQuery.eq("workspace_id", workspaceId);
+
+	let last30Query = admin
+		.from("messages")
+		.select("id", { count: "exact", head: true })
+		.gte("created_at", thirtyDaysAgo)
+		.eq("direction", "outbound");
+	if (workspaceId) last30Query = last30Query.eq("workspace_id", workspaceId);
+
+	let jobQuery = admin.from("outbox_jobs").select("status").limit(1000);
+	if (workspaceId) jobQuery = jobQuery.eq("workspace_id", workspaceId);
+
 	const [monthlyMessages, last30Messages, jobStats] = await Promise.all([
-		admin
-			.from("messages")
-			.select("id", { count: "exact", head: true })
-			.gte("created_at", startOfMonth)
-			.eq("direction", "outbound"),
-		admin
-			.from("messages")
-			.select("id", { count: "exact", head: true })
-			.gte("created_at", thirtyDaysAgo)
-			.eq("direction", "outbound"),
-		admin.from("outbox_jobs").select("status").limit(1000),
+		monthlyQuery,
+		last30Query,
+		jobQuery,
 	]);
 
 	const jobs = jobStats.data ?? [];
