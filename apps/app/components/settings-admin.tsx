@@ -674,7 +674,7 @@ export const SettingsAdmin = ({
 								WhatsApp provider settings, and do not constitute legal
 								compliance. Please refer to the{" "}
 								<a
-									href="/docs/CUSTOMER_DATA_POLICY.md"
+									href="https://docs.switchbord.ai/security/data-protection"
 									className="underline underline-offset-4"
 								>
 									internal docs

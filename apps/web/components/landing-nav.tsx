@@ -59,25 +59,25 @@ const solutionsMenu: MenuColumn[] = [
 		features: [
 			{
 				name: "Click-to-Message Ads",
-				href: "/solutions/acquisition",
+				href: "/#solutions",
 				icon: Target,
 				description: "Turn ad clicks into WhatsApp conversations",
 			},
 			{
 				name: "Subscriber Collection",
-				href: "/solutions/subscribers",
+				href: "/#solutions",
 				icon: Users,
 				description: "Grow your opt-in audience on messaging channels",
 			},
 			{
 				name: "Appointment Booking",
-				href: "/solutions/booking",
+				href: "/#solutions",
 				icon: CalendarCheck,
 				description: "Let customers book directly in chat",
 			},
 			{
 				name: "Lead Qualification",
-				href: "/solutions/leads",
+				href: "/#solutions",
 				icon: ShieldCheck,
 				description: "Auto-qualify inbound leads via conversational flows",
 			},
@@ -88,31 +88,31 @@ const solutionsMenu: MenuColumn[] = [
 		features: [
 			{
 				name: "Product Recommendations",
-				href: "/solutions/recommendations",
+				href: "/#solutions",
 				icon: Sparkles,
 				description: "Suggest products based on chat context",
 			},
 			{
 				name: "Abandoned Cart Recovery",
-				href: "/solutions/cart-recovery",
+				href: "/#solutions",
 				icon: ShoppingCart,
 				description: "Recover carts with timely WhatsApp nudges",
 			},
 			{
 				name: "Back-in-Stock Alerts",
-				href: "/solutions/restock",
+				href: "/#solutions",
 				icon: BellRing,
 				description: "Notify customers when products return",
 			},
 			{
 				name: "FAQ Automation",
-				href: "/solutions/faq",
+				href: "/#solutions",
 				icon: MessageCircle,
 				description: "Answer common questions automatically",
 			},
 			{
 				name: "Campaigns",
-				href: "/solutions/campaigns",
+				href: "/#solutions",
 				icon: SendHorizontal,
 				description: "Broadcast targeted messages to segments",
 			},
@@ -123,37 +123,37 @@ const solutionsMenu: MenuColumn[] = [
 		features: [
 			{
 				name: "Customer Service",
-				href: "/solutions/support",
+				href: "/#solutions",
 				icon: Inbox,
 				description: "Unified inbox for all support conversations",
 			},
 			{
 				name: "Win-back",
-				href: "/solutions/winback",
+				href: "/#solutions",
 				icon: RefreshCw,
 				description: "Re-engage inactive customers automatically",
 			},
 			{
 				name: "Referrals",
-				href: "/solutions/referrals",
+				href: "/#solutions",
 				icon: HeartHandshake,
 				description: "Turn happy customers into advocates",
 			},
 			{
 				name: "Special Occasions",
-				href: "/solutions/occasions",
+				href: "/#solutions",
 				icon: PartyPopper,
 				description: "Send birthday and anniversary messages",
 			},
 			{
 				name: "Reviews",
-				href: "/solutions/reviews",
+				href: "/#solutions",
 				icon: Star,
 				description: "Request reviews at the right moment",
 			},
 			{
 				name: "Transactional Updates",
-				href: "/solutions/transactional",
+				href: "/#solutions",
 				icon: FileText,
 				description: "Order confirmations, shipping, and receipts",
 			},
@@ -167,43 +167,43 @@ const productMenu: MenuColumn[] = [
 		features: [
 			{
 				name: "Integrations",
-				href: "/product/integrations",
+				href: "/#product",
 				icon: ChartNetwork,
 				description: "Connect your shop, CRM, and service desk",
 			},
 			{
 				name: "Channels",
-				href: "/product/channels",
+				href: "/#product",
 				icon: MessagesSquare,
 				description: "WhatsApp, Instagram, Messenger, and Webchat",
 			},
 			{
 				name: "Automations",
-				href: "/product/automations",
+				href: "/#product",
 				icon: Wand2,
 				description: "No-code journey builder with triggers and conditions",
 			},
 			{
 				name: "Analytics",
-				href: "/product/analytics",
+				href: "/#product",
 				icon: BarChart3,
 				description: "Revenue attribution and journey performance",
 			},
 			{
 				name: "Audiences",
-				href: "/product/audiences",
+				href: "/#product",
 				icon: Users,
 				description: "Segment contacts by behavior and attributes",
 			},
 			{
 				name: "Campaigns",
-				href: "/product/campaigns",
+				href: "/#product",
 				icon: CalendarDays,
 				description: "Schedule and broadcast to segments",
 			},
 			{
 				name: "Inbox",
-				href: "/product/inbox",
+				href: "/#product",
 				icon: Inbox,
 				description: "Shared team inbox with assignment and status",
 			},
@@ -214,43 +214,43 @@ const productMenu: MenuColumn[] = [
 		features: [
 			{
 				name: "Conversation Trees",
-				href: "/product/trees",
+				href: "/#product",
 				icon: TreeDeciduous,
 				description: "Drag-and-drop flow builder with branching",
 			},
 			{
 				name: "Triggers",
-				href: "/product/triggers",
+				href: "/#product",
 				icon: Clock,
 				description: "Event-based, time-based, and webhook triggers",
 			},
 			{
 				name: "Conditions & Branching",
-				href: "/product/conditions",
+				href: "/#product",
 				icon: FolderTree,
 				description: "Route conversations based on customer data",
 			},
 			{
 				name: "Tags & Properties",
-				href: "/product/tags",
+				href: "/#product",
 				icon: Tag,
 				description: "Segment and personalize with custom attributes",
 			},
 			{
 				name: "A/B Testing",
-				href: "/product/ab-testing",
+				href: "/#product",
 				icon: FlaskConical,
 				description: "Test messages and journeys with split nodes",
 			},
 			{
 				name: "Personalisation",
-				href: "/product/personalisation",
+				href: "/#product",
 				icon: Sparkles,
 				description: "Dynamic variables from contact and order data",
 			},
 			{
 				name: "Waits & Delays",
-				href: "/product/waits",
+				href: "/#product",
 				icon: Clock,
 				description: "Timed follow-ups and re-engagement sequences",
 			},
@@ -261,43 +261,43 @@ const productMenu: MenuColumn[] = [
 		features: [
 			{
 				name: "Channels",
-				href: "/product/channels-whatsapp",
+				href: "/#product",
 				icon: MessageSquare,
 				description: "WhatsApp Cloud API — fully managed",
 			},
 			{
 				name: "Integrations",
-				href: "/product/integrations-shop",
+				href: "/#product",
 				icon: ShoppingBag,
 				description: "Shopify, WooCommerce, CRM connectors",
 			},
 			{
 				name: "API & Webhooks",
-				href: "/product/api",
+				href: "/#product",
 				icon: Webhook,
 				description: "REST API, webhooks, and developer tools",
 			},
 			{
 				name: "Import & Export",
-				href: "/product/import",
+				href: "/#product",
 				icon: ArrowRightLeft,
 				description: "Migrate contacts and templates easily",
 			},
 			{
 				name: "Customer Profiles",
-				href: "/product/profiles",
+				href: "/#product",
 				icon: Users,
 				description: "Unified view of every customer interaction",
 			},
 			{
 				name: "Opt-in Management",
-				href: "/product/optin",
+				href: "/#product",
 				icon: ShieldCheck,
 				description: "GDPR-compliant consent collection",
 			},
 			{
 				name: "AI Agents",
-				href: "/product/ai-agents",
+				href: "/#product",
 				icon: Bot,
 				description: "Configure AI agents for automated responses",
 			},
@@ -379,14 +379,14 @@ export function LandingNav() {
 						</NavigationMenuItem>
 
 						{/* Simple links */}
-						<NavigationMenuItem>
-							<NavigationMenuLink
-								href="/pricing"
-								className="inline-flex h-9 items-center px-4 text-sm font-medium transition-colors hover:bg-accent hover:text-accent-foreground rounded-md"
-							>
-								Pricing
-							</NavigationMenuLink>
-						</NavigationMenuItem>
+			<NavigationMenuItem>
+				<NavigationMenuLink
+					href="/#pricing"
+					className="inline-flex h-9 items-center px-4 text-sm font-medium transition-colors hover:bg-accent hover:text-accent-foreground rounded-md"
+				>
+					Pricing
+				</NavigationMenuLink>
+			</NavigationMenuItem>
 
 						<NavigationMenuItem>
 							<NavigationMenuLink

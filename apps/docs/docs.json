@@ -56,6 +56,7 @@
             "group": "Operations",
             "pages": [
               "operations/webhooks",
+              "operations/meta-credential-setup",
               "operations/linear-planning",
               "operations/feature-flags",
               "operations/repo-fit",
@@ -63,6 +64,18 @@
               "operations/cicd",
               "operations/adversarial-review",
               "operations/pending-doc-updates"
+            ]
+          },
+          {
+            "group": "Security & Compliance",
+            "pages": [
+              "security/overview",
+              "security/multi-tenancy",
+              "security/authentication",
+              "security/data-protection",
+              "security/secrets-and-encryption",
+              "security/audit-and-monitoring",
+              "security/compliance-matrix"
             ]
           }
         ]

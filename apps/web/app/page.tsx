@@ -221,7 +221,7 @@ const Page = () => (
 						</a>
 					</Button>
 					<Button asChild variant="outline" size="lg">
-						<a href="https://docs.switchbord.ai/self-hosting">
+						<a href="https://docs.switchbord.ai/quickstart">
 							<ContainerIcon />
 							Self-hosting guide
 						</a>
