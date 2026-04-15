@@ -2,6 +2,11 @@
 
 import { UserButton } from "@repo/auth/client";
 import {
+	Collapsible,
+	CollapsibleContent,
+	CollapsibleTrigger,
+} from "@repo/design-system/components/ui/collapsible";
+import {
 	Sidebar,
 	SidebarContent,
 	SidebarFooter,
@@ -11,10 +16,14 @@ import {
 	SidebarMenu,
 	SidebarMenuButton,
 	SidebarMenuItem,
+	SidebarMenuSub,
+	SidebarMenuSubButton,
+	SidebarMenuSubItem,
 	useSidebar,
 } from "@repo/design-system/components/ui/sidebar";
 import {
 	BookOpenTextIcon,
+	ChevronRight,
 	ContactRoundIcon,
 	FileTextIcon,
 	InboxIcon,
@@ -23,6 +32,7 @@ import {
 	ShieldEllipsisIcon,
 	Sparkles,
 } from "lucide-react";
+import type { Route } from "next";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -31,13 +41,26 @@ import { usePathname } from "next/navigation";
 // Navigation data
 // ---------------------------------------------------------------------------
 
-const navItems = [
+const mainNav = [
 	{ href: "/inbox", icon: InboxIcon, label: "Inbox" },
 	{ href: "/contacts", icon: ContactRoundIcon, label: "Contacts" },
 	{ href: "/campaigns", icon: MegaphoneIcon, label: "Campaigns" },
 	{ href: "/templates", icon: FileTextIcon, label: "Templates" },
 	{ href: "/operations", icon: ShieldEllipsisIcon, label: "Operations" },
 ] as const;
+
+const settingsNav: ReadonlyArray<{ href: string; label: string }> = [
+	{ href: "/settings/general", label: "General" },
+	{ href: "/settings/channel", label: "Channel" },
+	{ href: "/settings/customer-data", label: "Customer Data" },
+	{ href: "/settings/billing", label: "Billing" },
+	{ href: "/settings/providers", label: "Providers" },
+	{ href: "/settings/developers", label: "Developers" },
+	{ href: "/settings/api-keys", label: "API Keys" },
+	{ href: "/settings/access", label: "Access" },
+	{ href: "/settings/usage", label: "Usage" },
+	{ href: "/settings/ai-providers", label: "AI Providers" },
+];
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -107,7 +130,7 @@ export const OperatorSidebar = ({
 				<SidebarGroup>
 					<SidebarGroupContent>
 						<SidebarMenu>
-							{navItems.map(({ href, icon: Icon, label }) => (
+							{mainNav.map(({ href, icon: Icon, label }) => (
 								<SidebarMenuItem key={href}>
 									<SidebarMenuButton
 										asChild
@@ -121,6 +144,38 @@ export const OperatorSidebar = ({
 									</SidebarMenuButton>
 								</SidebarMenuItem>
 							))}
+
+							<Collapsible
+								asChild
+								defaultOpen={isActivePath(pathname, "/settings")}
+								className="group/collapsible"
+							>
+								<SidebarMenuItem>
+									<CollapsibleTrigger asChild>
+										<SidebarMenuButton tooltip="Settings">
+											<Settings2Icon />
+											<span>Settings</span>
+											<ChevronRight className="ml-auto transition-transform duration-200 group-data-[state=open]/collapsible:rotate-90" />
+										</SidebarMenuButton>
+									</CollapsibleTrigger>
+									<CollapsibleContent>
+										<SidebarMenuSub>
+											{settingsNav.map(({ href, label }) => (
+												<SidebarMenuSubItem key={href}>
+													<SidebarMenuSubButton
+														asChild
+														isActive={isActivePath(pathname, href)}
+													>
+														<Link href={href as Route}>
+															<span>{label}</span>
+														</Link>
+													</SidebarMenuSubButton>
+												</SidebarMenuSubItem>
+											))}
+										</SidebarMenuSub>
+									</CollapsibleContent>
+								</SidebarMenuItem>
+							</Collapsible>
 						</SidebarMenu>
 					</SidebarGroupContent>
 				</SidebarGroup>
@@ -140,18 +195,6 @@ export const OperatorSidebar = ({
 							</SidebarMenuButton>
 						</SidebarMenuItem>
 					)}
-					<SidebarMenuItem>
-						<SidebarMenuButton
-							asChild
-							tooltip="Settings"
-							isActive={isActivePath(pathname, "/settings")}
-						>
-							<Link href="/settings">
-								<Settings2Icon />
-								<span>Settings</span>
-							</Link>
-						</SidebarMenuButton>
-					</SidebarMenuItem>
 					<SidebarMenuItem>
 						<SidebarMenuButton asChild tooltip="Docs">
 							<a
