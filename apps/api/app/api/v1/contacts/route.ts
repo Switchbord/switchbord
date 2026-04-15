@@ -1,5 +1,5 @@
 import { listContacts, validateApiKey } from "@repo/database";
-import { securePublicApi } from "@repo/security";
+import { secureApiWithWorkspaceLimit, securePublicApi } from "@repo/security";
 import { NextResponse } from "next/server";
 
 const extractBearerToken = (request: Request): string | null => {

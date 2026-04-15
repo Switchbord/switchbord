@@ -18,6 +18,17 @@ import { toJson } from "@/lib/json";
 
 const toBuffer = (value: string) => Buffer.from(value, "utf8");
 
+// BORD-157: Extract phone_number_id from Meta webhook payload for workspace routing
+const extractPhoneNumberId = (payload: unknown): string | undefined => {
+	try {
+		const entry = (payload as any)?.entry?.[0];
+		const change = entry?.changes?.[0];
+		return change?.value?.metadata?.phone_number_id ?? undefined;
+	} catch {
+		return undefined;
+	}
+};
+
 const normalizeHeaders = (headers: Headers): Record<string, string> =>
 	Object.fromEntries(headers.entries());
 
@@ -153,6 +164,8 @@ export const ingestMetaWebhook = async (request: Request, source = "meta") => {
 	}
 
 	const summary = summarizeWebhookEnvelope(payload.data);
+	// BORD-157: Extract phone_number_id for workspace routing
+	const phoneNumberId = extractPhoneNumberId(payload.data);
 	const webhookEvent = await recordWebhookEvent({
 		source,
 		topic: summary.topic,
@@ -163,6 +176,7 @@ export const ingestMetaWebhook = async (request: Request, source = "meta") => {
 		requestHeaders: normalizedHeaders,
 		rawBody,
 		payload: toJson(payload.data),
+		phoneNumberId,
 	});
 
 	if (!signatureValid) {

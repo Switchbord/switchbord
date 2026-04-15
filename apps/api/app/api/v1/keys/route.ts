@@ -1,6 +1,6 @@
 import { createApiKey, validateApiKey } from "@repo/database";
 import type { ApiKeyScope } from "@repo/domain";
-import { securePublicApi } from "@repo/security";
+import { secureApiWithWorkspaceLimit, securePublicApi } from "@repo/security";
 import { NextResponse } from "next/server";
 
 const validScopes = new Set<string>([
@@ -47,6 +47,7 @@ export const GET = async (request: Request) => {
 				{ status: 403 },
 			);
 		}
+		await secureApiWithWorkspaceLimit(request, caller.workspaceId);
 
 		const { listApiKeys } = await import("@repo/database");
 		const keys = await listApiKeys(caller.workspaceId);
@@ -112,6 +113,7 @@ export const POST = async (request: Request) => {
 				{ status: 403 },
 			);
 		}
+		await secureApiWithWorkspaceLimit(request, caller.workspaceId);
 		const workspaceId = caller.workspaceId;
 		const createdBy = caller.createdBy;
 

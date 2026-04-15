@@ -171,6 +171,7 @@ export interface AppendOutboundMessageInput {
 export interface RecordWebhookEventInput {
 	readonly workspaceId?: string;
 	readonly channelId?: string;
+	readonly phoneNumberId?: string; // BORD-157: used for workspace routing lookup
 	readonly source: string;
 	readonly direction?: WebhookDirection;
 	readonly topic?: string;

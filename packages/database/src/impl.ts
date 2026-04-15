@@ -146,7 +146,12 @@ export const listContacts = async (
 	offset = 0,
 	workspaceId?: string,
 ): Promise<Contact[]> => {
-	return listContactsFromSupabase(createAdminClient(), limit, offset, workspaceId);
+	return listContactsFromSupabase(
+		createAdminClient(),
+		limit,
+		offset,
+		workspaceId,
+	);
 };
 
 export const listTemplates = async (
@@ -156,7 +161,9 @@ export const listTemplates = async (
 ): Promise<Template[]> =>
 	listTemplatesFromSupabase(createAdminClient(), limit, offset, workspaceId);
 
-export const listCampaigns = async (workspaceId?: string): Promise<Campaign[]> =>
+export const listCampaigns = async (
+	workspaceId?: string,
+): Promise<Campaign[]> =>
 	listCampaignsFromSupabase(createAdminClient(), workspaceId);
 
 export const getCampaignById = async (
@@ -259,7 +266,12 @@ export const listConversations = async (
 	offset = 0,
 	workspaceId?: string,
 ): Promise<Conversation[]> => {
-	return listConversationsFromSupabase(createAdminClient(), limit, offset, workspaceId);
+	return listConversationsFromSupabase(
+		createAdminClient(),
+		limit,
+		offset,
+		workspaceId,
+	);
 };
 
 export const getRuntimeStatus = async (): Promise<RuntimeStatus> => {
@@ -536,7 +548,11 @@ export const getConversationById = async (
 	conversationId: string,
 	workspaceId?: string,
 ): Promise<Conversation | null> => {
-	return getConversationByIdFromSupabase(createAdminClient(), conversationId, workspaceId);
+	return getConversationByIdFromSupabase(
+		createAdminClient(),
+		conversationId,
+		workspaceId,
+	);
 };
 
 export interface InboxSummary {

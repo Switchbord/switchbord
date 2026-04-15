@@ -6,6 +6,7 @@ import arcjet, {
 	request,
 	shield,
 	slidingWindow,
+	tokenBucket,
 } from "@arcjet/next";
 import { keys } from "./keys";
 
@@ -140,5 +141,44 @@ export const securePublicApi = async (sourceRequest: Request) => {
 			throw new Error("API rate limit exceeded");
 		}
 		throw new Error("API access denied");
+	}
+};
+
+/**
+ * BORD-162: Workspace-scoped rate limiting for API key authenticated routes.
+ * Keys are bucketed per workspace_id to prevent one workspace from exhausting shared limits.
+ * Gracefully degrades when ARCJET_KEY is not set.
+ */
+export const secureApiWithWorkspaceLimit = async (
+	sourceRequest: Request,
+	workspaceId: string,
+	options: { requestsPerMinute?: number } = {},
+) => {
+	if (!arcjetKey) {
+		return;
+	}
+
+	const rpm = options.requestsPerMinute ?? 60;
+
+	const aj = arcjet({
+		key: arcjetKey,
+		characteristics: ["userId"], // keyed on workspaceId passed as userId
+		rules: [
+			tokenBucket({
+				mode: "LIVE",
+				refillRate: rpm,
+				interval: 60,
+				capacity: rpm * 2, // burst headroom
+			}),
+		],
+	});
+
+	const decision = await aj.protect(sourceRequest, {
+		userId: workspaceId,
+		requested: 1,
+	});
+
+	if (decision.isDenied()) {
+		throw new Error("Workspace API rate limit exceeded");
 	}
 };

@@ -2346,7 +2346,12 @@ export const listTemplatesFromSupabase = async (
 		admin,
 		workspaceId ? { workspaceId } : undefined,
 	);
-	return fetchTemplatesForWorkspace(admin, resolvedWorkspaceId, safeLimit, offset);
+	return fetchTemplatesForWorkspace(
+		admin,
+		resolvedWorkspaceId,
+		safeLimit,
+		offset,
+	);
 };
 
 // ---------------------------------------------------------------------------
@@ -3090,7 +3095,10 @@ export const listConversationsFromSupabase = async (
 		admin,
 		conversationRows.map((conversation) => conversation.contact_id),
 	);
-	const templates = await fetchTemplatesForWorkspace(admin, resolvedWorkspaceId);
+	const templates = await fetchTemplatesForWorkspace(
+		admin,
+		resolvedWorkspaceId,
+	);
 
 	const conversationIds = conversationRows.map(
 		(conversation) => conversation.id,
@@ -4533,9 +4541,25 @@ const recordWebhookEventRowInSupabase = async (
 		return existing;
 	}
 
+	// BORD-157: Route to correct workspace via phone_number_id lookup
+	let resolvedWorkspaceId = input.workspaceId;
+	let resolvedChannelId = input.channelId;
+	if (!resolvedWorkspaceId && input.phoneNumberId) {
+		const routing = await (admin as any)
+			.from("phone_number_routing")
+			.select("workspace_id, channel_id")
+			.eq("phone_number_id", input.phoneNumberId)
+			.eq("is_active", true)
+			.single();
+		if (routing.data) {
+			resolvedWorkspaceId = routing.data.workspace_id;
+			resolvedChannelId = routing.data.channel_id;
+		}
+	}
+
 	const context = await resolveWorkspaceContext(admin, {
-		workspaceId: input.workspaceId,
-		channelId: input.channelId,
+		workspaceId: resolvedWorkspaceId,
+		channelId: resolvedChannelId,
 	});
 	const insertResult = await admin
 		.from("webhook_events")
