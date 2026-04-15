@@ -2068,11 +2068,55 @@ const readPrimaryChannelIdentifiers = async (
 	admin: SupabaseClient<Database>,
 	workspaceId: string,
 ) => {
-	const channelId = await ensureDefaultChannel(admin, workspaceId);
+	// Resolve the same way readPrimaryChannel does — by activeChannelId from
+	// workspace metadata, falling back to the latest channel by created_at.
+	// Do NOT use ensureDefaultChannel — it upserts a placeholder row which
+	// creates a duplicate when the user has already saved their real channel data.
+	const workspace = await admin
+		.from("workspaces")
+		.select("id, metadata")
+		.eq("id", workspaceId)
+		.single();
+
+	if (workspace.error) {
+		throw new Error(`read workspace for channel: ${workspace.error.message}`);
+	}
+
+	const metadataRecord =
+		workspace.data?.metadata && typeof workspace.data.metadata === "object"
+			? (workspace.data.metadata as Record<string, unknown>)
+			: null;
+	const activeChannelId =
+		typeof metadataRecord?.activeChannelId === "string"
+			? metadataRecord.activeChannelId
+			: null;
+
+	let targetId: string;
+	if (activeChannelId) {
+		targetId = activeChannelId;
+	} else {
+		// Fall back to latest channel; create default only if none exists
+		const latest = await admin
+			.from("channels")
+			.select("id")
+			.eq("workspace_id", workspaceId)
+			.order("created_at", { ascending: false })
+			.limit(1)
+			.maybeSingle();
+
+		if (latest.error) {
+			throw new Error(`resolve channel: ${latest.error.message}`);
+		}
+
+		targetId = latest.data
+			? latest.data.id
+			: await ensureDefaultChannel(admin, workspaceId);
+	}
+
 	const result = await admin
 		.from("channels")
 		.select("phone_number_id, waba_id")
-		.eq("id", channelId)
+		.eq("id", targetId)
 		.eq("workspace_id", workspaceId)
 		.single();
 
