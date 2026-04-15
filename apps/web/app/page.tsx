@@ -94,12 +94,12 @@ const Page = () => (
 				</p>
 
 				<div className="mt-10 flex flex-wrap items-center justify-center gap-4">
-					<Button asChild size="lg">
-						<a href="https://app.switchbord.ai/sign-up">
-							Get started free
-							<ExternalLinkIcon />
-						</a>
-					</Button>
+				<Button asChild size="lg">
+					<a href="https://app.switchbord.ai/sign-up">
+						Get started free
+						<ExternalLinkIcon />
+					</a>
+				</Button>
 					<Button asChild size="lg" variant="outline">
 						<a href="https://github.com/GBVAI/switchbord">
 							<StarIcon />

@@ -1,23 +1,51 @@
 ---
 title: Roadmap
-description: Delivery sequence for the internal WhatsApp platform.
+description: Shipped features and upcoming delivery for the Switchbord WhatsApp operations platform.
 ---
 
-## Delivery sequence
+## Shipped
 
-1. Canonical model alignment
-2. Single ingress/runtime decision
-3. Durable Supabase-backed persistence for webhook, outbox, and compatibility state
-4. Coherent feature-flag and migration control system
-5. Inbox read-path hardening and one real outbound template-send path
-6. Auth/RBAC and workspace scoping on internal surfaces
-7. Broader contacts and template sync
-8. Campaigns and journeys after the control plane is real
-9. Hardening, adversarial review, and staged cutover
+These items are complete and live in the current release (v0.5.0).
+
+| # | Feature | Ticket(s) |
+|---|---|---|
+| ✅ | Public REST API v1 | BORD-84 |
+| ✅ | Inbox MVP — dual-sidebar, conversation management | — |
+| ✅ | Rich media sends (image, video, document, audio) | BORD-86 |
+| ✅ | Interactive messages (buttons, lists) | BORD-87 |
+| ✅ | Broadcast engine | BORD-85 |
+| ✅ | Margaret AI assistant | BORD-121 – BORD-130 |
+| ✅ | LLM provider management (OpenAI, Anthropic, OpenRouter, Ollama, vLLM) | — |
+| ✅ | Multi-tenancy hardening — workspace isolation, RBAC, session revocation | BORD-149 – BORD-176 |
+| ✅ | Security documentation (overview, multi-tenancy, auth, secrets, GDPR, compliance matrix) | — |
+| ✅ | OpenAPI spec + Scalar UI at `/spec` | — |
+| ✅ | Zustand draft persistence for outbox | — |
+
+## In Progress
+
+| # | Feature | Ticket(s) |
+|---|---|---|
+| 🔄 | Template builder | BORD-182, BORD-184 |
+| 🔄 | Collaborative inbox (agent assignment, hand-off) | BORD-181 |
+| 🔄 | WhatsApp Flows builder | BORD-99, BORD-107 |
+| 🔄 | Margaret agent execution (tool-use, multi-step) | BORD-140 – BORD-143 |
+
+## Upcoming / Backlog
+
+- Journeys (multi-step automation)
+- Webhook-scoped phone_number_id routing table (BORD-157)
+- JWT workspace claims in Supabase auth (BORD-155)
+- Edge middleware auth enforcement (BORD-156)
+- Rate limiting per workspace (BORD-162)
+- Read-access audit logging and tamper-evident log chain (BORD-168)
+- Column-level PII encryption (BORD-171)
+- Incident detection and breach notification workflow (BORD-166)
+- SBOM and dependency scanning (BORD-170)
+- MFA enforcement via Supabase TOTP
 
 ## Pull request standard
 
-Every feature PR should include:
+Every feature PR must include:
 
 - typed code
 - tests

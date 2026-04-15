@@ -5,45 +5,69 @@ description: Service boundaries, runtime topology, and deployment model.
 
 # Platform Architecture
 
-We split the system into a frontend/app layer, a provider ingress API, a durable worker/control plane, and Supabase as the common data plane. The fuller architecture narrative is also maintained in the repo-level `docs/PLATFORM_ARCHITECTURE.md`.
+Switchbord is deployed as a multi-tenant Next.js application on Vercel, backed by Supabase for persistence, auth, and realtime, with a Railway-hosted worker for background processing. There is no separate control-plane service — that architectural path was retired and all runtime responsibilities consolidated.
 
 ## Topology
 
-- **`apps/web`**: marketing site, QR/opt-in flows, gated landing pages.
-- **`apps/app`**: operator inbox, contacts, templates, campaigns, journeys, diagnostics.
-- **`apps/docs`**: Mintlify-based internal documentation.
-- **`apps/api`**: Next.js API surface for compatibility endpoints, health/status reads, and internal JSON routes.
-- **`apps/control-plane`**: dedicated Node runtime for webhook-oriented control-plane work.
-- **`apps/worker`**: queue processing, retries, campaign/journey schedulers, replay tooling.
-- **Supabase**: Postgres/Auth/Storage/Realtime, RLS protections, feature flags.
+- **`apps/app`**: operator product — inbox, contacts, templates, campaigns, Margaret AI, settings. Deployed to Vercel.
+- **`apps/web`**: marketing site, QR/opt-in flows, gated landing pages. Deployed to Vercel.
+- **`apps/api`**: Next.js API surface for Meta webhook ingress, public REST API v1 (OpenAPI spec at `/spec`), compatibility endpoints, and health/status routes. Deployed to Vercel.
+- **`apps/docs`**: Mintlify-based documentation. Deployed to Mintlify.
+- **`apps/worker`**: queue processing, retries, campaign schedulers, message dispatch, replay tooling. Deployed to Railway.
+- **Supabase**: Postgres, Auth, Storage, Realtime, Vault. Single source of truth.
+
+<Note>
+  The `apps/control-plane` service has been removed. All webhook-oriented control-plane work now runs inside `apps/api` and `apps/worker`. Any local references to port 4000 or `apps/control-plane/.env.example` are legacy artifacts.
+</Note>
 
 ## Core Runtime Paths
 
-1. **Inbound webhook** – Meta delivers a webhook → `apps/api` or `apps/control-plane` verifies + stores the envelope → Supabase event/outbox write → `apps/worker` routes to message, status, template, or journey processors.
-2. **Outbound send** – Operator or automation creates intent → Supabase records send intent → `apps/worker` schedules against throughput/pair limits → Meta response is logged → status webhooks update the ledger.
-3. **Campaigns & journeys** – Audience snapshots, template validation, and scheduler-run automation emit progress to Supabase Broadcast topics for realtime dashboards.
+1. **Inbound webhook** — Meta delivers a webhook to `apps/api` → signature verified with `crypto.timingSafeEqual` → raw envelope stored in `webhook_events` → Supabase notifies `apps/worker` → worker routes to message, status, template, or journey processor.
+2. **Outbound send** — Operator or automation creates a send intent → Supabase records to `outbox_jobs` → `apps/worker` schedules against throughput/pair limits → Meta response logged → status webhooks update the ledger.
+3. **Broadcasts** — Audience snapshot created → worker fans out outbox jobs → Supabase Realtime pushes campaign progress to operator dashboard.
+4. **Margaret AI** — Operator triggers AI reply draft → `apps/app` calls `/api/ai-assistant` → workspace LLM provider resolved from `llm_provider_configs` → PII pseudonymized before any prompt → response de-pseudonymized → draft surfaced in inbox. Agent execution (BORD-140–143) adds tool-use on top.
+
+## Multi-Tenant Workspace Model
+
+Every tenant is an isolated **workspace**. The core isolation guarantees:
+
+- Workspace context is resolved server-side from `workspace_members` — never from env vars or client-supplied headers.
+- All data queries are scoped by `workspace_id` derived from that resolution.
+- Message dispatch reads Meta credentials from the owning workspace's Vault secrets — no cross-workspace credential leakage.
+- Four RBAC roles enforced at every route: **owner**, **admin**, **developer**, **operator**.
+
+See [Multi-Tenancy & Workspace Isolation](/security/multi-tenancy) for the full security model.
+
+## Margaret AI Layer
+
+The AI layer introduces three new runtime concerns:
+
+- **LLM provider configs** — workspace-owned records in `llm_provider_configs` pointing at OpenAI, Anthropic, OpenRouter, Ollama, or vLLM. API keys stored in Supabase Vault via `workspace_secret_bindings`.
+- **AI agents** — `ai_agents` table defines persona, model, tool permissions, and PII pseudonymization settings per workspace.
+- **AI threads** — `ai_threads` and `ai_thread_messages` maintain conversation context for Margaret replies. `ai_agent_executions` log tool-use runs for auditability.
 
 ## Data & Security Principles
 
-- Every envelope is immutable; we keep raw body + metadata and retention controls.
-- Delivery history is append-only (`outbound_message_intents`, `message_status_events`), not overwritten.
-- RBAC, feature flags, and provider secrets remain server-only.
-- Private Supabase Broadcast topics power operator realtime feeds; no Postgres Changes for scaling.
-- Audit log every operator action and credential rotation.
+- Every webhook envelope is immutable; raw body + metadata retained with configurable retention controls.
+- Delivery history is append-only (`outbox_jobs`, `message_status_events`) — never overwritten.
+- RBAC, feature flags, and provider secrets remain server-side only.
+- Private Supabase Realtime Broadcast topics power operator realtime feeds; no Postgres Changes broadcast to avoid scaling issues.
+- Audit log on every operator action and credential rotation.
+
+See [Security Overview](/security/overview) for the full control implementation status.
 
 ## Monitoring + Deployment
 
-- Required health endpoints: `/health`, `/ready`, `/internal/runtime`.
+- Health endpoints: `/health`, `/ready`, `/internal/runtime`.
 - Operational endpoints: `/internal/webhooks`, `/internal/webhook-rejections`, `/internal/webhooks/:id/replay`.
-- Deploy frontends/docs to Vercel; API/worker to Railway; rely on Supabase for backend storage.
-- CI must validate builds, migrations, docs, and secret scans as described in [CI/CD](/operations/cicd).
-
-## Current implementation note
-
-The repo already carries the Supabase env contract and schema baseline, but some product surfaces still use the typed mock store by default. That is a runtime mode choice, not a separate architecture.
+- OpenAPI spec + Scalar explorer: `/spec`.
+- Deploy `apps/app`, `apps/web`, `apps/api`, and `apps/docs` to Vercel/Mintlify. Deploy `apps/worker` to Railway. All surfaces share the same Supabase project.
+- CI validates builds, migrations, docs lint, and secret scans. See [CI/CD](/operations/cicd).
 
 ## Read next
 
-- [Contributor Architecture](/contributing/architecture)
+- [Security Overview](/security/overview)
+- [Multi-Tenancy & Workspace Isolation](/security/multi-tenancy)
+- [Data Model](/platform/data-model)
 - [Feature Matrix](/platform/feature-matrix)
 - [Operations Runbook](/operations/runbook)
