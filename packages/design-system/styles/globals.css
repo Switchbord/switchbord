@@ -32,14 +32,14 @@
   --chart-4: oklch(0.884 0.081 161.425); /* emerald-300 */
   --chart-5: oklch(0.942 0.046 160.106); /* emerald-200 */
   --radius: 0.3rem; /* small radius */
-  --sidebar: oklch(0.17 0.008 200); /* deep mist: dark slate-blue-grey, not pure black */
-  --sidebar-foreground: oklch(0.82 0 0); /* slightly warmer off-white */
-  --sidebar-primary: oklch(0.602 0.165 158.744); /* keep emerald-600 */
+  --sidebar: oklch(0.985 0 0); /* near white */
+  --sidebar-foreground: oklch(0.145 0 0); /* near black text */
+  --sidebar-primary: oklch(0.205 0 0);
   --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.22 0.008 200); /* hover: slightly lighter mist */
-  --sidebar-accent-foreground: oklch(0.98 0 0);
-  --sidebar-border: oklch(0.22 0.008 200); /* same as accent for clean separation */
-  --sidebar-ring: oklch(0.602 0.165 158.744);
+  --sidebar-accent: oklch(0.97 0 0); /* very light hover */
+  --sidebar-accent-foreground: oklch(0.205 0 0);
+  --sidebar-border: oklch(0.922 0 0); /* light border */
+  --sidebar-ring: oklch(0.708 0 0);
 
   --font-weight-bold: 700;
 }
