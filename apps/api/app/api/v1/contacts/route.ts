@@ -54,7 +54,7 @@ export const GET = async (request: Request) => {
 			0,
 		);
 
-		const contacts = await listContacts(limit, offset);
+		const contacts = await listContacts(limit, offset, caller.workspaceId);
 
 		return NextResponse.json({
 			data: contacts,

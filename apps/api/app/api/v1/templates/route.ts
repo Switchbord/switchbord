@@ -54,7 +54,7 @@ export const GET = async (request: Request) => {
 			0,
 		);
 
-		const templates = await listTemplates(limit, offset);
+		const templates = await listTemplates(limit, offset, caller.workspaceId);
 
 		return NextResponse.json({
 			data: templates,
