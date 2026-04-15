@@ -56,6 +56,37 @@ The AI layer introduces three new runtime concerns:
 
 See [Security Overview](/security/overview) for the full control implementation status.
 
+## Operator UI — Sidebar & Navigation
+
+The operator UI (`apps/app`) uses a sidebar built on shadcn/ui's `Sidebar` primitives.
+
+### Component
+
+- **File**: `apps/app/components/operator-sidebar.tsx` (~165 lines)
+- **Pattern**: `collapsible='icon'` — collapses to an icon-only rail; expands on hover or toggle. Props interface is stable.
+- **Layout**: Each page that needs the sidebar wraps its content with `SidebarProvider`.
+
+### Navigation structure
+
+- **Top section (flat nav)**: Inbox / Contacts / Broadcasts / Templates / Operations
+- **Bottom section (footer)**: Settings / Docs / User account
+
+### Theming
+
+The sidebar uses standard shadcn light CSS variable defaults — there is no custom dark theme or `className='dark'` applied to the sidebar element.
+
+Relevant variables (defined under `:root` in `packages/design-system/styles/globals.css`):
+
+- `--sidebar`: near-white background
+- `--sidebar-foreground`: near-black text
+
+The dark near-black custom sidebar theme from before PR #270 has been removed. The sidebar now inherits from the workspace's standard light design-system tokens.
+
+### Logo
+
+- **Expanded**: full wordmark
+- **Collapsed**: icon-only mark
+
 ## Monitoring + Deployment
 
 - Health endpoints: `/health`, `/ready`, `/internal/runtime`.
