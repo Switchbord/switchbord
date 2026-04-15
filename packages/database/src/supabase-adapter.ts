@@ -1838,36 +1838,77 @@ export const updateChannelSettingsInSupabase = async (
 					return r.data!;
 				})
 		: await readSingleWorkspace(admin);
-	const { workspaceId, channelId } = await resolveWorkspaceContext(admin, {
+	const { workspaceId } = await resolveWorkspaceContext(admin, {
 		workspaceId: workspace.id,
 	});
 
-	const targetChannelResult = await admin
-		.from("channels")
-		.select("id")
-		.eq("workspace_id", workspaceId)
-		.eq("phone_number_id", input.phoneNumberId)
-		.maybeSingle();
+	// Resolve the target channel: find the workspace's current primary channel
+	// (by activeChannelId in metadata, or the latest channel, or create a default).
+	// We do NOT look up by the new phone_number_id because it may not exist yet
+	// on the first save — the user is filling in their real credentials to replace
+	// the placeholder defaults.
+	const metadataRecord =
+		workspace.metadata && typeof workspace.metadata === "object"
+			? extractPayloadRecord(workspace.metadata)
+			: null;
+	const activeChannelId =
+		typeof metadataRecord?.activeChannelId === "string"
+			? metadataRecord.activeChannelId
+			: null;
 
-	if (targetChannelResult.error) {
-		throw new Error(
-			`resolve channel by phone number id: ${targetChannelResult.error.message}`,
-		);
+	let targetChannelId: string;
+
+	if (activeChannelId) {
+		targetChannelId = activeChannelId;
+	} else {
+		// No active channel set yet — find the latest channel or create a default
+		const latestChannel = await admin
+			.from("channels")
+			.select("id")
+			.eq("workspace_id", workspaceId)
+			.order("created_at", { ascending: false })
+			.limit(1)
+			.maybeSingle();
+
+		if (latestChannel.error) {
+			throw new Error(`resolve target channel: ${latestChannel.error.message}`);
+		}
+
+		if (latestChannel.data) {
+			targetChannelId = latestChannel.data.id;
+		} else {
+			// No channel row at all — ensure a default exists
+			const ensuredId = await ensureDefaultChannel(admin, workspaceId);
+			targetChannelId = ensuredId;
+		}
 	}
 
-	const targetChannelId = targetChannelResult.data?.id ?? channelId;
+	// phone_number_e164 is NOT NULL in the DB — if the user didn't provide one,
+	// keep the existing value rather than setting it to empty/null.
+	const e164 = input.phoneNumberE164?.trim() || undefined;
+
+	const updatePayload: {
+		display_name: string;
+		is_active: boolean;
+		phone_number_id: string;
+		waba_id: string;
+		phone_number_e164?: string;
+	} = {
+		display_name: input.displayName,
+		is_active: input.isActive,
+		phone_number_id: input.phoneNumberId,
+		waba_id: input.wabaId,
+	};
+
+	// Only update e164 if a non-empty value was provided; otherwise keep the
+	// existing DB value so we don't violate the NOT NULL constraint.
+	if (e164) {
+		updatePayload.phone_number_e164 = e164;
+	}
 
 	const update = await admin
 		.from("channels")
-		.update({
-			display_name: input.displayName,
-			is_active: input.isActive,
-			phone_number_id: input.phoneNumberId,
-			waba_id: input.wabaId,
-			...(input.phoneNumberE164
-				? { phone_number_e164: input.phoneNumberE164 }
-				: {}),
-		})
+		.update(updatePayload)
 		.eq("id", targetChannelId)
 		.eq("workspace_id", workspaceId);
 
