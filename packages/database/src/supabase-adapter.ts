@@ -3130,7 +3130,7 @@ export const listConversationsFromSupabase = async (
 		const memberResult = await admin
 			.from("workspace_members")
 			.select("user_id, role")
-			.eq("workspace_id", workspaceId)
+			.eq("workspace_id", resolvedWorkspaceId)
 			.in("user_id", assigneeUserIds);
 		if (!memberResult.error && memberResult.data) {
 			for (const member of memberResult.data) {
