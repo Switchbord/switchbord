@@ -1012,6 +1012,8 @@ export type Database = {
         Row: {
           created_at: string
           id: string
+          llm_pii_pseudonymization_enabled: boolean
+          llm_pii_pseudonymization_level: string
           locale: string
           metadata: Json
           name: string
@@ -1022,6 +1024,8 @@ export type Database = {
         Insert: {
           created_at?: string
           id?: string
+          llm_pii_pseudonymization_enabled?: boolean
+          llm_pii_pseudonymization_level?: string
           locale?: string
           metadata?: Json
           name: string
@@ -1032,6 +1036,8 @@ export type Database = {
         Update: {
           created_at?: string
           id?: string
+          llm_pii_pseudonymization_enabled?: boolean
+          llm_pii_pseudonymization_level?: string
           locale?: string
           metadata?: Json
           name?: string
