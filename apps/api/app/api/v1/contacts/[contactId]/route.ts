@@ -50,7 +50,7 @@ export const GET = async (request: Request, context: RouteContext) => {
 		const { contactId } = await context.params;
 
 		// Fetch all contacts and find by ID (getContactById not yet in @repo/database)
-		const contacts = await listContacts(200, 0);
+		const contacts = await listContacts(200, 0, caller.workspaceId);
 		const contact = contacts.find((c) => c.id === contactId);
 
 		if (!contact) {

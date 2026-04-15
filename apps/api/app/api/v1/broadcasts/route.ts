@@ -50,7 +50,7 @@ export const GET = async (request: Request) => {
 			);
 		}
 
-		const broadcasts = await listCampaigns();
+		const broadcasts = await listCampaigns(caller.workspaceId);
 
 		return NextResponse.json({ data: broadcasts });
 	} catch (error) {
@@ -105,6 +105,7 @@ export const POST = async (request: Request) => {
 			parsed.data;
 
 		const broadcast = await createCampaign({
+			workspaceId: caller.workspaceId,
 			name,
 			channelId: channel_id,
 			templateId: template_id,
