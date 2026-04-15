@@ -2642,12 +2642,16 @@ export const listCampaignsFromSupabase = async (
 export const getCampaignByIdFromSupabase = async (
 	admin: SupabaseClient<Database>,
 	campaignId: string,
+	workspaceId?: string,
 ): Promise<Campaign | null> => {
-	const { data, error } = await admin
+	let query = admin
 		.from("campaigns")
 		.select("*")
-		.eq("id", campaignId)
-		.maybeSingle();
+		.eq("id", campaignId);
+	if (workspaceId) {
+		query = query.eq("workspace_id", workspaceId);
+	}
+	const { data, error } = await query.maybeSingle();
 	if (error) throw new Error(`getCampaignById: ${error.message}`);
 	if (!data) return null;
 
@@ -2744,11 +2748,16 @@ export const createCampaignInSupabase = async (
 export const launchCampaignInSupabase = async (
 	admin: SupabaseClient<Database>,
 	campaignId: string,
+	workspaceId?: string,
 ): Promise<Campaign> => {
-	const { data, error } = await admin
+	let query = admin
 		.from("campaigns")
 		.update({ status: "running" })
-		.eq("id", campaignId)
+		.eq("id", campaignId);
+	if (workspaceId) {
+		query = query.eq("workspace_id", workspaceId);
+	}
+	const { data, error } = await query
 		.select("*")
 		.single();
 	if (error) throw new Error(`launchCampaign: ${error.message}`);
@@ -2768,11 +2777,16 @@ export const launchCampaignInSupabase = async (
 export const pauseCampaignInSupabase = async (
 	admin: SupabaseClient<Database>,
 	campaignId: string,
+	workspaceId?: string,
 ): Promise<Campaign> => {
-	const { data, error } = await admin
+	let query = admin
 		.from("campaigns")
 		.update({ status: "paused" })
-		.eq("id", campaignId)
+		.eq("id", campaignId);
+	if (workspaceId) {
+		query = query.eq("workspace_id", workspaceId);
+	}
+	const { data, error } = await query
 		.select("*")
 		.single();
 	if (error) throw new Error(`pauseCampaign: ${error.message}`);
@@ -4556,12 +4570,16 @@ export const recordWebhookEventInSupabase = async (
 export const getWebhookEventByIdFromSupabase = async (
 	admin: SupabaseClient<Database>,
 	webhookId: string,
+	workspaceId?: string,
 ): Promise<WebhookDelivery | null> => {
-	const result = await admin
+	let query = admin
 		.from("webhook_events")
 		.select("*")
-		.eq("id", webhookId)
-		.maybeSingle();
+		.eq("id", webhookId);
+	if (workspaceId) {
+		query = query.eq("workspace_id", workspaceId);
+	}
+	const result = await query.maybeSingle();
 
 	if (result.error) {
 		throw new Error(`get webhook event by id: ${result.error.message}`);
@@ -6026,6 +6044,7 @@ export const eraseContactDataFromSupabase = async (
 
 export const getUsageStatsFromSupabase = async (
 	admin: SupabaseClient<Database>,
+	workspaceId?: string,
 ): Promise<UsageStats> => {
 	const now = new Date();
 	const startOfMonth = new Date(
@@ -6037,18 +6056,27 @@ export const getUsageStatsFromSupabase = async (
 		Date.now() - 30 * 24 * 60 * 60 * 1000,
 	).toISOString();
 
+	let monthlyQuery = admin
+		.from("messages")
+		.select("id", { count: "exact", head: true })
+		.gte("created_at", startOfMonth)
+		.eq("direction", "outbound");
+	let last30Query = admin
+		.from("messages")
+		.select("id", { count: "exact", head: true })
+		.gte("created_at", thirtyDaysAgo)
+		.eq("direction", "outbound");
+	let jobsQuery = admin.from("outbox_jobs").select("status").limit(1000);
+	if (workspaceId) {
+		monthlyQuery = monthlyQuery.eq("workspace_id", workspaceId);
+		last30Query = last30Query.eq("workspace_id", workspaceId);
+		jobsQuery = jobsQuery.eq("workspace_id", workspaceId);
+	}
+
 	const [monthlyMessages, last30Messages, jobStats] = await Promise.all([
-		admin
-			.from("messages")
-			.select("id", { count: "exact", head: true })
-			.gte("created_at", startOfMonth)
-			.eq("direction", "outbound"),
-		admin
-			.from("messages")
-			.select("id", { count: "exact", head: true })
-			.gte("created_at", thirtyDaysAgo)
-			.eq("direction", "outbound"),
-		admin.from("outbox_jobs").select("status").limit(1000),
+		monthlyQuery,
+		last30Query,
+		jobsQuery,
 	]);
 
 	const jobs = jobStats.data ?? [];
