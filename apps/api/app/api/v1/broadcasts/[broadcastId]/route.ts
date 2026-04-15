@@ -58,7 +58,7 @@ export const GET = async (request: Request, context: RouteContext) => {
 		}
 
 		const { broadcastId } = await context.params;
-		const broadcast = await getCampaignById(broadcastId);
+		const broadcast = await getCampaignById(broadcastId, caller.workspaceId);
 
 		if (!broadcast) {
 			return NextResponse.json(
@@ -122,8 +122,8 @@ export const PATCH = async (request: Request, context: RouteContext) => {
 
 		const broadcast =
 			action === "launch"
-				? await launchCampaign(broadcastId)
-				: await pauseCampaign(broadcastId);
+				? await launchCampaign(broadcastId, caller.workspaceId)
+				: await pauseCampaign(broadcastId, caller.workspaceId);
 
 		return NextResponse.json({ data: broadcast });
 	} catch (error) {

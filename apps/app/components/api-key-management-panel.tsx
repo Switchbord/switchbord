@@ -474,9 +474,7 @@ export const ApiKeyManagementPanel = () => {
 										<FieldLabel>Expiry</FieldLabel>
 										<Select
 											onValueChange={(value) =>
-												setNewKeyExpiry(
-													value as "never" | "30d" | "90d" | "1y",
-												)
+												setNewKeyExpiry(value as "never" | "30d" | "90d" | "1y")
 											}
 											value={newKeyExpiry}
 										>

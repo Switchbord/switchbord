@@ -96,7 +96,9 @@ export const InboxWorkspace = ({
 	);
 	const selectedConversationIdRef = useRef(selectedId);
 	const { getDraft, setDraft: storeDraft, clearDraft } = useInboxStore();
-	const draft = selectedConversationIdRef.current ? getDraft(selectedConversationIdRef.current) : '';
+	const draft = selectedConversationIdRef.current
+		? getDraft(selectedConversationIdRef.current)
+		: "";
 	const setDraft = (text: string) => {
 		const cid = selectedConversationIdRef.current;
 		if (cid) storeDraft(cid, text);
@@ -351,28 +353,28 @@ export const InboxWorkspace = ({
 				readonly lastMessageAt: string;
 			} | null = null;
 
-		// Optimistically add message and clear draft.
-		setLocalConversations((current) =>
-			current.map((conversation) => {
-				if (conversation.id !== selectedConversationId) {
-					return conversation;
-				}
+			// Optimistically add message and clear draft.
+			setLocalConversations((current) =>
+				current.map((conversation) => {
+					if (conversation.id !== selectedConversationId) {
+						return conversation;
+					}
 
-				rollbackSnapshot = {
-					lastMessageAt: conversation.lastMessageAt,
-				};
+					rollbackSnapshot = {
+						lastMessageAt: conversation.lastMessageAt,
+					};
 
-				return {
-					...conversation,
-					lastMessageAt: optimisticMessage.createdAt,
-					messages: [...conversation.messages, optimisticMessage],
-				};
-			}),
-		);
-		clearDraft(selectedConversationId);
-		setSendError(null);
-		setIsSending(true);
-		setIsRefreshingConversation(true);
+					return {
+						...conversation,
+						lastMessageAt: optimisticMessage.createdAt,
+						messages: [...conversation.messages, optimisticMessage],
+					};
+				}),
+			);
+			clearDraft(selectedConversationId);
+			setSendError(null);
+			setIsSending(true);
+			setIsRefreshingConversation(true);
 
 			try {
 				const response = await fetch(
@@ -473,10 +475,13 @@ export const InboxWorkspace = ({
 		[refreshConversations],
 	);
 
-	const _editDraft = useCallback((body: string) => {
-		const cid = selectedConversationIdRef.current;
-		if (cid) storeDraft(cid, body);
-	}, [storeDraft]);
+	const _editDraft = useCallback(
+		(body: string) => {
+			const cid = selectedConversationIdRef.current;
+			if (cid) storeDraft(cid, body);
+		},
+		[storeDraft],
+	);
 
 	// Stats bar rendered above the sidebar layout
 	const statsBar = (

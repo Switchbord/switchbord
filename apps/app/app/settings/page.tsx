@@ -18,7 +18,7 @@ const SettingsPage = async () => {
 		await Promise.all([
 			getRuntimeStatus(),
 			getSettingsOverview(ws?.id),
-			getUsageStats(),
+			getUsageStats(ws?.id),
 			resolveOperatorWorkspaceAccess({
 				userId: authState.userId,
 				email: authState.user?.email,
