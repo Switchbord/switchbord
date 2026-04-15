@@ -30,6 +30,10 @@ additional_redirect_urls = [
   "https://app.switchbord.ai/auth/callback",
 ]
 
+[auth.hook.custom_access_token]
+enabled = true
+uri = "pg-functions://postgres/public/custom_jwt_claims"
+
 [auth.email]
 enable_signup = true
 enable_confirmations = true

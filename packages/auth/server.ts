@@ -31,6 +31,16 @@ export const createServerSupabaseClient = async (): Promise<SupabaseClient> => {
 	);
 };
 
+// BORD-155: Read workspace_id injected by custom_jwt_claims hook from JWT app_metadata.
+// This avoids an extra DB round-trip — the workspace_id is baked into the token at issue time.
+export async function getWorkspaceIdFromSession(): Promise<string | null> {
+	const supabase = await createServerSupabaseClient();
+	const {
+		data: { session },
+	} = await supabase.auth.getSession();
+	return (session?.user?.app_metadata?.workspace_id as string) ?? null;
+}
+
 export const auth = async (): Promise<AuthState> => {
 	try {
 		const supabase = await createServerSupabaseClient();
