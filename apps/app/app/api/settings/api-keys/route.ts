@@ -62,6 +62,7 @@ export const POST = async (request: Request) => {
 		const body = (await request.json()) as {
 			name?: string;
 			scope?: string;
+			expiresAt?: string;
 		};
 
 		if (
@@ -81,6 +82,7 @@ export const POST = async (request: Request) => {
 			name: body.name.trim(),
 			scope: body.scope as ApiKeyScope,
 			createdBy: userId,
+			expiresAt: body.expiresAt,
 		});
 
 		return NextResponse.json({

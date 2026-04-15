@@ -11,7 +11,7 @@
  * CI workflow (docs-openapi-sync.yml) runs this on push to main when
  * apps/api/** changes and opens a PR if the spec diverges.
  */
-import { mkdirSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -666,3 +666,8 @@ console.log(`Wrote OpenAPI 3.1.0 spec to ${outPath}`);
 console.log(
 	`  ${Object.keys(spec.paths).length} paths, ${Object.keys(spec.components.schemas).length} schemas`,
 );
+
+const apiPublicPath = resolve(repoRoot, "apps/api/public/openapi.json");
+mkdirSync(dirname(apiPublicPath), { recursive: true });
+copyFileSync(outPath, apiPublicPath);
+console.log(`Copied openapi.json to apps/api/public/`);

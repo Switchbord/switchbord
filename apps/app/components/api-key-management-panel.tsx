@@ -81,6 +81,9 @@ export const ApiKeyManagementPanel = () => {
 	const [showCreateDialog, setShowCreateDialog] = useState(false);
 	const [newKeyName, setNewKeyName] = useState("");
 	const [newKeyScope, setNewKeyScope] = useState<ApiKeyScope>("data_read");
+	const [newKeyExpiry, setNewKeyExpiry] = useState<
+		"never" | "30d" | "90d" | "1y"
+	>("never");
 	const [createdFullKey, setCreatedFullKey] = useState<string | null>(null);
 	const [copiedKey, setCopiedKey] = useState(false);
 	const [, startTransition] = useTransition();
@@ -128,6 +131,15 @@ export const ApiKeyManagementPanel = () => {
 			return;
 		}
 
+		const expiresAt =
+			newKeyExpiry === "never"
+				? undefined
+				: new Date(
+						Date.now() +
+							({ "30d": 30, "90d": 90, "1y": 365 }[newKeyExpiry] ?? 30) *
+								86400000,
+					).toISOString();
+
 		startTransition(() => {
 			void fetch("/api/settings/api-keys", {
 				method: "POST",
@@ -135,6 +147,7 @@ export const ApiKeyManagementPanel = () => {
 				body: JSON.stringify({
 					name: newKeyName.trim(),
 					scope: newKeyScope,
+					expiresAt,
 				}),
 			})
 				.then(async (response) => {
@@ -150,6 +163,7 @@ export const ApiKeyManagementPanel = () => {
 					setKeys((current) => [body.key as ApiKey, ...current]);
 					setNewKeyName("");
 					setNewKeyScope("data_read");
+					setNewKeyExpiry("never");
 				})
 				.catch((createError) => {
 					setError(
@@ -227,6 +241,7 @@ export const ApiKeyManagementPanel = () => {
 		setCopiedKey(false);
 		setNewKeyName("");
 		setNewKeyScope("data_read");
+		setNewKeyExpiry("never");
 	};
 
 	const activeKeys = keys.filter((k) => !k.revokedAt);
@@ -451,6 +466,29 @@ export const ApiKeyManagementPanel = () => {
 													<SelectItem value="webhook">
 														Webhook — send webhook events
 													</SelectItem>
+												</SelectGroup>
+											</SelectContent>
+										</Select>
+									</Field>
+									<Field>
+										<FieldLabel>Expiry</FieldLabel>
+										<Select
+											onValueChange={(value) =>
+												setNewKeyExpiry(
+													value as "never" | "30d" | "90d" | "1y",
+												)
+											}
+											value={newKeyExpiry}
+										>
+											<SelectTrigger className="w-full">
+												<SelectValue />
+											</SelectTrigger>
+											<SelectContent>
+												<SelectGroup>
+													<SelectItem value="never">Never</SelectItem>
+													<SelectItem value="30d">30 days</SelectItem>
+													<SelectItem value="90d">90 days</SelectItem>
+													<SelectItem value="1y">1 year</SelectItem>
 												</SelectGroup>
 											</SelectContent>
 										</Select>
