@@ -217,11 +217,17 @@ export const createCampaign = async (input: {
 	});
 };
 
-export const launchCampaign = async (campaignId: string, workspaceId?: string): Promise<Campaign> => {
+export const launchCampaign = async (
+	campaignId: string,
+	workspaceId?: string,
+): Promise<Campaign> => {
 	return launchCampaignInSupabase(createAdminClient(), campaignId, workspaceId);
 };
 
-export const pauseCampaign = async (campaignId: string, workspaceId?: string): Promise<Campaign> => {
+export const pauseCampaign = async (
+	campaignId: string,
+	workspaceId?: string,
+): Promise<Campaign> => {
 	return pauseCampaignInSupabase(createAdminClient(), campaignId, workspaceId);
 };
 
@@ -297,7 +303,9 @@ export const getSettingsOverview = async (
 	return getSettingsOverviewFromSupabase(createAdminClient(), workspaceId);
 };
 
-export const getUsageStats = async (workspaceId?: string): Promise<UsageStats> => {
+export const getUsageStats = async (
+	workspaceId?: string,
+): Promise<UsageStats> => {
 	return getUsageStatsFromSupabase(createAdminClient(), workspaceId);
 };
 
@@ -634,7 +642,11 @@ export const getWebhookEventById = async (
 	webhookId: string,
 	workspaceId?: string,
 ): Promise<WebhookDelivery | null> => {
-	return getWebhookEventByIdFromSupabase(createAdminClient(), webhookId, workspaceId);
+	return getWebhookEventByIdFromSupabase(
+		createAdminClient(),
+		webhookId,
+		workspaceId,
+	);
 };
 
 export interface IngestMetaWebhookResult {

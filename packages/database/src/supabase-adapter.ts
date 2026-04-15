@@ -424,9 +424,21 @@ const resolveOnboardingStatus = (input: {
 			label: "Channel IDs configured",
 			description: "Phone Number ID and WABA ID are real Meta values",
 			complete: (() => {
-				const PLACEHOLDER_IDS = new Set(['12345','123456123','default-phone','pnid-live-1','waba-default','waba-1','waba-test-live','0','']);
-				return !PLACEHOLDER_IDS.has(input.channel.phoneNumberId ?? '') &&
-					!PLACEHOLDER_IDS.has(input.channel.wabaId ?? '');
+				const PLACEHOLDER_IDS = new Set([
+					"12345",
+					"123456123",
+					"default-phone",
+					"pnid-live-1",
+					"waba-default",
+					"waba-1",
+					"waba-test-live",
+					"0",
+					"",
+				]);
+				return (
+					!PLACEHOLDER_IDS.has(input.channel.phoneNumberId ?? "") &&
+					!PLACEHOLDER_IDS.has(input.channel.wabaId ?? "")
+				);
 			})(),
 			actionLabel: "Set channel IDs",
 		},
@@ -2655,10 +2667,7 @@ export const getCampaignByIdFromSupabase = async (
 	campaignId: string,
 	workspaceId?: string,
 ): Promise<Campaign | null> => {
-	let query = admin
-		.from("campaigns")
-		.select("*")
-		.eq("id", campaignId);
+	let query = admin.from("campaigns").select("*").eq("id", campaignId);
 	if (workspaceId) query = query.eq("workspace_id", workspaceId);
 	const { data, error } = await query.maybeSingle();
 	if (error) throw new Error(`getCampaignById: ${error.message}`);
@@ -4573,10 +4582,7 @@ export const getWebhookEventByIdFromSupabase = async (
 	webhookId: string,
 	workspaceId?: string,
 ): Promise<WebhookDelivery | null> => {
-	let query = admin
-		.from("webhook_events")
-		.select("*")
-		.eq("id", webhookId);
+	let query = admin.from("webhook_events").select("*").eq("id", webhookId);
 	if (workspaceId) query = query.eq("workspace_id", workspaceId);
 	const result = await query.maybeSingle();
 

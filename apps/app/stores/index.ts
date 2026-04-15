@@ -1,2 +1,2 @@
-export { useInboxStore } from './inbox-store';
-export { useSettingsStore } from './settings-store';
+export { useInboxStore } from "./inbox-store";
+export { useSettingsStore } from "./settings-store";

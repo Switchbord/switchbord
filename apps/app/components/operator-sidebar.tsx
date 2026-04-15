@@ -352,7 +352,9 @@ function RightContentPanel({
 				<SidebarGroup>
 					<SidebarGroupLabel>
 						Settings
-						{hasUnsavedSettings && <span className="ml-auto size-2 rounded-full bg-amber-500" />}
+						{hasUnsavedSettings && (
+							<span className="ml-auto size-2 rounded-full bg-amber-500" />
+						)}
 					</SidebarGroupLabel>
 					<SidebarGroupContent>
 						<SidebarMenu>

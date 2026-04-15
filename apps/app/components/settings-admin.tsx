@@ -534,14 +534,27 @@ export const SettingsAdmin = ({
 									onSubmit={handleChannelSubmit}
 								>
 									<div className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
-										<p className="font-semibold mb-1">⚠️ Before saving credentials</p>
-										<p>Your System User must be assigned to this WhatsApp Business Account in Meta Business Suite before validation will work:</p>
+										<p className="font-semibold mb-1">
+											⚠️ Before saving credentials
+										</p>
+										<p>
+											Your System User must be assigned to this WhatsApp
+											Business Account in Meta Business Suite before validation
+											will work:
+										</p>
 										<ol className="mt-2 list-decimal list-inside space-y-1">
 											<li>Business Settings → Accounts → WhatsApp Accounts</li>
-											<li>Select your WABA → Settings → Assigned system users</li>
-											<li>Add your System User with <strong>Full control</strong></li>
+											<li>
+												Select your WABA → Settings → Assigned system users
+											</li>
+											<li>
+												Add your System User with <strong>Full control</strong>
+											</li>
 										</ol>
-										<p className="mt-2">Without this step, validation fails with error 190 even with a valid token.</p>
+										<p className="mt-2">
+											Without this step, validation fails with error 190 even
+											with a valid token.
+										</p>
 									</div>
 									<FieldGroup>
 										<Field>
@@ -574,28 +587,31 @@ export const SettingsAdmin = ({
 												placeholder="1035860172949802"
 												value={channelForm.phoneNumberId}
 											/>
-									<FieldDescription>
-											15-digit numeric ID from: Meta Business Suite → Business Settings → WhatsApp Accounts → [WABA] → Phone Numbers tab. NOT the display number (+1...)
-										</FieldDescription>
+											<FieldDescription>
+												15-digit numeric ID from: Meta Business Suite → Business
+												Settings → WhatsApp Accounts → [WABA] → Phone Numbers
+												tab. NOT the display number (+1...)
+											</FieldDescription>
 										</Field>
 										<Field>
 											<FieldLabel htmlFor="channel-waba-id">WABA ID</FieldLabel>
 											<Input
 												id="channel-waba-id"
-						onChange={(event) =>
-											setChannelForm((current) => ({
-												...current,
-												wabaId: event.target.value,
-											}))
-										}
-										placeholder="123456789012345"
-										value={channelForm.wabaId}
-									/>
-									<FieldDescription>
-										15-digit numeric Account ID from: Meta Business Suite → Business Settings → Accounts → WhatsApp Accounts
-									</FieldDescription>
-								</Field>
-								<Field>
+												onChange={(event) =>
+													setChannelForm((current) => ({
+														...current,
+														wabaId: event.target.value,
+													}))
+												}
+												placeholder="123456789012345"
+												value={channelForm.wabaId}
+											/>
+											<FieldDescription>
+												15-digit numeric Account ID from: Meta Business Suite →
+												Business Settings → Accounts → WhatsApp Accounts
+											</FieldDescription>
+										</Field>
+										<Field>
 											<FieldLabel htmlFor="channel-phone">
 												Display phone
 											</FieldLabel>
