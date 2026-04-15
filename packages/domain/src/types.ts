@@ -276,6 +276,16 @@ export type WorkspaceSecretKind =
 	| "anthropic-api-key"
 	| "openrouter-api-key";
 
+export type CredentialValidationDetails = {
+	readonly endpoint?: string;
+	readonly phone_number_id?: string;
+	readonly response_code?: number;
+	readonly error_type?: string;
+	readonly verified_name?: string;
+	readonly display_phone_number?: string;
+	readonly checked_at?: string;
+};
+
 export interface CredentialStatus {
 	readonly id: string;
 	readonly label: string;
@@ -287,6 +297,8 @@ export interface CredentialStatus {
 	readonly lastValidatedAt?: string;
 	readonly validationStatus: CredentialValidationStatus;
 	readonly lastErrorCode?: string;
+	readonly errorMessage?: string;
+	readonly validationDetails?: CredentialValidationDetails;
 }
 
 export interface IntegrationInstall {

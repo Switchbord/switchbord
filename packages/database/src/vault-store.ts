@@ -6,12 +6,24 @@ import type {
 import { Pool } from "pg";
 import { keys } from "../keys";
 
+type ValidationDetails = {
+	readonly endpoint?: string;
+	readonly phone_number_id?: string;
+	readonly response_code?: number;
+	readonly error_type?: string;
+	readonly verified_name?: string;
+	readonly display_phone_number?: string;
+	readonly checked_at?: string;
+};
+
 type SecretBindingRow = {
 	readonly secret_kind: WorkspaceSecretKind;
 	readonly masked_hint: string | null;
 	readonly last_validated_at: string | null;
 	readonly validation_status: CredentialValidationStatus;
 	readonly last_error_code: string | null;
+	readonly last_error_message: string | null;
+	readonly last_validated_details: string | null;
 	readonly rotated_at: string | null;
 };
 
@@ -25,6 +37,8 @@ type WorkspaceSecretBinding = {
 	readonly lastValidatedAt?: string;
 	readonly validationStatus: CredentialValidationStatus;
 	readonly lastErrorCode?: string;
+	readonly errorMessage?: string;
+	readonly validationDetails?: ValidationDetails;
 	readonly rotatedAt?: string;
 };
 
@@ -103,6 +117,10 @@ const toBinding = (row: SecretBindingRow): WorkspaceSecretBinding => ({
 	lastValidatedAt: row.last_validated_at ?? undefined,
 	validationStatus: row.validation_status,
 	lastErrorCode: row.last_error_code ?? undefined,
+	errorMessage: row.last_error_message ?? undefined,
+	validationDetails: row.last_validated_details
+		? (JSON.parse(row.last_validated_details) as ValidationDetails)
+		: undefined,
 	rotatedAt: row.rotated_at ?? undefined,
 });
 
@@ -122,6 +140,8 @@ export const listWorkspaceSecretBindings = async (
 					last_validated_at::text,
 					validation_status,
 					last_error_code,
+					last_error_message,
+					last_validated_details::text,
 					rotated_at::text
 				from app_private.workspace_secret_bindings
 				where workspace_id = $1
@@ -279,6 +299,8 @@ export const updateWorkspaceSecretValidation = async (input: {
 	readonly kind: WorkspaceSecretKind;
 	readonly lastErrorCode?: string;
 	readonly validationStatus: CredentialValidationStatus;
+	readonly errorMessage?: string;
+	readonly validationDetails?: ValidationDetails;
 }) => {
 	if (!hasDatabaseUrl()) {
 		return;
@@ -287,20 +309,26 @@ export const updateWorkspaceSecretValidation = async (input: {
 	try {
 		await getPool().query(
 			`
-				update app_private.workspace_secret_bindings
-				set
-					last_validated_at = timezone('utc', now()),
-					updated_at = timezone('utc', now()),
-					validation_status = $3,
-					last_error_code = $4
-				where workspace_id = $1
-					and secret_kind = $2
-			`,
+			update app_private.workspace_secret_bindings
+			set
+				last_validated_at = timezone('utc', now()),
+				updated_at = timezone('utc', now()),
+				validation_status = $3,
+				last_error_code = $4,
+				last_error_message = $5,
+				last_validated_details = $6::jsonb
+			where workspace_id = $1
+				and secret_kind = $2
+		`,
 			[
 				input.workspaceId,
 				input.kind,
 				input.validationStatus,
 				input.lastErrorCode ?? null,
+				input.errorMessage ?? null,
+				input.validationDetails
+					? JSON.stringify(input.validationDetails)
+					: null,
 			],
 		);
 	} catch {

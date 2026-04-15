@@ -280,6 +280,8 @@ const buildCredentialStatus = (input: {
 	readonly maskedValue?: string;
 	readonly lastValidatedAt?: string;
 	readonly lastErrorCode?: string;
+	readonly errorMessage?: string;
+	readonly validationDetails?: CredentialStatus["validationDetails"];
 }): CredentialStatus => ({
 	id: input.id,
 	label: input.label,
@@ -291,6 +293,8 @@ const buildCredentialStatus = (input: {
 	lastValidatedAt: input.lastValidatedAt,
 	validationStatus: input.validationStatus,
 	lastErrorCode: input.lastErrorCode,
+	errorMessage: input.errorMessage,
+	validationDetails: input.validationDetails,
 });
 
 const resolvePlatformCredentialStatuses = (): readonly CredentialStatus[] => {
@@ -361,6 +365,8 @@ const resolveWorkspaceCredentialStatuses = async (
 			lastValidatedAt: binding?.lastValidatedAt,
 			validationStatus: binding?.validationStatus ?? "unknown",
 			lastErrorCode: binding?.lastErrorCode,
+			errorMessage: binding?.errorMessage,
+			validationDetails: binding?.validationDetails,
 		});
 	});
 };
@@ -2170,18 +2176,39 @@ export const validateWorkspaceSecretsInSupabase = async (
 					typeof body?.error?.code === "number"
 						? `meta_graph_${body.error.code}`
 						: "meta_token_validation_failed";
+				const errorMessage = body?.error?.message ?? "Token validation failed";
+				const errorType = body?.error?.type;
 
 				await updateWorkspaceSecretValidation({
 					workspaceId: workspace.id,
 					kind: "meta-access-token",
 					validationStatus: "invalid",
 					lastErrorCode: errorCode,
+					errorMessage,
+					validationDetails: {
+						endpoint: response.url,
+						phone_number_id: channel.phone_number_id,
+						response_code: response.status,
+						error_type: errorType,
+					},
 				});
 			} else {
+				const responseBody = (await response.json().catch(() => null)) as {
+					verified_name?: string;
+					display_phone_number?: string;
+				} | null;
 				await updateWorkspaceSecretValidation({
 					workspaceId: workspace.id,
 					kind: "meta-access-token",
 					validationStatus: "valid",
+					errorMessage: undefined,
+					validationDetails: {
+						endpoint: response.url,
+						phone_number_id: channel.phone_number_id,
+						response_code: response.status,
+						verified_name: responseBody?.verified_name,
+						display_phone_number: responseBody?.display_phone_number,
+					},
 				});
 			}
 		} catch {
@@ -2190,6 +2217,7 @@ export const validateWorkspaceSecretsInSupabase = async (
 				kind: "meta-access-token",
 				validationStatus: "invalid",
 				lastErrorCode: "meta_token_validation_failed",
+				errorMessage: "Network or parsing error during token validation",
 			});
 		}
 	}

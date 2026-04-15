@@ -490,7 +490,9 @@ export const ProviderSecretsPanel = ({
 												<Badge
 													variant={validationVariant(existing.validationStatus)}
 												>
-													{existing.validationStatus}
+													{existing.validationStatus === "valid"
+														? "Verified"
+														: existing.validationStatus}
 												</Badge>
 											) : null}
 										</div>
@@ -503,8 +505,22 @@ export const ProviderSecretsPanel = ({
 													Error: {existing.lastErrorCode}
 												</span>
 											) : null}
+											{existing.errorMessage ? (
+												<span className="ml-2 text-destructive">
+													{existing.errorMessage}
+												</span>
+											) : null}
 										</p>
 									) : null}
+									{existing?.validationDetails?.verified_name && (
+										<p className="mt-1 text-xs text-emerald-600">
+											Verified as &ldquo;
+											{existing.validationDetails.verified_name}
+											&rdquo;
+											{existing.validationDetails.display_phone_number &&
+												` (${existing.validationDetails.display_phone_number})`}
+										</p>
+									)}
 								</div>
 							);
 						})}

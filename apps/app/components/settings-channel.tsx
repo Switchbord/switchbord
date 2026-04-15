@@ -3,13 +3,19 @@
 import { Badge } from "@repo/design-system/components/ui/badge";
 import {
 	CheckCircle2Icon,
+	ChevronRightIcon,
 	CircleIcon,
 	Loader2Icon,
+	RefreshCwIcon,
 	ShieldAlertIcon,
 	StarIcon,
 	TriangleAlertIcon,
 } from "lucide-react";
-import type { SettingsOverview, WorkspaceSecretKind } from "@repo/domain";
+import type {
+	CredentialValidationDetails,
+	SettingsOverview,
+	WorkspaceSecretKind,
+} from "@repo/domain";
 import { useCallback, useState, useTransition } from "react";
 import { ConfigField } from "./config-field";
 import { ConfigToggle } from "./config-toggle";
@@ -126,6 +132,135 @@ const friendlyErrorMessage = (errorCode: string): string => {
 		default:
 			return `Unable to save (${errorCode}). Retry or check the Runtime status panel.`;
 	}
+};
+
+// ── Meta error code hints ──────────────────────────────────────────────────
+
+const metaErrorHint = (errorCode: string): string => {
+	if (errorCode === "meta_graph_190") {
+		return "Your System User must be assigned to this WhatsApp Business Account in Meta Business Suite";
+	}
+	if (errorCode === "meta_graph_100") {
+		return "The Phone Number ID may be incorrect — verify it in Meta Business Suite";
+	}
+	if (errorCode === "meta_graph_10" || errorCode === "meta_graph_4") {
+		return "Permission error — check your System User has the right permissions";
+	}
+	return "Check your Meta App Dashboard for details";
+};
+
+// ── Collapsible validation details ─────────────────────────────────────────
+
+const ValidationDetailPanel = ({
+	errorCode,
+	errorMessage,
+	details,
+	lastValidatedAt,
+	isValid,
+}: {
+	readonly errorCode?: string;
+	readonly errorMessage?: string;
+	readonly details?: CredentialValidationDetails;
+	readonly lastValidatedAt?: string;
+	readonly isValid: boolean;
+}) => {
+	const [open, setOpen] = useState(false);
+
+	return (
+		<div className="mt-1.5">
+			<button
+				type="button"
+				onClick={() => setOpen((prev) => !prev)}
+				className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground transition-colors"
+			>
+				<ChevronRightIcon
+					className={`size-3 transition-transform ${open ? "rotate-90" : ""}`}
+				/>
+				{open ? "Hide details" : "Show details"}
+			</button>
+			{open && (
+				<div className="mt-2 rounded-md border bg-muted/50 p-3 text-xs space-y-1.5">
+					{isValid ? (
+						<>
+							{details?.verified_name && (
+								<div className="flex gap-2">
+									<span className="text-muted-foreground">Verified name:</span>
+									<span className="font-medium">{details.verified_name}</span>
+								</div>
+							)}
+							{details?.display_phone_number && (
+								<div className="flex gap-2">
+									<span className="text-muted-foreground">Phone number:</span>
+									<span className="font-medium">
+										{details.display_phone_number}
+									</span>
+								</div>
+							)}
+						</>
+					) : (
+						<>
+							{errorCode && (
+								<div className="flex gap-2">
+									<span className="text-muted-foreground">Error code:</span>
+									<code className="font-mono text-destructive">
+										{errorCode}
+									</code>
+								</div>
+							)}
+							{errorMessage && (
+								<div className="flex gap-2">
+									<span className="text-muted-foreground">Message:</span>
+									<span>{errorMessage}</span>
+								</div>
+							)}
+							{details?.phone_number_id && (
+								<div className="flex gap-2">
+									<span className="text-muted-foreground">
+										Phone Number ID:
+									</span>
+									<code className="font-mono">{details.phone_number_id}</code>
+								</div>
+							)}
+							{errorCode?.startsWith("meta_graph_") && (
+								<div className="flex gap-2 pt-1">
+									<TriangleAlertIcon className="size-3.5 shrink-0 mt-0.5 text-amber-500" />
+									<span className="text-amber-700 dark:text-amber-400">
+										{metaErrorHint(errorCode)}
+									</span>
+								</div>
+							)}
+						</>
+					)}
+					{details?.endpoint && (
+						<div className="flex gap-2">
+							<span className="text-muted-foreground">Endpoint:</span>
+							<code className="font-mono break-all text-muted-foreground">
+								{details.endpoint}
+							</code>
+						</div>
+					)}
+					{details?.response_code != null && (
+						<div className="flex gap-2">
+							<span className="text-muted-foreground">HTTP status:</span>
+							<span>{details.response_code}</span>
+						</div>
+					)}
+					{details?.error_type && (
+						<div className="flex gap-2">
+							<span className="text-muted-foreground">Error type:</span>
+							<span>{details.error_type}</span>
+						</div>
+					)}
+					{lastValidatedAt && (
+						<div className="flex gap-2">
+							<span className="text-muted-foreground">Last checked:</span>
+							<span>{lastValidatedAt}</span>
+						</div>
+					)}
+				</div>
+			)}
+		</div>
+	);
 };
 
 // ── Main component ─────────────────────────────────────────────────────────
@@ -382,25 +517,42 @@ export const SettingsChannelSection = () => {
 						const existing = getCredential(secret.id);
 						const isConfigured = existing?.configured === true;
 						const maskedValue = existing?.maskedValue ?? undefined;
+						const isValid = existing?.validationStatus === "valid";
+						const isInvalid = existing?.validationStatus === "invalid";
+
+						let successMsg: string | undefined;
+						if (existing?.lastValidatedAt) {
+							if (isValid && existing.validationDetails?.verified_name) {
+								successMsg = `Saved \u00B7 Verified as "${existing.validationDetails.verified_name}"`;
+							} else {
+								successMsg = `Saved \u00B7 Validated ${existing.lastValidatedAt}`;
+							}
+						}
 
 						return (
-							<ConfigField
-								key={secret.id}
-								id={`secret-${secret.id}`}
-								label={secret.label}
-								description={secret.description}
-								value="" // secrets are never pre-populated
-								maskedValue={isConfigured ? maskedValue : undefined}
-								isSecret
-								isConfigured={isConfigured}
-								placeholder={secret.placeholder}
-								onSave={(v) => saveSecret(secret.id, v)}
-								successMessage={
-									existing?.lastValidatedAt
-										? `Saved \u00B7 Validated ${existing.lastValidatedAt}`
-										: undefined
-								}
-							/>
+							<div key={secret.id}>
+								<ConfigField
+									id={`secret-${secret.id}`}
+									label={secret.label}
+									description={secret.description}
+									value="" // secrets are never pre-populated
+									maskedValue={isConfigured ? maskedValue : undefined}
+									isSecret
+									isConfigured={isConfigured}
+									placeholder={secret.placeholder}
+									onSave={(v) => saveSecret(secret.id, v)}
+									successMessage={successMsg}
+								/>
+								{(isInvalid || isValid) && existing && (
+									<ValidationDetailPanel
+										errorCode={existing.lastErrorCode}
+										errorMessage={existing.errorMessage}
+										details={existing.validationDetails}
+										lastValidatedAt={existing.lastValidatedAt}
+										isValid={isValid}
+									/>
+								)}
+							</div>
 						);
 					})}
 				</div>
@@ -501,7 +653,9 @@ export const SettingsChannelSection = () => {
 																: "outline"
 													}
 												>
-													{cred.validationStatus}
+													{cred.validationStatus === "valid"
+														? "Verified"
+														: cred.validationStatus}
 												</Badge>
 											)}
 										{cred.lastValidatedAt && (
@@ -514,7 +668,7 @@ export const SettingsChannelSection = () => {
 						</div>
 					</div>
 
-					{/* Validate button */}
+					{/* Re-validate button */}
 					<div className="pt-2">
 						<button
 							type="button"
@@ -522,10 +676,14 @@ export const SettingsChannelSection = () => {
 							disabled={validationState.kind === "saving"}
 							className="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-all border bg-background shadow-xs hover:bg-accent hover:text-accent-foreground dark:bg-input/30 dark:border-input dark:hover:bg-input/50 h-8 px-2.5 disabled:pointer-events-none disabled:opacity-50"
 						>
-							<ShieldAlertIcon className="size-3.5" />
+							{validationState.kind === "saving" ? (
+								<Loader2Icon className="size-3.5 animate-spin" />
+							) : (
+								<RefreshCwIcon className="size-3.5" />
+							)}
 							{validationState.kind === "saving"
 								? "Validating\u2026"
-								: "Validate credentials"}
+								: "Re-validate credentials"}
 						</button>
 						{validationState.message && (
 							<p
