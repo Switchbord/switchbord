@@ -419,6 +419,17 @@ const resolveOnboardingStatus = (input: {
 			complete: Boolean(credentialMap.get("meta-verify-token")?.configured),
 			actionLabel: "Add token",
 		},
+		{
+			id: "channel-configured",
+			label: "Channel IDs configured",
+			description: "Phone Number ID and WABA ID are real Meta values",
+			complete: (() => {
+				const PLACEHOLDER_IDS = new Set(['12345','123456123','default-phone','pnid-live-1','waba-default','waba-1','waba-test-live','0','']);
+				return !PLACEHOLDER_IDS.has(input.channel.phoneNumberId ?? '') &&
+					!PLACEHOLDER_IDS.has(input.channel.wabaId ?? '');
+			})(),
+			actionLabel: "Set channel IDs",
+		},
 	] satisfies OnboardingStatus["checklist"];
 
 	const completedCount = checklist.filter((item) => item.complete).length;
@@ -2648,9 +2659,7 @@ export const getCampaignByIdFromSupabase = async (
 		.from("campaigns")
 		.select("*")
 		.eq("id", campaignId);
-	if (workspaceId) {
-		query = query.eq("workspace_id", workspaceId);
-	}
+	if (workspaceId) query = query.eq("workspace_id", workspaceId);
 	const { data, error } = await query.maybeSingle();
 	if (error) throw new Error(`getCampaignById: ${error.message}`);
 	if (!data) return null;
@@ -2754,12 +2763,8 @@ export const launchCampaignInSupabase = async (
 		.from("campaigns")
 		.update({ status: "running" })
 		.eq("id", campaignId);
-	if (workspaceId) {
-		query = query.eq("workspace_id", workspaceId);
-	}
-	const { data, error } = await query
-		.select("*")
-		.single();
+	if (workspaceId) query = query.eq("workspace_id", workspaceId);
+	const { data, error } = await query.select("*").single();
 	if (error) throw new Error(`launchCampaign: ${error.message}`);
 	return {
 		id: data.id,
@@ -2783,12 +2788,8 @@ export const pauseCampaignInSupabase = async (
 		.from("campaigns")
 		.update({ status: "paused" })
 		.eq("id", campaignId);
-	if (workspaceId) {
-		query = query.eq("workspace_id", workspaceId);
-	}
-	const { data, error } = await query
-		.select("*")
-		.single();
+	if (workspaceId) query = query.eq("workspace_id", workspaceId);
+	const { data, error } = await query.select("*").single();
 	if (error) throw new Error(`pauseCampaign: ${error.message}`);
 	return {
 		id: data.id,
@@ -4576,9 +4577,7 @@ export const getWebhookEventByIdFromSupabase = async (
 		.from("webhook_events")
 		.select("*")
 		.eq("id", webhookId);
-	if (workspaceId) {
-		query = query.eq("workspace_id", workspaceId);
-	}
+	if (workspaceId) query = query.eq("workspace_id", workspaceId);
 	const result = await query.maybeSingle();
 
 	if (result.error) {
@@ -6061,22 +6060,22 @@ export const getUsageStatsFromSupabase = async (
 		.select("id", { count: "exact", head: true })
 		.gte("created_at", startOfMonth)
 		.eq("direction", "outbound");
+	if (workspaceId) monthlyQuery = monthlyQuery.eq("workspace_id", workspaceId);
+
 	let last30Query = admin
 		.from("messages")
 		.select("id", { count: "exact", head: true })
 		.gte("created_at", thirtyDaysAgo)
 		.eq("direction", "outbound");
-	let jobsQuery = admin.from("outbox_jobs").select("status").limit(1000);
-	if (workspaceId) {
-		monthlyQuery = monthlyQuery.eq("workspace_id", workspaceId);
-		last30Query = last30Query.eq("workspace_id", workspaceId);
-		jobsQuery = jobsQuery.eq("workspace_id", workspaceId);
-	}
+	if (workspaceId) last30Query = last30Query.eq("workspace_id", workspaceId);
+
+	let jobQuery = admin.from("outbox_jobs").select("status").limit(1000);
+	if (workspaceId) jobQuery = jobQuery.eq("workspace_id", workspaceId);
 
 	const [monthlyMessages, last30Messages, jobStats] = await Promise.all([
 		monthlyQuery,
 		last30Query,
-		jobsQuery,
+		jobQuery,
 	]);
 
 	const jobs = jobStats.data ?? [];
