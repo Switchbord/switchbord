@@ -2310,11 +2310,14 @@ export const listContactsFromSupabase = async (
 	workspaceId?: string,
 ): Promise<Contact[]> => {
 	const safeLimit = Math.min(limit, 200);
-	const resolved = await resolveWorkspaceContext(admin, { workspaceId });
+	const { workspaceId: resolvedWorkspaceId } = await resolveWorkspaceContext(
+		admin,
+		workspaceId ? { workspaceId } : undefined,
+	);
 	const contactResult = await admin
 		.from("contacts")
 		.select("*")
-		.eq("workspace_id", resolved.workspaceId)
+		.eq("workspace_id", resolvedWorkspaceId)
 		.order("updated_at", { ascending: false })
 		.range(offset, offset + safeLimit - 1);
 	const contactRows = expectData(
@@ -2339,13 +2342,11 @@ export const listTemplatesFromSupabase = async (
 	workspaceId?: string,
 ): Promise<Template[]> => {
 	const safeLimit = Math.min(limit, 200);
-	const resolved = await resolveWorkspaceContext(admin, { workspaceId });
-	return fetchTemplatesForWorkspace(
+	const { workspaceId: resolvedWorkspaceId } = await resolveWorkspaceContext(
 		admin,
-		resolved.workspaceId,
-		safeLimit,
-		offset,
+		workspaceId ? { workspaceId } : undefined,
 	);
+	return fetchTemplatesForWorkspace(admin, resolvedWorkspaceId, safeLimit, offset);
 };
 
 // ---------------------------------------------------------------------------
@@ -2565,11 +2566,14 @@ export const listCampaignsFromSupabase = async (
 	admin: SupabaseClient<Database>,
 	workspaceId?: string,
 ): Promise<Campaign[]> => {
-	const resolved = await resolveWorkspaceContext(admin, { workspaceId });
+	const { workspaceId: resolvedWorkspaceId } = await resolveWorkspaceContext(
+		admin,
+		workspaceId ? { workspaceId } : undefined,
+	);
 	const campaignsResult = await admin
 		.from("campaigns")
 		.select("*")
-		.eq("workspace_id", resolved.workspaceId)
+		.eq("workspace_id", resolvedWorkspaceId)
 		.order("updated_at", { ascending: false });
 	const campaignRows = expectData(
 		campaignsResult.data,
@@ -3066,11 +3070,14 @@ export const listConversationsFromSupabase = async (
 	workspaceId?: string,
 ): Promise<Conversation[]> => {
 	const safeLimit = Math.min(limit, 200);
-	const resolved = await resolveWorkspaceContext(admin, { workspaceId });
+	const { workspaceId: resolvedWorkspaceId } = await resolveWorkspaceContext(
+		admin,
+		workspaceId ? { workspaceId } : undefined,
+	);
 	const conversationResult = await admin
 		.from("conversations")
 		.select("*")
-		.eq("workspace_id", resolved.workspaceId)
+		.eq("workspace_id", resolvedWorkspaceId)
 		.order("last_message_at", { ascending: false })
 		.range(offset, offset + safeLimit - 1);
 	const conversationRows = expectData(
@@ -3083,10 +3090,7 @@ export const listConversationsFromSupabase = async (
 		admin,
 		conversationRows.map((conversation) => conversation.contact_id),
 	);
-	const templates = await fetchTemplatesForWorkspace(
-		admin,
-		resolved.workspaceId,
-	);
+	const templates = await fetchTemplatesForWorkspace(admin, resolvedWorkspaceId);
 
 	const conversationIds = conversationRows.map(
 		(conversation) => conversation.id,
@@ -3126,7 +3130,7 @@ export const listConversationsFromSupabase = async (
 		const memberResult = await admin
 			.from("workspace_members")
 			.select("user_id, role")
-			.eq("workspace_id", resolved.workspaceId)
+			.eq("workspace_id", workspaceId)
 			.in("user_id", assigneeUserIds);
 		if (!memberResult.error && memberResult.data) {
 			for (const member of memberResult.data) {
@@ -3483,12 +3487,15 @@ export const getConversationByIdFromSupabase = async (
 	// Direct single-row lookup - avoids the full-table scan that
 	// listConversationsFromSupabase performs, which fetches every conversation
 	// in the workspace just to find one by id.
-	const resolved = await resolveWorkspaceContext(admin, { workspaceId });
+	const { workspaceId: resolvedWorkspaceId } = await resolveWorkspaceContext(
+		admin,
+		workspaceId ? { workspaceId } : undefined,
+	);
 	const conversationResult = await admin
 		.from("conversations")
 		.select("*")
 		.eq("id", conversationId)
-		.eq("workspace_id", resolved.workspaceId)
+		.eq("workspace_id", resolvedWorkspaceId)
 		.maybeSingle();
 
 	if (conversationResult.error) {
