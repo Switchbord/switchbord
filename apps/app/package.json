@@ -39,7 +39,8 @@
 		"require-in-the-middle": "8.0.1",
 		"zod": "^4.3.6",
 		"zustand": "^5.0.12",
-		"@repo/storage": "workspace:*"
+		"@repo/storage": "workspace:*",
+		"sharp": "^0.33.5"
 	},
 	"devDependencies": {
 		"@repo/typescript-config": "workspace:*",
