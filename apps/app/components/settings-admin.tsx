@@ -63,6 +63,7 @@ import { ApiKeyManagementPanel } from "./api-key-management-panel";
 import { LlmProvidersPanel } from "./llm-providers-panel";
 import { ProviderSecretsPanel } from "./provider-secrets-panel";
 import { UsagePanel } from "./usage-panel";
+import { WorkspaceLogoUpload } from "./workspace-logo-upload";
 
 type SaveState = {
 	readonly kind: "idle" | "saving" | "saved" | "error";
@@ -510,18 +511,32 @@ export const SettingsAdmin = ({
 											</datalist>
 										</Field>
 									</FieldGroup>
-									<div className="flex items-center justify-between gap-3">
-										<SaveStatus status={statuses.workspace} />
-										<Button type="submit">Save workspace</Button>
-									</div>
-								</form>
-							</div>
-						</section>
+					<div className="flex items-center justify-between gap-3">
+									<SaveStatus status={statuses.workspace} />
+									<Button type="submit">Save workspace</Button>
+								</div>
+							</form>
 
-						<section className="flex flex-col py-8 first:pt-4 border-b border-border last:border-0 w-full mb-6">
-							<div className="mb-6 space-y-1">
-								<h2 className="text-xl font-semibold tracking-tight">
-									Channel controls
+							{/* Workspace logo */}
+							<div className="pt-4 border-t border-border/60">
+								<div className="mb-3 space-y-1">
+									<p className="text-sm font-medium">Workspace logo</p>
+									<p className="text-xs text-muted-foreground">
+										Shown in the operator app and exported assets.
+									</p>
+								</div>
+								<WorkspaceLogoUpload
+									workspaceName={overview.workspace.name}
+									size="md"
+								/>
+							</div>
+						</div>
+					</section>
+
+					<section className="flex flex-col py-8 first:pt-4 border-b border-border last:border-0 w-full mb-6">
+						<div className="mb-6 space-y-1">
+							<h2 className="text-xl font-semibold tracking-tight">
+								Channel controls
 								</h2>
 								<p className="text-sm text-muted-foreground">
 									Manage the active WhatsApp channel surfaced in the operator

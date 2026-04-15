@@ -17,3 +17,4 @@ packages:
   - "packages/typescript-config"
   - "packages/ai"
   - "packages/whatsapp"
+  - "packages/storage"

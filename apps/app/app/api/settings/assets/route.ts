@@ -1,0 +1,129 @@
+import { requireSettingsAccess } from "@/lib/settings-auth";
+import { createAdminClient } from "@repo/database";
+import {
+	IMAGE_SIZES,
+	MAX_FILE_SIZES,
+	isAllowedType,
+	isImageType,
+	processImage,
+	uploadFile,
+} from "@repo/storage";
+import { NextResponse } from "next/server";
+import { randomUUID } from "node:crypto";
+
+export const GET = async (request: Request) => {
+	try {
+		const session = await requireSettingsAccess();
+		const url = new URL(request.url);
+		const type = url.searchParams.get("type"); // optional filter
+		const limit = Math.min(
+			parseInt(url.searchParams.get("limit") ?? "50"),
+			100,
+		);
+
+		const admin = createAdminClient();
+		// biome-ignore lint/suspicious/noExplicitAny: asset_files added by BORD-187 migration
+		let query = (admin as any)
+			.from("asset_files")
+			.select(
+				"id, file_name, public_url, thumb_url, content_type, file_size_bytes, asset_type, created_at",
+			)
+			.eq("workspace_id", session.workspaceId)
+			.order("created_at", { ascending: false })
+			.limit(limit);
+		if (type) query = query.eq("asset_type", type);
+
+		const { data, error } = await query;
+		if (error) throw error;
+		return NextResponse.json({ assets: data ?? [] });
+	} catch {
+		return NextResponse.json({ error: "internal_error" }, { status: 500 });
+	}
+};
+
+export const POST = async (request: Request) => {
+	try {
+		const session = await requireSettingsAccess();
+		const formData = await request.formData();
+		const file = formData.get("file") as File | null;
+		if (!file) return NextResponse.json({ error: "no_file" }, { status: 400 });
+
+		if (!isAllowedType(file.type))
+			return NextResponse.json({ error: "invalid_type" }, { status: 400 });
+
+		const maxSize = MAX_FILE_SIZES[file.type] ?? 5 * 1024 * 1024;
+		if (file.size > maxSize)
+			return NextResponse.json({ error: "file_too_large" }, { status: 400 });
+
+		const buffer = Buffer.from(await file.arrayBuffer());
+		const assetId = randomUUID();
+		const ext = file.name.split(".").pop() ?? "bin";
+		const bucket = "workspace-assets";
+		let uploadBuffer = buffer;
+		let contentType = file.type;
+		let thumbUrl: string | null = null;
+		let finalExt = ext;
+		const assetType: "image" | "document" | "video" = isImageType(file.type)
+			? "image"
+			: file.type === "application/pdf"
+				? "document"
+				: "video";
+
+		// Resize images
+		if (isImageType(file.type)) {
+			const {
+				buffer: resized,
+				contentType: ct,
+				ext: e,
+			} = await processImage(buffer, {
+				...IMAGE_SIZES.asset,
+				fit: "inside",
+			});
+			uploadBuffer = Buffer.from(resized) as Buffer<ArrayBuffer>;
+			contentType = ct;
+			finalExt = e;
+
+			// Generate thumbnail
+			const {
+				buffer: tb,
+				contentType: tct,
+				ext: te,
+			} = await processImage(buffer, {
+				...IMAGE_SIZES.thumb,
+				fit: "cover",
+			});
+			const thumbKey = `${session.workspaceId}/${assetId}-thumb.${te}`;
+			thumbUrl = await uploadFile(bucket, thumbKey, tb, tct);
+		}
+
+		const storageKey = `${session.workspaceId}/${assetId}.${finalExt}`;
+		const publicUrl = await uploadFile(
+			bucket,
+			storageKey,
+			uploadBuffer,
+			contentType,
+		);
+
+		const admin = createAdminClient();
+		// biome-ignore lint/suspicious/noExplicitAny: asset_files added by BORD-187 migration
+		await (admin as any).from("asset_files").insert({
+			workspace_id: session.workspaceId,
+			uploaded_by: session.userId,
+			bucket,
+			storage_key: storageKey,
+			public_url: publicUrl,
+			thumb_url: thumbUrl,
+			file_name: file.name,
+			content_type: contentType,
+			file_size_bytes: uploadBuffer.length,
+			asset_type: assetType,
+		});
+
+		return NextResponse.json({ publicUrl, thumbUrl, assetId });
+	} catch (error) {
+		if (error instanceof Error && error.message === "unauthenticated")
+			return NextResponse.json({ error: "unauthenticated" }, { status: 401 });
+		console.error("[asset-upload]", error);
+		return NextResponse.json({ error: "upload_failed" }, { status: 500 });
+	}
+};
