@@ -1,5 +1,5 @@
 import { listConversations, validateApiKey } from "@repo/database";
-import { securePublicApi } from "@repo/security";
+import { secureApiWithWorkspaceLimit, securePublicApi } from "@repo/security";
 import { NextResponse } from "next/server";
 
 const extractBearerToken = (request: Request): string | null => {
@@ -54,7 +54,11 @@ export const GET = async (request: Request) => {
 			0,
 		);
 
-		const conversations = await listConversations(limit, offset, caller.workspaceId);
+		const conversations = await listConversations(
+			limit,
+			offset,
+			caller.workspaceId,
+		);
 
 		return NextResponse.json({
 			data: conversations,

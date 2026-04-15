@@ -408,21 +408,21 @@ export function LandingNav() {
 					</NavigationMenuList>
 				</NavigationMenu>
 
-			{/* CTA */}
-			<div className="flex items-center gap-3">
-				<a
-					href="https://app.switchbord.ai/sign-in"
-					className="inline-flex h-9 items-center rounded-md px-4 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground"
-				>
-					Sign in
-				</a>
-				<a
-					href="https://app.switchbord.ai/sign-up"
-					className="inline-flex h-9 items-center rounded-md bg-emerald-600 px-4 text-sm font-medium text-white transition-colors hover:bg-emerald-700"
-				>
-					Get started free
-				</a>
-			</div>
+				{/* CTA */}
+				<div className="flex items-center gap-3">
+					<a
+						href="https://app.switchbord.ai/sign-in"
+						className="inline-flex h-9 items-center rounded-md px-4 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground"
+					>
+						Sign in
+					</a>
+					<a
+						href="https://app.switchbord.ai/sign-up"
+						className="inline-flex h-9 items-center rounded-md bg-emerald-600 px-4 text-sm font-medium text-white transition-colors hover:bg-emerald-700"
+					>
+						Get started free
+					</a>
+				</div>
 			</div>
 		</header>
 	);

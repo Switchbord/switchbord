@@ -1756,34 +1756,6 @@ const resolveWorkspaceContext = async (
 	};
 };
 
-// BORD-157: Placeholder phone_number_ids that should not be written to routing table
-const PLACEHOLDER_PHONE_IDS = new Set([
-	"12345",
-	"123456123",
-	"default-phone",
-	"pnid-live-1",
-	"waba-default",
-	"waba-1",
-	"waba-test-live",
-	"0",
-	"",
-]);
-
-/**
- * BORD-157: Extract the phone_number_id from a Meta webhook payload.
- * Used to route the webhook to the correct workspace without relying on
- * readSingleWorkspace (env var).
- */
-function extractPhoneNumberIdFromWebhook(payload: unknown): string | null {
-	try {
-		const entry = (payload as any)?.entry?.[0];
-		const change = entry?.changes?.[0];
-		return change?.value?.metadata?.phone_number_id ?? null;
-	} catch {
-		return null;
-	}
-}
-
 export const updateWorkspaceProfileInSupabase = async (
 	admin: SupabaseClient<Database>,
 	input: {
@@ -1901,21 +1873,6 @@ export const updateChannelSettingsInSupabase = async (
 
 	if (update.error) {
 		throw new Error(`update channel settings: ${update.error.message}`);
-	}
-
-	// BORD-157: Keep the phone_number_routing table in sync so webhook
-	// ingestion can route by phone_number_id without readSingleWorkspace.
-	if (input.phoneNumberId && !PLACEHOLDER_PHONE_IDS.has(input.phoneNumberId)) {
-		await (admin as any).from("phone_number_routing").upsert(
-			{
-				phone_number_id: input.phoneNumberId,
-				workspace_id: workspaceId,
-				channel_id: targetChannelId,
-				waba_id: input.wabaId ?? null,
-				display_phone_number: input.displayName ?? null,
-			},
-			{ onConflict: "phone_number_id" },
-		);
 	}
 
 	const metadataUpdate = await admin
@@ -4584,25 +4541,19 @@ const recordWebhookEventRowInSupabase = async (
 		return existing;
 	}
 
-	// BORD-157: Route by phone_number_id extracted from the webhook payload.
-	// Avoids readSingleWorkspace (env var) for multi-tenant correctness.
+	// BORD-157: Route to correct workspace via phone_number_id lookup
 	let resolvedWorkspaceId = input.workspaceId;
 	let resolvedChannelId = input.channelId;
-
-	if (!resolvedWorkspaceId) {
-		const phoneNumberId = extractPhoneNumberIdFromWebhook(input.payload);
-		if (phoneNumberId) {
-			const routing = await (admin as any)
-				.from("phone_number_routing")
-				.select("workspace_id, channel_id")
-				.eq("phone_number_id", phoneNumberId)
-				.eq("is_active", true)
-				.single();
-			if (routing.data) {
-				resolvedWorkspaceId = routing.data.workspace_id as string;
-				resolvedChannelId =
-					resolvedChannelId ?? (routing.data.channel_id as string);
-			}
+	if (!resolvedWorkspaceId && input.phoneNumberId) {
+		const routing = await (admin as any)
+			.from("phone_number_routing")
+			.select("workspace_id, channel_id")
+			.eq("phone_number_id", input.phoneNumberId)
+			.eq("is_active", true)
+			.single();
+		if (routing.data) {
+			resolvedWorkspaceId = routing.data.workspace_id;
+			resolvedChannelId = routing.data.channel_id;
 		}
 	}
 
@@ -5475,20 +5426,6 @@ export const executeOutboxJobInSupabase = async (
 		const sendMode =
 			agentConfig.sendMode === "auto_send" ? "auto_send" : "draft_only";
 
-		// Load workspace PII settings for the agent
-		const { data: wsData } = await admin
-			.from("workspaces")
-			.select(
-				"llm_pii_pseudonymization_enabled, llm_pii_pseudonymization_level",
-			)
-			.eq("id", conversation.workspace_id)
-			.single();
-
-		const piiPseudonymizationEnabled =
-			wsData?.llm_pii_pseudonymization_enabled ?? true;
-		const piiLevel = (wsData?.llm_pii_pseudonymization_level ??
-			"conservative") as "conservative" | "aggressive";
-
 		// Resolve the API key for the agent's provider
 		const secretKind =
 			provider === "openai"
@@ -5536,8 +5473,6 @@ export const executeOutboxJobInSupabase = async (
 				useCase: "customer_response",
 				isActive: true,
 				sendMode,
-				piiPseudonymizationEnabled,
-				piiLevel,
 			},
 			workspaceId: conversation.workspace_id,
 			conversationId,

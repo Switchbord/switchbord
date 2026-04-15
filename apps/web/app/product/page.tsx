@@ -92,9 +92,7 @@ const ProductPage = () => (
 						</a>
 					</Button>
 					<Button asChild size="lg" variant="outline">
-						<a href="https://docs.switchbord.ai">
-							Read the docs
-						</a>
+						<a href="https://docs.switchbord.ai">Read the docs</a>
 					</Button>
 				</div>
 			</div>
@@ -114,7 +112,10 @@ const ProductPage = () => (
 
 				<div className="grid gap-8 lg:grid-cols-3">
 					{features.map((feature) => (
-						<Card key={feature.title} className="border-border/50 flex flex-col">
+						<Card
+							key={feature.title}
+							className="border-border/50 flex flex-col"
+						>
 							<CardHeader>
 								<div className="flex items-center justify-between mb-2">
 									<feature.icon className="size-6 text-muted-foreground" />
@@ -178,10 +179,7 @@ const ProductPage = () => (
 					<span>AGPLv3</span>
 				</div>
 				<nav className="flex items-center gap-6 text-sm text-muted-foreground">
-					<a
-						href="/"
-						className="transition-colors hover:text-foreground"
-					>
+					<a href="/" className="transition-colors hover:text-foreground">
 						Home
 					</a>
 					<a
