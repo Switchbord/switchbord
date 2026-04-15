@@ -48,7 +48,7 @@ export const GET = async (request: Request, context: RouteContext) => {
 		}
 
 		const { conversationId } = await context.params;
-		const conversation = await getConversationById(conversationId);
+		const conversation = await getConversationById(conversationId, caller.workspaceId);
 
 		if (!conversation) {
 			return NextResponse.json(

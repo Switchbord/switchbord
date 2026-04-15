@@ -2307,13 +2307,17 @@ export const listContactsFromSupabase = async (
 	admin: SupabaseClient<Database>,
 	limit = 50,
 	offset = 0,
+	workspaceId?: string,
 ): Promise<Contact[]> => {
 	const safeLimit = Math.min(limit, 200);
-	const { workspaceId } = await resolveWorkspaceContext(admin);
+	const { workspaceId: resolvedWorkspaceId } = await resolveWorkspaceContext(
+		admin,
+		workspaceId ? { workspaceId } : undefined,
+	);
 	const contactResult = await admin
 		.from("contacts")
 		.select("*")
-		.eq("workspace_id", workspaceId)
+		.eq("workspace_id", resolvedWorkspaceId)
 		.order("updated_at", { ascending: false })
 		.range(offset, offset + safeLimit - 1);
 	const contactRows = expectData(
@@ -2335,10 +2339,14 @@ export const listTemplatesFromSupabase = async (
 	admin: SupabaseClient<Database>,
 	limit = 50,
 	offset = 0,
+	workspaceId?: string,
 ): Promise<Template[]> => {
 	const safeLimit = Math.min(limit, 200);
-	const { workspaceId } = await resolveWorkspaceContext(admin);
-	return fetchTemplatesForWorkspace(admin, workspaceId, safeLimit, offset);
+	const { workspaceId: resolvedWorkspaceId } = await resolveWorkspaceContext(
+		admin,
+		workspaceId ? { workspaceId } : undefined,
+	);
+	return fetchTemplatesForWorkspace(admin, resolvedWorkspaceId, safeLimit, offset);
 };
 
 // ---------------------------------------------------------------------------
@@ -2556,12 +2564,16 @@ export const syncTemplatesFromMetaInSupabase = async (
 
 export const listCampaignsFromSupabase = async (
 	admin: SupabaseClient<Database>,
+	workspaceId?: string,
 ): Promise<Campaign[]> => {
-	const { workspaceId } = await resolveWorkspaceContext(admin);
+	const { workspaceId: resolvedWorkspaceId } = await resolveWorkspaceContext(
+		admin,
+		workspaceId ? { workspaceId } : undefined,
+	);
 	const campaignsResult = await admin
 		.from("campaigns")
 		.select("*")
-		.eq("workspace_id", workspaceId)
+		.eq("workspace_id", resolvedWorkspaceId)
 		.order("updated_at", { ascending: false });
 	const campaignRows = expectData(
 		campaignsResult.data,
@@ -3055,13 +3067,17 @@ export const listConversationsFromSupabase = async (
 	admin: SupabaseClient<Database>,
 	limit = 50,
 	offset = 0,
+	workspaceId?: string,
 ): Promise<Conversation[]> => {
 	const safeLimit = Math.min(limit, 200);
-	const { workspaceId } = await resolveWorkspaceContext(admin);
+	const { workspaceId: resolvedWorkspaceId } = await resolveWorkspaceContext(
+		admin,
+		workspaceId ? { workspaceId } : undefined,
+	);
 	const conversationResult = await admin
 		.from("conversations")
 		.select("*")
-		.eq("workspace_id", workspaceId)
+		.eq("workspace_id", resolvedWorkspaceId)
 		.order("last_message_at", { ascending: false })
 		.range(offset, offset + safeLimit - 1);
 	const conversationRows = expectData(
@@ -3074,7 +3090,7 @@ export const listConversationsFromSupabase = async (
 		admin,
 		conversationRows.map((conversation) => conversation.contact_id),
 	);
-	const templates = await fetchTemplatesForWorkspace(admin, workspaceId);
+	const templates = await fetchTemplatesForWorkspace(admin, resolvedWorkspaceId);
 
 	const conversationIds = conversationRows.map(
 		(conversation) => conversation.id,
@@ -3466,16 +3482,20 @@ export const getOperationsSnapshotFromSupabase = async (
 export const getConversationByIdFromSupabase = async (
 	admin: SupabaseClient<Database>,
 	conversationId: string,
+	workspaceId?: string,
 ): Promise<Conversation | null> => {
 	// Direct single-row lookup - avoids the full-table scan that
 	// listConversationsFromSupabase performs, which fetches every conversation
 	// in the workspace just to find one by id.
-	const { workspaceId } = await resolveWorkspaceContext(admin);
+	const { workspaceId: resolvedWorkspaceId } = await resolveWorkspaceContext(
+		admin,
+		workspaceId ? { workspaceId } : undefined,
+	);
 	const conversationResult = await admin
 		.from("conversations")
 		.select("*")
 		.eq("id", conversationId)
-		.eq("workspace_id", workspaceId)
+		.eq("workspace_id", resolvedWorkspaceId)
 		.maybeSingle();
 
 	if (conversationResult.error) {

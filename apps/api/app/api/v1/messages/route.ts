@@ -80,7 +80,7 @@ export const GET = async (request: Request) => {
 			0,
 		);
 
-		const conversation = await getConversationById(conversationId);
+		const conversation = await getConversationById(conversationId, caller.workspaceId);
 		if (!conversation) {
 			return NextResponse.json(
 				{ error: "conversation_not_found" },

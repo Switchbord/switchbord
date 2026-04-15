@@ -1,15 +1,30 @@
 ---
 title: Quickstart
-description: Run the repository locally as a contributor.
+description: Get up and running with Switchbord — hosted or local contributor setup.
 ---
 
-## Install
+## Option A — Hosted (app.switchbord.ai)
+
+If you are an operator joining an existing team or starting a new workspace on the hosted platform:
+
+1. Sign up at [app.switchbord.ai](https://app.switchbord.ai).
+2. Create a workspace (or accept an invite from an existing workspace admin).
+3. Go to **Settings → Provider** and connect your Meta Business account and WhatsApp phone number.
+4. Follow the [Connect WhatsApp](/platform/connect-whatsapp) guide for the full credential setup walkthrough.
+
+If you were invited to a workspace and land on `/pending-access`, your invite is still processing. Contact your workspace admin.
+
+---
+
+## Option B — Local contributor setup
+
+### Install
 
 ```bash
 pnpm install
 ```
 
-## Validate the workspace
+### Validate the workspace
 
 ```bash
 pnpm lint
@@ -18,9 +33,9 @@ pnpm typecheck
 pnpm test
 ```
 
-## Configure environment files
+### Configure environment files
 
-Copy the example files before you start the workspace:
+Copy the example files before starting the workspace:
 
 ```bash
 cp apps/app/.env.example apps/app/.env.local
@@ -28,72 +43,74 @@ cp apps/api/.env.example apps/api/.env.local
 cp apps/web/.env.example apps/web/.env.local
 ```
 
-If you are working on dedicated queue or webhook-runtime behavior, also seed:
+If you are working on worker or webhook-runtime behavior, also seed:
 
-- `apps/worker/.env.example`
-- `apps/control-plane/.env.example`
+```bash
+cp apps/worker/.env.example apps/worker/.env.local
+```
 
-Minimum Supabase variables:
+<Note>
+  `apps/control-plane` has been removed. Do not create a `.env.local` for it.
+</Note>
+
+#### Minimum Supabase variables
 
 - `NEXT_PUBLIC_SUPABASE_URL`
 - `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`
-- `SUPABASE_SECRET_KEY` for server-side admin paths
-- `WHATSAPP_PLATFORM_DATA_MODE=supabase` only for surfaces that already have a real Supabase-backed implementation
-- `WORKSPACE_BOOTSTRAP_ADMIN_EMAILS` if you want a predictable first privileged operator in any shared or hosted environment
-- `WORKSPACE_ALLOW_FIRST_CLAIM=true` only if you intentionally want a one-time first-user owner claim during local bootstrap
+- `SUPABASE_SECRET_KEY` — for server-side admin paths
+- `WHATSAPP_PLATFORM_DATA_MODE=supabase` — only for surfaces with a real Supabase-backed implementation
+- `WORKSPACE_BOOTSTRAP_ADMIN_EMAILS` — recommended for any shared or hosted environment to set the first privileged operator
+- `WORKSPACE_ALLOW_FIRST_CLAIM=true` — only for intentional one-time first-user owner claim during local bootstrap
 
-Minimum Meta variables for a real webhook-plus-send loop:
+The repo still accepts `NEXT_PUBLIC_SUPABASE_ANON_KEY` and `SUPABASE_SERVICE_ROLE_KEY` as legacy aliases, but new setup should use the publishable key and secret key forms.
 
-- `WHATSAPP_META_ACCESS_TOKEN` for the worker
-- `WEBHOOK_SIGNATURE_SECRET` for `apps/api` and `apps/control-plane`
-- `META_WEBHOOK_VERIFY_TOKEN` if you want the webhook challenge flow to be explicit instead of permissive
-- `SUPABASE_DB_URL` if you want the in-product setup flow to store workspace-managed provider secrets in Supabase Vault
+#### Minimum Meta variables (for a real webhook-plus-send loop)
 
-If a signed-in user is authenticated but not yet provisioned into the workspace, the operator app will route them to `/pending-access` until an invite is accepted or bootstrap rules grant membership.
+- `WHATSAPP_META_ACCESS_TOKEN` — for the worker
+- `WEBHOOK_SIGNATURE_SECRET` — for `apps/api`
+- `META_WEBHOOK_VERIFY_TOKEN` — for explicit webhook challenge verification
+- `SUPABASE_DB_URL` — if using Supabase Vault for workspace-managed provider secrets
+
+If a signed-in user is not yet provisioned into a workspace, the operator app routes them to `/pending-access` until an invite is accepted or bootstrap rules grant membership.
 
 If the first local operator gets stranded on `/pending-access`, do not delete the auth user. Fix bootstrap by setting `WORKSPACE_BOOTSTRAP_ADMIN_EMAILS`, temporarily enabling `WORKSPACE_ALLOW_FIRST_CLAIM=true`, or manually inserting the missing `workspace_members` row.
 
-The repo still accepts `NEXT_PUBLIC_SUPABASE_ANON_KEY` and `SUPABASE_SERVICE_ROLE_KEY` as legacy aliases, but new setup should use the publishable key and secret key.
-
 See [Environment](/environment) for the full runtime configuration contract.
 
-## Start the workspace
+### Start the workspace
 
 ```bash
 pnpm dev
 ```
 
-## Local ports
+### Local ports
 
 - app: `3000`
 - web: `3001`
 - api: `3002`
-- control-plane: `4000` by default
 - docs: `3004`
 - storybook: `6006`
 - worker: background process, no HTTP port
 
-## High-value routes
+### High-value routes
 
-- operator app: `/inbox`
-- runtime diagnostics: `/runtime`
-- operations: `/operations`
+- operator inbox: `http://localhost:3000/inbox`
+- runtime diagnostics: `http://localhost:3000/runtime`
 - API readiness: `http://localhost:3002/ready`
+- OpenAPI spec: `http://localhost:3002/spec`
 - Meta webhook ingress: `http://localhost:3002/webhooks/meta`
-- Control-plane health: `http://localhost:4000/health`
 
-For the current hosted alpha posture, treat `apps/api` as the hosted ingress surface. `apps/control-plane` is still available locally for development and architectural exploration, but it is not part of the current hosted alpha contract.
-
-## Working assumptions
+### Working assumptions
 
 - feature flags default to `on`
-- the default backing store is mock
-- the Supabase env contract exists before every runtime uses Supabase directly
+- the default backing store is mock when `WHATSAPP_PLATFORM_DATA_MODE` is unset
+- the Supabase env contract must be satisfied before any surface uses Supabase directly
 - forward-only migration is the active posture
 - historical message migration is intentionally out of scope for the first cut
 
 ## Read next
 
+- [Connect WhatsApp](/platform/connect-whatsapp)
 - [Contributing](/contributing)
 - [Contributor Architecture](/contributing/architecture)
-- [Development](/development)
+- [Environment](/environment)

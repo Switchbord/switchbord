@@ -1,64 +1,65 @@
 ---
 title: Introduction
-description: OSS-oriented introduction to the WhatsApp operations platform replacing Charles.
+description: Switchbord v0.5.0 — a multi-tenant WhatsApp operations platform.
 ---
 
-## Why this exists
+## What is Switchbord
 
-This project exists because businesses need a self-hostable WhatsApp operations layer that does not depend on a single SaaS control plane for:
+Switchbord is a self-hostable, multi-tenant WhatsApp operations platform. It gives operator teams a production-ready inbox, broadcast engine, AI assistant, and REST API — built on Meta's Cloud API and Supabase.
 
-- inbox operations
-- template-aware sending
-- contact and subscriber state
-- campaigns and journeys
-- webhook durability
-- provider reconciliation
+Current release: **v0.5.0**
 
-The design is intentionally pragmatic:
+## What is shipped
+
+- **Operator inbox** — dual-sidebar inbox with conversation management, contact context, and real-time message updates via Supabase Realtime.
+- **Rich media sends** — image, video, document, and audio outbound messages (BORD-86).
+- **Interactive messages** — button replies and list messages (BORD-87).
+- **Broadcast engine** — audience-scoped campaign sends with realtime progress tracking (BORD-85).
+- **Margaret AI assistant** — LLM-powered reply drafting in the inbox, with PII pseudonymization before any prompt reaches an AI model (BORD-121–130).
+- **LLM provider management** — per-workspace configuration for OpenAI, Anthropic, OpenRouter, Ollama, and vLLM. API keys stored in Supabase Vault.
+- **Public REST API v1** — OpenAPI spec at `/spec`, Scalar explorer UI included (BORD-84).
+- **Zustand draft persistence** — outbox drafts survive navigation and page refresh.
+- **Multi-tenancy** — every workspace is fully isolated. Workspace context resolved server-side from `workspace_members`. Four RBAC roles: owner, admin, developer, operator.
+- **Security** — session management, timing-safe secret comparison, CORS allowlist, GDPR data rights endpoints, PII redaction for AI, Supabase Vault secrets, audit logging, security headers (CSP, HSTS, X-Frame-Options).
+
+## In progress
+
+- Template builder (BORD-182/184)
+- Collaborative inbox with agent assignment (BORD-181)
+- WhatsApp Flows builder (BORD-99/107)
+- Margaret agent execution with tool-use (BORD-140–143)
+
+## Design posture
 
 - `next-forge`-aligned monorepo
-- Vercel-hosted web, app, and API surfaces for alpha
-- Supabase-first backend posture
+- Vercel-hosted app, web, and API surfaces
+- Supabase-first: Postgres, Auth, Realtime, Vault, Storage
 - Railway-hosted worker for durable background processing
 - Mintlify docs
 - Storybook-backed component development
 
-## What is already in the repo
+## For operators
 
-- operator app shell with an inbox-first surface
-- public web app
-- API app with health, ready, runtime, conversations, and WhatsApp webhook routes
-- typed domain package
-- typed data layer that currently defaults to a mock-backed store, with Supabase env and schema contracts already defined for the durable path
-- feature flags defaulted on
+If you are setting up Switchbord for your team:
+
+- [Quickstart](/quickstart)
+- [Connect WhatsApp](/platform/connect-whatsapp)
+- [Security Overview](/security/overview)
 
 ## For contributors
 
-If you are approaching the repo as an OSS contributor rather than an internal operator, start here:
+If you are approaching the repo as an OSS contributor:
 
 - [Quickstart](/quickstart)
 - [Environment](/environment)
 - [Contributing](/contributing)
 - [Contributor Architecture](/contributing/architecture)
 
-## What this aims to replace
-
-The target replacement surface includes:
-
-- conversations/inbox
-- contacts and subscriber state
-- templates
-- campaigns
-- journeys
-- webhook-driven provider lifecycle handling
-- admin/runtime inspection
-
 ## Documentation shape
 
-The Mintlify docs are split into:
-
-- **Get Started** for setup and repo basics
-- **Contributing** for OSS-facing contributor guidance
-- **Platform** for product and architecture detail
-- **Operations** for runtime and incident handling
-- **API Reference** for modeled HTTP contracts
+- **Get Started** — setup and repo basics
+- **Contributing** — OSS-facing contributor guidance
+- **Platform** — product and architecture detail
+- **Security** — multi-tenancy, authentication, GDPR, secrets, compliance
+- **Operations** — runtime and incident handling
+- **API Reference** — modeled HTTP contracts
