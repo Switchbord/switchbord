@@ -7,10 +7,11 @@ import { ProviderSecretsPanel } from "./provider-secrets-panel";
 import { useSettingsOverview } from "./settings-context";
 
 export const SettingsProvidersSection = () => {
-	const { overview } = useSettingsOverview();
+	const { overview, setOverview } = useSettingsOverview();
 	const [currentOverview, setCurrentOverview] = useState(overview);
 
 	const handleOverviewChange = (nextOverview: SettingsOverview) => {
+		setOverview(nextOverview);
 		setCurrentOverview(nextOverview);
 	};
 

@@ -1,28 +1,39 @@
 "use client";
 
-import { createContext, useContext } from "react";
+import { createContext, useContext, useState, useCallback } from "react";
 import type { SettingsOverview, WorkspaceMemberRole } from "@repo/domain";
 
 interface SettingsContextValue {
 	overview: SettingsOverview;
 	currentRole: WorkspaceMemberRole | null;
 	runtimeProviderApiVersion: string;
+	setOverview: (overview: SettingsOverview) => void;
 }
 
 const SettingsContext = createContext<SettingsContextValue | null>(null);
 
 export const SettingsOverviewProvider = ({
-	overview,
+	overview: initialOverview,
 	currentRole,
 	runtimeProviderApiVersion,
 	children,
-}: SettingsContextValue & { children: React.ReactNode }) => (
-	<SettingsContext.Provider
-		value={{ overview, currentRole, runtimeProviderApiVersion }}
-	>
-		{children}
-	</SettingsContext.Provider>
-);
+}: Omit<SettingsContextValue, "setOverview"> & {
+	children: React.ReactNode;
+}) => {
+	const [overview, setOverviewState] = useState(initialOverview);
+
+	const setOverview = useCallback((next: SettingsOverview) => {
+		setOverviewState(next);
+	}, []);
+
+	return (
+		<SettingsContext.Provider
+			value={{ overview, currentRole, runtimeProviderApiVersion, setOverview }}
+		>
+			{children}
+		</SettingsContext.Provider>
+	);
+};
 
 export const useSettingsOverview = () => {
 	const ctx = useContext(SettingsContext);

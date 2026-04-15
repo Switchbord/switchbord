@@ -37,7 +37,7 @@ const SaveStatus = ({ status }: { status: SaveState }) => {
 };
 
 export const SettingsBillingSection = () => {
-	const { overview } = useSettingsOverview();
+	const { overview, setOverview } = useSettingsOverview();
 	const [billingForm, setBillingForm] = useState(overview.billing);
 	const [saveStatus, setSaveStatus] = useState<SaveState>({ kind: "idle" });
 	const [, startTransition] = useTransition();
@@ -60,6 +60,7 @@ export const SettingsBillingSection = () => {
 					if (!response.ok || !body.overview) {
 						throw new Error(body.error ?? "save_failed");
 					}
+					setOverview(body.overview);
 					setBillingForm(body.overview.billing);
 					setSaveStatus({
 						kind: "saved",

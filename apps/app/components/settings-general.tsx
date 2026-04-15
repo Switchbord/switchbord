@@ -43,7 +43,7 @@ const friendlySaveError = (errorCode: string) => {
 };
 
 export const SettingsGeneralSection = () => {
-	const { overview } = useSettingsOverview();
+	const { overview, setOverview } = useSettingsOverview();
 	const router = useRouter();
 	const [workspaceForm, setWorkspaceForm] = useState({
 		name: overview.workspace.name,
@@ -80,9 +80,16 @@ export const SettingsGeneralSection = () => {
 					if (!response.ok || !body.overview) {
 						throw new Error(body.error ?? "save_failed");
 					}
+					setOverview(body.overview);
+					setWorkspaceForm({
+						name: body.overview.workspace.name,
+						slug: body.overview.workspace.slug,
+						locale: body.overview.workspace.locale,
+						timezone: body.overview.workspace.timezone,
+					});
 					setSaveStatus({
 						kind: "saved",
-						message: "Workspace profile updated. Refreshing navigation…",
+						message: "Workspace profile updated.",
 					});
 					router.refresh();
 				})

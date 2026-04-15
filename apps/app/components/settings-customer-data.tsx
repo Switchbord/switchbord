@@ -54,7 +54,7 @@ const SaveStatus = ({ status }: { status: SaveState }) => {
 };
 
 export const SettingsCustomerDataSection = () => {
-	const { overview } = useSettingsOverview();
+	const { overview, setOverview } = useSettingsOverview();
 	const [customerDataForm, setCustomerDataForm] = useState(
 		overview.customerData,
 	);
@@ -100,6 +100,7 @@ export const SettingsCustomerDataSection = () => {
 					if (!response.ok || !body.overview) {
 						throw new Error(body.error ?? "save_failed");
 					}
+					setOverview(body.overview);
 					setCustomerDataForm(body.overview.customerData);
 					setSaveStatus({
 						kind: "saved",

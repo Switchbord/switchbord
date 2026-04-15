@@ -36,7 +36,7 @@ const SaveStatus = ({ status }: { status: SaveState }) => {
 };
 
 export const SettingsChannelSection = () => {
-	const { overview } = useSettingsOverview();
+	const { overview, setOverview } = useSettingsOverview();
 	const router = useRouter();
 	const [channelForm, setChannelForm] = useState({
 		displayName: overview.channel.displayName,
@@ -49,6 +49,7 @@ export const SettingsChannelSection = () => {
 	const [, startTransition] = useTransition();
 
 	const applyOverview = (nextOverview: SettingsOverview) => {
+		setOverview(nextOverview);
 		setChannelForm({
 			displayName: nextOverview.channel.displayName,
 			isActive: nextOverview.channel.isActive,

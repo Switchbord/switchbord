@@ -61,7 +61,7 @@ const integrationStatusVariant = (status: IntegrationInstall["status"]) => {
 };
 
 export const SettingsDevelopersSection = () => {
-	const { overview } = useSettingsOverview();
+	const { overview, setOverview } = useSettingsOverview();
 	const [integrationsForm, setIntegrationsForm] = useState(
 		overview.developer.integrations,
 	);
@@ -93,6 +93,7 @@ export const SettingsDevelopersSection = () => {
 					if (!response.ok || !body.overview) {
 						throw new Error(body.error ?? "save_failed");
 					}
+					setOverview(body.overview);
 					setIntegrationsForm(body.overview.developer.integrations);
 					setSaveStatus({
 						kind: "saved",
