@@ -153,10 +153,10 @@ function SidebarLogo() {
 				/>
 			) : (
 				<Image
-					src="/switchbord_wordmark_black.png"
+					src="/switchbord_wordmark_transparent.png"
 					alt="Switchbord"
-					width={120}
-					height={28}
+					width={140}
+					height={40}
 					className="shrink-0"
 				/>
 			)}

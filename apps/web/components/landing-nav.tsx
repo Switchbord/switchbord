@@ -342,17 +342,14 @@ export function LandingNav() {
 		<header className="border-b">
 			<div className="mx-auto flex max-w-6xl items-center justify-between px-6 py-4">
 				{/* Logo */}
-				<a href="/" className="flex items-center gap-2.5">
+				<a href="/" className="flex items-center">
 					{/* biome-ignore lint/performance/noImgElement: intentional, no Next.js Image in web app */}
 					<img
-						src="/switchbord_icon_transparent.png"
+						src="/switchbord_wordmark_transparent.png"
 						alt="Switchbord"
-						width={40}
-						height={40}
+						width={160}
+						height={46}
 					/>
-					<span className="text-lg font-semibold tracking-tight">
-						switchbord
-					</span>
 				</a>
 
 				{/* Navigation */}
