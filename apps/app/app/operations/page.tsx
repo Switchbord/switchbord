@@ -26,13 +26,14 @@ const diagnosticsStatusVariant = (status: DiagnosticsChecklistStatus) => {
 };
 
 const OperationsPage = async () => {
-	const [snapshot, webhookDeliveries, outboxJobs, auditLogEntries] =
+	const [snapshot, webhookDeliveries, outboxJobs, auditLogResult] =
 		await Promise.all([
 			getOperationsSnapshot(),
 			listWebhookDeliveries(12),
 			listOutboxJobs(12),
 			listAuditLogEntries(12),
 		]);
+	const auditLogEntries = auditLogResult.logs;
 	const diagnosticsChecklist = buildNoTrafficDiagnosticsChecklist(
 		snapshot.noTrafficDiagnostics,
 	);

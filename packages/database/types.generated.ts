@@ -7,8 +7,264 @@ export type Json =
   | Json[]
 
 export type Database = {
+  // Allows to automatically instantiate createClient with right options
+  // instead of createClient<Database, { PostgrestVersion: 'XX' }>(URL, KEY)
+  __InternalSupabase: {
+    PostgrestVersion: "14.4"
+  }
+  graphql_public: {
+    Tables: {
+      [_ in never]: never
+    }
+    Views: {
+      [_ in never]: never
+    }
+    Functions: {
+      graphql: {
+        Args: {
+          extensions?: Json
+          operationName?: string
+          query?: string
+          variables?: Json
+        }
+        Returns: Json
+      }
+    }
+    Enums: {
+      [_ in never]: never
+    }
+    CompositeTypes: {
+      [_ in never]: never
+    }
+  }
   public: {
     Tables: {
+      ai_agent_executions: {
+        Row: {
+          agent_id: string
+          conversation_id: string
+          created_at: string
+          duration_ms: number | null
+          error: string | null
+          id: string
+          input_tokens: number
+          output_tokens: number
+          result: string | null
+          status: string
+          tool_calls: Json
+          trigger_type: string
+          updated_at: string
+          workspace_id: string
+        }
+        Insert: {
+          agent_id: string
+          conversation_id: string
+          created_at?: string
+          duration_ms?: number | null
+          error?: string | null
+          id?: string
+          input_tokens?: number
+          output_tokens?: number
+          result?: string | null
+          status?: string
+          tool_calls?: Json
+          trigger_type: string
+          updated_at?: string
+          workspace_id: string
+        }
+        Update: {
+          agent_id?: string
+          conversation_id?: string
+          created_at?: string
+          duration_ms?: number | null
+          error?: string | null
+          id?: string
+          input_tokens?: number
+          output_tokens?: number
+          result?: string | null
+          status?: string
+          tool_calls?: Json
+          trigger_type?: string
+          updated_at?: string
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ai_agent_executions_agent_id_fkey"
+            columns: ["agent_id"]
+            isOneToOne: false
+            referencedRelation: "ai_agents"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ai_agent_executions_conversation_id_fkey"
+            columns: ["conversation_id"]
+            isOneToOne: false
+            referencedRelation: "conversations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ai_agent_executions_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      ai_agents: {
+        Row: {
+          created_at: string
+          description: string | null
+          first_message: string | null
+          id: string
+          is_active: boolean
+          max_tokens: number
+          mcp_servers: Json
+          model: string
+          name: string
+          provider: string
+          system_prompt: string
+          temperature: number
+          tools: Json
+          updated_at: string
+          use_case: string | null
+          workspace_id: string
+        }
+        Insert: {
+          created_at?: string
+          description?: string | null
+          first_message?: string | null
+          id?: string
+          is_active?: boolean
+          max_tokens?: number
+          mcp_servers?: Json
+          model?: string
+          name: string
+          provider?: string
+          system_prompt?: string
+          temperature?: number
+          tools?: Json
+          updated_at?: string
+          use_case?: string | null
+          workspace_id: string
+        }
+        Update: {
+          created_at?: string
+          description?: string | null
+          first_message?: string | null
+          id?: string
+          is_active?: boolean
+          max_tokens?: number
+          mcp_servers?: Json
+          model?: string
+          name?: string
+          provider?: string
+          system_prompt?: string
+          temperature?: number
+          tools?: Json
+          updated_at?: string
+          use_case?: string | null
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ai_agents_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      ai_thread_messages: {
+        Row: {
+          content: string
+          created_at: string
+          id: string
+          input_tokens: number | null
+          output_tokens: number | null
+          role: string
+          thread_id: string
+          tool_call_id: string | null
+          tool_name: string | null
+        }
+        Insert: {
+          content: string
+          created_at?: string
+          id?: string
+          input_tokens?: number | null
+          output_tokens?: number | null
+          role: string
+          thread_id: string
+          tool_call_id?: string | null
+          tool_name?: string | null
+        }
+        Update: {
+          content?: string
+          created_at?: string
+          id?: string
+          input_tokens?: number | null
+          output_tokens?: number | null
+          role?: string
+          thread_id?: string
+          tool_call_id?: string | null
+          tool_name?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ai_thread_messages_thread_id_fkey"
+            columns: ["thread_id"]
+            isOneToOne: false
+            referencedRelation: "ai_threads"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      ai_threads: {
+        Row: {
+          context_id: string | null
+          context_type: string | null
+          created_at: string
+          id: string
+          message_count: number
+          title: string | null
+          updated_at: string
+          user_id: string | null
+          workspace_id: string
+        }
+        Insert: {
+          context_id?: string | null
+          context_type?: string | null
+          created_at?: string
+          id?: string
+          message_count?: number
+          title?: string | null
+          updated_at?: string
+          user_id?: string | null
+          workspace_id: string
+        }
+        Update: {
+          context_id?: string | null
+          context_type?: string | null
+          created_at?: string
+          id?: string
+          message_count?: number
+          title?: string | null
+          updated_at?: string
+          user_id?: string | null
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ai_threads_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       api_keys: {
         Row: {
           created_at: string
@@ -59,6 +315,62 @@ export type Database = {
           },
         ]
       }
+      asset_files: {
+        Row: {
+          asset_type: string
+          bucket: string
+          content_type: string
+          created_at: string
+          file_name: string
+          file_size_bytes: number
+          id: string
+          public_url: string
+          storage_key: string
+          tags: string[] | null
+          thumb_url: string | null
+          uploaded_by: string | null
+          workspace_id: string
+        }
+        Insert: {
+          asset_type: string
+          bucket: string
+          content_type: string
+          created_at?: string
+          file_name: string
+          file_size_bytes: number
+          id?: string
+          public_url: string
+          storage_key: string
+          tags?: string[] | null
+          thumb_url?: string | null
+          uploaded_by?: string | null
+          workspace_id: string
+        }
+        Update: {
+          asset_type?: string
+          bucket?: string
+          content_type?: string
+          created_at?: string
+          file_name?: string
+          file_size_bytes?: number
+          id?: string
+          public_url?: string
+          storage_key?: string
+          tags?: string[] | null
+          thumb_url?: string | null
+          uploaded_by?: string | null
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "asset_files_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       audit_logs: {
         Row: {
           action: string
@@ -67,11 +379,16 @@ export type Database = {
           after_state: Json
           before_state: Json
           created_at: string
+          details: Json | null
           entity_id: string | null
           entity_type: string
           id: number
+          ip_address: unknown
           metadata: Json
-          workspace_id: string | null
+          resource_id: string | null
+          resource_type: string | null
+          user_agent: string | null
+          workspace_id: string
         }
         Insert: {
           action: string
@@ -80,11 +397,16 @@ export type Database = {
           after_state?: Json
           before_state?: Json
           created_at?: string
+          details?: Json | null
           entity_id?: string | null
           entity_type: string
           id?: number
+          ip_address?: unknown
           metadata?: Json
-          workspace_id?: string | null
+          resource_id?: string | null
+          resource_type?: string | null
+          user_agent?: string | null
+          workspace_id: string
         }
         Update: {
           action?: string
@@ -93,11 +415,16 @@ export type Database = {
           after_state?: Json
           before_state?: Json
           created_at?: string
+          details?: Json | null
           entity_id?: string | null
           entity_type?: string
           id?: number
+          ip_address?: unknown
           metadata?: Json
-          workspace_id?: string | null
+          resource_id?: string | null
+          resource_type?: string | null
+          user_agent?: string | null
+          workspace_id?: string
         }
         Relationships: [
           {
@@ -351,6 +678,9 @@ export type Database = {
       contacts: {
         Row: {
           created_at: string
+          deleted_at: string | null
+          deletion_reason: string | null
+          deletion_requested_at: string | null
           email: string | null
           external_reference_id: string | null
           id: string
@@ -369,6 +699,9 @@ export type Database = {
         }
         Insert: {
           created_at?: string
+          deleted_at?: string | null
+          deletion_reason?: string | null
+          deletion_requested_at?: string | null
           email?: string | null
           external_reference_id?: string | null
           id?: string
@@ -387,6 +720,9 @@ export type Database = {
         }
         Update: {
           created_at?: string
+          deleted_at?: string | null
+          deletion_reason?: string | null
+          deletion_requested_at?: string | null
           email?: string | null
           external_reference_id?: string | null
           id?: string
@@ -538,6 +874,59 @@ export type Database = {
         Relationships: [
           {
             foreignKeyName: "journeys_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      llm_provider_configs: {
+        Row: {
+          conversation_model: string | null
+          created_at: string
+          estimated_spend_usd: number
+          id: string
+          is_enabled: boolean
+          last_used_at: string | null
+          provider: string
+          total_requests: number
+          total_tokens_used: number
+          updated_at: string
+          workflow_model: string | null
+          workspace_id: string
+        }
+        Insert: {
+          conversation_model?: string | null
+          created_at?: string
+          estimated_spend_usd?: number
+          id?: string
+          is_enabled?: boolean
+          last_used_at?: string | null
+          provider: string
+          total_requests?: number
+          total_tokens_used?: number
+          updated_at?: string
+          workflow_model?: string | null
+          workspace_id: string
+        }
+        Update: {
+          conversation_model?: string | null
+          created_at?: string
+          estimated_spend_usd?: number
+          id?: string
+          is_enabled?: boolean
+          last_used_at?: string | null
+          provider?: string
+          total_requests?: number
+          total_tokens_used?: number
+          updated_at?: string
+          workflow_model?: string | null
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "llm_provider_configs_workspace_id_fkey"
             columns: ["workspace_id"]
             isOneToOne: false
             referencedRelation: "workspaces"
@@ -744,6 +1133,57 @@ export type Database = {
           },
         ]
       }
+      phone_number_routing: {
+        Row: {
+          channel_id: string
+          created_at: string
+          display_phone_number: string | null
+          id: string
+          is_active: boolean
+          phone_number_id: string
+          updated_at: string
+          waba_id: string | null
+          workspace_id: string
+        }
+        Insert: {
+          channel_id: string
+          created_at?: string
+          display_phone_number?: string | null
+          id?: string
+          is_active?: boolean
+          phone_number_id: string
+          updated_at?: string
+          waba_id?: string | null
+          workspace_id: string
+        }
+        Update: {
+          channel_id?: string
+          created_at?: string
+          display_phone_number?: string | null
+          id?: string
+          is_active?: boolean
+          phone_number_id?: string
+          updated_at?: string
+          waba_id?: string | null
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "phone_number_routing_channel_id_fkey"
+            columns: ["channel_id"]
+            isOneToOne: false
+            referencedRelation: "channels"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "phone_number_routing_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       tags: {
         Row: {
           created_at: string
@@ -838,6 +1278,38 @@ export type Database = {
           },
           {
             foreignKeyName: "templates_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      usage_stats: {
+        Row: {
+          id: string
+          metric: string
+          period: string
+          value: number
+          workspace_id: string
+        }
+        Insert: {
+          id?: string
+          metric: string
+          period: string
+          value?: number
+          workspace_id: string
+        }
+        Update: {
+          id?: string
+          metric?: string
+          period?: string
+          value?: number
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "usage_stats_workspace_id_fkey"
             columns: ["workspace_id"]
             isOneToOne: false
             referencedRelation: "workspaces"
@@ -1011,10 +1483,13 @@ export type Database = {
       workspaces: {
         Row: {
           created_at: string
+          data_retention_days: number | null
           id: string
           llm_pii_pseudonymization_enabled: boolean
           llm_pii_pseudonymization_level: string
           locale: string
+          logo_thumb_url: string | null
+          logo_url: string | null
           metadata: Json
           name: string
           slug: string
@@ -1023,10 +1498,13 @@ export type Database = {
         }
         Insert: {
           created_at?: string
+          data_retention_days?: number | null
           id?: string
           llm_pii_pseudonymization_enabled?: boolean
           llm_pii_pseudonymization_level?: string
           locale?: string
+          logo_thumb_url?: string | null
+          logo_url?: string | null
           metadata?: Json
           name: string
           slug: string
@@ -1035,10 +1513,13 @@ export type Database = {
         }
         Update: {
           created_at?: string
+          data_retention_days?: number | null
           id?: string
           llm_pii_pseudonymization_enabled?: boolean
           llm_pii_pseudonymization_level?: string
           locale?: string
+          logo_thumb_url?: string | null
+          logo_url?: string | null
           metadata?: Json
           name?: string
           slug?: string
@@ -1046,94 +1527,6 @@ export type Database = {
           updated_at?: string
         }
         Relationships: []
-      }
-      ai_threads: {
-        Row: {
-          id: string
-          workspace_id: string
-          user_id: string | null
-          title: string | null
-          context_type: string | null
-          context_id: string | null
-          message_count: number
-          created_at: string
-          updated_at: string
-        }
-        Insert: {
-          id?: string
-          workspace_id: string
-          user_id?: string | null
-          title?: string | null
-          context_type?: string | null
-          context_id?: string | null
-          message_count?: number
-          created_at?: string
-          updated_at?: string
-        }
-        Update: {
-          id?: string
-          workspace_id?: string
-          user_id?: string | null
-          title?: string | null
-          context_type?: string | null
-          context_id?: string | null
-          message_count?: number
-          created_at?: string
-          updated_at?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "ai_threads_workspace_id_fkey"
-            columns: ["workspace_id"]
-            isOneToOne: false
-            referencedRelation: "workspaces"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
-      ai_thread_messages: {
-        Row: {
-          id: string
-          thread_id: string
-          role: string
-          content: string
-          tool_name: string | null
-          tool_call_id: string | null
-          input_tokens: number | null
-          output_tokens: number | null
-          created_at: string
-        }
-        Insert: {
-          id?: string
-          thread_id: string
-          role: string
-          content: string
-          tool_name?: string | null
-          tool_call_id?: string | null
-          input_tokens?: number | null
-          output_tokens?: number | null
-          created_at?: string
-        }
-        Update: {
-          id?: string
-          thread_id?: string
-          role?: string
-          content?: string
-          tool_name?: string | null
-          tool_call_id?: string | null
-          input_tokens?: number | null
-          output_tokens?: number | null
-          created_at?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "ai_thread_messages_thread_id_fkey"
-            columns: ["thread_id"]
-            isOneToOne: false
-            referencedRelation: "ai_threads"
-            referencedColumns: ["id"]
-          },
-        ]
       }
     }
     Views: {
@@ -1170,6 +1563,16 @@ export type Database = {
           isOneToOne: false
           isSetofReturn: true
         }
+      }
+      custom_jwt_claims: { Args: { event: Json }; Returns: Json }
+      increment_usage_stat: {
+        Args: {
+          p_increment?: number
+          p_metric: string
+          p_period: string
+          p_workspace_id: string
+        }
+        Returns: undefined
       }
     }
     Enums: {
@@ -1226,6 +1629,456 @@ export type Database = {
         | "processed"
         | "failed"
         | "dead_letter"
+    }
+    CompositeTypes: {
+      [_ in never]: never
+    }
+  }
+  storage: {
+    Tables: {
+      buckets: {
+        Row: {
+          allowed_mime_types: string[] | null
+          avif_autodetection: boolean | null
+          created_at: string | null
+          file_size_limit: number | null
+          id: string
+          name: string
+          owner: string | null
+          owner_id: string | null
+          public: boolean | null
+          type: Database["storage"]["Enums"]["buckettype"]
+          updated_at: string | null
+        }
+        Insert: {
+          allowed_mime_types?: string[] | null
+          avif_autodetection?: boolean | null
+          created_at?: string | null
+          file_size_limit?: number | null
+          id: string
+          name: string
+          owner?: string | null
+          owner_id?: string | null
+          public?: boolean | null
+          type?: Database["storage"]["Enums"]["buckettype"]
+          updated_at?: string | null
+        }
+        Update: {
+          allowed_mime_types?: string[] | null
+          avif_autodetection?: boolean | null
+          created_at?: string | null
+          file_size_limit?: number | null
+          id?: string
+          name?: string
+          owner?: string | null
+          owner_id?: string | null
+          public?: boolean | null
+          type?: Database["storage"]["Enums"]["buckettype"]
+          updated_at?: string | null
+        }
+        Relationships: []
+      }
+      buckets_analytics: {
+        Row: {
+          created_at: string
+          deleted_at: string | null
+          format: string
+          id: string
+          name: string
+          type: Database["storage"]["Enums"]["buckettype"]
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          deleted_at?: string | null
+          format?: string
+          id?: string
+          name: string
+          type?: Database["storage"]["Enums"]["buckettype"]
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          deleted_at?: string | null
+          format?: string
+          id?: string
+          name?: string
+          type?: Database["storage"]["Enums"]["buckettype"]
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      buckets_vectors: {
+        Row: {
+          created_at: string
+          id: string
+          type: Database["storage"]["Enums"]["buckettype"]
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          id: string
+          type?: Database["storage"]["Enums"]["buckettype"]
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          type?: Database["storage"]["Enums"]["buckettype"]
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      migrations: {
+        Row: {
+          executed_at: string | null
+          hash: string
+          id: number
+          name: string
+        }
+        Insert: {
+          executed_at?: string | null
+          hash: string
+          id: number
+          name: string
+        }
+        Update: {
+          executed_at?: string | null
+          hash?: string
+          id?: number
+          name?: string
+        }
+        Relationships: []
+      }
+      objects: {
+        Row: {
+          bucket_id: string | null
+          created_at: string | null
+          id: string
+          last_accessed_at: string | null
+          metadata: Json | null
+          name: string | null
+          owner: string | null
+          owner_id: string | null
+          path_tokens: string[] | null
+          updated_at: string | null
+          user_metadata: Json | null
+          version: string | null
+        }
+        Insert: {
+          bucket_id?: string | null
+          created_at?: string | null
+          id?: string
+          last_accessed_at?: string | null
+          metadata?: Json | null
+          name?: string | null
+          owner?: string | null
+          owner_id?: string | null
+          path_tokens?: string[] | null
+          updated_at?: string | null
+          user_metadata?: Json | null
+          version?: string | null
+        }
+        Update: {
+          bucket_id?: string | null
+          created_at?: string | null
+          id?: string
+          last_accessed_at?: string | null
+          metadata?: Json | null
+          name?: string | null
+          owner?: string | null
+          owner_id?: string | null
+          path_tokens?: string[] | null
+          updated_at?: string | null
+          user_metadata?: Json | null
+          version?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "objects_bucketId_fkey"
+            columns: ["bucket_id"]
+            isOneToOne: false
+            referencedRelation: "buckets"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      s3_multipart_uploads: {
+        Row: {
+          bucket_id: string
+          created_at: string
+          id: string
+          in_progress_size: number
+          key: string
+          metadata: Json | null
+          owner_id: string | null
+          upload_signature: string
+          user_metadata: Json | null
+          version: string
+        }
+        Insert: {
+          bucket_id: string
+          created_at?: string
+          id: string
+          in_progress_size?: number
+          key: string
+          metadata?: Json | null
+          owner_id?: string | null
+          upload_signature: string
+          user_metadata?: Json | null
+          version: string
+        }
+        Update: {
+          bucket_id?: string
+          created_at?: string
+          id?: string
+          in_progress_size?: number
+          key?: string
+          metadata?: Json | null
+          owner_id?: string | null
+          upload_signature?: string
+          user_metadata?: Json | null
+          version?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "s3_multipart_uploads_bucket_id_fkey"
+            columns: ["bucket_id"]
+            isOneToOne: false
+            referencedRelation: "buckets"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      s3_multipart_uploads_parts: {
+        Row: {
+          bucket_id: string
+          created_at: string
+          etag: string
+          id: string
+          key: string
+          owner_id: string | null
+          part_number: number
+          size: number
+          upload_id: string
+          version: string
+        }
+        Insert: {
+          bucket_id: string
+          created_at?: string
+          etag: string
+          id?: string
+          key: string
+          owner_id?: string | null
+          part_number: number
+          size?: number
+          upload_id: string
+          version: string
+        }
+        Update: {
+          bucket_id?: string
+          created_at?: string
+          etag?: string
+          id?: string
+          key?: string
+          owner_id?: string | null
+          part_number?: number
+          size?: number
+          upload_id?: string
+          version?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "s3_multipart_uploads_parts_bucket_id_fkey"
+            columns: ["bucket_id"]
+            isOneToOne: false
+            referencedRelation: "buckets"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "s3_multipart_uploads_parts_upload_id_fkey"
+            columns: ["upload_id"]
+            isOneToOne: false
+            referencedRelation: "s3_multipart_uploads"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      vector_indexes: {
+        Row: {
+          bucket_id: string
+          created_at: string
+          data_type: string
+          dimension: number
+          distance_metric: string
+          id: string
+          metadata_configuration: Json | null
+          name: string
+          updated_at: string
+        }
+        Insert: {
+          bucket_id: string
+          created_at?: string
+          data_type: string
+          dimension: number
+          distance_metric: string
+          id?: string
+          metadata_configuration?: Json | null
+          name: string
+          updated_at?: string
+        }
+        Update: {
+          bucket_id?: string
+          created_at?: string
+          data_type?: string
+          dimension?: number
+          distance_metric?: string
+          id?: string
+          metadata_configuration?: Json | null
+          name?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "vector_indexes_bucket_id_fkey"
+            columns: ["bucket_id"]
+            isOneToOne: false
+            referencedRelation: "buckets_vectors"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+    }
+    Views: {
+      [_ in never]: never
+    }
+    Functions: {
+      allow_any_operation: {
+        Args: { expected_operations: string[] }
+        Returns: boolean
+      }
+      allow_only_operation: {
+        Args: { expected_operation: string }
+        Returns: boolean
+      }
+      can_insert_object: {
+        Args: { bucketid: string; metadata: Json; name: string; owner: string }
+        Returns: undefined
+      }
+      extension: { Args: { name: string }; Returns: string }
+      filename: { Args: { name: string }; Returns: string }
+      foldername: { Args: { name: string }; Returns: string[] }
+      get_common_prefix: {
+        Args: { p_delimiter: string; p_key: string; p_prefix: string }
+        Returns: string
+      }
+      get_size_by_bucket: {
+        Args: never
+        Returns: {
+          bucket_id: string
+          size: number
+        }[]
+      }
+      list_multipart_uploads_with_delimiter: {
+        Args: {
+          bucket_id: string
+          delimiter_param: string
+          max_keys?: number
+          next_key_token?: string
+          next_upload_token?: string
+          prefix_param: string
+        }
+        Returns: {
+          created_at: string
+          id: string
+          key: string
+        }[]
+      }
+      list_objects_with_delimiter: {
+        Args: {
+          _bucket_id: string
+          delimiter_param: string
+          max_keys?: number
+          next_token?: string
+          prefix_param: string
+          sort_order?: string
+          start_after?: string
+        }
+        Returns: {
+          created_at: string
+          id: string
+          last_accessed_at: string
+          metadata: Json
+          name: string
+          updated_at: string
+        }[]
+      }
+      operation: { Args: never; Returns: string }
+      search: {
+        Args: {
+          bucketname: string
+          levels?: number
+          limits?: number
+          offsets?: number
+          prefix: string
+          search?: string
+          sortcolumn?: string
+          sortorder?: string
+        }
+        Returns: {
+          created_at: string
+          id: string
+          last_accessed_at: string
+          metadata: Json
+          name: string
+          updated_at: string
+        }[]
+      }
+      search_by_timestamp: {
+        Args: {
+          p_bucket_id: string
+          p_level: number
+          p_limit: number
+          p_prefix: string
+          p_sort_column: string
+          p_sort_column_after: string
+          p_sort_order: string
+          p_start_after: string
+        }
+        Returns: {
+          created_at: string
+          id: string
+          key: string
+          last_accessed_at: string
+          metadata: Json
+          name: string
+          updated_at: string
+        }[]
+      }
+      search_v2: {
+        Args: {
+          bucket_name: string
+          levels?: number
+          limits?: number
+          prefix: string
+          sort_column?: string
+          sort_column_after?: string
+          sort_order?: string
+          start_after?: string
+        }
+        Returns: {
+          created_at: string
+          id: string
+          key: string
+          last_accessed_at: string
+          metadata: Json
+          name: string
+          updated_at: string
+        }[]
+      }
+    }
+    Enums: {
+      buckettype: "STANDARD" | "ANALYTICS" | "VECTOR"
     }
     CompositeTypes: {
       [_ in never]: never
@@ -1351,6 +2204,9 @@ export type CompositeTypes<
     : never
 
 export const Constants = {
+  graphql_public: {
+    Enums: {},
+  },
   public: {
     Enums: {
       api_key_scope: ["management", "data_read", "data_write", "webhook"],
@@ -1414,5 +2270,9 @@ export const Constants = {
       ],
     },
   },
+  storage: {
+    Enums: {
+      buckettype: ["STANDARD", "ANALYTICS", "VECTOR"],
+    },
+  },
 } as const
-

@@ -1938,6 +1938,19 @@ export const updateChannelSettingsInSupabase = async (
 		);
 	}
 
+	// BORD-158: Audit log for channel settings update
+	await writeAuditLogInSupabase(admin, {
+		workspaceId,
+		action: "settings.channel.update",
+		resourceType: "channel",
+		resourceId: targetChannelId,
+		details: {
+			displayName: input.displayName,
+			isActive: input.isActive,
+			phoneNumberId: input.phoneNumberId,
+		},
+	});
+
 	return getSettingsOverviewFromSupabase(admin, workspace.id);
 };
 
@@ -2243,6 +2256,17 @@ export const validateWorkspaceSecretsInSupabase = async (
 			lastErrorCode: secret ? undefined : "secret_missing",
 		});
 	}
+
+	// BORD-158: Audit log for secrets validation
+	await writeAuditLogInSupabase(admin, {
+		workspaceId: workspace.id,
+		action: "secrets.validate",
+		resourceType: "workspace",
+		resourceId: workspace.id,
+		details: {
+			summary: "Workspace secrets validation completed",
+		},
+	});
 
 	return getSettingsOverviewFromSupabase(admin, workspace.id);
 };
@@ -3475,16 +3499,35 @@ export const failOutboxJobInSupabase = async (
 export const listAuditLogsFromSupabase = async (
 	admin: SupabaseClient<Database>,
 	limit = 25,
-): Promise<AuditLogEntry[]> => {
-	const { workspaceId } = await resolveWorkspaceContext(admin);
-	const result = await admin
+	opts?: {
+		workspaceId?: string;
+		action?: string;
+		resourceType?: string;
+		actorId?: string;
+		offset?: number;
+	},
+): Promise<{ logs: AuditLogEntry[]; total: number }> => {
+	const { workspaceId } = await resolveWorkspaceContext(admin, {
+		workspaceId: opts?.workspaceId,
+	});
+	const effectiveLimit = limit;
+	const effectiveOffset = opts?.offset ?? 0;
+
+	let query = admin
 		.from("audit_logs")
-		.select("*")
+		.select("*", { count: "exact" })
 		.eq("workspace_id", workspaceId)
 		.order("created_at", { ascending: false })
-		.limit(limit);
-	const rows = expectData(result.data, result.error, "list audit logs");
-	return rows.map(mapAuditRow);
+		.range(effectiveOffset, effectiveOffset + effectiveLimit - 1);
+
+	if (opts?.action) query = query.eq("action", opts.action);
+	if (opts?.resourceType) query = query.eq("resource_type", opts.resourceType);
+	if (opts?.actorId) query = query.eq("actor_user_id", opts.actorId);
+
+	const { data, error, count } = await query;
+	if (error) throw new Error(`list audit logs: ${error.message}`);
+	const rows = (data ?? []) as Row<"audit_logs">[];
+	return { logs: rows.map(mapAuditRow), total: count ?? 0 };
 };
 
 export const getOperationsSnapshotFromSupabase = async (
@@ -3755,6 +3798,67 @@ const insertAuditLog = async (
 
 	if (result.error) {
 		throw new Error(`insert audit log: ${result.error.message}`);
+	}
+};
+
+// ---- BORD-158: Best-effort audit log writer ----
+
+export type AuditLogWriteEntry = {
+	workspaceId: string;
+	actorId?: string;
+	action: string;
+	resourceType: string;
+	resourceId?: string;
+	details?: Record<string, unknown>;
+	ipAddress?: string;
+	userAgent?: string;
+};
+
+export const writeAuditLogInSupabase = async (
+	admin: SupabaseClient<Database>,
+	entry: AuditLogWriteEntry,
+): Promise<void> => {
+	const { error } = await admin.from("audit_logs").insert({
+		workspace_id: entry.workspaceId,
+		actor_user_id: entry.actorId ?? null,
+		actor_type: "operator",
+		action: entry.action,
+		entity_type: entry.resourceType,
+		entity_id: entry.resourceId ?? null,
+		resource_type: entry.resourceType,
+		resource_id: entry.resourceId ?? null,
+		details: (entry.details ?? {}) as Json,
+		metadata: {
+			summary: `${entry.action} ${entry.resourceType}${entry.resourceId ? ` ${entry.resourceId}` : ""}`,
+			...(entry.details ?? {}),
+		} as Json,
+		ip_address: entry.ipAddress ?? null,
+		user_agent: entry.userAgent ?? null,
+	});
+	if (error) {
+		// Best-effort: don't throw — audit logging should never break the caller
+		console.error("writeAuditLog failed:", error.message);
+	}
+};
+
+// ---- BORD-158: Usage stats increment (atomic via RPC) ----
+
+export const incrementUsageStatInSupabase = async (
+	admin: SupabaseClient<Database>,
+	workspaceId: string,
+	metric: string,
+	increment = 1,
+): Promise<void> => {
+	const today = new Date().toISOString().split("T")[0];
+	const { error } = await admin.rpc("increment_usage_stat", {
+		p_workspace_id: workspaceId,
+		p_period: today,
+		p_metric: metric,
+		p_increment: increment,
+	});
+	if (error) {
+		// Best-effort: don't throw
+		console.error("incrementUsageStat failed:", error.message);
 	}
 };
 
@@ -5959,6 +6063,19 @@ export const createApiKeyInSupabase = async (
 		);
 	}
 
+	// BORD-158: Audit log for API key creation
+	await writeAuditLogInSupabase(admin, {
+		workspaceId: input.workspaceId,
+		actorId: input.createdBy,
+		action: "api_key.create",
+		resourceType: "api_key",
+		resourceId: (data as ApiKeyRow).id,
+		details: {
+			name: input.name,
+			scope: input.scope,
+		},
+	});
+
 	return {
 		key: mapApiKeyRow(data as ApiKeyRow),
 		fullKey,
@@ -5998,6 +6115,17 @@ export const revokeApiKeyInSupabase = async (
 			`Failed to revoke API key: ${(error as Error | null)?.message ?? "not found"}`,
 		);
 	}
+
+	// BORD-158: Audit log for API key revocation
+	await writeAuditLogInSupabase(admin, {
+		workspaceId,
+		action: "api_key.revoke",
+		resourceType: "api_key",
+		resourceId: keyId,
+		details: {
+			keyPrefix: (data as ApiKeyRow).key_prefix,
+		},
+	});
 
 	return mapApiKeyRow(data as ApiKeyRow);
 };

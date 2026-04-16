@@ -536,7 +536,7 @@ export const executeOutboxJob = async (
 
 export const listAuditLogEntries = async (
 	limit = 25,
-): Promise<AuditLogEntry[]> => {
+): Promise<{ logs: AuditLogEntry[]; total: number }> => {
 	return listAuditLogsFromSupabase(createAdminClient(), limit);
 };
 
