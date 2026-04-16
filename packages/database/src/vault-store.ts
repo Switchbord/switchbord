@@ -335,3 +335,37 @@ export const updateWorkspaceSecretValidation = async (input: {
 		return;
 	}
 };
+
+/**
+ * Given a verify token value submitted by Meta during webhook verification,
+ * find the workspace_id that owns it. Returns undefined if no match.
+ *
+ * This is needed because Meta's webhook GET has no auth context — we must
+ * match the hub.verify_token against workspace vault entries to route correctly.
+ */
+export const resolveWorkspaceByVerifyToken = async (
+	verifyToken: string,
+): Promise<string | undefined> => {
+	if (!hasDatabaseUrl() || !verifyToken) {
+		return undefined;
+	}
+
+	try {
+		const result = await getPool().query<{ workspace_id: string }>(
+			`
+			select bindings.workspace_id
+			from app_private.workspace_secret_bindings bindings
+			join vault.decrypted_secrets secrets
+				on secrets.id = bindings.vault_secret_id
+			where bindings.secret_kind = 'meta-verify-token'
+				and secrets.decrypted_secret = $1
+			limit 1
+			`,
+			[verifyToken],
+		);
+
+		return result.rows[0]?.workspace_id ?? undefined;
+	} catch {
+		return undefined;
+	}
+};

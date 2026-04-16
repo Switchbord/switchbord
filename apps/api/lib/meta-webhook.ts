@@ -7,6 +7,7 @@ import {
 import {
 	queueOutboxJob,
 	recordWebhookEvent,
+	resolveWorkspaceByVerifyToken,
 	resolveWorkspaceSecret,
 } from "@repo/database";
 import {
@@ -54,20 +55,59 @@ export const isMetaSignatureValid = (
 	}
 };
 
+/**
+ * Meta webhook verification (GET handler).
+ *
+ * Multi-tenant aware: Meta sends hub.verify_token and we must find which
+ * workspace owns it. Two resolution paths:
+ *
+ * 1. If `?w=WORKSPACE_ID` is in the callback URL, resolve that workspace's
+ *    verify token directly (O(1) — preferred).
+ * 2. Otherwise, scan all workspace vault entries for a matching verify token
+ *    via resolveWorkspaceByVerifyToken (O(n) but handles legacy URLs).
+ */
 export const verifyMetaWebhookChallenge = async (request: Request) => {
 	const url = new URL(request.url);
 	const mode = url.searchParams.get("hub.mode");
 	const token = url.searchParams.get("hub.verify_token");
 	const challenge = url.searchParams.get("hub.challenge");
-	const configuredToken = await resolveWorkspaceSecret("meta-verify-token");
 
-	if (
-		mode === "subscribe" &&
-		token &&
-		configuredToken &&
-		token === configuredToken
-	) {
-		return new Response(challenge ?? "ok", { status: 200 });
+	if (mode !== "subscribe" || !token || !challenge) {
+		return NextResponse.json(
+			{ ok: false, error: "missing_parameters" },
+			{ status: 400 },
+		);
+	}
+
+	// Path 1: workspace ID in query param (preferred)
+	const workspaceIdHint = url.searchParams.get("w");
+	let configuredToken: string | undefined;
+
+	if (workspaceIdHint) {
+		configuredToken = await resolveWorkspaceSecret(
+			"meta-verify-token",
+			workspaceIdHint,
+		);
+	}
+
+	// Path 2: scan vault by token value (fallback)
+	if (!configuredToken) {
+		const matchedWorkspaceId = await resolveWorkspaceByVerifyToken(token);
+		if (matchedWorkspaceId) {
+			configuredToken = await resolveWorkspaceSecret(
+				"meta-verify-token",
+				matchedWorkspaceId,
+			);
+		}
+	}
+
+	// Path 3: legacy env var fallback
+	if (!configuredToken) {
+		configuredToken = await resolveWorkspaceSecret("meta-verify-token");
+	}
+
+	if (token === configuredToken) {
+		return new Response(challenge, { status: 200 });
 	}
 
 	return NextResponse.json(

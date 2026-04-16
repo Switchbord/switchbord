@@ -60,6 +60,7 @@ import type {
 import {
 	listWorkspaceSecretBindings,
 	readWorkspaceSecret,
+	resolveWorkspaceByVerifyToken,
 	storeWorkspaceSecret,
 	updateWorkspaceSecretValidation,
 } from "./vault-store";
@@ -216,7 +217,9 @@ const workspaceSecretDescriptors: ReadonlyArray<{
 	},
 ] as const;
 
-const resolveDeveloperEndpoints = (): readonly DeveloperEndpoint[] => {
+const resolveDeveloperEndpoints = (
+	workspaceId?: string,
+): readonly DeveloperEndpoint[] => {
 	const appUrl = resolvePublicUrl(
 		process.env.NEXT_PUBLIC_APP_URL,
 		"http://localhost:3000",
@@ -229,6 +232,12 @@ const resolveDeveloperEndpoints = (): readonly DeveloperEndpoint[] => {
 		process.env.NEXT_PUBLIC_DOCS_URL,
 		"http://localhost:3004",
 	);
+
+	// Include workspace ID in the webhook callback URL for multi-tenant routing.
+	// This lets the GET handler resolve the correct verify token in O(1).
+	const webhookUrl = workspaceId
+		? `${apiUrl}/webhooks/meta?w=${workspaceId}`
+		: `${apiUrl}/webhooks/meta`;
 
 	return [
 		{
@@ -250,7 +259,7 @@ const resolveDeveloperEndpoints = (): readonly DeveloperEndpoint[] => {
 			label: "Meta webhook",
 			kind: "webhook",
 			purpose: "Inbound provider verification, status, and message events.",
-			url: `${apiUrl}/webhooks/meta`,
+			url: webhookUrl,
 		},
 		{
 			id: "compat-contact",
@@ -579,7 +588,7 @@ const readSettingsMetadata = async (
 					: defaultBilling.taxId,
 		},
 		developer: {
-			endpoints: resolveDeveloperEndpoints(),
+			endpoints: resolveDeveloperEndpoints(workspace.id),
 			credentials,
 			integrations:
 				integrationsArray.length > 0

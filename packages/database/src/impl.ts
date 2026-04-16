@@ -474,9 +474,11 @@ export const validateWorkspaceSecrets = async (
 
 export const resolveWorkspaceSecret = async (
 	kind: "meta-access-token" | "meta-verify-token" | "webhook-signing-secret",
+	workspaceId?: string,
 ): Promise<string | undefined> => {
 	return resolveWorkspaceSecretInSupabase(createAdminClient(), {
 		kind,
+		workspaceId,
 		fallbackValue:
 			kind === "meta-access-token"
 				? keys().WHATSAPP_META_ACCESS_TOKEN
@@ -485,6 +487,8 @@ export const resolveWorkspaceSecret = async (
 					: process.env.META_WEBHOOK_VERIFY_TOKEN,
 	});
 };
+
+export { resolveWorkspaceByVerifyToken } from "./vault-store";
 
 export const listWebhookDeliveries = async (
 	limit = 25,
