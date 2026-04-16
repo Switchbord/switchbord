@@ -804,6 +804,7 @@ const mapWebhookRow = (row: Row<"webhook_events">): WebhookDelivery => ({
 
 const mapOutboxRow = (row: Row<"outbox_jobs">): OutboxJob => ({
 	id: row.id,
+	workspaceId: row.workspace_id,
 	jobType: row.job_type,
 	status: row.status,
 	priority: row.priority,
@@ -2795,10 +2796,13 @@ export const listCampaignsFromSupabase = async (
 export const getCampaignByIdFromSupabase = async (
 	admin: SupabaseClient<Database>,
 	campaignId: string,
-	workspaceId?: string,
+	workspaceId: string,
 ): Promise<Campaign | null> => {
-	let query = admin.from("campaigns").select("*").eq("id", campaignId);
-	if (workspaceId) query = query.eq("workspace_id", workspaceId);
+	const query = admin
+		.from("campaigns")
+		.select("*")
+		.eq("id", campaignId)
+		.eq("workspace_id", workspaceId);
 	const { data, error } = await query.maybeSingle();
 	if (error) throw new Error(`getCampaignById: ${error.message}`);
 	if (!data) return null;

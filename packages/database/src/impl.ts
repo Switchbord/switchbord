@@ -168,7 +168,7 @@ export const listCampaigns = async (
 
 export const getCampaignById = async (
 	campaignId: string,
-	workspaceId?: string,
+	workspaceId: string,
 ): Promise<Campaign | null> =>
 	getCampaignByIdFromSupabase(createAdminClient(), campaignId, workspaceId);
 

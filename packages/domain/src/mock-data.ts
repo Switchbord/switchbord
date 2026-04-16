@@ -619,6 +619,7 @@ export const mockWebhookDeliveries: readonly WebhookDelivery[] = [
 export const mockOutboxJobs: readonly OutboxJob[] = [
 	{
 		id: "job-send-template-1",
+		workspaceId: "workspace-default",
 		jobType: "message.dispatch",
 		status: "pending",
 		priority: 80,
@@ -630,6 +631,7 @@ export const mockOutboxJobs: readonly OutboxJob[] = [
 	},
 	{
 		id: "job-sync-status-1",
+		workspaceId: "workspace-default",
 		jobType: "message.status-reconcile",
 		status: "running",
 		priority: 50,
@@ -642,6 +644,7 @@ export const mockOutboxJobs: readonly OutboxJob[] = [
 	},
 	{
 		id: "job-replay-1",
+		workspaceId: "workspace-default",
 		jobType: "webhook.replay",
 		status: "failed",
 		priority: 20,

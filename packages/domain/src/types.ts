@@ -364,6 +364,7 @@ export interface WebhookDelivery {
 
 export interface OutboxJob {
 	readonly id: string;
+	readonly workspaceId: string;
 	readonly jobType: string;
 	readonly status: OutboxJobStatus;
 	readonly priority: number;
