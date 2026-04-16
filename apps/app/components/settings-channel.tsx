@@ -336,19 +336,23 @@ export const SettingsChannelSection = () => {
 
 	// ── Generate verify token handler ────────────────────────────────────
 
-	const generateVerifyToken = useCallback(() => {
-		void fetch("/api/settings/secrets/generate", { method: "POST" })
-			.then(async (response) => {
-				const body = (await response.json()) as { token?: string };
-				if (!response.ok || !body.token) {
-					throw new Error("token_generation_failed");
-				}
-				// Auto-save the generated token
-				return saveSecret("meta-verify-token", body.token as string);
-			})
-			.catch(() => {
-				// Swallow — ConfigField will handle its own error state
+	const generateVerifyToken = useCallback(async (): Promise<
+		string | undefined
+	> => {
+		try {
+			const response = await fetch("/api/settings/secrets/generate", {
+				method: "POST",
 			});
+			const body = (await response.json()) as { token?: string };
+			if (!response.ok || !body.token) {
+				throw new Error("token_generation_failed");
+			}
+			// Auto-save the generated token
+			await saveSecret("meta-verify-token", body.token as string);
+			return body.token as string;
+		} catch {
+			return undefined;
+		}
 	}, [saveSecret]);
 
 	// ── Validate credentials handler ─────────────────────────────────────
@@ -541,6 +545,10 @@ export const SettingsChannelSection = () => {
 									isConfigured={isConfigured}
 									placeholder={secret.placeholder}
 									onSave={(v) => saveSecret(secret.id, v)}
+									onGenerate={
+										secret.canGenerate ? generateVerifyToken : undefined
+									}
+									canGenerate={secret.canGenerate}
 									successMessage={successMsg}
 								/>
 								{(isInvalid || isValid) && existing && (

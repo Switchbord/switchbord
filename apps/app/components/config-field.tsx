@@ -12,6 +12,7 @@ import {
 	EyeIcon,
 	EyeOffIcon,
 	Loader2Icon,
+	SparklesIcon,
 } from "lucide-react";
 import { useCallback, useRef, useState } from "react";
 
@@ -24,11 +25,14 @@ interface ConfigFieldProps {
 	isSecret?: boolean;
 	isConfigured?: boolean;
 	isSaving?: boolean;
+	isGenerating?: boolean;
+	canGenerate?: boolean;
 	error?: string;
 	successMessage?: string;
 	placeholder?: string;
 	onSave: (value: string) => Promise<unknown>;
 	onReveal?: () => void;
+	onGenerate?: () => Promise<string | undefined>;
 }
 
 export const ConfigField = ({
@@ -40,15 +44,19 @@ export const ConfigField = ({
 	isSecret = false,
 	isConfigured = false,
 	isSaving = false,
+	isGenerating = false,
+	canGenerate = false,
 	error,
 	successMessage,
 	placeholder,
 	onSave,
 	onReveal,
+	onGenerate,
 }: ConfigFieldProps) => {
 	const [draft, setDraft] = useState(value);
 	const [revealed, setRevealed] = useState(false);
 	const [localSaving, setLocalSaving] = useState(false);
+	const [generating, setGenerating] = useState(false);
 	const [localError, setLocalError] = useState<string | undefined>(error);
 	const [localSuccess, setLocalSuccess] = useState<string | undefined>(
 		successMessage,
@@ -56,6 +64,7 @@ export const ConfigField = ({
 	const inputRef = useRef<HTMLInputElement>(null);
 	const isDirty = draft !== value;
 	const saving = isSaving || localSaving;
+	const busy = saving || generating || isGenerating;
 
 	// When the external value changes (e.g. after save), sync the draft
 	const handleValueChange = useCallback((newVal: string) => {
@@ -83,6 +92,28 @@ export const ConfigField = ({
 			setLocalSaving(false);
 		}
 	}, [draft, onSave]);
+
+	const handleGenerate = useCallback(async () => {
+		if (!onGenerate) return;
+		setGenerating(true);
+		setLocalError(undefined);
+		setLocalSuccess(undefined);
+		try {
+			const generated = await onGenerate();
+			if (generated) {
+				setDraft(generated);
+				// The generated value is auto-saved by the caller, so mark as not dirty
+				setLocalSuccess("Generated & saved");
+				setTimeout(() => setLocalSuccess(undefined), 3000);
+			}
+		} catch (err) {
+			const msg =
+				err instanceof Error ? err.message : "Failed to generate. Try again.";
+			setLocalError(msg);
+		} finally {
+			setGenerating(false);
+		}
+	}, [onGenerate]);
 
 	const handleReveal = useCallback(() => {
 		if (onReveal) {
@@ -149,7 +180,7 @@ export const ConfigField = ({
 						onChange={(e) => handleValueChange(e.target.value)}
 						onKeyDown={handleKeyDown}
 						placeholder={placeholder}
-						disabled={saving}
+						disabled={busy}
 						className={isSecret && !revealed && isConfigured ? "font-mono" : ""}
 					/>
 				</div>
@@ -175,11 +206,35 @@ export const ConfigField = ({
 						</TooltipContent>
 					</Tooltip>
 				)}
+				{canGenerate && onGenerate && (
+					<Tooltip>
+						<TooltipTrigger asChild>
+							<Button
+								type="button"
+								variant="outline"
+								size="sm"
+								disabled={busy}
+								onClick={() => void handleGenerate()}
+								aria-label="Generate token"
+							>
+								{generating ? (
+									<Loader2Icon className="size-3.5 animate-spin" />
+								) : (
+									<SparklesIcon className="size-3.5" />
+								)}
+								{generating ? "Generating…" : "Generate"}
+							</Button>
+						</TooltipTrigger>
+						<TooltipContent side="top">
+							Auto-generate a secure random token
+						</TooltipContent>
+					</Tooltip>
+				)}
 				<Button
 					type="button"
 					variant={isDirty ? "default" : "secondary"}
 					size="sm"
-					disabled={saving || !isDirty || !draft.trim()}
+					disabled={busy || !isDirty || !draft.trim()}
 					onClick={() => void handleSave()}
 				>
 					{saving ? (
