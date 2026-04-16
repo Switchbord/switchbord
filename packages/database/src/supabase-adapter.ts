@@ -192,7 +192,10 @@ const workspaceSecretDescriptors: ReadonlyArray<{
 	readonly fallbackEnvKey:
 		| "META_WEBHOOK_VERIFY_TOKEN"
 		| "WEBHOOK_SIGNATURE_SECRET"
-		| "WHATSAPP_META_ACCESS_TOKEN";
+		| "WHATSAPP_META_ACCESS_TOKEN"
+		| "OPENAI_API_KEY"
+		| "ANTHROPIC_API_KEY"
+		| "OPENROUTER_API_KEY";
 	readonly id: WorkspaceSecretKind;
 	readonly label: string;
 	readonly description: string;
@@ -214,6 +217,24 @@ const workspaceSecretDescriptors: ReadonlyArray<{
 		label: "Meta verify token",
 		description: "Webhook verification challenge token.",
 		fallbackEnvKey: "META_WEBHOOK_VERIFY_TOKEN",
+	},
+	{
+		id: "openai-api-key",
+		label: "OpenAI API key",
+		description: "Workspace-scoped API key for OpenAI models.",
+		fallbackEnvKey: "OPENAI_API_KEY",
+	},
+	{
+		id: "anthropic-api-key",
+		label: "Anthropic API key",
+		description: "Workspace-scoped API key for Anthropic models.",
+		fallbackEnvKey: "ANTHROPIC_API_KEY",
+	},
+	{
+		id: "openrouter-api-key",
+		label: "OpenRouter API key",
+		description: "Workspace-scoped API key for OpenRouter models.",
+		fallbackEnvKey: "OPENROUTER_API_KEY",
 	},
 ] as const;
 
