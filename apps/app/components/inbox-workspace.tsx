@@ -36,7 +36,7 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useInboxStore } from "@/stores";
-import { InboxSidebar } from "./inbox-sidebar";
+import { SidebarConversationContext } from "./margaret-provider";
 
 const formatCurrency = (value: number) =>
 	new Intl.NumberFormat("en-US", {
@@ -526,16 +526,18 @@ export const InboxWorkspace = ({
 	);
 
 	return (
-		<div className="flex h-full w-full flex-col">
-			{statsBar}
-			<div className="flex flex-1 min-h-0 overflow-hidden">
-				<InboxSidebar
-					conversations={localConversations}
-					selectedId={selectedId}
-					onSelect={setSelectedId}
-					unreadOnly={unreadOnly}
-					onUnreadToggle={setUnreadOnly}
-				>
+		<SidebarConversationContext.Provider
+			value={{
+				conversations: localConversations,
+				selectedConversationId: selectedId,
+				onConversationSelect: setSelectedId,
+				unreadOnly,
+				onUnreadToggle: setUnreadOnly,
+			}}
+		>
+			<div className="flex h-full w-full flex-col">
+				{statsBar}
+				<div className="flex flex-1 min-h-0 overflow-hidden">
 					{/* Conversation detail + contact drawer */}
 					{selectedConversation ? (
 						<div className="flex flex-1 overflow-hidden min-w-0">
@@ -807,8 +809,8 @@ export const InboxWorkspace = ({
 							</div>
 						</div>
 					)}
-				</InboxSidebar>
+				</div>
 			</div>
-		</div>
+		</SidebarConversationContext.Provider>
 	);
 };
