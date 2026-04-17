@@ -2,39 +2,21 @@
 --
 -- Adds:
 --   retry_after  - timestamp after which a rate_limited job may be re-claimed
---   attempts     - cumulative rate-limit attempt counter (separate from attempt_count)
+--   attempts     - cumulative rate-limit attempt counter
 --
--- The worker sets status='rate_limited', retry_after=now()+Nmin on Meta errors
--- 131056 (per-phone rate limit, +1 min) and 131042 (queue exhaustion, +5 min).
--- The claim_next_outbox_job RPC is updated to also pick up 'rate_limited' rows
--- whose retry_after has elapsed.
+-- Enum value 'rate_limited' was added in 20260417000002b_outbox_status_enum.sql
 
+-- 1. Add new columns
 ALTER TABLE outbox_jobs
   ADD COLUMN IF NOT EXISTS retry_after timestamptz DEFAULT NULL,
   ADD COLUMN IF NOT EXISTS attempts integer DEFAULT 0 NOT NULL;
 
--- Index for worker polling efficiency: only scans rate_limited rows
+-- 2. Index for worker polling efficiency
 CREATE INDEX IF NOT EXISTS idx_outbox_jobs_retry_after
   ON outbox_jobs (retry_after)
-  WHERE status = 'rate_limited';
+  WHERE retry_after IS NOT NULL;
 
--- Extend the outbox_job_status enum to include 'rate_limited'
--- Use DO block to guard against re-running on an already-migrated DB
-DO $$
-BEGIN
-  IF NOT EXISTS (
-    SELECT 1 FROM pg_enum
-    WHERE enumlabel = 'rate_limited'
-      AND enumtypid = (
-        SELECT oid FROM pg_type WHERE typname = 'outbox_job_status'
-      )
-  ) THEN
-    ALTER TYPE outbox_job_status ADD VALUE 'rate_limited';
-  END IF;
-END;
-$$;
-
--- Update claim_next_outbox_job to also pick up rate_limited jobs whose
+-- 3. Update claim_next_outbox_job to also pick up rate_limited jobs whose
 -- retry_after window has passed.
 CREATE OR REPLACE FUNCTION public.claim_next_outbox_job(
   p_workspace_id uuid DEFAULT NULL
