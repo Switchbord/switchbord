@@ -25,6 +25,8 @@ import type { RuntimeStatus, WorkspaceContext } from "@repo/domain";
 import type { Route } from "next";
 import { redirect } from "next/navigation";
 import type { ReactNode } from "react";
+import { CommandPalette } from "./command-palette";
+import { CommandPaletteProvider } from "./command-palette-provider";
 import { MargaretProvider } from "./margaret-provider";
 import { OnboardingRecoveryAlert } from "./onboarding-recovery-alert";
 
@@ -147,65 +149,68 @@ export const AppShell = async ({
 
 	return (
 		<SidebarProvider defaultOpen>
-			<MargaretProvider
-				environmentLabel={environmentLabel}
-				workspaceName={resolvedWorkspaceContext.name}
-				workspaceSlug={resolvedWorkspaceContext.slug}
-				onboardingComplete={onboardingComplete}
-			>
-				<SidebarInset className="min-h-screen">
-					<header className="sticky top-0 z-20 flex h-14 items-center gap-3 border-b bg-background/90 px-4 backdrop-blur">
-						<SidebarTrigger />
-						<Separator className="h-4" orientation="vertical" />
-						<div className="flex min-w-0 flex-1 items-center gap-2">
-							<Breadcrumb>
-								<BreadcrumbList>
-									{crumbItems.map((crumb, i) => (
-										<span key={crumb.label} className="contents">
-											{i > 0 && (
-												<BreadcrumbSeparator className="hidden md:block" />
-											)}
-											<BreadcrumbItem
-												className={i > 0 ? "hidden md:block" : undefined}
-											>
-												{crumb.href ? (
-													<BreadcrumbLink href={crumb.href}>
-														{crumb.label}
-													</BreadcrumbLink>
-												) : (
-													<BreadcrumbPage>{crumb.label}</BreadcrumbPage>
+			<CommandPaletteProvider>
+				<MargaretProvider
+					environmentLabel={environmentLabel}
+					workspaceName={resolvedWorkspaceContext.name}
+					workspaceSlug={resolvedWorkspaceContext.slug}
+					onboardingComplete={onboardingComplete}
+				>
+					<SidebarInset className="min-h-screen">
+						<header className="sticky top-0 z-20 flex h-14 items-center gap-3 border-b bg-background/90 px-4 backdrop-blur">
+							<SidebarTrigger />
+							<Separator className="h-4" orientation="vertical" />
+							<div className="flex min-w-0 flex-1 items-center gap-2">
+								<Breadcrumb>
+									<BreadcrumbList>
+										{crumbItems.map((crumb, i) => (
+											<span key={crumb.label} className="contents">
+												{i > 0 && (
+													<BreadcrumbSeparator className="hidden md:block" />
 												)}
-											</BreadcrumbItem>
-										</span>
-									))}
-								</BreadcrumbList>
-							</Breadcrumb>
-							<Badge
-								className="hidden md:inline-flex"
-								variant="outline"
-								title={`Build ${formatBuildLabel(resolvedRuntimeStatus.buildVersion)}`}
-							>
-								{environmentLabel}
-							</Badge>
-						</div>
-						{actions ? (
-							<div className="flex items-center gap-2">{actions}</div>
-						) : null}
-					</header>
-					{noPadding ? (
-						<div className="flex flex-col flex-1 min-h-0 overflow-hidden">
-							{children}
-						</div>
-					) : (
-						<>
-							<OnboardingRecoveryAlert />
-							<div className="mx-auto flex w-full max-w-[1600px] flex-col gap-6 px-6 py-6">
+												<BreadcrumbItem
+													className={i > 0 ? "hidden md:block" : undefined}
+												>
+													{crumb.href ? (
+														<BreadcrumbLink href={crumb.href}>
+															{crumb.label}
+														</BreadcrumbLink>
+													) : (
+														<BreadcrumbPage>{crumb.label}</BreadcrumbPage>
+													)}
+												</BreadcrumbItem>
+											</span>
+										))}
+									</BreadcrumbList>
+								</Breadcrumb>
+								<Badge
+									className="hidden md:inline-flex"
+									variant="outline"
+									title={`Build ${formatBuildLabel(resolvedRuntimeStatus.buildVersion)}`}
+								>
+									{environmentLabel}
+								</Badge>
+							</div>
+							{actions ? (
+								<div className="flex items-center gap-2">{actions}</div>
+							) : null}
+						</header>
+						{noPadding ? (
+							<div className="flex flex-col flex-1 min-h-0 overflow-hidden">
 								{children}
 							</div>
-						</>
-					)}
-				</SidebarInset>
-			</MargaretProvider>
+						) : (
+							<>
+								<OnboardingRecoveryAlert />
+								<div className="mx-auto flex w-full max-w-[1600px] flex-col gap-6 px-6 py-6">
+									{children}
+								</div>
+							</>
+						)}
+					</SidebarInset>
+					<CommandPalette />
+				</MargaretProvider>
+			</CommandPaletteProvider>
 		</SidebarProvider>
 	);
 };
