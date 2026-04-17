@@ -60,9 +60,9 @@ Before adding a canvas, define:
 - stable references to tags, segments, templates, and custom attributes
 - publish-time validation rules
 
-### Phase 3: Graphical builder
+### Phase 3: Graphical builder ✅
 
-Use a dedicated graph module with a small node catalog:
+Shipped (Apr 2025 sprint). Uses a dedicated React Flow graph module with a small node catalog:
 
 - trigger
 - condition
@@ -71,14 +71,18 @@ Use a dedicated graph module with a small node catalog:
 - update attribute
 - add/remove tag
 - outbound webhook
+- AI agent step
+- exit
 
-### Phase 4: Knowledge and tools
+The editor is at `/journeys/[id]` with inline validation, cycle detection, and a publish pipeline that creates immutable journey snapshots.
 
-Only after the message runtime is durable:
+### Phase 4: Knowledge and tools ✅
 
-- knowledge assets for FAQ/policy/product facts
-- a controlled tool catalog
-- preview and simulation tooling
+Shipped (Apr 2025 sprint). Now that the message runtime is durable:
+
+- knowledge assets for FAQ/policy/product facts (powered by asset storage, BORD-187)
+- a controlled tool catalog (agent tool-use permissions in `ai_agents` table)
+- preview and simulation tooling (phone-frame renderer in template builder, journey node validation)
 
 ## Why not copy the full `gbcrm` model?
 

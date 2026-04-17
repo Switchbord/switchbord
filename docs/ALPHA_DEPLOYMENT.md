@@ -32,6 +32,11 @@ At minimum, the Railway worker must receive:
 - `SUPABASE_DB_URL` when direct Postgres/Vault-backed flows are required
 - `WHATSAPP_META_ACCESS_TOKEN` _(optional — workspace-managed via Vault preferred)_
 - `WHATSAPP_META_API_VERSION` if overriding the default
+- `STORAGE_ENDPOINT` — S3-compatible endpoint for asset storage (inbound media download)
+- `STORAGE_ACCESS_KEY` — access key for asset storage backend
+- `STORAGE_SECRET_KEY` — secret key for asset storage backend
+- `STORAGE_REGION` — region for asset storage
+- `STORAGE_PUBLIC_URL` — public URL for stored assets
 
 ## Required Vercel environment
 
@@ -53,6 +58,11 @@ At minimum, the Railway worker must receive:
 - `SUPABASE_DB_URL` when `/setup` or provider-secret management must persist via Vault
 - `WORKSPACE_BOOTSTRAP_ADMIN_EMAILS` if using explicit admin bootstrap
 - `WORKSPACE_ALLOW_FIRST_CLAIM=true` only for intentional bootstrap scenarios
+- `STORAGE_ENDPOINT` — S3-compatible endpoint for asset storage (e.g. `https://minio.example.com`)
+- `STORAGE_ACCESS_KEY` — access key for asset storage backend
+- `STORAGE_SECRET_KEY` — secret key for asset storage backend
+- `STORAGE_REGION` — region for asset storage (e.g. `us-east-1`; defaults to `auto` for MinIO)
+- `STORAGE_PUBLIC_URL` — publicly accessible base URL for stored assets (e.g. `https://assets.switchbord.example`)
 
 ### `apps/api`
 - `NEXT_PUBLIC_SUPABASE_URL`
@@ -64,6 +74,15 @@ At minimum, the Railway worker must receive:
 - `WEBHOOK_SIGNATURE_SECRET` _(optional — workspace-managed via Vault preferred)_
 - `META_WEBHOOK_VERIFY_TOKEN` _(optional — workspace-managed via Vault preferred)_
 - `INTERNAL_API_KEY`
+- `STORAGE_ENDPOINT` — S3-compatible endpoint for asset upload API
+- `STORAGE_ACCESS_KEY` — access key for asset storage backend
+- `STORAGE_SECRET_KEY` — secret key for asset storage backend
+- `STORAGE_REGION` — region for asset storage
+- `STORAGE_PUBLIC_URL` — public URL for stored assets
+
+## Meta Graph API version
+
+The platform currently targets **Meta Graph API v25**. All outbound calls to `graph.facebook.com` use this version unless `WHATSAPP_META_API_VERSION` is explicitly overridden. The version was bumped from v23 during the Apr 15–17 sprint to align with Meta's latest stable release.
 
 ## Railway worker config in repo
 

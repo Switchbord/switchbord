@@ -798,3 +798,117 @@ Key structured fields emitted by the platform:
 | `providerLatencyMs` | Time spent calling Meta Graph API |
 | `signatureValid` | Whether the incoming webhook signature was valid |
 | `processingStatus` | Current lifecycle stage of the event |
+
+---
+
+## 10. Account Alerts Event Family
+
+### 10.1 Overview
+
+Meta's `account_alerts` webhook field delivers real-time notifications about quality issues, policy enforcement actions, and phone number status changes. These alerts are critical for operational awareness — a phone number with a degraded quality rating or a policy violation can silently block message delivery.
+
+### 10.2 Webhook subscription
+
+The `account_alerts` field must be subscribed in the Meta App webhook configuration:
+
+```bash
+# Subscribe to account_alerts field
+curl -X POST "https://graph.facebook.com/v25.0/{WABA_ID}/subscribed_apps" \
+  -H "Authorization: Bearer {ACCESS_TOKEN}" \
+  -d "subscribed_fields=account_alerts"
+```
+
+### 10.3 Payload structure
+
+Meta delivers account alerts as part of the standard webhook POST:
+
+```json
+{
+  "object": "whatsapp_business_account",
+  "entry": [
+    {
+      "id": "WABA_ID",
+      "changes": [
+        {
+          "field": "account_alerts",
+          "value": {
+            "alert_id": "external_alert_id",
+            "alert_type": "phone_number_quality",
+            "severity": "warning",
+            "phone_number_id": "PHONE_NUMBER_ID",
+            "phone_number": "+1234567890",
+            "message": "Your phone number quality rating has decreased.",
+            "timestamp": "2026-04-16T10:00:00Z"
+          }
+        }
+      ]
+    }
+  ]
+}
+```
+
+### 10.4 Handler pipeline
+
+The end-to-end handler in `packages/whatsapp` follows the same lifecycle as other webhook events:
+
+```
+Meta POST /webhooks/meta (field=account_alerts)
+  ↓
+apps/api — HMAC validation + webhook_events row (event_family='account_alerts')
+  ↓
+outbox_jobs row (job_type='process_webhook_event')
+  ↓
+apps/worker — normalize alert payload
+  ↓
+Insert into account_alerts table
+  ↓
+Supabase Broadcast → operator UI panel at /operations
+```
+
+### 10.5 Database schema
+
+Migration: `20260416170000_account_alerts.sql`
+
+```sql
+CREATE TABLE account_alerts (
+  id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  workspace_id    UUID NOT NULL REFERENCES workspaces(id),
+  external_alert_id TEXT NOT NULL,
+  alert_type      TEXT NOT NULL,  -- 'phone_number_quality', 'policy_violation',
+                                  -- 'phone_number_banned', 'rate_limit_warning'
+  severity        TEXT NOT NULL,  -- 'info', 'warning', 'critical'
+  phone_number_id TEXT,
+  phone_number    TEXT,
+  message         TEXT,
+  raw_payload     JSONB NOT NULL,
+  received_at     TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  resolved_at     TIMESTAMPTZ,
+  resolved_by     UUID REFERENCES auth.users(id),
+
+  UNIQUE (workspace_id, external_alert_id)
+);
+
+-- Row-level security
+ALTER TABLE account_alerts ENABLE ROW LEVEL SECURITY;
+CREATE POLICY account_alerts_workspace_isolation ON account_alerts
+  USING (workspace_id = auth.jwt()->>'workspace_id');
+```
+
+### 10.6 Operator UI panel
+
+The `/operations` route renders an alert feed:
+
+- **Active alerts:** Unresolved alerts sorted by severity (critical first) and recency.
+- **Alert cards:** Show alert type icon, severity badge, phone number, message, and received time.
+- **Resolution actions:** "Acknowledge" (sets `resolved_at`, `resolved_by`) and "View in Meta" (links to Meta App Dashboard).
+- **Realtime updates:** Supabase Broadcast topic `tenant:{tenantId}:account_alerts` pushes new alerts to the panel without refresh.
+
+### 10.7 Monitoring integration
+
+Account alerts should be included in the daily operations checklist (see §9.4):
+
+```
+[ ] /operations — no unresolved critical or warning account_alerts
+[ ] Meta App → Phone Numbers → quality_rating is GREEN for all numbers
+[ ] If any policy_violation alerts: review and remediate before next campaign
+```

@@ -1,64 +1,62 @@
 ---
 title: Next Steps
-description: Numbered implementation sequence after v0.1.0.
+description: Current roadmap priorities and open deliverables.
 ---
 
 # Next Steps
 
-This is the current numbered implementation sequence after `v0.1.0`.
+<Warning>
+  The previous version of this document described the v0.1.0 implementation sequence. All items from that sequence have been completed or superseded. This page now reflects the **current roadmap**. For the full backlog, see the Linear project board.
+</Warning>
 
-It is intentionally ordered by dependency and risk, not by calendar.
+## Current Priorities
 
-## Sequence
+The following items are actively tracked and represent the near-term delivery focus. They are ordered by dependency and business impact, not by calendar.
 
-1. Canonical model alignment
-2. Single ingress/runtime decision
-3. Durable Supabase-backed webhook and compatibility slice
-4. Coherent feature-flag and migration control system
-5. Inbox read-path hardening and one real template-send path
-6. Auth/RBAC and workspace scoping
-7. Broader contact/template sync
-8. Campaigns and journeys later
-9. Hardening and staged cutover
+### BORD-88 — Click-to-Chat Webhook
 
-## Why this order changed
+The click-to-chat flow needs a production webhook handler to receive delivery receipts and read events from Meta. Currently, click-to-chat messages are sent but status updates are not captured. This blocks accurate message state in the inbox for click-to-chat-initiated conversations.
 
-The current repo state and adversarial review made three things clear:
+**Scope:** webhook route registration, message status reconciliation, inbox state update.
 
-- compatibility needs to stay earlier than broad parity work
-- ingress ownership should not stay split between multiple runtimes
-- the current flag system is not strong enough to steer cutover safely
+### BORD-97 — Inbox MVP Parity
 
-## Current mini-PRD slices
+The inbox must reach feature parity with the original MVP before the legacy interface can be decommissioned. Remaining gaps include thread-level search, bulk action support, and contact-side panel completeness.
 
-### 3. Durable Supabase-backed webhook and compatibility slice
+**Scope:** thread search, bulk read/unread/archive, contact detail panel, template send from inbox.
 
-Focus:
+### BORD-99 — Flows Builder
 
-- make `supabase` mode real for webhook, replay, outbox, and compatibility contact writes
-- preserve existing route contracts
-- keep `mock` available while durable paths are verified
+A visual flow builder for constructing WhatsApp conversation flows (menus, branching logic, conditional routing). This is the highest-value product differentiator on the current roadmap.
 
-### 4. Coherent feature-flag and migration control system
+**Scope:** drag-and-drop canvas, node types (message, condition, action, wait), flow persistence, flow execution engine.
 
-Focus:
+### BORD-118 — Mobile Responsiveness
 
-- keep the typed flag catalog in code
-- move runtime state and workspace overrides into Supabase
-- add explicit kill switches and migration flags
-- remove hardcoded UI-only flag drift
+The dashboard and inbox must be fully usable on mobile viewports. Current layouts break below 768px. This is required for operators who monitor conversations on mobile devices.
 
-### 5. Inbox read-path hardening and one real template-send path
+**Scope:** responsive breakpoints, collapsible sidebar, touch-friendly inbox actions, mobile navigation.
 
-Focus:
+### BORD-112 — Meta API Monitoring
 
-- harden the inbox around stable read contracts
-- ship one real thread-scoped template send
-- reconcile queued, sent, delivered, and read states through the ledger
+Continuous monitoring of the Meta WhatsApp Business API health, including webhook delivery reliability, rate-limit tracking, and error-rate alerting. Ties into the account alerts system (BORD-189).
+
+**Scope:** Meta API health dashboard, rate-limit utilization tracking, webhook delivery metrics, alert integration.
+
+## Completed from Previous Sequence
+
+The following items from the v0.1.0 sequence are done:
+
+- ~~Canonical model alignment~~ — completed
+- ~~Single ingress/runtime decision~~ — completed
+- ~~Durable Supabase-backed webhook and compatibility slice~~ — completed
+- ~~Coherent feature-flag and migration control system~~ — completed
+- ~~Inbox read-path hardening and one real template-send path~~ — completed
+- ~~Auth/RBAC and workspace scoping~~ — completed (see [Authentication](/security/authentication))
 
 ## Read next
 
 - [Product Requirements](/platform/prd)
 - [Migration Plan](/platform/migration)
 - [Feature Flags](/operations/feature-flags)
-- [Adversarial Review](/operations/adversarial-review)
+- [Security Overview](/security/overview)

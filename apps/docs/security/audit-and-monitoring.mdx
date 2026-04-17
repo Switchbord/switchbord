@@ -1,6 +1,6 @@
 ---
 title: "Audit Logging & Monitoring"
-description: "Switchbord's audit trail for security-relevant operations, observability stack, and planned breach detection and notification capabilities."
+description: "Switchbord's audit trail for security-relevant operations, observability stack, account alerts, and planned breach detection and notification capabilities."
 ---
 
 ## Audit Log Architecture
@@ -34,8 +34,13 @@ All audit log queries are filtered by `workspace_id`, ensuring workspace isolati
 | GDPR erasure requested | `contact` | `gdpr_erasure` | Erasure endpoint `DELETE /api/contacts/[id]/gdpr` |
 | GDPR data export | `contact` | `gdpr_export` | Export endpoint `GET /api/contacts/[id]/gdpr` |
 | Secret created/updated | `secret` | `secret_updated` | Workspace admin updating Vault secret |
+| Secret validation failure | `secret` | `secret_validation_failed` | Invalid or malformed secret rejected on write |
 | API key created | `api_key` | `api_key_created` | Developer creating a new API key |
 | API key revoked | `api_key` | `api_key_revoked` | Developer/admin revoking a key |
+| Channel settings updated | `channel_settings` | `channel_settings_updated` | Workspace admin modifying WhatsApp channel config |
+| Consent event (opt-in) | `consent` | `consent_opt_in` | Contact opts in via WhatsApp |
+| Consent event (opt-out) | `consent` | `consent_opt_out` | Contact opts out via WhatsApp |
+| Account alert triggered | `account_alert` | `alert_triggered` | System detecting threshold breach or anomaly (BORD-189) |
 
 ### Writing an Audit Log Entry
 
@@ -43,7 +48,7 @@ All audit log queries are filtered by `workspace_id`, ensuring workspace isolati
 await writeAuditLog({
   workspaceId: string,
   actorUserId: string | null,
-  entityType: 'contact' | 'workspace_member' | 'api_key' | 'secret',
+  entityType: 'contact' | 'workspace_member' | 'api_key' | 'secret' | 'channel_settings' | 'consent' | 'account_alert',
   entityId: string,
   action: string,
   metadata?: Record<string, unknown>, // never include raw PII values
@@ -92,6 +97,17 @@ Application logs from Vercel and Railway are aggregated in Better Stack (formerl
 
 The `/api/health` and `/api/ready` endpoints are publicly accessible and monitored by uptime services to detect availability degradation.
 
+### Account Alerts (BORD-189)
+
+Switchbord ships real-time account-level alerts that surface operational and security-relevant events to workspace operators:
+
+- **WhatsApp API health alerts** — notifications when the Meta API returns elevated error rates, rate-limit responses, or webhook delivery failures for a workspace's phone numbers
+- **Secret expiry alerts** — warnings when Vault-stored tokens or API keys are approaching expiration
+- **Consent threshold alerts** — notifications when a workspace's opt-out rate exceeds a configurable threshold, indicating potential compliance risk
+- **Usage anomaly alerts** — flags for unusual message volume spikes, bulk contact operations, or API key usage patterns
+
+Alerts are delivered via the in-app notification feed and can be forwarded to Slack or webhook endpoints. All alert events are recorded in the `audit_logs` table under the `account_alert` entity type.
+
 ## Planned: Security Incident Detection (BORD-166)
 
 The following capabilities are planned as part of BORD-166:
@@ -126,13 +142,13 @@ GDPR erasure requests do **not** delete audit log entries. Entries recording the
 
 | Standard | Control | Implementation |
 | --- | --- | --- |
-| ISO 27001 | A.12.4.1 — Event logging | `audit_logs` table for write operations |
+| ISO 27001 | A.12.4.1 — Event logging | `audit_logs` table for write operations (shipped BORD-158) |
 | ISO 27001 | A.12.4.2 — Protection of log information | Workspace-scoped, admin-read-only (tamper-evident chain planned) |
-| ISO 27001 | A.12.4.3 — Administrator and operator logs | Member removal, secret changes logged |
+| ISO 27001 | A.12.4.3 — Administrator and operator logs | Member removal, secret changes, channel settings, consent events logged |
 | HIPAA | §164.312(b) — Audit controls | Write-operation audit trail; read-access logging planned BORD-168 |
 | GDPR | Art.33 — Breach notification to supervisory authority | 72h workflow planned BORD-166 |
 | GDPR | Art.34 — Breach notification to data subjects | Scope assessment planned BORD-166 |
-| SOC 2 | CC7.1 — System monitoring | Sentry, Better Stack, health endpoints |
+| SOC 2 | CC7.1 — System monitoring | Sentry, Better Stack, health endpoints, account alerts (BORD-189) |
 | SOC 2 | CC7.2 — Anomalous activity evaluation | Anomaly detection planned BORD-166 |
 
 <Tip>

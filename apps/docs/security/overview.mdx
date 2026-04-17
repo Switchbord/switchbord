@@ -84,8 +84,9 @@ See [Data Protection & GDPR](/security/data-protection).
 | Input validation | ✅ Implemented | Zod on all key routes |
 | Session revocation | ✅ Implemented | `signOut` on member removal |
 | RBAC | ✅ Implemented | 4 roles enforced at all routes |
-| API key scoping | ✅ Implemented | workspace_id filter on all key operations |
-| Audit logging (write operations) | ✅ Implemented | Member changes, GDPR erasures, secret updates |
+| API key scoping | ✅ Implemented | workspace_id filter on all key operations (BORD-154) |
+| Audit logging (write operations) | ✅ Implemented | Workspace-scoped `audit_logs` table, member changes, GDPR erasures, secret updates (BORD-158) |
+| Consent ledger | ✅ Implemented | Per-contact consent tracking with opt-in/opt-out history (BORD-193) |
 | Webhook isolation | 📋 Planned | BORD-157: phone_number_id routing table |
 | JWT workspace claims | 📋 Planned | BORD-155 |
 | Edge middleware auth | 📋 Planned | BORD-156 |

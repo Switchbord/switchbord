@@ -46,6 +46,107 @@ The AI layer introduces three new runtime concerns:
 - **AI agents** — `ai_agents` table defines persona, model, tool permissions, and PII pseudonymization settings per workspace.
 - **AI threads** — `ai_threads` and `ai_thread_messages` maintain conversation context for Margaret replies. `ai_agent_executions` log tool-use runs for auditability.
 
+## Consent Ledger
+
+The consent ledger (BORD-193) provides a durable, auditable record of every opt-in and opt-out event per contact:
+
+- **`consent_events` table** — append-only log of consent transitions (opt-in / opt-out / revoked). An `AFTER INSERT` trigger on this table denormalizes the latest state into `contacts.consent_state` for fast reads.
+- **STOP / START keyword detection** — `packages/whatsapp` parses inbound messages for localized opt-out (`STOP`, `BLOQUEAR`, `FERMA`, `PARAR`) and opt-in (`START`, `INICIO`, `INIZIO`, `COMEÇAR`) keywords in English, Italian, Portuguese, and Spanish.
+- **Campaign dispatch opt-out gate** — the broadcast engine checks `contacts.consent_state` before enqueuing any outbox job. Contacts in `opted_out` or `revoked` state are silently skipped.
+- **REST endpoints** — `GET /api/v1/contacts/:id/consent` returns the current state and event history; `POST /api/v1/contacts/:id/consent` records a manual consent transition (owner/admin only).
+
+## Command Palette
+
+The command palette (BORD-204) is a ⌘K surface for navigation, search, and actions across the operator product:
+
+- **`command-palette.tsx`** — the palette shell, triggered by <kbd>⌘K</kbd> / <kbd>Ctrl+K</kbd>. Renders a searchable list of commands grouped by category.
+- **`command-palette-provider.tsx`** — React context that aggregates available commands from each module (inbox, contacts, campaigns, templates, journeys, settings) and manages open/close state.
+- **`command-palette-hint.tsx`** — inline hint badge rendered in the sidebar and page headers to discover the shortcut.
+
+The palette is extensible: any module can register commands via the provider's `registerCommands` hook.
+
+## Graphical Journey Editor
+
+A React Flow canvas at `/journeys/[id]` for building multi-step automations visually:
+
+- **9 node types** — Trigger, Condition, Wait, Send Template, Update Attribute, Add/Remove Tag, Outbound Webhook, AI Agent Step, and Exit.
+- **Validation** — the editor validates required fields, edge connectivity, and cycle detection before publish. Errors surface inline on each node.
+- **Publish pipeline** — validated graphs are serialized to the `journeys` table as versioned JSON. A `publish` mutation creates an immutable snapshot and activates the journey for live execution by `apps/worker`.
+
+## Visual Template Builder
+
+A 3-pane builder at `/templates/new` for composing WhatsApp message templates:
+
+- **7 editors** — Header, Body, Footer, Buttons, Examples, Language, and Category.
+- **`parameter_format` column** — stored on `message_templates` to declare the expected type and order of template variables.
+- **Submit-to-Meta pipeline** — the builder POSTs the composed template to the Meta Business API and tracks approval status via template status webhooks.
+- **Phone-frame renderer** — a live preview component renders the template as it would appear on a device, with placeholder substitution for variables.
+
+## Auto-Trigger Agent
+
+The auto-trigger agent (BORD-192) extends Margaret AI to draft replies automatically on inbound WhatsApp messages:
+
+- **Agent run trigger** — when an inbound message arrives and the workspace has an auto-trigger agent configured, `agent.run` is invoked automatically by the worker.
+- **Draft accept / reject API** — `POST /api/v1/contacts/:id/drafts/:draftId/accept` and `POST /api/v1/contacts/:id/drafts/:draftId/reject` let operators approve or discard AI-generated drafts.
+- **Draft banner in inbox** — a prominent banner in the conversation view alerts operators when a draft is pending, with one-click accept/reject actions.
+
+## Asset Storage
+
+Asset storage (BORD-187) provides workspace-scoped file uploads for templates, journeys, and knowledge assets:
+
+- **`asset_files` table** — records file metadata (name, MIME type, size, workspace scope) and points to the stored object.
+- **S3-compatible pipeline** — uploads flow through a presigned-URL pipeline to any S3-compatible object store. The worker retrieves objects at dispatch time for media sends.
+- **Workspace isolation** — every file is scoped by `workspace_id`; cross-workspace access is rejected at the API layer.
+
+## Account Alerts
+
+Account alerts (BORD-189) surface Meta account-level issues to operators:
+
+- **Webhook handler** — `apps/api` processes `account_alerts` webhook events from Meta and stores them in `account_alert_events`.
+- **Operator UI panel** — a dedicated panel in settings displays active alerts (e.g. policy violations, rate limit warnings, credential expiry) with severity and resolution steps.
+
+## Audit Logs
+
+Audit logs (BORD-158) record operator actions for compliance and forensics:
+
+- **`audit_logs` table** — workspace-scoped, append-only log of actor, action, target resource, and diff payload.
+- **`writeAuditLog()`** — a server-side helper that every mutation route calls before committing. Guarantees consistent structure and prevents accidental omission.
+
+## GDPR Data Retention
+
+GDPR data retention (BORD-165 / BORD-167) enforces per-workspace retention limits:
+
+- **`data_retention_days`** — a workspace-level setting (default 365). Controls how long webhook envelopes, message content, and consent events are retained.
+- **`retention_sweep` job** — a scheduled worker job that deletes records older than the workspace's retention window. Runs daily; logs sweep metrics to `audit_logs`.
+
+## API Key Generation
+
+API key generation (BORD-178) allows workspace owners to provision long-lived API keys:
+
+- **`swb_`-prefixed keys** — generated server-side with a cryptographically random 32-byte secret. The prefix enables fast visual identification and programmatic detection in logs.
+- **Key metadata** — stored in `api_keys` with creation timestamp, last-used timestamp, and optional description. Keys are hashed at rest; the full secret is shown only once at creation.
+
+## Guided Wizard
+
+The guided wizard (BORD-194) provides a first-run-to-first-message onboarding flow:
+
+- **Step sequence** — connect WhatsApp number → configure LLM provider → create first template → send first message.
+- **Progress tracking** — stored in `workspace_onboarding_state`. The wizard auto-advances and is dismissible after completion.
+- **Entry point** — newly created workspaces redirect to `/welcome` on first login. The wizard is also accessible from Settings.
+
+## Design System Primitives
+
+New design-system primitives shipped in `packages/design-system`:
+
+- **Design tokens** — semantic color, spacing, and typography tokens in `tokens.css`, consumed by all shadcn/ui components.
+- **Motion** — consistent transition and animation utilities in `motion.ts` (durations, easings, enter/exit presets).
+- **Skeleton** — `Skeleton` component with pulse animation, used as loading placeholders across the operator product.
+
+## Brand Updates
+
+- **Transparent wordmark** — the expanded sidebar logo now uses a transparent-background SVG wordmark for clean rendering on any surface.
+- **Black-background favicon** — `favicon.ico` updated to a black-background variant for high visibility in browser tabs.
+
 ## Data & Security Principles
 
 - Every webhook envelope is immutable; raw body + metadata retained with configurable retention controls.
@@ -53,6 +154,8 @@ The AI layer introduces three new runtime concerns:
 - RBAC, feature flags, and provider secrets remain server-side only.
 - Private Supabase Realtime Broadcast topics power operator realtime feeds; no Postgres Changes broadcast to avoid scaling issues.
 - Audit log on every operator action and credential rotation.
+- Consent ledger enforces opt-out before any campaign or automation dispatch.
+- Data retention sweeps enforce GDPR deletion timelines per workspace.
 
 See [Security Overview](/security/overview) for the full control implementation status.
 

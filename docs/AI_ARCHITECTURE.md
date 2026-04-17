@@ -192,11 +192,14 @@ function resolveModel(provider: string, modelId: string) {
 - Agent test chat (mini chat interface with the agent config)
 - Agent-to-agent handoff tools
 
-### Phase 4 — Agent Execution in Worker (3-4 sprints)
+### Phase 4 — Agent Execution in Worker (3-4 sprints) ✅ Auto-Trigger Agent shipped
+
 - Worker job type: `agent.run` — load agent config, instantiate model, execute conversation
 - Customer conversation agents: run on incoming WhatsApp messages
 - Template generation agents: auto-draft templates from topic
 - Campaign agents: generate personalized messages per segment
+
+**Shipped (BORD-192):** Auto-trigger agent execution on inbound WhatsApp messages. When an inbound message arrives and the conversation's assigned agent has `auto_trigger = true`, the worker enqueues an `agent.run` outbox job. The agent runs with the full conversation history as context and produces a draft message. Drafts are held for operator review — they are not dispatched automatically. This fulfils the "human-in-the-loop" requirement for production AI agents.
 
 ### Phase 5 — Agent Orchestration (4-5 sprints)
 - Multi-agent pipelines: agent A handles qualification → handoff to agent B for response
@@ -217,3 +220,104 @@ function resolveModel(provider: string, modelId: string) {
 | BORD-128 | feat: Agent-to-agent handoff and multi-agent pipelines | Medium | 5 |
 | BORD-129 | feat: Agent evaluation — track quality, A/B test models, monitor token spend | Medium | 5 |
 | BORD-130 | docs: AI assistant architecture and user-facing documentation | Medium | 2 |
+
+## 8. Draft Accept/Reject API
+
+Agent-generated messages are persisted as drafts and must be explicitly accepted or rejected by an operator before dispatch.
+
+### Endpoints
+
+```
+POST /api/conversations/:conversationId/drafts/:draftId/accept
+POST /api/conversations/:conversationId/drafts/:draftId/reject
+```
+
+### Accept flow
+
+1. Operator clicks "Accept" on the draft banner in the inbox.
+2. `POST /accept` updates the draft status to `accepted`, creates an `outbox_jobs` row of type `send_message` with the draft body, and logs the action in `audit_logs`.
+3. The worker picks up the send job and dispatches the message via the Meta API.
+
+### Reject flow
+
+1. Operator clicks "Reject" (optionally with a reason).
+2. `POST /reject` updates the draft status to `rejected` and logs the rejection. No outbox job is created.
+3. The conversation returns to the normal operator-handled state.
+
+### Request body (reject only)
+
+```json
+{
+  "reason": "Incorrect tone — too informal for this customer"
+}
+```
+
+### Response
+
+```json
+{
+  "draftId": "uuid",
+  "status": "accepted" | "rejected",
+  "conversationId": "uuid",
+  "outboxJobId": "uuid | null"
+}
+```
+
+## 9. Zustand Draft Persistence
+
+Draft messages (both human-composed and agent-generated) are persisted client-side using Zustand with its `persist` middleware, ensuring drafts survive page navigation and browser refreshes.
+
+### Store location
+
+```
+apps/app/store/draft-store.ts
+```
+
+### Implementation
+
+```typescript
+import { create } from 'zustand';
+import { persist } from 'zustand/middleware';
+
+interface Draft {
+  conversationId: string;
+  body: string;
+  updatedAt: number;
+}
+
+interface DraftStore {
+  drafts: Record<string, Draft>; // keyed by conversationId
+  setDraft: (conversationId: string, body: string) => void;
+  clearDraft: (conversationId: string) => void;
+  getDraft: (conversationId: string) => string | undefined;
+}
+
+export const useDraftStore = create<DraftStore>()(
+  persist(
+    (set, get) => ({
+      drafts: {},
+      setDraft: (conversationId, body) =>
+        set((state) => ({
+          drafts: {
+            ...state.drafts,
+            [conversationId]: { conversationId, body, updatedAt: Date.now() },
+          },
+        })),
+      clearDraft: (conversationId) =>
+        set((state) => {
+          const { [conversationId]: _, ...rest } = state.drafts;
+          return { drafts: rest };
+        }),
+      getDraft: (conversationId) => get().drafts[conversationId]?.body,
+    }),
+    { name: 'switchbord-drafts' }
+  )
+);
+```
+
+### Inbox draft banner
+
+When a draft exists for the active conversation, a banner is rendered above the composer showing:
+
+- **Agent drafts:** "AI suggested a reply" with Accept / Reject buttons (wired to the draft accept/reject API).
+- **Human drafts:** Auto-saved body text restored from Zustand persisted state. Cleared on successful send.

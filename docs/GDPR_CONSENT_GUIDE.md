@@ -158,6 +158,100 @@ INSERT INTO consent_text_versions (
 
 Link each consent_logs record to the `consent_text_version_id` so you can prove exactly what text was shown.
 
+### 2.4 Consent Ledger Implementation
+
+The consent ledger is implemented as the `consent_events` table — an immutable, append-only log of every consent state transition. This replaces reliance on a single `consent_status` column with a full audit trail.
+
+#### Schema
+
+```sql
+CREATE TABLE consent_events (
+  id            UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  workspace_id  UUID NOT NULL REFERENCES workspaces(id),
+  contact_id    UUID NOT NULL REFERENCES contacts(id),
+  event_type    TEXT NOT NULL,  -- 'opt_in', 'opt_out', 're_consent', 'erasure'
+  channel       TEXT NOT NULL DEFAULT 'whatsapp',
+  source        TEXT NOT NULL,  -- 'keyword_stop', 'keyword_start', 'web_form',
+                                -- 'operator_action', 'api_request', 'gdpr_erasure'
+  keyword       TEXT,           -- the detected keyword, e.g. 'STOP', 'INIZIO'
+  consent_text_version_id UUID REFERENCES consent_text_versions(id),
+  metadata      JSONB DEFAULT '{}',
+  created_at    TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- Immutable: no UPDATE or DELETE allowed
+REVOKE UPDATE, DELETE ON consent_events FROM PUBLIC;
+```
+
+#### Denormalization via AFTER INSERT trigger
+
+The `contacts.consent_state` column is kept in sync via a trigger so that queries against the contacts table remain fast:
+
+```sql
+CREATE OR REPLACE FUNCTION sync_contact_consent_state()
+RETURNS TRIGGER AS $$
+BEGIN
+  UPDATE contacts
+  SET consent_state = NEW.event_type,
+      consent_updated_at = NEW.created_at
+  WHERE id = NEW.contact_id;
+  RETURN NEW;
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER;
+
+CREATE TRIGGER consent_events_after_insert
+  AFTER INSERT ON consent_events
+  FOR EACH ROW
+  EXECUTE FUNCTION sync_contact_consent_state();
+```
+
+This ensures `contacts.consent_state` always reflects the latest `consent_events` entry, while the full history is preserved in the ledger.
+
+#### STOP/START keyword detection
+
+Inbound WhatsApp messages are scanned for opt-out and opt-in keywords in `packages/whatsapp`:
+
+| Action | English | Italian | Portuguese | Spanish |
+|--------|---------|---------|------------|---------|
+| Opt-out | `STOP` | `FERMA` | `PARAR` | `DETENER` |
+| Opt-in | `START` | `INIZIO` | `INICIAR` | `EMPEZAR` |
+
+When a keyword is detected, the worker inserts a `consent_events` row with the appropriate `event_type` and `source='keyword_stop'` or `source='keyword_start'`. The trigger then updates `contacts.consent_state` immediately.
+
+#### Campaign dispatch opt-out gate
+
+The campaign dispatcher checks `contacts.consent_state` before enqueuing a send. If the contact is in `opted_out` state, the dispatch is skipped and logged:
+
+```sql
+INSERT INTO campaign_dispatch_errors (
+  campaign_id, contact_id, error_code, created_at
+) VALUES (
+  $1, $2, 'skipped_opt_out', NOW()
+);
+```
+
+This ensures no marketing message is ever sent to a contact who has opted out, even if the campaign audience snapshot was taken before the opt-out.
+
+#### Consent API endpoints
+
+```
+GET  /api/v1/contacts/:id/consent
+  → Returns the full consent_events history for the contact,
+    ordered by created_at descending.
+
+POST /api/v1/contacts/:id/consent
+  → Records a new consent event. Required body:
+    {
+      "event_type": "opt_in" | "opt_out" | "re_consent" | "erasure",
+      "source": "web_form" | "operator_action" | "api_request" | "gdpr_erasure",
+      "channel": "whatsapp",
+      "consent_text_version_id": "uuid (optional)",
+      "metadata": {}
+    }
+```
+
+Both endpoints require workspace-scoped authentication (session or `swb_` API key).
+
 ---
 
 ## 3. Privacy Notice Requirements
