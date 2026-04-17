@@ -272,7 +272,7 @@ const ConditionForm = ({
 			</Field>
 			<Field
 				label="Rules (JSON)"
-				hint="Alpha — paste an array of { field, op, value }. A visual rule builder ships in the next milestone."
+				hint="Paste an array of { field, op, value }. A visual rule builder is coming soon."
 			>
 				<Textarea
 					className="min-h-[160px] font-mono text-xs"

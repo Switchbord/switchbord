@@ -41,10 +41,7 @@ export const UsagePanel = ({ stats }: { stats: UsageStats }) => {
 				<CardContent>
 					<div className="flex items-center justify-between">
 						<div>
-							<p className="text-2xl font-semibold">Alpha</p>
-							<p className="text-sm text-muted-foreground">
-								Unlimited usage during alpha. No billing yet.
-							</p>
+							<p className="text-2xl font-semibold">Starter</p>
 						</div>
 						<Badge>Active</Badge>
 					</div>
@@ -99,16 +96,6 @@ export const UsagePanel = ({ stats }: { stats: UsageStats }) => {
 							<p className="text-xs text-muted-foreground">Pending</p>
 						</div>
 					</div>
-				</CardContent>
-			</Card>
-
-			{/* Future billing */}
-			<Card className="border-dashed">
-				<CardContent className="py-8 text-center">
-					<p className="text-sm text-muted-foreground">
-						Invoice history and payment methods will appear here when billing is
-						enabled.
-					</p>
 				</CardContent>
 			</Card>
 		</div>
