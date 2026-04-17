@@ -1,0 +1,46 @@
+name: Dead link & dead flag audit
+
+on:
+  pull_request:
+    paths:
+      - "apps/**/app/**"
+      - "apps/**/components/**"
+      - "apps/docs/**"
+      - "apps/**/routing/**"
+      - "apps/**/sidebar*"
+      - "scripts/audit-dead-links.mjs"
+      - "scripts/audit-dead-flags.mjs"
+  schedule:
+    # Nightly on main at 04:00 UTC.
+    - cron: "0 4 * * *"
+  workflow_dispatch: {}
+
+concurrency:
+  group: dead-link-audit-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Audit dead internal links (strict)
+        run: pnpm audit:dead-links
+
+      - name: Audit dead flag helpers (warn-only)
+        run: pnpm audit:dead-flags

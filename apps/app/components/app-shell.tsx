@@ -36,9 +36,6 @@ const formatEnvironmentLabel = (environment: RuntimeStatus["environment"]) => {
 	}
 };
 
-const formatWebhookModeLabel = (_mode: RuntimeStatus["webhookMode"]) =>
-	"Durable runtime";
-
 const formatBuildLabel = (buildVersion: string) =>
 	buildVersion.length > 12 ? buildVersion.slice(0, 12) : buildVersion;
 
@@ -138,7 +135,7 @@ export const AppShell = async ({
 								{environmentLabel}
 							</Badge>
 							<Badge className="hidden lg:inline-flex" variant="secondary">
-								{formatWebhookModeLabel(resolvedRuntimeStatus.webhookMode)}
+								Durable runtime
 							</Badge>
 							<Badge className="hidden xl:inline-flex" variant="outline">
 								Build {formatBuildLabel(resolvedRuntimeStatus.buildVersion)}
