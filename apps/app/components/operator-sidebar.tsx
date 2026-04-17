@@ -148,14 +148,14 @@ function SidebarLogo() {
 					height={24}
 					className="shrink-0"
 				/>
-			) : (
-				<Image
-					src="/switchbord_wordmark_black.png"
-					alt="Switchbord"
-					width={120}
-					height={28}
-					className="shrink-0"
-				/>
+		) : (
+			<Image
+				src="/switchbord_wordmark_transparent.png"
+				alt="Switchbord"
+				width={140}
+				height={40}
+				className="shrink-0"
+			/>
 			)}
 		</Link>
 	);

@@ -526,7 +526,7 @@ const Page = () => (
 						</div>
 						<p className="mt-3 max-w-xs text-sm text-muted-foreground">
 							The open-source WhatsApp operations platform. Self-host or run on
-							our Italian cloud.
+							our GDPR-compliant EU cloud.
 						</p>
 						<div className="mt-5 flex items-center gap-3">
 							<a
