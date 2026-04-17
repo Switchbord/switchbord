@@ -10,8 +10,15 @@ const fieldSchema = z.object({
 		"wabaId",
 		"phoneNumberE164",
 		"isActive",
+		"autoReplyMode",
+		"autoReplyAgentId",
 	]),
-	value: z.union([z.string().trim(), z.boolean()]),
+	value: z.union([
+		z.string().trim(),
+		z.boolean(),
+		z.enum(["off", "draft", "auto_send"]),
+		z.null(),
+	]),
 });
 
 export const POST = async (request: Request) => {
@@ -21,15 +28,44 @@ export const POST = async (request: Request) => {
 
 		// Read current settings, merge the changed field, then save all
 		const current = await getSettingsOverview(workspaceId);
-		const merged = {
+		const merged: {
+			displayName: string;
+			isActive: boolean;
+			phoneNumberId: string;
+			wabaId: string;
+			phoneNumberE164: string;
+			workspaceId: string;
+			autoReplyMode?: "off" | "draft" | "auto_send";
+			autoReplyAgentId?: string | null;
+		} = {
 			displayName: current.channel.displayName,
 			isActive: current.channel.isActive,
 			phoneNumberId: current.channel.phoneNumberId,
 			wabaId: current.channel.wabaId,
 			phoneNumberE164: current.channel.phoneNumberE164,
 			workspaceId,
-			[field]: value,
 		};
+
+		if (field === "autoReplyMode") {
+			if (value !== "off" && value !== "draft" && value !== "auto_send") {
+				return NextResponse.json(
+					{ error: "invalid_auto_reply_mode" },
+					{ status: 400 },
+				);
+			}
+			merged.autoReplyMode = value;
+		} else if (field === "autoReplyAgentId") {
+			if (value !== null && typeof value !== "string") {
+				return NextResponse.json(
+					{ error: "invalid_auto_reply_agent_id" },
+					{ status: 400 },
+				);
+			}
+			merged.autoReplyAgentId =
+				typeof value === "string" && value.length === 0 ? null : value;
+		} else {
+			(merged as Record<string, unknown>)[field] = value;
+		}
 
 		const overview = await updateChannelSettings(merged);
 		return NextResponse.json({ overview });
