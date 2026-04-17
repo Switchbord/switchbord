@@ -164,6 +164,16 @@ vi.mock("@repo/database", () => {
 				mockOutboxJob(),
 				mockOutboxJob({ status: "completed" }),
 			]),
+		listAccountAlerts: vi.fn().mockResolvedValue([
+			{
+				id: randomUUID(),
+				severity: "high",
+				status: "open",
+				type: "webhook.failed",
+				description: "Webhook processing failed",
+				createdAt: nowIso(),
+			},
+		]),
 		claimNextOutboxJob: vi.fn().mockResolvedValue(
 			mockOutboxJob({
 				status: "running",

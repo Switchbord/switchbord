@@ -44,6 +44,13 @@ export type OutboxJobStatus =
 	| "completed"
 	| "failed"
 	| "cancelled";
+export type AccountAlertSeverity =
+	| "critical"
+	| "high"
+	| "medium"
+	| "low"
+	| "info";
+export type AccountAlertStatus = "open" | "acknowledged" | "resolved";
 
 export interface Operator {
 	readonly id: string;
@@ -386,6 +393,16 @@ export interface AuditLogEntry {
 	readonly entityId?: string;
 	readonly createdAt: string;
 	readonly summary: string;
+}
+
+export interface AccountAlert {
+	readonly id: string;
+	readonly workspaceId?: string;
+	readonly severity: AccountAlertSeverity;
+	readonly status: AccountAlertStatus;
+	readonly type: string;
+	readonly description: string;
+	readonly createdAt: string;
 }
 
 export interface NoTrafficDiagnosticsSnapshot {

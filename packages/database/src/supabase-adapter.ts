@@ -1,5 +1,8 @@
 import { randomUUID } from "node:crypto";
 import type {
+	AccountAlert,
+	AccountAlertSeverity,
+	AccountAlertStatus,
 	AuditLogEntry,
 	BillingSettings,
 	Campaign,
@@ -42,6 +45,7 @@ import {
 	validateSendEligibility,
 	validateTemplateSend,
 	webhookEnvelopeSchema,
+	type NormalizedWebhookAccountAlert,
 } from "@repo/whatsapp";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
@@ -216,6 +220,205 @@ const workspaceSecretDescriptors: ReadonlyArray<{
 		fallbackEnvKey: "META_WEBHOOK_VERIFY_TOKEN",
 	},
 ] as const;
+
+const ACCOUNT_ALERT_SEVERITIES = [
+	"critical",
+	"high",
+	"medium",
+	"low",
+	"info",
+] as const;
+
+const ACCOUNT_ALERT_STATUSES = ["open", "acknowledged", "resolved"] as const;
+
+const inferSeverityFromAuditAction = (
+	action: string,
+	summary: string,
+): AccountAlertSeverity => {
+	const normalized = `${action} ${summary}`.toLowerCase();
+	if (
+		normalized.includes("failed") ||
+		normalized.includes("dead_letter") ||
+		normalized.includes("invalid") ||
+		normalized.includes("error")
+	) {
+		return "critical";
+	}
+	if (
+		normalized.includes("replay") ||
+		normalized.includes("blocked") ||
+		normalized.includes("revoke")
+	) {
+		return "high";
+	}
+	if (
+		normalized.includes("warning") ||
+		normalized.includes("pending") ||
+		normalized.includes("attention")
+	) {
+		return "medium";
+	}
+	if (
+		normalized.includes("created") ||
+		normalized.includes("updated") ||
+		normalized.includes("queued")
+	) {
+		return "low";
+	}
+	return "info";
+};
+
+const inferStatusFromAuditAction = (
+	action: string,
+	summary: string,
+): AccountAlertStatus => {
+	const normalized = `${action} ${summary}`.toLowerCase();
+	if (
+		normalized.includes("resolved") ||
+		normalized.includes("completed") ||
+		normalized.includes("processed") ||
+		normalized.includes("dispatched")
+	) {
+		return "resolved";
+	}
+	if (normalized.includes("ack") || normalized.includes("replay")) {
+		return "acknowledged";
+	}
+	return "open";
+};
+
+const toAccountAlertSeverity = (
+	value: string | undefined,
+	fallback: AccountAlertSeverity,
+): AccountAlertSeverity => {
+	if (
+		typeof value === "string" &&
+		(ACCOUNT_ALERT_SEVERITIES as readonly string[]).includes(value)
+	) {
+		return value as AccountAlertSeverity;
+	}
+	return fallback;
+};
+
+const toAccountAlertStatus = (
+	value: string | undefined,
+	fallback: AccountAlertStatus,
+): AccountAlertStatus => {
+	if (
+		typeof value === "string" &&
+		(ACCOUNT_ALERT_STATUSES as readonly string[]).includes(value)
+	) {
+		return value as AccountAlertStatus;
+	}
+	return fallback;
+};
+
+const mapAuditRowToAccountAlert = (row: Row<"audit_logs">): AccountAlert => {
+	const metadata = extractPayloadRecord(row.metadata);
+	const summary =
+		typeof metadata?.summary === "string"
+			? metadata.summary
+			: `${row.action} ${row.entity_type}`;
+	const inferredSeverity = inferSeverityFromAuditAction(row.action, summary);
+	const inferredStatus = inferStatusFromAuditAction(row.action, summary);
+	const severity = toAccountAlertSeverity(
+		typeof metadata?.severity === "string" ? metadata.severity : undefined,
+		inferredSeverity,
+	);
+	const status = toAccountAlertStatus(
+		typeof metadata?.status === "string" ? metadata.status : undefined,
+		inferredStatus,
+	);
+	const type =
+		typeof metadata?.type === "string" && metadata.type.length > 0
+			? metadata.type
+			: row.action;
+	const description =
+		typeof metadata?.description === "string" && metadata.description.length > 0
+			? metadata.description
+			: summary;
+
+	return {
+		id: `audit-${row.id}`,
+		workspaceId: row.workspace_id,
+		severity,
+		status,
+		type,
+		description,
+		createdAt: row.created_at,
+	};
+};
+
+const mapWebhookRowToAccountAlert = (
+	row: Row<"webhook_events">,
+): AccountAlert => {
+	const payload = extractPayloadRecord(row.payload);
+	const summaryBits = [
+		row.topic ?? "webhook.event",
+		`status=${row.processing_status}`,
+		row.last_error ? `error=${row.last_error}` : undefined,
+		`signature=${row.signature_valid ? "valid" : "invalid"}`,
+	];
+	const description = summaryBits.filter(Boolean).join(" · ");
+	const severity: AccountAlertSeverity = row.last_error
+		? "critical"
+		: row.processing_status === "dead_letter" ||
+				row.processing_status === "failed"
+			? "high"
+			: row.signature_valid
+				? "low"
+				: "high";
+	const status: AccountAlertStatus =
+		row.processing_status === "processed"
+			? "resolved"
+			: row.processing_status === "queued" ||
+					row.processing_status === "validated"
+				? "acknowledged"
+				: "open";
+	const type =
+		typeof payload?.object === "string" && payload.object.length > 0
+			? payload.object
+			: (row.topic ?? "webhook");
+
+	return {
+		id: `webhook-${row.id}`,
+		workspaceId: row.workspace_id ?? undefined,
+		severity,
+		status,
+		type,
+		description,
+		createdAt: row.received_at,
+	};
+};
+
+const mapOutboxRowToAccountAlert = (row: Row<"outbox_jobs">): AccountAlert => {
+	const description = row.last_error
+		? `Outbox ${row.job_type} failed: ${row.last_error}`
+		: `Outbox ${row.job_type} is ${row.status}`;
+	const severity: AccountAlertSeverity = row.last_error
+		? "critical"
+		: row.status === "failed"
+			? "high"
+			: row.status === "running" || row.status === "pending"
+				? "medium"
+				: "low";
+	const status: AccountAlertStatus =
+		row.status === "completed" || row.status === "cancelled"
+			? "resolved"
+			: row.status === "running"
+				? "acknowledged"
+				: "open";
+
+	return {
+		id: `outbox-${row.id}`,
+		workspaceId: row.workspace_id,
+		severity,
+		status,
+		type: row.job_type,
+		description,
+		createdAt: row.created_at,
+	};
+};
 
 const resolveDeveloperEndpoints = (
 	workspaceId?: string,
@@ -3428,6 +3631,73 @@ export const listOutboxJobsFromSupabase = async (
 	return rows.map(mapOutboxRow);
 };
 
+export const listAccountAlertsFromSupabase = async (
+	admin: SupabaseClient<Database>,
+	input?: {
+		limit?: number;
+		severity?: AccountAlertSeverity;
+		status?: AccountAlertStatus;
+	},
+): Promise<AccountAlert[]> => {
+	const { workspaceId } = await resolveWorkspaceContext(admin);
+	const limit = Math.min(Math.max(input?.limit ?? 25, 1), 100);
+
+	const [auditResult, webhookResult, outboxResult] = await Promise.all([
+		admin
+			.from("audit_logs")
+			.select("*")
+			.eq("workspace_id", workspaceId)
+			.order("created_at", { ascending: false })
+			.limit(limit),
+		admin
+			.from("webhook_events")
+			.select("*")
+			.eq("workspace_id", workspaceId)
+			.in("processing_status", ["failed", "dead_letter", "queued", "validated"])
+			.order("received_at", { ascending: false })
+			.limit(Math.max(8, Math.ceil(limit / 2))),
+		admin
+			.from("outbox_jobs")
+			.select("*")
+			.eq("workspace_id", workspaceId)
+			.in("status", ["pending", "running", "failed"])
+			.order("created_at", { ascending: false })
+			.limit(Math.max(8, Math.ceil(limit / 2))),
+	]);
+
+	const auditRows = expectData(
+		auditResult.data,
+		auditResult.error,
+		"list account alerts from audit logs",
+	);
+	const webhookRows = expectData(
+		webhookResult.data,
+		webhookResult.error,
+		"list account alerts from webhook events",
+	);
+	const outboxRows = expectData(
+		outboxResult.data,
+		outboxResult.error,
+		"list account alerts from outbox jobs",
+	);
+
+	const merged = [
+		...auditRows.map(mapAuditRowToAccountAlert),
+		...webhookRows.map(mapWebhookRowToAccountAlert),
+		...outboxRows.map(mapOutboxRowToAccountAlert),
+	]
+		.sort(
+			(a, b) =>
+				new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
+		)
+		.filter((alert) =>
+			input?.severity ? alert.severity === input.severity : true,
+		)
+		.filter((alert) => (input?.status ? alert.status === input.status : true));
+
+	return merged.slice(0, limit);
+};
+
 export const claimNextOutboxJobFromSupabase = async (
 	admin: SupabaseClient<Database>,
 ): Promise<OutboxJob | null> => {
@@ -3791,9 +4061,9 @@ const insertAuditLog = async (
 		summary: string;
 	},
 ) => {
-	const { workspaceId } = await resolveWorkspaceContext(admin, {
-		workspaceId: entry.workspaceId,
-	});
+	const workspaceId = entry.workspaceId
+		? entry.workspaceId
+		: (await resolveWorkspaceContext(admin)).workspaceId;
 	const result = await admin.from("audit_logs").insert({
 		workspace_id: workspaceId,
 		actor_type: entry.actorType,
@@ -4551,6 +4821,69 @@ const applyProviderStatusUpdate = async (
 	return true;
 };
 
+const buildAccountAlertDedupeKey = (
+	webhookEventId: string,
+	alert: NormalizedWebhookAccountAlert,
+) =>
+	[
+		webhookEventId,
+		alert.alertCode ?? "unknown_code",
+		alert.alertType ?? "unknown_type",
+		alert.timestamp,
+	].join(":");
+
+const upsertAccountAlertInSupabase = async (
+	admin: SupabaseClient<Database>,
+	input: {
+		readonly workspaceId: string;
+		readonly existingChannelId?: string | null;
+		readonly webhookEventId: string;
+		readonly alert: NormalizedWebhookAccountAlert;
+	},
+) => {
+	const channelId = await ensureChannelForSignal(admin, input.workspaceId, {
+		phoneNumberId: input.alert.phoneNumberId,
+		displayPhoneNumber: input.alert.displayPhoneNumber,
+		wabaId: input.alert.wabaId,
+		existingChannelId: input.existingChannelId,
+	});
+	const dedupeKey = buildAccountAlertDedupeKey(
+		input.webhookEventId,
+		input.alert,
+	);
+	const timestamp = Number.isNaN(Date.parse(input.alert.timestamp))
+		? nowIso()
+		: new Date(input.alert.timestamp).toISOString();
+
+	const upsertResult = await (admin as any)
+		.from("account_alerts")
+		.upsert(
+			{
+				workspace_id: input.workspaceId,
+				channel_id: channelId,
+				webhook_event_id: input.webhookEventId,
+				waba_id: input.alert.wabaId ?? null,
+				phone_number_id: input.alert.phoneNumberId ?? null,
+				alert_code: input.alert.alertCode ?? null,
+				alert_type: input.alert.alertType ?? null,
+				alert_severity: input.alert.alertSeverity ?? null,
+				alert_status: input.alert.alertStatus ?? null,
+				alert_timestamp: timestamp,
+				dedupe_key: dedupeKey,
+				payload: input.alert.raw,
+			},
+			{ onConflict: "workspace_id,dedupe_key" },
+		)
+		.select("*")
+		.single();
+
+	return expectData(
+		upsertResult.data,
+		upsertResult.error,
+		"upsert account alert",
+	);
+};
+
 const markWebhookEventProcessing = async (
 	admin: SupabaseClient<Database>,
 	webhookEventId: string,
@@ -4908,6 +5241,7 @@ const processStoredWebhookEventInSupabase = async (
 	let duplicateMessages = 0;
 	let processedStatuses = 0;
 	let unmatchedStatuses = 0;
+	let processedAccountAlerts = 0;
 
 	for (const message of normalized.messages) {
 		const channelId = await ensureChannelForSignal(admin, context.workspaceId, {
@@ -5011,6 +5345,27 @@ const processStoredWebhookEventInSupabase = async (
 		}
 	}
 
+	for (const alert of normalized.accountAlerts) {
+		await upsertAccountAlertInSupabase(admin, {
+			workspaceId: context.workspaceId,
+			existingChannelId: event.channel_id,
+			webhookEventId,
+			alert,
+		});
+		processedAccountAlerts += 1;
+	}
+
+	if (processedAccountAlerts > 0) {
+		await insertAuditLog(admin, {
+			workspaceId: context.workspaceId,
+			actorType: "system",
+			action: "account_alerts.processed",
+			entityType: "account_alert",
+			entityId: webhookEventId,
+			summary: `Persisted ${processedAccountAlerts} account alerts from webhook ${webhookEventId}.`,
+		});
+	}
+
 	await markWebhookEventProcessing(admin, webhookEventId, {
 		status: "processed",
 		lastError: null,
@@ -5021,7 +5376,7 @@ const processStoredWebhookEventInSupabase = async (
 		action: "webhook.processed",
 		entityType: "webhook_event",
 		entityId: webhookEventId,
-		summary: `Processed webhook ${webhookEventId}: ${processedMessages} new messages, ${duplicateMessages} duplicates, ${processedStatuses} status updates, ${unmatchedStatuses} unmatched statuses.`,
+		summary: `Processed webhook ${webhookEventId}: ${processedMessages} new messages, ${duplicateMessages} duplicates, ${processedStatuses} status updates, ${unmatchedStatuses} unmatched statuses, ${processedAccountAlerts} account alerts.`,
 	});
 
 	return {
@@ -5030,6 +5385,7 @@ const processStoredWebhookEventInSupabase = async (
 		duplicateMessages,
 		processedStatuses,
 		unmatchedStatuses,
+		processedAccountAlerts,
 	};
 };
 
@@ -5474,7 +5830,7 @@ export const executeOutboxJobInSupabase = async (
 
 		return {
 			jobType: job.job_type,
-			summary: `processed ${result.processedMessages} messages and ${result.processedStatuses} statuses`,
+			summary: `processed ${result.processedMessages} messages, ${result.processedStatuses} statuses, and ${result.processedAccountAlerts} account alerts`,
 		};
 	}
 
@@ -5495,7 +5851,7 @@ export const executeOutboxJobInSupabase = async (
 
 		return {
 			jobType: job.job_type,
-			summary: `replayed ${result.processedMessages} messages and ${result.processedStatuses} statuses`,
+			summary: `replayed ${result.processedMessages} messages, ${result.processedStatuses} statuses, and ${result.processedAccountAlerts} account alerts`,
 		};
 	}
 
@@ -5867,20 +6223,29 @@ export const ingestMetaWebhookInSupabase = async (
 	readonly webhookEventId: string;
 	readonly processedMessages: number;
 	readonly processedStatuses: number;
+	readonly processedAccountAlerts: number;
 	readonly receivedAt: string;
 }> => {
 	const existing = await findExistingWebhookEvent(admin, input);
 	const row = existing ?? (await recordWebhookEventRowInSupabase(admin, input));
 	const payload = extractPayloadRecord(row.payload);
-	const entryCount = Array.isArray(payload?.entry) ? payload.entry.length : 0;
+	const parsedPayload = webhookEnvelopeSchema.safeParse(payload);
+	const normalized = parsedPayload.success
+		? extractMetaWebhookSignals(parsedPayload.data)
+		: {
+				messages: [],
+				statuses: [],
+				accountAlerts: [],
+			};
 
 	return {
 		accepted: true,
 		mode: "supabase",
 		duplicate: Boolean(existing),
 		webhookEventId: row.id,
-		processedMessages: entryCount,
-		processedStatuses: 0,
+		processedMessages: normalized.messages.length,
+		processedStatuses: normalized.statuses.length,
+		processedAccountAlerts: normalized.accountAlerts.length,
 		receivedAt: row.received_at,
 	};
 };

@@ -4,6 +4,16 @@ All notable repository-level releases are tracked here.
 
 This file stays intentionally short:
 
+## v0.6.0 - 2026-04-17
+
+Meta webhook hardening, account-level operations visibility, alpha-readiness evaluation artifacts.
+
+Highlights:
+
+- feat(webhook): BORD-189 Meta `account_alerts` webhook field — end-to-end handler in packages/whatsapp, DB schema + impl in packages/database (migration 20260416170000_account_alerts.sql), operator UI panel on apps/app/operations
+- chore(evals): alpha-readiness + Meta surface audit artifacts under planning/evaluations/
+- chore(assets): additional transparent wordmark variants
+
 ## v0.5.0 - 2026-04-14
 
 Rich media, interactive messages, click-to-chat, campaign dispatch engine, and Margaret agent executor.

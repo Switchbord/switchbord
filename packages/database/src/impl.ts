@@ -1,4 +1,5 @@
 import type {
+	AccountAlert,
 	AuditLogEntry,
 	BillingSettings,
 	Campaign,
@@ -62,6 +63,7 @@ import {
 	listJourneysFromSupabase,
 	listOutboxJobsFromSupabase,
 	listTemplatesFromSupabase,
+	listAccountAlertsFromSupabase,
 	listWebhookDeliveriesFromSupabase,
 	listWebhookRejectionsFromSupabase,
 	pauseCampaignInSupabase,
@@ -506,6 +508,14 @@ export const listOutboxJobs = async (limit = 25): Promise<OutboxJob[]> => {
 	return listOutboxJobsFromSupabase(createAdminClient(), limit);
 };
 
+export const listAccountAlerts = async (input?: {
+	limit?: number;
+	severity?: AccountAlert["severity"];
+	status?: AccountAlert["status"];
+}): Promise<AccountAlert[]> => {
+	return listAccountAlertsFromSupabase(createAdminClient(), input);
+};
+
 export const claimNextOutboxJob = async (): Promise<OutboxJob | null> => {
 	return claimNextOutboxJobFromSupabase(createAdminClient());
 };
@@ -680,6 +690,7 @@ export interface IngestMetaWebhookResult {
 	readonly webhookEventId: string;
 	readonly processedMessages: number;
 	readonly processedStatuses: number;
+	readonly processedAccountAlerts: number;
 	readonly receivedAt: string;
 }
 

@@ -236,9 +236,22 @@ export interface NormalizedWebhookStatus {
 	readonly raw: Record<string, unknown>;
 }
 
+export interface NormalizedWebhookAccountAlert {
+	readonly phoneNumberId?: string;
+	readonly displayPhoneNumber?: string;
+	readonly wabaId?: string;
+	readonly alertCode?: string;
+	readonly alertType?: string;
+	readonly alertSeverity?: string;
+	readonly alertStatus?: string;
+	readonly timestamp: string;
+	readonly raw: Record<string, unknown>;
+}
+
 export interface NormalizedWebhookEnvelope {
 	readonly messages: readonly NormalizedWebhookMessage[];
 	readonly statuses: readonly NormalizedWebhookStatus[];
+	readonly accountAlerts: readonly NormalizedWebhookAccountAlert[];
 }
 
 export interface MetaTextSendPayload {
@@ -522,6 +535,44 @@ const getMediaId = (message: Record<string, unknown>): string | undefined => {
 	return undefined;
 };
 
+const extractAccountAlertRecords = (
+	value: Record<string, unknown> | null,
+): Record<string, unknown>[] => {
+	if (!value) {
+		return [];
+	}
+
+	const fromAlerts = asArray(value.alerts)
+		.map((item) => asRecord(item))
+		.filter((item): item is Record<string, unknown> => item !== null);
+	if (fromAlerts.length > 0) {
+		return fromAlerts;
+	}
+
+	const fromAccountAlerts = asArray(value.account_alerts)
+		.map((item) => asRecord(item))
+		.filter((item): item is Record<string, unknown> => item !== null);
+	if (fromAccountAlerts.length > 0) {
+		return fromAccountAlerts;
+	}
+
+	const fieldLikeValue =
+		asString(value.code) ||
+		asString(value.alert_code) ||
+		asString(value.type) ||
+		asString(value.alert_type) ||
+		asString(value.severity) ||
+		asString(value.alert_severity) ||
+		asString(value.status) ||
+		asString(value.alert_status);
+
+	if (fieldLikeValue) {
+		return [value];
+	}
+
+	return [];
+};
+
 export const normalizeMetaRecipient = (recipient: string) => {
 	const trimmed = recipient.trim();
 	if (trimmed.startsWith("+")) {
@@ -760,12 +811,12 @@ export const parseMetaSendResponse = (
 		messages,
 	};
 };
-
 export const extractMetaWebhookSignals = (
 	input: WebhookEnvelope,
 ): NormalizedWebhookEnvelope => {
 	const messages: NormalizedWebhookMessage[] = [];
 	const statuses: NormalizedWebhookStatus[] = [];
+	const accountAlerts: NormalizedWebhookAccountAlert[] = [];
 
 	for (const entry of input.entry) {
 		for (const change of entry.changes) {
@@ -843,15 +894,34 @@ export const extractMetaWebhookSignals = (
 					raw: status,
 				});
 			}
+
+			if (change.field === "account_alerts") {
+				for (const alert of extractAccountAlertRecords(value)) {
+					accountAlerts.push({
+						phoneNumberId: asString(metadata?.phone_number_id),
+						displayPhoneNumber: asString(metadata?.display_phone_number),
+						wabaId: entry.id,
+						alertCode: asString(alert.code) ?? asString(alert.alert_code),
+						alertType: asString(alert.type) ?? asString(alert.alert_type),
+						alertSeverity:
+							asString(alert.severity) ?? asString(alert.alert_severity),
+						alertStatus: asString(alert.status) ?? asString(alert.alert_status),
+						timestamp: toIsoTimestamp(
+							alert.timestamp ?? value?.timestamp ?? new Date().toISOString(),
+						),
+						raw: alert,
+					});
+				}
+			}
 		}
 	}
 
 	return {
 		messages,
 		statuses,
+		accountAlerts,
 	};
 };
-
 export const summarizeWebhookEnvelope = (input: WebhookEnvelope) => {
 	const normalized = extractMetaWebhookSignals(input);
 	const firstField = input.entry[0]?.changes[0]?.field;
@@ -864,9 +934,11 @@ export const summarizeWebhookEnvelope = (input: WebhookEnvelope) => {
 			? "messages"
 			: normalized.statuses.length > 0
 				? "message_status"
-				: typeof firstField === "string" && firstField.length > 0
-					? firstField
-					: "unknown";
+				: normalized.accountAlerts.length > 0
+					? "account_alerts"
+					: typeof firstField === "string" && firstField.length > 0
+						? firstField
+						: "unknown";
 
 	return {
 		object: input.object,

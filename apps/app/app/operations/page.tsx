@@ -1,11 +1,13 @@
 import {
 	getOperationsSnapshot,
+	listAccountAlerts,
 	listAuditLogEntries,
 	listOutboxJobs,
 	listWebhookDeliveries,
 } from "@repo/database";
 import { Badge } from "@repo/design-system/components/ui/badge";
 import { AppShell } from "@/components/app-shell";
+import { AccountAlertsPanel } from "./account-alerts-panel";
 import {
 	buildNoTrafficDiagnosticsChecklist,
 	type DiagnosticsChecklistStatus,
@@ -25,14 +27,52 @@ const diagnosticsStatusVariant = (status: DiagnosticsChecklistStatus) => {
 	}
 };
 
-const OperationsPage = async () => {
-	const [snapshot, webhookDeliveries, outboxJobs, auditLogResult] =
-		await Promise.all([
-			getOperationsSnapshot(),
-			listWebhookDeliveries(12),
-			listOutboxJobs(12),
-			listAuditLogEntries(12),
-		]);
+const OperationsPage = async ({
+	searchParams,
+}: {
+	searchParams?: Promise<Record<string, string | string[] | undefined>>;
+}) => {
+	const resolvedSearchParams = searchParams ? await searchParams : undefined;
+	const severityParam = Array.isArray(resolvedSearchParams?.severity)
+		? resolvedSearchParams?.severity[0]
+		: resolvedSearchParams?.severity;
+	const statusParam = Array.isArray(resolvedSearchParams?.status)
+		? resolvedSearchParams?.status[0]
+		: resolvedSearchParams?.status;
+	const isValidSeverity = (
+		value: string | undefined,
+	): value is "critical" | "high" | "medium" | "low" | "info" =>
+		value === "critical" ||
+		value === "high" ||
+		value === "medium" ||
+		value === "low" ||
+		value === "info";
+	const isValidStatus = (
+		value: string | undefined,
+	): value is "open" | "acknowledged" | "resolved" =>
+		value === "open" || value === "acknowledged" || value === "resolved";
+	const selectedSeverity = isValidSeverity(severityParam)
+		? severityParam
+		: undefined;
+	const selectedStatus = isValidStatus(statusParam) ? statusParam : undefined;
+
+	const [
+		snapshot,
+		accountAlerts,
+		webhookDeliveries,
+		outboxJobs,
+		auditLogResult,
+	] = await Promise.all([
+		getOperationsSnapshot(),
+		listAccountAlerts({
+			limit: 30,
+			severity: selectedSeverity,
+			status: selectedStatus,
+		}),
+		listWebhookDeliveries(12),
+		listOutboxJobs(12),
+		listAuditLogEntries(12),
+	]);
 	const auditLogEntries = auditLogResult.logs;
 	const diagnosticsChecklist = buildNoTrafficDiagnosticsChecklist(
 		snapshot.noTrafficDiagnostics,
@@ -117,6 +157,12 @@ const OperationsPage = async () => {
 					))}
 				</div>
 			</div>
+
+			<AccountAlertsPanel
+				alerts={accountAlerts}
+				selectedSeverity={selectedSeverity}
+				selectedStatus={selectedStatus}
+			/>
 
 			<div className="grid gap-8 xl:grid-cols-3">
 				<div>

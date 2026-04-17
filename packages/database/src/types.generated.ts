@@ -39,6 +39,82 @@ export type Database = {
 	};
 	public: {
 		Tables: {
+			account_alerts: {
+				Row: {
+					alert_code: string | null;
+					alert_severity: string | null;
+					alert_status: string | null;
+					alert_timestamp: string;
+					alert_type: string | null;
+					channel_id: string;
+					created_at: string;
+					dedupe_key: string;
+					id: string;
+					payload: Json;
+					phone_number_id: string | null;
+					updated_at: string;
+					waba_id: string | null;
+					webhook_event_id: string;
+					workspace_id: string;
+				};
+				Insert: {
+					alert_code?: string | null;
+					alert_severity?: string | null;
+					alert_status?: string | null;
+					alert_timestamp: string;
+					alert_type?: string | null;
+					channel_id: string;
+					created_at?: string;
+					dedupe_key: string;
+					id?: string;
+					payload?: Json;
+					phone_number_id?: string | null;
+					updated_at?: string;
+					waba_id?: string | null;
+					webhook_event_id: string;
+					workspace_id: string;
+				};
+				Update: {
+					alert_code?: string | null;
+					alert_severity?: string | null;
+					alert_status?: string | null;
+					alert_timestamp?: string;
+					alert_type?: string | null;
+					channel_id?: string;
+					created_at?: string;
+					dedupe_key?: string;
+					id?: string;
+					payload?: Json;
+					phone_number_id?: string | null;
+					updated_at?: string;
+					waba_id?: string | null;
+					webhook_event_id?: string;
+					workspace_id?: string;
+				};
+				Relationships: [
+					{
+						foreignKeyName: "account_alerts_channel_id_fkey";
+						columns: ["channel_id"];
+						isOneToOne: false;
+						referencedRelation: "channels";
+						referencedColumns: ["id"];
+					},
+					{
+						foreignKeyName: "account_alerts_webhook_event_id_fkey";
+						columns: ["webhook_event_id"];
+						isOneToOne: false;
+						referencedRelation: "webhook_events";
+						referencedColumns: ["id"];
+					},
+					{
+						foreignKeyName: "account_alerts_workspace_id_fkey";
+						columns: ["workspace_id"];
+						isOneToOne: false;
+						referencedRelation: "workspaces";
+						referencedColumns: ["id"];
+					},
+				];
+			};
 			ai_agent_executions: {
 				Row: {
 					agent_id: string;

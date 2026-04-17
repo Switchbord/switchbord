@@ -2,10 +2,12 @@ import { describe, expect, it, vi } from "vitest";
 import type { KnownTemplate, MetaTemplateListResponse } from "./index";
 import {
 	buildMetaSendPayload,
+	extractMetaWebhookSignals,
 	fetchMetaTemplates,
 	parseMetaSendResponse,
 	providerConstraints,
 	resolveProviderApiVersion,
+	summarizeWebhookEnvelope,
 	validateTemplateSend,
 } from "./index";
 
@@ -461,17 +463,133 @@ describe("parseMetaSendResponse", () => {
 		expect(
 			parseMetaSendResponse({
 				messaging_product: "whatsapp",
-				contacts: [{ input: "+15551234567", wa_id: "15551234567" }],
+				contacts: [{ input: "+155****4567", wa_id: "15551234567" }],
 				messages: [{ id: "wamid.HBgN", message_status: "accepted" }],
 			}),
 		).toEqual({
-			contacts: [{ input: "+15551234567", wa_id: "15551234567" }],
+			contacts: [{ input: "+155****4567", wa_id: "15551234567" }],
 			messages: [{ id: "wamid.HBgN", message_status: "accepted" }],
 		});
 	});
 
 	it("returns null for malformed provider responses", () => {
 		expect(parseMetaSendResponse({ ok: true })).toBeNull();
+	});
+});
+
+describe("extractMetaWebhookSignals", () => {
+	it("extracts account alerts from account_alerts field payload", () => {
+		const signals = extractMetaWebhookSignals({
+			object: "whatsapp_business_account",
+			entry: [
+				{
+					id: "waba-1",
+					changes: [
+						{
+							field: "account_alerts",
+							value: {
+								metadata: {
+									phone_number_id: "pnid-1",
+									display_phone_number: "+15550001111",
+								},
+								alerts: [
+									{
+										code: "ACCOUNT_DISABLED",
+										type: "policy_enforcement",
+										severity: "high",
+										status: "open",
+										timestamp: "1711111111",
+									},
+								],
+							},
+						},
+					],
+				},
+			],
+		});
+
+		expect(signals.messages).toHaveLength(0);
+		expect(signals.statuses).toHaveLength(0);
+		expect(signals.accountAlerts).toHaveLength(1);
+		expect(signals.accountAlerts[0]).toMatchObject({
+			phoneNumberId: "pnid-1",
+			displayPhoneNumber: "+15550001111",
+			wabaId: "waba-1",
+			alertCode: "ACCOUNT_DISABLED",
+			alertType: "policy_enforcement",
+			alertSeverity: "high",
+			alertStatus: "open",
+		});
+	});
+
+	it("extracts single-object account_alerts values with fallback fields", () => {
+		const signals = extractMetaWebhookSignals({
+			object: "whatsapp_business_account",
+			entry: [
+				{
+					id: "waba-2",
+					changes: [
+						{
+							field: "account_alerts",
+							value: {
+								metadata: {
+									phone_number_id: "pnid-2",
+									display_phone_number: "+15550002222",
+								},
+								alert_code: "QUALITY_REDUCTION",
+								alert_type: "quality",
+								alert_severity: "medium",
+								alert_status: "resolved",
+								timestamp: "1711112222",
+							},
+						},
+					],
+				},
+			],
+		});
+
+		expect(signals.accountAlerts).toHaveLength(1);
+		expect(signals.accountAlerts[0]).toMatchObject({
+			phoneNumberId: "pnid-2",
+			displayPhoneNumber: "+15550002222",
+			wabaId: "waba-2",
+			alertCode: "QUALITY_REDUCTION",
+			alertType: "quality",
+			alertSeverity: "medium",
+			alertStatus: "resolved",
+		});
+	});
+});
+
+describe("summarizeWebhookEnvelope", () => {
+	it("classifies account_alerts webhook topic", () => {
+		const summary = summarizeWebhookEnvelope({
+			object: "whatsapp_business_account",
+			entry: [
+				{
+					id: "waba-topic",
+					changes: [
+						{
+							field: "account_alerts",
+							value: {
+								alerts: [
+									{
+										code: "ACCOUNT_REVIEW_REQUIRED",
+										type: "compliance",
+										severity: "high",
+										status: "open",
+									},
+								],
+							},
+						},
+					],
+				},
+			],
+		});
+
+		expect(summary.topic).toBe("account_alerts");
+		expect(summary.messageCount).toBe(0);
+		expect(summary.statusCount).toBe(0);
 	});
 });
 

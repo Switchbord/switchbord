@@ -16,6 +16,13 @@ test("operations route returns snapshot and recent operational data", async () =
 				invalidSignaturesInLookbackWindow: number;
 			};
 		};
+		accountAlerts: Array<{
+			severity: string;
+			status: string;
+			type: string;
+			description: string;
+			createdAt: string;
+		}>;
 		webhookDeliveries: unknown[];
 		outboxJobs: unknown[];
 		auditLogEntries: unknown[];
@@ -33,6 +40,16 @@ test("operations route returns snapshot and recent operational data", async () =
 	expect(
 		payload.snapshot.noTrafficDiagnostics.invalidSignaturesInLookbackWindow,
 	).toBeGreaterThanOrEqual(0);
+	expect(payload.accountAlerts.length).toBeGreaterThan(0);
+	expect(payload.accountAlerts[0]).toEqual(
+		expect.objectContaining({
+			createdAt: expect.any(String),
+			description: expect.any(String),
+			severity: expect.any(String),
+			status: expect.any(String),
+			type: expect.any(String),
+		}),
+	);
 	expect(payload.webhookDeliveries.length).toBeGreaterThan(0);
 	expect(payload.outboxJobs.length).toBeGreaterThan(0);
 	expect(payload.auditLogEntries.length).toBeGreaterThan(0);
