@@ -67,7 +67,7 @@ export function HeaderMediaEditor({ value, onChange }: Props) {
 
 			<div>
 				<Button asChild size="sm" variant="outline">
-					<a href="/settings/assets" rel="noopener noreferrer" target="_blank">
+					<a href="/settings/channel" rel="noopener noreferrer" target="_blank">
 						<ExternalLinkIcon className="size-3.5" />
 						Open asset library
 					</a>
