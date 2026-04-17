@@ -1,0 +1,36 @@
+---
+title: "Copy Buttons, Logo Upload Fix & Timing-Safe API Keys"
+version: "v0.10.0"
+date: "2026-02-28"
+summary: "Added copy-to-clipboard buttons throughout the app, fixed the broken logo upload preview, and hardened API key verification with constant-time comparison."
+---
+
+## What's new in v0.10.0
+
+### Copy-to-Clipboard Buttons
+
+One-click copy buttons now appear on every token, URL, and code snippet in the product. Targets include:
+
+- Webhook endpoint URL in Settings
+- API keys in the developer panel
+- Template variable names in the template editor
+- Curl example snippets in the docs callouts
+
+Each button shows a checkmark confirmation for 1.5 s before reverting to the copy icon, so users know the value landed in their clipboard.
+
+### Logo Upload Fix (BORD-273)
+
+The workspace logo uploader showed a broken-image placeholder immediately after a successful upload due to a stale object URL being retained in component state. The upload handler now revokes the previous object URL and replaces the preview `src` with the freshly signed storage URL returned by the server.
+
+### Timing-Safe API Key Comparison (BORD-163)
+
+API key verification was updated to use a constant-time byte comparison (`crypto.timingSafeEqual`) instead of a direct string equality check. This closes a theoretical timing side-channel that could have been used to brute-force valid key prefixes. No key rotation is required.
+
+## Bug fixes
+
+- Prevented double-submission of the logo upload form on slow connections.
+- Fixed the organisation name not updating in the nav after a workspace rename.
+
+## Upgrade notes
+
+No breaking changes or migrations required. The timing-safe comparison is a drop-in replacement at the middleware layer.

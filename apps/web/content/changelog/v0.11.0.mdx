@@ -1,0 +1,35 @@
+---
+title: "Changelog Page, Footer Expansion & Docs Strip"
+version: "v0.11.0"
+date: "2026-03-20"
+summary: "Shipped the public /changelog route with RSS feed, expanded the landing-page footer with additional resource links, and added a docs strip to the marketing site."
+---
+
+## What's new in v0.11.0
+
+### /changelog (this page!)
+
+The Switchbord marketing site now hosts a first-class changelog at `/changelog`. Each release is a standalone MDX file stored in `apps/web/content/changelog/`, making it easy for the team to author rich release notes with headings, lists, and code blocks.
+
+Key details:
+
+- **Listing page** at `/changelog` — card grid sorted newest-first, with version badge, ISO date, and one-line summary.
+- **Individual pages** at `/changelog/[version]` — full release note rendered from MDX.
+- **RSS feed** at `/changelog/feed.xml` — machine-readable XML for readers and integrations.
+
+### Footer Expansion
+
+The landing-page footer gained additional links across the Product, Resources, and Community columns. The Changelog link in the Resources column now points to `/changelog` instead of the GitHub releases page.
+
+### Docs Strip
+
+A new "Read the docs" strip was added to the landing page just above the footer, surfacing links to Quickstart, API Reference, and Self-hosting guides. The strip uses the same muted-background treatment as the trust-logo section for visual consistency.
+
+## Bug fixes
+
+- Fixed nav Changelog link rendering outside the visible menu on viewports narrower than 1024 px.
+- Corrected RSS feed `pubDate` format to comply with RFC 822.
+
+## Upgrade notes
+
+No breaking changes. The `/changelog` route is purely additive.

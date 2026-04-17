@@ -1,0 +1,36 @@
+---
+title: "Getting-Started Wizard & Provider Cleanup"
+version: "v0.9.0"
+date: "2026-02-03"
+summary: "Introduced the /settings/getting-started onboarding wizard and removed stale provider configuration code to simplify the settings surface."
+---
+
+## What's new in v0.9.0
+
+### /settings/getting-started
+
+New workspaces now land on a step-by-step getting-started page instead of an empty dashboard. The wizard walks operators through:
+
+1. Connecting a WhatsApp Cloud API phone number
+2. Setting up a webhook endpoint
+3. Sending a test message
+
+Progress is persisted in the database so the checklist survives page reloads and is hidden automatically once all steps are complete.
+
+### Provider Cleanup
+
+The legacy "provider selector" concept that required choosing between different messaging backends has been removed. Switchbord now exclusively targets the WhatsApp Cloud API, which simplifies the settings UI and eliminates a source of confusion for new users.
+
+Removed pages and API routes:
+- `GET /api/providers` (deprecated)
+- `/settings/providers` page
+- Provider-specific environment variable documentation
+
+## Bug fixes
+
+- Fixed the settings sidebar scroll getting stuck on mobile viewports.
+- Resolved a race condition when saving webhook configuration concurrently.
+
+## Upgrade notes
+
+If you referenced `/settings/providers` in any internal documentation, update those links to `/settings/channels`. The underlying data model is unchanged.
