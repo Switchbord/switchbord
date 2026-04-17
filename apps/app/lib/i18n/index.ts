@@ -28,15 +28,15 @@ import { it } from "./locales/it";
 export type SupportedLocale = "en" | "it";
 
 const SUPPORTED_LOCALES: ReadonlySet<string> = new Set<SupportedLocale>([
-  "en",
-  "it",
+	"en",
+	"it",
 ]);
 
 // ── Locale catalogue ──────────────────────────────────────────────────────────
 
 const catalogue: Record<SupportedLocale, Record<string, string>> = {
-  en,
-  it,
+	en,
+	it,
 };
 
 // ── Locale resolution ─────────────────────────────────────────────────────────
@@ -47,17 +47,17 @@ const catalogue: Record<SupportedLocale, Record<string, string>> = {
  * Unknown locales fall back to 'en'.
  */
 export function resolveLocale(raw: string | undefined | null): SupportedLocale {
-  if (!raw) return "en";
+	if (!raw) return "en";
 
-  // Exact match first (e.g. "en" or "it")
-  if (SUPPORTED_LOCALES.has(raw)) return raw as SupportedLocale;
+	// Exact match first (e.g. "en" or "it")
+	if (SUPPORTED_LOCALES.has(raw)) return raw as SupportedLocale;
 
-  // Try primary subtag (e.g. "en" from "en-GB")
-  const primary = raw.split(/[-_]/)[0]?.toLowerCase();
-  if (primary && SUPPORTED_LOCALES.has(primary))
-    return primary as SupportedLocale;
+	// Try primary subtag (e.g. "en" from "en-GB")
+	const primary = raw.split(/[-_]/)[0]?.toLowerCase();
+	if (primary && SUPPORTED_LOCALES.has(primary))
+		return primary as SupportedLocale;
 
-  return "en";
+	return "en";
 }
 
 /**
@@ -65,12 +65,10 @@ export function resolveLocale(raw: string | undefined | null): SupportedLocale {
  * This is evaluated lazily so it works in both server and client contexts.
  */
 function getEnvLocale(): SupportedLocale {
-  // typeof check keeps this safe in non-Next.js test environments.
-  const raw =
-    typeof process !== "undefined"
-      ? process.env.NEXT_PUBLIC_LOCALE
-      : undefined;
-  return resolveLocale(raw);
+	// typeof check keeps this safe in non-Next.js test environments.
+	const raw =
+		typeof process !== "undefined" ? process.env.NEXT_PUBLIC_LOCALE : undefined;
+	return resolveLocale(raw);
 }
 
 // ── Translation function ──────────────────────────────────────────────────────
@@ -85,12 +83,12 @@ function getEnvLocale(): SupportedLocale {
  *          has not yet provided a non-empty value for the key.
  */
 export function t(key: TranslationKey, locale?: string): string {
-  const resolved = resolveLocale(locale ?? getEnvLocale());
-  const dict = catalogue[resolved];
-  const value = dict?.[key];
+	const resolved = resolveLocale(locale ?? getEnvLocale());
+	const dict = catalogue[resolved];
+	const value = dict?.[key];
 
-  // Fall back to English when the translation is empty or missing.
-  return value || en[key];
+	// Fall back to English when the translation is empty or missing.
+	return value || en[key];
 }
 
 // Re-export the key type so callers don't need a second import.

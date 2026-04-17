@@ -12,10 +12,7 @@ import {
 	listTemplates,
 	resolveWorkspaceSecret,
 } from "@repo/database";
-import {
-	createMetaTemplate,
-	deleteMetaTemplate,
-} from "@repo/whatsapp";
+import { createMetaTemplate, deleteMetaTemplate } from "@repo/whatsapp";
 import type { NextRequest } from "next/server";
 
 // ---------------------------------------------------------------------------
@@ -122,7 +119,10 @@ export const POST = async (req: NextRequest) => {
 			{ status: 400 },
 		);
 	}
-	if (!category || !["MARKETING", "UTILITY", "AUTHENTICATION"].includes(category)) {
+	if (
+		!category ||
+		!["MARKETING", "UTILITY", "AUTHENTICATION"].includes(category)
+	) {
 		return Response.json(
 			{
 				error:
@@ -203,7 +203,8 @@ export const POST = async (req: NextRequest) => {
 	let metaWarning: string | undefined;
 
 	try {
-		const wabaId = channelResult.data?.waba_id ?? (await resolveWabaId(workspaceId));
+		const wabaId =
+			channelResult.data?.waba_id ?? (await resolveWabaId(workspaceId));
 
 		if (!wabaId) {
 			metaWarning =
@@ -234,7 +235,10 @@ export const POST = async (req: NextRequest) => {
 					.from("templates")
 					.update({
 						meta_template_id: metaTemplateId,
-						status: metaStatus?.toUpperCase() === "APPROVED" ? "approved" : "pending_approval",
+						status:
+							metaStatus?.toUpperCase() === "APPROVED"
+								? "approved"
+								: "pending_approval",
 						updated_at: new Date().toISOString(),
 					})
 					.eq("id", dbTemplate.id);

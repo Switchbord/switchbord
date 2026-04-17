@@ -24,7 +24,10 @@ function parseFrontmatter(raw: string): {
 		const colonIdx = line.indexOf(":");
 		if (colonIdx === -1) continue;
 		const key = line.slice(0, colonIdx).trim();
-		const val = line.slice(colonIdx + 1).trim().replace(/^["']|["']$/g, "");
+		const val = line
+			.slice(colonIdx + 1)
+			.trim()
+			.replace(/^["']|["']$/g, "");
 		data[key] = val;
 	}
 	return { data, content: content.trim() };
