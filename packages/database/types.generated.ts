@@ -664,6 +664,7 @@ export type Database = {
       }
       channels: {
         Row: {
+          channel_type: string
           created_at: string
           display_name: string | null
           id: string
@@ -679,6 +680,7 @@ export type Database = {
           workspace_id: string
         }
         Insert: {
+          channel_type?: string
           created_at?: string
           display_name?: string | null
           id?: string
@@ -694,6 +696,7 @@ export type Database = {
           workspace_id: string
         }
         Update: {
+          channel_type?: string
           created_at?: string
           display_name?: string | null
           id?: string
@@ -1147,6 +1150,7 @@ export type Database = {
       outbox_jobs: {
         Row: {
           attempt_count: number
+          channel_id: string | null
           created_at: string
           dedupe_key: string | null
           finished_at: string | null
@@ -1165,6 +1169,7 @@ export type Database = {
         }
         Insert: {
           attempt_count?: number
+          channel_id?: string | null
           created_at?: string
           dedupe_key?: string | null
           finished_at?: string | null
@@ -1183,6 +1188,7 @@ export type Database = {
         }
         Update: {
           attempt_count?: number
+          channel_id?: string | null
           created_at?: string
           dedupe_key?: string | null
           finished_at?: string | null
@@ -1200,6 +1206,13 @@ export type Database = {
           workspace_id?: string
         }
         Relationships: [
+          {
+            foreignKeyName: "outbox_jobs_channel_id_fkey"
+            columns: ["channel_id"]
+            isOneToOne: false
+            referencedRelation: "channels"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "outbox_jobs_workspace_id_fkey"
             columns: ["workspace_id"]

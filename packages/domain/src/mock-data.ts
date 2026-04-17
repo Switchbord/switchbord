@@ -139,6 +139,7 @@ export const mockWorkspaceContext: WorkspaceContext = {
 export const mockChannelSettings: ChannelSettingsSummary = {
 	id: "channel-default",
 	provider: "meta_whatsapp_cloud",
+	channelType: "production",
 	displayName: "GB Passenger Support",
 	phoneNumberId: "106540352242922",
 	wabaId: "102290129340398",
