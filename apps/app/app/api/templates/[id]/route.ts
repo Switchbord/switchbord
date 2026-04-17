@@ -59,7 +59,6 @@ export const PUT = async (request: Request, { params }: Params) => {
 		const body = (await request.json().catch(() => ({}))) as UpdatePayload;
 		const admin = createAdminClient();
 
-		// biome-ignore lint/suspicious/noExplicitAny: loose typing
 		const patch: Record<string, unknown> = {};
 		if (typeof body.name === "string") {
 			patch.name = body.name.toLowerCase().replace(/[^a-z0-9_]/g, "_");

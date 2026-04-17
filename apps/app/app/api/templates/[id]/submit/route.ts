@@ -118,7 +118,6 @@ export const POST = async (_request: Request, { params }: Params) => {
 		}
 
 		// Resolve WABA id from the template's channel (or workspace default).
-		// biome-ignore lint/suspicious/noExplicitAny: loose typing
 		let wabaId: string | null = null;
 		if (row.channel_id) {
 			// biome-ignore lint/suspicious/noExplicitAny: loose typing
