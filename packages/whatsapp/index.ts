@@ -1,6 +1,13 @@
 import { z } from "zod";
 
+// BORD-193: consent keyword detector
+export type { ConsentKeyword } from "./consent-keywords";
+export {
+	consentKeywordLists,
+	detectConsentKeyword,
+} from "./consent-keywords";
 export type {
+	ConsentState,
 	EligibilityInput,
 	EligibilityResult,
 } from "./send-eligibility";

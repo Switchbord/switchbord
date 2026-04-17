@@ -4,6 +4,14 @@ All notable repository-level releases are tracked here.
 
 This file stays intentionally short:
 
+## v0.7.0 — 2026-04-17
+
+Consent ledger and STOP/START keyword handling for alpha compliance.
+
+Highlights:
+
+- feat(consent): BORD-193 consent ledger — `consent_events` table with AFTER-INSERT trigger denormalizing `contacts.consent_state`, STOP/START keyword detection in packages/whatsapp (en/it/pt/es), campaign dispatch opt-out gate (skipped with `error_code='skipped_opt_out'`), and `/api/v1/contacts/:id/consent` GET+POST endpoints.
+
 ## v0.6.0 - 2026-04-17
 
 Meta webhook hardening, account-level operations visibility, alpha-readiness evaluation artifacts.

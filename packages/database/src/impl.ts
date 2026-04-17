@@ -43,6 +43,7 @@ import {
 	exportContactDataFromSupabase,
 	failOutboxJobInSupabase,
 	getCampaignByIdFromSupabase,
+	getConsentStateInSupabase,
 	getConversationByIdFromSupabase,
 	getInboxSummaryFromSupabase,
 	getOperationsSnapshotFromSupabase,
@@ -59,6 +60,7 @@ import {
 	listApiKeysFromSupabase,
 	listAuditLogsFromSupabase,
 	listCampaignsFromSupabase,
+	listConsentHistoryInSupabase,
 	listContactsFromSupabase,
 	listConversationsFromSupabase,
 	listJourneysFromSupabase,
@@ -68,6 +70,7 @@ import {
 	listWebhookRejectionsFromSupabase,
 	pauseCampaignInSupabase,
 	queueOutboxJobInSupabase,
+	recordConsentEventInSupabase,
 	recordWebhookDeliveryInSupabase,
 	recordWebhookEventInSupabase,
 	removeWorkspaceMemberFromSupabase,
@@ -91,7 +94,16 @@ import {
 	validateWorkspaceSecretsInSupabase,
 } from "./supabase-adapter";
 
-export type { ContactDataExport, UsageStats } from "./supabase-adapter";
+export type {
+	ConsentEventRecord,
+	ConsentEventSource,
+	ConsentEventType,
+	ConsentStateValue,
+	ContactDataExport,
+	UsageStats,
+} from "./supabase-adapter";
+
+import type { ConsentEventRecord, ConsentStateValue } from "./supabase-adapter";
 
 export const createAdminClient = (): SupabaseClient<Database> => {
 	const env = keys();
@@ -803,6 +815,28 @@ export const eraseContactData = async (
 		workspaceId,
 		requestedBy,
 	);
+};
+
+// ---------------------------------------------------------------------------
+// Consent ledger (BORD-193)
+// ---------------------------------------------------------------------------
+
+export const recordConsentEvent = async (
+	input: Parameters<typeof recordConsentEventInSupabase>[1],
+): Promise<ConsentEventRecord> => {
+	return recordConsentEventInSupabase(createAdminClient(), input);
+};
+
+export const getConsentState = async (
+	input: Parameters<typeof getConsentStateInSupabase>[1],
+): Promise<ConsentStateValue> => {
+	return getConsentStateInSupabase(createAdminClient(), input);
+};
+
+export const listConsentHistory = async (
+	input: Parameters<typeof listConsentHistoryInSupabase>[1],
+): Promise<readonly ConsentEventRecord[]> => {
+	return listConsentHistoryInSupabase(createAdminClient(), input);
 };
 
 export type { Database } from "../types";
