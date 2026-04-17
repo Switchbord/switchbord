@@ -1,15 +1,15 @@
-import { requireSettingsAccess } from "@/lib/settings-auth";
+import { randomUUID } from "node:crypto";
 import { createAdminClient } from "@repo/database";
 import {
 	IMAGE_SIZES,
-	MAX_FILE_SIZES,
 	isAllowedType,
 	isImageType,
+	MAX_FILE_SIZES,
 	processImage,
 	uploadFile,
 } from "@repo/storage";
 import { NextResponse } from "next/server";
-import { randomUUID } from "node:crypto";
+import { requireSettingsAccess } from "@/lib/settings-auth";
 
 export const GET = async (request: Request) => {
 	try {
@@ -17,7 +17,7 @@ export const GET = async (request: Request) => {
 		const url = new URL(request.url);
 		const type = url.searchParams.get("type"); // optional filter
 		const limit = Math.min(
-			parseInt(url.searchParams.get("limit") ?? "50"),
+			parseInt(url.searchParams.get("limit") ?? "50", 10),
 			100,
 		);
 

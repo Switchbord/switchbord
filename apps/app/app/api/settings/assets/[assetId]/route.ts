@@ -1,7 +1,7 @@
-import { requireSettingsAccess } from "@/lib/settings-auth";
 import { createAdminClient } from "@repo/database";
 import { deleteFile } from "@repo/storage";
 import { NextResponse } from "next/server";
+import { requireSettingsAccess } from "@/lib/settings-auth";
 
 export const DELETE = async (
 	_request: Request,

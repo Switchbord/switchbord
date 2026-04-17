@@ -1,8 +1,8 @@
 "use client";
-import { useCallback, useRef, useState } from "react";
-import Image from "next/image";
-import { UploadIcon, Loader2Icon } from "lucide-react";
 import { Button } from "@repo/design-system/components/ui/button";
+import { Loader2Icon, UploadIcon } from "lucide-react";
+import Image from "next/image";
+import { useCallback, useRef, useState } from "react";
 
 interface Props {
 	currentLogoUrl?: string | null;
@@ -82,6 +82,7 @@ export function WorkspaceLogoUpload({
 
 	return (
 		<div className="flex flex-col items-start gap-3">
+			{/* biome-ignore lint/a11y/useSemanticElements: uploader surface needs drag events + custom styling; button would intercept drop handlers */}
 			<div
 				className="relative cursor-pointer rounded-xl border-2 border-dashed border-zinc-200 hover:border-zinc-400 transition-colors group overflow-hidden"
 				style={{ width: sizePx, height: sizePx }}

@@ -1,7 +1,7 @@
 "use client";
 
-import { createContext, useContext, useState, useCallback } from "react";
 import type { SettingsOverview, WorkspaceMemberRole } from "@repo/domain";
+import { createContext, useCallback, useContext, useState } from "react";
 
 interface SettingsContextValue {
 	overview: SettingsOverview;

@@ -59,7 +59,7 @@ export const POST = async (request: Request) => {
 			// vLLM: GET {baseUrl}/v1/models (OpenAI-compatible endpoint)
 			const headers: Record<string, string> = {};
 			if (apiKey) {
-				headers["Authorization"] = `Bearer ${apiKey}`;
+				headers.Authorization = `Bearer ${apiKey}`;
 			}
 
 			const response = await fetch(`${baseUrl}/v1/models`, {

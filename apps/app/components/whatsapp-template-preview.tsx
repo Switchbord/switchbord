@@ -24,11 +24,13 @@ function replaceVars(
 		if (m) {
 			const val = vars[m[1]];
 			return val ? (
+				// biome-ignore lint/suspicious/noArrayIndexKey: text parts are positional and stable per render
 				<span key={i} className="text-foreground">
 					{val}
 				</span>
 			) : (
 				<span
+					// biome-ignore lint/suspicious/noArrayIndexKey: text parts are positional and stable per render
 					key={i}
 					className="rounded bg-amber-100 px-1 text-amber-700 font-mono text-xs"
 				>
@@ -118,6 +120,7 @@ export function WhatsAppTemplatePreview({
 							<div className="mt-0.5 space-y-0.5">
 								{buttonsComp.buttons.map((btn, i) => (
 									<div
+										// biome-ignore lint/suspicious/noArrayIndexKey: button list is short and stable per template
 										key={i}
 										className="rounded-lg bg-white shadow-sm px-3 py-2 text-center"
 									>

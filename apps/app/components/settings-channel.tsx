@@ -1,21 +1,19 @@
 "use client";
 
 import { Badge } from "@repo/design-system/components/ui/badge";
+import type {
+	CredentialValidationDetails,
+	SettingsOverview,
+	WorkspaceSecretKind,
+} from "@repo/domain";
 import {
 	CheckCircle2Icon,
 	ChevronRightIcon,
 	CircleIcon,
 	Loader2Icon,
 	RefreshCwIcon,
-	ShieldAlertIcon,
-	StarIcon,
 	TriangleAlertIcon,
 } from "lucide-react";
-import type {
-	CredentialValidationDetails,
-	SettingsOverview,
-	WorkspaceSecretKind,
-} from "@repo/domain";
 import { useCallback, useState, useTransition } from "react";
 import { ConfigField } from "./config-field";
 import { ConfigToggle } from "./config-toggle";
@@ -50,14 +48,14 @@ const maskId = (value: string): string => {
 	return `${first4}\u2022\u2022\u2022\u2022${last4}`;
 };
 
-const maskSecret = (value: string): string => {
+const _maskSecret = (value: string): string => {
 	if (!value || value.length < 5)
 		return "\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022";
 	const first4 = value.slice(0, 4);
 	return `${first4}\u2022\u2022\u2022\u2022`;
 };
 
-const maskSecretWithLast4 = (last4: string | undefined): string => {
+const _maskSecretWithLast4 = (last4: string | undefined): string => {
 	if (!last4) return "\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022";
 	return `\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022${last4}`;
 };
@@ -120,7 +118,7 @@ const qualityColor = (rating: string | undefined): string => {
 
 // ── Friendly error messages ────────────────────────────────────────────────
 
-const friendlyErrorMessage = (errorCode: string): string => {
+const _friendlyErrorMessage = (errorCode: string): string => {
 	switch (errorCode) {
 		case "workspace_secret_store_unavailable":
 		case "supabase_db_url_missing":
