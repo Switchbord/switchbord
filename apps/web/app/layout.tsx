@@ -1,6 +1,6 @@
 import { DesignSystemProvider } from "@repo/design-system";
 import { fonts } from "@repo/design-system/lib/fonts";
-import "@repo/design-system/styles/globals.css";
+import "./styles.css";
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 
