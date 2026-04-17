@@ -1,24 +1,24 @@
 "use client";
-import { useCallback, useEffect, useRef, useState } from "react";
-import Image from "next/image";
-import {
-	FileIcon,
-	FileTextIcon,
-	ImageIcon,
-	Loader2Icon,
-	UploadIcon,
-	VideoIcon,
-	CopyIcon,
-	TrashIcon,
-} from "lucide-react";
 import { Button } from "@repo/design-system/components/ui/button";
-import { cn } from "@repo/design-system/lib/utils";
 import {
 	Tabs,
 	TabsContent,
 	TabsList,
 	TabsTrigger,
 } from "@repo/design-system/components/ui/tabs";
+import { cn } from "@repo/design-system/lib/utils";
+import {
+	CopyIcon,
+	FileIcon,
+	FileTextIcon,
+	ImageIcon,
+	Loader2Icon,
+	TrashIcon,
+	UploadIcon,
+	VideoIcon,
+} from "lucide-react";
+import Image from "next/image";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 interface Asset {
 	id: string;
@@ -229,6 +229,7 @@ export function AssetLibrary({ onSelect, compact = false }: Props) {
 					)}
 				>
 					{assets.map((asset) => (
+						// biome-ignore lint/a11y/useSemanticElements: card is an interactive tile; button element would break grid layout and nested interactive children
 						<div
 							key={asset.id}
 							className="group relative rounded-lg border border-border/70 overflow-hidden cursor-pointer hover:border-zinc-400 transition-colors"

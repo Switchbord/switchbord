@@ -1,10 +1,3 @@
-import type { Metadata } from "next";
-import {
-	BotIcon,
-	ExternalLinkIcon,
-	InboxIcon,
-	SendHorizontalIcon,
-} from "lucide-react";
 import { Badge } from "@repo/design-system/components/ui/badge";
 import { Button } from "@repo/design-system/components/ui/button";
 import {
@@ -14,6 +7,13 @@ import {
 	CardHeader,
 	CardTitle,
 } from "@repo/design-system/components/ui/card";
+import {
+	BotIcon,
+	ExternalLinkIcon,
+	InboxIcon,
+	SendHorizontalIcon,
+} from "lucide-react";
+import type { Metadata } from "next";
 import { LandingNav } from "@/components/landing-nav";
 
 export const metadata: Metadata = {

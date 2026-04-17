@@ -1,14 +1,14 @@
-import { requireSettingsAccess } from "@/lib/settings-auth";
 import { createAdminClient } from "@repo/database";
 import {
 	IMAGE_SIZES,
-	MAX_FILE_SIZES,
 	isAllowedType,
 	isImageType,
+	MAX_FILE_SIZES,
 	processImage,
 	uploadFile,
 } from "@repo/storage";
 import { NextResponse } from "next/server";
+import { requireSettingsAccess } from "@/lib/settings-auth";
 
 export const POST = async (request: Request) => {
 	try {

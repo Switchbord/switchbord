@@ -11,8 +11,8 @@ import { Input } from "@repo/design-system/components/ui/input";
 import type { SettingsOverview } from "@repo/domain";
 import { useRouter } from "next/navigation";
 import { type FormEvent, useMemo, useState, useTransition } from "react";
-import { WorkspaceLogoUpload } from "./workspace-logo-upload";
 import { useSettingsOverview } from "./settings-context";
+import { WorkspaceLogoUpload } from "./workspace-logo-upload";
 
 type SaveState = {
 	readonly kind: "idle" | "saving" | "saved" | "error";

@@ -1,15 +1,15 @@
 export {
-	uploadFile,
+	deleteFile,
 	getPublicUrl,
 	getSignedUrl,
-	deleteFile,
 	listFiles,
+	uploadFile,
 } from "./client";
-export {
-	processImage,
-	isImageType,
-	isAllowedType,
-	MAX_FILE_SIZES,
-	IMAGE_SIZES,
-} from "./image";
 export type { ImageSize } from "./image";
+export {
+	IMAGE_SIZES,
+	isAllowedType,
+	isImageType,
+	MAX_FILE_SIZES,
+	processImage,
+} from "./image";

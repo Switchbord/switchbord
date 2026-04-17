@@ -10,7 +10,7 @@ interface ConfigToggleProps {
 	description: string;
 	checked: boolean;
 	isSaving?: boolean;
-	onSave: (checked: boolean) => Promise<void | unknown>;
+	onSave: (checked: boolean) => Promise<undefined | unknown>;
 }
 
 export const ConfigToggle = ({
