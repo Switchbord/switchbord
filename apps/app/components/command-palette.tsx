@@ -287,8 +287,7 @@ export function CommandPalette() {
 					break;
 				case "copy-api-key":
 					toast.info("Copy API key", {
-						description:
-							"Open Settings → API Keys to copy a key.",
+						description: "Open Settings → API Keys to copy a key.",
 					});
 					router.push("/settings/api-keys" as Route);
 					break;

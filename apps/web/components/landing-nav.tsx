@@ -397,24 +397,24 @@ export function LandingNav() {
 							</NavigationMenuLink>
 						</NavigationMenuItem>
 
-					<NavigationMenuItem>
-						<NavigationMenuLink
-							href="/changelog"
-							className="inline-flex h-9 items-center px-4 text-sm font-medium transition-colors hover:bg-accent hover:text-accent-foreground rounded-md"
-						>
-							Changelog
-						</NavigationMenuLink>
-					</NavigationMenuItem>
+						<NavigationMenuItem>
+							<NavigationMenuLink
+								href="/changelog"
+								className="inline-flex h-9 items-center px-4 text-sm font-medium transition-colors hover:bg-accent hover:text-accent-foreground rounded-md"
+							>
+								Changelog
+							</NavigationMenuLink>
+						</NavigationMenuItem>
 
-					<NavigationMenuItem>
-						<NavigationMenuLink
-							href="https://github.com/GBVAI/switchbord"
-							className="inline-flex h-9 items-center px-4 text-sm font-medium transition-colors hover:bg-accent hover:text-accent-foreground rounded-md"
-						>
-							GitHub
-						</NavigationMenuLink>
-					</NavigationMenuItem>
-				</NavigationMenuList>
+						<NavigationMenuItem>
+							<NavigationMenuLink
+								href="https://github.com/GBVAI/switchbord"
+								className="inline-flex h-9 items-center px-4 text-sm font-medium transition-colors hover:bg-accent hover:text-accent-foreground rounded-md"
+							>
+								GitHub
+							</NavigationMenuLink>
+						</NavigationMenuItem>
+					</NavigationMenuList>
 				</NavigationMenu>
 
 				{/* CTA */}

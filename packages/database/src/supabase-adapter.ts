@@ -7317,8 +7317,7 @@ export const updateContactInSupabase = async (
 		updated_at?: string;
 	} = { updated_at: new Date().toISOString(), metadata: newMetadata };
 	if (patch.displayName !== undefined) updatePayload.name = patch.displayName;
-	if (patch.phoneE164 !== undefined)
-		updatePayload.phone_e164 = patch.phoneE164;
+	if (patch.phoneE164 !== undefined) updatePayload.phone_e164 = patch.phoneE164;
 
 	const { data, error } = await admin
 		.from("contacts")

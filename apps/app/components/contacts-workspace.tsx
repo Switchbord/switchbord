@@ -70,7 +70,13 @@ import {
 	UploadIcon,
 } from "lucide-react";
 import Link from "next/link";
-import { useRef, useState, useDeferredValue, useMemo, useTransition } from "react";
+import {
+	useRef,
+	useState,
+	useDeferredValue,
+	useMemo,
+	useTransition,
+} from "react";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -179,7 +185,8 @@ const ContactSheet = ({
 
 	const validate = (): boolean => {
 		const next: Partial<ContactFormData> = {};
-		if (!form.displayName.trim()) next.displayName = "Display name is required.";
+		if (!form.displayName.trim())
+			next.displayName = "Display name is required.";
 		if (!form.phoneE164.trim()) {
 			next.phoneE164 = "Phone number is required.";
 		} else if (!E164_REGEX.test(form.phoneE164.trim())) {
@@ -222,16 +229,20 @@ const ContactSheet = ({
 			}
 
 			if (!res.ok) {
-				const body = await res.json().catch(() => ({})) as { error?: string };
+				const body = (await res.json().catch(() => ({}))) as { error?: string };
 				if (body.error === "contact_phone_duplicate") {
-					setErrors({ phoneE164: "A contact with this phone number already exists." });
+					setErrors({
+						phoneE164: "A contact with this phone number already exists.",
+					});
 				} else {
-					setErrors({ displayName: `Save failed: ${body.error ?? "unknown error"}` });
+					setErrors({
+						displayName: `Save failed: ${body.error ?? "unknown error"}`,
+					});
 				}
 				return;
 			}
 
-			const body = await res.json() as { contact: Contact };
+			const body = (await res.json()) as { contact: Contact };
 			onSaved(body.contact);
 			onClose();
 		} finally {
@@ -256,7 +267,9 @@ const ContactSheet = ({
 				<div className="mt-6 flex flex-col gap-6 px-6">
 					<FieldGroup>
 						<Field>
-							<FieldLabel htmlFor="contact-display-name">Display name</FieldLabel>
+							<FieldLabel htmlFor="contact-display-name">
+								Display name
+							</FieldLabel>
 							<Input
 								id="contact-display-name"
 								placeholder="Jane Smith"
@@ -285,9 +298,7 @@ const ContactSheet = ({
 							<FieldDescription>
 								Must start with + and country code, digits only after.
 							</FieldDescription>
-							{errors.phoneE164 && (
-								<FieldError>{errors.phoneE164}</FieldError>
-							)}
+							{errors.phoneE164 && <FieldError>{errors.phoneE164}</FieldError>}
 						</Field>
 
 						<Field>
@@ -313,7 +324,11 @@ const ContactSheet = ({
 						Cancel
 					</Button>
 					<Button onClick={handleSubmit} disabled={saving}>
-						{saving ? "Saving…" : mode === "add" ? "Add contact" : "Save changes"}
+						{saving
+							? "Saving…"
+							: mode === "add"
+								? "Add contact"
+								: "Save changes"}
 					</Button>
 				</SheetFooter>
 			</SheetContent>
@@ -396,14 +411,18 @@ const CsvImportButton = ({ onImported }: CsvImportButtonProps) => {
 	});
 	const [, startTransition] = useTransition();
 
-	const parseCsv = (text: string): { name: string; phone: string; tags?: string }[] => {
+	const parseCsv = (
+		text: string,
+	): { name: string; phone: string; tags?: string }[] => {
 		const lines = text.trim().split(/\r?\n/);
 		if (lines.length < 2) return [];
 
 		const headers = lines[0]
 			.split(",")
 			.map((h) => h.trim().toLowerCase().replace(/^"|"$/g, ""));
-		const nameIdx = headers.findIndex((h) => h === "name" || h === "display_name" || h === "displayname");
+		const nameIdx = headers.findIndex(
+			(h) => h === "name" || h === "display_name" || h === "displayname",
+		);
 		const phoneIdx = headers.findIndex(
 			(h) => h === "phone" || h === "phone_e164" || h === "phonee164",
 		);
@@ -439,7 +458,10 @@ const CsvImportButton = ({ onImported }: CsvImportButtonProps) => {
 		for (const row of rows) {
 			try {
 				const tags = row.tags
-					? row.tags.split(";").map((t) => t.trim()).filter(Boolean)
+					? row.tags
+							.split(";")
+							.map((t) => t.trim())
+							.filter(Boolean)
 					: undefined;
 				const res = await fetch("/api/contacts", {
 					method: "POST",
@@ -451,7 +473,7 @@ const CsvImportButton = ({ onImported }: CsvImportButtonProps) => {
 					}),
 				});
 				if (res.ok) {
-					const body = await res.json() as { contact: Contact };
+					const body = (await res.json()) as { contact: Contact };
 					imported.push(body.contact);
 				}
 			} catch {
@@ -521,7 +543,9 @@ export const ContactsWorkspace = ({
 	// Sheet state
 	const [sheetOpen, setSheetOpen] = useState(false);
 	const [sheetMode, setSheetMode] = useState<SheetMode>("add");
-	const [sheetContact, setSheetContact] = useState<Contact | undefined>(undefined);
+	const [sheetContact, setSheetContact] = useState<Contact | undefined>(
+		undefined,
+	);
 
 	// Delete dialog state
 	const [deleteTarget, setDeleteTarget] = useState<Contact | null>(null);
@@ -769,7 +793,9 @@ export const ContactsWorkspace = ({
 												</TableCell>
 												<TableCell>
 													<Badge
-														variant={subscriberVariant(contact.subscriberStatus)}
+														variant={subscriberVariant(
+															contact.subscriberStatus,
+														)}
 													>
 														{contact.subscriberStatus}
 													</Badge>
@@ -880,9 +906,7 @@ export const ContactsWorkspace = ({
 									</div>
 									<div className="flex items-center gap-2 text-sm">
 										<MailIcon className="size-4 text-muted-foreground" />
-										<span>
-											{selectedContact.email ?? "No email on file"}
-										</span>
+										<span>{selectedContact.email ?? "No email on file"}</span>
 									</div>
 									<div className="flex items-center gap-2 text-sm">
 										<ShieldCheckIcon className="size-4 text-muted-foreground" />

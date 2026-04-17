@@ -17,7 +17,13 @@ import {
 import { Input } from "@repo/design-system/components/ui/input";
 import type { SettingsOverview } from "@repo/domain";
 import { useRouter } from "next/navigation";
-import { type FormEvent, useEffect, useMemo, useState, useTransition } from "react";
+import {
+	type FormEvent,
+	useEffect,
+	useMemo,
+	useState,
+	useTransition,
+} from "react";
 import { useSettingsOverview } from "./settings-context";
 import { WorkspaceLogoUpload } from "./workspace-logo-upload";
 
@@ -230,14 +236,14 @@ export const SettingsGeneralSection = () => {
 						Shown in the operator app and exported assets.
 					</CardDescription>
 				</CardHeader>
-			<CardContent>
-				<WorkspaceLogoUpload
-					currentLogoUrl={currentLogoUrl}
-					workspaceName={overview.workspace.name}
-					size="md"
-					onUpload={(logoUrl) => setCurrentLogoUrl(logoUrl)}
-				/>
-			</CardContent>
+				<CardContent>
+					<WorkspaceLogoUpload
+						currentLogoUrl={currentLogoUrl}
+						workspaceName={overview.workspace.name}
+						size="md"
+						onUpload={(logoUrl) => setCurrentLogoUrl(logoUrl)}
+					/>
+				</CardContent>
 			</Card>
 		</div>
 	);

@@ -20,12 +20,7 @@ import {
 /** Meta template status events → local template_status enum values */
 const META_EVENT_TO_STATUS: Record<
 	string,
-	| "approved"
-	| "rejected"
-	| "paused"
-	| "disabled"
-	| "pending_approval"
-	| "draft"
+	"approved" | "rejected" | "paused" | "disabled" | "pending_approval" | "draft"
 > = {
 	APPROVED: "approved",
 	REINSTATED: "approved",
@@ -93,7 +88,9 @@ const processTemplateStatusUpdates = async (
 				: null;
 
 		if (!metaTemplateId) {
-			console.warn("[BORD-289] template_status_update missing message_template_id, skipping");
+			console.warn(
+				"[BORD-289] template_status_update missing message_template_id, skipping",
+			);
 			continue;
 		}
 

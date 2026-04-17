@@ -46,7 +46,8 @@ const ChangelogEntryPage = async ({ params }: Props) => {
 	const allEntries = getAllChangelog();
 	const currentIdx = allEntries.findIndex((e) => e.slug === version);
 	const newer = currentIdx > 0 ? allEntries[currentIdx - 1] : null;
-	const older = currentIdx < allEntries.length - 1 ? allEntries[currentIdx + 1] : null;
+	const older =
+		currentIdx < allEntries.length - 1 ? allEntries[currentIdx + 1] : null;
 
 	return (
 		<div className="min-h-screen bg-background text-foreground">
