@@ -1,5 +1,20 @@
 import { z } from "zod";
 
+// ---------------------------------------------------------------------------
+// Template CRUD helpers (BORD-290)
+// ---------------------------------------------------------------------------
+export type {
+	MetaTemplate,
+	MetaTemplateCreateInput,
+	MetaTemplateCreateResult,
+	MetaTemplateDeleteResult,
+} from "./templates";
+export {
+	createMetaTemplate,
+	deleteMetaTemplate,
+	listMetaTemplates,
+} from "./templates";
+
 // BORD-193: consent keyword detector
 export type { ConsentKeyword } from "./consent-keywords";
 export {
