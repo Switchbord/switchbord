@@ -4,8 +4,8 @@ import { notFound } from "next/navigation";
 import { AppShell } from "@/components/app-shell";
 import { TemplateBuilderShell } from "@/components/template-builder/template-builder-shell";
 import {
-	rowToBuilderTemplate,
 	type BuilderTemplate,
+	rowToBuilderTemplate,
 } from "@/components/template-builder/template-mapper";
 import { requireSettingsAccess } from "@/lib/settings-auth";
 

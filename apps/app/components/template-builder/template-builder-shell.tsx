@@ -27,13 +27,13 @@ import { useRouter } from "next/navigation";
 import { useCallback, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { WhatsAppTemplatePreview } from "../whatsapp-template-preview";
+import { ComponentTree } from "./component-tree";
 import { BodyEditor } from "./editors/body-editor";
 import { ButtonsEditor } from "./editors/buttons-editor";
 import { FooterEditor } from "./editors/footer-editor";
 import { HeaderMediaEditor } from "./editors/header-media-editor";
 import { HeaderTextEditor } from "./editors/header-text-editor";
 import { VariablePanel } from "./editors/variable-panel";
-import { ComponentTree } from "./component-tree";
 import { type BuilderTemplate, createEmptyTemplate } from "./template-mapper";
 
 export type ComponentKey = "HEADER" | "BODY" | "FOOTER" | "BUTTONS";

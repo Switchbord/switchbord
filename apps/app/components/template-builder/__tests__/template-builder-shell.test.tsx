@@ -11,9 +11,8 @@
 
 import { fireEvent, render, screen } from "@testing-library/react";
 import { beforeAll, describe, expect, it, vi } from "vitest";
-
-import type { BuilderTemplate } from "../template-mapper";
 import { TemplateBuilderShell } from "../template-builder-shell";
+import type { BuilderTemplate } from "../template-mapper";
 
 vi.mock("next/navigation", () => ({
 	useRouter: () => ({ replace: vi.fn(), push: vi.fn() }),
