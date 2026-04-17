@@ -31,7 +31,14 @@
   --chart-3: oklch(0.796 0.113 162.15); /* emerald-400 */
   --chart-4: oklch(0.884 0.081 161.425); /* emerald-300 */
   --chart-5: oklch(0.942 0.046 160.106); /* emerald-200 */
-  --radius: 0.3rem; /* small radius */
+  --radius: 0.5rem; /* small radius */
+  --border-hairline: oklch(0.92 0 0);
+  --motion-duration-fast: 120ms;
+  --motion-duration-base: 180ms;
+  --motion-duration-slow: 240ms;
+  --motion-easing-standard: cubic-bezier(0.2, 0, 0.38, 0.9);
+  --motion-easing-entrance: cubic-bezier(0, 0, 0.38, 0.9);
+  --motion-easing-exit: cubic-bezier(0.2, 0, 1, 0.9);
   --sidebar: oklch(0.985 0 0); /* near white */
   --sidebar-foreground: oklch(0.145 0 0); /* near black text */
   --sidebar-primary: oklch(0.205 0 0);
@@ -77,6 +84,13 @@
   --sidebar-accent-foreground: oklch(0.985 0 0);
   --sidebar-border: oklch(0.22 0.008 200);
   --sidebar-ring: oklch(0.686 0.134 163.601);
+  --border-hairline: oklch(0.26 0 0);
+  --motion-duration-fast: 120ms;
+  --motion-duration-base: 180ms;
+  --motion-duration-slow: 240ms;
+  --motion-easing-standard: cubic-bezier(0.2, 0, 0.38, 0.9);
+  --motion-easing-entrance: cubic-bezier(0, 0, 0.38, 0.9);
+  --motion-easing-exit: cubic-bezier(0.2, 0, 1, 0.9);
 }
 
 @theme inline {
@@ -214,4 +228,34 @@
   --tw-prose-invert-pre-bg: var(--color-background);
   --tw-prose-invert-th-borders: var(--color-border);
   --tw-prose-invert-td-borders: var(--color-border);
+}
+
+/* Design tokens — typography + nav utilities */
+.font-display {
+  font-family: var(--font-sans, 'Inter'), ui-sans-serif, system-ui, sans-serif;
+  font-feature-settings: 'cv01', 'ss03';
+  font-weight: 510;
+  letter-spacing: -0.015em;
+}
+.font-ui {
+  font-family: var(--font-sans, 'Inter'), ui-sans-serif, system-ui, sans-serif;
+  font-feature-settings: 'cv01', 'ss03';
+  font-weight: 400;
+}
+.font-mono-ui {
+  font-family: var(--font-mono, 'JetBrains Mono'), ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-feature-settings: 'ss01';
+  font-size: 0.8125rem;
+  letter-spacing: -0.01em;
+}
+.nav-rail { position: relative; }
+.nav-rail[data-active='true']::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 6px;
+  bottom: 6px;
+  width: 2px;
+  border-radius: 2px;
+  background: var(--primary);
 }
