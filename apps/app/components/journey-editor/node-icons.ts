@@ -1,8 +1,8 @@
 "use client";
 
-import type { JourneyNodeType } from "@repo/domain";
-import { JOURNEY_NODE_META } from "@repo/domain";
 import { cn } from "@repo/design-system/lib/utils";
+import type { JOURNEY_NODE_META, JourneyNodeType } from "@repo/domain";
+import type { LucideIcon } from "lucide-react";
 import {
 	BotIcon,
 	ClockIcon,
@@ -15,7 +15,6 @@ import {
 	UserCog2Icon,
 	ZapIcon,
 } from "lucide-react";
-import type { LucideIcon } from "lucide-react";
 
 export const NODE_ICONS: Record<JourneyNodeType, LucideIcon> = {
 	trigger: ZapIcon,

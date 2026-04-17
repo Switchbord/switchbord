@@ -1,10 +1,10 @@
 import { createAdminClient } from "@repo/database";
 import {
+	DEFAULT_NODE_CONFIG,
 	type JourneyDetail,
 	type JourneyGraph,
 	type JourneyGraphStatus,
 	type JourneyRecord,
-	DEFAULT_NODE_CONFIG,
 	journeyGraphSchema,
 } from "@repo/domain";
 

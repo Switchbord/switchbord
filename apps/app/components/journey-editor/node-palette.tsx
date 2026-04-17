@@ -1,8 +1,8 @@
 "use client";
 
+import { cn } from "@repo/design-system/lib/utils";
 import type { JourneyNodeType } from "@repo/domain";
 import { JOURNEY_NODE_META } from "@repo/domain";
-import { cn } from "@repo/design-system/lib/utils";
 import type { DragEvent } from "react";
 import { ACCENT_BG, ACCENT_FG, NODE_ICONS } from "./node-icons";
 
@@ -42,6 +42,7 @@ export const NodePalette = () => {
 					const meta = JOURNEY_NODE_META[kind];
 					const Icon = NODE_ICONS[kind];
 					return (
+						// biome-ignore lint/a11y/noStaticElementInteractions: palette tile uses native drag for ReactFlow drop; keyboard users add nodes from the inspector in an upcoming pass
 						<div
 							key={kind}
 							draggable

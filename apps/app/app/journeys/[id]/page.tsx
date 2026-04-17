@@ -1,9 +1,9 @@
+import type { Route } from "next";
+import { redirect } from "next/navigation";
 import { AppShell } from "@/components/app-shell";
 import { JourneyEditorShell } from "@/components/journey-editor/journey-editor-shell";
 import { requireJourneyAccess } from "@/lib/journey-auth";
 import { getJourneyDetail } from "@/lib/journey-store";
-import type { Route } from "next";
-import { redirect } from "next/navigation";
 
 type JourneyEditorPageProps = {
 	params: Promise<{ id: string }>;

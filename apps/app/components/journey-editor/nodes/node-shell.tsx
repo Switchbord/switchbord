@@ -1,8 +1,8 @@
 "use client";
 
+import { cn } from "@repo/design-system/lib/utils";
 import type { JourneyNodeType } from "@repo/domain";
 import { JOURNEY_NODE_META } from "@repo/domain";
-import { cn } from "@repo/design-system/lib/utils";
 import type { ReactNode } from "react";
 import { ACCENT_BG, ACCENT_FG, NODE_ICONS } from "../node-icons";
 

@@ -1,7 +1,7 @@
 "use client";
 
-import { Handle, Position, type NodeProps } from "@xyflow/react";
 import type { JourneyNodeData } from "@repo/domain";
+import { Handle, type NodeProps, Position } from "@xyflow/react";
 import { NodeShell } from "./node-shell";
 
 type ConditionData = Extract<JourneyNodeData, { type: "condition" }>;

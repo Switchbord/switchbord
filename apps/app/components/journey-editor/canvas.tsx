@@ -1,8 +1,9 @@
 "use client";
 
-import { DEFAULT_NODE_CONFIG, JOURNEY_NODE_META } from "@repo/domain";
 import type { JourneyNodeType } from "@repo/domain";
+import { DEFAULT_NODE_CONFIG, JOURNEY_NODE_META } from "@repo/domain";
 import {
+	addEdge,
 	Background,
 	BackgroundVariant,
 	type Connection,
@@ -13,7 +14,6 @@ import {
 	type NodeChange,
 	ReactFlow,
 	ReactFlowProvider,
-	addEdge,
 	useEdgesState,
 	useNodesState,
 	useReactFlow,
@@ -106,6 +106,7 @@ const JourneyCanvasInner = ({
 	);
 
 	return (
+		// biome-ignore lint/a11y/noStaticElementInteractions: drag-drop canvas wrapper — keyboard users use the palette + inspector for node creation
 		<div
 			ref={wrapperRef}
 			className="journey-editor-canvas relative h-full w-full bg-muted/30"

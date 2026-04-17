@@ -1,7 +1,7 @@
-import { requireJourneyAccess } from "@/lib/journey-auth";
-import { createDraftJourney } from "@/lib/journey-store";
 import type { Route } from "next";
 import { redirect } from "next/navigation";
+import { requireJourneyAccess } from "@/lib/journey-auth";
+import { createDraftJourney } from "@/lib/journey-store";
 
 const NewJourneyPage = async () => {
 	let session: Awaited<ReturnType<typeof requireJourneyAccess>>;
