@@ -29,7 +29,7 @@ All audit log queries are filtered by `workspace_id`, ensuring workspace isolati
 ### Currently Implemented
 
 | Event | Entity Type | Action | Triggered By |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | Workspace member removed | `workspace_member` | `member_removed` | Admin/owner removing a member |
 | GDPR erasure requested | `contact` | `gdpr_erasure` | Erasure endpoint `DELETE /api/contacts/[id]/gdpr` |
 | GDPR data export | `contact` | `gdpr_export` | Export endpoint `GET /api/contacts/[id]/gdpr` |
@@ -125,7 +125,7 @@ GDPR erasure requests do **not** delete audit log entries. Entries recording the
 ## Compliance Mapping
 
 | Standard | Control | Implementation |
-|---|---|---|
+| --- | --- | --- |
 | ISO 27001 | A.12.4.1 — Event logging | `audit_logs` table for write operations |
 | ISO 27001 | A.12.4.2 — Protection of log information | Workspace-scoped, admin-read-only (tamper-evident chain planned) |
 | ISO 27001 | A.12.4.3 — Administrator and operator logs | Member removal, secret changes logged |
