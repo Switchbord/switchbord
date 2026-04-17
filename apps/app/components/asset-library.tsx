@@ -293,7 +293,7 @@ export function AssetLibrary({ onSelect, compact = false }: Props) {
 									<CopyIcon
 										className={cn(
 											"text-white",
-											copiedId === asset.id ? "text-emerald-300" : "",
+											copiedId === asset.id ? "text-pink-300" : "",
 											compact ? "size-3" : "size-3.5",
 										)}
 									/>

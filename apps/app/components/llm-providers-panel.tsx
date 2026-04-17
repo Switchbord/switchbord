@@ -174,7 +174,7 @@ const tierBadge = (tier: string) => {
 		case "fast":
 			return "bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/30 dark:text-blue-400 dark:border-blue-800";
 		default:
-			return "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/30 dark:text-emerald-400 dark:border-emerald-800";
+			return "bg-pink-50 text-pink-700 border-pink-200 dark:bg-pink-950/30 dark:text-pink-400 dark:border-pink-800";
 	}
 };
 
@@ -603,7 +603,7 @@ export const LlmProvidersPanel = () => {
 											</div>
 											{isConnected ? (
 												<Badge
-													className="gap-1 bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/30 dark:text-emerald-400 dark:border-emerald-800"
+													className="gap-1 bg-pink-50 text-pink-700 border-pink-200 dark:bg-pink-950/30 dark:text-pink-400 dark:border-pink-800"
 													variant="outline"
 												>
 													<CheckCircle2Icon className="size-3" />
@@ -657,7 +657,7 @@ export const LlmProvidersPanel = () => {
 														{state.error}
 													</span>
 												) : state.saved ? (
-													<span className="flex items-center gap-1 text-emerald-600">
+													<span className="flex items-center gap-1 text-pink-600">
 														<CheckCircle2Icon className="size-3" />
 														Saved successfully
 													</span>
@@ -692,7 +692,7 @@ export const LlmProvidersPanel = () => {
 							</div>
 							{ollamaState.saved ? (
 								<Badge
-									className="gap-1 bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/30 dark:text-emerald-400 dark:border-emerald-800"
+									className="gap-1 bg-pink-50 text-pink-700 border-pink-200 dark:bg-pink-950/30 dark:text-pink-400 dark:border-pink-800"
 									variant="outline"
 								>
 									<CheckCircle2Icon className="size-3" />
@@ -744,7 +744,7 @@ export const LlmProvidersPanel = () => {
 							<p className="text-xs text-destructive">{ollamaState.error}</p>
 						)}
 						{ollamaState.testResult && (
-							<p className="text-xs text-emerald-600 flex items-center gap-1">
+							<p className="text-xs text-pink-600 flex items-center gap-1">
 								<CheckCircle2Icon className="size-3" />
 								{ollamaState.testResult}
 							</p>
@@ -783,7 +783,7 @@ export const LlmProvidersPanel = () => {
 							</div>
 							{vllmState.saved ? (
 								<Badge
-									className="gap-1 bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/30 dark:text-emerald-400 dark:border-emerald-800"
+									className="gap-1 bg-pink-50 text-pink-700 border-pink-200 dark:bg-pink-950/30 dark:text-pink-400 dark:border-pink-800"
 									variant="outline"
 								>
 									<CheckCircle2Icon className="size-3" />
@@ -847,7 +847,7 @@ export const LlmProvidersPanel = () => {
 							<p className="text-xs text-destructive">{vllmState.error}</p>
 						)}
 						{vllmState.testResult && (
-							<p className="text-xs text-emerald-600 flex items-center gap-1">
+							<p className="text-xs text-pink-600 flex items-center gap-1">
 								<CheckCircle2Icon className="size-3" />
 								{vllmState.testResult}
 							</p>
@@ -1065,7 +1065,7 @@ export const LlmProvidersPanel = () => {
 						<p className="text-sm text-destructive">{piiSaveResult.error}</p>
 					)}
 					{piiSaveResult?.success && (
-						<p className="text-sm text-emerald-600 flex items-center gap-1">
+						<p className="text-sm text-pink-600 flex items-center gap-1">
 							<CheckCircle2Icon className="size-3" />
 							Privacy settings saved
 						</p>
