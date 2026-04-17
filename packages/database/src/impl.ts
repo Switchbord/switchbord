@@ -47,6 +47,7 @@ import {
 	exportContactDataFromSupabase,
 	updateContactInSupabase,
 	failOutboxJobInSupabase,
+	rateLimitOutboxJobInSupabase,
 	getCampaignByIdFromSupabase,
 	getConsentStateInSupabase,
 	getConversationByIdFromSupabase,
@@ -557,6 +558,21 @@ export const failOutboxJob = async (
 		jobId,
 		errorMessage,
 		scheduledAt,
+	);
+};
+
+/**
+ * BORD-291: Mark a job as rate_limited and set retry_after timestamp.
+ * Called when Meta returns error 131056 (per-phone, +1min) or 131042 (+5min).
+ */
+export const rateLimitOutboxJob = async (
+	jobId: string,
+	retryAfterIso: string,
+): Promise<OutboxJob | null> => {
+	return rateLimitOutboxJobInSupabase(
+		createAdminClient(),
+		jobId,
+		retryAfterIso,
 	);
 };
 
