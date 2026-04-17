@@ -1,1 +1,15 @@
 @import "@repo/design-system/styles/globals.css";
+
+.bg-mesh-emerald {
+	background-image:
+		radial-gradient(
+			circle 600px at 25% 15%,
+			oklch(0.92 0.08 160 / 0.45),
+			transparent 70%
+		),
+		radial-gradient(
+			circle 500px at 85% 60%,
+			oklch(0.95 0.04 175 / 0.35),
+			transparent 70%
+		);
+}

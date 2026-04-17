@@ -1,7 +1,9 @@
 import { auth } from "@repo/auth/server";
 import {
+	createAdminClient,
 	getRuntimeStatus,
 	getWorkspaceContext,
+	resolveCallerWorkspace,
 	resolveOperatorWorkspaceAccess,
 } from "@repo/database";
 import { Badge } from "@repo/design-system/components/ui/badge";
@@ -25,8 +27,8 @@ import { redirect } from "next/navigation";
 import type { ReactNode } from "react";
 import { CommandPalette } from "./command-palette";
 import { CommandPaletteProvider } from "./command-palette-provider";
-import { CommandPaletteHint } from "./command-palette-hint";
 import { MargaretProvider } from "./margaret-provider";
+import { OnboardingRecoveryAlert } from "./onboarding-recovery-alert";
 
 const formatEnvironmentLabel = (environment: RuntimeStatus["environment"]) => {
 	switch (environment) {
@@ -38,9 +40,6 @@ const formatEnvironmentLabel = (environment: RuntimeStatus["environment"]) => {
 			return "Local";
 	}
 };
-
-const formatWebhookModeLabel = (_mode: RuntimeStatus["webhookMode"]) =>
-	"Durable runtime";
 
 const formatBuildLabel = (buildVersion: string) =>
 	buildVersion.length > 12 ? buildVersion.slice(0, 12) : buildVersion;
@@ -100,6 +99,51 @@ export const AppShell = async ({
 		resolvedRuntimeStatus.environment,
 	);
 
+	// Determine onboarding completion so the sidebar can surface a
+	// "Getting started" shortcut only while the operator has not yet
+	// finished the welcome wizard.
+	let onboardingComplete = true;
+	if (authState.userId) {
+		try {
+			const workspace = await resolveCallerWorkspace(authState.userId);
+			if (workspace) {
+				const admin = createAdminClient();
+				const result = await (
+					admin as unknown as {
+						from: (t: string) => {
+							select: (cols: string) => {
+								eq: (
+									c: string,
+									v: string,
+								) => {
+									eq: (
+										c: string,
+										v: string,
+									) => {
+										eq: (
+											c: string,
+											v: string,
+										) => Promise<{ data: { step_name: string }[] | null }>;
+									};
+								};
+							};
+						};
+					}
+				)
+					.from("onboarding_events")
+					.select("step_name")
+					.eq("workspace_id", workspace.id)
+					.eq("user_id", authState.userId)
+					.eq("step_name", "welcome_completed");
+				onboardingComplete = (result.data ?? []).length > 0;
+			}
+		} catch {
+			// If the query fails (e.g. migration not applied in a given env),
+			// default to "complete" so we don't nag operators.
+			onboardingComplete = true;
+		}
+	}
+
 	// Build breadcrumb items — either from explicit prop or fallback to title
 	const crumbItems: BreadcrumbCrumb[] = breadcrumbs ?? [{ label: title }];
 
@@ -110,6 +154,7 @@ export const AppShell = async ({
 					environmentLabel={environmentLabel}
 					workspaceName={resolvedWorkspaceContext.name}
 					workspaceSlug={resolvedWorkspaceContext.slug}
+					onboardingComplete={onboardingComplete}
 				>
 					<SidebarInset className="min-h-screen">
 						<header className="sticky top-0 z-20 flex h-14 items-center gap-3 border-b bg-background/90 px-4 backdrop-blur">
@@ -138,17 +183,14 @@ export const AppShell = async ({
 										))}
 									</BreadcrumbList>
 								</Breadcrumb>
-								<Badge className="hidden md:inline-flex" variant="outline">
+								<Badge
+									className="hidden md:inline-flex"
+									variant="outline"
+									title={`Build ${formatBuildLabel(resolvedRuntimeStatus.buildVersion)}`}
+								>
 									{environmentLabel}
 								</Badge>
-								<Badge className="hidden lg:inline-flex" variant="secondary">
-									{formatWebhookModeLabel(resolvedRuntimeStatus.webhookMode)}
-								</Badge>
-								<Badge className="hidden xl:inline-flex" variant="outline">
-									Build {formatBuildLabel(resolvedRuntimeStatus.buildVersion)}
-								</Badge>
 							</div>
-							<CommandPaletteHint />
 							{actions ? (
 								<div className="flex items-center gap-2">{actions}</div>
 							) : null}
@@ -158,9 +200,12 @@ export const AppShell = async ({
 								{children}
 							</div>
 						) : (
-							<div className="mx-auto flex w-full max-w-[1600px] flex-col gap-6 px-6 py-6">
-								{children}
-							</div>
+							<>
+								<OnboardingRecoveryAlert />
+								<div className="mx-auto flex w-full max-w-[1600px] flex-col gap-6 px-6 py-6">
+									{children}
+								</div>
+							</>
 						)}
 					</SidebarInset>
 					<CommandPalette />

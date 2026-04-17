@@ -1,5 +1,11 @@
 "use client";
 
+// NOTE: AI draft banner (PendingDraft) in this component requires PR #307
+// (feat/bord-192-agent-inbound) to be merged for the
+// /api/conversations/[conversationId]/drafts, .../accept, .../reject
+// routes to exist. Until merged the component fails gracefully (404 → no
+// banner rendered) and realtime subscription simply stays empty.
+
 import { createBrowserSupabaseClient } from "@repo/auth/client";
 import { Button } from "@repo/design-system/components/ui/button";
 import { ScrollArea } from "@repo/design-system/components/ui/scroll-area";
@@ -32,11 +38,25 @@ import {
 	PencilIcon,
 	SendIcon,
 	ShieldCheckIcon,
+	SparklesIcon,
 	XIcon,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useInboxStore } from "@/stores";
 import { SidebarConversationContext } from "./margaret-provider";
+
+// ── AI draft types (from message_drafts table) ─────────────────────────────
+
+interface PendingDraft {
+	readonly id: string;
+	readonly conversation_id: string;
+	readonly source: string;
+	readonly agent_id?: string | null;
+	readonly content: string;
+	readonly proposed_at: string;
+	readonly status: "pending" | "accepted" | "rejected";
+	readonly metadata?: Record<string, unknown> | null;
+}
 
 const formatCurrency = (value: number) =>
 	new Intl.NumberFormat("en-US", {
@@ -112,6 +132,11 @@ export const InboxWorkspace = ({
 	const [isRefreshingConversation, setIsRefreshingConversation] =
 		useState(false);
 	const [unreadOnly, setUnreadOnly] = useState(false);
+	const [pendingDrafts, setPendingDrafts] = useState<readonly PendingDraft[]>(
+		[],
+	);
+	const [draftsEndpointMissing, setDraftsEndpointMissing] = useState(false);
+	const [draftActionError, setDraftActionError] = useState<string | null>(null);
 	const isMountedRef = useRef(true);
 	const refreshDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 	const pendingConversationRefreshIdsRef = useRef<Set<string>>(new Set());
@@ -198,6 +223,29 @@ export const InboxWorkspace = ({
 			isMountedRef.current = false;
 		};
 	}, []);
+
+	// Reflect unread count in the browser tab title so operators who run
+	// Switchbord in a pinned tab can spot new inbound messages without
+	// switching windows. Resets to a plain label on unmount so other pages
+	// aren't left with a stale "(N) Inbox" prefix.
+	const unreadTotal = useMemo(
+		() =>
+			localConversations.reduce(
+				(sum, conversation) => sum + (conversation.unreadCount ?? 0),
+				0,
+			),
+		[localConversations],
+	);
+	useEffect(() => {
+		const prev = document.title;
+		document.title =
+			unreadTotal > 0
+				? `(${unreadTotal}) Inbox · Switchbord`
+				: "Inbox · Switchbord";
+		return () => {
+			document.title = prev.startsWith("(") ? "Switchbord" : prev;
+		};
+	}, [unreadTotal]);
 
 	// Keep local state aligned with server-rendered data from route transitions.
 	useEffect(() => {
@@ -483,6 +531,190 @@ export const InboxWorkspace = ({
 		[storeDraft],
 	);
 
+	// ── AI drafts (message_drafts table via PR #307 routes) ────────────────
+
+	const fetchPendingDrafts = useCallback(
+		async (conversationId: string) => {
+			if (!conversationId || draftsEndpointMissing) return;
+			try {
+				const response = await fetch(
+					`/api/conversations/${conversationId}/drafts`,
+					{ cache: "no-store" },
+				);
+				if (response.status === 404) {
+					// Route missing on this branch base — silently stop trying.
+					if (isMountedRef.current) {
+						setDraftsEndpointMissing(true);
+						setPendingDrafts([]);
+					}
+					return;
+				}
+				if (!response.ok) {
+					if (isMountedRef.current) setPendingDrafts([]);
+					return;
+				}
+				const payload = (await response.json()) as {
+					drafts?: readonly PendingDraft[];
+				};
+				if (!isMountedRef.current) return;
+				const pending = (payload.drafts ?? []).filter(
+					(draft) =>
+						draft.status === "pending" &&
+						draft.conversation_id === conversationId,
+				);
+				setPendingDrafts(pending);
+			} catch {
+				// Ignore network errors; realtime will re-trigger.
+			}
+		},
+		[draftsEndpointMissing],
+	);
+
+	// Fetch drafts on conversation selection.
+	useEffect(() => {
+		if (!selectedConversation?.id) {
+			setPendingDrafts([]);
+			return;
+		}
+		void fetchPendingDrafts(selectedConversation.id);
+	}, [fetchPendingDrafts, selectedConversation?.id]);
+
+	// Realtime subscribe to message_drafts for the selected conversation.
+	useEffect(() => {
+		const conversationId = selectedConversation?.id;
+		if (!conversationId || draftsEndpointMissing) {
+			return;
+		}
+
+		const supabase = createBrowserSupabaseClient();
+		const channel = supabase
+			.channel(`message-drafts:${conversationId}`)
+			.on(
+				"postgres_changes",
+				{
+					event: "*",
+					schema: "public",
+					table: "message_drafts",
+					filter: `conversation_id=eq.${conversationId}`,
+				},
+				() => {
+					void fetchPendingDrafts(conversationId);
+				},
+			)
+			.subscribe();
+
+		return () => {
+			void supabase.removeChannel(channel);
+		};
+	}, [fetchPendingDrafts, selectedConversation?.id, draftsEndpointMissing]);
+
+	const acceptPendingDraft = useCallback(
+		async (draft: PendingDraft) => {
+			const cid = selectedConversationIdRef.current;
+			if (!cid) return;
+			setDraftActionError(null);
+			// Optimistically remove from banner + push optimistic message.
+			setPendingDrafts((current) => current.filter((d) => d.id !== draft.id));
+			const optimisticMessage: Message = {
+				id: `local-draft-${draft.id}`,
+				direction: "outbound",
+				deliveryStatus: "queued",
+				sendMode: "freeform",
+				authorLabel: "AI",
+				body: draft.content,
+				createdAt: new Date().toISOString(),
+			};
+			setLocalConversations((current) =>
+				current.map((conversation) =>
+					conversation.id !== cid
+						? conversation
+						: {
+								...conversation,
+								lastMessageAt: optimisticMessage.createdAt,
+								messages: [...conversation.messages, optimisticMessage],
+							},
+				),
+			);
+			try {
+				const response = await fetch(
+					`/api/conversations/${cid}/drafts/${draft.id}/accept`,
+					{ method: "POST" },
+				);
+				if (!response.ok) {
+					throw new Error(`accept_failed_${response.status}`);
+				}
+				await fetchPendingDrafts(cid);
+				await refreshConversations([cid]);
+			} catch (error) {
+				// Rollback optimistic changes.
+				setLocalConversations((current) =>
+					current.map((conversation) =>
+						conversation.id !== cid
+							? conversation
+							: {
+									...conversation,
+									messages: conversation.messages.filter(
+										(m) => m.id !== optimisticMessage.id,
+									),
+								},
+					),
+				);
+				setPendingDrafts((current) =>
+					current.some((d) => d.id === draft.id)
+						? current
+						: [...current, draft],
+				);
+				setDraftActionError(
+					error instanceof Error
+						? `Unable to accept draft (${error.message}).`
+						: "Unable to accept draft.",
+				);
+			}
+		},
+		[fetchPendingDrafts, refreshConversations],
+	);
+
+	const rejectPendingDraft = useCallback(
+		async (draft: PendingDraft) => {
+			const cid = selectedConversationIdRef.current;
+			if (!cid) return;
+			setDraftActionError(null);
+			setPendingDrafts((current) => current.filter((d) => d.id !== draft.id));
+			try {
+				const response = await fetch(
+					`/api/conversations/${cid}/drafts/${draft.id}/reject`,
+					{ method: "POST" },
+				);
+				if (!response.ok) {
+					throw new Error(`reject_failed_${response.status}`);
+				}
+				await fetchPendingDrafts(cid);
+			} catch (error) {
+				setPendingDrafts((current) =>
+					current.some((d) => d.id === draft.id)
+						? current
+						: [...current, draft],
+				);
+				setDraftActionError(
+					error instanceof Error
+						? `Unable to reject draft (${error.message}).`
+						: "Unable to reject draft.",
+				);
+			}
+		},
+		[fetchPendingDrafts],
+	);
+
+	const editPendingDraft = useCallback(
+		(draft: PendingDraft) => {
+			const cid = selectedConversationIdRef.current;
+			if (!cid) return;
+			storeDraft(cid, draft.content);
+			// Leave the draft in "pending" state in the DB until operator sends or rejects.
+		},
+		[storeDraft],
+	);
+
 	// Stats bar rendered above the sidebar layout
 	const statsBar = (
 		<div className="flex items-center gap-6 border-b border-border bg-background py-3 px-6 text-sm text-muted-foreground w-full shrink-0">
@@ -647,6 +879,62 @@ export const InboxWorkspace = ({
 										</div>
 									</ScrollArea>
 								</div>
+								{pendingDrafts.length > 0 ? (
+									<div className="flex-none px-4 pb-0 pt-3 space-y-2">
+										{pendingDrafts.map((draft) => (
+											<div
+												key={draft.id}
+												className="rounded-lg border border-l-4 border-emerald-400/60 bg-emerald-50/60 dark:bg-emerald-950/20 dark:border-emerald-700 p-3 space-y-2"
+											>
+												<div className="flex items-center gap-2 text-xs font-medium text-emerald-800 dark:text-emerald-300">
+													<SparklesIcon className="size-3.5" />
+													<span>✨ AI draft</span>
+													<span className="font-normal text-emerald-700/70 dark:text-emerald-400/70">
+														proposed{" "}
+														{new Date(draft.proposed_at).toLocaleString()}
+													</span>
+												</div>
+												<div className="whitespace-pre-wrap text-sm leading-6 text-foreground">
+													{draft.content}
+												</div>
+												{draftActionError ? (
+													<div className="text-xs text-destructive">
+														{draftActionError}
+													</div>
+												) : null}
+												<div className="flex flex-wrap items-center gap-2 pt-1">
+													<Button
+														size="sm"
+														variant="default"
+														className="gap-1"
+														onClick={() => void acceptPendingDraft(draft)}
+													>
+														<CheckIcon className="size-3" />
+														Accept & send
+													</Button>
+													<Button
+														size="sm"
+														variant="outline"
+														className="gap-1"
+														onClick={() => editPendingDraft(draft)}
+													>
+														<PencilIcon className="size-3" />
+														Edit
+													</Button>
+													<Button
+														size="sm"
+														variant="ghost"
+														className="gap-1 text-muted-foreground"
+														onClick={() => void rejectPendingDraft(draft)}
+													>
+														<XIcon className="size-3" />
+														Reject
+													</Button>
+												</div>
+											</div>
+										))}
+									</div>
+								) : null}
 								<Separator />
 								<div className="flex-none space-y-4 p-4 bg-muted/10">
 									{(selectedConversation.draftError ?? sendError) ? (

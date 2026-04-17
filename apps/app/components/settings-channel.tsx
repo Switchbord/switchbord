@@ -1,6 +1,19 @@
 "use client";
 
+// NOTE: Auto-reply controls in this file require backend from PR #307
+// (feat/bord-192-agent-inbound) — channel-field route accepts
+// `autoReplyMode` + `autoReplyAgentId`. Until that PR is merged to main,
+// saves fall back gracefully (HTTP 400 surfaces as a user-friendly error).
+
 import { Badge } from "@repo/design-system/components/ui/badge";
+import { Button } from "@repo/design-system/components/ui/button";
+import {
+	Select,
+	SelectContent,
+	SelectItem,
+	SelectTrigger,
+	SelectValue,
+} from "@repo/design-system/components/ui/select";
 import type {
 	CredentialValidationDetails,
 	SettingsOverview,
@@ -10,14 +23,46 @@ import {
 	CheckCircle2Icon,
 	ChevronRightIcon,
 	CircleIcon,
+	InfoIcon,
 	Loader2Icon,
 	RefreshCwIcon,
 	TriangleAlertIcon,
 } from "lucide-react";
-import { useCallback, useState, useTransition } from "react";
+import { useCallback, useEffect, useState, useTransition } from "react";
 import { ConfigField } from "./config-field";
 import { ConfigToggle } from "./config-toggle";
 import { useSettingsOverview } from "./settings-context";
+
+// ── Auto-reply types ────────────────────────────────────────────────────────
+
+type AutoReplyMode = "off" | "draft" | "auto_send";
+
+interface AiAgentSummary {
+	readonly id: string;
+	readonly name: string;
+}
+
+const AUTO_REPLY_MODE_LABELS: Record<
+	AutoReplyMode,
+	{ readonly label: string; readonly subtitle: string }
+> = {
+	off: {
+		label: "Off",
+		subtitle: "Inbound messages do not trigger any AI reply.",
+	},
+	draft: {
+		label: "Draft only",
+		subtitle:
+			"Generate a reply and surface it as a draft in the inbox for an operator to review.",
+	},
+	auto_send: {
+		label: "Auto-send",
+		subtitle:
+			"Generate and immediately send replies without operator review (use with care).",
+	},
+};
+
+const NO_AGENT_VALUE = "__none__";
 
 // ── Placeholder detection ──────────────────────────────────────────────────
 
@@ -79,7 +124,7 @@ const SECRET_DEFINITIONS: ReadonlyArray<{
 	},
 	{
 		id: "meta-verify-token",
-		label: "Meta Verify Token",
+		label: "Meta verify token",
 		description:
 			"Your custom verify token for webhook URL validation. Set this in Meta App Dashboard \u2192 Webhooks.",
 		placeholder: "Create or paste verify token",
@@ -139,7 +184,7 @@ const metaErrorHint = (errorCode: string): string => {
 		return "Your System User must be assigned to this WhatsApp Business Account in Meta Business Suite";
 	}
 	if (errorCode === "meta_graph_100") {
-		return "The Phone Number ID may be incorrect — verify it in Meta Business Suite";
+		return "The WhatsApp phone ID may be incorrect — verify it in Meta Business Manager";
 	}
 	if (errorCode === "meta_graph_10" || errorCode === "meta_graph_4") {
 		return "Permission error — check your System User has the right permissions";
@@ -214,7 +259,7 @@ const ValidationDetailPanel = ({
 							{details?.phone_number_id && (
 								<div className="flex gap-2">
 									<span className="text-muted-foreground">
-										Phone Number ID:
+										WhatsApp phone ID:
 									</span>
 									<code className="font-mono">{details.phone_number_id}</code>
 								</div>
@@ -442,8 +487,8 @@ export const SettingsChannelSection = () => {
 
 				<ConfigField
 					id="channel-phone-number-id"
-					label="Phone Number ID"
-					description="15-digit numeric ID from Meta Business Suite \u2192 WhatsApp Accounts \u2192 Phone Numbers."
+					label="WhatsApp phone ID"
+					description="The unique ID Meta assigns to this WhatsApp number. Find it in Meta Business Manager → WhatsApp Accounts → Phone Numbers."
 					value={phoneNumberIdIsReal ? channel.phoneNumberId : ""}
 					maskedValue={
 						phoneNumberIdIsReal ? maskId(channel.phoneNumberId) : undefined
@@ -456,8 +501,8 @@ export const SettingsChannelSection = () => {
 
 				<ConfigField
 					id="channel-waba-id"
-					label="WABA ID"
-					description="WhatsApp Business Account ID from Meta Business Suite \u2192 Accounts \u2192 WhatsApp Accounts."
+					label="WhatsApp Business Account ID"
+					description="WhatsApp Business Account ID from Meta Business Manager → Accounts → WhatsApp Accounts."
 					value={wabaIdIsReal ? channel.wabaId : ""}
 					maskedValue={wabaIdIsReal ? maskId(channel.wabaId) : undefined}
 					isSecret={wabaIdIsReal}
@@ -489,6 +534,9 @@ export const SettingsChannelSection = () => {
 					}}
 				/>
 			</section>
+
+			{/* ── Auto-reply section ──────────────────────────────────────────── */}
+			<AutoReplySection saveChannelField={saveChannelField} />
 
 			{/* ── Provider credentials section ──────────────────────────────────── */}
 			<section className="rounded-lg border p-6 space-y-6">
@@ -583,7 +631,7 @@ export const SettingsChannelSection = () => {
 						<span>
 							{phoneNumberIdIsReal && wabaIdIsReal
 								? "Connected to Meta Graph API"
-								: "Not connected \u2014 configure Phone Number ID and WABA ID"}
+								: "Not connected \u2014 configure WhatsApp phone ID and WhatsApp Business Account ID"}
 						</span>
 						{phoneNumberIdIsReal && wabaIdIsReal && (
 							<Badge variant="secondary" className="ml-1">
@@ -752,5 +800,248 @@ export const SettingsChannelSection = () => {
 				</div>
 			</section>
 		</div>
+	);
+};
+
+// ── Auto-reply section component ──────────────────────────────────────────
+
+const AutoReplySection = ({
+	saveChannelField,
+}: {
+	readonly saveChannelField: (
+		field: string,
+		value: string | boolean,
+	) => Promise<SettingsOverview>;
+}) => {
+	const { overview } = useSettingsOverview();
+
+	// Pull current values from overview.channel if present; the fields may not
+	// be exposed on the domain type yet (PR #307 adds them at the DB layer but
+	// the SettingsOverview domain model is not updated in this branch), so we
+	// read them loosely.
+	const channelLoose = overview.channel as unknown as {
+		readonly autoReplyMode?: AutoReplyMode;
+		readonly autoReplyAgentId?: string | null;
+	};
+
+	const [mode, setMode] = useState<AutoReplyMode>(
+		channelLoose.autoReplyMode ?? "off",
+	);
+	const [agentId, setAgentId] = useState<string>(
+		channelLoose.autoReplyAgentId ?? NO_AGENT_VALUE,
+	);
+	const [agents, setAgents] = useState<readonly AiAgentSummary[]>([]);
+	const [agentsLoaded, setAgentsLoaded] = useState(false);
+	const [agentsEndpointMissing, setAgentsEndpointMissing] = useState(false);
+	const [saveState, setSaveState] = useState<{
+		kind: "idle" | "saving" | "saved" | "error";
+		message?: string;
+	}>({ kind: "idle" });
+
+	// Load agents (graceful 404 handling — endpoint may not exist yet)
+	useEffect(() => {
+		let cancelled = false;
+		const run = async () => {
+			try {
+				const response = await fetch("/api/ai-agents", { cache: "no-store" });
+				if (response.status === 404) {
+					if (!cancelled) {
+						setAgentsEndpointMissing(true);
+						setAgentsLoaded(true);
+					}
+					return;
+				}
+				if (!response.ok) {
+					if (!cancelled) setAgentsLoaded(true);
+					return;
+				}
+				const payload = (await response.json()) as {
+					agents?: readonly AiAgentSummary[];
+				};
+				if (!cancelled) {
+					setAgents(payload.agents ?? []);
+					setAgentsLoaded(true);
+				}
+			} catch {
+				if (!cancelled) {
+					setAgentsEndpointMissing(true);
+					setAgentsLoaded(true);
+				}
+			}
+		};
+		void run();
+		return () => {
+			cancelled = true;
+		};
+	}, []);
+
+	const handleSave = useCallback(async () => {
+		setSaveState({ kind: "saving", message: "Saving\u2026" });
+		try {
+			await saveChannelField("autoReplyMode", mode);
+			await saveChannelField(
+				"autoReplyAgentId",
+				agentId === NO_AGENT_VALUE ? "" : agentId,
+			);
+			setSaveState({
+				kind: "saved",
+				message: "Auto-reply settings saved.",
+			});
+		} catch (error) {
+			const errorCode = error instanceof Error ? error.message : "save_failed";
+			setSaveState({
+				kind: "error",
+				message:
+					errorCode === "field_update_failed" || errorCode.includes("invalid")
+						? "Auto-reply backend not available yet — requires PR #307."
+						: `Unable to save (${errorCode}).`,
+			});
+		}
+	}, [agentId, mode, saveChannelField]);
+
+	const showNoAgentBanner =
+		mode !== "off" && agentId === NO_AGENT_VALUE && !agentsEndpointMissing;
+
+	const noAgentsAvailable = agentsLoaded && agents.length === 0;
+
+	return (
+		<section className="rounded-lg border p-6 space-y-6">
+			<div className="space-y-1">
+				<h2 className="text-xl font-semibold tracking-tight">Auto-reply</h2>
+				<p className="text-sm text-muted-foreground">
+					Let an AI agent answer inbound WhatsApp messages automatically, or
+					stage replies as drafts for an operator to review.
+				</p>
+			</div>
+
+			{/* Mode selector */}
+			<div className="space-y-2">
+				<label
+					htmlFor="auto-reply-mode"
+					className="text-sm font-medium leading-none"
+				>
+					Reply mode
+				</label>
+				<Select value={mode} onValueChange={(v) => setMode(v as AutoReplyMode)}>
+					<SelectTrigger id="auto-reply-mode" className="w-full md:w-80">
+						<SelectValue />
+					</SelectTrigger>
+					<SelectContent>
+						{(Object.keys(AUTO_REPLY_MODE_LABELS) as AutoReplyMode[]).map(
+							(key) => (
+								<SelectItem key={key} value={key}>
+									<div className="flex flex-col items-start">
+										<span className="font-medium">
+											{AUTO_REPLY_MODE_LABELS[key].label}
+										</span>
+										<span className="text-xs text-muted-foreground">
+											{AUTO_REPLY_MODE_LABELS[key].subtitle}
+										</span>
+									</div>
+								</SelectItem>
+							),
+						)}
+					</SelectContent>
+				</Select>
+				<p className="text-xs text-muted-foreground">
+					{AUTO_REPLY_MODE_LABELS[mode].subtitle}
+				</p>
+			</div>
+
+			{/* Agent selector */}
+			<div className="space-y-2">
+				<label
+					htmlFor="auto-reply-agent"
+					className="text-sm font-medium leading-none"
+				>
+					Agent
+				</label>
+				{agentsEndpointMissing || noAgentsAvailable ? (
+					<div className="space-y-1.5">
+						<Select disabled value={NO_AGENT_VALUE}>
+							<SelectTrigger id="auto-reply-agent" className="w-full md:w-80">
+								<SelectValue placeholder="No agents yet" />
+							</SelectTrigger>
+							<SelectContent>
+								<SelectItem value={NO_AGENT_VALUE}>No agents yet</SelectItem>
+							</SelectContent>
+						</Select>
+						<p className="text-xs text-muted-foreground">
+							You have no AI agents configured.{" "}
+							<a
+								href="/settings/ai-providers"
+								className="underline text-foreground hover:text-primary"
+							>
+								Configure an AI provider
+							</a>{" "}
+							to enable auto-reply.
+						</p>
+					</div>
+				) : (
+					<Select value={agentId} onValueChange={setAgentId}>
+						<SelectTrigger id="auto-reply-agent" className="w-full md:w-80">
+							<SelectValue placeholder="Select an agent" />
+						</SelectTrigger>
+						<SelectContent>
+							<SelectItem value={NO_AGENT_VALUE}>No agent</SelectItem>
+							{agents.map((agent) => (
+								<SelectItem key={agent.id} value={agent.id}>
+									{agent.name}
+								</SelectItem>
+							))}
+						</SelectContent>
+					</Select>
+				)}
+			</div>
+
+			{/* No-agent warning banner */}
+			{showNoAgentBanner ? (
+				<div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200">
+					<div className="flex items-start gap-2">
+						<InfoIcon className="size-4 shrink-0 mt-0.5" />
+						<div>
+							<p className="font-medium">No agent selected</p>
+							<p className="text-xs mt-0.5">
+								Auto-reply mode is set to{" "}
+								<strong>{AUTO_REPLY_MODE_LABELS[mode].label}</strong> but no
+								agent is assigned. Select an agent or set mode to Off.
+							</p>
+						</div>
+					</div>
+				</div>
+			) : null}
+
+			{/* Save button + status */}
+			<div className="flex items-center gap-3">
+				<Button
+					type="button"
+					onClick={() => void handleSave()}
+					disabled={saveState.kind === "saving"}
+					size="sm"
+				>
+					{saveState.kind === "saving" ? (
+						<>
+							<Loader2Icon className="size-3.5 animate-spin" />
+							Saving…
+						</>
+					) : (
+						"Save auto-reply settings"
+					)}
+				</Button>
+				{saveState.message ? (
+					<span
+						className={`text-xs ${
+							saveState.kind === "error"
+								? "text-destructive"
+								: saveState.kind === "saved"
+									? "text-emerald-600"
+									: "text-muted-foreground"
+						}`}
+					>
+						{saveState.message}
+					</span>
+				) : null}
+			</div>
+		</section>
 	);
 };
