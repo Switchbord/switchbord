@@ -479,6 +479,13 @@ export const WelcomeWizard = ({
 		};
 	}, [step, providerMessageId, demoMode, deliveryStatus]);
 
+	const goToStep = (target: number) => {
+		// Only allow navigating to completed steps or the current step
+		if (target >= 1 && target < step) {
+			setStep(target);
+		}
+	};
+
 	const stepStatus = (index: number): StepStatus => {
 		if (step > index) return "done";
 		if (step === index) return "active";
@@ -519,10 +526,18 @@ export const WelcomeWizard = ({
 				<CardContent className="flex flex-col gap-3">
 					{STEP_LABELS.map((label, i) => {
 						const status = stepStatus(i + 1);
+						const canNavigate = i + 1 < step;
 						return (
-							<div
+							<button
 								key={label}
-								className="flex items-center gap-2 text-sm"
+								type="button"
+								onClick={() => canNavigate && goToStep(i + 1)}
+								disabled={!canNavigate}
+								className={`flex items-center gap-2 text-sm ${
+									canNavigate
+										? "cursor-pointer hover:text-primary transition-colors"
+										: "cursor-default"
+								}`}
 								data-step={i + 1}
 								data-status={status}
 							>
@@ -546,7 +561,7 @@ export const WelcomeWizard = ({
 								>
 									{i + 1}. {label}
 								</span>
-							</div>
+							</button>
 						);
 					})}
 				</CardContent>
@@ -643,6 +658,9 @@ export const WelcomeWizard = ({
 							))}
 						</div>
 						<div className="flex gap-2">
+							<Button variant="outline" onClick={() => setStep(1)}>
+								Back
+							</Button>
 							<Button
 								onClick={savePhone}
 								disabled={!selectedPhoneId || phoneSaving}
@@ -726,6 +744,9 @@ export const WelcomeWizard = ({
 							</p>
 						)}
 						<div className="flex gap-2">
+							<Button variant="outline" onClick={() => setStep(2)}>
+								Back
+							</Button>
 							<Button
 								onClick={runValidation}
 								disabled={verifyBusy || !verifyToken}
@@ -767,6 +788,9 @@ export const WelcomeWizard = ({
 							onChange={(e) => setRecipient(e.target.value)}
 						/>
 						<div className="flex gap-2">
+							<Button variant="outline" onClick={() => setStep(3)}>
+								Back
+							</Button>
 							<Button
 								onClick={() => {
 									void recordEvent("recipient_selected");
@@ -796,6 +820,9 @@ export const WelcomeWizard = ({
 							</p>
 						)}
 						<div className="flex gap-2">
+							<Button variant="outline" onClick={() => setStep(4)}>
+								Back
+							</Button>
 							<Button
 								onClick={sendTestMessage}
 								disabled={deliveryStatus === "sending"}
@@ -872,9 +899,14 @@ export const WelcomeWizard = ({
 						<div className="flex gap-2">
 							{(deliveryStatus === "delivered" ||
 								deliveryStatus === "read") && (
-								<Button asChild>
-									<Link href="/inbox">Open inbox</Link>
-								</Button>
+								<>
+									<Button asChild>
+										<Link href="/inbox">Open inbox</Link>
+									</Button>
+									<Button variant="outline" onClick={() => setStep(5)}>
+										Resend
+									</Button>
+								</>
 							)}
 							{deliveryStatus === "failed" && (
 								<Button variant="outline" onClick={() => setStep(5)}>

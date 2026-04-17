@@ -40,7 +40,10 @@ const InboxPage = async () => {
 			listConversations(),
 			listTemplates(),
 			getRuntimeStatus(),
-			getSettingsOverview(),
+			// SECURITY (BORD-152): pass the resolved caller workspace id —
+			// never call getSettingsOverview with no argument. The adapter
+			// no longer has an env-based fallback.
+			getSettingsOverview(access.workspace.id),
 		]);
 
 	if (!settingsOverview.onboarding.complete) {
