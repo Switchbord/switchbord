@@ -2,4 +2,36 @@ export * from "./env";
 export * from "./journeys";
 export * from "./mock-data";
 export * from "./queue";
+// NB: `./types` exports the legacy lowercase DB-row `TemplateCategory`; the
+// WhatsApp builder re-exports a richer uppercase `TemplateCategory` alias.
+// To avoid name clashes we re-export the types from the whatsapp/ module
+// selectively below (everything except the collision).
 export * from "./types";
+export type {
+	BodyComponent,
+	ButtonCopyCode,
+	ButtonFlow,
+	ButtonOtp,
+	ButtonPhoneNumber,
+	ButtonQuickReply,
+	ButtonsComponent,
+	ButtonUrl,
+	ButtonVoiceCall,
+	FooterComponent,
+	HeaderLocationComponent,
+	HeaderMediaComponent,
+	HeaderTextComponent,
+	NamedParam,
+	ParameterFormat,
+	TemplateCategory as WaTemplateCategory,
+	TemplateStatus as WaTemplateStatus,
+	WaButton,
+	WaComponent,
+	WaTemplate,
+} from "./whatsapp/template";
+export {
+	analyzeVariables,
+	ensureAuthOtpButton,
+	parseWaTemplate,
+	waTemplateSchema,
+} from "./whatsapp/template-validator";

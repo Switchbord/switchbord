@@ -36,8 +36,11 @@ import {
 	CheckCheckIcon,
 	CopyIcon,
 	Globe2Icon,
+	PlusIcon,
 	ScanTextIcon,
 } from "lucide-react";
+import type { Route } from "next";
+import Link from "next/link";
 import { useDeferredValue, useMemo, useState } from "react";
 
 const formatDateTime = (value: string) => new Date(value).toLocaleString();
@@ -187,12 +190,20 @@ export const TemplatesWorkspace = ({
 									journeys.
 								</CardDescription>
 							</div>
-							<Input
-								className="w-full lg:max-w-sm"
-								onChange={(event) => setQuery(event.target.value)}
-								placeholder="Search names, locales, previews, or variables"
-								value={query}
-							/>
+							<div className="flex items-center gap-3">
+								<Input
+									className="w-full lg:max-w-sm"
+									onChange={(event) => setQuery(event.target.value)}
+									placeholder="Search names, locales, previews, or variables"
+									value={query}
+								/>
+								<Button asChild size="sm">
+									<Link href={"/templates/new" as Route}>
+										<PlusIcon data-icon="inline-start" />
+										New template
+									</Link>
+								</Button>
+							</div>
 						</div>
 						<Tabs
 							onValueChange={(value) =>
@@ -249,7 +260,12 @@ export const TemplatesWorkspace = ({
 										>
 											<TableCell>
 												<div className="flex flex-col gap-1">
-													<div className="font-medium">{template.name}</div>
+													<Link
+														className="font-medium hover:underline"
+														href={`/templates/${template.id}/edit` as Route}
+													>
+														{template.name}
+													</Link>
 													<div className="text-xs text-muted-foreground">
 														{template.preview}
 													</div>

@@ -1,0 +1,535 @@
+"use client";
+
+import { Button } from "@repo/design-system/components/ui/button";
+import { Input } from "@repo/design-system/components/ui/input";
+import { Label } from "@repo/design-system/components/ui/label";
+import {
+	ResizableHandle,
+	ResizablePanel,
+	ResizablePanelGroup,
+} from "@repo/design-system/components/ui/resizable";
+import {
+	Select,
+	SelectContent,
+	SelectItem,
+	SelectTrigger,
+	SelectValue,
+} from "@repo/design-system/components/ui/select";
+import { Separator } from "@repo/design-system/components/ui/separator";
+import type {
+	ParameterFormat,
+	WaComponent,
+	WaTemplateCategory,
+} from "@repo/domain";
+import { ensureAuthOtpButton } from "@repo/domain";
+import type { Route } from "next";
+import { useRouter } from "next/navigation";
+import { useCallback, useMemo, useState } from "react";
+import { toast } from "sonner";
+import { WhatsAppTemplatePreview } from "../whatsapp-template-preview";
+import { ComponentTree } from "./component-tree";
+import { BodyEditor } from "./editors/body-editor";
+import { ButtonsEditor } from "./editors/buttons-editor";
+import { FooterEditor } from "./editors/footer-editor";
+import { HeaderMediaEditor } from "./editors/header-media-editor";
+import { HeaderTextEditor } from "./editors/header-text-editor";
+import { VariablePanel } from "./editors/variable-panel";
+import { type BuilderTemplate, createEmptyTemplate } from "./template-mapper";
+
+export type ComponentKey = "HEADER" | "BODY" | "FOOTER" | "BUTTONS";
+
+const LANGUAGES: Array<{ value: string; label: string }> = [
+	{ value: "en_US", label: "English (US)" },
+	{ value: "en_GB", label: "English (UK)" },
+	{ value: "es_ES", label: "Spanish (ES)" },
+	{ value: "pt_BR", label: "Portuguese (BR)" },
+	{ value: "fr", label: "French" },
+	{ value: "de", label: "German" },
+	{ value: "it", label: "Italian" },
+	{ value: "nl", label: "Dutch" },
+	{ value: "pl", label: "Polish" },
+	{ value: "ar", label: "Arabic" },
+	{ value: "hi", label: "Hindi" },
+];
+
+interface Props {
+	mode: "create" | "edit";
+	workspaceId: string;
+	initialTemplate?: BuilderTemplate;
+}
+
+export function TemplateBuilderShell({ mode, initialTemplate }: Props) {
+	const router = useRouter();
+	const [template, setTemplate] = useState<BuilderTemplate>(
+		initialTemplate ?? createEmptyTemplate(),
+	);
+	const [selected, setSelected] = useState<ComponentKey>("BODY");
+	const [variableValues, setVariableValues] = useState<Record<string, string>>(
+		{},
+	);
+	const [saving, setSaving] = useState(false);
+	const [submitting, setSubmitting] = useState(false);
+
+	const update = useCallback((patch: Partial<BuilderTemplate>) => {
+		setTemplate((prev) => ({
+			...prev,
+			...patch,
+			updatedAt: new Date().toISOString(),
+		}));
+	}, []);
+
+	const updateComponent = useCallback(
+		(type: ComponentKey, next: WaComponent | null) => {
+			setTemplate((prev) => {
+				const others = prev.components.filter((c) => c.type !== type);
+				const nextComponents = next ? [...others, next] : others;
+				// Keep consistent top→bottom ordering for rendering.
+				const order: ComponentKey[] = ["HEADER", "BODY", "FOOTER", "BUTTONS"];
+				nextComponents.sort(
+					(a, b) =>
+						order.indexOf(a.type as ComponentKey) -
+						order.indexOf(b.type as ComponentKey),
+				);
+				return {
+					...prev,
+					components: nextComponents,
+					updatedAt: new Date().toISOString(),
+				};
+			});
+		},
+		[],
+	);
+
+	const addComponent = useCallback(
+		(type: ComponentKey) => {
+			if (template.components.some((c) => c.type === type)) {
+				setSelected(type);
+				return;
+			}
+			let nextComponent: WaComponent;
+			switch (type) {
+				case "HEADER":
+					nextComponent = { type: "HEADER", format: "TEXT", text: "" };
+					break;
+				case "BODY":
+					nextComponent = { type: "BODY", text: "" };
+					break;
+				case "FOOTER":
+					nextComponent = { type: "FOOTER", text: "" };
+					break;
+				case "BUTTONS":
+					nextComponent = { type: "BUTTONS", buttons: [] };
+					break;
+			}
+			updateComponent(type, nextComponent);
+			setSelected(type);
+		},
+		[template.components, updateComponent],
+	);
+
+	const removeComponent = useCallback(
+		(type: ComponentKey) => {
+			if (type === "BODY") return;
+			updateComponent(type, null);
+			if (selected === type) setSelected("BODY");
+		},
+		[selected, updateComponent],
+	);
+
+	const components = template.components;
+	const header = components.find((c) => c.type === "HEADER");
+	const body = components.find((c) => c.type === "BODY");
+	const footer = components.find((c) => c.type === "FOOTER");
+	const buttons = components.find((c) => c.type === "BUTTONS");
+
+	// Detect variables for the right-pane sample panel.
+	const variableTokens = useMemo(() => {
+		const set = new Set<string>();
+		for (const c of components) {
+			if ("text" in c && typeof c.text === "string") {
+				for (const m of c.text.matchAll(/\{\{(\d+)\}\}/g)) set.add(m[1]);
+			}
+		}
+		return [...set].sort();
+	}, [components]);
+
+	const persist = useCallback(
+		async (action: "draft" | "submit") => {
+			// Auto-inject OTP for AUTHENTICATION on save.
+			const normalizedComponents = ensureAuthOtpButton(
+				template.category,
+				template.components,
+			);
+			const payload = {
+				name: template.name,
+				language: template.language,
+				category: template.category,
+				parameterFormat: template.parameterFormat,
+				components: normalizedComponents,
+			};
+			const isEdit = mode === "edit";
+			const url =
+				isEdit && template.id
+					? `/api/templates/${template.id}`
+					: "/api/templates";
+			const method = isEdit && template.id ? "PUT" : "POST";
+			const res = await fetch(url, {
+				method,
+				headers: { "content-type": "application/json" },
+				body: JSON.stringify(payload),
+			});
+			const json = (await res.json().catch(() => ({}))) as {
+				template?: BuilderTemplate;
+				error?: string;
+				message?: string;
+			};
+			if (!res.ok) {
+				throw new Error(json.message ?? json.error ?? "save_failed");
+			}
+			if (json.template) {
+				setTemplate(json.template);
+			}
+			if (action === "submit" && json.template?.id) {
+				const sub = await fetch(`/api/templates/${json.template.id}/submit`, {
+					method: "POST",
+				});
+				const subJson = (await sub.json().catch(() => ({}))) as {
+					template?: BuilderTemplate;
+					error?: string;
+					message?: string;
+				};
+				if (!sub.ok) {
+					throw new Error(subJson.message ?? subJson.error ?? "submit_failed");
+				}
+				if (subJson.template) setTemplate(subJson.template);
+			}
+			return json.template;
+		},
+		[mode, template],
+	);
+
+	const onSaveDraft = async () => {
+		setSaving(true);
+		try {
+			const saved = await persist("draft");
+			toast.success("Draft saved");
+			if (mode === "create" && saved?.id) {
+				router.replace(`/templates/${saved.id}/edit` as Route);
+			}
+		} catch (err) {
+			toast.error(err instanceof Error ? err.message : "Failed to save draft");
+		} finally {
+			setSaving(false);
+		}
+	};
+
+	const onSubmit = async () => {
+		setSubmitting(true);
+		try {
+			await persist("submit");
+			toast.success("Submitted to WhatsApp for review");
+		} catch (err) {
+			toast.error(err instanceof Error ? err.message : "Submit failed");
+		} finally {
+			setSubmitting(false);
+		}
+	};
+
+	return (
+		<div className="flex flex-col h-full">
+			{/* Top toolbar */}
+			<div className="flex items-center gap-3 border-b px-4 py-2 bg-background">
+				<div className="flex items-center gap-2">
+					<Label className="text-xs text-muted-foreground" htmlFor="tpl-name">
+						Name
+					</Label>
+					<Input
+						className="h-8 w-56 font-mono text-sm"
+						id="tpl-name"
+						onChange={(e) =>
+							update({
+								name: e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, "_"),
+							})
+						}
+						placeholder="order_shipped"
+						value={template.name}
+					/>
+				</div>
+				<Separator orientation="vertical" className="h-6" />
+				<div className="flex items-center gap-2">
+					<Label className="text-xs text-muted-foreground">Language</Label>
+					<Select
+						onValueChange={(v) => update({ language: v })}
+						value={template.language}
+					>
+						<SelectTrigger className="h-8 w-36">
+							<SelectValue />
+						</SelectTrigger>
+						<SelectContent>
+							{LANGUAGES.map((l) => (
+								<SelectItem key={l.value} value={l.value}>
+									{l.label}
+								</SelectItem>
+							))}
+						</SelectContent>
+					</Select>
+				</div>
+				<div className="flex items-center gap-2">
+					<Label className="text-xs text-muted-foreground">Category</Label>
+					<Select
+						onValueChange={(v) => update({ category: v as WaTemplateCategory })}
+						value={template.category}
+					>
+						<SelectTrigger className="h-8 w-36">
+							<SelectValue />
+						</SelectTrigger>
+						<SelectContent>
+							<SelectItem value="MARKETING">Marketing</SelectItem>
+							<SelectItem value="UTILITY">Utility</SelectItem>
+							<SelectItem value="AUTHENTICATION">Authentication</SelectItem>
+						</SelectContent>
+					</Select>
+				</div>
+				<div className="flex items-center gap-2">
+					<Label className="text-xs text-muted-foreground">Params</Label>
+					<Select
+						onValueChange={(v) =>
+							update({ parameterFormat: v as ParameterFormat })
+						}
+						value={template.parameterFormat}
+					>
+						<SelectTrigger className="h-8 w-32">
+							<SelectValue />
+						</SelectTrigger>
+						<SelectContent>
+							<SelectItem value="POSITIONAL">Positional</SelectItem>
+							<SelectItem value="NAMED">Named</SelectItem>
+						</SelectContent>
+					</Select>
+				</div>
+
+				<div className="ml-auto flex items-center gap-2">
+					<Button
+						disabled={saving}
+						onClick={onSaveDraft}
+						size="sm"
+						variant="outline"
+					>
+						{saving ? "Saving…" : "Save as draft"}
+					</Button>
+					<Button
+						className="bg-emerald-600 hover:bg-emerald-700"
+						disabled={submitting}
+						onClick={onSubmit}
+						size="sm"
+					>
+						{submitting ? "Submitting…" : "Submit for review"}
+					</Button>
+				</div>
+			</div>
+
+			<div className="flex-1 min-h-0">
+				<ResizablePanelGroup orientation="horizontal">
+					{/* Left pane: structure tree + palette */}
+					<ResizablePanel defaultSize={22} minSize={16} maxSize={35}>
+						<div className="flex flex-col h-full border-r">
+							<div className="px-3 py-2 border-b bg-muted/30">
+								<p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+									Structure
+								</p>
+							</div>
+							<ComponentTree
+								components={components}
+								onAdd={addComponent}
+								onRemove={removeComponent}
+								onSelect={setSelected}
+								selected={selected}
+							/>
+						</div>
+					</ResizablePanel>
+					<ResizableHandle />
+
+					{/* Center pane: editor */}
+					<ResizablePanel defaultSize={48} minSize={30}>
+						<div className="flex flex-col h-full overflow-y-auto">
+							<div className="px-4 py-2 border-b bg-muted/30">
+								<p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+									Edit {selected}
+								</p>
+							</div>
+							<div className="flex-1 p-4 space-y-4">
+								{selected === "HEADER" &&
+									(!header || header.type !== "HEADER") && (
+										<EmptyEditor
+											message="No header component."
+											onAdd={() => addComponent("HEADER")}
+										/>
+									)}
+								{selected === "HEADER" &&
+									header?.type === "HEADER" &&
+									header.format === "TEXT" && (
+										<HeaderTextEditor
+											onChange={(c) => updateComponent("HEADER", c)}
+											value={header}
+										/>
+									)}
+								{selected === "HEADER" &&
+									header?.type === "HEADER" &&
+									header.format !== "TEXT" &&
+									header.format !== "LOCATION" && (
+										<HeaderMediaEditor
+											onChange={(c) => updateComponent("HEADER", c)}
+											value={header}
+										/>
+									)}
+								{selected === "HEADER" && header?.type === "HEADER" && (
+									<HeaderFormatSwitcher
+										current={header.format}
+										onChange={(fmt) => {
+											if (fmt === "TEXT") {
+												updateComponent("HEADER", {
+													type: "HEADER",
+													format: "TEXT",
+													text: "",
+												});
+											} else if (fmt === "LOCATION") {
+												updateComponent("HEADER", {
+													type: "HEADER",
+													format: "LOCATION",
+												});
+											} else {
+												updateComponent("HEADER", {
+													type: "HEADER",
+													format: fmt,
+													example: { header_handle: [""] },
+												});
+											}
+										}}
+									/>
+								)}
+
+								{selected === "BODY" && body?.type === "BODY" && (
+									<BodyEditor
+										onChange={(c) => updateComponent("BODY", c)}
+										parameterFormat={template.parameterFormat}
+										value={body}
+									/>
+								)}
+								{selected === "FOOTER" && footer?.type !== "FOOTER" && (
+									<EmptyEditor
+										message="No footer component."
+										onAdd={() => addComponent("FOOTER")}
+									/>
+								)}
+								{selected === "FOOTER" && footer?.type === "FOOTER" && (
+									<FooterEditor
+										onChange={(c) => updateComponent("FOOTER", c)}
+										value={footer}
+									/>
+								)}
+								{selected === "BUTTONS" && buttons?.type !== "BUTTONS" && (
+									<EmptyEditor
+										message="No buttons component."
+										onAdd={() => addComponent("BUTTONS")}
+									/>
+								)}
+								{selected === "BUTTONS" && buttons?.type === "BUTTONS" && (
+									<ButtonsEditor
+										category={template.category}
+										onChange={(c) => updateComponent("BUTTONS", c)}
+										value={buttons}
+									/>
+								)}
+							</div>
+						</div>
+					</ResizablePanel>
+					<ResizableHandle />
+
+					{/* Right pane: preview */}
+					<ResizablePanel defaultSize={30} minSize={24}>
+						<div className="flex flex-col h-full border-l">
+							<div className="px-4 py-2 border-b bg-muted/30">
+								<p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+									Preview
+								</p>
+							</div>
+							<div className="flex-1 overflow-auto p-4 bg-muted/10">
+								<WhatsAppTemplatePreview
+									components={
+										components as Array<{
+											type: "HEADER" | "BODY" | "FOOTER" | "BUTTONS";
+											format?:
+												| "TEXT"
+												| "IMAGE"
+												| "VIDEO"
+												| "DOCUMENT"
+												| "LOCATION";
+											text?: string;
+											buttons?: Array<{
+												type: string;
+												text: string;
+												url?: string;
+											}>;
+										}>
+									}
+									variableValues={variableValues}
+								/>
+							</div>
+							<VariablePanel
+								onChange={setVariableValues}
+								values={variableValues}
+								variableTokens={variableTokens}
+							/>
+						</div>
+					</ResizablePanel>
+				</ResizablePanelGroup>
+			</div>
+		</div>
+	);
+}
+
+function EmptyEditor({
+	message,
+	onAdd,
+}: {
+	message: string;
+	onAdd: () => void;
+}) {
+	return (
+		<div className="rounded-lg border border-dashed p-6 text-center space-y-3">
+			<p className="text-sm text-muted-foreground">{message}</p>
+			<Button onClick={onAdd} size="sm" variant="outline">
+				Add component
+			</Button>
+		</div>
+	);
+}
+
+function HeaderFormatSwitcher({
+	current,
+	onChange,
+}: {
+	current: "TEXT" | "IMAGE" | "VIDEO" | "DOCUMENT" | "LOCATION";
+	onChange: (fmt: "TEXT" | "IMAGE" | "VIDEO" | "DOCUMENT" | "LOCATION") => void;
+}) {
+	return (
+		<div className="flex items-center gap-2 pt-2 border-t">
+			<Label className="text-xs text-muted-foreground">Format</Label>
+			<Select
+				onValueChange={(v) => onChange(v as typeof current)}
+				value={current}
+			>
+				<SelectTrigger className="h-8 w-40">
+					<SelectValue />
+				</SelectTrigger>
+				<SelectContent>
+					<SelectItem value="TEXT">Text</SelectItem>
+					<SelectItem value="IMAGE">Image</SelectItem>
+					<SelectItem value="VIDEO">Video</SelectItem>
+					<SelectItem value="DOCUMENT">Document</SelectItem>
+					<SelectItem value="LOCATION">Location</SelectItem>
+				</SelectContent>
+			</Select>
+		</div>
+	);
+}
