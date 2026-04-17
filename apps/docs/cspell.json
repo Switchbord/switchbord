@@ -53,7 +53,13 @@
     "Nosecone",
     "OpenTelemetry",
     "Anthropic",
-    "OpenAI"
+    "OpenAI",
+    "BLOQUEAR",
+    "FERMA",
+    "PARAR",
+    "INICIO",
+    "INIZIO",
+    "COMEÇAR"
   ],
   "ignorePaths": [
     "node_modules",
