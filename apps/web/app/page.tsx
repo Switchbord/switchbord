@@ -21,6 +21,7 @@ import {
 	ZapIcon,
 } from "lucide-react";
 import Link from "next/link";
+import type { Route } from "next";
 import { LandingNav } from "@/components/landing-nav";
 import { StickyCta } from "@/components/sticky-cta";
 import { GitHubStarsBadge } from "@/components/github-stars";
@@ -724,7 +725,7 @@ const Page = async () => (
 					<ul className="space-y-2 text-sm">
 						<li>
 							<Link
-								href="/about"
+								href="https://github.com/GBVAI/switchbord"
 								className="text-muted-foreground transition-colors hover:text-foreground"
 							>
 								About
@@ -740,7 +741,7 @@ const Page = async () => (
 						</li>
 							<li>
 								<Link
-									href="/security"
+									href={"/security" as Route}
 									className="text-muted-foreground transition-colors hover:text-foreground"
 								>
 									Security
