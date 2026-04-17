@@ -8,11 +8,15 @@ permissions:
   contents: write
   pull-requests: write
 
+# Best-effort: opens a follow-up PR to track docs drift when a feature PR merges.
+# If org policy forbids GitHub Actions from opening PRs, the step no-ops.
+# The job is marked continue-on-error so merged-PR emails don't spam the owner.
 jobs:
   track-doc-followups:
     if: ${{ github.event.pull_request.merged == true && github.event.pull_request.base.ref == 'main' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    continue-on-error: true
 
     steps:
       - name: Check out repository
@@ -31,6 +35,8 @@ jobs:
             "${{ github.event.pull_request.html_url }}"
 
       - name: Create PR if tracker changed
+        id: cpr
+        continue-on-error: true
         uses: peter-evans/create-pull-request@v8
         with:
           branch: ci/docs-followup-tracker
@@ -41,3 +47,10 @@ jobs:
           labels: |
             documentation
             automation
+
+      - name: Report PR creation outcome
+        if: always()
+        run: |
+          if [ "${{ steps.cpr.outcome }}" = "failure" ]; then
+            echo "::notice::Feature-draft tracker PR could not be created (likely org policy blocking Actions PRs). Non-fatal."
+          fi
