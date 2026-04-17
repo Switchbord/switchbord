@@ -179,7 +179,6 @@ export function AssetLibrary({ onSelect, compact = false }: Props) {
 						</TabsTrigger>
 					</TabsList>
 
-					{/* biome-ignore lint/a11y/useKeyWithClickEvents: tabs handle keyboard navigation */}
 					<TabsContent value={activeTab} className="mt-0" />
 				</Tabs>
 
