@@ -1814,6 +1814,7 @@ const readPrimaryChannel = async (
 	const mapChannel = (channel: {
 		readonly id: string;
 		readonly provider: string;
+		readonly channel_type: string;
 		readonly display_name: string | null;
 		readonly phone_number_id: string;
 		readonly waba_id: string;
@@ -1824,6 +1825,7 @@ const readPrimaryChannel = async (
 	}): ChannelSettingsSummary => ({
 		id: channel.id,
 		provider: channel.provider as "meta_whatsapp_cloud",
+		channelType: channel.channel_type === "test" ? "test" : "production",
 		displayName: channel.display_name ?? "Unnamed channel",
 		phoneNumberId: channel.phone_number_id,
 		wabaId: channel.waba_id,
@@ -1837,7 +1839,7 @@ const readPrimaryChannel = async (
 		const activeResult = await admin
 			.from("channels")
 			.select(
-				"id, provider, display_name, phone_number_id, waba_id, phone_number_e164, quality_rating, throughput_tier, is_active",
+				"id, provider, channel_type, display_name, phone_number_id, waba_id, phone_number_e164, quality_rating, throughput_tier, is_active",
 			)
 			.eq("id", activeChannelId)
 			.eq("workspace_id", workspaceId)
@@ -1855,7 +1857,7 @@ const readPrimaryChannel = async (
 	const latestResult = await admin
 		.from("channels")
 		.select(
-			"id, provider, display_name, phone_number_id, waba_id, phone_number_e164, quality_rating, throughput_tier, is_active",
+			"id, provider, channel_type, display_name, phone_number_id, waba_id, phone_number_e164, quality_rating, throughput_tier, is_active",
 		)
 		.eq("workspace_id", workspaceId)
 		.order("created_at", { ascending: false })
@@ -1874,7 +1876,7 @@ const readPrimaryChannel = async (
 	const defaultResult = await admin
 		.from("channels")
 		.select(
-			"id, provider, display_name, phone_number_id, waba_id, phone_number_e164, quality_rating, throughput_tier, is_active",
+			"id, provider, channel_type, display_name, phone_number_id, waba_id, phone_number_e164, quality_rating, throughput_tier, is_active",
 		)
 		.eq("id", channelId)
 		.eq("workspace_id", workspaceId)
@@ -4230,6 +4232,7 @@ export const queueOutboxJobInSupabase = async (
 	admin: SupabaseClient<Database>,
 	input: {
 		readonly jobType: string;
+		readonly channelId?: string | null;
 		readonly priority?: number;
 		readonly scheduledAt?: string;
 		readonly dedupeKey?: string;
@@ -4242,6 +4245,7 @@ export const queueOutboxJobInSupabase = async (
 		.from("outbox_jobs")
 		.insert({
 			workspace_id: workspaceId,
+			channel_id: input.channelId ?? null,
 			job_type: input.jobType,
 			status: "pending",
 			priority: input.priority ?? 100,
@@ -4448,6 +4452,7 @@ export const appendOutboundMessageInSupabase = async (
 
 	await queueOutboxJobInSupabase(admin, {
 		jobType: "message.dispatch",
+		channelId: conversation.channel_id,
 		priority: input.sendMode === "template" ? 40 : 80,
 		dedupeKey: `${conversationId}:${message.id}`,
 		payload: {

@@ -237,6 +237,7 @@ export interface OperatorAccessState {
 export interface ChannelSettingsSummary {
 	readonly id: string;
 	readonly provider: "meta_whatsapp_cloud";
+	readonly channelType: "test" | "production";
 	readonly displayName: string;
 	readonly phoneNumberId: string;
 	readonly wabaId: string;
