@@ -327,7 +327,7 @@ export const createWorkspace = async (input: {
 };
 
 export const getSettingsOverview = async (
-	workspaceId?: string,
+	workspaceId: string,
 ): Promise<SettingsOverview> => {
 	return getSettingsOverviewFromSupabase(createAdminClient(), workspaceId);
 };
@@ -373,7 +373,7 @@ export const createWorkspaceInvite = async (input: {
 	readonly email: string;
 	readonly role: Exclude<WorkspaceMemberRole, "owner">;
 	readonly expiresInDays?: number;
-	readonly workspaceId?: string;
+	readonly workspaceId: string;
 }): Promise<SettingsOverview> => {
 	const access = await createWorkspaceInviteInSupabase(
 		createAdminClient(),
@@ -392,7 +392,7 @@ export const createWorkspaceInvite = async (input: {
 export const revokeWorkspaceInvite = async (input: {
 	readonly actorUserId: string;
 	readonly inviteId: string;
-	readonly workspaceId?: string;
+	readonly workspaceId: string;
 }): Promise<SettingsOverview> => {
 	const access = await revokeWorkspaceInviteInSupabase(
 		createAdminClient(),

@@ -19,10 +19,12 @@ export default async function SettingsLayout({
 }) {
 	const authState = await auth();
 	if (!authState.userId) redirect("/sign-in" as never);
+	// SECURITY (BORD-152): require resolved workspace before any scoped query.
 	const ws = await resolveCallerWorkspace(authState.userId).catch(() => null);
+	if (!ws) redirect("/create-workspace" as never);
 	const [runtimeStatus, settingsOverview, currentRole] = await Promise.all([
 		getRuntimeStatus(),
-		getSettingsOverview(ws?.id),
+		getSettingsOverview(ws.id),
 		resolveOperatorWorkspaceAccess({
 			userId: authState.userId,
 			email: authState.user?.email,

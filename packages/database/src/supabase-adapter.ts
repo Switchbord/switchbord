@@ -1885,20 +1885,26 @@ export const getWorkspaceContextFromSupabase = async (
 
 export const getSettingsOverviewFromSupabase = async (
 	admin: SupabaseClient<Database>,
-	workspaceId?: string,
+	workspaceId: string,
 ): Promise<SettingsOverview> => {
-	const workspace = workspaceId
-		? await admin
-				.from("workspaces")
-				.select("id, slug, name, locale, timezone, metadata")
-				.eq("id", workspaceId)
-				.single()
-				.then((r) => {
-					if (r.error)
-						throw new Error(`read workspace by id: ${r.error.message}`);
-					return r.data!;
-				})
-		: await readSingleWorkspace(admin);
+	// SECURITY (BORD-152): workspaceId is REQUIRED. Never call this without a
+	// caller-resolved workspace id (via resolveCallerWorkspaceFromSupabase).
+	// The previous behavior fell back to readSingleWorkspace() which picked
+	// the first workspace in the DB — a cross-tenant leak vector.
+	if (!workspaceId) {
+		throw new Error(
+			"getSettingsOverviewFromSupabase requires a workspaceId (see BORD-152)",
+		);
+	}
+	const workspace = await admin
+		.from("workspaces")
+		.select("id, slug, name, locale, timezone, metadata")
+		.eq("id", workspaceId)
+		.single()
+		.then((r) => {
+			if (r.error) throw new Error(`read workspace by id: ${r.error.message}`);
+			return r.data!;
+		});
 	const workspaceContext: WorkspaceContext = {
 		id: workspace.id,
 		slug: workspace.slug,

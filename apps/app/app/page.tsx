@@ -23,11 +23,11 @@ const Page = async () => {
 		redirect("/create-workspace" as Route);
 	}
 
-	if (access.status !== "active") {
+	if (access.status !== "active" || !access.workspace) {
 		redirect("/pending-access?reason=pending" as Route);
 	}
 
-	const settingsOverview = await getSettingsOverview();
+	const settingsOverview = await getSettingsOverview(access.workspace.id);
 
 	redirect(
 		(settingsOverview.onboarding.complete ? "/inbox" : "/setup") as Route,

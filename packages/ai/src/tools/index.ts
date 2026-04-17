@@ -88,20 +88,20 @@ export const openSetupGuideTool = tool({
 		"Show the setup checklist and next steps for getting started with Switchbord.",
 	inputSchema: z.object({}),
 	execute: async () => {
-		const { getSettingsOverview } = await import("@repo/database");
-		const overview = await getSettingsOverview();
-		const onboarding = overview.onboarding;
+		// SECURITY (BORD-152): This tool was calling getSettingsOverview()
+		// with no workspace id, which used to silently resolve to the first
+		// workspace in the DB (cross-tenant leak). The adapter now requires
+		// a workspaceId. Proper fix: refactor ASSISTANT_TOOLS into a factory
+		// that closes over the caller's workspaceId (see branch
+		// security/ai-tool-workspace-scoping). Until that lands, this tool
+		// returns a static safe response rather than reading tenant data.
 		return {
-			completedCount: onboarding.completedCount,
-			totalCount: onboarding.totalCount,
-			complete: onboarding.complete,
-			nextStep: onboarding.nextStep,
-			checklist: onboarding.checklist.map((item: { id: string; label: string; description: string; complete: boolean }) => ({
-				id: item.id,
-				label: item.label,
-				description: item.description,
-				complete: item.complete,
-			})),
+			complete: false,
+			nextStep:
+				"Open the setup page (/setup) to connect your WhatsApp channel and finish onboarding.",
+			checklist: [],
+			message:
+				"Setup state lookup temporarily disabled — refer to the /setup page.",
 		};
 	},
 });
