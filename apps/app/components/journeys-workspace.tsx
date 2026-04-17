@@ -1,6 +1,7 @@
 "use client";
 
 import { Badge } from "@repo/design-system/components/ui/badge";
+import { Button } from "@repo/design-system/components/ui/button";
 import {
 	Card,
 	CardContent,
@@ -23,7 +24,9 @@ import {
 	TabsTrigger,
 } from "@repo/design-system/components/ui/tabs";
 import type { Journey } from "@repo/domain";
-import { BotMessageSquareIcon, WaypointsIcon } from "lucide-react";
+import { BotMessageSquareIcon, PlusIcon, WaypointsIcon } from "lucide-react";
+import type { Route } from "next";
+import Link from "next/link";
 import { useDeferredValue, useMemo, useState } from "react";
 
 const formatDateTime = (value: string | undefined) =>
@@ -158,12 +161,19 @@ export const JourneysWorkspace = ({
 									the canvas and execution runtime continue to mature.
 								</CardDescription>
 							</div>
-							<Input
-								className="w-full lg:max-w-sm"
-								onChange={(event) => setQuery(event.target.value)}
-								placeholder="Search journeys by name or trigger"
-								value={query}
-							/>
+							<div className="flex w-full flex-col gap-2 lg:w-auto lg:flex-row lg:items-center">
+								<Input
+									className="w-full lg:max-w-sm"
+									onChange={(event) => setQuery(event.target.value)}
+									placeholder="Search journeys by name or trigger"
+									value={query}
+								/>
+								<Button asChild size="sm" className="gap-1.5">
+									<Link href={"/journeys/new" as Route}>
+										<PlusIcon className="size-4" /> New journey
+									</Link>
+								</Button>
+							</div>
 						</div>
 						<Tabs
 							onValueChange={(value) => setStatusFilter(value as JourneyFilter)}
@@ -194,15 +204,15 @@ export const JourneysWorkspace = ({
 							</Empty>
 						) : (
 							filteredJourneys.map((journey) => (
-								<button
-									className={`rounded-2xl border p-4 text-left transition ${
+								<Link
+									className={`rounded-2xl border p-4 text-left transition block ${
 										selectedJourney?.id === journey.id
 											? "border-primary bg-primary/5"
 											: "border-border/70 hover:bg-muted/40"
 									}`}
 									key={journey.id}
+									href={`/journeys/${journey.id}` as Route}
 									onClick={() => setSelectedId(journey.id)}
-									type="button"
 								>
 									<div className="flex items-start justify-between gap-3">
 										<div className="flex flex-col gap-1">
@@ -221,7 +231,7 @@ export const JourneysWorkspace = ({
 											Published {formatDateTime(journey.lastPublishedAt)}
 										</span>
 									</div>
-								</button>
+								</Link>
 							))
 						)}
 					</CardContent>
