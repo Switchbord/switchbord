@@ -10,6 +10,7 @@ interface AppShellClientProps {
 	environmentLabel: string;
 	workspaceName: string;
 	workspaceSlug: string;
+	onboardingComplete: boolean;
 	children: React.ReactNode;
 }
 
@@ -40,6 +41,7 @@ export function MargaretProvider({
 	environmentLabel,
 	workspaceName,
 	workspaceSlug,
+	onboardingComplete,
 	children,
 }: AppShellClientProps) {
 	const [isMargaretOpen, setIsMargaretOpen] = useState(false);
@@ -52,6 +54,7 @@ export function MargaretProvider({
 				environmentLabel={environmentLabel}
 				workspaceName={workspaceName}
 				workspaceSlug={workspaceSlug}
+				onboardingComplete={onboardingComplete}
 				onMargaretOpen={() => setIsMargaretOpen(true)}
 				conversations={sidebarConversations?.conversations}
 				selectedConversationId={sidebarConversations?.selectedConversationId}

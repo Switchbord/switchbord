@@ -224,6 +224,29 @@ export const InboxWorkspace = ({
 		};
 	}, []);
 
+	// Reflect unread count in the browser tab title so operators who run
+	// Switchbord in a pinned tab can spot new inbound messages without
+	// switching windows. Resets to a plain label on unmount so other pages
+	// aren't left with a stale "(N) Inbox" prefix.
+	const unreadTotal = useMemo(
+		() =>
+			localConversations.reduce(
+				(sum, conversation) => sum + (conversation.unreadCount ?? 0),
+				0,
+			),
+		[localConversations],
+	);
+	useEffect(() => {
+		const prev = document.title;
+		document.title =
+			unreadTotal > 0
+				? `(${unreadTotal}) Inbox · Switchbord`
+				: "Inbox · Switchbord";
+		return () => {
+			document.title = prev.startsWith("(") ? "Switchbord" : prev;
+		};
+	}, [unreadTotal]);
+
 	// Keep local state aligned with server-rendered data from route transitions.
 	useEffect(() => {
 		setLocalConversations(initialConversations);
