@@ -11,7 +11,7 @@ export const GET = async (
 	{ params }: { params: Promise<{ contactId: string }> },
 ) => {
 	try {
-		const { userId } = await requireSettingsAccess();
+		const { userId: _userId } = await requireSettingsAccess();
 		const { contactId } = await params;
 
 		const url = new URL(_request.url);
