@@ -2,6 +2,10 @@
 
 import { UserButton } from "@repo/auth/client";
 import {
+	Avatar,
+	AvatarFallback,
+} from "@repo/design-system/components/ui/avatar";
+import {
 	Collapsible,
 	CollapsibleContent,
 	CollapsibleTrigger,
@@ -26,6 +30,10 @@ import {
 	useSidebar,
 } from "@repo/design-system/components/ui/sidebar";
 import { Switch } from "@repo/design-system/components/ui/switch";
+import {
+	formatRelativeTime,
+	initials,
+} from "@repo/design-system/lib/format-time";
 import { cn } from "@repo/design-system/lib/utils";
 import type { Conversation } from "@repo/domain";
 import {
@@ -39,6 +47,7 @@ import {
 	MegaphoneIcon,
 	MessageSquare,
 	MessageSquareIcon,
+	PlayCircleIcon,
 	Settings2Icon,
 	ShieldEllipsisIcon,
 	Sparkles,
@@ -100,20 +109,8 @@ const sections: Section[] = [
 const isActivePath = (pathname: string, href: string) =>
 	pathname === href || pathname.startsWith(`${href}/`);
 
-const formatRelativeTime = (isoString: string): string => {
-	const now = Date.now();
-	const ts = new Date(isoString).getTime();
-	if (Number.isNaN(ts)) return "";
-	const diffMs = now - ts;
-	const diffMin = Math.floor(diffMs / 60_000);
-	if (diffMin < 1) return "now";
-	if (diffMin < 60) return `${diffMin}m`;
-	const diffHrs = Math.floor(diffMin / 60);
-	if (diffHrs < 24) return `${diffHrs}h`;
-	const diffDays = Math.floor(diffHrs / 24);
-	if (diffDays === 1) return "Yesterday";
-	return `${diffDays}d`;
-};
+const ACTIVE_RAIL =
+	"relative before:absolute before:left-0 before:top-1.5 before:bottom-1.5 before:w-[2px] before:rounded-r before:bg-primary";
 
 const filterConversations = (
 	conversations: Conversation[],
@@ -179,58 +176,51 @@ function ConversationPreviewItem({
 }) {
 	const lastMsg = conversation.messages[conversation.messages.length - 1];
 	const preview = lastMsg?.body ?? conversation.subject;
-	const isOpen = conversation.status === "open";
+	const hasUnread = conversation.unreadCount > 0;
 
 	return (
 		<SidebarMenuItem>
-			<SidebarMenuButton
-				asChild
-				isActive={isSelected}
-				className="h-auto px-3 py-3 items-start rounded-none border-b border-sidebar-border/40 last:border-b-0 hover:bg-sidebar-accent transition-colors"
+			<button
+				type="button"
+				onClick={() => onSelect(conversation.id)}
+				data-selected={isSelected}
+				className="group flex h-16 w-full items-center gap-3 rounded-md px-3 text-left transition-colors hover:bg-sidebar-accent/60 data-[selected=true]:bg-sidebar-accent"
 			>
-				<button
-					type="button"
-					onClick={() => onSelect(conversation.id)}
-					className="flex flex-col w-full text-left gap-1"
-				>
-					<div className="flex items-center justify-between gap-2 w-full">
-						<div className="flex items-center gap-1.5 min-w-0">
-							<span
-								className="inline-flex size-4 items-center justify-center rounded-sm bg-[#25D366] text-white text-[9px] font-bold shrink-0"
-								role="img"
-								aria-label="WhatsApp"
-							>
-								W
-							</span>
-							<span
-								className={cn(
-									"truncate text-sm leading-none",
-									isOpen
-										? "font-medium text-sidebar-foreground"
-										: "text-sidebar-foreground/80",
-								)}
-							>
-								{conversation.contact.name}
-							</span>
-						</div>
-						<div className="flex items-center gap-1.5 shrink-0">
-							<span className="text-[10px] text-sidebar-foreground/40">
-								{formatRelativeTime(conversation.lastMessageAt)}
-							</span>
-							{isOpen ? (
-								<span
-									className="size-2 rounded-full bg-emerald-500 shrink-0"
-									role="img"
-									aria-label="Unread"
-								/>
-							) : null}
-						</div>
-					</div>
-					<span className="line-clamp-2 text-xs text-sidebar-foreground/50 leading-relaxed">
+				<Avatar className="size-8 shrink-0">
+					<AvatarFallback className="text-[11px] font-medium">
+						{initials(conversation.contact.name)}
+					</AvatarFallback>
+				</Avatar>
+				<div className="flex min-w-0 flex-1 flex-col gap-0.5">
+					<span
+						className={cn(
+							"truncate text-sm leading-tight",
+							hasUnread
+								? "font-medium text-sidebar-foreground"
+								: "text-sidebar-foreground/80",
+						)}
+					>
+						{conversation.contact.name}
+					</span>
+					<span className="line-clamp-1 truncate text-xs text-sidebar-foreground/55">
 						{preview}
 					</span>
-				</button>
-			</SidebarMenuButton>
+				</div>
+				<div className="flex shrink-0 flex-col items-end gap-1">
+					<time className="text-xs tabular-nums text-sidebar-foreground/45">
+						{formatRelativeTime(conversation.lastMessageAt)}
+					</time>
+					{hasUnread ? (
+						<span
+							role="img"
+							className="size-1.5 rounded-full bg-emerald-500"
+							aria-label={`${conversation.unreadCount} unread`}
+						/>
+					) : (
+						<span className="size-1.5" aria-hidden="true" />
+					)}
+				</div>
+			</button>
 		</SidebarMenuItem>
 	);
 }
@@ -246,6 +236,7 @@ export const OperatorSidebar = ({
 	workspaceName,
 	// biome-ignore lint/correctness/noUnusedFunctionParameters: kept for API compatibility
 	workspaceSlug,
+	onboardingComplete = true,
 	onMargaretOpen,
 	conversations,
 	selectedConversationId,
@@ -256,6 +247,7 @@ export const OperatorSidebar = ({
 	environmentLabel: string;
 	workspaceName: string;
 	workspaceSlug: string;
+	onboardingComplete?: boolean;
 	onMargaretOpen?: () => void;
 	conversations?: Conversation[];
 	selectedConversationId?: string | null;
@@ -316,20 +308,41 @@ export const OperatorSidebar = ({
 				<SidebarGroup>
 					<SidebarGroupContent>
 						<SidebarMenu>
-							{mainNav.map(({ href, icon: Icon, label }) => (
-								<SidebarMenuItem key={href}>
+							{!onboardingComplete && (
+								<SidebarMenuItem>
 									<SidebarMenuButton
 										asChild
-										isActive={isActivePath(pathname, href)}
-										tooltip={label}
+										isActive={isActivePath(pathname, "/welcome")}
+										tooltip="Getting started"
+										className={cn(
+											isActivePath(pathname, "/welcome") && ACTIVE_RAIL,
+										)}
 									>
-										<Link href={href}>
-											<Icon />
-											<span>{label}</span>
+										<Link href={"/welcome" as Route}>
+											<PlayCircleIcon />
+											<span>Getting started</span>
 										</Link>
 									</SidebarMenuButton>
 								</SidebarMenuItem>
-							))}
+							)}
+							{mainNav.map(({ href, icon: Icon, label }) => {
+								const active = isActivePath(pathname, href);
+								return (
+									<SidebarMenuItem key={href}>
+										<SidebarMenuButton
+											asChild
+											isActive={active}
+											tooltip={label}
+											className={cn(active && ACTIVE_RAIL)}
+										>
+											<Link href={href}>
+												<Icon />
+												<span>{label}</span>
+											</Link>
+										</SidebarMenuButton>
+									</SidebarMenuItem>
+								);
+							})}
 
 							<Collapsible
 								asChild
@@ -338,7 +351,13 @@ export const OperatorSidebar = ({
 							>
 								<SidebarMenuItem>
 									<CollapsibleTrigger asChild>
-										<SidebarMenuButton tooltip="Settings">
+										<SidebarMenuButton
+											tooltip="Settings"
+											isActive={isActivePath(pathname, "/settings")}
+											className={cn(
+												isActivePath(pathname, "/settings") && ACTIVE_RAIL,
+											)}
+										>
 											<Settings2Icon />
 											<span>Settings</span>
 											<ChevronRight className="ml-auto transition-transform duration-200 group-data-[state=open]/collapsible:rotate-90" />

@@ -9,11 +9,11 @@ import {
 	SidebarInput,
 	SidebarInset,
 	SidebarMenu,
-	SidebarMenuButton,
 	SidebarMenuItem,
 	SidebarProvider,
 	useSidebar,
 } from "@repo/design-system/components/ui/sidebar";
+import { formatRelativeTime } from "@repo/design-system/lib/format-time";
 import { cn } from "@repo/design-system/lib/utils";
 import type { Conversation } from "@repo/domain";
 import {
@@ -46,21 +46,6 @@ const sections: Section[] = [
 ];
 
 // ── Helpers ────────────────────────────────────────────────────────────────
-
-const formatRelativeTime = (isoString: string): string => {
-	const now = Date.now();
-	const ts = new Date(isoString).getTime();
-	if (Number.isNaN(ts)) return "";
-	const diffMs = now - ts;
-	const diffMin = Math.floor(diffMs / 60_000);
-	if (diffMin < 1) return "now";
-	if (diffMin < 60) return `${diffMin}m`;
-	const diffHrs = Math.floor(diffMin / 60);
-	if (diffHrs < 24) return `${diffHrs}h`;
-	const diffDays = Math.floor(diffHrs / 24);
-	if (diffDays === 1) return "Yesterday";
-	return `${diffDays}d`;
-};
 
 const filterConversations = (
 	conversations: Conversation[],
@@ -206,58 +191,46 @@ const InnerSidebar = ({
 									const lastMsg =
 										conversation.messages[conversation.messages.length - 1];
 									const preview = lastMsg?.body ?? conversation.subject;
-									const isOpen = conversation.status === "open";
+									const hasUnread = conversation.unreadCount > 0;
 
 									return (
 										<SidebarMenuItem key={conversation.id}>
-											<SidebarMenuButton
-												asChild
-												isActive={isSelected}
-												className="h-auto px-3 py-3 items-start rounded-none border-b border-sidebar-border/40 last:border-b-0 hover:bg-sidebar-accent transition-colors"
+											<button
+												type="button"
+												onClick={() => onSelect(conversation.id)}
+												data-selected={isSelected}
+												className="group flex h-16 w-full items-center gap-3 rounded-md px-3 text-left transition-colors hover:bg-sidebar-accent/60 data-[selected=true]:bg-sidebar-accent"
 											>
-												<button
-													type="button"
-													onClick={() => onSelect(conversation.id)}
-													className="flex flex-col w-full text-left gap-1"
-												>
-													<div className="flex items-center justify-between gap-2 w-full">
-														<div className="flex items-center gap-1.5 min-w-0">
-															<span
-																className="inline-flex size-4 items-center justify-center rounded-sm bg-[#25D366] text-white text-[9px] font-bold shrink-0"
-																role="img"
-																aria-label="WhatsApp"
-															>
-																W
-															</span>
-															<span
-																className={cn(
-																	"truncate text-sm leading-none",
-																	isOpen
-																		? "font-medium text-sidebar-foreground"
-																		: "text-sidebar-foreground/80",
-																)}
-															>
-																{conversation.contact.name}
-															</span>
-														</div>
-														<div className="flex items-center gap-1.5 shrink-0">
-															<span className="text-[10px] text-sidebar-foreground/40">
-																{formatRelativeTime(conversation.lastMessageAt)}
-															</span>
-															{isOpen ? (
-																<span
-																	className="size-2 rounded-full bg-emerald-500 shrink-0"
-																	role="img"
-																	aria-label="Unread"
-																/>
-															) : null}
-														</div>
-													</div>
-													<span className="line-clamp-2 text-xs text-sidebar-foreground/50 leading-relaxed">
+												<div className="flex min-w-0 flex-1 flex-col gap-0.5">
+													<span
+														className={cn(
+															"truncate text-sm leading-tight",
+															hasUnread
+																? "font-medium text-sidebar-foreground"
+																: "text-sidebar-foreground/80",
+														)}
+													>
+														{conversation.contact.name}
+													</span>
+													<span className="line-clamp-1 truncate text-xs text-sidebar-foreground/55">
 														{preview}
 													</span>
-												</button>
-											</SidebarMenuButton>
+												</div>
+												<div className="flex shrink-0 flex-col items-end gap-1">
+													<time className="text-xs tabular-nums text-sidebar-foreground/45">
+														{formatRelativeTime(conversation.lastMessageAt)}
+													</time>
+													{hasUnread ? (
+														<span
+															role="img"
+															className="size-1.5 rounded-full bg-emerald-500"
+															aria-label={`${conversation.unreadCount} unread`}
+														/>
+													) : (
+														<span className="size-1.5" aria-hidden="true" />
+													)}
+												</div>
+											</button>
 										</SidebarMenuItem>
 									);
 								})}
