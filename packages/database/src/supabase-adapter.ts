@@ -7313,7 +7313,7 @@ export const createContactInSupabase = async (
 	if (input.tags && input.tags.length > 0) {
 		metadata.tags = input.tags;
 	}
-	const { data, error } = await admin
+	const { data, error } = await (admin as any)
 		.from("contacts")
 		.insert({
 			workspace_id: workspaceId,
@@ -7372,7 +7372,7 @@ export const updateContactInSupabase = async (
 	if (patch.displayName !== undefined) updatePayload.name = patch.displayName;
 	if (patch.phoneE164 !== undefined) updatePayload.phone_e164 = patch.phoneE164;
 
-	const { data, error } = await admin
+	const { data, error } = await (admin as any)
 		.from("contacts")
 		.update(updatePayload)
 		.eq("id", contactId)
