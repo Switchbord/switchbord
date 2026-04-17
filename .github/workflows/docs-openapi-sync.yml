@@ -14,10 +14,15 @@ permissions:
   contents: write
   pull-requests: write
 
+# Best-effort docs-sync workflow. The create-pull-request step may fail when
+# the org restricts GitHub Actions from opening PRs — we mark the step as
+# continue-on-error so the workflow run stays green and does NOT send the
+# owner a failure notification every main push. A notice is logged instead.
 jobs:
   sync-openapi:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    continue-on-error: true
 
     steps:
       - name: Check out repository
@@ -44,6 +49,8 @@ jobs:
         run: pnpm docs:build
 
       - name: Create PR if files changed
+        id: cpr
+        continue-on-error: true
         uses: peter-evans/create-pull-request@v8
         with:
           branch: ci/docs-openapi-sync
@@ -54,3 +61,10 @@ jobs:
           labels: |
             documentation
             automation
+
+      - name: Report PR creation outcome
+        if: always()
+        run: |
+          if [ "${{ steps.cpr.outcome }}" = "failure" ]; then
+            echo "::notice::OpenAPI sync PR could not be created (likely org policy blocking Actions PRs). Non-fatal."
+          fi

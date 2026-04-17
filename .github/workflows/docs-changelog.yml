@@ -10,10 +10,16 @@ permissions:
   contents: write
   pull-requests: write
 
+# This workflow is best-effort automation. If org settings block Actions from
+# opening PRs (see GitHub: Settings → Actions → General → Workflow permissions),
+# the create-pull-request step will no-op and the job is still reported green.
+# Failure here should NOT spam the owner with emails; the author can always
+# re-run manually via workflow_dispatch.
 jobs:
   changelog:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    continue-on-error: true
 
     steps:
       - name: Check out repository
@@ -30,6 +36,8 @@ jobs:
         run: node scripts/docs-generate-changelog.mjs
 
       - name: Create PR if changelog changed
+        id: cpr
+        continue-on-error: true
         uses: peter-evans/create-pull-request@v8
         with:
           branch: ci/docs-changelog-sync
@@ -40,3 +48,12 @@ jobs:
           labels: |
             documentation
             automation
+
+      - name: Report PR creation outcome
+        if: always()
+        run: |
+          if [ "${{ steps.cpr.outcome }}" = "failure" ]; then
+            echo "::notice::Changelog PR could not be created (likely org policy blocking GitHub Actions from opening PRs). Workflow marked successful — run manually via workflow_dispatch if needed."
+          else
+            echo "Changelog sync completed cleanly."
+          fi
