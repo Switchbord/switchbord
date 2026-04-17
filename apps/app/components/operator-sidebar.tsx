@@ -76,7 +76,6 @@ const settingsNav: ReadonlyArray<{ href: string; label: string }> = [
 	{ href: "/settings/channel", label: "Channel" },
 	{ href: "/settings/customer-data", label: "Customer Data" },
 	{ href: "/settings/billing", label: "Billing" },
-	{ href: "/settings/providers", label: "Providers" },
 	{ href: "/settings/developers", label: "Developers" },
 	{ href: "/settings/api-keys", label: "API Keys" },
 	{ href: "/settings/access", label: "Access" },

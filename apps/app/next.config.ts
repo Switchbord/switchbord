@@ -40,6 +40,15 @@ const securityHeaders = [
 
 const appConfig: NextConfig = {
 	...config,
+	async redirects() {
+		return [
+			{
+				source: "/settings/providers",
+				destination: "/settings/channel",
+				permanent: true,
+			},
+		];
+	},
 	async headers() {
 		return [
 			{
