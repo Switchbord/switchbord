@@ -203,7 +203,7 @@ Follow these steps in order. Skipping or reordering them (especially steps 5–7
 ## Troubleshooting — Error Codes
 
 | Error | Meaning | Fix |
-|---|---|---|
+| --- | --- | --- |
 | `meta_graph_190` | OAuthException — System User not assigned to WABA, or token expired | **Most likely:** assign the System User to the WABA (Step 6 above). If already assigned, check the token hasn't expired. If using a User token instead of a System User token, generate a proper System User token. |
 | `meta_graph_100` | Invalid Phone Number ID | Your Phone Number ID in Settings → Channel is wrong or still a placeholder. Get the real 15-digit numeric ID from Meta Business Settings → Phone Numbers tab. Do not use the display number (+1 555...). |
 | Webhook callback failure `#N/A:WBxP...` | Meta cannot complete the verify handshake | Check: (1) webhook URL is exactly `https://api.switchbord.ai/webhooks/meta` with no trailing slash; (2) the verify token in Meta matches exactly what is saved in Switchbord — no extra spaces; (3) the WABA must be connected before subscribing the webhook. |

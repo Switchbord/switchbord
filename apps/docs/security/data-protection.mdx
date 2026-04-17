@@ -8,7 +8,7 @@ description: "How Switchbord handles personal data, implements GDPR data subject
 Switchbord processes personal data on behalf of its tenant organizations (data controllers). The categories of personal data processed include:
 
 | Data Category | Examples | Storage Location |
-|---|---|---|
+| --- | --- | --- |
 | Contact identifiers | Phone numbers (E.164 format), names | `contacts` table |
 | Message content | Inbound and outbound WhatsApp message bodies | `messages` table |
 | Contact metadata | Custom fields, tags, notes added by operators | `contacts`, `contact_fields` tables |
@@ -118,7 +118,7 @@ const restoredText = restorePII(aiResponse, tokenMap);
 ### Pseudonymization Modes
 
 | Mode | What is Replaced | Token Format |
-|---|---|---|
+| --- | --- | --- |
 | **Conservative** (default) | Phone numbers, email addresses | `[PHONE-1]`, `[EMAIL-1]` |
 | **Aggressive** | Phone numbers, emails, detected names | `[PHONE-1]`, `[EMAIL-1]`, `[NAME-1]` |
 | **Disabled** | Nothing — raw PII sent to AI | Only allowed with self-hosted provider |
@@ -155,7 +155,7 @@ Both providers are configured in **Settings → AI Providers** and include a con
 Switchbord relies on the following sub-processors for data processing:
 
 | Sub-Processor | Role | Data Processed | Location |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | **Supabase** | Database, Auth, Storage, Vault | All structured data, secrets | EU (configurable region) |
 | **Vercel** | Web & API hosting | HTTP request/response, logs | Global CDN (US primary) |
 | **Railway** | Background worker hosting | Job payloads, logs | Configurable region |
@@ -184,7 +184,7 @@ For self-hosted deployments, the operator acts as both data controller and data 
 ## Compliance Mapping
 
 | Standard | Article/Control | Implementation |
-|---|---|---|
+| --- | --- | --- |
 | GDPR | Art.5 — Principles of processing | Data minimization, purpose limitation enforced by design |
 | GDPR | Art.6 — Lawful basis | Operator responsibility; platform supports legitimate interest and consent flows |
 | GDPR | Art.15 — Right of access | `GET /api/contacts/[id]/gdpr` |
