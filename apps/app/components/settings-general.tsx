@@ -2,6 +2,13 @@
 
 import { Button } from "@repo/design-system/components/ui/button";
 import {
+	Card,
+	CardContent,
+	CardDescription,
+	CardHeader,
+	CardTitle,
+} from "@repo/design-system/components/ui/card";
+import {
 	Field,
 	FieldDescription,
 	FieldGroup,
@@ -105,19 +112,19 @@ export const SettingsGeneralSection = () => {
 	};
 
 	return (
-		<div className="grid gap-4 lg:grid-cols-2">
-			<section className="flex flex-col py-8 first:pt-4 border-b border-border last:border-0 w-full mb-6">
-				<div className="mb-6 space-y-1">
-					<h2 className="text-xl font-semibold tracking-tight">
+		<div className="mx-auto w-full max-w-4xl space-y-8">
+			<Card className="border-border/70">
+				<CardHeader>
+					<CardTitle className="text-base font-semibold tracking-tight">
 						Workspace profile
-					</h2>
-					<p className="text-sm text-muted-foreground">
-						Update the operator-facing identity for this workspace.
-					</p>
-				</div>
-				<div className="space-y-6 flex flex-col">
+					</CardTitle>
+					<CardDescription>
+						Operator-facing identity for this workspace.
+					</CardDescription>
+				</CardHeader>
+				<CardContent>
 					<form
-						className="flex flex-col gap-5"
+						className="flex flex-col gap-6"
 						onSubmit={handleWorkspaceSubmit}
 					>
 						<FieldGroup>
@@ -165,7 +172,7 @@ export const SettingsGeneralSection = () => {
 									value={workspaceForm.locale}
 								/>
 								<FieldDescription>
-									Use BCP-47 locale (for example en, en-GB, it-IT).
+									BCP-47 locale (for example en, en-GB, it-IT).
 								</FieldDescription>
 							</Field>
 							<Field>
@@ -189,27 +196,30 @@ export const SettingsGeneralSection = () => {
 								</datalist>
 							</Field>
 						</FieldGroup>
-						<div className="flex items-center justify-between gap-3">
+						<div className="flex items-center justify-end gap-3">
 							<SaveStatus status={saveStatus} />
 							<Button type="submit">Save workspace</Button>
 						</div>
 					</form>
+				</CardContent>
+			</Card>
 
-					{/* Workspace logo */}
-					<div className="pt-4 border-t border-border/60">
-						<div className="mb-3 space-y-1">
-							<p className="text-sm font-medium">Workspace logo</p>
-							<p className="text-xs text-muted-foreground">
-								Shown in the operator app and exported assets.
-							</p>
-						</div>
-						<WorkspaceLogoUpload
-							workspaceName={overview.workspace.name}
-							size="md"
-						/>
-					</div>
-				</div>
-			</section>
+			<Card className="border-border/70">
+				<CardHeader>
+					<CardTitle className="text-base font-semibold tracking-tight">
+						Workspace logo
+					</CardTitle>
+					<CardDescription>
+						Shown in the operator app and exported assets.
+					</CardDescription>
+				</CardHeader>
+				<CardContent>
+					<WorkspaceLogoUpload
+						workspaceName={overview.workspace.name}
+						size="md"
+					/>
+				</CardContent>
+			</Card>
 		</div>
 	);
 };
