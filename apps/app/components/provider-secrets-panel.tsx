@@ -16,9 +16,12 @@ import {
 	FieldSet,
 } from "@repo/design-system/components/ui/field";
 import { SecretInput } from "@repo/design-system/components/ui/secret-input";
+import { useClipboard } from "@repo/design-system/hooks/use-clipboard";
 import type { SettingsOverview, WorkspaceSecretKind } from "@repo/domain";
 import {
 	CheckCircle2Icon,
+	CheckIcon,
+	CopyIcon,
 	KeyRoundIcon,
 	ShieldCheckIcon,
 	TriangleAlertIcon,
@@ -161,6 +164,8 @@ export const ProviderSecretsPanel = ({
 		kind: "idle",
 	});
 	const [, startTransition] = useTransition();
+
+	const { copy: copyToClipboard, copied } = useClipboard();
 
 	const getCredentialStatus = useCallback(
 		(kind: WorkspaceSecretKind) => {
@@ -535,8 +540,23 @@ export const ProviderSecretsPanel = ({
 						</CardDescription>
 					</CardHeader>
 					<CardContent className="space-y-3 text-sm text-muted-foreground">
-						<div className="rounded-lg border border-dashed border-border/70 bg-muted/30 px-3 py-2 font-mono text-xs break-all">
-							{webhookEndpoint?.url ?? "Webhook endpoint unavailable"}
+						<div className="flex items-center gap-2">
+							<div className="flex-1 rounded-lg border border-dashed border-border/70 bg-muted/30 px-3 py-2 font-mono text-xs break-all">
+								{webhookEndpoint?.url ?? "Webhook endpoint unavailable"}
+							</div>
+							{webhookEndpoint?.url ? (
+								<Button
+									size="sm"
+									variant="outline"
+									onClick={() => copyToClipboard(webhookEndpoint.url)}
+								>
+									{copied ? (
+										<CheckIcon className="size-3 text-emerald-600" />
+									) : (
+										<CopyIcon className="size-3" />
+									)}
+								</Button>
+							) : null}
 						</div>
 						<div className="flex items-start gap-2 rounded-lg border border-border/70 px-3 py-2">
 							<CheckCircle2Icon className="mt-0.5 size-4 shrink-0 text-emerald-600" />
