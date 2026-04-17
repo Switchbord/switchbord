@@ -24,6 +24,7 @@ import type { Route } from "next";
 import { redirect } from "next/navigation";
 import type { ReactNode } from "react";
 import { MargaretProvider } from "./margaret-provider";
+import { OnboardingRecoveryAlert } from "./onboarding-recovery-alert";
 
 const formatEnvironmentLabel = (environment: RuntimeStatus["environment"]) => {
 	switch (environment) {
@@ -150,9 +151,12 @@ export const AppShell = async ({
 							{children}
 						</div>
 					) : (
-						<div className="mx-auto flex w-full max-w-[1600px] flex-col gap-6 px-6 py-6">
-							{children}
-						</div>
+						<>
+							<OnboardingRecoveryAlert />
+							<div className="mx-auto flex w-full max-w-[1600px] flex-col gap-6 px-6 py-6">
+								{children}
+							</div>
+						</>
 					)}
 				</SidebarInset>
 			</MargaretProvider>
