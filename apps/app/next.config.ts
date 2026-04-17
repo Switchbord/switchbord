@@ -47,6 +47,11 @@ const appConfig: NextConfig = {
 				destination: "/settings/channel",
 				permanent: true,
 			},
+			{
+				source: "/welcome",
+				destination: "/settings/getting-started",
+				permanent: true,
+			},
 		];
 	},
 	async headers() {

@@ -28,6 +28,7 @@ import {
 	RefreshCwIcon,
 	TriangleAlertIcon,
 } from "lucide-react";
+import Link from "next/link";
 import { useCallback, useEffect, useState, useTransition } from "react";
 import { ConfigField } from "./config-field";
 import { ConfigToggle } from "./config-toggle";
@@ -465,10 +466,19 @@ export const SettingsChannelSection = () => {
 				<h1 className="text-xl font-semibold tracking-tight">
 					Channel configuration
 				</h1>
-				<p className="text-sm text-muted-foreground">
-					Connect your WhatsApp Business API channel.
-				</p>
-			</div>
+			<p className="text-sm text-muted-foreground">
+				Connect your WhatsApp Business API channel.
+			</p>
+		</div>
+
+		{/* Getting started link */}
+		<Link
+			className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground transition-colors"
+			href="/settings/getting-started"
+		>
+			<span className="text-emerald-600">↗</span>
+			View the getting-started guide
+		</Link>
 
 			{/* ── Channel identity section ──────────────────────────────────────── */}
 			<section className="rounded-lg border p-6 space-y-8">
