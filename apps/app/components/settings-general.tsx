@@ -17,7 +17,7 @@ import {
 import { Input } from "@repo/design-system/components/ui/input";
 import type { SettingsOverview } from "@repo/domain";
 import { useRouter } from "next/navigation";
-import { type FormEvent, useMemo, useState, useTransition } from "react";
+import { type FormEvent, useEffect, useMemo, useState, useTransition } from "react";
 import { useSettingsOverview } from "./settings-context";
 import { WorkspaceLogoUpload } from "./workspace-logo-upload";
 
@@ -59,7 +59,24 @@ export const SettingsGeneralSection = () => {
 		timezone: overview.workspace.timezone,
 	});
 	const [saveStatus, setSaveStatus] = useState<SaveState>({ kind: "idle" });
+	const [currentLogoUrl, setCurrentLogoUrl] = useState<string | null>(null);
 	const [, startTransition] = useTransition();
+
+	// Fetch existing logo URL so the preview shows the current logo on page load
+	useEffect(() => {
+		void fetch("/api/settings/workspace/logo")
+			.then(async (res) => {
+				if (!res.ok) return;
+				const data = (await res.json()) as {
+					logo_url?: string | null;
+					logo_thumb_url?: string | null;
+				};
+				if (data.logo_url) setCurrentLogoUrl(data.logo_url);
+			})
+			.catch(() => {
+				// Silently ignore — the upload component will show initials
+			});
+	}, []);
 
 	const timezoneOptions = useMemo(() => {
 		try {
@@ -213,12 +230,14 @@ export const SettingsGeneralSection = () => {
 						Shown in the operator app and exported assets.
 					</CardDescription>
 				</CardHeader>
-				<CardContent>
-					<WorkspaceLogoUpload
-						workspaceName={overview.workspace.name}
-						size="md"
-					/>
-				</CardContent>
+			<CardContent>
+				<WorkspaceLogoUpload
+					currentLogoUrl={currentLogoUrl}
+					workspaceName={overview.workspace.name}
+					size="md"
+					onUpload={(logoUrl) => setCurrentLogoUrl(logoUrl)}
+				/>
+			</CardContent>
 			</Card>
 		</div>
 	);
