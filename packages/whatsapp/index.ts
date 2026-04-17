@@ -6,6 +6,18 @@ export {
 	consentKeywordLists,
 	detectConsentKeyword,
 } from "./consent-keywords";
+// WhatsApp text renderer — mini-markdown + variable substitution (BORD-2xx)
+export type {
+	OrderableButton,
+	RenderOptions,
+	WaButtonType,
+	WaTextToken,
+} from "./render";
+export {
+	flattenWhatsAppText,
+	orderWhatsAppButtons,
+	parseWhatsAppText,
+} from "./render";
 export type {
 	ConsentState,
 	EligibilityInput,
