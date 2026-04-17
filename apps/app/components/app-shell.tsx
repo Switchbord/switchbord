@@ -159,11 +159,10 @@ export const AppShell = async ({
 				>
 					<SidebarInset className="min-h-screen">
 						<header className="sticky top-0 z-20 flex h-14 items-center gap-3 border-b bg-background/90 px-4 backdrop-blur">
-					<SidebarTrigger />
-					<Separator className="h-4" orientation="vertical" />
-					<WorkspaceNameBadge name={resolvedWorkspaceContext.name} />
-					<div className="flex min-w-0 flex-1 items-center gap-2">
-
+							<SidebarTrigger />
+							<Separator className="h-4" orientation="vertical" />
+							<WorkspaceNameBadge name={resolvedWorkspaceContext.name} />
+							<div className="flex min-w-0 flex-1 items-center gap-2">
 								<Breadcrumb>
 									<BreadcrumbList>
 										{crumbItems.map((crumb, i) => (

@@ -308,24 +308,27 @@ export const OperatorSidebar = ({
 				<SidebarGroup>
 					<SidebarGroupContent>
 						<SidebarMenu>
-				{!onboardingComplete && (
-						<SidebarMenuItem>
-							<SidebarMenuButton
-								asChild
-								isActive={isActivePath(pathname, "/settings/getting-started")}
-								tooltip="Getting started"
-								className={cn(
-									isActivePath(pathname, "/settings/getting-started") &&
-										ACTIVE_RAIL,
-								)}
-							>
-								<Link href={"/settings/getting-started" as Route}>
-									<PlayCircleIcon />
-									<span>Getting started</span>
-								</Link>
-							</SidebarMenuButton>
-						</SidebarMenuItem>
-					)}
+							{!onboardingComplete && (
+								<SidebarMenuItem>
+									<SidebarMenuButton
+										asChild
+										isActive={isActivePath(
+											pathname,
+											"/settings/getting-started",
+										)}
+										tooltip="Getting started"
+										className={cn(
+											isActivePath(pathname, "/settings/getting-started") &&
+												ACTIVE_RAIL,
+										)}
+									>
+										<Link href={"/settings/getting-started" as Route}>
+											<PlayCircleIcon />
+											<span>Getting started</span>
+										</Link>
+									</SidebarMenuButton>
+								</SidebarMenuItem>
+							)}
 							{mainNav.map(({ href, icon: Icon, label }) => {
 								const active = isActivePath(pathname, href);
 								return (

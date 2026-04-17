@@ -20,10 +20,7 @@ const errorResponse = (error: unknown) => {
 	if (error instanceof Error && error.message === "forbidden") {
 		return NextResponse.json({ error: "forbidden" }, { status: 403 });
 	}
-	if (
-		error instanceof Error &&
-		error.message === "contact_phone_duplicate"
-	) {
+	if (error instanceof Error && error.message === "contact_phone_duplicate") {
 		return NextResponse.json(
 			{ error: "contact_phone_duplicate" },
 			{ status: 409 },

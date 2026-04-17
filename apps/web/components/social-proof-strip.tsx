@@ -30,13 +30,7 @@ function NextjsLogo() {
 					d="M149.508 157.52L69.142 54H54V125.97H66.1V69.267L139.999 164.845C143.333 162.614 146.509 160.165 149.508 157.52Z"
 					fill="url(#nextjs-grad)"
 				/>
-				<rect
-					x="115"
-					y="54"
-					width="12"
-					height="72"
-					fill="url(#nextjs-grad2)"
-				/>
+				<rect x="115" y="54" width="12" height="72" fill="url(#nextjs-grad2)" />
 			</g>
 			<defs>
 				<linearGradient

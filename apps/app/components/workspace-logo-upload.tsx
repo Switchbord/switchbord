@@ -76,7 +76,8 @@ export function WorkspaceLogoUpload({
 					setPreview(data.logoUrl + bustCache(data.logoUrl));
 					onUpload?.(
 						data.logoUrl + bustCache(data.logoUrl),
-						(data.thumbUrl ?? data.logoUrl) + bustCache(data.thumbUrl ?? data.logoUrl),
+						(data.thumbUrl ?? data.logoUrl) +
+							bustCache(data.thumbUrl ?? data.logoUrl),
 					);
 					// Refresh server-rendered data so other parts of the UI pick up the new logo
 					router.refresh();

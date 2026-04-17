@@ -5,16 +5,13 @@ const GITHUB_URL = "https://github.com/GBVAI/switchbord";
 
 async function fetchStarCount(): Promise<number | null> {
 	try {
-		const res = await fetch(
-			`https://api.github.com/repos/${GITHUB_REPO}`,
-			{
-				next: { revalidate: 3600 },
-				headers: {
-					Accept: "application/vnd.github+json",
-					"X-GitHub-Api-Version": "2022-11-28",
-				},
+		const res = await fetch(`https://api.github.com/repos/${GITHUB_REPO}`, {
+			next: { revalidate: 3600 },
+			headers: {
+				Accept: "application/vnd.github+json",
+				"X-GitHub-Api-Version": "2022-11-28",
 			},
-		);
+		});
 		if (!res.ok) return null;
 		const data = (await res.json()) as { stargazers_count?: number };
 		return data.stargazers_count ?? null;

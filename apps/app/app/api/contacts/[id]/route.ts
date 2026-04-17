@@ -24,10 +24,7 @@ const errorResponse = (error: unknown) => {
 	if (error instanceof Error && error.message === "contact_not_found") {
 		return NextResponse.json({ error: "contact_not_found" }, { status: 404 });
 	}
-	if (
-		error instanceof Error &&
-		error.message === "contact_phone_duplicate"
-	) {
+	if (error instanceof Error && error.message === "contact_phone_duplicate") {
 		return NextResponse.json(
 			{ error: "contact_phone_duplicate" },
 			{ status: 409 },
