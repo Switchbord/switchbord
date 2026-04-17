@@ -294,8 +294,8 @@ export function MargaretPanel({
 			>
 				<SheetHeader className="border-b px-4 py-3">
 					<div className="flex items-center gap-2">
-						<div className="flex size-7 items-center justify-center rounded-lg bg-emerald-100 dark:bg-emerald-950/30">
-							<Sparkles className="size-4 text-emerald-600" />
+						<div className="flex size-7 items-center justify-center rounded-lg bg-pink-100 dark:bg-pink-950/30">
+							<Sparkles className="size-4 text-pink-600" />
 						</div>
 						<SheetTitle className="text-sm">Margaret</SheetTitle>
 
@@ -351,8 +351,8 @@ export function MargaretPanel({
 				<ScrollArea ref={scrollRef} className="flex-1 px-4 py-3">
 					{messages.length === 0 ? (
 						<div className="flex flex-col items-center justify-center gap-6 py-12 text-center">
-							<div className="rounded-full bg-emerald-50 p-4 dark:bg-emerald-950/30">
-								<Sparkles className="size-8 text-emerald-600" />
+							<div className="rounded-full bg-pink-50 p-4 dark:bg-pink-950/30">
+								<Sparkles className="size-8 text-pink-600" />
 							</div>
 							<div className="space-y-1">
 								<h3 className="text-sm font-semibold">
@@ -390,7 +390,7 @@ export function MargaretPanel({
 									<div
 										className={`max-w-[85%] rounded-lg border px-3 py-2 text-sm ${
 											message.role === "user"
-												? "bg-emerald-600 text-white border-emerald-600 font-medium"
+												? "bg-pink-600 text-white border-pink-600 font-medium"
 												: "bg-background"
 										}`}
 									>
@@ -421,7 +421,7 @@ export function MargaretPanel({
 															key={toolKey}
 															className="text-xs text-muted-foreground flex items-center gap-1"
 														>
-															<span className="size-3 animate-pulse rounded-full bg-emerald-400" />
+															<span className="size-3 animate-pulse rounded-full bg-pink-400" />
 															{part.type.replace("tool-", "")}…
 														</p>
 													);
@@ -470,7 +470,7 @@ export function MargaretPanel({
 									<div className="flex items-start">
 										<div className="rounded-lg border bg-background px-3 py-2">
 											<div className="flex items-center gap-1.5">
-												<span className="size-2 animate-pulse rounded-full bg-emerald-400" />
+												<span className="size-2 animate-pulse rounded-full bg-pink-400" />
 												<span className="text-xs text-muted-foreground">
 													Margaret is thinking…
 												</span>

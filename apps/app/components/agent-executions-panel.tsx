@@ -67,7 +67,7 @@ const estimateCost = (
 const statusIcon = (status: string) => {
 	switch (status) {
 		case "completed":
-			return <CheckCircle2Icon className="size-3.5 text-emerald-500" />;
+			return <CheckCircle2Icon className="size-3.5 text-pink-500" />;
 		case "failed":
 			return <XCircleIcon className="size-3.5 text-red-500" />;
 		case "timeout":
@@ -80,7 +80,7 @@ const statusIcon = (status: string) => {
 const statusBadgeClass = (status: string) => {
 	switch (status) {
 		case "completed":
-			return "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/30 dark:text-emerald-400 dark:border-emerald-800";
+			return "bg-pink-50 text-pink-700 border-pink-200 dark:bg-pink-950/30 dark:text-pink-400 dark:border-pink-800";
 		case "failed":
 			return "bg-red-50 text-red-700 border-red-200 dark:bg-red-950/30 dark:text-red-400 dark:border-red-800";
 		case "timeout":

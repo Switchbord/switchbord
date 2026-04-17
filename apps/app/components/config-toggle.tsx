@@ -63,7 +63,7 @@ export const ConfigToggle = ({
 					{localChecked ? (
 						<Badge
 							variant="outline"
-							className="gap-1 bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/30 dark:text-emerald-400 dark:border-emerald-800"
+							className="gap-1 bg-pink-50 text-pink-700 border-pink-200 dark:bg-pink-950/30 dark:text-pink-400 dark:border-pink-800"
 						>
 							Active
 						</Badge>

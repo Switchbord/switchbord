@@ -78,7 +78,7 @@ export const UsagePanel = ({ stats }: { stats: UsageStats }) => {
 				<CardContent>
 					<div className="flex gap-6">
 						<div className="text-center">
-							<p className="text-2xl font-semibold text-emerald-600">
+							<p className="text-2xl font-semibold text-pink-600">
 								{stats.outboxJobsSuccess.toLocaleString()}
 							</p>
 							<p className="text-xs text-muted-foreground">Completed</p>
