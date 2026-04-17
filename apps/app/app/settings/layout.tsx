@@ -5,9 +5,12 @@ import {
 	resolveCallerWorkspace,
 	resolveOperatorWorkspaceAccess,
 } from "@repo/database";
+import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { AppShell } from "@/components/app-shell";
 import { SettingsOverviewProvider } from "@/components/settings-context";
+
+export const metadata: Metadata = { title: "Settings" };
 
 export default async function SettingsLayout({
 	children,
