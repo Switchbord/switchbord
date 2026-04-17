@@ -169,8 +169,8 @@ const InnerSidebar = ({
 							<SidebarMenu className="gap-0">
 								{filtered.length === 0 ? (
 									<div className="flex flex-1 flex-col items-center justify-center gap-4 px-6 py-12 text-center">
-										<div className="rounded-full bg-pink-50 p-4 dark:bg-pink-950/30">
-											<MessageSquareIcon className="size-8 text-pink-600" />
+										<div className="rounded-full bg-emerald-50 p-4 dark:bg-emerald-950/30">
+											<MessageSquareIcon className="size-8 text-emerald-600" />
 										</div>
 										<div className="space-y-1">
 											<h3 className="text-sm font-semibold">
@@ -223,7 +223,7 @@ const InnerSidebar = ({
 													{hasUnread ? (
 														<span
 															role="img"
-															className="size-1.5 rounded-full bg-pink-500"
+															className="size-1.5 rounded-full bg-emerald-500"
 															aria-label={`${conversation.unreadCount} unread`}
 														/>
 													) : (

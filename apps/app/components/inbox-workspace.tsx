@@ -884,12 +884,12 @@ export const InboxWorkspace = ({
 										{pendingDrafts.map((draft) => (
 											<div
 												key={draft.id}
-												className="rounded-lg border border-l-4 border-pink-400/60 bg-pink-50/60 dark:bg-pink-950/20 dark:border-pink-700 p-3 space-y-2"
+												className="rounded-lg border border-l-4 border-emerald-400/60 bg-emerald-50/60 dark:bg-emerald-950/20 dark:border-emerald-700 p-3 space-y-2"
 											>
-												<div className="flex items-center gap-2 text-xs font-medium text-pink-800 dark:text-pink-300">
+												<div className="flex items-center gap-2 text-xs font-medium text-emerald-800 dark:text-emerald-300">
 													<SparklesIcon className="size-3.5" />
 													<span>✨ AI draft</span>
-													<span className="font-normal text-pink-700/70 dark:text-pink-400/70">
+													<span className="font-normal text-emerald-700/70 dark:text-emerald-400/70">
 														proposed{" "}
 														{new Date(draft.proposed_at).toLocaleString()}
 													</span>

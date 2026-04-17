@@ -322,7 +322,7 @@ export const ProviderSecretsPanel = ({
 									<div className="flex items-center gap-2">
 										{isConfigured || sessionSaved ? (
 											<Badge
-												className="gap-1 bg-pink-50 text-pink-700 border-pink-200 dark:bg-pink-950/30 dark:text-pink-400 dark:border-pink-800"
+												className="gap-1 bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/30 dark:text-emerald-400 dark:border-emerald-800"
 												variant="outline"
 											>
 												<CheckCircle2Icon className="size-3" />
@@ -380,7 +380,7 @@ export const ProviderSecretsPanel = ({
 										{state.error ? (
 											<span className="text-destructive">{state.error}</span>
 										) : state.saved ? (
-											<span className="flex items-center gap-1 text-pink-600">
+											<span className="flex items-center gap-1 text-emerald-600">
 												<CheckCircle2Icon className="size-3" />
 												Saved successfully
 											</span>
@@ -423,7 +423,7 @@ export const ProviderSecretsPanel = ({
 						</Button>
 						{validationState.message ? (
 							<p
-								className={`text-xs ${validationState.kind === "error" ? "text-destructive" : "text-pink-600"}`}
+								className={`text-xs ${validationState.kind === "error" ? "text-destructive" : "text-emerald-600"}`}
 							>
 								{validationState.message}
 							</p>
@@ -455,7 +455,7 @@ export const ProviderSecretsPanel = ({
 								<div
 									className={`rounded-lg border p-3 transition-colors ${
 										isConfigured
-											? "border-pink-200 bg-pink-50/50 dark:border-pink-800 dark:bg-pink-950/20"
+											? "border-emerald-200 bg-emerald-50/50 dark:border-emerald-800 dark:bg-emerald-950/20"
 											: "border-border/70"
 									}`}
 									key={secret.id}
@@ -476,7 +476,7 @@ export const ProviderSecretsPanel = ({
 										<div className="flex flex-wrap gap-1.5">
 											{isConfigured ? (
 												<Badge
-													className="gap-1 bg-pink-50 text-pink-700 border-pink-200 dark:bg-pink-950/30 dark:text-pink-400"
+													className="gap-1 bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/30 dark:text-emerald-400"
 													variant="outline"
 												>
 													<CheckCircle2Icon className="size-3" />
@@ -518,7 +518,7 @@ export const ProviderSecretsPanel = ({
 										</p>
 									) : null}
 									{existing?.validationDetails?.verified_name && (
-										<p className="mt-1 text-xs text-pink-600">
+										<p className="mt-1 text-xs text-emerald-600">
 											Verified as &ldquo;
 											{existing.validationDetails.verified_name}
 											&rdquo;
@@ -551,7 +551,7 @@ export const ProviderSecretsPanel = ({
 									onClick={() => copyToClipboard(webhookEndpoint.url)}
 								>
 									{copied ? (
-										<CheckIcon className="size-3 text-pink-600" />
+										<CheckIcon className="size-3 text-emerald-600" />
 									) : (
 										<CopyIcon className="size-3" />
 									)}
@@ -559,7 +559,7 @@ export const ProviderSecretsPanel = ({
 							) : null}
 						</div>
 						<div className="flex items-start gap-2 rounded-lg border border-border/70 px-3 py-2">
-							<CheckCircle2Icon className="mt-0.5 size-4 shrink-0 text-pink-600" />
+							<CheckCircle2Icon className="mt-0.5 size-4 shrink-0 text-emerald-600" />
 							<div>
 								<p className="font-medium text-foreground">Recommended flow</p>
 								<p>

@@ -56,7 +56,7 @@ export const SetupWizard = ({
 								) : null}
 							</div>
 							{complete ? (
-								<div className="flex items-center gap-1.5 rounded-full bg-pink-50 px-3 py-1 text-sm font-medium text-pink-700 dark:bg-pink-950/30 dark:text-pink-400">
+								<div className="flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1 text-sm font-medium text-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-400">
 									<CheckCircle2Icon className="size-4" />
 									Ready to send
 								</div>
@@ -86,19 +86,19 @@ export const SetupWizard = ({
 								<div
 									className={`flex items-start gap-3 rounded-lg border p-3 transition-colors ${
 										item.complete
-											? "border-pink-200 bg-pink-50/50 dark:border-pink-800 dark:bg-pink-950/20"
+											? "border-emerald-200 bg-emerald-50/50 dark:border-emerald-800 dark:bg-emerald-950/20"
 											: "border-border/70 bg-background"
 									}`}
 									key={item.id}
 								>
 									{item.complete ? (
-										<CheckCircle2Icon className="mt-0.5 size-4 shrink-0 text-pink-600" />
+										<CheckCircle2Icon className="mt-0.5 size-4 shrink-0 text-emerald-600" />
 									) : (
 										<CircleIcon className="mt-0.5 size-4 shrink-0 text-muted-foreground/40" />
 									)}
 									<div className="space-y-0.5">
 										<p
-											className={`text-sm font-medium ${item.complete ? "text-pink-900 dark:text-pink-100" : ""}`}
+											className={`text-sm font-medium ${item.complete ? "text-emerald-900 dark:text-emerald-100" : ""}`}
 										>
 											{item.label}
 										</p>

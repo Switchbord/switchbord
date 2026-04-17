@@ -156,7 +156,7 @@ const qualityStars = (rating: string | undefined): string => {
 const qualityColor = (rating: string | undefined): string => {
 	if (!rating) return "text-muted-foreground";
 	const normalized = rating.toLowerCase();
-	if (normalized.includes("green")) return "text-pink-600";
+	if (normalized.includes("green")) return "text-emerald-600";
 	if (normalized.includes("yellow")) return "text-amber-600";
 	if (normalized.includes("red")) return "text-red-600";
 	return "text-muted-foreground";
@@ -476,7 +476,7 @@ export const SettingsChannelSection = () => {
 			className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground transition-colors"
 			href="/settings/getting-started"
 		>
-			<span className="text-pink-600">↗</span>
+			<span className="text-emerald-600">↗</span>
 			View the getting-started guide
 		</Link>
 
@@ -634,7 +634,7 @@ export const SettingsChannelSection = () => {
 						<CircleIcon
 							className={`size-2.5 fill-current ${
 								phoneNumberIdIsReal && wabaIdIsReal
-									? "text-pink-500"
+									? "text-emerald-500"
 									: "text-muted-foreground"
 							}`}
 						/>
@@ -693,7 +693,7 @@ export const SettingsChannelSection = () => {
 										{cred.configured ? (
 											<Badge
 												variant="outline"
-												className="gap-1 bg-pink-50 text-pink-700 border-pink-200 dark:bg-pink-950/30 dark:text-pink-400 dark:border-pink-800"
+												className="gap-1 bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/30 dark:text-emerald-400 dark:border-emerald-800"
 											>
 												<CheckCircle2Icon className="size-3" />
 												Saved
@@ -754,7 +754,7 @@ export const SettingsChannelSection = () => {
 								className={`mt-1.5 text-xs ${
 									validationState.kind === "error"
 										? "text-destructive"
-										: "text-pink-600"
+										: "text-emerald-600"
 								}`}
 							>
 								{validationState.message}
@@ -1044,7 +1044,7 @@ const AutoReplySection = ({
 							saveState.kind === "error"
 								? "text-destructive"
 								: saveState.kind === "saved"
-									? "text-pink-600"
+									? "text-emerald-600"
 									: "text-muted-foreground"
 						}`}
 					>
