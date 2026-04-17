@@ -94,13 +94,15 @@ import {
 	validateWorkspaceSecretsInSupabase,
 } from "./supabase-adapter";
 
-export type { ContactDataExport, UsageStats } from "./supabase-adapter";
 export type {
 	ConsentEventRecord,
 	ConsentEventSource,
 	ConsentEventType,
 	ConsentStateValue,
+	ContactDataExport,
+	UsageStats,
 } from "./supabase-adapter";
+
 import type { ConsentEventRecord, ConsentStateValue } from "./supabase-adapter";
 
 export const createAdminClient = (): SupabaseClient<Database> => {

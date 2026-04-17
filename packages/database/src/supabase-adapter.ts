@@ -37,6 +37,7 @@ import type {
 } from "@repo/domain";
 import {
 	buildMetaSendPayload,
+	detectConsentKeyword,
 	extractMetaWebhookSignals,
 	fetchMetaTemplates,
 	type NormalizedWebhookAccountAlert,
@@ -46,7 +47,6 @@ import {
 	validateSendEligibility,
 	validateTemplateSend,
 	webhookEnvelopeSchema,
-	detectConsentKeyword,
 } from "@repo/whatsapp";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
