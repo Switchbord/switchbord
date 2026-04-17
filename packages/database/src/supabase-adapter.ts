@@ -6668,7 +6668,7 @@ export const replayWebhookEventInSupabase = async (
 // API key management
 // ---------------------------------------------------------------------------
 
-import { createHash, randomBytes } from "node:crypto";
+import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import type { ApiKey, ApiKeyCreateResult, ApiKeyScope } from "@repo/domain";
 
 const generateApiKey = (): string => {
@@ -6831,18 +6831,34 @@ export const validateApiKeyInSupabase = async (
 	admin: SupabaseClient<Database>,
 	fullKey: string,
 ): Promise<ApiKey | null> => {
+	const keyPrefix = fullKey.slice(0, 16); // "sk_live_" + first 8 hex chars
 	const keyHash = hashApiKey(fullKey);
 
+	// Timing-safe lookup: query by key_prefix first (narrow result set),
+	// then verify the full hash with timingSafeEqual in application code.
+	// This prevents timing attacks that could leak the key hash through
+	// response-time analysis on the DB equality check.
 	const { data, error } = await apiKeysTable(admin)
 		.select("*")
-		.eq("key_hash", keyHash)
-		.maybeSingle();
+		.eq("key_prefix", keyPrefix);
 
-	if (error || !data) {
+	if (error || !data || data.length === 0) {
 		return null;
 	}
 
-	const row = data as ApiKeyRow;
+	// Exactly one row should match a given key_prefix; if multiple rows
+	// are returned (shouldn't happen in practice), check all of them.
+	const row = data.find((r: ApiKeyRow) => {
+		const a = Buffer.from(keyHash, "utf8");
+		const b = Buffer.from(r.key_hash, "utf8");
+		// Buffers must be equal length for timingSafeEqual
+		if (a.length !== b.length) return false;
+		return timingSafeEqual(a, b);
+	}) as ApiKeyRow | undefined;
+
+	if (!row) {
+		return null;
+	}
 
 	// Check if revoked
 	if (row.revoked_at) {
