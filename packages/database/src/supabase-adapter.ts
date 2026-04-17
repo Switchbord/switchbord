@@ -557,7 +557,14 @@ const resolveWorkspaceCredentialStatuses = async (
 
 	return workspaceSecretDescriptors.map((descriptor) => {
 		const binding = bindingMap.get(descriptor.id);
-		const fallbackValue = process.env[descriptor.fallbackEnvKey]?.trim();
+		// SECURITY: Env-var fallback is dev-only. In production, every
+		// workspace MUST provide its own vault-bound secret — reading a
+		// global process env var for per-workspace customer credentials
+		// would leak one tenant's token to another. See BORD-152.
+		const allowEnvFallback = process.env.NODE_ENV !== "production";
+		const fallbackValue = allowEnvFallback
+			? process.env[descriptor.fallbackEnvKey]?.trim()
+			: undefined;
 		const source: CredentialSource = binding
 			? "vault"
 			: fallbackValue
@@ -573,7 +580,7 @@ const resolveWorkspaceCredentialStatuses = async (
 			managedBy: "workspace",
 			maskedValue:
 				binding?.maskedHint ??
-				(source === "environment" ? "Environment-managed" : undefined),
+				(source === "environment" ? "Environment-managed (dev)" : undefined),
 			lastValidatedAt: binding?.lastValidatedAt,
 			validationStatus: binding?.validationStatus ?? "unknown",
 			lastErrorCode: binding?.lastErrorCode,
