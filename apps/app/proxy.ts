@@ -22,6 +22,7 @@ const protectedPrefixes = [
 	"/operations",
 	"/runtime",
 	"/setup",
+	"/welcome",
 	"/settings",
 	"/pending-access",
 ] as const;

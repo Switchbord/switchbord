@@ -63,7 +63,9 @@ export const CreateWorkspaceForm = () => {
 				return;
 			}
 
-			router.push("/setup");
+			// BORD-194: route brand-new operators to the guided welcome wizard;
+			// /setup remains available for repeat/advanced operators.
+			router.push("/welcome");
 		} catch {
 			setError("Network error. Please try again.");
 		} finally {
