@@ -2043,6 +2043,8 @@ export const updateChannelSettingsInSupabase = async (
 		readonly wabaId: string;
 		readonly phoneNumberE164?: string;
 		readonly workspaceId?: string;
+		readonly autoReplyMode?: "off" | "draft" | "auto_send";
+		readonly autoReplyAgentId?: string | null;
 	},
 ): Promise<SettingsOverview> => {
 	const workspace = input.workspaceId
@@ -2112,6 +2114,8 @@ export const updateChannelSettingsInSupabase = async (
 		phone_number_id: string;
 		waba_id: string;
 		phone_number_e164?: string;
+		auto_reply_mode?: "off" | "draft" | "auto_send";
+		auto_reply_agent_id?: string | null;
 	} = {
 		display_name: input.displayName,
 		is_active: input.isActive,
@@ -2125,7 +2129,15 @@ export const updateChannelSettingsInSupabase = async (
 		updatePayload.phone_number_e164 = e164;
 	}
 
-	const update = await admin
+	if (input.autoReplyMode !== undefined) {
+		updatePayload.auto_reply_mode = input.autoReplyMode;
+	}
+
+	if (input.autoReplyAgentId !== undefined) {
+		updatePayload.auto_reply_agent_id = input.autoReplyAgentId;
+	}
+
+	const update = await (admin as any)
 		.from("channels")
 		.update(updatePayload)
 		.eq("id", targetChannelId)
@@ -5321,6 +5333,54 @@ const processStoredWebhookEventInSupabase = async (
 			duplicateMessages += 1;
 		} else {
 			processedMessages += 1;
+
+			// BORD-192: Auto-trigger agent.run when channel has auto-reply enabled.
+			// New inbound messages only — skip duplicates to avoid repeated agent runs.
+			try {
+				// biome-ignore lint/suspicious/noExplicitAny: auto_reply_* columns not yet in generated types
+				const channelRow = await (admin as any)
+					.from("channels")
+					.select("auto_reply_mode, auto_reply_agent_id")
+					.eq("id", channelId)
+					.maybeSingle();
+
+				const autoReplyMode =
+					typeof channelRow?.data?.auto_reply_mode === "string"
+						? (channelRow.data.auto_reply_mode as string)
+						: "off";
+				const autoReplyAgentId =
+					typeof channelRow?.data?.auto_reply_agent_id === "string"
+						? (channelRow.data.auto_reply_agent_id as string)
+						: null;
+
+				if (autoReplyMode !== "off" && autoReplyAgentId) {
+					await admin.from("outbox_jobs").insert({
+						workspace_id: context.workspaceId,
+						job_type: "agent.run",
+						status: "pending",
+						priority: 60,
+						scheduled_at: nowIso(),
+						attempt_count: 0,
+						max_attempts: 5,
+						dedupe_key: `agent.run:${conversation.id}:${persistedMessage.id}`,
+						payload: {
+							agentId: autoReplyAgentId,
+							conversationId: conversation.id,
+							messageId: persistedMessage.id,
+							workspaceId: context.workspaceId,
+							mode: autoReplyMode,
+							triggerSource: "webhook.inbound",
+						} as Json,
+					});
+				}
+			} catch (error) {
+				// Non-critical — a missed auto-trigger must not break inbound processing.
+				console.warn(
+					`[processStoredWebhookEvent] auto-reply enqueue failed for conversation ${conversation.id}: ${
+						error instanceof Error ? error.message : String(error)
+					}`,
+				);
+			}
 		}
 	}
 
@@ -5935,7 +5995,7 @@ export const executeOutboxJobInSupabase = async (
 	}
 
 	if (job.job_type === "agent.run") {
-		const agentConfig =
+		const agentConfigRaw =
 			typeof payload?.agentConfig === "object" && payload.agentConfig
 				? (payload.agentConfig as Record<string, unknown>)
 				: null;
@@ -5943,17 +6003,29 @@ export const executeOutboxJobInSupabase = async (
 			typeof payload?.conversationId === "string"
 				? payload.conversationId
 				: null;
+		const payloadAgentId =
+			typeof payload?.agentId === "string" ? payload.agentId : null;
+		const payloadMessageId =
+			typeof payload?.messageId === "string" ? payload.messageId : null;
+		const payloadMode =
+			payload?.mode === "auto_send" || payload?.mode === "draft"
+				? (payload.mode as "auto_send" | "draft")
+				: null;
+		const triggerSource =
+			typeof payload?.triggerSource === "string" ? payload.triggerSource : null;
 
-		if (!agentConfig || !conversationId) {
+		if (!conversationId || (!agentConfigRaw && !payloadAgentId)) {
 			throw new Error(
-				`agent.run job ${jobId} missing agentConfig or conversationId`,
+				`agent.run job ${jobId} missing agentConfig/agentId or conversationId`,
 			);
 		}
 
 		// Load conversation to get workspace context
 		const convResult = await admin
 			.from("conversations")
-			.select("id, workspace_id, channel_id, contact_id")
+			.select(
+				"id, workspace_id, channel_id, contact_id, service_window_state, service_window_closes_at",
+			)
 			.eq("id", conversationId)
 			.maybeSingle();
 
@@ -5964,6 +6036,49 @@ export const executeOutboxJobInSupabase = async (
 		}
 
 		const conversation = convResult.data;
+
+		// BORD-192: when triggered by agentId, hydrate config from ai_agents row.
+		let agentConfig: Record<string, unknown> | null = agentConfigRaw;
+		if (!agentConfig && payloadAgentId) {
+			// biome-ignore lint/suspicious/noExplicitAny: ai_agents not yet in generated types
+			const agentRow = await (admin as any)
+				.from("ai_agents")
+				.select(
+					"id, name, provider, model, system_prompt, temperature, max_tokens, tools, use_case, is_active",
+				)
+				.eq("id", payloadAgentId)
+				.eq("workspace_id", conversation.workspace_id)
+				.maybeSingle();
+
+			if (agentRow?.error || !agentRow?.data) {
+				throw new Error(
+					`agent.run job ${jobId}: agent ${payloadAgentId} not found — ${agentRow?.error?.message ?? "missing"}`,
+				);
+			}
+			if (agentRow.data.is_active === false) {
+				console.warn(
+					`[agent.run] agent ${payloadAgentId} is inactive — skipping job ${jobId}`,
+				);
+				return {
+					jobType: job.job_type,
+					summary: `agent.run skipped: agent ${payloadAgentId} inactive`,
+				};
+			}
+			agentConfig = {
+				id: agentRow.data.id,
+				name: agentRow.data.name,
+				provider: agentRow.data.provider,
+				model: agentRow.data.model,
+				systemPrompt: agentRow.data.system_prompt,
+				temperature: agentRow.data.temperature,
+				maxTokens: agentRow.data.max_tokens,
+				tools: agentRow.data.tools,
+			};
+		}
+
+		if (!agentConfig) {
+			throw new Error(`agent.run job ${jobId}: unable to resolve agent config`);
+		}
 
 		// Load recent messages for the conversation
 		const msgsResult = await admin
@@ -6010,7 +6125,13 @@ export const executeOutboxJobInSupabase = async (
 		const maxTokens =
 			typeof agentConfig.maxTokens === "number" ? agentConfig.maxTokens : 1024;
 		const sendMode =
-			agentConfig.sendMode === "auto_send" ? "auto_send" : "draft_only";
+			payloadMode === "auto_send"
+				? "auto_send"
+				: payloadMode === "draft"
+					? "draft_only"
+					: agentConfig.sendMode === "auto_send"
+						? "auto_send"
+						: "draft_only";
 
 		// Resolve the API key for the agent's provider
 		const secretKind =
@@ -6121,49 +6242,100 @@ export const executeOutboxJobInSupabase = async (
 			},
 		});
 
-		// Determine message status based on send_mode
-		const messageStatus = sendMode === "auto_send" ? "queued" : "draft";
+		// BORD-192: post-execute policy — handoff, confidence, opt-out, service window.
+		// The executor returns `text`, `toolCalls`, `usage`, `finishReason`, `durationMs`.
+		// `confidence` and `handoff` are optional forward-compat fields the executor may
+		// expose in the future — read them defensively here.
+		const resultRecord = result as unknown as Record<string, unknown>;
+		const handoff = resultRecord.handoff === true;
+		const confidence =
+			typeof resultRecord.confidence === "number"
+				? resultRecord.confidence
+				: undefined;
+
+		// Naive handoff heuristic: agent text explicitly indicates human handoff.
+		const handoffKeywords = [
+			"[handoff]",
+			"[human]",
+			"need a human",
+			"transferring to a human",
+		];
+		const textLower = (result.text ?? "").toLowerCase();
+		const heuristicHandoff = handoffKeywords.some((k) => textLower.includes(k));
+		const needsHandoff = handoff || heuristicHandoff;
+
+		// Load contact for opt-out check (BORD-193 partial landing: tolerate missing columns).
+		const contactResult = await admin
+			.from("contacts")
+			.select("id, subscriber_status")
+			.eq("id", conversation.contact_id)
+			.maybeSingle();
+		const contactRow = contactResult.data;
+		const optedOut = contactRow?.subscriber_status === "unsubscribed";
+		// TODO(BORD-193): if/when consent_state column lands, also gate on it here.
+
+		// 24h WhatsApp service window check.
+		const withinWindow = conversation.service_window_state === "open";
+
+		const confidenceOk = confidence === undefined || confidence >= 0.5;
+		const canAutoSend =
+			sendMode === "auto_send" &&
+			!needsHandoff &&
+			confidenceOk &&
+			!optedOut &&
+			withinWindow;
+
 		const createdAt = nowIso();
+		let summary: string;
+		let auditAction: string;
+		let auditEntityId: string | null = null;
 
-		// Insert agent reply into messages table
-		const insertResult = await admin
-			.from("messages")
-			.insert({
-				workspace_id: conversation.workspace_id,
-				conversation_id: conversationId,
-				channel_id: conversation.channel_id,
-				contact_id: conversation.contact_id,
-				client_message_id: randomUUID(),
-				direction: "outbound",
-				status: messageStatus,
-				send_mode: "freeform",
-				author_label: agentName,
-				body: result.text,
-				payload: {
-					body: result.text,
-					sendMode: "freeform",
-					agentId: agentConfig.id,
-					agentName,
-					sendModeConfig: sendMode,
-				} as unknown as Json,
-			})
-			.select("id")
-			.single();
-
-		if (insertResult.error) {
-			throw new Error(
-				`agent.run: failed to insert message — ${insertResult.error.message}`,
-			);
+		if (needsHandoff) {
+			// biome-ignore lint/suspicious/noExplicitAny: needs_human column may not be in generated types yet
+			await (admin as any)
+				.from("conversations")
+				.update({ needs_human: true })
+				.eq("id", conversationId);
 		}
 
-		// Update conversation last_message_at
-		await admin
-			.from("conversations")
-			.update({ last_message_at: createdAt })
-			.eq("id", conversationId);
+		if (canAutoSend) {
+			// Auto-send path: append outbound message and queue dispatch.
+			const insertResult = await admin
+				.from("messages")
+				.insert({
+					workspace_id: conversation.workspace_id,
+					conversation_id: conversationId,
+					channel_id: conversation.channel_id,
+					contact_id: conversation.contact_id,
+					client_message_id: randomUUID(),
+					direction: "outbound",
+					status: "queued",
+					send_mode: "freeform",
+					author_label: agentName,
+					body: result.text,
+					payload: {
+						body: result.text,
+						sendMode: "freeform",
+						agentId: agentConfig.id,
+						agentName,
+						triggerSource,
+						autoReplyMode: payloadMode ?? sendMode,
+					} as unknown as Json,
+				})
+				.select("id")
+				.single();
 
-		// If auto_send, queue dispatch outbox job
-		if (sendMode === "auto_send") {
+			if (insertResult.error) {
+				throw new Error(
+					`agent.run: failed to insert message — ${insertResult.error.message}`,
+				);
+			}
+
+			await admin
+				.from("conversations")
+				.update({ last_message_at: createdAt })
+				.eq("id", conversationId);
+
 			await queueOutboxJobInSupabase(admin, {
 				jobType: "message.dispatch",
 				priority: 80,
@@ -6175,20 +6347,63 @@ export const executeOutboxJobInSupabase = async (
 					sendMode: "freeform",
 				},
 			});
-		}
 
-		const summary =
-			sendMode === "draft_only"
-				? `Agent ${agentName} generated draft for conversation ${conversationId}`
-				: `Agent ${agentName} queued reply for conversation ${conversationId}`;
+			auditEntityId = insertResult.data.id;
+			auditAction = "agent_executed";
+			summary = `Agent ${agentName} auto-sent reply for conversation ${conversationId}`;
+		} else {
+			// Draft path: insert into message_drafts for human review.
+			const draftReason = needsHandoff
+				? "handoff"
+				: optedOut
+					? "opted_out"
+					: !withinWindow
+						? "service_window_closed"
+						: !confidenceOk
+							? "low_confidence"
+							: "draft_mode";
+
+			// biome-ignore lint/suspicious/noExplicitAny: message_drafts not yet in generated types
+			const draftInsert = await (admin as any)
+				.from("message_drafts")
+				.insert({
+					workspace_id: conversation.workspace_id,
+					conversation_id: conversationId,
+					source: "ai_agent",
+					agent_id: agentConfig.id,
+					content: result.text,
+					status: "pending",
+					metadata: {
+						reason: draftReason,
+						triggerSource,
+						inboundMessageId: payloadMessageId,
+						confidence,
+						handoff: needsHandoff,
+						originalMode:
+							payloadMode ?? (sendMode === "auto_send" ? "auto_send" : "draft"),
+					} as unknown as Json,
+				})
+				.select("id")
+				.single();
+
+			if (draftInsert?.error) {
+				throw new Error(
+					`agent.run: failed to insert draft — ${draftInsert.error.message}`,
+				);
+			}
+
+			auditEntityId =
+				typeof draftInsert?.data?.id === "string" ? draftInsert.data.id : null;
+			auditAction = "agent_draft_created";
+			summary = `Agent ${agentName} proposed draft for conversation ${conversationId} (reason=${draftReason})`;
+		}
 
 		await insertAuditLog(admin, {
 			workspaceId: conversation.workspace_id,
 			actorType: "system",
-			action:
-				sendMode === "draft_only" ? "agent_draft_created" : "agent_executed",
-			entityType: "message",
-			entityId: insertResult.data.id,
+			action: auditAction,
+			entityType: canAutoSend ? "message" : "message_draft",
+			entityId: auditEntityId ?? conversationId,
 			summary,
 		});
 

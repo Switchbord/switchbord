@@ -424,6 +424,8 @@ export const updateChannelSettings = async (input: {
 	readonly wabaId: string;
 	readonly phoneNumberE164?: string;
 	readonly workspaceId?: string;
+	readonly autoReplyMode?: "off" | "draft" | "auto_send";
+	readonly autoReplyAgentId?: string | null;
 }): Promise<SettingsOverview> => {
 	return updateChannelSettingsInSupabase(createAdminClient(), input);
 };
