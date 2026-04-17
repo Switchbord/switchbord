@@ -143,7 +143,6 @@ function ShortcutsDialog({
 		{ keys: ["⌘", "K"], description: "Open command palette" },
 		{ keys: ["Ctrl", "K"], description: "Open command palette (Win/Linux)" },
 		{ keys: ["/"], description: "Open command palette (when not typing)" },
-		{ keys: ["⌘", "/"], description: "Switch workspace (coming soon)" },
 		{ keys: ["?"], description: "Show this shortcut cheatsheet" },
 		{ keys: ["Esc"], description: "Close open dialog" },
 		{ keys: ["Enter"], description: "Run selected command" },
@@ -227,8 +226,8 @@ export function CommandPalette() {
 			// ⌘/ or Ctrl+/ — stub switch-workspace toast
 			if (event.key === "/" && (event.metaKey || event.ctrlKey)) {
 				event.preventDefault();
-				toast.info("Workspace switcher coming soon", {
-					description: "Multi-workspace support ships after Alpha.",
+				toast.info("Workspace switcher", {
+					description: "Multi-workspace support is coming soon.",
 				});
 			}
 		};
@@ -289,7 +288,7 @@ export function CommandPalette() {
 				case "copy-api-key":
 					toast.info("Copy API key", {
 						description:
-							"Open Settings → API Keys to copy a key — clipboard copy from the palette ships after Alpha.",
+							"Open Settings → API Keys to copy a key.",
 					});
 					router.push("/settings/api-keys" as Route);
 					break;

@@ -165,21 +165,18 @@ export function TemplateStudio() {
 							}}
 						/>
 					</TabsContent>
-					<TabsContent
-						value="margaret"
-						className="flex-1 flex items-center justify-center p-8 text-center mt-0"
-					>
-						<div className="space-y-2">
-							<p className="text-sm font-medium">AI Template Composer</p>
-							<p className="text-xs text-muted-foreground">
-								Describe what you want and Margaret will generate the template
-								JSON.
-							</p>
-							<p className="text-xs text-muted-foreground">
-								Coming soon — Margaret integration in progress.
-							</p>
-						</div>
-					</TabsContent>
+				<TabsContent
+					value="margaret"
+					className="flex-1 flex items-center justify-center p-8 text-center mt-0"
+				>
+					<div className="space-y-2">
+						<p className="text-sm font-medium">AI Template Composer</p>
+						<p className="text-xs text-muted-foreground">
+							Describe what you want and Margaret will generate the template
+							JSON.
+						</p>
+					</div>
+				</TabsContent>
 				</Tabs>
 			</div>
 		</div>
