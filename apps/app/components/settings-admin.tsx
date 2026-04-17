@@ -360,8 +360,8 @@ export const SettingsAdmin = ({
 					</div>
 					<div className="space-y-6 flex flex-col space-y-2 text-sm text-muted-foreground">
 						<div>Phone: {overview.channel.phoneNumberE164}</div>
-						<div>Phone Number ID: {overview.channel.phoneNumberId}</div>
-						<div>WABA ID: {overview.channel.wabaId}</div>
+						<div>WhatsApp phone ID: {overview.channel.phoneNumberId}</div>
+						<div>WhatsApp Business Account ID: {overview.channel.wabaId}</div>
 						<div>Provider API: {runtimeProviderApiVersion}</div>
 						<div>
 							Status: {overview.channel.isActive ? "active" : "inactive"}
@@ -589,7 +589,7 @@ export const SettingsAdmin = ({
 										</Field>
 										<Field>
 											<FieldLabel htmlFor="channel-phone-number-id">
-												Phone Number ID
+												WhatsApp phone ID
 											</FieldLabel>
 											<Input
 												id="channel-phone-number-id"
@@ -603,13 +603,16 @@ export const SettingsAdmin = ({
 												value={channelForm.phoneNumberId}
 											/>
 											<FieldDescription>
-												15-digit numeric ID from: Meta Business Suite → Business
-												Settings → WhatsApp Accounts → [WABA] → Phone Numbers
-												tab. NOT the display number (+1...)
+												The unique ID Meta assigns to this WhatsApp number. Find
+												it in Meta Business Manager → Business Settings →
+												WhatsApp Accounts → [your account] → Phone Numbers. NOT
+												the display number (+1...).
 											</FieldDescription>
 										</Field>
 										<Field>
-											<FieldLabel htmlFor="channel-waba-id">WABA ID</FieldLabel>
+											<FieldLabel htmlFor="channel-waba-id">
+												WhatsApp Business Account ID
+											</FieldLabel>
 											<Input
 												id="channel-waba-id"
 												onChange={(event) =>

@@ -4,10 +4,12 @@ import {
 	getRuntimeStatus,
 	resolveCallerWorkspace,
 } from "@repo/database";
-import type { Route } from "next";
+import type { Metadata, Route } from "next";
 import { redirect } from "next/navigation";
 import { AppShell } from "@/components/app-shell";
 import { WelcomeWizard } from "./welcome-wizard";
+
+export const metadata: Metadata = { title: "Get started" };
 
 const WelcomePage = async () => {
 	const authState = await auth();

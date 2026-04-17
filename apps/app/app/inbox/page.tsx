@@ -7,10 +7,12 @@ import {
 	resolveOperatorWorkspaceAccess,
 } from "@repo/database";
 import { Button } from "@repo/design-system/components/ui/button";
-import type { Route } from "next";
+import type { Metadata, Route } from "next";
 import { redirect } from "next/navigation";
 import { AppShell } from "@/components/app-shell";
 import { InboxWorkspace } from "@/components/inbox-workspace";
+
+export const metadata: Metadata = { title: "Inbox" };
 
 const InboxPage = async () => {
 	const authState = await auth();
