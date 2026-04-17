@@ -4,8 +4,8 @@
  */
 import { createHash, randomBytes } from "node:crypto";
 
-const url = process.env.NEXT_PUBLIC_SUPABASE_URL!;
-const key = process.env.SUPABASE_SERVICE_ROLE_KEY!;
+const url = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
+const key = process.env.SUPABASE_SERVICE_ROLE_KEY ?? "";
 
 if (!url || !key) {
 	console.error("Set NEXT_PUBLIC_SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY");
@@ -65,12 +65,16 @@ async function main() {
 		userId: string;
 	}[] = [];
 	for (const u of matched) {
-		const m = members.find((m: any) => m.user_id === u.id);
+		const m = members.find(
+			(m: { user_id: string; workspace_id: string }) => m.user_id === u.id,
+		);
 		if (m) {
-			const ws = workspaces.find((w: any) => w.id === m.workspace_id);
-			if (ws)
+			const ws = workspaces.find(
+				(w: { id: string; name: string }) => w.id === m.workspace_id,
+			);
+			if (ws && u.email)
 				pairs.push({
-					email: u.email!,
+					email: u.email,
 					wsId: ws.id,
 					wsName: ws.name,
 					userId: u.id,
