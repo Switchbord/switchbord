@@ -1150,6 +1150,7 @@ export type Database = {
       outbox_jobs: {
         Row: {
           attempt_count: number
+          attempts: number
           channel_id: string | null
           created_at: string
           dedupe_key: string | null
@@ -1161,6 +1162,7 @@ export type Database = {
           payload: Json
           priority: number
           result: Json
+          retry_after: string | null
           scheduled_at: string
           started_at: string | null
           status: Database["public"]["Enums"]["outbox_job_status"]
@@ -1169,6 +1171,7 @@ export type Database = {
         }
         Insert: {
           attempt_count?: number
+          attempts?: number
           channel_id?: string | null
           created_at?: string
           dedupe_key?: string | null
@@ -1180,6 +1183,7 @@ export type Database = {
           payload?: Json
           priority?: number
           result?: Json
+          retry_after?: string | null
           scheduled_at?: string
           started_at?: string | null
           status?: Database["public"]["Enums"]["outbox_job_status"]
@@ -1188,6 +1192,7 @@ export type Database = {
         }
         Update: {
           attempt_count?: number
+          attempts?: number
           channel_id?: string | null
           created_at?: string
           dedupe_key?: string | null
@@ -1199,6 +1204,7 @@ export type Database = {
           payload?: Json
           priority?: number
           result?: Json
+          retry_after?: string | null
           scheduled_at?: string
           started_at?: string | null
           status?: Database["public"]["Enums"]["outbox_job_status"]
@@ -1700,6 +1706,7 @@ export type Database = {
         | "completed"
         | "failed"
         | "cancelled"
+        | "rate_limited"
       service_window_state: "open" | "template_only"
       tag_tone: "neutral" | "success" | "warning" | "danger" | "accent"
       template_category: "marketing" | "utility" | "authentication"
@@ -2336,6 +2343,7 @@ export const Constants = {
         "completed",
         "failed",
         "cancelled",
+        "rate_limited",
       ],
       service_window_state: ["open", "template_only"],
       tag_tone: ["neutral", "success", "warning", "danger", "accent"],

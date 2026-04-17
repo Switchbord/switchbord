@@ -3862,6 +3862,48 @@ export const failOutboxJobInSupabase = async (
 	return result.data ? mapOutboxRow(result.data) : null;
 };
 
+/**
+ * BORD-291: Mark an outbox job as rate_limited with a retry_after timestamp.
+ * The worker calls this when Meta returns error code 131056 (per-phone rate
+ * limit, retry after 1 min) or 131042 (queue exhaustion, retry after 5 min).
+ * The claim_next_outbox_job RPC will re-claim the row once retry_after elapses.
+ */
+export const rateLimitOutboxJobInSupabase = async (
+	admin: SupabaseClient<Database>,
+	jobId: string,
+	retryAfterIso: string,
+): Promise<OutboxJob | null> => {
+	// Step 1: read the current attempts value
+	const readResult = await (admin as any)
+		.from("outbox_jobs")
+		.select("attempts")
+		.eq("id", jobId)
+		.maybeSingle();
+
+	const currentAttempts: number =
+		typeof readResult.data?.attempts === "number"
+			? readResult.data.attempts
+			: 0;
+
+	// Step 2: write rate_limited status + incremented attempts
+	const updateResult = await (admin as any)
+		.from("outbox_jobs")
+		.update({
+			status: "rate_limited",
+			retry_after: retryAfterIso,
+			attempts: currentAttempts + 1,
+		})
+		.eq("id", jobId)
+		.select("*")
+		.maybeSingle();
+
+	if (updateResult.error) {
+		throw new Error(`rate limit outbox job: ${updateResult.error.message}`);
+	}
+
+	return updateResult.data ? mapOutboxRow(updateResult.data) : null;
+};
+
 export const listAuditLogsFromSupabase = async (
 	admin: SupabaseClient<Database>,
 	limit = 25,
@@ -5887,10 +5929,21 @@ const dispatchMessageViaMetaInSupabase = async (
 			!Array.isArray(responseRecord.error)
 				? (responseRecord.error as Record<string, unknown>)
 				: null;
-		const providerReason =
-			typeof errorRecord?.code === "number"
-				? `meta_${errorRecord.code}`
-				: "meta_dispatch_failed";
+		const metaErrorCode =
+			typeof errorRecord?.code === "number" ? errorRecord.code : null;
+		const providerReason = metaErrorCode
+			? `meta_${metaErrorCode}`
+			: "meta_dispatch_failed";
+
+		// BORD-291: Tag rate-limit errors so the worker can apply backoff
+		// instead of permanently failing the job.
+		if (metaErrorCode === 131056 || metaErrorCode === 131042) {
+			const err = new Error(
+				`Meta rate limit (${metaErrorCode}): ${typeof errorRecord?.message === "string" ? errorRecord.message : response.statusText}`,
+			) as Error & { metaRateLimitCode: number };
+			err.metaRateLimitCode = metaErrorCode;
+			throw err;
+		}
 
 		await failMessageDispatchInSupabase(admin, job, providerReason);
 		throw new Error(

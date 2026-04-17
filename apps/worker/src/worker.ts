@@ -4,6 +4,7 @@ import {
 	completeOutboxJob,
 	executeOutboxJob,
 	failOutboxJob,
+	rateLimitOutboxJob,
 } from "@repo/database";
 import { JobQueue, parseWorkerEnv } from "@repo/domain";
 import { createLogger } from "@repo/observability";
@@ -53,6 +54,30 @@ export const runWorkerCycle = async (
 		logger.error("Outbox job failed", { err: error, jobId: job.id });
 		const errorMessage =
 			error instanceof Error ? error.message : "Unknown worker failure";
+
+		// BORD-291: Handle Meta rate-limit errors with dedicated backoff windows
+		const metaRateLimitCode =
+			error instanceof Error &&
+			"metaRateLimitCode" in error &&
+			typeof (error as Error & { metaRateLimitCode: number })
+				.metaRateLimitCode === "number"
+				? (error as Error & { metaRateLimitCode: number }).metaRateLimitCode
+				: null;
+
+		if (metaRateLimitCode !== null) {
+			// 131056 = per-phone rate limit → retry after 1 min
+			// 131042 = re-queue window exhaustion → retry after 5 min
+			const delayMs = metaRateLimitCode === 131042 ? 5 * 60_000 : 60_000;
+			const retryAfter = new Date(Date.now() + delayMs).toISOString();
+			logger.info("[RATE_LIMIT] Scheduling rate-limited job for retry", {
+				jobId: job.id,
+				code: metaRateLimitCode,
+				retryAfter,
+			});
+			await rateLimitOutboxJob(job.id, retryAfter);
+			return;
+		}
+
 		const attemptCount = job.attemptCount ?? 1;
 		const maxAttempts = job.maxAttempts ?? 10;
 		if (attemptCount < maxAttempts) {

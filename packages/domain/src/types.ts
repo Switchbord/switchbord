@@ -43,7 +43,8 @@ export type OutboxJobStatus =
 	| "running"
 	| "completed"
 	| "failed"
-	| "cancelled";
+	| "cancelled"
+	| "rate_limited";
 export type AccountAlertSeverity =
 	| "critical"
 	| "high"
