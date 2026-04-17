@@ -1,0 +1,82 @@
+import { auth } from "@repo/auth/server";
+import {
+	createAdminClient,
+	getRuntimeStatus,
+	resolveCallerWorkspace,
+} from "@repo/database";
+import type { Route } from "next";
+import { redirect } from "next/navigation";
+import { AppShell } from "@/components/app-shell";
+import { WelcomeWizard } from "./welcome-wizard";
+
+const WelcomePage = async () => {
+	const authState = await auth();
+	if (!authState.userId) redirect("/sign-in" as Route);
+
+	const workspace = await resolveCallerWorkspace(authState.userId).catch(
+		() => null,
+	);
+
+	if (!workspace) {
+		redirect("/create-workspace" as Route);
+	}
+
+	const admin = createAdminClient();
+	const completionResult = await (
+		admin as unknown as {
+			from: (t: string) => {
+				select: (cols: string) => {
+					eq: (
+						c: string,
+						v: string,
+					) => {
+						eq: (
+							c: string,
+							v: string,
+						) => {
+							limit: (n: number) => Promise<{
+								data: { step_name: string }[] | null;
+							}>;
+						};
+					};
+				};
+			};
+		}
+	)
+		.from("onboarding_events")
+		.select("step_name")
+		.eq("workspace_id", workspace.id)
+		.eq("step_name", "welcome_completed")
+		.limit(1);
+
+	if (completionResult.data && completionResult.data.length > 0) {
+		redirect("/inbox" as Route);
+	}
+
+	const runtimeStatus = await getRuntimeStatus();
+
+	// Webhook URL derived from request host — we'll expose public base via env.
+	const publicBase =
+		process.env.NEXT_PUBLIC_WEB_URL ?? process.env.NEXT_PUBLIC_APP_URL ?? "";
+	const webhookUrl = publicBase
+		? `${publicBase.replace(/\/$/, "")}/api/webhooks/meta`
+		: "/api/webhooks/meta";
+	const demoMode = process.env.SWITCHBORD_DEMO_MODE === "1";
+
+	return (
+		<AppShell
+			breadcrumbs={[{ label: "Welcome" }]}
+			description="Get from zero to a delivered hello_world message in under five minutes."
+			runtimeStatus={runtimeStatus}
+			title="Welcome"
+		>
+			<WelcomeWizard
+				demoMode={demoMode}
+				webhookUrl={webhookUrl}
+				workspaceId={workspace.id}
+			/>
+		</AppShell>
+	);
+};
+
+export default WelcomePage;
