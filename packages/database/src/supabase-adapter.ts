@@ -45,6 +45,7 @@ import {
 	validateSendEligibility,
 	validateTemplateSend,
 	webhookEnvelopeSchema,
+	detectConsentKeyword,
 	type NormalizedWebhookAccountAlert,
 } from "@repo/whatsapp";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -3245,10 +3246,49 @@ export const dispatchCampaignInSupabase = async (
 	const timestamp = nowIso();
 	let dispatched = 0;
 	let failed = 0;
-	const skipped = 0;
+	let skipped = 0;
+
+	// BORD-193: pre-fetch consent_state for all recipients so we can skip
+	// opted_out contacts before enqueueing dispatch jobs.
+	const contactIds = Array.from(
+		new Set((recipients ?? []).map((r) => r.contact_id)),
+	);
+	const consentStateByContact = new Map<string, string>();
+	if (contactIds.length > 0) {
+		// biome-ignore lint/suspicious/noExplicitAny: consent_state column not yet in generated types
+		const consentRows = await (admin as any)
+			.from("contacts")
+			.select("id, consent_state")
+			.in("id", contactIds);
+		if (!consentRows.error && Array.isArray(consentRows.data)) {
+			for (const row of consentRows.data as Array<{
+				id: string;
+				consent_state: string | null;
+			}>) {
+				if (row.consent_state) {
+					consentStateByContact.set(row.id, row.consent_state);
+				}
+			}
+		}
+	}
 
 	// 4. Process each recipient
 	for (const recipient of recipients ?? []) {
+		// BORD-193: skip opted_out recipients before doing any work.
+		if (consentStateByContact.get(recipient.contact_id) === "opted_out") {
+			await admin
+				.from("campaign_recipients")
+				.update({
+					status: "failed",
+					error_code: "skipped_opt_out",
+					error_message: "contact has opted out via consent ledger",
+					attempt_count: recipient.attempt_count + 1,
+					last_attempt_at: timestamp,
+				})
+				.eq("id", recipient.id);
+			skipped++;
+			continue;
+		}
 		try {
 			// Find or create conversation for this contact
 			const existingConv = await admin
@@ -4224,9 +4264,11 @@ export const appendOutboundMessageInSupabase = async (
 	}
 
 	// BORD-46: Send eligibility check (opt-out + service window)
-	const contactResult = await admin
+	// BORD-193: also pull consent_state from contacts for explicit opt-out gate.
+	// biome-ignore lint/suspicious/noExplicitAny: consent_state column not yet in generated types
+	const contactResult = await (admin as any)
 		.from("contacts")
-		.select("subscriber_status")
+		.select("subscriber_status, consent_state")
 		.eq("id", conversation.contact_id)
 		.maybeSingle();
 
@@ -4238,11 +4280,19 @@ export const appendOutboundMessageInSupabase = async (
 
 	const contactRow = contactResult.data;
 	if (contactRow) {
+		const consentStateRaw: string | null | undefined = contactRow.consent_state;
+		const consentState =
+			consentStateRaw === "opted_in" ||
+			consentStateRaw === "opted_out" ||
+			consentStateRaw === "unknown"
+				? consentStateRaw
+				: undefined;
 		const eligibility = validateSendEligibility({
 			subscriberStatus: mapSubscriberStatus(contactRow.subscriber_status),
 			serviceWindowState: conversation.service_window_state,
 			serviceWindowClosesAt: conversation.service_window_closes_at,
 			sendMode: input.sendMode ?? "freeform",
+			consentState,
 		});
 		if (!eligibility.eligible) {
 			throw new Error(`send_eligibility_failed: ${eligibility.reason}`);
@@ -4634,22 +4684,8 @@ const insertMessageEvent = async (
 	}
 };
 
-const OPT_OUT_KEYWORDS = [
-	"STOP",
-	"FINE",
-	"CANCELLA",
-	"BASTA",
-	"NO PIU",
-	"ANNULLA",
-	"UNSUBSCRIBE",
-	"FERMATI",
-	"DISISCRIVITI",
-];
-
-const isOptOutMessage = (body: string): boolean => {
-	const normalized = body.trim().toUpperCase();
-	return OPT_OUT_KEYWORDS.some((keyword) => normalized === keyword);
-};
+// BORD-193: Legacy OPT_OUT_KEYWORDS list replaced by detectConsentKeyword()
+// from @repo/whatsapp which has broader locale coverage and START support.
 
 const upsertInboundMessage = async (
 	admin: SupabaseClient<Database>,
@@ -5294,27 +5330,51 @@ const processStoredWebhookEventInSupabase = async (
 			payload: message.raw as Json,
 		});
 
-		// H-06: Opt-out keyword detection
-		if (!existingMessage.data && isOptOutMessage(message.body)) {
-			const unsubscribeResult = await admin
-				.from("contacts")
-				.update({ subscriber_status: "unsubscribed" })
-				.eq("id", contact.id);
+		// BORD-193: Consent keyword detection (supersedes H-06 opt-out-only logic)
+		if (!existingMessage.data) {
+			const consentKeyword = detectConsentKeyword(message.body);
+			if (consentKeyword !== null) {
+				const eventType = consentKeyword === "stop" ? "opted_out" : "opted_in";
+				// Record consent event (trigger updates contacts.consent_state).
+				await recordConsentEventInSupabase(admin, {
+					workspaceId: context.workspaceId,
+					contactId: contact.id,
+					channelId,
+					eventType,
+					source: "keyword",
+					actor: "system",
+					metadata: {
+						keyword: message.body.trim().toUpperCase(),
+						providerMessageId: message.providerMessageId,
+					},
+				});
 
-			if (unsubscribeResult.error) {
-				throw new Error(
-					`update subscriber_status for opt-out contact ${contact.id}: ${unsubscribeResult.error.message}`,
-				);
+				// Keep legacy subscriber_status in sync for existing callers that
+				// still read the old field.
+				const legacyStatus =
+					consentKeyword === "stop" ? "unsubscribed" : "subscribed";
+				const statusUpdate = await admin
+					.from("contacts")
+					.update({ subscriber_status: legacyStatus })
+					.eq("id", contact.id);
+				if (statusUpdate.error) {
+					throw new Error(
+						`update subscriber_status for consent-keyword contact ${contact.id}: ${statusUpdate.error.message}`,
+					);
+				}
+
+				await insertAuditLog(admin, {
+					workspaceId: context.workspaceId,
+					actorType: "system",
+					action:
+						consentKeyword === "stop"
+							? "contact.unsubscribed"
+							: "contact.resubscribed",
+					entityType: "contact",
+					entityId: contact.id,
+					summary: `Contact ${contact.id} sent consent keyword "${message.body.trim()}" (${consentKeyword}).`,
+				});
 			}
-
-			await insertAuditLog(admin, {
-				workspaceId: context.workspaceId,
-				actorType: "system",
-				action: "contact.unsubscribed",
-				entityType: "contact",
-				entityId: contact.id,
-				summary: `Contact ${contact.id} sent opt-out keyword "${message.body.trim()}" and was unsubscribed.`,
-			});
 		}
 
 		if (existingMessage.data) {
@@ -6755,4 +6815,149 @@ export const getUsageStatsFromSupabase = async (
 		outboxJobsFailed: jobs.filter((j) => j.status === "failed").length,
 		outboxJobsPending: jobs.filter((j) => j.status === "pending").length,
 	};
+};
+
+// ---------------------------------------------------------------------------
+// BORD-193: Consent ledger
+// ---------------------------------------------------------------------------
+export type ConsentEventType =
+	| "opted_in"
+	| "opted_out"
+	| "reconfirmed"
+	| "expired";
+export type ConsentEventSource = "keyword" | "api" | "import" | "ui";
+export type ConsentStateValue = "unknown" | "opted_in" | "opted_out";
+
+export interface ConsentEventRecord {
+	readonly id: string;
+	readonly workspaceId: string;
+	readonly contactId: string;
+	readonly channelId: string | null;
+	readonly eventType: ConsentEventType;
+	readonly source: ConsentEventSource;
+	readonly actor: string | null;
+	readonly metadata: Record<string, unknown>;
+	readonly createdAt: string;
+}
+
+const mapConsentEventRow = (row: {
+	id: string;
+	workspace_id: string;
+	contact_id: string;
+	channel_id: string | null;
+	event_type: string;
+	source: string;
+	actor: string | null;
+	metadata: Json;
+	created_at: string;
+}): ConsentEventRecord => ({
+	id: row.id,
+	workspaceId: row.workspace_id,
+	contactId: row.contact_id,
+	channelId: row.channel_id,
+	eventType: row.event_type as ConsentEventType,
+	source: row.source as ConsentEventSource,
+	actor: row.actor,
+	metadata:
+		row.metadata &&
+		typeof row.metadata === "object" &&
+		!Array.isArray(row.metadata)
+			? (row.metadata as Record<string, unknown>)
+			: {},
+	createdAt: row.created_at,
+});
+
+/**
+ * Insert a row into consent_events. The AFTER-INSERT trigger keeps
+ * contacts.consent_state in sync.
+ *
+ * NOTE: `consent_events` is not yet present in the generated Database types;
+ * we use `(admin as any)` here. TODO: regenerate types.generated.ts.
+ */
+export const recordConsentEventInSupabase = async (
+	admin: SupabaseClient<Database>,
+	input: {
+		readonly workspaceId: string;
+		readonly contactId: string;
+		readonly channelId?: string | null;
+		readonly eventType: ConsentEventType;
+		readonly source: ConsentEventSource;
+		readonly actor?: string | null;
+		readonly metadata?: Record<string, unknown>;
+	},
+): Promise<ConsentEventRecord> => {
+	const row = {
+		workspace_id: input.workspaceId,
+		contact_id: input.contactId,
+		channel_id: input.channelId ?? null,
+		event_type: input.eventType,
+		source: input.source,
+		actor: input.actor ?? null,
+		metadata: (input.metadata ?? {}) as Json,
+	};
+
+	// biome-ignore lint/suspicious/noExplicitAny: consent_events not yet in generated types
+	const result = await (admin as any)
+		.from("consent_events")
+		.insert(row)
+		.select("*")
+		.single();
+
+	if (result.error) {
+		throw new Error(`insert consent_event: ${result.error.message}`);
+	}
+
+	return mapConsentEventRow(result.data);
+};
+
+/**
+ * Return the latest consent_state for a contact, reading directly from
+ * contacts.consent_state (maintained by the trigger).
+ */
+export const getConsentStateInSupabase = async (
+	admin: SupabaseClient<Database>,
+	input: {
+		readonly workspaceId: string;
+		readonly contactId: string;
+	},
+): Promise<ConsentStateValue> => {
+	// biome-ignore lint/suspicious/noExplicitAny: consent_state column not yet in generated types
+	const result = await (admin as any)
+		.from("contacts")
+		.select("consent_state")
+		.eq("workspace_id", input.workspaceId)
+		.eq("id", input.contactId)
+		.maybeSingle();
+
+	if (result.error) {
+		throw new Error(`getConsentState: ${result.error.message}`);
+	}
+	const value = result.data?.consent_state;
+	if (value === "opted_in" || value === "opted_out") return value;
+	return "unknown";
+};
+
+export const listConsentHistoryInSupabase = async (
+	admin: SupabaseClient<Database>,
+	input: {
+		readonly workspaceId: string;
+		readonly contactId: string;
+		readonly limit?: number;
+	},
+): Promise<readonly ConsentEventRecord[]> => {
+	const limit = Math.min(Math.max(input.limit ?? 50, 1), 200);
+	// biome-ignore lint/suspicious/noExplicitAny: consent_events not yet in generated types
+	const result = await (admin as any)
+		.from("consent_events")
+		.select("*")
+		.eq("workspace_id", input.workspaceId)
+		.eq("contact_id", input.contactId)
+		.order("created_at", { ascending: false })
+		.limit(limit);
+
+	if (result.error) {
+		throw new Error(`listConsentHistory: ${result.error.message}`);
+	}
+	// biome-ignore lint/suspicious/noExplicitAny: row is loosely typed due to (admin as any)
+	return ((result.data ?? []) as any[]).map(mapConsentEventRow);
 };

@@ -7,6 +7,9 @@ import type { SendMode, SubscriberStatus } from "@repo/domain";
 // Used by the database adapter *before* inserting the message row.
 // ---------------------------------------------------------------------------
 
+/** BORD-193: contact consent_state stored in contacts.consent_state. */
+export type ConsentState = "unknown" | "opted_in" | "opted_out";
+
 export interface EligibilityInput {
 	/** The contact's current opt-in status. */
 	readonly subscriberStatus: SubscriberStatus;
@@ -18,6 +21,12 @@ export interface EligibilityInput {
 	readonly sendMode: SendMode;
 	/** Reference time for service-window comparison (defaults to now). */
 	readonly now?: Date;
+	/**
+	 * BORD-193: latest consent_state from contacts.consent_state.
+	 * When set to 'opted_out', the send is rejected regardless of the
+	 * legacy subscriberStatus value.
+	 */
+	readonly consentState?: ConsentState;
 }
 
 export type EligibilityResult =
@@ -83,6 +92,14 @@ export const checkServiceWindow = (
 export const validateSendEligibility = (
 	input: EligibilityInput,
 ): EligibilityResult => {
+	// 0) BORD-193: explicit consent ledger state takes precedence
+	if (input.consentState === "opted_out") {
+		return {
+			eligible: false,
+			reason: "opted_out: contact has opted out via consent ledger",
+		};
+	}
+
 	// 1) Opt-out is always enforced
 	const optOut = checkOptOut(input.subscriberStatus);
 	if (!optOut.eligible) return optOut;

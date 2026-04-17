@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 export type {
+	ConsentState,
 	EligibilityInput,
 	EligibilityResult,
 } from "./send-eligibility";
@@ -10,6 +11,12 @@ export {
 	checkServiceWindow,
 	validateSendEligibility,
 } from "./send-eligibility";
+// BORD-193: consent keyword detector
+export type { ConsentKeyword } from "./consent-keywords";
+export {
+	consentKeywordLists,
+	detectConsentKeyword,
+} from "./consent-keywords";
 
 // ---------------------------------------------------------------------------
 // Meta Template API types (Graph API v25.0)
