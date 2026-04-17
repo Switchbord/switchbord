@@ -81,14 +81,13 @@ export const SignUp = () => {
 		<Card className="border-border/70 bg-card/95 shadow-xl shadow-black/5 backdrop-blur">
 			<CardHeader className="gap-3">
 				<p className="text-xs uppercase tracking-[0.3em] text-muted-foreground">
-					Auth
+					Get started
 				</p>
 				<CardTitle>
 					<h1 className="text-2xl">Sign up</h1>
 				</CardTitle>
 				<CardDescription>
-					Create an operator account. After email confirmation, you'll create
-					your workspace (first-time) or be routed to your existing workspace.
+					Create your account. We'll set up your workspace next.
 				</CardDescription>
 			</CardHeader>
 			<CardContent>

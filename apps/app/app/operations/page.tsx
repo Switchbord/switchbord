@@ -6,12 +6,15 @@ import {
 	listWebhookDeliveries,
 } from "@repo/database";
 import { Badge } from "@repo/design-system/components/ui/badge";
+import type { Metadata } from "next";
 import { AppShell } from "@/components/app-shell";
 import { AccountAlertsPanel } from "./account-alerts-panel";
 import {
 	buildNoTrafficDiagnosticsChecklist,
 	type DiagnosticsChecklistStatus,
 } from "./no-traffic-diagnostics";
+
+export const metadata: Metadata = { title: "Operations" };
 
 const formatDateTime = (value: string | undefined) =>
 	value ? new Date(value).toLocaleString() : "Not available";

@@ -5,7 +5,10 @@ import type { Metadata } from "next";
 import type { ReactNode } from "react";
 
 export const metadata: Metadata = {
-	title: "GB WhatsApp Ops",
+	title: {
+		default: "Switchbord",
+		template: "%s · Switchbord",
+	},
 	description: "Internal WhatsApp control plane and Charles replacement.",
 };
 

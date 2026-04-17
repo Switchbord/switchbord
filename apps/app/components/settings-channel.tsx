@@ -124,7 +124,7 @@ const SECRET_DEFINITIONS: ReadonlyArray<{
 	},
 	{
 		id: "meta-verify-token",
-		label: "Meta Verify Token",
+		label: "Meta verify token",
 		description:
 			"Your custom verify token for webhook URL validation. Set this in Meta App Dashboard \u2192 Webhooks.",
 		placeholder: "Create or paste verify token",
@@ -184,7 +184,7 @@ const metaErrorHint = (errorCode: string): string => {
 		return "Your System User must be assigned to this WhatsApp Business Account in Meta Business Suite";
 	}
 	if (errorCode === "meta_graph_100") {
-		return "The Phone Number ID may be incorrect — verify it in Meta Business Suite";
+		return "The WhatsApp phone ID may be incorrect — verify it in Meta Business Manager";
 	}
 	if (errorCode === "meta_graph_10" || errorCode === "meta_graph_4") {
 		return "Permission error — check your System User has the right permissions";
@@ -259,7 +259,7 @@ const ValidationDetailPanel = ({
 							{details?.phone_number_id && (
 								<div className="flex gap-2">
 									<span className="text-muted-foreground">
-										Phone Number ID:
+										WhatsApp phone ID:
 									</span>
 									<code className="font-mono">{details.phone_number_id}</code>
 								</div>
@@ -487,8 +487,8 @@ export const SettingsChannelSection = () => {
 
 				<ConfigField
 					id="channel-phone-number-id"
-					label="Phone Number ID"
-					description="15-digit numeric ID from Meta Business Suite \u2192 WhatsApp Accounts \u2192 Phone Numbers."
+					label="WhatsApp phone ID"
+					description="The unique ID Meta assigns to this WhatsApp number. Find it in Meta Business Manager → WhatsApp Accounts → Phone Numbers."
 					value={phoneNumberIdIsReal ? channel.phoneNumberId : ""}
 					maskedValue={
 						phoneNumberIdIsReal ? maskId(channel.phoneNumberId) : undefined
@@ -501,8 +501,8 @@ export const SettingsChannelSection = () => {
 
 				<ConfigField
 					id="channel-waba-id"
-					label="WABA ID"
-					description="WhatsApp Business Account ID from Meta Business Suite \u2192 Accounts \u2192 WhatsApp Accounts."
+					label="WhatsApp Business Account ID"
+					description="WhatsApp Business Account ID from Meta Business Manager → Accounts → WhatsApp Accounts."
 					value={wabaIdIsReal ? channel.wabaId : ""}
 					maskedValue={wabaIdIsReal ? maskId(channel.wabaId) : undefined}
 					isSecret={wabaIdIsReal}
@@ -631,7 +631,7 @@ export const SettingsChannelSection = () => {
 						<span>
 							{phoneNumberIdIsReal && wabaIdIsReal
 								? "Connected to Meta Graph API"
-								: "Not connected \u2014 configure Phone Number ID and WABA ID"}
+								: "Not connected \u2014 configure WhatsApp phone ID and WhatsApp Business Account ID"}
 						</span>
 						{phoneNumberIdIsReal && wabaIdIsReal && (
 							<Badge variant="secondary" className="ml-1">

@@ -230,8 +230,7 @@ export const ContactsWorkspace = ({
 									</EmptyMedia>
 									<EmptyTitle>No contacts match this view</EmptyTitle>
 									<EmptyDescription>
-										Adjust the search query or subscriber-state filter to bring
-										matching contacts back into scope.
+										Clear the search or change the filter to see more.
 									</EmptyDescription>
 								</EmptyHeader>
 							</Empty>

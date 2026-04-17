@@ -16,7 +16,6 @@ import {
 } from "@repo/design-system/components/ui/card";
 import {
 	Field,
-	FieldDescription,
 	FieldError,
 	FieldGroup,
 	FieldLabel,
@@ -75,15 +74,12 @@ export const SignIn = () => {
 		<Card className="border-border/70 bg-card/95 shadow-xl shadow-black/5 backdrop-blur">
 			<CardHeader className="gap-3">
 				<p className="text-xs uppercase tracking-[0.3em] text-muted-foreground">
-					Auth
+					Welcome back
 				</p>
 				<CardTitle>
 					<h1 className="text-2xl">Sign in</h1>
 				</CardTitle>
-				<CardDescription>
-					Use an operator account provisioned in Supabase Auth. First entry will
-					route through workspace access checks before onboarding or inbox.
-				</CardDescription>
+				<CardDescription>Sign in with your team email.</CardDescription>
 			</CardHeader>
 			<CardContent>
 				<form className="flex flex-col gap-5" onSubmit={handleSubmit}>
@@ -111,9 +107,6 @@ export const SignIn = () => {
 								type="password"
 								value={password}
 							/>
-							<FieldDescription>
-								Use the workspace credentials provisioned in Supabase Auth.
-							</FieldDescription>
 						</Field>
 					</FieldGroup>
 					{callbackError ? (

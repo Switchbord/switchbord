@@ -1,6 +1,9 @@
 import { listContacts } from "@repo/database";
+import type { Metadata } from "next";
 import { AppShell } from "@/components/app-shell";
 import { ContactsWorkspace } from "@/components/contacts-workspace";
+
+export const metadata: Metadata = { title: "Contacts" };
 
 const ContactsPage = async () => {
 	const contacts = await listContacts();
