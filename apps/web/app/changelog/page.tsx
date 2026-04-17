@@ -28,7 +28,7 @@ const ChangelogPage = () => {
 				{/* Header */}
 				<div className="mb-12">
 					<div className="mb-3 flex items-center gap-2">
-						<span className="inline-flex items-center rounded-full border border-pink-500/20 bg-pink-50 px-2.5 py-0.5 text-xs font-medium text-pink-700">
+						<span className="inline-flex items-center rounded-full border border-emerald-500/20 bg-emerald-50 px-2.5 py-0.5 text-xs font-medium text-emerald-700">
 							Changelog
 						</span>
 						<a
@@ -59,7 +59,7 @@ const ChangelogPage = () => {
 						<Link
 							key={entry.slug}
 							href={`/changelog/${entry.slug}`}
-							className="group block rounded-xl border border-border bg-card/80 p-6 transition-all duration-200 hover:-translate-y-0.5 hover:border-pink-500/30 hover:shadow-md"
+							className="group block rounded-xl border border-border bg-card/80 p-6 transition-all duration-200 hover:-translate-y-0.5 hover:border-emerald-500/30 hover:shadow-md"
 						>
 							<div className="flex flex-wrap items-center gap-2">
 								<span className="inline-flex items-center rounded-full bg-zinc-100 px-2.5 py-0.5 font-mono text-xs font-medium text-zinc-700">
@@ -75,7 +75,7 @@ const ChangelogPage = () => {
 								)}
 							</div>
 
-							<h2 className="mt-3 text-lg font-semibold tracking-tight transition-colors group-hover:text-pink-700">
+							<h2 className="mt-3 text-lg font-semibold tracking-tight transition-colors group-hover:text-emerald-700">
 								{entry.title}
 							</h2>
 
@@ -85,7 +85,7 @@ const ChangelogPage = () => {
 								</p>
 							)}
 
-							<span className="mt-3 inline-flex items-center gap-1 text-xs font-medium text-pink-600 group-hover:gap-1.5 transition-all">
+							<span className="mt-3 inline-flex items-center gap-1 text-xs font-medium text-emerald-600 group-hover:gap-1.5 transition-all">
 								Read release notes
 								<svg
 									viewBox="0 0 16 16"

@@ -193,7 +193,7 @@ export async function SocialProofStrip() {
 			<div className="mx-auto max-w-6xl px-6">
 				{/* Top row: open-source badge + stars */}
 				<div className="mb-6 flex flex-wrap items-center justify-center gap-3">
-					<span className="inline-flex items-center gap-1.5 rounded-full border border-pink-500/30 bg-pink-50 px-3 py-1 text-xs font-medium text-pink-700">
+					<span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-50 px-3 py-1 text-xs font-medium text-emerald-700">
 						{/* Shield / open-source icon */}
 						<svg
 							viewBox="0 0 24 24"

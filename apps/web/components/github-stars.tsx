@@ -49,7 +49,7 @@ export async function GitHubStarsBadge({
 				href={GITHUB_URL}
 				target="_blank"
 				rel="noopener noreferrer"
-				className="inline-flex items-center gap-1.5 rounded-full border border-border bg-muted/60 px-3 py-1 text-xs font-medium text-muted-foreground transition-colors hover:border-pink-500/40 hover:text-foreground"
+				className="inline-flex items-center gap-1.5 rounded-full border border-border bg-muted/60 px-3 py-1 text-xs font-medium text-muted-foreground transition-colors hover:border-emerald-500/40 hover:text-foreground"
 			>
 				<StarIcon className="size-3 fill-amber-400 text-amber-400" />
 				{stars !== null ? (
@@ -72,7 +72,7 @@ export async function GitHubStarsBadge({
 			href={GITHUB_URL}
 			target="_blank"
 			rel="noopener noreferrer"
-			className="inline-flex items-center gap-2 rounded-full border border-border bg-background px-4 py-1.5 text-sm font-medium text-muted-foreground shadow-sm transition-all hover:border-pink-500/40 hover:shadow-md hover:text-foreground"
+			className="inline-flex items-center gap-2 rounded-full border border-border bg-background px-4 py-1.5 text-sm font-medium text-muted-foreground shadow-sm transition-all hover:border-emerald-500/40 hover:shadow-md hover:text-foreground"
 		>
 			{/* GitHub mark inline SVG */}
 			<svg
