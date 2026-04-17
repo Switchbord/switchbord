@@ -2,7 +2,7 @@
  * Bootstrap API keys — uses raw Supabase REST + Node crypto.
  * No @repo/database dependency needed.
  */
-import { randomBytes, createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL!;
 const key = process.env.SUPABASE_SERVICE_ROLE_KEY!;

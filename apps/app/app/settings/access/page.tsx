@@ -1,8 +1,8 @@
 import { auth } from "@repo/auth/server";
 import {
+	getSettingsOverview,
 	resolveCallerWorkspace,
 	resolveOperatorWorkspaceAccess,
-	getSettingsOverview,
 } from "@repo/database";
 import { redirect } from "next/navigation";
 import { AccessManagementPanel } from "@/components/access-management-panel";

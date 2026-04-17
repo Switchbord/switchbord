@@ -39,6 +39,7 @@ import {
 	buildMetaSendPayload,
 	extractMetaWebhookSignals,
 	fetchMetaTemplates,
+	type NormalizedWebhookAccountAlert,
 	parseMetaSendResponse,
 	providerConstraints,
 	resolveProviderApiVersion,
@@ -46,7 +47,6 @@ import {
 	validateTemplateSend,
 	webhookEnvelopeSchema,
 	detectConsentKeyword,
-	type NormalizedWebhookAccountAlert,
 } from "@repo/whatsapp";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
@@ -65,7 +65,6 @@ import type {
 import {
 	listWorkspaceSecretBindings,
 	readWorkspaceSecret,
-	resolveWorkspaceByVerifyToken,
 	storeWorkspaceSecret,
 	updateWorkspaceSecretValidation,
 } from "./vault-store";

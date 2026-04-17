@@ -1,7 +1,7 @@
 import { getSettingsOverview, updateChannelSettings } from "@repo/database";
 import { NextResponse } from "next/server";
-import { requireSettingsAccess } from "@/lib/settings-auth";
 import { z } from "zod";
+import { requireSettingsAccess } from "@/lib/settings-auth";
 
 const fieldSchema = z.object({
 	field: z.enum([

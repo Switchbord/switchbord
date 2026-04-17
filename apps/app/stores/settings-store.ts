@@ -1,6 +1,6 @@
 "use client";
-import { create } from "zustand";
 import type { WorkspaceSecretKind } from "@repo/domain";
+import { create } from "zustand";
 
 interface SettingsStore {
 	// Pending (unsaved) form values per settings panel
