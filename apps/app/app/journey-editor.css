@@ -1,0 +1,18 @@
+@import "@xyflow/react/dist/style.css";
+
+/* Slight tonal overrides so React Flow respects app theming. */
+.journey-editor-canvas .react-flow__attribution {
+	background: transparent;
+	font-size: 10px;
+	opacity: 0.5;
+}
+
+.journey-editor-canvas .react-flow__background {
+	background-color: hsl(var(--muted) / 0.2);
+}
+
+.journey-editor-canvas .react-flow__handle {
+	width: 10px;
+	height: 10px;
+	border-width: 2px;
+}
