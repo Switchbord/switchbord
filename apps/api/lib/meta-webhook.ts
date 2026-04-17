@@ -22,7 +22,15 @@ const toBuffer = (value: string) => Buffer.from(value, "utf8");
 // BORD-157: Extract phone_number_id from Meta webhook payload for workspace routing
 const extractPhoneNumberId = (payload: unknown): string | undefined => {
 	try {
-		const entry = (payload as any)?.entry?.[0];
+		const entry = (
+			payload as {
+				entry?: Array<{
+					changes?: Array<{
+						value?: { metadata?: { phone_number_id?: string } };
+					}>;
+				}>;
+			}
+		)?.entry?.[0];
 		const change = entry?.changes?.[0];
 		return change?.value?.metadata?.phone_number_id ?? undefined;
 	} catch {
