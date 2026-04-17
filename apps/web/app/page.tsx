@@ -2,6 +2,8 @@ import { Badge } from "@repo/design-system/components/ui/badge";
 import { Button } from "@repo/design-system/components/ui/button";
 import { cn } from "@repo/design-system/lib/utils";
 import {
+	ArrowRightIcon,
+	BookOpenIcon,
 	ClockIcon,
 	CloudIcon,
 	CodeIcon,
@@ -14,7 +16,9 @@ import {
 	RocketIcon,
 	ServerIcon,
 	StarIcon,
+	TerminalIcon,
 	WebhookIcon,
+	ZapIcon,
 } from "lucide-react";
 import Link from "next/link";
 import { LandingNav } from "@/components/landing-nav";
@@ -406,6 +410,70 @@ const Page = () => (
 			</div>
 		</section>
 
+		{/* Docs entry strip */}
+		<section className="border-b border-border bg-muted/20">
+			<div className="mx-auto max-w-6xl px-6 py-20">
+				<div className="mb-10 text-center">
+					<h2 className="text-3xl font-semibold tracking-tight">
+						Start building in minutes
+					</h2>
+					<p className="mt-3 text-muted-foreground">
+						Everything you need to go from zero to production.
+					</p>
+				</div>
+
+				<div className="grid gap-6 sm:grid-cols-3">
+					<a
+						href="https://docs.switchbord.ai/quickstart"
+						className="group flex flex-col rounded-xl border border-border bg-card/80 p-6 transition-all duration-200 hover:-translate-y-0.5 hover:border-emerald-500/40 hover:shadow-md"
+					>
+						<div className="flex size-10 items-center justify-center rounded-lg bg-emerald-50 text-emerald-700 transition-transform group-hover:scale-105">
+							<ZapIcon className="size-5" />
+						</div>
+						<h3 className="mt-4 text-base font-semibold">Quickstart</h3>
+						<p className="mt-2 flex-1 text-sm text-muted-foreground">
+							Get from zero to a delivered message in 5 min.
+						</p>
+						<span className="mt-4 flex items-center gap-1 text-sm font-medium text-emerald-700 transition-gap group-hover:gap-2">
+							Read guide <ArrowRightIcon className="size-3.5" />
+						</span>
+					</a>
+
+					<a
+						href="https://docs.switchbord.ai/api"
+						className="group flex flex-col rounded-xl border border-border bg-card/80 p-6 transition-all duration-200 hover:-translate-y-0.5 hover:border-emerald-500/40 hover:shadow-md"
+					>
+						<div className="flex size-10 items-center justify-center rounded-lg bg-emerald-50 text-emerald-700 transition-transform group-hover:scale-105">
+							<TerminalIcon className="size-5" />
+						</div>
+						<h3 className="mt-4 text-base font-semibold">API Reference</h3>
+						<p className="mt-2 flex-1 text-sm text-muted-foreground">
+							Full REST API for contacts, messages, and campaigns.
+						</p>
+						<span className="mt-4 flex items-center gap-1 text-sm font-medium text-emerald-700 transition-gap group-hover:gap-2">
+							Explore API <ArrowRightIcon className="size-3.5" />
+						</span>
+					</a>
+
+					<a
+						href="https://docs.switchbord.ai/self-hosting"
+						className="group flex flex-col rounded-xl border border-border bg-card/80 p-6 transition-all duration-200 hover:-translate-y-0.5 hover:border-emerald-500/40 hover:shadow-md"
+					>
+						<div className="flex size-10 items-center justify-center rounded-lg bg-emerald-50 text-emerald-700 transition-transform group-hover:scale-105">
+							<BookOpenIcon className="size-5" />
+						</div>
+						<h3 className="mt-4 text-base font-semibold">Self-hosting</h3>
+						<p className="mt-2 flex-1 text-sm text-muted-foreground">
+							Deploy on your infrastructure with Docker Compose.
+						</p>
+						<span className="mt-4 flex items-center gap-1 text-sm font-medium text-emerald-700 transition-gap group-hover:gap-2">
+							Deploy guide <ArrowRightIcon className="size-3.5" />
+						</span>
+					</a>
+				</div>
+			</div>
+		</section>
+
 		{/* Open Source Section */}
 		<section className="border-b border-border">
 			<div className="mx-auto max-w-6xl px-6 py-24">
@@ -518,6 +586,7 @@ const Page = () => (
 		<footer className="border-t border-border bg-card/30">
 			<div className="mx-auto max-w-6xl px-6 py-14">
 				<div className="grid gap-10 md:grid-cols-[1.4fr_repeat(4,1fr)]">
+					{/* Col 1 — Wordmark + tagline + social */}
 					<div>
 						<div className="flex items-center gap-2">
 							<span className="text-base font-semibold tracking-tight">
@@ -562,49 +631,59 @@ const Page = () => (
 						</div>
 					</div>
 
+					{/* Col 2 — Product */}
 					<div>
 						<h4 className="mb-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
 							Product
 						</h4>
 						<ul className="space-y-2 text-sm">
 							<li>
-								<Link
-									href="/product"
+								<a
+									href="https://app.switchbord.ai/inbox"
 									className="text-muted-foreground transition-colors hover:text-foreground"
 								>
-									Features
-								</Link>
-							</li>
-							<li>
-								<Link
-									href="/solutions"
-									className="text-muted-foreground transition-colors hover:text-foreground"
-								>
-									Solutions
-								</Link>
-							</li>
-							<li>
-								<Link
-									href="/#pricing"
-									className="text-muted-foreground transition-colors hover:text-foreground"
-								>
-									Pricing
-								</Link>
+									Inbox
+								</a>
 							</li>
 							<li>
 								<a
-									href="https://app.switchbord.ai/sign-up"
+									href="https://app.switchbord.ai/templates"
 									className="text-muted-foreground transition-colors hover:text-foreground"
 								>
-									Sign up
+									Templates
+								</a>
+							</li>
+							<li>
+								<a
+									href="https://app.switchbord.ai/broadcasts"
+									className="text-muted-foreground transition-colors hover:text-foreground"
+								>
+									Broadcasts
+								</a>
+							</li>
+							<li>
+								<a
+									href="https://app.switchbord.ai/campaigns"
+									className="text-muted-foreground transition-colors hover:text-foreground"
+								>
+									Campaigns
+								</a>
+							</li>
+							<li>
+								<a
+									href="https://app.switchbord.ai/journey"
+									className="text-muted-foreground transition-colors hover:text-foreground"
+								>
+									Journey Editor
 								</a>
 							</li>
 						</ul>
 					</div>
 
+					{/* Col 3 — Developers */}
 					<div>
 						<h4 className="mb-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-							Resources
+							Developers
 						</h4>
 						<ul className="space-y-2 text-sm">
 							<li>
@@ -617,7 +696,15 @@ const Page = () => (
 							</li>
 							<li>
 								<a
-									href="https://docs.switchbord.ai/quickstart"
+									href="https://docs.switchbord.ai/api"
+									className="text-muted-foreground transition-colors hover:text-foreground"
+								>
+									API Reference
+								</a>
+							</li>
+							<li>
+								<a
+									href="https://docs.switchbord.ai/self-hosting"
 									className="text-muted-foreground transition-colors hover:text-foreground"
 								>
 									Self-hosting
@@ -625,11 +712,28 @@ const Page = () => (
 							</li>
 							<li>
 								<a
-									href="https://docs.switchbord.ai/api"
+									href="https://github.com/GBVAI/switchbord"
 									className="text-muted-foreground transition-colors hover:text-foreground"
 								>
-									API reference
+									GitHub
 								</a>
+							</li>
+						</ul>
+					</div>
+
+					{/* Col 4 — Company */}
+					<div>
+						<h4 className="mb-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+							Company
+						</h4>
+						<ul className="space-y-2 text-sm">
+							<li>
+								<Link
+									href="/about"
+									className="text-muted-foreground transition-colors hover:text-foreground"
+								>
+									About
+								</Link>
 							</li>
 							<li>
 								<a
@@ -639,76 +743,54 @@ const Page = () => (
 									Changelog
 								</a>
 							</li>
-						</ul>
-					</div>
-
-					<div>
-						<h4 className="mb-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-							Legal
-						</h4>
-						<ul className="space-y-2 text-sm">
 							<li>
 								<Link
-									href="/legal/privacy"
+									href="/security"
 									className="text-muted-foreground transition-colors hover:text-foreground"
 								>
-									Privacy
+									Security
 								</Link>
 							</li>
-							<li>
-								<Link
-									href="/legal/terms"
-									className="text-muted-foreground transition-colors hover:text-foreground"
-								>
-									Terms
-								</Link>
-							</li>
-							<li>
-								<a
-									href="https://www.gnu.org/licenses/agpl-3.0.html"
-									className="text-muted-foreground transition-colors hover:text-foreground"
-								>
-									AGPLv3 license
-								</a>
-							</li>
-						</ul>
-					</div>
-
-					<div>
-						<h4 className="mb-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-							Community
-						</h4>
-						<ul className="space-y-2 text-sm">
 							<li>
 								<a
 									href="https://github.com/GBVAI/switchbord"
 									className="text-muted-foreground transition-colors hover:text-foreground"
 								>
-									GitHub
+									Open Source
+								</a>
+							</li>
+						</ul>
+					</div>
+
+					{/* Col 5 — Compare */}
+					<div>
+						<h4 className="mb-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+							Compare
+						</h4>
+						<ul className="space-y-2 text-sm">
+							{/* TODO: /compare/* pages not yet implemented */}
+							<li>
+								<a
+									href="#"
+									className="text-muted-foreground transition-colors hover:text-foreground"
+								>
+									vs respond.io
 								</a>
 							</li>
 							<li>
 								<a
-									href="https://github.com/GBVAI/switchbord/discussions"
+									href="#"
 									className="text-muted-foreground transition-colors hover:text-foreground"
 								>
-									Discussions
+									vs Sinch
 								</a>
 							</li>
 							<li>
 								<a
-									href="https://github.com/GBVAI/switchbord/issues"
+									href="#"
 									className="text-muted-foreground transition-colors hover:text-foreground"
 								>
-									Issues
-								</a>
-							</li>
-							<li>
-								<a
-									href="https://twitter.com/switchbordai"
-									className="text-muted-foreground transition-colors hover:text-foreground"
-								>
-									Twitter
+									vs Superchat
 								</a>
 							</li>
 						</ul>
@@ -717,7 +799,7 @@ const Page = () => (
 
 				<div className="mt-10 flex flex-col items-start justify-between gap-3 border-t border-border pt-6 text-xs text-muted-foreground sm:flex-row sm:items-center">
 					<span>
-						© {new Date().getFullYear()} Switchbord · Licensed under AGPLv3
+						© {new Date().getFullYear()} Switchbord · MIT / AGPLv3 licensed
 					</span>
 					<span>Made with care in Italy 🇮🇹</span>
 				</div>
