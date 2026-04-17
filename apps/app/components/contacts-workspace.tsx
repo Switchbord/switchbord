@@ -1,5 +1,15 @@
 "use client";
 
+import {
+	AlertDialog,
+	AlertDialogAction,
+	AlertDialogCancel,
+	AlertDialogContent,
+	AlertDialogDescription,
+	AlertDialogFooter,
+	AlertDialogHeader,
+	AlertDialogTitle,
+} from "@repo/design-system/components/ui/alert-dialog";
 import { Badge } from "@repo/design-system/components/ui/badge";
 import { Button } from "@repo/design-system/components/ui/button";
 import {
@@ -17,8 +27,23 @@ import {
 	EmptyMedia,
 	EmptyTitle,
 } from "@repo/design-system/components/ui/empty";
+import {
+	Field,
+	FieldDescription,
+	FieldError,
+	FieldGroup,
+	FieldLabel,
+} from "@repo/design-system/components/ui/field";
 import { Input } from "@repo/design-system/components/ui/input";
 import { Separator } from "@repo/design-system/components/ui/separator";
+import {
+	Sheet,
+	SheetContent,
+	SheetDescription,
+	SheetFooter,
+	SheetHeader,
+	SheetTitle,
+} from "@repo/design-system/components/ui/sheet";
 import {
 	Table,
 	TableBody,
@@ -37,22 +62,33 @@ import {
 	ContactRoundIcon,
 	MailIcon,
 	MessageSquareIcon,
-	NotebookPenIcon,
+	PencilIcon,
 	PhoneIcon,
+	PlusIcon,
 	ShieldCheckIcon,
+	Trash2Icon,
+	UploadIcon,
 } from "lucide-react";
 import Link from "next/link";
-import { useDeferredValue, useMemo, useState } from "react";
+import { useRef, useState, useDeferredValue, useMemo, useTransition } from "react";
 
-const formatCurrency = (value: number) =>
-	new Intl.NumberFormat("en-US", {
-		style: "currency",
-		currency: "USD",
-		maximumFractionDigits: 0,
-	}).format(value);
+// ---------------------------------------------------------------------------
+// Types
+// ---------------------------------------------------------------------------
 
-const formatDateTime = (value: string | undefined) =>
-	value ? new Date(value).toLocaleString() : "No activity";
+type ContactFormData = {
+	displayName: string;
+	phoneE164: string;
+	tags: string;
+};
+
+type SheetMode = "add" | "edit";
+
+const E164_REGEX = /^\+[1-9]\d{1,14}$/;
+
+// ---------------------------------------------------------------------------
+// Helpers
+// ---------------------------------------------------------------------------
 
 const subscriberVariant = (status: Contact["subscriberStatus"]) => {
 	switch (status) {
@@ -79,30 +115,424 @@ const subscriberFilters = [
 
 type SubscriberFilter = (typeof subscriberFilters)[number]["value"];
 
+const formatCurrency = (value: number) =>
+	new Intl.NumberFormat("en-US", {
+		style: "currency",
+		currency: "USD",
+		maximumFractionDigits: 0,
+	}).format(value);
+
+const formatDateTime = (value: string | undefined) =>
+	value ? new Date(value).toLocaleString() : "No activity";
+
 const metricValueClassName = "text-2xl font-semibold tracking-tight";
+
+// Extract metadata.tags (string[]) from a contact row
+const getMetaTags = (contact: Contact): string[] => {
+	// The Contact domain type doesn't expose metadata directly, but our tags
+	// from CRUD ops are stored in metadata.tags. The domain Contact.tags is the
+	// legacy tag_links system (with tone). For CRUD we read from the API response
+	// after mutation. The initialContacts come from the server, so we look at
+	// the legacy tags list for the label strings as a fallback.
+	return contact.tags.map((t) => t.label);
+};
+
+// ---------------------------------------------------------------------------
+// Contact Sheet (Add / Edit)
+// ---------------------------------------------------------------------------
+
+type ContactSheetProps = {
+	open: boolean;
+	mode: SheetMode;
+	initial?: Contact;
+	onClose: () => void;
+	onSaved: (contact: Contact) => void;
+};
+
+const ContactSheet = ({
+	open,
+	mode,
+	initial,
+	onClose,
+	onSaved,
+}: ContactSheetProps) => {
+	const [form, setForm] = useState<ContactFormData>(() => ({
+		displayName: initial?.name ?? "",
+		phoneE164: initial?.phoneNumber ?? "",
+		tags: initial ? getMetaTags(initial).join(", ") : "",
+	}));
+	const [saving, setSaving] = useState(false);
+	const [errors, setErrors] = useState<Partial<ContactFormData>>({});
+
+	// Reset form when sheet opens with new contact
+	const prevOpenRef = useRef(open);
+	if (prevOpenRef.current !== open && open) {
+		prevOpenRef.current = open;
+		setForm({
+			displayName: initial?.name ?? "",
+			phoneE164: initial?.phoneNumber ?? "",
+			tags: initial ? getMetaTags(initial).join(", ") : "",
+		});
+		setErrors({});
+	}
+	prevOpenRef.current = open;
+
+	const validate = (): boolean => {
+		const next: Partial<ContactFormData> = {};
+		if (!form.displayName.trim()) next.displayName = "Display name is required.";
+		if (!form.phoneE164.trim()) {
+			next.phoneE164 = "Phone number is required.";
+		} else if (!E164_REGEX.test(form.phoneE164.trim())) {
+			next.phoneE164 = "Phone must be in E.164 format (e.g. +15551234567).";
+		}
+		setErrors(next);
+		return Object.keys(next).length === 0;
+	};
+
+	const handleSubmit = async () => {
+		if (!validate()) return;
+		setSaving(true);
+		try {
+			const tags = form.tags
+				.split(",")
+				.map((t) => t.trim())
+				.filter(Boolean);
+
+			let res: Response;
+			if (mode === "add") {
+				res = await fetch("/api/contacts", {
+					method: "POST",
+					headers: { "Content-Type": "application/json" },
+					body: JSON.stringify({
+						displayName: form.displayName.trim(),
+						phoneE164: form.phoneE164.trim(),
+						tags,
+					}),
+				});
+			} else {
+				res = await fetch(`/api/contacts/${initial!.id}`, {
+					method: "PATCH",
+					headers: { "Content-Type": "application/json" },
+					body: JSON.stringify({
+						displayName: form.displayName.trim(),
+						phoneE164: form.phoneE164.trim(),
+						tags,
+					}),
+				});
+			}
+
+			if (!res.ok) {
+				const body = await res.json().catch(() => ({})) as { error?: string };
+				if (body.error === "contact_phone_duplicate") {
+					setErrors({ phoneE164: "A contact with this phone number already exists." });
+				} else {
+					setErrors({ displayName: `Save failed: ${body.error ?? "unknown error"}` });
+				}
+				return;
+			}
+
+			const body = await res.json() as { contact: Contact };
+			onSaved(body.contact);
+			onClose();
+		} finally {
+			setSaving(false);
+		}
+	};
+
+	return (
+		<Sheet open={open} onOpenChange={(v) => !v && onClose()}>
+			<SheetContent className="w-full sm:max-w-md">
+				<SheetHeader>
+					<SheetTitle>
+						{mode === "add" ? "Add contact" : "Edit contact"}
+					</SheetTitle>
+					<SheetDescription>
+						{mode === "add"
+							? "Create a new contact in this workspace."
+							: "Update contact details."}
+					</SheetDescription>
+				</SheetHeader>
+
+				<div className="mt-6 flex flex-col gap-6 px-6">
+					<FieldGroup>
+						<Field>
+							<FieldLabel htmlFor="contact-display-name">Display name</FieldLabel>
+							<Input
+								id="contact-display-name"
+								placeholder="Jane Smith"
+								value={form.displayName}
+								onChange={(e) =>
+									setForm((f) => ({ ...f, displayName: e.target.value }))
+								}
+								disabled={saving}
+							/>
+							{errors.displayName && (
+								<FieldError>{errors.displayName}</FieldError>
+							)}
+						</Field>
+
+						<Field>
+							<FieldLabel htmlFor="contact-phone">Phone (E.164)</FieldLabel>
+							<Input
+								id="contact-phone"
+								placeholder="+15551234567"
+								value={form.phoneE164}
+								onChange={(e) =>
+									setForm((f) => ({ ...f, phoneE164: e.target.value }))
+								}
+								disabled={saving}
+							/>
+							<FieldDescription>
+								Must start with + and country code, digits only after.
+							</FieldDescription>
+							{errors.phoneE164 && (
+								<FieldError>{errors.phoneE164}</FieldError>
+							)}
+						</Field>
+
+						<Field>
+							<FieldLabel htmlFor="contact-tags">Tags (optional)</FieldLabel>
+							<Input
+								id="contact-tags"
+								placeholder="vip, support, retail"
+								value={form.tags}
+								onChange={(e) =>
+									setForm((f) => ({ ...f, tags: e.target.value }))
+								}
+								disabled={saving}
+							/>
+							<FieldDescription>
+								Comma-separated. Tags are stored with the contact.
+							</FieldDescription>
+						</Field>
+					</FieldGroup>
+				</div>
+
+				<SheetFooter className="mt-6 px-6">
+					<Button variant="outline" onClick={onClose} disabled={saving}>
+						Cancel
+					</Button>
+					<Button onClick={handleSubmit} disabled={saving}>
+						{saving ? "Saving…" : mode === "add" ? "Add contact" : "Save changes"}
+					</Button>
+				</SheetFooter>
+			</SheetContent>
+		</Sheet>
+	);
+};
+
+// ---------------------------------------------------------------------------
+// Delete confirmation dialog
+// ---------------------------------------------------------------------------
+
+type DeleteDialogProps = {
+	contact: Contact | null;
+	onClose: () => void;
+	onDeleted: (contactId: string) => void;
+};
+
+const DeleteDialog = ({ contact, onClose, onDeleted }: DeleteDialogProps) => {
+	const [deleting, setDeleting] = useState(false);
+
+	const handleDelete = async () => {
+		if (!contact) return;
+		setDeleting(true);
+		try {
+			const res = await fetch(`/api/contacts/${contact.id}`, {
+				method: "DELETE",
+			});
+			if (res.ok) {
+				onDeleted(contact.id);
+				onClose();
+			}
+		} finally {
+			setDeleting(false);
+		}
+	};
+
+	return (
+		<AlertDialog open={!!contact} onOpenChange={(v) => !v && onClose()}>
+			<AlertDialogContent>
+				<AlertDialogHeader>
+					<AlertDialogTitle>Delete contact?</AlertDialogTitle>
+					<AlertDialogDescription>
+						This will permanently remove{" "}
+						<span className="font-medium">{contact?.name}</span> (
+						{contact?.phoneNumber}) from the workspace. This action cannot be
+						undone.
+					</AlertDialogDescription>
+				</AlertDialogHeader>
+				<AlertDialogFooter>
+					<AlertDialogCancel disabled={deleting}>Cancel</AlertDialogCancel>
+					<AlertDialogAction
+						className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+						onClick={handleDelete}
+						disabled={deleting}
+					>
+						{deleting ? "Deleting…" : "Delete contact"}
+					</AlertDialogAction>
+				</AlertDialogFooter>
+			</AlertDialogContent>
+		</AlertDialog>
+	);
+};
+
+// ---------------------------------------------------------------------------
+// CSV Import
+// ---------------------------------------------------------------------------
+
+type CsvImportState = "idle" | "importing" | "done" | "error";
+
+type CsvImportButtonProps = {
+	onImported: (contacts: Contact[]) => void;
+};
+
+const CsvImportButton = ({ onImported }: CsvImportButtonProps) => {
+	const fileInputRef = useRef<HTMLInputElement>(null);
+	const [state, setState] = useState<CsvImportState>("idle");
+	const [progress, setProgress] = useState<{ done: number; total: number }>({
+		done: 0,
+		total: 0,
+	});
+	const [, startTransition] = useTransition();
+
+	const parseCsv = (text: string): { name: string; phone: string; tags?: string }[] => {
+		const lines = text.trim().split(/\r?\n/);
+		if (lines.length < 2) return [];
+
+		const headers = lines[0]
+			.split(",")
+			.map((h) => h.trim().toLowerCase().replace(/^"|"$/g, ""));
+		const nameIdx = headers.findIndex((h) => h === "name" || h === "display_name" || h === "displayname");
+		const phoneIdx = headers.findIndex(
+			(h) => h === "phone" || h === "phone_e164" || h === "phonee164",
+		);
+		const tagsIdx = headers.findIndex((h) => h === "tags");
+
+		if (nameIdx === -1 || phoneIdx === -1) return [];
+
+		return lines
+			.slice(1)
+			.map((line) => {
+				const cols = line.split(",").map((c) => c.trim().replace(/^"|"$/g, ""));
+				return {
+					name: cols[nameIdx] ?? "",
+					phone: cols[phoneIdx] ?? "",
+					tags: tagsIdx >= 0 ? cols[tagsIdx] : undefined,
+				};
+			})
+			.filter((row) => row.name && row.phone);
+	};
+
+	const handleFile = async (file: File) => {
+		const text = await file.text();
+		const rows = parseCsv(text);
+		if (rows.length === 0) {
+			setState("error");
+			return;
+		}
+
+		setState("importing");
+		setProgress({ done: 0, total: rows.length });
+		const imported: Contact[] = [];
+
+		for (const row of rows) {
+			try {
+				const tags = row.tags
+					? row.tags.split(";").map((t) => t.trim()).filter(Boolean)
+					: undefined;
+				const res = await fetch("/api/contacts", {
+					method: "POST",
+					headers: { "Content-Type": "application/json" },
+					body: JSON.stringify({
+						displayName: row.name,
+						phoneE164: row.phone,
+						...(tags && tags.length > 0 ? { tags } : {}),
+					}),
+				});
+				if (res.ok) {
+					const body = await res.json() as { contact: Contact };
+					imported.push(body.contact);
+				}
+			} catch {
+				// skip failed rows
+			}
+			startTransition(() => {
+				setProgress((p) => ({ ...p, done: p.done + 1 }));
+			});
+		}
+
+		setState("done");
+		onImported(imported);
+		setTimeout(() => setState("idle"), 3000);
+	};
+
+	const label =
+		state === "importing"
+			? `Importing ${progress.done}/${progress.total}…`
+			: state === "done"
+				? "Import complete"
+				: state === "error"
+					? "No valid rows found"
+					: "Import CSV";
+
+	return (
+		<>
+			<input
+				accept=".csv,text/csv"
+				className="sr-only"
+				onChange={(e) => {
+					const file = e.target.files?.[0];
+					if (file) handleFile(file);
+					e.target.value = "";
+				}}
+				ref={fileInputRef}
+				type="file"
+			/>
+			<Button
+				disabled={state === "importing"}
+				onClick={() => fileInputRef.current?.click()}
+				variant="outline"
+			>
+				<UploadIcon />
+				{label}
+			</Button>
+		</>
+	);
+};
+
+// ---------------------------------------------------------------------------
+// Main ContactsWorkspace
+// ---------------------------------------------------------------------------
 
 export const ContactsWorkspace = ({
 	initialContacts,
+	workspaceId: _workspaceId,
 }: {
 	initialContacts: Contact[];
+	workspaceId: string;
 }) => {
+	const [contacts, setContacts] = useState(initialContacts);
 	const [query, setQuery] = useState("");
 	const [statusFilter, setStatusFilter] = useState<SubscriberFilter>("all");
 	const [selectedId, setSelectedId] = useState(initialContacts[0]?.id ?? "");
 	const deferredQuery = useDeferredValue(query);
 
+	// Sheet state
+	const [sheetOpen, setSheetOpen] = useState(false);
+	const [sheetMode, setSheetMode] = useState<SheetMode>("add");
+	const [sheetContact, setSheetContact] = useState<Contact | undefined>(undefined);
+
+	// Delete dialog state
+	const [deleteTarget, setDeleteTarget] = useState<Contact | null>(null);
+
 	const filteredContacts = useMemo(() => {
 		const normalizedQuery = deferredQuery.trim().toLowerCase();
-
-		return initialContacts.filter((contact) => {
+		return contacts.filter((contact) => {
 			if (statusFilter !== "all" && contact.subscriberStatus !== statusFilter) {
 				return false;
 			}
-
-			if (!normalizedQuery) {
-				return true;
-			}
-
+			if (!normalizedQuery) return true;
 			return [
 				contact.name,
 				contact.externalReferenceId,
@@ -116,331 +546,410 @@ export const ContactsWorkspace = ({
 				.toLowerCase()
 				.includes(normalizedQuery);
 		});
-	}, [deferredQuery, initialContacts, statusFilter]);
+	}, [deferredQuery, contacts, statusFilter]);
 
 	const selectedContact =
-		filteredContacts.find((contact) => contact.id === selectedId) ??
+		filteredContacts.find((c) => c.id === selectedId) ??
 		filteredContacts[0] ??
 		null;
 
-	const subscribedCount = initialContacts.filter(
+	const subscribedCount = contacts.filter(
 		({ subscriberStatus }) => subscriberStatus === "subscribed",
 	).length;
-	const blockedCount = initialContacts.filter(
+	const blockedCount = contacts.filter(
 		({ subscriberStatus }) => subscriberStatus === "blocked",
 	).length;
 	const averageLifetimeValue =
-		initialContacts.reduce(
-			($total, { lifetimeValue }) => $total + lifetimeValue,
-			0,
-		) / Math.max(initialContacts.length, 1);
+		contacts.reduce(($total, { lifetimeValue }) => $total + lifetimeValue, 0) /
+		Math.max(contacts.length, 1);
+
+	// CRUD handlers
+	const handleContactSaved = (contact: Contact) => {
+		setContacts((prev) => {
+			const idx = prev.findIndex((c) => c.id === contact.id);
+			if (idx >= 0) {
+				const next = [...prev];
+				next[idx] = contact;
+				return next;
+			}
+			return [contact, ...prev];
+		});
+		setSelectedId(contact.id);
+	};
+
+	const handleContactDeleted = (contactId: string) => {
+		setContacts((prev) => prev.filter((c) => c.id !== contactId));
+		setSelectedId((prev) => {
+			if (prev === contactId) {
+				const remaining = contacts.filter((c) => c.id !== contactId);
+				return remaining[0]?.id ?? "";
+			}
+			return prev;
+		});
+	};
+
+	const handleImported = (imported: Contact[]) => {
+		setContacts((prev) => [...imported, ...prev]);
+	};
+
+	const openAddSheet = () => {
+		setSheetMode("add");
+		setSheetContact(undefined);
+		setSheetOpen(true);
+	};
+
+	const openEditSheet = (contact: Contact) => {
+		setSheetMode("edit");
+		setSheetContact(contact);
+		setSheetOpen(true);
+	};
 
 	return (
-		<div className="grid gap-6 xl:grid-cols-[minmax(0,1.8fr)_420px]">
-			<div className="flex flex-col gap-6">
-				<div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+		<>
+			<ContactSheet
+				initial={sheetContact}
+				mode={sheetMode}
+				onClose={() => setSheetOpen(false)}
+				onSaved={handleContactSaved}
+				open={sheetOpen}
+			/>
+
+			<DeleteDialog
+				contact={deleteTarget}
+				onClose={() => setDeleteTarget(null)}
+				onDeleted={handleContactDeleted}
+			/>
+
+			<div className="grid gap-6 xl:grid-cols-[minmax(0,1.8fr)_420px]">
+				<div className="flex flex-col gap-6">
+					{/* Metrics */}
+					<div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+						<Card className="border-border/70">
+							<CardHeader className="gap-2">
+								<CardDescription>Total contacts</CardDescription>
+								<CardTitle className={metricValueClassName}>
+									{contacts.length}
+								</CardTitle>
+							</CardHeader>
+							<CardContent className="text-sm text-muted-foreground">
+								Unified contact ledger across inbox, campaigns, and journeys.
+							</CardContent>
+						</Card>
+						<Card className="border-border/70">
+							<CardHeader className="gap-2">
+								<CardDescription>Subscribed</CardDescription>
+								<CardTitle className={metricValueClassName}>
+									{Math.round(
+										(subscribedCount / Math.max(contacts.length, 1)) * 100,
+									)}
+									%
+								</CardTitle>
+							</CardHeader>
+							<CardContent className="text-sm text-muted-foreground">
+								{subscribedCount} contacts are currently eligible for standard
+								sends.
+							</CardContent>
+						</Card>
+						<Card className="border-border/70">
+							<CardHeader className="gap-2">
+								<CardDescription>Suppressed</CardDescription>
+								<CardTitle className={metricValueClassName}>
+									{blockedCount}
+								</CardTitle>
+							</CardHeader>
+							<CardContent className="text-sm text-muted-foreground">
+								Blocked contacts must stay out of campaign and journey sends.
+							</CardContent>
+						</Card>
+						<Card className="border-border/70">
+							<CardHeader className="gap-2">
+								<CardDescription>Average LTV</CardDescription>
+								<CardTitle className={metricValueClassName}>
+									{formatCurrency(averageLifetimeValue)}
+								</CardTitle>
+							</CardHeader>
+							<CardContent className="text-sm text-muted-foreground">
+								Useful for deciding escalation and retention playbooks.
+							</CardContent>
+						</Card>
+					</div>
+
+					{/* Contact ledger */}
 					<Card className="border-border/70">
-						<CardHeader className="gap-2">
-							<CardDescription>Total contacts</CardDescription>
-							<CardTitle className={metricValueClassName}>
-								{initialContacts.length}
-							</CardTitle>
+						<CardHeader className="gap-4">
+							<div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
+								<div className="flex flex-col gap-1">
+									<CardTitle>Contact ledger</CardTitle>
+									<CardDescription>
+										Search, add, edit, and remove contacts. Click a row to
+										inspect.
+									</CardDescription>
+								</div>
+								<div className="flex flex-wrap items-center gap-2">
+									<CsvImportButton onImported={handleImported} />
+									<Button onClick={openAddSheet}>
+										<PlusIcon />
+										Add contact
+									</Button>
+								</div>
+							</div>
+							<div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+								<Input
+									className="w-full lg:max-w-sm"
+									onChange={(e) => setQuery(e.target.value)}
+									placeholder="Search contacts, phones, tags, or IDs"
+									value={query}
+								/>
+								<Tabs
+									onValueChange={(value) =>
+										setStatusFilter(value as SubscriberFilter)
+									}
+									value={statusFilter}
+								>
+									<TabsList>
+										{subscriberFilters.map((filter) => (
+											<TabsTrigger key={filter.value} value={filter.value}>
+												{filter.label}
+											</TabsTrigger>
+										))}
+									</TabsList>
+								</Tabs>
+							</div>
 						</CardHeader>
-						<CardContent className="text-sm text-muted-foreground">
-							Unified contact ledger across inbox, campaigns, and journeys.
-						</CardContent>
-					</Card>
-					<Card className="border-border/70">
-						<CardHeader className="gap-2">
-							<CardDescription>Subscribed</CardDescription>
-							<CardTitle className={metricValueClassName}>
-								{Math.round(
-									(subscribedCount / Math.max(initialContacts.length, 1)) * 100,
-								)}
-								%
-							</CardTitle>
-						</CardHeader>
-						<CardContent className="text-sm text-muted-foreground">
-							{subscribedCount} contacts are currently eligible for standard
-							sends.
-						</CardContent>
-					</Card>
-					<Card className="border-border/70">
-						<CardHeader className="gap-2">
-							<CardDescription>Suppressed</CardDescription>
-							<CardTitle className={metricValueClassName}>
-								{blockedCount}
-							</CardTitle>
-						</CardHeader>
-						<CardContent className="text-sm text-muted-foreground">
-							Blocked contacts must stay out of campaign and journey sends.
-						</CardContent>
-					</Card>
-					<Card className="border-border/70">
-						<CardHeader className="gap-2">
-							<CardDescription>Average LTV</CardDescription>
-							<CardTitle className={metricValueClassName}>
-								{formatCurrency(averageLifetimeValue)}
-							</CardTitle>
-						</CardHeader>
-						<CardContent className="text-sm text-muted-foreground">
-							Useful for deciding escalation and retention playbooks.
+						<CardContent>
+							{filteredContacts.length === 0 ? (
+								<Empty>
+									<EmptyHeader>
+										<EmptyMedia variant="icon">
+											<ContactRoundIcon />
+										</EmptyMedia>
+										<EmptyTitle>No contacts match this view</EmptyTitle>
+										<EmptyDescription>
+											Clear the search or change the filter to see more, or add
+											a new contact.
+										</EmptyDescription>
+									</EmptyHeader>
+									<EmptyContent>
+										<Button onClick={openAddSheet}>
+											<PlusIcon />
+											Add contact
+										</Button>
+									</EmptyContent>
+								</Empty>
+							) : (
+								<Table>
+									<TableHeader>
+										<TableRow>
+											<TableHead>Contact</TableHead>
+											<TableHead>Status</TableHead>
+											<TableHead>Tags</TableHead>
+											<TableHead>Last inbound</TableHead>
+											<TableHead className="w-20 text-right">Actions</TableHead>
+										</TableRow>
+									</TableHeader>
+									<TableBody>
+										{filteredContacts.map((contact) => (
+											<TableRow
+												className="cursor-pointer"
+												data-state={
+													selectedContact?.id === contact.id
+														? "selected"
+														: undefined
+												}
+												key={contact.id}
+												onClick={() => setSelectedId(contact.id)}
+											>
+												<TableCell>
+													<div className="flex flex-col gap-1">
+														<div className="font-medium">{contact.name}</div>
+														<div className="text-xs text-muted-foreground">
+															{contact.phoneNumber}
+														</div>
+													</div>
+												</TableCell>
+												<TableCell>
+													<Badge
+														variant={subscriberVariant(contact.subscriberStatus)}
+													>
+														{contact.subscriberStatus}
+													</Badge>
+												</TableCell>
+												<TableCell>
+													<div className="flex flex-wrap gap-1">
+														{contact.tags.slice(0, 3).map((tag) => (
+															<Badge key={tag.id} variant="outline">
+																{tag.label}
+															</Badge>
+														))}
+														{contact.tags.length > 3 && (
+															<Badge variant="outline">
+																+{contact.tags.length - 3}
+															</Badge>
+														)}
+													</div>
+												</TableCell>
+												<TableCell>
+													{formatDateTime(contact.lastInboundAt)}
+												</TableCell>
+												<TableCell>
+													<div
+														className="flex items-center justify-end gap-1"
+														onClick={(e) => e.stopPropagation()}
+													>
+														<Button
+															aria-label="Edit contact"
+															onClick={() => openEditSheet(contact)}
+															size="icon"
+															variant="ghost"
+														>
+															<PencilIcon className="size-4" />
+														</Button>
+														<Button
+															aria-label="Delete contact"
+															className="text-destructive hover:text-destructive"
+															onClick={() => setDeleteTarget(contact)}
+															size="icon"
+															variant="ghost"
+														>
+															<Trash2Icon className="size-4" />
+														</Button>
+													</div>
+												</TableCell>
+											</TableRow>
+										))}
+									</TableBody>
+								</Table>
+							)}
 						</CardContent>
 					</Card>
 				</div>
 
+				{/* Contact detail panel */}
 				<Card className="border-border/70">
 					<CardHeader className="gap-4">
-						<div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+						<div className="flex items-start justify-between gap-3">
 							<div className="flex flex-col gap-1">
-								<CardTitle>Contact ledger</CardTitle>
-								<CardDescription>
-									Search by person, source reference, locale, or tag and inspect
-									the current subscriber state.
-								</CardDescription>
+								<CardDescription>Selected contact</CardDescription>
+								<CardTitle>
+									{selectedContact?.name ?? "No contact selected"}
+								</CardTitle>
 							</div>
-							<Input
-								className="w-full lg:max-w-sm"
-								onChange={(event) => setQuery(event.target.value)}
-								placeholder="Search contacts, phones, tags, or Twenty IDs"
-								value={query}
-							/>
+							{selectedContact ? (
+								<Badge
+									variant={subscriberVariant(selectedContact.subscriberStatus)}
+								>
+									{selectedContact.subscriberStatus}
+								</Badge>
+							) : null}
 						</div>
-						<Tabs
-							onValueChange={(value) =>
-								setStatusFilter(value as SubscriberFilter)
-							}
-							value={statusFilter}
-						>
-							<TabsList>
-								{subscriberFilters.map((filter) => (
-									<TabsTrigger key={filter.value} value={filter.value}>
-										{filter.label}
-									</TabsTrigger>
-								))}
-							</TabsList>
-						</Tabs>
+						{selectedContact ? (
+							<div className="flex flex-wrap gap-2">
+								<Button asChild size="sm">
+									<Link href="/inbox">
+										<MessageSquareIcon data-icon="inline-start" />
+										Open inbox
+									</Link>
+								</Button>
+								<Button
+									onClick={() => openEditSheet(selectedContact)}
+									size="sm"
+									variant="outline"
+								>
+									<PencilIcon data-icon="inline-start" />
+									Edit
+								</Button>
+								<Button
+									className="text-destructive hover:text-destructive"
+									onClick={() => setDeleteTarget(selectedContact)}
+									size="sm"
+									variant="outline"
+								>
+									<Trash2Icon data-icon="inline-start" />
+									Delete
+								</Button>
+							</div>
+						) : null}
 					</CardHeader>
 					<CardContent>
-						{filteredContacts.length === 0 ? (
-							<Empty>
+						{selectedContact ? (
+							<div className="flex flex-col gap-6">
+								<div className="grid gap-3 rounded-xl border border-border/70 bg-muted/20 p-4">
+									<div className="flex items-center gap-2 text-sm">
+										<PhoneIcon className="size-4 text-muted-foreground" />
+										<span>{selectedContact.phoneNumber}</span>
+									</div>
+									<div className="flex items-center gap-2 text-sm">
+										<MailIcon className="size-4 text-muted-foreground" />
+										<span>
+											{selectedContact.email ?? "No email on file"}
+										</span>
+									</div>
+									<div className="flex items-center gap-2 text-sm">
+										<ShieldCheckIcon className="size-4 text-muted-foreground" />
+										<span>Locale {selectedContact.locale}</span>
+									</div>
+								</div>
+
+								<div className="grid gap-3 sm:grid-cols-2">
+									<div className="rounded-xl border border-border/70 p-4">
+										<div className="text-xs uppercase tracking-[0.28em] text-muted-foreground">
+											Orders
+										</div>
+										<div className="mt-2 text-2xl font-semibold">
+											{selectedContact.totalOrders}
+										</div>
+									</div>
+									<div className="rounded-xl border border-border/70 p-4">
+										<div className="text-xs uppercase tracking-[0.28em] text-muted-foreground">
+											Lifetime value
+										</div>
+										<div className="mt-2 text-2xl font-semibold">
+											{formatCurrency(selectedContact.lifetimeValue)}
+										</div>
+									</div>
+								</div>
+
+								<div className="flex flex-col gap-3">
+									<div className="text-sm font-medium">Tags</div>
+									<div className="flex flex-wrap gap-2">
+										{selectedContact.tags.length > 0 ? (
+											selectedContact.tags.map((tag) => (
+												<Badge key={tag.id} variant="outline">
+													{tag.label}
+												</Badge>
+											))
+										) : (
+											<Badge variant="outline">No tags yet</Badge>
+										)}
+									</div>
+								</div>
+
+								<Separator />
+
+								<div className="rounded-xl border border-border/70 bg-muted/20 p-4 text-sm text-muted-foreground">
+									Last inbound: {formatDateTime(selectedContact.lastInboundAt)}
+									<br />
+									Last outbound:{" "}
+									{formatDateTime(selectedContact.lastOutboundAt)}
+								</div>
+							</div>
+						) : (
+							<Empty className="min-h-[420px]">
 								<EmptyHeader>
 									<EmptyMedia variant="icon">
 										<ContactRoundIcon />
 									</EmptyMedia>
-									<EmptyTitle>No contacts match this view</EmptyTitle>
+									<EmptyTitle>No contact selected</EmptyTitle>
 									<EmptyDescription>
-										Clear the search or change the filter to see more.
+										Pick a contact from the ledger to inspect profile data,
+										subscriber state, and operator notes.
 									</EmptyDescription>
 								</EmptyHeader>
 							</Empty>
-						) : (
-							<Table>
-								<TableHeader>
-									<TableRow>
-										<TableHead>Contact</TableHead>
-										<TableHead>Status</TableHead>
-										<TableHead>Locale</TableHead>
-										<TableHead>Orders</TableHead>
-										<TableHead>LTV</TableHead>
-										<TableHead>Last inbound</TableHead>
-									</TableRow>
-								</TableHeader>
-								<TableBody>
-									{filteredContacts.map((contact) => (
-										<TableRow
-											className="cursor-pointer"
-											data-state={
-												selectedContact?.id === contact.id
-													? "selected"
-													: undefined
-											}
-											key={contact.id}
-											onClick={() => setSelectedId(contact.id)}
-										>
-											<TableCell>
-												<div className="flex flex-col gap-1">
-													<div className="font-medium">{contact.name}</div>
-													<div className="text-xs text-muted-foreground">
-														{contact.externalReferenceId}
-													</div>
-												</div>
-											</TableCell>
-											<TableCell>
-												<Badge
-													variant={subscriberVariant(contact.subscriberStatus)}
-												>
-													{contact.subscriberStatus}
-												</Badge>
-											</TableCell>
-											<TableCell>{contact.locale}</TableCell>
-											<TableCell>{contact.totalOrders}</TableCell>
-											<TableCell>
-												{formatCurrency(contact.lifetimeValue)}
-											</TableCell>
-											<TableCell>
-												{formatDateTime(contact.lastInboundAt)}
-											</TableCell>
-										</TableRow>
-									))}
-								</TableBody>
-							</Table>
 						)}
 					</CardContent>
 				</Card>
 			</div>
-
-			<Card className="border-border/70">
-				<CardHeader className="gap-4">
-					<div className="flex items-start justify-between gap-3">
-						<div className="flex flex-col gap-1">
-							<CardDescription>Selected contact</CardDescription>
-							<CardTitle>
-								{selectedContact?.name ?? "No contact selected"}
-							</CardTitle>
-						</div>
-						{selectedContact ? (
-							<Badge
-								variant={subscriberVariant(selectedContact.subscriberStatus)}
-							>
-								{selectedContact.subscriberStatus}
-							</Badge>
-						) : null}
-					</div>
-					{selectedContact ? (
-						<div className="flex flex-wrap gap-2">
-							<Button asChild size="sm">
-								<Link href="/inbox">
-									<MessageSquareIcon data-icon="inline-start" />
-									Open inbox
-								</Link>
-							</Button>
-							<Button asChild size="sm" variant="outline">
-								<a href={`tel:${selectedContact.phoneNumber}`}>
-									<PhoneIcon data-icon="inline-start" />
-									Call record
-								</a>
-							</Button>
-						</div>
-					) : null}
-				</CardHeader>
-				<CardContent>
-					{selectedContact ? (
-						<div className="flex flex-col gap-6">
-							<div className="grid gap-3 rounded-xl border border-border/70 bg-muted/20 p-4">
-								<div className="flex items-center gap-2 text-sm">
-									<PhoneIcon className="size-4 text-muted-foreground" />
-									<span>{selectedContact.phoneNumber}</span>
-								</div>
-								<div className="flex items-center gap-2 text-sm">
-									<MailIcon className="size-4 text-muted-foreground" />
-									<span>{selectedContact.email ?? "No email on file"}</span>
-								</div>
-								<div className="flex items-center gap-2 text-sm">
-									<ShieldCheckIcon className="size-4 text-muted-foreground" />
-									<span>Locale {selectedContact.locale}</span>
-								</div>
-							</div>
-
-							<div className="grid gap-3 sm:grid-cols-2">
-								<div className="rounded-xl border border-border/70 p-4">
-									<div className="text-xs uppercase tracking-[0.28em] text-muted-foreground">
-										Orders
-									</div>
-									<div className="mt-2 text-2xl font-semibold">
-										{selectedContact.totalOrders}
-									</div>
-								</div>
-								<div className="rounded-xl border border-border/70 p-4">
-									<div className="text-xs uppercase tracking-[0.28em] text-muted-foreground">
-										Lifetime value
-									</div>
-									<div className="mt-2 text-2xl font-semibold">
-										{formatCurrency(selectedContact.lifetimeValue)}
-									</div>
-								</div>
-							</div>
-
-							<div className="flex flex-col gap-3">
-								<div className="text-sm font-medium">Tags</div>
-								<div className="flex flex-wrap gap-2">
-									{selectedContact.tags.length > 0 ? (
-										selectedContact.tags.map((tag) => (
-											<Badge key={tag.id} variant="outline">
-												{tag.label}
-											</Badge>
-										))
-									) : (
-										<Badge variant="outline">No tags yet</Badge>
-									)}
-								</div>
-							</div>
-
-							<Separator />
-
-							<div className="flex flex-col gap-3">
-								<div className="flex items-center gap-2 text-sm font-medium">
-									<NotebookPenIcon className="size-4 text-muted-foreground" />
-									Internal notes
-								</div>
-								<div className="flex flex-col gap-3">
-									{selectedContact.notes.length > 0 ? (
-										selectedContact.notes.map((note) => (
-											<div
-												className="rounded-xl border border-border/70 p-4"
-												key={note.id}
-											>
-												<div className="flex items-center justify-between gap-3">
-													<div className="font-medium">{note.authorName}</div>
-													<div className="text-xs text-muted-foreground">
-														{new Date(note.createdAt).toLocaleString()}
-													</div>
-												</div>
-												<p className="mt-2 text-sm text-muted-foreground">
-													{note.body}
-												</p>
-											</div>
-										))
-									) : (
-										<Empty className="p-6">
-											<EmptyContent>
-												<EmptyHeader>
-													<EmptyTitle>No notes captured</EmptyTitle>
-													<EmptyDescription>
-														Notes from inbox handling and migrations will
-														surface here once operator writes are enabled.
-													</EmptyDescription>
-												</EmptyHeader>
-											</EmptyContent>
-										</Empty>
-									)}
-								</div>
-							</div>
-
-							<div className="rounded-xl border border-border/70 bg-muted/20 p-4 text-sm text-muted-foreground">
-								Last inbound: {formatDateTime(selectedContact.lastInboundAt)}
-								<br />
-								Last outbound: {formatDateTime(selectedContact.lastOutboundAt)}
-								<br />
-								Twenty reference: {selectedContact.externalReferenceId}
-							</div>
-						</div>
-					) : (
-						<Empty className="min-h-[420px]">
-							<EmptyHeader>
-								<EmptyMedia variant="icon">
-									<ContactRoundIcon />
-								</EmptyMedia>
-								<EmptyTitle>No contact selected</EmptyTitle>
-								<EmptyDescription>
-									Pick a contact from the ledger to inspect profile data,
-									subscriber state, and operator notes.
-								</EmptyDescription>
-							</EmptyHeader>
-						</Empty>
-					)}
-				</CardContent>
-			</Card>
-		</div>
+		</>
 	);
 };

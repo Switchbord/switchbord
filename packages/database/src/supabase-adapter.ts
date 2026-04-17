@@ -7225,3 +7225,127 @@ export const listConsentHistoryInSupabase = async (
 	// biome-ignore lint/suspicious/noExplicitAny: row is loosely typed due to (admin as any)
 	return ((result.data ?? []) as any[]).map(mapConsentEventRow);
 };
+
+// ---------------------------------------------------------------------------
+// Contact CRUD — create, update, delete (BORD-NEW-1/2/3)
+// ---------------------------------------------------------------------------
+
+export type ContactInput = {
+	readonly displayName: string;
+	readonly phoneE164: string;
+	readonly tags?: readonly string[];
+};
+
+export type ContactPatch = {
+	readonly displayName?: string;
+	readonly phoneE164?: string;
+	readonly tags?: readonly string[];
+};
+
+/**
+ * Creates a new contact in the workspace.
+ * Tags are stored as metadata.tags (string array) for simple operator-managed tags.
+ */
+export const createContactInSupabase = async (
+	admin: SupabaseClient<Database>,
+	workspaceId: string,
+	input: ContactInput,
+): Promise<Contact> => {
+	const metadata: Record<string, unknown> = {};
+	if (input.tags && input.tags.length > 0) {
+		metadata.tags = input.tags;
+	}
+	const { data, error } = await admin
+		.from("contacts")
+		.insert({
+			workspace_id: workspaceId,
+			phone_e164: input.phoneE164,
+			name: input.displayName,
+			metadata,
+			locale: "en",
+		})
+		.select("*")
+		.single();
+	if (error) {
+		if (error.code === "23505") {
+			throw new Error("contact_phone_duplicate");
+		}
+		throw new Error(`create contact: ${error.message}`);
+	}
+	return mapContactRow(data, []);
+};
+
+/**
+ * Updates an existing contact. Only provided fields are changed.
+ * Tags replace the full metadata.tags list.
+ */
+export const updateContactInSupabase = async (
+	admin: SupabaseClient<Database>,
+	workspaceId: string,
+	contactId: string,
+	patch: ContactPatch,
+): Promise<Contact> => {
+	// First fetch the current row to merge metadata
+	const { data: existing, error: fetchError } = await admin
+		.from("contacts")
+		.select("*")
+		.eq("id", contactId)
+		.eq("workspace_id", workspaceId)
+		.single();
+	if (fetchError || !existing) {
+		throw new Error("contact_not_found");
+	}
+
+	const currentMetadata =
+		typeof existing.metadata === "object" && existing.metadata !== null
+			? (existing.metadata as Record<string, unknown>)
+			: {};
+	const newMetadata = {
+		...currentMetadata,
+		...(patch.tags !== undefined ? { tags: patch.tags } : {}),
+	};
+
+	const updatePayload: {
+		name?: string;
+		phone_e164?: string;
+		metadata?: Record<string, unknown>;
+		updated_at?: string;
+	} = { updated_at: new Date().toISOString(), metadata: newMetadata };
+	if (patch.displayName !== undefined) updatePayload.name = patch.displayName;
+	if (patch.phoneE164 !== undefined)
+		updatePayload.phone_e164 = patch.phoneE164;
+
+	const { data, error } = await admin
+		.from("contacts")
+		.update(updatePayload)
+		.eq("id", contactId)
+		.eq("workspace_id", workspaceId)
+		.select("*")
+		.single();
+	if (error) {
+		if (error.code === "23505") {
+			throw new Error("contact_phone_duplicate");
+		}
+		throw new Error(`update contact: ${error.message}`);
+	}
+	return mapContactRow(data, []);
+};
+
+/**
+ * Hard-deletes a contact by ID (workspace-scoped for security).
+ * Note: this is distinct from GDPR erasure which anonymises rather than deletes.
+ */
+export const deleteContactInSupabase = async (
+	admin: SupabaseClient<Database>,
+	workspaceId: string,
+	contactId: string,
+): Promise<void> => {
+	const { error } = await admin
+		.from("contacts")
+		.delete()
+		.eq("id", contactId)
+		.eq("workspace_id", workspaceId);
+	if (error) {
+		throw new Error(`delete contact: ${error.message}`);
+	}
+};

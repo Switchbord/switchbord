@@ -30,6 +30,8 @@ import type { Database, Json, RecordWebhookEventInput } from "../types";
 import {
 	appendOutboundMessageInSupabase,
 	type ContactDataExport,
+	type ContactInput,
+	type ContactPatch,
 	claimNextOutboxJobFromSupabase,
 	completeOutboxJobInSupabase,
 	createApiKeyInSupabase,
@@ -38,9 +40,12 @@ import {
 	createWorkspaceInviteInSupabase,
 	deleteApiKeyFromSupabase,
 	dispatchCampaignInSupabase,
+	createContactInSupabase,
+	deleteContactInSupabase,
 	eraseContactDataFromSupabase,
 	executeOutboxJobInSupabase,
 	exportContactDataFromSupabase,
+	updateContactInSupabase,
 	failOutboxJobInSupabase,
 	getCampaignByIdFromSupabase,
 	getConsentStateInSupabase,
@@ -100,6 +105,8 @@ export type {
 	ConsentEventType,
 	ConsentStateValue,
 	ContactDataExport,
+	ContactInput,
+	ContactPatch,
 	UsageStats,
 } from "./supabase-adapter";
 
@@ -838,5 +845,28 @@ export const listConsentHistory = async (
 ): Promise<readonly ConsentEventRecord[]> => {
 	return listConsentHistoryInSupabase(createAdminClient(), input);
 };
+
+// ---------------------------------------------------------------------------
+// Contact CRUD (BORD-NEW-1/2/3)
+// ---------------------------------------------------------------------------
+
+export const createContact = async (
+	workspaceId: string,
+	input: ContactInput,
+): Promise<Contact> =>
+	createContactInSupabase(createAdminClient(), workspaceId, input);
+
+export const updateContact = async (
+	workspaceId: string,
+	contactId: string,
+	patch: ContactPatch,
+): Promise<Contact> =>
+	updateContactInSupabase(createAdminClient(), workspaceId, contactId, patch);
+
+export const deleteContact = async (
+	workspaceId: string,
+	contactId: string,
+): Promise<void> =>
+	deleteContactInSupabase(createAdminClient(), workspaceId, contactId);
 
 export type { Database } from "../types";
