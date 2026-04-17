@@ -135,7 +135,7 @@ The `/api/ai-assistant` endpoint previously lacked an auth guard. It now require
 ## Compliance Mapping
 
 | Standard | Control | Implementation |
-|---|---|---|
+| --- | --- | --- |
 | ISO 27001 | A.9.1 — Access control policy | Workspace-scoped access enforced at API layer |
 | ISO 27001 | A.9.4 — System and application access control | `requireSettingsAccess()` on all settings routes |
 | GDPR | Art.25 — Data protection by design and by default | Workspace isolation by default; no cross-tenant data leakage by design |
