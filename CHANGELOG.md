@@ -4,6 +4,76 @@ All notable repository-level releases are tracked here.
 
 This file stays intentionally short:
 
+## v0.11.0 — 2026-04-17
+
+Builder features — template renderer/builder, journey editor, command palette.
+
+Highlights:
+
+- feat(templates): pixel-accurate WhatsApp template renderer — phone frame, full button types, rich formatting
+- feat(templates): visual WhatsApp template builder (3-pane)
+- feat(journeys): graphical journey editor with React Flow
+- feat(ui): BORD-204 command palette (⌘K)
+- fix(brand): update wordmark to transparent, favicon to black-background logo, landing page buttons (nowrap + 'Get started'), 'GDPR-compliant EU cloud' copy
+
+## v0.10.0 — 2026-04-17
+
+Alpha UX polish sprint — design tokens, auto-reply, onboarding wizard, inbox density, landing polish.
+
+Highlights:
+
+- feat(design): tokens + motion + empty-state + skeleton primitives
+- feat(ui): BORD-192 auto-trigger agent.run on inbound messages + draft accept/reject API
+- feat(ui): BORD-192 follow-up — settings auto-reply toggle + inbox draft banner
+- feat(onboarding): BORD-194 first-run-to-first-message guided wizard
+- feat(ci): BORD-209 dead-link + dead-flag audit
+- feat(inbox): density pass — 64px rows, emerald rail active state, Settings collapse, unread in title
+- chore(ui): microcopy sweep — legacy name, jargon purge, error clarity, titles
+- feat(web): landing polish — hero mockup, feature depth, mesh gradient, sticky CTA
+
+## v0.9.0 — 2026-04-16
+
+Webhook hardening & audit — workspace-scoped audit logs, Meta account_alerts, verification fixes.
+
+Highlights:
+
+- feat(audit): BORD-158 workspace-scoped audit logs, usage stats, and rate limiting
+- feat(webhook): BORD-189 Meta account_alerts handler + operations panel
+- fix(webhook): multi-tenant Meta webhook verification
+- feat(settings): restore Meta verify token generation for customer orgs
+- refactor: merge inbox-sidebar into operator-sidebar (sidebar-09 pattern)
+- feat: make secret validation flow verbose — store and display Meta error details
+- fix(validation): resolve channel by activeChannelId in token validation
+
+## v0.8.0 — 2026-04-15
+
+Security & multi-tenancy sprint — auth guards, workspace threading, PII redaction, GDPR retention, asset storage.
+
+Highlights:
+
+- feat(security): BORD-149 auth guard on /api/ai-assistant
+- fix(security): BORD-150/169 env secret fallback + open redirect
+- fix(security): BORD-151/163/160/161 security fixes
+- feat(security): BORD-152 Phase 1 resolveCallerWorkspace + Phase 2 workspace threading (BORD-172/173/176) + self-hosted LLMs + PII redaction
+- feat(compliance): BORD-165/167 GDPR data retention + session hardening
+- feat(security): BORD-153 workspace_id from API key into v1 queries
+- feat(security): BORD-154 add workspace_id filter to all ID-based DB queries
+- feat(security): BORD-155 JWT workspace claims + BORD-156 edge middleware
+- feat(security): BORD-157 webhook routing + BORD-162 workspace rate limiting
+- feat: BORD-164 PII redaction end-to-end + BORD-182 template studio
+- feat(storage): BORD-187 workspace asset storage — S3-compat pipeline
+- feat(ui): BORD-188 sidebar sub-menus + route-based settings pages
+- feat: BORD-178 API key generation (swb_ prefix) + BORD-177 Scalar spec at /spec
+- feat(ux): BORD-180 Zustand draft persistence + settings dirty state
+- feat: BORD-179/116 Meta setup UX + getting-started checklist
+- feat(channel): redesign settings/channel — per-field saves, masked values
+- fix(channel): resolve target channel by activeChannelId instead of phone_number_id lookup
+- fix(settings): update SettingsOverview context after save — prevent form reverting
+- feat(web): product/solutions pages + correct auth links
+- fix(storage): add sharp as apps/app dependency for Vercel serverless
+- fix(build): remove middleware.ts — proxy.ts already handles auth + security headers
+- chore(whatsapp): bump Meta Graph API default v23 → v25
+
 ## v0.7.0 — 2026-04-17
 
 Consent ledger and STOP/START keyword handling for alpha compliance.
