@@ -18,7 +18,7 @@ Switchbord uses Supabase Auth as its authentication backbone. All user sessions 
 Sessions are subject to two independent expiry controls:
 
 | Control | Value | Description |
-|---|---|---|
+| --- | --- | --- |
 | Absolute timeout | 8 hours | Session expires after 8h regardless of activity |
 | Inactivity timeout | 1 hour | Session expires if no activity for 1h |
 
@@ -63,7 +63,7 @@ Switchbord implements four roles with distinct permission levels. Role assignmen
 ### Role Hierarchy
 
 | Role | Description |
-|---|---|
+| --- | --- |
 | **owner** | Full workspace control including billing, deletion, and owner transfer |
 | **admin** | Full operational control including member management and all settings |
 | **developer** | API access, integration configuration, technical settings |
@@ -87,7 +87,7 @@ The role list passed to `requireSettingsAccess` defines the minimum required rol
 ### Role Capabilities Reference
 
 | Capability | operator | developer | admin | owner |
-|---|---|---|---|---|
+| --- | --- | --- | --- | --- |
 | View conversations | ✅ | ✅ | ✅ | ✅ |
 | Send messages | ✅ | ✅ | ✅ | ✅ |
 | Manage contacts | ✅ | ✅ | ✅ | ✅ |
@@ -172,7 +172,7 @@ await db.delete(apiKeys)
 ## Compliance Mapping
 
 | Standard | Control | Implementation |
-|---|---|---|
+| --- | --- | --- |
 | ISO 27001 | A.9.2 — User access management | Invite-only model, role-based provisioning |
 | ISO 27001 | A.9.3 — User responsibilities | Password policy enforced at platform level |
 | ISO 27001 | A.9.4 — System and application access control | RBAC at every API route |
