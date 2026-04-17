@@ -1,14 +1,20 @@
 "use client";
 import { Button } from "@repo/design-system/components/ui/button";
 import { Loader2Icon, UploadIcon } from "lucide-react";
-import Image from "next/image";
-import { useCallback, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 interface Props {
 	currentLogoUrl?: string | null;
 	workspaceName: string;
 	onUpload?: (logoUrl: string, thumbUrl: string) => void;
 	size?: "sm" | "md" | "lg";
+}
+
+/** Append a cache-busting query param so browsers don't serve a stale cached version. */
+function bustCache(url: string): string {
+	const sep = url.includes("?") ? "&" : "?";
+	return `${sep}v=${Date.now()}`;
 }
 
 export function WorkspaceLogoUpload({
@@ -18,9 +24,19 @@ export function WorkspaceLogoUpload({
 	size = "md",
 }: Props) {
 	const inputRef = useRef<HTMLInputElement>(null);
+	const router = useRouter();
 	const [uploading, setUploading] = useState(false);
-	const [preview, setPreview] = useState<string | null>(currentLogoUrl ?? null);
+	const [preview, setPreview] = useState<string | null>(null);
 	const [error, setError] = useState<string | null>(null);
+
+	// Sync preview when currentLogoUrl changes (e.g. parent refetches overview)
+	useEffect(() => {
+		if (currentLogoUrl) {
+			setPreview(currentLogoUrl + bustCache(currentLogoUrl));
+		} else {
+			setPreview(null);
+		}
+	}, [currentLogoUrl]);
 
 	const sizePx = { sm: 48, md: 80, lg: 128 }[size];
 
@@ -37,7 +53,7 @@ export function WorkspaceLogoUpload({
 			setError(null);
 			setUploading(true);
 
-			// Show preview immediately
+			// Show local preview immediately via data URL
 			const reader = new FileReader();
 			reader.onload = (e) => setPreview(e.target?.result as string);
 			reader.readAsDataURL(file);
@@ -56,17 +72,28 @@ export function WorkspaceLogoUpload({
 				};
 				if (!res.ok) throw new Error(data.error ?? "Upload failed");
 				if (data.logoUrl) {
-					setPreview(data.logoUrl);
-					onUpload?.(data.logoUrl, data.thumbUrl ?? data.logoUrl);
+					// Update preview to the persistent S3 URL with cache-busting
+					setPreview(data.logoUrl + bustCache(data.logoUrl));
+					onUpload?.(
+						data.logoUrl + bustCache(data.logoUrl),
+						(data.thumbUrl ?? data.logoUrl) + bustCache(data.thumbUrl ?? data.logoUrl),
+					);
+					// Refresh server-rendered data so other parts of the UI pick up the new logo
+					router.refresh();
 				}
 			} catch (err) {
 				setError(err instanceof Error ? err.message : "Upload failed");
-				setPreview(currentLogoUrl ?? null);
+				// Revert preview to the last known good URL (or initials)
+				if (currentLogoUrl) {
+					setPreview(currentLogoUrl + bustCache(currentLogoUrl));
+				} else {
+					setPreview(null);
+				}
 			} finally {
 				setUploading(false);
 			}
 		},
-		[currentLogoUrl, onUpload],
+		[currentLogoUrl, onUpload, router],
 	);
 
 	const handleDrop = useCallback(
@@ -100,11 +127,10 @@ export function WorkspaceLogoUpload({
 				aria-label="Upload workspace logo"
 			>
 				{preview ? (
-					<Image
+					<img
 						src={preview}
 						alt={workspaceName}
-						fill
-						className="object-cover"
+						className="object-cover w-full h-full"
 					/>
 				) : (
 					<div className="w-full h-full flex items-center justify-center bg-zinc-100 text-zinc-500 font-semibold text-lg">
