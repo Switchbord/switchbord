@@ -427,7 +427,7 @@ export function LandingNav() {
 					</a>
 					<a
 						href="https://app.switchbord.ai/sign-up"
-						className="inline-flex h-9 items-center whitespace-nowrap rounded-md bg-emerald-600 px-4 text-sm font-medium text-white transition-colors hover:bg-emerald-700"
+						className="inline-flex h-9 items-center whitespace-nowrap rounded-md bg-pink-600 px-4 text-sm font-medium text-white transition-colors hover:bg-pink-700"
 					>
 						Get started
 					</a>

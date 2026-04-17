@@ -82,11 +82,11 @@
     82|];
     83|
     84|const HeroMockup = () => (
-    85|	<div className="overflow-hidden rounded-xl border border-emerald-500/20 bg-white shadow-[0_24px_80px_-32px_rgba(16,185,129,0.35)]">
+    85|	<div className="overflow-hidden rounded-xl border border-pink-500/20 bg-white shadow-[0_24px_80px_-32px_rgba(236,72,153,0.35)]">
     86|		<div className="flex h-8 items-center gap-2 border-b border-border bg-muted/40 px-3">
     87|			<div className="size-2 rounded-full bg-destructive/60" />
     88|			<div className="size-2 rounded-full bg-amber-400/80" />
-    89|			<div className="size-2 rounded-full bg-emerald-500/80" />
+    89|			<div className="size-2 rounded-full bg-pink-500/80" />
     90|			<span className="ml-auto font-mono text-[11px] text-muted-foreground">
     91|				app.switchbord.ai/inbox
     92|			</span>
@@ -102,7 +102,7 @@
    102|							i === 0 && "bg-background shadow-sm",
    103|						)}
    104|					>
-   105|						<div className="flex size-6 items-center justify-center rounded-full bg-emerald-200 text-[10px] font-medium text-emerald-900">
+   105|						<div className="flex size-6 items-center justify-center rounded-full bg-pink-200 text-[10px] font-medium text-pink-900">
    106|							{contact.name
    107|								.split(" ")
    108|								.map((n) => n[0])
@@ -123,7 +123,7 @@
    123|							</div>
    124|						</div>
    125|						{i === 0 && (
-   126|							<div className="size-1.5 rounded-full bg-emerald-500" />
+   126|							<div className="size-1.5 rounded-full bg-pink-500" />
    127|						)}
    128|					</div>
    129|				))}
@@ -137,7 +137,7 @@
    137|					<div className="max-w-[70%] rounded-2xl bg-muted/60 px-3 py-2 text-xs text-foreground/90">
    138|						Ciao! Vorrei sapere il prezzo del tour.
    139|					</div>
-   140|					<div className="ml-auto max-w-[70%] rounded-2xl border border-emerald-100 bg-emerald-50 px-3 py-2 text-xs">
+   140|					<div className="ml-auto max-w-[70%] rounded-2xl border border-pink-100 bg-pink-50 px-3 py-2 text-xs">
    141|						Ciao Laura! Il prezzo è €299 per persona. Vuoi prenotare?
    142|					</div>
    143|					<div className="max-w-[70%] rounded-2xl bg-muted/60 px-3 py-2 text-xs text-foreground/90">
@@ -148,7 +148,7 @@
    148|					<div className="flex-1 rounded-md border border-border bg-background px-3 py-1.5 text-xs text-muted-foreground">
    149|						Type a message…
    150|					</div>
-   151|					<div className="flex size-7 items-center justify-center rounded-md bg-emerald-600 text-white">
+   151|					<div className="flex size-7 items-center justify-center rounded-md bg-pink-600 text-white">
    152|						→
    153|					</div>
    154|				</div>
@@ -166,7 +166,7 @@
    166|	title: string;
    167|	children: React.ReactNode;
    168|}) => (
-   169|	<div className="overflow-hidden rounded-xl border border-border bg-card shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:border-emerald-500/40 hover:shadow-md">
+   169|	<div className="overflow-hidden rounded-xl border border-border bg-card shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:border-pink-500/40 hover:shadow-md">
    170|		<div className="flex items-center justify-between border-b border-border bg-muted/30 px-4 py-2">
    171|			<span className="text-xs font-medium">{title}</span>
    172|			<span className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
@@ -186,13 +186,13 @@
    186|			id="hero"
    187|			className="relative overflow-hidden border-b border-border"
    188|		>
-   189|			<div className="pointer-events-none absolute inset-0 bg-mesh-emerald" />
+   189|			<div className="pointer-events-none absolute inset-0 bg-mesh-pink" />
    190|			<div className="relative mx-auto max-w-6xl px-6 pt-20 pb-24">
    191|			<div className="grid items-center gap-12 lg:grid-cols-12">
    192|				<div className="lg:col-span-5">
    193|					<Badge
    194|						variant="secondary"
-   195|						className="mb-5 border border-emerald-500/20 bg-emerald-50 text-emerald-700"
+   195|						className="mb-5 border border-pink-500/20 bg-pink-50 text-pink-700"
    196|					>
    197|						Open-source WhatsApp ops
    198|					</Badge>
@@ -228,15 +228,15 @@
    228|
    229|					<div className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-muted-foreground">
    230|						<span className="flex items-center gap-1.5">
-   231|							<span className="size-1.5 rounded-full bg-emerald-500" />
+   231|							<span className="size-1.5 rounded-full bg-pink-500" />
    232|							AGPLv3 licensed
    233|						</span>
    234|						<span className="flex items-center gap-1.5">
-   235|							<span className="size-1.5 rounded-full bg-emerald-500" />
+   235|							<span className="size-1.5 rounded-full bg-pink-500" />
    236|							Self-host ready
    237|						</span>
    238|						<span className="flex items-center gap-1.5">
-   239|							<span className="size-1.5 rounded-full bg-emerald-500" />
+   239|							<span className="size-1.5 rounded-full bg-pink-500" />
    240|							Italian-hosted cloud
    241|						</span>
    242|					</div>
@@ -268,9 +268,9 @@
    268|					{features.map((feature) => (
    269|						<div
    270|							key={feature.title}
-   271|							className="group rounded-lg border border-border bg-card/80 p-5 transition-all duration-200 hover:-translate-y-0.5 hover:border-emerald-500/40 hover:shadow-md"
+   271|							className="group rounded-lg border border-border bg-card/80 p-5 transition-all duration-200 hover:-translate-y-0.5 hover:border-pink-500/40 hover:shadow-md"
    272|						>
-   273|							<div className="flex size-10 items-center justify-center rounded-lg bg-emerald-50 text-emerald-700 transition-transform group-hover:scale-105">
+   273|							<div className="flex size-10 items-center justify-center rounded-lg bg-pink-50 text-pink-700 transition-transform group-hover:scale-105">
    274|								<feature.icon className="size-5" />
    275|							</div>
    276|							<h3 className="mt-4 text-base font-semibold">{feature.title}</h3>
@@ -305,7 +305,7 @@
    305|									i === 0 && "bg-background shadow-sm",
    306|								)}
    307|							>
-   308|								<div className="flex size-6 items-center justify-center rounded-full bg-emerald-200 text-[10px] font-medium text-emerald-900">
+   308|								<div className="flex size-6 items-center justify-center rounded-full bg-pink-200 text-[10px] font-medium text-pink-900">
    309|									{c.name
    310|										.split(" ")
    311|										.map((n) => n[0])
@@ -334,7 +334,7 @@
    334|							<div className="rounded-md border border-border bg-background px-3 py-2 text-xs">
    335|								<div className="flex items-center justify-between">
    336|									<span className="font-medium">Spring promo</span>
-   337|									<span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] text-emerald-700">
+   337|									<span className="rounded-full bg-pink-100 px-2 py-0.5 text-[10px] text-pink-700">
    338|										Sent
    339|									</span>
    340|								</div>
@@ -378,7 +378,7 @@
    378|							<div className="rounded-md border border-border bg-background px-3 py-2">
    379|								<div className="flex items-center justify-between">
    380|									<span className="font-medium">WhatsApp Cloud API</span>
-   381|									<span className="size-1.5 rounded-full bg-emerald-500" />
+   381|									<span className="size-1.5 rounded-full bg-pink-500" />
    382|								</div>
    383|								<div className="mt-1 text-[10px] text-muted-foreground">
    384|									Connected · Verified business
@@ -416,48 +416,48 @@
    416|				<div className="grid gap-6 sm:grid-cols-3">
    417|					<a
    418|						href="https://docs.switchbord.ai/quickstart"
-   419|						className="group flex flex-col rounded-xl border border-border bg-card/80 p-6 transition-all duration-200 hover:-translate-y-0.5 hover:border-emerald-500/40 hover:shadow-md"
+   419|						className="group flex flex-col rounded-xl border border-border bg-card/80 p-6 transition-all duration-200 hover:-translate-y-0.5 hover:border-pink-500/40 hover:shadow-md"
    420|					>
-   421|						<div className="flex size-10 items-center justify-center rounded-lg bg-emerald-50 text-emerald-700 transition-transform group-hover:scale-105">
+   421|						<div className="flex size-10 items-center justify-center rounded-lg bg-pink-50 text-pink-700 transition-transform group-hover:scale-105">
    422|							<ZapIcon className="size-5" />
    423|						</div>
    424|						<h3 className="mt-4 text-base font-semibold">Quickstart</h3>
    425|						<p className="mt-2 flex-1 text-sm text-muted-foreground">
    426|							Get from zero to a delivered message in 5 min.
    427|						</p>
-   428|						<span className="mt-4 flex items-center gap-1 text-sm font-medium text-emerald-700 transition-gap group-hover:gap-2">
+   428|						<span className="mt-4 flex items-center gap-1 text-sm font-medium text-pink-700 transition-gap group-hover:gap-2">
    429|							Read guide <ArrowRightIcon className="size-3.5" />
    430|						</span>
    431|					</a>
    432|
    433|					<a
    434|						href="https://docs.switchbord.ai/api"
-   435|						className="group flex flex-col rounded-xl border border-border bg-card/80 p-6 transition-all duration-200 hover:-translate-y-0.5 hover:border-emerald-500/40 hover:shadow-md"
+   435|						className="group flex flex-col rounded-xl border border-border bg-card/80 p-6 transition-all duration-200 hover:-translate-y-0.5 hover:border-pink-500/40 hover:shadow-md"
    436|					>
-   437|						<div className="flex size-10 items-center justify-center rounded-lg bg-emerald-50 text-emerald-700 transition-transform group-hover:scale-105">
+   437|						<div className="flex size-10 items-center justify-center rounded-lg bg-pink-50 text-pink-700 transition-transform group-hover:scale-105">
    438|							<TerminalIcon className="size-5" />
    439|						</div>
    440|						<h3 className="mt-4 text-base font-semibold">API Reference</h3>
    441|						<p className="mt-2 flex-1 text-sm text-muted-foreground">
    442|							Full REST API for contacts, messages, and campaigns.
    443|						</p>
-   444|						<span className="mt-4 flex items-center gap-1 text-sm font-medium text-emerald-700 transition-gap group-hover:gap-2">
+   444|						<span className="mt-4 flex items-center gap-1 text-sm font-medium text-pink-700 transition-gap group-hover:gap-2">
    445|							Explore API <ArrowRightIcon className="size-3.5" />
    446|						</span>
    447|					</a>
    448|
    449|					<a
    450|						href="https://docs.switchbord.ai/self-hosting"
-   451|						className="group flex flex-col rounded-xl border border-border bg-card/80 p-6 transition-all duration-200 hover:-translate-y-0.5 hover:border-emerald-500/40 hover:shadow-md"
+   451|						className="group flex flex-col rounded-xl border border-border bg-card/80 p-6 transition-all duration-200 hover:-translate-y-0.5 hover:border-pink-500/40 hover:shadow-md"
    452|					>
-   453|						<div className="flex size-10 items-center justify-center rounded-lg bg-emerald-50 text-emerald-700 transition-transform group-hover:scale-105">
+   453|						<div className="flex size-10 items-center justify-center rounded-lg bg-pink-50 text-pink-700 transition-transform group-hover:scale-105">
    454|							<BookOpenIcon className="size-5" />
    455|						</div>
    456|						<h3 className="mt-4 text-base font-semibold">Self-hosting</h3>
    457|						<p className="mt-2 flex-1 text-sm text-muted-foreground">
    458|							Deploy on your infrastructure with Docker Compose.
    459|						</p>
-   460|						<span className="mt-4 flex items-center gap-1 text-sm font-medium text-emerald-700 transition-gap group-hover:gap-2">
+   460|						<span className="mt-4 flex items-center gap-1 text-sm font-medium text-pink-700 transition-gap group-hover:gap-2">
    461|							Deploy guide <ArrowRightIcon className="size-3.5" />
    462|						</span>
    463|					</a>
@@ -507,7 +507,7 @@
    507|					].map((item) => (
    508|						<div
    509|							key={item.title}
-   510|							className="rounded-lg border border-border bg-card/80 p-5 transition-all duration-200 hover:-translate-y-0.5 hover:border-emerald-500/40 hover:shadow-md"
+   510|							className="rounded-lg border border-border bg-card/80 p-5 transition-all duration-200 hover:-translate-y-0.5 hover:border-pink-500/40 hover:shadow-md"
    511|						>
    512|							<h3 className="text-sm font-semibold">{item.title}</h3>
    513|							<p className="mt-2 text-sm text-muted-foreground">
