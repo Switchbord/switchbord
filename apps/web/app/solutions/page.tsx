@@ -135,7 +135,7 @@ const SolutionsPage = () => (
 											key={b}
 											className="flex items-start gap-2 text-sm text-muted-foreground"
 										>
-											<span className="mt-0.5 text-emerald-500">✓</span>
+											<span className="mt-0.5 text-pink-500">✓</span>
 											{b}
 										</li>
 									))}
