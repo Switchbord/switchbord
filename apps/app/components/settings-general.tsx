@@ -236,14 +236,15 @@ export const SettingsGeneralSection = () => {
 						Shown in the operator app and exported assets.
 					</CardDescription>
 				</CardHeader>
-				<CardContent>
-					<WorkspaceLogoUpload
-						currentLogoUrl={currentLogoUrl}
-						workspaceName={overview.workspace.name}
-						size="md"
-						onUpload={(logoUrl) => setCurrentLogoUrl(logoUrl)}
-					/>
-				</CardContent>
+			<CardContent>
+				<WorkspaceLogoUpload
+					currentLogoUrl={currentLogoUrl}
+					workspaceName={overview.workspace.name}
+					size="md"
+					onUpload={(logoUrl) => setCurrentLogoUrl(logoUrl)}
+					onRemove={() => setCurrentLogoUrl(null)}
+				/>
+			</CardContent>
 			</Card>
 		</div>
 	);

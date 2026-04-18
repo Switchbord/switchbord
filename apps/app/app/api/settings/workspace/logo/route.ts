@@ -1,6 +1,7 @@
 import { createAdminClient } from "@repo/database";
 import {
 	IMAGE_SIZES,
+	deleteFile,
 	isAllowedType,
 	isImageType,
 	MAX_FILE_SIZES,
@@ -86,6 +87,50 @@ export const POST = async (request: Request) => {
 			return NextResponse.json({ error: "unauthenticated" }, { status: 401 });
 		console.error("[logo-upload]", error);
 		return NextResponse.json({ error: "upload_failed" }, { status: 500 });
+	}
+};
+
+export const DELETE = async () => {
+	try {
+		const session = await requireSettingsAccess();
+		const admin = createAdminClient();
+
+		// Fetch current logo keys so we can delete from storage
+		// biome-ignore lint/suspicious/noExplicitAny: logo_url/logo_thumb_url added by BORD-187 migration
+		const { data: ws } = await (admin as any)
+			.from("workspaces")
+			.select("logo_url, logo_thumb_url")
+			.eq("id", session.workspaceId)
+			.single();
+
+		const logoKey = `${session.workspaceId}/logo.webp`;
+		const thumbKey = `${session.workspaceId}/logo-thumb.webp`;
+
+		// Best-effort deletion from storage — don't fail if objects are already gone
+		await deleteFile("workspace-logos", logoKey).catch(() => {});
+		await deleteFile("workspace-logos", thumbKey).catch(() => {});
+
+		// Clear URLs in database
+		// biome-ignore lint/suspicious/noExplicitAny: logo_url/logo_thumb_url added by BORD-187 migration
+		await (admin as any)
+			.from("workspaces")
+			.update({ logo_url: null, logo_thumb_url: null })
+			.eq("id", session.workspaceId);
+
+		// Delete matching asset_files records
+		// biome-ignore lint/suspicious/noExplicitAny: asset_files added by BORD-187 migration
+		await (admin as any)
+			.from("asset_files")
+			.delete()
+			.eq("workspace_id", session.workspaceId)
+			.eq("asset_type", "logo");
+
+		return NextResponse.json({ success: true });
+	} catch (error) {
+		if (error instanceof Error && error.message === "unauthenticated")
+			return NextResponse.json({ error: "unauthenticated" }, { status: 401 });
+		console.error("[logo-remove]", error);
+		return NextResponse.json({ error: "remove_failed" }, { status: 500 });
 	}
 };
 
