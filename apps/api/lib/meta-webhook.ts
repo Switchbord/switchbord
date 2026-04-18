@@ -127,16 +127,24 @@ export const verifyMetaWebhookChallenge = async (request: Request) => {
 	);
 };
 
-export const ingestMetaWebhook = async (request: Request, source = "meta", workspaceId?: string) => {
+export const ingestMetaWebhook = async (
+	request: Request,
+	source = "meta",
+	workspaceId?: string,
+) => {
 	const requestId = randomUUID();
 	const rawBody = await request.text();
 	const signatureHeader =
 		request.headers.get("x-hub-signature-256") ??
 		request.headers.get("x-meta-signature");
 	const url = new URL(request.url);
-	const resolvedWorkspaceId = workspaceId ?? url.searchParams.get("w") ?? undefined;
+	const resolvedWorkspaceId =
+		workspaceId ?? url.searchParams.get("w") ?? undefined;
 	const signatureSecret = resolvedWorkspaceId
-		? await resolveWorkspaceSecret("webhook-signing-secret", resolvedWorkspaceId)
+		? await resolveWorkspaceSecret(
+				"webhook-signing-secret",
+				resolvedWorkspaceId,
+			)
 		: process.env.WEBHOOK_SIGNATURE_SECRET;
 	const signatureValid = isMetaSignatureValid(
 		rawBody,

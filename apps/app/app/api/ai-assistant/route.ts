@@ -32,7 +32,9 @@ type AssistantAccess = {
 	readonly workspaceId: string;
 };
 
-const resolveAssistantAccess = async (request: Request): Promise<AssistantAccess> => {
+const resolveAssistantAccess = async (
+	request: Request,
+): Promise<AssistantAccess> => {
 	const authState = await auth();
 	if (!authState.userId) {
 		throw new Error("unauthenticated");
@@ -67,7 +69,11 @@ export async function POST(request: Request) {
 
 		// Save user message to thread if threadId provided
 		if (threadId) {
-			await saveThreadMessage(threadId, messages[messages.length - 1], workspaceId);
+			await saveThreadMessage(
+				threadId,
+				messages[messages.length - 1],
+				workspaceId,
+			);
 		}
 
 		const modelRefStr =

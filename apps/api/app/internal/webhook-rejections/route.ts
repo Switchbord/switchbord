@@ -3,5 +3,7 @@ import { resolveDefaultWorkspaceId } from "@/lib/workspace-resolver";
 
 export const GET = async () =>
 	Response.json({
-		webhookRejections: await listWebhookRejections((await resolveDefaultWorkspaceId())!),
+		webhookRejections: await listWebhookRejections(
+			(await resolveDefaultWorkspaceId())!,
+		),
 	});

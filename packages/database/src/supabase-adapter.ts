@@ -1996,8 +1996,7 @@ export const getWorkspaceContextFromSupabase = async (
 		.eq("id", workspaceId)
 		.single()
 		.then((r) => {
-			if (r.error)
-				throw new Error(`read workspace by id: ${r.error.message}`);
+			if (r.error) throw new Error(`read workspace by id: ${r.error.message}`);
 			return r.data!;
 		});
 
@@ -2073,8 +2072,7 @@ const ensureDefaultChannel = async (
 				workspace_id: workspaceId,
 				waba_id: env.DEFAULT_CHANNEL_WABA_ID,
 				phone_number_id:
-					env.DEFAULT_CHANNEL_PHONE_NUMBER_ID ??
-					`${workspaceId}-phone`,
+					env.DEFAULT_CHANNEL_PHONE_NUMBER_ID ?? `${workspaceId}-phone`,
 				phone_number_e164: env.DEFAULT_CHANNEL_PHONE_E164 ?? "+10000000000",
 				display_name: env.DEFAULT_CHANNEL_DISPLAY_NAME,
 				is_active: true,
@@ -2119,8 +2117,7 @@ export const updateWorkspaceProfileInSupabase = async (
 		.eq("id", input.workspaceId)
 		.single()
 		.then((r) => {
-			if (r.error)
-				throw new Error(`read workspace by id: ${r.error.message}`);
+			if (r.error) throw new Error(`read workspace by id: ${r.error.message}`);
 			return r.data!;
 		});
 	const normalizedSlug = input.slug.trim().toLowerCase();
@@ -2179,8 +2176,7 @@ export const updateChannelSettingsInSupabase = async (
 		.eq("id", input.workspaceId)
 		.single()
 		.then((r) => {
-			if (r.error)
-				throw new Error(`read workspace by id: ${r.error.message}`);
+			if (r.error) throw new Error(`read workspace by id: ${r.error.message}`);
 			return r.data!;
 		});
 	const { workspaceId } = await resolveWorkspaceContext(admin, {
@@ -2312,8 +2308,7 @@ export const updateCustomerDataSettingsInSupabase = async (
 		.eq("id", input.workspaceId)
 		.single()
 		.then((r) => {
-			if (r.error)
-				throw new Error(`read workspace by id: ${r.error.message}`);
+			if (r.error) throw new Error(`read workspace by id: ${r.error.message}`);
 			return r.data!;
 		});
 	const update = await admin
@@ -2342,8 +2337,7 @@ export const updateBillingSettingsInSupabase = async (
 		.eq("id", input.workspaceId)
 		.single()
 		.then((r) => {
-			if (r.error)
-				throw new Error(`read workspace by id: ${r.error.message}`);
+			if (r.error) throw new Error(`read workspace by id: ${r.error.message}`);
 			return r.data!;
 		});
 	const update = await admin
@@ -2373,8 +2367,7 @@ export const updateDeveloperIntegrationsInSupabase = async (
 		.eq("id", workspaceId)
 		.single()
 		.then((r) => {
-			if (r.error)
-				throw new Error(`read workspace by id: ${r.error.message}`);
+			if (r.error) throw new Error(`read workspace by id: ${r.error.message}`);
 			return r.data!;
 		});
 	const update = await admin
@@ -2784,9 +2777,12 @@ export const listContactsFromSupabase = async (
 	workspaceId: string,
 ): Promise<Contact[]> => {
 	const safeLimit = Math.min(limit, 200);
-	const { workspaceId: resolvedWorkspaceId } = await resolveWorkspaceContext(admin, {
-		workspaceId,
-	});
+	const { workspaceId: resolvedWorkspaceId } = await resolveWorkspaceContext(
+		admin,
+		{
+			workspaceId,
+		},
+	);
 	const contactResult = await admin
 		.from("contacts")
 		.select("*")
@@ -2815,9 +2811,12 @@ export const listTemplatesFromSupabase = async (
 	workspaceId: string,
 ): Promise<Template[]> => {
 	const safeLimit = Math.min(limit, 200);
-	const { workspaceId: resolvedWorkspaceId } = await resolveWorkspaceContext(admin, {
-		workspaceId,
-	});
+	const { workspaceId: resolvedWorkspaceId } = await resolveWorkspaceContext(
+		admin,
+		{
+			workspaceId,
+		},
+	);
 	return fetchTemplatesForWorkspace(
 		admin,
 		resolvedWorkspaceId,
@@ -2908,9 +2907,10 @@ export const syncTemplatesFromMetaInSupabase = async (
 	admin: SupabaseClient<Database>,
 	workspaceId: string,
 ): Promise<TemplateSyncSummary> => {
-	const { workspaceId: resolvedWorkspaceId, channelId } = await resolveWorkspaceContext(admin, {
-		workspaceId,
-	});
+	const { workspaceId: resolvedWorkspaceId, channelId } =
+		await resolveWorkspaceContext(admin, {
+			workspaceId,
+		});
 
 	// Read WABA ID from the channel
 	const channelResult = await admin
@@ -3046,9 +3046,12 @@ export const listCampaignsFromSupabase = async (
 	admin: SupabaseClient<Database>,
 	workspaceId: string,
 ): Promise<Campaign[]> => {
-	const { workspaceId: resolvedWorkspaceId } = await resolveWorkspaceContext(admin, {
-		workspaceId,
-	});
+	const { workspaceId: resolvedWorkspaceId } = await resolveWorkspaceContext(
+		admin,
+		{
+			workspaceId,
+		},
+	);
 	const campaignsResult = await admin
 		.from("campaigns")
 		.select("*")
@@ -3487,19 +3490,23 @@ export const dispatchCampaignInSupabase = async (
 			}
 
 			// Queue message.dispatch outbox job
-			await queueOutboxJobInSupabase(admin, {
-				jobType: "message.dispatch",
-				priority: 40, // template priority
-				dedupeKey: `${conversationId}:${message.id}`,
-				payload: {
-					body: "",
-					conversationId,
-					messageId: message.id,
-					sendMode: "template",
-					templateName,
-					campaignId,
-				} as unknown as Json,
-			}, campaign.workspace_id);
+			await queueOutboxJobInSupabase(
+				admin,
+				{
+					jobType: "message.dispatch",
+					priority: 40, // template priority
+					dedupeKey: `${conversationId}:${message.id}`,
+					payload: {
+						body: "",
+						conversationId,
+						messageId: message.id,
+						sendMode: "template",
+						templateName,
+						campaignId,
+					} as unknown as Json,
+				},
+				campaign.workspace_id,
+			);
 
 			// Update contact outbound timestamp
 			await admin
@@ -3563,9 +3570,12 @@ export const listJourneysFromSupabase = async (
 	admin: SupabaseClient<Database>,
 	workspaceId: string,
 ): Promise<Journey[]> => {
-	const { workspaceId: resolvedWorkspaceId } = await resolveWorkspaceContext(admin, {
-		workspaceId,
-	});
+	const { workspaceId: resolvedWorkspaceId } = await resolveWorkspaceContext(
+		admin,
+		{
+			workspaceId,
+		},
+	);
 	const journeysResult = await admin
 		.from("journeys")
 		.select("*")
@@ -3594,9 +3604,12 @@ export const listConversationsFromSupabase = async (
 	workspaceId: string,
 ): Promise<Conversation[]> => {
 	const safeLimit = Math.min(limit, 200);
-	const { workspaceId: resolvedWorkspaceId } = await resolveWorkspaceContext(admin, {
-		workspaceId,
-	});
+	const { workspaceId: resolvedWorkspaceId } = await resolveWorkspaceContext(
+		admin,
+		{
+			workspaceId,
+		},
+	);
 	const conversationResult = await admin
 		.from("conversations")
 		.select("*")
@@ -3721,9 +3734,12 @@ export const getRuntimeStatusFromSupabase = async (
 	environment: RuntimeStatus["environment"],
 	workspaceId: string,
 ): Promise<RuntimeStatus> => {
-	const { workspaceId: resolvedWorkspaceId } = await resolveWorkspaceContext(admin, {
-		workspaceId,
-	});
+	const { workspaceId: resolvedWorkspaceId } = await resolveWorkspaceContext(
+		admin,
+		{
+			workspaceId,
+		},
+	);
 	const [queueBacklog, failedWebhookCount, activeCampaigns] = await Promise.all(
 		[
 			countRows(admin, "outbox_jobs", (query) =>
@@ -3760,9 +3776,12 @@ export const listWebhookDeliveriesFromSupabase = async (
 	limit = 25,
 	workspaceId: string,
 ): Promise<WebhookDelivery[]> => {
-	const { workspaceId: resolvedWorkspaceId } = await resolveWorkspaceContext(admin, {
-		workspaceId,
-	});
+	const { workspaceId: resolvedWorkspaceId } = await resolveWorkspaceContext(
+		admin,
+		{
+			workspaceId,
+		},
+	);
 	const result = await admin
 		.from("webhook_events")
 		.select("*")
@@ -3777,9 +3796,12 @@ export const listWebhookRejectionsFromSupabase = async (
 	admin: SupabaseClient<Database>,
 	workspaceId: string,
 ): Promise<WebhookDelivery[]> => {
-	const { workspaceId: resolvedWorkspaceId } = await resolveWorkspaceContext(admin, {
-		workspaceId,
-	});
+	const { workspaceId: resolvedWorkspaceId } = await resolveWorkspaceContext(
+		admin,
+		{
+			workspaceId,
+		},
+	);
 	const result = await admin
 		.from("webhook_events")
 		.select("*")
@@ -3795,9 +3817,12 @@ export const listOutboxJobsFromSupabase = async (
 	limit = 25,
 	workspaceId: string,
 ): Promise<OutboxJob[]> => {
-	const { workspaceId: resolvedWorkspaceId } = await resolveWorkspaceContext(admin, {
-		workspaceId,
-	});
+	const { workspaceId: resolvedWorkspaceId } = await resolveWorkspaceContext(
+		admin,
+		{
+			workspaceId,
+		},
+	);
 	const result = await admin
 		.from("outbox_jobs")
 		.select("*")
@@ -3817,9 +3842,12 @@ export const listAccountAlertsFromSupabase = async (
 		status?: AccountAlertStatus;
 	},
 ): Promise<AccountAlert[]> => {
-	const { workspaceId: resolvedWorkspaceId } = await resolveWorkspaceContext(admin, {
-		workspaceId,
-	});
+	const { workspaceId: resolvedWorkspaceId } = await resolveWorkspaceContext(
+		admin,
+		{
+			workspaceId,
+		},
+	);
 	const limit = Math.min(Math.max(input?.limit ?? 25, 1), 100);
 
 	const [auditResult, webhookResult, outboxResult] = await Promise.all([
@@ -3880,17 +3908,19 @@ export const listAccountAlertsFromSupabase = async (
 
 export const claimNextOutboxJobFromSupabase = async (
 	admin: SupabaseClient<Database>,
-	workspaceId: string,
+	workspaceId?: string,
 ): Promise<OutboxJob | null> => {
-	const { workspaceId: resolvedWorkspaceId } = await resolveWorkspaceContext(admin, {
-		workspaceId,
-	});
+	// When workspaceId is provided, validate it exists; otherwise the worker
+	// claims jobs across all workspaces (DB function supports NULL param).
+	if (workspaceId) {
+		await resolveWorkspaceContext(admin, { workspaceId });
+	}
 
 	// Use the atomic claim_next_outbox_job DB function which uses
 	// SELECT FOR UPDATE SKIP LOCKED to prevent double-processing under
 	// concurrent workers - no retry loop required.
 	const result = await admin.rpc("claim_next_outbox_job", {
-		p_workspace_id: workspaceId,
+		p_workspace_id: workspaceId ?? undefined,
 	});
 
 	if (result.error) {
@@ -4048,8 +4078,7 @@ export const getOperationsSnapshotFromSupabase = async (
 		.eq("id", workspaceId)
 		.single()
 		.then((r) => {
-			if (r.error)
-				throw new Error(`read workspace by id: ${r.error.message}`);
+			if (r.error) throw new Error(`read workspace by id: ${r.error.message}`);
 			return r.data!;
 		});
 	const channel = await readPrimaryChannel(
@@ -4157,9 +4186,12 @@ export const getConversationByIdFromSupabase = async (
 	// Direct single-row lookup - avoids the full-table scan that
 	// listConversationsFromSupabase performs, which fetches every conversation
 	// in the workspace just to find one by id.
-	const { workspaceId: resolvedWorkspaceId } = await resolveWorkspaceContext(admin, {
-		workspaceId,
-	});
+	const { workspaceId: resolvedWorkspaceId } = await resolveWorkspaceContext(
+		admin,
+		{
+			workspaceId,
+		},
+	);
 	const conversationResult = await admin
 		.from("conversations")
 		.select("*")
@@ -4375,9 +4407,12 @@ export const queueOutboxJobInSupabase = async (
 	},
 	workspaceId: string,
 ): Promise<OutboxJob> => {
-	const { workspaceId: resolvedWorkspaceId } = await resolveWorkspaceContext(admin, {
-		workspaceId,
-	});
+	const { workspaceId: resolvedWorkspaceId } = await resolveWorkspaceContext(
+		admin,
+		{
+			workspaceId,
+		},
+	);
 	const result = await admin
 		.from("outbox_jobs")
 		.insert({
@@ -4431,9 +4466,12 @@ export const appendOutboundMessageInSupabase = async (
 	},
 	workspaceId: string,
 ): Promise<Message | null> => {
-	const { workspaceId: resolvedWorkspaceId } = await resolveWorkspaceContext(admin, {
-		workspaceId,
-	});
+	const { workspaceId: resolvedWorkspaceId } = await resolveWorkspaceContext(
+		admin,
+		{
+			workspaceId,
+		},
+	);
 	const conversationResult = await admin
 		.from("conversations")
 		.select("*")
@@ -4590,19 +4628,23 @@ export const appendOutboundMessageInSupabase = async (
 		);
 	}
 
-	await queueOutboxJobInSupabase(admin, {
-		jobType: "message.dispatch",
-		channelId: conversation.channel_id,
-		priority: input.sendMode === "template" ? 40 : 80,
-		dedupeKey: `${conversationId}:${message.id}`,
-		payload: {
-			body: input.body,
-			conversationId,
-			messageId: message.id,
-			sendMode: input.sendMode,
-			templateName: input.templateName,
+	await queueOutboxJobInSupabase(
+		admin,
+		{
+			jobType: "message.dispatch",
+			channelId: conversation.channel_id,
+			priority: input.sendMode === "template" ? 40 : 80,
+			dedupeKey: `${conversationId}:${message.id}`,
+			payload: {
+				body: input.body,
+				conversationId,
+				messageId: message.id,
+				sendMode: input.sendMode,
+				templateName: input.templateName,
+			},
 		},
-	}, conversation.workspace_id);
+		conversation.workspace_id,
+	);
 	await insertAuditLog(admin, {
 		workspaceId: conversation.workspace_id,
 		actorType: "operator",
@@ -5148,9 +5190,12 @@ export const syncContactInSupabase = async (
 	readonly mode: "created" | "updated";
 	readonly contact: Contact;
 }> => {
-	const { workspaceId: resolvedWorkspaceId } = await resolveWorkspaceContext(admin, {
-		workspaceId,
-	});
+	const { workspaceId: resolvedWorkspaceId } = await resolveWorkspaceContext(
+		admin,
+		{
+			workspaceId,
+		},
+	);
 	const phoneNumber = normalizePhoneNumber(input.phoneNumber);
 	let existing: Row<"contacts"> | null = null;
 
@@ -5350,7 +5395,9 @@ const recordWebhookEventRowInSupabase = async (
 	}
 
 	if (!resolvedWorkspaceId) {
-		throw new Error("recordWebhookEventRow: workspaceId could not be resolved (no workspaceId or phoneNumberId routing found)");
+		throw new Error(
+			"recordWebhookEventRow: workspaceId could not be resolved (no workspaceId or phoneNumberId routing found)",
+		);
 	}
 
 	const context = await resolveWorkspaceContext(admin, {
@@ -5422,7 +5469,11 @@ export const getWebhookEventByIdFromSupabase = async (
 	webhookId: string,
 	workspaceId: string,
 ): Promise<WebhookDelivery | null> => {
-	const query = admin.from("webhook_events").select("*").eq("id", webhookId).eq("workspace_id", workspaceId);
+	const query = admin
+		.from("webhook_events")
+		.select("*")
+		.eq("id", webhookId)
+		.eq("workspace_id", workspaceId);
 	const result = await query.maybeSingle();
 
 	if (result.error) {
@@ -6253,7 +6304,10 @@ export const executeOutboxJobInSupabase = async (
 
 	if (job.job_type === "template.sync") {
 		console.info(`[executeOutboxJob] template sync: job=${jobId}`);
-		const syncResult = await syncTemplatesFromMetaInSupabase(admin, job.workspace_id);
+		const syncResult = await syncTemplatesFromMetaInSupabase(
+			admin,
+			job.workspace_id,
+		);
 		return {
 			jobType: job.job_type,
 			summary: `template sync: added=${syncResult.added} updated=${syncResult.updated} unchanged=${syncResult.unchanged} total=${syncResult.total}`,
@@ -6602,17 +6656,21 @@ export const executeOutboxJobInSupabase = async (
 				.update({ last_message_at: createdAt })
 				.eq("id", conversationId);
 
-			await queueOutboxJobInSupabase(admin, {
-				jobType: "message.dispatch",
-				priority: 80,
-				dedupeKey: `${conversationId}:${insertResult.data.id}`,
-				payload: {
-					body: result.text,
-					conversationId,
-					messageId: insertResult.data.id,
-					sendMode: "freeform",
+			await queueOutboxJobInSupabase(
+				admin,
+				{
+					jobType: "message.dispatch",
+					priority: 80,
+					dedupeKey: `${conversationId}:${insertResult.data.id}`,
+					payload: {
+						body: result.text,
+						conversationId,
+						messageId: insertResult.data.id,
+						sendMode: "freeform",
+					},
 				},
-			}, job.workspace_id);
+				job.workspace_id,
+			);
 
 			auditEntityId = insertResult.data.id;
 			auditAction = "agent_executed";
@@ -6785,14 +6843,18 @@ export const replayWebhookDeliveryInSupabase = async (
 		updateResult.error,
 		"replay webhook",
 	);
-	const job = await queueOutboxJobInSupabase(admin, {
-		jobType: "webhook.replay",
-		dedupeKey: `replay:${webhookDeliveryId}:${row.attempt_count}`,
-		priority: 10,
-		payload: {
-			webhookDeliveryId,
+	const job = await queueOutboxJobInSupabase(
+		admin,
+		{
+			jobType: "webhook.replay",
+			dedupeKey: `replay:${webhookDeliveryId}:${row.attempt_count}`,
+			priority: 10,
+			payload: {
+				webhookDeliveryId,
+			},
 		},
-	}, workspaceId);
+		workspaceId,
+	);
 	await insertAuditLog(admin, {
 		workspaceId: row.workspace_id as string,
 		actorType: "operator",
@@ -7231,7 +7293,11 @@ export const getUsageStatsFromSupabase = async (
 		.eq("direction", "outbound")
 		.eq("workspace_id", workspaceId);
 
-	const jobQuery = admin.from("outbox_jobs").select("status").limit(1000).eq("workspace_id", workspaceId);
+	const jobQuery = admin
+		.from("outbox_jobs")
+		.select("status")
+		.limit(1000)
+		.eq("workspace_id", workspaceId);
 
 	const [monthlyMessages, last30Messages, jobStats] = await Promise.all([
 		monthlyQuery,

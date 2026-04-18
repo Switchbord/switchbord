@@ -9,7 +9,10 @@ interface RouteContext {
 
 export const GET = async (_request: Request, context: RouteContext) => {
 	const { webhookId } = await context.params;
-	const webhook = await getWebhookEventById(webhookId, (await resolveDefaultWorkspaceId())!);
+	const webhook = await getWebhookEventById(
+		webhookId,
+		(await resolveDefaultWorkspaceId())!,
+	);
 
 	if (!webhook) {
 		return Response.json(

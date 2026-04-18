@@ -20,7 +20,10 @@ export const POST = async (_request: Request, context: RouteContext) => {
 		`[replay] POST /internal/webhook-events/${webhookEventId}/replay`,
 	);
 
-	const result = await replayWebhookDelivery(webhookEventId, (await resolveDefaultWorkspaceId())!);
+	const result = await replayWebhookDelivery(
+		webhookEventId,
+		(await resolveDefaultWorkspaceId())!,
+	);
 
 	if (!result) {
 		return Response.json(

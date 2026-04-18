@@ -2,15 +2,15 @@ import { Badge } from "@repo/design-system/components/ui/badge";
 import { Button } from "@repo/design-system/components/ui/button";
 import {
 	ArrowRightIcon,
+	BookOpenIcon,
 	CheckIcon,
-	MinusIcon,
-	ExternalLinkIcon,
 	CodeIcon,
+	DollarSignIcon,
+	ExternalLinkIcon,
+	MinusIcon,
 	ServerIcon,
 	ShieldCheckIcon,
 	WebhookIcon,
-	BookOpenIcon,
-	DollarSignIcon,
 } from "lucide-react";
 import type { Metadata } from "next";
 import type React from "react";

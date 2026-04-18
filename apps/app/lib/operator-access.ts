@@ -6,7 +6,9 @@ const WORKSPACE_ID_PATTERN =
 const CURRENT_WORKSPACE_COOKIE = "swb_workspace_id";
 const LEGACY_CURRENT_WORKSPACE_COOKIE = "current_workspace_id";
 
-const resolveWorkspaceIdFromRequestCookie = (request: Request): string | null => {
+const resolveWorkspaceIdFromRequestCookie = (
+	request: Request,
+): string | null => {
 	const cookieHeader = request.headers.get("cookie");
 	if (!cookieHeader) {
 		return null;

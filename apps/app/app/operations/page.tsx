@@ -8,12 +8,12 @@ import {
 import { Badge } from "@repo/design-system/components/ui/badge";
 import type { Metadata } from "next";
 import { AppShell } from "@/components/app-shell";
+import { requireSettingsAccess } from "@/lib/settings-auth";
 import { AccountAlertsPanel } from "./account-alerts-panel";
 import {
 	buildNoTrafficDiagnosticsChecklist,
 	type DiagnosticsChecklistStatus,
 } from "./no-traffic-diagnostics";
-import { requireSettingsAccess } from "@/lib/settings-auth";
 
 export const metadata: Metadata = { title: "Operations" };
 

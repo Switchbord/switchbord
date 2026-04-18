@@ -81,7 +81,10 @@ const validateEmarsysSecret = (request: Request) => {
 	return url.searchParams.get("secret") === configuredSecret;
 };
 
-export const handleEmarsysWebhook = async (request: Request, workspaceId: string) => {
+export const handleEmarsysWebhook = async (
+	request: Request,
+	workspaceId: string,
+) => {
 	const requestId = randomUUID();
 	const signatureValid = validateEmarsysSecret(request);
 
@@ -112,18 +115,18 @@ export const handleEmarsysWebhook = async (request: Request, workspaceId: string
 
 	const contact =
 		payload.data.phoneNumber || payload.data.externalReferenceId
-? await syncContact(
-				{
-					email: payload.data.email,
-					externalReferenceId: payload.data.externalReferenceId,
-					phoneNumber:
-						payload.data.phoneNumber ??
-						payload.data.externalReferenceId ??
-						"unknown-contact",
-					subscriberStatus: "subscribed",
-				},
-				workspaceId,
-			)
+			? await syncContact(
+					{
+						email: payload.data.email,
+						externalReferenceId: payload.data.externalReferenceId,
+						phoneNumber:
+							payload.data.phoneNumber ??
+							payload.data.externalReferenceId ??
+							"unknown-contact",
+						subscriberStatus: "subscribed",
+					},
+					workspaceId,
+				)
 			: null;
 	const contactSummary = contact
 		? {

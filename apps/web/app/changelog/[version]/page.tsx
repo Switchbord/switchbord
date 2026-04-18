@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
 import Link from "next/link";
+import { notFound } from "next/navigation";
 import { LandingNav } from "@/components/landing-nav";
 import {
 	getAllChangelog,

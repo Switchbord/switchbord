@@ -5,10 +5,7 @@ import { resolveDefaultWorkspaceId } from "@/lib/workspace-resolver";
 export const GET = async (req: NextRequest) => {
 	const workspaceId = await resolveDefaultWorkspaceId();
 	if (!workspaceId) {
-		return Response.json(
-			{ error: "no_workspace" },
-			{ status: 503 },
-		);
+		return Response.json({ error: "no_workspace" }, { status: 503 });
 	}
 	const { searchParams } = req.nextUrl;
 	const limit = Math.min(

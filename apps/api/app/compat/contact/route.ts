@@ -36,5 +36,9 @@ export const POST = async (request: Request) => {
 	if (!checkRateLimit(ip)) {
 		return Response.json({ error: "rate_limit_exceeded" }, { status: 429 });
 	}
-	return handleContactCompatibility(request, (await resolveDefaultWorkspaceId())!, "compat");
+	return handleContactCompatibility(
+		request,
+		(await resolveDefaultWorkspaceId())!,
+		"compat",
+	);
 };

@@ -58,7 +58,11 @@ export const GET = async (req: NextRequest) => {
 		0,
 	);
 	return Response.json({
-		templates: await listTemplates(limit, offset, (await resolveDefaultWorkspaceId())!),
+		templates: await listTemplates(
+			limit,
+			offset,
+			(await resolveDefaultWorkspaceId())!,
+		),
 	});
 };
 

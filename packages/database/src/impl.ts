@@ -184,9 +184,7 @@ export const listTemplates = async (
 ): Promise<Template[]> =>
 	listTemplatesFromSupabase(createAdminClient(), limit, offset, workspaceId);
 
-export const listCampaigns = async (
-	workspaceId: string,
-): Promise<Campaign[]> =>
+export const listCampaigns = async (workspaceId: string): Promise<Campaign[]> =>
 	listCampaignsFromSupabase(createAdminClient(), workspaceId);
 
 export const getCampaignById = async (
@@ -266,13 +264,14 @@ export const dispatchCampaign = async (
 export const syncTemplatesFromMeta = async (
 	workspaceId: string,
 ): Promise<{ synced: number; errors: string[] }> => {
-	const result = await syncTemplatesFromMetaInSupabase(createAdminClient(), workspaceId);
+	const result = await syncTemplatesFromMetaInSupabase(
+		createAdminClient(),
+		workspaceId,
+	);
 	return { synced: result.total, errors: [] };
 };
 
-export const listJourneys = async (
-	workspaceId: string,
-): Promise<Journey[]> =>
+export const listJourneys = async (workspaceId: string): Promise<Journey[]> =>
 	listJourneysFromSupabase(createAdminClient(), workspaceId);
 
 export const listConversations = async (
@@ -308,7 +307,10 @@ export const getWorkspaceContext = async (
 export const getWorkspaceAccessSettings = async (
 	workspaceId: string,
 ): Promise<WorkspaceAccessSettings> => {
-	return getWorkspaceAccessSettingsFromSupabase(createAdminClient(), workspaceId);
+	return getWorkspaceAccessSettingsFromSupabase(
+		createAdminClient(),
+		workspaceId,
+	);
 };
 
 export const resolveOperatorWorkspaceAccess = async (input: {
@@ -552,7 +554,11 @@ export const listWebhookDeliveries = async (
 	workspaceId: string,
 	limit = 25,
 ): Promise<WebhookDelivery[]> => {
-	return listWebhookDeliveriesFromSupabase(createAdminClient(), limit, workspaceId);
+	return listWebhookDeliveriesFromSupabase(
+		createAdminClient(),
+		limit,
+		workspaceId,
+	);
 };
 
 export const listWebhookEvents = listWebhookDeliveries;
@@ -582,7 +588,7 @@ export const listAccountAlerts = async (
 };
 
 export const claimNextOutboxJob = async (
-	workspaceId: string,
+	workspaceId?: string,
 ): Promise<OutboxJob | null> => {
 	return claimNextOutboxJobFromSupabase(createAdminClient(), workspaceId);
 };
@@ -709,7 +715,11 @@ export const queueOutboxJob = async (input: {
 	readonly maxAttempts?: number;
 	readonly workspaceId: string;
 }): Promise<OutboxJob> => {
-	return queueOutboxJobInSupabase(createAdminClient(), input, input.workspaceId);
+	return queueOutboxJobInSupabase(
+		createAdminClient(),
+		input,
+		input.workspaceId,
+	);
 };
 
 export const appendOutboundMessage = async (
@@ -806,11 +816,7 @@ export const replayWebhookDelivery = async (
 	readonly job: OutboxJob;
 } | null> => {
 	const admin = createAdminClient();
-	return replayWebhookDeliveryInSupabase(
-		admin,
-		webhookDeliveryId,
-		workspaceId,
-	);
+	return replayWebhookDeliveryInSupabase(admin, webhookDeliveryId, workspaceId);
 };
 
 export const replayWebhookEvent = async (
