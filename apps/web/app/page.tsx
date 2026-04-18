@@ -60,9 +60,9 @@ const features = [
 	},
 	{
 		icon: CloudIcon,
-		title: "Self-hosted or cloud",
+		title: "Self-hosting & data sovereignty",
 		description:
-			"Run on your own infrastructure with Docker, or use our managed cloud. Your data, your choice.",
+			"Run on your own infrastructure with Docker for complete data sovereignty, or use our EU-hosted cloud. Your data never leaves your control.",
 	},
 ];
 
@@ -199,12 +199,13 @@ const Page = async () => (
 						</Badge>
 
 						<h1 className="text-4xl font-bold tracking-tight sm:text-5xl lg:text-6xl">
-							Own your WhatsApp conversations
+							The WhatsApp operations platform for growing teams.{" "}
+							<span className="text-emerald-600">Open source.</span>
 						</h1>
 
 						<p className="mt-5 max-w-xl text-lg text-muted-foreground">
-							The open-source alternative to respond.io and Charles. Self-host
-							or use our cloud. Full control over your messaging infrastructure.
+							Manage broadcasts, templates, and customer conversations at scale.
+							Self-host for full data sovereignty, or use our EU-hosted cloud.
 						</p>
 
 						<div className="mt-8 flex flex-wrap items-center gap-3">
@@ -673,6 +674,14 @@ const Page = async () => (
 									Journey Editor
 								</a>
 							</li>
+							<li>
+								<Link
+									href={"/pricing" as Route}
+									className="text-muted-foreground transition-colors hover:text-foreground"
+								>
+									Pricing
+								</Link>
+							</li>
 						</ul>
 					</div>
 
@@ -732,7 +741,7 @@ const Page = async () => (
 							</li>
 							<li>
 								<Link
-									href="/customers"
+									href={"/customers" as Route}
 									className="text-muted-foreground transition-colors hover:text-foreground"
 								>
 									Customers
@@ -771,14 +780,13 @@ const Page = async () => (
 							Compare
 						</h4>
 						<ul className="space-y-2 text-sm">
-							{/* TODO: /compare/* pages not yet implemented */}
 							<li>
-								<a
-									href="#"
+								<Link
+									href={"/compare/respond-io" as Route}
 									className="text-muted-foreground transition-colors hover:text-foreground"
 								>
 									vs respond.io
-								</a>
+								</Link>
 							</li>
 							<li>
 								<a

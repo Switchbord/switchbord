@@ -15,6 +15,7 @@ import {
 	FieldLabel,
 	FieldSet,
 } from "@repo/design-system/components/ui/field";
+import { FieldInfoTooltip } from "@repo/design-system/components/ui/field-info-tooltip";
 import { Input } from "@repo/design-system/components/ui/input";
 import { Label } from "@repo/design-system/components/ui/label";
 import {
@@ -98,6 +99,7 @@ const providerDefs: ReadonlyArray<{
 	readonly placeholder: string;
 	readonly colorClass: string;
 	readonly description: string;
+	readonly tooltip: string;
 }> = [
 	{
 		id: "openai",
@@ -106,6 +108,8 @@ const providerDefs: ReadonlyArray<{
 		placeholder: "sk-...",
 		colorClass: "text-green-600",
 		description: "GPT-4o, o1, o3-mini and more. Best for structured outputs.",
+		tooltip:
+			"Your OpenAI API key from platform.openai.com/api-keys. Used for GPT-4o and other OpenAI models in Margaret.",
 	},
 	{
 		id: "anthropic",
@@ -114,6 +118,8 @@ const providerDefs: ReadonlyArray<{
 		placeholder: "sk-ant-...",
 		colorClass: "text-orange-500",
 		description: "Claude 3.5/4 — best for reasoning and long context.",
+		tooltip:
+			"Your Anthropic API key from console.anthropic.com. Used for Claude models in Margaret.",
 	},
 	{
 		id: "openrouter",
@@ -122,6 +128,8 @@ const providerDefs: ReadonlyArray<{
 		placeholder: "sk-or-...",
 		colorClass: "text-purple-600",
 		description: "Access 300+ models via a single API key. Pay per token.",
+		tooltip:
+			"Your OpenRouter API key from openrouter.ai/keys. Provides access to 200+ models through a single key.",
 	},
 ];
 
@@ -597,8 +605,9 @@ export const LlmProvidersPanel = () => {
 												<CircleIcon
 													className={`size-2.5 fill-current ${def.colorClass}`}
 												/>
-												<CardTitle className="text-sm font-semibold">
+												<CardTitle className="text-sm font-semibold flex items-center gap-1.5">
 													{def.label}
+													<FieldInfoTooltip>{def.tooltip}</FieldInfoTooltip>
 												</CardTitle>
 											</div>
 											{isConnected ? (
