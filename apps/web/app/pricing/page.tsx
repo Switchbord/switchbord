@@ -388,7 +388,10 @@ const PricingPage = () => {
 									{/* Feature list */}
 									<ul className="flex-1 space-y-2.5">
 										{tier.features.map((feat) => (
-											<li key={feat} className="flex items-center gap-2.5 text-sm">
+											<li
+												key={feat}
+												className="flex items-center gap-2.5 text-sm"
+											>
 												<CheckIcon
 													className="size-4 shrink-0 text-emerald-600"
 													strokeWidth={2.5}
@@ -490,7 +493,7 @@ const PricingPage = () => {
 										{rows.map((row) => (
 											<tr
 												key={row.name}
-									className="border-b border-border last:border-b-0 transition-colors hover:bg-muted/20"
+												className="border-b border-border last:border-b-0 transition-colors hover:bg-muted/20"
 											>
 												<td className="px-6 py-3.5 font-medium">{row.name}</td>
 												<td className="px-4 py-3.5 text-center">
@@ -524,7 +527,11 @@ const PricingPage = () => {
 						</p>
 					</div>
 
-					<Accordion type="single" collapsible className="divide-y divide-border rounded-xl border border-border bg-card px-6 shadow-sm">
+					<Accordion
+						type="single"
+						collapsible
+						className="divide-y divide-border rounded-xl border border-border bg-card px-6 shadow-sm"
+					>
 						{faqItems.map((item, i) => (
 							<AccordionItem
 								key={item.q}
