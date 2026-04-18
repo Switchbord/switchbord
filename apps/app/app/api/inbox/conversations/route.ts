@@ -1,10 +1,7 @@
 import { auth } from "@repo/auth/server";
-import {
-	getWorkspaceContext,
-	listConversations,
-	resolveOperatorWorkspaceAccess,
-} from "@repo/database";
+import { listConversations } from "@repo/database";
 import { NextResponse } from "next/server";
+import { resolveOperatorWorkspaceAccessForRequest } from "@/lib/operator-access";
 
 const MAX_INBOX_PAGE_SIZE = 200;
 const MAX_ID_FILTERS = 100;
@@ -52,27 +49,22 @@ const resolveInboxAccess = async () => {
 		throw new Error("unauthenticated");
 	}
 
-	const [access, workspaceContext] = await Promise.all([
-		resolveOperatorWorkspaceAccess({
-			userId: authState.userId,
-			email: authState.user?.email,
-			emailConfirmed: Boolean(authState.user?.email_confirmed_at),
-		}),
-		getWorkspaceContext(),
-	]);
+	const access = await resolveOperatorWorkspaceAccessForRequest({
+		userId: authState.userId,
+		email: authState.user?.email,
+		emailConfirmed: Boolean(authState.user?.email_confirmed_at),
+	});
 
 	if (access.status !== "active" || !access.workspace) {
 		throw new Error("forbidden");
 	}
 
-	if (access.workspace.id !== workspaceContext.id) {
-		throw new Error("forbidden");
-	}
+	return { workspaceId: access.workspace.id };
 };
 
 export const GET = async (request: Request) => {
 	try {
-		await resolveInboxAccess();
+		const { workspaceId } = await resolveInboxAccess();
 		const url = new URL(request.url);
 		const limit = parseBoundedInteger(url.searchParams.get("limit"), {
 			fallback: 50,
@@ -86,7 +78,7 @@ export const GET = async (request: Request) => {
 		});
 		const ids = parseConversationIds(url.searchParams.get("ids"));
 
-		const conversations = await listConversations(limit, offset);
+		const conversations = await listConversations(limit, offset, workspaceId);
 		if (ids.length === 0) {
 			return NextResponse.json({ conversations });
 		}
