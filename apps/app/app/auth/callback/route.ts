@@ -1,5 +1,7 @@
 import { analytics } from "@repo/analytics/server";
 import { createServerSupabaseClient } from "@repo/auth/server";
+import { resolveOperatorWorkspaceAccess } from "@repo/database";
+import type { OperatorAccessState } from "@repo/domain";
 import type { NextRequest } from "next/server";
 import { NextResponse } from "next/server";
 
@@ -21,15 +23,41 @@ function isSafeRedirect(url: string): boolean {
 }
 
 /**
+ * Determines the post-authentication redirect path based on the operator's
+ * workspace access state.
+ *
+ * - no_workspace  → /create-workspace  (user must create a workspace first)
+ * - pending_access → /pending-access  (user has an unconfirmed invite or pending access)
+ * - active       → validated `next` param or "/" (root page routes to /inbox or /setup)
+ */
+function resolvePostAuthRedirect(
+	access: OperatorAccessState,
+	next: string,
+): string {
+	if (access.status === "no_workspace") return "/create-workspace";
+	if (access.status === "pending_access") return "/pending-access";
+
+	// active: respect the `next` param if it's a safe internal route.
+	// Otherwise fall back to "/" which routes to /inbox or /setup based on
+	// onboarding completion.
+	if (isSafeRedirect(next)) return next;
+	return "/";
+}
+
+/**
  * Supabase Auth callback handler.
  *
- * After a user confirms their email (or completes an OAuth flow), Supabase
- * redirects here with a `code` query parameter. We exchange that code for a
- * session, then redirect the user into the app.
+ * After a user confirms their email (password sign-up) or completes an
+ * OAuth / magic-link flow, Supabase redirects here with a `code` query
+ * parameter. We exchange that code for a session, then redirect the user
+ * to the appropriate page based on their workspace access state:
  *
- * The redirect target is determined by:
- *   1. A `next` query parameter (if provided and same-origin)
- *   2. The app root `/` (default)
+ *   - no_workspace   → /create-workspace
+ *   - pending_access → /pending-access
+ *   - active         → validated `next` param, or "/" (which routes to /inbox or /setup)
+ *
+ * The `next` query parameter is only honoured for users with `active` access
+ * and must pass same-origin validation (no open redirect).
  *
  * On failure we redirect to `/sign-in` with an error hint so the user can
  * try again instead of seeing a crash page.
@@ -80,9 +108,26 @@ export const GET = async (request: NextRequest) => {
 
 				await analytics?.shutdown();
 
-				// Successful auth — redirect into the app (validated safe target)
-				const safeNext = isSafeRedirect(next) ? next : "/";
-				const redirectUrl = new URL(safeNext, origin);
+				// Resolve the user's workspace access state to determine where to
+				// redirect after authentication.
+				let redirectPath: string;
+				try {
+					const access = await resolveOperatorWorkspaceAccess({
+						userId,
+						email: session.user.email,
+						emailConfirmed: Boolean(session.user.email_confirmed_at),
+					});
+					redirectPath = resolvePostAuthRedirect(access, next);
+				} catch (err) {
+					console.error(
+						"[auth/callback] Failed to resolve operator access:",
+						err,
+					);
+					// Fallback: use validated `next` or root.
+					redirectPath = isSafeRedirect(next) ? next : "/";
+				}
+
+				const redirectUrl = new URL(redirectPath, origin);
 				return NextResponse.redirect(redirectUrl);
 			}
 

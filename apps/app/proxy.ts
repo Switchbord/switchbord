@@ -25,6 +25,7 @@ const protectedPrefixes = [
 	"/welcome",
 	"/settings",
 	"/pending-access",
+	"/create-workspace",
 ] as const;
 
 const publicPrefixes = ["/sign-in", "/sign-up"] as const;
