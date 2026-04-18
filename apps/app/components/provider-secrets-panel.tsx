@@ -15,6 +15,7 @@ import {
 	FieldLabel,
 	FieldSet,
 } from "@repo/design-system/components/ui/field";
+import { FieldInfoTooltip } from "@repo/design-system/components/ui/field-info-tooltip";
 import { SecretInput } from "@repo/design-system/components/ui/secret-input";
 import { useClipboard } from "@repo/design-system/hooks/use-clipboard";
 import type { SettingsOverview, WorkspaceSecretKind } from "@repo/domain";
@@ -51,6 +52,7 @@ const secretDefinitions: ReadonlyArray<{
 	readonly id: WorkspaceSecretKind;
 	readonly label: string;
 	readonly placeholder: string;
+	readonly tooltip: string;
 }> = [
 	{
 		id: "meta-access-token",
@@ -59,6 +61,8 @@ const secretDefinitions: ReadonlyArray<{
 			"Copy from Meta App Dashboard. Used by the worker to dispatch outbound messages through the Graph API.",
 		placeholder: "EAAG...",
 		canGenerate: false,
+		tooltip:
+			"Your Meta System User permanent access token. Generate in Meta Business Suite → System Users → Generate token. Requires whatsapp_business_messaging and whatsapp_business_management permissions.",
 	},
 	{
 		id: "webhook-signing-secret",
@@ -67,6 +71,8 @@ const secretDefinitions: ReadonlyArray<{
 			"Copy from Meta App Dashboard > Settings > Basic. Used to validate inbound webhook signatures.",
 		placeholder: "Paste Meta App Secret",
 		canGenerate: false,
+		tooltip:
+			"Your Meta App Secret, found in Meta App Dashboard → Settings → Basic. Used to verify that webhook requests genuinely come from Meta.",
 	},
 	{
 		id: "meta-verify-token",
@@ -75,6 +81,8 @@ const secretDefinitions: ReadonlyArray<{
 			"Create your own token (or generate one) and paste the same value in Meta's webhook verify token field.",
 		placeholder: "Create or paste verify token",
 		canGenerate: true,
+		tooltip:
+			"A token you create (or generate here) that must exactly match the Verify Token field when configuring your webhook URL in Meta App Dashboard.",
 	},
 ] as const;
 
@@ -316,8 +324,9 @@ export const ProviderSecretsPanel = ({
 						<Card className="border-border/70" key={secret.id}>
 							<CardHeader className="pb-3">
 								<div className="flex items-center justify-between gap-3">
-									<CardTitle className="text-sm font-semibold">
+									<CardTitle className="text-sm font-semibold flex items-center gap-1.5">
 										{secret.label}
+										<FieldInfoTooltip>{secret.tooltip}</FieldInfoTooltip>
 									</CardTitle>
 									<div className="flex items-center gap-2">
 										{isConfigured || sessionSaved ? (
