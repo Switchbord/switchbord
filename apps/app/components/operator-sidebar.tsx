@@ -425,12 +425,12 @@ export const OperatorSidebar = ({
 												type="button"
 												title={section.title}
 												onClick={() => setActiveSection(section.id)}
-												className={cn(
-													"inline-flex items-center gap-1 rounded-full px-2 py-1 text-[10px] font-medium transition-colors",
-													isActive
-														? "bg-sidebar-accent text-sidebar-accent-foreground"
-														: "text-sidebar-foreground/50 hover:bg-sidebar-accent/60 hover:text-sidebar-foreground",
-												)}
+					className={cn(
+							"inline-flex items-center gap-1 rounded-full px-2 py-1 text-[10px] font-medium transition-colors",
+							isActive
+								? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-400"
+								: "text-sidebar-foreground/50 hover:bg-sidebar-accent/60 hover:text-sidebar-foreground",
+						)}
 											>
 												<Icon className="size-3 shrink-0" />
 												<span>{section.title}</span>
