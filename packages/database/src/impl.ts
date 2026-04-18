@@ -886,3 +886,21 @@ export const deleteContact = async (
 	deleteContactInSupabase(createAdminClient(), workspaceId, contactId);
 
 export type { Database } from "../types";
+
+// ---------------------------------------------------------------------------
+// Sample seeding (BORD-268)
+// ---------------------------------------------------------------------------
+
+import { insertSampleTemplateInSupabase } from "./samples";
+
+export { SAMPLE_TEMPLATE } from "./samples";
+
+/**
+ * Idempotently seed the sample 'order_update' template for a workspace.
+ * No-op if the workspace already has one or more templates.
+ */
+export const insertSampleTemplate = async (
+	workspaceId: string,
+): Promise<void> => {
+	return insertSampleTemplateInSupabase(createAdminClient(), workspaceId);
+};
