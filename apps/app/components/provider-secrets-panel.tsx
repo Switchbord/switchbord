@@ -496,15 +496,17 @@ export const ProviderSecretsPanel = ({
 													Not set
 												</Badge>
 											)}
-					{existing?.validationStatus &&
-					existing.validationStatus !== "unknown" ? (
-						<Badge
-							variant={validationVariant(existing.validationStatus)}
-							className={validationClassName(existing.validationStatus)}
-						>
-							{existing.validationStatus === "valid"
-								? "Verified"
-								: existing.validationStatus}
+											{existing?.validationStatus &&
+											existing.validationStatus !== "unknown" ? (
+												<Badge
+													variant={validationVariant(existing.validationStatus)}
+													className={validationClassName(
+														existing.validationStatus,
+													)}
+												>
+													{existing.validationStatus === "valid"
+														? "Verified"
+														: existing.validationStatus}
 												</Badge>
 											) : null}
 										</div>
