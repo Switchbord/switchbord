@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Route } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { LandingNav } from "@/components/landing-nav";
@@ -57,7 +57,7 @@ const ChangelogEntryPage = async ({ params }: Props) => {
 				{/* Back */}
 				<div className="mb-8">
 					<Link
-						href="/changelog"
+						href={"/changelog" as Route}
 						className="inline-flex items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
 					>
 						<svg
@@ -110,7 +110,7 @@ const ChangelogEntryPage = async ({ params }: Props) => {
 				<div className="mt-14 flex items-center justify-between gap-4 border-t border-border pt-8">
 					{older ? (
 						<Link
-							href={`/changelog/${older.slug}`}
+							href={`/changelog/${older.slug}` as Route}
 							className="group flex flex-col items-start text-sm"
 						>
 							<span className="text-xs text-muted-foreground">Older</span>
@@ -123,7 +123,7 @@ const ChangelogEntryPage = async ({ params }: Props) => {
 					)}
 					{newer ? (
 						<Link
-							href={`/changelog/${newer.slug}`}
+							href={`/changelog/${newer.slug}` as Route}
 							className="group flex flex-col items-end text-sm"
 						>
 							<span className="text-xs text-muted-foreground">Newer</span>

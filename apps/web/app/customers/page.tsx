@@ -1,5 +1,5 @@
 import { ArrowRightIcon } from "lucide-react";
-import type { Metadata } from "next";
+import type { Metadata, Route } from "next";
 import Link from "next/link";
 import { LandingNav } from "@/components/landing-nav";
 
@@ -46,7 +46,7 @@ const CustomersPage = () => (
 				{caseStudies.map((study) => (
 					<Link
 						key={study.slug}
-						href={`/customers/${study.slug}`}
+						href={`/customers/${study.slug}` as Route}
 						className="group flex flex-col rounded-xl border border-border bg-card/80 p-6 transition-all duration-200 hover:-translate-y-0.5 hover:border-emerald-500/40 hover:shadow-md"
 					>
 						{/* Logo */}
@@ -152,7 +152,7 @@ const CustomersPage = () => (
 				</Link>
 				<span className="mx-2">·</span>
 				<Link
-					href="/changelog"
+					href={"/changelog" as Route}
 					className="transition-colors hover:text-foreground"
 				>
 					Changelog

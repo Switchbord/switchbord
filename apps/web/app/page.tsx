@@ -749,7 +749,7 @@ const Page = async () => (
 							</li>
 							<li>
 								<Link
-									href="/changelog"
+									href={"/changelog" as Route}
 									className="text-muted-foreground transition-colors hover:text-foreground"
 								>
 									Changelog

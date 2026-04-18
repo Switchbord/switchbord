@@ -761,15 +761,15 @@ export const InboxWorkspace = ({
 		<div className="flex h-full w-full flex-col">
 			{statsBar}
 			<InboxSidebar
-					conversations={localConversations}
-					selectedId={selectedId}
-					onSelect={setSelectedId}
-					unreadOnly={unreadOnly}
-					onUnreadToggle={setUnreadOnly}
-				>
-					<div className="flex flex-1 min-h-0 overflow-hidden">
-						{/* Conversation detail + contact drawer */}
-						{selectedConversation ? (
+				conversations={localConversations}
+				selectedId={selectedId}
+				onSelect={setSelectedId}
+				unreadOnly={unreadOnly}
+				onUnreadToggle={setUnreadOnly}
+			>
+				<div className="flex flex-1 min-h-0 overflow-hidden">
+					{/* Conversation detail + contact drawer */}
+					{selectedConversation ? (
 						<div className="flex flex-1 overflow-hidden min-w-0">
 							{/* Message thread */}
 							<div className="flex flex-1 flex-col border-r border-border bg-background min-w-0">
@@ -1096,7 +1096,7 @@ export const InboxWorkspace = ({
 						</div>
 					)}
 				</div>
-				</InboxSidebar>
+			</InboxSidebar>
 		</div>
 	);
 };

@@ -712,14 +712,13 @@ export interface ContactSyncInput {
 }
 
 export const queueOutboxJob = async (input: {
-	readonly workspaceId?: string;
+	readonly workspaceId: string;
 	readonly jobType: string;
 	readonly priority?: number;
 	readonly scheduledAt?: string;
 	readonly dedupeKey?: string;
 	readonly payload?: Json;
 	readonly maxAttempts?: number;
-	readonly workspaceId: string;
 }): Promise<OutboxJob> => {
 	return queueOutboxJobInSupabase(
 		createAdminClient(),

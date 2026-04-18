@@ -25,6 +25,7 @@ import { ensureAuthOtpButton } from "@repo/domain";
 import type { Route } from "next";
 import { useRouter } from "next/navigation";
 import { useCallback, useMemo, useState } from "react";
+import type { Layout } from "react-resizable-panels";
 import { toast } from "sonner";
 import { useTemplateStudioStore } from "../../stores/template-studio-store";
 import { WhatsAppTemplatePreview } from "../whatsapp-template-preview";
@@ -334,8 +335,10 @@ export function TemplateBuilderShell({ mode, initialTemplate }: Props) {
 			<div className="flex-1 min-h-0">
 				<ResizablePanelGroup
 					orientation="horizontal"
-					defaultLayout={builderLayout}
-					onLayoutChanged={setBuilderLayout}
+					defaultLayout={builderLayout as unknown as Layout}
+					onLayoutChanged={(layout) =>
+						setBuilderLayout(layout as unknown as number[])
+					}
 				>
 					{/* Left pane: structure tree + palette */}
 					<ResizablePanel defaultSize={28} minSize={18} maxSize={38}>

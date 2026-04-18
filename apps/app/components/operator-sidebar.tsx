@@ -402,36 +402,35 @@ export const OperatorSidebar = ({
 						</SidebarMenu>
 					</SidebarGroupContent>
 				</SidebarGroup>
-
 			</SidebarContent>
 
 			<SidebarFooter>
-					<SidebarMenu>
-						{onMargaretOpen && (
-							<SidebarMenuItem>
-								<SidebarMenuButton
-									type="button"
-									onClick={onMargaretOpen}
-									tooltip="Margaret — AI Assistant"
-								>
-									<Sparkles />
-									<span>Margaret</span>
-								</SidebarMenuButton>
-							</SidebarMenuItem>
-						)}
+				<SidebarMenu>
+					{onMargaretOpen && (
 						<SidebarMenuItem>
-								<SidebarMenuButton asChild tooltip="Docs">
-									<a
-										href="https://docs.switchbord.ai"
-										rel="noreferrer"
-										target="_blank"
-									>
-										<BookOpenTextIcon />
-										<span>Docs</span>
-									</a>
-								</SidebarMenuButton>
+							<SidebarMenuButton
+								type="button"
+								onClick={onMargaretOpen}
+								tooltip="Margaret — AI Assistant"
+							>
+								<Sparkles />
+								<span>Margaret</span>
+							</SidebarMenuButton>
 						</SidebarMenuItem>
-					</SidebarMenu>
+					)}
+					<SidebarMenuItem>
+						<SidebarMenuButton asChild tooltip="Docs">
+							<a
+								href="https://docs.switchbord.ai"
+								rel="noreferrer"
+								target="_blank"
+							>
+								<BookOpenTextIcon />
+								<span>Docs</span>
+							</a>
+						</SidebarMenuButton>
+					</SidebarMenuItem>
+				</SidebarMenu>
 				<UserButton />
 			</SidebarFooter>
 		</Sidebar>

@@ -36,7 +36,6 @@ import {
 } from "@repo/design-system/components/ui/field";
 import { Input } from "@repo/design-system/components/ui/input";
 import { Separator } from "@repo/design-system/components/ui/separator";
-import { TagInput } from "@repo/design-system/components/ui/tag-input";
 import {
 	Sheet,
 	SheetContent,
@@ -58,6 +57,7 @@ import {
 	TabsList,
 	TabsTrigger,
 } from "@repo/design-system/components/ui/tabs";
+import { TagInput } from "@repo/design-system/components/ui/tag-input";
 import type { Contact } from "@repo/domain";
 import {
 	ContactRoundIcon,
@@ -301,22 +301,20 @@ const ContactSheet = ({
 							{errors.phoneE164 && <FieldError>{errors.phoneE164}</FieldError>}
 						</Field>
 
-				<Field>
-						<FieldLabel htmlFor="contact-tags">Tags (optional)</FieldLabel>
-						<TagInput
-							id="contact-tags"
-							placeholder="vip, support, retail"
-							value={form.tags}
-							onChange={(tags) =>
-								setForm((f) => ({ ...f, tags }))
-							}
-							suggestions={allTags}
-							disabled={saving}
-						/>
-						<FieldDescription>
-							Press Enter or comma to add. Suggestions appear as you type.
-						</FieldDescription>
-					</Field>
+						<Field>
+							<FieldLabel htmlFor="contact-tags">Tags (optional)</FieldLabel>
+							<TagInput
+								id="contact-tags"
+								placeholder="vip, support, retail"
+								value={form.tags}
+								onChange={(tags) => setForm((f) => ({ ...f, tags }))}
+								suggestions={allTags}
+								disabled={saving}
+							/>
+							<FieldDescription>
+								Press Enter or comma to add. Suggestions appear as you type.
+							</FieldDescription>
+						</Field>
 					</FieldGroup>
 				</div>
 
@@ -574,8 +572,11 @@ export const ContactsWorkspace = ({
 	}, [deferredQuery, contacts, statusFilter]);
 
 	const allTags = useMemo(
-		() =>
-			[...new Set(contacts.flatMap((c) => c.tags.map((t) => t.label.toLowerCase())))],
+		() => [
+			...new Set(
+				contacts.flatMap((c) => c.tags.map((t) => t.label.toLowerCase())),
+			),
+		],
 		[contacts],
 	);
 

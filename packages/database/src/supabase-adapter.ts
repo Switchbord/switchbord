@@ -3322,14 +3322,12 @@ export const dispatchCampaignInSupabase = async (
 	readonly total: number;
 }> => {
 	// 1. Load campaign
-	let campaignQuery = admin
-		.from("campaigns")
-		.select("*")
-		.eq("id", campaignId);
+	let campaignQuery = admin.from("campaigns").select("*").eq("id", campaignId);
 	if (workspaceId) {
 		campaignQuery = campaignQuery.eq("workspace_id", workspaceId);
 	}
-	const { data: campaign, error: campaignError } = await campaignQuery.maybeSingle();
+	const { data: campaign, error: campaignError } =
+		await campaignQuery.maybeSingle();
 	if (campaignError)
 		throw new Error(
 			`dispatchCampaign: load campaign: ${campaignError.message}`,
@@ -3614,12 +3612,13 @@ export const dispatchCampaignInSupabase = async (
 	}
 
 	// 5. Check if queued recipients remain.
-	const { count: remainingQueuedCount, error: remainingQueuedError } = await admin
-		.from("campaign_recipients")
-		.select("id", { count: "exact", head: true })
-		.eq("campaign_id", campaignId)
-		.eq("workspace_id", campaign.workspace_id)
-		.eq("status", "queued");
+	const { count: remainingQueuedCount, error: remainingQueuedError } =
+		await admin
+			.from("campaign_recipients")
+			.select("id", { count: "exact", head: true })
+			.eq("campaign_id", campaignId)
+			.eq("workspace_id", campaign.workspace_id)
+			.eq("status", "queued");
 	if (remainingQueuedError) {
 		throw new Error(
 			`dispatchCampaign: count remaining queued recipients: ${remainingQueuedError.message}`,
@@ -3628,15 +3627,18 @@ export const dispatchCampaignInSupabase = async (
 
 	const remainingQueued = remainingQueuedCount ?? 0;
 	if (remainingQueued > 0) {
-		await queueOutboxJobInSupabase(admin, {
-			workspaceId: campaign.workspace_id,
-			channelId: campaign.channel_id,
-			jobType: "campaign.dispatch",
-			priority: 35,
-			payload: {
-				campaignId,
-			} as unknown as Json,
-		});
+		await queueOutboxJobInSupabase(
+			admin,
+			{
+				channelId: campaign.channel_id,
+				jobType: "campaign.dispatch",
+				priority: 35,
+				payload: {
+					campaignId,
+				} as unknown as Json,
+			},
+			campaign.workspace_id,
+		);
 		return { dispatched, failed, skipped, total };
 	}
 
@@ -4485,7 +4487,6 @@ export const incrementUsageStatInSupabase = async (
 export const queueOutboxJobInSupabase = async (
 	admin: SupabaseClient<Database>,
 	input: {
-		readonly workspaceId?: string;
 		readonly jobType: string;
 		readonly channelId?: string | null;
 		readonly priority?: number;
@@ -4496,12 +4497,7 @@ export const queueOutboxJobInSupabase = async (
 	},
 	workspaceId: string,
 ): Promise<OutboxJob> => {
-	const { workspaceId: resolvedWorkspaceId } = await resolveWorkspaceContext(
-		admin,
-		{
-			workspaceId,
-		},
-	);
+	await resolveWorkspaceContext(admin, { workspaceId });
 	const result = await admin
 		.from("outbox_jobs")
 		.insert({

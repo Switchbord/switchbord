@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Route } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { LandingNav } from "@/components/landing-nav";
@@ -118,7 +118,7 @@ const CustomerStoryPage = async ({ params }: Props) => {
 				{/* Back link */}
 				<div className="mb-10">
 					<Link
-						href="/customers"
+						href={"/customers" as Route}
 						className="inline-flex items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
 					>
 						<svg
@@ -217,7 +217,7 @@ const CustomerStoryPage = async ({ params }: Props) => {
 				{/* Back link (bottom) */}
 				<div className="mt-10 border-t border-border pt-8">
 					<Link
-						href="/customers"
+						href={"/customers" as Route}
 						className="inline-flex items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
 					>
 						<svg

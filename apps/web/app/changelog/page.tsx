@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Route } from "next";
 import Link from "next/link";
 import { LandingNav } from "@/components/landing-nav";
 import { getAllChangelog } from "@/lib/changelog";
@@ -58,7 +58,7 @@ const ChangelogPage = () => {
 					{entries.map((entry) => (
 						<Link
 							key={entry.slug}
-							href={`/changelog/${entry.slug}`}
+							href={`/changelog/${entry.slug}` as Route}
 							className="group block rounded-xl border border-border bg-card/80 p-6 transition-all duration-200 hover:-translate-y-0.5 hover:border-emerald-500/30 hover:shadow-md"
 						>
 							<div className="flex flex-wrap items-center gap-2">
