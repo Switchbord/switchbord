@@ -1424,10 +1424,7 @@ export const SettingsAdmin = ({
 
 				{canManageAccess ? (
 					<TabsContent value="access">
-						<AccessManagementPanel
-							onOverviewChange={applyOverview}
-							overview={overview}
-						/>
+						<AccessManagementPanel />
 					</TabsContent>
 				) : null}
 

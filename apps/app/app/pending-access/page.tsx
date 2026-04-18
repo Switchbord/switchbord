@@ -1,6 +1,5 @@
 import { UserButton } from "@repo/auth/client";
 import { auth } from "@repo/auth/server";
-import { resolveOperatorWorkspaceAccess } from "@repo/database";
 import { Badge } from "@repo/design-system/components/ui/badge";
 import {
 	Card,
@@ -17,6 +16,7 @@ import {
 } from "@repo/design-system/components/ui/empty";
 import type { Route } from "next";
 import { redirect } from "next/navigation";
+import { resolveOperatorWorkspaceAccessForRequest } from "@/lib/operator-access";
 
 const PendingAccessPage = async () => {
 	const authState = await auth();
@@ -25,7 +25,7 @@ const PendingAccessPage = async () => {
 		redirect("/sign-in" as Route);
 	}
 
-	const access = await resolveOperatorWorkspaceAccess({
+	const access = await resolveOperatorWorkspaceAccessForRequest({
 		userId: authState.userId,
 		email: authState.user?.email,
 		emailConfirmed: Boolean(authState.user?.email_confirmed_at),

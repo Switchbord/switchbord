@@ -186,13 +186,9 @@ export interface WorkspaceContext {
 	readonly timezone: string;
 }
 
-export type WorkspaceMemberRole =
-	| "owner"
-	| "admin"
-	| "agent"
-	| "analyst"
-	| "developer"
-	| "viewer";
+export type WorkspaceMemberRole = "owner" | "admin" | "billing" | "user";
+
+export type CanonicalWorkspaceMemberRole = WorkspaceMemberRole;
 
 export type WorkspaceInviteStatus =
 	| "pending"

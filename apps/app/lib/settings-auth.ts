@@ -1,8 +1,9 @@
 import { auth } from "@repo/auth/server";
-import { resolveOperatorWorkspaceAccess } from "@repo/database";
+import { resolveOperatorWorkspaceAccessForRequest } from "@/lib/operator-access";
 
-const allowedSettingsRoles = new Set(["owner", "admin", "developer"]);
+const allowedSettingsRoles = new Set(["owner", "admin", "billing", "user"]);
 const allowedAccessManagementRoles = new Set(["owner", "admin"]);
+const allowedBillingRoles = new Set(["owner", "billing"]);
 
 const requireAuthorizedRole = async (allowedRoles: ReadonlySet<string>) => {
 	const authState = await auth();
@@ -11,13 +12,13 @@ const requireAuthorizedRole = async (allowedRoles: ReadonlySet<string>) => {
 		throw new Error("unauthenticated");
 	}
 
-	const access = await resolveOperatorWorkspaceAccess({
+	const access = await resolveOperatorWorkspaceAccessForRequest({
 		userId: authState.userId,
 		email: authState.user?.email,
 		emailConfirmed: Boolean(authState.user?.email_confirmed_at),
 	});
 
-	if (access.status !== "active") {
+	if (access.status !== "active" || !access.workspace?.id) {
 		throw new Error("forbidden");
 	}
 
@@ -30,7 +31,7 @@ const requireAuthorizedRole = async (allowedRoles: ReadonlySet<string>) => {
 	return {
 		role,
 		userId: authState.userId,
-		workspaceId: access.workspace?.id ?? "",
+		workspaceId: access.workspace.id,
 	};
 };
 
@@ -40,3 +41,6 @@ export const requireSettingsAccess = async () => {
 
 export const requireAccessManagementAccess = async () =>
 	requireAuthorizedRole(allowedAccessManagementRoles);
+
+export const requireBillingAccess = async () =>
+	requireAuthorizedRole(allowedBillingRoles);

@@ -1,5 +1,5 @@
 import { auth } from "@repo/auth/server";
-import { resolveOperatorWorkspaceAccess } from "@repo/database";
+import { resolveOperatorWorkspaceAccessForRequest } from "@/lib/operator-access";
 
 /**
  * Workspace-member gate for journey APIs. Unlike settings, we allow every
@@ -13,7 +13,7 @@ export const requireJourneyAccess = async () => {
 		throw new Error("unauthenticated");
 	}
 
-	const access = await resolveOperatorWorkspaceAccess({
+	const access = await resolveOperatorWorkspaceAccessForRequest({
 		userId: authState.userId,
 		email: authState.user?.email,
 		emailConfirmed: Boolean(authState.user?.email_confirmed_at),

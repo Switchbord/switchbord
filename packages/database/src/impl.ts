@@ -36,18 +36,16 @@ import {
 	completeOutboxJobInSupabase,
 	createApiKeyInSupabase,
 	createCampaignInSupabase,
+	createContactInSupabase,
 	createWorkspaceInSupabase,
 	createWorkspaceInviteInSupabase,
 	deleteApiKeyFromSupabase,
-	dispatchCampaignInSupabase,
-	createContactInSupabase,
 	deleteContactInSupabase,
+	dispatchCampaignInSupabase,
 	eraseContactDataFromSupabase,
 	executeOutboxJobInSupabase,
 	exportContactDataFromSupabase,
-	updateContactInSupabase,
 	failOutboxJobInSupabase,
-	rateLimitOutboxJobInSupabase,
 	getCampaignByIdFromSupabase,
 	getConsentStateInSupabase,
 	getConversationByIdFromSupabase,
@@ -76,6 +74,7 @@ import {
 	listWebhookRejectionsFromSupabase,
 	pauseCampaignInSupabase,
 	queueOutboxJobInSupabase,
+	rateLimitOutboxJobInSupabase,
 	recordConsentEventInSupabase,
 	recordWebhookDeliveryInSupabase,
 	recordWebhookEventInSupabase,
@@ -92,8 +91,10 @@ import {
 	type UsageStats,
 	updateBillingSettingsInSupabase,
 	updateChannelSettingsInSupabase,
+	updateContactInSupabase,
 	updateCustomerDataSettingsInSupabase,
 	updateDeveloperIntegrationsInSupabase,
+	updateWorkspaceMemberRoleInSupabase,
 	updateWorkspaceProfileInSupabase,
 	upsertWorkspaceSecretsInSupabase,
 	validateApiKeyInSupabase,
@@ -317,6 +318,7 @@ export const resolveOperatorWorkspaceAccess = async (input: {
 	readonly userId: string;
 	readonly email?: string | null;
 	readonly emailConfirmed?: boolean;
+	readonly preferredWorkspaceId?: string | null;
 }): Promise<OperatorAccessState> => {
 	return resolveOperatorAccessInSupabase(createAdminClient(), input);
 };
@@ -419,9 +421,42 @@ export const revokeWorkspaceInvite = async (input: {
 export const removeWorkspaceMember = async (input: {
 	readonly actorUserId: string;
 	readonly targetUserId: string;
-	readonly workspaceId?: string;
-}): Promise<void> => {
-	await removeWorkspaceMemberFromSupabase(createAdminClient(), input);
+	readonly workspaceId: string;
+}): Promise<SettingsOverview> => {
+	const access = await removeWorkspaceMemberFromSupabase(
+		createAdminClient(),
+		input,
+		input.workspaceId,
+	);
+	const overview = await getSettingsOverviewFromSupabase(
+		createAdminClient(),
+		input.workspaceId,
+	);
+	return {
+		...overview,
+		access,
+	};
+};
+
+export const updateWorkspaceMemberRole = async (input: {
+	readonly actorUserId: string;
+	readonly targetUserId: string;
+	readonly role: Exclude<WorkspaceMemberRole, "owner">;
+	readonly workspaceId: string;
+}): Promise<SettingsOverview> => {
+	const access = await updateWorkspaceMemberRoleInSupabase(
+		createAdminClient(),
+		input,
+		input.workspaceId,
+	);
+	const overview = await getSettingsOverviewFromSupabase(
+		createAdminClient(),
+		input.workspaceId,
+	);
+	return {
+		...overview,
+		access,
+	};
 };
 
 export const resolveCallerWorkspace = async (userId: string) =>

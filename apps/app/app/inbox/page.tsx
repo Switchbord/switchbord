@@ -4,13 +4,13 @@ import {
 	getSettingsOverview,
 	listConversations,
 	listTemplates,
-	resolveOperatorWorkspaceAccess,
 } from "@repo/database";
 import { Button } from "@repo/design-system/components/ui/button";
 import type { Metadata, Route } from "next";
 import { redirect } from "next/navigation";
 import { AppShell } from "@/components/app-shell";
 import { InboxWorkspace } from "@/components/inbox-workspace";
+import { resolveOperatorWorkspaceAccessForRequest } from "@/lib/operator-access";
 
 export const metadata: Metadata = { title: "Inbox" };
 
@@ -21,7 +21,7 @@ const InboxPage = async () => {
 		redirect("/sign-in" as Route);
 	}
 
-	const access = await resolveOperatorWorkspaceAccess({
+	const access = await resolveOperatorWorkspaceAccessForRequest({
 		userId: authState.userId,
 		email: authState.user?.email,
 		emailConfirmed: Boolean(authState.user?.email_confirmed_at),
@@ -37,8 +37,8 @@ const InboxPage = async () => {
 
 	const [conversations, templates, runtimeStatus, settingsOverview] =
 		await Promise.all([
-			listConversations(),
-			listTemplates(),
+			listConversations(50, 0, access.workspace.id),
+			listTemplates(50, 0, access.workspace.id),
 			getRuntimeStatus(),
 			// SECURITY (BORD-152): pass the resolved caller workspace id —
 			// never call getSettingsOverview with no argument. The adapter

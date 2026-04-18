@@ -1,10 +1,8 @@
 import { auth } from "@repo/auth/server";
-import {
-	getSettingsOverview,
-	resolveOperatorWorkspaceAccess,
-} from "@repo/database";
+import { getSettingsOverview } from "@repo/database";
 import type { Route } from "next";
 import { redirect } from "next/navigation";
+import { resolveOperatorWorkspaceAccessForRequest } from "@/lib/operator-access";
 
 const Page = async () => {
 	const authState = await auth();
@@ -13,7 +11,7 @@ const Page = async () => {
 		redirect("/sign-in" as Route);
 	}
 
-	const access = await resolveOperatorWorkspaceAccess({
+	const access = await resolveOperatorWorkspaceAccessForRequest({
 		userId: authState.userId,
 		email: authState.user?.email,
 		emailConfirmed: Boolean(authState.user?.email_confirmed_at),

@@ -1,14 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const authMock = vi.hoisted(() => vi.fn());
-const resolveOperatorWorkspaceAccessMock = vi.hoisted(() => vi.fn());
+const resolveOperatorWorkspaceAccessForRequestMock = vi.hoisted(() => vi.fn());
 
 vi.mock("@repo/auth/server", () => ({
 	auth: authMock,
 }));
 
-vi.mock("@repo/database", () => ({
-	resolveOperatorWorkspaceAccess: resolveOperatorWorkspaceAccessMock,
+vi.mock("@/lib/operator-access", () => ({
+	resolveOperatorWorkspaceAccessForRequest:
+		resolveOperatorWorkspaceAccessForRequestMock,
 }));
 
 import {
@@ -19,7 +20,7 @@ import {
 describe("settings auth role enforcement", () => {
 	beforeEach(() => {
 		authMock.mockReset();
-		resolveOperatorWorkspaceAccessMock.mockReset();
+		resolveOperatorWorkspaceAccessForRequestMock.mockReset();
 	});
 
 	it("rejects unauthenticated users", async () => {
@@ -31,10 +32,10 @@ describe("settings auth role enforcement", () => {
 		await expect(requireSettingsAccess()).rejects.toThrowError(
 			"unauthenticated",
 		);
-		expect(resolveOperatorWorkspaceAccessMock).not.toHaveBeenCalled();
+		expect(resolveOperatorWorkspaceAccessForRequestMock).not.toHaveBeenCalled();
 	});
 
-	it("uses role returned by resolveOperatorWorkspaceAccess for settings access", async () => {
+	it("uses role returned by access resolver for settings access", async () => {
 		authMock.mockResolvedValue({
 			userId: "user-1",
 			user: {
@@ -42,9 +43,9 @@ describe("settings auth role enforcement", () => {
 				email_confirmed_at: "2026-01-01T00:00:00.000Z",
 			},
 		});
-		resolveOperatorWorkspaceAccessMock.mockResolvedValue({
+		resolveOperatorWorkspaceAccessForRequestMock.mockResolvedValue({
 			status: "active",
-			role: "developer",
+			role: "user",
 			workspace: {
 				id: "ws-1",
 				slug: "acme",
@@ -56,11 +57,11 @@ describe("settings auth role enforcement", () => {
 		});
 
 		await expect(requireSettingsAccess()).resolves.toEqual({
-			role: "developer",
+			role: "user",
 			userId: "user-1",
 			workspaceId: "ws-1",
 		});
-		expect(resolveOperatorWorkspaceAccessMock).toHaveBeenCalledWith({
+		expect(resolveOperatorWorkspaceAccessForRequestMock).toHaveBeenCalledWith({
 			userId: "user-1",
 			email: "owner@example.com",
 			emailConfirmed: true,
@@ -75,9 +76,16 @@ describe("settings auth role enforcement", () => {
 				email_confirmed_at: "2026-01-01T00:00:00.000Z",
 			},
 		});
-		resolveOperatorWorkspaceAccessMock.mockResolvedValue({
+		resolveOperatorWorkspaceAccessForRequestMock.mockResolvedValue({
 			status: "active",
 			role: undefined,
+			workspace: {
+				id: "ws-2",
+				slug: "beta",
+				name: "Beta",
+				locale: "en",
+				timezone: "UTC",
+			},
 			nextStep: "ok",
 		});
 
@@ -88,13 +96,20 @@ describe("settings auth role enforcement", () => {
 		authMock.mockResolvedValue({
 			userId: "user-3",
 			user: {
-				email: "dev@example.com",
+				email: "member@example.com",
 				email_confirmed_at: "2026-01-01T00:00:00.000Z",
 			},
 		});
-		resolveOperatorWorkspaceAccessMock.mockResolvedValue({
+		resolveOperatorWorkspaceAccessForRequestMock.mockResolvedValue({
 			status: "active",
-			role: "developer",
+			role: "user",
+			workspace: {
+				id: "ws-3",
+				slug: "gamma",
+				name: "Gamma",
+				locale: "en",
+				timezone: "UTC",
+			},
 			nextStep: "ok",
 		});
 

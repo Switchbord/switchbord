@@ -28,6 +28,7 @@ import {
 	RefreshCwIcon,
 	TriangleAlertIcon,
 } from "lucide-react";
+import type { Route } from "next";
 import Link from "next/link";
 import { useCallback, useEffect, useState, useTransition } from "react";
 import { ConfigField } from "./config-field";
@@ -474,7 +475,7 @@ export const SettingsChannelSection = () => {
 			{/* Getting started link */}
 			<Link
 				className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground transition-colors"
-				href="/settings/getting-started"
+				href={"/settings/getting-started" as Route}
 			>
 				<span className="text-emerald-600">↗</span>
 				View the getting-started guide

@@ -343,7 +343,7 @@ export const mockWorkspaceAccessSettings: WorkspaceAccessSettings = {
 		{
 			userId: "operator-dev",
 			email: "dev@gb.example",
-			role: "developer",
+			role: "admin",
 			joinedAt: "2026-03-21T10:30:00Z",
 		},
 	],
@@ -351,7 +351,7 @@ export const mockWorkspaceAccessSettings: WorkspaceAccessSettings = {
 		{
 			id: "invite-ops-1",
 			email: "ops@gb.example",
-			role: "agent",
+			role: "user",
 			status: "pending",
 			createdAt: "2026-03-24T12:00:00Z",
 			expiresAt: "2026-04-07T12:00:00Z",

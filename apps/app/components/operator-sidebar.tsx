@@ -10,6 +10,15 @@ import {
 	CollapsibleContent,
 	CollapsibleTrigger,
 } from "@repo/design-system/components/ui/collapsible";
+import {
+	DropdownMenu,
+	DropdownMenuContent,
+	DropdownMenuGroup,
+	DropdownMenuItem,
+	DropdownMenuLabel,
+	DropdownMenuSeparator,
+	DropdownMenuTrigger,
+} from "@repo/design-system/components/ui/dropdown-menu";
 import { Label } from "@repo/design-system/components/ui/label";
 import { Separator } from "@repo/design-system/components/ui/separator";
 import {
@@ -39,7 +48,9 @@ import type { Conversation } from "@repo/domain";
 import {
 	BookOpenTextIcon,
 	CheckCheck,
+	CheckIcon,
 	ChevronRight,
+	ChevronsUpDown,
 	Clock,
 	ContactRoundIcon,
 	FileTextIcon,
@@ -56,8 +67,8 @@ import {
 import type { Route } from "next";
 import Image from "next/image";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { useMemo, useState } from "react";
+import { usePathname, useRouter } from "next/navigation";
+import { useMemo, useState, useTransition } from "react";
 
 // ---------------------------------------------------------------------------
 // Navigation data
@@ -226,16 +237,176 @@ function ConversationPreviewItem({
 }
 
 // ---------------------------------------------------------------------------
+// Workspace switcher
+// ---------------------------------------------------------------------------
+
+type WorkspaceOption = {
+	readonly workspace: {
+		readonly id: string;
+		readonly slug: string;
+		readonly name: string;
+	};
+	readonly role: string;
+};
+
+const normalizeWorkspaceRoleLabel = (role: string) => {
+	switch (role) {
+		case "owner":
+			return "Owner";
+		case "admin":
+			return "Admin";
+		case "billing":
+			return "Billing";
+		case "user":
+			return "User";
+		default:
+			return role.charAt(0).toUpperCase() + role.slice(1);
+	}
+};
+
+function WorkspaceSwitcher({
+	currentWorkspaceId,
+	workspaceName,
+	currentRole,
+	workspaces,
+}: {
+	readonly currentWorkspaceId: string;
+	readonly workspaceName: string;
+	readonly currentRole: string;
+	readonly workspaces: readonly WorkspaceOption[];
+}) {
+	const { state } = useSidebar();
+	const router = useRouter();
+	const [isSwitchingWorkspace, startSwitchTransition] = useTransition();
+
+	if (state === "collapsed") {
+		return null;
+	}
+
+	const roleLabel = normalizeWorkspaceRoleLabel(currentRole);
+
+	if (workspaces.length <= 1) {
+		return (
+			<Link
+				href="/settings/general"
+				className="group flex flex-col rounded-md border border-border/60 px-3 py-2 transition-colors hover:bg-sidebar-accent/60"
+			>
+				<span className="truncate text-sm font-medium text-sidebar-foreground">
+					{workspaceName}
+				</span>
+				<span className="text-[11px] text-sidebar-foreground/60">
+					{roleLabel}
+				</span>
+			</Link>
+		);
+	}
+
+	const handleSwitch = (workspaceId: string) => {
+		if (workspaceId === currentWorkspaceId || isSwitchingWorkspace) {
+			return;
+		}
+		startSwitchTransition(() => {
+			void fetch("/api/workspaces/switch", {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({ workspaceId }),
+			})
+				.then(async (response) => {
+					if (!response.ok) {
+						const body = (await response.json().catch(() => null)) as {
+							error?: string;
+						} | null;
+						throw new Error(body?.error ?? "workspace_switch_failed");
+					}
+					router.push("/inbox");
+					router.refresh();
+				})
+				.catch((error) => {
+					console.error(
+						"[workspace-switcher] Failed to switch workspace",
+						error,
+					);
+				});
+		});
+	};
+
+	return (
+		<DropdownMenu>
+			<DropdownMenuTrigger asChild>
+				<button
+					type="button"
+					className="flex w-full items-center justify-between rounded-md border border-border/60 px-3 py-2 text-left transition-colors hover:bg-sidebar-accent/60"
+					disabled={isSwitchingWorkspace}
+				>
+					<span className="min-w-0">
+						<span className="block truncate text-sm font-medium text-sidebar-foreground">
+							{workspaceName}
+						</span>
+						<span className="block text-[11px] text-sidebar-foreground/60">
+							{isSwitchingWorkspace ? "Switching…" : roleLabel}
+						</span>
+					</span>
+					<ChevronsUpDown className="size-4 text-sidebar-foreground/60" />
+				</button>
+			</DropdownMenuTrigger>
+			<DropdownMenuContent align="start" className="w-72">
+				<DropdownMenuLabel>Switch workspace</DropdownMenuLabel>
+				<DropdownMenuGroup>
+					{workspaces.map((membership) => {
+						const isActive = membership.workspace.id === currentWorkspaceId;
+						return (
+							<DropdownMenuItem
+								key={membership.workspace.id}
+								onSelect={(event) => {
+									event.preventDefault();
+									handleSwitch(membership.workspace.id);
+								}}
+							>
+								<div className="flex min-w-0 flex-1 items-center gap-2">
+									<Avatar className="size-5 shrink-0">
+										<AvatarFallback className="text-[10px]">
+											{initials(membership.workspace.name)}
+										</AvatarFallback>
+									</Avatar>
+									<div className="min-w-0">
+										<p className="truncate text-sm font-medium">
+											{membership.workspace.name}
+										</p>
+										<p className="truncate text-xs text-muted-foreground">
+											{normalizeWorkspaceRoleLabel(membership.role)}
+										</p>
+									</div>
+								</div>
+								{isActive ? <CheckIcon className="ml-2 size-4" /> : null}
+							</DropdownMenuItem>
+						);
+					})}
+				</DropdownMenuGroup>
+				<DropdownMenuSeparator />
+				<DropdownMenuItem asChild>
+					<Link href="/create-workspace">+ Create workspace</Link>
+				</DropdownMenuItem>
+				<DropdownMenuItem asChild>
+					<Link href={"/settings/workspaces" as Route}>Manage workspaces</Link>
+				</DropdownMenuItem>
+			</DropdownMenuContent>
+		</DropdownMenu>
+	);
+}
+
+// ---------------------------------------------------------------------------
 // Main export
 // ---------------------------------------------------------------------------
 
 export const OperatorSidebar = ({
 	// biome-ignore lint/correctness/noUnusedFunctionParameters: kept for API compatibility
 	environmentLabel,
-	// biome-ignore lint/correctness/noUnusedFunctionParameters: kept for API compatibility
 	workspaceName,
 	// biome-ignore lint/correctness/noUnusedFunctionParameters: kept for API compatibility
 	workspaceSlug,
+	workspaceId,
+	workspaceRole,
+	workspaces = [],
 	onboardingComplete = true,
 	onMargaretOpen,
 	conversations,
@@ -247,6 +418,9 @@ export const OperatorSidebar = ({
 	environmentLabel: string;
 	workspaceName: string;
 	workspaceSlug: string;
+	workspaceId: string;
+	workspaceRole: string;
+	workspaces?: readonly WorkspaceOption[];
 	onboardingComplete?: boolean;
 	onMargaretOpen?: () => void;
 	conversations?: Conversation[];
@@ -287,6 +461,12 @@ export const OperatorSidebar = ({
 		<Sidebar collapsible="icon" style={sidebarStyle}>
 			<SidebarHeader className="px-2 py-3">
 				<SidebarLogo />
+				<WorkspaceSwitcher
+					currentWorkspaceId={workspaceId}
+					workspaceName={workspaceName}
+					currentRole={workspaceRole}
+					workspaces={workspaces}
+				/>
 			</SidebarHeader>
 
 			<SidebarContent>

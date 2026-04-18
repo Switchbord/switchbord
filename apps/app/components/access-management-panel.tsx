@@ -31,7 +31,9 @@ import {
 	ShieldCheckIcon,
 	Trash2Icon,
 } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { type FormEvent, useState, useTransition } from "react";
+import { useSettingsOverview } from "./settings-context";
 
 type SaveState = {
 	readonly kind: "idle" | "saving" | "saved" | "error";
@@ -74,19 +76,21 @@ const saveMessageClassName = (status: SaveState) =>
 		? "text-sm text-destructive"
 		: "text-sm text-muted-foreground";
 
-export const AccessManagementPanel = ({
-	onOverviewChange,
-	overview,
-}: {
-	onOverviewChange: (overview: SettingsOverview) => void;
-	overview: SettingsOverview;
-}) => {
+export const AccessManagementPanel = () => {
+	const { overview, setOverview, currentRole } = useSettingsOverview();
+	const router = useRouter();
+	const canManageAccess = currentRole === "owner" || currentRole === "admin";
+
 	const [email, setEmail] = useState("");
 	const [role, setRole] =
-		useState<Exclude<WorkspaceMemberRole, "owner">>("agent");
+		useState<Exclude<WorkspaceMemberRole, "owner">>("user");
 	const [expiresInDays, setExpiresInDays] = useState("14");
 	const [saveState, setSaveState] = useState<SaveState>(initialState);
 	const [revokeState, setRevokeState] = useState<SaveState>(initialState);
+	const [memberUpdateState, setMemberUpdateState] =
+		useState<SaveState>(initialState);
+	const [memberRemoveState, setMemberRemoveState] =
+		useState<SaveState>(initialState);
 	const [, startTransition] = useTransition();
 
 	const handleInviteSubmit = (event: FormEvent<HTMLFormElement>) => {
@@ -115,9 +119,9 @@ export const AccessManagementPanel = ({
 						throw new Error(body.error ?? "workspace_invite_create_failed");
 					}
 
-					onOverviewChange(body.overview);
+					setOverview(body.overview);
 					setEmail("");
-					setRole("agent");
+					setRole("user");
 					setExpiresInDays("14");
 					setSaveState({
 						kind: "saved",
@@ -153,7 +157,7 @@ export const AccessManagementPanel = ({
 						throw new Error(body.error ?? "workspace_invite_revoke_failed");
 					}
 
-					onOverviewChange(body.overview);
+					setOverview(body.overview);
 					setRevokeState({
 						kind: "saved",
 						message: "Workspace invite revoked.",
@@ -170,6 +174,89 @@ export const AccessManagementPanel = ({
 				});
 		});
 	};
+
+	const handleMemberRoleChange = (
+		targetUserId: string,
+		nextRole: WorkspaceMemberRole,
+	) => {
+		setMemberUpdateState({ kind: "saving", message: "Updating member role…" });
+
+		startTransition(() => {
+			void fetch(`/api/settings/access/members/${targetUserId}`, {
+				method: "PATCH",
+				headers: {
+					"Content-Type": "application/json",
+				},
+				body: JSON.stringify({ role: nextRole }),
+			})
+				.then(async (response) => {
+					const body = (await response.json()) as {
+						error?: string;
+						overview?: SettingsOverview;
+					};
+
+					if (!response.ok || !body.overview) {
+						throw new Error(
+							body.error ?? "workspace_member_role_update_failed",
+						);
+					}
+
+					setOverview(body.overview);
+					setMemberUpdateState({
+						kind: "saved",
+						message: "Member role updated.",
+					});
+				})
+				.catch((error) => {
+					setMemberUpdateState({
+						kind: "error",
+						message:
+							error instanceof Error
+								? error.message
+								: "workspace_member_role_update_failed",
+					});
+				});
+		});
+	};
+
+	const handleMemberRemove = (targetUserId: string) => {
+		setMemberRemoveState({ kind: "saving", message: "Removing member…" });
+
+		startTransition(() => {
+			void fetch(`/api/settings/access/members/${targetUserId}`, {
+				method: "DELETE",
+			})
+				.then(async (response) => {
+					const body = (await response.json()) as {
+						error?: string;
+						overview?: SettingsOverview;
+					};
+
+					if (!response.ok || !body.overview) {
+						throw new Error(body.error ?? "workspace_member_remove_failed");
+					}
+
+					setOverview(body.overview);
+					setMemberRemoveState({
+						kind: "saved",
+						message: "Member removed.",
+					});
+				})
+				.catch((error) => {
+					setMemberRemoveState({
+						kind: "error",
+						message:
+							error instanceof Error
+								? error.message
+								: "workspace_member_remove_failed",
+					});
+				});
+		});
+	};
+	if (!canManageAccess) {
+		router.replace("/settings/general");
+		return null;
+	}
 
 	return (
 		<div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(320px,0.95fr)]">
@@ -189,22 +276,69 @@ export const AccessManagementPanel = ({
 						</div>
 					</CardHeader>
 					<CardContent className="grid gap-3 md:grid-cols-2">
-						{overview.access.members.map((member) => (
-							<div
-								className="rounded-xl border border-border/70 p-4"
-								key={member.userId}
-							>
-								<div className="flex items-center justify-between gap-3">
-									<div className="font-medium">{member.email}</div>
-									<Badge variant="secondary">
-										{formatRoleLabel(member.role)}
-									</Badge>
+						{overview.access.members.map((member) => {
+							const canChangeRole = member.role !== "owner";
+							return (
+								<div
+									className="rounded-xl border border-border/70 p-4"
+									key={member.userId}
+								>
+									<div className="flex items-center justify-between gap-3">
+										<div className="font-medium">{member.email}</div>
+										{canChangeRole ? (
+											<Select
+												onValueChange={(value) =>
+													handleMemberRoleChange(
+														member.userId,
+														value as WorkspaceMemberRole,
+													)
+												}
+												value={member.role}
+											>
+												<SelectTrigger className="h-8 w-[140px]">
+													<SelectValue />
+												</SelectTrigger>
+												<SelectContent>
+													<SelectItem value="admin">Admin</SelectItem>
+													<SelectItem value="billing">Billing</SelectItem>
+													<SelectItem value="user">User</SelectItem>
+												</SelectContent>
+											</Select>
+										) : (
+											<Badge variant="secondary">
+												{formatRoleLabel(member.role)}
+											</Badge>
+										)}
+									</div>
+									<div className="mt-2 flex items-center justify-between gap-3">
+										<p className="text-sm text-muted-foreground">
+											Joined {new Date(member.joinedAt).toLocaleString()}
+										</p>
+										{member.role !== "owner" ? (
+											<Button
+												onClick={() => handleMemberRemove(member.userId)}
+												size="sm"
+												type="button"
+												variant="outline"
+											>
+												<Trash2Icon data-icon="inline-start" />
+												Remove
+											</Button>
+										) : null}
+									</div>
 								</div>
-								<p className="mt-2 text-sm text-muted-foreground">
-									Joined {new Date(member.joinedAt).toLocaleString()}
-								</p>
-							</div>
-						))}
+							);
+						})}
+						{memberUpdateState.kind !== "idle" ? (
+							<p className={saveMessageClassName(memberUpdateState)}>
+								{memberUpdateState.message}
+							</p>
+						) : null}
+						{memberRemoveState.kind !== "idle" ? (
+							<p className={saveMessageClassName(memberRemoveState)}>
+								{memberRemoveState.message}
+							</p>
+						) : null}
 					</CardContent>
 				</Card>
 
@@ -309,10 +443,8 @@ export const AccessManagementPanel = ({
 									<SelectContent>
 										<SelectGroup>
 											<SelectItem value="admin">Admin</SelectItem>
-											<SelectItem value="developer">Developer</SelectItem>
-											<SelectItem value="agent">Agent</SelectItem>
-											<SelectItem value="analyst">Analyst</SelectItem>
-											<SelectItem value="viewer">Viewer</SelectItem>
+											<SelectItem value="billing">Billing</SelectItem>
+											<SelectItem value="user">User</SelectItem>
 										</SelectGroup>
 									</SelectContent>
 								</Select>

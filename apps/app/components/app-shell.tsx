@@ -2,9 +2,7 @@ import { auth } from "@repo/auth/server";
 import {
 	createAdminClient,
 	getRuntimeStatus,
-	getWorkspaceContext,
-	resolveCallerWorkspace,
-	resolveOperatorWorkspaceAccess,
+	getUserWorkspaces,
 } from "@repo/database";
 import { Badge } from "@repo/design-system/components/ui/badge";
 import {
@@ -25,6 +23,7 @@ import type { RuntimeStatus, WorkspaceContext } from "@repo/domain";
 import type { Route } from "next";
 import { redirect } from "next/navigation";
 import type { ReactNode } from "react";
+import { resolveOperatorWorkspaceAccessForRequest } from "@/lib/operator-access";
 import { CommandPalette } from "./command-palette";
 import { CommandPaletteProvider } from "./command-palette-provider";
 import { MargaretProvider } from "./margaret-provider";
@@ -76,8 +75,16 @@ export const AppShell = async ({
 }) => {
 	const authState = await auth();
 
+	let currentWorkspaceId: string | null = workspaceContext?.id ?? null;
+	let currentWorkspaceRole = "user";
+	let resolvedWorkspaceContext = workspaceContext ?? null;
+	let memberships: Array<{
+		workspace: { id: string; slug: string; name: string };
+		role: string;
+	}> = [];
+
 	if (authState.userId) {
-		const access = await resolveOperatorWorkspaceAccess({
+		const access = await resolveOperatorWorkspaceAccessForRequest({
 			userId: authState.userId,
 			email: authState.user?.email,
 			emailConfirmed: Boolean(authState.user?.email_confirmed_at),
@@ -87,15 +94,30 @@ export const AppShell = async ({
 			redirect("/create-workspace" as Route);
 		}
 
-		if (access.status !== "active") {
+		if (access.status !== "active" || !access.workspace) {
 			redirect("/pending-access?reason=pending" as Route);
 		}
+
+		currentWorkspaceId = access.workspace.id;
+		currentWorkspaceRole = access.role ?? "user";
+		resolvedWorkspaceContext = access.workspace;
+		memberships = (await getUserWorkspaces(authState.userId)).map(
+			(membership) => ({
+				workspace: {
+					id: membership.workspace.id,
+					slug: membership.workspace.slug,
+					name: membership.workspace.name,
+				},
+				role: membership.role,
+			}),
+		);
 	}
 
-	const [resolvedRuntimeStatus, resolvedWorkspaceContext] = await Promise.all([
-		runtimeStatus ?? getRuntimeStatus(),
-		workspaceContext ?? getWorkspaceContext(),
-	]);
+	if (!resolvedWorkspaceContext) {
+		redirect("/sign-in" as Route);
+	}
+
+	const resolvedRuntimeStatus = runtimeStatus ?? (await getRuntimeStatus());
 	const environmentLabel = formatEnvironmentLabel(
 		resolvedRuntimeStatus.environment,
 	);
@@ -104,15 +126,17 @@ export const AppShell = async ({
 	// "Getting started" shortcut only while the operator has not yet
 	// finished the welcome wizard.
 	let onboardingComplete = true;
-	if (authState.userId) {
+	if (authState.userId && currentWorkspaceId) {
 		try {
-			const workspace = await resolveCallerWorkspace(authState.userId);
-			if (workspace) {
-				const admin = createAdminClient();
-				const result = await (
-					admin as unknown as {
-						from: (t: string) => {
-							select: (cols: string) => {
+			const admin = createAdminClient();
+			const result = await (
+				admin as unknown as {
+					from: (t: string) => {
+						select: (cols: string) => {
+							eq: (
+								c: string,
+								v: string,
+							) => {
 								eq: (
 									c: string,
 									v: string,
@@ -120,24 +144,19 @@ export const AppShell = async ({
 									eq: (
 										c: string,
 										v: string,
-									) => {
-										eq: (
-											c: string,
-											v: string,
-										) => Promise<{ data: { step_name: string }[] | null }>;
-									};
+									) => Promise<{ data: { step_name: string }[] | null }>;
 								};
 							};
 						};
-					}
-				)
-					.from("onboarding_events")
-					.select("step_name")
-					.eq("workspace_id", workspace.id)
-					.eq("user_id", authState.userId)
-					.eq("step_name", "welcome_completed");
-				onboardingComplete = (result.data ?? []).length > 0;
-			}
+					};
+				}
+			)
+				.from("onboarding_events")
+				.select("step_name")
+				.eq("workspace_id", currentWorkspaceId)
+				.eq("user_id", authState.userId)
+				.eq("step_name", "welcome_completed");
+			onboardingComplete = (result.data ?? []).length > 0;
 		} catch {
 			// If the query fails (e.g. migration not applied in a given env),
 			// default to "complete" so we don't nag operators.
@@ -155,6 +174,9 @@ export const AppShell = async ({
 					environmentLabel={environmentLabel}
 					workspaceName={resolvedWorkspaceContext.name}
 					workspaceSlug={resolvedWorkspaceContext.slug}
+					workspaceId={resolvedWorkspaceContext.id}
+					workspaceRole={currentWorkspaceRole}
+					workspaces={memberships}
 					onboardingComplete={onboardingComplete}
 				>
 					<SidebarInset className="min-h-screen">

@@ -1,11 +1,11 @@
 import { updateBillingSettings } from "@repo/database";
 import { NextResponse } from "next/server";
-import { requireSettingsAccess } from "@/lib/settings-auth";
+import { requireBillingAccess } from "@/lib/settings-auth";
 import { billingSettingsSchema } from "@/lib/settings-schemas";
 
 export const POST = async (request: Request) => {
 	try {
-		const { workspaceId } = await requireSettingsAccess();
+		const { workspaceId } = await requireBillingAccess();
 		const payload = billingSettingsSchema.parse(await request.json());
 		const overview = await updateBillingSettings({
 			...payload,

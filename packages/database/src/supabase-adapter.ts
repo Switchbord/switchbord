@@ -1265,7 +1265,7 @@ const upsertWorkspaceMembership = async (
 		{
 			workspace_id: input.workspaceId,
 			user_id: input.userId,
-			role: input.role,
+			role: input.role as Database["public"]["Enums"]["member_role"],
 		},
 		{
 			onConflict: "workspace_id,user_id",
@@ -1298,12 +1298,89 @@ const listWorkspaceMembersInSupabase = async (
 		rows.map(async (row) => ({
 			userId: row.user_id,
 			email: await resolveUserEmailById(admin, row.user_id),
-			role: row.role,
+			role: row.role as WorkspaceMemberRole,
 			joinedAt: row.created_at,
 		})),
 	);
 
 	return members;
+};
+
+const ensureWorkspaceRoleCanMutateMembers = async (
+	admin: SupabaseClient<Database>,
+	input: {
+		readonly workspaceId: string;
+		readonly actorUserId: string;
+	},
+): Promise<void> => {
+	const actorMembershipResult = await admin
+		.from("workspace_members")
+		.select("role")
+		.eq("workspace_id", input.workspaceId)
+		.eq("user_id", input.actorUserId)
+		.maybeSingle();
+	if (actorMembershipResult.error) {
+		throw new Error(
+			`load actor workspace membership: ${actorMembershipResult.error.message}`,
+		);
+	}
+	if (!actorMembershipResult.data) {
+		throw new Error("forbidden");
+	}
+	const actorRole = actorMembershipResult.data.role;
+	if (actorRole !== "owner" && actorRole !== "admin") {
+		throw new Error("forbidden");
+	}
+};
+
+const loadWorkspaceMemberRole = async (
+	admin: SupabaseClient<Database>,
+	input: {
+		readonly workspaceId: string;
+		readonly userId: string;
+		readonly actionLabel: string;
+	},
+): Promise<WorkspaceMemberRole> => {
+	const membershipResult = await admin
+		.from("workspace_members")
+		.select("role")
+		.eq("workspace_id", input.workspaceId)
+		.eq("user_id", input.userId)
+		.maybeSingle();
+	if (membershipResult.error) {
+		throw new Error(
+			`load workspace member for ${input.actionLabel}: ${membershipResult.error.message}`,
+		);
+	}
+	if (!membershipResult.data) {
+		throw new Error("workspace_member_not_found");
+	}
+	return membershipResult.data.role as WorkspaceMemberRole;
+};
+
+const ensureOwnerDemotionSafe = async (
+	admin: SupabaseClient<Database>,
+	input: {
+		readonly workspaceId: string;
+		readonly targetRole: WorkspaceMemberRole;
+	},
+): Promise<void> => {
+	if (input.targetRole !== "owner") {
+		return;
+	}
+	const ownerCountResult = await admin
+		.from("workspace_members")
+		.select("user_id", { count: "exact", head: true })
+		.eq("workspace_id", input.workspaceId)
+		.eq("role", "owner");
+	if (ownerCountResult.error) {
+		throw new Error(
+			`count workspace owners: ${ownerCountResult.error.message}`,
+		);
+	}
+	if ((ownerCountResult.count ?? 0) <= 1) {
+		throw new Error("workspace_owner_last_member");
+	}
 };
 
 const _countWorkspaceMembersInSupabase = async (
@@ -1330,7 +1407,7 @@ const mapWorkspaceInviteRow = (
 ): WorkspaceInviteSummary => ({
 	id: row.id,
 	email: row.email,
-	role: row.role,
+	role: row.role as WorkspaceMemberRole,
 	status: row.status as WorkspaceInviteStatus,
 	createdAt: row.created_at,
 	expiresAt: row.expires_at ?? undefined,
@@ -1426,7 +1503,7 @@ export const createWorkspaceInviteInSupabase = async (
 		const update = await admin
 			.from("workspace_invites")
 			.update({
-				role: input.role,
+				role: input.role as Database["public"]["Enums"]["member_role"],
 				invited_by_user_id: input.actorUserId,
 				expires_at: expiresAt,
 				updated_at: nowIso(),
@@ -1440,7 +1517,7 @@ export const createWorkspaceInviteInSupabase = async (
 		const insert = await admin.from("workspace_invites").insert({
 			workspace_id: workspace.id,
 			email,
-			role: input.role,
+			role: input.role as Database["public"]["Enums"]["member_role"],
 			status: "pending",
 			invited_by_user_id: input.actorUserId,
 			expires_at: expiresAt,
@@ -1542,14 +1619,27 @@ export const removeWorkspaceMemberFromSupabase = async (
 		throw new Error("cannot_remove_self");
 	}
 
+	await ensureWorkspaceRoleCanMutateMembers(admin, {
+		workspaceId: workspace.id,
+		actorUserId: input.actorUserId,
+	});
+
+	const targetRole = await loadWorkspaceMemberRole(admin, {
+		workspaceId: workspace.id,
+		userId: input.targetUserId,
+		actionLabel: "removal",
+	});
+	await ensureOwnerDemotionSafe(admin, {
+		workspaceId: workspace.id,
+		targetRole,
+	});
+
 	// Delete the workspace_members row.
 	const del = await admin
 		.from("workspace_members")
 		.delete()
 		.eq("workspace_id", workspace.id)
-		.eq("user_id", input.targetUserId)
-		// Guard: never delete an owner's membership through this function.
-		.neq("role", "owner");
+		.eq("user_id", input.targetUserId);
 
 	if (del.error) {
 		throw new Error(`remove workspace member: ${del.error.message}`);
@@ -1576,6 +1666,70 @@ export const removeWorkspaceMemberFromSupabase = async (
 		entityType: "workspace_member",
 		entityId: input.targetUserId,
 		summary: `Removed workspace member ${input.targetUserId}.`,
+	});
+
+	return getWorkspaceAccessSettingsFromSupabase(admin, workspace.id);
+};
+
+export const updateWorkspaceMemberRoleInSupabase = async (
+	admin: SupabaseClient<Database>,
+	input: {
+		readonly actorUserId: string;
+		readonly targetUserId: string;
+		readonly role: Exclude<WorkspaceMemberRole, "owner">;
+	},
+	workspaceId?: string,
+): Promise<WorkspaceAccessSettings> => {
+	const workspace = workspaceId
+		? (
+				await admin
+					.from("workspaces")
+					.select("id, slug, name, locale, timezone, metadata")
+					.eq("id", workspaceId)
+					.single()
+			).data!
+		: await readSingleWorkspace(admin);
+
+	if (input.actorUserId === input.targetUserId) {
+		throw new Error("cannot_update_self");
+	}
+
+	await ensureWorkspaceRoleCanMutateMembers(admin, {
+		workspaceId: workspace.id,
+		actorUserId: input.actorUserId,
+	});
+
+	const targetRole = await loadWorkspaceMemberRole(admin, {
+		workspaceId: workspace.id,
+		userId: input.targetUserId,
+		actionLabel: "role update",
+	});
+	await ensureOwnerDemotionSafe(admin, {
+		workspaceId: workspace.id,
+		targetRole,
+	});
+
+	const updateResult = await admin
+		.from("workspace_members")
+		.update({
+			role: input.role as Database["public"]["Enums"]["member_role"],
+		})
+		.eq("workspace_id", workspace.id)
+		.eq("user_id", input.targetUserId)
+		.neq("role", input.role as Database["public"]["Enums"]["member_role"]);
+	if (updateResult.error) {
+		throw new Error(
+			`update workspace member role: ${updateResult.error.message}`,
+		);
+	}
+
+	await insertAuditLog(admin, {
+		workspaceId: workspace.id,
+		actorType: "operator",
+		action: "workspace.member.role.updated",
+		entityType: "workspace_member",
+		entityId: input.targetUserId,
+		summary: `Updated workspace member ${input.targetUserId} role to ${input.role}.`,
 	});
 
 	return getWorkspaceAccessSettingsFromSupabase(admin, workspace.id);
@@ -1663,8 +1817,9 @@ export const getUserWorkspacesFromSupabase = async (
 > => {
 	const result = await admin
 		.from("workspace_members")
-		.select("role, workspaces(id, slug, name, locale, timezone)")
-		.eq("user_id", userId);
+		.select("role, created_at, workspaces(id, slug, name, locale, timezone)")
+		.eq("user_id", userId)
+		.order("created_at", { ascending: true });
 
 	if (result.error) throw result.error;
 
@@ -1729,17 +1884,24 @@ export const resolveOperatorAccessInSupabase = async (
 		readonly userId: string;
 		readonly email?: string | null;
 		readonly emailConfirmed?: boolean;
+		readonly preferredWorkspaceId?: string | null;
 	},
 ): Promise<OperatorAccessState> => {
 	// 1. Check existing workspace memberships
 	const memberships = await getUserWorkspacesFromSupabase(admin, input.userId);
 
 	if (memberships.length > 0) {
-		const first = memberships[0];
+		const preferredMembership = input.preferredWorkspaceId
+			? memberships.find(
+					(membership) =>
+						membership.workspace.id === input.preferredWorkspaceId,
+				)
+			: undefined;
+		const selected = preferredMembership ?? memberships[0];
 		return {
 			status: "active",
-			workspace: first.workspace,
-			role: first.role,
+			workspace: selected.workspace,
+			role: selected.role,
 			nextStep: "Continue to workspace setup and operational validation.",
 		};
 	}
