@@ -198,15 +198,15 @@ const Page = async () => (
 							Open-source WhatsApp ops
 						</Badge>
 
-					<h1 className="text-4xl font-bold tracking-tight sm:text-5xl lg:text-6xl">
-						The WhatsApp operations platform for growing teams.{" "}
-						<span className="text-emerald-600">Open source.</span>
-					</h1>
+						<h1 className="text-4xl font-bold tracking-tight sm:text-5xl lg:text-6xl">
+							The WhatsApp operations platform for growing teams.{" "}
+							<span className="text-emerald-600">Open source.</span>
+						</h1>
 
-					<p className="mt-5 max-w-xl text-lg text-muted-foreground">
-						Manage broadcasts, templates, and customer conversations at scale.
-						Self-host for full data sovereignty, or use our EU-hosted cloud.
-					</p>
+						<p className="mt-5 max-w-xl text-lg text-muted-foreground">
+							Manage broadcasts, templates, and customer conversations at scale.
+							Self-host for full data sovereignty, or use our EU-hosted cloud.
+						</p>
 
 						<div className="mt-8 flex flex-wrap items-center gap-3">
 							<Button asChild size="lg">
