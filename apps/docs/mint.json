@@ -78,6 +78,7 @@
         "operations/feature-flags",
         "operations/repo-fit",
         "operations/runbook",
+        "operations/supabase-migration-reliability",
         "operations/cicd",
         "operations/adversarial-review",
         "operations/pending-doc-updates"
