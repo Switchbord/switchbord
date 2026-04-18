@@ -36,6 +36,7 @@ import {
 } from "@repo/design-system/components/ui/field";
 import { Input } from "@repo/design-system/components/ui/input";
 import { Separator } from "@repo/design-system/components/ui/separator";
+import { TagInput } from "@repo/design-system/components/ui/tag-input";
 import {
 	Sheet,
 	SheetContent,
@@ -85,7 +86,7 @@ import {
 type ContactFormData = {
 	displayName: string;
 	phoneE164: string;
-	tags: string;
+	tags: string[];
 };
 
 type SheetMode = "add" | "edit";
@@ -151,6 +152,7 @@ type ContactSheetProps = {
 	open: boolean;
 	mode: SheetMode;
 	initial?: Contact;
+	allTags: string[];
 	onClose: () => void;
 	onSaved: (contact: Contact) => void;
 };
@@ -159,13 +161,14 @@ const ContactSheet = ({
 	open,
 	mode,
 	initial,
+	allTags,
 	onClose,
 	onSaved,
 }: ContactSheetProps) => {
 	const [form, setForm] = useState<ContactFormData>(() => ({
 		displayName: initial?.name ?? "",
 		phoneE164: initial?.phoneNumber ?? "",
-		tags: initial ? getMetaTags(initial).join(", ") : "",
+		tags: initial ? getMetaTags(initial) : [],
 	}));
 	const [saving, setSaving] = useState(false);
 	const [errors, setErrors] = useState<Partial<ContactFormData>>({});
@@ -177,7 +180,7 @@ const ContactSheet = ({
 		setForm({
 			displayName: initial?.name ?? "",
 			phoneE164: initial?.phoneNumber ?? "",
-			tags: initial ? getMetaTags(initial).join(", ") : "",
+			tags: initial ? getMetaTags(initial) : [],
 		});
 		setErrors({});
 	}
@@ -200,10 +203,7 @@ const ContactSheet = ({
 		if (!validate()) return;
 		setSaving(true);
 		try {
-			const tags = form.tags
-				.split(",")
-				.map((t) => t.trim())
-				.filter(Boolean);
+			const tags = form.tags.filter(Boolean);
 
 			let res: Response;
 			if (mode === "add") {
@@ -301,21 +301,22 @@ const ContactSheet = ({
 							{errors.phoneE164 && <FieldError>{errors.phoneE164}</FieldError>}
 						</Field>
 
-						<Field>
-							<FieldLabel htmlFor="contact-tags">Tags (optional)</FieldLabel>
-							<Input
-								id="contact-tags"
-								placeholder="vip, support, retail"
-								value={form.tags}
-								onChange={(e) =>
-									setForm((f) => ({ ...f, tags: e.target.value }))
-								}
-								disabled={saving}
-							/>
-							<FieldDescription>
-								Comma-separated. Tags are stored with the contact.
-							</FieldDescription>
-						</Field>
+				<Field>
+						<FieldLabel htmlFor="contact-tags">Tags (optional)</FieldLabel>
+						<TagInput
+							id="contact-tags"
+							placeholder="vip, support, retail"
+							value={form.tags}
+							onChange={(tags) =>
+								setForm((f) => ({ ...f, tags }))
+							}
+							suggestions={allTags}
+							disabled={saving}
+						/>
+						<FieldDescription>
+							Press Enter or comma to add. Suggestions appear as you type.
+						</FieldDescription>
+					</Field>
 					</FieldGroup>
 				</div>
 
@@ -572,6 +573,12 @@ export const ContactsWorkspace = ({
 		});
 	}, [deferredQuery, contacts, statusFilter]);
 
+	const allTags = useMemo(
+		() =>
+			[...new Set(contacts.flatMap((c) => c.tags.map((t) => t.label.toLowerCase())))],
+		[contacts],
+	);
+
 	const selectedContact =
 		filteredContacts.find((c) => c.id === selectedId) ??
 		filteredContacts[0] ??
@@ -633,6 +640,7 @@ export const ContactsWorkspace = ({
 			<ContactSheet
 				initial={sheetContact}
 				mode={sheetMode}
+				allTags={allTags}
 				onClose={() => setSheetOpen(false)}
 				onSaved={handleContactSaved}
 				open={sheetOpen}
