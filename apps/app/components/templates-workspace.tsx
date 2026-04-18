@@ -38,9 +38,11 @@ import {
 	Globe2Icon,
 	PlusIcon,
 	ScanTextIcon,
+	SparklesIcon,
 } from "lucide-react";
 import type { Route } from "next";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useDeferredValue, useMemo, useState } from "react";
 
 const formatDateTime = (value: string) => new Date(value).toLocaleString();
@@ -70,11 +72,23 @@ export const TemplatesWorkspace = ({
 }: {
 	initialTemplates: Template[];
 }) => {
+	const router = useRouter();
 	const [query, setQuery] = useState("");
 	const [categoryFilter, setCategoryFilter] = useState<CategoryFilter>("all");
 	const [selectedId, setSelectedId] = useState(initialTemplates[0]?.id ?? "");
 	const [copiedTemplate, setCopiedTemplate] = useState<string | null>(null);
+	const [seeding, setSeeding] = useState(false);
 	const deferredQuery = useDeferredValue(query);
+
+	const loadSampleTemplate = async () => {
+		setSeeding(true);
+		try {
+			await fetch("/api/samples/template", { method: "POST" });
+			router.refresh();
+		} finally {
+			setSeeding(false);
+		}
+	};
 
 	const filteredTemplates = useMemo(() => {
 		const normalizedQuery = deferredQuery.trim().toLowerCase();
@@ -220,21 +234,43 @@ export const TemplatesWorkspace = ({
 							</TabsList>
 						</Tabs>
 					</CardHeader>
-					<CardContent>
-						{filteredTemplates.length === 0 ? (
-							<Empty>
-								<EmptyHeader>
-									<EmptyMedia variant="icon">
-										<ScanTextIcon />
-									</EmptyMedia>
-									<EmptyTitle>No mirrored templates match</EmptyTitle>
-									<EmptyDescription>
-										Widen the category or search criteria to inspect another
-										template revision.
-									</EmptyDescription>
-								</EmptyHeader>
-							</Empty>
-						) : (
+				<CardContent>
+					{filteredTemplates.length === 0 ? (
+						<Empty>
+							<EmptyHeader>
+								<EmptyMedia variant="icon">
+									<ScanTextIcon />
+								</EmptyMedia>
+								{initialTemplates.length === 0 ? (
+									<>
+										<EmptyTitle>No templates yet</EmptyTitle>
+										<EmptyDescription>
+											Load a sample template to see how it works, or create
+											your first template from scratch.
+										</EmptyDescription>
+										<Button
+											className="mt-2"
+											disabled={seeding}
+											onClick={() => void loadSampleTemplate()}
+											size="sm"
+											variant="default"
+										>
+											<SparklesIcon data-icon="inline-start" />
+											{seeding ? "Loading…" : "Load sample template"}
+										</Button>
+									</>
+								) : (
+									<>
+										<EmptyTitle>No mirrored templates match</EmptyTitle>
+										<EmptyDescription>
+											Widen the category or search criteria to inspect another
+											template revision.
+										</EmptyDescription>
+									</>
+								)}
+							</EmptyHeader>
+						</Empty>
+					) : (
 							<Table>
 								<TableHeader>
 									<TableRow>
