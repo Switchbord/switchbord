@@ -51,9 +51,7 @@ const GbvaiBody = () => (
 		<h3>Results</h3>
 		<ul>
 			<li>100% delivery status visibility (vs 0% with Charles)</li>
-			<li>
-				Template approval workflow cut approval time from days to hours
-			</li>
+			<li>Template approval workflow cut approval time from days to hours</li>
 			<li>Inbox team response time dropped from 4h to 45min</li>
 			<li>Full GDPR-compliant audit trail for every message</li>
 		</ul>

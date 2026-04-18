@@ -147,10 +147,7 @@ const CustomersPage = () => (
 
 		<footer className="mt-16 border-t border-border bg-card/30">
 			<div className="mx-auto max-w-6xl px-6 py-8 text-center text-xs text-muted-foreground">
-				<Link
-					href="/"
-					className="transition-colors hover:text-foreground"
-				>
+				<Link href="/" className="transition-colors hover:text-foreground">
 					switchbord.ai
 				</Link>
 				<span className="mx-2">·</span>

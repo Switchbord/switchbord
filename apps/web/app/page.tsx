@@ -716,54 +716,54 @@ const Page = async () => (
 							</li>
 						</ul>
 					</div>
-				{/* Col 4 — Company */}
-				<div>
-					<h4 className="mb-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-						Company
-					</h4>
-					<ul className="space-y-2 text-sm">
-						<li>
-							<Link
-								href="https://github.com/GBVAI/switchbord"
-								className="text-muted-foreground transition-colors hover:text-foreground"
-							>
-								About
-							</Link>
-						</li>
-						<li>
-							<Link
-								href="/customers"
-								className="text-muted-foreground transition-colors hover:text-foreground"
-							>
-								Customers
-							</Link>
-						</li>
-						<li>
-							<Link
-								href="/changelog"
-								className="text-muted-foreground transition-colors hover:text-foreground"
-							>
-								Changelog
-							</Link>
-						</li>
-						<li>
-							<Link
-								href={"/security" as Route}
-								className="text-muted-foreground transition-colors hover:text-foreground"
-							>
-								Security
-							</Link>
-						</li>
-						<li>
-							<a
-								href="https://github.com/GBVAI/switchbord"
-								className="text-muted-foreground transition-colors hover:text-foreground"
-							>
-								Open Source
-							</a>
-						</li>
-					</ul>
-				</div>
+					{/* Col 4 — Company */}
+					<div>
+						<h4 className="mb-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+							Company
+						</h4>
+						<ul className="space-y-2 text-sm">
+							<li>
+								<Link
+									href="https://github.com/GBVAI/switchbord"
+									className="text-muted-foreground transition-colors hover:text-foreground"
+								>
+									About
+								</Link>
+							</li>
+							<li>
+								<Link
+									href="/customers"
+									className="text-muted-foreground transition-colors hover:text-foreground"
+								>
+									Customers
+								</Link>
+							</li>
+							<li>
+								<Link
+									href="/changelog"
+									className="text-muted-foreground transition-colors hover:text-foreground"
+								>
+									Changelog
+								</Link>
+							</li>
+							<li>
+								<Link
+									href={"/security" as Route}
+									className="text-muted-foreground transition-colors hover:text-foreground"
+								>
+									Security
+								</Link>
+							</li>
+							<li>
+								<a
+									href="https://github.com/GBVAI/switchbord"
+									className="text-muted-foreground transition-colors hover:text-foreground"
+								>
+									Open Source
+								</a>
+							</li>
+						</ul>
+					</div>
 
 					{/* Col 5 — Compare */}
 					<div>
