@@ -601,15 +601,15 @@ export const LlmProvidersPanel = () => {
 								<Card className="border-border/70" key={def.id}>
 									<CardHeader className="pb-3">
 										<div className="flex items-center justify-between gap-3">
-					<div className="flex items-center gap-2">
-								<CircleIcon
-									className={`size-2.5 fill-current ${def.colorClass}`}
-								/>
-								<CardTitle className="text-sm font-semibold flex items-center gap-1.5">
-									{def.label}
-									<FieldInfoTooltip>{def.tooltip}</FieldInfoTooltip>
-								</CardTitle>
-							</div>
+											<div className="flex items-center gap-2">
+												<CircleIcon
+													className={`size-2.5 fill-current ${def.colorClass}`}
+												/>
+												<CardTitle className="text-sm font-semibold flex items-center gap-1.5">
+													{def.label}
+													<FieldInfoTooltip>{def.tooltip}</FieldInfoTooltip>
+												</CardTitle>
+											</div>
 											{isConnected ? (
 												<Badge
 													className="gap-1 bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/30 dark:text-emerald-400 dark:border-emerald-800"

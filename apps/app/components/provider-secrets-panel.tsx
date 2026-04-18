@@ -320,15 +320,15 @@ export const ProviderSecretsPanel = ({
 					const isConfigured = existing?.configured === true;
 					const sessionSaved = state.saved;
 
-				return (
-					<Card className="border-border/70" key={secret.id}>
-						<CardHeader className="pb-3">
-							<div className="flex items-center justify-between gap-3">
-								<CardTitle className="text-sm font-semibold flex items-center gap-1.5">
-									{secret.label}
-									<FieldInfoTooltip>{secret.tooltip}</FieldInfoTooltip>
-								</CardTitle>
-								<div className="flex items-center gap-2">
+					return (
+						<Card className="border-border/70" key={secret.id}>
+							<CardHeader className="pb-3">
+								<div className="flex items-center justify-between gap-3">
+									<CardTitle className="text-sm font-semibold flex items-center gap-1.5">
+										{secret.label}
+										<FieldInfoTooltip>{secret.tooltip}</FieldInfoTooltip>
+									</CardTitle>
+									<div className="flex items-center gap-2">
 										{isConfigured || sessionSaved ? (
 											<Badge
 												className="gap-1 bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/30 dark:text-emerald-400 dark:border-emerald-800"
