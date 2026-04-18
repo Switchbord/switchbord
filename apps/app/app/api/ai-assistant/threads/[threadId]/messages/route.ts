@@ -8,15 +8,44 @@
 import { auth } from "@repo/auth/server";
 import { createAdminClient } from "@repo/database";
 import { NextResponse } from "next/server";
+import { resolveOperatorWorkspaceAccessForRequest } from "@/lib/operator-access";
 
 type ThreadParams = { params: Promise<{ threadId: string }> };
 
-async function verifyThreadOwnership(threadId: string, userId: string) {
+const resolveThreadMessagesAccess = async (request: Request) => {
+	const authState = await auth();
+	if (!authState.userId) {
+		throw new Error("unauthenticated");
+	}
+
+	const access = await resolveOperatorWorkspaceAccessForRequest({
+		userId: authState.userId,
+		email: authState.user?.email,
+		emailConfirmed: Boolean(authState.user?.email_confirmed_at),
+		request,
+	});
+
+	if (access.status !== "active" || !access.workspace?.id) {
+		throw new Error("forbidden");
+	}
+
+	return {
+		userId: authState.userId,
+		workspaceId: access.workspace.id,
+	};
+};
+
+async function verifyThreadOwnership(
+	threadId: string,
+	userId: string,
+	workspaceId: string,
+) {
 	const admin = createAdminClient();
 	const { data, error } = await admin
 		.from("ai_threads")
 		.select("id")
 		.eq("id", threadId)
+		.eq("workspace_id", workspaceId)
 		.eq("user_id", userId)
 		.single();
 
@@ -26,15 +55,12 @@ async function verifyThreadOwnership(threadId: string, userId: string) {
 	return true;
 }
 
-export async function GET(_request: Request, { params }: ThreadParams) {
+export async function GET(request: Request, { params }: ThreadParams) {
 	try {
-		const authState = await auth();
-		if (!authState.userId) {
-			return NextResponse.json({ error: "unauthenticated" }, { status: 401 });
-		}
+		const { userId, workspaceId } = await resolveThreadMessagesAccess(request);
 
 		const { threadId } = await params;
-		const owned = await verifyThreadOwnership(threadId, authState.userId);
+		const owned = await verifyThreadOwnership(threadId, userId, workspaceId);
 		if (!owned) {
 			return NextResponse.json({ error: "not_found" }, { status: 404 });
 		}
@@ -56,6 +82,12 @@ export async function GET(_request: Request, { params }: ThreadParams) {
 
 		return NextResponse.json({ messages: data ?? [] });
 	} catch (error) {
+		if (error instanceof Error && error.message === "unauthenticated") {
+			return NextResponse.json({ error: "unauthenticated" }, { status: 401 });
+		}
+		if (error instanceof Error && error.message === "forbidden") {
+			return NextResponse.json({ error: "forbidden" }, { status: 403 });
+		}
 		console.error("[margaret-messages] GET error:", error);
 		return NextResponse.json({ error: "internal_error" }, { status: 500 });
 	}
@@ -76,13 +108,10 @@ type SaveMessagesBody = {
 
 export async function POST(request: Request, { params }: ThreadParams) {
 	try {
-		const authState = await auth();
-		if (!authState.userId) {
-			return NextResponse.json({ error: "unauthenticated" }, { status: 401 });
-		}
+		const { userId, workspaceId } = await resolveThreadMessagesAccess(request);
 
 		const { threadId } = await params;
-		const owned = await verifyThreadOwnership(threadId, authState.userId);
+		const owned = await verifyThreadOwnership(threadId, userId, workspaceId);
 		if (!owned) {
 			return NextResponse.json({ error: "not_found" }, { status: 404 });
 		}
@@ -130,10 +159,18 @@ export async function POST(request: Request, { params }: ThreadParams) {
 				message_count: count ?? 0,
 				updated_at: new Date().toISOString(),
 			})
-			.eq("id", threadId);
+			.eq("id", threadId)
+			.eq("workspace_id", workspaceId)
+			.eq("user_id", userId);
 
 		return NextResponse.json({ messages: data ?? [] }, { status: 201 });
 	} catch (error) {
+		if (error instanceof Error && error.message === "unauthenticated") {
+			return NextResponse.json({ error: "unauthenticated" }, { status: 401 });
+		}
+		if (error instanceof Error && error.message === "forbidden") {
+			return NextResponse.json({ error: "forbidden" }, { status: 403 });
+		}
 		console.error("[margaret-messages] POST error:", error);
 		return NextResponse.json({ error: "internal_error" }, { status: 500 });
 	}

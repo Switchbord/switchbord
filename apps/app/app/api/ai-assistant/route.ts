@@ -17,6 +17,7 @@ import { auth } from "@repo/auth/server";
 import { createAdminClient } from "@repo/database";
 import { streamText } from "ai";
 import { NextResponse } from "next/server";
+import { resolveOperatorWorkspaceAccessForRequest } from "@/lib/operator-access";
 
 export const maxDuration = 60;
 
@@ -27,26 +28,35 @@ type RequestBody = {
 	threadId?: string;
 };
 
+type AssistantAccess = {
+	readonly workspaceId: string;
+};
+
+const resolveAssistantAccess = async (request: Request): Promise<AssistantAccess> => {
+	const authState = await auth();
+	if (!authState.userId) {
+		throw new Error("unauthenticated");
+	}
+
+	const access = await resolveOperatorWorkspaceAccessForRequest({
+		userId: authState.userId,
+		email: authState.user?.email,
+		emailConfirmed: Boolean(authState.user?.email_confirmed_at),
+		request,
+	});
+
+	if (access.status !== "active" || !access.workspace?.id) {
+		throw new Error("forbidden");
+	}
+
+	return {
+		workspaceId: access.workspace.id,
+	};
+};
+
 export async function POST(request: Request) {
 	try {
-		// Auth guard — require authenticated session
-		const authState = await auth();
-		if (!authState.userId) {
-			return NextResponse.json({ error: "unauthenticated" }, { status: 401 });
-		}
-
-		// Workspace membership check — query workspace_members directly
-		const adminClient = createAdminClient();
-		const { data: membership } = await adminClient
-			.from("workspace_members")
-			.select("user_id")
-			.eq("user_id", authState.userId)
-			.limit(1)
-			.maybeSingle();
-
-		if (!membership) {
-			return NextResponse.json({ error: "forbidden" }, { status: 403 });
-		}
+		const { workspaceId } = await resolveAssistantAccess(request);
 
 		const body = (await request.json()) as RequestBody;
 		const { messages, context, modelRef, threadId } = body;
@@ -57,7 +67,7 @@ export async function POST(request: Request) {
 
 		// Save user message to thread if threadId provided
 		if (threadId) {
-			await saveThreadMessage(threadId, messages[messages.length - 1]);
+			await saveThreadMessage(threadId, messages[messages.length - 1], workspaceId);
 		}
 
 		const modelRefStr =
@@ -97,7 +107,7 @@ export async function POST(request: Request) {
 				if (threadId) {
 					const assistantContent = completion.text ?? "";
 					if (assistantContent) {
-						await saveMessageDirect(threadId, {
+						await saveMessageDirect(threadId, workspaceId, {
 							role: "assistant",
 							content: assistantContent,
 							input_tokens: completion.usage?.inputTokens ?? null,
@@ -110,6 +120,12 @@ export async function POST(request: Request) {
 
 		return result.toUIMessageStreamResponse();
 	} catch (error) {
+		if (error instanceof Error && error.message === "unauthenticated") {
+			return NextResponse.json({ error: "unauthenticated" }, { status: 401 });
+		}
+		if (error instanceof Error && error.message === "forbidden") {
+			return NextResponse.json({ error: "forbidden" }, { status: 403 });
+		}
 		console.error("[margaret] Error:", error);
 		return NextResponse.json({ error: "internal_error" }, { status: 500 });
 	}
@@ -118,6 +134,7 @@ export async function POST(request: Request) {
 async function saveThreadMessage(
 	threadId: string,
 	message: { role: string; parts: { type: string; text?: string }[] },
+	workspaceId: string,
 ) {
 	const content = message.parts
 		.filter(
@@ -129,7 +146,7 @@ async function saveThreadMessage(
 
 	if (!content) return;
 
-	await saveMessageDirect(threadId, {
+	await saveMessageDirect(threadId, workspaceId, {
 		role: message.role as "user" | "assistant" | "tool",
 		content,
 	});
@@ -137,6 +154,7 @@ async function saveThreadMessage(
 
 async function saveMessageDirect(
 	threadId: string,
+	workspaceId: string,
 	message: {
 		role: "user" | "assistant" | "tool";
 		content: string;
@@ -148,6 +166,17 @@ async function saveMessageDirect(
 ) {
 	try {
 		const admin = createAdminClient();
+		const { data: thread } = await admin
+			.from("ai_threads")
+			.select("id")
+			.eq("id", threadId)
+			.eq("workspace_id", workspaceId)
+			.maybeSingle();
+
+		if (!thread) {
+			return;
+		}
+
 		await admin.from("ai_thread_messages").insert({
 			thread_id: threadId,
 			role: message.role,
@@ -162,7 +191,8 @@ async function saveMessageDirect(
 		await admin
 			.from("ai_threads")
 			.update({ updated_at: new Date().toISOString() })
-			.eq("id", threadId);
+			.eq("id", threadId)
+			.eq("workspace_id", workspaceId);
 	} catch (err) {
 		console.error("[margaret] Failed to save message:", err);
 	}
