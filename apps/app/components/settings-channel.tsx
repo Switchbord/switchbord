@@ -499,6 +499,7 @@ export const SettingsChannelSection = () => {
 					id="channel-phone-number-id"
 					label="WhatsApp phone ID"
 					description="The unique ID Meta assigns to this WhatsApp number. Find it in Meta Business Manager → WhatsApp Accounts → Phone Numbers."
+					tooltip="The numeric ID of your WhatsApp Business phone number. Find it in Meta Business Suite → WhatsApp Accounts → [your WABA] → Phone Numbers."
 					value={phoneNumberIdIsReal ? channel.phoneNumberId : ""}
 					maskedValue={
 						phoneNumberIdIsReal ? maskId(channel.phoneNumberId) : undefined
@@ -513,6 +514,7 @@ export const SettingsChannelSection = () => {
 					id="channel-waba-id"
 					label="WhatsApp Business Account ID"
 					description="WhatsApp Business Account ID from Meta Business Manager → Accounts → WhatsApp Accounts."
+					tooltip="Your WhatsApp Business Account ID. Find it in Meta Business Suite → Business Settings → Accounts → WhatsApp Accounts."
 					value={wabaIdIsReal ? channel.wabaId : ""}
 					maskedValue={wabaIdIsReal ? maskId(channel.wabaId) : undefined}
 					isSecret={wabaIdIsReal}
