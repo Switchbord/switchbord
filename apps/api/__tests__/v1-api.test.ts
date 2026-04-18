@@ -517,6 +517,7 @@ describe("POST /api/v1/messages", () => {
 				templateName: "hello_world",
 				sendMode: "template",
 			}),
+			"ws-test",
 		);
 	});
 });

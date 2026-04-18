@@ -179,15 +179,19 @@ export const POST = async (request: Request) => {
 			);
 		}
 
-		const message = await appendOutboundMessage(conversationId, {
-			body: messageBody,
-			sendMode,
-			templateName,
-			mediaUrl,
-			mediaType,
-			mediaCaption,
-			mediaFilename,
-		});
+		const message = await appendOutboundMessage(
+			conversationId,
+			{
+				body: messageBody,
+				sendMode,
+				templateName,
+				mediaUrl,
+				mediaType,
+				mediaCaption,
+				mediaFilename,
+			},
+			caller.workspaceId,
+		);
 
 		if (!message) {
 			return NextResponse.json(

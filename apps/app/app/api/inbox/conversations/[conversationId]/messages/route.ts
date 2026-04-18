@@ -1,12 +1,9 @@
 import { analytics } from "@repo/analytics/server";
 import { auth } from "@repo/auth/server";
-import {
-	appendOutboundMessage,
-	getWorkspaceContext,
-	resolveOperatorWorkspaceAccess,
-} from "@repo/database";
+import { appendOutboundMessage } from "@repo/database";
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { resolveOperatorWorkspaceAccessForRequest } from "@/lib/operator-access";
 
 const sendModeSchema = z.enum(["freeform", "template", "interactive", "media"]);
 
@@ -66,24 +63,20 @@ const resolveInboxAccess = async () => {
 		throw new Error("unauthenticated");
 	}
 
-	const [access, workspaceContext] = await Promise.all([
-		resolveOperatorWorkspaceAccess({
-			userId: authState.userId,
-			email: authState.user?.email,
-			emailConfirmed: Boolean(authState.user?.email_confirmed_at),
-		}),
-		getWorkspaceContext(),
-	]);
+	const access = await resolveOperatorWorkspaceAccessForRequest({
+		userId: authState.userId,
+		email: authState.user?.email,
+		emailConfirmed: Boolean(authState.user?.email_confirmed_at),
+	});
 
 	if (access.status !== "active" || !access.workspace) {
 		throw new Error("forbidden");
 	}
 
-	if (access.workspace.id !== workspaceContext.id) {
-		throw new Error("forbidden");
-	}
-
-	return authState.userId;
+	return {
+		userId: authState.userId,
+		workspaceId: access.workspace.id,
+	};
 };
 
 interface RouteContext {
@@ -120,7 +113,7 @@ const mapSendErrorToStatus = (errorMessage: string) => {
 
 export const POST = async (request: Request, context: RouteContext) => {
 	try {
-		const userId = await resolveInboxAccess();
+		const { userId, workspaceId } = await resolveInboxAccess();
 		const { conversationId } = await context.params;
 		const normalizedConversationId = validateConversationId(conversationId);
 		const payload = sendMessageSchema.safeParse(await parseJsonBody(request));
@@ -138,6 +131,7 @@ export const POST = async (request: Request, context: RouteContext) => {
 		const message = await appendOutboundMessage(
 			normalizedConversationId,
 			payload.data,
+			workspaceId,
 		);
 		if (!message) {
 			return NextResponse.json(

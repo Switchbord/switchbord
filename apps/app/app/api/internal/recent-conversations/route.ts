@@ -1,10 +1,7 @@
 import { auth } from "@repo/auth/server";
-import {
-	getWorkspaceContext,
-	listConversations,
-	resolveOperatorWorkspaceAccess,
-} from "@repo/database";
+import { listConversations } from "@repo/database";
 import { NextResponse } from "next/server";
+import { resolveOperatorWorkspaceAccessForRequest } from "@/lib/operator-access";
 
 const RECENT_LIMIT = 10;
 
@@ -18,24 +15,17 @@ const resolveInboxAccess = async () => {
 		throw new Error("unauthenticated");
 	}
 
-	const [access, workspaceContext] = await Promise.all([
-		resolveOperatorWorkspaceAccess({
-			userId: authState.userId,
-			email: authState.user?.email,
-			emailConfirmed: Boolean(authState.user?.email_confirmed_at),
-		}),
-		getWorkspaceContext(),
-	]);
+	const access = await resolveOperatorWorkspaceAccessForRequest({
+		userId: authState.userId,
+		email: authState.user?.email,
+		emailConfirmed: Boolean(authState.user?.email_confirmed_at),
+	});
 
 	if (access.status !== "active" || !access.workspace) {
 		throw new Error("forbidden");
 	}
 
-	if (access.workspace.id !== workspaceContext.id) {
-		throw new Error("forbidden");
-	}
-
-	return { workspaceId: workspaceContext.id };
+	return { workspaceId: access.workspace.id };
 };
 
 export const GET = async () => {

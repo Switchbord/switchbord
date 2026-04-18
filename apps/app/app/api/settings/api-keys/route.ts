@@ -1,4 +1,4 @@
-import { createApiKey, getWorkspaceContext, listApiKeys } from "@repo/database";
+import { createApiKey, listApiKeys } from "@repo/database";
 import type { ApiKeyScope } from "@repo/domain";
 import { NextResponse } from "next/server";
 import {
@@ -17,9 +17,8 @@ const validScopes = new Set<string>([
 
 export const GET = async () => {
 	try {
-		await requireSettingsAccess();
-		const workspace = await getWorkspaceContext();
-		const keys = await listApiKeys(workspace.id);
+		const { workspaceId } = await requireSettingsAccess();
+		const keys = await listApiKeys(workspaceId);
 
 		return NextResponse.json({
 			keys,
@@ -57,8 +56,7 @@ export const GET = async () => {
 
 export const POST = async (request: Request) => {
 	try {
-		const { userId } = await requireSettingsAccess();
-		const workspace = await getWorkspaceContext();
+		const { userId, workspaceId } = await requireSettingsAccess();
 		const body = (await request.json()) as {
 			name?: string;
 			scope?: string;
@@ -78,7 +76,7 @@ export const POST = async (request: Request) => {
 		}
 
 		const result = await createApiKey({
-			workspaceId: workspace.id,
+			workspaceId,
 			name: body.name.trim(),
 			scope: body.scope as ApiKeyScope,
 			createdBy: userId,

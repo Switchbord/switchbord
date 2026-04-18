@@ -1,4 +1,8 @@
-import { appendOutboundMessage, getConversationById } from "@repo/database";
+import {
+	appendOutboundMessage,
+	getConversationById,
+	resolveCallerWorkspace,
+} from "@repo/database";
 import { z } from "zod";
 
 const sendMessageSchema = z.object({
@@ -47,9 +51,27 @@ interface RouteContext {
 	}>;
 }
 
-export const GET = async (_request: Request, context: RouteContext) => {
+const resolveWorkspaceIdFromRequest = async (request: Request) => {
+	const workspaceHeader = request.headers.get("x-workspace-id")?.trim();
+	if (workspaceHeader) {
+		return workspaceHeader;
+	}
+
+	const userId = request.headers.get("x-user-id")?.trim();
+	if (!userId) {
+		return null;
+	}
+	const workspace = await resolveCallerWorkspace(userId).catch(() => null);
+	return workspace?.id ?? null;
+};
+
+export const GET = async (request: Request, context: RouteContext) => {
+	const workspaceId = await resolveWorkspaceIdFromRequest(request);
 	const { conversationId } = await context.params;
-	const conversation = await getConversationById(conversationId);
+	const conversation = await getConversationById(
+		conversationId,
+		workspaceId ?? undefined,
+	);
 
 	if (!conversation) {
 		return Response.json(
@@ -66,6 +88,7 @@ export const GET = async (_request: Request, context: RouteContext) => {
 };
 
 export const POST = async (request: Request, context: RouteContext) => {
+	const workspaceId = await resolveWorkspaceIdFromRequest(request);
 	const { conversationId } = await context.params;
 	const payload = sendMessageSchema.safeParse(await request.json());
 
@@ -79,7 +102,11 @@ export const POST = async (request: Request, context: RouteContext) => {
 		);
 	}
 
-	const message = await appendOutboundMessage(conversationId, payload.data);
+	const message = await appendOutboundMessage(
+		conversationId,
+		payload.data,
+		workspaceId ?? undefined,
+	);
 
 	if (!message) {
 		return Response.json(

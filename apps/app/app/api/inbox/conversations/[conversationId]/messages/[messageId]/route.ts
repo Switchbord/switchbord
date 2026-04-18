@@ -7,13 +7,10 @@
 
 import { analytics } from "@repo/analytics/server";
 import { auth } from "@repo/auth/server";
-import {
-	createAdminClient,
-	getWorkspaceContext,
-	resolveOperatorWorkspaceAccess,
-} from "@repo/database";
+import { createAdminClient } from "@repo/database";
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { resolveOperatorWorkspaceAccessForRequest } from "@/lib/operator-access";
 
 const resolveInboxAccess = async () => {
 	const authState = await auth();
@@ -21,24 +18,17 @@ const resolveInboxAccess = async () => {
 		throw new Error("unauthenticated");
 	}
 
-	const [access, workspaceContext] = await Promise.all([
-		resolveOperatorWorkspaceAccess({
-			userId: authState.userId,
-			email: authState.user?.email,
-			emailConfirmed: Boolean(authState.user?.email_confirmed_at),
-		}),
-		getWorkspaceContext(),
-	]);
+	const access = await resolveOperatorWorkspaceAccessForRequest({
+		userId: authState.userId,
+		email: authState.user?.email,
+		emailConfirmed: Boolean(authState.user?.email_confirmed_at),
+	});
 
 	if (access.status !== "active" || !access.workspace) {
 		throw new Error("forbidden");
 	}
 
-	if (access.workspace.id !== workspaceContext.id) {
-		throw new Error("forbidden");
-	}
-
-	return authState.userId;
+	return { workspaceId: access.workspace.id };
 };
 
 interface RouteContext {
@@ -59,7 +49,7 @@ const approveSchema = z.object({
  */
 export const PATCH = async (request: Request, context: RouteContext) => {
 	try {
-		await resolveInboxAccess();
+		const { workspaceId } = await resolveInboxAccess();
 		const { conversationId, messageId } = await context.params;
 		const payload = approveSchema.safeParse(await request.json());
 
@@ -83,6 +73,7 @@ export const PATCH = async (request: Request, context: RouteContext) => {
 			)
 			.eq("id", messageId)
 			.eq("conversation_id", conversationId)
+			.eq("workspace_id", workspaceId)
 			.maybeSingle();
 
 		if (msgResult.error || !msgResult.data) {
@@ -106,6 +97,7 @@ export const PATCH = async (request: Request, context: RouteContext) => {
 				body: updatedBody,
 			})
 			.eq("id", messageId)
+			.eq("workspace_id", workspaceId)
 			.select("id")
 			.single();
 
@@ -157,7 +149,7 @@ export const PATCH = async (request: Request, context: RouteContext) => {
  */
 export const DELETE = async (_request: Request, context: RouteContext) => {
 	try {
-		await resolveInboxAccess();
+		const { workspaceId } = await resolveInboxAccess();
 		const { conversationId, messageId } = await context.params;
 
 		const admin = createAdminClient();
@@ -168,6 +160,7 @@ export const DELETE = async (_request: Request, context: RouteContext) => {
 			.select("id, status")
 			.eq("id", messageId)
 			.eq("conversation_id", conversationId)
+			.eq("workspace_id", workspaceId)
 			.maybeSingle();
 
 		if (msgResult.error || !msgResult.data) {
@@ -182,7 +175,8 @@ export const DELETE = async (_request: Request, context: RouteContext) => {
 		const deleteResult = await admin
 			.from("messages")
 			.delete()
-			.eq("id", messageId);
+			.eq("id", messageId)
+			.eq("workspace_id", workspaceId);
 
 		if (deleteResult.error) {
 			throw new Error(`Failed to dismiss draft: ${deleteResult.error.message}`);

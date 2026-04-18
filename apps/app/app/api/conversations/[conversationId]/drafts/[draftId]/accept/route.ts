@@ -1,11 +1,7 @@
 import { auth } from "@repo/auth/server";
-import {
-	appendOutboundMessage,
-	createAdminClient,
-	getWorkspaceContext,
-	resolveOperatorWorkspaceAccess,
-} from "@repo/database";
+import { appendOutboundMessage, createAdminClient } from "@repo/database";
 import { NextResponse } from "next/server";
+import { resolveOperatorWorkspaceAccessForRequest } from "@/lib/operator-access";
 
 const resolveInboxAccess = async () => {
 	const authState = await auth();
@@ -13,20 +9,13 @@ const resolveInboxAccess = async () => {
 		throw new Error("unauthenticated");
 	}
 
-	const [access, workspaceContext] = await Promise.all([
-		resolveOperatorWorkspaceAccess({
-			userId: authState.userId,
-			email: authState.user?.email,
-			emailConfirmed: Boolean(authState.user?.email_confirmed_at),
-		}),
-		getWorkspaceContext(),
-	]);
+	const access = await resolveOperatorWorkspaceAccessForRequest({
+		userId: authState.userId,
+		email: authState.user?.email,
+		emailConfirmed: Boolean(authState.user?.email_confirmed_at),
+	});
 
 	if (access.status !== "active" || !access.workspace) {
-		throw new Error("forbidden");
-	}
-
-	if (access.workspace.id !== workspaceContext.id) {
 		throw new Error("forbidden");
 	}
 
@@ -85,10 +74,14 @@ export const POST = async (_request: Request, context: RouteContext) => {
 			);
 		}
 
-		const message = await appendOutboundMessage(normalizedConversationId, {
-			body: draft.content,
-			sendMode: "freeform",
-		});
+		const message = await appendOutboundMessage(
+			normalizedConversationId,
+			{
+				body: draft.content,
+				sendMode: "freeform",
+			},
+			workspaceId,
+		);
 
 		if (!message) {
 			return NextResponse.json(

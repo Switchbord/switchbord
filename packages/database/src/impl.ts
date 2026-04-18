@@ -699,14 +699,15 @@ export const queueOutboxJob = async (input: {
 export const appendOutboundMessage = async (
 	conversationId: string,
 	input: AppendOutboundMessageInput,
+	workspaceId?: string,
 ): Promise<Message | null> => {
 	return appendOutboundMessageInSupabase(
 		createAdminClient(),
 		conversationId,
 		input,
+		workspaceId,
 	);
 };
-
 export const syncContact = async (
 	input: ContactSyncInput,
 ): Promise<{

@@ -31,6 +31,7 @@ describe("GET /api/settings/api-keys", () => {
 		requireSettingsAccessMock.mockResolvedValue({
 			role: "developer",
 			userId: "user-1",
+			workspaceId: "ws-1",
 		});
 		getWorkspaceContextMock.mockResolvedValue({ id: "ws-1" });
 	});

@@ -4496,13 +4496,17 @@ export const appendOutboundMessageInSupabase = async (
 		readonly interactiveListSections?: readonly import("@repo/whatsapp").InteractiveListSection[];
 		readonly interactiveListButtonLabel?: string;
 	},
+	workspaceId?: string,
 ): Promise<Message | null> => {
-	const { workspaceId } = await resolveWorkspaceContext(admin);
+	const { workspaceId: resolvedWorkspaceId } = await resolveWorkspaceContext(
+		admin,
+		workspaceId ? { workspaceId } : undefined,
+	);
 	const conversationResult = await admin
 		.from("conversations")
 		.select("*")
 		.eq("id", conversationId)
-		.eq("workspace_id", workspaceId)
+		.eq("workspace_id", resolvedWorkspaceId)
 		.maybeSingle();
 
 	if (conversationResult.error) {
