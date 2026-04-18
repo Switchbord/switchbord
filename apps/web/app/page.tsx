@@ -725,7 +725,6 @@ const Page = async () => (
 							</li>
 						</ul>
 					</div>
-
 					{/* Col 4 — Company */}
 					<div>
 						<h4 className="mb-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
