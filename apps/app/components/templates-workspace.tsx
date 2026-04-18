@@ -234,43 +234,43 @@ export const TemplatesWorkspace = ({
 							</TabsList>
 						</Tabs>
 					</CardHeader>
-				<CardContent>
-					{filteredTemplates.length === 0 ? (
-						<Empty>
-							<EmptyHeader>
-								<EmptyMedia variant="icon">
-									<ScanTextIcon />
-								</EmptyMedia>
-								{initialTemplates.length === 0 ? (
-									<>
-										<EmptyTitle>No templates yet</EmptyTitle>
-										<EmptyDescription>
-											Load a sample template to see how it works, or create
-											your first template from scratch.
-										</EmptyDescription>
-										<Button
-											className="mt-2"
-											disabled={seeding}
-											onClick={() => void loadSampleTemplate()}
-											size="sm"
-											variant="default"
-										>
-											<SparklesIcon data-icon="inline-start" />
-											{seeding ? "Loading…" : "Load sample template"}
-										</Button>
-									</>
-								) : (
-									<>
-										<EmptyTitle>No mirrored templates match</EmptyTitle>
-										<EmptyDescription>
-											Widen the category or search criteria to inspect another
-											template revision.
-										</EmptyDescription>
-									</>
-								)}
-							</EmptyHeader>
-						</Empty>
-					) : (
+					<CardContent>
+						{filteredTemplates.length === 0 ? (
+							<Empty>
+								<EmptyHeader>
+									<EmptyMedia variant="icon">
+										<ScanTextIcon />
+									</EmptyMedia>
+									{initialTemplates.length === 0 ? (
+										<>
+											<EmptyTitle>No templates yet</EmptyTitle>
+											<EmptyDescription>
+												Load a sample template to see how it works, or create
+												your first template from scratch.
+											</EmptyDescription>
+											<Button
+												className="mt-2"
+												disabled={seeding}
+												onClick={() => void loadSampleTemplate()}
+												size="sm"
+												variant="default"
+											>
+												<SparklesIcon data-icon="inline-start" />
+												{seeding ? "Loading…" : "Load sample template"}
+											</Button>
+										</>
+									) : (
+										<>
+											<EmptyTitle>No mirrored templates match</EmptyTitle>
+											<EmptyDescription>
+												Widen the category or search criteria to inspect another
+												template revision.
+											</EmptyDescription>
+										</>
+									)}
+								</EmptyHeader>
+							</Empty>
+						) : (
 							<Table>
 								<TableHeader>
 									<TableRow>

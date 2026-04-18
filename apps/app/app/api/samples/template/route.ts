@@ -21,9 +21,6 @@ export const POST = async () => {
 			return NextResponse.json({ error: "forbidden" }, { status: 403 });
 		}
 
-		return NextResponse.json(
-			{ error: "sample_seed_failed" },
-			{ status: 500 },
-		);
+		return NextResponse.json({ error: "sample_seed_failed" }, { status: 500 });
 	}
 };
