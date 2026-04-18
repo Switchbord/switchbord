@@ -1,6 +1,7 @@
 "use client";
 
 import { Button } from "@repo/design-system/components/ui/button";
+import { FieldInfoTooltip } from "@repo/design-system/components/ui/field-info-tooltip";
 import { Input } from "@repo/design-system/components/ui/input";
 import {
 	Tooltip,
@@ -20,6 +21,7 @@ interface ConfigFieldProps {
 	id: string;
 	label: string;
 	description: string;
+	tooltip?: string;
 	value: string;
 	maskedValue?: string;
 	isSecret?: boolean;
@@ -39,6 +41,7 @@ export const ConfigField = ({
 	id,
 	label,
 	description,
+	tooltip,
 	value,
 	maskedValue,
 	isSecret = false,
@@ -167,6 +170,11 @@ export const ConfigField = ({
 			<div>
 				<label htmlFor={id} className="text-sm font-medium leading-none">
 					{label}
+					{tooltip ? (
+						<span className="ml-1.5 inline-flex align-middle">
+							<FieldInfoTooltip>{tooltip}</FieldInfoTooltip>
+						</span>
+					) : null}
 				</label>
 				<p className="text-sm text-muted-foreground mt-0.5">{description}</p>
 			</div>
