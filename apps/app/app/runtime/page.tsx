@@ -11,12 +11,14 @@ import {
 } from "@repo/design-system/components/ui/card";
 import { providerConstraints } from "@repo/whatsapp";
 import { AppShell } from "@/components/app-shell";
+import { requireSettingsAccess } from "@/lib/settings-auth";
 
 const RuntimePage = async () => {
+	const { workspaceId } = await requireSettingsAccess();
 	const [runtimeStatus, webhookEvents, outboxJobs] = await Promise.all([
-		getRuntimeStatus(),
-		listWebhookEvents(6),
-		listOutboxJobs(6),
+		getRuntimeStatus(workspaceId),
+		listWebhookEvents(workspaceId, 6),
+		listOutboxJobs(workspaceId, 6),
 	]);
 
 	return (

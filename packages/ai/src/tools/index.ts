@@ -9,10 +9,11 @@ export const searchConversationsTool = tool({
 		"Search conversations by contact name or phone number. Returns up to 10 results.",
 	inputSchema: z.object({
 		query: z.string().describe("Search query — contact name or phone"),
+		workspaceId: z.string().describe("Workspace ID for scoping"),
 	}),
-	execute: async ({ query }: { query: string }) => {
+	execute: async ({ query, workspaceId }: { query: string; workspaceId: string }) => {
 		const { listConversations } = await import("@repo/database");
-		const conversations = await listConversations(20, 0);
+		const conversations = await listConversations(20, 0, workspaceId);
 		const q = query.toLowerCase();
 		const filtered = conversations.filter(
 			(c) =>
@@ -32,10 +33,11 @@ export const getContactDetailsTool = tool({
 	description: "List contacts with an optional search filter.",
 	inputSchema: z.object({
 		query: z.string().default("").describe("Optional name or phone filter"),
+		workspaceId: z.string().describe("Workspace ID for scoping"),
 	}),
-	execute: async ({ query }: { query: string }) => {
+	execute: async ({ query, workspaceId }: { query: string; workspaceId: string }) => {
 		const { listContacts } = await import("@repo/database");
-		const contacts = await listContacts(20, 0);
+		const contacts = await listContacts(20, 0, workspaceId);
 		if (query) {
 			const q = query.toLowerCase();
 			return contacts
@@ -76,10 +78,12 @@ export const draftMessageTool = tool({
 
 export const getUsageStatsTool = tool({
 	description: "Get workspace usage statistics — message volume and outbox jobs.",
-	inputSchema: z.object({}),
-	execute: async () => {
+	inputSchema: z.object({
+		workspaceId: z.string().describe("Workspace ID for scoping"),
+	}),
+	execute: async ({ workspaceId }: { workspaceId: string }) => {
 		const { getUsageStats } = await import("@repo/database");
-		return await getUsageStats();
+		return await getUsageStats(workspaceId);
 	},
 });
 

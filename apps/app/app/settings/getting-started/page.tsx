@@ -57,7 +57,7 @@ const GettingStartedPage = async () => {
 	const alreadyCompleted =
 		completionResult.data && completionResult.data.length > 0;
 
-	const runtimeStatus = await getRuntimeStatus();
+	const runtimeStatus = await getRuntimeStatus(workspace.id);
 
 	const publicBase =
 		process.env.NEXT_PUBLIC_WEB_URL ?? process.env.NEXT_PUBLIC_APP_URL ?? "";

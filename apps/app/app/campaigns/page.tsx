@@ -2,11 +2,13 @@ import { listCampaigns } from "@repo/database";
 import type { Metadata } from "next";
 import { AppShell } from "@/components/app-shell";
 import { CampaignsWorkspace } from "@/components/campaigns-workspace";
+import { requireSettingsAccess } from "@/lib/settings-auth";
 
 export const metadata: Metadata = { title: "Campaigns" };
 
 const CampaignsPage = async () => {
-	const campaigns = await listCampaigns();
+	const { workspaceId } = await requireSettingsAccess();
+	const campaigns = await listCampaigns(workspaceId);
 
 	return (
 		<AppShell

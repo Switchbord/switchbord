@@ -1,7 +1,12 @@
 import { getRuntimeStatus } from "@repo/database";
+import { resolveDefaultWorkspaceId } from "@/lib/workspace-resolver";
 
 export const GET = async () => {
-	const runtime = await getRuntimeStatus();
+	const workspaceId = await resolveDefaultWorkspaceId();
+	if (!workspaceId) {
+		return Response.json({ ok: false, error: "no_workspace" }, { status: 503 });
+	}
+	const runtime = await getRuntimeStatus(workspaceId);
 
 	return Response.json({
 		ok: true,

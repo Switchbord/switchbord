@@ -55,7 +55,7 @@ const WelcomePage = async () => {
 		redirect("/inbox" as Route);
 	}
 
-	const runtimeStatus = await getRuntimeStatus();
+	const runtimeStatus = await getRuntimeStatus(workspace.id);
 
 	// Webhook URL derived from request host — we'll expose public base via env.
 	const publicBase =

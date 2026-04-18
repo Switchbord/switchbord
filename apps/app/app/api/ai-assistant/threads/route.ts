@@ -6,15 +6,36 @@
  */
 
 import { auth } from "@repo/auth/server";
-import { createAdminClient, getWorkspaceContext } from "@repo/database";
+import { createAdminClient } from "@repo/database";
 import { NextResponse } from "next/server";
+import { resolveOperatorWorkspaceAccessForRequest } from "@/lib/operator-access";
 
-export async function GET() {
+const resolveThreadsAccess = async (request: Request) => {
+	const authState = await auth();
+	if (!authState.userId) {
+		throw new Error("unauthenticated");
+	}
+
+	const access = await resolveOperatorWorkspaceAccessForRequest({
+		userId: authState.userId,
+		email: authState.user?.email,
+		emailConfirmed: Boolean(authState.user?.email_confirmed_at),
+		request,
+	});
+
+	if (access.status !== "active" || !access.workspace?.id) {
+		throw new Error("forbidden");
+	}
+
+	return {
+		userId: authState.userId,
+		workspaceId: access.workspace.id,
+	};
+};
+
+export async function GET(request: Request) {
 	try {
-		const authState = await auth();
-		if (!authState.userId) {
-			return NextResponse.json({ error: "unauthenticated" }, { status: 401 });
-		}
+		const { userId, workspaceId } = await resolveThreadsAccess(request);
 
 		const admin = createAdminClient();
 		const { data, error } = await admin
@@ -22,7 +43,8 @@ export async function GET() {
 			.select(
 				"id, title, context_type, context_id, message_count, created_at, updated_at",
 			)
-			.eq("user_id", authState.userId)
+			.eq("workspace_id", workspaceId)
+			.eq("user_id", userId)
 			.order("updated_at", { ascending: false })
 			.limit(10);
 
@@ -36,6 +58,12 @@ export async function GET() {
 
 		return NextResponse.json({ threads: data ?? [] });
 	} catch (error) {
+		if (error instanceof Error && error.message === "unauthenticated") {
+			return NextResponse.json({ error: "unauthenticated" }, { status: 401 });
+		}
+		if (error instanceof Error && error.message === "forbidden") {
+			return NextResponse.json({ error: "forbidden" }, { status: 403 });
+		}
 		console.error("[margaret-threads] GET error:", error);
 		return NextResponse.json({ error: "internal_error" }, { status: 500 });
 	}
@@ -49,20 +77,15 @@ type CreateThreadBody = {
 
 export async function POST(request: Request) {
 	try {
-		const authState = await auth();
-		if (!authState.userId) {
-			return NextResponse.json({ error: "unauthenticated" }, { status: 401 });
-		}
-
+		const { userId, workspaceId } = await resolveThreadsAccess(request);
 		const body = (await request.json()) as CreateThreadBody;
-		const workspace = await getWorkspaceContext();
 
 		const admin = createAdminClient();
 		const { data, error } = await admin
 			.from("ai_threads")
 			.insert({
-				workspace_id: workspace.id,
-				user_id: authState.userId,
+				workspace_id: workspaceId,
+				user_id: userId,
 				title: body.title ?? null,
 				context_type: body.context_type ?? null,
 				context_id: body.context_id ?? null,
@@ -83,6 +106,12 @@ export async function POST(request: Request) {
 
 		return NextResponse.json({ thread: data }, { status: 201 });
 	} catch (error) {
+		if (error instanceof Error && error.message === "unauthenticated") {
+			return NextResponse.json({ error: "unauthenticated" }, { status: 401 });
+		}
+		if (error instanceof Error && error.message === "forbidden") {
+			return NextResponse.json({ error: "forbidden" }, { status: 403 });
+		}
 		console.error("[margaret-threads] POST error:", error);
 		return NextResponse.json({ error: "internal_error" }, { status: 500 });
 	}

@@ -167,7 +167,7 @@ const resolveBuildVersion = () =>
 export const listContacts = async (
 	limit = 50,
 	offset = 0,
-	workspaceId?: string,
+	workspaceId: string,
 ): Promise<Contact[]> => {
 	return listContactsFromSupabase(
 		createAdminClient(),
@@ -180,13 +180,11 @@ export const listContacts = async (
 export const listTemplates = async (
 	limit = 50,
 	offset = 0,
-	workspaceId?: string,
+	workspaceId: string,
 ): Promise<Template[]> =>
 	listTemplatesFromSupabase(createAdminClient(), limit, offset, workspaceId);
 
-export const listCampaigns = async (
-	workspaceId?: string,
-): Promise<Campaign[]> =>
+export const listCampaigns = async (workspaceId: string): Promise<Campaign[]> =>
 	listCampaignsFromSupabase(createAdminClient(), workspaceId);
 
 export const getCampaignById = async (
@@ -196,7 +194,7 @@ export const getCampaignById = async (
 	getCampaignByIdFromSupabase(createAdminClient(), campaignId, workspaceId);
 
 export const createCampaign = async (input: {
-	readonly workspaceId?: string;
+	readonly workspaceId: string;
 	readonly channelId?: string;
 	readonly name: string;
 	readonly templateId?: string | null;
@@ -205,18 +203,7 @@ export const createCampaign = async (input: {
 	readonly metadata?: Record<string, unknown>;
 }): Promise<Campaign> => {
 	const admin = createAdminClient();
-	// Resolve workspaceId + channelId via the same helper used by other functions
-	const workspace = await admin
-		.from("workspaces")
-		.select("id")
-		.order("created_at", { ascending: true })
-		.limit(1)
-		.single();
-	if (workspace.error)
-		throw new Error(
-			`createCampaign: resolve workspace: ${workspace.error.message}`,
-		);
-	const workspaceId = input.workspaceId ?? workspace.data.id;
+	const workspaceId = input.workspaceId;
 
 	let channelId = input.channelId;
 	if (!channelId) {
@@ -251,14 +238,14 @@ export const createCampaign = async (input: {
 
 export const launchCampaign = async (
 	campaignId: string,
-	workspaceId?: string,
+	workspaceId: string,
 ): Promise<Campaign> => {
 	return launchCampaignInSupabase(createAdminClient(), campaignId, workspaceId);
 };
 
 export const pauseCampaign = async (
 	campaignId: string,
-	workspaceId?: string,
+	workspaceId: string,
 ): Promise<Campaign> => {
 	return pauseCampaignInSupabase(createAdminClient(), campaignId, workspaceId);
 };
@@ -275,19 +262,22 @@ export const dispatchCampaign = async (
 };
 
 export const syncTemplatesFromMeta = async (
-	_channelId?: string,
+	workspaceId: string,
 ): Promise<{ synced: number; errors: string[] }> => {
-	const result = await syncTemplatesFromMetaInSupabase(createAdminClient());
+	const result = await syncTemplatesFromMetaInSupabase(
+		createAdminClient(),
+		workspaceId,
+	);
 	return { synced: result.total, errors: [] };
 };
 
-export const listJourneys = async (): Promise<Journey[]> =>
-	listJourneysFromSupabase(createAdminClient());
+export const listJourneys = async (workspaceId: string): Promise<Journey[]> =>
+	listJourneysFromSupabase(createAdminClient(), workspaceId);
 
 export const listConversations = async (
 	limit = 50,
 	offset = 0,
-	workspaceId?: string,
+	workspaceId: string,
 ): Promise<Conversation[]> => {
 	return listConversationsFromSupabase(
 		createAdminClient(),
@@ -297,22 +287,31 @@ export const listConversations = async (
 	);
 };
 
-export const getRuntimeStatus = async (): Promise<RuntimeStatus> => {
+export const getRuntimeStatus = async (
+	workspaceId: string,
+): Promise<RuntimeStatus> => {
 	return getRuntimeStatusFromSupabase(
 		createAdminClient(),
 		resolveBuildVersion(),
 		detectRuntimeEnvironment(),
+		workspaceId,
 	);
 };
 
-export const getWorkspaceContext = async (): Promise<WorkspaceContext> => {
-	return getWorkspaceContextFromSupabase(createAdminClient());
+export const getWorkspaceContext = async (
+	workspaceId: string,
+): Promise<WorkspaceContext> => {
+	return getWorkspaceContextFromSupabase(createAdminClient(), workspaceId);
 };
 
-export const getWorkspaceAccessSettings =
-	async (): Promise<WorkspaceAccessSettings> => {
-		return getWorkspaceAccessSettingsFromSupabase(createAdminClient());
-	};
+export const getWorkspaceAccessSettings = async (
+	workspaceId: string,
+): Promise<WorkspaceAccessSettings> => {
+	return getWorkspaceAccessSettingsFromSupabase(
+		createAdminClient(),
+		workspaceId,
+	);
+};
 
 export const resolveOperatorWorkspaceAccess = async (input: {
 	readonly userId: string;
@@ -343,21 +342,21 @@ export const getSettingsOverview = async (
 };
 
 export const getUsageStats = async (
-	workspaceId?: string,
+	workspaceId: string,
 ): Promise<UsageStats> => {
 	return getUsageStatsFromSupabase(createAdminClient(), workspaceId);
 };
 
 export const getWorkspaceRole = async (
 	userId: string,
+	workspaceId: string,
 ): Promise<
 	"admin" | "agent" | "analyst" | "developer" | "owner" | "viewer" | null
 > => {
-	const workspace = await getWorkspaceContextFromSupabase(createAdminClient());
 	const result = await createAdminClient()
 		.from("workspace_members")
 		.select("role")
-		.eq("workspace_id", workspace.id)
+		.eq("workspace_id", workspaceId)
 		.eq("user_id", userId)
 		.maybeSingle();
 
@@ -388,6 +387,7 @@ export const createWorkspaceInvite = async (input: {
 	const access = await createWorkspaceInviteInSupabase(
 		createAdminClient(),
 		input,
+		input.workspaceId,
 	);
 	const overview = await getSettingsOverviewFromSupabase(
 		createAdminClient(),
@@ -407,6 +407,7 @@ export const revokeWorkspaceInvite = async (input: {
 	const access = await revokeWorkspaceInviteInSupabase(
 		createAdminClient(),
 		input,
+		input.workspaceId,
 	);
 	const overview = await getSettingsOverviewFromSupabase(
 		createAdminClient(),
@@ -467,7 +468,7 @@ export const updateWorkspaceProfile = async (input: {
 	readonly slug: string;
 	readonly locale: string;
 	readonly timezone: string;
-	readonly workspaceId?: string;
+	readonly workspaceId: string;
 }): Promise<SettingsOverview> => {
 	return updateWorkspaceProfileInSupabase(createAdminClient(), input);
 };
@@ -478,7 +479,7 @@ export const updateChannelSettings = async (input: {
 	readonly phoneNumberId: string;
 	readonly wabaId: string;
 	readonly phoneNumberE164?: string;
-	readonly workspaceId?: string;
+	readonly workspaceId: string;
 	readonly autoReplyMode?: "off" | "draft" | "auto_send";
 	readonly autoReplyAgentId?: string | null;
 }): Promise<SettingsOverview> => {
@@ -486,20 +487,20 @@ export const updateChannelSettings = async (input: {
 };
 
 export const updateCustomerDataSettings = async (
-	input: CustomerDataSettings & { readonly workspaceId?: string },
+	input: CustomerDataSettings & { readonly workspaceId: string },
 ): Promise<SettingsOverview> => {
 	return updateCustomerDataSettingsInSupabase(createAdminClient(), input);
 };
 
 export const updateBillingSettings = async (
-	input: BillingSettings & { readonly workspaceId?: string },
+	input: BillingSettings & { readonly workspaceId: string },
 ): Promise<SettingsOverview> => {
 	return updateBillingSettingsInSupabase(createAdminClient(), input);
 };
 
 export const updateDeveloperIntegrations = async (
 	input: readonly IntegrationInstall[],
-	workspaceId?: string,
+	workspaceId: string,
 ): Promise<SettingsOverview> => {
 	return updateDeveloperIntegrationsInSupabase(
 		createAdminClient(),
@@ -510,7 +511,7 @@ export const updateDeveloperIntegrations = async (
 
 export const updateWorkspaceSecrets = async (input: {
 	readonly actorUserId?: string;
-	readonly workspaceId?: string;
+	readonly workspaceId: string;
 	readonly secrets: ReadonlyArray<{
 		readonly kind:
 			| "meta-access-token"
@@ -526,14 +527,14 @@ export const updateWorkspaceSecrets = async (input: {
 };
 
 export const validateWorkspaceSecrets = async (
-	workspaceId?: string,
+	workspaceId: string,
 ): Promise<SettingsOverview> => {
 	return validateWorkspaceSecretsInSupabase(createAdminClient(), workspaceId);
 };
 
 export const resolveWorkspaceSecret = async (
 	kind: "meta-access-token" | "meta-verify-token" | "webhook-signing-secret",
-	workspaceId?: string,
+	workspaceId: string,
 ): Promise<string | undefined> => {
 	return resolveWorkspaceSecretInSupabase(createAdminClient(), {
 		kind,
@@ -550,31 +551,46 @@ export const resolveWorkspaceSecret = async (
 export { resolveWorkspaceByVerifyToken } from "./vault-store";
 
 export const listWebhookDeliveries = async (
+	workspaceId: string,
 	limit = 25,
 ): Promise<WebhookDelivery[]> => {
-	return listWebhookDeliveriesFromSupabase(createAdminClient(), limit);
+	return listWebhookDeliveriesFromSupabase(
+		createAdminClient(),
+		limit,
+		workspaceId,
+	);
 };
 
 export const listWebhookEvents = listWebhookDeliveries;
 
-export const listWebhookRejections = async (): Promise<WebhookDelivery[]> => {
-	return listWebhookRejectionsFromSupabase(createAdminClient());
+export const listWebhookRejections = async (
+	workspaceId: string,
+): Promise<WebhookDelivery[]> => {
+	return listWebhookRejectionsFromSupabase(createAdminClient(), workspaceId);
 };
 
-export const listOutboxJobs = async (limit = 25): Promise<OutboxJob[]> => {
-	return listOutboxJobsFromSupabase(createAdminClient(), limit);
+export const listOutboxJobs = async (
+	workspaceId: string,
+	limit = 25,
+): Promise<OutboxJob[]> => {
+	return listOutboxJobsFromSupabase(createAdminClient(), limit, workspaceId);
 };
 
-export const listAccountAlerts = async (input?: {
-	limit?: number;
-	severity?: AccountAlert["severity"];
-	status?: AccountAlert["status"];
-}): Promise<AccountAlert[]> => {
-	return listAccountAlertsFromSupabase(createAdminClient(), input);
+export const listAccountAlerts = async (
+	workspaceId: string,
+	input?: {
+		limit?: number;
+		severity?: AccountAlert["severity"];
+		status?: AccountAlert["status"];
+	},
+): Promise<AccountAlert[]> => {
+	return listAccountAlertsFromSupabase(createAdminClient(), workspaceId, input);
 };
 
-export const claimNextOutboxJob = async (): Promise<OutboxJob | null> => {
-	return claimNextOutboxJobFromSupabase(createAdminClient());
+export const claimNextOutboxJob = async (
+	workspaceId?: string,
+): Promise<OutboxJob | null> => {
+	return claimNextOutboxJobFromSupabase(createAdminClient(), workspaceId);
 };
 
 export const completeOutboxJob = async (
@@ -621,18 +637,21 @@ export const executeOutboxJob = async (
 };
 
 export const listAuditLogEntries = async (
+	workspaceId: string,
 	limit = 25,
 ): Promise<{ logs: AuditLogEntry[]; total: number }> => {
-	return listAuditLogsFromSupabase(createAdminClient(), limit);
+	return listAuditLogsFromSupabase(createAdminClient(), limit, { workspaceId });
 };
 
-export const getOperationsSnapshot = async (): Promise<OperationsSnapshot> => {
-	return getOperationsSnapshotFromSupabase(createAdminClient());
+export const getOperationsSnapshot = async (
+	workspaceId: string,
+): Promise<OperationsSnapshot> => {
+	return getOperationsSnapshotFromSupabase(createAdminClient(), workspaceId);
 };
 
 export const getConversationById = async (
 	conversationId: string,
-	workspaceId?: string,
+	workspaceId: string,
 ): Promise<Conversation | null> => {
 	return getConversationByIdFromSupabase(
 		createAdminClient(),
@@ -653,8 +672,10 @@ export interface InboxSummary {
 	readonly activeCampaignCount: number;
 }
 
-export const getInboxSummary = async (): Promise<InboxSummary> => {
-	return getInboxSummaryFromSupabase(createAdminClient());
+export const getInboxSummary = async (
+	workspaceId: string,
+): Promise<InboxSummary> => {
+	return getInboxSummaryFromSupabase(createAdminClient(), workspaceId);
 };
 
 export interface AppendOutboundMessageInput {
@@ -692,14 +713,19 @@ export const queueOutboxJob = async (input: {
 	readonly dedupeKey?: string;
 	readonly payload?: Json;
 	readonly maxAttempts?: number;
+	readonly workspaceId: string;
 }): Promise<OutboxJob> => {
-	return queueOutboxJobInSupabase(createAdminClient(), input);
+	return queueOutboxJobInSupabase(
+		createAdminClient(),
+		input,
+		input.workspaceId,
+	);
 };
 
 export const appendOutboundMessage = async (
 	conversationId: string,
 	input: AppendOutboundMessageInput,
-	workspaceId?: string,
+	workspaceId: string,
 ): Promise<Message | null> => {
 	return appendOutboundMessageInSupabase(
 		createAdminClient(),
@@ -710,11 +736,12 @@ export const appendOutboundMessage = async (
 };
 export const syncContact = async (
 	input: ContactSyncInput,
+	workspaceId: string,
 ): Promise<{
 	readonly mode: "created" | "updated";
 	readonly contact: Contact;
 }> => {
-	return syncContactInSupabase(createAdminClient(), input);
+	return syncContactInSupabase(createAdminClient(), input, workspaceId);
 };
 
 export const recordWebhookDelivery = async (input: {
@@ -747,7 +774,7 @@ export const recordWebhookEvent = async (
 
 export const getWebhookEventById = async (
 	webhookId: string,
-	workspaceId?: string,
+	workspaceId: string,
 ): Promise<WebhookDelivery | null> => {
 	return getWebhookEventByIdFromSupabase(
 		createAdminClient(),
@@ -783,29 +810,25 @@ export const ingestMetaWebhook = async (
  */
 export const replayWebhookDelivery = async (
 	webhookDeliveryId: string,
+	workspaceId: string,
 ): Promise<{
 	readonly delivery: WebhookDelivery;
 	readonly job: OutboxJob;
 } | null> => {
 	const admin = createAdminClient();
-	const workspace = await getWorkspaceContextFromSupabase(admin);
-	return replayWebhookDeliveryInSupabase(
-		admin,
-		webhookDeliveryId,
-		workspace.id,
-	);
+	return replayWebhookDeliveryInSupabase(admin, webhookDeliveryId, workspaceId);
 };
 
 export const replayWebhookEvent = async (
 	webhookId: string,
+	workspaceId: string,
 ): Promise<{
 	readonly replayedFromId: string;
 	readonly webhookEvent: WebhookDelivery;
 	readonly outboxJob: OutboxJob;
 } | null> => {
 	const admin = createAdminClient();
-	const workspace = await getWorkspaceContextFromSupabase(admin);
-	return replayWebhookEventInSupabase(admin, webhookId, workspace.id);
+	return replayWebhookEventInSupabase(admin, webhookId, workspaceId);
 };
 
 // ---------------------------------------------------------------------------

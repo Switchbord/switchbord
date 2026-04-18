@@ -7,6 +7,7 @@ export type ContactCompatibilityMode = "compat" | "legacy";
 
 export const handleContactCompatibility = async (
 	request: Request,
+	workspaceId: string,
 	mode: ContactCompatibilityMode = "compat",
 ) => {
 	const payload = contactUpdateSchema.safeParse(await request.json());
@@ -35,24 +36,27 @@ export const handleContactCompatibility = async (
 		);
 	}
 
-	const result = await syncContact({
-		externalReferenceId: payload.data.external_reference_id,
-		phoneNumber: payload.data.phone_number,
-		displayName:
-			typeof payload.data.person_properties.name === "string"
-				? payload.data.person_properties.name
-				: undefined,
-		email:
-			typeof payload.data.person_properties.email === "string"
-				? payload.data.person_properties.email
-				: undefined,
-		locale:
-			typeof payload.data.person_properties.locale === "string"
-				? payload.data.person_properties.locale
-				: undefined,
-		subscriberStatus:
-			payload.data.source_type === "opt_out" ? "blocked" : "subscribed",
-	});
+	const result = await syncContact(
+		{
+			externalReferenceId: payload.data.external_reference_id,
+			phoneNumber: payload.data.phone_number,
+			displayName:
+				typeof payload.data.person_properties.name === "string"
+					? payload.data.person_properties.name
+					: undefined,
+			email:
+				typeof payload.data.person_properties.email === "string"
+					? payload.data.person_properties.email
+					: undefined,
+			locale:
+				typeof payload.data.person_properties.locale === "string"
+					? payload.data.person_properties.locale
+					: undefined,
+			subscriberStatus:
+				payload.data.source_type === "opt_out" ? "blocked" : "subscribed",
+		},
+		workspaceId,
+	);
 
 	const requestId = randomUUID();
 

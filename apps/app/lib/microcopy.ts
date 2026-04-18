@@ -19,10 +19,10 @@
  *   t('settings.billing.save.button', 'it')     // explicit locale
  */
 
+export type { SupportedLocale, TranslationKey } from "./i18n";
 // Re-export the translation function and types so callers can opt-in to
 // locale-awareness by switching from MICROCOPY[key] to t(key).
-export { t, resolveLocale } from "./i18n";
-export type { TranslationKey, SupportedLocale } from "./i18n";
+export { resolveLocale, t } from "./i18n";
 
 // Re-export the raw English object as MICROCOPY for full backward compatibility.
 // Components that reference MICROCOPY['some.key'] continue to compile and work.

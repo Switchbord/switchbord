@@ -81,7 +81,10 @@ const validateEmarsysSecret = (request: Request) => {
 	return url.searchParams.get("secret") === configuredSecret;
 };
 
-export const handleEmarsysWebhook = async (request: Request) => {
+export const handleEmarsysWebhook = async (
+	request: Request,
+	workspaceId: string,
+) => {
 	const requestId = randomUUID();
 	const signatureValid = validateEmarsysSecret(request);
 
@@ -112,15 +115,18 @@ export const handleEmarsysWebhook = async (request: Request) => {
 
 	const contact =
 		payload.data.phoneNumber || payload.data.externalReferenceId
-			? await syncContact({
-					email: payload.data.email,
-					externalReferenceId: payload.data.externalReferenceId,
-					phoneNumber:
-						payload.data.phoneNumber ??
-						payload.data.externalReferenceId ??
-						"unknown-contact",
-					subscriberStatus: "subscribed",
-				})
+			? await syncContact(
+					{
+						email: payload.data.email,
+						externalReferenceId: payload.data.externalReferenceId,
+						phoneNumber:
+							payload.data.phoneNumber ??
+							payload.data.externalReferenceId ??
+							"unknown-contact",
+						subscriberStatus: "subscribed",
+					},
+					workspaceId,
+				)
 			: null;
 	const contactSummary = contact
 		? {
@@ -151,6 +157,7 @@ export const handleEmarsysWebhook = async (request: Request) => {
 		jobType: "integration.emarsys.custom_event",
 		dedupeKey: `emarsys:${payload.data.eventName}:${payload.data.externalReferenceId ?? payload.data.phoneNumber ?? webhookEvent.id}`,
 		priority: 25,
+		workspaceId,
 		payload: toJson({
 			contactId: contact?.contact.id,
 			eventData: payload.data.eventData,

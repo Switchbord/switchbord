@@ -1,20 +1,20 @@
-import { Badge } from "@repo/design-system/components/ui/badge";
-import { Button } from "@repo/design-system/components/ui/button";
 import {
 	Accordion,
 	AccordionContent,
 	AccordionItem,
 	AccordionTrigger,
 } from "@repo/design-system/components/ui/accordion";
+import { Badge } from "@repo/design-system/components/ui/badge";
+import { Button } from "@repo/design-system/components/ui/button";
 import { cn } from "@repo/design-system/lib/utils";
 import {
-	CheckIcon,
-	XIcon,
 	ArrowRightIcon,
+	BuildingIcon,
+	CheckIcon,
+	CloudIcon,
 	ExternalLinkIcon,
 	ServerIcon,
-	CloudIcon,
-	BuildingIcon,
+	XIcon,
 } from "lucide-react";
 import { LandingNav } from "@/components/landing-nav";
 

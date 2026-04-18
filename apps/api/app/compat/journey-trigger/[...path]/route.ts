@@ -1,4 +1,5 @@
 import { handleJourneyCompatibility } from "@/lib/journey-compat";
+import { resolveDefaultWorkspaceId } from "@/lib/workspace-resolver";
 
 // Simple in-memory rate limiter: max 100 requests per minute per IP
 const rateLimitMap = new Map<string, { count: number; resetAt: number }>();
@@ -42,9 +43,11 @@ export const POST = async (request: Request, context: RouteContext) => {
 		return Response.json({ error: "rate_limit_exceeded" }, { status: 429 });
 	}
 	const { path = [] } = await context.params;
+	const workspaceId = (await resolveDefaultWorkspaceId())!;
 	return handleJourneyCompatibility({
 		mode: "compat",
 		request,
 		route: path,
+		workspaceId,
 	});
 };

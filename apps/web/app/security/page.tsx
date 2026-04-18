@@ -1,4 +1,5 @@
-import type { Metadata } from "next";
+import { Badge } from "@repo/design-system/components/ui/badge";
+import { Button } from "@repo/design-system/components/ui/button";
 import {
 	ArrowRightIcon,
 	BookOpenIcon,
@@ -13,11 +14,9 @@ import {
 	ShieldIcon,
 	UsersIcon,
 } from "lucide-react";
+import type { Metadata, Route } from "next";
 import Link from "next/link";
-import type { Route } from "next";
 import { LandingNav } from "@/components/landing-nav";
-import { Badge } from "@repo/design-system/components/ui/badge";
-import { Button } from "@repo/design-system/components/ui/button";
 
 export const metadata: Metadata = {
 	title: "Security | Switchbord",

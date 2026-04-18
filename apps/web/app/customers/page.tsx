@@ -1,7 +1,7 @@
+import { ArrowRightIcon } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { LandingNav } from "@/components/landing-nav";
-import { ArrowRightIcon } from "lucide-react";
 
 export const metadata: Metadata = {
 	title: "Customers · Switchbord",

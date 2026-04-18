@@ -18,5 +18,6 @@ export const POST = async (request: Request) => {
 			headers: { "Content-Type": "application/json" },
 		});
 	}
-	return ingestMetaWebhook(request);
+	const workspaceId = new URL(request.url).searchParams.get("w") ?? undefined;
+	return ingestMetaWebhook(request, "meta", workspaceId);
 };

@@ -10,6 +10,10 @@ interface RouteContext {
 
 export const POST = async (request: Request, context: RouteContext) => {
 	const { flowId, organizationId, triggerId } = await context.params;
+	const workspaceId = new URL(request.url).searchParams.get("w");
+	if (!workspaceId) {
+		return Response.json({ error: "missing workspace id" }, { status: 400 });
+	}
 
 	return handleJourneyCompatibility({
 		mode: "legacy",
@@ -22,5 +26,6 @@ export const POST = async (request: Request, context: RouteContext) => {
 			"trigger",
 			triggerId,
 		],
+		workspaceId,
 	});
 };

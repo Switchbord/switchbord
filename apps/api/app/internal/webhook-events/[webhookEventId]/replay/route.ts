@@ -1,4 +1,5 @@
 import { replayWebhookDelivery } from "@repo/database";
+import { resolveDefaultWorkspaceId } from "@/lib/workspace-resolver";
 
 interface RouteContext {
 	readonly params: Promise<{
@@ -19,7 +20,10 @@ export const POST = async (_request: Request, context: RouteContext) => {
 		`[replay] POST /internal/webhook-events/${webhookEventId}/replay`,
 	);
 
-	const result = await replayWebhookDelivery(webhookEventId);
+	const result = await replayWebhookDelivery(
+		webhookEventId,
+		(await resolveDefaultWorkspaceId())!,
+	);
 
 	if (!result) {
 		return Response.json(

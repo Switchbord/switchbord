@@ -6,23 +6,23 @@ import {
 	listWebhookEvents,
 } from "@repo/database";
 import { providerConstraints } from "@repo/whatsapp";
+import { resolveDefaultWorkspaceId } from "@/lib/workspace-resolver";
 
 /**
- * BORD-45: Runtime status endpoint. All data functions called here are
- * already workspace-scoped via resolveWorkspaceContext() in the Supabase
- * adapter, which resolves to the single-tenant workspace from
- * DEFAULT_WORKSPACE_SLUG. This is safe for single-tenant alpha.
- *
- * TODO(multi-tenant): When multi-workspace support is added, the workspace
- * ID must be extracted from the authenticated request and passed through
- * to each query function.
+ * BORD-45: Runtime status endpoint. Now resolves workspaceId via
+ * resolveDefaultWorkspaceId and passes it explicitly to each query.
  */
-export const GET = async () =>
-	Response.json({
-		runtime: await getRuntimeStatus(),
-		campaigns: await listCampaigns(),
-		journeys: await listJourneys(),
-		webhooks: await listWebhookEvents(10),
-		outboxJobs: await listOutboxJobs(10),
+export const GET = async () => {
+	const workspaceId = await resolveDefaultWorkspaceId();
+	if (!workspaceId) {
+		return Response.json({ error: "no_workspace" }, { status: 503 });
+	}
+	return Response.json({
+		runtime: await getRuntimeStatus(workspaceId),
+		campaigns: await listCampaigns(workspaceId),
+		journeys: await listJourneys(workspaceId),
+		webhooks: await listWebhookEvents(workspaceId, 10),
+		outboxJobs: await listOutboxJobs(workspaceId, 10),
 		providerConstraints,
 	});
+};

@@ -111,7 +111,7 @@ export const verifyMetaWebhookChallenge = async (request: Request) => {
 
 	// Path 3: legacy env var fallback
 	if (!configuredToken) {
-		configuredToken = await resolveWorkspaceSecret("meta-verify-token");
+		configuredToken = process.env.META_WEBHOOK_VERIFY_TOKEN;
 	}
 
 	if (token === configuredToken) {
@@ -127,15 +127,25 @@ export const verifyMetaWebhookChallenge = async (request: Request) => {
 	);
 };
 
-export const ingestMetaWebhook = async (request: Request, source = "meta") => {
+export const ingestMetaWebhook = async (
+	request: Request,
+	source = "meta",
+	workspaceId?: string,
+) => {
 	const requestId = randomUUID();
 	const rawBody = await request.text();
 	const signatureHeader =
 		request.headers.get("x-hub-signature-256") ??
 		request.headers.get("x-meta-signature");
-	const signatureSecret = await resolveWorkspaceSecret(
-		"webhook-signing-secret",
-	);
+	const url = new URL(request.url);
+	const resolvedWorkspaceId =
+		workspaceId ?? url.searchParams.get("w") ?? undefined;
+	const signatureSecret = resolvedWorkspaceId
+		? await resolveWorkspaceSecret(
+				"webhook-signing-secret",
+				resolvedWorkspaceId,
+			)
+		: process.env.WEBHOOK_SIGNATURE_SECRET;
 	const signatureValid = isMetaSignatureValid(
 		rawBody,
 		signatureHeader,
@@ -247,6 +257,7 @@ export const ingestMetaWebhook = async (request: Request, source = "meta") => {
 		jobType: "process_webhook_event",
 		dedupeKey: `webhook:${webhookEvent.id}`,
 		priority: 10,
+		workspaceId: resolvedWorkspaceId!,
 		payload: toJson({
 			webhookEventId: webhookEvent.id,
 			topic: summary.topic,

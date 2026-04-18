@@ -1,4 +1,5 @@
 import { getWebhookEventById } from "@repo/database";
+import { resolveDefaultWorkspaceId } from "@/lib/workspace-resolver";
 
 interface RouteContext {
 	readonly params: Promise<{
@@ -8,7 +9,10 @@ interface RouteContext {
 
 export const GET = async (_request: Request, context: RouteContext) => {
 	const { webhookId } = await context.params;
-	const webhook = await getWebhookEventById(webhookId);
+	const webhook = await getWebhookEventById(
+		webhookId,
+		(await resolveDefaultWorkspaceId())!,
+	);
 
 	if (!webhook) {
 		return Response.json(

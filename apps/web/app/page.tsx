@@ -20,12 +20,12 @@ import {
 	WebhookIcon,
 	ZapIcon,
 } from "lucide-react";
-import Link from "next/link";
 import type { Route } from "next";
-import { LandingNav } from "@/components/landing-nav";
-import { StickyCta } from "@/components/sticky-cta";
+import Link from "next/link";
 import { GitHubStarsBadge } from "@/components/github-stars";
+import { LandingNav } from "@/components/landing-nav";
 import { SocialProofStrip } from "@/components/social-proof-strip";
+import { StickyCta } from "@/components/sticky-cta";
 
 const features = [
 	{
@@ -790,7 +790,7 @@ const Page = async () => (
 							</li>
 							<li>
 								<a
-									href="#"
+									href="/comparisons/sinch"
 									className="text-muted-foreground transition-colors hover:text-foreground"
 								>
 									vs Sinch
@@ -798,7 +798,7 @@ const Page = async () => (
 							</li>
 							<li>
 								<a
-									href="#"
+									href="/comparisons/superchat"
 									className="text-muted-foreground transition-colors hover:text-foreground"
 								>
 									vs Superchat

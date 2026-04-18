@@ -71,10 +71,10 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import {
-	useRef,
-	useState,
 	useDeferredValue,
 	useMemo,
+	useRef,
+	useState,
 	useTransition,
 } from "react";
 
@@ -426,7 +426,7 @@ const CsvImportButton = ({ onImported }: CsvImportButtonProps) => {
 		const phoneIdx = headers.findIndex(
 			(h) => h === "phone" || h === "phone_e164" || h === "phonee164",
 		);
-		const tagsIdx = headers.findIndex((h) => h === "tags");
+		const tagsIdx = headers.indexOf("tags");
 
 		if (nameIdx === -1 || phoneIdx === -1) return [];
 
@@ -818,13 +818,13 @@ export const ContactsWorkspace = ({
 													{formatDateTime(contact.lastInboundAt)}
 												</TableCell>
 												<TableCell>
-													<div
-														className="flex items-center justify-end gap-1"
-														onClick={(e) => e.stopPropagation()}
-													>
+													<div className="flex items-center justify-end gap-1">
 														<Button
 															aria-label="Edit contact"
-															onClick={() => openEditSheet(contact)}
+															onClick={(e) => {
+																e.stopPropagation();
+																openEditSheet(contact);
+															}}
 															size="icon"
 															variant="ghost"
 														>
@@ -833,7 +833,10 @@ export const ContactsWorkspace = ({
 														<Button
 															aria-label="Delete contact"
 															className="text-destructive hover:text-destructive"
-															onClick={() => setDeleteTarget(contact)}
+															onClick={(e) => {
+																e.stopPropagation();
+																setDeleteTarget(contact);
+															}}
 															size="icon"
 															variant="ghost"
 														>

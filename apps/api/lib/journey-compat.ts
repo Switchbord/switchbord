@@ -10,10 +10,12 @@ export const handleJourneyCompatibility = async ({
 	mode = "compat",
 	request,
 	route,
+	workspaceId,
 }: {
 	readonly mode?: JourneyCompatibilityMode;
 	readonly request: Request;
 	readonly route: string[];
+	readonly workspaceId: string;
 }) => {
 	const payload = journeyTriggerSchema.safeParse(await request.json());
 
@@ -45,6 +47,7 @@ export const handleJourneyCompatibility = async ({
 		jobType: mode === "legacy" ? "journey.trigger.legacy" : "journey_trigger",
 		dedupeKey: `journey:${route.join("/")}:${payload.data.phone_number}:${payload.data.trigger_id ?? payload.data.flow_id ?? "default"}`,
 		priority: 30,
+		workspaceId,
 		payload: toJson({
 			route: route.join("/"),
 			trigger: toJson(payload.data),
