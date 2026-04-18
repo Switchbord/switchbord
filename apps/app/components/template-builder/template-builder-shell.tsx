@@ -26,6 +26,7 @@ import type { Route } from "next";
 import { useRouter } from "next/navigation";
 import { useCallback, useMemo, useState } from "react";
 import { toast } from "sonner";
+import { useTemplateStudioStore } from "../../stores/template-studio-store";
 import { WhatsAppTemplatePreview } from "../whatsapp-template-preview";
 import { ComponentTree } from "./component-tree";
 import { BodyEditor } from "./editors/body-editor";
@@ -69,6 +70,8 @@ export function TemplateBuilderShell({ mode, initialTemplate }: Props) {
 	);
 	const [saving, setSaving] = useState(false);
 	const [submitting, setSubmitting] = useState(false);
+
+	const { builderLayout, setBuilderLayout } = useTemplateStudioStore();
 
 	const update = useCallback((patch: Partial<BuilderTemplate>) => {
 		setTemplate((prev) => ({
@@ -329,9 +332,13 @@ export function TemplateBuilderShell({ mode, initialTemplate }: Props) {
 			</div>
 
 			<div className="flex-1 min-h-0">
-				<ResizablePanelGroup orientation="horizontal">
+				<ResizablePanelGroup
+					orientation="horizontal"
+					defaultLayout={builderLayout}
+					onLayoutChanged={setBuilderLayout}
+				>
 					{/* Left pane: structure tree + palette */}
-					<ResizablePanel defaultSize={22} minSize={16} maxSize={35}>
+					<ResizablePanel defaultSize={28} minSize={18} maxSize={38}>
 						<div className="flex flex-col h-full border-r">
 							<div className="px-3 py-2 border-b bg-muted/30">
 								<p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
@@ -347,10 +354,10 @@ export function TemplateBuilderShell({ mode, initialTemplate }: Props) {
 							/>
 						</div>
 					</ResizablePanel>
-					<ResizableHandle />
+					<ResizableHandle withHandle />
 
 					{/* Center pane: editor */}
-					<ResizablePanel defaultSize={48} minSize={30}>
+					<ResizablePanel defaultSize={44} minSize={30} maxSize={60}>
 						<div className="flex flex-col h-full overflow-y-auto">
 							<div className="px-4 py-2 border-b bg-muted/30">
 								<p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
@@ -443,10 +450,10 @@ export function TemplateBuilderShell({ mode, initialTemplate }: Props) {
 							</div>
 						</div>
 					</ResizablePanel>
-					<ResizableHandle />
+					<ResizableHandle withHandle />
 
 					{/* Right pane: preview */}
-					<ResizablePanel defaultSize={30} minSize={24}>
+					<ResizablePanel defaultSize={28} minSize={20} maxSize={40}>
 						<div className="flex flex-col h-full border-l">
 							<div className="px-4 py-2 border-b bg-muted/30">
 								<p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
