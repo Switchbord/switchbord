@@ -381,7 +381,7 @@ export function LandingNav() {
 						{/* Simple links */}
 						<NavigationMenuItem>
 							<NavigationMenuLink
-								href="/#pricing"
+								href="/pricing"
 								className="inline-flex h-9 items-center px-4 text-sm font-medium transition-colors hover:bg-accent hover:text-accent-foreground rounded-md"
 							>
 								Pricing
