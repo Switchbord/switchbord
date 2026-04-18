@@ -2,15 +2,13 @@
 
 import { Button } from "@repo/design-system/components/ui/button";
 import {
-	Sidebar,
 	SidebarContent,
 	SidebarGroup,
 	SidebarGroupContent,
 	SidebarInput,
 	SidebarInset,
-	SidebarMenu,
-	SidebarMenuItem,
 	SidebarProvider,
+	SidebarRail,
 	useSidebar,
 } from "@repo/design-system/components/ui/sidebar";
 import { formatRelativeTime } from "@repo/design-system/lib/format-time";
@@ -22,6 +20,7 @@ import {
 	Inbox,
 	MessageSquare,
 	MessageSquareIcon,
+	PanelLeftIcon,
 	User,
 } from "lucide-react";
 import Link from "next/link";
@@ -86,7 +85,7 @@ const InnerSidebar = ({
 	activeSection,
 	onSectionChange,
 }: InnerSidebarProps) => {
-	const { open } = useSidebar();
+	const { open, toggleSidebar } = useSidebar();
 	const [query, setQuery] = useState("");
 
 	const sectionConversations = filterConversations(
@@ -103,9 +102,12 @@ const InnerSidebar = ({
 	});
 
 	return (
-		<Sidebar
-			collapsible="none"
-			className="dark !w-[--sidebar-width] flex-row overflow-hidden border-r border-sidebar-border bg-sidebar"
+		<div
+			data-slot="inbox-sidebar"
+			className={cn(
+				"flex h-full shrink-0 flex-row overflow-hidden border-r border-sidebar-border bg-sidebar transition-[width] duration-200 ease-linear",
+				open ? "w-[--sidebar-width]" : "w-12",
+			)}
 		>
 			{/* Left narrow icon-nav */}
 			<div className="flex flex-col gap-1 border-r border-sidebar-border/60 p-2 w-12 shrink-0">
@@ -130,11 +132,29 @@ const InnerSidebar = ({
 						</button>
 					);
 				})}
+
+				{/* Toggle button */}
+				<div className="mt-auto">
+					<button
+						type="button"
+						onClick={toggleSidebar}
+						title={open ? "Collapse sidebar" : "Expand sidebar"}
+						className={cn(
+							"flex items-center justify-center rounded-md p-2 transition-colors",
+							"text-sidebar-foreground/60 hover:bg-sidebar-accent/60 hover:text-sidebar-foreground",
+						)}
+					>
+						<PanelLeftIcon className="size-4 shrink-0" />
+						<span className="sr-only">
+							{open ? "Collapse sidebar" : "Expand sidebar"}
+						</span>
+					</button>
+				</div>
 			</div>
 
 			{/* Right conversation list — visible only when expanded */}
 			{open ? (
-				<SidebarContent className="flex flex-col min-w-0 flex-1 overflow-hidden">
+				<SidebarContent className="flex min-w-0 flex-1 flex-col overflow-hidden !p-0 !gap-0">
 					{/* Search */}
 					<div className="flex-none p-3 border-b border-sidebar-border/60">
 						<div className="flex items-center justify-between gap-2 mb-2">
@@ -164,82 +184,79 @@ const InnerSidebar = ({
 					</div>
 
 					{/* Conversation list */}
-					<SidebarGroup className="flex-1 overflow-hidden p-0">
+					<SidebarGroup className="flex-1 overflow-hidden !p-0">
 						<SidebarGroupContent className="h-full overflow-y-auto">
-							<SidebarMenu className="gap-0">
-								{filtered.length === 0 ? (
-									<div className="flex flex-1 flex-col items-center justify-center gap-4 px-6 py-12 text-center">
-										<div className="rounded-full bg-emerald-50 p-4 dark:bg-emerald-950/30">
-											<MessageSquareIcon className="size-8 text-emerald-600" />
-										</div>
-										<div className="space-y-1">
-											<h3 className="text-sm font-semibold">
-												No conversations yet
-											</h3>
-											<p className="text-xs text-muted-foreground max-w-[200px]">
-												When customers message you, their conversations will
-												appear here.
-											</p>
-										</div>
-										<Button asChild size="sm" variant="outline">
-											<Link href="/setup">Connect a channel</Link>
-										</Button>
+							{filtered.length === 0 ? (
+								<div className="flex flex-1 flex-col items-center justify-center gap-4 px-6 py-12 text-center">
+									<div className="rounded-full bg-emerald-50 p-4 dark:bg-emerald-950/30">
+										<MessageSquareIcon className="size-8 text-emerald-600" />
 									</div>
-								) : null}
-								{filtered.map((conversation) => {
-									const isSelected = conversation.id === selectedId;
-									const lastMsg =
-										conversation.messages[conversation.messages.length - 1];
-									const preview = lastMsg?.body ?? conversation.subject;
-									const hasUnread = conversation.unreadCount > 0;
+									<div className="space-y-1">
+										<h3 className="text-sm font-semibold">
+											No conversations yet
+										</h3>
+										<p className="text-xs text-muted-foreground max-w-[200px]">
+											When customers message you, their conversations will
+											appear here.
+										</p>
+									</div>
+									<Button asChild size="sm" variant="outline">
+										<Link href="/setup">Connect a channel</Link>
+									</Button>
+								</div>
+							) : null}
+							{filtered.map((conversation) => {
+								const isSelected = conversation.id === selectedId;
+								const lastMsg =
+									conversation.messages[conversation.messages.length - 1];
+								const preview = lastMsg?.body ?? conversation.subject;
+								const hasUnread = conversation.unreadCount > 0;
 
-									return (
-										<SidebarMenuItem key={conversation.id}>
-											<button
-												type="button"
-												onClick={() => onSelect(conversation.id)}
-												data-selected={isSelected}
-												className="group flex h-16 w-full items-center gap-3 rounded-md px-3 text-left transition-colors hover:bg-sidebar-accent/60 data-[selected=true]:bg-sidebar-accent"
+								return (
+									<button
+										key={conversation.id}
+										type="button"
+										onClick={() => onSelect(conversation.id)}
+										data-selected={isSelected}
+										className="group flex h-16 w-full items-center gap-3 rounded-none px-3 text-left transition-colors hover:bg-sidebar-accent/60 data-[selected=true]:bg-sidebar-accent"
+									>
+										<div className="flex min-w-0 flex-1 flex-col gap-0.5">
+											<span
+												className={cn(
+													"truncate text-sm leading-tight",
+													hasUnread
+														? "font-medium text-sidebar-foreground"
+														: "text-sidebar-foreground/80",
+												)}
 											>
-												<div className="flex min-w-0 flex-1 flex-col gap-0.5">
-													<span
-														className={cn(
-															"truncate text-sm leading-tight",
-															hasUnread
-																? "font-medium text-sidebar-foreground"
-																: "text-sidebar-foreground/80",
-														)}
-													>
-														{conversation.contact.name}
-													</span>
-													<span className="line-clamp-1 truncate text-xs text-sidebar-foreground/55">
-														{preview}
-													</span>
-												</div>
-												<div className="flex shrink-0 flex-col items-end gap-1">
-													<time className="text-xs tabular-nums text-sidebar-foreground/45">
-														{formatRelativeTime(conversation.lastMessageAt)}
-													</time>
-													{hasUnread ? (
-														<span
-															role="img"
-															className="size-1.5 rounded-full bg-emerald-500"
-															aria-label={`${conversation.unreadCount} unread`}
-														/>
-													) : (
-														<span className="size-1.5" aria-hidden="true" />
-													)}
-												</div>
-											</button>
-										</SidebarMenuItem>
-									);
-								})}
-							</SidebarMenu>
+												{conversation.contact.name}
+											</span>
+											<span className="line-clamp-1 truncate text-xs text-sidebar-foreground/55">
+												{preview}
+											</span>
+										</div>
+										<div className="flex shrink-0 flex-col items-end gap-1">
+											<time className="text-xs tabular-nums text-sidebar-foreground/45">
+												{formatRelativeTime(conversation.lastMessageAt)}
+											</time>
+											{hasUnread ? (
+												<span
+													role="img"
+													className="size-1.5 rounded-full bg-emerald-500"
+													aria-label={`${conversation.unreadCount} unread`}
+												/>
+											) : (
+												<span className="size-1.5" aria-hidden="true" />
+											)}
+										</div>
+									</button>
+								);
+							})}
 						</SidebarGroupContent>
 					</SidebarGroup>
 				</SidebarContent>
 			) : null}
-		</Sidebar>
+		</div>
 	);
 };
 
@@ -266,9 +283,9 @@ export const InboxSidebar = ({
 
 	return (
 		<SidebarProvider
-			style={{ "--sidebar-width": "320px" } as React.CSSProperties}
+			style={{ "--sidebar-width": "340px" } as React.CSSProperties}
 			defaultOpen
-			className="flex h-full min-h-0 w-full"
+			className="flex flex-1 min-h-0 w-full"
 		>
 			<InnerSidebar
 				conversations={conversations}

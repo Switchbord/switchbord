@@ -43,7 +43,7 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useInboxStore } from "@/stores";
-import { SidebarConversationContext } from "./margaret-provider";
+import { InboxSidebar } from "./inbox-sidebar";
 
 // ── AI draft types (from message_drafts table) ─────────────────────────────
 
@@ -758,20 +758,18 @@ export const InboxWorkspace = ({
 	);
 
 	return (
-		<SidebarConversationContext.Provider
-			value={{
-				conversations: localConversations,
-				selectedConversationId: selectedId,
-				onConversationSelect: setSelectedId,
-				unreadOnly,
-				onUnreadToggle: setUnreadOnly,
-			}}
-		>
-			<div className="flex h-full w-full flex-col">
-				{statsBar}
-				<div className="flex flex-1 min-h-0 overflow-hidden">
-					{/* Conversation detail + contact drawer */}
-					{selectedConversation ? (
+		<div className="flex h-full w-full flex-col">
+			{statsBar}
+			<InboxSidebar
+					conversations={localConversations}
+					selectedId={selectedId}
+					onSelect={setSelectedId}
+					unreadOnly={unreadOnly}
+					onUnreadToggle={setUnreadOnly}
+				>
+					<div className="flex flex-1 min-h-0 overflow-hidden">
+						{/* Conversation detail + contact drawer */}
+						{selectedConversation ? (
 						<div className="flex flex-1 overflow-hidden min-w-0">
 							{/* Message thread */}
 							<div className="flex flex-1 flex-col border-r border-border bg-background min-w-0">
@@ -1098,7 +1096,7 @@ export const InboxWorkspace = ({
 						</div>
 					)}
 				</div>
-			</div>
-		</SidebarConversationContext.Provider>
+				</InboxSidebar>
+		</div>
 	);
 };
