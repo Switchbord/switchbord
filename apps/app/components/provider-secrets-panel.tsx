@@ -89,12 +89,18 @@ const secretDefinitions: ReadonlyArray<{
 const validationVariant = (status: string) => {
 	switch (status) {
 		case "valid":
-			return "secondary";
+			return "outline";
 		case "invalid":
 			return "destructive";
 		default:
 			return "outline";
 	}
+};
+
+const validationClassName = (status: string) => {
+	if (status === "valid")
+		return "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/30 dark:text-emerald-400 dark:border-emerald-800";
+	return undefined;
 };
 
 const _sourceLabel = (source: string) => {
@@ -503,6 +509,9 @@ export const ProviderSecretsPanel = ({
 											existing.validationStatus !== "unknown" ? (
 												<Badge
 													variant={validationVariant(existing.validationStatus)}
+													className={validationClassName(
+														existing.validationStatus,
+													)}
 												>
 													{existing.validationStatus === "valid"
 														? "Verified"

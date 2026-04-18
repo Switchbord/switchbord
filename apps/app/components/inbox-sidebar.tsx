@@ -121,7 +121,7 @@ const InnerSidebar = ({
 							className={cn(
 								"flex items-center justify-center rounded-md p-2 transition-colors",
 								isActive
-									? "bg-sidebar-accent text-sidebar-accent-foreground"
+									? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-400"
 									: "text-sidebar-foreground/60 hover:bg-sidebar-accent/60 hover:text-sidebar-foreground",
 							)}
 						>
@@ -147,7 +147,7 @@ const InnerSidebar = ({
 								className={cn(
 									"rounded px-1.5 py-0.5 text-[10px] font-medium transition-colors",
 									unreadOnly
-										? "bg-sidebar-primary text-sidebar-primary-foreground"
+										? "bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-950/30 dark:text-emerald-400 dark:border-emerald-800"
 										: "text-sidebar-foreground/50 hover:text-sidebar-foreground",
 								)}
 								title={unreadOnly ? "Showing unread only" : "Show unread only"}

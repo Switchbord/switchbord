@@ -481,8 +481,8 @@ export const SettingsChannelSection = () => {
 			</Link>
 
 			{/* ── Channel identity section ──────────────────────────────────────── */}
-			<section className="rounded-lg border p-6 space-y-8">
-				<h2 className="text-xl font-semibold tracking-tight">
+			<section className="rounded-lg border border-border/70 p-6 space-y-8">
+				<h2 className="text-base font-semibold tracking-tight">
 					Channel identity
 				</h2>
 
@@ -551,9 +551,9 @@ export const SettingsChannelSection = () => {
 			<AutoReplySection saveChannelField={saveChannelField} />
 
 			{/* ── Provider credentials section ──────────────────────────────────── */}
-			<section className="rounded-lg border p-6 space-y-6">
+			<section className="rounded-lg border border-border/70 p-6 space-y-6">
 				<div className="space-y-3">
-					<h2 className="text-xl font-semibold tracking-tight">
+					<h2 className="text-base font-semibold tracking-tight">
 						Provider credentials
 					</h2>
 					<div className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200">
@@ -625,8 +625,8 @@ export const SettingsChannelSection = () => {
 			</section>
 
 			{/* ── Connection status section ────────────────────────────────────── */}
-			<section className="rounded-lg border p-6 space-y-4">
-				<h2 className="text-xl font-semibold tracking-tight">
+			<section className="rounded-lg border border-border/70 p-6 space-y-4">
+				<h2 className="text-base font-semibold tracking-tight">
 					Connection status
 				</h2>
 
@@ -646,7 +646,10 @@ export const SettingsChannelSection = () => {
 								: "Not connected \u2014 configure WhatsApp phone ID and WhatsApp Business Account ID"}
 						</span>
 						{phoneNumberIdIsReal && wabaIdIsReal && (
-							<Badge variant="secondary" className="ml-1">
+							<Badge
+								className="ml-1 bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/30 dark:text-emerald-400 dark:border-emerald-800"
+								variant="outline"
+							>
 								Active
 							</Badge>
 						)}
@@ -767,10 +770,10 @@ export const SettingsChannelSection = () => {
 			</section>
 
 			{/* ── Onboarding checklist section ──────────────────────────────────── */}
-			<section className="rounded-lg border p-6 space-y-6">
+			<section className="rounded-lg border border-border/70 p-6 space-y-6">
 				<div className="flex flex-wrap items-center justify-between gap-3">
 					<div className="space-y-1">
-						<h2 className="text-xl font-semibold tracking-tight">
+						<h2 className="text-base font-semibold tracking-tight">
 							Onboarding checklist
 						</h2>
 						<p className="text-sm text-muted-foreground">
@@ -778,7 +781,12 @@ export const SettingsChannelSection = () => {
 						</p>
 					</div>
 					<Badge
-						variant={overview.onboarding.complete ? "secondary" : "outline"}
+						className={
+							overview.onboarding.complete
+								? "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/30 dark:text-emerald-400 dark:border-emerald-800"
+								: "text-muted-foreground"
+						}
+						variant="outline"
 					>
 						{overview.onboarding.completedCount}/
 						{overview.onboarding.totalCount} complete
@@ -793,7 +801,14 @@ export const SettingsChannelSection = () => {
 						>
 							<div className="flex items-center justify-between gap-3">
 								<div className="font-medium text-sm">{item.label}</div>
-								<Badge variant={item.complete ? "secondary" : "outline"}>
+								<Badge
+									className={
+										item.complete
+											? "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/30 dark:text-emerald-400 dark:border-emerald-800"
+											: "text-muted-foreground"
+									}
+									variant="outline"
+								>
 									{item.complete ? (
 										<span className="flex items-center gap-1">
 											<CheckCircle2Icon className="size-3" />
@@ -917,9 +932,9 @@ const AutoReplySection = ({
 	const noAgentsAvailable = agentsLoaded && agents.length === 0;
 
 	return (
-		<section className="rounded-lg border p-6 space-y-6">
+		<section className="rounded-lg border border-border/70 p-6 space-y-6">
 			<div className="space-y-1">
-				<h2 className="text-xl font-semibold tracking-tight">Auto-reply</h2>
+				<h2 className="text-base font-semibold tracking-tight">Auto-reply</h2>
 				<p className="text-sm text-muted-foreground">
 					Let an AI agent answer inbound WhatsApp messages automatically, or
 					stage replies as drafts for an operator to review.
