@@ -9,6 +9,7 @@ export interface DatabaseKeys {
 	readonly SUPABASE_SECRET_KEY?: string;
 	readonly SUPABASE_SERVICE_ROLE_KEY?: string;
 	readonly SUPABASE_DB_URL?: string;
+	readonly SELF_HOSTED?: string;
 	readonly NEXT_PUBLIC_SUPABASE_URL: string;
 	readonly NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY?: string;
 	readonly NEXT_PUBLIC_SUPABASE_ANON_KEY?: string;
@@ -30,6 +31,7 @@ export const keys = (): DatabaseKeys => ({
 	SUPABASE_SECRET_KEY: process.env.SUPABASE_SECRET_KEY,
 	SUPABASE_SERVICE_ROLE_KEY: process.env.SUPABASE_SERVICE_ROLE_KEY,
 	SUPABASE_DB_URL: process.env.SUPABASE_DB_URL,
+	SELF_HOSTED: process.env.SELF_HOSTED,
 	NEXT_PUBLIC_SUPABASE_URL:
 		process.env.NEXT_PUBLIC_SUPABASE_URL ?? defaultSupabaseUrl,
 	NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY:

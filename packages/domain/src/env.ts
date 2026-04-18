@@ -13,6 +13,10 @@ const controlPlaneSchema = commonSchema.extend({
 	WEBHOOK_SIGNATURE_SECRET: z
 		.string()
 		.min(16, "Webhook signature secret is required"),
+	SELF_HOSTED: z
+		.enum(["true", "false"])
+		.default("false")
+		.transform((v) => v === "true"),
 	FEATURE_FLAGS: z.string().default(""),
 });
 
