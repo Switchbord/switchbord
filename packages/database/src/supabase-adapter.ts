@@ -72,6 +72,7 @@ import {
 const nowIso = () => new Date().toISOString();
 const addHours = (timestamp: string, hours: number) =>
 	new Date(Date.parse(timestamp) + hours * 60 * 60 * 1000).toISOString();
+const CAMPAIGN_DISPATCH_BATCH_SIZE = 200;
 const normalizeEmail = (value: string) => value.trim().toLowerCase();
 const resolvePublicUrl = (value: string | undefined, fallback: string) => {
 	const normalized = value?.trim();
@@ -3313,6 +3314,7 @@ export const pauseCampaignInSupabase = async (
 export const dispatchCampaignInSupabase = async (
 	admin: SupabaseClient<Database>,
 	campaignId: string,
+	workspaceId?: string,
 ): Promise<{
 	readonly dispatched: number;
 	readonly failed: number;
@@ -3320,17 +3322,25 @@ export const dispatchCampaignInSupabase = async (
 	readonly total: number;
 }> => {
 	// 1. Load campaign
-	const { data: campaign, error: campaignError } = await admin
+	let campaignQuery = admin
 		.from("campaigns")
 		.select("*")
-		.eq("id", campaignId)
-		.maybeSingle();
+		.eq("id", campaignId);
+	if (workspaceId) {
+		campaignQuery = campaignQuery.eq("workspace_id", workspaceId);
+	}
+	const { data: campaign, error: campaignError } = await campaignQuery.maybeSingle();
 	if (campaignError)
 		throw new Error(
 			`dispatchCampaign: load campaign: ${campaignError.message}`,
 		);
-	if (!campaign)
-		throw new Error(`dispatchCampaign: campaign ${campaignId} not found`);
+	if (!campaign) {
+		throw new Error(
+			workspaceId
+				? `dispatchCampaign: campaign ${campaignId} not found in workspace ${workspaceId}`
+				: `dispatchCampaign: campaign ${campaignId} not found`,
+		);
+	}
 	if (campaign.status !== "running") {
 		throw new Error(
 			`dispatchCampaign: campaign ${campaignId} has status '${campaign.status}', expected 'running'`,
@@ -3340,20 +3350,29 @@ export const dispatchCampaignInSupabase = async (
 	// 2. Resolve template name if template_id is set
 	let templateName: string | null = null;
 	if (campaign.template_id) {
-		const { data: tmpl } = await admin
+		const { data: tmpl, error: templateError } = await admin
 			.from("templates")
 			.select("name")
 			.eq("id", campaign.template_id)
+			.eq("workspace_id", campaign.workspace_id)
 			.maybeSingle();
+		if (templateError) {
+			throw new Error(
+				`dispatchCampaign: load template ${campaign.template_id}: ${templateError.message}`,
+			);
+		}
 		templateName = tmpl?.name ?? null;
 	}
 
-	// 3. Load all queued recipients
+	// 3. Load a bounded batch of queued recipients
 	const { data: recipients, error: recipientsError } = await admin
 		.from("campaign_recipients")
 		.select("*")
 		.eq("campaign_id", campaignId)
-		.eq("status", "queued");
+		.eq("workspace_id", campaign.workspace_id)
+		.eq("status", "queued")
+		.order("created_at", { ascending: true })
+		.limit(CAMPAIGN_DISPATCH_BATCH_SIZE);
 	if (recipientsError)
 		throw new Error(
 			`dispatchCampaign: load recipients: ${recipientsError.message}`,
@@ -3362,10 +3381,16 @@ export const dispatchCampaignInSupabase = async (
 	const total = recipients?.length ?? 0;
 	if (total === 0) {
 		// No queued recipients — mark campaign as completed
-		await admin
+		const completeResult = await admin
 			.from("campaigns")
 			.update({ status: "completed" })
-			.eq("id", campaignId);
+			.eq("id", campaignId)
+			.eq("workspace_id", campaign.workspace_id);
+		if (completeResult.error) {
+			throw new Error(
+				`dispatchCampaign: mark campaign completed: ${completeResult.error.message}`,
+			);
+		}
 		return { dispatched: 0, failed: 0, skipped: 0, total: 0 };
 	}
 
@@ -3385,6 +3410,7 @@ export const dispatchCampaignInSupabase = async (
 		const consentRows = await (admin as any)
 			.from("contacts")
 			.select("id, consent_state")
+			.eq("workspace_id", campaign.workspace_id)
 			.in("id", contactIds);
 		if (!consentRows.error && Array.isArray(consentRows.data)) {
 			for (const row of consentRows.data as Array<{
@@ -3402,7 +3428,7 @@ export const dispatchCampaignInSupabase = async (
 	for (const recipient of recipients ?? []) {
 		// BORD-193: skip opted_out recipients before doing any work.
 		if (consentStateByContact.get(recipient.contact_id) === "opted_out") {
-			await admin
+			const skippedUpdate = await admin
 				.from("campaign_recipients")
 				.update({
 					status: "failed",
@@ -3411,7 +3437,14 @@ export const dispatchCampaignInSupabase = async (
 					attempt_count: recipient.attempt_count + 1,
 					last_attempt_at: timestamp,
 				})
-				.eq("id", recipient.id);
+				.eq("id", recipient.id)
+				.eq("campaign_id", campaignId)
+				.eq("workspace_id", campaign.workspace_id);
+			if (skippedUpdate.error) {
+				throw new Error(
+					`dispatchCampaign: mark opted-out recipient ${recipient.id} failed: ${skippedUpdate.error.message}`,
+				);
+			}
 			skipped++;
 			continue;
 		}
@@ -3426,16 +3459,27 @@ export const dispatchCampaignInSupabase = async (
 				.order("last_message_at", { ascending: false })
 				.limit(1)
 				.maybeSingle();
+			if (existingConv.error) {
+				throw new Error(
+					`load conversation for contact ${recipient.contact_id}: ${existingConv.error.message}`,
+				);
+			}
 
 			let conversationId: string;
 
 			if (existingConv.data) {
 				conversationId = existingConv.data.id;
 				// Update conversation timestamp
-				await admin
+				const updateConversationResult = await admin
 					.from("conversations")
 					.update({ last_message_at: timestamp })
-					.eq("id", conversationId);
+					.eq("id", conversationId)
+					.eq("workspace_id", campaign.workspace_id);
+				if (updateConversationResult.error) {
+					throw new Error(
+						`update conversation ${conversationId}: ${updateConversationResult.error.message}`,
+					);
+				}
 			} else {
 				// Create new conversation
 				const { data: newConv, error: convError } = await admin
@@ -3509,13 +3553,19 @@ export const dispatchCampaignInSupabase = async (
 			);
 
 			// Update contact outbound timestamp
-			await admin
+			const contactUpdateResult = await admin
 				.from("contacts")
 				.update({ last_outbound_at: timestamp })
-				.eq("id", recipient.contact_id);
+				.eq("id", recipient.contact_id)
+				.eq("workspace_id", campaign.workspace_id);
+			if (contactUpdateResult.error) {
+				throw new Error(
+					`update contact ${recipient.contact_id}: ${contactUpdateResult.error.message}`,
+				);
+			}
 
 			// Mark recipient as accepted
-			await admin
+			const acceptedUpdate = await admin
 				.from("campaign_recipients")
 				.update({
 					status: "accepted",
@@ -3523,7 +3573,14 @@ export const dispatchCampaignInSupabase = async (
 					attempt_count: recipient.attempt_count + 1,
 					last_attempt_at: timestamp,
 				})
-				.eq("id", recipient.id);
+				.eq("id", recipient.id)
+				.eq("campaign_id", campaignId)
+				.eq("workspace_id", campaign.workspace_id);
+			if (acceptedUpdate.error) {
+				throw new Error(
+					`mark recipient ${recipient.id} accepted: ${acceptedUpdate.error.message}`,
+				);
+			}
 
 			dispatched++;
 		} catch (err) {
@@ -3534,7 +3591,7 @@ export const dispatchCampaignInSupabase = async (
 			);
 
 			// Mark recipient as failed
-			await admin
+			const failedUpdate = await admin
 				.from("campaign_recipients")
 				.update({
 					status: "failed",
@@ -3543,24 +3600,55 @@ export const dispatchCampaignInSupabase = async (
 					last_attempt_at: timestamp,
 					failed_at: timestamp,
 				})
-				.eq("id", recipient.id);
+				.eq("id", recipient.id)
+				.eq("campaign_id", campaignId)
+				.eq("workspace_id", campaign.workspace_id);
+			if (failedUpdate.error) {
+				throw new Error(
+					`dispatchCampaign: mark recipient ${recipient.id} failed: ${failedUpdate.error.message}; original error: ${errorMessage}`,
+				);
+			}
 
 			failed++;
 		}
 	}
 
-	// 5. Check if all recipients are now processed — mark campaign completed
-	const { data: remaining } = await admin
+	// 5. Check if queued recipients remain.
+	const { count: remainingQueuedCount, error: remainingQueuedError } = await admin
 		.from("campaign_recipients")
 		.select("id", { count: "exact", head: true })
 		.eq("campaign_id", campaignId)
+		.eq("workspace_id", campaign.workspace_id)
 		.eq("status", "queued");
+	if (remainingQueuedError) {
+		throw new Error(
+			`dispatchCampaign: count remaining queued recipients: ${remainingQueuedError.message}`,
+		);
+	}
 
-	if ((remaining?.length ?? 0) === 0) {
-		await admin
-			.from("campaigns")
-			.update({ status: "completed" })
-			.eq("id", campaignId);
+	const remainingQueued = remainingQueuedCount ?? 0;
+	if (remainingQueued > 0) {
+		await queueOutboxJobInSupabase(admin, {
+			workspaceId: campaign.workspace_id,
+			channelId: campaign.channel_id,
+			jobType: "campaign.dispatch",
+			priority: 35,
+			payload: {
+				campaignId,
+			} as unknown as Json,
+		});
+		return { dispatched, failed, skipped, total };
+	}
+
+	const completeResult = await admin
+		.from("campaigns")
+		.update({ status: "completed" })
+		.eq("id", campaignId)
+		.eq("workspace_id", campaign.workspace_id);
+	if (completeResult.error) {
+		throw new Error(
+			`dispatchCampaign: mark campaign completed: ${completeResult.error.message}`,
+		);
 	}
 
 	return { dispatched, failed, skipped, total };
@@ -4397,6 +4485,7 @@ export const incrementUsageStatInSupabase = async (
 export const queueOutboxJobInSupabase = async (
 	admin: SupabaseClient<Database>,
 	input: {
+		readonly workspaceId?: string;
 		readonly jobType: string;
 		readonly channelId?: string | null;
 		readonly priority?: number;
@@ -6742,10 +6831,14 @@ export const executeOutboxJobInSupabase = async (
 			typeof payload?.campaignId === "string" ? payload.campaignId : null;
 		if (!campaignId)
 			throw new Error(`campaign.dispatch job ${jobId} missing campaignId`);
-		const result = await dispatchCampaignInSupabase(admin, campaignId);
+		const result = await dispatchCampaignInSupabase(
+			admin,
+			campaignId,
+			job.workspace_id,
+		);
 		return {
 			jobType: job.job_type,
-			summary: `campaign dispatch: dispatched=${result.dispatched} failed=${result.failed} total=${result.total}`,
+			summary: `campaign dispatch: dispatched=${result.dispatched} failed=${result.failed} skipped=${result.skipped} total=${result.total}`,
 		};
 	}
 
