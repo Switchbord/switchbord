@@ -356,8 +356,7 @@ function Cell({
 	if (value === "no") {
 		return (
 			<span className="inline-flex items-center gap-1 text-zinc-400 text-sm">
-				<MinusIcon className="size-4 shrink-0" />
-				—
+				<MinusIcon className="size-4 shrink-0" />—
 			</span>
 		);
 	}
@@ -409,7 +408,10 @@ function StrengthCard({
 			</div>
 			<ul className="space-y-2">
 				{items.map((item) => (
-					<li key={item} className="flex items-start gap-2 text-sm text-muted-foreground">
+					<li
+						key={item}
+						className="flex items-start gap-2 text-sm text-muted-foreground"
+					>
 						<span className="mt-0.5 size-1.5 shrink-0 rounded-full bg-zinc-400" />
 						{item}
 					</li>
@@ -706,7 +708,9 @@ const Page = () => {
 										<td className="px-4 py-3 text-emerald-700 font-medium text-sm">
 											{row.sb}
 										</td>
-										<td className="px-4 py-3 text-zinc-500 text-sm">{row.rio}</td>
+										<td className="px-4 py-3 text-zinc-500 text-sm">
+											{row.rio}
+										</td>
 									</tr>
 								))}
 							</tbody>
@@ -787,10 +791,10 @@ const Page = () => {
 						Built for developers first
 					</h2>
 					<p className="text-muted-foreground max-w-xl mx-auto text-sm leading-relaxed">
-						respond.io gates webhook delivery behind their $279/mo Advanced plan.
-						Switchbord ships outbound webhooks with full Svix replay and retry on
-						every tier — because developer integrations should not require an
-						enterprise budget.
+						respond.io gates webhook delivery behind their $279/mo Advanced
+						plan. Switchbord ships outbound webhooks with full Svix replay and
+						retry on every tier — because developer integrations should not
+						require an enterprise budget.
 					</p>
 					<div className="mt-8 flex flex-wrap justify-center gap-4">
 						<a
