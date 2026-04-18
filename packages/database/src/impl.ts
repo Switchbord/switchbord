@@ -252,13 +252,18 @@ export const pauseCampaign = async (
 
 export const dispatchCampaign = async (
 	campaignId: string,
+	workspaceId?: string,
 ): Promise<{
 	readonly dispatched: number;
 	readonly failed: number;
 	readonly skipped: number;
 	readonly total: number;
 }> => {
-	return dispatchCampaignInSupabase(createAdminClient(), campaignId);
+	return dispatchCampaignInSupabase(
+		createAdminClient(),
+		campaignId,
+		workspaceId,
+	);
 };
 
 export const syncTemplatesFromMeta = async (
@@ -707,6 +712,7 @@ export interface ContactSyncInput {
 }
 
 export const queueOutboxJob = async (input: {
+	readonly workspaceId?: string;
 	readonly jobType: string;
 	readonly priority?: number;
 	readonly scheduledAt?: string;
