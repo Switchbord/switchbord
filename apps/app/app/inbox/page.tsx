@@ -39,7 +39,7 @@ const InboxPage = async () => {
 		await Promise.all([
 			listConversations(50, 0, access.workspace.id),
 			listTemplates(50, 0, access.workspace.id),
-			getRuntimeStatus(),
+			getRuntimeStatus(access.workspace.id),
 			// SECURITY (BORD-152): pass the resolved caller workspace id —
 			// never call getSettingsOverview with no argument. The adapter
 			// no longer has an env-based fallback.

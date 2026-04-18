@@ -67,10 +67,16 @@ const resolveWorkspaceIdFromRequest = async (request: Request) => {
 
 export const GET = async (request: Request, context: RouteContext) => {
 	const workspaceId = await resolveWorkspaceIdFromRequest(request);
+	if (!workspaceId) {
+		return Response.json(
+			{ error: "workspace_id_required" },
+			{ status: 400 },
+		);
+	}
 	const { conversationId } = await context.params;
 	const conversation = await getConversationById(
 		conversationId,
-		workspaceId ?? undefined,
+		workspaceId,
 	);
 
 	if (!conversation) {
@@ -89,6 +95,12 @@ export const GET = async (request: Request, context: RouteContext) => {
 
 export const POST = async (request: Request, context: RouteContext) => {
 	const workspaceId = await resolveWorkspaceIdFromRequest(request);
+	if (!workspaceId) {
+		return Response.json(
+			{ error: "workspace_id_required" },
+			{ status: 400 },
+		);
+	}
 	const { conversationId } = await context.params;
 	const payload = sendMessageSchema.safeParse(await request.json());
 
@@ -105,7 +117,7 @@ export const POST = async (request: Request, context: RouteContext) => {
 	const message = await appendOutboundMessage(
 		conversationId,
 		payload.data,
-		workspaceId ?? undefined,
+		workspaceId,
 	);
 
 	if (!message) {

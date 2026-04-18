@@ -1,6 +1,7 @@
 import { listWebhookRejections } from "@repo/database";
+import { resolveDefaultWorkspaceId } from "@/lib/workspace-resolver";
 
 export const GET = async () =>
 	Response.json({
-		webhookRejections: await listWebhookRejections(),
+		webhookRejections: await listWebhookRejections((await resolveDefaultWorkspaceId())!),
 	});

@@ -27,7 +27,7 @@ export default async function SettingsLayout({
 		redirect("/pending-access?reason=pending" as never);
 	}
 	const [runtimeStatus, settingsOverview] = await Promise.all([
-		getRuntimeStatus(),
+		getRuntimeStatus(access.workspace.id),
 		getSettingsOverview(access.workspace.id),
 	]);
 	const currentRole = access.role ?? null;

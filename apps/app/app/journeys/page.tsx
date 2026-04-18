@@ -1,9 +1,11 @@
 import { listJourneys } from "@repo/database";
 import { AppShell } from "@/components/app-shell";
 import { JourneysWorkspace } from "@/components/journeys-workspace";
+import { requireSettingsAccess } from "@/lib/settings-auth";
 
 const JourneysPage = async () => {
-	const journeys = await listJourneys();
+	const { workspaceId } = await requireSettingsAccess();
+	const journeys = await listJourneys(workspaceId);
 
 	return (
 		<AppShell

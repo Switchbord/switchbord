@@ -1,4 +1,5 @@
 import { handleContactCompatibility } from "@/lib/compat-contact";
+import { resolveDefaultWorkspaceId } from "@/lib/workspace-resolver";
 
 // Simple in-memory rate limiter: max 100 requests per minute per IP
 const rateLimitMap = new Map<string, { count: number; resetAt: number }>();
@@ -35,5 +36,5 @@ export const POST = async (request: Request) => {
 	if (!checkRateLimit(ip)) {
 		return Response.json({ error: "rate_limit_exceeded" }, { status: 429 });
 	}
-	return handleContactCompatibility(request, "compat");
+	return handleContactCompatibility(request, (await resolveDefaultWorkspaceId())!, "compat");
 };

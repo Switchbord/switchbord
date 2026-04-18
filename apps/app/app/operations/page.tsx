@@ -13,6 +13,7 @@ import {
 	buildNoTrafficDiagnosticsChecklist,
 	type DiagnosticsChecklistStatus,
 } from "./no-traffic-diagnostics";
+import { requireSettingsAccess } from "@/lib/settings-auth";
 
 export const metadata: Metadata = { title: "Operations" };
 
@@ -59,6 +60,8 @@ const OperationsPage = async ({
 		: undefined;
 	const selectedStatus = isValidStatus(statusParam) ? statusParam : undefined;
 
+	const { workspaceId } = await requireSettingsAccess();
+
 	const [
 		snapshot,
 		accountAlerts,
@@ -66,15 +69,15 @@ const OperationsPage = async ({
 		outboxJobs,
 		auditLogResult,
 	] = await Promise.all([
-		getOperationsSnapshot(),
-		listAccountAlerts({
+		getOperationsSnapshot(workspaceId),
+		listAccountAlerts(workspaceId, {
 			limit: 30,
 			severity: selectedSeverity,
 			status: selectedStatus,
 		}),
-		listWebhookDeliveries(12),
-		listOutboxJobs(12),
-		listAuditLogEntries(12),
+		listWebhookDeliveries(workspaceId, 12),
+		listOutboxJobs(workspaceId, 12),
+		listAuditLogEntries(workspaceId, 12),
 	]);
 	const auditLogEntries = auditLogResult.logs;
 	const diagnosticsChecklist = buildNoTrafficDiagnosticsChecklist(

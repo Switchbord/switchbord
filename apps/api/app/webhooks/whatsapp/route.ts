@@ -191,5 +191,5 @@ export const POST = async (request: Request) => {
 		console.error("[BORD-289] template status update processing error:", err);
 	}
 
-	return ingestMetaWebhook(clonedForIngestion, "whatsapp");
+	return ingestMetaWebhook(clonedForIngestion, "whatsapp", workspaceId ?? undefined);
 };

@@ -117,7 +117,8 @@ export const AppShell = async ({
 		redirect("/sign-in" as Route);
 	}
 
-	const resolvedRuntimeStatus = runtimeStatus ?? (await getRuntimeStatus());
+	const resolvedRuntimeStatus =
+		runtimeStatus ?? (await getRuntimeStatus(currentWorkspaceId!));
 	const environmentLabel = formatEnvironmentLabel(
 		resolvedRuntimeStatus.environment,
 	);

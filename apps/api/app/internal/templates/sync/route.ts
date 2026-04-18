@@ -1,12 +1,15 @@
 import { queueOutboxJob } from "@repo/database";
+import { resolveDefaultWorkspaceId } from "@/lib/workspace-resolver";
 
 export const POST = async () => {
 	try {
+		const workspaceId = (await resolveDefaultWorkspaceId())!;
 		const job = await queueOutboxJob({
 			jobType: "template.sync",
 			priority: 50,
 			dedupeKey: "template.sync:manual",
 			maxAttempts: 3,
+			workspaceId,
 		});
 
 		return Response.json({

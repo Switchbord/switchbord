@@ -14,6 +14,7 @@ import {
 } from "@repo/database";
 import { createMetaTemplate, deleteMetaTemplate } from "@repo/whatsapp";
 import type { NextRequest } from "next/server";
+import { resolveDefaultWorkspaceId } from "@/lib/workspace-resolver";
 
 // ---------------------------------------------------------------------------
 // Helpers — resolve WABA ID and Meta access token for a workspace
@@ -40,24 +41,7 @@ const resolveWabaId = async (workspaceId: string): Promise<string | null> => {
 	}
 };
 
-/**
- * Resolve the workspace ID from the first workspace in the DB (single-tenant pattern
- * used throughout this codebase).
- */
-const resolveDefaultWorkspaceId = async (): Promise<string | null> => {
-	try {
-		const admin = createAdminClient();
-		const result = await admin
-			.from("workspaces")
-			.select("id")
-			.order("created_at", { ascending: true })
-			.limit(1)
-			.maybeSingle();
-		return result.data?.id ?? null;
-	} catch {
-		return null;
-	}
-};
+// workspaceId resolved via resolveDefaultWorkspaceId from @/lib/workspace-resolver
 
 // ---------------------------------------------------------------------------
 // GET — list templates from DB
@@ -74,7 +58,7 @@ export const GET = async (req: NextRequest) => {
 		0,
 	);
 	return Response.json({
-		templates: await listTemplates(limit, offset),
+		templates: await listTemplates(limit, offset, (await resolveDefaultWorkspaceId())!),
 	});
 };
 
