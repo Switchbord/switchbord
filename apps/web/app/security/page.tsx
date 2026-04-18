@@ -176,8 +176,7 @@ const SecurityPage = () => (
 									target="_blank"
 									rel="noopener noreferrer"
 								>
-									{card.linkLabel}{" "}
-									<ArrowRightIcon className="size-3.5" />
+									{card.linkLabel} <ArrowRightIcon className="size-3.5" />
 								</a>
 							)}
 						</div>
@@ -225,7 +224,8 @@ const SecurityPage = () => (
 							{
 								icon: ScrollTextIcon,
 								label: "Append-only logs",
-								detail: "Every action is recorded and cannot be modified or deleted.",
+								detail:
+									"Every action is recorded and cannot be modified or deleted.",
 							},
 							{
 								icon: DatabaseIcon,
@@ -461,9 +461,7 @@ const SecurityPage = () => (
 				</div>
 
 				<div className="mt-10 flex flex-col items-start justify-between gap-3 border-t border-border pt-6 text-xs text-muted-foreground sm:flex-row sm:items-center">
-					<span>
-						© {new Date().getFullYear()} Switchbord · AGPLv3 licensed
-					</span>
+					<span>© {new Date().getFullYear()} Switchbord · AGPLv3 licensed</span>
 					<span>Made with care in Italy 🇮🇹</span>
 				</div>
 			</div>
