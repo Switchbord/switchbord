@@ -10,6 +10,7 @@ import type { PageContext } from "@repo/ai";
 import {
 	ASSISTANT_TOOLS,
 	buildSystemPrompt,
+	recordLlmUsage,
 	resolveModel,
 	splitModelRef,
 } from "@repo/ai";
@@ -30,6 +31,7 @@ type RequestBody = {
 
 type AssistantAccess = {
 	readonly workspaceId: string;
+	readonly actorUserId: string;
 };
 
 const resolveAssistantAccess = async (
@@ -53,12 +55,13 @@ const resolveAssistantAccess = async (
 
 	return {
 		workspaceId: access.workspace.id,
+		actorUserId: authState.userId,
 	};
 };
 
 export async function POST(request: Request) {
 	try {
-		const { workspaceId } = await resolveAssistantAccess(request);
+		const { workspaceId, actorUserId } = await resolveAssistantAccess(request);
 
 		const body = (await request.json()) as RequestBody;
 		const { messages, context, modelRef, threadId } = body;
@@ -121,6 +124,25 @@ export async function POST(request: Request) {
 						});
 					}
 				}
+
+				// Record LLM usage telemetry (fail-open — won't break the stream)
+				await recordLlmUsage(
+					{
+						workspaceId,
+						source: "margaret",
+						sourceRef: threadId || undefined,
+						provider,
+						model: modelRefStr,
+						actorUserId,
+						requestId: completion.response?.id ?? undefined,
+					},
+					{
+						inputTokens: completion.usage?.inputTokens,
+						outputTokens: completion.usage?.outputTokens,
+						totalTokens: completion.usage?.totalTokens,
+					},
+					"success",
+				);
 			},
 		});
 
