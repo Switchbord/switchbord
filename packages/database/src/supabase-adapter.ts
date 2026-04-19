@@ -160,3 +160,15 @@ export type {
 	CampaignDeliveryAnalytics,
 	CampaignComparisonRow,
 } from "./adapters/campaign-analytics";
+
+// BORD-133: Campaign comparison dashboard
+export {
+	getCampaignComparison as getCampaignComparisonV2,
+	getCampaignTimeSeries,
+} from "./adapters/campaign-comparison";
+
+export type {
+	CampaignComparisonRow as CampaignComparisonRowV2,
+	CampaignComparisonSortKey,
+	CampaignTimeSeriesPoint,
+} from "./adapters/campaign-comparison";

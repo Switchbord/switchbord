@@ -45,3 +45,15 @@ export {
 	type ConversationNoteRow,
 	type ConversationNoteWithAuthor,
 } from "./adapters/conversation-notes";
+
+// BORD-133: Campaign comparison dashboard
+export {
+	getCampaignComparisonV2,
+	getCampaignTimeSeries,
+} from "./impl";
+
+export type {
+	CampaignComparisonRow as CampaignComparisonRowV2,
+	CampaignComparisonSortKey,
+	CampaignTimeSeriesPoint,
+} from "./adapters/campaign-comparison";
