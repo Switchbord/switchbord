@@ -46,6 +46,7 @@ import {
 	ExternalLinkIcon,
 	FileTextIcon,
 	InboxIcon,
+	LifeBuoy,
 	MegaphoneIcon,
 	PlayCircleIcon,
 	Settings2Icon,
@@ -56,7 +57,8 @@ import type { Route } from "next";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { Fragment, useTransition } from "react";
+import { Fragment, useState, useTransition } from "react";
+import { SupportDialog } from "./support-dialog";
 
 // ---------------------------------------------------------------------------
 // Navigation data
@@ -318,6 +320,7 @@ export const OperatorSidebar = ({
 	onMargaretOpen?: () => void;
 }) => {
 	const pathname = usePathname();
+	const [isSupportOpen, setIsSupportOpen] = useState(false);
 
 	return (
 		<Sidebar collapsible="icon">
@@ -489,15 +492,25 @@ export const OperatorSidebar = ({
 							</SidebarMenuButton>
 						</SidebarMenuItem>
 					)}
-				<SidebarMenuItem>
-					<SidebarMenuButton asChild tooltip="Docs">
-						<a
-							href="https://docs.switchbord.ai"
-							rel="noreferrer"
-							target="_blank"
+					<SidebarMenuItem>
+						<SidebarMenuButton
+							type="button"
+							onClick={() => setIsSupportOpen(true)}
+							tooltip="Talk to us"
 						>
-							<BookOpenTextIcon />
-							<span>Docs</span>
+							<LifeBuoy />
+							<span>Talk to us</span>
+						</SidebarMenuButton>
+					</SidebarMenuItem>
+					<SidebarMenuItem>
+						<SidebarMenuButton asChild tooltip="Docs">
+							<a
+								href="https://docs.switchbord.ai"
+								rel="noreferrer"
+								target="_blank"
+							>
+								<BookOpenTextIcon />
+								<span>Docs</span>
 							<ExternalLinkIcon className="ml-auto size-3 text-sidebar-foreground/50" />
 						</a>
 					</SidebarMenuButton>
@@ -509,6 +522,11 @@ export const OperatorSidebar = ({
 				</SidebarMenuItem>
 			</SidebarMenu>
 		</SidebarFooter>
+		<SupportDialog
+			open={isSupportOpen}
+			onOpenChange={setIsSupportOpen}
+			workspaceSlug={workspaceSlug}
+		/>
 		</Sidebar>
 	);
 };
