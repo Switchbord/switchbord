@@ -185,4 +185,5 @@ export interface RecordWebhookEventInput {
 	readonly requestHeaders?: Json;
 	readonly rawBody?: string;
 	readonly payload: Json;
+	readonly traceId?: string; // BORD-207: correlation ID propagated from ingress
 }

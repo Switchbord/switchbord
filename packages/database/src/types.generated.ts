@@ -7,6 +7,11 @@ export type Json =
   | Json[]
 
 export type Database = {
+  // Allows to automatically instantiate createClient with right options
+  // instead of createClient<Database, { PostgrestVersion: 'XX' }>(URL, KEY)
+  __InternalSupabase: {
+    PostgrestVersion: "14.4"
+  }
   public: {
     Tables: {
       account_alerts: {
@@ -433,6 +438,7 @@ export type Database = {
           metadata: Json
           resource_id: string | null
           resource_type: string | null
+          trace_id: string | null
           user_agent: string | null
           workspace_id: string
         }
@@ -451,6 +457,7 @@ export type Database = {
           metadata?: Json
           resource_id?: string | null
           resource_type?: string | null
+          trace_id?: string | null
           user_agent?: string | null
           workspace_id: string
         }
@@ -469,6 +476,7 @@ export type Database = {
           metadata?: Json
           resource_id?: string | null
           resource_type?: string | null
+          trace_id?: string | null
           user_agent?: string | null
           workspace_id?: string
         }
@@ -1292,6 +1300,7 @@ export type Database = {
           send_mode: string
           status: Database["public"]["Enums"]["message_status"]
           template_name: string | null
+          trace_id: string | null
           updated_at: string
           workspace_id: string
         }
@@ -1311,6 +1320,7 @@ export type Database = {
           send_mode?: string
           status?: Database["public"]["Enums"]["message_status"]
           template_name?: string | null
+          trace_id?: string | null
           updated_at?: string
           workspace_id: string
         }
@@ -1330,6 +1340,7 @@ export type Database = {
           send_mode?: string
           status?: Database["public"]["Enums"]["message_status"]
           template_name?: string | null
+          trace_id?: string | null
           updated_at?: string
           workspace_id?: string
         }
@@ -1418,6 +1429,7 @@ export type Database = {
           scheduled_at: string
           started_at: string | null
           status: Database["public"]["Enums"]["outbox_job_status"]
+          trace_id: string | null
           updated_at: string
           workspace_id: string
         }
@@ -1439,6 +1451,7 @@ export type Database = {
           scheduled_at?: string
           started_at?: string | null
           status?: Database["public"]["Enums"]["outbox_job_status"]
+          trace_id?: string | null
           updated_at?: string
           workspace_id: string
         }
@@ -1460,6 +1473,7 @@ export type Database = {
           scheduled_at?: string
           started_at?: string | null
           status?: Database["public"]["Enums"]["outbox_job_status"]
+          trace_id?: string | null
           updated_at?: string
           workspace_id?: string
         }
@@ -1693,6 +1707,7 @@ export type Database = {
           signature_valid: boolean
           source: string
           topic: string | null
+          trace_id: string | null
           workspace_id: string | null
         }
         Insert: {
@@ -1714,6 +1729,7 @@ export type Database = {
           signature_valid?: boolean
           source?: string
           topic?: string | null
+          trace_id?: string | null
           workspace_id?: string | null
         }
         Update: {
@@ -1735,6 +1751,7 @@ export type Database = {
           signature_valid?: boolean
           source?: string
           topic?: string | null
+          trace_id?: string | null
           workspace_id?: string | null
         }
         Relationships: [
@@ -1913,6 +1930,7 @@ export type Database = {
           scheduled_at: string
           started_at: string | null
           status: Database["public"]["Enums"]["outbox_job_status"]
+          trace_id: string | null
           updated_at: string
           workspace_id: string
         }[]
@@ -2183,4 +2201,3 @@ export const Constants = {
     },
   },
 } as const
-

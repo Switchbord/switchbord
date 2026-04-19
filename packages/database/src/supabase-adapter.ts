@@ -4519,6 +4519,7 @@ const insertAuditLog = async (
 		entityType: string;
 		entityId?: string;
 		summary: string;
+		traceId?: string; // BORD-207: correlation ID
 	},
 ) => {
 	const workspaceId = entry.workspaceId;
@@ -4528,6 +4529,7 @@ const insertAuditLog = async (
 		action: entry.action,
 		entity_type: entry.entityType,
 		entity_id: entry.entityId ?? null,
+		trace_id: entry.traceId ?? null, // BORD-207
 		metadata: {
 			summary: entry.summary,
 		},
@@ -4609,6 +4611,7 @@ export const queueOutboxJobInSupabase = async (
 		readonly dedupeKey?: string;
 		readonly payload?: Json;
 		readonly maxAttempts?: number;
+		readonly traceId?: string; // BORD-207: correlation ID
 	},
 	workspaceId: string,
 ): Promise<OutboxJob> => {
@@ -4626,6 +4629,7 @@ export const queueOutboxJobInSupabase = async (
 			max_attempts: input.maxAttempts ?? 10,
 			dedupe_key: input.dedupeKey ?? null,
 			payload: input.payload ?? {},
+			trace_id: input.traceId ?? null, // BORD-207
 		})
 		.select("*")
 		.single();
@@ -4638,6 +4642,7 @@ export const queueOutboxJobInSupabase = async (
 		entityType: "outbox_job",
 		entityId: row.id,
 		summary: `Queued outbox job ${row.id} (${row.job_type}).`,
+		traceId: input.traceId, // BORD-207: propagate trace_id to audit log
 	});
 
 	return mapOutboxRow(row);
@@ -5724,6 +5729,7 @@ const recordWebhookEventRowInSupabase = async (
 				(!input.processingStatus && input.signatureValid)
 					? nowIso()
 					: null,
+			trace_id: input.traceId ?? null, // BORD-207: correlation ID
 		})
 		.select("*")
 		.single();

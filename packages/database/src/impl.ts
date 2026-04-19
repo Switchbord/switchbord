@@ -735,6 +735,7 @@ export const queueOutboxJob = async (input: {
 	readonly dedupeKey?: string;
 	readonly payload?: Json;
 	readonly maxAttempts?: number;
+	readonly traceId?: string; // BORD-207: correlation ID from webhook ingress
 }): Promise<OutboxJob> => {
 	return queueOutboxJobInSupabase(
 		createAdminClient(),
