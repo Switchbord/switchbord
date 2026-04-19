@@ -1109,19 +1109,63 @@ export type Database = {
           },
         ]
       }
+      llm_model_pricing: {
+        Row: {
+          completion_cost_per_million: number
+          created_at: string
+          effective_date: string
+          effective_from: string
+          id: string
+          input_cost_per_million: number
+          model: string
+          output_cost_per_million: number
+          prompt_cost_per_million: number
+          provider: string
+          updated_at: string
+        }
+        Insert: {
+          completion_cost_per_million?: number
+          created_at?: string
+          effective_date?: string
+          effective_from?: string
+          id?: string
+          input_cost_per_million?: number
+          model: string
+          output_cost_per_million?: number
+          prompt_cost_per_million?: number
+          provider?: string
+          updated_at?: string
+        }
+        Update: {
+          completion_cost_per_million?: number
+          created_at?: string
+          effective_date?: string
+          effective_from?: string
+          id?: string
+          input_cost_per_million?: number
+          model?: string
+          output_cost_per_million?: number
+          prompt_cost_per_million?: number
+          provider?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       llm_usage_events: {
         Row: {
           actor_user_id: string | null
           agent_id: string | null
           conversation_id: string | null
+          cost_usd_micros: number
           created_at: string
           duration_ms: number | null
           error_type: string | null
           id: string
-          input_tokens: number | null
+          input_tokens: number
           model: string
+          occurred_at: string
           outcome: string
-          output_tokens: number | null
+          output_tokens: number
           provider: string
           request_id: string | null
           source: string
@@ -1133,14 +1177,16 @@ export type Database = {
           actor_user_id?: string | null
           agent_id?: string | null
           conversation_id?: string | null
+          cost_usd_micros?: number
           created_at?: string
           duration_ms?: number | null
           error_type?: string | null
           id?: string
-          input_tokens?: number | null
+          input_tokens?: number
           model: string
+          occurred_at?: string
           outcome?: string
-          output_tokens?: number | null
+          output_tokens?: number
           provider: string
           request_id?: string | null
           source: string
@@ -1152,14 +1198,16 @@ export type Database = {
           actor_user_id?: string | null
           agent_id?: string | null
           conversation_id?: string | null
+          cost_usd_micros?: number
           created_at?: string
           duration_ms?: number | null
           error_type?: string | null
           id?: string
-          input_tokens?: number | null
+          input_tokens?: number
           model?: string
+          occurred_at?: string
           outcome?: string
-          output_tokens?: number | null
+          output_tokens?: number
           provider?: string
           request_id?: string | null
           source?: string
@@ -1243,35 +1291,65 @@ export type Database = {
       }
       messaging_events: {
         Row: {
+          body_preview: string | null
+          campaign_id: string | null
           category: string
+          channel: string
+          contact_id: string | null
+          conversation_id: string | null
           created_at: string
+          direction: string
           entity_id: string
           entity_type: string
           event_type: string
           id: string
+          metadata: Json
+          occurred_at: string
+          operator_user_id: string | null
           payload: Json
+          template_id: string | null
           trace_id: string | null
           workspace_id: string
         }
         Insert: {
+          body_preview?: string | null
+          campaign_id?: string | null
           category?: string
+          channel?: string
+          contact_id?: string | null
+          conversation_id?: string | null
           created_at?: string
+          direction?: string
           entity_id: string
           entity_type: string
           event_type: string
           id?: string
+          metadata?: Json
+          occurred_at?: string
+          operator_user_id?: string | null
           payload?: Json
+          template_id?: string | null
           trace_id?: string | null
           workspace_id: string
         }
         Update: {
+          body_preview?: string | null
+          campaign_id?: string | null
           category?: string
+          channel?: string
+          contact_id?: string | null
+          conversation_id?: string | null
           created_at?: string
+          direction?: string
           entity_id?: string
           entity_type?: string
           event_type?: string
           id?: string
+          metadata?: Json
+          occurred_at?: string
+          operator_user_id?: string | null
           payload?: Json
+          template_id?: string | null
           trace_id?: string | null
           workspace_id?: string
         }
