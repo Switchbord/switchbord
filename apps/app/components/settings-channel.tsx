@@ -157,9 +157,9 @@ const qualityStars = (rating: string | undefined): string => {
 const qualityColor = (rating: string | undefined): string => {
 	if (!rating) return "text-muted-foreground";
 	const normalized = rating.toLowerCase();
-	if (normalized.includes("green")) return "text-emerald-600";
-	if (normalized.includes("yellow")) return "text-amber-600";
-	if (normalized.includes("red")) return "text-red-600";
+	if (normalized.includes("green")) return "text-emerald-600 dark:text-emerald-400";
+	if (normalized.includes("yellow")) return "text-amber-600 dark:text-amber-400";
+	if (normalized.includes("red")) return "text-red-600 dark:text-red-400";
 	return "text-muted-foreground";
 };
 
@@ -477,7 +477,7 @@ export const SettingsChannelSection = () => {
 				className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground transition-colors"
 				href={"/settings/getting-started" as Route}
 			>
-				<span className="text-emerald-600">↗</span>
+				<span className="text-emerald-600 dark:text-emerald-400">↗</span>
 				View the getting-started guide
 			</Link>
 
@@ -637,7 +637,7 @@ export const SettingsChannelSection = () => {
 						<CircleIcon
 							className={`size-2.5 fill-current ${
 								phoneNumberIdIsReal && wabaIdIsReal
-									? "text-emerald-500"
+									? "text-emerald-500 dark:text-emerald-400"
 									: "text-muted-foreground"
 							}`}
 						/>
@@ -758,9 +758,9 @@ export const SettingsChannelSection = () => {
 						{validationState.message && (
 							<p
 								className={`mt-1.5 text-xs ${
-									validationState.kind === "error"
-										? "text-destructive"
-										: "text-emerald-600"
+validationState.kind === "error"
+									? "text-destructive"
+									: "text-emerald-600 dark:text-emerald-400"
 								}`}
 							>
 								{validationState.message}
@@ -1059,11 +1059,11 @@ const AutoReplySection = ({
 				{saveState.message ? (
 					<span
 						className={`text-xs ${
-							saveState.kind === "error"
-								? "text-destructive"
-								: saveState.kind === "saved"
-									? "text-emerald-600"
-									: "text-muted-foreground"
+saveState.kind === "error"
+							? "text-destructive"
+							: saveState.kind === "saved"
+								? "text-emerald-600 dark:text-emerald-400"
+								: "text-muted-foreground"
 						}`}
 					>
 						{saveState.message}

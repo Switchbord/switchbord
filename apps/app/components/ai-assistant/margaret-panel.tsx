@@ -311,7 +311,7 @@ export function MargaretPanel({
 				<SheetHeader className="border-b px-4 py-3">
 					<div className="flex items-center gap-2">
 						<div className="flex size-7 items-center justify-center rounded-lg bg-emerald-100 dark:bg-emerald-950/30">
-							<Sparkles className="size-4 text-emerald-600" />
+							<Sparkles className="size-4 text-emerald-600 dark:text-emerald-400" />
 						</div>
 						<SheetTitle className="text-sm">Margaret</SheetTitle>
 
@@ -368,7 +368,7 @@ export function MargaretPanel({
 					{messages.length === 0 ? (
 						<div className="flex flex-col items-center justify-center gap-6 py-12 text-center">
 							<div className="rounded-full bg-emerald-50 p-4 dark:bg-emerald-950/30">
-								<Sparkles className="size-8 text-emerald-600" />
+								<Sparkles className="size-8 text-emerald-600 dark:text-emerald-400" />
 							</div>
 							<div className="space-y-1">
 								<h3 className="text-sm font-semibold">
@@ -438,7 +438,7 @@ export function MargaretPanel({
 											key={toolKey}
 											className="text-xs text-muted-foreground flex items-center gap-1"
 										>
-											<span className="size-3 animate-pulse rounded-full bg-emerald-400" />
+											<span className="size-3 animate-pulse rounded-full bg-emerald-400 dark:bg-emerald-500" />
 											{toolName}…
 										</p>
 									);
@@ -513,7 +513,7 @@ export function MargaretPanel({
 									<div className="flex items-start">
 										<div className="rounded-lg border bg-background px-3 py-2">
 											<div className="flex items-center gap-1.5">
-												<span className="size-2 animate-pulse rounded-full bg-emerald-400" />
+												<span className="size-2 animate-pulse rounded-full bg-emerald-400 dark:bg-emerald-500" />
 												<span className="text-xs text-muted-foreground">
 													Margaret is thinking…
 												</span>

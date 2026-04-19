@@ -542,7 +542,7 @@ export const WelcomeWizard = ({
 								data-status={status}
 							>
 								{status === "done" ? (
-									<CheckCircle2 className="size-4 text-emerald-500" />
+									<CheckCircle2 className="size-4 text-emerald-500 dark:text-emerald-400" />
 								) : (
 									<Circle
 										className={
@@ -590,10 +590,10 @@ export const WelcomeWizard = ({
 							</p>
 						)}
 						{tokenValid && tokenFirst4 && tokenLast4 && (
-							<p className="text-sm text-emerald-600">
-								<CheckCircle2 className="inline size-4 mr-1" />
-								Token validated: {tokenFirst4}…{tokenLast4}
-							</p>
+<p className="text-sm text-emerald-600 dark:text-emerald-400">
+										<CheckCircle2 className="inline size-4 mr-1" />
+										Token validated: {tokenFirst4}…{tokenLast4}
+									</p>
 						)}
 						<div className="flex gap-2">
 							<Button onClick={saveToken} disabled={tokenBusy || !token}>
@@ -738,10 +738,10 @@ export const WelcomeWizard = ({
 							</p>
 						)}
 						{validationOk && (
-							<p className="text-sm text-emerald-600">
-								<CheckCircle2 className="inline size-4 mr-1" />
-								Configuration looks good.
-							</p>
+<p className="text-sm text-emerald-600 dark:text-emerald-400">
+										<CheckCircle2 className="inline size-4 mr-1" />
+										Configuration looks good.
+									</p>
 						)}
 						<div className="flex gap-2">
 							<Button variant="outline" onClick={() => setStep(2)}>
@@ -865,13 +865,13 @@ export const WelcomeWizard = ({
 							)}
 							{deliveryStatus === "delivered" && (
 								<>
-									<CheckCircle2 className="size-4 text-emerald-500" />{" "}
-									Delivered!
+<CheckCircle2 className="size-4 text-emerald-500 dark:text-emerald-400" />{" "}
+								Delivered!
 								</>
 							)}
 							{deliveryStatus === "read" && (
 								<>
-									<CheckCircle2 className="size-4 text-emerald-500" /> Read!
+									<CheckCircle2 className="size-4 text-emerald-500 dark:text-emerald-400" /> Read!
 								</>
 							)}
 							{deliveryStatus === "failed" && (

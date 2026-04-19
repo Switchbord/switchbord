@@ -1,6 +1,6 @@
 "use client";
 
-import { Button } from "@repo/design-system/components/ui/button";
+import { EmptyState } from "@repo/design-system/components/empty-state";
 import {
 	SidebarContent,
 	SidebarGroup,
@@ -23,7 +23,6 @@ import {
 	PanelLeftIcon,
 	User,
 } from "lucide-react";
-import Link from "next/link";
 import { useState } from "react";
 
 // ── Types ──────────────────────────────────────────────────────────────────
@@ -187,23 +186,13 @@ const InnerSidebar = ({
 					<SidebarGroup className="flex-1 overflow-hidden !p-0">
 						<SidebarGroupContent className="h-full overflow-y-auto">
 							{filtered.length === 0 ? (
-								<div className="flex flex-1 flex-col items-center justify-center gap-4 px-6 py-12 text-center">
-									<div className="rounded-full bg-emerald-50 p-4 dark:bg-emerald-950/30">
-										<MessageSquareIcon className="size-8 text-emerald-600" />
-									</div>
-									<div className="space-y-1">
-										<h3 className="text-sm font-semibold">
-											No conversations yet
-										</h3>
-										<p className="text-xs text-muted-foreground max-w-[200px]">
-											When customers message you, their conversations will
-											appear here.
-										</p>
-									</div>
-									<Button asChild size="sm" variant="outline">
-										<Link href="/setup">Connect a channel</Link>
-									</Button>
-								</div>
+								<EmptyState
+									icon={MessageSquareIcon}
+									title="No conversations yet"
+									description="When customers message you, their conversations will appear here."
+									action={{ label: "Connect a channel", href: "/setup" }}
+									className="px-6 py-12"
+								/>
 							) : null}
 							{filtered.map((conversation) => {
 								const isSelected = conversation.id === selectedId;
@@ -242,7 +231,7 @@ const InnerSidebar = ({
 											{hasUnread ? (
 												<span
 													role="img"
-													className="size-1.5 rounded-full bg-emerald-500"
+													className="size-1.5 rounded-full bg-emerald-500 dark:bg-emerald-400"
 													aria-label={`${conversation.unreadCount} unread`}
 												/>
 											) : (
