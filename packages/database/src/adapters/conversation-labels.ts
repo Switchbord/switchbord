@@ -1,0 +1,196 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Database } from "../../types";
+import { expectData } from "./shared";
+
+// ─── BORD-135: Conversation labels — custom tags for organization ───
+
+export interface ConversationLabel {
+	id: string;
+	workspace_id: string;
+	name: string;
+	color: string;
+	created_at: string;
+}
+
+const mapLabelRow = (row: Record<string, unknown>): ConversationLabel => ({
+	id: row.id as string,
+	workspace_id: row.workspace_id as string,
+	name: row.name as string,
+	color: row.color as string,
+	created_at: row.created_at as string,
+});
+
+/**
+ * Lists all labels defined in a workspace.
+ */
+export const getWorkspaceLabels = async (
+	admin: SupabaseClient<Database>,
+	workspaceId: string,
+): Promise<ConversationLabel[]> => {
+	const result = await (admin as any)
+		.from("conversation_labels")
+		.select("id, workspace_id, name, color, created_at")
+		.eq("workspace_id", workspaceId)
+		.order("name", { ascending: true });
+
+	if (result.error) {
+		throw new Error(`get workspace labels: ${result.error.message}`);
+	}
+
+	const rows = (result.data ?? []) as Record<string, unknown>[];
+	return rows.map(mapLabelRow);
+};
+
+/**
+ * Creates a new label in a workspace.
+ */
+export const createLabel = async (
+	admin: SupabaseClient<Database>,
+	workspaceId: string,
+	name: string,
+	color: string,
+): Promise<ConversationLabel> => {
+	const insertResult = await (admin as any)
+		.from("conversation_labels")
+		.insert({
+			workspace_id: workspaceId,
+			name,
+			color,
+		})
+		.select("id, workspace_id, name, color, created_at")
+		.single();
+
+	const row = expectData(
+		insertResult.data as Record<string, unknown> | null,
+		insertResult.error,
+		"create label",
+	);
+
+	return mapLabelRow(row);
+};
+
+/**
+ * Deletes a label from a workspace. Cascade will remove label links.
+ */
+export const deleteLabel = async (
+	admin: SupabaseClient<Database>,
+	workspaceId: string,
+	labelId: string,
+): Promise<void> => {
+	const result = await (admin as any)
+		.from("conversation_labels")
+		.delete()
+		.eq("id", labelId)
+		.eq("workspace_id", workspaceId);
+
+	if (result.error) {
+		throw new Error(`delete label: ${result.error.message}`);
+	}
+};
+
+/**
+ * Tags a conversation with a label.
+ */
+export const addLabelToConversation = async (
+	admin: SupabaseClient<Database>,
+	workspaceId: string,
+	conversationId: string,
+	labelId: string,
+): Promise<void> => {
+	// Verify both conversation and label belong to the workspace
+	const [convResult, labelResult] = await Promise.all([
+		(admin as any)
+			.from("conversations")
+			.select("id")
+			.eq("id", conversationId)
+			.eq("workspace_id", workspaceId)
+			.single(),
+		(admin as any)
+			.from("conversation_labels")
+			.select("id")
+			.eq("id", labelId)
+			.eq("workspace_id", workspaceId)
+			.single(),
+	]);
+
+	if (convResult.error || !convResult.data) {
+		throw new Error("conversation not found in workspace");
+	}
+	if (labelResult.error || !labelResult.data) {
+		throw new Error("label not found in workspace");
+	}
+
+	const result = await (admin as any)
+		.from("conversation_label_links")
+		.insert({
+			conversation_id: conversationId,
+			label_id: labelId,
+		});
+
+	if (result.error) {
+		// Ignore unique constraint violation (already linked)
+		if (!result.error.message.includes("duplicate") && !result.error.message.includes("unique")) {
+			throw new Error(`add label to conversation: ${result.error.message}`);
+		}
+	}
+};
+
+/**
+ * Removes a label from a conversation.
+ */
+export const removeLabelFromConversation = async (
+	admin: SupabaseClient<Database>,
+	workspaceId: string,
+	conversationId: string,
+	labelId: string,
+): Promise<void> => {
+	const result = await (admin as any)
+		.from("conversation_label_links")
+		.delete()
+		.eq("conversation_id", conversationId)
+		.eq("label_id", labelId);
+
+	if (result.error) {
+		throw new Error(`remove label from conversation: ${result.error.message}`);
+	}
+};
+
+/**
+ * Gets all labels attached to a conversation.
+ */
+export const getConversationLabels = async (
+	admin: SupabaseClient<Database>,
+	workspaceId: string,
+	conversationId: string,
+): Promise<ConversationLabel[]> => {
+	// First get the label_ids from the links table, then fetch label details
+	const linksResult = await (admin as any)
+		.from("conversation_label_links")
+		.select("label_id")
+		.eq("conversation_id", conversationId);
+
+	if (linksResult.error) {
+		throw new Error(`get conversation label links: ${linksResult.error.message}`);
+	}
+
+	const links = (linksResult.data ?? []) as { label_id: string }[];
+	if (links.length === 0) {
+		return [];
+	}
+
+	const labelIds = links.map((l) => l.label_id);
+
+	const labelsResult = await (admin as any)
+		.from("conversation_labels")
+		.select("id, workspace_id, name, color, created_at")
+		.in("id", labelIds)
+		.eq("workspace_id", workspaceId)
+		.order("name", { ascending: true });
+
+	if (labelsResult.error) {
+		throw new Error(`get conversation labels: ${labelsResult.error.message}`);
+	}
+
+	const rows = (labelsResult.data ?? []) as Record<string, unknown>[];
+	return rows.map(mapLabelRow);
+};

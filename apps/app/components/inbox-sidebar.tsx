@@ -14,6 +14,7 @@ import { Kbd } from "@repo/design-system/components/ui/kbd";
 import { formatRelativeTime } from "@repo/design-system/lib/format-time";
 import { cn } from "@repo/design-system/lib/utils";
 import type { Conversation } from "@repo/domain";
+import type { ConversationLabel } from "@repo/database";
 import {
 	CheckCheck,
 	Clock,
@@ -25,6 +26,7 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 import { MessageSearch } from "./message-search";
+import { LabelBadge } from "./label-badge";
 
 // ── Types ──────────────────────────────────────────────────────────────────
 
@@ -76,6 +78,7 @@ interface InnerSidebarProps {
 	onSectionChange: (id: string) => void;
 	searchInputRef?: React.RefObject<HTMLInputElement | null>;
 	onSearchSelectConversation?: (id: string) => void;
+	conversationLabelsMap?: Record<string, ConversationLabel[]>;
 }
 
 const InnerSidebar = ({
@@ -88,6 +91,7 @@ const InnerSidebar = ({
 	onSectionChange,
 	searchInputRef,
 	onSearchSelectConversation,
+	conversationLabelsMap,
 }: InnerSidebarProps) => {
 	const { open, toggleSidebar } = useSidebar();
 	const [query, setQuery] = useState("");
@@ -218,21 +222,33 @@ const InnerSidebar = ({
 										data-selected={isSelected}
 										className="group flex h-16 w-full items-center gap-3 rounded-none px-3 text-left transition-colors hover:bg-sidebar-accent/60 data-[selected=true]:bg-sidebar-accent"
 									>
-										<div className="flex min-w-0 flex-1 flex-col gap-0.5">
-											<span
-												className={cn(
-													"truncate text-sm leading-tight",
-													hasUnread
-														? "font-medium text-sidebar-foreground"
-														: "text-sidebar-foreground/80",
-												)}
-											>
-												{conversation.contact.name}
+							<div className="flex min-w-0 flex-1 flex-col gap-0.5">
+								<span
+									className={cn(
+										"truncate text-sm leading-tight",
+										hasUnread
+											? "font-medium text-sidebar-foreground"
+											: "text-sidebar-foreground/80",
+									)}
+								>
+									{conversation.contact.name}
+								</span>
+								<span className="line-clamp-1 truncate text-xs text-sidebar-foreground/55">
+									{preview}
+								</span>
+								{conversationLabelsMap?.[conversation.id]?.length ? (
+									<div className="flex flex-wrap gap-1 mt-0.5">
+										{conversationLabelsMap[conversation.id].slice(0, 3).map((label) => (
+											<LabelBadge key={label.id} label={label} size="sm" />
+										))}
+										{conversationLabelsMap[conversation.id].length > 3 ? (
+											<span className="text-[10px] text-muted-foreground">
+												+{conversationLabelsMap[conversation.id].length - 3}
 											</span>
-											<span className="line-clamp-1 truncate text-xs text-sidebar-foreground/55">
-												{preview}
-											</span>
-										</div>
+										) : null}
+									</div>
+								) : null}
+							</div>
 										<div className="flex shrink-0 flex-col items-end gap-1">
 											<time className="text-xs tabular-nums text-sidebar-foreground/45">
 												{formatRelativeTime(conversation.lastMessageAt)}
@@ -268,6 +284,7 @@ export interface InboxSidebarProps {
 	onUnreadToggle: (v: boolean) => void;
 	searchInputRef?: React.RefObject<HTMLInputElement | null>;
 	onSearchSelectConversation?: (id: string) => void;
+	conversationLabelsMap?: Record<string, ConversationLabel[]>;
 	children: React.ReactNode;
 }
 
@@ -279,6 +296,7 @@ export const InboxSidebar = ({
 	onUnreadToggle,
 	searchInputRef,
 	onSearchSelectConversation,
+	conversationLabelsMap,
 	children,
 }: InboxSidebarProps) => {
 	const [activeSection, setActiveSection] = useState("all");
@@ -299,6 +317,7 @@ export const InboxSidebar = ({
 				onSectionChange={setActiveSection}
 				searchInputRef={searchInputRef}
 				onSearchSelectConversation={onSearchSelectConversation}
+				conversationLabelsMap={conversationLabelsMap}
 			/>
 			<SidebarInset className="flex flex-1 flex-col min-w-0 overflow-hidden bg-background">
 				{children}
