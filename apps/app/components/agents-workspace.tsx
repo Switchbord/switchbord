@@ -32,12 +32,14 @@ import {
 import { cn } from "@repo/design-system/lib/utils";
 import {
 	BotIcon,
+	FlaskConicalIcon,
 	PlusIcon,
 	Trash2Icon,
 	SaveIcon,
 } from "lucide-react";
 import { useCallback, useState } from "react";
 import type { AgentRow } from "@/app/agents/page";
+import { AgentTestChat } from "@/components/agent-test-chat";
 
 const MODEL_OPTIONS = [
 	{ value: "gpt-4o", label: "GPT-4o" },
@@ -76,8 +78,12 @@ export const AgentsWorkspace = ({
 	const [form, setForm] = useState<AgentForm>(EMPTY_AGENT);
 	const [isSaving, setIsSaving] = useState(false);
 	const [isDeleting, setIsDeleting] = useState(false);
+	const [testingId, setTestingId] = useState<string | null>(null);
 
 	const selectedAgent = agents.find((a) => a.id === selectedId) ?? null;
+	const testingAgent = testingId
+		? agents.find((a) => a.id === testingId) ?? null
+		: null;
 
 	const handleSelect = useCallback(
 		(agent: AgentRow) => {
@@ -199,6 +205,7 @@ export const AgentsWorkspace = ({
 									<TableHead>Name</TableHead>
 									<TableHead>Model</TableHead>
 									<TableHead>Status</TableHead>
+									<TableHead className="w-[60px]" />
 								</TableRow>
 							</TableHeader>
 							<TableBody>
@@ -225,6 +232,27 @@ export const AgentsWorkspace = ({
 												{agent.is_active ? "Active" : "Inactive"}
 											</Badge>
 										</TableCell>
+										<TableCell>
+											<Button
+												variant="ghost"
+												size="sm"
+												className={cn(
+													"h-7 w-7 p-0 text-muted-foreground",
+													testingId === agent.id
+														? "text-emerald-500"
+														: "hover:text-emerald-500",
+												)}
+												onClick={(e) => {
+													e.stopPropagation();
+													setTestingId(
+														testingId === agent.id ? null : agent.id,
+													);
+												}}
+												title="Test agent"
+											>
+												<FlaskConicalIcon className="size-4" />
+											</Button>
+										</TableCell>
 									</TableRow>
 								))}
 							</TableBody>
@@ -233,7 +261,15 @@ export const AgentsWorkspace = ({
 				</CardContent>
 			</Card>
 
-			{/* Agent editor */}
+			{/* Right panel: test chat or agent editor */}
+			{testingAgent ? (
+				<AgentTestChat
+					agentId={testingAgent.id}
+					agentName={testingAgent.name}
+					systemPrompt={testingAgent.system_prompt}
+					onClose={() => setTestingId(null)}
+				/>
+			) : (
 			<Card className="border-border/70">
 				<CardHeader className="pb-4">
 					<CardTitle className="text-base">
@@ -388,6 +424,7 @@ export const AgentsWorkspace = ({
 					</div>
 				</CardContent>
 			</Card>
+			)}
 		</div>
 	);
 };
