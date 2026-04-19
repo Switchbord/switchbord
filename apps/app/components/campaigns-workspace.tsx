@@ -1,6 +1,7 @@
 "use client";
 
 import { Badge } from "@repo/design-system/components/ui/badge";
+import { Button } from "@repo/design-system/components/ui/button";
 import {
 	Card,
 	CardContent,
@@ -25,9 +26,15 @@ import {
 	TabsList,
 	TabsTrigger,
 } from "@repo/design-system/components/ui/tabs";
-import type { Campaign } from "@repo/domain";
-import { FolderKanbanIcon, SendHorizontalIcon, SirenIcon } from "lucide-react";
+import type { Campaign, Tag, Template } from "@repo/domain";
+import {
+	FolderKanbanIcon,
+	PlusIcon,
+	SendHorizontalIcon,
+	SirenIcon,
+} from "lucide-react";
 import { useDeferredValue, useMemo, useState } from "react";
+import { BroadcastComposer } from "./broadcast-composer";
 
 const formatDateTime = (value: string | undefined) =>
 	value ? new Date(value).toLocaleString() : "Not scheduled";
@@ -68,18 +75,25 @@ const failureRate = (campaign: Campaign) => {
 
 export const CampaignsWorkspace = ({
 	initialCampaigns,
+	templates,
+	tags,
 }: {
 	initialCampaigns: Campaign[];
+	templates: Template[];
+	tags: Tag[];
 }) => {
 	const [query, setQuery] = useState("");
 	const [statusFilter, setStatusFilter] = useState<CampaignFilter>("all");
 	const [selectedId, setSelectedId] = useState(initialCampaigns[0]?.id ?? "");
+	const [showComposer, setShowComposer] = useState(false);
 	const deferredQuery = useDeferredValue(query);
+
+	const [campaigns, setCampaigns] = useState(initialCampaigns);
 
 	const filteredCampaigns = useMemo(() => {
 		const normalizedQuery = deferredQuery.trim().toLowerCase();
 
-		return initialCampaigns.filter((campaign) => {
+		return campaigns.filter((campaign) => {
 			if (statusFilter !== "all" && campaign.status !== statusFilter) {
 				return false;
 			}
@@ -98,27 +112,33 @@ export const CampaignsWorkspace = ({
 				.toLowerCase()
 				.includes(normalizedQuery);
 		});
-	}, [deferredQuery, initialCampaigns, statusFilter]);
+	}, [deferredQuery, campaigns, statusFilter]);
 
 	const selectedCampaign =
 		filteredCampaigns.find((campaign) => campaign.id === selectedId) ??
 		filteredCampaigns[0] ??
 		null;
 
-	const runningCount = initialCampaigns.filter(
+	const runningCount = campaigns.filter(
 		({ status }) => status === "running",
 	).length;
-	const scheduledCount = initialCampaigns.filter(
+	const scheduledCount = campaigns.filter(
 		({ status }) => status === "scheduled",
 	).length;
-	const totalSent = initialCampaigns.reduce(
+	const totalSent = campaigns.reduce(
 		($total, { sentCount }) => $total + sentCount,
 		0,
 	);
-	const totalFailures = initialCampaigns.reduce(
+	const totalFailures = campaigns.reduce(
 		($total, { failedCount }) => $total + failedCount,
 		0,
 	);
+
+	const handleBroadcastCreated = () => {
+		setShowComposer(false);
+		// Refresh the page to get updated campaigns list
+		window.location.reload();
+	};
 
 	return (
 		<div className="grid gap-6 xl:grid-cols-[minmax(0,1.8fr)_420px]">
@@ -171,6 +191,14 @@ export const CampaignsWorkspace = ({
 					</Card>
 				</div>
 
+				{showComposer ? (
+					<BroadcastComposer
+						templates={templates}
+						tags={tags}
+						onCreated={handleBroadcastCreated}
+					/>
+				) : null}
+
 				<Card className="border-border/70">
 					<CardHeader className="gap-4">
 						<div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
@@ -182,12 +210,22 @@ export const CampaignsWorkspace = ({
 									surface.
 								</CardDescription>
 							</div>
-							<Input
-								className="w-full lg:max-w-sm"
-								onChange={(event) => setQuery(event.target.value)}
-								placeholder="Search campaigns, audiences, or templates"
-								value={query}
-							/>
+							<div className="flex items-center gap-2">
+								<Button
+									variant="outline"
+									size="sm"
+									onClick={() => setShowComposer(!showComposer)}
+								>
+									<PlusIcon className="mr-1.5 size-3.5" />
+									{showComposer ? "Hide composer" : "New broadcast"}
+								</Button>
+								<Input
+									className="w-full lg:max-w-sm"
+									onChange={(event) => setQuery(event.target.value)}
+									placeholder="Search campaigns, audiences, or templates"
+									value={query}
+								/>
+							</div>
 						</div>
 						<Tabs
 							onValueChange={(value) =>
@@ -205,57 +243,57 @@ export const CampaignsWorkspace = ({
 						</Tabs>
 					</CardHeader>
 					<CardContent>
-					{filteredCampaigns.length === 0 ? (
-						<EmptyState
-							icon={FolderKanbanIcon}
-							title="No campaigns match this view"
-							description="Adjust the search string or campaign-state filter to review another run."
-						/>
-					) : (
-							<Table>
-								<TableHeader>
-									<TableRow>
-										<TableHead>Campaign</TableHead>
-										<TableHead>Status</TableHead>
-										<TableHead>Audience</TableHead>
-										<TableHead>Template</TableHead>
-										<TableHead>Sent</TableHead>
-										<TableHead>Delivered</TableHead>
-									</TableRow>
-								</TableHeader>
-								<TableBody>
-									{filteredCampaigns.map((campaign) => (
-										<TableRow
-											className="cursor-pointer"
-											data-state={
-												selectedCampaign?.id === campaign.id
-													? "selected"
-													: undefined
-											}
-											key={campaign.id}
-											onClick={() => setSelectedId(campaign.id)}
-										>
-											<TableCell>
-												<div className="flex flex-col gap-1">
-													<div className="font-medium">{campaign.name}</div>
-													<div className="text-xs text-muted-foreground">
-														{formatDateTime(campaign.sendStartAt)}
-													</div>
-												</div>
-											</TableCell>
-											<TableCell>
-												<Badge variant={campaignStatusVariant(campaign.status)}>
-													{campaign.status}
-												</Badge>
-											</TableCell>
-											<TableCell>{campaign.audience}</TableCell>
-											<TableCell>{campaign.messageTemplate}</TableCell>
-											<TableCell>{campaign.sentCount}</TableCell>
-											<TableCell>{campaign.deliveredCount}</TableCell>
+						{filteredCampaigns.length === 0 ? (
+							<EmptyState
+								icon={FolderKanbanIcon}
+								title="No campaigns match this view"
+								description="Adjust the search string or campaign-state filter to review another run."
+							/>
+						) : (
+								<Table>
+									<TableHeader>
+										<TableRow>
+											<TableHead>Campaign</TableHead>
+											<TableHead>Status</TableHead>
+											<TableHead>Audience</TableHead>
+											<TableHead>Template</TableHead>
+											<TableHead>Sent</TableHead>
+											<TableHead>Delivered</TableHead>
 										</TableRow>
-									))}
-								</TableBody>
-							</Table>
+									</TableHeader>
+									<TableBody>
+										{filteredCampaigns.map((campaign) => (
+											<TableRow
+												className="cursor-pointer"
+												data-state={
+													selectedCampaign?.id === campaign.id
+														? "selected"
+														: undefined
+												}
+												key={campaign.id}
+												onClick={() => setSelectedId(campaign.id)}
+											>
+												<TableCell>
+													<div className="flex flex-col gap-1">
+														<div className="font-medium">{campaign.name}</div>
+														<div className="text-xs text-muted-foreground">
+															{formatDateTime(campaign.sendStartAt)}
+														</div>
+													</div>
+												</TableCell>
+												<TableCell>
+													<Badge variant={campaignStatusVariant(campaign.status)}>
+														{campaign.status}
+													</Badge>
+												</TableCell>
+												<TableCell>{campaign.audience}</TableCell>
+												<TableCell>{campaign.messageTemplate}</TableCell>
+												<TableCell>{campaign.sentCount}</TableCell>
+												<TableCell>{campaign.deliveredCount}</TableCell>
+											</TableRow>
+										))}
+									</TableBody>
+								</Table>
 						)}
 					</CardContent>
 				</Card>
