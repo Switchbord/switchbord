@@ -11,6 +11,7 @@ export * from "./segment";
 // WhatsApp builder re-exports a richer uppercase `TemplateCategory` alias.
 // To avoid name clashes we re-export the types from the whatsapp/ module
 // selectively below (everything except the collision).
+export * from "./template-builder";
 export * from "./types";
 export type {
 	BodyComponent,
