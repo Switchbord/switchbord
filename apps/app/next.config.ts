@@ -1,7 +1,10 @@
 import { config, withAnalyzer } from "@repo/next-config";
 import { withLogging, withSentry } from "@repo/observability/next-config";
+import createNextIntlPlugin from "next-intl/plugin";
 import type { NextConfig } from "next";
 import { env } from "@/env";
+
+const withNextIntl = createNextIntlPlugin("./i18n/request.ts");
 
 const securityHeaders = [
 	{
@@ -65,6 +68,7 @@ const appConfig: NextConfig = {
 };
 
 let nextConfig: NextConfig = withLogging(appConfig);
+nextConfig = withNextIntl(nextConfig);
 
 if (env.VERCEL) {
 	nextConfig = withSentry(nextConfig);

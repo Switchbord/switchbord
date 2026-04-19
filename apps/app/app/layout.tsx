@@ -2,6 +2,10 @@ import { PostHogProvider } from "@/lib/posthog-provider";
 import { MobileBottomBarWrapper } from "@/components/mobile-bottom-bar-wrapper";
 import { DesignSystemProvider } from "@repo/design-system";
 import { fonts } from "@repo/design-system/lib/fonts";
+import { I18nProvider } from "@/components/providers/i18n-provider";
+import { getMessages } from "next-intl/server";
+import { LOCALE_COOKIE, defaultLocale } from "@/i18n/routing";
+import { cookies } from "next/headers";
 import "./styles.css";
 import "./journey-editor.css";
 import type { Metadata } from "next";
@@ -18,19 +22,31 @@ export const metadata: Metadata = {
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
-const RootLayout = ({ children }: { children: ReactNode }) => (
-	<html lang="en" suppressHydrationWarning>
-		<body className={fonts}>
-			<DesignSystemProvider
-				attribute="class"
-				defaultTheme="light"
-				enableSystem={false}
-			>
-			<PostHogProvider>{children}</PostHogProvider>
-				<MobileBottomBarWrapper />
-			</DesignSystemProvider>
-		</body>
-	</html>
-);
+const RootLayout = async ({ children }: { children: ReactNode }) => {
+	// Resolve locale from cookie, falling back to default
+	const cookieStore = await cookies();
+	const localeCookie = cookieStore.get(LOCALE_COOKIE)?.value;
+	const locale = localeCookie && ["en", "it"].includes(localeCookie) ? localeCookie : defaultLocale;
+
+	// Load messages for the resolved locale
+	const messages = await getMessages();
+
+	return (
+		<html lang={locale} suppressHydrationWarning>
+			<body className={fonts}>
+				<DesignSystemProvider
+					attribute="class"
+					defaultTheme="light"
+					enableSystem={false}
+				>
+					<I18nProvider locale={locale} messages={messages}>
+						<PostHogProvider>{children}</PostHogProvider>
+					</I18nProvider>
+					<MobileBottomBarWrapper />
+				</DesignSystemProvider>
+			</body>
+		</html>
+	);
+};
 
 export default RootLayout;

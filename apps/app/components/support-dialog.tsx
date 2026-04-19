@@ -21,6 +21,7 @@ import {
 import { Textarea } from "@repo/design-system/components/ui/textarea";
 import { LifeBuoy, Loader2 } from "lucide-react";
 import { useState } from "react";
+import { useTranslations } from "next-intl";
 
 type SupportType = "bug" | "feature_request" | "question";
 
@@ -40,6 +41,7 @@ export function SupportDialog({
 	const [type, setType] = useState<SupportType>("question");
 	const [isSubmitting, setIsSubmitting] = useState(false);
 	const [isSuccess, setIsSuccess] = useState(false);
+	const t = useTranslations();
 
 	const resetForm = () => {
 		setSubject("");
@@ -92,11 +94,10 @@ export function SupportDialog({
 				<DialogHeader>
 					<DialogTitle className="flex items-center gap-2">
 						<LifeBuoy className="size-5 text-emerald-500" />
-						Talk to us
+						{t("support.title")}
 					</DialogTitle>
 					<DialogDescription>
-						Send us a message and we'll get back to you. We create a ticket for
-						every request so nothing falls through the cracks.
+						{t("support.description")}
 					</DialogDescription>
 				</DialogHeader>
 
@@ -105,15 +106,15 @@ export function SupportDialog({
 						<div className="flex size-12 items-center justify-center rounded-full bg-emerald-500/10">
 							<LifeBuoy className="size-6 text-emerald-500" />
 						</div>
-						<p className="text-sm font-medium">Message sent!</p>
+						<p className="text-sm font-medium">{t("support.messageSent")}</p>
 						<p className="text-xs text-muted-foreground">
-							We'll follow up soon.
+							{t("support.followUpSoon")}
 						</p>
 					</div>
 				) : (
 					<form onSubmit={handleSubmit} className="grid gap-4">
 						<div className="grid gap-2">
-							<Label htmlFor="support-type">Type</Label>
+							<Label htmlFor="support-type">{t("support.type")}</Label>
 							<Select
 								value={type}
 								onValueChange={(v) => setType(v as SupportType)}
@@ -122,20 +123,20 @@ export function SupportDialog({
 									<SelectValue />
 								</SelectTrigger>
 								<SelectContent>
-									<SelectItem value="bug">Bug</SelectItem>
+									<SelectItem value="bug">{t("support.bug")}</SelectItem>
 									<SelectItem value="feature_request">
-										Feature Request
+										{t("support.featureRequest")}
 									</SelectItem>
-									<SelectItem value="question">Question</SelectItem>
+									<SelectItem value="question">{t("support.question")}</SelectItem>
 								</SelectContent>
 							</Select>
 						</div>
 
 						<div className="grid gap-2">
-							<Label htmlFor="support-subject">Subject</Label>
+							<Label htmlFor="support-subject">{t("support.subject")}</Label>
 							<Input
 								id="support-subject"
-								placeholder="Brief summary of your request"
+								placeholder={t("support.subjectPlaceholder")}
 								value={subject}
 								onChange={(e) => setSubject(e.target.value)}
 								required
@@ -143,10 +144,10 @@ export function SupportDialog({
 						</div>
 
 						<div className="grid gap-2">
-							<Label htmlFor="support-message">Message</Label>
+							<Label htmlFor="support-message">{t("support.message")}</Label>
 							<Textarea
 								id="support-message"
-								placeholder="Tell us more about what you need…"
+								placeholder={t("support.messagePlaceholder")}
 								value={message}
 								onChange={(e) => setMessage(e.target.value)}
 								rows={4}
@@ -161,7 +162,7 @@ export function SupportDialog({
 								onClick={() => handleOpenChange(false)}
 								disabled={isSubmitting}
 							>
-								Cancel
+								{t("support.cancel")}
 							</Button>
 							<Button
 								type="submit"
@@ -170,10 +171,10 @@ export function SupportDialog({
 								{isSubmitting ? (
 									<>
 										<Loader2 className="size-4 animate-spin" />
-										Sending…
+										{t("support.sending")}
 									</>
 								) : (
-									"Send to team"
+									t("support.sendToTeam")
 								)}
 							</Button>
 						</DialogFooter>

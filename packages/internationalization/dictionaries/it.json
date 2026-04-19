@@ -1,0 +1,189 @@
+{
+	"web": {
+		"global": {
+			"primaryCta": "Prenota una chiamata",
+			"secondaryCta": "Iscriviti"
+		},
+		"header": {
+			"home": "Home",
+			"product": {
+				"title": "Prodotto",
+				"description": "Gestire una piccola impresa oggi è già difficile.",
+				"pricing": "Prezzi"
+			},
+			"blog": "Blog",
+			"docs": "Docs",
+			"contact": "Contatti",
+			"signIn": "Accedi",
+			"signUp": "Inizia"
+		},
+		"home": {
+			"meta": {
+				"title": "Trasforma le Operazioni della Tua Impresa Oggi",
+				"description": "Nel mondo frenetico di oggi, la tua impresa merita di meglio che sistemi obsoleti. La nostra piattaforma innovativa semplifica le operazioni, riduce la complessità e aiuta le piccole imprese a prosperare nell'economia moderna."
+			},
+			"hero": {
+				"announcement": "Leggi il nostro ultimo articolo"
+			},
+			"cases": {
+				"title": "Storie di Successo in Tutto il Mondo"
+			},
+			"features": {
+				"title": "Strumenti Potenti per Imprese Moderne",
+				"description": "Scopri come le nostre funzionalità all'avanguardia possono rivoluzionare le tue operazioni quotidiane.",
+				"items": [
+					{
+						"title": "Operazioni Semplificate",
+						"description": "La nostra piattaforma semplifica le operazioni, riduce la complessità e aiuta le piccole imprese a prosperare nell'economia moderna."
+					},
+					{
+						"title": "Analisi in Tempo Reale",
+						"description": "Ottieni insight istantanei sulle performance della tua impresa con strumenti completi di analisi e reportistica."
+					},
+					{
+						"title": "Flussi di Lavoro Automatizzati",
+						"description": "Risparmia tempo e riduci gli errori con l'automazione intelligente che gestisce le attività ripetitive per te."
+					},
+					{
+						"title": "Transazioni Sicure",
+						"description": "Dormi sonni tranquilli sapendo che le operazioni della tua impresa sono protette da sicurezza e crittografia di livello enterprise."
+					}
+				]
+			},
+			"stats": {
+				"title": "Risultati Reali, Impatto Reale",
+				"description": "Unisciti a migliaia di imprese che hanno trasformato le loro operazioni con la nostra piattaforma. Le nostre soluzioni hanno aiutato le aziende a ridurre i costi amministrativi del 60% e aumentare l'efficienza commerciale del 45% in media.",
+				"items": [
+					{
+						"title": "Utenti attivi mensili",
+						"metric": "100000",
+						"delta": "10",
+						"type": "unit"
+					},
+					{
+						"title": "Utenti attivi giornalieri",
+						"metric": "10000",
+						"delta": "-5",
+						"type": "unit"
+					},
+					{
+						"title": "Entrate ricorrenti mensili",
+						"metric": "100000",
+						"delta": "20",
+						"type": "currency"
+					},
+					{
+						"title": "Costo per acquisizione",
+						"metric": "100",
+						"delta": "-10",
+						"type": "currency"
+					}
+				]
+			},
+			"testimonials": {
+				"title": "Ascolta la Nostra Comunità Fiorente",
+				"items": [
+					{
+						"title": "Miglior decisione",
+						"description": "Il nostro obiettivo era semplificare il commercio PMI, renderlo più facile e veloce che mai, e lo abbiamo fatto insieme.",
+						"author": {
+							"name": "Hayden Bleasel",
+							"image": "https://github.com/haydenbleasel.png"
+						}
+					},
+					{
+						"title": "Cambio radicale",
+						"description": "Questa piattaforma ha rivoluzionato il modo in cui gestiamo le nostre operazioni quotidiane. I guadagni in efficienza sono stati notevoli.",
+						"author": {
+							"name": "Lee Robinson",
+							"image": "https://github.com/leerob.png"
+						}
+					},
+					{
+						"title": "Oltre le aspettative",
+						"description": "L'implementazione è stata fluida e i risultati immediati. Il nostro team si è adattato rapidamente e la produttività è decollata.",
+						"author": {
+							"name": "shadcn",
+							"image": "https://github.com/shadcn.png"
+						}
+					},
+					{
+						"title": "Supporto eccezionale",
+						"description": "Non solo la piattaforma è potente, ma il team di supporto clienti è stato eccezionale nell'aiutarci a massimizzarne il potenziale.",
+						"author": {
+							"name": "Pontus Abrahamsson",
+							"image": "https://github.com/pontusab.png"
+						}
+					}
+				]
+			},
+			"faq": {
+				"title": "Domande Comuni, Risposte Esperte",
+				"description": "Ottieni risposte rapide alle domande più pressing sulla nostra piattaforma. Abbiamo raccolto tutto ciò che devi sapere sulla trasformazione delle operazioni della tua impresa e sull'inizio con soluzioni commerciali moderne.",
+				"cta": "Domande? Contattaci",
+				"items": [
+					{
+						"question": "Cos'è la piattaforma?",
+						"answer": "La piattaforma è una piattaforma commerciale che ti permette di operare con fiducia."
+					},
+					{
+						"question": "Quanto è sicura la piattaforma?",
+						"answer": "La nostra piattaforma impiega misure di sicurezza di livello enterprise, tra cui crittografia end-to-end e autenticazione multi-fattore, per garantire che le tue attività commerciali rimangano completamente sicure."
+					},
+					{
+						"question": "Quali funzionalità commerciali sono disponibili?",
+						"answer": "La piattaforma offre strumenti commerciali completi tra cui dati di mercato in tempo reale, grafici avanzati, strategie di trading automatizzate e analisi dettagliate per supportare decisioni informate."
+					},
+					{
+						"question": "Come funzionano i prezzi?",
+						"answer": "Offriamo piani tariffari flessibili progettati per scalare con le esigenze della tua impresa, da piani iniziali per singoli trader a soluzioni enterprise per grandi organizzazioni."
+					},
+					{
+						"question": "Che tipo di supporto fornite?",
+						"answer": "Il nostro team di supporto dedicato è disponibile 24/7 attraverso molteplici canali tra cui chat dal vivo, email e telefono. Forniamo anche documentazione estesa e risorse di formazione."
+					}
+				]
+			},
+			"cta": {
+				"title": "Inizia la Trasformazione della Tua Impresa",
+				"description": "Unisciti a migliaia di imprese lungimiranti che hanno già modernizzato le loro operazioni. La nostra piattaforma offre gli strumenti, il supporto e l'efficienza di cui hai bisogno per avere successo nel mercato competitivo di oggi. Inizia in pochi minuti."
+			}
+		},
+		"blog": {
+			"meta": {
+				"title": "Blog",
+				"description": "Pensieri, idee e opinioni."
+			}
+		},
+		"contact": {
+			"meta": {
+				"title": "Parliamo della Tua Impresa",
+				"description": "Prenota una consulenza con il nostro team per discutere come possiamo aiutare a semplificare le tue operazioni e guidare la crescita della tua impresa."
+			},
+			"hero": {
+				"benefits": [
+					{
+						"title": "Consulenza Personalizzata",
+						"description": "Ottieni soluzioni su misura e consigli esperti specifici per le esigenze della tua impresa."
+					},
+					{
+						"title": "Integrazione Perfetta",
+						"description": "Ci integriamo perfettamente con i tuoi sistemi esistenti per garantire una transizione fluida e un disturbo minimo."
+					},
+					{
+						"title": "Guida Esperta",
+						"description": "Il nostro team di esperti ti guiderà attraverso il processo, assicurandoti di ottenere il massimo dalla nostra piattaforma."
+					}
+				],
+				"form": {
+					"title": "Prenota un incontro",
+					"date": "Data",
+					"firstName": "Nome",
+					"lastName": "Cognome",
+					"resume": "Carica curriculum",
+					"cta": "Prenota l'incontro"
+				}
+			}
+		}
+	}
+}

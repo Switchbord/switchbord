@@ -4,6 +4,7 @@ import { useState } from "react";
 import { usePageContext } from "@/hooks/use-page-context";
 import { MargaretPanel } from "./ai-assistant/margaret-panel";
 import { OperatorSidebar } from "./operator-sidebar";
+import type { Locale } from "@/i18n/routing";
 
 type SidebarWorkspace = {
 	readonly workspace: {
@@ -22,6 +23,7 @@ interface AppShellClientProps {
 	workspaceRole: string;
 	workspaces: readonly SidebarWorkspace[];
 	onboardingComplete: boolean;
+	locale?: Locale;
 	children: React.ReactNode;
 }
 
@@ -33,6 +35,7 @@ export function MargaretProvider({
 	workspaceRole,
 	workspaces,
 	onboardingComplete,
+	locale = "en",
 	children,
 }: AppShellClientProps) {
 	const [isMargaretOpen, setIsMargaretOpen] = useState(false);
@@ -49,6 +52,7 @@ export function MargaretProvider({
 				workspaces={workspaces}
 				onboardingComplete={onboardingComplete}
 				onMargaretOpen={() => setIsMargaretOpen(true)}
+				locale={locale}
 			/>
 			{children}
 			<MargaretPanel
