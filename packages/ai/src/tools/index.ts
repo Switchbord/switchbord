@@ -1,11 +1,13 @@
 /**
  * Switchbord AI assistant tools — Vercel AI SDK v6
  *
- * BORD-235: Tools that perform mutations or side-effects are marked with
- * `needsApproval: true`. When the model calls one of these tools, the SDK
- * returns a `tool-approval-request` instead of executing immediately. The
- * frontend renders an ApprovalCard; once the user approves, the client
- * sends the approval back and the tool is executed on the server.
+ * BORD-235: Mutation tools are wrapped with `withApprovalGate()`. When the
+ * model calls one of these tools, the wrapper checks for `_confirmed: true`
+ * in the input. If absent, it creates a pending approval entry in the
+ * in-memory store and returns an approval request containing the
+ * `__APPROVAL_REQUIRED__` sentinel. The frontend renders a ToolApprovalCard;
+ * once the user approves, the `approveTool` is called with the approvalId,
+ * which confirms the pending entry and re-executes the original tool.
  *
  * BORD-236: Every tool is gated by a permission check based on the
  * actor's workspace role. `buildAssistantTools(workspaceId, actorUserId?)`
@@ -31,9 +33,20 @@ import {
 	WorkspaceScopeError,
 	ToolAccessDeniedError,
 } from "./permissions";
+import {
+	APPROVAL_REQUIRED_MARKER,
+	type ToolApprovalRequest,
+	type ToolApprovalResult,
+} from "./approval";
+import {
+	createPendingApproval,
+	getPendingApproval,
+	confirmApproval,
+	rejectApproval,
+} from "./approval-state";
 
 // ---------------------------------------------------------------------------
-// Approval-gated tool types (BORD-235)
+// Approval-gated tool types & HOF (BORD-235)
 // ---------------------------------------------------------------------------
 
 /** Shape of the structured approval request returned when a gated tool is
@@ -49,6 +62,120 @@ export interface ApprovalRequest {
 
 /** Human-readable action summaries for approval-gated tools. */
 export type ActionSummaryFn = (params: Record<string, unknown>) => string;
+
+/** Metadata for each approval-gated tool: display label + action summary fn. */
+export interface ApprovalMeta {
+	label: string;
+	summaryFn: ActionSummaryFn;
+}
+
+/**
+ * APPROVAL_META: Registry of human-readable metadata for every
+ * approval-gated tool. Used by the frontend to render approval cards
+ * and by `withApprovalGate()` to build the `actionSummary`.
+ */
+export const APPROVAL_META: Record<string, ApprovalMeta> = {
+	draftMessage: {
+		label: "Draft Message",
+		summaryFn: (p) => {
+			const tone = String(p.tone ?? "friendly");
+			const intent = String(p.intent ?? "");
+			return `Draft a ${tone} reply${intent ? `: ${intent}` : ""}`;
+		},
+	},
+	generateTemplate: {
+		label: "Generate Template",
+		summaryFn: (p) => `Generate a WhatsApp template about "${String(p.topic ?? "")}"`,
+	},
+	updateContact: {
+		label: "Update Contact",
+		summaryFn: (p) => `Update contact ${String(p.contactId ?? "")}`,
+	},
+	tagContacts: {
+		label: "Tag Contacts",
+		summaryFn: (p) => `${String((p.action as string) ?? "add") === "add" ? "Add" : "Remove"} tags ${String((p.action as string) ?? "add") === "add" ? "to" : "from"} contacts`,
+	},
+	createCampaign: {
+		label: "Create Campaign",
+		summaryFn: (p) => `Create campaign "${String(p.name ?? "")}"`,
+	},
+	createJourney: {
+		label: "Create Journey",
+		summaryFn: (p) => `Create journey "${String(p.name ?? "")}"`,
+	},
+	createTemplate: {
+		label: "Create Template",
+		summaryFn: (p) => `Create template "${String(p.name ?? "")}"`,
+	},
+	sendMediaMessage: {
+		label: "Send Media Message",
+		summaryFn: (p) => `Send ${String(p.mediaType ?? "media")} message to ${String(p.phoneNumber ?? "")}`,
+	},
+	sendInteractiveMessage: {
+		label: "Send Interactive Message",
+		summaryFn: (p) => `Send interactive ${String(p.type ?? "")} message to ${String(p.phoneNumber ?? "")}`,
+	},
+	planAndExecute: {
+		label: "Plan & Execute",
+		summaryFn: (p) => `Plan and execute: ${String(p.request ?? "").slice(0, 80)}`,
+	},
+	deleteCampaign: {
+		label: "Delete Campaign",
+		summaryFn: (p) => `Delete campaign ${String(p.campaignId ?? "")}`,
+	},
+};
+
+/**
+ * Higher-order function that wraps a mutation tool's execute function
+ * with the BORD-235 approval gate.
+ *
+ * When the tool is called:
+ * - If `_confirmed` is `true`, the approval is validated and the real
+ *   execute function runs.
+ * - Otherwise, a pending approval is created and a `ToolApprovalRequest`
+ *   is returned containing the `APPROVAL_REQUIRED_MARKER` sentinel.
+ */
+export function withApprovalGate<TParams extends Record<string, unknown>>(
+	toolName: string,
+	executeFn: (params: TParams) => Promise<unknown>,
+): (params: TParams & { _approvalId?: string; _confirmed?: boolean }) => Promise<unknown> {
+	const meta = APPROVAL_META[toolName];
+	const summaryFn = meta?.summaryFn ?? ((p: Record<string, unknown>) => `Execute ${toolName}`);
+
+	return async (params) => {
+		const { _approvalId, _confirmed, ...realParams } = params as TParams & {
+			_approvalId?: string;
+			_confirmed?: boolean;
+		};
+
+		// If confirmed, validate the approval ID and execute
+		if (_confirmed) {
+			const approval = getPendingApproval(_approvalId ?? "");
+			if (!approval || approval.toolName !== toolName) {
+				return { error: "Invalid or expired approval." };
+			}
+			// Remove the pending entry (consume it)
+			confirmApproval(_approvalId ?? "");
+			return executeFn(realParams);
+		}
+
+		// Not confirmed — create pending approval and return marker
+		const approvalId = createPendingApproval(
+			toolName,
+			realParams as Record<string, unknown>,
+			executeFn as (params: Record<string, unknown>) => Promise<unknown>,
+		);
+
+		const result: ToolApprovalRequest = {
+			[APPROVAL_REQUIRED_MARKER]: true,
+			toolName,
+			actionSummary: summaryFn(realParams as Record<string, unknown>),
+			parameters: realParams as Record<string, unknown>,
+			approvalId,
+		};
+		return result;
+	};
+}
 
 // ---------------------------------------------------------------------------
 // Permission context
@@ -170,15 +297,16 @@ export const draftMessageTool = tool({
 	inputSchema: z.object({
 		tone: z.string().default("friendly").describe("Tone for the reply"),
 		intent: z.string().describe("What the reply should accomplish"),
+		/** BORD-235: Internal approval fields — do not set these manually. */
+		_approvalId: z.string().optional().describe("Internal: approval ID for re-execution"),
+		_confirmed: z.boolean().optional().describe("Internal: set true when re-executing after approval"),
 	}),
-	/** BORD-235: Requires explicit user approval before the draft is generated. */
-	needsApproval: true,
-	execute: async ({ tone, intent }: { tone: string; intent: string }) => {
+	execute: withApprovalGate("draftMessage", async ({ tone, intent }: { tone: string; intent: string }) => {
 		return {
 			draft: `[DRAFT]\nTone: ${tone}\nIntent: ${intent}\n\n---\nHi! Thanks for reaching out. How can I help you today?`,
 			instruction: "Edit this draft and send from the inbox.",
 		};
-	},
+	}),
 });
 
 export const getUsageStatsTool = tool({
@@ -292,10 +420,11 @@ export const generateTemplateTool = tool({
 		topic: z.string(),
 		cta: z.string().default("none"),
 		tone: z.string().default("friendly professional"),
+		/** BORD-235: Internal approval fields — do not set these manually. */
+		_approvalId: z.string().optional().describe("Internal: approval ID for re-execution"),
+		_confirmed: z.boolean().optional().describe("Internal: set true when re-executing after approval"),
 	}),
-	/** BORD-235: Requires explicit user approval before the template is generated. */
-	needsApproval: true,
-	execute: async ({
+	execute: withApprovalGate("generateTemplate", async ({
 		topic,
 		cta,
 		tone,
@@ -322,7 +451,7 @@ export const generateTemplateTool = tool({
 		}
 
 		return result;
-	},
+	}),
 });
 
 export const ASSISTANT_TOOLS = {
@@ -506,8 +635,8 @@ async function executeImplementerAction(
  * Build the full set of AI assistant tools, closing over the caller's
  * workspaceId and optional actorUserId.
  *
- * Mutation tools (updateContact, tagContacts) use `needsApproval: true`
- * per the BORD-235 approval-gate pattern.
+ * Mutation tools (updateContact, tagContacts, etc.) are wrapped with
+ * `withApprovalGate()` per the BORD-235 approval-gate pattern.
  *
  * BORD-236: When `actorUserId` is provided, the factory resolves the user's
  * workspace role via `@repo/database` and enforces tool-level RBAC. Every
@@ -670,10 +799,11 @@ export const buildAssistantTools = async (
 			inputSchema: z.object({
 				tone: z.string().default("friendly").describe("Tone for the reply"),
 				intent: z.string().describe("What the reply should accomplish"),
+				/** BORD-235: Internal approval fields — do not set these manually. */
+				_approvalId: z.string().optional().describe("Internal: approval ID for re-execution"),
+				_confirmed: z.boolean().optional().describe("Internal: set true when re-executing after approval"),
 			}),
-			/** BORD-235: Requires explicit user approval before the draft is generated. */
-			needsApproval: true,
-			execute: async ({ tone, intent }: { tone: string; intent: string }) => {
+			execute: withApprovalGate("draftMessage", async ({ tone, intent }: { tone: string; intent: string }) => {
 				// BORD-236: RBAC guard
 				const denied = permCtx.assertAccess("draftMessage");
 				if (denied) return denied;
@@ -682,7 +812,7 @@ export const buildAssistantTools = async (
 					draft: `[DRAFT]\nTone: ${tone}\nIntent: ${intent}\n\n---\nHi! Thanks for reaching out. How can I help you today?`,
 					instruction: "Edit this draft and send from the inbox.",
 				};
-			},
+			}),
 		}),
 
 		generateTemplate: tool({
@@ -692,10 +822,11 @@ export const buildAssistantTools = async (
 				topic: z.string(),
 				cta: z.string().default("none"),
 				tone: z.string().default("friendly professional"),
+				/** BORD-235: Internal approval fields — do not set these manually. */
+				_approvalId: z.string().optional().describe("Internal: approval ID for re-execution"),
+				_confirmed: z.boolean().optional().describe("Internal: set true when re-executing after approval"),
 			}),
-			/** BORD-235: Requires explicit user approval before the template is generated. */
-			needsApproval: true,
-			execute: async ({
+			execute: withApprovalGate("generateTemplate", async ({
 				topic,
 				cta,
 				tone,
@@ -726,7 +857,7 @@ export const buildAssistantTools = async (
 				}
 
 				return result;
-			},
+			}),
 		}),
 
 		// ----- Mutation tools with workspace scoping -----
@@ -753,10 +884,11 @@ export const buildAssistantTools = async (
 					.record(z.string(), z.unknown())
 					.optional()
 					.describe("Custom fields to update as key-value pairs"),
+				/** BORD-235: Internal approval fields — do not set these manually. */
+				_approvalId: z.string().optional().describe("Internal: approval ID for re-execution"),
+				_confirmed: z.boolean().optional().describe("Internal: set true when re-executing after approval"),
 			}),
-			/** BORD-235: Requires explicit user approval before mutation. */
-			needsApproval: true,
-			execute: async ({
+			execute: withApprovalGate("updateContact", async ({
 				contactId,
 				name,
 				email,
@@ -808,7 +940,7 @@ export const buildAssistantTools = async (
 						error: `Failed to update contact: ${message}`,
 					};
 				}
-			},
+			}),
 		}),
 
 		tagContacts: tool({
@@ -824,10 +956,11 @@ export const buildAssistantTools = async (
 				action: z
 					.enum(["add", "remove"])
 					.describe("Whether to add or remove the tags"),
+				/** BORD-235: Internal approval fields — do not set these manually. */
+				_approvalId: z.string().optional().describe("Internal: approval ID for re-execution"),
+				_confirmed: z.boolean().optional().describe("Internal: set true when re-executing after approval"),
 			}),
-			/** BORD-235: Requires explicit user approval before mutation. */
-			needsApproval: true,
-			execute: async ({
+			execute: withApprovalGate("tagContacts", async ({
 				contactIds,
 				tagIds,
 				action,
@@ -862,7 +995,7 @@ export const buildAssistantTools = async (
 						error: `Failed to ${action} tags: ${message}`,
 					};
 				}
-			},
+			}),
 		}),
 
 		/** BORD-231: Create a campaign draft from audience + template + schedule intent. */
@@ -892,10 +1025,11 @@ export const buildAssistantTools = async (
 					.describe(
 						"ISO date string for when to send the campaign. If omitted, the campaign is created as a draft with no schedule.",
 					),
+				/** BORD-235: Internal approval fields — do not set these manually. */
+				_approvalId: z.string().optional().describe("Internal: approval ID for re-execution"),
+				_confirmed: z.boolean().optional().describe("Internal: set true when re-executing after approval"),
 			}),
-			/** BORD-235: Campaigns are high-impact, always require approval. */
-			needsApproval: true,
-			execute: async ({
+			execute: withApprovalGate("createCampaign", async ({
 				name,
 				templateId,
 				templateText,
@@ -971,7 +1105,7 @@ export const buildAssistantTools = async (
 						error: `Failed to create campaign: ${message}`,
 					};
 				}
-			},
+			}),
 		}),
 
 		/** BORD-233: Send a one-off outbound message. Creates a draft message
@@ -988,10 +1122,11 @@ export const buildAssistantTools = async (
 					.string()
 					.optional()
 					.describe("Override recipient phone number (E.164 format)"),
+				/** BORD-235: Internal approval fields — do not set these manually. */
+				_approvalId: z.string().optional().describe("Internal: approval ID for re-execution"),
+				_confirmed: z.boolean().optional().describe("Internal: set true when re-executing after approval"),
 			}),
-			/** BORD-235: Requires explicit user approval before the message is created. */
-			needsApproval: true,
-			execute: async ({
+			execute: withApprovalGate("sendMessage", async ({
 				conversationId,
 				content,
 				recipientPhone,
@@ -1044,7 +1179,7 @@ export const buildAssistantTools = async (
 						error: `Failed to create draft message: ${errMsg}`,
 					};
 				}
-			},
+			}),
 		}),
 
 		/** BORD-232: Create a draft journey from a name, description, and step definitions. */
@@ -1077,10 +1212,11 @@ export const buildAssistantTools = async (
 						}),
 					)
 					.describe("Ordered list of journey steps"),
+				/** BORD-235: Internal approval fields — do not set these manually. */
+				_approvalId: z.string().optional().describe("Internal: approval ID for re-execution"),
+				_confirmed: z.boolean().optional().describe("Internal: set true when re-executing after approval"),
 			}),
-			/** BORD-235: Journeys are high-impact — always require approval. */
-			needsApproval: true,
-			execute: async ({
+			execute: withApprovalGate("createJourney", async ({
 				name,
 				description,
 				steps,
@@ -1206,7 +1342,7 @@ export const buildAssistantTools = async (
 						note: `Review the proposed journey plan above, then create it manually from the Journeys page.\n\nProposed steps:\n${stepSummary}`,
 					};
 				}
-			},
+			}),
 		}),
 
 		/** BORD-230: Create a draft WhatsApp template from a natural-language brief. */
@@ -1243,10 +1379,11 @@ export const buildAssistantTools = async (
 					.string()
 					.optional()
 					.describe("CTA button text"),
+				/** BORD-235: Internal approval fields — do not set these manually. */
+				_approvalId: z.string().optional().describe("Internal: approval ID for re-execution"),
+				_confirmed: z.boolean().optional().describe("Internal: set true when re-executing after approval"),
 			}),
-			/** BORD-235: Creating templates is impactful — requires approval. */
-			needsApproval: true,
-			execute: async ({
+			execute: withApprovalGate("createTemplate", async ({
 				name,
 				category,
 				bodyText,
@@ -1318,7 +1455,7 @@ export const buildAssistantTools = async (
 						error: `Failed to create template: ${errMsg}`,
 					};
 				}
-			},
+			}),
 		}),
 
 
@@ -1345,10 +1482,11 @@ export const buildAssistantTools = async (
 					.string()
 					.optional()
 					.describe("Filename for document messages"),
+				/** BORD-235: Internal approval fields — do not set these manually. */
+				_approvalId: z.string().optional().describe("Internal: approval ID for re-execution"),
+				_confirmed: z.boolean().optional().describe("Internal: set true when re-executing after approval"),
 			}),
-			/** BORD-235: Sending media messages is impactful — requires approval. */
-			needsApproval: true,
-			execute: async ({
+			execute: withApprovalGate("sendMediaMessage", async ({
 				workspaceId: toolWorkspaceId,
 				phoneNumber,
 				mediaType,
@@ -1397,7 +1535,7 @@ export const buildAssistantTools = async (
 						error: `Failed to send media message: ${errMsg}`,
 					};
 				}
-			},
+			}),
 		}),
 
 
@@ -1410,7 +1548,7 @@ export const buildAssistantTools = async (
 				workspaceId: z.string().describe("Workspace ID for scoping"),
 				phoneNumber: z
 					.string()
-					.describe("Recipient phone number in E.164 format (e.g. +1234567890)"),
+					.describe("Recipient phone number in E.164 format (e.g. +123****7890)"),
 				body: z.string().describe("Body text of the interactive message"),
 				type: z
 					.enum(["quick_reply", "list"])
@@ -1448,10 +1586,11 @@ export const buildAssistantTools = async (
 					)
 					.optional()
 					.describe("List sections. Required when type is list."),
+				/** BORD-235: Internal approval fields — do not set these manually. */
+				_approvalId: z.string().optional().describe("Internal: approval ID for re-execution"),
+				_confirmed: z.boolean().optional().describe("Internal: set true when re-executing after approval"),
 			}),
-			/** BORD-235: Sending messages is impactful — requires approval. */
-			needsApproval: true,
-			execute: async ({
+			execute: withApprovalGate("sendInteractiveMessage", async ({
 				workspaceId: toolWorkspaceId,
 				phoneNumber,
 				body,
@@ -1550,7 +1689,7 @@ export const buildAssistantTools = async (
 						error: `Failed to send interactive message: ${errMsg}`,
 					};
 				}
-			},
+			}),
 		}),
 
 
@@ -1570,10 +1709,11 @@ export const buildAssistantTools = async (
 					.describe(
 						"If true, return the plan for user approval before executing. Defaults to true.",
 					),
+				/** BORD-235: Internal approval fields — do not set these manually. */
+				_approvalId: z.string().optional().describe("Internal: approval ID for re-execution"),
+				_confirmed: z.boolean().optional().describe("Internal: set true when re-executing after approval"),
 			}),
-			/** BORD-235: Creating artifacts is high-impact — always require approval. */
-			needsApproval: true,
-			execute: async ({
+			execute: withApprovalGate("planAndExecute", async ({
 				workspaceId: toolWorkspaceId,
 				request,
 				confirmFirst,
@@ -1663,6 +1803,82 @@ export const buildAssistantTools = async (
 					errors,
 				};
 				return result;
+			}),
+		}),
+
+		/** BORD-235: Delete a campaign. High-impact — always requires approval. */
+		deleteCampaign: tool({
+			description:
+				"Delete a campaign by ID. This action is irreversible — the campaign and all associated data will be permanently removed.",
+			inputSchema: z.object({
+				campaignId: z.string().describe("ID of the campaign to delete"),
+				/** BORD-235: Internal approval fields — do not set these manually. */
+				_approvalId: z.string().optional().describe("Internal: approval ID for re-execution"),
+				_confirmed: z.boolean().optional().describe("Internal: set true when re-executing after approval"),
+			}),
+			execute: withApprovalGate("deleteCampaign", async ({
+				campaignId,
+			}: {
+				campaignId: string;
+			}) => {
+				// BORD-236: RBAC guard
+				const denied = permCtx.assertAccess("deleteCampaign");
+				if (denied) return denied;
+
+				try {
+					const { deleteCampaign: deleteCampaignDb } = await import("@repo/database");
+					await deleteCampaignDb(workspaceId, campaignId);
+					return {
+						success: true,
+						campaignId,
+						message: `Campaign ${campaignId} deleted successfully.`,
+					};
+				} catch (error) {
+					const errMsg =
+						error instanceof Error ? error.message : "Unknown error";
+					return {
+						success: false,
+						error: `Failed to delete campaign: ${errMsg}`,
+					};
+				}
+			}),
+		}),
+
+		// ----- BORD-235: Approval tool -----
+
+		/** Approve a pending tool execution. Called by the model after the user
+		 *  approves a gated tool via the ToolApprovalCard in the chat UI. */
+		approveTool: tool({
+			description:
+				"Approve a pending tool execution that requires human approval. Call this when the user confirms they want to proceed with a gated action. The approvalId comes from the approval request returned by the original tool.",
+			inputSchema: z.object({
+				approvalId: z.string().describe("The approval ID from the approval request"),
+			}),
+			execute: async ({ approvalId }: { approvalId: string }) => {
+				const pending = confirmApproval(approvalId);
+				if (!pending) {
+					const result: ToolApprovalResult = {
+						success: false,
+						error: "Approval not found or expired. The original tool call may have timed out.",
+					};
+					return result;
+				}
+
+				try {
+					const result = await pending.executeFn(pending.parameters);
+					const approvalResult: ToolApprovalResult = {
+						success: true,
+						result,
+					};
+					return approvalResult;
+				} catch (error) {
+					const errMsg = error instanceof Error ? error.message : "Unknown error";
+					const approvalResult: ToolApprovalResult = {
+						success: false,
+						error: `Execution failed: ${errMsg}`,
+					};
+					return approvalResult;
+				}
 			},
 		}),
 	};

@@ -7,6 +7,7 @@ import {
 } from "@repo/design-system/components/ui/alert";
 import type { Route } from "next";
 import Link from "next/link";
+import { getTranslations } from "next-intl/server";
 
 /**
  * BORD-194 — if the current user started the welcome wizard but never
@@ -52,14 +53,16 @@ export const OnboardingRecoveryAlert = async () => {
 	if (rows.length === 0) return null;
 	if (rows.some((r) => r.step_name === "welcome_completed")) return null;
 
+	const t = await getTranslations();
+
 	return (
 		<div className="mx-auto w-full max-w-[1600px] px-6 pt-6">
 			<Alert>
-				<AlertTitle>Finish your guided setup</AlertTitle>
+				<AlertTitle>{t("onboarding.finishSetup")}</AlertTitle>
 				<AlertDescription>
-					You started the welcome wizard but didn't finish.{" "}
+					{t("onboarding.resumePrompt")}{" "}
 					<Link className="font-medium underline" href={"/welcome" as Route}>
-						Resume onboarding
+						{t("onboarding.resumeOnboarding")}
 					</Link>
 					.
 				</AlertDescription>

@@ -23,7 +23,9 @@ import type { RuntimeStatus, WorkspaceContext } from "@repo/domain";
 import type { Route } from "next";
 import { redirect } from "next/navigation";
 import type { ReactNode } from "react";
+import { cookies } from "next/headers";
 import { resolveOperatorWorkspaceAccessForRequest } from "@/lib/operator-access";
+import { LOCALE_COOKIE, defaultLocale, type Locale } from "@/i18n/routing";
 import { CommandPalette } from "./command-palette";
 import { CommandPaletteProvider } from "./command-palette-provider";
 import { MargaretProvider } from "./margaret-provider";
@@ -123,6 +125,11 @@ export const AppShell = async ({
 		resolvedRuntimeStatus.environment,
 	);
 
+	// Resolve the current locale from cookie
+	const cookieStore = await cookies();
+	const localeCookie = cookieStore.get(LOCALE_COOKIE)?.value;
+	const locale: Locale = localeCookie && ["en", "it"].includes(localeCookie) ? (localeCookie as Locale) : defaultLocale;
+
 	// Determine onboarding completion so the sidebar can surface a
 	// "Getting started" shortcut only while the operator has not yet
 	// finished the welcome wizard.
@@ -179,6 +186,7 @@ export const AppShell = async ({
 					workspaceRole={currentWorkspaceRole}
 					workspaces={memberships}
 					onboardingComplete={onboardingComplete}
+					locale={locale}
 				>
 					<SidebarInset className="min-h-screen">
 						<header className="sticky top-0 z-20 flex h-14 items-center gap-3 border-b bg-background/90 px-4 backdrop-blur">
@@ -226,7 +234,7 @@ export const AppShell = async ({
 							</div>
 						) : (
 							<>
-								<OnboardingRecoveryAlert />
+							<OnboardingRecoveryAlert />
 								<div className="mx-auto flex w-full max-w-[1600px] flex-col gap-6 px-4 md:px-6 py-6">
 									{children}
 								</div>

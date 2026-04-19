@@ -61,43 +61,46 @@ import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { Fragment, useState, useTransition } from "react";
+import { useTranslations } from "next-intl";
 import { useCommandPalette } from "./command-palette-provider";
+import { LanguageSwitcher } from "./language-switcher";
 import { SupportDialog } from "./support-dialog";
+import type { Locale } from "@/i18n/routing";
 
 // ---------------------------------------------------------------------------
 // Navigation data
 // ---------------------------------------------------------------------------
 
 const mainNav = [
-	{ href: "/inbox", icon: InboxIcon, label: "Inbox" },
-	{ href: "/contacts", icon: ContactRoundIcon, label: "Contacts" },
-	{ href: "/agents", icon: BotIcon, label: "Agents" },
-	{ href: "/campaigns", icon: MegaphoneIcon, label: "Campaigns" },
-	{ href: "/templates", icon: FileTextIcon, label: "Templates" },
+	{ href: "/inbox", icon: InboxIcon, labelKey: "sidebar.inbox" },
+	{ href: "/contacts", icon: ContactRoundIcon, labelKey: "sidebar.contacts" },
+	{ href: "/agents", icon: BotIcon, labelKey: "sidebar.agents" },
+	{ href: "/campaigns", icon: MegaphoneIcon, labelKey: "sidebar.campaigns" },
+	{ href: "/templates", icon: FileTextIcon, labelKey: "sidebar.templates" },
 ] as const;
 
 type NavGroup = {
-	readonly label: string;
-	readonly items: ReadonlyArray<{ href: string; label: string }>;
+	readonly labelKey: string;
+	readonly items: ReadonlyArray<{ href: string; labelKey: string }>;
 };
 
 const settingsNavGroups: ReadonlyArray<NavGroup> = [
 	{
-		label: "Workspace",
+		labelKey: "sidebar.workspace",
 		items: [
-			{ href: "/settings/general", label: "General" },
-			{ href: "/settings/access", label: "Access" },
-			{ href: "/settings/customer-data", label: "Customer Data" },
-			{ href: "/settings/billing", label: "Billing" },
+			{ href: "/settings/general", labelKey: "sidebar.general" },
+			{ href: "/settings/access", labelKey: "sidebar.access" },
+			{ href: "/settings/customer-data", labelKey: "sidebar.customerData" },
+			{ href: "/settings/billing", labelKey: "sidebar.billing" },
 		],
 	},
 	{
-		label: "Integrations",
+		labelKey: "sidebar.integrations",
 		items: [
-			{ href: "/settings/integrations/channels", label: "Channels" },
-			{ href: "/settings/integrations/ai", label: "AI Providers" },
-			{ href: "/settings/integrations/api-keys", label: "API Keys" },
-			{ href: "/settings/integrations/developers", label: "Developers" },
+			{ href: "/settings/integrations/channels", labelKey: "sidebar.channels" },
+			{ href: "/settings/integrations/ai", labelKey: "sidebar.aiProviders" },
+			{ href: "/settings/integrations/api-keys", labelKey: "sidebar.apiKeys" },
+			{ href: "/settings/integrations/developers", labelKey: "sidebar.developers" },
 		],
 	},
 ];
@@ -156,16 +159,17 @@ type WorkspaceOption = {
 	readonly role: string;
 };
 
-const normalizeWorkspaceRoleLabel = (role: string) => {
+const useWorkspaceRoleLabel = (role: string) => {
+	const t = useTranslations();
 	switch (role) {
 		case "owner":
-			return "Owner";
+			return t("sidebar.owner");
 		case "admin":
-			return "Admin";
+			return t("sidebar.admin");
 		case "billing":
-			return "Billing";
+			return t("sidebar.billingRole");
 		case "user":
-			return "User";
+			return t("sidebar.user");
 		default:
 			return role.charAt(0).toUpperCase() + role.slice(1);
 	}
@@ -185,12 +189,12 @@ function WorkspaceSwitcher({
 	const { state } = useSidebar();
 	const router = useRouter();
 	const [isSwitchingWorkspace, startSwitchTransition] = useTransition();
+	const t = useTranslations();
+	const roleLabel = useWorkspaceRoleLabel(currentRole);
 
 	if (state === "collapsed") {
 		return null;
 	}
-
-	const roleLabel = normalizeWorkspaceRoleLabel(currentRole);
 
 	if (workspaces.length <= 1) {
 		return (
@@ -250,14 +254,14 @@ function WorkspaceSwitcher({
 							{workspaceName}
 						</span>
 						<span className="block text-[11px] text-sidebar-foreground/60">
-							{isSwitchingWorkspace ? "Switching…" : roleLabel}
+							{isSwitchingWorkspace ? t("sidebar.switching") : roleLabel}
 						</span>
 					</span>
 					<ChevronsUpDown className="size-4 text-sidebar-foreground/60" />
 				</button>
 			</DropdownMenuTrigger>
 			<DropdownMenuContent align="start" className="w-72">
-				<DropdownMenuLabel>Switch workspace</DropdownMenuLabel>
+				<DropdownMenuLabel>{t("sidebar.switchWorkspace")}</DropdownMenuLabel>
 				<DropdownMenuGroup>
 					{workspaces.map((membership) => {
 						const isActive = membership.workspace.id === currentWorkspaceId;
@@ -280,7 +284,7 @@ function WorkspaceSwitcher({
 											{membership.workspace.name}
 										</p>
 										<p className="truncate text-xs text-muted-foreground">
-											{normalizeWorkspaceRoleLabel(membership.role)}
+											{useWorkspaceRoleLabel(membership.role)}
 										</p>
 									</div>
 								</div>
@@ -291,10 +295,10 @@ function WorkspaceSwitcher({
 				</DropdownMenuGroup>
 				<DropdownMenuSeparator />
 				<DropdownMenuItem asChild>
-					<Link href="/create-workspace">+ Create workspace</Link>
+					<Link href="/create-workspace">{t("sidebar.createWorkspace")}</Link>
 				</DropdownMenuItem>
 				<DropdownMenuItem asChild>
-					<Link href={"/settings/workspaces" as Route}>Manage workspaces</Link>
+					<Link href={"/settings/workspaces" as Route}>{t("sidebar.manageWorkspaces")}</Link>
 				</DropdownMenuItem>
 			</DropdownMenuContent>
 		</DropdownMenu>
@@ -314,6 +318,7 @@ export const OperatorSidebar = ({
 	workspaces = [],
 	onboardingComplete = true,
 	onMargaretOpen,
+	locale = "en",
 }: {
 	environmentLabel: string;
 	workspaceName: string;
@@ -323,10 +328,12 @@ export const OperatorSidebar = ({
 	workspaces?: readonly WorkspaceOption[];
 	onboardingComplete?: boolean;
 	onMargaretOpen?: () => void;
+	locale?: Locale;
 }) => {
 	const pathname = usePathname();
 	const [isSupportOpen, setIsSupportOpen] = useState(false);
 	const { open: openCommandPalette } = useCommandPalette();
+	const t = useTranslations();
 
 	return (
 		<Sidebar collapsible="icon">
@@ -353,7 +360,7 @@ export const OperatorSidebar = ({
 											pathname,
 											"/settings/getting-started",
 										)}
-										tooltip="Getting started"
+										tooltip={t("sidebar.gettingStarted")}
 										className={cn(
 											isActivePath(pathname, "/settings/getting-started") &&
 												ACTIVE_RAIL,
@@ -361,24 +368,24 @@ export const OperatorSidebar = ({
 									>
 										<Link href={"/settings/getting-started" as Route}>
 											<PlayCircleIcon />
-											<span>Getting started</span>
+											<span>{t("sidebar.gettingStarted")}</span>
 										</Link>
 									</SidebarMenuButton>
 								</SidebarMenuItem>
 							)}
-						{mainNav.map(({ href, icon: Icon, label }) => {
+							{mainNav.map(({ href, icon: Icon, labelKey }) => {
 								const active = isActivePath(pathname, href);
 								return (
 									<SidebarMenuItem key={href}>
 										<SidebarMenuButton
 											asChild
 											isActive={active}
-											tooltip={label}
+											tooltip={t(labelKey)}
 											className={cn(active && ACTIVE_RAIL)}
 										>
 											<Link href={href as Route}>
 												<Icon />
-												<span>{label}</span>
+												<span>{t(labelKey)}</span>
 											</Link>
 										</SidebarMenuButton>
 									</SidebarMenuItem>
@@ -394,12 +401,12 @@ export const OperatorSidebar = ({
 								<SidebarMenuItem>
 									<CollapsibleTrigger asChild>
 										<SidebarMenuButton
-											tooltip="Operations"
+											tooltip={t("sidebar.operations")}
 											isActive={isActivePath(pathname, "/operations")}
 											className={cn(isActivePath(pathname, "/operations") && ACTIVE_RAIL)}
 										>
 											<ShieldEllipsisIcon />
-											<span>Operations</span>
+											<span>{t("sidebar.operations")}</span>
 											<ChevronRight className="ml-auto transition-transform duration-200 group-data-[state=open]/collapsible-ops:rotate-90" />
 										</SidebarMenuButton>
 									</CollapsibleTrigger>
@@ -407,17 +414,17 @@ export const OperatorSidebar = ({
 										<SidebarMenuSub>
 											<SidebarMenuSubItem>
 												<SidebarMenuSubButton asChild isActive={isActivePath(pathname, "/operations") && pathname === "/operations"}>
-													<Link href={"/operations" as Route}><span>Dashboard</span></Link>
+													<Link href={"/operations" as Route}><span>{t("sidebar.dashboard")}</span></Link>
 												</SidebarMenuSubButton>
 											</SidebarMenuSubItem>
 											<SidebarMenuSubItem>
 												<SidebarMenuSubButton asChild isActive={isActivePath(pathname, "/operations/usage")}>
-													<Link href={"/operations/usage" as Route}><span>Usage</span></Link>
+													<Link href={"/operations/usage" as Route}><span>{t("sidebar.usage")}</span></Link>
 												</SidebarMenuSubButton>
 											</SidebarMenuSubItem>
 											<SidebarMenuSubItem>
 												<SidebarMenuSubButton asChild isActive={isActivePath(pathname, "/operations/agent-runs")}>
-													<Link href={"/operations/agent-runs" as Route}><span>Agent Runs</span></Link>
+													<Link href={"/operations/agent-runs" as Route}><span>{t("sidebar.agentRuns")}</span></Link>
 												</SidebarMenuSubButton>
 											</SidebarMenuSubItem>
 										</SidebarMenuSub>
@@ -433,48 +440,48 @@ export const OperatorSidebar = ({
 								<SidebarMenuItem>
 									<CollapsibleTrigger asChild>
 										<SidebarMenuButton
-											tooltip="Settings"
+											tooltip={t("sidebar.settings")}
 											isActive={isActivePath(pathname, "/settings")}
 											className={cn(
 												isActivePath(pathname, "/settings") && ACTIVE_RAIL,
 											)}
 										>
 											<Settings2Icon />
-											<span>Settings</span>
+											<span>{t("sidebar.settings")}</span>
 											<ChevronRight className="ml-auto transition-transform duration-200 group-data-[state=open]/collapsible:rotate-90" />
 										</SidebarMenuButton>
 									</CollapsibleTrigger>
-							<CollapsibleContent>
-								<SidebarMenuSub>
-									{/* Getting Started — standalone at top */}
-									<SidebarMenuSubItem>
-										<SidebarMenuSubButton asChild isActive={isActivePath(pathname, "/settings/getting-started")}>
-											<Link href={"/settings/getting-started" as Route}>
-												<span>Getting Started</span>
-											</Link>
-										</SidebarMenuSubButton>
-									</SidebarMenuSubItem>
-
-									{settingsNavGroups.map((group) => (
-										<Fragment key={group.label}>
-											<SidebarMenuSubItem className="pt-2">
-												<span className="px-2 text-[10px] font-semibold uppercase tracking-wider text-sidebar-foreground/40">
-													{group.label}
-												</span>
+									<CollapsibleContent>
+										<SidebarMenuSub>
+											{/* Getting Started — standalone at top */}
+											<SidebarMenuSubItem>
+												<SidebarMenuSubButton asChild isActive={isActivePath(pathname, "/settings/getting-started")}>
+													<Link href={"/settings/getting-started" as Route}>
+														<span>{t("sidebar.gettingStarted")}</span>
+													</Link>
+												</SidebarMenuSubButton>
 											</SidebarMenuSubItem>
-											{group.items.map(({ href, label }) => (
-												<SidebarMenuSubItem key={href}>
-													<SidebarMenuSubButton asChild isActive={isActivePath(pathname, href)}>
-														<Link href={href as Route}>
-															<span>{label}</span>
-														</Link>
-													</SidebarMenuSubButton>
-												</SidebarMenuSubItem>
+
+											{settingsNavGroups.map((group) => (
+												<Fragment key={group.labelKey}>
+													<SidebarMenuSubItem className="pt-2">
+														<span className="px-2 text-[10px] font-semibold uppercase tracking-wider text-sidebar-foreground/40">
+															{t(group.labelKey)}
+														</span>
+													</SidebarMenuSubItem>
+													{group.items.map(({ href, labelKey }) => (
+														<SidebarMenuSubItem key={href}>
+															<SidebarMenuSubButton asChild isActive={isActivePath(pathname, href)}>
+																<Link href={href as Route}>
+																	<span>{t(labelKey)}</span>
+																</Link>
+															</SidebarMenuSubButton>
+														</SidebarMenuSubItem>
+													))}
+												</Fragment>
 											))}
-										</Fragment>
-									))}
-								</SidebarMenuSub>
-							</CollapsibleContent>
+										</SidebarMenuSub>
+									</CollapsibleContent>
 								</SidebarMenuItem>
 							</Collapsible>
 						</SidebarMenu>
@@ -491,10 +498,10 @@ export const OperatorSidebar = ({
 							<SidebarMenuButton
 								type="button"
 								onClick={onMargaretOpen}
-								tooltip="Margaret — AI Assistant"
+								tooltip={`${t("sidebar.margaret")} — AI Assistant`}
 							>
 								<Sparkles />
-								<span>Margaret</span>
+								<span>{t("sidebar.margaret")}</span>
 							</SidebarMenuButton>
 						</SidebarMenuItem>
 					)}
@@ -502,51 +509,55 @@ export const OperatorSidebar = ({
 						<SidebarMenuButton
 							type="button"
 							onClick={() => setIsSupportOpen(true)}
-							tooltip="Talk to us"
+							tooltip={t("sidebar.talkToUs")}
 						>
 							<LifeBuoy />
-							<span>Talk to us</span>
+							<span>{t("sidebar.talkToUs")}</span>
 						</SidebarMenuButton>
 					</SidebarMenuItem>
 					<SidebarMenuItem>
-						<SidebarMenuButton asChild tooltip="Docs">
+						<SidebarMenuButton asChild tooltip={t("sidebar.docs")}>
 							<a
 								href="https://docs.switchbord.ai"
 								rel="noreferrer"
 								target="_blank"
 							>
 								<BookOpenTextIcon />
-								<span>Docs</span>
-							<ExternalLinkIcon className="ml-auto size-3 text-sidebar-foreground/50" />
-						</a>
-					</SidebarMenuButton>
-				</SidebarMenuItem>
-				<SidebarMenuItem>
+								<span>{t("sidebar.docs")}</span>
+								<ExternalLinkIcon className="ml-auto size-3 text-sidebar-foreground/50" />
+							</a>
+						</SidebarMenuButton>
+					</SidebarMenuItem>
+					<SidebarMenuItem>
 						<SidebarMenuButton
 							type="button"
 							onClick={openCommandPalette}
-							tooltip="Command Palette"
+							tooltip={t("sidebar.commandPalette")}
 						>
 							<SearchIcon />
-							<span>Search</span>
+							<span>{t("sidebar.search")}</span>
 							<KbdGroup className="ml-auto">
 								<Kbd>⌘</Kbd>
 								<Kbd>K</Kbd>
 							</KbdGroup>
 						</SidebarMenuButton>
 					</SidebarMenuItem>
-				<SidebarMenuItem>
+					<SidebarMenuItem>
 						<div className="flex w-full items-center px-2 py-1.5">
 							<UserButton />
 						</div>
 					</SidebarMenuItem>
-			</SidebarMenu>
-		</SidebarFooter>
-		<SupportDialog
-			open={isSupportOpen}
-			onOpenChange={setIsSupportOpen}
-			workspaceSlug={workspaceSlug}
-		/>
+					{/* Language switcher */}
+					<SidebarMenuItem>
+						<LanguageSwitcher currentLocale={locale} />
+					</SidebarMenuItem>
+				</SidebarMenu>
+			</SidebarFooter>
+			<SupportDialog
+				open={isSupportOpen}
+				onOpenChange={setIsSupportOpen}
+				workspaceSlug={workspaceSlug}
+			/>
 		</Sidebar>
 	);
 };
