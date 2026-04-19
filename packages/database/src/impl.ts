@@ -92,6 +92,7 @@ import {
 	updateBillingSettingsInSupabase,
 	updateChannelSettingsInSupabase,
 	updateContactInSupabase,
+	tagContactsInSupabase,
 	updateCustomerDataSettingsInSupabase,
 	updateDeveloperIntegrationsInSupabase,
 	updateWorkspaceMemberRoleInSupabase,
@@ -942,6 +943,14 @@ export const updateContact = async (
 	patch: ContactPatch,
 ): Promise<Contact> =>
 	updateContactInSupabase(createAdminClient(), workspaceId, contactId, patch);
+
+export const tagContacts = async (
+	workspaceId: string,
+	contactIds: readonly string[],
+	tagIds: readonly string[],
+	action: "add" | "remove",
+): Promise<{ contactsAffected: number }> =>
+	tagContactsInSupabase(createAdminClient(), workspaceId, contactIds, tagIds, action);
 
 export const deleteContact = async (
 	workspaceId: string,
