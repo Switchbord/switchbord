@@ -16,6 +16,7 @@ export type AgentRow = {
 	temperature: number;
 	max_tokens: number;
 	is_active: boolean;
+	implementer_enabled: boolean;
 	enabled_tools: string[];
 	mcp_servers: McpServerConfig[];
 	created_at: string;
@@ -29,7 +30,7 @@ const AgentsPage = async () => {
 	const { data, error } = await admin
 		.from("ai_agents")
 		.select(
-			"id, name, description, system_prompt, model, temperature, max_tokens, is_active, enabled_tools, mcp_servers, created_at, updated_at",
+			"id, name, description, system_prompt, model, temperature, max_tokens, is_active, implementer_enabled, enabled_tools, mcp_servers, created_at, updated_at",
 		)
 		.eq("workspace_id", workspaceId)
 		.order("created_at", { ascending: true });

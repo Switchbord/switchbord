@@ -17,6 +17,12 @@
  */
 import { tool } from "ai";
 import { z } from "zod";
+import type {
+	ImplementerAction,
+	ImplementerPlan,
+	ImplementerResult,
+} from "@repo/domain";
+import { parseImplementerRequest } from "../implementer";
 import {
 	type ToolAccessRole,
 	mapDbRoleToToolRole,
@@ -325,6 +331,169 @@ export const ASSISTANT_TOOLS = {
 	explainFeature: explainFeatureTool,
 	generateTemplate: generateTemplateTool,
 };
+
+// ---------------------------------------------------------------------------
+// BORD-229: Implementer action executor
+// ---------------------------------------------------------------------------
+
+/** Result of executing a single implementer action. */
+interface ActionExecutionResult {
+	success: boolean;
+	id?: string;
+	name?: string;
+	error?: string;
+}
+
+/**
+ * Execute a single implementer action by delegating to the existing
+ * createTemplate, createCampaign, or createJourney database functions.
+ */
+async function executeImplementerAction(
+	action: ImplementerAction,
+	workspaceId: string,
+	actorUserId?: string,
+): Promise<ActionExecutionResult> {
+	switch (action.type) {
+		case "create_template": {
+			try {
+				const { createTemplate } = await import("@repo/database");
+				const name = (action.params.name as string) || "untitled_template";
+				const category = (action.params.category as "MARKETING" | "UTILITY" | "AUTHENTICATION") || "MARKETING";
+				const bodyText = (action.params.bodyText as string) || "Your message here.";
+				const template = await createTemplate({
+					workspaceId,
+					name,
+					category,
+					bodyText,
+					headerText: action.params.headerText as string | undefined,
+					footerText: action.params.footerText as string | undefined,
+					ctaType: action.params.ctaType as "none" | "quick_reply" | "url_button" | "phone_button" | undefined,
+					ctaText: action.params.ctaText as string | undefined,
+				});
+				return {
+					success: true,
+					id: template.id,
+					name: template.name,
+				};
+			} catch (error) {
+				const errMsg = error instanceof Error ? error.message : "Unknown error";
+				return { success: false, error: `Failed to create template: ${errMsg}` };
+			}
+		}
+		case "create_campaign": {
+			try {
+				const { createCampaign } = await import("@repo/database");
+				const name = (action.params.name as string) || "Untitled Campaign";
+				const audienceDescription = (action.params.audienceDescription as string) || "all contacts";
+				const metadata: Record<string, unknown> = {};
+				if (action.params.templateText) {
+					metadata.templateText = action.params.templateText;
+				}
+				const campaign = await createCampaign({
+					workspaceId,
+					name,
+					templateId: (action.params.templateId as string | null) ?? null,
+					audience: audienceDescription,
+					sendStartAt: (action.params.scheduledAt as string | null) ?? null,
+					metadata,
+				});
+				return {
+					success: true,
+					id: campaign.id,
+					name: campaign.name,
+				};
+			} catch (error) {
+				const errMsg = error instanceof Error ? error.message : "Unknown error";
+				return { success: false, error: `Failed to create campaign: ${errMsg}` };
+			}
+		}
+		case "create_journey": {
+			try {
+				const { createAdminClient } = await import("@repo/database");
+				const admin = createAdminClient();
+				const name = (action.params.name as string) || "Untitled Journey";
+				const description = (action.params.description as string) || "Automated journey";
+				const steps = (action.params.steps as { type: string; action?: string; delay?: string }[]) || [];
+
+				// Build a default graph with the steps as action nodes
+				const triggerId = "trigger-1";
+				const endId = "end-1";
+				const nodes: { id: string; type: string; position: { x: number; y: number }; data: { type: string; label: string; config: Record<string, unknown> } }[] = [
+					{
+						id: triggerId,
+						type: "trigger",
+						position: { x: 120, y: 120 },
+						data: { type: "trigger", label: "Trigger", config: {} },
+					},
+				];
+				const edges: { id: string; source: string; target: string }[] = [];
+
+				let prevId = triggerId;
+				for (let i = 0; i < steps.length; i++) {
+					const stepId = `step-${i + 1}`;
+					nodes.push({
+						id: stepId,
+						type: steps[i].type,
+						position: { x: 120, y: 120 + (i + 1) * 180 },
+						data: {
+							type: steps[i].type,
+							label: steps[i].action ?? steps[i].type,
+							config: {
+								...(steps[i].delay ? { delay: steps[i].delay } : {}),
+							},
+						},
+					});
+					edges.push({ id: `${prevId}->${stepId}`, source: prevId, target: stepId });
+					prevId = stepId;
+				}
+
+				nodes.push({
+					id: endId,
+					type: "end",
+					position: { x: 120, y: 120 + (steps.length + 1) * 180 },
+					data: { type: "end", label: "End", config: {} },
+				});
+				edges.push({ id: `${prevId}->${endId}`, source: prevId, target: endId });
+
+				const graph = { nodes, edges };
+				const actorId = actorUserId ?? "system";
+
+				const { data, error } = await (admin as any)
+					.from("journeys")
+					.insert({
+						workspace_id: workspaceId,
+						name,
+						description,
+						trigger: "message.inbound",
+						status: "draft",
+						definition: graph,
+						created_by: actorId,
+						updated_by: actorId,
+					})
+					.select("id, name, status")
+					.single();
+
+				if (error || !data) {
+					return {
+						success: false,
+						error: error?.message ?? "Journey creation failed",
+					};
+				}
+
+				return {
+					success: true,
+					id: data.id,
+					name: data.name,
+				};
+			} catch (error) {
+				const errMsg = error instanceof Error ? error.message : "Unknown error";
+				return { success: false, error: `Failed to create journey: ${errMsg}` };
+			}
+		}
+		default:
+			return { success: false, error: `Unknown action type: ${action.type}` };
+	}
+}
 
 // ---------------------------------------------------------------------------
 // BORD-234 / BORD-236: Workspace-scoped tool factory with RBAC
@@ -1166,6 +1335,116 @@ export const buildAssistantTools = async (
 						error: `Failed to send interactive message: ${errMsg}`,
 					};
 				}
+			},
+		}),
+
+
+		/** BORD-229: Implementer mode — plan and execute artifact creation from natural language. */
+		planAndExecute: tool({
+			description:
+				"Plan and execute the creation of operational artifacts (templates, campaigns, journeys) from a natural language request. If confirmFirst is true, returns the plan for user approval before executing.",
+			inputSchema: z.object({
+				workspaceId: z.string().describe("Workspace ID for scoping"),
+				request: z
+					.string()
+					.describe("Natural language description of what to create"),
+				confirmFirst: z
+					.boolean()
+					.optional()
+					.default(true)
+					.describe(
+						"If true, return the plan for user approval before executing. Defaults to true.",
+					),
+			}),
+			/** BORD-235: Creating artifacts is high-impact — always require approval. */
+			needsApproval: true,
+			execute: async ({
+				workspaceId: toolWorkspaceId,
+				request,
+				confirmFirst,
+			}: {
+				workspaceId: string;
+				request: string;
+				confirmFirst?: boolean;
+			}) => {
+				// BORD-236: RBAC guard
+				const denied = permCtx.assertAccess("planAndExecute");
+				if (denied) return denied;
+
+				const plan = parseImplementerRequest(request);
+
+				// If no actions found, return early
+				if (plan.actions.length === 0) {
+					const result: ImplementerResult = {
+						success: true,
+						summary: plan.summary,
+						plan,
+						created: [],
+						errors: [],
+					};
+					return result;
+				}
+
+				// If confirmFirst is true (default), just return the plan for approval
+				if (confirmFirst !== false) {
+					return {
+						_type: "implementer_plan" as const,
+						plan,
+						summary: plan.summary,
+						note: "Review the plan above. Approve to execute, or provide feedback to adjust.",
+					};
+				}
+
+				// Execute the plan
+				const created: { type: string; id: string; name: string }[] = [];
+				const errors: string[] = [];
+
+				for (const action of plan.actions) {
+					try {
+						const result = await executeImplementerAction(
+							action,
+							toolWorkspaceId,
+							actorUserId,
+						);
+						if (result.success && result.id && result.name) {
+							created.push({
+								type: action.type,
+								id: result.id,
+								name: result.name,
+							});
+						} else if (!result.success && result.error) {
+							errors.push(
+								`[${action.type}] ${result.error}`,
+							);
+						}
+					} catch (error) {
+						const errMsg =
+							error instanceof Error ? error.message : "Unknown error";
+						errors.push(`[${action.type}] ${errMsg}`);
+					}
+				}
+
+				const success = errors.length === 0;
+				const summaryParts: string[] = [];
+				if (created.length > 0) {
+					summaryParts.push(
+						`Created ${created.length} artifact(s): ${created.map((c) => `${c.type} "${c.name}"`).join(", ")}`,
+					);
+				}
+				if (errors.length > 0) {
+					summaryParts.push(
+						`Encountered ${errors.length} error(s): ${errors.join("; ")}`,
+					);
+				}
+
+				const result: ImplementerResult = {
+					success,
+					summary: summaryParts.join(". ") || plan.summary,
+					plan,
+					created,
+					errors,
+				};
+				return result;
 			},
 		}),
 	};

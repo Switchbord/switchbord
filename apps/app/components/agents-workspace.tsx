@@ -65,6 +65,7 @@ type AgentForm = {
 	temperature: number;
 	max_tokens: number;
 	is_active: boolean;
+	implementer_enabled: boolean;
 	enabled_tools: string[];
 	mcp_servers: McpServerConfig[];
 };
@@ -77,6 +78,7 @@ const EMPTY_AGENT: AgentForm = {
 	temperature: 0.7,
 	max_tokens: 4096,
 	is_active: true,
+	implementer_enabled: false,
 	enabled_tools: [],
 	mcp_servers: [],
 };
@@ -110,6 +112,7 @@ export const AgentsWorkspace = ({
 				temperature: agent.temperature,
 				max_tokens: agent.max_tokens,
 				is_active: agent.is_active,
+				implementer_enabled: agent.implementer_enabled ?? false,
 				enabled_tools: agent.enabled_tools ?? [],
 				mcp_servers: agent.mcp_servers ?? [],
 			});
@@ -412,21 +415,37 @@ export const AgentsWorkspace = ({
 								/>
 							</div>
 
-							{/* Active toggle */}
-							<div className="flex items-center justify-between rounded-md border border-border/70 px-4 py-3">
-								<div>
-									<Label className="text-sm font-medium">Active</Label>
-									<p className="text-xs text-muted-foreground">
-										Enable this agent for conversations
-									</p>
-								</div>
-								<Switch
-									checked={form.is_active}
-									onCheckedChange={(checked) =>
-										setForm((f) => ({ ...f, is_active: checked }))
-									}
-								/>
+						{/* Active toggle */}
+						<div className="flex items-center justify-between rounded-md border border-border/70 px-4 py-3">
+							<div>
+								<Label className="text-sm font-medium">Active</Label>
+								<p className="text-xs text-muted-foreground">
+									Enable this agent for conversations
+								</p>
 							</div>
+							<Switch
+								checked={form.is_active}
+								onCheckedChange={(checked) =>
+									setForm((f) => ({ ...f, is_active: checked }))
+								}
+							/>
+						</div>
+
+						{/* Implementer mode toggle */}
+						<div className="flex items-center justify-between rounded-md border border-border/70 px-4 py-3">
+							<div>
+								<Label className="text-sm font-medium">Implementer Mode</Label>
+								<p className="text-xs text-muted-foreground">
+									Allow this agent to create templates, campaigns, and journeys from natural language
+								</p>
+							</div>
+							<Switch
+								checked={form.implementer_enabled}
+								onCheckedChange={(checked) =>
+									setForm((f) => ({ ...f, implementer_enabled: checked }))
+								}
+							/>
+						</div>
 
 							{/* Actions */}
 							<div className="flex items-center gap-2 pt-2">
