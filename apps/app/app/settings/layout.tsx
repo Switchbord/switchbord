@@ -31,11 +31,13 @@ export default async function SettingsLayout({
 		getSettingsOverview(access.workspace.id),
 	]);
 	const currentRole = access.role ?? null;
+	const currentUserId = authState.userId ?? null;
 	const canViewSettings =
 		currentRole === "owner" ||
 		currentRole === "admin" ||
 		currentRole === "user" ||
-		currentRole === "billing";
+		currentRole === "billing" ||
+		currentRole === "member";
 	if (!canViewSettings) {
 		redirect("/inbox" as never);
 	}
@@ -49,8 +51,9 @@ export default async function SettingsLayout({
 			title="Settings"
 		>
 			<SettingsOverviewProvider
-				overview={settingsOverview}
 				currentRole={currentRole}
+				currentUserId={currentUserId}
+				overview={settingsOverview}
 				runtimeProviderApiVersion={runtimeStatus.providerApiVersion}
 			>
 				{children}
