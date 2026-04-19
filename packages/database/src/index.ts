@@ -46,6 +46,23 @@ export {
 	type ConversationNoteWithAuthor,
 } from "./adapters/conversation-notes";
 
+// BORD-134: Conversation routing — manual assign, reassign, unassign
+export {
+	assignConversation,
+	unassignConversation,
+	getWorkspaceOperators,
+	getOperatorWorkload,
+	type OperatorWithLoad,
+} from "./adapters/conversation-routing";
+
+// Also export convenience wrappers from impl (auto-create admin client)
+export {
+	assignConversationToOperator,
+	unassignConversationFromOperator,
+	listWorkspaceOperators,
+	getOperatorCurrentWorkload,
+} from "./impl";
+
 // BORD-133: Campaign comparison dashboard
 export {
 	getCampaignComparisonV2,

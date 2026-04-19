@@ -161,6 +161,15 @@ export type {
 	CampaignComparisonRow,
 } from "./adapters/campaign-analytics";
 
+// BORD-134: Conversation routing — manual assign, reassign, unassign
+export {
+	assignConversation,
+	unassignConversation,
+	getWorkspaceOperators,
+	getOperatorWorkload,
+	type OperatorWithLoad,
+} from "./adapters/conversation-routing";
+
 // BORD-133: Campaign comparison dashboard
 export {
 	getCampaignComparison as getCampaignComparisonV2,
