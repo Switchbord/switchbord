@@ -1,0 +1,382 @@
+import type {
+	Conversation,
+	Message,
+	Operator,
+	Tag,
+	Template,
+} from "@repo/domain";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import type {
+	Database,
+	Json,
+	Row,
+} from "../../types";
+
+import { countRows, expectData, extractPayloadRecord } from "./shared";
+import { resolveWorkspaceContext } from "./workspaces";
+import { fetchContactsByIds } from "./contacts";
+import { fetchTemplatesForWorkspace } from "./templates";
+
+// ─── CONVERSATIONS domain ───
+
+export const mapMessageDirection = (
+	direction: Row<"messages">["direction"],
+): Message["direction"] => (direction === "system" ? "internal" : direction);
+
+export const mapConversationStatus = (
+	row: Row<"conversations">,
+): Conversation["status"] => {
+	if (row.status === "resolved" || row.status === "archived") {
+		return "resolved";
+	}
+
+	if (row.service_window_state === "template_only") {
+		return "needs_template";
+	}
+
+	if (row.status === "waiting") {
+		return "pending";
+	}
+
+	return "open";
+};
+
+export const resolveServiceWindowClosesAt = (row: Row<"conversations">): string => {
+	if (row.service_window_closes_at) {
+		return row.service_window_closes_at;
+	}
+
+	return new Date(
+		Date.parse(row.last_message_at) + 24 * 60 * 60 * 1000,
+	).toISOString();
+};
+
+export const mapMessageRow = (row: Row<"messages">): Message => {
+	const payload = extractPayloadRecord(row.payload);
+	const sendMode =
+		row.send_mode === "freeform" ||
+		row.send_mode === "template" ||
+		row.send_mode === "interactive" ||
+		row.send_mode === "media"
+			? row.send_mode
+			: undefined;
+
+	return {
+		id: row.id,
+		direction: mapMessageDirection(row.direction),
+		deliveryStatus: row.status,
+		sendMode,
+		authorLabel: row.author_label,
+		body: row.body,
+		createdAt: row.created_at,
+		providerMessageId: row.provider_message_id ?? undefined,
+		templateName: row.template_name ?? undefined,
+		meta: {
+			errorCode: row.error_code ?? undefined,
+			interactiveReplyId:
+				typeof payload?.interactiveReplyId === "string"
+					? payload.interactiveReplyId
+					: undefined,
+			mediaType:
+				typeof payload?.mediaType === "string" ? payload.mediaType : undefined,
+		},
+	};
+};
+
+export const createConversationTag = (
+	conversationId: string,
+	label: string,
+	index: number,
+): Tag => ({
+	id: `${conversationId}:${index}:${label}`,
+	label,
+	tone: "neutral",
+});
+
+export const buildQuickActions = (
+	conversation: Row<"conversations">,
+	templates: readonly Template[],
+): Conversation["quickActions"] => {
+	if (conversation.service_window_state === "template_only") {
+		const template = templates[0];
+		return template
+			? [
+					{
+						id: `template:${template.id}`,
+						label: "Send template",
+						description: `Use ${template.name}`,
+						tone: "neutral",
+						templateId: template.id,
+					},
+				]
+			: [];
+	}
+
+	return [
+		{
+			id: "reply:freeform",
+			label: "Reply",
+			description: "Send a freeform reply",
+			tone: "neutral",
+		},
+	];
+};
+
+export const listConversationsFromSupabase = async (
+	admin: SupabaseClient<Database>,
+	limit = 50,
+	offset = 0,
+	workspaceId: string,
+): Promise<Conversation[]> => {
+	const safeLimit = Math.min(limit, 200);
+	const { workspaceId: resolvedWorkspaceId } = await resolveWorkspaceContext(
+		admin,
+		{
+			workspaceId,
+		},
+	);
+	const conversationResult = await admin
+		.from("conversations")
+		.select("*")
+		.eq("workspace_id", resolvedWorkspaceId)
+		.order("last_message_at", { ascending: false })
+		.range(offset, offset + safeLimit - 1);
+	const conversationRows = expectData(
+		conversationResult.data,
+		conversationResult.error,
+		"list conversations",
+	);
+
+	const contactsById = await fetchContactsByIds(
+		admin,
+		conversationRows.map((conversation) => conversation.contact_id),
+	);
+	const templates = await fetchTemplatesForWorkspace(
+		admin,
+		resolvedWorkspaceId,
+	);
+
+	const conversationIds = conversationRows.map(
+		(conversation) => conversation.id,
+	);
+	const messageResult =
+		conversationIds.length > 0
+			? await admin
+					.from("messages")
+					.select("*")
+					.in("conversation_id", conversationIds)
+					.order("created_at", { ascending: true })
+			: { data: [], error: null };
+	const messageRows = expectData(
+		messageResult.data,
+		messageResult.error,
+		"list messages for conversations",
+	);
+	const messagesByConversation = new Map<string, Message[]>();
+
+	for (const message of messageRows) {
+		messagesByConversation.set(message.conversation_id, [
+			...(messagesByConversation.get(message.conversation_id) ?? []),
+			mapMessageRow(message),
+		]);
+	}
+
+	// Fetch workspace member info for assignees
+	const assigneeUserIds = [
+		...new Set(
+			conversationRows
+				.map((c) => c.assignee_user_id)
+				.filter((id): id is string => typeof id === "string"),
+		),
+	];
+	const assigneeMap = new Map<string, { userId: string; role: string }>();
+	if (assigneeUserIds.length > 0) {
+		const memberResult = await admin
+			.from("workspace_members")
+			.select("user_id, role")
+			.eq("workspace_id", resolvedWorkspaceId)
+			.in("user_id", assigneeUserIds);
+		if (!memberResult.error && memberResult.data) {
+			for (const member of memberResult.data) {
+				assigneeMap.set(member.user_id, {
+					userId: member.user_id,
+					role: member.role,
+				});
+			}
+		}
+	}
+
+	return conversationRows.map((conversation) => {
+		const contact = contactsById.get(conversation.contact_id);
+		if (!contact) {
+			throw new Error(
+				`conversation ${conversation.id} references missing contact ${conversation.contact_id}`,
+			);
+		}
+
+		const tags = conversation.tags.map((label: string, index: number) =>
+			createConversationTag(conversation.id, label, index),
+		);
+
+		const assigneeMember = conversation.assignee_user_id
+			? assigneeMap.get(conversation.assignee_user_id)
+			: undefined;
+		const assignee = assigneeMember
+			? ({
+					id: assigneeMember.userId,
+					name: assigneeMember.userId,
+					email: assigneeMember.userId,
+					role: (assigneeMember.role as Operator["role"]) ?? "agent",
+				} satisfies Operator)
+			: undefined;
+
+		return {
+			id: conversation.id,
+			contact,
+			subject: conversation.subject,
+			assignmentStatus: conversation.assignee_user_id
+				? "assigned"
+				: "unassigned",
+			status: mapConversationStatus(conversation),
+			assignee,
+			queue: conversation.queue,
+			unreadCount: conversation.unread_count,
+			lastMessageAt: conversation.last_message_at,
+			serviceWindowClosesAt: resolveServiceWindowClosesAt(conversation),
+			serviceWindowState: conversation.service_window_state,
+			draftError: undefined,
+			tags,
+			notes: [],
+			quickActions: buildQuickActions(conversation, templates),
+			messages: messagesByConversation.get(conversation.id) ?? [],
+		};
+	});
+};
+
+
+export const getConversationByIdFromSupabase = async (
+	admin: SupabaseClient<Database>,
+	conversationId: string,
+	workspaceId: string,
+): Promise<Conversation | null> => {
+	// Direct single-row lookup - avoids the full-table scan that
+	// listConversationsFromSupabase performs, which fetches every conversation
+	// in the workspace just to find one by id.
+	const { workspaceId: resolvedWorkspaceId } = await resolveWorkspaceContext(
+		admin,
+		{
+			workspaceId,
+		},
+	);
+	const conversationResult = await admin
+		.from("conversations")
+		.select("*")
+		.eq("id", conversationId)
+		.eq("workspace_id", resolvedWorkspaceId)
+		.maybeSingle();
+
+	if (conversationResult.error) {
+		throw new Error(
+			`get conversation by id: ${conversationResult.error.message}`,
+		);
+	}
+
+	const conversation = conversationResult.data;
+	if (!conversation) {
+		return null;
+	}
+
+	const contactsById = await fetchContactsByIds(admin, [
+		conversation.contact_id,
+	]);
+	const templates = await fetchTemplatesForWorkspace(
+		admin,
+		conversation.workspace_id,
+	);
+
+	const messageResult = await admin
+		.from("messages")
+		.select("*")
+		.eq("conversation_id", conversationId)
+		.order("created_at", { ascending: true });
+	const messageRows = expectData(
+		messageResult.data,
+		messageResult.error,
+		"get messages for conversation",
+	);
+
+	const contact = contactsById.get(conversation.contact_id);
+	if (!contact) {
+		throw new Error(
+			`conversation ${conversationId} references missing contact ${conversation.contact_id}`,
+		);
+	}
+
+	const tags = conversation.tags.map((label: string, index: number) =>
+		createConversationTag(conversation.id, label, index),
+	);
+
+	return {
+		id: conversation.id,
+		contact,
+		subject: conversation.subject,
+		assignmentStatus: conversation.assignee_user_id ? "assigned" : "unassigned",
+		status: mapConversationStatus(conversation),
+		assignee: undefined,
+		queue: conversation.queue,
+		unreadCount: conversation.unread_count,
+		lastMessageAt: conversation.last_message_at,
+		serviceWindowClosesAt: resolveServiceWindowClosesAt(conversation),
+		serviceWindowState: conversation.service_window_state,
+		draftError: undefined,
+		tags,
+		notes: [],
+		quickActions: buildQuickActions(conversation, templates),
+		messages: messageRows.map(mapMessageRow),
+	};
+};
+
+export const getInboxSummaryFromSupabase = async (
+	admin: SupabaseClient<Database>,
+	workspaceId: string,
+): Promise<{
+	totalConversations: number;
+	openConversations: number;
+	pendingConversations: number;
+	templateOnlyConversations: number;
+	resolvedConversations: number;
+	unreadMessages: number;
+	contactCount: number;
+	templateCount: number;
+	activeCampaignCount: number;
+}> => {
+	const [conversations, contactCount, templateCount, activeCampaignCount] =
+		await Promise.all([
+			listConversationsFromSupabase(admin, 50, 0, workspaceId),
+			countRows(admin, "contacts", (query) => query),
+			countRows(admin, "templates", (query) => query),
+			countRows(admin, "campaigns", (query) => query.eq("status", "running")),
+		]);
+
+	return {
+		totalConversations: conversations.length,
+		openConversations: conversations.filter(({ status }) => status === "open")
+			.length,
+		pendingConversations: conversations.filter(
+			({ status }) => status === "pending",
+		).length,
+		templateOnlyConversations: conversations.filter(
+			({ serviceWindowState }) => serviceWindowState === "template_only",
+		).length,
+		resolvedConversations: conversations.filter(
+			({ status }) => status === "resolved",
+		).length,
+		unreadMessages: conversations.reduce(
+			(total, conversation) => total + conversation.unreadCount,
+			0,
+		),
+		contactCount,
+		templateCount,
+		activeCampaignCount,
+	};
+};
