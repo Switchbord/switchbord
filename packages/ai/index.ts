@@ -19,3 +19,11 @@ export type {
 } from "./src/agents/executor";
 export { redactPII, restorePII } from "./src/pii-redactor";
 export type { PiiLevel, RedactionResult } from "./src/pii-redactor";
+export { recordLlmUsage } from "./src/telemetry";
+export type {
+  LlmUsageContext,
+  LlmUsageMetrics,
+  LlmUsageOutcome,
+  LlmUsageResult,
+  LlmUsageSource,
+} from "./src/telemetry";
