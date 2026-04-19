@@ -1,0 +1,713 @@
+import type {
+	ChannelSettingsSummary,
+	CredentialSource,
+	CredentialStatus,
+	CredentialValidationStatus,
+	SettingsOverview,
+	WorkspaceSecretKind,
+} from "@repo/domain";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import {
+	keys,
+	resolveSupabasePublicKey,
+	resolveSupabaseServerKey,
+} from "../../keys";
+import type {
+	Database,
+	Json,
+} from "../../types";
+import {
+	listWorkspaceSecretBindings,
+	readWorkspaceSecret,
+	storeWorkspaceSecret,
+	updateWorkspaceSecretValidation,
+} from "../vault-store";
+
+import { expectData, extractPayloadRecord, resolveEffectiveProviderApiVersion } from "./shared";
+import { resolveWorkspaceContext } from "./workspaces";
+import { writeAuditLogInSupabase } from "./messages";
+
+// ─── CHANNELS domain ───
+// NOTE: getSettingsOverviewFromSupabase is imported lazily at call-site to
+// avoid a circular module-level dependency (workspaces → channels → workspaces).
+
+export const workspaceSecretDescriptors: ReadonlyArray<{
+	readonly fallbackEnvKey:
+		| "META_WEBHOOK_VERIFY_TOKEN"
+		| "WEBHOOK_SIGNATURE_SECRET"
+		| "WHATSAPP_META_ACCESS_TOKEN"
+		| "OPENAI_API_KEY"
+		| "ANTHROPIC_API_KEY"
+		| "OPENROUTER_API_KEY";
+	readonly id: WorkspaceSecretKind;
+	readonly label: string;
+	readonly description: string;
+}> = [
+	{
+		id: "meta-access-token",
+		label: "Meta access token",
+		description: "Outbound provider dispatch token.",
+		fallbackEnvKey: "WHATSAPP_META_ACCESS_TOKEN",
+	},
+	{
+		id: "webhook-signing-secret",
+		label: "Webhook signing secret",
+		description: "Inbound webhook signature validation secret.",
+		fallbackEnvKey: "WEBHOOK_SIGNATURE_SECRET",
+	},
+	{
+		id: "meta-verify-token",
+		label: "Meta verify token",
+		description: "Webhook verification challenge token.",
+		fallbackEnvKey: "META_WEBHOOK_VERIFY_TOKEN",
+	},
+	{
+		id: "openai-api-key",
+		label: "OpenAI API key",
+		description: "Workspace-scoped API key for OpenAI models.",
+		fallbackEnvKey: "OPENAI_API_KEY",
+	},
+	{
+		id: "anthropic-api-key",
+		label: "Anthropic API key",
+		description: "Workspace-scoped API key for Anthropic models.",
+		fallbackEnvKey: "ANTHROPIC_API_KEY",
+	},
+	{
+		id: "openrouter-api-key",
+		label: "OpenRouter API key",
+		description: "Workspace-scoped API key for OpenRouter models.",
+		fallbackEnvKey: "OPENROUTER_API_KEY",
+	},
+] as const;
+
+export const buildCredentialStatus = (input: {
+	readonly configured: boolean;
+	readonly description: string;
+	readonly id: CredentialStatus["id"];
+	readonly label: string;
+	readonly managedBy: CredentialStatus["managedBy"];
+	readonly source: CredentialSource;
+	readonly validationStatus: CredentialValidationStatus;
+	readonly maskedValue?: string;
+	readonly lastValidatedAt?: string;
+	readonly lastErrorCode?: string;
+	readonly errorMessage?: string;
+	readonly validationDetails?: CredentialStatus["validationDetails"];
+}): CredentialStatus => ({
+	id: input.id,
+	label: input.label,
+	description: input.description,
+	configured: input.configured,
+	source: input.source,
+	managedBy: input.managedBy,
+	maskedValue: input.maskedValue,
+	lastValidatedAt: input.lastValidatedAt,
+	validationStatus: input.validationStatus,
+	lastErrorCode: input.lastErrorCode,
+	errorMessage: input.errorMessage,
+	validationDetails: input.validationDetails,
+});
+
+export const resolvePlatformCredentialStatuses = (): readonly CredentialStatus[] => {
+	const env = keys();
+
+	return [
+		buildCredentialStatus({
+			id: "supabase-publishable",
+			label: "Supabase publishable key",
+			description: "Browser-safe auth bootstrap key.",
+			configured: Boolean(resolveSupabasePublicKey(env)),
+			source: "environment",
+			managedBy: "platform",
+			validationStatus: "valid",
+		}),
+		buildCredentialStatus({
+			id: "supabase-server",
+			label: "Supabase server key",
+			description: "Privileged server-side access for app and workers.",
+			configured: Boolean(resolveSupabaseServerKey(env)),
+			source: "environment",
+			managedBy: "platform",
+			validationStatus: "valid",
+		}),
+		buildCredentialStatus({
+			id: "supabase-db-url",
+			label: "Supabase DB URL",
+			description:
+				"Required for workspace-managed Vault secret writes from setup/settings APIs.",
+			configured: Boolean(env.SUPABASE_DB_URL?.trim()),
+			source: "environment",
+			managedBy: "platform",
+			validationStatus: env.SUPABASE_DB_URL?.trim() ? "valid" : "invalid",
+			lastErrorCode: env.SUPABASE_DB_URL?.trim()
+				? undefined
+				: "workspace_secret_store_unavailable",
+		}),
+	];
+};
+
+
+export const resolveWorkspaceCredentialStatuses = async (
+	workspaceId: string,
+): Promise<readonly CredentialStatus[]> => {
+	const bindings = await listWorkspaceSecretBindings(workspaceId);
+	const bindingMap = new Map(
+		bindings.map((binding) => [binding.kind, binding]),
+	);
+
+	return workspaceSecretDescriptors.map((descriptor) => {
+		const binding = bindingMap.get(descriptor.id);
+		// SECURITY: Env-var fallback is dev-only. In production, every
+		// workspace MUST provide its own vault-bound secret — reading a
+		// global process env var for per-workspace customer credentials
+		// would leak one tenant's token to another. See BORD-152.
+		const allowEnvFallback = process.env.NODE_ENV !== "production";
+		const fallbackValue = allowEnvFallback
+			? process.env[descriptor.fallbackEnvKey]?.trim()
+			: undefined;
+		const source: CredentialSource = binding
+			? "vault"
+			: fallbackValue
+				? "environment"
+				: "missing";
+
+		return buildCredentialStatus({
+			id: descriptor.id,
+			label: descriptor.label,
+			description: descriptor.description,
+			configured: Boolean(binding ?? fallbackValue),
+			source,
+			managedBy: "workspace",
+			maskedValue:
+				binding?.maskedHint ??
+				(source === "environment" ? "Environment-managed (dev)" : undefined),
+			lastValidatedAt: binding?.lastValidatedAt,
+			validationStatus: binding?.validationStatus ?? "unknown",
+			lastErrorCode: binding?.lastErrorCode,
+			errorMessage: binding?.errorMessage,
+			validationDetails: binding?.validationDetails,
+		});
+	});
+};
+
+export const readPrimaryChannel = async (
+	admin: SupabaseClient<Database>,
+	workspaceId: string,
+	workspaceMetadata?: Json,
+): Promise<ChannelSettingsSummary> => {
+	const metadataRecord =
+		workspaceMetadata && typeof workspaceMetadata === "object"
+			? extractPayloadRecord(workspaceMetadata)
+			: null;
+	const activeChannelId =
+		typeof metadataRecord?.activeChannelId === "string"
+			? metadataRecord.activeChannelId
+			: null;
+
+	const mapChannel = (channel: {
+		readonly id: string;
+		readonly provider: string;
+		readonly channel_type: string;
+		readonly display_name: string | null;
+		readonly phone_number_id: string;
+		readonly waba_id: string;
+		readonly phone_number_e164: string;
+		readonly quality_rating: string | null;
+		readonly throughput_tier: string | null;
+		readonly is_active: boolean;
+	}): ChannelSettingsSummary => ({
+		id: channel.id,
+		provider: channel.provider as "meta_whatsapp_cloud",
+		channelType: channel.channel_type === "test" ? "test" : "production",
+		displayName: channel.display_name ?? "Unnamed channel",
+		phoneNumberId: channel.phone_number_id,
+		wabaId: channel.waba_id,
+		phoneNumberE164: channel.phone_number_e164,
+		qualityRating: channel.quality_rating ?? undefined,
+		throughputTier: channel.throughput_tier ?? undefined,
+		isActive: channel.is_active,
+	});
+
+	if (activeChannelId) {
+		const activeResult = await admin
+			.from("channels")
+			.select(
+				"id, provider, channel_type, display_name, phone_number_id, waba_id, phone_number_e164, quality_rating, throughput_tier, is_active",
+			)
+			.eq("id", activeChannelId)
+			.eq("workspace_id", workspaceId)
+			.maybeSingle();
+
+		if (activeResult.error) {
+			throw new Error(`read active channel: ${activeResult.error.message}`);
+		}
+
+		if (activeResult.data) {
+			return mapChannel(activeResult.data);
+		}
+	}
+
+	const latestResult = await admin
+		.from("channels")
+		.select(
+			"id, provider, channel_type, display_name, phone_number_id, waba_id, phone_number_e164, quality_rating, throughput_tier, is_active",
+		)
+		.eq("workspace_id", workspaceId)
+		.order("created_at", { ascending: false })
+		.limit(1)
+		.maybeSingle();
+
+	if (latestResult.error) {
+		throw new Error(`read latest channel: ${latestResult.error.message}`);
+	}
+
+	if (latestResult.data) {
+		return mapChannel(latestResult.data);
+	}
+
+	const channelId = await ensureDefaultChannel(admin, workspaceId);
+	const defaultResult = await admin
+		.from("channels")
+		.select(
+			"id, provider, channel_type, display_name, phone_number_id, waba_id, phone_number_e164, quality_rating, throughput_tier, is_active",
+		)
+		.eq("id", channelId)
+		.eq("workspace_id", workspaceId)
+		.single();
+
+	return mapChannel(
+		expectData(defaultResult.data, defaultResult.error, "read default channel"),
+	);
+};
+
+export const ensureDefaultChannel = async (
+	admin: SupabaseClient<Database>,
+	workspaceId: string,
+) => {
+	const env = keys();
+	const upsert = await admin
+		.from("channels")
+		.upsert(
+			{
+				workspace_id: workspaceId,
+				waba_id: env.DEFAULT_CHANNEL_WABA_ID,
+				phone_number_id:
+					env.DEFAULT_CHANNEL_PHONE_NUMBER_ID ?? `${workspaceId}-phone`,
+				phone_number_e164: env.DEFAULT_CHANNEL_PHONE_E164 ?? "+100****0000",
+				display_name: env.DEFAULT_CHANNEL_DISPLAY_NAME,
+				is_active: true,
+			},
+			{ onConflict: "workspace_id,phone_number_id" },
+		)
+		.select("id")
+		.single();
+
+	return expectData(upsert.data, upsert.error, "ensure default channel").id;
+};
+
+export const updateChannelSettingsInSupabase = async (
+	admin: SupabaseClient<Database>,
+	input: {
+		readonly displayName: string;
+		readonly isActive: boolean;
+		readonly phoneNumberId: string;
+		readonly wabaId: string;
+		readonly phoneNumberE164?: string;
+		readonly workspaceId: string;
+		readonly autoReplyMode?: "off" | "draft" | "auto_send";
+		readonly autoReplyAgentId?: string | null;
+	},
+): Promise<SettingsOverview> => {
+	// Lazy import to avoid circular dependency (workspaces → channels → workspaces)
+	const { getSettingsOverviewFromSupabase } = await import("./workspaces");
+
+	const workspace = await admin
+		.from("workspaces")
+		.select("id, slug, name, locale, timezone, metadata")
+		.eq("id", input.workspaceId)
+		.single()
+		.then((r) => {
+			if (r.error) throw new Error(`read workspace by id: ${r.error.message}`);
+			return r.data!;
+		});
+	const { workspaceId } = await resolveWorkspaceContext(admin, {
+		workspaceId: workspace.id,
+	});
+
+	// Resolve the target channel: find the workspace's current primary channel
+	// (by activeChannelId in metadata, or the latest channel, or create a default).
+	// We do NOT look up by the new phone_number_id because it may not exist yet
+	// on the first save — the user is filling in their real credentials to replace
+	// the placeholder defaults.
+	const metadataRecord =
+		workspace.metadata && typeof workspace.metadata === "object"
+			? extractPayloadRecord(workspace.metadata)
+			: null;
+	const activeChannelId =
+		typeof metadataRecord?.activeChannelId === "string"
+			? metadataRecord.activeChannelId
+			: null;
+
+	let targetChannelId: string;
+
+	if (activeChannelId) {
+		targetChannelId = activeChannelId;
+	} else {
+		// No active channel set yet — find the latest channel or create a default
+		const latestChannel = await admin
+			.from("channels")
+			.select("id")
+			.eq("workspace_id", workspaceId)
+			.order("created_at", { ascending: false })
+			.limit(1)
+			.maybeSingle();
+
+		if (latestChannel.error) {
+			throw new Error(`resolve target channel: ${latestChannel.error.message}`);
+		}
+
+		if (latestChannel.data) {
+			targetChannelId = latestChannel.data.id;
+		} else {
+			// No channel row at all — ensure a default exists
+			const ensuredId = await ensureDefaultChannel(admin, workspaceId);
+			targetChannelId = ensuredId;
+		}
+	}
+
+	// phone_number_e164 is NOT NULL in the DB — if the user didn't provide one,
+	// keep the existing value rather than setting it to empty/null.
+	const e164 = input.phoneNumberE164?.trim() || undefined;
+
+	const updatePayload: {
+		display_name: string;
+		is_active: boolean;
+		phone_number_id: string;
+		waba_id: string;
+		phone_number_e164?: string;
+		auto_reply_mode?: "off" | "draft" | "auto_send";
+		auto_reply_agent_id?: string | null;
+	} = {
+		display_name: input.displayName,
+		is_active: input.isActive,
+		phone_number_id: input.phoneNumberId,
+		waba_id: input.wabaId,
+	};
+
+	// Only update e164 if a non-empty value was provided; otherwise keep the
+	// existing DB value so we don't violate the NOT NULL constraint.
+	if (e164) {
+		updatePayload.phone_number_e164 = e164;
+	}
+
+	if (input.autoReplyMode !== undefined) {
+		updatePayload.auto_reply_mode = input.autoReplyMode;
+	}
+
+	if (input.autoReplyAgentId !== undefined) {
+		updatePayload.auto_reply_agent_id = input.autoReplyAgentId;
+	}
+
+	const update = await (admin as any)
+		.from("channels")
+		.update(updatePayload)
+		.eq("id", targetChannelId)
+		.eq("workspace_id", workspaceId);
+
+	if (update.error) {
+		throw new Error(`update channel settings: ${update.error.message}`);
+	}
+
+	const metadataUpdate = await admin
+		.from("workspaces")
+		.update({
+			metadata: mergeChannelMetadata(workspace.metadata, {
+				activeChannelId: targetChannelId,
+			}),
+		})
+		.eq("id", workspace.id);
+
+	if (metadataUpdate.error) {
+		throw new Error(
+			`update active channel metadata: ${metadataUpdate.error.message}`,
+		);
+	}
+
+	// BORD-158: Audit log for channel settings update
+	await writeAuditLogInSupabase(admin, {
+		workspaceId,
+		action: "settings.channel.update",
+		resourceType: "channel",
+		resourceId: targetChannelId,
+		details: {
+			displayName: input.displayName,
+			isActive: input.isActive,
+			phoneNumberId: input.phoneNumberId,
+		},
+	});
+
+	return getSettingsOverviewFromSupabase(admin, workspace.id);
+};
+
+// Internal helper for channel metadata updates
+const mergeChannelMetadata = (
+	existingMetadata: Json,
+	update: { readonly activeChannelId?: string },
+): Json => {
+	const metadataRecord = extractPayloadRecord(existingMetadata) ?? {};
+	return {
+		...metadataRecord,
+		...(update.activeChannelId
+			? { activeChannelId: update.activeChannelId }
+			: {}),
+	} as Json;
+};
+
+export const readPrimaryChannelIdentifiers = async (
+	admin: SupabaseClient<Database>,
+	workspaceId: string,
+) => {
+	// Resolve the same way readPrimaryChannel does — by activeChannelId from
+	// workspace metadata, falling back to the latest channel by created_at.
+	// Do NOT use ensureDefaultChannel — it upserts a placeholder row which
+	// creates a duplicate when the user has already saved their real channel data.
+	const workspace = await admin
+		.from("workspaces")
+		.select("id, metadata")
+		.eq("id", workspaceId)
+		.single();
+
+	if (workspace.error) {
+		throw new Error(`read workspace for channel: ${workspace.error.message}`);
+	}
+
+	const metadataRecord =
+		workspace.data?.metadata && typeof workspace.data.metadata === "object"
+			? (workspace.data.metadata as Record<string, unknown>)
+			: null;
+	const activeChannelId =
+		typeof metadataRecord?.activeChannelId === "string"
+			? metadataRecord.activeChannelId
+			: null;
+
+	let targetId: string;
+	if (activeChannelId) {
+		targetId = activeChannelId;
+	} else {
+		// Fall back to latest channel; create default only if none exists
+		const latest = await admin
+			.from("channels")
+			.select("id")
+			.eq("workspace_id", workspaceId)
+			.order("created_at", { ascending: false })
+			.limit(1)
+			.maybeSingle();
+
+		if (latest.error) {
+			throw new Error(`resolve channel: ${latest.error.message}`);
+		}
+
+		targetId = latest.data
+			? latest.data.id
+			: await ensureDefaultChannel(admin, workspaceId);
+	}
+
+	const result = await admin
+		.from("channels")
+		.select("phone_number_id, waba_id")
+		.eq("id", targetId)
+		.eq("workspace_id", workspaceId)
+		.single();
+
+	return expectData(result.data, result.error, "read channel identifiers");
+};
+
+
+export const upsertWorkspaceSecretsInSupabase = async (
+	admin: SupabaseClient<Database>,
+	input: {
+		readonly actorUserId?: string;
+		readonly workspaceId: string;
+		readonly secrets: ReadonlyArray<{
+			readonly kind: WorkspaceSecretKind;
+			readonly value: string;
+		}>;
+	},
+): Promise<SettingsOverview> => {
+	// Lazy import to avoid circular dependency
+	const { getSettingsOverviewFromSupabase } = await import("./workspaces");
+
+	const workspace = (
+		await admin
+			.from("workspaces")
+			.select("id, slug, name, locale, timezone, metadata")
+			.eq("id", input.workspaceId)
+			.single()
+	).data!;
+
+	for (const secret of input.secrets) {
+		await storeWorkspaceSecret({
+			workspaceId: workspace.id,
+			actorUserId: input.actorUserId,
+			kind: secret.kind,
+			secret: secret.value,
+		});
+	}
+
+	return getSettingsOverviewFromSupabase(admin, workspace.id);
+};
+
+
+export const validateWorkspaceSecretsInSupabase = async (
+	admin: SupabaseClient<Database>,
+	workspaceId: string,
+): Promise<SettingsOverview> => {
+	// Lazy import to avoid circular dependency
+	const { getSettingsOverviewFromSupabase } = await import("./workspaces");
+
+	const workspace = (
+		await admin
+			.from("workspaces")
+			.select("id, slug, name, locale, timezone, metadata")
+			.eq("id", workspaceId)
+			.single()
+	).data!;
+	const [channel, metaAccessToken] = await Promise.all([
+		readPrimaryChannelIdentifiers(admin, workspace.id),
+		readWorkspaceSecret({
+			workspaceId: workspace.id,
+			kind: "meta-access-token",
+			fallbackValue: keys().WHATSAPP_META_ACCESS_TOKEN,
+		}),
+	]);
+
+	if (metaAccessToken) {
+		try {
+			const apiVersion = resolveEffectiveProviderApiVersion();
+			const response = await fetch(
+				`https://graph.facebook.com/${apiVersion}/${channel.phone_number_id}?fields=verified_name,display_phone_number`,
+				{
+					headers: {
+						Authorization: `Bearer ${metaAccessToken}`,
+					},
+					cache: "no-store",
+				},
+			);
+
+			if (!response.ok) {
+				const body = (await response.json().catch(() => null)) as {
+					error?: {
+						code?: number;
+						message?: string;
+						type?: string;
+					};
+				} | null;
+				const errorCode =
+					typeof body?.error?.code === "number"
+						? `meta_graph_${body.error.code}`
+						: "meta_token_validation_failed";
+				const errorMessage = body?.error?.message ?? "Token validation failed";
+				const errorType = body?.error?.type;
+
+				await updateWorkspaceSecretValidation({
+					workspaceId: workspace.id,
+					kind: "meta-access-token",
+					validationStatus: "invalid",
+					lastErrorCode: errorCode,
+					errorMessage,
+					validationDetails: {
+						endpoint: response.url,
+						phone_number_id: channel.phone_number_id,
+						response_code: response.status,
+						error_type: errorType,
+					},
+				});
+			} else {
+				const responseBody = (await response.json().catch(() => null)) as {
+					verified_name?: string;
+					display_phone_number?: string;
+				} | null;
+				await updateWorkspaceSecretValidation({
+					workspaceId: workspace.id,
+					kind: "meta-access-token",
+					validationStatus: "valid",
+					errorMessage: undefined,
+					validationDetails: {
+						endpoint: response.url,
+						phone_number_id: channel.phone_number_id,
+						response_code: response.status,
+						verified_name: responseBody?.verified_name,
+						display_phone_number: responseBody?.display_phone_number,
+					},
+				});
+			}
+		} catch {
+			await updateWorkspaceSecretValidation({
+				workspaceId: workspace.id,
+				kind: "meta-access-token",
+				validationStatus: "invalid",
+				lastErrorCode: "meta_token_validation_failed",
+				errorMessage: "Network or parsing error during token validation",
+			});
+		}
+	}
+
+	for (const kind of [
+		"webhook-signing-secret",
+		"meta-verify-token",
+	] satisfies readonly WorkspaceSecretKind[]) {
+		const secret = await readWorkspaceSecret({
+			workspaceId: workspace.id,
+			kind,
+			fallbackValue:
+				kind === "webhook-signing-secret"
+					? process.env.WEBHOOK_SIGNATURE_SECRET
+					: process.env.META_WEBHOOK_VERIFY_TOKEN,
+		});
+
+		await updateWorkspaceSecretValidation({
+			workspaceId: workspace.id,
+			kind,
+			validationStatus: secret ? "unknown" : "invalid",
+			lastErrorCode: secret ? undefined : "secret_missing",
+		});
+	}
+
+	// BORD-158: Audit log for secrets validation
+	await writeAuditLogInSupabase(admin, {
+		workspaceId: workspace.id,
+		action: "secrets.validate",
+		resourceType: "workspace",
+		resourceId: workspace.id,
+		details: {
+			summary: "Workspace secrets validation completed",
+		},
+	});
+
+	return getSettingsOverviewFromSupabase(admin, workspace.id);
+};
+
+
+export const resolveWorkspaceSecretInSupabase = async (
+	admin: SupabaseClient<Database>,
+	input: {
+		readonly fallbackValue?: string;
+		readonly kind: WorkspaceSecretKind;
+		readonly workspaceId: string;
+	},
+): Promise<string | undefined> => {
+	const workspace = (
+		await admin
+			.from("workspaces")
+			.select("id, slug, name, locale, timezone, metadata")
+			.eq("id", input.workspaceId)
+			.single()
+	).data!;
+
+	return readWorkspaceSecret({
+		workspaceId: workspace.id,
+		kind: input.kind,
+		fallbackValue: input.fallbackValue,
+	});
+};

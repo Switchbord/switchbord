@@ -1,28 +1,66 @@
 // Auto-generated façade — BORD-202
 // This file re-exports from domain modules for backward compatibility.
 
+// ─── Workspaces ───
 export {
+	normalizeEmail,
+	formatWorkspaceNameFromSlug,
+	defaultCustomerDataSettings,
+	defaultBillingSettings,
+	defaultDeveloperIntegrations,
+	resolveDeveloperEndpoints,
+	resolveOnboardingStatus,
+	readSettingsMetadata,
+	mergeWorkspaceMetadata,
 	resolveCallerWorkspaceFromSupabase,
-	getWorkspaceAccessSettingsFromSupabase,
-	createWorkspaceInviteInSupabase,
-	revokeWorkspaceInviteInSupabase,
-	removeWorkspaceMemberFromSupabase,
-	updateWorkspaceMemberRoleInSupabase,
 	getUserWorkspacesFromSupabase,
 	createWorkspaceInSupabase,
 	resolveOperatorAccessInSupabase,
 	getWorkspaceContextFromSupabase,
 	getSettingsOverviewFromSupabase,
+	resolveWorkspaceContext,
 	updateWorkspaceProfileInSupabase,
-	updateChannelSettingsInSupabase,
 	updateCustomerDataSettingsInSupabase,
 	updateBillingSettingsInSupabase,
 	updateDeveloperIntegrationsInSupabase,
+} from "./adapters/workspaces";
+
+// ─── Channels (extracted from workspaces) ───
+export {
+	buildCredentialStatus,
+	resolvePlatformCredentialStatuses,
+	resolveWorkspaceCredentialStatuses,
+	workspaceSecretDescriptors,
+	readPrimaryChannel,
+	ensureDefaultChannel,
+	updateChannelSettingsInSupabase,
+	readPrimaryChannelIdentifiers,
 	upsertWorkspaceSecretsInSupabase,
 	validateWorkspaceSecretsInSupabase,
 	resolveWorkspaceSecretInSupabase,
-} from "./adapters/workspaces";
+} from "./adapters/channels";
 
+// ─── Members (extracted from workspaces) ───
+export {
+	_readWorkspaceMembership,
+	resolveUserEmailById,
+	upsertWorkspaceMembership,
+	listWorkspaceMembersInSupabase,
+	ensureWorkspaceRoleCanMutateMembers,
+	loadWorkspaceMemberRole,
+	ensureOwnerDemotionSafe,
+	_countWorkspaceMembersInSupabase,
+	mapWorkspaceInviteRow,
+	listWorkspaceInvitesInSupabase,
+	getWorkspaceAccessSettingsFromSupabase,
+	createWorkspaceInviteInSupabase,
+	revokeWorkspaceInviteInSupabase,
+	removeWorkspaceMemberFromSupabase,
+	updateWorkspaceMemberRoleInSupabase,
+	acceptMatchingInviteInSupabase,
+} from "./adapters/members";
+
+// ─── Contacts ───
 export {
 	listContactsFromSupabase,
 	listTagsFromSupabase,
@@ -49,6 +87,20 @@ export {
 	bulkExportContactsInSupabase,
 } from "./adapters/bulk-contacts";
 
+// ─── Conversations (extracted from messages) ───
+export {
+	mapMessageDirection,
+	mapConversationStatus,
+	resolveServiceWindowClosesAt,
+	mapMessageRow,
+	createConversationTag,
+	buildQuickActions,
+	listConversationsFromSupabase,
+	getConversationByIdFromSupabase,
+	getInboxSummaryFromSupabase,
+} from "./adapters/conversations";
+
+// ─── Templates ───
 export {
 	listTemplatesFromSupabase,
 	createTemplateInSupabase,
@@ -57,6 +109,7 @@ export {
 
 export type { TemplateSyncSummary } from "./adapters/templates";
 
+// ─── Campaigns ───
 export {
 	listCampaignsFromSupabase,
 	getCampaignByIdFromSupabase,
@@ -71,19 +124,30 @@ export {
 	listJourneysFromSupabase,
 } from "./adapters/journeys";
 
+// ─── Messages ───
 export {
-	listConversationsFromSupabase,
-	getConversationByIdFromSupabase,
-	getInboxSummaryFromSupabase,
+	insertAuditLog,
 	writeAuditLogInSupabase,
 	incrementUsageStatInSupabase,
 	queueOutboxJobInSupabase,
 	appendOutboundMessageInSupabase,
 	createDraftOutboundMessageInSupabase,
+	mapProviderMessageStatus,
+	resolveServiceWindowState,
+	ensureChannelForSignal,
+	findOrCreateConversation,
+	insertMessageEvent,
+	upsertInboundMessage,
+	applyProviderStatusUpdate,
+	failMessageDispatchInSupabase,
+	mergeMessagePayload,
+	loadMessageDispatchContext,
+	dispatchMessageViaMetaInSupabase,
 } from "./adapters/messages";
 
 export type { AuditLogWriteEntry } from "./adapters/messages";
 
+// ─── Insights ───
 export {
 	getRuntimeStatusFromSupabase,
 	listWebhookDeliveriesFromSupabase,
@@ -97,6 +161,7 @@ export {
 
 export type { UsageStats } from "./adapters/insights";
 
+// ─── Webhooks ───
 export {
 	recordWebhookDeliveryInSupabase,
 	recordWebhookEventInSupabase,
@@ -106,6 +171,7 @@ export {
 	replayWebhookEventInSupabase,
 } from "./adapters/webhook";
 
+// ─── Outbox ───
 export {
 	claimNextOutboxJobFromSupabase,
 	completeOutboxJobInSupabase,
@@ -114,6 +180,7 @@ export {
 	executeOutboxJobInSupabase,
 } from "./adapters/outbox";
 
+// ─── Settings / API Keys ───
 export {
 	createApiKeyInSupabase,
 	listApiKeysFromSupabase,
@@ -122,6 +189,7 @@ export {
 	validateApiKeyInSupabase,
 } from "./adapters/settings";
 
+// ─── Consent ───
 export {
 	recordConsentEventInSupabase,
 	getConsentStateInSupabase,
@@ -135,6 +203,7 @@ export type {
 	ConsentEventRecord,
 } from "./adapters/consent";
 
+// ─── Interactive Messages ───
 export {
 	sendQuickReply,
 	sendListMessage,

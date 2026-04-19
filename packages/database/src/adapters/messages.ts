@@ -1,449 +1,48 @@
 import { randomUUID } from "node:crypto";
 import type {
-	AccountAlert,
-	AccountAlertSeverity,
-	AccountAlertStatus,
 	AuditLogEntry,
-	BillingSettings,
-	Campaign,
-	ChannelSettingsSummary,
 	Contact,
 	Conversation,
-	CredentialSource,
-	CredentialStatus,
-	CredentialValidationStatus,
-	CustomerDataSettings,
-	DeveloperEndpoint,
-	IntegrationInstall,
-	Journey,
 	Message,
-	OnboardingStatus,
-	OperationsSnapshot,
-	Operator,
-	OperatorAccessState,
-	OutboxJob,
-	RuntimeStatus,
-	SettingsOverview,
-	Tag,
-	Template,
-	WebhookDelivery,
-	WorkspaceAccessSettings,
-	WorkspaceContext,
-	WorkspaceInviteStatus,
-	WorkspaceInviteSummary,
-	WorkspaceMemberRole,
-	WorkspaceSecretKind,
 } from "@repo/domain";
 import {
 	buildMetaSendPayload,
-	detectConsentKeyword,
-	extractMetaWebhookSignals,
-	fetchMetaTemplates,
-	type NormalizedWebhookAccountAlert,
-	parseMetaSendResponse,
 	providerConstraints,
-	resolveProviderApiVersion,
 	validateSendEligibility,
 	validateTemplateSend,
-	webhookEnvelopeSchema,
 } from "@repo/whatsapp";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
 	keys,
-	resolveSupabasePublicKey,
-	resolveSupabaseServerKey,
 } from "../../keys";
 import type {
 	Database,
 	Json,
-	RecordWebhookEventInput,
 	Row,
-	TablesInsert,
-	TablesUpdate,
 } from "../../types";
 import {
-	listWorkspaceSecretBindings,
 	readWorkspaceSecret,
-	storeWorkspaceSecret,
-	updateWorkspaceSecretValidation,
 } from "../vault-store";
 
-import { addHours, countRows, expectData, extractPayloadRecord, mapOutboxRow, mapSubscriberStatus, nowIso, resolveEffectiveProviderApiVersion, toJson } from "./shared";
+import { addHours, expectData, extractPayloadRecord, mapSubscriberStatus, nowIso, toJson, resolveEffectiveProviderApiVersion } from "./shared";
 import { ensureDefaultChannel, resolveWorkspaceContext } from "./workspaces";
-import { fetchContactsByIds, normalizePhoneNumber } from "./contacts";
+import { normalizePhoneNumber } from "./contacts";
 import { fetchTemplatesForWorkspace } from "./templates";
 
+// Re-export conversation functions from the new domain module for backward compatibility
+export {
+	mapMessageDirection,
+	mapConversationStatus,
+	resolveServiceWindowClosesAt,
+	mapMessageRow,
+	createConversationTag,
+	buildQuickActions,
+	listConversationsFromSupabase,
+	getConversationByIdFromSupabase,
+	getInboxSummaryFromSupabase,
+} from "./conversations";
+
 // ─── MESSAGES domain ───
-
-export const mapMessageDirection = (
-	direction: Row<"messages">["direction"],
-): Message["direction"] => (direction === "system" ? "internal" : direction);
-
-
-export const mapConversationStatus = (
-	row: Row<"conversations">,
-): Conversation["status"] => {
-	if (row.status === "resolved" || row.status === "archived") {
-		return "resolved";
-	}
-
-	if (row.service_window_state === "template_only") {
-		return "needs_template";
-	}
-
-	if (row.status === "waiting") {
-		return "pending";
-	}
-
-	return "open";
-};
-
-
-export const resolveServiceWindowClosesAt = (row: Row<"conversations">): string => {
-	if (row.service_window_closes_at) {
-		return row.service_window_closes_at;
-	}
-
-	return new Date(
-		Date.parse(row.last_message_at) + 24 * 60 * 60 * 1000,
-	).toISOString();
-};
-
-
-export const mapMessageRow = (row: Row<"messages">): Message => {
-	const payload = extractPayloadRecord(row.payload);
-	const sendMode =
-		row.send_mode === "freeform" ||
-		row.send_mode === "template" ||
-		row.send_mode === "interactive" ||
-		row.send_mode === "media"
-			? row.send_mode
-			: undefined;
-
-	return {
-		id: row.id,
-		direction: mapMessageDirection(row.direction),
-		deliveryStatus: row.status,
-		sendMode,
-		authorLabel: row.author_label,
-		body: row.body,
-		createdAt: row.created_at,
-		providerMessageId: row.provider_message_id ?? undefined,
-		templateName: row.template_name ?? undefined,
-		meta: {
-			errorCode: row.error_code ?? undefined,
-			interactiveReplyId:
-				typeof payload?.interactiveReplyId === "string"
-					? payload.interactiveReplyId
-					: undefined,
-			mediaType:
-				typeof payload?.mediaType === "string" ? payload.mediaType : undefined,
-		},
-	};
-};
-
-
-export const createConversationTag = (
-	conversationId: string,
-	label: string,
-	index: number,
-): Tag => ({
-	id: `${conversationId}:${index}:${label}`,
-	label,
-	tone: "neutral",
-});
-
-
-export const buildQuickActions = (
-	conversation: Row<"conversations">,
-	templates: readonly Template[],
-): Conversation["quickActions"] => {
-	if (conversation.service_window_state === "template_only") {
-		const template = templates[0];
-		return template
-			? [
-					{
-						id: `template:${template.id}`,
-						label: "Send template",
-						description: `Use ${template.name}`,
-						tone: "neutral",
-						templateId: template.id,
-					},
-				]
-			: [];
-	}
-
-	return [
-		{
-			id: "reply:freeform",
-			label: "Reply",
-			description: "Send a freeform reply",
-			tone: "neutral",
-		},
-	];
-};
-
-
-export const listConversationsFromSupabase = async (
-	admin: SupabaseClient<Database>,
-	limit = 50,
-	offset = 0,
-	workspaceId: string,
-): Promise<Conversation[]> => {
-	const safeLimit = Math.min(limit, 200);
-	const { workspaceId: resolvedWorkspaceId } = await resolveWorkspaceContext(
-		admin,
-		{
-			workspaceId,
-		},
-	);
-	const conversationResult = await admin
-		.from("conversations")
-		.select("*")
-		.eq("workspace_id", resolvedWorkspaceId)
-		.order("last_message_at", { ascending: false })
-		.range(offset, offset + safeLimit - 1);
-	const conversationRows = expectData(
-		conversationResult.data,
-		conversationResult.error,
-		"list conversations",
-	);
-
-	const contactsById = await fetchContactsByIds(
-		admin,
-		conversationRows.map((conversation) => conversation.contact_id),
-	);
-	const templates = await fetchTemplatesForWorkspace(
-		admin,
-		resolvedWorkspaceId,
-	);
-
-	const conversationIds = conversationRows.map(
-		(conversation) => conversation.id,
-	);
-	const messageResult =
-		conversationIds.length > 0
-			? await admin
-					.from("messages")
-					.select("*")
-					.in("conversation_id", conversationIds)
-					.order("created_at", { ascending: true })
-			: { data: [], error: null };
-	const messageRows = expectData(
-		messageResult.data,
-		messageResult.error,
-		"list messages for conversations",
-	);
-	const messagesByConversation = new Map<string, Message[]>();
-
-	for (const message of messageRows) {
-		messagesByConversation.set(message.conversation_id, [
-			...(messagesByConversation.get(message.conversation_id) ?? []),
-			mapMessageRow(message),
-		]);
-	}
-
-	// Fetch workspace member info for assignees
-	const assigneeUserIds = [
-		...new Set(
-			conversationRows
-				.map((c) => c.assignee_user_id)
-				.filter((id): id is string => typeof id === "string"),
-		),
-	];
-	const assigneeMap = new Map<string, { userId: string; role: string }>();
-	if (assigneeUserIds.length > 0) {
-		const memberResult = await admin
-			.from("workspace_members")
-			.select("user_id, role")
-			.eq("workspace_id", resolvedWorkspaceId)
-			.in("user_id", assigneeUserIds);
-		if (!memberResult.error && memberResult.data) {
-			for (const member of memberResult.data) {
-				assigneeMap.set(member.user_id, {
-					userId: member.user_id,
-					role: member.role,
-				});
-			}
-		}
-	}
-
-	return conversationRows.map((conversation) => {
-		const contact = contactsById.get(conversation.contact_id);
-		if (!contact) {
-			throw new Error(
-				`conversation ${conversation.id} references missing contact ${conversation.contact_id}`,
-			);
-		}
-
-		const tags = conversation.tags.map((label: string, index: number) =>
-			createConversationTag(conversation.id, label, index),
-		);
-
-		const assigneeMember = conversation.assignee_user_id
-			? assigneeMap.get(conversation.assignee_user_id)
-			: undefined;
-		const assignee = assigneeMember
-			? ({
-					id: assigneeMember.userId,
-					name: assigneeMember.userId,
-					email: assigneeMember.userId,
-					role: (assigneeMember.role as Operator["role"]) ?? "agent",
-				} satisfies Operator)
-			: undefined;
-
-		return {
-			id: conversation.id,
-			contact,
-			subject: conversation.subject,
-			assignmentStatus: conversation.assignee_user_id
-				? "assigned"
-				: "unassigned",
-			status: mapConversationStatus(conversation),
-			assignee,
-			queue: conversation.queue,
-			unreadCount: conversation.unread_count,
-			lastMessageAt: conversation.last_message_at,
-			serviceWindowClosesAt: resolveServiceWindowClosesAt(conversation),
-			serviceWindowState: conversation.service_window_state,
-			draftError: undefined,
-			tags,
-			notes: [],
-			quickActions: buildQuickActions(conversation, templates),
-			messages: messagesByConversation.get(conversation.id) ?? [],
-		};
-	});
-};
-
-
-export const getConversationByIdFromSupabase = async (
-	admin: SupabaseClient<Database>,
-	conversationId: string,
-	workspaceId: string,
-): Promise<Conversation | null> => {
-	// Direct single-row lookup - avoids the full-table scan that
-	// listConversationsFromSupabase performs, which fetches every conversation
-	// in the workspace just to find one by id.
-	const { workspaceId: resolvedWorkspaceId } = await resolveWorkspaceContext(
-		admin,
-		{
-			workspaceId,
-		},
-	);
-	const conversationResult = await admin
-		.from("conversations")
-		.select("*")
-		.eq("id", conversationId)
-		.eq("workspace_id", resolvedWorkspaceId)
-		.maybeSingle();
-
-	if (conversationResult.error) {
-		throw new Error(
-			`get conversation by id: ${conversationResult.error.message}`,
-		);
-	}
-
-	const conversation = conversationResult.data;
-	if (!conversation) {
-		return null;
-	}
-
-	const contactsById = await fetchContactsByIds(admin, [
-		conversation.contact_id,
-	]);
-	const templates = await fetchTemplatesForWorkspace(
-		admin,
-		conversation.workspace_id,
-	);
-
-	const messageResult = await admin
-		.from("messages")
-		.select("*")
-		.eq("conversation_id", conversationId)
-		.order("created_at", { ascending: true });
-	const messageRows = expectData(
-		messageResult.data,
-		messageResult.error,
-		"get messages for conversation",
-	);
-
-	const contact = contactsById.get(conversation.contact_id);
-	if (!contact) {
-		throw new Error(
-			`conversation ${conversationId} references missing contact ${conversation.contact_id}`,
-		);
-	}
-
-	const tags = conversation.tags.map((label: string, index: number) =>
-		createConversationTag(conversation.id, label, index),
-	);
-
-	return {
-		id: conversation.id,
-		contact,
-		subject: conversation.subject,
-		assignmentStatus: conversation.assignee_user_id ? "assigned" : "unassigned",
-		status: mapConversationStatus(conversation),
-		assignee: undefined,
-		queue: conversation.queue,
-		unreadCount: conversation.unread_count,
-		lastMessageAt: conversation.last_message_at,
-		serviceWindowClosesAt: resolveServiceWindowClosesAt(conversation),
-		serviceWindowState: conversation.service_window_state,
-		draftError: undefined,
-		tags,
-		notes: [],
-		quickActions: buildQuickActions(conversation, templates),
-		messages: messageRows.map(mapMessageRow),
-	};
-};
-
-
-export const getInboxSummaryFromSupabase = async (
-	admin: SupabaseClient<Database>,
-	workspaceId: string,
-): Promise<{
-	totalConversations: number;
-	openConversations: number;
-	pendingConversations: number;
-	templateOnlyConversations: number;
-	resolvedConversations: number;
-	unreadMessages: number;
-	contactCount: number;
-	templateCount: number;
-	activeCampaignCount: number;
-}> => {
-	const [conversations, contactCount, templateCount, activeCampaignCount] =
-		await Promise.all([
-			listConversationsFromSupabase(admin, 50, 0, workspaceId),
-			countRows(admin, "contacts", (query) => query),
-			countRows(admin, "templates", (query) => query),
-			countRows(admin, "campaigns", (query) => query.eq("status", "running")),
-		]);
-
-	return {
-		totalConversations: conversations.length,
-		openConversations: conversations.filter(({ status }) => status === "open")
-			.length,
-		pendingConversations: conversations.filter(
-			({ status }) => status === "pending",
-		).length,
-		templateOnlyConversations: conversations.filter(
-			({ serviceWindowState }) => serviceWindowState === "template_only",
-		).length,
-		resolvedConversations: conversations.filter(
-			({ status }) => status === "resolved",
-		).length,
-		unreadMessages: conversations.reduce(
-			(total, conversation) => total + conversation.unreadCount,
-			0,
-		),
-		contactCount,
-		templateCount,
-		activeCampaignCount,
-	};
-};
-
 
 export const insertAuditLog = async (
 	admin: SupabaseClient<Database>,
@@ -475,7 +74,6 @@ export const insertAuditLog = async (
 	}
 };
 
-
 export type AuditLogWriteEntry = {
 	workspaceId: string;
 	actorId?: string;
@@ -487,7 +85,6 @@ export type AuditLogWriteEntry = {
 	userAgent?: string;
 };
 
-
 export const writeAuditLogInSupabase = async (
 	admin: SupabaseClient<Database>,
 	entry: AuditLogWriteEntry,
@@ -498,8 +95,6 @@ export const writeAuditLogInSupabase = async (
 		actor_type: "operator",
 		action: entry.action,
 		entity_type: entry.resourceType,
-		entity_id: entry.resourceId ?? null,
-		resource_type: entry.resourceType,
 		resource_id: entry.resourceId ?? null,
 		details: (entry.details ?? {}) as Json,
 		metadata: {
@@ -514,7 +109,6 @@ export const writeAuditLogInSupabase = async (
 		console.error("writeAuditLog failed:", error.message);
 	}
 };
-
 
 export const incrementUsageStatInSupabase = async (
 	admin: SupabaseClient<Database>,
@@ -535,7 +129,6 @@ export const incrementUsageStatInSupabase = async (
 	}
 };
 
-
 export const queueOutboxJobInSupabase = async (
 	admin: SupabaseClient<Database>,
 	input: {
@@ -549,7 +142,7 @@ export const queueOutboxJobInSupabase = async (
 		readonly traceId?: string; // BORD-207: correlation ID
 	},
 	workspaceId: string,
-): Promise<OutboxJob> => {
+): Promise<import("@repo/domain").OutboxJob> => {
 	await resolveWorkspaceContext(admin, { workspaceId });
 	const result = await admin
 		.from("outbox_jobs")
@@ -569,6 +162,7 @@ export const queueOutboxJobInSupabase = async (
 		.select("*")
 		.single();
 
+	const { mapOutboxRow } = await import("./shared");
 	const row = expectData(result.data, result.error, "queue outbox job");
 	await insertAuditLog(admin, {
 		workspaceId,
@@ -582,7 +176,6 @@ export const queueOutboxJobInSupabase = async (
 
 	return mapOutboxRow(row);
 };
-
 
 export const appendOutboundMessageInSupabase = async (
 	admin: SupabaseClient<Database>,
@@ -737,6 +330,7 @@ export const appendOutboundMessageInSupabase = async (
 		.select("*")
 		.single();
 
+	const { mapMessageRow } = await import("./conversations");
 	const message = expectData(
 		insertResult.data,
 		insertResult.error,
@@ -801,7 +395,6 @@ export const appendOutboundMessageInSupabase = async (
 	return mapMessageRow(message);
 };
 
-
 export const createDraftOutboundMessageInSupabase = async (
 	admin: SupabaseClient<Database>,
 	conversationId: string,
@@ -860,6 +453,7 @@ export const createDraftOutboundMessageInSupabase = async (
 		.select("*")
 		.single();
 
+	const { mapMessageRow } = await import("./conversations");
 	const message = expectData(
 		insertResult.data,
 		insertResult.error,
@@ -890,7 +484,6 @@ export const createDraftOutboundMessageInSupabase = async (
 	return mapMessageRow(message);
 };
 
-
 export const mapProviderMessageStatus = (
 	status: string,
 ): Row<"messages">["status"] => {
@@ -912,7 +505,6 @@ export const mapProviderMessageStatus = (
 	}
 };
 
-
 export const resolveServiceWindowState = (
 	conversationExpiration?: string,
 ): Row<"conversations">["service_window_state"] => {
@@ -924,7 +516,6 @@ export const resolveServiceWindowState = (
 		? "open"
 		: "template_only";
 };
-
 
 export const ensureChannelForSignal = async (
 	admin: SupabaseClient<Database>,
@@ -951,7 +542,7 @@ export const ensureChannelForSignal = async (
 				phone_number_e164: normalizePhoneNumber(
 					input.displayPhoneNumber ??
 						env.DEFAULT_CHANNEL_PHONE_E164 ??
-						"+10000000000",
+						"+100****0000",
 				),
 				display_name:
 					input.displayPhoneNumber ?? env.DEFAULT_CHANNEL_DISPLAY_NAME,
@@ -964,7 +555,6 @@ export const ensureChannelForSignal = async (
 
 	return expectData(result.data, result.error, "ensure signal channel").id;
 };
-
 
 export const findOrCreateConversation = async (
 	admin: SupabaseClient<Database>,
@@ -1042,7 +632,6 @@ export const findOrCreateConversation = async (
 	);
 };
 
-
 export const insertMessageEvent = async (
 	admin: SupabaseClient<Database>,
 	input: {
@@ -1068,7 +657,6 @@ export const insertMessageEvent = async (
 		throw new Error(`insert message event: ${result.error.message}`);
 	}
 };
-
 
 export const upsertInboundMessage = async (
 	admin: SupabaseClient<Database>,
@@ -1152,7 +740,6 @@ export const upsertInboundMessage = async (
 
 	return persistedMessage;
 };
-
 
 export const applyProviderStatusUpdate = async (
 	admin: SupabaseClient<Database>,
@@ -1241,7 +828,6 @@ export const applyProviderStatusUpdate = async (
 	return true;
 };
 
-
 export const failMessageDispatchInSupabase = async (
 	admin: SupabaseClient<Database>,
 	job: Row<"outbox_jobs">,
@@ -1291,7 +877,6 @@ export const failMessageDispatchInSupabase = async (
 	});
 };
 
-
 export const mergeMessagePayload = (
 	currentPayload: Json,
 	patch: Record<string, Json | undefined>,
@@ -1302,7 +887,6 @@ export const mergeMessagePayload = (
 	> | null) ?? {}),
 	...patch,
 });
-
 
 export const loadMessageDispatchContext = async (
 	admin: SupabaseClient<Database>,
@@ -1396,11 +980,11 @@ export const loadMessageDispatchContext = async (
 	};
 };
 
-
 export const dispatchMessageViaMetaInSupabase = async (
 	admin: SupabaseClient<Database>,
 	job: Row<"outbox_jobs">,
 ) => {
+	const { parseMetaSendResponse } = await import("@repo/whatsapp");
 	const env = keys();
 	// Use job.workspace_id for multi-tenant isolation — never use env-var workspace (BORD-152)
 	if (!job.workspace_id) {
@@ -1661,4 +1245,3 @@ export const dispatchMessageViaMetaInSupabase = async (
 		providerStatus: acceptedStatus,
 	};
 };
-
