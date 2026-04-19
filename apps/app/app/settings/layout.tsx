@@ -3,12 +3,13 @@ import { getRuntimeStatus, getSettingsOverview } from "@repo/database";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { AppShell } from "@/components/app-shell";
+import { SettingsLayout } from "@/components/settings-layout";
 import { SettingsOverviewProvider } from "@/components/settings-context";
 import { resolveOperatorWorkspaceAccessForRequest } from "@/lib/operator-access";
 
 export const metadata: Metadata = { title: "Settings" };
 
-export default async function SettingsLayout({
+export default async function SettingsLayoutRoute({
 	children,
 }: {
 	children: React.ReactNode;
@@ -56,7 +57,7 @@ export default async function SettingsLayout({
 				overview={settingsOverview}
 				runtimeProviderApiVersion={runtimeStatus.providerApiVersion}
 			>
-				{children}
+				<SettingsLayout>{children}</SettingsLayout>
 			</SettingsOverviewProvider>
 		</AppShell>
 	);
