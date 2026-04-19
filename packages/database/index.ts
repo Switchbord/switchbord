@@ -1,7 +1,8 @@
 export * from "./src/impl";
 export { broadcastEvent, subscribeToWorkspace, workspaceChannelName, type BroadcastEventHandler, type BroadcastMessage } from "./src/broadcast";
-export { MESSAGE_RECEIVED, MESSAGE_STATUS_UPDATED, CONVERSATION_UPDATED, CONTACT_UPDATED, CAMPAIGN_UPDATED, TEMPLATE_UPDATED, type BroadcastEventType } from "./src/broadcast-events";
+export { MESSAGE_RECEIVED, MESSAGE_STATUS_UPDATED, CONVERSATION_UPDATED, CONTACT_UPDATED, CAMPAIGN_UPDATED, MESSAGE_CLASSIFIED, type BroadcastEventType } from "./src/broadcast-events";
 export * from "./src/messaging-events";
+export { classifyMessage, classifyAndTagMessage, MESSAGE_CATEGORY_INQUIRY, MESSAGE_CATEGORY_SUPPORT, MESSAGE_CATEGORY_COMPLAINT, MESSAGE_CATEGORY_OPT_OUT, MESSAGE_CATEGORY_GREETING, MESSAGE_CATEGORY_TRANSACTIONAL, MESSAGE_CATEGORY_OTHER, type MessageCategory } from "./src/classifier";
 export { executeDailyRollup } from "./src/rollup";
 export * from "./src/insights";
 export {
