@@ -11,6 +11,7 @@ const updateAgentSchema = z.object({
 	temperature: z.number().min(0).max(2).optional(),
 	max_tokens: z.number().int().min(1).max(128000).optional(),
 	is_active: z.boolean().optional(),
+	implementer_enabled: z.boolean().optional(),
 	enabled_tools: z.array(z.string()).optional(),
 	mcp_servers: z
 		.array(
@@ -51,7 +52,7 @@ const errorResponse = (error: unknown) => {
 };
 
 const SELECT_FIELDS =
-	"id, name, description, system_prompt, model, temperature, max_tokens, is_active, enabled_tools, mcp_servers, created_at, updated_at";
+	"id, name, description, system_prompt, model, temperature, max_tokens, is_active, implementer_enabled, enabled_tools, mcp_servers, created_at, updated_at";
 
 /**
  * PATCH /api/agents/[id]
@@ -83,6 +84,8 @@ export const PATCH = async (
 			updatePayload.max_tokens = payload.max_tokens;
 		if (payload.is_active !== undefined)
 			updatePayload.is_active = payload.is_active;
+		if (payload.implementer_enabled !== undefined)
+			updatePayload.implementer_enabled = payload.implementer_enabled;
 		if (payload.enabled_tools !== undefined)
 			updatePayload.enabled_tools = payload.enabled_tools;
 		if (payload.mcp_servers !== undefined)

@@ -6,6 +6,7 @@ export { resolveModel, resolveModelFromConfig, splitModelRef, MODEL_OPTIONS } fr
 export type { LLMProvider } from "./src/providers";
 export { buildSystemPrompt, buildCustomerResponseAgentPrompt } from "./src/prompts";
 export type { PageContext } from "./src/prompts";
+export { parseImplementerRequest } from "./src/implementer";
 export { ASSISTANT_TOOLS, buildAssistantTools } from "./src/tools";
 export type { ApprovalRequest, ActionSummaryFn } from "./src/tools";
 export type { ToolAccessRole, ToolPermission } from "./src/tools/permissions";

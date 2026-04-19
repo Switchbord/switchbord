@@ -11,6 +11,7 @@ const createAgentSchema = z.object({
 	temperature: z.number().min(0).max(2).optional(),
 	max_tokens: z.number().int().min(1).max(128000).optional(),
 	is_active: z.boolean().optional(),
+	implementer_enabled: z.boolean().optional(),
 	enabled_tools: z.array(z.string()).optional(),
 	mcp_servers: z
 		.array(
@@ -59,7 +60,7 @@ export const GET = async () => {
 		const { data, error } = await admin
 			.from("ai_agents")
 			.select(
-				"id, name, description, system_prompt, model, temperature, max_tokens, is_active, enabled_tools, mcp_servers, created_at, updated_at",
+				"id, name, description, system_prompt, model, temperature, max_tokens, is_active, implementer_enabled, enabled_tools, mcp_servers, created_at, updated_at",
 			)
 			.eq("workspace_id", workspaceId)
 			.order("created_at", { ascending: true });
@@ -95,6 +96,7 @@ export const POST = async (request: Request) => {
 			temperature: payload.temperature ?? 0.7,
 			max_tokens: payload.max_tokens ?? 4096,
 			is_active: payload.is_active ?? true,
+			implementer_enabled: payload.implementer_enabled ?? false,
 			enabled_tools: payload.enabled_tools ?? [],
 			mcp_servers: payload.mcp_servers ?? [],
 		};
@@ -103,7 +105,7 @@ export const POST = async (request: Request) => {
 			.from("ai_agents")
 			.insert(insertPayload as any)
 			.select(
-				"id, name, description, system_prompt, model, temperature, max_tokens, is_active, enabled_tools, mcp_servers, created_at, updated_at",
+				"id, name, description, system_prompt, model, temperature, max_tokens, is_active, implementer_enabled, enabled_tools, mcp_servers, created_at, updated_at",
 			)
 			.single();
 
