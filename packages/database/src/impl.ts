@@ -202,6 +202,45 @@ import { emitMessageSent, emitMessageStatusUpdated, emitInboundMessageReceived, 
 
 import type { ConsentEventRecord, ConsentStateValue } from "./supabase-adapter";
 
+// BORD-134: Conversation routing — manual assign, reassign, unassign
+import {
+	assignConversation as assignConversationRaw,
+	unassignConversation as unassignConversationRaw,
+	getWorkspaceOperators as getWorkspaceOperatorsRaw,
+	getOperatorWorkload as getOperatorWorkloadRaw,
+	type OperatorWithLoad,
+} from "./adapters/conversation-routing";
+
+export type { OperatorWithLoad };
+
+export const assignConversationToOperator = async (
+	workspaceId: string,
+	conversationId: string,
+	operatorId: string,
+): Promise<void> => {
+	return assignConversationRaw(createAdminClient(), { workspaceId, conversationId, operatorId });
+};
+
+export const unassignConversationFromOperator = async (
+	workspaceId: string,
+	conversationId: string,
+): Promise<void> => {
+	return unassignConversationRaw(createAdminClient(), { workspaceId, conversationId });
+};
+
+export const listWorkspaceOperators = async (
+	workspaceId: string,
+): Promise<OperatorWithLoad[]> => {
+	return getWorkspaceOperatorsRaw(createAdminClient(), workspaceId);
+};
+
+export const getOperatorCurrentWorkload = async (
+	workspaceId: string,
+	operatorId: string,
+): Promise<number> => {
+	return getOperatorWorkloadRaw(createAdminClient(), { workspaceId, operatorId });
+};
+
 export const createAdminClient = (): SupabaseClient<Database> => {
 	const env = keys();
 	return createClient<Database>(
