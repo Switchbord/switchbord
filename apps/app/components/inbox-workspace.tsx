@@ -198,11 +198,12 @@ export const InboxWorkspace = ({
 				},
 			);
 			if (!res.ok) throw new Error("Archive failed");
-			await refreshConversations([cid]);
+			// Optimistic: remove from local list; realtime will confirm
+			setLocalConversations((prev) => prev.filter((c) => c.id !== cid));
 		} catch (err) {
 			console.error("Archive conversation error:", err);
 		}
-	}, [refreshConversations]);
+	}, []);
 
 	const focusCompose = useCallback(() => {
 		composeRef.current?.focus();
@@ -226,11 +227,12 @@ export const InboxWorkspace = ({
 				},
 			);
 			if (!res.ok) throw new Error("Star toggle failed");
-			await refreshConversations([cid]);
+			// Optimistic: remove from local list; realtime will confirm
+			setLocalConversations((prev) => prev.filter((c) => c.id !== cid));
 		} catch (err) {
 			console.error("Star toggle error:", err);
 		}
-	}, [localConversations, refreshConversations]);
+	}, [localConversations]);
 
 	useInboxShortcuts({
 		onNavigateDown: navigateDown,
