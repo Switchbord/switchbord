@@ -10,7 +10,8 @@ export { parseImplementerRequest } from "./src/implementer";
 export { ASSISTANT_TOOLS, buildAssistantTools } from "./src/tools";
 export type { ApprovalRequest, ActionSummaryFn } from "./src/tools";
 export type { ToolAccessRole, ToolPermission } from "./src/tools/permissions";
-export { hasToolAccess, getMinRole, mapDbRoleToToolRole } from "./src/tools/permissions";
+export { hasToolAccess, getMinRole, mapDbRoleToToolRole, assertToolAccess, assertWorkspaceScope, resolveWorkspaceRole } from "./src/tools/permissions";
+export { ToolAccessDeniedError, WorkspaceScopeError } from "./src/tools/permissions";
 export type { AgentConfig, AgentToolDef, MCPServer, AgentUseCase } from "./src/agents/types";
 export { executeAgent, executeAgentJob } from "./src/agents/executor";
 export type {

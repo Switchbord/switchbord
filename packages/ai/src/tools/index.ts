@@ -27,6 +27,9 @@ import {
 	type ToolAccessRole,
 	mapDbRoleToToolRole,
 	denyIfNoAccess,
+	assertWorkspaceScope,
+	WorkspaceScopeError,
+	ToolAccessDeniedError,
 } from "./permissions";
 
 // ---------------------------------------------------------------------------
@@ -520,7 +523,213 @@ export const buildAssistantTools = async (
 	const permCtx = await resolvePermissionContext(workspaceId, actorUserId);
 
 	return {
-		...ASSISTANT_TOOLS,
+		// ----- Read-only tools (viewer+) with workspace scoping -----
+
+		searchConversations: tool({
+			description:
+				"Search conversations by contact name or phone number. Returns up to 10 results.",
+			inputSchema: z.object({
+				query: z.string().describe("Search query — contact name or phone"),
+				workspaceId: z.string().describe("Workspace ID for scoping"),
+			}),
+			execute: async ({ query, workspaceId: toolWorkspaceId }: { query: string; workspaceId: string }) => {
+				// BORD-236: RBAC guard
+				const denied = permCtx.assertAccess("searchConversations");
+				if (denied) return denied;
+
+				// BORD-236: Workspace-scoping — verify tool input matches session
+				assertWorkspaceScope(workspaceId, toolWorkspaceId);
+
+				const { listConversations } = await import("@repo/database");
+				const conversations = await listConversations(20, 0, workspaceId);
+				const q = query.toLowerCase();
+				const filtered = conversations.filter(
+					(c: any) =>
+						c.contact.name?.toLowerCase().includes(q) ||
+						c.contact.phoneNumber.includes(q),
+				);
+				return filtered.slice(0, 10).map((c: any) => ({
+					id: c.id,
+					contact: c.contact.name || c.contact.phoneNumber,
+					status: c.status,
+					lastMessageAt: c.lastMessageAt,
+				}));
+			},
+		}),
+
+		getContactDetails: tool({
+			description: "List contacts with an optional search filter.",
+			inputSchema: z.object({
+				query: z.string().default("").describe("Optional name or phone filter"),
+				workspaceId: z.string().describe("Workspace ID for scoping"),
+			}),
+			execute: async ({ query, workspaceId: toolWorkspaceId }: { query: string; workspaceId: string }) => {
+				// BORD-236: RBAC guard
+				const denied = permCtx.assertAccess("getContactDetails");
+				if (denied) return denied;
+
+				// BORD-236: Workspace-scoping
+				assertWorkspaceScope(workspaceId, toolWorkspaceId);
+
+				const { listContacts } = await import("@repo/database");
+				const contacts = await listContacts(20, 0, workspaceId);
+				if (query) {
+					const q = query.toLowerCase();
+					return contacts
+						.filter(
+							(c: any) =>
+								c.name.toLowerCase().includes(q) ||
+								c.phoneNumber.includes(q),
+						)
+						.slice(0, 5)
+						.map((c: any) => ({
+							id: c.id,
+							name: c.name,
+							phone: c.phoneNumber,
+							locale: c.locale,
+						}));
+				}
+				return contacts.slice(0, 5).map((c: any) => ({
+					id: c.id,
+					name: c.name,
+					phone: c.phoneNumber,
+				}));
+			},
+		}),
+
+		getUsageStats: tool({
+			description: "Get workspace usage statistics — message volume and outbox jobs.",
+			inputSchema: z.object({
+				workspaceId: z.string().describe("Workspace ID for scoping"),
+			}),
+			execute: async ({ workspaceId: toolWorkspaceId }: { workspaceId: string }) => {
+				// BORD-236: RBAC guard
+				const denied = permCtx.assertAccess("getUsageStats");
+				if (denied) return denied;
+
+				// BORD-236: Workspace-scoping
+				assertWorkspaceScope(workspaceId, toolWorkspaceId);
+
+				const { getUsageStats } = await import("@repo/database");
+				return await getUsageStats(workspaceId);
+			},
+		}),
+
+		openSetupGuide: tool({
+			description:
+				"Show the setup checklist and next steps for getting started with Switchbord.",
+			inputSchema: z.object({}),
+			execute: async () => {
+				// BORD-236: RBAC guard (viewer minimum)
+				const denied = permCtx.assertAccess("openSetupGuide");
+				if (denied) return denied;
+
+				return {
+					complete: false,
+					nextStep:
+						"Open the setup page (/setup) to connect your WhatsApp channel and finish onboarding.",
+					checklist: [],
+					message:
+						"Setup state lookup temporarily disabled — refer to the /setup page.",
+				};
+			},
+		}),
+
+		explainFeature: tool({
+			description:
+				"Explain how a Switchbord feature works. Give the feature name as input.",
+			inputSchema: z.object({
+				feature: z
+					.string()
+					.describe(
+						"Feature name — e.g. inbox, templates, campaigns, journeys, API keys, webhooks",
+					),
+			}),
+			execute: async ({ feature }: { feature: string }) => {
+				// BORD-236: RBAC guard (viewer minimum)
+				const denied = permCtx.assertAccess("explainFeature");
+				if (denied) return denied;
+
+				const key = feature.toLowerCase().replace(/\s+/g, "-");
+				const entry = FEATURE_EXPLANATIONS[key];
+				if (entry) {
+					return entry;
+				}
+				return {
+					message:
+						"I don't have a guide for that feature yet. Check the docs at https://docs.switchbord.ai",
+					link: "https://docs.switchbord.ai",
+				};
+			},
+		}),
+
+		// ----- Mutation tools (operator+) -----
+
+		draftMessage: tool({
+			description: "Draft a reply for a conversation. Returns a draft for operator review.",
+			inputSchema: z.object({
+				tone: z.string().default("friendly").describe("Tone for the reply"),
+				intent: z.string().describe("What the reply should accomplish"),
+			}),
+			/** BORD-235: Requires explicit user approval before the draft is generated. */
+			needsApproval: true,
+			execute: async ({ tone, intent }: { tone: string; intent: string }) => {
+				// BORD-236: RBAC guard
+				const denied = permCtx.assertAccess("draftMessage");
+				if (denied) return denied;
+
+				return {
+					draft: `[DRAFT]\nTone: ${tone}\nIntent: ${intent}\n\n---\nHi! Thanks for reaching out. How can I help you today?`,
+					instruction: "Edit this draft and send from the inbox.",
+				};
+			},
+		}),
+
+		generateTemplate: tool({
+			description:
+				"Draft a WhatsApp message template from a topic and call-to-action.",
+			inputSchema: z.object({
+				topic: z.string(),
+				cta: z.string().default("none"),
+				tone: z.string().default("friendly professional"),
+			}),
+			/** BORD-235: Requires explicit user approval before the template is generated. */
+			needsApproval: true,
+			execute: async ({
+				topic,
+				cta,
+				tone,
+			}: {
+				topic: string;
+				cta: string;
+				tone: string;
+			}) => {
+				// BORD-236: RBAC guard
+				const denied = permCtx.assertAccess("generateTemplate");
+				if (denied) return denied;
+
+				const greeting = tone.includes("formal") ? "Dear customer" : "Hi there";
+				const body = `${greeting},\n\nWe wanted to share an update about ${topic}. We hope this information is helpful and timely.\n\nIf you have any questions, don't hesitate to reach out — we're here to help!`;
+
+				const result: {
+					body: string;
+					header?: string;
+					footer?: string;
+					button?: { type: string; text: string };
+				} = {
+					body,
+					footer: "Powered by Switchbord",
+				};
+
+				if (cta && cta !== "none") {
+					result.button = { type: "quick_reply", text: cta };
+				}
+
+				return result;
+			},
+		}),
+
+		// ----- Mutation tools with workspace scoping -----
 
 		updateContact: tool({
 			description:
@@ -1158,6 +1367,9 @@ export const buildAssistantTools = async (
 				const denied = permCtx.assertAccess("sendMediaMessage");
 				if (denied) return denied;
 
+				// BORD-236: Workspace-scoping — verify tool input matches session
+				assertWorkspaceScope(workspaceId, toolWorkspaceId);
+
 				try {
 					const { sendMediaMessage: sendMedia } = await import(
 						"@repo/database"
@@ -1262,6 +1474,9 @@ export const buildAssistantTools = async (
 				// BORD-236: RBAC guard
 				const denied = permCtx.assertAccess("sendInteractiveMessage");
 				if (denied) return denied;
+
+				// BORD-236: Workspace-scoping — verify tool input matches session
+				assertWorkspaceScope(workspaceId, toolWorkspaceId);
 
 				try {
 					if (type === "quick_reply") {
@@ -1370,6 +1585,9 @@ export const buildAssistantTools = async (
 				// BORD-236: RBAC guard
 				const denied = permCtx.assertAccess("planAndExecute");
 				if (denied) return denied;
+
+				// BORD-236: Workspace-scoping — verify tool input matches session
+				assertWorkspaceScope(workspaceId, toolWorkspaceId);
 
 				const plan = parseImplementerRequest(request);
 
