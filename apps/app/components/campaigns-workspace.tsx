@@ -311,6 +311,12 @@ export const CampaignsWorkspace = ({
 					</CardContent>
 				</Card>
 			</div>
+				</TabsContent>
+				<TabsContent value="performance">
+					<CampaignPerformanceTab data={campaignPerformance} />
+				</TabsContent>
+			</Tabs>
+			</div>
 
 			<Card className="border-border/70">
 				<CardHeader className="gap-4">
