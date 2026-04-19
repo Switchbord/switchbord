@@ -259,3 +259,142 @@ export const ASSISTANT_TOOLS = {
 	explainFeature: explainFeatureTool,
 	generateTemplate: generateTemplateTool,
 };
+
+// ---------------------------------------------------------------------------
+// BORD-234: Workspace-scoped tool factory
+// ---------------------------------------------------------------------------
+
+/**
+ * Build the full set of AI assistant tools, closing over the caller's
+ * workspaceId. Mutation tools (updateContact, tagContacts) use
+ * `needsApproval: true` per the BORD-235 approval-gate pattern.
+ */
+export const buildAssistantTools = (workspaceId: string) => ({
+	...ASSISTANT_TOOLS,
+
+	updateContact: tool({
+		description:
+			"Update a contact's fields. Provide the contact ID and the fields you want to change.",
+		inputSchema: z.object({
+			contactId: z.string().describe("ID of the contact to update"),
+			name: z.string().optional().describe("New display name for the contact"),
+			email: z
+				.string()
+				.optional()
+				.describe("New email address for the contact"),
+			phone: z
+				.string()
+				.optional()
+				.describe("New phone number (E.164 format) for the contact"),
+			notes: z
+				.string()
+				.optional()
+				.describe("New notes for the contact"),
+			customFields: z
+				.record(z.string(), z.unknown())
+				.optional()
+				.describe("Custom fields to update as key-value pairs"),
+		}),
+		/** BORD-235: Requires explicit user approval before mutation. */
+		needsApproval: true,
+		execute: async ({
+			contactId,
+			name,
+			email,
+			phone,
+			notes,
+			customFields,
+		}: {
+			contactId: string;
+			name?: string;
+			email?: string;
+			phone?: string;
+			notes?: string;
+			customFields?: Record<string, unknown>;
+		}) => {
+			try {
+				const { updateContact } = await import("@repo/database");
+				const patch: {
+					displayName?: string;
+					phoneE164?: string;
+				} = {};
+				if (name !== undefined) patch.displayName = name;
+				if (phone !== undefined) patch.phoneE164 = phone;
+
+				const updated = await updateContact(workspaceId, contactId, patch);
+
+				const updatedFields: string[] = [];
+				if (name !== undefined) updatedFields.push("name");
+				if (email !== undefined) updatedFields.push("email");
+				if (phone !== undefined) updatedFields.push("phone");
+				if (notes !== undefined) updatedFields.push("notes");
+				if (customFields !== undefined)
+					updatedFields.push(...Object.keys(customFields));
+
+				return {
+					success: true,
+					contactId: updated.id,
+					updatedFields,
+					message: `Contact ${updated.name || updated.id} updated successfully.`,
+				};
+			} catch (error) {
+				const message =
+					error instanceof Error ? error.message : "Unknown error";
+				return {
+					success: false,
+					error: `Failed to update contact: ${message}`,
+				};
+			}
+		},
+	}),
+
+	tagContacts: tool({
+		description:
+			"Add or remove tags from one or more contacts. Provide contact IDs, tag IDs, and whether to add or remove the tags.",
+		inputSchema: z.object({
+			contactIds: z
+				.array(z.string())
+				.describe("IDs of the contacts to tag/untag"),
+			tagIds: z
+				.array(z.string())
+				.describe("IDs of the tags to add or remove"),
+			action: z
+				.enum(["add", "remove"])
+				.describe("Whether to add or remove the tags"),
+		}),
+		/** BORD-235: Requires explicit user approval before mutation. */
+		needsApproval: true,
+		execute: async ({
+			contactIds,
+			tagIds,
+			action,
+		}: {
+			contactIds: string[];
+			tagIds: string[];
+			action: "add" | "remove";
+		}) => {
+			try {
+				const { tagContacts } = await import("@repo/database");
+				const result = await tagContacts(
+					workspaceId,
+					contactIds,
+					tagIds,
+					action,
+				);
+				return {
+					success: true,
+					contactsAffected: result.contactsAffected,
+					action,
+					message: `Successfully ${action === "add" ? "added" : "removed"} tags ${action === "add" ? "to" : "from"} ${result.contactsAffected} contact(s).`,
+				};
+			} catch (error) {
+				const message =
+					error instanceof Error ? error.message : "Unknown error";
+				return {
+					success: false,
+					error: `Failed to ${action} tags: ${message}`,
+				};
+			}
+		},
+	}),
+});

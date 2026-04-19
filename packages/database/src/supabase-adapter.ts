@@ -7671,3 +7671,79 @@ export const deleteContactInSupabase = async (
 		throw new Error(`delete contact: ${error.message}`);
 	}
 };
+
+/**
+ * Add or remove tag associations for contacts via the contact_tag_links table.
+ * BORD-234: Used by the AI assistant tagContacts tool.
+ */
+export const tagContactsInSupabase = async (
+	admin: SupabaseClient<Database>,
+	workspaceId: string,
+	contactIds: readonly string[],
+	tagIds: readonly string[],
+	action: "add" | "remove",
+): Promise<{ contactsAffected: number }> => {
+	if (contactIds.length === 0 || tagIds.length === 0) {
+		return { contactsAffected: 0 };
+	}
+
+	// Verify all contacts belong to the workspace
+	const contactsResult = await admin
+		.from("contacts")
+		.select("id")
+		.eq("workspace_id", workspaceId)
+		.in("id", [...contactIds]);
+	const validContactIds = new Set(
+		(expectData(contactsResult.data, contactsResult.error, "tagContacts: verify contacts") ?? []).map(
+			(c) => c.id,
+		),
+	);
+
+	// Verify all tags belong to the workspace
+	const tagsResult = await admin
+		.from("tags")
+		.select("id")
+		.eq("workspace_id", workspaceId)
+		.in("id", [...tagIds]);
+	const validTagIds = new Set(
+		(expectData(tagsResult.data, tagsResult.error, "tagContacts: verify tags") ?? []).map(
+			(t) => t.id,
+		),
+	);
+
+	const filteredContactIds = contactIds.filter((id) => validContactIds.has(id));
+	const filteredTagIds = tagIds.filter((id) => validTagIds.has(id));
+
+	if (filteredContactIds.length === 0 || filteredTagIds.length === 0) {
+		return { contactsAffected: 0 };
+	}
+
+	if (action === "add") {
+		// Build rows to insert, skipping duplicates
+		const rows = filteredContactIds.flatMap((contactId) =>
+			filteredTagIds.map((tagId) => ({
+				contact_id: contactId,
+				tag_id: tagId,
+			})),
+		);
+		// Use upsert to handle potential duplicates gracefully
+		const { error } = await admin
+			.from("contact_tag_links")
+			.upsert(rows, { onConflict: "contact_id,tag_id" });
+		if (error) {
+			throw new Error(`tagContacts add: ${error.message}`);
+		}
+	} else {
+		// Remove: delete matching rows
+		const { error } = await admin
+			.from("contact_tag_links")
+			.delete()
+			.in("contact_id", filteredContactIds)
+			.in("tag_id", filteredTagIds);
+		if (error) {
+			throw new Error(`tagContacts remove: ${error.message}`);
+		}
+	}
+
+	return { contactsAffected: filteredContactIds.length };
+};
