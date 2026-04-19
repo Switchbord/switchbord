@@ -38,6 +38,7 @@ import {
 	createCampaignInSupabase,
 	createContactInSupabase,
 	createDraftOutboundMessageInSupabase,
+	createTemplateInSupabase,
 	createWorkspaceInSupabase,
 	createWorkspaceInviteInSupabase,
 	deleteApiKeyFromSupabase,
@@ -277,6 +278,19 @@ export const syncTemplatesFromMeta = async (
 	);
 	return { synced: result.total, errors: [] };
 };
+
+/** BORD-230: Create a draft WhatsApp template in the database. */
+export const createTemplate = async (input: {
+	readonly workspaceId: string;
+	readonly name: string;
+	readonly category: "MARKETING" | "UTILITY" | "AUTHENTICATION";
+	readonly bodyText: string;
+	readonly headerText?: string;
+	readonly footerText?: string;
+	readonly ctaType?: "none" | "quick_reply" | "url_button" | "phone_button";
+	readonly ctaText?: string;
+}): Promise<Template> =>
+	createTemplateInSupabase(createAdminClient(), input);
 
 export const listJourneys = async (workspaceId: string): Promise<Journey[]> =>
 	listJourneysFromSupabase(createAdminClient(), workspaceId);

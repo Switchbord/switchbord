@@ -2827,6 +2827,121 @@ export const listTemplatesFromSupabase = async (
 };
 
 // ---------------------------------------------------------------------------
+// createTemplateInSupabase – insert a draft template (BORD-230)
+// ---------------------------------------------------------------------------
+
+export const createTemplateInSupabase = async (
+	admin: SupabaseClient<Database>,
+	input: {
+		readonly workspaceId: string;
+		readonly name: string;
+		readonly category: "MARKETING" | "UTILITY" | "AUTHENTICATION";
+		readonly bodyText: string;
+		readonly headerText?: string;
+		readonly footerText?: string;
+		readonly ctaType?: "none" | "quick_reply" | "url_button" | "phone_button";
+		readonly ctaText?: string;
+	},
+): Promise<Template> => {
+	const { workspaceId: resolvedWorkspaceId, channelId } =
+		await resolveWorkspaceContext(admin, {
+			workspaceId: input.workspaceId,
+		});
+
+	// Build WhatsApp-compatible components array
+	const components: { type: string; format?: string; text?: string; buttons?: { type: string; text: string }[] }[] = [];
+
+	if (input.headerText) {
+		components.push({
+			type: "HEADER",
+			format: "TEXT",
+			text: input.headerText,
+		});
+	}
+
+	components.push({
+		type: "BODY",
+		text: input.bodyText,
+	});
+
+	if (input.footerText) {
+		components.push({
+			type: "FOOTER",
+			text: input.footerText,
+		});
+	}
+
+	if (input.ctaType && input.ctaType !== "none" && input.ctaText) {
+		const buttonType =
+			input.ctaType === "quick_reply"
+				? "QUICK_REPLY"
+				: input.ctaType === "url_button"
+					? "URL"
+					: "PHONE_NUMBER";
+		components.push({
+			type: "BUTTONS",
+			buttons: [
+				{
+					type: buttonType,
+					text: input.ctaText,
+				},
+			],
+		});
+	}
+
+	// Extract variables from template text
+	const variables = extractVariablesFromComponents(components);
+
+	// Build preview by replacing {{N}} with placeholder names
+	const preview = input.bodyText.replace(/\{\{(\d+)\}\}/g, (_, n) => {
+		const idx = Number(n) - 1;
+		return variables[idx] ?? `var${n}`;
+	});
+
+	const categoryLower = input.category.toLowerCase() as
+		| "marketing"
+		| "utility"
+		| "authentication";
+
+	const now = new Date().toISOString();
+
+	const insertResult = await admin.from("templates").insert({
+		workspace_id: resolvedWorkspaceId,
+		channel_id: channelId,
+		name: input.name,
+		locale: "en_US",
+		category: categoryLower,
+		status: "draft",
+		preview,
+		variables,
+		components,
+		last_synced_at: now,
+		created_at: now,
+		updated_at: now,
+	}).select("id, name, category, status, preview, variables, last_synced_at, locale")
+		.single();
+
+	if (insertResult.error) {
+		throw new Error(
+			`create template "${input.name}": ${insertResult.error.message}`,
+		);
+	}
+
+	const row = insertResult.data;
+
+	return {
+		id: row.id,
+		name: row.name,
+		category: row.category,
+		locale: row.locale,
+		status: mapTemplateStatus(row.status),
+		variables: row.variables,
+		preview: row.preview,
+		lastSyncedAt: row.last_synced_at,
+	};
+};
+
+// ---------------------------------------------------------------------------
 // syncTemplatesFromMetaInSupabase – full Meta→local template mirror
 // ---------------------------------------------------------------------------
 
