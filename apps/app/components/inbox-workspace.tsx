@@ -48,6 +48,7 @@ import {
 	SendIcon,
 	ShieldCheckIcon,
 	SparklesIcon,
+	StickyNoteIcon,
 	XIcon,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -55,6 +56,7 @@ import { useInboxStore } from "@/stores";
 import { useInboxShortcuts } from "@/lib/inbox-keyboard-shortcuts";
 import type { SavedViewFilters } from "@/lib/saved-views";
 import { useIsMobile } from "@/lib/use-media-query";
+import { ConversationNotes } from "./conversation-notes";
 import { InboxMobileLayout } from "./inbox-mobile-layout";
 import { InboxSidebar } from "./inbox-sidebar";
 import { ShortcutHelp } from "./shortcut-help";
@@ -155,6 +157,7 @@ export const InboxWorkspace = ({
 	const [draftActionError, setDraftActionError] = useState<string | null>(null);
 	const [shortcutsHelpOpen, setShortcutsHelpOpen] = useState(false);
 	const [savedViewFilters, setSavedViewFilters] = useState<SavedViewFilters>({});
+	const [detailTab, setDetailTab] = useState<"contact" | "notes">("contact");
 	const isMountedRef = useRef(true);
 	const refreshDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 	const pendingConversationRefreshIdsRef = useRef<Set<string>>(new Set());
@@ -1188,90 +1191,113 @@ export const InboxWorkspace = ({
 								</div>
 							</div>
 
-							{/* Contact drawer */}
-							<div className="flex w-[320px] flex-col bg-background">
-								<div className="flex-none p-4">
-									<div className="font-semibold tracking-tight">
-										Contact Drawer
-									</div>
-								</div>
-								<Separator />
-								<div className="flex-1 overflow-hidden">
-									<ScrollArea className="h-full">
-										<div className="space-y-6 p-4">
-											<section className="space-y-2">
-												<div className="text-sm font-medium">Profile</div>
-												<div className="text-sm text-muted-foreground">
-													{selectedConversation.contact.name}
-												</div>
-												<div className="text-sm text-muted-foreground">
-													{selectedConversation.contact.phoneNumber}
-												</div>
-												<div className="text-sm text-muted-foreground">
-													{selectedConversation.contact.email ?? "No email"}
-												</div>
-												<div className="text-sm text-muted-foreground">
-													Subscriber status:{" "}
-													{selectedConversation.contact.subscriberStatus}
-												</div>
-											</section>
-											<Separator />
-											<section className="grid grid-cols-2 gap-3">
-							<div className="rounded-lg border border-border/70 p-3">
-									<div className="text-xs text-muted-foreground">
-										Orders
-									</div>
-									<div className="text-xl font-semibold">
-										{selectedConversation.contact.totalOrders}
-									</div>
-								</div>
-								<div className="rounded-lg border border-border/70 p-3">
-									<div className="text-xs text-muted-foreground">
-										LTV
-													</div>
-													<div className="text-xl font-semibold">
-														{formatCurrency(
-															selectedConversation.contact.lifetimeValue,
-														)}
-													</div>
-												</div>
-											</section>
-											<Separator />
-											<section className="space-y-2">
-												<div className="flex items-center gap-2 text-sm font-medium">
-													<ContactRoundIcon className="size-4" />
-													Tags
-												</div>
-												<div className="flex flex-wrap gap-2">
-													{selectedConversation.tags.map((tag) => (
-														<span
-															className="rounded-full border border-border/70 px-2 py-1 text-xs text-muted-foreground"
-															key={tag.id}
-														>
-															{tag.label}
-														</span>
-													))}
-												</div>
-											</section>
-											<Separator />
-											<section className="space-y-3">
-												<div className="text-sm font-medium">Notes</div>
-												{selectedConversation.notes.map((note) => (
-													<div className="rounded-xl border border-border/70 p-3" key={note.id}>
-														<div className="text-xs text-muted-foreground">
-															{note.authorName} ·{" "}
-															{new Date(note.createdAt).toLocaleString()}
-														</div>
-														<div className="mt-2 text-sm leading-6">
-															{note.body}
-														</div>
-													</div>
-												))}
-											</section>
-										</div>
-									</ScrollArea>
+						{/* Contact drawer / Notes tab */}
+						<div className="flex w-[320px] flex-col bg-background">
+							<div className="flex-none p-4">
+								<div className="flex items-center gap-1">
+									<Button
+										variant={detailTab === "contact" ? "secondary" : "ghost"}
+										size="sm"
+										className="gap-1.5"
+										onClick={() => setDetailTab("contact")}
+									>
+										<ContactRoundIcon className="size-3.5" />
+										Contact
+									</Button>
+									<Button
+										variant={detailTab === "notes" ? "secondary" : "ghost"}
+										size="sm"
+										className="gap-1.5"
+										onClick={() => setDetailTab("notes")}
+									>
+										<StickyNoteIcon className="size-3.5" />
+										Notes
+									</Button>
 								</div>
 							</div>
+							<Separator />
+							{detailTab === "notes" ? (
+								<ConversationNotes
+									conversationId={selectedConversation.id}
+								/>
+							) : (
+							<div className="flex-1 overflow-hidden">
+								<ScrollArea className="h-full">
+									<div className="space-y-6 p-4">
+										<section className="space-y-2">
+											<div className="text-sm font-medium">Profile</div>
+											<div className="text-sm text-muted-foreground">
+												{selectedConversation.contact.name}
+											</div>
+											<div className="text-sm text-muted-foreground">
+												{selectedConversation.contact.phoneNumber}
+											</div>
+											<div className="text-sm text-muted-foreground">
+												{selectedConversation.contact.email ?? "No email"}
+											</div>
+											<div className="text-sm text-muted-foreground">
+												Subscriber status:{" "}
+												{selectedConversation.contact.subscriberStatus}
+											</div>
+										</section>
+										<Separator />
+										<section className="grid grid-cols-2 gap-3">
+								<div className="rounded-lg border border-border/70 p-3">
+										<div className="text-xs text-muted-foreground">
+											Orders
+										</div>
+										<div className="text-xl font-semibold">
+											{selectedConversation.contact.totalOrders}
+										</div>
+									</div>
+									<div className="rounded-lg border border-border/70 p-3">
+												<div className="text-xs text-muted-foreground">
+													LTV
+												</div>
+												<div className="text-xl font-semibold">
+													{formatCurrency(
+														selectedConversation.contact.lifetimeValue,
+													)}
+												</div>
+											</div>
+										</section>
+										<Separator />
+										<section className="space-y-2">
+											<div className="flex items-center gap-2 text-sm font-medium">
+												<ContactRoundIcon className="size-4" />
+												Tags
+											</div>
+											<div className="flex flex-wrap gap-2">
+												{selectedConversation.tags.map((tag) => (
+													<span
+														className="rounded-full border border-border/70 px-2 py-1 text-xs text-muted-foreground"
+														key={tag.id}
+													>
+														{tag.label}
+													</span>
+												))}
+											</div>
+										</section>
+										<Separator />
+										<section className="space-y-3">
+											<div className="text-sm font-medium">Notes</div>
+											{selectedConversation.notes.map((note) => (
+												<div className="rounded-xl border border-border/70 p-3" key={note.id}>
+													<div className="text-xs text-muted-foreground">
+														{note.authorName} ·{" "}
+														{new Date(note.createdAt).toLocaleString()}
+													</div>
+													<div className="mt-2 text-sm leading-6">
+														{note.body}
+													</div>
+												</div>
+											))}
+										</section>
+									</div>
+								</ScrollArea>
+							</div>
+							)}
+						</div>
 						</div>
 					) : (
 						<EmptyState
