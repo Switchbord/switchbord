@@ -125,3 +125,8 @@ export type {
 	ConsentStateValue,
 	ConsentEventRecord,
 } from "./adapters/consent";
+
+export {
+	sendQuickReply,
+	sendListMessage,
+} from "./adapters/interactive-messages";

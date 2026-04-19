@@ -942,5 +942,153 @@ export const buildAssistantTools = async (
 				}
 			},
 		}),
+
+		/** BORD-87: Send an interactive WhatsApp message with quick reply buttons or a list. */
+		sendInteractiveMessage: tool({
+			description:
+				"Send an interactive WhatsApp message — either quick reply buttons (max 3) or a list with selectable options. The message is sent immediately via the Meta Cloud API.",
+			inputSchema: z.object({
+				workspaceId: z.string().describe("Workspace ID for scoping"),
+				phoneNumber: z
+					.string()
+					.describe("Recipient phone number in E.164 format (e.g. +1234567890)"),
+				body: z.string().describe("Body text of the interactive message"),
+				type: z
+					.enum(["quick_reply", "list"])
+					.describe("Type of interactive message: quick_reply for buttons, list for a selectable list"),
+				buttons: z
+					.array(
+						z.object({
+							id: z.string().describe("Unique button identifier"),
+							title: z.string().describe("Button label (max 20 characters)"),
+						}),
+					)
+					.optional()
+					.describe("Quick reply buttons (1–3). Required when type is quick_reply."),
+				buttonText: z
+					.string()
+					.optional()
+					.describe("Label for the list trigger button. Required when type is list."),
+				sections: z
+					.array(
+						z.object({
+							title: z.string().describe("Section title"),
+							rows: z
+								.array(
+									z.object({
+										id: z.string().describe("Unique row identifier"),
+										title: z.string().describe("Row title (max 24 characters)"),
+										description: z
+											.string()
+											.optional()
+											.describe("Optional row description (max 72 characters)"),
+									}),
+								)
+								.describe("Rows in this section"),
+						}),
+					)
+					.optional()
+					.describe("List sections. Required when type is list."),
+			}),
+			/** BORD-235: Sending messages is impactful — requires approval. */
+			needsApproval: true,
+			execute: async ({
+				workspaceId: toolWorkspaceId,
+				phoneNumber,
+				body,
+				type,
+				buttons,
+				buttonText,
+				sections,
+			}: {
+				workspaceId: string;
+				phoneNumber: string;
+				body: string;
+				type: "quick_reply" | "list";
+				buttons?: { id: string; title: string }[];
+				buttonText?: string;
+				sections?: {
+					title: string;
+					rows: { id: string; title: string; description?: string }[];
+				}[];
+			}) => {
+				// BORD-236: RBAC guard
+				const denied = permCtx.assertAccess("sendInteractiveMessage");
+				if (denied) return denied;
+
+				try {
+					if (type === "quick_reply") {
+						if (!buttons || buttons.length === 0) {
+							return {
+								success: false,
+								error:
+									"Quick reply messages require at least one button. Provide the 'buttons' parameter.",
+							};
+						}
+						if (buttons.length > 3) {
+							return {
+								success: false,
+								error:
+									"Quick reply messages support a maximum of 3 buttons.",
+							};
+						}
+
+						const { sendQuickReply } = await import("@repo/database");
+						const result = await sendQuickReply(
+							toolWorkspaceId,
+							phoneNumber,
+							body,
+							buttons,
+						);
+
+						return {
+							success: result.success,
+							messageId: result.messageId,
+							providerMessageId: result.providerMessageId,
+							...(result.error ? { error: result.error } : {}),
+						};
+					}
+
+					// type === "list"
+					if (!sections || sections.length === 0) {
+						return {
+							success: false,
+							error:
+								"List messages require at least one section. Provide the 'sections' parameter.",
+						};
+					}
+					if (!buttonText) {
+						return {
+							success: false,
+							error:
+								"List messages require buttonText (the label for the list trigger button).",
+						};
+					}
+
+					const { sendListMessage } = await import("@repo/database");
+					const result = await sendListMessage(
+						toolWorkspaceId,
+						phoneNumber,
+						body,
+						buttonText,
+						sections,
+					);
+
+					return {
+						success: result.success,
+						messageId: result.messageId,
+						providerMessageId: result.providerMessageId,
+						...(result.error ? { error: result.error } : {}),
+					};
+				} catch (error) {
+					const errMsg =
+						error instanceof Error ? error.message : "Unknown error";
+					return {
+						success: false,
+						error: `Failed to send interactive message: ${errMsg}`,
+					};
+				}
+			},
+		}),
 	};
 };
