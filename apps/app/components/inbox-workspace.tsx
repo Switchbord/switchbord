@@ -7,6 +7,13 @@
 // banner rendered) and realtime subscription simply stays empty.
 
 import { createBrowserSupabaseClient } from "@repo/auth/client";
+import { subscribeToWorkspace } from "@repo/database";
+import {
+	MESSAGE_RECEIVED,
+	MESSAGE_STATUS_UPDATED,
+	CONVERSATION_UPDATED,
+} from "@repo/database";
+import type { BroadcastEventType } from "@repo/database";
 import { EmptyState } from "@repo/design-system/components/empty-state";
 import { Button } from "@repo/design-system/components/ui/button";
 import { ScrollArea } from "@repo/design-system/components/ui/scroll-area";
@@ -359,6 +366,23 @@ export const InboxWorkspace = ({
 			)
 			.subscribe();
 
+		// BORD-203: Broadcast listener alongside postgres_changes.
+		// Triggers the same refresh callbacks for workspace events.
+		const broadcastChannel = subscribeToWorkspace(
+			supabase,
+			workspaceId,
+			(event: BroadcastEventType, payload: unknown) => {
+				if (
+					event === MESSAGE_RECEIVED ||
+					event === MESSAGE_STATUS_UPDATED ||
+					event === CONVERSATION_UPDATED
+				) {
+					const p = payload as { conversationId?: string };
+					queueConversationRefresh(p.conversationId ?? null);
+				}
+			},
+		);
+
 		return () => {
 			if (refreshDebounceRef.current) {
 				clearTimeout(refreshDebounceRef.current);
@@ -366,6 +390,7 @@ export const InboxWorkspace = ({
 			}
 			pendingConversationRefreshIdsRef.current.clear();
 			void supabase.removeChannel(realtimeChannel);
+			void supabase.removeChannel(broadcastChannel);
 		};
 	}, [workspaceId, refreshConversations]);
 
@@ -604,8 +629,23 @@ export const InboxWorkspace = ({
 			)
 			.subscribe();
 
+		// BORD-203: Broadcast listener for draft changes alongside postgres_changes.
+		// Uses workspaceId from component props; falls back to empty (no-op) if unavailable.
+		const draftBroadcastChannel = workspaceId
+			? subscribeToWorkspace(
+					supabase,
+					workspaceId,
+					(event: BroadcastEventType) => {
+						if (event === MESSAGE_RECEIVED) {
+							void fetchPendingDrafts(conversationId);
+						}
+					},
+				)
+			: null;
+
 		return () => {
 			void supabase.removeChannel(channel);
+			if (draftBroadcastChannel) void supabase.removeChannel(draftBroadcastChannel);
 		};
 	}, [fetchPendingDrafts, selectedConversation?.id, draftsEndpointMissing]);
 

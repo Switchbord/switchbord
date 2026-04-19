@@ -115,6 +115,9 @@ export type {
 	UsageStats,
 } from "./supabase-adapter";
 
+import { broadcastEvent } from "./broadcast";
+import { MESSAGE_RECEIVED, MESSAGE_STATUS_UPDATED, CONVERSATION_UPDATED, CONTACT_UPDATED, CAMPAIGN_UPDATED, TEMPLATE_UPDATED } from "./broadcast-events";
+
 import type { ConsentEventRecord, ConsentStateValue } from "./supabase-adapter";
 
 export const createAdminClient = (): SupabaseClient<Database> => {
@@ -228,7 +231,7 @@ export const createCampaign = async (input: {
 		channelId = channel.data.id;
 	}
 
-	return createCampaignInSupabase(admin, {
+	const campaign = await createCampaignInSupabase(admin, {
 		workspaceId,
 		channelId,
 		name: input.name,
@@ -237,20 +240,26 @@ export const createCampaign = async (input: {
 		sendStartAt: input.sendStartAt,
 		metadata: input.metadata,
 	});
+	void broadcastEvent(workspaceId, CAMPAIGN_UPDATED, { campaignId: campaign.id, action: "created" });
+	return campaign;
 };
 
 export const launchCampaign = async (
 	campaignId: string,
 	workspaceId: string,
 ): Promise<Campaign> => {
-	return launchCampaignInSupabase(createAdminClient(), campaignId, workspaceId);
+	const campaign = await launchCampaignInSupabase(createAdminClient(), campaignId, workspaceId);
+	void broadcastEvent(workspaceId, CAMPAIGN_UPDATED, { campaignId, action: "launched" });
+	return campaign;
 };
 
 export const pauseCampaign = async (
 	campaignId: string,
 	workspaceId: string,
 ): Promise<Campaign> => {
-	return pauseCampaignInSupabase(createAdminClient(), campaignId, workspaceId);
+	const campaign = await pauseCampaignInSupabase(createAdminClient(), campaignId, workspaceId);
+	void broadcastEvent(workspaceId, CAMPAIGN_UPDATED, { campaignId, action: "paused" });
+	return campaign;
 };
 
 export const dispatchCampaign = async (
@@ -262,11 +271,15 @@ export const dispatchCampaign = async (
 	readonly skipped: number;
 	readonly total: number;
 }> => {
-	return dispatchCampaignInSupabase(
+	const result = await dispatchCampaignInSupabase(
 		createAdminClient(),
 		campaignId,
 		workspaceId,
 	);
+	if (workspaceId) {
+		void broadcastEvent(workspaceId, CAMPAIGN_UPDATED, { campaignId, action: "dispatched" });
+	}
+	return result;
 };
 
 export const syncTemplatesFromMeta = async (
@@ -276,6 +289,7 @@ export const syncTemplatesFromMeta = async (
 		createAdminClient(),
 		workspaceId,
 	);
+	void broadcastEvent(workspaceId, TEMPLATE_UPDATED, { action: "synced" });
 	return { synced: result.total, errors: [] };
 };
 
@@ -289,8 +303,11 @@ export const createTemplate = async (input: {
 	readonly footerText?: string;
 	readonly ctaType?: "none" | "quick_reply" | "url_button" | "phone_button";
 	readonly ctaText?: string;
-}): Promise<Template> =>
-	createTemplateInSupabase(createAdminClient(), input);
+}): Promise<Template> => {
+	const template = await createTemplateInSupabase(createAdminClient(), input);
+	void broadcastEvent(input.workspaceId, TEMPLATE_UPDATED, { templateId: template.id, action: "created" });
+	return template;
+};
 
 export const listJourneys = async (workspaceId: string): Promise<Journey[]> =>
 	listJourneysFromSupabase(createAdminClient(), workspaceId);
@@ -749,12 +766,15 @@ export const appendOutboundMessage = async (
 	input: AppendOutboundMessageInput,
 	workspaceId: string,
 ): Promise<Message | null> => {
-	return appendOutboundMessageInSupabase(
+	const message = await appendOutboundMessageInSupabase(
 		createAdminClient(),
 		conversationId,
 		input,
 		workspaceId,
 	);
+	void broadcastEvent(workspaceId, MESSAGE_RECEIVED, { conversationId, messageId: message?.id });
+	void broadcastEvent(workspaceId, CONVERSATION_UPDATED, { conversationId });
+	return message;
 };
 
 export interface CreateDraftOutboundMessageInput {
@@ -773,12 +793,17 @@ export const createDraftOutboundMessage = async (
 	input: CreateDraftOutboundMessageInput,
 	workspaceId: string,
 ): Promise<Message | null> => {
-	return createDraftOutboundMessageInSupabase(
+	const message = await createDraftOutboundMessageInSupabase(
 		createAdminClient(),
 		conversationId,
 		input,
 		workspaceId,
 	);
+	if (message) {
+		void broadcastEvent(workspaceId, MESSAGE_RECEIVED, { conversationId, messageId: message.id });
+		void broadcastEvent(workspaceId, CONVERSATION_UPDATED, { conversationId });
+	}
+	return message;
 };
 
 export const syncContact = async (
@@ -788,7 +813,9 @@ export const syncContact = async (
 	readonly mode: "created" | "updated";
 	readonly contact: Contact;
 }> => {
-	return syncContactInSupabase(createAdminClient(), input, workspaceId);
+	const result = await syncContactInSupabase(createAdminClient(), input, workspaceId);
+	void broadcastEvent(workspaceId, CONTACT_UPDATED, { contactId: result.contact.id, mode: result.mode });
+	return result;
 };
 
 export const recordWebhookDelivery = async (input: {
@@ -844,10 +871,19 @@ export interface IngestMetaWebhookResult {
 export const ingestMetaWebhook = async (
 	input: RecordWebhookEventInput,
 ): Promise<IngestMetaWebhookResult> => {
-	return ingestMetaWebhookInSupabase(
+	const result = await ingestMetaWebhookInSupabase(
 		createAdminClient(),
 		input,
-	) as Promise<IngestMetaWebhookResult>;
+	);
+	// Broadcast to the workspace that processed the webhook event.
+	// The workspaceId is embedded in the input payload or can be resolved
+	// after ingestion. We broadcast a generic signal so subscribers refresh.
+	if (input.workspaceId) {
+		void broadcastEvent(input.workspaceId, MESSAGE_RECEIVED, { source: "webhook" });
+		void broadcastEvent(input.workspaceId, MESSAGE_STATUS_UPDATED, { source: "webhook" });
+		void broadcastEvent(input.workspaceId, CONVERSATION_UPDATED, { source: "webhook" });
+	}
+	return result;
 };
 
 /**
@@ -975,29 +1011,40 @@ export const listConsentHistory = async (
 export const createContact = async (
 	workspaceId: string,
 	input: ContactInput,
-): Promise<Contact> =>
-	createContactInSupabase(createAdminClient(), workspaceId, input);
+): Promise<Contact> => {
+	const contact = await createContactInSupabase(createAdminClient(), workspaceId, input);
+	void broadcastEvent(workspaceId, CONTACT_UPDATED, { contactId: contact.id, action: "created" });
+	return contact;
+};
 
 export const updateContact = async (
 	workspaceId: string,
 	contactId: string,
 	patch: ContactPatch,
-): Promise<Contact> =>
-	updateContactInSupabase(createAdminClient(), workspaceId, contactId, patch);
+): Promise<Contact> => {
+	const contact = await updateContactInSupabase(createAdminClient(), workspaceId, contactId, patch);
+	void broadcastEvent(workspaceId, CONTACT_UPDATED, { contactId, action: "updated" });
+	return contact;
+};
 
 export const tagContacts = async (
 	workspaceId: string,
 	contactIds: readonly string[],
 	tagIds: readonly string[],
 	action: "add" | "remove",
-): Promise<{ contactsAffected: number }> =>
-	tagContactsInSupabase(createAdminClient(), workspaceId, contactIds, tagIds, action);
+): Promise<{ contactsAffected: number }> => {
+	const result = await tagContactsInSupabase(createAdminClient(), workspaceId, contactIds, tagIds, action);
+	void broadcastEvent(workspaceId, CONTACT_UPDATED, { contactIds, action: "tagged" });
+	return result;
+};
 
 export const deleteContact = async (
 	workspaceId: string,
 	contactId: string,
-): Promise<void> =>
-	deleteContactInSupabase(createAdminClient(), workspaceId, contactId);
+): Promise<void> => {
+	await deleteContactInSupabase(createAdminClient(), workspaceId, contactId);
+	void broadcastEvent(workspaceId, CONTACT_UPDATED, { contactId, action: "deleted" });
+};
 
 export type { Database } from "../types";
 

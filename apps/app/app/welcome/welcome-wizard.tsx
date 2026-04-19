@@ -1,6 +1,9 @@
 "use client";
 
 import { createBrowserSupabaseClient } from "@repo/auth/client";
+import { subscribeToWorkspace } from "@repo/database";
+import { MESSAGE_STATUS_UPDATED } from "@repo/database";
+import type { BroadcastEventType } from "@repo/database";
 import {
 	Alert,
 	AlertDescription,
@@ -508,6 +511,19 @@ export const WelcomeWizard = ({
 			)
 			.subscribe();
 
+		// BORD-203: Broadcast listener alongside postgres_changes for delivery status.
+		// Falls back gracefully if workspaceId is not available.
+		const broadcastChannel = subscribeToWorkspace(
+			supabase,
+			workspaceId,
+			(event: BroadcastEventType, _payload: unknown) => {
+				if (event === MESSAGE_STATUS_UPDATED) {
+					// The polling fallback will pick up the actual status;
+					// this Broadcast signal tells us something changed.
+				}
+			},
+		);
+
 		// Polling fallback every 2s up to 90s.
 		const tick = async () => {
 			attempts += 1;
@@ -543,6 +559,7 @@ export const WelcomeWizard = ({
 			cancelled = true;
 			if (pollTimerRef.current) clearTimeout(pollTimerRef.current);
 			void supabase.removeChannel(channel);
+			void supabase.removeChannel(broadcastChannel);
 		};
 	}, [step, providerMessageId, demoMode, deliveryStatus]);
 
