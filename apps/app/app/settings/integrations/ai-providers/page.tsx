@@ -1,5 +1,5 @@
-import { LlmProvidersPanel } from "@/components/llm-providers-panel";
+import { redirect } from "next/navigation";
 
 export default function SettingsAiProvidersPage() {
-	return <LlmProvidersPanel />;
+	redirect("/settings/integrations/ai" as never);
 }
