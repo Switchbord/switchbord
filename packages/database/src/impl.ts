@@ -119,6 +119,7 @@ export type {
 
 import { broadcastEvent } from "./broadcast";
 import { MESSAGE_RECEIVED, MESSAGE_STATUS_UPDATED, CONVERSATION_UPDATED, CONTACT_UPDATED, CAMPAIGN_UPDATED, TEMPLATE_UPDATED } from "./broadcast-events";
+import { emitMessageSent, emitMessageStatusUpdated, emitInboundMessageReceived, emitConversationStateChanged } from "./messaging-events";
 
 import type { ConsentEventRecord, ConsentStateValue } from "./supabase-adapter";
 
@@ -283,6 +284,10 @@ export const dispatchCampaign = async (
 	);
 	if (workspaceId) {
 		void broadcastEvent(workspaceId, CAMPAIGN_UPDATED, { campaignId, action: "dispatched" });
+		// BORD-220: Emit message.sent for campaign dispatch
+		if (result.dispatched > 0) {
+			void emitMessageSent(workspaceId, campaignId);
+		}
 	}
 	return result;
 };
@@ -779,6 +784,10 @@ export const appendOutboundMessage = async (
 	);
 	void broadcastEvent(workspaceId, MESSAGE_RECEIVED, { conversationId, messageId: message?.id });
 	void broadcastEvent(workspaceId, CONVERSATION_UPDATED, { conversationId });
+	// BORD-220: Emit message.sent event
+	if (message) {
+		void emitMessageSent(workspaceId, message.id);
+	}
 	return message;
 };
 
@@ -887,6 +896,23 @@ export const ingestMetaWebhook = async (
 		void broadcastEvent(input.workspaceId, MESSAGE_RECEIVED, { source: "webhook" });
 		void broadcastEvent(input.workspaceId, MESSAGE_STATUS_UPDATED, { source: "webhook" });
 		void broadcastEvent(input.workspaceId, CONVERSATION_UPDATED, { source: "webhook" });
+		// BORD-220: Emit messaging lifecycle events for webhook ingestion
+		if (result.processedMessages > 0) {
+			void emitInboundMessageReceived(
+				input.workspaceId,
+				result.webhookEventId,
+				result.webhookEventId,
+				input.traceId,
+			);
+		}
+		if (result.processedStatuses > 0) {
+			void emitMessageStatusUpdated(
+				input.workspaceId,
+				result.webhookEventId,
+				"webhook_status_update",
+				input.traceId,
+			);
+		}
 	}
 	return result;
 };

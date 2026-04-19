@@ -51,7 +51,11 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useInboxStore } from "@/stores";
+import { useInboxShortcuts } from "@/lib/inbox-keyboard-shortcuts";
+import type { SavedViewFilters } from "@/lib/saved-views";
 import { InboxSidebar } from "./inbox-sidebar";
+import { KeyboardShortcutsHelp } from "./keyboard-shortcuts-help";
+import { SavedViewsMenu } from "./saved-views-menu";
 
 // ── AI draft types (from message_drafts table) ─────────────────────────────
 
@@ -145,11 +149,105 @@ export const InboxWorkspace = ({
 	);
 	const [draftsEndpointMissing, setDraftsEndpointMissing] = useState(false);
 	const [draftActionError, setDraftActionError] = useState<string | null>(null);
+	const [shortcutsHelpOpen, setShortcutsHelpOpen] = useState(false);
+	const [savedViewFilters, setSavedViewFilters] = useState<SavedViewFilters>({});
 	const isMountedRef = useRef(true);
 	const refreshDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 	const pendingConversationRefreshIdsRef = useRef<Set<string>>(new Set());
 	const refreshInFlightCountRef = useRef(0);
 	const latestRefreshRequestRef = useRef(0);
+	const composeRef = useRef<HTMLTextAreaElement | null>(null);
+
+	// ── Keyboard shortcuts ────────────────────────────────────────────────
+
+	const navigateDown = useCallback(() => {
+		const currentIndex = localConversations.findIndex(
+			(c) => c.id === selectedId,
+		);
+		const nextIndex = Math.min(currentIndex + 1, localConversations.length - 1);
+		if (nextIndex >= 0 && nextIndex !== currentIndex) {
+			setSelectedId(localConversations[nextIndex].id);
+		}
+	}, [localConversations, selectedId]);
+
+	const navigateUp = useCallback(() => {
+		const currentIndex = localConversations.findIndex(
+			(c) => c.id === selectedId,
+		);
+		const prevIndex = Math.max(currentIndex - 1, 0);
+		if (prevIndex !== currentIndex) {
+			setSelectedId(localConversations[prevIndex].id);
+		}
+	}, [localConversations, selectedId]);
+
+	const openSelected = useCallback(() => {
+		// Selected conversation is already displayed; this is a no-op
+		// placeholder for future deep-open behavior.
+	}, []);
+
+	const archiveConversation = useCallback(async () => {
+		const cid = selectedConversationIdRef.current;
+		if (!cid) return;
+		try {
+			const res = await fetch(
+				`/api/inbox/conversations/${cid}`,
+				{
+					method: "PATCH",
+					headers: { "Content-Type": "application/json" },
+					body: JSON.stringify({ status: "resolved" }),
+				},
+			);
+			if (!res.ok) throw new Error("Archive failed");
+			await refreshConversations([cid]);
+		} catch (err) {
+			console.error("Archive conversation error:", err);
+		}
+	}, [refreshConversations]);
+
+	const focusCompose = useCallback(() => {
+		composeRef.current?.focus();
+	}, []);
+
+	const toggleStar = useCallback(async () => {
+		const cid = selectedConversationIdRef.current;
+		if (!cid) return;
+		const conversation = localConversations.find((c) => c.id === cid);
+		if (!conversation) return;
+		const isStarred = conversation.tags.some((t) => t.label === "starred");
+		try {
+			const res = await fetch(
+				`/api/inbox/conversations/${cid}`,
+				{
+					method: "PATCH",
+					headers: { "Content-Type": "application/json" },
+					body: JSON.stringify({
+						tagAction: isStarred ? "unstar" : "star",
+					}),
+				},
+			);
+			if (!res.ok) throw new Error("Star toggle failed");
+			await refreshConversations([cid]);
+		} catch (err) {
+			console.error("Star toggle error:", err);
+		}
+	}, [localConversations, refreshConversations]);
+
+	useInboxShortcuts({
+		onNavigateDown: navigateDown,
+		onNavigateUp: navigateUp,
+		onOpen: openSelected,
+		onArchive: archiveConversation,
+		onReply: focusCompose,
+		onStar: toggleStar,
+		onShowHelp: () => setShortcutsHelpOpen(true),
+	});
+
+	const handleApplySavedView = useCallback(
+		(filters: SavedViewFilters) => {
+			setSavedViewFilters(filters);
+		},
+		[],
+	);
 
 	const selectedConversation = useMemo(
 		() =>
@@ -791,16 +889,27 @@ export const InboxWorkspace = ({
 				Provider P95
 			</div>
 			{isRefreshingConversation ? (
-				<span className="ml-auto text-xs text-muted-foreground">
+				<span className="text-xs text-muted-foreground">
 					Refreshing…
 				</span>
 			) : null}
+			<div className="ml-auto flex items-center gap-2">
+				<SavedViewsMenu
+					workspaceId={workspaceId ?? ""}
+					currentFilters={savedViewFilters}
+					onApplyView={handleApplySavedView}
+				/>
+			</div>
 		</div>
 	);
 
 	return (
 		<div className="flex h-full w-full flex-col">
 			{statsBar}
+			<KeyboardShortcutsHelp
+				open={shortcutsHelpOpen}
+				onOpenChange={setShortcutsHelpOpen}
+			/>
 			<InboxSidebar
 				conversations={localConversations}
 				selectedId={selectedId}
@@ -982,13 +1091,14 @@ export const InboxWorkspace = ({
 										</div>
 									) : null}
 									<div className="grid gap-3 md:grid-cols-[1fr_220px]">
-										<Textarea
-											disabled={isSending}
-											onChange={(event) => setDraft(event.target.value)}
-											placeholder="Compose operator reply, note, or template seed..."
-											value={draft}
-											className="resize-none"
-										/>
+							<Textarea
+								ref={composeRef}
+								disabled={isSending}
+								onChange={(event) => setDraft(event.target.value)}
+								placeholder="Compose operator reply, note, or template seed..."
+								value={draft}
+								className="resize-none"
+							/>
 										<div className="space-y-3">
 											<Select
 												disabled={isSending}
