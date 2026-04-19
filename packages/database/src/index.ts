@@ -110,3 +110,11 @@ export {
 } from "./impl";
 
 export type { SLAPolicy, SLAMetrics } from "./adapters/sla-tracking";
+
+// BORD-206: Segment preview adapter (audience preview count + contacts)
+export {
+	getSegmentPreviewCount,
+	getSegmentPreviewContacts,
+	getSegmentPreview,
+	type PreviewContact,
+} from "./adapters/segment-preview";

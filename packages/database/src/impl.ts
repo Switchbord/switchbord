@@ -132,6 +132,14 @@ export {
 	getSegmentContactCount,
 } from "./adapters/segment-builder";
 
+// BORD-206: Segment preview adapter (audience preview count + contacts)
+export {
+	getSegmentPreviewCount,
+	getSegmentPreviewContacts,
+	getSegmentPreview,
+	type PreviewContact,
+} from "./adapters/segment-preview";
+
 // BORD-130: Bulk contact operations
 import {
 	bulkTagContactsInSupabase,
@@ -1478,4 +1486,74 @@ export const getWorkspaceSLAMetrics = async (
 	workspaceId: string,
 ): Promise<SLAMetrics> => {
 	return getSLAMetricsRaw(createAdminClient(), workspaceId);
+};
+
+// BORD-137: Custom contact fields — convenience wrappers
+import {
+	getFieldDefinitions as getFieldDefinitionsRaw,
+	createFieldDefinition as createFieldDefinitionRaw,
+	updateFieldDefinition as updateFieldDefinitionRaw,
+	deleteFieldDefinition as deleteFieldDefinitionRaw,
+	setContactCustomField as setContactCustomFieldRaw,
+	getContactCustomFields as getContactCustomFieldsRaw,
+	type ContactFieldDefinition,
+	type ContactFieldType,
+} from "./adapters/custom-contact-fields";
+
+export type { ContactFieldDefinition, ContactFieldType };
+
+export const listFieldDefinitions = async (
+	workspaceId: string,
+): Promise<ContactFieldDefinition[]> => {
+	return getFieldDefinitionsRaw(createAdminClient(), workspaceId);
+};
+
+export const createCustomFieldDefinition = async (
+	workspaceId: string,
+	def: {
+		name: string;
+		field_type: ContactFieldType;
+		options?: { choices?: string[] };
+		is_required?: boolean;
+		sort_order?: number;
+	},
+): Promise<ContactFieldDefinition> => {
+	return createFieldDefinitionRaw(createAdminClient(), workspaceId, def);
+};
+
+export const updateCustomFieldDefinition = async (
+	workspaceId: string,
+	fieldId: string,
+	updates: {
+		name?: string;
+		field_type?: ContactFieldType;
+		options?: { choices?: string[] };
+		is_required?: boolean;
+		sort_order?: number;
+	},
+): Promise<ContactFieldDefinition> => {
+	return updateFieldDefinitionRaw(createAdminClient(), workspaceId, fieldId, updates);
+};
+
+export const deleteCustomFieldDefinition = async (
+	workspaceId: string,
+	fieldId: string,
+): Promise<void> => {
+	return deleteFieldDefinitionRaw(createAdminClient(), workspaceId, fieldId);
+};
+
+export const setContactField = async (
+	workspaceId: string,
+	contactId: string,
+	fieldName: string,
+	value: string | number | null,
+): Promise<void> => {
+	return setContactCustomFieldRaw(createAdminClient(), workspaceId, contactId, fieldName, value);
+};
+
+export const getContactFields = async (
+	workspaceId: string,
+	contactId: string,
+): Promise<Record<string, unknown>> => {
+	return getContactCustomFieldsRaw(createAdminClient(), workspaceId, contactId);
 };
