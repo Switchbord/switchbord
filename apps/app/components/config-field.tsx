@@ -176,10 +176,10 @@ export const ConfigField = ({
 						</span>
 					) : null}
 				</label>
-				<p className="text-sm text-muted-foreground mt-0.5">{description}</p>
+				<p className="text-sm text-muted-foreground mt-0.5 break-words">{description}</p>
 			</div>
-			<div className="flex items-center gap-2">
-				<div className="relative flex-1">
+			<div className="flex flex-wrap items-center gap-2">
+				<div className="relative flex-1 min-w-0">
 					<Input
 						ref={inputRef}
 						id={id}
