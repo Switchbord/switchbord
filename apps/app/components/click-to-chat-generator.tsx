@@ -11,118 +11,178 @@ import {
 import { Input } from "@repo/design-system/components/ui/input";
 import { Label } from "@repo/design-system/components/ui/label";
 import { Textarea } from "@repo/design-system/components/ui/textarea";
-import { useClipboard } from "@repo/design-system/hooks/use-clipboard";
-import { Check, Copy, ExternalLink } from "lucide-react";
-import { useMemo, useState } from "react";
+import { CheckIcon, CopyIcon, ExternalLinkIcon, MessageSquareIcon } from "lucide-react";
+import { useCallback, useState } from "react";
 
-function sanitizePhone(raw: string): string {
-	return raw.replace(/[^\d+]/g, "");
+interface ClickToChatGeneratorProps {
+	/** Phone number in international format (digits only, or with leading +). When provided the field is read-only. */
+	readonly phoneNumber?: string;
 }
 
-export function ClickToChatGenerator() {
-	const [phone, setPhone] = useState("");
-	const [message, setMessage] = useState("");
-	const { copy, copied } = useClipboard();
+/**
+ * Builds a wa.me click-to-chat link from a phone number and optional message.
+ * Phone numbers should be in international format without + or spaces.
+ */
+const buildWaLink = (phone: string, message?: string): string => {
+	const normalized = phone.replace(/[^0-9]/g, "");
+	let link = `https://wa.me/${normalized}`;
+	if (message) {
+		link += `?text=${encodeURIComponent(message)}`;
+	}
+	return link;
+};
 
-	const waMeUrl = useMemo(() => {
-		const sanitized = sanitizePhone(phone);
-		if (!sanitized) return "";
+export const ClickToChatGenerator = ({
+	phoneNumber: phoneNumberProp,
+}: ClickToChatGeneratorProps) => {
+	const [customPhone, setCustomPhone] = useState("");
+	const [preFilledMessage, setPreFilledMessage] = useState("");
+	const [copied, setCopied] = useState(false);
 
-		const base = `https://wa.me/${sanitized}`;
-		const trimmed = message.trim();
-		if (!trimmed) return base;
+	const hasProvidedPhone = Boolean(phoneNumberProp);
+	const activePhone = hasProvidedPhone ? phoneNumberProp! : customPhone;
 
-		return `${base}?text=${encodeURIComponent(trimmed)}`;
-	}, [phone, message]);
+	const displayPhone = activePhone.startsWith("+") ? activePhone : activePhone ? `+${activePhone}` : "";
+	const waLink = buildWaLink(activePhone, preFilledMessage || undefined);
+
+	const handleCopy = useCallback(async () => {
+		try {
+			await navigator.clipboard.writeText(waLink);
+			setCopied(true);
+			setTimeout(() => setCopied(false), 2000);
+		} catch {
+			// Clipboard API not available — silent fallback
+		}
+	}, [waLink]);
+
+	const handleOpen = useCallback(() => {
+		window.open(waLink, "_blank", "noopener,noreferrer");
+	}, [waLink]);
 
 	return (
-		<div className="grid gap-6 md:grid-cols-2">
-			<Card>
-				<CardHeader>
-					<CardTitle>Link Generator</CardTitle>
-					<CardDescription>
-						Enter a phone number and optional message to generate a
-						click-to-chat link.
-					</CardDescription>
-				</CardHeader>
-				<CardContent className="space-y-4">
-					<div className="space-y-2">
-						<Label htmlFor="phone">Phone number</Label>
+		<Card className="border-border/70">
+			<CardHeader>
+				<CardTitle>Click-to-Chat Link Generator</CardTitle>
+				<CardDescription>
+					Create a direct WhatsApp link with an optional pre-filled message
+					{hasProvidedPhone ? ` for ${displayPhone}` : ""}
+				</CardDescription>
+			</CardHeader>
+			<CardContent className="space-y-4">
+				{/* Phone number */}
+				<div className="space-y-2">
+					<Label htmlFor="ctc-phone-number">Phone number</Label>
+					{hasProvidedPhone ? (
 						<Input
-							id="phone"
-							type="tel"
-							placeholder="+15551234567"
-							value={phone}
-							onChange={(e) => setPhone(e.target.value)}
+							id="ctc-phone-number"
+							readOnly
+							value={displayPhone}
+							className="bg-muted/50"
 						/>
-						<p className="text-muted-foreground text-xs">
-							Include country code (e.g. +1 for US, +44 for UK). No spaces or
-							dashes.
-						</p>
-					</div>
-
-					<div className="space-y-2">
-						<Label htmlFor="message">Pre-filled message (optional)</Label>
-						<Textarea
-							id="message"
-							placeholder="Hi! I'd like to..."
-							value={message}
-							onChange={(e) => setMessage(e.target.value)}
-							rows={3}
+					) : (
+						<Input
+							id="ctc-phone-number"
+							placeholder="e.g. 15551234567"
+							value={customPhone}
+							onChange={(e) => setCustomPhone(e.target.value)}
 						/>
-					</div>
-				</CardContent>
-			</Card>
+					)}
+				</div>
 
-			<Card>
-				<CardHeader>
-					<CardTitle>Generated Link</CardTitle>
-					<CardDescription>
-						Live preview of the click-to-chat URL.
-					</CardDescription>
-				</CardHeader>
-				<CardContent className="space-y-4">
-					<div className="bg-muted rounded-md border p-3">
-						<code className="text-sm break-all">
-							{waMeUrl || (
-								<span className="text-muted-foreground">
-									Enter a phone number to generate a link...
-								</span>
-							)}
-						</code>
-					</div>
+				{/* Pre-filled message */}
+				<div className="space-y-2">
+					<Label htmlFor="ctc-prefilled-message">
+						Pre-filled message{" "}
+						<span className="font-normal text-muted-foreground">(optional)</span>
+					</Label>
+					<Textarea
+						id="ctc-prefilled-message"
+						placeholder="Hi, I'd like to know more about…"
+						value={preFilledMessage}
+						onChange={(e) => setPreFilledMessage(e.target.value)}
+						rows={3}
+						className="resize-none"
+					/>
+				</div>
 
-					<div className="flex gap-2">
-						<Button
-							onClick={() => copy(waMeUrl)}
-							disabled={!waMeUrl}
-							size="sm"
-							className="flex-1"
-						>
-							{copied ? (
-								<>
-									<Check className="mr-2 h-4 w-4" />
-									Copied
-								</>
-							) : (
-								<>
-									<Copy className="mr-2 h-4 w-4" />
-									Copy Link
-								</>
-							)}
-						</Button>
+				{/* Generated link (read-only) */}
+				<div className="space-y-2">
+					<Label htmlFor="ctc-generated-link">Generated link</Label>
+					<Input
+						id="ctc-generated-link"
+						readOnly
+						value={activePhone ? waLink : ""}
+						placeholder={activePhone ? "" : "Enter a phone number to generate a link"}
+						className="bg-muted/50 font-mono text-sm"
+					/>
+				</div>
 
-						{waMeUrl && (
-							<Button asChild variant="outline" size="sm">
-								<a href={waMeUrl} target="_blank" rel="noopener noreferrer">
-									<ExternalLink className="mr-2 h-4 w-4" />
-									Open
-								</a>
-							</Button>
+				{/* Action buttons */}
+				<div className="flex items-center gap-2">
+					<Button
+						variant="outline"
+						size="sm"
+						onClick={handleCopy}
+						disabled={!activePhone}
+						className="gap-1.5"
+					>
+						{copied ? (
+							<CheckIcon className="size-3.5" />
+						) : (
+							<CopyIcon className="size-3.5" />
+						)}
+						{copied ? "Copied" : "Copy Link"}
+					</Button>
+					<Button
+						variant="outline"
+						size="sm"
+						onClick={handleOpen}
+						disabled={!activePhone}
+						className="gap-1.5"
+					>
+						<ExternalLinkIcon className="size-3.5" />
+						Open in WhatsApp
+					</Button>
+				</div>
+
+				{/* Live preview */}
+				<div className="space-y-2">
+					<Label className="text-muted-foreground">Live preview</Label>
+					<div className="rounded-lg border border-border/70 bg-muted/30 p-4">
+						<div className="flex items-start gap-3">
+							<div className="flex size-8 shrink-0 items-center justify-center rounded-full bg-emerald-600/20 text-emerald-600 dark:bg-emerald-400/20 dark:text-emerald-400">
+								<MessageSquareIcon className="size-4" />
+							</div>
+							<div className="min-w-0 space-y-1">
+								{activePhone ? (
+									<>
+										<p className="text-sm font-medium truncate">{displayPhone}</p>
+										{preFilledMessage ? (
+											<p className="text-sm text-muted-foreground break-words whitespace-pre-wrap">
+												{preFilledMessage}
+											</p>
+										) : (
+											<p className="text-xs italic text-muted-foreground">
+												No pre-filled message — user starts typing
+											</p>
+										)}
+									</>
+								) : (
+									<p className="text-xs italic text-muted-foreground">
+										Enter a phone number to see preview
+									</p>
+								)}
+							</div>
+						</div>
+						{activePhone && (
+							<div className="mt-3 flex items-center gap-1.5 text-xs text-muted-foreground">
+								<ExternalLinkIcon className="size-3" />
+								<span className="truncate">{waLink}</span>
+							</div>
 						)}
 					</div>
-				</CardContent>
-			</Card>
-		</div>
+				</div>
+			</CardContent>
+		</Card>
 	);
-}
+};
