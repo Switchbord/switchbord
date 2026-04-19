@@ -1,0 +1,294 @@
+"use client";
+
+import { cn } from "@repo/design-system/lib/utils";
+import type { WorkspaceMemberRole } from "@repo/domain";
+import {
+	BookOpenIcon,
+	BotIcon,
+	CreditCardIcon,
+	DatabaseIcon,
+	GlobeIcon,
+	InboxIcon,
+	MessageSquareIcon,
+	PlugZapIcon,
+	SettingsIcon,
+	UsersIcon,
+} from "lucide-react";
+import type { Route } from "next";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import type { ReactNode } from "react";
+import { useSettingsOverview } from "./settings-context";
+
+// ── Navigation structure ─────────────────────────────────────────────────
+
+type SettingsNavItem = {
+	readonly label: string;
+	readonly href: Route;
+	readonly icon: ReactNode;
+	readonly requiredRole?: ReadonlySet<WorkspaceMemberRole>;
+};
+
+type SettingsNavGroup = {
+	readonly label?: string;
+	readonly items: readonly SettingsNavItem[];
+};
+
+const canAccess = (
+	role: WorkspaceMemberRole | null,
+	required?: ReadonlySet<WorkspaceMemberRole>,
+): boolean => {
+	if (!required) return true;
+	if (!role) return false;
+	return required.has(role);
+};
+
+const ACCESS_MANAGEMENT_ROLES: ReadonlySet<WorkspaceMemberRole> = new Set([
+	"owner",
+	"admin",
+]);
+
+const BILLING_ROLES: ReadonlySet<WorkspaceMemberRole> = new Set([
+	"owner",
+	"billing",
+]);
+
+const NAV_GROUPS: readonly SettingsNavGroup[] = [
+	{
+		label: "Workspace",
+		items: [
+			{
+				label: "General",
+				href: "/settings/general" as Route,
+				icon: <SettingsIcon className="size-4" />,
+			},
+			{
+				label: "Team",
+				href: "/settings/access" as Route,
+				icon: <UsersIcon className="size-4" />,
+				requiredRole: ACCESS_MANAGEMENT_ROLES,
+			},
+		],
+	},
+	{
+		label: "Channels",
+		items: [
+			{
+				label: "WhatsApp",
+				href: "/settings/integrations/channels/whatsapp" as Route,
+				icon: <MessageSquareIcon className="size-4" />,
+			},
+		],
+	},
+	{
+		label: "Operations",
+		items: [
+			{
+				label: "Inbox",
+				href: "/settings/inbox" as Route,
+				icon: <InboxIcon className="size-4" />,
+			},
+			{
+				label: "Messaging",
+				href: "/settings/messaging" as Route,
+				icon: <GlobeIcon className="size-4" />,
+			},
+		],
+	},
+	{
+		label: "Platform",
+		items: [
+			{
+				label: "AI",
+				href: "/settings/integrations/ai/openai" as Route,
+				icon: <BotIcon className="size-4" />,
+			},
+			{
+				label: "Data",
+				href: "/settings/customer-data" as Route,
+				icon: <DatabaseIcon className="size-4" />,
+			},
+			{
+				label: "Developers",
+				href: "/settings/integrations/developers" as Route,
+				icon: <PlugZapIcon className="size-4" />,
+			},
+		],
+	},
+	{
+		label: "Organization",
+		items: [
+			{
+				label: "Billing",
+				href: "/settings/billing" as Route,
+				icon: <CreditCardIcon className="size-4" />,
+				requiredRole: BILLING_ROLES,
+			},
+			{
+				label: "Workspaces",
+				href: "/settings/workspaces" as Route,
+				icon: <BookOpenIcon className="size-4" />,
+			},
+		],
+	},
+];
+
+// ── Active section detection ─────────────────────────────────────────────
+
+const isActivePath = (href: string, pathname: string): boolean => {
+	// Exact match
+	if (pathname === href) return true;
+	// Prefix match for nested routes (e.g. /settings/integrations/channels/whatsapp
+	// should highlight "WhatsApp" even for deeper paths)
+	if (pathname.startsWith(href + "/")) return true;
+	// Special: /settings/integrations/channels should highlight WhatsApp
+	if (
+		href === "/settings/integrations/channels/whatsapp" &&
+		pathname === "/settings/integrations/channels"
+	)
+		return true;
+	// Special: /settings/integrations/ai routes
+	if (
+		href === "/settings/integrations/ai/openai" &&
+		pathname.startsWith("/settings/integrations/ai")
+	)
+		return true;
+	// Special: /settings/integrations/api-keys
+	if (
+		href === "/settings/integrations/developers" &&
+		pathname === "/settings/integrations/api-keys"
+	)
+		return true;
+	// Special: /settings/channel redirects to whatsapp
+	if (
+		href === "/settings/integrations/channels/whatsapp" &&
+		pathname === "/settings/channel"
+	)
+		return true;
+	return false;
+};
+
+// ── Mobile navigation ────────────────────────────────────────────────────
+
+const MobileNav = ({
+	groups,
+	currentRole,
+	pathname,
+}: {
+	groups: readonly SettingsNavGroup[];
+	currentRole: WorkspaceMemberRole | null;
+	pathname: string;
+}) => {
+	const allItems = groups.flatMap((group) =>
+		group.items.filter((item) => canAccess(currentRole, item.requiredRole)),
+	);
+
+	return (
+		<div className="md:hidden">
+			<div className="flex gap-1 overflow-x-auto pb-2 scrollbar-none">
+				{allItems.map((item) => {
+					const active = isActivePath(item.href, pathname);
+					return (
+						<Link
+							key={item.href}
+							href={item.href}
+							className={cn(
+								"inline-flex items-center gap-1.5 whitespace-nowrap rounded-md px-3 py-1.5 text-sm font-medium transition-colors",
+								active
+									? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
+									: "text-muted-foreground hover:bg-accent hover:text-foreground",
+							)}
+						>
+							{item.icon}
+							{item.label}
+						</Link>
+					);
+				})}
+			</div>
+		</div>
+	);
+};
+
+// ── Desktop sidebar ──────────────────────────────────────────────────────
+
+const SidebarNav = ({
+	groups,
+	currentRole,
+	pathname,
+}: {
+	groups: readonly SettingsNavGroup[];
+	currentRole: WorkspaceMemberRole | null;
+	pathname: string;
+}) => (
+	<nav className="hidden md:flex md:w-52 md:flex-col md:shrink-0">
+		<div className="flex flex-col gap-6">
+			{groups.map((group, groupIndex) => {
+				const visibleItems = group.items.filter((item) =>
+					canAccess(currentRole, item.requiredRole),
+				);
+				if (visibleItems.length === 0) return null;
+
+				return (
+					<div key={group.label ?? groupIndex}>
+						{group.label && (
+							<p className="mb-2 px-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground/60">
+								{group.label}
+							</p>
+						)}
+						<div className="flex flex-col gap-0.5">
+							{visibleItems.map((item) => {
+								const active = isActivePath(item.href, pathname);
+								return (
+									<Link
+										key={item.href}
+										href={item.href}
+										className={cn(
+											"flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm font-medium transition-colors",
+											active
+												? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
+												: "text-muted-foreground hover:bg-accent hover:text-foreground",
+										)}
+									>
+										{item.icon}
+										{item.label}
+									</Link>
+								);
+							})}
+						</div>
+						{groupIndex < groups.length - 1 && (
+							<div className="mt-4 border-t border-border/40" />
+						)}
+					</div>
+				);
+			})}
+		</div>
+	</nav>
+);
+
+// ── Main layout component ────────────────────────────────────────────────
+
+export const SettingsLayout = ({ children }: { children: ReactNode }) => {
+	const pathname = usePathname();
+	const { currentRole } = useSettingsOverview();
+
+	return (
+		<div className="flex flex-col gap-4">
+			{/* Mobile: horizontal scrollable nav */}
+			<MobileNav
+				groups={NAV_GROUPS}
+				currentRole={currentRole}
+				pathname={pathname}
+			/>
+
+			{/* Two-column layout: sidebar + content */}
+			<div className="flex gap-8">
+				<SidebarNav
+					groups={NAV_GROUPS}
+					currentRole={currentRole}
+					pathname={pathname}
+				/>
+				<main className="min-w-0 flex-1">{children}</main>
+			</div>
+		</div>
+	);
+};
