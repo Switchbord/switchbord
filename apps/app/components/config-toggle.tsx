@@ -46,8 +46,8 @@ export const ConfigToggle = ({
 
 	return (
 		<div className="space-y-1.5">
-			<div className="flex items-start justify-between gap-4">
-				<div className="flex-1">
+			<div className="flex items-start justify-between gap-3">
+				<div className="flex-1 min-w-0">
 					<label htmlFor={id} className="text-sm font-medium leading-none">
 						{label}
 					</label>

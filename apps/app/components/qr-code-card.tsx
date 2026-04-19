@@ -80,8 +80,7 @@ export const QrCodeCard = ({
 				{/* QR code image */}
 				<div className="flex justify-center">
 					{imageError ? (
-						<div className="flex items-center justify-center rounded-lg border border-border/70 bg-muted/50 text-sm text-muted-foreground"
-							style={{ width: size, height: size }}
+						<div className="flex items-center justify-center rounded-lg border border-border/70 bg-muted/50 text-sm text-muted-foreground max-w-[200px] sm:max-w-none aspect-square w-full sm:w-auto"
 						>
 							Failed to load QR code
 						</div>
@@ -90,7 +89,7 @@ export const QrCodeCard = ({
 						<img
 							src={qrUrlWithMessage}
 							alt={`QR code for WhatsApp ${displayPhone}`}
-							className="rounded-lg border border-border/70"
+							className="rounded-lg border border-border/70 max-w-full h-auto"
 							width={size}
 							height={size}
 							onError={() => setImageError(true)}
@@ -111,7 +110,7 @@ export const QrCodeCard = ({
 				</div>
 
 				{/* Action buttons */}
-				<div className="flex items-center gap-2">
+				<div className="flex flex-wrap items-center gap-2">
 					<Button
 						variant="outline"
 						size="sm"

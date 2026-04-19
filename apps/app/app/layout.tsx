@@ -2,7 +2,7 @@ import { PostHogProvider } from "@/lib/posthog-provider";
 import { MobileBottomBarWrapper } from "@/components/mobile-bottom-bar-wrapper";
 import { DesignSystemProvider } from "@repo/design-system";
 import { fonts } from "@repo/design-system/lib/fonts";
-import "@repo/design-system/styles/globals.css";
+import "./styles.css";
 import "./journey-editor.css";
 import type { Metadata } from "next";
 import type { ReactNode } from "react";

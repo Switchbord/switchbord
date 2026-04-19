@@ -226,19 +226,19 @@ const ValidationDetailPanel = ({
 				{open ? "Hide details" : "Show details"}
 			</button>
 			{open && (
-				<div className="mt-2 rounded-md border bg-muted/50 p-3 text-xs space-y-1.5">
+				<div className="mt-2 rounded-md border bg-muted/50 p-3 text-xs space-y-1.5 overflow-hidden">
 					{isValid ? (
 						<>
 							{details?.verified_name && (
-								<div className="flex gap-2">
-									<span className="text-muted-foreground">Verified name:</span>
-									<span className="font-medium">{details.verified_name}</span>
+								<div className="flex gap-2 min-w-0">
+									<span className="text-muted-foreground shrink-0">Verified name:</span>
+									<span className="font-medium break-words">{details.verified_name}</span>
 								</div>
 							)}
 							{details?.display_phone_number && (
-								<div className="flex gap-2">
-									<span className="text-muted-foreground">Phone number:</span>
-									<span className="font-medium">
+								<div className="flex gap-2 min-w-0">
+									<span className="text-muted-foreground shrink-0">Phone number:</span>
+									<span className="font-medium break-words">
 										{details.display_phone_number}
 									</span>
 								</div>
@@ -247,31 +247,31 @@ const ValidationDetailPanel = ({
 					) : (
 						<>
 							{errorCode && (
-								<div className="flex gap-2">
-									<span className="text-muted-foreground">Error code:</span>
-									<code className="font-mono text-destructive">
+								<div className="flex gap-2 min-w-0">
+									<span className="text-muted-foreground shrink-0">Error code:</span>
+									<code className="font-mono text-destructive break-all">
 										{errorCode}
 									</code>
 								</div>
 							)}
 							{errorMessage && (
-								<div className="flex gap-2">
-									<span className="text-muted-foreground">Message:</span>
-									<span>{errorMessage}</span>
+								<div className="flex gap-2 min-w-0">
+									<span className="text-muted-foreground shrink-0">Message:</span>
+									<span className="break-words">{errorMessage}</span>
 								</div>
 							)}
 							{details?.phone_number_id && (
-								<div className="flex gap-2">
-									<span className="text-muted-foreground">
+								<div className="flex gap-2 min-w-0">
+									<span className="text-muted-foreground shrink-0">
 										WhatsApp phone ID:
 									</span>
-									<code className="font-mono">{details.phone_number_id}</code>
+									<code className="font-mono break-all">{details.phone_number_id}</code>
 								</div>
 							)}
 							{errorCode?.startsWith("meta_graph_") && (
-								<div className="flex gap-2 pt-1">
+								<div className="flex gap-2 pt-1 min-w-0">
 									<TriangleAlertIcon className="size-3.5 shrink-0 mt-0.5 text-amber-500" />
-									<span className="text-amber-700 dark:text-amber-400">
+									<span className="text-amber-700 dark:text-amber-400 break-words">
 										{metaErrorHint(errorCode)}
 									</span>
 								</div>
@@ -279,28 +279,28 @@ const ValidationDetailPanel = ({
 						</>
 					)}
 					{details?.endpoint && (
-						<div className="flex gap-2">
-							<span className="text-muted-foreground">Endpoint:</span>
+						<div className="flex gap-2 min-w-0">
+							<span className="text-muted-foreground shrink-0">Endpoint:</span>
 							<code className="font-mono break-all text-muted-foreground">
 								{details.endpoint}
 							</code>
 						</div>
 					)}
 					{details?.response_code != null && (
-						<div className="flex gap-2">
-							<span className="text-muted-foreground">HTTP status:</span>
+						<div className="flex gap-2 min-w-0">
+							<span className="text-muted-foreground shrink-0">HTTP status:</span>
 							<span>{details.response_code}</span>
 						</div>
 					)}
 					{details?.error_type && (
-						<div className="flex gap-2">
-							<span className="text-muted-foreground">Error type:</span>
+						<div className="flex gap-2 min-w-0">
+							<span className="text-muted-foreground shrink-0">Error type:</span>
 							<span>{details.error_type}</span>
 						</div>
 					)}
 					{lastValidatedAt && (
-						<div className="flex gap-2">
-							<span className="text-muted-foreground">Last checked:</span>
+						<div className="flex gap-2 min-w-0">
+							<span className="text-muted-foreground shrink-0">Last checked:</span>
 							<span>{lastValidatedAt}</span>
 						</div>
 					)}
@@ -463,7 +463,7 @@ export const SettingsChannelSection = () => {
 	// ── Render ───────────────────────────────────────────────────────────
 
 	return (
-		<div className="flex flex-col gap-8 w-full">
+		<div className="flex flex-col gap-8 w-full min-w-0 overflow-hidden">
 			{/* Page header */}
 			<div className="space-y-1">
 				<h1 className="text-xl font-semibold tracking-tight">
@@ -484,7 +484,7 @@ export const SettingsChannelSection = () => {
 			</Link>
 
 			{/* ── Channel identity section ──────────────────────────────────────── */}
-			<section className="rounded-lg border border-border/70 p-6 space-y-8">
+			<section className="rounded-lg border border-border/70 p-4 md:p-6 space-y-8">
 				<h2 className="text-base font-semibold tracking-tight">
 					Channel identity
 				</h2>
@@ -552,7 +552,7 @@ export const SettingsChannelSection = () => {
 
 			{/* ── Click-to-Chat QR code section ──────────────────────────────── */}
 			{!isPlaceholder(channel.phoneNumberE164) && (
-				<section className="rounded-lg border border-border/70 p-6 space-y-4">
+				<section className="rounded-lg border border-border/70 p-4 md:p-6 space-y-4">
 					<div className="space-y-1">
 						<h2 className="text-base font-semibold tracking-tight">
 							Click-to-Chat QR Code
@@ -570,7 +570,7 @@ export const SettingsChannelSection = () => {
 
 			{/* ── Click-to-Chat link generator section ────────────────────────── */}
 			{!isPlaceholder(channel.phoneNumberE164) && (
-				<section className="rounded-lg border border-border/70 p-6 space-y-4">
+				<section className="rounded-lg border border-border/70 p-4 md:p-6 space-y-4">
 					<div className="space-y-1">
 						<h2 className="text-base font-semibold tracking-tight">
 							Click-to-Chat Link
@@ -590,7 +590,7 @@ export const SettingsChannelSection = () => {
 			<AutoReplySection saveChannelField={saveChannelField} />
 
 			{/* ── Provider credentials section ──────────────────────────────────── */}
-			<section className="rounded-lg border border-border/70 p-6 space-y-6">
+			<section className="rounded-lg border border-border/70 p-4 md:p-6 space-y-6">
 				<div className="space-y-3">
 					<h2 className="text-base font-semibold tracking-tight">
 						Provider credentials
@@ -664,14 +664,14 @@ export const SettingsChannelSection = () => {
 			</section>
 
 			{/* ── Connection status section ────────────────────────────────────── */}
-			<section className="rounded-lg border border-border/70 p-6 space-y-4">
+			<section className="rounded-lg border border-border/70 p-4 md:p-6 space-y-4">
 				<h2 className="text-base font-semibold tracking-tight">
 					Connection status
 				</h2>
 
 				<div className="space-y-3">
 					{/* Connection indicator */}
-					<div className="flex items-center gap-2 text-sm">
+					<div className="flex flex-wrap items-center gap-2 text-sm">
 						<CircleIcon
 							className={`size-2.5 fill-current ${
 								phoneNumberIdIsReal && wabaIdIsReal
@@ -696,9 +696,9 @@ export const SettingsChannelSection = () => {
 
 					{/* Webhook endpoint */}
 					{webhookEndpoint?.url && (
-						<div className="flex items-center gap-2 text-sm">
+						<div className="flex flex-wrap items-center gap-2 text-sm">
 							<span className="text-muted-foreground">Webhook endpoint:</span>
-							<code className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs">
+							<code className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs break-all">
 								{webhookEndpoint.url}
 							</code>
 						</div>
@@ -706,7 +706,7 @@ export const SettingsChannelSection = () => {
 
 					{/* Quality rating */}
 					{channel.qualityRating && (
-						<div className="flex items-center gap-2 text-sm">
+						<div className="flex flex-wrap items-center gap-2 text-sm">
 							<span className="text-muted-foreground">
 								Phone number quality:
 							</span>
@@ -718,7 +718,7 @@ export const SettingsChannelSection = () => {
 
 					{/* Throughput tier */}
 					{channel.throughputTier && (
-						<div className="flex items-center gap-2 text-sm">
+						<div className="flex flex-wrap items-center gap-2 text-sm">
 							<span className="text-muted-foreground">Throughput tier:</span>
 							<Badge variant="outline">{channel.throughputTier}</Badge>
 						</div>
@@ -782,7 +782,7 @@ export const SettingsChannelSection = () => {
 							type="button"
 							onClick={handleValidate}
 							disabled={validationState.kind === "saving"}
-							className="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-all border bg-background shadow-xs hover:bg-accent hover:text-accent-foreground dark:bg-input/30 dark:border-input dark:hover:bg-input/50 h-8 px-2.5 disabled:pointer-events-none disabled:opacity-50"
+							className="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-all border bg-background shadow-xs hover:bg-accent hover:text-accent-foreground dark:bg-input/30 dark:border-input dark:hover:bg-input/50 h-8 px-2.5 disabled:pointer-events-none disabled:opacity-50 w-full sm:w-auto"
 						>
 							{validationState.kind === "saving" ? (
 								<Loader2Icon className="size-3.5 animate-spin" />
@@ -809,7 +809,7 @@ validationState.kind === "error"
 			</section>
 
 			{/* ── Onboarding checklist section ──────────────────────────────────── */}
-			<section className="rounded-lg border border-border/70 p-6 space-y-6">
+			<section className="rounded-lg border border-border/70 p-4 md:p-6 space-y-6">
 				<div className="flex flex-wrap items-center justify-between gap-3">
 					<div className="space-y-1">
 						<h2 className="text-base font-semibold tracking-tight">
@@ -971,7 +971,7 @@ const AutoReplySection = ({
 	const noAgentsAvailable = agentsLoaded && agents.length === 0;
 
 	return (
-		<section className="rounded-lg border border-border/70 p-6 space-y-6">
+		<section className="rounded-lg border border-border/70 p-4 md:p-6 space-y-6">
 			<div className="space-y-1">
 				<h2 className="text-base font-semibold tracking-tight">Auto-reply</h2>
 				<p className="text-sm text-muted-foreground">
@@ -1078,12 +1078,13 @@ const AutoReplySection = ({
 			) : null}
 
 			{/* Save button + status */}
-			<div className="flex items-center gap-3">
+			<div className="flex flex-col sm:flex-row sm:items-center gap-3">
 				<Button
 					type="button"
 					onClick={() => void handleSave()}
 					disabled={saveState.kind === "saving"}
 					size="sm"
+					className="w-full sm:w-auto"
 				>
 					{saveState.kind === "saving" ? (
 						<>
