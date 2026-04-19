@@ -14,3 +14,16 @@ export {
 	type CostBreakdown,
 	type SpikeAlertResult,
 } from "./src/pricing";
+export {
+	executeRetentionSweep,
+	type RetentionSweepResult,
+} from "./src/adapters/retention";
+
+// BORD-116: Full-text message search
+export {
+	searchMessages,
+	searchConversations,
+	type MessageSearchResult,
+	type ConversationSearchResult,
+	type SearchOptions,
+} from "./src/adapters/message-search";

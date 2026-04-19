@@ -18,3 +18,12 @@ export {
 	executeRetentionSweep,
 	type RetentionSweepResult,
 } from "./adapters/retention";
+
+// BORD-116: Full-text message search
+export {
+	searchMessages,
+	searchConversations,
+	type MessageSearchResult,
+	type ConversationSearchResult,
+	type SearchOptions,
+} from "./adapters/message-search";

@@ -1344,6 +1344,7 @@ export type Database = {
           id: string
           payload: Json
           provider_message_id: string | null
+          search_vector: string | null
           send_mode: string
           status: Database["public"]["Enums"]["message_status"]
           template_name: string | null
@@ -1364,6 +1365,7 @@ export type Database = {
           id?: string
           payload?: Json
           provider_message_id?: string | null
+          search_vector?: string | null
           send_mode?: string
           status?: Database["public"]["Enums"]["message_status"]
           template_name?: string | null
@@ -1384,6 +1386,7 @@ export type Database = {
           id?: string
           payload?: Json
           provider_message_id?: string | null
+          search_vector?: string | null
           send_mode?: string
           status?: Database["public"]["Enums"]["message_status"]
           template_name?: string | null

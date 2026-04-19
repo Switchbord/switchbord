@@ -5,7 +5,6 @@ import {
 	SidebarContent,
 	SidebarGroup,
 	SidebarGroupContent,
-	SidebarInput,
 	SidebarInset,
 	SidebarProvider,
 	SidebarRail,
@@ -25,6 +24,7 @@ import {
 	User,
 } from "lucide-react";
 import { useState } from "react";
+import { MessageSearch } from "./message-search";
 
 // ── Types ──────────────────────────────────────────────────────────────────
 
@@ -75,6 +75,7 @@ interface InnerSidebarProps {
 	activeSection: string;
 	onSectionChange: (id: string) => void;
 	searchInputRef?: React.RefObject<HTMLInputElement | null>;
+	onSearchSelectConversation?: (id: string) => void;
 }
 
 const InnerSidebar = ({
@@ -86,6 +87,7 @@ const InnerSidebar = ({
 	activeSection,
 	onSectionChange,
 	searchInputRef,
+	onSearchSelectConversation,
 }: InnerSidebarProps) => {
 	const { open, toggleSidebar } = useSidebar();
 	const [query, setQuery] = useState("");
@@ -156,33 +158,33 @@ const InnerSidebar = ({
 
 			{/* Right conversation list — visible only when expanded */}
 			{open ? (
-				<SidebarContent className="flex min-w-0 flex-1 flex-col overflow-hidden !p-0 !gap-0">
-					{/* Search */}
+			<SidebarContent className="flex min-w-0 flex-1 flex-col overflow-hidden !p-0 !gap-0">
+					{/* Search — full-text message search */}
 					<div className="flex-none p-3 border-b border-sidebar-border/60">
 						<div className="flex items-center justify-between gap-2 mb-2">
-							<span className="text-sm font-semibold text-sidebar-foreground leading-none">
-								{sections.find((s) => s.id === activeSection)?.title ?? "Inbox"}
-							</span>
-							<button
-								type="button"
-								onClick={() => onUnreadToggle(!unreadOnly)}
-								className={cn(
-									"rounded px-1.5 py-0.5 text-[10px] font-medium transition-colors",
-									unreadOnly
-										? "bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-950/30 dark:text-emerald-400 dark:border-emerald-800"
-										: "text-sidebar-foreground/50 hover:text-sidebar-foreground",
-								)}
-								title={unreadOnly ? "Showing unread only" : "Show unread only"}
-							>
-								Unread
-							</button>
-						</div>
-					<SidebarInput
-						ref={searchInputRef}
-						placeholder="Search conversations…"
-						value={query}
-						onChange={(e) => setQuery(e.target.value)}
-						className="h-8 text-xs"
+						<span className="text-sm font-semibold text-sidebar-foreground leading-none">
+							{sections.find((s) => s.id === activeSection)?.title ?? "Inbox"}
+						</span>
+						<button
+							type="button"
+							onClick={() => onUnreadToggle(!unreadOnly)}
+							className={cn(
+								"rounded px-1.5 py-0.5 text-[10px] font-medium transition-colors",
+								unreadOnly
+									? "bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-950/30 dark:text-emerald-400 dark:border-emerald-800"
+									: "text-sidebar-foreground/50 hover:text-sidebar-foreground",
+							)}
+							title={unreadOnly ? "Showing unread only" : "Show unread only"}
+						>
+							Unread
+						</button>
+					</div>
+					<MessageSearch
+						searchInputRef={searchInputRef}
+						onSelectConversation={(id) => {
+							onSelect(id);
+							onSearchSelectConversation?.(id);
+						}}
 					/>
 					<p className="mt-1.5 text-[10px] text-sidebar-foreground/40">
 						Press <Kbd className="inline px-0.5 py-0 text-[9px]">?</Kbd> for shortcuts
@@ -265,6 +267,7 @@ export interface InboxSidebarProps {
 	unreadOnly: boolean;
 	onUnreadToggle: (v: boolean) => void;
 	searchInputRef?: React.RefObject<HTMLInputElement | null>;
+	onSearchSelectConversation?: (id: string) => void;
 	children: React.ReactNode;
 }
 
@@ -275,6 +278,7 @@ export const InboxSidebar = ({
 	unreadOnly,
 	onUnreadToggle,
 	searchInputRef,
+	onSearchSelectConversation,
 	children,
 }: InboxSidebarProps) => {
 	const [activeSection, setActiveSection] = useState("all");
@@ -294,6 +298,7 @@ export const InboxSidebar = ({
 				activeSection={activeSection}
 				onSectionChange={setActiveSection}
 				searchInputRef={searchInputRef}
+				onSearchSelectConversation={onSearchSelectConversation}
 			/>
 			<SidebarInset className="flex flex-1 flex-col min-w-0 overflow-hidden bg-background">
 				{children}

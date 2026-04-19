@@ -1,0 +1,335 @@
+"use client";
+
+import { cn } from "@repo/design-system/lib/utils";
+import {
+	MessageSquareIcon,
+	SearchIcon,
+	XIcon,
+} from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+
+// ─── Types ────────────────────────────────────────────────────────────────
+
+interface MessageSearchResultItem {
+	readonly id: string;
+	readonly conversationId: string;
+	readonly body: string;
+	readonly senderType: string;
+	readonly createdAt: string;
+	readonly rank: number;
+}
+
+interface ConversationSearchResultItem {
+	readonly conversationId: string;
+	readonly contactName: string;
+	readonly lastMessageAt: string;
+	readonly matchCount: number;
+	readonly topMatch: string;
+}
+
+type SearchType = "messages" | "conversations";
+
+// ─── Highlight matching terms ──────────────────────────────────────────────
+
+const highlightMatches = (text: string, query: string): React.ReactNode => {
+	if (!query.trim()) return text;
+
+	const terms = query
+		.toLowerCase()
+		.split(/\s+/)
+		.filter((t) => t.length > 0);
+	if (terms.length === 0) return text;
+
+	// Build a regex that matches any of the search terms (case-insensitive)
+	const pattern = terms.map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|");
+	const regex = new RegExp(`(${pattern})`, "gi");
+
+	const parts = text.split(regex);
+	return parts.map((part, index) => {
+		const isMatch = terms.some((t) => part.toLowerCase() === t);
+		if (isMatch) {
+			return (
+				<mark key={index} className="bg-yellow-200 dark:bg-yellow-800 rounded-sm px-0.5">
+					{part}
+				</mark>
+			);
+		}
+		return part;
+	});
+};
+
+// ─── Format relative time ──────────────────────────────────────────────────
+
+const formatRelativeTime = (dateStr: string): string => {
+	const now = Date.now();
+	const then = new Date(dateStr).getTime();
+	const diffMs = now - then;
+
+	if (diffMs < 60_000) return "just now";
+	if (diffMs < 3_600_000) return `${Math.floor(diffMs / 60_000)}m ago`;
+	if (diffMs < 86_400_000) return `${Math.floor(diffMs / 3_600_000)}h ago`;
+	if (diffMs < 604_800_000) return `${Math.floor(diffMs / 86_400_000)}d ago`;
+	return new Date(dateStr).toLocaleDateString();
+};
+
+// ─── Props ────────────────────────────────────────────────────────────────
+
+interface MessageSearchProps {
+	/** Called when a result is clicked; passes conversationId to navigate to */
+	onSelectConversation: (conversationId: string) => void;
+	/** External ref for the search input (e.g. for keyboard shortcut focus) */
+	searchInputRef?: React.RefObject<HTMLInputElement | null>;
+	/** Optional className for the wrapper */
+	className?: string;
+}
+
+// ─── Component ─────────────────────────────────────────────────────────────
+
+export const MessageSearch = ({
+	onSelectConversation,
+	searchInputRef,
+	className,
+}: MessageSearchProps) => {
+	const [query, setQuery] = useState("");
+	const [searchType, setSearchType] = useState<SearchType>("messages");
+	const [messageResults, setMessageResults] = useState<MessageSearchResultItem[]>([]);
+	const [conversationResults, setConversationResults] = useState<ConversationSearchResultItem[]>([]);
+	const [total, setTotal] = useState(0);
+	const [isSearching, setIsSearching] = useState(false);
+	const [isExpanded, setIsExpanded] = useState(false);
+	const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+	const internalInputRef = useRef<HTMLInputElement | null>(null);
+
+	// Merge external ref
+	const inputRef = searchInputRef ?? internalInputRef;
+
+	const performSearch = useCallback(
+		async (searchQuery: string, type: SearchType) => {
+			if (!searchQuery.trim()) {
+				setMessageResults([]);
+				setConversationResults([]);
+				setTotal(0);
+				return;
+			}
+
+			setIsSearching(true);
+			try {
+				const params = new URLSearchParams({
+					q: searchQuery,
+					type,
+					limit: "20",
+					offset: "0",
+				});
+
+				const response = await fetch(`/api/search?${params.toString()}`);
+				if (!response.ok) {
+					return;
+				}
+
+				const data = (await response.json()) as {
+					results: MessageSearchResultItem[] | ConversationSearchResultItem[];
+					total: number;
+				};
+
+				if (type === "messages") {
+					setMessageResults(data.results as MessageSearchResultItem[]);
+					setConversationResults([]);
+				} else {
+					setConversationResults(data.results as ConversationSearchResultItem[]);
+					setMessageResults([]);
+				}
+				setTotal(data.total);
+			} catch {
+				// Silently ignore search failures
+			} finally {
+				setIsSearching(false);
+			}
+		},
+		[],
+	);
+
+	// Debounced search trigger
+	useEffect(() => {
+		if (debounceRef.current) {
+			clearTimeout(debounceRef.current);
+		}
+
+		if (!query.trim()) {
+			setMessageResults([]);
+			setConversationResults([]);
+			setTotal(0);
+			return;
+		}
+
+		debounceRef.current = setTimeout(() => {
+			void performSearch(query, searchType);
+		}, 300);
+
+		return () => {
+			if (debounceRef.current) {
+				clearTimeout(debounceRef.current);
+			}
+		};
+	}, [query, searchType, performSearch]);
+
+	const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+		setQuery(e.target.value);
+		if (!isExpanded && e.target.value.trim()) {
+			setIsExpanded(true);
+		}
+	};
+
+	const handleClear = () => {
+		setQuery("");
+		setMessageResults([]);
+		setConversationResults([]);
+		setTotal(0);
+		setIsExpanded(false);
+		inputRef.current?.focus();
+	};
+
+	const handleSelectMessage = (conversationId: string) => {
+		onSelectConversation(conversationId);
+		handleClear();
+	};
+
+	const handleToggleType = () => {
+		setSearchType((prev) => (prev === "messages" ? "conversations" : "messages"));
+	};
+
+	const hasResults =
+		messageResults.length > 0 || conversationResults.length > 0;
+
+	return (
+		<div className={cn("flex flex-col", className)}>
+			{/* Search input */}
+			<div className="relative">
+				<SearchIcon className="absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-sidebar-foreground/40" />
+				<input
+					ref={inputRef}
+					type="text"
+					placeholder="Search messages…"
+					value={query}
+					onChange={handleInputChange}
+					onFocus={() => {
+						if (query.trim()) setIsExpanded(true);
+					}}
+					className="h-8 w-full rounded-md border border-sidebar-border bg-sidebar pl-8 pr-7 text-xs text-sidebar-foreground placeholder:text-sidebar-foreground/40 focus:outline-none focus:ring-1 focus:ring-sidebar-foreground/20"
+				/>
+				{query && (
+					<button
+						type="button"
+						onClick={handleClear}
+						className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded p-0.5 text-sidebar-foreground/40 hover:text-sidebar-foreground"
+					>
+						<XIcon className="size-3" />
+					</button>
+				)}
+			</div>
+
+			{/* Search results panel */}
+			{isExpanded && query.trim() && (
+				<div className="mt-1 max-h-72 overflow-y-auto rounded-md border border-sidebar-border/60 bg-sidebar">
+					{/* Toggle between message and conversation results */}
+					<div className="flex items-center gap-1 border-b border-sidebar-border/60 px-2 py-1.5">
+						<button
+							type="button"
+							onClick={() => handleToggleType()}
+							className={cn(
+								"rounded px-2 py-0.5 text-[10px] font-medium transition-colors",
+								searchType === "messages"
+									? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-400"
+									: "text-sidebar-foreground/50 hover:text-sidebar-foreground",
+							)}
+						>
+							Messages
+						</button>
+						<button
+							type="button"
+							onClick={() => handleToggleType()}
+							className={cn(
+								"rounded px-2 py-0.5 text-[10px] font-medium transition-colors",
+								searchType === "conversations"
+									? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-400"
+									: "text-sidebar-foreground/50 hover:text-sidebar-foreground",
+							)}
+						>
+							Conversations
+						</button>
+						<span className="ml-auto text-[10px] text-sidebar-foreground/40">
+							{isSearching
+								? "Searching…"
+								: total > 0
+									? `${total} result${total !== 1 ? "s" : ""}`
+									: "No results"}
+						</span>
+					</div>
+
+					{/* Message results */}
+					{searchType === "messages" && messageResults.length > 0 && (
+						<div className="flex flex-col">
+							{messageResults.map((result) => (
+								<button
+									key={result.id}
+									type="button"
+									onClick={() => handleSelectMessage(result.conversationId)}
+									className="flex flex-col gap-0.5 px-3 py-2 text-left transition-colors hover:bg-sidebar-accent/60 border-b border-sidebar-border/30 last:border-b-0"
+								>
+									<div className="flex items-center justify-between gap-2">
+										<span className="text-[10px] font-medium text-sidebar-foreground/50">
+											{result.senderType === "inbound" ? "Inbound" : "Outbound"}
+										</span>
+										<time className="text-[10px] text-sidebar-foreground/40">
+											{formatRelativeTime(result.createdAt)}
+										</time>
+									</div>
+									<span className="line-clamp-2 text-xs text-sidebar-foreground/80">
+										{highlightMatches(result.body, query)}
+									</span>
+								</button>
+							))}
+						</div>
+					)}
+
+					{/* Conversation results */}
+					{searchType === "conversations" &&
+						conversationResults.length > 0 && (
+							<div className="flex flex-col">
+								{conversationResults.map((result) => (
+									<button
+										key={result.conversationId}
+										type="button"
+										onClick={() => handleSelectMessage(result.conversationId)}
+										className="flex flex-col gap-0.5 px-3 py-2 text-left transition-colors hover:bg-sidebar-accent/60 border-b border-sidebar-border/30 last:border-b-0"
+									>
+										<div className="flex items-center justify-between gap-2">
+											<span className="text-xs font-medium text-sidebar-foreground">
+												{result.contactName}
+											</span>
+											<span className="text-[10px] text-sidebar-foreground/40">
+												{result.matchCount} match{result.matchCount !== 1 ? "es" : ""}
+											</span>
+										</div>
+										<span className="line-clamp-1 text-xs text-sidebar-foreground/60">
+											{highlightMatches(result.topMatch, query)}
+										</span>
+										<time className="text-[10px] text-sidebar-foreground/40">
+											{formatRelativeTime(result.lastMessageAt)}
+										</time>
+									</button>
+								))}
+							</div>
+						)}
+
+					{/* Empty state */}
+					{!isSearching && !hasResults && query.trim() && (
+						<div className="flex flex-col items-center gap-1 px-3 py-4 text-sidebar-foreground/40">
+							<MessageSquareIcon className="size-4" />
+							<span className="text-xs">No messages found</span>
+						</div>
+					)}
+				</div>
+			)}
+		</div>
+	);
+};
