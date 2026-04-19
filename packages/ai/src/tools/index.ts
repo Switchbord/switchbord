@@ -156,7 +156,7 @@ export function withApprovalGate<TParams extends Record<string, unknown>>(
 			}
 			// Remove the pending entry (consume it)
 			confirmApproval(_approvalId ?? "");
-			return executeFn(realParams);
+			return executeFn(realParams as TParams);
 		}
 
 		// Not confirmed — create pending approval and return marker
@@ -1826,8 +1826,9 @@ export const buildAssistantTools = async (
 				if (denied) return denied;
 
 				try {
-					const { deleteCampaign: deleteCampaignDb } = await import("@repo/database");
-					await deleteCampaignDb(workspaceId, campaignId);
+					const { createAdminClient } = await import("@repo/database");
+					const admin = createAdminClient();
+					await admin.from("campaigns").delete().eq("id", campaignId).eq("workspace_id", workspaceId);
 					return {
 						success: true,
 						campaignId,
