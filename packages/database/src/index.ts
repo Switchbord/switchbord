@@ -35,3 +35,13 @@ export {
 	bulkDeleteContacts,
 	bulkExportContacts,
 } from "./impl";
+
+// BORD-119: Internal conversation notes
+export {
+	getConversationNotes,
+	createConversationNote,
+	updateConversationNote,
+	deleteConversationNote,
+	type ConversationNoteRow,
+	type ConversationNoteWithAuthor,
+} from "./adapters/conversation-notes";

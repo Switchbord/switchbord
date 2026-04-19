@@ -27,3 +27,13 @@ export {
 	type ConversationSearchResult,
 	type SearchOptions,
 } from "./src/adapters/message-search";
+
+// BORD-119: Internal conversation notes
+export {
+	getConversationNotes,
+	createConversationNote,
+	updateConversationNote,
+	deleteConversationNote,
+	type ConversationNoteRow,
+	type ConversationNoteWithAuthor,
+} from "./src/adapters/conversation-notes";
