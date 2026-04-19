@@ -1,0 +1,761 @@
+import { randomUUID } from "node:crypto";
+import type {
+	AccountAlert,
+	AccountAlertSeverity,
+	AccountAlertStatus,
+	AuditLogEntry,
+	BillingSettings,
+	Campaign,
+	ChannelSettingsSummary,
+	Contact,
+	Conversation,
+	CredentialSource,
+	CredentialStatus,
+	CredentialValidationStatus,
+	CustomerDataSettings,
+	DeveloperEndpoint,
+	IntegrationInstall,
+	Journey,
+	Message,
+	OnboardingStatus,
+	OperationsSnapshot,
+	Operator,
+	OperatorAccessState,
+	OutboxJob,
+	RuntimeStatus,
+	SettingsOverview,
+	Tag,
+	Template,
+	WebhookDelivery,
+	WorkspaceAccessSettings,
+	WorkspaceContext,
+	WorkspaceInviteStatus,
+	WorkspaceInviteSummary,
+	WorkspaceMemberRole,
+	WorkspaceSecretKind,
+} from "@repo/domain";
+import {
+	buildMetaSendPayload,
+	detectConsentKeyword,
+	extractMetaWebhookSignals,
+	fetchMetaTemplates,
+	type NormalizedWebhookAccountAlert,
+	parseMetaSendResponse,
+	providerConstraints,
+	resolveProviderApiVersion,
+	validateSendEligibility,
+	validateTemplateSend,
+	webhookEnvelopeSchema,
+} from "@repo/whatsapp";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import {
+	keys,
+	resolveSupabasePublicKey,
+	resolveSupabaseServerKey,
+} from "../../keys";
+import type {
+	Database,
+	Json,
+	RecordWebhookEventInput,
+	Row,
+	TablesInsert,
+	TablesUpdate,
+} from "../../types";
+import {
+	listWorkspaceSecretBindings,
+	readWorkspaceSecret,
+	storeWorkspaceSecret,
+	updateWorkspaceSecretValidation,
+} from "../vault-store";
+
+import { expectData, extractPayloadRecord, mapWebhookRow, nowIso } from "./shared";
+import { resolveWorkspaceContext } from "./workspaces";
+import { upsertInboundContact } from "./contacts";
+import { applyProviderStatusUpdate, ensureChannelForSignal, findOrCreateConversation, insertAuditLog, insertMessageEvent, queueOutboxJobInSupabase, upsertInboundMessage } from "./messages";
+import { recordConsentEventInSupabase } from "./consent";
+
+// ─── WEBHOOK domain ───
+
+export const buildAccountAlertDedupeKey = (
+	webhookEventId: string,
+	alert: NormalizedWebhookAccountAlert,
+) =>
+	[
+		webhookEventId,
+		alert.alertCode ?? "unknown_code",
+		alert.alertType ?? "unknown_type",
+		alert.timestamp,
+	].join(":");
+
+
+export const upsertAccountAlertInSupabase = async (
+	admin: SupabaseClient<Database>,
+	input: {
+		readonly workspaceId: string;
+		readonly existingChannelId?: string | null;
+		readonly webhookEventId: string;
+		readonly alert: NormalizedWebhookAccountAlert;
+	},
+) => {
+	const channelId = await ensureChannelForSignal(admin, input.workspaceId, {
+		phoneNumberId: input.alert.phoneNumberId,
+		displayPhoneNumber: input.alert.displayPhoneNumber,
+		wabaId: input.alert.wabaId,
+		existingChannelId: input.existingChannelId,
+	});
+	const dedupeKey = buildAccountAlertDedupeKey(
+		input.webhookEventId,
+		input.alert,
+	);
+	const timestamp = Number.isNaN(Date.parse(input.alert.timestamp))
+		? nowIso()
+		: new Date(input.alert.timestamp).toISOString();
+
+	const upsertResult = await (admin as any)
+		.from("account_alerts")
+		.upsert(
+			{
+				workspace_id: input.workspaceId,
+				channel_id: channelId,
+				webhook_event_id: input.webhookEventId,
+				waba_id: input.alert.wabaId ?? null,
+				phone_number_id: input.alert.phoneNumberId ?? null,
+				alert_code: input.alert.alertCode ?? null,
+				alert_type: input.alert.alertType ?? null,
+				alert_severity: input.alert.alertSeverity ?? null,
+				alert_status: input.alert.alertStatus ?? null,
+				alert_timestamp: timestamp,
+				dedupe_key: dedupeKey,
+				payload: input.alert.raw,
+			},
+			{ onConflict: "workspace_id,dedupe_key" },
+		)
+		.select("*")
+		.single();
+
+	return expectData(
+		upsertResult.data,
+		upsertResult.error,
+		"upsert account alert",
+	);
+};
+
+
+export const markWebhookEventProcessing = async (
+	admin: SupabaseClient<Database>,
+	webhookEventId: string,
+	input: {
+		readonly status: Row<"webhook_events">["processing_status"];
+		readonly lastError?: string | null;
+	},
+) => {
+	const result = await admin
+		.from("webhook_events")
+		.update({
+			processing_status: input.status,
+			last_error: input.lastError ?? null,
+			processed_at: input.status === "processed" ? nowIso() : null,
+			dead_letter_at: input.status === "dead_letter" ? nowIso() : null,
+		})
+		.eq("id", webhookEventId);
+
+	if (result.error) {
+		throw new Error(`update webhook event processing: ${result.error.message}`);
+	}
+};
+
+
+export const findExistingWebhookEvent = async (
+	admin: SupabaseClient<Database>,
+	input: RecordWebhookEventInput,
+): Promise<Row<"webhook_events"> | null> => {
+	if (input.deliveryId) {
+		const byDelivery = await admin
+			.from("webhook_events")
+			.select("*")
+			.eq("source", input.source)
+			.eq("delivery_id", input.deliveryId)
+			.maybeSingle();
+
+		if (byDelivery.error) {
+			throw new Error(
+				`load webhook by delivery id: ${byDelivery.error.message}`,
+			);
+		}
+
+		if (byDelivery.data) {
+			return byDelivery.data;
+		}
+	}
+
+	if (input.dedupeKey) {
+		const byDedupe = await admin
+			.from("webhook_events")
+			.select("*")
+			.eq("dedupe_key", input.dedupeKey)
+			.maybeSingle();
+
+		if (byDedupe.error) {
+			throw new Error(`load webhook by dedupe key: ${byDedupe.error.message}`);
+		}
+
+		if (byDedupe.data) {
+			return byDedupe.data;
+		}
+	}
+
+	return null;
+};
+
+
+export const recordWebhookDeliveryInSupabase = async (
+	admin: SupabaseClient<Database>,
+	input: {
+		readonly source?: string;
+		readonly direction?: WebhookDelivery["direction"];
+		readonly topic?: string;
+		readonly deliveryId?: string;
+		readonly dedupeKey?: string;
+		readonly signatureValid?: boolean;
+		readonly processingStatus?: WebhookDelivery["processingStatus"];
+		readonly attemptCount?: number;
+		readonly lastError?: string;
+		readonly payload?: Record<string, unknown> | null;
+	},
+): Promise<WebhookDelivery> => {
+	const row = await recordWebhookEventRowInSupabase(admin, {
+		source: input.source ?? "meta",
+		direction: input.direction ?? "inbound",
+		topic: input.topic,
+		deliveryId: input.deliveryId,
+		dedupeKey: input.dedupeKey,
+		signatureValid: input.signatureValid ?? false,
+		processingStatus: input.processingStatus,
+		attemptCount: input.attemptCount,
+		lastError: input.lastError,
+		payload: (input.payload ?? {}) as Json,
+	});
+
+	return mapWebhookRow(row);
+};
+
+
+export const recordWebhookEventRowInSupabase = async (
+	admin: SupabaseClient<Database>,
+	input: RecordWebhookEventInput,
+): Promise<Row<"webhook_events">> => {
+	const existing = await findExistingWebhookEvent(admin, input);
+	if (existing) {
+		return existing;
+	}
+
+	// BORD-157: Route to correct workspace via phone_number_id lookup
+	let resolvedWorkspaceId = input.workspaceId;
+	let resolvedChannelId = input.channelId;
+	if (!resolvedWorkspaceId && input.phoneNumberId) {
+		const routing = await (admin as any)
+			.from("phone_number_routing")
+			.select("workspace_id, channel_id")
+			.eq("phone_number_id", input.phoneNumberId)
+			.eq("is_active", true)
+			.single();
+		if (routing.data) {
+			resolvedWorkspaceId = routing.data.workspace_id;
+			resolvedChannelId = routing.data.channel_id;
+		}
+	}
+
+	if (!resolvedWorkspaceId) {
+		throw new Error(
+			"recordWebhookEventRow: workspaceId could not be resolved (no workspaceId or phoneNumberId routing found)",
+		);
+	}
+
+	const context = await resolveWorkspaceContext(admin, {
+		workspaceId: resolvedWorkspaceId,
+		channelId: resolvedChannelId,
+	});
+	const insertResult = await admin
+		.from("webhook_events")
+		.insert({
+			workspace_id: context.workspaceId,
+			channel_id: context.channelId ?? null,
+			direction: input.direction ?? "inbound",
+			source: input.source,
+			topic: input.topic ?? null,
+			delivery_id: input.deliveryId ?? null,
+			dedupe_key: input.dedupeKey ?? null,
+			signature_header: input.signatureHeader ?? null,
+			signature_valid: input.signatureValid ?? false,
+			request_headers: input.requestHeaders ?? {},
+			raw_body: input.rawBody ?? null,
+			payload: input.payload,
+			processing_status:
+				input.processingStatus ??
+				(input.signatureValid ? "processed" : "failed"),
+			attempt_count: input.attemptCount ?? 1,
+			last_error:
+				input.lastError ??
+				((input.signatureValid ?? false) ? null : "invalid_signature"),
+			processed_at:
+				input.processingStatus === "processed" ||
+				(!input.processingStatus && input.signatureValid)
+					? nowIso()
+					: null,
+			trace_id: input.traceId ?? null, // BORD-207: correlation ID
+		})
+		.select("*")
+		.single();
+
+	return expectData(
+		insertResult.data,
+		insertResult.error,
+		"insert webhook event",
+	);
+};
+
+
+export const recordWebhookEventInSupabase = async (
+	admin: SupabaseClient<Database>,
+	input: RecordWebhookEventInput,
+): Promise<{
+	readonly id: string;
+	readonly source: string;
+	readonly topic?: string;
+	readonly signatureValid: boolean;
+	readonly receivedAt: string;
+	readonly payload: Json;
+}> => {
+	const row = await recordWebhookEventRowInSupabase(admin, input);
+	return {
+		id: row.id,
+		source: row.source,
+		topic: row.topic ?? undefined,
+		signatureValid: row.signature_valid,
+		receivedAt: row.received_at,
+		payload: row.payload,
+	};
+};
+
+
+export const getWebhookEventByIdFromSupabase = async (
+	admin: SupabaseClient<Database>,
+	webhookId: string,
+	workspaceId: string,
+): Promise<WebhookDelivery | null> => {
+	const query = admin
+		.from("webhook_events")
+		.select("*")
+		.eq("id", webhookId)
+		.eq("workspace_id", workspaceId);
+	const result = await query.maybeSingle();
+
+	if (result.error) {
+		throw new Error(`get webhook event by id: ${result.error.message}`);
+	}
+
+	return result.data ? mapWebhookRow(result.data) : null;
+};
+
+
+export const processStoredWebhookEventInSupabase = async (
+	admin: SupabaseClient<Database>,
+	webhookEventId: string,
+) => {
+	const eventResult = await admin
+		.from("webhook_events")
+		.select("*")
+		.eq("id", webhookEventId)
+		.maybeSingle();
+
+	if (eventResult.error) {
+		throw new Error(
+			`load webhook event ${webhookEventId}: ${eventResult.error.message}`,
+		);
+	}
+
+	const event = eventResult.data;
+	if (!event) {
+		throw new Error(`webhook event ${webhookEventId} not found`);
+	}
+
+	const payloadRecord = extractPayloadRecord(event.payload);
+	const parsedPayload = webhookEnvelopeSchema.safeParse(payloadRecord);
+
+	if (!parsedPayload.success) {
+		await markWebhookEventProcessing(admin, webhookEventId, {
+			status: "failed",
+			lastError: "invalid_payload",
+		});
+		throw new Error(`webhook event ${webhookEventId} has invalid payload`);
+	}
+
+	const context = await resolveWorkspaceContext(admin, {
+		workspaceId: event.workspace_id as string,
+		channelId: event.channel_id ?? undefined,
+	});
+	const normalized = extractMetaWebhookSignals(parsedPayload.data);
+	let processedMessages = 0;
+	let duplicateMessages = 0;
+	let processedStatuses = 0;
+	let unmatchedStatuses = 0;
+	let processedAccountAlerts = 0;
+
+	for (const message of normalized.messages) {
+		const channelId = await ensureChannelForSignal(admin, context.workspaceId, {
+			phoneNumberId: message.phoneNumberId,
+			displayPhoneNumber: message.displayPhoneNumber,
+			wabaId: message.wabaId,
+			existingChannelId: event.channel_id,
+		});
+		const contact = await upsertInboundContact(admin, context.workspaceId, {
+			waId: message.from,
+			profileName: message.profileName,
+			timestamp: message.timestamp,
+		});
+		const conversation = await findOrCreateConversation(admin, {
+			workspaceId: context.workspaceId,
+			channelId,
+			contactId: contact.id,
+			timestamp: message.timestamp,
+		});
+		const existingMessage = await admin
+			.from("messages")
+			.select("id")
+			.eq("workspace_id", context.workspaceId)
+			.eq("provider_message_id", message.providerMessageId)
+			.maybeSingle();
+
+		if (existingMessage.error) {
+			throw new Error(
+				`load inbound message ${message.providerMessageId}: ${existingMessage.error.message}`,
+			);
+		}
+
+		const persistedMessage = await upsertInboundMessage(admin, {
+			workspaceId: context.workspaceId,
+			conversationId: conversation.id,
+			channelId,
+			contactId: contact.id,
+			providerMessageId: message.providerMessageId,
+			body: message.body,
+			profileName: message.profileName,
+			timestamp: message.timestamp,
+			raw: message.raw,
+			type: message.type,
+		});
+		await insertMessageEvent(admin, {
+			workspaceId: context.workspaceId,
+			messageId: persistedMessage.id,
+			eventType: "webhook.message.received",
+			providerEventId: `${webhookEventId}:message:${message.providerMessageId}`,
+			payload: message.raw as Json,
+		});
+
+		// BORD-193: Consent keyword detection (supersedes H-06 opt-out-only logic)
+		if (!existingMessage.data) {
+			const consentKeyword = detectConsentKeyword(message.body);
+			if (consentKeyword !== null) {
+				const eventType = consentKeyword === "stop" ? "opted_out" : "opted_in";
+				// Record consent event (trigger updates contacts.consent_state).
+				await recordConsentEventInSupabase(admin, {
+					workspaceId: context.workspaceId,
+					contactId: contact.id,
+					channelId,
+					eventType,
+					source: "keyword",
+					actor: "system",
+					metadata: {
+						keyword: message.body.trim().toUpperCase(),
+						providerMessageId: message.providerMessageId,
+					},
+				});
+
+				// Keep legacy subscriber_status in sync for existing callers that
+				// still read the old field.
+				const legacyStatus =
+					consentKeyword === "stop" ? "unsubscribed" : "subscribed";
+				const statusUpdate = await admin
+					.from("contacts")
+					.update({ subscriber_status: legacyStatus })
+					.eq("id", contact.id);
+				if (statusUpdate.error) {
+					throw new Error(
+						`update subscriber_status for consent-keyword contact ${contact.id}: ${statusUpdate.error.message}`,
+					);
+				}
+
+				await insertAuditLog(admin, {
+					workspaceId: context.workspaceId,
+					actorType: "system",
+					action:
+						consentKeyword === "stop"
+							? "contact.unsubscribed"
+							: "contact.resubscribed",
+					entityType: "contact",
+					entityId: contact.id,
+					summary: `Contact ${contact.id} sent consent keyword "${message.body.trim()}" (${consentKeyword}).`,
+				});
+			}
+		}
+
+		if (existingMessage.data) {
+			duplicateMessages += 1;
+		} else {
+			processedMessages += 1;
+
+			// BORD-192: Auto-trigger agent.run when channel has auto-reply enabled.
+			// New inbound messages only — skip duplicates to avoid repeated agent runs.
+			try {
+				// biome-ignore lint/suspicious/noExplicitAny: auto_reply_* columns not yet in generated types
+				const channelRow = await (admin as any)
+					.from("channels")
+					.select("auto_reply_mode, auto_reply_agent_id")
+					.eq("id", channelId)
+					.maybeSingle();
+
+				const autoReplyMode =
+					typeof channelRow?.data?.auto_reply_mode === "string"
+						? (channelRow.data.auto_reply_mode as string)
+						: "off";
+				const autoReplyAgentId =
+					typeof channelRow?.data?.auto_reply_agent_id === "string"
+						? (channelRow.data.auto_reply_agent_id as string)
+						: null;
+
+				if (autoReplyMode !== "off" && autoReplyAgentId) {
+					await admin.from("outbox_jobs").insert({
+						workspace_id: context.workspaceId,
+						job_type: "agent.run",
+						status: "pending",
+						priority: 60,
+						scheduled_at: nowIso(),
+						attempt_count: 0,
+						max_attempts: 5,
+						dedupe_key: `agent.run:${conversation.id}:${persistedMessage.id}`,
+						payload: {
+							agentId: autoReplyAgentId,
+							conversationId: conversation.id,
+							messageId: persistedMessage.id,
+							workspaceId: context.workspaceId,
+							mode: autoReplyMode,
+							triggerSource: "webhook.inbound",
+						} as Json,
+					});
+				}
+			} catch (error) {
+				// Non-critical — a missed auto-trigger must not break inbound processing.
+				console.warn(
+					`[processStoredWebhookEvent] auto-reply enqueue failed for conversation ${conversation.id}: ${
+						error instanceof Error ? error.message : String(error)
+					}`,
+				);
+			}
+		}
+	}
+
+	for (const status of normalized.statuses) {
+		const applied = await applyProviderStatusUpdate(
+			admin,
+			context.workspaceId,
+			{
+				providerMessageId: status.providerMessageId,
+				status: status.status,
+				timestamp: status.timestamp,
+				conversationExpiration: status.conversationExpiration,
+				errorCode: status.errorCode,
+				raw: status.raw,
+			},
+		);
+
+		if (applied) {
+			processedStatuses += 1;
+		} else {
+			unmatchedStatuses += 1;
+		}
+	}
+
+	for (const alert of normalized.accountAlerts) {
+		await upsertAccountAlertInSupabase(admin, {
+			workspaceId: context.workspaceId,
+			existingChannelId: event.channel_id,
+			webhookEventId,
+			alert,
+		});
+		processedAccountAlerts += 1;
+	}
+
+	if (processedAccountAlerts > 0) {
+		await insertAuditLog(admin, {
+			workspaceId: context.workspaceId,
+			actorType: "system",
+			action: "account_alerts.processed",
+			entityType: "account_alert",
+			entityId: webhookEventId,
+			summary: `Persisted ${processedAccountAlerts} account alerts from webhook ${webhookEventId}.`,
+		});
+	}
+
+	await markWebhookEventProcessing(admin, webhookEventId, {
+		status: "processed",
+		lastError: null,
+	});
+	await insertAuditLog(admin, {
+		workspaceId: context.workspaceId,
+		actorType: "system",
+		action: "webhook.processed",
+		entityType: "webhook_event",
+		entityId: webhookEventId,
+		summary: `Processed webhook ${webhookEventId}: ${processedMessages} new messages, ${duplicateMessages} duplicates, ${processedStatuses} status updates, ${unmatchedStatuses} unmatched statuses, ${processedAccountAlerts} account alerts.`,
+	});
+
+	return {
+		webhookEventId,
+		processedMessages,
+		duplicateMessages,
+		processedStatuses,
+		unmatchedStatuses,
+		processedAccountAlerts,
+	};
+};
+
+
+export const ingestMetaWebhookInSupabase = async (
+	admin: SupabaseClient<Database>,
+	input: RecordWebhookEventInput,
+): Promise<{
+	readonly accepted: boolean;
+	readonly mode: "supabase";
+	readonly duplicate: boolean;
+	readonly webhookEventId: string;
+	readonly processedMessages: number;
+	readonly processedStatuses: number;
+	readonly processedAccountAlerts: number;
+	readonly receivedAt: string;
+}> => {
+	const existing = await findExistingWebhookEvent(admin, input);
+	const row = existing ?? (await recordWebhookEventRowInSupabase(admin, input));
+	const payload = extractPayloadRecord(row.payload);
+	const parsedPayload = webhookEnvelopeSchema.safeParse(payload);
+	const normalized = parsedPayload.success
+		? extractMetaWebhookSignals(parsedPayload.data)
+		: {
+				messages: [],
+				statuses: [],
+				accountAlerts: [],
+			};
+
+	return {
+		accepted: true,
+		mode: "supabase",
+		duplicate: Boolean(existing),
+		webhookEventId: row.id,
+		processedMessages: normalized.messages.length,
+		processedStatuses: normalized.statuses.length,
+		processedAccountAlerts: normalized.accountAlerts.length,
+		receivedAt: row.received_at,
+	};
+};
+
+
+export const replayWebhookDeliveryInSupabase = async (
+	admin: SupabaseClient<Database>,
+	webhookDeliveryId: string,
+	workspaceId: string,
+): Promise<{
+	readonly delivery: WebhookDelivery;
+	readonly job: OutboxJob;
+} | null> => {
+	const currentResult = await admin
+		.from("webhook_events")
+		.select("*")
+		.eq("id", webhookDeliveryId)
+		.maybeSingle();
+
+	if (currentResult.error) {
+		throw new Error(`load webhook for replay: ${currentResult.error.message}`);
+	}
+
+	const current = currentResult.data;
+	if (!current) {
+		return null;
+	}
+
+	// Verify the webhook event belongs to the caller's workspace
+	if (current.workspace_id && current.workspace_id !== workspaceId) {
+		console.warn(
+			`[replay] workspace scope violation: webhook ${webhookDeliveryId} belongs to workspace ${current.workspace_id}, caller workspace ${workspaceId}`,
+		);
+		return null;
+	}
+
+	const updateResult = await admin
+		.from("webhook_events")
+		.update({
+			attempt_count: current.attempt_count + 1,
+			processing_status: "queued",
+			last_error: null,
+			processed_at: null,
+			dead_letter_at: null,
+		})
+		.eq("id", current.id)
+		.select("*")
+		.single();
+	const row = expectData(
+		updateResult.data,
+		updateResult.error,
+		"replay webhook",
+	);
+	const job = await queueOutboxJobInSupabase(
+		admin,
+		{
+			jobType: "webhook.replay",
+			dedupeKey: `replay:${webhookDeliveryId}:${row.attempt_count}`,
+			priority: 10,
+			payload: {
+				webhookDeliveryId,
+			},
+		},
+		workspaceId,
+	);
+	await insertAuditLog(admin, {
+		workspaceId: row.workspace_id as string,
+		actorType: "operator",
+		action: "webhook.replayed",
+		entityType: "webhook_delivery",
+		entityId: row.id,
+		summary: `Queued replay for webhook delivery ${webhookDeliveryId}.`,
+	});
+
+	return {
+		delivery: mapWebhookRow(row),
+		job,
+	};
+};
+
+
+export const replayWebhookEventInSupabase = async (
+	admin: SupabaseClient<Database>,
+	webhookId: string,
+	workspaceId: string,
+): Promise<{
+	readonly replayedFromId: string;
+	readonly webhookEvent: WebhookDelivery;
+	readonly outboxJob: OutboxJob;
+} | null> => {
+	const replay = await replayWebhookDeliveryInSupabase(
+		admin,
+		webhookId,
+		workspaceId,
+	);
+	if (!replay) {
+		return null;
+	}
+
+	return {
+		replayedFromId: webhookId,
+		webhookEvent: replay.delivery,
+		outboxJob: replay.job,
+	};
+};
+

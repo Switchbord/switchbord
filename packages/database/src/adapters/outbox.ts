@@ -1,0 +1,825 @@
+import { randomUUID } from "node:crypto";
+import type {
+	AccountAlert,
+	AccountAlertSeverity,
+	AccountAlertStatus,
+	AuditLogEntry,
+	BillingSettings,
+	Campaign,
+	ChannelSettingsSummary,
+	Contact,
+	Conversation,
+	CredentialSource,
+	CredentialStatus,
+	CredentialValidationStatus,
+	CustomerDataSettings,
+	DeveloperEndpoint,
+	IntegrationInstall,
+	Journey,
+	Message,
+	OnboardingStatus,
+	OperationsSnapshot,
+	Operator,
+	OperatorAccessState,
+	OutboxJob,
+	RuntimeStatus,
+	SettingsOverview,
+	Tag,
+	Template,
+	WebhookDelivery,
+	WorkspaceAccessSettings,
+	WorkspaceContext,
+	WorkspaceInviteStatus,
+	WorkspaceInviteSummary,
+	WorkspaceMemberRole,
+	WorkspaceSecretKind,
+} from "@repo/domain";
+import {
+	buildMetaSendPayload,
+	detectConsentKeyword,
+	extractMetaWebhookSignals,
+	fetchMetaTemplates,
+	type NormalizedWebhookAccountAlert,
+	parseMetaSendResponse,
+	providerConstraints,
+	resolveProviderApiVersion,
+	validateSendEligibility,
+	validateTemplateSend,
+	webhookEnvelopeSchema,
+} from "@repo/whatsapp";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import {
+	keys,
+	resolveSupabasePublicKey,
+	resolveSupabaseServerKey,
+} from "../../keys";
+import type {
+	Database,
+	Json,
+	RecordWebhookEventInput,
+	Row,
+	TablesInsert,
+	TablesUpdate,
+} from "../../types";
+import {
+	listWorkspaceSecretBindings,
+	readWorkspaceSecret,
+	storeWorkspaceSecret,
+	updateWorkspaceSecretValidation,
+} from "../vault-store";
+
+import { extractPayloadRecord, mapOutboxRow, nowIso } from "./shared";
+import { resolveWorkspaceContext } from "./workspaces";
+import { syncTemplatesFromMetaInSupabase } from "./templates";
+import { dispatchCampaignInSupabase } from "./campaigns";
+import { dispatchMessageViaMetaInSupabase, insertAuditLog, queueOutboxJobInSupabase } from "./messages";
+import { processStoredWebhookEventInSupabase } from "./webhook";
+
+// ─── OUTBOX domain ───
+
+export const claimNextOutboxJobFromSupabase = async (
+	admin: SupabaseClient<Database>,
+	workspaceId?: string,
+): Promise<OutboxJob | null> => {
+	// When workspaceId is provided, validate it exists; otherwise the worker
+	// claims jobs across all workspaces (DB function supports NULL param).
+	if (workspaceId) {
+		await resolveWorkspaceContext(admin, { workspaceId });
+	}
+
+	// Use the atomic claim_next_outbox_job DB function which uses
+	// SELECT FOR UPDATE SKIP LOCKED to prevent double-processing under
+	// concurrent workers - no retry loop required.
+	const result = await admin.rpc("claim_next_outbox_job", {
+		p_workspace_id: workspaceId ?? undefined,
+	});
+
+	if (result.error) {
+		throw new Error(`claim next outbox job: ${result.error.message}`);
+	}
+
+	const rows = result.data as unknown[];
+	if (!rows || rows.length === 0) {
+		return null;
+	}
+
+	return mapOutboxRow(rows[0] as Parameters<typeof mapOutboxRow>[0]);
+};
+
+
+export const completeOutboxJobInSupabase = async (
+	admin: SupabaseClient<Database>,
+	jobId: string,
+): Promise<OutboxJob | null> => {
+	const result = await admin
+		.from("outbox_jobs")
+		.update({
+			status: "completed",
+			finished_at: nowIso(),
+			last_error: null,
+		})
+		.eq("id", jobId)
+		.select("*")
+		.maybeSingle();
+
+	if (result.error) {
+		throw new Error(`complete outbox job: ${result.error.message}`);
+	}
+
+	return result.data ? mapOutboxRow(result.data) : null;
+};
+
+
+export const failOutboxJobInSupabase = async (
+	admin: SupabaseClient<Database>,
+	jobId: string,
+	errorMessage: string,
+	scheduledAt?: string,
+): Promise<OutboxJob | null> => {
+	const updatePayload: TablesUpdate<"outbox_jobs"> = {
+		status: "failed",
+		finished_at: nowIso(),
+		last_error: errorMessage,
+	};
+	if (scheduledAt) {
+		// Schedule a retry: reset to pending with the specified scheduled_at time
+		updatePayload.status = "pending";
+		updatePayload.finished_at = null;
+		updatePayload.scheduled_at = scheduledAt;
+	}
+	const result = await admin
+		.from("outbox_jobs")
+		.update(updatePayload)
+		.eq("id", jobId)
+		.select("*")
+		.maybeSingle();
+
+	if (result.error) {
+		throw new Error(`fail outbox job: ${result.error.message}`);
+	}
+
+	return result.data ? mapOutboxRow(result.data) : null;
+};
+
+
+export const rateLimitOutboxJobInSupabase = async (
+	admin: SupabaseClient<Database>,
+	jobId: string,
+	retryAfterIso: string,
+): Promise<OutboxJob | null> => {
+	// Step 1: read the current attempts value
+	const readResult = await (admin as any)
+		.from("outbox_jobs")
+		.select("attempts")
+		.eq("id", jobId)
+		.maybeSingle();
+
+	const currentAttempts: number =
+		typeof readResult.data?.attempts === "number"
+			? readResult.data.attempts
+			: 0;
+
+	// Step 2: write rate_limited status + incremented attempts
+	const updateResult = await (admin as any)
+		.from("outbox_jobs")
+		.update({
+			status: "rate_limited",
+			retry_after: retryAfterIso,
+			attempts: currentAttempts + 1,
+		})
+		.eq("id", jobId)
+		.select("*")
+		.maybeSingle();
+
+	if (updateResult.error) {
+		throw new Error(`rate limit outbox job: ${updateResult.error.message}`);
+	}
+
+	return updateResult.data ? mapOutboxRow(updateResult.data) : null;
+};
+
+
+export const executeOutboxJobInSupabase = async (
+	admin: SupabaseClient<Database>,
+	jobId: string,
+): Promise<{
+	readonly jobType: string;
+	readonly summary: string;
+}> => {
+	const jobResult = await admin
+		.from("outbox_jobs")
+		.select("*")
+		.eq("id", jobId)
+		.maybeSingle();
+
+	if (jobResult.error) {
+		throw new Error(`load outbox job ${jobId}: ${jobResult.error.message}`);
+	}
+
+	const job = jobResult.data;
+	if (!job) {
+		throw new Error(`outbox job ${jobId} not found`);
+	}
+
+	const payload = extractPayloadRecord(job.payload);
+
+	if (job.job_type === "process_webhook_event") {
+		const webhookEventId =
+			typeof payload?.webhookEventId === "string"
+				? payload.webhookEventId
+				: null;
+
+		if (!webhookEventId) {
+			throw new Error(`outbox job ${jobId} is missing webhookEventId`);
+		}
+
+		const result = await processStoredWebhookEventInSupabase(
+			admin,
+			webhookEventId,
+		);
+
+		return {
+			jobType: job.job_type,
+			summary: `processed ${result.processedMessages} messages, ${result.processedStatuses} statuses, and ${result.processedAccountAlerts} account alerts`,
+		};
+	}
+
+	if (job.job_type === "webhook.replay") {
+		const webhookDeliveryId =
+			typeof payload?.webhookDeliveryId === "string"
+				? payload.webhookDeliveryId
+				: null;
+
+		if (!webhookDeliveryId) {
+			throw new Error(`outbox job ${jobId} is missing webhookDeliveryId`);
+		}
+
+		const result = await processStoredWebhookEventInSupabase(
+			admin,
+			webhookDeliveryId,
+		);
+
+		return {
+			jobType: job.job_type,
+			summary: `replayed ${result.processedMessages} messages, ${result.processedStatuses} statuses, and ${result.processedAccountAlerts} account alerts`,
+		};
+	}
+
+	if (job.job_type === "message.dispatch") {
+		const result = await dispatchMessageViaMetaInSupabase(admin, job);
+		if (!result) {
+			return { jobType: job.job_type, summary: "dispatch failed" };
+		}
+		return {
+			jobType: job.job_type,
+			summary: `dispatched message ${result.message.id} as ${result.providerMessageId} (${result.providerStatus})`,
+		};
+	}
+
+	if (
+		job.job_type === "journey_trigger" ||
+		job.job_type === "journey.trigger.legacy"
+	) {
+		// Stub handler: acknowledge journey trigger jobs without crashing the worker.
+		// A full journey engine integration should replace this body.
+		const contactId =
+			typeof payload?.contactId === "string" ? payload.contactId : null;
+		const journeyId =
+			typeof payload?.journeyId === "string" ? payload.journeyId : null;
+		console.info(
+			`[executeOutboxJob] journey trigger stub: job=${jobId} type=${job.job_type} contactId=${contactId} journeyId=${journeyId}`,
+		);
+		await insertAuditLog(admin, {
+			workspaceId: job.workspace_id,
+			actorType: "system",
+			action: "journey_triggered",
+			entityType: "outbox_job",
+			entityId: jobId,
+			summary: `Journey trigger acknowledged for job ${jobId} (${job.job_type}). contactId=${contactId ?? "unknown"} journeyId=${journeyId ?? "unknown"}.`,
+		});
+		return {
+			jobType: job.job_type,
+			summary: `journey trigger acknowledged for job ${jobId}`,
+		};
+	}
+
+	if (job.job_type === "emarsys.event.process") {
+		const eventType =
+			typeof payload?.eventType === "string" ? payload.eventType : "unknown";
+		const contactId =
+			typeof payload?.contactId === "string" ? payload.contactId : null;
+		const externalId =
+			typeof payload?.externalId === "string" ? payload.externalId : null;
+		console.info(
+			`[executeOutboxJob] emarsys event process: job=${jobId} eventType=${eventType} contactId=${contactId}`,
+		);
+		// Log the full emarsys payload to audit_logs for traceability
+		// Use job.workspace_id directly instead of resolveWorkspaceContext
+		const workspaceId = job.workspace_id;
+		const auditInsert: TablesInsert<"audit_logs"> = {
+			workspace_id: workspaceId,
+			actor_type: "integration",
+			action: "emarsys.event.process",
+			entity_type: "outbox_job",
+			entity_id: jobId,
+			before_state: null,
+			after_state: job.payload ?? null,
+			metadata: {
+				summary: `Emarsys event processed for job ${jobId}. eventType=${eventType}${contactId ? ` contactId=${contactId}` : ""}${externalId ? ` externalId=${externalId}` : ""}`,
+			},
+		};
+		const auditResult = await admin.from("audit_logs").insert(auditInsert);
+		if (auditResult.error) {
+			console.warn(
+				`[executeOutboxJob] failed to insert audit log for emarsys event job ${jobId}: ${auditResult.error.message}`,
+			);
+		}
+		return {
+			jobType: job.job_type,
+			summary: `emarsys event processed for job ${jobId} eventType=${eventType}`,
+		};
+	}
+
+	if (job.job_type === "template.sync") {
+		console.info(`[executeOutboxJob] template sync: job=${jobId}`);
+		const syncResult = await syncTemplatesFromMetaInSupabase(
+			admin,
+			job.workspace_id,
+		);
+		return {
+			jobType: job.job_type,
+			summary: `template sync: added=${syncResult.added} updated=${syncResult.updated} unchanged=${syncResult.unchanged} total=${syncResult.total}`,
+		};
+	}
+
+	if (job.job_type === "agent.run") {
+		const agentConfigRaw =
+			typeof payload?.agentConfig === "object" && payload.agentConfig
+				? (payload.agentConfig as Record<string, unknown>)
+				: null;
+		const conversationId =
+			typeof payload?.conversationId === "string"
+				? payload.conversationId
+				: null;
+		const payloadAgentId =
+			typeof payload?.agentId === "string" ? payload.agentId : null;
+		const payloadMessageId =
+			typeof payload?.messageId === "string" ? payload.messageId : null;
+		const payloadMode =
+			payload?.mode === "auto_send" || payload?.mode === "draft"
+				? (payload.mode as "auto_send" | "draft")
+				: null;
+		const triggerSource =
+			typeof payload?.triggerSource === "string" ? payload.triggerSource : null;
+
+		if (!conversationId || (!agentConfigRaw && !payloadAgentId)) {
+			throw new Error(
+				`agent.run job ${jobId} missing agentConfig/agentId or conversationId`,
+			);
+		}
+
+		// Load conversation to get workspace context
+		const convResult = await admin
+			.from("conversations")
+			.select(
+				"id, workspace_id, channel_id, contact_id, service_window_state, service_window_closes_at",
+			)
+			.eq("id", conversationId)
+			.maybeSingle();
+
+		if (convResult.error || !convResult.data) {
+			throw new Error(
+				`agent.run job ${jobId}: conversation not found — ${convResult.error?.message ?? "missing"}`,
+			);
+		}
+
+		const conversation = convResult.data;
+
+		// BORD-192: when triggered by agentId, hydrate config from ai_agents row.
+		let agentConfig: Record<string, unknown> | null = agentConfigRaw;
+		if (!agentConfig && payloadAgentId) {
+			// biome-ignore lint/suspicious/noExplicitAny: ai_agents not yet in generated types
+			const agentRow = await (admin as any)
+				.from("ai_agents")
+				.select(
+					"id, name, provider, model, system_prompt, temperature, max_tokens, tools, use_case, is_active",
+				)
+				.eq("id", payloadAgentId)
+				.eq("workspace_id", conversation.workspace_id)
+				.maybeSingle();
+
+			if (agentRow?.error || !agentRow?.data) {
+				throw new Error(
+					`agent.run job ${jobId}: agent ${payloadAgentId} not found — ${agentRow?.error?.message ?? "missing"}`,
+				);
+			}
+			if (agentRow.data.is_active === false) {
+				console.warn(
+					`[agent.run] agent ${payloadAgentId} is inactive — skipping job ${jobId}`,
+				);
+				return {
+					jobType: job.job_type,
+					summary: `agent.run skipped: agent ${payloadAgentId} inactive`,
+				};
+			}
+			agentConfig = {
+				id: agentRow.data.id,
+				name: agentRow.data.name,
+				provider: agentRow.data.provider,
+				model: agentRow.data.model,
+				systemPrompt: agentRow.data.system_prompt,
+				temperature: agentRow.data.temperature,
+				maxTokens: agentRow.data.max_tokens,
+				tools: agentRow.data.tools,
+			};
+		}
+
+		if (!agentConfig) {
+			throw new Error(`agent.run job ${jobId}: unable to resolve agent config`);
+		}
+
+		// Load recent messages for the conversation
+		const msgsResult = await admin
+			.from("messages")
+			.select("id, direction, body, created_at")
+			.eq("conversation_id", conversationId)
+			.order("created_at", { ascending: false })
+			.limit(20);
+
+		if (msgsResult.error) {
+			throw new Error(`Failed to load messages: ${msgsResult.error.message}`);
+		}
+
+		const conversationMessages = (msgsResult.data ?? []).reverse().map((m) => ({
+			id: m.id,
+			role: (m.direction === "outbound" || m.direction === "system"
+				? "assistant"
+				: "user") as "user" | "assistant" | "system",
+			content: m.body ?? "",
+			createdAt: m.created_at,
+		}));
+
+		// Resolve agent config fields
+		const agentName =
+			typeof agentConfig.name === "string" ? agentConfig.name : "Margaret";
+		const provider =
+			agentConfig.provider === "openai" ||
+			agentConfig.provider === "anthropic" ||
+			agentConfig.provider === "openrouter"
+				? agentConfig.provider
+				: ("openrouter" as const);
+		const model =
+			typeof agentConfig.model === "string"
+				? agentConfig.model
+				: "openrouter/anthropic/claude-sonnet-4";
+		const systemPrompt =
+			typeof agentConfig.systemPrompt === "string"
+				? agentConfig.systemPrompt
+				: "";
+		const temperature =
+			typeof agentConfig.temperature === "number"
+				? agentConfig.temperature
+				: 0.7;
+		const maxTokens =
+			typeof agentConfig.maxTokens === "number" ? agentConfig.maxTokens : 1024;
+		const sendMode =
+			payloadMode === "auto_send"
+				? "auto_send"
+				: payloadMode === "draft"
+					? "draft_only"
+					: agentConfig.sendMode === "auto_send"
+						? "auto_send"
+						: "draft_only";
+
+		// Resolve the API key for the agent's provider
+		const secretKind =
+			provider === "openai"
+				? "openai-api-key"
+				: provider === "anthropic"
+					? "anthropic-api-key"
+					: "openrouter-api-key";
+
+		const apiKey = await readWorkspaceSecret({
+			workspaceId: conversation.workspace_id,
+			kind: secretKind,
+			fallbackValue:
+				process.env[
+					secretKind
+						.toUpperCase()
+						.replaceAll("-", "_") as keyof NodeJS.ProcessEnv
+				],
+		});
+
+		if (!apiKey) {
+			throw new Error(
+				`agent.run job ${jobId}: no API key found for provider ${provider}`,
+			);
+		}
+
+		// Execute the agent with execution tracking
+		const agentIdStr = (
+			typeof agentConfig.id === "string" ? agentConfig.id : jobId
+		) as string;
+		const { executeAgent } = await import("@repo/ai");
+
+		const result = await executeAgent({
+			agent: {
+				id: agentIdStr,
+				name: agentName,
+				provider,
+				model,
+				systemPrompt,
+				temperature,
+				maxTokens,
+				tools: Array.isArray(agentConfig.tools)
+					? (agentConfig.tools as import("@repo/ai").AgentToolDef[])
+					: [],
+				mcpServers: [],
+				useCase: "customer_response",
+				isActive: true,
+				sendMode,
+			},
+			workspaceId: conversation.workspace_id,
+			conversationId,
+			messages: conversationMessages,
+			apiKey,
+			tracking: {
+				onStart: async (executionId: string) => {
+					try {
+						// biome-ignore lint/suspicious/noExplicitAny: ai_agent_executions not yet in generated types
+						await (admin as any).from("ai_agent_executions").insert({
+							id: executionId,
+							workspace_id: conversation.workspace_id,
+							agent_id: agentIdStr,
+							conversation_id: conversationId,
+							trigger_type: "inbound_message",
+							status: "running",
+						});
+					} catch {
+						// Non-critical — tracking insert failure should not block execution
+					}
+				},
+			onComplete: async (executionId, agentResult) => {
+				try {
+					// biome-ignore lint/suspicious/noExplicitAny: ai_agent_executions not yet in generated types
+					await (admin as any)
+						.from("ai_agent_executions")
+						.update({
+							status: "completed",
+							input_tokens: agentResult.usage.promptTokens,
+							output_tokens: agentResult.usage.completionTokens,
+							tool_calls: agentResult.toolCalls.map((tc) => ({
+								name: tc.name,
+								args: tc.args,
+								result: tc.result,
+								duration_ms: tc.durationMs,
+							})),
+							result: agentResult.text,
+							duration_ms: agentResult.durationMs,
+						})
+						.eq("id", executionId);
+				} catch {
+					// Non-critical
+				}
+
+				// BORD-219: Record LLM usage telemetry (fail-open)
+				try {
+					const { recordLlmUsage } = await import("@repo/ai");
+					const modelRef =
+						typeof model === "string" && typeof provider === "string"
+							? `${provider}/${model}`
+							: String(model ?? "unknown");
+					await recordLlmUsage(
+						{
+							workspaceId: conversation.workspace_id,
+							source: "agent_customer",
+							agentId: agentIdStr,
+							conversationId,
+							provider: String(provider ?? "unknown"),
+							model: modelRef,
+							requestId: executionId,
+						},
+						{
+							inputTokens: agentResult.usage.promptTokens,
+							outputTokens: agentResult.usage.completionTokens,
+							totalTokens: agentResult.usage.totalTokens,
+							durationMs: agentResult.durationMs,
+						},
+						"success",
+					);
+				} catch {
+					// Fail-open: telemetry errors must never block the agent pipeline
+				}
+			},
+				onFailure: async (executionId, error, durationMs) => {
+					try {
+						// biome-ignore lint/suspicious/noExplicitAny: ai_agent_executions not yet in generated types
+						await (admin as any)
+							.from("ai_agent_executions")
+							.update({
+								status: "failed",
+								error,
+								duration_ms: durationMs,
+							})
+							.eq("id", executionId);
+					} catch {
+						// Non-critical
+					}
+				},
+			},
+		});
+
+		// BORD-192: post-execute policy — handoff, confidence, opt-out, service window.
+		// The executor returns `text`, `toolCalls`, `usage`, `finishReason`, `durationMs`.
+		// `confidence` and `handoff` are optional forward-compat fields the executor may
+		// expose in the future — read them defensively here.
+		const resultRecord = result as unknown as Record<string, unknown>;
+		const handoff = resultRecord.handoff === true;
+		const confidence =
+			typeof resultRecord.confidence === "number"
+				? resultRecord.confidence
+				: undefined;
+
+		// Naive handoff heuristic: agent text explicitly indicates human handoff.
+		const handoffKeywords = [
+			"[handoff]",
+			"[human]",
+			"need a human",
+			"transferring to a human",
+		];
+		const textLower = (result.text ?? "").toLowerCase();
+		const heuristicHandoff = handoffKeywords.some((k) => textLower.includes(k));
+		const needsHandoff = handoff || heuristicHandoff;
+
+		// Load contact for opt-out check (BORD-193 partial landing: tolerate missing columns).
+		const contactResult = await admin
+			.from("contacts")
+			.select("id, subscriber_status")
+			.eq("id", conversation.contact_id)
+			.maybeSingle();
+		const contactRow = contactResult.data;
+		const optedOut = contactRow?.subscriber_status === "unsubscribed";
+		// TODO(BORD-193): if/when consent_state column lands, also gate on it here.
+
+		// 24h WhatsApp service window check.
+		const withinWindow = conversation.service_window_state === "open";
+
+		const confidenceOk = confidence === undefined || confidence >= 0.5;
+		const canAutoSend =
+			sendMode === "auto_send" &&
+			!needsHandoff &&
+			confidenceOk &&
+			!optedOut &&
+			withinWindow;
+
+		const createdAt = nowIso();
+		let summary: string;
+		let auditAction: string;
+		let auditEntityId: string | null = null;
+
+		if (needsHandoff) {
+			// biome-ignore lint/suspicious/noExplicitAny: needs_human column may not be in generated types yet
+			await (admin as any)
+				.from("conversations")
+				.update({ needs_human: true })
+				.eq("id", conversationId);
+		}
+
+		if (canAutoSend) {
+			// Auto-send path: append outbound message and queue dispatch.
+			const insertResult = await admin
+				.from("messages")
+				.insert({
+					workspace_id: conversation.workspace_id,
+					conversation_id: conversationId,
+					channel_id: conversation.channel_id,
+					contact_id: conversation.contact_id,
+					client_message_id: randomUUID(),
+					direction: "outbound",
+					status: "queued",
+					send_mode: "freeform",
+					author_label: agentName,
+					body: result.text,
+					payload: {
+						body: result.text,
+						sendMode: "freeform",
+						agentId: agentConfig.id,
+						agentName,
+						triggerSource,
+						autoReplyMode: payloadMode ?? sendMode,
+					} as unknown as Json,
+				})
+				.select("id")
+				.single();
+
+			if (insertResult.error) {
+				throw new Error(
+					`agent.run: failed to insert message — ${insertResult.error.message}`,
+				);
+			}
+
+			await admin
+				.from("conversations")
+				.update({ last_message_at: createdAt })
+				.eq("id", conversationId);
+
+			await queueOutboxJobInSupabase(
+				admin,
+				{
+					jobType: "message.dispatch",
+					priority: 80,
+					dedupeKey: `${conversationId}:${insertResult.data.id}`,
+					payload: {
+						body: result.text,
+						conversationId,
+						messageId: insertResult.data.id,
+						sendMode: "freeform",
+					},
+				},
+				job.workspace_id,
+			);
+
+			auditEntityId = insertResult.data.id;
+			auditAction = "agent_executed";
+			summary = `Agent ${agentName} auto-sent reply for conversation ${conversationId}`;
+		} else {
+			// Draft path: insert into message_drafts for human review.
+			const draftReason = needsHandoff
+				? "handoff"
+				: optedOut
+					? "opted_out"
+					: !withinWindow
+						? "service_window_closed"
+						: !confidenceOk
+							? "low_confidence"
+							: "draft_mode";
+
+			// biome-ignore lint/suspicious/noExplicitAny: message_drafts not yet in generated types
+			const draftInsert = await (admin as any)
+				.from("message_drafts")
+				.insert({
+					workspace_id: conversation.workspace_id,
+					conversation_id: conversationId,
+					source: "ai_agent",
+					agent_id: agentConfig.id,
+					content: result.text,
+					status: "pending",
+					metadata: {
+						reason: draftReason,
+						triggerSource,
+						inboundMessageId: payloadMessageId,
+						confidence,
+						handoff: needsHandoff,
+						originalMode:
+							payloadMode ?? (sendMode === "auto_send" ? "auto_send" : "draft"),
+					} as unknown as Json,
+				})
+				.select("id")
+				.single();
+
+			if (draftInsert?.error) {
+				throw new Error(
+					`agent.run: failed to insert draft — ${draftInsert.error.message}`,
+				);
+			}
+
+			auditEntityId =
+				typeof draftInsert?.data?.id === "string" ? draftInsert.data.id : null;
+			auditAction = "agent_draft_created";
+			summary = `Agent ${agentName} proposed draft for conversation ${conversationId} (reason=${draftReason})`;
+		}
+
+		await insertAuditLog(admin, {
+			workspaceId: conversation.workspace_id,
+			actorType: "system",
+			action: auditAction,
+			entityType: canAutoSend ? "message" : "message_draft",
+			entityId: auditEntityId ?? conversationId,
+			summary,
+		});
+
+		return {
+			jobType: job.job_type,
+			summary,
+		};
+	}
+
+	if (job.job_type === "campaign.dispatch") {
+		const campaignId =
+			typeof payload?.campaignId === "string" ? payload.campaignId : null;
+		if (!campaignId)
+			throw new Error(`campaign.dispatch job ${jobId} missing campaignId`);
+		const result = await dispatchCampaignInSupabase(
+			admin,
+			campaignId,
+			job.workspace_id,
+		);
+		return {
+			jobType: job.job_type,
+			summary: `campaign dispatch: dispatched=${result.dispatched} failed=${result.failed} skipped=${result.skipped} total=${result.total}`,
+		};
+	}
+
+	throw new Error(`unsupported outbox job type: ${job.job_type}`);
+};
+
