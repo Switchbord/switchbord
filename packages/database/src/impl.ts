@@ -1358,72 +1358,56 @@ export const markCampaignFailed = async (
 ): Promise<void> =>
 	markCampaignFailedRaw(createAdminClient(), campaignId, errorMessage);
 
-// BORD-137: Custom contact fields — define, display, and edit workspace-specific fields
+// BORD-138: Saved replies — canned responses for quick insertion
 import {
-	getFieldDefinitions as getFieldDefinitionsRaw,
-	createFieldDefinition as createFieldDefinitionRaw,
-	updateFieldDefinition as updateFieldDefinitionRaw,
-	deleteFieldDefinition as deleteFieldDefinitionRaw,
-	setContactCustomField as setContactCustomFieldRaw,
-	getContactCustomFields as getContactCustomFieldsRaw,
-	type ContactFieldDefinition,
-	type ContactFieldType,
-} from "./adapters/custom-contact-fields";
+	getSavedReplies as getSavedRepliesRaw,
+	createSavedReply as createSavedReplyRaw,
+	updateSavedReply as updateSavedReplyRaw,
+	deleteSavedReply as deleteSavedReplyRaw,
+	searchSavedReplies as searchSavedRepliesRaw,
+	type SavedReply,
+} from "./adapters/saved-replies";
 
-export type { ContactFieldDefinition, ContactFieldType };
+export type { SavedReply };
 
-export const listFieldDefinitions = async (
+export const listSavedReplies = async (
 	workspaceId: string,
-): Promise<ContactFieldDefinition[]> => {
-	return getFieldDefinitionsRaw(createAdminClient(), workspaceId);
+): Promise<SavedReply[]> => {
+	return getSavedRepliesRaw(createAdminClient(), workspaceId);
 };
 
-export const createCustomFieldDefinition = async (
+export const createWorkspaceSavedReply = async (
 	workspaceId: string,
-	def: {
-		name: string;
-		field_type: ContactFieldType;
-		options?: { choices?: string[] };
-		is_required?: boolean;
-		sort_order?: number;
-	},
-): Promise<ContactFieldDefinition> => {
-	return createFieldDefinitionRaw(createAdminClient(), workspaceId, def);
+	name: string,
+	body: string,
+	shortcut?: string,
+	createdBy?: string,
+): Promise<SavedReply> => {
+	return createSavedReplyRaw(createAdminClient(), workspaceId, name, body, shortcut, createdBy);
 };
 
-export const updateCustomFieldDefinition = async (
+export const updateWorkspaceSavedReply = async (
 	workspaceId: string,
-	fieldId: string,
+	replyId: string,
 	updates: {
 		name?: string;
-		field_type?: ContactFieldType;
-		options?: { choices?: string[] };
-		is_required?: boolean;
-		sort_order?: number;
+		body?: string;
+		shortcut?: string | null;
 	},
-): Promise<ContactFieldDefinition> => {
-	return updateFieldDefinitionRaw(createAdminClient(), workspaceId, fieldId, updates);
+): Promise<SavedReply> => {
+	return updateSavedReplyRaw(createAdminClient(), workspaceId, replyId, updates);
 };
 
-export const deleteCustomFieldDefinition = async (
+export const deleteWorkspaceSavedReply = async (
 	workspaceId: string,
-	fieldId: string,
+	replyId: string,
 ): Promise<void> => {
-	return deleteFieldDefinitionRaw(createAdminClient(), workspaceId, fieldId);
+	return deleteSavedReplyRaw(createAdminClient(), workspaceId, replyId);
 };
 
-export const setContactField = async (
+export const searchWorkspaceSavedReplies = async (
 	workspaceId: string,
-	contactId: string,
-	fieldName: string,
-	value: string | number | null,
-): Promise<void> => {
-	return setContactCustomFieldRaw(createAdminClient(), workspaceId, contactId, fieldName, value);
-};
-
-export const getContactFields = async (
-	workspaceId: string,
-	contactId: string,
-): Promise<Record<string, unknown>> => {
-	return getContactCustomFieldsRaw(createAdminClient(), workspaceId, contactId);
+	query: string,
+): Promise<SavedReply[]> => {
+	return searchSavedRepliesRaw(createAdminClient(), workspaceId, query);
 };

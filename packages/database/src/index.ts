@@ -87,14 +87,13 @@ export {
 
 export type { ConversationLabel } from "./adapters/conversation-labels";
 
-// BORD-137: Custom contact fields — define, display, and edit workspace-specific fields
+// BORD-138: Saved replies — canned responses for quick insertion
 export {
-	listFieldDefinitions,
-	createCustomFieldDefinition,
-	updateCustomFieldDefinition,
-	deleteCustomFieldDefinition,
-	setContactField,
-	getContactFields,
+	listSavedReplies,
+	createWorkspaceSavedReply,
+	updateWorkspaceSavedReply,
+	deleteWorkspaceSavedReply,
+	searchWorkspaceSavedReplies,
 } from "./impl";
 
-export type { ContactFieldDefinition, ContactFieldType } from "./adapters/custom-contact-fields";
+export type { SavedReply } from "./adapters/saved-replies";

@@ -64,6 +64,7 @@ import { InboxMobileLayout } from "./inbox-mobile-layout";
 import { InboxSidebar } from "./inbox-sidebar";
 import { ShortcutHelp } from "./shortcut-help";
 import { SavedViewsMenu } from "./saved-views-menu";
+import { ReplyPicker } from "./reply-picker";
 
 // ── AI draft types (from message_drafts table) ─────────────────────────────
 
@@ -679,6 +680,18 @@ export const InboxWorkspace = ({
 		[storeDraft],
 	);
 
+	// ── Saved replies: insert canned text into compose ──────────────
+	const insertSavedReply = useCallback(
+		(text: string) => {
+			const cid = selectedConversationIdRef.current;
+			if (cid) {
+				storeDraft(cid, (getDraft(cid) ?? "") + text);
+			}
+			composeRef.current?.focus();
+		},
+		[getDraft, storeDraft],
+	);
+
 	// ── AI drafts (message_drafts table via PR #307 routes) ────────────────
 
 	const fetchPendingDrafts = useCallback(
@@ -1151,15 +1164,25 @@ export const InboxWorkspace = ({
 											{selectedConversation.draftError ?? sendError}
 										</div>
 									) : null}
-									<div className="grid gap-3 md:grid-cols-[1fr_220px]">
-							<Textarea
-								ref={composeRef}
-								disabled={isSending}
-								onChange={(event) => setDraft(event.target.value)}
-								placeholder="Compose operator reply, note, or template seed..."
-								value={draft}
-								className="resize-none"
-							/>
+							<div className="grid gap-3 md:grid-cols-[1fr_220px]">
+								<div className="space-y-1.5">
+									<div className="flex items-center gap-1">
+										{workspaceId && (
+											<ReplyPicker
+												workspaceId={workspaceId}
+												onSelect={insertSavedReply}
+											/>
+										)}
+									</div>
+									<Textarea
+										ref={composeRef}
+										disabled={isSending}
+										onChange={(event) => setDraft(event.target.value)}
+										placeholder="Compose operator reply, note, or template seed…"
+										value={draft}
+										className="resize-none"
+									/>
+								</div>
 										<div className="space-y-3">
 											<Select
 												disabled={isSending}
