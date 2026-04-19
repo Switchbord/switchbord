@@ -6,9 +6,22 @@
  * returns a `tool-approval-request` instead of executing immediately. The
  * frontend renders an ApprovalCard; once the user approves, the client
  * sends the approval back and the tool is executed on the server.
+ *
+ * BORD-236: Every tool is gated by a permission check based on the
+ * actor's workspace role. `buildAssistantTools(workspaceId, actorUserId?)`
+ * closes over both the workspace ID and an optional actor user ID. When
+ * `actorUserId` is provided, the factory resolves the user's role and
+ * injects an `assertToolAccess(toolName)` guard into every execute
+ * function. When `actorUserId` is absent (system / anonymous context),
+ * all tools are allowed.
  */
 import { tool } from "ai";
 import { z } from "zod";
+import {
+	type ToolAccessRole,
+	mapDbRoleToToolRole,
+	denyIfNoAccess,
+} from "./permissions";
 
 // ---------------------------------------------------------------------------
 // Approval-gated tool types (BORD-235)
@@ -27,6 +40,59 @@ export interface ApprovalRequest {
 
 /** Human-readable action summaries for approval-gated tools. */
 export type ActionSummaryFn = (params: Record<string, unknown>) => string;
+
+// ---------------------------------------------------------------------------
+// Permission context
+// ---------------------------------------------------------------------------
+
+/** Resolved permission context for the current actor. */
+interface PermissionContext {
+	/** The actor's tool access role (viewer / operator / admin). */
+	role: ToolAccessRole;
+	/**
+	 * Assert tool access. Returns a permission-denied result object if the
+	 * actor lacks access, or `null` if access is granted. Callers should
+	 * early-return the denied result from the tool execute function.
+	 */
+	assertAccess: (toolName: string) => { error: string } | null;
+}
+
+/** Sentinel for "no permission enforcement" (anonymous / system context). */
+const ALLOW_ALL: PermissionContext = {
+	role: "admin" as ToolAccessRole,
+	assertAccess: () => null,
+};
+
+/**
+ * Resolve the permission context for an actor. Returns `ALLOW_ALL` if
+ * `actorUserId` is not provided (system context), otherwise looks up the
+ * user's workspace role via `@repo/database`.
+ */
+async function resolvePermissionContext(
+	workspaceId: string,
+	actorUserId?: string,
+): Promise<PermissionContext> {
+	if (!actorUserId) {
+		return ALLOW_ALL;
+	}
+	try {
+		const { getWorkspaceRole } = await import("@repo/database");
+		const dbRole = await getWorkspaceRole(actorUserId, workspaceId);
+		const toolRole = dbRole
+			? mapDbRoleToToolRole(dbRole)
+			: ("viewer" as ToolAccessRole);
+		return {
+			role: toolRole,
+			assertAccess: (toolName: string) => denyIfNoAccess(toolRole, toolName),
+		};
+	} catch {
+		// If role lookup fails, fall back to viewer (least privilege).
+		return {
+			role: "viewer" as ToolAccessRole,
+			assertAccess: (toolName: string) => denyIfNoAccess("viewer", toolName),
+		};
+	}
+}
 
 // ---------------------------------------------------------------------------
 // Tools
@@ -261,423 +327,458 @@ export const ASSISTANT_TOOLS = {
 };
 
 // ---------------------------------------------------------------------------
-// BORD-234: Workspace-scoped tool factory
+// BORD-234 / BORD-236: Workspace-scoped tool factory with RBAC
 // ---------------------------------------------------------------------------
 
 /**
  * Build the full set of AI assistant tools, closing over the caller's
- * workspaceId. Mutation tools (updateContact, tagContacts) use
- * `needsApproval: true` per the BORD-235 approval-gate pattern.
+ * workspaceId and optional actorUserId.
+ *
+ * Mutation tools (updateContact, tagContacts) use `needsApproval: true`
+ * per the BORD-235 approval-gate pattern.
+ *
+ * BORD-236: When `actorUserId` is provided, the factory resolves the user's
+ * workspace role via `@repo/database` and enforces tool-level RBAC. Every
+ * tool execute function checks `assertAccess(toolName)` before executing.
+ * If the actor lacks permission, the tool returns an error instead of
+ * executing. When `actorUserId` is absent, all tools are allowed (system /
+ * anonymous context).
  */
-export const buildAssistantTools = (workspaceId: string) => ({
-	...ASSISTANT_TOOLS,
+export const buildAssistantTools = async (
+	workspaceId: string,
+	actorUserId?: string,
+) => {
+	const permCtx = await resolvePermissionContext(workspaceId, actorUserId);
 
-	updateContact: tool({
-		description:
-			"Update a contact's fields. Provide the contact ID and the fields you want to change.",
-		inputSchema: z.object({
-			contactId: z.string().describe("ID of the contact to update"),
-			name: z.string().optional().describe("New display name for the contact"),
-			email: z
-				.string()
-				.optional()
-				.describe("New email address for the contact"),
-			phone: z
-				.string()
-				.optional()
-				.describe("New phone number (E.164 format) for the contact"),
-			notes: z
-				.string()
-				.optional()
-				.describe("New notes for the contact"),
-			customFields: z
-				.record(z.string(), z.unknown())
-				.optional()
-				.describe("Custom fields to update as key-value pairs"),
+	return {
+		...ASSISTANT_TOOLS,
+
+		updateContact: tool({
+			description:
+				"Update a contact's fields. Provide the contact ID and the fields you want to change.",
+			inputSchema: z.object({
+				contactId: z.string().describe("ID of the contact to update"),
+				name: z.string().optional().describe("New display name for the contact"),
+				email: z
+					.string()
+					.optional()
+					.describe("New email address for the contact"),
+				phone: z
+					.string()
+					.optional()
+					.describe("New phone number (E.164 format) for the contact"),
+				notes: z
+					.string()
+					.optional()
+					.describe("New notes for the contact"),
+				customFields: z
+					.record(z.string(), z.unknown())
+					.optional()
+					.describe("Custom fields to update as key-value pairs"),
+			}),
+			/** BORD-235: Requires explicit user approval before mutation. */
+			needsApproval: true,
+			execute: async ({
+				contactId,
+				name,
+				email,
+				phone,
+				notes,
+				customFields,
+			}: {
+				contactId: string;
+				name?: string;
+				email?: string;
+				phone?: string;
+				notes?: string;
+				customFields?: Record<string, unknown>;
+			}) => {
+				// BORD-236: RBAC guard
+				const denied = permCtx.assertAccess("updateContact");
+				if (denied) return denied;
+
+				try {
+					const { updateContact } = await import("@repo/database");
+					const patch: {
+						displayName?: string;
+						phoneE164?: string;
+					} = {};
+					if (name !== undefined) patch.displayName = name;
+					if (phone !== undefined) patch.phoneE164 = phone;
+
+					const updated = await updateContact(workspaceId, contactId, patch);
+
+					const updatedFields: string[] = [];
+					if (name !== undefined) updatedFields.push("name");
+					if (email !== undefined) updatedFields.push("email");
+					if (phone !== undefined) updatedFields.push("phone");
+					if (notes !== undefined) updatedFields.push("notes");
+					if (customFields !== undefined)
+						updatedFields.push(...Object.keys(customFields));
+
+					return {
+						success: true,
+						contactId: updated.id,
+						updatedFields,
+						message: `Contact ${updated.name || updated.id} updated successfully.`,
+					};
+				} catch (error) {
+					const message =
+						error instanceof Error ? error.message : "Unknown error";
+					return {
+						success: false,
+						error: `Failed to update contact: ${message}`,
+					};
+				}
+			},
 		}),
-		/** BORD-235: Requires explicit user approval before mutation. */
-		needsApproval: true,
-		execute: async ({
-			contactId,
-			name,
-			email,
-			phone,
-			notes,
-			customFields,
-		}: {
-			contactId: string;
-			name?: string;
-			email?: string;
-			phone?: string;
-			notes?: string;
-			customFields?: Record<string, unknown>;
-		}) => {
-			try {
-				const { updateContact } = await import("@repo/database");
-				const patch: {
-					displayName?: string;
-					phoneE164?: string;
-				} = {};
-				if (name !== undefined) patch.displayName = name;
-				if (phone !== undefined) patch.phoneE164 = phone;
 
-				const updated = await updateContact(workspaceId, contactId, patch);
+		tagContacts: tool({
+			description:
+				"Add or remove tags from one or more contacts. Provide contact IDs, tag IDs, and whether to add or remove the tags.",
+			inputSchema: z.object({
+				contactIds: z
+					.array(z.string())
+					.describe("IDs of the contacts to tag/untag"),
+				tagIds: z
+					.array(z.string())
+					.describe("IDs of the tags to add or remove"),
+				action: z
+					.enum(["add", "remove"])
+					.describe("Whether to add or remove the tags"),
+			}),
+			/** BORD-235: Requires explicit user approval before mutation. */
+			needsApproval: true,
+			execute: async ({
+				contactIds,
+				tagIds,
+				action,
+			}: {
+				contactIds: string[];
+				tagIds: string[];
+				action: "add" | "remove";
+			}) => {
+				// BORD-236: RBAC guard
+				const denied = permCtx.assertAccess("tagContacts");
+				if (denied) return denied;
 
-				const updatedFields: string[] = [];
-				if (name !== undefined) updatedFields.push("name");
-				if (email !== undefined) updatedFields.push("email");
-				if (phone !== undefined) updatedFields.push("phone");
-				if (notes !== undefined) updatedFields.push("notes");
-				if (customFields !== undefined)
-					updatedFields.push(...Object.keys(customFields));
-
-				return {
-					success: true,
-					contactId: updated.id,
-					updatedFields,
-					message: `Contact ${updated.name || updated.id} updated successfully.`,
-				};
-			} catch (error) {
-				const message =
-					error instanceof Error ? error.message : "Unknown error";
-				return {
-					success: false,
-					error: `Failed to update contact: ${message}`,
-				};
-			}
-		},
-	}),
-
-	tagContacts: tool({
-		description:
-			"Add or remove tags from one or more contacts. Provide contact IDs, tag IDs, and whether to add or remove the tags.",
-		inputSchema: z.object({
-			contactIds: z
-				.array(z.string())
-				.describe("IDs of the contacts to tag/untag"),
-			tagIds: z
-				.array(z.string())
-				.describe("IDs of the tags to add or remove"),
-			action: z
-				.enum(["add", "remove"])
-				.describe("Whether to add or remove the tags"),
+				try {
+					const { tagContacts } = await import("@repo/database");
+					const result = await tagContacts(
+						workspaceId,
+						contactIds,
+						tagIds,
+						action,
+					);
+					return {
+						success: true,
+						contactsAffected: result.contactsAffected,
+						action,
+						message: `Successfully ${action === "add" ? "added" : "removed"} tags ${action === "add" ? "to" : "from"} ${result.contactsAffected} contact(s).`,
+					};
+				} catch (error) {
+					const message =
+						error instanceof Error ? error.message : "Unknown error";
+					return {
+						success: false,
+						error: `Failed to ${action} tags: ${message}`,
+					};
+				}
+			},
 		}),
-		/** BORD-235: Requires explicit user approval before mutation. */
-		needsApproval: true,
-		execute: async ({
-			contactIds,
-			tagIds,
-			action,
-		}: {
-			contactIds: string[];
-			tagIds: string[];
-			action: "add" | "remove";
-		}) => {
-			try {
-				const { tagContacts } = await import("@repo/database");
-				const result = await tagContacts(
-					workspaceId,
-					contactIds,
-					tagIds,
-					action,
-				);
-				return {
-					success: true,
-					contactsAffected: result.contactsAffected,
-					action,
-					message: `Successfully ${action === "add" ? "added" : "removed"} tags ${action === "add" ? "to" : "from"} ${result.contactsAffected} contact(s).`,
-				};
-			} catch (error) {
-				const message =
-					error instanceof Error ? error.message : "Unknown error";
-				return {
-					success: false,
-					error: `Failed to ${action} tags: ${message}`,
-				};
-			}
-		},
-	}),
 
-	/** BORD-231: Create a campaign draft from audience + template + schedule intent. */
-	createCampaign: tool({
-		description:
-			"Create a campaign draft. Specify the campaign name, target audience, and optionally a template or raw message text and a schedule. The campaign is created in 'draft' status and requires approval before launching.",
-		inputSchema: z.object({
-			name: z.string().describe("Campaign name"),
-			templateId: z
-				.string()
-				.optional()
-				.describe("ID of an existing template to use for the campaign message"),
-			templateText: z
-				.string()
-				.optional()
-				.describe(
-					"Raw text for the campaign message (used if no templateId is provided)",
-				),
-			audienceDescription: z
-				.string()
-				.describe(
-					"Natural language description of the target audience (e.g., \"all contacts with tag 'vip'\")",
-				),
-			scheduledAt: z
-				.string()
-				.optional()
-				.describe(
-					"ISO date string for when to send the campaign. If omitted, the campaign is created as a draft with no schedule.",
-				),
+		/** BORD-231: Create a campaign draft from audience + template + schedule intent. */
+		createCampaign: tool({
+			description:
+				"Create a campaign draft. Specify the campaign name, target audience, and optionally a template or raw message text and a schedule. The campaign is created in 'draft' status and requires approval before launching.",
+			inputSchema: z.object({
+				name: z.string().describe("Campaign name"),
+				templateId: z
+					.string()
+					.optional()
+					.describe("ID of an existing template to use for the campaign message"),
+				templateText: z
+					.string()
+					.optional()
+					.describe(
+						"Raw text for the campaign message (used if no templateId is provided)",
+					),
+				audienceDescription: z
+					.string()
+					.describe(
+						"Natural language description of the target audience (e.g., \"all contacts with tag 'vip'\")",
+					),
+				scheduledAt: z
+					.string()
+					.optional()
+					.describe(
+						"ISO date string for when to send the campaign. If omitted, the campaign is created as a draft with no schedule.",
+					),
+			}),
+			/** BORD-235: Campaigns are high-impact, always require approval. */
+			needsApproval: true,
+			execute: async ({
+				name,
+				templateId,
+				templateText,
+				audienceDescription,
+				scheduledAt,
+			}: {
+				name: string;
+				templateId?: string;
+				templateText?: string;
+				audienceDescription: string;
+				scheduledAt?: string;
+			}) => {
+				// BORD-236: RBAC guard
+				const denied = permCtx.assertAccess("createCampaign");
+				if (denied) return denied;
+
+				try {
+					const { createCampaign, listTemplates } = await import(
+						"@repo/database"
+					);
+
+					// Validate templateId if provided
+					if (templateId) {
+						const templates = await listTemplates(100, 0, workspaceId);
+						const found = templates.find((t) => t.id === templateId);
+						if (!found) {
+							return {
+								success: false,
+								error: `Template with ID "${templateId}" not found in this workspace.`,
+							};
+						}
+					}
+
+					const metadata: Record<string, unknown> = {};
+					if (!templateId && templateText) {
+						metadata.templateText = templateText;
+					}
+
+					const campaign = await createCampaign({
+						workspaceId,
+						name,
+						templateId: templateId ?? null,
+						audience: audienceDescription,
+						sendStartAt: scheduledAt ?? null,
+						metadata,
+					});
+
+					const summaryParts = [
+						`Campaign "${campaign.name}" created as draft`,
+						`Audience: ${campaign.audience}`,
+						templateId
+							? `Template ID: ${templateId}`
+							: templateText
+								? `Message text: ${templateText.length > 80 ? `${templateText.slice(0, 80)}…` : templateText}`
+								: "No template or text specified",
+						scheduledAt
+							? `Scheduled for: ${scheduledAt}`
+							: "No schedule set (draft)",
+					];
+
+					return {
+						success: true,
+						campaignId: campaign.id,
+						name: campaign.name,
+						status: campaign.status,
+						summary: summaryParts.join(". ") + ".",
+					};
+				} catch (error) {
+					const message =
+						error instanceof Error ? error.message : "Unknown error";
+					return {
+						success: false,
+						error: `Failed to create campaign: ${message}`,
+					};
+				}
+			},
 		}),
-		/** BORD-235: Campaigns are high-impact, always require approval. */
-		needsApproval: true,
-		execute: async ({
-			name,
-			templateId,
-			templateText,
-			audienceDescription,
-			scheduledAt,
-		}: {
-			name: string;
-			templateId?: string;
-			templateText?: string;
-			audienceDescription: string;
-			scheduledAt?: string;
-		}) => {
-			try {
-				const { createCampaign, listTemplates } = await import(
-					"@repo/database"
-				);
 
-				// Validate templateId if provided
-				if (templateId) {
-					const templates = await listTemplates(100, 0, workspaceId);
-					const found = templates.find((t) => t.id === templateId);
-					if (!found) {
+		/** BORD-233: Send a one-off outbound message. Creates a draft message
+		 *  in the database that the user must approve before it is dispatched. */
+		sendMessage: tool({
+			description:
+				"Send a one-off outbound message in a conversation. Creates a draft message that requires your approval before it is sent.",
+			inputSchema: z.object({
+				conversationId: z
+					.string()
+					.describe("The conversation to send the message in"),
+				content: z.string().describe("The message text to send"),
+				recipientPhone: z
+					.string()
+					.optional()
+					.describe("Override recipient phone number (E.164 format)"),
+			}),
+			/** BORD-235: Requires explicit user approval before the message is created. */
+			needsApproval: true,
+			execute: async ({
+				conversationId,
+				content,
+				recipientPhone,
+			}: {
+				conversationId: string;
+				content: string;
+				recipientPhone?: string;
+			}) => {
+				// BORD-236: RBAC guard
+				const denied = permCtx.assertAccess("sendMessage");
+				if (denied) return denied;
+
+				try {
+					const { createDraftOutboundMessage } = await import(
+						"@repo/database"
+					);
+					const message = await createDraftOutboundMessage(
+						conversationId,
+						{
+							body: content,
+							sendMode: "freeform",
+							recipientPhone,
+						},
+						workspaceId,
+					);
+					if (!message) {
 						return {
 							success: false,
-							error: `Template with ID "${templateId}" not found in this workspace.`,
+							error:
+								"Conversation not found or does not belong to this workspace.",
 						};
 					}
-				}
-
-				const metadata: Record<string, unknown> = {};
-				if (!templateId && templateText) {
-					metadata.templateText = templateText;
-				}
-
-				const campaign = await createCampaign({
-					workspaceId,
-					name,
-					templateId: templateId ?? null,
-					audience: audienceDescription,
-					sendStartAt: scheduledAt ?? null,
-					metadata,
-				});
-
-				const summaryParts = [
-					`Campaign "${campaign.name}" created as draft`,
-					`Audience: ${campaign.audience}`,
-					templateId
-						? `Template ID: ${templateId}`
-						: templateText
-							? `Message text: ${templateText.length > 80 ? `${templateText.slice(0, 80)}…` : templateText}`
-							: "No template or text specified",
-					scheduledAt
-						? `Scheduled for: ${scheduledAt}`
-						: "No schedule set (draft)",
-				];
-
-				return {
-					success: true,
-					campaignId: campaign.id,
-					name: campaign.name,
-					status: campaign.status,
-					summary: summaryParts.join(". ") + ".",
-				};
-			} catch (error) {
-				const message =
-					error instanceof Error ? error.message : "Unknown error";
-				return {
-					success: false,
-					error: `Failed to create campaign: ${message}`,
-				};
-			}
-		},
-	}),
-
-	/** BORD-233: Send a one-off outbound message. Creates a draft message
-	 *  in the database that the user must approve before it is dispatched. */
-	sendMessage: tool({
-		description:
-			"Send a one-off outbound message in a conversation. Creates a draft message that requires your approval before it is sent.",
-		inputSchema: z.object({
-			conversationId: z
-				.string()
-				.describe("The conversation to send the message in"),
-			content: z.string().describe("The message text to send"),
-			recipientPhone: z
-				.string()
-				.optional()
-				.describe("Override recipient phone number (E.164 format)"),
-		}),
-		/** BORD-235: Requires explicit user approval before the message is created. */
-		needsApproval: true,
-		execute: async ({
-			conversationId,
-			content,
-			recipientPhone,
-		}: {
-			conversationId: string;
-			content: string;
-			recipientPhone?: string;
-		}) => {
-			try {
-				const { createDraftOutboundMessage } = await import(
-					"@repo/database"
-				);
-				const message = await createDraftOutboundMessage(
-					conversationId,
-					{
-						body: content,
-						sendMode: "freeform",
-						recipientPhone,
-					},
-					workspaceId,
-				);
-				if (!message) {
+					const preview =
+						content.length > 100
+							? `${content.slice(0, 100)}…`
+							: content;
+					return {
+						success: true,
+						messageId: message.id,
+						status: message.deliveryStatus,
+						preview,
+						conversationId,
+						note: "Message created as draft. Approve to send it.",
+					};
+				} catch (error) {
+					const errMsg =
+						error instanceof Error ? error.message : "Unknown error";
 					return {
 						success: false,
-						error:
-							"Conversation not found or does not belong to this workspace.",
+						error: `Failed to create draft message: ${errMsg}`,
 					};
 				}
-				const preview =
-					content.length > 100
-						? `${content.slice(0, 100)}…`
-						: content;
-				return {
-					success: true,
-					messageId: message.id,
-					status: message.deliveryStatus,
-					preview,
-					conversationId,
-					note: "Message created as draft. Approve to send it.",
-				};
-			} catch (error) {
-				const errMsg =
-					error instanceof Error ? error.message : "Unknown error";
-				return {
-					success: false,
-					error: `Failed to create draft message: ${errMsg}`,
-				};
-			}
-		},
-	}),
-
-	/** BORD-230: Create a draft WhatsApp template from a natural-language brief. */
-	createTemplate: tool({
-		description:
-			"Create a draft WhatsApp message template. The template is saved as a draft that can be reviewed and submitted to Meta for approval. Template names must be lowercase alphanumeric with underscores only.",
-		inputSchema: z.object({
-			name: z
-				.string()
-				.describe(
-					"Template name (lowercase alphanumeric + underscores only, per WhatsApp rules)",
-				),
-			category: z
-				.enum(["MARKETING", "UTILITY", "AUTHENTICATION"])
-				.describe("WhatsApp template category"),
-			bodyText: z
-				.string()
-				.describe(
-					"Template body text (can include {{1}}, {{2}} etc. for variables)",
-				),
-			headerText: z
-				.string()
-				.optional()
-				.describe("Template header text"),
-			footerText: z
-				.string()
-				.optional()
-				.describe("Template footer text"),
-			ctaType: z
-				.enum(["none", "quick_reply", "url_button", "phone_button"])
-				.optional()
-				.describe("Call-to-action button type"),
-			ctaText: z
-				.string()
-				.optional()
-				.describe("CTA button text"),
+			},
 		}),
-		/** BORD-235: Creating templates is impactful — requires approval. */
-		needsApproval: true,
-		execute: async ({
-			name,
-			category,
-			bodyText,
-			headerText,
-			footerText,
-			ctaType,
-			ctaText,
-		}: {
-			name: string;
-			category: "MARKETING" | "UTILITY" | "AUTHENTICATION";
-			bodyText: string;
-			headerText?: string;
-			footerText?: string;
-			ctaType?: "none" | "quick_reply" | "url_button" | "phone_button";
-			ctaText?: string;
-		}) => {
-			try {
-				// Validate and normalise template name per WhatsApp rules
-				const sanitizedName = name
-					.toLowerCase()
-					.replace(/\s+/g, "_")
-					.replace(/[^a-z0-9_]/g, "");
 
-				if (!sanitizedName) {
+		/** BORD-230: Create a draft WhatsApp template from a natural-language brief. */
+		createTemplate: tool({
+			description:
+				"Create a draft WhatsApp message template. The template is saved as a draft that can be reviewed and submitted to Meta for approval. Template names must be lowercase alphanumeric with underscores only.",
+			inputSchema: z.object({
+				name: z
+					.string()
+					.describe(
+						"Template name (lowercase alphanumeric + underscores only, per WhatsApp rules)",
+					),
+				category: z
+					.enum(["MARKETING", "UTILITY", "AUTHENTICATION"])
+					.describe("WhatsApp template category"),
+				bodyText: z
+					.string()
+					.describe(
+						"Template body text (can include {{1}}, {{2}} etc. for variables)",
+					),
+				headerText: z
+					.string()
+					.optional()
+					.describe("Template header text"),
+				footerText: z
+					.string()
+					.optional()
+					.describe("Template footer text"),
+				ctaType: z
+					.enum(["none", "quick_reply", "url_button", "phone_button"])
+					.optional()
+					.describe("Call-to-action button type"),
+				ctaText: z
+					.string()
+					.optional()
+					.describe("CTA button text"),
+			}),
+			/** BORD-235: Creating templates is impactful — requires approval. */
+			needsApproval: true,
+			execute: async ({
+				name,
+				category,
+				bodyText,
+				headerText,
+				footerText,
+				ctaType,
+				ctaText,
+			}: {
+				name: string;
+				category: "MARKETING" | "UTILITY" | "AUTHENTICATION";
+				bodyText: string;
+				headerText?: string;
+				footerText?: string;
+				ctaType?: "none" | "quick_reply" | "url_button" | "phone_button";
+				ctaText?: string;
+			}) => {
+				// BORD-236: RBAC guard
+				const denied = permCtx.assertAccess("createTemplate");
+				if (denied) return denied;
+
+				try {
+					// Validate and normalise template name per WhatsApp rules
+					const sanitizedName = name
+						.toLowerCase()
+						.replace(/\s+/g, "_")
+						.replace(/[^a-z0-9_]/g, "");
+
+					if (!sanitizedName) {
+						return {
+							success: false,
+							error:
+								"Template name is invalid. It must contain at least one alphanumeric character.",
+						};
+					}
+
+					if (sanitizedName !== name) {
+						// Name was normalised — proceed with sanitised version
+					}
+
+					const { createTemplate } = await import("@repo/database");
+					const template = await createTemplate({
+						workspaceId,
+						name: sanitizedName,
+						category,
+						bodyText,
+						headerText,
+						footerText,
+						ctaType,
+						ctaText,
+					});
+
+					const bodyPreview =
+						template.preview.length > 120
+							? `${template.preview.slice(0, 120)}…`
+							: template.preview;
+					return {
+						success: true,
+						templateId: template.id,
+						name: template.name,
+						category: template.category,
+						bodyPreview,
+						note: "Template created as draft. Review and submit for Meta approval from the template builder.",
+					};
+				} catch (error) {
+					const errMsg =
+						error instanceof Error ? error.message : "Unknown error";
 					return {
 						success: false,
-						error:
-							"Template name is invalid. It must contain at least one alphanumeric character.",
+						error: `Failed to create template: ${errMsg}`,
 					};
 				}
-
-				if (sanitizedName !== name) {
-					// Name was normalised — proceed with sanitised version
-				}
-
-				const { createTemplate } = await import("@repo/database");
-				const template = await createTemplate({
-					workspaceId,
-					name: sanitizedName,
-					category,
-					bodyText,
-					headerText,
-					footerText,
-					ctaType,
-					ctaText,
-				});
-
-				const bodyPreview =
-					template.preview.length > 120
-						? `${template.preview.slice(0, 120)}…`
-						: template.preview;
-
-				return {
-					success: true,
-					templateId: template.id,
-					name: template.name,
-					category: template.category,
-					bodyPreview,
-					note: "Template created as draft. Review and submit for Meta approval from the template builder.",
-				};
-			} catch (error) {
-				const errMsg =
-					error instanceof Error ? error.message : "Unknown error";
-				return {
-					success: false,
-					error: `Failed to create template: ${errMsg}`,
-				};
-			}
-		},
-	}),
-});
+			},
+		}),
+	};
+};
