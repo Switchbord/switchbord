@@ -6820,29 +6820,58 @@ export const executeOutboxJobInSupabase = async (
 						// Non-critical — tracking insert failure should not block execution
 					}
 				},
-				onComplete: async (executionId, agentResult) => {
-					try {
-						// biome-ignore lint/suspicious/noExplicitAny: ai_agent_executions not yet in generated types
-						await (admin as any)
-							.from("ai_agent_executions")
-							.update({
-								status: "completed",
-								input_tokens: agentResult.usage.promptTokens,
-								output_tokens: agentResult.usage.completionTokens,
-								tool_calls: agentResult.toolCalls.map((tc) => ({
-									name: tc.name,
-									args: tc.args,
-									result: tc.result,
-									duration_ms: tc.durationMs,
-								})),
-								result: agentResult.text,
-								duration_ms: agentResult.durationMs,
-							})
-							.eq("id", executionId);
-					} catch {
-						// Non-critical
-					}
-				},
+			onComplete: async (executionId, agentResult) => {
+				try {
+					// biome-ignore lint/suspicious/noExplicitAny: ai_agent_executions not yet in generated types
+					await (admin as any)
+						.from("ai_agent_executions")
+						.update({
+							status: "completed",
+							input_tokens: agentResult.usage.promptTokens,
+							output_tokens: agentResult.usage.completionTokens,
+							tool_calls: agentResult.toolCalls.map((tc) => ({
+								name: tc.name,
+								args: tc.args,
+								result: tc.result,
+								duration_ms: tc.durationMs,
+							})),
+							result: agentResult.text,
+							duration_ms: agentResult.durationMs,
+						})
+						.eq("id", executionId);
+				} catch {
+					// Non-critical
+				}
+
+				// BORD-219: Record LLM usage telemetry (fail-open)
+				try {
+					const { recordLlmUsage } = await import("@repo/ai");
+					const modelRef =
+						typeof model === "string" && typeof provider === "string"
+							? `${provider}/${model}`
+							: String(model ?? "unknown");
+					await recordLlmUsage(
+						{
+							workspaceId: conversation.workspace_id,
+							source: "agent_customer",
+							agentId: agentIdStr,
+							conversationId,
+							provider: String(provider ?? "unknown"),
+							model: modelRef,
+							requestId: executionId,
+						},
+						{
+							inputTokens: agentResult.usage.promptTokens,
+							outputTokens: agentResult.usage.completionTokens,
+							totalTokens: agentResult.usage.totalTokens,
+							durationMs: agentResult.durationMs,
+						},
+						"success",
+					);
+				} catch {
+					// Fail-open: telemetry errors must never block the agent pipeline
+				}
+			},
 				onFailure: async (executionId, error, durationMs) => {
 					try {
 						// biome-ignore lint/suspicious/noExplicitAny: ai_agent_executions not yet in generated types
