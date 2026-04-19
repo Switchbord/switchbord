@@ -11,6 +11,7 @@ export const env = createEnv({
 		META_WEBHOOK_VERIFY_TOKEN: z.string().optional(),
 		WHATSAPP_META_ACCESS_TOKEN: z.string().optional(),
 		INTERNAL_API_KEY: z.string().optional(),
+		SELF_HOSTED: z.enum(["true", "false"]).default("false"),
 	},
 	client: {
 		NEXT_PUBLIC_APP_URL: z.string().url().optional(),
@@ -31,5 +32,6 @@ export const env = createEnv({
 		META_WEBHOOK_VERIFY_TOKEN: process.env.META_WEBHOOK_VERIFY_TOKEN,
 		WHATSAPP_META_ACCESS_TOKEN: process.env.WHATSAPP_META_ACCESS_TOKEN,
 		INTERNAL_API_KEY: process.env.INTERNAL_API_KEY,
+		SELF_HOSTED: process.env.SELF_HOSTED,
 	},
 });

@@ -10,12 +10,15 @@ import {
 	resolveWorkspaceByVerifyToken,
 	resolveWorkspaceSecret,
 } from "@repo/database";
+import { keys } from "@repo/database/keys";
 import {
 	summarizeWebhookEnvelope,
 	webhookEnvelopeSchema,
 } from "@repo/whatsapp";
 import { NextResponse } from "next/server";
 import { toJson } from "@/lib/json";
+
+const isSelfHosted = () => keys().SELF_HOSTED === "true";
 
 const toBuffer = (value: string) => Buffer.from(value, "utf8");
 
@@ -109,8 +112,9 @@ export const verifyMetaWebhookChallenge = async (request: Request) => {
 		}
 	}
 
-	// Path 3: legacy env var fallback
-	if (!configuredToken) {
+	// Path 3: self-hosted env var fallback
+	// Only allowed when SELF_HOSTED=true — prevents silent cross-tenant leakage in SaaS.
+	if (!configuredToken && isSelfHosted()) {
 		configuredToken = process.env.META_WEBHOOK_VERIFY_TOKEN;
 	}
 
@@ -145,7 +149,9 @@ export const ingestMetaWebhook = async (
 				"webhook-signing-secret",
 				resolvedWorkspaceId,
 			)
-		: process.env.WEBHOOK_SIGNATURE_SECRET;
+		: isSelfHosted()
+			? process.env.WEBHOOK_SIGNATURE_SECRET
+			: undefined;
 	const signatureValid = isMetaSignatureValid(
 		rawBody,
 		signatureHeader,

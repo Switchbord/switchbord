@@ -65,15 +65,30 @@ const assertDatabaseUrl = () => {
 
 const hasDatabaseUrl = () => Boolean(keys().SUPABASE_DB_URL?.trim());
 
+/**
+ * SELF_HOSTED mode allows env-var fallback for secret resolution.
+ *
+ * - SaaS (default): Secrets MUST come from the per-workspace vault. Missing
+ *   vault entries throw loudly — no silent cross-tenant leakage via shared env vars.
+ * - Self-hosted (SELF_HOSTED=true): Vault is optional; env vars serve as the
+ *   single-tenant fallback, which is safe because there is only one workspace.
+ */
+const isSelfHosted = () => keys().SELF_HOSTED === "true";
+
 // Startup observability: warn once in production when the direct DB URL is absent.
-// The vault store will silently fall back to env-var secrets without this URL,
-// which is acceptable in dev/preview but should be visible in production logs.
 if (process.env.NODE_ENV === "production" && !hasDatabaseUrl()) {
-	console.warn(
-		"[vault-store] SUPABASE_DB_URL is not set in production. " +
-			"Workspace secret reads will fall back to environment variables. " +
-			"Set SUPABASE_DB_URL to enable the Supabase Vault secret store.",
-	);
+	if (isSelfHosted()) {
+		console.info(
+			"[vault-store] Self-hosted mode: SUPABASE_DB_URL not set. " +
+				"Secret reads will use environment variable fallbacks.",
+		);
+	} else {
+		console.warn(
+			"[vault-store] SUPABASE_DB_URL is not set in production. " +
+				"Workspace secret reads will fall back to environment variables. " +
+				"Set SUPABASE_DB_URL to enable the Supabase Vault secret store.",
+		);
+	}
 }
 
 const getPool = () => {
@@ -267,7 +282,14 @@ export const readWorkspaceSecret = async (input: {
 	readonly fallbackValue?: string;
 }): Promise<string | undefined> => {
 	if (!hasDatabaseUrl()) {
-		return input.fallbackValue?.trim() ?? undefined;
+		if (isSelfHosted()) {
+			return input.fallbackValue?.trim() ?? undefined;
+		}
+		throw new Error(
+			`vault_unavailable: Cannot resolve workspace secret "${input.kind}" ` +
+			`— SUPABASE_DB_URL is not set. Set SELF_HOSTED=true to enable env-var fallback, ` +
+			`or configure SUPABASE_DB_URL for vault-based secret resolution.`,
+		);
 	}
 
 	try {
@@ -276,21 +298,37 @@ export const readWorkspaceSecret = async (input: {
 				select secrets.decrypted_secret
 				from app_private.workspace_secret_bindings bindings
 				join vault.decrypted_secrets secrets
-					on secrets.id = bindings.vault_secret_id
+				on secrets.id = bindings.vault_secret_id
 				where bindings.workspace_id = $1
-					and bindings.secret_kind = $2
-				limit 1
+				and bindings.secret_kind = $2
+			limit 1
 			`,
 			[input.workspaceId, input.kind],
 		);
 
-		return (
-			result.rows[0]?.decrypted_secret ??
-			input.fallbackValue?.trim() ??
-			undefined
+		const vaultSecret = result.rows[0]?.decrypted_secret?.trim();
+		if (vaultSecret) {
+			return vaultSecret;
+		}
+
+		if (isSelfHosted()) {
+			return input.fallbackValue?.trim() ?? undefined;
+		}
+		throw new Error(
+			`vault_secret_missing: No vault entry for "${input.kind}" in workspace ${input.workspaceId}. ` +
+			`Set SELF_HOSTED=true to enable env-var fallback, or store the secret via the workspace settings UI.`,
 		);
-	} catch {
-		return input.fallbackValue?.trim() ?? undefined;
+	} catch (error) {
+		if (error instanceof Error && error.message.startsWith("vault_")) {
+			throw error;
+		}
+		if (isSelfHosted()) {
+			return input.fallbackValue?.trim() ?? undefined;
+		}
+		throw new Error(
+			`vault_read_error: Failed to read "${input.kind}" from vault for workspace ${input.workspaceId}. ` +
+			`Set SELF_HOSTED=true to enable env-var fallback.`,
+		);
 	}
 };
 
