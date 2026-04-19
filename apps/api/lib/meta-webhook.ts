@@ -137,6 +137,7 @@ export const ingestMetaWebhook = async (
 	workspaceId?: string,
 ) => {
 	const requestId = randomUUID();
+	const traceId = randomUUID(); // BORD-207: correlation ID for the entire pipeline
 	const rawBody = await request.text();
 	const signatureHeader =
 		request.headers.get("x-hub-signature-256") ??
@@ -181,7 +182,10 @@ export const ingestMetaWebhook = async (
 				parseError: true,
 				bodyHash,
 			},
+			traceId, // BORD-207
 		});
+
+		console.log(JSON.stringify({ trace_id: traceId, event: "webhook.ingress", topic: "invalid_json", signatureValid })); // BORD-207
 
 		return NextResponse.json(
 			{
@@ -212,7 +216,10 @@ export const ingestMetaWebhook = async (
 				validationIssues: payload.error.flatten(),
 				bodyHash,
 			},
+			traceId, // BORD-207
 		});
+
+		console.log(JSON.stringify({ trace_id: traceId, event: "webhook.ingress", topic: "invalid_payload", signatureValid })); // BORD-207
 
 		return NextResponse.json(
 			{
@@ -241,7 +248,10 @@ export const ingestMetaWebhook = async (
 		rawBody,
 		payload: toJson(payload.data),
 		phoneNumberId,
+		traceId, // BORD-207
 	});
+
+	console.log(JSON.stringify({ trace_id: traceId, event: "webhook.ingress", topic: summary.topic, signatureValid, messageCount: summary.messageCount })); // BORD-207
 
 	if (!signatureValid) {
 		return NextResponse.json(
@@ -264,6 +274,7 @@ export const ingestMetaWebhook = async (
 		dedupeKey: `webhook:${webhookEvent.id}`,
 		priority: 10,
 		workspaceId: resolvedWorkspaceId!,
+		traceId, // BORD-207: propagate trace_id to outbox
 		payload: toJson({
 			webhookEventId: webhookEvent.id,
 			topic: summary.topic,
@@ -275,6 +286,7 @@ export const ingestMetaWebhook = async (
 	return NextResponse.json({
 		accepted: true,
 		requestId,
+		traceId, // BORD-207: return trace_id to caller
 		signatureValid,
 		webhookEventId: webhookEvent.id,
 		outboxJobId: outboxJob.id,
