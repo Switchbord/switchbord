@@ -33,6 +33,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useState, useTransition } from "react";
 import { ConfigField } from "./config-field";
 import { ConfigToggle } from "./config-toggle";
+import { QrCodeCard } from "./qr-code-card";
 import { useSettingsOverview } from "./settings-context";
 
 // ── Auto-reply types ────────────────────────────────────────────────────────
@@ -547,6 +548,24 @@ export const SettingsChannelSection = () => {
 					}}
 				/>
 			</section>
+
+			{/* ── Click-to-Chat QR code section ──────────────────────────────── */}
+			{!isPlaceholder(channel.phoneNumberE164) && (
+				<section className="rounded-lg border border-border/70 p-6 space-y-4">
+					<div className="space-y-1">
+						<h2 className="text-base font-semibold tracking-tight">
+							Click-to-Chat QR Code
+						</h2>
+						<p className="text-sm text-muted-foreground">
+							Generate a QR code that opens a WhatsApp conversation with your
+							business number when scanned.
+						</p>
+					</div>
+					<QrCodeCard
+						phoneNumber={channel.phoneNumberE164.replace(/[^0-9]/g, "")}
+					/>
+				</section>
+			)}
 
 			{/* ── Auto-reply section ──────────────────────────────────────────── */}
 			<AutoReplySection saveChannelField={saveChannelField} />
