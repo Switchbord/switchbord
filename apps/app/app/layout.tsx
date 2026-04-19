@@ -1,4 +1,5 @@
 import { PostHogProvider } from "@/lib/posthog-provider";
+import { MobileBottomBarWrapper } from "@/components/mobile-bottom-bar-wrapper";
 import { DesignSystemProvider } from "@repo/design-system";
 import { fonts } from "@repo/design-system/lib/fonts";
 import "@repo/design-system/styles/globals.css";
@@ -25,7 +26,8 @@ const RootLayout = ({ children }: { children: ReactNode }) => (
 				defaultTheme="light"
 				enableSystem={false}
 			>
-				<PostHogProvider>{children}</PostHogProvider>
+			<PostHogProvider>{children}</PostHogProvider>
+				<MobileBottomBarWrapper />
 			</DesignSystemProvider>
 		</body>
 	</html>
