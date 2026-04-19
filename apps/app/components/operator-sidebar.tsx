@@ -19,7 +19,6 @@ import {
 	DropdownMenuSeparator,
 	DropdownMenuTrigger,
 } from "@repo/design-system/components/ui/dropdown-menu";
-import { Separator } from "@repo/design-system/components/ui/separator";
 import {
 	Sidebar,
 	SidebarContent,
@@ -33,6 +32,7 @@ import {
 	SidebarMenuSub,
 	SidebarMenuSubButton,
 	SidebarMenuSubItem,
+	SidebarSeparator,
 	useSidebar,
 } from "@repo/design-system/components/ui/sidebar";
 import { initials } from "@repo/design-system/lib/format-time";
@@ -43,6 +43,7 @@ import {
 	ChevronRight,
 	ChevronsUpDown,
 	ContactRoundIcon,
+	ExternalLinkIcon,
 	FileTextIcon,
 	InboxIcon,
 	MegaphoneIcon,
@@ -113,7 +114,7 @@ function SidebarLogo() {
 	const isCollapsed = state === "collapsed";
 
 	return (
-		<Link href="/inbox" className="flex items-center gap-2 px-2 py-1">
+		<Link href="/inbox" className="flex items-center gap-2 px-2 py-2">
 			{isCollapsed ? (
 				<Image
 					src="/switchbord_icon_transparent.png"
@@ -472,6 +473,8 @@ export const OperatorSidebar = ({
 				</SidebarGroup>
 			</SidebarContent>
 
+			<SidebarSeparator />
+
 			<SidebarFooter>
 				<SidebarMenu>
 					{onMargaretOpen && (
@@ -486,21 +489,26 @@ export const OperatorSidebar = ({
 							</SidebarMenuButton>
 						</SidebarMenuItem>
 					)}
-					<SidebarMenuItem>
-						<SidebarMenuButton asChild tooltip="Docs">
-							<a
-								href="https://docs.switchbord.ai"
-								rel="noreferrer"
-								target="_blank"
-							>
-								<BookOpenTextIcon />
-								<span>Docs</span>
-							</a>
-						</SidebarMenuButton>
-					</SidebarMenuItem>
-				</SidebarMenu>
-				<UserButton />
-			</SidebarFooter>
+				<SidebarMenuItem>
+					<SidebarMenuButton asChild tooltip="Docs">
+						<a
+							href="https://docs.switchbord.ai"
+							rel="noreferrer"
+							target="_blank"
+						>
+							<BookOpenTextIcon />
+							<span>Docs</span>
+							<ExternalLinkIcon className="ml-auto size-3 text-sidebar-foreground/50" />
+						</a>
+					</SidebarMenuButton>
+				</SidebarMenuItem>
+				<SidebarMenuItem>
+					<div className="flex w-full items-center px-2 py-1.5">
+						<UserButton />
+					</div>
+				</SidebarMenuItem>
+			</SidebarMenu>
+		</SidebarFooter>
 		</Sidebar>
 	);
 };
