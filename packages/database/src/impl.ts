@@ -178,6 +178,24 @@ export type {
 	CampaignComparisonRow,
 } from "./adapters/campaign-analytics";
 
+// BORD-133: Campaign comparison dashboard
+import {
+	getCampaignComparison as getCampaignComparisonV2Raw,
+	getCampaignTimeSeries as getCampaignTimeSeriesRaw,
+} from "./adapters/campaign-comparison";
+
+import type {
+	CampaignComparisonRow as CampaignComparisonRowV2,
+	CampaignComparisonSortKey,
+	CampaignTimeSeriesPoint,
+} from "./adapters/campaign-comparison";
+
+export type {
+	CampaignComparisonRow as CampaignComparisonRowV2,
+	CampaignComparisonSortKey,
+	CampaignTimeSeriesPoint,
+} from "./adapters/campaign-comparison";
+
 import { broadcastEvent } from "./broadcast";
 import { MESSAGE_RECEIVED, MESSAGE_STATUS_UPDATED, CONVERSATION_UPDATED, CONTACT_UPDATED, CAMPAIGN_UPDATED, TEMPLATE_UPDATED } from "./broadcast-events";
 import { emitMessageSent, emitMessageStatusUpdated, emitInboundMessageReceived, emitConversationStateChanged } from "./messaging-events";
@@ -351,6 +369,19 @@ export const getCampaignComparison = async (
 	workspaceId: string,
 	campaignIds?: readonly string[],
 ) => getCampaignComparisonRaw(createAdminClient(), workspaceId, campaignIds);
+
+/** BORD-133: Enhanced campaign comparison with reply metrics, 30-day default, and sorting. */
+export const getCampaignComparisonV2 = async (
+	workspaceId: string,
+	campaignIds?: readonly string[],
+	sortBy?: CampaignComparisonSortKey,
+) => getCampaignComparisonV2Raw(createAdminClient(), workspaceId, campaignIds, sortBy);
+
+/** BORD-133: Daily metrics for a single campaign over its lifetime. */
+export const getCampaignTimeSeries = async (
+	workspaceId: string,
+	campaignId: string,
+) => getCampaignTimeSeriesRaw(createAdminClient(), workspaceId, campaignId);
 
 export const dispatchCampaign = async (
 	campaignId: string,

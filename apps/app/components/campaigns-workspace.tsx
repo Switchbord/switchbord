@@ -36,6 +36,7 @@ import {
 } from "lucide-react";
 import { useDeferredValue, useMemo, useState } from "react";
 import { BroadcastComposer } from "./broadcast-composer";
+import { CampaignComparison, type CampaignComparisonRow } from "./campaign-comparison";
 import { CampaignDeliveryAnalytics } from "./campaign-delivery-analytics";
 import { CampaignPerformanceTab, type CampaignPerformanceRow } from "./campaign-performance-tab";
 
@@ -81,11 +82,13 @@ export const CampaignsWorkspace = ({
 	templates,
 	tags,
 	campaignPerformance,
+	comparisonRows,
 }: {
 	initialCampaigns: Campaign[];
 	templates: Template[];
 	tags: Tag[];
 	campaignPerformance: readonly CampaignPerformanceRow[];
+	comparisonRows: readonly CampaignComparisonRow[];
 }) => {
 	const [query, setQuery] = useState("");
 	const [statusFilter, setStatusFilter] = useState<CampaignFilter>("all");
@@ -153,6 +156,7 @@ export const CampaignsWorkspace = ({
 					<TabsList>
 						<TabsTrigger value="campaigns">Campaigns</TabsTrigger>
 						<TabsTrigger value="performance">Performance</TabsTrigger>
+						<TabsTrigger value="compare">Compare</TabsTrigger>
 					</TabsList>
 
 					<TabsContent value="campaigns">
@@ -313,9 +317,12 @@ export const CampaignsWorkspace = ({
 				</Card>
 			</div>
 				</TabsContent>
-				<TabsContent value="performance">
-					<CampaignPerformanceTab data={campaignPerformance} />
-				</TabsContent>
+		<TabsContent value="performance">
+				<CampaignPerformanceTab data={campaignPerformance} />
+			</TabsContent>
+			<TabsContent value="compare">
+				<CampaignComparison rows={comparisonRows} />
+			</TabsContent>
 			</Tabs>
 			</div>
 
