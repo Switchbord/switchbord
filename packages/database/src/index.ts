@@ -27,3 +27,11 @@ export {
 	type ConversationSearchResult,
 	type SearchOptions,
 } from "./adapters/message-search";
+
+// BORD-130: Bulk contact operations
+export {
+	bulkTagContacts,
+	bulkAddToSegment,
+	bulkDeleteContacts,
+	bulkExportContacts,
+} from "./impl";

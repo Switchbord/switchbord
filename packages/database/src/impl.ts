@@ -125,6 +125,45 @@ export {
 	getSegmentContactCount,
 } from "./adapters/segment-builder";
 
+// BORD-130: Bulk contact operations
+import {
+	bulkTagContactsInSupabase,
+	bulkAddToSegmentInSupabase,
+	bulkDeleteContactsInSupabase,
+	bulkExportContactsInSupabase,
+} from "./adapters/bulk-contacts";
+
+export const bulkTagContacts = async (
+	workspaceId: string,
+	contactIds: readonly string[],
+	tagIds: readonly string[],
+	action: "add" | "remove",
+): Promise<{ contactsAffected: number }> => {
+	return bulkTagContactsInSupabase(createAdminClient(), workspaceId, contactIds, tagIds, action);
+};
+
+export const bulkAddToSegment = async (
+	workspaceId: string,
+	contactIds: readonly string[],
+	segmentId: string,
+): Promise<{ contactsAdded: number }> => {
+	return bulkAddToSegmentInSupabase(createAdminClient(), workspaceId, contactIds, segmentId);
+};
+
+export const bulkDeleteContacts = async (
+	workspaceId: string,
+	contactIds: readonly string[],
+): Promise<{ contactsDeleted: number }> => {
+	return bulkDeleteContactsInSupabase(createAdminClient(), workspaceId, contactIds);
+};
+
+export const bulkExportContacts = async (
+	workspaceId: string,
+	contactIds?: readonly string[],
+): Promise<string> => {
+	return bulkExportContactsInSupabase(createAdminClient(), workspaceId, contactIds);
+};
+
 // BORD-88: Campaign delivery analytics
 import {
 	getCampaignDeliveryAnalytics as getCampaignDeliveryAnalyticsRaw,

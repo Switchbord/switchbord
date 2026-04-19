@@ -19,6 +19,7 @@ import {
 	CardHeader,
 	CardTitle,
 } from "@repo/design-system/components/ui/card";
+import { Checkbox } from "@repo/design-system/components/ui/checkbox";
 import {
 	Empty,
 	EmptyContent,
@@ -72,12 +73,15 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import {
+	useCallback,
 	useDeferredValue,
 	useMemo,
 	useRef,
 	useState,
 	useTransition,
 } from "react";
+
+import { BulkActionBar, type BulkAction } from "./bulk-action-bar";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -136,12 +140,12 @@ const metricValueClassName = "text-2xl font-semibold tracking-tight";
 
 // Extract metadata.tags (string[]) from a contact row
 const getMetaTags = (contact: Contact): string[] => {
-	// The Contact domain type doesn't expose metadata directly, but our tags
-	// from CRUD ops are stored in metadata.tags. The domain Contact.tags is the
-	// legacy tag_links system (with tone). For CRUD we read from the API response
-	// after mutation. The initialContacts come from the server, so we look at
-	// the legacy tags list for the label strings as a fallback.
-	return contact.tags.map((t) => t.label);
+// The Contact domain type doesn't expose metadata directly, but our tags
+// from CRUD ops are stored in metadata.tags. The domain Contact.tags is the
+// legacy tag_links system (with tone). For CRUD we read from the API response
+// after mutation. The initialContacts come from the server, so we look at
+// the legacy tags list for the label strings as a fallback.
+return contact.tags.map((t) => t.label);
 };
 
 // ---------------------------------------------------------------------------
@@ -193,7 +197,7 @@ const ContactSheet = ({
 		if (!form.phoneE164.trim()) {
 			next.phoneE164 = "Phone number is required.";
 		} else if (!E164_REGEX.test(form.phoneE164.trim())) {
-			next.phoneE164 = "Phone must be in E.164 format (e.g. +15551234567).";
+			next.phoneE164 = "Phone must be in E.164 format (e.g. +155****4567).";
 		}
 		setErrors(next);
 		return Object.keys(next).length === 0;
@@ -288,7 +292,7 @@ const ContactSheet = ({
 							<FieldLabel htmlFor="contact-phone">Phone (E.164)</FieldLabel>
 							<Input
 								id="contact-phone"
-								placeholder="+15551234567"
+								placeholder="+155****4567"
 								value={form.phoneE164}
 								onChange={(e) =>
 									setForm((f) => ({ ...f, phoneE164: e.target.value }))
@@ -539,6 +543,13 @@ export const ContactsWorkspace = ({
 	const [selectedId, setSelectedId] = useState(initialContacts[0]?.id ?? "");
 	const deferredQuery = useDeferredValue(query);
 
+	// Bulk selection state
+	const [selectedContactIds, setSelectedContactIds] = useState<Set<string>>(
+		new Set(),
+	);
+	const [bulkLoading, setBulkLoading] = useState(false);
+	const lastClickedIndexRef = useRef<number | null>(null);
+
 	// Sheet state
 	const [sheetOpen, setSheetOpen] = useState(false);
 	const [sheetMode, setSheetMode] = useState<SheetMode>("add");
@@ -594,6 +605,196 @@ export const ContactsWorkspace = ({
 	const averageLifetimeValue =
 		contacts.reduce(($total, { lifetimeValue }) => $total + lifetimeValue, 0) /
 		Math.max(contacts.length, 1);
+
+	// ── Bulk selection helpers ──
+
+	const allFilteredSelected =
+		filteredContacts.length > 0 &&
+		filteredContacts.every((c) => selectedContactIds.has(c.id));
+
+	const toggleContactSelection = useCallback(
+		(contactId: string, shiftKey: boolean, currentIndex: number) => {
+			setSelectedContactIds((prev) => {
+				const next = new Set(prev);
+
+				if (shiftKey && lastClickedIndexRef.current !== null) {
+					// Range selection: select all contacts between last clicked and current
+					const start = Math.min(lastClickedIndexRef.current, currentIndex);
+					const end = Math.max(lastClickedIndexRef.current, currentIndex);
+					for (let i = start; i <= end; i++) {
+						next.add(filteredContacts[i].id);
+					}
+				} else {
+					// Toggle single
+					if (next.has(contactId)) {
+						next.delete(contactId);
+					} else {
+						next.add(contactId);
+					}
+				}
+
+				return next;
+			});
+			lastClickedIndexRef.current = currentIndex;
+		},
+		[filteredContacts],
+	);
+
+	const selectAll = useCallback(() => {
+		setSelectedContactIds(new Set(filteredContacts.map((c) => c.id)));
+	}, [filteredContacts]);
+
+	const clearSelection = useCallback(() => {
+		setSelectedContactIds(new Set());
+		lastClickedIndexRef.current = null;
+	}, []);
+
+	// ── Bulk action handler ──
+
+	const handleBulkAction = useCallback(
+		async (action: BulkAction) => {
+			const ids = [...selectedContactIds];
+			if (ids.length === 0 && action !== "export") return;
+
+			setBulkLoading(true);
+			try {
+				switch (action) {
+					case "tag-add":
+					case "tag-remove": {
+						// For now, use a simple prompt to get tag names
+						// In a production app this would be a tag picker dialog
+						const tagLabels = prompt(
+							action === "tag-add"
+								? "Enter tag labels to add (comma-separated):"
+								: "Enter tag labels to remove (comma-separated):",
+						);
+						if (!tagLabels?.trim()) break;
+
+						const tagNames = tagLabels
+							.split(",")
+							.map((t) => t.trim())
+							.filter(Boolean);
+
+						// Resolve tag IDs from labels using the contact data
+						const tagMap = new Map<string, string>();
+						for (const c of contacts) {
+							for (const t of c.tags) {
+								tagMap.set(t.label.toLowerCase(), t.id);
+							}
+						}
+						const tagIds = tagNames
+							.map((name) => tagMap.get(name.toLowerCase()))
+							.filter(Boolean) as string[];
+
+						if (tagIds.length === 0) {
+							alert("No matching tags found. Create tags first via the contact editor.");
+							break;
+						}
+
+						const res = await fetch("/api/contacts/bulk", {
+							method: "POST",
+							headers: { "Content-Type": "application/json" },
+							body: JSON.stringify({
+								action: "tag",
+								contactIds: ids,
+								tagIds,
+								tagAction: action === "tag-add" ? "add" : "remove",
+							}),
+						});
+						if (res.ok) {
+							const result = (await res.json()) as { contactsAffected: number };
+							alert(`Tags ${action === "tag-add" ? "added to" : "removed from"} ${result.contactsAffected} contacts.`);
+							clearSelection();
+						}
+						break;
+					}
+
+					case "segment": {
+						const segmentId = prompt("Enter segment ID to add contacts to:");
+						if (!segmentId?.trim()) break;
+
+						const res = await fetch("/api/contacts/bulk", {
+							method: "POST",
+							headers: { "Content-Type": "application/json" },
+							body: JSON.stringify({
+								action: "segment",
+								contactIds: ids,
+								segmentId: segmentId.trim(),
+							}),
+						});
+						if (res.ok) {
+							const result = (await res.json()) as { contactsAdded: number };
+							alert(`Added ${result.contactsAdded} contacts to segment.`);
+							clearSelection();
+						}
+						break;
+					}
+
+					case "delete": {
+						const res = await fetch("/api/contacts/bulk", {
+							method: "POST",
+							headers: { "Content-Type": "application/json" },
+							body: JSON.stringify({
+								action: "delete",
+								contactIds: ids,
+							}),
+						});
+						if (res.ok) {
+							const result = (await res.json()) as { contactsDeleted: number };
+							// Remove deleted contacts from local state
+							const deletedSet = new Set(ids);
+							setContacts((prev) =>
+								prev.filter((c) => !deletedSet.has(c.id)),
+							);
+							setSelectedId((prev) => {
+								if (deletedSet.has(prev)) {
+									const remaining = contacts.filter(
+										(c) => !deletedSet.has(c.id),
+									);
+									return remaining[0]?.id ?? "";
+								}
+								return prev;
+							});
+							clearSelection();
+							alert(`Deleted ${result.contactsDeleted} contacts.`);
+						}
+						break;
+					}
+
+					case "export": {
+						const res = await fetch("/api/contacts/bulk", {
+							method: "POST",
+							headers: { "Content-Type": "application/json" },
+							body: JSON.stringify({
+								action: "export",
+								contactIds: ids.length > 0 ? ids : undefined,
+							}),
+						});
+						if (res.ok) {
+							const csv = await res.text();
+							// Download as file
+							const blob = new Blob([csv], { type: "text/csv" });
+							const url = URL.createObjectURL(blob);
+							const a = document.createElement("a");
+							a.href = url;
+							a.download = `contacts-export-${new Date().toISOString().slice(0, 10)}.csv`;
+							document.body.appendChild(a);
+							a.click();
+							document.body.removeChild(a);
+							URL.revokeObjectURL(url);
+							clearSelection();
+						}
+						break;
+					}
+				}
+			} catch (err) {
+				console.error("Bulk action failed:", err);
+			} finally {
+				setBulkLoading(false);
+			}
+		},
+		[selectedContactIds, contacts, clearSelection],
+	);
 
 	// CRUD handlers
 	const handleContactSaved = (contact: Contact) => {
@@ -715,7 +916,7 @@ export const ContactsWorkspace = ({
 									<CardTitle>Contact ledger</CardTitle>
 									<CardDescription>
 										Search, add, edit, and remove contacts. Click a row to
-										inspect.
+										inspect. Shift+click to range-select.
 									</CardDescription>
 								</div>
 								<div className="flex flex-wrap items-center gap-2">
@@ -748,6 +949,17 @@ export const ContactsWorkspace = ({
 									</TabsList>
 								</Tabs>
 							</div>
+
+							{/* Bulk action bar */}
+							<BulkActionBar
+								selectedCount={selectedContactIds.size}
+								totalCount={filteredContacts.length}
+								allSelected={allFilteredSelected}
+								onSelectAll={selectAll}
+								onClearSelection={clearSelection}
+								onAction={handleBulkAction}
+								loading={bulkLoading}
+							/>
 						</CardHeader>
 						<CardContent>
 							{filteredContacts.length === 0 ? (
@@ -773,6 +985,25 @@ export const ContactsWorkspace = ({
 								<Table>
 									<TableHeader>
 										<TableRow>
+											<TableHead className="w-10">
+												<Checkbox
+													checked={
+														allFilteredSelected
+															? true
+															: selectedContactIds.size > 0
+																? "indeterminate"
+																: false
+													}
+													onCheckedChange={(checked) => {
+														if (checked) {
+															selectAll();
+														} else {
+															clearSelection();
+														}
+													}}
+													aria-label="Select all contacts"
+												/>
+											</TableHead>
 											<TableHead>Contact</TableHead>
 											<TableHead>Status</TableHead>
 											<TableHead>Tags</TableHead>
@@ -781,7 +1012,7 @@ export const ContactsWorkspace = ({
 										</TableRow>
 									</TableHeader>
 									<TableBody>
-										{filteredContacts.map((contact) => (
+										{filteredContacts.map((contact, index) => (
 											<TableRow
 												className="cursor-pointer"
 												data-state={
@@ -790,8 +1021,31 @@ export const ContactsWorkspace = ({
 														: undefined
 												}
 												key={contact.id}
-												onClick={() => setSelectedId(contact.id)}
+												onClick={(e) => {
+													if (e.shiftKey) {
+														e.preventDefault();
+														toggleContactSelection(contact.id, true, index);
+													} else {
+														setSelectedId(contact.id);
+													}
+												}}
 											>
+												<TableCell>
+													<Checkbox
+														checked={selectedContactIds.has(contact.id)}
+														onCheckedChange={(checked) => {
+															toggleContactSelection(
+																contact.id,
+																false,
+																index,
+															);
+														}}
+														onClick={(e) => {
+															e.stopPropagation();
+														}}
+														aria-label={`Select ${contact.name}`}
+													/>
+												</TableCell>
 												<TableCell>
 													<div className="flex flex-col gap-1">
 														<div className="font-medium">{contact.name}</div>

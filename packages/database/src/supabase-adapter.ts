@@ -41,6 +41,14 @@ export type {
 	ContactPatch,
 } from "./adapters/contacts";
 
+// BORD-130: Bulk contact operations
+export {
+	bulkTagContactsInSupabase,
+	bulkAddToSegmentInSupabase,
+	bulkDeleteContactsInSupabase,
+	bulkExportContactsInSupabase,
+} from "./adapters/bulk-contacts";
+
 export {
 	listTemplatesFromSupabase,
 	createTemplateInSupabase,
