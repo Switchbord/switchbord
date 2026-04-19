@@ -32,10 +32,12 @@ import {
 	type FormEvent,
 	useCallback,
 	useEffect,
+	useMemo,
 	useRef,
 	useState,
 } from "react";
 import type { PageContext } from "@/hooks/use-page-context";
+import { ApprovalCard } from "./approval-card";
 
 interface MargaretPanelProps {
 	isOpen: boolean;
@@ -91,7 +93,7 @@ export function MargaretPanel({
 		{ role: "user" | "assistant"; content: string }[]
 	>([]);
 
-	const { messages, sendMessage, status, stop } = useChat({
+	const { messages, sendMessage, status, stop, addToolApprovalResponse } = useChat({
 		messages: initialMessages,
 		transport: new DefaultChatTransport({
 			api: "/api/ai-assistant",
@@ -282,6 +284,20 @@ export function MargaretPanel({
 		[status, sendMessage, activeThreadId, createNewThread],
 	);
 
+	const handleApprove = useCallback(
+		(approvalId: string) => {
+			addToolApprovalResponse({ id: approvalId, approved: true });
+		},
+		[addToolApprovalResponse],
+	);
+
+	const handleReject = useCallback(
+		(approvalId: string) => {
+			addToolApprovalResponse({ id: approvalId, approved: false });
+		},
+		[addToolApprovalResponse],
+	);
+
 	const isStreaming = status === "streaming" || status === "submitted";
 
 	const activeThread = threads.find((t) => t.id === activeThreadId);
@@ -407,58 +423,85 @@ export function MargaretPanel({
 												);
 											}
 
-											if (part.type.startsWith("tool-") && "state" in part) {
-												const p = part as Record<string, unknown>;
-												const st = p.state as string;
-												const toolKey = `${message.id}-tool-${i}`;
+						if (part.type.startsWith("tool-") && "state" in part) {
+								const p = part as Record<string, unknown>;
+								const st = p.state as string;
+								const toolKey = `${message.id}-tool-${i}`;
+								const toolName = part.type.replace("tool-", "");
 
-												if (
-													st === "input-streaming" ||
-													st === "input-available"
-												) {
-													return (
-														<p
-															key={toolKey}
-															className="text-xs text-muted-foreground flex items-center gap-1"
-														>
-															<span className="size-3 animate-pulse rounded-full bg-emerald-400" />
-															{part.type.replace("tool-", "")}…
-														</p>
-													);
-												}
+								if (
+									st === "input-streaming" ||
+									st === "input-available"
+								) {
+									return (
+										<p
+											key={toolKey}
+											className="text-xs text-muted-foreground flex items-center gap-1"
+										>
+											<span className="size-3 animate-pulse rounded-full bg-emerald-400" />
+											{toolName}…
+										</p>
+									);
+								}
 
-												if (
-													st === "output-available" &&
-													p.output !== undefined
-												) {
-													return (
-														<div
-															key={toolKey}
-															className="rounded-md border bg-muted/30 p-2 text-xs"
-														>
-															<p className="font-medium text-muted-foreground mb-1">
-																✓ {part.type.replace("tool-", "")}
-															</p>
-															<pre className="whitespace-pre-wrap text-[11px] max-h-32 overflow-y-auto">
-																{typeof p.output === "string"
-																	? (p.output as string)
-																	: JSON.stringify(p.output, null, 2)}
-															</pre>
-														</div>
-													);
-												}
+								if (st === "approval-requested" && "approval" in p) {
+									const approval = p.approval as { id: string };
+									return (
+										<div key={toolKey} className="w-full">
+											<ApprovalCard
+												toolName={toolName}
+												input={(p.input ?? {}) as Record<string, unknown>}
+												approvalId={approval.id}
+												onApprove={handleApprove}
+												onReject={handleReject}
+											/>
+										</div>
+									);
+								}
 
-												if (st === "output-error" && p.errorText) {
-													return (
-														<p
-															key={toolKey}
-															className="text-xs text-destructive"
-														>
-															Error: {String(p.errorText)}
-														</p>
-													);
-												}
-											}
+								if (st === "output-denied") {
+									return (
+										<p
+											key={toolKey}
+											className="text-xs text-amber-600 dark:text-amber-400"
+										>
+											⊘ {toolName} — rejected
+										</p>
+									);
+								}
+
+								if (
+									st === "output-available" &&
+									p.output !== undefined
+								) {
+									return (
+										<div
+											key={toolKey}
+											className="rounded-md border bg-muted/30 p-2 text-xs"
+										>
+											<p className="font-medium text-muted-foreground mb-1">
+												✓ {toolName}
+											</p>
+											<pre className="whitespace-pre-wrap text-[11px] max-h-32 overflow-y-auto">
+												{typeof p.output === "string"
+													? (p.output as string)
+													: JSON.stringify(p.output, null, 2)}
+											</pre>
+										</div>
+									);
+								}
+
+								if (st === "output-error" && p.errorText) {
+									return (
+										<p
+											key={toolKey}
+											className="text-xs text-destructive"
+										>
+											Error: {String(p.errorText)}
+										</p>
+									);
+								}
+							}
 
 											return null;
 										})}
