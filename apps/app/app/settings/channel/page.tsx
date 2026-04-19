@@ -1,5 +1,4 @@
-import { SettingsChannelSection } from "@/components/settings-channel";
-
+import { redirect } from "next/navigation";
 export default function SettingsChannelPage() {
-	return <SettingsChannelSection />;
+	redirect("/settings/integrations/channels/whatsapp" as never);
 }

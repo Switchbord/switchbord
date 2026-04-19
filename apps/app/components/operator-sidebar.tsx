@@ -55,7 +55,7 @@ import type { Route } from "next";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useTransition } from "react";
+import { Fragment, useTransition } from "react";
 
 // ---------------------------------------------------------------------------
 // Navigation data
@@ -66,19 +66,32 @@ const mainNav = [
 	{ href: "/contacts", icon: ContactRoundIcon, label: "Contacts" },
 	{ href: "/campaigns", icon: MegaphoneIcon, label: "Campaigns" },
 	{ href: "/templates", icon: FileTextIcon, label: "Templates" },
-	{ href: "/operations", icon: ShieldEllipsisIcon, label: "Operations" },
 ] as const;
-const settingsNav: ReadonlyArray<{ href: string; label: string }> = [
-	{ href: "/settings/getting-started", label: "Getting Started" },
-	{ href: "/settings/general", label: "General" },
-	{ href: "/settings/channel", label: "Channel" },
-	{ href: "/settings/customer-data", label: "Customer Data" },
-	{ href: "/settings/billing", label: "Billing" },
-	{ href: "/settings/developers", label: "Developers" },
-	{ href: "/settings/api-keys", label: "API Keys" },
-	{ href: "/settings/access", label: "Access" },
-	{ href: "/settings/usage", label: "Usage" },
-	{ href: "/settings/ai-providers", label: "AI Providers" },
+
+type NavGroup = {
+	readonly label: string;
+	readonly items: ReadonlyArray<{ href: string; label: string }>;
+};
+
+const settingsNavGroups: ReadonlyArray<NavGroup> = [
+	{
+		label: "Workspace",
+		items: [
+			{ href: "/settings/general", label: "General" },
+			{ href: "/settings/access", label: "Access" },
+			{ href: "/settings/customer-data", label: "Customer Data" },
+			{ href: "/settings/billing", label: "Billing" },
+		],
+	},
+	{
+		label: "Integrations",
+		items: [
+			{ href: "/settings/integrations/channels", label: "Channels" },
+			{ href: "/settings/integrations/ai-providers", label: "AI Providers" },
+			{ href: "/settings/integrations/api-keys", label: "API Keys" },
+			{ href: "/settings/integrations/developers", label: "Developers" },
+		],
+	},
 ];
 
 // ---------------------------------------------------------------------------
@@ -362,6 +375,46 @@ export const OperatorSidebar = ({
 								);
 							})}
 
+							{/* Operations submenu */}
+							<Collapsible
+								asChild
+								defaultOpen={isActivePath(pathname, "/operations")}
+								className="group/collapsible-ops"
+							>
+								<SidebarMenuItem>
+									<CollapsibleTrigger asChild>
+										<SidebarMenuButton
+											tooltip="Operations"
+											isActive={isActivePath(pathname, "/operations")}
+											className={cn(isActivePath(pathname, "/operations") && ACTIVE_RAIL)}
+										>
+											<ShieldEllipsisIcon />
+											<span>Operations</span>
+											<ChevronRight className="ml-auto transition-transform duration-200 group-data-[state=open]/collapsible-ops:rotate-90" />
+										</SidebarMenuButton>
+									</CollapsibleTrigger>
+									<CollapsibleContent>
+										<SidebarMenuSub>
+											<SidebarMenuSubItem>
+												<SidebarMenuSubButton asChild isActive={isActivePath(pathname, "/operations") && pathname === "/operations"}>
+													<Link href={"/operations" as Route}><span>Dashboard</span></Link>
+												</SidebarMenuSubButton>
+											</SidebarMenuSubItem>
+											<SidebarMenuSubItem>
+												<SidebarMenuSubButton asChild isActive={isActivePath(pathname, "/operations/usage")}>
+													<Link href={"/operations/usage" as Route}><span>Usage</span></Link>
+												</SidebarMenuSubButton>
+											</SidebarMenuSubItem>
+											<SidebarMenuSubItem>
+												<SidebarMenuSubButton asChild isActive={isActivePath(pathname, "/operations/agent-runs")}>
+													<Link href={"/operations/agent-runs" as Route}><span>Agent Runs</span></Link>
+												</SidebarMenuSubButton>
+											</SidebarMenuSubItem>
+										</SidebarMenuSub>
+									</CollapsibleContent>
+								</SidebarMenuItem>
+							</Collapsible>
+
 							<Collapsible
 								asChild
 								defaultOpen={isActivePath(pathname, "/settings")}
@@ -381,22 +434,37 @@ export const OperatorSidebar = ({
 											<ChevronRight className="ml-auto transition-transform duration-200 group-data-[state=open]/collapsible:rotate-90" />
 										</SidebarMenuButton>
 									</CollapsibleTrigger>
-									<CollapsibleContent>
-										<SidebarMenuSub>
-											{settingsNav.map(({ href, label }) => (
+							<CollapsibleContent>
+								<SidebarMenuSub>
+									{/* Getting Started — standalone at top */}
+									<SidebarMenuSubItem>
+										<SidebarMenuSubButton asChild isActive={isActivePath(pathname, "/settings/getting-started")}>
+											<Link href={"/settings/getting-started" as Route}>
+												<span>Getting Started</span>
+											</Link>
+										</SidebarMenuSubButton>
+									</SidebarMenuSubItem>
+
+									{settingsNavGroups.map((group) => (
+										<Fragment key={group.label}>
+											<SidebarMenuSubItem className="pt-2">
+												<span className="px-2 text-[10px] font-semibold uppercase tracking-wider text-sidebar-foreground/40">
+													{group.label}
+												</span>
+											</SidebarMenuSubItem>
+											{group.items.map(({ href, label }) => (
 												<SidebarMenuSubItem key={href}>
-													<SidebarMenuSubButton
-														asChild
-														isActive={isActivePath(pathname, href)}
-													>
+													<SidebarMenuSubButton asChild isActive={isActivePath(pathname, href)}>
 														<Link href={href as Route}>
 															<span>{label}</span>
 														</Link>
 													</SidebarMenuSubButton>
 												</SidebarMenuSubItem>
 											))}
-										</SidebarMenuSub>
-									</CollapsibleContent>
+										</Fragment>
+									))}
+								</SidebarMenuSub>
+							</CollapsibleContent>
 								</SidebarMenuItem>
 							</Collapsible>
 						</SidebarMenu>

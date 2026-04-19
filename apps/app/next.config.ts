@@ -44,7 +44,7 @@ const appConfig: NextConfig = {
 		return [
 			{
 				source: "/settings/providers",
-				destination: "/settings/channel",
+				destination: "/settings/integrations/channels/whatsapp",
 				permanent: true,
 			},
 			{

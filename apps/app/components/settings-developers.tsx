@@ -57,7 +57,7 @@ export const SettingsDevelopersSection = () => {
 						Manage API keys for programmatic access to the Switchbord API on the{" "}
 						<a
 							className="underline underline-offset-2 hover:text-foreground transition-colors"
-							href="/settings/api-keys"
+							href="/settings/integrations/api-keys"
 						>
 							API keys
 						</a>{" "}

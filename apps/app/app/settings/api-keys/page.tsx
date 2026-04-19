@@ -1,5 +1,4 @@
-import { ApiKeyManagementPanel } from "@/components/api-key-management-panel";
-
+import { redirect } from "next/navigation";
 export default function SettingsApiKeysPage() {
-	return <ApiKeyManagementPanel />;
+	redirect("/settings/integrations/api-keys" as never);
 }

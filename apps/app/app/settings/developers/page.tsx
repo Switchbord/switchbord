@@ -1,5 +1,4 @@
-import { SettingsDevelopersSection } from "@/components/settings-developers";
-
+import { redirect } from "next/navigation";
 export default function SettingsDevelopersPage() {
-	return <SettingsDevelopersSection />;
+	redirect("/settings/integrations/developers" as never);
 }
