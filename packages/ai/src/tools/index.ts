@@ -943,6 +943,7 @@ export const buildAssistantTools = async (
 			},
 		}),
 
+
 		/** BORD-86: Send a rich media WhatsApp message (image, video, document, or audio). */
 		sendMediaMessage: tool({
 			description:
@@ -1017,6 +1018,8 @@ export const buildAssistantTools = async (
 				}
 			},
 		}),
+
+
 
 		/** BORD-87: Send an interactive WhatsApp message with quick reply buttons or a list. */
 		sendInteractiveMessage: tool({
