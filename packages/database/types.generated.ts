@@ -1240,6 +1240,7 @@ export type Database = {
       }
       messaging_events: {
         Row: {
+          category: string
           created_at: string
           entity_id: string
           entity_type: string
@@ -1250,6 +1251,7 @@ export type Database = {
           workspace_id: string
         }
         Insert: {
+          category?: string
           created_at?: string
           entity_id: string
           entity_type: string
@@ -1260,6 +1262,7 @@ export type Database = {
           workspace_id: string
         }
         Update: {
+          category?: string
           created_at?: string
           entity_id?: string
           entity_type?: string

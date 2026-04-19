@@ -11,6 +11,7 @@ export const CONVERSATION_UPDATED = "conversation_updated" as const;
 export const CONTACT_UPDATED = "contact_updated" as const;
 export const CAMPAIGN_UPDATED = "campaign_updated" as const;
 export const TEMPLATE_UPDATED = "template_updated" as const;
+export const MESSAGE_CLASSIFIED = "message_classified" as const;
 
 /**
  * Union of all broadcast event types.
@@ -21,4 +22,5 @@ export type BroadcastEventType =
 	| typeof CONVERSATION_UPDATED
 	| typeof CONTACT_UPDATED
 	| typeof CAMPAIGN_UPDATED
-	| typeof TEMPLATE_UPDATED;
+	| typeof TEMPLATE_UPDATED
+	| typeof MESSAGE_CLASSIFIED;

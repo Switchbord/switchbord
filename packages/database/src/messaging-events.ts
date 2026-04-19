@@ -45,6 +45,7 @@ const insertMessagingEvent = async (
 		readonly entityType: "message" | "conversation";
 		readonly payload: Record<string, unknown>;
 		readonly traceId?: string;
+		readonly category?: string;
 	},
 ): Promise<void> => {
 	const { error } = await admin.from("messaging_events").insert({
@@ -54,6 +55,7 @@ const insertMessagingEvent = async (
 		entity_type: input.entityType,
 		payload: input.payload as unknown as Json,
 		trace_id: input.traceId ?? null,
+		category: input.category ?? "other",
 	});
 
 	if (error) {

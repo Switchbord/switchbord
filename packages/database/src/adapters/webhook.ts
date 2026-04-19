@@ -73,6 +73,7 @@ import { resolveWorkspaceContext } from "./workspaces";
 import { upsertInboundContact } from "./contacts";
 import { applyProviderStatusUpdate, ensureChannelForSignal, findOrCreateConversation, insertAuditLog, insertMessageEvent, queueOutboxJobInSupabase, upsertInboundMessage } from "./messages";
 import { recordConsentEventInSupabase } from "./consent";
+import { classifyAndTagMessage } from "../classifier";
 
 // ─── WEBHOOK domain ───
 
@@ -451,6 +452,13 @@ export const processStoredWebhookEventInSupabase = async (
 			providerEventId: `${webhookEventId}:message:${message.providerMessageId}`,
 			payload: message.raw as Json,
 		});
+
+		// BORD-227: Classify inbound message (fire-and-forget)
+		void classifyAndTagMessage(
+			persistedMessage.id,
+			message.body ?? "",
+			context.workspaceId,
+		);
 
 		// BORD-193: Consent keyword detection (supersedes H-06 opt-out-only logic)
 		if (!existingMessage.data) {
