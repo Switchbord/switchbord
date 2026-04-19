@@ -4,6 +4,7 @@ export * from "./journeys";
 export * from "./media";
 export * from "./mock-data";
 export * from "./queue";
+export * from "./segment";
 // NB: `./types` exports the legacy lowercase DB-row `TemplateCategory`; the
 // WhatsApp builder re-exports a richer uppercase `TemplateCategory` alias.
 // To avoid name clashes we re-export the types from the whatsapp/ module

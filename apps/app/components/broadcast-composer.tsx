@@ -26,9 +26,11 @@ import {
 } from "@repo/design-system/components/ui/select";
 import { Skeleton } from "@repo/design-system/components/ui/skeleton";
 import { TagInput } from "@repo/design-system/components/ui/tag-input";
-import type { Tag, Template } from "@repo/domain";
+import type { SegmentDefinition, Tag, Template } from "@repo/domain";
 import { CalendarIcon, SendHorizontalIcon, UsersIcon } from "lucide-react";
 import { useCallback, useEffect, useId, useMemo, useState } from "react";
+
+import { SegmentBuilder } from "./segment-builder";
 
 type ScheduleMode = "now" | "scheduled";
 
@@ -75,6 +77,12 @@ export const BroadcastComposer = ({
 	const [scheduleDate, setScheduleDate] = useState<Date | undefined>(undefined);
 	const [scheduleHour, setScheduleHour] = useState(9);
 	const [scheduleMinute, setScheduleMinute] = useState(0);
+
+	// BORD-90: Audience segmentation state
+	const [segment, setSegment] = useState<SegmentDefinition>({
+		filters: [],
+		logic: "and",
+	});
 
 	// Audience count
 	const [audienceCount, setAudienceCount] = useState<number | null>(null);
@@ -160,6 +168,7 @@ export const BroadcastComposer = ({
 							? selectedTagLabels.join(", ")
 							: "all",
 					scheduledAt,
+					segment: segment.filters.length > 0 ? segment : undefined,
 				}),
 			});
 
@@ -178,13 +187,14 @@ export const BroadcastComposer = ({
 			setScheduleDate(undefined);
 			setScheduleHour(9);
 			setScheduleMinute(0);
+			setSegment({ filters: [], logic: "and" });
 			onCreated?.();
 		} catch (err) {
 			setError(err instanceof Error ? err.message : "Unknown error");
 		} finally {
 			setSubmitting(false);
 		}
-	}, [canSubmit, name, selectedTemplateId, selectedTagLabels, scheduledAt, onCreated]);
+	}, [canSubmit, name, selectedTemplateId, selectedTagLabels, scheduledAt, segment, onCreated]);
 
 	// Minimum date is today
 	const today = useMemo(() => new Date(), []);
@@ -262,6 +272,12 @@ export const BroadcastComposer = ({
 							filter to contacts with matching tags.
 						</p>
 					</div>
+
+					{/* BORD-90: Audience segment builder */}
+					<SegmentBuilder
+						segment={segment}
+						onSegmentChange={setSegment}
+					/>
 
 					{/* Audience preview count */}
 					<div className="flex items-center gap-2 rounded-lg border border-border/70 bg-muted/30 px-4 py-3">
