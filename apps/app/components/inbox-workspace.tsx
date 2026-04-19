@@ -42,6 +42,7 @@ import {
 	Clock3Icon,
 	ContactRoundIcon,
 	InboxIcon,
+	KeyboardIcon,
 	MessageSquareIcon,
 	PencilIcon,
 	SendIcon,
@@ -54,7 +55,7 @@ import { useInboxStore } from "@/stores";
 import { useInboxShortcuts } from "@/lib/inbox-keyboard-shortcuts";
 import type { SavedViewFilters } from "@/lib/saved-views";
 import { InboxSidebar } from "./inbox-sidebar";
-import { KeyboardShortcutsHelp } from "./keyboard-shortcuts-help";
+import { ShortcutHelp } from "./shortcut-help";
 import { SavedViewsMenu } from "./saved-views-menu";
 
 // ── AI draft types (from message_drafts table) ─────────────────────────────
@@ -157,6 +158,7 @@ export const InboxWorkspace = ({
 	const refreshInFlightCountRef = useRef(0);
 	const latestRefreshRequestRef = useRef(0);
 	const composeRef = useRef<HTMLTextAreaElement | null>(null);
+	const searchInputRef = useRef<HTMLInputElement | null>(null);
 
 	// ── Keyboard shortcuts ────────────────────────────────────────────────
 
@@ -238,9 +240,18 @@ export const InboxWorkspace = ({
 		onNavigateDown: navigateDown,
 		onNavigateUp: navigateUp,
 		onOpen: openSelected,
+		onEscape: () => {
+			// Close shortcuts help if open, otherwise deselect conversation
+			if (shortcutsHelpOpen) {
+				setShortcutsHelpOpen(false);
+			} else {
+				setSelectedId("");
+			}
+		},
 		onArchive: archiveConversation,
 		onReply: focusCompose,
 		onStar: toggleStar,
+		onFocusSearch: () => searchInputRef.current?.focus(),
 		onShowHelp: () => setShortcutsHelpOpen(true),
 	});
 
@@ -253,11 +264,13 @@ export const InboxWorkspace = ({
 
 	const selectedConversation = useMemo(
 		() =>
-			localConversations.find(
-				(conversation) => conversation.id === selectedId,
-			) ??
-			localConversations[0] ??
-			null,
+			selectedId
+				? (localConversations.find(
+						(conversation) => conversation.id === selectedId,
+					) ??
+					localConversations[0] ??
+					null)
+				: null,
 		[localConversations, selectedId],
 	);
 
@@ -896,6 +909,16 @@ export const InboxWorkspace = ({
 				</span>
 			) : null}
 			<div className="ml-auto flex items-center gap-2">
+				<Button
+					variant="ghost"
+					size="icon"
+					className="size-8"
+					onClick={() => setShortcutsHelpOpen(true)}
+					title="Keyboard shortcuts"
+				>
+					<KeyboardIcon className="size-4" />
+					<span className="sr-only">Keyboard shortcuts</span>
+				</Button>
 				<SavedViewsMenu
 					workspaceId={workspaceId ?? ""}
 					currentFilters={savedViewFilters}
@@ -908,7 +931,7 @@ export const InboxWorkspace = ({
 	return (
 		<div className="flex h-full w-full flex-col">
 			{statsBar}
-			<KeyboardShortcutsHelp
+			<ShortcutHelp
 				open={shortcutsHelpOpen}
 				onOpenChange={setShortcutsHelpOpen}
 			/>
@@ -918,6 +941,7 @@ export const InboxWorkspace = ({
 				onSelect={setSelectedId}
 				unreadOnly={unreadOnly}
 				onUnreadToggle={setUnreadOnly}
+				searchInputRef={searchInputRef}
 			>
 				<div className="flex flex-1 min-h-0 overflow-hidden">
 					{/* Conversation detail + contact drawer */}
