@@ -103,6 +103,73 @@ const recordEvent = async (
 	}
 };
 
+/** Step indicator dot with connecting line for multi-step wizard. */
+const StepDot = ({
+	index,
+	status,
+	canNavigate,
+	onClick,
+	label,
+}: {
+	readonly index: number;
+	readonly status: StepStatus;
+	readonly canNavigate: boolean;
+	readonly onClick: () => void;
+	readonly label: string;
+}) => {
+	const isLast = index === STEP_LABELS.length - 1;
+
+	return (
+		<div className="flex items-start gap-3">
+			<div className="flex flex-col items-center">
+				<button
+					type="button"
+					onClick={onClick}
+					disabled={!canNavigate}
+					className={`flex size-7 items-center justify-center rounded-full border-2 transition-colors ${
+						status === "done"
+							? "border-emerald-500 bg-emerald-50 text-emerald-600 dark:border-emerald-400 dark:bg-emerald-950/30 dark:text-emerald-400"
+							: status === "active"
+								? "border-emerald-500 bg-emerald-50 text-emerald-600 dark:border-emerald-400 dark:bg-emerald-950/30 dark:text-emerald-400"
+								: "border-border bg-background text-muted-foreground"
+					} ${canNavigate ? "cursor-pointer hover:border-emerald-400 dark:hover:border-emerald-500" : "cursor-default"}`}
+					aria-label={`Step ${index + 1}: ${label}`}
+				>
+					{status === "done" ? (
+						<CheckCircle2 className="size-4" />
+					) : status === "active" ? (
+						<span className="size-2 rounded-full bg-emerald-500 dark:bg-emerald-400" />
+					) : (
+						<span className="size-1.5 rounded-full bg-muted-foreground/40" />
+					)}
+				</button>
+				{!isLast && (
+					<div
+						className={`w-0.5 flex-1 min-h-4 transition-colors ${
+							status === "done"
+								? "bg-emerald-300 dark:bg-emerald-700"
+								: "bg-border"
+						}`}
+					/>
+				)}
+			</div>
+			<div className="pt-0.5 pb-3">
+				<span
+					className={`text-sm font-medium ${
+						status === "pending"
+							? "text-muted-foreground"
+							: status === "done"
+								? "text-emerald-700 dark:text-emerald-400"
+								: "text-foreground"
+					}`}
+				>
+					{label}
+				</span>
+			</div>
+		</div>
+	);
+};
+
 interface WelcomeWizardProps {
 	readonly demoMode: boolean;
 	readonly webhookUrl: string;
@@ -508,6 +575,7 @@ export const WelcomeWizard = ({
 				</Alert>
 			)}
 
+			{/* Step tracker card with visual indicators */}
 			<Card className="border-border/70">
 				<CardHeader>
 					<div className="flex items-start justify-between gap-3">
@@ -521,54 +589,28 @@ export const WelcomeWizard = ({
 							{workspaceId.slice(0, 8)}
 						</Badge>
 					</div>
-					<Progress className="mt-4" value={progressPct} />
+					<Progress className="mt-4 h-1.5" value={progressPct} />
 				</CardHeader>
-				<CardContent className="flex flex-col gap-3">
+				<CardContent className="flex flex-col gap-0">
 					{STEP_LABELS.map((label, i) => {
 						const status = stepStatus(i + 1);
 						const canNavigate = i + 1 < step;
 						return (
-							<button
+							<StepDot
 								key={label}
-								type="button"
+								index={i}
+								status={status}
+								canNavigate={canNavigate}
 								onClick={() => canNavigate && goToStep(i + 1)}
-								disabled={!canNavigate}
-								className={`flex items-center gap-2 text-sm ${
-									canNavigate
-										? "cursor-pointer hover:text-primary transition-colors"
-										: "cursor-default"
-								}`}
-								data-step={i + 1}
-								data-status={status}
-							>
-								{status === "done" ? (
-									<CheckCircle2 className="size-4 text-emerald-500 dark:text-emerald-400" />
-								) : (
-									<Circle
-										className={
-											status === "active"
-												? "size-4 text-primary"
-												: "size-4 text-muted-foreground"
-										}
-									/>
-								)}
-								<span
-									className={
-										status === "pending"
-											? "text-muted-foreground"
-											: "text-foreground"
-									}
-								>
-									{i + 1}. {label}
-								</span>
-							</button>
+								label={label}
+							/>
 						);
 					})}
 				</CardContent>
 			</Card>
 
 			{step === 1 && (
-				<Card>
+				<Card className="border-border/70">
 					<CardHeader>
 						<CardTitle>Paste your Meta access token</CardTitle>
 						<CardDescription>
@@ -578,7 +620,7 @@ export const WelcomeWizard = ({
 					<CardContent className="flex flex-col gap-3">
 						<Input
 							type="password"
-							placeholder="EAAG..."
+							placeholder="EAAG…"
 							value={token}
 							onChange={(e) => setToken(e.target.value)}
 							disabled={tokenBusy}
@@ -590,10 +632,10 @@ export const WelcomeWizard = ({
 							</p>
 						)}
 						{tokenValid && tokenFirst4 && tokenLast4 && (
-<p className="text-sm text-emerald-600 dark:text-emerald-400">
-										<CheckCircle2 className="inline size-4 mr-1" />
-										Token validated: {tokenFirst4}…{tokenLast4}
-									</p>
+							<p className="text-sm text-emerald-600 dark:text-emerald-400">
+								<CheckCircle2 className="inline size-4 mr-1" />
+								Token validated: {tokenFirst4}…{tokenLast4}
+							</p>
 						)}
 						<div className="flex gap-2">
 							<Button onClick={saveToken} disabled={tokenBusy || !token}>
@@ -611,7 +653,7 @@ export const WelcomeWizard = ({
 			)}
 
 			{step === 2 && (
-				<Card>
+				<Card className="border-border/70">
 					<CardHeader>
 						<CardTitle>Pick a phone number</CardTitle>
 						<CardDescription>
@@ -631,14 +673,19 @@ export const WelcomeWizard = ({
 								{phoneError}
 							</p>
 						)}
+						{!phonesLoading && phones.length === 0 && !phoneError && (
+							<p className="text-sm text-muted-foreground">
+								No phone numbers found. Check your Meta app configuration.
+							</p>
+						)}
 						<div className="flex flex-col gap-2">
 							{phones.map((p) => (
 								<label
 									key={p.id}
-									className={`flex cursor-pointer items-center gap-3 rounded-md border p-3 ${
+									className={`flex cursor-pointer items-center gap-3 rounded-lg border p-3 transition-colors ${
 										selectedPhoneId === p.id
-											? "border-primary bg-primary/5"
-											: "border-border"
+											? "border-emerald-500 bg-emerald-50/50 dark:border-emerald-400 dark:bg-emerald-950/20"
+											: "border-border hover:border-border/80 bg-background"
 									}`}
 								>
 									<input
@@ -679,7 +726,7 @@ export const WelcomeWizard = ({
 			)}
 
 			{step === 3 && (
-				<Card>
+				<Card className="border-border/70">
 					<CardHeader>
 						<CardTitle>Configure the webhook</CardTitle>
 						<CardDescription>
@@ -693,7 +740,7 @@ export const WelcomeWizard = ({
 								Callback URL
 							</div>
 							<div className="flex items-center gap-2">
-								<code className="flex-1 rounded bg-muted px-2 py-1 text-xs">
+								<code className="flex-1 rounded-md bg-muted px-2 py-1.5 text-xs dark:bg-muted/50">
 									{webhookUrl}
 								</code>
 								<Button
@@ -710,7 +757,7 @@ export const WelcomeWizard = ({
 								Verify token
 							</div>
 							<div className="flex items-center gap-2">
-								<code className="flex-1 rounded bg-muted px-2 py-1 text-xs">
+								<code className="flex-1 rounded-md bg-muted px-2 py-1.5 text-xs dark:bg-muted/50">
 									{verifyToken || "— not generated —"}
 								</code>
 								<Button
@@ -738,10 +785,10 @@ export const WelcomeWizard = ({
 							</p>
 						)}
 						{validationOk && (
-<p className="text-sm text-emerald-600 dark:text-emerald-400">
-										<CheckCircle2 className="inline size-4 mr-1" />
-										Configuration looks good.
-									</p>
+							<p className="text-sm text-emerald-600 dark:text-emerald-400">
+								<CheckCircle2 className="inline size-4 mr-1" />
+								Configuration looks good.
+							</p>
 						)}
 						<div className="flex gap-2">
 							<Button variant="outline" onClick={() => setStep(2)}>
@@ -772,18 +819,18 @@ export const WelcomeWizard = ({
 			)}
 
 			{step === 4 && (
-				<Card>
+				<Card className="border-border/70">
 					<CardHeader>
 						<CardTitle>Pick a test recipient</CardTitle>
 						<CardDescription>
-							Use your own number in international format (e.g. +14155551212).
+							Use your own number in international format (e.g. +141****1212).
 							This is stored in your browser only.
 						</CardDescription>
 					</CardHeader>
 					<CardContent className="flex flex-col gap-3">
 						<Input
 							type="tel"
-							placeholder="+14155551212"
+							placeholder="+141****1212"
 							value={recipient}
 							onChange={(e) => setRecipient(e.target.value)}
 						/>
@@ -806,7 +853,7 @@ export const WelcomeWizard = ({
 			)}
 
 			{step === 5 && (
-				<Card>
+				<Card className="border-border/70">
 					<CardHeader>
 						<CardTitle>Send hello_world</CardTitle>
 						<CardDescription>
@@ -843,7 +890,7 @@ export const WelcomeWizard = ({
 			)}
 
 			{step === 6 && (
-				<Card>
+				<Card className="border-border/70">
 					<CardHeader>
 						<CardTitle>Delivery status</CardTitle>
 						<CardDescription>
@@ -865,8 +912,8 @@ export const WelcomeWizard = ({
 							)}
 							{deliveryStatus === "delivered" && (
 								<>
-<CheckCircle2 className="size-4 text-emerald-500 dark:text-emerald-400" />{" "}
-								Delivered!
+									<CheckCircle2 className="size-4 text-emerald-500 dark:text-emerald-400" />{" "}
+									Delivered!
 								</>
 							)}
 							{deliveryStatus === "read" && (
@@ -877,20 +924,25 @@ export const WelcomeWizard = ({
 							{deliveryStatus === "failed" && (
 								<span className="text-destructive">Failed to send.</span>
 							)}
+							{deliveryStatus === "idle" && (
+								<span className="text-muted-foreground">
+									Waiting to send…
+								</span>
+							)}
 						</div>
 						{providerMessageId && (
 							<div className="text-xs text-muted-foreground">
 								Provider message id:{" "}
-								<code className="rounded bg-muted px-1">
+								<code className="rounded-md bg-muted px-1.5 py-0.5 dark:bg-muted/50">
 									{providerMessageId}
 								</code>
 							</div>
 						)}
 						{confetti && (
-							<Alert>
-								<PartyPopper className="size-4" />
-								<AlertTitle>You're live!</AlertTitle>
-								<AlertDescription>
+							<Alert className="border-emerald-200 bg-emerald-50/50 dark:border-emerald-800 dark:bg-emerald-950/20">
+								<PartyPopper className="size-4 text-emerald-600 dark:text-emerald-400" />
+								<AlertTitle className="text-emerald-900 dark:text-emerald-100">You're live!</AlertTitle>
+								<AlertDescription className="text-emerald-700 dark:text-emerald-300">
 									Your first message has been delivered. Jump into the inbox to
 									keep going.
 								</AlertDescription>
