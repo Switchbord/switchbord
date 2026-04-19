@@ -15,6 +15,7 @@ import type {
 	RuntimeStatus,
 	SettingsOverview,
 	Template,
+	Tag,
 	WebhookDelivery,
 	WorkspaceAccessSettings,
 	WorkspaceContext,
@@ -68,6 +69,7 @@ import {
 	listCampaignsFromSupabase,
 	listConsentHistoryInSupabase,
 	listContactsFromSupabase,
+	listTagsFromSupabase,
 	listConversationsFromSupabase,
 	listJourneysFromSupabase,
 	listOutboxJobsFromSupabase,
@@ -182,6 +184,9 @@ export const listContacts = async (
 		workspaceId,
 	);
 };
+
+export const listTags = async (workspaceId: string): Promise<Tag[]> =>
+	listTagsFromSupabase(createAdminClient(), workspaceId);
 
 export const listTemplates = async (
 	limit = 50,

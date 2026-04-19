@@ -74,6 +74,23 @@ import { insertAuditLog } from "./messages";
 
 // ─── CONTACTS domain ───
 
+export const listTagsFromSupabase = async (
+	admin: SupabaseClient<Database>,
+	workspaceId: string,
+): Promise<Tag[]> => {
+	const { workspaceId: resolvedWorkspaceId } = await resolveWorkspaceContext(
+		admin,
+		{ workspaceId },
+	);
+	const tagsResult = await admin
+		.from("tags")
+		.select("*")
+		.eq("workspace_id", resolvedWorkspaceId)
+		.order("label", { ascending: true });
+	const tagRows = expectData(tagsResult.data, tagsResult.error, "list tags");
+	return tagRows.map(mapTagRow);
+};
+
 export const fetchContactTags = async (
 	admin: SupabaseClient<Database>,
 	contactIds: readonly string[],

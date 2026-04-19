@@ -25,6 +25,7 @@ export {
 
 export {
 	listContactsFromSupabase,
+	listTagsFromSupabase,
 	syncContactInSupabase,
 	exportContactDataFromSupabase,
 	eraseContactDataFromSupabase,
