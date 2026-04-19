@@ -37,3 +37,15 @@ export {
 	type ConversationNoteRow,
 	type ConversationNoteWithAuthor,
 } from "./src/adapters/conversation-notes";
+
+// BORD-137: Custom contact fields
+export {
+	listFieldDefinitions,
+	createCustomFieldDefinition,
+	updateCustomFieldDefinition,
+	deleteCustomFieldDefinition,
+	setContactField,
+	getContactFields,
+	type ContactFieldDefinition,
+	type ContactFieldType,
+} from "./src/impl";

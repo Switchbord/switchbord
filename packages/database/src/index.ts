@@ -86,3 +86,15 @@ export {
 } from "./impl";
 
 export type { ConversationLabel } from "./adapters/conversation-labels";
+
+// BORD-137: Custom contact fields — define, display, and edit workspace-specific fields
+export {
+	listFieldDefinitions,
+	createCustomFieldDefinition,
+	updateCustomFieldDefinition,
+	deleteCustomFieldDefinition,
+	setContactField,
+	getContactFields,
+} from "./impl";
+
+export type { ContactFieldDefinition, ContactFieldType } from "./adapters/custom-contact-fields";

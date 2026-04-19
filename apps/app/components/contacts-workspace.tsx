@@ -82,6 +82,7 @@ import {
 } from "react";
 
 import { BulkActionBar, type BulkAction } from "./bulk-action-bar";
+import { ContactCustomFields } from "./contact-custom-fields";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -532,7 +533,7 @@ const CsvImportButton = ({ onImported }: CsvImportButtonProps) => {
 
 export const ContactsWorkspace = ({
 	initialContacts,
-	workspaceId: _workspaceId,
+	workspaceId,
 }: {
 	initialContacts: Contact[];
 	workspaceId: string;
@@ -1199,22 +1200,27 @@ export const ContactsWorkspace = ({
 									</div>
 								</div>
 
-								<div className="flex flex-col gap-3">
-									<div className="text-sm font-medium">Tags</div>
-									<div className="flex flex-wrap gap-2">
-										{selectedContact.tags.length > 0 ? (
-											selectedContact.tags.map((tag) => (
-												<Badge key={tag.id} variant="outline">
-													{tag.label}
-												</Badge>
-											))
-										) : (
-											<Badge variant="outline">No tags yet</Badge>
-										)}
-									</div>
+							<div className="flex flex-col gap-3">
+								<div className="text-sm font-medium">Tags</div>
+								<div className="flex flex-wrap gap-2">
+									{selectedContact.tags.length > 0 ? (
+										selectedContact.tags.map((tag) => (
+											<Badge key={tag.id} variant="outline">
+												{tag.label}
+											</Badge>
+										))
+									) : (
+										<Badge variant="outline">No tags yet</Badge>
+									)}
 								</div>
+							</div>
 
-								<Separator />
+							<ContactCustomFields
+								contactId={selectedContact.id}
+								workspaceId={workspaceId}
+							/>
+
+							<Separator />
 
 								<div className="rounded-xl border border-border/70 bg-muted/20 p-4 text-sm text-muted-foreground">
 									Last inbound: {formatDateTime(selectedContact.lastInboundAt)}
