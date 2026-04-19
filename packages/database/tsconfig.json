@@ -12,6 +12,7 @@
 		"src/insights/workspace-insights.ts",
 		"src/insights/ai-insights.ts",
 		"src/insights/messaging-insights.ts",
+		"src/adapters/message-search.ts",
 		"keys.ts",
 		"types.ts",
 		"types.generated.ts"
