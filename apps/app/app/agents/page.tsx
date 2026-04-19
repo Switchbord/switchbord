@@ -1,4 +1,5 @@
 import { createAdminClient } from "@repo/database";
+import type { McpServerConfig } from "@repo/domain";
 import type { Metadata } from "next";
 import { AppShell } from "@/components/app-shell";
 import { AgentsWorkspace } from "@/components/agents-workspace";
@@ -15,6 +16,8 @@ export type AgentRow = {
 	temperature: number;
 	max_tokens: number;
 	is_active: boolean;
+	enabled_tools: string[];
+	mcp_servers: McpServerConfig[];
 	created_at: string;
 	updated_at: string;
 };
@@ -26,7 +29,7 @@ const AgentsPage = async () => {
 	const { data, error } = await admin
 		.from("ai_agents")
 		.select(
-			"id, name, description, system_prompt, model, temperature, max_tokens, is_active, created_at, updated_at",
+			"id, name, description, system_prompt, model, temperature, max_tokens, is_active, enabled_tools, mcp_servers, created_at, updated_at",
 		)
 		.eq("workspace_id", workspaceId)
 		.order("created_at", { ascending: true });
@@ -35,7 +38,7 @@ const AgentsPage = async () => {
 		console.error("[agents-page] Failed to fetch agents:", error.message);
 	}
 
-	const agents = (data ?? []) as AgentRow[];
+	const agents = (data ?? []) as unknown as AgentRow[];
 
 	return (
 		<AppShell

@@ -1,10 +1,7 @@
 import { createAdminClient } from "@repo/database";
-import type { Database } from "@repo/database/types";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireSettingsAccess } from "@/lib/settings-auth";
-
-type AiAgentUpdate = Database["public"]["Tables"]["ai_agents"]["Update"];
 
 const updateAgentSchema = z.object({
 	name: z.string().min(1).max(200).optional(),
@@ -14,6 +11,18 @@ const updateAgentSchema = z.object({
 	temperature: z.number().min(0).max(2).optional(),
 	max_tokens: z.number().int().min(1).max(128000).optional(),
 	is_active: z.boolean().optional(),
+	enabled_tools: z.array(z.string()).optional(),
+	mcp_servers: z
+		.array(
+			z.object({
+				id: z.string(),
+				name: z.string(),
+				url: z.string(),
+				headers: z.record(z.string(), z.string()).optional(),
+				enabled: z.boolean(),
+			}),
+		)
+		.optional(),
 });
 
 const errorResponse = (error: unknown) => {
@@ -41,6 +50,9 @@ const errorResponse = (error: unknown) => {
 	);
 };
 
+const SELECT_FIELDS =
+	"id, name, description, system_prompt, model, temperature, max_tokens, is_active, enabled_tools, mcp_servers, created_at, updated_at";
+
 /**
  * PATCH /api/agents/[id]
  * Update an agent. Only provided fields are changed.
@@ -58,7 +70,7 @@ export const PATCH = async (
 		const admin = createAdminClient();
 
 		// Build update object from provided fields only
-		const updatePayload: AiAgentUpdate = {};
+		const updatePayload: Record<string, unknown> = {};
 		if (payload.name !== undefined) updatePayload.name = payload.name;
 		if (payload.description !== undefined)
 			updatePayload.description = payload.description;
@@ -71,14 +83,16 @@ export const PATCH = async (
 			updatePayload.max_tokens = payload.max_tokens;
 		if (payload.is_active !== undefined)
 			updatePayload.is_active = payload.is_active;
+		if (payload.enabled_tools !== undefined)
+			updatePayload.enabled_tools = payload.enabled_tools;
+		if (payload.mcp_servers !== undefined)
+			updatePayload.mcp_servers = payload.mcp_servers;
 
 		if (Object.keys(updatePayload).length === 0) {
 			// No fields to update — just return the current agent
 			const { data, error } = await admin
 				.from("ai_agents")
-				.select(
-					"id, name, description, system_prompt, model, temperature, max_tokens, is_active, created_at, updated_at",
-				)
+				.select(SELECT_FIELDS)
 				.eq("workspace_id", workspaceId)
 				.eq("id", id)
 				.maybeSingle();
@@ -91,12 +105,10 @@ export const PATCH = async (
 
 		const { data, error } = await admin
 			.from("ai_agents")
-			.update(updatePayload)
+			.update(updatePayload as any)
 			.eq("workspace_id", workspaceId)
 			.eq("id", id)
-			.select(
-				"id, name, description, system_prompt, model, temperature, max_tokens, is_active, created_at, updated_at",
-			)
+			.select(SELECT_FIELDS)
 			.maybeSingle();
 
 		if (error) throw new Error(error.message);
