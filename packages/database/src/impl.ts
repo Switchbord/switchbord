@@ -37,6 +37,7 @@ import {
 	createApiKeyInSupabase,
 	createCampaignInSupabase,
 	createContactInSupabase,
+	createDraftOutboundMessageInSupabase,
 	createWorkspaceInSupabase,
 	createWorkspaceInviteInSupabase,
 	deleteApiKeyFromSupabase,
@@ -740,6 +741,31 @@ export const appendOutboundMessage = async (
 		workspaceId,
 	);
 };
+
+export interface CreateDraftOutboundMessageInput {
+	readonly body: string;
+	readonly sendMode?: Message["sendMode"];
+	readonly recipientPhone?: string;
+}
+
+/**
+ * BORD-233: Create a draft outbound message record. The message is stored
+ * with status "draft" and no outbox dispatch job is queued. The approval
+ * flow (BORD-235) transitions it to "queued" once the user approves.
+ */
+export const createDraftOutboundMessage = async (
+	conversationId: string,
+	input: CreateDraftOutboundMessageInput,
+	workspaceId: string,
+): Promise<Message | null> => {
+	return createDraftOutboundMessageInSupabase(
+		createAdminClient(),
+		conversationId,
+		input,
+		workspaceId,
+	);
+};
+
 export const syncContact = async (
 	input: ContactSyncInput,
 	workspaceId: string,

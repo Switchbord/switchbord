@@ -397,4 +397,73 @@ export const buildAssistantTools = (workspaceId: string) => ({
 			}
 		},
 	}),
+
+	/** BORD-233: Send a one-off outbound message. Creates a draft message
+	 *  in the database that the user must approve before it is dispatched. */
+	sendMessage: tool({
+		description:
+			"Send a one-off outbound message in a conversation. Creates a draft message that requires your approval before it is sent.",
+		inputSchema: z.object({
+			conversationId: z
+				.string()
+				.describe("The conversation to send the message in"),
+			content: z.string().describe("The message text to send"),
+			recipientPhone: z
+				.string()
+				.optional()
+				.describe("Override recipient phone number (E.164 format)"),
+		}),
+		/** BORD-235: Requires explicit user approval before the message is created. */
+		needsApproval: true,
+		execute: async ({
+			conversationId,
+			content,
+			recipientPhone,
+		}: {
+			conversationId: string;
+			content: string;
+			recipientPhone?: string;
+		}) => {
+			try {
+				const { createDraftOutboundMessage } = await import(
+					"@repo/database"
+				);
+				const message = await createDraftOutboundMessage(
+					conversationId,
+					{
+						body: content,
+						sendMode: "freeform",
+						recipientPhone,
+					},
+					workspaceId,
+				);
+				if (!message) {
+					return {
+						success: false,
+						error:
+							"Conversation not found or does not belong to this workspace.",
+					};
+				}
+				const preview =
+					content.length > 100
+						? `${content.slice(0, 100)}…`
+						: content;
+				return {
+					success: true,
+					messageId: message.id,
+					status: message.deliveryStatus,
+					preview,
+					conversationId,
+					note: "Message created as draft. Approve to send it.",
+				};
+			} catch (error) {
+				const errMsg =
+					error instanceof Error ? error.message : "Unknown error";
+				return {
+					success: false,
+					error: `Failed to create draft message: ${errMsg}`,
+				};
+			}
+		},
+	}),
 });

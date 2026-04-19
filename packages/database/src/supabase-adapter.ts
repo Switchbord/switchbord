@@ -4745,6 +4745,99 @@ export const appendOutboundMessageInSupabase = async (
 	return mapMessageRow(message);
 };
 
+/**
+ * BORD-233: Create a draft outbound message record without queueing a
+ * dispatch job. The approval flow (BORD-235) transitions the message to
+ * "queued" and queues the outbox job once the user explicitly approves.
+ */
+export const createDraftOutboundMessageInSupabase = async (
+	admin: SupabaseClient<Database>,
+	conversationId: string,
+	input: {
+		readonly body: string;
+		readonly sendMode?: Message["sendMode"];
+		readonly recipientPhone?: string;
+	},
+	workspaceId: string,
+): Promise<Message | null> => {
+	const { workspaceId: resolvedWorkspaceId } = await resolveWorkspaceContext(
+		admin,
+		{ workspaceId },
+	);
+	const conversationResult = await admin
+		.from("conversations")
+		.select("*")
+		.eq("id", conversationId)
+		.eq("workspace_id", resolvedWorkspaceId)
+		.maybeSingle();
+
+	if (conversationResult.error) {
+		throw new Error(
+			`load conversation for draft outbound message: ${conversationResult.error.message}`,
+		);
+	}
+
+	const conversation = conversationResult.data;
+	if (!conversation) {
+		return null;
+	}
+
+	const createdAt = nowIso();
+	const insertResult = await admin
+		.from("messages")
+		.insert({
+			workspace_id: conversation.workspace_id,
+			conversation_id: conversation.id,
+			channel_id: conversation.channel_id,
+			contact_id: conversation.contact_id,
+			client_message_id: randomUUID(),
+			direction: "outbound",
+			status: "draft",
+			send_mode: input.sendMode ?? "freeform",
+			author_label: "Margaret",
+			body: input.body,
+			template_name: null,
+			payload: {
+				body: input.body,
+				sendMode: input.sendMode ?? "freeform",
+				...(input.recipientPhone
+					? { recipientPhone: input.recipientPhone }
+					: {}),
+			} as unknown as Json,
+		})
+		.select("*")
+		.single();
+
+	const message = expectData(
+		insertResult.data,
+		insertResult.error,
+		"insert draft outbound message",
+	);
+
+	// Update conversation timestamp so the draft appears in recent activity
+	const updateConversation = await admin
+		.from("conversations")
+		.update({ last_message_at: createdAt })
+		.eq("id", conversation.id);
+
+	if (updateConversation.error) {
+		throw new Error(
+			`update conversation timestamp for draft: ${updateConversation.error.message}`,
+		);
+	}
+
+	await insertAuditLog(admin, {
+		workspaceId: conversation.workspace_id,
+		actorType: "operator",
+		action: "message.drafted",
+		entityType: "message",
+		entityId: message.id,
+		summary: `Drafted outbound message ${message.id} in conversation ${conversationId}.`,
+	});
+
+	return mapMessageRow(message);
+};
+
 const normalizePhoneNumber = (phoneNumber: string) => {
 	const trimmed = phoneNumber.trim();
 	if (trimmed.startsWith("+")) {
