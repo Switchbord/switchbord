@@ -77,6 +77,7 @@ import {
 	listWebhookDeliveriesFromSupabase,
 	listWebhookRejectionsFromSupabase,
 	pauseCampaignInSupabase,
+	scheduleCampaignInSupabase,
 	queueOutboxJobInSupabase,
 	rateLimitOutboxJobInSupabase,
 	recordConsentEventInSupabase,
@@ -123,6 +124,20 @@ export {
 	previewSegment,
 	getSegmentContactCount,
 } from "./adapters/segment-builder";
+
+// BORD-88: Campaign delivery analytics
+import {
+	getCampaignDeliveryAnalytics as getCampaignDeliveryAnalyticsRaw,
+	getCampaignComparison as getCampaignComparisonRaw,
+} from "./adapters/campaign-analytics";
+
+export type {
+	CampaignDeliverySummary,
+	DeliveryTimeBucket,
+	ErrorBreakdownEntry,
+	CampaignDeliveryAnalytics,
+	CampaignComparisonRow,
+} from "./adapters/campaign-analytics";
 
 import { broadcastEvent } from "./broadcast";
 import { MESSAGE_RECEIVED, MESSAGE_STATUS_UPDATED, CONVERSATION_UPDATED, CONTACT_UPDATED, CAMPAIGN_UPDATED, TEMPLATE_UPDATED } from "./broadcast-events";
@@ -274,6 +289,29 @@ export const pauseCampaign = async (
 	void broadcastEvent(workspaceId, CAMPAIGN_UPDATED, { campaignId, action: "paused" });
 	return campaign;
 };
+
+/** BORD-88: Schedule a campaign for future delivery. */
+export const scheduleCampaign = async (
+	campaignId: string,
+	workspaceId: string,
+	sendAt: string,
+): Promise<Campaign> => {
+	const campaign = await scheduleCampaignInSupabase(createAdminClient(), campaignId, workspaceId, sendAt);
+	void broadcastEvent(workspaceId, CAMPAIGN_UPDATED, { campaignId, action: "scheduled" });
+	return campaign;
+};
+
+/** BORD-88: Get delivery analytics for a single campaign. */
+export const getCampaignDeliveryAnalytics = async (
+	workspaceId: string,
+	campaignId: string,
+) => getCampaignDeliveryAnalyticsRaw(createAdminClient(), workspaceId, campaignId);
+
+/** BORD-88: Compare delivery metrics across campaigns. */
+export const getCampaignComparison = async (
+	workspaceId: string,
+	campaignIds?: readonly string[],
+) => getCampaignComparisonRaw(createAdminClient(), workspaceId, campaignIds);
 
 export const dispatchCampaign = async (
 	campaignId: string,

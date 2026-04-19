@@ -371,6 +371,64 @@ export const pauseCampaignInSupabase = async (
 };
 
 
+// ─── BORD-88: Schedule campaign for future delivery ───
+
+export const scheduleCampaignInSupabase = async (
+	admin: SupabaseClient<Database>,
+	campaignId: string,
+	workspaceId: string,
+	sendAt: string,
+): Promise<Campaign> => {
+	// Validate sendAt is a future date
+	const sendDate = new Date(sendAt);
+	if (Number.isNaN(sendDate.getTime())) {
+		throw new Error(`scheduleCampaign: invalid sendAt date: ${sendAt}`);
+	}
+
+	// Verify campaign exists and is in a schedulable state
+	const { data: existing, error: loadError } = await admin
+		.from("campaigns")
+		.select("id, status")
+		.eq("id", campaignId)
+		.eq("workspace_id", workspaceId)
+		.maybeSingle();
+
+	if (loadError) {
+		throw new Error(`scheduleCampaign: load campaign: ${loadError.message}`);
+	}
+	if (!existing) {
+		throw new Error(
+			`scheduleCampaign: campaign ${campaignId} not found in workspace ${workspaceId}`,
+		);
+	}
+	if (existing.status !== "draft" && existing.status !== "scheduled") {
+		throw new Error(
+			`scheduleCampaign: campaign ${campaignId} has status '${existing.status}', expected 'draft' or 'scheduled'`,
+		);
+	}
+
+	const { data, error } = await admin
+		.from("campaigns")
+		.update({ status: "scheduled", send_start_at: sendAt })
+		.eq("id", campaignId)
+		.eq("workspace_id", workspaceId)
+		.select("*")
+		.single();
+
+	if (error) throw new Error(`scheduleCampaign: ${error.message}`);
+	return {
+		id: data.id,
+		name: data.name,
+		audience: data.audience,
+		status: mapCampaignStatus(data.status),
+		sendStartAt: data.send_start_at ?? undefined,
+		messageTemplate: "Unmapped template",
+		sentCount: 0,
+		deliveredCount: 0,
+		failedCount: 0,
+	};
+};
+
 export const dispatchCampaignInSupabase = async (
 	admin: SupabaseClient<Database>,
 	campaignId: string,

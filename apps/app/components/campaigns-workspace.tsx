@@ -36,6 +36,7 @@ import {
 } from "lucide-react";
 import { useDeferredValue, useMemo, useState } from "react";
 import { BroadcastComposer } from "./broadcast-composer";
+import { CampaignDeliveryAnalytics } from "./campaign-delivery-analytics";
 import { CampaignPerformanceTab, type CampaignPerformanceRow } from "./campaign-performance-tab";
 
 const formatDateTime = (value: string | undefined) =>
@@ -403,24 +404,37 @@ export const CampaignsWorkspace = ({
 								</div>
 							</div>
 
-							<Separator />
+						<Separator />
 
-							<div className="flex flex-col gap-3 text-sm text-muted-foreground">
-								<div className="flex items-start gap-2">
-									<SendHorizontalIcon className="mt-0.5 size-4 text-foreground" />
-									<span>
-										Scheduled start:{" "}
-										{formatDateTime(selectedCampaign.sendStartAt)}
-									</span>
+						{/* BORD-88: Delivery Analytics for active/completed campaigns */}
+						{selectedCampaign.status === "running" ||
+						selectedCampaign.status === "completed" ? (
+							<>
+								<div className="text-xs uppercase tracking-[0.28em] text-muted-foreground font-medium">
+									Delivery Analytics
 								</div>
-								<div className="flex items-start gap-2">
-									<SirenIcon className="mt-0.5 size-4 text-foreground" />
-									<span>
-										Failures should be examined alongside runtime outbox
-										pressure and provider response telemetry.
-									</span>
-								</div>
+								<CampaignDeliveryAnalytics campaign={selectedCampaign} />
+							</>
+						) : null}
+
+						<Separator />
+
+						<div className="flex flex-col gap-3 text-sm text-muted-foreground">
+							<div className="flex items-start gap-2">
+								<SendHorizontalIcon className="mt-0.5 size-4 text-foreground" />
+								<span>
+									Scheduled start:{" "}
+									{formatDateTime(selectedCampaign.sendStartAt)}
+								</span>
 							</div>
+							<div className="flex items-start gap-2">
+								<SirenIcon className="mt-0.5 size-4 text-foreground" />
+								<span>
+									Failures should be examined alongside runtime outbox
+									pressure and provider response telemetry.
+								</span>
+							</div>
+						</div>
 						</div>
 					) : (
 						<EmptyState

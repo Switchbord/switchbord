@@ -55,6 +55,7 @@ export {
 	createCampaignInSupabase,
 	launchCampaignInSupabase,
 	pauseCampaignInSupabase,
+	scheduleCampaignInSupabase,
 	dispatchCampaignInSupabase,
 } from "./adapters/campaigns";
 
@@ -137,3 +138,17 @@ export {
 	previewSegment,
 	getSegmentContactCount,
 } from "./adapters/segment-builder";
+
+// BORD-88: Campaign delivery analytics
+export {
+	getCampaignDeliveryAnalytics,
+	getCampaignComparison,
+} from "./adapters/campaign-analytics";
+
+export type {
+	CampaignDeliverySummary,
+	DeliveryTimeBucket,
+	ErrorBreakdownEntry,
+	CampaignDeliveryAnalytics,
+	CampaignComparisonRow,
+} from "./adapters/campaign-analytics";
