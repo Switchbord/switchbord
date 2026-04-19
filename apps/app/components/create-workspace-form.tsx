@@ -9,6 +9,14 @@ import {
 	CardTitle,
 } from "@repo/design-system/components/ui/card";
 import { Input } from "@repo/design-system/components/ui/input";
+import {
+	Select,
+	SelectContent,
+	SelectItem,
+	SelectTrigger,
+	SelectValue,
+} from "@repo/design-system/components/ui/select";
+import { Loader2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 
@@ -116,19 +124,18 @@ export const CreateWorkspaceForm = () => {
 						>
 							Timezone
 						</label>
-						<select
-							id="workspace-timezone"
-							value={timezone}
-							onChange={(e) => setTimezone(e.target.value)}
-							disabled={loading}
-							className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm transition-colors placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
-						>
-							{timezones.map((tz) => (
-								<option key={tz} value={tz}>
-									{tz}
-								</option>
-							))}
-						</select>
+						<Select value={timezone} onValueChange={setTimezone} disabled={loading}>
+							<SelectTrigger id="workspace-timezone" className="w-full">
+								<SelectValue />
+							</SelectTrigger>
+							<SelectContent>
+								{timezones.map((tz) => (
+									<SelectItem key={tz} value={tz}>
+										{tz}
+									</SelectItem>
+								))}
+							</SelectContent>
+						</Select>
 					</div>
 
 					{error && (
@@ -138,7 +145,13 @@ export const CreateWorkspaceForm = () => {
 					)}
 
 					<Button type="submit" disabled={loading} className="w-full">
-						{loading ? "Creating…" : "Create Workspace"}
+						{loading ? (
+							<>
+								<Loader2 className="mr-2 size-4 animate-spin" /> Creating…
+							</>
+						) : (
+							"Create Workspace"
+						)}
 					</Button>
 				</form>
 			</CardContent>
