@@ -23,6 +23,7 @@ import {
 } from "@repo/design-system/components/ui/table";
 import {
 	Tabs,
+	TabsContent,
 	TabsList,
 	TabsTrigger,
 } from "@repo/design-system/components/ui/tabs";
@@ -35,6 +36,7 @@ import {
 } from "lucide-react";
 import { useDeferredValue, useMemo, useState } from "react";
 import { BroadcastComposer } from "./broadcast-composer";
+import { CampaignPerformanceTab, type CampaignPerformanceRow } from "./campaign-performance-tab";
 
 const formatDateTime = (value: string | undefined) =>
 	value ? new Date(value).toLocaleString() : "Not scheduled";
@@ -77,15 +79,18 @@ export const CampaignsWorkspace = ({
 	initialCampaigns,
 	templates,
 	tags,
+	campaignPerformance,
 }: {
 	initialCampaigns: Campaign[];
 	templates: Template[];
 	tags: Tag[];
+	campaignPerformance: readonly CampaignPerformanceRow[];
 }) => {
 	const [query, setQuery] = useState("");
 	const [statusFilter, setStatusFilter] = useState<CampaignFilter>("all");
 	const [selectedId, setSelectedId] = useState(initialCampaigns[0]?.id ?? "");
 	const [showComposer, setShowComposer] = useState(false);
+	const [activeTab, setActiveTab] = useState("campaigns");
 	const deferredQuery = useDeferredValue(query);
 
 	const [campaigns, setCampaigns] = useState(initialCampaigns);
@@ -143,6 +148,14 @@ export const CampaignsWorkspace = ({
 	return (
 		<div className="grid gap-6 xl:grid-cols-[minmax(0,1.8fr)_420px]">
 			<div className="flex flex-col gap-6">
+				<Tabs value={activeTab} onValueChange={setActiveTab}>
+					<TabsList>
+						<TabsTrigger value="campaigns">Campaigns</TabsTrigger>
+						<TabsTrigger value="performance">Performance</TabsTrigger>
+					</TabsList>
+
+					<TabsContent value="campaigns">
+						<div className="flex flex-col gap-6">
 				<div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
 					<Card className="border-border/70">
 						<CardHeader className="gap-2">
@@ -297,6 +310,12 @@ export const CampaignsWorkspace = ({
 						)}
 					</CardContent>
 				</Card>
+			</div>
+				</TabsContent>
+				<TabsContent value="performance">
+					<CampaignPerformanceTab data={campaignPerformance} />
+				</TabsContent>
+			</Tabs>
 			</div>
 
 			<Card className="border-border/70">
