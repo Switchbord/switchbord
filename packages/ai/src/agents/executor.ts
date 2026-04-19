@@ -10,7 +10,7 @@ import type { z } from "zod";
 import { buildCustomerResponseAgentPrompt } from "../prompts";
 import { redactPII, restorePII } from "../pii-redactor";
 import type { PiiLevel } from "../pii-redactor";
-import { ASSISTANT_TOOLS } from "../tools";
+import { buildAssistantTools } from "../tools";
 import type { AgentConfig, AgentToolDef } from "./types";
 
 // ---------------------------------------------------------------------------
@@ -58,17 +58,23 @@ export type AgentToolCall = {
 
 /**
  * Resolves agent tool definitions to Vercel AI SDK tool objects.
+ * BORD-236: Uses buildAssistantTools factory for RBAC + workspace scoping.
  * Currently maps built-in tools; webhook/MCP tools are future work.
  */
-function assembleTools(agentTools: AgentToolDef[]): ToolSet {
+async function assembleTools(
+	agentTools: AgentToolDef[],
+	workspaceId: string,
+	actorUserId?: string,
+): Promise<ToolSet> {
+	const allTools = await buildAssistantTools(workspaceId, actorUserId);
 	const tools: ToolSet = {};
 
 	for (const toolDef of agentTools) {
 		if (toolDef.type === "function" && toolDef.handler) {
 			// Map handler name to built-in tool
-			const builtin = ASSISTANT_TOOLS[toolDef.handler as keyof typeof ASSISTANT_TOOLS];
+			const builtin = (allTools as Record<string, unknown>)[toolDef.handler];
 			if (builtin) {
-				tools[toolDef.name || toolDef.handler] = builtin;
+				tools[toolDef.name || toolDef.handler] = builtin as any;
 			}
 		}
 		// webhook tools: POST to URL — future
@@ -77,10 +83,10 @@ function assembleTools(agentTools: AgentToolDef[]): ToolSet {
 
 	// Always include core tools for customer_response agents
 	if (!tools.searchConversations) {
-		tools.searchConversations = ASSISTANT_TOOLS.searchConversations;
+		tools.searchConversations = allTools.searchConversations;
 	}
 	if (!tools.getContactDetails) {
-		tools.getContactDetails = ASSISTANT_TOOLS.getContactDetails;
+		tools.getContactDetails = allTools.getContactDetails;
 	}
 
 	return tools;
@@ -170,8 +176,11 @@ export async function executeAgent(
 
 		const messages = rawMessages;
 
-		// 4. Assemble tools
-		const tools = assembleTools(context.agent.tools || []);
+		// 4. Assemble tools (BORD-236: with RBAC + workspace scoping)
+		const tools = await assembleTools(
+			context.agent.tools || [],
+			context.workspaceId,
+		);
 
 		// 5. Execute
 		const toolCalls: AgentToolCall[] = [];
