@@ -289,7 +289,7 @@ export function CommandPalette() {
 					toast.info("Copy API key", {
 						description: "Open Settings → API Keys to copy a key.",
 					});
-					router.push("/settings/api-keys" as Route);
+					router.push("/settings/integrations/api-keys" as Route);
 					break;
 			}
 		},
