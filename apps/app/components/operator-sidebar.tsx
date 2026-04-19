@@ -37,6 +37,7 @@ import {
 } from "@repo/design-system/components/ui/sidebar";
 import { initials } from "@repo/design-system/lib/format-time";
 import { cn } from "@repo/design-system/lib/utils";
+import { Kbd, KbdGroup } from "@repo/design-system/components/ui/kbd";
 import {
 	BookOpenTextIcon,
 	BotIcon,
@@ -50,6 +51,7 @@ import {
 	LifeBuoy,
 	MegaphoneIcon,
 	PlayCircleIcon,
+	SearchIcon,
 	Settings2Icon,
 	ShieldEllipsisIcon,
 	Sparkles,
@@ -59,6 +61,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { Fragment, useState, useTransition } from "react";
+import { useCommandPalette } from "./command-palette-provider";
 import { SupportDialog } from "./support-dialog";
 
 // ---------------------------------------------------------------------------
@@ -323,6 +326,7 @@ export const OperatorSidebar = ({
 }) => {
 	const pathname = usePathname();
 	const [isSupportOpen, setIsSupportOpen] = useState(false);
+	const { open: openCommandPalette } = useCommandPalette();
 
 	return (
 		<Sidebar collapsible="icon">
@@ -518,10 +522,24 @@ export const OperatorSidebar = ({
 					</SidebarMenuButton>
 				</SidebarMenuItem>
 				<SidebarMenuItem>
-					<div className="flex w-full items-center px-2 py-1.5">
-						<UserButton />
-					</div>
-				</SidebarMenuItem>
+						<SidebarMenuButton
+							type="button"
+							onClick={openCommandPalette}
+							tooltip="Command Palette"
+						>
+							<SearchIcon />
+							<span>Search</span>
+							<KbdGroup className="ml-auto">
+								<Kbd>⌘</Kbd>
+								<Kbd>K</Kbd>
+							</KbdGroup>
+						</SidebarMenuButton>
+					</SidebarMenuItem>
+				<SidebarMenuItem>
+						<div className="flex w-full items-center px-2 py-1.5">
+							<UserButton />
+						</div>
+					</SidebarMenuItem>
 			</SidebarMenu>
 		</SidebarFooter>
 		<SupportDialog
