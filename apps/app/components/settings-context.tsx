@@ -6,6 +6,7 @@ import { createContext, useCallback, useContext, useState } from "react";
 interface SettingsContextValue {
 	overview: SettingsOverview;
 	currentRole: WorkspaceMemberRole | null;
+	currentUserId: string | null;
 	runtimeProviderApiVersion: string;
 	setOverview: (overview: SettingsOverview) => void;
 }
@@ -15,6 +16,7 @@ const SettingsContext = createContext<SettingsContextValue | null>(null);
 export const SettingsOverviewProvider = ({
 	overview: initialOverview,
 	currentRole,
+	currentUserId,
 	runtimeProviderApiVersion,
 	children,
 }: Omit<SettingsContextValue, "setOverview"> & {
@@ -28,7 +30,7 @@ export const SettingsOverviewProvider = ({
 
 	return (
 		<SettingsContext.Provider
-			value={{ overview, currentRole, runtimeProviderApiVersion, setOverview }}
+			value={{ overview, currentRole, currentUserId, runtimeProviderApiVersion, setOverview }}
 		>
 			{children}
 		</SettingsContext.Provider>

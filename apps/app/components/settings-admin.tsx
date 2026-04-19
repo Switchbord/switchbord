@@ -58,7 +58,7 @@ import {
 } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { type FormEvent, useMemo, useState, useTransition } from "react";
-import { AccessManagementPanel } from "./access-management-panel";
+import { MembersPanel } from "./members-panel";
 import { ApiKeyManagementPanel } from "./api-key-management-panel";
 import { LlmProvidersPanel } from "./llm-providers-panel";
 import { ProviderSecretsPanel } from "./provider-secrets-panel";
@@ -1424,7 +1424,7 @@ export const SettingsAdmin = ({
 
 				{canManageAccess ? (
 					<TabsContent value="access">
-						<AccessManagementPanel />
+						<MembersPanel />
 					</TabsContent>
 				) : null}
 
