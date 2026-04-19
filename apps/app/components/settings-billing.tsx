@@ -79,7 +79,7 @@ export const SettingsBillingSection = () => {
 	};
 
 	return (
-		<section className="flex flex-col py-8 first:pt-4 border-b border-border last:border-0 w-full mb-6">
+		<section className="flex flex-col py-8 first:pt-4 border-b border-border/70 last:border-0 w-full mb-6">
 			<div className="mb-6 space-y-1">
 				<h2 className="text-xl font-semibold tracking-tight">
 					Billing workspace

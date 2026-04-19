@@ -1,7 +1,8 @@
 "use client";
 
 import { Button } from "@repo/design-system/components/ui/button";
-import { CopyIcon } from "lucide-react";
+import { EmptyState } from "@repo/design-system/components/empty-state";
+import { CopyIcon, WebhookIcon } from "lucide-react";
 import { useState } from "react";
 import { useSettingsOverview } from "./settings-context";
 
@@ -22,7 +23,7 @@ export const SettingsDevelopersSection = () => {
 	return (
 		<div className="flex flex-col gap-8 max-w-2xl">
 			{/* Webhook endpoint */}
-			{webhookEndpoint && (
+			{webhookEndpoint ? (
 				<section className="flex flex-col gap-3">
 					<div className="space-y-1">
 						<h2 className="text-xl font-semibold tracking-tight">
@@ -47,6 +48,12 @@ export const SettingsDevelopersSection = () => {
 						</Button>
 					</div>
 				</section>
+			) : (
+				<EmptyState
+					icon={WebhookIcon}
+					title="No webhook endpoint"
+					description="A webhook endpoint will appear here once your workspace is configured for WhatsApp integration."
+				/>
 			)}
 
 			{/* API keys — managed on the dedicated page */}

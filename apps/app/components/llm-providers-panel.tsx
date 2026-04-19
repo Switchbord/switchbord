@@ -116,7 +116,7 @@ const providerDefs: ReadonlyArray<{
 		label: "Anthropic",
 		secretKind: "anthropic-api-key",
 		placeholder: "sk-ant-...",
-		colorClass: "text-orange-500",
+		colorClass: "text-orange-500 dark:text-orange-400",
 		description: "Claude 3.5/4 — best for reasoning and long context.",
 		tooltip:
 			"Your Anthropic API key from console.anthropic.com. Used for Claude models in Margaret.",
@@ -126,7 +126,7 @@ const providerDefs: ReadonlyArray<{
 		label: "OpenRouter",
 		secretKind: "openrouter-api-key",
 		placeholder: "sk-or-...",
-		colorClass: "text-purple-600",
+		colorClass: "text-purple-600 dark:text-purple-400",
 		description: "Access 300+ models via a single API key. Pay per token.",
 		tooltip:
 			"Your OpenRouter API key from openrouter.ai/keys. Provides access to 200+ models through a single key.",
@@ -688,7 +688,7 @@ export const LlmProvidersPanel = () => {
 					<CardHeader className="pb-3">
 						<div className="flex items-center justify-between gap-3">
 							<div className="flex items-center gap-2">
-								<ServerIcon className="size-4 text-sky-600" />
+								<ServerIcon className="size-4 text-sky-600 dark:text-sky-400" />
 								<CardTitle className="text-sm font-semibold">Ollama</CardTitle>
 							</div>
 							{ollamaState.saved ? (
@@ -779,7 +779,7 @@ export const LlmProvidersPanel = () => {
 					<CardHeader className="pb-3">
 						<div className="flex items-center justify-between gap-3">
 							<div className="flex items-center gap-2">
-								<ServerIcon className="size-4 text-violet-600" />
+								<ServerIcon className="size-4 text-violet-600 dark:text-violet-400" />
 								<CardTitle className="text-sm font-semibold">vLLM</CardTitle>
 							</div>
 							{vllmState.saved ? (
