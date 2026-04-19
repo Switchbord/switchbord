@@ -97,3 +97,16 @@ export {
 } from "./impl";
 
 export type { SavedReply } from "./adapters/saved-replies";
+
+// BORD-139: SLA tracking — first response time targets and breach alerts
+export {
+	listSLAPolicies,
+	createWorkspaceSLAPolicy,
+	deleteWorkspaceSLAPolicy,
+	applySLAToConversationInWorkspace,
+	markFirstResponseInWorkspace,
+	getBreachedConversationsInWorkspace,
+	getWorkspaceSLAMetrics,
+} from "./impl";
+
+export type { SLAPolicy, SLAMetrics } from "./adapters/sla-tracking";

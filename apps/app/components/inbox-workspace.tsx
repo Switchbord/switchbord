@@ -65,6 +65,7 @@ import { InboxSidebar } from "./inbox-sidebar";
 import { ShortcutHelp } from "./shortcut-help";
 import { SavedViewsMenu } from "./saved-views-menu";
 import { ReplyPicker } from "./reply-picker";
+import { SLAIndicator } from "./sla-indicator";
 
 // ── AI draft types (from message_drafts table) ─────────────────────────────
 
@@ -992,9 +993,15 @@ export const InboxWorkspace = ({
 												<ConversationStatusBadge
 													status={selectedConversation.status}
 												/>
-												<ServiceWindowBadge
-													state={selectedConversation.serviceWindowState}
-												/>
+							<ServiceWindowBadge
+									state={selectedConversation.serviceWindowState}
+								/>
+								<SLAIndicator
+									slaDeadline={selectedConversation.slaDeadline}
+									slaBreached={selectedConversation.slaBreached}
+									slaFirstResponseAt={selectedConversation.slaFirstResponseAt}
+									size="md"
+								/>
 											</div>
 											<p className="text-sm text-muted-foreground">
 												{selectedConversation.subject} ·{" "}

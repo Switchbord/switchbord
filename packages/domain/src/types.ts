@@ -164,6 +164,10 @@ export interface Conversation {
 	readonly notes: readonly Note[];
 	readonly quickActions: readonly QuickAction[];
 	readonly messages: readonly Message[];
+	// BORD-139: SLA tracking
+	readonly slaDeadline?: string;
+	readonly slaBreached?: boolean;
+	readonly slaFirstResponseAt?: string;
 }
 
 export interface RuntimeStatus {

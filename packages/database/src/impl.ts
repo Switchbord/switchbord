@@ -1411,3 +1411,71 @@ export const searchWorkspaceSavedReplies = async (
 ): Promise<SavedReply[]> => {
 	return searchSavedRepliesRaw(createAdminClient(), workspaceId, query);
 };
+
+// BORD-139: SLA tracking — first response time targets and breach alerts
+import {
+	getSLAPolicies as getSLAPoliciesRaw,
+	createSLAPolicy as createSLAPolicyRaw,
+	deleteSLAPolicy as deleteSLAPolicyRaw,
+	applySLAToConversation as applySLAToConversationRaw,
+	markFirstResponse as markFirstResponseRaw,
+	getBreachedConversations as getBreachedConversationsRaw,
+	getSLAMetrics as getSLAMetricsRaw,
+	type SLAPolicy,
+	type SLAMetrics,
+} from "./adapters/sla-tracking";
+
+export type { SLAPolicy, SLAMetrics };
+
+export const listSLAPolicies = async (
+	workspaceId: string,
+): Promise<SLAPolicy[]> => {
+	return getSLAPoliciesRaw(createAdminClient(), workspaceId);
+};
+
+export const createWorkspaceSLAPolicy = async (
+	workspaceId: string,
+	input: {
+		name: string;
+		first_response_minutes?: number;
+		next_response_minutes?: number;
+		resolution_hours?: number;
+		is_default?: boolean;
+	},
+): Promise<SLAPolicy> => {
+	return createSLAPolicyRaw(createAdminClient(), workspaceId, input);
+};
+
+export const deleteWorkspaceSLAPolicy = async (
+	workspaceId: string,
+	policyId: string,
+): Promise<void> => {
+	return deleteSLAPolicyRaw(createAdminClient(), workspaceId, policyId);
+};
+
+export const applySLAToConversationInWorkspace = async (
+	workspaceId: string,
+	conversationId: string,
+	policyId: string,
+): Promise<void> => {
+	return applySLAToConversationRaw(createAdminClient(), workspaceId, conversationId, policyId);
+};
+
+export const markFirstResponseInWorkspace = async (
+	workspaceId: string,
+	conversationId: string,
+): Promise<void> => {
+	return markFirstResponseRaw(createAdminClient(), workspaceId, conversationId);
+};
+
+export const getBreachedConversationsInWorkspace = async (
+	workspaceId: string,
+) => {
+	return getBreachedConversationsRaw(createAdminClient(), workspaceId);
+};
+
+export const getWorkspaceSLAMetrics = async (
+	workspaceId: string,
+): Promise<SLAMetrics> => {
+	return getSLAMetricsRaw(createAdminClient(), workspaceId);
+};
