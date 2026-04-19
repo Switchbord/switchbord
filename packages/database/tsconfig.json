@@ -6,6 +6,12 @@
 		"src/index.ts",
 		"src/impl.ts",
 		"src/messaging-events.ts",
+		"src/rollup.ts",
+		"src/pricing.ts",
+		"src/insights/index.ts",
+		"src/insights/workspace-insights.ts",
+		"src/insights/ai-insights.ts",
+		"src/insights/messaging-insights.ts",
 		"keys.ts",
 		"types.ts",
 		"types.generated.ts"

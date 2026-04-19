@@ -1,0 +1,46 @@
+/**
+ * BORD-225: Cron endpoint for token spend spike alert
+ *
+ * POST /api/internal/cron/spike-alert
+ * Protected by CRON_SECRET env var.
+ * Calls checkTokenSpendSpike() and returns result.
+ */
+
+import { checkTokenSpendSpike } from "@repo/database";
+
+export const POST = async (request: Request) => {
+	// Validate cron secret
+	const cronSecret = process.env.CRON_SECRET;
+	if (cronSecret) {
+		const authHeader = request.headers.get("authorization");
+		const providedSecret = authHeader?.replace("Bearer ", "");
+		if (providedSecret !== cronSecret) {
+			return Response.json(
+				{ success: false, error: "unauthorized" },
+				{ status: 401 },
+			);
+		}
+	}
+
+	try {
+		const result = await checkTokenSpendSpike();
+		return Response.json({
+			success: true,
+			spikeDetected: result.spikeDetected,
+			currentSpend: result.currentSpend,
+			averageSpend: result.averageSpend,
+			factor: result.factor,
+		});
+	} catch (err) {
+		console.error(
+			`[spike-alert-cron] Failed: ${err instanceof Error ? err.message : String(err)}`,
+		);
+		return Response.json(
+			{
+				success: false,
+				error: err instanceof Error ? err.message : "Unknown error",
+			},
+			{ status: 500 },
+		);
+	}
+};
