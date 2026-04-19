@@ -571,4 +571,113 @@ export const buildAssistantTools = (workspaceId: string) => ({
 			}
 		},
 	}),
+
+	/** BORD-230: Create a draft WhatsApp template from a natural-language brief. */
+	createTemplate: tool({
+		description:
+			"Create a draft WhatsApp message template. The template is saved as a draft that can be reviewed and submitted to Meta for approval. Template names must be lowercase alphanumeric with underscores only.",
+		inputSchema: z.object({
+			name: z
+				.string()
+				.describe(
+					"Template name (lowercase alphanumeric + underscores only, per WhatsApp rules)",
+				),
+			category: z
+				.enum(["MARKETING", "UTILITY", "AUTHENTICATION"])
+				.describe("WhatsApp template category"),
+			bodyText: z
+				.string()
+				.describe(
+					"Template body text (can include {{1}}, {{2}} etc. for variables)",
+				),
+			headerText: z
+				.string()
+				.optional()
+				.describe("Template header text"),
+			footerText: z
+				.string()
+				.optional()
+				.describe("Template footer text"),
+			ctaType: z
+				.enum(["none", "quick_reply", "url_button", "phone_button"])
+				.optional()
+				.describe("Call-to-action button type"),
+			ctaText: z
+				.string()
+				.optional()
+				.describe("CTA button text"),
+		}),
+		/** BORD-235: Creating templates is impactful — requires approval. */
+		needsApproval: true,
+		execute: async ({
+			name,
+			category,
+			bodyText,
+			headerText,
+			footerText,
+			ctaType,
+			ctaText,
+		}: {
+			name: string;
+			category: "MARKETING" | "UTILITY" | "AUTHENTICATION";
+			bodyText: string;
+			headerText?: string;
+			footerText?: string;
+			ctaType?: "none" | "quick_reply" | "url_button" | "phone_button";
+			ctaText?: string;
+		}) => {
+			try {
+				// Validate and normalise template name per WhatsApp rules
+				const sanitizedName = name
+					.toLowerCase()
+					.replace(/\s+/g, "_")
+					.replace(/[^a-z0-9_]/g, "");
+
+				if (!sanitizedName) {
+					return {
+						success: false,
+						error:
+							"Template name is invalid. It must contain at least one alphanumeric character.",
+					};
+				}
+
+				if (sanitizedName !== name) {
+					// Name was normalised — proceed with sanitised version
+				}
+
+				const { createTemplate } = await import("@repo/database");
+				const template = await createTemplate({
+					workspaceId,
+					name: sanitizedName,
+					category,
+					bodyText,
+					headerText,
+					footerText,
+					ctaType,
+					ctaText,
+				});
+
+				const bodyPreview =
+					template.preview.length > 120
+						? `${template.preview.slice(0, 120)}…`
+						: template.preview;
+
+				return {
+					success: true,
+					templateId: template.id,
+					name: template.name,
+					category: template.category,
+					bodyPreview,
+					note: "Template created as draft. Review and submit for Meta approval from the template builder.",
+				};
+			} catch (error) {
+				const errMsg =
+					error instanceof Error ? error.message : "Unknown error";
+				return {
+					success: false,
+					error: `Failed to create template: ${errMsg}`,
+				};
+			}
+		},
+	}),
 });
