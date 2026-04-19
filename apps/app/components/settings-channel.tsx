@@ -33,6 +33,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useState, useTransition } from "react";
 import { ConfigField } from "./config-field";
 import { ConfigToggle } from "./config-toggle";
+import { ClickToChatGenerator } from "./click-to-chat-generator";
 import { QrCodeCard } from "./qr-code-card";
 import { useSettingsOverview } from "./settings-context";
 
@@ -561,7 +562,25 @@ export const SettingsChannelSection = () => {
 							business number when scanned.
 						</p>
 					</div>
-					<QrCodeCard
+				<QrCodeCard
+					phoneNumber={channel.phoneNumberE164.replace(/[^0-9]/g, "")}
+				/>
+			</section>
+			)}
+
+			{/* ── Click-to-Chat link generator section ────────────────────────── */}
+			{!isPlaceholder(channel.phoneNumberE164) && (
+				<section className="rounded-lg border border-border/70 p-6 space-y-4">
+					<div className="space-y-1">
+						<h2 className="text-base font-semibold tracking-tight">
+							Click-to-Chat Link
+						</h2>
+						<p className="text-sm text-muted-foreground">
+							Generate a direct WhatsApp link with an optional pre-filled
+							message for customers.
+						</p>
+					</div>
+					<ClickToChatGenerator
 						phoneNumber={channel.phoneNumberE164.replace(/[^0-9]/g, "")}
 					/>
 				</section>
