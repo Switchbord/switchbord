@@ -75,12 +75,14 @@ export type {
 	CampaignTimeSeriesPoint,
 } from "./adapters/campaign-comparison";
 
-// BORD-136: Campaign scheduler — cron-based job processing
+// BORD-135: Conversation labels — custom tags for organization
 export {
-	getDueScheduledCampaigns,
-	markCampaignProcessing,
-	markCampaignSent,
-	markCampaignFailed,
+	listWorkspaceLabels,
+	createWorkspaceLabel,
+	deleteWorkspaceLabel,
+	addLabelToConversationInWorkspace,
+	removeLabelFromConversationInWorkspace,
+	getConversationLabelsInWorkspace,
 } from "./impl";
 
-export type { DueCampaignRow } from "./adapters/campaign-scheduler";
+export type { ConversationLabel } from "./adapters/conversation-labels";

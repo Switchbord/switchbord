@@ -58,6 +58,8 @@ import type { SavedViewFilters } from "@/lib/saved-views";
 import { useIsMobile } from "@/lib/use-media-query";
 import { ConversationAssign } from "./conversation-assign";
 import { ConversationNotes } from "./conversation-notes";
+import { LabelPicker } from "./label-picker";
+import { LabelBadge } from "./label-badge";
 import { InboxMobileLayout } from "./inbox-mobile-layout";
 import { InboxSidebar } from "./inbox-sidebar";
 import { ShortcutHelp } from "./shortcut-help";
@@ -986,16 +988,22 @@ export const InboxWorkspace = ({
 												{selectedConversation.contact.phoneNumber}
 											</p>
 										</div>
-							<div className="flex flex-wrap gap-2">
-								<ConversationAssign
-									conversationId={selectedConversation.id}
-									currentAssigneeId={
-										selectedConversation.assignee?.id ?? null
-									}
-									onAssignChange={() => {
-										void refreshConversations([selectedConversation.id]);
-									}}
-								/>
+					<div className="flex flex-wrap gap-2">
+						<ConversationAssign
+							conversationId={selectedConversation.id}
+							currentAssigneeId={
+								selectedConversation.assignee?.id ?? null
+							}
+							onAssignChange={() => {
+								void refreshConversations([selectedConversation.id]);
+							}}
+						/>
+						<LabelPicker
+							conversationId={selectedConversation.id}
+							onLabelsChange={() => {
+								void refreshConversations([selectedConversation.id]);
+							}}
+						/>
 								{selectedConversation.quickActions.map((action) => (
 									<Button key={action.id} size="sm" variant="outline">
 										{action.label}

@@ -13,7 +13,6 @@ import {
 	ContactRoundIcon,
 	SearchIcon,
 	UserMinusIcon,
-	UserPlusIcon,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
@@ -77,7 +76,6 @@ export const ConversationAssign = ({
 	// Focus search input when popover opens
 	useEffect(() => {
 		if (isOpen) {
-			// Small delay for popover animation
 			const timer = setTimeout(() => {
 				searchInputRef.current?.focus();
 			}, 50);

@@ -248,6 +248,63 @@ export const getOperatorCurrentWorkload = async (
 	return getOperatorWorkloadRaw(createAdminClient(), { workspaceId, operatorId });
 };
 
+// BORD-135: Conversation labels — custom tags for organization
+import {
+	getWorkspaceLabels as getWorkspaceLabelsRaw,
+	createLabel as createLabelRaw,
+	deleteLabel as deleteLabelRaw,
+	addLabelToConversation as addLabelToConversationRaw,
+	removeLabelFromConversation as removeLabelFromConversationRaw,
+	getConversationLabels as getConversationLabelsRaw,
+	type ConversationLabel,
+} from "./adapters/conversation-labels";
+
+export type { ConversationLabel };
+
+export const listWorkspaceLabels = async (
+	workspaceId: string,
+): Promise<ConversationLabel[]> => {
+	return getWorkspaceLabelsRaw(createAdminClient(), workspaceId);
+};
+
+export const createWorkspaceLabel = async (
+	workspaceId: string,
+	name: string,
+	color: string,
+): Promise<ConversationLabel> => {
+	return createLabelRaw(createAdminClient(), workspaceId, name, color);
+};
+
+export const deleteWorkspaceLabel = async (
+	workspaceId: string,
+	labelId: string,
+): Promise<void> => {
+	return deleteLabelRaw(createAdminClient(), workspaceId, labelId);
+};
+
+export const addLabelToConversationInWorkspace = async (
+	workspaceId: string,
+	conversationId: string,
+	labelId: string,
+): Promise<void> => {
+	return addLabelToConversationRaw(createAdminClient(), workspaceId, conversationId, labelId);
+};
+
+export const removeLabelFromConversationInWorkspace = async (
+	workspaceId: string,
+	conversationId: string,
+	labelId: string,
+): Promise<void> => {
+	return removeLabelFromConversationRaw(createAdminClient(), workspaceId, conversationId, labelId);
+};
+
+export const getConversationLabelsInWorkspace = async (
+	workspaceId: string,
+	conversationId: string,
+): Promise<ConversationLabel[]> => {
+	return getConversationLabelsRaw(createAdminClient(), workspaceId, conversationId);
+};
+
 export const createAdminClient = (): SupabaseClient<Database> => {
 	const env = keys();
 	return createClient<Database>(

@@ -23,7 +23,7 @@ const resolveInboxAccess = async () => {
 };
 
 /**
- * GET — list workspace operators with their current conversation load.
+ * GET — list workspace operators with their current open conversation load
  */
 export const GET = async () => {
 	try {
