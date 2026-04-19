@@ -18,10 +18,11 @@ type Category = ShortcutDefinition["category"];
 const CATEGORY_LABELS: Record<Category, string> = {
 	navigation: "Navigation",
 	action: "Actions",
+	search: "Search",
 	general: "General",
 };
 
-const CATEGORY_ORDER: readonly Category[] = ["navigation", "action", "general"];
+const CATEGORY_ORDER: readonly Category[] = ["navigation", "action", "search", "general"];
 
 // ── Component ─────────────────────────────────────────────────────────────
 

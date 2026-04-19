@@ -11,6 +11,7 @@ import {
 	SidebarRail,
 	useSidebar,
 } from "@repo/design-system/components/ui/sidebar";
+import { Kbd } from "@repo/design-system/components/ui/kbd";
 import { formatRelativeTime } from "@repo/design-system/lib/format-time";
 import { cn } from "@repo/design-system/lib/utils";
 import type { Conversation } from "@repo/domain";
@@ -73,6 +74,7 @@ interface InnerSidebarProps {
 	onUnreadToggle: (v: boolean) => void;
 	activeSection: string;
 	onSectionChange: (id: string) => void;
+	searchInputRef?: React.RefObject<HTMLInputElement | null>;
 }
 
 const InnerSidebar = ({
@@ -83,6 +85,7 @@ const InnerSidebar = ({
 	onUnreadToggle,
 	activeSection,
 	onSectionChange,
+	searchInputRef,
 }: InnerSidebarProps) => {
 	const { open, toggleSidebar } = useSidebar();
 	const [query, setQuery] = useState("");
@@ -174,13 +177,17 @@ const InnerSidebar = ({
 								Unread
 							</button>
 						</div>
-						<SidebarInput
-							placeholder="Search conversations…"
-							value={query}
-							onChange={(e) => setQuery(e.target.value)}
-							className="h-8 text-xs"
-						/>
-					</div>
+					<SidebarInput
+						ref={searchInputRef}
+						placeholder="Search conversations…"
+						value={query}
+						onChange={(e) => setQuery(e.target.value)}
+						className="h-8 text-xs"
+					/>
+					<p className="mt-1.5 text-[10px] text-sidebar-foreground/40">
+						Press <Kbd className="inline px-0.5 py-0 text-[9px]">?</Kbd> for shortcuts
+					</p>
+				</div>
 
 					{/* Conversation list */}
 					<SidebarGroup className="flex-1 overflow-hidden !p-0">
@@ -257,6 +264,7 @@ export interface InboxSidebarProps {
 	onSelect: (id: string) => void;
 	unreadOnly: boolean;
 	onUnreadToggle: (v: boolean) => void;
+	searchInputRef?: React.RefObject<HTMLInputElement | null>;
 	children: React.ReactNode;
 }
 
@@ -266,6 +274,7 @@ export const InboxSidebar = ({
 	onSelect,
 	unreadOnly,
 	onUnreadToggle,
+	searchInputRef,
 	children,
 }: InboxSidebarProps) => {
 	const [activeSection, setActiveSection] = useState("all");
@@ -284,6 +293,7 @@ export const InboxSidebar = ({
 				onUnreadToggle={onUnreadToggle}
 				activeSection={activeSection}
 				onSectionChange={setActiveSection}
+				searchInputRef={searchInputRef}
 			/>
 			<SidebarInset className="flex flex-1 flex-col min-w-0 overflow-hidden bg-background">
 				{children}
