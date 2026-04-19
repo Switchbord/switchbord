@@ -1,3 +1,4 @@
+import { PostHogProvider } from "@/lib/posthog-provider";
 import { DesignSystemProvider } from "@repo/design-system";
 import { fonts } from "@repo/design-system/lib/fonts";
 import "@repo/design-system/styles/globals.css";
@@ -24,7 +25,7 @@ const RootLayout = ({ children }: { children: ReactNode }) => (
 				defaultTheme="light"
 				enableSystem={false}
 			>
-				{children}
+				<PostHogProvider>{children}</PostHogProvider>
 			</DesignSystemProvider>
 		</body>
 	</html>

@@ -12,7 +12,7 @@ const securityHeaders = [
 			"style-src 'self' 'unsafe-inline'",
 			"img-src 'self' data: blob: https:",
 			"font-src 'self' data:",
-			"connect-src 'self' https://*.supabase.co wss://*.supabase.co https://api.linear.app https://api.anthropic.com https://api.openai.com",
+			"connect-src 'self' https://*.supabase.co wss://*.supabase.co https://api.linear.app https://api.anthropic.com https://api.openai.com https://us.i.posthog.com https://us.posthog.com https://eu.i.posthog.com https://eu.posthog.com",
 			"frame-ancestors 'none'",
 		].join("; "),
 	},
