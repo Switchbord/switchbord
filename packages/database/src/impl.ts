@@ -1080,6 +1080,12 @@ export const deleteContact = async (
 export type { Database } from "../types";
 
 // ---------------------------------------------------------------------------
+// BORD-87: Interactive messages (quick reply buttons & list messages)
+// ---------------------------------------------------------------------------
+
+export { sendQuickReply, sendListMessage } from "./adapters/interactive-messages";
+
+// ---------------------------------------------------------------------------
 // Sample seeding (BORD-268)
 // ---------------------------------------------------------------------------
 
