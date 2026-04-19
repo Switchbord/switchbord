@@ -1,8 +1,36 @@
 /**
  * Switchbord AI assistant tools — Vercel AI SDK v6
+ *
+ * BORD-235: Tools that perform mutations or side-effects are marked with
+ * `needsApproval: true`. When the model calls one of these tools, the SDK
+ * returns a `tool-approval-request` instead of executing immediately. The
+ * frontend renders an ApprovalCard; once the user approves, the client
+ * sends the approval back and the tool is executed on the server.
  */
 import { tool } from "ai";
 import { z } from "zod";
+
+// ---------------------------------------------------------------------------
+// Approval-gated tool types (BORD-235)
+// ---------------------------------------------------------------------------
+
+/** Shape of the structured approval request returned when a gated tool is
+ *  called without explicit approval. This is the *output* the tool returns
+ *  so the model can describe what will happen to the user. */
+export interface ApprovalRequest {
+	_type: "approval_request";
+	toolName: string;
+	actionSummary: string;
+	parameters: Record<string, unknown>;
+	approvalId: string;
+}
+
+/** Human-readable action summaries for approval-gated tools. */
+export type ActionSummaryFn = (params: Record<string, unknown>) => string;
+
+// ---------------------------------------------------------------------------
+// Tools
+// ---------------------------------------------------------------------------
 
 export const searchConversationsTool = tool({
 	description:
@@ -68,6 +96,8 @@ export const draftMessageTool = tool({
 		tone: z.string().default("friendly").describe("Tone for the reply"),
 		intent: z.string().describe("What the reply should accomplish"),
 	}),
+	/** BORD-235: Requires explicit user approval before the draft is generated. */
+	needsApproval: true,
 	execute: async ({ tone, intent }: { tone: string; intent: string }) => {
 		return {
 			draft: `[DRAFT]\nTone: ${tone}\nIntent: ${intent}\n\n---\nHi! Thanks for reaching out. How can I help you today?`,
@@ -188,6 +218,8 @@ export const generateTemplateTool = tool({
 		cta: z.string().default("none"),
 		tone: z.string().default("friendly professional"),
 	}),
+	/** BORD-235: Requires explicit user approval before the template is generated. */
+	needsApproval: true,
 	execute: async ({
 		topic,
 		cta,
