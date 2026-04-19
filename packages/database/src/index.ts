@@ -57,3 +57,13 @@ export type {
 	CampaignComparisonSortKey,
 	CampaignTimeSeriesPoint,
 } from "./adapters/campaign-comparison";
+
+// BORD-136: Campaign scheduler — cron-based job processing
+export {
+	getDueScheduledCampaigns,
+	markCampaignProcessing,
+	markCampaignSent,
+	markCampaignFailed,
+} from "./impl";
+
+export type { DueCampaignRow } from "./adapters/campaign-scheduler";

@@ -29,6 +29,13 @@ import {
 } from "../keys";
 import type { Database, Json, RecordWebhookEventInput } from "../types";
 import {
+	getDueScheduledCampaigns as getDueScheduledCampaignsRaw,
+	markCampaignProcessing as markCampaignProcessingRaw,
+	markCampaignSent as markCampaignSentRaw,
+	markCampaignFailed as markCampaignFailedRaw,
+	type DueCampaignRow,
+} from "./adapters/campaign-scheduler";
+import {
 	appendOutboundMessageInSupabase,
 	type ContactDataExport,
 	type ContactInput,
@@ -1229,3 +1236,28 @@ export const insertSampleTemplate = async (
 ): Promise<void> => {
 	return insertSampleTemplateInSupabase(createAdminClient(), workspaceId);
 };
+
+// ---------------------------------------------------------------------------
+// BORD-136: Campaign scheduler — cron-based job processing
+// ---------------------------------------------------------------------------
+
+export const getDueScheduledCampaigns = async (
+	workspaceId?: string,
+): Promise<readonly DueCampaignRow[]> =>
+	getDueScheduledCampaignsRaw(createAdminClient(), workspaceId);
+
+export const markCampaignProcessing = async (
+	campaignId: string,
+): Promise<boolean> =>
+	markCampaignProcessingRaw(createAdminClient(), campaignId);
+
+export const markCampaignSent = async (
+	campaignId: string,
+): Promise<void> =>
+	markCampaignSentRaw(createAdminClient(), campaignId);
+
+export const markCampaignFailed = async (
+	campaignId: string,
+	errorMessage: string,
+): Promise<void> =>
+	markCampaignFailedRaw(createAdminClient(), campaignId, errorMessage);
