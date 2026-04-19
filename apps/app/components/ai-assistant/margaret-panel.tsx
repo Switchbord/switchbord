@@ -9,6 +9,7 @@ import {
 	DropdownMenuTrigger,
 } from "@repo/design-system/components/ui/dropdown-menu";
 import { ScrollArea } from "@repo/design-system/components/ui/scroll-area";
+import { Skeleton } from "@repo/design-system/components/ui/skeleton";
 import {
 	Sheet,
 	SheetContent,
@@ -438,7 +439,7 @@ export function MargaretPanel({
 											key={toolKey}
 											className="text-xs text-muted-foreground flex items-center gap-1"
 										>
-											<span className="size-3 animate-pulse rounded-full bg-emerald-400 dark:bg-emerald-500" />
+											<Skeleton className="size-3 rounded-full bg-emerald-400 dark:bg-emerald-500" />
 											{toolName}…
 										</p>
 									);
@@ -513,7 +514,7 @@ export function MargaretPanel({
 									<div className="flex items-start">
 										<div className="rounded-lg border bg-background px-3 py-2">
 											<div className="flex items-center gap-1.5">
-												<span className="size-2 animate-pulse rounded-full bg-emerald-400 dark:bg-emerald-500" />
+												<Skeleton className="size-2 rounded-full bg-emerald-400 dark:bg-emerald-500" />
 												<span className="text-xs text-muted-foreground">
 													Margaret is thinking…
 												</span>

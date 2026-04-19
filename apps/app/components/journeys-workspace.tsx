@@ -9,13 +9,7 @@ import {
 	CardHeader,
 	CardTitle,
 } from "@repo/design-system/components/ui/card";
-import {
-	Empty,
-	EmptyDescription,
-	EmptyHeader,
-	EmptyMedia,
-	EmptyTitle,
-} from "@repo/design-system/components/ui/empty";
+import { EmptyState } from "@repo/design-system/components/empty-state";
 import { Input } from "@repo/design-system/components/ui/input";
 import { Separator } from "@repo/design-system/components/ui/separator";
 import {
@@ -190,18 +184,11 @@ export const JourneysWorkspace = ({
 					</CardHeader>
 					<CardContent className="grid gap-4">
 						{filteredJourneys.length === 0 ? (
-							<Empty>
-								<EmptyHeader>
-									<EmptyMedia variant="icon">
-										<WaypointsIcon />
-									</EmptyMedia>
-									<EmptyTitle>No journeys match this view</EmptyTitle>
-									<EmptyDescription>
-										Adjust the current filter to inspect another draft or active
-										definition.
-									</EmptyDescription>
-								</EmptyHeader>
-							</Empty>
+						<EmptyState
+							icon={WaypointsIcon}
+							title="No journeys match this view"
+							description="Adjust the current filter to inspect another draft or active definition."
+						/>
 						) : (
 							filteredJourneys.map((journey) => (
 								<Link
@@ -310,18 +297,12 @@ export const JourneysWorkspace = ({
 							</div>
 						</div>
 					) : (
-						<Empty className="min-h-[420px]">
-							<EmptyHeader>
-								<EmptyMedia variant="icon">
-									<WaypointsIcon />
-								</EmptyMedia>
-								<EmptyTitle>No journey selected</EmptyTitle>
-								<EmptyDescription>
-									Select a journey to inspect its trigger contract, version, and
-									execution shape.
-								</EmptyDescription>
-							</EmptyHeader>
-						</Empty>
+						<EmptyState
+							className="min-h-[420px]"
+							icon={WaypointsIcon}
+							title="No journey selected"
+							description="Select a journey to inspect its trigger contract, version, and execution shape."
+						/>
 					)}
 				</CardContent>
 			</Card>

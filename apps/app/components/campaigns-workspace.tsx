@@ -8,13 +8,7 @@ import {
 	CardHeader,
 	CardTitle,
 } from "@repo/design-system/components/ui/card";
-import {
-	Empty,
-	EmptyDescription,
-	EmptyHeader,
-	EmptyMedia,
-	EmptyTitle,
-} from "@repo/design-system/components/ui/empty";
+import { EmptyState } from "@repo/design-system/components/empty-state";
 import { Input } from "@repo/design-system/components/ui/input";
 import { Progress } from "@repo/design-system/components/ui/progress";
 import { Separator } from "@repo/design-system/components/ui/separator";
@@ -211,20 +205,13 @@ export const CampaignsWorkspace = ({
 						</Tabs>
 					</CardHeader>
 					<CardContent>
-						{filteredCampaigns.length === 0 ? (
-							<Empty>
-								<EmptyHeader>
-									<EmptyMedia variant="icon">
-										<FolderKanbanIcon />
-									</EmptyMedia>
-									<EmptyTitle>No campaigns match this view</EmptyTitle>
-									<EmptyDescription>
-										Adjust the search string or campaign-state filter to review
-										another run.
-									</EmptyDescription>
-								</EmptyHeader>
-							</Empty>
-						) : (
+					{filteredCampaigns.length === 0 ? (
+						<EmptyState
+							icon={FolderKanbanIcon}
+							title="No campaigns match this view"
+							description="Adjust the search string or campaign-state filter to review another run."
+						/>
+					) : (
 							<Table>
 								<TableHeader>
 									<TableRow>
@@ -379,18 +366,12 @@ export const CampaignsWorkspace = ({
 							</div>
 						</div>
 					) : (
-						<Empty className="min-h-[420px]">
-							<EmptyHeader>
-								<EmptyMedia variant="icon">
-									<FolderKanbanIcon />
-								</EmptyMedia>
-								<EmptyTitle>No campaign selected</EmptyTitle>
-								<EmptyDescription>
-									Select a campaign to inspect queue output, delivery progress,
-									and failure signals.
-								</EmptyDescription>
-							</EmptyHeader>
-						</Empty>
+						<EmptyState
+							icon={FolderKanbanIcon}
+							title="No campaign selected"
+							description="Select a campaign to inspect queue output, delivery progress, and failure signals."
+							className="min-h-[420px]"
+						/>
 					)}
 				</CardContent>
 			</Card>

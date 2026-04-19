@@ -72,7 +72,7 @@ export function ComponentTree({
 						key={key}
 						className={`group rounded-md border transition ${
 							isSelected
-								? "border-emerald-400 bg-emerald-50/60 dark:bg-emerald-950/20"
+								? "border-emerald-400 bg-emerald-50/60 dark:border-emerald-600 dark:bg-emerald-950/20"
 								: "border-transparent hover:bg-muted/50"
 						}`}
 					>
