@@ -398,6 +398,111 @@ export const buildAssistantTools = (workspaceId: string) => ({
 		},
 	}),
 
+	/** BORD-231: Create a campaign draft from audience + template + schedule intent. */
+	createCampaign: tool({
+		description:
+			"Create a campaign draft. Specify the campaign name, target audience, and optionally a template or raw message text and a schedule. The campaign is created in 'draft' status and requires approval before launching.",
+		inputSchema: z.object({
+			name: z.string().describe("Campaign name"),
+			templateId: z
+				.string()
+				.optional()
+				.describe("ID of an existing template to use for the campaign message"),
+			templateText: z
+				.string()
+				.optional()
+				.describe(
+					"Raw text for the campaign message (used if no templateId is provided)",
+				),
+			audienceDescription: z
+				.string()
+				.describe(
+					"Natural language description of the target audience (e.g., \"all contacts with tag 'vip'\")",
+				),
+			scheduledAt: z
+				.string()
+				.optional()
+				.describe(
+					"ISO date string for when to send the campaign. If omitted, the campaign is created as a draft with no schedule.",
+				),
+		}),
+		/** BORD-235: Campaigns are high-impact, always require approval. */
+		needsApproval: true,
+		execute: async ({
+			name,
+			templateId,
+			templateText,
+			audienceDescription,
+			scheduledAt,
+		}: {
+			name: string;
+			templateId?: string;
+			templateText?: string;
+			audienceDescription: string;
+			scheduledAt?: string;
+		}) => {
+			try {
+				const { createCampaign, listTemplates } = await import(
+					"@repo/database"
+				);
+
+				// Validate templateId if provided
+				if (templateId) {
+					const templates = await listTemplates(100, 0, workspaceId);
+					const found = templates.find((t) => t.id === templateId);
+					if (!found) {
+						return {
+							success: false,
+							error: `Template with ID "${templateId}" not found in this workspace.`,
+						};
+					}
+				}
+
+				const metadata: Record<string, unknown> = {};
+				if (!templateId && templateText) {
+					metadata.templateText = templateText;
+				}
+
+				const campaign = await createCampaign({
+					workspaceId,
+					name,
+					templateId: templateId ?? null,
+					audience: audienceDescription,
+					sendStartAt: scheduledAt ?? null,
+					metadata,
+				});
+
+				const summaryParts = [
+					`Campaign "${campaign.name}" created as draft`,
+					`Audience: ${campaign.audience}`,
+					templateId
+						? `Template ID: ${templateId}`
+						: templateText
+							? `Message text: ${templateText.length > 80 ? `${templateText.slice(0, 80)}…` : templateText}`
+							: "No template or text specified",
+					scheduledAt
+						? `Scheduled for: ${scheduledAt}`
+						: "No schedule set (draft)",
+				];
+
+				return {
+					success: true,
+					campaignId: campaign.id,
+					name: campaign.name,
+					status: campaign.status,
+					summary: summaryParts.join(". ") + ".",
+				};
+			} catch (error) {
+				const message =
+					error instanceof Error ? error.message : "Unknown error";
+				return {
+					success: false,
+					error: `Failed to create campaign: ${message}`,
+				};
+			}
+		},
+	}),
+
 	/** BORD-233: Send a one-off outbound message. Creates a draft message
 	 *  in the database that the user must approve before it is dispatched. */
 	sendMessage: tool({
