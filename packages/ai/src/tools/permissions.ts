@@ -27,6 +27,8 @@ const TOOL_PERMISSIONS: ToolPermission[] = [
 	// Mutation tools: operator+
 	{ toolName: "draftMessage", minRole: "operator" },
 	{ toolName: "sendMessage", minRole: "operator" },
+	{ toolName: "sendInteractiveMessage", minRole: "operator" },
+	{ toolName: "sendMediaMessage", minRole: "operator" },
 	{ toolName: "updateContact", minRole: "operator" },
 	{ toolName: "tagContacts", minRole: "operator" },
 	{ toolName: "createTemplate", minRole: "operator" },
