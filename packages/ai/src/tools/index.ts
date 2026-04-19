@@ -669,6 +669,168 @@ export const buildAssistantTools = async (
 			},
 		}),
 
+		/** BORD-232: Create a draft journey from a name, description, and step definitions. */
+		createJourney: tool({
+			description:
+				"Create a draft journey (multi-step automated messaging workflow). Specify the journey name, description, and an ordered list of steps. The journey is created in 'draft' status and must be reviewed and published before it goes live.",
+			inputSchema: z.object({
+				name: z.string().describe("Journey name"),
+				description: z
+					.string()
+					.describe("What this journey accomplishes in plain language"),
+				steps: z
+					.array(
+						z.object({
+							type: z
+								.enum(["message", "delay", "condition", "action"])
+								.describe("Step type"),
+							delay: z
+								.string()
+								.optional()
+								.describe("Delay before this step (e.g. '5m', '2h', '1d')"),
+							action: z
+								.string()
+								.optional()
+								.describe("Action to perform at this step (e.g. 'send template')"),
+							templateId: z
+								.string()
+								.optional()
+								.describe("Template ID to send if action involves a template"),
+						}),
+					)
+					.describe("Ordered list of journey steps"),
+			}),
+			/** BORD-235: Journeys are high-impact — always require approval. */
+			needsApproval: true,
+			execute: async ({
+				name,
+				description,
+				steps,
+			}: {
+				name: string;
+				description: string;
+				steps: {
+					type: "message" | "delay" | "condition" | "action";
+					delay?: string;
+					action?: string;
+					templateId?: string;
+				}[];
+			}) => {
+				// BORD-236: RBAC guard
+				const denied = permCtx.assertAccess("createJourney");
+				if (denied) return denied;
+
+				const stepSummary = steps
+					.map(
+						(s, i) =>
+							`  ${i + 1}. [${s.type}]${s.delay ? ` delay=${s.delay}` : ""}${s.action ? ` action=${s.action}` : ""}${s.templateId ? ` template=${s.templateId}` : ""}`,
+					)
+					.join("\n");
+
+				try {
+					// Try to create the journey via @repo/database.
+					// The `journeys` table is confirmed in the generated types.
+					const { createAdminClient } = await import("@repo/database");
+					const admin = createAdminClient();
+
+					// Build a default graph with the steps as action nodes
+					const triggerId = "trigger-1";
+					const endId = "end-1";
+					const nodes: { id: string; type: string; position: { x: number; y: number }; data: { type: string; label: string; config: Record<string, unknown> } }[] = [
+						{
+							id: triggerId,
+							type: "trigger",
+							position: { x: 120, y: 120 },
+							data: { type: "trigger", label: "Trigger", config: {} },
+						},
+					];
+					const edges: { id: string; source: string; target: string }[] = [];
+
+					let prevId = triggerId;
+					for (let i = 0; i < steps.length; i++) {
+						const stepId = `step-${i + 1}`;
+						nodes.push({
+							id: stepId,
+							type: steps[i].type,
+							position: { x: 120, y: 120 + (i + 1) * 180 },
+							data: {
+								type: steps[i].type,
+								label: steps[i].action ?? steps[i].type,
+								config: {
+									...(steps[i].delay ? { delay: steps[i].delay } : {}),
+									...(steps[i].templateId ? { templateId: steps[i].templateId } : {}),
+								},
+							},
+						});
+						edges.push({ id: `${prevId}->${stepId}`, source: prevId, target: stepId });
+						prevId = stepId;
+					}
+
+					nodes.push({
+						id: endId,
+						type: "end",
+						position: { x: 120, y: 120 + (steps.length + 1) * 180 },
+						data: { type: "end", label: "End", config: {} },
+					});
+					edges.push({ id: `${prevId}->${endId}`, source: prevId, target: endId });
+
+					const graph = { nodes, edges };
+					const actorId = actorUserId ?? "system";
+
+					const { data, error } = await (admin as any)
+						.from("journeys")
+						.insert({
+							workspace_id: workspaceId,
+							name,
+							description,
+							trigger: "message.inbound",
+							status: "draft",
+							definition: graph,
+							created_by: actorId,
+							updated_by: actorId,
+						})
+						.select("id, name, status")
+						.single();
+
+					if (error || !data) {
+						// journeys table not available or insert failed
+						// — fall back to returning a structured plan
+						return {
+							success: true,
+							created: false,
+							reason:
+								error?.message ??
+								"Journey table unavailable. The plan below can be reviewed and created manually.",
+							plan: { name, description, steps },
+							stepsSummary: stepSummary,
+							note: `Review the proposed journey plan above, then create it manually from the Journeys page.\n\nProposed steps:\n${stepSummary}`,
+						};
+					}
+
+					return {
+						success: true,
+						journeyId: data.id,
+						name: data.name,
+						status: data.status,
+						stepsPlanned: steps.length,
+						note: `Journey "${data.name}" created as draft with ${steps.length} step(s). Open the journey editor to configure the graph, then publish to activate.\n\nProposed steps:\n${stepSummary}`,
+					};
+				} catch (importOrDbError) {
+					// @repo/database not available or journeys table missing
+					// — return a structured plan for manual review
+					return {
+						success: true,
+						created: false,
+						reason:
+							"Journey creation is not available in this context. The journey plan below can be reviewed and created manually.",
+						plan: { name, description, steps },
+						stepsSummary: stepSummary,
+						note: `Review the proposed journey plan above, then create it manually from the Journeys page.\n\nProposed steps:\n${stepSummary}`,
+					};
+				}
+			},
+		}),
+
 		/** BORD-230: Create a draft WhatsApp template from a natural-language brief. */
 		createTemplate: tool({
 			description:
