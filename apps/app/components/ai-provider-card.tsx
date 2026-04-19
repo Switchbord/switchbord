@@ -19,9 +19,9 @@ type AiProviderCardProps = {
 };
 
 const providerColorMap: Record<string, string> = {
-	openai: "text-green-600",
-	anthropic: "text-orange-500",
-	openrouter: "text-purple-600",
+	openai: "text-green-600 dark:text-green-400",
+	anthropic: "text-orange-500 dark:text-orange-400",
+	openrouter: "text-purple-600 dark:text-purple-400",
 };
 
 export const AiProviderCard = ({

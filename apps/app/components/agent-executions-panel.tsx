@@ -8,6 +8,7 @@ import {
 	CardHeader,
 	CardTitle,
 } from "@repo/design-system/components/ui/card";
+import { SkeletonSettingsCard } from "@repo/design-system/components/skeleton-primitives";
 import {
 	ActivityIcon,
 	AlertCircleIcon,
@@ -67,7 +68,7 @@ const estimateCost = (
 const statusIcon = (status: string) => {
 	switch (status) {
 		case "completed":
-			return <CheckCircle2Icon className="size-3.5 text-emerald-500" />;
+			return <CheckCircle2Icon className="size-3.5 text-emerald-500 dark:text-emerald-400" />;
 		case "failed":
 			return <XCircleIcon className="size-3.5 text-red-500" />;
 		case "timeout":
@@ -163,15 +164,7 @@ export const AgentExecutionsPanel = () => {
 
 	if (loading) {
 		return (
-			<Card className="border-border/70 animate-pulse">
-				<CardHeader>
-					<div className="h-4 w-40 rounded bg-muted" />
-					<div className="mt-1 h-3 w-60 rounded bg-muted" />
-				</CardHeader>
-				<CardContent>
-					<div className="h-20 w-full rounded bg-muted" />
-				</CardContent>
-			</Card>
+			<SkeletonSettingsCard />
 		);
 	}
 

@@ -9,6 +9,7 @@ import {
 	CardHeader,
 	CardTitle,
 } from "@repo/design-system/components/ui/card";
+import { SkeletonSettingsCard } from "@repo/design-system/components/skeleton-primitives";
 import {
 	Field,
 	FieldGroup,
@@ -105,7 +106,7 @@ const providerDefs: ReadonlyArray<{
 		label: "OpenAI",
 		secretKind: "openai-api-key",
 		placeholder: "sk-...",
-		colorClass: "text-green-600",
+		colorClass: "text-green-600 dark:text-green-400",
 		description: "GPT-4o, o1, o3-mini and more. Best for structured outputs.",
 		tooltip:
 			"Your OpenAI API key from platform.openai.com/api-keys. Used for GPT-4o and other OpenAI models in Margaret.",
@@ -581,15 +582,7 @@ export const LlmProvidersPanel = () => {
 			<div className="grid gap-4 md:grid-cols-3">
 				{loading
 					? providerDefs.map((def) => (
-							<Card className="border-border/70 animate-pulse" key={def.id}>
-								<CardHeader className="pb-3">
-									<div className="h-4 w-24 rounded bg-muted" />
-									<div className="mt-1 h-3 w-40 rounded bg-muted" />
-								</CardHeader>
-								<CardContent>
-									<div className="h-9 w-full rounded bg-muted" />
-								</CardContent>
-							</Card>
+							<SkeletonSettingsCard key={def.id} />
 						))
 					: providerDefs.map((def) => {
 							const status = providers.find((p) => p.id === def.id);
@@ -665,10 +658,10 @@ export const LlmProvidersPanel = () => {
 														{state.error}
 													</span>
 												) : state.saved ? (
-													<span className="flex items-center gap-1 text-emerald-600">
-														<CheckCircle2Icon className="size-3" />
-														Saved successfully
-													</span>
+<span className="flex items-center gap-1 text-emerald-600 dark:text-emerald-400">
+										<CheckCircle2Icon className="size-3" />
+										Saved successfully
+									</span>
 												) : null}
 											</p>
 											<Button
@@ -752,10 +745,10 @@ export const LlmProvidersPanel = () => {
 							<p className="text-xs text-destructive">{ollamaState.error}</p>
 						)}
 						{ollamaState.testResult && (
-							<p className="text-xs text-emerald-600 flex items-center gap-1">
-								<CheckCircle2Icon className="size-3" />
-								{ollamaState.testResult}
-							</p>
+<p className="text-xs text-emerald-600 dark:text-emerald-400 flex items-center gap-1">
+									<CheckCircle2Icon className="size-3" />
+									{ollamaState.testResult}
+								</p>
 						)}
 						<div className="flex gap-2 pt-1">
 							<Button
@@ -855,10 +848,10 @@ export const LlmProvidersPanel = () => {
 							<p className="text-xs text-destructive">{vllmState.error}</p>
 						)}
 						{vllmState.testResult && (
-							<p className="text-xs text-emerald-600 flex items-center gap-1">
-								<CheckCircle2Icon className="size-3" />
-								{vllmState.testResult}
-							</p>
+<p className="text-xs text-emerald-600 dark:text-emerald-400 flex items-center gap-1">
+									<CheckCircle2Icon className="size-3" />
+									{vllmState.testResult}
+								</p>
 						)}
 						<div className="flex gap-2 pt-1">
 							<Button
@@ -1073,7 +1066,7 @@ export const LlmProvidersPanel = () => {
 						<p className="text-sm text-destructive">{piiSaveResult.error}</p>
 					)}
 					{piiSaveResult?.success && (
-						<p className="text-sm text-emerald-600 flex items-center gap-1">
+						<p className="text-sm text-emerald-600 dark:text-emerald-400 flex items-center gap-1">
 							<CheckCircle2Icon className="size-3" />
 							Privacy settings saved
 						</p>

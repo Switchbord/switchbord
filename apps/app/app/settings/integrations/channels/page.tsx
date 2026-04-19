@@ -27,7 +27,7 @@ export default function SettingsChannelsPage() {
 							<CardHeader className="pb-2">
 								<CardTitle className="flex items-center justify-between text-base">
 									{channel.name}
-									<span className="text-xs font-normal text-emerald-600">
+									<span className="text-xs font-normal text-emerald-600 dark:text-emerald-400">
 										{channel.status}
 									</span>
 								</CardTitle>

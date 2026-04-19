@@ -92,7 +92,7 @@ export const SetupWizard = ({
 									key={item.id}
 								>
 									{item.complete ? (
-										<CheckCircle2Icon className="mt-0.5 size-4 shrink-0 text-emerald-600" />
+										<CheckCircle2Icon className="mt-0.5 size-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
 									) : (
 										<CircleIcon className="mt-0.5 size-4 shrink-0 text-muted-foreground/40" />
 									)}

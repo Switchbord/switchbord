@@ -395,10 +395,10 @@ export const ProviderSecretsPanel = ({
 										{state.error ? (
 											<span className="text-destructive">{state.error}</span>
 										) : state.saved ? (
-											<span className="flex items-center gap-1 text-emerald-600">
-												<CheckCircle2Icon className="size-3" />
-												Saved successfully
-											</span>
+<span className="flex items-center gap-1 text-emerald-600 dark:text-emerald-400">
+										<CheckCircle2Icon className="size-3" />
+										Saved successfully
+									</span>
 										) : null}
 									</p>
 									<Button
@@ -438,7 +438,7 @@ export const ProviderSecretsPanel = ({
 						</Button>
 						{validationState.message ? (
 							<p
-								className={`text-xs ${validationState.kind === "error" ? "text-destructive" : "text-emerald-600"}`}
+								className={`text-xs ${validationState.kind === "error" ? "text-destructive" : "text-emerald-600 dark:text-emerald-400"}`}
 							>
 								{validationState.message}
 							</p>
@@ -536,7 +536,7 @@ export const ProviderSecretsPanel = ({
 										</p>
 									) : null}
 									{existing?.validationDetails?.verified_name && (
-										<p className="mt-1 text-xs text-emerald-600">
+										<p className="mt-1 text-xs text-emerald-600 dark:text-emerald-400">
 											Verified as &ldquo;
 											{existing.validationDetails.verified_name}
 											&rdquo;
@@ -569,7 +569,7 @@ export const ProviderSecretsPanel = ({
 									onClick={() => copyToClipboard(webhookEndpoint.url)}
 								>
 									{copied ? (
-										<CheckIcon className="size-3 text-emerald-600" />
+										<CheckIcon className="size-3 text-emerald-600 dark:text-emerald-400" />
 									) : (
 										<CopyIcon className="size-3" />
 									)}
@@ -577,7 +577,7 @@ export const ProviderSecretsPanel = ({
 							) : null}
 						</div>
 						<div className="flex items-start gap-2 rounded-lg border border-border/70 px-3 py-2">
-							<CheckCircle2Icon className="mt-0.5 size-4 shrink-0 text-emerald-600" />
+							<CheckCircle2Icon className="mt-0.5 size-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
 							<div>
 								<p className="font-medium text-foreground">Recommended flow</p>
 								<p>

@@ -48,12 +48,12 @@ export const ACCENT_FG: Record<
 	(typeof JOURNEY_NODE_META)[JourneyNodeType]["accent"],
 	string
 > = {
-	emerald: "text-emerald-600",
-	amber: "text-amber-600",
-	blue: "text-sky-600",
-	purple: "text-violet-600",
-	orange: "text-orange-600",
-	neutral: "text-slate-600",
+	emerald: "text-emerald-600 dark:text-emerald-400",
+	amber: "text-amber-600 dark:text-amber-400",
+	blue: "text-sky-600 dark:text-sky-400",
+	purple: "text-violet-600 dark:text-violet-400",
+	orange: "text-orange-600 dark:text-orange-400",
+	neutral: "text-slate-600 dark:text-slate-400",
 };
 
 export const accentCardBorder = (
