@@ -87,7 +87,7 @@ const settingsNavGroups: ReadonlyArray<NavGroup> = [
 		label: "Integrations",
 		items: [
 			{ href: "/settings/integrations/channels", label: "Channels" },
-			{ href: "/settings/integrations/ai-providers", label: "AI Providers" },
+			{ href: "/settings/integrations/ai", label: "AI Providers" },
 			{ href: "/settings/integrations/api-keys", label: "API Keys" },
 			{ href: "/settings/integrations/developers", label: "Developers" },
 		],

@@ -41,7 +41,6 @@ import {
 	WifiIcon,
 } from "lucide-react";
 import { useCallback, useEffect, useState, useTransition } from "react";
-import { AgentExecutionsPanel } from "./agent-executions-panel";
 
 type LlmProviderId = "openai" | "anthropic" | "openrouter";
 
@@ -1092,8 +1091,7 @@ export const LlmProvidersPanel = () => {
 				</CardContent>
 			</Card>
 
-			{/* Agent execution history */}
-			<AgentExecutionsPanel />
+	
 		</div>
 	);
 };

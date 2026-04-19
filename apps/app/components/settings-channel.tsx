@@ -997,7 +997,7 @@ const AutoReplySection = ({
 						<p className="text-xs text-muted-foreground">
 							You have no AI agents configured.{" "}
 							<a
-								href="/settings/integrations/ai-providers"
+								href="/settings/integrations/ai"
 								className="underline text-foreground hover:text-primary"
 							>
 								Configure an AI provider
