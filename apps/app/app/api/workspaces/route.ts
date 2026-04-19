@@ -1,6 +1,6 @@
 import { analytics } from "@repo/analytics/server";
 import { auth } from "@repo/auth/server";
-import { createWorkspace, getUserWorkspaces } from "@repo/database";
+import { createWorkspace } from "@repo/database";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
@@ -19,15 +19,6 @@ export const POST = async (request: Request) => {
 	const authState = await auth();
 	if (!authState.userId) {
 		return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-	}
-
-	// Prevent creating multiple workspaces (alpha: 1 per user)
-	const existing = await getUserWorkspaces(authState.userId);
-	if (existing.length > 0) {
-		return NextResponse.json(
-			{ error: "You already have a workspace" },
-			{ status: 409 },
-		);
 	}
 
 	let rawBody: unknown;

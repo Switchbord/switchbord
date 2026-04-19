@@ -1,5 +1,4 @@
 import { auth } from "@repo/auth/server";
-import { getUserWorkspaces } from "@repo/database";
 import type { Route } from "next";
 import { redirect } from "next/navigation";
 import { CreateWorkspaceForm } from "@/components/create-workspace-form";
@@ -9,12 +8,6 @@ const CreateWorkspacePage = async () => {
 
 	if (!authState.userId) {
 		redirect("/sign-in" as Route);
-	}
-
-	// If user already has a workspace, send them home
-	const workspaces = await getUserWorkspaces(authState.userId);
-	if (workspaces.length > 0) {
-		redirect("/" as Route);
 	}
 
 	return (
@@ -42,13 +35,13 @@ const CreateWorkspacePage = async () => {
 						</span>
 					</div>
 					<h1 className="text-2xl font-semibold tracking-tight">
-						Create your workspace
+						Create a new workspace
 					</h1>
 					<p className="mt-1 text-sm text-muted-foreground">
-						Set up your workspace to start managing WhatsApp conversations.
+						Set up a new workspace to manage WhatsApp conversations.
 					</p>
 				</div>
-				<CreateWorkspaceForm />
+				<CreateWorkspaceForm redirectTo="/inbox" />
 			</div>
 		</div>
 	);

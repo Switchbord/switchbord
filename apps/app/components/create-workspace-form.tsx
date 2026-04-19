@@ -17,6 +17,7 @@ import {
 	SelectValue,
 } from "@repo/design-system/components/ui/select";
 import { Loader2 } from "lucide-react";
+import type { Route } from "next";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 
@@ -27,7 +28,11 @@ const toSlug = (value: string) =>
 		.replace(/^-|-$/g, "")
 		.slice(0, 48) || "workspace";
 
-export const CreateWorkspaceForm = () => {
+export const CreateWorkspaceForm = ({
+	redirectTo = "/welcome",
+}: {
+	readonly redirectTo?: string;
+}) => {
 	const router = useRouter();
 	const [name, setName] = useState("");
 	const [timezone, setTimezone] = useState(
@@ -71,9 +76,23 @@ export const CreateWorkspaceForm = () => {
 				return;
 			}
 
-			// BORD-194: route brand-new operators to the guided welcome wizard;
-			// /setup remains available for repeat/advanced operators.
-			router.push("/welcome");
+			const result = (await res.json()) as {
+				workspace?: { id: string };
+			};
+
+			// Switch to the newly created workspace so the cookie is set
+			if (result.workspace?.id) {
+				await fetch("/api/workspaces/switch", {
+					method: "POST",
+					headers: { "Content-Type": "application/json" },
+					body: JSON.stringify({ workspaceId: result.workspace.id }),
+				}).catch(() => {
+					// Non-critical — the resolver will fall back to memberships[0]
+				});
+			}
+
+			router.push(redirectTo as Route);
+			router.refresh();
 		} catch {
 			setError("Network error. Please try again.");
 		} finally {
