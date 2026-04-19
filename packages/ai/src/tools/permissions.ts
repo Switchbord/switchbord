@@ -33,6 +33,7 @@ const TOOL_PERMISSIONS: ToolPermission[] = [
 	// High-impact tools: admin only
 	{ toolName: "createCampaign", minRole: "admin" },
 	{ toolName: "generateTemplate", minRole: "admin" },
+	{ toolName: "createJourney", minRole: "admin" },
 ];
 
 const ROLE_HIERARCHY: Record<ToolAccessRole, number> = {
