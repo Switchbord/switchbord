@@ -1,5 +1,11 @@
 import { SettingsCustomerDataSection } from "@/components/settings-customer-data";
+import { RetentionSettingsSection } from "@/components/retention-settings";
 
 export default function SettingsCustomerDataPage() {
-	return <SettingsCustomerDataSection />;
+	return (
+		<>
+			<SettingsCustomerDataSection />
+			<RetentionSettingsSection />
+		</>
+	);
 }

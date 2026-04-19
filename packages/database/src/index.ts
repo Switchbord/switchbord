@@ -14,3 +14,7 @@ export {
 	type CostBreakdown,
 	type SpikeAlertResult,
 } from "./pricing";
+export {
+	executeRetentionSweep,
+	type RetentionSweepResult,
+} from "./adapters/retention";
