@@ -130,3 +130,10 @@ export {
 	sendQuickReply,
 	sendListMessage,
 } from "./adapters/interactive-messages";
+
+// BORD-90: Audience segmentation
+export {
+	buildSegmentQuery,
+	previewSegment,
+	getSegmentContactCount,
+} from "./adapters/segment-builder";

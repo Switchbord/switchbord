@@ -117,6 +117,13 @@ export type {
 	UsageStats,
 } from "./supabase-adapter";
 
+// BORD-90: Audience segmentation
+export {
+	buildSegmentQuery,
+	previewSegment,
+	getSegmentContactCount,
+} from "./adapters/segment-builder";
+
 import { broadcastEvent } from "./broadcast";
 import { MESSAGE_RECEIVED, MESSAGE_STATUS_UPDATED, CONVERSATION_UPDATED, CONTACT_UPDATED, CAMPAIGN_UPDATED, TEMPLATE_UPDATED } from "./broadcast-events";
 import { emitMessageSent, emitMessageStatusUpdated, emitInboundMessageReceived, emitConversationStateChanged } from "./messaging-events";
