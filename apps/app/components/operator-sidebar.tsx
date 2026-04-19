@@ -39,6 +39,7 @@ import { initials } from "@repo/design-system/lib/format-time";
 import { cn } from "@repo/design-system/lib/utils";
 import {
 	BookOpenTextIcon,
+	BotIcon,
 	CheckIcon,
 	ChevronRight,
 	ChevronsUpDown,
@@ -67,6 +68,7 @@ import { SupportDialog } from "./support-dialog";
 const mainNav = [
 	{ href: "/inbox", icon: InboxIcon, label: "Inbox" },
 	{ href: "/contacts", icon: ContactRoundIcon, label: "Contacts" },
+	{ href: "/agents", icon: BotIcon, label: "Agents" },
 	{ href: "/campaigns", icon: MegaphoneIcon, label: "Campaigns" },
 	{ href: "/templates", icon: FileTextIcon, label: "Templates" },
 ] as const;
@@ -360,7 +362,7 @@ export const OperatorSidebar = ({
 									</SidebarMenuButton>
 								</SidebarMenuItem>
 							)}
-							{mainNav.map(({ href, icon: Icon, label }) => {
+						{mainNav.map(({ href, icon: Icon, label }) => {
 								const active = isActivePath(pathname, href);
 								return (
 									<SidebarMenuItem key={href}>
@@ -370,7 +372,7 @@ export const OperatorSidebar = ({
 											tooltip={label}
 											className={cn(active && ACTIVE_RAIL)}
 										>
-											<Link href={href}>
+											<Link href={href as Route}>
 												<Icon />
 												<span>{label}</span>
 											</Link>
