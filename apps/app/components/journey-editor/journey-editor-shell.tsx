@@ -260,7 +260,7 @@ export const JourneyEditorShell = ({ journey }: JourneyEditorShellProps) => {
 						size="sm"
 						onClick={handlePublish}
 						disabled={publishing}
-						className="gap-1.5 bg-emerald-600 text-white hover:bg-emerald-500"
+						className="gap-1.5 bg-emerald-600 text-white hover:bg-emerald-500 dark:bg-emerald-500 dark:hover:bg-emerald-400"
 					>
 						<RocketIcon className="size-4" />
 						{publishing ? "Publishing…" : "Publish"}

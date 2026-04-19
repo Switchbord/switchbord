@@ -322,7 +322,7 @@ export function TemplateBuilderShell({ mode, initialTemplate }: Props) {
 						{saving ? "Saving…" : "Save as draft"}
 					</Button>
 					<Button
-						className="bg-emerald-600 hover:bg-emerald-700"
+						className="bg-emerald-600 hover:bg-emerald-700 dark:bg-emerald-500 dark:hover:bg-emerald-400"
 						disabled={submitting}
 						onClick={onSubmit}
 						size="sm"

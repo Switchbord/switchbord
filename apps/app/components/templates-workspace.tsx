@@ -9,13 +9,7 @@ import {
 	CardHeader,
 	CardTitle,
 } from "@repo/design-system/components/ui/card";
-import {
-	Empty,
-	EmptyDescription,
-	EmptyHeader,
-	EmptyMedia,
-	EmptyTitle,
-} from "@repo/design-system/components/ui/empty";
+import { EmptyState } from "@repo/design-system/components/empty-state";
 import { Input } from "@repo/design-system/components/ui/input";
 import { Separator } from "@repo/design-system/components/ui/separator";
 import {
@@ -38,7 +32,6 @@ import {
 	Globe2Icon,
 	PlusIcon,
 	ScanTextIcon,
-	SparklesIcon,
 } from "lucide-react";
 import type { Route } from "next";
 import Link from "next/link";
@@ -235,41 +228,24 @@ export const TemplatesWorkspace = ({
 						</Tabs>
 					</CardHeader>
 					<CardContent>
-						{filteredTemplates.length === 0 ? (
-							<Empty>
-								<EmptyHeader>
-									<EmptyMedia variant="icon">
-										<ScanTextIcon />
-									</EmptyMedia>
-									{initialTemplates.length === 0 ? (
-										<>
-											<EmptyTitle>No templates yet</EmptyTitle>
-											<EmptyDescription>
-												Load a sample template to see how it works, or create
-												your first template from scratch.
-											</EmptyDescription>
-											<Button
-												className="mt-2"
-												disabled={seeding}
-												onClick={() => void loadSampleTemplate()}
-												size="sm"
-												variant="default"
-											>
-												<SparklesIcon data-icon="inline-start" />
-												{seeding ? "Loading…" : "Load sample template"}
-											</Button>
-										</>
-									) : (
-										<>
-											<EmptyTitle>No mirrored templates match</EmptyTitle>
-											<EmptyDescription>
-												Widen the category or search criteria to inspect another
-												template revision.
-											</EmptyDescription>
-										</>
-									)}
-								</EmptyHeader>
-							</Empty>
+					{filteredTemplates.length === 0 ? (
+						initialTemplates.length === 0 ? (
+						<EmptyState
+							icon={ScanTextIcon}
+							title="No templates yet"
+							description="Load a sample template to see how it works, or create your first template from scratch."
+							action={{
+								label: seeding ? "Loading…" : "Load sample template",
+								onClick: () => void loadSampleTemplate(),
+							}}
+						/>
+						) : (
+							<EmptyState
+								icon={ScanTextIcon}
+								title="No mirrored templates match"
+								description="Widen the category or search criteria to inspect another template revision."
+							/>
+						)
 						) : (
 							<Table>
 								<TableHeader>
@@ -425,18 +401,12 @@ export const TemplatesWorkspace = ({
 							</div>
 						</div>
 					) : (
-						<Empty className="min-h-[420px]">
-							<EmptyHeader>
-								<EmptyMedia variant="icon">
-									<ScanTextIcon />
-								</EmptyMedia>
-								<EmptyTitle>No template selected</EmptyTitle>
-								<EmptyDescription>
-									Select a template from the registry to inspect its mirrored
-									contract, variables, and preview text.
-								</EmptyDescription>
-							</EmptyHeader>
-						</Empty>
+						<EmptyState
+							className="min-h-[420px]"
+							icon={ScanTextIcon}
+							title="No template selected"
+							description="Select a template from the registry to inspect its mirrored contract, variables, and preview text."
+						/>
 					)}
 				</CardContent>
 			</Card>

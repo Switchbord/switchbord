@@ -36,12 +36,12 @@ export const ACCENT_BG: Record<
 	(typeof JOURNEY_NODE_META)[JourneyNodeType]["accent"],
 	string
 > = {
-	emerald: "bg-emerald-500",
-	amber: "bg-amber-500",
-	blue: "bg-sky-500",
-	purple: "bg-violet-500",
-	orange: "bg-orange-500",
-	neutral: "bg-slate-500",
+	emerald: "bg-emerald-500 dark:bg-emerald-600",
+	amber: "bg-amber-500 dark:bg-amber-600",
+	blue: "bg-sky-500 dark:bg-sky-600",
+	purple: "bg-violet-500 dark:bg-violet-600",
+	orange: "bg-orange-500 dark:bg-orange-600",
+	neutral: "bg-slate-500 dark:bg-slate-600",
 };
 
 export const ACCENT_FG: Record<

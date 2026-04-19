@@ -7,6 +7,7 @@
 // banner rendered) and realtime subscription simply stays empty.
 
 import { createBrowserSupabaseClient } from "@repo/auth/client";
+import { EmptyState } from "@repo/design-system/components/empty-state";
 import { Button } from "@repo/design-system/components/ui/button";
 import { ScrollArea } from "@repo/design-system/components/ui/scroll-area";
 import {
@@ -882,7 +883,7 @@ export const InboxWorkspace = ({
 										{pendingDrafts.map((draft) => (
 											<div
 												key={draft.id}
-												className="rounded-lg border border-l-4 border-emerald-400/60 bg-emerald-50/60 dark:bg-emerald-950/20 dark:border-emerald-700 p-3 space-y-2"
+												className="rounded-lg border border-l-4 border-emerald-400/60 bg-emerald-50/60 dark:border-emerald-700 dark:bg-emerald-950/20 p-3 space-y-2"
 											>
 												<div className="flex items-center gap-2 text-xs font-medium text-emerald-800 dark:text-emerald-300">
 													<SparklesIcon className="size-3.5" />
@@ -1026,17 +1027,17 @@ export const InboxWorkspace = ({
 											</section>
 											<Separator />
 											<section className="grid grid-cols-2 gap-3">
-												<div className="rounded-lg border p-3">
-													<div className="text-xs text-muted-foreground">
-														Orders
-													</div>
-													<div className="text-xl font-semibold">
-														{selectedConversation.contact.totalOrders}
-													</div>
-												</div>
-												<div className="rounded-lg border p-3">
-													<div className="text-xs text-muted-foreground">
-														LTV
+							<div className="rounded-lg border border-border/70 p-3">
+									<div className="text-xs text-muted-foreground">
+										Orders
+									</div>
+									<div className="text-xl font-semibold">
+										{selectedConversation.contact.totalOrders}
+									</div>
+								</div>
+								<div className="rounded-lg border border-border/70 p-3">
+									<div className="text-xs text-muted-foreground">
+										LTV
 													</div>
 													<div className="text-xl font-semibold">
 														{formatCurrency(
@@ -1054,7 +1055,7 @@ export const InboxWorkspace = ({
 												<div className="flex flex-wrap gap-2">
 													{selectedConversation.tags.map((tag) => (
 														<span
-															className="rounded-full border px-2 py-1 text-xs text-muted-foreground"
+															className="rounded-full border border-border/70 px-2 py-1 text-xs text-muted-foreground"
 															key={tag.id}
 														>
 															{tag.label}
@@ -1066,7 +1067,7 @@ export const InboxWorkspace = ({
 											<section className="space-y-3">
 												<div className="text-sm font-medium">Notes</div>
 												{selectedConversation.notes.map((note) => (
-													<div className="rounded-xl border p-3" key={note.id}>
+													<div className="rounded-xl border border-border/70 p-3" key={note.id}>
 														<div className="text-xs text-muted-foreground">
 															{note.authorName} ·{" "}
 															{new Date(note.createdAt).toLocaleString()}
@@ -1083,17 +1084,12 @@ export const InboxWorkspace = ({
 							</div>
 						</div>
 					) : (
-						<div className="flex flex-1 flex-col items-center justify-center gap-3 text-center p-8">
-							<div className="rounded-full bg-muted/50 p-4">
-								<InboxIcon className="size-8 text-muted-foreground/50" />
-							</div>
-							<div className="space-y-1">
-								<h3 className="text-sm font-semibold">Select a conversation</h3>
-								<p className="text-xs text-muted-foreground">
-									Choose a conversation from the list to view messages.
-								</p>
-							</div>
-						</div>
+						<EmptyState
+							icon={InboxIcon}
+							title="Select a conversation"
+							description="Choose a conversation from the list to view messages."
+							className="flex-1"
+						/>
 					)}
 				</div>
 			</InboxSidebar>
