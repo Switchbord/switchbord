@@ -27,6 +27,7 @@ import {
 import { useState } from "react";
 import { MessageSearch } from "./message-search";
 import { LabelBadge } from "./label-badge";
+import { SLAIndicator } from "./sla-indicator";
 
 // ── Types ──────────────────────────────────────────────────────────────────
 
@@ -249,20 +250,26 @@ const InnerSidebar = ({
 									</div>
 								) : null}
 							</div>
-										<div className="flex shrink-0 flex-col items-end gap-1">
-											<time className="text-xs tabular-nums text-sidebar-foreground/45">
-												{formatRelativeTime(conversation.lastMessageAt)}
-											</time>
-											{hasUnread ? (
-												<span
-													role="img"
-													className="size-1.5 rounded-full bg-emerald-500 dark:bg-emerald-400"
-													aria-label={`${conversation.unreadCount} unread`}
-												/>
-											) : (
-												<span className="size-1.5" aria-hidden="true" />
-											)}
-										</div>
+							<div className="flex shrink-0 flex-col items-end gap-1">
+								<time className="text-xs tabular-nums text-sidebar-foreground/45">
+									{formatRelativeTime(conversation.lastMessageAt)}
+								</time>
+								<SLAIndicator
+									slaDeadline={conversation.slaDeadline}
+									slaBreached={conversation.slaBreached}
+									slaFirstResponseAt={conversation.slaFirstResponseAt}
+									size="sm"
+								/>
+								{hasUnread ? (
+									<span
+										role="img"
+										className="size-1.5 rounded-full bg-emerald-500 dark:bg-emerald-400"
+										aria-label={`${conversation.unreadCount} unread`}
+									/>
+								) : (
+									<span className="size-1.5" aria-hidden="true" />
+								)}
+							</div>
 									</button>
 								);
 							})}

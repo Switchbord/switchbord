@@ -49,3 +49,16 @@ export {
 	type ContactFieldDefinition,
 	type ContactFieldType,
 } from "./src/impl";
+
+// BORD-139: SLA tracking — first response time targets and breach alerts
+export {
+	listSLAPolicies,
+	createWorkspaceSLAPolicy,
+	deleteWorkspaceSLAPolicy,
+	applySLAToConversationInWorkspace,
+	markFirstResponseInWorkspace,
+	getBreachedConversationsInWorkspace,
+	getWorkspaceSLAMetrics,
+} from "./src/impl";
+
+export type { SLAPolicy, SLAMetrics } from "./src/adapters/sla-tracking";
