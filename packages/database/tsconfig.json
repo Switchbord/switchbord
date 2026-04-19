@@ -5,6 +5,7 @@
 		"index.ts",
 		"src/index.ts",
 		"src/impl.ts",
+		"src/messaging-events.ts",
 		"keys.ts",
 		"types.ts",
 		"types.generated.ts"
