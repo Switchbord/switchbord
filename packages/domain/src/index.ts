@@ -1,6 +1,7 @@
 export * from "./env";
 export * from "./interactive";
 export * from "./journeys";
+export * from "./media";
 export * from "./mock-data";
 export * from "./queue";
 // NB: `./types` exports the legacy lowercase DB-row `TemplateCategory`; the

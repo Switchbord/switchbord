@@ -1086,6 +1086,18 @@ export type { Database } from "../types";
 export { sendQuickReply, sendListMessage } from "./adapters/interactive-messages";
 
 // ---------------------------------------------------------------------------
+// BORD-86: Rich media messages (image, video, document, audio)
+// ---------------------------------------------------------------------------
+
+export {
+	sendImageMessage,
+	sendVideoMessage,
+	sendDocumentMessage,
+	sendAudioMessage,
+	sendMediaMessage,
+} from "./adapters/media-messages";
+
+// ---------------------------------------------------------------------------
 // Sample seeding (BORD-268)
 // ---------------------------------------------------------------------------
 

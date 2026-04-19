@@ -943,6 +943,84 @@ export const buildAssistantTools = async (
 			},
 		}),
 
+
+		/** BORD-86: Send a rich media WhatsApp message (image, video, document, or audio). */
+		sendMediaMessage: tool({
+			description:
+				"Send a rich media WhatsApp message — image, video, document, or audio — via the Meta Cloud API. The message is sent immediately.",
+			inputSchema: z.object({
+				workspaceId: z.string().describe("Workspace ID for scoping"),
+				phoneNumber: z
+					.string()
+					.describe("Recipient phone number in E.164 format (e.g. +123****7890)"),
+				mediaType: z
+					.enum(["image", "video", "document", "audio"])
+					.describe("Type of media message to send"),
+				url: z
+					.string()
+					.describe("Publicly accessible URL of the media file"),
+				caption: z
+					.string()
+					.optional()
+					.describe("Caption for image or video messages"),
+				filename: z
+					.string()
+					.optional()
+					.describe("Filename for document messages"),
+			}),
+			/** BORD-235: Sending media messages is impactful — requires approval. */
+			needsApproval: true,
+			execute: async ({
+				workspaceId: toolWorkspaceId,
+				phoneNumber,
+				mediaType,
+				url,
+				caption,
+				filename,
+			}: {
+				workspaceId: string;
+				phoneNumber: string;
+				mediaType: "image" | "video" | "document" | "audio";
+				url: string;
+				caption?: string;
+				filename?: string;
+			}) => {
+				// BORD-236: RBAC guard
+				const denied = permCtx.assertAccess("sendMediaMessage");
+				if (denied) return denied;
+
+				try {
+					const { sendMediaMessage: sendMedia } = await import(
+						"@repo/database"
+					);
+					const result = await sendMedia(
+						toolWorkspaceId,
+						phoneNumber,
+						mediaType,
+						url,
+						caption,
+						filename,
+					);
+
+					return {
+						success: result.success,
+						messageId: result.messageId,
+						providerMessageId: result.providerMessageId,
+						...(result.error ? { error: result.error } : {}),
+					};
+				} catch (error) {
+					const errMsg =
+						error instanceof Error ? error.message : "Unknown error";
+					return {
+						success: false,
+						error: `Failed to send media message: ${errMsg}`,
+					};
+				}
+			},
+		}),
+
+
+
 		/** BORD-87: Send an interactive WhatsApp message with quick reply buttons or a list. */
 		sendInteractiveMessage: tool({
 			description:
