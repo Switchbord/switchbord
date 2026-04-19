@@ -53,6 +53,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useInboxStore } from "@/stores";
 import { useInboxShortcuts } from "@/lib/inbox-keyboard-shortcuts";
 import type { SavedViewFilters } from "@/lib/saved-views";
+import { useIsMobile } from "@/lib/use-media-query";
+import { InboxMobileLayout } from "./inbox-mobile-layout";
 import { InboxSidebar } from "./inbox-sidebar";
 import { KeyboardShortcutsHelp } from "./keyboard-shortcuts-help";
 import { SavedViewsMenu } from "./saved-views-menu";
@@ -123,6 +125,7 @@ export const InboxWorkspace = ({
 	runtimeStatus: RuntimeStatus;
 	workspaceId?: string;
 }) => {
+	const isMobile = useIsMobile();
 	const [selectedId, setSelectedId] = useState(
 		initialConversations[0]?.id ?? "",
 	);
@@ -904,6 +907,17 @@ export const InboxWorkspace = ({
 			</div>
 		</div>
 	);
+	// ── Mobile layout: single-pane with slide transitions ─────────────
+	if (isMobile) {
+		return (
+			<div className="flex h-full w-full flex-col pb-14">
+				<InboxMobileLayout
+					conversations={localConversations}
+					templates={templates}
+				/>
+			</div>
+		);
+	}
 
 	return (
 		<div className="flex h-full w-full flex-col">
