@@ -8,12 +8,12 @@
 
 import type { PageContext } from "@repo/ai";
 import {
-	ASSISTANT_TOOLS,
 	buildSystemPrompt,
 	recordLlmUsage,
 	resolveModel,
 	splitModelRef,
 } from "@repo/ai";
+import { buildAssistantTools } from "@repo/ai";
 import { auth } from "@repo/auth/server";
 import { createAdminClient } from "@repo/database";
 import { streamText } from "ai";
@@ -95,6 +95,11 @@ export async function POST(request: Request) {
 
 		const model = resolveModel(provider, modelId, apiKey);
 
+		// BORD-236: Build workspace-scoped tools with RBAC enforcement.
+		// The factory resolves the actor's role and injects permission
+		// checks into every mutation tool execute function.
+		const assistantTools = await buildAssistantTools(workspaceId, actorUserId);
+
 		const result = streamText({
 			model,
 			system: buildSystemPrompt(context),
@@ -108,7 +113,7 @@ export async function POST(request: Request) {
 					.map((p) => p.text)
 					.join("\n"),
 			})),
-			tools: ASSISTANT_TOOLS,
+			tools: assistantTools,
 			temperature: 0.7,
 			abortSignal: request.signal,
 			onFinish: async (completion) => {
