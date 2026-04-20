@@ -58,6 +58,8 @@ interface PersistedState {
 	step: number;
 	recipient: string;
 	verifyToken: string;
+	wabaIdInput: string;
+	resolvedWabaId: string;
 }
 
 const readPersisted = (): PersistedState | null => {
@@ -79,6 +81,8 @@ const writePersisted = (patch: Partial<PersistedState>) => {
 			step: 1,
 			recipient: "",
 			verifyToken: "",
+			wabaIdInput: "",
+			resolvedWabaId: "",
 		};
 		const next = { ...current, ...patch };
 		window.localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(next));
@@ -225,6 +229,8 @@ export const WelcomeWizard = ({
 		if (p) {
 			if (p.recipient) setRecipient(p.recipient);
 			if (p.verifyToken) setVerifyToken(p.verifyToken);
+			if (p.wabaIdInput) setWabaIdInput(p.wabaIdInput);
+			if (p.resolvedWabaId) setResolvedWabaId(p.resolvedWabaId);
 			if (p.step > 1 && p.step <= 6) setStep(p.step);
 		}
 		setBootstrapped(true);
@@ -233,8 +239,8 @@ export const WelcomeWizard = ({
 	// Persist on changes
 	useEffect(() => {
 		if (!bootstrapped) return;
-		writePersisted({ step, recipient, verifyToken });
-	}, [bootstrapped, step, recipient, verifyToken]);
+		writePersisted({ step, recipient, verifyToken, wabaIdInput, resolvedWabaId: resolvedWabaId ?? "" });
+	}, [bootstrapped, step, recipient, verifyToken, wabaIdInput, resolvedWabaId]);
 
 	const progressPct = Math.round(((step - 1) / 6) * 100);
 

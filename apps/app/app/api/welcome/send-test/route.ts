@@ -110,8 +110,13 @@ export const POST = async (request: Request) => {
 
 		// Guard against placeholder phone_number_id — these are rows created before
 		// the user completed step 2. They have no real phone_number_id yet.
-		const PLACEHOLDER_IDS = new Set(["default-phone", "12345", "", null, undefined]);
-		if (PLACEHOLDER_IDS.has(channel.phone_number_id)) {
+		// A real Meta phone_number_id is a numeric string (all digits, typically
+		// 15-17 digits). Anything non-numeric (e.g. 'default-phone', '12345' is
+		// too short but also non-production, '{workspaceId}-phone', '') is a
+		// placeholder and must not be forwarded to the Graph API.
+		const isRealPhoneNumberId = (id: string | null | undefined): boolean =>
+			typeof id === "string" && /^\d+$/.test(id);
+		if (!isRealPhoneNumberId(channel.phone_number_id)) {
 			return NextResponse.json(
 				{ error: "channel_not_configured", detail: "Phone number not selected yet. Complete step 2 of the onboarding wizard." },
 				{ status: 400 },

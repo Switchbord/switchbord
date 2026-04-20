@@ -293,7 +293,7 @@ export const ensureDefaultChannel = async (
 				workspace_id: workspaceId,
 				waba_id: env.DEFAULT_CHANNEL_WABA_ID,
 				phone_number_id:
-					env.DEFAULT_CHANNEL_PHONE_NUMBER_ID ?? `${workspaceId}-phone`,
+					env.DEFAULT_CHANNEL_PHONE_NUMBER_ID ?? "default-phone",
 				phone_number_e164: env.DEFAULT_CHANNEL_PHONE_E164 ?? "+100****0000",
 				display_name: env.DEFAULT_CHANNEL_DISPLAY_NAME,
 				is_active: true,
