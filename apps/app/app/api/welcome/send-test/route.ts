@@ -107,6 +107,16 @@ export const POST = async (request: Request) => {
 		}
 
 		const channel = channelResult.data;
+
+		// Guard against placeholder phone_number_id — these are rows created before
+		// the user completed step 2. They have no real phone_number_id yet.
+		const PLACEHOLDER_IDS = new Set(["default-phone", "12345", "", null, undefined]);
+		if (PLACEHOLDER_IDS.has(channel.phone_number_id)) {
+			return NextResponse.json(
+				{ error: "channel_not_configured", detail: "Phone number not selected yet. Complete step 2 of the onboarding wizard." },
+				{ status: 400 },
+			);
+		}
 		const accessToken = await resolveWorkspaceSecret(
 			"meta-access-token",
 			workspaceId,
