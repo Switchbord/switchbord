@@ -6,6 +6,8 @@ import {
 } from "@repo/security/proxy";
 import type { NextRequest } from "next/server";
 import { NextResponse } from "next/server";
+import { LOCALE_COOKIE, type Locale, locales } from "@/i18n/routing";
+import { resolveLocaleServer } from "@/lib/language-detection";
 import { env } from "./env";
 
 /**
@@ -87,11 +89,45 @@ const proxy = async (request: NextRequest) => {
 		) as unknown as NextResponse;
 	}
 
-	return mergeProxyResponses(
+	const merged = mergeProxyResponses(
 		authResponse as unknown as Parameters<typeof mergeProxyResponses>[0],
 		securityResponse as unknown as Parameters<typeof mergeProxyResponses>[1],
 	) as unknown as NextResponse;
+
+	return applyLocaleToResponse(request, merged);
 };
+
+// ---------------------------------------------------------------------------
+// Locale helpers (merged from middleware.ts — proxy.ts is the single edge fn)
+// ---------------------------------------------------------------------------
+
+function applyLocaleToResponse(
+	request: NextRequest,
+	response: NextResponse,
+): NextResponse {
+	const resolvedLocale: Locale = resolveLocaleServer({
+		cookieHeader: request.headers.get("cookie") ?? undefined,
+		acceptLanguage: request.headers.get("accept-language") ?? undefined,
+	});
+	const existingCookie = request.cookies.get(LOCALE_COOKIE)?.value;
+	const normalized = existingCookie?.split("-")[0].toLowerCase();
+	const mismatch =
+		normalized !== resolvedLocale &&
+		!(locales.includes(normalized as Locale) && normalized !== resolvedLocale
+			? false
+			: normalized === resolvedLocale);
+
+	if (!existingCookie || mismatch) {
+		response.cookies.set(LOCALE_COOKIE, resolvedLocale, {
+			path: "/",
+			sameSite: "lax",
+			secure: true,
+			maxAge: 60 * 60 * 24 * 365,
+		});
+	}
+	response.headers.set("x-locale", resolvedLocale);
+	return response;
+}
 
 export default proxy;
 
