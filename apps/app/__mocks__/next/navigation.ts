@@ -17,8 +17,7 @@ export const useRouter = (): {
 	prefetch: () => {},
 });
 
-export const useSearchParams = (): URLSearchParams =>
-	new URLSearchParams();
+export const useSearchParams = (): URLSearchParams => new URLSearchParams();
 
 export const usePathname = (): string => "/";
 

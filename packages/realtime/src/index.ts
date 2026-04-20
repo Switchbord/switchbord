@@ -44,18 +44,28 @@ export {
 // Subscribe helper (client-side)
 export {
 	subscribeToWorkspace,
+	subscribeToWorkspaceGeneric,
 	type WorkspaceEventCallbacks,
 } from "./subscribe";
 // Types
 export type {
+	BroadcastEventType,
 	RealtimeEvent,
 	RealtimeEventType,
 } from "./types";
 export {
+	CAMPAIGN_UPDATED,
+	CONTACT_UPDATED,
 	CONVERSATION_CREATED,
 	CONVERSATION_UPDATED,
+	CONVERSATION_UPDATED_DB,
+	MESSAGE_CLASSIFIED,
 	MESSAGE_NEW,
+	// Database broadcast event aliases (safe for client import)
+	MESSAGE_RECEIVED,
+	MESSAGE_STATUS_UPDATED,
 	MESSAGE_UPDATED,
+	TEMPLATE_UPDATED,
 	TYPING_START,
 	TYPING_STOP,
 } from "./types";

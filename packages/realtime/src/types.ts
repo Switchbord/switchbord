@@ -41,6 +41,25 @@
 
 /** A new message was created (inbound or outbound). */
 export const MESSAGE_NEW = "message.new" as const;
+// DATABASE broadcast event aliases — re-exported here so client components
+// can import from @repo/realtime instead of @repo/database, which would
+// pull pg (Node.js native) into the browser bundle.
+export const MESSAGE_RECEIVED = "message_received" as const;
+export const MESSAGE_STATUS_UPDATED = "message_status_updated" as const;
+export const CONVERSATION_UPDATED_DB = "conversation_updated" as const;
+export const CONTACT_UPDATED = "contact_updated" as const;
+export const CAMPAIGN_UPDATED = "campaign_updated" as const;
+export const TEMPLATE_UPDATED = "template_updated" as const;
+export const MESSAGE_CLASSIFIED = "message_classified" as const;
+
+export type BroadcastEventType =
+	| typeof MESSAGE_RECEIVED
+	| typeof MESSAGE_STATUS_UPDATED
+	| typeof CONVERSATION_UPDATED_DB
+	| typeof CONTACT_UPDATED
+	| typeof CAMPAIGN_UPDATED
+	| typeof TEMPLATE_UPDATED
+	| typeof MESSAGE_CLASSIFIED;
 /** An existing message was updated (e.g. status change). */
 export const MESSAGE_UPDATED = "message.updated" as const;
 /** A conversation was updated (status, assignee, labels, etc.). */

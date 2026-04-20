@@ -153,3 +153,39 @@ export function subscribeToWorkspace(
 		},
 	};
 }
+
+// ---------------------------------------------------------------------------
+// Legacy-compatible generic subscriber (matches @repo/database broadcast API)
+// ---------------------------------------------------------------------------
+
+/**
+ * Subscribe to all workspace broadcast events with a generic handler.
+ *
+ * This is a client-safe alternative to importing subscribeToWorkspace from
+ * @repo/database, which pulls in pg (Node.js native modules) into the
+ * browser bundle. This version uses only @supabase/supabase-js.
+ *
+ * @param client  Browser Supabase client
+ * @param workspaceId  Workspace to listen on
+ * @param onEvent  Called with every broadcast event
+ * @returns  Object with .unsubscribe() — also compatible as a RealtimeChannel
+ *           via supabase.removeChannel()
+ */
+export const subscribeToWorkspaceGeneric = (
+	client: SupabaseClient,
+	workspaceId: string,
+	onEvent: (event: string, payload: unknown) => void,
+): RealtimeChannel => {
+	const channelName = `workspace-broadcast:${workspaceId}`;
+	const channel = client
+		.channel(channelName)
+		.on(
+			"broadcast",
+			{ event: "*" },
+			(message: { event: string; payload: unknown }) => {
+				onEvent(message.event, message.payload);
+			},
+		)
+		.subscribe();
+	return channel;
+};

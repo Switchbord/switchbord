@@ -7,13 +7,6 @@
 // banner rendered) and realtime subscription simply stays empty.
 
 import { createBrowserSupabaseClient } from "@repo/auth/client";
-import type { BroadcastEventType } from "@repo/database";
-import {
-	CONVERSATION_UPDATED,
-	MESSAGE_RECEIVED,
-	MESSAGE_STATUS_UPDATED,
-	subscribeToWorkspace as subscribeToWorkspaceLegacy,
-} from "@repo/database";
 import { EmptyState } from "@repo/design-system/components/empty-state";
 import { Button } from "@repo/design-system/components/ui/button";
 import { ScrollArea } from "@repo/design-system/components/ui/scroll-area";
@@ -35,7 +28,14 @@ import type {
 	RuntimeStatus,
 	Template,
 } from "@repo/domain";
-import { subscribeToWorkspace as subscribeToWorkspaceBroadcast } from "@repo/realtime";
+import {
+	type BroadcastEventType,
+	CONVERSATION_UPDATED_DB as CONVERSATION_UPDATED,
+	MESSAGE_RECEIVED,
+	MESSAGE_STATUS_UPDATED,
+	subscribeToWorkspace as subscribeToWorkspaceBroadcast,
+	subscribeToWorkspaceGeneric as subscribeToWorkspaceLegacy,
+} from "@repo/realtime";
 import {
 	ActivityIcon,
 	AlertTriangleIcon,
@@ -563,7 +563,7 @@ export const InboxWorkspace = ({
 		const broadcastChannel = subscribeToWorkspaceLegacy(
 			supabase,
 			workspaceId,
-			(event: BroadcastEventType, payload: unknown) => {
+			(event, payload) => {
 				if (
 					event === MESSAGE_RECEIVED ||
 					event === MESSAGE_STATUS_UPDATED ||
@@ -837,15 +837,11 @@ export const InboxWorkspace = ({
 		// BORD-203: Broadcast listener for draft changes alongside postgres_changes.
 		// Uses workspaceId from component props; falls back to empty (no-op) if unavailable.
 		const draftBroadcastChannel = workspaceId
-			? subscribeToWorkspaceLegacy(
-					supabase,
-					workspaceId,
-					(event: BroadcastEventType) => {
-						if (event === MESSAGE_RECEIVED) {
-							void fetchPendingDrafts(conversationId);
-						}
-					},
-				)
+			? subscribeToWorkspaceLegacy(supabase, workspaceId, (event) => {
+					if (event === MESSAGE_RECEIVED) {
+						void fetchPendingDrafts(conversationId);
+					}
+				})
 			: null;
 
 		return () => {

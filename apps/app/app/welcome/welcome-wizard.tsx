@@ -1,8 +1,6 @@
 "use client";
 
 import { createBrowserSupabaseClient } from "@repo/auth/client";
-import type { BroadcastEventType } from "@repo/database";
-import { MESSAGE_STATUS_UPDATED, subscribeToWorkspace } from "@repo/database";
 import {
 	Alert,
 	AlertDescription,
@@ -19,6 +17,11 @@ import {
 } from "@repo/design-system/components/ui/card";
 import { Input } from "@repo/design-system/components/ui/input";
 import { Progress } from "@repo/design-system/components/ui/progress";
+import {
+	type BroadcastEventType,
+	MESSAGE_STATUS_UPDATED,
+	subscribeToWorkspaceGeneric as subscribeToWorkspace,
+} from "@repo/realtime";
 import { CheckCircle2, Copy, Loader2, PartyPopper, Send } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -509,7 +512,7 @@ export const WelcomeWizard = ({
 		const broadcastChannel = subscribeToWorkspace(
 			supabase,
 			workspaceId,
-			(event: BroadcastEventType, _payload: unknown) => {
+			(event, _payload) => {
 				if (event === MESSAGE_STATUS_UPDATED) {
 					// The polling fallback will pick up the actual status;
 					// this Broadcast signal tells us something changed.
