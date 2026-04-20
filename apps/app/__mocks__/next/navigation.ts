@@ -1,15 +1,33 @@
-import { vi } from "vitest";
-
-export const useRouter = vi.fn().mockReturnValue({
-	push: vi.fn(),
-	refresh: vi.fn(),
-	replace: vi.fn(),
-	back: vi.fn(),
-	forward: vi.fn(),
-	prefetch: vi.fn(),
+// Mock for next/navigation — used by vitest tests only.
+// Explicit return types prevent TS2883 "Procedure not portable" errors
+// when this file is included in typecheck scope.
+export const useRouter = (): {
+	push: (href: string) => void;
+	replace: (href: string) => void;
+	refresh: () => void;
+	back: () => void;
+	forward: () => void;
+	prefetch: (href: string) => void;
+} => ({
+	push: () => {},
+	replace: () => {},
+	refresh: () => {},
+	back: () => {},
+	forward: () => {},
+	prefetch: () => {},
 });
-export const useSearchParams = vi.fn().mockReturnValue(new URLSearchParams());
-export const usePathname = vi.fn().mockReturnValue("/");
-export const redirect = vi.fn();
-export const notFound = vi.fn();
-export const useParams = vi.fn().mockReturnValue({});
+
+export const useSearchParams = (): URLSearchParams =>
+	new URLSearchParams();
+
+export const usePathname = (): string => "/";
+
+export const redirect = (_url: string): never => {
+	throw new Error("redirect called in test");
+};
+
+export const notFound = (): never => {
+	throw new Error("notFound called in test");
+};
+
+export const useParams = (): Record<string, string> => ({});
