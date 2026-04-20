@@ -7,19 +7,9 @@
  * primary business operation (fail-open).
  */
 
-import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { type SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Json } from "../types";
-import { keys, resolveSupabaseServerKey } from "../keys";
-
-// ─── Internal admin client (avoids circular import from ./impl) ───
-
-const createMessagingEventsClient = (): SupabaseClient<Database> => {
-	const env = keys();
-	return createClient<Database>(
-		env.NEXT_PUBLIC_SUPABASE_URL,
-		resolveSupabaseServerKey(env),
-	);
-};
+import { createAdminClient } from "./admin-client";
 
 // ─── Event type constants ───
 
@@ -78,7 +68,7 @@ export const emitMessageSent = async (
 	traceId?: string,
 ): Promise<void> => {
 	try {
-		await insertMessagingEvent(createMessagingEventsClient(), {
+		await insertMessagingEvent(createAdminClient(), {
 			workspaceId,
 			eventType: MESSAGING_EVENT_MESSAGE_SENT,
 			entityId: messageId,
@@ -104,7 +94,7 @@ export const emitMessageStatusUpdated = async (
 	traceId?: string,
 ): Promise<void> => {
 	try {
-		await insertMessagingEvent(createMessagingEventsClient(), {
+		await insertMessagingEvent(createAdminClient(), {
 			workspaceId,
 			eventType: MESSAGING_EVENT_MESSAGE_STATUS_UPDATED,
 			entityId: messageId,
@@ -130,7 +120,7 @@ export const emitInboundMessageReceived = async (
 	traceId?: string,
 ): Promise<void> => {
 	try {
-		await insertMessagingEvent(createMessagingEventsClient(), {
+		await insertMessagingEvent(createAdminClient(), {
 			workspaceId,
 			eventType: MESSAGING_EVENT_INBOUND_MESSAGE_RECEIVED,
 			entityId: messageId,
@@ -156,7 +146,7 @@ export const emitConversationStateChanged = async (
 	traceId?: string,
 ): Promise<void> => {
 	try {
-		await insertMessagingEvent(createMessagingEventsClient(), {
+		await insertMessagingEvent(createAdminClient(), {
 			workspaceId,
 			eventType: MESSAGING_EVENT_CONVERSATION_STATE_CHANGED,
 			entityId: conversationId,

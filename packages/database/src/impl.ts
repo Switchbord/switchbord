@@ -25,8 +25,8 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import {
 	keys,
 	resolveSupabasePublicKey,
-	resolveSupabaseServerKey,
 } from "../keys";
+import { createAdminClient } from "./admin-client";
 import type { Database, Json, RecordWebhookEventInput } from "../types";
 import {
 	getDueScheduledCampaigns as getDueScheduledCampaignsRaw,
@@ -321,13 +321,7 @@ export const getConversationLabelsInWorkspace = async (
 	return getConversationLabelsRaw(createAdminClient(), workspaceId, conversationId);
 };
 
-export const createAdminClient = (): SupabaseClient<Database> => {
-	const env = keys();
-	return createClient<Database>(
-		env.NEXT_PUBLIC_SUPABASE_URL,
-		resolveSupabaseServerKey(env),
-	);
-};
+export { createAdminClient };
 
 export const createAnonClient = (): SupabaseClient<Database> => {
 	const env = keys();

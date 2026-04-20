@@ -9,19 +9,9 @@
  * Fail-open: logs errors but continues processing other workspaces.
  */
 
-import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { type SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "../types";
-import { keys, resolveSupabaseServerKey } from "../keys";
-
-// ─── Admin client (avoids circular import from ./impl) ───
-
-const createRollupClient = (): SupabaseClient<Database> => {
-	const env = keys();
-	return createClient<Database>(
-		env.NEXT_PUBLIC_SUPABASE_URL,
-		resolveSupabaseServerKey(env),
-	);
-};
+import { createAdminClient } from "./admin-client";
 
 // The new rollup tables are not yet in the generated Database type.
 // We use a loosely-typed client for inserts/upserts into those tables.
@@ -339,7 +329,7 @@ export const executeDailyRollup = async (
 
 	console.info(`[rollup] Starting daily rollup for ${dateStr}`);
 
-	const admin = createRollupClient();
+	const admin = createAdminClient();
 
 	// Find distinct workspace IDs that had any activity on the target date.
 	// We check both messaging_events and llm_usage_events.

@@ -12,19 +12,9 @@
  * Returns aggregate stats across all workspaces.
  */
 
-import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { type SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "../../types";
-import { keys, resolveSupabaseServerKey } from "../../keys";
-
-// ─── Admin client (avoids circular import from ./impl) ───
-
-const createRetentionClient = (): SupabaseClient<Database> => {
-	const env = keys();
-	return createClient<Database>(
-		env.NEXT_PUBLIC_SUPABASE_URL,
-		resolveSupabaseServerKey(env),
-	);
-};
+import { createAdminClient } from "../admin-client";
 
 // The new columns (retention_days, data_retention_enabled) are not yet in
 // the generated Database type. We use a loosely-typed client for queries
@@ -130,7 +120,7 @@ const sweepWorkspace = async (
 export const executeRetentionSweep = async (): Promise<RetentionSweepResult> => {
 	console.info("[retention] Starting retention sweep");
 
-	const admin = createRetentionClient();
+	const admin = createAdminClient();
 	const untyped = asUntyped(admin);
 
 	// Find all workspaces with data retention enabled

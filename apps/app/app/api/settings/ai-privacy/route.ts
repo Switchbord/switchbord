@@ -7,6 +7,7 @@
  */
 import { NextResponse } from "next/server";
 import { requireSettingsAccess } from "@/lib/settings-auth";
+import { createAdminClient } from "@repo/database";
 
 type PiiLevel = "conservative" | "aggressive" | "disabled";
 
@@ -15,20 +16,10 @@ type AiPrivacySettings = {
 	piiLevel: PiiLevel;
 };
 
-const getSupabaseAdmin = async () => {
-	const { createClient } = await import("@supabase/supabase-js");
-	const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-	const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
-	if (!url || !key) {
-		throw new Error("supabase_config_missing");
-	}
-	return createClient(url, key);
-};
-
 export const GET = async () => {
 	try {
 		const { workspaceId } = await requireSettingsAccess();
-		const admin = await getSupabaseAdmin();
+		const admin = createAdminClient();
 
 		const { data, error } = await admin
 			.from("workspaces")
@@ -97,7 +88,7 @@ export const POST = async (request: Request) => {
 		// GDPR guard: if disabling pseudonymization, verify a self-hosted provider
 		// (ollama or vllm) is configured for this workspace
 		if (!piiPseudonymizationEnabled) {
-			const admin = await getSupabaseAdmin();
+			const admin = createAdminClient();
 			const { data: selfHostedConfigs } = await admin
 				.from("llm_provider_configs")
 				.select("provider")
@@ -120,7 +111,7 @@ export const POST = async (request: Request) => {
 			}
 		}
 
-		const admin = await getSupabaseAdmin();
+		const admin = createAdminClient();
 
 		const { error } = await admin
 			.from("workspaces")

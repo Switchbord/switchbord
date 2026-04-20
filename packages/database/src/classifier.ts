@@ -6,9 +6,8 @@
  * routing, and reporting.
  */
 
-import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Json } from "../types";
-import { keys, resolveSupabaseServerKey } from "../keys";
+import { createAdminClient } from "./admin-client";
 import { broadcastEvent } from "./broadcast";
 import { MESSAGE_CLASSIFIED } from "./broadcast-events";
 
@@ -81,16 +80,6 @@ export const classifyMessage = (text: string): MessageCategory => {
 	return MESSAGE_CATEGORY_OTHER;
 };
 
-// ─── Internal admin client (avoids circular import from ./impl) ───
-
-const createClassifierClient = (): SupabaseClient<Database> => {
-	const env = keys();
-	return createClient<Database>(
-		env.NEXT_PUBLIC_SUPABASE_URL,
-		resolveSupabaseServerKey(env),
-	);
-};
-
 // ─── Classify and tag ───
 
 /**
@@ -109,7 +98,7 @@ export const classifyAndTagMessage = async (
 ): Promise<void> => {
 	try {
 		const category = classifyMessage(text);
-		const admin = createClassifierClient();
+		const admin = createAdminClient();
 
 		// Update the messaging_events row(s) for this message
 		const { error } = await (admin as any)
