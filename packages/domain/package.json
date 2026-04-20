@@ -11,7 +11,7 @@
 	"scripts": {
 		"typecheck": "tsc --noEmit",
 		"test": "vitest run",
-		"clean": "rimraf .turbo dist node_modules"
+		"clean": "git clean -xdf .cache .turbo dist node_modules"
 	},
 	"dependencies": {
 		"zod": "^4.3.6"
@@ -19,7 +19,6 @@
 	"devDependencies": {
 		"@repo/typescript-config": "workspace:*",
 		"@types/node": "^25.6.0",
-		"rimraf": "^6.1.3",
 		"vitest": "^4.1.4"
 	}
 }

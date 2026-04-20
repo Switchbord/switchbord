@@ -7,7 +7,7 @@
 		"build": "rm -rf storybook-static && storybook build",
 		"chromatic": "chromatic --exit-zero-on-changes",
 		"clean": "git clean -xdf .cache .turbo dist node_modules",
-		"typecheck": "tsc --noEmit --emitDeclarationOnly false"
+		"typecheck": "tsc --noEmit"
 	},
 	"dependencies": {
 		"@hookform/resolvers": "^5.2.2",

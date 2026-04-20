@@ -1,8 +1,6 @@
 {
-	"extends": "@repo/typescript-config/base.json",
+	"extends": "@repo/typescript-config/server.json",
 	"compilerOptions": {
-		"module": "ESNext",
-		"moduleResolution": "Bundler",
 		"outDir": "dist",
 		"rootDir": "src"
 	},
