@@ -1,11 +1,7 @@
 {
-	"extends": "../../tsconfig.json",
+	"extends": "@repo/typescript-config/server.json",
 	"compilerOptions": {
-		"outDir": "dist",
-		"rootDir": "../../",
-		"paths": {
-			"@repo/*": ["../../packages/*"]
-		}
+		"outDir": "dist"
 	},
 	"include": ["src"]
 }

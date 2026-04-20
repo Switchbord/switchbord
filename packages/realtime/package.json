@@ -9,9 +9,8 @@
 		".": "./src/index.ts"
 	},
 	"scripts": {
-		"build": "tsc --noEmit --emitDeclarationOnly false",
 		"clean": "git clean -xdf .cache .turbo dist node_modules",
-		"typecheck": "tsc --noEmit --emitDeclarationOnly false"
+		"typecheck": "tsc --noEmit"
 	},
 	"dependencies": {
 		"@supabase/supabase-js": "^2.103.0"

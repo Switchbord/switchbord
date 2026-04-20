@@ -1,8 +1,5 @@
 {
-	"extends": "@repo/typescript-config/nextjs.json",
-	"compilerOptions": {
-		"types": ["node"]
-	},
+	"extends": "@repo/typescript-config/server.json",
 	"include": ["**/*.ts", "**/*.tsx"],
 	"exclude": ["node_modules"]
 }
