@@ -15,6 +15,9 @@ on:
     - cron: "0 4 * * *"
   workflow_dispatch: {}
 
+permissions:
+  contents: read
+
 concurrency:
   group: dead-link-audit-${{ github.ref }}
   cancel-in-progress: true
@@ -25,15 +28,17 @@ jobs:
     timeout-minutes: 10
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       - name: Setup pnpm
         uses: pnpm/action-setup@v4
+        with:
+          version: 10.31.0
 
       - name: Setup Node
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v6
         with:
-          node-version: 20
+          node-version: 22
           cache: pnpm
 
       - name: Install dependencies

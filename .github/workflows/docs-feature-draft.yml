@@ -8,15 +8,17 @@ permissions:
   contents: write
   pull-requests: write
 
+concurrency:
+  group: docs-feature-draft-${{ github.ref }}
+  cancel-in-progress: true
+
 # Best-effort: opens a follow-up PR to track docs drift when a feature PR merges.
 # If org policy forbids GitHub Actions from opening PRs, the step no-ops.
-# The job is marked continue-on-error so merged-PR emails don't spam the owner.
 jobs:
   track-doc-followups:
     if: ${{ github.event.pull_request.merged == true && github.event.pull_request.base.ref == 'main' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    continue-on-error: true
 
     steps:
       - name: Check out repository
@@ -28,11 +30,15 @@ jobs:
           node-version: 22
 
       - name: Add draft docs follow-up note
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
         run: |
           node scripts/docs-issue-draft.mjs \
-            "${{ github.event.pull_request.number }}" \
-            "${{ github.event.pull_request.title }}" \
-            "${{ github.event.pull_request.html_url }}"
+            "$PR_NUMBER" \
+            "$PR_TITLE" \
+            "$PR_URL"
 
       - name: Create PR if tracker changed
         id: cpr
