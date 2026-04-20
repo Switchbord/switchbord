@@ -14,6 +14,7 @@
  */
 import type { RealtimeChannel, SupabaseClient } from "@supabase/supabase-js";
 import type { BroadcastEventType } from "./broadcast-events";
+import { createAdminClient } from "./admin-client";
 
 // ---------------------------------------------------------------------------
 // Broadcast message shape
@@ -49,8 +50,6 @@ export const broadcastEvent = async (
 	payload: unknown,
 ): Promise<void> => {
 	try {
-		// Lazy-import to avoid circular / server-only dependency at module level.
-		const { createAdminClient } = await import("./impl.js");
 		const admin: SupabaseClient = createAdminClient();
 
 		const channelName = workspaceChannelName(workspaceId);

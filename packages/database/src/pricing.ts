@@ -11,9 +11,9 @@
  * Also provides checkTokenSpendSpike() for the spike alert job.
  */
 
-import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { type SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "../types";
-import { keys, resolveSupabaseServerKey } from "../keys";
+import { createAdminClient } from "./admin-client";
 
 // ─── Types ───
 
@@ -37,16 +37,6 @@ export interface SpikeAlertResult {
 	readonly averageSpend: number;
 	readonly factor: number;
 }
-
-// ─── Admin client (avoids circular import from ./impl) ───
-
-const createPricingClient = (): SupabaseClient<Database> => {
-	const env = keys();
-	return createClient<Database>(
-		env.NEXT_PUBLIC_SUPABASE_URL,
-		resolveSupabaseServerKey(env),
-	);
-};
 
 // The new pricing table is not yet in the generated Database type.
 type UntypedClient = SupabaseClient<any>;
@@ -72,7 +62,7 @@ export const getModelPricing = async (): Promise<
 		return Array.from(pricingCache.values());
 	}
 
-	const admin = createPricingClient();
+	const admin = createAdminClient();
 	const untyped = asUntyped(admin);
 
 	const result = await untyped
@@ -182,7 +172,7 @@ export const updateDailyRollupCosts = async (
 
 	console.info(`[pricing] Updating daily rollup costs for ${dateStr}`);
 
-	const admin = createPricingClient();
+	const admin = createAdminClient();
 	const untyped = asUntyped(admin);
 
 	// Fetch all pricing rows
@@ -280,7 +270,7 @@ const computeCostFromMap = (
  * Returns { spikeDetected, currentSpend, averageSpend, factor }.
  */
 export const checkTokenSpendSpike = async (): Promise<SpikeAlertResult> => {
-	const admin = createPricingClient();
+	const admin = createAdminClient();
 	const untyped = asUntyped(admin);
 
 	const now = new Date();

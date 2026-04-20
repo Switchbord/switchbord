@@ -7,21 +7,12 @@
 import { randomUUID } from "node:crypto";
 import type { MediaType } from "@repo/domain";
 import { parseMetaSendResponse } from "@repo/whatsapp";
-import { createClient, type SupabaseClient } from "@supabase/supabase-js";
-import { keys, resolveSupabaseServerKey } from "../../keys";
+import { type SupabaseClient } from "@supabase/supabase-js";
+import { keys } from "../../keys";
 import type { Database, Json } from "../../types";
+import { createAdminClient } from "../admin-client";
 import { readWorkspaceSecret } from "../vault-store";
 import { expectData, resolveEffectiveProviderApiVersion } from "./shared";
-
-// ─── Internal admin client (avoids circular import from ./impl) ───
-
-const createMediaMessagesClient = (): SupabaseClient<Database> => {
-	const env = keys();
-	return createClient<Database>(
-		env.NEXT_PUBLIC_SUPABASE_URL,
-		resolveSupabaseServerKey(env),
-	);
-};
 
 // ─── Helpers ───
 
@@ -120,7 +111,7 @@ const sendMediaMessage = async (
 	const messageId = randomUUID();
 
 	try {
-		const admin = createMediaMessagesClient();
+		const admin = createAdminClient();
 
 		const channel = await resolveWorkspaceChannel(admin, workspaceId);
 		const accessToken = await readWorkspaceSecret({
