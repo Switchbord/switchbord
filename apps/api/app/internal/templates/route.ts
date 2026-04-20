@@ -238,10 +238,10 @@ export const POST = async (req: NextRequest) => {
 				}
 			}
 		}
-	} catch (err) {
+	} catch (error) {
 		// Meta call failed — log the error but don't fail the request
 		// (template is saved locally; Meta can be retried via sync)
-		metaWarning = `[BORD-290] Meta template submission failed (saved locally): ${err instanceof Error ? err.message : String(err)}`;
+		metaWarning = `[BORD-290] Meta template submission failed (saved locally): ${error instanceof Error ? error.message : String(error)}`;
 		console.warn(metaWarning);
 	}
 
@@ -328,9 +328,9 @@ export const DELETE = async (req: NextRequest) => {
 				await deleteMetaTemplate(accessToken, wabaId, template.name);
 			}
 		}
-	} catch (err) {
+	} catch (error) {
 		// Meta delete failed — log but proceed with local deletion
-		metaWarning = `[BORD-290] Meta template deletion failed (will delete locally): ${err instanceof Error ? err.message : String(err)}`;
+		metaWarning = `[BORD-290] Meta template deletion failed (will delete locally): ${error instanceof Error ? error.message : String(error)}`;
 		console.warn(metaWarning);
 	}
 

@@ -2,6 +2,7 @@
  * Save self-hosted LLM provider configuration (Ollama or vLLM).
  * Stores baseUrl and model in llm_provider_configs.
  */
+import { createAdminClient } from "@repo/database";
 import { NextResponse } from "next/server";
 import { requireSettingsAccess } from "@/lib/settings-auth";
 
@@ -32,18 +33,7 @@ export const POST = async (request: Request) => {
 			);
 		}
 
-		const { createClient } = await import("@supabase/supabase-js");
-		const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-		const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
-
-		if (!url || !key) {
-			return NextResponse.json(
-				{ error: "supabase_config_missing" },
-				{ status: 503 },
-			);
-		}
-
-		const admin = createClient(url, key);
+		const admin = createAdminClient();
 
 		// Store config in llm_provider_configs with baseUrl + model in config jsonb
 		const { error } = await admin.from("llm_provider_configs").upsert(

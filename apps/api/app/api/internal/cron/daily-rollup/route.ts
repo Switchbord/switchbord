@@ -29,14 +29,14 @@ export const POST = async (request: Request) => {
 			date: result.date,
 			workspacesProcessed: result.workspacesProcessed,
 		});
-	} catch (err) {
+	} catch (error) {
 		console.error(
-			`[daily-rollup-cron] Failed: ${err instanceof Error ? err.message : String(err)}`,
+			`[daily-rollup-cron] Failed: ${error instanceof Error ? error.message : String(error)}`,
 		);
 		return Response.json(
 			{
 				success: false,
-				error: err instanceof Error ? err.message : "Unknown error",
+				error: error instanceof Error ? error.message : "Unknown error",
 			},
 			{ status: 500 },
 		);

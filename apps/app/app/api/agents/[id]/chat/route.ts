@@ -119,17 +119,17 @@ export async function POST(
 		});
 
 		return result.toTextStreamResponse();
-	} catch (err) {
-		if (err instanceof Error && err.message === "unauthenticated") {
+	} catch (error) {
+		if (error instanceof Error && error.message === "unauthenticated") {
 			return NextResponse.json(
 				{ error: "unauthenticated" },
 				{ status: 401 },
 			);
 		}
-		if (err instanceof Error && err.message === "forbidden") {
+		if (error instanceof Error && error.message === "forbidden") {
 			return NextResponse.json({ error: "forbidden" }, { status: 403 });
 		}
-		console.error("[agent-chat] Error:", err);
+		console.error("[agent-chat] Error:", error);
 		return NextResponse.json({ error: "internal_error" }, { status: 500 });
 	}
 }

@@ -30,8 +30,8 @@ export const GET = async () => {
 		if (error) throw error;
 		const templates = (data ?? []).map(rowToBuilderTemplate);
 		return NextResponse.json({ templates });
-	} catch (err) {
-		const handled = authError(err);
+	} catch (error) {
+		const handled = authError(error);
 		if (handled) return handled;
 		return NextResponse.json({ error: "internal_error" }, { status: 500 });
 	}
@@ -87,10 +87,10 @@ export const POST = async (request: Request) => {
 		if (error) throw error;
 
 		return NextResponse.json({ template: rowToBuilderTemplate(data) });
-	} catch (err) {
-		const handled = authError(err);
+	} catch (error) {
+		const handled = authError(error);
 		if (handled) return handled;
-		const message = err instanceof Error ? err.message : "internal_error";
+		const message = error instanceof Error ? error.message : "internal_error";
 		return NextResponse.json(
 			{ error: "create_failed", message },
 			{ status: 400 },

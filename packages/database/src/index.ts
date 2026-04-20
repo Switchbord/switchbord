@@ -1,5 +1,6 @@
 export * from "./impl";
 export { createAdminClient } from "./admin-client";
+export { DatabaseError, NotFoundError, AuthError } from "./errors";
 export { broadcastEvent, subscribeToWorkspace, workspaceChannelName, type BroadcastEventHandler, type BroadcastMessage } from "./broadcast";
 export { MESSAGE_RECEIVED, MESSAGE_STATUS_UPDATED, CONVERSATION_UPDATED, CONTACT_UPDATED, CAMPAIGN_UPDATED, MESSAGE_CLASSIFIED, type BroadcastEventType } from "./broadcast-events";
 export * from "./messaging-events";
