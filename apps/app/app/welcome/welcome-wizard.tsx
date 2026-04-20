@@ -41,7 +41,7 @@ type DeliveryStatus =
 
 const STEP_LABELS = [
 	"Meta access token",
-	"Phone number",
+	"WABA & phone number",
 	"Webhook configuration",
 	"Test recipient",
 	"Send hello_world",
@@ -187,7 +187,8 @@ export const WelcomeWizard = ({
 	const [tokenBusy, setTokenBusy] = useState(false);
 	const [tokenError, setTokenError] = useState<string | null>(null);
 
-	// Step 2 — phone
+	// Step 2 — WABA ID input + phone
+	const [wabaIdInput, setWabaIdInput] = useState("");
 	const [phones, setPhones] = useState<PhoneOption[]>([]);
 	const [phonesLoading, setPhonesLoading] = useState(false);
 	const [phoneError, setPhoneError] = useState<string | null>(null);
@@ -288,46 +289,46 @@ export const WelcomeWizard = ({
 		}
 	}, [token]);
 
-	// When step 2 becomes active, fetch phone list.
-	useEffect(() => {
-		if (step !== 2) return;
-		let cancelled = false;
-		(async () => {
-			setPhonesLoading(true);
-			setPhoneError(null);
-			try {
-				const res = await fetch("/api/welcome/phones");
-				if (!res.ok) {
-					const body = (await res.json().catch(() => ({}))) as {
-						error?: string;
-					};
-					throw new Error(body.error || "phones_failed");
-				}
-				const body = (await res.json()) as {
-					wabaId: string;
-					phones: PhoneOption[];
+	// Fetch phone list using a user-supplied WABA ID.
+	const loadPhones = useCallback(async () => {
+		const waba = wabaIdInput.trim();
+		if (!waba) {
+			setPhoneError("Please enter your WABA ID.");
+			return;
+		}
+		setPhonesLoading(true);
+		setPhoneError(null);
+		setPhones([]);
+		setSelectedPhoneId(null);
+		try {
+			const res = await fetch(
+				`/api/welcome/phones?wabaId=${encodeURIComponent(waba)}`,
+			);
+			if (!res.ok) {
+				const body = (await res.json().catch(() => ({}))) as {
+					error?: string;
 				};
-				if (cancelled) return;
-				setPhones(body.phones);
-				setResolvedWabaId(body.wabaId);
-				if (body.phones.length === 1) {
-					setSelectedPhoneId(body.phones[0].id);
-				}
-			} catch (error) {
-				if (cancelled) return;
-				setPhoneError(
-					error instanceof Error
-						? error.message
-						: "Could not load phone numbers.",
-				);
-			} finally {
-				if (!cancelled) setPhonesLoading(false);
+				throw new Error(body.error || "phones_failed");
 			}
-		})();
-		return () => {
-			cancelled = true;
-		};
-	}, [step]);
+			const body = (await res.json()) as {
+				wabaId: string;
+				phones: PhoneOption[];
+			};
+			setPhones(body.phones);
+			setResolvedWabaId(body.wabaId);
+			if (body.phones.length === 1) {
+				setSelectedPhoneId(body.phones[0].id);
+			}
+		} catch (error) {
+			setPhoneError(
+				error instanceof Error
+					? error.message
+					: "Could not load phone numbers.",
+			);
+		} finally {
+			setPhonesLoading(false);
+		}
+	}, [wabaIdInput]);
 
 	const savePhone = useCallback(async () => {
 		if (!selectedPhoneId || !resolvedWabaId) return;
@@ -664,55 +665,100 @@ export const WelcomeWizard = ({
 			{step === 2 && (
 				<Card className="border-border/70">
 					<CardHeader>
-						<CardTitle>Pick a phone number</CardTitle>
+						<CardTitle>Connect your WhatsApp account</CardTitle>
 						<CardDescription>
-							We'll load phone numbers from your WABA and save the primary
-							channel.
+							Enter your WhatsApp Business Account (WABA) ID to load your phone
+							numbers. Find it in Meta Business Manager → Business Settings →
+							Accounts → WhatsApp Accounts.
 						</CardDescription>
 					</CardHeader>
-					<CardContent className="flex flex-col gap-3">
-						{phonesLoading && (
-							<p className="text-sm text-muted-foreground">
-								<Loader2 className="inline size-4 animate-spin mr-1" /> Loading
-								phone numbers…
+					<CardContent className="flex flex-col gap-4">
+						{/* WABA ID input */}
+						<div className="flex flex-col gap-2">
+							<label className="text-sm font-medium" htmlFor="waba-id-input">
+								WABA ID
+							</label>
+							<div className="flex gap-2">
+								<Input
+									id="waba-id-input"
+									placeholder="123456789012345"
+									value={wabaIdInput}
+									onChange={(e) => {
+										setWabaIdInput(e.target.value);
+										setPhones([]);
+										setPhoneError(null);
+									}}
+									disabled={phonesLoading}
+									onKeyDown={(e) => {
+										if (e.key === "Enter") void loadPhones();
+									}}
+								/>
+								<Button
+									variant="outline"
+									onClick={loadPhones}
+									disabled={phonesLoading || !wabaIdInput.trim()}
+								>
+									{phonesLoading ? (
+										<Loader2 className="size-4 animate-spin" />
+									) : (
+										"Load phones"
+									)}
+								</Button>
+							</div>
+							<p className="text-xs text-muted-foreground">
+								Numeric ID, e.g. 123456789012345
 							</p>
-						)}
+						</div>
+
+						{/* Phone list — shown after successful load */}
 						{phoneError && (
 							<p className="text-sm text-destructive" role="alert">
 								{phoneError}
 							</p>
 						)}
-						{!phonesLoading && phones.length === 0 && !phoneError && (
-							<p className="text-sm text-muted-foreground">
-								No phone numbers found. Check your Meta app configuration.
-							</p>
+						{!phonesLoading &&
+							phones.length === 0 &&
+							resolvedWabaId &&
+							!phoneError && (
+								<p className="text-sm text-muted-foreground">
+									No phone numbers found in this WABA. Check your Meta Business
+									Manager configuration.
+								</p>
+							)}
+						{phones.length > 0 && (
+							<>
+								<div className="flex flex-col gap-2">
+									<p className="text-sm font-medium">Select a phone number</p>
+									{phones.map((p) => (
+										<label
+											key={p.id}
+											className={`flex cursor-pointer items-center gap-3 rounded-lg border p-3 transition-colors ${
+												selectedPhoneId === p.id
+													? "border-emerald-500 bg-emerald-50/50 dark:border-emerald-400 dark:bg-emerald-950/20"
+													: "border-border hover:border-border/80 bg-background"
+											}`}
+										>
+											<input
+												type="radio"
+												name="phone"
+												value={p.id}
+												checked={selectedPhoneId === p.id}
+												onChange={() => setSelectedPhoneId(p.id)}
+											/>
+											<div className="flex-1">
+												<div className="font-medium">
+													{p.displayPhoneNumber}
+												</div>
+												<div className="text-xs text-muted-foreground">
+													{p.verifiedName} · Quality {p.qualityRating}
+												</div>
+											</div>
+										</label>
+									))}
+								</div>
+							</>
 						)}
-						<div className="flex flex-col gap-2">
-							{phones.map((p) => (
-								<label
-									key={p.id}
-									className={`flex cursor-pointer items-center gap-3 rounded-lg border p-3 transition-colors ${
-										selectedPhoneId === p.id
-											? "border-emerald-500 bg-emerald-50/50 dark:border-emerald-400 dark:bg-emerald-950/20"
-											: "border-border hover:border-border/80 bg-background"
-									}`}
-								>
-									<input
-										type="radio"
-										name="phone"
-										value={p.id}
-										checked={selectedPhoneId === p.id}
-										onChange={() => setSelectedPhoneId(p.id)}
-									/>
-									<div className="flex-1">
-										<div className="font-medium">{p.displayPhoneNumber}</div>
-										<div className="text-xs text-muted-foreground">
-											{p.verifiedName} · Quality {p.qualityRating}
-										</div>
-									</div>
-								</label>
-							))}
-						</div>
+
 						<div className="flex gap-2">
 							<Button variant="outline" onClick={() => setStep(1)}>
 								Back

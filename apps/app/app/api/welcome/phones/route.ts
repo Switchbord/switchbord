@@ -71,9 +71,12 @@ const resolveWabaId = async (
 	}
 };
 
-export const GET = async () => {
+export const GET = async (request: Request) => {
 	try {
 		const { workspaceId } = await requireSettingsAccess();
+
+		const { searchParams } = new URL(request.url);
+		const wabaIdParam = searchParams.get("wabaId")?.trim();
 
 		if (isDemoMode()) {
 			return NextResponse.json({
@@ -101,7 +104,8 @@ export const GET = async () => {
 		}
 
 		const apiVersion = resolveProviderApiVersion();
-		const wabaId = await resolveWabaId(accessToken, apiVersion);
+		const wabaId =
+			wabaIdParam ?? (await resolveWabaId(accessToken, apiVersion));
 		if (!wabaId) {
 			return NextResponse.json({ error: "waba_not_found" }, { status: 400 });
 		}

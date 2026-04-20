@@ -37,7 +37,9 @@ describe("GET /api/welcome/phones", () => {
 			userId: "u-1",
 		});
 		process.env.SWITCHBORD_DEMO_MODE = "1";
-		const response = await GET();
+		const response = await GET(
+			new Request("http://localhost/api/welcome/phones"),
+		);
 		expect(response.status).toBe(200);
 		const body = (await response.json()) as {
 			wabaId: string;
@@ -49,7 +51,9 @@ describe("GET /api/welcome/phones", () => {
 
 	it("returns 401 when unauthenticated", async () => {
 		requireSettingsAccessMock.mockRejectedValue(new Error("unauthenticated"));
-		const response = await GET();
+		const response = await GET(
+			new Request("http://localhost/api/welcome/phones"),
+		);
 		expect(response.status).toBe(401);
 	});
 
@@ -59,7 +63,9 @@ describe("GET /api/welcome/phones", () => {
 			userId: "u-1",
 		});
 		resolveWorkspaceSecretMock.mockResolvedValue(undefined);
-		const response = await GET();
+		const response = await GET(
+			new Request("http://localhost/api/welcome/phones"),
+		);
 		expect(response.status).toBe(400);
 		const body = (await response.json()) as { error: string };
 		expect(body.error).toBe("meta_access_token_missing");
