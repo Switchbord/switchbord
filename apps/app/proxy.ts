@@ -1,7 +1,7 @@
 import { mergeProxyResponses, updateSession } from "@repo/auth/proxy";
 import {
-	noseconeOptions,
-	noseconeOptionsWithToolbar,
+	noseconeOptions as baseNoseconeOptions,
+	noseconeOptionsWithToolbar as baseNoseconeOptionsWithToolbar,
 	securityMiddleware,
 } from "@repo/security/proxy";
 import type { NextRequest } from "next/server";
@@ -9,6 +9,20 @@ import { NextResponse } from "next/server";
 import { LOCALE_COOKIE, type Locale, locales } from "@/i18n/routing";
 import { resolveLocaleServer } from "@/lib/language-detection";
 import { env } from "./env";
+
+// Override COEP to 'credentialless' so cross-origin images (e.g. workspace
+// logos served from the MinIO/Railway bucket) are not blocked by the browser.
+// 'credentialless' still protects against Spectre attacks while allowing
+// cross-origin images/media loaded without credentials.
+const noseconeOptions = {
+	...baseNoseconeOptions,
+	crossOriginEmbedderPolicy: { policy: "credentialless" as const },
+};
+
+const noseconeOptionsWithToolbar = {
+	...baseNoseconeOptionsWithToolbar,
+	crossOriginEmbedderPolicy: { policy: "credentialless" as const },
+};
 
 /**
  * Next.js instance mismatch: @repo/auth and @repo/security resolve their own
