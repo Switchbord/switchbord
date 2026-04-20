@@ -31,14 +31,14 @@ export const POST = async (request: Request) => {
 			averageSpend: result.averageSpend,
 			factor: result.factor,
 		});
-	} catch (err) {
+	} catch (error) {
 		console.error(
-			`[spike-alert-cron] Failed: ${err instanceof Error ? err.message : String(err)}`,
+			`[spike-alert-cron] Failed: ${error instanceof Error ? error.message : String(error)}`,
 		);
 		return Response.json(
 			{
 				success: false,
-				error: err instanceof Error ? err.message : "Unknown error",
+				error: error instanceof Error ? error.message : "Unknown error",
 			},
 			{ status: 500 },
 		);

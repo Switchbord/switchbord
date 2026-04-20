@@ -37,8 +37,8 @@ export const GET = async (_request: Request, { params }: Params) => {
 		if (!data)
 			return NextResponse.json({ error: "not_found" }, { status: 404 });
 		return NextResponse.json({ template: rowToBuilderTemplate(data) });
-	} catch (err) {
-		const handled = authError(err);
+	} catch (error) {
+		const handled = authError(error);
 		if (handled) return handled;
 		return NextResponse.json({ error: "internal_error" }, { status: 500 });
 	}
@@ -79,10 +79,10 @@ export const PUT = async (request: Request, { params }: Params) => {
 		if (error) throw error;
 
 		return NextResponse.json({ template: rowToBuilderTemplate(data) });
-	} catch (err) {
-		const handled = authError(err);
+	} catch (error) {
+		const handled = authError(error);
 		if (handled) return handled;
-		const message = err instanceof Error ? err.message : "internal_error";
+		const message = error instanceof Error ? error.message : "internal_error";
 		return NextResponse.json(
 			{ error: "update_failed", message },
 			{ status: 400 },
@@ -121,8 +121,8 @@ export const DELETE = async (_request: Request, { params }: Params) => {
 			.eq("workspace_id", session.workspaceId);
 		if (error) throw error;
 		return NextResponse.json({ ok: true });
-	} catch (err) {
-		const handled = authError(err);
+	} catch (error) {
+		const handled = authError(error);
 		if (handled) return handled;
 		return NextResponse.json({ error: "internal_error" }, { status: 500 });
 	}

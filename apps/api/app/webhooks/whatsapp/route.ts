@@ -1,4 +1,5 @@
 import { createAdminClient } from "@repo/database";
+import { NextResponse } from "next/server";
 import { secureWebhook } from "@repo/security";
 import {
 	ingestMetaWebhook,
@@ -159,10 +160,7 @@ export const POST = async (request: Request) => {
 	} catch (error) {
 		const message =
 			error instanceof Error ? error.message : "Webhook access denied";
-		return new Response(JSON.stringify({ error: message }), {
-			status: 429,
-			headers: { "Content-Type": "application/json" },
-		});
+		return NextResponse.json({ error: message }, { status: 429 });
 	}
 
 	// BORD-289: Clone the request so that ingestMetaWebhook can still read
@@ -185,10 +183,10 @@ export const POST = async (request: Request) => {
 		if (parsed !== null) {
 			await processTemplateStatusUpdates(parsed, workspaceId);
 		}
-	} catch (err) {
+	} catch (error) {
 		// Template status processing is best-effort — log and continue so
 		// the normal ingest path (messages/statuses) is not affected.
-		console.error("[BORD-289] template status update processing error:", err);
+		console.error("[BORD-289] template status update processing error:", error);
 	}
 
 	return ingestMetaWebhook(

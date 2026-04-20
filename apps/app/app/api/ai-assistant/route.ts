@@ -226,8 +226,8 @@ async function saveMessageDirect(
 			.update({ updated_at: new Date().toISOString() })
 			.eq("id", threadId)
 			.eq("workspace_id", workspaceId);
-	} catch (err) {
-		console.error("[margaret] Failed to save message:", err);
+	} catch (error) {
+		console.error("[margaret] Failed to save message:", error);
 	}
 }
 

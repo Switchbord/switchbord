@@ -29,14 +29,14 @@ export const POST = async (request: Request) => {
 			workspacesProcessed: result.workspacesProcessed,
 			totalRowsDeleted: result.totalRowsDeleted,
 		});
-	} catch (err) {
+	} catch (error) {
 		console.error(
-			`[retention-sweep-cron] Failed: ${err instanceof Error ? err.message : String(err)}`,
+			`[retention-sweep-cron] Failed: ${error instanceof Error ? error.message : String(error)}`,
 		);
 		return Response.json(
 			{
 				success: false,
-				error: err instanceof Error ? err.message : "Unknown error",
+				error: error instanceof Error ? error.message : "Unknown error",
 			},
 			{ status: 500 },
 		);

@@ -1,6 +1,7 @@
 /**
  * Save global model preferences (workflow model + conversation model).
  */
+import { createAdminClient } from "@repo/database";
 import { NextResponse } from "next/server";
 import { requireSettingsAccess } from "@/lib/settings-auth";
 
@@ -22,18 +23,7 @@ export const POST = async (request: Request) => {
 			);
 		}
 
-		const { createClient } = await import("@supabase/supabase-js");
-		const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-		const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
-
-		if (!url || !key) {
-			return NextResponse.json(
-				{ error: "supabase_config_missing" },
-				{ status: 503 },
-			);
-		}
-
-		const admin = createClient(url, key);
+		const admin = createAdminClient();
 
 		// Update existing provider configs with the chosen models
 		// We store this on all active provider rows so it can be read back easily

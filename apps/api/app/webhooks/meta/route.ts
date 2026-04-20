@@ -1,3 +1,4 @@
+import { NextResponse } from "next/server";
 import { secureWebhook } from "@repo/security";
 import {
 	ingestMetaWebhook,
@@ -13,10 +14,7 @@ export const POST = async (request: Request) => {
 	} catch (error) {
 		const message =
 			error instanceof Error ? error.message : "Webhook access denied";
-		return new Response(JSON.stringify({ error: message }), {
-			status: 429,
-			headers: { "Content-Type": "application/json" },
-		});
+		return NextResponse.json({ error: message }, { status: 429 });
 	}
 	const workspaceId = new URL(request.url).searchParams.get("w") ?? undefined;
 	return ingestMetaWebhook(request, "meta", workspaceId);

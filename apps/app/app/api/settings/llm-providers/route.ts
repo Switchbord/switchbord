@@ -1,4 +1,4 @@
-import { getSettingsOverview, updateWorkspaceSecrets } from "@repo/database";
+import { createAdminClient, getSettingsOverview, updateWorkspaceSecrets } from "@repo/database";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireSettingsAccess } from "@/lib/settings-auth";
@@ -104,18 +104,6 @@ const getProviderStatusesFromOverview = (
 	});
 };
 
-const createSupabaseServiceClient = async () => {
-	const url = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
-	const key = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
-
-	if (!url || !key) {
-		return null;
-	}
-
-	const { createClient } = await import("@supabase/supabase-js");
-	return createClient(url, key);
-};
-
 export const GET = async () => {
 	try {
 		const { workspaceId } = await requireSettingsAccess();
@@ -127,16 +115,14 @@ export const GET = async () => {
 		let configs: readonly LlmProviderConfig[] = [];
 
 		try {
-			const admin = await createSupabaseServiceClient();
-			if (admin) {
-				const { data } = await admin
-					.from("llm_provider_configs")
-					.select(
-						"provider, is_enabled, workflow_model, conversation_model, total_tokens_used, total_requests, estimated_spend_usd, last_used_at",
-					)
-					.eq("workspace_id", workspaceId);
-				configs = (data as LlmProviderConfig[]) ?? [];
-			}
+			const admin = createAdminClient();
+			const { data } = await admin
+				.from("llm_provider_configs")
+				.select(
+					"provider, is_enabled, workflow_model, conversation_model, total_tokens_used, total_requests, estimated_spend_usd, last_used_at",
+				)
+				.eq("workspace_id", workspaceId);
+			configs = (data as LlmProviderConfig[]) ?? [];
 		} catch {
 			// Table/config migration may not be present yet — return statuses only.
 		}
@@ -176,23 +162,21 @@ export const POST = async (request: Request) => {
 
 		if (payload.workflowModel || payload.conversationModel) {
 			try {
-				const admin = await createSupabaseServiceClient();
-				if (admin) {
-					await admin.from("llm_provider_configs").upsert(
-						{
-							workspace_id: workspaceId,
-							provider: payload.provider,
-							is_enabled: true,
-							...(payload.workflowModel
-								? { workflow_model: payload.workflowModel }
-								: {}),
-							...(payload.conversationModel
-								? { conversation_model: payload.conversationModel }
-								: {}),
-						},
-						{ onConflict: "workspace_id, provider" },
-					);
-				}
+				const admin = createAdminClient();
+				await admin.from("llm_provider_configs").upsert(
+					{
+						workspace_id: workspaceId,
+						provider: payload.provider,
+						is_enabled: true,
+						...(payload.workflowModel
+							? { workflow_model: payload.workflowModel }
+							: {}),
+						...(payload.conversationModel
+							? { conversation_model: payload.conversationModel }
+							: {}),
+					},
+					{ onConflict: "workspace_id, provider" },
+				);
 			} catch {
 				// Non-critical. Credential persistence succeeded in vault.
 			}
