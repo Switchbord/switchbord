@@ -14,7 +14,6 @@
 		"typecheck": "tsc --noEmit --emitDeclarationOnly false"
 	},
 	"dependencies": {
-		"@repo/database": "workspace:*",
 		"@supabase/supabase-js": "^2.103.0"
 	},
 	"devDependencies": {

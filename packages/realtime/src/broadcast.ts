@@ -5,17 +5,18 @@
  * Broadcast channel. The calls are fire-and-forget — broadcast failures are
  * logged but never propagated, so API/worker writes are never blocked.
  *
+ * USAGE: Call these from server-side code (API routes, workers). Pass a
+ * Supabase admin client obtained from `createAdminClient()` in @repo/database.
+ *
  * AUDIT OF EXISTING postgres_changes SUBSCRIPTIONS (pre-migration):
  * ─────────────────────────────────────────────────────────────────────
  * 1. inbox-workspace.tsx line 469-491:
  *    - Table: messages, Event: *, Filter: workspace_id=eq.{workspaceId}
- *    → Replaced by: publishMessageEvent(workspaceId, { type: MESSAGE_NEW })
- *    → Replaced by: publishMessageEvent(workspaceId, { type: MESSAGE_UPDATED })
+ *    → Replaced by: publishMessageEvent(client, workspaceId, { type: MESSAGE_NEW })
  *
  * 2. inbox-workspace.tsx line 481-491:
  *    - Table: conversations, Event: *, Filter: workspace_id=eq.{workspaceId}
- *    → Replaced by: publishConversationEvent(workspaceId, { type: CONVERSATION_UPDATED })
- *    → Replaced by: publishConversationEvent(workspaceId, { type: CONVERSATION_CREATED })
+ *    → Replaced by: publishConversationEvent(client, workspaceId, { type: CONVERSATION_UPDATED })
  *
  * 3. welcome-wizard.tsx line 488-501:
  *    - Table: messages, Event: INSERT, Filter: provider_message_id=eq.{id}
@@ -45,11 +46,12 @@ const sendAndCleanup = async (
 	channelName: string,
 	event: RealtimeEvent,
 ): Promise<void> => {
-	let channel: RealtimeChannel | null = null;
+	let channel: RealtimeChannel | undefined;
 	try {
+		// eslint-disable-next-line @typescript-eslint/no-explicit-any
 		channel = client.channel(channelName, {
 			broadcast: { self: true },
-		});
+		} as any);
 		await channel.send({
 			type: "broadcast",
 			event: event.type,
@@ -68,21 +70,7 @@ const sendAndCleanup = async (
 };
 
 // ---------------------------------------------------------------------------
-// Create a Supabase admin client lazily (server-side only)
-// ---------------------------------------------------------------------------
-
-let _adminClient: SupabaseClient | null = null;
-
-const getAdminClient = async (): Promise<SupabaseClient> => {
-	if (_adminClient) return _adminClient;
-	// Lazy-import to avoid circular / server-only dependency at module level.
-	const { createAdminClient } = await import("@repo/database");
-	_adminClient = createAdminClient();
-	return _adminClient;
-};
-
-// ---------------------------------------------------------------------------
-// Public API: publish helpers
+// Public API: publish helpers (require SupabaseClient from caller)
 // ---------------------------------------------------------------------------
 
 /**
@@ -93,6 +81,7 @@ const getAdminClient = async (): Promise<SupabaseClient> => {
  * - Updating message status (delivered, read, failed, etc.)
  */
 export const publishMessageEvent = async (
+	client: SupabaseClient,
 	workspaceId: string,
 	event: {
 		type: RealtimeEventType;
@@ -100,7 +89,6 @@ export const publishMessageEvent = async (
 	},
 ): Promise<void> => {
 	try {
-		const client = await getAdminClient();
 		await sendAndCleanup(client, messagesChannel(workspaceId), {
 			type: event.type,
 			payload: event.payload,
@@ -124,6 +112,7 @@ export const publishMessageEvent = async (
  * - Changing conversation assignee, labels, or other metadata
  */
 export const publishConversationEvent = async (
+	client: SupabaseClient,
 	workspaceId: string,
 	event: {
 		type: RealtimeEventType;
@@ -131,7 +120,6 @@ export const publishConversationEvent = async (
 	},
 ): Promise<void> => {
 	try {
-		const client = await getAdminClient();
 		await sendAndCleanup(client, conversationsChannel(workspaceId), {
 			type: event.type,
 			payload: event.payload,
@@ -152,13 +140,13 @@ export const publishConversationEvent = async (
  * Typing events are ephemeral — they do not need persistence.
  */
 export const publishTypingEvent = async (
+	client: SupabaseClient,
 	workspaceId: string,
 	userId: string,
 	conversationId: string,
 	eventType: "typing.start" | "typing.stop",
 ): Promise<void> => {
 	try {
-		const client = await getAdminClient();
 		await sendAndCleanup(client, typingChannel(workspaceId), {
 			type: eventType,
 			payload: { userId, conversationId },
