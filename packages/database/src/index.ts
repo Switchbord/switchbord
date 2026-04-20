@@ -130,14 +130,10 @@ export {
 	type PreviewContact,
 } from "./adapters/segment-preview";
 
-// BORD-275: Workspace member management with invite flow
 export {
-	resendWorkspaceInvite,
 	getWorkspaceInviteByTokenRaw,
 	acceptWorkspaceInviteByTokenRaw,
 } from "./impl";
-
-export type { InviteWithWorkspace } from "./adapters/members";
 export { sendInviteEmail } from "./adapters/email-sender";
 
 // BORD-276: Workspace switcher + multi-workspace support
