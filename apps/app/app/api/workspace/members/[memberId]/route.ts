@@ -9,18 +9,17 @@ import { workspaceMemberRoleUpdateSchema } from "@/lib/settings-schemas";
 /**
  * PATCH /api/workspace/members/:memberId
  *
- * Update a workspace member's role.
- * Restricted to workspace owners and admins.
+ * Update a member's role.
  */
 export const PATCH = async (
-	_request: Request,
+	request: Request,
 	context: { params: Promise<{ memberId: string }> },
 ) => {
 	try {
 		const { userId: actorUserId, workspaceId } =
 			await requireAccessManagementAccess();
 		const { memberId: targetUserId } = await context.params;
-		const payload = workspaceMemberRoleUpdateSchema.parse(await _request.json());
+		const payload = workspaceMemberRoleUpdateSchema.parse(await request.json());
 
 		if (payload.role === "owner") {
 			return NextResponse.json(
@@ -48,11 +47,9 @@ export const PATCH = async (
 		if (error instanceof Error && error.message === "unauthenticated") {
 			return NextResponse.json({ error: "unauthenticated" }, { status: 401 });
 		}
-
 		if (error instanceof Error && error.message === "forbidden") {
 			return NextResponse.json({ error: "forbidden" }, { status: 403 });
 		}
-
 		if (
 			error instanceof Error &&
 			error.message === "workspace_owner_last_member"
@@ -62,7 +59,6 @@ export const PATCH = async (
 				{ status: 409 },
 			);
 		}
-
 		return NextResponse.json(
 			{
 				error:
@@ -78,8 +74,7 @@ export const PATCH = async (
 /**
  * DELETE /api/workspace/members/:memberId
  *
- * Remove a workspace member.
- * Restricted to workspace owners and admins.
+ * Remove a member from the workspace.
  */
 export const DELETE = async (
 	_request: Request,
@@ -108,11 +103,9 @@ export const DELETE = async (
 		if (error instanceof Error && error.message === "unauthenticated") {
 			return NextResponse.json({ error: "unauthenticated" }, { status: 401 });
 		}
-
 		if (error instanceof Error && error.message === "forbidden") {
 			return NextResponse.json({ error: "forbidden" }, { status: 403 });
 		}
-
 		if (
 			error instanceof Error &&
 			error.message === "workspace_owner_last_member"
@@ -122,7 +115,6 @@ export const DELETE = async (
 				{ status: 409 },
 			);
 		}
-
 		return NextResponse.json(
 			{
 				error:

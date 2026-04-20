@@ -87,6 +87,15 @@ export {
 
 export type { ConversationLabel } from "./adapters/conversation-labels";
 
+// BORD-275: Workspace member management — invite by token + resend
+export {
+	getInviteByToken,
+	acceptInviteByToken,
+	resendWorkspaceInvite,
+} from "./impl";
+
+export type { InviteWithWorkspace } from "./adapters/members";
+
 // BORD-138: Saved replies — canned responses for quick insertion
 export {
 	listSavedReplies,

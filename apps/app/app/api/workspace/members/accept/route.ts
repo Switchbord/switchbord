@@ -1,32 +1,26 @@
-import { acceptWorkspaceInviteByTokenRaw } from "@repo/database";
+import { acceptInviteByToken } from "@repo/database";
 import { auth } from "@repo/auth/server";
 import { NextResponse } from "next/server";
+import { z } from "zod";
+
+const acceptInviteSchema = z.object({
+	token: z.string().min(1),
+});
 
 /**
  * POST /api/workspace/members/accept
  *
- * Accept a workspace invite by token (invite ID).
- * Requires the user to be authenticated. The user's email must match
- * the invite email.
+ * Accept a workspace invite by token. The authenticated user's email must
+ * match the invite email.
  */
 export const POST = async (request: Request) => {
 	try {
 		const authState = await auth();
-
 		if (!authState.userId) {
 			return NextResponse.json({ error: "unauthenticated" }, { status: 401 });
 		}
 
-		const body = (await request.json()) as { token?: string };
-		const token = body.token;
-
-		if (!token || typeof token !== "string") {
-			return NextResponse.json(
-				{ error: "token_required" },
-				{ status: 400 },
-			);
-		}
-
+		const body = acceptInviteSchema.parse(await request.json());
 		const email = authState.user?.email;
 
 		if (!email) {
@@ -36,8 +30,8 @@ export const POST = async (request: Request) => {
 			);
 		}
 
-		const acceptedRole = await acceptWorkspaceInviteByTokenRaw({
-			token,
+		const acceptedRole = await acceptInviteByToken({
+			token: body.token,
 			userId: authState.userId,
 			email,
 		});
@@ -51,16 +45,12 @@ export const POST = async (request: Request) => {
 
 		return NextResponse.json({ role: acceptedRole });
 	} catch (error) {
-		if (
-			error instanceof Error &&
-			error.message === "invite_email_mismatch"
-		) {
+		if (error instanceof Error && error.message === "invite_email_mismatch") {
 			return NextResponse.json(
 				{ error: "invite_email_mismatch" },
 				{ status: 403 },
 			);
 		}
-
 		return NextResponse.json(
 			{
 				error:

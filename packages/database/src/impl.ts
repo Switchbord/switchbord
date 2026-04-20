@@ -117,6 +117,9 @@ import {
 	upsertWorkspaceSecretsInSupabase,
 	validateApiKeyInSupabase,
 	validateWorkspaceSecretsInSupabase,
+	getWorkspaceInviteByToken,
+	acceptWorkspaceInviteByToken,
+	resendWorkspaceInviteInSupabase,
 } from "./supabase-adapter";
 
 export type {
@@ -773,18 +776,44 @@ export const updateWorkspaceMemberRole = async (input: {
 	};
 };
 
-export const resolveCallerWorkspace = async (
-	userId: string,
-	targetWorkspaceId?: string,
-) =>
-	resolveCallerWorkspaceFromSupabase(
-		createAdminClient(),
-		userId,
-		targetWorkspaceId,
-	);
+// ─── BORD-275: Invite-by-token + resend ───
 
-export const listUserWorkspacesForUser = async (userId: string) =>
-	listUserWorkspaces(createAdminClient(), userId);
+export const getInviteByToken = async (
+	token: string,
+): Promise<import("./adapters/members").InviteWithWorkspace | null> => {
+	return getWorkspaceInviteByToken(createAdminClient(), token);
+};
+
+export const acceptInviteByToken = async (input: {
+	readonly token: string;
+	readonly userId: string;
+	readonly email: string;
+}): Promise<WorkspaceMemberRole | null> => {
+	return acceptWorkspaceInviteByToken(createAdminClient(), input);
+};
+
+export const resendWorkspaceInvite = async (input: {
+	readonly actorUserId: string;
+	readonly inviteId: string;
+	readonly workspaceId: string;
+}): Promise<SettingsOverview> => {
+	const access = await resendWorkspaceInviteInSupabase(
+		createAdminClient(),
+		input,
+		input.workspaceId,
+	);
+	const overview = await getSettingsOverviewFromSupabase(
+		createAdminClient(),
+		input.workspaceId,
+	);
+	return {
+		...overview,
+		access,
+	};
+};
+
+export const resolveCallerWorkspace = async (userId: string) =>
+	resolveCallerWorkspaceFromSupabase(createAdminClient(), userId);
 
 export const updateWorkspaceProfile = async (input: {
 	readonly name: string;

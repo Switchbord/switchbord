@@ -1,5 +1,5 @@
 import {
-	getWorkspaceAccessSettings,
+	listWorkspaceMembers,
 	createWorkspaceInvite,
 } from "@repo/database";
 import { NextResponse } from "next/server";
@@ -9,31 +9,22 @@ import { workspaceInviteCreateSchema } from "@/lib/settings-schemas";
 /**
  * GET /api/workspace/members
  *
- * List workspace members and invites.
- * Restricted to workspace owners and admins.
+ * List all members of the current workspace.
  */
 export const GET = async () => {
 	try {
 		const { workspaceId } = await requireAccessManagementAccess();
-		const access = await getWorkspaceAccessSettings(workspaceId);
-
-		return NextResponse.json({ access });
+		const overview = await listWorkspaceMembers(workspaceId);
+		return NextResponse.json({ members: overview });
 	} catch (error) {
 		if (error instanceof Error && error.message === "unauthenticated") {
 			return NextResponse.json({ error: "unauthenticated" }, { status: 401 });
 		}
-
 		if (error instanceof Error && error.message === "forbidden") {
 			return NextResponse.json({ error: "forbidden" }, { status: 403 });
 		}
-
 		return NextResponse.json(
-			{
-				error:
-					error instanceof Error
-						? error.message
-						: "workspace_members_list_failed",
-			},
+			{ error: error instanceof Error ? error.message : "unknown_error" },
 			{ status: 400 },
 		);
 	}
@@ -42,8 +33,7 @@ export const GET = async () => {
 /**
  * POST /api/workspace/members
  *
- * Invite a new workspace member.
- * Restricted to workspace owners and admins.
+ * Invite a new member to the workspace.
  */
 export const POST = async (request: Request) => {
 	try {
@@ -62,11 +52,9 @@ export const POST = async (request: Request) => {
 		if (error instanceof Error && error.message === "unauthenticated") {
 			return NextResponse.json({ error: "unauthenticated" }, { status: 401 });
 		}
-
 		if (error instanceof Error && error.message === "forbidden") {
 			return NextResponse.json({ error: "forbidden" }, { status: 403 });
 		}
-
 		return NextResponse.json(
 			{
 				error:
