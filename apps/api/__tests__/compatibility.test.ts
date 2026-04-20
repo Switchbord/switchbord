@@ -50,7 +50,7 @@ test("legacy contact endpoint preserves the charles-style contract", async () =>
 test("legacy journey endpoint queues a trigger job with a charles-style response", async () => {
 	const response = await postLegacyJourneyTrigger(
 		new Request(
-			"http://localhost/webhooks/v0/rest-trigger/organization/org-1/flow/flow-1/trigger",
+			"http://localhost/webhooks/v0/rest-trigger/organization/org-1/flow/flow-1/trigger?w=ws-test",
 			{
 				body: JSON.stringify({
 					first_name: "Max",
@@ -83,7 +83,7 @@ test("legacy journey endpoint queues a trigger job with a charles-style response
 test("emarsys webhook endpoint accepts custom events and queues processing", async () => {
 	const response = await postEmarsysEvent(
 		new Request(
-			"http://localhost/api/v0/webhooks/incoming/emarsys/custom_external_event",
+			"http://localhost/api/v0/webhooks/incoming/emarsys/custom_external_event?w=ws-test",
 			{
 				body: JSON.stringify({
 					contact_data: {
@@ -186,7 +186,7 @@ test("legacy contact endpoint returns 400 for empty phone_number", async () => {
 test("legacy journey endpoint returns 400 when phone_number is missing", async () => {
 	const response = await postLegacyJourneyTrigger(
 		new Request(
-			"http://localhost/webhooks/v0/rest-trigger/organization/org-1/flow/flow-1/trigger",
+			"http://localhost/webhooks/v0/rest-trigger/organization/org-1/flow/flow-1/trigger?w=ws-test",
 			{
 				body: JSON.stringify({
 					first_name: "Max",
@@ -212,7 +212,7 @@ test("legacy journey endpoint returns 400 when phone_number is missing", async (
 test("legacy journey endpoint returns 400 for empty body", async () => {
 	const response = await postLegacyJourneyTrigger(
 		new Request(
-			"http://localhost/webhooks/v0/rest-trigger/organization/org-1/flow/flow-1/trigger",
+			"http://localhost/webhooks/v0/rest-trigger/organization/org-1/flow/flow-1/trigger?w=ws-test",
 			{
 				body: "{}",
 				headers: {
@@ -238,7 +238,7 @@ test("legacy journey endpoint returns 400 for empty body", async () => {
 test("emarsys webhook returns 400 when event_name is missing", async () => {
 	const response = await postEmarsysEvent(
 		new Request(
-			"http://localhost/api/v0/webhooks/incoming/emarsys/custom_external_event",
+			"http://localhost/api/v0/webhooks/incoming/emarsys/custom_external_event?w=ws-test",
 			{
 				body: JSON.stringify({
 					contact_data: {
@@ -266,7 +266,7 @@ test("emarsys webhook returns 400 when event_name is missing", async () => {
 test("emarsys webhook returns 400 when event_name contains whitespace", async () => {
 	const response = await postEmarsysEvent(
 		new Request(
-			"http://localhost/api/v0/webhooks/incoming/emarsys/custom_external_event",
+			"http://localhost/api/v0/webhooks/incoming/emarsys/custom_external_event?w=ws-test",
 			{
 				body: JSON.stringify({
 					contact_data: {
@@ -297,7 +297,7 @@ test("emarsys webhook returns 401 for bad secret", async () => {
 
 	const response = await postEmarsysEvent(
 		new Request(
-			"http://localhost/api/v0/webhooks/incoming/emarsys/custom_external_event?secret=wrong-secret",
+			"http://localhost/api/v0/webhooks/incoming/emarsys/custom_external_event?w=ws-test&secret=wrong-secret",
 			{
 				body: JSON.stringify({
 					event_name: "valid_event",
@@ -326,7 +326,7 @@ test("emarsys webhook accepts valid secret via query param", async () => {
 
 	const response = await postEmarsysEvent(
 		new Request(
-			"http://localhost/api/v0/webhooks/incoming/emarsys/custom_external_event?secret=test-secret",
+			"http://localhost/api/v0/webhooks/incoming/emarsys/custom_external_event?w=ws-test&secret=test-secret",
 			{
 				body: JSON.stringify({
 					event_name: "valid_event",
@@ -351,7 +351,7 @@ test("emarsys webhook accepts valid secret via query param", async () => {
 test("emarsys webhook returns 400 for empty body", async () => {
 	const response = await postEmarsysEvent(
 		new Request(
-			"http://localhost/api/v0/webhooks/incoming/emarsys/custom_external_event",
+			"http://localhost/api/v0/webhooks/incoming/emarsys/custom_external_event?w=ws-test",
 			{
 				body: "{}",
 				headers: {

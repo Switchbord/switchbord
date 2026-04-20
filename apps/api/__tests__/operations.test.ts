@@ -94,7 +94,7 @@ test("whatsapp webhook route records accepted webhook metadata", async () => {
 	});
 	const signature = `sha256=${createHmac("sha256", process.env.WEBHOOK_SIGNATURE_SECRET).update(body).digest("hex")}`;
 	const response = await receiveWebhook(
-		new Request("http://localhost/webhooks/whatsapp", {
+		new Request("http://localhost/webhooks/whatsapp?w=ws-test", {
 			body,
 			headers: {
 				"content-type": "application/json",

@@ -49,7 +49,7 @@ test("rejects invalid webhook signatures when a secret is configured", async () 
 	process.env.WEBHOOK_SIGNATURE_SECRET = "super-secret";
 
 	const response = await POST(
-		new Request("http://localhost/webhooks/meta", {
+		new Request("http://localhost/webhooks/meta?w=ws-test", {
 			method: "POST",
 			headers: {
 				"content-type": "application/json",
@@ -74,7 +74,7 @@ test("accepts valid webhook payloads and reports ingestion counts", async () => 
 	const signature = `sha256=${createHmac("sha256", process.env.WEBHOOK_SIGNATURE_SECRET).update(rawBody).digest("hex")}`;
 
 	const response = await POST(
-		new Request("http://localhost/webhooks/meta", {
+		new Request("http://localhost/webhooks/meta?w=ws-test", {
 			method: "POST",
 			headers: {
 				"content-type": "application/json",

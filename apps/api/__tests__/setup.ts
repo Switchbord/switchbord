@@ -55,7 +55,20 @@ vi.mock("@repo/database", () => {
 	});
 
 	return {
-		createAdminClient: vi.fn(),
+		createAdminClient: vi.fn().mockReturnValue({
+			from: () => ({
+				select: () => ({
+					order: () => ({
+						limit: () => ({
+							maybeSingle: async () => ({
+								data: { id: "ws-test" },
+								error: null,
+							}),
+						}),
+					}),
+				}),
+			}),
+		}),
 		createAnonClient: vi.fn(),
 		listContacts: vi.fn().mockResolvedValue([]),
 		listTemplates: vi.fn().mockResolvedValue([]),

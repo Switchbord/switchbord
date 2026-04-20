@@ -1,6 +1,5 @@
 import {
 	type AssignmentRuleType,
-	createAdminClient,
 	createAssignmentRuleInSupabase,
 	deleteAssignmentRuleFromSupabase,
 	getAssignmentRulesFromSupabase,
@@ -16,8 +15,7 @@ const VALID_TYPES = new Set<string>(["round_robin", "queue_based"]);
 export const GET = async () => {
 	try {
 		const { workspaceId } = await requireSettingsAccess();
-		const admin = createAdminClient();
-		const rules = await getAssignmentRulesFromSupabase(admin, workspaceId);
+		const rules = await getAssignmentRulesFromSupabase(workspaceId);
 
 		return NextResponse.json({ rules, status: "ok" });
 	} catch (error) {
@@ -37,7 +35,6 @@ export const GET = async () => {
 export const POST = async (request: Request) => {
 	try {
 		const { workspaceId } = await requireSettingsAccess();
-		const admin = createAdminClient();
 		const body = (await request.json()) as {
 			name?: string;
 			type?: string;
@@ -60,7 +57,7 @@ export const POST = async (request: Request) => {
 			return NextResponse.json({ error: "config_required" }, { status: 400 });
 		}
 
-		const rule = await createAssignmentRuleInSupabase(admin, {
+		const rule = await createAssignmentRuleInSupabase({
 			workspaceId,
 			name: body.name.trim(),
 			type: body.type as AssignmentRuleType,
@@ -85,7 +82,6 @@ export const POST = async (request: Request) => {
 export const PATCH = async (request: Request) => {
 	try {
 		const { workspaceId } = await requireSettingsAccess();
-		const admin = createAdminClient();
 		const body = (await request.json()) as {
 			ruleId?: string;
 			name?: string;
@@ -98,7 +94,7 @@ export const PATCH = async (request: Request) => {
 			return NextResponse.json({ error: "rule_id_required" }, { status: 400 });
 		}
 
-		const rule = await updateAssignmentRuleInSupabase(admin, {
+		const rule = await updateAssignmentRuleInSupabase({
 			ruleId: body.ruleId,
 			workspaceId,
 			name: body.name,
@@ -125,7 +121,6 @@ export const PATCH = async (request: Request) => {
 export const DELETE = async (request: Request) => {
 	try {
 		const { workspaceId } = await requireSettingsAccess();
-		const admin = createAdminClient();
 		const body = (await request.json()) as {
 			ruleId?: string;
 		};
@@ -134,7 +129,7 @@ export const DELETE = async (request: Request) => {
 			return NextResponse.json({ error: "rule_id_required" }, { status: 400 });
 		}
 
-		await deleteAssignmentRuleFromSupabase(admin, {
+		await deleteAssignmentRuleFromSupabase({
 			ruleId: body.ruleId,
 			workspaceId,
 		});
