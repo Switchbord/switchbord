@@ -59,11 +59,12 @@ const GettingStartedPage = async () => {
 
 	const runtimeStatus = await getRuntimeStatus(workspace.id);
 
-	const publicBase =
-		process.env.NEXT_PUBLIC_WEB_URL ?? process.env.NEXT_PUBLIC_APP_URL ?? "";
-	const webhookUrl = publicBase
-		? `${publicBase.replace(/\/$/, "")}/api/webhooks/meta`
-		: "/api/webhooks/meta";
+	// Webhook URL — always use the API subdomain, never the marketing/web URL.
+	// Include the workspace ID for multi-tenant routing (?w=WORKSPACE_ID).
+	const apiBase = (
+		process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3002"
+	).replace(/\/$/, "");
+	const webhookUrl = `${apiBase}/webhooks/meta?w=${workspace.id}`;
 	const demoMode = process.env.SWITCHBORD_DEMO_MODE === "1";
 
 	return (
