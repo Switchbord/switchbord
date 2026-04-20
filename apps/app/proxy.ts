@@ -126,6 +126,8 @@ function applyLocaleToResponse(
 		});
 	}
 	response.headers.set("x-locale", resolvedLocale);
+	// next-intl reads this header via getRequestLocale() in getRequestConfig
+	response.headers.set("x-next-intl-locale", resolvedLocale);
 	return response;
 }
 

@@ -7,9 +7,6 @@ import {
 	SidebarContent,
 	SidebarGroup,
 	SidebarGroupContent,
-	SidebarInset,
-	SidebarProvider,
-	useSidebar,
 } from "@repo/design-system/components/ui/sidebar";
 import { formatRelativeTime } from "@repo/design-system/lib/format-time";
 import { cn } from "@repo/design-system/lib/utils";
@@ -79,6 +76,8 @@ interface InnerSidebarProps {
 	searchInputRef?: React.RefObject<HTMLInputElement | null>;
 	onSearchSelectConversation?: (id: string) => void;
 	conversationLabelsMap?: Record<string, ConversationLabel[]>;
+	open: boolean;
+	toggleSidebar: () => void;
 }
 
 const InnerSidebar = ({
@@ -92,8 +91,9 @@ const InnerSidebar = ({
 	searchInputRef,
 	onSearchSelectConversation,
 	conversationLabelsMap,
+	open,
+	toggleSidebar,
 }: InnerSidebarProps) => {
-	const { open, toggleSidebar } = useSidebar();
 	const [query, _setQuery] = useState("");
 
 	const sectionConversations = filterConversations(
@@ -114,7 +114,7 @@ const InnerSidebar = ({
 			data-slot="inbox-sidebar"
 			className={cn(
 				"flex h-full shrink-0 flex-row overflow-hidden border-r border-sidebar-border bg-sidebar transition-[width] duration-200 ease-linear",
-				open ? "w-[--sidebar-width]" : "w-12",
+				open ? "w-[340px]" : "w-12",
 			)}
 		>
 			{/* Left narrow icon-nav */}
@@ -315,13 +315,11 @@ export const InboxSidebar = ({
 	children,
 }: InboxSidebarProps) => {
 	const [activeSection, setActiveSection] = useState("all");
+	const [open, setOpen] = useState(true);
+	const toggleSidebar = () => setOpen((v) => !v);
 
 	return (
-		<SidebarProvider
-			style={{ "--sidebar-width": "340px" } as React.CSSProperties}
-			defaultOpen
-			className="flex flex-1 min-h-0 w-full"
-		>
+		<div className="flex flex-1 min-h-0 w-full overflow-hidden">
 			<InnerSidebar
 				conversations={conversations}
 				selectedId={selectedId}
@@ -333,10 +331,12 @@ export const InboxSidebar = ({
 				searchInputRef={searchInputRef}
 				onSearchSelectConversation={onSearchSelectConversation}
 				conversationLabelsMap={conversationLabelsMap}
+				open={open}
+				toggleSidebar={toggleSidebar}
 			/>
-			<SidebarInset className="flex flex-1 flex-col min-w-0 overflow-hidden bg-background">
+			<div className="flex flex-1 flex-col min-w-0 overflow-hidden bg-background">
 				{children}
-			</SidebarInset>
-		</SidebarProvider>
+			</div>
+		</div>
 	);
 };
