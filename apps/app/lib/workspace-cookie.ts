@@ -1,8 +1,9 @@
 import { cookies } from "next/headers";
 import type { NextResponse } from "next/server";
 
-export const CURRENT_WORKSPACE_COOKIE = "swb_workspace_id";
-const LEGACY_CURRENT_WORKSPACE_COOKIE = "current_workspace_id";
+export const CURRENT_WORKSPACE_COOKIE = "sw_workspace_id";
+const LEGACY_CURRENT_WORKSPACE_COOKIE = "swb_workspace_id";
+const LEGACY_CURRENT_WORKSPACE_COOKIE_2 = "current_workspace_id";
 
 export const currentWorkspaceCookieOptions = {
 	httpOnly: true,
@@ -23,7 +24,8 @@ export const readCurrentWorkspaceIdCookie = async (): Promise<
 	const cookieStore = await cookies();
 	const value =
 		cookieStore.get(CURRENT_WORKSPACE_COOKIE)?.value ??
-		cookieStore.get(LEGACY_CURRENT_WORKSPACE_COOKIE)?.value;
+		cookieStore.get(LEGACY_CURRENT_WORKSPACE_COOKIE)?.value ??
+		cookieStore.get(LEGACY_CURRENT_WORKSPACE_COOKIE_2)?.value;
 	if (!value) {
 		return null;
 	}
@@ -40,9 +42,11 @@ export const setCurrentWorkspaceCookie = (
 		currentWorkspaceCookieOptions,
 	);
 	response.cookies.delete(LEGACY_CURRENT_WORKSPACE_COOKIE);
+	response.cookies.delete(LEGACY_CURRENT_WORKSPACE_COOKIE_2);
 };
 
 export const clearCurrentWorkspaceCookie = (response: NextResponse) => {
 	response.cookies.delete(CURRENT_WORKSPACE_COOKIE);
 	response.cookies.delete(LEGACY_CURRENT_WORKSPACE_COOKIE);
+	response.cookies.delete(LEGACY_CURRENT_WORKSPACE_COOKIE_2);
 };

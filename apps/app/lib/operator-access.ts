@@ -3,8 +3,9 @@ import { readCurrentWorkspaceIdCookie } from "@/lib/workspace-cookie";
 
 const WORKSPACE_ID_PATTERN =
 	/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-const CURRENT_WORKSPACE_COOKIE = "swb_workspace_id";
-const LEGACY_CURRENT_WORKSPACE_COOKIE = "current_workspace_id";
+const CURRENT_WORKSPACE_COOKIE = "sw_workspace_id";
+const LEGACY_CURRENT_WORKSPACE_COOKIE = "swb_workspace_id";
+const LEGACY_CURRENT_WORKSPACE_COOKIE_2 = "current_workspace_id";
 
 const resolveWorkspaceIdFromRequestCookie = (
 	request: Request,
@@ -28,7 +29,8 @@ const resolveWorkspaceIdFromRequestCookie = (
 		const name = entry.slice(0, separator).trim();
 		if (
 			name !== CURRENT_WORKSPACE_COOKIE &&
-			name !== LEGACY_CURRENT_WORKSPACE_COOKIE
+			name !== LEGACY_CURRENT_WORKSPACE_COOKIE &&
+			name !== LEGACY_CURRENT_WORKSPACE_COOKIE_2
 		) {
 			continue;
 		}

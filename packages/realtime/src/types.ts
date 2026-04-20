@@ -1,0 +1,74 @@
+/**
+ * BORD-203: Broadcast event types for Supabase Broadcast channels.
+ *
+ * ── Migration Guide ───────────────────────────────────────────────────
+ *
+ * This package provides the realtime layer that replaces postgres_changes
+ * subscriptions with Supabase Broadcast (channel-based pub/sub).
+ *
+ * WHY MIGRATE?
+ * - postgres_changes relies on database triggers and WAL logical replication,
+ *   which adds load to the DB and does not scale well for multi-team workspaces.
+ * - Supabase Broadcast uses ephemeral in-memory channels — zero DB overhead,
+ *   sub-100ms latency, and supports private channel auth via RLS claims.
+ * - PLATFORM_ARCHITECTURE.md mandates Broadcast over postgres_changes.
+ *
+ * TRANSITION PATH:
+ * 1. **Dual-mode** (current): Both Broadcast and postgres_changes run in
+ *    parallel. The feature flag `USE_BROADCAST_REALTIME` controls which is
+ *    primary; the other serves as fallback.
+ * 2. **Broadcast-only** (next): Once verified in production, remove the
+ *    postgres_changes subscription path entirely and delete the fallback code.
+ *
+ * EVENT LIFECYCLE:
+ * - Server-side mutation → publishXxxEvent() → Supabase Broadcast channel
+ * - Client-side subscription → subscribeToWorkspace() → callback invoked
+ *
+ * CHANNEL NAMING:
+ * - Messages channel:    `workspace:{workspaceId}:messages`
+ * - Conversations channel: `workspace:{workspaceId}:conversations`
+ * - Typing channel:      `workspace:{workspaceId}:typing`
+ *
+ * All channels use `{ broadcast: { self: true } }` so the publisher's own
+ * tab also receives the event, maintaining consistency with the previous
+ * postgres_changes behaviour where every connected client was notified.
+ * ──────────────────────────────────────────────────────────────────────
+ */
+
+// ---------------------------------------------------------------------------
+// Event type constants
+// ---------------------------------------------------------------------------
+
+/** A new message was created (inbound or outbound). */
+export const MESSAGE_NEW = "message.new" as const;
+/** An existing message was updated (e.g. status change). */
+export const MESSAGE_UPDATED = "message.updated" as const;
+/** A conversation was updated (status, assignee, labels, etc.). */
+export const CONVERSATION_UPDATED = "conversation.updated" as const;
+/** A new conversation was created. */
+export const CONVERSATION_CREATED = "conversation.created" as const;
+/** A user started typing in a conversation. */
+export const TYPING_START = "typing.start" as const;
+/** A user stopped typing in a conversation. */
+export const TYPING_STOP = "typing.stop" as const;
+
+/**
+ * Union of all broadcast event types used by @repo/realtime.
+ */
+export type RealtimeEventType =
+	| typeof MESSAGE_NEW
+	| typeof MESSAGE_UPDATED
+	| typeof CONVERSATION_UPDATED
+	| typeof CONVERSATION_CREATED
+	| typeof TYPING_START
+	| typeof TYPING_STOP;
+
+// ---------------------------------------------------------------------------
+// Event payload shapes
+// ---------------------------------------------------------------------------
+
+export interface RealtimeEvent {
+	readonly type: RealtimeEventType;
+	readonly payload: Record<string, unknown>;
+	readonly timestamp: string;
+}

@@ -94,10 +94,15 @@ import {
 	replayWebhookDeliveryInSupabase,
 	replayWebhookEventInSupabase,
 	resolveCallerWorkspaceFromSupabase,
+	listUserWorkspaces,
 	resolveOperatorAccessInSupabase,
 	resolveWorkspaceSecretInSupabase,
 	revokeApiKeyInSupabase,
 	revokeWorkspaceInviteInSupabase,
+	resendWorkspaceInviteInSupabase,
+	getWorkspaceInviteByToken,
+	acceptWorkspaceInviteByToken,
+	type InviteWithWorkspace,
 	syncContactInSupabase,
 	syncTemplatesFromMetaInSupabase,
 	type UsageStats,
@@ -693,6 +698,40 @@ export const revokeWorkspaceInvite = async (input: {
 	};
 };
 
+export const resendWorkspaceInvite = async (input: {
+	readonly actorUserId: string;
+	readonly inviteId: string;
+	readonly workspaceId: string;
+}): Promise<SettingsOverview> => {
+	const access = await resendWorkspaceInviteInSupabase(
+		createAdminClient(),
+		input,
+		input.workspaceId,
+	);
+	const overview = await getSettingsOverviewFromSupabase(
+		createAdminClient(),
+		input.workspaceId,
+	);
+	return {
+		...overview,
+		access,
+	};
+};
+
+export const getWorkspaceInviteByTokenRaw = async (
+	token: string,
+): Promise<import("./adapters/members").InviteWithWorkspace | null> => {
+	return getWorkspaceInviteByToken(createAdminClient(), token);
+};
+
+export const acceptWorkspaceInviteByTokenRaw = async (input: {
+	readonly token: string;
+	readonly userId: string;
+	readonly email: string;
+}): Promise<WorkspaceMemberRole | null> => {
+	return acceptWorkspaceInviteByToken(createAdminClient(), input);
+};
+
 export const removeWorkspaceMember = async (input: {
 	readonly actorUserId: string;
 	readonly targetUserId: string;
@@ -734,8 +773,18 @@ export const updateWorkspaceMemberRole = async (input: {
 	};
 };
 
-export const resolveCallerWorkspace = async (userId: string) =>
-	resolveCallerWorkspaceFromSupabase(createAdminClient(), userId);
+export const resolveCallerWorkspace = async (
+	userId: string,
+	targetWorkspaceId?: string,
+) =>
+	resolveCallerWorkspaceFromSupabase(
+		createAdminClient(),
+		userId,
+		targetWorkspaceId,
+	);
+
+export const listUserWorkspacesForUser = async (userId: string) =>
+	listUserWorkspaces(createAdminClient(), userId);
 
 export const updateWorkspaceProfile = async (input: {
 	readonly name: string;

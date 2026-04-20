@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { MembersPanel } from "@/components/members-panel";
+import { WorkspaceMembersPanel } from "@/components/workspace-members-panel";
 import { requireAccessManagementAccess } from "@/lib/settings-auth";
 
 export default async function SettingsAccessPage() {
@@ -15,5 +15,5 @@ export default async function SettingsAccessPage() {
 		throw error;
 	}
 
-	return <MembersPanel />;
+	return <WorkspaceMembersPanel />;
 }

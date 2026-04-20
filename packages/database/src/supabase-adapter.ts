@@ -13,6 +13,8 @@ export {
 	readSettingsMetadata,
 	mergeWorkspaceMetadata,
 	resolveCallerWorkspaceFromSupabase,
+	listUserWorkspaces,
+	type UserWorkspaceEntry,
 	getUserWorkspacesFromSupabase,
 	createWorkspaceInSupabase,
 	resolveOperatorAccessInSupabase,
@@ -58,6 +60,10 @@ export {
 	removeWorkspaceMemberFromSupabase,
 	updateWorkspaceMemberRoleInSupabase,
 	acceptMatchingInviteInSupabase,
+	getWorkspaceInviteByToken,
+	acceptWorkspaceInviteByToken,
+	resendWorkspaceInviteInSupabase,
+	type InviteWithWorkspace,
 } from "./adapters/members";
 
 // ─── Contacts ───

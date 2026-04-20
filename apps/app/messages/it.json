@@ -35,6 +35,7 @@
 	"sidebar.admin": "Amministratore",
 	"sidebar.billingRole": "Fatturazione",
 	"sidebar.user": "Utente",
+	"sidebar.member": "Membro",
 	"page.inbox.title": "Posta in arrivo",
 	"page.inbox.description": "Console operatore per conversazioni, azioni rapide, invii di modelli, note e contesto cliente.",
 	"page.contacts.title": "Contatti",

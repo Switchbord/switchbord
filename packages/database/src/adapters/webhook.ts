@@ -75,6 +75,14 @@ import { applyProviderStatusUpdate, ensureChannelForSignal, findOrCreateConversa
 import { recordConsentEventInSupabase } from "./consent";
 import { classifyAndTagMessage } from "../classifier";
 
+// BORD-203: Broadcast publish helpers for realtime events
+import { broadcastEvent } from "../broadcast";
+import {
+	MESSAGE_RECEIVED,
+	MESSAGE_STATUS_UPDATED,
+	CONVERSATION_UPDATED,
+} from "../broadcast-events";
+
 // ─── WEBHOOK domain ───
 
 export const buildAccountAlertDedupeKey = (
@@ -616,6 +624,24 @@ export const processStoredWebhookEventInSupabase = async (
 		entityId: webhookEventId,
 		summary: `Processed webhook ${webhookEventId}: ${processedMessages} new messages, ${duplicateMessages} duplicates, ${processedStatuses} status updates, ${unmatchedStatuses} unmatched statuses, ${processedAccountAlerts} account alerts.`,
 	});
+
+	// BORD-203: Fire broadcast events so subscribed clients refresh in real-time.
+	// These are fire-and-forget — they must not block the response.
+	if (processedMessages > 0) {
+		void broadcastEvent(context.workspaceId, MESSAGE_RECEIVED, {
+			webhookEventId,
+			processedMessages,
+		});
+		void broadcastEvent(context.workspaceId, CONVERSATION_UPDATED, {
+			webhookEventId,
+		});
+	}
+	if (processedStatuses > 0) {
+		void broadcastEvent(context.workspaceId, MESSAGE_STATUS_UPDATED, {
+			webhookEventId,
+			processedStatuses,
+		});
+	}
 
 	return {
 		webhookEventId,

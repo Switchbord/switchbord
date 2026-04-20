@@ -425,7 +425,30 @@ export const mergeWorkspaceMetadata = (
 export async function resolveCallerWorkspaceFromSupabase(
 	admin: SupabaseClient<Database>,
 	userId: string,
+	targetWorkspaceId?: string,
 ): Promise<{ id: string; slug: string; name: string }> {
+	// If a specific workspace is requested, verify membership and return it
+	if (targetWorkspaceId) {
+		const { data, error } = await admin
+			.from("workspace_members")
+			.select("workspace_id, workspaces!inner(id, slug, name)")
+			.eq("user_id", userId)
+			.eq("workspace_id", targetWorkspaceId)
+			.maybeSingle();
+
+		if (error)
+			throw new Error(`Workspace resolution failed: ${error.message}`);
+		if (!data) throw new Error("no_workspace_access");
+
+		const ws = data.workspaces as unknown as {
+			id: string;
+			slug: string;
+			name: string;
+		};
+		return { id: ws.id, slug: ws.slug, name: ws.name };
+	}
+
+	// Fallback: return the first workspace (backward compatible)
 	const { data, error } = await admin
 		.from("workspace_members")
 		.select("workspace_id, workspaces!inner(id, slug, name)")
@@ -442,6 +465,53 @@ export async function resolveCallerWorkspaceFromSupabase(
 		name: string;
 	};
 	return { id: ws.id, slug: ws.slug, name: ws.name };
+}
+
+// ─── BORD-276: Lightweight workspace list for switcher ───
+
+export type UserWorkspaceEntry = {
+	readonly workspaceId: string;
+	readonly name: string;
+	readonly slug: string;
+	readonly role: WorkspaceMemberRole;
+	readonly logoUrl: string | null;
+};
+
+export async function listUserWorkspaces(
+	admin: SupabaseClient<Database>,
+	userId: string,
+): Promise<readonly UserWorkspaceEntry[]> {
+	const { data, error } = await admin
+		.from("workspace_members")
+		.select("role, workspace_id, workspaces!inner(id, slug, name, metadata)")
+		.eq("user_id", userId)
+		.order("created_at", { ascending: true });
+
+	if (error) throw new Error(`List user workspaces failed: ${error.message}`);
+	if (!data) return [];
+
+	return data.map((row) => {
+		const ws = row.workspaces as unknown as {
+			id: string;
+			slug: string;
+			name: string;
+			metadata: Json | null;
+		};
+		// Extract logoUrl from metadata if present
+		const metadataRecord = extractPayloadRecord(ws.metadata) ?? {};
+		const logoUrl =
+			typeof metadataRecord.logoUrl === "string"
+				? metadataRecord.logoUrl
+				: null;
+
+		return {
+			workspaceId: ws.id,
+			name: ws.name,
+			slug: ws.slug,
+			role: row.role as WorkspaceMemberRole,
+			logoUrl,
+		};
+	});
 }
 
 
