@@ -19,32 +19,42 @@ const defaultSupabaseUrl = "http://127.0.0.1:54321";
 const defaultSupabasePublishableKey = "local-development-publishable-key";
 
 export const keys = (): DatabaseKeys => ({
-	WHATSAPP_META_ACCESS_TOKEN: process.env.WHATSAPP_META_ACCESS_TOKEN,
-	WHATSAPP_META_API_VERSION: process.env.WHATSAPP_META_API_VERSION,
-	WHATSAPP_PROVIDER_API_VERSION: process.env.WHATSAPP_PROVIDER_API_VERSION,
-	DEFAULT_CHANNEL_WABA_ID:
-		process.env.DEFAULT_CHANNEL_WABA_ID ?? "waba-default",
-	DEFAULT_CHANNEL_PHONE_NUMBER_ID: process.env.DEFAULT_CHANNEL_PHONE_NUMBER_ID,
-	DEFAULT_CHANNEL_PHONE_E164: process.env.DEFAULT_CHANNEL_PHONE_E164,
-	DEFAULT_CHANNEL_DISPLAY_NAME:
-		process.env.DEFAULT_CHANNEL_DISPLAY_NAME ?? "Default WhatsApp Number",
-	SUPABASE_SECRET_KEY: process.env.SUPABASE_SECRET_KEY,
-	SUPABASE_SERVICE_ROLE_KEY: process.env.SUPABASE_SERVICE_ROLE_KEY,
-	SUPABASE_DB_URL: process.env.SUPABASE_DB_URL,
+	WHATSAPP_META_ACCESS_TOKEN: process.env.WHATSAPP_META_ACCESS_TOKEN?.trim(),
+	WHATSAPP_META_API_VERSION: process.env.WHATSAPP_META_API_VERSION?.trim(),
+	WHATSAPP_PROVIDER_API_VERSION:
+		process.env.WHATSAPP_PROVIDER_API_VERSION?.trim(),
+	DEFAULT_CHANNEL_WABA_ID: (
+		process.env.DEFAULT_CHANNEL_WABA_ID ?? "waba-default"
+	).trim(),
+	DEFAULT_CHANNEL_PHONE_NUMBER_ID:
+		process.env.DEFAULT_CHANNEL_PHONE_NUMBER_ID?.trim(),
+	DEFAULT_CHANNEL_PHONE_E164: process.env.DEFAULT_CHANNEL_PHONE_E164?.trim(),
+	DEFAULT_CHANNEL_DISPLAY_NAME: (
+		process.env.DEFAULT_CHANNEL_DISPLAY_NAME ?? "Default WhatsApp Number"
+	).trim(),
+	SUPABASE_SECRET_KEY: process.env.SUPABASE_SECRET_KEY?.trim(),
+	SUPABASE_SERVICE_ROLE_KEY: process.env.SUPABASE_SERVICE_ROLE_KEY?.trim(),
+	SUPABASE_DB_URL: process.env.SUPABASE_DB_URL?.trim(),
 	SELF_HOSTED: process.env.SELF_HOSTED,
-	NEXT_PUBLIC_SUPABASE_URL:
-		process.env.NEXT_PUBLIC_SUPABASE_URL ?? defaultSupabaseUrl,
+	NEXT_PUBLIC_SUPABASE_URL: (
+		process.env.NEXT_PUBLIC_SUPABASE_URL ?? defaultSupabaseUrl
+	).trim(),
 	NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY:
-		process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY,
-	NEXT_PUBLIC_SUPABASE_ANON_KEY: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
+		process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY?.trim(),
+	NEXT_PUBLIC_SUPABASE_ANON_KEY:
+		process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim(),
 });
 
 export const resolveSupabasePublicKey = (env = keys()): string =>
-	env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ??
-	env.NEXT_PUBLIC_SUPABASE_ANON_KEY ??
-	defaultSupabasePublishableKey;
+	(
+		env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ??
+		env.NEXT_PUBLIC_SUPABASE_ANON_KEY ??
+		defaultSupabasePublishableKey
+	).trim();
 
 export const resolveSupabaseServerKey = (env = keys()): string =>
-	env.SUPABASE_SECRET_KEY ??
-	env.SUPABASE_SERVICE_ROLE_KEY ??
-	"local-development-secret-key";
+	(
+		env.SUPABASE_SECRET_KEY ??
+		env.SUPABASE_SERVICE_ROLE_KEY ??
+		"local-development-secret-key"
+	).trim();

@@ -9,13 +9,17 @@ export const env = createEnv({
 	server: {},
 	client: {},
 	runtimeEnv: {
-		NEXT_PUBLIC_APP_URL:
-			process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000",
-		NEXT_PUBLIC_WEB_URL:
-			process.env.NEXT_PUBLIC_WEB_URL ?? "http://localhost:3001",
-		NEXT_PUBLIC_API_URL:
-			process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3002",
-		NEXT_PUBLIC_DOCS_URL:
-			process.env.NEXT_PUBLIC_DOCS_URL ?? "http://localhost:3004",
+		NEXT_PUBLIC_APP_URL: (
+			process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000"
+		).trim(),
+		NEXT_PUBLIC_WEB_URL: (
+			process.env.NEXT_PUBLIC_WEB_URL ?? "http://localhost:3001"
+		).trim(),
+		NEXT_PUBLIC_API_URL: (
+			process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3002"
+		).trim(),
+		NEXT_PUBLIC_DOCS_URL: (
+			process.env.NEXT_PUBLIC_DOCS_URL ?? "http://localhost:3004"
+		).trim(),
 	},
 });

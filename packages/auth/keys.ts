@@ -16,8 +16,8 @@ export const keys = () =>
 			NEXT_PUBLIC_SUPABASE_ANON_KEY: z.string().min(1).optional(),
 		},
 		runtimeEnv: {
-			SUPABASE_SECRET_KEY: process.env.SUPABASE_SECRET_KEY,
-			SUPABASE_SERVICE_ROLE_KEY: process.env.SUPABASE_SERVICE_ROLE_KEY,
+			SUPABASE_SECRET_KEY: process.env.SUPABASE_SECRET_KEY?.trim(),
+			SUPABASE_SERVICE_ROLE_KEY: process.env.SUPABASE_SERVICE_ROLE_KEY?.trim(),
 			NEXT_PUBLIC_SUPABASE_URL: (
 				process.env.NEXT_PUBLIC_SUPABASE_URL ?? defaultSupabaseUrl
 			).trim(),

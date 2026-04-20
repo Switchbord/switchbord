@@ -18,14 +18,16 @@ export const env = createEnv({
 		NEXT_PUBLIC_DOCS_URL: z.string().url().optional(),
 	},
 	runtimeEnv: {
-		NEXT_PUBLIC_API_URL:
-			process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3002",
-		NEXT_PUBLIC_DOCS_URL:
-			process.env.NEXT_PUBLIC_DOCS_URL ?? "http://localhost:3004",
-		WEBHOOK_SIGNATURE_SECRET: process.env.WEBHOOK_SIGNATURE_SECRET,
-		META_WEBHOOK_VERIFY_TOKEN: process.env.META_WEBHOOK_VERIFY_TOKEN,
-		WHATSAPP_META_ACCESS_TOKEN: process.env.WHATSAPP_META_ACCESS_TOKEN,
-		INTERNAL_API_KEY: process.env.INTERNAL_API_KEY,
+		NEXT_PUBLIC_API_URL: (
+			process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3002"
+		).trim(),
+		NEXT_PUBLIC_DOCS_URL: (
+			process.env.NEXT_PUBLIC_DOCS_URL ?? "http://localhost:3004"
+		).trim(),
+		WEBHOOK_SIGNATURE_SECRET: process.env.WEBHOOK_SIGNATURE_SECRET?.trim(),
+		META_WEBHOOK_VERIFY_TOKEN: process.env.META_WEBHOOK_VERIFY_TOKEN?.trim(),
+		WHATSAPP_META_ACCESS_TOKEN: process.env.WHATSAPP_META_ACCESS_TOKEN?.trim(),
+		INTERNAL_API_KEY: process.env.INTERNAL_API_KEY?.trim(),
 		SELF_HOSTED: process.env.SELF_HOSTED,
 	},
 });
