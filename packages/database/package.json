@@ -11,13 +11,13 @@
 		"./types": "./types.ts"
 	},
 	"scripts": {
+		"build": "tsc --noEmit --emitDeclarationOnly false",
 		"clean": "git clean -xdf .cache .turbo dist node_modules",
-		"generate:types": "supabase gen types typescript --local --schema public --workdir ../.. > types.generated.ts",
-		"typecheck": "tsc --noEmit"
+		"generate:types": "supabase gen types typescript --local --schema public --workdir ../.. > src/types.generated.ts",
+		"typecheck": "tsc --noEmit --emitDeclarationOnly false"
 	},
 	"dependencies": {
-		"@repo/ai": "workspace:*",
-		"@repo/domain": "workspace:*",
+	"@repo/domain": "workspace:*",
 		"@repo/whatsapp": "workspace:*",
 		"@supabase/supabase-js": "^2.103.0",
 		"@t3-oss/env-nextjs": "^0.13.11",

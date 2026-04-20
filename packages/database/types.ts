@@ -9,10 +9,10 @@ export type {
 	Tables,
 	TablesInsert,
 	TablesUpdate,
-} from "./types.generated";
-export { Constants } from "./types.generated";
+} from "./src/types.generated";
+export { Constants } from "./src/types.generated";
 
-import type { Database, Json } from "./types.generated";
+import type { Database, Json } from "./src/types.generated";
 
 export type MemberRole = Database["public"]["Enums"]["member_role"];
 export type OptInStatus = Database["public"]["Enums"]["opt_in_status"];
