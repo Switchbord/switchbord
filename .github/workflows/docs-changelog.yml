@@ -10,6 +10,10 @@ permissions:
   contents: write
   pull-requests: write
 
+concurrency:
+  group: docs-changelog-${{ github.ref }}
+  cancel-in-progress: true
+
 # This workflow is best-effort automation. If org settings block Actions from
 # opening PRs (see GitHub: Settings → Actions → General → Workflow permissions),
 # the create-pull-request step will no-op and the job is still reported green.
@@ -19,7 +23,6 @@ jobs:
   changelog:
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    continue-on-error: true
 
     steps:
       - name: Check out repository

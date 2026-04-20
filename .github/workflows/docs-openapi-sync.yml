@@ -14,6 +14,10 @@ permissions:
   contents: write
   pull-requests: write
 
+concurrency:
+  group: docs-openapi-sync-${{ github.ref }}
+  cancel-in-progress: true
+
 # Best-effort docs-sync workflow. The create-pull-request step may fail when
 # the org restricts GitHub Actions from opening PRs — we mark the step as
 # continue-on-error so the workflow run stays green and does NOT send the
@@ -22,7 +26,6 @@ jobs:
   sync-openapi:
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    continue-on-error: true
 
     steps:
       - name: Check out repository
