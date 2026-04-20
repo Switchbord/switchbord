@@ -11,7 +11,7 @@
  * Also provides checkTokenSpendSpike() for the spike alert job.
  */
 
-import { type SupabaseClient } from "@supabase/supabase-js";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "../types";
 import { createAdminClient } from "./admin-client";
 
@@ -39,6 +39,7 @@ export interface SpikeAlertResult {
 }
 
 // The new pricing table is not yet in the generated Database type.
+// biome-ignore lint/suspicious/noExplicitAny: tables not yet in generated Database type
 type UntypedClient = SupabaseClient<any>;
 
 const asUntyped = (admin: SupabaseClient<Database>): UntypedClient =>
@@ -67,7 +68,9 @@ export const getModelPricing = async (): Promise<
 
 	const result = await untyped
 		.from("llm_model_pricing")
-		.select("model, prompt_cost_per_million, completion_cost_per_million, effective_date")
+		.select(
+			"model, prompt_cost_per_million, completion_cost_per_million, effective_date",
+		)
 		.order("model");
 
 	if (result.error) {
@@ -147,11 +150,9 @@ export const calculateCost = async (
 	return {
 		model,
 		promptCostUsd: Math.round(promptCostUsd * 1_000_000) / 1_000_000,
-		completionCostUsd:
-			Math.round(completionCostUsd * 1_000_000) / 1_000_000,
+		completionCostUsd: Math.round(completionCostUsd * 1_000_000) / 1_000_000,
 		totalCostUsd:
-			Math.round((promptCostUsd + completionCostUsd) * 1_000_000) /
-			1_000_000,
+			Math.round((promptCostUsd + completionCostUsd) * 1_000_000) / 1_000_000,
 	};
 };
 
@@ -182,9 +183,7 @@ export const updateDailyRollupCosts = async (
 	// Fetch all token spend rows for the target date
 	const spendResult = await untyped
 		.from("analytics_daily_token_spend")
-		.select(
-			"id, model, prompt_tokens, completion_tokens",
-		)
+		.select("id, model, prompt_tokens, completion_tokens")
 		.eq("date", dateStr)
 		.limit(50000);
 
@@ -198,10 +197,7 @@ export const updateDailyRollupCosts = async (
 	let rowsUpdated = 0;
 
 	for (const row of spendRows) {
-		const pricing = resolvePricing(
-			row.model as string,
-			pricingMap,
-		);
+		const pricing = resolvePricing(row.model as string, pricingMap);
 		if (!pricing) continue;
 
 		const promptTokens = Number(row.prompt_tokens) ?? 0;
@@ -209,8 +205,7 @@ export const updateDailyRollupCosts = async (
 
 		const estimatedCost =
 			(promptTokens / 1_000_000) * pricing.promptCostPerMillion +
-			(completionTokens / 1_000_000) *
-				pricing.completionCostPerMillion;
+			(completionTokens / 1_000_000) * pricing.completionCostPerMillion;
 
 		const roundedCost = Math.round(estimatedCost * 1_000_000) / 1_000_000;
 

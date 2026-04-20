@@ -110,9 +110,7 @@ export const AgentEvaluationDashboard = ({
 	const loadData = useCallback(async () => {
 		try {
 			const [summaryRes, modelRes, abRes] = await Promise.all([
-				fetch(
-					`/api/agents/${agentId}/evaluation?workspaceId=${workspaceId}`,
-				),
+				fetch(`/api/agents/${agentId}/evaluation?workspaceId=${workspaceId}`),
 				fetch(
 					`/api/agents/evaluation/model-comparison?workspaceId=${workspaceId}`,
 				),
@@ -157,7 +155,7 @@ export const AgentEvaluationDashboard = ({
 	}
 
 	const hasData = summary && summary.total_runs > 0;
-	const activeTests = abTests.filter((t) => t.is_active);
+	const _activeTests = abTests.filter((t) => t.is_active);
 
 	return (
 		<div className="flex flex-col gap-6">
@@ -229,13 +227,10 @@ export const AgentEvaluationDashboard = ({
 					<CardHeader>
 						<div className="flex items-center gap-2">
 							<BarChart3Icon className="size-4 text-muted-foreground" />
-							<CardTitle className="text-base">
-								Model Comparison
-							</CardTitle>
+							<CardTitle className="text-base">Model Comparison</CardTitle>
 						</div>
 						<CardDescription>
-							Performance across models — helps decide which model to
-							use.
+							Performance across models — helps decide which model to use.
 						</CardDescription>
 					</CardHeader>
 					<CardContent>
@@ -243,32 +238,18 @@ export const AgentEvaluationDashboard = ({
 							<TableHeader>
 								<TableRow>
 									<TableHead>Model</TableHead>
-									<TableHead className="text-right">
-										Avg Rating
-									</TableHead>
-									<TableHead className="text-right">
-										Quality
-									</TableHead>
-									<TableHead className="text-right">
-										Avg Latency
-									</TableHead>
-									<TableHead className="text-right">
-										Avg Tokens
-									</TableHead>
-									<TableHead className="text-right">
-										Cost
-									</TableHead>
-									<TableHead className="text-right">
-										Runs
-									</TableHead>
+									<TableHead className="text-right">Avg Rating</TableHead>
+									<TableHead className="text-right">Quality</TableHead>
+									<TableHead className="text-right">Avg Latency</TableHead>
+									<TableHead className="text-right">Avg Tokens</TableHead>
+									<TableHead className="text-right">Cost</TableHead>
+									<TableHead className="text-right">Runs</TableHead>
 								</TableRow>
 							</TableHeader>
 							<TableBody>
 								{modelComparison.map((entry) => (
 									<TableRow key={entry.model}>
-										<TableCell className="font-medium">
-											{entry.model}
-										</TableCell>
+										<TableCell className="font-medium">{entry.model}</TableCell>
 										<TableCell className="text-right tabular-nums">
 											{formatRating(entry.avg_user_rating)}
 										</TableCell>
@@ -280,8 +261,7 @@ export const AgentEvaluationDashboard = ({
 										</TableCell>
 										<TableCell className="text-right tabular-nums">
 											{formatTokens(
-												entry.avg_input_tokens +
-													entry.avg_output_tokens,
+												entry.avg_input_tokens + entry.avg_output_tokens,
 											)}
 										</TableCell>
 										<TableCell className="text-right tabular-nums">
@@ -325,12 +305,8 @@ export const AgentEvaluationDashboard = ({
 									<TableHead>Status</TableHead>
 									<TableHead>Model A</TableHead>
 									<TableHead>Model B</TableHead>
-									<TableHead className="text-right">
-										Traffic Split
-									</TableHead>
-									<TableHead className="text-right">
-										Created
-									</TableHead>
+									<TableHead className="text-right">Traffic Split</TableHead>
+									<TableHead className="text-right">Created</TableHead>
 								</TableRow>
 							</TableHeader>
 							<TableBody>
@@ -338,16 +314,10 @@ export const AgentEvaluationDashboard = ({
 									<TableRow key={test.id}>
 										<TableCell>
 											<Badge
-												variant={
-													test.is_active
-														? "default"
-														: "secondary"
-												}
+												variant={test.is_active ? "default" : "secondary"}
 												className="text-[10px]"
 											>
-												{test.is_active
-													? "Active"
-													: "Inactive"}
+												{test.is_active ? "Active" : "Inactive"}
 											</Badge>
 										</TableCell>
 										<TableCell className="font-medium">
@@ -357,19 +327,11 @@ export const AgentEvaluationDashboard = ({
 											{test.model_b}
 										</TableCell>
 										<TableCell className="text-right tabular-nums">
-											{Math.round(
-												test.traffic_split * 100,
-											)}
-											% /{" "}
-											{Math.round(
-												(1 - test.traffic_split) * 100,
-											)}
-											%
+											{Math.round(test.traffic_split * 100)}% /{" "}
+											{Math.round((1 - test.traffic_split) * 100)}%
 										</TableCell>
 										<TableCell className="text-right text-xs text-muted-foreground">
-											{new Date(
-												test.created_at,
-											).toLocaleDateString()}
+											{new Date(test.created_at).toLocaleDateString()}
 										</TableCell>
 									</TableRow>
 								))}
@@ -383,9 +345,7 @@ export const AgentEvaluationDashboard = ({
 			{hasData && summary.avg_auto_score != null && (
 				<div className="rounded-lg border border-border/70 p-4">
 					<div className="flex items-center justify-between">
-						<span className="text-sm font-medium">
-							Automated Quality Score
-						</span>
+						<span className="text-sm font-medium">Automated Quality Score</span>
 						<span className="text-lg font-semibold tabular-nums">
 							{formatScore(summary.avg_auto_score)}
 						</span>

@@ -9,12 +9,13 @@
  * Fail-open: logs errors but continues processing other workspaces.
  */
 
-import { type SupabaseClient } from "@supabase/supabase-js";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "../types";
 import { createAdminClient } from "./admin-client";
 
 // The new rollup tables are not yet in the generated Database type.
 // We use a loosely-typed client for inserts/upserts into those tables.
+// biome-ignore lint/suspicious/noExplicitAny: tables not yet in generated Database type
 type UntypedClient = SupabaseClient<any>;
 
 const asUntyped = (admin: SupabaseClient<Database>): UntypedClient =>
@@ -25,26 +26,27 @@ const asUntyped = (admin: SupabaseClient<Database>): UntypedClient =>
 /**
  * Format a Date as YYYY-MM-DD in UTC.
  */
-const toDateString = (d: Date): string =>
-	d.toISOString().slice(0, 10);
+const toDateString = (d: Date): string => d.toISOString().slice(0, 10);
 
 /**
  * Approximate per-1K-token pricing for common models.
  * Mirrors the pricing table in ai-insights.ts.
  * Will be replaced by llm_model_pricing table lookup when available.
  */
-const MODEL_PRICING: Record<string, { inputPer1k: number; outputPer1k: number }> =
-	{
-		"gpt-4o": { inputPer1k: 0.0025, outputPer1k: 0.01 },
-		"gpt-4o-mini": { inputPer1k: 0.00015, outputPer1k: 0.0006 },
-		"gpt-4-turbo": { inputPer1k: 0.01, outputPer1k: 0.03 },
-		"gpt-3.5-turbo": { inputPer1k: 0.0005, outputPer1k: 0.0015 },
-		"claude-3-5-sonnet": { inputPer1k: 0.003, outputPer1k: 0.015 },
-		"claude-3-haiku": { inputPer1k: 0.00025, outputPer1k: 0.00125 },
-		"claude-3-opus": { inputPer1k: 0.015, outputPer1k: 0.075 },
-		"gemini-1.5-pro": { inputPer1k: 0.00125, outputPer1k: 0.005 },
-		"gemini-1.5-flash": { inputPer1k: 0.000075, outputPer1k: 0.0003 },
-	};
+const MODEL_PRICING: Record<
+	string,
+	{ inputPer1k: number; outputPer1k: number }
+> = {
+	"gpt-4o": { inputPer1k: 0.0025, outputPer1k: 0.01 },
+	"gpt-4o-mini": { inputPer1k: 0.00015, outputPer1k: 0.0006 },
+	"gpt-4-turbo": { inputPer1k: 0.01, outputPer1k: 0.03 },
+	"gpt-3.5-turbo": { inputPer1k: 0.0005, outputPer1k: 0.0015 },
+	"claude-3-5-sonnet": { inputPer1k: 0.003, outputPer1k: 0.015 },
+	"claude-3-haiku": { inputPer1k: 0.00025, outputPer1k: 0.00125 },
+	"claude-3-opus": { inputPer1k: 0.015, outputPer1k: 0.075 },
+	"gemini-1.5-pro": { inputPer1k: 0.00125, outputPer1k: 0.005 },
+	"gemini-1.5-flash": { inputPer1k: 0.000075, outputPer1k: 0.0003 },
+};
 
 const getModelPricing = (model: string) => {
 	if (MODEL_PRICING[model]) return MODEL_PRICING[model];
@@ -161,9 +163,7 @@ const rollupTokenSpend = async (
 		.limit(50000);
 
 	if (result.error) {
-		throw new Error(
-			`rollupTokenSpend query failed: ${result.error.message}`,
-		);
+		throw new Error(`rollupTokenSpend query failed: ${result.error.message}`);
 	}
 
 	// Aggregate by model
@@ -238,9 +238,7 @@ const rollupAgentUsage = async (
 		.limit(50000);
 
 	if (result.error) {
-		throw new Error(
-			`rollupAgentUsage query failed: ${result.error.message}`,
-		);
+		throw new Error(`rollupAgentUsage query failed: ${result.error.message}`);
 	}
 
 	// Aggregate by agent_id (only rows where agent_id is non-null)

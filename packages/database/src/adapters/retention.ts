@@ -12,13 +12,14 @@
  * Returns aggregate stats across all workspaces.
  */
 
-import { type SupabaseClient } from "@supabase/supabase-js";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "../../types";
 import { createAdminClient } from "../admin-client";
 
 // The new columns (retention_days, data_retention_enabled) are not yet in
 // the generated Database type. We use a loosely-typed client for queries
 // referencing those columns.
+// biome-ignore lint/suspicious/noExplicitAny: tables not yet in generated Database type
 type UntypedClient = SupabaseClient<any>;
 
 const asUntyped = (admin: SupabaseClient<Database>): UntypedClient =>
@@ -117,85 +118,86 @@ const sweepWorkspace = async (
  *
  * @returns Aggregate stats: workspaces processed and total rows deleted per table.
  */
-export const executeRetentionSweep = async (): Promise<RetentionSweepResult> => {
-	console.info("[retention] Starting retention sweep");
+export const executeRetentionSweep =
+	async (): Promise<RetentionSweepResult> => {
+		console.info("[retention] Starting retention sweep");
 
-	const admin = createAdminClient();
-	const untyped = asUntyped(admin);
+		const admin = createAdminClient();
+		const untyped = asUntyped(admin);
 
-	// Find all workspaces with data retention enabled
-	// Uses untyped client because data_retention_enabled and retention_days
-	// columns are not yet in the generated Database type.
-	const { data: workspaces, error: fetchError } = await untyped
-		.from("workspaces")
-		.select("id, retention_days, data_retention_enabled")
-		.eq("data_retention_enabled", true);
+		// Find all workspaces with data retention enabled
+		// Uses untyped client because data_retention_enabled and retention_days
+		// columns are not yet in the generated Database type.
+		const { data: workspaces, error: fetchError } = await untyped
+			.from("workspaces")
+			.select("id, retention_days, data_retention_enabled")
+			.eq("data_retention_enabled", true);
 
-	if (fetchError) {
-		throw new Error(
-			`[retention] Failed to fetch workspaces: ${fetchError.message}`,
+		if (fetchError) {
+			throw new Error(
+				`[retention] Failed to fetch workspaces: ${fetchError.message}`,
+			);
+		}
+
+		if (!workspaces || workspaces.length === 0) {
+			console.info("[retention] No workspaces with data retention enabled");
+			return {
+				workspacesProcessed: 0,
+				totalRowsDeleted: {
+					messaging_events: 0,
+					conversations: 0,
+					audit_logs: 0,
+				},
+			};
+		}
+
+		console.info(
+			`[retention] Found ${workspaces.length} workspace(s) with data retention enabled`,
 		);
-	}
 
-	if (!workspaces || workspaces.length === 0) {
-		console.info("[retention] No workspaces with data retention enabled");
-		return {
-			workspacesProcessed: 0,
-			totalRowsDeleted: {
-				messaging_events: 0,
-				conversations: 0,
-				audit_logs: 0,
-			},
+		const totals = {
+			messaging_events: 0,
+			conversations: 0,
+			audit_logs: 0,
 		};
-	}
+		let workspacesProcessed = 0;
 
-	console.info(
-		`[retention] Found ${workspaces.length} workspace(s) with data retention enabled`,
-	);
+		for (const workspace of workspaces as Array<{
+			id: string;
+			retention_days: number | null;
+			data_retention_enabled: boolean;
+		}>) {
+			// Skip if retention_days is null (null means keep forever)
+			if (workspace.retention_days == null) {
+				console.info(
+					`[retention] Workspace ${workspace.id} has retention_enabled but retention_days is null — skipping (keep forever)`,
+				);
+				continue;
+			}
 
-	const totals = {
-		messaging_events: 0,
-		conversations: 0,
-		audit_logs: 0,
-	};
-	let workspacesProcessed = 0;
+			// Ensure minimum retention of 30 days for safety
+			const retentionDays = Math.max(workspace.retention_days, 30);
 
-	for (const workspace of workspaces as Array<{
-		id: string;
-		retention_days: number | null;
-		data_retention_enabled: boolean;
-	}>) {
-		// Skip if retention_days is null (null means keep forever)
-		if (workspace.retention_days == null) {
-			console.info(
-				`[retention] Workspace ${workspace.id} has retention_enabled but retention_days is null — skipping (keep forever)`,
-			);
-			continue;
+			try {
+				const result = await sweepWorkspace(admin, workspace.id, retentionDays);
+				totals.messaging_events += result.messaging_events;
+				totals.conversations += result.conversations;
+				totals.audit_logs += result.audit_logs;
+				workspacesProcessed += 1;
+			} catch (err) {
+				// Fail-open: log but continue with other workspaces
+				console.warn(
+					`[retention] Failed to sweep workspace ${workspace.id}: ${err instanceof Error ? err.message : String(err)}`,
+				);
+			}
 		}
 
-		// Ensure minimum retention of 30 days for safety
-		const retentionDays = Math.max(workspace.retention_days, 30);
+		console.info(
+			`[retention] Completed retention sweep: ${workspacesProcessed}/${workspaces.length} workspace(s) processed, deleted: messaging_events=${totals.messaging_events}, conversations=${totals.conversations}, audit_logs=${totals.audit_logs}`,
+		);
 
-		try {
-			const result = await sweepWorkspace(admin, workspace.id, retentionDays);
-			totals.messaging_events += result.messaging_events;
-			totals.conversations += result.conversations;
-			totals.audit_logs += result.audit_logs;
-			workspacesProcessed += 1;
-		} catch (err) {
-			// Fail-open: log but continue with other workspaces
-			console.warn(
-				`[retention] Failed to sweep workspace ${workspace.id}: ${err instanceof Error ? err.message : String(err)}`,
-			);
-		}
-	}
-
-	console.info(
-		`[retention] Completed retention sweep: ${workspacesProcessed}/${workspaces.length} workspace(s) processed, deleted: messaging_events=${totals.messaging_events}, conversations=${totals.conversations}, audit_logs=${totals.audit_logs}`,
-	);
-
-	return {
-		workspacesProcessed,
-		totalRowsDeleted: totals,
+		return {
+			workspacesProcessed,
+			totalRowsDeleted: totals,
+		};
 	};
-};

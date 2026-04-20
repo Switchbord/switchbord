@@ -20,6 +20,7 @@ export const POST = async (_request: Request, context: RouteContext) => {
 
 	const result = await replayWebhookEvent(
 		webhookId,
+		// biome-ignore lint/style/noNonNullAssertion: justified non-null assertion
 		(await resolveDefaultWorkspaceId())!,
 	);
 

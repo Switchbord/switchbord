@@ -51,6 +51,7 @@ const sendAndCleanup = async (
 		// eslint-disable-next-line @typescript-eslint/no-explicit-any
 		channel = client.channel(channelName, {
 			broadcast: { self: true },
+			// biome-ignore lint/suspicious/noExplicitAny: Supabase Realtime channel options type mismatch
 		} as any);
 		await channel.send({
 			type: "broadcast",

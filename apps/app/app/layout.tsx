@@ -1,11 +1,11 @@
-import { PostHogProvider } from "@/lib/posthog-provider";
-import { MobileBottomBarWrapper } from "@/components/mobile-bottom-bar-wrapper";
 import { DesignSystemProvider } from "@repo/design-system";
 import { fonts } from "@repo/design-system/lib/fonts";
-import { I18nProvider } from "@/components/providers/i18n-provider";
-import { getMessages } from "next-intl/server";
-import { LOCALE_COOKIE, defaultLocale } from "@/i18n/routing";
 import { cookies } from "next/headers";
+import { getMessages } from "next-intl/server";
+import { MobileBottomBarWrapper } from "@/components/mobile-bottom-bar-wrapper";
+import { I18nProvider } from "@/components/providers/i18n-provider";
+import { defaultLocale, LOCALE_COOKIE } from "@/i18n/routing";
+import { PostHogProvider } from "@/lib/posthog-provider";
 import "./styles.css";
 import "./journey-editor.css";
 import type { Metadata } from "next";
@@ -26,7 +26,10 @@ const RootLayout = async ({ children }: { children: ReactNode }) => {
 	// Resolve locale from cookie, falling back to default
 	const cookieStore = await cookies();
 	const localeCookie = cookieStore.get(LOCALE_COOKIE)?.value;
-	const locale = localeCookie && ["en", "it"].includes(localeCookie) ? localeCookie : defaultLocale;
+	const locale =
+		localeCookie && ["en", "it"].includes(localeCookie)
+			? localeCookie
+			: defaultLocale;
 
 	// Load messages for the resolved locale
 	const messages = await getMessages();

@@ -46,7 +46,10 @@ export const POST = async (request: Request, context: RouteContext) => {
 		}
 
 		const caller = await validateApiKey(token);
-		if (!caller || (caller.scope !== "data_write" && caller.scope !== "management")) {
+		if (
+			!caller ||
+			(caller.scope !== "data_write" && caller.scope !== "management")
+		) {
 			return NextResponse.json(
 				{ error: "invalid_or_insufficient_key" },
 				{ status: 403 },
@@ -66,20 +69,26 @@ export const POST = async (request: Request, context: RouteContext) => {
 		const sendDate = new Date(parsed.data.sendAt);
 		if (Number.isNaN(sendDate.getTime())) {
 			return NextResponse.json(
-				{ error: "invalid_send_at", message: "sendAt must be a valid ISO date string" },
+				{
+					error: "invalid_send_at",
+					message: "sendAt must be a valid ISO date string",
+				},
 				{ status: 400 },
 			);
 		}
 
 		const { id } = await context.params;
-		const campaign = await scheduleCampaign(id, caller.workspaceId, parsed.data.sendAt);
+		const campaign = await scheduleCampaign(
+			id,
+			caller.workspaceId,
+			parsed.data.sendAt,
+		);
 
 		return NextResponse.json({ data: campaign });
 	} catch (error) {
 		const message = error instanceof Error ? error.message : "internal_error";
-		const status = message.includes("not found") || message.includes("expected")
-			? 409
-			: 500;
+		const status =
+			message.includes("not found") || message.includes("expected") ? 409 : 500;
 		return NextResponse.json({ error: message }, { status });
 	}
 };

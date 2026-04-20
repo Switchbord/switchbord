@@ -2,10 +2,10 @@
 
 import { useState } from "react";
 import { usePageContext } from "@/hooks/use-page-context";
-import { MargaretPanel } from "./ai-assistant/margaret-panel";
-import { OperatorSidebar } from "./operator-sidebar";
 import type { Locale } from "@/i18n/routing";
 import type { WorkspaceInfo } from "@/lib/workspace-context";
+import { MargaretPanel } from "./ai-assistant/margaret-panel";
+import { OperatorSidebar } from "./operator-sidebar";
 
 interface AppShellClientProps {
 	environmentLabel: string;

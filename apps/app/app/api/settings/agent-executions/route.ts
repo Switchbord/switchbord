@@ -60,9 +60,7 @@ export const GET = async () => {
 					.select("id, name")
 					.in("id", agentIds);
 
-				const agentNameMap = new Map(
-					(agents ?? []).map((a) => [a.id, a.name]),
-				);
+				const agentNameMap = new Map((agents ?? []).map((a) => [a.id, a.name]));
 
 				executions = execData.map((e) => ({
 					...e,
@@ -130,9 +128,7 @@ export const GET = async () => {
 							avg_output_tokens:
 								execs.length > 0 ? Math.round(totalOutput / execs.length) : 0,
 							avg_duration_ms:
-								execs.length > 0
-									? Math.round(totalDuration / execs.length)
-									: 0,
+								execs.length > 0 ? Math.round(totalDuration / execs.length) : 0,
 							tool_call_count: totalToolCalls,
 							failed_count: failedCount,
 						};

@@ -20,8 +20,8 @@ import {
 } from "@repo/design-system/components/ui/select";
 import { Textarea } from "@repo/design-system/components/ui/textarea";
 import { LifeBuoy, Loader2 } from "lucide-react";
-import { useState } from "react";
 import { useTranslations } from "next-intl";
+import { useState } from "react";
 
 type SupportType = "bug" | "feature_request" | "question";
 
@@ -96,9 +96,7 @@ export function SupportDialog({
 						<LifeBuoy className="size-5 text-emerald-500" />
 						{t("support.title")}
 					</DialogTitle>
-					<DialogDescription>
-						{t("support.description")}
-					</DialogDescription>
+					<DialogDescription>{t("support.description")}</DialogDescription>
 				</DialogHeader>
 
 				{isSuccess ? (
@@ -127,7 +125,9 @@ export function SupportDialog({
 									<SelectItem value="feature_request">
 										{t("support.featureRequest")}
 									</SelectItem>
-									<SelectItem value="question">{t("support.question")}</SelectItem>
+									<SelectItem value="question">
+										{t("support.question")}
+									</SelectItem>
 								</SelectContent>
 							</Select>
 						</div>

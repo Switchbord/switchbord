@@ -1,9 +1,8 @@
-import type { SupabaseClient } from "@supabase/supabase-js";
 import type { SegmentDefinition } from "@repo/domain";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "../../types";
 
 import { buildSegmentQuery } from "./segment-builder";
-import { resolveWorkspaceContext } from "./workspaces";
 
 // ─── BORD-206: Segment Preview Adapter ───
 

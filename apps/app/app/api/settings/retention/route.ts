@@ -48,10 +48,7 @@ export const POST = async (request: Request) => {
 			.eq("id", workspaceId);
 
 		if (updateError) {
-			return NextResponse.json(
-				{ error: updateError.message },
-				{ status: 500 },
-			);
+			return NextResponse.json({ error: updateError.message }, { status: 500 });
 		}
 
 		const overview = await getSettingsOverview(workspaceId);

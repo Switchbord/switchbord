@@ -58,9 +58,9 @@ import {
 } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { type FormEvent, useMemo, useState, useTransition } from "react";
-import { MembersPanel } from "./members-panel";
 import { ApiKeyManagementPanel } from "./api-key-management-panel";
 import { LlmProvidersPanel } from "./llm-providers-panel";
+import { MembersPanel } from "./members-panel";
 import { ProviderSecretsPanel } from "./provider-secrets-panel";
 import { UsagePanel } from "./usage-panel";
 import { WorkspaceLogoUpload } from "./workspace-logo-upload";

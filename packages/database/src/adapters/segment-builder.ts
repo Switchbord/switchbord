@@ -1,8 +1,5 @@
+import type { SegmentDefinition, SegmentPreview } from "@repo/domain";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type {
-	SegmentDefinition,
-	SegmentPreview,
-} from "@repo/domain";
 import type { Database, Json } from "../../types";
 
 import { resolveWorkspaceContext } from "./workspaces";
@@ -10,7 +7,7 @@ import { resolveWorkspaceContext } from "./workspaces";
 // ─── BORD-90: Segment Query Builder ───
 
 /** Supported segmentable fields and their allowed operators. */
-const FIELD_OPERATOR_MAP: Record<string, readonly string[]> = {
+const _FIELD_OPERATOR_MAP: Record<string, readonly string[]> = {
 	tags: ["in"],
 	name: ["equals", "contains", "starts_with"],
 	phone: ["equals", "starts_with"],
@@ -81,7 +78,9 @@ export const buildSegmentQuery = async (
 			.in("label", tagLabels);
 
 		if (tagsResult.error) {
-			throw new Error(`buildSegmentQuery: load tags: ${tagsResult.error.message}`);
+			throw new Error(
+				`buildSegmentQuery: load tags: ${tagsResult.error.message}`,
+			);
 		}
 
 		const tagIds = (tagsResult.data ?? []).map((t) => t.id);
@@ -323,8 +322,12 @@ async function applySingleColumnFilter(
  * applyFilterToQuery — applies a single filter clause to a Supabase query builder.
  * Handles column-mapped fields and jsonb custom_fields queries.
  */
-// biome-ignore lint/suspicious/noExplicitAny: dynamic Supabase query builder
-function applyFilterToQuery(query: any, filter: SegmentDefinition["filters"][number]): any {
+function applyFilterToQuery(
+	// biome-ignore lint/suspicious/noExplicitAny: dynamic Supabase query builder
+	query: any,
+	filter: SegmentDefinition["filters"][number],
+	// biome-ignore lint/suspicious/noExplicitAny: dynamic Supabase query builder
+): any {
 	const { field, operator, value } = filter;
 
 	// Map domain field names to database column names
@@ -376,8 +379,12 @@ function applyFilterToQuery(query: any, filter: SegmentDefinition["filters"][num
  * For "gt": metadata->>key > value (cast to numeric if possible)
  * For "lt": metadata->>key < value (cast to numeric if possible)
  */
-// biome-ignore lint/suspicious/noExplicitAny: dynamic Supabase query builder
-function applyJsonbFilter(query: any, filter: SegmentDefinition["filters"][number]): any {
+function applyJsonbFilter(
+	// biome-ignore lint/suspicious/noExplicitAny: dynamic Supabase query builder
+	query: any,
+	filter: SegmentDefinition["filters"][number],
+	// biome-ignore lint/suspicious/noExplicitAny: dynamic Supabase query builder
+): any {
 	const strValue = Array.isArray(filter.value) ? filter.value[0] : filter.value;
 
 	// Parse the value as "key.path=value" format for custom fields

@@ -1,10 +1,10 @@
 import { auth } from "@repo/auth/server";
 import {
-	listFieldDefinitions,
-	createCustomFieldDefinition,
-	updateCustomFieldDefinition,
-	deleteCustomFieldDefinition,
 	type ContactFieldType,
+	createCustomFieldDefinition,
+	deleteCustomFieldDefinition,
+	listFieldDefinitions,
+	updateCustomFieldDefinition,
 } from "@repo/database";
 import { NextResponse } from "next/server";
 import { resolveOperatorWorkspaceAccessForRequest } from "@/lib/operator-access";
@@ -85,10 +85,7 @@ export const POST = async (request: Request) => {
 		}
 
 		if (payload.name.trim().length > 64) {
-			return NextResponse.json(
-				{ error: "name_too_long" },
-				{ status: 400 },
-			);
+			return NextResponse.json({ error: "name_too_long" }, { status: 400 });
 		}
 
 		if (
@@ -133,13 +130,9 @@ export const POST = async (request: Request) => {
 		// Handle unique constraint violation
 		if (
 			error instanceof Error &&
-			(error.message.includes("unique") ||
-				error.message.includes("duplicate"))
+			(error.message.includes("unique") || error.message.includes("duplicate"))
 		) {
-			return NextResponse.json(
-				{ error: "field_name_exists" },
-				{ status: 409 },
-			);
+			return NextResponse.json({ error: "field_name_exists" }, { status: 409 });
 		}
 		console.error("[contact-fields-create] Error:", error);
 		return NextResponse.json(
@@ -170,10 +163,7 @@ export const PATCH = async (request: Request) => {
 			typeof payload.fieldId !== "string" ||
 			payload.fieldId.trim().length === 0
 		) {
-			return NextResponse.json(
-				{ error: "field_id_required" },
-				{ status: 400 },
-			);
+			return NextResponse.json({ error: "field_id_required" }, { status: 400 });
 		}
 
 		if (
@@ -219,13 +209,9 @@ export const PATCH = async (request: Request) => {
 		}
 		if (
 			error instanceof Error &&
-			(error.message.includes("unique") ||
-				error.message.includes("duplicate"))
+			(error.message.includes("unique") || error.message.includes("duplicate"))
 		) {
-			return NextResponse.json(
-				{ error: "field_name_exists" },
-				{ status: 409 },
-			);
+			return NextResponse.json({ error: "field_name_exists" }, { status: 409 });
 		}
 		console.error("[contact-fields-update] Error:", error);
 		return NextResponse.json(
@@ -249,16 +235,10 @@ export const DELETE = async (request: Request) => {
 			typeof payload.fieldId !== "string" ||
 			payload.fieldId.trim().length === 0
 		) {
-			return NextResponse.json(
-				{ error: "field_id_required" },
-				{ status: 400 },
-			);
+			return NextResponse.json({ error: "field_id_required" }, { status: 400 });
 		}
 
-		await deleteCustomFieldDefinition(
-			workspaceId,
-			payload.fieldId.trim(),
-		);
+		await deleteCustomFieldDefinition(workspaceId, payload.fieldId.trim());
 
 		return NextResponse.json({ success: true });
 	} catch (error) {

@@ -29,6 +29,13 @@
 		"typecheck": {
 			"dependsOn": ["^typecheck"]
 		},
+		"@repo/database#typecheck": {
+			"dependsOn": [
+				"@repo/domain#typecheck",
+				"@repo/whatsapp#typecheck",
+				"@repo/typescript-config#typecheck"
+			]
+		},
 		"test": {
 			"dependsOn": ["^test"]
 		},

@@ -5,9 +5,10 @@
  * POST /api/settings/ai-privacy — save PII settings; validates self-hosted provider
  *                                  is configured when disabling pseudonymization
  */
+
+import { createAdminClient } from "@repo/database";
 import { NextResponse } from "next/server";
 import { requireSettingsAccess } from "@/lib/settings-auth";
-import { createAdminClient } from "@repo/database";
 
 type PiiLevel = "conservative" | "aggressive" | "disabled";
 

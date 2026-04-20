@@ -27,6 +27,7 @@ export const getWorkspaceLabels = async (
 	admin: SupabaseClient<Database>,
 	workspaceId: string,
 ): Promise<ConversationLabel[]> => {
+	// biome-ignore lint/suspicious/noExplicitAny: Supabase dynamic query builder
 	const result = await (admin as any)
 		.from("conversation_labels")
 		.select("id, workspace_id, name, color, created_at")
@@ -50,6 +51,7 @@ export const createLabel = async (
 	name: string,
 	color: string,
 ): Promise<ConversationLabel> => {
+	// biome-ignore lint/suspicious/noExplicitAny: Supabase dynamic query builder
 	const insertResult = await (admin as any)
 		.from("conversation_labels")
 		.insert({
@@ -77,6 +79,7 @@ export const deleteLabel = async (
 	workspaceId: string,
 	labelId: string,
 ): Promise<void> => {
+	// biome-ignore lint/suspicious/noExplicitAny: Supabase dynamic query builder
 	const result = await (admin as any)
 		.from("conversation_labels")
 		.delete()
@@ -99,12 +102,14 @@ export const addLabelToConversation = async (
 ): Promise<void> => {
 	// Verify both conversation and label belong to the workspace
 	const [convResult, labelResult] = await Promise.all([
+		// biome-ignore lint/suspicious/noExplicitAny: Supabase dynamic query builder
 		(admin as any)
 			.from("conversations")
 			.select("id")
 			.eq("id", conversationId)
 			.eq("workspace_id", workspaceId)
 			.single(),
+		// biome-ignore lint/suspicious/noExplicitAny: Supabase dynamic query builder
 		(admin as any)
 			.from("conversation_labels")
 			.select("id")
@@ -120,16 +125,18 @@ export const addLabelToConversation = async (
 		throw new Error("label not found in workspace");
 	}
 
-	const result = await (admin as any)
-		.from("conversation_label_links")
-		.insert({
-			conversation_id: conversationId,
-			label_id: labelId,
-		});
+	// biome-ignore lint/suspicious/noExplicitAny: Supabase dynamic query builder
+	const result = await (admin as any).from("conversation_label_links").insert({
+		conversation_id: conversationId,
+		label_id: labelId,
+	});
 
 	if (result.error) {
 		// Ignore unique constraint violation (already linked)
-		if (!result.error.message.includes("duplicate") && !result.error.message.includes("unique")) {
+		if (
+			!result.error.message.includes("duplicate") &&
+			!result.error.message.includes("unique")
+		) {
 			throw new Error(`add label to conversation: ${result.error.message}`);
 		}
 	}
@@ -140,10 +147,11 @@ export const addLabelToConversation = async (
  */
 export const removeLabelFromConversation = async (
 	admin: SupabaseClient<Database>,
-	workspaceId: string,
+	_workspaceId: string,
 	conversationId: string,
 	labelId: string,
 ): Promise<void> => {
+	// biome-ignore lint/suspicious/noExplicitAny: Supabase dynamic query builder
 	const result = await (admin as any)
 		.from("conversation_label_links")
 		.delete()
@@ -164,13 +172,16 @@ export const getConversationLabels = async (
 	conversationId: string,
 ): Promise<ConversationLabel[]> => {
 	// First get the label_ids from the links table, then fetch label details
+	// biome-ignore lint/suspicious/noExplicitAny: Supabase dynamic query builder
 	const linksResult = await (admin as any)
 		.from("conversation_label_links")
 		.select("label_id")
 		.eq("conversation_id", conversationId);
 
 	if (linksResult.error) {
-		throw new Error(`get conversation label links: ${linksResult.error.message}`);
+		throw new Error(
+			`get conversation label links: ${linksResult.error.message}`,
+		);
 	}
 
 	const links = (linksResult.data ?? []) as { label_id: string }[];
@@ -180,6 +191,7 @@ export const getConversationLabels = async (
 
 	const labelIds = links.map((l) => l.label_id);
 
+	// biome-ignore lint/suspicious/noExplicitAny: Supabase dynamic query builder
 	const labelsResult = await (admin as any)
 		.from("conversation_labels")
 		.select("id, workspace_id, name, color, created_at")

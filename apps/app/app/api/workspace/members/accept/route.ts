@@ -1,5 +1,5 @@
-import { acceptInviteByToken } from "@repo/database";
 import { auth } from "@repo/auth/server";
+import { acceptInviteByToken } from "@repo/database";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
@@ -24,10 +24,7 @@ export const POST = async (request: Request) => {
 		const email = authState.user?.email;
 
 		if (!email) {
-			return NextResponse.json(
-				{ error: "email_required" },
-				{ status: 400 },
-			);
+			return NextResponse.json({ error: "email_required" }, { status: 400 });
 		}
 
 		const acceptedRole = await acceptInviteByToken({
@@ -53,10 +50,7 @@ export const POST = async (request: Request) => {
 		}
 		return NextResponse.json(
 			{
-				error:
-					error instanceof Error
-						? error.message
-						: "invite_accept_failed",
+				error: error instanceof Error ? error.message : "invite_accept_failed",
 			},
 			{ status: 400 },
 		);

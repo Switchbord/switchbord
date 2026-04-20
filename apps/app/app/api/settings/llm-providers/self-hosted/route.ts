@@ -3,6 +3,7 @@
  * Stores baseUrl and model in llm_provider_configs.
  */
 import { createAdminClient } from "@repo/database";
+import type { Json } from "@repo/database/types";
 import { NextResponse } from "next/server";
 import { requireSettingsAccess } from "@/lib/settings-auth";
 
@@ -45,7 +46,7 @@ export const POST = async (request: Request) => {
 					baseUrl,
 					model,
 					...(apiKey ? { apiKey } : {}),
-				},
+				} as unknown as Json,
 			},
 			{ onConflict: "workspace_id, provider" },
 		);

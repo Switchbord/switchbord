@@ -1,5 +1,6 @@
 "use client";
 
+import { EmptyState } from "@repo/design-system/components/empty-state";
 import { Badge } from "@repo/design-system/components/ui/badge";
 import {
 	Card,
@@ -8,7 +9,6 @@ import {
 	CardHeader,
 	CardTitle,
 } from "@repo/design-system/components/ui/card";
-import { EmptyState } from "@repo/design-system/components/empty-state";
 import { Progress } from "@repo/design-system/components/ui/progress";
 import {
 	Table,
@@ -18,7 +18,6 @@ import {
 	TableHeader,
 	TableRow,
 } from "@repo/design-system/components/ui/table";
-import type { Conversation } from "@repo/domain";
 import { UsersIcon } from "lucide-react";
 import { useMemo } from "react";
 
@@ -117,8 +116,7 @@ export const OperatorPerformanceTab = ({
 				<CardHeader className="gap-4">
 					<CardTitle>Operator breakdown</CardTitle>
 					<CardDescription>
-						Messages handled, response times, and resolution rates per
-						operator.
+						Messages handled, response times, and resolution rates per operator.
 					</CardDescription>
 				</CardHeader>
 				<CardContent>
@@ -136,9 +134,7 @@ export const OperatorPerformanceTab = ({
 								<TableRow key={row.operatorId}>
 									<TableCell>
 										<div className="flex flex-col gap-0.5">
-											<span className="font-medium">
-												{row.operatorName}
-											</span>
+											<span className="font-medium">{row.operatorName}</span>
 											<span className="text-xs text-muted-foreground">
 												{row.operatorEmail}
 											</span>

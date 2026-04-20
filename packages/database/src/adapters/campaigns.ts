@@ -1,81 +1,14 @@
 import { randomUUID } from "node:crypto";
-import type {
-	AccountAlert,
-	AccountAlertSeverity,
-	AccountAlertStatus,
-	AuditLogEntry,
-	BillingSettings,
-	Campaign,
-	ChannelSettingsSummary,
-	Contact,
-	Conversation,
-	CredentialSource,
-	CredentialStatus,
-	CredentialValidationStatus,
-	CustomerDataSettings,
-	DeveloperEndpoint,
-	IntegrationInstall,
-	Journey,
-	Message,
-	OnboardingStatus,
-	OperationsSnapshot,
-	Operator,
-	OperatorAccessState,
-	OutboxJob,
-	RuntimeStatus,
-	SettingsOverview,
-	Tag,
-	Template,
-	WebhookDelivery,
-	WorkspaceAccessSettings,
-	WorkspaceContext,
-	WorkspaceInviteStatus,
-	WorkspaceInviteSummary,
-	WorkspaceMemberRole,
-	WorkspaceSecretKind,
-} from "@repo/domain";
-import {
-	buildMetaSendPayload,
-	detectConsentKeyword,
-	extractMetaWebhookSignals,
-	fetchMetaTemplates,
-	type NormalizedWebhookAccountAlert,
-	parseMetaSendResponse,
-	providerConstraints,
-	resolveProviderApiVersion,
-	validateSendEligibility,
-	validateTemplateSend,
-	webhookEnvelopeSchema,
-} from "@repo/whatsapp";
+import type { Campaign } from "@repo/domain";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import {
-	keys,
-	resolveSupabasePublicKey,
-	resolveSupabaseServerKey,
-} from "../../keys";
-import type {
-	Database,
-	Json,
-	RecordWebhookEventInput,
-	Row,
-	TablesInsert,
-	TablesUpdate,
-} from "../../types";
-import {
-	listWorkspaceSecretBindings,
-	readWorkspaceSecret,
-	storeWorkspaceSecret,
-	updateWorkspaceSecretValidation,
-} from "../vault-store";
-
+import type { Database, Json, Row, TablesInsert } from "../../types";
+import { queueOutboxJobInSupabase } from "./messages";
 import { expectData, nowIso } from "./shared";
 import { resolveWorkspaceContext } from "./workspaces";
-import { queueOutboxJobInSupabase } from "./messages";
 
 // ─── CAMPAIGNS domain ───
 
 export const CAMPAIGN_DISPATCH_BATCH_SIZE = 200;
-
 
 export const mapCampaignStatus = (
 	status: Row<"campaigns">["status"],
@@ -96,7 +29,6 @@ export const mapCampaignStatus = (
 			return "draft";
 	}
 };
-
 
 export const listCampaignsFromSupabase = async (
 	admin: SupabaseClient<Database>,
@@ -212,7 +144,6 @@ export const listCampaignsFromSupabase = async (
 	});
 };
 
-
 export const getCampaignByIdFromSupabase = async (
 	admin: SupabaseClient<Database>,
 	campaignId: string,
@@ -276,7 +207,6 @@ export const getCampaignByIdFromSupabase = async (
 	};
 };
 
-
 export const createCampaignInSupabase = async (
 	admin: SupabaseClient<Database>,
 	input: {
@@ -318,7 +248,6 @@ export const createCampaignInSupabase = async (
 	};
 };
 
-
 export const launchCampaignInSupabase = async (
 	admin: SupabaseClient<Database>,
 	campaignId: string,
@@ -344,7 +273,6 @@ export const launchCampaignInSupabase = async (
 	};
 };
 
-
 export const pauseCampaignInSupabase = async (
 	admin: SupabaseClient<Database>,
 	campaignId: string,
@@ -369,7 +297,6 @@ export const pauseCampaignInSupabase = async (
 		failedCount: 0,
 	};
 };
-
 
 // ─── BORD-88: Schedule campaign for future delivery ───
 
@@ -773,4 +700,3 @@ export const dispatchCampaignInSupabase = async (
 
 	return { dispatched, failed, skipped, total };
 };
-

@@ -1,11 +1,7 @@
 "use client";
 
 import { cn } from "@repo/design-system/lib/utils";
-import {
-	MessageSquareIcon,
-	SearchIcon,
-	XIcon,
-} from "lucide-react";
+import { MessageSquareIcon, SearchIcon, XIcon } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 // ─── Types ────────────────────────────────────────────────────────────────
@@ -41,7 +37,9 @@ const highlightMatches = (text: string, query: string): React.ReactNode => {
 	if (terms.length === 0) return text;
 
 	// Build a regex that matches any of the search terms (case-insensitive)
-	const pattern = terms.map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|");
+	const pattern = terms
+		.map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
+		.join("|");
 	const regex = new RegExp(`(${pattern})`, "gi");
 
 	const parts = text.split(regex);
@@ -49,7 +47,11 @@ const highlightMatches = (text: string, query: string): React.ReactNode => {
 		const isMatch = terms.some((t) => part.toLowerCase() === t);
 		if (isMatch) {
 			return (
-				<mark key={index} className="bg-yellow-200 dark:bg-yellow-800 rounded-sm px-0.5">
+				<mark
+					// biome-ignore lint/suspicious/noArrayIndexKey: index key is acceptable here
+					key={index}
+					className="bg-yellow-200 dark:bg-yellow-800 rounded-sm px-0.5"
+				>
 					{part}
 				</mark>
 			);
@@ -92,8 +94,12 @@ export const MessageSearch = ({
 }: MessageSearchProps) => {
 	const [query, setQuery] = useState("");
 	const [searchType, setSearchType] = useState<SearchType>("messages");
-	const [messageResults, setMessageResults] = useState<MessageSearchResultItem[]>([]);
-	const [conversationResults, setConversationResults] = useState<ConversationSearchResultItem[]>([]);
+	const [messageResults, setMessageResults] = useState<
+		MessageSearchResultItem[]
+	>([]);
+	const [conversationResults, setConversationResults] = useState<
+		ConversationSearchResultItem[]
+	>([]);
 	const [total, setTotal] = useState(0);
 	const [isSearching, setIsSearching] = useState(false);
 	const [isExpanded, setIsExpanded] = useState(false);
@@ -135,7 +141,9 @@ export const MessageSearch = ({
 					setMessageResults(data.results as MessageSearchResultItem[]);
 					setConversationResults([]);
 				} else {
-					setConversationResults(data.results as ConversationSearchResultItem[]);
+					setConversationResults(
+						data.results as ConversationSearchResultItem[],
+					);
 					setMessageResults([]);
 				}
 				setTotal(data.total);
@@ -194,7 +202,9 @@ export const MessageSearch = ({
 	};
 
 	const handleToggleType = () => {
-		setSearchType((prev) => (prev === "messages" ? "conversations" : "messages"));
+		setSearchType((prev) =>
+			prev === "messages" ? "conversations" : "messages",
+		);
 	};
 
 	const hasResults =
@@ -292,34 +302,34 @@ export const MessageSearch = ({
 					)}
 
 					{/* Conversation results */}
-					{searchType === "conversations" &&
-						conversationResults.length > 0 && (
-							<div className="flex flex-col">
-								{conversationResults.map((result) => (
-									<button
-										key={result.conversationId}
-										type="button"
-										onClick={() => handleSelectMessage(result.conversationId)}
-										className="flex flex-col gap-0.5 px-3 py-2 text-left transition-colors hover:bg-sidebar-accent/60 border-b border-sidebar-border/30 last:border-b-0"
-									>
-										<div className="flex items-center justify-between gap-2">
-											<span className="text-xs font-medium text-sidebar-foreground">
-												{result.contactName}
-											</span>
-											<span className="text-[10px] text-sidebar-foreground/40">
-												{result.matchCount} match{result.matchCount !== 1 ? "es" : ""}
-											</span>
-										</div>
-										<span className="line-clamp-1 text-xs text-sidebar-foreground/60">
-											{highlightMatches(result.topMatch, query)}
+					{searchType === "conversations" && conversationResults.length > 0 && (
+						<div className="flex flex-col">
+							{conversationResults.map((result) => (
+								<button
+									key={result.conversationId}
+									type="button"
+									onClick={() => handleSelectMessage(result.conversationId)}
+									className="flex flex-col gap-0.5 px-3 py-2 text-left transition-colors hover:bg-sidebar-accent/60 border-b border-sidebar-border/30 last:border-b-0"
+								>
+									<div className="flex items-center justify-between gap-2">
+										<span className="text-xs font-medium text-sidebar-foreground">
+											{result.contactName}
 										</span>
-										<time className="text-[10px] text-sidebar-foreground/40">
-											{formatRelativeTime(result.lastMessageAt)}
-										</time>
-									</button>
-								))}
-							</div>
-						)}
+										<span className="text-[10px] text-sidebar-foreground/40">
+											{result.matchCount} match
+											{result.matchCount !== 1 ? "es" : ""}
+										</span>
+									</div>
+									<span className="line-clamp-1 text-xs text-sidebar-foreground/60">
+										{highlightMatches(result.topMatch, query)}
+									</span>
+									<time className="text-[10px] text-sidebar-foreground/40">
+										{formatRelativeTime(result.lastMessageAt)}
+									</time>
+								</button>
+							))}
+						</div>
+					)}
 
 					{/* Empty state */}
 					{!isSearching && !hasResults && query.trim() && (

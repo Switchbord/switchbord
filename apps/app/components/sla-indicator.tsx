@@ -1,7 +1,7 @@
 "use client";
 
 import { cn } from "@repo/design-system/lib/utils";
-import { AlertTriangleIcon, ClockIcon, CheckCircleIcon } from "lucide-react";
+import { AlertTriangleIcon, CheckCircleIcon, ClockIcon } from "lucide-react";
 import { useMemo } from "react";
 
 // ─── BORD-139: SLA indicator — time remaining or BREACHED badge ───
@@ -34,7 +34,7 @@ export const SLAIndicator = ({
 	slaFirstResponseAt,
 	size = "sm",
 }: SLAIndicatorProps) => {
-	const { remaining, percentage, isBreached, isMet } = useMemo(() => {
+	const { remaining, isBreached, isMet } = useMemo(() => {
 		if (slaFirstResponseAt) {
 			// First response already made
 			return {
@@ -71,9 +71,7 @@ export const SLAIndicator = ({
 			<span
 				className={cn(
 					"inline-flex items-center gap-1 rounded-full font-medium",
-					size === "sm"
-						? "px-1.5 py-0.5 text-[10px]"
-						: "px-2 py-1 text-xs",
+					size === "sm" ? "px-1.5 py-0.5 text-[10px]" : "px-2 py-1 text-xs",
 					"bg-emerald-50 text-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-400",
 				)}
 			>
@@ -89,9 +87,7 @@ export const SLAIndicator = ({
 			<span
 				className={cn(
 					"inline-flex items-center gap-1 rounded-full font-medium",
-					size === "sm"
-						? "px-1.5 py-0.5 text-[10px]"
-						: "px-2 py-1 text-xs",
+					size === "sm" ? "px-1.5 py-0.5 text-[10px]" : "px-2 py-1 text-xs",
 					"bg-red-50 text-red-700 dark:bg-red-950/30 dark:text-red-400",
 				)}
 			>
@@ -104,14 +100,16 @@ export const SLAIndicator = ({
 	// Time remaining — color based on percentage of time left
 	// Since we don't have created_at, we use the remaining time heuristic:
 	// >50% time remaining = green, 25-50% = amber, <25% = red
-	const totalEstimateMs = remaining > 0 ? (remaining / 0.5) : 0; // Assume we're at 50% mark
+	const _totalEstimateMs = remaining > 0 ? remaining / 0.5 : 0; // Assume we're at 50% mark
 	// Simpler: use raw remaining time thresholds
 	const remainingMinutes = remaining / (60 * 1000);
 	let colorClass: string;
 	if (remainingMinutes > 30) {
-		colorClass = "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-400";
+		colorClass =
+			"bg-emerald-50 text-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-400";
 	} else if (remainingMinutes > 10) {
-		colorClass = "bg-amber-50 text-amber-700 dark:bg-amber-950/30 dark:text-amber-400";
+		colorClass =
+			"bg-amber-50 text-amber-700 dark:bg-amber-950/30 dark:text-amber-400";
 	} else {
 		colorClass = "bg-red-50 text-red-700 dark:bg-red-950/30 dark:text-red-400";
 	}
@@ -120,9 +118,7 @@ export const SLAIndicator = ({
 		<span
 			className={cn(
 				"inline-flex items-center gap-1 rounded-full font-medium",
-				size === "sm"
-					? "px-1.5 py-0.5 text-[10px]"
-					: "px-2 py-1 text-xs",
+				size === "sm" ? "px-1.5 py-0.5 text-[10px]" : "px-2 py-1 text-xs",
 				colorClass,
 			)}
 		>

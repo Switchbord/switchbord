@@ -159,6 +159,7 @@ export function WorkspaceLogoUpload({
 				aria-label="Upload workspace logo"
 			>
 				{showImage ? (
+					// biome-ignore lint/performance/noImgElement: intentional <img> usage
 					<img
 						src={preview}
 						alt={workspaceName}

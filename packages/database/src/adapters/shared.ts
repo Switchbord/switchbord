@@ -1,72 +1,15 @@
-import { randomUUID } from "node:crypto";
 import type {
-	AccountAlert,
-	AccountAlertSeverity,
-	AccountAlertStatus,
 	AuditLogEntry,
-	BillingSettings,
-	Campaign,
-	ChannelSettingsSummary,
 	Contact,
-	Conversation,
-	CredentialSource,
-	CredentialStatus,
-	CredentialValidationStatus,
-	CustomerDataSettings,
-	DeveloperEndpoint,
 	IntegrationInstall,
-	Journey,
-	Message,
-	OnboardingStatus,
-	OperationsSnapshot,
-	Operator,
-	OperatorAccessState,
 	OutboxJob,
-	RuntimeStatus,
-	SettingsOverview,
 	Tag,
-	Template,
 	WebhookDelivery,
-	WorkspaceAccessSettings,
-	WorkspaceContext,
-	WorkspaceInviteStatus,
-	WorkspaceInviteSummary,
-	WorkspaceMemberRole,
-	WorkspaceSecretKind,
 } from "@repo/domain";
-import {
-	buildMetaSendPayload,
-	detectConsentKeyword,
-	extractMetaWebhookSignals,
-	fetchMetaTemplates,
-	type NormalizedWebhookAccountAlert,
-	parseMetaSendResponse,
-	providerConstraints,
-	resolveProviderApiVersion,
-	validateSendEligibility,
-	validateTemplateSend,
-	webhookEnvelopeSchema,
-} from "@repo/whatsapp";
+import { resolveProviderApiVersion } from "@repo/whatsapp";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import {
-	keys,
-	resolveSupabasePublicKey,
-	resolveSupabaseServerKey,
-} from "../../keys";
-import type {
-	Database,
-	Json,
-	RecordWebhookEventInput,
-	Row,
-	TablesInsert,
-	TablesUpdate,
-} from "../../types";
-import {
-	listWorkspaceSecretBindings,
-	readWorkspaceSecret,
-	storeWorkspaceSecret,
-	updateWorkspaceSecretValidation,
-} from "../vault-store";
+import { keys } from "../../keys";
+import type { Database, Json, Row } from "../../types";
 
 import { normalizeEmail } from "./workspaces";
 
@@ -74,23 +17,22 @@ import { normalizeEmail } from "./workspaces";
 
 export const nowIso = () => new Date().toISOString();
 
-
 export const addHours = (timestamp: string, hours: number) =>
 	new Date(Date.parse(timestamp) + hours * 60 * 60 * 1000).toISOString();
 
-
-export const resolvePublicUrl = (value: string | undefined, fallback: string) => {
+export const resolvePublicUrl = (
+	value: string | undefined,
+	fallback: string,
+) => {
 	const normalized = value?.trim();
 	return normalized && normalized.length > 0 ? normalized : fallback;
 };
-
 
 export const _splitEmailList = (value: string | undefined) =>
 	(value ?? "")
 		.split(/[,\n;]+/)
 		.map((candidate) => normalizeEmail(candidate))
 		.filter(Boolean);
-
 
 export const summarizePayload = (
 	payload: Record<string, unknown> | null | undefined,
@@ -99,7 +41,6 @@ export const summarizePayload = (
 		typeof payload?.object === "string" ? payload.object : "unknown_payload",
 	entryCount: Array.isArray(payload?.entry) ? payload.entry.length : 0,
 });
-
 
 export const summarizeJobPayload = (payload: Json | undefined) => {
 	if (payload == null) {
@@ -113,16 +54,15 @@ export const summarizeJobPayload = (payload: Json | undefined) => {
 	return JSON.stringify(payload).slice(0, 180);
 };
 
-
-export const extractPayloadRecord = (payload: Json): Record<string, unknown> | null =>
+export const extractPayloadRecord = (
+	payload: Json,
+): Record<string, unknown> | null =>
 	payload && typeof payload === "object" && !Array.isArray(payload)
 		? (payload as Record<string, unknown>)
 		: null;
 
-
 export const toJson = (value: unknown): Json =>
 	JSON.parse(JSON.stringify(value ?? null)) as Json;
-
 
 export const resolveEffectiveProviderApiVersion = (env = keys()) => {
 	const resolved = resolveProviderApiVersion(env);
@@ -138,20 +78,16 @@ export const resolveEffectiveProviderApiVersion = (env = keys()) => {
 	return resolved;
 };
 
-
 export const parsePositiveNumber = (value: unknown, fallback: number) =>
 	typeof value === "number" && Number.isFinite(value) && value > 0
 		? value
 		: fallback;
 
-
 export const parseString = (value: unknown, fallback: string) =>
 	typeof value === "string" && value.trim().length > 0 ? value : fallback;
 
-
 export const parseBoolean = (value: unknown, fallback: boolean) =>
 	typeof value === "boolean" ? value : fallback;
-
 
 export const parseIntegrationCategory = (
 	value: unknown,
@@ -168,7 +104,6 @@ export const parseIntegrationCategory = (
 	}
 };
 
-
 export const parseIntegrationStatus = (
 	value: unknown,
 	fallback: IntegrationInstall["status"],
@@ -182,7 +117,6 @@ export const parseIntegrationStatus = (
 			return fallback;
 	}
 };
-
 
 export const mapSubscriberStatus = (
 	status: Row<"contacts">["subscriber_status"],
@@ -199,13 +133,11 @@ export const mapSubscriberStatus = (
 	}
 };
 
-
 export const mapTagRow = (row: Row<"tags">): Tag => ({
 	id: row.id,
 	label: row.label,
 	tone: row.tone,
 });
-
 
 export const mapContactRow = (
 	row: Row<"contacts">,
@@ -226,7 +158,6 @@ export const mapContactRow = (
 	tags,
 });
 
-
 export const mapWebhookRow = (row: Row<"webhook_events">): WebhookDelivery => ({
 	id: row.id,
 	source: row.source,
@@ -243,7 +174,6 @@ export const mapWebhookRow = (row: Row<"webhook_events">): WebhookDelivery => ({
 	payloadSummary: summarizePayload(extractPayloadRecord(row.payload)),
 });
 
-
 export const mapOutboxRow = (row: Row<"outbox_jobs">): OutboxJob => ({
 	id: row.id,
 	workspaceId: row.workspace_id,
@@ -259,7 +189,6 @@ export const mapOutboxRow = (row: Row<"outbox_jobs">): OutboxJob => ({
 	lastError: row.last_error ?? undefined,
 	payloadSummary: summarizeJobPayload(row.payload),
 });
-
 
 export const mapAuditRow = (row: Row<"audit_logs">): AuditLogEntry => {
 	const metadata = extractPayloadRecord(row.metadata);
@@ -284,7 +213,6 @@ export const mapAuditRow = (row: Row<"audit_logs">): AuditLogEntry => {
 	};
 };
 
-
 export const expectData = <T>(
 	data: T | null,
 	error: { message: string } | null,
@@ -300,7 +228,6 @@ export const expectData = <T>(
 
 	return data;
 };
-
 
 export const countRows = async (
 	admin: SupabaseClient<Database>,
@@ -329,4 +256,3 @@ export const countRows = async (
 
 	return count ?? 0;
 };
-

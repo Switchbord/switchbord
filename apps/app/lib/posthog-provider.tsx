@@ -1,7 +1,7 @@
 "use client";
 
+import { type ReactNode, useEffect } from "react";
 import { initPostHog, setPostHogWorkspaceId } from "@/lib/posthog";
-import { useEffect, type ReactNode } from "react";
 
 interface PostHogProviderProps {
 	children: ReactNode;

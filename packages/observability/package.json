@@ -10,7 +10,8 @@
 		"./edge": "./edge.ts",
 		"./instrumentation": "./instrumentation.ts",
 		"./next-config": "./next-config.ts",
-		"./keys": "./keys.ts"
+		"./keys": "./keys.ts",
+		".": "./src/index.ts"
 	},
 	"scripts": {
 		"typecheck": "tsc --noEmit"

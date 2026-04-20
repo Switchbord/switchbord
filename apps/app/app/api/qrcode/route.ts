@@ -1,5 +1,5 @@
-import QRCode from "qrcode";
 import { NextResponse } from "next/server";
+import QRCode from "qrcode";
 import { requireSettingsAccess } from "@/lib/settings-auth";
 
 /**
@@ -24,10 +24,7 @@ export const GET = async (request: Request) => {
 		const size = sizeParam ? Number.parseInt(sizeParam, 10) : 300;
 
 		if (!phone) {
-			return NextResponse.json(
-				{ error: "phone_required" },
-				{ status: 400 },
-			);
+			return NextResponse.json({ error: "phone_required" }, { status: 400 });
 		}
 
 		// Validate phone: digits only, reasonable length
@@ -70,10 +67,7 @@ export const GET = async (request: Request) => {
 		});
 	} catch (error) {
 		if (error instanceof Error && error.message === "unauthenticated") {
-			return NextResponse.json(
-				{ error: "unauthenticated" },
-				{ status: 401 },
-			);
+			return NextResponse.json({ error: "unauthenticated" }, { status: 401 });
 		}
 
 		if (error instanceof Error && error.message === "forbidden") {

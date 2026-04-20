@@ -79,12 +79,14 @@ export const BulkActionBar = ({
 			<AlertDialog open={deleteConfirmOpen} onOpenChange={setDeleteConfirmOpen}>
 				<AlertDialogContent>
 					<AlertDialogHeader>
-						<AlertDialogTitle>Delete {selectedCount} contacts?</AlertDialogTitle>
+						<AlertDialogTitle>
+							Delete {selectedCount} contacts?
+						</AlertDialogTitle>
 						<AlertDialogDescription>
 							This will soft-delete {selectedCount} selected{" "}
-							{selectedCount === 1 ? "contact" : "contacts"}. They will be marked as
-							deleted but can be recovered by an administrator. This action
-							cannot be undone from the contact ledger view.
+							{selectedCount === 1 ? "contact" : "contacts"}. They will be
+							marked as deleted but can be recovered by an administrator. This
+							action cannot be undone from the contact ledger view.
 						</AlertDialogDescription>
 					</AlertDialogHeader>
 					<AlertDialogFooter>

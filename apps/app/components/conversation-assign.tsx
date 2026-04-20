@@ -1,6 +1,9 @@
 "use client";
 
-import { Avatar, AvatarFallback } from "@repo/design-system/components/ui/avatar";
+import {
+	Avatar,
+	AvatarFallback,
+} from "@repo/design-system/components/ui/avatar";
 import { Badge } from "@repo/design-system/components/ui/badge";
 import { Button } from "@repo/design-system/components/ui/button";
 import {
@@ -9,11 +12,7 @@ import {
 	PopoverTrigger,
 } from "@repo/design-system/components/ui/popover";
 import { ScrollArea } from "@repo/design-system/components/ui/scroll-area";
-import {
-	ContactRoundIcon,
-	SearchIcon,
-	UserMinusIcon,
-} from "lucide-react";
+import { ContactRoundIcon, SearchIcon, UserMinusIcon } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 // ── Types ──────────────────────────────────────────────────────────────
@@ -134,14 +133,14 @@ export const ConversationAssign = ({
 	const currentAssignee = useMemo(
 		() =>
 			currentAssigneeId
-				? operators.find((op) => op.id === currentAssigneeId) ?? null
+				? (operators.find((op) => op.id === currentAssigneeId) ?? null)
 				: null,
 		[operators, currentAssigneeId],
 	);
 
 	// Label for the button
 	const assignLabel = currentAssigneeId
-		? currentAssignee?.name ?? currentAssigneeId.slice(0, 8)
+		? (currentAssignee?.name ?? currentAssigneeId.slice(0, 8))
 		: "Unassigned";
 
 	return (
@@ -187,8 +186,7 @@ export const ConversationAssign = ({
 								</div>
 							) : (
 								filteredOperators.map((operator) => {
-									const isCurrentAssignee =
-										operator.id === currentAssigneeId;
+									const isCurrentAssignee = operator.id === currentAssigneeId;
 
 									return (
 										<button

@@ -2,14 +2,16 @@
 
 import { Button } from "@repo/design-system/components/ui/button";
 import { Calendar } from "@repo/design-system/components/ui/calendar";
-import { Input } from "@repo/design-system/components/ui/input";
 import { Label } from "@repo/design-system/components/ui/label";
 import {
 	Popover,
 	PopoverContent,
 	PopoverTrigger,
 } from "@repo/design-system/components/ui/popover";
-import { RadioGroup, RadioGroupItem } from "@repo/design-system/components/ui/radio-group";
+import {
+	RadioGroup,
+	RadioGroupItem,
+} from "@repo/design-system/components/ui/radio-group";
 import {
 	Select,
 	SelectContent,
@@ -18,7 +20,7 @@ import {
 	SelectValue,
 } from "@repo/design-system/components/ui/select";
 import { CalendarIcon, ClockIcon } from "lucide-react";
-import { useMemo, useId, useState } from "react";
+import { useId, useMemo, useState } from "react";
 
 // ─── BORD-206: Schedule Picker Component ───
 
@@ -69,17 +71,19 @@ const formatRelativeTime = (date: Date, timezone: string): string => {
 	});
 
 	if (diffMinutes < 1) return "very soon";
-	if (diffMinutes < 60) return `in ${diffMinutes} minute${diffMinutes !== 1 ? "s" : ""}`;
-	if (diffHours < 24) return `in ${diffHours} hour${diffHours !== 1 ? "s" : ""} at ${timeFmt}`;
+	if (diffMinutes < 60)
+		return `in ${diffMinutes} minute${diffMinutes !== 1 ? "s" : ""}`;
+	if (diffHours < 24)
+		return `in ${diffHours} hour${diffHours !== 1 ? "s" : ""} at ${timeFmt}`;
 	if (diffDays === 1) return `tomorrow at ${timeFmt}`;
 	if (diffDays < 7) return `in ${diffDays} days at ${timeFmt}`;
 
-	return date.toLocaleDateString("en-US", {
+	return `${date.toLocaleDateString("en-US", {
 		weekday: "short",
 		month: "short",
 		day: "numeric",
 		timeZone: timezone,
-	}) + ` at ${timeFmt}`;
+	})} at ${timeFmt}`;
 };
 
 export interface SchedulePickerValue {
@@ -139,11 +143,23 @@ export const SchedulePicker = ({
 	// Propagate schedule changes upward
 	const emitChange = (mode: ScheduleMode, tz?: string) => {
 		if (mode === "now") {
-			onChange({ mode: "now", scheduledAt: null, timezone: tz ?? resolvedTimezone });
+			onChange({
+				mode: "now",
+				scheduledAt: null,
+				timezone: tz ?? resolvedTimezone,
+			});
 		} else if (scheduledAt) {
-			onChange({ mode: "scheduled", scheduledAt, timezone: tz ?? resolvedTimezone });
+			onChange({
+				mode: "scheduled",
+				scheduledAt,
+				timezone: tz ?? resolvedTimezone,
+			});
 		} else {
-			onChange({ mode: "scheduled", scheduledAt: null, timezone: tz ?? resolvedTimezone });
+			onChange({
+				mode: "scheduled",
+				scheduledAt: null,
+				timezone: tz ?? resolvedTimezone,
+			});
 		}
 	};
 
@@ -156,7 +172,7 @@ export const SchedulePicker = ({
 	};
 
 	// Propagate scheduledAt whenever it changes
-	const propagateSchedule = () => {
+	const _propagateSchedule = () => {
 		if (value.mode === "scheduled") {
 			onChange({ mode: "scheduled", scheduledAt, timezone: resolvedTimezone });
 		}
@@ -237,7 +253,10 @@ export const SchedulePicker = ({
 					{/* Timezone selector */}
 					<div className="flex flex-col gap-2">
 						<Label htmlFor={tzId}>Timezone</Label>
-						<Select value={resolvedTimezone} onValueChange={handleTimezoneChange}>
+						<Select
+							value={resolvedTimezone}
+							onValueChange={handleTimezoneChange}
+						>
 							<SelectTrigger id={tzId} className="w-full">
 								<SelectValue />
 							</SelectTrigger>
@@ -290,7 +309,10 @@ export const SchedulePicker = ({
 					<div className="flex flex-col gap-2">
 						<Label htmlFor={timeId}>Time</Label>
 						<div className="flex items-center gap-2">
-							<Select value={String(scheduleHour)} onValueChange={handleHourChange}>
+							<Select
+								value={String(scheduleHour)}
+								onValueChange={handleHourChange}
+							>
 								<SelectTrigger className="w-20" id={timeId}>
 									<SelectValue />
 								</SelectTrigger>
@@ -302,8 +324,13 @@ export const SchedulePicker = ({
 									))}
 								</SelectContent>
 							</Select>
-							<span className="flex items-center text-sm text-muted-foreground">:</span>
-							<Select value={String(scheduleMinute)} onValueChange={handleMinuteChange}>
+							<span className="flex items-center text-sm text-muted-foreground">
+								:
+							</span>
+							<Select
+								value={String(scheduleMinute)}
+								onValueChange={handleMinuteChange}
+							>
 								<SelectTrigger className="w-20">
 									<SelectValue />
 								</SelectTrigger>
@@ -322,7 +349,8 @@ export const SchedulePicker = ({
 					{/* Schedule validation & relative preview */}
 					{isScheduleInPast && scheduleDate && (
 						<p className="text-sm text-destructive">
-							Scheduled time is in the past. Please choose a future date and time.
+							Scheduled time is in the past. Please choose a future date and
+							time.
 						</p>
 					)}
 					{relativeTimePreview && !isScheduleInPast && (

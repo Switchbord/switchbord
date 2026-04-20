@@ -81,7 +81,7 @@ import {
 	useTransition,
 } from "react";
 
-import { BulkActionBar, type BulkAction } from "./bulk-action-bar";
+import { type BulkAction, BulkActionBar } from "./bulk-action-bar";
 import { ContactCustomFields } from "./contact-custom-fields";
 
 // ---------------------------------------------------------------------------
@@ -141,12 +141,12 @@ const metricValueClassName = "text-2xl font-semibold tracking-tight";
 
 // Extract metadata.tags (string[]) from a contact row
 const getMetaTags = (contact: Contact): string[] => {
-// The Contact domain type doesn't expose metadata directly, but our tags
-// from CRUD ops are stored in metadata.tags. The domain Contact.tags is the
-// legacy tag_links system (with tone). For CRUD we read from the API response
-// after mutation. The initialContacts come from the server, so we look at
-// the legacy tags list for the label strings as a fallback.
-return contact.tags.map((t) => t.label);
+	// The Contact domain type doesn't expose metadata directly, but our tags
+	// from CRUD ops are stored in metadata.tags. The domain Contact.tags is the
+	// legacy tag_links system (with tone). For CRUD we read from the API response
+	// after mutation. The initialContacts come from the server, so we look at
+	// the legacy tags list for the label strings as a fallback.
+	return contact.tags.map((t) => t.label);
 };
 
 // ---------------------------------------------------------------------------
@@ -222,7 +222,7 @@ const ContactSheet = ({
 					}),
 				});
 			} else {
-				res = await fetch(`/api/contacts/${initial!.id}`, {
+				res = await fetch(`/api/contacts/${initial?.id}`, {
 					method: "PATCH",
 					headers: { "Content-Type": "application/json" },
 					body: JSON.stringify({
@@ -688,7 +688,9 @@ export const ContactsWorkspace = ({
 							.filter(Boolean) as string[];
 
 						if (tagIds.length === 0) {
-							alert("No matching tags found. Create tags first via the contact editor.");
+							alert(
+								"No matching tags found. Create tags first via the contact editor.",
+							);
 							break;
 						}
 
@@ -704,7 +706,9 @@ export const ContactsWorkspace = ({
 						});
 						if (res.ok) {
 							const result = (await res.json()) as { contactsAffected: number };
-							alert(`Tags ${action === "tag-add" ? "added to" : "removed from"} ${result.contactsAffected} contacts.`);
+							alert(
+								`Tags ${action === "tag-add" ? "added to" : "removed from"} ${result.contactsAffected} contacts.`,
+							);
 							clearSelection();
 						}
 						break;
@@ -744,9 +748,7 @@ export const ContactsWorkspace = ({
 							const result = (await res.json()) as { contactsDeleted: number };
 							// Remove deleted contacts from local state
 							const deletedSet = new Set(ids);
-							setContacts((prev) =>
-								prev.filter((c) => !deletedSet.has(c.id)),
-							);
+							setContacts((prev) => prev.filter((c) => !deletedSet.has(c.id)));
 							setSelectedId((prev) => {
 								if (deletedSet.has(prev)) {
 									const remaining = contacts.filter(
@@ -1034,12 +1036,8 @@ export const ContactsWorkspace = ({
 												<TableCell>
 													<Checkbox
 														checked={selectedContactIds.has(contact.id)}
-														onCheckedChange={(checked) => {
-															toggleContactSelection(
-																contact.id,
-																false,
-																index,
-															);
+														onCheckedChange={(_checked) => {
+															toggleContactSelection(contact.id, false, index);
 														}}
 														onClick={(e) => {
 															e.stopPropagation();
@@ -1200,27 +1198,27 @@ export const ContactsWorkspace = ({
 									</div>
 								</div>
 
-							<div className="flex flex-col gap-3">
-								<div className="text-sm font-medium">Tags</div>
-								<div className="flex flex-wrap gap-2">
-									{selectedContact.tags.length > 0 ? (
-										selectedContact.tags.map((tag) => (
-											<Badge key={tag.id} variant="outline">
-												{tag.label}
-											</Badge>
-										))
-									) : (
-										<Badge variant="outline">No tags yet</Badge>
-									)}
+								<div className="flex flex-col gap-3">
+									<div className="text-sm font-medium">Tags</div>
+									<div className="flex flex-wrap gap-2">
+										{selectedContact.tags.length > 0 ? (
+											selectedContact.tags.map((tag) => (
+												<Badge key={tag.id} variant="outline">
+													{tag.label}
+												</Badge>
+											))
+										) : (
+											<Badge variant="outline">No tags yet</Badge>
+										)}
+									</div>
 								</div>
-							</div>
 
-							<ContactCustomFields
-								contactId={selectedContact.id}
-								workspaceId={workspaceId}
-							/>
+								<ContactCustomFields
+									contactId={selectedContact.id}
+									workspaceId={workspaceId}
+								/>
 
-							<Separator />
+								<Separator />
 
 								<div className="rounded-xl border border-border/70 bg-muted/20 p-4 text-sm text-muted-foreground">
 									Last inbound: {formatDateTime(selectedContact.lastInboundAt)}

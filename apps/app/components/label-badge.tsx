@@ -13,9 +13,7 @@ interface LabelBadgeProps {
 
 export const LabelBadge = ({ label, size = "default" }: LabelBadgeProps) => {
 	const sizeClasses =
-		size === "sm"
-			? "px-1.5 py-0 text-[10px]"
-			: "px-2 py-0.5 text-xs";
+		size === "sm" ? "px-1.5 py-0 text-[10px]" : "px-2 py-0.5 text-xs";
 
 	return (
 		<span

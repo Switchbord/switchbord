@@ -3,6 +3,7 @@ import { resolveDefaultWorkspaceId } from "@/lib/workspace-resolver";
 
 export const POST = async () => {
 	try {
+		// biome-ignore lint/style/noNonNullAssertion: justified non-null assertion
 		const workspaceId = (await resolveDefaultWorkspaceId())!;
 		const job = await queueOutboxJob({
 			jobType: "template.sync",

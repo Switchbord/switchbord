@@ -142,10 +142,7 @@ export const getWorkspaceHealthScore = async (
 			.from("messaging_events")
 			.select("created_at, event_type, payload")
 			.eq("workspace_id", workspaceId)
-			.in("event_type", [
-				"message.inbound_received",
-				"message.sent",
-			])
+			.in("event_type", ["message.inbound_received", "message.sent"])
 			.gte("created_at", sevenDaysAgo)
 			.order("created_at", { ascending: true })
 			.limit(5000);
@@ -160,13 +157,8 @@ export const getWorkspaceHealthScore = async (
 			for (const event of events) {
 				if (event.event_type === "message.inbound_received") {
 					lastInboundAt = event.created_at;
-				} else if (
-					event.event_type === "message.sent" &&
-					lastInboundAt
-				) {
-					const gap =
-						Date.parse(event.created_at) -
-						Date.parse(lastInboundAt);
+				} else if (event.event_type === "message.sent" && lastInboundAt) {
+					const gap = Date.parse(event.created_at) - Date.parse(lastInboundAt);
 					if (gap >= 0 && gap < 24 * 60 * 60 * 1000) {
 						responseTimes.push(gap);
 					}
@@ -293,8 +285,8 @@ export const getGrowthMetrics = async (
 		}
 
 		// Cumulative contacts
-		const contactDates = Array.from(contactsByDay.entries()).sort(
-			([a], [b]) => a.localeCompare(b),
+		const contactDates = Array.from(contactsByDay.entries()).sort(([a], [b]) =>
+			a.localeCompare(b),
 		);
 		let cumulativeContacts = 0;
 		const contactsGrowth = contactDates.map(([date, count]) => {
@@ -310,8 +302,8 @@ export const getGrowthMetrics = async (
 		}
 
 		// Cumulative conversations
-		const convDates = Array.from(convsByDay.entries()).sort(
-			([a], [b]) => a.localeCompare(b),
+		const convDates = Array.from(convsByDay.entries()).sort(([a], [b]) =>
+			a.localeCompare(b),
 		);
 		let cumulativeConvs = 0;
 		const conversationVolumeTrend = convDates.map(([date, count]) => {

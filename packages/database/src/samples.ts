@@ -51,6 +51,7 @@ export const insertSampleTemplateInSupabase = async (
 
 	const now = new Date().toISOString();
 
+	// biome-ignore lint/suspicious/noExplicitAny: tables not yet in generated Database type
 	await (admin as SupabaseClient<any>).from("templates").insert({
 		workspace_id: workspaceId,
 		name: SAMPLE_TEMPLATE.name,

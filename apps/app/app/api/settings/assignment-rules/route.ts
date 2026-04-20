@@ -1,12 +1,12 @@
 import {
-	createAdminClient,
-	getAssignmentRulesFromSupabase,
-	createAssignmentRuleInSupabase,
-	updateAssignmentRuleInSupabase,
-	deleteAssignmentRuleFromSupabase,
 	type AssignmentRuleType,
-	type RoundRobinConfig,
+	createAdminClient,
+	createAssignmentRuleInSupabase,
+	deleteAssignmentRuleFromSupabase,
+	getAssignmentRulesFromSupabase,
 	type QueueBasedConfig,
+	type RoundRobinConfig,
+	updateAssignmentRuleInSupabase,
 } from "@repo/database";
 import { NextResponse } from "next/server";
 import { requireSettingsAccess } from "@/lib/settings-auth";
@@ -44,7 +44,11 @@ export const POST = async (request: Request) => {
 			config?: RoundRobinConfig | QueueBasedConfig;
 		};
 
-		if (!body.name || typeof body.name !== "string" || body.name.trim().length === 0) {
+		if (
+			!body.name ||
+			typeof body.name !== "string" ||
+			body.name.trim().length === 0
+		) {
 			return NextResponse.json({ error: "name_required" }, { status: 400 });
 		}
 

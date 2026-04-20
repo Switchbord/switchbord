@@ -8,8 +8,8 @@ import {
 	SettingsIcon,
 	UsersIcon,
 } from "lucide-react";
-import Link from "next/link";
 import type { Route } from "next";
+import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 
@@ -26,11 +26,31 @@ interface MobileBottomBarProps {
 }
 
 const tabs: Omit<TabItem, "badge">[] = [
-	{ href: "/inbox" as Route, label: "Inbox", icon: <InboxIcon className="size-5" /> },
-	{ href: "/contacts" as Route, label: "Contacts", icon: <UsersIcon className="size-5" /> },
-	{ href: "/campaigns" as Route, label: "Campaigns", icon: <BookOpenIcon className="size-5" /> },
-	{ href: "/agents" as Route, label: "Agents", icon: <BotIcon className="size-5" /> },
-	{ href: "/settings" as Route, label: "Settings", icon: <SettingsIcon className="size-5" /> },
+	{
+		href: "/inbox" as Route,
+		label: "Inbox",
+		icon: <InboxIcon className="size-5" />,
+	},
+	{
+		href: "/contacts" as Route,
+		label: "Contacts",
+		icon: <UsersIcon className="size-5" />,
+	},
+	{
+		href: "/campaigns" as Route,
+		label: "Campaigns",
+		icon: <BookOpenIcon className="size-5" />,
+	},
+	{
+		href: "/agents" as Route,
+		label: "Agents",
+		icon: <BotIcon className="size-5" />,
+	},
+	{
+		href: "/settings" as Route,
+		label: "Settings",
+		icon: <SettingsIcon className="size-5" />,
+	},
 ];
 
 export const MobileBottomBar = ({
@@ -41,7 +61,6 @@ export const MobileBottomBar = ({
 	return (
 		<nav
 			className="fixed inset-x-0 bottom-0 z-50 flex md:hidden h-14 items-center justify-around border-t border-border bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/80"
-			role="tablist"
 			aria-label="Mobile navigation"
 		>
 			{tabs.map((tab) => {

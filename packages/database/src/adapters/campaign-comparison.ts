@@ -71,9 +71,7 @@ export const getCampaignComparison = async (
 		campaignQuery = campaignQuery.in("id", [...campaignIds]);
 	} else {
 		// Default: only campaigns from the last 30 days
-		const thirtyDaysAgo = new Date(
-			Date.now() - THIRTY_DAYS_MS,
-		).toISOString();
+		const thirtyDaysAgo = new Date(Date.now() - THIRTY_DAYS_MS).toISOString();
 		campaignQuery = campaignQuery.gte("created_at", thirtyDaysAgo);
 	}
 
@@ -218,13 +216,10 @@ export const getCampaignComparison = async (
 			totalRead: stats.read,
 			totalReplied,
 			totalFailed: stats.failed,
-			deliveryRate:
-				Math.round((stats.delivered / attempted) * 10000) / 100,
+			deliveryRate: Math.round((stats.delivered / attempted) * 10000) / 100,
 			readRate: Math.round((stats.read / attempted) * 10000) / 100,
-			replyRate:
-				Math.round((totalReplied / attempted) * 10000) / 100,
-			failureRate:
-				Math.round((stats.failed / attempted) * 10000) / 100,
+			replyRate: Math.round((totalReplied / attempted) * 10000) / 100,
+			failureRate: Math.round((stats.failed / attempted) * 10000) / 100,
 		};
 	});
 

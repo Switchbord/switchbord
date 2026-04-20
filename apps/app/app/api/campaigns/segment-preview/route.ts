@@ -32,10 +32,7 @@ export const POST = async (request: Request) => {
 		return NextResponse.json(preview);
 	} catch (error) {
 		if (error instanceof Error && error.message === "unauthenticated") {
-			return NextResponse.json(
-				{ error: "unauthenticated" },
-				{ status: 401 },
-			);
+			return NextResponse.json({ error: "unauthenticated" }, { status: 401 });
 		}
 		if (error instanceof Error && error.message === "forbidden") {
 			return NextResponse.json({ error: "forbidden" }, { status: 403 });

@@ -3,13 +3,13 @@
 import {
 	Dialog,
 	DialogContent,
+	DialogDescription,
 	DialogHeader,
 	DialogTitle,
-	DialogDescription,
 } from "@repo/design-system/components/ui/dialog";
 import { Kbd, KbdGroup } from "@repo/design-system/components/ui/kbd";
-import { INBOX_SHORTCUTS } from "@/lib/inbox-keyboard-shortcuts";
 import type { ShortcutDefinition } from "@/lib/inbox-keyboard-shortcuts";
+import { INBOX_SHORTCUTS } from "@/lib/inbox-keyboard-shortcuts";
 
 // ── Helpers ───────────────────────────────────────────────────────────────
 
@@ -22,7 +22,12 @@ const CATEGORY_LABELS: Record<Category, string> = {
 	general: "General",
 };
 
-const CATEGORY_ORDER: readonly Category[] = ["navigation", "action", "search", "general"];
+const CATEGORY_ORDER: readonly Category[] = [
+	"navigation",
+	"action",
+	"search",
+	"general",
+];
 
 // ── Component ─────────────────────────────────────────────────────────────
 
@@ -50,8 +55,7 @@ export function KeyboardShortcutsHelp({
 				<DialogHeader>
 					<DialogTitle>Keyboard Shortcuts</DialogTitle>
 					<DialogDescription>
-						Use these shortcuts to navigate and manage your inbox
-						faster.
+						Use these shortcuts to navigate and manage your inbox faster.
 					</DialogDescription>
 				</DialogHeader>
 				<div className="space-y-5">
@@ -66,9 +70,7 @@ export function KeyboardShortcutsHelp({
 										key={shortcut.key}
 										className="flex items-center justify-between rounded-md px-2 py-1.5 text-sm"
 									>
-										<span className="text-foreground">
-											{shortcut.label}
-										</span>
+										<span className="text-foreground">{shortcut.label}</span>
 										<KbdGroup>
 											<Kbd>{shortcut.key}</Kbd>
 										</KbdGroup>

@@ -1,4 +1,4 @@
-import type { ConversationStatus, AssignmentStatus } from "@repo/domain";
+import type { ConversationStatus } from "@repo/domain";
 
 // ── Saved View types ──────────────────────────────────────────────────────
 
@@ -66,7 +66,9 @@ export function createViewId(): string {
 }
 
 /** Return the default view from a list (or undefined). */
-export function getDefaultView(views: readonly SavedView[]): SavedView | undefined {
+export function getDefaultView(
+	views: readonly SavedView[],
+): SavedView | undefined {
 	return views.find((v) => v.isDefault);
 }
 

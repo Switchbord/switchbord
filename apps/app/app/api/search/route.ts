@@ -1,12 +1,8 @@
 import { auth } from "@repo/auth/server";
 import {
 	createAdminClient,
-	searchMessages,
 	searchConversations,
-} from "@repo/database";
-import type {
-	MessageSearchResult,
-	ConversationSearchResult,
+	searchMessages,
 } from "@repo/database";
 import { NextResponse } from "next/server";
 import { resolveOperatorWorkspaceAccessForRequest } from "@/lib/operator-access";
@@ -106,9 +102,6 @@ export const GET = async (request: Request) => {
 		if (error instanceof Error && error.message === "forbidden") {
 			return NextResponse.json({ error: "forbidden" }, { status: 403 });
 		}
-		return NextResponse.json(
-			{ error: "search_failed" },
-			{ status: 500 },
-		);
+		return NextResponse.json({ error: "search_failed" }, { status: 500 });
 	}
 };

@@ -99,7 +99,9 @@ export const MAX_BUTTONS = 3;
  * Validate a `RichTemplate` against Meta's rules and return an array of
  * issues. An empty array means the template is valid.
  */
-export function validateRichTemplate(template: RichTemplate): TemplateValidationIssue[] {
+export function validateRichTemplate(
+	template: RichTemplate,
+): TemplateValidationIssue[] {
 	const issues: TemplateValidationIssue[] = [];
 
 	// Name
@@ -108,7 +110,8 @@ export function validateRichTemplate(template: RichTemplate): TemplateValidation
 	} else if (!/^[a-z0-9_]{1,512}$/.test(template.name)) {
 		issues.push({
 			field: "name",
-			message: "Name must be lowercase alphanumeric with underscores (1–512 chars).",
+			message:
+				"Name must be lowercase alphanumeric with underscores (1–512 chars).",
 		});
 	}
 
@@ -122,7 +125,8 @@ export function validateRichTemplate(template: RichTemplate): TemplateValidation
 					message: `Header text must be ≤ ${HEADER_TEXT_MAX} chars (currently ${len}).`,
 				});
 			}
-			const varCount = (template.header.text?.match(/\{\{\d+\}\}/g) ?? []).length;
+			const varCount = (template.header.text?.match(/\{\{\d+\}\}/g) ?? [])
+				.length;
 			if (varCount > 1) {
 				issues.push({
 					field: "header",
@@ -228,5 +232,7 @@ export function extractVariableIndices(text: string): string[] {
 	for (const m of text.matchAll(/\{\{(\d+)\}\}/g)) {
 		set.add(m[1]);
 	}
-	return [...set].sort((a, b) => Number.parseInt(a, 10) - Number.parseInt(b, 10));
+	return [...set].sort(
+		(a, b) => Number.parseInt(a, 10) - Number.parseInt(b, 10),
+	);
 }

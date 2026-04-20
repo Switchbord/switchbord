@@ -7,14 +7,13 @@
 // banner rendered) and realtime subscription simply stays empty.
 
 import { createBrowserSupabaseClient } from "@repo/auth/client";
-import { subscribeToWorkspace as subscribeToWorkspaceBroadcast } from "@repo/realtime";
+import type { BroadcastEventType } from "@repo/database";
 import {
-	subscribeToWorkspace as subscribeToWorkspaceLegacy,
+	CONVERSATION_UPDATED,
 	MESSAGE_RECEIVED,
 	MESSAGE_STATUS_UPDATED,
-	CONVERSATION_UPDATED,
+	subscribeToWorkspace as subscribeToWorkspaceLegacy,
 } from "@repo/database";
-import type { BroadcastEventType } from "@repo/database";
 import { EmptyState } from "@repo/design-system/components/empty-state";
 import { Button } from "@repo/design-system/components/ui/button";
 import { ScrollArea } from "@repo/design-system/components/ui/scroll-area";
@@ -36,6 +35,7 @@ import type {
 	RuntimeStatus,
 	Template,
 } from "@repo/domain";
+import { subscribeToWorkspace as subscribeToWorkspaceBroadcast } from "@repo/realtime";
 import {
 	ActivityIcon,
 	AlertTriangleIcon,
@@ -53,19 +53,18 @@ import {
 	XIcon,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useInboxStore } from "@/stores";
 import { useInboxShortcuts } from "@/lib/inbox-keyboard-shortcuts";
 import type { SavedViewFilters } from "@/lib/saved-views";
 import { useIsMobile } from "@/lib/use-media-query";
+import { useInboxStore } from "@/stores";
 import { ConversationAssign } from "./conversation-assign";
 import { ConversationNotes } from "./conversation-notes";
-import { LabelPicker } from "./label-picker";
-import { LabelBadge } from "./label-badge";
 import { InboxMobileLayout } from "./inbox-mobile-layout";
 import { InboxSidebar } from "./inbox-sidebar";
-import { ShortcutHelp } from "./shortcut-help";
-import { SavedViewsMenu } from "./saved-views-menu";
+import { LabelPicker } from "./label-picker";
 import { ReplyPicker } from "./reply-picker";
+import { SavedViewsMenu } from "./saved-views-menu";
+import { ShortcutHelp } from "./shortcut-help";
 import { SLAIndicator } from "./sla-indicator";
 
 // ── AI draft types (from message_drafts table) ─────────────────────────────
@@ -162,7 +161,9 @@ export const InboxWorkspace = ({
 	const [draftsEndpointMissing, setDraftsEndpointMissing] = useState(false);
 	const [draftActionError, setDraftActionError] = useState<string | null>(null);
 	const [shortcutsHelpOpen, setShortcutsHelpOpen] = useState(false);
-	const [savedViewFilters, setSavedViewFilters] = useState<SavedViewFilters>({});
+	const [savedViewFilters, setSavedViewFilters] = useState<SavedViewFilters>(
+		{},
+	);
 	const [detailTab, setDetailTab] = useState<"contact" | "notes">("contact");
 	const isMountedRef = useRef(true);
 	const refreshDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -203,14 +204,11 @@ export const InboxWorkspace = ({
 		const cid = selectedConversationIdRef.current;
 		if (!cid) return;
 		try {
-			const res = await fetch(
-				`/api/inbox/conversations/${cid}`,
-				{
-					method: "PATCH",
-					headers: { "Content-Type": "application/json" },
-					body: JSON.stringify({ status: "resolved" }),
-				},
-			);
+			const res = await fetch(`/api/inbox/conversations/${cid}`, {
+				method: "PATCH",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({ status: "resolved" }),
+			});
 			if (!res.ok) throw new Error("Archive failed");
 			// Optimistic: remove from local list; realtime will confirm
 			setLocalConversations((prev) => prev.filter((c) => c.id !== cid));
@@ -230,16 +228,13 @@ export const InboxWorkspace = ({
 		if (!conversation) return;
 		const isStarred = conversation.tags.some((t) => t.label === "starred");
 		try {
-			const res = await fetch(
-				`/api/inbox/conversations/${cid}`,
-				{
-					method: "PATCH",
-					headers: { "Content-Type": "application/json" },
-					body: JSON.stringify({
-						tagAction: isStarred ? "unstar" : "star",
-					}),
-				},
-			);
+			const res = await fetch(`/api/inbox/conversations/${cid}`, {
+				method: "PATCH",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({
+					tagAction: isStarred ? "unstar" : "star",
+				}),
+			});
 			if (!res.ok) throw new Error("Star toggle failed");
 			// Optimistic: remove from local list; realtime will confirm
 			setLocalConversations((prev) => prev.filter((c) => c.id !== cid));
@@ -267,12 +262,9 @@ export const InboxWorkspace = ({
 		onShowHelp: () => setShortcutsHelpOpen(true),
 	});
 
-	const handleApplySavedView = useCallback(
-		(filters: SavedViewFilters) => {
-			setSavedViewFilters(filters);
-		},
-		[],
-	);
+	const handleApplySavedView = useCallback((filters: SavedViewFilters) => {
+		setSavedViewFilters(filters);
+	}, []);
 
 	const selectedConversation = useMemo(
 		() =>
@@ -452,7 +444,7 @@ export const InboxWorkspace = ({
 		const supabase = createBrowserSupabaseClient();
 
 		// Feature flag: check USE_BROADCAST_REALTIME env var
-		const useBroadcastRealtime =
+		const _useBroadcastRealtime =
 			typeof window !== "undefined" &&
 			(process.env.NEXT_PUBLIC_USE_BROADCAST_REALTIME === "true" ||
 				localStorage.getItem("USE_BROADCAST_REALTIME") === "true");
@@ -589,7 +581,7 @@ export const InboxWorkspace = ({
 				refreshDebounceRef.current = null;
 			}
 			pendingConversationRefreshIdsRef.current.clear();
-			unsubscribeBroadcast();
+			unsubscribeBroadcast.unsubscribe();
 			void supabase.removeChannel(realtimeChannel);
 			void supabase.removeChannel(broadcastChannel);
 		};
@@ -845,7 +837,7 @@ export const InboxWorkspace = ({
 		// BORD-203: Broadcast listener for draft changes alongside postgres_changes.
 		// Uses workspaceId from component props; falls back to empty (no-op) if unavailable.
 		const draftBroadcastChannel = workspaceId
-			? subscribeToWorkspace(
+			? subscribeToWorkspaceLegacy(
 					supabase,
 					workspaceId,
 					(event: BroadcastEventType) => {
@@ -858,7 +850,8 @@ export const InboxWorkspace = ({
 
 		return () => {
 			void supabase.removeChannel(channel);
-			if (draftBroadcastChannel) void supabase.removeChannel(draftBroadcastChannel);
+			if (draftBroadcastChannel)
+				void supabase.removeChannel(draftBroadcastChannel);
 		};
 	}, [fetchPendingDrafts, selectedConversation?.id, draftsEndpointMissing]);
 
@@ -1004,9 +997,7 @@ export const InboxWorkspace = ({
 				Provider P95
 			</div>
 			{isRefreshingConversation ? (
-				<span className="text-xs text-muted-foreground">
-					Refreshing…
-				</span>
+				<span className="text-xs text-muted-foreground">Refreshing…</span>
 			) : null}
 			<div className="ml-auto flex items-center gap-2">
 				<Button
@@ -1070,43 +1061,45 @@ export const InboxWorkspace = ({
 												<ConversationStatusBadge
 													status={selectedConversation.status}
 												/>
-							<ServiceWindowBadge
-									state={selectedConversation.serviceWindowState}
-								/>
-								<SLAIndicator
-									slaDeadline={selectedConversation.slaDeadline}
-									slaBreached={selectedConversation.slaBreached}
-									slaFirstResponseAt={selectedConversation.slaFirstResponseAt}
-									size="md"
-								/>
+												<ServiceWindowBadge
+													state={selectedConversation.serviceWindowState}
+												/>
+												<SLAIndicator
+													slaDeadline={selectedConversation.slaDeadline}
+													slaBreached={selectedConversation.slaBreached}
+													slaFirstResponseAt={
+														selectedConversation.slaFirstResponseAt
+													}
+													size="md"
+												/>
 											</div>
 											<p className="text-sm text-muted-foreground">
 												{selectedConversation.subject} ·{" "}
 												{selectedConversation.contact.phoneNumber}
 											</p>
 										</div>
-					<div className="flex flex-wrap gap-2">
-						<ConversationAssign
-							conversationId={selectedConversation.id}
-							currentAssigneeId={
-								selectedConversation.assignee?.id ?? null
-							}
-							onAssignChange={() => {
-								void refreshConversations([selectedConversation.id]);
-							}}
-						/>
-						<LabelPicker
-							conversationId={selectedConversation.id}
-							onLabelsChange={() => {
-								void refreshConversations([selectedConversation.id]);
-							}}
-						/>
-								{selectedConversation.quickActions.map((action) => (
-									<Button key={action.id} size="sm" variant="outline">
-										{action.label}
-									</Button>
-								))}
-							</div>
+										<div className="flex flex-wrap gap-2">
+											<ConversationAssign
+												conversationId={selectedConversation.id}
+												currentAssigneeId={
+													selectedConversation.assignee?.id ?? null
+												}
+												onAssignChange={() => {
+													void refreshConversations([selectedConversation.id]);
+												}}
+											/>
+											<LabelPicker
+												conversationId={selectedConversation.id}
+												onLabelsChange={() => {
+													void refreshConversations([selectedConversation.id]);
+												}}
+											/>
+											{selectedConversation.quickActions.map((action) => (
+												<Button key={action.id} size="sm" variant="outline">
+													{action.label}
+												</Button>
+											))}
+										</div>
 									</div>
 								</div>
 								<Separator />
@@ -1248,25 +1241,25 @@ export const InboxWorkspace = ({
 											{selectedConversation.draftError ?? sendError}
 										</div>
 									) : null}
-							<div className="grid gap-3 md:grid-cols-[1fr_220px]">
-								<div className="space-y-1.5">
-									<div className="flex items-center gap-1">
-										{workspaceId && (
-											<ReplyPicker
-												workspaceId={workspaceId}
-												onSelect={insertSavedReply}
+									<div className="grid gap-3 md:grid-cols-[1fr_220px]">
+										<div className="space-y-1.5">
+											<div className="flex items-center gap-1">
+												{workspaceId && (
+													<ReplyPicker
+														workspaceId={workspaceId}
+														onSelect={insertSavedReply}
+													/>
+												)}
+											</div>
+											<Textarea
+												ref={composeRef}
+												disabled={isSending}
+												onChange={(event) => setDraft(event.target.value)}
+												placeholder="Compose operator reply, note, or template seed…"
+												value={draft}
+												className="resize-none"
 											/>
-										)}
-									</div>
-									<Textarea
-										ref={composeRef}
-										disabled={isSending}
-										onChange={(event) => setDraft(event.target.value)}
-										placeholder="Compose operator reply, note, or template seed…"
-										value={draft}
-										className="resize-none"
-									/>
-								</div>
+										</div>
 										<div className="space-y-3">
 											<Select
 												disabled={isSending}
@@ -1316,113 +1309,114 @@ export const InboxWorkspace = ({
 								</div>
 							</div>
 
-						{/* Contact drawer / Notes tab */}
-						<div className="flex w-[320px] flex-col bg-background">
-							<div className="flex-none p-4">
-								<div className="flex items-center gap-1">
-									<Button
-										variant={detailTab === "contact" ? "secondary" : "ghost"}
-										size="sm"
-										className="gap-1.5"
-										onClick={() => setDetailTab("contact")}
-									>
-										<ContactRoundIcon className="size-3.5" />
-										Contact
-									</Button>
-									<Button
-										variant={detailTab === "notes" ? "secondary" : "ghost"}
-										size="sm"
-										className="gap-1.5"
-										onClick={() => setDetailTab("notes")}
-									>
-										<StickyNoteIcon className="size-3.5" />
-										Notes
-									</Button>
+							{/* Contact drawer / Notes tab */}
+							<div className="flex w-[320px] flex-col bg-background">
+								<div className="flex-none p-4">
+									<div className="flex items-center gap-1">
+										<Button
+											variant={detailTab === "contact" ? "secondary" : "ghost"}
+											size="sm"
+											className="gap-1.5"
+											onClick={() => setDetailTab("contact")}
+										>
+											<ContactRoundIcon className="size-3.5" />
+											Contact
+										</Button>
+										<Button
+											variant={detailTab === "notes" ? "secondary" : "ghost"}
+											size="sm"
+											className="gap-1.5"
+											onClick={() => setDetailTab("notes")}
+										>
+											<StickyNoteIcon className="size-3.5" />
+											Notes
+										</Button>
+									</div>
 								</div>
-							</div>
-							<Separator />
-							{detailTab === "notes" ? (
-								<ConversationNotes
-									conversationId={selectedConversation.id}
-								/>
-							) : (
-							<div className="flex-1 overflow-hidden">
-								<ScrollArea className="h-full">
-									<div className="space-y-6 p-4">
-										<section className="space-y-2">
-											<div className="text-sm font-medium">Profile</div>
-											<div className="text-sm text-muted-foreground">
-												{selectedConversation.contact.name}
-											</div>
-											<div className="text-sm text-muted-foreground">
-												{selectedConversation.contact.phoneNumber}
-											</div>
-											<div className="text-sm text-muted-foreground">
-												{selectedConversation.contact.email ?? "No email"}
-											</div>
-											<div className="text-sm text-muted-foreground">
-												Subscriber status:{" "}
-												{selectedConversation.contact.subscriberStatus}
-											</div>
-										</section>
-										<Separator />
-										<section className="grid grid-cols-2 gap-3">
-								<div className="rounded-lg border border-border/70 p-3">
-										<div className="text-xs text-muted-foreground">
-											Orders
-										</div>
-										<div className="text-xl font-semibold">
-											{selectedConversation.contact.totalOrders}
-										</div>
-									</div>
-									<div className="rounded-lg border border-border/70 p-3">
-												<div className="text-xs text-muted-foreground">
-													LTV
-												</div>
-												<div className="text-xl font-semibold">
-													{formatCurrency(
-														selectedConversation.contact.lifetimeValue,
-													)}
-												</div>
-											</div>
-										</section>
-										<Separator />
-										<section className="space-y-2">
-											<div className="flex items-center gap-2 text-sm font-medium">
-												<ContactRoundIcon className="size-4" />
-												Tags
-											</div>
-											<div className="flex flex-wrap gap-2">
-												{selectedConversation.tags.map((tag) => (
-													<span
-														className="rounded-full border border-border/70 px-2 py-1 text-xs text-muted-foreground"
-														key={tag.id}
-													>
-														{tag.label}
-													</span>
-												))}
-											</div>
-										</section>
-										<Separator />
-										<section className="space-y-3">
-											<div className="text-sm font-medium">Notes</div>
-											{selectedConversation.notes.map((note) => (
-												<div className="rounded-xl border border-border/70 p-3" key={note.id}>
-													<div className="text-xs text-muted-foreground">
-														{note.authorName} ·{" "}
-														{new Date(note.createdAt).toLocaleString()}
+								<Separator />
+								{detailTab === "notes" ? (
+									<ConversationNotes conversationId={selectedConversation.id} />
+								) : (
+									<div className="flex-1 overflow-hidden">
+										<ScrollArea className="h-full">
+											<div className="space-y-6 p-4">
+												<section className="space-y-2">
+													<div className="text-sm font-medium">Profile</div>
+													<div className="text-sm text-muted-foreground">
+														{selectedConversation.contact.name}
 													</div>
-													<div className="mt-2 text-sm leading-6">
-														{note.body}
+													<div className="text-sm text-muted-foreground">
+														{selectedConversation.contact.phoneNumber}
 													</div>
-												</div>
-											))}
-										</section>
+													<div className="text-sm text-muted-foreground">
+														{selectedConversation.contact.email ?? "No email"}
+													</div>
+													<div className="text-sm text-muted-foreground">
+														Subscriber status:{" "}
+														{selectedConversation.contact.subscriberStatus}
+													</div>
+												</section>
+												<Separator />
+												<section className="grid grid-cols-2 gap-3">
+													<div className="rounded-lg border border-border/70 p-3">
+														<div className="text-xs text-muted-foreground">
+															Orders
+														</div>
+														<div className="text-xl font-semibold">
+															{selectedConversation.contact.totalOrders}
+														</div>
+													</div>
+													<div className="rounded-lg border border-border/70 p-3">
+														<div className="text-xs text-muted-foreground">
+															LTV
+														</div>
+														<div className="text-xl font-semibold">
+															{formatCurrency(
+																selectedConversation.contact.lifetimeValue,
+															)}
+														</div>
+													</div>
+												</section>
+												<Separator />
+												<section className="space-y-2">
+													<div className="flex items-center gap-2 text-sm font-medium">
+														<ContactRoundIcon className="size-4" />
+														Tags
+													</div>
+													<div className="flex flex-wrap gap-2">
+														{selectedConversation.tags.map((tag) => (
+															<span
+																className="rounded-full border border-border/70 px-2 py-1 text-xs text-muted-foreground"
+																key={tag.id}
+															>
+																{tag.label}
+															</span>
+														))}
+													</div>
+												</section>
+												<Separator />
+												<section className="space-y-3">
+													<div className="text-sm font-medium">Notes</div>
+													{selectedConversation.notes.map((note) => (
+														<div
+															className="rounded-xl border border-border/70 p-3"
+															key={note.id}
+														>
+															<div className="text-xs text-muted-foreground">
+																{note.authorName} ·{" "}
+																{new Date(note.createdAt).toLocaleString()}
+															</div>
+															<div className="mt-2 text-sm leading-6">
+																{note.body}
+															</div>
+														</div>
+													))}
+												</section>
+											</div>
+										</ScrollArea>
 									</div>
-								</ScrollArea>
+								)}
 							</div>
-							)}
-						</div>
 						</div>
 					) : (
 						<EmptyState

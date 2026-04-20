@@ -1,5 +1,6 @@
 "use client";
 
+import { EmptyState } from "@repo/design-system/components/empty-state";
 import { Badge } from "@repo/design-system/components/ui/badge";
 import { Button } from "@repo/design-system/components/ui/button";
 import {
@@ -9,7 +10,6 @@ import {
 	CardHeader,
 	CardTitle,
 } from "@repo/design-system/components/ui/card";
-import { EmptyState } from "@repo/design-system/components/empty-state";
 import { Input } from "@repo/design-system/components/ui/input";
 import { Separator } from "@repo/design-system/components/ui/separator";
 import {
@@ -228,24 +228,24 @@ export const TemplatesWorkspace = ({
 						</Tabs>
 					</CardHeader>
 					<CardContent>
-					{filteredTemplates.length === 0 ? (
-						initialTemplates.length === 0 ? (
-						<EmptyState
-							icon={ScanTextIcon}
-							title="No templates yet"
-							description="Load a sample template to see how it works, or create your first template from scratch."
-							action={{
-								label: seeding ? "Loading…" : "Load sample template",
-								onClick: () => void loadSampleTemplate(),
-							}}
-						/>
-						) : (
-							<EmptyState
-								icon={ScanTextIcon}
-								title="No mirrored templates match"
-								description="Widen the category or search criteria to inspect another template revision."
-							/>
-						)
+						{filteredTemplates.length === 0 ? (
+							initialTemplates.length === 0 ? (
+								<EmptyState
+									icon={ScanTextIcon}
+									title="No templates yet"
+									description="Load a sample template to see how it works, or create your first template from scratch."
+									action={{
+										label: seeding ? "Loading…" : "Load sample template",
+										onClick: () => void loadSampleTemplate(),
+									}}
+								/>
+							) : (
+								<EmptyState
+									icon={ScanTextIcon}
+									title="No mirrored templates match"
+									description="Widen the category or search criteria to inspect another template revision."
+								/>
+							)
 						) : (
 							<Table>
 								<TableHeader>

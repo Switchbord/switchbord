@@ -16,8 +16,8 @@ type CaseStudy = {
 	industry: string;
 	teamSize: string;
 	result: string;
-	// biome-ignore lint/suspicious/noExplicitAny: JSX type not available without Next.js tsconfig resolution
 	// eslint-disable-next-line @typescript-eslint/no-explicit-any
+	// biome-ignore lint/suspicious/noExplicitAny: JSX type not available without Next.js tsconfig resolution
 	body: any;
 };
 

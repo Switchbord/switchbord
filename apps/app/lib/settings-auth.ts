@@ -1,7 +1,13 @@
 import { auth } from "@repo/auth/server";
 import { resolveOperatorWorkspaceAccessForRequest } from "@/lib/operator-access";
 
-const allowedSettingsRoles = new Set(["owner", "admin", "billing", "user", "member"]);
+const allowedSettingsRoles = new Set([
+	"owner",
+	"admin",
+	"billing",
+	"user",
+	"member",
+]);
 const allowedAccessManagementRoles = new Set(["owner", "admin"]);
 const allowedBillingRoles = new Set(["owner", "billing"]);
 

@@ -3,8 +3,8 @@
 import type {
 	AssignmentRule,
 	AssignmentRuleType,
-	RoundRobinConfig,
 	QueueBasedConfig,
+	RoundRobinConfig,
 } from "@repo/database";
 import { Badge } from "@repo/design-system/components/ui/badge";
 import { Button } from "@repo/design-system/components/ui/button";
@@ -31,13 +31,15 @@ import {
 	SelectValue,
 } from "@repo/design-system/components/ui/select";
 import { Switch } from "@repo/design-system/components/ui/switch";
-import { useSettingsOverview } from "./settings-context";
+import { PowerIcon, Trash2Icon, UsersRoundIcon } from "lucide-react";
 import {
-	PowerIcon,
-	Trash2Icon,
-	UsersRoundIcon,
-} from "lucide-react";
-import { type FormEvent, useCallback, useEffect, useState, useTransition } from "react";
+	type FormEvent,
+	useCallback,
+	useEffect,
+	useState,
+	useTransition,
+} from "react";
+import { useSettingsOverview } from "./settings-context";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -65,7 +67,9 @@ const typeLabel = (type: AssignmentRuleType): string => {
 	}
 };
 
-const typeBadgeVariant = (type: AssignmentRuleType): "secondary" | "outline" => {
+const typeBadgeVariant = (
+	type: AssignmentRuleType,
+): "secondary" | "outline" => {
 	switch (type) {
 		case "round_robin":
 			return "secondary";
@@ -95,7 +99,9 @@ const AddRuleForm = ({
 }) => {
 	const [name, setName] = useState("");
 	const [type, setType] = useState<AssignmentRuleType>("round_robin");
-	const [selectedMemberIds, setSelectedMemberIds] = useState<Set<string>>(new Set());
+	const [selectedMemberIds, setSelectedMemberIds] = useState<Set<string>>(
+		new Set(),
+	);
 
 	const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
 		event.preventDefault();
@@ -249,7 +255,9 @@ const RuleRow = ({
 	const memberIds =
 		rule.type === "round_robin"
 			? (config as RoundRobinConfig).member_ids
-			: (config as QueueBasedConfig).queues?.flatMap((q: { member_ids: string[] }) => q.member_ids) ?? [];
+			: ((config as QueueBasedConfig).queues?.flatMap(
+					(q: { member_ids: string[] }) => q.member_ids,
+				) ?? []);
 
 	return (
 		<div className="flex items-start justify-between gap-3 rounded-xl border border-border/70 p-4">
@@ -309,9 +317,14 @@ export const AssignmentRulesSettings = () => {
 
 	const [rules, setRules] = useState<AssignmentRule[]>([]);
 	const [loading, setLoading] = useState(true);
-	const [createSaveState, setCreateSaveState] = useState<SaveState>(initialSaveState);
-	const [toggleStates, setToggleStates] = useState<Record<string, SaveState>>({});
-	const [deleteStates, setDeleteStates] = useState<Record<string, SaveState>>({});
+	const [createSaveState, setCreateSaveState] =
+		useState<SaveState>(initialSaveState);
+	const [toggleStates, setToggleStates] = useState<Record<string, SaveState>>(
+		{},
+	);
+	const [deleteStates, setDeleteStates] = useState<Record<string, SaveState>>(
+		{},
+	);
 	const [, startTransition] = useTransition();
 
 	const memberEmails = (overview.access?.members ?? []).map((m) => ({
@@ -373,6 +386,7 @@ export const AssignmentRulesSettings = () => {
 					if (!response.ok || !body.rule) {
 						throw new Error(body.error ?? "create_assignment_rule_failed");
 					}
+					// biome-ignore lint/style/noNonNullAssertion: justified non-null assertion
 					setRules((prev) => [...prev, body.rule!]);
 					setCreateSaveState({ kind: "saved", message: "Rule created." });
 				})
@@ -409,6 +423,7 @@ export const AssignmentRulesSettings = () => {
 						throw new Error(body.error ?? "update_assignment_rule_failed");
 					}
 					setRules((prev) =>
+						// biome-ignore lint/style/noNonNullAssertion: justified non-null assertion
 						prev.map((r) => (r.id === ruleId ? body.rule! : r)),
 					);
 					setToggleStates((prev) => ({
@@ -479,8 +494,8 @@ export const AssignmentRulesSettings = () => {
 					</CardTitle>
 					<CardDescription>
 						Configure auto-assignment rules for incoming conversations.
-						Round-robin distributes conversations in rotation; queue-based assigns
-						to the first available member in the default queue.
+						Round-robin distributes conversations in rotation; queue-based
+						assigns to the first available member in the default queue.
 					</CardDescription>
 				</CardHeader>
 				<CardContent className="space-y-6">

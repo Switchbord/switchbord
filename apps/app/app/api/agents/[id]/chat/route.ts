@@ -32,7 +32,7 @@ const MODEL_REF_MAP: Record<string, string> = {
 	"gpt-4o-mini": "openai/gpt-4o-mini",
 	"claude-sonnet-4": "anthropic/claude-sonnet-4-5",
 	"claude-haiku-3.5": "anthropic/claude-haiku-3-5",
-	"o1": "openai/o1",
+	o1: "openai/o1",
 };
 
 function resolveModelRef(model: string): string {
@@ -65,10 +65,7 @@ export async function POST(
 		const { messages } = body;
 
 		if (!messages?.length) {
-			return NextResponse.json(
-				{ error: "messages_required" },
-				{ status: 400 },
-			);
+			return NextResponse.json({ error: "messages_required" }, { status: 400 });
 		}
 
 		// Load agent config from the database
@@ -86,10 +83,7 @@ export async function POST(
 			throw new Error(error.message);
 		}
 		if (!agent) {
-			return NextResponse.json(
-				{ error: "agent_not_found" },
-				{ status: 404 },
-			);
+			return NextResponse.json({ error: "agent_not_found" }, { status: 404 });
 		}
 
 		// Resolve the LLM model
@@ -121,10 +115,7 @@ export async function POST(
 		return result.toTextStreamResponse();
 	} catch (error) {
 		if (error instanceof Error && error.message === "unauthenticated") {
-			return NextResponse.json(
-				{ error: "unauthenticated" },
-				{ status: 401 },
-			);
+			return NextResponse.json({ error: "unauthenticated" }, { status: 401 });
 		}
 		if (error instanceof Error && error.message === "forbidden") {
 			return NextResponse.json({ error: "forbidden" }, { status: 403 });

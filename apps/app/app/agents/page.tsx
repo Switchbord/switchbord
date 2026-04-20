@@ -1,8 +1,8 @@
 import { createAdminClient } from "@repo/database";
 import type { McpServerConfig } from "@repo/domain";
 import type { Metadata } from "next";
-import { AppShell } from "@/components/app-shell";
 import { AgentsWorkspace } from "@/components/agents-workspace";
+import { AppShell } from "@/components/app-shell";
 import { requireSettingsAccess } from "@/lib/settings-auth";
 
 export const metadata: Metadata = { title: "Agents" };

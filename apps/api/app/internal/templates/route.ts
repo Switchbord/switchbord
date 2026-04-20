@@ -61,6 +61,7 @@ export const GET = async (req: NextRequest) => {
 		templates: await listTemplates(
 			limit,
 			offset,
+			// biome-ignore lint/style/noNonNullAssertion: justified non-null assertion
 			(await resolveDefaultWorkspaceId())!,
 		),
 	});
@@ -145,6 +146,7 @@ export const POST = async (req: NextRequest) => {
 	// 1. Insert into local DB first (status = pending_approval)
 	// ---------------------------------------------------------------------------
 	const now = new Date().toISOString();
+	// biome-ignore lint/suspicious/noExplicitAny: Supabase dynamic query builder
 	const insertResult = await (admin as any)
 		.from("templates")
 		.insert({
@@ -159,6 +161,7 @@ export const POST = async (req: NextRequest) => {
 			status: "pending_approval",
 			preview,
 			variables,
+			// biome-ignore lint/suspicious/noExplicitAny: components column not yet in generated types
 			components: components as any,
 			last_synced_at: now,
 		})
@@ -219,6 +222,7 @@ export const POST = async (req: NextRequest) => {
 				metaStatus = metaResult.status;
 
 				// Persist the Meta template ID back into the DB record
+				// biome-ignore lint/suspicious/noExplicitAny: Supabase dynamic query builder
 				const updateResult = await (admin as any)
 					.from("templates")
 					.update({

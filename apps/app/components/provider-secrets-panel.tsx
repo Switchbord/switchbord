@@ -395,10 +395,10 @@ export const ProviderSecretsPanel = ({
 										{state.error ? (
 											<span className="text-destructive">{state.error}</span>
 										) : state.saved ? (
-<span className="flex items-center gap-1 text-emerald-600 dark:text-emerald-400">
-										<CheckCircle2Icon className="size-3" />
-										Saved successfully
-									</span>
+											<span className="flex items-center gap-1 text-emerald-600 dark:text-emerald-400">
+												<CheckCircle2Icon className="size-3" />
+												Saved successfully
+											</span>
 										) : null}
 									</p>
 									<Button

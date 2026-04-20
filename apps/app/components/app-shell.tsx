@@ -21,11 +21,11 @@ import {
 } from "@repo/design-system/components/ui/sidebar";
 import type { RuntimeStatus, WorkspaceContext } from "@repo/domain";
 import type { Route } from "next";
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import type { ReactNode } from "react";
-import { cookies } from "next/headers";
+import { defaultLocale, LOCALE_COOKIE, type Locale } from "@/i18n/routing";
 import { resolveOperatorWorkspaceAccessForRequest } from "@/lib/operator-access";
-import { LOCALE_COOKIE, defaultLocale, type Locale } from "@/i18n/routing";
 import type { WorkspaceInfo } from "@/lib/workspace-context";
 import { CommandPalette } from "./command-palette";
 import { CommandPaletteProvider } from "./command-palette-provider";
@@ -140,6 +140,7 @@ export const AppShell = async ({
 	}
 
 	const resolvedRuntimeStatus =
+		// biome-ignore lint/style/noNonNullAssertion: justified non-null assertion
 		runtimeStatus ?? (await getRuntimeStatus(currentWorkspaceId!));
 	const environmentLabel = formatEnvironmentLabel(
 		resolvedRuntimeStatus.environment,
@@ -148,7 +149,10 @@ export const AppShell = async ({
 	// Resolve the current locale from cookie
 	const cookieStore = await cookies();
 	const localeCookie = cookieStore.get(LOCALE_COOKIE)?.value;
-	const locale: Locale = localeCookie && ["en", "it"].includes(localeCookie) ? (localeCookie as Locale) : defaultLocale;
+	const locale: Locale =
+		localeCookie && ["en", "it"].includes(localeCookie)
+			? (localeCookie as Locale)
+			: defaultLocale;
 
 	// Determine onboarding completion so the sidebar can surface a
 	// "Getting started" shortcut only while the operator has not yet
@@ -200,6 +204,7 @@ export const AppShell = async ({
 			<CommandPaletteProvider>
 				<MargaretProvider
 					environmentLabel={environmentLabel}
+					// biome-ignore lint/style/noNonNullAssertion: justified non-null assertion
 					currentWorkspace={currentWorkspaceInfo!}
 					workspaces={workspaceInfoList}
 					onboardingComplete={onboardingComplete}
@@ -209,7 +214,11 @@ export const AppShell = async ({
 						<header className="sticky top-0 z-20 flex h-14 items-center gap-3 border-b bg-background/90 px-4 backdrop-blur">
 							<SidebarTrigger />
 							<Separator className="h-4" orientation="vertical" />
-							<WorkspaceNameBadge name={currentWorkspaceInfo?.name ?? resolvedWorkspaceContext.name} />
+							<WorkspaceNameBadge
+								name={
+									currentWorkspaceInfo?.name ?? resolvedWorkspaceContext.name
+								}
+							/>
 							<div className="flex min-w-0 flex-1 items-center gap-2">
 								<Breadcrumb>
 									<BreadcrumbList>
@@ -251,7 +260,7 @@ export const AppShell = async ({
 							</div>
 						) : (
 							<>
-							<OnboardingRecoveryAlert />
+								<OnboardingRecoveryAlert />
 								<div className="mx-auto flex w-full max-w-[1600px] flex-col gap-6 px-4 md:px-6 py-6">
 									{children}
 								</div>

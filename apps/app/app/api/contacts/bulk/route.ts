@@ -1,4 +1,9 @@
-import { bulkTagContacts, bulkAddToSegment, bulkDeleteContacts, bulkExportContacts } from "@repo/database";
+import {
+	bulkAddToSegment,
+	bulkDeleteContacts,
+	bulkExportContacts,
+	bulkTagContacts,
+} from "@repo/database";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireSettingsAccess } from "@/lib/settings-auth";
@@ -48,13 +53,19 @@ export const POST = async (request: Request) => {
 			case "tag": {
 				if (!payload.tagIds || payload.tagIds.length === 0) {
 					return NextResponse.json(
-						{ error: "validation_error", detail: "tagIds required for tag action" },
+						{
+							error: "validation_error",
+							detail: "tagIds required for tag action",
+						},
 						{ status: 400 },
 					);
 				}
 				if (!payload.contactIds || payload.contactIds.length === 0) {
 					return NextResponse.json(
-						{ error: "validation_error", detail: "contactIds required for tag action" },
+						{
+							error: "validation_error",
+							detail: "contactIds required for tag action",
+						},
 						{ status: 400 },
 					);
 				}
@@ -75,13 +86,19 @@ export const POST = async (request: Request) => {
 			case "segment": {
 				if (!payload.segmentId) {
 					return NextResponse.json(
-						{ error: "validation_error", detail: "segmentId required for segment action" },
+						{
+							error: "validation_error",
+							detail: "segmentId required for segment action",
+						},
 						{ status: 400 },
 					);
 				}
 				if (!payload.contactIds || payload.contactIds.length === 0) {
 					return NextResponse.json(
-						{ error: "validation_error", detail: "contactIds required for segment action" },
+						{
+							error: "validation_error",
+							detail: "contactIds required for segment action",
+						},
 						{ status: 400 },
 					);
 				}
@@ -99,7 +116,10 @@ export const POST = async (request: Request) => {
 			case "delete": {
 				if (!payload.contactIds || payload.contactIds.length === 0) {
 					return NextResponse.json(
-						{ error: "validation_error", detail: "contactIds required for delete action" },
+						{
+							error: "validation_error",
+							detail: "contactIds required for delete action",
+						},
 						{ status: 400 },
 					);
 				}
@@ -114,10 +134,7 @@ export const POST = async (request: Request) => {
 			}
 
 			case "export": {
-				const csv = await bulkExportContacts(
-					workspaceId,
-					payload.contactIds,
-				);
+				const csv = await bulkExportContacts(workspaceId, payload.contactIds);
 				return new Response(csv, {
 					status: 200,
 					headers: {

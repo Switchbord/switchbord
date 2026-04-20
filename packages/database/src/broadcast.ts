@@ -13,8 +13,8 @@
  * in a later ticket once Broadcast is verified in production.
  */
 import type { RealtimeChannel, SupabaseClient } from "@supabase/supabase-js";
-import type { BroadcastEventType } from "./broadcast-events";
 import { createAdminClient } from "./admin-client";
+import type { BroadcastEventType } from "./broadcast-events";
 
 // ---------------------------------------------------------------------------
 // Broadcast message shape
@@ -96,9 +96,13 @@ export const subscribeToWorkspace = (
 
 	const channel = client
 		.channel(channelName)
-		.on("broadcast", { event: "*" }, (message: { event: string; payload: unknown }) => {
-			onEvent(message.event as BroadcastEventType, message.payload);
-		})
+		.on(
+			"broadcast",
+			{ event: "*" },
+			(message: { event: string; payload: unknown }) => {
+				onEvent(message.event as BroadcastEventType, message.payload);
+			},
+		)
 		.subscribe();
 
 	return channel;

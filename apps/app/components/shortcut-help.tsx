@@ -3,13 +3,13 @@
 import {
 	Dialog,
 	DialogContent,
+	DialogDescription,
 	DialogHeader,
 	DialogTitle,
-	DialogDescription,
 } from "@repo/design-system/components/ui/dialog";
 import { Kbd, KbdGroup } from "@repo/design-system/components/ui/kbd";
-import { INBOX_SHORTCUTS } from "@/lib/inbox-keyboard-shortcuts";
 import type { ShortcutDefinition } from "@/lib/inbox-keyboard-shortcuts";
+import { INBOX_SHORTCUTS } from "@/lib/inbox-keyboard-shortcuts";
 
 // ── Helpers ───────────────────────────────────────────────────────────────
 
@@ -49,9 +49,7 @@ export function ShortcutHelp({ open, onOpenChange }: ShortcutHelpProps) {
 	// Deduplicate entries that share the same label across keys
 	// (e.g. "Next conversation" appears for both `j` and `↓`).
 	const grouped = CATEGORY_ORDER.map((category) => {
-		const shortcuts = INBOX_SHORTCUTS.filter(
-			(s) => s.category === category,
-		);
+		const shortcuts = INBOX_SHORTCUTS.filter((s) => s.category === category);
 		// Merge keys for shortcuts with the same label within a category.
 		const merged = new Map<string, { label: string; keys: string[] }>();
 		for (const s of shortcuts) {
@@ -75,8 +73,7 @@ export function ShortcutHelp({ open, onOpenChange }: ShortcutHelpProps) {
 				<DialogHeader>
 					<DialogTitle>Keyboard Shortcuts</DialogTitle>
 					<DialogDescription>
-						Use these shortcuts to navigate and manage your inbox
-						faster.
+						Use these shortcuts to navigate and manage your inbox faster.
 					</DialogDescription>
 				</DialogHeader>
 				<div className="space-y-5">
@@ -91,14 +88,11 @@ export function ShortcutHelp({ open, onOpenChange }: ShortcutHelpProps) {
 										key={shortcut.label}
 										className="flex items-center justify-between rounded-md px-2 py-1.5 text-sm"
 									>
-										<span className="text-foreground">
-											{shortcut.label}
-										</span>
+										<span className="text-foreground">{shortcut.label}</span>
 										<KbdGroup>
 											{shortcut.keys.map((k, i) => (
-												<Kbd key={`${k}-${i}`}>
-													{k}
-												</Kbd>
+												// biome-ignore lint/suspicious/noArrayIndexKey: index key is acceptable here
+												<Kbd key={`${k}-${i}`}>{k}</Kbd>
 											))}
 										</KbdGroup>
 									</div>

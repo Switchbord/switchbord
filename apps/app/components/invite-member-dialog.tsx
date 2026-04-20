@@ -27,12 +27,7 @@ import {
 } from "@repo/design-system/components/ui/select";
 import type { WorkspaceMemberRole } from "@repo/domain";
 import { Clock3Icon, MailPlusIcon } from "lucide-react";
-import {
-	type FormEvent,
-	useCallback,
-	useState,
-	useTransition,
-} from "react";
+import { type FormEvent, useCallback, useState, useTransition } from "react";
 
 // ---------------------------------------------------------------------------
 // Simplified role mapping
@@ -75,9 +70,8 @@ export const InviteMemberDialog = ({
 }) => {
 	const [open, setOpen] = useState(false);
 	const [email, setEmail] = useState("");
-	const [role, setRole] = useState<Exclude<WorkspaceMemberRole, "owner">>(
-		"user",
-	);
+	const [role, setRole] =
+		useState<Exclude<WorkspaceMemberRole, "owner">>("user");
 	const [expiresInDays, setExpiresInDays] = useState("14");
 	const [internalSaveState, setInternalSaveState] = useState<SaveState>({
 		kind: "idle",
@@ -86,18 +80,15 @@ export const InviteMemberDialog = ({
 
 	const saveState = externalSaveState ?? internalSaveState;
 
-	const handleOpenChange = useCallback(
-		(nextOpen: boolean) => {
-			setOpen(nextOpen);
-			if (!nextOpen) {
-				setEmail("");
-				setRole("user");
-				setExpiresInDays("14");
-				setInternalSaveState({ kind: "idle" });
-			}
-		},
-		[],
-	);
+	const handleOpenChange = useCallback((nextOpen: boolean) => {
+		setOpen(nextOpen);
+		if (!nextOpen) {
+			setEmail("");
+			setRole("user");
+			setExpiresInDays("14");
+			setInternalSaveState({ kind: "idle" });
+		}
+	}, []);
 
 	const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
 		event.preventDefault();
@@ -131,9 +122,7 @@ export const InviteMemberDialog = ({
 					};
 
 					if (!response.ok || body.error) {
-						throw new Error(
-							body.error ?? "workspace_invite_create_failed",
-						);
+						throw new Error(body.error ?? "workspace_invite_create_failed");
 					}
 
 					setInternalSaveState({

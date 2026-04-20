@@ -8,7 +8,10 @@ export default async function OperationsUsagePage() {
 	const usageStats = await getUsageStats(workspaceId);
 
 	return (
-		<AppShell description="Monitor your workspace usage and consumption metrics." title="Usage">
+		<AppShell
+			description="Monitor your workspace usage and consumption metrics."
+			title="Usage"
+		>
 			<UsagePanel stats={usageStats} />
 		</AppShell>
 	);

@@ -1,74 +1,25 @@
-import { randomUUID } from "node:crypto";
 import type {
 	AccountAlert,
 	AccountAlertSeverity,
 	AccountAlertStatus,
 	AuditLogEntry,
-	BillingSettings,
-	Campaign,
-	ChannelSettingsSummary,
-	Contact,
-	Conversation,
-	CredentialSource,
-	CredentialStatus,
-	CredentialValidationStatus,
-	CustomerDataSettings,
-	DeveloperEndpoint,
-	IntegrationInstall,
-	Journey,
-	Message,
-	OnboardingStatus,
 	OperationsSnapshot,
-	Operator,
-	OperatorAccessState,
 	OutboxJob,
 	RuntimeStatus,
-	SettingsOverview,
-	Tag,
-	Template,
 	WebhookDelivery,
-	WorkspaceAccessSettings,
-	WorkspaceContext,
-	WorkspaceInviteStatus,
-	WorkspaceInviteSummary,
-	WorkspaceMemberRole,
-	WorkspaceSecretKind,
 } from "@repo/domain";
-import {
-	buildMetaSendPayload,
-	detectConsentKeyword,
-	extractMetaWebhookSignals,
-	fetchMetaTemplates,
-	type NormalizedWebhookAccountAlert,
-	parseMetaSendResponse,
-	providerConstraints,
-	resolveProviderApiVersion,
-	validateSendEligibility,
-	validateTemplateSend,
-	webhookEnvelopeSchema,
-} from "@repo/whatsapp";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import {
-	keys,
-	resolveSupabasePublicKey,
-	resolveSupabaseServerKey,
-} from "../../keys";
-import type {
-	Database,
-	Json,
-	RecordWebhookEventInput,
-	Row,
-	TablesInsert,
-	TablesUpdate,
-} from "../../types";
-import {
-	listWorkspaceSecretBindings,
-	readWorkspaceSecret,
-	storeWorkspaceSecret,
-	updateWorkspaceSecretValidation,
-} from "../vault-store";
+import type { Database, Row } from "../../types";
 
-import { countRows, expectData, extractPayloadRecord, mapAuditRow, mapOutboxRow, mapWebhookRow, resolveEffectiveProviderApiVersion } from "./shared";
+import {
+	countRows,
+	expectData,
+	extractPayloadRecord,
+	mapAuditRow,
+	mapOutboxRow,
+	mapWebhookRow,
+	resolveEffectiveProviderApiVersion,
+} from "./shared";
 import { readPrimaryChannel, resolveWorkspaceContext } from "./workspaces";
 
 // ─── INSIGHTS domain ───
@@ -81,9 +32,11 @@ export const ACCOUNT_ALERT_SEVERITIES = [
 	"info",
 ] as const;
 
-
-export const ACCOUNT_ALERT_STATUSES = ["open", "acknowledged", "resolved"] as const;
-
+export const ACCOUNT_ALERT_STATUSES = [
+	"open",
+	"acknowledged",
+	"resolved",
+] as const;
 
 export const inferSeverityFromAuditAction = (
 	action: string,
@@ -122,7 +75,6 @@ export const inferSeverityFromAuditAction = (
 	return "info";
 };
 
-
 export const inferStatusFromAuditAction = (
 	action: string,
 	summary: string,
@@ -142,7 +94,6 @@ export const inferStatusFromAuditAction = (
 	return "open";
 };
 
-
 export const toAccountAlertSeverity = (
 	value: string | undefined,
 	fallback: AccountAlertSeverity,
@@ -155,7 +106,6 @@ export const toAccountAlertSeverity = (
 	}
 	return fallback;
 };
-
 
 export const toAccountAlertStatus = (
 	value: string | undefined,
@@ -170,8 +120,9 @@ export const toAccountAlertStatus = (
 	return fallback;
 };
 
-
-export const mapAuditRowToAccountAlert = (row: Row<"audit_logs">): AccountAlert => {
+export const mapAuditRowToAccountAlert = (
+	row: Row<"audit_logs">,
+): AccountAlert => {
 	const metadata = extractPayloadRecord(row.metadata);
 	const summary =
 		typeof metadata?.summary === "string"
@@ -206,7 +157,6 @@ export const mapAuditRowToAccountAlert = (row: Row<"audit_logs">): AccountAlert 
 		createdAt: row.created_at,
 	};
 };
-
 
 export const mapWebhookRowToAccountAlert = (
 	row: Row<"webhook_events">,
@@ -250,8 +200,9 @@ export const mapWebhookRowToAccountAlert = (
 	};
 };
 
-
-export const mapOutboxRowToAccountAlert = (row: Row<"outbox_jobs">): AccountAlert => {
+export const mapOutboxRowToAccountAlert = (
+	row: Row<"outbox_jobs">,
+): AccountAlert => {
 	const description = row.last_error
 		? `Outbox ${row.job_type} failed: ${row.last_error}`
 		: `Outbox ${row.job_type} is ${row.status}`;
@@ -280,14 +231,13 @@ export const mapOutboxRowToAccountAlert = (row: Row<"outbox_jobs">): AccountAler
 	};
 };
 
-
 export const getRuntimeStatusFromSupabase = async (
 	admin: SupabaseClient<Database>,
 	buildVersion: string,
 	environment: RuntimeStatus["environment"],
 	workspaceId: string,
 ): Promise<RuntimeStatus> => {
-	const { workspaceId: resolvedWorkspaceId } = await resolveWorkspaceContext(
+	const { workspaceId: _resolvedWorkspaceId } = await resolveWorkspaceContext(
 		admin,
 		{
 			workspaceId,
@@ -324,13 +274,12 @@ export const getRuntimeStatusFromSupabase = async (
 	};
 };
 
-
 export const listWebhookDeliveriesFromSupabase = async (
 	admin: SupabaseClient<Database>,
 	limit = 25,
 	workspaceId: string,
 ): Promise<WebhookDelivery[]> => {
-	const { workspaceId: resolvedWorkspaceId } = await resolveWorkspaceContext(
+	const { workspaceId: _resolvedWorkspaceId } = await resolveWorkspaceContext(
 		admin,
 		{
 			workspaceId,
@@ -346,12 +295,11 @@ export const listWebhookDeliveriesFromSupabase = async (
 	return rows.map(mapWebhookRow);
 };
 
-
 export const listWebhookRejectionsFromSupabase = async (
 	admin: SupabaseClient<Database>,
 	workspaceId: string,
 ): Promise<WebhookDelivery[]> => {
-	const { workspaceId: resolvedWorkspaceId } = await resolveWorkspaceContext(
+	const { workspaceId: _resolvedWorkspaceId } = await resolveWorkspaceContext(
 		admin,
 		{
 			workspaceId,
@@ -367,13 +315,12 @@ export const listWebhookRejectionsFromSupabase = async (
 	return rows.map(mapWebhookRow);
 };
 
-
 export const listOutboxJobsFromSupabase = async (
 	admin: SupabaseClient<Database>,
 	limit = 25,
 	workspaceId: string,
 ): Promise<OutboxJob[]> => {
-	const { workspaceId: resolvedWorkspaceId } = await resolveWorkspaceContext(
+	const { workspaceId: _resolvedWorkspaceId } = await resolveWorkspaceContext(
 		admin,
 		{
 			workspaceId,
@@ -389,7 +336,6 @@ export const listOutboxJobsFromSupabase = async (
 	return rows.map(mapOutboxRow);
 };
 
-
 export const listAccountAlertsFromSupabase = async (
 	admin: SupabaseClient<Database>,
 	workspaceId: string,
@@ -399,7 +345,7 @@ export const listAccountAlertsFromSupabase = async (
 		status?: AccountAlertStatus;
 	},
 ): Promise<AccountAlert[]> => {
-	const { workspaceId: resolvedWorkspaceId } = await resolveWorkspaceContext(
+	const { workspaceId: _resolvedWorkspaceId } = await resolveWorkspaceContext(
 		admin,
 		{
 			workspaceId,
@@ -463,7 +409,6 @@ export const listAccountAlertsFromSupabase = async (
 	return merged.slice(0, limit);
 };
 
-
 export const listAuditLogsFromSupabase = async (
 	admin: SupabaseClient<Database>,
 	limit = 25,
@@ -498,7 +443,6 @@ export const listAuditLogsFromSupabase = async (
 	return { logs: rows.map(mapAuditRow), total: count ?? 0 };
 };
 
-
 export const getOperationsSnapshotFromSupabase = async (
 	admin: SupabaseClient<Database>,
 	workspaceId: string,
@@ -514,6 +458,7 @@ export const getOperationsSnapshotFromSupabase = async (
 		.single()
 		.then((r) => {
 			if (r.error) throw new Error(`read workspace by id: ${r.error.message}`);
+			// biome-ignore lint/style/noNonNullAssertion: justified non-null assertion
 			return r.data!;
 		});
 	const channel = await readPrimaryChannel(
@@ -613,7 +558,6 @@ export const getOperationsSnapshotFromSupabase = async (
 	};
 };
 
-
 export type UsageStats = {
 	messagesSentThisMonth: number;
 	messagesSentLast30Days: number;
@@ -621,7 +565,6 @@ export type UsageStats = {
 	outboxJobsFailed: number;
 	outboxJobsPending: number;
 };
-
 
 export const getUsageStatsFromSupabase = async (
 	admin: SupabaseClient<Database>,
@@ -672,4 +615,3 @@ export const getUsageStatsFromSupabase = async (
 		outboxJobsPending: jobs.filter((j) => j.status === "pending").length,
 	};
 };
-

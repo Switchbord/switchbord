@@ -1,10 +1,10 @@
 import {
+	type DueCampaignRow,
+	dispatchCampaign,
 	getDueScheduledCampaigns,
+	markCampaignFailed,
 	markCampaignProcessing,
 	markCampaignSent,
-	markCampaignFailed,
-	dispatchCampaign,
-	type DueCampaignRow,
 } from "@repo/database";
 import { createLogger } from "@repo/observability";
 
@@ -131,10 +131,13 @@ const processOneCampaign = async (
 			await markCampaignSent(campaignId);
 		} catch (markError) {
 			// Non-fatal: the broadcast was already sent successfully
-			logger.warn("Failed to mark campaign as completed after successful dispatch", {
-				campaignId,
-				err: markError,
-			});
+			logger.warn(
+				"Failed to mark campaign as completed after successful dispatch",
+				{
+					campaignId,
+					err: markError,
+				},
+			);
 		}
 
 		return {

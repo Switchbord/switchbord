@@ -143,7 +143,11 @@ export const CreateWorkspaceForm = ({
 						>
 							Timezone
 						</label>
-						<Select value={timezone} onValueChange={setTimezone} disabled={loading}>
+						<Select
+							value={timezone}
+							onValueChange={setTimezone}
+							disabled={loading}
+						>
 							<SelectTrigger id="workspace-timezone" className="w-full">
 								<SelectValue />
 							</SelectTrigger>

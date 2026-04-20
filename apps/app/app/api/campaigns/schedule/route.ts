@@ -24,14 +24,20 @@ export const POST = async (request: Request) => {
 		const scheduledDate = new Date(payload.scheduledAt);
 		if (Number.isNaN(scheduledDate.getTime())) {
 			return NextResponse.json(
-				{ error: "invalid_scheduled_at", detail: "scheduledAt must be a valid ISO date string" },
+				{
+					error: "invalid_scheduled_at",
+					detail: "scheduledAt must be a valid ISO date string",
+				},
 				{ status: 400 },
 			);
 		}
 
 		if (scheduledDate.getTime() <= Date.now()) {
 			return NextResponse.json(
-				{ error: "scheduled_at_must_be_future", detail: "scheduledAt must be in the future" },
+				{
+					error: "scheduled_at_must_be_future",
+					detail: "scheduledAt must be in the future",
+				},
 				{ status: 400 },
 			);
 		}
@@ -45,10 +51,7 @@ export const POST = async (request: Request) => {
 		return NextResponse.json({ campaign }, { status: 200 });
 	} catch (error) {
 		if (error instanceof Error && error.message === "unauthenticated") {
-			return NextResponse.json(
-				{ error: "unauthenticated" },
-				{ status: 401 },
-			);
+			return NextResponse.json({ error: "unauthenticated" }, { status: 401 });
 		}
 		if (error instanceof Error && error.message === "forbidden") {
 			return NextResponse.json({ error: "forbidden" }, { status: 403 });

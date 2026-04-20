@@ -1,5 +1,6 @@
 "use client";
 
+import { EmptyState } from "@repo/design-system/components/empty-state";
 import { Badge } from "@repo/design-system/components/ui/badge";
 import { Button } from "@repo/design-system/components/ui/button";
 import {
@@ -9,7 +10,6 @@ import {
 	CardHeader,
 	CardTitle,
 } from "@repo/design-system/components/ui/card";
-import { EmptyState } from "@repo/design-system/components/empty-state";
 import { Input } from "@repo/design-system/components/ui/input";
 import { Separator } from "@repo/design-system/components/ui/separator";
 import {
@@ -184,11 +184,11 @@ export const JourneysWorkspace = ({
 					</CardHeader>
 					<CardContent className="grid gap-4">
 						{filteredJourneys.length === 0 ? (
-						<EmptyState
-							icon={WaypointsIcon}
-							title="No journeys match this view"
-							description="Adjust the current filter to inspect another draft or active definition."
-						/>
+							<EmptyState
+								icon={WaypointsIcon}
+								title="No journeys match this view"
+								description="Adjust the current filter to inspect another draft or active definition."
+							/>
 						) : (
 							filteredJourneys.map((journey) => (
 								<Link

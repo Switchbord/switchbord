@@ -35,29 +35,27 @@
  * ──────────────────────────────────────────────────────────────────────
  */
 
-// Types
-export type {
-	RealtimeEventType,
-	RealtimeEvent,
-} from "./types";
-export {
-	MESSAGE_NEW,
-	MESSAGE_UPDATED,
-	CONVERSATION_UPDATED,
-	CONVERSATION_CREATED,
-	TYPING_START,
-	TYPING_STOP,
-} from "./types";
-
 // Publish helpers (server-side)
 export {
-	publishMessageEvent,
 	publishConversationEvent,
+	publishMessageEvent,
 	publishTypingEvent,
 } from "./broadcast";
-
 // Subscribe helper (client-side)
 export {
 	subscribeToWorkspace,
 	type WorkspaceEventCallbacks,
 } from "./subscribe";
+// Types
+export type {
+	RealtimeEvent,
+	RealtimeEventType,
+} from "./types";
+export {
+	CONVERSATION_CREATED,
+	CONVERSATION_UPDATED,
+	MESSAGE_NEW,
+	MESSAGE_UPDATED,
+	TYPING_START,
+	TYPING_STOP,
+} from "./types";

@@ -14,28 +14,26 @@ import type {
 	OutboxJob,
 	RuntimeStatus,
 	SettingsOverview,
-	Template,
 	Tag,
+	Template,
 	WebhookDelivery,
 	WorkspaceAccessSettings,
 	WorkspaceContext,
 	WorkspaceMemberRole,
 } from "@repo/domain";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
-import {
-	keys,
-	resolveSupabasePublicKey,
-} from "../keys";
-import { createAdminClient } from "./admin-client";
+import { keys, resolveSupabasePublicKey } from "../keys";
 import type { Database, Json, RecordWebhookEventInput } from "../types";
 import {
+	type DueCampaignRow,
 	getDueScheduledCampaigns as getDueScheduledCampaignsRaw,
+	markCampaignFailed as markCampaignFailedRaw,
 	markCampaignProcessing as markCampaignProcessingRaw,
 	markCampaignSent as markCampaignSentRaw,
-	markCampaignFailed as markCampaignFailedRaw,
-	type DueCampaignRow,
 } from "./adapters/campaign-scheduler";
+import { createAdminClient } from "./admin-client";
 import {
+	acceptWorkspaceInviteByToken,
 	appendOutboundMessageInSupabase,
 	type ContactDataExport,
 	type ContactInput,
@@ -68,6 +66,7 @@ import {
 	getWebhookEventByIdFromSupabase,
 	getWorkspaceAccessSettingsFromSupabase,
 	getWorkspaceContextFromSupabase,
+	getWorkspaceInviteByToken,
 	ingestMetaWebhookInSupabase,
 	launchCampaignInSupabase,
 	listAccountAlertsFromSupabase,
@@ -76,15 +75,15 @@ import {
 	listCampaignsFromSupabase,
 	listConsentHistoryInSupabase,
 	listContactsFromSupabase,
-	listTagsFromSupabase,
 	listConversationsFromSupabase,
 	listJourneysFromSupabase,
 	listOutboxJobsFromSupabase,
+	listTagsFromSupabase,
 	listTemplatesFromSupabase,
 	listWebhookDeliveriesFromSupabase,
 	listWebhookRejectionsFromSupabase,
+	listWorkspaceMembersInSupabase,
 	pauseCampaignInSupabase,
-	scheduleCampaignInSupabase,
 	queueOutboxJobInSupabase,
 	rateLimitOutboxJobInSupabase,
 	recordConsentEventInSupabase,
@@ -93,23 +92,20 @@ import {
 	removeWorkspaceMemberFromSupabase,
 	replayWebhookDeliveryInSupabase,
 	replayWebhookEventInSupabase,
+	resendWorkspaceInviteInSupabase,
 	resolveCallerWorkspaceFromSupabase,
-	listUserWorkspaces,
 	resolveOperatorAccessInSupabase,
 	resolveWorkspaceSecretInSupabase,
 	revokeApiKeyInSupabase,
 	revokeWorkspaceInviteInSupabase,
-	resendWorkspaceInviteInSupabase,
-	getWorkspaceInviteByToken,
-	acceptWorkspaceInviteByToken,
-	type InviteWithWorkspace,
+	scheduleCampaignInSupabase,
 	syncContactInSupabase,
 	syncTemplatesFromMetaInSupabase,
+	tagContactsInSupabase,
 	type UsageStats,
 	updateBillingSettingsInSupabase,
 	updateChannelSettingsInSupabase,
 	updateContactInSupabase,
-	tagContactsInSupabase,
 	updateCustomerDataSettingsInSupabase,
 	updateDeveloperIntegrationsInSupabase,
 	updateWorkspaceMemberRoleInSupabase,
@@ -117,11 +113,21 @@ import {
 	upsertWorkspaceSecretsInSupabase,
 	validateApiKeyInSupabase,
 	validateWorkspaceSecretsInSupabase,
-	getWorkspaceInviteByToken,
-	acceptWorkspaceInviteByToken,
-	resendWorkspaceInviteInSupabase,
 } from "./supabase-adapter";
 
+// BORD-90: Audience segmentation
+export {
+	buildSegmentQuery,
+	getSegmentContactCount,
+	previewSegment,
+} from "./adapters/segment-builder";
+// BORD-206: Segment preview adapter (audience preview count + contacts)
+export {
+	getSegmentPreview,
+	getSegmentPreviewContacts,
+	getSegmentPreviewCount,
+	type PreviewContact,
+} from "./adapters/segment-preview";
 export type {
 	ConsentEventRecord,
 	ConsentEventSource,
@@ -133,27 +139,12 @@ export type {
 	UsageStats,
 } from "./supabase-adapter";
 
-// BORD-90: Audience segmentation
-export {
-	buildSegmentQuery,
-	previewSegment,
-	getSegmentContactCount,
-} from "./adapters/segment-builder";
-
-// BORD-206: Segment preview adapter (audience preview count + contacts)
-export {
-	getSegmentPreviewCount,
-	getSegmentPreviewContacts,
-	getSegmentPreview,
-	type PreviewContact,
-} from "./adapters/segment-preview";
-
 // BORD-130: Bulk contact operations
 import {
-	bulkTagContactsInSupabase,
 	bulkAddToSegmentInSupabase,
 	bulkDeleteContactsInSupabase,
 	bulkExportContactsInSupabase,
+	bulkTagContactsInSupabase,
 } from "./adapters/bulk-contacts";
 
 export const bulkTagContacts = async (
@@ -162,7 +153,13 @@ export const bulkTagContacts = async (
 	tagIds: readonly string[],
 	action: "add" | "remove",
 ): Promise<{ contactsAffected: number }> => {
-	return bulkTagContactsInSupabase(createAdminClient(), workspaceId, contactIds, tagIds, action);
+	return bulkTagContactsInSupabase(
+		createAdminClient(),
+		workspaceId,
+		contactIds,
+		tagIds,
+		action,
+	);
 };
 
 export const bulkAddToSegment = async (
@@ -170,69 +167,86 @@ export const bulkAddToSegment = async (
 	contactIds: readonly string[],
 	segmentId: string,
 ): Promise<{ contactsAdded: number }> => {
-	return bulkAddToSegmentInSupabase(createAdminClient(), workspaceId, contactIds, segmentId);
+	return bulkAddToSegmentInSupabase(
+		createAdminClient(),
+		workspaceId,
+		contactIds,
+		segmentId,
+	);
 };
 
 export const bulkDeleteContacts = async (
 	workspaceId: string,
 	contactIds: readonly string[],
 ): Promise<{ contactsDeleted: number }> => {
-	return bulkDeleteContactsInSupabase(createAdminClient(), workspaceId, contactIds);
+	return bulkDeleteContactsInSupabase(
+		createAdminClient(),
+		workspaceId,
+		contactIds,
+	);
 };
 
 export const bulkExportContacts = async (
 	workspaceId: string,
 	contactIds?: readonly string[],
 ): Promise<string> => {
-	return bulkExportContactsInSupabase(createAdminClient(), workspaceId, contactIds);
+	return bulkExportContactsInSupabase(
+		createAdminClient(),
+		workspaceId,
+		contactIds,
+	);
 };
 
 // BORD-88: Campaign delivery analytics
 import {
-	getCampaignDeliveryAnalytics as getCampaignDeliveryAnalyticsRaw,
 	getCampaignComparison as getCampaignComparisonRaw,
+	getCampaignDeliveryAnalytics as getCampaignDeliveryAnalyticsRaw,
 } from "./adapters/campaign-analytics";
 
 export type {
+	CampaignComparisonRow,
+	CampaignDeliveryAnalytics,
 	CampaignDeliverySummary,
 	DeliveryTimeBucket,
 	ErrorBreakdownEntry,
-	CampaignDeliveryAnalytics,
-	CampaignComparisonRow,
 } from "./adapters/campaign-analytics";
 
+import type { CampaignComparisonSortKey } from "./adapters/campaign-comparison";
 // BORD-133: Campaign comparison dashboard
 import {
 	getCampaignComparison as getCampaignComparisonV2Raw,
 	getCampaignTimeSeries as getCampaignTimeSeriesRaw,
 } from "./adapters/campaign-comparison";
 
-import type {
-	CampaignComparisonRow as CampaignComparisonRowV2,
-	CampaignComparisonSortKey,
-	CampaignTimeSeriesPoint,
-} from "./adapters/campaign-comparison";
-
 export type {
 	CampaignComparisonRow as CampaignComparisonRowV2,
 	CampaignComparisonSortKey,
 	CampaignTimeSeriesPoint,
 } from "./adapters/campaign-comparison";
 
-import { broadcastEvent } from "./broadcast";
-import { MESSAGE_RECEIVED, MESSAGE_STATUS_UPDATED, CONVERSATION_UPDATED, CONTACT_UPDATED, CAMPAIGN_UPDATED, TEMPLATE_UPDATED } from "./broadcast-events";
-import { emitMessageSent, emitMessageStatusUpdated, emitInboundMessageReceived, emitConversationStateChanged } from "./messaging-events";
-
-import type { ConsentEventRecord, ConsentStateValue } from "./supabase-adapter";
-
 // BORD-134: Conversation routing — manual assign, reassign, unassign
 import {
 	assignConversation as assignConversationRaw,
-	unassignConversation as unassignConversationRaw,
-	getWorkspaceOperators as getWorkspaceOperatorsRaw,
 	getOperatorWorkload as getOperatorWorkloadRaw,
+	getWorkspaceOperators as getWorkspaceOperatorsRaw,
 	type OperatorWithLoad,
+	unassignConversation as unassignConversationRaw,
 } from "./adapters/conversation-routing";
+import { broadcastEvent } from "./broadcast";
+import {
+	CAMPAIGN_UPDATED,
+	CONTACT_UPDATED,
+	CONVERSATION_UPDATED,
+	MESSAGE_RECEIVED,
+	MESSAGE_STATUS_UPDATED,
+	TEMPLATE_UPDATED,
+} from "./broadcast-events";
+import {
+	emitInboundMessageReceived,
+	emitMessageSent,
+	emitMessageStatusUpdated,
+} from "./messaging-events";
+import type { ConsentEventRecord, ConsentStateValue } from "./supabase-adapter";
 
 export type { OperatorWithLoad };
 
@@ -241,14 +255,21 @@ export const assignConversationToOperator = async (
 	conversationId: string,
 	operatorId: string,
 ): Promise<void> => {
-	return assignConversationRaw(createAdminClient(), { workspaceId, conversationId, operatorId });
+	return assignConversationRaw(createAdminClient(), {
+		workspaceId,
+		conversationId,
+		operatorId,
+	});
 };
 
 export const unassignConversationFromOperator = async (
 	workspaceId: string,
 	conversationId: string,
 ): Promise<void> => {
-	return unassignConversationRaw(createAdminClient(), { workspaceId, conversationId });
+	return unassignConversationRaw(createAdminClient(), {
+		workspaceId,
+		conversationId,
+	});
 };
 
 export const listWorkspaceOperators = async (
@@ -261,18 +282,21 @@ export const getOperatorCurrentWorkload = async (
 	workspaceId: string,
 	operatorId: string,
 ): Promise<number> => {
-	return getOperatorWorkloadRaw(createAdminClient(), { workspaceId, operatorId });
+	return getOperatorWorkloadRaw(createAdminClient(), {
+		workspaceId,
+		operatorId,
+	});
 };
 
 // BORD-135: Conversation labels — custom tags for organization
 import {
-	getWorkspaceLabels as getWorkspaceLabelsRaw,
+	addLabelToConversation as addLabelToConversationRaw,
+	type ConversationLabel,
 	createLabel as createLabelRaw,
 	deleteLabel as deleteLabelRaw,
-	addLabelToConversation as addLabelToConversationRaw,
-	removeLabelFromConversation as removeLabelFromConversationRaw,
 	getConversationLabels as getConversationLabelsRaw,
-	type ConversationLabel,
+	getWorkspaceLabels as getWorkspaceLabelsRaw,
+	removeLabelFromConversation as removeLabelFromConversationRaw,
 } from "./adapters/conversation-labels";
 
 export type { ConversationLabel };
@@ -303,7 +327,12 @@ export const addLabelToConversationInWorkspace = async (
 	conversationId: string,
 	labelId: string,
 ): Promise<void> => {
-	return addLabelToConversationRaw(createAdminClient(), workspaceId, conversationId, labelId);
+	return addLabelToConversationRaw(
+		createAdminClient(),
+		workspaceId,
+		conversationId,
+		labelId,
+	);
 };
 
 export const removeLabelFromConversationInWorkspace = async (
@@ -311,14 +340,23 @@ export const removeLabelFromConversationInWorkspace = async (
 	conversationId: string,
 	labelId: string,
 ): Promise<void> => {
-	return removeLabelFromConversationRaw(createAdminClient(), workspaceId, conversationId, labelId);
+	return removeLabelFromConversationRaw(
+		createAdminClient(),
+		workspaceId,
+		conversationId,
+		labelId,
+	);
 };
 
 export const getConversationLabelsInWorkspace = async (
 	workspaceId: string,
 	conversationId: string,
 ): Promise<ConversationLabel[]> => {
-	return getConversationLabelsRaw(createAdminClient(), workspaceId, conversationId);
+	return getConversationLabelsRaw(
+		createAdminClient(),
+		workspaceId,
+		conversationId,
+	);
 };
 
 export { createAdminClient };
@@ -438,7 +476,10 @@ export const createCampaign = async (input: {
 		sendStartAt: input.sendStartAt,
 		metadata: input.metadata,
 	});
-	void broadcastEvent(workspaceId, CAMPAIGN_UPDATED, { campaignId: campaign.id, action: "created" });
+	void broadcastEvent(workspaceId, CAMPAIGN_UPDATED, {
+		campaignId: campaign.id,
+		action: "created",
+	});
 	return campaign;
 };
 
@@ -446,8 +487,15 @@ export const launchCampaign = async (
 	campaignId: string,
 	workspaceId: string,
 ): Promise<Campaign> => {
-	const campaign = await launchCampaignInSupabase(createAdminClient(), campaignId, workspaceId);
-	void broadcastEvent(workspaceId, CAMPAIGN_UPDATED, { campaignId, action: "launched" });
+	const campaign = await launchCampaignInSupabase(
+		createAdminClient(),
+		campaignId,
+		workspaceId,
+	);
+	void broadcastEvent(workspaceId, CAMPAIGN_UPDATED, {
+		campaignId,
+		action: "launched",
+	});
 	return campaign;
 };
 
@@ -455,8 +503,15 @@ export const pauseCampaign = async (
 	campaignId: string,
 	workspaceId: string,
 ): Promise<Campaign> => {
-	const campaign = await pauseCampaignInSupabase(createAdminClient(), campaignId, workspaceId);
-	void broadcastEvent(workspaceId, CAMPAIGN_UPDATED, { campaignId, action: "paused" });
+	const campaign = await pauseCampaignInSupabase(
+		createAdminClient(),
+		campaignId,
+		workspaceId,
+	);
+	void broadcastEvent(workspaceId, CAMPAIGN_UPDATED, {
+		campaignId,
+		action: "paused",
+	});
 	return campaign;
 };
 
@@ -466,8 +521,16 @@ export const scheduleCampaign = async (
 	workspaceId: string,
 	sendAt: string,
 ): Promise<Campaign> => {
-	const campaign = await scheduleCampaignInSupabase(createAdminClient(), campaignId, workspaceId, sendAt);
-	void broadcastEvent(workspaceId, CAMPAIGN_UPDATED, { campaignId, action: "scheduled" });
+	const campaign = await scheduleCampaignInSupabase(
+		createAdminClient(),
+		campaignId,
+		workspaceId,
+		sendAt,
+	);
+	void broadcastEvent(workspaceId, CAMPAIGN_UPDATED, {
+		campaignId,
+		action: "scheduled",
+	});
 	return campaign;
 };
 
@@ -475,7 +538,8 @@ export const scheduleCampaign = async (
 export const getCampaignDeliveryAnalytics = async (
 	workspaceId: string,
 	campaignId: string,
-) => getCampaignDeliveryAnalyticsRaw(createAdminClient(), workspaceId, campaignId);
+) =>
+	getCampaignDeliveryAnalyticsRaw(createAdminClient(), workspaceId, campaignId);
 
 /** BORD-88: Compare delivery metrics across campaigns. */
 export const getCampaignComparison = async (
@@ -488,7 +552,13 @@ export const getCampaignComparisonV2 = async (
 	workspaceId: string,
 	campaignIds?: readonly string[],
 	sortBy?: CampaignComparisonSortKey,
-) => getCampaignComparisonV2Raw(createAdminClient(), workspaceId, campaignIds, sortBy);
+) =>
+	getCampaignComparisonV2Raw(
+		createAdminClient(),
+		workspaceId,
+		campaignIds,
+		sortBy,
+	);
 
 /** BORD-133: Daily metrics for a single campaign over its lifetime. */
 export const getCampaignTimeSeries = async (
@@ -511,7 +581,10 @@ export const dispatchCampaign = async (
 		workspaceId,
 	);
 	if (workspaceId) {
-		void broadcastEvent(workspaceId, CAMPAIGN_UPDATED, { campaignId, action: "dispatched" });
+		void broadcastEvent(workspaceId, CAMPAIGN_UPDATED, {
+			campaignId,
+			action: "dispatched",
+		});
 		// BORD-220: Emit message.sent for campaign dispatch
 		if (result.dispatched > 0) {
 			void emitMessageSent(workspaceId, campaignId);
@@ -543,7 +616,10 @@ export const createTemplate = async (input: {
 	readonly ctaText?: string;
 }): Promise<Template> => {
 	const template = await createTemplateInSupabase(createAdminClient(), input);
-	void broadcastEvent(input.workspaceId, TEMPLATE_UPDATED, { templateId: template.id, action: "created" });
+	void broadcastEvent(input.workspaceId, TEMPLATE_UPDATED, {
+		templateId: template.id,
+		action: "created",
+	});
 	return template;
 };
 
@@ -587,6 +663,12 @@ export const getWorkspaceAccessSettings = async (
 		createAdminClient(),
 		workspaceId,
 	);
+};
+
+export const listWorkspaceMembers = async (
+	workspaceId: string,
+): Promise<readonly import("@repo/domain").WorkspaceMemberSummary[]> => {
+	return listWorkspaceMembersInSupabase(createAdminClient(), workspaceId);
 };
 
 export const resolveOperatorWorkspaceAccess = async (input: {
@@ -786,7 +868,7 @@ export const acceptInviteByToken = async (input: {
 	return acceptWorkspaceInviteByToken(createAdminClient(), input);
 };
 
-export const resendWorkspaceInvite = async (input: {
+export const resendWorkspaceInviteInternal = async (input: {
 	readonly actorUserId: string;
 	readonly inviteId: string;
 	readonly workspaceId: string;
@@ -1080,7 +1162,10 @@ export const appendOutboundMessage = async (
 		input,
 		workspaceId,
 	);
-	void broadcastEvent(workspaceId, MESSAGE_RECEIVED, { conversationId, messageId: message?.id });
+	void broadcastEvent(workspaceId, MESSAGE_RECEIVED, {
+		conversationId,
+		messageId: message?.id,
+	});
 	void broadcastEvent(workspaceId, CONVERSATION_UPDATED, { conversationId });
 	// BORD-220: Emit message.sent event
 	if (message) {
@@ -1112,7 +1197,10 @@ export const createDraftOutboundMessage = async (
 		workspaceId,
 	);
 	if (message) {
-		void broadcastEvent(workspaceId, MESSAGE_RECEIVED, { conversationId, messageId: message.id });
+		void broadcastEvent(workspaceId, MESSAGE_RECEIVED, {
+			conversationId,
+			messageId: message.id,
+		});
 		void broadcastEvent(workspaceId, CONVERSATION_UPDATED, { conversationId });
 	}
 	return message;
@@ -1125,8 +1213,15 @@ export const syncContact = async (
 	readonly mode: "created" | "updated";
 	readonly contact: Contact;
 }> => {
-	const result = await syncContactInSupabase(createAdminClient(), input, workspaceId);
-	void broadcastEvent(workspaceId, CONTACT_UPDATED, { contactId: result.contact.id, mode: result.mode });
+	const result = await syncContactInSupabase(
+		createAdminClient(),
+		input,
+		workspaceId,
+	);
+	void broadcastEvent(workspaceId, CONTACT_UPDATED, {
+		contactId: result.contact.id,
+		mode: result.mode,
+	});
 	return result;
 };
 
@@ -1183,17 +1278,20 @@ export interface IngestMetaWebhookResult {
 export const ingestMetaWebhook = async (
 	input: RecordWebhookEventInput,
 ): Promise<IngestMetaWebhookResult> => {
-	const result = await ingestMetaWebhookInSupabase(
-		createAdminClient(),
-		input,
-	);
+	const result = await ingestMetaWebhookInSupabase(createAdminClient(), input);
 	// Broadcast to the workspace that processed the webhook event.
 	// The workspaceId is embedded in the input payload or can be resolved
 	// after ingestion. We broadcast a generic signal so subscribers refresh.
 	if (input.workspaceId) {
-		void broadcastEvent(input.workspaceId, MESSAGE_RECEIVED, { source: "webhook" });
-		void broadcastEvent(input.workspaceId, MESSAGE_STATUS_UPDATED, { source: "webhook" });
-		void broadcastEvent(input.workspaceId, CONVERSATION_UPDATED, { source: "webhook" });
+		void broadcastEvent(input.workspaceId, MESSAGE_RECEIVED, {
+			source: "webhook",
+		});
+		void broadcastEvent(input.workspaceId, MESSAGE_STATUS_UPDATED, {
+			source: "webhook",
+		});
+		void broadcastEvent(input.workspaceId, CONVERSATION_UPDATED, {
+			source: "webhook",
+		});
 		// BORD-220: Emit messaging lifecycle events for webhook ingestion
 		if (result.processedMessages > 0) {
 			void emitInboundMessageReceived(
@@ -1341,8 +1439,15 @@ export const createContact = async (
 	workspaceId: string,
 	input: ContactInput,
 ): Promise<Contact> => {
-	const contact = await createContactInSupabase(createAdminClient(), workspaceId, input);
-	void broadcastEvent(workspaceId, CONTACT_UPDATED, { contactId: contact.id, action: "created" });
+	const contact = await createContactInSupabase(
+		createAdminClient(),
+		workspaceId,
+		input,
+	);
+	void broadcastEvent(workspaceId, CONTACT_UPDATED, {
+		contactId: contact.id,
+		action: "created",
+	});
 	return contact;
 };
 
@@ -1351,8 +1456,16 @@ export const updateContact = async (
 	contactId: string,
 	patch: ContactPatch,
 ): Promise<Contact> => {
-	const contact = await updateContactInSupabase(createAdminClient(), workspaceId, contactId, patch);
-	void broadcastEvent(workspaceId, CONTACT_UPDATED, { contactId, action: "updated" });
+	const contact = await updateContactInSupabase(
+		createAdminClient(),
+		workspaceId,
+		contactId,
+		patch,
+	);
+	void broadcastEvent(workspaceId, CONTACT_UPDATED, {
+		contactId,
+		action: "updated",
+	});
 	return contact;
 };
 
@@ -1362,8 +1475,17 @@ export const tagContacts = async (
 	tagIds: readonly string[],
 	action: "add" | "remove",
 ): Promise<{ contactsAffected: number }> => {
-	const result = await tagContactsInSupabase(createAdminClient(), workspaceId, contactIds, tagIds, action);
-	void broadcastEvent(workspaceId, CONTACT_UPDATED, { contactIds, action: "tagged" });
+	const result = await tagContactsInSupabase(
+		createAdminClient(),
+		workspaceId,
+		contactIds,
+		tagIds,
+		action,
+	);
+	void broadcastEvent(workspaceId, CONTACT_UPDATED, {
+		contactIds,
+		action: "tagged",
+	});
 	return result;
 };
 
@@ -1372,7 +1494,10 @@ export const deleteContact = async (
 	contactId: string,
 ): Promise<void> => {
 	await deleteContactInSupabase(createAdminClient(), workspaceId, contactId);
-	void broadcastEvent(workspaceId, CONTACT_UPDATED, { contactId, action: "deleted" });
+	void broadcastEvent(workspaceId, CONTACT_UPDATED, {
+		contactId,
+		action: "deleted",
+	});
 };
 
 export type { Database } from "../types";
@@ -1381,18 +1506,21 @@ export type { Database } from "../types";
 // BORD-87: Interactive messages (quick reply buttons & list messages)
 // ---------------------------------------------------------------------------
 
-export { sendQuickReply, sendListMessage } from "./adapters/interactive-messages";
+export {
+	sendListMessage,
+	sendQuickReply,
+} from "./adapters/interactive-messages";
 
 // ---------------------------------------------------------------------------
 // BORD-86: Rich media messages (image, video, document, audio)
 // ---------------------------------------------------------------------------
 
 export {
-	sendImageMessage,
-	sendVideoMessage,
-	sendDocumentMessage,
 	sendAudioMessage,
+	sendDocumentMessage,
+	sendImageMessage,
 	sendMediaMessage,
+	sendVideoMessage,
 } from "./adapters/media-messages";
 
 // ---------------------------------------------------------------------------
@@ -1417,6 +1545,8 @@ export const insertSampleTemplate = async (
 // BORD-136: Campaign scheduler — cron-based job processing
 // ---------------------------------------------------------------------------
 
+export type { DueCampaignRow } from "./adapters/campaign-scheduler";
+
 export const getDueScheduledCampaigns = async (
 	workspaceId?: string,
 ): Promise<readonly DueCampaignRow[]> =>
@@ -1427,9 +1557,7 @@ export const markCampaignProcessing = async (
 ): Promise<boolean> =>
 	markCampaignProcessingRaw(createAdminClient(), campaignId);
 
-export const markCampaignSent = async (
-	campaignId: string,
-): Promise<void> =>
+export const markCampaignSent = async (campaignId: string): Promise<void> =>
 	markCampaignSentRaw(createAdminClient(), campaignId);
 
 export const markCampaignFailed = async (
@@ -1440,12 +1568,12 @@ export const markCampaignFailed = async (
 
 // BORD-138: Saved replies — canned responses for quick insertion
 import {
-	getSavedReplies as getSavedRepliesRaw,
 	createSavedReply as createSavedReplyRaw,
-	updateSavedReply as updateSavedReplyRaw,
 	deleteSavedReply as deleteSavedReplyRaw,
-	searchSavedReplies as searchSavedRepliesRaw,
+	getSavedReplies as getSavedRepliesRaw,
 	type SavedReply,
+	searchSavedReplies as searchSavedRepliesRaw,
+	updateSavedReply as updateSavedReplyRaw,
 } from "./adapters/saved-replies";
 
 export type { SavedReply };
@@ -1463,7 +1591,14 @@ export const createWorkspaceSavedReply = async (
 	shortcut?: string,
 	createdBy?: string,
 ): Promise<SavedReply> => {
-	return createSavedReplyRaw(createAdminClient(), workspaceId, name, body, shortcut, createdBy);
+	return createSavedReplyRaw(
+		createAdminClient(),
+		workspaceId,
+		name,
+		body,
+		shortcut,
+		createdBy,
+	);
 };
 
 export const updateWorkspaceSavedReply = async (
@@ -1475,7 +1610,12 @@ export const updateWorkspaceSavedReply = async (
 		shortcut?: string | null;
 	},
 ): Promise<SavedReply> => {
-	return updateSavedReplyRaw(createAdminClient(), workspaceId, replyId, updates);
+	return updateSavedReplyRaw(
+		createAdminClient(),
+		workspaceId,
+		replyId,
+		updates,
+	);
 };
 
 export const deleteWorkspaceSavedReply = async (
@@ -1494,18 +1634,18 @@ export const searchWorkspaceSavedReplies = async (
 
 // BORD-139: SLA tracking — first response time targets and breach alerts
 import {
-	getSLAPolicies as getSLAPoliciesRaw,
+	applySLAToConversation as applySLAToConversationRaw,
 	createSLAPolicy as createSLAPolicyRaw,
 	deleteSLAPolicy as deleteSLAPolicyRaw,
-	applySLAToConversation as applySLAToConversationRaw,
-	markFirstResponse as markFirstResponseRaw,
 	getBreachedConversations as getBreachedConversationsRaw,
 	getSLAMetrics as getSLAMetricsRaw,
-	type SLAPolicy,
+	getSLAPolicies as getSLAPoliciesRaw,
+	markFirstResponse as markFirstResponseRaw,
 	type SLAMetrics,
+	type SLAPolicy,
 } from "./adapters/sla-tracking";
 
-export type { SLAPolicy, SLAMetrics };
+export type { SLAMetrics, SLAPolicy };
 
 export const listSLAPolicies = async (
 	workspaceId: string,
@@ -1538,7 +1678,12 @@ export const applySLAToConversationInWorkspace = async (
 	conversationId: string,
 	policyId: string,
 ): Promise<void> => {
-	return applySLAToConversationRaw(createAdminClient(), workspaceId, conversationId, policyId);
+	return applySLAToConversationRaw(
+		createAdminClient(),
+		workspaceId,
+		conversationId,
+		policyId,
+	);
 };
 
 export const markFirstResponseInWorkspace = async (
@@ -1562,14 +1707,14 @@ export const getWorkspaceSLAMetrics = async (
 
 // BORD-137: Custom contact fields — convenience wrappers
 import {
-	getFieldDefinitions as getFieldDefinitionsRaw,
-	createFieldDefinition as createFieldDefinitionRaw,
-	updateFieldDefinition as updateFieldDefinitionRaw,
-	deleteFieldDefinition as deleteFieldDefinitionRaw,
-	setContactCustomField as setContactCustomFieldRaw,
-	getContactCustomFields as getContactCustomFieldsRaw,
 	type ContactFieldDefinition,
 	type ContactFieldType,
+	createFieldDefinition as createFieldDefinitionRaw,
+	deleteFieldDefinition as deleteFieldDefinitionRaw,
+	getContactCustomFields as getContactCustomFieldsRaw,
+	getFieldDefinitions as getFieldDefinitionsRaw,
+	setContactCustomField as setContactCustomFieldRaw,
+	updateFieldDefinition as updateFieldDefinitionRaw,
 } from "./adapters/custom-contact-fields";
 
 export type { ContactFieldDefinition, ContactFieldType };
@@ -1604,7 +1749,12 @@ export const updateCustomFieldDefinition = async (
 		sort_order?: number;
 	},
 ): Promise<ContactFieldDefinition> => {
-	return updateFieldDefinitionRaw(createAdminClient(), workspaceId, fieldId, updates);
+	return updateFieldDefinitionRaw(
+		createAdminClient(),
+		workspaceId,
+		fieldId,
+		updates,
+	);
 };
 
 export const deleteCustomFieldDefinition = async (
@@ -1620,7 +1770,13 @@ export const setContactField = async (
 	fieldName: string,
 	value: string | number | null,
 ): Promise<void> => {
-	return setContactCustomFieldRaw(createAdminClient(), workspaceId, contactId, fieldName, value);
+	return setContactCustomFieldRaw(
+		createAdminClient(),
+		workspaceId,
+		contactId,
+		fieldName,
+		value,
+	);
 };
 
 export const getContactFields = async (
@@ -1628,4 +1784,65 @@ export const getContactFields = async (
 	contactId: string,
 ): Promise<Record<string, unknown>> => {
 	return getContactCustomFieldsRaw(createAdminClient(), workspaceId, contactId);
+};
+
+// BORD-91: Assignment rules — convenience wrappers
+import {
+	type AssignmentRule,
+	type AssignmentRuleType,
+	assignConversation as assignConversationByRuleRaw,
+	createAssignmentRule as createAssignmentRuleRaw,
+	deleteAssignmentRule as deleteAssignmentRuleRaw,
+	getAssignmentRules as getAssignmentRulesRaw,
+	type QueueBasedConfig,
+	type RoundRobinConfig,
+	updateAssignmentRule as updateAssignmentRuleRaw,
+} from "./adapters/assignment-engine";
+
+export type {
+	AssignmentRule,
+	AssignmentRuleType,
+	QueueBasedConfig,
+	RoundRobinConfig,
+};
+
+export const getAssignmentRulesFromSupabase = async (
+	workspaceId: string,
+): Promise<AssignmentRule[]> => {
+	return getAssignmentRulesRaw(createAdminClient(), workspaceId);
+};
+
+export const createAssignmentRuleInSupabase = async (input: {
+	workspaceId: string;
+	name: string;
+	type: AssignmentRuleType;
+	config: RoundRobinConfig | QueueBasedConfig;
+}): Promise<AssignmentRule> => {
+	return createAssignmentRuleRaw(createAdminClient(), input);
+};
+
+export const updateAssignmentRuleInSupabase = async (input: {
+	ruleId: string;
+	workspaceId: string;
+	name?: string;
+	type?: AssignmentRuleType;
+	isActive?: boolean;
+	config?: RoundRobinConfig | QueueBasedConfig;
+}): Promise<AssignmentRule> => {
+	return updateAssignmentRuleRaw(createAdminClient(), input);
+};
+
+export const deleteAssignmentRuleFromSupabase = async (input: {
+	ruleId: string;
+	workspaceId: string;
+}): Promise<void> => {
+	return deleteAssignmentRuleRaw(createAdminClient(), input);
+};
+
+export const assignConversationByRule = async (input: {
+	workspaceId: string;
+	conversationId: string;
+	ruleId?: string;
+}): Promise<{ assignedTo: string } | null> => {
+	return assignConversationByRuleRaw(createAdminClient(), input);
 };

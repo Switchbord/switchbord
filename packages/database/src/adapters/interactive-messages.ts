@@ -5,24 +5,14 @@
  * via the Meta Cloud API, and logs the outgoing event in messaging_events.
  */
 import { randomUUID } from "node:crypto";
-import type {
-	ListRow,
-	ListSection,
-	QuickReplyButton,
-} from "@repo/domain";
-import {
-	buildMetaSendPayload,
-	parseMetaSendResponse,
-} from "@repo/whatsapp";
-import { type SupabaseClient } from "@supabase/supabase-js";
+import type { ListRow, ListSection, QuickReplyButton } from "@repo/domain";
+import { buildMetaSendPayload, parseMetaSendResponse } from "@repo/whatsapp";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { keys } from "../../keys";
 import type { Database, Json } from "../../types";
 import { createAdminClient } from "../admin-client";
 import { readWorkspaceSecret } from "../vault-store";
-import {
-	expectData,
-	resolveEffectiveProviderApiVersion,
-} from "./shared";
+import { expectData, resolveEffectiveProviderApiVersion } from "./shared";
 
 // ─── Helpers ───
 
@@ -197,8 +187,7 @@ export const sendQuickReply = async (
 			providerMessageId,
 		};
 	} catch (error) {
-		const message =
-			error instanceof Error ? error.message : "Unknown error";
+		const message = error instanceof Error ? error.message : "Unknown error";
 		return {
 			success: false,
 			messageId,
@@ -325,8 +314,7 @@ export const sendListMessage = async (
 			providerMessageId,
 		};
 	} catch (error) {
-		const message =
-			error instanceof Error ? error.message : "Unknown error";
+		const message = error instanceof Error ? error.message : "Unknown error";
 		return {
 			success: false,
 			messageId,

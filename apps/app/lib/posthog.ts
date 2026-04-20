@@ -16,7 +16,7 @@ export const initPostHog = (): void => {
 
 	posthog.init(POSTHOG_KEY, {
 		api_host: POSTHOG_HOST || "https://us.i.posthog.com",
-		loaded: (ph) => {
+		loaded: (_ph) => {
 			if (process.env.NODE_ENV === "development") {
 				// eslint-disable-next-line no-console
 				console.log("[PostHog] Initialized");

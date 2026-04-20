@@ -108,6 +108,7 @@ export const PATCH = async (
 
 		const { data, error } = await admin
 			.from("ai_agents")
+			// biome-ignore lint/suspicious/noExplicitAny: column not yet in generated types
 			.update(updatePayload as any)
 			.eq("workspace_id", workspaceId)
 			.eq("id", id)

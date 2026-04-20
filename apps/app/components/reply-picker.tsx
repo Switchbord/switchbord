@@ -74,7 +74,9 @@ export const ReplyPicker = ({ workspaceId, onSelect }: ReplyPickerProps) => {
 		(e: React.KeyboardEvent) => {
 			if (e.key === "ArrowDown") {
 				e.preventDefault();
-				setHighlightIndex((prev) => Math.min(prev + 1, filteredReplies.length - 1));
+				setHighlightIndex((prev) =>
+					Math.min(prev + 1, filteredReplies.length - 1),
+				);
 			} else if (e.key === "ArrowUp") {
 				e.preventDefault();
 				setHighlightIndex((prev) => Math.max(prev - 1, 0));
@@ -93,13 +95,21 @@ export const ReplyPicker = ({ workspaceId, onSelect }: ReplyPickerProps) => {
 	// Scroll highlighted item into view
 	useEffect(() => {
 		if (listRef.current) {
-			const highlighted = listRef.current.querySelector('[data-highlighted="true"]');
+			const highlighted = listRef.current.querySelector(
+				'[data-highlighted="true"]',
+			);
 			highlighted?.scrollIntoView({ block: "nearest" });
 		}
 	}, [highlightIndex]);
 
 	return (
-		<Popover open={open} onOpenChange={(next) => { setOpen(next); if (!next) setQuery(""); }}>
+		<Popover
+			open={open}
+			onOpenChange={(next) => {
+				setOpen(next);
+				if (!next) setQuery("");
+			}}
+		>
 			<PopoverTrigger asChild>
 				<Button
 					variant="ghost"

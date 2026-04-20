@@ -28,7 +28,9 @@ export const getDueScheduledCampaigns = async (
 
 	let query = admin
 		.from("campaigns")
-		.select("id, workspace_id, name, status, send_start_at, template_id, channel_id")
+		.select(
+			"id, workspace_id, name, status, send_start_at, template_id, channel_id",
+		)
 		.eq("status", "scheduled")
 		.lte("send_start_at", now)
 		.order("send_start_at", { ascending: true });
@@ -40,9 +42,7 @@ export const getDueScheduledCampaigns = async (
 	const { data, error } = await query;
 
 	if (error) {
-		throw new Error(
-			`getDueScheduledCampaigns: ${error.message}`,
-		);
+		throw new Error(`getDueScheduledCampaigns: ${error.message}`);
 	}
 
 	return (data ?? []) as DueCampaignRow[];
@@ -66,9 +66,7 @@ export const markCampaignProcessing = async (
 		.maybeSingle();
 
 	if (error) {
-		throw new Error(
-			`markCampaignProcessing: ${error.message}`,
-		);
+		throw new Error(`markCampaignProcessing: ${error.message}`);
 	}
 
 	return data !== null;
@@ -88,9 +86,7 @@ export const markCampaignSent = async (
 		.eq("id", campaignId);
 
 	if (error) {
-		throw new Error(
-			`markCampaignSent: ${error.message}`,
-		);
+		throw new Error(`markCampaignSent: ${error.message}`);
 	}
 };
 
@@ -111,7 +107,9 @@ export const markCampaignFailed = async (
 		.maybeSingle();
 
 	const existingMetadata =
-		existing?.metadata && typeof existing.metadata === "object" && !Array.isArray(existing.metadata)
+		existing?.metadata &&
+		typeof existing.metadata === "object" &&
+		!Array.isArray(existing.metadata)
 			? (existing.metadata as Record<string, unknown>)
 			: {};
 
@@ -128,8 +126,6 @@ export const markCampaignFailed = async (
 		.eq("id", campaignId);
 
 	if (error) {
-		throw new Error(
-			`markCampaignFailed: ${error.message}`,
-		);
+		throw new Error(`markCampaignFailed: ${error.message}`);
 	}
 };

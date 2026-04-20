@@ -1,16 +1,22 @@
 "use client";
 
+import type { ToolAccessRole } from "@repo/ai";
 import { Badge } from "@repo/design-system/components/ui/badge";
 import { Label } from "@repo/design-system/components/ui/label";
 import { Switch } from "@repo/design-system/components/ui/switch";
-import { getMinRole, type ToolAccessRole } from "@repo/ai";
-import type { AgentToolConfig } from "@repo/domain";
 
 // ---------------------------------------------------------------------------
 // Tool catalogue — derived from ASSISTANT_TOOLS + permissions map
 // ---------------------------------------------------------------------------
 
-type ToolCategory = "Messaging" | "Contacts" | "Campaigns" | "Templates" | "Journeys" | "Insights" | "Setup";
+type ToolCategory =
+	| "Messaging"
+	| "Contacts"
+	| "Campaigns"
+	| "Templates"
+	| "Journeys"
+	| "Insights"
+	| "Setup";
 
 interface ToolCatalogEntry {
 	toolId: string;
@@ -30,7 +36,8 @@ const TOOL_CATALOGUE: ToolCatalogEntry[] = [
 	{
 		toolId: "sendMessage",
 		name: "Send Message",
-		description: "Send a one-off outbound message in a conversation. Creates a draft that requires approval before sending.",
+		description:
+			"Send a one-off outbound message in a conversation. Creates a draft that requires approval before sending.",
 		minRole: "operator",
 		category: "Messaging",
 		needsApproval: true,
@@ -38,7 +45,8 @@ const TOOL_CATALOGUE: ToolCatalogEntry[] = [
 	{
 		toolId: "sendInteractiveMessage",
 		name: "Send Interactive Message",
-		description: "Send an interactive WhatsApp message with quick reply buttons or a selectable list.",
+		description:
+			"Send an interactive WhatsApp message with quick reply buttons or a selectable list.",
 		minRole: "operator",
 		category: "Messaging",
 		needsApproval: true,
@@ -46,7 +54,8 @@ const TOOL_CATALOGUE: ToolCatalogEntry[] = [
 	{
 		toolId: "sendMediaMessage",
 		name: "Send Media Message",
-		description: "Send a rich media WhatsApp message (image, video, document, or audio).",
+		description:
+			"Send a rich media WhatsApp message (image, video, document, or audio).",
 		minRole: "operator",
 		category: "Messaging",
 		needsApproval: true,
@@ -54,7 +63,8 @@ const TOOL_CATALOGUE: ToolCatalogEntry[] = [
 	{
 		toolId: "draftMessage",
 		name: "Draft Message",
-		description: "Draft a reply for a conversation. Returns a draft for operator review.",
+		description:
+			"Draft a reply for a conversation. Returns a draft for operator review.",
 		minRole: "operator",
 		category: "Messaging",
 		needsApproval: true,
@@ -62,7 +72,8 @@ const TOOL_CATALOGUE: ToolCatalogEntry[] = [
 	{
 		toolId: "searchConversations",
 		name: "Search Conversations",
-		description: "Search conversations by contact name or phone number. Returns up to 10 results.",
+		description:
+			"Search conversations by contact name or phone number. Returns up to 10 results.",
 		minRole: "viewer",
 		category: "Messaging",
 		needsApproval: false,
@@ -79,7 +90,8 @@ const TOOL_CATALOGUE: ToolCatalogEntry[] = [
 	{
 		toolId: "updateContact",
 		name: "Update Contact",
-		description: "Update a contact's fields — name, email, phone, notes, or custom fields.",
+		description:
+			"Update a contact's fields — name, email, phone, notes, or custom fields.",
 		minRole: "operator",
 		category: "Contacts",
 		needsApproval: true,
@@ -96,7 +108,8 @@ const TOOL_CATALOGUE: ToolCatalogEntry[] = [
 	{
 		toolId: "createCampaign",
 		name: "Create Campaign",
-		description: "Create a campaign draft with audience, template, and schedule. Requires approval before launching.",
+		description:
+			"Create a campaign draft with audience, template, and schedule. Requires approval before launching.",
 		minRole: "admin",
 		category: "Campaigns",
 		needsApproval: true,
@@ -105,7 +118,8 @@ const TOOL_CATALOGUE: ToolCatalogEntry[] = [
 	{
 		toolId: "createTemplate",
 		name: "Create Template",
-		description: "Create a draft WhatsApp message template. Saved as draft for review and Meta approval.",
+		description:
+			"Create a draft WhatsApp message template. Saved as draft for review and Meta approval.",
 		minRole: "operator",
 		category: "Templates",
 		needsApproval: true,
@@ -113,7 +127,8 @@ const TOOL_CATALOGUE: ToolCatalogEntry[] = [
 	{
 		toolId: "generateTemplate",
 		name: "Generate Template",
-		description: "Draft a WhatsApp message template from a topic and call-to-action.",
+		description:
+			"Draft a WhatsApp message template from a topic and call-to-action.",
 		minRole: "admin",
 		category: "Templates",
 		needsApproval: true,
@@ -122,7 +137,8 @@ const TOOL_CATALOGUE: ToolCatalogEntry[] = [
 	{
 		toolId: "createJourney",
 		name: "Create Journey",
-		description: "Create a draft multi-step automated messaging workflow (journey). Must be published before activation.",
+		description:
+			"Create a draft multi-step automated messaging workflow (journey). Must be published before activation.",
 		minRole: "admin",
 		category: "Journeys",
 		needsApproval: true,
@@ -131,7 +147,8 @@ const TOOL_CATALOGUE: ToolCatalogEntry[] = [
 	{
 		toolId: "getUsageStats",
 		name: "Get Usage Stats",
-		description: "Get workspace usage statistics — message volume and outbox jobs.",
+		description:
+			"Get workspace usage statistics — message volume and outbox jobs.",
 		minRole: "viewer",
 		category: "Insights",
 		needsApproval: false,
@@ -148,7 +165,8 @@ const TOOL_CATALOGUE: ToolCatalogEntry[] = [
 	{
 		toolId: "explainFeature",
 		name: "Explain Feature",
-		description: "Explain how a Switchbord feature works. Give the feature name as input.",
+		description:
+			"Explain how a Switchbord feature works. Give the feature name as input.",
 		minRole: "viewer",
 		category: "Setup",
 		needsApproval: false,
@@ -165,7 +183,10 @@ const CATEGORY_ORDER: ToolCategory[] = [
 	"Setup",
 ];
 
-const ROLE_BADGE_VARIANT: Record<ToolAccessRole, "default" | "secondary" | "outline"> = {
+const ROLE_BADGE_VARIANT: Record<
+	ToolAccessRole,
+	"default" | "secondary" | "outline"
+> = {
 	admin: "default",
 	operator: "secondary",
 	viewer: "outline",

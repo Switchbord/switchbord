@@ -1,11 +1,11 @@
 import { auth } from "@repo/auth/server";
 import {
-	listSLAPolicies,
+	applySLAToConversationInWorkspace,
 	createWorkspaceSLAPolicy,
 	deleteWorkspaceSLAPolicy,
 	getBreachedConversationsInWorkspace,
 	getWorkspaceSLAMetrics,
-	applySLAToConversationInWorkspace,
+	listSLAPolicies,
 	markFirstResponseInWorkspace,
 } from "@repo/database";
 import { NextResponse } from "next/server";
@@ -90,7 +90,11 @@ export const POST = async (request: Request) => {
 		const action = payload.action ?? "create";
 
 		if (action === "create") {
-			if (!payload.name || typeof payload.name !== "string" || payload.name.trim().length === 0) {
+			if (
+				!payload.name ||
+				typeof payload.name !== "string" ||
+				payload.name.trim().length === 0
+			) {
 				return NextResponse.json({ error: "name_required" }, { status: 400 });
 			}
 
@@ -111,7 +115,10 @@ export const POST = async (request: Request) => {
 
 		if (action === "apply") {
 			if (!payload.conversationId || !payload.policyId) {
-				return NextResponse.json({ error: "conversationId_and_policyId_required" }, { status: 400 });
+				return NextResponse.json(
+					{ error: "conversationId_and_policyId_required" },
+					{ status: 400 },
+				);
 			}
 
 			await applySLAToConversationInWorkspace(
@@ -125,7 +132,10 @@ export const POST = async (request: Request) => {
 
 		if (action === "markFirstResponse") {
 			if (!payload.conversationId) {
-				return NextResponse.json({ error: "conversationId_required" }, { status: 400 });
+				return NextResponse.json(
+					{ error: "conversationId_required" },
+					{ status: 400 },
+				);
 			}
 
 			await markFirstResponseInWorkspace(workspaceId, payload.conversationId);
@@ -142,7 +152,10 @@ export const POST = async (request: Request) => {
 			return NextResponse.json({ error: "forbidden" }, { status: 403 });
 		}
 		console.error("[sla-create] Error:", error);
-		return NextResponse.json({ error: "sla_operation_failed" }, { status: 500 });
+		return NextResponse.json(
+			{ error: "sla_operation_failed" },
+			{ status: 500 },
+		);
 	}
 };
 
@@ -155,7 +168,11 @@ export const DELETE = async (request: Request) => {
 		const { workspaceId } = await resolveInboxAccess();
 		const payload = (await request.json()) as { id?: string };
 
-		if (!payload.id || typeof payload.id !== "string" || payload.id.trim().length === 0) {
+		if (
+			!payload.id ||
+			typeof payload.id !== "string" ||
+			payload.id.trim().length === 0
+		) {
 			return NextResponse.json({ error: "id_required" }, { status: 400 });
 		}
 

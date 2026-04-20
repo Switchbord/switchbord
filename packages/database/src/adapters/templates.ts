@@ -1,76 +1,12 @@
-import { randomUUID } from "node:crypto";
-import type {
-	AccountAlert,
-	AccountAlertSeverity,
-	AccountAlertStatus,
-	AuditLogEntry,
-	BillingSettings,
-	Campaign,
-	ChannelSettingsSummary,
-	Contact,
-	Conversation,
-	CredentialSource,
-	CredentialStatus,
-	CredentialValidationStatus,
-	CustomerDataSettings,
-	DeveloperEndpoint,
-	IntegrationInstall,
-	Journey,
-	Message,
-	OnboardingStatus,
-	OperationsSnapshot,
-	Operator,
-	OperatorAccessState,
-	OutboxJob,
-	RuntimeStatus,
-	SettingsOverview,
-	Tag,
-	Template,
-	WebhookDelivery,
-	WorkspaceAccessSettings,
-	WorkspaceContext,
-	WorkspaceInviteStatus,
-	WorkspaceInviteSummary,
-	WorkspaceMemberRole,
-	WorkspaceSecretKind,
-} from "@repo/domain";
-import {
-	buildMetaSendPayload,
-	detectConsentKeyword,
-	extractMetaWebhookSignals,
-	fetchMetaTemplates,
-	type NormalizedWebhookAccountAlert,
-	parseMetaSendResponse,
-	providerConstraints,
-	resolveProviderApiVersion,
-	validateSendEligibility,
-	validateTemplateSend,
-	webhookEnvelopeSchema,
-} from "@repo/whatsapp";
+import type { Template } from "@repo/domain";
+import { fetchMetaTemplates } from "@repo/whatsapp";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import {
-	keys,
-	resolveSupabasePublicKey,
-	resolveSupabaseServerKey,
-} from "../../keys";
-import type {
-	Database,
-	Json,
-	RecordWebhookEventInput,
-	Row,
-	TablesInsert,
-	TablesUpdate,
-} from "../../types";
-import {
-	listWorkspaceSecretBindings,
-	readWorkspaceSecret,
-	storeWorkspaceSecret,
-	updateWorkspaceSecretValidation,
-} from "../vault-store";
-
+import { keys } from "../../keys";
+import type { Database, Json, Row } from "../../types";
+import { readWorkspaceSecret } from "../vault-store";
+import { insertAuditLog } from "./messages";
 import { expectData, nowIso } from "./shared";
 import { resolveWorkspaceContext } from "./workspaces";
-import { insertAuditLog } from "./messages";
 
 // ─── TEMPLATES domain ───
 
@@ -89,7 +25,6 @@ export const mapTemplateStatus = (
 			return "pending";
 	}
 };
-
 
 export const fetchTemplatesForWorkspace = async (
 	admin: SupabaseClient<Database>,
@@ -124,7 +59,6 @@ export const fetchTemplatesForWorkspace = async (
 	}));
 };
 
-
 export const listTemplatesFromSupabase = async (
 	admin: SupabaseClient<Database>,
 	limit = 50,
@@ -146,7 +80,6 @@ export const listTemplatesFromSupabase = async (
 	);
 };
 
-
 export const createTemplateInSupabase = async (
 	admin: SupabaseClient<Database>,
 	input: {
@@ -166,7 +99,12 @@ export const createTemplateInSupabase = async (
 		});
 
 	// Build WhatsApp-compatible components array
-	const components: { type: string; format?: string; text?: string; buttons?: { type: string; text: string }[] }[] = [];
+	const components: {
+		type: string;
+		format?: string;
+		text?: string;
+		buttons?: { type: string; text: string }[];
+	}[] = [];
 
 	if (input.headerText) {
 		components.push({
@@ -222,20 +160,25 @@ export const createTemplateInSupabase = async (
 
 	const now = new Date().toISOString();
 
-	const insertResult = await admin.from("templates").insert({
-		workspace_id: resolvedWorkspaceId,
-		channel_id: channelId,
-		name: input.name,
-		locale: "en_US",
-		category: categoryLower,
-		status: "draft",
-		preview,
-		variables,
-		components,
-		last_synced_at: now,
-		created_at: now,
-		updated_at: now,
-	}).select("id, name, category, status, preview, variables, last_synced_at, locale")
+	const insertResult = await admin
+		.from("templates")
+		.insert({
+			workspace_id: resolvedWorkspaceId,
+			channel_id: channelId,
+			name: input.name,
+			locale: "en_US",
+			category: categoryLower,
+			status: "draft",
+			preview,
+			variables,
+			components,
+			last_synced_at: now,
+			created_at: now,
+			updated_at: now,
+		})
+		.select(
+			"id, name, category, status, preview, variables, last_synced_at, locale",
+		)
 		.single();
 
 	if (insertResult.error) {
@@ -258,7 +201,6 @@ export const createTemplateInSupabase = async (
 	};
 };
 
-
 export const mapMetaCategoryToLocal = (
 	category: string,
 ): Row<"templates">["category"] => {
@@ -274,8 +216,9 @@ export const mapMetaCategoryToLocal = (
 	}
 };
 
-
-export const mapMetaStatusToLocal = (status: string): Row<"templates">["status"] => {
+export const mapMetaStatusToLocal = (
+	status: string,
+): Row<"templates">["status"] => {
 	switch (status.toUpperCase()) {
 		case "APPROVED":
 			return "approved";
@@ -293,7 +236,6 @@ export const mapMetaStatusToLocal = (status: string): Row<"templates">["status"]
 	}
 };
 
-
 export const extractPreviewFromComponents = (
 	components: readonly Record<string, unknown>[],
 ): string => {
@@ -308,7 +250,6 @@ export const extractPreviewFromComponents = (
 	}
 	return "";
 };
-
 
 export const extractVariablesFromComponents = (
 	components: readonly Record<string, unknown>[],
@@ -329,7 +270,6 @@ export const extractVariablesFromComponents = (
 	return variables;
 };
 
-
 export interface TemplateSyncSummary {
 	readonly added: number;
 	readonly updated: number;
@@ -337,12 +277,11 @@ export interface TemplateSyncSummary {
 	readonly total: number;
 }
 
-
 export const syncTemplatesFromMetaInSupabase = async (
 	admin: SupabaseClient<Database>,
 	workspaceId: string,
 ): Promise<TemplateSyncSummary> => {
-	const { workspaceId: resolvedWorkspaceId, channelId } =
+	const { workspaceId: _resolvedWorkspaceId, channelId } =
 		await resolveWorkspaceContext(admin, {
 			workspaceId,
 		});
@@ -476,4 +415,3 @@ export const syncTemplatesFromMetaInSupabase = async (
 		total: metaTemplates.length,
 	};
 };
-

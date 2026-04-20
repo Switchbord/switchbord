@@ -12,20 +12,20 @@ import {
 	resolveSupabasePublicKey,
 	resolveSupabaseServerKey,
 } from "../../keys";
-import type {
-	Database,
-	Json,
-} from "../../types";
+import type { Database, Json } from "../../types";
 import {
 	listWorkspaceSecretBindings,
 	readWorkspaceSecret,
 	storeWorkspaceSecret,
 	updateWorkspaceSecretValidation,
 } from "../vault-store";
-
-import { expectData, extractPayloadRecord, resolveEffectiveProviderApiVersion } from "./shared";
-import { resolveWorkspaceContext } from "./workspaces";
 import { writeAuditLogInSupabase } from "./messages";
+import {
+	expectData,
+	extractPayloadRecord,
+	resolveEffectiveProviderApiVersion,
+} from "./shared";
+import { resolveWorkspaceContext } from "./workspaces";
 
 // ─── CHANNELS domain ───
 // NOTE: getSettingsOverviewFromSupabase is imported lazily at call-site to
@@ -109,44 +109,44 @@ export const buildCredentialStatus = (input: {
 	validationDetails: input.validationDetails,
 });
 
-export const resolvePlatformCredentialStatuses = (): readonly CredentialStatus[] => {
-	const env = keys();
+export const resolvePlatformCredentialStatuses =
+	(): readonly CredentialStatus[] => {
+		const env = keys();
 
-	return [
-		buildCredentialStatus({
-			id: "supabase-publishable",
-			label: "Supabase publishable key",
-			description: "Browser-safe auth bootstrap key.",
-			configured: Boolean(resolveSupabasePublicKey(env)),
-			source: "environment",
-			managedBy: "platform",
-			validationStatus: "valid",
-		}),
-		buildCredentialStatus({
-			id: "supabase-server",
-			label: "Supabase server key",
-			description: "Privileged server-side access for app and workers.",
-			configured: Boolean(resolveSupabaseServerKey(env)),
-			source: "environment",
-			managedBy: "platform",
-			validationStatus: "valid",
-		}),
-		buildCredentialStatus({
-			id: "supabase-db-url",
-			label: "Supabase DB URL",
-			description:
-				"Required for workspace-managed Vault secret writes from setup/settings APIs.",
-			configured: Boolean(env.SUPABASE_DB_URL?.trim()),
-			source: "environment",
-			managedBy: "platform",
-			validationStatus: env.SUPABASE_DB_URL?.trim() ? "valid" : "invalid",
-			lastErrorCode: env.SUPABASE_DB_URL?.trim()
-				? undefined
-				: "workspace_secret_store_unavailable",
-		}),
-	];
-};
-
+		return [
+			buildCredentialStatus({
+				id: "supabase-publishable",
+				label: "Supabase publishable key",
+				description: "Browser-safe auth bootstrap key.",
+				configured: Boolean(resolveSupabasePublicKey(env)),
+				source: "environment",
+				managedBy: "platform",
+				validationStatus: "valid",
+			}),
+			buildCredentialStatus({
+				id: "supabase-server",
+				label: "Supabase server key",
+				description: "Privileged server-side access for app and workers.",
+				configured: Boolean(resolveSupabaseServerKey(env)),
+				source: "environment",
+				managedBy: "platform",
+				validationStatus: "valid",
+			}),
+			buildCredentialStatus({
+				id: "supabase-db-url",
+				label: "Supabase DB URL",
+				description:
+					"Required for workspace-managed Vault secret writes from setup/settings APIs.",
+				configured: Boolean(env.SUPABASE_DB_URL?.trim()),
+				source: "environment",
+				managedBy: "platform",
+				validationStatus: env.SUPABASE_DB_URL?.trim() ? "valid" : "invalid",
+				lastErrorCode: env.SUPABASE_DB_URL?.trim()
+					? undefined
+					: "workspace_secret_store_unavailable",
+			}),
+		];
+	};
 
 export const resolveWorkspaceCredentialStatuses = async (
 	workspaceId: string,
@@ -329,6 +329,7 @@ export const updateChannelSettingsInSupabase = async (
 		.single()
 		.then((r) => {
 			if (r.error) throw new Error(`read workspace by id: ${r.error.message}`);
+			// biome-ignore lint/style/noNonNullAssertion: justified non-null assertion
 			return r.data!;
 		});
 	const { workspaceId } = await resolveWorkspaceContext(admin, {
@@ -409,6 +410,7 @@ export const updateChannelSettingsInSupabase = async (
 		updatePayload.auto_reply_agent_id = input.autoReplyAgentId;
 	}
 
+	// biome-ignore lint/suspicious/noExplicitAny: Supabase dynamic query builder
 	const update = await (admin as any)
 		.from("channels")
 		.update(updatePayload)
@@ -523,7 +525,6 @@ export const readPrimaryChannelIdentifiers = async (
 	return expectData(result.data, result.error, "read channel identifiers");
 };
 
-
 export const upsertWorkspaceSecretsInSupabase = async (
 	admin: SupabaseClient<Database>,
 	input: {
@@ -538,6 +539,7 @@ export const upsertWorkspaceSecretsInSupabase = async (
 	// Lazy import to avoid circular dependency
 	const { getSettingsOverviewFromSupabase } = await import("./workspaces");
 
+	// biome-ignore lint/style/noNonNullAssertion: justified non-null assertion
 	const workspace = (
 		await admin
 			.from("workspaces")
@@ -558,7 +560,6 @@ export const upsertWorkspaceSecretsInSupabase = async (
 	return getSettingsOverviewFromSupabase(admin, workspace.id);
 };
 
-
 export const validateWorkspaceSecretsInSupabase = async (
 	admin: SupabaseClient<Database>,
 	workspaceId: string,
@@ -566,6 +567,7 @@ export const validateWorkspaceSecretsInSupabase = async (
 	// Lazy import to avoid circular dependency
 	const { getSettingsOverviewFromSupabase } = await import("./workspaces");
 
+	// biome-ignore lint/style/noNonNullAssertion: justified non-null assertion
 	const workspace = (
 		await admin
 			.from("workspaces")
@@ -688,7 +690,6 @@ export const validateWorkspaceSecretsInSupabase = async (
 	return getSettingsOverviewFromSupabase(admin, workspace.id);
 };
 
-
 export const resolveWorkspaceSecretInSupabase = async (
 	admin: SupabaseClient<Database>,
 	input: {
@@ -697,6 +698,7 @@ export const resolveWorkspaceSecretInSupabase = async (
 		readonly workspaceId: string;
 	},
 ): Promise<string | undefined> => {
+	// biome-ignore lint/style/noNonNullAssertion: justified non-null assertion
 	const workspace = (
 		await admin
 			.from("workspaces")

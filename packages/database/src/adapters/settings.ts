@@ -1,78 +1,9 @@
-import { randomUUID, randomBytes, createHash, timingSafeEqual } from "node:crypto";
-import type {
-	AccountAlert,
-	AccountAlertSeverity,
-	AccountAlertStatus,
-	AuditLogEntry,
-	BillingSettings,
-	Campaign,
-	ChannelSettingsSummary,
-	Contact,
-	Conversation,
-	CredentialSource,
-	CredentialStatus,
-	CredentialValidationStatus,
-	CustomerDataSettings,
-	DeveloperEndpoint,
-	IntegrationInstall,
-	Journey,
-	Message,
-	OnboardingStatus,
-	OperationsSnapshot,
-	Operator,
-	OperatorAccessState,
-	OutboxJob,
-	RuntimeStatus,
-	SettingsOverview,
-	Tag,
-	Template,
-	WebhookDelivery,
-	WorkspaceAccessSettings,
-	WorkspaceContext,
-	WorkspaceInviteStatus,
-	WorkspaceInviteSummary,
-	WorkspaceMemberRole,
-	WorkspaceSecretKind,
-	ApiKey,
-	ApiKeyScope,
-	ApiKeyCreateResult,
-} from "@repo/domain";
-import {
-	buildMetaSendPayload,
-	detectConsentKeyword,
-	extractMetaWebhookSignals,
-	fetchMetaTemplates,
-	type NormalizedWebhookAccountAlert,
-	parseMetaSendResponse,
-	providerConstraints,
-	resolveProviderApiVersion,
-	validateSendEligibility,
-	validateTemplateSend,
-	webhookEnvelopeSchema,
-} from "@repo/whatsapp";
+import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
+import type { ApiKey, ApiKeyCreateResult, ApiKeyScope } from "@repo/domain";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import {
-	keys,
-	resolveSupabasePublicKey,
-	resolveSupabaseServerKey,
-} from "../../keys";
-import type {
-	Database,
-	Json,
-	RecordWebhookEventInput,
-	Row,
-	TablesInsert,
-	TablesUpdate,
-} from "../../types";
-import {
-	listWorkspaceSecretBindings,
-	readWorkspaceSecret,
-	storeWorkspaceSecret,
-	updateWorkspaceSecretValidation,
-} from "../vault-store";
-
-import { nowIso } from "./shared";
+import type { Database } from "../../types";
 import { writeAuditLogInSupabase } from "./messages";
+import { nowIso } from "./shared";
 
 // ─── SETTINGS domain ───
 
@@ -81,10 +12,8 @@ export const generateApiKey = (): string => {
 	return `sk_live_${randomPart}`;
 };
 
-
 export const hashApiKey = (fullKey: string): string =>
 	createHash("sha256").update(fullKey).digest("hex");
-
 
 export interface ApiKeyRow {
 	id: string;
@@ -100,7 +29,6 @@ export interface ApiKeyRow {
 	created_by: string;
 }
 
-
 export const mapApiKeyRow = (row: ApiKeyRow): ApiKey => ({
 	id: row.id,
 	workspaceId: row.workspace_id,
@@ -114,10 +42,8 @@ export const mapApiKeyRow = (row: ApiKeyRow): ApiKey => ({
 	createdBy: row.created_by,
 });
 
-
 export const apiKeysTable = (admin: SupabaseClient<Database>) =>
 	admin.from("api_keys");
-
 
 export const createApiKeyInSupabase = async (
 	admin: SupabaseClient<Database>,
@@ -171,7 +97,6 @@ export const createApiKeyInSupabase = async (
 	};
 };
 
-
 export const listApiKeysFromSupabase = async (
 	admin: SupabaseClient<Database>,
 	workspaceId: string,
@@ -187,7 +112,6 @@ export const listApiKeysFromSupabase = async (
 
 	return ((data ?? []) as ApiKeyRow[]).map(mapApiKeyRow);
 };
-
 
 export const revokeApiKeyInSupabase = async (
 	admin: SupabaseClient<Database>,
@@ -221,7 +145,6 @@ export const revokeApiKeyInSupabase = async (
 	return mapApiKeyRow(data as ApiKeyRow);
 };
 
-
 export const deleteApiKeyFromSupabase = async (
 	admin: SupabaseClient<Database>,
 	keyId: string,
@@ -236,7 +159,6 @@ export const deleteApiKeyFromSupabase = async (
 		throw new Error(`Failed to delete API key: ${(error as Error).message}`);
 	}
 };
-
 
 export const validateApiKeyInSupabase = async (
 	admin: SupabaseClient<Database>,
@@ -286,4 +208,3 @@ export const validateApiKeyInSupabase = async (
 
 	return mapApiKeyRow(row);
 };
-

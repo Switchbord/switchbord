@@ -1,6 +1,6 @@
-import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
-import { LOCALE_COOKIE, defaultLocale, locales, type Locale } from "@/i18n/routing";
+import { NextResponse } from "next/server";
+import { LOCALE_COOKIE, type Locale, locales } from "@/i18n/routing";
 import { resolveLocaleServer } from "@/lib/language-detection";
 
 // ---------------------------------------------------------------------------
@@ -35,7 +35,10 @@ export function middleware(request: NextRequest) {
 	const existingCookie = request.cookies.get(LOCALE_COOKIE)?.value;
 	const response = NextResponse.next();
 
-	if (!existingCookie || existingLocaleMismatch(existingCookie, resolvedLocale)) {
+	if (
+		!existingCookie ||
+		existingLocaleMismatch(existingCookie, resolvedLocale)
+	) {
 		response.cookies.set(LOCALE_COOKIE, resolvedLocale, {
 			path: "/",
 			sameSite: "lax",
@@ -55,7 +58,10 @@ export function middleware(request: NextRequest) {
 // Helpers
 // ---------------------------------------------------------------------------
 
-function existingLocaleMismatch(cookieValue: string, resolved: Locale): boolean {
+function existingLocaleMismatch(
+	cookieValue: string,
+	resolved: Locale,
+): boolean {
 	const normalized = cookieValue.split("-")[0].toLowerCase();
 	return normalized !== resolved && locales.includes(normalized as Locale)
 		? false // cookie already has a valid locale — respect it

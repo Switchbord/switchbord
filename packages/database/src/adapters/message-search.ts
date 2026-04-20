@@ -189,7 +189,10 @@ export const searchConversations = async (
 					.from("contacts")
 					.select("id, name, phone_e164")
 					.in("id", contactIds)
-			: { data: [] as { id: string; name: string | null; phone_e164: string }[], error: null };
+			: {
+					data: [] as { id: string; name: string | null; phone_e164: string }[],
+					error: null,
+				};
 
 	if (contactResult.error) {
 		throw new Error(

@@ -10,62 +10,64 @@ import type {
 	WorkspaceMemberRole,
 } from "@repo/domain";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type {
-	Database,
-	Json,
-	Row,
-} from "../../types";
-
-import { expectData, extractPayloadRecord, parseBoolean, parseIntegrationCategory, parseIntegrationStatus, parsePositiveNumber, parseString, resolvePublicUrl, toJson } from "./shared";
-import { insertAuditLog } from "./messages";
+import type { Database, Json } from "../../types";
 import {
-	buildCredentialStatus,
-	readPrimaryChannel,
 	ensureDefaultChannel,
+	readPrimaryChannel,
 	resolvePlatformCredentialStatuses,
 	resolveWorkspaceCredentialStatuses,
-	workspaceSecretDescriptors,
 } from "./channels";
 import {
+	acceptMatchingInviteInSupabase,
 	getWorkspaceAccessSettingsFromSupabase,
 	upsertWorkspaceMembership,
-	acceptMatchingInviteInSupabase,
 } from "./members";
+import { insertAuditLog } from "./messages";
+import {
+	extractPayloadRecord,
+	parseBoolean,
+	parseIntegrationCategory,
+	parseIntegrationStatus,
+	parsePositiveNumber,
+	parseString,
+	resolvePublicUrl,
+	toJson,
+} from "./shared";
 
 // ─── WORKSPACES domain ───
 
 // Re-export from domain modules for backward compatibility
 export {
 	buildCredentialStatus,
+	ensureDefaultChannel,
+	readPrimaryChannel,
+	readPrimaryChannelIdentifiers,
 	resolvePlatformCredentialStatuses,
 	resolveWorkspaceCredentialStatuses,
-	workspaceSecretDescriptors,
-	readPrimaryChannel,
-	ensureDefaultChannel,
+	resolveWorkspaceSecretInSupabase,
 	updateChannelSettingsInSupabase,
-	readPrimaryChannelIdentifiers,
 	upsertWorkspaceSecretsInSupabase,
 	validateWorkspaceSecretsInSupabase,
-	resolveWorkspaceSecretInSupabase,
+	workspaceSecretDescriptors,
 } from "./channels";
 
 export {
-	_readWorkspaceMembership,
-	resolveUserEmailById,
-	upsertWorkspaceMembership,
-	listWorkspaceMembersInSupabase,
-	ensureWorkspaceRoleCanMutateMembers,
-	loadWorkspaceMemberRole,
-	ensureOwnerDemotionSafe,
 	_countWorkspaceMembersInSupabase,
-	mapWorkspaceInviteRow,
-	listWorkspaceInvitesInSupabase,
-	getWorkspaceAccessSettingsFromSupabase,
-	createWorkspaceInviteInSupabase,
-	revokeWorkspaceInviteInSupabase,
-	removeWorkspaceMemberFromSupabase,
-	updateWorkspaceMemberRoleInSupabase,
+	_readWorkspaceMembership,
 	acceptMatchingInviteInSupabase,
+	createWorkspaceInviteInSupabase,
+	ensureOwnerDemotionSafe,
+	ensureWorkspaceRoleCanMutateMembers,
+	getWorkspaceAccessSettingsFromSupabase,
+	listWorkspaceInvitesInSupabase,
+	listWorkspaceMembersInSupabase,
+	loadWorkspaceMemberRole,
+	mapWorkspaceInviteRow,
+	removeWorkspaceMemberFromSupabase,
+	resolveUserEmailById,
+	revokeWorkspaceInviteInSupabase,
+	updateWorkspaceMemberRoleInSupabase,
+	upsertWorkspaceMembership,
 } from "./members";
 
 export const normalizeEmail = (value: string) => value.trim().toLowerCase();
@@ -98,44 +100,45 @@ export const defaultBillingSettings = (
 	taxId: "",
 });
 
-export const defaultDeveloperIntegrations = (): readonly IntegrationInstall[] => [
-	{
-		id: "meta-whatsapp",
-		name: "Meta WhatsApp Cloud",
-		category: "provider",
-		status: "configured",
-		enabled: true,
-		endpointUrl: "https://graph.facebook.com",
-		notes: "Primary provider for inbound and outbound traffic.",
-	},
-	{
-		id: "twenty-crm",
-		name: "Twenty CRM",
-		category: "crm",
-		status: "configured",
-		enabled: true,
-		endpointUrl: "",
-		notes: "Custom CRM integration for contact and event sync.",
-	},
-	{
-		id: "emarsys",
-		name: "Emarsys",
-		category: "marketing",
-		status: "planned",
-		enabled: false,
-		endpointUrl: "",
-		notes: "Partner marketing and event ingestion connector.",
-	},
-	{
-		id: "zendesk",
-		name: "Zendesk",
-		category: "support",
-		status: "attention",
-		enabled: false,
-		endpointUrl: "",
-		notes: "Support handoff and ticketing connector.",
-	},
-];
+export const defaultDeveloperIntegrations =
+	(): readonly IntegrationInstall[] => [
+		{
+			id: "meta-whatsapp",
+			name: "Meta WhatsApp Cloud",
+			category: "provider",
+			status: "configured",
+			enabled: true,
+			endpointUrl: "https://graph.facebook.com",
+			notes: "Primary provider for inbound and outbound traffic.",
+		},
+		{
+			id: "twenty-crm",
+			name: "Twenty CRM",
+			category: "crm",
+			status: "configured",
+			enabled: true,
+			endpointUrl: "",
+			notes: "Custom CRM integration for contact and event sync.",
+		},
+		{
+			id: "emarsys",
+			name: "Emarsys",
+			category: "marketing",
+			status: "planned",
+			enabled: false,
+			endpointUrl: "",
+			notes: "Partner marketing and event ingestion connector.",
+		},
+		{
+			id: "zendesk",
+			name: "Zendesk",
+			category: "support",
+			status: "attention",
+			enabled: false,
+			endpointUrl: "",
+			notes: "Support handoff and ticketing connector.",
+		},
+	];
 
 export const resolveDeveloperEndpoints = (
 	workspaceId?: string,
@@ -296,7 +299,6 @@ export const resolveOnboardingStatus = (input: {
 	};
 };
 
-
 export const readSettingsMetadata = async (
 	workspace: WorkspaceContext,
 	metadata: Json,
@@ -401,7 +403,6 @@ export const readSettingsMetadata = async (
 	};
 };
 
-
 export const mergeWorkspaceMetadata = (
 	existingMetadata: Json,
 	update: Partial<Pick<SettingsOverview, "billing" | "customerData">> & {
@@ -436,8 +437,7 @@ export async function resolveCallerWorkspaceFromSupabase(
 			.eq("workspace_id", targetWorkspaceId)
 			.maybeSingle();
 
-		if (error)
-			throw new Error(`Workspace resolution failed: ${error.message}`);
+		if (error) throw new Error(`Workspace resolution failed: ${error.message}`);
 		if (!data) throw new Error("no_workspace_access");
 
 		const ws = data.workspaces as unknown as {
@@ -514,7 +514,6 @@ export async function listUserWorkspaces(
 	});
 }
 
-
 export const getUserWorkspacesFromSupabase = async (
 	admin: SupabaseClient<Database>,
 	userId: string,
@@ -583,7 +582,6 @@ export const createWorkspaceInSupabase = async (
 		timezone: workspace.timezone,
 	};
 };
-
 
 export const resolveOperatorAccessInSupabase = async (
 	admin: SupabaseClient<Database>,
@@ -666,7 +664,6 @@ export const resolveOperatorAccessInSupabase = async (
 	};
 };
 
-
 export const getWorkspaceContextFromSupabase = async (
 	admin: SupabaseClient<Database>,
 	workspaceId: string,
@@ -678,6 +675,7 @@ export const getWorkspaceContextFromSupabase = async (
 		.single()
 		.then((r) => {
 			if (r.error) throw new Error(`read workspace by id: ${r.error.message}`);
+			// biome-ignore lint/style/noNonNullAssertion: justified non-null assertion
 			return r.data!;
 		});
 
@@ -710,6 +708,7 @@ export const getSettingsOverviewFromSupabase = async (
 		.single()
 		.then((r) => {
 			if (r.error) throw new Error(`read workspace by id: ${r.error.message}`);
+			// biome-ignore lint/style/noNonNullAssertion: justified non-null assertion
 			return r.data!;
 		});
 	const workspaceContext: WorkspaceContext = {
@@ -740,7 +739,6 @@ export const getSettingsOverviewFromSupabase = async (
 		access,
 	};
 };
-
 
 export const resolveWorkspaceContext = async (
 	admin: SupabaseClient<Database>,
@@ -775,6 +773,7 @@ export const updateWorkspaceProfileInSupabase = async (
 		.single()
 		.then((r) => {
 			if (r.error) throw new Error(`read workspace by id: ${r.error.message}`);
+			// biome-ignore lint/style/noNonNullAssertion: justified non-null assertion
 			return r.data!;
 		});
 	const normalizedSlug = input.slug.trim().toLowerCase();
@@ -825,6 +824,7 @@ export const updateCustomerDataSettingsInSupabase = async (
 		.single()
 		.then((r) => {
 			if (r.error) throw new Error(`read workspace by id: ${r.error.message}`);
+			// biome-ignore lint/style/noNonNullAssertion: justified non-null assertion
 			return r.data!;
 		});
 	const update = await admin
@@ -854,6 +854,7 @@ export const updateBillingSettingsInSupabase = async (
 		.single()
 		.then((r) => {
 			if (r.error) throw new Error(`read workspace by id: ${r.error.message}`);
+			// biome-ignore lint/style/noNonNullAssertion: justified non-null assertion
 			return r.data!;
 		});
 	const update = await admin
@@ -884,6 +885,7 @@ export const updateDeveloperIntegrationsInSupabase = async (
 		.single()
 		.then((r) => {
 			if (r.error) throw new Error(`read workspace by id: ${r.error.message}`);
+			// biome-ignore lint/style/noNonNullAssertion: justified non-null assertion
 			return r.data!;
 		});
 	const update = await admin

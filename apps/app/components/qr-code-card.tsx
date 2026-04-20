@@ -80,12 +80,12 @@ export const QrCodeCard = ({
 				{/* QR code image */}
 				<div className="flex justify-center">
 					{imageError ? (
-						<div className="flex items-center justify-center rounded-lg border border-border/70 bg-muted/50 text-sm text-muted-foreground max-w-[200px] sm:max-w-none aspect-square w-full sm:w-auto"
-						>
+						<div className="flex items-center justify-center rounded-lg border border-border/70 bg-muted/50 text-sm text-muted-foreground max-w-[200px] sm:max-w-none aspect-square w-full sm:w-auto">
 							Failed to load QR code
 						</div>
 					) : (
 						// eslint-disable-next-line @next/next/no-img-element
+						// biome-ignore lint/performance/noImgElement: intentional <img> usage
 						<img
 							src={qrUrlWithMessage}
 							alt={`QR code for WhatsApp ${displayPhone}`}

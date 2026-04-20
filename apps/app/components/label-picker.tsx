@@ -93,9 +93,7 @@ export const LabelPicker = ({
 	const filteredLabels = useMemo(() => {
 		if (!search.trim()) return workspaceLabels;
 		const lower = search.toLowerCase();
-		return workspaceLabels.filter((l) =>
-			l.name.toLowerCase().includes(lower),
-		);
+		return workspaceLabels.filter((l) => l.name.toLowerCase().includes(lower));
 	}, [workspaceLabels, search]);
 
 	// Whether the search text matches an existing label exactly (case-insensitive)
@@ -126,9 +124,7 @@ export const LabelPicker = ({
 
 				// Update local state
 				if (isActive) {
-					setConversationLabels((prev) =>
-						prev.filter((l) => l.id !== labelId),
-					);
+					setConversationLabels((prev) => prev.filter((l) => l.id !== labelId));
 				} else {
 					const label = workspaceLabels.find((l) => l.id === labelId);
 					if (label) {

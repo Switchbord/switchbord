@@ -7,7 +7,7 @@
 import { randomUUID } from "node:crypto";
 import type { MediaType } from "@repo/domain";
 import { parseMetaSendResponse } from "@repo/whatsapp";
-import { type SupabaseClient } from "@supabase/supabase-js";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { keys } from "../../keys";
 import type { Database, Json } from "../../types";
 import { createAdminClient } from "../admin-client";
@@ -193,8 +193,7 @@ const sendMediaMessage = async (
 			providerMessageId,
 		};
 	} catch (error) {
-		const message =
-			error instanceof Error ? error.message : "Unknown error";
+		const message = error instanceof Error ? error.message : "Unknown error";
 		return {
 			success: false,
 			messageId,
@@ -233,7 +232,15 @@ export const sendDocumentMessage = async (
 	phoneNumber: string,
 	url: string,
 	filename?: string,
-) => sendMediaMessage(workspaceId, phoneNumber, "document", url, undefined, filename);
+) =>
+	sendMediaMessage(
+		workspaceId,
+		phoneNumber,
+		"document",
+		url,
+		undefined,
+		filename,
+	);
 
 /**
  * Send an audio message via Meta Cloud API.

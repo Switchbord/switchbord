@@ -1,5 +1,15 @@
 "use client";
 
+import {
+	AlertDialog,
+	AlertDialogAction,
+	AlertDialogCancel,
+	AlertDialogContent,
+	AlertDialogDescription,
+	AlertDialogFooter,
+	AlertDialogHeader,
+	AlertDialogTitle,
+} from "@repo/design-system/components/ui/alert-dialog";
 import { Button } from "@repo/design-system/components/ui/button";
 import {
 	Dialog,
@@ -12,16 +22,6 @@ import {
 import { Input } from "@repo/design-system/components/ui/input";
 import { Label } from "@repo/design-system/components/ui/label";
 import { Textarea } from "@repo/design-system/components/ui/textarea";
-import {
-	AlertDialog,
-	AlertDialogAction,
-	AlertDialogCancel,
-	AlertDialogContent,
-	AlertDialogDescription,
-	AlertDialogFooter,
-	AlertDialogHeader,
-	AlertDialogTitle,
-} from "@repo/design-system/components/ui/alert-dialog";
 import { PencilIcon, PlusIcon, Trash2Icon } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 
@@ -37,7 +37,9 @@ interface SavedRepliesManagerProps {
 	workspaceId: string;
 }
 
-export const SavedRepliesManager = ({ workspaceId }: SavedRepliesManagerProps) => {
+export const SavedRepliesManager = ({
+	workspaceId: _workspaceId,
+}: SavedRepliesManagerProps) => {
 	const [replies, setReplies] = useState<readonly SavedReply[]>([]);
 	const [loading, setLoading] = useState(true);
 	const [error, setError] = useState<string | null>(null);
@@ -282,7 +284,8 @@ export const SavedRepliesManager = ({ workspaceId }: SavedRepliesManagerProps) =
 								maxLength={64}
 							/>
 							<p className="text-xs text-muted-foreground">
-								Type this shortcut in the compose area to quickly insert the reply.
+								Type this shortcut in the compose area to quickly insert the
+								reply.
 							</p>
 						</div>
 						<div className="space-y-2">
@@ -301,7 +304,11 @@ export const SavedRepliesManager = ({ workspaceId }: SavedRepliesManagerProps) =
 					</div>
 
 					<DialogFooter>
-						<Button variant="outline" onClick={() => setDialogOpen(false)} disabled={saving}>
+						<Button
+							variant="outline"
+							onClick={() => setDialogOpen(false)}
+							disabled={saving}
+						>
 							Cancel
 						</Button>
 						<Button onClick={() => void handleSave()} disabled={saving}>
@@ -312,12 +319,16 @@ export const SavedRepliesManager = ({ workspaceId }: SavedRepliesManagerProps) =
 			</Dialog>
 
 			{/* Delete Confirmation */}
-			<AlertDialog open={!!deleteTarget} onOpenChange={(open) => !open && setDeleteTarget(null)}>
+			<AlertDialog
+				open={!!deleteTarget}
+				onOpenChange={(open) => !open && setDeleteTarget(null)}
+			>
 				<AlertDialogContent>
 					<AlertDialogHeader>
 						<AlertDialogTitle>Delete saved reply?</AlertDialogTitle>
 						<AlertDialogDescription>
-							This will permanently delete "{deleteTarget?.name}". This action cannot be undone.
+							This will permanently delete "{deleteTarget?.name}". This action
+							cannot be undone.
 						</AlertDialogDescription>
 					</AlertDialogHeader>
 					<AlertDialogFooter>

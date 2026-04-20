@@ -9,13 +9,13 @@ import {
 	DropdownMenuTrigger,
 } from "@repo/design-system/components/ui/dropdown-menu";
 import { ScrollArea } from "@repo/design-system/components/ui/scroll-area";
-import { Skeleton } from "@repo/design-system/components/ui/skeleton";
 import {
 	Sheet,
 	SheetContent,
 	SheetHeader,
 	SheetTitle,
 } from "@repo/design-system/components/ui/sheet";
+import { Skeleton } from "@repo/design-system/components/ui/skeleton";
 import { Textarea } from "@repo/design-system/components/ui/textarea";
 import { DefaultChatTransport, type UIMessage } from "ai";
 import {
@@ -33,7 +33,6 @@ import {
 	type FormEvent,
 	useCallback,
 	useEffect,
-	useMemo,
 	useRef,
 	useState,
 } from "react";
@@ -94,16 +93,17 @@ export function MargaretPanel({
 		{ role: "user" | "assistant"; content: string }[]
 	>([]);
 
-	const { messages, sendMessage, status, stop, addToolApprovalResponse } = useChat({
-		messages: initialMessages,
-		transport: new DefaultChatTransport({
-			api: "/api/ai-assistant",
-			body: () => ({
-				context: pageContext,
-				threadId: activeThreadId,
+	const { messages, sendMessage, status, stop, addToolApprovalResponse } =
+		useChat({
+			messages: initialMessages,
+			transport: new DefaultChatTransport({
+				api: "/api/ai-assistant",
+				body: () => ({
+					context: pageContext,
+					threadId: activeThreadId,
+				}),
 			}),
-		}),
-	});
+		});
 
 	const [input, setInput] = useState("");
 	const scrollRef = useRef<HTMLDivElement>(null);
@@ -424,85 +424,87 @@ export function MargaretPanel({
 												);
 											}
 
-						if (part.type.startsWith("tool-") && "state" in part) {
-								const p = part as Record<string, unknown>;
-								const st = p.state as string;
-								const toolKey = `${message.id}-tool-${i}`;
-								const toolName = part.type.replace("tool-", "");
+											if (part.type.startsWith("tool-") && "state" in part) {
+												const p = part as Record<string, unknown>;
+												const st = p.state as string;
+												const toolKey = `${message.id}-tool-${i}`;
+												const toolName = part.type.replace("tool-", "");
 
-								if (
-									st === "input-streaming" ||
-									st === "input-available"
-								) {
-									return (
-										<p
-											key={toolKey}
-											className="text-xs text-muted-foreground flex items-center gap-1"
-										>
-											<Skeleton className="size-3 rounded-full bg-emerald-400 dark:bg-emerald-500" />
-											{toolName}…
-										</p>
-									);
-								}
+												if (
+													st === "input-streaming" ||
+													st === "input-available"
+												) {
+													return (
+														<p
+															key={toolKey}
+															className="text-xs text-muted-foreground flex items-center gap-1"
+														>
+															<Skeleton className="size-3 rounded-full bg-emerald-400 dark:bg-emerald-500" />
+															{toolName}…
+														</p>
+													);
+												}
 
-								if (st === "approval-requested" && "approval" in p) {
-									const approval = p.approval as { id: string };
-									return (
-										<div key={toolKey} className="w-full">
-											<ApprovalCard
-												toolName={toolName}
-												input={(p.input ?? {}) as Record<string, unknown>}
-												approvalId={approval.id}
-												onApprove={handleApprove}
-												onReject={handleReject}
-											/>
-										</div>
-									);
-								}
+												if (st === "approval-requested" && "approval" in p) {
+													const approval = p.approval as { id: string };
+													return (
+														<div key={toolKey} className="w-full">
+															<ApprovalCard
+																toolName={toolName}
+																input={
+																	(p.input ?? {}) as Record<string, unknown>
+																}
+																approvalId={approval.id}
+																onApprove={handleApprove}
+																onReject={handleReject}
+															/>
+														</div>
+													);
+												}
 
-								if (st === "output-denied") {
-									return (
-										<p
-											key={toolKey}
-											className="text-xs text-amber-600 dark:text-amber-400"
-										>
-											⊘ {toolName} — rejected
-										</p>
-									);
-								}
+												if (st === "output-denied") {
+													return (
+														<p
+															key={toolKey}
+															className="text-xs text-amber-600 dark:text-amber-400"
+														>
+															⊘ {toolName} — rejected
+														</p>
+													);
+												}
 
-								if (
-									st === "output-available" &&
-									p.output !== undefined
-								) {
-									return (
-										<div
-											key={toolKey}
-											className="rounded-md border bg-muted/30 p-2 text-xs"
-										>
-											<p className="font-medium text-muted-foreground mb-1">
-												✓ {toolName}
-											</p>
-											<pre className="whitespace-pre-wrap text-[11px] max-h-32 overflow-y-auto">
-												{typeof p.output === "string"
-													? (p.output as string)
-													: JSON.stringify(p.output, null, 2)}
-											</pre>
-										</div>
-									);
-								}
+												if (
+													st === "output-available" &&
+													p.output !== undefined
+												) {
+													return (
+														<div
+															key={toolKey}
+															className="rounded-md border bg-muted/30 p-2 text-xs"
+														>
+															<p className="font-medium text-muted-foreground mb-1">
+																✓ {toolName}
+															</p>
+															<pre className="whitespace-pre-wrap text-[11px] max-h-32 overflow-y-auto">
+																{typeof p.output === "string"
+																	? (p.output as string)
+																	: JSON.stringify(p.output, null, 2)}
+															</pre>
+														</div>
+													);
+												}
 
-								if (st === "output-error" && p.errorText) {
-									return (
-										<p
-											key={toolKey}
-											className="text-xs text-destructive"
-										>
-											Error: {String(p.errorText)}
-										</p>
-									);
-								}
-							}
+												if (st === "output-error" && p.errorText) {
+													return (
+														<p
+															key={toolKey}
+															className="text-xs text-destructive"
+														>
+															Error: {String(p.errorText)}
+														</p>
+													);
+												}
+											}
 
 											return null;
 										})}

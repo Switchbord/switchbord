@@ -1,4 +1,7 @@
-import { initializeSentry, onRouterTransitionStart } from "@repo/observability/client";
+import {
+	initializeSentry,
+	onRouterTransitionStart,
+} from "@repo/observability/client";
 
 initializeSentry();
 

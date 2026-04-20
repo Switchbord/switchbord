@@ -17,7 +17,7 @@
 		"typecheck": "tsc --noEmit --emitDeclarationOnly false"
 	},
 	"dependencies": {
-	"@repo/domain": "workspace:*",
+		"@repo/domain": "workspace:*",
 		"@repo/whatsapp": "workspace:*",
 		"@supabase/supabase-js": "^2.103.0",
 		"@t3-oss/env-nextjs": "^0.13.11",

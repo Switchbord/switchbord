@@ -110,7 +110,9 @@ const FieldDialog = ({
 				},
 	);
 	const [saving, setSaving] = useState(false);
-	const [errors, setErrors] = useState<Partial<{ name: string; choices: string }>>({});
+	const [errors, setErrors] = useState<
+		Partial<{ name: string; choices: string }>
+	>({});
 
 	// Reset form when dialog opens
 	const prevOpenRef = { current: open };
@@ -176,7 +178,7 @@ const FieldDialog = ({
 					method: "PATCH",
 					headers: { "Content-Type": "application/json" },
 					body: JSON.stringify({
-						fieldId: initial!.id,
+						fieldId: initial?.id,
 						name: form.name.trim(),
 						field_type: form.field_type,
 						options,
@@ -281,9 +283,7 @@ const FieldDialog = ({
 								<FieldDescription>
 									Separate each option with a comma.
 								</FieldDescription>
-								{errors.choices && (
-									<FieldError>{errors.choices}</FieldError>
-								)}
+								{errors.choices && <FieldError>{errors.choices}</FieldError>}
 							</Field>
 						)}
 
@@ -319,11 +319,7 @@ const FieldDialog = ({
 						Cancel
 					</Button>
 					<Button onClick={handleSubmit} disabled={saving}>
-						{saving
-							? "Saving…"
-							: mode === "add"
-								? "Add field"
-								: "Save changes"}
+						{saving ? "Saving…" : mode === "add" ? "Add field" : "Save changes"}
 					</Button>
 				</DialogFooter>
 			</DialogContent>
@@ -477,8 +473,8 @@ export const CustomFieldsManager = ({
 						<div className="flex flex-col gap-1">
 							<CardTitle>Custom fields</CardTitle>
 							<CardDescription>
-								Define custom fields like Company, Tier, or Source
-								for contacts in this workspace.
+								Define custom fields like Company, Tier, or Source for contacts
+								in this workspace.
 							</CardDescription>
 						</div>
 						<Button onClick={handleAdd} size="sm">
@@ -505,9 +501,7 @@ export const CustomFieldsManager = ({
 								>
 									<GripVerticalIcon className="size-4 text-muted-foreground" />
 									<div className="flex-1">
-										<div className="font-medium">
-											{field.name}
-										</div>
+										<div className="font-medium">{field.name}</div>
 										<div className="text-xs text-muted-foreground">
 											{fieldTypeLabel(field.field_type)}
 											{field.is_required && (
@@ -518,10 +512,7 @@ export const CustomFieldsManager = ({
 											{field.field_type === "select" &&
 												field.options.choices && (
 													<span className="ml-2">
-														Options:{" "}
-														{field.options.choices.join(
-															", ",
-														)}
+														Options: {field.options.choices.join(", ")}
 													</span>
 												)}
 										</div>
@@ -532,9 +523,7 @@ export const CustomFieldsManager = ({
 											size="icon"
 											className="size-8"
 											disabled={index === 0}
-											onClick={() =>
-												handleReorder(field.id, "up")
-											}
+											onClick={() => handleReorder(field.id, "up")}
 											aria-label="Move up"
 										>
 											↑
@@ -543,12 +532,8 @@ export const CustomFieldsManager = ({
 											variant="ghost"
 											size="icon"
 											className="size-8"
-											disabled={
-												index === fields.length - 1
-											}
-											onClick={() =>
-												handleReorder(field.id, "down")
-											}
+											disabled={index === fields.length - 1}
+											onClick={() => handleReorder(field.id, "down")}
 											aria-label="Move down"
 										>
 											↓
@@ -566,9 +551,7 @@ export const CustomFieldsManager = ({
 											variant="ghost"
 											size="icon"
 											className="size-8 text-destructive hover:text-destructive"
-											onClick={() =>
-												handleDelete(field.id)
-											}
+											onClick={() => handleDelete(field.id)}
 											disabled={deleting === field.id}
 											aria-label="Delete field"
 										>

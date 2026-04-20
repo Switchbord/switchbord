@@ -97,9 +97,7 @@ export const RetentionSettingsSection = () => {
 	return (
 		<section className="flex flex-col py-8 first:pt-4 border-b border-border/70 last:border-0 w-full mb-6">
 			<div className="mb-6 space-y-1">
-				<h2 className="text-xl font-semibold tracking-tight">
-					Data retention
-				</h2>
+				<h2 className="text-xl font-semibold tracking-tight">Data retention</h2>
 				<p className="text-sm text-muted-foreground">
 					Configure automatic data deletion for this workspace. When enabled,
 					data older than the retention period will be permanently deleted on
@@ -122,10 +120,7 @@ export const RetentionSettingsSection = () => {
 			)}
 
 			<div className="space-y-6 flex flex-col">
-				<form
-					className="flex flex-col gap-5"
-					onSubmit={handleRetentionSubmit}
-				>
+				<form className="flex flex-col gap-5" onSubmit={handleRetentionSubmit}>
 					<FieldGroup>
 						<Field orientation="horizontal">
 							<Switch

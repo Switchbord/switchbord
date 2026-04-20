@@ -1,72 +1,5 @@
-import { randomUUID } from "node:crypto";
-import type {
-	AccountAlert,
-	AccountAlertSeverity,
-	AccountAlertStatus,
-	AuditLogEntry,
-	BillingSettings,
-	Campaign,
-	ChannelSettingsSummary,
-	Contact,
-	Conversation,
-	CredentialSource,
-	CredentialStatus,
-	CredentialValidationStatus,
-	CustomerDataSettings,
-	DeveloperEndpoint,
-	IntegrationInstall,
-	Journey,
-	Message,
-	OnboardingStatus,
-	OperationsSnapshot,
-	Operator,
-	OperatorAccessState,
-	OutboxJob,
-	RuntimeStatus,
-	SettingsOverview,
-	Tag,
-	Template,
-	WebhookDelivery,
-	WorkspaceAccessSettings,
-	WorkspaceContext,
-	WorkspaceInviteStatus,
-	WorkspaceInviteSummary,
-	WorkspaceMemberRole,
-	WorkspaceSecretKind,
-} from "@repo/domain";
-import {
-	buildMetaSendPayload,
-	detectConsentKeyword,
-	extractMetaWebhookSignals,
-	fetchMetaTemplates,
-	type NormalizedWebhookAccountAlert,
-	parseMetaSendResponse,
-	providerConstraints,
-	resolveProviderApiVersion,
-	validateSendEligibility,
-	validateTemplateSend,
-	webhookEnvelopeSchema,
-} from "@repo/whatsapp";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import {
-	keys,
-	resolveSupabasePublicKey,
-	resolveSupabaseServerKey,
-} from "../../keys";
-import type {
-	Database,
-	Json,
-	RecordWebhookEventInput,
-	Row,
-	TablesInsert,
-	TablesUpdate,
-} from "../../types";
-import {
-	listWorkspaceSecretBindings,
-	readWorkspaceSecret,
-	storeWorkspaceSecret,
-	updateWorkspaceSecretValidation,
-} from "../vault-store";
+import type { Database, Json } from "../../types";
 
 // ─── CONSENT domain ───
 
@@ -76,12 +9,9 @@ export type ConsentEventType =
 	| "reconfirmed"
 	| "expired";
 
-
 export type ConsentEventSource = "keyword" | "api" | "import" | "ui";
 
-
 export type ConsentStateValue = "unknown" | "opted_in" | "opted_out";
-
 
 export interface ConsentEventRecord {
 	readonly id: string;
@@ -94,7 +24,6 @@ export interface ConsentEventRecord {
 	readonly metadata: Record<string, unknown>;
 	readonly createdAt: string;
 }
-
 
 export const mapConsentEventRow = (row: {
 	id: string;
@@ -122,7 +51,6 @@ export const mapConsentEventRow = (row: {
 			: {},
 	createdAt: row.created_at,
 });
-
 
 export const recordConsentEventInSupabase = async (
 	admin: SupabaseClient<Database>,
@@ -160,7 +88,6 @@ export const recordConsentEventInSupabase = async (
 	return mapConsentEventRow(result.data);
 };
 
-
 export const getConsentStateInSupabase = async (
 	admin: SupabaseClient<Database>,
 	input: {
@@ -183,7 +110,6 @@ export const getConsentStateInSupabase = async (
 	if (value === "opted_in" || value === "opted_out") return value;
 	return "unknown";
 };
-
 
 export const listConsentHistoryInSupabase = async (
 	admin: SupabaseClient<Database>,
@@ -209,4 +135,3 @@ export const listConsentHistoryInSupabase = async (
 	// biome-ignore lint/suspicious/noExplicitAny: row is loosely typed due to (admin as any)
 	return ((result.data ?? []) as any[]).map(mapConsentEventRow);
 };
-

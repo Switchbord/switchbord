@@ -81,8 +81,7 @@ export const AgentTestChat = ({
 			if (!res.ok) {
 				const body = await res.json().catch(() => null);
 				const errMsg =
-					(body as { error?: string } | null)?.error ??
-					"request_failed";
+					(body as { error?: string } | null)?.error ?? "request_failed";
 				setMessages((prev) => [
 					...prev,
 					{
@@ -105,10 +104,7 @@ export const AgentTestChat = ({
 			const decoder = new TextDecoder();
 			let assistantContent = "";
 
-			setMessages((prev) => [
-				...prev,
-				{ role: "assistant", content: "" },
-			]);
+			setMessages((prev) => [...prev, { role: "assistant", content: "" }]);
 
 			while (true) {
 				const { done, value } = await reader.read();
@@ -160,9 +156,7 @@ export const AgentTestChat = ({
 		<Card className="border-border/70 flex h-full flex-col">
 			<CardHeader className="pb-3">
 				<div className="flex items-center justify-between">
-					<CardTitle className="text-base">
-						Test: {agentName}
-					</CardTitle>
+					<CardTitle className="text-base">Test: {agentName}</CardTitle>
 					{onClose && (
 						<Button
 							variant="ghost"
@@ -192,9 +186,7 @@ export const AgentTestChat = ({
 						<div className="bg-muted/50 rounded-md border border-border/50 p-3">
 							<pre className="text-foreground/70 max-h-40 overflow-auto whitespace-pre-wrap font-mono text-xs">
 								{systemPrompt || (
-									<span className="italic">
-										No system prompt configured
-									</span>
+									<span className="italic">No system prompt configured</span>
 								)}
 							</pre>
 						</div>
@@ -206,22 +198,17 @@ export const AgentTestChat = ({
 					<div ref={scrollRef} className="space-y-3 pr-3">
 						{messages.length === 0 && (
 							<div className="flex flex-col items-center justify-center py-8 text-center text-muted-foreground">
-								<p className="text-sm font-medium">
-									No messages yet
-								</p>
-								<p className="text-xs">
-									Send a message to test this agent
-								</p>
+								<p className="text-sm font-medium">No messages yet</p>
+								<p className="text-xs">Send a message to test this agent</p>
 							</div>
 						)}
 						{messages.map((msg, i) => (
 							<div
+								// biome-ignore lint/suspicious/noArrayIndexKey: index key is acceptable here
 								key={i}
 								className={cn(
 									"flex",
-									msg.role === "user"
-										? "justify-end"
-										: "justify-start",
+									msg.role === "user" ? "justify-end" : "justify-start",
 								)}
 							>
 								<div

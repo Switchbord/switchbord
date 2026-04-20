@@ -1,5 +1,6 @@
 "use client";
 
+import { SkeletonSettingsCard } from "@repo/design-system/components/skeleton-primitives";
 import { Badge } from "@repo/design-system/components/ui/badge";
 import {
 	Card,
@@ -8,7 +9,6 @@ import {
 	CardHeader,
 	CardTitle,
 } from "@repo/design-system/components/ui/card";
-import { SkeletonSettingsCard } from "@repo/design-system/components/skeleton-primitives";
 import {
 	ActivityIcon,
 	AlertCircleIcon,
@@ -68,7 +68,9 @@ const estimateCost = (
 const statusIcon = (status: string) => {
 	switch (status) {
 		case "completed":
-			return <CheckCircle2Icon className="size-3.5 text-emerald-500 dark:text-emerald-400" />;
+			return (
+				<CheckCircle2Icon className="size-3.5 text-emerald-500 dark:text-emerald-400" />
+			);
 		case "failed":
 			return <XCircleIcon className="size-3.5 text-red-500" />;
 		case "timeout":
@@ -163,9 +165,7 @@ export const AgentExecutionsPanel = () => {
 	const hasData = executions.length > 0 || agentStats.length > 0;
 
 	if (loading) {
-		return (
-			<SkeletonSettingsCard />
-		);
+		return <SkeletonSettingsCard />;
 	}
 
 	return (

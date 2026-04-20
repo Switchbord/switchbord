@@ -2,25 +2,31 @@
 
 import { Button } from "@repo/design-system/components/ui/button";
 import {
+	Dialog,
+	DialogContent,
+	DialogDescription,
+	DialogFooter,
+	DialogHeader,
+	DialogTitle,
+} from "@repo/design-system/components/ui/dialog";
+import {
 	DropdownMenu,
 	DropdownMenuContent,
 	DropdownMenuGroup,
 	DropdownMenuItem,
 	DropdownMenuLabel,
 	DropdownMenuSeparator,
-	DropdownMenuShortcut,
 	DropdownMenuTrigger,
 } from "@repo/design-system/components/ui/dropdown-menu";
-import {
-	Dialog,
-	DialogContent,
-	DialogHeader,
-	DialogTitle,
-	DialogDescription,
-	DialogFooter,
-} from "@repo/design-system/components/ui/dialog";
 import { Input } from "@repo/design-system/components/ui/input";
-import { CheckIcon, PlusIcon, SaveIcon, StarIcon, Trash2Icon, FolderOpenIcon } from "lucide-react";
+import {
+	CheckIcon,
+	FolderOpenIcon,
+	PlusIcon,
+	SaveIcon,
+	StarIcon,
+	Trash2Icon,
+} from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { SavedView, SavedViewFilters } from "@/lib/saved-views";
 import {
@@ -128,13 +134,10 @@ export function SavedViewsMenu({
 	);
 
 	// ── Rename a view ─────────────────────────────────────────────────
-	const handleStartRename = useCallback(
-		(view: SavedView) => {
-			setRenameViewId(view.id);
-			setRenameValue(view.name);
-		},
-		[],
-	);
+	const handleStartRename = useCallback((view: SavedView) => {
+		setRenameViewId(view.id);
+		setRenameValue(view.name);
+	}, []);
 
 	const handleCommitRename = useCallback(() => {
 		if (!renameViewId) return;
@@ -163,11 +166,7 @@ export function SavedViewsMenu({
 		<>
 			<DropdownMenu>
 				<DropdownMenuTrigger asChild>
-					<Button
-						variant="outline"
-						size="sm"
-						className="gap-2"
-					>
+					<Button variant="outline" size="sm" className="gap-2">
 						<FolderOpenIcon className="size-4" />
 						{activeViewName}
 					</Button>
@@ -177,9 +176,7 @@ export function SavedViewsMenu({
 					<DropdownMenuSeparator />
 					<DropdownMenuGroup>
 						{views.length === 0 ? (
-							<DropdownMenuItem disabled>
-								No saved views yet
-							</DropdownMenuItem>
+							<DropdownMenuItem disabled>No saved views yet</DropdownMenuItem>
 						) : (
 							views.map((view) => (
 								<DropdownMenuItem
@@ -192,9 +189,7 @@ export function SavedViewsMenu({
 									) : (
 										<span className="size-4" />
 									)}
-									<span className="truncate">
-										{view.name}
-									</span>
+									<span className="truncate">{view.name}</span>
 									{view.isDefault && (
 										<StarIcon className="ml-auto size-3 text-amber-500" />
 									)}
@@ -231,8 +226,8 @@ export function SavedViewsMenu({
 					<DialogHeader>
 						<DialogTitle>Save Current View</DialogTitle>
 						<DialogDescription>
-							Give this filter preset a name so you can quickly
-							switch back to it later.
+							Give this filter preset a name so you can quickly switch back to
+							it later.
 						</DialogDescription>
 					</DialogHeader>
 					<Input
@@ -245,10 +240,7 @@ export function SavedViewsMenu({
 						autoFocus
 					/>
 					<DialogFooter>
-						<Button
-							variant="outline"
-							onClick={() => setSaveDialogOpen(false)}
-						>
+						<Button variant="outline" onClick={() => setSaveDialogOpen(false)}>
 							Cancel
 						</Button>
 						<Button
@@ -267,14 +259,12 @@ export function SavedViewsMenu({
 					<DialogHeader>
 						<DialogTitle>Manage Saved Views</DialogTitle>
 						<DialogDescription>
-							Rename, set as default, or delete your saved
-							filter presets.
+							Rename, set as default, or delete your saved filter presets.
 						</DialogDescription>
 					</DialogHeader>
 					{views.length === 0 ? (
 						<p className="py-6 text-center text-sm text-muted-foreground">
-							No saved views yet. Use "Save current view" to
-							create one.
+							No saved views yet. Use "Save current view" to create one.
 						</p>
 					) : (
 						<div className="space-y-2">
@@ -287,13 +277,10 @@ export function SavedViewsMenu({
 										<Input
 											ref={renameInputRef}
 											value={renameValue}
-											onChange={(e) =>
-												setRenameValue(e.target.value)
-											}
+											onChange={(e) => setRenameValue(e.target.value)}
 											onBlur={handleCommitRename}
 											onKeyDown={(e) => {
-												if (e.key === "Enter")
-													handleCommitRename();
+												if (e.key === "Enter") handleCommitRename();
 												if (e.key === "Escape") {
 													setRenameViewId(null);
 													setRenameValue("");
@@ -318,9 +305,7 @@ export function SavedViewsMenu({
 												size="icon"
 												className="size-7"
 												title="Rename"
-												onClick={() =>
-													handleStartRename(view)
-												}
+												onClick={() => handleStartRename(view)}
 											>
 												<SaveIcon className="size-3.5" />
 											</Button>
@@ -330,9 +315,7 @@ export function SavedViewsMenu({
 													size="icon"
 													className="size-7"
 													title="Set as default"
-													onClick={() =>
-														handleSetDefault(view.id)
-													}
+													onClick={() => handleSetDefault(view.id)}
 												>
 													<StarIcon className="size-3.5" />
 												</Button>
@@ -342,9 +325,7 @@ export function SavedViewsMenu({
 												size="icon"
 												className="size-7 text-muted-foreground hover:text-destructive"
 												title="Delete"
-												onClick={() =>
-													handleDelete(view.id)
-												}
+												onClick={() => handleDelete(view.id)}
 											>
 												<Trash2Icon className="size-3.5" />
 											</Button>

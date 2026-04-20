@@ -76,7 +76,8 @@ export const AudiencePreview = ({
 	useEffect(() => {
 		if (!autoFetch) return;
 		// Only fetch if there are filters with values
-		const hasValidFilters = segmentDefinition.filters.length > 0 &&
+		const hasValidFilters =
+			segmentDefinition.filters.length > 0 &&
 			segmentDefinition.filters.every((f) => {
 				if (Array.isArray(f.value)) return f.value.length > 0;
 				return f.value.toString().trim().length > 0;
@@ -133,7 +134,9 @@ export const AudiencePreview = ({
 					disabled={loading}
 					aria-label="Refresh audience count"
 				>
-					<RefreshCwIcon className={`size-3.5 ${loading ? "animate-spin" : ""}`} />
+					<RefreshCwIcon
+						className={`size-3.5 ${loading ? "animate-spin" : ""}`}
+					/>
 				</Button>
 			</div>
 
@@ -142,7 +145,8 @@ export const AudiencePreview = ({
 				<div className="flex items-center gap-2 rounded-md bg-amber-500/10 px-3 py-2 text-sm text-amber-600 dark:text-amber-400">
 					<AlertTriangleIcon className="size-4 shrink-0" />
 					<span>
-						No contacts match this segment. The broadcast will have no recipients.
+						No contacts match this segment. The broadcast will have no
+						recipients.
 					</span>
 				</div>
 			)}
@@ -158,13 +162,15 @@ export const AudiencePreview = ({
 							<ChevronDownIcon
 								className={`size-3 transition-transform ${expanded ? "rotate-180" : ""}`}
 							/>
-							{expanded ? "Hide" : "Show"} first {preview.sampleContacts.length} contacts
+							{expanded ? "Hide" : "Show"} first {preview.sampleContacts.length}{" "}
+							contacts
 						</button>
 					</CollapsibleTrigger>
 					<CollapsibleContent>
 						<div className="mt-2 flex flex-col gap-1">
 							{preview.sampleContacts.map((contact, index) => (
 								<div
+									// biome-ignore lint/suspicious/noArrayIndexKey: index key is acceptable here
 									key={`contact-${index}-${contact.phone}`}
 									className="flex items-center justify-between rounded-md bg-background/60 px-3 py-1.5 text-sm"
 								>

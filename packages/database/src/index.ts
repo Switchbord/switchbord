@@ -1,141 +1,140 @@
-export * from "./impl";
-export { createAdminClient } from "./admin-client";
-export { DatabaseError, NotFoundError, AuthError } from "./errors";
-export { broadcastEvent, subscribeToWorkspace, workspaceChannelName, type BroadcastEventHandler, type BroadcastMessage } from "./broadcast";
-export { MESSAGE_RECEIVED, MESSAGE_STATUS_UPDATED, CONVERSATION_UPDATED, CONTACT_UPDATED, CAMPAIGN_UPDATED, MESSAGE_CLASSIFIED, type BroadcastEventType } from "./broadcast-events";
-export * from "./messaging-events";
-export { classifyMessage, classifyAndTagMessage, MESSAGE_CATEGORY_INQUIRY, MESSAGE_CATEGORY_SUPPORT, MESSAGE_CATEGORY_COMPLAINT, MESSAGE_CATEGORY_OPT_OUT, MESSAGE_CATEGORY_GREETING, MESSAGE_CATEGORY_TRANSACTIONAL, MESSAGE_CATEGORY_OTHER, type MessageCategory } from "./classifier";
-export { executeDailyRollup } from "./rollup";
-export * from "./insights";
-export {
-	getModelPricing,
-	calculateCost,
-	updateDailyRollupCosts,
-	checkTokenSpendSpike,
-	type ModelPricingRow,
-	type CostBreakdown,
-	type SpikeAlertResult,
-} from "./pricing";
-export {
-	executeRetentionSweep,
-	type RetentionSweepResult,
-} from "./adapters/retention";
-
-// BORD-116: Full-text message search
-export {
-	searchMessages,
-	searchConversations,
-	type MessageSearchResult,
-	type ConversationSearchResult,
-	type SearchOptions,
-} from "./adapters/message-search";
-
-// BORD-130: Bulk contact operations
-export {
-	bulkTagContacts,
-	bulkAddToSegment,
-	bulkDeleteContacts,
-	bulkExportContacts,
-} from "./impl";
-
-// BORD-119: Internal conversation notes
-export {
-	getConversationNotes,
-	createConversationNote,
-	updateConversationNote,
-	deleteConversationNote,
-	type ConversationNoteRow,
-	type ConversationNoteWithAuthor,
-} from "./adapters/conversation-notes";
-
-// BORD-134: Conversation routing — manual assign, reassign, unassign
-export {
-	assignConversation,
-	unassignConversation,
-	getWorkspaceOperators,
-	getOperatorWorkload,
-	type OperatorWithLoad,
-} from "./adapters/conversation-routing";
-
-// Also export convenience wrappers from impl (auto-create admin client)
-export {
-	assignConversationToOperator,
-	unassignConversationFromOperator,
-	listWorkspaceOperators,
-	getOperatorCurrentWorkload,
-} from "./impl";
-
-// BORD-133: Campaign comparison dashboard
-export {
-	getCampaignComparisonV2,
-	getCampaignTimeSeries,
-} from "./impl";
-
 export type {
 	CampaignComparisonRow as CampaignComparisonRowV2,
 	CampaignComparisonSortKey,
 	CampaignTimeSeriesPoint,
 } from "./adapters/campaign-comparison";
-
-// BORD-135: Conversation labels — custom tags for organization
-export {
-	listWorkspaceLabels,
-	createWorkspaceLabel,
-	deleteWorkspaceLabel,
-	addLabelToConversationInWorkspace,
-	removeLabelFromConversationInWorkspace,
-	getConversationLabelsInWorkspace,
-} from "./impl";
-
 export type { ConversationLabel } from "./adapters/conversation-labels";
-
-// BORD-275: Workspace member management — invite by token + resend
+// BORD-119: Internal conversation notes
 export {
-	getInviteByToken,
-	acceptInviteByToken,
-	resendWorkspaceInvite,
-} from "./impl";
-
+	type ConversationNoteRow,
+	type ConversationNoteWithAuthor,
+	createConversationNote,
+	deleteConversationNote,
+	getConversationNotes,
+	updateConversationNote,
+} from "./adapters/conversation-notes";
+// BORD-134: Conversation routing — manual assign, reassign, unassign
+export {
+	assignConversation,
+	getOperatorWorkload,
+	getWorkspaceOperators,
+	type OperatorWithLoad,
+	unassignConversation,
+} from "./adapters/conversation-routing";
+export { sendInviteEmail } from "./adapters/email-sender";
 export type { InviteWithWorkspace } from "./adapters/members";
-
-// BORD-138: Saved replies — canned responses for quick insertion
+// BORD-116: Full-text message search
 export {
-	listSavedReplies,
-	createWorkspaceSavedReply,
-	updateWorkspaceSavedReply,
-	deleteWorkspaceSavedReply,
-	searchWorkspaceSavedReplies,
-} from "./impl";
-
+	type ConversationSearchResult,
+	type MessageSearchResult,
+	type SearchOptions,
+	searchConversations,
+	searchMessages,
+} from "./adapters/message-search";
+export {
+	executeRetentionSweep,
+	type RetentionSweepResult,
+} from "./adapters/retention";
 export type { SavedReply } from "./adapters/saved-replies";
-
-// BORD-139: SLA tracking — first response time targets and breach alerts
-export {
-	listSLAPolicies,
-	createWorkspaceSLAPolicy,
-	deleteWorkspaceSLAPolicy,
-	applySLAToConversationInWorkspace,
-	markFirstResponseInWorkspace,
-	getBreachedConversationsInWorkspace,
-	getWorkspaceSLAMetrics,
-} from "./impl";
-
-export type { SLAPolicy, SLAMetrics } from "./adapters/sla-tracking";
-
 // BORD-206: Segment preview adapter (audience preview count + contacts)
 export {
-	getSegmentPreviewCount,
-	getSegmentPreviewContacts,
 	getSegmentPreview,
+	getSegmentPreviewContacts,
+	getSegmentPreviewCount,
 	type PreviewContact,
 } from "./adapters/segment-preview";
-
-export {
-	getWorkspaceInviteByTokenRaw,
-	acceptWorkspaceInviteByTokenRaw,
-} from "./impl";
-export { sendInviteEmail } from "./adapters/email-sender";
-
-// BORD-276: Workspace switcher + multi-workspace support
-export { listUserWorkspacesForUser } from "./impl";
+export type { SLAMetrics, SLAPolicy } from "./adapters/sla-tracking";
 export type { UserWorkspaceEntry } from "./adapters/workspaces";
+export { createAdminClient } from "./admin-client";
+export {
+	type BroadcastEventHandler,
+	type BroadcastMessage,
+	broadcastEvent,
+	subscribeToWorkspace,
+	workspaceChannelName,
+} from "./broadcast";
+export {
+	type BroadcastEventType,
+	CAMPAIGN_UPDATED,
+	CONTACT_UPDATED,
+	CONVERSATION_UPDATED,
+	MESSAGE_CLASSIFIED,
+	MESSAGE_RECEIVED,
+	MESSAGE_STATUS_UPDATED,
+} from "./broadcast-events";
+export {
+	classifyAndTagMessage,
+	classifyMessage,
+	MESSAGE_CATEGORY_COMPLAINT,
+	MESSAGE_CATEGORY_GREETING,
+	MESSAGE_CATEGORY_INQUIRY,
+	MESSAGE_CATEGORY_OPT_OUT,
+	MESSAGE_CATEGORY_OTHER,
+	MESSAGE_CATEGORY_SUPPORT,
+	MESSAGE_CATEGORY_TRANSACTIONAL,
+	type MessageCategory,
+} from "./classifier";
+export { AuthError, DatabaseError, NotFoundError } from "./errors";
+export * from "./impl";
+// BORD-130: Bulk contact operations
+// Also export convenience wrappers from impl (auto-create admin client)
+// BORD-133: Campaign comparison dashboard
+// BORD-135: Conversation labels — custom tags for organization
+// BORD-275: Workspace member management — invite by token + resend
+// BORD-138: Saved replies — canned responses for quick insertion
+// BORD-139: SLA tracking — first response time targets and breach alerts
+// BORD-276: Workspace switcher + multi-workspace support
+// BORD-91: Assignment rules + listWorkspaceMembers are exported via `export * from "./impl"`
+export {
+	acceptInviteByToken,
+	acceptWorkspaceInviteByTokenRaw,
+	addLabelToConversationInWorkspace,
+	applySLAToConversationInWorkspace,
+	assignConversationToOperator,
+	bulkAddToSegment,
+	bulkDeleteContacts,
+	bulkExportContacts,
+	bulkTagContacts,
+	createWorkspaceLabel,
+	createWorkspaceSavedReply,
+	createWorkspaceSLAPolicy,
+	type DueCampaignRow,
+	deleteWorkspaceLabel,
+	deleteWorkspaceSavedReply,
+	deleteWorkspaceSLAPolicy,
+	dispatchCampaign,
+	getBreachedConversationsInWorkspace,
+	getCampaignComparisonV2,
+	getCampaignTimeSeries,
+	getConversationLabelsInWorkspace,
+	getDueScheduledCampaigns,
+	getInviteByToken,
+	getOperatorCurrentWorkload,
+	getWorkspaceInviteByTokenRaw,
+	getWorkspaceSLAMetrics,
+	listSavedReplies,
+	listSLAPolicies,
+	listWorkspaceLabels,
+	listWorkspaceOperators,
+	markCampaignFailed,
+	markCampaignProcessing,
+	markCampaignSent,
+	markFirstResponseInWorkspace,
+	removeLabelFromConversationInWorkspace,
+	resendWorkspaceInvite,
+	searchWorkspaceSavedReplies,
+	unassignConversationFromOperator,
+	updateWorkspaceSavedReply,
+} from "./impl";
+export * from "./insights";
+export * from "./messaging-events";
+export {
+	type CostBreakdown,
+	calculateCost,
+	checkTokenSpendSpike,
+	getModelPricing,
+	type ModelPricingRow,
+	type SpikeAlertResult,
+	updateDailyRollupCosts,
+} from "./pricing";
+export { executeDailyRollup } from "./rollup";

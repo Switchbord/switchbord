@@ -12,10 +12,7 @@ export const MobileBottomBarWrapper = () => {
 	const pathname = usePathname();
 
 	// Don't show the bottom bar on auth pages
-	if (
-		pathname.startsWith("/sign-in") ||
-		pathname.startsWith("/sign-up")
-	) {
+	if (pathname.startsWith("/sign-in") || pathname.startsWith("/sign-up")) {
 		return null;
 	}
 

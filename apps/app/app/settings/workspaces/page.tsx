@@ -73,7 +73,8 @@ export default async function SettingsWorkspacesPage() {
 					{memberships.map((membership) => {
 						const isActive =
 							membership.workspace.id === activeWorkspaceId ||
-							(!activeWorkspaceId && memberships[0]?.workspace.id === membership.workspace.id);
+							(!activeWorkspaceId &&
+								memberships[0]?.workspace.id === membership.workspace.id);
 
 						return (
 							<div
@@ -86,14 +87,16 @@ export default async function SettingsWorkspacesPage() {
 											{membership.workspace.name}
 										</span>
 										{isActive && (
-											<Badge variant="outline" className="text-[10px] px-1.5 py-0">
+											<Badge
+												variant="outline"
+												className="text-[10px] px-1.5 py-0"
+											>
 												Active
 											</Badge>
 										)}
 									</div>
 									<div className="text-sm text-muted-foreground">
-										{membership.workspace.slug} ·{" "}
-										{formatRole(membership.role)}
+										{membership.workspace.slug} · {formatRole(membership.role)}
 									</div>
 								</div>
 								<WorkspaceMembershipList

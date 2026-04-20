@@ -185,7 +185,14 @@ export const ingestMetaWebhook = async (
 			traceId, // BORD-207
 		});
 
-		console.log(JSON.stringify({ trace_id: traceId, event: "webhook.ingress", topic: "invalid_json", signatureValid })); // BORD-207
+		console.log(
+			JSON.stringify({
+				trace_id: traceId,
+				event: "webhook.ingress",
+				topic: "invalid_json",
+				signatureValid,
+			}),
+		); // BORD-207
 
 		return NextResponse.json(
 			{
@@ -219,7 +226,14 @@ export const ingestMetaWebhook = async (
 			traceId, // BORD-207
 		});
 
-		console.log(JSON.stringify({ trace_id: traceId, event: "webhook.ingress", topic: "invalid_payload", signatureValid })); // BORD-207
+		console.log(
+			JSON.stringify({
+				trace_id: traceId,
+				event: "webhook.ingress",
+				topic: "invalid_payload",
+				signatureValid,
+			}),
+		); // BORD-207
 
 		return NextResponse.json(
 			{
@@ -251,7 +265,15 @@ export const ingestMetaWebhook = async (
 		traceId, // BORD-207
 	});
 
-	console.log(JSON.stringify({ trace_id: traceId, event: "webhook.ingress", topic: summary.topic, signatureValid, messageCount: summary.messageCount })); // BORD-207
+	console.log(
+		JSON.stringify({
+			trace_id: traceId,
+			event: "webhook.ingress",
+			topic: summary.topic,
+			signatureValid,
+			messageCount: summary.messageCount,
+		}),
+	); // BORD-207
 
 	if (!signatureValid) {
 		return NextResponse.json(
@@ -273,6 +295,7 @@ export const ingestMetaWebhook = async (
 		jobType: "process_webhook_event",
 		dedupeKey: `webhook:${webhookEvent.id}`,
 		priority: 10,
+		// biome-ignore lint/style/noNonNullAssertion: justified non-null assertion
 		workspaceId: resolvedWorkspaceId!,
 		traceId, // BORD-207: propagate trace_id to outbox
 		payload: toJson({

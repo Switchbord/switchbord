@@ -97,9 +97,6 @@ export const PATCH = async (request: Request, context: RouteContext) => {
 			return NextResponse.json({ error: "invalid_id" }, { status: 400 });
 		}
 		console.error("[conversation-assign] Error:", error);
-		return NextResponse.json(
-			{ error: "assignment_failed" },
-			{ status: 500 },
-		);
+		return NextResponse.json({ error: "assignment_failed" }, { status: 500 });
 	}
 };

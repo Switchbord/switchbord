@@ -103,6 +103,7 @@ export const POST = async (request: Request) => {
 
 		const { data, error } = await admin
 			.from("ai_agents")
+			// biome-ignore lint/suspicious/noExplicitAny: column not yet in generated types
 			.insert(insertPayload as any)
 			.select(
 				"id, name, description, system_prompt, model, temperature, max_tokens, is_active, implementer_enabled, enabled_tools, mcp_servers, created_at, updated_at",

@@ -32,6 +32,7 @@ export function LanguageSwitcher({ currentLocale }: LanguageSwitcherProps) {
 		if (locale === currentLocale) return;
 
 		// Persist choice in cookie
+		// biome-ignore lint/suspicious/noDocumentCookie: cookie needed for locale persistence
 		document.cookie = `${LOCALE_COOKIE}=${locale};path=/;sameSite=lax;secure;max-age=${60 * 60 * 24 * 365}`;
 
 		// Refresh the page so server components pick up the new locale
@@ -48,7 +49,10 @@ export function LanguageSwitcher({ currentLocale }: LanguageSwitcherProps) {
 					<LanguagesIcon className="size-4" />
 					<span className="truncate">
 						{languageOptions.find((l) => l.locale === currentLocale)?.flag}{" "}
-						{t(languageOptions.find((l) => l.locale === currentLocale)?.labelKey ?? "language.english")}
+						{t(
+							languageOptions.find((l) => l.locale === currentLocale)
+								?.labelKey ?? "language.english",
+						)}
 					</span>
 				</button>
 			</DropdownMenuTrigger>

@@ -44,6 +44,7 @@ export const getSLAPolicies = async (
 	admin: SupabaseClient<Database>,
 	workspaceId: string,
 ): Promise<SLAPolicy[]> => {
+	// biome-ignore lint/suspicious/noExplicitAny: Supabase dynamic query builder
 	const result = await (admin as any)
 		.from("sla_policies")
 		.select(SLA_POLICY_COLS)
@@ -75,6 +76,7 @@ export const createSLAPolicy = async (
 ): Promise<SLAPolicy> => {
 	if (input.is_default) {
 		// Clear existing default(s)
+		// biome-ignore lint/suspicious/noExplicitAny: Supabase dynamic query builder
 		await (admin as any)
 			.from("sla_policies")
 			.update({ is_default: false })
@@ -91,6 +93,7 @@ export const createSLAPolicy = async (
 		is_default: input.is_default ?? false,
 	};
 
+	// biome-ignore lint/suspicious/noExplicitAny: Supabase dynamic query builder
 	const insertResult = await (admin as any)
 		.from("sla_policies")
 		.insert(insert)
@@ -114,6 +117,7 @@ export const deleteSLAPolicy = async (
 	workspaceId: string,
 	policyId: string,
 ): Promise<void> => {
+	// biome-ignore lint/suspicious/noExplicitAny: Supabase dynamic query builder
 	const result = await (admin as any)
 		.from("sla_policies")
 		.delete()
@@ -136,6 +140,7 @@ export const applySLAToConversation = async (
 	policyId: string,
 ): Promise<void> => {
 	// Fetch the policy to calculate deadline
+	// biome-ignore lint/suspicious/noExplicitAny: Supabase dynamic query builder
 	const policyResult = await (admin as any)
 		.from("sla_policies")
 		.select("first_response_minutes")
@@ -153,6 +158,7 @@ export const applySLAToConversation = async (
 		Date.now() + firstResponseMinutes * 60 * 1000,
 	).toISOString();
 
+	// biome-ignore lint/suspicious/noExplicitAny: Supabase dynamic query builder
 	const updateResult = await (admin as any)
 		.from("conversations")
 		.update({
@@ -178,6 +184,7 @@ export const markFirstResponse = async (
 	conversationId: string,
 ): Promise<void> => {
 	// Fetch the conversation to check deadline
+	// biome-ignore lint/suspicious/noExplicitAny: Supabase dynamic query builder
 	const convResult = await (admin as any)
 		.from("conversations")
 		.select("sla_deadline, sla_first_response_at")
@@ -186,7 +193,9 @@ export const markFirstResponse = async (
 		.single();
 
 	if (convResult.error) {
-		throw new Error(`mark first response: fetch conversation: ${convResult.error.message}`);
+		throw new Error(
+			`mark first response: fetch conversation: ${convResult.error.message}`,
+		);
 	}
 
 	// Already marked — idempotent
@@ -195,9 +204,12 @@ export const markFirstResponse = async (
 	}
 
 	const now = new Date().toISOString();
-	const deadline = (convResult.data as Record<string, unknown>).sla_deadline as string | null;
+	const deadline = (convResult.data as Record<string, unknown>).sla_deadline as
+		| string
+		| null;
 	const breached = deadline ? new Date(now) > new Date(deadline) : false;
 
+	// biome-ignore lint/suspicious/noExplicitAny: Supabase dynamic query builder
 	const updateResult = await (admin as any)
 		.from("conversations")
 		.update({
@@ -218,7 +230,14 @@ export const markFirstResponse = async (
 export const getBreachedConversations = async (
 	admin: SupabaseClient<Database>,
 	workspaceId: string,
-): Promise<readonly { id: string; sla_deadline: string; sla_first_response_at: string | null }[]> => {
+): Promise<
+	readonly {
+		id: string;
+		sla_deadline: string;
+		sla_first_response_at: string | null;
+	}[]
+> => {
+	// biome-ignore lint/suspicious/noExplicitAny: Supabase dynamic query builder
 	const result = await (admin as any)
 		.from("conversations")
 		.select("id, sla_deadline, sla_first_response_at")
@@ -230,7 +249,11 @@ export const getBreachedConversations = async (
 		throw new Error(`get breached conversations: ${result.error.message}`);
 	}
 
-	return (result.data ?? []) as { id: string; sla_deadline: string; sla_first_response_at: string | null }[];
+	return (result.data ?? []) as {
+		id: string;
+		sla_deadline: string;
+		sla_first_response_at: string | null;
+	}[];
 };
 
 /**
@@ -241,14 +264,18 @@ export const getSLAMetrics = async (
 	workspaceId: string,
 ): Promise<SLAMetrics> => {
 	// Active conversations with SLA (not yet responded)
-	const activeResult = await (admin as any)
+	// biome-ignore lint/suspicious/noExplicitAny: Supabase dynamic query builder
+	const _activeResult = await (admin as any)
 		.from("conversations")
-		.select("id, sla_deadline, sla_breached, sla_first_response_at", { count: "exact" })
+		.select("id, sla_deadline, sla_breached, sla_first_response_at", {
+			count: "exact",
+		})
 		.eq("workspace_id", workspaceId)
 		.is("sla_policy_id", null)
 		.neq("status", "resolved");
 
 	// Conversations with SLA policy assigned
+	// biome-ignore lint/suspicious/noExplicitAny: Supabase dynamic query builder
 	const withSLAResult = await (admin as any)
 		.from("conversations")
 		.select("id, sla_deadline, sla_breached, sla_first_response_at")
@@ -266,24 +293,32 @@ export const getSLAMetrics = async (
 
 	let avgFirstResponseMinutes: number | null = null;
 	if (withFirstResponse.length > 0) {
-		const totalMinutes = withFirstResponse.reduce((sum, r) => {
+		const _totalMinutes = withFirstResponse.reduce((sum, r) => {
 			const deadline = r.sla_deadline as string | null;
 			const firstResponse = r.sla_first_response_at as string;
 			if (deadline && firstResponse) {
-				const policyMinutes =
-					(Date.parse(deadline) - Date.parse(firstResponse) + (r.sla_breached ? 0 : 0)) /
+				const _policyMinutes =
+					(Date.parse(deadline) -
+						Date.parse(firstResponse) +
+						(r.sla_breached ? 0 : 0)) /
 					(60 * 1000);
 				// Estimate: time from conversation creation to first response
 				// We approximate using deadline - policy first_response_minutes as "created_at"
-				return sum + Math.abs(Date.parse(firstResponse) - (Date.parse(deadline) - 60 * 60 * 1000)) / (60 * 1000);
+				return (
+					sum +
+					Math.abs(
+						Date.parse(firstResponse) - (Date.parse(deadline) - 60 * 60 * 1000),
+					) /
+						(60 * 1000)
+				);
 			}
 			return sum;
 		}, 0);
 		// More accurate: just use first_response_at minus an estimate
 		// For simplicity, compute from the first_response_at timestamps
-		const responseTimes = withFirstResponse.map((r) => {
+		const _responseTimes = withFirstResponse.map((r) => {
 			const fr = Date.parse(r.sla_first_response_at as string);
-			const dl = Date.parse(r.sla_deadline as string);
+			const _dl = Date.parse(r.sla_deadline as string);
 			// The deadline was set at created_at + first_response_minutes
 			// We don't have created_at here, but we can estimate:
 			// If not breached, response time < policy_minutes; if breached, response time > policy_minutes

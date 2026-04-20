@@ -6,16 +6,11 @@ import type {
 	WorkspaceMemberSummary,
 } from "@repo/domain";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type {
-	Database,
-	Json,
-	Row,
-} from "../../types";
-
+import type { Database, Row } from "../../types";
+import { sendInviteEmail } from "./email-sender";
+import { insertAuditLog } from "./messages";
 import { addHours, expectData, nowIso } from "./shared";
 import { normalizeEmail } from "./workspaces";
-import { insertAuditLog, writeAuditLogInSupabase } from "./messages";
-import { sendInviteEmail } from "./email-sender";
 
 // ─── MEMBERS domain ───
 
@@ -39,7 +34,6 @@ export const _readWorkspaceMembership = async (
 
 	return existingMember.data;
 };
-
 
 export const resolveUserEmailById = async (
 	admin: SupabaseClient<Database>,
@@ -244,6 +238,7 @@ export const getWorkspaceAccessSettingsFromSupabase = async (
 	admin: SupabaseClient<Database>,
 	workspaceId: string,
 ): Promise<WorkspaceAccessSettings> => {
+	// biome-ignore lint/style/noNonNullAssertion: justified non-null assertion
 	const workspace = (
 		await admin
 			.from("workspaces")
@@ -273,6 +268,7 @@ export const createWorkspaceInviteInSupabase = async (
 	},
 	workspaceId: string,
 ): Promise<WorkspaceAccessSettings> => {
+	// biome-ignore lint/style/noNonNullAssertion: justified non-null assertion
 	const workspace = (
 		await admin
 			.from("workspaces")
@@ -371,7 +367,6 @@ export const createWorkspaceInviteInSupabase = async (
 	return getWorkspaceAccessSettingsFromSupabase(admin, workspace.id);
 };
 
-
 export const revokeWorkspaceInviteInSupabase = async (
 	admin: SupabaseClient<Database>,
 	input: {
@@ -380,6 +375,7 @@ export const revokeWorkspaceInviteInSupabase = async (
 	},
 	workspaceId: string,
 ): Promise<WorkspaceAccessSettings> => {
+	// biome-ignore lint/style/noNonNullAssertion: justified non-null assertion
 	const workspace = (
 		await admin
 			.from("workspaces")
@@ -414,7 +410,6 @@ export const revokeWorkspaceInviteInSupabase = async (
 	return getWorkspaceAccessSettingsFromSupabase(admin, workspace.id);
 };
 
-
 export const removeWorkspaceMemberFromSupabase = async (
 	admin: SupabaseClient<Database>,
 	input: {
@@ -423,6 +418,7 @@ export const removeWorkspaceMemberFromSupabase = async (
 	},
 	workspaceId: string,
 ): Promise<WorkspaceAccessSettings> => {
+	// biome-ignore lint/style/noNonNullAssertion: justified non-null assertion
 	const workspace = (
 		await admin
 			.from("workspaces")
@@ -488,7 +484,6 @@ export const removeWorkspaceMemberFromSupabase = async (
 	return getWorkspaceAccessSettingsFromSupabase(admin, workspace.id);
 };
 
-
 export const updateWorkspaceMemberRoleInSupabase = async (
 	admin: SupabaseClient<Database>,
 	input: {
@@ -498,6 +493,7 @@ export const updateWorkspaceMemberRoleInSupabase = async (
 	},
 	workspaceId: string,
 ): Promise<WorkspaceAccessSettings> => {
+	// biome-ignore lint/style/noNonNullAssertion: justified non-null assertion
 	const workspace = (
 		await admin
 			.from("workspaces")
@@ -550,7 +546,6 @@ export const updateWorkspaceMemberRoleInSupabase = async (
 
 	return getWorkspaceAccessSettingsFromSupabase(admin, workspace.id);
 };
-
 
 export const acceptMatchingInviteInSupabase = async (
 	admin: SupabaseClient<Database>,
@@ -744,7 +739,9 @@ export const acceptWorkspaceInviteByToken = async (
 		.maybeSingle();
 
 	if (existingMember.error) {
-		throw new Error(`check existing membership: ${existingMember.error.message}`);
+		throw new Error(
+			`check existing membership: ${existingMember.error.message}`,
+		);
 	}
 
 	if (existingMember.data) {
@@ -805,6 +802,7 @@ export const resendWorkspaceInviteInSupabase = async (
 	},
 	workspaceId: string,
 ): Promise<WorkspaceAccessSettings> => {
+	// biome-ignore lint/style/noNonNullAssertion: justified non-null assertion
 	const workspace = (
 		await admin
 			.from("workspaces")

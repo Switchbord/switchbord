@@ -10,9 +10,9 @@ import {
 	CommandShortcut,
 } from "@repo/design-system/components/ui/command";
 import { Kbd, KbdGroup } from "@repo/design-system/components/ui/kbd";
-import { useCallback, useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { useCommandItems, type CommandCategory } from "@/lib/use-command-items";
+import { useCallback, useEffect } from "react";
+import { type CommandCategory, useCommandItems } from "@/lib/use-command-items";
 import { useCommandPalette } from "./command-palette-provider";
 
 // ---------------------------------------------------------------------------
@@ -90,6 +90,7 @@ export const CommandPalette = () => {
 											<CommandShortcut>
 												<KbdGroup>
 													{item.shortcut.split("").map((ch, i) => (
+														// biome-ignore lint/suspicious/noArrayIndexKey: index key is acceptable here
 														<Kbd key={`${ch}-${i}`}>{ch}</Kbd>
 													))}
 												</KbdGroup>

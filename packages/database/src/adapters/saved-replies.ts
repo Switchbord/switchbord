@@ -36,6 +36,7 @@ export const getSavedReplies = async (
 	admin: SupabaseClient<Database>,
 	workspaceId: string,
 ): Promise<SavedReply[]> => {
+	// biome-ignore lint/suspicious/noExplicitAny: Supabase dynamic query builder
 	const result = await (admin as any)
 		.from("saved_replies")
 		.select(SELECT_COLS)
@@ -73,6 +74,7 @@ export const createSavedReply = async (
 		insert.created_by = createdBy;
 	}
 
+	// biome-ignore lint/suspicious/noExplicitAny: Supabase dynamic query builder
 	const insertResult = await (admin as any)
 		.from("saved_replies")
 		.insert(insert)
@@ -106,6 +108,7 @@ export const updateSavedReply = async (
 		updated_at: new Date().toISOString(),
 	};
 
+	// biome-ignore lint/suspicious/noExplicitAny: Supabase dynamic query builder
 	const updateResult = await (admin as any)
 		.from("saved_replies")
 		.update(patch)
@@ -131,6 +134,7 @@ export const deleteSavedReply = async (
 	workspaceId: string,
 	replyId: string,
 ): Promise<void> => {
+	// biome-ignore lint/suspicious/noExplicitAny: Supabase dynamic query builder
 	const result = await (admin as any)
 		.from("saved_replies")
 		.delete()
@@ -152,6 +156,7 @@ export const searchSavedReplies = async (
 	query: string,
 ): Promise<SavedReply[]> => {
 	const pattern = `%${query}%`;
+	// biome-ignore lint/suspicious/noExplicitAny: Supabase dynamic query builder
 	const result = await (admin as any)
 		.from("saved_replies")
 		.select(SELECT_COLS)

@@ -58,7 +58,11 @@ const FieldInput = ({
 		case "select": {
 			const choices = definition.options.choices ?? [];
 			return (
-				<Select value={value || ""} onValueChange={onChange} disabled={disabled}>
+				<Select
+					value={value || ""}
+					onValueChange={onChange}
+					disabled={disabled}
+				>
 					<SelectTrigger disabled={disabled}>
 						<SelectValue placeholder="Select…" />
 					</SelectTrigger>
@@ -111,7 +115,6 @@ const FieldInput = ({
 					disabled={disabled}
 				/>
 			);
-		case "text":
 		default:
 			return (
 				<Input
@@ -280,12 +283,8 @@ export const ContactCustomFields = ({
 								}
 								disabled={saving}
 							/>
-							{errors[def.name] && (
-								<FieldError>{errors[def.name]}</FieldError>
-							)}
-							{def.is_required && (
-								<FieldDescription>Required</FieldDescription>
-							)}
+							{errors[def.name] && <FieldError>{errors[def.name]}</FieldError>}
+							{def.is_required && <FieldDescription>Required</FieldDescription>}
 						</Field>
 					))}
 					<div className="flex gap-2 pt-2">
@@ -311,9 +310,7 @@ export const ContactCustomFields = ({
 								key={def.id}
 								className="flex items-center justify-between gap-2 text-sm"
 							>
-								<span className="text-muted-foreground">
-									{def.name}
-								</span>
+								<span className="text-muted-foreground">{def.name}</span>
 								{val ? (
 									def.field_type === "select" ? (
 										<Badge variant="outline">{val}</Badge>
@@ -322,9 +319,7 @@ export const ContactCustomFields = ({
 									)
 								) : (
 									<span className="text-muted-foreground italic">
-										{def.is_required
-											? "Required"
-											: "Not set"}
+										{def.is_required ? "Required" : "Not set"}
 									</span>
 								)}
 							</div>

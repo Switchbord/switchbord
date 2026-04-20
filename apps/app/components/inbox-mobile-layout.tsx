@@ -14,17 +14,11 @@ import { Separator } from "@repo/design-system/components/ui/separator";
 import { Textarea } from "@repo/design-system/components/ui/textarea";
 import { ConversationStatusBadge } from "@repo/design-system/components/whatsapp/conversation-status-badge";
 import { DeliveryStatusBadge } from "@repo/design-system/components/whatsapp/delivery-status-badge";
-import { ServiceWindowBadge } from "@repo/design-system/components/whatsapp/service-window-badge";
-import type {
-	Conversation,
-	Message,
-	Template,
-} from "@repo/domain";
-import { cn } from "@repo/design-system/lib/utils";
 import { formatRelativeTime } from "@repo/design-system/lib/format-time";
+import { cn } from "@repo/design-system/lib/utils";
+import type { Conversation, Template } from "@repo/domain";
 import {
 	ArrowLeftIcon,
-	CheckIcon,
 	ChevronRightIcon,
 	Clock,
 	Inbox,
@@ -35,7 +29,6 @@ import {
 	SendIcon,
 	ShieldCheckIcon,
 	User,
-	XIcon,
 } from "lucide-react";
 import { useCallback, useMemo, useState } from "react";
 
@@ -94,7 +87,10 @@ const ConversationListPane = ({
 	const [activeSection, setActiveSection] = useState("all");
 	const [query, setQuery] = useState("");
 
-	const sectionConversations = filterConversations(conversations, activeSection);
+	const sectionConversations = filterConversations(
+		conversations,
+		activeSection,
+	);
 	const filtered = sectionConversations.filter((c) => {
 		if (unreadOnly && c.unreadCount === 0) return false;
 		if (!query) return true;
@@ -453,7 +449,10 @@ const ContactInfoPane = ({
 				<section className="space-y-3">
 					<div className="text-sm font-medium">Notes</div>
 					{conversation.notes.map((note) => (
-						<div key={note.id} className="rounded-xl border border-border/70 p-3">
+						<div
+							key={note.id}
+							className="rounded-xl border border-border/70 p-3"
+						>
 							<div className="text-xs text-muted-foreground">
 								{note.authorName} · {new Date(note.createdAt).toLocaleString()}
 							</div>
@@ -475,9 +474,7 @@ export const InboxMobileLayout = ({
 	conversations: Conversation[];
 	templates: Template[];
 }) => {
-	const [selectedId, setSelectedId] = useState(
-		conversations[0]?.id ?? "",
-	);
+	const [selectedId, setSelectedId] = useState(conversations[0]?.id ?? "");
 	const [activePane, setActivePane] = useState<Pane>("list");
 	const [draft, setDraft] = useState("");
 	const [selectedTemplateId, setSelectedTemplateId] =
@@ -494,13 +491,10 @@ export const InboxMobileLayout = ({
 		[conversations, selectedId],
 	);
 
-	const handleSelect = useCallback(
-		(id: string) => {
-			setSelectedId(id);
-			setActivePane("detail");
-		},
-		[],
-	);
+	const handleSelect = useCallback((id: string) => {
+		setSelectedId(id);
+		setActivePane("detail");
+	}, []);
 
 	const handleOpenContact = useCallback(() => {
 		setActivePane("contact");
@@ -569,8 +563,8 @@ export const InboxMobileLayout = ({
 	);
 
 	// Slide direction for CSS transition classes
-	const paneOrder: Pane[] = ["list", "detail", "contact"];
-	const slideDirection =
+	const _paneOrder: Pane[] = ["list", "detail", "contact"];
+	const _slideDirection =
 		activePane === "list"
 			? "slide-left"
 			: activePane === "contact"
@@ -583,9 +577,7 @@ export const InboxMobileLayout = ({
 			<div
 				className={cn(
 					"absolute inset-0 transition-transform duration-300 ease-in-out bg-background",
-					activePane === "list"
-						? "translate-x-0"
-						: "-translate-x-full",
+					activePane === "list" ? "translate-x-0" : "-translate-x-full",
 				)}
 			>
 				<ConversationListPane
@@ -636,9 +628,7 @@ export const InboxMobileLayout = ({
 			<div
 				className={cn(
 					"absolute inset-0 transition-transform duration-300 ease-in-out bg-background",
-					activePane === "contact"
-						? "translate-x-0"
-						: "translate-x-full",
+					activePane === "contact" ? "translate-x-0" : "translate-x-full",
 				)}
 			>
 				{selectedConversation ? (

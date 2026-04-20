@@ -4,7 +4,13 @@ import { expectData } from "./shared";
 
 // ─── BORD-137: Custom contact fields — define, display, and edit workspace-specific fields ───
 
-export type ContactFieldType = "text" | "number" | "email" | "url" | "date" | "select";
+export type ContactFieldType =
+	| "text"
+	| "number"
+	| "email"
+	| "url"
+	| "date"
+	| "select";
 
 export interface ContactFieldDefinition {
 	id: string;
@@ -17,7 +23,9 @@ export interface ContactFieldDefinition {
 	created_at: string;
 }
 
-const mapFieldDefinitionRow = (row: Record<string, unknown>): ContactFieldDefinition => ({
+const mapFieldDefinitionRow = (
+	row: Record<string, unknown>,
+): ContactFieldDefinition => ({
 	id: row.id as string,
 	workspace_id: row.workspace_id as string,
 	name: row.name as string,
@@ -35,9 +43,12 @@ export const getFieldDefinitions = async (
 	admin: SupabaseClient<Database>,
 	workspaceId: string,
 ): Promise<ContactFieldDefinition[]> => {
+	// biome-ignore lint/suspicious/noExplicitAny: Supabase dynamic query builder
 	const result = await (admin as any)
 		.from("contact_field_definitions")
-		.select("id, workspace_id, name, field_type, options, is_required, sort_order, created_at")
+		.select(
+			"id, workspace_id, name, field_type, options, is_required, sort_order, created_at",
+		)
 		.eq("workspace_id", workspaceId)
 		.order("sort_order", { ascending: true })
 		.order("name", { ascending: true });
@@ -64,6 +75,7 @@ export const createFieldDefinition = async (
 		sort_order?: number;
 	},
 ): Promise<ContactFieldDefinition> => {
+	// biome-ignore lint/suspicious/noExplicitAny: Supabase dynamic query builder
 	const insertResult = await (admin as any)
 		.from("contact_field_definitions")
 		.insert({
@@ -74,7 +86,9 @@ export const createFieldDefinition = async (
 			is_required: def.is_required ?? false,
 			sort_order: def.sort_order ?? 0,
 		})
-		.select("id, workspace_id, name, field_type, options, is_required, sort_order, created_at")
+		.select(
+			"id, workspace_id, name, field_type, options, is_required, sort_order, created_at",
+		)
 		.single();
 
 	const row = expectData(
@@ -101,12 +115,15 @@ export const updateFieldDefinition = async (
 		sort_order?: number;
 	},
 ): Promise<ContactFieldDefinition> => {
+	// biome-ignore lint/suspicious/noExplicitAny: Supabase dynamic query builder
 	const updateResult = await (admin as any)
 		.from("contact_field_definitions")
 		.update(updates)
 		.eq("id", fieldId)
 		.eq("workspace_id", workspaceId)
-		.select("id, workspace_id, name, field_type, options, is_required, sort_order, created_at")
+		.select(
+			"id, workspace_id, name, field_type, options, is_required, sort_order, created_at",
+		)
 		.single();
 
 	const row = expectData(
@@ -126,6 +143,7 @@ export const deleteFieldDefinition = async (
 	workspaceId: string,
 	fieldId: string,
 ): Promise<void> => {
+	// biome-ignore lint/suspicious/noExplicitAny: Supabase dynamic query builder
 	const result = await (admin as any)
 		.from("contact_field_definitions")
 		.delete()
@@ -149,6 +167,7 @@ export const setContactCustomField = async (
 	value: string | number | null,
 ): Promise<void> => {
 	// Verify contact belongs to workspace and get current custom_fields
+	// biome-ignore lint/suspicious/noExplicitAny: Supabase dynamic query builder
 	const contactResult = await (admin as any)
 		.from("contacts")
 		.select("id, custom_fields")
@@ -160,9 +179,13 @@ export const setContactCustomField = async (
 		throw new Error("contact not found in workspace");
 	}
 
-	const existingFields = (contactResult.data.custom_fields ?? {}) as Record<string, unknown>;
+	const existingFields = (contactResult.data.custom_fields ?? {}) as Record<
+		string,
+		unknown
+	>;
 	const updatedFields = { ...existingFields, [fieldName]: value };
 
+	// biome-ignore lint/suspicious/noExplicitAny: Supabase dynamic query builder
 	const updateResult = await (admin as any)
 		.from("contacts")
 		.update({ custom_fields: updatedFields })
@@ -183,6 +206,7 @@ export const getContactCustomFields = async (
 	workspaceId: string,
 	contactId: string,
 ): Promise<Record<string, unknown>> => {
+	// biome-ignore lint/suspicious/noExplicitAny: Supabase dynamic query builder
 	const contactResult = await (admin as any)
 		.from("contacts")
 		.select("id, custom_fields")

@@ -1,10 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type {
-	AuditLogEntry,
-	Contact,
-	Conversation,
-	Message,
-} from "@repo/domain";
+import type { AuditLogEntry, Message } from "@repo/domain";
 import {
 	buildMetaSendPayload,
 	providerConstraints,
@@ -12,34 +7,33 @@ import {
 	validateTemplateSend,
 } from "@repo/whatsapp";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import {
-	keys,
-} from "../../keys";
-import type {
-	Database,
-	Json,
-	Row,
-} from "../../types";
-import {
-	readWorkspaceSecret,
-} from "../vault-store";
-
-import { addHours, expectData, extractPayloadRecord, mapSubscriberStatus, nowIso, toJson, resolveEffectiveProviderApiVersion } from "./shared";
-import { ensureDefaultChannel, resolveWorkspaceContext } from "./workspaces";
+import { keys } from "../../keys";
+import type { Database, Json, Row } from "../../types";
+import { readWorkspaceSecret } from "../vault-store";
 import { normalizePhoneNumber } from "./contacts";
+import {
+	addHours,
+	expectData,
+	extractPayloadRecord,
+	mapSubscriberStatus,
+	nowIso,
+	resolveEffectiveProviderApiVersion,
+	toJson,
+} from "./shared";
 import { fetchTemplatesForWorkspace } from "./templates";
+import { ensureDefaultChannel, resolveWorkspaceContext } from "./workspaces";
 
 // Re-export conversation functions from the new domain module for backward compatibility
 export {
-	mapMessageDirection,
-	mapConversationStatus,
-	resolveServiceWindowClosesAt,
-	mapMessageRow,
-	createConversationTag,
 	buildQuickActions,
-	listConversationsFromSupabase,
+	createConversationTag,
 	getConversationByIdFromSupabase,
 	getInboxSummaryFromSupabase,
+	listConversationsFromSupabase,
+	mapConversationStatus,
+	mapMessageDirection,
+	mapMessageRow,
+	resolveServiceWindowClosesAt,
 } from "./conversations";
 
 // ─── MESSAGES domain ───
@@ -991,6 +985,7 @@ export const dispatchMessageViaMetaInSupabase = async (
 		await failMessageDispatchInSupabase(admin, job, "missing_workspace_id");
 		return;
 	}
+	// biome-ignore lint/style/noNonNullAssertion: justified non-null assertion
 	const workspace = (
 		await admin
 			.from("workspaces")

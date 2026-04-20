@@ -6,6 +6,7 @@ import {
 	CollapsibleContent,
 	CollapsibleTrigger,
 } from "@repo/design-system/components/ui/collapsible";
+import { Kbd, KbdGroup } from "@repo/design-system/components/ui/kbd";
 import {
 	Sidebar,
 	SidebarContent,
@@ -23,7 +24,6 @@ import {
 	useSidebar,
 } from "@repo/design-system/components/ui/sidebar";
 import { cn } from "@repo/design-system/lib/utils";
-import { Kbd, KbdGroup } from "@repo/design-system/components/ui/kbd";
 import {
 	BookOpenTextIcon,
 	BotIcon,
@@ -44,14 +44,14 @@ import type { Route } from "next";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Fragment, useState } from "react";
 import { useTranslations } from "next-intl";
+import { Fragment, useState } from "react";
+import type { Locale } from "@/i18n/routing";
+import type { WorkspaceInfo } from "@/lib/workspace-context";
 import { useCommandPalette } from "./command-palette-provider";
 import { LanguageSwitcher } from "./language-switcher";
 import { SupportDialog } from "./support-dialog";
 import { WorkspaceSwitcher } from "./workspace-switcher";
-import type { Locale } from "@/i18n/routing";
-import type { WorkspaceInfo } from "@/lib/workspace-context";
 
 // ---------------------------------------------------------------------------
 // Navigation data
@@ -86,7 +86,10 @@ const settingsNavGroups: ReadonlyArray<NavGroup> = [
 			{ href: "/settings/integrations/channels", labelKey: "sidebar.channels" },
 			{ href: "/settings/integrations/ai", labelKey: "sidebar.aiProviders" },
 			{ href: "/settings/integrations/api-keys", labelKey: "sidebar.apiKeys" },
-			{ href: "/settings/integrations/developers", labelKey: "sidebar.developers" },
+			{
+				href: "/settings/integrations/developers",
+				labelKey: "sidebar.developers",
+			},
 		],
 	},
 ];
@@ -137,7 +140,8 @@ function SidebarLogo() {
 // ---------------------------------------------------------------------------
 
 export const OperatorSidebar = ({
-	environmentLabel,
+	environmentLabel: _environmentLabel,
+
 	currentWorkspace,
 	workspaces = [],
 	onboardingComplete = true,
@@ -222,7 +226,9 @@ export const OperatorSidebar = ({
 										<SidebarMenuButton
 											tooltip={t("sidebar.operations")}
 											isActive={isActivePath(pathname, "/operations")}
-											className={cn(isActivePath(pathname, "/operations") && ACTIVE_RAIL)}
+											className={cn(
+												isActivePath(pathname, "/operations") && ACTIVE_RAIL,
+											)}
 										>
 											<ShieldEllipsisIcon />
 											<span>{t("sidebar.operations")}</span>
@@ -232,18 +238,39 @@ export const OperatorSidebar = ({
 									<CollapsibleContent>
 										<SidebarMenuSub>
 											<SidebarMenuSubItem>
-												<SidebarMenuSubButton asChild isActive={isActivePath(pathname, "/operations") && pathname === "/operations"}>
-													<Link href={"/operations" as Route}><span>{t("sidebar.dashboard")}</span></Link>
+												<SidebarMenuSubButton
+													asChild
+													isActive={
+														isActivePath(pathname, "/operations") &&
+														pathname === "/operations"
+													}
+												>
+													<Link href={"/operations" as Route}>
+														<span>{t("sidebar.dashboard")}</span>
+													</Link>
 												</SidebarMenuSubButton>
 											</SidebarMenuSubItem>
 											<SidebarMenuSubItem>
-												<SidebarMenuSubButton asChild isActive={isActivePath(pathname, "/operations/usage")}>
-													<Link href={"/operations/usage" as Route}><span>{t("sidebar.usage")}</span></Link>
+												<SidebarMenuSubButton
+													asChild
+													isActive={isActivePath(pathname, "/operations/usage")}
+												>
+													<Link href={"/operations/usage" as Route}>
+														<span>{t("sidebar.usage")}</span>
+													</Link>
 												</SidebarMenuSubButton>
 											</SidebarMenuSubItem>
 											<SidebarMenuSubItem>
-												<SidebarMenuSubButton asChild isActive={isActivePath(pathname, "/operations/agent-runs")}>
-													<Link href={"/operations/agent-runs" as Route}><span>{t("sidebar.agentRuns")}</span></Link>
+												<SidebarMenuSubButton
+													asChild
+													isActive={isActivePath(
+														pathname,
+														"/operations/agent-runs",
+													)}
+												>
+													<Link href={"/operations/agent-runs" as Route}>
+														<span>{t("sidebar.agentRuns")}</span>
+													</Link>
 												</SidebarMenuSubButton>
 											</SidebarMenuSubItem>
 										</SidebarMenuSub>
@@ -274,7 +301,13 @@ export const OperatorSidebar = ({
 										<SidebarMenuSub>
 											{/* Getting Started — standalone at top */}
 											<SidebarMenuSubItem>
-												<SidebarMenuSubButton asChild isActive={isActivePath(pathname, "/settings/getting-started")}>
+												<SidebarMenuSubButton
+													asChild
+													isActive={isActivePath(
+														pathname,
+														"/settings/getting-started",
+													)}
+												>
 													<Link href={"/settings/getting-started" as Route}>
 														<span>{t("sidebar.gettingStarted")}</span>
 													</Link>
@@ -290,7 +323,10 @@ export const OperatorSidebar = ({
 													</SidebarMenuSubItem>
 													{group.items.map(({ href, labelKey }) => (
 														<SidebarMenuSubItem key={href}>
-															<SidebarMenuSubButton asChild isActive={isActivePath(pathname, href)}>
+															<SidebarMenuSubButton
+																asChild
+																isActive={isActivePath(pathname, href)}
+															>
 																<Link href={href as Route}>
 																	<span>{t(labelKey)}</span>
 																</Link>
@@ -372,11 +408,11 @@ export const OperatorSidebar = ({
 					</SidebarMenuItem>
 				</SidebarMenu>
 			</SidebarFooter>
-		<SupportDialog
-			open={isSupportOpen}
-			onOpenChange={setIsSupportOpen}
-			workspaceSlug={currentWorkspace.slug}
-		/>
+			<SupportDialog
+				open={isSupportOpen}
+				onOpenChange={setIsSupportOpen}
+				workspaceSlug={currentWorkspace.slug}
+			/>
 		</Sidebar>
 	);
 };

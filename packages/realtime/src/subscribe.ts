@@ -15,7 +15,6 @@
  * by the same user are also received (matches postgres_changes behaviour).
  */
 import type { RealtimeChannel, SupabaseClient } from "@supabase/supabase-js";
-import type { RealtimeEventType } from "./types";
 
 // ---------------------------------------------------------------------------
 // Callback types
@@ -59,6 +58,7 @@ const createBroadcastChannel = (
 	// eslint-disable-next-line @typescript-eslint/no-explicit-any
 	const channel = client.channel(channelName, {
 		broadcast: { self: true },
+		// biome-ignore lint/suspicious/noExplicitAny: Supabase Realtime channel options type mismatch
 	} as any);
 
 	channel.on("broadcast", { event: "*" }, (message) => {
@@ -72,9 +72,7 @@ const createBroadcastChannel = (
 		if (status === "SUBSCRIBED") {
 			// Channel is ready
 		} else if (status === "CHANNEL_ERROR") {
-			console.error(
-				`[realtime] Channel ${channelName} error`,
-			);
+			console.error(`[realtime] Channel ${channelName} error`);
 		}
 	});
 
@@ -117,9 +115,15 @@ export function subscribeToWorkspace(
 			client,
 			conversationsChannel(workspaceId),
 			(event, payload) => {
-				if (event === "CONVERSATION_UPDATED" && callbacks.onConversationUpdated) {
+				if (
+					event === "CONVERSATION_UPDATED" &&
+					callbacks.onConversationUpdated
+				) {
 					callbacks.onConversationUpdated(payload as Record<string, unknown>);
-				} else if (event === "CONVERSATION_CREATED" && callbacks.onConversationCreated) {
+				} else if (
+					event === "CONVERSATION_CREATED" &&
+					callbacks.onConversationCreated
+				) {
 					callbacks.onConversationCreated(payload as Record<string, unknown>);
 				}
 			},

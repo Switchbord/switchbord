@@ -1,7 +1,7 @@
 "use client";
 
-import { Button } from "@repo/design-system/components/ui/button";
 import { EmptyState } from "@repo/design-system/components/empty-state";
+import { Button } from "@repo/design-system/components/ui/button";
 import { CopyIcon, WebhookIcon } from "lucide-react";
 import { useState } from "react";
 import { useSettingsOverview } from "./settings-context";

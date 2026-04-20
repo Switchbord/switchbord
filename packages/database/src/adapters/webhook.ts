@@ -1,87 +1,38 @@
-import { randomUUID } from "node:crypto";
-import type {
-	AccountAlert,
-	AccountAlertSeverity,
-	AccountAlertStatus,
-	AuditLogEntry,
-	BillingSettings,
-	Campaign,
-	ChannelSettingsSummary,
-	Contact,
-	Conversation,
-	CredentialSource,
-	CredentialStatus,
-	CredentialValidationStatus,
-	CustomerDataSettings,
-	DeveloperEndpoint,
-	IntegrationInstall,
-	Journey,
-	Message,
-	OnboardingStatus,
-	OperationsSnapshot,
-	Operator,
-	OperatorAccessState,
-	OutboxJob,
-	RuntimeStatus,
-	SettingsOverview,
-	Tag,
-	Template,
-	WebhookDelivery,
-	WorkspaceAccessSettings,
-	WorkspaceContext,
-	WorkspaceInviteStatus,
-	WorkspaceInviteSummary,
-	WorkspaceMemberRole,
-	WorkspaceSecretKind,
-} from "@repo/domain";
+import type { OutboxJob, WebhookDelivery } from "@repo/domain";
 import {
-	buildMetaSendPayload,
 	detectConsentKeyword,
 	extractMetaWebhookSignals,
-	fetchMetaTemplates,
 	type NormalizedWebhookAccountAlert,
-	parseMetaSendResponse,
-	providerConstraints,
-	resolveProviderApiVersion,
-	validateSendEligibility,
-	validateTemplateSend,
 	webhookEnvelopeSchema,
 } from "@repo/whatsapp";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import {
-	keys,
-	resolveSupabasePublicKey,
-	resolveSupabaseServerKey,
-} from "../../keys";
-import type {
-	Database,
-	Json,
-	RecordWebhookEventInput,
-	Row,
-	TablesInsert,
-	TablesUpdate,
-} from "../../types";
-import {
-	listWorkspaceSecretBindings,
-	readWorkspaceSecret,
-	storeWorkspaceSecret,
-	updateWorkspaceSecretValidation,
-} from "../vault-store";
-
-import { expectData, extractPayloadRecord, mapWebhookRow, nowIso } from "./shared";
-import { resolveWorkspaceContext } from "./workspaces";
-import { upsertInboundContact } from "./contacts";
-import { applyProviderStatusUpdate, ensureChannelForSignal, findOrCreateConversation, insertAuditLog, insertMessageEvent, queueOutboxJobInSupabase, upsertInboundMessage } from "./messages";
-import { recordConsentEventInSupabase } from "./consent";
-import { classifyAndTagMessage } from "../classifier";
-
+import type { Database, Json, RecordWebhookEventInput, Row } from "../../types";
 // BORD-203: Broadcast publish helpers for realtime events
 import { broadcastEvent } from "../broadcast";
 import {
+	CONVERSATION_UPDATED,
 	MESSAGE_RECEIVED,
 	MESSAGE_STATUS_UPDATED,
-	CONVERSATION_UPDATED,
 } from "../broadcast-events";
+import { classifyAndTagMessage } from "../classifier";
+import { recordConsentEventInSupabase } from "./consent";
+import { upsertInboundContact } from "./contacts";
+import {
+	applyProviderStatusUpdate,
+	ensureChannelForSignal,
+	findOrCreateConversation,
+	insertAuditLog,
+	insertMessageEvent,
+	queueOutboxJobInSupabase,
+	upsertInboundMessage,
+} from "./messages";
+import {
+	expectData,
+	extractPayloadRecord,
+	mapWebhookRow,
+	nowIso,
+} from "./shared";
+import { resolveWorkspaceContext } from "./workspaces";
 
 // ─── WEBHOOK domain ───
 
@@ -95,7 +46,6 @@ export const buildAccountAlertDedupeKey = (
 		alert.alertType ?? "unknown_type",
 		alert.timestamp,
 	].join(":");
-
 
 export const upsertAccountAlertInSupabase = async (
 	admin: SupabaseClient<Database>,
@@ -120,6 +70,7 @@ export const upsertAccountAlertInSupabase = async (
 		? nowIso()
 		: new Date(input.alert.timestamp).toISOString();
 
+	// biome-ignore lint/suspicious/noExplicitAny: Supabase dynamic query builder
 	const upsertResult = await (admin as any)
 		.from("account_alerts")
 		.upsert(
@@ -149,7 +100,6 @@ export const upsertAccountAlertInSupabase = async (
 	);
 };
 
-
 export const markWebhookEventProcessing = async (
 	admin: SupabaseClient<Database>,
 	webhookEventId: string,
@@ -172,7 +122,6 @@ export const markWebhookEventProcessing = async (
 		throw new Error(`update webhook event processing: ${result.error.message}`);
 	}
 };
-
 
 export const findExistingWebhookEvent = async (
 	admin: SupabaseClient<Database>,
@@ -216,7 +165,6 @@ export const findExistingWebhookEvent = async (
 	return null;
 };
 
-
 export const recordWebhookDeliveryInSupabase = async (
 	admin: SupabaseClient<Database>,
 	input: {
@@ -248,7 +196,6 @@ export const recordWebhookDeliveryInSupabase = async (
 	return mapWebhookRow(row);
 };
 
-
 export const recordWebhookEventRowInSupabase = async (
 	admin: SupabaseClient<Database>,
 	input: RecordWebhookEventInput,
@@ -262,6 +209,7 @@ export const recordWebhookEventRowInSupabase = async (
 	let resolvedWorkspaceId = input.workspaceId;
 	let resolvedChannelId = input.channelId;
 	if (!resolvedWorkspaceId && input.phoneNumberId) {
+		// biome-ignore lint/suspicious/noExplicitAny: Supabase dynamic query builder
 		const routing = await (admin as any)
 			.from("phone_number_routing")
 			.select("workspace_id, channel_id")
@@ -323,7 +271,6 @@ export const recordWebhookEventRowInSupabase = async (
 	);
 };
 
-
 export const recordWebhookEventInSupabase = async (
 	admin: SupabaseClient<Database>,
 	input: RecordWebhookEventInput,
@@ -346,7 +293,6 @@ export const recordWebhookEventInSupabase = async (
 	};
 };
 
-
 export const getWebhookEventByIdFromSupabase = async (
 	admin: SupabaseClient<Database>,
 	webhookId: string,
@@ -365,7 +311,6 @@ export const getWebhookEventByIdFromSupabase = async (
 
 	return result.data ? mapWebhookRow(result.data) : null;
 };
-
 
 export const processStoredWebhookEventInSupabase = async (
 	admin: SupabaseClient<Database>,
@@ -653,7 +598,6 @@ export const processStoredWebhookEventInSupabase = async (
 	};
 };
 
-
 export const ingestMetaWebhookInSupabase = async (
 	admin: SupabaseClient<Database>,
 	input: RecordWebhookEventInput,
@@ -690,7 +634,6 @@ export const ingestMetaWebhookInSupabase = async (
 		receivedAt: row.received_at,
 	};
 };
-
 
 export const replayWebhookDeliveryInSupabase = async (
 	admin: SupabaseClient<Database>,
@@ -767,7 +710,6 @@ export const replayWebhookDeliveryInSupabase = async (
 	};
 };
 
-
 export const replayWebhookEventInSupabase = async (
 	admin: SupabaseClient<Database>,
 	webhookId: string,
@@ -792,4 +734,3 @@ export const replayWebhookEventInSupabase = async (
 		outboxJob: replay.job,
 	};
 };
-

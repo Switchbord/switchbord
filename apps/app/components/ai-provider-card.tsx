@@ -1,3 +1,4 @@
+import { Badge } from "@repo/design-system/components/ui/badge";
 import {
 	Card,
 	CardContent,
@@ -5,7 +6,6 @@ import {
 	CardHeader,
 	CardTitle,
 } from "@repo/design-system/components/ui/card";
-import { Badge } from "@repo/design-system/components/ui/badge";
 import { CheckCircle2Icon, CircleIcon } from "lucide-react";
 import Link from "next/link";
 
@@ -39,12 +39,8 @@ export const AiProviderCard = ({
 				<CardHeader className="pb-3">
 					<div className="flex items-center justify-between gap-3">
 						<div className="flex items-center gap-2">
-							<CircleIcon
-								className={`size-2.5 fill-current ${colorClass}`}
-							/>
-							<CardTitle className="text-sm font-semibold">
-								{label}
-							</CardTitle>
+							<CircleIcon className={`size-2.5 fill-current ${colorClass}`} />
+							<CardTitle className="text-sm font-semibold">{label}</CardTitle>
 						</div>
 						{configured ? (
 							<Badge
@@ -55,17 +51,12 @@ export const AiProviderCard = ({
 								Connected
 							</Badge>
 						) : (
-							<Badge
-								className="text-muted-foreground"
-								variant="outline"
-							>
+							<Badge className="text-muted-foreground" variant="outline">
 								Not connected
 							</Badge>
 						)}
 					</div>
-					<CardDescription className="text-xs">
-						{description}
-					</CardDescription>
+					<CardDescription className="text-xs">{description}</CardDescription>
 				</CardHeader>
 				<CardContent>
 					<p className="text-xs text-muted-foreground">

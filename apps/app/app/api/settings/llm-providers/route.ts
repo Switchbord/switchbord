@@ -1,4 +1,8 @@
-import { createAdminClient, getSettingsOverview, updateWorkspaceSecrets } from "@repo/database";
+import {
+	createAdminClient,
+	getSettingsOverview,
+	updateWorkspaceSecrets,
+} from "@repo/database";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireSettingsAccess } from "@/lib/settings-auth";

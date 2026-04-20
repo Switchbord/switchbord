@@ -16,6 +16,7 @@ const CreateWorkspacePage = async () => {
 				<div>
 					<div className="flex items-center gap-2 mb-3">
 						<div className="flex size-8 items-center justify-center rounded-lg bg-emerald-50 text-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-400">
+							{/* biome-ignore lint/a11y/noSvgWithoutTitle: decorative icon */}
 							<svg
 								className="size-5"
 								viewBox="0 0 24 24"

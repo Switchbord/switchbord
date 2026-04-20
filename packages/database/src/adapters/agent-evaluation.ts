@@ -79,8 +79,10 @@ const PERIOD_LOOKBACK_MS: Record<InsightsPeriod, number> = {
 };
 
 // The new tables are not yet in the generated Database type.
+// biome-ignore lint/suspicious/noExplicitAny: tables not yet in generated Database type
 type UntypedClient = SupabaseClient<any>;
 
+// biome-ignore lint/suspicious/noExplicitAny: tables not yet in generated Database type
 const asUntyped = (admin: SupabaseClient<any>): UntypedClient => admin;
 
 // ─── Functions ───
@@ -91,6 +93,7 @@ const asUntyped = (admin: SupabaseClient<any>): UntypedClient => admin;
 export const recordEvaluation = async (
 	workspaceId: string,
 	evaluation: AgentEvaluationInput,
+	// biome-ignore lint/suspicious/noExplicitAny: tables not yet in generated Database type
 	adminOverride?: SupabaseClient<any>,
 ): Promise<AgentEvaluationRecord> => {
 	const admin = adminOverride ?? createAdminClient();
@@ -141,6 +144,7 @@ export const getAgentEvaluations = async (
 	workspaceId: string,
 	agentId: string,
 	period?: InsightsPeriod,
+	// biome-ignore lint/suspicious/noExplicitAny: tables not yet in generated Database type
 	adminOverride?: SupabaseClient<any>,
 ): Promise<readonly AgentEvaluationRecord[]> => {
 	try {
@@ -189,6 +193,7 @@ export const getAgentPerformanceSummary = async (
 	workspaceId: string,
 	agentId: string,
 	period: InsightsPeriod = "week",
+	// biome-ignore lint/suspicious/noExplicitAny: tables not yet in generated Database type
 	adminOverride?: SupabaseClient<any>,
 ): Promise<AgentPerformanceSummary> => {
 	try {
@@ -280,7 +285,8 @@ export const getAgentPerformanceSummary = async (
 		return {
 			avgUserRating: ratingCount > 0 ? ratingSum / ratingCount : null,
 			avgAutoScore: autoScoreCount > 0 ? autoScoreSum / autoScoreCount : null,
-			avgLatencyMs: latencyCount > 0 ? Math.round(latencySum / latencyCount) : null,
+			avgLatencyMs:
+				latencyCount > 0 ? Math.round(latencySum / latencyCount) : null,
 			avgTotalLatencyMs:
 				totalLatencyCount > 0
 					? Math.round(totalLatencySum / totalLatencyCount)
@@ -306,6 +312,7 @@ export const getAgentPerformanceSummary = async (
 export const getModelComparison = async (
 	workspaceId: string,
 	period: InsightsPeriod = "week",
+	// biome-ignore lint/suspicious/noExplicitAny: tables not yet in generated Database type
 	adminOverride?: SupabaseClient<any>,
 ): Promise<ModelComparisonResult> => {
 	try {
@@ -395,21 +402,15 @@ export const getModelComparison = async (
 				avgUserRating:
 					agg.ratingCount > 0 ? agg.ratingSum / agg.ratingCount : null,
 				avgAutoScore:
-					agg.autoScoreCount > 0
-						? agg.autoScoreSum / agg.autoScoreCount
-						: null,
+					agg.autoScoreCount > 0 ? agg.autoScoreSum / agg.autoScoreCount : null,
 				avgLatencyMs:
 					agg.latencyCount > 0
 						? Math.round(agg.latencySum / agg.latencyCount)
 						: null,
 				avgInputTokens:
-					agg.runCount > 0
-						? Math.round(agg.inputTokenSum / agg.runCount)
-						: 0,
+					agg.runCount > 0 ? Math.round(agg.inputTokenSum / agg.runCount) : 0,
 				avgOutputTokens:
-					agg.runCount > 0
-						? Math.round(agg.outputTokenSum / agg.runCount)
-						: 0,
+					agg.runCount > 0 ? Math.round(agg.outputTokenSum / agg.runCount) : 0,
 				estimatedCostUsd: cost.totalCostUsd,
 				runCount: agg.runCount,
 			});
@@ -429,7 +430,9 @@ export const getModelComparison = async (
 
 // ─── Row mapper ───
 
-const mapEvaluationRow = (row: Record<string, unknown>): AgentEvaluationRecord => ({
+const mapEvaluationRow = (
+	row: Record<string, unknown>,
+): AgentEvaluationRecord => ({
 	id: row.id as string,
 	workspaceId: row.workspace_id as string,
 	agentId: row.agent_id as string,

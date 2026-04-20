@@ -11,7 +11,12 @@ import {
 import { Input } from "@repo/design-system/components/ui/input";
 import { Label } from "@repo/design-system/components/ui/label";
 import { Textarea } from "@repo/design-system/components/ui/textarea";
-import { CheckIcon, CopyIcon, ExternalLinkIcon, MessageSquareIcon } from "lucide-react";
+import {
+	CheckIcon,
+	CopyIcon,
+	ExternalLinkIcon,
+	MessageSquareIcon,
+} from "lucide-react";
 import { useCallback, useState } from "react";
 
 interface ClickToChatGeneratorProps {
@@ -40,9 +45,14 @@ export const ClickToChatGenerator = ({
 	const [copied, setCopied] = useState(false);
 
 	const hasProvidedPhone = Boolean(phoneNumberProp);
+	// biome-ignore lint/style/noNonNullAssertion: justified non-null assertion
 	const activePhone = hasProvidedPhone ? phoneNumberProp! : customPhone;
 
-	const displayPhone = activePhone.startsWith("+") ? activePhone : activePhone ? `+${activePhone}` : "";
+	const displayPhone = activePhone.startsWith("+")
+		? activePhone
+		: activePhone
+			? `+${activePhone}`
+			: "";
 	const waLink = buildWaLink(activePhone, preFilledMessage || undefined);
 
 	const handleCopy = useCallback(async () => {
@@ -93,7 +103,9 @@ export const ClickToChatGenerator = ({
 				<div className="space-y-2">
 					<Label htmlFor="ctc-prefilled-message">
 						Pre-filled message{" "}
-						<span className="font-normal text-muted-foreground">(optional)</span>
+						<span className="font-normal text-muted-foreground">
+							(optional)
+						</span>
 					</Label>
 					<Textarea
 						id="ctc-prefilled-message"
@@ -112,7 +124,9 @@ export const ClickToChatGenerator = ({
 						id="ctc-generated-link"
 						readOnly
 						value={activePhone ? waLink : ""}
-						placeholder={activePhone ? "" : "Enter a phone number to generate a link"}
+						placeholder={
+							activePhone ? "" : "Enter a phone number to generate a link"
+						}
 						className="bg-muted/50 font-mono text-sm"
 					/>
 				</div>
@@ -156,7 +170,9 @@ export const ClickToChatGenerator = ({
 							<div className="min-w-0 space-y-1">
 								{activePhone ? (
 									<>
-										<p className="text-sm font-medium truncate">{displayPhone}</p>
+										<p className="text-sm font-medium truncate">
+											{displayPhone}
+										</p>
 										{preFilledMessage ? (
 											<p className="text-sm text-muted-foreground break-words whitespace-pre-wrap">
 												{preFilledMessage}

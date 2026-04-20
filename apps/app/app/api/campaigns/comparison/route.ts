@@ -1,5 +1,5 @@
-import { getCampaignComparisonV2 } from "@repo/database";
 import type { CampaignComparisonSortKey } from "@repo/database";
+import { getCampaignComparisonV2 } from "@repo/database";
 import { NextResponse } from "next/server";
 import { requireSettingsAccess } from "@/lib/settings-auth";
 

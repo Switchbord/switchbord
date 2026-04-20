@@ -1,6 +1,6 @@
 import { createAdminClient } from "@repo/database";
-import { NextResponse } from "next/server";
 import { secureWebhook } from "@repo/security";
+import { NextResponse } from "next/server";
 import {
 	ingestMetaWebhook,
 	verifyMetaWebhookChallenge,
@@ -125,6 +125,7 @@ const processTemplateStatusUpdates = async (
 				change.quality_score;
 		}
 
+		// biome-ignore lint/suspicious/noExplicitAny: Supabase dynamic query builder
 		let query = (admin as any)
 			.from("templates")
 			.update(updatePayload)

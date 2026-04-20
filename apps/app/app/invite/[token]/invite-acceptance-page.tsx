@@ -12,7 +12,7 @@ import type { WorkspaceMemberRole } from "@repo/domain";
 import { CheckCircle2Icon, LogInIcon, MailPlusIcon } from "lucide-react";
 import { useState, useTransition } from "react";
 
-type SimplifiedRole = "owner" | "admin" | "user";
+type _SimplifiedRole = "owner" | "admin" | "user";
 
 const formatRoleLabel = (role: WorkspaceMemberRole): string => {
 	switch (role) {
@@ -124,9 +124,9 @@ export const InviteAcceptancePage = ({
 					<CardHeader className="text-center">
 						<CardTitle className="text-xl">Email mismatch</CardTitle>
 						<CardDescription>
-							This invite was sent to {invite.email}, but you are signed in
-							with a different email. Please sign out and sign in with the
-							correct email address.
+							This invite was sent to {invite.email}, but you are signed in with
+							a different email. Please sign out and sign in with the correct
+							email address.
 						</CardDescription>
 					</CardHeader>
 				</Card>
@@ -143,7 +143,9 @@ export const InviteAcceptancePage = ({
 						<div className="mx-auto mb-4 flex size-12 items-center justify-center rounded-full bg-emerald-100 dark:bg-emerald-950/30">
 							<CheckCircle2Icon className="size-6 text-emerald-600 dark:text-emerald-400" />
 						</div>
-						<CardTitle className="text-xl">Welcome to {invite.workspaceName}!</CardTitle>
+						<CardTitle className="text-xl">
+							Welcome to {invite.workspaceName}!
+						</CardTitle>
 						<CardDescription>
 							You have joined as {formatRoleLabel(invite.role)}. Redirecting to
 							your inbox…
@@ -162,9 +164,7 @@ export const InviteAcceptancePage = ({
 					<div className="mx-auto mb-4 flex size-12 items-center justify-center rounded-full bg-emerald-100 dark:bg-emerald-950/30">
 						<MailPlusIcon className="size-6 text-emerald-600 dark:text-emerald-400" />
 					</div>
-					<CardTitle className="text-xl">
-						Join {invite.workspaceName}
-					</CardTitle>
+					<CardTitle className="text-xl">Join {invite.workspaceName}</CardTitle>
 					<CardDescription>
 						You&apos;ve been invited as {formatRoleLabel(invite.role)}.
 						{invite.expiresAt

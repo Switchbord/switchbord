@@ -29,6 +29,7 @@ export const assignConversation = async (
 		.update({
 			assignee_user_id: input.operatorId,
 			updated_at: nowIso(),
+			// biome-ignore lint/suspicious/noExplicitAny: Supabase Realtime channel options type mismatch
 		} as any)
 		.eq("id", input.conversationId)
 		.eq("workspace_id", input.workspaceId);
@@ -55,6 +56,7 @@ export const unassignConversation = async (
 		.update({
 			assignee_user_id: null,
 			updated_at: nowIso(),
+			// biome-ignore lint/suspicious/noExplicitAny: Supabase Realtime channel options type mismatch
 		} as any)
 		.eq("id", input.conversationId)
 		.eq("workspace_id", input.workspaceId);
@@ -83,9 +85,7 @@ export const getWorkspaceOperators = async (
 		.order("created_at", { ascending: true });
 
 	if (membersResult.error) {
-		throw new Error(
-			`list workspace operators: ${membersResult.error.message}`,
-		);
+		throw new Error(`list workspace operators: ${membersResult.error.message}`);
 	}
 
 	const members = membersResult.data ?? [];
@@ -97,6 +97,7 @@ export const getWorkspaceOperators = async (
 
 	// Count open conversations per assignee
 	// We consider "open" as conversations where status is not 'resolved'
+	// biome-ignore lint/suspicious/noExplicitAny: Supabase dynamic query builder
 	const conversationsResult = await (admin as any)
 		.from("conversations")
 		.select("assignee_user_id")
@@ -110,8 +111,10 @@ export const getWorkspaceOperators = async (
 		);
 	}
 
-	const conversationRows =
-		(conversationsResult.data ?? []) as Record<string, unknown>[];
+	const conversationRows = (conversationsResult.data ?? []) as Record<
+		string,
+		unknown
+	>[];
 	const loadByOperator = new Map<string, number>();
 	for (const row of conversationRows) {
 		const opId = row.assignee_user_id as string;
@@ -141,6 +144,7 @@ export const getOperatorWorkload = async (
 		operatorId: string;
 	},
 ): Promise<number> => {
+	// biome-ignore lint/suspicious/noExplicitAny: Supabase dynamic query builder
 	const result = await (admin as any)
 		.from("conversations")
 		.select("id", { count: "exact", head: true })
@@ -149,9 +153,7 @@ export const getOperatorWorkload = async (
 		.neq("status", "resolved");
 
 	if (result.error) {
-		throw new Error(
-			`get operator workload: ${result.error.message}`,
-		);
+		throw new Error(`get operator workload: ${result.error.message}`);
 	}
 
 	return result.count ?? 0;

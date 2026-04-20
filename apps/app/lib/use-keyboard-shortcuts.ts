@@ -79,8 +79,7 @@ export function useKeyboardShortcut(
 			// If no modifier is required, block when any modifier IS held
 			// (unless the key itself needs Shift, e.g. "?" on US keyboards).
 			if (!modifier) {
-				const needsShift =
-					key.length === 1 && key !== key.toLowerCase();
+				const needsShift = key.length === 1 && key !== key.toLowerCase();
 				if (event.ctrlKey || event.altKey || event.metaKey) return;
 				if (!needsShift && event.shiftKey) return;
 			}

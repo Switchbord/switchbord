@@ -339,7 +339,7 @@ const rows: FeatureRow[] = [
 function Cell({
 	value,
 	isSwitchbord,
-	advantage,
+	advantage: _advantage,
 }: {
 	value: CellValue;
 	isSwitchbord: boolean;

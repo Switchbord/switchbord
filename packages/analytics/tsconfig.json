@@ -1,5 +1,8 @@
 {
-	"extends": "@repo/typescript-config/server.json",
+	"extends": "@repo/typescript-config/react-library.json",
+	"compilerOptions": {
+		"types": ["node"]
+	},
 	"include": ["**/*.ts", "**/*.tsx"],
 	"exclude": ["node_modules"]
 }

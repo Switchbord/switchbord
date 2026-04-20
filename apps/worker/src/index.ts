@@ -1,7 +1,7 @@
 import "./load-env";
 import { createLogger } from "@repo/observability";
-import { startWorker } from "./worker";
 import { processScheduledCampaigns } from "./processors/campaign-scheduler";
+import { startWorker } from "./worker";
 
 const logger = createLogger("worker-index");
 

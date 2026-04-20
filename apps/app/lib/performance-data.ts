@@ -31,8 +31,7 @@ export const computeOperatorPerformance = (
 			existing.conversations.push(conv);
 			existing.totalMessages += conv.messages.filter(
 				(m) =>
-					m.direction === "outbound" &&
-					m.authorLabel === conv.assignee?.name,
+					m.direction === "outbound" && m.authorLabel === conv.assignee?.name,
 			).length;
 		} else {
 			operatorMap.set(conv.assignee.id, {
@@ -41,8 +40,7 @@ export const computeOperatorPerformance = (
 				conversations: [conv],
 				totalMessages: conv.messages.filter(
 					(m) =>
-						m.direction === "outbound" &&
-						m.authorLabel === conv.assignee?.name,
+						m.direction === "outbound" && m.authorLabel === conv.assignee?.name,
 				).length,
 			});
 		}
@@ -67,19 +65,15 @@ export const computeOperatorPerformance = (
 				.filter((m) => m.direction === "inbound")
 				.sort(
 					(a, b) =>
-						new Date(a.createdAt).getTime() -
-						new Date(b.createdAt).getTime(),
+						new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime(),
 				)[0];
 			const firstOutbound = conv.messages
 				.filter(
-					(m) =>
-						m.direction === "outbound" &&
-						m.authorLabel === data.name,
+					(m) => m.direction === "outbound" && m.authorLabel === data.name,
 				)
 				.sort(
 					(a, b) =>
-						new Date(a.createdAt).getTime() -
-						new Date(b.createdAt).getTime(),
+						new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime(),
 				)[0];
 
 			if (firstInbound && firstOutbound) {
@@ -94,8 +88,7 @@ export const computeOperatorPerformance = (
 
 		const avgResponseMinutes =
 			responseTimes.length > 0
-				? responseTimes.reduce((s, t) => s + t, 0) /
-					responseTimes.length
+				? responseTimes.reduce((s, t) => s + t, 0) / responseTimes.length
 				: 0;
 
 		rows.push({
@@ -161,9 +154,7 @@ export const computeTemplatePerformance = (
 		const stats = templateStats.get(template.name);
 		const timesUsed = stats?.timesUsed ?? 0;
 		const deliveryRate =
-			timesUsed > 0 && stats
-				? (stats.delivered / timesUsed) * 100
-				: 0;
+			timesUsed > 0 && stats ? (stats.delivered / timesUsed) * 100 : 0;
 		const readRate =
 			timesUsed > 0 && stats ? (stats.read / timesUsed) * 100 : 0;
 
@@ -188,46 +179,48 @@ export const computeCampaignPerformance = (
 	campaigns: readonly Campaign[],
 	conversations: readonly Conversation[],
 ): readonly CampaignPerformanceRow[] => {
-	return campaigns.map((campaign) => {
-		const deliveryRate =
-			campaign.sentCount > 0
-				? (campaign.deliveredCount / campaign.sentCount) * 100
-				: 0;
+	return campaigns
+		.map((campaign) => {
+			const deliveryRate =
+				campaign.sentCount > 0
+					? (campaign.deliveredCount / campaign.sentCount) * 100
+					: 0;
 
-		// Approximate response rate: find conversations where the campaign template
-		// was used and the contact replied (inbound message after outbound)
-		const campaignConvos = conversations.filter((conv) =>
-			conv.messages.some(
-				(m) =>
-					m.direction === "outbound" &&
-					m.templateName === campaign.messageTemplate,
-			),
-		);
-
-		const respondedConvos = campaignConvos.filter((conv) => {
-			const outboundIndex = conv.messages.findIndex(
-				(m) =>
-					m.direction === "outbound" &&
-					m.templateName === campaign.messageTemplate,
+			// Approximate response rate: find conversations where the campaign template
+			// was used and the contact replied (inbound message after outbound)
+			const campaignConvos = conversations.filter((conv) =>
+				conv.messages.some(
+					(m) =>
+						m.direction === "outbound" &&
+						m.templateName === campaign.messageTemplate,
+				),
 			);
-			if (outboundIndex === -1) return false;
-			return conv.messages.some(
-				(m, i) => m.direction === "inbound" && i > outboundIndex,
-			);
-		});
 
-		const responseRate =
-			campaignConvos.length > 0
-				? (respondedConvos.length / campaignConvos.length) * 100
-				: 0;
+			const respondedConvos = campaignConvos.filter((conv) => {
+				const outboundIndex = conv.messages.findIndex(
+					(m) =>
+						m.direction === "outbound" &&
+						m.templateName === campaign.messageTemplate,
+				);
+				if (outboundIndex === -1) return false;
+				return conv.messages.some(
+					(m, i) => m.direction === "inbound" && i > outboundIndex,
+				);
+			});
 
-		return {
-			campaignId: campaign.id,
-			campaignName: campaign.name,
-			status: campaign.status,
-			messagesSent: campaign.sentCount,
-			deliveryRate: Math.round(deliveryRate * 10) / 10,
-			responseRate: Math.round(responseRate * 10) / 10,
-		};
-	}).sort((a, b) => b.messagesSent - a.messagesSent);
+			const responseRate =
+				campaignConvos.length > 0
+					? (respondedConvos.length / campaignConvos.length) * 100
+					: 0;
+
+			return {
+				campaignId: campaign.id,
+				campaignName: campaign.name,
+				status: campaign.status,
+				messagesSent: campaign.sentCount,
+				deliveryRate: Math.round(deliveryRate * 10) / 10,
+				responseRate: Math.round(responseRate * 10) / 10,
+			};
+		})
+		.sort((a, b) => b.messagesSent - a.messagesSent);
 };

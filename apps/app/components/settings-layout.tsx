@@ -140,7 +140,7 @@ const isActivePath = (href: string, pathname: string): boolean => {
 	if (pathname === href) return true;
 	// Prefix match for nested routes (e.g. /settings/integrations/channels/whatsapp
 	// should highlight "WhatsApp" even for deeper paths)
-	if (pathname.startsWith(href + "/")) return true;
+	if (pathname.startsWith(`${href}/`)) return true;
 	// Special: /settings/integrations/channels should highlight WhatsApp
 	if (
 		href === "/settings/integrations/channels/whatsapp" &&

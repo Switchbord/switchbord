@@ -6,7 +6,6 @@
  * routing, and reporting.
  */
 
-import type { Database, Json } from "../types";
 import { createAdminClient } from "./admin-client";
 import { broadcastEvent } from "./broadcast";
 import { MESSAGE_CLASSIFIED } from "./broadcast-events";
@@ -33,10 +32,39 @@ export type MessageCategory =
 // ─── Keyword lists (lowercase) ───
 
 const OPT_OUT_KEYWORDS = ["stop", "unsubscribe", "cancel", "opt out"];
-const GREETING_KEYWORDS = ["hi", "hello", "hey", "good morning", "good afternoon"];
-const COMPLAINT_KEYWORDS = ["complaint", "unhappy", "terrible", "worst", "angry", "frustrated"];
-const SUPPORT_KEYWORDS = ["help", "support", "issue", "problem", "bug", "broken", "error"];
-const INQUIRY_KEYWORDS = ["how", "what", "when", "where", "price", "cost", "availability"];
+const GREETING_KEYWORDS = [
+	"hi",
+	"hello",
+	"hey",
+	"good morning",
+	"good afternoon",
+];
+const COMPLAINT_KEYWORDS = [
+	"complaint",
+	"unhappy",
+	"terrible",
+	"worst",
+	"angry",
+	"frustrated",
+];
+const SUPPORT_KEYWORDS = [
+	"help",
+	"support",
+	"issue",
+	"problem",
+	"bug",
+	"broken",
+	"error",
+];
+const INQUIRY_KEYWORDS = [
+	"how",
+	"what",
+	"when",
+	"where",
+	"price",
+	"cost",
+	"availability",
+];
 
 // ─── Classifier ───
 
@@ -101,6 +129,7 @@ export const classifyAndTagMessage = async (
 		const admin = createAdminClient();
 
 		// Update the messaging_events row(s) for this message
+		// biome-ignore lint/suspicious/noExplicitAny: Supabase dynamic query builder
 		const { error } = await (admin as any)
 			.from("messaging_events")
 			.update({ category })

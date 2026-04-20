@@ -1,76 +1,9 @@
-import { randomUUID } from "node:crypto";
-import type {
-	AccountAlert,
-	AccountAlertSeverity,
-	AccountAlertStatus,
-	AuditLogEntry,
-	BillingSettings,
-	Campaign,
-	ChannelSettingsSummary,
-	Contact,
-	Conversation,
-	CredentialSource,
-	CredentialStatus,
-	CredentialValidationStatus,
-	CustomerDataSettings,
-	DeveloperEndpoint,
-	IntegrationInstall,
-	Journey,
-	Message,
-	OnboardingStatus,
-	OperationsSnapshot,
-	Operator,
-	OperatorAccessState,
-	OutboxJob,
-	RuntimeStatus,
-	SettingsOverview,
-	Tag,
-	Template,
-	WebhookDelivery,
-	WorkspaceAccessSettings,
-	WorkspaceContext,
-	WorkspaceInviteStatus,
-	WorkspaceInviteSummary,
-	WorkspaceMemberRole,
-	WorkspaceSecretKind,
-} from "@repo/domain";
-import {
-	buildMetaSendPayload,
-	detectConsentKeyword,
-	extractMetaWebhookSignals,
-	fetchMetaTemplates,
-	type NormalizedWebhookAccountAlert,
-	parseMetaSendResponse,
-	providerConstraints,
-	resolveProviderApiVersion,
-	validateSendEligibility,
-	validateTemplateSend,
-	webhookEnvelopeSchema,
-} from "@repo/whatsapp";
+import type { Contact, Tag } from "@repo/domain";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import {
-	keys,
-	resolveSupabasePublicKey,
-	resolveSupabaseServerKey,
-} from "../../keys";
-import type {
-	Database,
-	Json,
-	RecordWebhookEventInput,
-	Row,
-	TablesInsert,
-	TablesUpdate,
-} from "../../types";
-import {
-	listWorkspaceSecretBindings,
-	readWorkspaceSecret,
-	storeWorkspaceSecret,
-	updateWorkspaceSecretValidation,
-} from "../vault-store";
-
+import type { Database, Row, TablesUpdate } from "../../types";
+import { insertAuditLog } from "./messages";
 import { expectData, mapContactRow, mapTagRow } from "./shared";
 import { resolveWorkspaceContext } from "./workspaces";
-import { insertAuditLog } from "./messages";
 
 // ─── CONTACTS domain ───
 
@@ -134,7 +67,6 @@ export const fetchContactTags = async (
 	return tagsByContact;
 };
 
-
 export const fetchContactsByIds = async (
 	admin: SupabaseClient<Database>,
 	contactIds: readonly string[],
@@ -164,7 +96,6 @@ export const fetchContactsByIds = async (
 		]),
 	);
 };
-
 
 export const listContactsFromSupabase = async (
 	admin: SupabaseClient<Database>,
@@ -200,7 +131,6 @@ export const listContactsFromSupabase = async (
 	);
 };
 
-
 export const normalizePhoneNumber = (phoneNumber: string) => {
 	const trimmed = phoneNumber.trim();
 	if (trimmed.startsWith("+")) {
@@ -209,7 +139,6 @@ export const normalizePhoneNumber = (phoneNumber: string) => {
 
 	return `+${trimmed.replace(/\D+/g, "")}`;
 };
-
 
 export const upsertInboundContact = async (
 	admin: SupabaseClient<Database>,
@@ -284,7 +213,6 @@ export const upsertInboundContact = async (
 	);
 };
 
-
 export const syncContactInSupabase = async (
 	admin: SupabaseClient<Database>,
 	input: {
@@ -300,7 +228,7 @@ export const syncContactInSupabase = async (
 	readonly mode: "created" | "updated";
 	readonly contact: Contact;
 }> => {
-	const { workspaceId: resolvedWorkspaceId } = await resolveWorkspaceContext(
+	const { workspaceId: _resolvedWorkspaceId } = await resolveWorkspaceContext(
 		admin,
 		{
 			workspaceId,
@@ -406,7 +334,6 @@ export const syncContactInSupabase = async (
 	return { mode: "created", contact };
 };
 
-
 export type ContactDataExport = {
 	exportedAt: string;
 	contact: {
@@ -429,7 +356,6 @@ export type ContactDataExport = {
 		delivery_status: string | null;
 	}>;
 };
-
 
 export const exportContactDataFromSupabase = async (
 	admin: SupabaseClient<Database>,
@@ -485,7 +411,6 @@ export const exportContactDataFromSupabase = async (
 		})),
 	};
 };
-
 
 export const eraseContactDataFromSupabase = async (
 	admin: SupabaseClient<Database>,
@@ -546,20 +471,17 @@ export const eraseContactDataFromSupabase = async (
 	});
 };
 
-
 export type ContactInput = {
 	readonly displayName: string;
 	readonly phoneE164: string;
 	readonly tags?: readonly string[];
 };
 
-
 export type ContactPatch = {
 	readonly displayName?: string;
 	readonly phoneE164?: string;
 	readonly tags?: readonly string[];
 };
-
 
 export const createContactInSupabase = async (
 	admin: SupabaseClient<Database>,
@@ -570,6 +492,7 @@ export const createContactInSupabase = async (
 	if (input.tags && input.tags.length > 0) {
 		metadata.tags = input.tags;
 	}
+	// biome-ignore lint/suspicious/noExplicitAny: Supabase dynamic query builder
 	const { data, error } = await (admin as any)
 		.from("contacts")
 		.insert({
@@ -589,7 +512,6 @@ export const createContactInSupabase = async (
 	}
 	return mapContactRow(data, []);
 };
-
 
 export const updateContactInSupabase = async (
 	admin: SupabaseClient<Database>,
@@ -626,6 +548,7 @@ export const updateContactInSupabase = async (
 	if (patch.displayName !== undefined) updatePayload.name = patch.displayName;
 	if (patch.phoneE164 !== undefined) updatePayload.phone_e164 = patch.phoneE164;
 
+	// biome-ignore lint/suspicious/noExplicitAny: Supabase dynamic query builder
 	const { data, error } = await (admin as any)
 		.from("contacts")
 		.update(updatePayload)
@@ -642,7 +565,6 @@ export const updateContactInSupabase = async (
 	return mapContactRow(data, []);
 };
 
-
 export const deleteContactInSupabase = async (
 	admin: SupabaseClient<Database>,
 	workspaceId: string,
@@ -657,7 +579,6 @@ export const deleteContactInSupabase = async (
 		throw new Error(`delete contact: ${error.message}`);
 	}
 };
-
 
 export const tagContactsInSupabase = async (
 	admin: SupabaseClient<Database>,
@@ -677,9 +598,13 @@ export const tagContactsInSupabase = async (
 		.eq("workspace_id", workspaceId)
 		.in("id", [...contactIds]);
 	const validContactIds = new Set(
-		(expectData(contactsResult.data, contactsResult.error, "tagContacts: verify contacts") ?? []).map(
-			(c) => c.id,
-		),
+		(
+			expectData(
+				contactsResult.data,
+				contactsResult.error,
+				"tagContacts: verify contacts",
+			) ?? []
+		).map((c) => c.id),
 	);
 
 	// Verify all tags belong to the workspace
@@ -689,9 +614,13 @@ export const tagContactsInSupabase = async (
 		.eq("workspace_id", workspaceId)
 		.in("id", [...tagIds]);
 	const validTagIds = new Set(
-		(expectData(tagsResult.data, tagsResult.error, "tagContacts: verify tags") ?? []).map(
-			(t) => t.id,
-		),
+		(
+			expectData(
+				tagsResult.data,
+				tagsResult.error,
+				"tagContacts: verify tags",
+			) ?? []
+		).map((t) => t.id),
 	);
 
 	const filteredContactIds = contactIds.filter((id) => validContactIds.has(id));
@@ -730,4 +659,3 @@ export const tagContactsInSupabase = async (
 
 	return { contactsAffected: filteredContactIds.length };
 };
-

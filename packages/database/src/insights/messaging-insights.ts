@@ -7,7 +7,6 @@
  */
 
 import { createAdminClient } from "../impl";
-import type { Database } from "../../types";
 
 // ─── Period type ───
 
@@ -75,10 +74,7 @@ const periodToTruncateMs = (period: InsightsPeriod): number => {
 
 const toDateString = (iso: string): string => iso.slice(0, 10);
 
-const bucketByPeriod = (
-	period: InsightsPeriod,
-	timestamp: string,
-): string => {
+const bucketByPeriod = (period: InsightsPeriod, timestamp: string): string => {
 	const ms = Date.parse(timestamp);
 	const bucketMs = periodToTruncateMs(period);
 	const bucketStart = Math.floor(ms / bucketMs) * bucketMs;
@@ -126,10 +122,7 @@ export const getMessagingVolume = async (
 			return { period, data: [] };
 		}
 
-		const bucketMap = new Map<
-			string,
-			{ sent: number; received: number }
-		>();
+		const bucketMap = new Map<string, { sent: number; received: number }>();
 
 		for (const row of outboundResult.data ?? []) {
 			const key = bucketByPeriod(period, row.created_at);
@@ -273,9 +266,7 @@ export const getConversationResolutionTime = async (
 		}
 
 		const durations = rows
-			.map((r) =>
-				Date.parse(r.updated_at) - Date.parse(r.created_at),
-			)
+			.map((r) => Date.parse(r.updated_at) - Date.parse(r.created_at))
 			.filter((d) => d >= 0);
 
 		if (durations.length === 0) {
@@ -293,8 +284,15 @@ export const getConversationResolutionTime = async (
 		const mid = Math.floor(durations.length / 2);
 		const median =
 			durations.length % 2 === 0
-				? Math.round((durations[mid - 1]! + durations[mid]!) / 2)
-				: durations[mid]!;
+				? Math.round(
+						// biome-ignore lint/style/noNonNullAssertion: justified non-null assertion
+						(durations[mid - 1]! +
+							// biome-ignore lint/style/noNonNullAssertion: justified non-null assertion
+							durations[mid]!) /
+							2,
+					)
+				: // biome-ignore lint/style/noNonNullAssertion: justified non-null assertion
+					durations[mid]!;
 
 		return {
 			period,

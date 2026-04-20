@@ -20,7 +20,9 @@ export interface ConversationNoteWithAuthor extends ConversationNoteRow {
 	author_avatar: string | null;
 }
 
-const mapNoteRow = (row: Record<string, unknown>): ConversationNoteWithAuthor => ({
+const mapNoteRow = (
+	row: Record<string, unknown>,
+): ConversationNoteWithAuthor => ({
 	id: row.id as string,
 	workspace_id: row.workspace_id as string,
 	conversation_id: row.conversation_id as string,
@@ -43,6 +45,7 @@ export const getConversationNotes = async (
 	conversationId: string,
 ): Promise<ConversationNoteWithAuthor[]> => {
 	// conversation_notes is not in generated types yet, so we cast
+	// biome-ignore lint/suspicious/noExplicitAny: Supabase dynamic query builder
 	const result = await (admin as any)
 		.from("conversation_notes")
 		.select(`
@@ -88,6 +91,7 @@ export const createConversationNote = async (
 	authorId: string,
 	body: string,
 ): Promise<ConversationNoteWithAuthor> => {
+	// biome-ignore lint/suspicious/noExplicitAny: Supabase dynamic query builder
 	const insertResult = await (admin as any)
 		.from("conversation_notes")
 		.insert({
@@ -96,7 +100,9 @@ export const createConversationNote = async (
 			author_id: authorId,
 			body,
 		})
-		.select("id, workspace_id, conversation_id, author_id, body, deleted_at, created_at, updated_at")
+		.select(
+			"id, workspace_id, conversation_id, author_id, body, deleted_at, created_at, updated_at",
+		)
 		.single();
 
 	const row = expectData(
@@ -121,6 +127,7 @@ export const updateConversationNote = async (
 	noteId: string,
 	body: string,
 ): Promise<ConversationNoteWithAuthor> => {
+	// biome-ignore lint/suspicious/noExplicitAny: Supabase dynamic query builder
 	const updateResult = await (admin as any)
 		.from("conversation_notes")
 		.update({
@@ -130,7 +137,9 @@ export const updateConversationNote = async (
 		.eq("id", noteId)
 		.eq("workspace_id", workspaceId)
 		.is("deleted_at", null)
-		.select("id, workspace_id, conversation_id, author_id, body, deleted_at, created_at, updated_at")
+		.select(
+			"id, workspace_id, conversation_id, author_id, body, deleted_at, created_at, updated_at",
+		)
 		.single();
 
 	const row = expectData(
@@ -154,6 +163,7 @@ export const deleteConversationNote = async (
 	workspaceId: string,
 	noteId: string,
 ): Promise<void> => {
+	// biome-ignore lint/suspicious/noExplicitAny: Supabase dynamic query builder
 	const result = await (admin as any)
 		.from("conversation_notes")
 		.update({

@@ -1,9 +1,8 @@
 "use client";
 
 import { createBrowserSupabaseClient } from "@repo/auth/client";
-import { subscribeToWorkspace } from "@repo/database";
-import { MESSAGE_STATUS_UPDATED } from "@repo/database";
 import type { BroadcastEventType } from "@repo/database";
+import { MESSAGE_STATUS_UPDATED, subscribeToWorkspace } from "@repo/database";
 import {
 	Alert,
 	AlertDescription,
@@ -20,14 +19,7 @@ import {
 } from "@repo/design-system/components/ui/card";
 import { Input } from "@repo/design-system/components/ui/input";
 import { Progress } from "@repo/design-system/components/ui/progress";
-import {
-	CheckCircle2,
-	Circle,
-	Copy,
-	Loader2,
-	PartyPopper,
-	Send,
-} from "lucide-react";
+import { CheckCircle2, Copy, Loader2, PartyPopper, Send } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
@@ -935,16 +927,15 @@ export const WelcomeWizard = ({
 							)}
 							{deliveryStatus === "read" && (
 								<>
-									<CheckCircle2 className="size-4 text-emerald-500 dark:text-emerald-400" /> Read!
+									<CheckCircle2 className="size-4 text-emerald-500 dark:text-emerald-400" />{" "}
+									Read!
 								</>
 							)}
 							{deliveryStatus === "failed" && (
 								<span className="text-destructive">Failed to send.</span>
 							)}
 							{deliveryStatus === "idle" && (
-								<span className="text-muted-foreground">
-									Waiting to send…
-								</span>
+								<span className="text-muted-foreground">Waiting to send…</span>
 							)}
 						</div>
 						{providerMessageId && (
@@ -958,7 +949,9 @@ export const WelcomeWizard = ({
 						{confetti && (
 							<Alert className="border-emerald-200 bg-emerald-50/50 dark:border-emerald-800 dark:bg-emerald-950/20">
 								<PartyPopper className="size-4 text-emerald-600 dark:text-emerald-400" />
-								<AlertTitle className="text-emerald-900 dark:text-emerald-100">You're live!</AlertTitle>
+								<AlertTitle className="text-emerald-900 dark:text-emerald-100">
+									You're live!
+								</AlertTitle>
 								<AlertDescription className="text-emerald-700 dark:text-emerald-300">
 									Your first message has been delivered. Jump into the inbox to
 									keep going.

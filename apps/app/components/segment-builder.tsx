@@ -18,7 +18,11 @@ import {
 	SelectValue,
 } from "@repo/design-system/components/ui/select";
 import { Skeleton } from "@repo/design-system/components/ui/skeleton";
-import type { SegmentDefinition, SegmentFilter, SegmentPreview } from "@repo/domain";
+import type {
+	SegmentDefinition,
+	SegmentFilter,
+	SegmentPreview,
+} from "@repo/domain";
 import { PlusIcon, Trash2Icon, UsersIcon } from "lucide-react";
 import { useCallback, useEffect, useId, useState } from "react";
 
@@ -172,7 +176,8 @@ export const SegmentBuilder = ({
 				if (patch.field && patch.field !== f.field) {
 					const config = FIELD_CONFIG[patch.field];
 					if (config && config.operators.length > 0) {
-						updated.operator = config.operators[0].value as SegmentFilter["operator"];
+						updated.operator = config.operators[0]
+							.value as SegmentFilter["operator"];
 					}
 					updated.value = "";
 				}
@@ -186,7 +191,7 @@ export const SegmentBuilder = ({
 		[segment, onSegmentChange],
 	);
 
-	const toggleLogic = useCallback(() => {
+	const _toggleLogic = useCallback(() => {
 		onSegmentChange({
 			...segment,
 			logic: segment.logic === "and" ? "or" : "and",
@@ -214,16 +219,12 @@ export const SegmentBuilder = ({
 					)}
 
 					{segment.filters.map((filter, index) => (
-						<div
-							key={index}
-							className="flex items-end gap-2"
-						>
+						// biome-ignore lint/suspicious/noArrayIndexKey: index key is acceptable here
+						<div key={index} className="flex items-end gap-2">
 							{/* Field select */}
 							<div className="flex flex-col gap-1.5 flex-1 min-w-0">
 								{index === 0 && (
-									<Label className="text-xs text-muted-foreground">
-										Field
-									</Label>
+									<Label className="text-xs text-muted-foreground">Field</Label>
 								)}
 								<Select
 									value={filter.field}
@@ -279,9 +280,7 @@ export const SegmentBuilder = ({
 							{/* Value input */}
 							<div className="flex flex-col gap-1.5 flex-1 min-w-0">
 								{index === 0 && (
-									<Label className="text-xs text-muted-foreground">
-										Value
-									</Label>
+									<Label className="text-xs text-muted-foreground">Value</Label>
 								)}
 								<Input
 									value={
@@ -382,9 +381,7 @@ export const SegmentBuilder = ({
 												<span className="text-muted-foreground">
 													{" "}
 													— e.g.{" "}
-													{preview.sampleContacts
-														.map((c) => c.name)
-														.join(", ")}
+													{preview.sampleContacts.map((c) => c.name).join(", ")}
 												</span>
 											)}
 										</>

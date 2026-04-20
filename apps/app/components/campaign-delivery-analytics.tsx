@@ -18,10 +18,10 @@ import {
 } from "@repo/design-system/components/ui/table";
 import type { Campaign } from "@repo/domain";
 import {
-	CheckCircleIcon,
 	AlertTriangleIcon,
-	XCircleIcon,
+	CheckCircleIcon,
 	EyeIcon,
+	XCircleIcon,
 } from "lucide-react";
 
 // ─── BORD-88: Campaign Delivery Analytics Component ───
@@ -40,8 +40,7 @@ interface DeliveryAnalyticsData {
 	}[];
 }
 
-const formatPercent = (value: number) =>
-	`${Math.round(value * 100)}%`;
+const formatPercent = (value: number) => `${Math.round(value * 100)}%`;
 
 const SummaryCard = ({
 	icon: Icon,
@@ -109,14 +108,20 @@ export const CampaignDeliveryAnalytics = ({
 					icon={CheckCircleIcon}
 					label="Sent"
 					value={totalSent}
-					subtitle={totalSent > 0 ? `${formatPercent(deliveryRate)} delivery rate` : undefined}
+					subtitle={
+						totalSent > 0
+							? `${formatPercent(deliveryRate)} delivery rate`
+							: undefined
+					}
 					tone="success"
 				/>
 				<SummaryCard
 					icon={CheckCircleIcon}
 					label="Delivered"
 					value={totalDelivered}
-					subtitle={totalDelivered > 0 ? formatPercent(deliveryRate) : undefined}
+					subtitle={
+						totalDelivered > 0 ? formatPercent(deliveryRate) : undefined
+					}
 					tone="success"
 				/>
 				<SummaryCard
@@ -196,9 +201,7 @@ export const CampaignDeliveryAnalytics = ({
 										<TableCell className="font-mono text-xs">
 											{entry.errorMessage}
 										</TableCell>
-										<TableCell className="text-right">
-											{entry.count}
-										</TableCell>
+										<TableCell className="text-right">{entry.count}</TableCell>
 										<TableCell className="text-right text-muted-foreground">
 											{totalFailed > 0
 												? formatPercent(entry.count / totalFailed)

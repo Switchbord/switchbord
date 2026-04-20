@@ -31,9 +31,9 @@ import {
 import type { Route } from "next";
 import Link from "next/link";
 import { useCallback, useEffect, useState, useTransition } from "react";
+import { ClickToChatGenerator } from "./click-to-chat-generator";
 import { ConfigField } from "./config-field";
 import { ConfigToggle } from "./config-toggle";
-import { ClickToChatGenerator } from "./click-to-chat-generator";
 import { QrCodeCard } from "./qr-code-card";
 import { useSettingsOverview } from "./settings-context";
 
@@ -159,8 +159,10 @@ const qualityStars = (rating: string | undefined): string => {
 const qualityColor = (rating: string | undefined): string => {
 	if (!rating) return "text-muted-foreground";
 	const normalized = rating.toLowerCase();
-	if (normalized.includes("green")) return "text-emerald-600 dark:text-emerald-400";
-	if (normalized.includes("yellow")) return "text-amber-600 dark:text-amber-400";
+	if (normalized.includes("green"))
+		return "text-emerald-600 dark:text-emerald-400";
+	if (normalized.includes("yellow"))
+		return "text-amber-600 dark:text-amber-400";
 	if (normalized.includes("red")) return "text-red-600 dark:text-red-400";
 	return "text-muted-foreground";
 };
@@ -231,13 +233,19 @@ const ValidationDetailPanel = ({
 						<>
 							{details?.verified_name && (
 								<div className="flex gap-2 min-w-0">
-									<span className="text-muted-foreground shrink-0">Verified name:</span>
-									<span className="font-medium break-words">{details.verified_name}</span>
+									<span className="text-muted-foreground shrink-0">
+										Verified name:
+									</span>
+									<span className="font-medium break-words">
+										{details.verified_name}
+									</span>
 								</div>
 							)}
 							{details?.display_phone_number && (
 								<div className="flex gap-2 min-w-0">
-									<span className="text-muted-foreground shrink-0">Phone number:</span>
+									<span className="text-muted-foreground shrink-0">
+										Phone number:
+									</span>
 									<span className="font-medium break-words">
 										{details.display_phone_number}
 									</span>
@@ -248,7 +256,9 @@ const ValidationDetailPanel = ({
 						<>
 							{errorCode && (
 								<div className="flex gap-2 min-w-0">
-									<span className="text-muted-foreground shrink-0">Error code:</span>
+									<span className="text-muted-foreground shrink-0">
+										Error code:
+									</span>
 									<code className="font-mono text-destructive break-all">
 										{errorCode}
 									</code>
@@ -256,7 +266,9 @@ const ValidationDetailPanel = ({
 							)}
 							{errorMessage && (
 								<div className="flex gap-2 min-w-0">
-									<span className="text-muted-foreground shrink-0">Message:</span>
+									<span className="text-muted-foreground shrink-0">
+										Message:
+									</span>
 									<span className="break-words">{errorMessage}</span>
 								</div>
 							)}
@@ -265,7 +277,9 @@ const ValidationDetailPanel = ({
 									<span className="text-muted-foreground shrink-0">
 										WhatsApp phone ID:
 									</span>
-									<code className="font-mono break-all">{details.phone_number_id}</code>
+									<code className="font-mono break-all">
+										{details.phone_number_id}
+									</code>
 								</div>
 							)}
 							{errorCode?.startsWith("meta_graph_") && (
@@ -288,19 +302,25 @@ const ValidationDetailPanel = ({
 					)}
 					{details?.response_code != null && (
 						<div className="flex gap-2 min-w-0">
-							<span className="text-muted-foreground shrink-0">HTTP status:</span>
+							<span className="text-muted-foreground shrink-0">
+								HTTP status:
+							</span>
 							<span>{details.response_code}</span>
 						</div>
 					)}
 					{details?.error_type && (
 						<div className="flex gap-2 min-w-0">
-							<span className="text-muted-foreground shrink-0">Error type:</span>
+							<span className="text-muted-foreground shrink-0">
+								Error type:
+							</span>
 							<span>{details.error_type}</span>
 						</div>
 					)}
 					{lastValidatedAt && (
 						<div className="flex gap-2 min-w-0">
-							<span className="text-muted-foreground shrink-0">Last checked:</span>
+							<span className="text-muted-foreground shrink-0">
+								Last checked:
+							</span>
 							<span>{lastValidatedAt}</span>
 						</div>
 					)}
@@ -562,10 +582,10 @@ export const SettingsChannelSection = () => {
 							business number when scanned.
 						</p>
 					</div>
-				<QrCodeCard
-					phoneNumber={channel.phoneNumberE164.replace(/[^0-9]/g, "")}
-				/>
-			</section>
+					<QrCodeCard
+						phoneNumber={channel.phoneNumberE164.replace(/[^0-9]/g, "")}
+					/>
+				</section>
 			)}
 
 			{/* ── Click-to-Chat link generator section ────────────────────────── */}
@@ -796,9 +816,9 @@ export const SettingsChannelSection = () => {
 						{validationState.message && (
 							<p
 								className={`mt-1.5 text-xs ${
-validationState.kind === "error"
-									? "text-destructive"
-									: "text-emerald-600 dark:text-emerald-400"
+									validationState.kind === "error"
+										? "text-destructive"
+										: "text-emerald-600 dark:text-emerald-400"
 								}`}
 							>
 								{validationState.message}
@@ -1098,11 +1118,11 @@ const AutoReplySection = ({
 				{saveState.message ? (
 					<span
 						className={`text-xs ${
-saveState.kind === "error"
-							? "text-destructive"
-							: saveState.kind === "saved"
-								? "text-emerald-600 dark:text-emerald-400"
-								: "text-muted-foreground"
+							saveState.kind === "error"
+								? "text-destructive"
+								: saveState.kind === "saved"
+									? "text-emerald-600 dark:text-emerald-400"
+									: "text-muted-foreground"
 						}`}
 					>
 						{saveState.message}

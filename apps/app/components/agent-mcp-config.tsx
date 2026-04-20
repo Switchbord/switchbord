@@ -5,9 +5,9 @@ import { Button } from "@repo/design-system/components/ui/button";
 import { Input } from "@repo/design-system/components/ui/input";
 import { Label } from "@repo/design-system/components/ui/label";
 import { Switch } from "@repo/design-system/components/ui/switch";
-import { Trash2Icon, PlusIcon, UnplugIcon, WifiIcon } from "lucide-react";
+import type { McpConnectionStatus, McpServerConfig } from "@repo/domain";
+import { PlusIcon, Trash2Icon, UnplugIcon, WifiIcon } from "lucide-react";
 import { useCallback, useState } from "react";
-import type { McpServerConfig, McpConnectionStatus } from "@repo/domain";
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -30,7 +30,13 @@ interface HeaderRowProps {
 	onRemove: () => void;
 }
 
-const HeaderRow = ({ k, v, onKeyChange, onValueChange, onRemove }: HeaderRowProps) => (
+const HeaderRow = ({
+	k,
+	v,
+	onKeyChange,
+	onValueChange,
+	onRemove,
+}: HeaderRowProps) => (
 	<div className="flex items-center gap-2">
 		<Input
 			placeholder="Header name"
@@ -73,7 +79,9 @@ export const AgentMcpConfig = ({
 	const [isAdding, setIsAdding] = useState(false);
 	const [newName, setNewName] = useState("");
 	const [newUrl, setNewUrl] = useState("");
-	const [newHeaders, setNewHeaders] = useState<{ key: string; value: string }[]>([]);
+	const [newHeaders, setNewHeaders] = useState<
+		{ key: string; value: string }[]
+	>([]);
 	const [connectionStatuses, setConnectionStatuses] = useState<
 		Record<string, McpConnectionStatus>
 	>({});
@@ -123,9 +131,7 @@ export const AgentMcpConfig = ({
 
 	const toggleServer = useCallback(
 		(id: string, enabled: boolean) => {
-			onChange(
-				mcpServers.map((s) => (s.id === id ? { ...s, enabled } : s)),
-			);
+			onChange(mcpServers.map((s) => (s.id === id ? { ...s, enabled } : s)));
 		},
 		[mcpServers, onChange],
 	);
@@ -192,7 +198,10 @@ export const AgentMcpConfig = ({
 		}
 		if (status.status === "testing") {
 			return (
-				<Badge variant="secondary" className="text-[9px] px-1.5 py-0 animate-pulse">
+				<Badge
+					variant="secondary"
+					className="text-[9px] px-1.5 py-0 animate-pulse"
+				>
 					Testing…
 				</Badge>
 			);
@@ -213,7 +222,9 @@ export const AgentMcpConfig = ({
 				variant="outline"
 				className="text-[9px] px-1.5 py-0 text-destructive border-destructive/40"
 			>
-				{status.error.length > 30 ? `${status.error.slice(0, 30)}…` : status.error}
+				{status.error.length > 30
+					? `${status.error.slice(0, 30)}…`
+					: status.error}
 			</Badge>
 		);
 	};
@@ -300,9 +311,7 @@ export const AgentMcpConfig = ({
 						<Label className="text-xs text-muted-foreground">Enabled</Label>
 						<Switch
 							checked={server.enabled}
-							onCheckedChange={(checked) =>
-								toggleServer(server.id, checked)
-							}
+							onCheckedChange={(checked) => toggleServer(server.id, checked)}
 						/>
 					</div>
 				</div>
@@ -350,6 +359,7 @@ export const AgentMcpConfig = ({
 						</div>
 						{newHeaders.map((h, i) => (
 							<HeaderRow
+								// biome-ignore lint/suspicious/noArrayIndexKey: index key is acceptable here
 								key={i}
 								k={h.key}
 								v={h.value}

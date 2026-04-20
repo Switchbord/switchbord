@@ -1,10 +1,10 @@
 import { auth } from "@repo/auth/server";
 import {
-	listSavedReplies,
 	createWorkspaceSavedReply,
-	updateWorkspaceSavedReply,
 	deleteWorkspaceSavedReply,
+	listSavedReplies,
 	searchWorkspaceSavedReplies,
+	updateWorkspaceSavedReply,
 } from "@repo/database";
 import { NextResponse } from "next/server";
 import { resolveOperatorWorkspaceAccessForRequest } from "@/lib/operator-access";
@@ -51,7 +51,10 @@ export const GET = async (request: Request) => {
 			return NextResponse.json({ error: "forbidden" }, { status: 403 });
 		}
 		console.error("[saved-replies-list] Error:", error);
-		return NextResponse.json({ error: "saved_replies_list_failed" }, { status: 500 });
+		return NextResponse.json(
+			{ error: "saved_replies_list_failed" },
+			{ status: 500 },
+		);
 	}
 };
 
@@ -68,11 +71,19 @@ export const POST = async (request: Request) => {
 			shortcut?: string;
 		};
 
-		if (!payload.name || typeof payload.name !== "string" || payload.name.trim().length === 0) {
+		if (
+			!payload.name ||
+			typeof payload.name !== "string" ||
+			payload.name.trim().length === 0
+		) {
 			return NextResponse.json({ error: "name_required" }, { status: 400 });
 		}
 
-		if (!payload.body || typeof payload.body !== "string" || payload.body.trim().length === 0) {
+		if (
+			!payload.body ||
+			typeof payload.body !== "string" ||
+			payload.body.trim().length === 0
+		) {
 			return NextResponse.json({ error: "body_required" }, { status: 400 });
 		}
 
@@ -81,7 +92,9 @@ export const POST = async (request: Request) => {
 		}
 
 		const shortcut =
-			payload.shortcut && typeof payload.shortcut === "string" && payload.shortcut.trim().length > 0
+			payload.shortcut &&
+			typeof payload.shortcut === "string" &&
+			payload.shortcut.trim().length > 0
 				? payload.shortcut.trim()
 				: undefined;
 
@@ -108,7 +121,10 @@ export const POST = async (request: Request) => {
 			return NextResponse.json({ error: "shortcut_exists" }, { status: 409 });
 		}
 		console.error("[saved-replies-create] Error:", error);
-		return NextResponse.json({ error: "saved_reply_create_failed" }, { status: 500 });
+		return NextResponse.json(
+			{ error: "saved_reply_create_failed" },
+			{ status: 500 },
+		);
 	}
 };
 
@@ -126,21 +142,32 @@ export const PATCH = async (request: Request) => {
 			shortcut?: string | null;
 		};
 
-		if (!payload.id || typeof payload.id !== "string" || payload.id.trim().length === 0) {
+		if (
+			!payload.id ||
+			typeof payload.id !== "string" ||
+			payload.id.trim().length === 0
+		) {
 			return NextResponse.json({ error: "id_required" }, { status: 400 });
 		}
 
-		const updates: { name?: string; body?: string; shortcut?: string | null } = {};
+		const updates: { name?: string; body?: string; shortcut?: string | null } =
+			{};
 
 		if (payload.name !== undefined) {
-			if (typeof payload.name !== "string" || payload.name.trim().length === 0) {
+			if (
+				typeof payload.name !== "string" ||
+				payload.name.trim().length === 0
+			) {
 				return NextResponse.json({ error: "name_required" }, { status: 400 });
 			}
 			updates.name = payload.name.trim();
 		}
 
 		if (payload.body !== undefined) {
-			if (typeof payload.body !== "string" || payload.body.trim().length === 0) {
+			if (
+				typeof payload.body !== "string" ||
+				payload.body.trim().length === 0
+			) {
 				return NextResponse.json({ error: "body_required" }, { status: 400 });
 			}
 			updates.body = payload.body.trim();
@@ -148,12 +175,17 @@ export const PATCH = async (request: Request) => {
 
 		if (payload.shortcut !== undefined) {
 			updates.shortcut =
-				typeof payload.shortcut === "string" && payload.shortcut.trim().length > 0
+				typeof payload.shortcut === "string" &&
+				payload.shortcut.trim().length > 0
 					? payload.shortcut.trim()
 					: null;
 		}
 
-		const reply = await updateWorkspaceSavedReply(workspaceId, payload.id.trim(), updates);
+		const reply = await updateWorkspaceSavedReply(
+			workspaceId,
+			payload.id.trim(),
+			updates,
+		);
 
 		return NextResponse.json({ reply });
 	} catch (error) {
@@ -170,7 +202,10 @@ export const PATCH = async (request: Request) => {
 			return NextResponse.json({ error: "shortcut_exists" }, { status: 409 });
 		}
 		console.error("[saved-replies-update] Error:", error);
-		return NextResponse.json({ error: "saved_reply_update_failed" }, { status: 500 });
+		return NextResponse.json(
+			{ error: "saved_reply_update_failed" },
+			{ status: 500 },
+		);
 	}
 };
 
@@ -183,7 +218,11 @@ export const DELETE = async (request: Request) => {
 		const { workspaceId } = await resolveInboxAccess();
 		const payload = (await request.json()) as { id?: string };
 
-		if (!payload.id || typeof payload.id !== "string" || payload.id.trim().length === 0) {
+		if (
+			!payload.id ||
+			typeof payload.id !== "string" ||
+			payload.id.trim().length === 0
+		) {
 			return NextResponse.json({ error: "id_required" }, { status: 400 });
 		}
 
@@ -198,6 +237,9 @@ export const DELETE = async (request: Request) => {
 			return NextResponse.json({ error: "forbidden" }, { status: 403 });
 		}
 		console.error("[saved-replies-delete] Error:", error);
-		return NextResponse.json({ error: "saved_reply_delete_failed" }, { status: 500 });
+		return NextResponse.json(
+			{ error: "saved_reply_delete_failed" },
+			{ status: 500 },
+		);
 	}
 };

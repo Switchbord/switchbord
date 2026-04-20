@@ -1,8 +1,8 @@
 import { auth } from "@repo/auth/server";
 import {
-	listWorkspaceLabels,
 	createWorkspaceLabel,
 	deleteWorkspaceLabel,
+	listWorkspaceLabels,
 } from "@repo/database";
 import { NextResponse } from "next/server";
 import { resolveOperatorWorkspaceAccessForRequest } from "@/lib/operator-access";
@@ -68,10 +68,7 @@ export const POST = async (request: Request) => {
 		}
 
 		if (payload.name.trim().length > 64) {
-			return NextResponse.json(
-				{ error: "name_too_long" },
-				{ status: 400 },
-			);
+			return NextResponse.json({ error: "name_too_long" }, { status: 400 });
 		}
 
 		const color =
@@ -96,19 +93,12 @@ export const POST = async (request: Request) => {
 		// Handle unique constraint violation
 		if (
 			error instanceof Error &&
-			(error.message.includes("unique") ||
-				error.message.includes("duplicate"))
+			(error.message.includes("unique") || error.message.includes("duplicate"))
 		) {
-			return NextResponse.json(
-				{ error: "label_name_exists" },
-				{ status: 409 },
-			);
+			return NextResponse.json({ error: "label_name_exists" }, { status: 409 });
 		}
 		console.error("[labels-create] Error:", error);
-		return NextResponse.json(
-			{ error: "label_create_failed" },
-			{ status: 500 },
-		);
+		return NextResponse.json({ error: "label_create_failed" }, { status: 500 });
 	}
 };
 
@@ -126,10 +116,7 @@ export const DELETE = async (request: Request) => {
 			typeof payload.labelId !== "string" ||
 			payload.labelId.trim().length === 0
 		) {
-			return NextResponse.json(
-				{ error: "label_id_required" },
-				{ status: 400 },
-			);
+			return NextResponse.json({ error: "label_id_required" }, { status: 400 });
 		}
 
 		await deleteWorkspaceLabel(workspaceId, payload.labelId.trim());
@@ -143,9 +130,6 @@ export const DELETE = async (request: Request) => {
 			return NextResponse.json({ error: "forbidden" }, { status: 403 });
 		}
 		console.error("[labels-delete] Error:", error);
-		return NextResponse.json(
-			{ error: "label_delete_failed" },
-			{ status: 500 },
-		);
+		return NextResponse.json({ error: "label_delete_failed" }, { status: 500 });
 	}
 };

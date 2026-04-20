@@ -1,5 +1,6 @@
 "use client";
 
+import { EmptyState } from "@repo/design-system/components/empty-state";
 import { Button } from "@repo/design-system/components/ui/button";
 import {
 	Card,
@@ -8,7 +9,6 @@ import {
 	CardHeader,
 	CardTitle,
 } from "@repo/design-system/components/ui/card";
-import { EmptyState } from "@repo/design-system/components/empty-state";
 import {
 	Table,
 	TableBody,
@@ -17,7 +17,13 @@ import {
 	TableHeader,
 	TableRow,
 } from "@repo/design-system/components/ui/table";
-import { ArrowDownIcon, ArrowUpIcon, DownloadIcon, BarChart3Icon, FolderKanbanIcon } from "lucide-react";
+import {
+	ArrowDownIcon,
+	ArrowUpIcon,
+	BarChart3Icon,
+	DownloadIcon,
+	FolderKanbanIcon,
+} from "lucide-react";
 import { useCallback, useMemo, useState } from "react";
 
 // ─── BORD-133: Campaign Comparison Dashboard ───
@@ -181,9 +187,7 @@ export const CampaignComparison = ({
 	}, [initialRows]);
 
 	const sortedRows = useMemo(() => {
-		const filtered = initialRows.filter((r) =>
-			selectedIds.has(r.campaignId),
-		);
+		const filtered = initialRows.filter((r) => selectedIds.has(r.campaignId));
 		const sorted = [...filtered].sort((a, b) => {
 			const aVal = a[sortKey];
 			const bVal = b[sortKey];

@@ -7,8 +7,8 @@
  */
 
 import { randomUUID } from "node:crypto";
-import { createAdminClient } from "../impl";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { createAdminClient } from "../impl";
 
 // ─── Types ───
 
@@ -33,8 +33,10 @@ export interface ABTestRecord {
 }
 
 // The new tables are not yet in the generated Database type.
+// biome-ignore lint/suspicious/noExplicitAny: tables not yet in generated Database type
 type UntypedClient = SupabaseClient<any>;
 
+// biome-ignore lint/suspicious/noExplicitAny: tables not yet in generated Database type
 const asUntyped = (admin: SupabaseClient<any>): UntypedClient => admin;
 
 // ─── Functions ───
@@ -46,6 +48,7 @@ const asUntyped = (admin: SupabaseClient<any>): UntypedClient => admin;
 export const createABTest = async (
 	workspaceId: string,
 	config: ABTestConfig,
+	// biome-ignore lint/suspicious/noExplicitAny: tables not yet in generated Database type
 	adminOverride?: SupabaseClient<any>,
 ): Promise<ABTestRecord> => {
 	const admin = adminOverride ?? createAdminClient();
@@ -93,6 +96,7 @@ export const createABTest = async (
 export const getABTestForAgent = async (
 	workspaceId: string,
 	agentId: string,
+	// biome-ignore lint/suspicious/noExplicitAny: tables not yet in generated Database type
 	adminOverride?: SupabaseClient<any>,
 ): Promise<ABTestRecord | null> => {
 	try {
@@ -160,6 +164,7 @@ export const resolveModelForTest = (
  */
 export const listABTests = async (
 	workspaceId: string,
+	// biome-ignore lint/suspicious/noExplicitAny: tables not yet in generated Database type
 	adminOverride?: SupabaseClient<any>,
 ): Promise<readonly ABTestRecord[]> => {
 	try {
@@ -194,6 +199,7 @@ export const listABTests = async (
 export const deactivateABTest = async (
 	testId: string,
 	workspaceId: string,
+	// biome-ignore lint/suspicious/noExplicitAny: tables not yet in generated Database type
 	adminOverride?: SupabaseClient<any>,
 ): Promise<void> => {
 	const admin = adminOverride ?? createAdminClient();

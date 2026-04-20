@@ -6,6 +6,7 @@ export const GET = async (request: Request) => {
 		new URL(request.url).searchParams.get("limit") ?? "25",
 		10,
 	);
+	// biome-ignore lint/style/noNonNullAssertion: justified non-null assertion
 	const workspaceId = (await resolveDefaultWorkspaceId())!;
 
 	return Response.json({

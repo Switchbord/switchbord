@@ -38,6 +38,7 @@ export const POST = async (request: Request) => {
 	}
 	return handleContactCompatibility(
 		request,
+		// biome-ignore lint/style/noNonNullAssertion: justified non-null assertion
 		(await resolveDefaultWorkspaceId())!,
 		"compat",
 	);

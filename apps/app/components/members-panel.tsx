@@ -1,6 +1,9 @@
 "use client";
 
-import { Avatar, AvatarFallback } from "@repo/design-system/components/ui/avatar";
+import {
+	Avatar,
+	AvatarFallback,
+} from "@repo/design-system/components/ui/avatar";
 import { Badge } from "@repo/design-system/components/ui/badge";
 import { Button } from "@repo/design-system/components/ui/button";
 import {
@@ -104,8 +107,7 @@ const saveMessageClassName = (status: SaveState) =>
 // Utility
 // ---------------------------------------------------------------------------
 
-const emailInitial = (email: string) =>
-	email.charAt(0).toUpperCase() || "?";
+const emailInitial = (email: string) => email.charAt(0).toUpperCase() || "?";
 
 const formatDate = (iso: string) => new Date(iso).toLocaleDateString();
 
@@ -206,20 +208,18 @@ const InviteDialog = ({
 }) => {
 	const [open, setOpen] = useState(false);
 	const [email, setEmail] = useState("");
-	const [role, setRole] = useState<Exclude<WorkspaceMemberRole, "owner">>("user");
+	const [role, setRole] =
+		useState<Exclude<WorkspaceMemberRole, "owner">>("user");
 	const [expiresInDays, setExpiresInDays] = useState("14");
 
-	const handleOpenChange = useCallback(
-		(nextOpen: boolean) => {
-			setOpen(nextOpen);
-			if (!nextOpen) {
-				setEmail("");
-				setRole("user");
-				setExpiresInDays("14");
-			}
-		},
-		[],
-	);
+	const handleOpenChange = useCallback((nextOpen: boolean) => {
+		setOpen(nextOpen);
+		if (!nextOpen) {
+			setEmail("");
+			setRole("user");
+			setExpiresInDays("14");
+		}
+	}, []);
 
 	const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
 		event.preventDefault();
@@ -290,7 +290,8 @@ const InviteDialog = ({
 								value={expiresInDays}
 							/>
 							<FieldDescription>
-								Default is fourteen days. Expired invites are ignored during sign-in.
+								Default is fourteen days. Expired invites are ignored during
+								sign-in.
 							</FieldDescription>
 						</Field>
 					</FieldGroup>
@@ -306,7 +307,9 @@ const InviteDialog = ({
 						</p>
 					</div>
 					{saveState.kind !== "idle" ? (
-						<p className={saveMessageClassName(saveState)}>{saveState.message}</p>
+						<p className={saveMessageClassName(saveState)}>
+							{saveState.message}
+						</p>
 					) : null}
 					<DialogFooter>
 						<Button disabled={saveState.kind === "saving"} type="submit">
@@ -376,7 +379,8 @@ export const MembersPanel = () => {
 		useSettingsOverview();
 	const canManageAccess = currentRole === "owner" || currentRole === "admin";
 
-	const [inviteSaveState, setInviteSaveState] = useState<SaveState>(initialState);
+	const [inviteSaveState, setInviteSaveState] =
+		useState<SaveState>(initialState);
 	const [revokeState, setRevokeState] = useState<SaveState>(initialState);
 	const [memberUpdateState, setMemberUpdateState] =
 		useState<SaveState>(initialState);
@@ -539,9 +543,7 @@ export const MembersPanel = () => {
 						{overview.access.members.length} member
 						{overview.access.members.length !== 1 ? "s" : ""} · Your role:{" "}
 						<span className="dark:text-emerald-400 font-medium">
-							{formatRoleLabel(
-								toSimplifiedRole(currentRole ?? "user"),
-							)}
+							{formatRoleLabel(toSimplifiedRole(currentRole ?? "user"))}
 						</span>
 					</p>
 				</div>

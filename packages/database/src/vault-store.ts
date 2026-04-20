@@ -287,8 +287,8 @@ export const readWorkspaceSecret = async (input: {
 		}
 		throw new Error(
 			`vault_unavailable: Cannot resolve workspace secret "${input.kind}" ` +
-			`— SUPABASE_DB_URL is not set. Set SELF_HOSTED=true to enable env-var fallback, ` +
-			`or configure SUPABASE_DB_URL for vault-based secret resolution.`,
+				`— SUPABASE_DB_URL is not set. Set SELF_HOSTED=true to enable env-var fallback, ` +
+				`or configure SUPABASE_DB_URL for vault-based secret resolution.`,
 		);
 	}
 
@@ -316,7 +316,7 @@ export const readWorkspaceSecret = async (input: {
 		}
 		throw new Error(
 			`vault_secret_missing: No vault entry for "${input.kind}" in workspace ${input.workspaceId}. ` +
-			`Set SELF_HOSTED=true to enable env-var fallback, or store the secret via the workspace settings UI.`,
+				`Set SELF_HOSTED=true to enable env-var fallback, or store the secret via the workspace settings UI.`,
 		);
 	} catch (error) {
 		if (error instanceof Error && error.message.startsWith("vault_")) {
@@ -327,7 +327,7 @@ export const readWorkspaceSecret = async (input: {
 		}
 		throw new Error(
 			`vault_read_error: Failed to read "${input.kind}" from vault for workspace ${input.workspaceId}. ` +
-			`Set SELF_HOSTED=true to enable env-var fallback.`,
+				`Set SELF_HOSTED=true to enable env-var fallback.`,
 		);
 	}
 };

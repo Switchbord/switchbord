@@ -2,15 +2,10 @@ import { randomUUID } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { keys } from "../../keys";
-import type { Database, Json, Row, TablesInsert } from "../../types";
-import {
-	listWorkspaceSecretBindings,
-	readWorkspaceSecret,
-	storeWorkspaceSecret,
-	updateWorkspaceSecretValidation,
-} from "../vault-store";
+import type { Database, TablesInsert } from "../../types";
+import { readWorkspaceSecret } from "../vault-store";
 
-import { expectData, nowIso } from "./shared";
+import { nowIso } from "./shared";
 import { resolveWorkspaceContext } from "./workspaces";
 
 // ─── BROADCAST ENGINE domain (BORD-85) ───
@@ -47,7 +42,12 @@ export const createBroadcastJob = async (
 		readonly segmentFilter?: SegmentFilter;
 	},
 ): Promise<BroadcastJobResult> => {
-	const { workspaceId, campaignId, templateName, segmentFilter } = input;
+	const {
+		workspaceId,
+		campaignId,
+		templateName: _templateName,
+		segmentFilter,
+	} = input;
 
 	// Validate workspace
 	const { workspaceId: resolvedWorkspaceId } = await resolveWorkspaceContext(
@@ -64,7 +64,9 @@ export const createBroadcastJob = async (
 		.maybeSingle();
 
 	if (campaignError) {
-		throw new Error(`createBroadcastJob: load campaign: ${campaignError.message}`);
+		throw new Error(
+			`createBroadcastJob: load campaign: ${campaignError.message}`,
+		);
 	}
 	if (!campaign) {
 		throw new Error(
@@ -88,7 +90,11 @@ export const createBroadcastJob = async (
 	}
 
 	// Filter by tags if specified — resolve contacts that have ALL specified tags
-	let contactRows: Array<{ id: string; phone_e164: string | null; wa_id: string | null }>;
+	let contactRows: Array<{
+		id: string;
+		phone_e164: string | null;
+		wa_id: string | null;
+	}>;
 	const contactResult = await contactQuery;
 
 	if (contactResult.error) {
@@ -151,9 +157,7 @@ export const createBroadcastJob = async (
 	}
 
 	// Filter out contacts without a phone number
-	const eligibleContacts = contactRows.filter(
-		(c) => c.phone_e164 || c.wa_id,
-	);
+	const eligibleContacts = contactRows.filter((c) => c.phone_e164 || c.wa_id);
 
 	if (eligibleContacts.length === 0) {
 		// Still mark campaign as running even with 0 contacts
@@ -167,15 +171,14 @@ export const createBroadcastJob = async (
 	}
 
 	// Create outbox entries for each contact
-	const outboxEntries: TablesInsert<"broadcast_outbox">[] = eligibleContacts.map(
-		(contact) => ({
+	const outboxEntries: TablesInsert<"broadcast_outbox">[] =
+		eligibleContacts.map((contact) => ({
 			workspace_id: resolvedWorkspaceId,
 			campaign_id: campaignId,
 			contact_id: contact.id,
 			phone_number: contact.phone_e164 ?? contact.wa_id ?? "",
 			status: "pending",
-		}),
-	);
+		}));
 
 	// Insert in batches of 500 to avoid payload size limits
 	const BATCH_INSERT_SIZE = 500;
@@ -183,6 +186,7 @@ export const createBroadcastJob = async (
 		const batch = outboxEntries.slice(i, i + BATCH_INSERT_SIZE);
 		const insertResult = await admin
 			.from("broadcast_outbox")
+			// biome-ignore lint/suspicious/noExplicitAny: Supabase dynamic query builder
 			.insert(batch as any);
 
 		if (insertResult.error) {
@@ -283,9 +287,7 @@ export const processOutboxBatch = async (
 	}
 
 	// Group entries by campaign_id for counter updates later
-	const campaignIds = [
-		...new Set(entries.map((e) => e.campaign_id)),
-	];
+	const campaignIds = [...new Set(entries.map((e) => e.campaign_id))];
 
 	// Load template names for each campaign
 	const campaignTemplateMap = new Map<string, string>();
@@ -331,7 +333,7 @@ export const processOutboxBatch = async (
 			campaignTemplateMap.set(
 				campaign.id,
 				campaign.template_id
-					? templateMap.get(campaign.template_id) ?? ""
+					? (templateMap.get(campaign.template_id) ?? "")
 					: "",
 			);
 		}
@@ -381,13 +383,19 @@ export const processOutboxBatch = async (
 			});
 
 			if (!response.ok) {
-				const rawResponse = (await response.json().catch(() => null)) as unknown;
+				const rawResponse = (await response
+					.json()
+					.catch(() => null)) as unknown;
 				const errorRecord =
-					typeof rawResponse === "object" && rawResponse !== null && !Array.isArray(rawResponse)
+					typeof rawResponse === "object" &&
+					rawResponse !== null &&
+					!Array.isArray(rawResponse)
 						? (rawResponse as Record<string, unknown>)
 						: null;
 				const nestedError =
-					errorRecord && typeof errorRecord.error === "object" && errorRecord.error !== null
+					errorRecord &&
+					typeof errorRecord.error === "object" &&
+					errorRecord.error !== null
 						? (errorRecord.error as Record<string, unknown>)
 						: null;
 				const errorMessage =
@@ -443,16 +451,26 @@ export const processOutboxBatch = async (
 			sentCount: 0,
 			failedCount: 0,
 		};
-		if (entry.status === "sent" || (entries.find((e) => e.id === entry.id) && (await admin.from("broadcast_outbox").select("status").eq("id", entry.id).maybeSingle()).data?.status === "sent"))) {
+		if (
+			entry.status === "sent" ||
+			(entries.find((e) => e.id === entry.id) &&
+				(
+					await admin
+						.from("broadcast_outbox")
+						.select("status")
+						.eq("id", entry.id)
+						.maybeSingle()
+				).data?.status === "sent")
+		) {
 			// We just updated — use our local counters
 		}
 		counterUpdates.set(entry.campaign_id, current);
 	}
 
 	// Use our local sent/failed counts per campaign
-	const sentByCampaign = new Map<string, number>();
-	const failedByCampaign = new Map<string, number>();
-	for (const entry of entries) {
+	const _sentByCampaign = new Map<string, number>();
+	const _failedByCampaign = new Map<string, number>();
+	for (const _entry of entries) {
 		// Re-read the status we just set
 		// Actually, we already know the outcome from our loop — let's recount
 	}
@@ -461,8 +479,8 @@ export const processOutboxBatch = async (
 	// Re-query to get accurate counts for the campaigns we touched
 	for (const campaignId of campaignIds) {
 		// Count sent and failed for this campaign in the current batch
-		let campaignSent = 0;
-		let campaignFailed = 0;
+		const _campaignSent = 0;
+		const _campaignFailed = 0;
 		for (const entry of freshEntries) {
 			if (entry.campaign_id === campaignId) {
 				// We already updated these in the loop; we track locally
@@ -474,7 +492,7 @@ export const processOutboxBatch = async (
 	}
 
 	// Simplest approach: count sent/failed per campaign from the batch we processed
-	for (const entry of freshEntries) {
+	for (const _entry of freshEntries) {
 		// We know the outcome from our processing loop above.
 		// But we lost the per-entry outcome. Let's re-query.
 	}
@@ -539,6 +557,7 @@ export const processOutboxBatch = async (
 				const newDelivered = (current.delivered_count ?? 0) + sentCount; // Template sends are considered delivered once accepted
 				const newFailed = (current.failed_count ?? 0) + failedCount;
 
+				// biome-ignore lint/suspicious/noExplicitAny: Supabase dynamic query builder
 				await (admin as any)
 					.from("campaigns")
 					.update({

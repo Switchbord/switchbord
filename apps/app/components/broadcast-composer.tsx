@@ -20,7 +20,7 @@ import {
 import { TagInput } from "@repo/design-system/components/ui/tag-input";
 import type { SegmentDefinition, Tag, Template } from "@repo/domain";
 import { SendHorizontalIcon } from "lucide-react";
-import { useCallback, useMemo, useId, useState } from "react";
+import { useCallback, useId, useMemo, useState } from "react";
 
 import { AudiencePreview } from "./audience-preview";
 import { SchedulePicker, type SchedulePickerValue } from "./schedule-picker";
@@ -115,10 +115,9 @@ export const BroadcastComposer = ({
 					name: name.trim(),
 					templateId: selectedTemplateId,
 					audience:
-						selectedTagLabels.length > 0
-							? selectedTagLabels.join(", ")
-							: "all",
-					scheduledAt: schedule.mode === "scheduled" ? schedule.scheduledAt : null,
+						selectedTagLabels.length > 0 ? selectedTagLabels.join(", ") : "all",
+					scheduledAt:
+						schedule.mode === "scheduled" ? schedule.scheduledAt : null,
 					segment: segment.filters.length > 0 ? segment : undefined,
 				}),
 			});
@@ -142,21 +141,26 @@ export const BroadcastComposer = ({
 		} finally {
 			setSubmitting(false);
 		}
-	}, [canSubmit, name, selectedTemplateId, selectedTagLabels, schedule, segment, onCreated]);
+	}, [
+		canSubmit,
+		name,
+		selectedTemplateId,
+		selectedTagLabels,
+		schedule,
+		segment,
+		onCreated,
+	]);
 
 	// Tag label suggestions from workspace tags
-	const tagSuggestions = useMemo(
-		() => tags.map((t) => t.label),
-		[tags],
-	);
+	const tagSuggestions = useMemo(() => tags.map((t) => t.label), [tags]);
 
 	return (
 		<Card className="border-border/70">
 			<CardHeader className="gap-4">
 				<CardTitle>New broadcast</CardTitle>
 				<CardDescription>
-					Compose a broadcast campaign. Choose your audience, pick a
-					template, and send now or schedule for later.
+					Compose a broadcast campaign. Choose your audience, pick a template,
+					and send now or schedule for later.
 				</CardDescription>
 			</CardHeader>
 			<CardContent>
@@ -177,8 +181,8 @@ export const BroadcastComposer = ({
 						<Label htmlFor={templateId}>Message template</Label>
 						{templates.length === 0 ? (
 							<p className="text-sm text-muted-foreground">
-								No approved templates available. Create and
-								approve a template first.
+								No approved templates available. Create and approve a template
+								first.
 							</p>
 						) : (
 							<Select
@@ -190,10 +194,7 @@ export const BroadcastComposer = ({
 								</SelectTrigger>
 								<SelectContent>
 									{templates.map((template) => (
-										<SelectItem
-											key={template.id}
-											value={template.id}
-										>
+										<SelectItem key={template.id} value={template.id}>
 											{template.name}
 										</SelectItem>
 									))}
@@ -213,16 +214,13 @@ export const BroadcastComposer = ({
 							placeholder="Add tag to filter audience…"
 						/>
 						<p className="text-xs text-muted-foreground">
-							Leave empty to target all contacts. Add tags to
-							filter to contacts with matching tags.
+							Leave empty to target all contacts. Add tags to filter to contacts
+							with matching tags.
 						</p>
 					</div>
 
 					{/* BORD-90: Audience segment builder */}
-					<SegmentBuilder
-						segment={segment}
-						onSegmentChange={setSegment}
-					/>
+					<SegmentBuilder segment={segment} onSegmentChange={setSegment} />
 
 					{/* BORD-206: Audience preview with live count */}
 					<AudiencePreview
@@ -238,9 +236,7 @@ export const BroadcastComposer = ({
 					/>
 
 					{/* Error display */}
-					{error && (
-						<p className="text-sm text-destructive">{error}</p>
-					)}
+					{error && <p className="text-sm text-destructive">{error}</p>}
 
 					{/* Submit */}
 					<Button

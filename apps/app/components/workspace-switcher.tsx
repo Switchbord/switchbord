@@ -15,16 +15,12 @@ import {
 } from "@repo/design-system/components/ui/dropdown-menu";
 import { useSidebar } from "@repo/design-system/components/ui/sidebar";
 import { initials } from "@repo/design-system/lib/format-time";
-import {
-	CheckIcon,
-	ChevronsUpDown,
-	PlusIcon,
-} from "lucide-react";
+import { CheckIcon, ChevronsUpDown, PlusIcon } from "lucide-react";
 import type { Route } from "next";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useTransition } from "react";
 import { useTranslations } from "next-intl";
+import { useTransition } from "react";
 import type { WorkspaceInfo } from "@/lib/workspace-context";
 
 // ─── Role label helper ───
@@ -54,14 +50,11 @@ function RoleBadge({ role }: { readonly role: string }) {
 	const colors: Record<string, string> = {
 		owner:
 			"bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-300",
-		admin:
-			"bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-300",
+		admin: "bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-300",
 		billing:
 			"bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-300",
-		user:
-			"bg-gray-100 text-gray-800 dark:bg-gray-900/30 dark:text-gray-300",
-		member:
-			"bg-gray-100 text-gray-800 dark:bg-gray-900/30 dark:text-gray-300",
+		user: "bg-gray-100 text-gray-800 dark:bg-gray-900/30 dark:text-gray-300",
+		member: "bg-gray-100 text-gray-800 dark:bg-gray-900/30 dark:text-gray-300",
 	};
 	return (
 		<span
@@ -137,6 +130,7 @@ export function WorkspaceSwitcher({
 			>
 				<div className="flex items-center gap-2">
 					{currentWorkspace.logoUrl ? (
+						// biome-ignore lint/performance/noImgElement: intentional <img> usage
 						<img
 							src={currentWorkspace.logoUrl}
 							alt=""
@@ -172,6 +166,7 @@ export function WorkspaceSwitcher({
 					<span className="min-w-0">
 						<div className="flex items-center gap-2">
 							{currentWorkspace.logoUrl ? (
+								// biome-ignore lint/performance/noImgElement: intentional <img> usage
 								<img
 									src={currentWorkspace.logoUrl}
 									alt=""
@@ -210,6 +205,7 @@ export function WorkspaceSwitcher({
 							>
 								<div className="flex min-w-0 flex-1 items-center gap-2">
 									{ws.logoUrl ? (
+										// biome-ignore lint/performance/noImgElement: intentional <img> usage
 										<img
 											src={ws.logoUrl}
 											alt=""
@@ -223,9 +219,7 @@ export function WorkspaceSwitcher({
 										</Avatar>
 									)}
 									<div className="min-w-0">
-										<p className="truncate text-sm font-medium">
-											{ws.name}
-										</p>
+										<p className="truncate text-sm font-medium">{ws.name}</p>
 										<p className="truncate text-xs text-muted-foreground">
 											<RoleBadge role={ws.role} />
 										</p>

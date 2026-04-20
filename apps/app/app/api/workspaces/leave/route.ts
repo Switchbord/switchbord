@@ -1,5 +1,5 @@
-import { removeWorkspaceMember } from "@repo/database";
 import { auth } from "@repo/auth/server";
+import { removeWorkspaceMember } from "@repo/database";
 import { NextResponse } from "next/server";
 import { resolveOperatorWorkspaceAccessForRequest } from "@/lib/operator-access";
 
@@ -28,7 +28,7 @@ export const POST = async (request: Request) => {
 		}
 
 		// Verify the user is a member of the target workspace
-		const access = await resolveOperatorWorkspaceAccessForRequest({
+		const _access = await resolveOperatorWorkspaceAccessForRequest({
 			userId: authState.userId,
 			email: authState.user?.email,
 			emailConfirmed: Boolean(authState.user?.email_confirmed_at),
@@ -67,9 +67,7 @@ export const POST = async (request: Request) => {
 		return NextResponse.json(
 			{
 				error:
-					error instanceof Error
-						? error.message
-						: "workspace_leave_failed",
+					error instanceof Error ? error.message : "workspace_leave_failed",
 			},
 			{ status: 400 },
 		);

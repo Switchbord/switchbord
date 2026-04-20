@@ -133,8 +133,7 @@ export function useInboxShortcuts({
 
 			// Ignore when modifier keys are held (except for ? which
 			// requires Shift on US keyboards).
-			const hasModifier =
-				event.ctrlKey || event.altKey || event.metaKey;
+			const hasModifier = event.ctrlKey || event.altKey || event.metaKey;
 
 			switch (key) {
 				case "j":

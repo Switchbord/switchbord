@@ -4,11 +4,11 @@ import { Button } from "@repo/design-system/components/ui/button";
 import { ScrollArea } from "@repo/design-system/components/ui/scroll-area";
 import { Textarea } from "@repo/design-system/components/ui/textarea";
 import {
+	CheckIcon,
 	PencilIcon,
+	StickyNoteIcon,
 	Trash2Icon,
 	XIcon,
-	CheckIcon,
-	StickyNoteIcon,
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 
@@ -95,9 +95,7 @@ export const ConversationNotes = ({
 			setNewNoteBody("");
 			await fetchNotes();
 		} catch (err) {
-			setError(
-				err instanceof Error ? err.message : "Failed to create note",
-			);
+			setError(err instanceof Error ? err.message : "Failed to create note");
 		} finally {
 			setIsSubmitting(false);
 		}
@@ -117,9 +115,7 @@ export const ConversationNotes = ({
 				}
 				setNotes((prev) => prev.filter((n) => n.id !== noteId));
 			} catch (err) {
-				setError(
-					err instanceof Error ? err.message : "Failed to delete note",
-				);
+				setError(err instanceof Error ? err.message : "Failed to delete note");
 			}
 		},
 		[conversationId],
@@ -160,9 +156,7 @@ export const ConversationNotes = ({
 			setEditingBody("");
 			await fetchNotes();
 		} catch (err) {
-			setError(
-				err instanceof Error ? err.message : "Failed to update note",
-			);
+			setError(err instanceof Error ? err.message : "Failed to update note");
 		} finally {
 			setIsSubmitting(false);
 		}
@@ -204,13 +198,9 @@ export const ConversationNotes = ({
 											<span className="font-medium text-foreground">
 												{note.author_name}
 											</span>
-											<span>
-												{new Date(note.created_at).toLocaleString()}
-											</span>
+											<span>{new Date(note.created_at).toLocaleString()}</span>
 											{note.updated_at && (
-												<span className="italic">
-													(edited)
-												</span>
+												<span className="italic">(edited)</span>
 											)}
 										</div>
 										{isAuthor && !isEditing && (
@@ -219,9 +209,7 @@ export const ConversationNotes = ({
 													variant="ghost"
 													size="icon"
 													className="size-6"
-													onClick={() =>
-														handleStartEdit(note)
-													}
+													onClick={() => handleStartEdit(note)}
 													title="Edit note"
 												>
 													<PencilIcon className="size-3" />
@@ -230,9 +218,7 @@ export const ConversationNotes = ({
 													variant="ghost"
 													size="icon"
 													className="size-6 text-muted-foreground hover:text-destructive"
-													onClick={() =>
-														void handleDeleteNote(note.id)
-													}
+													onClick={() => void handleDeleteNote(note.id)}
 													title="Delete note"
 												>
 													<Trash2Icon className="size-3" />
@@ -245,9 +231,7 @@ export const ConversationNotes = ({
 										<div className="space-y-2">
 											<Textarea
 												value={editingBody}
-												onChange={(e) =>
-													setEditingBody(e.target.value)
-												}
+												onChange={(e) => setEditingBody(e.target.value)}
 												className="resize-none text-sm"
 												rows={3}
 												autoFocus
@@ -258,9 +242,7 @@ export const ConversationNotes = ({
 													variant="default"
 													className="gap-1"
 													disabled={isSubmitting}
-													onClick={() =>
-														void handleSaveEdit()
-													}
+													onClick={() => void handleSaveEdit()}
 												>
 													<CheckIcon className="size-3" />
 													Save
@@ -290,9 +272,7 @@ export const ConversationNotes = ({
 
 			{/* New note input */}
 			<div className="flex-none border-t border-border p-3 space-y-2">
-				{error ? (
-					<div className="text-xs text-destructive">{error}</div>
-				) : null}
+				{error ? <div className="text-xs text-destructive">{error}</div> : null}
 				<Textarea
 					ref={textareaRef}
 					value={newNoteBody}

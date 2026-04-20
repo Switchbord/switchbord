@@ -3,8 +3,8 @@ import { getRuntimeStatus, getSettingsOverview } from "@repo/database";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { AppShell } from "@/components/app-shell";
-import { SettingsLayout } from "@/components/settings-layout";
 import { SettingsOverviewProvider } from "@/components/settings-context";
+import { SettingsLayout } from "@/components/settings-layout";
 import { resolveOperatorWorkspaceAccessForRequest } from "@/lib/operator-access";
 
 export const metadata: Metadata = { title: "Settings" };

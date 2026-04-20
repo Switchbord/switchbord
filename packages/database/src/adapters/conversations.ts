@@ -6,16 +6,11 @@ import type {
 	Template,
 } from "@repo/domain";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type {
-	Database,
-	Json,
-	Row,
-} from "../../types";
-
-import { countRows, expectData, extractPayloadRecord } from "./shared";
-import { resolveWorkspaceContext } from "./workspaces";
+import type { Database, Row } from "../../types";
 import { fetchContactsByIds } from "./contacts";
+import { countRows, expectData, extractPayloadRecord } from "./shared";
 import { fetchTemplatesForWorkspace } from "./templates";
+import { resolveWorkspaceContext } from "./workspaces";
 
 // ─── CONVERSATIONS domain ───
 
@@ -41,7 +36,9 @@ export const mapConversationStatus = (
 	return "open";
 };
 
-export const resolveServiceWindowClosesAt = (row: Row<"conversations">): string => {
+export const resolveServiceWindowClosesAt = (
+	row: Row<"conversations">,
+): string => {
 	if (row.service_window_closes_at) {
 		return row.service_window_closes_at;
 	}
@@ -252,7 +249,6 @@ export const listConversationsFromSupabase = async (
 		};
 	});
 };
-
 
 export const getConversationByIdFromSupabase = async (
 	admin: SupabaseClient<Database>,

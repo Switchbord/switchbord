@@ -1,79 +1,22 @@
 import { randomUUID } from "node:crypto";
-import type {
-	AccountAlert,
-	AccountAlertSeverity,
-	AccountAlertStatus,
-	AuditLogEntry,
-	BillingSettings,
-	Campaign,
-	ChannelSettingsSummary,
-	Contact,
-	Conversation,
-	CredentialSource,
-	CredentialStatus,
-	CredentialValidationStatus,
-	CustomerDataSettings,
-	DeveloperEndpoint,
-	IntegrationInstall,
-	Journey,
-	Message,
-	OnboardingStatus,
-	OperationsSnapshot,
-	Operator,
-	OperatorAccessState,
-	OutboxJob,
-	RuntimeStatus,
-	SettingsOverview,
-	Tag,
-	Template,
-	WebhookDelivery,
-	WorkspaceAccessSettings,
-	WorkspaceContext,
-	WorkspaceInviteStatus,
-	WorkspaceInviteSummary,
-	WorkspaceMemberRole,
-	WorkspaceSecretKind,
-} from "@repo/domain";
-import {
-	buildMetaSendPayload,
-	detectConsentKeyword,
-	extractMetaWebhookSignals,
-	fetchMetaTemplates,
-	type NormalizedWebhookAccountAlert,
-	parseMetaSendResponse,
-	providerConstraints,
-	resolveProviderApiVersion,
-	validateSendEligibility,
-	validateTemplateSend,
-	webhookEnvelopeSchema,
-} from "@repo/whatsapp";
+import type { OutboxJob } from "@repo/domain";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import {
-	keys,
-	resolveSupabasePublicKey,
-	resolveSupabaseServerKey,
-} from "../../keys";
-import type {
-	Database,
-	Json,
-	RecordWebhookEventInput,
-	Row,
-	TablesInsert,
-	TablesUpdate,
-} from "../../types";
-import {
-	listWorkspaceSecretBindings,
-	readWorkspaceSecret,
-	storeWorkspaceSecret,
-	updateWorkspaceSecretValidation,
-} from "../vault-store";
+import type { Database, Json, TablesInsert, TablesUpdate } from "../../types";
+import { readWorkspaceSecret } from "../vault-store";
 
-import { extractPayloadRecord, mapOutboxRow, nowIso } from "./shared";
-import { resolveWorkspaceContext } from "./workspaces";
-import { syncTemplatesFromMetaInSupabase } from "./templates";
+// Dynamic import path for @repo/ai — avoids circular dep at typecheck time.
+const _AI_MODULE = "@repo/ai";
+
 import { dispatchCampaignInSupabase } from "./campaigns";
-import { dispatchMessageViaMetaInSupabase, insertAuditLog, queueOutboxJobInSupabase } from "./messages";
+import {
+	dispatchMessageViaMetaInSupabase,
+	insertAuditLog,
+	queueOutboxJobInSupabase,
+} from "./messages";
+import { extractPayloadRecord, mapOutboxRow, nowIso } from "./shared";
+import { syncTemplatesFromMetaInSupabase } from "./templates";
 import { processStoredWebhookEventInSupabase } from "./webhook";
+import { resolveWorkspaceContext } from "./workspaces";
 
 // ─── OUTBOX domain ───
 
@@ -106,7 +49,6 @@ export const claimNextOutboxJobFromSupabase = async (
 	return mapOutboxRow(rows[0] as Parameters<typeof mapOutboxRow>[0]);
 };
 
-
 export const completeOutboxJobInSupabase = async (
 	admin: SupabaseClient<Database>,
 	jobId: string,
@@ -128,7 +70,6 @@ export const completeOutboxJobInSupabase = async (
 
 	return result.data ? mapOutboxRow(result.data) : null;
 };
-
 
 export const failOutboxJobInSupabase = async (
 	admin: SupabaseClient<Database>,
@@ -161,13 +102,13 @@ export const failOutboxJobInSupabase = async (
 	return result.data ? mapOutboxRow(result.data) : null;
 };
 
-
 export const rateLimitOutboxJobInSupabase = async (
 	admin: SupabaseClient<Database>,
 	jobId: string,
 	retryAfterIso: string,
 ): Promise<OutboxJob | null> => {
 	// Step 1: read the current attempts value
+	// biome-ignore lint/suspicious/noExplicitAny: Supabase dynamic query builder
 	const readResult = await (admin as any)
 		.from("outbox_jobs")
 		.select("attempts")
@@ -180,6 +121,7 @@ export const rateLimitOutboxJobInSupabase = async (
 			: 0;
 
 	// Step 2: write rate_limited status + incremented attempts
+	// biome-ignore lint/suspicious/noExplicitAny: Supabase dynamic query builder
 	const updateResult = await (admin as any)
 		.from("outbox_jobs")
 		.update({
@@ -197,7 +139,6 @@ export const rateLimitOutboxJobInSupabase = async (
 
 	return updateResult.data ? mapOutboxRow(updateResult.data) : null;
 };
-
 
 export const executeOutboxJobInSupabase = async (
 	admin: SupabaseClient<Database>,
@@ -520,7 +461,11 @@ export const executeOutboxJobInSupabase = async (
 		const agentIdStr = (
 			typeof agentConfig.id === "string" ? agentConfig.id : jobId
 		) as string;
-		const { executeAgent } = await import("@repo/ai");
+		const { executeAgent } = (await import(_AI_MODULE)) as {
+			executeAgent: (
+				input: Record<string, unknown>,
+			) => Promise<Record<string, unknown>>;
+		};
 
 		const result = await executeAgent({
 			agent: {
@@ -532,7 +477,7 @@ export const executeOutboxJobInSupabase = async (
 				temperature,
 				maxTokens,
 				tools: Array.isArray(agentConfig.tools)
-					? (agentConfig.tools as import("@repo/ai").AgentToolDef[])
+					? (agentConfig.tools as Record<string, unknown>[])
 					: [],
 				mcpServers: [],
 				useCase: "customer_response",
@@ -559,59 +504,79 @@ export const executeOutboxJobInSupabase = async (
 						// Non-critical — tracking insert failure should not block execution
 					}
 				},
-			onComplete: async (executionId, agentResult) => {
-				try {
-					// biome-ignore lint/suspicious/noExplicitAny: ai_agent_executions not yet in generated types
-					await (admin as any)
-						.from("ai_agent_executions")
-						.update({
-							status: "completed",
-							input_tokens: agentResult.usage.promptTokens,
-							output_tokens: agentResult.usage.completionTokens,
-							tool_calls: agentResult.toolCalls.map((tc) => ({
-								name: tc.name,
-								args: tc.args,
-								result: tc.result,
-								duration_ms: tc.durationMs,
-							})),
-							result: agentResult.text,
-							duration_ms: agentResult.durationMs,
-						})
-						.eq("id", executionId);
-				} catch {
-					// Non-critical
-				}
+				onComplete: async (
+					executionId: string,
+					agentResult: Record<string, unknown>,
+				) => {
+					try {
+						// biome-ignore lint/suspicious/noExplicitAny: ai_agent_executions not yet in generated types
+						await (admin as any)
+							.from("ai_agent_executions")
+							.update({
+								status: "completed",
+								input_tokens: (agentResult.usage as Record<string, number>)
+									.promptTokens,
+								output_tokens: (agentResult.usage as Record<string, number>)
+									.completionTokens,
+								tool_calls: (
+									(agentResult.toolCalls as Record<string, unknown>[]) ?? []
+								).map((tc: Record<string, unknown>) => ({
+									name: tc.name,
+									args: tc.args,
+									result: tc.result,
+									duration_ms: tc.durationMs,
+								})),
+								result: agentResult.text,
+								duration_ms: agentResult.durationMs,
+							})
+							.eq("id", executionId);
+					} catch {
+						// Non-critical
+					}
 
-				// BORD-219: Record LLM usage telemetry (fail-open)
-				try {
-					const { recordLlmUsage } = await import("@repo/ai");
-					const modelRef =
-						typeof model === "string" && typeof provider === "string"
-							? `${provider}/${model}`
-							: String(model ?? "unknown");
-					await recordLlmUsage(
-						{
-							workspaceId: conversation.workspace_id,
-							source: "agent_customer",
-							agentId: agentIdStr,
-							conversationId,
-							provider: String(provider ?? "unknown"),
-							model: modelRef,
-							requestId: executionId,
-						},
-						{
-							inputTokens: agentResult.usage.promptTokens,
-							outputTokens: agentResult.usage.completionTokens,
-							totalTokens: agentResult.usage.totalTokens,
-							durationMs: agentResult.durationMs,
-						},
-						"success",
-					);
-				} catch {
-					// Fail-open: telemetry errors must never block the agent pipeline
-				}
-			},
-				onFailure: async (executionId, error, durationMs) => {
+					// BORD-219: Record LLM usage telemetry (fail-open)
+					try {
+						const { recordLlmUsage } = (await import(_AI_MODULE)) as {
+							recordLlmUsage: (
+								input: Record<string, unknown>,
+								usage: Record<string, unknown>,
+								status: string,
+							) => Promise<void>;
+						};
+						const modelRef =
+							typeof model === "string" && typeof provider === "string"
+								? `${provider}/${model}`
+								: String(model ?? "unknown");
+						await recordLlmUsage(
+							{
+								workspaceId: conversation.workspace_id,
+								source: "agent_customer",
+								agentId: agentIdStr,
+								conversationId,
+								provider: String(provider ?? "unknown"),
+								model: modelRef,
+								requestId: executionId,
+							},
+							{
+								inputTokens: (agentResult.usage as Record<string, number>)
+									.promptTokens,
+								outputTokens: (agentResult.usage as Record<string, number>)
+									.completionTokens,
+								totalTokens: (agentResult.usage as Record<string, number>)
+									.totalTokens,
+								durationMs: agentResult.durationMs,
+							},
+							"success",
+						);
+					} catch {
+						// Fail-open: telemetry errors must never block the agent pipeline
+					}
+				},
+				onFailure: async (
+					executionId: string,
+					error: string,
+					durationMs: number,
+				) => {
 					try {
 						// biome-ignore lint/suspicious/noExplicitAny: ai_agent_executions not yet in generated types
 						await (admin as any)
@@ -634,6 +599,10 @@ export const executeOutboxJobInSupabase = async (
 		// `confidence` and `handoff` are optional forward-compat fields the executor may
 		// expose in the future — read them defensively here.
 		const resultRecord = result as unknown as Record<string, unknown>;
+		const resultText =
+			typeof resultRecord.text === "string"
+				? resultRecord.text
+				: String(resultRecord.text ?? "");
 		const handoff = resultRecord.handoff === true;
 		const confidence =
 			typeof resultRecord.confidence === "number"
@@ -647,7 +616,7 @@ export const executeOutboxJobInSupabase = async (
 			"need a human",
 			"transferring to a human",
 		];
-		const textLower = (result.text ?? "").toLowerCase();
+		const textLower = resultText.toLowerCase();
 		const heuristicHandoff = handoffKeywords.some((k) => textLower.includes(k));
 		const needsHandoff = handoff || heuristicHandoff;
 
@@ -699,9 +668,9 @@ export const executeOutboxJobInSupabase = async (
 					status: "queued",
 					send_mode: "freeform",
 					author_label: agentName,
-					body: result.text,
+					body: resultText,
 					payload: {
-						body: result.text,
+						body: resultText,
 						sendMode: "freeform",
 						agentId: agentConfig.id,
 						agentName,
@@ -730,7 +699,7 @@ export const executeOutboxJobInSupabase = async (
 					priority: 80,
 					dedupeKey: `${conversationId}:${insertResult.data.id}`,
 					payload: {
-						body: result.text,
+						body: resultText as string,
 						conversationId,
 						messageId: insertResult.data.id,
 						sendMode: "freeform",
@@ -822,4 +791,3 @@ export const executeOutboxJobInSupabase = async (
 
 	throw new Error(`unsupported outbox job type: ${job.job_type}`);
 };
-

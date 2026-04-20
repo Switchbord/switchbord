@@ -5,7 +5,10 @@ import { requireSettingsAccess } from "@/lib/settings-auth";
 export default async function OperationsAgentRunsPage() {
 	await requireSettingsAccess();
 	return (
-		<AppShell description="View and monitor agent execution runs." title="Agent Runs">
+		<AppShell
+			description="View and monitor agent execution runs."
+			title="Agent Runs"
+		>
 			<AgentExecutionsPanel />
 		</AppShell>
 	);

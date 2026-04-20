@@ -27,9 +27,13 @@ export const bulkTagContactsInSupabase = async (
 		.eq("workspace_id", workspaceId)
 		.in("id", [...contactIds]);
 	const validContactIds = new Set(
-		(expectData(contactsResult.data, contactsResult.error, "bulkTagContacts: verify contacts") ?? []).map(
-			(c) => c.id,
-		),
+		(
+			expectData(
+				contactsResult.data,
+				contactsResult.error,
+				"bulkTagContacts: verify contacts",
+			) ?? []
+		).map((c) => c.id),
 	);
 
 	// Verify all tags belong to the workspace
@@ -39,9 +43,13 @@ export const bulkTagContactsInSupabase = async (
 		.eq("workspace_id", workspaceId)
 		.in("id", [...tagIds]);
 	const validTagIds = new Set(
-		(expectData(tagsResult.data, tagsResult.error, "bulkTagContacts: verify tags") ?? []).map(
-			(t) => t.id,
-		),
+		(
+			expectData(
+				tagsResult.data,
+				tagsResult.error,
+				"bulkTagContacts: verify tags",
+			) ?? []
+		).map((t) => t.id),
 	);
 
 	const filteredContactIds = contactIds.filter((id) => validContactIds.has(id));
@@ -134,7 +142,9 @@ export const bulkAddToSegmentInSupabase = async (
 
 			const { error } = await admin
 				.from("contacts")
-				.update({ metadata: updatedMetadata } as unknown as Partial<Row<"contacts">>)
+				.update({ metadata: updatedMetadata } as unknown as Partial<
+					Row<"contacts">
+				>)
 				.eq("id", row.id);
 
 			if (error) {
@@ -216,7 +226,9 @@ export const bulkExportContactsInSupabase = async (
 	// biome-ignore lint/suspicious/noExplicitAny: dynamic supabase query builder
 	let query: any = admin
 		.from("contacts")
-		.select("id, name, phone_e164, email, locale, subscriber_status, created_at, updated_at, last_inbound_at, last_outbound_at")
+		.select(
+			"id, name, phone_e164, email, locale, subscriber_status, created_at, updated_at, last_inbound_at, last_outbound_at",
+		)
 		.eq("workspace_id", resolvedWorkspaceId)
 		.is("deleted_at", null)
 		.order("name", { ascending: true });
@@ -229,13 +241,14 @@ export const bulkExportContactsInSupabase = async (
 	const rows = expectData(result.data, result.error, "bulkExportContacts");
 
 	// Build CSV
-	const header = "id,name,phone,email,locale,subscriber_status,created_at,updated_at,last_inbound_at,last_outbound_at";
+	const header =
+		"id,name,phone,email,locale,subscriber_status,created_at,updated_at,last_inbound_at,last_outbound_at";
 	const csvRows = rows.map((row: Record<string, unknown>) => {
 		const escapeCsv = (val: string | null | undefined) => {
 			if (val == null) return "";
 			const str = String(val);
-			if (str.includes(",") || str.includes("\"") || str.includes("\n")) {
-				return `"${str.replace(/"/g, "\"\"")}"`;
+			if (str.includes(",") || str.includes('"') || str.includes("\n")) {
+				return `"${str.replace(/"/g, '""')}"`;
 			}
 			return str;
 		};

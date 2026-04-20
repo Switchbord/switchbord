@@ -1,5 +1,6 @@
 "use client";
 
+import { EmptyState } from "@repo/design-system/components/empty-state";
 import { Badge } from "@repo/design-system/components/ui/badge";
 import { Button } from "@repo/design-system/components/ui/button";
 import {
@@ -9,7 +10,6 @@ import {
 	CardHeader,
 	CardTitle,
 } from "@repo/design-system/components/ui/card";
-import { EmptyState } from "@repo/design-system/components/empty-state";
 import { Input } from "@repo/design-system/components/ui/input";
 import { Progress } from "@repo/design-system/components/ui/progress";
 import { Separator } from "@repo/design-system/components/ui/separator";
@@ -36,9 +36,15 @@ import {
 } from "lucide-react";
 import { useDeferredValue, useMemo, useState } from "react";
 import { BroadcastComposer } from "./broadcast-composer";
-import { CampaignComparison, type CampaignComparisonRow } from "./campaign-comparison";
+import {
+	CampaignComparison,
+	type CampaignComparisonRow,
+} from "./campaign-comparison";
 import { CampaignDeliveryAnalytics } from "./campaign-delivery-analytics";
-import { CampaignPerformanceTab, type CampaignPerformanceRow } from "./campaign-performance-tab";
+import {
+	type CampaignPerformanceRow,
+	CampaignPerformanceTab,
+} from "./campaign-performance-tab";
 
 const formatDateTime = (value: string | undefined) =>
 	value ? new Date(value).toLocaleString() : "Not scheduled";
@@ -97,7 +103,7 @@ export const CampaignsWorkspace = ({
 	const [activeTab, setActiveTab] = useState("campaigns");
 	const deferredQuery = useDeferredValue(query);
 
-	const [campaigns, setCampaigns] = useState(initialCampaigns);
+	const [campaigns, _setCampaigns] = useState(initialCampaigns);
 
 	const filteredCampaigns = useMemo(() => {
 		const normalizedQuery = deferredQuery.trim().toLowerCase();
@@ -161,169 +167,175 @@ export const CampaignsWorkspace = ({
 
 					<TabsContent value="campaigns">
 						<div className="flex flex-col gap-6">
-				<div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-					<Card className="border-border/70">
-						<CardHeader className="gap-2">
-							<CardDescription>Running now</CardDescription>
-							<CardTitle className="text-2xl font-semibold tracking-tight">
-								{runningCount}
-							</CardTitle>
-						</CardHeader>
-						<CardContent className="text-sm text-muted-foreground">
-							Active sends currently consuming queue and throughput budget.
-						</CardContent>
-					</Card>
-					<Card className="border-border/70">
-						<CardHeader className="gap-2">
-							<CardDescription>Scheduled</CardDescription>
-							<CardTitle className="text-2xl font-semibold tracking-tight">
-								{scheduledCount}
-							</CardTitle>
-						</CardHeader>
-						<CardContent className="text-sm text-muted-foreground">
-							Queued campaign launches waiting on the configured start window.
-						</CardContent>
-					</Card>
-					<Card className="border-border/70">
-						<CardHeader className="gap-2">
-							<CardDescription>Total sent</CardDescription>
-							<CardTitle className="text-2xl font-semibold tracking-tight">
-								{totalSent}
-							</CardTitle>
-						</CardHeader>
-						<CardContent className="text-sm text-muted-foreground">
-							Across all visible campaign runs in this workspace snapshot.
-						</CardContent>
-					</Card>
-					<Card className="border-border/70">
-						<CardHeader className="gap-2">
-							<CardDescription>Total failures</CardDescription>
-							<CardTitle className="text-2xl font-semibold tracking-tight">
-								{totalFailures}
-							</CardTitle>
-						</CardHeader>
-						<CardContent className="text-sm text-muted-foreground">
-							Failures should reconcile back into queue policy and operator
-							review.
-						</CardContent>
-					</Card>
-				</div>
-
-				{showComposer ? (
-					<BroadcastComposer
-						templates={templates}
-						tags={tags}
-						onCreated={handleBroadcastCreated}
-					/>
-				) : null}
-
-				<Card className="border-border/70">
-					<CardHeader className="gap-4">
-						<div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-							<div className="flex flex-col gap-1">
-								<CardTitle>Campaign runs</CardTitle>
-								<CardDescription>
-									Inspect audience targets, queue output, delivery performance,
-									and failures before campaigns become a larger orchestration
-									surface.
-								</CardDescription>
+							<div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+								<Card className="border-border/70">
+									<CardHeader className="gap-2">
+										<CardDescription>Running now</CardDescription>
+										<CardTitle className="text-2xl font-semibold tracking-tight">
+											{runningCount}
+										</CardTitle>
+									</CardHeader>
+									<CardContent className="text-sm text-muted-foreground">
+										Active sends currently consuming queue and throughput
+										budget.
+									</CardContent>
+								</Card>
+								<Card className="border-border/70">
+									<CardHeader className="gap-2">
+										<CardDescription>Scheduled</CardDescription>
+										<CardTitle className="text-2xl font-semibold tracking-tight">
+											{scheduledCount}
+										</CardTitle>
+									</CardHeader>
+									<CardContent className="text-sm text-muted-foreground">
+										Queued campaign launches waiting on the configured start
+										window.
+									</CardContent>
+								</Card>
+								<Card className="border-border/70">
+									<CardHeader className="gap-2">
+										<CardDescription>Total sent</CardDescription>
+										<CardTitle className="text-2xl font-semibold tracking-tight">
+											{totalSent}
+										</CardTitle>
+									</CardHeader>
+									<CardContent className="text-sm text-muted-foreground">
+										Across all visible campaign runs in this workspace snapshot.
+									</CardContent>
+								</Card>
+								<Card className="border-border/70">
+									<CardHeader className="gap-2">
+										<CardDescription>Total failures</CardDescription>
+										<CardTitle className="text-2xl font-semibold tracking-tight">
+											{totalFailures}
+										</CardTitle>
+									</CardHeader>
+									<CardContent className="text-sm text-muted-foreground">
+										Failures should reconcile back into queue policy and
+										operator review.
+									</CardContent>
+								</Card>
 							</div>
-							<div className="flex items-center gap-2">
-								<Button
-									variant="outline"
-									size="sm"
-									onClick={() => setShowComposer(!showComposer)}
-								>
-									<PlusIcon className="mr-1.5 size-3.5" />
-									{showComposer ? "Hide composer" : "New broadcast"}
-								</Button>
-								<Input
-									className="w-full lg:max-w-sm"
-									onChange={(event) => setQuery(event.target.value)}
-									placeholder="Search campaigns, audiences, or templates"
-									value={query}
+
+							{showComposer ? (
+								<BroadcastComposer
+									templates={templates}
+									tags={tags}
+									onCreated={handleBroadcastCreated}
 								/>
-							</div>
-						</div>
-						<Tabs
-							onValueChange={(value) =>
-								setStatusFilter(value as CampaignFilter)
-							}
-							value={statusFilter}
-						>
-							<TabsList>
-								{campaignFilters.map((filter) => (
-									<TabsTrigger key={filter.value} value={filter.value}>
-										{filter.label}
-									</TabsTrigger>
-								))}
-							</TabsList>
-						</Tabs>
-					</CardHeader>
-					<CardContent>
-						{filteredCampaigns.length === 0 ? (
-							<EmptyState
-								icon={FolderKanbanIcon}
-								title="No campaigns match this view"
-								description="Adjust the search string or campaign-state filter to review another run."
-							/>
-						) : (
-								<Table>
-									<TableHeader>
-										<TableRow>
-											<TableHead>Campaign</TableHead>
-											<TableHead>Status</TableHead>
-											<TableHead>Audience</TableHead>
-											<TableHead>Template</TableHead>
-											<TableHead>Sent</TableHead>
-											<TableHead>Delivered</TableHead>
-										</TableRow>
-									</TableHeader>
-									<TableBody>
-										{filteredCampaigns.map((campaign) => (
-											<TableRow
-												className="cursor-pointer"
-												data-state={
-													selectedCampaign?.id === campaign.id
-														? "selected"
-														: undefined
-												}
-												key={campaign.id}
-												onClick={() => setSelectedId(campaign.id)}
+							) : null}
+
+							<Card className="border-border/70">
+								<CardHeader className="gap-4">
+									<div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+										<div className="flex flex-col gap-1">
+											<CardTitle>Campaign runs</CardTitle>
+											<CardDescription>
+												Inspect audience targets, queue output, delivery
+												performance, and failures before campaigns become a
+												larger orchestration surface.
+											</CardDescription>
+										</div>
+										<div className="flex items-center gap-2">
+											<Button
+												variant="outline"
+												size="sm"
+												onClick={() => setShowComposer(!showComposer)}
 											>
-												<TableCell>
-													<div className="flex flex-col gap-1">
-														<div className="font-medium">{campaign.name}</div>
-														<div className="text-xs text-muted-foreground">
-															{formatDateTime(campaign.sendStartAt)}
-														</div>
-													</div>
-												</TableCell>
-												<TableCell>
-													<Badge variant={campaignStatusVariant(campaign.status)}>
-														{campaign.status}
-													</Badge>
-												</TableCell>
-												<TableCell>{campaign.audience}</TableCell>
-												<TableCell>{campaign.messageTemplate}</TableCell>
-												<TableCell>{campaign.sentCount}</TableCell>
-												<TableCell>{campaign.deliveredCount}</TableCell>
-											</TableRow>
-										))}
-									</TableBody>
-								</Table>
-						)}
-					</CardContent>
-				</Card>
-			</div>
-				</TabsContent>
-		<TabsContent value="performance">
-				<CampaignPerformanceTab data={campaignPerformance} />
-			</TabsContent>
-			<TabsContent value="compare">
-				<CampaignComparison rows={comparisonRows} />
-			</TabsContent>
-			</Tabs>
+												<PlusIcon className="mr-1.5 size-3.5" />
+												{showComposer ? "Hide composer" : "New broadcast"}
+											</Button>
+											<Input
+												className="w-full lg:max-w-sm"
+												onChange={(event) => setQuery(event.target.value)}
+												placeholder="Search campaigns, audiences, or templates"
+												value={query}
+											/>
+										</div>
+									</div>
+									<Tabs
+										onValueChange={(value) =>
+											setStatusFilter(value as CampaignFilter)
+										}
+										value={statusFilter}
+									>
+										<TabsList>
+											{campaignFilters.map((filter) => (
+												<TabsTrigger key={filter.value} value={filter.value}>
+													{filter.label}
+												</TabsTrigger>
+											))}
+										</TabsList>
+									</Tabs>
+								</CardHeader>
+								<CardContent>
+									{filteredCampaigns.length === 0 ? (
+										<EmptyState
+											icon={FolderKanbanIcon}
+											title="No campaigns match this view"
+											description="Adjust the search string or campaign-state filter to review another run."
+										/>
+									) : (
+										<Table>
+											<TableHeader>
+												<TableRow>
+													<TableHead>Campaign</TableHead>
+													<TableHead>Status</TableHead>
+													<TableHead>Audience</TableHead>
+													<TableHead>Template</TableHead>
+													<TableHead>Sent</TableHead>
+													<TableHead>Delivered</TableHead>
+												</TableRow>
+											</TableHeader>
+											<TableBody>
+												{filteredCampaigns.map((campaign) => (
+													<TableRow
+														className="cursor-pointer"
+														data-state={
+															selectedCampaign?.id === campaign.id
+																? "selected"
+																: undefined
+														}
+														key={campaign.id}
+														onClick={() => setSelectedId(campaign.id)}
+													>
+														<TableCell>
+															<div className="flex flex-col gap-1">
+																<div className="font-medium">
+																	{campaign.name}
+																</div>
+																<div className="text-xs text-muted-foreground">
+																	{formatDateTime(campaign.sendStartAt)}
+																</div>
+															</div>
+														</TableCell>
+														<TableCell>
+															<Badge
+																variant={campaignStatusVariant(campaign.status)}
+															>
+																{campaign.status}
+															</Badge>
+														</TableCell>
+														<TableCell>{campaign.audience}</TableCell>
+														<TableCell>{campaign.messageTemplate}</TableCell>
+														<TableCell>{campaign.sentCount}</TableCell>
+														<TableCell>{campaign.deliveredCount}</TableCell>
+													</TableRow>
+												))}
+											</TableBody>
+										</Table>
+									)}
+								</CardContent>
+							</Card>
+						</div>
+					</TabsContent>
+					<TabsContent value="performance">
+						<CampaignPerformanceTab data={campaignPerformance} />
+					</TabsContent>
+					<TabsContent value="compare">
+						<CampaignComparison rows={comparisonRows} />
+					</TabsContent>
+				</Tabs>
 			</div>
 
 			<Card className="border-border/70">
@@ -411,37 +423,37 @@ export const CampaignsWorkspace = ({
 								</div>
 							</div>
 
-						<Separator />
+							<Separator />
 
-						{/* BORD-88: Delivery Analytics for active/completed campaigns */}
-						{selectedCampaign.status === "running" ||
-						selectedCampaign.status === "completed" ? (
-							<>
-								<div className="text-xs uppercase tracking-[0.28em] text-muted-foreground font-medium">
-									Delivery Analytics
+							{/* BORD-88: Delivery Analytics for active/completed campaigns */}
+							{selectedCampaign.status === "running" ||
+							selectedCampaign.status === "completed" ? (
+								<>
+									<div className="text-xs uppercase tracking-[0.28em] text-muted-foreground font-medium">
+										Delivery Analytics
+									</div>
+									<CampaignDeliveryAnalytics campaign={selectedCampaign} />
+								</>
+							) : null}
+
+							<Separator />
+
+							<div className="flex flex-col gap-3 text-sm text-muted-foreground">
+								<div className="flex items-start gap-2">
+									<SendHorizontalIcon className="mt-0.5 size-4 text-foreground" />
+									<span>
+										Scheduled start:{" "}
+										{formatDateTime(selectedCampaign.sendStartAt)}
+									</span>
 								</div>
-								<CampaignDeliveryAnalytics campaign={selectedCampaign} />
-							</>
-						) : null}
-
-						<Separator />
-
-						<div className="flex flex-col gap-3 text-sm text-muted-foreground">
-							<div className="flex items-start gap-2">
-								<SendHorizontalIcon className="mt-0.5 size-4 text-foreground" />
-								<span>
-									Scheduled start:{" "}
-									{formatDateTime(selectedCampaign.sendStartAt)}
-								</span>
+								<div className="flex items-start gap-2">
+									<SirenIcon className="mt-0.5 size-4 text-foreground" />
+									<span>
+										Failures should be examined alongside runtime outbox
+										pressure and provider response telemetry.
+									</span>
+								</div>
 							</div>
-							<div className="flex items-start gap-2">
-								<SirenIcon className="mt-0.5 size-4 text-foreground" />
-								<span>
-									Failures should be examined alongside runtime outbox
-									pressure and provider response telemetry.
-								</span>
-							</div>
-						</div>
 						</div>
 					) : (
 						<EmptyState

@@ -57,7 +57,7 @@ export const ACCENT_FG: Record<
 };
 
 export const accentCardBorder = (
-	accent: (typeof JOURNEY_NODE_META)[JourneyNodeType]["accent"],
+	_accent: (typeof JOURNEY_NODE_META)[JourneyNodeType]["accent"],
 	selected?: boolean,
 ) =>
 	cn(

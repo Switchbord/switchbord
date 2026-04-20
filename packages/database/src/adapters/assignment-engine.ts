@@ -61,6 +61,7 @@ export const assignConversation = async (
 	let rule: AssignmentRule | null = null;
 
 	if (input.ruleId) {
+		// biome-ignore lint/suspicious/noExplicitAny: Supabase dynamic query builder
 		const result = await (admin as any)
 			.from("assignment_rules")
 			.select("*")
@@ -78,6 +79,7 @@ export const assignConversation = async (
 		}
 	} else {
 		// Find first active rule for the workspace
+		// biome-ignore lint/suspicious/noExplicitAny: Supabase dynamic query builder
 		const result = await (admin as any)
 			.from("assignment_rules")
 			.select("*")
@@ -88,16 +90,14 @@ export const assignConversation = async (
 			.maybeSingle();
 
 		if (result.error) {
-			throw new Error(
-				`load active assignment rule: ${result.error.message}`,
-			);
+			throw new Error(`load active assignment rule: ${result.error.message}`);
 		}
 		if (result.data) {
 			rule = mapAssignmentRuleRow(result.data);
 		}
 	}
 
-	if (!rule || !rule.is_active) {
+	if (!rule?.is_active) {
 		return null;
 	}
 
@@ -116,6 +116,7 @@ export const assignConversation = async (
 
 		// Atomic increment of current_index
 		const newIndex = (nextIndex + 1) % config.member_ids.length;
+		// biome-ignore lint/suspicious/noExplicitAny: Supabase dynamic query builder
 		const updateResult = await (admin as any)
 			.from("assignment_rules")
 			.update({
@@ -134,7 +135,7 @@ export const assignConversation = async (
 		const defaultQueue = (config.queues ?? []).find(
 			(q) => q.name === config.default_queue,
 		);
-		if (!defaultQueue || !defaultQueue.member_ids || defaultQueue.member_ids.length === 0) {
+		if (!defaultQueue?.member_ids || defaultQueue.member_ids.length === 0) {
 			// Fallback: try first queue with members
 			const firstQueueWithMembers = (config.queues ?? []).find(
 				(q) => q.member_ids && q.member_ids.length > 0,
@@ -157,6 +158,7 @@ export const assignConversation = async (
 		.from("conversations")
 		.update({
 			assigned_to: assignedTo,
+			// biome-ignore lint/suspicious/noExplicitAny: Supabase Realtime channel options type mismatch
 		} as any)
 		.eq("id", input.conversationId)
 		.eq("workspace_id", input.workspaceId);
@@ -176,6 +178,7 @@ export const getAssignmentRules = async (
 	admin: SupabaseClient<Database>,
 	workspaceId: string,
 ): Promise<AssignmentRule[]> => {
+	// biome-ignore lint/suspicious/noExplicitAny: Supabase dynamic query builder
 	const result = await (admin as any)
 		.from("assignment_rules")
 		.select("*")
@@ -200,6 +203,7 @@ export const createAssignmentRule = async (
 		config: RoundRobinConfig | QueueBasedConfig;
 	},
 ): Promise<AssignmentRule> => {
+	// biome-ignore lint/suspicious/noExplicitAny: Supabase dynamic query builder
 	const insertResult = await (admin as any)
 		.from("assignment_rules")
 		.insert({
@@ -247,6 +251,7 @@ export const updateAssignmentRule = async (
 		updates.config = input.config as unknown as Json;
 	}
 
+	// biome-ignore lint/suspicious/noExplicitAny: Supabase dynamic query builder
 	const updateResult = await (admin as any)
 		.from("assignment_rules")
 		.update(updates)
@@ -269,6 +274,7 @@ export const deleteAssignmentRule = async (
 		workspaceId: string;
 	},
 ): Promise<void> => {
+	// biome-ignore lint/suspicious/noExplicitAny: Supabase dynamic query builder
 	const result = await (admin as any)
 		.from("assignment_rules")
 		.delete()

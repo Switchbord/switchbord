@@ -11,6 +11,7 @@ export const GET = async (_request: Request, context: RouteContext) => {
 	const { webhookId } = await context.params;
 	const webhook = await getWebhookEventById(
 		webhookId,
+		// biome-ignore lint/style/noNonNullAssertion: justified non-null assertion
 		(await resolveDefaultWorkspaceId())!,
 	);
 

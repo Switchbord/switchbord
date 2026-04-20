@@ -79,11 +79,10 @@ export function markdownToHtml(md: string): string {
 			continue;
 		}
 		if (inCodeBlock) {
-			html +=
-				line
-					.replace(/&/g, "&amp;")
-					.replace(/</g, "&lt;")
-					.replace(/>/g, "&gt;") + "\n";
+			html += `${line
+				.replace(/&/g, "&amp;")
+				.replace(/</g, "&lt;")
+				.replace(/>/g, "&gt;")}\n`;
 			continue;
 		}
 

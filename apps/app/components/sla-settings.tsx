@@ -1,5 +1,15 @@
 "use client";
 
+import {
+	AlertDialog,
+	AlertDialogAction,
+	AlertDialogCancel,
+	AlertDialogContent,
+	AlertDialogDescription,
+	AlertDialogFooter,
+	AlertDialogHeader,
+	AlertDialogTitle,
+} from "@repo/design-system/components/ui/alert-dialog";
 import { Button } from "@repo/design-system/components/ui/button";
 import {
 	Dialog,
@@ -13,16 +23,12 @@ import { Input } from "@repo/design-system/components/ui/input";
 import { Label } from "@repo/design-system/components/ui/label";
 import { Switch } from "@repo/design-system/components/ui/switch";
 import {
-	AlertDialog,
-	AlertDialogAction,
-	AlertDialogCancel,
-	AlertDialogContent,
-	AlertDialogDescription,
-	AlertDialogFooter,
-	AlertDialogHeader,
-	AlertDialogTitle,
-} from "@repo/design-system/components/ui/alert-dialog";
-import { AlertTriangleIcon, ClockIcon, PlusIcon, ShieldCheckIcon, Trash2Icon } from "lucide-react";
+	AlertTriangleIcon,
+	ClockIcon,
+	PlusIcon,
+	ShieldCheckIcon,
+	Trash2Icon,
+} from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 
 // ─── BORD-139: SLA settings — policy management + metrics dashboard ───
@@ -48,7 +54,9 @@ interface SLASettingsProps {
 	workspaceId: string;
 }
 
-export const SLASettings = ({ workspaceId }: SLASettingsProps) => {
+export const SLASettings = ({
+	workspaceId: _workspaceId,
+}: SLASettingsProps) => {
 	const [policies, setPolicies] = useState<readonly SLAPolicy[]>([]);
 	const [metrics, setMetrics] = useState<SLAMetricsData | null>(null);
 	const [loading, setLoading] = useState(true);
@@ -139,7 +147,9 @@ export const SLASettings = ({ workspaceId }: SLASettingsProps) => {
 			setDialogOpen(false);
 			await fetchData();
 		} catch (err) {
-			setFormError(err instanceof Error ? err.message : "Failed to save policy");
+			setFormError(
+				err instanceof Error ? err.message : "Failed to save policy",
+			);
 		} finally {
 			setSaving(false);
 		}
@@ -192,14 +202,18 @@ export const SLASettings = ({ workspaceId }: SLASettingsProps) => {
 							<ShieldCheckIcon className="size-3.5" />
 							Within Target
 						</div>
-						<div className="text-2xl font-semibold text-emerald-600">{metrics.withinTarget}</div>
+						<div className="text-2xl font-semibold text-emerald-600">
+							{metrics.withinTarget}
+						</div>
 					</div>
 					<div className="rounded-lg border border-border/70 p-3 space-y-1">
 						<div className="flex items-center gap-1.5 text-xs text-muted-foreground">
 							<AlertTriangleIcon className="size-3.5" />
 							Breached
 						</div>
-						<div className="text-2xl font-semibold text-red-600">{metrics.breached}</div>
+						<div className="text-2xl font-semibold text-red-600">
+							{metrics.breached}
+						</div>
 					</div>
 					<div className="rounded-lg border border-border/70 p-3 space-y-1">
 						<div className="flex items-center gap-1.5 text-xs text-muted-foreground">
@@ -250,7 +264,9 @@ export const SLASettings = ({ workspaceId }: SLASettingsProps) => {
 										)}
 									</div>
 									<div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
-										<span>First response: {policy.first_response_minutes}m</span>
+										<span>
+											First response: {policy.first_response_minutes}m
+										</span>
 										<span>Next response: {policy.next_response_minutes}m</span>
 										<span>Resolution: {policy.resolution_hours}h</span>
 									</div>
@@ -352,7 +368,11 @@ export const SLASettings = ({ workspaceId }: SLASettingsProps) => {
 					</div>
 
 					<DialogFooter>
-						<Button variant="outline" onClick={() => setDialogOpen(false)} disabled={saving}>
+						<Button
+							variant="outline"
+							onClick={() => setDialogOpen(false)}
+							disabled={saving}
+						>
 							Cancel
 						</Button>
 						<Button onClick={() => void handleSave()} disabled={saving}>
@@ -363,13 +383,16 @@ export const SLASettings = ({ workspaceId }: SLASettingsProps) => {
 			</Dialog>
 
 			{/* Delete Confirmation */}
-			<AlertDialog open={!!deleteTarget} onOpenChange={(open) => !open && setDeleteTarget(null)}>
+			<AlertDialog
+				open={!!deleteTarget}
+				onOpenChange={(open) => !open && setDeleteTarget(null)}
+			>
 				<AlertDialogContent>
 					<AlertDialogHeader>
 						<AlertDialogTitle>Delete SLA policy?</AlertDialogTitle>
 						<AlertDialogDescription>
-							This will permanently delete &quot;{deleteTarget?.name}&quot;. Conversations
-							using this policy will lose their SLA tracking.
+							This will permanently delete &quot;{deleteTarget?.name}&quot;.
+							Conversations using this policy will lose their SLA tracking.
 						</AlertDialogDescription>
 					</AlertDialogHeader>
 					<AlertDialogFooter>

@@ -190,7 +190,12 @@ export interface WorkspaceContext {
 	readonly timezone: string;
 }
 
-export type WorkspaceMemberRole = "owner" | "admin" | "billing" | "user" | "member";
+export type WorkspaceMemberRole =
+	| "owner"
+	| "admin"
+	| "billing"
+	| "user"
+	| "member";
 
 export type CanonicalWorkspaceMemberRole = WorkspaceMemberRole;
 

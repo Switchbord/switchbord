@@ -43,6 +43,7 @@ export const POST = async (request: Request, context: RouteContext) => {
 		return Response.json({ error: "rate_limit_exceeded" }, { status: 429 });
 	}
 	const { path = [] } = await context.params;
+	// biome-ignore lint/style/noNonNullAssertion: justified non-null assertion
 	const workspaceId = (await resolveDefaultWorkspaceId())!;
 	return handleJourneyCompatibility({
 		mode: "compat",

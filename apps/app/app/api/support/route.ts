@@ -70,10 +70,7 @@ export const POST = async (request: Request): Promise<NextResponse> => {
 	const apiKey = process.env.LINEAR_API_KEY;
 	if (!apiKey) {
 		console.error("[support] LINEAR_API_KEY is not configured");
-		return NextResponse.json(
-			{ error: "service_unavailable" },
-			{ status: 503 },
-		);
+		return NextResponse.json({ error: "service_unavailable" }, { status: 503 });
 	}
 
 	// Build the description with context
@@ -112,10 +109,7 @@ export const POST = async (request: Request): Promise<NextResponse> => {
 		if (!response.ok) {
 			const text = await response.text().catch(() => "");
 			console.error("[support] Linear API error:", response.status, text);
-			return NextResponse.json(
-				{ error: "linear_api_error" },
-				{ status: 502 },
-			);
+			return NextResponse.json({ error: "linear_api_error" }, { status: 502 });
 		}
 
 		const result = (await response.json()) as {
@@ -139,9 +133,6 @@ export const POST = async (request: Request): Promise<NextResponse> => {
 		});
 	} catch (error) {
 		console.error("[support] Unexpected error:", error);
-		return NextResponse.json(
-			{ error: "internal_error" },
-			{ status: 500 },
-		);
+		return NextResponse.json({ error: "internal_error" }, { status: 500 });
 	}
 };

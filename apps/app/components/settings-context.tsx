@@ -30,7 +30,13 @@ export const SettingsOverviewProvider = ({
 
 	return (
 		<SettingsContext.Provider
-			value={{ overview, currentRole, currentUserId, runtimeProviderApiVersion, setOverview }}
+			value={{
+				overview,
+				currentRole,
+				currentUserId,
+				runtimeProviderApiVersion,
+				setOverview,
+			}}
 		>
 			{children}
 		</SettingsContext.Provider>

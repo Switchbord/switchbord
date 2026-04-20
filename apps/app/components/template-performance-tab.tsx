@@ -1,6 +1,6 @@
 "use client";
 
-import { Badge } from "@repo/design-system/components/ui/badge";
+import { EmptyState } from "@repo/design-system/components/empty-state";
 import {
 	Card,
 	CardContent,
@@ -8,7 +8,6 @@ import {
 	CardHeader,
 	CardTitle,
 } from "@repo/design-system/components/ui/card";
-import { EmptyState } from "@repo/design-system/components/empty-state";
 import { Progress } from "@repo/design-system/components/ui/progress";
 import {
 	Table,
@@ -127,10 +126,7 @@ export const TemplatePerformanceTab = ({
 									</TableCell>
 									<TableCell className="text-right">
 										<div className="flex items-center justify-end gap-2">
-											<Progress
-												className="w-16"
-												value={row.deliveryRate}
-											/>
+											<Progress className="w-16" value={row.deliveryRate} />
 											<span className="tabular-nums text-sm">
 												{Math.round(row.deliveryRate)}%
 											</span>
@@ -138,10 +134,7 @@ export const TemplatePerformanceTab = ({
 									</TableCell>
 									<TableCell className="text-right">
 										<div className="flex items-center justify-end gap-2">
-											<Progress
-												className="w-16"
-												value={row.readRate}
-											/>
+											<Progress className="w-16" value={row.readRate} />
 											<span className="tabular-nums text-sm">
 												{Math.round(row.readRate)}%
 											</span>

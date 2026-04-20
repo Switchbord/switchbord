@@ -7,16 +7,19 @@
  * primary business operation (fail-open).
  */
 
-import { type SupabaseClient } from "@supabase/supabase-js";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Json } from "../types";
 import { createAdminClient } from "./admin-client";
 
 // ─── Event type constants ───
 
 export const MESSAGING_EVENT_MESSAGE_SENT = "message.sent" as const;
-export const MESSAGING_EVENT_MESSAGE_STATUS_UPDATED = "message.status_updated" as const;
-export const MESSAGING_EVENT_INBOUND_MESSAGE_RECEIVED = "message.inbound_received" as const;
-export const MESSAGING_EVENT_CONVERSATION_STATE_CHANGED = "conversation.state_changed" as const;
+export const MESSAGING_EVENT_MESSAGE_STATUS_UPDATED =
+	"message.status_updated" as const;
+export const MESSAGING_EVENT_INBOUND_MESSAGE_RECEIVED =
+	"message.inbound_received" as const;
+export const MESSAGING_EVENT_CONVERSATION_STATE_CHANGED =
+	"conversation.state_changed" as const;
 
 export type MessagingEventType =
 	| typeof MESSAGING_EVENT_MESSAGE_SENT

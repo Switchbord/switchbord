@@ -1,8 +1,8 @@
 import { auth } from "@repo/auth/server";
 import {
 	createAdminClient,
-	getConversationNotes,
 	createConversationNote,
+	getConversationNotes,
 } from "@repo/database";
 import { NextResponse } from "next/server";
 import { resolveOperatorWorkspaceAccessForRequest } from "@/lib/operator-access";
@@ -57,7 +57,11 @@ export const GET = async (_request: Request, context: RouteContext) => {
 		const normalizedConversationId = validateId(conversationId);
 
 		const admin = createAdminClient();
-		const notes = await getConversationNotes(admin, workspaceId, normalizedConversationId);
+		const notes = await getConversationNotes(
+			admin,
+			workspaceId,
+			normalizedConversationId,
+		);
 
 		return NextResponse.json({ notes });
 	} catch (error) {
@@ -101,7 +105,12 @@ export const POST = async (request: Request, context: RouteContext) => {
 		if (error instanceof Error && error.message === "forbidden") {
 			return NextResponse.json({ error: "forbidden" }, { status: 403 });
 		}
-		if (error instanceof Error && (error.message === "invalid_id" || error.message === "invalid_body" || error.message === "body_too_long")) {
+		if (
+			error instanceof Error &&
+			(error.message === "invalid_id" ||
+				error.message === "invalid_body" ||
+				error.message === "body_too_long")
+		) {
 			return NextResponse.json({ error: error.message }, { status: 400 });
 		}
 		console.error("[conversation-notes-create] Error:", error);

@@ -8,7 +8,12 @@
  *   4. Default locale (en)
  */
 
-import { locales, defaultLocale, LOCALE_COOKIE, type Locale } from "@/i18n/routing";
+import {
+	defaultLocale,
+	LOCALE_COOKIE,
+	type Locale,
+	locales,
+} from "@/i18n/routing";
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -17,7 +22,8 @@ import { locales, defaultLocale, LOCALE_COOKIE, type Locale } from "@/i18n/routi
 /**
  * Normalise a locale tag to our short form (e.g. "en-US" → "en").
  */
-const normalizeLocale = (tag: string): string => tag.split("-")[0].toLowerCase();
+const normalizeLocale = (tag: string): string =>
+	tag.split("-")[0].toLowerCase();
 
 /**
  * Find the best matching locale from our supported list.
@@ -43,7 +49,9 @@ const findBestMatch = (candidates: readonly string[]): Locale => {
  * Pass the raw value of the `Cookie` header — the function will
  * extract the relevant entry automatically.
  */
-export const detectLanguageFromCookie = (cookieHeader: string): Locale | null => {
+export const detectLanguageFromCookie = (
+	cookieHeader: string,
+): Locale | null => {
 	const match = cookieHeader
 		.split(";")
 		.map((pair) => pair.trim())

@@ -1,258 +1,231 @@
 // Auto-generated façade — BORD-202
 // This file re-exports from domain modules for backward compatibility.
 
-// ─── Workspaces ───
-export {
-	normalizeEmail,
-	formatWorkspaceNameFromSlug,
-	defaultCustomerDataSettings,
-	defaultBillingSettings,
-	defaultDeveloperIntegrations,
-	resolveDeveloperEndpoints,
-	resolveOnboardingStatus,
-	readSettingsMetadata,
-	mergeWorkspaceMetadata,
-	resolveCallerWorkspaceFromSupabase,
-	listUserWorkspaces,
-	type UserWorkspaceEntry,
-	getUserWorkspacesFromSupabase,
-	createWorkspaceInSupabase,
-	resolveOperatorAccessInSupabase,
-	getWorkspaceContextFromSupabase,
-	getSettingsOverviewFromSupabase,
-	resolveWorkspaceContext,
-	updateWorkspaceProfileInSupabase,
-	updateCustomerDataSettingsInSupabase,
-	updateBillingSettingsInSupabase,
-	updateDeveloperIntegrationsInSupabase,
-} from "./adapters/workspaces";
-
-// ─── Channels (extracted from workspaces) ───
-export {
-	buildCredentialStatus,
-	resolvePlatformCredentialStatuses,
-	resolveWorkspaceCredentialStatuses,
-	workspaceSecretDescriptors,
-	readPrimaryChannel,
-	ensureDefaultChannel,
-	updateChannelSettingsInSupabase,
-	readPrimaryChannelIdentifiers,
-	upsertWorkspaceSecretsInSupabase,
-	validateWorkspaceSecretsInSupabase,
-	resolveWorkspaceSecretInSupabase,
-} from "./adapters/channels";
-
-// ─── Members (extracted from workspaces) ───
-export {
-	_readWorkspaceMembership,
-	resolveUserEmailById,
-	upsertWorkspaceMembership,
-	listWorkspaceMembersInSupabase,
-	ensureWorkspaceRoleCanMutateMembers,
-	loadWorkspaceMemberRole,
-	ensureOwnerDemotionSafe,
-	_countWorkspaceMembersInSupabase,
-	mapWorkspaceInviteRow,
-	listWorkspaceInvitesInSupabase,
-	getWorkspaceAccessSettingsFromSupabase,
-	createWorkspaceInviteInSupabase,
-	revokeWorkspaceInviteInSupabase,
-	removeWorkspaceMemberFromSupabase,
-	updateWorkspaceMemberRoleInSupabase,
-	acceptMatchingInviteInSupabase,
-	getWorkspaceInviteByToken,
-	acceptWorkspaceInviteByToken,
-	resendWorkspaceInviteInSupabase,
-	type InviteWithWorkspace,
-} from "./adapters/members";
-
-// ─── Contacts ───
-export {
-	listContactsFromSupabase,
-	listTagsFromSupabase,
-	syncContactInSupabase,
-	exportContactDataFromSupabase,
-	eraseContactDataFromSupabase,
-	createContactInSupabase,
-	updateContactInSupabase,
-	deleteContactInSupabase,
-	tagContactsInSupabase,
-} from "./adapters/contacts";
-
-export type {
-	ContactDataExport,
-	ContactInput,
-	ContactPatch,
-} from "./adapters/contacts";
-
 // BORD-130: Bulk contact operations
 export {
-	bulkTagContactsInSupabase,
 	bulkAddToSegmentInSupabase,
 	bulkDeleteContactsInSupabase,
 	bulkExportContactsInSupabase,
+	bulkTagContactsInSupabase,
 } from "./adapters/bulk-contacts";
-
-// ─── Conversations (extracted from messages) ───
-export {
-	mapMessageDirection,
-	mapConversationStatus,
-	resolveServiceWindowClosesAt,
-	mapMessageRow,
-	createConversationTag,
-	buildQuickActions,
-	listConversationsFromSupabase,
-	getConversationByIdFromSupabase,
-	getInboxSummaryFromSupabase,
-} from "./adapters/conversations";
-
-// ─── Templates ───
-export {
-	listTemplatesFromSupabase,
-	createTemplateInSupabase,
-	syncTemplatesFromMetaInSupabase,
-} from "./adapters/templates";
-
-export type { TemplateSyncSummary } from "./adapters/templates";
-
-// ─── Campaigns ───
-export {
-	listCampaignsFromSupabase,
-	getCampaignByIdFromSupabase,
-	createCampaignInSupabase,
-	launchCampaignInSupabase,
-	pauseCampaignInSupabase,
-	scheduleCampaignInSupabase,
-	dispatchCampaignInSupabase,
-} from "./adapters/campaigns";
-
-export {
-	listJourneysFromSupabase,
-} from "./adapters/journeys";
-
-// ─── Messages ───
-export {
-	insertAuditLog,
-	writeAuditLogInSupabase,
-	incrementUsageStatInSupabase,
-	queueOutboxJobInSupabase,
-	appendOutboundMessageInSupabase,
-	createDraftOutboundMessageInSupabase,
-	mapProviderMessageStatus,
-	resolveServiceWindowState,
-	ensureChannelForSignal,
-	findOrCreateConversation,
-	insertMessageEvent,
-	upsertInboundMessage,
-	applyProviderStatusUpdate,
-	failMessageDispatchInSupabase,
-	mergeMessagePayload,
-	loadMessageDispatchContext,
-	dispatchMessageViaMetaInSupabase,
-} from "./adapters/messages";
-
-export type { AuditLogWriteEntry } from "./adapters/messages";
-
-// ─── Insights ───
-export {
-	getRuntimeStatusFromSupabase,
-	listWebhookDeliveriesFromSupabase,
-	listWebhookRejectionsFromSupabase,
-	listOutboxJobsFromSupabase,
-	listAccountAlertsFromSupabase,
-	listAuditLogsFromSupabase,
-	getOperationsSnapshotFromSupabase,
-	getUsageStatsFromSupabase,
-} from "./adapters/insights";
-
-export type { UsageStats } from "./adapters/insights";
-
-// ─── Webhooks ───
-export {
-	recordWebhookDeliveryInSupabase,
-	recordWebhookEventInSupabase,
-	getWebhookEventByIdFromSupabase,
-	ingestMetaWebhookInSupabase,
-	replayWebhookDeliveryInSupabase,
-	replayWebhookEventInSupabase,
-} from "./adapters/webhook";
-
-// ─── Outbox ───
-export {
-	claimNextOutboxJobFromSupabase,
-	completeOutboxJobInSupabase,
-	failOutboxJobInSupabase,
-	rateLimitOutboxJobInSupabase,
-	executeOutboxJobInSupabase,
-} from "./adapters/outbox";
-
-// ─── Settings / API Keys ───
-export {
-	createApiKeyInSupabase,
-	listApiKeysFromSupabase,
-	revokeApiKeyInSupabase,
-	deleteApiKeyFromSupabase,
-	validateApiKeyInSupabase,
-} from "./adapters/settings";
-
-// ─── Consent ───
-export {
-	recordConsentEventInSupabase,
-	getConsentStateInSupabase,
-	listConsentHistoryInSupabase,
-} from "./adapters/consent";
-
 export type {
-	ConsentEventType,
-	ConsentEventSource,
-	ConsentStateValue,
-	ConsentEventRecord,
-} from "./adapters/consent";
-
-// ─── Interactive Messages ───
-export {
-	sendQuickReply,
-	sendListMessage,
-} from "./adapters/interactive-messages";
-
-// BORD-90: Audience segmentation
-export {
-	buildSegmentQuery,
-	previewSegment,
-	getSegmentContactCount,
-} from "./adapters/segment-builder";
-
-// BORD-88: Campaign delivery analytics
-export {
-	getCampaignDeliveryAnalytics,
-	getCampaignComparison,
-} from "./adapters/campaign-analytics";
-
-export type {
+	CampaignComparisonRow,
+	CampaignDeliveryAnalytics,
 	CampaignDeliverySummary,
 	DeliveryTimeBucket,
 	ErrorBreakdownEntry,
-	CampaignDeliveryAnalytics,
-	CampaignComparisonRow,
 } from "./adapters/campaign-analytics";
-
-// BORD-134: Conversation routing — manual assign, reassign, unassign
+// BORD-88: Campaign delivery analytics
 export {
-	assignConversation,
-	unassignConversation,
-	getWorkspaceOperators,
-	getOperatorWorkload,
-	type OperatorWithLoad,
-} from "./adapters/conversation-routing";
-
-// BORD-133: Campaign comparison dashboard
-export {
-	getCampaignComparison as getCampaignComparisonV2,
-	getCampaignTimeSeries,
-} from "./adapters/campaign-comparison";
-
+	getCampaignComparison,
+	getCampaignDeliveryAnalytics,
+} from "./adapters/campaign-analytics";
 export type {
 	CampaignComparisonRow as CampaignComparisonRowV2,
 	CampaignComparisonSortKey,
 	CampaignTimeSeriesPoint,
 } from "./adapters/campaign-comparison";
+// BORD-133: Campaign comparison dashboard
+export {
+	getCampaignComparison as getCampaignComparisonV2,
+	getCampaignTimeSeries,
+} from "./adapters/campaign-comparison";
+// ─── Campaigns ───
+export {
+	createCampaignInSupabase,
+	dispatchCampaignInSupabase,
+	getCampaignByIdFromSupabase,
+	launchCampaignInSupabase,
+	listCampaignsFromSupabase,
+	pauseCampaignInSupabase,
+	scheduleCampaignInSupabase,
+} from "./adapters/campaigns";
+// ─── Channels (extracted from workspaces) ───
+export {
+	buildCredentialStatus,
+	ensureDefaultChannel,
+	readPrimaryChannel,
+	readPrimaryChannelIdentifiers,
+	resolvePlatformCredentialStatuses,
+	resolveWorkspaceCredentialStatuses,
+	resolveWorkspaceSecretInSupabase,
+	updateChannelSettingsInSupabase,
+	upsertWorkspaceSecretsInSupabase,
+	validateWorkspaceSecretsInSupabase,
+	workspaceSecretDescriptors,
+} from "./adapters/channels";
+export type {
+	ConsentEventRecord,
+	ConsentEventSource,
+	ConsentEventType,
+	ConsentStateValue,
+} from "./adapters/consent";
+// ─── Consent ───
+export {
+	getConsentStateInSupabase,
+	listConsentHistoryInSupabase,
+	recordConsentEventInSupabase,
+} from "./adapters/consent";
+export type {
+	ContactDataExport,
+	ContactInput,
+	ContactPatch,
+} from "./adapters/contacts";
+// ─── Contacts ───
+export {
+	createContactInSupabase,
+	deleteContactInSupabase,
+	eraseContactDataFromSupabase,
+	exportContactDataFromSupabase,
+	listContactsFromSupabase,
+	listTagsFromSupabase,
+	syncContactInSupabase,
+	tagContactsInSupabase,
+	updateContactInSupabase,
+} from "./adapters/contacts";
+// BORD-134: Conversation routing — manual assign, reassign, unassign
+export {
+	assignConversation,
+	getOperatorWorkload,
+	getWorkspaceOperators,
+	type OperatorWithLoad,
+	unassignConversation,
+} from "./adapters/conversation-routing";
+// ─── Conversations (extracted from messages) ───
+export {
+	buildQuickActions,
+	createConversationTag,
+	getConversationByIdFromSupabase,
+	getInboxSummaryFromSupabase,
+	listConversationsFromSupabase,
+	mapConversationStatus,
+	mapMessageDirection,
+	mapMessageRow,
+	resolveServiceWindowClosesAt,
+} from "./adapters/conversations";
+export type { UsageStats } from "./adapters/insights";
+// ─── Insights ───
+export {
+	getOperationsSnapshotFromSupabase,
+	getRuntimeStatusFromSupabase,
+	getUsageStatsFromSupabase,
+	listAccountAlertsFromSupabase,
+	listAuditLogsFromSupabase,
+	listOutboxJobsFromSupabase,
+	listWebhookDeliveriesFromSupabase,
+	listWebhookRejectionsFromSupabase,
+} from "./adapters/insights";
+// ─── Interactive Messages ───
+export {
+	sendListMessage,
+	sendQuickReply,
+} from "./adapters/interactive-messages";
+export { listJourneysFromSupabase } from "./adapters/journeys";
+// ─── Members (extracted from workspaces) ───
+export {
+	_countWorkspaceMembersInSupabase,
+	_readWorkspaceMembership,
+	acceptMatchingInviteInSupabase,
+	acceptWorkspaceInviteByToken,
+	createWorkspaceInviteInSupabase,
+	ensureOwnerDemotionSafe,
+	ensureWorkspaceRoleCanMutateMembers,
+	getWorkspaceAccessSettingsFromSupabase,
+	getWorkspaceInviteByToken,
+	type InviteWithWorkspace,
+	listWorkspaceInvitesInSupabase,
+	listWorkspaceMembersInSupabase,
+	loadWorkspaceMemberRole,
+	mapWorkspaceInviteRow,
+	removeWorkspaceMemberFromSupabase,
+	resendWorkspaceInviteInSupabase,
+	resolveUserEmailById,
+	revokeWorkspaceInviteInSupabase,
+	updateWorkspaceMemberRoleInSupabase,
+	upsertWorkspaceMembership,
+} from "./adapters/members";
+export type { AuditLogWriteEntry } from "./adapters/messages";
+// ─── Messages ───
+export {
+	appendOutboundMessageInSupabase,
+	applyProviderStatusUpdate,
+	createDraftOutboundMessageInSupabase,
+	dispatchMessageViaMetaInSupabase,
+	ensureChannelForSignal,
+	failMessageDispatchInSupabase,
+	findOrCreateConversation,
+	incrementUsageStatInSupabase,
+	insertAuditLog,
+	insertMessageEvent,
+	loadMessageDispatchContext,
+	mapProviderMessageStatus,
+	mergeMessagePayload,
+	queueOutboxJobInSupabase,
+	resolveServiceWindowState,
+	upsertInboundMessage,
+	writeAuditLogInSupabase,
+} from "./adapters/messages";
+// ─── Outbox ───
+export {
+	claimNextOutboxJobFromSupabase,
+	completeOutboxJobInSupabase,
+	executeOutboxJobInSupabase,
+	failOutboxJobInSupabase,
+	rateLimitOutboxJobInSupabase,
+} from "./adapters/outbox";
+
+// BORD-90: Audience segmentation
+export {
+	buildSegmentQuery,
+	getSegmentContactCount,
+	previewSegment,
+} from "./adapters/segment-builder";
+// ─── Settings / API Keys ───
+export {
+	createApiKeyInSupabase,
+	deleteApiKeyFromSupabase,
+	listApiKeysFromSupabase,
+	revokeApiKeyInSupabase,
+	validateApiKeyInSupabase,
+} from "./adapters/settings";
+export type { TemplateSyncSummary } from "./adapters/templates";
+// ─── Templates ───
+export {
+	createTemplateInSupabase,
+	listTemplatesFromSupabase,
+	syncTemplatesFromMetaInSupabase,
+} from "./adapters/templates";
+// ─── Webhooks ───
+export {
+	getWebhookEventByIdFromSupabase,
+	ingestMetaWebhookInSupabase,
+	recordWebhookDeliveryInSupabase,
+	recordWebhookEventInSupabase,
+	replayWebhookDeliveryInSupabase,
+	replayWebhookEventInSupabase,
+} from "./adapters/webhook";
+// ─── Workspaces ───
+export {
+	createWorkspaceInSupabase,
+	defaultBillingSettings,
+	defaultCustomerDataSettings,
+	defaultDeveloperIntegrations,
+	formatWorkspaceNameFromSlug,
+	getSettingsOverviewFromSupabase,
+	getUserWorkspacesFromSupabase,
+	getWorkspaceContextFromSupabase,
+	listUserWorkspaces,
+	mergeWorkspaceMetadata,
+	normalizeEmail,
+	readSettingsMetadata,
+	resolveCallerWorkspaceFromSupabase,
+	resolveDeveloperEndpoints,
+	resolveOnboardingStatus,
+	resolveOperatorAccessInSupabase,
+	resolveWorkspaceContext,
+	type UserWorkspaceEntry,
+	updateBillingSettingsInSupabase,
+	updateCustomerDataSettingsInSupabase,
+	updateDeveloperIntegrationsInSupabase,
+	updateWorkspaceProfileInSupabase,
+} from "./adapters/workspaces";

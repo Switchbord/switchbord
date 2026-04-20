@@ -42,9 +42,7 @@ export const POST = async (request: Request) => {
 				.in("tag_id", payload.tagIds);
 
 			if (linksResult.error) {
-				throw new Error(
-					`audience-count: ${linksResult.error.message}`,
-				);
+				throw new Error(`audience-count: ${linksResult.error.message}`);
 			}
 
 			const contactIds = [
@@ -66,9 +64,7 @@ export const POST = async (request: Request) => {
 					.in("id", contactIds);
 
 				if (contactsResult.error) {
-					throw new Error(
-						`audience-count: ${contactsResult.error.message}`,
-					);
+					throw new Error(`audience-count: ${contactsResult.error.message}`);
 				}
 
 				count = contactsResult.count ?? 0;
@@ -78,10 +74,7 @@ export const POST = async (request: Request) => {
 		return NextResponse.json({ count });
 	} catch (error) {
 		if (error instanceof Error && error.message === "unauthenticated") {
-			return NextResponse.json(
-				{ error: "unauthenticated" },
-				{ status: 401 },
-			);
+			return NextResponse.json({ error: "unauthenticated" }, { status: 401 });
 		}
 		if (error instanceof Error && error.message === "forbidden") {
 			return NextResponse.json({ error: "forbidden" }, { status: 403 });

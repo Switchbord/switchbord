@@ -143,6 +143,7 @@ export const createDraftJourney = async (input: {
 }): Promise<JourneyDetail> => {
 	const admin = createAdminClient();
 	const graph = emptyGraph();
+	// biome-ignore lint/suspicious/noExplicitAny: Supabase dynamic query builder
 	const { data, error } = await (admin as any)
 		.from("journeys")
 		.insert({
@@ -183,6 +184,7 @@ export const updateJourneyGraph = async (input: {
 	if (input.name !== undefined) patch.name = input.name;
 	if (input.description !== undefined) patch.description = input.description;
 
+	// biome-ignore lint/suspicious/noExplicitAny: Supabase dynamic query builder
 	const { data, error } = await (admin as any)
 		.from("journeys")
 		.update(patch)
@@ -260,6 +262,7 @@ export const publishJourney = async (input: {
 		throw new Error(`snapshot journey version: ${snapshot.error.message}`);
 	}
 
+	// biome-ignore lint/suspicious/noExplicitAny: Supabase dynamic query builder
 	const { error: updateError } = await (admin as any)
 		.from("journeys")
 		.update({

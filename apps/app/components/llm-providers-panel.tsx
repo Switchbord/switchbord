@@ -1,5 +1,6 @@
 "use client";
 
+import { SkeletonSettingsCard } from "@repo/design-system/components/skeleton-primitives";
 import { Badge } from "@repo/design-system/components/ui/badge";
 import { Button } from "@repo/design-system/components/ui/button";
 import {
@@ -9,7 +10,6 @@ import {
 	CardHeader,
 	CardTitle,
 } from "@repo/design-system/components/ui/card";
-import { SkeletonSettingsCard } from "@repo/design-system/components/skeleton-primitives";
 import {
 	Field,
 	FieldGroup,
@@ -581,9 +581,7 @@ export const LlmProvidersPanel = () => {
 			{/* Provider cards */}
 			<div className="grid gap-4 md:grid-cols-3">
 				{loading
-					? providerDefs.map((def) => (
-							<SkeletonSettingsCard key={def.id} />
-						))
+					? providerDefs.map((def) => <SkeletonSettingsCard key={def.id} />)
 					: providerDefs.map((def) => {
 							const status = providers.find((p) => p.id === def.id);
 							const state = saveStates[def.id];
@@ -658,10 +656,10 @@ export const LlmProvidersPanel = () => {
 														{state.error}
 													</span>
 												) : state.saved ? (
-<span className="flex items-center gap-1 text-emerald-600 dark:text-emerald-400">
-										<CheckCircle2Icon className="size-3" />
-										Saved successfully
-									</span>
+													<span className="flex items-center gap-1 text-emerald-600 dark:text-emerald-400">
+														<CheckCircle2Icon className="size-3" />
+														Saved successfully
+													</span>
 												) : null}
 											</p>
 											<Button
@@ -745,10 +743,10 @@ export const LlmProvidersPanel = () => {
 							<p className="text-xs text-destructive">{ollamaState.error}</p>
 						)}
 						{ollamaState.testResult && (
-<p className="text-xs text-emerald-600 dark:text-emerald-400 flex items-center gap-1">
-									<CheckCircle2Icon className="size-3" />
-									{ollamaState.testResult}
-								</p>
+							<p className="text-xs text-emerald-600 dark:text-emerald-400 flex items-center gap-1">
+								<CheckCircle2Icon className="size-3" />
+								{ollamaState.testResult}
+							</p>
 						)}
 						<div className="flex gap-2 pt-1">
 							<Button
@@ -848,10 +846,10 @@ export const LlmProvidersPanel = () => {
 							<p className="text-xs text-destructive">{vllmState.error}</p>
 						)}
 						{vllmState.testResult && (
-<p className="text-xs text-emerald-600 dark:text-emerald-400 flex items-center gap-1">
-									<CheckCircle2Icon className="size-3" />
-									{vllmState.testResult}
-								</p>
+							<p className="text-xs text-emerald-600 dark:text-emerald-400 flex items-center gap-1">
+								<CheckCircle2Icon className="size-3" />
+								{vllmState.testResult}
+							</p>
 						)}
 						<div className="flex gap-2 pt-1">
 							<Button
@@ -1083,8 +1081,6 @@ export const LlmProvidersPanel = () => {
 					</Button>
 				</CardContent>
 			</Card>
-
-	
 		</div>
 	);
 };

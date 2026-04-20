@@ -52,12 +52,17 @@ export const GET = async (
 			rawDefinition = JSON.parse(decodeURIComponent(definitionParam));
 		} catch {
 			return NextResponse.json(
-				{ error: "invalid_definition", detail: "Could not parse definition as JSON." },
+				{
+					error: "invalid_definition",
+					detail: "Could not parse definition as JSON.",
+				},
 				{ status: 400 },
 			);
 		}
 
-		const segment = segmentDefinitionSchema.parse(rawDefinition) as SegmentDefinition;
+		const segment = segmentDefinitionSchema.parse(
+			rawDefinition,
+		) as SegmentDefinition;
 
 		const admin = createAdminClient();
 		const preview = await getSegmentPreview(admin, workspaceId, segment);

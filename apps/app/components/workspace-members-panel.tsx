@@ -1,6 +1,9 @@
 "use client";
 
-import { Avatar, AvatarFallback } from "@repo/design-system/components/ui/avatar";
+import {
+	Avatar,
+	AvatarFallback,
+} from "@repo/design-system/components/ui/avatar";
 import { Badge } from "@repo/design-system/components/ui/badge";
 import { Button } from "@repo/design-system/components/ui/button";
 import {
@@ -17,10 +20,7 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from "@repo/design-system/components/ui/select";
-import type {
-	SettingsOverview,
-	WorkspaceMemberRole,
-} from "@repo/domain";
+import type { SettingsOverview, WorkspaceMemberRole } from "@repo/domain";
 import {
 	MailPlusIcon,
 	RefreshCcwIcon,
@@ -28,13 +28,9 @@ import {
 	Trash2Icon,
 	UserIcon,
 } from "lucide-react";
-import {
-	type FormEvent,
-	useState,
-	useTransition,
-} from "react";
-import { useSettingsOverview } from "./settings-context";
+import { useState, useTransition } from "react";
 import { InviteMemberDialog } from "./invite-member-dialog";
+import { useSettingsOverview } from "./settings-context";
 
 // ---------------------------------------------------------------------------
 // Simplified role mapping (BORD-275)
@@ -75,8 +71,7 @@ const CHANGEABLE_ROLES: readonly WorkspaceMemberRole[] = [
 // Utility
 // ---------------------------------------------------------------------------
 
-const emailInitial = (email: string) =>
-	email.charAt(0).toUpperCase() || "?";
+const emailInitial = (email: string) => email.charAt(0).toUpperCase() || "?";
 
 const formatDate = (iso: string) => new Date(iso).toLocaleDateString();
 
@@ -283,8 +278,12 @@ const saveMessageClassName = (status: SaveState) =>
 // ---------------------------------------------------------------------------
 
 export const WorkspaceMembersPanel = () => {
-	const { overview: initialOverview, setOverview, currentRole, currentUserId } =
-		useSettingsOverview();
+	const {
+		overview: initialOverview,
+		setOverview,
+		currentRole,
+		currentUserId,
+	} = useSettingsOverview();
 	const canManageAccess = currentRole === "owner" || currentRole === "admin";
 	const [overview, setOverviewState] = useState(initialOverview);
 	const [revokeState, setRevokeState] = useState<SaveState>(initialState);
@@ -293,9 +292,8 @@ export const WorkspaceMembersPanel = () => {
 		useState<SaveState>(initialState);
 	const [memberRemoveState, setMemberRemoveState] =
 		useState<SaveState>(initialState);
-	const [inviteSaveState, setInviteSaveState] = useState<SaveState>(
-		initialState,
-	);
+	const [inviteSaveState, setInviteSaveState] =
+		useState<SaveState>(initialState);
 	const [, startTransition] = useTransition();
 
 	const applyOverview = (nextOverview: SettingsOverview) => {
@@ -373,9 +371,7 @@ export const WorkspaceMembersPanel = () => {
 					};
 
 					if (!response.ok || !body.overview) {
-						throw new Error(
-							body.error ?? "workspace_invite_revoke_failed",
-						);
+						throw new Error(body.error ?? "workspace_invite_revoke_failed");
 					}
 
 					applyOverview(body.overview);
@@ -398,12 +394,9 @@ export const WorkspaceMembersPanel = () => {
 		setResendState({ kind: "saving", message: "Resending invite…" });
 
 		startTransition(() => {
-			void fetch(
-				`/api/workspace/members/invites/${inviteId}/resend`,
-				{
-					method: "POST",
-				},
-			)
+			void fetch(`/api/workspace/members/invites/${inviteId}/resend`, {
+				method: "POST",
+			})
 				.then(async (response) => {
 					const body = (await response.json()) as {
 						error?: string;
@@ -411,9 +404,7 @@ export const WorkspaceMembersPanel = () => {
 					};
 
 					if (!response.ok || !body.overview) {
-						throw new Error(
-							body.error ?? "workspace_invite_resend_failed",
-						);
+						throw new Error(body.error ?? "workspace_invite_resend_failed");
 					}
 
 					applyOverview(body.overview);
@@ -492,9 +483,7 @@ export const WorkspaceMembersPanel = () => {
 					};
 
 					if (!response.ok || !body.overview) {
-						throw new Error(
-							body.error ?? "workspace_member_remove_failed",
-						);
+						throw new Error(body.error ?? "workspace_member_remove_failed");
 					}
 
 					applyOverview(body.overview);
@@ -527,8 +516,7 @@ export const WorkspaceMembersPanel = () => {
 					<h2 className="text-lg font-semibold">Members</h2>
 					<p className="text-sm text-muted-foreground">
 						{overview.access.members.length} member
-						{overview.access.members.length !== 1 ? "s" : ""} · Your
-						role:{" "}
+						{overview.access.members.length !== 1 ? "s" : ""} · Your role:{" "}
 						<span className="dark:text-emerald-400 font-medium">
 							{formatRoleLabel(toSimplifiedRole(currentRole ?? "user"))}
 						</span>

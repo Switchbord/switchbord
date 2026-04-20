@@ -97,7 +97,7 @@ export const DELETE = async () => {
 
 		// Fetch current logo keys so we can delete from storage
 		// biome-ignore lint/suspicious/noExplicitAny: logo_url/logo_thumb_url added by BORD-187 migration
-		const { data: ws } = await (admin as any)
+		const { data: _ws } = await (admin as any)
 			.from("workspaces")
 			.select("logo_url, logo_thumb_url")
 			.eq("id", session.workspaceId)

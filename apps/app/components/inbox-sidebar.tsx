@@ -1,20 +1,19 @@
 "use client";
 
+import type { ConversationLabel } from "@repo/database";
 import { EmptyState } from "@repo/design-system/components/empty-state";
+import { Kbd } from "@repo/design-system/components/ui/kbd";
 import {
 	SidebarContent,
 	SidebarGroup,
 	SidebarGroupContent,
 	SidebarInset,
 	SidebarProvider,
-	SidebarRail,
 	useSidebar,
 } from "@repo/design-system/components/ui/sidebar";
-import { Kbd } from "@repo/design-system/components/ui/kbd";
 import { formatRelativeTime } from "@repo/design-system/lib/format-time";
 import { cn } from "@repo/design-system/lib/utils";
 import type { Conversation } from "@repo/domain";
-import type { ConversationLabel } from "@repo/database";
 import {
 	CheckCheck,
 	Clock,
@@ -25,8 +24,8 @@ import {
 	User,
 } from "lucide-react";
 import { useState } from "react";
-import { MessageSearch } from "./message-search";
 import { LabelBadge } from "./label-badge";
+import { MessageSearch } from "./message-search";
 import { SLAIndicator } from "./sla-indicator";
 
 // ── Types ──────────────────────────────────────────────────────────────────
@@ -95,7 +94,7 @@ const InnerSidebar = ({
 	conversationLabelsMap,
 }: InnerSidebarProps) => {
 	const { open, toggleSidebar } = useSidebar();
-	const [query, setQuery] = useState("");
+	const [query, _setQuery] = useState("");
 
 	const sectionConversations = filterConversations(
 		conversations,
@@ -163,38 +162,39 @@ const InnerSidebar = ({
 
 			{/* Right conversation list — visible only when expanded */}
 			{open ? (
-			<SidebarContent className="flex min-w-0 flex-1 flex-col overflow-hidden !p-0 !gap-0">
+				<SidebarContent className="flex min-w-0 flex-1 flex-col overflow-hidden !p-0 !gap-0">
 					{/* Search — full-text message search */}
 					<div className="flex-none p-3 border-b border-sidebar-border/60">
 						<div className="flex items-center justify-between gap-2 mb-2">
-						<span className="text-sm font-semibold text-sidebar-foreground leading-none">
-							{sections.find((s) => s.id === activeSection)?.title ?? "Inbox"}
-						</span>
-						<button
-							type="button"
-							onClick={() => onUnreadToggle(!unreadOnly)}
-							className={cn(
-								"rounded px-1.5 py-0.5 text-[10px] font-medium transition-colors",
-								unreadOnly
-									? "bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-950/30 dark:text-emerald-400 dark:border-emerald-800"
-									: "text-sidebar-foreground/50 hover:text-sidebar-foreground",
-							)}
-							title={unreadOnly ? "Showing unread only" : "Show unread only"}
-						>
-							Unread
-						</button>
+							<span className="text-sm font-semibold text-sidebar-foreground leading-none">
+								{sections.find((s) => s.id === activeSection)?.title ?? "Inbox"}
+							</span>
+							<button
+								type="button"
+								onClick={() => onUnreadToggle(!unreadOnly)}
+								className={cn(
+									"rounded px-1.5 py-0.5 text-[10px] font-medium transition-colors",
+									unreadOnly
+										? "bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-950/30 dark:text-emerald-400 dark:border-emerald-800"
+										: "text-sidebar-foreground/50 hover:text-sidebar-foreground",
+								)}
+								title={unreadOnly ? "Showing unread only" : "Show unread only"}
+							>
+								Unread
+							</button>
+						</div>
+						<MessageSearch
+							searchInputRef={searchInputRef}
+							onSelectConversation={(id) => {
+								onSelect(id);
+								onSearchSelectConversation?.(id);
+							}}
+						/>
+						<p className="mt-1.5 text-[10px] text-sidebar-foreground/40">
+							Press <Kbd className="inline px-0.5 py-0 text-[9px]">?</Kbd> for
+							shortcuts
+						</p>
 					</div>
-					<MessageSearch
-						searchInputRef={searchInputRef}
-						onSelectConversation={(id) => {
-							onSelect(id);
-							onSearchSelectConversation?.(id);
-						}}
-					/>
-					<p className="mt-1.5 text-[10px] text-sidebar-foreground/40">
-						Press <Kbd className="inline px-0.5 py-0 text-[9px]">?</Kbd> for shortcuts
-					</p>
-				</div>
 
 					{/* Conversation list */}
 					<SidebarGroup className="flex-1 overflow-hidden !p-0">
@@ -223,53 +223,61 @@ const InnerSidebar = ({
 										data-selected={isSelected}
 										className="group flex h-16 w-full items-center gap-3 rounded-none px-3 text-left transition-colors hover:bg-sidebar-accent/60 data-[selected=true]:bg-sidebar-accent"
 									>
-							<div className="flex min-w-0 flex-1 flex-col gap-0.5">
-								<span
-									className={cn(
-										"truncate text-sm leading-tight",
-										hasUnread
-											? "font-medium text-sidebar-foreground"
-											: "text-sidebar-foreground/80",
-									)}
-								>
-									{conversation.contact.name}
-								</span>
-								<span className="line-clamp-1 truncate text-xs text-sidebar-foreground/55">
-									{preview}
-								</span>
-								{conversationLabelsMap?.[conversation.id]?.length ? (
-									<div className="flex flex-wrap gap-1 mt-0.5">
-										{conversationLabelsMap[conversation.id].slice(0, 3).map((label) => (
-											<LabelBadge key={label.id} label={label} size="sm" />
-										))}
-										{conversationLabelsMap[conversation.id].length > 3 ? (
-											<span className="text-[10px] text-muted-foreground">
-												+{conversationLabelsMap[conversation.id].length - 3}
+										<div className="flex min-w-0 flex-1 flex-col gap-0.5">
+											<span
+												className={cn(
+													"truncate text-sm leading-tight",
+													hasUnread
+														? "font-medium text-sidebar-foreground"
+														: "text-sidebar-foreground/80",
+												)}
+											>
+												{conversation.contact.name}
 											</span>
-										) : null}
-									</div>
-								) : null}
-							</div>
-							<div className="flex shrink-0 flex-col items-end gap-1">
-								<time className="text-xs tabular-nums text-sidebar-foreground/45">
-									{formatRelativeTime(conversation.lastMessageAt)}
-								</time>
-								<SLAIndicator
-									slaDeadline={conversation.slaDeadline}
-									slaBreached={conversation.slaBreached}
-									slaFirstResponseAt={conversation.slaFirstResponseAt}
-									size="sm"
-								/>
-								{hasUnread ? (
-									<span
-										role="img"
-										className="size-1.5 rounded-full bg-emerald-500 dark:bg-emerald-400"
-										aria-label={`${conversation.unreadCount} unread`}
-									/>
-								) : (
-									<span className="size-1.5" aria-hidden="true" />
-								)}
-							</div>
+											<span className="line-clamp-1 truncate text-xs text-sidebar-foreground/55">
+												{preview}
+											</span>
+											{conversationLabelsMap?.[conversation.id]?.length ? (
+												<div className="flex flex-wrap gap-1 mt-0.5">
+													{conversationLabelsMap[conversation.id]
+														.slice(0, 3)
+														.map((label) => (
+															<LabelBadge
+																key={label.id}
+																label={label}
+																size="sm"
+															/>
+														))}
+													{conversationLabelsMap[conversation.id].length > 3 ? (
+														<span className="text-[10px] text-muted-foreground">
+															+
+															{conversationLabelsMap[conversation.id].length -
+																3}
+														</span>
+													) : null}
+												</div>
+											) : null}
+										</div>
+										<div className="flex shrink-0 flex-col items-end gap-1">
+											<time className="text-xs tabular-nums text-sidebar-foreground/45">
+												{formatRelativeTime(conversation.lastMessageAt)}
+											</time>
+											<SLAIndicator
+												slaDeadline={conversation.slaDeadline}
+												slaBreached={conversation.slaBreached}
+												slaFirstResponseAt={conversation.slaFirstResponseAt}
+												size="sm"
+											/>
+											{hasUnread ? (
+												<span
+													role="img"
+													className="size-1.5 rounded-full bg-emerald-500 dark:bg-emerald-400"
+													aria-label={`${conversation.unreadCount} unread`}
+												/>
+											) : (
+												<span className="size-1.5" aria-hidden="true" />
+											)}
+										</div>
 									</button>
 								);
 							})}

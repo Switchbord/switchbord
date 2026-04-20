@@ -9,7 +9,7 @@ import {
 	CardHeader,
 	CardTitle,
 } from "@repo/design-system/components/ui/card";
-import { Check, X, ShieldAlert } from "lucide-react";
+import { Check, ShieldAlert, X } from "lucide-react";
 import { useCallback, useState } from "react";
 
 // ---------------------------------------------------------------------------
@@ -42,7 +42,10 @@ const TOOL_LABELS: Record<string, string> = {
 };
 
 /** Derive a short human-readable action summary from tool + input. */
-function actionSummaryFor(toolName: string, input: Record<string, unknown>): string {
+function actionSummaryFor(
+	toolName: string,
+	input: Record<string, unknown>,
+): string {
 	switch (toolName) {
 		case "draftMessage": {
 			const tone = String(input.tone ?? "friendly");
@@ -105,7 +108,9 @@ export function ApprovalCard({
 			<CardHeader className="gap-1.5 pb-0">
 				<div className="flex items-center gap-2">
 					<ShieldAlert className="size-4 text-amber-600 shrink-0" />
-					<CardTitle className="text-xs font-semibold">Approval Required</CardTitle>
+					<CardTitle className="text-xs font-semibold">
+						Approval Required
+					</CardTitle>
 					<Badge variant="outline" className="text-[10px] px-1.5 py-0">
 						{label}
 					</Badge>

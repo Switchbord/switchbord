@@ -22,11 +22,11 @@ import type {
 import {
 	BODY_TEXT_MAX,
 	BUTTON_TEXT_MAX,
+	createEmptyRichTemplate,
+	extractVariableIndices,
 	FOOTER_TEXT_MAX,
 	HEADER_TEXT_MAX,
 	MAX_BUTTONS,
-	createEmptyRichTemplate,
-	extractVariableIndices,
 	validateRichTemplate,
 } from "@repo/domain";
 import {
@@ -36,7 +36,14 @@ import {
 	Trash2Icon,
 	VideoIcon,
 } from "lucide-react";
-import { type ChangeEvent, type ReactNode, useCallback, useMemo, useRef, useState } from "react";
+import {
+	type ChangeEvent,
+	type ReactNode,
+	useCallback,
+	useMemo,
+	useRef,
+	useState,
+} from "react";
 import { WhatsAppTemplatePreview } from "./whatsapp-template-preview";
 
 // ---------------------------------------------------------------------------
@@ -65,11 +72,16 @@ const FORMAT_ICONS: Record<TemplateHeaderFormat, ReactNode> = {
 // Main component
 // ---------------------------------------------------------------------------
 
-export function TemplateBuilder({ initialTemplate, onChange }: TemplateBuilderProps) {
+export function TemplateBuilder({
+	initialTemplate,
+	onChange,
+}: TemplateBuilderProps) {
 	const [template, setTemplate] = useState<RichTemplate>(
 		initialTemplate ?? createEmptyRichTemplate(),
 	);
-	const [variableValues, setVariableValues] = useState<Record<string, string>>({});
+	const [variableValues, setVariableValues] = useState<Record<string, string>>(
+		{},
+	);
 	const bodyRef = useRef<HTMLTextAreaElement>(null);
 
 	const update = useCallback(
@@ -88,6 +100,7 @@ export function TemplateBuilder({ initialTemplate, onChange }: TemplateBuilderPr
 	const issuesByField = useMemo(() => {
 		const map: Record<string, TemplateValidationIssue[]> = {};
 		for (const issue of issues) {
+			// biome-ignore lint/suspicious/noAssignInExpressions: intentional grouping assignment
 			(map[issue.field] ??= []).push(issue);
 		}
 		return map;
@@ -100,7 +113,8 @@ export function TemplateBuilder({ initialTemplate, onChange }: TemplateBuilderPr
 		for (const v of extractVariableIndices(template.body.text)) indices.add(v);
 		// Header text
 		if (template.header?.format === "TEXT" && template.header.text) {
-			for (const v of extractVariableIndices(template.header.text)) indices.add(v);
+			for (const v of extractVariableIndices(template.header.text))
+				indices.add(v);
 		}
 		return [...indices].sort(
 			(a, b) => Number.parseInt(a, 10) - Number.parseInt(b, 10),
@@ -214,9 +228,10 @@ export function TemplateBuilder({ initialTemplate, onChange }: TemplateBuilderPr
 	);
 
 	// --- Helpers ---
-	const headerVarCount = template.header?.format === "TEXT"
-		? (template.header.text?.match(/\{\{\d+\}\}/g) ?? []).length
-		: 0;
+	const headerVarCount =
+		template.header?.format === "TEXT"
+			? (template.header.text?.match(/\{\{\d+\}\}/g) ?? []).length
+			: 0;
 	const bodyVarCount = (template.body.text.match(/\{\{\d+\}\}/g) ?? []).length;
 	const buttonCount = template.buttons?.length ?? 0;
 
@@ -227,27 +242,35 @@ export function TemplateBuilder({ initialTemplate, onChange }: TemplateBuilderPr
 				<div className="flex items-center justify-between px-4 py-2 border-b bg-muted/30">
 					<span className="text-sm font-medium">Template Builder</span>
 					{issues.length > 0 && (
-						<span className="text-xs text-destructive">{issues.length} issue(s)</span>
+						<span className="text-xs text-destructive">
+							{issues.length} issue(s)
+						</span>
 					)}
 				</div>
 				<div className="flex-1 overflow-y-auto p-4 space-y-6">
 					{/* === Name / Language / Category === */}
 					<div className="grid gap-3 sm:grid-cols-3">
 						<div className="space-y-1">
-							<Label className="text-xs" htmlFor="tpl-name">Name</Label>
+							<Label className="text-xs" htmlFor="tpl-name">
+								Name
+							</Label>
 							<Input
 								className="h-8 font-mono text-sm"
 								id="tpl-name"
 								onChange={(e) =>
 									update({
-										name: e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, "_"),
+										name: e.target.value
+											.toLowerCase()
+											.replace(/[^a-z0-9_]/g, "_"),
 									})
 								}
 								placeholder="order_shipped"
 								value={template.name}
 							/>
 							{issuesByField.name?.map((i) => (
-								<p key={i.message} className="text-xs text-destructive">{i.message}</p>
+								<p key={i.message} className="text-xs text-destructive">
+									{i.message}
+								</p>
 							))}
 						</div>
 						<div className="space-y-1">
@@ -303,7 +326,9 @@ export function TemplateBuilder({ initialTemplate, onChange }: TemplateBuilderPr
 								</Button>
 							) : (
 								<Button
-									onClick={() => update({ header: { format: "TEXT", text: "" } })}
+									onClick={() =>
+										update({ header: { format: "TEXT", text: "" } })
+									}
 									size="sm"
 									variant="outline"
 								>
@@ -314,7 +339,9 @@ export function TemplateBuilder({ initialTemplate, onChange }: TemplateBuilderPr
 						{template.header && (
 							<>
 								<div className="flex items-center gap-2">
-									<Label className="text-xs text-muted-foreground">Format</Label>
+									<Label className="text-xs text-muted-foreground">
+										Format
+									</Label>
 									<Select
 										onValueChange={handleHeaderFormatChange}
 										value={template.header.format}
@@ -347,6 +374,7 @@ export function TemplateBuilder({ initialTemplate, onChange }: TemplateBuilderPr
 											onChange={(e) =>
 												update({
 													header: {
+														// biome-ignore lint/style/noNonNullAssertion: justified non-null assertion
 														...template.header!,
 														text: e.target.value,
 													},
@@ -366,6 +394,7 @@ export function TemplateBuilder({ initialTemplate, onChange }: TemplateBuilderPr
 													onChange={(e) =>
 														update({
 															header: {
+																// biome-ignore lint/style/noNonNullAssertion: justified non-null assertion
 																...template.header!,
 																example: e.target.value,
 															},
@@ -396,7 +425,9 @@ export function TemplateBuilder({ initialTemplate, onChange }: TemplateBuilderPr
 									</div>
 								)}
 								{issuesByField.header?.map((i) => (
-									<p key={i.message} className="text-xs text-destructive">{i.message}</p>
+									<p key={i.message} className="text-xs text-destructive">
+										{i.message}
+									</p>
 								))}
 							</>
 						)}
@@ -405,9 +436,12 @@ export function TemplateBuilder({ initialTemplate, onChange }: TemplateBuilderPr
 					{/* === Body === */}
 					<div className="rounded-lg border p-4 space-y-3">
 						<div className="flex items-center justify-between">
-							<Label className="text-sm font-medium" htmlFor="body-text">Body</Label>
+							<Label className="text-sm font-medium" htmlFor="body-text">
+								Body
+							</Label>
 							<span className="text-xs text-muted-foreground">
-								{template.body.text.length}/{BODY_TEXT_MAX} · {bodyVarCount} variable{bodyVarCount !== 1 ? "s" : ""}
+								{template.body.text.length}/{BODY_TEXT_MAX} · {bodyVarCount}{" "}
+								variable{bodyVarCount !== 1 ? "s" : ""}
 							</span>
 						</div>
 						<Textarea
@@ -436,7 +470,9 @@ export function TemplateBuilder({ initialTemplate, onChange }: TemplateBuilderPr
 							</span>
 						</div>
 						{issuesByField.body?.map((i) => (
-							<p key={i.message} className="text-xs text-destructive">{i.message}</p>
+							<p key={i.message} className="text-xs text-destructive">
+								{i.message}
+							</p>
 						))}
 					</div>
 
@@ -465,7 +501,9 @@ export function TemplateBuilder({ initialTemplate, onChange }: TemplateBuilderPr
 						{template.footer && (
 							<>
 								<div className="flex items-center justify-between">
-									<Label className="text-xs" htmlFor="footer-text">Footer text</Label>
+									<Label className="text-xs" htmlFor="footer-text">
+										Footer text
+									</Label>
 									<span className="text-xs text-muted-foreground">
 										{template.footer.text.length}/{FOOTER_TEXT_MAX}
 									</span>
@@ -473,14 +511,14 @@ export function TemplateBuilder({ initialTemplate, onChange }: TemplateBuilderPr
 								<Input
 									id="footer-text"
 									maxLength={FOOTER_TEXT_MAX}
-									onChange={(e) =>
-										update({ footer: { text: e.target.value } })
-									}
+									onChange={(e) => update({ footer: { text: e.target.value } })}
 									placeholder="Reply STOP to unsubscribe"
 									value={template.footer.text}
 								/>
 								{issuesByField.footer?.map((i) => (
-									<p key={i.message} className="text-xs text-destructive">{i.message}</p>
+									<p key={i.message} className="text-xs text-destructive">
+										{i.message}
+									</p>
 								))}
 							</>
 						)}
@@ -501,13 +539,19 @@ export function TemplateBuilder({ initialTemplate, onChange }: TemplateBuilderPr
 									<PlusIcon className="size-3.5" /> Add button
 								</Button>
 							) : (
-								<span className="text-xs text-muted-foreground">Max reached</span>
+								<span className="text-xs text-muted-foreground">
+									Max reached
+								</span>
 							)}
 						</div>
 						{template.buttons && template.buttons.length > 0 && (
 							<ul className="space-y-2">
 								{template.buttons.map((btn, idx) => (
-									<li className="rounded-md border bg-muted/10 p-3 space-y-2" key={idx}>
+									<li
+										className="rounded-md border bg-muted/10 p-3 space-y-2"
+										// biome-ignore lint/suspicious/noArrayIndexKey: index key is acceptable here
+										key={idx}
+									>
 										<div className="flex items-center justify-between">
 											<div className="flex items-center gap-2">
 												<Select
@@ -515,7 +559,9 @@ export function TemplateBuilder({ initialTemplate, onChange }: TemplateBuilderPr
 														updateButton(idx, {
 															type: v as TemplateButtonType,
 															...(v === "URL" ? { url: btn.url ?? "" } : {}),
-															...(v === "PHONE_NUMBER" ? { phone: btn.phone ?? "" } : {}),
+															...(v === "PHONE_NUMBER"
+																? { phone: btn.phone ?? "" }
+																: {}),
 														})
 													}
 													value={btn.type}
@@ -524,7 +570,9 @@ export function TemplateBuilder({ initialTemplate, onChange }: TemplateBuilderPr
 														<SelectValue />
 													</SelectTrigger>
 													<SelectContent>
-														<SelectItem value="QUICK_REPLY">Quick reply</SelectItem>
+														<SelectItem value="QUICK_REPLY">
+															Quick reply
+														</SelectItem>
 														<SelectItem value="URL">URL</SelectItem>
 														<SelectItem value="PHONE_NUMBER">Phone</SelectItem>
 													</SelectContent>
@@ -574,7 +622,9 @@ export function TemplateBuilder({ initialTemplate, onChange }: TemplateBuilderPr
 							</p>
 						)}
 						{issuesByField.buttons?.map((i) => (
-							<p key={i.message} className="text-xs text-destructive">{i.message}</p>
+							<p key={i.message} className="text-xs text-destructive">
+								{i.message}
+							</p>
 						))}
 					</div>
 				</div>
@@ -604,7 +654,10 @@ export function TemplateBuilder({ initialTemplate, onChange }: TemplateBuilderPr
 								<Input
 									className="h-8 text-xs"
 									onChange={(e) =>
-										setVariableValues((v) => ({ ...v, [token]: e.target.value }))
+										setVariableValues((v) => ({
+											...v,
+											[token]: e.target.value,
+										}))
 									}
 									placeholder={`Value for ${token}`}
 									value={variableValues[token] ?? ""}

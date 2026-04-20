@@ -1,5 +1,5 @@
-import { pingBetterStackHeartbeat } from "@/lib/better-stack";
 import { NextResponse } from "next/server";
+import { pingBetterStackHeartbeat } from "@/lib/better-stack";
 
 /**
  * Health check endpoint.

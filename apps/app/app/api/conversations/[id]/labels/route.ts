@@ -1,7 +1,7 @@
 import { auth } from "@repo/auth/server";
 import {
-	getConversationLabelsInWorkspace,
 	addLabelToConversationInWorkspace,
+	getConversationLabelsInWorkspace,
 	removeLabelFromConversationInWorkspace,
 } from "@repo/database";
 import { NextResponse } from "next/server";
@@ -50,10 +50,7 @@ const validateLabelId = (labelId: unknown): string => {
 /**
  * GET — get labels for a conversation
  */
-export const GET = async (
-	_request: Request,
-	context: RouteContext,
-) => {
+export const GET = async (_request: Request, context: RouteContext) => {
 	try {
 		const { workspaceId } = await resolveInboxAccess();
 		const { id: conversationId } = await context.params;
@@ -76,10 +73,7 @@ export const GET = async (
 			return NextResponse.json({ error: "invalid_id" }, { status: 400 });
 		}
 		console.error("[conversation-labels-list] Error:", error);
-		return NextResponse.json(
-			{ error: "labels_list_failed" },
-			{ status: 500 },
-		);
+		return NextResponse.json({ error: "labels_list_failed" }, { status: 500 });
 	}
 };
 
@@ -87,10 +81,7 @@ export const GET = async (
  * POST — add a label to a conversation
  * Body: { labelId: string }
  */
-export const POST = async (
-	request: Request,
-	context: RouteContext,
-) => {
+export const POST = async (request: Request, context: RouteContext) => {
 	try {
 		const { workspaceId } = await resolveInboxAccess();
 		const { id: conversationId } = await context.params;
@@ -123,10 +114,7 @@ export const POST = async (
 			return NextResponse.json({ error: error.message }, { status: 400 });
 		}
 		console.error("[conversation-labels-add] Error:", error);
-		return NextResponse.json(
-			{ error: "label_add_failed" },
-			{ status: 500 },
-		);
+		return NextResponse.json({ error: "label_add_failed" }, { status: 500 });
 	}
 };
 
@@ -134,10 +122,7 @@ export const POST = async (
  * DELETE — remove a label from a conversation
  * Body: { labelId: string }
  */
-export const DELETE = async (
-	request: Request,
-	context: RouteContext,
-) => {
+export const DELETE = async (request: Request, context: RouteContext) => {
 	try {
 		const { workspaceId } = await resolveInboxAccess();
 		const { id: conversationId } = await context.params;
@@ -162,15 +147,11 @@ export const DELETE = async (
 		}
 		if (
 			error instanceof Error &&
-			(error.message === "invalid_id" ||
-				error.message === "invalid_label_id")
+			(error.message === "invalid_id" || error.message === "invalid_label_id")
 		) {
 			return NextResponse.json({ error: error.message }, { status: 400 });
 		}
 		console.error("[conversation-labels-remove] Error:", error);
-		return NextResponse.json(
-			{ error: "label_remove_failed" },
-			{ status: 500 },
-		);
+		return NextResponse.json({ error: "label_remove_failed" }, { status: 500 });
 	}
 };

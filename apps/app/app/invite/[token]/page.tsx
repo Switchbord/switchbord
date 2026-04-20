@@ -1,6 +1,5 @@
-import { getWorkspaceInviteByTokenRaw } from "@repo/database";
 import { auth } from "@repo/auth/server";
-import { redirect } from "next/navigation";
+import { getWorkspaceInviteByTokenRaw } from "@repo/database";
 import { InviteAcceptancePage } from "./invite-acceptance-page";
 
 export default async function InvitePage({
@@ -21,8 +20,8 @@ export default async function InvitePage({
 						Invite not found
 					</h1>
 					<p className="text-muted-foreground">
-						This invite link is invalid, has expired, or has already been
-						used. Please request a new invite from your workspace admin.
+						This invite link is invalid, has expired, or has already been used.
+						Please request a new invite from your workspace admin.
 					</p>
 				</div>
 			</div>
