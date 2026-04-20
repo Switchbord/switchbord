@@ -3,7 +3,6 @@
  * Stores baseUrl and model in llm_provider_configs.
  */
 import { createAdminClient } from "@repo/database";
-import type { Json } from "@repo/database/types";
 import { NextResponse } from "next/server";
 import { requireSettingsAccess } from "@/lib/settings-auth";
 
@@ -36,8 +35,10 @@ export const POST = async (request: Request) => {
 
 		const admin = createAdminClient();
 
-		// Store config in llm_provider_configs with baseUrl + model in config jsonb
-		const { error } = await admin.from("llm_provider_configs").upsert(
+		// Store config in llm_provider_configs with baseUrl + model in config jsonb.
+		// Cast to any: generated types don't include the config jsonb column yet.
+		// biome-ignore lint/suspicious/noExplicitAny: llm_provider_configs.config not yet in generated types
+		const { error } = await (admin.from("llm_provider_configs") as any).upsert(
 			{
 				workspace_id: workspaceId,
 				provider,
@@ -46,7 +47,7 @@ export const POST = async (request: Request) => {
 					baseUrl,
 					model,
 					...(apiKey ? { apiKey } : {}),
-				} as unknown as Json,
+				},
 			},
 			{ onConflict: "workspace_id, provider" },
 		);
