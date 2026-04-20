@@ -58,6 +58,10 @@ export {
 	removeWorkspaceMemberFromSupabase,
 	updateWorkspaceMemberRoleInSupabase,
 	acceptMatchingInviteInSupabase,
+	getWorkspaceInviteByToken,
+	acceptWorkspaceInviteByToken,
+	resendWorkspaceInviteInSupabase,
+	type InviteWithWorkspace,
 } from "./adapters/members";
 
 // ─── Contacts ───
