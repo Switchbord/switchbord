@@ -6,6 +6,12 @@ export default defineConfig({
 	plugins: [react()],
 	test: {
 		environment: "jsdom",
+		alias: {
+			"next/navigation": path.resolve(
+				import.meta.dirname,
+				"./__mocks__/next/navigation.ts",
+			),
+		},
 	},
 	resolve: {
 		alias: {
