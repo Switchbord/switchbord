@@ -56,16 +56,16 @@ const createBroadcastChannel = (
 	channelName: string,
 	onEvent: (event: string, payload: unknown) => void,
 ): RealtimeChannel => {
+	// eslint-disable-next-line @typescript-eslint/no-explicit-any
 	const channel = client.channel(channelName, {
 		broadcast: { self: true },
-	});
+	} as any);
 
 	channel.on("broadcast", { event: "*" }, (message) => {
-		const { event: eventName, payload } = message as {
-			event: string;
-			payload: unknown;
-		};
-		onEvent(eventName, payload);
+		const msg = message as { event?: string; payload?: unknown };
+		if (msg.event) {
+			onEvent(msg.event, msg.payload);
+		}
 	});
 
 	channel.subscribe((status: string) => {
@@ -73,11 +73,7 @@ const createBroadcastChannel = (
 			// Channel is ready
 		} else if (status === "CHANNEL_ERROR") {
 			console.error(
-				`[realtime] Channel error on ${channelName}, will auto-reconnect`,
-			);
-		} else if (status === "TIMED_OUT") {
-			console.warn(
-				`[realtime] Channel timed out on ${channelName}, will auto-reconnect`,
+				`[realtime] Channel ${channelName} error`,
 			);
 		}
 	});
@@ -86,69 +82,18 @@ const createBroadcastChannel = (
 };
 
 // ---------------------------------------------------------------------------
-// Dispatch a broadcast event to the appropriate callback
-// ---------------------------------------------------------------------------
-
-const dispatchEvent = (
-	eventType: string,
-	payload: unknown,
-	callbacks: WorkspaceEventCallbacks,
-) => {
-	const data = (payload && typeof payload === "object"
-		? payload
-		: {}) as Record<string, unknown>;
-
-	switch (eventType as RealtimeEventType) {
-		case "message.new":
-			callbacks.onMessageNew?.(data);
-			break;
-		case "message.updated":
-			callbacks.onMessageUpdated?.(data);
-			break;
-		case "conversation.updated":
-			callbacks.onConversationUpdated?.(data);
-			break;
-		case "conversation.created":
-			callbacks.onConversationCreated?.(data);
-			break;
-		case "typing.start":
-			callbacks.onTypingStart?.(data);
-			break;
-		case "typing.stop":
-			callbacks.onTypingStop?.(data);
-			break;
-		default:
-			// Unknown event type — ignore gracefully
-			break;
-	}
-};
-
-// ---------------------------------------------------------------------------
 // Public API
 // ---------------------------------------------------------------------------
 
 /**
- * Subscribe to all Broadcast channels for a workspace.
- *
- * Returns an unsubscribe function that removes all channels from the
- * Supabase client.
- *
- * Example:
- * ```ts
- * const unsubscribe = subscribeToWorkspace(supabase, workspaceId, {
- *   onMessageNew: (payload) => refreshConversations(),
- *   onConversationUpdated: (payload) => refreshConversations(),
- * });
- *
- * // On unmount:
- * unsubscribe();
- * ```
+ * Subscribe to all real-time events for a workspace.
+ * Returns an object with an `unsubscribe` function that removes all channels.
  */
-export const subscribeToWorkspace = (
+export function subscribeToWorkspace(
 	client: SupabaseClient,
 	workspaceId: string,
 	callbacks: WorkspaceEventCallbacks,
-): (() => void) => {
+): { unsubscribe: () => void } {
 	const channels: RealtimeChannel[] = [];
 
 	// Messages channel
@@ -156,7 +101,13 @@ export const subscribeToWorkspace = (
 		createBroadcastChannel(
 			client,
 			messagesChannel(workspaceId),
-			(event, payload) => dispatchEvent(event, payload, callbacks),
+			(event, payload) => {
+				if (event === "MESSAGE_NEW" && callbacks.onMessageNew) {
+					callbacks.onMessageNew(payload as Record<string, unknown>);
+				} else if (event === "MESSAGE_UPDATED" && callbacks.onMessageUpdated) {
+					callbacks.onMessageUpdated(payload as Record<string, unknown>);
+				}
+			},
 		),
 	);
 
@@ -165,7 +116,13 @@ export const subscribeToWorkspace = (
 		createBroadcastChannel(
 			client,
 			conversationsChannel(workspaceId),
-			(event, payload) => dispatchEvent(event, payload, callbacks),
+			(event, payload) => {
+				if (event === "CONVERSATION_UPDATED" && callbacks.onConversationUpdated) {
+					callbacks.onConversationUpdated(payload as Record<string, unknown>);
+				} else if (event === "CONVERSATION_CREATED" && callbacks.onConversationCreated) {
+					callbacks.onConversationCreated(payload as Record<string, unknown>);
+				}
+			},
 		),
 	);
 
@@ -174,14 +131,21 @@ export const subscribeToWorkspace = (
 		createBroadcastChannel(
 			client,
 			typingChannel(workspaceId),
-			(event, payload) => dispatchEvent(event, payload, callbacks),
+			(event, payload) => {
+				if (event === "TYPING_START" && callbacks.onTypingStart) {
+					callbacks.onTypingStart(payload as Record<string, unknown>);
+				} else if (event === "TYPING_STOP" && callbacks.onTypingStop) {
+					callbacks.onTypingStop(payload as Record<string, unknown>);
+				}
+			},
 		),
 	);
 
-	// Return cleanup function
-	return () => {
-		for (const channel of channels) {
-			void client.removeChannel(channel);
-		}
+	return {
+		unsubscribe: () => {
+			for (const ch of channels) {
+				client.removeChannel(ch);
+			}
+		},
 	};
-};
+}
