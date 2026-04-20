@@ -4,6 +4,14 @@
 	"private": true,
 	"type": "module",
 	"main": "src/index.ts",
+	"exports": {
+		"./client": "./client.ts",
+		"./server": "./server.ts",
+		"./edge": "./edge.ts",
+		"./instrumentation": "./instrumentation.ts",
+		"./next-config": "./next-config.ts",
+		"./keys": "./keys.ts"
+	},
 	"scripts": {
 		"typecheck": "tsc --noEmit"
 	},
