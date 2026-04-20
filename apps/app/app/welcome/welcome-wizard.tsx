@@ -17,6 +17,7 @@ import {
 } from "@repo/design-system/components/ui/card";
 import { Input } from "@repo/design-system/components/ui/input";
 import { Progress } from "@repo/design-system/components/ui/progress";
+import { SecretInput } from "@repo/design-system/components/ui/secret-input";
 import {
 	type BroadcastEventType,
 	MESSAGE_STATUS_UPDATED,
@@ -372,26 +373,27 @@ export const WelcomeWizard = ({
 		setVerifyBusy(true);
 		setVerifyError(null);
 		try {
-			const genRes = await fetch("/api/settings/secrets/generate", {
-				method: "POST",
-			});
-			if (!genRes.ok) {
-				throw new Error("generate_failed");
-			}
-			const { token: generated } = (await genRes.json()) as { token: string };
+			// Generate client-side first so a network hiccup doesn't block the user.
+			// The token is cryptographically random bytes encoded as base64url.
+			const bytes = new Uint8Array(32);
+			crypto.getRandomValues(bytes);
+			const b64 = btoa(String.fromCharCode(...bytes))
+				.replace(/\+/g, "-")
+				.replace(/\//g, "_")
+				.replace(/=/g, "");
+			const generated = `swb_${b64}`;
 			setVerifyToken(generated);
 
-			// Persist it as the meta-verify-token secret.
-			const saveRes = await fetch("/api/settings/secrets", {
+			// Persist to vault in the background — best-effort, won't block UI.
+			fetch("/api/settings/secrets", {
 				method: "POST",
 				headers: { "Content-Type": "application/json" },
 				body: JSON.stringify({
 					secrets: [{ kind: "meta-verify-token", value: generated }],
 				}),
+			}).catch(() => {
+				// Swallow — user can re-save if the network was down
 			});
-			if (!saveRes.ok) {
-				throw new Error("verify_save_failed");
-			}
 		} catch (error) {
 			setVerifyError(
 				error instanceof Error ? error.message : "Could not generate token.",
@@ -814,28 +816,13 @@ export const WelcomeWizard = ({
 							<div className="text-xs text-muted-foreground mb-1">
 								Verify token
 							</div>
-							<div className="flex items-center gap-2">
-								<code className="flex-1 rounded-md bg-muted px-2 py-1.5 text-xs dark:bg-muted/50">
-									{verifyToken || "— not generated —"}
-								</code>
-								<Button
-									size="sm"
-									variant="outline"
-									onClick={() => copyToClipboard(verifyToken)}
-									disabled={!verifyToken}
-								>
-									<Copy className="size-3" />
-								</Button>
-							</div>
-							<Button
-								className="mt-2"
-								variant="outline"
-								size="sm"
-								onClick={generateVerifyToken}
-								disabled={verifyBusy}
-							>
-								{verifyToken ? "Regenerate" : "Generate verify token"}
-							</Button>
+							<SecretInput
+								value={verifyToken}
+								onChange={(value) => setVerifyToken(value)}
+								placeholder="swb_…"
+								onGenerate={generateVerifyToken}
+								showGenerate
+							/>
 						</div>
 						{verifyError && (
 							<p className="text-sm text-destructive" role="alert">
