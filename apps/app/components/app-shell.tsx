@@ -26,6 +26,7 @@ import type { ReactNode } from "react";
 import { cookies } from "next/headers";
 import { resolveOperatorWorkspaceAccessForRequest } from "@/lib/operator-access";
 import { LOCALE_COOKIE, defaultLocale, type Locale } from "@/i18n/routing";
+import type { WorkspaceInfo } from "@/lib/workspace-context";
 import { CommandPalette } from "./command-palette";
 import { CommandPaletteProvider } from "./command-palette-provider";
 import { MargaretProvider } from "./margaret-provider";
@@ -84,6 +85,8 @@ export const AppShell = async ({
 		workspace: { id: string; slug: string; name: string };
 		role: string;
 	}> = [];
+	let currentWorkspaceInfo: WorkspaceInfo | null = null;
+	let workspaceInfoList: WorkspaceInfo[] = [];
 
 	if (authState.userId) {
 		const access = await resolveOperatorWorkspaceAccessForRequest({
@@ -113,6 +116,23 @@ export const AppShell = async ({
 				role: membership.role,
 			}),
 		);
+
+		// Build WorkspaceInfo objects for the switcher
+		currentWorkspaceInfo = {
+			id: access.workspace.id,
+			slug: access.workspace.slug,
+			name: access.workspace.name,
+			role: currentWorkspaceRole,
+			logoUrl: null,
+		};
+
+		workspaceInfoList = memberships.map((m) => ({
+			id: m.workspace.id,
+			slug: m.workspace.slug,
+			name: m.workspace.name,
+			role: m.role,
+			logoUrl: null,
+		}));
 	}
 
 	if (!resolvedWorkspaceContext) {
@@ -180,11 +200,8 @@ export const AppShell = async ({
 			<CommandPaletteProvider>
 				<MargaretProvider
 					environmentLabel={environmentLabel}
-					workspaceName={resolvedWorkspaceContext.name}
-					workspaceSlug={resolvedWorkspaceContext.slug}
-					workspaceId={resolvedWorkspaceContext.id}
-					workspaceRole={currentWorkspaceRole}
-					workspaces={memberships}
+					currentWorkspace={currentWorkspaceInfo!}
+					workspaces={workspaceInfoList}
 					onboardingComplete={onboardingComplete}
 					locale={locale}
 				>
@@ -192,7 +209,7 @@ export const AppShell = async ({
 						<header className="sticky top-0 z-20 flex h-14 items-center gap-3 border-b bg-background/90 px-4 backdrop-blur">
 							<SidebarTrigger />
 							<Separator className="h-4" orientation="vertical" />
-							<WorkspaceNameBadge name={resolvedWorkspaceContext.name} />
+							<WorkspaceNameBadge name={currentWorkspaceInfo?.name ?? resolvedWorkspaceContext.name} />
 							<div className="flex min-w-0 flex-1 items-center gap-2">
 								<Breadcrumb>
 									<BreadcrumbList>

@@ -15,6 +15,7 @@ import type {
 import { addHours, expectData, nowIso } from "./shared";
 import { normalizeEmail } from "./workspaces";
 import { insertAuditLog, writeAuditLogInSupabase } from "./messages";
+import { sendInviteEmail } from "./email-sender";
 
 // ─── MEMBERS domain ───
 
@@ -347,6 +348,26 @@ export const createWorkspaceInviteInSupabase = async (
 		summary: `Created ${input.role} invite for ${email}.`,
 	});
 
+	// Send placeholder invite email (BORD-275 / BORD-293)
+	const inviteUrl = `${process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000"}/invite/${existing.data?.id ?? "pending"}`;
+	// Re-fetch to get the actual invite ID for new inserts
+	const newInviteResult = await admin
+		.from("workspace_invites")
+		.select("id")
+		.eq("workspace_id", workspace.id)
+		.eq("email", email)
+		.eq("status", "pending")
+		.order("created_at", { ascending: false })
+		.limit(1)
+		.maybeSingle();
+
+	const inviteIdForUrl = newInviteResult?.data?.id ?? existing.data?.id;
+	const finalInviteUrl = inviteIdForUrl
+		? `${process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000"}/invite/${inviteIdForUrl}`
+		: inviteUrl;
+
+	await sendInviteEmail(email, workspace.name, finalInviteUrl);
+
 	return getWorkspaceAccessSettingsFromSupabase(admin, workspace.id);
 };
 
@@ -603,4 +624,237 @@ export const acceptMatchingInviteInSupabase = async (
 	});
 
 	return acceptedRole;
+};
+
+// ─── BORD-275: Invite-by-token + resend ───
+
+export interface InviteWithWorkspace {
+	readonly id: string;
+	readonly email: string;
+	readonly role: WorkspaceMemberRole;
+	readonly status: WorkspaceInviteStatus;
+	readonly workspaceId: string;
+	readonly workspaceName: string;
+	readonly expiresAt: string | null;
+	readonly createdAt: string;
+}
+
+/**
+ * Look up a pending invite by its ID (used as the token).
+ * Returns the invite with workspace name, or null if not found / not pending.
+ */
+export const getWorkspaceInviteByToken = async (
+	admin: SupabaseClient<Database>,
+	token: string,
+): Promise<InviteWithWorkspace | null> => {
+	const inviteResult = await admin
+		.from("workspace_invites")
+		.select("id, email, role, status, workspace_id, expires_at, created_at")
+		.eq("id", token)
+		.maybeSingle();
+
+	if (inviteResult.error) {
+		throw new Error(`get invite by token: ${inviteResult.error.message}`);
+	}
+
+	const invite = inviteResult.data;
+	if (!invite || invite.status !== "pending") {
+		return null;
+	}
+
+	// Check expiry
+	if (invite.expires_at && Date.parse(invite.expires_at) < Date.now()) {
+		await admin
+			.from("workspace_invites")
+			.update({ status: "expired", updated_at: nowIso() })
+			.eq("id", invite.id);
+		return null;
+	}
+
+	// Resolve workspace name
+	const workspaceResult = await admin
+		.from("workspaces")
+		.select("name")
+		.eq("id", invite.workspace_id)
+		.maybeSingle();
+
+	const workspaceName = workspaceResult.data?.name ?? "Workspace";
+
+	return {
+		id: invite.id,
+		email: invite.email,
+		role: invite.role as WorkspaceMemberRole,
+		status: invite.status as WorkspaceInviteStatus,
+		workspaceId: invite.workspace_id,
+		workspaceName,
+		expiresAt: invite.expires_at,
+		createdAt: invite.created_at,
+	};
+};
+
+/**
+ * Accept a workspace invite by token (invite ID).
+ * Creates a membership row and marks the invite as accepted.
+ * Returns the accepted role, or null if the invite was invalid.
+ */
+export const acceptWorkspaceInviteByToken = async (
+	admin: SupabaseClient<Database>,
+	input: {
+		readonly token: string;
+		readonly userId: string;
+		readonly email: string;
+	},
+): Promise<WorkspaceMemberRole | null> => {
+	// Fetch the invite by ID (token)
+	const inviteResult = await admin
+		.from("workspace_invites")
+		.select("*")
+		.eq("id", input.token)
+		.maybeSingle();
+
+	if (inviteResult.error) {
+		throw new Error(`fetch invite by token: ${inviteResult.error.message}`);
+	}
+
+	const invite = inviteResult.data;
+	if (!invite || invite.status !== "pending") {
+		return null;
+	}
+
+	// Verify email matches
+	if (normalizeEmail(invite.email) !== normalizeEmail(input.email)) {
+		throw new Error("invite_email_mismatch");
+	}
+
+	// Check expiry
+	if (invite.expires_at && Date.parse(invite.expires_at) < Date.now()) {
+		await admin
+			.from("workspace_invites")
+			.update({ status: "expired", updated_at: nowIso() })
+			.eq("id", invite.id);
+		return null;
+	}
+
+	// Check if already a member
+	const existingMember = await admin
+		.from("workspace_members")
+		.select("role")
+		.eq("workspace_id", invite.workspace_id)
+		.eq("user_id", input.userId)
+		.maybeSingle();
+
+	if (existingMember.error) {
+		throw new Error(`check existing membership: ${existingMember.error.message}`);
+	}
+
+	if (existingMember.data) {
+		// Already a member — mark invite as accepted if still pending
+		await admin
+			.from("workspace_invites")
+			.update({
+				status: "accepted",
+				accepted_by_user_id: input.userId,
+				accepted_at: nowIso(),
+				updated_at: nowIso(),
+			})
+			.eq("id", invite.id);
+
+		return existingMember.data.role as WorkspaceMemberRole;
+	}
+
+	// Accept the invite via RPC (same as the email-based flow)
+	const acceptResult = await admin.rpc("accept_workspace_invite", {
+		target_invite_id: invite.id,
+		target_user_id: input.userId,
+	});
+
+	if (acceptResult.error) {
+		throw acceptResult.error;
+	}
+
+	const acceptedRole =
+		typeof acceptResult.data === "string"
+			? (acceptResult.data as WorkspaceMemberRole)
+			: null;
+
+	if (!acceptedRole) {
+		return null;
+	}
+
+	await insertAuditLog(admin, {
+		workspaceId: invite.workspace_id,
+		actorType: "operator",
+		action: "workspace.invite.accepted",
+		entityType: "workspace_invite",
+		entityId: invite.id,
+		summary: `Accepted workspace invite for ${invite.email} via token.`,
+	});
+
+	return acceptedRole;
+};
+
+/**
+ * Resend a pending workspace invite — resets the expiry and sends the
+ * placeholder email again.
+ */
+export const resendWorkspaceInviteInSupabase = async (
+	admin: SupabaseClient<Database>,
+	input: {
+		readonly actorUserId: string;
+		readonly inviteId: string;
+	},
+	workspaceId: string,
+): Promise<WorkspaceAccessSettings> => {
+	const workspace = (
+		await admin
+			.from("workspaces")
+			.select("id, slug, name, locale, timezone, metadata")
+			.eq("id", workspaceId)
+			.single()
+	).data!;
+
+	// Verify invite exists and is pending
+	const inviteResult = await admin
+		.from("workspace_invites")
+		.select("id, email, role, status")
+		.eq("workspace_id", workspace.id)
+		.eq("id", input.inviteId)
+		.maybeSingle();
+
+	if (inviteResult.error) {
+		throw new Error(`fetch invite for resend: ${inviteResult.error.message}`);
+	}
+
+	if (!inviteResult.data || inviteResult.data.status !== "pending") {
+		throw new Error("invite_not_pending");
+	}
+
+	// Reset expiry to 14 days from now
+	const newExpiresAt = addHours(nowIso(), 24 * 14);
+	const updateResult = await admin
+		.from("workspace_invites")
+		.update({
+			expires_at: newExpiresAt,
+			updated_at: nowIso(),
+		})
+		.eq("id", inviteResult.data.id);
+
+	if (updateResult.error) {
+		throw new Error(`reset invite expiry: ${updateResult.error.message}`);
+	}
+
+	// Send placeholder email
+	const inviteUrl = `${process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000"}/invite/${inviteResult.data.id}`;
+	await sendInviteEmail(inviteResult.data.email, workspace.name, inviteUrl);
+
+	await insertAuditLog(admin, {
+		workspaceId: workspace.id,
+		actorType: "operator",
+		action: "workspace.invite.resent",
+		entityType: "workspace_invite",
+		entityId: input.inviteId,
+		summary: `Resent invite to ${inviteResult.data.email}.`,
+	});
+
+	return getWorkspaceAccessSettingsFromSupabase(admin, workspace.id);
 };

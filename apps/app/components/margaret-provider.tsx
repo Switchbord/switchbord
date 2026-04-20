@@ -5,23 +5,12 @@ import { usePageContext } from "@/hooks/use-page-context";
 import { MargaretPanel } from "./ai-assistant/margaret-panel";
 import { OperatorSidebar } from "./operator-sidebar";
 import type { Locale } from "@/i18n/routing";
-
-type SidebarWorkspace = {
-	readonly workspace: {
-		readonly id: string;
-		readonly slug: string;
-		readonly name: string;
-	};
-	readonly role: string;
-};
+import type { WorkspaceInfo } from "@/lib/workspace-context";
 
 interface AppShellClientProps {
 	environmentLabel: string;
-	workspaceName: string;
-	workspaceSlug: string;
-	workspaceId: string;
-	workspaceRole: string;
-	workspaces: readonly SidebarWorkspace[];
+	currentWorkspace: WorkspaceInfo;
+	workspaces: readonly WorkspaceInfo[];
 	onboardingComplete: boolean;
 	locale?: Locale;
 	children: React.ReactNode;
@@ -29,10 +18,7 @@ interface AppShellClientProps {
 
 export function MargaretProvider({
 	environmentLabel,
-	workspaceName,
-	workspaceSlug,
-	workspaceId,
-	workspaceRole,
+	currentWorkspace,
 	workspaces,
 	onboardingComplete,
 	locale = "en",
@@ -45,10 +31,7 @@ export function MargaretProvider({
 		<>
 			<OperatorSidebar
 				environmentLabel={environmentLabel}
-				workspaceName={workspaceName}
-				workspaceSlug={workspaceSlug}
-				workspaceId={workspaceId}
-				workspaceRole={workspaceRole}
+				currentWorkspace={currentWorkspace}
 				workspaces={workspaces}
 				onboardingComplete={onboardingComplete}
 				onMargaretOpen={() => setIsMargaretOpen(true)}

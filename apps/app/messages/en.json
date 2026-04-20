@@ -35,6 +35,7 @@
 	"sidebar.admin": "Admin",
 	"sidebar.billingRole": "Billing",
 	"sidebar.user": "User",
+	"sidebar.member": "Member",
 	"page.inbox.title": "Inbox",
 	"page.inbox.description": "Operator console for conversations, quick actions, template sends, notes, and customer context.",
 	"page.contacts.title": "Contacts",

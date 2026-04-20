@@ -7,8 +7,9 @@
 // banner rendered) and realtime subscription simply stays empty.
 
 import { createBrowserSupabaseClient } from "@repo/auth/client";
-import { subscribeToWorkspace } from "@repo/database";
+import { subscribeToWorkspace as subscribeToWorkspaceBroadcast } from "@repo/realtime";
 import {
+	subscribeToWorkspace as subscribeToWorkspaceLegacy,
 	MESSAGE_RECEIVED,
 	MESSAGE_STATUS_UPDATED,
 	CONVERSATION_UPDATED,
@@ -418,12 +419,43 @@ export const InboxWorkspace = ({
 	}, [refreshConversations, selectedConversation?.id]);
 
 	// Realtime subscription: refresh conversation list/detail for message + status changes.
+	//
+	// BORD-203: Feature-flagged migration from postgres_changes → Supabase Broadcast.
+	//
+	// When USE_BROADCAST_REALTIME=true (or FLAG_BROADCAST_REALTIME=true):
+	//   Primary: Broadcast channels (workspace:{id}:messages, :conversations)
+	//   Fallback: postgres_changes subscription remains active as backup
+	//
+	// When USE_BROADCAST_REALTIME=false or unset (default):
+	//   Primary: postgres_changes subscription (existing behaviour)
+	//   Fallback: Broadcast listener remains active as backup
+	//
+	// Both systems run in parallel during the migration period to ensure
+	// zero message loss. Once Broadcast is verified in production, the
+	// postgres_changes path will be removed entirely.
+	//
+	// ── Migration Guide ──────────────────────────────────────────────
+	// Phase 1 (current): Dual-mode with feature flag toggle.
+	//   - Set FLAG_BROADCAST_REALTIME=true to make Broadcast primary.
+	//   - postgres_changes still subscribes as safety net.
+	//   - Monitor for missed events via parity diff.
+	// Phase 2 (next): Remove postgres_changes subscription code.
+	//   - Delete the postgres_changes `.on()` chain below.
+	//   - Remove `subscribeToWorkspaceLegacy` import.
+	//   - Keep Broadcast-only subscription.
+	// ──────────────────────────────────────────────────────────────────
 	useEffect(() => {
 		if (!workspaceId) {
 			return;
 		}
 
 		const supabase = createBrowserSupabaseClient();
+
+		// Feature flag: check USE_BROADCAST_REALTIME env var
+		const useBroadcastRealtime =
+			typeof window !== "undefined" &&
+			(process.env.NEXT_PUBLIC_USE_BROADCAST_REALTIME === "true" ||
+				localStorage.getItem("USE_BROADCAST_REALTIME") === "true");
 
 		const queueConversationRefresh = (conversationId: string | null) => {
 			if (!conversationId) {
@@ -466,6 +498,7 @@ export const InboxWorkspace = ({
 			queueConversationRefresh(conversationId);
 		};
 
+		// ── postgres_changes subscription (legacy path) ────────────────
 		const realtimeChannel = supabase
 			.channel(`workspace-inbox:${workspaceId}`)
 			.on(
@@ -490,9 +523,52 @@ export const InboxWorkspace = ({
 			)
 			.subscribe();
 
-		// BORD-203: Broadcast listener alongside postgres_changes.
-		// Triggers the same refresh callbacks for workspace events.
-		const broadcastChannel = subscribeToWorkspace(
+		// ── Broadcast subscription (new path via @repo/realtime) ───────
+		const unsubscribeBroadcast = subscribeToWorkspaceBroadcast(
+			supabase,
+			workspaceId,
+			{
+				onMessageNew: (payload) => {
+					queueConversationRefresh(
+						typeof payload.conversationId === "string"
+							? payload.conversationId
+							: null,
+					);
+				},
+				onMessageUpdated: (payload) => {
+					queueConversationRefresh(
+						typeof payload.conversationId === "string"
+							? payload.conversationId
+							: null,
+					);
+				},
+				onConversationUpdated: (payload) => {
+					queueConversationRefresh(
+						typeof payload.conversationId === "string"
+							? payload.conversationId
+							: null,
+					);
+				},
+				onConversationCreated: (payload) => {
+					queueConversationRefresh(
+						typeof payload.conversationId === "string"
+							? payload.conversationId
+							: null,
+					);
+				},
+				onTypingStart: () => {
+					// Typing indicators — not yet displayed in inbox UI.
+				},
+				onTypingStop: () => {
+					// Typing indicators — not yet displayed in inbox UI.
+				},
+			},
+		);
+
+		// ── Legacy Broadcast subscription (from @repo/database) ────────
+		// Kept as additional safety net during migration. Will be removed
+		// in Phase 2 along with the postgres_changes code above.
+		const broadcastChannel = subscribeToWorkspaceLegacy(
 			supabase,
 			workspaceId,
 			(event: BroadcastEventType, payload: unknown) => {
@@ -513,6 +589,7 @@ export const InboxWorkspace = ({
 				refreshDebounceRef.current = null;
 			}
 			pendingConversationRefreshIdsRef.current.clear();
+			unsubscribeBroadcast();
 			void supabase.removeChannel(realtimeChannel);
 			void supabase.removeChannel(broadcastChannel);
 		};

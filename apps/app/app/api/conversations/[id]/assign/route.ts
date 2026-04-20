@@ -1,6 +1,8 @@
 import { auth } from "@repo/auth/server";
 import {
 	assignConversationToOperator,
+	broadcastEvent,
+	CONVERSATION_UPDATED,
 	unassignConversationFromOperator,
 } from "@repo/database";
 import { NextResponse } from "next/server";
@@ -76,6 +78,12 @@ export const PATCH = async (request: Request, context: RouteContext) => {
 				normalizedOperatorId,
 			);
 		}
+
+		// BORD-203: Notify realtime subscribers that the conversation changed.
+		void broadcastEvent(workspaceId, CONVERSATION_UPDATED, {
+			conversationId: normalizedConversationId,
+			action: operatorId ? "assigned" : "unassigned",
+		});
 
 		return NextResponse.json({ success: true });
 	} catch (error) {

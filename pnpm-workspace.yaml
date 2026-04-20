@@ -18,3 +18,4 @@ packages:
   - "packages/ai"
   - "packages/whatsapp"
   - "packages/storage"
+  - "packages/realtime"

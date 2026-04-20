@@ -8,3 +8,4 @@ export const campaigns = createFlag("campaigns");
 export const journeys = createFlag("journeys");
 export const compatibilityApis = createFlag("compatibilityApis");
 export const mintlifyDocs = createFlag("mintlifyDocs");
+export const broadcastRealtime = createFlag("broadcastRealtime");
