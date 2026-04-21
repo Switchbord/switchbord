@@ -99,6 +99,8 @@ export interface Contact {
 	readonly email?: string;
 	readonly locale: string;
 	readonly subscriberStatus: SubscriberStatus;
+	readonly avatarUrl?: string | null;
+	readonly waId?: string | null;
 	readonly totalOrders: number;
 	readonly lifetimeValue: number;
 	readonly lastInboundAt?: string;

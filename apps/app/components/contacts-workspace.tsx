@@ -1,5 +1,6 @@
 "use client";
 
+import { ContactAvatar } from "@repo/design-system/components/contact-avatar";
 import {
 	AlertDialog,
 	AlertDialogAction,
@@ -1046,10 +1047,19 @@ export const ContactsWorkspace = ({
 													/>
 												</TableCell>
 												<TableCell>
-													<div className="flex flex-col gap-1">
-														<div className="font-medium">{contact.name}</div>
-														<div className="text-xs text-muted-foreground">
-															{contact.phoneNumber}
+													<div className="flex items-center gap-3">
+														<ContactAvatar
+															name={contact.name}
+															waId={contact.waId}
+															phoneE164={contact.phoneNumber}
+															avatarUrl={contact.avatarUrl}
+															size="sm"
+														/>
+														<div className="flex flex-col gap-1">
+															<div className="font-medium">{contact.name}</div>
+															<div className="text-xs text-muted-foreground">
+																{contact.phoneNumber}
+															</div>
 														</div>
 													</div>
 												</TableCell>

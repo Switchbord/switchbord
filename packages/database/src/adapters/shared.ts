@@ -142,21 +142,28 @@ export const mapTagRow = (row: Row<"tags">): Tag => ({
 export const mapContactRow = (
 	row: Row<"contacts">,
 	tags: readonly Tag[],
-): Contact => ({
-	id: row.id,
-	externalReferenceId: row.external_reference_id ?? row.phone_e164,
-	name: row.name ?? row.phone_e164,
-	phoneNumber: row.phone_e164,
-	email: row.email ?? undefined,
-	locale: row.locale,
-	subscriberStatus: mapSubscriberStatus(row.subscriber_status),
-	totalOrders: row.total_orders,
-	lifetimeValue: row.lifetime_value_cents / 100,
-	lastInboundAt: row.last_inbound_at ?? undefined,
-	lastOutboundAt: row.last_outbound_at ?? undefined,
-	notes: [],
-	tags,
-});
+): Contact => {
+	// `avatar_url` was added in migration 20260423000000_contact_avatars.sql.
+	// Generated types may lag prod DB, so we read it via a loose cast.
+	const loose = row as unknown as { avatar_url?: string | null };
+	return {
+		id: row.id,
+		externalReferenceId: row.external_reference_id ?? row.phone_e164,
+		name: row.name ?? row.phone_e164,
+		phoneNumber: row.phone_e164,
+		email: row.email ?? undefined,
+		locale: row.locale,
+		subscriberStatus: mapSubscriberStatus(row.subscriber_status),
+		avatarUrl: loose.avatar_url ?? null,
+		waId: row.wa_id ?? null,
+		totalOrders: row.total_orders,
+		lifetimeValue: row.lifetime_value_cents / 100,
+		lastInboundAt: row.last_inbound_at ?? undefined,
+		lastOutboundAt: row.last_outbound_at ?? undefined,
+		notes: [],
+		tags,
+	};
+};
 
 export const mapWebhookRow = (row: Row<"webhook_events">): WebhookDelivery => ({
 	id: row.id,
