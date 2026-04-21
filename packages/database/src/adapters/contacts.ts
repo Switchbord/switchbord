@@ -186,11 +186,14 @@ export const upsertInboundContact = async (
 			.select("*")
 			.single();
 
-		return expectData(
-			updateResult.data,
-			updateResult.error,
-			"update inbound contact",
-		);
+		return {
+			contact: expectData(
+				updateResult.data,
+				updateResult.error,
+				"update inbound contact",
+			),
+			isNew: false,
+		};
 	}
 
 	const insertResult = await admin
@@ -200,17 +203,20 @@ export const upsertInboundContact = async (
 			phone_e164: phoneNumber,
 			wa_id: input.waId,
 			name: input.profileName ?? null,
-			subscriber_status: "pending",
+			subscriber_status: "subscribed",
 			last_inbound_at: input.timestamp,
 		})
 		.select("*")
 		.single();
 
-	return expectData(
-		insertResult.data,
-		insertResult.error,
-		"create inbound contact",
-	);
+	return {
+		contact: expectData(
+			insertResult.data,
+			insertResult.error,
+			"create inbound contact",
+		),
+		isNew: true,
+	};
 };
 
 export const syncContactInSupabase = async (

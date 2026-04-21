@@ -402,11 +402,15 @@ export const processStoredWebhookEventInSupabase = async (
 			wabaId: message.wabaId,
 			existingChannelId: event.channel_id,
 		});
-		const contact = await upsertInboundContact(admin, context.workspaceId, {
-			waId: message.from,
-			profileName: message.profileName,
-			timestamp: message.timestamp,
-		});
+		const { contact, isNew } = await upsertInboundContact(
+			admin,
+			context.workspaceId,
+			{
+				waId: message.from,
+				profileName: message.profileName,
+				timestamp: message.timestamp,
+			},
+		);
 		const conversation = await findOrCreateConversation(admin, {
 			workspaceId: context.workspaceId,
 			channelId,
@@ -455,6 +459,23 @@ export const processStoredWebhookEventInSupabase = async (
 
 		// BORD-193: Consent keyword detection (supersedes H-06 opt-out-only logic)
 		if (!existingMessage.data) {
+			// BORD-61: Auto-consent for new contacts — inbound message = implicit opt-in
+			// (they initiated contact). Do not re-subscribe previously unsubscribed contacts.
+			if (isNew && contact.subscriber_status !== "unsubscribed") {
+				await recordConsentEventInSupabase(admin, {
+					workspaceId: context.workspaceId,
+					contactId: contact.id,
+					channelId,
+					eventType: "opted_in",
+					source: "inbound_message",
+					actor: "system",
+					metadata: {
+						reason: "contact_initiated_conversation",
+						providerMessageId: message.providerMessageId,
+					},
+				});
+			}
+
 			const consentKeyword = detectConsentKeyword(message.body);
 			if (consentKeyword !== null) {
 				const eventType = consentKeyword === "stop" ? "opted_out" : "opted_in";
