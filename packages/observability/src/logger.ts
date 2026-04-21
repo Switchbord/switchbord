@@ -2,6 +2,23 @@ type LogLevel = "debug" | "info" | "warn" | "error";
 
 type LogPayload = Record<string, unknown>;
 
+const serializePayload = (payload: LogPayload): LogPayload => {
+	const result: Record<string, unknown> = {};
+	for (const [key, value] of Object.entries(payload)) {
+		if (value instanceof Error) {
+			result[key] = {
+				message: value.message,
+				name: value.name,
+				stack: value.stack,
+				...(Object.keys(value).length > 0 ? value : {}),
+			};
+		} else {
+			result[key] = value;
+		}
+	}
+	return result;
+};
+
 const write = (
 	level: LogLevel,
 	service: string,
@@ -13,7 +30,7 @@ const write = (
 		level,
 		service,
 		message,
-		...(payload ? { payload } : {}),
+		...(payload ? { payload: serializePayload(payload) } : {}),
 	};
 
 	const line = JSON.stringify(entry);
