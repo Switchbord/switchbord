@@ -40,6 +40,7 @@ import {
 	Wand2,
 	Webhook,
 } from "lucide-react";
+import { LanguagePicker } from "./language-picker";
 
 type MenuFeature = {
 	name: string;
@@ -419,6 +420,7 @@ export function LandingNav() {
 
 				{/* CTA */}
 				<div className="flex items-center gap-3">
+					<LanguagePicker />
 					<a
 						href="https://app.switchbord.ai/sign-in"
 						className="inline-flex h-9 items-center whitespace-nowrap rounded-md px-4 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground"

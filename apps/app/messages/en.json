@@ -105,7 +105,12 @@
 	},
 	"language": {
 		"english": "English",
-		"italian": "Italian",
+		"italian": "Italiano",
+		"spanish": "Español",
+		"german": "Deutsch",
+		"french": "Français",
+		"portuguese": "Português",
+		"chinese": "中文",
 		"switchLanguage": "Switch language"
 	}
 }

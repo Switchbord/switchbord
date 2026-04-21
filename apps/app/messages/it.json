@@ -104,8 +104,13 @@
 		"runtime": "Runtime"
 	},
 	"language": {
-		"english": "Inglese",
+		"english": "English",
 		"italian": "Italiano",
+		"spanish": "Español",
+		"german": "Deutsch",
+		"french": "Français",
+		"portuguese": "Português",
+		"chinese": "中文",
 		"switchLanguage": "Cambia lingua"
 	}
 }

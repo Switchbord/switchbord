@@ -5,7 +5,7 @@
  * routes stay stable regardless of the active language.
  */
 
-export const locales = ["en", "it"] as const;
+export const locales = ["en", "it", "es", "de", "fr", "pt", "zh"] as const;
 export type Locale = (typeof locales)[number];
 
 export const defaultLocale: Locale = "en";
