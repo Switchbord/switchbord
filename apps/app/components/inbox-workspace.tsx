@@ -29,7 +29,6 @@ import type {
 	Template,
 } from "@repo/domain";
 import {
-	type BroadcastEventType,
 	CONVERSATION_UPDATED_DB as CONVERSATION_UPDATED,
 	MESSAGE_RECEIVED,
 	MESSAGE_STATUS_UPDATED,

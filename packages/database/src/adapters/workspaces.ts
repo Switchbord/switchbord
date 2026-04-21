@@ -12,6 +12,7 @@ import type {
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Json } from "../../types";
 import {
+	// biome-ignore lint/correctness/noUnusedImports: re-exported below for backward-compat
 	ensureDefaultChannel,
 	readPrimaryChannel,
 	resolvePlatformCredentialStatuses,

@@ -293,8 +293,7 @@ export const ensureDefaultChannel = async (
 			{
 				workspace_id: workspaceId,
 				waba_id: env.DEFAULT_CHANNEL_WABA_ID,
-				phone_number_id:
-					env.DEFAULT_CHANNEL_PHONE_NUMBER_ID ?? "default-phone",
+				phone_number_id: env.DEFAULT_CHANNEL_PHONE_NUMBER_ID ?? "default-phone",
 				phone_number_e164: env.DEFAULT_CHANNEL_PHONE_E164 ?? "+100****0000",
 				display_name: env.DEFAULT_CHANNEL_DISPLAY_NAME,
 				is_active: true,
@@ -448,17 +447,15 @@ export const updateChannelSettingsInSupabase = async (
 	// claims the routing for the workspace that just configured the channel.
 	if (input.phoneNumberId && /^\d+$/.test(input.phoneNumberId)) {
 		// biome-ignore lint/suspicious/noExplicitAny: phone_number_routing not yet in generated types
-		await (admin as any)
-			.from("phone_number_routing")
-			.upsert(
-				{
-					phone_number_id: input.phoneNumberId,
-					workspace_id: workspaceId,
-					channel_id: targetChannelId,
-					is_active: input.isActive,
-				},
-				{ onConflict: "phone_number_id" },
-			);
+		await (admin as any).from("phone_number_routing").upsert(
+			{
+				phone_number_id: input.phoneNumberId,
+				workspace_id: workspaceId,
+				channel_id: targetChannelId,
+				is_active: input.isActive,
+			},
+			{ onConflict: "phone_number_id" },
+		);
 	}
 
 	const metadataUpdate = await admin
@@ -550,9 +547,7 @@ export const readPrimaryChannelIdentifiers = async (
 			throw new Error(`resolve channel: ${latest.error.message}`);
 		}
 
-		targetId = latest.data
-			? latest.data.id
-			: null;
+		targetId = latest.data ? latest.data.id : null;
 	}
 
 	if (!targetId) {

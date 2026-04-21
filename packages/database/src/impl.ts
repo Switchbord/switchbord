@@ -1016,7 +1016,6 @@ export const resolveWorkspaceByPhoneNumberId = async (
 	}
 };
 
-
 export const listWebhookDeliveries = async (
 	workspaceId: string,
 	limit = 25,

@@ -61,7 +61,6 @@ const WebLayout = ({ children }: { children: ReactNode }) => (
 			</DesignSystemProvider>
 
 			{/* Meta Pixel — loads after page is interactive so it doesn't block LCP */}
-			{/* biome-ignore lint/security/noDangerouslySetInnerHtml: required for Meta Pixel inline init */}
 			<Script
 				id="meta-pixel"
 				strategy="afterInteractive"

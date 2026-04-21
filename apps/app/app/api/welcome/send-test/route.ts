@@ -118,7 +118,11 @@ export const POST = async (request: Request) => {
 			typeof id === "string" && /^\d+$/.test(id);
 		if (!isRealPhoneNumberId(channel.phone_number_id)) {
 			return NextResponse.json(
-				{ error: "channel_not_configured", detail: "Phone number not selected yet. Complete step 2 of the onboarding wizard." },
+				{
+					error: "channel_not_configured",
+					detail:
+						"Phone number not selected yet. Complete step 2 of the onboarding wizard.",
+				},
 				{ status: 400 },
 			);
 		}

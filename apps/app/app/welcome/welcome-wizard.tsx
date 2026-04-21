@@ -19,7 +19,6 @@ import { Input } from "@repo/design-system/components/ui/input";
 import { Progress } from "@repo/design-system/components/ui/progress";
 import { SecretInput } from "@repo/design-system/components/ui/secret-input";
 import {
-	type BroadcastEventType,
 	MESSAGE_STATUS_UPDATED,
 	subscribeToWorkspaceGeneric as subscribeToWorkspace,
 } from "@repo/realtime";
@@ -757,37 +756,33 @@ export const WelcomeWizard = ({
 								</p>
 							)}
 						{phones.length > 0 && (
-							<>
-								<div className="flex flex-col gap-2">
-									<p className="text-sm font-medium">Select a phone number</p>
-									{phones.map((p) => (
-										<label
-											key={p.id}
-											className={`flex cursor-pointer items-center gap-3 rounded-lg border p-3 transition-colors ${
-												selectedPhoneId === p.id
-													? "border-emerald-500 bg-emerald-50/50 dark:border-emerald-400 dark:bg-emerald-950/20"
-													: "border-border hover:border-border/80 bg-background"
-											}`}
-										>
-											<input
-												type="radio"
-												name="phone"
-												value={p.id}
-												checked={selectedPhoneId === p.id}
-												onChange={() => setSelectedPhoneId(p.id)}
-											/>
-											<div className="flex-1">
-												<div className="font-medium">
-													{p.displayPhoneNumber}
-												</div>
-												<div className="text-xs text-muted-foreground">
-													{p.verifiedName} · Quality {p.qualityRating}
-												</div>
+							<div className="flex flex-col gap-2">
+								<p className="text-sm font-medium">Select a phone number</p>
+								{phones.map((p) => (
+									<label
+										key={p.id}
+										className={`flex cursor-pointer items-center gap-3 rounded-lg border p-3 transition-colors ${
+											selectedPhoneId === p.id
+												? "border-emerald-500 bg-emerald-50/50 dark:border-emerald-400 dark:bg-emerald-950/20"
+												: "border-border hover:border-border/80 bg-background"
+										}`}
+									>
+										<input
+											type="radio"
+											name="phone"
+											value={p.id}
+											checked={selectedPhoneId === p.id}
+											onChange={() => setSelectedPhoneId(p.id)}
+										/>
+										<div className="flex-1">
+											<div className="font-medium">{p.displayPhoneNumber}</div>
+											<div className="text-xs text-muted-foreground">
+												{p.verifiedName} · Quality {p.qualityRating}
 											</div>
-										</label>
-									))}
-								</div>
-							</>
+										</div>
+									</label>
+								))}
+							</div>
 						)}
 
 						<div className="flex gap-2">

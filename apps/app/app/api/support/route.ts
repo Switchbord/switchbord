@@ -71,13 +71,16 @@ export const POST = async (request: Request): Promise<NextResponse> => {
 	if (!apiKey) {
 		// LINEAR_API_KEY is not configured — log the submission so it isn't lost
 		// and return a success response so the UI doesn't surface an error to the user.
-		console.warn("[support] LINEAR_API_KEY is not configured — logging submission instead", {
-			userEmail,
-			workspaceSlug,
-			type,
-			subject,
-			message,
-		});
+		console.warn(
+			"[support] LINEAR_API_KEY is not configured — logging submission instead",
+			{
+				userEmail,
+				workspaceSlug,
+				type,
+				subject,
+				message,
+			},
+		);
 		return NextResponse.json({
 			ok: true,
 			issue: null,
