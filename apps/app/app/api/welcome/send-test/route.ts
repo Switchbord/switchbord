@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { createAdminClient, resolveWorkspaceSecret } from "@repo/database";
 import {
 	buildMetaSendPayload,
@@ -168,6 +169,126 @@ export const POST = async (request: Request) => {
 
 		const sendBody = (await graphResponse.json()) as MetaSendSuccess;
 		const providerMessageId = sendBody.messages?.[0]?.id ?? null;
+
+		// Write a message row so the delivery webhook can find it and the
+		// UI polling endpoint (/api/operations) can track status changes.
+		// We find-or-create a contact + conversation for the test recipient,
+		// then insert the message with the returned wamid.
+		if (providerMessageId) {
+			try {
+				// biome-ignore lint/suspicious/noExplicitAny: dynamic chained queries for tracking
+				const adminDynamic = admin as any;
+
+				// Normalise phone: keep + prefix for e164, strip for wa_id
+				const recipientNormalized = normalizeMetaRecipient(body.recipient);
+				const phoneE164 = recipientNormalized.startsWith("+")
+					? recipientNormalized
+					: `+${recipientNormalized}`;
+				const waId = phoneE164.startsWith("+") ? phoneE164.slice(1) : phoneE164;
+
+				// Find or create contact
+				let contactId: string | null = null;
+				const byPhone = await adminDynamic
+					.from("contacts")
+					.select("id")
+					.eq("workspace_id", workspaceId)
+					.eq("phone_e164", phoneE164)
+					.maybeSingle();
+				if (byPhone.data?.id) {
+					contactId = byPhone.data.id as string;
+				} else {
+					const byWaId = await adminDynamic
+						.from("contacts")
+						.select("id")
+						.eq("workspace_id", workspaceId)
+						.eq("wa_id", waId)
+						.maybeSingle();
+					if (byWaId.data?.id) {
+						contactId = byWaId.data.id as string;
+					} else {
+						const newContact = await adminDynamic
+							.from("contacts")
+							.insert({
+								workspace_id: workspaceId,
+								phone_e164: phoneE164,
+								wa_id: waId,
+								name: null,
+								subscriber_status: "pending",
+							})
+							.select("id")
+							.single();
+						contactId = (newContact.data?.id as string) ?? null;
+					}
+				}
+
+				// Find or create conversation
+				let conversationId: string | null = null;
+				if (contactId) {
+					const byConv = await adminDynamic
+						.from("conversations")
+						.select("id")
+						.eq("workspace_id", workspaceId)
+						.eq("channel_id", channel.id)
+						.eq("contact_id", contactId)
+						.maybeSingle();
+					if (byConv.data?.id) {
+						conversationId = byConv.data.id as string;
+					} else {
+						const nowIso = new Date().toISOString();
+						const closesAt = new Date(
+							Date.now() + 24 * 60 * 60 * 1000,
+						).toISOString();
+						const newConv = await adminDynamic
+							.from("conversations")
+							.insert({
+								workspace_id: workspaceId,
+								channel_id: channel.id,
+								contact_id: contactId,
+								subject: "",
+								queue: "general",
+								status: "open",
+								unread_count: 0,
+								tags: [],
+								service_window_state: "open",
+								service_window_closes_at: closesAt,
+								last_message_at: nowIso,
+							})
+							.select("id")
+							.single();
+						conversationId = (newConv.data?.id as string) ?? null;
+					}
+				}
+
+				// Insert the message row so webhook status updates can be applied
+				if (contactId && conversationId) {
+					await adminDynamic
+						.from("messages")
+						.insert({
+							workspace_id: workspaceId,
+							conversation_id: conversationId,
+							channel_id: channel.id,
+							contact_id: contactId,
+							provider_message_id: providerMessageId,
+							client_message_id: randomUUID(),
+							direction: "outbound",
+							status: "sent",
+							send_mode: "template",
+							author_label: "System",
+							body: "",
+							template_name: templateName,
+							payload: {
+								sendMode: "template",
+								templateName,
+								templateLanguage,
+							},
+						})
+						.select("id")
+						.single();
+				}
+			} catch {
+				// Best-effort: delivery tracking is non-critical for the test flow
+			}
+		}
 
 		// Best-effort telemetry row
 		try {
