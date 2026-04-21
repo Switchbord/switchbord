@@ -185,6 +185,7 @@ export const storeWorkspaceSecret = async (input: {
 
 	try {
 		await client.query("begin");
+		await client.query("SET LOCAL ROLE service_role");
 
 		const existing = await client.query<{
 			readonly id: string;
@@ -293,8 +294,15 @@ export const readWorkspaceSecret = async (input: {
 	}
 
 	try {
-		const result = await getPool().query<SecretMaterialRow>(
-			`
+		// Use a dedicated client so we can SET ROLE for vault decryption access.
+		// switchbord_vault_reader has vault grants + service_role membership; the
+		// SET ROLE elevates the session so vault._crypto_aead_det_decrypt succeeds.
+		const client = await getPool().connect();
+		let result: import("pg").QueryResult<SecretMaterialRow>;
+		try {
+			await client.query("SET LOCAL ROLE service_role");
+			result = await client.query<SecretMaterialRow>(
+				`
 				select secrets.decrypted_secret
 				from app_private.workspace_secret_bindings bindings
 				join vault.decrypted_secrets secrets
@@ -303,8 +311,11 @@ export const readWorkspaceSecret = async (input: {
 				and bindings.secret_kind = $2
 			limit 1
 			`,
-			[input.workspaceId, input.kind],
-		);
+				[input.workspaceId, input.kind],
+			);
+		} finally {
+			client.release();
+		}
 
 		const vaultSecret = result.rows[0]?.decrypted_secret?.trim();
 		if (vaultSecret) {
@@ -389,8 +400,12 @@ export const resolveWorkspaceByVerifyToken = async (
 	}
 
 	try {
-		const result = await getPool().query<{ workspace_id: string }>(
-			`
+		const client = await getPool().connect();
+		let result: import("pg").QueryResult<{ workspace_id: string }>;
+		try {
+			await client.query("SET LOCAL ROLE service_role");
+			result = await client.query<{ workspace_id: string }>(
+				`
 			select bindings.workspace_id
 			from app_private.workspace_secret_bindings bindings
 			join vault.decrypted_secrets secrets
@@ -399,8 +414,11 @@ export const resolveWorkspaceByVerifyToken = async (
 				and secrets.decrypted_secret = $1
 			limit 1
 			`,
-			[verifyToken],
-		);
+				[verifyToken],
+			);
+		} finally {
+			client.release();
+		}
 
 		return result.rows[0]?.workspace_id ?? undefined;
 	} catch {
