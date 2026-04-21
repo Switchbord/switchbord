@@ -9,7 +9,12 @@ export type ConsentEventType =
 	| "reconfirmed"
 	| "expired";
 
-export type ConsentEventSource = "keyword" | "api" | "import" | "ui";
+export type ConsentEventSource =
+	| "keyword"
+	| "api"
+	| "import"
+	| "ui"
+	| "inbound_message";
 
 export type ConsentStateValue = "unknown" | "opted_in" | "opted_out";
 
