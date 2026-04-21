@@ -14,15 +14,18 @@ create table if not exists public.sla_policies (
   next_response_minutes    int not null default 120,
   resolution_hours         int not null default 24,
   is_default               boolean not null default false,
-  created_at               timestamptz not null default now(),
-
-  -- Only one default policy per workspace
-  constraint sla_policies_one_default unique (workspace_id, is_default) where is_default = true
+  created_at               timestamptz not null default now()
+  -- One default policy per workspace enforced via partial unique index below
 );
 
 -- Index for listing policies by workspace
 create index if not exists sla_policies_workspace_id_idx
   on public.sla_policies (workspace_id);
+
+-- Only one default policy per workspace (partial unique index)
+create unique index if not exists sla_policies_one_default_idx
+  on public.sla_policies (workspace_id)
+  where is_default = true;
 
 -- ─── Add SLA columns to conversations ─────────────────────────────────────
 alter table public.conversations

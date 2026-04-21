@@ -13,18 +13,16 @@ create table if not exists public.saved_replies (
   shortcut         text,
   created_by       uuid references auth.users(id),
   created_at       timestamptz not null default now(),
-  updated_at       timestamptz,
-
-  -- Shortcut must be unique per workspace when provided
-  constraint saved_replies_workspace_shortcut_unique unique (workspace_id, shortcut) where shortcut is not null
+  -- Shortcut uniqueness enforced via partial unique index (see below)
+  updated_at       timestamptz
 );
 
 -- Index for listing saved replies by workspace
 create index if not exists saved_replies_workspace_id_idx
   on public.saved_replies (workspace_id);
 
--- Index for shortcut lookups
-create index if not exists saved_replies_workspace_shortcut_idx
+-- Index for shortcut lookups (also enforces uniqueness per workspace when shortcut is set)
+create unique index if not exists saved_replies_workspace_shortcut_idx
   on public.saved_replies (workspace_id, shortcut)
   where shortcut is not null;
 
