@@ -978,6 +978,45 @@ export const resolveWorkspaceSecret = async (
 
 export { resolveWorkspaceByVerifyToken } from "./vault-store";
 
+/**
+ * BORD-298: Pre-resolve workspace_id from phone_number_id before signature validation.
+ *
+ * When a Meta webhook arrives without a ?w= query parameter, we need to identify
+ * which workspace owns the phone number so we can look up the correct signing secret.
+ * This queries phone_number_routing first (O(1)), then falls back to channels (O(1)),
+ * and finally returns undefined if no match is found.
+ */
+export const resolveWorkspaceByPhoneNumberId = async (
+	phoneNumberId: string,
+): Promise<string | undefined> => {
+	try {
+		const admin = createAdminClient();
+		// biome-ignore lint/suspicious/noExplicitAny: phone_number_routing not in generated types
+		const routing = await (admin as any)
+			.from("phone_number_routing")
+			.select("workspace_id")
+			.eq("phone_number_id", phoneNumberId)
+			.eq("is_active", true)
+			.maybeSingle();
+		if (routing.data?.workspace_id) {
+			return routing.data.workspace_id as string;
+		}
+		// Fallback: channels table
+		// biome-ignore lint/suspicious/noExplicitAny: Supabase dynamic query builder
+		const channel = await (admin as any)
+			.from("channels")
+			.select("workspace_id")
+			.eq("phone_number_id", phoneNumberId)
+			.eq("is_active", true)
+			.order("created_at", { ascending: false })
+			.maybeSingle();
+		return channel.data?.workspace_id as string | undefined;
+	} catch {
+		return undefined;
+	}
+};
+
+
 export const listWebhookDeliveries = async (
 	workspaceId: string,
 	limit = 25,

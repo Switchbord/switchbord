@@ -7,6 +7,7 @@ import {
 import {
 	queueOutboxJob,
 	recordWebhookEvent,
+	resolveWorkspaceByPhoneNumberId,
 	resolveWorkspaceByVerifyToken,
 	resolveWorkspaceSecret,
 } from "@repo/database";
@@ -143,16 +144,39 @@ export const ingestMetaWebhook = async (
 		request.headers.get("x-hub-signature-256") ??
 		request.headers.get("x-meta-signature");
 	const url = new URL(request.url);
-	const resolvedWorkspaceId =
+	// BORD-298: Pre-resolve workspace for signature validation.
+	// If ?w= is absent, attempt to extract phone_number_id from the payload and
+	// look up the owning workspace so we can fetch the correct signing secret.
+	// This prevents legitimate inbound messages from being rejected as invalid_signature
+	// when the webhook URL was registered without the ?w= query parameter.
+	let resolvedWorkspaceId =
 		workspaceId ?? url.searchParams.get("w") ?? undefined;
-	const signatureSecret = resolvedWorkspaceId
-		? await resolveWorkspaceSecret(
+	if (!resolvedWorkspaceId) {
+		try {
+			const quickParse = JSON.parse(rawBody) as unknown;
+			const earlyPhoneNumberId = extractPhoneNumberId(quickParse);
+			if (earlyPhoneNumberId) {
+				resolvedWorkspaceId =
+					await resolveWorkspaceByPhoneNumberId(earlyPhoneNumberId);
+			}
+		} catch {
+			// Non-JSON body — signature will fail below; that's correct behaviour.
+		}
+	}
+	let signatureSecret: string | undefined;
+	if (resolvedWorkspaceId) {
+		try {
+			signatureSecret = await resolveWorkspaceSecret(
 				"webhook-signing-secret",
 				resolvedWorkspaceId,
-			)
-		: isSelfHosted()
-			? process.env.WEBHOOK_SIGNATURE_SECRET
-			: undefined;
+			);
+		} catch {
+			// Secret lookup failed — treat as unsigned (signature will not validate).
+			signatureSecret = undefined;
+		}
+	} else if (isSelfHosted()) {
+		signatureSecret = process.env.WEBHOOK_SIGNATURE_SECRET;
+	}
 	const signatureValid = isMetaSignatureValid(
 		rawBody,
 		signatureHeader,
