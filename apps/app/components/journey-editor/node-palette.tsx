@@ -12,6 +12,8 @@ const orderedKinds: JourneyNodeType[] = [
 	"wait",
 	"send_template",
 	"send_flow",
+	"send_interactive",
+	"wait_for_reply",
 	"tag",
 	"set_attribute",
 	"handoff",

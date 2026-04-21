@@ -8,6 +8,7 @@ import { readWorkspaceSecret } from "../vault-store";
 const _AI_MODULE = "@repo/ai";
 
 import { dispatchCampaignInSupabase } from "./campaigns";
+import { resumeJourneyRun, startJourneyRun } from "./journey-engine";
 import {
 	dispatchMessageViaMetaInSupabase,
 	insertAuditLog,
@@ -221,26 +222,64 @@ export const executeOutboxJobInSupabase = async (
 		job.job_type === "journey_trigger" ||
 		job.job_type === "journey.trigger.legacy"
 	) {
-		// Stub handler: acknowledge journey trigger jobs without crashing the worker.
-		// A full journey engine integration should replace this body.
 		const contactId =
 			typeof payload?.contactId === "string" ? payload.contactId : null;
 		const journeyId =
 			typeof payload?.journeyId === "string" ? payload.journeyId : null;
-		console.info(
-			`[executeOutboxJob] journey trigger stub: job=${jobId} type=${job.job_type} contactId=${contactId} journeyId=${journeyId}`,
-		);
-		await insertAuditLog(admin, {
+		const channelId =
+			typeof payload?.channelId === "string" ? payload.channelId : null;
+		const triggerContext =
+			payload?.triggerContext != null &&
+			typeof payload.triggerContext === "object" &&
+			!Array.isArray(payload.triggerContext)
+				? (payload.triggerContext as Record<string, unknown>)
+				: {};
+
+		if (!contactId || !journeyId) {
+			console.warn(
+				`[executeOutboxJob] journey trigger missing required fields: job=${jobId} contactId=${contactId} journeyId=${journeyId}`,
+			);
+			return {
+				jobType: job.job_type,
+				summary: `missing contactId or journeyId in journey trigger job ${jobId}`,
+			};
+		}
+
+		const result = await startJourneyRun(admin, {
 			workspaceId: job.workspace_id,
-			actorType: "system",
-			action: "journey_triggered",
-			entityType: "outbox_job",
-			entityId: jobId,
-			summary: `Journey trigger acknowledged for job ${jobId} (${job.job_type}). contactId=${contactId ?? "unknown"} journeyId=${journeyId ?? "unknown"}.`,
+			journeyId,
+			contactId,
+			channelId: channelId ?? "",
+			triggerContext,
 		});
 		return {
 			jobType: job.job_type,
-			summary: `journey trigger acknowledged for job ${jobId}`,
+			summary: `journey run ${result.runId}: ${result.status}`,
+		};
+	}
+
+	if (job.job_type === "journey.resume") {
+		const { journeyRunWaitId, buttonId, text, messageId } = payload as {
+			journeyRunWaitId: string;
+			buttonId?: string;
+			text?: string;
+			messageId: string;
+		};
+
+		if (!journeyRunWaitId) {
+			return {
+				jobType: job.job_type,
+				summary: "missing journeyRunWaitId",
+			};
+		}
+
+		const result = await resumeJourneyRun(admin, {
+			journeyRunWaitId,
+			inboundPayload: { buttonId, text, messageId },
+		});
+		return {
+			jobType: job.job_type,
+			summary: `journey resumed: ${result.status}`,
 		};
 	}
 
