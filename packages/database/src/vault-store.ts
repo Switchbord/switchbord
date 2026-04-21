@@ -5,6 +5,7 @@ import type {
 } from "@repo/domain";
 import { Pool } from "pg";
 import { keys } from "../keys";
+import { createAdminClient } from "./admin-client";
 
 type ValidationDetails = {
 	readonly endpoint?: string;
@@ -25,10 +26,6 @@ type SecretBindingRow = {
 	readonly last_error_message: string | null;
 	readonly last_validated_details: string | null;
 	readonly rotated_at: string | null;
-};
-
-type SecretMaterialRow = {
-	readonly decrypted_secret: string;
 };
 
 type WorkspaceSecretBinding = {
@@ -53,6 +50,19 @@ const workspaceSecretNames: Record<WorkspaceSecretKind, string> = {
 	"openrouter-api-key": "OpenRouter API key",
 };
 
+// ── Supabase RPC availability ──────────────────────────────────────────────
+// Reads use the Supabase JS client (service role) via PostgREST RPC.
+// This eliminates the need for SUPABASE_DB_URL for the read path.
+const hasSupabaseConfig = () =>
+	Boolean(
+		keys().NEXT_PUBLIC_SUPABASE_URL &&
+			(keys().SUPABASE_SECRET_KEY ?? keys().SUPABASE_SERVICE_ROLE_KEY),
+	);
+
+// ── Direct DB pool (writes only) ──────────────────────────────────────────
+// Writes (storeWorkspaceSecret, updateWorkspaceSecretValidation,
+// listWorkspaceSecretBindings) still use pg.Pool + SUPABASE_DB_URL because
+// vault.create_secret / vault.update_secret are not callable via PostgREST.
 const assertDatabaseUrl = () => {
 	const databaseUrl = keys().SUPABASE_DB_URL?.trim();
 
@@ -75,18 +85,22 @@ const hasDatabaseUrl = () => Boolean(keys().SUPABASE_DB_URL?.trim());
  */
 const isSelfHosted = () => keys().SELF_HOSTED === "true";
 
-// Startup observability: warn once in production when the direct DB URL is absent.
-if (process.env.NODE_ENV === "production" && !hasDatabaseUrl()) {
-	if (isSelfHosted()) {
+// Startup observability: log once in production when vault read path is available.
+if (process.env.NODE_ENV === "production") {
+	if (hasSupabaseConfig()) {
 		console.info(
-			"[vault-store] Self-hosted mode: SUPABASE_DB_URL not set. " +
+			"[vault-store] Supabase RPC read path available (SUPABASE_URL + service role key). " +
+				"SUPABASE_DB_URL is only required for vault writes.",
+		);
+	} else if (isSelfHosted()) {
+		console.info(
+			"[vault-store] Self-hosted mode: Supabase config not set. " +
 				"Secret reads will use environment variable fallbacks.",
 		);
 	} else {
 		console.warn(
-			"[vault-store] SUPABASE_DB_URL is not set in production. " +
-				"Workspace secret reads will fall back to environment variables. " +
-				"Set SUPABASE_DB_URL to enable the Supabase Vault secret store.",
+			"[vault-store] Neither SUPABASE_URL/service key nor SUPABASE_DB_URL configured. " +
+				"Workspace secret reads will fail unless SELF_HOSTED=true.",
 		);
 	}
 }
@@ -276,31 +290,49 @@ export const storeWorkspaceSecret = async (input: {
 	}
 };
 
+/**
+ * Read a decrypted vault secret for a workspace via Supabase RPC.
+ *
+ * Uses the service-role Supabase JS client to call the public schema wrapper
+ * `public.sb_read_workspace_secret` (a SECURITY DEFINER function that delegates
+ * to `app_private.read_workspace_secret`). This eliminates the need for
+ * SUPABASE_DB_URL on the read path.
+ */
 export const readWorkspaceSecret = async (input: {
 	readonly workspaceId: string;
 	readonly kind: WorkspaceSecretKind;
 	readonly fallbackValue?: string;
 }): Promise<string | undefined> => {
-	if (!hasDatabaseUrl()) {
+	if (!hasSupabaseConfig()) {
 		if (isSelfHosted()) {
 			return input.fallbackValue?.trim() ?? undefined;
 		}
 		throw new Error(
 			`vault_unavailable: Cannot resolve workspace secret "${input.kind}" ` +
-				`— SUPABASE_DB_URL is not set. Set SELF_HOSTED=true to enable env-var fallback, ` +
-				`or configure SUPABASE_DB_URL for vault-based secret resolution.`,
+				`— SUPABASE_URL and service role key are not configured. ` +
+				`Set SELF_HOSTED=true to enable env-var fallback, ` +
+				`or configure NEXT_PUBLIC_SUPABASE_URL + SUPABASE_SECRET_KEY.`,
 		);
 	}
 
 	try {
-		// Use a SECURITY DEFINER function in app_private so the vault decryption
-		// succeeds regardless of the connecting role's pgsodium privileges.
-		const result = await getPool().query<SecretMaterialRow>(
-			`SELECT app_private.read_workspace_secret($1::uuid, $2::text) AS decrypted_secret`,
-			[input.workspaceId, input.kind],
-		);
+		const admin = createAdminClient();
+		// Cast needed until types.generated.ts is regenerated to include the new
+		// public schema wrapper functions (sb_read_workspace_secret, etc.).
+		const rpc = admin.rpc.bind(admin) as (
+			fn: string,
+			args: Record<string, unknown>,
+		) => ReturnType<typeof admin.rpc>;
+		const { data, error } = await rpc("sb_read_workspace_secret", {
+			p_workspace_id: input.workspaceId,
+			p_secret_kind: input.kind,
+		});
 
-		const vaultSecret = result.rows[0]?.decrypted_secret?.trim();
+		if (error) {
+			throw new Error(`rpc_error: ${error.message}`);
+		}
+
+		const vaultSecret = (data as string | null | undefined)?.trim();
 		if (vaultSecret) {
 			return vaultSecret;
 		}
@@ -374,21 +406,34 @@ export const updateWorkspaceSecretValidation = async (input: {
  *
  * This is needed because Meta's webhook GET has no auth context — we must
  * match the hub.verify_token against workspace vault entries to route correctly.
+ *
+ * Uses Supabase RPC (public.sb_resolve_workspace_by_verify_token) instead of
+ * a direct pg connection, eliminating the SUPABASE_DB_URL requirement.
  */
 export const resolveWorkspaceByVerifyToken = async (
 	verifyToken: string,
 ): Promise<string | undefined> => {
-	if (!hasDatabaseUrl() || !verifyToken) {
+	if (!verifyToken || !hasSupabaseConfig()) {
 		return undefined;
 	}
 
 	try {
-		const result = await getPool().query<{ workspace_id: string }>(
-			`SELECT app_private.resolve_workspace_by_verify_token($1::text) AS workspace_id`,
-			[verifyToken],
-		);
+		const admin = createAdminClient();
+		// Cast needed until types.generated.ts is regenerated to include the new
+		// public schema wrapper functions (sb_read_workspace_secret, etc.).
+		const rpc = admin.rpc.bind(admin) as (
+			fn: string,
+			args: Record<string, unknown>,
+		) => ReturnType<typeof admin.rpc>;
+		const { data, error } = await rpc("sb_resolve_workspace_by_verify_token", {
+			p_verify_token: verifyToken,
+		});
 
-		return result.rows[0]?.workspace_id ?? undefined;
+		if (error) {
+			return undefined;
+		}
+
+		return (data as string | null | undefined) ?? undefined;
 	} catch {
 		return undefined;
 	}
