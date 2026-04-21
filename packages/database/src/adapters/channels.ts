@@ -266,19 +266,20 @@ export const readPrimaryChannel = async (
 		return mapChannel(latestResult.data);
 	}
 
-	const channelId = await ensureDefaultChannel(admin, workspaceId);
-	const defaultResult = await admin
-		.from("channels")
-		.select(
-			"id, provider, channel_type, display_name, phone_number_id, waba_id, phone_number_e164, quality_rating, throughput_tier, is_active",
-		)
-		.eq("id", channelId)
-		.eq("workspace_id", workspaceId)
-		.single();
-
-	return mapChannel(
-		expectData(defaultResult.data, defaultResult.error, "read default channel"),
-	);
+	// No channel configured yet — return a zero-state placeholder.
+	// Do NOT call ensureDefaultChannel here; inserting a placeholder row
+	// on a read path causes duplicate (workspace_id, phone_number_e164)
+	// violations once the user saves their real channel in step 2.
+	return {
+		id: "",
+		provider: "meta_whatsapp_cloud" as const,
+		channelType: "production" as const,
+		displayName: "Not configured",
+		phoneNumberId: "",
+		wabaId: "",
+		phoneNumberE164: "",
+		isActive: false,
+	};
 };
 
 export const ensureDefaultChannel = async (
@@ -513,7 +514,7 @@ export const readPrimaryChannelIdentifiers = async (
 			? metadataRecord.activeChannelId
 			: null;
 
-	let targetId: string;
+	let targetId: string | null;
 	if (activeChannelId) {
 		targetId = activeChannelId;
 	} else {
@@ -532,7 +533,13 @@ export const readPrimaryChannelIdentifiers = async (
 
 		targetId = latest.data
 			? latest.data.id
-			: await ensureDefaultChannel(admin, workspaceId);
+			: null;
+	}
+
+	if (!targetId) {
+		// No channel configured — return empty identifiers rather than creating
+		// a placeholder row that causes unique constraint violations later.
+		return { phone_number_id: "", waba_id: "" };
 	}
 
 	const result = await admin
