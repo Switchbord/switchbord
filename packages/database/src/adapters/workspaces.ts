@@ -747,8 +747,21 @@ export const resolveWorkspaceContext = async (
 		readonly channelId?: string;
 	},
 ) => {
-	const channelId =
-		input.channelId ?? (await ensureDefaultChannel(admin, input.workspaceId));
+	// If an explicit channelId was provided, use it directly.
+	// Otherwise resolve the latest channel — do NOT call ensureDefaultChannel,
+	// which would insert a placeholder row and cause unique constraint violations
+	// once the workspace has a real channel configured.
+	let channelId = input.channelId;
+	if (!channelId) {
+		const latest = await admin
+			.from("channels")
+			.select("id")
+			.eq("workspace_id", input.workspaceId)
+			.order("created_at", { ascending: false })
+			.limit(1)
+			.maybeSingle();
+		channelId = latest.data?.id ?? "";
+	}
 
 	return {
 		workspaceId: input.workspaceId,
