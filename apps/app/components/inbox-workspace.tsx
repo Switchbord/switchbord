@@ -1429,6 +1429,12 @@ export const InboxWorkspace = ({
 												ref={composeRef}
 												disabled={isSending}
 												onChange={(event) => setDraft(event.target.value)}
+												onKeyDown={(e) => {
+													if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
+														e.preventDefault();
+														void sendDraft("freeform");
+													}
+												}}
 												placeholder={
 													attachedFile
 														? "Optional caption…"
@@ -1437,6 +1443,11 @@ export const InboxWorkspace = ({
 												value={draft}
 												className="resize-none"
 											/>
+											<div className="flex justify-end">
+												<span className="text-xs text-muted-foreground/50 select-none">
+													Ctrl+Enter to send
+												</span>
+											</div>
 										</div>
 										<div className="space-y-3">
 											<Select
