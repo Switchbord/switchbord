@@ -49,18 +49,26 @@ const filterConversations = (
 	conversations: Conversation[],
 	sectionId: string,
 ): Conversation[] => {
-	switch (sectionId) {
-		case "open":
-			return conversations.filter((c) => c.status === "open");
-		case "mine":
-			return conversations.filter((c) => c.assignmentStatus === "assigned");
-		case "awaiting":
-			return conversations.filter((c) => c.serviceWindowState === "open");
-		case "resolved":
-			return conversations.filter((c) => c.status === "resolved");
-		default:
-			return conversations;
-	}
+	const filtered = (() => {
+		switch (sectionId) {
+			case "open":
+				return conversations.filter((c) => c.status === "open");
+			case "mine":
+				return conversations.filter((c) => c.assignmentStatus === "assigned");
+			case "awaiting":
+				return conversations.filter((c) => c.serviceWindowState === "open");
+			case "resolved":
+				return conversations.filter((c) => c.status === "resolved");
+			default:
+				return conversations;
+		}
+	})();
+
+	// Sort most-recent first
+	return filtered.sort(
+		(a, b) =>
+			new Date(b.lastMessageAt).getTime() - new Date(a.lastMessageAt).getTime(),
+	);
 };
 
 // ── Inner dual-panel sidebar (uses useSidebar from parent provider) ────────

@@ -210,7 +210,7 @@ export const AppShell = async ({
 					onboardingComplete={onboardingComplete}
 					locale={locale}
 				>
-					<SidebarInset className="min-h-screen">
+					<SidebarInset className="flex h-screen flex-col overflow-hidden">
 						<header className="sticky top-0 z-20 flex h-14 items-center gap-3 border-b bg-background/90 px-4 backdrop-blur">
 							<SidebarTrigger />
 							<Separator className="h-4" orientation="vertical" />
