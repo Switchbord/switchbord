@@ -1,0 +1,116 @@
+{
+	"sidebar": {
+		"inbox": "Inbox",
+		"contacts": "Contacts",
+		"agents": "Agents",
+		"campaigns": "Campaigns",
+		"templates": "Templates",
+		"operations": "Operations",
+		"settings": "Settings",
+		"gettingStarted": "Getting started",
+		"dashboard": "Dashboard",
+		"usage": "Usage",
+		"agentRuns": "Agent Runs",
+		"workspace": "Workspace",
+		"general": "General",
+		"access": "Access",
+		"customerData": "Customer Data",
+		"billing": "Billing",
+		"integrations": "Integrations",
+		"channels": "Channels",
+		"aiProviders": "AI Providers",
+		"apiKeys": "API Keys",
+		"developers": "Developers",
+		"margaret": "Margaret",
+		"talkToUs": "Talk to us",
+		"docs": "Docs",
+		"search": "Search",
+		"commandPalette": "Command Palette",
+		"switchWorkspace": "Switch workspace",
+		"createWorkspace": "+ Create workspace",
+		"manageWorkspaces": "Manage workspaces",
+		"switching": "Switching…",
+		"collapseSidebar": "Collapse sidebar",
+		"expandSidebar": "Expand sidebar",
+		"owner": "Owner",
+		"admin": "Admin",
+		"billingRole": "Billing",
+		"user": "User",
+		"member": "Member"
+	},
+	"page": {
+		"inbox": {
+			"title": "Inbox",
+			"description": "Operator console for conversations, quick actions, template sends, notes, and customer context."
+		},
+		"contacts": {
+			"title": "Contacts",
+			"description": "Forward-only contact, consent, and segmentation state."
+		},
+		"agents": {
+			"title": "Agents",
+			"description": "Create and manage AI agents with custom system prompts."
+		},
+		"campaigns": {
+			"title": "Campaigns",
+			"description": "Campaign snapshots, queue-safe scheduling, and throughput-aware execution."
+		},
+		"templates": {
+			"title": "Templates",
+			"description": "Provider-approved templates mirrored locally for safe sends and validation."
+		},
+		"gettingStarted": {
+			"title": "Getting started",
+			"descriptionNew": "Get from zero to a delivered hello_world message in under five minutes.",
+			"descriptionReview": "Review your onboarding steps or reconfigure your channel."
+		},
+		"pendingAccess": {
+			"title": "Workspace access pending",
+			"accessControl": "Access control",
+			"membershipRequired": "Workspace membership required",
+			"membershipDescription": "is authenticated, but workspace membership has not been provisioned yet.",
+			"actionRequired": "Action required",
+			"askAdmin": "Ask an administrator to grant access"
+		}
+	},
+	"support": {
+		"title": "Talk to us",
+		"description": "Send us a message and we'll get back to you. We create a ticket for every request so nothing falls through the cracks.",
+		"type": "Type",
+		"bug": "Bug",
+		"featureRequest": "Feature Request",
+		"question": "Question",
+		"subject": "Subject",
+		"subjectPlaceholder": "Brief summary of your request",
+		"message": "Message",
+		"messagePlaceholder": "Tell us more about what you need…",
+		"cancel": "Cancel",
+		"sending": "Sending…",
+		"sendToTeam": "Send to team",
+		"messageSent": "Message sent!",
+		"followUpSoon": "We'll follow up soon."
+	},
+	"onboarding": {
+		"finishSetup": "Finish your guided setup",
+		"resumePrompt": "You started the welcome wizard but didn't finish.",
+		"resumeOnboarding": "Resume onboarding"
+	},
+	"environment": {
+		"production": "Production",
+		"preview": "Preview",
+		"local": "Local"
+	},
+	"common": {
+		"runtime": "Runtime"
+	},
+	"language": {
+		"english": "English",
+		"italian": "Italiano",
+		"spanish": "Español",
+		"german": "Deutsch",
+		"french": "Français",
+		"portuguese": "Português",
+		"chinese": "中文",
+		"switchLanguage": "Switch language"
+	}
+}

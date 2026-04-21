@@ -8,17 +8,17 @@ import {
 } from "@repo/design-system/components/ui/dropdown-menu";
 import { CheckIcon, LanguagesIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useTranslations } from "next-intl";
 import { LOCALE_COOKIE, type Locale } from "@/i18n/routing";
 
-const languageOptions: ReadonlyArray<{
-	readonly locale: Locale;
-	readonly flag: string;
-	readonly labelKey: "language.english" | "language.italian";
-}> = [
-	{ locale: "en", flag: "🇬🇧", labelKey: "language.english" },
-	{ locale: "it", flag: "🇮🇹", labelKey: "language.italian" },
-];
+const languageOptions = [
+	{ locale: "en", nativeName: "English" },
+	{ locale: "it", nativeName: "Italiano" },
+	{ locale: "es", nativeName: "Español" },
+	{ locale: "de", nativeName: "Deutsch" },
+	{ locale: "fr", nativeName: "Français" },
+	{ locale: "pt", nativeName: "Português" },
+	{ locale: "zh", nativeName: "中文" },
+] as const;
 
 interface LanguageSwitcherProps {
 	readonly currentLocale: Locale;
@@ -26,7 +26,6 @@ interface LanguageSwitcherProps {
 
 export function LanguageSwitcher({ currentLocale }: LanguageSwitcherProps) {
 	const router = useRouter();
-	const t = useTranslations();
 
 	const handleChange = async (locale: Locale) => {
 		if (locale === currentLocale) return;
@@ -48,24 +47,19 @@ export function LanguageSwitcher({ currentLocale }: LanguageSwitcherProps) {
 				>
 					<LanguagesIcon className="size-4" />
 					<span className="truncate">
-						{languageOptions.find((l) => l.locale === currentLocale)?.flag}{" "}
-						{t(
-							languageOptions.find((l) => l.locale === currentLocale)
-								?.labelKey ?? "language.english",
-						)}
+						{languageOptions.find((l) => l.locale === currentLocale)
+							?.nativeName ?? "English"}
 					</span>
 				</button>
 			</DropdownMenuTrigger>
 			<DropdownMenuContent align="start" side="top" className="w-48">
-				{languageOptions.map(({ locale, flag, labelKey }) => (
+				{languageOptions.map(({ locale, nativeName }) => (
 					<DropdownMenuItem
 						key={locale}
 						onSelect={() => handleChange(locale)}
 						className="flex items-center justify-between"
 					>
-						<span>
-							{flag} {t(labelKey)}
-						</span>
+						<span>{nativeName}</span>
 						{locale === currentLocale && <CheckIcon className="size-4" />}
 					</DropdownMenuItem>
 				))}

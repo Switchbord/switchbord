@@ -43,6 +43,14 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      # TODO(i18n): When LANGUINE_API_KEY is added as a repo secret, add a step here:
+      #   - name: Sync translations (Languine)
+      #     if: github.ref == 'refs/heads/main'
+      #     run: npx languine@latest translate
+      #     env:
+      #       LANGUINE_API_KEY: ${{ secrets.LANGUINE_API_KEY }}
+      # See: https://languine.ai/dashboard — connect repo and generate API key first.
+
       - name: Lint
         run: pnpm lint
 
