@@ -9,6 +9,9 @@ import {
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { keys } from "../../keys";
 import type { Database, Json, Row } from "../../types";
+// BORD-realtime: Broadcast event helpers for real-time UI updates
+import { broadcastEvent } from "../broadcast";
+import { MESSAGE_STATUS_UPDATED } from "../broadcast-events";
 import { readWorkspaceSecret } from "../vault-store";
 import { normalizePhoneNumber } from "./contacts";
 import {
@@ -1232,6 +1235,15 @@ export const dispatchMessageViaMetaInSupabase = async (
 		entityType: "message",
 		entityId: message.id,
 		summary: `Dispatched outbound ${message.send_mode} message ${message.id} to Meta.`,
+	});
+
+	// BORD-realtime: Broadcast message status update (queued → accepted/sent) so
+	// the inbox UI reflects the dispatch result immediately without waiting for
+	// a webhook status callback or a postgres_changes poll.
+	void broadcastEvent(job.workspace_id, MESSAGE_STATUS_UPDATED, {
+		messageId: message.id,
+		status: acceptedStatus,
+		providerMessageId: providerMessage.id,
 	});
 
 	return {
