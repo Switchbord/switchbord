@@ -175,6 +175,7 @@ export const InboxWorkspace = ({
 	const composeRef = useRef<HTMLTextAreaElement | null>(null);
 	const searchInputRef = useRef<HTMLInputElement | null>(null);
 	const fileInputRef = useRef<HTMLInputElement | null>(null);
+	const messagesEndRef = useRef<HTMLDivElement | null>(null);
 
 	// ── Attachment state ───────────────────────────────────────────────────
 	const [attachedFile, setAttachedFile] = useState<File | null>(null);
@@ -976,6 +977,18 @@ export const InboxWorkspace = ({
 		};
 	}, [fetchPendingDrafts, selectedConversation?.id, draftsEndpointMissing]);
 
+	// Auto-scroll to newest message when conversation opens or messages arrive.
+	useEffect(() => {
+		const el = messagesEndRef.current;
+		if (!el) return;
+		const scrollContainer =
+			el.closest("[data-radix-scroll-area-viewport]") ?? el.parentElement;
+		if (scrollContainer) {
+			scrollContainer.scrollTop = scrollContainer.scrollHeight;
+		}
+		el.scrollIntoView({ behavior: "instant", block: "end" });
+	}, [selectedConversation?.id, selectedConversation?.messages.length]);
+
 	const acceptPendingDraft = useCallback(
 		async (draft: PendingDraft) => {
 			const cid = selectedConversationIdRef.current;
@@ -1171,7 +1184,7 @@ export const InboxWorkspace = ({
 					{selectedConversation ? (
 						<div className="flex flex-1 overflow-hidden min-w-0">
 							{/* Message thread */}
-							<div className="flex flex-1 flex-col border-r border-border bg-background min-w-0">
+							<div className="flex flex-1 flex-col border-r border-border bg-background min-w-0 min-h-0">
 								<div className="flex-none p-4">
 									<div className="flex flex-row items-start justify-between gap-4">
 										<div className="space-y-2">
@@ -1224,7 +1237,7 @@ export const InboxWorkspace = ({
 									</div>
 								</div>
 								<Separator />
-								<div className="flex-1 overflow-hidden">
+								<div className="flex-1 min-h-0 overflow-hidden">
 									<ScrollArea className="h-full">
 										<div className="space-y-4 p-4">
 											{selectedConversation.messages.map((message) => {
@@ -1296,6 +1309,7 @@ export const InboxWorkspace = ({
 													</div>
 												);
 											})}
+										<div ref={messagesEndRef} aria-hidden />
 										</div>
 									</ScrollArea>
 								</div>
@@ -1517,7 +1531,7 @@ export const InboxWorkspace = ({
 							</div>
 
 							{/* Contact drawer / Notes tab */}
-							<div className="flex w-[320px] flex-col bg-background">
+							<div className="flex w-[320px] flex-col bg-background min-h-0">
 								<div className="flex-none p-4">
 									<div className="flex items-center gap-1">
 										<Button
@@ -1544,7 +1558,7 @@ export const InboxWorkspace = ({
 								{detailTab === "notes" ? (
 									<ConversationNotes conversationId={selectedConversation.id} />
 								) : (
-									<div className="flex-1 overflow-hidden">
+									<div className="flex-1 min-h-0 overflow-hidden">
 										<ScrollArea className="h-full">
 											<div className="space-y-6 p-4">
 												<section className="space-y-2">
