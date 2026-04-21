@@ -122,6 +122,34 @@ export const endConfigSchema = z.object({
 
 export type EndConfig = z.infer<typeof endConfigSchema>;
 
+// ── Send interactive (reply buttons) ──────────────────────────────────────
+export const sendInteractiveConfigSchema = z.object({
+	body: z.string().min(1),
+	buttons: z
+		.array(
+			z.object({
+				id: z.string().min(1),
+				title: z.string().min(1),
+			}),
+		)
+		.min(1)
+		.max(3),
+	header: z.string().optional(),
+	footer: z.string().optional(),
+});
+
+export type SendInteractiveConfig = z.infer<typeof sendInteractiveConfigSchema>;
+
+// ── Wait for reply ──────────────────────────────────────────────────────────
+export const waitForReplyConfigSchema = z.object({
+	expectedType: z.enum(["button", "text", "any"]).default("button"),
+	timeoutHours: z.number().int().min(1).max(72).default(24),
+	// Which button ID maps to which outgoing edge label
+	buttonRoutes: z.record(z.string(), z.string()).default({}), // { buttonId -> edge label }
+});
+
+export type WaitForReplyConfig = z.infer<typeof waitForReplyConfigSchema>;
+
 // ── Node taxonomy ──────────────────────────────────────────────────────────
 
 export const journeyNodeTypeSchema = z.enum([
@@ -130,6 +158,8 @@ export const journeyNodeTypeSchema = z.enum([
 	"wait",
 	"send_template",
 	"send_flow",
+	"send_interactive",
+	"wait_for_reply",
 	"tag",
 	"set_attribute",
 	"handoff",
@@ -164,6 +194,16 @@ export const journeyNodeDataSchema = z.discriminatedUnion("type", [
 		type: z.literal("send_flow"),
 		label: z.string().default("Send flow"),
 		config: sendFlowConfigSchema,
+	}),
+	z.object({
+		type: z.literal("send_interactive"),
+		label: z.string().default("Send interactive"),
+		config: sendInteractiveConfigSchema,
+	}),
+	z.object({
+		type: z.literal("wait_for_reply"),
+		label: z.string().default("Wait for reply"),
+		config: waitForReplyConfigSchema,
 	}),
 	z.object({
 		type: z.literal("tag"),
@@ -273,6 +313,18 @@ export const JOURNEY_NODE_META: Record<JourneyNodeType, JourneyNodeMeta> = {
 		description: "Launch a WhatsApp Flow screen set.",
 		accent: "emerald",
 	},
+	send_interactive: {
+		type: "send_interactive",
+		label: "Send interactive",
+		description: "Send a message with quick-reply buttons.",
+		accent: "emerald",
+	},
+	wait_for_reply: {
+		type: "wait_for_reply",
+		label: "Wait for reply",
+		description: "Park the journey until the contact replies.",
+		accent: "blue",
+	},
 	tag: {
 		type: "tag",
 		label: "Tag",
@@ -307,6 +359,15 @@ export const DEFAULT_NODE_CONFIG: {
 	wait: { kind: "duration", seconds: 60 },
 	send_template: { templateId: "", language: "en_US", variables: {} },
 	send_flow: { flowId: "", initialData: {} },
+	send_interactive: {
+		body: "",
+		buttons: [{ id: "btn_1", title: "Yes" }],
+	},
+	wait_for_reply: {
+		expectedType: "button",
+		timeoutHours: 24,
+		buttonRoutes: {},
+	},
 	tag: { op: "add", tags: [] },
 	set_attribute: { key: "", value: "" },
 	handoff: { target: "team", id: "", priority: "normal", needsHuman: true },

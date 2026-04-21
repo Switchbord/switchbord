@@ -17,11 +17,13 @@ import type {
 	HandoffConfig,
 	JourneyNodeType,
 	SendFlowConfig,
+	SendInteractiveConfig,
 	SendTemplateConfig,
 	SetAttributeConfig,
 	TagConfig,
 	TriggerConfig,
 	WaitConfig,
+	WaitForReplyConfig,
 } from "@repo/domain";
 import { JOURNEY_NODE_META } from "@repo/domain";
 import type { Node } from "@xyflow/react";
@@ -33,6 +35,8 @@ type NodeConfig =
 	| WaitConfig
 	| SendTemplateConfig
 	| SendFlowConfig
+	| SendInteractiveConfig
+	| WaitForReplyConfig
 	| TagConfig
 	| SetAttributeConfig
 	| HandoffConfig
@@ -133,6 +137,20 @@ const InspectorBody = ({
 			return (
 				<SendFlowForm
 					config={config as SendFlowConfig}
+					onChange={(c) => onUpdate(nodeId, c)}
+				/>
+			);
+		case "send_interactive":
+			return (
+				<SendInteractiveForm
+					config={config as SendInteractiveConfig}
+					onChange={(c) => onUpdate(nodeId, c)}
+				/>
+			);
+		case "wait_for_reply":
+			return (
+				<WaitForReplyForm
+					config={config as WaitForReplyConfig}
 					onChange={(c) => onUpdate(nodeId, c)}
 				/>
 			);
@@ -643,7 +661,129 @@ const HandoffForm = ({
 	</>
 );
 
-// ── End ────────────────────────────────────────────────────────────────────
+// ── Send interactive ────────────────────────────────────────────────────────
+
+const SendInteractiveForm = ({
+	config,
+	onChange,
+}: {
+	config: SendInteractiveConfig;
+	onChange: (next: SendInteractiveConfig) => void;
+}) => {
+	const [raw, setRaw] = useState(() =>
+		JSON.stringify(config.buttons ?? [], null, 2),
+	);
+	const [err, setErr] = useState<string | null>(null);
+
+	const commitButtons = (text: string) => {
+		setRaw(text);
+		try {
+			const parsed = JSON.parse(text);
+			if (!Array.isArray(parsed)) throw new Error("Buttons must be an array");
+			onChange({ ...config, buttons: parsed });
+			setErr(null);
+		} catch (e) {
+			setErr(e instanceof Error ? e.message : "Invalid JSON");
+		}
+	};
+
+	return (
+		<>
+			<Field label="Message body" hint="The text shown above the buttons.">
+				<Textarea
+					className="min-h-[80px]"
+					value={config.body}
+					onChange={(event) =>
+						onChange({ ...config, body: event.target.value })
+					}
+					placeholder="Hi! Would you like to receive updates from us?"
+				/>
+			</Field>
+			<Field
+				label="Buttons (JSON)"
+				hint="Array of { id, title }. Maximum 3 buttons."
+			>
+				<Textarea
+					className="min-h-[120px] font-mono text-xs"
+					value={raw}
+					onChange={(event) => commitButtons(event.target.value)}
+				/>
+				{err ? <p className="text-[11px] text-destructive">{err}</p> : null}
+			</Field>
+			<Field label="Header (optional)">
+				<Input
+					value={config.header ?? ""}
+					onChange={(event) =>
+						onChange({ ...config, header: event.target.value || undefined })
+					}
+					placeholder="Optional header text"
+				/>
+			</Field>
+			<Field label="Footer (optional)">
+				<Input
+					value={config.footer ?? ""}
+					onChange={(event) =>
+						onChange({ ...config, footer: event.target.value || undefined })
+					}
+					placeholder="Optional footer text"
+				/>
+			</Field>
+		</>
+	);
+};
+
+// ── Wait for reply ──────────────────────────────────────────────────────────
+
+const WaitForReplyForm = ({
+	config,
+	onChange,
+}: {
+	config: WaitForReplyConfig;
+	onChange: (next: WaitForReplyConfig) => void;
+}) => (
+	<>
+		<Field label="Expected reply type">
+			<Select
+				value={config.expectedType}
+				onValueChange={(value) =>
+					onChange({
+						...config,
+						expectedType: value as WaitForReplyConfig["expectedType"],
+					})
+				}
+			>
+				<SelectTrigger className="w-full">
+					<SelectValue />
+				</SelectTrigger>
+				<SelectContent>
+					<SelectItem value="button">Button reply</SelectItem>
+					<SelectItem value="text">Text reply</SelectItem>
+					<SelectItem value="any">Any reply</SelectItem>
+				</SelectContent>
+			</Select>
+		</Field>
+		<Field
+			label="Timeout (hours)"
+			hint="1 to 72 hours. Run expires if contact doesn't reply in time."
+		>
+			<Input
+				type="number"
+				min={1}
+				max={72}
+				value={config.timeoutHours}
+				onChange={(event) =>
+					onChange({
+						...config,
+						timeoutHours: Math.min(
+							72,
+							Math.max(1, Number(event.target.value) || 24),
+						),
+					})
+				}
+			/>
+		</Field>
+	</>
+);
 
 const EndForm = ({
 	config,

@@ -18,7 +18,12 @@ import {
 	TabsTrigger,
 } from "@repo/design-system/components/ui/tabs";
 import type { Journey } from "@repo/domain";
-import { BotMessageSquareIcon, PlusIcon, WaypointsIcon } from "lucide-react";
+import {
+	BotMessageSquareIcon,
+	PlusIcon,
+	SparklesIcon,
+	WaypointsIcon,
+} from "lucide-react";
 import type { Route } from "next";
 import Link from "next/link";
 import { useDeferredValue, useMemo, useState } from "react";
@@ -225,87 +230,155 @@ export const JourneysWorkspace = ({
 				</Card>
 			</div>
 
-			<Card className="border-border/70">
-				<CardHeader className="gap-4">
-					<div className="flex items-start justify-between gap-3">
-						<div className="flex flex-col gap-1">
-							<CardDescription>Selected journey</CardDescription>
-							<CardTitle>
-								{selectedJourney?.name ?? "No journey selected"}
+			<div className="flex flex-col gap-6">
+				<Card className="border-border/70">
+					<CardHeader className="gap-2">
+						<div className="flex items-center gap-2">
+							<SparklesIcon className="size-4 text-muted-foreground" />
+							<CardTitle className="text-sm font-medium">
+								Starter templates
 							</CardTitle>
 						</div>
-						{selectedJourney ? (
-							<Badge variant={journeyStatusVariant(selectedJourney.status)}>
-								{selectedJourney.status}
-							</Badge>
-						) : null}
-					</div>
-				</CardHeader>
-				<CardContent>
-					{selectedJourney ? (
-						<div className="flex flex-col gap-6">
-							<div className="grid gap-3 sm:grid-cols-2">
-								<div className="rounded-xl border border-border/70 p-4">
-									<div className="text-xs uppercase tracking-[0.28em] text-muted-foreground">
-										Version
-									</div>
-									<div className="mt-2 text-2xl font-semibold">
-										v{selectedJourney.version}
+						<CardDescription>
+							Pre-built journeys to get started quickly. Open the editor and
+							paste the template to use it.
+						</CardDescription>
+					</CardHeader>
+					<CardContent>
+						<div className="rounded-xl border border-border/70 bg-muted/20 p-4">
+							<div className="flex items-start justify-between gap-3">
+								<div className="flex flex-col gap-1">
+									<div className="text-sm font-medium">Consent Opt-in</div>
+									<div className="text-xs text-muted-foreground">
+										Triggers on new contact · Asks for marketing consent via
+										reply buttons · Routes yes/no to subscriber status update.
 									</div>
 								</div>
-								<div className="rounded-xl border border-border/70 p-4">
-									<div className="text-xs uppercase tracking-[0.28em] text-muted-foreground">
-										Last published
-									</div>
-									<div className="mt-2 text-base font-semibold">
-										{formatDateTime(selectedJourney.lastPublishedAt)}
-									</div>
+								<Badge variant="outline" className="shrink-0 text-[10px]">
+									contact.created
+								</Badge>
+							</div>
+							<div className="mt-3 rounded-lg bg-muted/60 p-3 font-mono text-[10px] leading-relaxed text-muted-foreground">
+								<div>Trigger (contact.created)</div>
+								<div className="ml-2">↓</div>
+								<div className="ml-2">
+									Send Interactive: &quot;Hi! Would you like to receive
+									updates?&quot;
+								</div>
+								<div className="ml-4">
+									Buttons: [Yes, keep me updated] [No thanks]
+								</div>
+								<div className="ml-2">↓</div>
+								<div className="ml-2">Wait for Reply (button, 24h)</div>
+								<div className="ml-2">↓</div>
+								<div className="ml-2">
+									Condition: buttonId == &apos;optin_yes&apos;
+								</div>
+								<div className="ml-4 flex gap-6">
+									<span>↓ yes → subscribed</span>
+									<span>↓ no → unsubscribed</span>
 								</div>
 							</div>
-
-							<div className="rounded-xl border border-border/70 bg-muted/20 p-4">
-								<div className="text-xs uppercase tracking-[0.28em] text-muted-foreground">
-									Trigger contract
-								</div>
-								<div className="mt-3 text-sm text-foreground">
-									{selectedJourney.trigger}
-								</div>
-							</div>
-
-							<Separator />
-
-							<div className="flex flex-col gap-3">
-								<div className="flex items-center gap-2 text-sm font-medium">
-									<BotMessageSquareIcon className="size-4 text-muted-foreground" />
-									Execution shape
-								</div>
-								<div className="flex flex-col gap-3">
-									{describeJourneyStages(selectedJourney).map(
-										(stage, index) => (
-											<div
-												className="flex gap-3 rounded-xl border border-border/70 p-4"
-												key={stage}
-											>
-												<div className="flex size-7 shrink-0 items-center justify-center rounded-full border border-border/70 text-xs font-medium">
-													{index + 1}
-												</div>
-												<p className="text-sm text-muted-foreground">{stage}</p>
-											</div>
-										),
-									)}
-								</div>
+							<div className="mt-3">
+								<Button
+									asChild
+									size="sm"
+									variant="outline"
+									className="gap-1.5 text-xs"
+								>
+									<Link href={"/journeys/new?template=consent-optin" as Route}>
+										<SparklesIcon className="size-3" /> Use template
+									</Link>
+								</Button>
 							</div>
 						</div>
-					) : (
-						<EmptyState
-							className="min-h-[420px]"
-							icon={WaypointsIcon}
-							title="No journey selected"
-							description="Select a journey to inspect its trigger contract, version, and execution shape."
-						/>
-					)}
-				</CardContent>
-			</Card>
+					</CardContent>
+				</Card>
+
+				<Card className="border-border/70">
+					<CardHeader className="gap-4">
+						<div className="flex items-start justify-between gap-3">
+							<div className="flex flex-col gap-1">
+								<CardDescription>Selected journey</CardDescription>
+								<CardTitle>
+									{selectedJourney?.name ?? "No journey selected"}
+								</CardTitle>
+							</div>
+							{selectedJourney ? (
+								<Badge variant={journeyStatusVariant(selectedJourney.status)}>
+									{selectedJourney.status}
+								</Badge>
+							) : null}
+						</div>
+					</CardHeader>
+					<CardContent>
+						{selectedJourney ? (
+							<div className="flex flex-col gap-6">
+								<div className="grid gap-3 sm:grid-cols-2">
+									<div className="rounded-xl border border-border/70 p-4">
+										<div className="text-xs uppercase tracking-[0.28em] text-muted-foreground">
+											Version
+										</div>
+										<div className="mt-2 text-2xl font-semibold">
+											v{selectedJourney.version}
+										</div>
+									</div>
+									<div className="rounded-xl border border-border/70 p-4">
+										<div className="text-xs uppercase tracking-[0.28em] text-muted-foreground">
+											Last published
+										</div>
+										<div className="mt-2 text-base font-semibold">
+											{formatDateTime(selectedJourney.lastPublishedAt)}
+										</div>
+									</div>
+								</div>
+
+								<div className="rounded-xl border border-border/70 bg-muted/20 p-4">
+									<div className="text-xs uppercase tracking-[0.28em] text-muted-foreground">
+										Trigger contract
+									</div>
+									<div className="mt-3 text-sm text-foreground">
+										{selectedJourney.trigger}
+									</div>
+								</div>
+
+								<Separator />
+
+								<div className="flex flex-col gap-3">
+									<div className="flex items-center gap-2 text-sm font-medium">
+										<BotMessageSquareIcon className="size-4 text-muted-foreground" />
+										Execution shape
+									</div>
+									<div className="flex flex-col gap-3">
+										{describeJourneyStages(selectedJourney).map(
+											(stage, index) => (
+												<div
+													className="flex gap-3 rounded-xl border border-border/70 p-4"
+													key={stage}
+												>
+													<div className="flex size-7 shrink-0 items-center justify-center rounded-full border border-border/70 text-xs font-medium">
+														{index + 1}
+													</div>
+													<p className="text-sm text-muted-foreground">
+														{stage}
+													</p>
+												</div>
+											),
+										)}
+									</div>
+								</div>
+							</div>
+						) : (
+							<EmptyState
+								className="min-h-[420px]"
+								icon={WaypointsIcon}
+								title="No journey selected"
+								description="Select a journey to inspect its trigger contract, version, and execution shape."
+							/>
+						)}
+					</CardContent>
+				</Card>
+			</div>
 		</div>
 	);
 };

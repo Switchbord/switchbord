@@ -17,6 +17,8 @@ import {
 import { classifyAndTagMessage } from "../classifier";
 import { recordConsentEventInSupabase } from "./consent";
 import { upsertInboundContact } from "./contacts";
+// BORD-311: journey engine — imported lazily via inline require to avoid circular deps at module load
+// The functions are invoked below after inbound message processing.
 import {
 	applyProviderStatusUpdate,
 	ensureChannelForSignal,
@@ -525,6 +527,98 @@ export const processStoredWebhookEventInSupabase = async (
 			duplicateMessages += 1;
 		} else {
 			processedMessages += 1;
+
+			// BORD-311: Auto-trigger contact.created journeys for new contacts
+			if (isNew) {
+				try {
+					// biome-ignore lint/suspicious/noExplicitAny: journeys table trigger column
+					const { data: journeysToTrigger } = await (admin as any)
+						.from("journeys")
+						.select("id")
+						.eq("workspace_id", context.workspaceId)
+						.eq("status", "active")
+						.eq("trigger", "contact.created");
+
+					for (const journey of journeysToTrigger ?? []) {
+						await queueOutboxJobInSupabase(
+							admin,
+							{
+								jobType: "journey_trigger",
+								payload: {
+									journeyId: journey.id,
+									contactId: contact.id,
+									channelId,
+									triggerContext: {
+										source: "contact.created",
+										inboundMessageId: persistedMessage.id,
+									},
+								} as Json,
+							},
+							context.workspaceId,
+						);
+					}
+				} catch (journeyTriggerError) {
+					// Non-critical — don't break inbound processing
+					console.warn(
+						`[processStoredWebhookEvent] journey trigger enqueue failed for contact ${contact.id}: ${journeyTriggerError instanceof Error ? journeyTriggerError.message : String(journeyTriggerError)}`,
+					);
+				}
+			}
+
+			// BORD-313: Check if there's a journey wait for this contact (reply to resume)
+			try {
+				// Extract button ID from interactive message if present
+				let inboundButtonId: string | null = null;
+				if (message.type === "interactive") {
+					const rawInteractive = (message.raw as Record<string, unknown>)
+						?.interactive;
+					if (rawInteractive && typeof rawInteractive === "object") {
+						const buttonReply = (rawInteractive as Record<string, unknown>)
+							?.button_reply;
+						if (buttonReply && typeof buttonReply === "object") {
+							inboundButtonId =
+								((buttonReply as Record<string, unknown>)?.id as string) ??
+								null;
+						}
+					}
+				}
+
+				// biome-ignore lint/suspicious/noExplicitAny: journey_run_waits not in generated types
+				const waitResult = await (admin as any)
+					.from("journey_run_waits")
+					.select("id, journey_run_id, resume_node_id, expected_type")
+					.eq("contact_id", contact.id)
+					.gt("expires_at", new Date().toISOString())
+					.maybeSingle();
+
+				if (waitResult.data) {
+					// Queue a journey.resume outbox job
+					await queueOutboxJobInSupabase(
+						admin,
+						{
+							jobType: "journey.resume",
+							payload: {
+								journeyRunWaitId: waitResult.data.id,
+								buttonId: inboundButtonId ?? null,
+								text: message.body ?? null,
+								messageId: persistedMessage.id,
+							} as Json,
+						},
+						context.workspaceId,
+					);
+					// Delete the wait immediately (claim it)
+					// biome-ignore lint/suspicious/noExplicitAny: journey_run_waits not in generated types
+					await (admin as any)
+						.from("journey_run_waits")
+						.delete()
+						.eq("id", waitResult.data.id);
+				}
+			} catch (journeyResumeError) {
+				// Non-critical — don't break inbound processing
+				console.warn(
+					`[processStoredWebhookEvent] journey resume check failed for contact ${contact.id}: ${journeyResumeError instanceof Error ? journeyResumeError.message : String(journeyResumeError)}`,
+				);
+			}
 
 			// BORD-192: Auto-trigger agent.run when channel has auto-reply enabled.
 			// New inbound messages only — skip duplicates to avoid repeated agent runs.
