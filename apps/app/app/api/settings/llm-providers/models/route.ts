@@ -1,9 +1,142 @@
 /**
- * Save global model preferences (workflow model + conversation model).
+ * GET  /api/settings/llm-providers/models   — public, no auth
+ *      Fetches the OpenRouter model catalogue and returns models grouped by lab.
+ *
+ * POST /api/settings/llm-providers/models   — requires auth
+ *      Save global model preferences (workflow model + conversation model).
  */
 import { createAdminClient } from "@repo/database";
 import { NextResponse } from "next/server";
 import { requireSettingsAccess } from "@/lib/settings-auth";
+
+// ---------------------------------------------------------------------------
+// Types
+// ---------------------------------------------------------------------------
+
+export type MappedModel = {
+	id: string;
+	name: string;
+	lab: string;
+	created: number;
+	contextLength: number;
+	pricing: { prompt: number; completion: number };
+};
+
+type OpenRouterModel = {
+	id: string;
+	name: string;
+	created: number;
+	context_length: number;
+	architecture?: {
+		modality?: string;
+		output_modalities?: string[];
+	};
+	pricing?: {
+		prompt?: string;
+		completion?: string;
+	};
+};
+
+// ---------------------------------------------------------------------------
+// Fallback list shown when OpenRouter is unreachable
+// ---------------------------------------------------------------------------
+
+const FALLBACK_MODELS: MappedModel[] = [
+	{
+		id: "openai/gpt-4o",
+		name: "OpenAI: GPT-4o",
+		lab: "openai",
+		created: 1715367049,
+		contextLength: 128000,
+		pricing: { prompt: 0.0000025, completion: 0.00001 },
+	},
+	{
+		id: "openai/gpt-4o-mini",
+		name: "OpenAI: GPT-4o Mini",
+		lab: "openai",
+		created: 1715367049,
+		contextLength: 128000,
+		pricing: { prompt: 0.00000015, completion: 0.0000006 },
+	},
+	{
+		id: "anthropic/claude-sonnet-4",
+		name: "Anthropic: Claude Sonnet 4",
+		lab: "anthropic",
+		created: 1715367049,
+		contextLength: 200000,
+		pricing: { prompt: 0.000003, completion: 0.000015 },
+	},
+	{
+		id: "anthropic/claude-haiku-3-5",
+		name: "Anthropic: Claude Haiku 3.5",
+		lab: "anthropic",
+		created: 1715367049,
+		contextLength: 200000,
+		pricing: { prompt: 0.00000025, completion: 0.00000125 },
+	},
+];
+
+function groupByLab(models: MappedModel[]): Record<string, MappedModel[]> {
+	const grouped: Record<string, MappedModel[]> = {};
+	for (const m of models) {
+		if (!grouped[m.lab]) grouped[m.lab] = [];
+		grouped[m.lab].push(m);
+	}
+	// Sort each lab's models newest-first
+	for (const lab of Object.keys(grouped)) {
+		grouped[lab].sort((a, b) => b.created - a.created);
+	}
+	// Return object with labs sorted alphabetically
+	return Object.fromEntries(
+		Object.keys(grouped)
+			.sort()
+			.map((k) => [k, grouped[k]]),
+	);
+}
+
+// ---------------------------------------------------------------------------
+// GET — public, no auth needed
+// ---------------------------------------------------------------------------
+
+export const GET = async () => {
+	try {
+		const res = await fetch("https://openrouter.ai/api/v1/models", {
+			next: { revalidate: 3600 },
+		});
+
+		if (!res.ok) {
+			throw new Error(`OpenRouter returned ${res.status}`);
+		}
+
+		const json = (await res.json()) as { data: OpenRouterModel[] };
+
+		const models: MappedModel[] = json.data
+			.filter((m) => m.architecture?.output_modalities?.includes("text"))
+			.map((m) => ({
+				id: m.id,
+				name: m.name,
+				lab: m.id.split("/")[0].toLowerCase(),
+				created: m.created ?? 0,
+				contextLength: m.context_length ?? 0,
+				pricing: {
+					prompt: parseFloat(m.pricing?.prompt ?? "0"),
+					completion: parseFloat(m.pricing?.completion ?? "0"),
+				},
+			}));
+
+		const groupedByLab = groupByLab(models);
+
+		return NextResponse.json({ models, groupedByLab });
+	} catch (_err) {
+		// Graceful degradation — return hardcoded fallback
+		const groupedByLab = groupByLab(FALLBACK_MODELS);
+		return NextResponse.json({ models: FALLBACK_MODELS, groupedByLab });
+	}
+};
+
+// ---------------------------------------------------------------------------
+// POST — requires auth
+// ---------------------------------------------------------------------------
 
 export const POST = async (request: Request) => {
 	try {
