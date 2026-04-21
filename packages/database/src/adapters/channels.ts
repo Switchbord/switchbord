@@ -371,9 +371,29 @@ export const updateChannelSettingsInSupabase = async (
 		if (latestChannel.data) {
 			targetChannelId = latestChannel.data.id;
 		} else {
-			// No channel row at all — ensure a default exists
-			const ensuredId = await ensureDefaultChannel(admin, workspaceId);
-			targetChannelId = ensuredId;
+			// No channel row at all — insert one directly with the real credentials
+			// the caller is providing. Using ensureDefaultChannel here risks a
+			// unique constraint violation on (workspace_id, phone_number_e164) if
+			// the placeholder e164 "+100****0000" is already used by another row.
+			const inserted = await admin
+				.from("channels")
+				.insert({
+					workspace_id: workspaceId,
+					waba_id: input.wabaId,
+					phone_number_id: input.phoneNumberId,
+					phone_number_e164: input.phoneNumberE164?.trim() || "+10000000000",
+					display_name: input.displayName,
+					is_active: input.isActive,
+				})
+				.select("id")
+				.single();
+			if (inserted.error) {
+				throw new Error(`create channel: ${inserted.error.message}`);
+			}
+			// biome-ignore lint/style/noNonNullAssertion: insert + single guarantees data
+			targetChannelId = inserted.data!.id;
+			// Return early — payload is already fully written by the INSERT
+			return getSettingsOverviewFromSupabase(admin, workspaceId);
 		}
 	}
 
