@@ -67,8 +67,7 @@ const filterConversations = (
 	// Sort most-recent first
 	return filtered.sort(
 		(a, b) =>
-			new Date(b.lastMessageAt).getTime() -
-			new Date(a.lastMessageAt).getTime(),
+			new Date(b.lastMessageAt).getTime() - new Date(a.lastMessageAt).getTime(),
 	);
 };
 

@@ -1309,7 +1309,7 @@ export const InboxWorkspace = ({
 													</div>
 												);
 											})}
-										<div ref={messagesEndRef} aria-hidden />
+											<div ref={messagesEndRef} aria-hidden />
 										</div>
 									</ScrollArea>
 								</div>
