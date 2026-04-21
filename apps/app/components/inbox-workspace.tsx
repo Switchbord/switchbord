@@ -41,9 +41,12 @@ import {
 	CheckIcon,
 	Clock3Icon,
 	ContactRoundIcon,
+	FileIcon,
+	ImageIcon,
 	InboxIcon,
 	KeyboardIcon,
 	MessageSquareIcon,
+	PaperclipIcon,
 	PencilIcon,
 	SendIcon,
 	ShieldCheckIcon,
@@ -171,6 +174,11 @@ export const InboxWorkspace = ({
 	const latestRefreshRequestRef = useRef(0);
 	const composeRef = useRef<HTMLTextAreaElement | null>(null);
 	const searchInputRef = useRef<HTMLInputElement | null>(null);
+	const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+	// ── Attachment state ───────────────────────────────────────────────────
+	const [attachedFile, setAttachedFile] = useState<File | null>(null);
+	const [isUploading, setIsUploading] = useState(false);
 
 	// ── Keyboard shortcuts ────────────────────────────────────────────────
 
@@ -694,6 +702,124 @@ export const InboxWorkspace = ({
 		},
 		[draft, isSending, refreshConversations, selectedTemplateId, templates],
 	);
+
+	// ── Send attachment (media message) ─────────────────────────────────────
+	const sendAttachment = useCallback(async () => {
+		const selectedConversationId = selectedConversationIdRef.current;
+		if (!selectedConversationId || !attachedFile || isSending || isUploading) {
+			return;
+		}
+
+		setSendError(null);
+		setIsUploading(true);
+		setIsSending(true);
+		setIsRefreshingConversation(true);
+
+		try {
+			// 1. Upload the file
+			const formData = new FormData();
+			formData.append("file", attachedFile);
+			const uploadRes = await fetch(
+				`/api/inbox/conversations/${selectedConversationId}/attachments`,
+				{ method: "POST", body: formData },
+			);
+			if (!uploadRes.ok) {
+				const err = (await uploadRes.json().catch(() => ({}))) as {
+					error?: string;
+				};
+				throw new Error(err.error ?? "Upload failed");
+			}
+			const uploadData = (await uploadRes.json()) as {
+				publicUrl: string;
+				mediaType: "image" | "document" | "video";
+				filename: string;
+			};
+
+			// 2. Optimistic message
+			const optimisticMessage: Message = {
+				id: `local-${Date.now()}`,
+				direction: "outbound",
+				deliveryStatus: "queued",
+				sendMode: "media",
+				authorLabel: "Operator",
+				body: draft.trim() || uploadData.filename,
+				createdAt: new Date().toISOString(),
+				meta: { mediaType: uploadData.mediaType },
+			};
+
+			let rollbackSnapshot: { readonly lastMessageAt: string } | null = null;
+			setLocalConversations((current) =>
+				current.map((conversation) => {
+					if (conversation.id !== selectedConversationId) return conversation;
+					rollbackSnapshot = { lastMessageAt: conversation.lastMessageAt };
+					return {
+						...conversation,
+						lastMessageAt: optimisticMessage.createdAt,
+						messages: [...conversation.messages, optimisticMessage],
+					};
+				}),
+			);
+			const captionAtSend = draft.trim();
+			clearDraft(selectedConversationId);
+
+			// 3. Dispatch via messages API
+			const sendRes = await fetch(
+				`/api/inbox/conversations/${selectedConversationId}/messages`,
+				{
+					method: "POST",
+					headers: { "Content-Type": "application/json" },
+					body: JSON.stringify({
+						body: captionAtSend || "",
+						sendMode: "media",
+						mediaUrl: uploadData.publicUrl,
+						mediaType: uploadData.mediaType,
+						mediaFilename: uploadData.filename,
+					}),
+				},
+			);
+			if (!sendRes.ok) {
+				const errData = (await sendRes.json().catch(() => ({}))) as {
+					error?: string;
+				};
+				// Rollback
+				setLocalConversations((current) =>
+					current.map((conversation) => {
+						if (conversation.id !== selectedConversationId) return conversation;
+						return {
+							...conversation,
+							lastMessageAt:
+								rollbackSnapshot?.lastMessageAt ?? conversation.lastMessageAt,
+							messages: conversation.messages.filter(
+								(m) => m.id !== optimisticMessage.id,
+							),
+						};
+					}),
+				);
+				if (captionAtSend) setDraft(captionAtSend);
+				throw new Error(
+					errData.error ?? `Send failed with status ${sendRes.status}`,
+				);
+			}
+
+			setAttachedFile(null);
+			await refreshConversations([selectedConversationId]);
+		} catch (error) {
+			setSendError(
+				error instanceof Error ? error.message : "Failed to send attachment",
+			);
+		} finally {
+			setIsUploading(false);
+			setIsSending(false);
+			setIsRefreshingConversation(false);
+		}
+	}, [
+		attachedFile,
+		draft,
+		isSending,
+		isUploading,
+		clearDraft,
+		refreshConversations,
+	]);
 
 	const approveDraft = useCallback(
 		async (messageId: string) => {
@@ -1236,6 +1362,47 @@ export const InboxWorkspace = ({
 											{selectedConversation.draftError ?? sendError}
 										</div>
 									) : null}
+									{/* Hidden file input for attachment uploads */}
+									<input
+										ref={fileInputRef}
+										type="file"
+										accept="image/jpeg,image/png,image/webp,image/gif,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,video/mp4"
+										className="hidden"
+										onChange={(e) => {
+											const file = e.target.files?.[0] ?? null;
+											setAttachedFile(file);
+											// Reset so the same file can be reselected
+											e.target.value = "";
+										}}
+									/>
+									{/* Attachment preview badge */}
+									{attachedFile ? (
+										<div className="flex items-center gap-2 rounded-md border bg-background px-3 py-2 text-sm">
+											{attachedFile.type.startsWith("image/") ? (
+												<ImageIcon className="size-4 shrink-0 text-muted-foreground" />
+											) : (
+												<FileIcon className="size-4 shrink-0 text-muted-foreground" />
+											)}
+											<span className="flex-1 truncate font-medium">
+												{attachedFile.name}
+											</span>
+											<span className="shrink-0 text-xs text-muted-foreground">
+												{attachedFile.size < 1024 * 1024
+													? `${Math.round(attachedFile.size / 1024)} KB`
+													: `${(attachedFile.size / (1024 * 1024)).toFixed(1)} MB`}
+											</span>
+											<Button
+												variant="ghost"
+												size="icon"
+												className="size-6 shrink-0"
+												type="button"
+												onClick={() => setAttachedFile(null)}
+												disabled={isSending}
+											>
+												<XIcon className="size-3" />
+											</Button>
+										</div>
+									) : null}
 									<div className="grid gap-3 md:grid-cols-[1fr_220px]">
 										<div className="space-y-1.5">
 											<div className="flex items-center gap-1">
@@ -1245,6 +1412,18 @@ export const InboxWorkspace = ({
 														onSelect={insertSavedReply}
 													/>
 												)}
+												{/* Paperclip attachment button */}
+												<Button
+													variant="ghost"
+													size="icon"
+													type="button"
+													className="size-7 shrink-0 text-muted-foreground hover:text-foreground"
+													disabled={isSending}
+													title="Attach image or document"
+													onClick={() => fileInputRef.current?.click()}
+												>
+													<PaperclipIcon className="size-4" />
+												</Button>
 											</div>
 											<Textarea
 												ref={composeRef}
@@ -1256,7 +1435,11 @@ export const InboxWorkspace = ({
 														void sendDraft("freeform");
 													}
 												}}
-												placeholder="Compose operator reply, note, or template seed…"
+												placeholder={
+													attachedFile
+														? "Optional caption…"
+														: "Compose operator reply, note, or template seed…"
+												}
 												value={draft}
 												className="resize-none"
 											/>
@@ -1287,28 +1470,46 @@ export const InboxWorkspace = ({
 												</SelectContent>
 											</Select>
 											<div className="grid grid-cols-2 gap-2">
-												<Button
-													className="gap-2"
-													disabled={isSending}
-													onClick={() => void sendDraft("freeform")}
-													type="button"
-													variant="outline"
-												>
-													<SendIcon className="size-4" />
-													{isSending ? "Sending…" : "Freeform"}
-												</Button>
-												<Button
-													className="gap-2"
-													disabled={
-														isSending ||
-														selectedTemplateId === NO_TEMPLATE_VALUE
-													}
-													onClick={() => void sendDraft("template")}
-													type="button"
-												>
-													<ShieldCheckIcon className="size-4" />
-													{isSending ? "Sending…" : "Template"}
-												</Button>
+												{attachedFile ? (
+													<Button
+														className="col-span-2 gap-2"
+														disabled={isSending || isUploading}
+														onClick={() => void sendAttachment()}
+														type="button"
+													>
+														<PaperclipIcon className="size-4" />
+														{isUploading
+															? "Uploading…"
+															: isSending
+																? "Sending…"
+																: "Send attachment"}
+													</Button>
+												) : (
+													<>
+														<Button
+															className="gap-2"
+															disabled={isSending}
+															onClick={() => void sendDraft("freeform")}
+															type="button"
+															variant="outline"
+														>
+															<SendIcon className="size-4" />
+															{isSending ? "Sending…" : "Freeform"}
+														</Button>
+														<Button
+															className="gap-2"
+															disabled={
+																isSending ||
+																selectedTemplateId === NO_TEMPLATE_VALUE
+															}
+															onClick={() => void sendDraft("template")}
+															type="button"
+														>
+															<ShieldCheckIcon className="size-4" />
+															{isSending ? "Sending…" : "Template"}
+														</Button>
+													</>
+												)}
 											</div>
 										</div>
 									</div>

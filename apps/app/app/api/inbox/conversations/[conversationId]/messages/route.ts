@@ -9,7 +9,8 @@ const sendModeSchema = z.enum(["freeform", "template", "interactive", "media"]);
 
 const sendMessageSchema = z
 	.object({
-		body: z.string().trim().min(1).max(4096),
+		// body is optional for media sends (caption); required for freeform/template
+		body: z.string().trim().max(4096).optional().default(""),
 		sendMode: sendModeSchema.default("freeform"),
 		templateName: z.string().trim().min(1).max(256).optional(),
 		mediaUrl: z.string().url().optional(),
@@ -18,6 +19,13 @@ const sendMessageSchema = z
 		mediaFilename: z.string().trim().max(256).optional(),
 	})
 	.superRefine((value, context) => {
+		if (value.sendMode !== "media" && (!value.body || value.body.length < 1)) {
+			context.addIssue({
+				code: z.ZodIssueCode.custom,
+				message: "body is required for freeform and template sends",
+				path: ["body"],
+			});
+		}
 		if (value.sendMode === "template" && !value.templateName) {
 			context.addIssue({
 				code: z.ZodIssueCode.custom,
