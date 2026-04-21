@@ -185,7 +185,6 @@ export const storeWorkspaceSecret = async (input: {
 
 	try {
 		await client.query("begin");
-		await client.query("SET LOCAL ROLE service_role");
 
 		const existing = await client.query<{
 			readonly id: string;
@@ -294,28 +293,12 @@ export const readWorkspaceSecret = async (input: {
 	}
 
 	try {
-		// Use a dedicated client so we can SET ROLE for vault decryption access.
-		// switchbord_vault_reader has vault grants + service_role membership; the
-		// SET ROLE elevates the session so vault._crypto_aead_det_decrypt succeeds.
-		const client = await getPool().connect();
-		let result: import("pg").QueryResult<SecretMaterialRow>;
-		try {
-			await client.query("SET LOCAL ROLE service_role");
-			result = await client.query<SecretMaterialRow>(
-				`
-				select secrets.decrypted_secret
-				from app_private.workspace_secret_bindings bindings
-				join vault.decrypted_secrets secrets
-				on secrets.id = bindings.vault_secret_id
-				where bindings.workspace_id = $1
-				and bindings.secret_kind = $2
-			limit 1
-			`,
-				[input.workspaceId, input.kind],
-			);
-		} finally {
-			client.release();
-		}
+		// Use a SECURITY DEFINER function in app_private so the vault decryption
+		// succeeds regardless of the connecting role's pgsodium privileges.
+		const result = await getPool().query<SecretMaterialRow>(
+			`SELECT app_private.read_workspace_secret($1::uuid, $2::text) AS decrypted_secret`,
+			[input.workspaceId, input.kind],
+		);
 
 		const vaultSecret = result.rows[0]?.decrypted_secret?.trim();
 		if (vaultSecret) {
@@ -400,25 +383,10 @@ export const resolveWorkspaceByVerifyToken = async (
 	}
 
 	try {
-		const client = await getPool().connect();
-		let result: import("pg").QueryResult<{ workspace_id: string }>;
-		try {
-			await client.query("SET LOCAL ROLE service_role");
-			result = await client.query<{ workspace_id: string }>(
-				`
-			select bindings.workspace_id
-			from app_private.workspace_secret_bindings bindings
-			join vault.decrypted_secrets secrets
-				on secrets.id = bindings.vault_secret_id
-			where bindings.secret_kind = 'meta-verify-token'
-				and secrets.decrypted_secret = $1
-			limit 1
-			`,
-				[verifyToken],
-			);
-		} finally {
-			client.release();
-		}
+		const result = await getPool().query<{ workspace_id: string }>(
+			`SELECT app_private.resolve_workspace_by_verify_token($1::text) AS workspace_id`,
+			[verifyToken],
+		);
 
 		return result.rows[0]?.workspace_id ?? undefined;
 	} catch {
