@@ -281,3 +281,5 @@ packages/database/generated
 .content-collections
 /switchbord_logo_*.png
 /switchbord_wordmark_*.png
+.env.prod.real
+**/.env.prod.real
