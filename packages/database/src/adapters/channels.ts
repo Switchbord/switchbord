@@ -442,6 +442,25 @@ export const updateChannelSettingsInSupabase = async (
 		throw new Error(`update channel settings: ${update.error.message}`);
 	}
 
+	// Upsert phone_number_routing so webhooks route directly to this workspace.
+	// Uses phone_number_id as the conflict key — multiple workspaces can share a phone
+	// number only if they have different phone_number_routing entries; this upsert
+	// claims the routing for the workspace that just configured the channel.
+	if (input.phoneNumberId && /^\d+$/.test(input.phoneNumberId)) {
+		// biome-ignore lint/suspicious/noExplicitAny: phone_number_routing not yet in generated types
+		await (admin as any)
+			.from("phone_number_routing")
+			.upsert(
+				{
+					phone_number_id: input.phoneNumberId,
+					workspace_id: workspaceId,
+					channel_id: targetChannelId,
+					is_active: input.isActive,
+				},
+				{ onConflict: "phone_number_id" },
+			);
+	}
+
 	const metadataUpdate = await admin
 		.from("workspaces")
 		.update({

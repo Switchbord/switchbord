@@ -237,6 +237,8 @@ export const recordWebhookEventRowInSupabase = async (
 		if (input.workspaceId) {
 			channelQuery = channelQuery.eq("workspace_id", input.workspaceId);
 		}
+		// Order by most recently created to prefer newly configured channels over legacy ones
+		channelQuery = channelQuery.order("created_at", { ascending: false });
 		const channelMatch = await channelQuery.maybeSingle();
 		if (channelMatch.data) {
 			resolvedWorkspaceId = channelMatch.data.workspace_id;
