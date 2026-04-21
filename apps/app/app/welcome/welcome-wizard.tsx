@@ -239,7 +239,13 @@ export const WelcomeWizard = ({
 	// Persist on changes
 	useEffect(() => {
 		if (!bootstrapped) return;
-		writePersisted({ step, recipient, verifyToken, wabaIdInput, resolvedWabaId: resolvedWabaId ?? "" });
+		writePersisted({
+			step,
+			recipient,
+			verifyToken,
+			wabaIdInput,
+			resolvedWabaId: resolvedWabaId ?? "",
+		});
 	}, [bootstrapped, step, recipient, verifyToken, wabaIdInput, resolvedWabaId]);
 
 	const progressPct = Math.round(((step - 1) / 6) * 100);
@@ -474,12 +480,18 @@ export const WelcomeWizard = ({
 			}
 		} catch (error) {
 			setDeliveryStatus("failed");
-			const raw = error instanceof Error ? error.message : "Could not send message.";
+			const raw =
+				error instanceof Error ? error.message : "Could not send message.";
 			// Map known error codes to actionable messages
 			const friendly: Record<string, string> = {
-				channel_not_configured: "No channel configured yet. Complete step 2 to select a phone number first.",
-				meta_access_token_missing: "Meta access token not saved. Go back to step 1 and re-save your token.",
-				meta_send_failed: raw.replace("meta_send_failed", "Meta rejected the send"),
+				channel_not_configured:
+					"No channel configured yet. Complete step 2 to select a phone number first.",
+				meta_access_token_missing:
+					"Meta access token not saved. Go back to step 1 and re-save your token.",
+				meta_send_failed: raw.replace(
+					"meta_send_failed",
+					"Meta rejected the send",
+				),
 			};
 			const code = raw.split(":")[0].trim();
 			setDeliveryError(friendly[code] ?? raw);
@@ -1023,6 +1035,13 @@ export const WelcomeWizard = ({
 							{deliveryStatus === "failed" && (
 								<Button variant="outline" onClick={() => setStep(5)}>
 									Retry
+								</Button>
+							)}
+							{(deliveryStatus === "sent" ||
+								deliveryStatus === "sending" ||
+								deliveryStatus === "idle") && (
+								<Button variant="outline" onClick={() => setStep(3)}>
+									Back to webhook setup
 								</Button>
 							)}
 						</div>
