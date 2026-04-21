@@ -75,6 +75,7 @@
       "pages": [
         "operations/webhooks",
         "operations/meta-credential-setup",
+        "operations/vault-configuration",
         "operations/linear-planning",
         "operations/feature-flags",
         "operations/repo-fit",
@@ -93,6 +94,7 @@
         "security/authentication",
         "security/data-protection",
         "security/secrets-and-encryption",
+        "security/vault-architecture",
         "security/audit-and-monitoring",
         "security/compliance-matrix"
       ]
