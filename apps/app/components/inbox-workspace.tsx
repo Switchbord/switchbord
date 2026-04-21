@@ -796,7 +796,9 @@ export const InboxWorkspace = ({
 					}),
 				);
 				if (captionAtSend) setDraft(captionAtSend);
-				throw new Error(errData.error ?? `Send failed with status ${sendRes.status}`);
+				throw new Error(
+					errData.error ?? `Send failed with status ${sendRes.status}`,
+				);
 			}
 
 			setAttachedFile(null);
