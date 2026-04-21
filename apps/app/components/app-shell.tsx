@@ -4,7 +4,6 @@ import {
 	getRuntimeStatus,
 	getUserWorkspaces,
 } from "@repo/database";
-import { Badge } from "@repo/design-system/components/ui/badge";
 import {
 	Breadcrumb,
 	BreadcrumbItem,
@@ -27,6 +26,7 @@ import type { ReactNode } from "react";
 import { defaultLocale, LOCALE_COOKIE, type Locale } from "@/i18n/routing";
 import { resolveOperatorWorkspaceAccessForRequest } from "@/lib/operator-access";
 import type { WorkspaceInfo } from "@/lib/workspace-context";
+import { version as appVersion } from "../../../package.json";
 import { CommandPalette } from "./command-palette";
 import { CommandPaletteProvider } from "./command-palette-provider";
 import { MargaretProvider } from "./margaret-provider";
@@ -210,7 +210,7 @@ export const AppShell = async ({
 					onboardingComplete={onboardingComplete}
 					locale={locale}
 				>
-					<SidebarInset className="flex h-screen flex-col overflow-hidden">
+					<SidebarInset>
 						<header className="sticky top-0 z-20 flex h-14 items-center gap-3 border-b bg-background/90 px-4 backdrop-blur">
 							<SidebarTrigger />
 							<Separator className="h-4" orientation="vertical" />
@@ -242,13 +242,15 @@ export const AppShell = async ({
 										))}
 									</BreadcrumbList>
 								</Breadcrumb>
-								<Badge
-									className="hidden md:inline-flex"
-									variant="outline"
-									title={`Build ${formatBuildLabel(resolvedRuntimeStatus.buildVersion)}`}
-								>
-									{environmentLabel}
-								</Badge>
+							</div>
+							<div className="ml-auto flex items-center gap-3 text-xs text-muted-foreground">
+								<span className="hidden md:inline font-mono">
+									v{appVersion} &middot;{" "}
+									{formatBuildLabel(resolvedRuntimeStatus.buildVersion)}
+								</span>
+								<span className="hidden lg:inline">
+									&copy; {new Date().getFullYear()} Switchbord.ai
+								</span>
 							</div>
 							{actions ? (
 								<div className="flex items-center gap-2">{actions}</div>
