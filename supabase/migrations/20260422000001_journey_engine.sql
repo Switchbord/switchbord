@@ -27,9 +27,8 @@ create table if not exists public.journey_run_waits (
   expires_at       timestamptz not null default (now() + interval '24 hours'),
   created_at       timestamptz not null default now()
 );
-create unique index if not exists journey_run_waits_contact_unique
-  on public.journey_run_waits(contact_id)
-  where expires_at > now();  -- only one active wait per contact at a time
+-- Note: uniqueness of active waits per contact is enforced at application level
+-- (claim + delete before insert in webhook.ts). A plain index here for lookups.
 create index if not exists journey_run_waits_contact_idx on public.journey_run_waits(contact_id, expires_at);
 
 -- RLS
