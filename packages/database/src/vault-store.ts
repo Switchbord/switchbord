@@ -302,9 +302,20 @@ export const readWorkspaceSecret = async (input: {
 	readonly workspaceId: string;
 	readonly kind: WorkspaceSecretKind;
 	readonly fallbackValue?: string;
+	/**
+	 * When true, return undefined (or the fallbackValue) instead of throwing
+	 * `vault_secret_missing` when the vault has no entry for this kind. Intended
+	 * for validation / overview paths where "not configured yet" is a valid state.
+	 * Send-paths (outbox, messages, broadcast, media, templates, interactive)
+	 * must leave this false to continue failing loudly on missing tokens.
+	 */
+	readonly allowMissing?: boolean;
 }): Promise<string | undefined> => {
 	if (!hasSupabaseConfig()) {
 		if (isSelfHosted()) {
+			return input.fallbackValue?.trim() ?? undefined;
+		}
+		if (input.allowMissing) {
 			return input.fallbackValue?.trim() ?? undefined;
 		}
 		throw new Error(
@@ -340,15 +351,27 @@ export const readWorkspaceSecret = async (input: {
 		if (isSelfHosted()) {
 			return input.fallbackValue?.trim() ?? undefined;
 		}
+		if (input.allowMissing) {
+			return input.fallbackValue?.trim() ?? undefined;
+		}
 		throw new Error(
 			`vault_secret_missing: No vault entry for "${input.kind}" in workspace ${input.workspaceId}. ` +
 				`Set SELF_HOSTED=true to enable env-var fallback, or store the secret via the workspace settings UI.`,
 		);
 	} catch (error) {
 		if (error instanceof Error && error.message.startsWith("vault_")) {
+			if (
+				input.allowMissing &&
+				error.message.startsWith("vault_secret_missing")
+			) {
+				return input.fallbackValue?.trim() ?? undefined;
+			}
 			throw error;
 		}
 		if (isSelfHosted()) {
+			return input.fallbackValue?.trim() ?? undefined;
+		}
+		if (input.allowMissing) {
 			return input.fallbackValue?.trim() ?? undefined;
 		}
 		throw new Error(

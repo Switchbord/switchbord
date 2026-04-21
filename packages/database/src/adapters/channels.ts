@@ -622,6 +622,7 @@ export const validateWorkspaceSecretsInSupabase = async (
 			workspaceId: workspace.id,
 			kind: "meta-access-token",
 			fallbackValue: keys().WHATSAPP_META_ACCESS_TOKEN,
+			allowMissing: true,
 		}),
 	]);
 
@@ -707,6 +708,7 @@ export const validateWorkspaceSecretsInSupabase = async (
 				kind === "webhook-signing-secret"
 					? process.env.WEBHOOK_SIGNATURE_SECRET
 					: process.env.META_WEBHOOK_VERIFY_TOKEN,
+			allowMissing: true,
 		});
 
 		await updateWorkspaceSecretValidation({
