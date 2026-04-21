@@ -11,13 +11,7 @@ import {
 } from "@repo/design-system/components/ui/card";
 import { Input } from "@repo/design-system/components/ui/input";
 import { Label } from "@repo/design-system/components/ui/label";
-import {
-	Select,
-	SelectContent,
-	SelectItem,
-	SelectTrigger,
-	SelectValue,
-} from "@repo/design-system/components/ui/select";
+
 import { Slider } from "@repo/design-system/components/ui/slider";
 import { Switch } from "@repo/design-system/components/ui/switch";
 import {
@@ -49,13 +43,7 @@ import type { AgentRow } from "@/app/agents/page";
 import { AgentMcpConfig } from "@/components/agent-mcp-config";
 import { AgentTestChat } from "@/components/agent-test-chat";
 import { AgentToolsConfig } from "@/components/agent-tools-config";
-
-const MODEL_OPTIONS = [
-	{ value: "gpt-4o", label: "GPT-4o" },
-	{ value: "gpt-4o-mini", label: "GPT-4o Mini" },
-	{ value: "claude-sonnet-4", label: "Claude Sonnet 4" },
-	{ value: "claude-haiku-3.5", label: "Claude Haiku 3.5" },
-] as const;
+import { ModelCombobox } from "@/components/model-combobox";
 
 type AgentForm = {
 	name: string;
@@ -354,23 +342,13 @@ export const AgentsWorkspace = ({
 								{/* Model */}
 								<div className="space-y-2">
 									<Label htmlFor="agent-model">Model</Label>
-									<Select
+									<ModelCombobox
 										value={form.model}
-										onValueChange={(value) =>
+										onChange={(value) =>
 											setForm((f) => ({ ...f, model: value }))
 										}
-									>
-										<SelectTrigger id="agent-model">
-											<SelectValue placeholder="Select model" />
-										</SelectTrigger>
-										<SelectContent>
-											{MODEL_OPTIONS.map((opt) => (
-												<SelectItem key={opt.value} value={opt.value}>
-													{opt.label}
-												</SelectItem>
-											))}
-										</SelectContent>
-									</Select>
+										disabled={isSaving}
+									/>
 								</div>
 
 								{/* Temperature */}
