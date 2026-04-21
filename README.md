@@ -1,168 +1,100 @@
 # Switchbord
 
-`switchbord` is a monorepo for an internal-first, open-source-ready replacement for Charles.
+WhatsApp operations platform for teams — inbox, campaigns, journeys, and AI-assisted replies built on Meta's Cloud API.
 
-## Service overview
+---
 
-The service is a WhatsApp operating layer for GB. It is intended to replace the external Charles dependency with an internal platform that owns inbox workflows, webhook intake and replay, contact sync, journey triggers, outbound dispatch, delivery-state reconciliation, operational visibility, and the compatibility endpoints needed by Twenty CRM and adjacent systems.
+## Overview
 
-The repo is structured so the operator surface, API surface, docs, worker processes, and shared typed packages can evolve together while preserving Charles-era contracts during migration.
+Switchbord is a self-hostable, multi-tenant WhatsApp operations platform. It gives operator teams a production-ready inbox, broadcast engine, journey automation, and REST API — built on the Meta WhatsApp Business Cloud API and Supabase.
 
-## Origin
+It is designed for teams that need direct ownership of their WhatsApp messaging infrastructure: full message history, webhook durability, campaign scheduling, and compliance controls — without a vendor in the middle.
 
-The original vendor dependency failed the reliability and ownership bar, so this replacement was built from scratch. The initial repo shape and implementation were produced in three prompts using GPT-5.4 on Codev `0.1.115`, then iterated inside the repository with typed contracts, tests, docs, and CI.
+---
 
-## Why this repo exists
+<!-- TODO: Replace with a screenshot of the operator inbox once stable -->
+<!-- ![Switchbord Inbox](docs/assets/inbox-screenshot.png) -->
 
-The purpose of this repository is to own the WhatsApp control plane directly instead of outsourcing inbox operations, template-aware sending, webhook durability, and automation behavior to a vendor layer.
+---
 
-The platform is designed to own:
+## Features
 
-- inbound webhook ingestion
-- outbound message dispatch
-- delivery-state reconciliation
-- operator inbox workflows
-- templates and send validation
-- contacts and subscriber state
-- event-triggered automations
-- broadcast campaigns
-- auditability, replay, and operational visibility
+- **Operator inbox** — dual-sidebar conversation management with real-time updates via Supabase Realtime
+- **Broadcast engine** — audience-scoped campaigns with real-time delivery progress
+- **Journey automation** — event-triggered workflows with delay nodes, branch logic, and audit trails
+- **Template management** — build, submit, and sync WhatsApp message templates from the UI
+- **AI assistant (Margaret)** — LLM-powered reply drafting with PII pseudonymization before any prompt reaches an AI provider
+- **Multi-tenancy** — fully isolated workspaces with four RBAC roles: owner, admin, developer, operator
+- **Webhook durability** — raw envelope retention, HMAC verification, replay-safe deduplication
+- **Public REST API** — OpenAPI spec at `/spec` with interactive Scalar explorer
+- **Compliance controls** — GDPR data rights endpoints, audit logging, suppression tables, PII redaction
+- **LLM provider management** — per-workspace config for OpenAI, Anthropic, OpenRouter, Ollama, and vLLM; API keys stored in Supabase Vault
+- **Segment builder** — contact audience filtering for targeted campaigns
 
-## Monorepo shape
+---
 
-It is built around:
+## Tech Stack
 
-- `apps/app` for the operator and admin application
-- `apps/web` for the public product and documentation-adjacent web surface
-- `apps/api` for HTTP API endpoints and compatibility APIs
-- `apps/docs` for Mintlify-ready product and developer documentation
-- `apps/storybook` for shared UI components and operator-facing interface primitives
-- shared packages for domain contracts, observability, feature flags, auth, storage, realtime, and provider adapters
+| Layer | Technology |
+|---|---|
+| App | Next.js 15, React 19, Tailwind v4 |
+| API | Next.js Route Handlers (Vercel) |
+| Worker | Node.js + BullMQ (Railway) |
+| Database | Supabase (Postgres + Auth + Realtime + Vault + Storage) |
+| Monorepo | pnpm workspaces + Turborepo |
+| UI primitives | shadcn/ui (radix-nova, olive tokens) |
+| Observability | Structured JSON logs with request + trace IDs |
+| Docs | Mintlify |
+| CI | GitHub Actions |
 
-```text
-apps/
-  app/         operator and admin frontend
-  web/         public-facing website
-  api/         HTTP API surface
-  docs/        Mintlify docs
-  storybook/   component workbench
-packages/
-  ...          shared packages
-docs/
-  ...          durable technical reference docs
-```
+---
 
-## Active workspace boundary
+## Quick Start (Self-Hosted)
 
-`0.1.x` intentionally verifies and ships a narrowed active workspace:
+### Prerequisites
 
-Current hosted alpha contract:
-- `apps/web`: Vercel
-- `apps/app`: Vercel
-- `apps/api`: Vercel
-- `apps/worker`: Railway
-- Supabase: Postgres/Auth/Storage/Realtime
+- Node.js 20+, pnpm 9+
+- Supabase project (or local Supabase via `supabase start`)
+- Meta App with WhatsApp Business API enabled
 
-- `apps/app`
-- `apps/api`
-- `apps/docs`
-- `apps/storybook`
-- `apps/web`
-- `apps/worker`
-- `packages/auth`
-- `packages/database`
-- `packages/design-system`
-- `packages/domain`
-- `packages/feature-flags`
-- `packages/next-config`
-- `packages/observability`
-- `packages/security`
-- `packages/typescript-config`
-- `packages/whatsapp`
-
-The repository still contains additional `next-forge`-derived apps and packages as scaffold material for later activation. Those dormant surfaces are kept `private`, but they are not part of the default `0.1.x` verification or runtime contract yet.
-
-## Runtime surfaces
-
-Core HTTP and operator surfaces currently modeled in the repo:
-
-- `GET /health`
-- `GET /ready`
-- `GET /internal/runtime`
-- `GET /internal/operations`
-- `GET /internal/conversations`
-- `GET /internal/webhooks`
-- `POST /webhooks/meta`
-- `POST /webhooks/whatsapp`
-- `POST /compat/contact`
-- `POST /compat/journey-trigger/{legacyPath}`
-- `PUT /api/v1beta/contact/`
-- `POST /webhooks/v0/rest-trigger/organization/{org}/flow/{flow}/trigger/`
-- `POST /webhooks/v0/rest-trigger/organization/{org}/flow/{flow}/trigger/{triggerId}/`
-- `POST /api/v0/webhooks/incoming/emarsys/custom_external_event`
-
-The operator app is inbox-first and currently exposes:
-
-- `/pending-access`
-- `/setup`
-- `/inbox`
-- `/runtime`
-- `/operations`
-- `/contacts`
-- `/templates`
-- `/campaigns`
-- `/journeys`
-- `/settings`
-
-## Engineering standards
-
-- fully typed TypeScript
-- explicit runtime config and environment validation
-- repo-driven CI/CD
-- adversarial review notes kept in the repo
-- feature work shipped in narrow pull requests with tests and docs
-
-## Contributing
-
-The repo is being prepared for public contribution. The working standard is:
-
-- small pull requests
-- direct docs updates for any contract or workflow change
-- explicit testing notes
-- explicit rollout or rollback notes when runtime behavior changes
-- no undocumented local-only deploy flow
-
-Top-level contributor and trust files now live at the repo root:
-
-- `CONTRIBUTING.md`
-- `SECURITY.md`
-- `CODE_OF_CONDUCT.md`
-
-Contributor-facing docs live in `apps/docs` and start with:
-
-- `contributing`
-- `contributing/workflow`
-- `contributing/versioning`
-- `contributing/worktrees`
-
-## Local development
-
-Install and validate the workspace:
+### 1. Clone and install
 
 ```bash
+git clone https://github.com/GBVAI/switchbord.git
+cd switchbord
 pnpm install
+```
+
+### 2. Configure environment
+
+```bash
 cp apps/app/.env.example apps/app/.env.local
 cp apps/api/.env.example apps/api/.env.local
 cp apps/web/.env.example apps/web/.env.local
-pnpm lint
-pnpm docs:lint
-pnpm typecheck
-pnpm test
 ```
 
-If you need the worker runtime for dedicated webhook and queue testing, use `apps/worker/.env.example` as the starting point.
+Minimum required variables:
 
-Start the full workspace:
+```bash
+# Supabase
+NEXT_PUBLIC_SUPABASE_URL=
+NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=
+SUPABASE_SECRET_KEY=
+
+# Meta (for webhook ingress and sending)
+WEBHOOK_SIGNATURE_SECRET=       # Meta App Secret
+META_WEBHOOK_VERIFY_TOKEN=      # Your chosen verify token
+WHATSAPP_META_ACCESS_TOKEN=     # System User token (never expiry)
+```
+
+### 3. Apply database migrations
+
+```bash
+cd packages/database
+supabase db reset --local --workdir ../..
+```
+
+### 4. Start the workspace
 
 ```bash
 pnpm dev
@@ -170,124 +102,101 @@ pnpm dev
 
 Default local ports:
 
-- app: `3000`
-- web: `3001`
-- api: `3002`
-- docs: `3004`
-- storybook: `6006`
+| App | Port |
+|---|---|
+| Operator app | `3000` |
+| Public web | `3001` |
+| API | `3002` |
+| Docs | `3004` |
+| Storybook | `6006` |
 
-Minimum Supabase variables for active development:
+### 5. Connect your WhatsApp number
 
-- `NEXT_PUBLIC_SUPABASE_URL` for every runtime that creates a Supabase client
-- `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` for browser and request-scoped clients
-- `SUPABASE_SECRET_KEY` for server-only runtimes that need admin access
-- `SUPABASE_DB_URL` for the in-product setup flow and any path that needs direct Postgres access (e.g. Supabase Vault operations); typically `postgresql://postgres:***@127.0.0.1:54322/postgres` for local dev
+Follow the [Connect WhatsApp](https://docs.switchbord.ai/platform/connect-whatsapp) guide to wire up your Meta App, WABA ID, phone number, and webhook callback URL.
 
-Database type generation lives in `packages/database`:
+---
 
-- start local Supabase and apply migrations with `supabase db reset --local --workdir ../..` from `packages/database`, or run the equivalent command from the repo root with the repo path as the workdir
-- regenerate schema types with `pnpm database:generate` or `pnpm --filter @repo/database generate:types`
-- committed generated output lives at `packages/database/types.generated.ts`
-- `packages/database/types.ts` stays the stable import boundary for `@repo/database/types`
+## Architecture
 
-Minimum Meta variables for a real webhook and send loop:
-
-- `WHATSAPP_META_ACCESS_TOKEN` for worker-side message dispatch
-- `WEBHOOK_SIGNATURE_SECRET` for signed inbound webhook validation
-- `META_WEBHOOK_VERIFY_TOKEN` if you want explicit webhook challenge verification
-- `SUPABASE_DB_URL` if you want the in-product setup flow to store workspace-managed provider secrets in Supabase Vault
-- `WHATSAPP_META_API_VERSION` only if you need to override the default Graph API version (`v23.0` at time of writing)
-  - legacy fallback: `WHATSAPP_PROVIDER_API_VERSION` (deprecated; kept for compatibility)
-
-The optional legacy aliases `NEXT_PUBLIC_SUPABASE_ANON_KEY` and `SUPABASE_SERVICE_ROLE_KEY` are still accepted during the transition, but the repo now treats the publishable key and secret key as the primary inputs.
-
-Shared UI work should go through `packages/design-system`. Before adding or changing shared UI with the shadcn CLI, refresh project context with:
-
-```bash
-pnpm dlx shadcn@latest info -c packages/design-system --json
+```
+Meta Cloud API
+      │
+      ▼
+apps/api  ─── webhook ingress, HMAC verification, envelope storage
+      │
+      ▼
+Supabase ────── Postgres (source of truth), Realtime (operator UI), Vault (secrets)
+      │
+      ├──── apps/app   ─── operator inbox, campaigns, journeys, settings
+      │
+      └──── apps/worker ── outbound dispatch, retries, campaign scheduler, journey timers
 ```
 
-The current design-system baseline is `radix-nova` with an olive token set and Tailwind v4 CSS variables.
+**Three runtime paths:**
 
-## CI/CD posture
+- **Inbound:** Meta → `apps/api` → verified envelope → Supabase → `apps/worker` processing
+- **Outbound:** Operator/automation → Supabase outbound intent → `apps/worker` → Meta messages API
+- **Campaign:** Audience snapshot → dispatcher queue → throttled delivery → Realtime progress
 
-This repo follows the same operational posture as `gb-travio-webhooks`, adapted for a monorepo:
+See [Platform Architecture](https://docs.switchbord.ai/platform/architecture) for the full runtime topology.
 
-- GitHub Actions is the source of truth for verification
-- pull requests are the delivery unit
-- semver tags gate intentional releases
-- docs lint runs alongside code lint
-- Vercel is the intended deploy path for `apps/web`, `apps/app`, and `apps/api` in the current alpha posture
-- Railway is the intended deploy path for `apps/worker`
-- Supabase changes must remain in-repo and migration-driven
-- build identity should be visible through `/health`, `/ready`, and runtime/admin pages
-- `docs/ALPHA_DEPLOYMENT.md` is the current hosted deployment reference for alpha
+---
 
-## Build versioning
+## Monorepo Structure
 
-This repo follows the same basic split as `gb-travio-webhooks`:
+```
+apps/
+  app/       Operator and admin frontend (Next.js)
+  api/       HTTP API, webhook ingress, compatibility endpoints (Next.js)
+  web/       Public marketing site (Next.js)
+  worker/    Background processing, outbound dispatch (Node.js + BullMQ)
+  docs/      Documentation site (Mintlify)
+  storybook/ Component workbench
 
-- `package.json` semver is for intentional releases
-- `buildVersion` is the deployment identity exposed at runtime
-- semver tags must match `package.json`
+packages/
+  database/        Supabase client, adapters, generated schema types
+  auth/            Supabase auth/session helpers
+  domain/          Shared domain types and contracts
+  design-system/   Shared UI components (shadcn/ui)
+  whatsapp/        Meta WhatsApp API client
+  observability/   Structured logging
+  feature-flags/   Runtime feature flag management
+  security/        CORS, secrets, headers
+```
 
-While the project is pre-1.0:
+---
 
-- `0.1.x` is used for the current pre-1.0 intentional releases
-- patch releases are for fixes, contract corrections, and hygiene-only releases
-- minor releases are for meaningful feature slices or compatibility/runtime expansions
-- major releases should be reserved for deliberate contract-breaking milestones once the platform stabilizes
+## Contributing
 
-Example release flow:
+Contributions are welcome. The working standard:
 
-1. update `package.json` intentionally in a normal pull request
-2. merge to `main`
-3. run `pnpm release:tag` or `pnpm release:tag:push`
-4. let `.github/workflows/release.yml` verify the tag and create the GitHub release
+- Small, focused pull requests
+- Update docs for any contract or workflow change
+- Include tests for new behavior
+- No undocumented deploy flows
 
-This keeps semver meaningful while still allowing deployment identity to move independently through commit and environment metadata.
+Before opening a PR:
 
-## Verification contract
+```bash
+pnpm lint
+pnpm typecheck
+pnpm test
+pnpm build
+```
 
-The default repository contract is:
+See [CONTRIBUTING.md](./CONTRIBUTING.md) and the [contributor docs](https://docs.switchbord.ai/contributing) for the full workflow, branching model, and PR etiquette.
 
-- `pnpm lint`
-- `pnpm docs:lint`
-- `pnpm typecheck`
-- `pnpm test`
-- `pnpm build`
+---
 
-For long-running build and validation work, use the tracked wrappers so progress and the latest stage are written to a log file under `logs/tracked/`:
+## License
 
-- `pnpm build:tracked repo`
-- `pnpm build:tracked storybook`
-- `pnpm build:tracked app`
-- `pnpm typecheck:tracked repo`
-- `pnpm typecheck:tracked app`
+[MIT](./LICENSE)
 
-Each tracked run prints the log path up front and emits a periodic heartbeat so slow Storybook and Next.js phases are easier to distinguish from a real hang.
-The runner also maintains a `logs/tracked/latest-<task>-<target>.log` pointer so you can `tail -f` the newest run without looking up the timestamped filename first.
+---
 
-## Current state
+## Links
 
-This repository started from a `next-forge`-aligned baseline and is being adapted to a Supabase-backed, WhatsApp-first control plane.
-
-Execution planning now lives in `planning/linear/*`.
-
-The root `docs/` directory is reserved for longer-lived technical/reference material:
-
-- `docs/internal-whatsapp-platform-prd.md`
-- `docs/CHARLES_FEATURE_MATRIX.md`
-- `docs/PLATFORM_ARCHITECTURE.md`
-- `docs/PERSISTENCE_MIGRATION_PLAN.md`
-- `docs/WEBHOOK_SPEC.md`
-- `docs/INTERNAL_API_SPEC.md`
-- `docs/CICD.md`
-
-Persistence follows a package-owned boundary:
-
-- `packages/database` owns the data plane and committed generated schema types
-- `packages/auth` owns Supabase auth/session helpers
-- `supabase/migrations` remains the migration source of truth
-
-The repo is Supabase-first and typed, but it is not yet a fully swappable ORM-backed system. Treat backend portability as a target state that still requires explicit repository contracts and adapter separation.
+- **Docs:** [docs.switchbord.ai](https://docs.switchbord.ai)
+- **App:** [app.switchbord.ai](https://app.switchbord.ai)
+- **Roadmap:** [docs.switchbord.ai/roadmap](https://docs.switchbord.ai/roadmap)
+- **Security:** [SECURITY.md](./SECURITY.md)

@@ -62,6 +62,7 @@
         "platform/data-model",
         "platform/onboarding",
         "platform/connect-whatsapp",
+        "platform/webhook-setup",
         "platform/customization-and-builder",
         "platform/feature-matrix",
         "like-for-like",

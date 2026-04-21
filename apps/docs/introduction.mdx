@@ -1,42 +1,33 @@
 ---
 title: Introduction
-description: Switchbord v0.5.0 — a multi-tenant WhatsApp operations platform.
+description: Switchbord — a self-hostable, multi-tenant WhatsApp operations platform.
 ---
 
 ## What is Switchbord
 
-Switchbord is a self-hostable, multi-tenant WhatsApp operations platform. It gives operator teams a production-ready inbox, broadcast engine, AI assistant, and REST API — built on Meta's Cloud API and Supabase.
-
-Current release: **v0.5.0**
+Switchbord is a self-hostable, multi-tenant WhatsApp operations platform. It gives operator teams a production-ready inbox, broadcast engine, AI assistant, and REST API — built on Meta's WhatsApp Cloud API and Supabase.
 
 ## What is shipped
 
-- **Operator inbox** — dual-sidebar inbox with conversation management, contact context, and real-time message updates via Supabase Realtime.
-- **Rich media sends** — image, video, document, and audio outbound messages (BORD-86).
-- **Interactive messages** — button replies and list messages (BORD-87).
-- **Broadcast engine** — audience-scoped campaign sends with realtime progress tracking (BORD-85).
-- **Margaret AI assistant** — LLM-powered reply drafting in the inbox, with PII pseudonymization before any prompt reaches an AI model (BORD-121–130).
-- **LLM provider management** — per-workspace configuration for OpenAI, Anthropic, OpenRouter, Ollama, and vLLM. API keys stored in Supabase Vault.
-- **Public REST API v1** — OpenAPI spec at `/spec`, Scalar explorer UI included (BORD-84).
-- **Zustand draft persistence** — outbox drafts survive navigation and page refresh.
-- **Multi-tenancy** — every workspace is fully isolated. Workspace context resolved server-side from `workspace_members`. Four RBAC roles: owner, admin, developer, operator.
-- **Security** — session management, timing-safe secret comparison, CORS allowlist, GDPR data rights endpoints, PII redaction for AI, Supabase Vault secrets, audit logging, security headers (CSP, HSTS, X-Frame-Options).
-
-## In progress
-
-- Template builder (BORD-182/184)
-- Collaborative inbox with agent assignment (BORD-181)
-- WhatsApp Flows builder (BORD-99/107)
-- Margaret agent execution with tool-use (BORD-140–143)
+- **Operator inbox** — dual-sidebar inbox with conversation management, contact context, and real-time message updates via Supabase Realtime
+- **Rich media sends** — image, video, document, and audio outbound messages
+- **Interactive messages** — button replies and list messages
+- **Broadcast engine** — audience-scoped campaign sends with real-time delivery progress
+- **Journey automation** — event-triggered workflows with delay nodes, branch logic, and audit trails
+- **Template management** — build, submit, and sync WhatsApp message templates from the UI
+- **Margaret AI assistant** — LLM-powered reply drafting with PII pseudonymization before any prompt reaches an AI provider
+- **LLM provider management** — per-workspace config for OpenAI, Anthropic, OpenRouter, Ollama, and vLLM; API keys stored in Supabase Vault
+- **Public REST API** — OpenAPI spec at `/spec` with interactive Scalar explorer
+- **Multi-tenancy** — fully isolated workspaces with four RBAC roles: owner, admin, developer, operator
+- **Security** — session management, timing-safe secret comparison, CORS allowlist, GDPR data rights endpoints, PII redaction for AI, Supabase Vault secrets, audit logging, security headers
 
 ## Design posture
 
-- `next-forge`-aligned monorepo
+- pnpm + Turborepo monorepo
 - Vercel-hosted app, web, and API surfaces
 - Supabase-first: Postgres, Auth, Realtime, Vault, Storage
 - Railway-hosted worker for durable background processing
 - Mintlify docs
-- Storybook-backed component development
 
 ## For operators
 
@@ -44,6 +35,7 @@ If you are setting up Switchbord for your team:
 
 - [Quickstart](/quickstart)
 - [Connect WhatsApp](/platform/connect-whatsapp)
+- [Webhook Setup](/platform/webhook-setup)
 - [Security Overview](/security/overview)
 
 ## For contributors
