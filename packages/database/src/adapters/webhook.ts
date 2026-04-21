@@ -222,6 +222,36 @@ export const recordWebhookEventRowInSupabase = async (
 		}
 	}
 
+	// Fallback: if still no workspaceId, try to match by phone_number_id in channels table
+	// (phone_number_routing may not be populated for single-workspace setups)
+	if (!resolvedWorkspaceId && input.phoneNumberId) {
+		// biome-ignore lint/suspicious/noExplicitAny: Supabase dynamic query builder
+		const channelMatch = await (admin as any)
+			.from("channels")
+			.select("workspace_id, id")
+			.eq("phone_number_id", input.phoneNumberId)
+			.eq("is_active", true)
+			.maybeSingle();
+		if (channelMatch.data) {
+			resolvedWorkspaceId = channelMatch.data.workspace_id;
+			resolvedChannelId = channelMatch.data.id;
+		}
+	}
+
+	// Last resort: single-workspace — use the only workspace that exists
+	if (!resolvedWorkspaceId) {
+		// biome-ignore lint/suspicious/noExplicitAny: Supabase dynamic query builder
+		const singleWorkspace = await (admin as any)
+			.from("workspaces")
+			.select("id")
+			.order("created_at", { ascending: true })
+			.limit(1)
+			.maybeSingle();
+		if (singleWorkspace.data) {
+			resolvedWorkspaceId = singleWorkspace.data.id;
+		}
+	}
+
 	if (!resolvedWorkspaceId) {
 		throw new Error(
 			"recordWebhookEventRow: workspaceId could not be resolved (no workspaceId or phoneNumberId routing found)",
