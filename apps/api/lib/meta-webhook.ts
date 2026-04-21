@@ -295,8 +295,10 @@ export const ingestMetaWebhook = async (
 		jobType: "process_webhook_event",
 		dedupeKey: `webhook:${webhookEvent.id}`,
 		priority: 10,
-		// biome-ignore lint/style/noNonNullAssertion: justified non-null assertion
-		workspaceId: resolvedWorkspaceId!,
+		// Use the workspace_id that was resolved and stored on the webhook_event row.
+		// This handles the case where ?w= was absent and workspace was resolved via
+		// the channels/single-workspace fallback inside recordWebhookEventRowInSupabase.
+		workspaceId: webhookEvent.workspace_id,
 		traceId, // BORD-207: propagate trace_id to outbox
 		payload: toJson({
 			webhookEventId: webhookEvent.id,

@@ -1249,6 +1249,7 @@ export const recordWebhookEvent = async (
 	readonly signatureValid: boolean;
 	readonly receivedAt: string;
 	readonly payload: Json;
+	readonly workspace_id: string;
 }> => {
 	return recordWebhookEventInSupabase(createAdminClient(), input);
 };

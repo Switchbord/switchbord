@@ -311,6 +311,7 @@ export const recordWebhookEventInSupabase = async (
 	readonly signatureValid: boolean;
 	readonly receivedAt: string;
 	readonly payload: Json;
+	readonly workspace_id: string;
 }> => {
 	const row = await recordWebhookEventRowInSupabase(admin, input);
 	return {
@@ -320,6 +321,7 @@ export const recordWebhookEventInSupabase = async (
 		signatureValid: row.signature_valid,
 		receivedAt: row.received_at,
 		payload: row.payload,
+		workspace_id: row.workspace_id ?? "",
 	};
 };
 
