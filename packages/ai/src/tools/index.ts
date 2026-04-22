@@ -123,6 +123,23 @@ export const APPROVAL_META: Record<string, ApprovalMeta> = {
 		label: "Delete Campaign",
 		summaryFn: (p) => `Delete campaign ${String(p.campaignId ?? "")}`,
 	},
+	// BORD-321: CRM tools
+	upsertContact: {
+		label: "Create/Update Contact",
+		summaryFn: (p) => {
+			const phone = String(p.phone_e164 ?? "");
+			const name = p.name ? ` (${String(p.name)})` : "";
+			return `Create/update contact ${phone}${name}`;
+		},
+	},
+	recordContactNote: {
+		label: "Record Contact Note",
+		summaryFn: (p) => {
+			const note = String(p.note ?? "");
+			const preview = note.length > 60 ? `${note.slice(0, 60)}…` : note;
+			return `Record note on contact ${String(p.contactId ?? "")}: "${preview}"`;
+		},
+	},
 };
 
 /**
@@ -1843,6 +1860,327 @@ export const buildAssistantTools = async (
 					};
 				}
 			}),
+		}),
+
+		// ----- BORD-321: CRM tools -----
+
+		findContactByEmailOrPhone: tool({
+			description:
+				"Find a single contact by exact email or phone match. At least one of email/phone must be provided. Returns contact summary or null.",
+			inputSchema: z.object({
+				email: z.string().optional().describe("Email address (exact match)"),
+				phone: z.string().optional().describe("Phone in E.164 format (exact match)"),
+			}),
+			execute: async ({ email, phone }: { email?: string; phone?: string }) => {
+				// BORD-236: RBAC guard
+				const denied = permCtx.assertAccess("findContactByEmailOrPhone");
+				if (denied) return denied;
+
+				if (!email && !phone) {
+					return { error: "At least one of email or phone must be provided." };
+				}
+
+				const { createAdminClient } = await import("@repo/database");
+				const admin = createAdminClient();
+				let query = (admin as any)
+					.from("contacts")
+					.select(
+						"id, name, phone_e164, email, subscriber_status, last_inbound_at, lifetime_value_cents",
+					)
+					.eq("workspace_id", workspaceId)
+					.is("deleted_at", null)
+					.limit(1);
+				if (phone) query = query.eq("phone_e164", phone);
+				if (email) query = query.eq("email", email);
+
+				const { data, error } = await query.maybeSingle();
+				if (error) {
+					return { error: `Lookup failed: ${error.message}` };
+				}
+				return data ?? null;
+			},
+		}),
+
+		searchContactsByName: tool({
+			description:
+				"Search contacts by partial name match (case-insensitive). Returns top N matches.",
+			inputSchema: z.object({
+				query: z.string().describe("Name substring to search for"),
+				limit: z
+					.number()
+					.int()
+					.min(1)
+					.max(25)
+					.optional()
+					.describe("Maximum results to return (default 10, max 25)"),
+			}),
+			execute: async ({ query, limit }: { query: string; limit?: number }) => {
+				// BORD-236: RBAC guard
+				const denied = permCtx.assertAccess("searchContactsByName");
+				if (denied) return denied;
+
+				const cap = Math.min(Math.max(limit ?? 10, 1), 25);
+				const { createAdminClient } = await import("@repo/database");
+				const admin = createAdminClient();
+				const safe = query.replace(/[%_]/g, "");
+				const { data, error } = await (admin as any)
+					.from("contacts")
+					.select("id, name, phone_e164, email, subscriber_status")
+					.eq("workspace_id", workspaceId)
+					.is("deleted_at", null)
+					.ilike("name", `%${safe}%`)
+					.limit(cap);
+				if (error) {
+					return { error: `Search failed: ${error.message}` };
+				}
+				return data ?? [];
+			},
+		}),
+
+		upsertContact: tool({
+			description:
+				"Create or update a contact keyed by phone_e164 within the workspace. If a contact with that phone exists, updates provided fields; otherwise creates a new contact. Requires approval.",
+			inputSchema: z.object({
+				phone_e164: z
+					.string()
+					.describe("Phone number in E.164 format (required key)"),
+				name: z.string().optional().describe("Display name"),
+				email: z.string().optional().describe("Email address"),
+				external_reference_id: z
+					.string()
+					.optional()
+					.describe("External system reference ID"),
+				locale: z.string().optional().describe("Locale, e.g. 'it-IT'"),
+				/** BORD-235: Internal approval fields — do not set these manually. */
+				_approvalId: z
+					.string()
+					.optional()
+					.describe("Internal: approval ID for re-execution"),
+				_confirmed: z
+					.boolean()
+					.optional()
+					.describe("Internal: set true when re-executing after approval"),
+			}),
+			execute: withApprovalGate(
+				"upsertContact",
+				async ({
+					phone_e164,
+					name,
+					email,
+					external_reference_id,
+					locale,
+				}: {
+					phone_e164: string;
+					name?: string;
+					email?: string;
+					external_reference_id?: string;
+					locale?: string;
+				}) => {
+					// BORD-236: RBAC guard
+					const denied = permCtx.assertAccess("upsertContact");
+					if (denied) return denied;
+
+					try {
+						const { createAdminClient } = await import("@repo/database");
+						const admin = createAdminClient();
+						const row: Record<string, unknown> = {
+							workspace_id: workspaceId,
+							phone_e164,
+						};
+						if (name !== undefined) row.name = name;
+						if (email !== undefined) row.email = email;
+						if (external_reference_id !== undefined)
+							row.external_reference_id = external_reference_id;
+						if (locale !== undefined) row.locale = locale;
+
+						const { data, error } = await (admin as any)
+							.from("contacts")
+							.upsert(row, {
+								onConflict: "workspace_id,phone_e164",
+							})
+							.select(
+								"id, name, phone_e164, email, external_reference_id, locale",
+							)
+							.single();
+						if (error) {
+							return {
+								success: false,
+								error: `Upsert failed: ${error.message}`,
+							};
+						}
+						return {
+							success: true,
+							contact: data,
+							message: `Contact ${data?.name || data?.phone_e164} upserted successfully.`,
+						};
+					} catch (error) {
+						const errMsg =
+							error instanceof Error ? error.message : "Unknown error";
+						return { success: false, error: `Upsert failed: ${errMsg}` };
+					}
+				},
+			),
+		}),
+
+		listContactConversations: tool({
+			description:
+				"List recent conversations for a contact. Returns up to N conversations ordered by last_message_at desc.",
+			inputSchema: z.object({
+				contactId: z.string().describe("Contact ID"),
+				limit: z
+					.number()
+					.int()
+					.min(1)
+					.max(50)
+					.optional()
+					.describe("Max conversations to return (default 10, max 50)"),
+			}),
+			execute: async ({
+				contactId,
+				limit,
+			}: {
+				contactId: string;
+				limit?: number;
+			}) => {
+				// BORD-236: RBAC guard
+				const denied = permCtx.assertAccess("listContactConversations");
+				if (denied) return denied;
+
+				const cap = Math.min(Math.max(limit ?? 10, 1), 50);
+				const { createAdminClient } = await import("@repo/database");
+				const admin = createAdminClient();
+				const { data, error } = await (admin as any)
+					.from("conversations")
+					.select("id, subject, last_message_at, status")
+					.eq("workspace_id", workspaceId)
+					.eq("contact_id", contactId)
+					.order("last_message_at", { ascending: false })
+					.limit(cap);
+				if (error) {
+					return { error: `Query failed: ${error.message}` };
+				}
+				return data ?? [];
+			},
+		}),
+
+		recordContactNote: tool({
+			description:
+				"Record an internal note on a contact. Stored in contact_notes. Requires approval.",
+			inputSchema: z.object({
+				contactId: z.string().describe("Contact ID to attach the note to"),
+				note: z.string().min(1).describe("Note body"),
+				/** BORD-235: Internal approval fields — do not set these manually. */
+				_approvalId: z
+					.string()
+					.optional()
+					.describe("Internal: approval ID for re-execution"),
+				_confirmed: z
+					.boolean()
+					.optional()
+					.describe("Internal: set true when re-executing after approval"),
+			}),
+			execute: withApprovalGate(
+				"recordContactNote",
+				async ({
+					contactId,
+					note,
+				}: {
+					contactId: string;
+					note: string;
+				}) => {
+					// BORD-236: RBAC guard
+					const denied = permCtx.assertAccess("recordContactNote");
+					if (denied) return denied;
+
+					try {
+						const { createAdminClient } = await import("@repo/database");
+						const admin = createAdminClient();
+						const row: Record<string, unknown> = {
+							workspace_id: workspaceId,
+							contact_id: contactId,
+							body: note,
+						};
+						if (actorUserId) row.author_user_id = actorUserId;
+						const { data, error } = await (admin as any)
+							.from("contact_notes")
+							.insert(row)
+							.select("id, created_at")
+							.single();
+						if (error) {
+							return {
+								success: false,
+								error: `Failed to record note: ${error.message}`,
+							};
+						}
+						return {
+							success: true,
+							noteId: data?.id,
+							createdAt: data?.created_at,
+							message: "Note recorded successfully.",
+						};
+					} catch (error) {
+						const errMsg =
+							error instanceof Error ? error.message : "Unknown error";
+						return {
+							success: false,
+							error: `Failed to record note: ${errMsg}`,
+						};
+					}
+				},
+			),
+		}),
+
+		knowledgeBaseSearch: tool({
+			description:
+				"Search the workspace knowledge base (FAQs, docs, policies). Returns top-k matches with title, body, tags, and a snippet.",
+			inputSchema: z.object({
+				query: z.string().describe("Search text"),
+				k: z
+					.number()
+					.int()
+					.min(1)
+					.max(20)
+					.optional()
+					.describe("Number of results to return (default 5, max 20)"),
+			}),
+			execute: async ({ query, k }: { query: string; k?: number }) => {
+				// BORD-236: RBAC guard
+				const denied = permCtx.assertAccess("knowledgeBaseSearch");
+				if (denied) return denied;
+
+				const cap = Math.min(Math.max(k ?? 5, 1), 20);
+				const { createAdminClient } = await import("@repo/database");
+				const admin = createAdminClient();
+				const safe = query.replace(/[%_]/g, "");
+				const pattern = `%${safe}%`;
+				const { data, error } = await (admin as any)
+					.from("workspace_knowledge_entries")
+					.select("id, title, body, tags")
+					.eq("workspace_id", workspaceId)
+					.or(`title.ilike.${pattern},body.ilike.${pattern}`)
+					.limit(cap);
+				if (error) {
+					return { error: `Search failed: ${error.message}` };
+				}
+				const q = query.toLowerCase();
+				return (data ?? []).map((e: any) => {
+					const body: string = e.body ?? "";
+					const idx = body.toLowerCase().indexOf(q);
+					const start = idx >= 0 ? Math.max(0, idx - 40) : 0;
+					const end = idx >= 0 ? Math.min(body.length, idx + q.length + 120) : Math.min(body.length, 200);
+					const snippet =
+						(start > 0 ? "…" : "") +
+						body.slice(start, end) +
+						(end < body.length ? "…" : "");
+					return {
+						id: e.id,
+						title: e.title,
+						body: e.body,
+						tags: e.tags ?? [],
+						snippet,
+					};
+				});
+			},
 		}),
 
 		// ----- BORD-235: Approval tool -----
