@@ -6,7 +6,7 @@
     {
       "type": "HEADER",
       "format": "TEXT",
-      "text": "Payment received ✅"
+      "text": "Payment received"
     },
     {
       "type": "BODY",

@@ -6,7 +6,7 @@
     {
       "type": "HEADER",
       "format": "TEXT",
-      "text": "Booking request received ✈️"
+      "text": "Booking request received"
     },
     {
       "type": "BODY",
