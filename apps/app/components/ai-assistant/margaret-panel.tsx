@@ -46,7 +46,8 @@ import {
 } from "react";
 import { toast } from "sonner";
 import { ModelCombobox } from "@/components/model-combobox";
-import { ApprovalCard } from "./approval-card";
+import { ArtefactApprovalFooter } from "./artefact-approval-footer";
+import { renderArtefact } from "./artefact-renderers";
 import {
 	type SlashCommand,
 	SlashCommandsPopover,
@@ -676,17 +677,23 @@ export function MargaretPanel({
 
 												if (st === "approval-requested" && "approval" in p) {
 													const approval = p.approval as { id: string };
+													const input = (p.input ?? {}) as Record<
+														string,
+														unknown
+													>;
 													return (
 														<div key={toolKey} className="w-full">
-															<ApprovalCard
-																toolName={toolName}
-																input={
-																	(p.input ?? {}) as Record<string, unknown>
-																}
-																approvalId={approval.id}
-																onApprove={handleApprove}
-																onReject={handleReject}
-															/>
+															{renderArtefact({
+																toolName,
+																input,
+																footer: (
+																	<ArtefactApprovalFooter
+																		approvalId={approval.id}
+																		onApprove={handleApprove}
+																		onReject={handleReject}
+																	/>
+																),
+															})}
 														</div>
 													);
 												}
