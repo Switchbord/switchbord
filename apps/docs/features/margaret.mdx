@@ -1,0 +1,131 @@
+---
+title: Margaret — your AI assistant
+description: Margaret helps you manage WhatsApp conversations, contacts, templates, journeys, and campaigns inside Switchbord. She grounds on what you're looking at, answers questions, and creates drafts you confirm.
+---
+
+Margaret is the AI assistant built into Switchbord. Open her from the sidebar icon (or the keyboard shortcut shown in the top bar) and ask anything from "summarize this conversation" to "create a template for my winback campaign."
+
+## What Margaret can do today
+
+<CardGroup cols={2}>
+  <Card title="Answer questions" icon="comments">
+    Explain any Switchbord feature, what a setting does, or how to achieve a workflow.
+  </Card>
+  <Card title="Look up CRM data" icon="address-book">
+    Find a contact by name, phone, or email. Show their recent conversations, lifetime value, and notes.
+  </Card>
+  <Card title="Draft replies" icon="pencil">
+    When you're on an inbox conversation, ask "reply asking about their preferred dates" — Margaret drafts in context.
+  </Card>
+  <Card title="Create templates" icon="file-lines">
+    "Create a template for birthday wishes with the customer's name" — Margaret proposes a draft you review.
+  </Card>
+  <Card title="Design journeys" icon="diagram-project">
+    Describe a flow in plain language and Margaret drafts a journey graph.
+  </Card>
+  <Card title="Search your knowledge base" icon="magnifying-glass">
+    Query workspace FAQ entries and internal notes.
+  </Card>
+</CardGroup>
+
+## Page-aware grounding
+
+Margaret knows what page you're on and what you've selected. On an inbox conversation, she sees the contact profile, the last six messages, and the assignee — no need to paste context. On the template editor, she sees the current draft body. On the journey editor, she sees the graph shape and your selected node.
+
+<Tip>
+When you ask "respond to this customer" on an inbox conversation, Margaret picks the right conversation automatically. You don't need to paste an ID.
+</Tip>
+
+Pages that publish context:
+
+- **Inbox** — selected conversation, contact, last messages, assignee
+- **Templates** — current draft, category, language
+- **Journeys** — graph status, selected node, triggers/actions
+- **Campaigns** — composing draft, template name, audience size
+- **Contacts** — selected contact, filters, list size
+- **Settings** — current tab
+
+Tool responses also receive this context, so Margaret's answers stay scoped to your workspace and the artefact in view.
+
+## Model selection
+
+Click the model dropdown in Margaret's header to switch between supported models. Each provider has strengths:
+
+- **Claude Sonnet / Opus** — best for creative drafting and long reasoning
+- **GPT-5 / o-series** — best for complex planning
+- **Gemini 2.5** — large context, fast
+- **DeepSeek R1** — open, strong reasoning
+- **Claude Haiku / GPT-4o** — fastest, no extended thinking
+
+Your selection persists across sessions (localStorage).
+
+## Thinking (reasoning) controls
+
+Next to the model dropdown, the **Thinking** selector lets you decide how hard Margaret thinks before answering:
+
+- **Auto** — let the model's own default apply. (Recommended for everyday chat.)
+- **Off** — disable reasoning. Fastest, lowest cost.
+- **Fast** — low effort. Good for quick lookups.
+- **Balanced** — medium effort. Default for most reasoning-capable models.
+- **Deep** — high effort. Use for complex analysis, multi-step plans, tricky drafting.
+
+The dropdown is disabled (with a tooltip) when the selected model does not support extended thinking.
+
+<Info>
+When Margaret thinks, you'll see a collapsible "Thinking…" block in the transcript that streams live. It auto-collapses once the final answer begins. Click it to expand and review her reasoning.
+</Info>
+
+Extended thinking uses more tokens and takes longer — reasoning tokens are billed as output tokens. The "Deep" setting can roughly 2-5× the cost of a normal response. Use it selectively.
+
+## Drafts & approvals
+
+When you ask Margaret to create, update, or send something, she never commits silently. The flow is:
+
+1. Margaret explains what she's about to do, in one sentence.
+2. She proposes a draft — a template body, a journey graph, a message reply.
+3. You review the draft inline in the chat.
+4. You click **Approve** to commit or **Reject** to discard.
+
+This applies to templates, journeys, campaigns, contact notes, outbound messages, and anything else that mutates data.
+
+<Warning>
+Margaret will never send a WhatsApp message or commit a database change without your explicit approval. If a tool call could have a surprising consequence, she'll ask for clarification first.
+</Warning>
+
+## Good prompts to try
+
+- "Who is this contact and what have we talked about?" (on an inbox conversation)
+- "Draft a reply in Italian asking about their preferred departure date."
+- "Create a utility template called `document_reminder` that asks for a missing document with the customer name and document type as variables."
+- "Design a lead-capture journey that triggers on the keyword 'preventivo' and collects name, phone, email."
+- "What's our cancellation policy?" (pulls from the workspace knowledge base)
+- "Find contacts tagged `vip` who haven't had an inbound in 60 days."
+
+## Workspace grounding — knowledge base
+
+Margaret can search a per-workspace knowledge base: FAQ entries with title, body, and tags. Seeded during setup; operators add entries in Settings → AI. The assistant uses these to ground answers in your organization's actual policies.
+
+## Limitations
+
+- Margaret is thread-scoped. She doesn't yet remember what you discussed in a previous thread. Cross-thread memory is planned.
+- File uploads and multimodal (images) aren't supported yet.
+- Voice mode isn't available.
+- Evaluations suite is in development — occasional hallucinations are possible; always review drafts before approval.
+
+## Observability
+
+Every Margaret turn is logged to `llm_usage` (provider, model, tokens, latency) and surfaces on the `/settings/ai-observability` dashboard (coming in Ship 5). Approvals and mutations produce audit-log rows tied to your user id.
+
+## Roadmap
+
+See Linear epic **BORD-323** (Margaret v2). Shipped so far:
+
+- **BORD-324** — foundation fixes (model selector, a11y, error surfacing) ✅
+- **BORD-325** — reasoning controls via OpenRouter ✅
+- **BORD-326** — page context / grounding ✅
+
+In flight or planned:
+
+- **BORD-327** — draft artefacts + native HITL approvals
+- **BORD-328** — modes, slash commands, persistent memory, eval harness
+- **BORD-322** — ElevenLabs knowledge-base integration (uploads)

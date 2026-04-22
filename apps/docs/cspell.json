@@ -59,7 +59,17 @@
     "PARAR",
     "INICIO",
     "INIZIO",
-    "COMEÇAR"
+    "COMEÇAR",
+    "winback",
+    "preventivo",
+    "artefacts",
+    "HITL",
+    "EXIF",
+    "colour",
+    "behaviour",
+    "Infobip",
+    "PITR",
+    "hosters"
   ],
   "ignorePaths": [
     "node_modules",
