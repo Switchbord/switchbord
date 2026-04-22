@@ -12,11 +12,6 @@ import {
 } from "@repo/design-system/components/ui/card";
 import { Input } from "@repo/design-system/components/ui/input";
 import { Separator } from "@repo/design-system/components/ui/separator";
-import {
-	Tabs,
-	TabsList,
-	TabsTrigger,
-} from "@repo/design-system/components/ui/tabs";
 import type { Journey, JourneyStarterTemplate } from "@repo/domain";
 import { STARTER_JOURNEYS } from "@repo/domain";
 import {
@@ -30,6 +25,7 @@ import type { Route } from "next";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useDeferredValue, useMemo, useState } from "react";
+import { FilterTabs } from "@/components/ui/filter-tabs";
 
 const formatDateTime = (value: string | undefined) =>
 	value ? new Date(value).toLocaleString() : "Not published";
@@ -211,18 +207,12 @@ export const JourneysWorkspace = ({
 								</Button>
 							</div>
 						</div>
-						<Tabs
-							onValueChange={(value) => setStatusFilter(value as JourneyFilter)}
+						<FilterTabs
+							ariaLabel="Status filter"
+							onChange={(value) => setStatusFilter(value as JourneyFilter)}
+							options={journeyFilters}
 							value={statusFilter}
-						>
-							<TabsList>
-								{journeyFilters.map((filter) => (
-									<TabsTrigger key={filter.value} value={filter.value}>
-										{filter.label}
-									</TabsTrigger>
-								))}
-							</TabsList>
-						</Tabs>
+						/>
 					</CardHeader>
 					<CardContent className="grid gap-4">
 						{filteredJourneys.length === 0 ? (

@@ -20,11 +20,6 @@ import {
 	TableHeader,
 	TableRow,
 } from "@repo/design-system/components/ui/table";
-import {
-	Tabs,
-	TabsList,
-	TabsTrigger,
-} from "@repo/design-system/components/ui/tabs";
 import type { Template } from "@repo/domain";
 import {
 	CheckCheckIcon,
@@ -38,6 +33,7 @@ import type { Route } from "next";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useDeferredValue, useMemo, useState } from "react";
+import { FilterTabs } from "@/components/ui/filter-tabs";
 import { usePublishMargaretContext } from "@/hooks/use-publish-margaret-context";
 
 const formatDateTime = (value: string) => new Date(value).toLocaleString();
@@ -289,20 +285,12 @@ export const TemplatesWorkspace = ({
 								</Button>
 							</div>
 						</div>
-						<Tabs
-							onValueChange={(value) =>
-								setCategoryFilter(value as CategoryFilter)
-							}
+						<FilterTabs
+							ariaLabel="Category filter"
+							onChange={(value) => setCategoryFilter(value as CategoryFilter)}
+							options={categoryFilters}
 							value={categoryFilter}
-						>
-							<TabsList>
-								{categoryFilters.map((filter) => (
-									<TabsTrigger key={filter.value} value={filter.value}>
-										{filter.label}
-									</TabsTrigger>
-								))}
-							</TabsList>
-						</Tabs>
+						/>
 					</CardHeader>
 					<CardContent>
 						{filteredTemplates.length === 0 ? (

@@ -53,11 +53,6 @@ import {
 	TableHeader,
 	TableRow,
 } from "@repo/design-system/components/ui/table";
-import {
-	Tabs,
-	TabsList,
-	TabsTrigger,
-} from "@repo/design-system/components/ui/tabs";
 import { TagInput } from "@repo/design-system/components/ui/tag-input";
 import type { Contact } from "@repo/domain";
 import {
@@ -80,6 +75,7 @@ import {
 	useState,
 	useTransition,
 } from "react";
+import { FilterTabs } from "@/components/ui/filter-tabs";
 import { usePublishMargaretContext } from "@/hooks/use-publish-margaret-context";
 import { type BulkAction, BulkActionBar } from "./bulk-action-bar";
 import { ContactCustomFields } from "./contact-custom-fields";
@@ -947,20 +943,14 @@ export const ContactsWorkspace = ({
 									placeholder="Search contacts, phones, tags, or IDs"
 									value={query}
 								/>
-								<Tabs
-									onValueChange={(value) =>
+								<FilterTabs
+									ariaLabel="Subscriber status filter"
+									onChange={(value) =>
 										setStatusFilter(value as SubscriberFilter)
 									}
+									options={subscriberFilters}
 									value={statusFilter}
-								>
-									<TabsList>
-										{subscriberFilters.map((filter) => (
-											<TabsTrigger key={filter.value} value={filter.value}>
-												{filter.label}
-											</TabsTrigger>
-										))}
-									</TabsList>
-								</Tabs>
+								/>
 							</div>
 
 							{/* Bulk action bar */}

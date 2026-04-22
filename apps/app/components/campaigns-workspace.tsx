@@ -21,11 +21,6 @@ import {
 	TableHeader,
 	TableRow,
 } from "@repo/design-system/components/ui/table";
-import {
-	Tabs,
-	TabsList,
-	TabsTrigger,
-} from "@repo/design-system/components/ui/tabs";
 import type { Campaign, Tag, Template } from "@repo/domain";
 import {
 	FolderKanbanIcon,
@@ -34,6 +29,7 @@ import {
 	SirenIcon,
 } from "lucide-react";
 import { useDeferredValue, useMemo, useState } from "react";
+import { FilterTabs } from "@/components/ui/filter-tabs";
 import { usePublishMargaretContext } from "@/hooks/use-publish-margaret-context";
 import { BroadcastComposer } from "./broadcast-composer";
 import { CampaignDeliveryAnalytics } from "./campaign-delivery-analytics";
@@ -243,20 +239,12 @@ export const CampaignsWorkspace = ({
 									/>
 								</div>
 							</div>
-							<Tabs
-								onValueChange={(value) =>
-									setStatusFilter(value as CampaignFilter)
-								}
+							<FilterTabs
+								ariaLabel="Status filter"
+								onChange={(value) => setStatusFilter(value as CampaignFilter)}
+								options={campaignFilters}
 								value={statusFilter}
-							>
-								<TabsList>
-									{campaignFilters.map((filter) => (
-										<TabsTrigger key={filter.value} value={filter.value}>
-											{filter.label}
-										</TabsTrigger>
-									))}
-								</TabsList>
-							</Tabs>
+							/>
 						</CardHeader>
 						<CardContent>
 							{filteredCampaigns.length === 0 ? (
