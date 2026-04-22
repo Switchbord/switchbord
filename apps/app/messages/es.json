@@ -42,7 +42,8 @@
 		"flows": "WhatsApp Flows",
 		"campaignsAll": "Todas las campañas",
 		"campaignsPerformance": "Rendimiento",
-		"campaignsCompare": "Comparar"
+		"campaignsCompare": "Comparar",
+		"insights": "Insights"
 	},
 	"page": {
 		"inbox": {

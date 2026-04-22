@@ -33,6 +33,7 @@ import {
 	FileTextIcon,
 	InboxIcon,
 	LifeBuoy,
+	LineChartIcon,
 	MegaphoneIcon,
 	PlayCircleIcon,
 	RouteIcon,
@@ -284,6 +285,23 @@ export const OperatorSidebar = ({
 									</Collapsible>
 								);
 							})}
+
+							{/* BORD-215: Insights top-level entry (sits just above Operations) */}
+							<SidebarMenuItem>
+								<SidebarMenuButton
+									asChild
+									tooltip={t("sidebar.insights")}
+									isActive={isActivePath(pathname, "/insights")}
+									className={cn(
+										isActivePath(pathname, "/insights") && ACTIVE_RAIL,
+									)}
+								>
+									<Link href={"/insights" as Route}>
+										<LineChartIcon />
+										<span>{t("sidebar.insights")}</span>
+									</Link>
+								</SidebarMenuButton>
+							</SidebarMenuItem>
 
 							{/* Operations submenu */}
 							<Collapsible

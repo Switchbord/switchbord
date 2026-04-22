@@ -38,6 +38,7 @@ export const BREADCRUMB_SEGMENT_LABELS: Record<string, string> = {
 	"getting-started": "Getting started",
 	operations: "Operations",
 	usage: "Usage",
+	insights: "Insights",
 	"agent-runs": "Agent runs",
 	config: "Config",
 	tools: "Tools",
