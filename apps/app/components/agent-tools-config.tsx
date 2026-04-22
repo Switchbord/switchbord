@@ -6,7 +6,7 @@ import { Label } from "@repo/design-system/components/ui/label";
 import { Switch } from "@repo/design-system/components/ui/switch";
 
 // ---------------------------------------------------------------------------
-// Tool catalogue — derived from ASSISTANT_TOOLS + permissions map
+// Tool catalogue — derived from buildAssistantTools + permissions map
 // ---------------------------------------------------------------------------
 
 type ToolCategory =
