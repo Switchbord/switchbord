@@ -30,6 +30,7 @@ import {
 	CheckCheckIcon,
 	CopyIcon,
 	Globe2Icon,
+	PackagePlusIcon,
 	PlusIcon,
 	ScanTextIcon,
 } from "lucide-react";
@@ -60,10 +61,30 @@ const categoryFilters = [
 
 type CategoryFilter = (typeof categoryFilters)[number]["value"];
 
+interface SeedResult {
+	readonly name: string;
+	readonly language: string;
+	readonly category: string;
+	readonly status: "submitted" | "error" | "skipped";
+	readonly metaTemplateId?: string;
+	readonly error?: string;
+}
+
+interface SeedResponse {
+	readonly total?: number;
+	readonly submitted?: number;
+	readonly errored?: number;
+	readonly results?: readonly SeedResult[];
+	readonly error?: string;
+	readonly message?: string;
+}
+
 export const TemplatesWorkspace = ({
 	initialTemplates,
+	canSeedStarterPack = false,
 }: {
 	initialTemplates: Template[];
+	canSeedStarterPack?: boolean;
 }) => {
 	const router = useRouter();
 	const [query, setQuery] = useState("");
@@ -71,6 +92,10 @@ export const TemplatesWorkspace = ({
 	const [selectedId, setSelectedId] = useState(initialTemplates[0]?.id ?? "");
 	const [copiedTemplate, setCopiedTemplate] = useState<string | null>(null);
 	const [seeding, setSeeding] = useState(false);
+	const [starterSeeding, setStarterSeeding] = useState(false);
+	const [starterResults, setStarterResults] = useState<SeedResponse | null>(
+		null,
+	);
 	const deferredQuery = useDeferredValue(query);
 
 	const loadSampleTemplate = async () => {
@@ -80,6 +105,28 @@ export const TemplatesWorkspace = ({
 			router.refresh();
 		} finally {
 			setSeeding(false);
+		}
+	};
+
+	const seedStarterPack = async () => {
+		setStarterSeeding(true);
+		setStarterResults(null);
+		try {
+			const res = await fetch("/api/templates/seed-starter-pack", {
+				method: "POST",
+			});
+			const json = (await res.json().catch(() => ({}))) as SeedResponse;
+			setStarterResults(json);
+			if (res.ok) {
+				router.refresh();
+			}
+		} catch (err) {
+			setStarterResults({
+				error: "network_error",
+				message: err instanceof Error ? err.message : String(err),
+			});
+		} finally {
+			setStarterSeeding(false);
 		}
 	};
 
@@ -204,6 +251,19 @@ export const TemplatesWorkspace = ({
 									placeholder="Search names, locales, previews, or variables"
 									value={query}
 								/>
+								{canSeedStarterPack ? (
+									<Button
+										disabled={starterSeeding}
+										onClick={() => void seedStarterPack()}
+										size="sm"
+										variant="outline"
+									>
+										<PackagePlusIcon data-icon="inline-start" />
+										{starterSeeding
+											? "Seeding…"
+											: "Seed GB Viaggi starter pack"}
+									</Button>
+								) : null}
 								<Button asChild size="sm">
 									<Link href={"/templates/new" as Route}>
 										<PlusIcon data-icon="inline-start" />
@@ -303,6 +363,71 @@ export const TemplatesWorkspace = ({
 						)}
 					</CardContent>
 				</Card>
+
+				{starterResults ? (
+					<Card className="border-border/70">
+						<CardHeader className="gap-2">
+							<CardTitle>Starter pack submission</CardTitle>
+							<CardDescription>
+								{starterResults.error
+									? `Failed: ${starterResults.message ?? starterResults.error}`
+									: `Submitted ${starterResults.submitted ?? 0} of ${
+											starterResults.total ?? 0
+										} template variants to Meta${
+											starterResults.errored && starterResults.errored > 0
+												? ` — ${starterResults.errored} failed`
+												: ""
+										}. Approval typically takes 5–60 minutes.`}
+							</CardDescription>
+						</CardHeader>
+						{starterResults.results && starterResults.results.length > 0 ? (
+							<CardContent>
+								<Table>
+									<TableHeader>
+										<TableRow>
+											<TableHead>Name</TableHead>
+											<TableHead>Lang</TableHead>
+											<TableHead>Category</TableHead>
+											<TableHead>Status</TableHead>
+											<TableHead>Detail</TableHead>
+										</TableRow>
+									</TableHeader>
+									<TableBody>
+										{starterResults.results.map((r) => (
+											<TableRow key={`${r.name}-${r.language}`}>
+												<TableCell className="font-mono text-xs">
+													{r.name}
+												</TableCell>
+												<TableCell className="uppercase">
+													{r.language}
+												</TableCell>
+												<TableCell className="capitalize">
+													{r.category.toLowerCase()}
+												</TableCell>
+												<TableCell>
+													<Badge
+														variant={
+															r.status === "submitted"
+																? "secondary"
+																: r.status === "error"
+																	? "destructive"
+																	: "outline"
+														}
+													>
+														{r.status}
+													</Badge>
+												</TableCell>
+												<TableCell className="text-xs text-muted-foreground">
+													{r.error ?? r.metaTemplateId ?? "—"}
+												</TableCell>
+											</TableRow>
+										))}
+									</TableBody>
+								</Table>
+							</CardContent>
+						) : null}
+					</Card>
+				) : null}
 			</div>
 
 			<Card className="border-border/70">

@@ -29,6 +29,13 @@ export {
 	checkServiceWindow,
 	validateSendEligibility,
 } from "./send-eligibility";
+// GB Viaggi starter template pack (BORD-318 UTILITY + BORD-319 MARKETING)
+export type { StarterTemplate } from "./starter-templates";
+export {
+	STARTER_MARKETING_TEMPLATES,
+	STARTER_TEMPLATES,
+	STARTER_UTILITY_TEMPLATES,
+} from "./starter-templates";
 // ---------------------------------------------------------------------------
 // Template CRUD helpers (BORD-290)
 // ---------------------------------------------------------------------------

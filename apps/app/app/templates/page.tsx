@@ -7,15 +7,20 @@ import { requireSettingsAccess } from "@/lib/settings-auth";
 export const metadata: Metadata = { title: "Templates" };
 
 const TemplatesPage = async () => {
-	const { workspaceId } = await requireSettingsAccess();
-	const templates = await listTemplates(50, 0, workspaceId);
+	const session = await requireSettingsAccess();
+	const templates = await listTemplates(50, 0, session.workspaceId);
+	const canSeedStarterPack =
+		session.role === "owner" || session.role === "admin";
 
 	return (
 		<AppShell
 			description="Provider-approved templates mirrored locally for safe sends and validation."
 			title="Templates"
 		>
-			<TemplatesWorkspace initialTemplates={templates} />
+			<TemplatesWorkspace
+				canSeedStarterPack={canSeedStarterPack}
+				initialTemplates={templates}
+			/>
 		</AppShell>
 	);
 };
