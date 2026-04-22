@@ -11,7 +11,8 @@
 
 /**
  * Configuration for a single tool available to an agent.
- * The `toolId` matches a key in `ASSISTANT_TOOLS` from `@repo/ai`.
+ * The `toolId` matches a key in the tools built by `buildAssistantTools`
+ * in `@repo/ai` (e.g. "searchConversations", "draftMessage").
  */
 export interface AgentToolConfig {
 	/** Unique tool identifier (e.g. "searchConversations", "draftMessage"). */

@@ -117,9 +117,34 @@ export async function POST(request: Request) {
 			temperature: 0.7,
 			abortSignal: request.signal,
 			onFinish: async (completion) => {
-				// Save assistant message to thread if threadId provided
+				// Save assistant message to thread if threadId provided.
+				// If the turn was tool-only (no text), synthesise a content
+				// string from the tool calls so replay shows them — otherwise
+				// the round-trip looks empty in the thread timeline.
 				if (threadId) {
-					const assistantContent = completion.text ?? "";
+					let assistantContent = completion.text ?? "";
+					if (!assistantContent) {
+						const toolCalls: string[] = [];
+						const steps = (
+							completion as unknown as {
+								steps?: Array<{
+									toolCalls?: Array<{ toolName?: string }>;
+								}>;
+							}
+						).steps;
+						if (Array.isArray(steps)) {
+							for (const step of steps) {
+								if (Array.isArray(step.toolCalls)) {
+									for (const tc of step.toolCalls) {
+										if (tc?.toolName) toolCalls.push(tc.toolName);
+									}
+								}
+							}
+						}
+						if (toolCalls.length > 0) {
+							assistantContent = `(tool calls: ${toolCalls.join(", ")})`;
+						}
+					}
 					if (assistantContent) {
 						await saveMessageDirect(threadId, workspaceId, {
 							role: "assistant",
@@ -207,6 +232,10 @@ async function saveMessageDirect(
 			.maybeSingle();
 
 		if (!thread) {
+			console.warn("[margaret] message save skipped: thread not found", {
+				threadId,
+				workspaceId,
+			});
 			return;
 		}
 

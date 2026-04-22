@@ -7,7 +7,7 @@ export type { LLMProvider } from "./src/providers";
 export { buildSystemPrompt, buildCustomerResponseAgentPrompt } from "./src/prompts";
 export type { PageContext } from "./src/prompts";
 export { parseImplementerRequest } from "./src/implementer";
-export { ASSISTANT_TOOLS, buildAssistantTools, withApprovalGate, APPROVAL_META } from "./src/tools";
+export { buildAssistantTools, withApprovalGate, APPROVAL_META } from "./src/tools";
 export type { ApprovalRequest, ActionSummaryFn, ApprovalMeta } from "./src/tools";
 export type { ToolAccessRole, ToolPermission } from "./src/tools/permissions";
 export { hasToolAccess, getMinRole, mapDbRoleToToolRole, assertToolAccess, assertWorkspaceScope, resolveWorkspaceRole } from "./src/tools/permissions";

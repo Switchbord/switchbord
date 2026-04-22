@@ -3,21 +3,11 @@
  */
 "use client";
 
+import type { PageContext } from "@repo/ai";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useMemo } from "react";
 
-export interface PageContext {
-	pageType:
-		| "inbox"
-		| "conversation"
-		| "contact"
-		| "settings"
-		| "setup"
-		| "dashboard";
-	entityId?: string;
-	entityData?: Record<string, unknown>;
-	breadcrumb?: string;
-}
+export type { PageContext };
 
 export function usePageContext(): PageContext {
 	const pathname = usePathname();

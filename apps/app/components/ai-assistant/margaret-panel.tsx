@@ -12,6 +12,7 @@ import { ScrollArea } from "@repo/design-system/components/ui/scroll-area";
 import {
 	Sheet,
 	SheetContent,
+	SheetDescription,
 	SheetHeader,
 	SheetTitle,
 } from "@repo/design-system/components/ui/sheet";
@@ -36,8 +37,12 @@ import {
 	useRef,
 	useState,
 } from "react";
+import { ModelCombobox } from "@/components/model-combobox";
 import type { PageContext } from "@/hooks/use-page-context";
 import { ApprovalCard } from "./approval-card";
+
+const DEFAULT_MODEL = "openrouter/anthropic/claude-sonnet-4.5";
+const MODEL_STORAGE_KEY = "margaret:model-ref";
 
 interface MargaretPanelProps {
 	isOpen: boolean;
@@ -92,15 +97,40 @@ export function MargaretPanel({
 	const [pendingSaveMessages, setPendingSaveMessages] = useState<
 		{ role: "user" | "assistant"; content: string }[]
 	>([]);
+	const [selectedModel, setSelectedModel] = useState<string>(DEFAULT_MODEL);
+	// chatKey is bumped to force useChat to re-initialise (clearing messages)
+	// without a full page reload when the user starts a new chat.
+	const [chatKey, setChatKey] = useState(0);
+
+	// Hydrate selected model from localStorage on mount
+	useEffect(() => {
+		try {
+			const stored = window.localStorage.getItem(MODEL_STORAGE_KEY);
+			if (stored) setSelectedModel(stored);
+		} catch {
+			// ignore
+		}
+	}, []);
+
+	// Persist selected model to localStorage whenever it changes
+	useEffect(() => {
+		try {
+			window.localStorage.setItem(MODEL_STORAGE_KEY, selectedModel);
+		} catch {
+			// ignore
+		}
+	}, [selectedModel]);
 
 	const { messages, sendMessage, status, stop, addToolApprovalResponse } =
 		useChat({
+			id: `margaret-${chatKey}`,
 			messages: initialMessages,
 			transport: new DefaultChatTransport({
 				api: "/api/ai-assistant",
 				body: () => ({
 					context: pageContext,
 					threadId: activeThreadId,
+					modelRef: selectedModel,
 				}),
 			}),
 		});
@@ -159,14 +189,37 @@ export function MargaretPanel({
 			const data = await res.json();
 			const msgs: ThreadMessage[] = data.messages ?? [];
 
-			// Convert to initialMessages format for useChat
+			// Convert to initialMessages format for useChat.
+			// Allow role='tool' through so replay includes tool-call turns.
+			// Tool messages are rendered as a muted collapsed line for now
+			// (proper tool-part replay is tracked in Ship 3).
 			const converted = msgs
-				.filter((m) => m.role === "user" || m.role === "assistant")
-				.map((m) => ({
-					id: m.id,
-					role: m.role as "user" | "assistant",
-					parts: [{ type: "text" as const, text: m.content }],
-				}));
+				.filter(
+					(m) =>
+						m.role === "user" || m.role === "assistant" || m.role === "tool",
+				)
+				.map((m) => {
+					if (m.role === "tool") {
+						const label = m.tool_name
+							? `(tool: ${m.tool_name})`
+							: "(tool call)";
+						return {
+							id: m.id,
+							role: "assistant" as const,
+							parts: [
+								{
+									type: "text" as const,
+									text: `${label} ${m.content}`.trim(),
+								},
+							],
+						};
+					}
+					return {
+						id: m.id,
+						role: m.role as "user" | "assistant",
+						parts: [{ type: "text" as const, text: m.content }],
+					};
+				});
 
 			setInitialMessages(converted);
 			setActiveThreadId(threadId);
@@ -217,9 +270,10 @@ export function MargaretPanel({
 		setActiveThreadId(null);
 		setInitialMessages([]);
 		setPendingSaveMessages([]);
-		// Note: useChat doesn't have a reset method, but we can work around this
-		// by reloading the page or using initialMessages state
-		window.location.reload();
+		// Force useChat to re-initialise with empty messages by bumping the
+		// chat key. The `id` on useChat changes, which remounts the chat
+		// state internally without a full page reload.
+		setChatKey((k) => k + 1);
 	}, []);
 
 	const handleSubmit = useCallback(
@@ -315,6 +369,10 @@ export function MargaretPanel({
 							<Sparkles className="size-4 text-emerald-600 dark:text-emerald-400" />
 						</div>
 						<SheetTitle className="text-sm">Margaret</SheetTitle>
+						<SheetDescription className="sr-only">
+							Margaret is your AI assistant for managing workspace
+							conversations, contacts, templates, and journeys.
+						</SheetDescription>
 
 						{/* Thread dropdown */}
 						{threads.length > 0 && (
@@ -357,6 +415,15 @@ export function MargaretPanel({
 						>
 							<Plus className="size-3.5" />
 						</Button>
+					</div>
+					<div className="mt-2 flex items-center gap-2">
+						<div className="min-w-0 flex-1">
+							<ModelCombobox
+								value={selectedModel}
+								onChange={setSelectedModel}
+								disabled={isStreaming}
+							/>
+						</div>
 					</div>
 					{pageContext?.breadcrumb ? (
 						<p className="text-xs text-muted-foreground mt-1">
