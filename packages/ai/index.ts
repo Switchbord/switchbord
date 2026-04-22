@@ -2,8 +2,21 @@
 export * from "ai";
 
 // @repo/ai exports
-export { resolveModel, resolveModelFromConfig, splitModelRef, MODEL_OPTIONS } from "./src/providers";
-export type { LLMProvider } from "./src/providers";
+export {
+	resolveModel,
+	resolveModelFromConfig,
+	splitModelRef,
+	MODEL_OPTIONS,
+	getReasoningModeForRef,
+	supportsReasoning,
+} from "./src/providers";
+export type { LLMProvider, ModelOption, ReasoningMode } from "./src/providers";
+export {
+	mapLevelToOpenRouterReasoning,
+	MODEL_LABEL,
+	THINKING_LEVELS,
+} from "./src/reasoning";
+export type { ThinkingLevel } from "./src/reasoning";
 export { buildSystemPrompt, buildCustomerResponseAgentPrompt } from "./src/prompts";
 export type { PageContext } from "./src/prompts";
 export { parseImplementerRequest } from "./src/implementer";

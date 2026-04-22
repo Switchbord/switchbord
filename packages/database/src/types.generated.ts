@@ -238,6 +238,7 @@ export type Database = {
 					id: string;
 					input_tokens: number | null;
 					output_tokens: number | null;
+					reasoning_details: Json | null;
 					role: string;
 					thread_id: string;
 					tool_call_id: string | null;
@@ -249,6 +250,7 @@ export type Database = {
 					id?: string;
 					input_tokens?: number | null;
 					output_tokens?: number | null;
+					reasoning_details?: Json | null;
 					role: string;
 					thread_id: string;
 					tool_call_id?: string | null;
@@ -260,6 +262,7 @@ export type Database = {
 					id?: string;
 					input_tokens?: number | null;
 					output_tokens?: number | null;
+					reasoning_details?: Json | null;
 					role?: string;
 					thread_id?: string;
 					tool_call_id?: string | null;

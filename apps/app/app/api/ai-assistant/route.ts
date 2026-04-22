@@ -2,14 +2,17 @@
  * Margaret AI assistant API — streaming chat endpoint.
  *
  * POST /api/ai-assistant
- * Body: { messages: UIMessage[], context?: PageContext, modelRef?: string, threadId?: string }
- * Returns: SSE stream via toUIMessageStreamResponse()
+ * Body: { messages: UIMessage[], context?: PageContext, modelRef?: string,
+ *         thinkingLevel?: ThinkingLevel, threadId?: string }
+ * Returns: SSE stream via toUIMessageStreamResponse({ sendReasoning: true })
  */
 
-import type { PageContext } from "@repo/ai";
+import type { PageContext, ThinkingLevel } from "@repo/ai";
 import {
 	buildAssistantTools,
 	buildSystemPrompt,
+	getReasoningModeForRef,
+	mapLevelToOpenRouterReasoning,
 	recordLlmUsage,
 	resolveModel,
 	splitModelRef,
@@ -26,6 +29,7 @@ type RequestBody = {
 	messages: { role: string; parts: { type: string; text?: string }[] }[];
 	context?: PageContext;
 	modelRef?: string;
+	thinkingLevel?: ThinkingLevel;
 	threadId?: string;
 };
 
@@ -64,7 +68,7 @@ export async function POST(request: Request) {
 		const { workspaceId, actorUserId } = await resolveAssistantAccess(request);
 
 		const body = (await request.json()) as RequestBody;
-		const { messages, context, modelRef, threadId } = body;
+		const { messages, context, modelRef, thinkingLevel, threadId } = body;
 
 		if (!messages?.length) {
 			return NextResponse.json({ error: "messages_required" }, { status: 400 });
@@ -95,6 +99,15 @@ export async function POST(request: Request) {
 
 		const model = resolveModel(provider, modelId, apiKey);
 
+		// BORD-325: translate ThinkingLevel → OpenRouter reasoning payload.
+		// When the model doesn't support reasoning, payload is undefined and
+		// providerOptions.openrouter is omitted entirely.
+		const reasoningMode = getReasoningModeForRef(modelRefStr);
+		const reasoningPayload = mapLevelToOpenRouterReasoning(
+			thinkingLevel,
+			reasoningMode,
+		);
+
 		// BORD-236/BORD-326: Build workspace-scoped tools with RBAC enforcement,
 		// closing over the current pageContext so tools can ground on what the
 		// operator is viewing (e.g. draftMessage targeting the open conversation).
@@ -104,7 +117,11 @@ export async function POST(request: Request) {
 			context,
 		);
 
-		const result = streamText({
+		// providerOptions carries opaque provider-specific settings. The SDK
+		// types require JSON-value entries; we cast because the openrouter
+		// provider accepts a structured `reasoning` payload that is otherwise
+		// awkward to satisfy through the generic shape.
+		const streamOptions: Parameters<typeof streamText>[0] = {
 			model,
 			system: buildSystemPrompt(context),
 			messages: messages.map((m) => ({
@@ -149,12 +166,20 @@ export async function POST(request: Request) {
 							assistantContent = `(tool calls: ${toolCalls.join(", ")})`;
 						}
 					}
+
+					// Extract reasoning_details from the completion for persistence.
+					// The AI SDK v6 surfaces these via `completion.reasoning` (array of
+					// parts with text + providerMetadata). We store the raw array so a
+					// future turn can replay the encrypted/signed blocks verbatim.
+					const reasoningDetails = extractReasoningDetails(completion);
+
 					if (assistantContent) {
 						await saveMessageDirect(threadId, workspaceId, {
 							role: "assistant",
 							content: assistantContent,
 							input_tokens: completion.usage?.inputTokens ?? null,
 							output_tokens: completion.usage?.outputTokens ?? null,
+							reasoning_details: reasoningDetails,
 						});
 					}
 				}
@@ -178,9 +203,21 @@ export async function POST(request: Request) {
 					"success",
 				);
 			},
-		});
+		};
 
-		return result.toUIMessageStreamResponse();
+		if (reasoningPayload) {
+			// `providerOptions` is typed as `SharedV3ProviderOptions` which
+			// constrains values to JSON primitives. The openrouter provider
+			// accepts a nested `reasoning` object per its docs; we erase the
+			// check with a targeted cast rather than loosening the whole call.
+			(streamOptions as { providerOptions?: unknown }).providerOptions = {
+				openrouter: { reasoning: reasoningPayload },
+			};
+		}
+
+		const result = streamText(streamOptions);
+
+		return result.toUIMessageStreamResponse({ sendReasoning: true });
 	} catch (error) {
 		if (error instanceof Error && error.message === "unauthenticated") {
 			return NextResponse.json({ error: "unauthenticated" }, { status: 401 });
@@ -191,6 +228,28 @@ export async function POST(request: Request) {
 		console.error("[margaret] Error:", error);
 		return NextResponse.json({ error: "internal_error" }, { status: 500 });
 	}
+}
+
+/**
+ * Pull a JSON-serialisable reasoning_details array off a streamText
+ * completion. Shape varies by provider:
+ *   - `completion.reasoning`       → array of { text, providerMetadata } parts (AI SDK v6)
+ *   - `completion.reasoningText`   → flattened string (fallback)
+ * We wrap plain strings in a normalised { type, text } envelope so the
+ * column always stores an array.
+ */
+function extractReasoningDetails(completion: unknown): unknown[] | null {
+	const c = completion as {
+		reasoning?: unknown;
+		reasoningText?: string;
+	};
+	if (Array.isArray(c.reasoning) && c.reasoning.length > 0) {
+		return c.reasoning as unknown[];
+	}
+	if (typeof c.reasoningText === "string" && c.reasoningText.length > 0) {
+		return [{ type: "reasoning.text", text: c.reasoningText }];
+	}
+	return null;
 }
 
 async function saveThreadMessage(
@@ -224,6 +283,7 @@ async function saveMessageDirect(
 		tool_call_id?: string | null;
 		input_tokens?: number | null;
 		output_tokens?: number | null;
+		reasoning_details?: unknown[] | null;
 	},
 ) {
 	try {
@@ -251,6 +311,11 @@ async function saveMessageDirect(
 			tool_call_id: message.tool_call_id ?? null,
 			input_tokens: message.input_tokens ?? null,
 			output_tokens: message.output_tokens ?? null,
+			// BORD-325: Preserve encrypted/signed reasoning blocks for tool-call
+			// continuity on Claude + o-series. Column is nullable; pre-migration
+			// writes will just drop this field at the DB layer.
+			reasoning_details:
+				(message.reasoning_details as unknown as never) ?? null,
 		});
 
 		// Update thread timestamp
