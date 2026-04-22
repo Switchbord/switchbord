@@ -1,0 +1,29 @@
+{
+  "name": "quote_by_phone",
+  "language": "en_US",
+  "category": "UTILITY",
+  "components": [
+    {
+      "type": "HEADER",
+      "format": "TEXT",
+      "text": "Your quote is being prepared"
+    },
+    {
+      "type": "BODY",
+      "text": "Hi {{1}}, thank you for getting in touch!\n\nWe are preparing the quote for *{{2}}* as you requested. We will send you the full proposal by *{{3}}*.\n\nIn the meantime, if you have any questions or would like to add details, just reply to this message.\n\nTalk soon,",
+      "example": {
+        "body_text": [
+          [
+            "Giulia",
+            "Maldives holiday for 2 people",
+            "tomorrow morning"
+          ]
+        ]
+      }
+    },
+    {
+      "type": "FOOTER",
+      "text": "GB Viaggi · gbviaggi.it"
+    }
+  ]
+}

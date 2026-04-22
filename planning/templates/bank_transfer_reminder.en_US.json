@@ -1,0 +1,29 @@
+{
+  "name": "bank_transfer_reminder",
+  "language": "en_US",
+  "category": "UTILITY",
+  "components": [
+    {
+      "type": "HEADER",
+      "format": "TEXT",
+      "text": "Bank transfer reminder"
+    },
+    {
+      "type": "BODY",
+      "text": "Hi {{1}}, we are writing to remind you that your booking for *{{2}}* is currently on hold.\n\nSince you chose bank transfer as your payment method, the reservation will be officially confirmed as soon as we receive your payment confirmation.\n\nIf you have not yet completed the transfer, we recommend doing so as soon as possible to secure your room and rate.\n\n📌 Once completed, feel free to send us a photo of your receipt or the transaction reference number (CRO/TRN) right here.\n\nWe remain at your disposal, {{3}} — GB Viaggi team.",
+      "example": {
+        "body_text": [
+          [
+            "Laura",
+            "stay in Taormina, 5 nights",
+            "Maria"
+          ]
+        ]
+      }
+    },
+    {
+      "type": "FOOTER",
+      "text": "GB Viaggi · gbviaggi.it"
+    }
+  ]
+}
