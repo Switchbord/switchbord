@@ -375,7 +375,7 @@ const SecurityPage = () => (
 							</li>
 							<li>
 								<a
-									href="https://app.switchbord.ai/broadcasts"
+									href="https://app.switchbord.ai/campaigns"
 									className="text-muted-foreground transition-colors hover:text-foreground"
 								>
 									Broadcasts
@@ -400,7 +400,7 @@ const SecurityPage = () => (
 							</li>
 							<li>
 								<a
-									href="https://docs.switchbord.ai/api"
+									href="https://docs.switchbord.ai/api-reference/introduction"
 									className="text-muted-foreground transition-colors hover:text-foreground"
 								>
 									API Reference
