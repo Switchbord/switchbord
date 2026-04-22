@@ -1863,7 +1863,7 @@ export const buildAssistantTools = async (
 
 		knowledgeBaseSearch: tool({
 			description:
-				"Search the workspace knowledge base (FAQs, docs, policies). Returns top-k matches with title, body, tags, and a snippet.",
+				"Search the workspace knowledge base (FAQs, docs, policies, and Margaret's own memory notes). Returns top-k matches with title, body, tags, and a snippet. Entries tagged `memory` are long-term notes Margaret has saved via writeWorkspaceMemory.",
 			inputSchema: z.object({
 				query: z.string().describe("Search text"),
 				k: z
@@ -1911,6 +1911,102 @@ export const buildAssistantTools = async (
 						snippet,
 					};
 				});
+			},
+		}),
+
+		/**
+		 * BORD-328: Workspace memory. Persistent notes Margaret can read +
+		 * write across threads. Stored in `workspace_knowledge_entries` with
+		 * the `memory` tag so they are distinguishable from operator-curated
+		 * FAQ entries while still being recalled by `knowledgeBaseSearch`.
+		 *
+		 * Admin-only, approval-gated — writing to persistent memory is a
+		 * high-trust operation.
+		 */
+		writeWorkspaceMemory: tool({
+			description:
+				"Save a durable fact to the workspace memory so you (and future Margaret threads) can recall it via knowledgeBaseSearch. Use sparingly for stable facts the operator wants remembered — not for transient task state. Admin-only, requires approval.",
+			inputSchema: z.object({
+				title: z
+					.string()
+					.min(1)
+					.max(200)
+					.describe("Short, distinctive title for the memory entry"),
+				body: z
+					.string()
+					.min(1)
+					.max(4000)
+					.describe("The fact to remember, in a few sentences"),
+				tags: z
+					.array(z.string())
+					.optional()
+					.describe(
+						"Optional extra tags. The `memory` tag is always added automatically.",
+					),
+				/** BORD-235: Internal approval fields — do not set these manually. */
+				_approvalId: z
+					.string()
+					.optional()
+					.describe("Internal: approval ID for re-execution"),
+				_confirmed: z
+					.boolean()
+					.optional()
+					.describe("Internal: set true when re-executing after approval"),
+			}),
+			needsApproval: true,
+			execute: async ({
+				title,
+				body,
+				tags,
+			}: {
+				title: string;
+				body: string;
+				tags?: string[];
+			}) => {
+				// BORD-236: RBAC guard
+				const denied = permCtx.assertAccess("writeWorkspaceMemory");
+				if (denied) return denied;
+
+				try {
+					const { createAdminClient } = await import("@repo/database");
+					const admin = createAdminClient();
+					const mergedTags = Array.from(
+						new Set(["memory", ...(tags ?? [])]),
+					);
+					const row: Record<string, unknown> = {
+						workspace_id: workspaceId,
+						title,
+						body,
+						tags: mergedTags,
+					};
+					if (actorUserId) row.created_by = actorUserId;
+					const { data, error } = await (admin as any)
+						.from("workspace_knowledge_entries")
+						.insert(row)
+						.select("id, created_at")
+						.single();
+					if (error) {
+						return {
+							success: false,
+							error: `Failed to save memory: ${error.message}`,
+						};
+					}
+					return {
+						success: true,
+						id: data?.id,
+						createdAt: data?.created_at,
+						tags: mergedTags,
+						message:
+							"Saved to workspace memory. It will surface in future knowledgeBaseSearch results.",
+					};
+				} catch (error) {
+					const errMsg =
+						error instanceof Error ? error.message : "Unknown error";
+					return {
+						success: false,
+						error: `Failed to save memory: ${errMsg}`,
+					};
+				}
 			},
 		}),
 
