@@ -261,11 +261,12 @@ export const processOutboxBatch = async (
 		throw new Error("processOutboxBatch: no Meta access token configured");
 	}
 
-	// Resolve API version
+	// Resolve API version. Canonical default is v25.0 — see packages/whatsapp/templates.ts
+	// META_API_VERSION_DEFAULT. Keep in sync when bumping.
 	const apiVersion =
 		env.WHATSAPP_META_API_VERSION?.trim() ||
 		env.WHATSAPP_PROVIDER_API_VERSION?.trim() ||
-		"v21.0";
+		"v25.0";
 
 	// Fetch next batch of pending outbox entries
 	const { data: entries, error: fetchError } = await admin

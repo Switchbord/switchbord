@@ -25,7 +25,7 @@ if (!TOKEN) {
 
 async function main() {
 	const fields = Object.keys(REQUIRED).join(",");
-	const url = `https://graph.facebook.com/v21.0/${APP_ID}?fields=id,name,${fields}&access_token=${TOKEN}`;
+	const url = `https://graph.facebook.com/v25.0/${APP_ID}?fields=id,name,${fields}&access_token=${TOKEN}`;
 
 	const res = await fetch(url);
 	const data = await res.json();

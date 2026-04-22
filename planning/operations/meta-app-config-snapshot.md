@@ -51,7 +51,7 @@ node planning/operations/verify-meta-app.mjs
 
 Or manually check:
 ```bash
-curl -s "https://graph.facebook.com/v21.0/1485717133228319?fields=id,name,link,category,app_domains,privacy_policy_url,terms_of_service_url,contact_email&access_token=$WHATSAPP_META_ACCESS_TOKEN" | python3 -m json.tool
+curl -s "https://graph.facebook.com/v25.0/1485717133228319?fields=id,name,link,category,app_domains,privacy_policy_url,terms_of_service_url,contact_email&access_token=$WHATSAPP_META_ACCESS_TOKEN" | python3 -m json.tool
 ```
 
 The `link` field should no longer contain `/games/`.
@@ -69,9 +69,9 @@ The `link` field should no longer contain `/games/`.
 
 If the app secret is available, the following API call can apply all changes at once:
 ```bash
-APP_TOKEN="$(curl -s "https://graph.facebook.com/v21.0/oauth/access_token?client_id=1485717133228319&client_secret=$META_APP_SECRET&grant_type=client_credentials" | python3 -c 'import sys,json; print(json.load(sys.stdin)["access_token"])')"
+APP_TOKEN="$(curl -s "https://graph.facebook.com/v25.0/oauth/access_token?client_id=1485717133228319&client_secret=$META_APP_SECRET&grant_type=client_credentials" | python3 -c 'import sys,json; print(json.load(sys.stdin)["access_token"])')"
 
-curl -s -X POST "https://graph.facebook.com/v21.0/1485717133228319?access_token=$APP_TOKEN" \
+curl -s -X POST "https://graph.facebook.com/v25.0/1485717133228319?access_token=$APP_TOKEN" \
   -d "category=Business" \
   -d "app_domains=[\"switchbord.ai\"]" \
   -d "privacy_policy_url=https://switchbord.ai/legal/privacy" \

@@ -1,6 +1,6 @@
 # Meta WhatsApp Cloud API — Complete Reference
 
-> **API Version:** Runtime-configurable (default currently `v23.0`, set via `WHATSAPP_META_API_VERSION`)
+> **API Version:** Runtime-configurable (default currently `v25.0`, set via `WHATSAPP_META_API_VERSION`)
 > **Base URL:** `https://graph.facebook.com/{WHATSAPP_META_API_VERSION}`
 > **Last updated:** 2026-04
 
@@ -112,7 +112,7 @@ Temporary tokens expire after 24 hours. Production systems require a System User
 ### 2.2 Adding the Number to WABA
 
 ```
-POST /v23.0/{WABA_ID}/phone_numbers
+POST /v25.0/{WABA_ID}/phone_numbers
 
 {
   "cc": "39",
@@ -128,7 +128,7 @@ POST /v23.0/{WABA_ID}/phone_numbers
 
 ```
 # Step 1 — Request OTP
-POST /v23.0/{PHONE_NUMBER_ID}/request_code
+POST /v25.0/{PHONE_NUMBER_ID}/request_code
 
 {
   "code_method": "SMS",   // or "VOICE"
@@ -136,7 +136,7 @@ POST /v23.0/{PHONE_NUMBER_ID}/request_code
 }
 
 # Step 2 — Verify OTP
-POST /v23.0/{PHONE_NUMBER_ID}/verify_code
+POST /v25.0/{PHONE_NUMBER_ID}/verify_code
 
 {
   "code": "123456"
@@ -148,7 +148,7 @@ POST /v23.0/{PHONE_NUMBER_ID}/verify_code
 ### 2.4 Set Two-Step Verification PIN
 
 ```
-POST /v23.0/{PHONE_NUMBER_ID}/
+POST /v25.0/{PHONE_NUMBER_ID}/
 
 {
   "pin": "123456"
@@ -200,7 +200,7 @@ Tier upgrades happen automatically based on message quality and volume within 30
 All outbound messages use:
 
 ```
-POST /v23.0/{PHONE_NUMBER_ID}/messages
+POST /v25.0/{PHONE_NUMBER_ID}/messages
 Authorization: Bearer {WHATSAPP_META_ACCESS_TOKEN}
 Content-Type: application/json
 ```
@@ -563,7 +563,7 @@ Used in commerce-enabled WABAs:
 ### 5.1 Subscribe Webhook to WABA
 
 ```
-POST /v23.0/{WABA_ID}/subscribed_apps
+POST /v25.0/{WABA_ID}/subscribed_apps
 Authorization: Bearer {WHATSAPP_META_ACCESS_TOKEN}
 ```
 
@@ -976,7 +976,7 @@ For `failed` status, an `errors` array is included:
 ### 8.2 Create Template via API
 
 ```
-POST /v23.0/{WABA_ID}/message_templates
+POST /v25.0/{WABA_ID}/message_templates
 Authorization: Bearer {WHATSAPP_META_ACCESS_TOKEN}
 Content-Type: application/json
 ```
@@ -1278,7 +1278,7 @@ The platform logs this as a `provider.conversation.updated` event and surfaces a
 
 ```
 # Step 1 — Create upload session
-POST /v23.0/{APP_ID}/uploads
+POST /v25.0/{APP_ID}/uploads
 Authorization: Bearer {TOKEN}
 Content-Type: application/json
 
@@ -1291,7 +1291,7 @@ Content-Type: application/json
 # Returns: { "id": "upload:UPLOAD_SESSION_ID" }
 
 # Step 2 — Upload file data
-POST /v23.0/upload:{UPLOAD_SESSION_ID}
+POST /v25.0/upload:{UPLOAD_SESSION_ID}
 Authorization: Bearer {TOKEN}
 Content-Type: image/jpeg
 file_offset: 0
@@ -1311,7 +1311,7 @@ file_offset: 0
 When a customer sends a media message, you receive a `Media ID`. Retrieve the URL:
 
 ```
-GET /v23.0/{MEDIA_ID}
+GET /v25.0/{MEDIA_ID}
 Authorization: Bearer {TOKEN}
 
 # Returns:
@@ -1334,7 +1334,7 @@ Then download using the URL with `Authorization: Bearer {TOKEN}` header. URLs ex
 Mark a received message as read to send a read receipt to the customer:
 
 ```
-POST /v23.0/{PHONE_NUMBER_ID}/messages
+POST /v25.0/{PHONE_NUMBER_ID}/messages
 Authorization: Bearer {TOKEN}
 Content-Type: application/json
 
@@ -1405,11 +1405,11 @@ Always log the `fbtrace_id` — Meta support requires it for incident investigat
 This platform resolves API version from runtime env with this precedence:
 1. `WHATSAPP_META_API_VERSION` (primary)
 2. `WHATSAPP_PROVIDER_API_VERSION` (legacy fallback, deprecated)
-3. default constraint (`v23.0` at time of writing)
+3. default constraint (`v25.0` at time of writing)
 
 Example:
 ```
-WHATSAPP_META_API_VERSION=v23.0
+WHATSAPP_META_API_VERSION=v25.0
 ```
 
 All API calls use:

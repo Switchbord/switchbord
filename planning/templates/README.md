@@ -2,7 +2,7 @@
 
 This directory holds the reference payloads for the minimum alpha WhatsApp
 template set shipped against WABA `1265675975158561` via the Meta Graph API
-(v23.0) endpoint `POST /{waba_id}/message_templates`.
+(v25.0) endpoint `POST /{waba_id}/message_templates`.
 
 ## Set (5 templates × 2 locales = 10 submissions)
 

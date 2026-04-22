@@ -18,7 +18,7 @@
 
 Add a `fetchMetaTemplates()` function that calls:
 ```
-GET https://graph.facebook.com/v21.0/{waba-id}/message_templates
+GET https://graph.facebook.com/v25.0/{waba-id}/message_templates
   ?fields=name,status,category,language,components
   &limit=100
 ```
