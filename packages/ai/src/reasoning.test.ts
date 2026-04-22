@@ -53,7 +53,7 @@ describe("getReasoningModeForRef", () => {
 describe("supportsReasoning", () => {
 	it("is a boolean convenience wrapper", () => {
 		expect(supportsReasoning("openai/o1")).toBe(true);
-		expect(supportsReasoning("openai/gpt-4o")).toBe(true === false); // false
+		expect(supportsReasoning("openai/gpt-4o")).toBe(false);
 	});
 });
 
