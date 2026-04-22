@@ -555,7 +555,7 @@ export const mockJourneys: readonly Journey[] = [
 export const mockRuntimeStatus: RuntimeStatus = {
 	buildVersion: "0.1.0-dev",
 	environment: "development",
-	providerApiVersion: "v23.0",
+	providerApiVersion: "v25.0",
 	webhookMode: "supabase",
 	queueBacklog: 16,
 	failedWebhookCount: 1,

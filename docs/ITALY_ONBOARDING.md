@@ -3,7 +3,7 @@
 > Questa guida è scritta per operatori e sviluppatori che partono da zero in Italia.
 > Le sezioni tecniche sono in inglese; le sezioni operative e legali sono in italiano.
 >
-> **Versione API:** v23.0 | **Mercato:** Italia (+39) | **Piattaforma:** Next.js + Supabase
+> **Versione API:** v25.0 | **Mercato:** Italia (+39) | **Piattaforma:** Next.js + Supabase
 
 ---
 
@@ -225,7 +225,7 @@ VALUES ('workspace-uuid', '123456789012345', '987654321098765', '+393401234567',
 ### 5.5 Imposta il PIN Two-Step Verification
 
 ```bash
-curl -X POST "https://graph.facebook.com/v23.0/{PHONE_NUMBER_ID}" \
+curl -X POST "https://graph.facebook.com/v25.0/{PHONE_NUMBER_ID}" \
   -H "Authorization: Bearer {TOKEN}" \
   -H "Content-Type: application/json" \
   -d '{ "pin": "123456" }'
@@ -299,7 +299,7 @@ Per il primo template, usa **UTILITY**:
 ### 7.2 Struttura Template Utility Italiana
 
 ```bash
-curl -X POST "https://graph.facebook.com/v23.0/{WABA_ID}/message_templates" \
+curl -X POST "https://graph.facebook.com/v25.0/{WABA_ID}/message_templates" \
   -H "Authorization: Bearer {WHATSAPP_META_ACCESS_TOKEN}" \
   -H "Content-Type: application/json" \
   -d '{
@@ -394,7 +394,7 @@ Nella fase di verifica (Tier 0), puoi inviare solo a numeri aggiunti come **nume
 ### 8.2 Invia il Primo Messaggio di Test
 
 ```bash
-curl -X POST "https://graph.facebook.com/v23.0/{PHONE_NUMBER_ID}/messages" \
+curl -X POST "https://graph.facebook.com/v25.0/{PHONE_NUMBER_ID}/messages" \
   -H "Authorization: Bearer {WHATSAPP_META_ACCESS_TOKEN}" \
   -H "Content-Type: application/json" \
   -d '{
@@ -467,7 +467,7 @@ Configura queste variabili in **Railway** (per `apps/api` e `apps/worker`) e **V
 | Variabile | Dove | Descrizione |
 |---|---|---|
 | `WHATSAPP_META_ACCESS_TOKEN` | Railway | _(opzionale — preferire gestione workspace via Vault)_ System User token generato in §1.4 di [META_WHATSAPP_CLOUD_API.md](./META_WHATSAPP_CLOUD_API.md) |
-| `WHATSAPP_META_API_VERSION` | Railway | `v23.0` |
+| `WHATSAPP_META_API_VERSION` | Railway | `v25.0` |
 | `META_WEBHOOK_VERIFY_TOKEN` | Railway | _(opzionale — preferire gestione workspace via Vault)_ Token generato in Step 5 |
 | `WEBHOOK_SIGNATURE_SECRET` | Railway | _(opzionale — preferire gestione workspace via Vault)_ Secret per validare firme HMAC dei webhook Meta |
 | `SUPABASE_DB_URL` | Railway | URL diretto al database Supabase (dalla dashboard Supabase) |
@@ -527,7 +527,7 @@ Risposta attesa quando tutto è configurato:
 {
   "buildVersion": "1.0.0",
   "environment": "production",
-  "providerApiVersion": "v23.0",
+  "providerApiVersion": "v25.0",
   "webhookMode": "supabase",
   "queueBacklog": 0,
   "failedWebhookCount": 0,

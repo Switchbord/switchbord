@@ -342,7 +342,7 @@ job_type=download_media&status=failed" \
 **Fix:**
 ```bash
 # Re-subscribe to template status updates
-curl -X POST "https://graph.facebook.com/v23.0/{WABA_ID}/subscribed_apps" \
+curl -X POST "https://graph.facebook.com/v25.0/{WABA_ID}/subscribed_apps" \
   -H "Authorization: Bearer {WHATS...EN}"
 
 # Then trigger a manual template sync
@@ -678,7 +678,7 @@ curl "https://your-api.up.railway.app/internal/runtime" \
 {
   "buildVersion": "1.2.0",
   "environment": "production",
-  "providerApiVersion": "v23.0",
+  "providerApiVersion": "v25.0",
   "webhookMode": "supabase",
   "queueBacklog": 12,
   "failedWebhookCount": 0,

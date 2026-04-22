@@ -13,7 +13,7 @@
  */
 
 const DEFAULT_API_URL = "https://api.switchbord.ai";
-const META_API_VERSION = "v23.0";
+const META_API_VERSION = "v25.0";
 
 function parseArgs() {
 	const args = process.argv.slice(2);

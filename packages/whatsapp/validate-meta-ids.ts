@@ -9,7 +9,7 @@
  * render inline errors without `try`/`catch` noise.
  */
 
-export const META_GRAPH_API_VERSION = "v23.0";
+export const META_GRAPH_API_VERSION = "v25.0";
 
 /** Pattern: Meta IDs are numeric strings, typically 14–17 digits. */
 const META_ID_PATTERN = /^\d{10,20}$/;
@@ -70,7 +70,7 @@ const graphBase = (apiVersion: string) =>
 
 /**
  * Validate a Phone Number ID by calling
- * `GET /v23.0/{phone_number_id}?fields=display_phone_number,verified_name`.
+ * `GET /v25.0/{phone_number_id}?fields=display_phone_number,verified_name`.
  */
 export const validatePhoneNumberId = async (
 	phoneNumberId: string,
@@ -121,7 +121,7 @@ export const validatePhoneNumberId = async (
 
 /**
  * Validate a WABA ID by calling
- * `GET /v23.0/{waba_id}?fields=name,id,currency`.
+ * `GET /v25.0/{waba_id}?fields=name,id,currency`.
  */
 export const validateWabaId = async (
 	wabaId: string,
