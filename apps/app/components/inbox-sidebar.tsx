@@ -3,12 +3,12 @@
 import type { ConversationLabel } from "@repo/database";
 import { EmptyState } from "@repo/design-system/components/empty-state";
 import { Kbd } from "@repo/design-system/components/ui/kbd";
+import { RelativeTime } from "@repo/design-system/components/ui/relative-time";
 import {
 	SidebarContent,
 	SidebarGroup,
 	SidebarGroupContent,
 } from "@repo/design-system/components/ui/sidebar";
-import { formatRelativeTime } from "@repo/design-system/lib/format-time";
 import { cn } from "@repo/design-system/lib/utils";
 import type { Conversation } from "@repo/domain";
 import {
@@ -241,13 +241,14 @@ const InnerSidebar = ({
 								const preview = lastMsg?.body ?? conversation.subject;
 								const hasUnread = conversation.unreadCount > 0;
 								// BORD-349: bell-off icon next to title when muted.
+								// BORD-351: keep tooltip text stable (no relative-time) to avoid
+								// hydration mismatch on the `title` attribute. An absolute-time
+								// tooltip would also work; "Muted" is sufficient for operators.
 								const muted = isMutedAt(conversation.mutedUntil);
 								const mutedTitle = conversation.mutedUntil
 									? conversation.mutedUntil === "infinity"
 										? "Muted indefinitely"
-										: `Muted until ${formatRelativeTime(
-												conversation.mutedUntil,
-											)}`
+										: "Muted"
 									: undefined;
 
 								return (
@@ -306,9 +307,10 @@ const InnerSidebar = ({
 											) : null}
 										</div>
 										<div className="flex shrink-0 flex-col items-end gap-1">
-											<time className="text-xs tabular-nums text-sidebar-foreground/45">
-												{formatRelativeTime(conversation.lastMessageAt)}
-											</time>
+											<RelativeTime
+												value={conversation.lastMessageAt}
+												className="text-xs text-sidebar-foreground/45"
+											/>
 											<SLAIndicator
 												slaDeadline={conversation.slaDeadline}
 												slaBreached={conversation.slaBreached}
