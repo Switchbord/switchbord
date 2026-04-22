@@ -100,8 +100,8 @@ const NAV_GROUPS: readonly SettingsNavGroup[] = [
 		label: "Platform",
 		items: [
 			{
-				label: "AI",
-				href: "/settings/integrations/ai/openai" as Route,
+				label: "AI providers",
+				href: "/settings/integrations/ai/providers" as Route,
 				icon: <BotIcon className="size-4" />,
 			},
 			{
@@ -153,11 +153,12 @@ const isActivePath = (href: string, pathname: string): boolean => {
 		pathname === "/settings/integrations/channels"
 	)
 		return true;
-	// Special: /settings/integrations/ai/{openai|anthropic|openrouter} all
-	// highlight the general "AI" nav item, but /settings/integrations/ai/elevenlabs
-	// has its own nav entry, so exclude it here.
+	// Special: /settings/integrations/ai/{providers|openai|anthropic|openrouter}
+	// all highlight the single "AI providers" nav item, but
+	// /settings/integrations/ai/elevenlabs has its own nav entry, so exclude
+	// it here.
 	if (
-		href === "/settings/integrations/ai/openai" &&
+		href === "/settings/integrations/ai/providers" &&
 		pathname.startsWith("/settings/integrations/ai") &&
 		!pathname.startsWith("/settings/integrations/ai/elevenlabs")
 	)

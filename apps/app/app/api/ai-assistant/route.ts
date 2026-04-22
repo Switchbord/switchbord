@@ -18,10 +18,11 @@ import {
 	splitModelRef,
 } from "@repo/ai";
 import { auth } from "@repo/auth/server";
-import { createAdminClient } from "@repo/database";
+import { createAdminClient, readWorkspaceSecret } from "@repo/database";
 import { streamText } from "ai";
 import { NextResponse } from "next/server";
 import { resolveOperatorWorkspaceAccessForRequest } from "@/lib/operator-access";
+import { resolveLlmApiKey } from "./resolve-key";
 
 export const maxDuration = 60;
 
@@ -88,14 +89,15 @@ export async function POST(request: Request) {
 			process.env.AI_ASSISTANT_MODEL ??
 			"anthropic/claude-sonnet-4-5";
 		const { provider, modelId } = splitModelRef(modelRefStr);
-		const apiKey = getApiKeyForProvider(provider);
+		const keyResult = await resolveLlmApiKey(provider, workspaceId, {
+			readVaultSecret: readWorkspaceSecret,
+		});
 
-		if (!apiKey) {
-			return NextResponse.json(
-				{ error: `${provider}_api_key_not_configured` },
-				{ status: 503 },
-			);
+		if ("error" in keyResult) {
+			return NextResponse.json({ error: keyResult.error }, { status: 503 });
 		}
+
+		const apiKey = keyResult.key;
 
 		const model = resolveModel(provider, modelId, apiKey);
 
@@ -326,18 +328,5 @@ async function saveMessageDirect(
 			.eq("workspace_id", workspaceId);
 	} catch (error) {
 		console.error("[margaret] Failed to save message:", error);
-	}
-}
-
-function getApiKeyForProvider(provider: string): string | undefined {
-	switch (provider) {
-		case "anthropic":
-			return process.env.ANTHROPIC_API_KEY;
-		case "openai":
-			return process.env.OPENAI_API_KEY;
-		case "openrouter":
-			return process.env.OPENROUTER_API_KEY;
-		default:
-			return undefined;
 	}
 }
