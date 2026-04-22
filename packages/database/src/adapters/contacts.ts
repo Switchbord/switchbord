@@ -175,13 +175,18 @@ export const upsertInboundContact = async (
 	const existing = byWaId.data ?? byPhone.data;
 
 	if (existing) {
-		const updateResult = await admin
+		// BORD-347: bump last_seen_at on every inbound message. We cast through
+		// `any` because the generated Database types are not yet regenerated
+		// with the new column — safe because the migration ships alongside.
+		const updateResult = await (admin as unknown as SupabaseClient<Database>)
 			.from("contacts")
+			// biome-ignore lint/suspicious/noExplicitAny: transitional typing until supabase-gen runs
 			.update({
 				wa_id: input.waId,
 				name: input.profileName ?? existing.name,
 				last_inbound_at: input.timestamp,
-			})
+				last_seen_at: input.timestamp,
+			} as any)
 			.eq("id", existing.id)
 			.select("*")
 			.single();
@@ -196,8 +201,9 @@ export const upsertInboundContact = async (
 		};
 	}
 
-	const insertResult = await admin
+	const insertResult = await (admin as unknown as SupabaseClient<Database>)
 		.from("contacts")
+		// biome-ignore lint/suspicious/noExplicitAny: transitional typing until supabase-gen runs
 		.insert({
 			workspace_id: workspaceId,
 			phone_e164: phoneNumber,
@@ -205,7 +211,8 @@ export const upsertInboundContact = async (
 			name: input.profileName ?? null,
 			subscriber_status: "subscribed",
 			last_inbound_at: input.timestamp,
-		})
+			last_seen_at: input.timestamp,
+		} as any)
 		.select("*")
 		.single();
 

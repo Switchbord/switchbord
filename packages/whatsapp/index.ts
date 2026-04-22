@@ -36,6 +36,17 @@ export {
 	checkServiceWindow,
 	validateSendEligibility,
 } from "./send-eligibility";
+// Outbound media send (BORD-345)
+export type {
+	OutboundMediaType,
+	SendMediaMessageInput,
+	SendMediaMessageResult,
+} from "./send-media";
+export {
+	buildSendMediaPayload,
+	MetaMediaSendError,
+	sendMediaMessage,
+} from "./send-media";
 // GB Viaggi starter template pack (BORD-318 UTILITY + BORD-319 MARKETING)
 export type { StarterTemplate } from "./starter-templates";
 export {

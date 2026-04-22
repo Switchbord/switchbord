@@ -116,6 +116,9 @@ export interface Contact {
 	readonly lifetimeValue: number;
 	readonly lastInboundAt?: string;
 	readonly lastOutboundAt?: string;
+	// BORD-347: presence — last time we saw any inbound signal from the contact.
+	// Bumped on inbound webhook; used to derive online/last-seen at query time.
+	readonly lastSeenAt?: string | null;
 	readonly notes: readonly Note[];
 	readonly tags: readonly Tag[];
 }
@@ -181,6 +184,10 @@ export interface Conversation {
 	readonly slaDeadline?: string;
 	readonly slaBreached?: boolean;
 	readonly slaFirstResponseAt?: string;
+	// BORD-346: conversation actions — pin / mute / close.
+	readonly pinnedAt?: string | null;
+	readonly mutedUntil?: string | null;
+	readonly closedAt?: string | null;
 }
 
 export interface RuntimeStatus {

@@ -1,0 +1,216 @@
+// BORD-346: pin / mute / close dropdown for the conversation header.
+
+"use client";
+
+import { Button } from "@repo/design-system/components/ui/button";
+import {
+	DropdownMenu,
+	DropdownMenuContent,
+	DropdownMenuItem,
+	DropdownMenuSeparator,
+	DropdownMenuSub,
+	DropdownMenuSubContent,
+	DropdownMenuSubTrigger,
+	DropdownMenuTrigger,
+} from "@repo/design-system/components/ui/dropdown-menu";
+import { BellOffIcon, MoreHorizontalIcon, PinIcon, XIcon } from "lucide-react";
+import { useCallback, useState } from "react";
+
+export interface ConversationActionsState {
+	readonly pinned: boolean;
+	readonly closed: boolean;
+	readonly mutedUntil: string | null;
+}
+
+interface ConversationActionsMenuProps {
+	readonly conversationId: string;
+	readonly state: ConversationActionsState;
+	readonly onChange?: (next: ConversationActionsState) => void;
+}
+
+const muteUntilFromHours = (hours: number) =>
+	new Date(Date.now() + hours * 60 * 60 * 1000).toISOString();
+
+const call = async (
+	conversationId: string,
+	body: Record<string, unknown>,
+): Promise<Record<string, unknown>> => {
+	const res = await fetch(
+		`/api/inbox/conversations/${encodeURIComponent(conversationId)}/actions`,
+		{
+			method: "PATCH",
+			headers: { "Content-Type": "application/json" },
+			body: JSON.stringify(body),
+		},
+	);
+	if (!res.ok) {
+		const err = (await res.json().catch(() => ({}))) as { error?: string };
+		throw new Error(err.error ?? `action_failed_${res.status}`);
+	}
+	return (await res.json()) as Record<string, unknown>;
+};
+
+export const ConversationActionsMenu = ({
+	conversationId,
+	state,
+	onChange,
+}: ConversationActionsMenuProps) => {
+	const [busy, setBusy] = useState(false);
+	const [err, setErr] = useState<string | null>(null);
+
+	const run = useCallback(
+		async (
+			body: Record<string, unknown>,
+			optimistic: ConversationActionsState,
+		) => {
+			setBusy(true);
+			setErr(null);
+			try {
+				await call(conversationId, body);
+				onChange?.(optimistic);
+			} catch (e) {
+				setErr(e instanceof Error ? e.message : "action_failed");
+			} finally {
+				setBusy(false);
+			}
+		},
+		[conversationId, onChange],
+	);
+
+	const togglePin = useCallback(() => {
+		const nextPinned = !state.pinned;
+		void run(
+			{ action: nextPinned ? "pin" : "unpin" },
+			{ ...state, pinned: nextPinned },
+		);
+	}, [run, state]);
+
+	const mute = useCallback(
+		(hours: number | "forever") => {
+			const until =
+				hours === "forever" ? "infinity" : muteUntilFromHours(hours);
+			void run(
+				{ action: "mute", muteUntil: until },
+				{
+					...state,
+					mutedUntil: until,
+				},
+			);
+		},
+		[run, state],
+	);
+
+	const unmute = useCallback(
+		() => run({ action: "unmute" }, { ...state, mutedUntil: null }),
+		[run, state],
+	);
+
+	const toggleClose = useCallback(() => {
+		const nextClosed = !state.closed;
+		void run(
+			{ action: nextClosed ? "close" : "reopen" },
+			{ ...state, closed: nextClosed },
+		);
+	}, [run, state]);
+
+	return (
+		<>
+			<DropdownMenu>
+				<DropdownMenuTrigger asChild>
+					<Button
+						variant="ghost"
+						size="icon"
+						className="size-8"
+						aria-label="Conversation actions"
+						disabled={busy}
+					>
+						<MoreHorizontalIcon className="size-4" />
+					</Button>
+				</DropdownMenuTrigger>
+				<DropdownMenuContent align="end" className="w-52">
+					<DropdownMenuItem onSelect={togglePin}>
+						<PinIcon className="size-4" />
+						{state.pinned ? "Unpin" : "Pin"} conversation
+					</DropdownMenuItem>
+					{state.mutedUntil ? (
+						<DropdownMenuItem onSelect={unmute}>
+							<BellOffIcon className="size-4" />
+							Unmute
+						</DropdownMenuItem>
+					) : (
+						<DropdownMenuSub>
+							<DropdownMenuSubTrigger>
+								<BellOffIcon className="size-4" />
+								Mute
+							</DropdownMenuSubTrigger>
+							<DropdownMenuSubContent>
+								<DropdownMenuItem onSelect={() => mute(1)}>
+									For 1 hour
+								</DropdownMenuItem>
+								<DropdownMenuItem onSelect={() => mute(8)}>
+									For 8 hours
+								</DropdownMenuItem>
+								<DropdownMenuItem onSelect={() => mute(24)}>
+									For 24 hours
+								</DropdownMenuItem>
+								<DropdownMenuItem onSelect={() => mute("forever")}>
+									Until I unmute
+								</DropdownMenuItem>
+							</DropdownMenuSubContent>
+						</DropdownMenuSub>
+					)}
+					<DropdownMenuSeparator />
+					<DropdownMenuItem onSelect={toggleClose}>
+						<XIcon className="size-4" />
+						{state.closed ? "Reopen" : "Close"} conversation
+					</DropdownMenuItem>
+				</DropdownMenuContent>
+			</DropdownMenu>
+			{err ? (
+				<span className="text-xs text-destructive" role="alert">
+					{err}
+				</span>
+			) : null}
+		</>
+	);
+};
+
+/**
+ * Sort conversations: pinned first (by pinned_at desc), then unpinned by
+ * lastMessageAt desc. Exported for unit testing.
+ */
+export const sortConversationsPinnedFirst = <
+	T extends {
+		pinnedAt?: string | null;
+		lastMessageAt: string;
+	},
+>(
+	items: readonly T[],
+): T[] => {
+	const ts = (v: string) => {
+		const p = Date.parse(v);
+		return Number.isNaN(p) ? 0 : p;
+	};
+	return [...items].sort((a, b) => {
+		const aPinned = a.pinnedAt ? ts(a.pinnedAt) : 0;
+		const bPinned = b.pinnedAt ? ts(b.pinnedAt) : 0;
+		if (aPinned && !bPinned) return -1;
+		if (!aPinned && bPinned) return 1;
+		if (aPinned && bPinned) return bPinned - aPinned;
+		return ts(b.lastMessageAt) - ts(a.lastMessageAt);
+	});
+};
+
+/**
+ * True when muted_until is in the future (or "infinity"). Exported for tests.
+ */
+export const isMutedAt = (
+	mutedUntil: string | null | undefined,
+	now: Date = new Date(),
+): boolean => {
+	if (!mutedUntil) return false;
+	if (mutedUntil === "infinity") return true;
+	const ts = Date.parse(mutedUntil);
+	if (Number.isNaN(ts)) return false;
+	return ts > now.getTime();
+};

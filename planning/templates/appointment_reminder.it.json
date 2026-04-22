@@ -1,14 +1,14 @@
 {
-  "name": "appointment_reminder",
-  "language": "it",
-  "category": "UTILITY",
-  "components": [
-    {
-      "type": "BODY",
-      "text": "Ciao {{1}}, ti ricordiamo il tuo appuntamento fissato per {{2}}. Rispondi AIUTO se hai bisogno di riprogrammare.",
-      "example": {
-        "body_text": [["Alessia", "lunedì 28 aprile alle 15:00"]]
-      }
-    }
-  ]
+	"name": "appointment_reminder",
+	"language": "it",
+	"category": "UTILITY",
+	"components": [
+		{
+			"type": "BODY",
+			"text": "Ciao {{1}}, ti ricordiamo il tuo appuntamento fissato per {{2}}. Rispondi AIUTO se hai bisogno di riprogrammare.",
+			"example": {
+				"body_text": [["Alessia", "lunedì 28 aprile alle 15:00"]]
+			}
+		}
+	]
 }
