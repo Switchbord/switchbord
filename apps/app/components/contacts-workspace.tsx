@@ -80,7 +80,7 @@ import {
 	useState,
 	useTransition,
 } from "react";
-
+import { usePublishMargaretContext } from "@/hooks/use-publish-margaret-context";
 import { type BulkAction, BulkActionBar } from "./bulk-action-bar";
 import { ContactCustomFields } from "./contact-custom-fields";
 
@@ -596,6 +596,16 @@ export const ContactsWorkspace = ({
 		filteredContacts.find((c) => c.id === selectedId) ??
 		filteredContacts[0] ??
 		null;
+
+	// BORD-326: Publish contacts context.
+	usePublishMargaretContext({
+		kind: "contacts",
+		selectedContactId: selectedContact?.id,
+		filters: {
+			status: statusFilter !== "all" ? statusFilter : undefined,
+		},
+		listSize: filteredContacts.length,
+	});
 
 	const subscribedCount = contacts.filter(
 		({ subscriberStatus }) => subscriberStatus === "subscribed",

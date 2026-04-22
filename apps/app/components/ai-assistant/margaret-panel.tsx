@@ -1,6 +1,7 @@
 "use client";
 
 import { useChat } from "@ai-sdk/react";
+import type { PageContext } from "@repo/ai";
 import { Button } from "@repo/design-system/components/ui/button";
 import {
 	DropdownMenu,
@@ -38,7 +39,6 @@ import {
 	useState,
 } from "react";
 import { ModelCombobox } from "@/components/model-combobox";
-import type { PageContext } from "@/hooks/use-page-context";
 import { ApprovalCard } from "./approval-card";
 
 const DEFAULT_MODEL = "openrouter/anthropic/claude-sonnet-4.5";
@@ -84,6 +84,51 @@ function truncateTitle(title: string, maxLen = 50): string {
 function generateTitle(firstMessage: string): string {
 	const clean = firstMessage.replace(/\s+/g, " ").trim();
 	return truncateTitle(clean, 50);
+}
+
+/**
+ * BORD-326: Human-readable label for the current `PageContext`, used in
+ * the panel header as a "Viewing: …" hint.
+ */
+function describePageContext(ctx: PageContext): string {
+	switch (ctx.kind) {
+		case "inbox":
+			return ctx.selectedConversationId
+				? `Inbox · conversation ${ctx.selectedConversationId.slice(0, 8)}…`
+				: "Inbox";
+		case "conversation": {
+			const who = ctx.contact.name ?? ctx.contact.phone;
+			return `Conversation with ${who}`;
+		}
+		case "template-editor":
+			return ctx.templateId
+				? `Template editor · ${ctx.draft.name ?? ctx.templateId}`
+				: "Template editor · new";
+		case "journey-editor":
+			return ctx.journeyId
+				? `Journey editor (${ctx.status})`
+				: "Journey editor · new";
+		case "campaign-composer":
+			return ctx.campaignId
+				? `Campaign composer · ${ctx.draft.name ?? ctx.campaignId}`
+				: "Campaign composer · new";
+		case "contacts":
+			return ctx.selectedContactId
+				? `Contacts · ${ctx.selectedContactId.slice(0, 8)}…`
+				: "Contacts";
+		case "settings":
+			return `Settings · ${ctx.tab}`;
+		case "setup":
+			return "Setup";
+		case "dashboard":
+			return "Home";
+		case "other":
+			return ctx.pathname;
+		default: {
+			const _exhaustive: never = ctx;
+			return _exhaustive;
+		}
+	}
 }
 
 export function MargaretPanel({
@@ -425,9 +470,9 @@ export function MargaretPanel({
 							/>
 						</div>
 					</div>
-					{pageContext?.breadcrumb ? (
+					{pageContext ? (
 						<p className="text-xs text-muted-foreground mt-1">
-							Viewing: {pageContext.breadcrumb}
+							Viewing: {describePageContext(pageContext)}
 						</p>
 					) : null}
 				</SheetHeader>

@@ -25,6 +25,7 @@ import type {
 	ImplementerResult,
 } from "@repo/domain";
 import { parseImplementerRequest } from "../implementer";
+import type { PageContext } from "../prompts";
 import {
 	type ToolAccessRole,
 	mapDbRoleToToolRole,
@@ -472,7 +473,7 @@ async function executeImplementerAction(
 
 /**
  * Build the full set of AI assistant tools, closing over the caller's
- * workspaceId and optional actorUserId.
+ * workspaceId, optional actorUserId, and optional pageContext.
  *
  * Mutation tools (updateContact, tagContacts, etc.) are wrapped with
  * `withApprovalGate()` per the BORD-235 approval-gate pattern.
@@ -483,10 +484,18 @@ async function executeImplementerAction(
  * If the actor lacks permission, the tool returns an error instead of
  * executing. When `actorUserId` is absent, all tools are allowed (system /
  * anonymous context).
+ *
+ * BORD-326: `pageContext` carries a typed description of what the operator
+ * is currently viewing (conversation, template draft, journey graph, …).
+ * Tools may read it via closure to ground their behaviour — e.g. a draft
+ * helper can target the open conversation without being told its ID. The
+ * `getPageContextSummary` tool exposes the value to the model for
+ * debugging / introspection.
  */
 export const buildAssistantTools = async (
 	workspaceId: string,
 	actorUserId?: string,
+	pageContext?: PageContext,
 ) => {
 	const permCtx = await resolvePermissionContext(workspaceId, actorUserId);
 
@@ -603,6 +612,20 @@ export const buildAssistantTools = async (
 			},
 		}),
 
+		/**
+		 * BORD-326: Expose the current page context so the model can introspect
+		 * what the operator is viewing. Useful for "what am I looking at?" and
+		 * for debugging grounding behaviour.
+		 */
+		getPageContextSummary: tool({
+			description:
+				"Returns a summary of what the user is currently viewing in the app. Useful for debugging context awareness or confirming which entity the user means when they say \"this conversation\", \"this template\", etc.",
+			inputSchema: z.object({}),
+			execute: async () => ({
+				context: pageContext ?? { kind: "dashboard" as const },
+			}),
+		}),
+
 		explainFeature: tool({
 			description:
 				"Explain how a Switchbord feature works. Give the feature name as input.",
@@ -634,21 +657,41 @@ export const buildAssistantTools = async (
 		// ----- Mutation tools (operator+) -----
 
 		draftMessage: tool({
-			description: "Draft a reply for a conversation. Returns a draft for operator review.",
+			description:
+				"Draft a reply for a conversation. If the operator is currently viewing a conversation (see page context), this tool targets that conversation implicitly. Returns a draft for operator review.",
 			inputSchema: z.object({
 				tone: z.string().default("friendly").describe("Tone for the reply"),
 				intent: z.string().describe("What the reply should accomplish"),
+				conversationId: z
+					.string()
+					.optional()
+					.describe(
+						"Target conversation ID. Optional — if omitted and the operator is viewing a conversation, that one is used.",
+					),
 				/** BORD-235: Internal approval fields — do not set these manually. */
 				_approvalId: z.string().optional().describe("Internal: approval ID for re-execution"),
 				_confirmed: z.boolean().optional().describe("Internal: set true when re-executing after approval"),
 			}),
-			execute: withApprovalGate("draftMessage", async ({ tone, intent }: { tone: string; intent: string }) => {
+			execute: withApprovalGate("draftMessage", async ({ tone, intent, conversationId }: { tone: string; intent: string; conversationId?: string }) => {
 				// BORD-236: RBAC guard
 				const denied = permCtx.assertAccess("draftMessage");
 				if (denied) return denied;
 
+				// BORD-326: Fall back to the conversation the operator is viewing.
+				const resolvedConversationId =
+					conversationId ??
+					(pageContext?.kind === "conversation"
+						? pageContext.conversationId
+						: undefined);
+
+				const contextHint =
+					pageContext?.kind === "conversation" && !conversationId
+						? `\n(grounded on conversation ${pageContext.conversationId} with ${pageContext.contact.name ?? pageContext.contact.phone})`
+						: "";
+
 				return {
-					draft: `[DRAFT]\nTone: ${tone}\nIntent: ${intent}\n\n---\nHi! Thanks for reaching out. How can I help you today?`,
+					draft: `[DRAFT]\nTone: ${tone}\nIntent: ${intent}${contextHint}\n\n---\nHi! Thanks for reaching out. How can I help you today?`,
+					conversationId: resolvedConversationId,
 					instruction: "Edit this draft and send from the inbox.",
 				};
 			}),
@@ -656,7 +699,7 @@ export const buildAssistantTools = async (
 
 		generateTemplate: tool({
 			description:
-				"Draft a WhatsApp message template from a topic and call-to-action.",
+				"Draft a WhatsApp message template from a topic and call-to-action. If a template-editor is currently open (see page context), the existing draft's tone and category are used as defaults.",
 			inputSchema: z.object({
 				topic: z.string(),
 				cta: z.string().default("none"),
@@ -678,6 +721,18 @@ export const buildAssistantTools = async (
 				const denied = permCtx.assertAccess("generateTemplate");
 				if (denied) return denied;
 
+				// BORD-326: If a template editor is open, let the model know
+				// so it can mirror the existing draft's category/language.
+				const draftHint =
+					pageContext?.kind === "template-editor"
+						? {
+								editorTemplateId: pageContext.templateId ?? null,
+								currentCategory: pageContext.draft.category ?? null,
+								currentLanguage: pageContext.draft.language ?? null,
+								currentName: pageContext.draft.name ?? null,
+							}
+						: null;
+
 				const greeting = tone.includes("formal") ? "Dear customer" : "Hi there";
 				const body = `${greeting},\n\nWe wanted to share an update about ${topic}. We hope this information is helpful and timely.\n\nIf you have any questions, don't hesitate to reach out — we're here to help!`;
 
@@ -686,6 +741,7 @@ export const buildAssistantTools = async (
 					header?: string;
 					footer?: string;
 					button?: { type: string; text: string };
+					draftHint?: typeof draftHint;
 				} = {
 					body,
 					footer: "Powered by Switchbord",
@@ -693,6 +749,9 @@ export const buildAssistantTools = async (
 
 				if (cta && cta !== "none") {
 					result.button = { type: "quick_reply", text: cta };
+				}
+				if (draftHint) {
+					result.draftHint = draftHint;
 				}
 
 				return result;

@@ -38,6 +38,7 @@ import type { Route } from "next";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useDeferredValue, useMemo, useState } from "react";
+import { usePublishMargaretContext } from "@/hooks/use-publish-margaret-context";
 
 const formatDateTime = (value: string) => new Date(value).toLocaleString();
 
@@ -159,6 +160,22 @@ export const TemplatesWorkspace = ({
 		filteredTemplates.find((template) => template.id === selectedId) ??
 		filteredTemplates[0] ??
 		null;
+
+	// BORD-326: Publish template-editor context (the listing page is the
+	// closest we have to an editor entry point — the selected template is
+	// Margaret's working draft).
+	usePublishMargaretContext({
+		kind: "template-editor",
+		templateId: selectedTemplate?.id,
+		draft: selectedTemplate
+			? {
+					name: selectedTemplate.name,
+					category: selectedTemplate.category,
+					language: selectedTemplate.locale,
+					body: selectedTemplate.preview,
+				}
+			: {},
+	});
 
 	const approvedCount = initialTemplates.filter(
 		({ status }) => status === "approved",

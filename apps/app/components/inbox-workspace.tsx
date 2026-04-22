@@ -55,6 +55,7 @@ import {
 	XIcon,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { usePublishMargaretContext } from "@/hooks/use-publish-margaret-context";
 import { useInboxShortcuts } from "@/lib/inbox-keyboard-shortcuts";
 import type { SavedViewFilters } from "@/lib/saved-views";
 import { useIsMobile } from "@/lib/use-media-query";
@@ -285,6 +286,41 @@ export const InboxWorkspace = ({
 					null)
 				: null,
 		[localConversations, selectedId],
+	);
+
+	// BORD-326: Publish inbox / conversation context to Margaret so the
+	// assistant can ground on the selected conversation (messages, contact,
+	// assignee) rather than guessing from the URL.
+	usePublishMargaretContext(
+		selectedConversation
+			? {
+					kind: "conversation",
+					conversationId: selectedConversation.id,
+					contact: {
+						id: selectedConversation.contact.id,
+						name: selectedConversation.contact.name || null,
+						phone: selectedConversation.contact.phoneNumber,
+						status: selectedConversation.contact.subscriberStatus,
+					},
+					assigneeName: selectedConversation.assignee?.name ?? null,
+					messagesPreview: selectedConversation.messages.slice(-6).map((m) => ({
+						role:
+							m.direction === "inbound"
+								? ("inbound" as const)
+								: ("outbound" as const),
+						text: m.body,
+						at: m.createdAt,
+					})),
+					messageCount: selectedConversation.messages.length,
+					subject: selectedConversation.subject || null,
+				}
+			: {
+					kind: "inbox",
+					selectedConversationId: selectedId || undefined,
+					filters: {
+						status: unreadOnly ? "unread" : undefined,
+					},
+				},
 	);
 
 	const refreshConversations = useCallback(
