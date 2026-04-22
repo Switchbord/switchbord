@@ -2,7 +2,7 @@
 
 import { cn } from "@repo/design-system/lib/utils";
 import { AlertTriangleIcon, CheckCircleIcon, ClockIcon } from "lucide-react";
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 // ─── BORD-139: SLA indicator — time remaining or BREACHED badge ───
 
@@ -34,6 +34,14 @@ export const SLAIndicator = ({
 	slaFirstResponseAt,
 	size = "sm",
 }: SLAIndicatorProps) => {
+	// BORD-351: SLA text is computed from Date.now(), which differs between
+	// server and client. Gate render until after mount to avoid React #418
+	// hydration mismatch when this renders inside the SSR inbox sidebar.
+	const [mounted, setMounted] = useState(false);
+	useEffect(() => {
+		setMounted(true);
+	}, []);
+
 	const { remaining, isBreached, isMet } = useMemo(() => {
 		if (slaFirstResponseAt) {
 			// First response already made
@@ -64,6 +72,9 @@ export const SLAIndicator = ({
 	if (!slaDeadline && !slaFirstResponseAt) {
 		return null;
 	}
+
+	// BORD-351: defer render until mounted to keep SSR + hydration in sync.
+	if (!mounted) return null;
 
 	// First response met — show green check
 	if (isMet && slaFirstResponseAt) {

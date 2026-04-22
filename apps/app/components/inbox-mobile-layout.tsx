@@ -2,6 +2,7 @@
 
 import { EmptyState } from "@repo/design-system/components/empty-state";
 import { Button } from "@repo/design-system/components/ui/button";
+import { RelativeTime } from "@repo/design-system/components/ui/relative-time";
 import { ScrollArea } from "@repo/design-system/components/ui/scroll-area";
 import {
 	Select,
@@ -13,7 +14,6 @@ import {
 import { Separator } from "@repo/design-system/components/ui/separator";
 import { Textarea } from "@repo/design-system/components/ui/textarea";
 import { ConversationStatusBadge } from "@repo/design-system/components/whatsapp/conversation-status-badge";
-import { formatRelativeTime } from "@repo/design-system/lib/format-time";
 import { cn } from "@repo/design-system/lib/utils";
 import type { Conversation, Template } from "@repo/domain";
 import {
@@ -242,9 +242,10 @@ const ConversationListPane = ({
 								</span>
 							</div>
 							<div className="flex shrink-0 flex-col items-end gap-1">
-								<time className="text-[10px] tabular-nums text-muted-foreground/60">
-									{formatRelativeTime(conversation.lastMessageAt)}
-								</time>
+								<RelativeTime
+									value={conversation.lastMessageAt}
+									className="text-[10px] text-muted-foreground/60"
+								/>
 								{hasUnread ? (
 									<span className="size-2 rounded-full bg-emerald-500 dark:bg-emerald-400" />
 								) : null}
