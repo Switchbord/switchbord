@@ -628,6 +628,9 @@ importers:
       '@repo/domain':
         specifier: workspace:*
         version: link:../domain
+      '@repo/storage':
+        specifier: workspace:*
+        version: link:../storage
       '@repo/whatsapp':
         specifier: workspace:*
         version: link:../whatsapp

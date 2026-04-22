@@ -89,6 +89,17 @@ export interface Message {
 		readonly interactiveReplyId?: string;
 		readonly mediaType?: string;
 	};
+	// BORD-342: inbound media (image/video/audio/document/sticker).
+	readonly media?: {
+		readonly type: "image" | "video" | "audio" | "document" | "sticker";
+		readonly url?: string;
+		readonly s3Key?: string;
+		readonly mimeType?: string;
+		readonly sha256?: string;
+		readonly caption?: string;
+		readonly filename?: string;
+		readonly sizeBytes?: number;
+	};
 }
 
 export interface Contact {

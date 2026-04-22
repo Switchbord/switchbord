@@ -66,6 +66,7 @@ import { ConversationNotes } from "./conversation-notes";
 import { InboxMobileLayout } from "./inbox-mobile-layout";
 import { InboxSidebar } from "./inbox-sidebar";
 import { LabelPicker } from "./label-picker";
+import { MessageMediaContent } from "./message-media-content";
 import { ReplyPicker } from "./reply-picker";
 import { SavedViewsMenu } from "./saved-views-menu";
 import { ShortcutHelp } from "./shortcut-help";
@@ -1316,7 +1317,14 @@ export const InboxWorkspace = ({
 																)}
 															</div>
 															<div className="whitespace-pre-wrap text-sm leading-6">
-																{message.body}
+																{message.media ? (
+																	<div className="mb-2">
+																		<MessageMediaContent
+																			media={message.media}
+																		/>
+																	</div>
+																) : null}
+																{message.media?.caption ?? message.body}
 															</div>
 															{isDraft ? (
 																<div className="flex items-center gap-2 border-t border-amber-200 pt-2">
