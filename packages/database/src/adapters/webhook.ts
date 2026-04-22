@@ -34,6 +34,8 @@ import {
 	mapWebhookRow,
 	nowIso,
 } from "./shared";
+// BORD-297: centralised template field handlers (message_template_*, template_category_*)
+import { processTemplateFieldChangesInSupabase } from "./webhook-templates";
 import { resolveWorkspaceContext } from "./workspaces";
 
 // ─── WEBHOOK domain ───
@@ -712,6 +714,17 @@ export const processStoredWebhookEventInSupabase = async (
 		});
 	}
 
+	// BORD-297: template lifecycle fields (message_template_status_update,
+	// message_template_quality_update, message_template_components_update,
+	// template_category_update, template_correct_category_detection).
+	// Handled in a shared module so /webhooks/meta and /webhooks/whatsapp
+	// produce identical DB side effects.
+	const templateResult = await processTemplateFieldChangesInSupabase(admin, {
+		workspaceId: context.workspaceId,
+		webhookEventId,
+		payload: parsedPayload.data,
+	});
+
 	await markWebhookEventProcessing(admin, webhookEventId, {
 		status: "processed",
 		lastError: null,
@@ -722,7 +735,7 @@ export const processStoredWebhookEventInSupabase = async (
 		action: "webhook.processed",
 		entityType: "webhook_event",
 		entityId: webhookEventId,
-		summary: `Processed webhook ${webhookEventId}: ${processedMessages} new messages, ${duplicateMessages} duplicates, ${processedStatuses} status updates, ${unmatchedStatuses} unmatched statuses, ${processedAccountAlerts} account alerts.`,
+		summary: `Processed webhook ${webhookEventId}: ${processedMessages} new messages, ${duplicateMessages} duplicates, ${processedStatuses} status updates, ${unmatchedStatuses} unmatched statuses, ${processedAccountAlerts} account alerts, ${templateResult.processed} template updates${templateResult.fields.length > 0 ? ` (${templateResult.fields.join(",")})` : ""}.`,
 	});
 
 	// BORD-203: Fire broadcast events so subscribed clients refresh in real-time.
@@ -750,6 +763,8 @@ export const processStoredWebhookEventInSupabase = async (
 		processedStatuses,
 		unmatchedStatuses,
 		processedAccountAlerts,
+		processedTemplates: templateResult.processed,
+		templateFields: templateResult.fields,
 	};
 };
 
