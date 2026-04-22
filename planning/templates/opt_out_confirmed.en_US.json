@@ -1,11 +1,11 @@
 {
-  "name": "opt_out_confirmed",
-  "language": "en_US",
-  "category": "UTILITY",
-  "components": [
-    {
-      "type": "BODY",
-      "text": "You've been unsubscribed from Switchbord updates. Reply START anytime if you change your mind."
-    }
-  ]
+	"name": "opt_out_confirmed",
+	"language": "en_US",
+	"category": "UTILITY",
+	"components": [
+		{
+			"type": "BODY",
+			"text": "You've been unsubscribed from Switchbord updates. Reply START anytime if you change your mind."
+		}
+	]
 }

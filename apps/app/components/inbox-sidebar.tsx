@@ -205,7 +205,7 @@ const InnerSidebar = ({
 					</div>
 
 					{/* Conversation list */}
-					<SidebarGroup className="flex-1 overflow-hidden !p-0">
+					<SidebarGroup className="flex-1 min-h-0 overflow-hidden !p-0">
 						<SidebarGroupContent className="h-full overflow-y-auto">
 							{filtered.length === 0 ? (
 								<EmptyState

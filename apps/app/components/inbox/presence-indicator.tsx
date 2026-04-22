@@ -1,0 +1,136 @@
+// BORD-347: derive online / last-seen from `contacts.last_seen_at`.
+//
+// No polling. No per-contact realtime. The last_seen_at is bumped on every
+// inbound message in the webhook pipeline (see upsertInboundContact). Online
+// is derived at query time as (now() - last_seen_at) < 2 minutes.
+
+"use client";
+
+import { cn } from "@repo/design-system/lib/utils";
+
+export const ONLINE_WINDOW_MS = 2 * 60 * 1000;
+
+export const isContactOnline = (
+	lastSeenAt: string | null | undefined,
+	now: Date = new Date(),
+): boolean => {
+	if (!lastSeenAt) return false;
+	const ts = Date.parse(lastSeenAt);
+	if (Number.isNaN(ts)) return false;
+	return now.getTime() - ts < ONLINE_WINDOW_MS;
+};
+
+/**
+ * Render a relative-time string for a `last_seen_at` timestamp, mirroring
+ * the WhatsApp Web style:
+ *   < 1min      → "just now"
+ *   < 60min     → "Nm ago"
+ *   same day    → "Nh ago"
+ *   yesterday   → "yesterday"
+ *   < 7 days    → "N days ago"
+ *   same year   → "Apr 15"
+ *   otherwise   → "Apr 15 2025"
+ */
+export const formatLastSeen = (
+	lastSeenAt: string | null | undefined,
+	now: Date = new Date(),
+): string | null => {
+	if (!lastSeenAt) return null;
+	const ts = Date.parse(lastSeenAt);
+	if (Number.isNaN(ts)) return null;
+
+	const diffMs = now.getTime() - ts;
+	const diffMin = Math.floor(diffMs / 60_000);
+
+	if (diffMin < 1) return "just now";
+	if (diffMin < 60) return `${diffMin}m ago`;
+
+	const then = new Date(ts);
+	const sameDay =
+		then.getFullYear() === now.getFullYear() &&
+		then.getMonth() === now.getMonth() &&
+		then.getDate() === now.getDate();
+	if (sameDay) {
+		const diffH = Math.floor(diffMin / 60);
+		return `${diffH}h ago`;
+	}
+
+	const yesterday = new Date(now);
+	yesterday.setDate(now.getDate() - 1);
+	const isYesterday =
+		then.getFullYear() === yesterday.getFullYear() &&
+		then.getMonth() === yesterday.getMonth() &&
+		then.getDate() === yesterday.getDate();
+	if (isYesterday) return "yesterday";
+
+	const diffDays = Math.floor(diffMs / 86_400_000);
+	if (diffDays < 7) return `${diffDays} days ago`;
+
+	const sameYear = then.getFullYear() === now.getFullYear();
+	const monthDay = then.toLocaleString("en-US", {
+		month: "short",
+		day: "numeric",
+	});
+	return sameYear ? monthDay : `${monthDay} ${then.getFullYear()}`;
+};
+
+interface PresenceIndicatorProps {
+	readonly lastSeenAt: string | null | undefined;
+	readonly className?: string;
+	readonly showDot?: boolean;
+	readonly variant?: "inline" | "text-only" | "dot-only";
+}
+
+export const PresenceIndicator = ({
+	lastSeenAt,
+	className,
+	showDot = true,
+	variant = "inline",
+}: PresenceIndicatorProps) => {
+	const online = isContactOnline(lastSeenAt);
+	const seen = formatLastSeen(lastSeenAt);
+
+	if (variant === "dot-only") {
+		if (!online) return null;
+		return (
+			<span
+				role="img"
+				aria-label="online"
+				title="online"
+				className={cn(
+					"inline-block size-2 rounded-full bg-emerald-500",
+					className,
+				)}
+			/>
+		);
+	}
+
+	if (online) {
+		return (
+			<span
+				className={cn(
+					"inline-flex items-center gap-1.5 text-xs text-emerald-600 dark:text-emerald-400",
+					className,
+				)}
+			>
+				{showDot && variant !== "text-only" ? (
+					<span className="size-1.5 rounded-full bg-emerald-500" />
+				) : null}
+				<span>online</span>
+			</span>
+		);
+	}
+
+	if (!seen) return null;
+
+	return (
+		<span
+			className={cn(
+				"inline-flex items-center gap-1.5 text-xs text-muted-foreground",
+				className,
+			)}
+		>
+			<span>Last seen {seen}</span>
+		</span>
+	);
+};

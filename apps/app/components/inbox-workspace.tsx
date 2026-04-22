@@ -62,10 +62,21 @@ import { useInboxStore } from "@/stores";
 import { ContactAvatarEditor } from "./contact-avatar-editor";
 import { ConversationAssign } from "./conversation-assign";
 import { ConversationNotes } from "./conversation-notes";
+import {
+	extractFilesFromClipboard,
+	gateAttachmentFiles,
+} from "./inbox/attachment-adapter";
+import { ConversationActionsMenu } from "./inbox/conversation-actions-menu";
+import { DropZoneOverlay } from "./inbox/drop-zone-overlay";
 import { ImageLightbox } from "./inbox/image-lightbox";
 import { collectLightboxMedia, groupMessages } from "./inbox/media-grouping";
 import { MessageBubble, sameRun } from "./inbox/message-bubble";
 import { MediaGrid } from "./inbox/message-media";
+import { PresenceIndicator } from "./inbox/presence-indicator";
+import { SendModeHint } from "./inbox/send-mode-hint";
+import { TypingIndicator } from "./inbox/typing-indicator";
+import { useOperatorTyping } from "./inbox/use-operator-typing";
+import { resolveComposerKeyAction, useSendMode } from "./inbox/use-send-mode";
 import { InboxMobileLayout } from "./inbox-mobile-layout";
 import { InboxSidebar } from "./inbox-sidebar";
 import { LabelPicker } from "./label-picker";
@@ -185,6 +196,23 @@ export const InboxWorkspace = ({
 	// ── Attachment state ───────────────────────────────────────────────────
 	const [attachedFile, setAttachedFile] = useState<File | null>(null);
 	const [isUploading, setIsUploading] = useState(false);
+	// BORD-345: drag-drop overlay visibility
+	const [isDragOver, setIsDragOver] = useState(false);
+	const [_attachmentWarning, setAttachmentWarning] = useState<string | null>(
+		null,
+	);
+
+	// BORD-348: composer send-mode (Enter vs Ctrl+Enter) — persisted in localStorage
+	const { mode: sendMode, toggle: toggleSendMode } = useSendMode();
+
+	// BORD-347: operator-typing broadcast — scoped to the currently-open
+	// conversation only. No DB writes; no per-contact subscriptions.
+	const { typers, notifyTyping } = useOperatorTyping({
+		conversationId: selectedId || null,
+		self: workspaceId
+			? { id: `op-${workspaceId.slice(0, 8)}`, name: "Operator" }
+			: null,
+	});
 
 	// ── Lightbox state (BORD-344) ─────────────────────────────────────────
 	const [lightboxMessageId, setLightboxMessageId] = useState<string | null>(
@@ -1271,7 +1299,57 @@ export const InboxWorkspace = ({
 					{selectedConversation ? (
 						<div className="flex flex-1 overflow-hidden min-w-0">
 							{/* Message thread */}
-							<div className="flex flex-1 flex-col border-r border-border bg-background min-w-0 min-h-0">
+							<div
+								className="relative flex flex-1 flex-col border-r border-border bg-background min-w-0 min-h-0"
+								role="region"
+								aria-label="Conversation"
+								onDragEnter={(e) => {
+									if (e.dataTransfer?.types?.includes("Files")) {
+										e.preventDefault();
+										setIsDragOver(true);
+									}
+								}}
+								onDragOver={(e) => {
+									if (e.dataTransfer?.types?.includes("Files")) {
+										e.preventDefault();
+									}
+								}}
+								onDragLeave={(e) => {
+									// Only clear when leaving the pane entirely (relatedTarget not inside)
+									if (
+										!e.relatedTarget ||
+										!(e.currentTarget as Node).contains(e.relatedTarget as Node)
+									) {
+										setIsDragOver(false);
+									}
+								}}
+								onDrop={(e) => {
+									if (
+										!e.dataTransfer?.files ||
+										e.dataTransfer.files.length === 0
+									) {
+										return;
+									}
+									e.preventDefault();
+									setIsDragOver(false);
+									const files = Array.from(e.dataTransfer.files);
+									const gated = gateAttachmentFiles(
+										files,
+										attachedFile ? 1 : 0,
+									);
+									if (gated.accepted.length > 0) {
+										setAttachedFile(gated.accepted[0]);
+									}
+									if (gated.rejected.length > 0) {
+										setAttachmentWarning(
+											gated.rejected[0].reason === "file_too_large"
+												? "A dropped file was too large."
+												: "Extra dropped files were skipped.",
+										);
+									}
+								}}
+							>
+								<DropZoneOverlay active={isDragOver} />
 								<div className="flex-none p-4">
 									<div className="flex flex-row items-start justify-between gap-4">
 										<div className="flex items-start gap-3">
@@ -1299,9 +1377,13 @@ export const InboxWorkspace = ({
 													{selectedConversation.subject} ·{" "}
 													{selectedConversation.contact.phoneNumber}
 												</p>
+												{/* BORD-347: presence indicator */}
+												<PresenceIndicator
+													lastSeenAt={selectedConversation.contact.lastSeenAt}
+												/>
 											</div>
 										</div>
-										<div className="flex flex-wrap gap-2">
+										<div className="flex flex-wrap items-center gap-2">
 											<ConversationAssign
 												conversationId={selectedConversation.id}
 												currentAssigneeId={
@@ -1322,10 +1404,27 @@ export const InboxWorkspace = ({
 													{action.label}
 												</Button>
 											))}
+											{/* BORD-346: pin / mute / close menu */}
+											<ConversationActionsMenu
+												conversationId={selectedConversation.id}
+												state={{
+													pinned: Boolean(selectedConversation.pinnedAt),
+													closed: Boolean(selectedConversation.closedAt),
+													mutedUntil: selectedConversation.mutedUntil ?? null,
+												}}
+												onChange={() => {
+													void refreshConversations([selectedConversation.id]);
+												}}
+											/>
 										</div>
 									</div>
 								</div>
 								<Separator />
+								{typers.length > 0 ? (
+									<div className="flex-none px-4 pt-2">
+										<TypingIndicator typers={typers} />
+									</div>
+								) : null}
 								<div className="flex-1 min-h-0 overflow-hidden">
 									<ScrollArea className="h-full">
 										<div className="space-y-1 p-4">
@@ -1553,14 +1652,59 @@ export const InboxWorkspace = ({
 													<PaperclipIcon className="size-4" />
 												</Button>
 											</div>
-											<Textarea
-												ref={composeRef}
-												disabled={isSending}
-												onChange={(event) => setDraft(event.target.value)}
+										<Textarea
+											ref={composeRef}
+											disabled={isSending}
+											onChange={(event) => {
+												setDraft(event.target.value);
+												// BORD-347: broadcast typing (debounced at 1.5s).
+												notifyTyping();
+											}}
 												onKeyDown={(e) => {
-													if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
+													const action = resolveComposerKeyAction(
+														{
+															key: e.key,
+															shiftKey: e.shiftKey,
+															ctrlKey: e.ctrlKey,
+															metaKey: e.metaKey,
+														},
+														sendMode,
+													);
+													if (action === "send") {
 														e.preventDefault();
-														void sendDraft("freeform");
+														// Prefer sending attachment if present; else freeform text.
+														if (attachedFile) {
+															void sendAttachment();
+														} else {
+															void sendDraft("freeform");
+														}
+													}
+													// action === "newline" falls through with preventDefault
+													// suppressed — browsers insert a newline naturally on
+													// Enter without our intervention.
+												}}
+												onPaste={(e) => {
+													// BORD-345: clipboard paste (incl. screenshot)
+													const items = e.clipboardData?.items;
+													if (!items) return;
+													const files = extractFilesFromClipboard(items);
+													if (files.length === 0) return;
+													const gated = gateAttachmentFiles(
+														files,
+														attachedFile ? 1 : 0,
+													);
+													if (gated.accepted.length === 0) return;
+													e.preventDefault();
+													// Single-file model: take the first accepted file.
+													// (Multi-file batch upload is deferred — current
+													// outbound pipeline uploads one file per send.)
+													setAttachedFile(gated.accepted[0]);
+													if (gated.rejected.length > 0) {
+														setAttachmentWarning(
+															gated.rejected[0].reason === "file_too_large"
+																? "One of the pasted files was too large."
+																: "Extra pasted files were skipped.",
+														);
 													}
 												}}
 												placeholder={
@@ -1572,9 +1716,10 @@ export const InboxWorkspace = ({
 												className="resize-none"
 											/>
 											<div className="flex justify-end">
-												<span className="text-xs text-muted-foreground/50 select-none">
-													Ctrl+Enter to send
-												</span>
+												<SendModeHint
+													mode={sendMode}
+													onToggle={toggleSendMode}
+												/>
 											</div>
 										</div>
 										<div className="space-y-3">
