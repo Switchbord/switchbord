@@ -35,6 +35,7 @@ import {
 	LifeBuoy,
 	MegaphoneIcon,
 	PlayCircleIcon,
+	RouteIcon,
 	SearchIcon,
 	Settings2Icon,
 	ShieldEllipsisIcon,
@@ -57,13 +58,42 @@ import { WorkspaceSwitcher } from "./workspace-switcher";
 // Navigation data
 // ---------------------------------------------------------------------------
 
-const mainNav = [
+type MainNavChild = { readonly href: string; readonly labelKey: string };
+type MainNavItem = {
+	readonly href: string;
+	readonly icon: typeof InboxIcon;
+	readonly labelKey: string;
+	readonly children?: ReadonlyArray<MainNavChild>;
+};
+
+const mainNav: ReadonlyArray<MainNavItem> = [
 	{ href: "/inbox", icon: InboxIcon, labelKey: "sidebar.inbox" },
 	{ href: "/contacts", icon: ContactRoundIcon, labelKey: "sidebar.contacts" },
 	{ href: "/agents", icon: BotIcon, labelKey: "sidebar.agents" },
-	{ href: "/campaigns", icon: MegaphoneIcon, labelKey: "sidebar.campaigns" },
+	{
+		href: "/journeys",
+		icon: RouteIcon,
+		labelKey: "sidebar.journeys",
+		children: [
+			{ href: "/journeys", labelKey: "sidebar.journeysAll" },
+			{ href: "/journeys/flows", labelKey: "sidebar.flows" },
+		],
+	},
+	{
+		href: "/campaigns",
+		icon: MegaphoneIcon,
+		labelKey: "sidebar.campaigns",
+		children: [
+			{ href: "/campaigns", labelKey: "sidebar.campaignsAll" },
+			{
+				href: "/campaigns/performance",
+				labelKey: "sidebar.campaignsPerformance",
+			},
+			{ href: "/campaigns/compare", labelKey: "sidebar.campaignsCompare" },
+		],
+	},
 	{ href: "/templates", icon: FileTextIcon, labelKey: "sidebar.templates" },
-] as const;
+];
 
 type NavGroup = {
 	readonly labelKey: string;
@@ -196,22 +226,62 @@ export const OperatorSidebar = ({
 									</SidebarMenuButton>
 								</SidebarMenuItem>
 							)}
-							{mainNav.map(({ href, icon: Icon, labelKey }) => {
+							{mainNav.map(({ href, icon: Icon, labelKey, children }) => {
 								const active = isActivePath(pathname, href);
+								if (!children) {
+									return (
+										<SidebarMenuItem key={href}>
+											<SidebarMenuButton
+												asChild
+												isActive={active}
+												tooltip={t(labelKey)}
+												className={cn(active && ACTIVE_RAIL)}
+											>
+												<Link href={href as Route}>
+													<Icon />
+													<span>{t(labelKey)}</span>
+												</Link>
+											</SidebarMenuButton>
+										</SidebarMenuItem>
+									);
+								}
 								return (
-									<SidebarMenuItem key={href}>
-										<SidebarMenuButton
-											asChild
-											isActive={active}
-											tooltip={t(labelKey)}
-											className={cn(active && ACTIVE_RAIL)}
-										>
-											<Link href={href as Route}>
-												<Icon />
-												<span>{t(labelKey)}</span>
-											</Link>
-										</SidebarMenuButton>
-									</SidebarMenuItem>
+									<Collapsible
+										key={href}
+										asChild
+										defaultOpen={active}
+										className="group/collapsible-nav"
+									>
+										<SidebarMenuItem>
+											<CollapsibleTrigger asChild>
+												<SidebarMenuButton
+													tooltip={t(labelKey)}
+													isActive={active}
+													className={cn(active && ACTIVE_RAIL)}
+												>
+													<Icon />
+													<span>{t(labelKey)}</span>
+													<ChevronRight className="ml-auto transition-transform duration-200 group-data-[state=open]/collapsible-nav:rotate-90" />
+												</SidebarMenuButton>
+											</CollapsibleTrigger>
+											<CollapsibleContent>
+												<SidebarMenuSub>
+													{children.map((child) => (
+														<SidebarMenuSubItem key={child.href}>
+															<SidebarMenuSubButton
+																asChild
+																isActive={pathname === child.href}
+															>
+																<Link href={child.href as Route}>
+																	<span>{t(child.labelKey)}</span>
+																</Link>
+															</SidebarMenuSubButton>
+														</SidebarMenuSubItem>
+													))}
+												</SidebarMenuSub>
+											</CollapsibleContent>
+										</SidebarMenuItem>
+									</Collapsible>
 								);
 							})}
 

@@ -1,7 +1,7 @@
 import { createAdminClient } from "@repo/database";
 import type { McpServerConfig } from "@repo/domain";
 import type { Metadata } from "next";
-import { AgentsWorkspace } from "@/components/agents-workspace";
+import { AgentsList } from "@/components/agents-list";
 import { AppShell } from "@/components/app-shell";
 import { requireSettingsAccess } from "@/lib/settings-auth";
 
@@ -46,7 +46,7 @@ const AgentsPage = async () => {
 			description="Create and manage AI agents with custom system prompts."
 			title="Agents"
 		>
-			<AgentsWorkspace initialAgents={agents} />
+			<AgentsList agents={agents} />
 		</AppShell>
 	);
 };

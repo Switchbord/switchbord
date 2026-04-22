@@ -36,7 +36,13 @@
 		"admin": "Admin",
 		"billingRole": "Billing",
 		"user": "User",
-		"member": "Member"
+		"member": "Member",
+		"journeys": "旅程",
+		"journeysAll": "所有旅程",
+		"flows": "WhatsApp 表单",
+		"campaignsAll": "所有活动",
+		"campaignsPerformance": "性能",
+		"campaignsCompare": "对比"
 	},
 	"page": {
 		"inbox": {

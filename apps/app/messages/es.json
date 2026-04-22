@@ -36,7 +36,13 @@
 		"admin": "Admin",
 		"billingRole": "Billing",
 		"user": "User",
-		"member": "Member"
+		"member": "Member",
+		"journeys": "Recorridos",
+		"journeysAll": "Todos los recorridos",
+		"flows": "WhatsApp Flows",
+		"campaignsAll": "Todas las campañas",
+		"campaignsPerformance": "Rendimiento",
+		"campaignsCompare": "Comparar"
 	},
 	"page": {
 		"inbox": {
