@@ -21,7 +21,11 @@ import {
 } from "@repo/design-system/components/ui/sheet";
 import { Skeleton } from "@repo/design-system/components/ui/skeleton";
 import { Textarea } from "@repo/design-system/components/ui/textarea";
-import { DefaultChatTransport, type UIMessage } from "ai";
+import {
+	DefaultChatTransport,
+	lastAssistantMessageIsCompleteWithApprovalResponses,
+	type UIMessage,
+} from "ai";
 import {
 	Bot,
 	ChevronDown,
@@ -209,6 +213,11 @@ export function MargaretPanel({
 		useChat({
 			id: `margaret-${chatKey}`,
 			messages: initialMessages,
+			// BORD-327: Automatically resume the agent loop after the user
+			// responds to tool-approval cards, so the approved tools execute
+			// without the user having to send another message.
+			sendAutomaticallyWhen:
+				lastAssistantMessageIsCompleteWithApprovalResponses,
 			transport: new DefaultChatTransport({
 				api: "/api/ai-assistant",
 				body: () => ({
