@@ -1,0 +1,234 @@
+// ---------------------------------------------------------------------------
+// POST /api/templates/seed-starter-pack (BORD-318 + BORD-319)
+// ---------------------------------------------------------------------------
+//
+// Admin-gated one-shot seeder that submits the GB Viaggi starter template
+// pack (8 UTILITY + 5 MARKETING, IT + EN where applicable) to Meta and
+// upserts matching rows in the local `templates` table with status "pending".
+//
+// Returns a per-template result array so the UI can show which submissions
+// succeeded, which failed with Meta errors, and which were skipped (e.g.
+// already existing locally).
+// ---------------------------------------------------------------------------
+
+import { createAdminClient, resolveWorkspaceSecret } from "@repo/database";
+import {
+	createMetaTemplate,
+	STARTER_TEMPLATES,
+	type StarterTemplate,
+} from "@repo/whatsapp";
+import { NextResponse } from "next/server";
+import { requireSettingsAccess } from "@/lib/settings-auth";
+
+type ResultStatus = "submitted" | "error" | "skipped";
+
+interface SeedResult {
+	readonly name: string;
+	readonly language: string;
+	readonly category: string;
+	readonly status: ResultStatus;
+	readonly metaTemplateId?: string;
+	readonly error?: string;
+}
+
+const authError = (err: unknown) => {
+	if (err instanceof Error && err.message === "unauthenticated") {
+		return NextResponse.json({ error: "unauthenticated" }, { status: 401 });
+	}
+	if (err instanceof Error && err.message === "forbidden") {
+		return NextResponse.json({ error: "forbidden" }, { status: 403 });
+	}
+	return null;
+};
+
+const categoryWaToDb = (
+	category: string,
+): "marketing" | "utility" | "authentication" => {
+	switch (category.toUpperCase()) {
+		case "MARKETING":
+			return "marketing";
+		case "AUTHENTICATION":
+			return "authentication";
+		default:
+			return "utility";
+	}
+};
+
+// Extract positional {{N}} variables from a template body for previewing.
+const extractVariables = (tpl: StarterTemplate): string[] => {
+	const body = (tpl.components as Array<{ type?: string; text?: string }>).find(
+		(c) => c?.type === "BODY",
+	);
+	const text = body?.text ?? "";
+	const matches = text.matchAll(/\{\{(\d+)\}\}/g);
+	const indexes = new Set<number>();
+	for (const m of matches) {
+		const n = Number(m[1]);
+		if (!Number.isNaN(n)) indexes.add(n);
+	}
+	return Array.from(indexes)
+		.sort((a, b) => a - b)
+		.map((n) => `var${n}`);
+};
+
+const buildPreview = (tpl: StarterTemplate): string => {
+	const body = (tpl.components as Array<{ type?: string; text?: string }>).find(
+		(c) => c?.type === "BODY",
+	);
+	const text = body?.text ?? "";
+	return text.replace(/\{\{(\d+)\}\}/g, (_, n) => `var${n}`);
+};
+
+export const POST = async () => {
+	try {
+		// Admin-only: require an authenticated operator with settings access,
+		// then narrow to owner/admin roles. This mirrors the site-wide admin
+		// gate used by other destructive/seed routes.
+		const session = await requireSettingsAccess();
+		if (session.role !== "owner" && session.role !== "admin") {
+			return NextResponse.json({ error: "forbidden" }, { status: 403 });
+		}
+
+		const admin = createAdminClient();
+
+		// Resolve the workspace's default channel (for channel_id FK) and its WABA.
+		// biome-ignore lint/suspicious/noExplicitAny: loose typing around generated schema
+		const channelRes: any = await (admin as any)
+			.from("channels")
+			.select("id, waba_id")
+			.eq("workspace_id", session.workspaceId)
+			.limit(1)
+			.maybeSingle();
+
+		const channelId: string | null = channelRes.data?.id ?? null;
+		const wabaId: string | null = channelRes.data?.waba_id ?? null;
+
+		if (!wabaId) {
+			return NextResponse.json(
+				{
+					error: "no_waba",
+					message:
+						"No WhatsApp Business Account configured for this workspace. Connect a channel in Settings first.",
+				},
+				{ status: 400 },
+			);
+		}
+
+		const accessToken = await resolveWorkspaceSecret(
+			"meta-access-token",
+			session.workspaceId,
+		);
+		if (!accessToken) {
+			return NextResponse.json(
+				{
+					error: "no_access_token",
+					message:
+						"No Meta access token configured. Add one in Settings > Secrets.",
+				},
+				{ status: 400 },
+			);
+		}
+
+		const results: SeedResult[] = [];
+
+		for (const tpl of STARTER_TEMPLATES) {
+			const variables = extractVariables(tpl);
+			const preview = buildPreview(tpl);
+			const categoryLower = categoryWaToDb(tpl.category);
+			const now = new Date().toISOString();
+
+			// 1. Submit to Meta. Swallow failures into the per-entry result so
+			//    one bad template doesn't abort the entire pack.
+			let metaTemplateId: string | undefined;
+			let submitError: string | undefined;
+			try {
+				const submitted = await createMetaTemplate(accessToken, wabaId, {
+					name: tpl.name,
+					language: tpl.language,
+					category: tpl.category,
+					components: tpl.components as unknown[],
+				});
+				metaTemplateId = submitted.id;
+			} catch (err) {
+				submitError =
+					err instanceof Error ? err.message : "Meta submission failed";
+			}
+
+			// 2. Upsert the local mirror row with status "pending" regardless of
+			//    Meta success — the operator can retry failed submissions later
+			//    and the local row captures the intended definition.
+			try {
+				// biome-ignore lint/suspicious/noExplicitAny: templates row loosely typed
+				const { error: upsertErr } = await (admin as any)
+					.from("templates")
+					.upsert(
+						{
+							workspace_id: session.workspaceId,
+							channel_id: channelId,
+							name: tpl.name,
+							locale: tpl.language,
+							category: categoryLower,
+							status: submitError ? "rejected" : "pending_approval",
+							variables,
+							preview,
+							components: tpl.components,
+							meta_template_id: metaTemplateId ?? null,
+							rejection_reason: submitError ?? null,
+							last_synced_at: now,
+							updated_at: now,
+						},
+						{ onConflict: "workspace_id,name,locale" },
+					);
+				if (upsertErr) {
+					results.push({
+						name: tpl.name,
+						language: tpl.language,
+						category: tpl.category,
+						status: "error",
+						error: `db_upsert_failed: ${upsertErr.message}`,
+					});
+					continue;
+				}
+			} catch (dbErr) {
+				results.push({
+					name: tpl.name,
+					language: tpl.language,
+					category: tpl.category,
+					status: "error",
+					error:
+						dbErr instanceof Error
+							? `db_upsert_failed: ${dbErr.message}`
+							: "db_upsert_failed",
+				});
+				continue;
+			}
+
+			results.push({
+				name: tpl.name,
+				language: tpl.language,
+				category: tpl.category,
+				status: submitError ? "error" : "submitted",
+				metaTemplateId,
+				error: submitError,
+			});
+		}
+
+		const submitted = results.filter((r) => r.status === "submitted").length;
+		const errored = results.filter((r) => r.status === "error").length;
+
+		return NextResponse.json({
+			total: STARTER_TEMPLATES.length,
+			submitted,
+			errored,
+			results,
+		});
+	} catch (error) {
+		const handled = authError(error);
+		if (handled) return handled;
+		const message = error instanceof Error ? error.message : "internal_error";
+		return NextResponse.json(
+			{ error: "internal_error", message },
+			{ status: 500 },
+		);
+	}
+};
