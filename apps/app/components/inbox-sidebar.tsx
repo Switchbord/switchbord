@@ -12,6 +12,7 @@ import { formatRelativeTime } from "@repo/design-system/lib/format-time";
 import { cn } from "@repo/design-system/lib/utils";
 import type { Conversation } from "@repo/domain";
 import {
+	BellOff,
 	CheckCheck,
 	Clock,
 	Inbox,
@@ -19,8 +20,13 @@ import {
 	MessageSquareIcon,
 	PanelLeftIcon,
 	User,
+	XCircle,
 } from "lucide-react";
 import { useState } from "react";
+import {
+	isMutedAt,
+	sortConversationsPinnedFirst,
+} from "./inbox/conversation-actions-menu";
 import { LabelBadge } from "./label-badge";
 import { MessageSearch } from "./message-search";
 import { SLAIndicator } from "./sla-indicator";
@@ -41,6 +47,10 @@ const sections: Section[] = [
 	{ id: "mine", title: "Assigned to me", url: "#mine", icon: User },
 	{ id: "awaiting", title: "Awaiting reply", url: "#awaiting", icon: Clock },
 	{ id: "resolved", title: "Resolved", url: "#resolved", icon: CheckCheck },
+	// BORD-349: Closed tab — surface conversations soft-closed via the
+	// pin/mute/close menu. Other tabs always exclude closed conversations
+	// (see filterConversations below).
+	{ id: "closed", title: "Closed", url: "#closed", icon: XCircle },
 ];
 
 // ── Helpers ────────────────────────────────────────────────────────────────
@@ -49,26 +59,34 @@ const filterConversations = (
 	conversations: Conversation[],
 	sectionId: string,
 ): Conversation[] => {
+	// Closed tab is the ONLY view that surfaces closed conversations.
+	// All other tabs exclude them regardless of status.
+	const isClosedTab = sectionId === "closed";
+	const visible = conversations.filter((c) =>
+		isClosedTab ? c.closedAt != null : c.closedAt == null,
+	);
+
 	const filtered = (() => {
 		switch (sectionId) {
 			case "open":
-				return conversations.filter((c) => c.status === "open");
+				return visible.filter((c) => c.status === "open");
 			case "mine":
-				return conversations.filter((c) => c.assignmentStatus === "assigned");
+				return visible.filter((c) => c.assignmentStatus === "assigned");
 			case "awaiting":
-				return conversations.filter((c) => c.serviceWindowState === "open");
+				return visible.filter((c) => c.serviceWindowState === "open");
 			case "resolved":
-				return conversations.filter((c) => c.status === "resolved");
+				return visible.filter((c) => c.status === "resolved");
+			case "closed":
+				return visible;
 			default:
-				return conversations;
+				return visible;
 		}
 	})();
 
-	// Sort most-recent first
-	return filtered.sort(
-		(a, b) =>
-			new Date(b.lastMessageAt).getTime() - new Date(a.lastMessageAt).getTime(),
-	);
+	// BORD-349: pinned conversations float to the top of every tab (except
+	// Closed, where pinning would be visually confusing but still honoured
+	// since the underlying sort is identity-preserving for unpinned items).
+	return sortConversationsPinnedFirst(filtered);
 };
 
 // ── Inner dual-panel sidebar (uses useSidebar from parent provider) ────────
@@ -222,6 +240,15 @@ const InnerSidebar = ({
 									conversation.messages[conversation.messages.length - 1];
 								const preview = lastMsg?.body ?? conversation.subject;
 								const hasUnread = conversation.unreadCount > 0;
+								// BORD-349: bell-off icon next to title when muted.
+								const muted = isMutedAt(conversation.mutedUntil);
+								const mutedTitle = conversation.mutedUntil
+									? conversation.mutedUntil === "infinity"
+										? "Muted indefinitely"
+										: `Muted until ${formatRelativeTime(
+												conversation.mutedUntil,
+											)}`
+									: undefined;
 
 								return (
 									<button
@@ -232,16 +259,28 @@ const InnerSidebar = ({
 										className="group flex h-16 w-full items-center gap-3 rounded-none px-3 text-left transition-colors hover:bg-sidebar-accent/60 data-[selected=true]:bg-sidebar-accent"
 									>
 										<div className="flex min-w-0 flex-1 flex-col gap-0.5">
-											<span
-												className={cn(
-													"truncate text-sm leading-tight",
-													hasUnread
-														? "font-medium text-sidebar-foreground"
-														: "text-sidebar-foreground/80",
-												)}
-											>
-												{conversation.contact.name}
-											</span>
+											<div className="flex min-w-0 items-center gap-1.5">
+												<span
+													className={cn(
+														"truncate text-sm leading-tight",
+														hasUnread
+															? "font-medium text-sidebar-foreground"
+															: "text-sidebar-foreground/80",
+													)}
+												>
+													{conversation.contact.name}
+												</span>
+												{muted ? (
+													<span
+														className="shrink-0 text-sidebar-foreground/55"
+														title={mutedTitle ?? "Muted"}
+														aria-label={mutedTitle ?? "Muted"}
+														role="img"
+													>
+														<BellOff className="size-3" />
+													</span>
+												) : null}
+											</div>
 											<span className="line-clamp-1 truncate text-xs text-sidebar-foreground/55">
 												{preview}
 											</span>

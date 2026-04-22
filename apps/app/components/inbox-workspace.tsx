@@ -66,6 +66,7 @@ import {
 	extractFilesFromClipboard,
 	gateAttachmentFiles,
 } from "./inbox/attachment-adapter";
+import { runBatchSend } from "./inbox/batch-send";
 import { ConversationActionsMenu } from "./inbox/conversation-actions-menu";
 import { DropZoneOverlay } from "./inbox/drop-zone-overlay";
 import { ImageLightbox } from "./inbox/image-lightbox";
@@ -145,11 +146,13 @@ export const InboxWorkspace = ({
 	templates,
 	runtimeStatus,
 	workspaceId,
+	currentOperator,
 }: {
 	initialConversations: Conversation[];
 	templates: Template[];
 	runtimeStatus: RuntimeStatus;
 	workspaceId?: string;
+	currentOperator?: { id: string; name: string };
 }) => {
 	const isMobile = useIsMobile();
 	const [selectedId, setSelectedId] = useState(
@@ -205,13 +208,20 @@ export const InboxWorkspace = ({
 	// BORD-348: composer send-mode (Enter vs Ctrl+Enter) — persisted in localStorage
 	const { mode: sendMode, toggle: toggleSendMode } = useSendMode();
 
-	// BORD-347: operator-typing broadcast — scoped to the currently-open
-	// conversation only. No DB writes; no per-contact subscriptions.
+	// BORD-347 / BORD-349: operator-typing broadcast — scoped to the
+	// currently-open conversation only. No DB writes; no per-contact
+	// subscriptions. The operator identity comes from Supabase auth
+	// (see apps/app/app/inbox/page.tsx) and falls back to a workspace
+	// placeholder only if the page somehow renders outside of an auth'd
+	// session (shouldn't happen in production but keeps the component
+	// self-contained for storybook / tests).
 	const { typers, notifyTyping } = useOperatorTyping({
 		conversationId: selectedId || null,
-		self: workspaceId
-			? { id: `op-${workspaceId.slice(0, 8)}`, name: "Operator" }
-			: null,
+		self: currentOperator
+			? currentOperator
+			: workspaceId
+				? { id: `op-${workspaceId.slice(0, 8)}`, name: "Operator" }
+				: null,
 	});
 
 	// ── Lightbox state (BORD-344) ─────────────────────────────────────────
@@ -895,6 +905,124 @@ export const InboxWorkspace = ({
 		refreshConversations,
 	]);
 
+	// BORD-349: batch send path. Used when the user pastes / drops more
+	// than one file at once. Semantics (see ./inbox/batch-send.ts):
+	//   - text + N files (N>1) → text goes as its own freeform message,
+	//     then each file as a bare media message.
+	//   - no text + N files → each file as a bare media message.
+	// A 150 ms gap between calls avoids Meta rate-limit bursts.
+	const sendBatchFiles = useCallback(
+		async (files: readonly File[]) => {
+			const cid = selectedConversationIdRef.current;
+			if (!cid || files.length === 0 || isSending || isUploading) return;
+
+			setSendError(null);
+			setIsSending(true);
+			setIsUploading(true);
+			setIsRefreshingConversation(true);
+
+			const trimmed = draft.trim();
+			const attachments = files.map((file, i) => ({
+				id: `batch-${Date.now()}-${i}`,
+				file,
+			}));
+
+			try {
+				const result = await runBatchSend({
+					trimmedText: trimmed,
+					attachments,
+					deps: {
+						uploadAttachment: async (file) => {
+							const fd = new FormData();
+							fd.append("file", file);
+							const uploadRes = await fetch(
+								`/api/inbox/conversations/${cid}/attachments`,
+								{ method: "POST", body: fd },
+							);
+							if (!uploadRes.ok) {
+								const err = (await uploadRes.json().catch(() => ({}))) as {
+									error?: string;
+								};
+								throw new Error(err.error ?? "Upload failed");
+							}
+							const data = (await uploadRes.json()) as {
+								publicUrl: string;
+								mediaType: "image" | "document" | "video" | "audio" | null;
+								filename: string;
+							};
+							return {
+								publicUrl: data.publicUrl,
+								mediaType: data.mediaType,
+								filename: data.filename,
+							};
+						},
+						sendMediaMessage: async (meta, caption) => {
+							const res = await fetch(
+								`/api/inbox/conversations/${cid}/messages`,
+								{
+									method: "POST",
+									headers: { "Content-Type": "application/json" },
+									body: JSON.stringify({
+										body: caption ?? "",
+										sendMode: "media",
+										mediaUrl: meta.publicUrl,
+										mediaType: meta.mediaType,
+										mediaFilename: meta.filename,
+									}),
+								},
+							);
+							if (!res.ok) {
+								const err = (await res.json().catch(() => ({}))) as {
+									error?: string;
+								};
+								throw new Error(err.error ?? `send_failed_${res.status}`);
+							}
+						},
+						sendFreeformMessage: async (text) => {
+							const res = await fetch(
+								`/api/inbox/conversations/${cid}/messages`,
+								{
+									method: "POST",
+									headers: { "Content-Type": "application/json" },
+									body: JSON.stringify({
+										body: text,
+										sendMode: "freeform",
+									}),
+								},
+							);
+							if (!res.ok) {
+								const err = (await res.json().catch(() => ({}))) as {
+									error?: string;
+								};
+								throw new Error(err.error ?? `send_failed_${res.status}`);
+							}
+						},
+					},
+				});
+				if (result.failedCount === 0 && trimmed.length > 0) {
+					clearDraft(cid);
+				}
+				if (result.failedCount > 0) {
+					setSendError(
+						`${result.failedCount} of ${attachments.length} attachment${
+							attachments.length === 1 ? "" : "s"
+						} failed to send — please retry.`,
+					);
+				}
+				await refreshConversations([cid]);
+			} catch (error) {
+				setSendError(
+					error instanceof Error ? error.message : "Failed to send attachments",
+				);
+			} finally {
+				setIsUploading(false);
+				setIsSending(false);
+				setIsRefreshingConversation(false);
+			}
+		},
+		[draft, isSending, isUploading, clearDraft, refreshConversations],
+	);
+
 	const approveDraft = useCallback(
 		async (messageId: string) => {
 			const cid = selectedConversationIdRef.current;
@@ -1274,6 +1402,7 @@ export const InboxWorkspace = ({
 				<InboxMobileLayout
 					conversations={localConversations}
 					templates={templates}
+					currentOperator={currentOperator ?? null}
 				/>
 			</div>
 		);
@@ -1337,9 +1466,22 @@ export const InboxWorkspace = ({
 										files,
 										attachedFile ? 1 : 0,
 									);
-									if (gated.accepted.length > 0) {
-										setAttachedFile(gated.accepted[0]);
+									if (gated.accepted.length === 0) {
+										if (gated.rejected.length > 0) {
+											setAttachmentWarning(
+												gated.rejected[0].reason === "file_too_large"
+													? "A dropped file was too large."
+													: "Extra dropped files were skipped.",
+											);
+										}
+										return;
 									}
+									// BORD-349: multi-file drop → batch-send path.
+									if (!attachedFile && gated.accepted.length > 1) {
+										void sendBatchFiles(gated.accepted);
+										return;
+									}
+									setAttachedFile(gated.accepted[0]);
 									if (gated.rejected.length > 0) {
 										setAttachmentWarning(
 											gated.rejected[0].reason === "file_too_large"
@@ -1652,14 +1794,14 @@ export const InboxWorkspace = ({
 													<PaperclipIcon className="size-4" />
 												</Button>
 											</div>
-										<Textarea
-											ref={composeRef}
-											disabled={isSending}
-											onChange={(event) => {
-												setDraft(event.target.value);
-												// BORD-347: broadcast typing (debounced at 1.5s).
-												notifyTyping();
-											}}
+											<Textarea
+												ref={composeRef}
+												disabled={isSending}
+												onChange={(event) => {
+													setDraft(event.target.value);
+													// BORD-347: broadcast typing (debounced at 1.5s).
+													notifyTyping();
+												}}
 												onKeyDown={(e) => {
 													const action = resolveComposerKeyAction(
 														{
@@ -1695,9 +1837,18 @@ export const InboxWorkspace = ({
 													);
 													if (gated.accepted.length === 0) return;
 													e.preventDefault();
-													// Single-file model: take the first accepted file.
-													// (Multi-file batch upload is deferred — current
-													// outbound pipeline uploads one file per send.)
+													// BORD-349: multi-file batch path. If the paste has
+													// more than one accepted file (and the user hasn't
+													// already queued a single file with caption), fire
+													// the batch-send orchestration — text becomes its
+													// own freeform message, each file a bare media
+													// call, 150 ms spacing to respect Meta rate limits.
+													if (!attachedFile && gated.accepted.length > 1) {
+														void sendBatchFiles(gated.accepted);
+														return;
+													}
+													// Single-file model (legacy path, keeps caption UX):
+													// take the first accepted file.
 													setAttachedFile(gated.accepted[0]);
 													if (gated.rejected.length > 0) {
 														setAttachmentWarning(
