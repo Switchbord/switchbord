@@ -6,6 +6,13 @@ export {
 	consentKeywordLists,
 	detectConsentKeyword,
 } from "./consent-keywords";
+// Media download helper (BORD-342)
+export type { DownloadedMetaMedia } from "./media";
+export {
+	downloadMetaMedia,
+	extensionForMimeType,
+	MetaMediaDownloadError,
+} from "./media";
 // WhatsApp text renderer — mini-markdown + variable substitution (BORD-2xx)
 export type {
 	OrderableButton,

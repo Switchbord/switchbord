@@ -1,11 +1,13 @@
 import type { OutboxJob, WebhookDelivery } from "@repo/domain";
 import {
 	detectConsentKeyword,
+	downloadMetaMedia,
 	extractMetaWebhookSignals,
 	type NormalizedWebhookAccountAlert,
 	webhookEnvelopeSchema,
 } from "@repo/whatsapp";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { keys } from "../../keys";
 import type { Database, Json, RecordWebhookEventInput, Row } from "../../types";
 // BORD-203: Broadcast publish helpers for realtime events
 import { broadcastEvent } from "../broadcast";
@@ -15,10 +17,12 @@ import {
 	MESSAGE_STATUS_UPDATED,
 } from "../broadcast-events";
 import { classifyAndTagMessage } from "../classifier";
+import { readWorkspaceSecret } from "../vault-store";
 import { recordConsentEventInSupabase } from "./consent";
 import { upsertInboundContact } from "./contacts";
 // BORD-311: journey engine — imported lazily via inline require to avoid circular deps at module load
 // The functions are invoked below after inbound message processing.
+import { uploadIncomingMedia } from "./media";
 import {
 	applyProviderStatusUpdate,
 	ensureChannelForSignal,
@@ -41,6 +45,116 @@ import {
 // BORD-297: centralised template field handlers (message_template_*, template_category_*)
 import { processTemplateFieldChangesInSupabase } from "./webhook-templates";
 import { resolveWorkspaceContext } from "./workspaces";
+
+// ---------------------------------------------------------------------------
+// BORD-342: inbound media pipeline
+// ---------------------------------------------------------------------------
+
+const MEDIA_TYPES = new Set(["image", "video", "audio", "document", "sticker"]);
+
+interface ResolvedInboundMedia {
+	readonly mediaType: string;
+	readonly mediaUrl: string | null;
+	readonly mediaS3Key: string | null;
+	readonly mediaMimeType: string | null;
+	readonly mediaSha256: string | null;
+	readonly mediaCaption: string | null;
+	readonly mediaFilename: string | null;
+	readonly mediaSizeBytes: number | null;
+}
+
+/**
+ * BORD-342: for an inbound webhook message that references a media asset,
+ * download the binary from Meta's CDN and re-host it in our bucket.
+ *
+ * Best-effort: on any failure, returns a partial record with the media type +
+ * caption/filename (so the UI still renders a sensible bubble) but null
+ * url/key so callers know the binary isn't available. Never throws —
+ * callers must NOT lose the message row because the media download failed.
+ */
+const resolveInboundMedia = async (
+	workspaceId: string,
+	providerMessageId: string,
+	messageType: string,
+	raw: Record<string, unknown>,
+): Promise<ResolvedInboundMedia | null> => {
+	if (!MEDIA_TYPES.has(messageType)) {
+		return null;
+	}
+
+	// Meta puts the media object under a key matching the message type,
+	// e.g. `raw.image = { id, mime_type, sha256, caption? }`.
+	const mediaObj = raw[messageType];
+	if (!mediaObj || typeof mediaObj !== "object" || Array.isArray(mediaObj)) {
+		return null;
+	}
+	const media = mediaObj as Record<string, unknown>;
+	const metaMediaId = typeof media.id === "string" ? media.id : null;
+	const declaredMimeType =
+		typeof media.mime_type === "string" ? media.mime_type : null;
+	const declaredSha256 = typeof media.sha256 === "string" ? media.sha256 : null;
+	const caption = typeof media.caption === "string" ? media.caption : null;
+	const filename = typeof media.filename === "string" ? media.filename : null;
+
+	// Partial fallback if download fails — we still want the type + caption.
+	const partial: ResolvedInboundMedia = {
+		mediaType: messageType,
+		mediaUrl: null,
+		mediaS3Key: null,
+		mediaMimeType: declaredMimeType,
+		mediaSha256: declaredSha256,
+		mediaCaption: caption,
+		mediaFilename: filename,
+		mediaSizeBytes: null,
+	};
+
+	if (!metaMediaId) {
+		return partial;
+	}
+
+	try {
+		const env = keys();
+		const accessToken = await readWorkspaceSecret({
+			workspaceId,
+			kind: "meta-access-token",
+			fallbackValue: env.WHATSAPP_META_ACCESS_TOKEN,
+		});
+		if (!accessToken) {
+			console.warn(
+				`[inbound-media] no meta access token for workspace ${workspaceId} — skipping download for ${providerMessageId}`,
+			);
+			return partial;
+		}
+
+		const downloaded = await downloadMetaMedia(metaMediaId, accessToken);
+		const upload = await uploadIncomingMedia({
+			workspaceId,
+			messageId: providerMessageId,
+			buffer: downloaded.buffer,
+			mimeType: downloaded.mimeType,
+			sha256: downloaded.sha256,
+		});
+
+		return {
+			mediaType: messageType,
+			mediaUrl: upload.publicUrl,
+			mediaS3Key: `${upload.bucket}/${upload.s3Key}`,
+			mediaMimeType: downloaded.mimeType,
+			mediaSha256: downloaded.sha256 ?? declaredSha256,
+			mediaCaption: caption,
+			mediaFilename: filename,
+			mediaSizeBytes:
+				downloaded.fileSize ?? downloaded.buffer.byteLength ?? null,
+		};
+	} catch (error) {
+		console.warn(
+			`[inbound-media] failed to persist media for ${providerMessageId} (type=${messageType}): ${
+				error instanceof Error ? error.message : String(error)
+			}`,
+		);
+		return partial;
+	}
+};
 
 // ─── WEBHOOK domain ───
 
@@ -449,6 +563,16 @@ export const processStoredWebhookEventInSupabase = async (
 			timestamp: message.timestamp,
 			raw: message.raw,
 			type: message.type,
+			// BORD-342: download Meta-hosted media and re-host in our bucket.
+			// Best-effort — `resolveInboundMedia` returns null for non-media
+			// types and never throws.
+			media:
+				(await resolveInboundMedia(
+					context.workspaceId,
+					message.providerMessageId,
+					message.type,
+					message.raw,
+				)) ?? undefined,
 		});
 		await insertMessageEvent(admin, {
 			workspaceId: context.workspaceId,

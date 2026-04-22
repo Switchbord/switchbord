@@ -31,6 +31,7 @@ import {
 	User,
 } from "lucide-react";
 import { useCallback, useMemo, useState } from "react";
+import { MessageMediaContent } from "./message-media-content";
 
 // ── Types ─────────────────────────────────────────────────────────────
 
@@ -302,7 +303,12 @@ const ConversationDetailPane = ({
 									)}
 								</div>
 								<div className="whitespace-pre-wrap text-sm leading-6">
-									{message.body}
+									{message.media ? (
+										<div className="mb-2">
+											<MessageMediaContent media={message.media} />
+										</div>
+									) : null}
+									{message.media?.caption ?? message.body}
 								</div>
 							</div>
 						</div>

@@ -665,6 +665,17 @@ export const upsertInboundMessage = async (
 		readonly timestamp: string;
 		readonly raw: Record<string, unknown>;
 		readonly type: string;
+		// BORD-342: inbound media columns (all optional — best-effort).
+		readonly media?: {
+			readonly mediaType?: string;
+			readonly mediaUrl?: string | null;
+			readonly mediaS3Key?: string | null;
+			readonly mediaMimeType?: string | null;
+			readonly mediaSha256?: string | null;
+			readonly mediaCaption?: string | null;
+			readonly mediaFilename?: string | null;
+			readonly mediaSizeBytes?: number | null;
+		};
 	},
 ) => {
 	const existingResult = await admin
@@ -683,6 +694,22 @@ export const upsertInboundMessage = async (
 	if (existingResult.data) {
 		return existingResult.data;
 	}
+
+	// BORD-342: media_* columns are not yet in the generated Database types;
+	// cast through `any` only for this insert until `types.generated.ts`
+	// regenerates after the migration.
+	const mediaColumns = input.media
+		? {
+				media_type: input.media.mediaType ?? null,
+				media_url: input.media.mediaUrl ?? null,
+				media_s3_key: input.media.mediaS3Key ?? null,
+				media_mime_type: input.media.mediaMimeType ?? null,
+				media_sha256: input.media.mediaSha256 ?? null,
+				media_caption: input.media.mediaCaption ?? null,
+				media_filename: input.media.mediaFilename ?? null,
+				media_size_bytes: input.media.mediaSizeBytes ?? null,
+			}
+		: {};
 
 	const insertResult = await admin
 		.from("messages")
@@ -703,7 +730,9 @@ export const upsertInboundMessage = async (
 				webhookTimestamp: input.timestamp,
 			},
 			created_at: input.timestamp,
-		})
+			...mediaColumns,
+			// biome-ignore lint/suspicious/noExplicitAny: media_* columns pending generated-types refresh (BORD-342)
+		} as any)
 		.select("*")
 		.single();
 

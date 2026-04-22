@@ -58,6 +58,32 @@ export const mapMessageRow = (row: Row<"messages">): Message => {
 			? row.send_mode
 			: undefined;
 
+	// BORD-342: media_* columns not yet in generated types; read through any.
+	// biome-ignore lint/suspicious/noExplicitAny: media_* columns pending generated-types refresh
+	const rawRow = row as any;
+	const mediaTypeRaw = rawRow.media_type as string | null | undefined;
+	const media: Message["media"] =
+		mediaTypeRaw &&
+		(mediaTypeRaw === "image" ||
+			mediaTypeRaw === "video" ||
+			mediaTypeRaw === "audio" ||
+			mediaTypeRaw === "document" ||
+			mediaTypeRaw === "sticker")
+			? {
+					type: mediaTypeRaw,
+					url: rawRow.media_url ?? undefined,
+					s3Key: rawRow.media_s3_key ?? undefined,
+					mimeType: rawRow.media_mime_type ?? undefined,
+					sha256: rawRow.media_sha256 ?? undefined,
+					caption: rawRow.media_caption ?? undefined,
+					filename: rawRow.media_filename ?? undefined,
+					sizeBytes:
+						typeof rawRow.media_size_bytes === "number"
+							? rawRow.media_size_bytes
+							: undefined,
+				}
+			: undefined;
+
 	return {
 		id: row.id,
 		direction: mapMessageDirection(row.direction),
@@ -77,6 +103,7 @@ export const mapMessageRow = (row: Row<"messages">): Message => {
 			mediaType:
 				typeof payload?.mediaType === "string" ? payload.mediaType : undefined,
 		},
+		media,
 	};
 };
 
