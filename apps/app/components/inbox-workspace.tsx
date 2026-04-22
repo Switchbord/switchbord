@@ -20,7 +20,6 @@ import {
 import { Separator } from "@repo/design-system/components/ui/separator";
 import { Textarea } from "@repo/design-system/components/ui/textarea";
 import { ConversationStatusBadge } from "@repo/design-system/components/whatsapp/conversation-status-badge";
-import { DeliveryStatusBadge } from "@repo/design-system/components/whatsapp/delivery-status-badge";
 import { ServiceWindowBadge } from "@repo/design-system/components/whatsapp/service-window-badge";
 import type {
 	Conversation,
@@ -63,10 +62,13 @@ import { useInboxStore } from "@/stores";
 import { ContactAvatarEditor } from "./contact-avatar-editor";
 import { ConversationAssign } from "./conversation-assign";
 import { ConversationNotes } from "./conversation-notes";
+import { ImageLightbox } from "./inbox/image-lightbox";
+import { collectLightboxMedia, groupMessages } from "./inbox/media-grouping";
+import { MessageBubble, sameRun } from "./inbox/message-bubble";
+import { MediaGrid } from "./inbox/message-media";
 import { InboxMobileLayout } from "./inbox-mobile-layout";
 import { InboxSidebar } from "./inbox-sidebar";
 import { LabelPicker } from "./label-picker";
-import { MessageMediaContent } from "./message-media-content";
 import { ReplyPicker } from "./reply-picker";
 import { SavedViewsMenu } from "./saved-views-menu";
 import { ShortcutHelp } from "./shortcut-help";
@@ -183,6 +185,11 @@ export const InboxWorkspace = ({
 	// ── Attachment state ───────────────────────────────────────────────────
 	const [attachedFile, setAttachedFile] = useState<File | null>(null);
 	const [isUploading, setIsUploading] = useState(false);
+
+	// ── Lightbox state (BORD-344) ─────────────────────────────────────────
+	const [lightboxMessageId, setLightboxMessageId] = useState<string | null>(
+		null,
+	);
 
 	// ── Keyboard shortcuts ────────────────────────────────────────────────
 
@@ -1016,16 +1023,58 @@ export const InboxWorkspace = ({
 	}, [fetchPendingDrafts, selectedConversation?.id, draftsEndpointMissing]);
 
 	// Auto-scroll to newest message when conversation opens or messages arrive.
+	// Smart behaviour (BORD-344):
+	//   - Always scroll when the conversation id changes (operator just
+	//     selected a different thread).
+	//   - On new message arrivals, only scroll if the user is already near
+	//     the bottom (within 120px) OR the latest message is outbound. This
+	//     preserves scroll position while the operator is reviewing history.
+	const prevMessageCountRef = useRef(0);
+	const prevConversationIdRef = useRef<string | null>(null);
 	useEffect(() => {
 		const el = messagesEndRef.current;
 		if (!el) return;
-		const scrollContainer =
-			el.closest("[data-radix-scroll-area-viewport]") ?? el.parentElement;
-		if (scrollContainer) {
-			scrollContainer.scrollTop = scrollContainer.scrollHeight;
+		const viewport = el.closest(
+			"[data-radix-scroll-area-viewport]",
+		) as HTMLElement | null;
+		const prevConvId = prevConversationIdRef.current;
+		const currConvId = selectedConversation?.id ?? null;
+		const messageCount = selectedConversation?.messages.length ?? 0;
+		const conversationChanged = prevConvId !== currConvId;
+		const messageAdded = messageCount > prevMessageCountRef.current;
+		const lastMessage =
+			messageCount > 0
+				? selectedConversation?.messages[messageCount - 1]
+				: undefined;
+
+		let shouldScroll = conversationChanged;
+		if (!shouldScroll && messageAdded) {
+			if (lastMessage?.direction === "outbound") {
+				shouldScroll = true;
+			} else if (viewport) {
+				const dist =
+					viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight;
+				shouldScroll = dist <= 120;
+			} else {
+				shouldScroll = true;
+			}
 		}
-		el.scrollIntoView({ behavior: "instant", block: "end" });
-	}, [selectedConversation?.id, selectedConversation?.messages.length]);
+
+		if (shouldScroll) {
+			if (viewport) {
+				viewport.scrollTop = viewport.scrollHeight;
+			} else {
+				el.scrollIntoView({ behavior: "instant", block: "end" });
+			}
+		}
+
+		prevMessageCountRef.current = messageCount;
+		prevConversationIdRef.current = currConvId;
+	}, [
+		selectedConversation?.id,
+		selectedConversation?.messages.length,
+		selectedConversation?.messages,
+	]);
 
 	const acceptPendingDraft = useCallback(
 		async (draft: PendingDraft) => {
@@ -1279,83 +1328,101 @@ export const InboxWorkspace = ({
 								<Separator />
 								<div className="flex-1 min-h-0 overflow-hidden">
 									<ScrollArea className="h-full">
-										<div className="space-y-4 p-4">
-											{selectedConversation.messages.map((message) => {
-												const isDraft = message.deliveryStatus === "draft";
-												return (
-													<div
-														className={`flex ${
-															message.direction === "outbound"
-																? "justify-end"
-																: "justify-start"
-														}`}
-														key={message.id}
-													>
-														<div
-															className={`max-w-[80%] space-y-2 rounded-2xl border px-4 py-3 shadow-sm ${
-																isDraft
-																	? "border-dashed border-amber-400/60 bg-amber-50/50"
-																	: message.direction === "outbound"
-																		? "bg-primary/5 border-primary/20"
-																		: "bg-card"
-															}`}
-														>
-															<div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-																<span>{message.authorLabel}</span>
-																<span>
-																	{new Date(message.createdAt).toLocaleString()}
-																</span>
-																{isDraft ? (
-																	<span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 font-medium text-amber-700">
-																		<PencilIcon className="size-3" />
-																		Draft
-																	</span>
-																) : (
-																	<DeliveryStatusBadge
-																		status={message.deliveryStatus}
-																	/>
-																)}
-															</div>
-															<div className="whitespace-pre-wrap text-sm leading-6">
-																{message.media ? (
-																	<div className="mb-2">
-																		<MessageMediaContent
-																			media={message.media}
-																		/>
-																	</div>
-																) : null}
-																{message.media?.caption ?? message.body}
-															</div>
-															{isDraft ? (
-																<div className="flex items-center gap-2 border-t border-amber-200 pt-2">
-																	<Button
-																		size="sm"
-																		variant="default"
-																		className="gap-1"
-																		onClick={() =>
-																			void approveDraft(message.id)
-																		}
-																	>
-																		<CheckIcon className="size-3" />
-																		Approve
-																	</Button>
-																	<Button
-																		size="sm"
-																		variant="outline"
-																		className="gap-1"
-																		onClick={() =>
-																			void dismissDraft(message.id)
-																		}
-																	>
-																		<XIcon className="size-3" />
-																		Dismiss
-																	</Button>
-																</div>
-															) : null}
-														</div>
-													</div>
+										<div className="space-y-1 p-4">
+											{(() => {
+												const groups = groupMessages(
+													selectedConversation.messages,
 												);
-											})}
+												// Flat message list (for run boundaries + lightbox indexing).
+												const flat = selectedConversation.messages;
+												const lightboxItems = collectLightboxMedia(flat);
+												const lightboxIndex = lightboxMessageId
+													? lightboxItems.findIndex(
+															(m) => m.id === lightboxMessageId,
+														)
+													: -1;
+												return (
+													<>
+														{groups.map((group) => {
+															if (group.kind === "image-group") {
+																// Render the run as a single outbound/inbound
+																// bubble wrapping a media grid. Use the last
+																// message in the run for status + timestamp.
+																const last =
+																	group.messages[group.messages.length - 1];
+																return (
+																	<MessageBubble
+																		key={`group-${group.messages[0].id}`}
+																		message={last}
+																		isRunStart
+																		isRunEnd
+																		onApproveDraft={(id) =>
+																			void approveDraft(id)
+																		}
+																		onDismissDraft={(id) =>
+																			void dismissDraft(id)
+																		}
+																		mediaOverride={
+																			<MediaGrid
+																				messages={group.messages}
+																				onOpenAt={(i) =>
+																					setLightboxMessageId(
+																						group.messages[i].id,
+																					)
+																				}
+																			/>
+																		}
+																	/>
+																);
+															}
+															const message = group.message;
+															const idx = flat.findIndex(
+																(m) => m.id === message.id,
+															);
+															const prev = idx > 0 ? flat[idx - 1] : null;
+															const next =
+																idx >= 0 && idx < flat.length - 1
+																	? flat[idx + 1]
+																	: null;
+															const isRunStart =
+																!prev || !sameRun(prev, message);
+															const isRunEnd = !next || !sameRun(message, next);
+															return (
+																<MessageBubble
+																	key={message.id}
+																	message={message}
+																	isRunStart={isRunStart}
+																	isRunEnd={isRunEnd}
+																	onOpenLightbox={
+																		message.media?.url &&
+																		(message.media.type === "image" ||
+																			message.media.type === "sticker" ||
+																			message.media.type === "video" ||
+																			message.media.type === "audio")
+																			? () => setLightboxMessageId(message.id)
+																			: undefined
+																	}
+																	onApproveDraft={(id) => void approveDraft(id)}
+																	onDismissDraft={(id) => void dismissDraft(id)}
+																/>
+															);
+														})}
+														<ImageLightbox
+															open={lightboxIndex >= 0}
+															items={lightboxItems}
+															index={lightboxIndex < 0 ? 0 : lightboxIndex}
+															onOpenChange={(open) => {
+																if (!open) setLightboxMessageId(null);
+															}}
+															onIndexChange={(i) =>
+																setLightboxMessageId(
+																	lightboxItems[i]?.id ?? null,
+																)
+															}
+														/>
+													</>
+												);
+											})()}
 											<div ref={messagesEndRef} aria-hidden />
 										</div>
 									</ScrollArea>

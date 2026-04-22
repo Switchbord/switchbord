@@ -1,0 +1,298 @@
+"use client";
+
+// ---------------------------------------------------------------------------
+// MessageBubble (BORD-344)
+// ---------------------------------------------------------------------------
+// The WhatsApp-style message bubble used in both the desktop inbox and the
+// mobile stack. It handles:
+//
+//   - Inbound / outbound styling (subtle primary tint vs muted surface)
+//   - A "tail" corner (asymmetric rounded corners on the sender side)
+//   - Status ticks for outbound (sent / delivered / read)
+//   - Run-aware spacing: consecutive messages from the same sender collapse
+//     spacing; the timestamp appears only below the last in the run
+//   - Media rendering (via MessageMedia) with optional lightbox open
+//   - Draft approve / reject buttons (AI draft flow)
+//   - A "Draft" badge for draft messages
+//
+// Runs and timestamps are determined by the parent (which has access to the
+// full conversation); this component just renders what it is given.
+// ---------------------------------------------------------------------------
+
+import { Button } from "@repo/design-system/components/ui/button";
+import type { Message } from "@repo/domain";
+import {
+	CheckCheckIcon,
+	CheckIcon,
+	ClockIcon,
+	PencilIcon,
+	TriangleAlertIcon,
+	XIcon,
+} from "lucide-react";
+import type { ReactNode } from "react";
+import { MessageMedia } from "./message-media";
+
+// --- Status ticks --------------------------------------------------------
+
+const StatusTicks = ({
+	status,
+}: {
+	readonly status: Message["deliveryStatus"];
+}) => {
+	if (status === "failed") {
+		return (
+			<span
+				className="inline-flex items-center text-destructive"
+				title="Failed to send"
+			>
+				<TriangleAlertIcon className="size-3" aria-label="failed" />
+			</span>
+		);
+	}
+	if (status === "queued" || status === "accepted" || status === "draft") {
+		return (
+			<span
+				className="inline-flex items-center text-muted-foreground"
+				title={status}
+			>
+				<ClockIcon className="size-3" aria-label={status} />
+			</span>
+		);
+	}
+	if (status === "sent") {
+		return (
+			<span
+				className="inline-flex items-center text-muted-foreground"
+				title="sent"
+			>
+				<CheckIcon className="size-3.5" aria-label="sent" />
+			</span>
+		);
+	}
+	if (status === "delivered") {
+		return (
+			<span
+				className="inline-flex items-center text-muted-foreground"
+				title="delivered"
+			>
+				<CheckCheckIcon className="size-3.5" aria-label="delivered" />
+			</span>
+		);
+	}
+	// read → emphasised (subtle primary tint, no direct WhatsApp blue)
+	return (
+		<span className="inline-flex items-center text-primary" title="read">
+			<CheckCheckIcon className="size-3.5" aria-label="read" />
+		</span>
+	);
+};
+
+const formatTime = (iso: string): string => {
+	const d = new Date(iso);
+	if (Number.isNaN(d.getTime())) return "";
+	return d.toLocaleTimeString([], {
+		hour: "2-digit",
+		minute: "2-digit",
+	});
+};
+
+// --- Bubble -------------------------------------------------------------
+
+export interface MessageBubbleProps {
+	readonly message: Message;
+	/** True if the previous message in the list was from the same sender within a short window. */
+	readonly isRunStart: boolean;
+	/** True if the next message in the list is from the same sender within a short window. */
+	readonly isRunEnd: boolean;
+	readonly onOpenLightbox?: () => void;
+	readonly onApproveDraft?: (messageId: string) => void;
+	readonly onDismissDraft?: (messageId: string) => void;
+	/** Custom children override — used by the multi-image grid path. */
+	readonly mediaOverride?: ReactNode;
+}
+
+export const MessageBubble = ({
+	message,
+	isRunStart,
+	isRunEnd,
+	onOpenLightbox,
+	onApproveDraft,
+	onDismissDraft,
+	mediaOverride,
+}: MessageBubbleProps) => {
+	const isOutbound = message.direction === "outbound";
+	const isDraft = message.deliveryStatus === "draft";
+	const isSticker = message.media?.type === "sticker";
+
+	// Stickers render loose (no bubble background).
+	if (isSticker && !isDraft) {
+		return (
+			<div
+				className={`flex ${isOutbound ? "justify-end" : "justify-start"} ${
+					isRunEnd ? "mb-3" : "mb-1"
+				}`}
+			>
+				<div className="flex flex-col items-end gap-1">
+					{message.media ? (
+						<MessageMedia
+							media={message.media}
+							onOpenLightbox={onOpenLightbox}
+						/>
+					) : null}
+					{isRunEnd ? (
+						<div className="flex items-center gap-1.5 text-[10px] text-muted-foreground">
+							<span>{formatTime(message.createdAt)}</span>
+							{isOutbound ? (
+								<StatusTicks status={message.deliveryStatus} />
+							) : null}
+						</div>
+					) : null}
+				</div>
+			</div>
+		);
+	}
+
+	// Tail is a slightly-less-rounded corner on the sender's side for the
+	// first bubble in the run. Middle/end bubbles in the run have matching
+	// smaller corners on the sender side to visually "stack".
+	const tailClass = isOutbound
+		? isRunStart
+			? "rounded-2xl rounded-tr-md"
+			: "rounded-2xl rounded-r-md"
+		: isRunStart
+			? "rounded-2xl rounded-tl-md"
+			: "rounded-2xl rounded-l-md";
+
+	const backgroundClass = isDraft
+		? "border-dashed border-amber-400/60 bg-amber-50/50 dark:bg-amber-950/20"
+		: isOutbound
+			? "border-primary/20 bg-primary/10 dark:bg-primary/15"
+			: "border-border bg-card";
+
+	const textAfterMedia = message.media
+		? message.body && message.body !== message.media.caption
+			? message.body
+			: (message.media.caption ?? null)
+		: message.body;
+
+	return (
+		<div
+			className={`flex ${isOutbound ? "justify-end" : "justify-start"} ${
+				isRunEnd ? "mb-3" : "mb-0.5"
+			}`}
+		>
+			<div className="flex max-w-[80%] flex-col">
+				<div
+					className={`group relative border px-3 py-2 shadow-sm ${tailClass} ${backgroundClass}`}
+				>
+					{/* Author label — shown for the first in a run (muted, small). */}
+					{isRunStart && !isOutbound ? (
+						<div className="mb-0.5 text-[11px] font-medium text-muted-foreground">
+							{message.authorLabel}
+						</div>
+					) : null}
+
+					{/* Draft ribbon */}
+					{isDraft ? (
+						<div className="mb-1 inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-medium text-amber-800 dark:bg-amber-900/50 dark:text-amber-200">
+							<PencilIcon className="size-2.5" />
+							Draft
+						</div>
+					) : null}
+
+					{/* Media */}
+					{mediaOverride ? (
+						<div className={textAfterMedia ? "mb-1.5" : ""}>
+							{mediaOverride}
+						</div>
+					) : message.media ? (
+						<div className={textAfterMedia ? "mb-1.5" : ""}>
+							<MessageMedia
+								media={message.media}
+								onOpenLightbox={onOpenLightbox}
+							/>
+						</div>
+					) : null}
+
+					{/* Body text */}
+					{textAfterMedia ? (
+						<div className="whitespace-pre-wrap break-words text-sm leading-6">
+							{textAfterMedia}
+						</div>
+					) : null}
+
+					{/* Inline timestamp + ticks row (only for last-in-run non-drafts). */}
+					{isRunEnd && !isDraft ? (
+						<div
+							className={`mt-1 flex items-center gap-1 text-[10px] ${
+								isOutbound ? "justify-end" : "justify-start"
+							} text-muted-foreground`}
+						>
+							<span>{formatTime(message.createdAt)}</span>
+							{isOutbound ? (
+								<StatusTicks status={message.deliveryStatus} />
+							) : null}
+						</div>
+					) : null}
+
+					{/* Hover-only timestamp for middle-of-run bubbles. */}
+					{!isRunEnd && !isDraft ? (
+						<div
+							className={`pointer-events-none absolute bottom-1 ${
+								isOutbound ? "right-2" : "left-2"
+							} text-[10px] text-muted-foreground opacity-0 transition-opacity group-hover:opacity-80`}
+						>
+							{formatTime(message.createdAt)}
+						</div>
+					) : null}
+
+					{/* Draft approve / dismiss actions. */}
+					{isDraft && (onApproveDraft || onDismissDraft) ? (
+						<div className="mt-2 flex items-center gap-2 border-t border-amber-200 pt-2 dark:border-amber-900/40">
+							{onApproveDraft ? (
+								<Button
+									size="sm"
+									variant="default"
+									className="gap-1"
+									onClick={() => onApproveDraft(message.id)}
+								>
+									<CheckIcon className="size-3" />
+									Approve
+								</Button>
+							) : null}
+							{onDismissDraft ? (
+								<Button
+									size="sm"
+									variant="outline"
+									className="gap-1"
+									onClick={() => onDismissDraft(message.id)}
+								>
+									<XIcon className="size-3" />
+									Dismiss
+								</Button>
+							) : null}
+						</div>
+					) : null}
+				</div>
+			</div>
+		</div>
+	);
+};
+
+// --- Run helpers --------------------------------------------------------
+
+const SAME_RUN_WINDOW_MS = 5 * 60_000; // 5 minutes
+
+/**
+ * Two messages are part of the same visual "run" when they share a sender
+ * and the gap between them is under SAME_RUN_WINDOW_MS. Used to collapse
+ * spacing and timestamps for consecutive messages.
+ */
+export const sameRun = (a: Message, b: Message): boolean => {
+	if (a.direction !== b.direction) return false;
+	if (a.authorLabel !== b.authorLabel) return false;
+	const ta = new Date(a.createdAt).getTime();
+	const tb = new Date(b.createdAt).getTime();
+	if (Number.isNaN(ta) || Number.isNaN(tb)) return false;
+	return Math.abs(tb - ta) <= SAME_RUN_WINDOW_MS;
+};
