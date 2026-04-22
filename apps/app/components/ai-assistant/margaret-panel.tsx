@@ -1,7 +1,8 @@
 "use client";
 
 import { useChat } from "@ai-sdk/react";
-import { supportsReasoning, type ThinkingLevel } from "@repo/ai";
+import { supportsReasoning } from "@repo/ai/src/providers";
+import type { ThinkingLevel } from "@repo/ai/src/reasoning";
 import { Button } from "@repo/design-system/components/ui/button";
 import {
 	DropdownMenu,

@@ -1,6 +1,10 @@
 "use client";
 
-import { MODEL_LABEL, THINKING_LEVELS, type ThinkingLevel } from "@repo/ai";
+import {
+	MODEL_LABEL,
+	THINKING_LEVELS,
+	type ThinkingLevel,
+} from "@repo/ai/src/reasoning";
 /**
  * ThinkingLevelDropdown — compact segmented dropdown controlling the
  * reasoning effort sent to OpenRouter. Disabled (with tooltip) when the
