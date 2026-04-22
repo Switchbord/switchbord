@@ -31,6 +31,18 @@ export {
 	searchConversations,
 	searchMessages,
 } from "./adapters/message-search";
+export type {
+	LlmSpendByModelRow,
+	LlmSpendBySourceRow,
+	MessagingFunnel,
+	MessagingTrendPoint,
+} from "./adapters/observability";
+export {
+	getLlmSpendByModel,
+	getLlmSpendBySource,
+	getMessagingFunnel,
+	getMessagingTrend,
+} from "./adapters/observability";
 export {
 	executeRetentionSweep,
 	type RetentionSweepResult,

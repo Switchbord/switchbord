@@ -48,3 +48,12 @@ export type {
   LlmUsageResult,
   LlmUsageSource,
 } from "./src/telemetry";
+export {
+	computeCostUsd,
+	lookupModelPricing,
+	recordLlmUsageWithCost,
+} from "./src/observability";
+export type {
+	ModelPricingRow,
+	RecordLlmUsageInput,
+} from "./src/observability";
