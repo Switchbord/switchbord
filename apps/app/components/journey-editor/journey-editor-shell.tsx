@@ -20,6 +20,7 @@ import type { Route } from "next";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
+import { usePublishMargaretContext } from "@/hooks/use-publish-margaret-context";
 import { JourneyCanvas } from "./canvas";
 import { JourneyInspector } from "./inspector";
 import { NodePalette } from "./node-palette";
@@ -99,6 +100,28 @@ export const JourneyEditorShell = ({ journey }: JourneyEditorShellProps) => {
 		if (match && match !== selected) setSelected(match);
 		if (!match) setSelected(null);
 	}, [nodes, selected]);
+
+	// BORD-326: Publish journey-editor context so Margaret can reason about
+	// the open graph (node count, triggers, actions, selected node).
+	const graphSummary = useMemo(() => {
+		const triggers: string[] = [];
+		const actions: string[] = [];
+		for (const node of nodes) {
+			const data = node.data as { type?: string; label?: string } | undefined;
+			const kind = data?.type ?? node.type ?? "";
+			if (kind === "trigger") triggers.push(data?.label ?? "trigger");
+			else if (kind !== "end") actions.push(data?.label ?? kind);
+		}
+		return { triggers, actions };
+	}, [nodes]);
+	usePublishMargaretContext({
+		kind: "journey-editor",
+		journeyId: journey.id,
+		status: journey.status,
+		selectedNodeId: selected?.id,
+		nodesCount: nodes.length,
+		graphSummary,
+	});
 
 	const persist = useCallback(async () => {
 		const snapshot = latestRef.current;

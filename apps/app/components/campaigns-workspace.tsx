@@ -35,6 +35,7 @@ import {
 	SirenIcon,
 } from "lucide-react";
 import { useDeferredValue, useMemo, useState } from "react";
+import { usePublishMargaretContext } from "@/hooks/use-publish-margaret-context";
 import { BroadcastComposer } from "./broadcast-composer";
 import {
 	CampaignComparison,
@@ -133,6 +134,19 @@ export const CampaignsWorkspace = ({
 		filteredCampaigns.find((campaign) => campaign.id === selectedId) ??
 		filteredCampaigns[0] ??
 		null;
+
+	// BORD-326: Publish campaign-composer context. When a campaign row is
+	// selected, treat its data as the "draft" Margaret reasons about.
+	usePublishMargaretContext({
+		kind: "campaign-composer",
+		campaignId: selectedCampaign?.id,
+		draft: selectedCampaign
+			? {
+					name: selectedCampaign.name,
+					templateName: selectedCampaign.messageTemplate,
+				}
+			: {},
+	});
 
 	const runningCount = campaigns.filter(
 		({ status }) => status === "running",

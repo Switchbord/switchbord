@@ -3,6 +3,7 @@ import { getRuntimeStatus, getSettingsOverview } from "@repo/database";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { AppShell } from "@/components/app-shell";
+import { SettingsContextPublisher } from "@/components/margaret-context-publishers";
 import { SettingsOverviewProvider } from "@/components/settings-context";
 import { SettingsLayout } from "@/components/settings-layout";
 import { resolveOperatorWorkspaceAccessForRequest } from "@/lib/operator-access";
@@ -57,6 +58,7 @@ export default async function SettingsLayoutRoute({
 				overview={settingsOverview}
 				runtimeProviderApiVersion={runtimeStatus.providerApiVersion}
 			>
+				<SettingsContextPublisher />
 				<SettingsLayout>{children}</SettingsLayout>
 			</SettingsOverviewProvider>
 		</AppShell>

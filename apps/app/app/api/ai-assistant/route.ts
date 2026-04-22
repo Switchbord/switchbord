@@ -108,8 +108,14 @@ export async function POST(request: Request) {
 			reasoningMode,
 		);
 
-		// BORD-236: Build workspace-scoped tools with RBAC enforcement.
-		const assistantTools = await buildAssistantTools(workspaceId, actorUserId);
+		// BORD-236/BORD-326: Build workspace-scoped tools with RBAC enforcement,
+		// closing over the current pageContext so tools can ground on what the
+		// operator is viewing (e.g. draftMessage targeting the open conversation).
+		const assistantTools = await buildAssistantTools(
+			workspaceId,
+			actorUserId,
+			context,
+		);
 
 		// providerOptions carries opaque provider-specific settings. The SDK
 		// types require JSON-value entries; we cast because the openrouter

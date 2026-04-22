@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { usePageContext } from "@/hooks/use-page-context";
+import { useMargaretContext } from "@/hooks/use-margaret-context";
 import type { Locale } from "@/i18n/routing";
 import type { WorkspaceInfo } from "@/lib/workspace-context";
 import { MargaretPanel } from "./ai-assistant/margaret-panel";
@@ -25,7 +25,10 @@ export function MargaretProvider({
 	children,
 }: AppShellClientProps) {
 	const [isMargaretOpen, setIsMargaretOpen] = useState(false);
-	const pageContext = usePageContext();
+	// BORD-326: source of truth is the Margaret context store, which each
+	// page publishes to via `usePublishMargaretContext`. No more URL-only
+	// guessing.
+	const pageContext = useMargaretContext();
 
 	return (
 		<>
