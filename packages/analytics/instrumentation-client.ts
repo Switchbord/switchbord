@@ -10,6 +10,7 @@ export const initializeAnalytics = () => {
 
 	posthog.init(NEXT_PUBLIC_POSTHOG_KEY, {
 		api_host: NEXT_PUBLIC_POSTHOG_HOST,
-		defaults: "2025-05-24",
+		// Recommended defaults for new projects (auto-configures best-practice settings)
+		defaults: "2026-01-30",
 	});
 };
