@@ -20,7 +20,7 @@
 		"@repo/domain": "workspace:*",
 		"@repo/storage": "workspace:*",
 		"@repo/whatsapp": "workspace:*",
-		"@supabase/supabase-js": "^2.103.0",
+		"@supabase/supabase-js": "^2.104.0",
 		"@t3-oss/env-nextjs": "^0.13.11",
 		"pg": "^8.16.3",
 		"zod": "^4.3.6"
