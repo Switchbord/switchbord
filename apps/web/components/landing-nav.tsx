@@ -1,5 +1,6 @@
 "use client";
 
+import { Button } from "@repo/design-system/components/ui/button";
 import {
 	NavigationMenu,
 	NavigationMenuContent,
@@ -427,12 +428,9 @@ export function LandingNav() {
 					>
 						Sign in
 					</a>
-					<a
-						href="https://app.switchbord.ai/sign-up"
-						className="inline-flex h-9 items-center whitespace-nowrap rounded-md bg-emerald-600 px-4 text-sm font-medium text-white transition-colors hover:bg-emerald-700"
-					>
-						Get started
-					</a>
+					<Button asChild size="sm">
+						<a href="https://app.switchbord.ai/sign-up">Get started</a>
+					</Button>
 				</div>
 			</div>
 		</header>
