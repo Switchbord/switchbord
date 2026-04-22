@@ -1,6 +1,8 @@
 "use client";
 
 import { useChat } from "@ai-sdk/react";
+import { supportsReasoning } from "@repo/ai/src/providers";
+import type { ThinkingLevel } from "@repo/ai/src/reasoning";
 import { Button } from "@repo/design-system/components/ui/button";
 import {
 	DropdownMenu,
@@ -37,12 +39,17 @@ import {
 	useRef,
 	useState,
 } from "react";
+import { toast } from "sonner";
 import { ModelCombobox } from "@/components/model-combobox";
 import type { PageContext } from "@/hooks/use-page-context";
 import { ApprovalCard } from "./approval-card";
+import { ThinkingBlock } from "./thinking-block";
+import { ThinkingLevelDropdown } from "./thinking-level-dropdown";
 
 const DEFAULT_MODEL = "openrouter/anthropic/claude-sonnet-4.5";
 const MODEL_STORAGE_KEY = "margaret:model-ref";
+const THINKING_STORAGE_KEY = "margaret:thinking-level";
+const DEFAULT_THINKING: ThinkingLevel = "auto";
 
 interface MargaretPanelProps {
 	isOpen: boolean;
@@ -98,15 +105,29 @@ export function MargaretPanel({
 		{ role: "user" | "assistant"; content: string }[]
 	>([]);
 	const [selectedModel, setSelectedModel] = useState<string>(DEFAULT_MODEL);
+	const [thinkingLevel, setThinkingLevel] =
+		useState<ThinkingLevel>(DEFAULT_THINKING);
 	// chatKey is bumped to force useChat to re-initialise (clearing messages)
 	// without a full page reload when the user starts a new chat.
 	const [chatKey, setChatKey] = useState(0);
 
-	// Hydrate selected model from localStorage on mount
+	const modelSupportsReasoning = supportsReasoning(selectedModel);
+
+	// Hydrate selected model + thinking level from localStorage on mount
 	useEffect(() => {
 		try {
-			const stored = window.localStorage.getItem(MODEL_STORAGE_KEY);
-			if (stored) setSelectedModel(stored);
+			const storedModel = window.localStorage.getItem(MODEL_STORAGE_KEY);
+			if (storedModel) setSelectedModel(storedModel);
+			const storedThinking = window.localStorage.getItem(THINKING_STORAGE_KEY);
+			if (
+				storedThinking === "auto" ||
+				storedThinking === "off" ||
+				storedThinking === "fast" ||
+				storedThinking === "balanced" ||
+				storedThinking === "deep"
+			) {
+				setThinkingLevel(storedThinking);
+			}
 		} catch {
 			// ignore
 		}
@@ -121,6 +142,24 @@ export function MargaretPanel({
 		}
 	}, [selectedModel]);
 
+	// Persist thinking level to localStorage whenever it changes
+	useEffect(() => {
+		try {
+			window.localStorage.setItem(THINKING_STORAGE_KEY, thinkingLevel);
+		} catch {
+			// ignore
+		}
+	}, [thinkingLevel]);
+
+	// Reset thinking level to 'auto' when the user switches to a model that
+	// does not support extended reasoning. Show a subtle toast on transition.
+	useEffect(() => {
+		if (!modelSupportsReasoning && thinkingLevel !== "auto") {
+			setThinkingLevel("auto");
+			toast("Thinking disabled for this model.", { duration: 2500 });
+		}
+	}, [modelSupportsReasoning, thinkingLevel]);
+
 	const { messages, sendMessage, status, stop, addToolApprovalResponse } =
 		useChat({
 			id: `margaret-${chatKey}`,
@@ -131,6 +170,7 @@ export function MargaretPanel({
 					context: pageContext,
 					threadId: activeThreadId,
 					modelRef: selectedModel,
+					thinkingLevel: modelSupportsReasoning ? thinkingLevel : "auto",
 				}),
 			}),
 		});
@@ -424,6 +464,12 @@ export function MargaretPanel({
 								disabled={isStreaming}
 							/>
 						</div>
+						<ThinkingLevelDropdown
+							value={thinkingLevel}
+							onChange={setThinkingLevel}
+							disabled={isStreaming}
+							supported={modelSupportsReasoning}
+						/>
 					</div>
 					{pageContext?.breadcrumb ? (
 						<p className="text-xs text-muted-foreground mt-1">
@@ -488,6 +534,21 @@ export function MargaretPanel({
 													>
 														{part.text}
 													</p>
+												);
+											}
+
+											if (part.type === "reasoning") {
+												const rp = part as unknown as {
+													text?: string;
+													state?: "streaming" | "done";
+												};
+												return (
+													<ThinkingBlock
+														// biome-ignore lint/suspicious/noArrayIndexKey: AI SDK message parts lack stable IDs
+														key={`${message.id}-reasoning-${i}`}
+														text={rp.text ?? ""}
+														state={rp.state}
+													/>
 												);
 											}
 
