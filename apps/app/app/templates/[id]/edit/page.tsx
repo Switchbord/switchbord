@@ -1,5 +1,5 @@
 import { createAdminClient } from "@repo/database";
-import type { Metadata } from "next";
+import type { Metadata, Route } from "next";
 import { notFound } from "next/navigation";
 import { AppShell } from "@/components/app-shell";
 import { TemplateBuilderShell } from "@/components/template-builder/template-builder-shell";
@@ -34,8 +34,12 @@ const EditTemplatePage = async ({ params }: PageProps) => {
 	return (
 		<AppShell
 			breadcrumbs={[
-				{ label: "Templates", href: "/templates" },
-				{ label: template.name || "Draft" },
+				{ label: "Templates", href: "/templates" as Route },
+				{
+					label: template.name || "Draft",
+					href: `/templates/${id}` as Route,
+				},
+				{ label: "Edit" },
 			]}
 			description="Edit your WhatsApp template draft."
 			noPadding

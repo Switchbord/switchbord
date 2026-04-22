@@ -46,7 +46,7 @@ export default async function SettingsLayoutRoute({
 
 	return (
 		<AppShell
-			breadcrumbs={[{ label: "Settings" }]}
+			breadcrumbs="auto"
 			description="Workspace configuration, integrations, and platform controls."
 			runtimeStatus={runtimeStatus}
 			workspaceContext={settingsOverview.workspace}

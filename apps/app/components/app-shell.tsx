@@ -4,14 +4,6 @@ import {
 	getRuntimeStatus,
 	getUserWorkspaces,
 } from "@repo/database";
-import {
-	Breadcrumb,
-	BreadcrumbItem,
-	BreadcrumbLink,
-	BreadcrumbList,
-	BreadcrumbPage,
-	BreadcrumbSeparator,
-} from "@repo/design-system/components/ui/breadcrumb";
 import { Separator } from "@repo/design-system/components/ui/separator";
 import {
 	SidebarInset,
@@ -24,9 +16,11 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import type { ReactNode } from "react";
 import { defaultLocale, LOCALE_COOKIE, type Locale } from "@/i18n/routing";
+import type { BreadcrumbCrumb } from "@/lib/derive-breadcrumbs";
 import { resolveOperatorWorkspaceAccessForRequest } from "@/lib/operator-access";
 import type { WorkspaceInfo } from "@/lib/workspace-context";
 import { version as appVersion } from "../../../package.json";
+import { AppShellBreadcrumbs } from "./app-shell-breadcrumbs";
 import { CommandPalette } from "./command-palette";
 import { CommandPaletteProvider } from "./command-palette-provider";
 import { MargaretProvider } from "./margaret-provider";
@@ -50,11 +44,11 @@ const formatBuildLabel = (buildVersion: string) =>
 /**
  * Multi-level breadcrumb: [{ label: "Settings", href?: "/settings" }, { label: "Provider" }]
  * For single-level (most pages), just pass [{ label: "Inbox" }] which renders the same as before.
+ *
+ * Pass `"auto"` to derive the breadcrumb from the current pathname client-side
+ * via {@link AppShellBreadcrumbs}. Useful for layouts that span multiple child
+ * routes (e.g. settings) where the server cannot know the final pathname.
  */
-type BreadcrumbCrumb = {
-	label: string;
-	href?: Route;
-};
 
 export const AppShell = async ({
 	title,
@@ -69,7 +63,7 @@ export const AppShell = async ({
 }: {
 	title: string;
 	description: string;
-	breadcrumbs?: BreadcrumbCrumb[];
+	breadcrumbs?: BreadcrumbCrumb[] | "auto";
 	actions?: ReactNode;
 	children: ReactNode;
 	runtimeStatus?: RuntimeStatus;
@@ -196,8 +190,12 @@ export const AppShell = async ({
 		}
 	}
 
-	// Build breadcrumb items — either from explicit prop or fallback to title
-	const crumbItems: BreadcrumbCrumb[] = breadcrumbs ?? [{ label: title }];
+	// Build breadcrumb items — either from explicit prop or fallback to title.
+	// "auto" mode defers to a client component that reads the pathname.
+	const autoBreadcrumbs = breadcrumbs === "auto";
+	const crumbItems: BreadcrumbCrumb[] = autoBreadcrumbs
+		? []
+		: (breadcrumbs ?? [{ label: title }]);
 
 	return (
 		<SidebarProvider defaultOpen>
@@ -220,28 +218,11 @@ export const AppShell = async ({
 								}
 							/>
 							<div className="flex min-w-0 flex-1 items-center gap-2">
-								<Breadcrumb>
-									<BreadcrumbList>
-										{crumbItems.map((crumb, i) => (
-											<span key={crumb.label} className="contents">
-												{i > 0 && (
-													<BreadcrumbSeparator className="hidden md:block" />
-												)}
-												<BreadcrumbItem
-													className={i > 0 ? "hidden md:block" : undefined}
-												>
-													{crumb.href ? (
-														<BreadcrumbLink href={crumb.href}>
-															{crumb.label}
-														</BreadcrumbLink>
-													) : (
-														<BreadcrumbPage>{crumb.label}</BreadcrumbPage>
-													)}
-												</BreadcrumbItem>
-											</span>
-										))}
-									</BreadcrumbList>
-								</Breadcrumb>
+								{autoBreadcrumbs ? (
+									<AppShellBreadcrumbs />
+								) : (
+									<AppShellBreadcrumbs crumbs={crumbItems} />
+								)}
 							</div>
 							<div className="ml-auto flex items-center gap-3 text-xs text-muted-foreground">
 								<span className="hidden md:inline font-mono">
