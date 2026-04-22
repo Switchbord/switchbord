@@ -46,6 +46,8 @@ const TOOL_PERMISSIONS: ToolPermission[] = [
 	{ toolName: "createCampaign", minRole: "admin" },
 	{ toolName: "deleteCampaign", minRole: "admin" },
 	{ toolName: "createJourney", minRole: "admin" },
+	// BORD-328: Workspace memory — admin-only writes, approval-gated.
+	{ toolName: "writeWorkspaceMemory", minRole: "admin" },
 ];
 
 const ROLE_HIERARCHY: Record<ToolAccessRole, number> = {

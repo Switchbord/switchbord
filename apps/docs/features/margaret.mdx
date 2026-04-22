@@ -47,6 +47,51 @@ Pages that publish context:
 
 Tool responses also receive this context, so Margaret's answers stay scoped to your workspace and the artefact in view.
 
+## Slash commands
+
+Type `/` as the first character in Margaret's composer to open a fast-lane menu of common operator actions. The popover is keyboard-driven: use <kbd>↑</kbd> / <kbd>↓</kbd> to move between commands, <kbd>Enter</kbd> or <kbd>Tab</kbd> to pick one, and <kbd>Esc</kbd> to dismiss.
+
+| Command | What it does |
+| --- | --- |
+| `/new-template` | Prefills the composer with *"Create a new template called …"* so you can name the template inline. |
+| `/find-contact` | Prefills *"Find contact …"* — type the name, phone, or email. |
+| `/draft-journey` | Prefills *"Draft a journey for …"* to scaffold a multi-step automation from a description. |
+| `/help` | Asks Margaret what she can help you with — good for new teammates. |
+| `/clear` | Starts a fresh chat thread (same as the "new chat" button). |
+
+Slash commands are a shortcut, not a restriction — you can always type the full prompt yourself. As soon as you type a space after the `/`, the popover dismisses so the composer treats your input as a normal message.
+
+## Workspace memory
+
+Margaret has durable, workspace-level memory. Tell her a fact once and she can recall it in any future thread.
+
+<CardGroup cols={2}>
+  <Card title="Save a fact" icon="floppy-disk">
+    *"Margaret, remember that our VIP cut-off is 5 000 EUR lifetime spend."*
+
+    Margaret proposes an approval card with a title and body. Click **Approve** to save.
+  </Card>
+  <Card title="Recall a fact" icon="brain">
+    *"Do you remember what our VIP cut-off is?"*
+
+    Margaret searches the workspace knowledge base and cites the saved note in her reply.
+  </Card>
+</CardGroup>
+
+Memory entries live in the same `workspace_knowledge_entries` table as your FAQ / policy notes (from Settings → AI). Entries written by Margaret are tagged `memory` so you can distinguish them at a glance.
+
+<Info>
+Writing to workspace memory is **admin-only** and always approval-gated. Margaret describes what she's about to save before the approval card appears, so you can review the wording.
+</Info>
+
+Good things to remember:
+
+- Stable facts that will matter in future threads (pricing cut-offs, branch names, policy numbers).
+- Preferred wording or tone guidelines (*"always refer to the Florence branch as FI"*).
+- Contact- or segment-level conventions that aren't in your CRM.
+
+Don't use memory for transient task state (e.g. *"the user asked me to send a campaign tomorrow"*). That's what threads are for.
+
 ## Model selection
 
 Click the model dropdown in Margaret's header to switch between supported models. Each provider has strengths:
@@ -103,18 +148,18 @@ Margaret will never send a WhatsApp message or commit a database change without 
 
 ## Workspace grounding — knowledge base
 
-Margaret can search a per-workspace knowledge base: FAQ entries with title, body, and tags. Seeded during setup; operators add entries in Settings → AI. The assistant uses these to ground answers in your organization's actual policies.
+Margaret can search a per-workspace knowledge base: FAQ entries with title, body, and tags. Seeded during setup; operators add entries in Settings → AI. The assistant uses these to ground answers in your organization's actual policies. Margaret's own [workspace memory](#workspace-memory) entries share the same table, tagged `memory`.
 
 ## Limitations
 
-- Margaret is thread-scoped. She doesn't yet remember what you discussed in a previous thread. Cross-thread memory is planned.
+- Margaret's cross-thread memory is opt-in via `writeWorkspaceMemory` — she doesn't yet *automatically* remember everything you discussed in a previous thread. Full auto-condensation is on the roadmap.
 - File uploads and multimodal (images) aren't supported yet.
 - Voice mode isn't available.
 - Evaluations suite is in development — occasional hallucinations are possible; always review drafts before approval.
 
 ## Observability
 
-Every Margaret turn is logged to `llm_usage` (provider, model, tokens, latency) and surfaces on the `/settings/ai-observability` dashboard (coming in Ship 5). Approvals and mutations produce audit-log rows tied to your user id.
+Every Margaret turn is logged to `llm_usage` (provider, model, tokens, latency). A dedicated `/settings/ai-observability` dashboard is tracked as a follow-up (BORD-328b). Approvals and mutations already produce audit-log rows tied to your user id.
 
 ## Roadmap
 
@@ -123,9 +168,10 @@ See Linear epic **BORD-323** (Margaret v2). Shipped so far:
 - **BORD-324** — foundation fixes (model selector, a11y, error surfacing) ✅
 - **BORD-325** — reasoning controls via OpenRouter ✅
 - **BORD-326** — page context / grounding ✅
+- **BORD-327** — draft artefacts + native HITL approvals ✅
+- **BORD-328** — slash commands, workspace memory, eval harness ✅
 
 In flight or planned:
 
-- **BORD-327** — draft artefacts + native HITL approvals
-- **BORD-328** — modes, slash commands, persistent memory, eval harness
+- **BORD-328b** — `/settings/ai-observability` dashboard (deferred from 328)
 - **BORD-322** — ElevenLabs knowledge-base integration (uploads)

@@ -47,6 +47,11 @@ import {
 import { toast } from "sonner";
 import { ModelCombobox } from "@/components/model-combobox";
 import { ApprovalCard } from "./approval-card";
+import {
+	type SlashCommand,
+	SlashCommandsPopover,
+	useSlashCommandsKeyboard,
+} from "./slash-commands";
 import { ThinkingBlock } from "./thinking-block";
 import { ThinkingLevelDropdown } from "./thinking-level-dropdown";
 
@@ -230,6 +235,10 @@ export function MargaretPanel({
 		});
 
 	const [input, setInput] = useState("");
+	// BORD-328: Slash-command popover state. Visibility is derived from
+	// `input` inside the hook; we only own the active-row index here.
+	const [slashActiveIndex, setSlashActiveIndex] = useState(0);
+	const textareaRef = useRef<HTMLTextAreaElement>(null);
 	const scrollRef = useRef<HTMLDivElement>(null);
 	const msgCount = messages.length;
 
@@ -398,14 +407,52 @@ export function MargaretPanel({
 		[input, status, sendMessage, activeThreadId, createNewThread],
 	);
 
+	// BORD-328: Slash-command pick handler. Either inserts a prompt stub
+	// into the composer or triggers a side effect (new chat).
+	const handleSlashPick = useCallback(
+		(cmd: SlashCommand) => {
+			if (cmd.action.kind === "new-chat") {
+				setInput("");
+				setSlashActiveIndex(0);
+				void handleNewChat();
+				return;
+			}
+			setInput(cmd.action.text);
+			setSlashActiveIndex(0);
+			// Defer focus so the controlled input value is in place before we
+			// move the caret.
+			requestAnimationFrame(() => {
+				const ta = textareaRef.current;
+				if (!ta) return;
+				ta.focus();
+				if (cmd.action.kind === "insert" && cmd.action.placeCursorAtEnd) {
+					const end = cmd.action.text.length;
+					ta.setSelectionRange(end, end);
+				}
+			});
+		},
+		[handleNewChat],
+	);
+
+	const slashKeyboard = useSlashCommandsKeyboard({
+		input,
+		activeIndex: slashActiveIndex,
+		setActiveIndex: setSlashActiveIndex,
+		onPick: handleSlashPick,
+		onDismiss: () => setInput(""),
+	});
+
 	const handleKeyDown = useCallback(
 		(e: React.KeyboardEvent) => {
+			// BORD-328: Slash commands intercept arrow keys / Enter / Esc
+			// while the popover is open. Returned `true` means "handled".
+			if (slashKeyboard.onKeyDown(e)) return;
 			if (e.key === "Enter" && !e.shiftKey) {
 				e.preventDefault();
 				handleSubmit(e);
 			}
 		},
-		[handleSubmit],
+		[handleSubmit, slashKeyboard],
 	);
 
 	const handleSuggestionClick = useCallback(
@@ -711,12 +758,20 @@ export function MargaretPanel({
 				</ScrollArea>
 
 				<div className="border-t p-3">
-					<form onSubmit={handleSubmit} className="flex gap-2">
+					<form onSubmit={handleSubmit} className="relative flex gap-2">
+						{/* BORD-328: Slash-command popover sits above the composer. */}
+						<SlashCommandsPopover
+							input={input}
+							activeIndex={slashActiveIndex}
+							onActiveIndexChange={setSlashActiveIndex}
+							onPick={handleSlashPick}
+						/>
 						<Textarea
+							ref={textareaRef}
 							value={input}
 							onChange={(e) => setInput(e.target.value)}
 							onKeyDown={handleKeyDown}
-							placeholder="Ask Margaret anything…"
+							placeholder="Ask Margaret anything… (type / for commands)"
 							rows={2}
 							className="resize-none text-sm"
 							disabled={isStreaming}
