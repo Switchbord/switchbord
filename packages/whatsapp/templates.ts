@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Meta Graph API – Template CRUD helpers (BORD-290)
+// Meta Graph API – Template CRUD helpers (BORD-290, BORD-334)
 // ---------------------------------------------------------------------------
 //
 // Thin wrappers around the Meta Graph API for creating, deleting, and listing
@@ -7,10 +7,37 @@
 //
 // These functions use native fetch and throw descriptive errors on failure
 // so callers can decide how to handle partial or degraded states.
+//
+// BORD-334: extractMetaError now surfaces the full structured Meta error
+// payload (error_user_title, error_user_msg, error_data, error_subcode,
+// fbtrace_id) so the UI and persistence layer can show real reasons instead
+// of "(#100) Invalid parameter".
 // ---------------------------------------------------------------------------
 
-const META_API_VERSION = "v19.0";
 const META_GRAPH_BASE = "https://graph.facebook.com";
+const META_API_VERSION_DEFAULT = "v25.0";
+
+/**
+ * Resolve the Graph API version from env, falling back to v25.0.
+ * Mirrors `resolveProviderApiVersion` in ./index without creating a
+ * circular import at module-evaluation time.
+ */
+const resolveApiVersion = (): string => {
+	const env = (
+		globalThis as unknown as {
+			process?: { env?: Record<string, string | undefined> };
+		}
+	).process?.env;
+	const candidates = [
+		env?.WHATSAPP_META_API_VERSION,
+		env?.WHATSAPP_PROVIDER_API_VERSION,
+	];
+	for (const candidate of candidates) {
+		const normalized = candidate?.trim();
+		if (normalized && normalized.length > 0) return normalized;
+	}
+	return META_API_VERSION_DEFAULT;
+};
 
 // ---------------------------------------------------------------------------
 // Types
@@ -42,30 +69,104 @@ export interface MetaTemplateDeleteResult {
 }
 
 // ---------------------------------------------------------------------------
+// Structured Meta API error
+// ---------------------------------------------------------------------------
+
+type MetaErrorPayload = {
+	message?: string;
+	type?: string;
+	code?: number;
+	error_subcode?: number;
+	error_user_title?: string;
+	error_user_msg?: string;
+	error_data?: {
+		messaging_product?: string;
+		details?: string;
+		blame_field_specs?: unknown[];
+	};
+	fbtrace_id?: string;
+};
+
+export interface MetaTemplateError {
+	readonly httpStatus: number;
+	readonly code?: number;
+	readonly subcode?: number;
+	readonly title?: string;
+	readonly message?: string;
+	readonly userMessage?: string;
+	readonly details?: string;
+	readonly fbtraceId?: string;
+	readonly raw?: MetaErrorPayload;
+	/** Human-readable one-liner for UI display. */
+	readonly summary: string;
+}
+
+/**
+ * Error subclass that carries the structured Meta payload on `.meta`.
+ * Callers can `catch (err)` and read `(err as MetaApiError).meta` to
+ * persist the full rejection details.
+ */
+export class MetaApiError extends Error {
+	readonly meta: MetaTemplateError;
+	constructor(meta: MetaTemplateError) {
+		super(meta.summary);
+		this.name = "MetaApiError";
+		this.meta = meta;
+	}
+}
+
+// ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
 
 const metaUrl = (path: string) =>
-	`${META_GRAPH_BASE}/${META_API_VERSION}/${path}`;
+	`${META_GRAPH_BASE}/${resolveApiVersion()}/${path}`;
 
-const extractMetaError = async (res: Response): Promise<string> => {
+const extractMetaError = async (res: Response): Promise<MetaTemplateError> => {
+	let payload: MetaErrorPayload | null = null;
 	try {
-		const body = (await res.json()) as {
-			error?: { message?: string; type?: string; code?: number };
+		const json = (await res.json()) as { error?: MetaErrorPayload };
+		payload = json?.error ?? null;
+	} catch {
+		// fall through
+	}
+	if (!payload) {
+		const text = await res.text().catch(() => "");
+		return {
+			httpStatus: res.status,
+			summary: `Meta API error (HTTP ${res.status}): ${text || "unknown error"}`,
 		};
-		const err = body.error;
-		if (err?.message) {
-			return `Meta API error (${res.status}${err.code ? ` / code ${err.code}` : ""}): ${err.message}`;
-		}
-	} catch {
-		// fall through to text
 	}
-	try {
-		const text = await res.text();
-		return `Meta API error (${res.status}): ${text}`;
-	} catch {
-		return `Meta API error (${res.status}): unknown error`;
-	}
+	const title = payload.error_user_title;
+	const userMsg = payload.error_user_msg;
+	const details = payload.error_data?.details;
+	const parts: string[] = [];
+	parts.push(`HTTP ${res.status}`);
+	if (payload.code) parts.push(`code ${payload.code}`);
+	if (payload.error_subcode) parts.push(`subcode ${payload.error_subcode}`);
+	const meta = parts.join(" / ");
+	const headline = title ?? payload.message ?? "Meta API error";
+	const body = userMsg ?? details ?? payload.message ?? "no details";
+	const summary = `Meta API error (${meta}): ${headline} — ${body}${
+		payload.fbtrace_id ? ` (trace ${payload.fbtrace_id})` : ""
+	}`;
+	return {
+		httpStatus: res.status,
+		code: payload.code,
+		subcode: payload.error_subcode,
+		title,
+		message: payload.message,
+		userMessage: userMsg,
+		details,
+		fbtraceId: payload.fbtrace_id,
+		raw: payload,
+		summary,
+	};
+};
+
+const throwMetaError = async (res: Response): Promise<never> => {
+	const metaErr = await extractMetaError(res);
+	throw new MetaApiError(metaErr);
 };
 
 // ---------------------------------------------------------------------------
@@ -75,10 +176,11 @@ const extractMetaError = async (res: Response): Promise<string> => {
 /**
  * Creates a new message template in Meta's WhatsApp Business Account.
  *
- * POST https://graph.facebook.com/v19.0/{waba_id}/message_templates
+ * POST https://graph.facebook.com/v25.0/{waba_id}/message_templates
  *
  * Returns the { id, status } of the newly-created template.
- * Throws a descriptive Error on non-2xx responses.
+ * Throws a MetaApiError carrying the full structured Meta error on non-2xx
+ * responses — inspect `err.meta` for code/subcode/user_msg/details.
  */
 export async function createMetaTemplate(
 	accessToken: string,
@@ -102,7 +204,7 @@ export async function createMetaTemplate(
 	});
 
 	if (!res.ok) {
-		throw new Error(await extractMetaError(res));
+		await throwMetaError(res);
 	}
 
 	const body = (await res.json()) as {
@@ -129,10 +231,10 @@ export async function createMetaTemplate(
 /**
  * Deletes a message template from a WhatsApp Business Account by name.
  *
- * DELETE https://graph.facebook.com/v19.0/{waba_id}/message_templates?name={name}
+ * DELETE https://graph.facebook.com/v25.0/{waba_id}/message_templates?name={name}
  *
  * Note: Meta deletes ALL language variants that share the given name.
- * Throws a descriptive Error on non-2xx responses.
+ * Throws a MetaApiError carrying the full structured Meta error on non-2xx.
  */
 export async function deleteMetaTemplate(
 	accessToken: string,
@@ -151,7 +253,7 @@ export async function deleteMetaTemplate(
 	});
 
 	if (!res.ok) {
-		throw new Error(await extractMetaError(res));
+		await throwMetaError(res);
 	}
 
 	return { success: true };
@@ -164,10 +266,10 @@ export async function deleteMetaTemplate(
 /**
  * Fetches all message templates for a WABA from Meta, following pagination.
  *
- * GET https://graph.facebook.com/v19.0/{waba_id}/message_templates
+ * GET https://graph.facebook.com/v25.0/{waba_id}/message_templates
  *       ?fields=id,name,status,category,language,components
  *
- * Throws a descriptive Error on non-2xx responses.
+ * Throws a MetaApiError on non-2xx responses.
  */
 export async function listMetaTemplates(
 	accessToken: string,
@@ -179,7 +281,7 @@ export async function listMetaTemplates(
 		`${metaUrl(`${wabaId}/message_templates`)}?fields=id,name,status,category,language,components&limit=100`;
 
 	while (url) {
-		const res = await fetch(url, {
+		const res: Response = await fetch(url, {
 			method: "GET",
 			headers: {
 				Authorization: `Bearer ${accessToken}`,
@@ -188,7 +290,7 @@ export async function listMetaTemplates(
 		});
 
 		if (!res.ok) {
-			throw new Error(await extractMetaError(res));
+			await throwMetaError(res);
 		}
 
 		const body = (await res.json()) as {
