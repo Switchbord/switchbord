@@ -180,9 +180,33 @@ const executeLoop = async (
 						{
 							body: cfg.body,
 							sendMode: "interactive",
-							interactiveType: "button",
+							interactiveType:
+								cfg.interactiveType === "list" ? "list" : "button",
 							interactiveBody: cfg.body,
-							interactiveButtons: cfg.buttons,
+							interactiveButtons: cfg.buttons ?? [],
+						},
+						run.workspace_id,
+					);
+
+					currentNodeId = getNextNodeId(graph, node.id);
+					break;
+				}
+
+				case "send_url_button": {
+					const cfg = nodeData.config;
+					const conv = await findOrCreateConversation(admin, {
+						workspaceId: run.workspace_id,
+						channelId: run.channel_id ?? run.workspace_id,
+						contactId: run.contact_id,
+						timestamp: nowIso(),
+					});
+
+					await appendOutboundMessageInSupabase(
+						admin,
+						conv.id,
+						{
+							body: `${cfg.body}\n\n${cfg.buttonLabel}: ${cfg.url}`,
+							sendMode: "freeform",
 						},
 						run.workspace_id,
 					);

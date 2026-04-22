@@ -122,9 +122,13 @@ export const endConfigSchema = z.object({
 
 export type EndConfig = z.infer<typeof endConfigSchema>;
 
-// ── Send interactive (reply buttons) ──────────────────────────────────────
+// ── Send interactive (reply buttons or list) ──────────────────────────────
 export const sendInteractiveConfigSchema = z.object({
 	body: z.string().min(1),
+	// "buttons" is the default WhatsApp reply-button experience (<=3 choices).
+	// "list" lets us pack up to 10 rows into a single message, which we need
+	// for FAQ menus and n-star rating flows beyond 3 buckets.
+	interactiveType: z.enum(["buttons", "list"]).default("buttons"),
 	buttons: z
 		.array(
 			z.object({
@@ -132,13 +136,35 @@ export const sendInteractiveConfigSchema = z.object({
 				title: z.string().min(1),
 			}),
 		)
-		.min(1)
-		.max(3),
+		.max(3)
+		.optional(),
+	listItems: z
+		.array(
+			z.object({
+				id: z.string().min(1),
+				title: z.string().min(1),
+				description: z.string().optional(),
+			}),
+		)
+		.max(10)
+		.optional(),
+	listButtonLabel: z.string().optional(),
 	header: z.string().optional(),
 	footer: z.string().optional(),
 });
 
 export type SendInteractiveConfig = z.infer<typeof sendInteractiveConfigSchema>;
+
+// ── Send URL button (CTA with external link) ───────────────────────────────
+export const sendUrlButtonConfigSchema = z.object({
+	body: z.string().min(1),
+	buttonLabel: z.string().min(1),
+	url: z.string().url(),
+	header: z.string().optional(),
+	footer: z.string().optional(),
+});
+
+export type SendUrlButtonConfig = z.infer<typeof sendUrlButtonConfigSchema>;
 
 // ── Wait for reply ──────────────────────────────────────────────────────────
 export const waitForReplyConfigSchema = z.object({
@@ -159,6 +185,7 @@ export const journeyNodeTypeSchema = z.enum([
 	"send_template",
 	"send_flow",
 	"send_interactive",
+	"send_url_button",
 	"wait_for_reply",
 	"tag",
 	"set_attribute",
@@ -199,6 +226,11 @@ export const journeyNodeDataSchema = z.discriminatedUnion("type", [
 		type: z.literal("send_interactive"),
 		label: z.string().default("Send interactive"),
 		config: sendInteractiveConfigSchema,
+	}),
+	z.object({
+		type: z.literal("send_url_button"),
+		label: z.string().default("Send URL button"),
+		config: sendUrlButtonConfigSchema,
 	}),
 	z.object({
 		type: z.literal("wait_for_reply"),
@@ -319,6 +351,12 @@ export const JOURNEY_NODE_META: Record<JourneyNodeType, JourneyNodeMeta> = {
 		description: "Send a message with quick-reply buttons.",
 		accent: "emerald",
 	},
+	send_url_button: {
+		type: "send_url_button",
+		label: "Send URL button",
+		description: "Send a message with a single call-to-action URL button.",
+		accent: "emerald",
+	},
 	wait_for_reply: {
 		type: "wait_for_reply",
 		label: "Wait for reply",
@@ -361,7 +399,13 @@ export const DEFAULT_NODE_CONFIG: {
 	send_flow: { flowId: "", initialData: {} },
 	send_interactive: {
 		body: "",
+		interactiveType: "buttons",
 		buttons: [{ id: "btn_1", title: "Yes" }],
+	},
+	send_url_button: {
+		body: "",
+		buttonLabel: "Open",
+		url: "https://example.com",
 	},
 	wait_for_reply: {
 		expectedType: "button",

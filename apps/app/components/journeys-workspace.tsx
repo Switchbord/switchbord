@@ -17,15 +17,18 @@ import {
 	TabsList,
 	TabsTrigger,
 } from "@repo/design-system/components/ui/tabs";
-import type { Journey } from "@repo/domain";
+import type { Journey, JourneyStarterTemplate } from "@repo/domain";
+import { STARTER_JOURNEYS } from "@repo/domain";
 import {
 	BotMessageSquareIcon,
+	Loader2Icon,
 	PlusIcon,
 	SparklesIcon,
 	WaypointsIcon,
 } from "lucide-react";
 import type { Route } from "next";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useDeferredValue, useMemo, useState } from "react";
 
 const formatDateTime = (value: string | undefined) =>
@@ -64,10 +67,44 @@ export const JourneysWorkspace = ({
 }: {
 	initialJourneys: Journey[];
 }) => {
+	const router = useRouter();
 	const [query, setQuery] = useState("");
 	const [statusFilter, setStatusFilter] = useState<JourneyFilter>("all");
 	const [selectedId, setSelectedId] = useState(initialJourneys[0]?.id ?? "");
+	const [seedingKey, setSeedingKey] = useState<string | null>(null);
+	const [seedError, setSeedError] = useState<string | null>(null);
 	const deferredQuery = useDeferredValue(query);
+
+	const handleUseTemplate = async (template: JourneyStarterTemplate) => {
+		setSeedingKey(template.key);
+		setSeedError(null);
+		try {
+			const response = await fetch("/api/journeys/seed-template", {
+				method: "POST",
+				headers: { "content-type": "application/json" },
+				body: JSON.stringify({ templateKey: template.key }),
+			});
+			if (!response.ok) {
+				const payload = (await response.json().catch(() => ({}))) as {
+					error?: string;
+					detail?: string;
+				};
+				throw new Error(
+					payload.detail ?? payload.error ?? `HTTP ${response.status}`,
+				);
+			}
+			const payload = (await response.json()) as {
+				journeyId: string;
+				url: string;
+			};
+			router.push(payload.url as Route);
+		} catch (error) {
+			setSeedError(
+				error instanceof Error ? error.message : "Failed to seed template",
+			);
+			setSeedingKey(null);
+		}
+	};
 
 	const filteredJourneys = useMemo(() => {
 		const normalizedQuery = deferredQuery.trim().toLowerCase();
@@ -240,57 +277,64 @@ export const JourneysWorkspace = ({
 							</CardTitle>
 						</div>
 						<CardDescription>
-							Pre-built journeys to get started quickly. Open the editor and
-							paste the template to use it.
+							Pick a pre-built journey. We clone it into a new draft you can
+							tweak and publish.
 						</CardDescription>
 					</CardHeader>
-					<CardContent>
-						<div className="rounded-xl border border-border/70 bg-muted/20 p-4">
-							<div className="flex items-start justify-between gap-3">
-								<div className="flex flex-col gap-1">
-									<div className="text-sm font-medium">Consent Opt-in</div>
-									<div className="text-xs text-muted-foreground">
-										Triggers on new contact · Asks for marketing consent via
-										reply buttons · Routes yes/no to subscriber status update.
+					<CardContent className="flex flex-col gap-3">
+						{seedError ? (
+							<div className="rounded-lg border border-destructive/50 bg-destructive/10 p-3 text-xs text-destructive">
+								{seedError}
+							</div>
+						) : null}
+						<div className="grid gap-3">
+							{STARTER_JOURNEYS.map((template) => {
+								const isLoading = seedingKey === template.key;
+								return (
+									<div
+										className="rounded-xl border border-border/70 bg-muted/20 p-4"
+										key={template.key}
+									>
+										<div className="flex items-start justify-between gap-3">
+											<div className="flex flex-col gap-1">
+												<div className="text-sm font-medium">
+													{template.name}
+												</div>
+												<div className="text-xs text-muted-foreground">
+													{template.description}
+												</div>
+											</div>
+											<Badge
+												variant="outline"
+												className="shrink-0 text-[10px] uppercase"
+											>
+												{template.category}
+											</Badge>
+										</div>
+										<div className="mt-3 flex items-center justify-between gap-2">
+											<span className="text-[10px] uppercase tracking-[0.18em] text-muted-foreground">
+												{template.graph.nodes.length} nodes ·{" "}
+												{template.graph.edges.length} edges
+											</span>
+											<Button
+												disabled={seedingKey !== null}
+												onClick={() => handleUseTemplate(template)}
+												size="sm"
+												variant="outline"
+												className="gap-1.5 text-xs"
+												type="button"
+											>
+												{isLoading ? (
+													<Loader2Icon className="size-3 animate-spin" />
+												) : (
+													<SparklesIcon className="size-3" />
+												)}
+												Use template
+											</Button>
+										</div>
 									</div>
-								</div>
-								<Badge variant="outline" className="shrink-0 text-[10px]">
-									contact.created
-								</Badge>
-							</div>
-							<div className="mt-3 rounded-lg bg-muted/60 p-3 font-mono text-[10px] leading-relaxed text-muted-foreground">
-								<div>Trigger (contact.created)</div>
-								<div className="ml-2">↓</div>
-								<div className="ml-2">
-									Send Interactive: &quot;Hi! Would you like to receive
-									updates?&quot;
-								</div>
-								<div className="ml-4">
-									Buttons: [Yes, keep me updated] [No thanks]
-								</div>
-								<div className="ml-2">↓</div>
-								<div className="ml-2">Wait for Reply (button, 24h)</div>
-								<div className="ml-2">↓</div>
-								<div className="ml-2">
-									Condition: buttonId == &apos;optin_yes&apos;
-								</div>
-								<div className="ml-4 flex gap-6">
-									<span>↓ yes → subscribed</span>
-									<span>↓ no → unsubscribed</span>
-								</div>
-							</div>
-							<div className="mt-3">
-								<Button
-									asChild
-									size="sm"
-									variant="outline"
-									className="gap-1.5 text-xs"
-								>
-									<Link href={"/journeys/new?template=consent-optin" as Route}>
-										<SparklesIcon className="size-3" /> Use template
-									</Link>
-								</Button>
-							</div>
+								);
+							})}
 						</div>
 					</CardContent>
 				</Card>

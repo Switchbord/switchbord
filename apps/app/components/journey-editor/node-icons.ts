@@ -6,6 +6,7 @@ import type { LucideIcon } from "lucide-react";
 import {
 	BotIcon,
 	ClockIcon,
+	ExternalLinkIcon,
 	FlagIcon,
 	GitBranchIcon,
 	HandIcon,
@@ -25,6 +26,7 @@ export const NODE_ICONS: Record<JourneyNodeType, LucideIcon> = {
 	send_template: SendIcon,
 	send_flow: SplitIcon,
 	send_interactive: MessageSquareReplyIcon,
+	send_url_button: ExternalLinkIcon,
 	wait_for_reply: HourglassIcon,
 	tag: TagIcon,
 	set_attribute: UserCog2Icon,
