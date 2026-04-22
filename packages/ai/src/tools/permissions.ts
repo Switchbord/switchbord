@@ -48,6 +48,8 @@ const TOOL_PERMISSIONS: ToolPermission[] = [
 	{ toolName: "createJourney", minRole: "admin" },
 	// BORD-328: Workspace memory — admin-only writes, approval-gated.
 	{ toolName: "writeWorkspaceMemory", minRole: "admin" },
+	// BORD-322: ElevenLabs KB sync — admin-only, approval-gated.
+	{ toolName: "syncElevenLabsKnowledge", minRole: "admin" },
 ];
 
 const ROLE_HIERARCHY: Record<ToolAccessRole, number> = {
