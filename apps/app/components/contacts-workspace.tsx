@@ -1,5 +1,6 @@
 "use client";
 
+import { EmptyState } from "@repo/design-system/components/empty-state";
 import {
 	AlertDialog,
 	AlertDialogAction,
@@ -20,14 +21,6 @@ import {
 	CardTitle,
 } from "@repo/design-system/components/ui/card";
 import { Checkbox } from "@repo/design-system/components/ui/checkbox";
-import {
-	Empty,
-	EmptyContent,
-	EmptyDescription,
-	EmptyHeader,
-	EmptyMedia,
-	EmptyTitle,
-} from "@repo/design-system/components/ui/empty";
 import {
 	Field,
 	FieldDescription,
@@ -76,6 +69,7 @@ import {
 	useTransition,
 } from "react";
 import { FilterTabs } from "@/components/ui/filter-tabs";
+import { PageHeader } from "@/components/ui/page-header";
 import { usePublishMargaretContext } from "@/hooks/use-publish-margaret-context";
 import { type BulkAction, BulkActionBar } from "./bulk-action-bar";
 import { ContactCustomFields } from "./contact-custom-fields";
@@ -867,123 +861,103 @@ export const ContactsWorkspace = ({
 				<div className="flex flex-col gap-6">
 					{/* Metrics */}
 					<div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-						<Card className="border-border/70">
-							<CardHeader className="gap-2">
-								<CardDescription>Total contacts</CardDescription>
-								<CardTitle className={metricValueClassName}>
-									{contacts.length}
-								</CardTitle>
-							</CardHeader>
-							<CardContent className="text-sm text-muted-foreground">
+						<div className="rounded-xl border border-border/70 p-4">
+							<div className="text-sm text-muted-foreground">
+								Total contacts
+							</div>
+							<div className={`mt-1 ${metricValueClassName}`}>
+								{contacts.length}
+							</div>
+							<p className="mt-2 text-xs text-muted-foreground">
 								Unified contact ledger across inbox, campaigns, and journeys.
-							</CardContent>
-						</Card>
-						<Card className="border-border/70">
-							<CardHeader className="gap-2">
-								<CardDescription>Subscribed</CardDescription>
-								<CardTitle className={metricValueClassName}>
-									{Math.round(
-										(subscribedCount / Math.max(contacts.length, 1)) * 100,
-									)}
-									%
-								</CardTitle>
-							</CardHeader>
-							<CardContent className="text-sm text-muted-foreground">
+							</p>
+						</div>
+						<div className="rounded-xl border border-border/70 p-4">
+							<div className="text-sm text-muted-foreground">Subscribed</div>
+							<div className={`mt-1 ${metricValueClassName}`}>
+								{Math.round(
+									(subscribedCount / Math.max(contacts.length, 1)) * 100,
+								)}
+								%
+							</div>
+							<p className="mt-2 text-xs text-muted-foreground">
 								{subscribedCount} contacts are currently eligible for standard
 								sends.
-							</CardContent>
-						</Card>
-						<Card className="border-border/70">
-							<CardHeader className="gap-2">
-								<CardDescription>Suppressed</CardDescription>
-								<CardTitle className={metricValueClassName}>
-									{blockedCount}
-								</CardTitle>
-							</CardHeader>
-							<CardContent className="text-sm text-muted-foreground">
+							</p>
+						</div>
+						<div className="rounded-xl border border-border/70 p-4">
+							<div className="text-sm text-muted-foreground">Suppressed</div>
+							<div className={`mt-1 ${metricValueClassName}`}>
+								{blockedCount}
+							</div>
+							<p className="mt-2 text-xs text-muted-foreground">
 								Blocked contacts must stay out of campaign and journey sends.
-							</CardContent>
-						</Card>
-						<Card className="border-border/70">
-							<CardHeader className="gap-2">
-								<CardDescription>Average LTV</CardDescription>
-								<CardTitle className={metricValueClassName}>
-									{formatCurrency(averageLifetimeValue)}
-								</CardTitle>
-							</CardHeader>
-							<CardContent className="text-sm text-muted-foreground">
+							</p>
+						</div>
+						<div className="rounded-xl border border-border/70 p-4">
+							<div className="text-sm text-muted-foreground">Average LTV</div>
+							<div className={`mt-1 ${metricValueClassName}`}>
+								{formatCurrency(averageLifetimeValue)}
+							</div>
+							<p className="mt-2 text-xs text-muted-foreground">
 								Useful for deciding escalation and retention playbooks.
-							</CardContent>
-						</Card>
+							</p>
+						</div>
 					</div>
 
-					{/* Contact ledger */}
-					<Card className="border-border/70">
-						<CardHeader className="gap-4">
-							<div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
-								<div className="flex flex-col gap-1">
-									<CardTitle>Contact ledger</CardTitle>
-									<CardDescription>
-										Search, add, edit, and remove contacts. Click a row to
-										inspect. Shift+click to range-select.
-									</CardDescription>
-								</div>
-								<div className="flex flex-wrap items-center gap-2">
+					{/* Contact ledger: lifted to PageHeader + plain bordered section. */}
+					<section className="flex flex-col gap-4">
+						<PageHeader
+							className="mb-0"
+							title="Contact ledger"
+							description="Search, add, edit, and remove contacts. Click a row to inspect. Shift+click to range-select."
+							actions={
+								<>
 									<CsvImportButton onImported={handleImported} />
 									<Button onClick={openAddSheet}>
 										<PlusIcon />
 										Add contact
 									</Button>
-								</div>
-							</div>
-							<div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-								<Input
-									className="w-full lg:max-w-sm"
-									onChange={(e) => setQuery(e.target.value)}
-									placeholder="Search contacts, phones, tags, or IDs"
-									value={query}
-								/>
-								<FilterTabs
-									ariaLabel="Subscriber status filter"
-									onChange={(value) =>
-										setStatusFilter(value as SubscriberFilter)
-									}
-									options={subscriberFilters}
-									value={statusFilter}
-								/>
-							</div>
-
-							{/* Bulk action bar */}
-							<BulkActionBar
-								selectedCount={selectedContactIds.size}
-								totalCount={filteredContacts.length}
-								allSelected={allFilteredSelected}
-								onSelectAll={selectAll}
-								onClearSelection={clearSelection}
-								onAction={handleBulkAction}
-								loading={bulkLoading}
+								</>
+							}
+						/>
+						<div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+							<Input
+								className="w-full lg:max-w-sm"
+								onChange={(e) => setQuery(e.target.value)}
+								placeholder="Search contacts, phones, tags, or IDs"
+								value={query}
 							/>
-						</CardHeader>
-						<CardContent>
+							<FilterTabs
+								ariaLabel="Subscriber status filter"
+								onChange={(value) => setStatusFilter(value as SubscriberFilter)}
+								options={subscriberFilters}
+								value={statusFilter}
+							/>
+						</div>
+
+						{/* Bulk action bar */}
+						<BulkActionBar
+							selectedCount={selectedContactIds.size}
+							totalCount={filteredContacts.length}
+							allSelected={allFilteredSelected}
+							onSelectAll={selectAll}
+							onClearSelection={clearSelection}
+							onAction={handleBulkAction}
+							loading={bulkLoading}
+						/>
+
+						<div className="rounded-xl border border-border/70">
 							{filteredContacts.length === 0 ? (
-								<Empty>
-									<EmptyHeader>
-										<EmptyMedia variant="icon">
-											<ContactRoundIcon />
-										</EmptyMedia>
-										<EmptyTitle>No contacts match this view</EmptyTitle>
-										<EmptyDescription>
-											Clear the search or change the filter to see more, or add
-											a new contact.
-										</EmptyDescription>
-									</EmptyHeader>
-									<EmptyContent>
-										<Button onClick={openAddSheet}>
-											<PlusIcon />
-											Add contact
-										</Button>
-									</EmptyContent>
-								</Empty>
+								<EmptyState
+									icon={ContactRoundIcon}
+									title="No contacts match this view"
+									description="Clear the search or change the filter to see more, or add a new contact."
+									action={{
+										label: "Add contact",
+										onClick: openAddSheet,
+									}}
+								/>
 							) : (
 								<Table>
 									<TableHeader>
@@ -1113,8 +1087,8 @@ export const ContactsWorkspace = ({
 									</TableBody>
 								</Table>
 							)}
-						</CardContent>
-					</Card>
+						</div>
+					</section>
 				</div>
 
 				{/* Contact detail panel */}
@@ -1230,18 +1204,12 @@ export const ContactsWorkspace = ({
 								</div>
 							</div>
 						) : (
-							<Empty className="min-h-[420px]">
-								<EmptyHeader>
-									<EmptyMedia variant="icon">
-										<ContactRoundIcon />
-									</EmptyMedia>
-									<EmptyTitle>No contact selected</EmptyTitle>
-									<EmptyDescription>
-										Pick a contact from the ledger to inspect profile data,
-										subscriber state, and operator notes.
-									</EmptyDescription>
-								</EmptyHeader>
-							</Empty>
+							<EmptyState
+								className="min-h-[420px]"
+								icon={ContactRoundIcon}
+								title="No contact selected"
+								description="Pick a contact from the ledger to inspect profile data, subscriber state, and operator notes."
+							/>
 						)}
 					</CardContent>
 				</Card>

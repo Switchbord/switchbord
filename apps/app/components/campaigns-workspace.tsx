@@ -30,6 +30,7 @@ import {
 } from "lucide-react";
 import { useDeferredValue, useMemo, useState } from "react";
 import { FilterTabs } from "@/components/ui/filter-tabs";
+import { PageHeader } from "@/components/ui/page-header";
 import { usePublishMargaretContext } from "@/hooks/use-publish-margaret-context";
 import { BroadcastComposer } from "./broadcast-composer";
 import { CampaignDeliveryAnalytics } from "./campaign-delivery-analytics";
@@ -155,52 +156,47 @@ export const CampaignsWorkspace = ({
 		<div className="grid gap-6 xl:grid-cols-[minmax(0,1.8fr)_420px]">
 			<div className="flex flex-col gap-6">
 				<div className="flex flex-col gap-6">
+					{/* Metric strip: plain bordered cells — not isolated Cards. */}
 					<div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-						<Card className="border-border/70">
-							<CardHeader className="gap-2">
-								<CardDescription>Running now</CardDescription>
-								<CardTitle className="text-2xl font-semibold tracking-tight">
-									{runningCount}
-								</CardTitle>
-							</CardHeader>
-							<CardContent className="text-sm text-muted-foreground">
+						<div className="rounded-xl border border-border/70 p-4">
+							<div className="text-sm text-muted-foreground">Running now</div>
+							<div className="mt-1 text-2xl font-semibold tracking-tight">
+								{runningCount}
+							</div>
+							<p className="mt-2 text-xs text-muted-foreground">
 								Active sends currently consuming queue and throughput budget.
-							</CardContent>
-						</Card>
-						<Card className="border-border/70">
-							<CardHeader className="gap-2">
-								<CardDescription>Scheduled</CardDescription>
-								<CardTitle className="text-2xl font-semibold tracking-tight">
-									{scheduledCount}
-								</CardTitle>
-							</CardHeader>
-							<CardContent className="text-sm text-muted-foreground">
+							</p>
+						</div>
+						<div className="rounded-xl border border-border/70 p-4">
+							<div className="text-sm text-muted-foreground">Scheduled</div>
+							<div className="mt-1 text-2xl font-semibold tracking-tight">
+								{scheduledCount}
+							</div>
+							<p className="mt-2 text-xs text-muted-foreground">
 								Queued campaign launches waiting on the configured start window.
-							</CardContent>
-						</Card>
-						<Card className="border-border/70">
-							<CardHeader className="gap-2">
-								<CardDescription>Total sent</CardDescription>
-								<CardTitle className="text-2xl font-semibold tracking-tight">
-									{totalSent}
-								</CardTitle>
-							</CardHeader>
-							<CardContent className="text-sm text-muted-foreground">
+							</p>
+						</div>
+						<div className="rounded-xl border border-border/70 p-4">
+							<div className="text-sm text-muted-foreground">Total sent</div>
+							<div className="mt-1 text-2xl font-semibold tracking-tight">
+								{totalSent}
+							</div>
+							<p className="mt-2 text-xs text-muted-foreground">
 								Across all visible campaign runs in this workspace snapshot.
-							</CardContent>
-						</Card>
-						<Card className="border-border/70">
-							<CardHeader className="gap-2">
-								<CardDescription>Total failures</CardDescription>
-								<CardTitle className="text-2xl font-semibold tracking-tight">
-									{totalFailures}
-								</CardTitle>
-							</CardHeader>
-							<CardContent className="text-sm text-muted-foreground">
+							</p>
+						</div>
+						<div className="rounded-xl border border-border/70 p-4">
+							<div className="text-sm text-muted-foreground">
+								Total failures
+							</div>
+							<div className="mt-1 text-2xl font-semibold tracking-tight">
+								{totalFailures}
+							</div>
+							<p className="mt-2 text-xs text-muted-foreground">
 								Failures should reconcile back into queue policy and operator
 								review.
-							</CardContent>
-						</Card>
+							</p>
+						</div>
 					</div>
 
 					{showComposer ? (
@@ -211,18 +207,14 @@ export const CampaignsWorkspace = ({
 						/>
 					) : null}
 
-					<Card className="border-border/70">
-						<CardHeader className="gap-4">
-							<div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-								<div className="flex flex-col gap-1">
-									<CardTitle>Campaign runs</CardTitle>
-									<CardDescription>
-										Inspect audience targets, queue output, delivery
-										performance, and failures before campaigns become a larger
-										orchestration surface.
-									</CardDescription>
-								</div>
-								<div className="flex items-center gap-2">
+					{/* Campaign runs: lifted to PageHeader + plain bordered section. */}
+					<section className="flex flex-col gap-4">
+						<PageHeader
+							className="mb-0"
+							title="Campaign runs"
+							description="Inspect audience targets, queue output, delivery performance, and failures before campaigns become a larger orchestration surface."
+							actions={
+								<>
 									<Button
 										variant="outline"
 										size="sm"
@@ -232,21 +224,21 @@ export const CampaignsWorkspace = ({
 										{showComposer ? "Hide composer" : "New broadcast"}
 									</Button>
 									<Input
-										className="w-full lg:max-w-sm"
+										className="w-full lg:max-w-xs"
 										onChange={(event) => setQuery(event.target.value)}
 										placeholder="Search campaigns, audiences, or templates"
 										value={query}
 									/>
-								</div>
-							</div>
-							<FilterTabs
-								ariaLabel="Status filter"
-								onChange={(value) => setStatusFilter(value as CampaignFilter)}
-								options={campaignFilters}
-								value={statusFilter}
-							/>
-						</CardHeader>
-						<CardContent>
+								</>
+							}
+						/>
+						<FilterTabs
+							ariaLabel="Status filter"
+							onChange={(value) => setStatusFilter(value as CampaignFilter)}
+							options={campaignFilters}
+							value={statusFilter}
+						/>
+						<div className="rounded-xl border border-border/70">
 							{filteredCampaigns.length === 0 ? (
 								<EmptyState
 									icon={FolderKanbanIcon}
@@ -301,8 +293,8 @@ export const CampaignsWorkspace = ({
 									</TableBody>
 								</Table>
 							)}
-						</CardContent>
-					</Card>
+						</div>
+					</section>
 				</div>
 			</div>
 
