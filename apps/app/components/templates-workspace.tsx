@@ -38,6 +38,7 @@ import type { Route } from "next";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useDeferredValue, useMemo, useState } from "react";
+import { PageHeader } from "@/components/ui/page-header";
 import { usePublishMargaretContext } from "@/hooks/use-publish-margaret-context";
 
 const formatDateTime = (value: string) => new Date(value).toLocaleString();
@@ -201,69 +202,60 @@ export const TemplatesWorkspace = ({
 		<div className="grid gap-6 xl:grid-cols-[minmax(0,1.8fr)_420px]">
 			<div className="flex flex-col gap-6">
 				<div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-					<Card className="border-border/70">
-						<CardHeader className="gap-2">
-							<CardDescription>Approved templates</CardDescription>
-							<CardTitle className="text-2xl font-semibold tracking-tight">
-								{approvedCount}
-							</CardTitle>
-						</CardHeader>
-						<CardContent className="text-sm text-muted-foreground">
+					<div className="rounded-xl border border-border/70 p-4">
+						<div className="text-sm text-muted-foreground">
+							Approved templates
+						</div>
+						<div className="mt-1 text-2xl font-semibold tracking-tight">
+							{approvedCount}
+						</div>
+						<p className="mt-2 text-xs text-muted-foreground">
 							Provider-safe sends can only use mirrored approved revisions.
-						</CardContent>
-					</Card>
-					<Card className="border-border/70">
-						<CardHeader className="gap-2">
-							<CardDescription>Locale coverage</CardDescription>
-							<CardTitle className="text-2xl font-semibold tracking-tight">
-								{localeCount}
-							</CardTitle>
-						</CardHeader>
-						<CardContent className="text-sm text-muted-foreground">
+						</p>
+					</div>
+					<div className="rounded-xl border border-border/70 p-4">
+						<div className="text-sm text-muted-foreground">Locale coverage</div>
+						<div className="mt-1 text-2xl font-semibold tracking-tight">
+							{localeCount}
+						</div>
+						<p className="mt-2 text-xs text-muted-foreground">
 							Distinct locales currently represented in the local mirror.
-						</CardContent>
-					</Card>
-					<Card className="border-border/70">
-						<CardHeader className="gap-2">
-							<CardDescription>Variables tracked</CardDescription>
-							<CardTitle className="text-2xl font-semibold tracking-tight">
-								{initialTemplates.reduce(
-									($total, { variables }) => $total + variables.length,
-									0,
-								)}
-							</CardTitle>
-						</CardHeader>
-						<CardContent className="text-sm text-muted-foreground">
+						</p>
+					</div>
+					<div className="rounded-xl border border-border/70 p-4">
+						<div className="text-sm text-muted-foreground">
+							Variables tracked
+						</div>
+						<div className="mt-1 text-2xl font-semibold tracking-tight">
+							{initialTemplates.reduce(
+								($total, { variables }) => $total + variables.length,
+								0,
+							)}
+						</div>
+						<p className="mt-2 text-xs text-muted-foreground">
 							Placeholders validated before sends are queued.
-						</CardContent>
-					</Card>
-					<Card className="border-border/70">
-						<CardHeader className="gap-2">
-							<CardDescription>Last mirrored</CardDescription>
-							<CardTitle className="text-lg font-semibold tracking-tight">
-								{latestSync ? formatDateTime(latestSync) : "Not synced"}
-							</CardTitle>
-						</CardHeader>
-						<CardContent className="text-sm text-muted-foreground">
+						</p>
+					</div>
+					<div className="rounded-xl border border-border/70 p-4">
+						<div className="text-sm text-muted-foreground">Last mirrored</div>
+						<div className="mt-1 text-lg font-semibold tracking-tight">
+							{latestSync ? formatDateTime(latestSync) : "Not synced"}
+						</div>
+						<p className="mt-2 text-xs text-muted-foreground">
 							Template metadata should stay current with provider revisions.
-						</CardContent>
-					</Card>
+						</p>
+					</div>
 				</div>
 
-				<Card className="border-border/70">
-					<CardHeader className="gap-4">
-						<div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-							<div className="flex flex-col gap-1">
-								<CardTitle>Template registry</CardTitle>
-								<CardDescription>
-									Inspect mirrored templates by category, locale, and variable
-									footprint before they are used in inbox, campaigns, or
-									journeys.
-								</CardDescription>
-							</div>
-							<div className="flex items-center gap-3">
+				<section className="flex flex-col gap-4">
+					<PageHeader
+						className="mb-0"
+						title="Template registry"
+						description="Inspect mirrored templates by category, locale, and variable footprint before they are used in inbox, campaigns, or journeys."
+						actions={
+							<>
 								<Input
-									className="w-full lg:max-w-sm"
+									className="w-full lg:max-w-xs"
 									onChange={(event) => setQuery(event.target.value)}
 									placeholder="Search names, locales, previews, or variables"
 									value={query}
@@ -287,24 +279,24 @@ export const TemplatesWorkspace = ({
 										New template
 									</Link>
 								</Button>
-							</div>
-						</div>
-						<Tabs
-							onValueChange={(value) =>
-								setCategoryFilter(value as CategoryFilter)
-							}
-							value={categoryFilter}
-						>
-							<TabsList>
-								{categoryFilters.map((filter) => (
-									<TabsTrigger key={filter.value} value={filter.value}>
-										{filter.label}
-									</TabsTrigger>
-								))}
-							</TabsList>
-						</Tabs>
-					</CardHeader>
-					<CardContent>
+							</>
+						}
+					/>
+					<Tabs
+						onValueChange={(value) =>
+							setCategoryFilter(value as CategoryFilter)
+						}
+						value={categoryFilter}
+					>
+						<TabsList>
+							{categoryFilters.map((filter) => (
+								<TabsTrigger key={filter.value} value={filter.value}>
+									{filter.label}
+								</TabsTrigger>
+							))}
+						</TabsList>
+					</Tabs>
+					<div className="rounded-xl border border-border/70">
 						{filteredTemplates.length === 0 ? (
 							initialTemplates.length === 0 ? (
 								<EmptyState
@@ -378,8 +370,8 @@ export const TemplatesWorkspace = ({
 								</TableBody>
 							</Table>
 						)}
-					</CardContent>
-				</Card>
+					</div>
+				</section>
 
 				{starterResults ? (
 					<Card className="border-border/70">

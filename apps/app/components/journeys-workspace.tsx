@@ -30,6 +30,7 @@ import type { Route } from "next";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useDeferredValue, useMemo, useState } from "react";
+import { PageHeader } from "@/components/ui/page-header";
 
 const formatDateTime = (value: string | undefined) =>
 	value ? new Date(value).toLocaleString() : "Not published";
@@ -141,65 +142,55 @@ export const JourneysWorkspace = ({
 		<div className="grid gap-6 xl:grid-cols-[minmax(0,1.8fr)_420px]">
 			<div className="flex flex-col gap-6">
 				<div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-					<Card className="border-border/70">
-						<CardHeader className="gap-2">
-							<CardDescription>Journey definitions</CardDescription>
-							<CardTitle className="text-2xl font-semibold tracking-tight">
-								{initialJourneys.length}
-							</CardTitle>
-						</CardHeader>
-						<CardContent className="text-sm text-muted-foreground">
+					<div className="rounded-xl border border-border/70 p-4">
+						<div className="text-sm text-muted-foreground">
+							Journey definitions
+						</div>
+						<div className="mt-1 text-2xl font-semibold tracking-tight">
+							{initialJourneys.length}
+						</div>
+						<p className="mt-2 text-xs text-muted-foreground">
 							Versioned workflow entries replacing Charles journey ownership.
-						</CardContent>
-					</Card>
-					<Card className="border-border/70">
-						<CardHeader className="gap-2">
-							<CardDescription>Active now</CardDescription>
-							<CardTitle className="text-2xl font-semibold tracking-tight">
-								{activeCount}
-							</CardTitle>
-						</CardHeader>
-						<CardContent className="text-sm text-muted-foreground">
+						</p>
+					</div>
+					<div className="rounded-xl border border-border/70 p-4">
+						<div className="text-sm text-muted-foreground">Active now</div>
+						<div className="mt-1 text-2xl font-semibold tracking-tight">
+							{activeCount}
+						</div>
+						<p className="mt-2 text-xs text-muted-foreground">
 							Active journey definitions available for trigger evaluation.
-						</CardContent>
-					</Card>
-					<Card className="border-border/70">
-						<CardHeader className="gap-2">
-							<CardDescription>Published</CardDescription>
-							<CardTitle className="text-2xl font-semibold tracking-tight">
-								{publishedCount}
-							</CardTitle>
-						</CardHeader>
-						<CardContent className="text-sm text-muted-foreground">
+						</p>
+					</div>
+					<div className="rounded-xl border border-border/70 p-4">
+						<div className="text-sm text-muted-foreground">Published</div>
+						<div className="mt-1 text-2xl font-semibold tracking-tight">
+							{publishedCount}
+						</div>
+						<p className="mt-2 text-xs text-muted-foreground">
 							Draft definitions are intentionally separate from the live set.
-						</CardContent>
-					</Card>
-					<Card className="border-border/70">
-						<CardHeader className="gap-2">
-							<CardDescription>Trigger types</CardDescription>
-							<CardTitle className="text-2xl font-semibold tracking-tight">
-								{new Set(initialJourneys.map(({ trigger }) => trigger)).size}
-							</CardTitle>
-						</CardHeader>
-						<CardContent className="text-sm text-muted-foreground">
+						</p>
+					</div>
+					<div className="rounded-xl border border-border/70 p-4">
+						<div className="text-sm text-muted-foreground">Trigger types</div>
+						<div className="mt-1 text-2xl font-semibold tracking-tight">
+							{new Set(initialJourneys.map(({ trigger }) => trigger)).size}
+						</div>
+						<p className="mt-2 text-xs text-muted-foreground">
 							Distinct runtime triggers currently modelled in this workspace.
-						</CardContent>
-					</Card>
+						</p>
+					</div>
 				</div>
 
-				<Card className="border-border/70">
-					<CardHeader className="gap-4">
-						<div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-							<div className="flex flex-col gap-1">
-								<CardTitle>Journey registry</CardTitle>
-								<CardDescription>
-									Track lifecycle state, versioning, and trigger intent while
-									the canvas and execution runtime continue to mature.
-								</CardDescription>
-							</div>
-							<div className="flex w-full flex-col gap-2 lg:w-auto lg:flex-row lg:items-center">
+				<section className="flex flex-col gap-4">
+					<PageHeader
+						className="mb-0"
+						title="Journey registry"
+						description="Track lifecycle state, versioning, and trigger intent while the canvas and execution runtime continue to mature."
+						actions={
+							<>
 								<Input
-									className="w-full lg:max-w-sm"
+									className="w-full lg:max-w-xs"
 									onChange={(event) => setQuery(event.target.value)}
 									placeholder="Search journeys by name or trigger"
 									value={query}
@@ -209,22 +200,22 @@ export const JourneysWorkspace = ({
 										<PlusIcon className="size-4" /> New journey
 									</Link>
 								</Button>
-							</div>
-						</div>
-						<Tabs
-							onValueChange={(value) => setStatusFilter(value as JourneyFilter)}
-							value={statusFilter}
-						>
-							<TabsList>
-								{journeyFilters.map((filter) => (
-									<TabsTrigger key={filter.value} value={filter.value}>
-										{filter.label}
-									</TabsTrigger>
-								))}
-							</TabsList>
-						</Tabs>
-					</CardHeader>
-					<CardContent className="grid gap-4">
+							</>
+						}
+					/>
+					<Tabs
+						onValueChange={(value) => setStatusFilter(value as JourneyFilter)}
+						value={statusFilter}
+					>
+						<TabsList>
+							{journeyFilters.map((filter) => (
+								<TabsTrigger key={filter.value} value={filter.value}>
+									{filter.label}
+								</TabsTrigger>
+							))}
+						</TabsList>
+					</Tabs>
+					<div className="grid gap-4">
 						{filteredJourneys.length === 0 ? (
 							<EmptyState
 								icon={WaypointsIcon}
@@ -263,8 +254,8 @@ export const JourneysWorkspace = ({
 								</Link>
 							))
 						)}
-					</CardContent>
-				</Card>
+					</div>
+				</section>
 			</div>
 
 			<div className="flex flex-col gap-6">
