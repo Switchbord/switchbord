@@ -26,6 +26,6 @@
 		"@repo/typescript-config": "workspace:*",
 		"@types/node": "^25.6.0",
 		"next": "16.2.3",
-		"typescript": "^6.0.2"
+		"typescript": "^6.0.3"
 	}
 }
