@@ -24,6 +24,11 @@ const TOOL_PERMISSIONS: ToolPermission[] = [
 	{ toolName: "getUsageStats", minRole: "viewer" },
 	{ toolName: "openSetupGuide", minRole: "viewer" },
 	{ toolName: "explainFeature", minRole: "viewer" },
+	// BORD-321: CRM tools (read-only)
+	{ toolName: "findContactByEmailOrPhone", minRole: "viewer" },
+	{ toolName: "searchContactsByName", minRole: "viewer" },
+	{ toolName: "listContactConversations", minRole: "viewer" },
+	{ toolName: "knowledgeBaseSearch", minRole: "viewer" },
 	// Mutation tools: operator+
 	{ toolName: "draftMessage", minRole: "operator" },
 	{ toolName: "sendMessage", minRole: "operator" },
@@ -33,6 +38,9 @@ const TOOL_PERMISSIONS: ToolPermission[] = [
 	{ toolName: "tagContacts", minRole: "operator" },
 	{ toolName: "createTemplate", minRole: "operator" },
 	{ toolName: "generateTemplate", minRole: "operator" },
+	// BORD-321: CRM mutation tools
+	{ toolName: "upsertContact", minRole: "operator" },
+	{ toolName: "recordContactNote", minRole: "operator" },
 	// High-impact tools: admin only
 	{ toolName: "planAndExecute", minRole: "admin" },
 	{ toolName: "createCampaign", minRole: "admin" },
