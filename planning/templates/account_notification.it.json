@@ -1,0 +1,14 @@
+{
+  "name": "account_notification",
+  "language": "it",
+  "category": "UTILITY",
+  "components": [
+    {
+      "type": "BODY",
+      "text": "Ciao {{1}}, {{2}}. Ti avvisiamo se ci saranno cambiamenti.",
+      "example": {
+        "body_text": [["Alessia", "il tuo abbonamento è stato rinnovato"]]
+      }
+    }
+  ]
+}

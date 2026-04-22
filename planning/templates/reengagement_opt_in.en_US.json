@@ -1,0 +1,21 @@
+{
+  "name": "reengagement_opt_in",
+  "language": "en_US",
+  "category": "MARKETING",
+  "components": [
+    {
+      "type": "BODY",
+      "text": "Hi {{1}}, we'd love to keep you in the loop with offers and updates from Switchbord. Would you like to opt in?",
+      "example": {
+        "body_text": [["Alex"]]
+      }
+    },
+    {
+      "type": "BUTTONS",
+      "buttons": [
+        { "type": "QUICK_REPLY", "text": "Yes" },
+        { "type": "QUICK_REPLY", "text": "No" }
+      ]
+    }
+  ]
+}

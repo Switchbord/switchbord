@@ -1,0 +1,117 @@
+{
+  "submitted": 10,
+  "errored": 0,
+  "errors": [],
+  "entries": [
+    {
+      "file": "account_notification.en_US.json",
+      "name": "account_notification",
+      "language": "en_US",
+      "status_code": 200,
+      "response": {
+        "id": "2910555122472842",
+        "status": "PENDING",
+        "category": "UTILITY"
+      }
+    },
+    {
+      "file": "account_notification.it.json",
+      "name": "account_notification",
+      "language": "it",
+      "status_code": 200,
+      "response": {
+        "id": "3328420143998442",
+        "status": "PENDING",
+        "category": "UTILITY"
+      }
+    },
+    {
+      "file": "appointment_reminder.en_US.json",
+      "name": "appointment_reminder",
+      "language": "en_US",
+      "status_code": 200,
+      "response": {
+        "id": "953087990644232",
+        "status": "PENDING",
+        "category": "UTILITY"
+      }
+    },
+    {
+      "file": "appointment_reminder.it.json",
+      "name": "appointment_reminder",
+      "language": "it",
+      "status_code": 200,
+      "response": {
+        "id": "4256002144713152",
+        "status": "PENDING",
+        "category": "UTILITY"
+      }
+    },
+    {
+      "file": "opt_out_confirmed.en_US.json",
+      "name": "opt_out_confirmed",
+      "language": "en_US",
+      "status_code": 200,
+      "response": {
+        "id": "1321020823458778",
+        "status": "PENDING",
+        "category": "UTILITY"
+      }
+    },
+    {
+      "file": "opt_out_confirmed.it.json",
+      "name": "opt_out_confirmed",
+      "language": "it",
+      "status_code": 200,
+      "response": {
+        "id": "945811658253999",
+        "status": "PENDING",
+        "category": "UTILITY"
+      }
+    },
+    {
+      "file": "otp_login_code.en_US.json",
+      "name": "otp_login_code",
+      "language": "en_US",
+      "status_code": 200,
+      "response": {
+        "id": "1291670129725163",
+        "status": "APPROVED",
+        "category": "AUTHENTICATION"
+      }
+    },
+    {
+      "file": "otp_login_code.it.json",
+      "name": "otp_login_code",
+      "language": "it",
+      "status_code": 200,
+      "response": {
+        "id": "4316181298710391",
+        "status": "APPROVED",
+        "category": "AUTHENTICATION"
+      }
+    },
+    {
+      "file": "reengagement_opt_in.en_US.json",
+      "name": "reengagement_opt_in",
+      "language": "en_US",
+      "status_code": 200,
+      "response": {
+        "id": "2040989709783322",
+        "status": "PENDING",
+        "category": "MARKETING"
+      }
+    },
+    {
+      "file": "reengagement_opt_in.it.json",
+      "name": "reengagement_opt_in",
+      "language": "it",
+      "status_code": 200,
+      "response": {
+        "id": "960961503317240",
+        "status": "PENDING",
+        "category": "MARKETING"
+      }
+    }
+  ]
+}

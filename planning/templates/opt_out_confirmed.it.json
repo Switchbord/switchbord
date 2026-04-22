@@ -1,0 +1,11 @@
+{
+  "name": "opt_out_confirmed",
+  "language": "it",
+  "category": "UTILITY",
+  "components": [
+    {
+      "type": "BODY",
+      "text": "Sei stato disiscritto dagli aggiornamenti di Switchbord. Rispondi INIZIA quando vuoi per reiscriverti."
+    }
+  ]
+}
