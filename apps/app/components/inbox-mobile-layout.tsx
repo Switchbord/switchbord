@@ -13,7 +13,6 @@ import {
 import { Separator } from "@repo/design-system/components/ui/separator";
 import { Textarea } from "@repo/design-system/components/ui/textarea";
 import { ConversationStatusBadge } from "@repo/design-system/components/whatsapp/conversation-status-badge";
-import { DeliveryStatusBadge } from "@repo/design-system/components/whatsapp/delivery-status-badge";
 import { formatRelativeTime } from "@repo/design-system/lib/format-time";
 import { cn } from "@repo/design-system/lib/utils";
 import type { Conversation, Template } from "@repo/domain";
@@ -25,13 +24,15 @@ import {
 	InboxIcon,
 	MessageSquare,
 	MessageSquareIcon,
-	PencilIcon,
 	SendIcon,
 	ShieldCheckIcon,
 	User,
 } from "lucide-react";
 import { useCallback, useMemo, useState } from "react";
-import { MessageMediaContent } from "./message-media-content";
+import { ImageLightbox } from "./inbox/image-lightbox";
+import { collectLightboxMedia, groupMessages } from "./inbox/media-grouping";
+import { MessageBubble, sameRun } from "./inbox/message-bubble";
+import { MediaGrid } from "./inbox/message-media";
 
 // ── Types ─────────────────────────────────────────────────────────────
 
@@ -208,6 +209,85 @@ const ConversationListPane = ({
 	);
 };
 
+const MobileMessageList = ({
+	conversation,
+}: {
+	conversation: Conversation;
+}) => {
+	const [lightboxMessageId, setLightboxMessageId] = useState<string | null>(
+		null,
+	);
+	const groups = useMemo(
+		() => groupMessages(conversation.messages),
+		[conversation.messages],
+	);
+	const lightboxItems = useMemo(
+		() => collectLightboxMedia(conversation.messages),
+		[conversation.messages],
+	);
+	const lightboxIndex = lightboxMessageId
+		? lightboxItems.findIndex((m) => m.id === lightboxMessageId)
+		: -1;
+	const flat = conversation.messages;
+	return (
+		<>
+			{groups.map((group) => {
+				if (group.kind === "image-group") {
+					const last = group.messages[group.messages.length - 1];
+					return (
+						<MessageBubble
+							key={`group-${group.messages[0].id}`}
+							message={last}
+							isRunStart
+							isRunEnd
+							mediaOverride={
+								<MediaGrid
+									messages={group.messages}
+									onOpenAt={(i) => setLightboxMessageId(group.messages[i].id)}
+								/>
+							}
+						/>
+					);
+				}
+				const msg = group.message;
+				const idx = flat.findIndex((m) => m.id === msg.id);
+				const prev = idx > 0 ? flat[idx - 1] : null;
+				const next = idx >= 0 && idx < flat.length - 1 ? flat[idx + 1] : null;
+				const isRunStart = !prev || !sameRun(prev, msg);
+				const isRunEnd = !next || !sameRun(msg, next);
+				return (
+					<MessageBubble
+						key={msg.id}
+						message={msg}
+						isRunStart={isRunStart}
+						isRunEnd={isRunEnd}
+						onOpenLightbox={
+							msg.media?.url &&
+							(msg.media.type === "image" ||
+								msg.media.type === "sticker" ||
+								msg.media.type === "video" ||
+								msg.media.type === "audio")
+								? () => setLightboxMessageId(msg.id)
+								: undefined
+						}
+					/>
+				);
+			})}
+			<ImageLightbox
+				open={lightboxIndex >= 0}
+				items={lightboxItems}
+				index={lightboxIndex < 0 ? 0 : lightboxIndex}
+				onOpenChange={(open) => {
+					if (!open) setLightboxMessageId(null);
+				}}
+				onIndexChange={(i) =>
+					setLightboxMessageId(lightboxItems[i]?.id ?? null)
+				}
+			/>
+		</>
+	);
+};
+
 const ConversationDetailPane = ({
 	conversation,
 	draft,
@@ -267,53 +347,8 @@ const ConversationDetailPane = ({
 
 		{/* Messages */}
 		<div className="flex-1 overflow-y-auto">
-			<div className="space-y-3 p-3">
-				{conversation.messages.map((message) => {
-					const isDraft = message.deliveryStatus === "draft";
-					return (
-						<div
-							key={message.id}
-							className={cn(
-								"flex",
-								message.direction === "outbound"
-									? "justify-end"
-									: "justify-start",
-							)}
-						>
-							<div
-								className={cn(
-									"max-w-[85%] space-y-1 rounded-2xl border px-3 py-2 shadow-sm",
-									isDraft
-										? "border-dashed border-amber-400/60 bg-amber-50/50"
-										: message.direction === "outbound"
-											? "bg-primary/5 border-primary/20"
-											: "bg-card",
-								)}
-							>
-								<div className="flex flex-wrap items-center gap-1.5 text-[10px] text-muted-foreground">
-									<span>{message.authorLabel}</span>
-									<span>{new Date(message.createdAt).toLocaleString()}</span>
-									{isDraft ? (
-										<span className="inline-flex items-center gap-0.5 rounded-full bg-amber-100 px-1.5 py-0.5 font-medium text-amber-700">
-											<PencilIcon className="size-2.5" />
-											Draft
-										</span>
-									) : (
-										<DeliveryStatusBadge status={message.deliveryStatus} />
-									)}
-								</div>
-								<div className="whitespace-pre-wrap text-sm leading-6">
-									{message.media ? (
-										<div className="mb-2">
-											<MessageMediaContent media={message.media} />
-										</div>
-									) : null}
-									{message.media?.caption ?? message.body}
-								</div>
-							</div>
-						</div>
-					);
-				})}
+			<div className="space-y-1 p-3">
+				<MobileMessageList conversation={conversation} />
 			</div>
 		</div>
 
