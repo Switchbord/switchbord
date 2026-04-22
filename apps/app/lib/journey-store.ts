@@ -140,9 +140,10 @@ export const createDraftJourney = async (input: {
 	description?: string;
 	trigger?: string;
 	userId: string;
+	graph?: JourneyGraph;
 }): Promise<JourneyDetail> => {
 	const admin = createAdminClient();
-	const graph = emptyGraph();
+	const graph = input.graph ?? emptyGraph();
 	// biome-ignore lint/suspicious/noExplicitAny: Supabase dynamic query builder
 	const { data, error } = await (admin as any)
 		.from("journeys")
