@@ -1,5 +1,10 @@
 "use client";
 
+import {
+	Alert,
+	AlertDescription,
+	AlertTitle,
+} from "@repo/design-system/components/ui/alert";
 import { Button } from "@repo/design-system/components/ui/button";
 import { Input } from "@repo/design-system/components/ui/input";
 import { Label } from "@repo/design-system/components/ui/label";
@@ -11,6 +16,11 @@ import {
 	SelectValue,
 } from "@repo/design-system/components/ui/select";
 import { Textarea } from "@repo/design-system/components/ui/textarea";
+import {
+	Tooltip,
+	TooltipContent,
+	TooltipTrigger,
+} from "@repo/design-system/components/ui/tooltip";
 import type {
 	RichTemplate,
 	TemplateButton,
@@ -32,6 +42,7 @@ import {
 import {
 	FileTextIcon,
 	ImageIcon,
+	InfoIcon,
 	PlusIcon,
 	Trash2Icon,
 	VideoIcon,
@@ -44,6 +55,8 @@ import {
 	useRef,
 	useState,
 } from "react";
+import { suggestCategory } from "./templates/suggest-category";
+import { TemplateHelpCard } from "./templates/template-help-card";
 import { WhatsAppTemplatePreview } from "./whatsapp-template-preview";
 
 // ---------------------------------------------------------------------------
@@ -69,6 +82,53 @@ const FORMAT_ICONS: Record<TemplateHeaderFormat, ReactNode> = {
 };
 
 // ---------------------------------------------------------------------------
+// Tooltip copy
+// ---------------------------------------------------------------------------
+
+const HINT_NAME =
+	"Lowercase letters, numbers, and underscores only. Must start with a letter. Up to 512 characters. Must be unique per workspace.";
+const HINT_LOCALE =
+	"Each language is a separate template in Meta. Submit the same template name once per language you want to support.";
+const HINT_BODY =
+	"Use {{1}}, {{2}}, {{3}} for variables. Don’t start or end the message with a variable. Don’t place two variables adjacent with only punctuation between them.";
+const HINT_EXAMPLES =
+	"Use meaningful sample values (names, places). Meta rejects examples that are just numbers or symbols.";
+const HINT_BUTTONS =
+	"Max 3 Quick Reply, 2 URL, 1 Phone. Button text under 25 characters. Marketing templates should include an Unsubscribe option.";
+const CATEGORY_HINTS: Record<RichTemplate["category"], string> = {
+	UTILITY:
+		"For transactional messages: confirmations, reminders, updates. Lower per-message cost.",
+	MARKETING:
+		"For promotional content. Requires opt-out. Higher per-message cost. Subject to stricter review.",
+	AUTHENTICATION:
+		"For one-time passwords and security codes only. Specific structure required.",
+};
+
+// ---------------------------------------------------------------------------
+// Field hint — inline info icon with tooltip
+// ---------------------------------------------------------------------------
+
+function FieldHint({ text }: { text: string }) {
+	return (
+		<Tooltip>
+			<TooltipTrigger asChild>
+				<button
+					aria-label="More info"
+					className="inline-flex size-4 items-center justify-center text-muted-foreground hover:text-foreground"
+					tabIndex={-1}
+					type="button"
+				>
+					<InfoIcon className="size-3.5" />
+				</button>
+			</TooltipTrigger>
+			<TooltipContent className="max-w-xs" side="top">
+				{text}
+			</TooltipContent>
+		</Tooltip>
+	);
+}
+
+// ---------------------------------------------------------------------------
 // Main component
 // ---------------------------------------------------------------------------
 
@@ -82,6 +142,7 @@ export function TemplateBuilder({
 	const [variableValues, setVariableValues] = useState<Record<string, string>>(
 		{},
 	);
+	const [suggestionDismissed, setSuggestionDismissed] = useState(false);
 	const bodyRef = useRef<HTMLTextAreaElement>(null);
 
 	const update = useCallback(
@@ -235,6 +296,32 @@ export function TemplateBuilder({
 	const bodyVarCount = (template.body.text.match(/\{\{\d+\}\}/g) ?? []).length;
 	const buttonCount = template.buttons?.length ?? 0;
 
+	// Ordered list of positional variable numbers referenced in the body —
+	// e.g. "{{1}} ... {{3}}" → [1, 3]. Drives the example-value chip row.
+	const bodyVariableNumbers = useMemo(() => {
+		const set = new Set<number>();
+		for (const m of template.body.text.matchAll(/\{\{(\d+)\}\}/g)) {
+			set.add(Number.parseInt(m[1], 10));
+		}
+		return [...set].sort((a, b) => a - b);
+	}, [template.body.text]);
+
+	// Update a single body example value, keyed by positional index ("1", "2", …).
+	// Persisted onto `template.body.examples` so it round-trips through the
+	// RichTemplate → Meta Cloud API mapper as `example.body_text[0]`.
+	const updateBodyExample = useCallback(
+		(n: number, value: string) => {
+			const prev = template.body.examples ?? {};
+			update({
+				body: {
+					...template.body,
+					examples: { ...prev, [String(n)]: value },
+				},
+			});
+		},
+		[template.body, update],
+	);
+
 	return (
 		<div className="flex h-full gap-0 overflow-hidden">
 			{/* Left pane: Builder form */}
@@ -248,12 +335,63 @@ export function TemplateBuilder({
 					)}
 				</div>
 				<div className="flex-1 overflow-y-auto p-4 space-y-6">
+					<TemplateHelpCard />
+					{/* === Category auto-suggest banner === */}
+					{(() => {
+						const suggested = suggestCategory(template.body.text);
+						const hasBody = template.body.text.trim().length > 0;
+						if (
+							!hasBody ||
+							suggestionDismissed ||
+							suggested === template.category
+						) {
+							return null;
+						}
+						return (
+							<Alert>
+								<InfoIcon />
+								<AlertTitle>This looks like a {suggested} template.</AlertTitle>
+								<AlertDescription>
+									<p>
+										Meta may re-categorise it if you submit as{" "}
+										{template.category}, which can affect pricing and review
+										time.
+									</p>
+									<div className="flex gap-2 pt-1">
+										<Button
+											onClick={() =>
+												update({
+													category: suggested as RichTemplate["category"],
+												})
+											}
+											size="sm"
+											type="button"
+											variant="default"
+										>
+											Change to {suggested}
+										</Button>
+										<Button
+											onClick={() => setSuggestionDismissed(true)}
+											size="sm"
+											type="button"
+											variant="outline"
+										>
+											Keep as-is
+										</Button>
+									</div>
+								</AlertDescription>
+							</Alert>
+						);
+					})()}
 					{/* === Name / Language / Category === */}
 					<div className="grid gap-3 sm:grid-cols-3">
 						<div className="space-y-1">
-							<Label className="text-xs" htmlFor="tpl-name">
-								Name
-							</Label>
+							<div className="flex items-center gap-1">
+								<Label className="text-xs" htmlFor="tpl-name">
+									Name
+								</Label>
+								<FieldHint text={HINT_NAME} />
+							</div>
 							<Input
 								className="h-8 font-mono text-sm"
 								id="tpl-name"
@@ -274,7 +412,10 @@ export function TemplateBuilder({
 							))}
 						</div>
 						<div className="space-y-1">
-							<Label className="text-xs">Language</Label>
+							<div className="flex items-center gap-1">
+								<Label className="text-xs">Language</Label>
+								<FieldHint text={HINT_LOCALE} />
+							</div>
 							<Select
 								onValueChange={(v) => update({ language: v })}
 								value={template.language}
@@ -293,7 +434,10 @@ export function TemplateBuilder({
 							</Select>
 						</div>
 						<div className="space-y-1">
-							<Label className="text-xs">Category</Label>
+							<div className="flex items-center gap-1">
+								<Label className="text-xs">Category</Label>
+								<FieldHint text={CATEGORY_HINTS[template.category]} />
+							</div>
 							<Select
 								onValueChange={(v) =>
 									update({ category: v as RichTemplate["category"] })
@@ -304,9 +448,21 @@ export function TemplateBuilder({
 									<SelectValue />
 								</SelectTrigger>
 								<SelectContent>
-									<SelectItem value="MARKETING">Marketing</SelectItem>
-									<SelectItem value="UTILITY">Utility</SelectItem>
-									<SelectItem value="AUTHENTICATION">Authentication</SelectItem>
+									<SelectItem
+										value="MARKETING"
+										title={CATEGORY_HINTS.MARKETING}
+									>
+										Marketing
+									</SelectItem>
+									<SelectItem value="UTILITY" title={CATEGORY_HINTS.UTILITY}>
+										Utility
+									</SelectItem>
+									<SelectItem
+										title={CATEGORY_HINTS.AUTHENTICATION}
+										value="AUTHENTICATION"
+									>
+										Authentication
+									</SelectItem>
 								</SelectContent>
 							</Select>
 						</div>
@@ -436,9 +592,12 @@ export function TemplateBuilder({
 					{/* === Body === */}
 					<div className="rounded-lg border p-4 space-y-3">
 						<div className="flex items-center justify-between">
-							<Label className="text-sm font-medium" htmlFor="body-text">
-								Body
-							</Label>
+							<div className="flex items-center gap-1">
+								<Label className="text-sm font-medium" htmlFor="body-text">
+									Body
+								</Label>
+								<FieldHint text={HINT_BODY} />
+							</div>
 							<span className="text-xs text-muted-foreground">
 								{template.body.text.length}/{BODY_TEXT_MAX} · {bodyVarCount}{" "}
 								variable{bodyVarCount !== 1 ? "s" : ""}
@@ -469,6 +628,36 @@ export function TemplateBuilder({
 								Adds {`{{${bodyVarCount + 1}}}`} at cursor
 							</span>
 						</div>
+						{bodyVariableNumbers.length > 0 && (
+							<div className="space-y-1">
+								<div className="flex items-center gap-1">
+									<Label className="text-xs">Example values</Label>
+									<FieldHint text={HINT_EXAMPLES} />
+								</div>
+								<div className="flex flex-wrap gap-2">
+									{bodyVariableNumbers.map((n) => (
+										<div
+											className="flex items-center gap-1 rounded-md border px-2 py-1 text-sm"
+											key={n}
+										>
+											<Label
+												className="text-xs text-muted-foreground font-mono"
+												htmlFor={`body-example-${n}`}
+											>
+												{`{{${n}}}`}
+											</Label>
+											<Input
+												className="h-7 w-32 text-xs"
+												id={`body-example-${n}`}
+												onChange={(e) => updateBodyExample(n, e.target.value)}
+												placeholder={`example ${n}`}
+												value={template.body.examples?.[String(n)] ?? ""}
+											/>
+										</div>
+									))}
+								</div>
+							</div>
+						)}
 						{issuesByField.body?.map((i) => (
 							<p key={i.message} className="text-xs text-destructive">
 								{i.message}
@@ -527,9 +716,12 @@ export function TemplateBuilder({
 					{/* === Buttons === */}
 					<div className="rounded-lg border p-4 space-y-3">
 						<div className="flex items-center justify-between">
-							<Label className="text-sm font-medium">
-								Buttons ({buttonCount}/{MAX_BUTTONS})
-							</Label>
+							<div className="flex items-center gap-1">
+								<Label className="text-sm font-medium">
+									Buttons ({buttonCount}/{MAX_BUTTONS})
+								</Label>
+								<FieldHint text={HINT_BUTTONS} />
+							</div>
 							{buttonCount < MAX_BUTTONS ? (
 								<Button
 									onClick={() => addButton("QUICK_REPLY")}
