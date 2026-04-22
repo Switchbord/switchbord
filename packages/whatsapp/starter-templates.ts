@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// GB Viaggi starter WhatsApp templates (BORD-318 + BORD-319)
+// GB Viaggi starter WhatsApp templates (BORD-318 + BORD-319 + BORD-336)
 // ---------------------------------------------------------------------------
 //
 // 8 UTILITY templates (BORD-318) + 5 MARKETING templates (BORD-319), defined
@@ -7,6 +7,17 @@
 // ./templates.ts). Each entry carries one language variant — most templates
 // are defined for both Italian ("it") and English ("en"). Language codes use
 // the 2-letter form that WhatsApp expects for template submission.
+//
+// BORD-336 rewrite notes:
+//  - Every body has static text at both the start and the end — no leading
+//    or trailing {{N}} placeholders (Meta rejects those at submit time).
+//  - Placeholders are separated by ≥ 3 words of static text so the
+//    adjacent-variable check never fires.
+//  - Example values are realistic free-form strings with at least one
+//    alphabetic character (Meta rejects bare-number / symbol-only examples).
+//  - Every MARKETING template includes an explicit opt-out QUICK_REPLY
+//    ("Unsubscribe" / "Non scrivetemi più").
+//  - `suggested_category` is added for UI hints; it is NOT sent to Meta.
 //
 // Pitfalls baked in:
 //  - category is UPPERCASE (UTILITY, MARKETING, AUTHENTICATION)
@@ -25,8 +36,13 @@ import type { MetaTemplateCreateInput } from "./templates";
  *   - { type: "BODY", text, example? }
  *   - { type: "FOOTER", text }
  *   - { type: "BUTTONS", buttons: [ ... ] }
+ *
+ * `suggested_category` is a Switchbord-only hint used by the UI and is
+ * stripped before the payload is POSTed to Meta (it's not a Meta field).
  */
-export type StarterTemplate = MetaTemplateCreateInput;
+export type StarterTemplate = MetaTemplateCreateInput & {
+	readonly suggested_category?: "UTILITY" | "MARKETING" | "AUTHENTICATION";
+};
 
 // ---------------------------------------------------------------------------
 // UTILITY (BORD-318) — 8 templates (IT + EN where applicable)
@@ -38,12 +54,13 @@ const utilityTemplates: readonly StarterTemplate[] = [
 		name: "invoice_ready",
 		language: "it",
 		category: "UTILITY",
+		suggested_category: "UTILITY",
 		components: [
 			{
 				type: "BODY",
-				text: "Ciao {{1}}, la tua fattura per il viaggio a {{2}} è pronta. Visualizzala: {{3}}",
+				text: "Ciao {{1}}, la tua fattura per il viaggio a {{2}} è pronta. Puoi consultarla al link indicato qui sotto.",
 				example: {
-					body_text: [["Marco", "Parigi", "https://example.com/f/123"]],
+					body_text: [["Marco", "Parigi"]],
 				},
 			},
 			{ type: "FOOTER", text: "GB Viaggi" },
@@ -54,12 +71,13 @@ const utilityTemplates: readonly StarterTemplate[] = [
 		name: "invoice_ready",
 		language: "en",
 		category: "UTILITY",
+		suggested_category: "UTILITY",
 		components: [
 			{
 				type: "BODY",
-				text: "Hi {{1}}, your invoice for trip to {{2}} is ready. View: {{3}}",
+				text: "Hi {{1}}, your invoice for the trip to {{2}} is ready. You can view it at the link below.",
 				example: {
-					body_text: [["Marco", "Paris", "https://example.com/f/123"]],
+					body_text: [["Marco", "Paris"]],
 				},
 			},
 			{ type: "FOOTER", text: "GB Viaggi" },
@@ -71,14 +89,13 @@ const utilityTemplates: readonly StarterTemplate[] = [
 		name: "quote_ready",
 		language: "it",
 		category: "UTILITY",
+		suggested_category: "UTILITY",
 		components: [
 			{
 				type: "BODY",
-				text: "Ciao {{1}}, il preventivo per {{2}} è pronto. Visualizza: {{3}}. Valido fino al {{4}}",
+				text: "Ciao {{1}}, il preventivo per il viaggio a {{2}} è pronto ed è valido fino al {{3}}. Aprilo dal pulsante qui sotto.",
 				example: {
-					body_text: [
-						["Marco", "Parigi", "https://example.com/q/123", "31/12/2025"],
-					],
+					body_text: [["Marco", "Parigi", "31 dicembre 2025"]],
 				},
 			},
 			{ type: "FOOTER", text: "GB Viaggi" },
@@ -100,14 +117,13 @@ const utilityTemplates: readonly StarterTemplate[] = [
 		name: "quote_ready",
 		language: "en",
 		category: "UTILITY",
+		suggested_category: "UTILITY",
 		components: [
 			{
 				type: "BODY",
-				text: "Hi {{1}}, your quote for {{2}} is ready. View: {{3}}. Valid until {{4}}",
+				text: "Hi {{1}}, your quote for the trip to {{2}} is ready and valid until {{3}}. Open it from the button below.",
 				example: {
-					body_text: [
-						["Marco", "Paris", "https://example.com/q/123", "2025-12-31"],
-					],
+					body_text: [["Marco", "Paris", "December 31, 2025"]],
 				},
 			},
 			{ type: "FOOTER", text: "GB Viaggi" },
@@ -130,12 +146,15 @@ const utilityTemplates: readonly StarterTemplate[] = [
 		name: "booking_confirmed",
 		language: "it",
 		category: "UTILITY",
+		suggested_category: "UTILITY",
 		components: [
 			{
 				type: "BODY",
-				text: "{{1}}, il tuo viaggio a {{2}} del {{3}} è confermato. Riferimento: {{4}}",
+				text: "Ciao {{1}}, il tuo viaggio a {{2}} in partenza il {{3}} è confermato. Il codice prenotazione è {{4}}. Grazie per aver scelto GB Viaggi.",
 				example: {
-					body_text: [["Marco", "Parigi", "15/06/2025", "GBV-12345"]],
+					body_text: [
+						["Marco", "Parigi", "15 giugno 2025", "GBV dodici zero zero"],
+					],
 				},
 			},
 			{ type: "FOOTER", text: "GB Viaggi" },
@@ -146,12 +165,15 @@ const utilityTemplates: readonly StarterTemplate[] = [
 		name: "booking_confirmed",
 		language: "en",
 		category: "UTILITY",
+		suggested_category: "UTILITY",
 		components: [
 			{
 				type: "BODY",
-				text: "{{1}}, your trip to {{2}} on {{3}} is confirmed. Reference: {{4}}",
+				text: "Hi {{1}}, your trip to {{2}} departing on {{3}} is confirmed. Your booking reference is {{4}}. Thanks for choosing GB Viaggi.",
 				example: {
-					body_text: [["Marco", "Paris", "2025-06-15", "GBV-12345"]],
+					body_text: [
+						["Marco", "Paris", "June 15, 2025", "GBV twelve zero zero"],
+					],
 				},
 			},
 			{ type: "FOOTER", text: "GB Viaggi" },
@@ -163,12 +185,13 @@ const utilityTemplates: readonly StarterTemplate[] = [
 		name: "departure_reminder",
 		language: "it",
 		category: "UTILITY",
+		suggested_category: "UTILITY",
 		components: [
 			{
 				type: "BODY",
-				text: "La partenza per {{1}} è tra {{2}} giorni. Check-in: {{3}}",
+				text: "Ciao {{1}}, la partenza per {{2}} è tra {{3}} giorni. Controlla il check-in dal link che ti abbiamo inviato via email.",
 				example: {
-					body_text: [["Parigi", "3", "https://example.com/checkin/123"]],
+					body_text: [["Marco", "Parigi", "tre"]],
 				},
 			},
 			{ type: "FOOTER", text: "GB Viaggi" },
@@ -179,12 +202,13 @@ const utilityTemplates: readonly StarterTemplate[] = [
 		name: "departure_reminder",
 		language: "en",
 		category: "UTILITY",
+		suggested_category: "UTILITY",
 		components: [
 			{
 				type: "BODY",
-				text: "Your departure to {{1}} is in {{2}} days. Check-in: {{3}}",
+				text: "Hi {{1}}, your departure to {{2}} is in {{3}} days. Please check the check-in details from the link we emailed you.",
 				example: {
-					body_text: [["Paris", "3", "https://example.com/checkin/123"]],
+					body_text: [["Marco", "Paris", "three"]],
 				},
 			},
 			{ type: "FOOTER", text: "GB Viaggi" },
@@ -196,11 +220,16 @@ const utilityTemplates: readonly StarterTemplate[] = [
 		name: "payment_reminder",
 		language: "it",
 		category: "UTILITY",
+		suggested_category: "UTILITY",
 		components: [
 			{
 				type: "BODY",
-				text: "Promemoria: il saldo di {{1}} per il viaggio a {{2}} scade il {{3}}",
-				example: { body_text: [["€250", "Parigi", "31/05/2025"]] },
+				text: "Ciao {{1}}, il saldo di {{2}} per il viaggio a {{3}} scade il {{4}}. Puoi completarlo dal pulsante qui sotto.",
+				example: {
+					body_text: [
+						["Marco", "duecentocinquanta euro", "Parigi", "31 maggio 2025"],
+					],
+				},
 			},
 			{ type: "FOOTER", text: "GB Viaggi" },
 			{
@@ -221,11 +250,16 @@ const utilityTemplates: readonly StarterTemplate[] = [
 		name: "payment_reminder",
 		language: "en",
 		category: "UTILITY",
+		suggested_category: "UTILITY",
 		components: [
 			{
 				type: "BODY",
-				text: "Reminder: the balance of {{1}} for your trip to {{2}} is due on {{3}}",
-				example: { body_text: [["€250", "Paris", "2025-05-31"]] },
+				text: "Hi {{1}}, the balance of {{2}} for your trip to {{3}} is due on {{4}}. You can complete it from the button below.",
+				example: {
+					body_text: [
+						["Marco", "two hundred fifty euros", "Paris", "May 31, 2025"],
+					],
+				},
 			},
 			{ type: "FOOTER", text: "GB Viaggi" },
 			{
@@ -247,11 +281,14 @@ const utilityTemplates: readonly StarterTemplate[] = [
 		name: "document_request",
 		language: "it",
 		category: "UTILITY",
+		suggested_category: "UTILITY",
 		components: [
 			{
 				type: "BODY",
-				text: "Ci serve una copia del tuo {{1}} per finalizzare il viaggio a {{2}}",
-				example: { body_text: [["passaporto", "Parigi"]] },
+				text: "Ciao {{1}}, per finalizzare il viaggio a {{2}} ci serve una copia del tuo {{3}}. Puoi inviarcela rispondendo a questo messaggio.",
+				example: {
+					body_text: [["Marco", "Parigi", "passaporto"]],
+				},
 			},
 			{ type: "FOOTER", text: "GB Viaggi" },
 		],
@@ -261,11 +298,14 @@ const utilityTemplates: readonly StarterTemplate[] = [
 		name: "document_request",
 		language: "en",
 		category: "UTILITY",
+		suggested_category: "UTILITY",
 		components: [
 			{
 				type: "BODY",
-				text: "We need a copy of your {{1}} to finalize your trip to {{2}}",
-				example: { body_text: [["passport", "Paris"]] },
+				text: "Hi {{1}}, to finalize your trip to {{2}} we need a copy of your {{3}}. You can send it by replying to this message.",
+				example: {
+					body_text: [["Marco", "Paris", "passport"]],
+				},
 			},
 			{ type: "FOOTER", text: "GB Viaggi" },
 		],
@@ -276,12 +316,13 @@ const utilityTemplates: readonly StarterTemplate[] = [
 		name: "post_stay_feedback_request",
 		language: "it",
 		category: "UTILITY",
+		suggested_category: "UTILITY",
 		components: [
 			{
 				type: "BODY",
-				text: "Com'è stato il soggiorno a {{1}}? Raccontacelo in 1 minuto: {{2}}",
+				text: "Ciao {{1}}, com'è stato il tuo soggiorno a {{2}}? Raccontacelo in un minuto scegliendo una delle opzioni qui sotto.",
 				example: {
-					body_text: [["Parigi", "https://example.com/feedback/123"]],
+					body_text: [["Marco", "Parigi"]],
 				},
 			},
 			{ type: "FOOTER", text: "GB Viaggi" },
@@ -300,11 +341,14 @@ const utilityTemplates: readonly StarterTemplate[] = [
 		name: "post_stay_feedback_request",
 		language: "en",
 		category: "UTILITY",
+		suggested_category: "UTILITY",
 		components: [
 			{
 				type: "BODY",
-				text: "How was your stay in {{1}}? Tell us in 1 minute: {{2}}",
-				example: { body_text: [["Paris", "https://example.com/feedback/123"]] },
+				text: "Hi {{1}}, how was your stay in {{2}}? Let us know in a minute by tapping one of the options below.",
+				example: {
+					body_text: [["Marco", "Paris"]],
+				},
 			},
 			{ type: "FOOTER", text: "GB Viaggi" },
 			{
@@ -318,16 +362,19 @@ const utilityTemplates: readonly StarterTemplate[] = [
 		],
 	},
 
-	// 8. cancellation_confirmed — IT
+	// 8. cancellation_confirmed — IT (BORD-336: no trailing variable)
 	{
 		name: "cancellation_confirmed",
 		language: "it",
 		category: "UTILITY",
+		suggested_category: "UTILITY",
 		components: [
 			{
 				type: "BODY",
-				text: "Cancellazione per il viaggio a {{1}} confermata. Rimborso: {{2}}",
-				example: { body_text: [["Parigi", "€250"]] },
+				text: "Ciao, la cancellazione del tuo viaggio a {{1}} è confermata. Il rimborso di {{2}} sarà accreditato entro 5-10 giorni lavorativi.",
+				example: {
+					body_text: [["Roma", "duecentocinquanta euro"]],
+				},
 			},
 			{ type: "FOOTER", text: "GB Viaggi" },
 		],
@@ -337,11 +384,14 @@ const utilityTemplates: readonly StarterTemplate[] = [
 		name: "cancellation_confirmed",
 		language: "en",
 		category: "UTILITY",
+		suggested_category: "UTILITY",
 		components: [
 			{
 				type: "BODY",
-				text: "Cancellation for your trip to {{1}} confirmed. Refund: {{2}}",
-				example: { body_text: [["Paris", "€250"]] },
+				text: "Hi, your cancellation for {{1}} is confirmed. The refund of {{2}} will arrive in 5-10 business days.",
+				example: {
+					body_text: [["trip to Rome", "two hundred fifty euros"]],
+				},
 			},
 			{ type: "FOOTER", text: "GB Viaggi" },
 		],
@@ -350,20 +400,28 @@ const utilityTemplates: readonly StarterTemplate[] = [
 
 // ---------------------------------------------------------------------------
 // MARKETING (BORD-319) — 5 templates (IT + EN where applicable)
+// BORD-336: every marketing template includes an explicit opt-out button.
 // ---------------------------------------------------------------------------
 
 const marketingTemplates: readonly StarterTemplate[] = [
-	// 1. winback_offstream_offer — IT (QUICK_REPLY × 3, includes opt-out)
+	// 1. winback_offstream_offer — IT
 	{
 		name: "winback_offstream_offer",
 		language: "it",
 		category: "MARKETING",
+		suggested_category: "MARKETING",
 		components: [
 			{
 				type: "BODY",
-				text: "Ciao {{1}}, com'è stato il tuo soggiorno a {{2}} nel 2024? Ci sei mancato l'anno scorso. Ecco una promozione esclusiva per te: {{3}}",
+				text: "Ciao {{1}}, com'è stato il tuo soggiorno a {{2}} nel 2024? Ci sei mancato l'anno scorso — ecco {{3}} pensata su misura per te, scopri di più qui sotto.",
 				example: {
-					body_text: [["Marco", "Parigi", "https://example.com/promo/winback"]],
+					body_text: [
+						[
+							"Marco",
+							"Costa Smeralda",
+							"una promozione off market del quindici percento",
+						],
+					],
 				},
 			},
 			{ type: "FOOTER", text: "GB Viaggi" },
@@ -382,12 +440,19 @@ const marketingTemplates: readonly StarterTemplate[] = [
 		name: "winback_offstream_offer",
 		language: "en",
 		category: "MARKETING",
+		suggested_category: "MARKETING",
 		components: [
 			{
 				type: "BODY",
-				text: "Hi {{1}}, how was your 2024 stay in {{2}}? We missed you last year. Here's an exclusive offer for you: {{3}}",
+				text: "Hi {{1}}, how was your stay at {{2}} in 2024? We missed you last year — here's {{3}} just for you, tap below to learn more.",
 				example: {
-					body_text: [["Marco", "Paris", "https://example.com/promo/winback"]],
+					body_text: [
+						[
+							"Marco",
+							"Costa Smeralda",
+							"an off market fifteen percent promotion",
+						],
+					],
 				},
 			},
 			{ type: "FOOTER", text: "GB Viaggi" },
@@ -396,22 +461,25 @@ const marketingTemplates: readonly StarterTemplate[] = [
 				buttons: [
 					{ type: "QUICK_REPLY", text: "Tell me more" },
 					{ type: "QUICK_REPLY", text: "Maybe later" },
-					{ type: "QUICK_REPLY", text: "Stop messaging me" },
+					{ type: "QUICK_REPLY", text: "Unsubscribe" },
 				],
 			},
 		],
 	},
 
-	// 2. summer_holiday_prompt — IT (QUICK_REPLY × 3)
+	// 2. summer_holiday_prompt — IT (no trailing variable)
 	{
 		name: "summer_holiday_prompt",
 		language: "it",
 		category: "MARKETING",
+		suggested_category: "MARKETING",
 		components: [
 			{
 				type: "BODY",
-				text: "Ciao {{1}}, hai già prenotato le vacanze estive? Offerte early bird per destinazioni come {{2}}",
-				example: { body_text: [["Marco", "Sardegna, Grecia, Spagna"]] },
+				text: "Ciao {{1}}, hai già prenotato le vacanze estive? Abbiamo offerte early bird per destinazioni come {{2}}, scrivici per saperne di più.",
+				example: {
+					body_text: [["Marco", "Sardegna, Grecia, Spagna"]],
+				},
 			},
 			{ type: "FOOTER", text: "GB Viaggi" },
 			{
@@ -419,7 +487,7 @@ const marketingTemplates: readonly StarterTemplate[] = [
 				buttons: [
 					{ type: "QUICK_REPLY", text: "Mostrami" },
 					{ type: "QUICK_REPLY", text: "Già prenotato" },
-					{ type: "QUICK_REPLY", text: "Non quest'anno" },
+					{ type: "QUICK_REPLY", text: "Non scrivetemi più" },
 				],
 			},
 		],
@@ -429,11 +497,14 @@ const marketingTemplates: readonly StarterTemplate[] = [
 		name: "summer_holiday_prompt",
 		language: "en",
 		category: "MARKETING",
+		suggested_category: "MARKETING",
 		components: [
 			{
 				type: "BODY",
-				text: "Hi {{1}}, have you booked your summer holiday yet? Early bird offers for destinations like {{2}}",
-				example: { body_text: [["Marco", "Sardinia, Greece, Spain"]] },
+				text: "Hi {{1}}, have you booked your summer holiday yet? We've got early-bird offers for destinations like {{2}}, get in touch to learn more.",
+				example: {
+					body_text: [["Marco", "Sardinia, Greece, Spain"]],
+				},
 			},
 			{ type: "FOOTER", text: "GB Viaggi" },
 			{
@@ -441,7 +512,7 @@ const marketingTemplates: readonly StarterTemplate[] = [
 				buttons: [
 					{ type: "QUICK_REPLY", text: "Show me" },
 					{ type: "QUICK_REPLY", text: "Already booked" },
-					{ type: "QUICK_REPLY", text: "Not this year" },
+					{ type: "QUICK_REPLY", text: "Unsubscribe" },
 				],
 			},
 		],
@@ -452,11 +523,14 @@ const marketingTemplates: readonly StarterTemplate[] = [
 		name: "referral_ask",
 		language: "it",
 		category: "MARKETING",
+		suggested_category: "MARKETING",
 		components: [
 			{
 				type: "BODY",
-				text: "Grazie per aver viaggiato con noi {{1}}! Conosci qualcuno a cui piacerebbe {{2}}? Invita un amico e ricevete entrambi 50€ di sconto.",
-				example: { body_text: [["Marco", "un weekend a Parigi"]] },
+				text: "Grazie per aver viaggiato con noi {{1}}. Conosci qualcuno a cui piacerebbe {{2}}? Invita un amico: ricevete entrambi cinquanta euro di sconto sul prossimo viaggio.",
+				example: {
+					body_text: [["Marco", "un weekend a Parigi"]],
+				},
 			},
 			{ type: "FOOTER", text: "GB Viaggi" },
 			{
@@ -477,11 +551,14 @@ const marketingTemplates: readonly StarterTemplate[] = [
 		name: "referral_ask",
 		language: "en",
 		category: "MARKETING",
+		suggested_category: "MARKETING",
 		components: [
 			{
 				type: "BODY",
-				text: "Thanks for traveling with us {{1}}! Know someone who'd love {{2}}? Invite a friend and you both get €50 off.",
-				example: { body_text: [["Marco", "a weekend in Paris"]] },
+				text: "Thanks for traveling with us {{1}}. Know someone who'd love {{2}}? Invite a friend and you both get fifty euros off the next trip.",
+				example: {
+					body_text: [["Marco", "a weekend in Paris"]],
+				},
 			},
 			{ type: "FOOTER", text: "GB Viaggi" },
 			{
@@ -498,20 +575,28 @@ const marketingTemplates: readonly StarterTemplate[] = [
 		],
 	},
 
-	// 4. flash_sale — IT
+	// 4. flash_sale — IT (ends with static text)
 	{
 		name: "flash_sale",
 		language: "it",
 		category: "MARKETING",
+		suggested_category: "MARKETING",
 		components: [
 			{
 				type: "BODY",
-				text: "Solo 48h: {{1}}% di sconto sui viaggi a {{2}}. Prenota entro {{3}}. Codice {{4}}",
+				text: "Usa il codice {{1}} per {{2}} di sconto sui viaggi verso {{3}}. Prenota entro il {{4}} e risparmia sul tuo prossimo viaggio.",
 				example: {
-					body_text: [["20", "Parigi", "15/05/2025", "FLASH20"]],
+					body_text: [["FLASH venti", "venti percento", "Parigi", "15 maggio"]],
 				},
 			},
 			{ type: "FOOTER", text: "GB Viaggi" },
+			{
+				type: "BUTTONS",
+				buttons: [
+					{ type: "QUICK_REPLY", text: "Scopri l'offerta" },
+					{ type: "QUICK_REPLY", text: "Non scrivetemi più" },
+				],
+			},
 		],
 	},
 	// 4. flash_sale — EN
@@ -519,37 +604,53 @@ const marketingTemplates: readonly StarterTemplate[] = [
 		name: "flash_sale",
 		language: "en",
 		category: "MARKETING",
+		suggested_category: "MARKETING",
 		components: [
 			{
 				type: "BODY",
-				text: "48h only: {{1}}% off trips to {{2}}. Book by {{3}}. Code {{4}}",
+				text: "Use promo code {{1}} for {{2}} off trips to {{3}}. Book before {{4}} and save on your next getaway with us.",
 				example: {
-					body_text: [["20", "Paris", "2025-05-15", "FLASH20"]],
+					body_text: [["FLASH twenty", "twenty percent", "Paris", "May 15"]],
 				},
 			},
 			{ type: "FOOTER", text: "GB Viaggi" },
+			{
+				type: "BUTTONS",
+				buttons: [
+					{ type: "QUICK_REPLY", text: "See the offer" },
+					{ type: "QUICK_REPLY", text: "Unsubscribe" },
+				],
+			},
 		],
 	},
 
-	// 5. seasonal_campaign — IT (fully dynamic: operator-filled)
+	// 5. seasonal_campaign — IT (no adjacent variables, no leading/trailing)
 	{
 		name: "seasonal_campaign",
 		language: "it",
 		category: "MARKETING",
+		suggested_category: "MARKETING",
 		components: [
 			{
 				type: "BODY",
-				text: "{{1}}, {{2}}",
+				text: "Ciao {{1}}, abbiamo {{2}} — scopri le nostre offerte stagionali rispondendo a questo messaggio.",
 				example: {
 					body_text: [
 						[
-							"Ciao Marco",
-							"scopri le nostre offerte di primavera: fino al 30% di sconto sulle destinazioni più richieste.",
+							"Marco",
+							"offerte di primavera fino al trenta percento sulle destinazioni più richieste",
 						],
 					],
 				},
 			},
 			{ type: "FOOTER", text: "GB Viaggi" },
+			{
+				type: "BUTTONS",
+				buttons: [
+					{ type: "QUICK_REPLY", text: "Scopri di più" },
+					{ type: "QUICK_REPLY", text: "Non scrivetemi più" },
+				],
+			},
 		],
 	},
 	// 5. seasonal_campaign — EN
@@ -557,20 +658,25 @@ const marketingTemplates: readonly StarterTemplate[] = [
 		name: "seasonal_campaign",
 		language: "en",
 		category: "MARKETING",
+		suggested_category: "MARKETING",
 		components: [
 			{
 				type: "BODY",
-				text: "{{1}}, {{2}}",
+				text: "Hi {{1}}, we've got {{2}} — take a look at our seasonal offers by replying to this message.",
 				example: {
 					body_text: [
-						[
-							"Hi Marco",
-							"check out our spring offers: up to 30% off our top destinations.",
-						],
+						["Marco", "spring deals up to thirty percent off top destinations"],
 					],
 				},
 			},
 			{ type: "FOOTER", text: "GB Viaggi" },
+			{
+				type: "BUTTONS",
+				buttons: [
+					{ type: "QUICK_REPLY", text: "Show me more" },
+					{ type: "QUICK_REPLY", text: "Unsubscribe" },
+				],
+			},
 		],
 	},
 ];
@@ -583,7 +689,7 @@ const marketingTemplates: readonly StarterTemplate[] = [
  * The full GB Viaggi starter pack: 8 UTILITY + 5 MARKETING template
  * definitions, each in Italian and English where applicable.
  *
- * Total entries = 13 logical templates × (usually) 2 languages = 26 definitions.
+ * Total entries = 13 logical templates × 2 languages = 26 definitions.
  * Feed each entry straight into `createMetaTemplate(accessToken, wabaId, entry)`.
  */
 export const STARTER_TEMPLATES: readonly StarterTemplate[] = [

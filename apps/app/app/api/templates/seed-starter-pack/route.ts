@@ -1,26 +1,36 @@
 // ---------------------------------------------------------------------------
-// POST /api/templates/seed-starter-pack (BORD-318 + BORD-319)
+// POST /api/templates/seed-starter-pack (BORD-318 + BORD-319 + BORD-334 + BORD-335)
 // ---------------------------------------------------------------------------
 //
 // Admin-gated one-shot seeder that submits the GB Viaggi starter template
 // pack (8 UTILITY + 5 MARKETING, IT + EN where applicable) to Meta and
 // upserts matching rows in the local `templates` table with status "pending".
 //
+// BORD-335: each entry is validated client-side before we POST to Meta.
+//           Validation failures are recorded as `validation_failed` results
+//           and never hit Meta.
+// BORD-334: Meta rejections are persisted with both a short human summary
+//           (rejection_reason) and the full structured payload
+//           (rejection_details jsonb).
+//
 // Returns a per-template result array so the UI can show which submissions
-// succeeded, which failed with Meta errors, and which were skipped (e.g.
-// already existing locally).
+// succeeded, which failed with Meta errors, which failed pre-submit
+// validation, and which were skipped (e.g. already existing locally).
 // ---------------------------------------------------------------------------
 
 import { createAdminClient, resolveWorkspaceSecret } from "@repo/database";
 import {
 	createMetaTemplate,
+	MetaApiError,
 	STARTER_TEMPLATES,
 	type StarterTemplate,
+	type ValidationError,
+	validateTemplate,
 } from "@repo/whatsapp";
 import { NextResponse } from "next/server";
 import { requireSettingsAccess } from "@/lib/settings-auth";
 
-type ResultStatus = "submitted" | "error" | "skipped";
+type ResultStatus = "submitted" | "error" | "skipped" | "validation_failed";
 
 interface SeedResult {
 	readonly name: string;
@@ -29,6 +39,8 @@ interface SeedResult {
 	readonly status: ResultStatus;
 	readonly metaTemplateId?: string;
 	readonly error?: string;
+	readonly validationErrors?: ReadonlyArray<ValidationError>;
+	readonly rejectionDetails?: Record<string, unknown>;
 }
 
 const authError = (err: unknown) => {
@@ -78,6 +90,14 @@ const buildPreview = (tpl: StarterTemplate): string => {
 	const text = body?.text ?? "";
 	return text.replace(/\{\{(\d+)\}\}/g, (_, n) => `var${n}`);
 };
+
+// Strip Switchbord-only fields (suggested_category) before POSTing to Meta.
+const toMetaPayload = (tpl: StarterTemplate) => ({
+	name: tpl.name,
+	language: tpl.language,
+	category: tpl.category,
+	components: tpl.components as unknown[],
+});
 
 export const POST = async () => {
 	try {
@@ -137,26 +157,71 @@ export const POST = async () => {
 			const categoryLower = categoryWaToDb(tpl.category);
 			const now = new Date().toISOString();
 
-			// 1. Submit to Meta. Swallow failures into the per-entry result so
-			//    one bad template doesn't abort the entire pack.
-			let metaTemplateId: string | undefined;
-			let submitError: string | undefined;
-			try {
-				const submitted = await createMetaTemplate(accessToken, wabaId, {
-					name: tpl.name,
-					language: tpl.language,
-					category: tpl.category,
-					components: tpl.components as unknown[],
-				});
-				metaTemplateId = submitted.id;
-			} catch (err) {
-				submitError =
-					err instanceof Error ? err.message : "Meta submission failed";
+			// 0. Client-side pre-submit validation (BORD-335). Entries that
+			//    fail here never hit Meta.
+			const validation = validateTemplate(toMetaPayload(tpl));
+			let validationErrors: ReadonlyArray<ValidationError> | undefined;
+			let validationSummary: string | undefined;
+			if (!validation.ok) {
+				validationErrors = validation.errors;
+				validationSummary = `Pre-submit validation failed: ${validation.errors
+					.map((e) => `${e.code} (${e.field})`)
+					.join(", ")}`;
 			}
 
-			// 2. Upsert the local mirror row with status "pending" regardless of
-			//    Meta success — the operator can retry failed submissions later
-			//    and the local row captures the intended definition.
+			// 1. Submit to Meta (only if validation passed). Swallow failures
+			//    into the per-entry result so one bad template doesn't abort
+			//    the entire pack.
+			let metaTemplateId: string | undefined;
+			let submitError: string | undefined;
+			let rejectionDetails: Record<string, unknown> | undefined;
+
+			if (!validationErrors) {
+				try {
+					const submitted = await createMetaTemplate(
+						accessToken,
+						wabaId,
+						toMetaPayload(tpl),
+					);
+					metaTemplateId = submitted.id;
+				} catch (err) {
+					if (err instanceof MetaApiError) {
+						submitError = err.meta.summary;
+						rejectionDetails = {
+							summary: err.meta.summary,
+							httpStatus: err.meta.httpStatus,
+							code: err.meta.code,
+							subcode: err.meta.subcode,
+							title: err.meta.title,
+							userMessage: err.meta.userMessage,
+							details: err.meta.details,
+							fbtraceId: err.meta.fbtraceId,
+							raw: err.meta.raw as unknown as
+								| Record<string, unknown>
+								| undefined,
+						};
+					} else {
+						submitError =
+							err instanceof Error ? err.message : "Meta submission failed";
+					}
+				}
+			}
+
+			const finalStatus: ResultStatus = validationErrors
+				? "validation_failed"
+				: submitError
+					? "error"
+					: "submitted";
+			const dbStatus =
+				validationErrors || submitError ? "rejected" : "pending_approval";
+			const dbRejectionReason = validationSummary ?? submitError ?? null;
+			const dbRejectionDetails = validationErrors
+				? { validationErrors }
+				: (rejectionDetails ?? null);
+
+			// 2. Upsert the local mirror row regardless of submission outcome —
+			//    the operator can retry failed entries later and the local row
+			//    captures both the intended definition and the rejection reason.
 			try {
 				// biome-ignore lint/suspicious/noExplicitAny: templates row loosely typed
 				const { error: upsertErr } = await (admin as any)
@@ -168,12 +233,13 @@ export const POST = async () => {
 							name: tpl.name,
 							locale: tpl.language,
 							category: categoryLower,
-							status: submitError ? "rejected" : "pending_approval",
+							status: dbStatus,
 							variables,
 							preview,
 							components: tpl.components,
 							meta_template_id: metaTemplateId ?? null,
-							rejection_reason: submitError ?? null,
+							rejection_reason: dbRejectionReason,
+							rejection_details: dbRejectionDetails,
 							last_synced_at: now,
 							updated_at: now,
 						},
@@ -207,19 +273,25 @@ export const POST = async () => {
 				name: tpl.name,
 				language: tpl.language,
 				category: tpl.category,
-				status: submitError ? "error" : "submitted",
+				status: finalStatus,
 				metaTemplateId,
-				error: submitError,
+				error: validationSummary ?? submitError,
+				validationErrors,
+				rejectionDetails,
 			});
 		}
 
 		const submitted = results.filter((r) => r.status === "submitted").length;
 		const errored = results.filter((r) => r.status === "error").length;
+		const validationFailed = results.filter(
+			(r) => r.status === "validation_failed",
+		).length;
 
 		return NextResponse.json({
 			total: STARTER_TEMPLATES.length,
 			submitted,
 			errored,
+			validationFailed,
 			results,
 		});
 	} catch (error) {

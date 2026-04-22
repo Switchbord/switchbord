@@ -37,6 +37,15 @@ export {
 	STARTER_UTILITY_TEMPLATES,
 } from "./starter-templates";
 // ---------------------------------------------------------------------------
+// Pre-submit template validator (BORD-335)
+// ---------------------------------------------------------------------------
+export type {
+	ValidationError,
+	ValidationErrorCode,
+	ValidationResult,
+} from "./template-validator";
+export { validateTemplate } from "./template-validator";
+// ---------------------------------------------------------------------------
 // Template CRUD helpers (BORD-290)
 // ---------------------------------------------------------------------------
 export type {
@@ -44,11 +53,13 @@ export type {
 	MetaTemplateCreateInput,
 	MetaTemplateCreateResult,
 	MetaTemplateDeleteResult,
+	MetaTemplateError,
 } from "./templates";
 export {
 	createMetaTemplate,
 	deleteMetaTemplate,
 	listMetaTemplates,
+	MetaApiError,
 } from "./templates";
 
 // ---------------------------------------------------------------------------
