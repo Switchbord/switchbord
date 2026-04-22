@@ -1,7 +1,6 @@
 "use client";
 
 import type { ConversationLabel } from "@repo/database";
-import { ContactAvatar } from "@repo/design-system/components/contact-avatar";
 import { EmptyState } from "@repo/design-system/components/empty-state";
 import { Kbd } from "@repo/design-system/components/ui/kbd";
 import {
@@ -232,14 +231,6 @@ const InnerSidebar = ({
 										data-selected={isSelected}
 										className="group flex h-16 w-full items-center gap-3 rounded-none px-3 text-left transition-colors hover:bg-sidebar-accent/60 data-[selected=true]:bg-sidebar-accent"
 									>
-										<ContactAvatar
-											name={conversation.contact.name}
-											waId={conversation.contact.waId}
-											phoneE164={conversation.contact.phoneNumber}
-											avatarUrl={conversation.contact.avatarUrl}
-											size="md"
-											className="shrink-0"
-										/>
 										<div className="flex min-w-0 flex-1 flex-col gap-0.5">
 											<span
 												className={cn(

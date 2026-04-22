@@ -1,6 +1,5 @@
 "use client";
 
-import { ContactAvatar } from "@repo/design-system/components/contact-avatar";
 import { EmptyState } from "@repo/design-system/components/empty-state";
 import { Button } from "@repo/design-system/components/ui/button";
 import { ScrollArea } from "@repo/design-system/components/ui/scroll-area";
@@ -177,14 +176,6 @@ const ConversationListPane = ({
 								isSelected && "bg-emerald-50/50 dark:bg-emerald-950/10",
 							)}
 						>
-							<ContactAvatar
-								name={conversation.contact.name}
-								waId={conversation.contact.waId}
-								phoneE164={conversation.contact.phoneNumber}
-								avatarUrl={conversation.contact.avatarUrl}
-								size="md"
-								className="shrink-0"
-							/>
 							<div className="flex min-w-0 flex-1 flex-col gap-0.5">
 								<span
 									className={cn(
@@ -402,13 +393,6 @@ const ContactInfoPane = ({
 			<div className="space-y-4 p-4">
 				<section className="space-y-1">
 					<div className="text-sm font-medium">Profile</div>
-					<ContactAvatar
-						name={conversation.contact.name}
-						waId={conversation.contact.waId}
-						phoneE164={conversation.contact.phoneNumber}
-						avatarUrl={conversation.contact.avatarUrl}
-						size="lg"
-					/>
 					<div className="text-sm text-muted-foreground">
 						{conversation.contact.name}
 					</div>

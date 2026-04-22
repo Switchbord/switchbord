@@ -7,7 +7,6 @@
 // banner rendered) and realtime subscription simply stays empty.
 
 import { createBrowserSupabaseClient } from "@repo/auth/client";
-import { ContactAvatar } from "@repo/design-system/components/contact-avatar";
 import { EmptyState } from "@repo/design-system/components/empty-state";
 import { Button } from "@repo/design-system/components/ui/button";
 import { ScrollArea } from "@repo/design-system/components/ui/scroll-area";
@@ -1190,14 +1189,6 @@ export const InboxWorkspace = ({
 								<div className="flex-none p-4">
 									<div className="flex flex-row items-start justify-between gap-4">
 										<div className="flex items-start gap-3">
-											<ContactAvatar
-												name={selectedConversation.contact.name}
-												waId={selectedConversation.contact.waId}
-												phoneE164={selectedConversation.contact.phoneNumber}
-												avatarUrl={selectedConversation.contact.avatarUrl}
-												size="md"
-												className="mt-0.5"
-											/>
 											<div className="space-y-2">
 												<div className="flex flex-wrap items-center gap-2">
 													<div className="text-lg font-semibold tracking-tight">
