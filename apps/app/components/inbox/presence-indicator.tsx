@@ -7,6 +7,7 @@
 "use client";
 
 import { cn } from "@repo/design-system/lib/utils";
+import { useEffect, useState } from "react";
 
 export const ONLINE_WINDOW_MS = 2 * 60 * 1000;
 
@@ -87,6 +88,16 @@ export const PresenceIndicator = ({
 	showDot = true,
 	variant = "inline",
 }: PresenceIndicatorProps) => {
+	// BORD-350: defer to post-mount to avoid SSR/client hydration mismatch
+	// (React #418). The server renders with a stale "now" and may disagree
+	// with the client's "now" on whether the contact is online — resulting
+	// in different text. Render nothing on server + first client paint.
+	const [mounted, setMounted] = useState(false);
+	useEffect(() => {
+		setMounted(true);
+	}, []);
+	if (!mounted) return null;
+
 	const online = isContactOnline(lastSeenAt);
 	const seen = formatLastSeen(lastSeenAt);
 
