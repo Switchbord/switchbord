@@ -116,7 +116,11 @@ export const useOperatorTyping = ({
 			lastBroadcastRef.current = null;
 			setTypers([]);
 		};
-	}, [conversationId, self]);
+		// BORD-350: depend on primitive id/name, not the `self` object, so a
+		// parent re-render that creates a fresh `{id, name}` literal doesn't
+		// tear down and rebuild this subscription on every render (React #185
+		// infinite-update loop). Operator identity is stable within a session.
+	}, [conversationId, self?.id, self?.name]);
 
 	const notifyTyping = useCallback(() => {
 		if (!self || !channelRef.current) return;
@@ -133,7 +137,7 @@ export const useOperatorTyping = ({
 			event: TYPING_EVENT,
 			payload,
 		});
-	}, [self]);
+	}, [self?.id, self?.name]);
 
 	return { typers, notifyTyping };
 };
