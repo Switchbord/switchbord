@@ -18,21 +18,45 @@ import { cn } from "@repo/design-system/lib/utils";
 import type { Conversation, Template } from "@repo/domain";
 import {
 	ArrowLeftIcon,
+	BellOff,
 	ChevronRightIcon,
 	Clock,
 	Inbox,
 	InboxIcon,
 	MessageSquare,
 	MessageSquareIcon,
+	PaperclipIcon,
 	SendIcon,
 	ShieldCheckIcon,
 	User,
+	XCircle,
 } from "lucide-react";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+	extractFilesFromClipboard,
+	gateAttachmentFiles,
+	type PendingAttachment,
+} from "./inbox/attachment-adapter";
+import { AttachmentStrip } from "./inbox/attachment-strip";
+import {
+	type AttachmentSendStatus,
+	runBatchSend,
+	type UploadedAttachmentMeta,
+} from "./inbox/batch-send";
+import {
+	ConversationActionsMenu,
+	isMutedAt,
+	sortConversationsPinnedFirst,
+} from "./inbox/conversation-actions-menu";
 import { ImageLightbox } from "./inbox/image-lightbox";
 import { collectLightboxMedia, groupMessages } from "./inbox/media-grouping";
 import { MessageBubble, sameRun } from "./inbox/message-bubble";
 import { MediaGrid } from "./inbox/message-media";
+import { PresenceIndicator } from "./inbox/presence-indicator";
+import { SendModeHint } from "./inbox/send-mode-hint";
+import { TypingIndicator } from "./inbox/typing-indicator";
+import { useOperatorTyping } from "./inbox/use-operator-typing";
+import { resolveComposerKeyAction, useSendMode } from "./inbox/use-send-mode";
 
 // ── Types ─────────────────────────────────────────────────────────────
 
@@ -53,22 +77,33 @@ const sections: Section[] = [
 	{ id: "open", title: "Open", icon: Inbox },
 	{ id: "mine", title: "Assigned to me", icon: User },
 	{ id: "awaiting", title: "Awaiting reply", icon: Clock },
+	// BORD-349: Closed tab mirrors desktop sidebar.
+	{ id: "closed", title: "Closed", icon: XCircle },
 ];
 
 const filterConversations = (
 	conversations: Conversation[],
 	sectionId: string,
 ): Conversation[] => {
-	switch (sectionId) {
-		case "open":
-			return conversations.filter((c) => c.status === "open");
-		case "mine":
-			return conversations.filter((c) => c.assignmentStatus === "assigned");
-		case "awaiting":
-			return conversations.filter((c) => c.serviceWindowState === "open");
-		default:
-			return conversations;
-	}
+	const isClosedTab = sectionId === "closed";
+	const visible = conversations.filter((c) =>
+		isClosedTab ? c.closedAt != null : c.closedAt == null,
+	);
+	const filtered = (() => {
+		switch (sectionId) {
+			case "open":
+				return visible.filter((c) => c.status === "open");
+			case "mine":
+				return visible.filter((c) => c.assignmentStatus === "assigned");
+			case "awaiting":
+				return visible.filter((c) => c.serviceWindowState === "open");
+			case "closed":
+				return visible;
+			default:
+				return visible;
+		}
+	})();
+	return sortConversationsPinnedFirst(filtered);
 };
 
 // ── Sub-components ────────────────────────────────────────────────────
@@ -167,6 +202,7 @@ const ConversationListPane = ({
 						conversation.messages[conversation.messages.length - 1];
 					const preview = lastMsg?.body ?? conversation.subject;
 					const hasUnread = conversation.unreadCount > 0;
+					const muted = isMutedAt(conversation.mutedUntil);
 
 					return (
 						<button
@@ -179,16 +215,28 @@ const ConversationListPane = ({
 							)}
 						>
 							<div className="flex min-w-0 flex-1 flex-col gap-0.5">
-								<span
-									className={cn(
-										"truncate text-sm leading-tight",
-										hasUnread
-											? "font-semibold text-foreground"
-											: "text-foreground/80",
-									)}
-								>
-									{conversation.contact.name}
-								</span>
+								<div className="flex min-w-0 items-center gap-1.5">
+									<span
+										className={cn(
+											"truncate text-sm leading-tight",
+											hasUnread
+												? "font-semibold text-foreground"
+												: "text-foreground/80",
+										)}
+									>
+										{conversation.contact.name}
+									</span>
+									{muted ? (
+										<span
+											className="shrink-0 text-muted-foreground/70"
+											aria-label="Muted"
+											title="Muted"
+											role="img"
+										>
+											<BellOff className="size-3" />
+										</span>
+									) : null}
+								</div>
 								<span className="line-clamp-1 text-xs text-muted-foreground">
 									{preview}
 								</span>
@@ -288,126 +336,468 @@ const MobileMessageList = ({
 	);
 };
 
+// BORD-349: client-side helpers for the mobile composer batch-send path.
+
+const uploadAttachmentFor = async (
+	conversationId: string,
+	file: File,
+): Promise<UploadedAttachmentMeta> => {
+	const formData = new FormData();
+	formData.append("file", file);
+	const res = await fetch(
+		`/api/inbox/conversations/${conversationId}/attachments`,
+		{ method: "POST", body: formData },
+	);
+	if (!res.ok) {
+		const err = (await res.json().catch(() => ({}))) as { error?: string };
+		throw new Error(err.error ?? `upload_failed_${res.status}`);
+	}
+	const data = (await res.json()) as {
+		publicUrl: string;
+		mediaType: "image" | "document" | "video" | "audio" | null;
+		filename: string;
+	};
+	return {
+		publicUrl: data.publicUrl,
+		mediaType: data.mediaType,
+		filename: data.filename,
+	};
+};
+
+const sendFreeformFor = async (
+	conversationId: string,
+	text: string,
+): Promise<void> => {
+	const res = await fetch(
+		`/api/inbox/conversations/${conversationId}/messages`,
+		{
+			method: "POST",
+			headers: { "Content-Type": "application/json" },
+			body: JSON.stringify({ body: text, sendMode: "freeform" }),
+		},
+	);
+	if (!res.ok) {
+		const err = (await res.json().catch(() => ({}))) as { error?: string };
+		throw new Error(err.error ?? `send_failed_${res.status}`);
+	}
+};
+
+const sendMediaFor = async (
+	conversationId: string,
+	meta: UploadedAttachmentMeta,
+	caption: string | null,
+): Promise<void> => {
+	const res = await fetch(
+		`/api/inbox/conversations/${conversationId}/messages`,
+		{
+			method: "POST",
+			headers: { "Content-Type": "application/json" },
+			body: JSON.stringify({
+				body: caption ?? "",
+				sendMode: "media",
+				mediaUrl: meta.publicUrl,
+				mediaType: meta.mediaType,
+				mediaFilename: meta.filename,
+			}),
+		},
+	);
+	if (!res.ok) {
+		const err = (await res.json().catch(() => ({}))) as { error?: string };
+		throw new Error(err.error ?? `send_failed_${res.status}`);
+	}
+};
+
 const ConversationDetailPane = ({
 	conversation,
 	draft,
 	onDraftChange,
-	onSend,
+	onSent,
 	onBack,
 	onOpenContact,
-	isSending,
-	sendError,
 	selectedTemplateId,
 	onTemplateChange,
 	templates,
+	currentOperator,
 }: {
 	conversation: Conversation;
 	draft: string;
 	onDraftChange: (text: string) => void;
-	onSend: (mode: "freeform" | "template") => void;
+	onSent: () => void;
 	onBack: () => void;
 	onOpenContact: () => void;
-	isSending: boolean;
-	sendError: string | null;
 	selectedTemplateId: string;
 	onTemplateChange: (id: string) => void;
 	templates: Template[];
-}) => (
-	<div className="flex h-full flex-col">
-		{/* Header */}
-		<div className="flex items-center gap-2 border-b border-border px-3 py-2 shrink-0">
-			<button
-				type="button"
-				onClick={onBack}
-				className="rounded-md p-1 text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
-				aria-label="Back to conversation list"
-			>
-				<ArrowLeftIcon className="size-5" />
-			</button>
-			<div className="flex min-w-0 flex-1 flex-col">
-				<div className="flex items-center gap-2">
-					<span className="truncate text-sm font-semibold">
-						{conversation.contact.name}
-					</span>
-					<ConversationStatusBadge status={conversation.status} />
-				</div>
-				<span className="truncate text-xs text-muted-foreground">
-					{conversation.subject}
-				</span>
-			</div>
-			<button
-				type="button"
-				onClick={onOpenContact}
-				className="rounded-md p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
-				aria-label="View contact info"
-			>
-				<ChevronRightIcon className="size-5" />
-			</button>
-		</div>
+	currentOperator: { id: string; name: string } | null;
+}) => {
+	const [isSending, setIsSending] = useState(false);
+	const [sendError, setSendError] = useState<string | null>(null);
+	const [attachments, setAttachments] = useState<PendingAttachment[]>([]);
+	const [attachmentStatus, setAttachmentStatus] = useState<
+		Record<string, AttachmentSendStatus>
+	>({});
+	const [warnOverLimit, setWarnOverLimit] = useState(false);
+	const fileInputRef = useRef<HTMLInputElement | null>(null);
+	const { mode: sendMode, toggle: toggleSendMode } = useSendMode();
+	const { typers, notifyTyping } = useOperatorTyping({
+		conversationId: conversation.id,
+		self: currentOperator,
+	});
 
-		{/* Messages */}
-		<div className="flex-1 overflow-y-auto">
-			<div className="space-y-1 p-3">
-				<MobileMessageList conversation={conversation} />
-			</div>
-		</div>
+	// Clean up object URLs on unmount / attachment change.
+	useEffect(() => {
+		return () => {
+			for (const att of attachments) {
+				if (att.previewUrl) URL.revokeObjectURL(att.previewUrl);
+			}
+		};
+	}, [attachments]);
 
-		{/* Compose */}
-		<div className="shrink-0 border-t border-border bg-muted/10 p-3">
-			{(conversation.draftError ?? sendError) ? (
-				<div className="mb-2 rounded-lg border border-destructive/40 bg-destructive/5 px-3 py-2 text-xs text-destructive">
-					{conversation.draftError ?? sendError}
+	const addFiles = useCallback(
+		(files: readonly File[]) => {
+			const gated = gateAttachmentFiles(files, attachments.length);
+			setWarnOverLimit(gated.rejected.length > 0);
+			if (gated.accepted.length === 0) return;
+			setAttachments((prev) => [
+				...prev,
+				...gated.accepted.map((file) => ({
+					id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+					file,
+					previewUrl:
+						file.type.startsWith("image/") || file.type.startsWith("video/")
+							? URL.createObjectURL(file)
+							: null,
+				})),
+			]);
+		},
+		[attachments.length],
+	);
+
+	const removeAttachment = useCallback((id: string) => {
+		setAttachments((prev) => {
+			const target = prev.find((a) => a.id === id);
+			if (target?.previewUrl) URL.revokeObjectURL(target.previewUrl);
+			return prev.filter((a) => a.id !== id);
+		});
+		setAttachmentStatus((prev) => {
+			const next = { ...prev };
+			delete next[id];
+			return next;
+		});
+	}, []);
+
+	const handleSend = useCallback(
+		async (mode: "freeform" | "template") => {
+			if (isSending) return;
+			const trimmed = draft.trim();
+			if (!trimmed && attachments.length === 0) return;
+
+			if (mode === "template") {
+				// Template mode has no attachment support yet; match desktop.
+				if (selectedTemplateId === NO_TEMPLATE_VALUE) {
+					setSendError("Select a template before sending.");
+					return;
+				}
+				setIsSending(true);
+				setSendError(null);
+				try {
+					const template = templates.find((t) => t.id === selectedTemplateId);
+					const res = await fetch(
+						`/api/inbox/conversations/${conversation.id}/messages`,
+						{
+							method: "POST",
+							headers: { "Content-Type": "application/json" },
+							body: JSON.stringify({
+								body: trimmed,
+								sendMode: "template",
+								templateName: template?.name,
+							}),
+						},
+					);
+					if (!res.ok) {
+						const err = (await res.json().catch(() => ({}))) as {
+							error?: string;
+						};
+						throw new Error(err.error ?? `send_failed_${res.status}`);
+					}
+					onDraftChange("");
+					onTemplateChange(NO_TEMPLATE_VALUE);
+					onSent();
+				} catch (err) {
+					setSendError(
+						err instanceof Error ? err.message : "Failed to send message",
+					);
+				} finally {
+					setIsSending(false);
+				}
+				return;
+			}
+
+			setIsSending(true);
+			setSendError(null);
+			try {
+				const result = await runBatchSend({
+					trimmedText: trimmed,
+					attachments,
+					deps: {
+						uploadAttachment: (file) =>
+							uploadAttachmentFor(conversation.id, file),
+						sendMediaMessage: (meta, caption) =>
+							sendMediaFor(conversation.id, meta, caption),
+						sendFreeformMessage: (text) =>
+							sendFreeformFor(conversation.id, text),
+						onProgress: (p) => {
+							setAttachmentStatus((prev) => ({ ...prev, [p.id]: p.status }));
+						},
+					},
+				});
+				if (result.failedCount === 0) {
+					onDraftChange("");
+					for (const att of attachments) {
+						if (att.previewUrl) URL.revokeObjectURL(att.previewUrl);
+					}
+					setAttachments([]);
+					setAttachmentStatus({});
+					setWarnOverLimit(false);
+				} else {
+					// Keep failed chips for retry; drop the successful ones.
+					setAttachments((prev) =>
+						prev.filter((a) => result.failedIds.includes(a.id)),
+					);
+					setSendError(
+						`${result.failedCount} attachment${result.failedCount === 1 ? "" : "s"} failed — tap to retry.`,
+					);
+				}
+				onSent();
+			} catch (err) {
+				setSendError(
+					err instanceof Error ? err.message : "Failed to send message",
+				);
+			} finally {
+				setIsSending(false);
+			}
+		},
+		[
+			isSending,
+			draft,
+			attachments,
+			selectedTemplateId,
+			templates,
+			conversation.id,
+			onDraftChange,
+			onTemplateChange,
+			onSent,
+		],
+	);
+
+	const retryAttachment = useCallback(
+		async (id: string) => {
+			const att = attachments.find((a) => a.id === id);
+			if (!att) return;
+			setAttachmentStatus((prev) => ({ ...prev, [id]: "uploading" }));
+			try {
+				const uploaded = await uploadAttachmentFor(conversation.id, att.file);
+				setAttachmentStatus((prev) => ({ ...prev, [id]: "sending" }));
+				await sendMediaFor(conversation.id, uploaded, null);
+				setAttachmentStatus((prev) => ({ ...prev, [id]: "sent" }));
+				removeAttachment(id);
+				onSent();
+			} catch (err) {
+				setAttachmentStatus((prev) => ({ ...prev, [id]: "failed" }));
+				setSendError(
+					err instanceof Error ? err.message : "Retry failed — try again.",
+				);
+			}
+		},
+		[attachments, conversation.id, removeAttachment, onSent],
+	);
+
+	const showStatusBar = (conversation.draftError ?? sendError) != null;
+
+	return (
+		<div className="flex h-full flex-col">
+			{/* Header */}
+			<div className="flex items-center gap-2 border-b border-border px-3 py-2 shrink-0">
+				<button
+					type="button"
+					onClick={onBack}
+					className="rounded-md p-1 text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
+					aria-label="Back to conversation list"
+				>
+					<ArrowLeftIcon className="size-5" />
+				</button>
+				<div className="flex min-w-0 flex-1 flex-col">
+					<div className="flex items-center gap-2">
+						<span className="truncate text-sm font-semibold">
+							{conversation.contact.name}
+						</span>
+						<ConversationStatusBadge status={conversation.status} />
+					</div>
+					<div className="flex items-center gap-2">
+						<span className="truncate text-xs text-muted-foreground">
+							{conversation.subject}
+						</span>
+						{/* BORD-347 / BORD-349: presence indicator on mobile too */}
+						<PresenceIndicator lastSeenAt={conversation.contact.lastSeenAt} />
+					</div>
 				</div>
-			) : null}
-			<Textarea
-				disabled={isSending}
-				onChange={(event) => onDraftChange(event.target.value)}
-				placeholder="Compose reply…"
-				value={draft}
-				className="resize-none text-sm"
-				rows={2}
-			/>
-			<div className="mt-2 flex items-center gap-2">
-				<Select
+				{/* BORD-346 / BORD-349: pin/mute/close menu */}
+				<ConversationActionsMenu
+					conversationId={conversation.id}
+					state={{
+						pinned: Boolean(conversation.pinnedAt),
+						closed: Boolean(conversation.closedAt),
+						mutedUntil: conversation.mutedUntil ?? null,
+					}}
+				/>
+				<button
+					type="button"
+					onClick={onOpenContact}
+					className="rounded-md p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
+					aria-label="View contact info"
+				>
+					<ChevronRightIcon className="size-5" />
+				</button>
+			</div>
+
+			{/* Messages */}
+			<div className="flex-1 min-h-0 overflow-y-auto">
+				{typers.length > 0 ? (
+					<div className="flex-none px-3 pt-2">
+						<TypingIndicator typers={typers} />
+					</div>
+				) : null}
+				<div className="space-y-1 p-3">
+					<MobileMessageList conversation={conversation} />
+				</div>
+			</div>
+
+			{/* Compose — stays flex-none, sibling of the scroll region */}
+			<div className="flex-none border-t border-border bg-muted/10 p-3">
+				{showStatusBar ? (
+					<div className="mb-2 rounded-lg border border-destructive/40 bg-destructive/5 px-3 py-2 text-xs text-destructive">
+						{conversation.draftError ?? sendError}
+					</div>
+				) : null}
+				<input
+					ref={fileInputRef}
+					type="file"
+					multiple
+					accept="image/jpeg,image/png,image/webp,image/gif,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,video/mp4"
+					className="hidden"
+					onChange={(e) => {
+						const picked = Array.from(e.target.files ?? []);
+						if (picked.length > 0) addFiles(picked);
+						e.target.value = "";
+					}}
+				/>
+				<AttachmentStrip
+					attachments={attachments}
+					onRemove={removeAttachment}
+					onRetry={retryAttachment}
 					disabled={isSending}
-					onValueChange={onTemplateChange}
-					value={selectedTemplateId}
-				>
-					<SelectTrigger className="h-8 flex-1 bg-background text-xs">
-						<SelectValue placeholder="No template" />
-					</SelectTrigger>
-					<SelectContent>
-						<SelectItem value={NO_TEMPLATE_VALUE}>No template</SelectItem>
-						{templates.map((template) => (
-							<SelectItem key={template.id} value={template.id}>
-								{template.name} · {template.locale}
-							</SelectItem>
-						))}
-					</SelectContent>
-				</Select>
-				<Button
-					size="sm"
-					variant="outline"
-					disabled={isSending}
-					onClick={() => onSend("freeform")}
-					className="gap-1"
-				>
-					<SendIcon className="size-3.5" />
-					{isSending ? "…" : "Send"}
-				</Button>
-				<Button
-					size="sm"
-					disabled={isSending || selectedTemplateId === NO_TEMPLATE_VALUE}
-					onClick={() => onSend("template")}
-					className="gap-1"
-				>
-					<ShieldCheckIcon className="size-3.5" />
-					{isSending ? "…" : "Template"}
-				</Button>
+					warnOverLimit={warnOverLimit}
+					statusById={attachmentStatus}
+					className="mb-2"
+				/>
+				<div className="flex items-start gap-2">
+					<Button
+						variant="ghost"
+						size="icon"
+						type="button"
+						className="size-8 shrink-0 text-muted-foreground hover:text-foreground"
+						disabled={isSending}
+						title="Attach image or document"
+						aria-label="Attach image or document"
+						onClick={() => fileInputRef.current?.click()}
+					>
+						<PaperclipIcon className="size-4" />
+					</Button>
+					<Textarea
+						disabled={isSending}
+						onChange={(event) => {
+							onDraftChange(event.target.value);
+							notifyTyping();
+						}}
+						onKeyDown={(e) => {
+							const action = resolveComposerKeyAction(
+								{
+									key: e.key,
+									shiftKey: e.shiftKey,
+									ctrlKey: e.ctrlKey,
+									metaKey: e.metaKey,
+								},
+								sendMode,
+							);
+							if (action === "send") {
+								e.preventDefault();
+								void handleSend("freeform");
+							}
+						}}
+						onPaste={(e) => {
+							// BORD-349: accept pasted files (primarily iOS/Android
+							// share-sheet → clipboard flows). Drag-drop is skipped
+							// on mobile as it's inconsistent across browsers.
+							const items = e.clipboardData?.items;
+							if (!items) return;
+							const files = extractFilesFromClipboard(items);
+							if (files.length === 0) return;
+							e.preventDefault();
+							addFiles(files);
+						}}
+						placeholder={
+							attachments.length > 0 ? "Optional caption…" : "Compose reply…"
+						}
+						value={draft}
+						className="flex-1 resize-none text-sm"
+						rows={2}
+					/>
+				</div>
+				<div className="mt-2 flex items-center gap-2">
+					<SendModeHint mode={sendMode} onToggle={toggleSendMode} />
+					<div className="ml-auto flex items-center gap-2">
+						<Select
+							disabled={isSending}
+							onValueChange={onTemplateChange}
+							value={selectedTemplateId}
+						>
+							<SelectTrigger className="h-8 w-[130px] bg-background text-xs">
+								<SelectValue placeholder="No template" />
+							</SelectTrigger>
+							<SelectContent>
+								<SelectItem value={NO_TEMPLATE_VALUE}>No template</SelectItem>
+								{templates.map((template) => (
+									<SelectItem key={template.id} value={template.id}>
+										{template.name} · {template.locale}
+									</SelectItem>
+								))}
+							</SelectContent>
+						</Select>
+						<Button
+							size="sm"
+							variant="outline"
+							disabled={isSending}
+							onClick={() => void handleSend("freeform")}
+							className="gap-1"
+						>
+							<SendIcon className="size-3.5" />
+							{isSending ? "…" : "Send"}
+						</Button>
+						<Button
+							size="sm"
+							disabled={isSending || selectedTemplateId === NO_TEMPLATE_VALUE}
+							onClick={() => void handleSend("template")}
+							className="gap-1"
+						>
+							<ShieldCheckIcon className="size-3.5" />
+							{isSending ? "…" : "Template"}
+						</Button>
+					</div>
+				</div>
 			</div>
 		</div>
-	</div>
-);
+	);
+};
 
 const ContactInfoPane = ({
 	conversation,
@@ -511,17 +901,17 @@ const ContactInfoPane = ({
 export const InboxMobileLayout = ({
 	conversations,
 	templates,
+	currentOperator,
 }: {
 	conversations: Conversation[];
 	templates: Template[];
+	currentOperator?: { id: string; name: string } | null;
 }) => {
 	const [selectedId, setSelectedId] = useState(conversations[0]?.id ?? "");
 	const [activePane, setActivePane] = useState<Pane>("list");
 	const [draft, setDraft] = useState("");
 	const [selectedTemplateId, setSelectedTemplateId] =
 		useState<string>(NO_TEMPLATE_VALUE);
-	const [isSending, setIsSending] = useState(false);
-	const [sendError, setSendError] = useState<string | null>(null);
 	const [unreadOnly, setUnreadOnly] = useState(false);
 
 	const selectedConversation = useMemo(
@@ -548,69 +938,9 @@ export const InboxMobileLayout = ({
 		});
 	}, []);
 
-	const sendDraft = useCallback(
-		async (mode: "freeform" | "template") => {
-			const cid = selectedId;
-			const trimmedDraft = draft.trim();
-			if (!cid || !trimmedDraft || isSending) return;
-
-			const selectedTemplate =
-				mode === "template" && selectedTemplateId !== NO_TEMPLATE_VALUE
-					? templates.find((t) => t.id === selectedTemplateId)
-					: undefined;
-
-			if (mode === "template" && !selectedTemplate) {
-				setSendError("Select a template before sending.");
-				return;
-			}
-
-			setIsSending(true);
-			setSendError(null);
-
-			try {
-				const response = await fetch(
-					`/api/inbox/conversations/${cid}/messages`,
-					{
-						method: "POST",
-						headers: { "Content-Type": "application/json" },
-						body: JSON.stringify({
-							body: trimmedDraft,
-							sendMode: mode,
-							templateName: selectedTemplate?.name,
-						}),
-					},
-				);
-
-				if (!response.ok) {
-					const errorData = (await response.json().catch(() => ({}))) as {
-						error?: string;
-					};
-					throw new Error(
-						errorData.error ?? `Request failed with status ${response.status}`,
-					);
-				}
-
-				setDraft("");
-				setSelectedTemplateId(NO_TEMPLATE_VALUE);
-			} catch (error) {
-				setSendError(
-					error instanceof Error ? error.message : "Failed to send message",
-				);
-			} finally {
-				setIsSending(false);
-			}
-		},
-		[draft, isSending, selectedId, selectedTemplateId, templates],
-	);
-
-	// Slide direction for CSS transition classes
-	const _paneOrder: Pane[] = ["list", "detail", "contact"];
-	const _slideDirection =
-		activePane === "list"
-			? "slide-left"
-			: activePane === "contact"
-				? "slide-right"
-				: "slide-center";
+	const handleSent = useCallback(() => {
+		// Parent (InboxWorkspace) owns realtime refresh; we rely on that.
+	}, []);
 
 	return (
 		<div className="flex h-full w-full overflow-hidden relative">
@@ -646,14 +976,13 @@ export const InboxMobileLayout = ({
 						conversation={selectedConversation}
 						draft={draft}
 						onDraftChange={setDraft}
-						onSend={sendDraft}
+						onSent={handleSent}
 						onBack={handleBack}
 						onOpenContact={handleOpenContact}
-						isSending={isSending}
-						sendError={sendError}
 						selectedTemplateId={selectedTemplateId}
 						onTemplateChange={setSelectedTemplateId}
 						templates={templates}
+						currentOperator={currentOperator ?? null}
 					/>
 				) : (
 					<EmptyState

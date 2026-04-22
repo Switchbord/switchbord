@@ -50,6 +50,31 @@ const InboxPage = async () => {
 		redirect("/setup" as Route);
 	}
 
+	// BORD-349: derive a stable operator identity from Supabase auth so
+	// typing broadcasts carry a real name rather than "Operator". The user
+	// id is stable across devices/sessions, which is what the broadcast
+	// channel dedupes on.
+	const rawMeta = (authState.user?.user_metadata ?? {}) as Record<
+		string,
+		unknown
+	>;
+	const metaName =
+		typeof rawMeta.full_name === "string"
+			? rawMeta.full_name
+			: typeof rawMeta.name === "string"
+				? rawMeta.name
+				: typeof rawMeta.display_name === "string"
+					? rawMeta.display_name
+					: undefined;
+	const emailLocalPart =
+		typeof authState.user?.email === "string"
+			? authState.user.email.split("@")[0]
+			: undefined;
+	const currentOperator = {
+		id: authState.userId,
+		name: metaName ?? emailLocalPart ?? "Operator",
+	};
+
 	return (
 		<AppShell
 			actions={
@@ -67,6 +92,7 @@ const InboxPage = async () => {
 				runtimeStatus={runtimeStatus}
 				templates={templates}
 				workspaceId={access.workspace.id}
+				currentOperator={currentOperator}
 			/>
 		</AppShell>
 	);

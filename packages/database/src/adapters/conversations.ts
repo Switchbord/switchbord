@@ -48,6 +48,28 @@ export const resolveServiceWindowClosesAt = (
 	).toISOString();
 };
 
+// BORD-349: pin / mute / close columns exposed to the domain layer.
+// The DB migration (pinned_at, muted_until, closed_at on conversations)
+// may lag generated types, so we read them via a loose cast (repo convention).
+export const readConversationActionColumns = (
+	row: Row<"conversations">,
+): {
+	readonly pinnedAt: string | null;
+	readonly mutedUntil: string | null;
+	readonly closedAt: string | null;
+} => {
+	const loose = row as unknown as {
+		pinned_at?: string | null;
+		muted_until?: string | null;
+		closed_at?: string | null;
+	};
+	return {
+		pinnedAt: loose.pinned_at ?? null,
+		mutedUntil: loose.muted_until ?? null,
+		closedAt: loose.closed_at ?? null,
+	};
+};
+
 export const mapMessageRow = (row: Row<"messages">): Message => {
 	const payload = extractPayloadRecord(row.payload);
 	const sendMode =
@@ -254,6 +276,8 @@ export const listConversationsFromSupabase = async (
 				} satisfies Operator)
 			: undefined;
 
+		const actionColumns = readConversationActionColumns(conversation);
+
 		return {
 			id: conversation.id,
 			contact,
@@ -273,6 +297,9 @@ export const listConversationsFromSupabase = async (
 			notes: [],
 			quickActions: buildQuickActions(conversation, templates),
 			messages: messagesByConversation.get(conversation.id) ?? [],
+			pinnedAt: actionColumns.pinnedAt,
+			mutedUntil: actionColumns.mutedUntil,
+			closedAt: actionColumns.closedAt,
 		};
 	});
 };
@@ -339,6 +366,8 @@ export const getConversationByIdFromSupabase = async (
 		createConversationTag(conversation.id, label, index),
 	);
 
+	const actionColumns = readConversationActionColumns(conversation);
+
 	return {
 		id: conversation.id,
 		contact,
@@ -356,6 +385,9 @@ export const getConversationByIdFromSupabase = async (
 		notes: [],
 		quickActions: buildQuickActions(conversation, templates),
 		messages: messageRows.map(mapMessageRow),
+		pinnedAt: actionColumns.pinnedAt,
+		mutedUntil: actionColumns.mutedUntil,
+		closedAt: actionColumns.closedAt,
 	};
 };
 

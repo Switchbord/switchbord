@@ -144,8 +144,12 @@ export const mapContactRow = (
 	tags: readonly Tag[],
 ): Contact => {
 	// `avatar_url` was added in migration 20260423000000_contact_avatars.sql.
-	// Generated types may lag prod DB, so we read it via a loose cast.
-	const loose = row as unknown as { avatar_url?: string | null };
+	// `last_seen_at` was added in BORD-347. Generated types may lag prod DB,
+	// so we read it via a loose cast (repo convention).
+	const loose = row as unknown as {
+		avatar_url?: string | null;
+		last_seen_at?: string | null;
+	};
 	return {
 		id: row.id,
 		externalReferenceId: row.external_reference_id ?? row.phone_e164,
@@ -160,6 +164,7 @@ export const mapContactRow = (
 		lifetimeValue: row.lifetime_value_cents / 100,
 		lastInboundAt: row.last_inbound_at ?? undefined,
 		lastOutboundAt: row.last_outbound_at ?? undefined,
+		lastSeenAt: loose.last_seen_at ?? null,
 		notes: [],
 		tags,
 	};
