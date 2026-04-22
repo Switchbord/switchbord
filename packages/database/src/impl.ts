@@ -947,7 +947,8 @@ export const updateWorkspaceSecrets = async (input: {
 			| "webhook-signing-secret"
 			| "openai-api-key"
 			| "anthropic-api-key"
-			| "openrouter-api-key";
+			| "openrouter-api-key"
+			| "elevenlabs-api-key";
 		readonly value: string;
 	}>;
 }): Promise<SettingsOverview> => {
@@ -976,7 +977,10 @@ export const resolveWorkspaceSecret = async (
 	});
 };
 
-export { resolveWorkspaceByVerifyToken } from "./vault-store";
+export {
+	readWorkspaceSecret,
+	resolveWorkspaceByVerifyToken,
+} from "./vault-store";
 
 /**
  * BORD-298: Pre-resolve workspace_id from phone_number_id before signature validation.

@@ -2010,6 +2010,155 @@ export const buildAssistantTools = async (
 			},
 		}),
 
+		/**
+		 * BORD-322: ElevenLabs KB sync. Triggers a dry-run or live sync that
+		 * mirrors `workspace_knowledge_entries` rows (tags `kb`, `memory`) into
+		 * the configured ElevenLabs voice agent's knowledge base.
+		 *
+		 * Admin-only, approval-gated — pushing data to a third-party is a
+		 * high-trust, side-effectful operation. Defaults to dry-run so the
+		 * operator can preview the plan in chat before approving the real push.
+		 */
+		syncElevenLabsKnowledge: tool({
+			description:
+				"Push workspace knowledge-base entries into the configured ElevenLabs voice agent. Defaults to a dry run that reports which entries would be created vs. updated. Admin-only, requires approval for the live push.",
+			inputSchema: z.object({
+				dryRun: z
+					.boolean()
+					.optional()
+					.describe(
+						"When true (default), report the plan without calling ElevenLabs.",
+					),
+				/** BORD-235: Internal approval fields — do not set these manually. */
+				_approvalId: z
+					.string()
+					.optional()
+					.describe("Internal: approval ID for re-execution"),
+				_confirmed: z
+					.boolean()
+					.optional()
+					.describe("Internal: set true when re-executing after approval"),
+			}),
+			needsApproval: true,
+			execute: async ({ dryRun }: { dryRun?: boolean }) => {
+				// BORD-236: RBAC guard
+				const denied = permCtx.assertAccess("syncElevenLabsKnowledge");
+				if (denied) return denied;
+
+				const isDryRun = dryRun ?? true;
+				try {
+					const { createAdminClient } = await import("@repo/database");
+					const admin = createAdminClient();
+
+					const { data: wsRow } = await (admin as any)
+						.from("workspaces")
+						.select("elevenlabs_agent_id")
+						.eq("id", workspaceId)
+						.maybeSingle();
+					const agentId: string | null =
+						wsRow?.elevenlabs_agent_id ?? null;
+
+					const { data: rows, error } = await (admin as any)
+						.from("workspace_knowledge_entries")
+						.select("id, title, elevenlabs_document_id, tags")
+						.eq("workspace_id", workspaceId)
+						.overlaps("tags", ["kb", "memory"]);
+
+					if (error) {
+						return {
+							success: false,
+							error: `Failed to read knowledge base: ${error.message}`,
+						};
+					}
+
+					const entries = (rows ?? []) as ReadonlyArray<{
+						id: string;
+						title: string;
+						elevenlabs_document_id: string | null;
+					}>;
+					const toCreate = entries.filter(
+						(e) => !e.elevenlabs_document_id,
+					).length;
+					const toUpdate = entries.length - toCreate;
+
+					if (!agentId) {
+						return {
+							success: false,
+							error:
+								"ElevenLabs agent ID not configured. Ask the operator to set it under Settings → Integrations → AI → ElevenLabs.",
+							candidates: entries.length,
+							toCreate,
+							toUpdate,
+						};
+					}
+
+					if (isDryRun) {
+						return {
+							success: true,
+							dryRun: true,
+							agentId,
+							candidates: entries.length,
+							toCreate,
+							toUpdate,
+							message: `Dry run: ${entries.length} KB entries would be synced (${toCreate} new, ${toUpdate} updates) to agent ${agentId}. Re-run with dryRun: false to push for real.`,
+						};
+					}
+
+					// Live sync — delegate to the API route for a single code path.
+					// Uses a signed service call via absolute URL if available;
+					// otherwise returns a diagnostic telling the operator to hit
+					// the Sync button in the settings UI.
+					const baseUrl =
+						process.env.NEXT_PUBLIC_APP_URL ??
+						process.env.VERCEL_URL ??
+						process.env.APP_URL;
+					if (!baseUrl) {
+						return {
+							success: false,
+							error:
+								"Live sync requires NEXT_PUBLIC_APP_URL. Trigger the sync from Settings → Integrations → AI → ElevenLabs instead.",
+							candidates: entries.length,
+						};
+					}
+
+					const url = baseUrl.startsWith("http")
+						? `${baseUrl.replace(/\/$/, "")}/api/elevenlabs/kb/sync`
+						: `https://${baseUrl.replace(/\/$/, "")}/api/elevenlabs/kb/sync`;
+					const res = await fetch(url, {
+						method: "POST",
+						headers: { "Content-Type": "application/json" },
+						body: JSON.stringify({ dryRun: false }),
+					});
+					const body = (await res.json().catch(() => ({}))) as {
+						succeeded?: number;
+						failed?: number;
+						error?: string;
+					};
+					if (!res.ok) {
+						return {
+							success: false,
+							error: body.error ?? `Sync failed (${res.status})`,
+						};
+					}
+					return {
+						success: true,
+						dryRun: false,
+						candidates: entries.length,
+						succeeded: body.succeeded ?? 0,
+						failed: body.failed ?? 0,
+						message: `Synced ${body.succeeded ?? 0}/${entries.length} KB entries to ElevenLabs agent ${agentId}.`,
+					};
+				} catch (error) {
+					const errMsg =
+						error instanceof Error ? error.message : "Unknown error";
+					return {
+						success: false,
+						error: `ElevenLabs sync failed: ${errMsg}`,
+					};
+				}
+			},
+		}),
+
 		// ----- BORD-235: Approval tool -----
 
 		/** Approve a pending tool execution. Called by the model after the user

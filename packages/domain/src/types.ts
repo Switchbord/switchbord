@@ -290,7 +290,9 @@ export type WorkspaceSecretKind =
 	// LLM providers
 	| "openai-api-key"
 	| "anthropic-api-key"
-	| "openrouter-api-key";
+	| "openrouter-api-key"
+	// Voice / conversational AI (BORD-322)
+	| "elevenlabs-api-key";
 
 export type CredentialValidationDetails = {
 	readonly endpoint?: string;

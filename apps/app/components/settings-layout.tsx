@@ -3,6 +3,7 @@
 import { cn } from "@repo/design-system/lib/utils";
 import type { WorkspaceMemberRole } from "@repo/domain";
 import {
+	AudioLinesIcon,
 	BookOpenIcon,
 	BotIcon,
 	CreditCardIcon,
@@ -104,6 +105,11 @@ const NAV_GROUPS: readonly SettingsNavGroup[] = [
 				icon: <BotIcon className="size-4" />,
 			},
 			{
+				label: "Voice (ElevenLabs)",
+				href: "/settings/integrations/ai/elevenlabs" as Route,
+				icon: <AudioLinesIcon className="size-4" />,
+			},
+			{
 				label: "Data",
 				href: "/settings/customer-data" as Route,
 				icon: <DatabaseIcon className="size-4" />,
@@ -147,10 +153,13 @@ const isActivePath = (href: string, pathname: string): boolean => {
 		pathname === "/settings/integrations/channels"
 	)
 		return true;
-	// Special: /settings/integrations/ai routes
+	// Special: /settings/integrations/ai/{openai|anthropic|openrouter} all
+	// highlight the general "AI" nav item, but /settings/integrations/ai/elevenlabs
+	// has its own nav entry, so exclude it here.
 	if (
 		href === "/settings/integrations/ai/openai" &&
-		pathname.startsWith("/settings/integrations/ai")
+		pathname.startsWith("/settings/integrations/ai") &&
+		!pathname.startsWith("/settings/integrations/ai/elevenlabs")
 	)
 		return true;
 	// Special: /settings/integrations/api-keys
