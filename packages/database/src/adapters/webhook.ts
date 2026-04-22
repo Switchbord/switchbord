@@ -34,6 +34,10 @@ import {
 	mapWebhookRow,
 	nowIso,
 } from "./shared";
+import {
+	DOMAIN_EVENT_FIELDS,
+	handleDomainWebhookField,
+} from "./webhook-domain";
 import { resolveWorkspaceContext } from "./workspaces";
 
 // ─── WEBHOOK domain ───
@@ -701,6 +705,47 @@ export const processStoredWebhookEventInSupabase = async (
 		processedAccountAlerts += 1;
 	}
 
+	// BORD-298 + BORD-299: Typed persistence for every other Meta webhook
+	// field we subscribe to. Iterates over the raw envelope's `changes`
+	// array so we can dispatch per-field without re-normalising through
+	// extractMetaWebhookSignals (which only covers messages/statuses/
+	// account_alerts).
+	let processedDomainEvents = 0;
+	let criticalDomainEvents = 0;
+	for (const entry of parsedPayload.data.entry) {
+		for (const change of entry.changes) {
+			const field = change.field;
+			if (typeof field !== "string" || !(field in DOMAIN_EVENT_FIELDS)) {
+				continue;
+			}
+			const value =
+				change.value && typeof change.value === "object"
+					? (change.value as Record<string, unknown>)
+					: {};
+			try {
+				const outcome = await handleDomainWebhookField(admin, {
+					workspaceId: context.workspaceId,
+					webhookEventId,
+					field,
+					value,
+				});
+				if (outcome.handled) {
+					processedDomainEvents += 1;
+					if (outcome.severity === "critical") {
+						criticalDomainEvents += 1;
+					}
+				}
+			} catch (error) {
+				// A single field must not blow up the whole webhook — the
+				// envelope is already persisted and can be replayed.
+				console.error(
+					`[webhook] domain field ${field} failed:`,
+					(error as Error).message,
+				);
+			}
+		}
+	}
+
 	if (processedAccountAlerts > 0) {
 		await insertAuditLog(admin, {
 			workspaceId: context.workspaceId,
@@ -722,7 +767,7 @@ export const processStoredWebhookEventInSupabase = async (
 		action: "webhook.processed",
 		entityType: "webhook_event",
 		entityId: webhookEventId,
-		summary: `Processed webhook ${webhookEventId}: ${processedMessages} new messages, ${duplicateMessages} duplicates, ${processedStatuses} status updates, ${unmatchedStatuses} unmatched statuses, ${processedAccountAlerts} account alerts.`,
+		summary: `Processed webhook ${webhookEventId}: ${processedMessages} new messages, ${duplicateMessages} duplicates, ${processedStatuses} status updates, ${unmatchedStatuses} unmatched statuses, ${processedAccountAlerts} account alerts, ${processedDomainEvents} domain events (${criticalDomainEvents} critical).`,
 	});
 
 	// BORD-203: Fire broadcast events so subscribed clients refresh in real-time.
@@ -750,6 +795,8 @@ export const processStoredWebhookEventInSupabase = async (
 		processedStatuses,
 		unmatchedStatuses,
 		processedAccountAlerts,
+		processedDomainEvents,
+		criticalDomainEvents,
 	};
 };
 

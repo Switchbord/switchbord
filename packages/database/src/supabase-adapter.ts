@@ -204,6 +204,20 @@ export {
 	replayWebhookDeliveryInSupabase,
 	replayWebhookEventInSupabase,
 } from "./adapters/webhook";
+export type {
+	DomainEventCountRow,
+	DomainEventFamily,
+	DomainEventSeverity,
+	HandleDomainWebhookFieldInput,
+	HandleDomainWebhookFieldResult,
+} from "./adapters/webhook-domain";
+// ─── Webhook domain events (BORD-298 + BORD-299) ───
+export {
+	DOMAIN_EVENT_FIELDS,
+	getDomainEventCounts,
+	handleDomainWebhookField,
+	isDomainEventField,
+} from "./adapters/webhook-domain";
 // ─── Workspaces ───
 export {
 	createWorkspaceInSupabase,
