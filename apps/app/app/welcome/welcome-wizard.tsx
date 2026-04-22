@@ -22,7 +22,15 @@ import {
 	MESSAGE_STATUS_UPDATED,
 	subscribeToWorkspaceGeneric as subscribeToWorkspace,
 } from "@repo/realtime";
-import { CheckCircle2, Copy, Loader2, PartyPopper, Send } from "lucide-react";
+import {
+	CheckCircle2,
+	ChevronRight,
+	Copy,
+	ExternalLink,
+	Loader2,
+	PartyPopper,
+	Send,
+} from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
@@ -177,6 +185,55 @@ interface WelcomeWizardProps {
 	readonly webhookUrl: string;
 	readonly workspaceId: string;
 }
+
+/**
+ * BORD-179: Collapsible "Where do I find this?" helper for each credential
+ * substep. Renders numbered steps plus a deep-link to Meta Business Suite.
+ */
+const WhereToFind = ({
+	label,
+	steps,
+	href,
+}: {
+	readonly label: string;
+	readonly steps: ReadonlyArray<string>;
+	readonly href: string;
+}) => {
+	const [open, setOpen] = useState(false);
+	return (
+		<div>
+			<button
+				type="button"
+				onClick={() => setOpen((prev) => !prev)}
+				className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground transition-colors"
+				aria-expanded={open}
+			>
+				<ChevronRight
+					className={`size-3 transition-transform ${open ? "rotate-90" : ""}`}
+				/>
+				{label}
+			</button>
+			{open && (
+				<div className="mt-2 rounded-md border bg-muted/40 p-3 text-xs space-y-2">
+					<ol className="list-decimal space-y-1 pl-4">
+						{steps.map((s) => (
+							<li key={s}>{s}</li>
+						))}
+					</ol>
+					<a
+						href={href}
+						target="_blank"
+						rel="noopener noreferrer"
+						className="inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400 hover:underline"
+					>
+						Open Meta Business Suite
+						<ExternalLink className="size-3" />
+					</a>
+				</div>
+			)}
+		</div>
+	);
+};
 
 export const WelcomeWizard = ({
 	demoMode,
@@ -666,6 +723,17 @@ export const WelcomeWizard = ({
 							disabled={tokenBusy}
 							autoFocus
 						/>
+						<WhereToFind
+							label="Where do I find the access token?"
+							steps={[
+								"Open your Meta App Dashboard.",
+								"Switch to Business Settings → Users → System Users.",
+								"Select the System User assigned to your WABA and click “Generate new token”.",
+								"Select your WhatsApp app and grant whatsapp_business_management + whatsapp_business_messaging scopes.",
+								"Copy the token (starts with EAAG…) and paste it above.",
+							]}
+							href="https://business.facebook.com/settings/system-users"
+						/>
 						{tokenError && (
 							<p className="text-sm text-destructive" role="alert">
 								{tokenError}
@@ -738,6 +806,16 @@ export const WelcomeWizard = ({
 							<p className="text-xs text-muted-foreground">
 								Numeric ID, e.g. 123456789012345
 							</p>
+							<WhereToFind
+								label="Where do I find the WABA ID?"
+								steps={[
+									"Open business.facebook.com/settings.",
+									"In the left nav, expand Accounts → WhatsApp Accounts.",
+									"Select your WABA — the numeric ID is shown under the account name (and in the URL).",
+									"Copy the numeric ID into the field above.",
+								]}
+								href="https://business.facebook.com/settings/whatsapp-business-accounts/"
+							/>
 						</div>
 
 						{/* Phone list — shown after successful load */}

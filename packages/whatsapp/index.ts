@@ -61,6 +61,14 @@ export {
 	listMetaTemplates,
 	MetaApiError,
 } from "./templates";
+// BORD-179: Meta Graph ID validators (Phone Number ID + WABA ID)
+export type { ValidateMetaIdResult } from "./validate-meta-ids";
+export {
+	isPlaceholderMetaId,
+	META_GRAPH_API_VERSION,
+	validatePhoneNumberId,
+	validateWabaId,
+} from "./validate-meta-ids";
 
 // ---------------------------------------------------------------------------
 // Meta Template API types (Graph API v25.0)

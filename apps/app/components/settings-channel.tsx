@@ -34,6 +34,7 @@ import { useCallback, useEffect, useState, useTransition } from "react";
 import { ClickToChatGenerator } from "./click-to-chat-generator";
 import { ConfigField } from "./config-field";
 import { ConfigToggle } from "./config-toggle";
+import { MetaIdField } from "./meta-id-field";
 import { QrCodeCard } from "./qr-code-card";
 import { useSettingsOverview } from "./settings-context";
 
@@ -518,31 +519,42 @@ export const SettingsChannelSection = () => {
 					onSave={(v) => saveChannelField("displayName", v)}
 				/>
 
-				<ConfigField
+				<MetaIdField
 					id="channel-phone-number-id"
+					kind="phoneNumberId"
 					label="WhatsApp phone ID"
-					description="The unique ID Meta assigns to this WhatsApp number. Find it in Meta Business Manager → WhatsApp Accounts → Phone Numbers."
-					tooltip="The numeric ID of your WhatsApp Business phone number. Find it in Meta Business Suite → WhatsApp Accounts → [your WABA] → Phone Numbers."
+					description="The unique numeric ID Meta assigns to this WhatsApp number. Paste from Meta Business Suite → WhatsApp Accounts → [your WABA] → Phone Numbers → the value in the “ID” column."
 					value={phoneNumberIdIsReal ? channel.phoneNumberId : ""}
 					maskedValue={
 						phoneNumberIdIsReal ? maskId(channel.phoneNumberId) : undefined
 					}
-					isSecret={phoneNumberIdIsReal}
 					isConfigured={phoneNumberIdIsReal}
 					placeholder="1035860172949802"
+					externalUrl="https://business.facebook.com/wa/manage/phone-numbers/"
+					findSteps={[
+						"Open business.facebook.com and switch to the business that owns your WABA.",
+						"Go to All tools → WhatsApp Manager (or Business Settings → Accounts → WhatsApp Accounts).",
+						"Select your WABA, then open Phone Numbers.",
+						"Copy the long numeric value in the “ID” column for the number you want to use.",
+					]}
 					onSave={(v) => saveChannelField("phoneNumberId", v)}
 				/>
 
-				<ConfigField
+				<MetaIdField
 					id="channel-waba-id"
+					kind="wabaId"
 					label="WhatsApp Business Account ID"
-					description="WhatsApp Business Account ID from Meta Business Manager → Accounts → WhatsApp Accounts."
-					tooltip="Your WhatsApp Business Account ID. Find it in Meta Business Suite → Business Settings → Accounts → WhatsApp Accounts."
+					description="Your WABA ID — the account that owns the phone number above. Paste from Meta Business Suite → Business Settings → Accounts → WhatsApp Accounts."
 					value={wabaIdIsReal ? channel.wabaId : ""}
 					maskedValue={wabaIdIsReal ? maskId(channel.wabaId) : undefined}
-					isSecret={wabaIdIsReal}
 					isConfigured={wabaIdIsReal}
-					placeholder="123456789012345"
+					placeholder="987654321098765"
+					externalUrl="https://business.facebook.com/settings/whatsapp-business-accounts/"
+					findSteps={[
+						"Open business.facebook.com/settings.",
+						"In the left nav, expand Accounts → WhatsApp Accounts.",
+						"Select your WABA — the numeric ID is shown under the account name (and in the URL).",
+					]}
 					onSave={(v) => saveChannelField("wabaId", v)}
 				/>
 
