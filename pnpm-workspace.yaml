@@ -19,3 +19,4 @@ packages:
   - "packages/whatsapp"
   - "packages/storage"
   - "packages/realtime"
+  - "packages/email"
