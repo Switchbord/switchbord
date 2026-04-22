@@ -18,7 +18,16 @@
             "pages": [
               "introduction",
               "quickstart",
-              "environment"
+              "environment",
+              "getting-started/first-template",
+              "getting-started/configure-marketing"
+            ]
+          },
+          {
+            "group": "WhatsApp",
+            "pages": [
+              "whatsapp/template-rules",
+              "whatsapp/marketing-templates"
             ]
           },
           {
@@ -88,7 +97,8 @@
             "pages": [
               "api-reference/introduction",
               "api-reference/compatibility",
-              "api-reference/internal-spec"
+              "api-reference/internal-spec",
+              "api-reference/template-endpoints"
             ]
           }
         ]
