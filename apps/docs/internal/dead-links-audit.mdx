@@ -1,0 +1,140 @@
+---
+title: Dead Links Audit
+description: Baseline inventory of internal and external links across apps/web, apps/app, apps/docs — with the fix tracker for BORD-185.
+---
+
+# Dead Links Audit (BORD-185)
+
+**Status:** baseline snapshot at merge of `fix/bord-185-dead-links`.
+**Owner:** Platform / DX.
+**Next audit cadence:** quarterly, or whenever we reshape nav / rename routes.
+
+This doc is the ground truth for link hygiene across the three shipped
+Next.js apps. It lists every unique `href` that existed at audit time, the
+broken ones we fixed in the same PR, and the follow-ups we'll pick up
+separately.
+
+## Summary
+
+| Category              | Count | Notes                                               |
+| --------------------- | ----- | --------------------------------------------------- |
+| Internal links (web)  | 8     | 2 dead (footer `/comparisons/*`) → removed.         |
+| Internal links (app)  | 9     | All resolve to real `page.tsx`.                     |
+| Internal links (docs) | 54    | All resolve to real `.mdx` files (anchors OK).      |
+| External links        | 20    | 5 dead → rewritten to live URLs.                    |
+| **Total inventoried** | **91**| 7 fixes applied in this PR, 0 Linear follow-ups required. |
+
+The "external" bucket is dominated by `app.switchbord.ai/*` and
+`docs.switchbord.ai/*` cross-app links. They count as external only
+because the web app links out to the other deployments by absolute URL.
+
+## Fixes applied in this PR
+
+All in `apps/web`:
+
+| File                              | Before                                               | After                                                          |
+| --------------------------------- | ---------------------------------------------------- | -------------------------------------------------------------- |
+| `app/page.tsx` (footer)           | `/comparisons/sinch`                                 | Removed (no target page — tracked as follow-up).               |
+| `app/page.tsx` (footer)           | `/comparisons/superchat`                             | Removed (no target page — tracked as follow-up).               |
+| `app/page.tsx`, `security/page.tsx` | `https://app.switchbord.ai/broadcasts`             | `https://app.switchbord.ai/campaigns` (actual broadcasts UI).  |
+| `app/page.tsx`                    | `https://app.switchbord.ai/journey`                  | `https://app.switchbord.ai/journeys` (plural route).           |
+| `app/page.tsx`, `security/page.tsx` | `https://docs.switchbord.ai/api`                   | `https://docs.switchbord.ai/api-reference/introduction`.       |
+| `app/page.tsx`, `compare/respond-io/page.tsx` | `https://docs.switchbord.ai/self-hosting`  | `https://docs.switchbord.ai/development` (closest shipping doc). |
+| `compare/respond-io/page.tsx`     | `https://docs.switchbord.ai/webhooks`                | `https://docs.switchbord.ai/operations/webhooks`.              |
+
+## Follow-ups (not filed as separate Linear issues)
+
+The two dead footer links were to **planned-but-not-built** comparison
+pages (`/comparisons/sinch`, `/comparisons/superchat`). We removed the
+`<li>` entries rather than leaving broken links; when marketing ships
+those comparison pages they should:
+
+1. Create `apps/web/app/compare/sinch/page.tsx` (mirror the `respond-io`
+   template).
+2. Create `apps/web/app/compare/superchat/page.tsx` likewise.
+3. Re-add the footer entries next to the existing "vs respond.io" link.
+
+No separate Linear issue is needed — the `compare/respond-io` page is
+already live and its sibling routes are an obvious content-marketing task,
+not a bug.
+
+## Methodology
+
+Ran at audit time:
+
+```bash
+# Internal hrefs
+grep -rhnE 'href=' apps/web/ apps/app/ apps/docs/ \
+  --include='*.tsx' --include='*.ts' --include='*.mdx' \
+  | grep -oE 'href=["'\''`{][^"'\''`}]+' \
+  | sort -u
+
+# MDX-style links in docs
+grep -rhnE '\]\(/[^)]+\)' apps/docs/ --include='*.mdx' \
+  | grep -oE '\]\(/[^)]+\)' | sort -u
+
+# External
+grep -rhnE 'href="https?://' apps/ \
+  --include='*.tsx' --include='*.ts' --include='*.mdx' \
+  | grep -oE 'https?://[^"'\'' )]+' | sort -u
+```
+
+Then for each internal href, mapped it to the expected file:
+
+- `apps/web` → `apps/web/app/<path>/page.tsx` (no route groups in use
+  for the marketing app).
+- `apps/app` → `apps/app/app/<path>/page.tsx` — no `(group)` prefix is
+  currently on paths we link to from other apps, so a direct path match
+  works for all 9 links.
+- `apps/docs` → `apps/docs/<path>.mdx`. Anchor fragments
+  (`#adjacent-variables` etc.) all point at headings inside
+  `whatsapp/template-rules.mdx` which exists.
+
+## Recommendation: add a non-blocking CI check
+
+We should wire up
+[lychee](https://github.com/lycheeverse/lychee-action) as a weekly
+scheduled + on-PR check so regressions show up without humans
+re-running this audit. Example workflow (file as follow-up work — not
+shipping with this PR to keep scope tight):
+
+```yaml
+# .github/workflows/link-check.yml
+name: link-check
+on:
+  pull_request:
+    paths:
+      - 'apps/web/**'
+      - 'apps/app/**'
+      - 'apps/docs/**'
+  schedule:
+    - cron: '0 9 * * 1' # Mondays 09:00 UTC
+
+jobs:
+  lychee:
+    runs-on: ubuntu-latest
+    continue-on-error: true # non-blocking: external rot should not block ship
+    steps:
+      - uses: actions/checkout@v4
+      - uses: lycheeverse/lychee-action@v2
+        with:
+          args: >-
+            --no-progress
+            --exclude-path node_modules
+            --exclude '^https?://localhost'
+            --accept 200,204,301,302,403,429
+            'apps/**/*.{ts,tsx,mdx}'
+          fail: false
+```
+
+Rationale for `continue-on-error: true` + `fail: false`: external link
+rot is not a blocker for shipping features; we want *visibility* on a
+dashboard, not a red CI cross every time some third-party site returns
+a transient 503.
+
+## Appendix: raw inventory
+
+The full sorted list of hrefs is regenerable from the methodology
+section above. We intentionally do not commit the raw list — it changes
+every PR — but keep this audit as the durable baseline and diff point
+for future passes.

@@ -433,7 +433,7 @@ const Page = async () => (
 					</a>
 
 					<a
-						href="https://docs.switchbord.ai/api"
+						href="https://docs.switchbord.ai/api-reference/introduction"
 						className="group flex flex-col rounded-xl border border-border bg-card/80 p-6 transition-all duration-200 hover:-translate-y-0.5 hover:border-emerald-500/40 hover:shadow-md"
 					>
 						<div className="flex size-10 items-center justify-center rounded-lg bg-emerald-50 text-emerald-700 transition-transform group-hover:scale-105">
@@ -449,7 +449,7 @@ const Page = async () => (
 					</a>
 
 					<a
-						href="https://docs.switchbord.ai/self-hosting"
+						href="https://docs.switchbord.ai/development"
 						className="group flex flex-col rounded-xl border border-border bg-card/80 p-6 transition-all duration-200 hover:-translate-y-0.5 hover:border-emerald-500/40 hover:shadow-md"
 					>
 						<div className="flex size-10 items-center justify-center rounded-lg bg-emerald-50 text-emerald-700 transition-transform group-hover:scale-105">
@@ -652,7 +652,7 @@ const Page = async () => (
 							</li>
 							<li>
 								<a
-									href="https://app.switchbord.ai/broadcasts"
+									href="https://app.switchbord.ai/campaigns"
 									className="text-muted-foreground transition-colors hover:text-foreground"
 								>
 									Broadcasts
@@ -668,7 +668,7 @@ const Page = async () => (
 							</li>
 							<li>
 								<a
-									href="https://app.switchbord.ai/journey"
+									href="https://app.switchbord.ai/journeys"
 									className="text-muted-foreground transition-colors hover:text-foreground"
 								>
 									Journey Editor
@@ -701,7 +701,7 @@ const Page = async () => (
 							</li>
 							<li>
 								<a
-									href="https://docs.switchbord.ai/api"
+									href="https://docs.switchbord.ai/api-reference/introduction"
 									className="text-muted-foreground transition-colors hover:text-foreground"
 								>
 									API Reference
@@ -709,7 +709,7 @@ const Page = async () => (
 							</li>
 							<li>
 								<a
-									href="https://docs.switchbord.ai/self-hosting"
+									href="https://docs.switchbord.ai/development"
 									className="text-muted-foreground transition-colors hover:text-foreground"
 								>
 									Self-hosting
@@ -788,22 +788,7 @@ const Page = async () => (
 									vs respond.io
 								</Link>
 							</li>
-							<li>
-								<a
-									href="/comparisons/sinch"
-									className="text-muted-foreground transition-colors hover:text-foreground"
-								>
-									vs Sinch
-								</a>
-							</li>
-							<li>
-								<a
-									href="/comparisons/superchat"
-									className="text-muted-foreground transition-colors hover:text-foreground"
-								>
-									vs Superchat
-								</a>
-							</li>
+							{/* vs Sinch and vs Superchat comparison pages planned — see BORD-185 follow-ups */}
 						</ul>
 					</div>
 				</div>

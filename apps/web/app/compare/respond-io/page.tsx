@@ -798,7 +798,7 @@ const Page = () => {
 					</p>
 					<div className="mt-8 flex flex-wrap justify-center gap-4">
 						<a
-							href="https://docs.switchbord.ai/webhooks"
+							href="https://docs.switchbord.ai/operations/webhooks"
 							className="group inline-flex items-center gap-2 rounded-lg border border-border bg-card px-5 py-3 text-sm font-medium transition-all hover:border-emerald-500/40 hover:shadow-sm"
 						>
 							<BookOpenIcon className="size-4 text-emerald-600" />
@@ -806,7 +806,7 @@ const Page = () => {
 							<ArrowRightIcon className="size-3.5 text-muted-foreground transition-transform group-hover:translate-x-0.5" />
 						</a>
 						<a
-							href="https://docs.switchbord.ai/self-hosting"
+							href="https://docs.switchbord.ai/development"
 							className="group inline-flex items-center gap-2 rounded-lg border border-border bg-card px-5 py-3 text-sm font-medium transition-all hover:border-emerald-500/40 hover:shadow-sm"
 						>
 							<ServerIcon className="size-4 text-emerald-600" />
@@ -842,7 +842,7 @@ const Page = () => {
 							</a>
 						</Button>
 						<Button asChild size="lg" variant="outline">
-							<a href="https://docs.switchbord.ai/self-hosting">
+							<a href="https://docs.switchbord.ai/development">
 								Self-host with Docker
 								<ArrowRightIcon className="size-4" />
 							</a>
