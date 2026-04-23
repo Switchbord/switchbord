@@ -9,6 +9,15 @@ import {
 import { JobQueue, parseWorkerEnv } from "@repo/domain";
 import { createLogger } from "@repo/observability";
 
+// Worker build marker — bumped to force Railway redeploy when shared
+// packages (packages/database, packages/whatsapp, etc.) change code the
+// worker depends on. Railway only watches apps/worker/** by default, so
+// package-only PRs (e.g. BORD-342 inbound-media pipeline) otherwise
+// ship to apps/api + apps/app via Vercel but leave the worker stale.
+// When bumping, also ensure railway.worker.json watchPatterns cover the
+// relevant packages.
+const WORKER_BUILD_MARKER = "bord-342-media-pipeline" as const;
+
 export const runWorkerCycle = async (
 	queue?: JobQueue,
 	logger = createLogger("worker-cycle"),
@@ -111,6 +120,7 @@ export const startWorker = (
 	const env = parseWorkerEnv(envOverride);
 	const queue = new JobQueue();
 	const logger = createLogger("worker");
+	logger.info("Worker starting", { buildMarker: WORKER_BUILD_MARKER });
 	let stopped = false;
 	let currentTimeout: ReturnType<typeof setTimeout> | null = null;
 
