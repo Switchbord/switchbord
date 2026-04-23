@@ -83,7 +83,7 @@ Use this exact sequence:
 supabase db push --linked --workdir .
 ```
 
-5. Immediately run verification checklist (section 6).
+1. Immediately run verification checklist (section 6).
 
 If any migration fails, stop and switch to section 5 (repair path).
 
@@ -100,7 +100,7 @@ Common cases:
 supabase migration repair <version> --status applied --linked --workdir .
 ```
 
-2. Migration was marked applied, but schema change was not actually applied:
+1. Migration was marked applied, but schema change was not actually applied:
 
 ```bash
 supabase migration repair <version> --status reverted --linked --workdir .
