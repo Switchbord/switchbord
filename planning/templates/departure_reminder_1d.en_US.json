@@ -1,26 +1,26 @@
 {
-  "name": "departure_reminder_1d",
-  "language": "en_US",
-  "category": "UTILITY",
-  "components": [
-    {
-      "type": "BODY",
-      "text": "Hi {{1}}, tomorrow you're off to *{{2}}*!\n\n⏰ *Departure details*\nFlight: {{3}}\nTime: {{4}}\nAirport: {{5}}\n\n📱 Have you checked in online yet? If not, do it now.\n\nDon't forget: documents, voucher, insurance policy and local currency. Have a great departure and safe travels!",
-      "example": {
-        "body_text": [
-          [
-            "Laura",
-            "Barcelona",
-            "VY six one four three",
-            "fourteen thirty",
-            "Milan Malpensa"
-          ]
-        ]
-      }
-    },
-    {
-      "type": "FOOTER",
-      "text": "GB Viaggi · gbviaggi.it"
-    }
-  ]
+	"name": "departure_reminder_1d",
+	"language": "en_US",
+	"category": "UTILITY",
+	"components": [
+		{
+			"type": "BODY",
+			"text": "Hi {{1}}, tomorrow you're off to *{{2}}*!\n\n⏰ *Departure details*\nFlight: {{3}}\nTime: {{4}}\nAirport: {{5}}\n\n📱 Have you checked in online yet? If not, do it now.\n\nDon't forget: documents, voucher, insurance policy and local currency. Have a great departure and safe travels!",
+			"example": {
+				"body_text": [
+					[
+						"Laura",
+						"Barcelona",
+						"VY six one four three",
+						"fourteen thirty",
+						"Milan Malpensa"
+					]
+				]
+			}
+		},
+		{
+			"type": "FOOTER",
+			"text": "GB Viaggi · gbviaggi.it"
+		}
+	]
 }

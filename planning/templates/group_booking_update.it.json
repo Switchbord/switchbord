@@ -1,24 +1,24 @@
 {
-  "name": "group_booking_update",
-  "language": "it",
-  "category": "UTILITY",
-  "components": [
-    {
-      "type": "BODY",
-      "text": "Ciao {{1}}, aggiornamento importante per il viaggio di gruppo *{{2}}*.\n\n📢 {{3}}\n\nCondividi questo messaggio con gli altri partecipanti del gruppo o facci sapere se preferisci che li contattassimo direttamente.\n\nPer domande o chiarimenti siamo a disposizione.",
-      "example": {
-        "body_text": [
-          [
-            "Maria",
-            "Gita scolastica Praga maggio 2025",
-            "Il volo di ritorno è stato spostato alle ore 18:30. Nuova ora di ritrovo all'aeroporto: ore 15:45."
-          ]
-        ]
-      }
-    },
-    {
-      "type": "FOOTER",
-      "text": "GB Viaggi · gbviaggi.it"
-    }
-  ]
+	"name": "group_booking_update",
+	"language": "it",
+	"category": "UTILITY",
+	"components": [
+		{
+			"type": "BODY",
+			"text": "Ciao {{1}}, aggiornamento importante per il viaggio di gruppo *{{2}}*.\n\n📢 {{3}}\n\nCondividi questo messaggio con gli altri partecipanti del gruppo o facci sapere se preferisci che li contattassimo direttamente.\n\nPer domande o chiarimenti siamo a disposizione.",
+			"example": {
+				"body_text": [
+					[
+						"Maria",
+						"Gita scolastica Praga maggio 2025",
+						"Il volo di ritorno è stato spostato alle ore 18:30. Nuova ora di ritrovo all'aeroporto: ore 15:45."
+					]
+				]
+			}
+		},
+		{
+			"type": "FOOTER",
+			"text": "GB Viaggi · gbviaggi.it"
+		}
+	]
 }

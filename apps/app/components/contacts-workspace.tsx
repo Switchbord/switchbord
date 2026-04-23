@@ -22,6 +22,14 @@ import {
 } from "@repo/design-system/components/ui/card";
 import { Checkbox } from "@repo/design-system/components/ui/checkbox";
 import {
+	Dialog,
+	DialogContent,
+	DialogDescription,
+	DialogFooter,
+	DialogHeader,
+	DialogTitle,
+} from "@repo/design-system/components/ui/dialog";
+import {
 	Field,
 	FieldDescription,
 	FieldError,
@@ -29,6 +37,7 @@ import {
 	FieldLabel,
 } from "@repo/design-system/components/ui/field";
 import { Input } from "@repo/design-system/components/ui/input";
+import { Progress } from "@repo/design-system/components/ui/progress";
 import { Separator } from "@repo/design-system/components/ui/separator";
 import {
 	Sheet,
@@ -47,9 +56,16 @@ import {
 	TableRow,
 } from "@repo/design-system/components/ui/table";
 import { TagInput } from "@repo/design-system/components/ui/tag-input";
+import {
+	Tooltip,
+	TooltipContent,
+	TooltipProvider,
+	TooltipTrigger,
+} from "@repo/design-system/components/ui/tooltip";
 import type { Contact } from "@repo/domain";
 import {
 	ContactRoundIcon,
+	HelpCircleIcon,
 	MailIcon,
 	MessageSquareIcon,
 	PencilIcon,
@@ -60,13 +76,13 @@ import {
 	UploadIcon,
 } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
 	useCallback,
 	useDeferredValue,
 	useMemo,
 	useRef,
 	useState,
-	useTransition,
 } from "react";
 import { FilterTabs } from "@/components/ui/filter-tabs";
 import { PageHeader } from "@/components/ui/page-header";
@@ -389,130 +405,389 @@ const DeleteDialog = ({ contact, onClose, onDeleted }: DeleteDialogProps) => {
 // ---------------------------------------------------------------------------
 // CSV Import
 // ---------------------------------------------------------------------------
+//
+// Flow (BORD-353):
+//   1. User picks one or more CSV files.
+//   2. For each file, we POST multipart to /api/contacts/import → receive importId.
+//   3. We poll GET /api/contacts/import/:id every 1.5s until the job finishes.
+//   4. After each file completes we call router.refresh() so the page re-fetches
+//      contacts from the server (we can't return the created contact rows from
+//      the API since they're inserted async by the worker).
 
-type CsvImportState = "idle" | "importing" | "done" | "error";
+type ImportErrorEntry = {
+	row: number;
+	reason: string;
+	name?: string;
+	phone?: string;
+};
+
+type ImportStatus =
+	| "pending"
+	| "processing"
+	| "completed"
+	| "failed"
+	| "canceled";
+
+type ImportStatusPayload = {
+	id: string;
+	status: ImportStatus;
+	totalRows: number | null;
+	processedRows: number;
+	successfulRows: number;
+	failedRows: number;
+	errorReport: ImportErrorEntry[];
+	lastError: string | null;
+	originalFilename: string | null;
+};
+
+type FileProgress = {
+	name: string;
+	status: "uploading" | "queued" | "processing" | "completed" | "failed";
+	total: number | null;
+	processed: number;
+	successful: number;
+	failed: number;
+	errors: ImportErrorEntry[];
+	lastError: string | null;
+};
 
 type CsvImportButtonProps = {
 	onImported: (contacts: Contact[]) => void;
 };
 
+const DOCS_URL = "https://docs.switchbord.ai/features/contacts-import";
+const POLL_INTERVAL_MS = 1500;
+const TERMINAL_STATUSES: ReadonlySet<ImportStatus> = new Set([
+	"completed",
+	"failed",
+	"canceled",
+]);
+
+const sleep = (ms: number) =>
+	new Promise<void>((resolve) => {
+		setTimeout(resolve, ms);
+	});
+
 const CsvImportButton = ({ onImported }: CsvImportButtonProps) => {
 	const fileInputRef = useRef<HTMLInputElement>(null);
-	const [state, setState] = useState<CsvImportState>("idle");
-	const [progress, setProgress] = useState<{ done: number; total: number }>({
-		done: 0,
-		total: 0,
-	});
-	const [, startTransition] = useTransition();
+	const router = useRouter();
+	const [isRunning, setIsRunning] = useState(false);
+	const [currentIndex, setCurrentIndex] = useState(0);
+	const [totalFiles, setTotalFiles] = useState(0);
+	const [fileProgress, setFileProgress] = useState<FileProgress | null>(null);
+	const [completedFiles, setCompletedFiles] = useState<FileProgress[]>([]);
+	const [showErrors, setShowErrors] = useState(false);
 
-	const parseCsv = (
-		text: string,
-	): { name: string; phone: string; tags?: string }[] => {
-		const lines = text.trim().split(/\r?\n/);
-		if (lines.length < 2) return [];
+	const allErrors = useMemo(() => {
+		const rows: ImportErrorEntry[] = [];
+		if (fileProgress) rows.push(...fileProgress.errors);
+		for (const f of completedFiles) rows.push(...f.errors);
+		return rows;
+	}, [fileProgress, completedFiles]);
 
-		const headers = lines[0]
-			.split(",")
-			.map((h) => h.trim().toLowerCase().replace(/^"|"$/g, ""));
-		const nameIdx = headers.findIndex(
-			(h) => h === "name" || h === "display_name" || h === "displayname",
-		);
-		const phoneIdx = headers.findIndex(
-			(h) => h === "phone" || h === "phone_e164" || h === "phonee164",
-		);
-		const tagsIdx = headers.indexOf("tags");
+	const totalFailed = useMemo(() => {
+		const current = fileProgress?.failed ?? 0;
+		return completedFiles.reduce((sum, f) => sum + f.failed, 0) + current;
+	}, [fileProgress, completedFiles]);
 
-		if (nameIdx === -1 || phoneIdx === -1) return [];
+	const processFile = useCallback(async (file: File): Promise<FileProgress> => {
+		const base: FileProgress = {
+			name: file.name,
+			status: "uploading",
+			total: null,
+			processed: 0,
+			successful: 0,
+			failed: 0,
+			errors: [],
+			lastError: null,
+		};
+		setFileProgress(base);
 
-		return lines
-			.slice(1)
-			.map((line) => {
-				const cols = line.split(",").map((c) => c.trim().replace(/^"|"$/g, ""));
-				return {
-					name: cols[nameIdx] ?? "",
-					phone: cols[phoneIdx] ?? "",
-					tags: tagsIdx >= 0 ? cols[tagsIdx] : undefined,
+		const form = new FormData();
+		form.append("file", file);
+
+		let importId: string;
+		try {
+			const res = await fetch("/api/contacts/import", {
+				method: "POST",
+				body: form,
+			});
+			if (!res.ok) {
+				const detail = await res.text().catch(() => "");
+				const failed: FileProgress = {
+					...base,
+					status: "failed",
+					lastError: `upload failed: ${res.status} ${detail}`.trim(),
 				};
-			})
-			.filter((row) => row.name && row.phone);
-	};
-
-	const handleFile = async (file: File) => {
-		const text = await file.text();
-		const rows = parseCsv(text);
-		if (rows.length === 0) {
-			setState("error");
-			return;
+				setFileProgress(failed);
+				return failed;
+			}
+			const body = (await res.json()) as { importId: string };
+			importId = body.importId;
+		} catch (err) {
+			const failed: FileProgress = {
+				...base,
+				status: "failed",
+				lastError:
+					err instanceof Error ? err.message : "network error during upload",
+			};
+			setFileProgress(failed);
+			return failed;
 		}
 
-		setState("importing");
-		setProgress({ done: 0, total: rows.length });
-		const imported: Contact[] = [];
+		setFileProgress((prev) => (prev ? { ...prev, status: "queued" } : prev));
 
-		for (const row of rows) {
+		// Poll. Max 20 minutes (safety net). Bounded for-loop keeps TS
+		// strict-return analysis happy while still allowing an early
+		// return on any terminal status.
+		const MAX_POLL_ITERATIONS = Math.ceil((20 * 60 * 1000) / POLL_INTERVAL_MS);
+		let lastProgress: FileProgress = base;
+		for (let i = 0; i < MAX_POLL_ITERATIONS; i++) {
+			await sleep(POLL_INTERVAL_MS);
 			try {
-				const tags = row.tags
-					? row.tags
-							.split(";")
-							.map((t) => t.trim())
-							.filter(Boolean)
-					: undefined;
-				const res = await fetch("/api/contacts", {
-					method: "POST",
-					headers: { "Content-Type": "application/json" },
-					body: JSON.stringify({
-						displayName: row.name,
-						phoneE164: row.phone,
-						...(tags && tags.length > 0 ? { tags } : {}),
-					}),
-				});
-				if (res.ok) {
-					const body = (await res.json()) as { contact: Contact };
-					imported.push(body.contact);
+				const res = await fetch(`/api/contacts/import/${importId}`);
+				if (!res.ok) {
+					continue;
+				}
+				const body = (await res.json()) as ImportStatusPayload;
+				const next: FileProgress = {
+					name: file.name,
+					status:
+						body.status === "pending"
+							? "queued"
+							: body.status === "processing"
+								? "processing"
+								: body.status === "completed"
+									? "completed"
+									: "failed",
+					total: body.totalRows,
+					processed: body.processedRows,
+					successful: body.successfulRows,
+					failed: body.failedRows,
+					errors: body.errorReport ?? [],
+					lastError: body.lastError,
+				};
+				setFileProgress(next);
+				lastProgress = next;
+				if (TERMINAL_STATUSES.has(body.status)) {
+					return next;
 				}
 			} catch {
-				// skip failed rows
+				// transient fetch error — retry on next tick
 			}
-			startTransition(() => {
-				setProgress((p) => ({ ...p, done: p.done + 1 }));
-			});
 		}
+		// Poll deadline exceeded without reaching terminal status.
+		const timedOut: FileProgress = {
+			...lastProgress,
+			status: "failed",
+			lastError:
+				lastProgress.lastError ?? "timed out waiting for import to finish",
+		};
+		setFileProgress(timedOut);
+		return timedOut;
+	}, []);
 
-		setState("done");
-		onImported(imported);
-		setTimeout(() => setState("idle"), 3000);
-	};
+	const handleFiles = useCallback(
+		async (files: File[]) => {
+			if (files.length === 0) return;
+			setIsRunning(true);
+			setTotalFiles(files.length);
+			setCompletedFiles([]);
+			const done: FileProgress[] = [];
+			for (let i = 0; i < files.length; i++) {
+				setCurrentIndex(i);
+				const result = await processFile(files[i]);
+				done.push(result);
+				setCompletedFiles([...done]);
+				// Trigger a server re-render so new contacts show up in the list.
+				router.refresh();
+			}
+			setFileProgress(null);
+			setIsRunning(false);
+			// Keep `onImported` contract — we cannot enumerate the created rows
+			// client-side; router.refresh() re-fetches the server-rendered page.
+			onImported([]);
+		},
+		[onImported, processFile, router],
+	);
 
-	const label =
-		state === "importing"
-			? `Importing ${progress.done}/${progress.total}…`
-			: state === "done"
-				? "Import complete"
-				: state === "error"
-					? "No valid rows found"
-					: "Import CSV";
+	const buttonLabel = isRunning
+		? totalFiles > 1
+			? `Importing ${currentIndex + 1}/${totalFiles}…`
+			: fileProgress?.status === "uploading"
+				? "Uploading…"
+				: fileProgress?.status === "queued"
+					? "Queued…"
+					: fileProgress?.status === "processing"
+						? `Processing ${fileProgress.processed}${fileProgress.total ? `/${fileProgress.total}` : ""}…`
+						: "Importing…"
+		: "Import CSV";
+
+	const progressPct = (() => {
+		if (!fileProgress) return 0;
+		if (fileProgress.status === "completed") return 100;
+		if (fileProgress.total && fileProgress.total > 0) {
+			return Math.min(
+				100,
+				Math.round((fileProgress.processed / fileProgress.total) * 100),
+			);
+		}
+		return fileProgress.status === "uploading" ? 5 : 15;
+	})();
 
 	return (
 		<>
 			<input
 				accept=".csv,text/csv"
 				className="sr-only"
+				multiple
 				onChange={(e) => {
-					const file = e.target.files?.[0];
-					if (file) handleFile(file);
+					const files = Array.from(e.target.files ?? []);
+					if (files.length > 0) handleFiles(files);
 					e.target.value = "";
 				}}
 				ref={fileInputRef}
 				type="file"
 			/>
-			<Button
-				disabled={state === "importing"}
-				onClick={() => fileInputRef.current?.click()}
-				variant="outline"
-			>
-				<UploadIcon />
-				{label}
-			</Button>
+			<div className="flex items-center gap-2">
+				<Button
+					disabled={isRunning}
+					onClick={() => fileInputRef.current?.click()}
+					variant="outline"
+				>
+					<UploadIcon />
+					{buttonLabel}
+				</Button>
+				<TooltipProvider delayDuration={150}>
+					<Tooltip>
+						<TooltipTrigger asChild>
+							<Button
+								aria-label="CSV format help"
+								className="h-8 w-8"
+								size="icon"
+								type="button"
+								variant="ghost"
+							>
+								<HelpCircleIcon className="h-4 w-4" />
+							</Button>
+						</TooltipTrigger>
+						<TooltipContent className="max-w-xs text-sm">
+							<p className="mb-1">
+								Upload a CSV with <code>name</code>, <code>phone</code> columns.
+							</p>
+							<p className="mb-2">
+								Tags go in a semicolon-separated <code>tags</code> column.
+							</p>
+							<Link
+								className="underline underline-offset-2"
+								href={DOCS_URL}
+								rel="noreferrer"
+								target="_blank"
+							>
+								Read the full format guide →
+							</Link>
+						</TooltipContent>
+					</Tooltip>
+				</TooltipProvider>
+			</div>
+
+			{(isRunning || completedFiles.length > 0) && (
+				<div className="mt-2 flex flex-col gap-2 rounded-md border bg-muted/30 p-3 text-xs">
+					{isRunning && fileProgress ? (
+						<div className="flex flex-col gap-1">
+							<div className="flex items-center justify-between">
+								<span className="font-medium">
+									{totalFiles > 1
+										? `File ${currentIndex + 1} / ${totalFiles}: `
+										: ""}
+									{fileProgress.name}
+								</span>
+								<span className="text-muted-foreground">
+									{fileProgress.status === "uploading" && "Uploading…"}
+									{fileProgress.status === "queued" && "Queued"}
+									{fileProgress.status === "processing" &&
+										`${fileProgress.processed}${fileProgress.total ? `/${fileProgress.total}` : ""}`}
+									{fileProgress.status === "completed" && "Complete ✓"}
+									{fileProgress.status === "failed" && "Failed"}
+								</span>
+							</div>
+							<Progress value={progressPct} />
+						</div>
+					) : null}
+
+					{!isRunning && completedFiles.length > 0 ? (
+						<div className="flex flex-col gap-1">
+							{completedFiles.map((f) => (
+								<div
+									className="flex items-center justify-between"
+									key={`${f.name}-${f.processed}`}
+								>
+									<span className="truncate pr-2 font-medium">{f.name}</span>
+									<span className="text-muted-foreground">
+										{f.status === "completed"
+											? `${f.successful} imported${f.failed > 0 ? `, ${f.failed} failed` : ""} ✓`
+											: `Failed${f.lastError ? `: ${f.lastError}` : ""}`}
+									</span>
+								</div>
+							))}
+							{totalFailed > 0 ? (
+								<div className="flex justify-end pt-1">
+									<Button
+										onClick={() => setShowErrors(true)}
+										size="sm"
+										variant="outline"
+									>
+										View {totalFailed} error{totalFailed === 1 ? "" : "s"}
+									</Button>
+								</div>
+							) : null}
+						</div>
+					) : null}
+				</div>
+			)}
+
+			<Dialog onOpenChange={setShowErrors} open={showErrors}>
+				<DialogContent className="max-w-2xl">
+					<DialogHeader>
+						<DialogTitle>Import errors</DialogTitle>
+						<DialogDescription>
+							Rows that could not be imported. Fix them in your CSV and
+							re-upload.
+						</DialogDescription>
+					</DialogHeader>
+					<div className="max-h-96 overflow-auto">
+						<Table>
+							<TableHeader>
+								<TableRow>
+									<TableHead className="w-16">Row</TableHead>
+									<TableHead>Name</TableHead>
+									<TableHead>Phone</TableHead>
+									<TableHead>Reason</TableHead>
+								</TableRow>
+							</TableHeader>
+							<TableBody>
+								{allErrors.map((e) => (
+									<TableRow key={`${e.row}-${e.reason}`}>
+										<TableCell className="font-mono text-xs">{e.row}</TableCell>
+										<TableCell>{e.name ?? "—"}</TableCell>
+										<TableCell className="font-mono text-xs">
+											{e.phone ?? "—"}
+										</TableCell>
+										<TableCell className="text-xs text-muted-foreground">
+											{e.reason}
+										</TableCell>
+									</TableRow>
+								))}
+							</TableBody>
+						</Table>
+					</div>
+					<DialogFooter>
+						<Button onClick={() => setShowErrors(false)} variant="outline">
+							Close
+						</Button>
+					</DialogFooter>
+				</DialogContent>
+			</Dialog>
 		</>
 	);
 };

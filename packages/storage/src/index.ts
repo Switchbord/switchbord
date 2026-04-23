@@ -1,5 +1,6 @@
 export {
 	deleteFile,
+	downloadFile,
 	getPublicUrl,
 	getSignedUrl,
 	listFiles,

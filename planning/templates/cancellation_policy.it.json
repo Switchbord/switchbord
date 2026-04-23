@@ -1,24 +1,24 @@
 {
-  "name": "cancellation_policy",
-  "language": "it",
-  "category": "UTILITY",
-  "components": [
-    {
-      "type": "BODY",
-      "text": "Ciao {{1}}, in merito alla pratica *{{2}}* ti informiamo che la politica di cancellazione prevede:\n\n{{3}}\n\nPrima di procedere con qualsiasi modifica o cancellazione, ti consigliamo di contattarci per valutare insieme le opzioni disponibili.\n\nHai una polizza assicurativa che copre la cancellazione? Possiamo aiutarti a gestire la pratica con la compagnia.",
-      "example": {
-        "body_text": [
-          [
-            "Giulia",
-            "GB2025-04821",
-            "Entro 30 gg dalla partenza: 30% di penale · Entro 15 gg: 50% · Entro 7 gg o no-show: 100%"
-          ]
-        ]
-      }
-    },
-    {
-      "type": "FOOTER",
-      "text": "GB Viaggi · gbviaggi.it"
-    }
-  ]
+	"name": "cancellation_policy",
+	"language": "it",
+	"category": "UTILITY",
+	"components": [
+		{
+			"type": "BODY",
+			"text": "Ciao {{1}}, in merito alla pratica *{{2}}* ti informiamo che la politica di cancellazione prevede:\n\n{{3}}\n\nPrima di procedere con qualsiasi modifica o cancellazione, ti consigliamo di contattarci per valutare insieme le opzioni disponibili.\n\nHai una polizza assicurativa che copre la cancellazione? Possiamo aiutarti a gestire la pratica con la compagnia.",
+			"example": {
+				"body_text": [
+					[
+						"Giulia",
+						"GB2025-04821",
+						"Entro 30 gg dalla partenza: 30% di penale · Entro 15 gg: 50% · Entro 7 gg o no-show: 100%"
+					]
+				]
+			}
+		},
+		{
+			"type": "FOOTER",
+			"text": "GB Viaggi · gbviaggi.it"
+		}
+	]
 }

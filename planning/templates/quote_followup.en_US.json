@@ -1,37 +1,31 @@
 {
-  "name": "quote_followup",
-  "language": "en_US",
-  "category": "MARKETING",
-  "components": [
-    {
-      "type": "BODY",
-      "text": "Hi {{1}}, we hope you're well!\n\nA few days ago we sent you a quote for *{{2}}*. We wanted to make sure you received it and that you have no questions.\n\nIf you're still considering it, we're here to clarify any doubts or to further personalise the proposal.\n\nYou have until *{{3}}* to lock in the current rates.",
-      "example": {
-        "body_text": [
-          [
-            "Laura",
-            "MSC Divina cruise, August",
-            "Sunday 27 April"
-          ]
-        ]
-      }
-    },
-    {
-      "type": "FOOTER",
-      "text": "GB Viaggi · gbviaggi.it"
-    },
-    {
-      "type": "BUTTONS",
-      "buttons": [
-        {
-          "type": "QUICK_REPLY",
-          "text": "Sono interessato"
-        },
-        {
-          "type": "QUICK_REPLY",
-          "text": "Non più interessato"
-        }
-      ]
-    }
-  ]
+	"name": "quote_followup",
+	"language": "en_US",
+	"category": "MARKETING",
+	"components": [
+		{
+			"type": "BODY",
+			"text": "Hi {{1}}, we hope you're well!\n\nA few days ago we sent you a quote for *{{2}}*. We wanted to make sure you received it and that you have no questions.\n\nIf you're still considering it, we're here to clarify any doubts or to further personalise the proposal.\n\nYou have until *{{3}}* to lock in the current rates.",
+			"example": {
+				"body_text": [["Laura", "MSC Divina cruise, August", "Sunday 27 April"]]
+			}
+		},
+		{
+			"type": "FOOTER",
+			"text": "GB Viaggi · gbviaggi.it"
+		},
+		{
+			"type": "BUTTONS",
+			"buttons": [
+				{
+					"type": "QUICK_REPLY",
+					"text": "Sono interessato"
+				},
+				{
+					"type": "QUICK_REPLY",
+					"text": "Non più interessato"
+				}
+			]
+		}
+	]
 }

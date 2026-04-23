@@ -30,6 +30,7 @@
 			"!packages/cms",
 			"!docs",
 			"!apps/docs/**/*.json",
+			"!apps/api/public/openapi.json",
 			"!apps/email",
 			"!apps/studio",
 			"!packages/database/types.generated.ts",

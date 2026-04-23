@@ -1,29 +1,29 @@
 {
-  "name": "payment_received",
-  "language": "en_US",
-  "category": "UTILITY",
-  "components": [
-    {
-      "type": "HEADER",
-      "format": "TEXT",
-      "text": "Payment received"
-    },
-    {
-      "type": "BODY",
-      "text": "Hi {{1}}, we have received your payment of *{{2}}*.\n\nYour booking for *{{3}}* is now *officially confirmed*. You will shortly receive all the necessary travel documents.\n\nThank you for choosing GB Viaggi. We look forward to giving you an unforgettable holiday!",
-      "example": {
-        "body_text": [
-          [
-            "Carlo",
-            "amount of one thousand two hundred euros",
-            "Mediterranean cruise, 8 nights"
-          ]
-        ]
-      }
-    },
-    {
-      "type": "FOOTER",
-      "text": "GB Viaggi · gbviaggi.it"
-    }
-  ]
+	"name": "payment_received",
+	"language": "en_US",
+	"category": "UTILITY",
+	"components": [
+		{
+			"type": "HEADER",
+			"format": "TEXT",
+			"text": "Payment received"
+		},
+		{
+			"type": "BODY",
+			"text": "Hi {{1}}, we have received your payment of *{{2}}*.\n\nYour booking for *{{3}}* is now *officially confirmed*. You will shortly receive all the necessary travel documents.\n\nThank you for choosing GB Viaggi. We look forward to giving you an unforgettable holiday!",
+			"example": {
+				"body_text": [
+					[
+						"Carlo",
+						"amount of one thousand two hundred euros",
+						"Mediterranean cruise, 8 nights"
+					]
+				]
+			}
+		},
+		{
+			"type": "FOOTER",
+			"text": "GB Viaggi · gbviaggi.it"
+		}
+	]
 }

@@ -1,3 +1,4 @@
+import type { Route } from "next";
 import { describe, expect, it } from "vitest";
 import {
 	deriveBreadcrumbs,
@@ -49,7 +50,7 @@ describe("deriveBreadcrumbs", () => {
 
 	it("respects an override href when provided", () => {
 		const crumbs = deriveBreadcrumbs("/agents/abc123/config", {
-			1: { label: "Support Agent", href: "/agents/abc123/runs" },
+			1: { label: "Support Agent", href: "/agents/abc123/runs" as Route },
 		});
 		expect(crumbs[1]).toEqual({
 			label: "Support Agent",

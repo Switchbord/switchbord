@@ -1428,6 +1428,7 @@ export const InboxWorkspace = ({
 					{selectedConversation ? (
 						<div className="flex flex-1 overflow-hidden min-w-0">
 							{/* Message thread */}
+							{/* biome-ignore lint/a11y/useSemanticElements: div with role region is intentional — semantic <section> would disrupt existing Tailwind container behaviour */}
 							<div
 								className="relative flex flex-1 flex-col border-r border-border bg-background min-w-0 min-h-0"
 								role="region"

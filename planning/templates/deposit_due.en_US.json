@@ -1,26 +1,26 @@
 {
-  "name": "deposit_due",
-  "language": "en_US",
-  "category": "UTILITY",
-  "components": [
-    {
-      "type": "BODY",
-      "text": "Hi {{1}}, a reminder that to confirm your booking for *{{2}}* a deposit of *{{3}}* is required by *{{4}}*.\n\nBank transfer details:\nAccount holder: GB Viaggi S.r.l.\nIBAN: IT60 X054 2803 2020 0000 0652 894\nReference: Booking {{5}}\n\nOnce you've made the transfer, send us the receipt here on WhatsApp to speed up confirmation.",
-      "example": {
-        "body_text": [
-          [
-            "Giulia",
-            "Greece cruise, July",
-            "five hundred euros",
-            "ten May two thousand twenty-five",
-            "GB two thousand twenty-five hyphen zero four eight two one"
-          ]
-        ]
-      }
-    },
-    {
-      "type": "FOOTER",
-      "text": "GB Viaggi · gbviaggi.it"
-    }
-  ]
+	"name": "deposit_due",
+	"language": "en_US",
+	"category": "UTILITY",
+	"components": [
+		{
+			"type": "BODY",
+			"text": "Hi {{1}}, a reminder that to confirm your booking for *{{2}}* a deposit of *{{3}}* is required by *{{4}}*.\n\nBank transfer details:\nAccount holder: GB Viaggi S.r.l.\nIBAN: IT60 X054 2803 2020 0000 0652 894\nReference: Booking {{5}}\n\nOnce you've made the transfer, send us the receipt here on WhatsApp to speed up confirmation.",
+			"example": {
+				"body_text": [
+					[
+						"Giulia",
+						"Greece cruise, July",
+						"five hundred euros",
+						"ten May two thousand twenty-five",
+						"GB two thousand twenty-five hyphen zero four eight two one"
+					]
+				]
+			}
+		},
+		{
+			"type": "FOOTER",
+			"text": "GB Viaggi · gbviaggi.it"
+		}
+	]
 }

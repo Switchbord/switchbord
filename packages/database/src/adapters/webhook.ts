@@ -877,7 +877,11 @@ export const processStoredWebhookEventInSupabase = async (
 							);
 						}
 					}
-					if (outcome.adAccountLinked && outcome.adAccountId && outcome.wabaId) {
+					if (
+						outcome.adAccountLinked &&
+						outcome.adAccountId &&
+						outcome.wabaId
+					) {
 						try {
 							// biome-ignore lint/suspicious/noExplicitAny: mm_ad_account_id not yet in generated types
 							await (admin as any)

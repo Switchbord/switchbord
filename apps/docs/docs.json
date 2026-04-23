@@ -29,7 +29,8 @@
             "pages": [
               "features/margaret",
               "features/navigation",
-              "features/contact-avatars"
+              "features/contact-avatars",
+              "features/contacts-import"
             ]
           },
           {

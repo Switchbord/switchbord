@@ -1,36 +1,31 @@
 {
-  "name": "referral_invite",
-  "language": "en_US",
-  "category": "MARKETING",
-  "components": [
-    {
-      "type": "BODY",
-      "text": "Hi {{1}}, thank you for choosing GB Viaggi!\n\n🎁 *Refer a friend and win together*\nIf you introduce a friend or family member who books with us, you both receive a discount of *{{2}}* on your next holiday.\n\nThey just need to mention your name when booking: we'll link it to your file and apply the bonus automatically.\n\nThere's no limit to the number of friends you can refer!",
-      "example": {
-        "body_text": [
-          [
-            "Carla",
-            "fifty euros for both of you"
-          ]
-        ]
-      }
-    },
-    {
-      "type": "FOOTER",
-      "text": "GB Viaggi · gbviaggi.it"
-    },
-    {
-      "type": "BUTTONS",
-      "buttons": [
-        {
-          "type": "QUICK_REPLY",
-          "text": "Ho un amico interessato"
-        },
-        {
-          "type": "QUICK_REPLY",
-          "text": "Non ora"
-        }
-      ]
-    }
-  ]
+	"name": "referral_invite",
+	"language": "en_US",
+	"category": "MARKETING",
+	"components": [
+		{
+			"type": "BODY",
+			"text": "Hi {{1}}, thank you for choosing GB Viaggi!\n\n🎁 *Refer a friend and win together*\nIf you introduce a friend or family member who books with us, you both receive a discount of *{{2}}* on your next holiday.\n\nThey just need to mention your name when booking: we'll link it to your file and apply the bonus automatically.\n\nThere's no limit to the number of friends you can refer!",
+			"example": {
+				"body_text": [["Carla", "fifty euros for both of you"]]
+			}
+		},
+		{
+			"type": "FOOTER",
+			"text": "GB Viaggi · gbviaggi.it"
+		},
+		{
+			"type": "BUTTONS",
+			"buttons": [
+				{
+					"type": "QUICK_REPLY",
+					"text": "Ho un amico interessato"
+				},
+				{
+					"type": "QUICK_REPLY",
+					"text": "Non ora"
+				}
+			]
+		}
+	]
 }

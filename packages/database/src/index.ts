@@ -3,6 +3,13 @@ export type {
 	CampaignComparisonSortKey,
 	CampaignTimeSeriesPoint,
 } from "./adapters/campaign-comparison";
+// BORD-353: Contact CSV import processor (used by outbox dispatcher + route handlers).
+export {
+	CONTACT_IMPORTS_DEFAULT_BUCKET,
+	CONTACT_IMPORTS_FALLBACK_BUCKET,
+	type ImportErrorEntry,
+	processContactImportJob,
+} from "./adapters/contact-imports";
 export type { ConversationLabel } from "./adapters/conversation-labels";
 // BORD-119: Internal conversation notes
 export {

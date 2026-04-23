@@ -48,6 +48,31 @@ export async function uploadFile(
 	return getPublicUrl(bucket, key);
 }
 
+export async function downloadFile(
+	bucket: string,
+	key: string,
+): Promise<Buffer> {
+	const result = await getClient().send(
+		new GetObjectCommand({ Bucket: bucket, Key: key }),
+	);
+	const body = result.Body;
+	if (!body) {
+		throw new Error(`downloadFile: empty body for ${bucket}/${key}`);
+	}
+	// @aws-sdk returns a Node Readable stream in Node runtime — fold into a Buffer.
+	// biome-ignore lint/suspicious/noExplicitAny: AWS SDK stream body polymorphic types
+	const stream = body as any;
+	if (typeof stream.transformToByteArray === "function") {
+		const bytes = (await stream.transformToByteArray()) as Uint8Array;
+		return Buffer.from(bytes);
+	}
+	const chunks: Buffer[] = [];
+	for await (const chunk of stream as AsyncIterable<Uint8Array | Buffer>) {
+		chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+	}
+	return Buffer.concat(chunks);
+}
+
 export function getPublicUrl(bucket: string, key: string): string {
 	const env = keys();
 	const base = env.STORAGE_PUBLIC_URL ?? env.STORAGE_ENDPOINT ?? "";

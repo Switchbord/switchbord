@@ -8,6 +8,7 @@ import { readWorkspaceSecret } from "../vault-store";
 const _AI_MODULE = "@repo/ai";
 
 import { dispatchCampaignInSupabase } from "./campaigns";
+import { processContactImportJob } from "./contact-imports";
 import { resumeJourneyRun, startJourneyRun } from "./journey-engine";
 import {
 	dispatchMessageViaMetaInSupabase,
@@ -825,6 +826,19 @@ export const executeOutboxJobInSupabase = async (
 		return {
 			jobType: job.job_type,
 			summary: `campaign dispatch: dispatched=${result.dispatched} failed=${result.failed} skipped=${result.skipped} total=${result.total}`,
+		};
+	}
+
+	if (job.job_type === "contacts.import.process") {
+		const importId =
+			typeof payload?.importId === "string" ? payload.importId : null;
+		if (!importId) {
+			throw new Error(`contacts.import.process job ${jobId} missing importId`);
+		}
+		const result = await processContactImportJob(admin, { importId });
+		return {
+			jobType: job.job_type,
+			summary: `contacts import ${importId}: processed=${result.processed} ok=${result.successful} failed=${result.failed} (${result.status})`,
 		};
 	}
 
