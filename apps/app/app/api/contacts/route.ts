@@ -52,10 +52,10 @@ export const GET = async (request: Request) => {
 		const tagFilter = url.searchParams.getAll("tag");
 		const search = url.searchParams.get("search") ?? undefined;
 		const limit = Math.min(
-			parseInt(url.searchParams.get("limit") ?? "50", 10),
+			parseInt(url.searchParams.get("limit") ?? "50", 10) || 50,
 			200,
 		);
-		const offset = parseInt(url.searchParams.get("offset") ?? "0", 10);
+		const offset = parseInt(url.searchParams.get("offset") ?? "0", 10) || 0;
 		const { contacts, totalCount } = await listContactsFiltered({
 			workspaceId,
 			tagFilter: tagFilter.length > 0 ? tagFilter : undefined,

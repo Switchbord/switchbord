@@ -63,6 +63,23 @@ export const POST = async (request: Request) => {
 		const raw = await request.json().catch(() => ({}));
 		const { label } = createTagSchema.parse(raw);
 		const admin = createAdminClient();
+
+		// Guard against tag proliferation — cap at 500 tags per workspace.
+		// biome-ignore lint/suspicious/noExplicitAny: tags table pending generated-types refresh
+		const countResult = await (admin as any)
+			.from("tags")
+			.select("id", { count: "exact", head: true })
+			.eq("workspace_id", workspaceId);
+		if ((countResult.count ?? 0) >= 500) {
+			return NextResponse.json(
+				{
+					error: "tag_limit_exceeded",
+					detail: "Workspace has reached the 500-tag limit.",
+				},
+				{ status: 429 },
+			);
+		}
+
 		// biome-ignore lint/suspicious/noExplicitAny: tags table pending generated-types refresh
 		await (admin as any)
 			.from("tags")

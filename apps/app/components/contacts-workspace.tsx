@@ -807,6 +807,7 @@ export const ContactsWorkspace = ({
 	initialContacts: Contact[];
 	workspaceId: string;
 }) => {
+	const router = useRouter();
 	const [contacts, setContacts] = useState(initialContacts);
 	const [query, setQuery] = useState("");
 	const [statusFilter, setStatusFilter] = useState<SubscriberFilter>("all");
@@ -841,29 +842,39 @@ export const ContactsWorkspace = ({
 			.catch(() => {});
 	}, []);
 
-	// When activeTagFilters change, fetch server-filtered contacts
+	// When activeTagFilters change or search query changes, fetch server-filtered contacts.
+	// Debounced 300ms to avoid a request per keystroke when search is active.
 	useEffect(() => {
 		if (activeTagFilters.length === 0) {
-			// Reset to initial server-loaded contacts
-			setContacts(initialContacts);
+			// No active tag filter — revert to server snapshot and refresh to
+			// pick up any contacts added/edited during this session.
 			setServerTotalCount(null);
+			router.refresh();
 			return;
 		}
 		setTagFilterLoading(true);
 		const params = new URLSearchParams();
 		for (const tag of activeTagFilters) params.append("tag", tag);
 		if (deferredQuery) params.set("search", deferredQuery);
-		fetch(`/api/contacts?${params.toString()}`)
-			.then((r) => r.json())
-			.then(
-				(data: { contacts: typeof initialContacts; totalCount: number }) => {
-					setContacts(data.contacts ?? []);
-					setServerTotalCount(data.totalCount ?? null);
-				},
-			)
-			.catch(() => {})
-			.finally(() => setTagFilterLoading(false));
-	}, [activeTagFilters, deferredQuery, initialContacts]);
+
+		const timer = setTimeout(() => {
+			fetch(`/api/contacts?${params.toString()}`)
+				.then((r) => r.json())
+				.then(
+					(data: { contacts: typeof initialContacts; totalCount: number }) => {
+						setContacts(data.contacts ?? []);
+						setServerTotalCount(data.totalCount ?? null);
+					},
+				)
+				.catch(() => {})
+				.finally(() => setTagFilterLoading(false));
+		}, 300);
+
+		return () => {
+			clearTimeout(timer);
+			setTagFilterLoading(false);
+		};
+	}, [activeTagFilters, deferredQuery, router]);
 
 	// Bulk selection state
 	const [selectedContactIds, setSelectedContactIds] = useState<Set<string>>(
@@ -991,18 +1002,16 @@ export const ContactsWorkspace = ({
 			const ids = [...selectedContactIds];
 			if (ids.length === 0 && action !== "export") return;
 
+			// Tag actions open a dialog — loading state is managed by handleTagPickerConfirm.
+			if (action === "tag-add" || action === "tag-remove") {
+				setTagPickerAction(action === "tag-add" ? "add" : "remove");
+				setTagPickerOpen(true);
+				return;
+			}
+
 			setBulkLoading(true);
 			try {
 				switch (action) {
-					case "tag-add":
-					case "tag-remove": {
-						// Open TagPickerDialog instead of window.prompt
-						setTagPickerAction(action === "tag-add" ? "add" : "remove");
-						setTagPickerOpen(true);
-						// The actual API call is done in handleTagPickerConfirm
-						break;
-					}
-
 					case "segment": {
 						const segmentId = prompt("Enter segment ID to add contacts to:");
 						if (!segmentId?.trim()) break;

@@ -941,21 +941,31 @@ export const importContactUpsert = async (
 	},
 ): Promise<{ contact: Contact; wasNew: boolean }> => {
 	const now = new Date().toISOString();
+	// Upsert: insert new or update updated_at on conflict.
+	// We intentionally do NOT overwrite name/email if the incoming value is
+	// empty — the importer may have sparse data and we should never silently
+	// blank an existing contact's name.  We use ignoreDuplicates:false so
+	// updated_at is always refreshed, then detect wasNew by comparing
+	// created_at vs updated_at (they are equal within 1ms on a fresh insert).
+	const payload: Record<string, unknown> = {
+		workspace_id: workspaceId,
+		phone_e164: input.phoneE164,
+		locale: "en",
+		updated_at: now,
+	};
+	// Only write name/email when the incoming value is non-empty so we never
+	// overwrite an existing contact's data with a blank CSV cell.
+	if (input.displayName) payload.name = input.displayName;
+	if (input.email) payload.email = input.email;
+
 	// biome-ignore lint/suspicious/noExplicitAny: upsert ON CONFLICT not in generated types
 	const upsertResult = await (admin as any)
 		.from("contacts")
-		.upsert(
-			{
-				workspace_id: workspaceId,
-				phone_e164: input.phoneE164,
-				name: input.displayName || null,
-				email: input.email || null,
-				locale: "en",
-				updated_at: now,
-			},
-			{ onConflict: "workspace_id,phone_e164" },
-		)
-		.select("*, (xmax = 0) as was_inserted")
+		.upsert(payload, {
+			onConflict: "workspace_id,phone_e164",
+			ignoreDuplicates: false,
+		})
+		.select("*")
 		.single();
 
 	if (upsertResult.error) {
@@ -963,7 +973,13 @@ export const importContactUpsert = async (
 	}
 
 	const row = upsertResult.data;
-	const wasNew = Boolean(row.was_inserted);
+	// Detect wasNew: compare created_at and updated_at. On a fresh INSERT they
+	// are set by the same now() call (equal). On an UPDATE we explicitly set
+	// updated_at = now() (above) so it will be >= created_at. Use a 1-second
+	// tolerance to handle clock drift in the DB.
+	const createdMs = new Date(row.created_at as string).getTime();
+	const updatedMs = new Date(row.updated_at as string).getTime();
+	const wasNew = Math.abs(updatedMs - createdMs) < 1000;
 
 	// Merge tags
 	if (input.tags && input.tags.length > 0) {
