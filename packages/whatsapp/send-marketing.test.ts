@@ -114,7 +114,9 @@ describe("sendMarketingMessage", () => {
 		// Must use /marketing_messages endpoint, NOT /messages
 		expect(url).toContain("/marketing_messages");
 		expect(url).not.toContain("/messages\b");
-		expect(url).toMatch(/graph\.facebook\.com\/v\d+\.\d+\/123456\/marketing_messages/);
+		expect(url).toMatch(
+			/graph\.facebook\.com\/v\d+\.\d+\/123456\/marketing_messages/,
+		);
 		expect(init.method).toBe("POST");
 		expect(init.headers.Authorization).toBe("Bearer TEST_TOKEN");
 		expect(init.headers["Content-Type"]).toBe("application/json");
@@ -146,10 +148,9 @@ describe("sendMarketingMessage", () => {
 	it("throws MetaMarketingMessageError on non-2xx response", async () => {
 		const fetchImpl = vi.fn(
 			async () =>
-				new Response(
-					JSON.stringify({ error: { message: "Invalid token" } }),
-					{ status: 401 },
-				),
+				new Response(JSON.stringify({ error: { message: "Invalid token" } }), {
+					status: 401,
+				}),
 		);
 		await expect(
 			sendMarketingMessage({
@@ -166,8 +167,7 @@ describe("sendMarketingMessage", () => {
 	it("MetaMarketingMessageError carries raw error body", async () => {
 		const rawError = { error: { message: "Template not found", code: 100 } };
 		const fetchImpl = vi.fn(
-			async () =>
-				new Response(JSON.stringify(rawError), { status: 400 }),
+			async () => new Response(JSON.stringify(rawError), { status: 400 }),
 		);
 		const err = await sendMarketingMessage({
 			phoneNumberId: "1",
