@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
+import { META_API_VERSION_DEFAULT, sendMarketingMessage } from "@repo/whatsapp";
 import type { SupabaseClient } from "@supabase/supabase-js";
-
 import { keys } from "../../keys";
 import type { Database, TablesInsert } from "../../types";
 import { readWorkspaceSecret } from "../vault-store";
@@ -230,7 +230,7 @@ export const processOutboxBatch = async (
 	const { workspaceId: resolvedWorkspaceId, channelId } =
 		await resolveWorkspaceContext(admin, { workspaceId });
 
-	// Read channel phone_number_id
+	// Read channel phone_number_id and MM API status
 	const channelResult = await admin
 		.from("channels")
 		.select("phone_number_id, is_active")
@@ -249,6 +249,9 @@ export const processOutboxBatch = async (
 			"processOutboxBatch: no phone_number_id configured on channel",
 		);
 	}
+	// BORD-352: MM API routing — enabled once MM_LITE_TERMS_SIGNED webhook received
+	// biome-ignore lint/suspicious/noExplicitAny: mm_api_enabled not yet in generated types
+	const mmApiEnabled = Boolean((channelResult.data as any)?.mm_api_enabled);
 
 	// Read Meta access token
 	const accessToken = await readWorkspaceSecret({
@@ -261,12 +264,12 @@ export const processOutboxBatch = async (
 		throw new Error("processOutboxBatch: no Meta access token configured");
 	}
 
-	// Resolve API version. Canonical default is v25.0 — see packages/whatsapp/templates.ts
-	// META_API_VERSION_DEFAULT. Keep in sync when bumping.
+	// Resolve API version via imported constant (BORD-352 DRY fix).
+	// META_API_VERSION_DEFAULT = "v25.0" — canonical in @repo/whatsapp.
 	const apiVersion =
 		env.WHATSAPP_META_API_VERSION?.trim() ||
 		env.WHATSAPP_PROVIDER_API_VERSION?.trim() ||
-		"v25.0";
+		META_API_VERSION_DEFAULT;
 
 	// Fetch next batch of pending outbox entries
 	const { data: entries, error: fetchError } = await admin
@@ -292,6 +295,8 @@ export const processOutboxBatch = async (
 
 	// Load template names for each campaign
 	const campaignTemplateMap = new Map<string, string>();
+	// BORD-352: also track template category to route MARKETING to MM API
+	const campaignTemplateCategoryMap = new Map<string, string>();
 	if (campaignIds.length > 0) {
 		const campaignsResult = await admin
 			.from("campaigns")
@@ -313,10 +318,12 @@ export const processOutboxBatch = async (
 		];
 
 		const templateMap = new Map<string, string>();
+		// BORD-352: track template categories for MM API routing
+		const templateCategoryMap = new Map<string, string>();
 		if (templateIds.length > 0) {
 			const templatesResult = await admin
 				.from("templates")
-				.select("id, name")
+				.select("id, name, category")
 				.in("id", templateIds);
 
 			if (templatesResult.error) {
@@ -327,6 +334,9 @@ export const processOutboxBatch = async (
 
 			for (const tmpl of templatesResult.data ?? []) {
 				templateMap.set(tmpl.id, tmpl.name);
+				if (tmpl.category) {
+					templateCategoryMap.set(tmpl.id, tmpl.category);
+				}
 			}
 		}
 
@@ -335,6 +345,12 @@ export const processOutboxBatch = async (
 				campaign.id,
 				campaign.template_id
 					? (templateMap.get(campaign.template_id) ?? "")
+					: "",
+			);
+			campaignTemplateCategoryMap.set(
+				campaign.id,
+				campaign.template_id
+					? (templateCategoryMap.get(campaign.template_id) ?? "")
 					: "",
 			);
 		}
@@ -363,56 +379,22 @@ export const processOutboxBatch = async (
 			continue;
 		}
 
-		const payload = {
-			messaging_product: "whatsapp",
-			to: entry.phone_number,
-			type: "template",
-			template: {
-				name: templateName,
-				language: { code: "en" },
-			},
-		};
+		// BORD-352: route MARKETING templates through MM API when mm_api_enabled
+		const templateCategory =
+			campaignTemplateCategoryMap.get(entry.campaign_id) ?? "";
+		const useMMApi =
+			mmApiEnabled && templateCategory.toLowerCase() === "marketing";
 
 		try {
-			const response = await fetch(endpoint, {
-				method: "POST",
-				headers: {
-					Authorization: `Bearer ${accessToken}`,
-					"Content-Type": "application/json",
-				},
-				body: JSON.stringify(payload),
-			});
-
-			if (!response.ok) {
-				const rawResponse = (await response
-					.json()
-					.catch(() => null)) as unknown;
-				const errorRecord =
-					typeof rawResponse === "object" &&
-					rawResponse !== null &&
-					!Array.isArray(rawResponse)
-						? (rawResponse as Record<string, unknown>)
-						: null;
-				const nestedError =
-					errorRecord &&
-					typeof errorRecord.error === "object" &&
-					errorRecord.error !== null
-						? (errorRecord.error as Record<string, unknown>)
-						: null;
-				const errorMessage =
-					typeof nestedError?.message === "string"
-						? nestedError.message
-						: response.statusText;
-
-				await admin
-					.from("broadcast_outbox")
-					.update({
-						status: "failed",
-						error_message: errorMessage,
-					})
-					.eq("id", entry.id);
-				failed++;
-			} else {
+			if (useMMApi) {
+				// Send via Meta Marketing Messages API endpoint
+				await sendMarketingMessage({
+					phoneNumberId,
+					to: entry.phone_number,
+					templateName,
+					languageCode: "en",
+					token: accessToken,
+				});
 				await admin
 					.from("broadcast_outbox")
 					.update({
@@ -421,6 +403,64 @@ export const processOutboxBatch = async (
 					})
 					.eq("id", entry.id);
 				sent++;
+			} else {
+				const payload = {
+					messaging_product: "whatsapp",
+					to: entry.phone_number,
+					type: "template",
+					template: {
+						name: templateName,
+						language: { code: "en" },
+					},
+				};
+				const response = await fetch(endpoint, {
+					method: "POST",
+					headers: {
+						Authorization: `Bearer ${accessToken}`,
+						"Content-Type": "application/json",
+					},
+					body: JSON.stringify(payload),
+				});
+
+				if (!response.ok) {
+					const rawResponse = (await response
+						.json()
+						.catch(() => null)) as unknown;
+					const errorRecord =
+						typeof rawResponse === "object" &&
+						rawResponse !== null &&
+						!Array.isArray(rawResponse)
+							? (rawResponse as Record<string, unknown>)
+							: null;
+					const nestedError =
+						errorRecord &&
+						typeof errorRecord.error === "object" &&
+						errorRecord.error !== null
+							? (errorRecord.error as Record<string, unknown>)
+							: null;
+					const errorMessage =
+						typeof nestedError?.message === "string"
+							? nestedError.message
+							: response.statusText;
+
+					await admin
+						.from("broadcast_outbox")
+						.update({
+							status: "failed",
+							error_message: errorMessage,
+						})
+						.eq("id", entry.id);
+					failed++;
+				} else {
+					await admin
+						.from("broadcast_outbox")
+						.update({
+							status: "sent",
+							sent_at: timestamp,
+						})
+						.eq("id", entry.id);
+					sent++;
+				}
 			}
 		} catch (err) {
 			const errorMessage =

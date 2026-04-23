@@ -15,7 +15,7 @@
 // ---------------------------------------------------------------------------
 
 const META_GRAPH_BASE = "https://graph.facebook.com";
-const META_API_VERSION_DEFAULT = "v25.0";
+export const META_API_VERSION_DEFAULT = "v25.0";
 
 /**
  * Resolve the Graph API version from env, falling back to v25.0.

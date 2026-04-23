@@ -47,6 +47,13 @@ export {
 	MetaMediaSendError,
 	sendMediaMessage,
 } from "./send-media";
+// Outbound marketing messages send — MM API (BORD-352)
+export type { SendMarketingMessageInput } from "./send-marketing";
+export {
+	buildSendMarketingPayload,
+	MetaMarketingMessageError,
+	sendMarketingMessage,
+} from "./send-marketing";
 // GB Viaggi starter template pack (BORD-318 UTILITY + BORD-319 MARKETING)
 export type { StarterTemplate } from "./starter-templates";
 export {
@@ -78,6 +85,7 @@ export {
 	deleteMetaTemplate,
 	listMetaTemplates,
 	MetaApiError,
+	META_API_VERSION_DEFAULT,
 } from "./templates";
 // BORD-179: Meta Graph ID validators (Phone Number ID + WABA ID)
 export type { ValidateMetaIdResult } from "./validate-meta-ids";
