@@ -1,26 +1,26 @@
 {
-  "name": "transfer_details",
-  "language": "it",
-  "category": "UTILITY",
-  "components": [
-    {
-      "type": "BODY",
-      "text": "Ciao {{1}}, ecco i dettagli del tuo transfer:\n\n🚌 *Transfer: {{2}}*\nData: {{3}}\nOrario pick-up: {{4}}\nPunto di raccolta: {{5}}\n\nIl conducente ti aspetterà con un cartello con il tuo nome. In caso di ritardo del volo o problemi, contatta direttamente il fornitore al numero che trovi sul voucher.\n\nBuon trasferimento!",
-      "example": {
-        "body_text": [
-          [
-            "Giulia",
-            "Aeroporto verso Hotel",
-            "quindici giugno duemilaventicinque",
-            "diciannove e trenta",
-            "Arrivi Terminal due"
-          ]
-        ]
-      }
-    },
-    {
-      "type": "FOOTER",
-      "text": "GB Viaggi · gbviaggi.it"
-    }
-  ]
+	"name": "transfer_details",
+	"language": "it",
+	"category": "UTILITY",
+	"components": [
+		{
+			"type": "BODY",
+			"text": "Ciao {{1}}, ecco i dettagli del tuo transfer:\n\n🚌 *Transfer: {{2}}*\nData: {{3}}\nOrario pick-up: {{4}}\nPunto di raccolta: {{5}}\n\nIl conducente ti aspetterà con un cartello con il tuo nome. In caso di ritardo del volo o problemi, contatta direttamente il fornitore al numero che trovi sul voucher.\n\nBuon trasferimento!",
+			"example": {
+				"body_text": [
+					[
+						"Giulia",
+						"Aeroporto verso Hotel",
+						"quindici giugno duemilaventicinque",
+						"diciannove e trenta",
+						"Arrivi Terminal due"
+					]
+				]
+			}
+		},
+		{
+			"type": "FOOTER",
+			"text": "GB Viaggi · gbviaggi.it"
+		}
+	]
 }

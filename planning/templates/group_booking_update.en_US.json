@@ -1,24 +1,24 @@
 {
-  "name": "group_booking_update",
-  "language": "en_US",
-  "category": "UTILITY",
-  "components": [
-    {
-      "type": "BODY",
-      "text": "Hi {{1}}, important update for the group trip *{{2}}*.\n\n📢 {{3}}\n\nPlease share this message with the other group members or let us know if you'd prefer us to contact them directly.\n\nWe're available for any questions or clarifications.",
-      "example": {
-        "body_text": [
-          [
-            "Maria",
-            "School trip Prague May 2025",
-            "The return flight has been moved to 6:30 pm. New airport meeting time: 3:45 pm."
-          ]
-        ]
-      }
-    },
-    {
-      "type": "FOOTER",
-      "text": "GB Viaggi · gbviaggi.it"
-    }
-  ]
+	"name": "group_booking_update",
+	"language": "en_US",
+	"category": "UTILITY",
+	"components": [
+		{
+			"type": "BODY",
+			"text": "Hi {{1}}, important update for the group trip *{{2}}*.\n\n📢 {{3}}\n\nPlease share this message with the other group members or let us know if you'd prefer us to contact them directly.\n\nWe're available for any questions or clarifications.",
+			"example": {
+				"body_text": [
+					[
+						"Maria",
+						"School trip Prague May 2025",
+						"The return flight has been moved to 6:30 pm. New airport meeting time: 3:45 pm."
+					]
+				]
+			}
+		},
+		{
+			"type": "FOOTER",
+			"text": "GB Viaggi · gbviaggi.it"
+		}
+	]
 }

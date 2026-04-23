@@ -1,24 +1,24 @@
 {
-  "name": "cancellation_policy",
-  "language": "en_US",
-  "category": "UTILITY",
-  "components": [
-    {
-      "type": "BODY",
-      "text": "Hi {{1}}, regarding booking *{{2}}* please be aware that the cancellation policy states:\n\n{{3}}\n\nBefore proceeding with any changes or cancellation, we recommend contacting us to evaluate the available options together.\n\nDo you have travel insurance that covers cancellation? We can help you manage the claim with the insurance company.",
-      "example": {
-        "body_text": [
-          [
-            "Giulia",
-            "GB2025-04821",
-            "More than 30 days before departure: 30% penalty · 15 days: 50% · 7 days or no-show: 100%"
-          ]
-        ]
-      }
-    },
-    {
-      "type": "FOOTER",
-      "text": "GB Viaggi · gbviaggi.it"
-    }
-  ]
+	"name": "cancellation_policy",
+	"language": "en_US",
+	"category": "UTILITY",
+	"components": [
+		{
+			"type": "BODY",
+			"text": "Hi {{1}}, regarding booking *{{2}}* please be aware that the cancellation policy states:\n\n{{3}}\n\nBefore proceeding with any changes or cancellation, we recommend contacting us to evaluate the available options together.\n\nDo you have travel insurance that covers cancellation? We can help you manage the claim with the insurance company.",
+			"example": {
+				"body_text": [
+					[
+						"Giulia",
+						"GB2025-04821",
+						"More than 30 days before departure: 30% penalty · 15 days: 50% · 7 days or no-show: 100%"
+					]
+				]
+			}
+		},
+		{
+			"type": "FOOTER",
+			"text": "GB Viaggi · gbviaggi.it"
+		}
+	]
 }

@@ -1,29 +1,25 @@
 {
-  "name": "quote_by_phone",
-  "language": "it",
-  "category": "UTILITY",
-  "components": [
-    {
-      "type": "HEADER",
-      "format": "TEXT",
-      "text": "Il tuo preventivo è in preparazione"
-    },
-    {
-      "type": "BODY",
-      "text": "Ciao {{1}}, grazie per averci contattato!\n\nStiamo preparando il preventivo per *{{2}}* che ci hai richiesto. Ti invieremo la proposta completa entro *{{3}}*.\n\nSe nel frattempo hai domande o desideri aggiungere dettagli, rispondi pure a questo messaggio.\n\nA presto,",
-      "example": {
-        "body_text": [
-          [
-            "Giulia",
-            "vacanza alle Maldive per 2 persone",
-            "domani mattina"
-          ]
-        ]
-      }
-    },
-    {
-      "type": "FOOTER",
-      "text": "GB Viaggi · gbviaggi.it"
-    }
-  ]
+	"name": "quote_by_phone",
+	"language": "it",
+	"category": "UTILITY",
+	"components": [
+		{
+			"type": "HEADER",
+			"format": "TEXT",
+			"text": "Il tuo preventivo è in preparazione"
+		},
+		{
+			"type": "BODY",
+			"text": "Ciao {{1}}, grazie per averci contattato!\n\nStiamo preparando il preventivo per *{{2}}* che ci hai richiesto. Ti invieremo la proposta completa entro *{{3}}*.\n\nSe nel frattempo hai domande o desideri aggiungere dettagli, rispondi pure a questo messaggio.\n\nA presto,",
+			"example": {
+				"body_text": [
+					["Giulia", "vacanza alle Maldive per 2 persone", "domani mattina"]
+				]
+			}
+		},
+		{
+			"type": "FOOTER",
+			"text": "GB Viaggi · gbviaggi.it"
+		}
+	]
 }

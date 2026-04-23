@@ -1,26 +1,26 @@
 {
-  "name": "deposit_due",
-  "language": "it",
-  "category": "UTILITY",
-  "components": [
-    {
-      "type": "BODY",
-      "text": "Ciao {{1}}, ti ricordiamo che per confermare la prenotazione di *{{2}}* è necessario versare un acconto di *{{3}}* entro il *{{4}}*.\n\nDati per il bonifico:\nIntestatario: GB Viaggi S.r.l.\nIBAN: IT60 X054 2803 2020 0000 0652 894\nCausale: Pratica {{5}}\n\nUna volta effettuato il versamento, inviaci la contabile qui su WhatsApp per velocizzare la conferma.",
-      "example": {
-        "body_text": [
-          [
-            "Giulia",
-            "crociera Grecia, luglio",
-            "cinquecento euro",
-            "dieci maggio duemilaventicinque",
-            "GB duemilaventicinque-04821"
-          ]
-        ]
-      }
-    },
-    {
-      "type": "FOOTER",
-      "text": "GB Viaggi · gbviaggi.it"
-    }
-  ]
+	"name": "deposit_due",
+	"language": "it",
+	"category": "UTILITY",
+	"components": [
+		{
+			"type": "BODY",
+			"text": "Ciao {{1}}, ti ricordiamo che per confermare la prenotazione di *{{2}}* è necessario versare un acconto di *{{3}}* entro il *{{4}}*.\n\nDati per il bonifico:\nIntestatario: GB Viaggi S.r.l.\nIBAN: IT60 X054 2803 2020 0000 0652 894\nCausale: Pratica {{5}}\n\nUna volta effettuato il versamento, inviaci la contabile qui su WhatsApp per velocizzare la conferma.",
+			"example": {
+				"body_text": [
+					[
+						"Giulia",
+						"crociera Grecia, luglio",
+						"cinquecento euro",
+						"dieci maggio duemilaventicinque",
+						"GB duemilaventicinque-04821"
+					]
+				]
+			}
+		},
+		{
+			"type": "FOOTER",
+			"text": "GB Viaggi · gbviaggi.it"
+		}
+	]
 }

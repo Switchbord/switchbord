@@ -1,29 +1,23 @@
 {
-  "name": "bank_transfer_reminder",
-  "language": "it",
-  "category": "UTILITY",
-  "components": [
-    {
-      "type": "HEADER",
-      "format": "TEXT",
-      "text": "Promemoria bonifico bancario"
-    },
-    {
-      "type": "BODY",
-      "text": "Ciao {{1}}, ti scrivo per ricordarti che la tua prenotazione per *{{2}}* è attualmente in opzione.\n\nAvendo scelto il bonifico bancario come metodo di pagamento, la prenotazione sarà ufficialmente confermata non appena riceveremo la contabile del versamento.\n\nSe non hai ancora effettuato il bonifico, ti consigliamo di procedere al più presto per bloccare definitivamente la camera e la tariffa.\n\n📌 Una volta eseguito, puoi inviarci qui la foto della ricevuta oppure il codice CRO/TRN.\n\nResto a tua disposizione, {{3}} — team GB Viaggi.",
-      "example": {
-        "body_text": [
-          [
-            "Laura",
-            "soggiorno a Taormina, 5 notti",
-            "Maria"
-          ]
-        ]
-      }
-    },
-    {
-      "type": "FOOTER",
-      "text": "GB Viaggi · gbviaggi.it"
-    }
-  ]
+	"name": "bank_transfer_reminder",
+	"language": "it",
+	"category": "UTILITY",
+	"components": [
+		{
+			"type": "HEADER",
+			"format": "TEXT",
+			"text": "Promemoria bonifico bancario"
+		},
+		{
+			"type": "BODY",
+			"text": "Ciao {{1}}, ti scrivo per ricordarti che la tua prenotazione per *{{2}}* è attualmente in opzione.\n\nAvendo scelto il bonifico bancario come metodo di pagamento, la prenotazione sarà ufficialmente confermata non appena riceveremo la contabile del versamento.\n\nSe non hai ancora effettuato il bonifico, ti consigliamo di procedere al più presto per bloccare definitivamente la camera e la tariffa.\n\n📌 Una volta eseguito, puoi inviarci qui la foto della ricevuta oppure il codice CRO/TRN.\n\nResto a tua disposizione, {{3}} — team GB Viaggi.",
+			"example": {
+				"body_text": [["Laura", "soggiorno a Taormina, 5 notti", "Maria"]]
+			}
+		},
+		{
+			"type": "FOOTER",
+			"text": "GB Viaggi · gbviaggi.it"
+		}
+	]
 }

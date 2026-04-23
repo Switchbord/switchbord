@@ -1,28 +1,23 @@
 {
-  "name": "booking_request_received",
-  "language": "en_US",
-  "category": "UTILITY",
-  "components": [
-    {
-      "type": "HEADER",
-      "format": "TEXT",
-      "text": "Booking request received"
-    },
-    {
-      "type": "BODY",
-      "text": "Hi {{1}}, thank you for choosing GB Viaggi for your holiday!\n\nWe have received your booking request for *{{2}}*. Your reservation is currently on hold and will be confirmed once we receive your payment.\n\n📌 Please note: your rate and availability are only secured once payment is made.\n\nWe are here for any questions you may have.",
-      "example": {
-        "body_text": [
-          [
-            "Marco",
-            "stay in Sharm el-Sheikh, 7 nights"
-          ]
-        ]
-      }
-    },
-    {
-      "type": "FOOTER",
-      "text": "GB Viaggi · gbviaggi.it"
-    }
-  ]
+	"name": "booking_request_received",
+	"language": "en_US",
+	"category": "UTILITY",
+	"components": [
+		{
+			"type": "HEADER",
+			"format": "TEXT",
+			"text": "Booking request received"
+		},
+		{
+			"type": "BODY",
+			"text": "Hi {{1}}, thank you for choosing GB Viaggi for your holiday!\n\nWe have received your booking request for *{{2}}*. Your reservation is currently on hold and will be confirmed once we receive your payment.\n\n📌 Please note: your rate and availability are only secured once payment is made.\n\nWe are here for any questions you may have.",
+			"example": {
+				"body_text": [["Marco", "stay in Sharm el-Sheikh, 7 nights"]]
+			}
+		},
+		{
+			"type": "FOOTER",
+			"text": "GB Viaggi · gbviaggi.it"
+		}
+	]
 }

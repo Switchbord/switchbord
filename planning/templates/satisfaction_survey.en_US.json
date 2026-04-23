@@ -1,36 +1,31 @@
 {
-  "name": "satisfaction_survey",
-  "language": "en_US",
-  "category": "MARKETING",
-  "components": [
-    {
-      "type": "BODY",
-      "text": "Hi {{1}}, it's been a few days since your return from *{{2}}*. How are you enjoying the memories?\n\nWe'd love to have your feedback on our service, the hotel and the overall experience.\n\nReply with a rating from 1 to 5 ⭐, or write freely: every opinion helps us improve!",
-      "example": {
-        "body_text": [
-          [
-            "Marco",
-            "Greece"
-          ]
-        ]
-      }
-    },
-    {
-      "type": "FOOTER",
-      "text": "GB Viaggi · gbviaggi.it"
-    },
-    {
-      "type": "BUTTONS",
-      "buttons": [
-        {
-          "type": "QUICK_REPLY",
-          "text": "Tutto perfetto"
-        },
-        {
-          "type": "QUICK_REPLY",
-          "text": "Ho un suggerimento"
-        }
-      ]
-    }
-  ]
+	"name": "satisfaction_survey",
+	"language": "en_US",
+	"category": "MARKETING",
+	"components": [
+		{
+			"type": "BODY",
+			"text": "Hi {{1}}, it's been a few days since your return from *{{2}}*. How are you enjoying the memories?\n\nWe'd love to have your feedback on our service, the hotel and the overall experience.\n\nReply with a rating from 1 to 5 ⭐, or write freely: every opinion helps us improve!",
+			"example": {
+				"body_text": [["Marco", "Greece"]]
+			}
+		},
+		{
+			"type": "FOOTER",
+			"text": "GB Viaggi · gbviaggi.it"
+		},
+		{
+			"type": "BUTTONS",
+			"buttons": [
+				{
+					"type": "QUICK_REPLY",
+					"text": "Tutto perfetto"
+				},
+				{
+					"type": "QUICK_REPLY",
+					"text": "Ho un suggerimento"
+				}
+			]
+		}
+	]
 }

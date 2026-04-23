@@ -1,26 +1,26 @@
 {
-  "name": "visa_reminder",
-  "language": "en_US",
-  "category": "UTILITY",
-  "components": [
-    {
-      "type": "BODY",
-      "text": "Hi {{1}}, a reminder that to travel to *{{2}}* you need to apply for a visa in advance.\n\n⏱️ *Average processing time:* {{3}}\n📅 *Apply for your visa by:* {{4}}\n\nDocuments typically required:\n{{5}}\n\nDo you need help with the application? We work with trusted visa agencies. Contact us!",
-      "example": {
-        "body_text": [
-          [
-            "Carlo",
-            "India",
-            "10-15 business days",
-            "15 May 2025",
-            "Valid passport · Passport photo · Hotel booking · Travel itinerary · Bank statement"
-          ]
-        ]
-      }
-    },
-    {
-      "type": "FOOTER",
-      "text": "GB Viaggi · gbviaggi.it"
-    }
-  ]
+	"name": "visa_reminder",
+	"language": "en_US",
+	"category": "UTILITY",
+	"components": [
+		{
+			"type": "BODY",
+			"text": "Hi {{1}}, a reminder that to travel to *{{2}}* you need to apply for a visa in advance.\n\n⏱️ *Average processing time:* {{3}}\n📅 *Apply for your visa by:* {{4}}\n\nDocuments typically required:\n{{5}}\n\nDo you need help with the application? We work with trusted visa agencies. Contact us!",
+			"example": {
+				"body_text": [
+					[
+						"Carlo",
+						"India",
+						"10-15 business days",
+						"15 May 2025",
+						"Valid passport · Passport photo · Hotel booking · Travel itinerary · Bank statement"
+					]
+				]
+			}
+		},
+		{
+			"type": "FOOTER",
+			"text": "GB Viaggi · gbviaggi.it"
+		}
+	]
 }

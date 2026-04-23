@@ -1,25 +1,25 @@
 {
-  "name": "callback_scheduled",
-  "language": "it",
-  "category": "UTILITY",
-  "components": [
-    {
-      "type": "BODY",
-      "text": "Ciao {{1}}, abbiamo preso nota della tua richiesta di ricontatto.\n\n📞 Ti chiameremo il *{{2}}* alle *{{3}}* al numero {{4}}.\n\nSe hai bisogno di cambiare orario o data, rispondi a questo messaggio e troveremo una soluzione.\n\nA presto!",
-      "example": {
-        "body_text": [
-          [
-            "Sara",
-            "mercoledì ventitre aprile",
-            "sedici e zero zero",
-            "+39 tre tre tre uno due tre quattro cinque sei sette"
-          ]
-        ]
-      }
-    },
-    {
-      "type": "FOOTER",
-      "text": "GB Viaggi · gbviaggi.it"
-    }
-  ]
+	"name": "callback_scheduled",
+	"language": "it",
+	"category": "UTILITY",
+	"components": [
+		{
+			"type": "BODY",
+			"text": "Ciao {{1}}, abbiamo preso nota della tua richiesta di ricontatto.\n\n📞 Ti chiameremo il *{{2}}* alle *{{3}}* al numero {{4}}.\n\nSe hai bisogno di cambiare orario o data, rispondi a questo messaggio e troveremo una soluzione.\n\nA presto!",
+			"example": {
+				"body_text": [
+					[
+						"Sara",
+						"mercoledì ventitre aprile",
+						"sedici e zero zero",
+						"+39 tre tre tre uno due tre quattro cinque sei sette"
+					]
+				]
+			}
+		},
+		{
+			"type": "FOOTER",
+			"text": "GB Viaggi · gbviaggi.it"
+		}
+	]
 }
