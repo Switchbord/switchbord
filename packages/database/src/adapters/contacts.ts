@@ -99,23 +99,141 @@ export const fetchContactsByIds = async (
 
 export const listContactsFromSupabase = async (
 	admin: SupabaseClient<Database>,
-	limit = 50,
-	offset = 0,
-	workspaceId: string,
-): Promise<Contact[]> => {
-	const safeLimit = Math.min(limit, 200);
+	limitOrOptions:
+		| number
+		| {
+				limit?: number;
+				offset?: number;
+				workspaceId: string;
+				tagFilter?: string[];
+				search?: string;
+		  } = 50,
+	offsetArg = 0,
+	workspaceIdArg?: string,
+): Promise<{ contacts: Contact[]; totalCount: number } | Contact[]> => {
+	// Support both old positional signature and new options-object signature
+	let limit: number;
+	let offset: number;
+	let workspaceId: string;
+	let tagFilter: string[] | undefined;
+	let search: string | undefined;
+	let newStyle = false;
+
+	if (typeof limitOrOptions === "object") {
+		newStyle = true;
+		limit = Math.min(limitOrOptions.limit ?? 50, 200);
+		offset = limitOrOptions.offset ?? 0;
+		workspaceId = limitOrOptions.workspaceId;
+		tagFilter = limitOrOptions.tagFilter;
+		search = limitOrOptions.search;
+	} else {
+		limit = Math.min(limitOrOptions, 200);
+		offset = offsetArg;
+		workspaceId = workspaceIdArg as string;
+	}
+
 	const { workspaceId: resolvedWorkspaceId } = await resolveWorkspaceContext(
 		admin,
-		{
-			workspaceId,
-		},
+		{ workspaceId },
 	);
-	const contactResult = await admin
-		.from("contacts")
-		.select("*")
-		.eq("workspace_id", resolvedWorkspaceId)
+
+	// Build the query with optional tag + search filters
+	// biome-ignore lint/suspicious/noExplicitAny: dynamic query building
+	const buildQuery = (selectClause: string, countOnly = false): any => {
+		// biome-ignore lint/suspicious/noExplicitAny: dynamic query building
+		let q: any;
+		if (tagFilter && tagFilter.length > 0) {
+			// Filter contacts that have ALL specified tags via subquery
+			// For each tag label, the contact must have a matching link
+			// We use: id IN (SELECT contact_id FROM contact_tag_links JOIN tags ...)
+			// Supabase doesn't support subqueries directly, so we filter in two steps:
+			// first find matching contact IDs from each tag, then intersect
+			// We store this as a chained .in() after resolving IDs
+			q = (admin as any)
+				.from("contacts")
+				.select(selectClause, countOnly ? { count: "exact", head: true } : {});
+		} else {
+			q = (admin as any)
+				.from("contacts")
+				.select(selectClause, countOnly ? { count: "exact", head: true } : {});
+		}
+		q = q.eq("workspace_id", resolvedWorkspaceId);
+		if (search) {
+			const s = `%${search.toLowerCase()}%`;
+			q = q.or(`name.ilike.${s},phone_e164.ilike.${s},email.ilike.${s}`);
+		}
+		return q;
+	};
+
+	// If tag filter active, resolve contact IDs first
+	let filteredContactIds: string[] | undefined;
+	if (tagFilter && tagFilter.length > 0) {
+		// For each tag label get matching contact IDs, then intersect
+		// biome-ignore lint/suspicious/noExplicitAny: tags table pending generated-types refresh
+		const tagsResult = await (admin as any)
+			.from("tags")
+			.select("id, label")
+			.eq("workspace_id", resolvedWorkspaceId)
+			.in("label", tagFilter);
+		const matchedTagIds: string[] = (tagsResult.data ?? []).map(
+			(t: { id: string }) => t.id,
+		);
+
+		if (matchedTagIds.length < tagFilter.length) {
+			// Some tags don't exist — return empty
+			if (newStyle) return { contacts: [], totalCount: 0 };
+			return [];
+		}
+
+		// For AND semantics: contacts must have ALL tags
+		// Get link rows for all matching tag IDs
+		// biome-ignore lint/suspicious/noExplicitAny: contact_tag_links pending generated-types refresh
+		const linksResult = await (admin as any)
+			.from("contact_tag_links")
+			.select("contact_id, tag_id")
+			.in("tag_id", matchedTagIds);
+		const links: Array<{ contact_id: string; tag_id: string }> =
+			linksResult.data ?? [];
+
+		// Count how many of the required tags each contact has
+		const tagCountByContact = new Map<string, Set<string>>();
+		for (const link of links) {
+			if (!tagCountByContact.has(link.contact_id)) {
+				tagCountByContact.set(link.contact_id, new Set());
+			}
+			tagCountByContact.get(link.contact_id)!.add(link.tag_id);
+		}
+
+		filteredContactIds = [...tagCountByContact.entries()]
+			.filter(([, tagSet]) => matchedTagIds.every((id) => tagSet.has(id)))
+			.map(([contactId]) => contactId);
+
+		if (filteredContactIds.length === 0) {
+			if (newStyle) return { contacts: [], totalCount: 0 };
+			return [];
+		}
+	}
+
+	// Get total count
+	let totalCount = 0;
+	if (newStyle) {
+		// biome-ignore lint/suspicious/noExplicitAny: dynamic query building
+		let countQ: any = buildQuery("id", true);
+		if (filteredContactIds) {
+			countQ = countQ.in("id", filteredContactIds);
+		}
+		const countResult = await countQ;
+		totalCount = countResult.count ?? 0;
+	}
+
+	// biome-ignore lint/suspicious/noExplicitAny: dynamic query building
+	let contactQ: any = buildQuery("*")
 		.order("updated_at", { ascending: false })
-		.range(offset, offset + safeLimit - 1);
+		.range(offset, offset + limit - 1);
+	if (filteredContactIds) {
+		contactQ = contactQ.in("id", filteredContactIds);
+	}
+	const contactResult = await contactQ;
 	const contactRows = expectData(
 		contactResult.data,
 		contactResult.error,
@@ -123,12 +241,65 @@ export const listContactsFromSupabase = async (
 	);
 	const tagsByContact = await fetchContactTags(
 		admin,
-		contactRows.map((contact) => contact.id),
+		contactRows.map((contact: Row<"contacts">) => contact.id),
 	);
 
-	return contactRows.map((contact) =>
+	const contacts = contactRows.map((contact: Row<"contacts">) =>
 		mapContactRow(contact, tagsByContact.get(contact.id) ?? []),
 	);
+
+	if (newStyle) return { contacts, totalCount };
+	return contacts;
+};
+
+export const listContactIdsFromSupabase = async (
+	admin: SupabaseClient<Database>,
+	options: { workspaceId: string; tagFilter?: string[] },
+): Promise<string[]> => {
+	const { workspaceId, tagFilter } = options;
+	const { workspaceId: resolvedWorkspaceId } = await resolveWorkspaceContext(
+		admin,
+		{ workspaceId },
+	);
+
+	if (tagFilter && tagFilter.length > 0) {
+		// biome-ignore lint/suspicious/noExplicitAny: tags table pending generated-types refresh
+		const tagsResult = await (admin as any)
+			.from("tags")
+			.select("id, label")
+			.eq("workspace_id", resolvedWorkspaceId)
+			.in("label", tagFilter);
+		const matchedTagIds: string[] = (tagsResult.data ?? []).map(
+			(t: { id: string }) => t.id,
+		);
+		if (matchedTagIds.length < tagFilter.length) return [];
+
+		// biome-ignore lint/suspicious/noExplicitAny: contact_tag_links pending generated-types refresh
+		const linksResult = await (admin as any)
+			.from("contact_tag_links")
+			.select("contact_id, tag_id")
+			.in("tag_id", matchedTagIds);
+		const links: Array<{ contact_id: string; tag_id: string }> =
+			linksResult.data ?? [];
+		const tagCountByContact = new Map<string, Set<string>>();
+		for (const link of links) {
+			if (!tagCountByContact.has(link.contact_id)) {
+				tagCountByContact.set(link.contact_id, new Set());
+			}
+			tagCountByContact.get(link.contact_id)!.add(link.tag_id);
+		}
+		return [...tagCountByContact.entries()]
+			.filter(([, tagSet]) => matchedTagIds.every((id) => tagSet.has(id)))
+			.map(([contactId]) => contactId);
+	}
+
+	// No tag filter: return all contact IDs for workspace (capped at 10000)
+	const result = await admin
+		.from("contacts")
+		.select("id")
+		.eq("workspace_id", resolvedWorkspaceId)
+		.limit(10000);
+	return (result.data ?? []).map((r) => r.id);
 };
 
 export const normalizePhoneNumber = (phoneNumber: string) => {
@@ -496,6 +667,65 @@ export type ContactPatch = {
 	readonly tags?: readonly string[];
 };
 
+// ─── Tag resolution helpers ───
+
+/**
+ * For each label: upsert into tags table ON CONFLICT DO NOTHING, then
+ * SELECT back all matching IDs. Returns the resolved UUIDs.
+ */
+const resolveOrCreateTagIds = async (
+	admin: SupabaseClient<Database>,
+	workspaceId: string,
+	labels: string[],
+): Promise<string[]> => {
+	if (labels.length === 0) return [];
+	// biome-ignore lint/suspicious/noExplicitAny: tags table pending generated-types refresh
+	const inserts = labels.map((label) => ({
+		workspace_id: workspaceId,
+		label,
+		tone: "neutral",
+	}));
+	// biome-ignore lint/suspicious/noExplicitAny: tags table pending generated-types refresh
+	await (admin as any).from("tags").upsert(inserts, {
+		onConflict: "workspace_id,label",
+		ignoreDuplicates: true,
+	});
+	// biome-ignore lint/suspicious/noExplicitAny: tags table pending generated-types refresh
+	const result = await (admin as any)
+		.from("tags")
+		.select("id")
+		.eq("workspace_id", workspaceId)
+		.in("label", labels);
+	return (result.data ?? []).map((r: { id: string }) => r.id);
+};
+
+/**
+ * Link tags to a contact.
+ * - merge: INSERT ... ON CONFLICT DO NOTHING (additive, never removes)
+ * - replace: DELETE existing links then insert all new ones
+ */
+const linkTagsToContact = async (
+	admin: SupabaseClient<Database>,
+	contactId: string,
+	tagIds: string[],
+	mode: "replace" | "merge",
+): Promise<void> => {
+	if (mode === "replace") {
+		await admin.from("contact_tag_links").delete().eq("contact_id", contactId);
+	}
+	if (tagIds.length === 0) return;
+	const rows = tagIds.map((tagId) => ({
+		contact_id: contactId,
+		tag_id: tagId,
+	}));
+	const { error } = await admin
+		.from("contact_tag_links")
+		.upsert(rows, { onConflict: "contact_id,tag_id", ignoreDuplicates: true });
+	if (error) {
+		throw new Error(`linkTagsToContact: ${error.message}`);
+	}
+};
+
 export const createContactInSupabase = async (
 	admin: SupabaseClient<Database>,
 	workspaceId: string,
@@ -522,6 +752,16 @@ export const createContactInSupabase = async (
 			throw new Error("contact_phone_duplicate");
 		}
 		throw new Error(`create contact: ${error.message}`);
+	}
+	// Write tags to the join table (canonical)
+	if (input.tags && input.tags.length > 0) {
+		const tagIds = await resolveOrCreateTagIds(admin, workspaceId, [
+			...input.tags,
+		]);
+		await linkTagsToContact(admin, data.id, tagIds, "merge");
+		// Fetch the resolved tags to return accurate Contact.tags
+		const tagsByContact = await fetchContactTags(admin, [data.id]);
+		return mapContactRow(data, tagsByContact.get(data.id) ?? []);
 	}
 	return mapContactRow(data, []);
 };
@@ -575,7 +815,18 @@ export const updateContactInSupabase = async (
 		}
 		throw new Error(`update contact: ${error.message}`);
 	}
-	return mapContactRow(data, []);
+	// Fix tag write path: if tags provided, write to canonical join table (replace mode)
+	if (patch.tags !== undefined) {
+		const tagIds = await resolveOrCreateTagIds(admin, workspaceId, [
+			...patch.tags,
+		]);
+		await linkTagsToContact(admin, contactId, tagIds, "replace");
+		const tagsByContact = await fetchContactTags(admin, [contactId]);
+		return mapContactRow(data, tagsByContact.get(contactId) ?? []);
+	}
+	// No tag change — fetch existing tags
+	const tagsByContact = await fetchContactTags(admin, [contactId]);
+	return mapContactRow(data, tagsByContact.get(contactId) ?? []);
 };
 
 export const deleteContactInSupabase = async (
@@ -671,4 +922,56 @@ export const tagContactsInSupabase = async (
 	}
 
 	return { contactsAffected: filteredContactIds.length };
+};
+
+/**
+ * BORD-354: Upsert a contact from an import.
+ * ON CONFLICT (workspace_id, phone_e164) DO UPDATE (name if non-empty, updated_at).
+ * Tags are merged (additive — never removes existing tags on re-import).
+ * wasNew=true if the contact was freshly inserted.
+ */
+export const importContactUpsert = async (
+	admin: SupabaseClient<Database>,
+	workspaceId: string,
+	input: {
+		displayName: string;
+		phoneE164: string;
+		tags?: string[];
+		email?: string;
+	},
+): Promise<{ contact: Contact; wasNew: boolean }> => {
+	const now = new Date().toISOString();
+	// biome-ignore lint/suspicious/noExplicitAny: upsert ON CONFLICT not in generated types
+	const upsertResult = await (admin as any)
+		.from("contacts")
+		.upsert(
+			{
+				workspace_id: workspaceId,
+				phone_e164: input.phoneE164,
+				name: input.displayName || null,
+				email: input.email || null,
+				locale: "en",
+				updated_at: now,
+			},
+			{ onConflict: "workspace_id,phone_e164" },
+		)
+		.select("*, (xmax = 0) as was_inserted")
+		.single();
+
+	if (upsertResult.error) {
+		throw new Error(`importContactUpsert: ${upsertResult.error.message}`);
+	}
+
+	const row = upsertResult.data;
+	const wasNew = Boolean(row.was_inserted);
+
+	// Merge tags
+	if (input.tags && input.tags.length > 0) {
+		const tagIds = await resolveOrCreateTagIds(admin, workspaceId, input.tags);
+		await linkTagsToContact(admin, row.id, tagIds, "merge");
+	}
+
+	const tagsByContact = await fetchContactTags(admin, [row.id]);
+	const contact = mapContactRow(row, tagsByContact.get(row.id) ?? []);
+	return { contact, wasNew };
 };

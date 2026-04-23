@@ -74,6 +74,7 @@ import {
 	listAuditLogsFromSupabase,
 	listCampaignsFromSupabase,
 	listConsentHistoryInSupabase,
+	listContactIdsFromSupabase,
 	listContactsFromSupabase,
 	listConversationsFromSupabase,
 	listJourneysFromSupabase,
@@ -413,7 +414,25 @@ export const listContacts = async (
 		limit,
 		offset,
 		workspaceId,
-	);
+	) as Promise<Contact[]>;
+};
+
+export const listContactsFiltered = async (options: {
+	workspaceId: string;
+	limit?: number;
+	offset?: number;
+	tagFilter?: string[];
+	search?: string;
+}): Promise<{ contacts: Contact[]; totalCount: number }> => {
+	const result = await listContactsFromSupabase(createAdminClient(), options);
+	return result as { contacts: Contact[]; totalCount: number };
+};
+
+export const listContactIds = async (options: {
+	workspaceId: string;
+	tagFilter?: string[];
+}): Promise<string[]> => {
+	return listContactIdsFromSupabase(createAdminClient(), options);
 };
 
 export const listTags = async (workspaceId: string): Promise<Tag[]> =>

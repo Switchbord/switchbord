@@ -10,6 +10,11 @@ export {
 	type ImportErrorEntry,
 	processContactImportJob,
 } from "./adapters/contact-imports";
+// BORD-354: importContactUpsert + listContactIds for tag-aware import + select-all
+export {
+	importContactUpsert,
+	listContactIdsFromSupabase,
+} from "./adapters/contacts";
 export type { ConversationLabel } from "./adapters/conversation-labels";
 // BORD-119: Internal conversation notes
 export {

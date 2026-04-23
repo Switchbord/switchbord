@@ -77,6 +77,8 @@ export {
 	deleteContactInSupabase,
 	eraseContactDataFromSupabase,
 	exportContactDataFromSupabase,
+	importContactUpsert,
+	listContactIdsFromSupabase,
 	listContactsFromSupabase,
 	listTagsFromSupabase,
 	syncContactInSupabase,
