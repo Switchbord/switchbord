@@ -1,0 +1,28 @@
+{
+  "name": "documents_ready",
+  "language": "en_US",
+  "category": "UTILITY",
+  "components": [
+    {
+      "type": "HEADER",
+      "format": "TEXT",
+      "text": "Documents ready"
+    },
+    {
+      "type": "BODY",
+      "text": "Hi {{1}}, your travel documents for your departure to *{{2}}* are ready!\n\n📄 You will find in your email:\n✓ Hotel voucher\n✓ Flight tickets / transfers\n✓ Insurance policy\n✓ Useful destination information\n\nWe recommend downloading and saving all documents on your phone before departure. Have a wonderful trip and enjoy your holiday!",
+      "example": {
+        "body_text": [
+          [
+            "Anna",
+            "Sharm el-Sheikh"
+          ]
+        ]
+      }
+    },
+    {
+      "type": "FOOTER",
+      "text": "GB Viaggi · gbviaggi.it"
+    }
+  ]
+}

@@ -1,0 +1,26 @@
+{
+  "name": "visa_reminder",
+  "language": "it",
+  "category": "UTILITY",
+  "components": [
+    {
+      "type": "BODY",
+      "text": "Ciao {{1}}, ti ricordiamo che per viaggiare verso *{{2}}* è necessario richiedere il visto in anticipo.\n\n⏱️ *Tempi medi di rilascio:* {{3}}\n📅 *Richiedi il visto entro:* {{4}}\n\nDocumentazione richiesta solitamente:\n{{5}}\n\nHai bisogno di assistenza per la richiesta? Collaboriamo con agenzie visti di fiducia. Contattaci!",
+      "example": {
+        "body_text": [
+          [
+            "Carlo",
+            "India",
+            "10-15 giorni lavorativi",
+            "15 maggio 2025",
+            "Passaporto valido · Foto tessera · Prenotazione hotel · Piano viaggio · Estratto conto bancario"
+          ]
+        ]
+      }
+    },
+    {
+      "type": "FOOTER",
+      "text": "GB Viaggi · gbviaggi.it"
+    }
+  ]
+}

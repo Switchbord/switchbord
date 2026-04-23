@@ -1,0 +1,39 @@
+{
+  "name": "seasonal_offer",
+  "language": "it",
+  "category": "MARKETING",
+  "components": [
+    {
+      "type": "BODY",
+      "text": "Ciao {{1}}, abbiamo selezionato per te le migliori offerte di *{{2}}*!\n\n🌟 *{{3}}*\nDettagli: {{4}}\n\nOfferta valida fino al *{{5}}* o fino a esaurimento disponibilità. I prezzi indicati sono per persona, incluse tasse aeroportuali.\n\nContattaci subito per prenotare o per ricevere maggiori dettagli.",
+      "example": {
+        "body_text": [
+          [
+            "Giulia",
+            "estate duemilaventicinque",
+            "Egitto All-Inclusive da seicentonovantanove euro",
+            "sette notti partenza da Roma o Milano agosto duemilaventicinque",
+            "domenica ventisette aprile"
+          ]
+        ]
+      }
+    },
+    {
+      "type": "FOOTER",
+      "text": "GB Viaggi · gbviaggi.it"
+    },
+    {
+      "type": "BUTTONS",
+      "buttons": [
+        {
+          "type": "QUICK_REPLY",
+          "text": "Voglio saperne di più"
+        },
+        {
+          "type": "QUICK_REPLY",
+          "text": "Non sono interessato"
+        }
+      ]
+    }
+  ]
+}

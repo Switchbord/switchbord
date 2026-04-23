@@ -1,0 +1,25 @@
+{
+  "name": "balance_due",
+  "language": "it",
+  "category": "UTILITY",
+  "components": [
+    {
+      "type": "BODY",
+      "text": "Ciao {{1}}, manca poco alla tua partenza!\n\nTi ricordiamo che il saldo finale di *{{2}}* per la pratica *{{3}}* deve essere versato entro il *{{4}}*.\n\nSenza il pagamento del saldo nei tempi previsti la prenotazione potrebbe essere annullata automaticamente dall'operatore.\n\nUsa le stesse coordinate bancarie del versamento precedente o contattaci per altre modalità di pagamento.",
+      "example": {
+        "body_text": [
+          [
+            "Carla",
+            "milleottocentoquaranta euro",
+            "GB duemilaventicinque-04821",
+            "quindici maggio duemilaventicinque"
+          ]
+        ]
+      }
+    },
+    {
+      "type": "FOOTER",
+      "text": "GB Viaggi · gbviaggi.it"
+    }
+  ]
+}

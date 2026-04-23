@@ -1,0 +1,26 @@
+{
+  "name": "departure_reminder_7d",
+  "language": "it",
+  "category": "UTILITY",
+  "components": [
+    {
+      "type": "BODY",
+      "text": "Ciao {{1}}, tra soli *7 giorni* partirai per *{{2}}*!\n\n📌 Checklist pre-partenza:\n☐ Verifica la validità di passaporto e documenti\n☐ Controlla i dettagli del volo (orario, terminal)\n☐ Conferma il transfer all'aeroporto\n☐ Scarica l'app della compagnia aerea\n☐ Fai il check-in online (disponibile 24-72h prima)\n\nIl tuo volo: *{{3}}* — Partenza da *{{4}}* ore {{5}}.\n\nSiamo disponibili per qualsiasi necessità!",
+      "example": {
+        "body_text": [
+          [
+            "Marco",
+            "Dubai",
+            "EK zero novantasette",
+            "Roma Fiumicino",
+            "ore ventidue e quarantacinque"
+          ]
+        ]
+      }
+    },
+    {
+      "type": "FOOTER",
+      "text": "GB Viaggi · gbviaggi.it"
+    }
+  ]
+}

@@ -1,0 +1,30 @@
+{
+  "name": "booking_confirmed",
+  "language": "en_US",
+  "category": "UTILITY",
+  "components": [
+    {
+      "type": "HEADER",
+      "format": "TEXT",
+      "text": "Booking confirmed"
+    },
+    {
+      "type": "BODY",
+      "text": "Hi {{1}}, your booking is *officially confirmed*!\n\n📋 *Booking summary*\nDestination: {{2}}\nDates: {{3}}\nBooking ref: {{4}}\n\nYou will shortly receive all travel documentation by email. We're here for anything you need.",
+      "example": {
+        "body_text": [
+          [
+            "Marco",
+            "Maldives, Velassaru Resort",
+            "15-22 June 2025",
+            "GB2025-04821"
+          ]
+        ]
+      }
+    },
+    {
+      "type": "FOOTER",
+      "text": "GB Viaggi · gbviaggi.it"
+    }
+  ]
+}

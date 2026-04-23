@@ -1,0 +1,25 @@
+{
+  "name": "welcome_destination",
+  "language": "it",
+  "category": "UTILITY",
+  "components": [
+    {
+      "type": "BODY",
+      "text": "Ciao {{1}}, bentornato! Siamo felici che tu sia arrivato a *{{2}}*.\n\nSperiamo che l'arrivo sia andato tutto liscio. Siamo disponibili qui su WhatsApp per tutta la durata del tuo soggiorno.\n\n🆘 *Numeri utili:*\nEmergenze: {{3}}\nHotel: {{4}}\nGB Viaggi: +39 06 8115 0354\n\nGoditi la vacanza — ci sentiamo al tuo rientro!",
+      "example": {
+        "body_text": [
+          [
+            "Marco",
+            "Dubai",
+            "centododici emergenze locali",
+            "numero hotel Dubai quattro zero zero zero zero"
+          ]
+        ]
+      }
+    },
+    {
+      "type": "FOOTER",
+      "text": "GB Viaggi · gbviaggi.it"
+    }
+  ]
+}

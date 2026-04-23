@@ -1,0 +1,36 @@
+{
+  "name": "satisfaction_survey",
+  "language": "it",
+  "category": "MARKETING",
+  "components": [
+    {
+      "type": "BODY",
+      "text": "Ciao {{1}}, è passato qualche giorno dal tuo rientro da *{{2}}*. Come stai vivendo i ricordi del viaggio?\n\nCi piacerebbe avere il tuo feedback sulla nostra organizzazione, sull'hotel e sul servizio complessivo.\n\nRispondici con un voto da 1 a 5 ⭐, oppure scrivici liberamente: ogni opinione ci aiuta a migliorare!",
+      "example": {
+        "body_text": [
+          [
+            "Marco",
+            "Grecia"
+          ]
+        ]
+      }
+    },
+    {
+      "type": "FOOTER",
+      "text": "GB Viaggi · gbviaggi.it"
+    },
+    {
+      "type": "BUTTONS",
+      "buttons": [
+        {
+          "type": "QUICK_REPLY",
+          "text": "Tutto perfetto"
+        },
+        {
+          "type": "QUICK_REPLY",
+          "text": "Ho un suggerimento"
+        }
+      ]
+    }
+  ]
+}

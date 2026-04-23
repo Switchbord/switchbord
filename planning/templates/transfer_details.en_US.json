@@ -1,0 +1,26 @@
+{
+  "name": "transfer_details",
+  "language": "en_US",
+  "category": "UTILITY",
+  "components": [
+    {
+      "type": "BODY",
+      "text": "Hi {{1}}, here are your transfer details:\n\n🚌 *Transfer: {{2}}*\nDate: {{3}}\nPick-up time: {{4}}\nMeeting point: {{5}}\n\nThe driver will be waiting with a sign bearing your name. In case of flight delay or issues, contact the supplier directly at the number on your voucher.\n\nSafe travels!",
+      "example": {
+        "body_text": [
+          [
+            "Giulia",
+            "Airport to Hotel",
+            "fifteen June two thousand twenty-five",
+            "nineteen thirty",
+            "Arrivals Terminal two"
+          ]
+        ]
+      }
+    },
+    {
+      "type": "FOOTER",
+      "text": "GB Viaggi · gbviaggi.it"
+    }
+  ]
+}

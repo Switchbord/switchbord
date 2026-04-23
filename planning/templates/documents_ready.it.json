@@ -1,0 +1,28 @@
+{
+  "name": "documents_ready",
+  "language": "it",
+  "category": "UTILITY",
+  "components": [
+    {
+      "type": "HEADER",
+      "format": "TEXT",
+      "text": "Documenti pronti"
+    },
+    {
+      "type": "BODY",
+      "text": "Ciao {{1}}, i documenti di viaggio per la tua partenza verso *{{2}}* sono pronti!\n\n📄 Troverai nella tua e-mail:\n✓ Voucher hotel\n✓ Biglietti aerei / transfer\n✓ Polizza assicurativa\n✓ Informazioni utili sulla destinazione\n\nTi consigliamo di scaricare e salvare tutti i documenti sul tuo telefono prima della partenza. Buon viaggio e buone vacanze!",
+      "example": {
+        "body_text": [
+          [
+            "Anna",
+            "Sharm el-Sheikh"
+          ]
+        ]
+      }
+    },
+    {
+      "type": "FOOTER",
+      "text": "GB Viaggi · gbviaggi.it"
+    }
+  ]
+}

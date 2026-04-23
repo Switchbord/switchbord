@@ -1,0 +1,24 @@
+{
+  "name": "document_request",
+  "language": "it",
+  "category": "UTILITY",
+  "components": [
+    {
+      "type": "BODY",
+      "text": "Ciao {{1}}, per procedere con la prenotazione di *{{2}}* abbiamo bisogno dei seguenti documenti:\n\n*{{3}}*\n\nPuoi inviarli direttamente qui su WhatsApp come foto o PDF, oppure tramite e-mail a info@gbviaggi.it.\n\nTi ricordiamo che i documenti devono essere in corso di validità. Contattaci subito se hai bisogno di assistenza.",
+      "example": {
+        "body_text": [
+          [
+            "Sara",
+            "viaggio a Dubai, ottobre",
+            "Passaporto (tutti i viaggiatori) · Carta di identità · Codice fiscale"
+          ]
+        ]
+      }
+    },
+    {
+      "type": "FOOTER",
+      "text": "GB Viaggi · gbviaggi.it"
+    }
+  ]
+}

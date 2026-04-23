@@ -1,0 +1,26 @@
+{
+  "name": "departure_reminder_1d",
+  "language": "it",
+  "category": "UTILITY",
+  "components": [
+    {
+      "type": "BODY",
+      "text": "Ciao {{1}}, domani parti per *{{2}}*!\n\n⏰ *Dettagli partenza*\nVolo: {{3}}\nOrario: {{4}}\nAeroporto: {{5}}\n\n📱 Hai già fatto il check-in online? Se no, fallo adesso.\n\nPorta con te: documenti, voucher, polizza assicurativa e valuta locale. Buona partenza e buon viaggio!",
+      "example": {
+        "body_text": [
+          [
+            "Laura",
+            "Barcellona",
+            "VY sei uno quattro tre",
+            "quattordici e trenta",
+            "Milano Malpensa"
+          ]
+        ]
+      }
+    },
+    {
+      "type": "FOOTER",
+      "text": "GB Viaggi · gbviaggi.it"
+    }
+  ]
+}

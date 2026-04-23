@@ -1,0 +1,30 @@
+{
+  "name": "booking_confirmed",
+  "language": "it",
+  "category": "UTILITY",
+  "components": [
+    {
+      "type": "HEADER",
+      "format": "TEXT",
+      "text": "Prenotazione confermata"
+    },
+    {
+      "type": "BODY",
+      "text": "Ciao {{1}}, la tua prenotazione è *ufficialmente confermata*!\n\n📋 *Riepilogo pratica*\nDestinazione: {{2}}\nDate: {{3}}\nRef. pratica: {{4}}\n\nRiceverai a breve tutta la documentazione di viaggio via e-mail. Per qualsiasi necessità siamo a tua disposizione.",
+      "example": {
+        "body_text": [
+          [
+            "Marco",
+            "Maldive, Velassaru Resort",
+            "15-22 giugno 2025",
+            "GB2025-04821"
+          ]
+        ]
+      }
+    },
+    {
+      "type": "FOOTER",
+      "text": "GB Viaggi · gbviaggi.it"
+    }
+  ]
+}
