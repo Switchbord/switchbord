@@ -92,6 +92,12 @@ type Normalised = {
 		readonly action: string;
 		readonly summary: string;
 	};
+	// MM API activation fields (BORD-352) — only populated for account_update events
+	readonly mmTermsSigned?: boolean;
+	readonly adAccountLinked?: boolean;
+	readonly wabaId?: string;
+	readonly ownerBusinessId?: string;
+	readonly adAccountId?: string;
 };
 
 const normaliseField = (
@@ -166,7 +172,6 @@ const normaliseField = (
 			};
 		}
 		case "account_settings_update":
-		case "account_update":
 		case "automatic_events":
 		case "business_capability_update":
 		case "partner_solutions":
@@ -174,6 +179,56 @@ const normaliseField = (
 				entityId: pickString(value, "waba_id", "business_id") ?? null,
 				severity: "info",
 			};
+		case "account_update": {
+			// BORD-352: inspect the event subfield for MM API lifecycle events
+			const event = typeof value.event === "string" ? value.event : undefined;
+			const wabaInfo =
+				value.waba_info &&
+				typeof value.waba_info === "object" &&
+				!Array.isArray(value.waba_info)
+					? (value.waba_info as Record<string, unknown>)
+					: undefined;
+
+			// MM API Terms of Service signed — WABA is now onboarded for MM API
+			if (event === "MM_LITE_TERMS_SIGNED") {
+				const wabaId =
+					typeof wabaInfo?.waba_id === "string" ? wabaInfo.waba_id : undefined;
+				const ownerBusinessId =
+					typeof wabaInfo?.owner_business_id === "string"
+						? wabaInfo.owner_business_id
+						: undefined;
+				return {
+					entityId:
+						wabaId ?? pickString(value, "waba_id", "business_id") ?? null,
+					severity: "info",
+					mmTermsSigned: true,
+					wabaId,
+					ownerBusinessId,
+				};
+			}
+			// Ad account linked (from MM API onboarding completion)
+			if (event === "AD_ACCOUNT_LINKED") {
+				const wabaId =
+					typeof wabaInfo?.waba_id === "string" ? wabaInfo.waba_id : undefined;
+				const adAccountId =
+					typeof wabaInfo?.ad_account_id === "string"
+						? wabaInfo.ad_account_id
+						: undefined;
+				return {
+					entityId:
+						wabaId ?? pickString(value, "waba_id", "business_id") ?? null,
+					severity: "info",
+					adAccountLinked: true,
+					adAccountId,
+					wabaId,
+				};
+			}
+			// Default account_update handling
+			return {
+				entityId: pickString(value, "waba_id", "business_id") ?? null,
+				severity: "info",
+			};
+		}
 		case "phone_number_name_update":
 			return {
 				entityId:
@@ -250,6 +305,12 @@ export interface HandleDomainWebhookFieldResult {
 	readonly family: DomainEventFamily | null;
 	readonly severity: DomainEventSeverity | null;
 	readonly entityId: string | null;
+	// MM API activation fields (BORD-352) — set when account_update carries MM lifecycle events
+	readonly mmTermsSigned?: boolean;
+	readonly adAccountLinked?: boolean;
+	readonly wabaId?: string;
+	readonly ownerBusinessId?: string;
+	readonly adAccountId?: string;
 }
 
 /**
@@ -277,10 +338,8 @@ export const handleDomainWebhookField = async (
 		};
 	}
 
-	const { entityId, severity, critical } = normaliseField(
-		input.field,
-		input.value,
-	);
+	const normalised = normaliseField(input.field, input.value);
+	const { entityId, severity, critical } = normalised;
 	const occurredAt = input.occurredAt ?? nowIso();
 
 	// biome-ignore lint/suspicious/noExplicitAny: table not yet in generated types
@@ -336,6 +395,20 @@ export const handleDomainWebhookField = async (
 		family,
 		severity,
 		entityId,
+		// Pass through MM API activation flags when present (BORD-352)
+		...(normalised.mmTermsSigned !== undefined && {
+			mmTermsSigned: normalised.mmTermsSigned,
+		}),
+		...(normalised.adAccountLinked !== undefined && {
+			adAccountLinked: normalised.adAccountLinked,
+		}),
+		...(normalised.wabaId !== undefined && { wabaId: normalised.wabaId }),
+		...(normalised.ownerBusinessId !== undefined && {
+			ownerBusinessId: normalised.ownerBusinessId,
+		}),
+		...(normalised.adAccountId !== undefined && {
+			adAccountId: normalised.adAccountId,
+		}),
 	};
 };
 

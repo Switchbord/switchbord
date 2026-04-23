@@ -398,3 +398,80 @@ describe("getDomainEventCounts", () => {
 		});
 	});
 });
+
+// BORD-352: MM API activation event normalisation tests
+describe("handleDomainWebhookField — account_update MM API events", () => {
+	it("returns mmTermsSigned=true and wabaId for MM_LITE_TERMS_SIGNED", async () => {
+		const { admin, domainRows } = buildFakeAdmin();
+		const result = await handleDomainWebhookField(admin, {
+			...BASE,
+			webhookEventId: "evt-mm-terms",
+			field: "account_update",
+			value: {
+				event: "MM_LITE_TERMS_SIGNED",
+				waba_info: {
+					waba_id: "waba-mm-123",
+					owner_business_id: "biz-999",
+				},
+			},
+		});
+		expect(result.handled).toBe(true);
+		expect(result.family).toBe("account");
+		expect(result.severity).toBe("info");
+		expect(result.mmTermsSigned).toBe(true);
+		expect(result.wabaId).toBe("waba-mm-123");
+		expect(result.ownerBusinessId).toBe("biz-999");
+		expect(result.adAccountLinked).toBeUndefined();
+		expect(domainRows[0]?.entity_id).toBe("waba-mm-123");
+	});
+
+	it("returns adAccountLinked=true and adAccountId for AD_ACCOUNT_LINKED", async () => {
+		const { admin, domainRows } = buildFakeAdmin();
+		const result = await handleDomainWebhookField(admin, {
+			...BASE,
+			webhookEventId: "evt-ad-account",
+			field: "account_update",
+			value: {
+				event: "AD_ACCOUNT_LINKED",
+				waba_info: {
+					waba_id: "waba-mm-456",
+					ad_account_id: "act_12345",
+				},
+			},
+		});
+		expect(result.handled).toBe(true);
+		expect(result.adAccountLinked).toBe(true);
+		expect(result.adAccountId).toBe("act_12345");
+		expect(result.wabaId).toBe("waba-mm-456");
+		expect(result.mmTermsSigned).toBeUndefined();
+		expect(domainRows[0]?.entity_id).toBe("waba-mm-456");
+	});
+
+	it("returns entityId from waba_id for generic account_update (no MM event)", async () => {
+		const { admin, domainRows } = buildFakeAdmin();
+		const result = await handleDomainWebhookField(admin, {
+			...BASE,
+			webhookEventId: "evt-acct-generic",
+			field: "account_update",
+			value: { waba_id: "waba-gen-1", event: "VERIFIED_ACCOUNT" },
+		});
+		expect(result.handled).toBe(true);
+		expect(result.mmTermsSigned).toBeUndefined();
+		expect(result.adAccountLinked).toBeUndefined();
+		expect(result.entityId).toBe("waba-gen-1");
+		expect(domainRows[0]?.entity_id).toBe("waba-gen-1");
+	});
+
+	it("returns entityId null for account_update with no identifiers", async () => {
+		const { admin } = buildFakeAdmin();
+		const result = await handleDomainWebhookField(admin, {
+			...BASE,
+			webhookEventId: "evt-acct-bare",
+			field: "account_update",
+			value: { event: "SOME_UNKNOWN_EVENT" },
+		});
+		expect(result.handled).toBe(true);
+		expect(result.entityId).toBeNull();
+		expect(result.mmTermsSigned).toBeUndefined();
+	});
+});
