@@ -17,7 +17,7 @@
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "../../types";
-import { createContactInSupabase, normalizePhoneNumber } from "./contacts";
+import { importContactUpsert, normalizePhoneNumber } from "./contacts";
 import { nowIso } from "./shared";
 
 const DEFAULT_BUCKET = "contact-imports";
@@ -189,6 +189,7 @@ type JobRow = {
 	file_bucket: string;
 	file_key: string;
 	status: string;
+	original_filename?: string | null;
 };
 
 export const processContactImportJob = async (
@@ -205,7 +206,9 @@ export const processContactImportJob = async (
 	// biome-ignore lint/suspicious/noExplicitAny: contact_import_jobs pending generated-types refresh
 	const loadResult = await (admin as any)
 		.from("contact_import_jobs")
-		.select("id, workspace_id, file_bucket, file_key, status")
+		.select(
+			"id, workspace_id, file_bucket, file_key, status, original_filename",
+		)
 		.eq("id", importId)
 		.maybeSingle();
 
@@ -258,6 +261,7 @@ export const processContactImportJob = async (
 		let successful = 0;
 		let failed = 0;
 		const errorReport: ImportErrorEntry[] = [];
+		const successfulContactIds: string[] = [];
 
 		const appendError = (entry: ImportErrorEntry) => {
 			if (errorReport.length < ERROR_REPORT_CAP) errorReport.push(entry);
@@ -283,34 +287,27 @@ export const processContactImportJob = async (
 
 				const row = normalised.row;
 				try {
-					await createContactInSupabase(admin, job.workspace_id, {
-						displayName: row.name,
-						phoneE164: row.phone,
-						tags: row.tags,
-					});
+					const { contact } = await importContactUpsert(
+						admin,
+						job.workspace_id,
+						{
+							displayName: row.name,
+							phoneE164: row.phone,
+							tags: row.tags,
+							email: row.email,
+						},
+					);
+					successfulContactIds.push(contact.id);
 					successful++;
 				} catch (err) {
 					const reason = err instanceof Error ? err.message : String(err);
-					// Treat duplicates as failed (already exists) but with a clearer reason.
-					// This keeps the import idempotent-ish: re-running on the same file
-					// won't crash, it'll just report duplicates.
-					if (reason === "contact_phone_duplicate") {
-						failed++;
-						appendError({
-							row: rowNumber,
-							reason: "duplicate phone number (contact already exists)",
-							name: row.name,
-							phone: row.phone,
-						});
-					} else {
-						failed++;
-						appendError({
-							row: rowNumber,
-							reason,
-							name: row.name,
-							phone: row.phone,
-						});
-					}
+					failed++;
+					appendError({
+						row: rowNumber,
+						reason,
+						name: row.name,
+						phone: row.phone,
+					});
 				}
 			}
 
@@ -326,6 +323,51 @@ export const processContactImportJob = async (
 					updated_at: nowIso(),
 				})
 				.eq("id", importId);
+		}
+
+		// Apply import-source tag to all successfully processed contacts
+		if (successfulContactIds.length > 0) {
+			const rawFilename =
+				job.original_filename ?? `import-${importId.slice(0, 8)}`;
+			const importSlug = `import:${rawFilename
+				.replace(/\.[^.]+$/, "") // strip extension
+				.toLowerCase()
+				.replace(/[^a-z0-9]+/g, "-") // non-alphanumeric to hyphen
+				.replace(/^-+|-+$/g, "")}`; // strip leading/trailing hyphens
+
+			// biome-ignore lint/suspicious/noExplicitAny: tags table pending generated-types refresh
+			await (admin as any).from("tags").upsert(
+				[
+					{
+						workspace_id: job.workspace_id,
+						label: importSlug,
+						tone: "neutral",
+					},
+				],
+				{ onConflict: "workspace_id,label", ignoreDuplicates: true },
+			);
+			// biome-ignore lint/suspicious/noExplicitAny: tags table pending generated-types refresh
+			const tagResult = await (admin as any)
+				.from("tags")
+				.select("id")
+				.eq("workspace_id", job.workspace_id)
+				.eq("label", importSlug)
+				.single();
+			if (tagResult.data?.id) {
+				const tagId = tagResult.data.id as string;
+				const linkRows = successfulContactIds.map((contactId) => ({
+					contact_id: contactId,
+					tag_id: tagId,
+				}));
+				// Insert in chunks to avoid payload limits
+				for (let i = 0; i < linkRows.length; i += 500) {
+					const batch = linkRows.slice(i, i + 500);
+					await admin.from("contact_tag_links").upsert(batch, {
+						onConflict: "contact_id,tag_id",
+						ignoreDuplicates: true,
+					});
+				}
+			}
 		}
 
 		// Final completion update.

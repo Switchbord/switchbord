@@ -72,14 +72,17 @@ import {
 	PhoneIcon,
 	PlusIcon,
 	ShieldCheckIcon,
+	TagIcon,
 	Trash2Icon,
 	UploadIcon,
+	XIcon,
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
 	useCallback,
 	useDeferredValue,
+	useEffect,
 	useMemo,
 	useRef,
 	useState,
@@ -89,6 +92,7 @@ import { PageHeader } from "@/components/ui/page-header";
 import { usePublishMargaretContext } from "@/hooks/use-publish-margaret-context";
 import { type BulkAction, BulkActionBar } from "./bulk-action-bar";
 import { ContactCustomFields } from "./contact-custom-fields";
+import { TagPickerDialog } from "./tag-picker-dialog";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -803,11 +807,74 @@ export const ContactsWorkspace = ({
 	initialContacts: Contact[];
 	workspaceId: string;
 }) => {
+	const router = useRouter();
 	const [contacts, setContacts] = useState(initialContacts);
 	const [query, setQuery] = useState("");
 	const [statusFilter, setStatusFilter] = useState<SubscriberFilter>("all");
 	const [selectedId, setSelectedId] = useState(initialContacts[0]?.id ?? "");
 	const deferredQuery = useDeferredValue(query);
+
+	// Tag filter state (server-side)
+	const [activeTagFilters, setActiveTagFilters] = useState<string[]>([]);
+	const [workspaceTags, setWorkspaceTags] = useState<
+		Array<{ id: string; label: string; tone: string }>
+	>([]);
+	const [serverTotalCount, setServerTotalCount] = useState<number | null>(null);
+	const [tagFilterLoading, setTagFilterLoading] = useState(false);
+
+	// TagPickerDialog state
+	const [tagPickerOpen, setTagPickerOpen] = useState(false);
+	const [tagPickerAction, setTagPickerAction] = useState<"add" | "remove">(
+		"add",
+	);
+
+	// Fetch workspace tags once on mount
+	useEffect(() => {
+		fetch("/api/tags")
+			.then((r) => r.json())
+			.then(
+				(data: {
+					tags: Array<{ id: string; label: string; tone: string }>;
+				}) => {
+					setWorkspaceTags(data.tags ?? []);
+				},
+			)
+			.catch(() => {});
+	}, []);
+
+	// When activeTagFilters change or search query changes, fetch server-filtered contacts.
+	// Debounced 300ms to avoid a request per keystroke when search is active.
+	useEffect(() => {
+		if (activeTagFilters.length === 0) {
+			// No active tag filter — revert to server snapshot and refresh to
+			// pick up any contacts added/edited during this session.
+			setServerTotalCount(null);
+			router.refresh();
+			return;
+		}
+		setTagFilterLoading(true);
+		const params = new URLSearchParams();
+		for (const tag of activeTagFilters) params.append("tag", tag);
+		if (deferredQuery) params.set("search", deferredQuery);
+
+		const timer = setTimeout(() => {
+			fetch(`/api/contacts?${params.toString()}`)
+				.then((r) => r.json())
+				.then(
+					(data: { contacts: typeof initialContacts; totalCount: number }) => {
+						setContacts(data.contacts ?? []);
+						setServerTotalCount(data.totalCount ?? null);
+					},
+				)
+				.catch(() => {})
+				.finally(() => setTagFilterLoading(false));
+		}, 300);
+
+		return () => {
+			clearTimeout(timer);
+			setTagFilterLoading(false);
+		};
+	}, [activeTagFilters, deferredQuery, router]);
 
 	// Bulk selection state
 	const [selectedContactIds, setSelectedContactIds] = useState<Set<string>>(
@@ -827,11 +894,14 @@ export const ContactsWorkspace = ({
 	const [deleteTarget, setDeleteTarget] = useState<Contact | null>(null);
 
 	const filteredContacts = useMemo(() => {
+		// When tag filter is active, server already filtered — just apply status filter
 		const normalizedQuery = deferredQuery.trim().toLowerCase();
 		return contacts.filter((contact) => {
 			if (statusFilter !== "all" && contact.subscriberStatus !== statusFilter) {
 				return false;
 			}
+			// When tag filter is active, skip client-side text search (server handles it)
+			if (activeTagFilters.length > 0) return true;
 			if (!normalizedQuery) return true;
 			return [
 				contact.name,
@@ -846,7 +916,7 @@ export const ContactsWorkspace = ({
 				.toLowerCase()
 				.includes(normalizedQuery);
 		});
-	}, [deferredQuery, contacts, statusFilter]);
+	}, [deferredQuery, contacts, statusFilter, activeTagFilters]);
 
 	const allTags = useMemo(
 		() => [
@@ -932,63 +1002,16 @@ export const ContactsWorkspace = ({
 			const ids = [...selectedContactIds];
 			if (ids.length === 0 && action !== "export") return;
 
+			// Tag actions open a dialog — loading state is managed by handleTagPickerConfirm.
+			if (action === "tag-add" || action === "tag-remove") {
+				setTagPickerAction(action === "tag-add" ? "add" : "remove");
+				setTagPickerOpen(true);
+				return;
+			}
+
 			setBulkLoading(true);
 			try {
 				switch (action) {
-					case "tag-add":
-					case "tag-remove": {
-						// For now, use a simple prompt to get tag names
-						// In a production app this would be a tag picker dialog
-						const tagLabels = prompt(
-							action === "tag-add"
-								? "Enter tag labels to add (comma-separated):"
-								: "Enter tag labels to remove (comma-separated):",
-						);
-						if (!tagLabels?.trim()) break;
-
-						const tagNames = tagLabels
-							.split(",")
-							.map((t) => t.trim())
-							.filter(Boolean);
-
-						// Resolve tag IDs from labels using the contact data
-						const tagMap = new Map<string, string>();
-						for (const c of contacts) {
-							for (const t of c.tags) {
-								tagMap.set(t.label.toLowerCase(), t.id);
-							}
-						}
-						const tagIds = tagNames
-							.map((name) => tagMap.get(name.toLowerCase()))
-							.filter(Boolean) as string[];
-
-						if (tagIds.length === 0) {
-							alert(
-								"No matching tags found. Create tags first via the contact editor.",
-							);
-							break;
-						}
-
-						const res = await fetch("/api/contacts/bulk", {
-							method: "POST",
-							headers: { "Content-Type": "application/json" },
-							body: JSON.stringify({
-								action: "tag",
-								contactIds: ids,
-								tagIds,
-								tagAction: action === "tag-add" ? "add" : "remove",
-							}),
-						});
-						if (res.ok) {
-							const result = (await res.json()) as { contactsAffected: number };
-							alert(
-								`Tags ${action === "tag-add" ? "added to" : "removed from"} ${result.contactsAffected} contacts.`,
-							);
-							clearSelection();
-						}
-						break;
-					}
-
 					case "segment": {
 						const segmentId = prompt("Enter segment ID to add contacts to:");
 						if (!segmentId?.trim()) break;
@@ -1074,6 +1097,67 @@ export const ContactsWorkspace = ({
 		[selectedContactIds, contacts, clearSelection],
 	);
 
+	// Handle tag picker dialog confirmation
+	const handleTagPickerConfirm = useCallback(
+		async (tagIds: string[], action: "add" | "remove") => {
+			const ids = [...selectedContactIds];
+			if (ids.length === 0 || tagIds.length === 0) return;
+			setBulkLoading(true);
+			try {
+				const res = await fetch("/api/contacts/bulk", {
+					method: "POST",
+					headers: { "Content-Type": "application/json" },
+					body: JSON.stringify({
+						action: "tag",
+						contactIds: ids,
+						tagIds,
+						tagAction: action,
+					}),
+				});
+				if (res.ok) {
+					const result = (await res.json()) as { contactsAffected: number };
+					// Refresh workspace tags in case new ones were created
+					fetch("/api/tags")
+						.then((r) => r.json())
+						.then(
+							(data: {
+								tags: Array<{ id: string; label: string; tone: string }>;
+							}) => {
+								setWorkspaceTags(data.tags ?? []);
+							},
+						)
+						.catch(() => {});
+					clearSelection();
+					// Show feedback via console (no alert)
+					console.info(
+						`Tags ${action === "add" ? "added to" : "removed from"} ${result.contactsAffected} contacts.`,
+					);
+				}
+			} catch (err) {
+				console.error("Tag action failed:", err);
+			} finally {
+				setBulkLoading(false);
+			}
+		},
+		[selectedContactIds, clearSelection],
+	);
+
+	// Select all contacts matching active tag filter (fetch IDs from server)
+	const handleSelectAllFromServer = useCallback(async () => {
+		if (activeTagFilters.length === 0) return;
+		try {
+			const params = new URLSearchParams();
+			for (const tag of activeTagFilters) params.append("tag", tag);
+			const res = await fetch(`/api/contacts/ids?${params.toString()}`);
+			if (res.ok) {
+				const data = (await res.json()) as { ids: string[] };
+				setSelectedContactIds(new Set(data.ids));
+			}
+		} catch (err) {
+			console.error("Select all from server failed:", err);
+		}
+	}, [activeTagFilters]);
+
 	// CRUD handlers
 	const handleContactSaved = (contact: Contact) => {
 		setContacts((prev) => {
@@ -1130,6 +1214,13 @@ export const ContactsWorkspace = ({
 				contact={deleteTarget}
 				onClose={() => setDeleteTarget(null)}
 				onDeleted={handleContactDeleted}
+			/>
+
+			<TagPickerDialog
+				open={tagPickerOpen}
+				onClose={() => setTagPickerOpen(false)}
+				onConfirm={handleTagPickerConfirm}
+				action={tagPickerAction}
 			/>
 
 			<div className="grid gap-6 xl:grid-cols-[minmax(0,1.8fr)_420px]">
@@ -1210,6 +1301,90 @@ export const ContactsWorkspace = ({
 								value={statusFilter}
 							/>
 						</div>
+
+						{/* Tag filter chips */}
+						{(activeTagFilters.length > 0 || workspaceTags.length > 0) && (
+							<div className="flex flex-wrap items-center gap-2">
+								<span className="text-xs text-muted-foreground flex items-center gap-1">
+									<TagIcon className="size-3" />
+									Tag filter:
+								</span>
+								{activeTagFilters.map((tag) => (
+									<Badge
+										key={tag}
+										variant="secondary"
+										className="flex items-center gap-1 cursor-pointer"
+										onClick={() =>
+											setActiveTagFilters((prev) =>
+												prev.filter((t) => t !== tag),
+											)
+										}
+									>
+										{tag}
+										<XIcon className="size-3" />
+									</Badge>
+								))}
+								{workspaceTags.length > 0 && (
+									<div className="relative">
+										<select
+											className="text-xs border rounded-md px-2 py-1 bg-background text-foreground cursor-pointer"
+											value=""
+											onChange={(e) => {
+												const label = e.target.value;
+												if (label && !activeTagFilters.includes(label)) {
+													setActiveTagFilters((prev) => [...prev, label]);
+												}
+											}}
+										>
+											<option value="">+ Filter by tag</option>
+											{workspaceTags
+												.filter((t) => !activeTagFilters.includes(t.label))
+												.map((t) => (
+													<option key={t.id} value={t.label}>
+														{t.label}
+													</option>
+												))}
+										</select>
+									</div>
+								)}
+								{tagFilterLoading && (
+									<span className="text-xs text-muted-foreground">
+										Loading...
+									</span>
+								)}
+								{activeTagFilters.length > 0 && (
+									<Button
+										size="sm"
+										variant="ghost"
+										className="h-6 text-xs"
+										onClick={() => setActiveTagFilters([])}
+									>
+										Clear filters
+									</Button>
+								)}
+							</div>
+						)}
+
+						{/* Select-all banner for server-filtered results */}
+						{activeTagFilters.length > 0 &&
+							selectedContactIds.size > 0 &&
+							serverTotalCount !== null &&
+							serverTotalCount > selectedContactIds.size && (
+								<div className="flex items-center gap-3 rounded-lg bg-muted/50 px-4 py-2 text-sm">
+									<span>
+										You have selected <strong>{selectedContactIds.size}</strong>{" "}
+										contacts.
+									</span>
+									<Button
+										size="sm"
+										variant="link"
+										className="h-auto p-0 text-sm"
+										onClick={handleSelectAllFromServer}
+									>
+										Select all {serverTotalCount} contacts matching this filter
+									</Button>
+								</div>
+							)}
 
 						{/* Bulk action bar */}
 						<BulkActionBar

@@ -1,4 +1,4 @@
-import { createContact } from "@repo/database";
+import { createContact, listContactsFiltered } from "@repo/database";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireSettingsAccess } from "@/lib/settings-auth";
@@ -9,7 +9,7 @@ const createContactSchema = z.object({
 	displayName: z.string().min(1).max(200),
 	phoneE164: z
 		.string()
-		.regex(E164_REGEX, "Phone must be in E.164 format (e.g. +15551234567)"),
+		.regex(E164_REGEX, "Phone must be in E.164 format (e.g. +155****4567)"),
 	tags: z.array(z.string().min(1).max(100)).max(50).optional(),
 });
 
@@ -39,6 +39,34 @@ const errorResponse = (error: unknown) => {
 		},
 		{ status: 500 },
 	);
+};
+
+/**
+ * GET /api/contacts
+ * List contacts with optional tag + search filters.
+ */
+export const GET = async (request: Request) => {
+	try {
+		const { workspaceId } = await requireSettingsAccess();
+		const url = new URL(request.url);
+		const tagFilter = url.searchParams.getAll("tag");
+		const search = url.searchParams.get("search") ?? undefined;
+		const limit = Math.min(
+			parseInt(url.searchParams.get("limit") ?? "50", 10) || 50,
+			200,
+		);
+		const offset = parseInt(url.searchParams.get("offset") ?? "0", 10) || 0;
+		const { contacts, totalCount } = await listContactsFiltered({
+			workspaceId,
+			tagFilter: tagFilter.length > 0 ? tagFilter : undefined,
+			search,
+			limit,
+			offset,
+		});
+		return NextResponse.json({ contacts, totalCount });
+	} catch (error) {
+		return errorResponse(error);
+	}
 };
 
 /**
