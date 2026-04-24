@@ -694,7 +694,33 @@ export const upsertInboundMessage = async (
 	}
 
 	if (existingResult.data) {
-		return existingResult.data;
+		// BORD-342: If the message already exists but has no media columns set,
+		// and we now have media resolved, backfill the media columns.
+		// This handles the race where the message was persisted before the
+		// BORD-342 worker deploy, or where the outbox job ran twice.
+		const existing = existingResult.data;
+		const hasMedia =
+			"media_type" in existing &&
+			(existing as Record<string, unknown>).media_type != null;
+		if (!hasMedia && input.media?.mediaType) {
+			const mediaBackfill = {
+				media_type: input.media.mediaType,
+				media_url: input.media.mediaUrl ?? null,
+				media_s3_key: input.media.mediaS3Key ?? null,
+				media_mime_type: input.media.mediaMimeType ?? null,
+				media_sha256: input.media.mediaSha256 ?? null,
+				media_caption: input.media.mediaCaption ?? null,
+				media_filename: input.media.mediaFilename ?? null,
+				media_size_bytes: input.media.mediaSizeBytes ?? null,
+			};
+			// biome-ignore lint/suspicious/noExplicitAny: media columns cast until types regen
+			await (admin as any)
+				.from("messages")
+				.update(mediaBackfill)
+				.eq("id", existing.id)
+				.eq("workspace_id", input.workspaceId);
+		}
+		return existing;
 	}
 
 	// BORD-342: media_* columns are not yet in the generated Database types;

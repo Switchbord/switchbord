@@ -11,11 +11,11 @@ const securityHeaders = [
 		key: "Content-Security-Policy",
 		value: [
 			"default-src 'self'",
-			"script-src 'self' 'unsafe-inline' 'unsafe-eval'",
+			"script-src 'self' 'unsafe-inline' 'unsafe-eval' https://eu-assets.i.posthog.com https://fpnpmcdn.net https://fpjscdn.net",
 			"style-src 'self' 'unsafe-inline'",
 			"img-src 'self' data: blob: https:",
 			"font-src 'self' data:",
-			"connect-src 'self' https://*.supabase.co wss://*.supabase.co https://api.linear.app https://api.anthropic.com https://api.openai.com https://us.i.posthog.com https://us.posthog.com https://eu.i.posthog.com https://eu.posthog.com",
+			"connect-src 'self' https://*.supabase.co wss://*.supabase.co https://api.linear.app https://api.anthropic.com https://api.openai.com https://us.i.posthog.com https://us.posthog.com https://eu.i.posthog.com https://eu.posthog.com https://eu-assets.i.posthog.com https://fpnpmcdn.net https://fpjscdn.net https://*.fpjs.io",
 			"frame-ancestors 'none'",
 		].join("; "),
 	},
