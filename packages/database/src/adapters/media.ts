@@ -95,10 +95,14 @@ export const uploadIncomingMedia = async (
 	} catch (error) {
 		const reason = error instanceof Error ? error.message : String(error);
 		// Only attempt the fallback when the failure looks bucket-related.
-		if (
-			primaryBucket !== FALLBACK_BUCKET &&
-			/NoSuchBucket|bucket .* does not exist|not found/i.test(reason)
-		) {
+		const isBucketMissing =
+			/NoSuchBucket|specified bucket does not exist|bucket .* does not exist|not found/i.test(
+				reason,
+			) ||
+			(error instanceof Error &&
+				"Code" in error &&
+				(error as unknown as { Code: string }).Code === "NoSuchBucket");
+		if (primaryBucket !== FALLBACK_BUCKET && isBucketMissing) {
 			const publicUrl = await uploadFile(
 				FALLBACK_BUCKET,
 				key,

@@ -103,7 +103,19 @@ export const POST = async (request: Request) => {
 			});
 		} catch (err) {
 			const reason = err instanceof Error ? err.message : String(err);
-			if (/NoSuchBucket|bucket .* does not exist|not found/i.test(reason)) {
+			// MinIO/S3 can surface bucket-not-found in several ways:
+			//   "NoSuchBucket" (AWS XML error code)
+			//   "The specified bucket does not exist" (MinIO HTTP message)
+			//   "bucket X does not exist" (some SDKs)
+			//   "Not Found" (HTTP 404 on some S3-compatible hosts)
+			const isBucketMissing =
+				/NoSuchBucket|specified bucket does not exist|bucket .* does not exist|not found/i.test(
+					reason,
+				) ||
+				(err instanceof Error &&
+					"Code" in err &&
+					(err as unknown as { Code: string }).Code === "NoSuchBucket");
+			if (isBucketMissing) {
 				bucket = CONTACT_IMPORTS_FALLBACK_BUCKET;
 				await uploadFile(bucket, key, buffer, "text/csv", {
 					metadata: { workspaceId, importId, originalFilename: safeFilename },
