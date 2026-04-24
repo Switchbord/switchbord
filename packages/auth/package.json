@@ -7,9 +7,9 @@
 		"typecheck": "tsc --noEmit"
 	},
 	"dependencies": {
-		"next": "16.2.3",
+		"next": "16.2.4",
 		"@supabase/ssr": "^0.10.2",
-		"@supabase/supabase-js": "^2.103.0",
+		"@supabase/supabase-js": "^2.104.1",
 		"@t3-oss/env-nextjs": "^0.13.11",
 		"next-themes": "^0.4.6",
 		"react": "19.2.5",
