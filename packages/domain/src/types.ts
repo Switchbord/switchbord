@@ -271,6 +271,11 @@ export interface ChannelSettingsSummary {
 	readonly qualityRating?: string;
 	readonly throughputTier?: string;
 	readonly isActive: boolean;
+	// BORD-369: MM API settings
+	readonly marketingSendMode: "cloud_api" | "mm_api" | "mm_api_strict";
+	readonly mmApiTosSigned: boolean;
+	readonly mmApiTosSignedAt: string | null;
+	readonly mmApiMessageActivitySharing: boolean;
 }
 
 export interface CustomerDataSettings {

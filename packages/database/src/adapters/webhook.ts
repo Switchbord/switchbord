@@ -860,14 +860,19 @@ export const processStoredWebhookEventInSupabase = async (
 					if (outcome.severity === "critical") {
 						criticalDomainEvents += 1;
 					}
-					// BORD-352: MM API activation — flip mm_api_enabled when WABA accepts ToS
+					// BORD-352 / BORD-369: MM API activation — flip mm_api_enabled and
+					// set mm_api_tos_signed + mm_api_tos_signed_at when WABA accepts ToS.
 					// channels.waba_id is set at channel creation so we can match directly.
 					if (outcome.mmTermsSigned && outcome.wabaId) {
 						try {
-							// biome-ignore lint/suspicious/noExplicitAny: mm_api_enabled not yet in generated types
+							// biome-ignore lint/suspicious/noExplicitAny: mm_api_* not yet in generated types
 							await (admin as any)
 								.from("channels")
-								.update({ mm_api_enabled: true })
+								.update({
+									mm_api_enabled: true,
+									mm_api_tos_signed: true,
+									mm_api_tos_signed_at: new Date().toISOString(),
+								})
 								.eq("waba_id", outcome.wabaId);
 						} catch (mmErr) {
 							console.warn(
