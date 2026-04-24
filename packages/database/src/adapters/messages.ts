@@ -1201,6 +1201,7 @@ export const dispatchMessageViaMetaInSupabase = async (
 			const mmResult = await sendMarketingMessage({
 				phoneNumberId: channel.phone_number_id,
 				to: recipient,
+				// biome-ignore lint/style/noNonNullAssertion: template is validated non-null before this block
 				templateName:
 					template!.meta_template_id ?? template!.name,
 				languageCode: template?.locale ?? "en",
