@@ -201,6 +201,7 @@ export const listContactsFromSupabase = async (
 			if (!tagCountByContact.has(link.contact_id)) {
 				tagCountByContact.set(link.contact_id, new Set());
 			}
+			// biome-ignore lint/style/noNonNullAssertion: key guaranteed present — set in the if above
 			tagCountByContact.get(link.contact_id)!.add(link.tag_id);
 		}
 
@@ -286,6 +287,7 @@ export const listContactIdsFromSupabase = async (
 			if (!tagCountByContact.has(link.contact_id)) {
 				tagCountByContact.set(link.contact_id, new Set());
 			}
+			// biome-ignore lint/style/noNonNullAssertion: key guaranteed present — set in the if above
 			tagCountByContact.get(link.contact_id)!.add(link.tag_id);
 		}
 		return [...tagCountByContact.entries()]

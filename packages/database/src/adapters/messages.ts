@@ -2,7 +2,9 @@ import { randomUUID } from "node:crypto";
 import type { AuditLogEntry, Message } from "@repo/domain";
 import {
 	buildMetaSendPayload,
+	MetaMarketingMessageError,
 	providerConstraints,
+	sendMarketingMessage,
 	validateSendEligibility,
 	validateTemplateSend,
 } from "@repo/whatsapp";
@@ -1163,6 +1165,151 @@ export const dispatchMessageViaMetaInSupabase = async (
 			: {}),
 	});
 	const apiVersion = resolveEffectiveProviderApiVersion(env);
+
+	// BORD-373: Route MARKETING templates through MM API when channel has mm_api_enabled.
+	// biome-ignore lint/suspicious/noExplicitAny: mm_api_enabled/marketing_send_mode not yet in generated types
+	const channelAny = channel as any;
+	const mmApiEnabled = Boolean(channelAny?.mm_api_enabled);
+	const marketingSendMode =
+		(channelAny?.marketing_send_mode as string) ?? "cloud_api";
+	const templateCategory =
+		(template?.category as string | undefined)?.toLowerCase() ?? "";
+	const isMarketingTemplate = templateCategory === "marketing";
+
+	// Use MM API when:
+	// - mm_api_enabled is true on the channel (ToS signed), AND
+	// - template is MARKETING category, AND
+	// - marketing_send_mode is NOT 'cloud_api' (cloud_api = force Cloud API regardless)
+	const useMMApi =
+		mmApiEnabled && isMarketingTemplate && marketingSendMode !== "cloud_api";
+
+	if (useMMApi) {
+		// Re-use the components from the message payload if available
+		const componentsFromPayload = Array.isArray(messagePayload.components)
+			? (messagePayload.components as Array<Record<string, unknown>>)
+			: undefined;
+
+		await insertMessageEvent(admin, {
+			workspaceId: job.workspace_id,
+			messageId: message.id,
+			eventType: "provider.dispatch_requested",
+			providerEventId: `${job.id}:dispatch_requested`,
+			payload: toJson(payload),
+		});
+
+		try {
+			const mmResult = await sendMarketingMessage({
+				phoneNumberId: channel.phone_number_id,
+				to: recipient,
+				templateName:
+					// template is validated non-null above (template_not_found guard)
+					// biome-ignore lint/style/noNonNullAssertion: validated above
+					template!.meta_template_id ??
+					// biome-ignore lint/style/noNonNullAssertion: validated above
+					template!.name,
+				languageCode: template?.locale ?? "en",
+				components: componentsFromPayload,
+				token: accessToken,
+				messageActivitySharing: Boolean(
+					channelAny?.mm_api_message_activity_sharing ?? true,
+				),
+			});
+
+			const mmAcceptedStatus = mapProviderMessageStatus("accepted");
+			const mmUpdateResult = await admin
+				.from("messages")
+				.update({
+					provider_message_id: mmResult.providerMessageId,
+					status: mmAcceptedStatus,
+					error_code: null,
+					payload: mergeMessagePayload(message.payload, {
+						dispatchRequest: toJson(payload),
+						dispatchResponse: toJson(mmResult.raw),
+						lastProviderStatus: "accepted",
+					}),
+				})
+				.eq("id", message.id)
+				.select("*")
+				.single();
+
+			const mmUpdatedMessage = expectData(
+				mmUpdateResult.data,
+				mmUpdateResult.error,
+				`update message after MM API dispatch ${message.id}`,
+			);
+
+			await insertMessageEvent(admin, {
+				workspaceId: job.workspace_id,
+				messageId: message.id,
+				eventType: "provider.dispatch_accepted",
+				providerEventId: mmResult.providerMessageId,
+				payload: toJson(mmResult.raw),
+			});
+			await insertAuditLog(admin, {
+				workspaceId: job.workspace_id,
+				actorType: "system",
+				action: "message.dispatched",
+				entityType: "message",
+				entityId: message.id,
+				summary: `Dispatched outbound ${message.send_mode} message ${message.id} to Meta via MM API.`,
+			});
+
+			return {
+				message: mmUpdatedMessage,
+				providerMessageId: mmResult.providerMessageId,
+				providerStatus: mmAcceptedStatus,
+			};
+		} catch (err) {
+			if (err instanceof MetaMarketingMessageError) {
+				const mmErr = err as MetaMarketingMessageError;
+				const rawErr =
+					typeof mmErr.raw === "object" &&
+					mmErr.raw !== null &&
+					!Array.isArray(mmErr.raw)
+						? (mmErr.raw as Record<string, unknown>)
+						: null;
+				const errorObj =
+					rawErr &&
+					typeof rawErr.error === "object" &&
+					rawErr.error !== null &&
+					!Array.isArray(rawErr.error)
+						? (rawErr.error as Record<string, unknown>)
+						: rawErr;
+				const mmErrorCode =
+					typeof errorObj?.code === "number" ? errorObj.code : null;
+
+				if (mmErrorCode === 131050) {
+					// User has stopped marketing messages
+					await failMessageDispatchInSupabase(admin, job, "user_opted_out");
+					throw new Error(
+						`MM API: user opted out of marketing messages (${mmErrorCode})`,
+					);
+				}
+				if (mmErrorCode === 131049) {
+					// Per-user marketing message limit reached — back off like a rate limit
+					const rateLimitErr = new Error(
+						`MM API: per-user marketing message limit reached (${mmErrorCode})`,
+					) as Error & { metaRateLimitCode: number };
+					rateLimitErr.metaRateLimitCode = mmErrorCode;
+					throw rateLimitErr;
+				}
+				// Generic MM API failure
+				const errorMsg =
+					typeof errorObj?.message === "string"
+						? errorObj.message
+						: mmErr.message;
+				await failMessageDispatchInSupabase(
+					admin,
+					job,
+					`meta_mm_${mmErrorCode ?? "unknown"}`,
+				);
+				throw new Error(`MM API dispatch failed: ${errorMsg}`);
+			}
+			throw err;
+		}
+	}
+
+	// Standard /messages path (Cloud API)
 	const endpoint = `https://graph.facebook.com/${apiVersion}/${channel.phone_number_id}/messages`;
 
 	await insertMessageEvent(admin, {
