@@ -100,6 +100,44 @@ export {
 // Meta Template API types (Graph API v25.0)
 // ---------------------------------------------------------------------------
 
+// ---------------------------------------------------------------------------
+// Carousel send types (BORD-368)
+// ---------------------------------------------------------------------------
+
+export interface CarouselCardSendButton {
+	readonly type: "button";
+	readonly sub_type: "quick_reply" | "url";
+	readonly index: string;
+	readonly parameters: readonly {
+		readonly type: "payload" | "text";
+		readonly payload?: string;
+		readonly text?: string;
+	}[];
+}
+
+export interface CarouselCardSendComponent {
+	readonly type: "header" | "body" | "button";
+	readonly sub_type?: "quick_reply" | "url";
+	readonly index?: string;
+	readonly parameters?: readonly {
+		readonly type: "image" | "video" | "text" | "payload";
+		readonly image?: { readonly id: string };
+		readonly video?: { readonly id: string };
+		readonly text?: string;
+		readonly payload?: string;
+	}[];
+}
+
+export interface CarouselCardSend {
+	readonly card_index: number;
+	readonly components: readonly CarouselCardSendComponent[];
+}
+
+export interface CarouselSendComponent {
+	readonly type: "carousel";
+	readonly cards: readonly CarouselCardSend[];
+}
+
 /**
  * A single component definition from the Meta template response.
  * This is the _template definition_ component (different from the send-time

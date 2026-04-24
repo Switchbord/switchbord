@@ -10,7 +10,7 @@ import {
 	Copy,
 	ExternalLink,
 	FileText,
-	Image as ImageIcon,
+	ImageIcon,
 	Key,
 	MapPin,
 	Phone,
@@ -53,7 +53,7 @@ interface LooseButton {
 }
 
 interface LooseComponent {
-	readonly type: "HEADER" | "BODY" | "FOOTER" | "BUTTONS" | string;
+	readonly type: "HEADER" | "BODY" | "FOOTER" | "BUTTONS" | "CAROUSEL" | string;
 	readonly format?: HeaderFormat | string;
 	readonly text?: string;
 	readonly buttons?: readonly LooseButton[];
@@ -61,6 +61,14 @@ interface LooseComponent {
 		readonly header_handle?: readonly string[];
 		readonly header_url?: readonly string[];
 	} & Record<string, unknown>;
+	readonly cards?: readonly {
+		readonly components: readonly {
+			readonly type: string;
+			readonly format?: string;
+			readonly text?: string;
+			readonly buttons?: readonly LooseButton[];
+		}[];
+	}[];
 }
 
 export interface TemplatePreviewProps {
@@ -305,6 +313,7 @@ export function WhatsAppTemplatePreview(props: TemplatePreviewProps) {
 	const body = components.find((c) => c.type === "BODY");
 	const footer = components.find((c) => c.type === "FOOTER");
 	const buttonsComp = components.find((c) => c.type === "BUTTONS");
+	const carouselComp = components.find((c) => c.type === "CAROUSEL");
 
 	if (components.length === 0) {
 		return (
@@ -363,6 +372,60 @@ export function WhatsAppTemplatePreview(props: TemplatePreviewProps) {
 			{footer?.text && (
 				<div className="mt-1 px-[9px] text-[13px] text-[#667781] leading-[17px]">
 					{footer.text}
+				</div>
+			)}
+
+			{/* Carousel cards */}
+			{carouselComp?.cards && carouselComp.cards.length > 0 && (
+				<div className="mt-2 flex gap-2 overflow-x-auto px-[9px] pb-2 snap-x">
+					{carouselComp.cards.map((card, i) => {
+						const cardHeader = card.components.find((c) => c.type === "HEADER");
+						const cardBody = card.components.find((c) => c.type === "BODY");
+						const cardButtons = card.components.find(
+							(c) => c.type === "BUTTONS",
+						);
+						return (
+							<div
+								// biome-ignore lint/suspicious/noArrayIndexKey: preview only
+								key={i}
+								className="flex-none w-[160px] snap-start rounded-[8px] border bg-white overflow-hidden shadow-sm"
+							>
+								{/* Card header placeholder */}
+								<div className="h-20 bg-[#CFD8DC] flex items-center justify-center">
+									{cardHeader?.format === "VIDEO" ? (
+										<Play className="size-6 text-white/80" />
+									) : (
+										<ImageIcon className="size-6 text-white/80" />
+									)}
+								</div>
+								{/* Card body */}
+								{cardBody?.text && (
+									<p className="px-2 pt-1 pb-0.5 text-[11px] text-[#111B21] leading-[14px] line-clamp-2">
+										{cardBody.text}
+									</p>
+								)}
+								{/* Card buttons */}
+								{cardButtons?.buttons &&
+									(cardButtons.buttons as LooseButton[]).map((btn, bi) => (
+										<div
+											// biome-ignore lint/suspicious/noArrayIndexKey: preview only
+											key={bi}
+											className="flex h-7 items-center justify-center border-t border-[#E9EDEF] gap-1"
+										>
+											<ExternalLink className="size-3 text-[#00A5F4]" />
+											<span className="text-[10px] font-medium text-[#00A5F4]">
+												{btn.text ?? btn.type}
+											</span>
+										</div>
+									))}
+							</div>
+						);
+					})}
+					{carouselComp.cards.length > 1 && (
+						<div className="flex-none flex items-center justify-center w-6 text-muted-foreground">
+							<ArrowRight className="size-4" />
+						</div>
+					)}
 				</div>
 			)}
 

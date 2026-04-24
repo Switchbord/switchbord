@@ -78,6 +78,47 @@ const componentsForMeta = (components: WaComponent[]): unknown[] =>
 		if (c.type === "BUTTONS") {
 			return { type: "BUTTONS", buttons: c.buttons };
 		}
+		// Carousel component (BORD-368) — lower-case "carousel" per Meta API.
+		if (c.type === "CAROUSEL") {
+			return {
+				type: "carousel",
+				cards: c.cards.map((card) => ({
+					components: card.components.map((cc) => {
+						if (cc.type === "HEADER") {
+							return {
+								type: "header",
+								format: (cc.format ?? "IMAGE").toLowerCase(),
+								...(cc.example?.header_handle
+									? { example: { header_handle: cc.example.header_handle } }
+									: {}),
+							};
+						}
+						if (cc.type === "BODY") {
+							return {
+								type: "body",
+								text: cc.text ?? "",
+								...(cc.example?.body_text
+									? { example: { body_text: cc.example.body_text } }
+									: {}),
+							};
+						}
+						if (cc.type === "BUTTONS") {
+							return {
+								type: "buttons",
+								buttons: (cc.buttons ?? []).map((btn) => ({
+									type: btn.type.toLowerCase().replace("_", "_"),
+									text: "text" in btn ? btn.text : undefined,
+									url: "url" in btn ? btn.url : undefined,
+									phone_number:
+										"phone_number" in btn ? btn.phone_number : undefined,
+								})),
+							};
+						}
+						return cc;
+					}),
+				})),
+			};
+		}
 		return c;
 	});
 
