@@ -25,6 +25,7 @@ import { CommandPalette } from "./command-palette";
 import { CommandPaletteProvider } from "./command-palette-provider";
 import { MargaretProvider } from "./margaret-provider";
 import { OnboardingRecoveryAlert } from "./onboarding-recovery-alert";
+import { UserIdentify } from "./user-identify";
 import { WorkspaceNameBadge } from "./workspace-name-badge";
 
 const formatEnvironmentLabel = (environment: RuntimeStatus["environment"]) => {
@@ -200,6 +201,13 @@ export const AppShell = async ({
 	return (
 		<SidebarProvider defaultOpen>
 			<CommandPaletteProvider>
+				{authState.userId ? (
+					<UserIdentify
+						userId={authState.userId}
+						email={authState.user?.email ?? null}
+						workspaceId={currentWorkspaceId}
+					/>
+				) : null}
 				<MargaretProvider
 					environmentLabel={environmentLabel}
 					// biome-ignore lint/style/noNonNullAssertion: justified non-null assertion

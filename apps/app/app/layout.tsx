@@ -5,6 +5,7 @@ import { getMessages } from "next-intl/server";
 import { MobileBottomBarWrapper } from "@/components/mobile-bottom-bar-wrapper";
 import { I18nProvider } from "@/components/providers/i18n-provider";
 import { defaultLocale, LOCALE_COOKIE } from "@/i18n/routing";
+import { FingerprintProviderWrapper } from "@/lib/fingerprint-provider";
 import { PostHogProvider } from "@/lib/posthog-provider";
 import "./styles.css";
 import "./journey-editor.css";
@@ -43,7 +44,11 @@ const RootLayout = async ({ children }: { children: ReactNode }) => {
 					enableSystem={false}
 				>
 					<I18nProvider locale={locale} messages={messages}>
-						<PostHogProvider>{children}</PostHogProvider>
+						<PostHogProvider>
+							<FingerprintProviderWrapper>
+								{children}
+							</FingerprintProviderWrapper>
+						</PostHogProvider>
 					</I18nProvider>
 					<MobileBottomBarWrapper />
 				</DesignSystemProvider>

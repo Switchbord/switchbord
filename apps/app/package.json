@@ -12,6 +12,7 @@
 	},
 	"dependencies": {
 		"@ai-sdk/react": "^3.0.0",
+		"@fingerprint/react": "^3.0.0",
 		"@monaco-editor/react": "^4.7.0",
 		"@repo/ai": "workspace:*",
 		"@repo/analytics": "workspace:*",
