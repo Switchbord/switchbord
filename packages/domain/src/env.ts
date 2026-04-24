@@ -21,7 +21,11 @@ const controlPlaneSchema = commonSchema.extend({
 });
 
 const workerSchema = commonSchema.extend({
-	WORKER_POLL_INTERVAL_MS: z.coerce.number().default(5000),
+	// Reduced from 5000 to 1000 ms — serves as a fast fallback for cases where
+	// the Realtime postgres_changes listener misses an INSERT (reconnects, etc.).
+	// The primary trigger is now event-driven (see startRealtimeJobListener in
+	// apps/worker/src/index.ts), so the polling overhead is minimal.
+	WORKER_POLL_INTERVAL_MS: z.coerce.number().default(1000),
 });
 
 export type ControlPlaneEnv = z.infer<typeof controlPlaneSchema>;

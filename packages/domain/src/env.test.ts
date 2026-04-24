@@ -20,6 +20,6 @@ describe("env parser", () => {
 
 	test("worker parser uses poll interval default", () => {
 		const env = parseWorkerEnv({ NODE_ENV: "development" });
-		expect(env.WORKER_POLL_INTERVAL_MS).toBe(5000);
+		expect(env.WORKER_POLL_INTERVAL_MS).toBe(1000);
 	});
 });

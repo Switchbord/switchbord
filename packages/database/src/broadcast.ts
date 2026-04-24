@@ -41,6 +41,12 @@ export const workspaceChannelName = (workspaceId: string): string =>
  * Publish a broadcast event to a workspace-scoped channel.
  *
  * Intended for server-side use (admin client) after write operations.
+ * Uses httpSend() (REST-backed broadcast) instead of send() so that the
+ * server-side admin client never needs to open a persistent WebSocket
+ * connection. send() falls back to REST with a deprecation warning when
+ * the channel has no active subscription; httpSend() calls the REST
+ * broadcast endpoint directly and avoids that warning entirely.
+ *
  * The call is fire-and-forget — broadcast failures are logged but do not
  * propagate, so database writes are never blocked by a realtime hiccup.
  */
@@ -53,15 +59,21 @@ export const broadcastEvent = async (
 		const admin: SupabaseClient = createAdminClient();
 
 		const channelName = workspaceChannelName(workspaceId);
+		// Use httpSend() — the correct API for server-side broadcast without a
+		// persistent WebSocket. send() requires an active subscription and
+		// silently degrades to REST with a deprecation warning when called on an
+		// unsubscribed channel. httpSend() calls the Supabase Realtime REST
+		// broadcast endpoint directly, which is the intended pattern for
+		// server-side event publishing.
 		const channel = admin.channel(channelName);
+		await (
+			channel as unknown as Record<
+				string,
+				(...args: unknown[]) => Promise<unknown>
+			>
+		).httpSend(event, payload);
 
-		await channel.send({
-			type: "broadcast",
-			event,
-			payload,
-		});
-
-		// Remove the channel so we don't leak subscriptions on the server side.
+		// Remove the channel so we don't leak resources on the server side.
 		await admin.removeChannel(channel);
 	} catch (error) {
 		// Broadcast is best-effort. Log but never throw.
