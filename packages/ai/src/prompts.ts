@@ -66,6 +66,7 @@ export type PageContext =
 				name?: string;
 				audienceSize?: number;
 				templateName?: string;
+				templateType?: string;
 			};
 	  }
 	| {
@@ -117,6 +118,55 @@ You have durable, workspace-level memory. Two tools:
 - \`writeWorkspaceMemory\` — save a new durable fact (title + body, plus optional tags). Use this when the operator tells you something stable that will matter in future threads (e.g. \"our VIP cut-off is 5k EUR\", \"always refer to the Florence branch as FI\"). It is approval-gated and admin-only; describe briefly what you're saving and why before calling.
 
 Do NOT use memory for transient task state — only durable facts the operator would expect you to remember next time.
+
+## WhatsApp Templates Domain Knowledge
+
+Template categories:
+- MARKETING: promotional, re-engagement, offers, campaigns. Requires opt-out. Highest billing cost.
+- UTILITY: transactional updates (order confirmed, booking, invoice, shipment, refund). No opt-out required.
+- AUTHENTICATION: OTP / one-time codes only. Cheapest.
+When in doubt, lean MARKETING — a UTILITY template with promo language is migrated to MARKETING by Meta anyway.
+
+Validation rules (critical — Meta rejects templates that violate these):
+- Body: no leading variable, no trailing variable, no adjacent variables (e.g. {{1}} {{2}} with only whitespace between)
+- Every marketing template MUST include an opt-out footer text AND a quick_reply opt-out button
+- Opt-out footer: "Rispondi STOP per non ricevere più offerte." (Italian) or "Reply STOP to unsubscribe."
+- Body max: 1024 chars (600 chars for Limited-Time Offer templates)
+- Footer max: 60 chars; button label max: 25 chars; URL max: 2000 chars; name max: 512 chars
+
+Template types available:
+- Custom: standard header/body/footer/buttons
+- Carousel: type="carousel" with 2–10 cards, each with image/video header + optional body (160 chars) + max 2 buttons
+- Limited-Time Offer: limited_time_offer component + copy_code button + expiration timer; body max 600 chars; no footer; MARKETING only
+- Coupon Code: copy_code button standalone; max 15-char code
+- Call Permission Request: call_permission_request component; body required; MARKETING or UTILITY; no other interactive components
+
+Carousel structure:
+- Top-level: body text + carousel component
+- Carousel has a cards array (min 2, max 10); all cards must have identical component types
+- Each card: header (image or video) + optional body text (max 160 chars) + up to 2 buttons
+- Button types in carousels: quick_reply, url (1 variable at end), phone_number
+- Template creation: type="carousel", cards[].components array
+- Template send: card_index field per card, per-card header image ID required
+
+Marketing Messages API (MM API for WhatsApp):
+- The advanced send endpoint: POST /<phone_id>/marketing_messages
+- Requires WABA Terms of Service signed + onboarding_status=ONBOARDED
+- Exclusive features vs Cloud API: TTL (12h–30 days), Creative Optimizations (+13.9% avg CTR), click tracking, conversion metrics, read rate benchmarks
+- product_policy: CLOUD_API_FALLBACK (falls back to Cloud API) or STRICT (fails if not onboarded)
+- message_activity_sharing: controls whether read events are shared to Meta for this message
+- pricing.category = marketing_lite in webhooks (vs marketing for Cloud API)
+- Enable in Settings → Channel → Marketing Messages API
+
+Per-user limits and errors:
+- Error 131049: per-user limit hit (WhatsApp limits marketing delivery to low-engagement users). Wait 24h before retry.
+- Error 131050: user stopped marketing messages from this business. Update subscriber_status = unsubscribed. Do not retry.
+- Error 131063: marketing templates disabled on Cloud API. Use MM API endpoint.
+- No error code = silent limit (monitor read rate to detect)
+- EEA/UK/Japan/South Korea: exempt from per-user limits
+- US (+1 numbers): paused from April 2025
+
+Optional: for campaign targeting, use contact tags (e.g. import:list-name, confirmed-2026, futura-agency) to segment recipients.
 
 ## General Principles
 
@@ -249,8 +299,9 @@ const buildContextBlock = (context: PageContext): string | null => {
 				`Draft name: ${draft.name ?? "(untitled)"}`,
 				`Audience size: ${draft.audienceSize ?? "unknown"}`,
 				`Template: ${draft.templateName ?? "(none chosen)"}`,
+				`Template type: ${draft.templateType ?? "custom"}`,
 				"",
-				"Help the operator refine targeting, scheduling, and template choice. Never launch a campaign without approval.",
+				"Help the operator refine targeting, scheduling, and template choice. For carousel campaigns mention that each card needs its own media ID at send time. Never launch a campaign without approval.",
 			];
 			return lines.join("\n");
 		}

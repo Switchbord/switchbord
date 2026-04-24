@@ -37,7 +37,9 @@
             "group": "WhatsApp",
             "pages": [
               "whatsapp/template-rules",
-              "whatsapp/marketing-templates"
+              "whatsapp/marketing-templates",
+              "whatsapp/carousel-templates",
+              "whatsapp/marketing-messages-api"
             ]
           },
           {

@@ -540,11 +540,14 @@ export const buildAssistantTools = async (
 
 		generateTemplate: tool({
 			description:
-				"Draft a WhatsApp message template from a topic and call-to-action. If a template-editor is currently open (see page context), the existing draft's tone and category are used as defaults.",
+				"Draft a WhatsApp message template from a topic, type, and CTA. Supports custom, carousel, limited-time-offer, coupon-code, and call-permission-request template types. Uses the operator's workspace knowledge and current editor context as defaults.",
 			inputSchema: z.object({
 				topic: z.string(),
 				cta: z.string().default("none"),
 				tone: z.string().default("friendly professional"),
+				template_type: z.enum(["custom", "carousel", "limited_time_offer", "coupon_code", "call_permission_request"]).default("custom"),
+				language: z.string().default("it"),
+				card_count: z.number().min(2).max(10).optional(),
 				/** BORD-235: Internal approval fields — do not set these manually. */
 				_approvalId: z.string().optional().describe("Internal: approval ID for re-execution"),
 				_confirmed: z.boolean().optional().describe("Internal: set true when re-executing after approval"),
@@ -554,10 +557,16 @@ export const buildAssistantTools = async (
 				topic,
 				cta,
 				tone,
+				template_type,
+				language,
+				card_count,
 			}: {
 				topic: string;
 				cta: string;
 				tone: string;
+				template_type: "custom" | "carousel" | "limited_time_offer" | "coupon_code" | "call_permission_request";
+				language: string;
+				card_count?: number;
 			}) => {
 				// BORD-236: RBAC guard
 				const denied = permCtx.assertAccess("generateTemplate");
@@ -575,28 +584,30 @@ export const buildAssistantTools = async (
 							}
 						: null;
 
-				const greeting = tone.includes("formal") ? "Dear customer" : "Hi there";
-				const body = `${greeting},\n\nWe wanted to share an update about ${topic}. We hope this information is helpful and timely.\n\nIf you have any questions, don't hesitate to reach out — we're here to help!`;
-
-				const result: {
-					body: string;
-					header?: string;
-					footer?: string;
-					button?: { type: string; text: string };
-					draftHint?: typeof draftHint;
-				} = {
-					body,
-					footer: "Powered by Switchbord",
+				// BORD-370: Return generation guidance so Margaret (as the LLM)
+				// generates the full template in her response rather than using
+				// a hardcoded placeholder body.
+				return {
+					topicGuidance: `Generate a WhatsApp ${template_type} template for: ${topic}`,
+					rules: [
+						"Category: MARKETING",
+						"Language: " + language,
+						"Tone: " + tone,
+						'Include opt-out footer: "Rispondi STOP per non ricevere più offerte."',
+						"Include quick_reply opt-out button",
+						"No leading/trailing/adjacent variables",
+						template_type === "carousel"
+							? "Generate carousel with " + (card_count || 3) + " cards, each with image placeholder, body text (max 160 chars), 2 buttons"
+							: "",
+						template_type === "limited_time_offer"
+							? "Include limited_time_offer component, copy_code button, body max 600 chars, no footer"
+							: "",
+					].filter(Boolean),
+					requestedType: template_type,
+					outputFormat: "JSON: { name, category, language, components: [...] }",
+					cta: cta !== "none" ? cta : undefined,
+					draftHint,
 				};
-
-				if (cta && cta !== "none") {
-					result.button = { type: "quick_reply", text: cta };
-				}
-				if (draftHint) {
-					result.draftHint = draftHint;
-				}
-
-				return result;
 			},
 		}),
 
