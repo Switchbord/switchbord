@@ -134,13 +134,37 @@ export type WaButton =
 	| ButtonFlow
 	| ButtonVoiceCall;
 
+// --- Carousel (BORD-368) ---------------------------------------------------
+
+export interface CarouselCardComponent {
+	type: "HEADER" | "BODY" | "BUTTONS";
+	/** Image or video (header only). */
+	format?: "IMAGE" | "VIDEO";
+	text?: string;
+	example?: {
+		header_handle?: [string];
+		body_text?: [string[]];
+	};
+	buttons?: WaButton[];
+}
+
+export interface CarouselCard {
+	components: CarouselCardComponent[];
+}
+
+export interface CarouselComponent {
+	type: "CAROUSEL";
+	cards: CarouselCard[];
+}
+
 export type WaComponent =
 	| HeaderTextComponent
 	| HeaderMediaComponent
 	| HeaderLocationComponent
 	| BodyComponent
 	| FooterComponent
-	| ButtonsComponent;
+	| ButtonsComponent
+	| CarouselComponent;
 
 export interface WaTemplate {
 	/** internal Switchbord id (uuid) */

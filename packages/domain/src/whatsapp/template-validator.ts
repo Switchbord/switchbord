@@ -17,6 +17,7 @@
 import { z } from "zod";
 import type {
 	ButtonsComponent,
+	CarouselComponent,
 	ParameterFormat,
 	TemplateCategory,
 	WaButton,
@@ -257,6 +258,76 @@ const buttonsSchema = z
 		}
 	});
 
+// --- Carousel (BORD-368) ---------------------------------------------------
+
+const CAROUSEL_CARD_BUTTON_MAX = 2;
+const CAROUSEL_CARDS_MIN = 2;
+const CAROUSEL_CARDS_MAX = 10;
+const CAROUSEL_CARD_BODY_MAX = 160;
+
+const carouselCardButtonSchema = z.union([quickReplyBtn, urlBtn, phoneBtn]);
+
+const carouselCardComponentSchema = z.discriminatedUnion("type", [
+	// header
+	z.object({
+		type: z.literal("HEADER"),
+		format: z.enum(["IMAGE", "VIDEO"]),
+		example: z
+			.object({
+				header_handle: z.tuple([z.string()]).optional(),
+			})
+			.optional(),
+	}),
+	// body
+	z.object({
+		type: z.literal("BODY"),
+		text: z.string().max(CAROUSEL_CARD_BODY_MAX),
+		example: z
+			.object({
+				body_text: z.tuple([z.array(z.string())]).optional(),
+			})
+			.optional(),
+	}),
+	// buttons
+	z.object({
+		type: z.literal("BUTTONS"),
+		buttons: z
+			.array(carouselCardButtonSchema)
+			.min(1)
+			.max(CAROUSEL_CARD_BUTTON_MAX),
+	}),
+]);
+
+const carouselCardSchema = z.object({
+	components: z.array(carouselCardComponentSchema).min(1),
+});
+
+const carouselSchema: z.ZodType<CarouselComponent> = z
+	.object({
+		type: z.literal("CAROUSEL"),
+		cards: z
+			.array(carouselCardSchema)
+			.min(CAROUSEL_CARDS_MIN)
+			.max(CAROUSEL_CARDS_MAX),
+	})
+	.superRefine((c, ctx) => {
+		// All cards must have the same component types.
+		const cardStructures = c.cards.map((card) =>
+			card.components
+				.map((comp) => comp.type)
+				.sort()
+				.join(","),
+		);
+		const firstStructure = cardStructures[0];
+		const allSame = cardStructures.every((s) => s === firstStructure);
+		if (!allSame) {
+			ctx.addIssue({
+				code: "custom",
+				message: "All carousel cards must have the same component structure",
+			});
+		}
+	});
+
 const componentSchema: z.ZodType<WaComponent> = z.union([
 	headerTextSchema,
 	headerMediaSchema,
@@ -264,6 +335,7 @@ const componentSchema: z.ZodType<WaComponent> = z.union([
 	bodySchema,
 	footerSchema,
 	buttonsSchema,
+	carouselSchema,
 ]);
 
 // ---------------------------------------------------------------------------
@@ -296,23 +368,50 @@ export const waTemplateSchema = z
 	})
 	.superRefine((t, ctx) => {
 		// Exactly one BODY required, optional HEADER/FOOTER/BUTTONS (one each max).
+		// For carousel templates: BODY + CAROUSEL are present; no top-level HEADER.
 		const byType: Record<string, number> = {};
 		for (const c of t.components) {
 			const key = c.type === "HEADER" ? "HEADER" : c.type;
 			byType[key] = (byType[key] ?? 0) + 1;
 		}
+		const isCarousel = (byType.CAROUSEL ?? 0) > 0;
 		if ((byType.BODY ?? 0) !== 1) {
 			ctx.addIssue({
 				code: "custom",
 				message: "Template must have exactly one BODY component",
 			});
 		}
-		for (const type of ["HEADER", "FOOTER", "BUTTONS"] as const) {
-			if ((byType[type] ?? 0) > 1) {
+		if (isCarousel) {
+			// Carousel templates: no top-level HEADER/FOOTER/BUTTONS allowed.
+			for (const type of ["HEADER", "FOOTER", "BUTTONS"] as const) {
+				if ((byType[type] ?? 0) > 0) {
+					ctx.addIssue({
+						code: "custom",
+						message: `Carousel templates cannot have a top-level ${type} component`,
+					});
+				}
+			}
+			if ((byType.CAROUSEL ?? 0) > 1) {
 				ctx.addIssue({
 					code: "custom",
-					message: `Only one ${type} component allowed`,
+					message: "Only one CAROUSEL component allowed",
 				});
+			}
+			// Carousel templates must be MARKETING.
+			if (t.category !== "MARKETING") {
+				ctx.addIssue({
+					code: "custom",
+					message: "Carousel templates must use the MARKETING category",
+				});
+			}
+		} else {
+			for (const type of ["HEADER", "FOOTER", "BUTTONS"] as const) {
+				if ((byType[type] ?? 0) > 1) {
+					ctx.addIssue({
+						code: "custom",
+						message: `Only one ${type} component allowed`,
+					});
+				}
 			}
 		}
 

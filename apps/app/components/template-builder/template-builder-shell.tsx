@@ -17,6 +17,7 @@ import {
 } from "@repo/design-system/components/ui/select";
 import { Separator } from "@repo/design-system/components/ui/separator";
 import type {
+	CarouselComponent,
 	ParameterFormat,
 	WaComponent,
 	WaTemplateCategory,
@@ -32,13 +33,21 @@ import { WhatsAppTemplatePreview } from "../whatsapp-template-preview";
 import { ComponentTree } from "./component-tree";
 import { BodyEditor } from "./editors/body-editor";
 import { ButtonsEditor } from "./editors/buttons-editor";
+import { CAROUSEL_CARDS_MIN, CarouselEditor } from "./editors/carousel-editor";
 import { FooterEditor } from "./editors/footer-editor";
 import { HeaderMediaEditor } from "./editors/header-media-editor";
 import { HeaderTextEditor } from "./editors/header-text-editor";
 import { VariablePanel } from "./editors/variable-panel";
 import { type BuilderTemplate, createEmptyTemplate } from "./template-mapper";
 
-export type ComponentKey = "HEADER" | "BODY" | "FOOTER" | "BUTTONS";
+export type ComponentKey =
+	| "HEADER"
+	| "BODY"
+	| "FOOTER"
+	| "BUTTONS"
+	| "CAROUSEL";
+
+type TemplateMode = "standard" | "carousel";
 
 const LANGUAGES: Array<{ value: string; label: string }> = [
 	{ value: "en_US", label: "English (US)" },
@@ -74,6 +83,59 @@ export function TemplateBuilderShell({ mode, initialTemplate }: Props) {
 
 	const { builderLayout, setBuilderLayout } = useTemplateStudioStore();
 
+	// Detect if this is a carousel template.
+	const templateMode: TemplateMode = useMemo(
+		() =>
+			template.components.some((c) => c.type === "CAROUSEL")
+				? "carousel"
+				: "standard",
+		[template.components],
+	);
+
+	const switchMode = useCallback(
+		(mode: TemplateMode) => {
+			if (mode === "carousel") {
+				// Switch to carousel: replace components with BODY + CAROUSEL.
+				const existingBody = template.components.find((c) => c.type === "BODY");
+				const bodyComp: WaComponent = existingBody ?? {
+					type: "BODY",
+					text: "",
+				};
+				const carouselComp: CarouselComponent = {
+					type: "CAROUSEL",
+					cards: Array.from({ length: CAROUSEL_CARDS_MIN }, () => ({
+						components: [
+							{ type: "HEADER" as const, format: "IMAGE" as const },
+							{ type: "BODY" as const, text: "" },
+							{ type: "BUTTONS" as const, buttons: [] },
+						],
+					})),
+				};
+				setTemplate((prev) => ({
+					...prev,
+					category: "MARKETING", // carousel must be MARKETING
+					components: [bodyComp, carouselComp],
+					updatedAt: new Date().toISOString(),
+				}));
+				setSelected("CAROUSEL");
+			} else {
+				// Switch to standard: remove carousel component.
+				const existingBody = template.components.find((c) => c.type === "BODY");
+				const bodyComp: WaComponent = existingBody ?? {
+					type: "BODY",
+					text: "",
+				};
+				setTemplate((prev) => ({
+					...prev,
+					components: [bodyComp],
+					updatedAt: new Date().toISOString(),
+				}));
+				setSelected("BODY");
+			}
+		},
+		[template.components],
+	);
+
 	const update = useCallback((patch: Partial<BuilderTemplate>) => {
 		setTemplate((prev) => ({
 			...prev,
@@ -88,7 +150,13 @@ export function TemplateBuilderShell({ mode, initialTemplate }: Props) {
 				const others = prev.components.filter((c) => c.type !== type);
 				const nextComponents = next ? [...others, next] : others;
 				// Keep consistent top→bottom ordering for rendering.
-				const order: ComponentKey[] = ["HEADER", "BODY", "FOOTER", "BUTTONS"];
+				const order: ComponentKey[] = [
+					"HEADER",
+					"BODY",
+					"FOOTER",
+					"BUTTONS",
+					"CAROUSEL",
+				];
 				nextComponents.sort(
 					(a, b) =>
 						order.indexOf(a.type as ComponentKey) -
@@ -124,6 +192,20 @@ export function TemplateBuilderShell({ mode, initialTemplate }: Props) {
 				case "BUTTONS":
 					nextComponent = { type: "BUTTONS", buttons: [] };
 					break;
+				case "CAROUSEL":
+					nextComponent = {
+						type: "CAROUSEL",
+						cards: Array.from({ length: CAROUSEL_CARDS_MIN }, () => ({
+							components: [
+								{ type: "HEADER" as const, format: "IMAGE" as const },
+								{ type: "BODY" as const, text: "" },
+								{ type: "BUTTONS" as const, buttons: [] },
+							],
+						})),
+					};
+					break;
+				default:
+					return;
 			}
 			updateComponent(type, nextComponent);
 			setSelected(type);
@@ -279,10 +361,26 @@ export function TemplateBuilderShell({ mode, initialTemplate }: Props) {
 					</Select>
 				</div>
 				<div className="flex items-center gap-2">
+					<Label className="text-xs text-muted-foreground">Type</Label>
+					<Select
+						onValueChange={(v) => switchMode(v as TemplateMode)}
+						value={templateMode}
+					>
+						<SelectTrigger className="h-8 w-32">
+							<SelectValue />
+						</SelectTrigger>
+						<SelectContent>
+							<SelectItem value="standard">Standard</SelectItem>
+							<SelectItem value="carousel">Carousel</SelectItem>
+						</SelectContent>
+					</Select>
+				</div>
+				<div className="flex items-center gap-2">
 					<Label className="text-xs text-muted-foreground">Category</Label>
 					<Select
 						onValueChange={(v) => update({ category: v as WaTemplateCategory })}
 						value={template.category}
+						disabled={templateMode === "carousel"}
 					>
 						<SelectTrigger className="h-8 w-36">
 							<SelectValue />
@@ -450,6 +548,20 @@ export function TemplateBuilderShell({ mode, initialTemplate }: Props) {
 										value={buttons}
 									/>
 								)}
+								{selected === "CAROUSEL" &&
+									templateMode === "carousel" &&
+									(() => {
+										const carouselComp = components.find(
+											(c): c is CarouselComponent => c.type === "CAROUSEL",
+										);
+										if (!carouselComp) return null;
+										return (
+											<CarouselEditor
+												onChange={(next) => updateComponent("CAROUSEL", next)}
+												value={carouselComp}
+											/>
+										);
+									})()}
 							</div>
 						</div>
 					</ResizablePanel>
@@ -467,7 +579,12 @@ export function TemplateBuilderShell({ mode, initialTemplate }: Props) {
 								<WhatsAppTemplatePreview
 									components={
 										components as Array<{
-											type: "HEADER" | "BODY" | "FOOTER" | "BUTTONS";
+											type:
+												| "HEADER"
+												| "BODY"
+												| "FOOTER"
+												| "BUTTONS"
+												| "CAROUSEL";
 											format?:
 												| "TEXT"
 												| "IMAGE"
@@ -479,6 +596,14 @@ export function TemplateBuilderShell({ mode, initialTemplate }: Props) {
 												type: string;
 												text: string;
 												url?: string;
+											}>;
+											cards?: Array<{
+												components: Array<{
+													type: string;
+													format?: string;
+													text?: string;
+													buttons?: Array<{ type: string; text?: string }>;
+												}>;
 											}>;
 										}>
 									}
