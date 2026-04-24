@@ -216,6 +216,7 @@ export const readPrimaryChannel = async (
 		readonly quality_rating: string | null;
 		readonly throughput_tier: string | null;
 		readonly is_active: boolean;
+		readonly [key: string]: unknown;
 	}): ChannelSettingsSummary => ({
 		id: channel.id,
 		provider: channel.provider as "meta_whatsapp_cloud",
@@ -227,14 +228,29 @@ export const readPrimaryChannel = async (
 		qualityRating: channel.quality_rating ?? undefined,
 		throughputTier: channel.throughput_tier ?? undefined,
 		isActive: channel.is_active,
+		// BORD-369: MM API settings (columns may not be in generated types yet)
+		marketingSendMode:
+			(channel.marketing_send_mode as
+				| "cloud_api"
+				| "mm_api"
+				| "mm_api_strict") ?? "cloud_api",
+		mmApiTosSigned: Boolean(channel.mm_api_tos_signed),
+		mmApiTosSignedAt:
+			typeof channel.mm_api_tos_signed_at === "string"
+				? channel.mm_api_tos_signed_at
+				: null,
+		mmApiMessageActivitySharing:
+			channel.mm_api_message_activity_sharing !== false,
 	});
 
+	const MM_API_SELECT =
+		"id, provider, channel_type, display_name, phone_number_id, waba_id, phone_number_e164, quality_rating, throughput_tier, is_active, marketing_send_mode, mm_api_tos_signed, mm_api_tos_signed_at, mm_api_message_activity_sharing";
+
 	if (activeChannelId) {
-		const activeResult = await admin
+		// biome-ignore lint/suspicious/noExplicitAny: mm_api_* columns not yet in generated types
+		const activeResult = await (admin as any)
 			.from("channels")
-			.select(
-				"id, provider, channel_type, display_name, phone_number_id, waba_id, phone_number_e164, quality_rating, throughput_tier, is_active",
-			)
+			.select(MM_API_SELECT)
 			.eq("id", activeChannelId)
 			.eq("workspace_id", workspaceId)
 			.maybeSingle();
@@ -248,11 +264,10 @@ export const readPrimaryChannel = async (
 		}
 	}
 
-	const latestResult = await admin
+	// biome-ignore lint/suspicious/noExplicitAny: mm_api_* columns not yet in generated types
+	const latestResult = await (admin as any)
 		.from("channels")
-		.select(
-			"id, provider, channel_type, display_name, phone_number_id, waba_id, phone_number_e164, quality_rating, throughput_tier, is_active",
-		)
+		.select(MM_API_SELECT)
 		.eq("workspace_id", workspaceId)
 		.order("created_at", { ascending: false })
 		.limit(1)
@@ -279,6 +294,10 @@ export const readPrimaryChannel = async (
 		wabaId: "",
 		phoneNumberE164: "",
 		isActive: false,
+		marketingSendMode: "cloud_api",
+		mmApiTosSigned: false,
+		mmApiTosSignedAt: null,
+		mmApiMessageActivitySharing: true,
 	};
 };
 
@@ -317,6 +336,9 @@ export const updateChannelSettingsInSupabase = async (
 		readonly workspaceId: string;
 		readonly autoReplyMode?: "off" | "draft" | "auto_send";
 		readonly autoReplyAgentId?: string | null;
+		// BORD-369: MM API settings
+		readonly marketingSendMode?: "cloud_api" | "mm_api" | "mm_api_strict";
+		readonly mmApiMessageActivitySharing?: boolean;
 	},
 ): Promise<SettingsOverview> => {
 	// Lazy import to avoid circular dependency (workspaces → channels → workspaces)
@@ -409,6 +431,9 @@ export const updateChannelSettingsInSupabase = async (
 		phone_number_e164?: string;
 		auto_reply_mode?: "off" | "draft" | "auto_send";
 		auto_reply_agent_id?: string | null;
+		// BORD-369: MM API settings
+		marketing_send_mode?: "cloud_api" | "mm_api" | "mm_api_strict";
+		mm_api_message_activity_sharing?: boolean;
 	} = {
 		display_name: input.displayName,
 		is_active: input.isActive,
@@ -428,6 +453,15 @@ export const updateChannelSettingsInSupabase = async (
 
 	if (input.autoReplyAgentId !== undefined) {
 		updatePayload.auto_reply_agent_id = input.autoReplyAgentId;
+	}
+
+	// BORD-369: MM API settings
+	if (input.marketingSendMode !== undefined) {
+		updatePayload.marketing_send_mode = input.marketingSendMode;
+	}
+	if (input.mmApiMessageActivitySharing !== undefined) {
+		updatePayload.mm_api_message_activity_sharing =
+			input.mmApiMessageActivitySharing;
 	}
 
 	// biome-ignore lint/suspicious/noExplicitAny: Supabase dynamic query builder

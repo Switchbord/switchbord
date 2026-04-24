@@ -14,6 +14,7 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from "@repo/design-system/components/ui/select";
+import { Switch } from "@repo/design-system/components/ui/switch";
 import type {
 	CredentialValidationDetails,
 	SettingsOverview,
@@ -23,6 +24,7 @@ import {
 	CheckCircle2Icon,
 	ChevronRightIcon,
 	CircleIcon,
+	ExternalLinkIcon,
 	InfoIcon,
 	Loader2Icon,
 	RefreshCwIcon,
@@ -621,6 +623,9 @@ export const SettingsChannelSection = () => {
 			{/* ── Auto-reply section ──────────────────────────────────────────── */}
 			<AutoReplySection saveChannelField={saveChannelField} />
 
+			{/* ── Marketing Messages API section ───────────────────────────────── */}
+			<MmApiSection />
+
 			{/* ── Provider credentials section ──────────────────────────────────── */}
 			<section className="rounded-lg border border-border/70 p-4 md:p-6 space-y-6">
 				<div className="space-y-3">
@@ -1011,8 +1016,6 @@ const AutoReplySection = ({
 					stage replies as drafts for an operator to review.
 				</p>
 			</div>
-
-			{/* Mode selector */}
 			<div className="space-y-2">
 				<label
 					htmlFor="auto-reply-mode"
@@ -1125,6 +1128,317 @@ const AutoReplySection = ({
 						</>
 					) : (
 						"Save auto-reply settings"
+					)}
+				</Button>
+				{saveState.message ? (
+					<span
+						className={`text-xs ${
+							saveState.kind === "error"
+								? "text-destructive"
+								: saveState.kind === "saved"
+									? "text-emerald-600 dark:text-emerald-400"
+									: "text-muted-foreground"
+						}`}
+					>
+						{saveState.message}
+					</span>
+				) : null}
+			</div>
+		</section>
+	);
+};
+
+// ── MM API section component ───────────────────────────────────────────────
+
+type MmOnboardingStatus = "NOT_STARTED" | "ELIGIBLE" | "ONBOARDED" | null;
+type MarketingSendMode = "cloud_api" | "mm_api" | "mm_api_strict";
+
+const MM_SEND_MODE_LABELS: Record<
+	MarketingSendMode,
+	{ readonly label: string; readonly subtitle: string }
+> = {
+	cloud_api: {
+		label: "Cloud API (default)",
+		subtitle: "Standard marketing template send via WhatsApp Cloud API.",
+	},
+	mm_api: {
+		label: "MM API (with fallback)",
+		subtitle:
+			"Use MM API for marketing sends; fall back to Cloud API if not onboarded.",
+	},
+	mm_api_strict: {
+		label: "MM API strict",
+		subtitle: "Use MM API only — sends fail if the WABA is not onboarded.",
+	},
+};
+
+const MmApiSection = () => {
+	const { overview, setOverview } = useSettingsOverview();
+	const channelLoose = overview.channel as unknown as {
+		readonly marketingSendMode?: MarketingSendMode;
+		readonly mmApiTosSigned?: boolean;
+		readonly mmApiTosSignedAt?: string | null;
+		readonly mmApiMessageActivitySharing?: boolean;
+	};
+
+	const tosSigned = channelLoose.mmApiTosSigned ?? false;
+	const tosSignedAt = channelLoose.mmApiTosSignedAt ?? null;
+	const wabaId = overview.channel.wabaId;
+
+	const [sendMode, setSendMode] = useState<MarketingSendMode>(
+		channelLoose.marketingSendMode ?? "cloud_api",
+	);
+	const [activitySharing, setActivitySharing] = useState<boolean>(
+		channelLoose.mmApiMessageActivitySharing !== false,
+	);
+	const [onboardingStatus, setOnboardingStatus] =
+		useState<MmOnboardingStatus>(null);
+	const [statusLoading, setStatusLoading] = useState(false);
+	const [saveState, setSaveState] = useState<{
+		kind: "idle" | "saving" | "saved" | "error";
+		message?: string;
+	}>({ kind: "idle" });
+
+	// Fetch onboarding status from Meta Graph API via a proxy endpoint
+	useEffect(() => {
+		if (!wabaId || wabaId.length < 3) return;
+		let cancelled = false;
+		setStatusLoading(true);
+		void fetch(
+			`/api/settings/meta/validate-ids?wabaId=${encodeURIComponent(wabaId)}&fields=marketing_messages_onboarding_status`,
+			{ cache: "no-store" },
+		)
+			.then(async (res) => {
+				if (!res.ok) return;
+				const data = (await res.json()) as {
+					marketing_messages_onboarding_status?: string;
+				};
+				if (!cancelled) {
+					const raw =
+						data.marketing_messages_onboarding_status?.toUpperCase() ?? null;
+					setOnboardingStatus(
+						raw === "NOT_STARTED" || raw === "ELIGIBLE" || raw === "ONBOARDED"
+							? (raw as MmOnboardingStatus)
+							: null,
+					);
+				}
+			})
+			.catch(() => {
+				/* silent — status display is best-effort */
+			})
+			.finally(() => {
+				if (!cancelled) setStatusLoading(false);
+			});
+		return () => {
+			cancelled = true;
+		};
+	}, [wabaId]);
+
+	const handleSave = useCallback(async () => {
+		setSaveState({ kind: "saving", message: "Saving\u2026" });
+		try {
+			const res = await fetch("/api/settings/mm-api", {
+				method: "PATCH",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({
+					marketing_send_mode: sendMode,
+					mm_api_message_activity_sharing: activitySharing,
+				}),
+			});
+			const body = (await res.json()) as {
+				error?: string;
+				overview?: SettingsOverview;
+			};
+			if (!res.ok || !body.overview) {
+				throw new Error(body.error ?? "save_failed");
+			}
+			setOverview(body.overview);
+			setSaveState({ kind: "saved", message: "MM API settings saved." });
+		} catch (error) {
+			setSaveState({
+				kind: "error",
+				message: `Unable to save (${error instanceof Error ? error.message : "unknown"}).`,
+			});
+		}
+	}, [sendMode, activitySharing, setOverview]);
+
+	const mmApiRequiresOnboarding =
+		(sendMode === "mm_api" || sendMode === "mm_api_strict") && !tosSigned;
+
+	const statusBadge = () => {
+		if (statusLoading) {
+			return (
+				<Badge variant="outline" className="text-muted-foreground gap-1">
+					<Loader2Icon className="size-3 animate-spin" />
+					Checking\u2026
+				</Badge>
+			);
+		}
+		if (onboardingStatus === "ONBOARDED") {
+			return (
+				<Badge
+					variant="outline"
+					className="bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/30 dark:text-emerald-400 dark:border-emerald-800"
+				>
+					Onboarded
+				</Badge>
+			);
+		}
+		if (onboardingStatus === "ELIGIBLE") {
+			return (
+				<Badge
+					variant="outline"
+					className="bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/30 dark:text-amber-400 dark:border-amber-800"
+				>
+					Eligible \u2014 action required
+				</Badge>
+			);
+		}
+		if (onboardingStatus === "NOT_STARTED") {
+			return (
+				<Badge variant="outline" className="text-muted-foreground">
+					Not started
+				</Badge>
+			);
+		}
+		return null;
+	};
+
+	return (
+		<section className="rounded-lg border border-border/70 p-4 md:p-6 space-y-6">
+			{/* Header */}
+			<div className="space-y-1">
+				<h2 className="text-base font-semibold tracking-tight">
+					Marketing Messages API (MM API)
+				</h2>
+				<p className="text-sm text-muted-foreground">
+					Send marketing templates via Meta\u2019s dedicated MM API for WhatsApp
+					to unlock Creative Optimizations, click tracking, conversion
+					measurement, and message TTL. Requires signing the Meta Terms of
+					Service in WhatsApp Manager.
+				</p>
+			</div>
+
+			{/* Onboarding status */}
+			<div className="space-y-3">
+				<div className="flex flex-wrap items-center gap-2 text-sm">
+					<span className="text-muted-foreground">Onboarding status:</span>
+					{statusBadge()}
+				</div>
+
+				{onboardingStatus === "ONBOARDED" && tosSignedAt && (
+					<p className="text-xs text-muted-foreground">
+						Terms of Service signed:{" "}
+						<span className="font-medium text-foreground">
+							{new Date(tosSignedAt).toLocaleDateString()}
+						</span>
+					</p>
+				)}
+
+				{(onboardingStatus === "NOT_STARTED" ||
+					onboardingStatus === "ELIGIBLE") && (
+					<a
+						href="https://business.facebook.com/wa/manage/phone-numbers/"
+						target="_blank"
+						rel="noopener noreferrer"
+						className="inline-flex items-center gap-1 text-sm text-primary hover:underline"
+					>
+						Enable in WhatsApp Manager
+						<ExternalLinkIcon className="size-3.5" />
+					</a>
+				)}
+			</div>
+
+			{/* Marketing send mode */}
+			<div className="space-y-2">
+				<label
+					htmlFor="mm-send-mode"
+					className="text-sm font-medium leading-none"
+				>
+					Marketing send mode
+				</label>
+				<Select
+					value={sendMode}
+					onValueChange={(v) => setSendMode(v as MarketingSendMode)}
+				>
+					<SelectTrigger id="mm-send-mode" className="w-full md:w-96">
+						<SelectValue />
+					</SelectTrigger>
+					<SelectContent>
+						{(Object.keys(MM_SEND_MODE_LABELS) as MarketingSendMode[]).map(
+							(key) => (
+								<SelectItem key={key} value={key}>
+									<div className="flex flex-col items-start">
+										<span className="font-medium">
+											{MM_SEND_MODE_LABELS[key].label}
+										</span>
+										<span className="text-xs text-muted-foreground">
+											{MM_SEND_MODE_LABELS[key].subtitle}
+										</span>
+									</div>
+								</SelectItem>
+							),
+						)}
+					</SelectContent>
+				</Select>
+				<p className="text-xs text-muted-foreground">
+					{MM_SEND_MODE_LABELS[sendMode].subtitle}
+				</p>
+
+				{/* Warning if trying to use MM API without having signed ToS */}
+				{mmApiRequiresOnboarding && (
+					<div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200">
+						<div className="flex items-start gap-2">
+							<InfoIcon className="size-4 shrink-0 mt-0.5" />
+							<div>
+								<p className="font-medium">MM API not yet onboarded</p>
+								<p className="text-xs mt-0.5">
+									The Meta Terms of Service for MM API have not been signed for
+									this WABA. Enable MM API in WhatsApp Manager before selecting
+									this mode, or messages may fail to send.
+								</p>
+							</div>
+						</div>
+					</div>
+				)}
+			</div>
+
+			{/* Message activity sharing toggle */}
+			<div className="space-y-1.5">
+				<div className="flex items-center justify-between gap-3">
+					<div className="flex-1 min-w-0 space-y-0.5">
+						<p className="text-sm font-medium leading-none">
+							Share message read events with Meta
+						</p>
+						<p className="text-xs text-muted-foreground">
+							When enabled, Meta receives read receipts for MM API messages.
+							Disable to opt out.
+						</p>
+					</div>
+					<Switch
+						id="mm-activity-sharing"
+						checked={activitySharing}
+						onCheckedChange={setActivitySharing}
+					/>
+				</div>
+			</div>
+
+			{/* Save button */}
+			<div className="flex flex-col sm:flex-row sm:items-center gap-3">
+				<Button
+					type="button"
+					onClick={() => void handleSave()}
+					disabled={saveState.kind === "saving"}
+					size="sm"
+					className="w-full sm:w-auto"
+				>
+					{saveState.kind === "saving" ? (
+						<>
+							<Loader2Icon className="size-3.5 animate-spin" />
+							Saving\u2026
+						</>
+					) : (
+						"Save MM API settings"
 					)}
 				</Button>
 				{saveState.message ? (

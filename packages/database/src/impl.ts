@@ -929,6 +929,9 @@ export const updateChannelSettings = async (input: {
 	readonly workspaceId: string;
 	readonly autoReplyMode?: "off" | "draft" | "auto_send";
 	readonly autoReplyAgentId?: string | null;
+	// BORD-369: MM API settings
+	readonly marketingSendMode?: "cloud_api" | "mm_api" | "mm_api_strict";
+	readonly mmApiMessageActivitySharing?: boolean;
 }): Promise<SettingsOverview> => {
 	return updateChannelSettingsInSupabase(createAdminClient(), input);
 };

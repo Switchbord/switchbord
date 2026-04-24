@@ -147,6 +147,11 @@ export const mockChannelSettings: ChannelSettingsSummary = {
 	qualityRating: "GREEN",
 	throughputTier: "STANDARD",
 	isActive: true,
+	// BORD-369: MM API settings defaults
+	marketingSendMode: "cloud_api",
+	mmApiTosSigned: false,
+	mmApiTosSignedAt: null,
+	mmApiMessageActivitySharing: true,
 };
 
 export const mockCustomerDataSettings: CustomerDataSettings = {
