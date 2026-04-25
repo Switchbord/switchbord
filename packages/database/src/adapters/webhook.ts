@@ -798,6 +798,77 @@ export const processStoredWebhookEventInSupabase = async (
 				);
 			}
 		}
+
+		// BORD-357: persist marketing_messages_link_click events from user_actions
+		// Best-effort — must not break inbound message processing on failure.
+		try {
+			const rawMsg = message.raw as Record<string, unknown>;
+			const userActions = Array.isArray(rawMsg.user_actions)
+				? (rawMsg.user_actions as Record<string, unknown>[])
+				: [];
+			for (const action of userActions) {
+				if (action.action_type !== "marketing_messages_link_click") {
+					continue;
+				}
+				// Resolve the internal message UUID (best-effort — may be null if the
+				// message row hasn't been committed yet in an edge case).
+				// biome-ignore lint/suspicious/noExplicitAny: message_click_events not in generated types
+				const msgLookup = await (admin as any)
+					.from("messages")
+					.select("id")
+					.eq("workspace_id", context.workspaceId)
+					.eq("provider_message_id", message.providerMessageId)
+					.maybeSingle();
+				const internalMessageId: string | null =
+					msgLookup.data?.id ?? null;
+				// Convert Unix-seconds timestamp to ISO string, fall back to now().
+				const tsRaw =
+					typeof rawMsg.timestamp === "string" ||
+					typeof rawMsg.timestamp === "number"
+						? Number(rawMsg.timestamp)
+						: null;
+				const occurredAt =
+					tsRaw && !Number.isNaN(tsRaw)
+						? new Date(tsRaw * 1000).toISOString()
+						: nowIso();
+				// biome-ignore lint/suspicious/noExplicitAny: message_click_events not in generated types
+				const { error: clickInsertError } = await (admin as any)
+					.from("message_click_events")
+					.insert({
+						workspace_id: context.workspaceId,
+						message_id: internalMessageId,
+						provider_message_id: message.providerMessageId,
+						wa_id: message.from,
+						click_component:
+							typeof action.click_component === "string"
+								? action.click_component
+								: null,
+						click_id:
+							typeof action.click_id === "string"
+								? action.click_id
+								: null,
+						tracking_token:
+							typeof action.tracking_token === "string"
+								? action.tracking_token
+								: null,
+						product_id:
+							typeof action.product_id === "string"
+								? action.product_id
+								: null,
+						occurred_at: occurredAt,
+					});
+				if (clickInsertError) {
+					console.warn(
+						`[BORD-357] Failed to insert message_click_event for msg ${message.providerMessageId}: ${clickInsertError.message}`,
+					);
+				}
+			}
+		} catch (clickErr) {
+			// Non-critical — must not disrupt inbound message processing.
+			console.warn(
+				`[BORD-357] user_actions processing failed for msg ${message.providerMessageId}: ${clickErr instanceof Error ? clickErr.message : String(clickErr)}`,
+			);
+		}
 	}
 
 	for (const status of normalized.statuses) {
