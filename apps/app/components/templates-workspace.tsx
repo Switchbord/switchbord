@@ -81,7 +81,15 @@ export interface TemplateStats {
 // Helpers
 // ---------------------------------------------------------------------------
 
-const formatDateTime = (value: string) => new Date(value).toLocaleString();
+// Render dates in a hydration-safe format — toLocaleString() varies between
+// server (UTC) and client (user locale/timezone) causing React #418 mismatches.
+// Using a fixed ISO-derived format avoids this entirely.
+const formatDateTime = (value: string): string => {
+	const d = new Date(value);
+	if (Number.isNaN(d.getTime())) return "—";
+	const pad = (n: number) => String(n).padStart(2, "0");
+	return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())} ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())} UTC`;
+};
 
 const statusDotClass = (status: Template["status"]): string => {
 	switch (status) {
