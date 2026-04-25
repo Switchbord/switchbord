@@ -29,10 +29,10 @@ import {
 	UserIcon,
 } from "lucide-react";
 import { useState, useTransition } from "react";
+import { formatDate } from "@/lib/format-date";
 import { InviteMemberDialog } from "./invite-member-dialog";
 import { useSettingsOverview } from "./settings-context";
 
-// ---------------------------------------------------------------------------
 // Simplified role mapping (BORD-275)
 // ---------------------------------------------------------------------------
 
@@ -73,10 +73,6 @@ const CHANGEABLE_ROLES: readonly WorkspaceMemberRole[] = [
 
 const emailInitial = (email: string) => email.charAt(0).toUpperCase() || "?";
 
-const formatDate = (iso: string) => new Date(iso).toLocaleDateString();
-
-// ---------------------------------------------------------------------------
-// Member row
 // ---------------------------------------------------------------------------
 
 const MemberRow = ({

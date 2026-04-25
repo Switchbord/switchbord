@@ -8,6 +8,7 @@ import {
 import { Badge } from "@repo/design-system/components/ui/badge";
 import type { Metadata } from "next";
 import { AppShell } from "@/components/app-shell";
+import { formatDateTime } from "@/lib/format-date";
 import { requireSettingsAccess } from "@/lib/settings-auth";
 import { AccountAlertsPanel } from "./account-alerts-panel";
 import {
@@ -16,9 +17,6 @@ import {
 } from "./no-traffic-diagnostics";
 
 export const metadata: Metadata = { title: "Operations" };
-
-const formatDateTime = (value: string | undefined) =>
-	value ? new Date(value).toLocaleString() : "Not available";
 
 const diagnosticsStatusVariant = (status: DiagnosticsChecklistStatus) => {
 	switch (status) {

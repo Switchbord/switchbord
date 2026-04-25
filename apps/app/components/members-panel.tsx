@@ -46,6 +46,7 @@ import {
 	UserIcon,
 } from "lucide-react";
 import { type FormEvent, useCallback, useState, useTransition } from "react";
+import { formatDate } from "@/lib/format-date";
 import { useSettingsOverview } from "./settings-context";
 
 // ---------------------------------------------------------------------------
@@ -108,8 +109,6 @@ const saveMessageClassName = (status: SaveState) =>
 // ---------------------------------------------------------------------------
 
 const emailInitial = (email: string) => email.charAt(0).toUpperCase() || "?";
-
-const formatDate = (iso: string) => new Date(iso).toLocaleDateString();
 
 // ---------------------------------------------------------------------------
 // Member row

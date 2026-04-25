@@ -11,6 +11,7 @@ import {
 import type { WorkspaceMemberRole } from "@repo/domain";
 import { CheckCircle2Icon, LogInIcon, MailPlusIcon } from "lucide-react";
 import { useState, useTransition } from "react";
+import { formatDate } from "@/lib/format-date";
 
 type _SimplifiedRole = "owner" | "admin" | "user";
 
@@ -168,7 +169,7 @@ export const InviteAcceptancePage = ({
 					<CardDescription>
 						You&apos;ve been invited as {formatRoleLabel(invite.role)}.
 						{invite.expiresAt
-							? ` This invite expires ${new Date(invite.expiresAt).toLocaleDateString()}.`
+							? ` This invite expires ${formatDate(invite.expiresAt)}.`
 							: ""}
 					</CardDescription>
 				</CardHeader>

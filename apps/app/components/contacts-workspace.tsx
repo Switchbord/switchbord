@@ -90,6 +90,7 @@ import {
 import { FilterTabs } from "@/components/ui/filter-tabs";
 import { PageHeader } from "@/components/ui/page-header";
 import { usePublishMargaretContext } from "@/hooks/use-publish-margaret-context";
+import { formatDateTime } from "@/lib/format-date";
 import { type BulkAction, BulkActionBar } from "./bulk-action-bar";
 import { ContactCustomFields } from "./contact-custom-fields";
 import { TagPickerDialog } from "./tag-picker-dialog";
@@ -144,8 +145,8 @@ const formatCurrency = (value: number) =>
 		maximumFractionDigits: 0,
 	}).format(value);
 
-const formatDateTime = (value: string | undefined) =>
-	value ? new Date(value).toLocaleString() : "No activity";
+const formatDateTime_contacts = (value: string | undefined) =>
+	value ? formatDateTime(value) : "No activity";
 
 const metricValueClassName = "text-2xl font-semibold tracking-tight";
 
@@ -910,7 +911,8 @@ export const ContactsWorkspace = ({
 		// Never client-side text-search: with 13k+ contacts the initial snapshot
 		// is only 50 rows, so client filtering on it silently misses most matches.
 		const normalizedQuery = deferredQuery.trim().toLowerCase();
-		const serverHandled = normalizedQuery.length > 0 || activeTagFilters.length > 0;
+		const serverHandled =
+			normalizedQuery.length > 0 || activeTagFilters.length > 0;
 		return contacts.filter((contact) => {
 			if (statusFilter !== "all" && contact.subscriberStatus !== statusFilter) {
 				return false;
@@ -1230,18 +1232,18 @@ export const ContactsWorkspace = ({
 				<div className="flex flex-col gap-6">
 					{/* Metrics */}
 					<div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-					<div className="rounded-xl border border-border/70 p-4">
-						<div className="text-sm text-muted-foreground">
-							Total contacts
+						<div className="rounded-xl border border-border/70 p-4">
+							<div className="text-sm text-muted-foreground">
+								Total contacts
+							</div>
+							<div className={`mt-1 ${metricValueClassName}`}>
+								{/* Show the real server-side count when no search/filter active */}
+								{serverTotalCount ?? totalContactCount ?? contacts.length}
+							</div>
+							<p className="mt-2 text-xs text-muted-foreground">
+								Unified contact ledger across inbox, campaigns, and journeys.
+							</p>
 						</div>
-						<div className={`mt-1 ${metricValueClassName}`}>
-							{/* Show the real server-side count when no search/filter active */}
-							{serverTotalCount ?? totalContactCount ?? contacts.length}
-						</div>
-						<p className="mt-2 text-xs text-muted-foreground">
-							Unified contact ledger across inbox, campaigns, and journeys.
-						</p>
-					</div>
 						<div className="rounded-xl border border-border/70 p-4">
 							<div className="text-sm text-muted-foreground">Subscribed</div>
 							<div className={`mt-1 ${metricValueClassName}`}>
@@ -1351,21 +1353,27 @@ export const ContactsWorkspace = ({
 										</select>
 									</div>
 								)}
-					{tagFilterLoading && (
-								<span className="text-xs text-muted-foreground animate-pulse">
-									Searching {(totalContactCount ?? 0).toLocaleString()} contacts…
-								</span>
-							)}
-							{!tagFilterLoading && serverTotalCount !== null && (
-								<span className="text-xs text-muted-foreground">
-									{filteredContacts.length} of {serverTotalCount.toLocaleString()} results
-								</span>
-							)}
-							{!tagFilterLoading && serverTotalCount === null && (totalContactCount ?? 0) > 50 && !deferredQuery && (
-								<span className="text-xs text-muted-foreground">
-									Showing 50 of {(totalContactCount ?? 0).toLocaleString()} — type to search all
-								</span>
-							)}
+								{tagFilterLoading && (
+									<span className="text-xs text-muted-foreground animate-pulse">
+										Searching {(totalContactCount ?? 0).toLocaleString()}{" "}
+										contacts…
+									</span>
+								)}
+								{!tagFilterLoading && serverTotalCount !== null && (
+									<span className="text-xs text-muted-foreground">
+										{filteredContacts.length} of{" "}
+										{serverTotalCount.toLocaleString()} results
+									</span>
+								)}
+								{!tagFilterLoading &&
+									serverTotalCount === null &&
+									(totalContactCount ?? 0) > 50 &&
+									!deferredQuery && (
+										<span className="text-xs text-muted-foreground">
+											Showing 50 of {(totalContactCount ?? 0).toLocaleString()}{" "}
+											— type to search all
+										</span>
+									)}
 								{activeTagFilters.length > 0 && (
 									<Button
 										size="sm"
@@ -1517,7 +1525,7 @@ export const ContactsWorkspace = ({
 													</div>
 												</TableCell>
 												<TableCell>
-													{formatDateTime(contact.lastInboundAt)}
+													{formatDateTime_contacts(contact.lastInboundAt)}
 												</TableCell>
 												<TableCell>
 													<div className="flex items-center justify-end gap-1">
@@ -1661,10 +1669,11 @@ export const ContactsWorkspace = ({
 								<Separator />
 
 								<div className="rounded-xl border border-border/70 bg-muted/20 p-4 text-sm text-muted-foreground">
-									Last inbound: {formatDateTime(selectedContact.lastInboundAt)}
+									Last inbound:{" "}
+									{formatDateTime_contacts(selectedContact.lastInboundAt)}
 									<br />
 									Last outbound:{" "}
-									{formatDateTime(selectedContact.lastOutboundAt)}
+									{formatDateTime_contacts(selectedContact.lastOutboundAt)}
 								</div>
 							</div>
 						) : (

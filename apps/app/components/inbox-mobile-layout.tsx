@@ -32,6 +32,7 @@ import {
 	XCircle,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { formatDateTime } from "@/lib/format-date";
 import {
 	extractFilesFromClipboard,
 	gateAttachmentFiles,
@@ -383,7 +384,9 @@ const sendFreeformFor = async (
 			reason?: string;
 			hint?: string;
 		};
-		throw new Error(err.hint ?? err.reason ?? err.error ?? `send_failed_${res.status}`);
+		throw new Error(
+			err.hint ?? err.reason ?? err.error ?? `send_failed_${res.status}`,
+		);
 	}
 };
 
@@ -412,7 +415,9 @@ const sendMediaFor = async (
 			reason?: string;
 			hint?: string;
 		};
-		throw new Error(err.hint ?? err.reason ?? err.error ?? `send_failed_${res.status}`);
+		throw new Error(
+			err.hint ?? err.reason ?? err.error ?? `send_failed_${res.status}`,
+		);
 	}
 };
 
@@ -530,7 +535,10 @@ const ConversationDetailPane = ({
 							hint?: string;
 						};
 						throw new Error(
-							err.hint ?? err.reason ?? err.error ?? `send_failed_${res.status}`,
+							err.hint ??
+								err.reason ??
+								err.error ??
+								`send_failed_${res.status}`,
 						);
 					}
 					onDraftChange("");
@@ -898,7 +906,7 @@ const ContactInfoPane = ({
 							className="rounded-xl border border-border/70 p-3"
 						>
 							<div className="text-xs text-muted-foreground">
-								{note.authorName} · {new Date(note.createdAt).toLocaleString()}
+								{note.authorName} · {formatDateTime(note.createdAt)}
 							</div>
 							<div className="mt-2 text-sm leading-6">{note.body}</div>
 						</div>

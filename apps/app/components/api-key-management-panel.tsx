@@ -41,6 +41,7 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useState, useTransition } from "react";
 import { API_KEYS_MIGRATION_REQUIRED_MESSAGE } from "@/lib/api-keys-errors";
+import { formatDate } from "@/lib/format-date";
 
 const scopeLabels: Record<ApiKeyScope, string> = {
 	management: "Management",
@@ -58,17 +59,6 @@ const scopeVariant = (scope: ApiKeyScope) => {
 		default:
 			return "outline" as const;
 	}
-};
-
-const formatDate = (date: string | undefined) => {
-	if (!date) {
-		return "—";
-	}
-	return new Date(date).toLocaleDateString("en-US", {
-		month: "short",
-		day: "numeric",
-		year: "numeric",
-	});
 };
 
 type ApiKeysPanelStatus = "ok" | "migration_required";

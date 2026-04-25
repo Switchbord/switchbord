@@ -33,6 +33,7 @@ import {
 import type { Route } from "next";
 import Link from "next/link";
 import { useCallback, useEffect, useState, useTransition } from "react";
+import { formatDate } from "@/lib/format-date";
 import { ClickToChatGenerator } from "./click-to-chat-generator";
 import { ConfigField } from "./config-field";
 import { ConfigToggle } from "./config-toggle";
@@ -1286,7 +1287,9 @@ const MmApiSection = () => {
 			window.open(body.onboardingUrl, "_blank", "noopener,noreferrer");
 		} catch (error) {
 			setIntentError(
-				error instanceof Error ? error.message : "Failed to get onboarding link",
+				error instanceof Error
+					? error.message
+					: "Failed to get onboarding link",
 			);
 		} finally {
 			setIntentLoading(false);
@@ -1358,7 +1361,7 @@ const MmApiSection = () => {
 					<p className="text-xs text-muted-foreground">
 						Terms of Service signed:{" "}
 						<span className="font-medium text-foreground">
-							{new Date(tosSignedAt).toLocaleDateString()}
+							{formatDate(tosSignedAt)}
 						</span>
 					</p>
 				)}

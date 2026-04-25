@@ -11,6 +11,7 @@ import {
 } from "@repo/design-system/components/ui/card";
 import { providerConstraints } from "@repo/whatsapp";
 import { AppShell } from "@/components/app-shell";
+import { formatDateTime } from "@/lib/format-date";
 import { requireSettingsAccess } from "@/lib/settings-auth";
 
 const RuntimePage = async () => {
@@ -85,7 +86,7 @@ const RuntimePage = async () => {
 									{webhook.payloadSummary.entryCount} entries
 								</div>
 								<div className="mt-2 text-xs text-muted-foreground">
-									Received {new Date(webhook.receivedAt).toLocaleString()}
+									Received {formatDateTime(webhook.receivedAt)}
 								</div>
 								{webhook.lastError ? (
 									<div className="mt-2 text-xs text-red-500">
@@ -115,7 +116,7 @@ const RuntimePage = async () => {
 									{job.maxAttempts}
 								</div>
 								<div className="mt-2 text-xs text-muted-foreground">
-									Scheduled {new Date(job.scheduledAt).toLocaleString()}
+									Scheduled {formatDateTime(job.scheduledAt)}
 								</div>
 								{job.lastError ? (
 									<div className="mt-2 text-xs text-red-500">

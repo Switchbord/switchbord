@@ -1,4 +1,5 @@
 import type { NoTrafficDiagnosticsSnapshot } from "@repo/domain";
+import { formatDateTime } from "@/lib/format-date";
 
 export type DiagnosticsChecklistStatus = "good" | "warning" | "critical";
 
@@ -12,7 +13,7 @@ export interface DiagnosticsChecklistItem {
 }
 
 const formatTimestamp = (value: string | undefined) =>
-	value ? new Date(value).toLocaleString() : "Never";
+	value ? formatDateTime(value) : "Never";
 
 export const buildNoTrafficDiagnosticsChecklist = (
 	diagnostics: NoTrafficDiagnosticsSnapshot,

@@ -33,6 +33,7 @@ import {
 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { type FormEvent, useState, useTransition } from "react";
+import { formatDateTime } from "@/lib/format-date";
 import { useSettingsOverview } from "./settings-context";
 
 type SaveState = {
@@ -312,7 +313,7 @@ export const AccessManagementPanel = () => {
 									</div>
 									<div className="mt-2 flex items-center justify-between gap-3">
 										<p className="text-sm text-muted-foreground">
-											Joined {new Date(member.joinedAt).toLocaleString()}
+											Joined {formatDateTime(member.joinedAt)}
 										</p>
 										{member.role !== "owner" ? (
 											<Button
@@ -368,12 +369,11 @@ export const AccessManagementPanel = () => {
 												</div>
 												<p className="text-sm text-muted-foreground">
 													{formatRoleLabel(invite.role)} invite · created{" "}
-													{new Date(invite.createdAt).toLocaleString()}
+													{formatDateTime(invite.createdAt)}
 												</p>
 												{invite.expiresAt ? (
 													<p className="text-sm text-muted-foreground">
-														Expires{" "}
-														{new Date(invite.expiresAt).toLocaleString()}
+														Expires {formatDateTime(invite.expiresAt)}
 													</p>
 												) : null}
 											</div>

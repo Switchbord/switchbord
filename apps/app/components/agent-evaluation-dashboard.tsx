@@ -25,6 +25,7 @@ import {
 	TrendingUpIcon,
 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
+import { formatDate } from "@/lib/format-date";
 
 // ─── Types ───
 
@@ -331,7 +332,7 @@ export const AgentEvaluationDashboard = ({
 											{Math.round((1 - test.traffic_split) * 100)}%
 										</TableCell>
 										<TableCell className="text-right text-xs text-muted-foreground">
-											{new Date(test.created_at).toLocaleDateString()}
+											{formatDate(test.created_at)}
 										</TableCell>
 									</TableRow>
 								))}

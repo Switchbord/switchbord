@@ -26,6 +26,7 @@ import {
 import type { AccountAlert } from "@repo/domain";
 import type { Route } from "next";
 import { useRouter } from "next/navigation";
+import { formatDateTime } from "@/lib/format-date";
 
 const severityVariant = (severity: AccountAlert["severity"]) => {
 	switch (severity) {
@@ -50,8 +51,6 @@ const statusVariant = (status: AccountAlert["status"]) => {
 			return "destructive" as const;
 	}
 };
-
-const formatDateTime = (value: string) => new Date(value).toLocaleString();
 
 const severityOptions: Array<{
 	value?: AccountAlert["severity"];

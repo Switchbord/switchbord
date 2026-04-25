@@ -32,11 +32,12 @@ import { useDeferredValue, useMemo, useState } from "react";
 import { FilterTabs } from "@/components/ui/filter-tabs";
 import { PageHeader } from "@/components/ui/page-header";
 import { usePublishMargaretContext } from "@/hooks/use-publish-margaret-context";
+import { formatDateTime } from "@/lib/format-date";
 import { BroadcastComposer } from "./broadcast-composer";
 import { CampaignDeliveryAnalytics } from "./campaign-delivery-analytics";
 
-const formatDateTime = (value: string | undefined) =>
-	value ? new Date(value).toLocaleString() : "Not scheduled";
+const formatDateTime_campaigns = (value: string | undefined) =>
+	value ? formatDateTime(value) : "Not scheduled";
 
 const campaignStatusVariant = (status: Campaign["status"]) => {
 	switch (status) {
@@ -273,7 +274,7 @@ export const CampaignsWorkspace = ({
 													<div className="flex flex-col gap-1">
 														<div className="font-medium">{campaign.name}</div>
 														<div className="text-xs text-muted-foreground">
-															{formatDateTime(campaign.sendStartAt)}
+															{formatDateTime_campaigns(campaign.sendStartAt)}
 														</div>
 													</div>
 												</TableCell>
@@ -403,7 +404,7 @@ export const CampaignsWorkspace = ({
 									<SendHorizontalIcon className="mt-0.5 size-4 text-foreground" />
 									<span>
 										Scheduled start:{" "}
-										{formatDateTime(selectedCampaign.sendStartAt)}
+										{formatDateTime_campaigns(selectedCampaign.sendStartAt)}
 									</span>
 								</div>
 								<div className="flex items-start gap-2">

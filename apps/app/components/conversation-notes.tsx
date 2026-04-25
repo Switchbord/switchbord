@@ -11,6 +11,7 @@ import {
 	XIcon,
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { formatDateTime } from "@/lib/format-date";
 
 // ── Types ──────────────────────────────────────────────────────────────
 
@@ -198,7 +199,7 @@ export const ConversationNotes = ({
 											<span className="font-medium text-foreground">
 												{note.author_name}
 											</span>
-											<span>{new Date(note.created_at).toLocaleString()}</span>
+											<span>{formatDateTime(note.created_at)}</span>
 											{note.updated_at && (
 												<span className="italic">(edited)</span>
 											)}

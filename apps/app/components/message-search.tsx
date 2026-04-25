@@ -3,6 +3,7 @@
 import { cn } from "@repo/design-system/lib/utils";
 import { MessageSquareIcon, SearchIcon, XIcon } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { formatDate } from "@/lib/format-date";
 
 // ─── Types ────────────────────────────────────────────────────────────────
 
@@ -71,7 +72,7 @@ const formatRelativeTime = (dateStr: string): string => {
 	if (diffMs < 3_600_000) return `${Math.floor(diffMs / 60_000)}m ago`;
 	if (diffMs < 86_400_000) return `${Math.floor(diffMs / 3_600_000)}h ago`;
 	if (diffMs < 604_800_000) return `${Math.floor(diffMs / 86_400_000)}d ago`;
-	return new Date(dateStr).toLocaleDateString();
+	return formatDate(dateStr);
 };
 
 // ─── Props ────────────────────────────────────────────────────────────────

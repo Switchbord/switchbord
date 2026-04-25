@@ -55,6 +55,7 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { usePublishMargaretContext } from "@/hooks/use-publish-margaret-context";
+import { formatDateTime } from "@/lib/format-date";
 import { useInboxShortcuts } from "@/lib/inbox-keyboard-shortcuts";
 import type { SavedViewFilters } from "@/lib/saved-views";
 import { useIsMobile } from "@/lib/use-media-query";
@@ -984,7 +985,10 @@ export const InboxWorkspace = ({
 									hint?: string;
 								};
 								throw new Error(
-									err.hint ?? err.reason ?? err.error ?? `send_failed_${res.status}`,
+									err.hint ??
+										err.reason ??
+										err.error ??
+										`send_failed_${res.status}`,
 								);
 							}
 						},
@@ -1007,7 +1011,10 @@ export const InboxWorkspace = ({
 									hint?: string;
 								};
 								throw new Error(
-									err.hint ?? err.reason ?? err.error ?? `send_failed_${res.status}`,
+									err.hint ??
+										err.reason ??
+										err.error ??
+										`send_failed_${res.status}`,
 								);
 							}
 						},
@@ -1694,8 +1701,7 @@ export const InboxWorkspace = ({
 													<SparklesIcon className="size-3.5" />
 													<span>✨ AI draft</span>
 													<span className="font-normal text-emerald-700/70 dark:text-emerald-400/70">
-														proposed{" "}
-														{new Date(draft.proposed_at).toLocaleString()}
+														proposed {formatDateTime(draft.proposed_at)}
 													</span>
 												</div>
 												<div className="whitespace-pre-wrap text-sm leading-6 text-foreground">
@@ -2057,7 +2063,7 @@ export const InboxWorkspace = ({
 														>
 															<div className="text-xs text-muted-foreground">
 																{note.authorName} ·{" "}
-																{new Date(note.createdAt).toLocaleString()}
+																{formatDateTime(note.createdAt)}
 															</div>
 															<div className="mt-2 text-sm leading-6">
 																{note.body}

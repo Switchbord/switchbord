@@ -27,9 +27,10 @@ import { useRouter } from "next/navigation";
 import { useDeferredValue, useMemo, useState } from "react";
 import { FilterTabs } from "@/components/ui/filter-tabs";
 import { PageHeader } from "@/components/ui/page-header";
+import { formatDateTime } from "@/lib/format-date";
 
-const formatDateTime = (value: string | undefined) =>
-	value ? new Date(value).toLocaleString() : "Not published";
+const formatDateTime_journeys = (value: string | undefined) =>
+	value ? formatDateTime(value) : "Not published";
 
 const journeyStatusVariant = (status: Journey["status"]) => {
 	switch (status) {
@@ -238,7 +239,8 @@ export const JourneysWorkspace = ({
 									<div className="mt-4 flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
 										<span>Version {journey.version}</span>
 										<span>
-											Published {formatDateTime(journey.lastPublishedAt)}
+											Published{" "}
+											{formatDateTime_journeys(journey.lastPublishedAt)}
 										</span>
 									</div>
 								</Link>
@@ -353,7 +355,7 @@ export const JourneysWorkspace = ({
 											Last published
 										</div>
 										<div className="mt-2 text-base font-semibold">
-											{formatDateTime(selectedJourney.lastPublishedAt)}
+											{formatDateTime_journeys(selectedJourney.lastPublishedAt)}
 										</div>
 									</div>
 								</div>
