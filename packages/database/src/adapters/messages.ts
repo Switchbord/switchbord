@@ -183,6 +183,7 @@ export const appendOutboundMessageInSupabase = async (
 		readonly body: string;
 		readonly sendMode: Message["sendMode"];
 		readonly templateName?: string;
+		readonly templateComponents?: readonly import('@repo/whatsapp').TemplateComponent[];
 		readonly mediaUrl?: string;
 		readonly mediaType?: "image" | "video" | "document" | "audio";
 		readonly mediaCaption?: string;
@@ -298,6 +299,9 @@ export const appendOutboundMessageInSupabase = async (
 				body: input.body,
 				sendMode: input.sendMode,
 				templateName: input.templateName,
+				...(input.templateComponents
+					? { templateComponents: input.templateComponents }
+					: {}),
 				...(input.mediaUrl
 					? {
 							mediaUrl: input.mediaUrl,
@@ -1131,6 +1135,9 @@ export const dispatchMessageViaMetaInSupabase = async (
 			message.template_name ??
 			undefined,
 		templateLanguage: template?.locale,
+		templateComponents: Array.isArray(messagePayload.templateComponents)
+			? (messagePayload.templateComponents as import('@repo/whatsapp').TemplateComponent[])
+			: undefined,
 		...(resolvedSendMode === "media"
 			? {
 					mediaUrl:

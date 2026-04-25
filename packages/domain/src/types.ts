@@ -132,6 +132,7 @@ export interface Template {
 	readonly variables: readonly string[];
 	readonly preview: string;
 	readonly lastSyncedAt: string;
+	readonly components?: readonly Record<string, unknown>[]; // raw Meta components JSONB
 }
 
 export interface QuickAction {

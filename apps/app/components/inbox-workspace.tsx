@@ -58,6 +58,7 @@ import { usePublishMargaretContext } from "@/hooks/use-publish-margaret-context"
 import { formatDateTime } from "@/lib/format-date";
 import { useInboxShortcuts } from "@/lib/inbox-keyboard-shortcuts";
 import type { SavedViewFilters } from "@/lib/saved-views";
+import { TemplateVariablesDialog } from "./template-variables-dialog";
 import { useIsMobile } from "@/lib/use-media-query";
 import { useInboxStore } from "@/stores";
 import { ContactAvatarEditor } from "./contact-avatar-editor";
@@ -173,6 +174,7 @@ export const InboxWorkspace = ({
 	const [localConversations, setLocalConversations] =
 		useState(initialConversations);
 	const [isSending, setIsSending] = useState(false);
+	const [templateDialogOpen, setTemplateDialogOpen] = useState(false);
 	const [sendError, setSendError] = useState<string | null>(null);
 	const [isRefreshingConversation, setIsRefreshingConversation] =
 		useState(false);
@@ -792,6 +794,128 @@ export const InboxWorkspace = ({
 			}
 		},
 		[draft, isSending, refreshConversations, selectedTemplateId, templates],
+	);
+
+	// ── Send template with filled variables ───────────────────────────────────
+	const sendDraftWithComponents = useCallback(
+		async (
+			mode: "template",
+			override: {
+				body: string;
+				templateComponents: import("@repo/whatsapp").TemplateComponent[];
+			},
+		) => {
+			const selectedConversationId = selectedConversationIdRef.current;
+			if (!selectedConversationId || isSending) {
+				return;
+			}
+
+			const selectedTemplate =
+				selectedTemplateId !== NO_TEMPLATE_VALUE
+					? templates.find((t) => t.id === selectedTemplateId)
+					: undefined;
+
+			if (!selectedTemplate) {
+				setSendError("Select a template before sending.");
+				return;
+			}
+
+			const optimisticMessage: Message = {
+				id: `local-${Date.now()}`,
+				direction: "outbound",
+				deliveryStatus: "queued",
+				sendMode: mode,
+				authorLabel: "Operator",
+				body: override.body,
+				createdAt: new Date().toISOString(),
+				templateName: selectedTemplate.name,
+			};
+
+			let rollbackSnapshot: {
+				readonly lastMessageAt: string;
+			} | null = null;
+
+			setLocalConversations((current) =>
+				current.map((conversation) => {
+					if (conversation.id !== selectedConversationId) {
+						return conversation;
+					}
+					rollbackSnapshot = {
+						lastMessageAt: conversation.lastMessageAt,
+					};
+					return {
+						...conversation,
+						lastMessageAt: optimisticMessage.createdAt,
+						messages: [...conversation.messages, optimisticMessage],
+					};
+				}),
+			);
+			clearDraft(selectedConversationId);
+			setSendError(null);
+			setIsSending(true);
+			setIsRefreshingConversation(true);
+
+			try {
+				const response = await fetch(
+					`/api/inbox/conversations/${selectedConversationId}/messages`,
+					{
+						method: "POST",
+						headers: { "Content-Type": "application/json" },
+						body: JSON.stringify({
+							body: override.body,
+							sendMode: mode,
+							templateName: selectedTemplate.name,
+							templateComponents: override.templateComponents,
+						}),
+					},
+				);
+
+				if (!response.ok) {
+					const errorData = (await response.json().catch(() => ({}))) as {
+						error?: string;
+						reason?: string;
+						hint?: string;
+					};
+					const displayMessage =
+						errorData.hint ??
+						errorData.reason ??
+						errorData.error ??
+						`Request failed with status ${response.status}`;
+					throw new Error(displayMessage);
+				}
+
+				await refreshConversations([selectedConversationId]);
+			} catch (error) {
+				setLocalConversations((current) =>
+					current.map((conversation) => {
+						if (conversation.id !== selectedConversationId) {
+							return conversation;
+						}
+						return {
+							...conversation,
+							lastMessageAt:
+								rollbackSnapshot?.lastMessageAt ?? conversation.lastMessageAt,
+							messages: conversation.messages.filter(
+								(m) => m.id !== optimisticMessage.id,
+							),
+						};
+					}),
+				);
+				setSendError(
+					error instanceof Error ? error.message : "Failed to send message.",
+				);
+			} finally {
+				setIsSending(false);
+				setIsRefreshingConversation(false);
+			}
+		},
+		[
+			isSending,
+			refreshConversations,
+			selectedTemplateId,
+			templates,
+			clearDraft,
+		],
 	);
 
 	// ── Send attachment (media message) ─────────────────────────────────────
@@ -1430,6 +1554,7 @@ export const InboxWorkspace = ({
 	}
 
 	return (
+		<>
 		<div className="flex h-full w-full flex-col">
 			{statsBar}
 			<ShortcutHelp
@@ -1941,18 +2066,18 @@ export const InboxWorkspace = ({
 															<SendIcon className="size-4" />
 															{isSending ? "Sending…" : "Freeform"}
 														</Button>
-														<Button
-															className="gap-2"
-															disabled={
-																isSending ||
-																selectedTemplateId === NO_TEMPLATE_VALUE
-															}
-															onClick={() => void sendDraft("template")}
-															type="button"
-														>
-															<ShieldCheckIcon className="size-4" />
-															{isSending ? "Sending…" : "Template"}
-														</Button>
+							<Button
+								className="gap-2"
+								disabled={
+									isSending ||
+									selectedTemplateId === NO_TEMPLATE_VALUE
+								}
+								onClick={() => setTemplateDialogOpen(true)}
+								type="button"
+							>
+								<ShieldCheckIcon className="size-4" />
+								{isSending ? "Sending…" : "Template"}
+							</Button>
 													</>
 												)}
 											</div>
@@ -2088,5 +2213,24 @@ export const InboxWorkspace = ({
 				</div>
 			</InboxSidebar>
 		</div>
+		{/* Template variables dialog */}
+		{selectedTemplateId !== NO_TEMPLATE_VALUE &&
+			templates.find((t) => t.id === selectedTemplateId) && (
+				<TemplateVariablesDialog
+					open={templateDialogOpen}
+					onOpenChange={setTemplateDialogOpen}
+					// biome-ignore lint/style/noNonNullAssertion: guarded by find check above
+					template={templates.find((t) => t.id === selectedTemplateId)!}
+					onConfirm={({ body, templateComponents }) => {
+						setTemplateDialogOpen(false);
+						void sendDraftWithComponents("template", {
+							body,
+							templateComponents,
+						});
+					}}
+					isSending={isSending}
+				/>
+			)}
+		</>
 	);
 };

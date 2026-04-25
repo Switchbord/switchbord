@@ -13,6 +13,23 @@ const sendMessageSchema = z
 		body: z.string().trim().max(4096).optional().default(""),
 		sendMode: sendModeSchema.default("freeform"),
 		templateName: z.string().trim().min(1).max(256).optional(),
+		templateComponents: z
+			.array(
+				z.object({
+					type: z.enum(["header", "body", "footer", "button"]),
+					sub_type: z.string().optional(),
+					index: z.number().optional(),
+					parameters: z
+						.array(
+							z.object({
+								type: z.string(),
+								text: z.string().optional(),
+							}),
+						)
+						.optional(),
+				}),
+			)
+			.optional(),
 		mediaUrl: z.string().url().optional(),
 		mediaType: z.enum(["image", "video", "document", "audio"]).optional(),
 		mediaCaption: z.string().trim().max(1024).optional(),
@@ -138,7 +155,23 @@ export const POST = async (request: Request, context: RouteContext) => {
 
 		const message = await appendOutboundMessage(
 			normalizedConversationId,
-			payload.data,
+			{
+				body: payload.data.body,
+				sendMode: payload.data.sendMode,
+				templateName: payload.data.templateName,
+				...(payload.data.templateComponents
+					? {
+							templateComponents:
+								payload.data.templateComponents as unknown as import(
+									"@repo/whatsapp"
+								).TemplateComponent[],
+						}
+					: {}),
+				mediaUrl: payload.data.mediaUrl,
+				mediaType: payload.data.mediaType,
+				mediaCaption: payload.data.mediaCaption,
+				mediaFilename: payload.data.mediaFilename,
+			},
 			workspaceId,
 		);
 		if (!message) {

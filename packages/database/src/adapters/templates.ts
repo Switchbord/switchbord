@@ -56,6 +56,7 @@ export const fetchTemplatesForWorkspace = async (
 		variables: template.variables,
 		preview: template.preview,
 		lastSyncedAt: template.last_synced_at,
+		components: template.components as unknown as readonly Record<string, unknown>[] ?? [],
 	}));
 };
 
