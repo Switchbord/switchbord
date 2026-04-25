@@ -64,6 +64,20 @@
 		"vitest": "^4.1.4",
 		"yaml": "^2.8.3"
 	},
+	"pnpm": {
+		"onlyBuiltDependencies": [
+			"@fingerprint/react",
+			"@parcel/watcher",
+			"@sentry/cli",
+			"@swc/core",
+			"bufferutil",
+			"core-js",
+			"core-js-pure",
+			"esbuild",
+			"protobufjs",
+			"sharp"
+		]
+	},
 	"workspaces": [
 		"apps/app",
 		"apps/api",

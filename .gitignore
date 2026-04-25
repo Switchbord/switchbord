@@ -281,5 +281,8 @@ packages/database/generated
 .content-collections
 /switchbord_logo_*.png
 /switchbord_wordmark_*.png
-.env.prod.real
+# Temporary vercel env pulls and prod snapshots
+.env.tmp
+**/.env.tmp
 **/.env.prod.real
+**/.env.prod.local
