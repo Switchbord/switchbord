@@ -336,6 +336,18 @@ const componentSchema: z.ZodType<WaComponent> = z.union([
 	footerSchema,
 	buttonsSchema,
 	carouselSchema,
+	z.object({
+		type: z.literal("LIMITED_TIME_OFFER"),
+		limited_time_offer: z.object({
+			text: z.string(),
+			has_expiration: z.boolean(),
+			expiration_time_ms: z.number().optional(),
+		}),
+	}),
+	z.object({
+		type: z.literal("CALL_PERMISSION_REQUEST"),
+		text: z.string().min(1),
+	}),
 ]);
 
 // ---------------------------------------------------------------------------

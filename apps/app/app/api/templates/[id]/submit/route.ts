@@ -138,6 +138,10 @@ const componentsForMeta = (components: WaComponent[]): unknown[] =>
 				})),
 			};
 		}
+		// CALL_PERMISSION_REQUEST component (BORD-365)
+		if (c.type === "CALL_PERMISSION_REQUEST") {
+			return { type: "CALL_PERMISSION_REQUEST", text: c.text };
+		}
 			return c;
 	});
 
