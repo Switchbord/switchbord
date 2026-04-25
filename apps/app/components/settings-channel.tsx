@@ -1194,6 +1194,8 @@ const MmApiSection = () => {
 	const [onboardingStatus, setOnboardingStatus] =
 		useState<MmOnboardingStatus>(null);
 	const [statusLoading, setStatusLoading] = useState(false);
+	const [intentLoading, setIntentLoading] = useState(false);
+	const [intentError, setIntentError] = useState<string | null>(null);
 	const [saveState, setSaveState] = useState<{
 		kind: "idle" | "saving" | "saved" | "error";
 		message?: string;
@@ -1264,6 +1266,32 @@ const MmApiSection = () => {
 
 	const mmApiRequiresOnboarding =
 		(sendMode === "mm_api" || sendMode === "mm_api_strict") && !tosSigned;
+
+	const handleGetOnboardingLink = useCallback(async () => {
+		setIntentLoading(true);
+		setIntentError(null);
+		try {
+			const res = await fetch("/api/settings/mm-api/intent", {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({ type: "EMBEDDED_SIGNUP" }),
+			});
+			const body = (await res.json()) as {
+				onboardingUrl?: string | null;
+				error?: string;
+			};
+			if (!res.ok || !body.onboardingUrl) {
+				throw new Error(body.error ?? "intent_api_failed");
+			}
+			window.open(body.onboardingUrl, "_blank", "noopener,noreferrer");
+		} catch (error) {
+			setIntentError(
+				error instanceof Error ? error.message : "Failed to get onboarding link",
+			);
+		} finally {
+			setIntentLoading(false);
+		}
+	}, []);
 
 	const statusBadge = () => {
 		if (statusLoading) {
@@ -1337,15 +1365,42 @@ const MmApiSection = () => {
 
 				{(onboardingStatus === "NOT_STARTED" ||
 					onboardingStatus === "ELIGIBLE") && (
-					<a
-						href="https://business.facebook.com/wa/manage/phone-numbers/"
-						target="_blank"
-						rel="noopener noreferrer"
-						className="inline-flex items-center gap-1 text-sm text-primary hover:underline"
-					>
-						Enable in WhatsApp Manager
-						<ExternalLinkIcon className="size-3.5" />
-					</a>
+					<div className="flex flex-col gap-2">
+						<div className="flex flex-wrap items-center gap-3">
+							<Button
+								type="button"
+								size="sm"
+								variant="default"
+								disabled={intentLoading}
+								onClick={() => void handleGetOnboardingLink()}
+								className="gap-1.5"
+							>
+								{intentLoading ? (
+									<>
+										<Loader2Icon className="size-3.5 animate-spin" />
+										Getting link…
+									</>
+								) : (
+									<>
+										<ExternalLinkIcon className="size-3.5" />
+										Get onboarding link
+									</>
+								)}
+							</Button>
+							<a
+								href="https://business.facebook.com/wa/manage/phone-numbers/"
+								target="_blank"
+								rel="noopener noreferrer"
+								className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground hover:underline"
+							>
+								Enable in WhatsApp Manager
+								<ExternalLinkIcon className="size-3.5" />
+							</a>
+						</div>
+						{intentError && (
+							<p className="text-xs text-destructive">{intentError}</p>
+						)}
+					</div>
 				)}
 			</div>
 

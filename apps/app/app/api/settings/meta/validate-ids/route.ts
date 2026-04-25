@@ -10,7 +10,7 @@
  * Uses the workspace's stored `meta-access-token` (vault) as bearer.
  */
 import { readWorkspaceSecret } from "@repo/database";
-import { validatePhoneNumberId, validateWabaId } from "@repo/whatsapp";
+import { resolveProviderApiVersion, validatePhoneNumberId, validateWabaId } from "@repo/whatsapp";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireSettingsAccess } from "@/lib/settings-auth";
@@ -19,6 +19,63 @@ const bodySchema = z.object({
 	kind: z.enum(["phoneNumberId", "wabaId"]),
 	value: z.string().trim().min(1).max(64),
 });
+
+export const GET = async (request: Request) => {
+	try {
+		const url = new URL(request.url);
+		const wabaId = url.searchParams.get("wabaId");
+		const fields = url.searchParams.get("fields");
+
+		if (!wabaId) {
+			return NextResponse.json(
+				{ ok: false, error: "missing_waba_id" },
+				{ status: 400 },
+			);
+		}
+
+		const { workspaceId } = await requireSettingsAccess();
+
+		const accessToken = await readWorkspaceSecret({
+			workspaceId,
+			kind: "meta-access-token",
+			allowMissing: true,
+		});
+		if (!accessToken) {
+			return NextResponse.json(
+				{ ok: false, error: "missing_access_token" },
+				{ status: 400 },
+			);
+		}
+
+		const apiVersion = resolveProviderApiVersion();
+		const fieldsParam = fields ?? "marketing_messages_onboarding_status";
+		const metaUrl = `https://graph.facebook.com/${apiVersion}/${encodeURIComponent(wabaId)}?fields=${fieldsParam}&access_token=${accessToken}`;
+		const res = await fetch(metaUrl, { cache: "no-store" });
+		if (!res.ok) {
+			const err = await res.json().catch(() => ({}));
+			return NextResponse.json(
+				{ ok: false, error: "meta_api_error", detail: err },
+				{ status: 502 },
+			);
+		}
+		const data = (await res.json()) as unknown;
+		return NextResponse.json(data);
+	} catch (error) {
+		if (error instanceof Error && error.message === "unauthenticated") {
+			return NextResponse.json({ error: "unauthenticated" }, { status: 401 });
+		}
+		if (error instanceof Error && error.message === "forbidden") {
+			return NextResponse.json({ error: "forbidden" }, { status: 403 });
+		}
+		return NextResponse.json(
+			{
+				ok: false,
+				error: error instanceof Error ? error.message : "request_failed",
+			},
+			{ status: 400 },
+		);
+	}
+};
 
 export const POST = async (request: Request) => {
 	try {
