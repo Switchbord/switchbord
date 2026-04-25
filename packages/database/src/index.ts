@@ -33,7 +33,7 @@ export {
 	type OperatorWithLoad,
 	unassignConversation,
 } from "./adapters/conversation-routing";
-export { sendInviteEmail } from "./adapters/email-sender";
+export { sendInviteEmail } from "@repo/email";
 export type { InviteWithWorkspace } from "./adapters/members";
 // BORD-116: Full-text message search
 export {

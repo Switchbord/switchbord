@@ -1,10 +1,3 @@
-export async function sendInviteEmail(
-	to: string,
-	workspaceName: string,
-	inviteUrl: string,
-): Promise<void> {
-	console.log(
-		`[EMAIL PLACEHOLDER] Sending invite to ${to} for workspace ${workspaceName}: ${inviteUrl}`,
-	);
-	// TODO: Replace with real email provider once BORD-293 is resolved
-}
+// This stub has been replaced by the real implementation in @repo/email.
+// See BORD-341. This file is kept as a tombstone — do not add new code here.
+// Import sendInviteEmail from "@repo/email" instead.

@@ -7,7 +7,7 @@ import type {
 } from "@repo/domain";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Row } from "../../types";
-import { sendInviteEmail } from "./email-sender";
+import { type SendInviteEmailInput, sendInviteEmail } from "@repo/email";
 import { insertAuditLog } from "./messages";
 import { addHours, expectData, nowIso } from "./shared";
 import { normalizeEmail } from "./workspaces";
@@ -46,6 +46,24 @@ export const resolveUserEmailById = async (
 	}
 
 	return response.data.user.email ?? userId;
+};
+
+/** Resolves a display name for the inviter; falls back to email then userId. */
+const resolveInviterName = async (
+	admin: SupabaseClient<Database>,
+	actorUserId: string,
+): Promise<string> => {
+	const response = await admin.auth.admin.getUserById(actorUserId);
+	if (response.error) {
+		return actorUserId;
+	}
+	const user = response.data.user;
+	return (
+		(user.user_metadata?.["full_name"] as string | undefined) ??
+		(user.user_metadata?.["name"] as string | undefined) ??
+		user.email ??
+		actorUserId
+	);
 };
 
 export const upsertWorkspaceMembership = async (
@@ -362,7 +380,17 @@ export const createWorkspaceInviteInSupabase = async (
 		? `${process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000"}/invite/${inviteIdForUrl}`
 		: inviteUrl;
 
-	await sendInviteEmail(email, workspace.name, finalInviteUrl);
+	// Send workspace invite email
+	const inviterName = await resolveInviterName(admin, input.actorUserId);
+	const emailResult = await sendInviteEmail({
+		to: email,
+		workspaceName: workspace.name,
+		inviterName,
+		inviteUrl: finalInviteUrl,
+	} satisfies SendInviteEmailInput);
+	if ("error" in emailResult) {
+		console.warn("[sendInviteEmail] Failed to send invite email:", emailResult.error);
+	}
 
 	return getWorkspaceAccessSettingsFromSupabase(admin, workspace.id);
 };
@@ -841,9 +869,18 @@ export const resendWorkspaceInviteInSupabase = async (
 		throw new Error(`reset invite expiry: ${updateResult.error.message}`);
 	}
 
-	// Send placeholder email
+	// Send invite email via real @repo/email implementation
 	const inviteUrl = `${process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000"}/invite/${inviteResult.data.id}`;
-	await sendInviteEmail(inviteResult.data.email, workspace.name, inviteUrl);
+	const resendInviterName = await resolveInviterName(admin, input.actorUserId);
+	const resendEmailResult = await sendInviteEmail({
+		to: inviteResult.data.email,
+		workspaceName: workspace.name,
+		inviterName: resendInviterName,
+		inviteUrl,
+	} satisfies SendInviteEmailInput);
+	if ("error" in resendEmailResult) {
+		console.warn("[sendInviteEmail] Failed to resend invite email:", resendEmailResult.error);
+	}
 
 	await insertAuditLog(admin, {
 		workspaceId: workspace.id,
