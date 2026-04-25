@@ -1,6 +1,11 @@
 "use client";
 
 import { Button } from "@repo/design-system/components/ui/button";
+import {
+	Collapsible,
+	CollapsibleContent,
+	CollapsibleTrigger,
+} from "@repo/design-system/components/ui/collapsible";
 import { Input } from "@repo/design-system/components/ui/input";
 import { Label } from "@repo/design-system/components/ui/label";
 import {
@@ -16,14 +21,17 @@ import {
 	SelectValue,
 } from "@repo/design-system/components/ui/select";
 import { Separator } from "@repo/design-system/components/ui/separator";
+import { Switch } from "@repo/design-system/components/ui/switch";
 import type {
 	CarouselComponent,
+	DegreesOfFreedomSpec,
 	LimitedTimeOfferComponent,
 	ParameterFormat,
 	WaComponent,
 	WaTemplateCategory,
 } from "@repo/domain";
 import { ensureAuthOtpButton } from "@repo/domain";
+import { ChevronDownIcon } from "lucide-react";
 import type { Route } from "next";
 import { useRouter } from "next/navigation";
 import { useCallback, useMemo, useState } from "react";
@@ -34,6 +42,11 @@ import { WhatsAppTemplatePreview } from "../whatsapp-template-preview";
 import { ComponentTree } from "./component-tree";
 import { BodyEditor } from "./editors/body-editor";
 import { ButtonsEditor } from "./editors/buttons-editor";
+import {
+	CallPermissionEditor,
+	buildCallPermissionComponents,
+	callPermissionStateFromComponents,
+} from "./editors/call-permission-editor";
 import { CAROUSEL_CARDS_MIN, CarouselEditor } from "./editors/carousel-editor";
 import { CouponEditor } from "./editors/coupon-editor";
 import { FooterEditor } from "./editors/footer-editor";
@@ -50,7 +63,7 @@ export type ComponentKey =
 	| "BUTTONS"
 	| "CAROUSEL";
 
-type TemplateMode = "standard" | "carousel" | "coupon_code" | "lto";
+type TemplateMode = "standard" | "carousel" | "coupon_code" | "lto" | "call_permission";
 
 const LANGUAGES: Array<{ value: string; label: string }> = [
 	{ value: "en_US", label: "English (US)" },
@@ -99,9 +112,13 @@ export function TemplateBuilderShell({ mode, initialTemplate }: Props) {
 									"buttons" in c &&
 									Array.isArray(c.buttons) &&
 									c.buttons.some((b: { type: string }) => b.type === "COPY_CODE"),
-						  )
-						? "coupon_code"
-						: "standard",
+					  )
+					? "coupon_code"
+					: template.components.some(
+								(c) => c.type === "CALL_PERMISSION_REQUEST",
+					  )
+					? "call_permission"
+					: "standard",
 		[template.components],
 	);
 
@@ -165,7 +182,19 @@ export function TemplateBuilderShell({ mode, initialTemplate }: Props) {
 				updatedAt: new Date().toISOString(),
 			}));
 			setSelected("BODY");
-			} else {
+		} else if (mode === "call_permission") {
+			// Switch to call_permission: set MARKETING category + inject BODY + CALL_PERMISSION_REQUEST.
+			const cprComps = buildCallPermissionComponents(
+				callPermissionStateFromComponents(template.components),
+			);
+			setTemplate((prev) => ({
+				...prev,
+				category: "MARKETING", // call_permission must be MARKETING
+				components: cprComps,
+				updatedAt: new Date().toISOString(),
+			}));
+			setSelected("BODY");
+		} else {
 				// Switch to standard: remove carousel/LTO components.
 				const existingBody = template.components.find((c) => c.type === "BODY");
 				const bodyComp: WaComponent = existingBody ?? {
@@ -299,6 +328,7 @@ export function TemplateBuilderShell({ mode, initialTemplate }: Props) {
 				category: template.category,
 				parameterFormat: template.parameterFormat,
 				components: normalizedComponents,
+				degreesOfFreedomSpec: template.degreesOfFreedomSpec,
 			};
 			const isEdit = mode === "edit";
 			const url =
@@ -417,10 +447,11 @@ export function TemplateBuilderShell({ mode, initialTemplate }: Props) {
 							<SelectValue />
 						</SelectTrigger>
 					<SelectContent>
-						<SelectItem value="standard">Standard</SelectItem>
-						<SelectItem value="carousel">Carousel</SelectItem>
-						<SelectItem value="coupon_code">Coupon Code</SelectItem>
-						<SelectItem value="lto">Limited-Time Offer</SelectItem>
+					<SelectItem value="standard">Standard</SelectItem>
+					<SelectItem value="carousel">Carousel</SelectItem>
+					<SelectItem value="coupon_code">Coupon Code</SelectItem>
+					<SelectItem value="lto">Limited-Time Offer</SelectItem>
+					<SelectItem value="call_permission">Call Permission</SelectItem>
 					</SelectContent>
 					</Select>
 				</div>
@@ -429,7 +460,7 @@ export function TemplateBuilderShell({ mode, initialTemplate }: Props) {
 					<Select
 						onValueChange={(v) => update({ category: v as WaTemplateCategory })}
 						value={template.category}
-						disabled={templateMode === "carousel"}
+						disabled={templateMode === "carousel" || templateMode === "call_permission"}
 					>
 						<SelectTrigger className="h-8 w-36">
 							<SelectValue />
@@ -623,7 +654,7 @@ export function TemplateBuilderShell({ mode, initialTemplate }: Props) {
 					}
 				/>
 			)}
-				{templateMode === "lto" &&
+			{templateMode === "lto" &&
 				(() => {
 					const ltoComp = components.find(
 						(c): c is LimitedTimeOfferComponent =>
@@ -665,10 +696,31 @@ export function TemplateBuilderShell({ mode, initialTemplate }: Props) {
 							}}
 						/>
 					);
-				})()}
-							</div>
-						</div>
-					</ResizablePanel>
+		})()}
+
+			{templateMode === "call_permission" && (
+				<CallPermissionEditor
+					components={components}
+					onChange={(next) =>
+						setTemplate((prev) => ({
+							...prev,
+							components: next,
+							updatedAt: new Date().toISOString(),
+						}))
+					}
+				/>
+			)}
+
+			{/* BORD-366: Creative Optimizations — only for MARKETING templates */}
+				{template.category === "MARKETING" && (
+					<CreativeOptimizationsPanel
+						value={template.degreesOfFreedomSpec}
+						onChange={(spec) => update({ degreesOfFreedomSpec: spec })}
+					/>
+				)}
+					</div>
+				</div>
+			</ResizablePanel>
 					<ResizableHandle withHandle />
 
 					{/* Right pane: preview */}
@@ -747,6 +799,132 @@ function EmptyEditor({
 				Add component
 			</Button>
 		</div>
+	);
+}
+
+// ── BORD-366: Creative Optimizations panel ──────────────────────────────────
+
+function CreativeOptimizationsPanel({
+	value,
+	onChange,
+}: {
+	value?: DegreesOfFreedomSpec;
+	onChange: (spec: DegreesOfFreedomSpec | undefined) => void;
+}) {
+	const [open, setOpen] = useState(false);
+
+	const spec = value?.creative_features_spec ?? {};
+	const imageHandle = spec.image_handle ?? false;
+	const bodyText = spec.body_text ?? false;
+	const samplingRate = spec.using_opt_in_out_signals?.sampling_rate ?? 1.0;
+
+	const updateSpec = (patch: Partial<typeof spec>) => {
+		const next = { ...spec, ...patch };
+		// If everything is falsy/defaults, clear the spec
+		const isEmpty =
+			!next.image_handle &&
+			!next.body_text &&
+			next.using_opt_in_out_signals?.sampling_rate === undefined;
+		onChange(isEmpty ? undefined : { creative_features_spec: next });
+	};
+
+	return (
+		<Collapsible open={open} onOpenChange={setOpen}>
+			<CollapsibleTrigger asChild>
+				<button
+					type="button"
+					className="flex w-full items-center justify-between rounded-lg border border-dashed px-3 py-2 text-sm text-muted-foreground hover:text-foreground transition-colors mt-4"
+				>
+					<span className="font-medium">Advanced: Creative Optimizations</span>
+					<ChevronDownIcon
+						className={`size-4 transition-transform ${open ? "rotate-180" : ""}`}
+					/>
+				</button>
+			</CollapsibleTrigger>
+			<CollapsibleContent>
+				<div className="mt-2 rounded-lg border bg-muted/20 p-4 space-y-4">
+					<p className="text-xs text-muted-foreground">
+						Let Meta A/B test creative variations for this marketing template
+						(MM API only). Meta may show different image or body text variants to
+						optimize engagement.
+					</p>
+
+					{/* Image variations */}
+					<div className="flex items-center justify-between gap-3">
+						<div className="flex-1 min-w-0 space-y-0.5">
+							<Label className="text-sm font-medium leading-none">
+								Let Meta test image variations
+							</Label>
+							<p className="text-xs text-muted-foreground">
+								Meta may substitute the header image with tested alternatives.
+							</p>
+						</div>
+						<Switch
+							checked={imageHandle}
+							onCheckedChange={(checked) =>
+								updateSpec({ image_handle: checked || undefined })
+							}
+						/>
+					</div>
+
+					<Separator />
+
+					{/* Body text variations */}
+					<div className="flex items-center justify-between gap-3">
+						<div className="flex-1 min-w-0 space-y-0.5">
+							<Label className="text-sm font-medium leading-none">
+								Let Meta test body text variations
+							</Label>
+							<p className="text-xs text-muted-foreground">
+								Meta may rephrase the body text while preserving meaning.
+							</p>
+						</div>
+						<Switch
+							checked={bodyText}
+							onCheckedChange={(checked) =>
+								updateSpec({ body_text: checked || undefined })
+							}
+						/>
+					</div>
+
+					<Separator />
+
+					{/* Sampling rate */}
+					<div className="space-y-2">
+						<div className="flex items-center justify-between gap-3">
+							<Label
+								className="text-sm font-medium leading-none"
+								htmlFor="sampling-rate"
+							>
+								Opt-in/out signal sampling rate
+							</Label>
+							<span className="text-sm font-mono text-muted-foreground">
+								{samplingRate.toFixed(2)}
+							</span>
+						</div>
+						<p className="text-xs text-muted-foreground">
+							Fraction of users (0.0–1.0) whose opt-in/out signals Meta uses for
+							optimisation. Default 1.0 = all users.
+						</p>
+						<input
+							id="sampling-rate"
+							type="range"
+							min={0}
+							max={1}
+							step={0.05}
+							value={samplingRate}
+							onChange={(e) => {
+								const rate = Number.parseFloat(e.target.value);
+								updateSpec({
+									using_opt_in_out_signals: { sampling_rate: rate },
+								});
+							}}
+							className="w-full accent-primary"
+						/>
+					</div>
+				</div>
+			</CollapsibleContent>
+		</Collapsible>
 	);
 }
 

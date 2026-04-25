@@ -93,6 +93,10 @@ export interface ButtonUrl {
 	text: string;
 	url: string;
 	example?: [string];
+	/** MM API only: Android app package name for deep-link attribution (BORD-364) */
+	android_app_package_name?: string; // e.g. 'com.example.myapp'
+	/** MM API only: Android deep-link URL for attribution (BORD-364) */
+	android_deep_link_url?: string; // e.g. 'myapp://product/123'
 }
 
 export interface ButtonCopyCode {
@@ -133,6 +137,14 @@ export type WaButton =
 	| ButtonOtp
 	| ButtonFlow
 	| ButtonVoiceCall;
+
+// --- Call Permission Request (BORD-365) ------------------------------------
+
+export interface CallPermissionRequestComponent {
+	type: "CALL_PERMISSION_REQUEST";
+	/** The button label shown to the user, e.g. 'Tap to allow us to call you' */
+	text: string;
+}
 
 // --- Limited-Time Offer (BORD-359) -----------------------------------------
 
@@ -176,7 +188,23 @@ export type WaComponent =
 	| FooterComponent
 	| ButtonsComponent
 	| CarouselComponent
-	| LimitedTimeOfferComponent;
+	| LimitedTimeOfferComponent
+	| CallPermissionRequestComponent;
+
+// --- Creative Optimizations (BORD-366) ------------------------------------
+
+export interface CreativeFeaturesSpec {
+	/** Sampling rate for opt-in/opt-out engagement signals (0.0–1.0). */
+	using_opt_in_out_signals?: { sampling_rate: number };
+	/** Let Meta test image variations. */
+	image_handle?: boolean;
+	/** Let Meta test body text variations. */
+	body_text?: boolean;
+}
+
+export interface DegreesOfFreedomSpec {
+	creative_features_spec: CreativeFeaturesSpec;
+}
 
 export interface WaTemplate {
 	/** internal Switchbord id (uuid) */
@@ -193,6 +221,8 @@ export interface WaTemplate {
 	rejectionReason?: string;
 	qualityScore?: "GREEN" | "YELLOW" | "RED" | "UNKNOWN";
 	components: WaComponent[];
+	/** BORD-366: degrees_of_freedom_spec for Meta creative A/B optimizations (MM API). */
+	degreesOfFreedomSpec?: DegreesOfFreedomSpec;
 	createdAt: string;
 	updatedAt: string;
 }

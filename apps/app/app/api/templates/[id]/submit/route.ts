@@ -76,7 +76,26 @@ const componentsForMeta = (components: WaComponent[]): unknown[] =>
 			return { type: "FOOTER", text: c.text };
 		}
 		if (c.type === "BUTTONS") {
-			return { type: "BUTTONS", buttons: c.buttons };
+			return {
+				type: "BUTTONS",
+				buttons: c.buttons.map((btn) => {
+					if (btn.type === "URL") {
+						return {
+							type: "URL",
+							text: btn.text,
+							url: btn.url,
+							...(btn.example ? { example: btn.example } : {}),
+							...(btn.android_app_package_name
+								? { android_app_package_name: btn.android_app_package_name }
+								: {}),
+							...(btn.android_deep_link_url
+								? { android_deep_link_url: btn.android_deep_link_url }
+								: {}),
+						};
+					}
+					return btn;
+				}),
+			};
 		}
 		// Carousel component (BORD-368) — lower-case "carousel" per Meta API.
 		if (c.type === "CAROUSEL") {
@@ -119,7 +138,7 @@ const componentsForMeta = (components: WaComponent[]): unknown[] =>
 				})),
 			};
 		}
-		return c;
+			return c;
 	});
 
 interface Params {

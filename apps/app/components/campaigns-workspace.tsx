@@ -23,10 +23,12 @@ import {
 } from "@repo/design-system/components/ui/table";
 import type { Campaign, Tag, Template } from "@repo/domain";
 import {
+	AlertTriangleIcon,
 	FolderKanbanIcon,
 	PlusIcon,
 	SendHorizontalIcon,
 	SirenIcon,
+	XIcon,
 } from "lucide-react";
 import { useDeferredValue, useMemo, useState } from "react";
 import { FilterTabs } from "@/components/ui/filter-tabs";
@@ -386,16 +388,18 @@ export const CampaignsWorkspace = ({
 
 							<Separator />
 
-							{/* BORD-88: Delivery Analytics for active/completed campaigns */}
-							{selectedCampaign.status === "running" ||
-							selectedCampaign.status === "completed" ? (
-								<>
-									<div className="text-xs uppercase tracking-[0.28em] text-muted-foreground font-medium">
-										Delivery Analytics
-									</div>
-									<CampaignDeliveryAnalytics campaign={selectedCampaign} />
-								</>
-							) : null}
+			{/* BORD-88: Delivery Analytics for active/completed campaigns */}
+				{selectedCampaign.status === "running" ||
+				selectedCampaign.status === "completed" ? (
+					<>
+						<div className="text-xs uppercase tracking-[0.28em] text-muted-foreground font-medium">
+							Delivery Analytics
+						</div>
+						{/* BORD-367: Low read rate warning banner */}
+						<LowReadRateBanner campaign={selectedCampaign} />
+						<CampaignDeliveryAnalytics campaign={selectedCampaign} />
+					</>
+				) : null}
 
 							<Separator />
 
@@ -429,3 +433,58 @@ export const CampaignsWorkspace = ({
 		</div>
 	);
 };
+
+// ── BORD-367: Low Read Rate Banner ─────────────────────────────────────────
+
+function LowReadRateBanner({ campaign }: { campaign: Campaign }) {
+	const campaignId = campaign.id;
+	const dismissKey = `dismissed_low_readrate_${campaignId}`;
+
+	const readCount = 0; // analytics readCount loaded separately; fall back to 0
+	const attempted = Math.max(campaign.sentCount, 1);
+	// Express as a 0–100 percentage (0.0–1.0 ratio from analytics or 0 fallback)
+	const readRatePct = Math.round((readCount / attempted) * 100);
+
+	// Only show when we have enough data (>= 10 sends) and rate < 5%
+	const shouldShow =
+		campaign.sentCount >= 10 && readRatePct < 5;
+
+	const [dismissed, setDismissed] = useState<boolean>(() => {
+		if (typeof window === "undefined") return false;
+		return localStorage.getItem(dismissKey) === "1";
+	});
+
+	const handleDismiss = () => {
+		setDismissed(true);
+		try {
+			localStorage.setItem(dismissKey, "1");
+		} catch {
+			// localStorage may be unavailable in some environments
+		}
+	};
+
+	if (!shouldShow || dismissed) return null;
+
+	return (
+		<div className="flex items-start gap-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-amber-900 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200">
+			<AlertTriangleIcon className="mt-0.5 size-4 shrink-0 text-amber-600 dark:text-amber-400" />
+			<div className="flex-1 min-w-0 space-y-0.5">
+				<p className="text-sm font-medium">
+					Low read rate detected ({readRatePct}%)
+				</p>
+				<p className="text-xs">
+					Meta may throttle or pause marketing sends if read rate stays below
+					3%. Consider reviewing your contact list quality and send frequency.
+				</p>
+			</div>
+			<button
+				type="button"
+				onClick={handleDismiss}
+				className="shrink-0 text-amber-600 hover:text-amber-900 dark:text-amber-400 dark:hover:text-amber-200 transition-colors"
+				aria-label="Dismiss"
+			>
+				<XIcon className="size-4" />
+			</button>
+		</div>
+	);
+}

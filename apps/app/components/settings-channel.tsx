@@ -1481,6 +1481,44 @@ const MmApiSection = () => {
 				</div>
 			</div>
 
+			{/* BORD-367: Marketing Message Limits info card */}
+			<div className="rounded-lg border border-border/70 bg-muted/30 p-4 space-y-3">
+				<div className="flex items-start gap-2">
+					<InfoIcon className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+					<div className="space-y-1">
+						<p className="text-sm font-semibold leading-none">
+							Marketing Message Limits
+						</p>
+						<p className="text-xs text-muted-foreground leading-relaxed">
+							Meta enforces a per-user 24-hour marketing message frequency cap.
+							Each user can receive a limited number of marketing messages per
+							day across all businesses — if the cap is reached, your message
+							will not be delivered to that contact.
+						</p>
+						<p className="text-xs text-muted-foreground leading-relaxed">
+							Contacts can opt out of your marketing messages at any time via
+							WhatsApp. Switchbord handles opt-out signals automatically through
+							the <span className="font-mono text-xs">user_preferences</span>{" "}
+							webhook and will suppress future sends to opted-out contacts.
+						</p>
+						<p className="text-xs text-muted-foreground leading-relaxed">
+							If your campaign read rate drops significantly, Meta may reduce
+							your marketing send quota. Monitor read rates in Campaign
+							Analytics.
+						</p>
+						<a
+							href="https://developers.facebook.com/docs/whatsapp/marketing-messages/messaging-limits"
+							target="_blank"
+							rel="noopener noreferrer"
+							className="inline-flex items-center gap-1 text-xs text-primary hover:underline mt-1"
+						>
+							Meta Docs: Marketing message limits
+							<ExternalLinkIcon className="size-3" />
+						</a>
+					</div>
+				</div>
+			</div>
+
 			{/* Save button */}
 			<div className="flex flex-col sm:flex-row sm:items-center gap-3">
 				<Button

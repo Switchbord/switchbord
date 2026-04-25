@@ -147,7 +147,11 @@ export function ButtonsEditor({ value, category, onChange }: Props) {
 								<Trash2Icon className="size-3.5" />
 							</Button>
 						</div>
-						<ButtonFields onChange={(next) => update(idx, next)} value={btn} />
+						<ButtonFields
+							category={category}
+							onChange={(next) => update(idx, next)}
+							value={btn}
+						/>
 					</li>
 				))}
 			</ul>
@@ -158,9 +162,11 @@ export function ButtonsEditor({ value, category, onChange }: Props) {
 function ButtonFields({
 	value,
 	onChange,
+	category,
 }: {
 	value: WaButton;
 	onChange: (next: WaButton) => void;
+	category?: WaTemplateCategory;
 }) {
 	switch (value.type) {
 		case "QUICK_REPLY":
@@ -195,6 +201,46 @@ function ButtonFields({
 							value={value.example?.[0] ?? ""}
 						/>
 					)}
+					{category === "MARKETING" && (
+						<>
+							<div className="flex items-center gap-2 pt-1">
+								<Label className="text-xs text-muted-foreground shrink-0">
+									Android App Package
+								</Label>
+								<span className="rounded bg-sky-100 px-1.5 py-0.5 text-[10px] font-semibold text-sky-700 leading-none">
+									MM API only
+								</span>
+							</div>
+							<Input
+								onChange={(e) =>
+									onChange({
+										...value,
+										android_app_package_name: e.target.value || undefined,
+									})
+								}
+								placeholder="com.example.myapp"
+								value={value.android_app_package_name ?? ""}
+							/>
+							<div className="flex items-center gap-2">
+								<Label className="text-xs text-muted-foreground shrink-0">
+									Android Deep Link URL
+								</Label>
+								<span className="rounded bg-sky-100 px-1.5 py-0.5 text-[10px] font-semibold text-sky-700 leading-none">
+									MM API only
+								</span>
+							</div>
+							<Input
+								onChange={(e) =>
+									onChange({
+										...value,
+										android_deep_link_url: e.target.value || undefined,
+									})
+								}
+								placeholder="myapp://promo/{{1}}"
+								value={value.android_deep_link_url ?? ""}
+							/>
+						</>
+					)}
 				</div>
 			);
 		case "PHONE_NUMBER":
@@ -210,7 +256,7 @@ function ButtonFields({
 						onChange={(e) =>
 							onChange({ ...value, phone_number: e.target.value })
 						}
-						placeholder="+14155552671"
+						placeholder="+141****2671"
 						value={value.phone_number}
 					/>
 				</div>

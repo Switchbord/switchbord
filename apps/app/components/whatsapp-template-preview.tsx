@@ -54,7 +54,7 @@ interface LooseButton {
 }
 
 interface LooseComponent {
-	readonly type: "HEADER" | "BODY" | "FOOTER" | "BUTTONS" | "CAROUSEL" | "LIMITED_TIME_OFFER" | string;
+	readonly type: "HEADER" | "BODY" | "FOOTER" | "BUTTONS" | "CAROUSEL" | "LIMITED_TIME_OFFER" | "CALL_PERMISSION_REQUEST" | string;
 	readonly format?: HeaderFormat | string;
 	readonly text?: string;
 	readonly buttons?: readonly LooseButton[];
@@ -321,6 +321,9 @@ export function WhatsAppTemplatePreview(props: TemplatePreviewProps) {
 	const buttonsComp = components.find((c) => c.type === "BUTTONS");
 	const carouselComp = components.find((c) => c.type === "CAROUSEL");
 	const ltoComp = components.find((c) => c.type === "LIMITED_TIME_OFFER");
+	const callPermComp = components.find(
+		(c) => c.type === "CALL_PERMISSION_REQUEST",
+	);
 
 	if (components.length === 0) {
 		return (
@@ -397,6 +400,16 @@ export function WhatsAppTemplatePreview(props: TemplatePreviewProps) {
 			{footer?.text && (
 				<div className="mt-1 px-[9px] text-[13px] text-[#667781] leading-[17px]">
 					{footer.text}
+				</div>
+			)}
+
+			{/* Call Permission Request button (BORD-365) */}
+			{callPermComp?.text && (
+				<div className="flex h-10 items-center justify-center gap-2 border-t border-[#E9EDEF] bg-white">
+					<PhoneIncoming className="size-4 text-[#00A5F4]" />
+					<span className="text-[14px] font-medium text-[#00A5F4]">
+						{callPermComp.text}
+					</span>
 				</div>
 			)}
 

@@ -35,6 +35,18 @@ export interface SendMarketingMessageInput {
 	 * Omit (or pass undefined) for no expiry.
 	 */
 	readonly ttl?: number;
+	/**
+	 * BORD-366: degrees_of_freedom_spec — let Meta A/B test creative variations.
+	 * Enables Meta to test image/body-text variations and use opt-in/out signals.
+	 * MM API exclusive.
+	 */
+	readonly degreesOfFreedomSpec?: {
+		creative_features_spec: {
+			using_opt_in_out_signals?: { sampling_rate: number };
+			image_handle?: boolean;
+			body_text?: boolean;
+		};
+	};
 	/** Optional injectable fetch for testing. */
 	readonly fetchImpl?: typeof fetch;
 }
@@ -71,6 +83,10 @@ export const buildSendMarketingPayload = (
 	// Cloud API does NOT support ttl for marketing templates — MM API only.
 	if (input.ttl !== undefined) {
 		base.ttl = input.ttl;
+	}
+	// BORD-366: Include degrees_of_freedom_spec when provided for creative A/B testing.
+	if (input.degreesOfFreedomSpec !== undefined) {
+		base.degrees_of_freedom_spec = input.degreesOfFreedomSpec;
 	}
 	return base;
 };
