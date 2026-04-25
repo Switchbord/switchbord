@@ -18,6 +18,7 @@ import {
 import { Separator } from "@repo/design-system/components/ui/separator";
 import type {
 	CarouselComponent,
+	LimitedTimeOfferComponent,
 	ParameterFormat,
 	WaComponent,
 	WaTemplateCategory,
@@ -38,6 +39,7 @@ import { CouponEditor } from "./editors/coupon-editor";
 import { FooterEditor } from "./editors/footer-editor";
 import { HeaderMediaEditor } from "./editors/header-media-editor";
 import { HeaderTextEditor } from "./editors/header-text-editor";
+import { LtoEditor, createEmptyLtoValue } from "./editors/lto-editor";
 import { VariablePanel } from "./editors/variable-panel";
 import { type BuilderTemplate, createEmptyTemplate } from "./template-mapper";
 
@@ -48,7 +50,7 @@ export type ComponentKey =
 	| "BUTTONS"
 	| "CAROUSEL";
 
-type TemplateMode = "standard" | "carousel" | "coupon_code";
+type TemplateMode = "standard" | "carousel" | "coupon_code" | "lto";
 
 const LANGUAGES: Array<{ value: string; label: string }> = [
 	{ value: "en_US", label: "English (US)" },
@@ -89,15 +91,17 @@ export function TemplateBuilderShell({ mode, initialTemplate }: Props) {
 		() =>
 			template.components.some((c) => c.type === "CAROUSEL")
 				? "carousel"
-				: template.components.some(
-							(c) =>
-								c.type === "BUTTONS" &&
-								"buttons" in c &&
-								Array.isArray(c.buttons) &&
-								c.buttons.some((b: { type: string }) => b.type === "COPY_CODE"),
-						)
-					? "coupon_code"
-					: "standard",
+				: template.components.some((c) => c.type === "LIMITED_TIME_OFFER")
+					? "lto"
+					: template.components.some(
+								(c) =>
+									c.type === "BUTTONS" &&
+									"buttons" in c &&
+									Array.isArray(c.buttons) &&
+									c.buttons.some((b: { type: string }) => b.type === "COPY_CODE"),
+						  )
+						? "coupon_code"
+						: "standard",
 		[template.components],
 	);
 
@@ -143,6 +147,21 @@ export function TemplateBuilderShell({ mode, initialTemplate }: Props) {
 				...prev,
 				category: "MARKETING", // coupon_code must be MARKETING
 				components: [bodyComp, couponButtons],
+				updatedAt: new Date().toISOString(),
+			}));
+			setSelected("BODY");
+		} else if (mode === "lto") {
+			// Switch to LTO: set MARKETING category + inject LTO_COMPONENT + BODY + BUTTONS(COPY_CODE).
+			const empty = createEmptyLtoValue();
+			const ltoComps: WaComponent[] = [
+				empty.lto as LimitedTimeOfferComponent,
+				empty.body,
+				empty.buttons,
+			];
+			setTemplate((prev) => ({
+				...prev,
+				category: "MARKETING", // LTO must be MARKETING
+				components: ltoComps,
 				updatedAt: new Date().toISOString(),
 			}));
 			setSelected("BODY");
@@ -401,6 +420,7 @@ export function TemplateBuilderShell({ mode, initialTemplate }: Props) {
 						<SelectItem value="standard">Standard</SelectItem>
 						<SelectItem value="carousel">Carousel</SelectItem>
 						<SelectItem value="coupon_code">Coupon Code</SelectItem>
+						<SelectItem value="lto">Limited-Time Offer</SelectItem>
 					</SelectContent>
 					</Select>
 				</div>
@@ -591,18 +611,61 @@ export function TemplateBuilderShell({ mode, initialTemplate }: Props) {
 										/>
 									);
 								})()}
-					{templateMode === "coupon_code" && (
-					<CouponEditor
-						components={components}
-						onChange={(next) =>
-							setTemplate((prev) => ({
-								...prev,
-								components: next,
-								updatedAt: new Date().toISOString(),
-							}))
-						}
-					/>
-				)}
+			{templateMode === "coupon_code" && (
+				<CouponEditor
+					components={components}
+					onChange={(next) =>
+						setTemplate((prev) => ({
+							...prev,
+							components: next,
+							updatedAt: new Date().toISOString(),
+						}))
+					}
+				/>
+			)}
+				{templateMode === "lto" &&
+				(() => {
+					const ltoComp = components.find(
+						(c): c is LimitedTimeOfferComponent =>
+							c.type === "LIMITED_TIME_OFFER",
+					);
+					const bodyComp = components.find((c) => c.type === "BODY");
+					const buttonsComp = components.find((c) => c.type === "BUTTONS");
+					if (!ltoComp) return null;
+					return (
+						<LtoEditor
+							value={{
+								lto: ltoComp,
+								body: bodyComp?.type === "BODY"
+									? bodyComp
+									: { type: "BODY", text: "" },
+								buttons: buttonsComp?.type === "BUTTONS"
+									? buttonsComp
+									: { type: "BUTTONS", buttons: [{ type: "COPY_CODE", example: [""] }] },
+							}}
+							onChange={(next) => {
+								setTemplate((prev) => {
+									const others = prev.components.filter(
+										(c) =>
+											c.type !== "LIMITED_TIME_OFFER" &&
+											c.type !== "BODY" &&
+											c.type !== "BUTTONS",
+									);
+									return {
+										...prev,
+										components: [
+											...others,
+											next.lto,
+											next.body,
+											next.buttons,
+										],
+										updatedAt: new Date().toISOString(),
+									};
+								});
+							}}
+						/>
+					);
+				})()}
 							</div>
 						</div>
 					</ResizablePanel>
