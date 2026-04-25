@@ -803,6 +803,7 @@ export const InboxWorkspace = ({
 			override: {
 				body: string;
 				templateComponents: import("@repo/whatsapp").TemplateComponent[];
+				templateLocale?: string;
 			},
 		) => {
 			const selectedConversationId = selectedConversationIdRef.current;
@@ -861,12 +862,13 @@ export const InboxWorkspace = ({
 					{
 						method: "POST",
 						headers: { "Content-Type": "application/json" },
-						body: JSON.stringify({
-							body: override.body,
-							sendMode: mode,
-							templateName: selectedTemplate.name,
-							templateComponents: override.templateComponents,
-						}),
+					body: JSON.stringify({
+						body: override.body,
+						sendMode: mode,
+						templateName: selectedTemplate.name,
+						templateLocale: override.templateLocale,
+						templateComponents: override.templateComponents,
+					}),
 					},
 				);
 
@@ -2221,11 +2223,12 @@ export const InboxWorkspace = ({
 					onOpenChange={setTemplateDialogOpen}
 					// biome-ignore lint/style/noNonNullAssertion: guarded by find check above
 					template={templates.find((t) => t.id === selectedTemplateId)!}
-					onConfirm={({ body, templateComponents }) => {
+					onConfirm={({ body, templateComponents, templateLocale }) => {
 						setTemplateDialogOpen(false);
 						void sendDraftWithComponents("template", {
 							body,
 							templateComponents,
+							templateLocale,
 						});
 					}}
 					isSending={isSending}

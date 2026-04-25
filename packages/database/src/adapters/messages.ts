@@ -183,6 +183,7 @@ export const appendOutboundMessageInSupabase = async (
 		readonly body: string;
 		readonly sendMode: Message["sendMode"];
 		readonly templateName?: string;
+		readonly templateLocale?: string;
 		readonly templateComponents?: readonly import('@repo/whatsapp').TemplateComponent[];
 		readonly mediaUrl?: string;
 		readonly mediaType?: "image" | "video" | "document" | "audio";
@@ -266,17 +267,35 @@ export const appendOutboundMessageInSupabase = async (
 			admin,
 			conversation.workspace_id,
 		);
-		const locale = "en_US"; // default locale when not explicitly provided
-		const validation = validateTemplateSend(
-			{ templateName: input.templateName, locale },
-			knownTemplates.map((t) => ({
-				name: t.name,
-				locale: t.locale,
-				status: t.status,
-			})),
-		);
-		if (!validation.valid) {
-			throw new Error(`template_validation_failed: ${validation.reason}`);
+		if (input.templateLocale) {
+			// Exact locale validation: validate against the locale the operator picked
+			const validation = validateTemplateSend(
+				{ templateName: input.templateName, locale: input.templateLocale },
+				knownTemplates.map((t) => ({
+					name: t.name,
+					locale: t.locale,
+					status: t.status,
+				})),
+			);
+			if (!validation.valid) {
+				throw new Error(`template_validation_failed: ${validation.reason}`);
+			}
+		} else {
+			// Legacy fallback: find any approved version of this template
+			const approvedMatch = knownTemplates.find(
+				(t) => t.name === input.templateName && t.status === "approved",
+			);
+			if (!approvedMatch) {
+				const anyMatch = knownTemplates.find(
+					(t) => t.name === input.templateName,
+				);
+				if (anyMatch) {
+					throw new Error(
+						`template_validation_failed: Template "${input.templateName}" has no approved locale`,
+					);
+				}
+				// Template unknown — let the worker handle it
+			}
 		}
 	}
 

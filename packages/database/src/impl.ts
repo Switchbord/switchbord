@@ -1174,6 +1174,7 @@ export interface AppendOutboundMessageInput {
 	readonly body: string;
 	readonly sendMode: Message["sendMode"];
 	readonly templateName?: string;
+	readonly templateLocale?: string;
 	readonly templateComponents?: readonly import("@repo/whatsapp").TemplateComponent[];
 	readonly mediaUrl?: string;
 	readonly mediaType?: "image" | "video" | "document" | "audio";

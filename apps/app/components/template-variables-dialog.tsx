@@ -22,23 +22,64 @@ export interface TemplateVariablesDialogProps {
 	readonly onConfirm: (opts: {
 		body: string;
 		templateComponents: TemplateComponent[];
+		templateLocale: string;
 	}) => void;
 	readonly isSending: boolean;
 }
 
-function buildRenderedBody(preview: string, values: string[]): string {
-	return preview
-		.replace(/\[var_(\d+)\]/g, (_, n) => values[parseInt(n, 10) - 1] ?? "")
-		.replace(/\{\{(\d+)\}\}/g, (_, n) => values[parseInt(n, 10) - 1] ?? "");
+// Derive variables directly from components (overrides stale DB .variables column)
+function extractVariablesFromComponents(
+	components: readonly Record<string, unknown>[] | undefined,
+): string[] {
+	if (!components || components.length === 0) return [];
+	const seen = new Set<string>();
+	const result: string[] = [];
+	for (const comp of components) {
+		const text = typeof comp.text === "string" ? comp.text : "";
+		const matches = text.match(/\{\{(\d+)\}\}/g) ?? [];
+		for (const m of matches) {
+			if (!seen.has(m)) {
+				seen.add(m);
+				result.push(m);
+			}
+		}
+	}
+	// Sort numerically: {{1}} < {{2}} < {{3}}
+	return result.sort((a, b) => {
+		const na = parseInt(a.replace(/[{}]/g, ""), 10);
+		const nb = parseInt(b.replace(/[{}]/g, ""), 10);
+		return na - nb;
+	});
+}
+
+function buildRenderedBody(
+	preview: string,
+	vars: string[],
+	values: string[],
+): string {
+	let result = preview;
+	vars.forEach((v, i) => {
+		// v is like "{{1}}"
+		result = result.replaceAll(v, values[i] ?? "");
+	});
+	// Also handle [var_N] placeholders that extractPreviewFromComponents generates
+	result = result.replace(
+		/\[var_(\d+)\]/g,
+		(_, n) => values[parseInt(n, 10) - 1] ?? "",
+	);
+	return result;
 }
 
 function buildSampleValues(
+	vars: string[],
 	values: string[],
 ): Record<string, string> {
 	const result: Record<string, string> = {};
-	values.forEach((val, i) => {
-		result[`{{${i + 1}}}`] = val;
-		result[String(i + 1)] = val;
+	vars.forEach((v, i) => {
+		result[v] = values[i] ?? "";
+		// Also map numeric key for legacy usage
+		const num = v.replace(/[{}]/g, "");
+		result[num] = values[i] ?? "";
 	});
 	return result;
 }
@@ -50,44 +91,53 @@ export function TemplateVariablesDialog({
 	onConfirm,
 	isSending,
 }: TemplateVariablesDialogProps) {
-	const hasVariables = template.variables.length > 0;
+	// Use components-derived variables (accurate) falling back to DB column
+	const effectiveVariables = extractVariablesFromComponents(
+		template.components as readonly Record<string, unknown>[] | undefined,
+	);
+	const vars =
+		effectiveVariables.length > 0
+			? effectiveVariables
+			: template.variables.map((v) => `{{${v}}}`);
+
+	const hasVariables = vars.length > 0;
 	const [values, setValues] = useState<string[]>(() =>
-		Array(template.variables.length).fill(""),
+		Array(vars.length).fill(""),
 	);
 
 	// Reset values when template changes
 	const [lastTemplateId, setLastTemplateId] = useState(template.id);
 	if (template.id !== lastTemplateId) {
 		setLastTemplateId(template.id);
-		setValues(Array(template.variables.length).fill(""));
+		setValues(Array(vars.length).fill(""));
 	}
 
 	const allFilled = !hasVariables || values.every((v) => v.trim().length > 0);
 
-	const renderedBody = buildRenderedBody(template.preview, values);
+	const renderedBody = buildRenderedBody(template.preview, vars, values);
 
-	const sampleValues = buildSampleValues(values);
+	const sampleValues = buildSampleValues(vars, values);
 
 	const hasComponents =
 		Array.isArray(template.components) && template.components.length > 0;
 
 	function handleConfirm() {
-		const bodyComponents: TemplateComponent[] =
-			hasVariables
-				? [
-						{
-							type: "body",
-							parameters: values.map((val) => ({
-								type: "text" as const,
-								text: val,
-							})),
-						},
-					]
-				: [];
+		const bodyComponents: TemplateComponent[] = hasVariables
+			? [
+					{
+						type: "body",
+						parameters: vars.map((_, i) => ({
+							type: "text" as const,
+							text: values[i] ?? "",
+						})),
+					},
+				]
+			: [];
 
 		onConfirm({
 			body: renderedBody,
 			templateComponents: bodyComponents,
+			templateLocale: template.locale,
 		});
 	}
 
@@ -117,11 +167,10 @@ export function TemplateVariablesDialog({
 					<div className="grid grid-cols-2 gap-6 py-2">
 						{/* Left: variable inputs */}
 						<div className="flex flex-col gap-4">
-							{template.variables.map((variable, i) => {
-								const num = variable.match(/\d+/)?.[0] ?? String(i + 1);
+							{vars.map((variable, i) => {
 								return (
 									<div key={variable} className="flex flex-col gap-1.5">
-										<Label className="text-sm">Variable {num}</Label>
+										<Label className="text-sm">Variable {variable}</Label>
 										<Input
 											placeholder={`Enter value for ${variable}`}
 											value={values[i] ?? ""}
