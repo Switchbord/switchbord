@@ -217,7 +217,7 @@ exports[`AccountAlertsPanel > renders alerts table with severity/status/type col
                 class="p-2 align-middle whitespace-nowrap [&:has([role=checkbox])]:pr-0 [&>[role=checkbox]]:translate-y-[2px] text-muted-foreground"
                 data-slot="table-cell"
               >
-                4/16/2026, 10:00:00 AM
+                2026-04-16 10:00 UTC
               </td>
             </tr>
           </tbody>
