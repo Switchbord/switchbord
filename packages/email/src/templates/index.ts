@@ -1,1 +1,1 @@
-export { InviteEmail, type InviteEmailProps } from "./invite-email.js";
+export { InviteEmail, type InviteEmailProps } from "./invite-email";

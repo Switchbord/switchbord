@@ -8,7 +8,7 @@ vi.mock("resend", () => ({
 	},
 }));
 
-import { sendInviteEmail } from "./send.js";
+import { sendInviteEmail } from "./send";
 
 describe("sendInviteEmail", () => {
 	beforeEach(() => {

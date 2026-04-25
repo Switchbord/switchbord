@@ -1,6 +1,6 @@
 import { render } from "@react-email/render";
 import { describe, expect, it } from "vitest";
-import { InviteEmail } from "./invite-email.js";
+import { InviteEmail } from "./invite-email";
 
 describe("<InviteEmail />", () => {
 	it("renders workspaceName, inviterName, and inviteUrl into the HTML", async () => {

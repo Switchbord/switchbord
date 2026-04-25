@@ -1,10 +1,10 @@
-export { getResendClient, getResendFrom, RESEND_FROM } from "./client.js";
+export { getResendClient, getResendFrom, RESEND_FROM } from "./client";
 export {
 	type SendInviteEmailInput,
 	type SendResult,
 	sendInviteEmail,
-} from "./send.js";
+} from "./send";
 export {
 	InviteEmail,
 	type InviteEmailProps,
-} from "./templates/invite-email.js";
+} from "./templates/invite-email";

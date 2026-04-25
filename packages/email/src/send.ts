@@ -1,5 +1,5 @@
-import { getResendClient, getResendFrom } from "./client.js";
-import { InviteEmail } from "./templates/invite-email.js";
+import { getResendClient, getResendFrom } from "./client";
+import { InviteEmail } from "./templates/invite-email";
 
 export type SendResult = { id: string } | { error: string };
 
