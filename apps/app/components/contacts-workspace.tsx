@@ -802,9 +802,12 @@ const CsvImportButton = ({ onImported }: CsvImportButtonProps) => {
 
 export const ContactsWorkspace = ({
 	initialContacts,
+	totalContactCount,
 	workspaceId,
 }: {
 	initialContacts: Contact[];
+	/** Total contacts in workspace (from server, for display). */
+	totalContactCount?: number;
 	workspaceId: string;
 }) => {
 	const router = useRouter();
@@ -842,20 +845,28 @@ export const ContactsWorkspace = ({
 			.catch(() => {});
 	}, []);
 
-	// When activeTagFilters change or search query changes, fetch server-filtered contacts.
-	// Debounced 300ms to avoid a request per keystroke when search is active.
+	// Server-side search + filter.
+	// Fires whenever the query OR tag filters change.
+	// With 13k+ contacts, ALL text search must go server-side — client-side
+	// filtering only searches the initial 50-contact page snapshot.
 	useEffect(() => {
-		if (activeTagFilters.length === 0) {
-			// No active tag filter — revert to server snapshot and refresh to
-			// pick up any contacts added/edited during this session.
+		const hasSearch = deferredQuery.trim().length > 0;
+		const hasTags = activeTagFilters.length > 0;
+
+		if (!hasSearch && !hasTags) {
+			// Nothing active — revert to server snapshot (the initial 50).
+			// router.refresh() re-runs the server page to pick up mutations.
 			setServerTotalCount(null);
 			router.refresh();
 			return;
 		}
+
 		setTagFilterLoading(true);
 		const params = new URLSearchParams();
 		for (const tag of activeTagFilters) params.append("tag", tag);
-		if (deferredQuery) params.set("search", deferredQuery);
+		if (hasSearch) params.set("search", deferredQuery.trim());
+		// Request enough results to be useful; server caps at 200
+		params.set("limit", "200");
 
 		const timer = setTimeout(() => {
 			fetch(`/api/contacts?${params.toString()}`)
@@ -894,27 +905,19 @@ export const ContactsWorkspace = ({
 	const [deleteTarget, setDeleteTarget] = useState<Contact | null>(null);
 
 	const filteredContacts = useMemo(() => {
-		// When tag filter is active, server already filtered — just apply status filter
+		// When server search is active (query or tags), contacts[] is already
+		// server-filtered — only apply the status filter client-side.
+		// Never client-side text-search: with 13k+ contacts the initial snapshot
+		// is only 50 rows, so client filtering on it silently misses most matches.
 		const normalizedQuery = deferredQuery.trim().toLowerCase();
+		const serverHandled = normalizedQuery.length > 0 || activeTagFilters.length > 0;
 		return contacts.filter((contact) => {
 			if (statusFilter !== "all" && contact.subscriberStatus !== statusFilter) {
 				return false;
 			}
-			// When tag filter is active, skip client-side text search (server handles it)
-			if (activeTagFilters.length > 0) return true;
-			if (!normalizedQuery) return true;
-			return [
-				contact.name,
-				contact.externalReferenceId,
-				contact.phoneNumber,
-				contact.email,
-				contact.locale,
-				...contact.tags.map(({ label }) => label),
-			]
-				.filter(Boolean)
-				.join(" ")
-				.toLowerCase()
-				.includes(normalizedQuery);
+			// Server already applied text + tag filters — no further text filtering needed
+			if (serverHandled) return true;
+			return true;
 		});
 	}, [deferredQuery, contacts, statusFilter, activeTagFilters]);
 
@@ -1227,17 +1230,18 @@ export const ContactsWorkspace = ({
 				<div className="flex flex-col gap-6">
 					{/* Metrics */}
 					<div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-						<div className="rounded-xl border border-border/70 p-4">
-							<div className="text-sm text-muted-foreground">
-								Total contacts
-							</div>
-							<div className={`mt-1 ${metricValueClassName}`}>
-								{contacts.length}
-							</div>
-							<p className="mt-2 text-xs text-muted-foreground">
-								Unified contact ledger across inbox, campaigns, and journeys.
-							</p>
+					<div className="rounded-xl border border-border/70 p-4">
+						<div className="text-sm text-muted-foreground">
+							Total contacts
 						</div>
+						<div className={`mt-1 ${metricValueClassName}`}>
+							{/* Show the real server-side count when no search/filter active */}
+							{serverTotalCount ?? totalContactCount ?? contacts.length}
+						</div>
+						<p className="mt-2 text-xs text-muted-foreground">
+							Unified contact ledger across inbox, campaigns, and journeys.
+						</p>
+					</div>
 						<div className="rounded-xl border border-border/70 p-4">
 							<div className="text-sm text-muted-foreground">Subscribed</div>
 							<div className={`mt-1 ${metricValueClassName}`}>
@@ -1347,11 +1351,21 @@ export const ContactsWorkspace = ({
 										</select>
 									</div>
 								)}
-								{tagFilterLoading && (
-									<span className="text-xs text-muted-foreground">
-										Loading...
-									</span>
-								)}
+					{tagFilterLoading && (
+								<span className="text-xs text-muted-foreground animate-pulse">
+									Searching {(totalContactCount ?? 0).toLocaleString()} contacts…
+								</span>
+							)}
+							{!tagFilterLoading && serverTotalCount !== null && (
+								<span className="text-xs text-muted-foreground">
+									{filteredContacts.length} of {serverTotalCount.toLocaleString()} results
+								</span>
+							)}
+							{!tagFilterLoading && serverTotalCount === null && (totalContactCount ?? 0) > 50 && !deferredQuery && (
+								<span className="text-xs text-muted-foreground">
+									Showing 50 of {(totalContactCount ?? 0).toLocaleString()} — type to search all
+								</span>
+							)}
 								{activeTagFilters.length > 0 && (
 									<Button
 										size="sm"
