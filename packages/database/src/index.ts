@@ -48,12 +48,14 @@ export type {
 	LlmSpendBySourceRow,
 	MessagingFunnel,
 	MessagingTrendPoint,
+	CampaignMmMetrics,
 } from "./adapters/observability";
 export {
 	getLlmSpendByModel,
 	getLlmSpendBySource,
 	getMessagingFunnel,
 	getMessagingTrend,
+	fetchCampaignMmMetrics,
 } from "./adapters/observability";
 export {
 	executeRetentionSweep,

@@ -270,6 +270,87 @@ export async function getMessagingFunnel(
 	}
 }
 
+// ─── Campaign MM Insights ───
+
+/**
+ * BORD-356: Per-campaign daily Meta MM Insights metrics.
+ *
+ * Reads from `campaign_mm_metrics` which is populated by the Insights API
+ * polling cron (wired up in a follow-on ticket). When the table has no rows
+ * for the campaign the function returns empty arrays with the static benchmark
+ * constants — callers can use the benchmarks even before polling is live.
+ *
+ * Returns a stable shape so the analytics UI can render benchmark comparisons
+ * regardless of whether historical data is available.
+ */
+export interface CampaignMmMetrics {
+	readonly dates: string[];
+	readonly sent: number[];
+	readonly delivered: number[];
+	readonly readCount: number[];
+	readonly clicked: number[];
+	/** Meta industry-average read rate (~65 %). */
+	readonly benchmarkReadRate: number;
+	/** Meta industry-average click rate (~5 %). */
+	readonly benchmarkClickRate: number;
+}
+
+export async function fetchCampaignMmMetrics(
+	// biome-ignore lint/suspicious/noExplicitAny: generated types lag new columns.
+	admin: SupabaseClient<Database> | SupabaseClient<any, any, any>,
+	campaignId: string,
+): Promise<CampaignMmMetrics> {
+	const empty: CampaignMmMetrics = {
+		dates: [],
+		sent: [],
+		delivered: [],
+		readCount: [],
+		clicked: [],
+		benchmarkReadRate: 0.65,
+		benchmarkClickRate: 0.05,
+	};
+
+	try {
+		// biome-ignore lint/suspicious/noExplicitAny: campaign_mm_metrics not yet in generated types.
+		const { data, error } = await (admin as any)
+			.from("campaign_mm_metrics")
+			.select("date, sent, delivered, read_count, clicked")
+			.eq("campaign_id", campaignId)
+			.order("date", { ascending: true })
+			.limit(365);
+
+		if (error) {
+			console.warn(
+				`[observability] fetchCampaignMmMetrics failed for ${campaignId}: ${error.message}`,
+			);
+			return empty;
+		}
+
+		const rows = (data ?? []) as Array<{
+			date: string;
+			sent: number;
+			delivered: number;
+			read_count: number;
+			clicked: number;
+		}>;
+
+		return {
+			dates: rows.map((r) => r.date),
+			sent: rows.map((r) => r.sent ?? 0),
+			delivered: rows.map((r) => r.delivered ?? 0),
+			readCount: rows.map((r) => r.read_count ?? 0),
+			clicked: rows.map((r) => r.clicked ?? 0),
+			benchmarkReadRate: 0.65,
+			benchmarkClickRate: 0.05,
+		};
+	} catch (err) {
+		console.warn(
+			`[observability] fetchCampaignMmMetrics crashed: ${err instanceof Error ? err.message : String(err)}`,
+		);
+		return empty;
+	}
+}
+
 /**
  * Daily messaging trend for the last `days` days.
  * Returns sent/delivered/received per day (ISO date string).

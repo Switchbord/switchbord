@@ -19,12 +19,16 @@ import {
 import type { Campaign } from "@repo/domain";
 import {
 	AlertTriangleIcon,
+	BarChart2Icon,
 	CheckCircleIcon,
+	DollarSignIcon,
 	EyeIcon,
+	MousePointerClickIcon,
 	XCircleIcon,
 } from "lucide-react";
 
 // ─── BORD-88: Campaign Delivery Analytics Component ───
+// BORD-361: Added benchmark comparison, click rate, cost/delivered, Campaign Performance section.
 
 interface DeliveryAnalyticsData {
 	readonly totalSent: number;
@@ -38,9 +42,43 @@ interface DeliveryAnalyticsData {
 		readonly errorMessage: string;
 		readonly count: number;
 	}[];
+	/** BORD-361: click count from message_click_events (optional). */
+	readonly clickCount?: number;
 }
 
 const formatPercent = (value: number) => `${Math.round(value * 100)}%`;
+
+// ─── Benchmark badge ─────────────────────────────────────────────────────────
+
+/**
+ * Small inline badge showing actual vs benchmark value.
+ * tone "above"  = actual >= benchmark (good, green)
+ * tone "below"  = actual <  benchmark (amber)
+ */
+const BenchmarkBadge = ({
+	actual,
+	benchmark,
+	label,
+}: {
+	actual: number;
+	benchmark: number;
+	label: string;
+}) => {
+	const above = actual >= benchmark;
+	return (
+		<span
+			className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium ${
+				above
+					? "bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400"
+					: "bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400"
+			}`}
+		>
+			{above ? "▲" : "▼"} {label} benchmark {formatPercent(benchmark)}
+		</span>
+	);
+};
+
+// ─── Summary card ─────────────────────────────────────────────────────────────
 
 const SummaryCard = ({
 	icon: Icon,
@@ -80,6 +118,68 @@ const SummaryCard = ({
 	);
 };
 
+// ─── Benchmark bar row ────────────────────────────────────────────────────────
+
+/**
+ * Single row inside the Campaign Performance card.
+ * Shows a labelled progress bar with an actual value, a benchmark line, and a badge.
+ */
+const BenchmarkRow = ({
+	label,
+	actual,
+	benchmark,
+	benchmarkLabel,
+}: {
+	label: string;
+	actual: number;
+	benchmark: number;
+	benchmarkLabel: string;
+}) => {
+	const pct = Math.round(actual * 100);
+	const benchmarkPct = Math.round(benchmark * 100);
+	const above = actual >= benchmark;
+
+	return (
+		<div className="flex flex-col gap-1.5">
+			<div className="flex items-center justify-between gap-2 text-sm">
+				<span className="font-medium">{label}</span>
+				<div className="flex items-center gap-2">
+					<span className="text-muted-foreground">{formatPercent(actual)}</span>
+					<BenchmarkBadge
+						actual={actual}
+						benchmark={benchmark}
+						label={benchmarkLabel}
+					/>
+				</div>
+			</div>
+			<div className="relative h-2 w-full overflow-hidden rounded-full bg-secondary">
+				{/* Actual value bar */}
+				<div
+					className={`absolute left-0 top-0 h-full rounded-full transition-all ${
+						above ? "bg-green-500" : "bg-amber-500"
+					}`}
+					style={{ width: `${Math.min(pct, 100)}%` }}
+				/>
+				{/* Benchmark marker */}
+				<div
+					className="absolute top-0 h-full w-0.5 bg-muted-foreground/50"
+					style={{ left: `${Math.min(benchmarkPct, 100)}%` }}
+					title={`Benchmark: ${formatPercent(benchmark)}`}
+				/>
+			</div>
+			<div className="text-[11px] text-muted-foreground">
+				Industry benchmark: {formatPercent(benchmark)}
+			</div>
+		</div>
+	);
+};
+
+// ─── Main component ───────────────────────────────────────────────────────────
+
+// BORD-361 benchmark constants
+const BENCHMARK_READ_RATE = 0.65;
+const BENCHMARK_CLICK_RATE = 0.05;
+
 export const CampaignDeliveryAnalytics = ({
 	campaign,
 	analytics,
@@ -92,11 +192,15 @@ export const CampaignDeliveryAnalytics = ({
 	const totalDelivered = analytics?.totalDelivered ?? campaign.deliveredCount;
 	const totalFailed = analytics?.totalFailed ?? campaign.failedCount;
 	const readCount = analytics?.readCount ?? 0;
+	const clickCount = analytics?.clickCount ?? 0;
 
 	const attempted = Math.max(totalSent, 1);
+	const deliveredBase = Math.max(totalDelivered, 1);
 	const deliveryRate = analytics?.deliveryRate ?? totalDelivered / attempted;
 	const failureRate = analytics?.failureRate ?? totalFailed / attempted;
 	const readRate = analytics?.readRate ?? readCount / attempted;
+	// BORD-361: click rate is clicks / delivered (more meaningful than clicks / sent)
+	const clickRate = totalDelivered > 0 ? clickCount / deliveredBase : 0;
 
 	const errorBreakdown = analytics?.errorBreakdown ?? [];
 
@@ -140,6 +244,28 @@ export const CampaignDeliveryAnalytics = ({
 				/>
 			</div>
 
+			{/* BORD-361: Click rate + Cost/delivered row */}
+			<div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+				<SummaryCard
+					icon={MousePointerClickIcon}
+					label="Click rate"
+					value={formatPercent(clickRate)}
+					subtitle={
+						clickCount > 0
+							? `${clickCount} clicks of ${totalDelivered} delivered`
+							: "No clicks recorded yet"
+					}
+					tone={clickRate >= BENCHMARK_CLICK_RATE ? "success" : "neutral"}
+				/>
+				<SummaryCard
+					icon={DollarSignIcon}
+					label="Cost / delivered"
+					value="N/A"
+					subtitle="Configure spend in settings"
+					tone="neutral"
+				/>
+			</div>
+
 			{/* Delivery progress bar */}
 			<Card className="border-border/70">
 				<CardHeader className="gap-2 pb-3">
@@ -171,6 +297,33 @@ export const CampaignDeliveryAnalytics = ({
 							/>
 						</>
 					) : null}
+				</CardContent>
+			</Card>
+
+			{/* BORD-361: Campaign Performance — benchmark comparison section */}
+			<Card className="border-border/70">
+				<CardHeader className="gap-2 pb-3">
+					<div className="flex items-center gap-2">
+						<BarChart2Icon className="size-4 text-muted-foreground" />
+						<CardTitle className="text-sm">Campaign Performance</CardTitle>
+					</div>
+					<CardDescription>
+						Actual rates vs Meta industry benchmarks
+					</CardDescription>
+				</CardHeader>
+				<CardContent className="flex flex-col gap-5">
+					<BenchmarkRow
+						label="Read rate"
+						actual={readRate}
+						benchmark={BENCHMARK_READ_RATE}
+						benchmarkLabel="read"
+					/>
+					<BenchmarkRow
+						label="Click rate"
+						actual={clickRate}
+						benchmark={BENCHMARK_CLICK_RATE}
+						benchmarkLabel="click"
+					/>
 				</CardContent>
 			</Card>
 

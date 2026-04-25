@@ -1250,12 +1250,26 @@ export const dispatchMessageViaMetaInSupabase = async (
 			});
 
 			const mmAcceptedStatus = mapProviderMessageStatus("accepted");
+
+			// BORD-356: Extract ad_id from the MM API response if present.
+			// The raw response shape is { messages: [{ id: string }], ... } but Meta
+			// may also surface an `ad_id` top-level field for campaign-linked sends.
+			// biome-ignore lint/suspicious/noExplicitAny: raw MM response shape varies.
+			const mmRaw = mmResult.raw as any;
+			const mmAdId: string | null =
+				(typeof mmRaw?.ad_id === "string" ? mmRaw.ad_id : null) ??
+				(typeof mmRaw?.messages?.[0]?.ad_id === "string"
+					? mmRaw.messages[0].ad_id
+					: null);
+
 			const mmUpdateResult = await admin
 				.from("messages")
 				.update({
 					provider_message_id: mmResult.providerMessageId,
 					status: mmAcceptedStatus,
 					error_code: null,
+					// biome-ignore lint/suspicious/noExplicitAny: mm_ad_id is a new column not yet in generated types.
+					...(mmAdId !== null ? ({ mm_ad_id: mmAdId } as any) : {}),
 					payload: mergeMessagePayload(message.payload, {
 						dispatchRequest: toJson(payload),
 						dispatchResponse: toJson(mmResult.raw),
