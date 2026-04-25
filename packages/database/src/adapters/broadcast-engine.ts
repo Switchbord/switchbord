@@ -297,6 +297,8 @@ export const processOutboxBatch = async (
 	const campaignTemplateMap = new Map<string, string>();
 	// BORD-352: also track template category to route MARKETING to MM API
 	const campaignTemplateCategoryMap = new Map<string, string>();
+	// BORD-362: track per-campaign MM send TTL (seconds); undefined = no TTL
+	const campaignMmSendTtlMap = new Map<string, number | undefined>();
 	if (campaignIds.length > 0) {
 		const campaignsResult = await admin
 			.from("campaigns")
@@ -353,6 +355,13 @@ export const processOutboxBatch = async (
 					? (templateCategoryMap.get(campaign.template_id) ?? "")
 					: "",
 			);
+			// BORD-362: mm_send_ttl is not yet in generated types — cast through any
+			// biome-ignore lint/suspicious/noExplicitAny: mm_send_ttl pending generated-types refresh (BORD-362)
+			const mmSendTtlRaw = (campaign as any).mm_send_ttl;
+			campaignMmSendTtlMap.set(
+				campaign.id,
+				typeof mmSendTtlRaw === "number" ? mmSendTtlRaw : undefined,
+			);
 		}
 	}
 
@@ -394,6 +403,8 @@ export const processOutboxBatch = async (
 					templateName,
 					languageCode: "en",
 					token: accessToken,
+					// BORD-362: TTL from campaign settings or message payload; undefined = no TTL (message does not expire)
+					ttl: campaignMmSendTtlMap.get(entry.campaign_id),
 				});
 				await admin
 					.from("broadcast_outbox")

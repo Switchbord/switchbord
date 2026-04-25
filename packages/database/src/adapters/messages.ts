@@ -1242,6 +1242,11 @@ export const dispatchMessageViaMetaInSupabase = async (
 				messageActivitySharing: Boolean(
 					channelAny?.mm_api_message_activity_sharing ?? true,
 				),
+				// BORD-362: TTL from campaign settings or message payload; undefined = no TTL (message does not expire)
+				ttl:
+					typeof messagePayload.mmSendTtl === "number"
+						? messagePayload.mmSendTtl
+						: undefined,
 			});
 
 			const mmAcceptedStatus = mapProviderMessageStatus("accepted");
@@ -1340,6 +1345,15 @@ export const dispatchMessageViaMetaInSupabase = async (
 					) as Error & { metaRateLimitCode: number };
 					rateLimitErr.metaRateLimitCode = mmErrorCode;
 					throw rateLimitErr;
+				}
+				// BORD-362: Message TTL expired — arrived as a send-time error (131047)
+				// or as a status=failed webhook with code 130429. At send time we
+				// fail the dispatch immediately with 'ttl_expired'.
+				if (mmErrorCode === 131047 || mmErrorCode === 130429) {
+					await failMessageDispatchInSupabase(admin, job, "ttl_expired");
+					throw new Error(
+						`MM API: message TTL expired — not delivered within TTL window (${mmErrorCode})`,
+					);
 				}
 				// Generic MM API failure
 				const errorMsg =

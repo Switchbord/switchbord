@@ -27,6 +27,14 @@ export interface SendMarketingMessageInput {
 	readonly token: string;
 	/** Share delivery/read events with Meta for MM campaign optimisation. Defaults true. */
 	readonly messageActivitySharing?: boolean;
+	/**
+	 * BORD-362: Time-To-Live in seconds for the marketing message.
+	 * Messages not delivered within this window are cancelled by Meta.
+	 * MM API exclusive — Cloud API does not support TTL for marketing templates.
+	 * For LTO (Limited-Time Offer) templates, set this to the offer expiration window.
+	 * Omit (or pass undefined) for no expiry.
+	 */
+	readonly ttl?: number;
 	/** Optional injectable fetch for testing. */
 	readonly fetchImpl?: typeof fetch;
 }
@@ -51,7 +59,7 @@ export const buildSendMarketingPayload = (
 	if (input.components && input.components.length > 0) {
 		templateBlock.components = input.components;
 	}
-	return {
+	const base: Record<string, unknown> = {
 		messaging_product: "whatsapp",
 		recipient_type: "individual",
 		to: input.to,
@@ -59,6 +67,12 @@ export const buildSendMarketingPayload = (
 		message_activity_sharing: input.messageActivitySharing ?? true,
 		template: templateBlock,
 	};
+	// BORD-362: Include TTL when provided. Omitting the field means no expiry.
+	// Cloud API does NOT support ttl for marketing templates — MM API only.
+	if (input.ttl !== undefined) {
+		base.ttl = input.ttl;
+	}
+	return base;
 };
 
 export class MetaMarketingMessageError extends Error {
