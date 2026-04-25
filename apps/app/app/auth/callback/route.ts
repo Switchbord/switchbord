@@ -67,6 +67,38 @@ export const GET = async (request: NextRequest) => {
 	const code = searchParams.get("code");
 	const next = searchParams.get("next") ?? "/";
 
+	// Handle OTP token_hash flows (password recovery, email confirmation, invite)
+	// This is the PKCE token_hash path used when email templates link to
+	// /auth/callback?token_hash=...&type=recovery&next=/update-password
+	const tokenHash = searchParams.get("token_hash");
+	const type = searchParams.get(
+		"type",
+	) as import("@supabase/supabase-js").EmailOtpType | null;
+
+	if (tokenHash && type) {
+		try {
+			const supabase = await createServerSupabaseClient();
+			const { error } = await supabase.auth.verifyOtp({
+				type,
+				token_hash: tokenHash,
+			});
+			if (!error) {
+				const redirectUrl = new URL(next, origin);
+				return NextResponse.redirect(redirectUrl);
+			}
+			console.error(
+				"[auth/callback] OTP verification failed:",
+				error.message,
+			);
+		} catch (err) {
+			console.error("[auth/callback] OTP verification error:", err);
+		}
+		// OTP failed — redirect to sign-in with error
+		const signInUrl = new URL("/sign-in", origin);
+		signInUrl.searchParams.set("error", "auth_callback_failed");
+		return NextResponse.redirect(signInUrl);
+	}
+
 	if (code) {
 		try {
 			const supabase = await createServerSupabaseClient();
