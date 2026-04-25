@@ -1310,6 +1310,25 @@ export const dispatchMessageViaMetaInSupabase = async (
 				if (mmErrorCode === 131050) {
 					// User has stopped marketing messages
 					await failMessageDispatchInSupabase(admin, job, "user_opted_out");
+					// Best-effort: mark the contact as unsubscribed so future sends skip them.
+					try {
+						await admin
+							.from("contacts")
+							.update({
+								subscriber_status: "unsubscribed",
+								updated_at: new Date().toISOString(),
+							})
+							.eq("workspace_id", job.workspace_id)
+							.eq("wa_id", recipient ?? "");
+						console.log(
+							`[mm-api] contact ${recipient} marked unsubscribed after 131050 (workspace ${job.workspace_id})`,
+						);
+					} catch (subErr) {
+						console.warn(
+							"[mm-api] failed to mark contact unsubscribed after 131050",
+							(subErr as Error).message,
+						);
+					}
 					throw new Error(
 						`MM API: user opted out of marketing messages (${mmErrorCode})`,
 					);

@@ -98,6 +98,11 @@ type Normalised = {
 	readonly wabaId?: string;
 	readonly ownerBusinessId?: string;
 	readonly adAccountId?: string;
+	// BORD-358: user_preferences opt-in/opt-out
+	readonly userPreferencesUpdate?: {
+		readonly waId: string;
+		readonly status: "unsubscribed" | "subscribed";
+	};
 };
 
 const normaliseField = (
@@ -235,11 +240,47 @@ const normaliseField = (
 					pickString(value, "phone_number_id", "display_phone_number") ?? null,
 				severity: "info",
 			};
-		case "user_preferences":
-			return {
-				entityId: pickString(value, "user_id", "wa_id") ?? null,
-				severity: "info",
-			};
+		case "user_preferences": {
+			// BORD-358: extract wa_id and opt-in/opt-out intent so the caller can
+			// update contacts.subscriber_status.
+			const waId = pickString(value, "wa_id", "user_id");
+			if (waId) {
+				// Format A: user_preferences: [{ type: "marketing", status: "stop"|"start" }]
+				const prefArr = Array.isArray(value.user_preferences)
+					? (value.user_preferences as Array<Record<string, unknown>>)
+					: [];
+				const prefStatus =
+					prefArr.length > 0 ? asString(prefArr[0].status) : undefined;
+
+				// Format B: statuses: [{ type: "stop"|"resume" }]
+				const statusArr = Array.isArray(value.statuses)
+					? (value.statuses as Array<Record<string, unknown>>)
+					: [];
+				const statusType =
+					statusArr.length > 0 ? asString(statusArr[0].type) : undefined;
+
+				// Resolve a canonical preference signal
+				const rawSignal = prefStatus ?? statusType;
+				const subscriberStatus: "unsubscribed" | "subscribed" | undefined =
+					rawSignal === "stop"
+						? "unsubscribed"
+						: rawSignal === "start" || rawSignal === "resume"
+							? "subscribed"
+							: undefined;
+
+				if (subscriberStatus !== undefined) {
+					return {
+						entityId: waId,
+						severity: "info",
+						userPreferencesUpdate: { waId, status: subscriberStatus },
+					};
+				}
+				// wa_id present but no actionable signal — just log it
+				return { entityId: waId, severity: "info" };
+			}
+			// No wa_id — fall through to a generic info row
+			return { entityId: null, severity: "info" };
+		}
 		case "calls":
 			return {
 				entityId: pickString(value, "call_id", "id", "phone_number_id") ?? null,
@@ -311,6 +352,11 @@ export interface HandleDomainWebhookFieldResult {
 	readonly wabaId?: string;
 	readonly ownerBusinessId?: string;
 	readonly adAccountId?: string;
+	// BORD-358: user_preferences opt-in/opt-out — set when user_preferences carries a stop/start signal
+	readonly userPreferencesUpdate?: {
+		readonly waId: string;
+		readonly status: "unsubscribed" | "subscribed";
+	};
 }
 
 /**
@@ -408,6 +454,10 @@ export const handleDomainWebhookField = async (
 		}),
 		...(normalised.adAccountId !== undefined && {
 			adAccountId: normalised.adAccountId,
+		}),
+		// Pass through user_preferences update signal when present (BORD-358)
+		...(normalised.userPreferencesUpdate !== undefined && {
+			userPreferencesUpdate: normalised.userPreferencesUpdate,
 		}),
 	};
 };

@@ -399,7 +399,106 @@ describe("getDomainEventCounts", () => {
 	});
 });
 
-// BORD-352: MM API activation event normalisation tests
+// BORD-358: user_preferences stop/start normalisation
+describe("handleDomainWebhookField — user_preferences opt-in/opt-out", () => {
+	it("maps user_preferences[status=stop] to userPreferencesUpdate={status:unsubscribed}", async () => {
+		const { admin, domainRows } = buildFakeAdmin();
+		const result = await handleDomainWebhookField(admin, {
+			...BASE,
+			webhookEventId: "evt-up-stop",
+			field: "user_preferences",
+			value: {
+				wa_id: "15551234567",
+				user_preferences: [{ type: "marketing", status: "stop" }],
+			},
+		});
+		expect(result.handled).toBe(true);
+		expect(result.family).toBe("user");
+		expect(result.entityId).toBe("15551234567");
+		expect(result.userPreferencesUpdate).toEqual({
+			waId: "15551234567",
+			status: "unsubscribed",
+		});
+		expect(domainRows[0]?.entity_id).toBe("15551234567");
+	});
+
+	it("maps user_preferences[status=start] to userPreferencesUpdate={status:subscribed}", async () => {
+		const { admin } = buildFakeAdmin();
+		const result = await handleDomainWebhookField(admin, {
+			...BASE,
+			webhookEventId: "evt-up-start",
+			field: "user_preferences",
+			value: {
+				wa_id: "15551234567",
+				user_preferences: [{ type: "marketing", status: "start" }],
+			},
+		});
+		expect(result.userPreferencesUpdate).toEqual({
+			waId: "15551234567",
+			status: "subscribed",
+		});
+	});
+
+	it("maps statuses[type=stop] to userPreferencesUpdate={status:unsubscribed}", async () => {
+		const { admin } = buildFakeAdmin();
+		const result = await handleDomainWebhookField(admin, {
+			...BASE,
+			webhookEventId: "evt-statuses-stop",
+			field: "user_preferences",
+			value: {
+				wa_id: "15559876543",
+				statuses: [{ type: "stop" }],
+			},
+		});
+		expect(result.userPreferencesUpdate).toEqual({
+			waId: "15559876543",
+			status: "unsubscribed",
+		});
+	});
+
+	it("maps statuses[type=resume] to userPreferencesUpdate={status:subscribed}", async () => {
+		const { admin } = buildFakeAdmin();
+		const result = await handleDomainWebhookField(admin, {
+			...BASE,
+			webhookEventId: "evt-statuses-resume",
+			field: "user_preferences",
+			value: {
+				wa_id: "15559876543",
+				statuses: [{ type: "resume" }],
+			},
+		});
+		expect(result.userPreferencesUpdate).toEqual({
+			waId: "15559876543",
+			status: "subscribed",
+		});
+	});
+
+	it("returns no userPreferencesUpdate when wa_id is absent", async () => {
+		const { admin } = buildFakeAdmin();
+		const result = await handleDomainWebhookField(admin, {
+			...BASE,
+			webhookEventId: "evt-up-no-waid",
+			field: "user_preferences",
+			value: { user_preferences: [{ type: "marketing", status: "stop" }] },
+		});
+		expect(result.handled).toBe(true);
+		expect(result.userPreferencesUpdate).toBeUndefined();
+		expect(result.entityId).toBeNull();
+	});
+
+	it("returns no userPreferencesUpdate when signal is missing (no actionable status)", async () => {
+		const { admin } = buildFakeAdmin();
+		const result = await handleDomainWebhookField(admin, {
+			...BASE,
+			webhookEventId: "evt-up-no-signal",
+			field: "user_preferences",
+			value: { wa_id: "15551234567" },
+		});
+		expect(result.handled).toBe(true);
+		expect(result.entityId).toBe("15551234567");
+		expect(result.userPreferencesUpdate).toBeUndefined();
+	});
+});
 describe("handleDomainWebhookField — account_update MM API events", () => {
 	it("returns mmTermsSigned=true and wabaId for MM_LITE_TERMS_SIGNED", async () => {
 		const { admin, domainRows } = buildFakeAdmin();

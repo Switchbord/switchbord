@@ -931,47 +931,72 @@ export const processStoredWebhookEventInSupabase = async (
 					if (outcome.severity === "critical") {
 						criticalDomainEvents += 1;
 					}
-					// BORD-352 / BORD-369: MM API activation — flip mm_api_enabled and
-					// set mm_api_tos_signed + mm_api_tos_signed_at when WABA accepts ToS.
-					// channels.waba_id is set at channel creation so we can match directly.
-					if (outcome.mmTermsSigned && outcome.wabaId) {
-						try {
-							// biome-ignore lint/suspicious/noExplicitAny: mm_api_* not yet in generated types
-							await (admin as any)
-								.from("channels")
-								.update({
-									mm_api_enabled: true,
-									mm_api_tos_signed: true,
-									mm_api_tos_signed_at: new Date().toISOString(),
-								})
-								.eq("waba_id", outcome.wabaId);
-						} catch (mmErr) {
-							console.warn(
-								"[mm-api] Failed to enable mm_api_enabled for waba",
-								outcome.wabaId,
-								(mmErr as Error).message,
-							);
+						// BORD-352 / BORD-369: MM API activation — flip mm_api_enabled and
+						// set mm_api_tos_signed + mm_api_tos_signed_at when WABA accepts ToS.
+						// channels.waba_id is set at channel creation so we can match directly.
+						if (outcome.mmTermsSigned && outcome.wabaId) {
+							try {
+								// biome-ignore lint/suspicious/noExplicitAny: mm_api_* not yet in generated types
+								await (admin as any)
+									.from("channels")
+									.update({
+										mm_api_enabled: true,
+										mm_api_tos_signed: true,
+										mm_api_tos_signed_at: new Date().toISOString(),
+									})
+									.eq("waba_id", outcome.wabaId);
+							} catch (mmErr) {
+								console.warn(
+									"[mm-api] Failed to enable mm_api_enabled for waba",
+									outcome.wabaId,
+									(mmErr as Error).message,
+								);
+							}
 						}
-					}
-					if (
-						outcome.adAccountLinked &&
-						outcome.adAccountId &&
-						outcome.wabaId
-					) {
-						try {
-							// biome-ignore lint/suspicious/noExplicitAny: mm_ad_account_id not yet in generated types
-							await (admin as any)
-								.from("channels")
-								.update({ mm_ad_account_id: outcome.adAccountId })
-								.eq("waba_id", outcome.wabaId);
-						} catch (mmErr) {
-							console.warn(
-								"[mm-api] Failed to set mm_ad_account_id for waba",
-								outcome.wabaId,
-								(mmErr as Error).message,
-							);
+						if (
+							outcome.adAccountLinked &&
+							outcome.adAccountId &&
+							outcome.wabaId
+						) {
+							try {
+								// biome-ignore lint/suspicious/noExplicitAny: mm_ad_account_id not yet in generated types
+								await (admin as any)
+									.from("channels")
+									.update({ mm_ad_account_id: outcome.adAccountId })
+									.eq("waba_id", outcome.wabaId);
+							} catch (mmErr) {
+								console.warn(
+									"[mm-api] Failed to set mm_ad_account_id for waba",
+									outcome.wabaId,
+									(mmErr as Error).message,
+								);
+							}
 						}
-					}
+						// BORD-358: user_preferences webhook — update contact subscriber_status
+						if (
+							outcome.userPreferencesUpdate &&
+							outcome.userPreferencesUpdate.waId
+						) {
+							try {
+								const { waId, status } = outcome.userPreferencesUpdate;
+								await admin
+									.from("contacts")
+									.update({
+										subscriber_status: status,
+										updated_at: new Date().toISOString(),
+									})
+									.eq("workspace_id", context.workspaceId)
+									.eq("wa_id", waId);
+								console.log(
+									`[user_preferences] ${waId} -> ${status} (workspace ${context.workspaceId})`,
+								);
+							} catch (upErr) {
+								console.warn(
+									"[user_preferences] failed to update subscriber_status",
+									(upErr as Error).message,
+								);
+							}
+						}
 				}
 			} catch (error) {
 				// A single field must not blow up the whole webhook — the
