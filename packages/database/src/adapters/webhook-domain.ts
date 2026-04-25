@@ -61,6 +61,9 @@ export const DOMAIN_EVENT_FIELDS: Readonly<Record<string, DomainEventFamily>> =
 		smb_app_state_sync: "smb",
 		smb_message_echoes: "smb",
 		tracking_events: "tracking",
+		// BORD-354
+		product_policy: "tracking",
+		marketing_lite: "user",
 	};
 
 export const isDomainEventField = (field: unknown): field is string =>
@@ -102,6 +105,11 @@ type Normalised = {
 	readonly userPreferencesUpdate?: {
 		readonly waId: string;
 		readonly status: "unsubscribed" | "subscribed";
+	};
+	// BORD-354: marketing_lite opt-in/opt-out
+	readonly marketingLiteUpdate?: {
+		readonly waId: string;
+		readonly status: "opted_in" | "opted_out";
 	};
 };
 
@@ -326,6 +334,37 @@ const normaliseField = (
 				entityId: pickString(value, "tracking_id", "event_id", "id") ?? null,
 				severity: "info",
 			};
+		// BORD-354: product_policy — policy update affecting marketing message eligibility
+		case "product_policy": {
+			const policyName = pickString(value, "policy_name", "name");
+			const policyStatus = asString(value.status);
+			const entityId = policyName ?? null;
+			const severity: DomainEventSeverity =
+				policyStatus === "declined" ? "warning" : "info";
+			return { entityId, severity };
+		}
+		// BORD-354: marketing_lite — contact opts in/out of marketing lite tier
+		case "marketing_lite": {
+			const waId = pickString(value, "wa_id", "user_id");
+			if (waId) {
+				const rawStatus = asString(value.status);
+				const mlStatus: "opted_in" | "opted_out" | undefined =
+					rawStatus === "opted_in"
+						? "opted_in"
+						: rawStatus === "opted_out"
+							? "opted_out"
+							: undefined;
+				if (mlStatus !== undefined) {
+					return {
+						entityId: waId,
+						severity: "info",
+						marketingLiteUpdate: { waId, status: mlStatus },
+					};
+				}
+				return { entityId: waId, severity: "info" };
+			}
+			return { entityId: null, severity: "info" };
+		}
 		default:
 			return { entityId: null, severity: "info" };
 	}
@@ -356,6 +395,11 @@ export interface HandleDomainWebhookFieldResult {
 	readonly userPreferencesUpdate?: {
 		readonly waId: string;
 		readonly status: "unsubscribed" | "subscribed";
+	};
+	// BORD-354: marketing_lite opt-in/opt-out — set when marketing_lite carries an opted_in/opted_out signal
+	readonly marketingLiteUpdate?: {
+		readonly waId: string;
+		readonly status: "opted_in" | "opted_out";
 	};
 }
 
@@ -458,6 +502,10 @@ export const handleDomainWebhookField = async (
 		// Pass through user_preferences update signal when present (BORD-358)
 		...(normalised.userPreferencesUpdate !== undefined && {
 			userPreferencesUpdate: normalised.userPreferencesUpdate,
+		}),
+		// Pass through marketing_lite update signal when present (BORD-354)
+		...(normalised.marketingLiteUpdate !== undefined && {
+			marketingLiteUpdate: normalised.marketingLiteUpdate,
 		}),
 	};
 };

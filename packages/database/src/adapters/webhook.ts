@@ -997,6 +997,33 @@ export const processStoredWebhookEventInSupabase = async (
 								);
 							}
 						}
+						// BORD-354: marketing_lite webhook — update contact marketing_lite_opted_in
+						if (
+							outcome.marketingLiteUpdate &&
+							outcome.marketingLiteUpdate.waId
+						) {
+							try {
+								const { waId, status } = outcome.marketingLiteUpdate;
+								const mlOptedIn = status === "opted_in";
+								// biome-ignore lint/suspicious/noExplicitAny: marketing_lite_opted_in not yet in generated types
+								await (admin as any)
+									.from("contacts")
+									.update({
+										marketing_lite_opted_in: mlOptedIn,
+										updated_at: new Date().toISOString(),
+									})
+									.eq("workspace_id", context.workspaceId)
+									.eq("wa_id", waId);
+								console.log(
+									`[marketing_lite] ${waId} -> ${status} (workspace ${context.workspaceId})`,
+								);
+							} catch (mlErr) {
+								console.warn(
+									"[marketing_lite] failed to update marketing_lite_opted_in",
+									(mlErr as Error).message,
+								);
+							}
+						}
 				}
 			} catch (error) {
 				// A single field must not blow up the whole webhook — the
