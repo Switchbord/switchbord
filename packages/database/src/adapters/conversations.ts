@@ -84,7 +84,7 @@ export const mapMessageRow = (row: Row<"messages">): Message => {
 	// biome-ignore lint/suspicious/noExplicitAny: media_* columns pending generated-types refresh
 	const rawRow = row as any;
 	const mediaTypeRaw = rawRow.media_type as string | null | undefined;
-	const media: Message["media"] =
+	let media: Message["media"] =
 		mediaTypeRaw &&
 		(mediaTypeRaw === "image" ||
 			mediaTypeRaw === "video" ||
@@ -105,6 +105,38 @@ export const mapMessageRow = (row: Row<"messages">): Message => {
 							: undefined,
 				}
 			: undefined;
+
+	// BORD-402: Defensive fallback — if media is still undefined but the raw
+	// payload carries a recognised messageType, derive the media object from
+	// the JSONB payload.  This covers any future gap where media_type was not
+	// written at ingest time (e.g. pre-BORD-342 rows not yet backfilled).
+	if (media === undefined && payload !== null && typeof payload === "object") {
+		const payloadMessageType = (payload as Record<string, unknown>)
+			.messageType;
+		if (
+			payloadMessageType === "image" ||
+			payloadMessageType === "video" ||
+			payloadMessageType === "audio" ||
+			payloadMessageType === "document" ||
+			payloadMessageType === "sticker"
+		) {
+			const p = payload as Record<string, unknown>;
+			const imgObj = p.image as Record<string, unknown> | undefined;
+			const vidObj = p.video as Record<string, unknown> | undefined;
+			const docObj = p.document as Record<string, unknown> | undefined;
+			const caption =
+				(typeof imgObj?.caption === "string" ? imgObj.caption : undefined) ??
+				(typeof vidObj?.caption === "string" ? vidObj.caption : undefined) ??
+				(typeof docObj?.caption === "string" ? docObj.caption : undefined);
+			const filename =
+				typeof docObj?.fileName === "string" ? docObj.fileName : undefined;
+			media = {
+				type: payloadMessageType,
+				caption,
+				filename,
+			};
+		}
+	}
 
 	return {
 		id: row.id,
