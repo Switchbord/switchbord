@@ -11,7 +11,6 @@ import {
 	CardTitle,
 } from "@repo/design-system/components/ui/card";
 import { Input } from "@repo/design-system/components/ui/input";
-import { Separator } from "@repo/design-system/components/ui/separator";
 import {
 	Table,
 	TableBody,
@@ -22,33 +21,26 @@ import {
 } from "@repo/design-system/components/ui/table";
 import type { Template } from "@repo/domain";
 import {
-	CheckCheckIcon,
-	CopyIcon,
-	Globe2Icon,
+	FileTextIcon,
+	MegaphoneIcon,
 	PackagePlusIcon,
+	PencilIcon,
 	PlusIcon,
+	RefreshCwIcon,
 	ScanTextIcon,
+	ShieldCheckIcon,
 } from "lucide-react";
 import type { Route } from "next";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useDeferredValue, useMemo, useState } from "react";
 import { FilterTabs } from "@/components/ui/filter-tabs";
-import { PageHeader } from "@/components/ui/page-header";
 import { usePublishMargaretContext } from "@/hooks/use-publish-margaret-context";
+import { TemplateSubnav } from "@/components/templates/template-subnav";
 
-const formatDateTime = (value: string) => new Date(value).toLocaleString();
-
-const templateStatusVariant = (status: Template["status"]) => {
-	switch (status) {
-		case "approved":
-			return "secondary";
-		case "rejected":
-			return "destructive";
-		default:
-			return "outline";
-	}
-};
+// ---------------------------------------------------------------------------
+// Types
+// ---------------------------------------------------------------------------
 
 const categoryFilters = [
 	{ label: "All", value: "all" },
@@ -77,18 +69,82 @@ interface SeedResponse {
 	readonly message?: string;
 }
 
+export interface TemplateStats {
+	total: number;
+	approved: number;
+	pending: number;
+	marketing: number;
+	utilityAndAuth: number;
+}
+
+// ---------------------------------------------------------------------------
+// Helpers
+// ---------------------------------------------------------------------------
+
+const formatDateTime = (value: string) => new Date(value).toLocaleString();
+
+const statusDotClass = (status: Template["status"]): string => {
+	switch (status) {
+		case "approved":
+			return "bg-emerald-500";
+		case "pending":
+			return "bg-amber-400";
+		case "rejected":
+			return "bg-red-500";
+		default:
+			return "bg-muted-foreground";
+	}
+};
+
+const CategoryIcon = ({ category }: { category: Template["category"] }) => {
+	switch (category) {
+		case "marketing":
+			return <MegaphoneIcon className="size-4 text-muted-foreground" />;
+		case "authentication":
+			return <ShieldCheckIcon className="size-4 text-muted-foreground" />;
+		default:
+			return <FileTextIcon className="size-4 text-muted-foreground" />;
+	}
+};
+
+// ---------------------------------------------------------------------------
+// Stat card
+// ---------------------------------------------------------------------------
+
+interface StatCardProps {
+	label: string;
+	count: number;
+	dotClass?: string;
+}
+
+const StatCard = ({ label, count, dotClass }: StatCardProps) => (
+	<div className="rounded-xl border border-border/70 p-4">
+		<div className="flex items-center gap-2">
+			{dotClass ? (
+				<span className={`size-2 rounded-full ${dotClass}`} />
+			) : null}
+			<span className="text-xs text-muted-foreground">{label}</span>
+		</div>
+		<div className="mt-2 text-2xl font-semibold tracking-tight">{count}</div>
+	</div>
+);
+
+// ---------------------------------------------------------------------------
+// Main component
+// ---------------------------------------------------------------------------
+
 export const TemplatesWorkspace = ({
 	initialTemplates,
 	canSeedStarterPack = false,
+	stats,
 }: {
 	initialTemplates: Template[];
 	canSeedStarterPack?: boolean;
+	stats: TemplateStats;
 }) => {
 	const router = useRouter();
 	const [query, setQuery] = useState("");
 	const [categoryFilter, setCategoryFilter] = useState<CategoryFilter>("all");
-	const [selectedId, setSelectedId] = useState(initialTemplates[0]?.id ?? "");
-	const [copiedTemplate, setCopiedTemplate] = useState<string | null>(null);
 	const [seeding, setSeeding] = useState(false);
 	const [starterSeeding, setStarterSeeding] = useState(false);
 	const [starterResults, setStarterResults] = useState<SeedResponse | null>(
@@ -153,385 +209,242 @@ export const TemplatesWorkspace = ({
 		});
 	}, [categoryFilter, deferredQuery, initialTemplates]);
 
-	const selectedTemplate =
-		filteredTemplates.find((template) => template.id === selectedId) ??
-		filteredTemplates[0] ??
-		null;
-
-	// BORD-326: Publish template-editor context (the listing page is the
-	// closest we have to an editor entry point — the selected template is
-	// Margaret's working draft).
+	// BORD-326: Publish template-editor context to Margaret.
+	const firstTemplate = filteredTemplates[0] ?? null;
 	usePublishMargaretContext({
 		kind: "template-editor",
-		templateId: selectedTemplate?.id,
-		draft: selectedTemplate
+		templateId: firstTemplate?.id,
+		draft: firstTemplate
 			? {
-					name: selectedTemplate.name,
-					category: selectedTemplate.category,
-					language: selectedTemplate.locale,
-					body: selectedTemplate.preview,
+					name: firstTemplate.name,
+					category: firstTemplate.category,
+					language: firstTemplate.locale,
+					body: firstTemplate.preview,
 				}
 			: {},
 	});
 
-	const approvedCount = initialTemplates.filter(
-		({ status }) => status === "approved",
-	).length;
-	const localeCount = new Set(initialTemplates.map(({ locale }) => locale))
-		.size;
-	const latestSync =
-		initialTemplates
-			.map(({ lastSyncedAt }) => lastSyncedAt)
-			.sort((left, right) => Date.parse(right) - Date.parse(left))[0] ?? null;
-
-	const copyTemplateName = async () => {
-		if (!selectedTemplate) {
-			return;
-		}
-
-		await navigator.clipboard.writeText(selectedTemplate.name);
-		setCopiedTemplate(selectedTemplate.id);
-		window.setTimeout(() => setCopiedTemplate(null), 1500);
-	};
-
 	return (
-		<div className="grid gap-6 xl:grid-cols-[minmax(0,1.8fr)_420px]">
-			<div className="flex flex-col gap-6">
-				<div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-					<div className="rounded-xl border border-border/70 p-4">
-						<div className="text-sm text-muted-foreground">
-							Approved templates
-						</div>
-						<div className="mt-1 text-2xl font-semibold tracking-tight">
-							{approvedCount}
-						</div>
-						<p className="mt-2 text-xs text-muted-foreground">
-							Provider-safe sends can only use mirrored approved revisions.
-						</p>
+		<div className="flex flex-col gap-6">
+			{/* Sub-navigation */}
+			<TemplateSubnav />
+
+			{/* Stat cards */}
+			<div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+				<StatCard label="Total" count={stats.total} />
+				<StatCard
+					label="Approved"
+					count={stats.approved}
+					dotClass="bg-emerald-500"
+				/>
+				<StatCard
+					label="Pending"
+					count={stats.pending}
+					dotClass="bg-amber-400"
+				/>
+				<StatCard label="Marketing" count={stats.marketing} />
+				<StatCard label="Utility + Auth" count={stats.utilityAndAuth} />
+			</div>
+
+			{/* Table section */}
+			<section className="flex flex-col gap-4">
+				{/* Toolbar */}
+				<div className="flex flex-wrap items-center justify-between gap-3">
+					<div className="flex items-center gap-2">
+						<FilterTabs
+							ariaLabel="Category filter"
+							onChange={(value) => setCategoryFilter(value as CategoryFilter)}
+							options={categoryFilters}
+							value={categoryFilter}
+						/>
 					</div>
-					<div className="rounded-xl border border-border/70 p-4">
-						<div className="text-sm text-muted-foreground">Locale coverage</div>
-						<div className="mt-1 text-2xl font-semibold tracking-tight">
-							{localeCount}
-						</div>
-						<p className="mt-2 text-xs text-muted-foreground">
-							Distinct locales currently represented in the local mirror.
-						</p>
-					</div>
-					<div className="rounded-xl border border-border/70 p-4">
-						<div className="text-sm text-muted-foreground">
-							Variables tracked
-						</div>
-						<div className="mt-1 text-2xl font-semibold tracking-tight">
-							{initialTemplates.reduce(
-								($total, { variables }) => $total + variables.length,
-								0,
-							)}
-						</div>
-						<p className="mt-2 text-xs text-muted-foreground">
-							Placeholders validated before sends are queued.
-						</p>
-					</div>
-					<div className="rounded-xl border border-border/70 p-4">
-						<div className="text-sm text-muted-foreground">Last mirrored</div>
-						<div className="mt-1 text-lg font-semibold tracking-tight">
-							{latestSync ? formatDateTime(latestSync) : "Not synced"}
-						</div>
-						<p className="mt-2 text-xs text-muted-foreground">
-							Template metadata should stay current with provider revisions.
-						</p>
+					<div className="flex flex-wrap items-center gap-2">
+						<Input
+							className="w-full lg:max-w-xs"
+							onChange={(event) => setQuery(event.target.value)}
+							placeholder="Search names, locales, previews…"
+							value={query}
+						/>
+						{/* Sync from Meta — no sync route exists yet, disabled as "coming soon" */}
+						<Button disabled size="sm" title="Coming soon" variant="outline">
+							<RefreshCwIcon className="size-4" />
+							Sync from Meta
+						</Button>
+						{canSeedStarterPack ? (
+							<Button
+								disabled={starterSeeding}
+								onClick={() => void seedStarterPack()}
+								size="sm"
+								variant="outline"
+							>
+								<PackagePlusIcon className="size-4" />
+								{starterSeeding ? "Seeding…" : "Seed GB Viaggi starter pack"}
+							</Button>
+						) : null}
+						<Button asChild size="sm">
+							<Link href={"/templates/new" as Route}>
+								<PlusIcon className="size-4" />
+								New template
+							</Link>
+						</Button>
 					</div>
 				</div>
 
-				<section className="flex flex-col gap-4">
-					<PageHeader
-						className="mb-0"
-						title="Template registry"
-						description="Inspect mirrored templates by category, locale, and variable footprint before they are used in inbox, campaigns, or journeys."
-						actions={
-							<>
-								<Input
-									className="w-full lg:max-w-xs"
-									onChange={(event) => setQuery(event.target.value)}
-									placeholder="Search names, locales, previews, or variables"
-									value={query}
-								/>
-								{canSeedStarterPack ? (
-									<Button
-										disabled={starterSeeding}
-										onClick={() => void seedStarterPack()}
-										size="sm"
-										variant="outline"
-									>
-										<PackagePlusIcon data-icon="inline-start" />
-										{starterSeeding
-											? "Seeding…"
-											: "Seed GB Viaggi starter pack"}
-									</Button>
-								) : null}
-								<Button asChild size="sm">
-									<Link href={"/templates/new" as Route}>
-										<PlusIcon data-icon="inline-start" />
-										New template
-									</Link>
-								</Button>
-							</>
-						}
-					/>
-					<FilterTabs
-						ariaLabel="Category filter"
-						onChange={(value) => setCategoryFilter(value as CategoryFilter)}
-						options={categoryFilters}
-						value={categoryFilter}
-					/>
-					<div className="rounded-xl border border-border/70">
-						{filteredTemplates.length === 0 ? (
-							initialTemplates.length === 0 ? (
-								<EmptyState
-									icon={ScanTextIcon}
-									title="No templates yet"
-									description="Load a sample template to see how it works, or create your first template from scratch."
-									action={{
-										label: seeding ? "Loading…" : "Load sample template",
-										onClick: () => void loadSampleTemplate(),
-									}}
-								/>
-							) : (
-								<EmptyState
-									icon={ScanTextIcon}
-									title="No mirrored templates match"
-									description="Widen the category or search criteria to inspect another template revision."
-								/>
-							)
+				{/* Table */}
+				<div className="rounded-xl border border-border/70">
+					{filteredTemplates.length === 0 ? (
+						initialTemplates.length === 0 ? (
+							<EmptyState
+								icon={ScanTextIcon}
+								title="No templates yet"
+								description="Load a sample template to see how it works, or create your first template from scratch."
+								action={{
+									label: seeding ? "Loading…" : "Load sample template",
+									onClick: () => void loadSampleTemplate(),
+								}}
+							/>
 						) : (
+							<EmptyState
+								icon={ScanTextIcon}
+								title="No mirrored templates match"
+								description="Widen the category or search criteria to inspect another template revision."
+							/>
+						)
+					) : (
+						<Table>
+							<TableHeader>
+								<TableRow>
+									<TableHead>Template</TableHead>
+									<TableHead>Category</TableHead>
+									<TableHead>Status</TableHead>
+									<TableHead>Locale</TableHead>
+									<TableHead>Variables</TableHead>
+									<TableHead>Preview</TableHead>
+									<TableHead>Synced</TableHead>
+									<TableHead className="w-12" />
+								</TableRow>
+							</TableHeader>
+							<TableBody>
+								{filteredTemplates.map((template) => (
+									<TableRow key={template.id}>
+										<TableCell>
+											<Link
+												className="font-medium hover:underline"
+												href={`/templates/${template.id}/edit` as Route}
+											>
+												{template.name}
+											</Link>
+										</TableCell>
+										<TableCell>
+											<div className="flex items-center gap-1.5 capitalize">
+												<CategoryIcon category={template.category} />
+												{template.category}
+											</div>
+										</TableCell>
+										<TableCell>
+											<div className="flex items-center gap-1.5">
+												<span
+													className={`size-2 rounded-full ${statusDotClass(template.status)}`}
+												/>
+												<span className="text-xs capitalize">
+													{template.status}
+												</span>
+											</div>
+										</TableCell>
+										<TableCell>{template.locale}</TableCell>
+										<TableCell>{template.variables.length}</TableCell>
+										<TableCell
+											className="max-w-[240px] truncate text-xs text-muted-foreground"
+											title={template.preview}
+										>
+											{template.preview.length > 60
+												? `${template.preview.slice(0, 60)}…`
+												: template.preview}
+										</TableCell>
+										<TableCell className="text-xs text-muted-foreground">
+											{formatDateTime(template.lastSyncedAt)}
+										</TableCell>
+										<TableCell>
+											<Button asChild size="sm" variant="ghost">
+												<Link
+													href={`/templates/${template.id}/edit` as Route}
+													title="Edit template"
+												>
+													<PencilIcon className="size-4" />
+												</Link>
+											</Button>
+										</TableCell>
+									</TableRow>
+								))}
+							</TableBody>
+						</Table>
+					)}
+				</div>
+			</section>
+
+			{/* Starter pack results */}
+			{starterResults ? (
+				<Card className="border-border/70">
+					<CardHeader className="gap-2">
+						<CardTitle>Starter pack submission</CardTitle>
+						<CardDescription>
+							{starterResults.error
+								? `Failed: ${starterResults.message ?? starterResults.error}`
+								: `Submitted ${starterResults.submitted ?? 0} of ${
+										starterResults.total ?? 0
+									} template variants to Meta${
+										starterResults.errored && starterResults.errored > 0
+											? ` — ${starterResults.errored} failed`
+											: ""
+									}. Approval typically takes 5–60 minutes.`}
+						</CardDescription>
+					</CardHeader>
+					{starterResults.results && starterResults.results.length > 0 ? (
+						<CardContent>
 							<Table>
 								<TableHeader>
 									<TableRow>
-										<TableHead>Template</TableHead>
+										<TableHead>Name</TableHead>
+										<TableHead>Lang</TableHead>
 										<TableHead>Category</TableHead>
 										<TableHead>Status</TableHead>
-										<TableHead>Locale</TableHead>
-										<TableHead>Variables</TableHead>
-										<TableHead>Synced</TableHead>
+										<TableHead>Detail</TableHead>
 									</TableRow>
 								</TableHeader>
 								<TableBody>
-									{filteredTemplates.map((template) => (
-										<TableRow
-											className="cursor-pointer"
-											data-state={
-												selectedTemplate?.id === template.id
-													? "selected"
-													: undefined
-											}
-											key={template.id}
-											onClick={() => setSelectedId(template.id)}
-										>
-											<TableCell>
-												<div className="flex flex-col gap-1">
-													<Link
-														className="font-medium hover:underline"
-														href={`/templates/${template.id}/edit` as Route}
-													>
-														{template.name}
-													</Link>
-													<div className="text-xs text-muted-foreground">
-														{template.preview}
-													</div>
-												</div>
+									{starterResults.results.map((r) => (
+										<TableRow key={`${r.name}-${r.language}`}>
+											<TableCell className="font-mono text-xs">
+												{r.name}
 											</TableCell>
+											<TableCell className="uppercase">{r.language}</TableCell>
 											<TableCell className="capitalize">
-												{template.category}
+												{r.category.toLowerCase()}
 											</TableCell>
 											<TableCell>
-												<Badge variant={templateStatusVariant(template.status)}>
-													{template.status}
+												<Badge
+													variant={
+														r.status === "submitted"
+															? "secondary"
+															: r.status === "error"
+																? "destructive"
+																: "outline"
+													}
+												>
+													{r.status}
 												</Badge>
 											</TableCell>
-											<TableCell>{template.locale}</TableCell>
-											<TableCell>{template.variables.length}</TableCell>
-											<TableCell>
-												{formatDateTime(template.lastSyncedAt)}
+											<TableCell className="text-xs text-muted-foreground">
+												{r.error ?? r.metaTemplateId ?? "—"}
 											</TableCell>
 										</TableRow>
 									))}
 								</TableBody>
 							</Table>
-						)}
-					</div>
-				</section>
-
-				{starterResults ? (
-					<Card className="border-border/70">
-						<CardHeader className="gap-2">
-							<CardTitle>Starter pack submission</CardTitle>
-							<CardDescription>
-								{starterResults.error
-									? `Failed: ${starterResults.message ?? starterResults.error}`
-									: `Submitted ${starterResults.submitted ?? 0} of ${
-											starterResults.total ?? 0
-										} template variants to Meta${
-											starterResults.errored && starterResults.errored > 0
-												? ` — ${starterResults.errored} failed`
-												: ""
-										}. Approval typically takes 5–60 minutes.`}
-							</CardDescription>
-						</CardHeader>
-						{starterResults.results && starterResults.results.length > 0 ? (
-							<CardContent>
-								<Table>
-									<TableHeader>
-										<TableRow>
-											<TableHead>Name</TableHead>
-											<TableHead>Lang</TableHead>
-											<TableHead>Category</TableHead>
-											<TableHead>Status</TableHead>
-											<TableHead>Detail</TableHead>
-										</TableRow>
-									</TableHeader>
-									<TableBody>
-										{starterResults.results.map((r) => (
-											<TableRow key={`${r.name}-${r.language}`}>
-												<TableCell className="font-mono text-xs">
-													{r.name}
-												</TableCell>
-												<TableCell className="uppercase">
-													{r.language}
-												</TableCell>
-												<TableCell className="capitalize">
-													{r.category.toLowerCase()}
-												</TableCell>
-												<TableCell>
-													<Badge
-														variant={
-															r.status === "submitted"
-																? "secondary"
-																: r.status === "error"
-																	? "destructive"
-																	: "outline"
-														}
-													>
-														{r.status}
-													</Badge>
-												</TableCell>
-												<TableCell className="text-xs text-muted-foreground">
-													{r.error ?? r.metaTemplateId ?? "—"}
-												</TableCell>
-											</TableRow>
-										))}
-									</TableBody>
-								</Table>
-							</CardContent>
-						) : null}
-					</Card>
-				) : null}
-			</div>
-
-			<Card className="border-border/70">
-				<CardHeader className="gap-4">
-					<div className="flex items-start justify-between gap-3">
-						<div className="flex flex-col gap-1">
-							<CardDescription>Selected template</CardDescription>
-							<CardTitle>
-								{selectedTemplate?.name ?? "No template selected"}
-							</CardTitle>
-						</div>
-						{selectedTemplate ? (
-							<Badge variant={templateStatusVariant(selectedTemplate.status)}>
-								{selectedTemplate.status}
-							</Badge>
-						) : null}
-					</div>
-					{selectedTemplate ? (
-						<div className="flex flex-wrap gap-2">
-							<Button onClick={() => void copyTemplateName()} size="sm">
-								<CopyIcon data-icon="inline-start" />
-								{copiedTemplate === selectedTemplate.id
-									? "Copied"
-									: "Copy name"}
-							</Button>
-							<Button size="sm" variant="outline">
-								<Globe2Icon data-icon="inline-start" />
-								{selectedTemplate.locale}
-							</Button>
-						</div>
+						</CardContent>
 					) : null}
-				</CardHeader>
-				<CardContent>
-					{selectedTemplate ? (
-						<div className="flex flex-col gap-6">
-							<div className="rounded-xl border border-border/70 bg-muted/20 p-4">
-								<div className="text-xs uppercase tracking-[0.28em] text-muted-foreground">
-									Preview
-								</div>
-								<p className="mt-3 text-sm leading-6 text-foreground">
-									{selectedTemplate.preview}
-								</p>
-							</div>
-
-							<div className="grid gap-3 sm:grid-cols-2">
-								<div className="rounded-xl border border-border/70 p-4">
-									<div className="text-xs uppercase tracking-[0.28em] text-muted-foreground">
-										Category
-									</div>
-									<div className="mt-2 text-xl font-semibold capitalize">
-										{selectedTemplate.category}
-									</div>
-								</div>
-								<div className="rounded-xl border border-border/70 p-4">
-									<div className="text-xs uppercase tracking-[0.28em] text-muted-foreground">
-										Last synced
-									</div>
-									<div className="mt-2 text-base font-semibold">
-										{formatDateTime(selectedTemplate.lastSyncedAt)}
-									</div>
-								</div>
-							</div>
-
-							<div className="flex flex-col gap-3">
-								<div className="text-sm font-medium">Variables</div>
-								<div className="flex flex-wrap gap-2">
-									{selectedTemplate.variables.length > 0 ? (
-										selectedTemplate.variables.map((variable) => (
-											<Badge key={variable} variant="outline">
-												{variable}
-											</Badge>
-										))
-									) : (
-										<Badge variant="outline">No variables</Badge>
-									)}
-								</div>
-							</div>
-
-							<Separator />
-
-							<div className="flex flex-col gap-3 text-sm text-muted-foreground">
-								<div className="flex items-start gap-2">
-									<CheckCheckIcon className="mt-0.5 size-4 text-foreground" />
-									<span>
-										Use the mirrored name and variable contract when queueing a
-										send. This surface should stay aligned to the provider copy.
-									</span>
-								</div>
-								<div className="flex items-start gap-2">
-									<CheckCheckIcon className="mt-0.5 size-4 text-foreground" />
-									<span>
-										Locale and category are part of the runtime safety checks
-										for campaign and journey execution.
-									</span>
-								</div>
-							</div>
-						</div>
-					) : (
-						<EmptyState
-							className="min-h-[420px]"
-							icon={ScanTextIcon}
-							title="No template selected"
-							description="Select a template from the registry to inspect its mirrored contract, variables, and preview text."
-						/>
-					)}
-				</CardContent>
-			</Card>
+				</Card>
+			) : null}
 		</div>
 	);
 };

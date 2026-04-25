@@ -8,9 +8,19 @@ export const metadata: Metadata = { title: "Templates" };
 
 const TemplatesPage = async () => {
 	const session = await requireSettingsAccess();
-	const templates = await listTemplates(50, 0, session.workspaceId);
+	const templates = await listTemplates(200, 0, session.workspaceId);
 	const canSeedStarterPack =
 		session.role === "owner" || session.role === "admin";
+
+	const stats = {
+		total: templates.length,
+		approved: templates.filter((t) => t.status === "approved").length,
+		pending: templates.filter((t) => t.status === "pending").length,
+		marketing: templates.filter((t) => t.category === "marketing").length,
+		utilityAndAuth: templates.filter(
+			(t) => t.category === "utility" || t.category === "authentication",
+		).length,
+	};
 
 	return (
 		<AppShell
@@ -20,6 +30,7 @@ const TemplatesPage = async () => {
 			<TemplatesWorkspace
 				canSeedStarterPack={canSeedStarterPack}
 				initialTemplates={templates}
+				stats={stats}
 			/>
 		</AppShell>
 	);
