@@ -110,10 +110,10 @@ const parseJsonBody = async (request: Request) => {
 };
 
 const mapSendErrorToStatus = (errorMessage: string) => {
-	if (
-		errorMessage.startsWith("send_eligibility_failed") ||
-		errorMessage.startsWith("template_validation_failed")
-	) {
+	// send_eligibility_failed and template_validation_failed are now handled
+	// inline in the catch block below so they never reach this function.
+	// Keeping it for any future callers that may add new error codes.
+	if (errorMessage.startsWith("template_validation_failed")) {
 		return 409;
 	}
 	return 500;
@@ -176,10 +176,42 @@ export const POST = async (request: Request, context: RouteContext) => {
 			return NextResponse.json({ error: "invalid_json" }, { status: 400 });
 		}
 		if (error instanceof Error) {
-			console.error("[inbox-send] Error:", error);
+			const msg = error.message;
+			console.error("[inbox-send] Error:", msg);
+
+			// Surface eligibility failures with a user-readable code + hint
+			if (msg.startsWith("send_eligibility_failed:")) {
+				const reason = msg.replace("send_eligibility_failed: ", "");
+				let userHint: string;
+				if (reason.startsWith("service_window")) {
+					userHint =
+						"The 24-hour WhatsApp messaging window has closed for this contact. Send a template message to re-open the conversation.";
+				} else if (
+					reason.startsWith("contact_opted_out") ||
+					reason.startsWith("opted_out")
+				) {
+					userHint =
+						"This contact has opted out of messages and cannot be contacted.";
+				} else {
+					userHint = "This message cannot be sent at this time.";
+				}
+				return NextResponse.json(
+					{ error: "send_eligibility_failed", reason, hint: userHint },
+					{ status: 409 },
+				);
+			}
+			if (msg.startsWith("template_validation_failed")) {
+				return NextResponse.json(
+					{
+						error: "template_validation_failed",
+						reason: msg.replace("template_validation_failed: ", ""),
+					},
+					{ status: 409 },
+				);
+			}
 			return NextResponse.json(
-				{ error: "send_failed" },
-				{ status: mapSendErrorToStatus(error.message) },
+				{ error: "send_failed", reason: msg },
+				{ status: 500 },
 			);
 		}
 		return NextResponse.json({ error: "inbox_send_failed" }, { status: 500 });

@@ -751,10 +751,16 @@ export const InboxWorkspace = ({
 				if (!response.ok) {
 					const errorData = (await response.json().catch(() => ({}))) as {
 						error?: string;
+						reason?: string;
+						hint?: string;
 					};
-					throw new Error(
-						errorData.error ?? `Request failed with status ${response.status}`,
-					);
+					// Prefer the human-readable hint, then reason, then error code.
+					const displayMessage =
+						errorData.hint ??
+						errorData.reason ??
+						errorData.error ??
+						`Request failed with status ${response.status}`;
+					throw new Error(displayMessage);
 				}
 
 				await refreshConversations([selectedConversationId]);
@@ -974,8 +980,12 @@ export const InboxWorkspace = ({
 							if (!res.ok) {
 								const err = (await res.json().catch(() => ({}))) as {
 									error?: string;
+									reason?: string;
+									hint?: string;
 								};
-								throw new Error(err.error ?? `send_failed_${res.status}`);
+								throw new Error(
+									err.hint ?? err.reason ?? err.error ?? `send_failed_${res.status}`,
+								);
 							}
 						},
 						sendFreeformMessage: async (text) => {
@@ -993,8 +1003,12 @@ export const InboxWorkspace = ({
 							if (!res.ok) {
 								const err = (await res.json().catch(() => ({}))) as {
 									error?: string;
+									reason?: string;
+									hint?: string;
 								};
-								throw new Error(err.error ?? `send_failed_${res.status}`);
+								throw new Error(
+									err.hint ?? err.reason ?? err.error ?? `send_failed_${res.status}`,
+								);
 							}
 						},
 					},

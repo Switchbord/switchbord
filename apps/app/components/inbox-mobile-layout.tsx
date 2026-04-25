@@ -378,8 +378,12 @@ const sendFreeformFor = async (
 		},
 	);
 	if (!res.ok) {
-		const err = (await res.json().catch(() => ({}))) as { error?: string };
-		throw new Error(err.error ?? `send_failed_${res.status}`);
+		const err = (await res.json().catch(() => ({}))) as {
+			error?: string;
+			reason?: string;
+			hint?: string;
+		};
+		throw new Error(err.hint ?? err.reason ?? err.error ?? `send_failed_${res.status}`);
 	}
 };
 
@@ -403,8 +407,12 @@ const sendMediaFor = async (
 		},
 	);
 	if (!res.ok) {
-		const err = (await res.json().catch(() => ({}))) as { error?: string };
-		throw new Error(err.error ?? `send_failed_${res.status}`);
+		const err = (await res.json().catch(() => ({}))) as {
+			error?: string;
+			reason?: string;
+			hint?: string;
+		};
+		throw new Error(err.hint ?? err.reason ?? err.error ?? `send_failed_${res.status}`);
 	}
 };
 
@@ -518,8 +526,12 @@ const ConversationDetailPane = ({
 					if (!res.ok) {
 						const err = (await res.json().catch(() => ({}))) as {
 							error?: string;
+							reason?: string;
+							hint?: string;
 						};
-						throw new Error(err.error ?? `send_failed_${res.status}`);
+						throw new Error(
+							err.hint ?? err.reason ?? err.error ?? `send_failed_${res.status}`,
+						);
 					}
 					onDraftChange("");
 					onTemplateChange(NO_TEMPLATE_VALUE);
