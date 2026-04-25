@@ -57,6 +57,7 @@ export interface MetaTemplateCreateInput {
 	readonly language: string;
 	readonly category: string;
 	readonly components: unknown[];
+	readonly parameter_format?: "named" | "positional";
 }
 
 export interface MetaTemplateCreateResult {
@@ -200,6 +201,9 @@ export async function createMetaTemplate(
 			language: template.language,
 			category: template.category.toUpperCase(),
 			components: template.components,
+			...(template.parameter_format
+				? { parameter_format: template.parameter_format }
+				: {}),
 		}),
 	});
 

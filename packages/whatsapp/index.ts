@@ -436,6 +436,7 @@ export interface MetaTemplateSendPayload {
 		readonly language: {
 			readonly code: string;
 		};
+		readonly parameter_format?: "named" | "positional";
 		readonly components?: readonly TemplateComponent[];
 	};
 }
@@ -730,6 +731,8 @@ export const buildMetaSendPayload = (input: {
 	}[];
 	readonly interactiveListSections?: readonly InteractiveListSection[];
 	readonly interactiveListButtonLabel?: string;
+	/** LTO coupon expiration date (Unix ms). When set, adds coupon_expiration_date to the template payload. */
+	readonly ltoExpirationTimeMs?: number;
 }): MetaSendPayload => {
 	const to = normalizeMetaRecipient(input.to);
 
@@ -752,6 +755,13 @@ export const buildMetaSendPayload = (input: {
 				},
 				...(input.templateComponents && input.templateComponents.length > 0
 					? { components: input.templateComponents }
+					: {}),
+				...(input.ltoExpirationTimeMs
+					? {
+							coupon_expiration_date: new Date(
+								input.ltoExpirationTimeMs,
+							).toISOString(),
+						}
 					: {}),
 			},
 		};

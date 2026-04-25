@@ -34,6 +34,7 @@ import { ComponentTree } from "./component-tree";
 import { BodyEditor } from "./editors/body-editor";
 import { ButtonsEditor } from "./editors/buttons-editor";
 import { CAROUSEL_CARDS_MIN, CarouselEditor } from "./editors/carousel-editor";
+import { CouponEditor } from "./editors/coupon-editor";
 import { FooterEditor } from "./editors/footer-editor";
 import { HeaderMediaEditor } from "./editors/header-media-editor";
 import { HeaderTextEditor } from "./editors/header-text-editor";
@@ -47,7 +48,7 @@ export type ComponentKey =
 	| "BUTTONS"
 	| "CAROUSEL";
 
-type TemplateMode = "standard" | "carousel";
+type TemplateMode = "standard" | "carousel" | "coupon_code";
 
 const LANGUAGES: Array<{ value: string; label: string }> = [
 	{ value: "en_US", label: "English (US)" },
@@ -88,7 +89,15 @@ export function TemplateBuilderShell({ mode, initialTemplate }: Props) {
 		() =>
 			template.components.some((c) => c.type === "CAROUSEL")
 				? "carousel"
-				: "standard",
+				: template.components.some(
+							(c) =>
+								c.type === "BUTTONS" &&
+								"buttons" in c &&
+								Array.isArray(c.buttons) &&
+								c.buttons.some((b: { type: string }) => b.type === "COPY_CODE"),
+						)
+					? "coupon_code"
+					: "standard",
 		[template.components],
 	);
 
@@ -118,8 +127,27 @@ export function TemplateBuilderShell({ mode, initialTemplate }: Props) {
 					updatedAt: new Date().toISOString(),
 				}));
 				setSelected("CAROUSEL");
+		} else if (mode === "coupon_code") {
+			// Switch to coupon_code: set MARKETING category + inject BODY + BUTTONS(COPY_CODE).
+			const existingBody = template.components.find((c) => c.type === "BODY");
+			const bodyComp: WaComponent = existingBody ?? {
+				type: "BODY",
+				text: "Use code {{1}} at checkout for your exclusive discount.",
+				example: { body_text: [["PROMO20"]] },
+			};
+			const couponButtons: WaComponent = {
+				type: "BUTTONS",
+				buttons: [{ type: "COPY_CODE", example: ["PROMO20"] }],
+			};
+			setTemplate((prev) => ({
+				...prev,
+				category: "MARKETING", // coupon_code must be MARKETING
+				components: [bodyComp, couponButtons],
+				updatedAt: new Date().toISOString(),
+			}));
+			setSelected("BODY");
 			} else {
-				// Switch to standard: remove carousel component.
+				// Switch to standard: remove carousel/LTO components.
 				const existingBody = template.components.find((c) => c.type === "BODY");
 				const bodyComp: WaComponent = existingBody ?? {
 					type: "BODY",
@@ -369,10 +397,11 @@ export function TemplateBuilderShell({ mode, initialTemplate }: Props) {
 						<SelectTrigger className="h-8 w-32">
 							<SelectValue />
 						</SelectTrigger>
-						<SelectContent>
-							<SelectItem value="standard">Standard</SelectItem>
-							<SelectItem value="carousel">Carousel</SelectItem>
-						</SelectContent>
+					<SelectContent>
+						<SelectItem value="standard">Standard</SelectItem>
+						<SelectItem value="carousel">Carousel</SelectItem>
+						<SelectItem value="coupon_code">Coupon Code</SelectItem>
+					</SelectContent>
 					</Select>
 				</div>
 				<div className="flex items-center gap-2">
@@ -548,20 +577,32 @@ export function TemplateBuilderShell({ mode, initialTemplate }: Props) {
 										value={buttons}
 									/>
 								)}
-								{selected === "CAROUSEL" &&
-									templateMode === "carousel" &&
-									(() => {
-										const carouselComp = components.find(
-											(c): c is CarouselComponent => c.type === "CAROUSEL",
-										);
-										if (!carouselComp) return null;
-										return (
-											<CarouselEditor
-												onChange={(next) => updateComponent("CAROUSEL", next)}
-												value={carouselComp}
-											/>
-										);
-									})()}
+				{selected === "CAROUSEL" &&
+								templateMode === "carousel" &&
+								(() => {
+									const carouselComp = components.find(
+										(c): c is CarouselComponent => c.type === "CAROUSEL",
+									);
+									if (!carouselComp) return null;
+									return (
+										<CarouselEditor
+											onChange={(next) => updateComponent("CAROUSEL", next)}
+											value={carouselComp}
+										/>
+									);
+								})()}
+					{templateMode === "coupon_code" && (
+					<CouponEditor
+						components={components}
+						onChange={(next) =>
+							setTemplate((prev) => ({
+								...prev,
+								components: next,
+								updatedAt: new Date().toISOString(),
+							}))
+						}
+					/>
+				)}
 							</div>
 						</div>
 					</ResizablePanel>
@@ -579,12 +620,13 @@ export function TemplateBuilderShell({ mode, initialTemplate }: Props) {
 								<WhatsAppTemplatePreview
 									components={
 										components as Array<{
-											type:
-												| "HEADER"
-												| "BODY"
-												| "FOOTER"
-												| "BUTTONS"
-												| "CAROUSEL";
+								type:
+											| "HEADER"
+											| "BODY"
+											| "FOOTER"
+											| "BUTTONS"
+											| "CAROUSEL"
+											| "LIMITED_TIME_OFFER";
 											format?:
 												| "TEXT"
 												| "IMAGE"
@@ -597,15 +639,20 @@ export function TemplateBuilderShell({ mode, initialTemplate }: Props) {
 												text: string;
 												url?: string;
 											}>;
-											cards?: Array<{
-												components: Array<{
-													type: string;
-													format?: string;
-													text?: string;
-													buttons?: Array<{ type: string; text?: string }>;
-												}>;
-											}>;
-										}>
+					cards?: Array<{
+									components: Array<{
+										type: string;
+										format?: string;
+										text?: string;
+										buttons?: Array<{ type: string; text?: string }>;
+									}>;
+								}>;
+								limited_time_offer?: {
+									text: string;
+									has_expiration: boolean;
+									expiration_time_ms?: number;
+								};
+							}>
 									}
 									variableValues={variableValues}
 								/>

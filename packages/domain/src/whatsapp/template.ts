@@ -134,6 +134,17 @@ export type WaButton =
 	| ButtonFlow
 	| ButtonVoiceCall;
 
+// --- Limited-Time Offer (BORD-359) -----------------------------------------
+
+export interface LimitedTimeOfferComponent {
+	type: "LIMITED_TIME_OFFER";
+	limited_time_offer: {
+		text: string; // e.g. 'Offer expires soon'
+		has_expiration: boolean;
+		expiration_time_ms?: number; // Unix ms
+	};
+}
+
 // --- Carousel (BORD-368) ---------------------------------------------------
 
 export interface CarouselCardComponent {
@@ -164,7 +175,8 @@ export type WaComponent =
 	| BodyComponent
 	| FooterComponent
 	| ButtonsComponent
-	| CarouselComponent;
+	| CarouselComponent
+	| LimitedTimeOfferComponent;
 
 export interface WaTemplate {
 	/** internal Switchbord id (uuid) */

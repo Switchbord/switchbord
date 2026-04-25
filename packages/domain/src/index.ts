@@ -30,6 +30,7 @@ export type {
 	HeaderLocationComponent,
 	HeaderMediaComponent,
 	HeaderTextComponent,
+	LimitedTimeOfferComponent,
 	NamedParam,
 	ParameterFormat,
 	TemplateCategory as WaTemplateCategory,

@@ -17,6 +17,7 @@ import {
 	PhoneIncoming,
 	Play,
 	Reply,
+	Timer,
 } from "lucide-react";
 import type React from "react";
 
@@ -53,7 +54,7 @@ interface LooseButton {
 }
 
 interface LooseComponent {
-	readonly type: "HEADER" | "BODY" | "FOOTER" | "BUTTONS" | "CAROUSEL" | string;
+	readonly type: "HEADER" | "BODY" | "FOOTER" | "BUTTONS" | "CAROUSEL" | "LIMITED_TIME_OFFER" | string;
 	readonly format?: HeaderFormat | string;
 	readonly text?: string;
 	readonly buttons?: readonly LooseButton[];
@@ -69,6 +70,11 @@ interface LooseComponent {
 			readonly buttons?: readonly LooseButton[];
 		}[];
 	}[];
+	readonly limited_time_offer?: {
+		readonly text: string;
+		readonly has_expiration: boolean;
+		readonly expiration_time_ms?: number;
+	};
 }
 
 export interface TemplatePreviewProps {
@@ -314,6 +320,7 @@ export function WhatsAppTemplatePreview(props: TemplatePreviewProps) {
 	const footer = components.find((c) => c.type === "FOOTER");
 	const buttonsComp = components.find((c) => c.type === "BUTTONS");
 	const carouselComp = components.find((c) => c.type === "CAROUSEL");
+	const ltoComp = components.find((c) => c.type === "LIMITED_TIME_OFFER");
 
 	if (components.length === 0) {
 		return (
@@ -359,6 +366,24 @@ export function WhatsAppTemplatePreview(props: TemplatePreviewProps) {
 			{header?.format === "LOCATION" && <HeaderLocation />}
 			{header?.format === "TEXT" && header.text && (
 				<HeaderText text={header.text} vars={vars} />
+			)}
+
+			{/* Limited-Time Offer badge */}
+			{ltoComp?.limited_time_offer && (
+				<div className="mx-[9px] mt-[6px] flex items-center gap-1.5 rounded-md bg-amber-50 px-2 py-1.5 border border-amber-200">
+					<Timer className="size-3.5 shrink-0 text-amber-500" />
+					<span className="text-[12px] font-medium text-amber-700 leading-none">
+						{ltoComp.limited_time_offer.text || "Limited-time offer"}
+					</span>
+					{ltoComp.limited_time_offer.has_expiration &&
+						ltoComp.limited_time_offer.expiration_time_ms && (
+							<span className="ml-auto text-[11px] text-amber-500 tabular-nums">
+								{new Date(
+									ltoComp.limited_time_offer.expiration_time_ms,
+								).toLocaleDateString()}
+							</span>
+						)}
+				</div>
 			)}
 
 			{/* Body */}

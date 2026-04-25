@@ -220,6 +220,9 @@ export const POST = async (_request: Request, { params }: Params) => {
 				language: parsed.data.language,
 				category: parsed.data.category,
 				components,
+				...(parsed.data.parameterFormat === "NAMED"
+					? { parameter_format: "named" }
+					: {}),
 			}),
 		});
 		const graphJson = (await graphRes.json().catch(() => ({}))) as {
