@@ -651,6 +651,19 @@ const getMessageBody = (message: Record<string, unknown>): string => {
 		return "[location]";
 	}
 
+	if (type === "unsupported") {
+		const errors = asArray(message.errors);
+		const firstError = asRecord(errors[0]);
+		const details = asString(firstError?.details);
+		return details ? `[unsupported] ${details}` : "[unsupported message]";
+	}
+
+	if (type === "system") {
+		const system = asRecord(message.system);
+		const body = asString(system?.body);
+		return body ? `[system] ${body}` : "[system message]";
+	}
+
 	return `[${type} message]`;
 };
 

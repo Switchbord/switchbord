@@ -139,6 +139,52 @@ export const MessageBubble = ({
 	const isOutbound = message.direction === "outbound";
 	const isDraft = message.deliveryStatus === "draft";
 	const isSticker = message.media?.type === "sticker";
+	const messageType = message.meta?.mediaType;
+	const isUnsupported = messageType === "unsupported";
+	const isSystem = messageType === "system";
+
+	// System messages render as a centered grey chip (WhatsApp-style inline notification).
+	if (isSystem) {
+		return (
+			<div
+				className={cn(
+					"flex w-full justify-center",
+					isRunEnd ? "mb-3" : "mb-0.5",
+				)}
+			>
+				<div className="inline-flex items-center rounded-full bg-muted px-3 py-1 text-xs italic text-muted-foreground">
+					{message.body}
+				</div>
+			</div>
+		);
+	}
+
+	// Unsupported messages render with a faded placeholder style.
+	if (isUnsupported) {
+		return (
+			<div
+				className={cn(
+					"flex w-full",
+					isOutbound ? "justify-end" : "justify-start",
+					isRunEnd ? "mb-3" : "mb-0.5",
+				)}
+			>
+				<div
+					className={cn(
+						"flex w-fit max-w-[min(42rem,92%)] flex-col rounded-2xl border border-dashed border-muted-foreground/30 px-3.5 py-2.5 text-muted-foreground sm:max-w-[min(44rem,78%)]",
+						isOutbound ? "rounded-tr-md" : "rounded-tl-md",
+					)}
+				>
+					<span className="text-sm italic">{message.body}</span>
+					{isRunEnd ? (
+						<div className="mt-1 flex items-center gap-1 text-[10px] text-muted-foreground/70">
+							<Timestamp iso={message.createdAt} />
+						</div>
+					) : null}
+				</div>
+			</div>
+		);
+	}
 
 	// Stickers render loose (no bubble background).
 	if (isSticker && !isDraft) {
