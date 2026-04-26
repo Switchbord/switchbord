@@ -176,7 +176,7 @@ export const subscribeToWorkspaceGeneric = (
 	workspaceId: string,
 	onEvent: (event: string, payload: unknown) => void,
 ): RealtimeChannel => {
-	const channelName = `workspace-broadcast:${workspaceId}`;
+	const channelName = `ws:${workspaceId}`;
 	const channel = client
 		.channel(channelName)
 		.on(

@@ -1530,6 +1530,7 @@ export const dispatchMessageViaMetaInSupabase = async (
 	// a webhook status callback or a postgres_changes poll.
 	void broadcastEvent(job.workspace_id, MESSAGE_STATUS_UPDATED, {
 		messageId: message.id,
+		conversationId: message.conversation_id,
 		status: acceptedStatus,
 		providerMessageId: providerMessage.id,
 	});

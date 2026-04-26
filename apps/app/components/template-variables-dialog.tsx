@@ -92,6 +92,14 @@ function buildRenderedBody(
 		/\[var_(\d+)\]/g,
 		(_, n) => values[parseInt(n, 10) - 1] ?? "",
 	);
+	// Also handle bare varN placeholders stored by the seed-pack route and
+	// createTemplateInSupabase (e.g. "Ciao var1, il saldo di var2..." where
+	// {{N}} was replaced with varN at DB-write time with no delimiters).
+	// Use word-boundary anchors so "var10" does not partially match "var1".
+	result = result.replace(
+		/\bvar(\d+)\b/g,
+		(_, n) => values[parseInt(n, 10) - 1] ?? "",
+	);
 	return result;
 }
 

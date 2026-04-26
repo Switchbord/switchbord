@@ -148,11 +148,10 @@ export const createTemplateInSupabase = async (
 	// Extract variables from template text
 	const variables = extractVariablesFromComponents(components);
 
-	// Build preview by replacing {{N}} with placeholder names
-	const preview = input.bodyText.replace(/\{\{(\d+)\}\}/g, (_, n) => {
-		const idx = Number(n) - 1;
-		return variables[idx] ?? `var${n}`;
-	});
+	// Keep {{N}} tokens in preview so buildRenderedBody can substitute them
+	// later. Do NOT replace with "varN" — that format is not handled by the
+	// dialog's substitution logic (which only replaces "{{N}}" and "[var_N]").
+	const preview = input.bodyText;
 
 	const categoryLower = input.category.toLowerCase() as
 		| "marketing"

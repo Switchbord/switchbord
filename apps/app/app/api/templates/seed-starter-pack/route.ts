@@ -87,8 +87,10 @@ const buildPreview = (tpl: StarterTemplate): string => {
 	const body = (tpl.components as Array<{ type?: string; text?: string }>).find(
 		(c) => c?.type === "BODY",
 	);
-	const text = body?.text ?? "";
-	return text.replace(/\{\{(\d+)\}\}/g, (_, n) => `var${n}`);
+	// Keep {{N}} tokens intact so buildRenderedBody can substitute them later.
+	// (Storing "var1" was causing a format mismatch: buildRenderedBody replaces
+	// "{{N}}" but the preview contained bare "varN" with no delimiters.)
+	return body?.text ?? "";
 };
 
 // Strip Switchbord-only fields (suggested_category) before POSTing to Meta.
