@@ -31,6 +31,7 @@ import {
 	XIcon,
 } from "lucide-react";
 import type { ReactNode } from "react";
+import { useEffect, useState } from "react";
 import { MessageMedia } from "./message-media";
 
 // --- Status ticks --------------------------------------------------------
@@ -88,6 +89,20 @@ const StatusTicks = ({
 	);
 };
 
+const useMounted = () => {
+	const [mounted, setMounted] = useState(false);
+	useEffect(() => {
+		setMounted(true);
+	}, []);
+	return mounted;
+};
+
+const Timestamp = ({ iso }: { readonly iso: string }) => {
+	const mounted = useMounted();
+	if (!mounted) return <span className="invisible">00:00</span>;
+	return <span>{formatTime(iso)}</span>;
+};
+
 const formatTime = (iso: string): string => {
 	const d = new Date(iso);
 	if (Number.isNaN(d.getTime())) return "";
@@ -142,7 +157,7 @@ export const MessageBubble = ({
 					) : null}
 					{isRunEnd ? (
 						<div className="flex items-center gap-1.5 text-[10px] text-muted-foreground">
-							<span>{formatTime(message.createdAt)}</span>
+							<Timestamp iso={message.createdAt} />
 							{isOutbound ? (
 								<StatusTicks status={message.deliveryStatus} />
 							) : null}
@@ -237,7 +252,7 @@ export const MessageBubble = ({
 							isOutbound ? "justify-end" : "justify-start"
 						} text-muted-foreground`}
 					>
-						<span>{formatTime(message.createdAt)}</span>
+						<Timestamp iso={message.createdAt} />
 						{isOutbound ? (
 							<StatusTicks status={message.deliveryStatus} />
 						) : null}
@@ -251,7 +266,7 @@ export const MessageBubble = ({
 							isOutbound ? "right-2" : "left-2"
 						} text-[10px] text-muted-foreground opacity-0 transition-opacity group-hover:opacity-80`}
 					>
-						{formatTime(message.createdAt)}
+						<Timestamp iso={message.createdAt} />
 					</div>
 				) : null}
 
