@@ -27,14 +27,19 @@ export interface TemplateVariablesDialogProps {
 	readonly isSending: boolean;
 }
 
-// Derive variables directly from components (overrides stale DB .variables column)
+// Derive variables directly from components (overrides stale DB .variables column).
+// Scans BODY + HEADER text only (not button URLs — those are a separate namespace).
 function extractVariablesFromComponents(
 	components: readonly Record<string, unknown>[] | undefined,
 ): string[] {
 	if (!components || components.length === 0) return [];
 	const seen = new Set<string>();
 	const result: string[] = [];
+
 	for (const comp of components) {
+		const type = typeof comp.type === "string" ? comp.type.toUpperCase() : "";
+		// Only scan BODY and HEADER for user-facing variables
+		if (type !== "BODY" && type !== "HEADER") continue;
 		const text = typeof comp.text === "string" ? comp.text : "";
 		const matches = text.match(/\{\{(\d+)\}\}/g) ?? [];
 		for (const m of matches) {
@@ -44,12 +49,32 @@ function extractVariablesFromComponents(
 			}
 		}
 	}
+
 	// Sort numerically: {{1}} < {{2}} < {{3}}
 	return result.sort((a, b) => {
 		const na = parseInt(a.replace(/[{}]/g, ""), 10);
 		const nb = parseInt(b.replace(/[{}]/g, ""), 10);
 		return na - nb;
 	});
+}
+
+// Extract URL button variable slots. Each URL button with {{1}} in the url needs
+// its own parameter entry. Returns one entry per button that has a dynamic URL.
+// The button's {{N}} is its OWN namespace — independent of body {{N}}.
+function extractButtonUrlVars(
+	components: readonly Record<string, unknown>[] | undefined,
+): Array<{ buttonIndex: number; urlTemplate: string }> {
+	if (!components) return [];
+	const result: Array<{ buttonIndex: number; urlTemplate: string }> = [];
+	for (const comp of components) {
+		if (!Array.isArray(comp.buttons)) continue;
+		(comp.buttons as Record<string, unknown>[]).forEach((btn, idx) => {
+			if (typeof btn.url === "string" && /\{\{\d+\}\}/.test(btn.url)) {
+				result.push({ buttonIndex: idx, urlTemplate: btn.url });
+			}
+		});
+	}
+	return result;
 }
 
 function buildRenderedBody(
@@ -100,16 +125,23 @@ export function TemplateVariablesDialog({
 			? effectiveVariables
 			: template.variables.map((v) => `{{${v}}}`);
 
-	const hasVariables = vars.length > 0;
+	const buttonUrlVars = extractButtonUrlVars(
+		template.components as readonly Record<string, unknown>[] | undefined,
+	);
+
+	const hasVariables = vars.length > 0 || buttonUrlVars.length > 0;
+	// values[0..vars.length-1] = body/header var values
+	// values[vars.length..] = button URL suffix values (one per buttonUrlVar)
+	const totalInputs = vars.length + buttonUrlVars.length;
 	const [values, setValues] = useState<string[]>(() =>
-		Array(vars.length).fill(""),
+		Array(totalInputs).fill(""),
 	);
 
 	// Reset values when template changes
 	const [lastTemplateId, setLastTemplateId] = useState(template.id);
 	if (template.id !== lastTemplateId) {
 		setLastTemplateId(template.id);
-		setValues(Array(vars.length).fill(""));
+		setValues(Array(totalInputs).fill(""));
 	}
 
 	const allFilled = !hasVariables || values.every((v) => v.trim().length > 0);
@@ -122,21 +154,40 @@ export function TemplateVariablesDialog({
 		Array.isArray(template.components) && template.components.length > 0;
 
 	function handleConfirm() {
-		const bodyComponents: TemplateComponent[] = hasVariables
-			? [
+		// Body component: body/header vars are values[0..vars.length-1]
+		const bodyComponents: TemplateComponent[] =
+			vars.length > 0
+				? [
+						{
+							type: "body",
+							parameters: vars.map((_, i) => ({
+								type: "text" as const,
+								text: values[i] ?? "",
+							})),
+						},
+					]
+				: [];
+
+		// Button components: each URL button with {{N}} gets its own component.
+		// The parameter is the dynamic URL suffix only (Meta fills in the static base).
+		// values[vars.length + btnIdx] holds the suffix for that button.
+		const buttonComponents: TemplateComponent[] = buttonUrlVars.map(
+			(b, btnIdx) => ({
+				type: "button" as const,
+				sub_type: "url" as const,
+				index: b.buttonIndex,
+				parameters: [
 					{
-						type: "body",
-						parameters: vars.map((_, i) => ({
-							type: "text" as const,
-							text: values[i] ?? "",
-						})),
+						type: "text" as const,
+						text: values[vars.length + btnIdx] ?? "",
 					},
-				]
-			: [];
+				],
+			}),
+		);
 
 		onConfirm({
 			body: renderedBody,
-			templateComponents: bodyComponents,
+			templateComponents: [...bodyComponents, ...buttonComponents],
 			templateLocale: template.locale,
 		});
 	}
@@ -165,22 +216,39 @@ export function TemplateVariablesDialog({
 
 				{hasVariables ? (
 					<div className="grid grid-cols-2 gap-6 py-2">
-						{/* Left: variable inputs */}
-						<div className="flex flex-col gap-4">
-							{vars.map((variable, i) => {
-								return (
-									<div key={variable} className="flex flex-col gap-1.5">
-										<Label className="text-sm">Variable {variable}</Label>
-										<Input
-											placeholder={`Enter value for ${variable}`}
-											value={values[i] ?? ""}
-											onChange={(e) => handleValueChange(i, e.target.value)}
-											disabled={isSending}
-										/>
-									</div>
-								);
-							})}
-						</div>
+				{/* Left: variable inputs */}
+					<div className="flex flex-col gap-4">
+						{vars.map((variable, i) => {
+							return (
+								<div key={variable} className="flex flex-col gap-1.5">
+									<Label className="text-sm">Variable {variable}</Label>
+									<Input
+										placeholder={`Enter value for ${variable}`}
+										value={values[i] ?? ""}
+										onChange={(e) => handleValueChange(i, e.target.value)}
+										disabled={isSending}
+									/>
+								</div>
+							);
+						})}
+						{buttonUrlVars.map((b, btnIdx) => {
+							const valueIndex = vars.length + btnIdx;
+							return (
+								<div key={`btn-url-${b.buttonIndex}`} className="flex flex-col gap-1.5">
+									<Label className="text-sm">Button URL suffix</Label>
+									<Input
+										placeholder="e.g. pay/abc123"
+										value={values[valueIndex] ?? ""}
+										onChange={(e) => handleValueChange(valueIndex, e.target.value)}
+										disabled={isSending}
+									/>
+									<p className="text-xs text-muted-foreground">
+										{b.urlTemplate.replace(/\{\{\d+\}\}/, values[valueIndex] || "…")}
+									</p>
+								</div>
+							);
+						})}
+					</div>
 
 						{/* Right: preview */}
 						<div className="bg-muted/40 rounded-xl p-4 flex flex-col gap-2">
