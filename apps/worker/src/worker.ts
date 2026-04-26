@@ -16,7 +16,7 @@ import { createLogger } from "@repo/observability";
 // ship to apps/api + apps/app via Vercel but leave the worker stale.
 // When bumping, also ensure railway.worker.json watchPatterns cover the
 // relevant packages.
-const WORKER_BUILD_MARKER = "bord-354-contact-tags" as const;
+const WORKER_BUILD_MARKER = "fix-meta-template-name-dispatch" as const;
 
 export const runWorkerCycle = async (
 	queue?: JobQueue,
