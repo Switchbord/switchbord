@@ -318,6 +318,9 @@ export const appendOutboundMessageInSupabase = async (
 				body: input.body,
 				sendMode: input.sendMode,
 				templateName: input.templateName,
+				...(input.templateLocale
+					? { templateLocale: input.templateLocale }
+					: {}),
 				...(input.templateComponents
 					? { templateComponents: input.templateComponents }
 					: {}),
@@ -398,6 +401,9 @@ export const appendOutboundMessageInSupabase = async (
 				messageId: message.id,
 				sendMode: input.sendMode,
 				templateName: input.templateName,
+				...(input.templateLocale
+					? { templateLocale: input.templateLocale }
+					: {}),
 			},
 		},
 		conversation.workspace_id,
@@ -1032,11 +1038,22 @@ export const loadMessageDispatchContext = async (
 			throw new Error("template_name_required");
 		}
 
-		const templateResult = await admin
+		const templateLocale =
+			typeof payload?.templateLocale === "string"
+				? payload.templateLocale
+				: undefined;
+
+		const templateQuery = admin
 			.from("templates")
 			.select("*")
 			.eq("workspace_id", job.workspace_id)
-			.eq("name", message.template_name)
+			.eq("name", message.template_name);
+
+		if (templateLocale) {
+			templateQuery.eq("locale", templateLocale);
+		}
+
+		const templateResult = await templateQuery
 			.order("updated_at", { ascending: false })
 			.limit(1)
 			.maybeSingle();
