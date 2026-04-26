@@ -1009,7 +1009,15 @@ export const InboxWorkspace = ({
 			if (!sendRes.ok) {
 				const errData = (await sendRes.json().catch(() => ({}))) as {
 					error?: string;
+					reason?: string;
+					hint?: string;
 				};
+				// Prefer the human-readable hint, then reason, then error code.
+				const displayMessage =
+					errData.hint ??
+					errData.reason ??
+					errData.error ??
+					`Send failed with status ${sendRes.status}`;
 				// Rollback
 				setLocalConversations((current) =>
 					current.map((conversation) => {
@@ -1025,9 +1033,7 @@ export const InboxWorkspace = ({
 					}),
 				);
 				if (captionAtSend) setDraft(captionAtSend);
-				throw new Error(
-					errData.error ?? `Send failed with status ${sendRes.status}`,
-				);
+				throw new Error(displayMessage);
 			}
 
 			setAttachedFile(null);
