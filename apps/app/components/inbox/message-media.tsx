@@ -20,7 +20,14 @@
 // ---------------------------------------------------------------------------
 
 import type { Message } from "@repo/domain";
-import { FileIcon, ImageOffIcon, PlayIcon, Volume2Icon } from "lucide-react";
+import {
+	FileIcon,
+	FileSpreadsheetIcon,
+	FileTextIcon,
+	ImageOffIcon,
+	PlayIcon,
+	Volume2Icon,
+} from "lucide-react";
 import { useState } from "react";
 
 type Media = NonNullable<Message["media"]>;
@@ -30,6 +37,44 @@ const formatBytes = (bytes: number | undefined): string | null => {
 	const kb = bytes / 1024;
 	if (kb < 1024) return `${kb.toFixed(0)} KB`;
 	return `${(kb / 1024).toFixed(1)} MB`;
+};
+
+/** Return a file-type-specific icon component based on filename / mimeType. */
+const FileTypeIcon = ({
+	filename,
+	mimeType,
+	className,
+}: {
+	readonly filename?: string | null;
+	readonly mimeType?: string | null;
+	readonly className?: string;
+}) => {
+	const name = (filename ?? "").toLowerCase();
+	const mime = (mimeType ?? "").toLowerCase();
+	if (name.endsWith(".pdf") || mime.includes("pdf")) {
+		return <FileTextIcon className={className} aria-hidden="true" />;
+	}
+	if (
+		name.endsWith(".xls") ||
+		name.endsWith(".xlsx") ||
+		name.endsWith(".csv") ||
+		mime.includes("spreadsheet") ||
+		mime.includes("excel") ||
+		mime.includes("csv")
+	) {
+		return <FileSpreadsheetIcon className={className} aria-hidden="true" />;
+	}
+	if (
+		name.endsWith(".doc") ||
+		name.endsWith(".docx") ||
+		name.endsWith(".txt") ||
+		name.endsWith(".rtf") ||
+		mime.includes("word") ||
+		mime.includes("text")
+	) {
+		return <FileTextIcon className={className} aria-hidden="true" />;
+	}
+	return <FileIcon className={className} aria-hidden="true" />;
 };
 
 // --- Image ---------------------------------------------------------------
@@ -152,27 +197,63 @@ const AudioBubble = ({ media }: { readonly media: Media }) => (
 
 const DocumentBubble = ({ media }: { readonly media: Media }) => {
 	const size = formatBytes(media.sizeBytes);
+	const isPdf =
+		(media.filename ?? "").toLowerCase().endsWith(".pdf") ||
+		(media.mimeType ?? "").toLowerCase().includes("pdf");
+	const [showPreview, setShowPreview] = useState(false);
+
 	return (
-		<a
-			href={media.url}
-			target="_blank"
-			rel="noreferrer"
-			download={media.filename ?? undefined}
-			className="flex items-center gap-3 rounded-lg border border-border bg-muted/40 px-3 py-2.5 text-sm transition-colors hover:bg-muted/60"
-		>
-			<div className="flex size-9 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary">
-				<FileIcon className="size-4" aria-hidden="true" />
-			</div>
-			<div className="min-w-0 flex-1">
-				<div className="truncate font-medium">
-					{media.filename ?? "document"}
+		<div className="flex max-w-[320px] flex-col gap-2">
+			<a
+				href={media.url}
+				target="_blank"
+				rel="noreferrer"
+				download={media.filename ?? undefined}
+				className="flex items-center gap-3 rounded-lg border border-border bg-muted/40 px-3 py-2.5 text-sm transition-colors hover:bg-muted/60"
+			>
+				<div className="flex size-9 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary">
+					<FileTypeIcon
+						filename={media.filename}
+						mimeType={media.mimeType}
+						className="size-4"
+					/>
 				</div>
-				<div className="text-xs text-muted-foreground">
-					{[media.mimeType, size].filter(Boolean).join(" · ") ||
-						"Open document"}
+				<div className="min-w-0 flex-1">
+					<div className="truncate font-medium">
+						{media.filename ?? "document"}
+					</div>
+					<div className="text-xs text-muted-foreground">
+						{[media.mimeType, size].filter(Boolean).join(" · ") ||
+							"Open document"}
+					</div>
 				</div>
-			</div>
-		</a>
+			</a>
+			{isPdf && !showPreview ? (
+				<button
+					type="button"
+					onClick={() => setShowPreview(true)}
+					className="self-start rounded-md px-2 py-1 text-xs font-medium text-primary transition-colors hover:bg-primary/10"
+				>
+					Preview PDF
+				</button>
+			) : null}
+			{isPdf && showPreview ? (
+				<div className="overflow-hidden rounded-lg border border-border bg-muted/20">
+					<iframe
+						src={media.url}
+						title={media.filename ?? "PDF preview"}
+						className="block h-[300px] w-full"
+					/>
+					<button
+						type="button"
+						onClick={() => setShowPreview(false)}
+						className="w-full border-t border-border bg-muted/40 px-2 py-1 text-xs text-muted-foreground transition-colors hover:bg-muted/60"
+					>
+						Hide preview
+					</button>
+				</div>
+			) : null}
+		</div>
 	);
 };
 
@@ -184,7 +265,7 @@ const MissingMedia = ({ media }: { readonly media: Media }) => {
 			? ImageOffIcon
 			: media.type === "audio"
 				? Volume2Icon
-				: FileIcon;
+				: FileTypeIcon;
 	const label =
 		media.type === "image"
 			? "Image attachment"
@@ -198,7 +279,15 @@ const MissingMedia = ({ media }: { readonly media: Media }) => {
 	return (
 		<div className="flex max-w-[320px] items-start gap-3 rounded-xl border border-dashed border-border/80 bg-muted/35 px-3 py-2.5 text-xs text-muted-foreground">
 			<div className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg bg-background text-muted-foreground shadow-sm ring-1 ring-border/70">
-				<Icon className="size-4" aria-hidden="true" />
+				{media.type === "document" ? (
+					<FileTypeIcon
+						filename={media.filename}
+						mimeType={media.mimeType}
+						className="size-4"
+					/>
+				) : (
+					<Icon className="size-4" aria-hidden="true" />
+				)}
 			</div>
 			<div className="min-w-0 space-y-0.5">
 				<div className="font-medium text-foreground">{label}</div>
