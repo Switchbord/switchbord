@@ -1,0 +1,29 @@
+// Layout class contracts for the desktop inbox.
+// Kept as plain strings so independent-scroll behavior is easy to unit-test
+// and the JSX stays readable.
+
+export const INBOX_VIEWPORT_SHELL_CLASS =
+	"flex h-[calc(100dvh-3.5rem)] min-h-0 w-full flex-col overflow-hidden";
+
+export const INBOX_WORKSPACE_BODY_CLASS = "flex min-h-0 flex-1 overflow-hidden";
+
+export const INBOX_THREAD_COLUMN_CLASS =
+	"relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden border-r border-border/70 bg-background";
+
+export const INBOX_MESSAGES_SCROLL_REGION_CLASS =
+	"min-h-0 flex-1 overflow-hidden";
+
+export const INBOX_COMPOSER_CLASS =
+	"sticky bottom-0 z-10 flex-none space-y-4 border-t border-border/70 bg-card/95 p-4 shadow-[0_-12px_24px_-20px_rgba(15,23,42,0.35)] backdrop-blur supports-[backdrop-filter]:bg-card/85";
+
+export const INBOX_CONTACT_PANE_CLASS =
+	"flex min-h-0 w-[320px] flex-col overflow-hidden bg-background";
+
+export const INBOX_CONTACT_SCROLL_REGION_CLASS =
+	"min-h-0 flex-1 overflow-hidden";
+
+export const INBOX_MOBILE_MESSAGE_SCROLL_CLASS =
+	"min-h-0 flex-1 overflow-y-auto bg-[radial-gradient(circle_at_top,_hsl(var(--muted)/0.55),_transparent_28rem)]";
+
+export const INBOX_MOBILE_COMPOSER_CLASS =
+	"sticky bottom-0 z-10 flex-none border-t border-border/70 bg-card/95 p-3 shadow-[0_-12px_24px_-20px_rgba(15,23,42,0.35)] backdrop-blur supports-[backdrop-filter]:bg-card/85";

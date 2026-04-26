@@ -71,6 +71,15 @@ import { runBatchSend } from "./inbox/batch-send";
 import { ConversationActionsMenu } from "./inbox/conversation-actions-menu";
 import { DropZoneOverlay } from "./inbox/drop-zone-overlay";
 import { ImageLightbox } from "./inbox/image-lightbox";
+import {
+	INBOX_COMPOSER_CLASS,
+	INBOX_CONTACT_PANE_CLASS,
+	INBOX_CONTACT_SCROLL_REGION_CLASS,
+	INBOX_MESSAGES_SCROLL_REGION_CLASS,
+	INBOX_THREAD_COLUMN_CLASS,
+	INBOX_VIEWPORT_SHELL_CLASS,
+	INBOX_WORKSPACE_BODY_CLASS,
+} from "./inbox/layout-classes";
 import { collectLightboxMedia, groupMessages } from "./inbox/media-grouping";
 import { MessageBubble, sameRun } from "./inbox/message-bubble";
 import { MediaGrid } from "./inbox/message-media";
@@ -1559,7 +1568,7 @@ export const InboxWorkspace = ({
 
 	return (
 		<>
-			<div className="flex h-full w-full flex-col">
+			<div className={INBOX_VIEWPORT_SHELL_CLASS}>
 				{statsBar}
 				<ShortcutHelp
 					open={shortcutsHelpOpen}
@@ -1573,14 +1582,14 @@ export const InboxWorkspace = ({
 					onUnreadToggle={setUnreadOnly}
 					searchInputRef={searchInputRef}
 				>
-					<div className="flex flex-1 min-h-0 overflow-hidden">
+					<div className={INBOX_WORKSPACE_BODY_CLASS}>
 						{/* Conversation detail + contact drawer */}
 						{selectedConversation ? (
 							<div className="flex flex-1 overflow-hidden min-w-0">
 								{/* Message thread */}
 								{/* biome-ignore lint/a11y/useSemanticElements: div with role region is intentional — semantic <section> would disrupt existing Tailwind container behaviour */}
 								<div
-									className="relative flex min-h-0 min-w-0 flex-1 flex-col border-r border-border/70 bg-background"
+									className={INBOX_THREAD_COLUMN_CLASS}
 									role="region"
 									aria-label="Conversation"
 									onDragEnter={(e) => {
@@ -1725,7 +1734,7 @@ export const InboxWorkspace = ({
 											<TypingIndicator typers={typers} />
 										</div>
 									) : null}
-									<div className="flex-1 min-h-0 overflow-hidden">
+									<div className={INBOX_MESSAGES_SCROLL_REGION_CLASS}>
 										<ScrollArea className="h-full">
 											<div className="space-y-1 bg-[radial-gradient(circle_at_top,_hsl(var(--muted)/0.55),_transparent_34rem)] p-5">
 												{(() => {
@@ -1886,7 +1895,7 @@ export const InboxWorkspace = ({
 											))}
 										</div>
 									) : null}
-									<div className="flex-none space-y-4 border-t border-border/70 bg-card/60 p-4 backdrop-blur supports-[backdrop-filter]:bg-card/50">
+									<div className={INBOX_COMPOSER_CLASS}>
 										{(selectedConversation.draftError ?? sendError) ? (
 											<div className="rounded-lg border border-destructive/40 bg-destructive/5 px-3 py-2 text-sm text-destructive">
 												{selectedConversation.draftError ?? sendError}
@@ -2102,7 +2111,7 @@ export const InboxWorkspace = ({
 								</div>
 
 								{/* Contact drawer / Notes tab */}
-								<div className="flex w-[320px] flex-col bg-background min-h-0">
+								<div className={INBOX_CONTACT_PANE_CLASS}>
 									<div className="flex-none p-4">
 										<div className="flex items-center gap-1">
 											<Button
@@ -2133,7 +2142,7 @@ export const InboxWorkspace = ({
 											conversationId={selectedConversation.id}
 										/>
 									) : (
-										<div className="flex-1 min-h-0 overflow-hidden">
+										<div className={INBOX_CONTACT_SCROLL_REGION_CLASS}>
 											<ScrollArea className="h-full">
 												<div className="space-y-6 p-4">
 													<section className="space-y-2">

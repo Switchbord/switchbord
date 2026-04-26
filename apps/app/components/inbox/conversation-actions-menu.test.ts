@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
 	isMutedAt,
+	sortConversationsByInboxPriority,
 	sortConversationsPinnedFirst,
 } from "./conversation-actions-menu";
 
@@ -45,6 +46,27 @@ describe("sortConversationsPinnedFirst", () => {
 		];
 		const sorted = sortConversationsPinnedFirst(items);
 		expect(sorted.map((i) => i.id)).toEqual(["newer", "older"]);
+	});
+});
+
+describe("sortConversationsByInboxPriority", () => {
+	it("keeps most recent conversations at the top even when an older thread is pinned", () => {
+		const items = [
+			{
+				id: "older-pinned",
+				pinnedAt: "2026-04-26T08:00:00Z",
+				lastMessageAt: "2026-04-26T09:00:00Z",
+			},
+			{
+				id: "newer-unpinned",
+				pinnedAt: null,
+				lastMessageAt: "2026-04-26T10:00:00Z",
+			},
+		];
+
+		const sorted = sortConversationsByInboxPriority(items);
+
+		expect(sorted.map((i) => i.id)).toEqual(["newer-unpinned", "older-pinned"]);
 	});
 });
 

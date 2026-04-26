@@ -47,9 +47,13 @@ import {
 import {
 	ConversationActionsMenu,
 	isMutedAt,
-	sortConversationsPinnedFirst,
+	sortConversationsByInboxPriority,
 } from "./inbox/conversation-actions-menu";
 import { ImageLightbox } from "./inbox/image-lightbox";
+import {
+	INBOX_MOBILE_COMPOSER_CLASS,
+	INBOX_MOBILE_MESSAGE_SCROLL_CLASS,
+} from "./inbox/layout-classes";
 import { collectLightboxMedia, groupMessages } from "./inbox/media-grouping";
 import { MessageBubble, sameRun } from "./inbox/message-bubble";
 import { MediaGrid } from "./inbox/message-media";
@@ -104,7 +108,7 @@ const filterConversations = (
 				return visible;
 		}
 	})();
-	return sortConversationsPinnedFirst(filtered);
+	return sortConversationsByInboxPriority(filtered);
 };
 
 // ── Sub-components ────────────────────────────────────────────────────
@@ -682,7 +686,7 @@ const ConversationDetailPane = ({
 			</div>
 
 			{/* Messages */}
-			<div className="min-h-0 flex-1 overflow-y-auto bg-[radial-gradient(circle_at_top,_hsl(var(--muted)/0.55),_transparent_28rem)]">
+			<div className={INBOX_MOBILE_MESSAGE_SCROLL_CLASS}>
 				{typers.length > 0 ? (
 					<div className="flex-none px-3 pt-2">
 						<TypingIndicator typers={typers} />
@@ -694,7 +698,7 @@ const ConversationDetailPane = ({
 			</div>
 
 			{/* Compose — stays flex-none, sibling of the scroll region */}
-			<div className="flex-none border-t border-border/70 bg-card/60 p-3 backdrop-blur supports-[backdrop-filter]:bg-card/50">
+			<div className={INBOX_MOBILE_COMPOSER_CLASS}>
 				{showStatusBar ? (
 					<div className="mb-2 rounded-lg border border-destructive/40 bg-destructive/5 px-3 py-2 text-xs text-destructive">
 						{conversation.draftError ?? sendError}

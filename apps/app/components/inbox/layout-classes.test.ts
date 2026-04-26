@@ -1,0 +1,65 @@
+import { describe, expect, it } from "vitest";
+import {
+	INBOX_COMPOSER_CLASS,
+	INBOX_CONTACT_PANE_CLASS,
+	INBOX_CONTACT_SCROLL_REGION_CLASS,
+	INBOX_MESSAGES_SCROLL_REGION_CLASS,
+	INBOX_MOBILE_COMPOSER_CLASS,
+	INBOX_MOBILE_MESSAGE_SCROLL_CLASS,
+	INBOX_THREAD_COLUMN_CLASS,
+	INBOX_VIEWPORT_SHELL_CLASS,
+	INBOX_WORKSPACE_BODY_CLASS,
+} from "./layout-classes";
+
+const expectClasses = (className: string, classes: readonly string[]) => {
+	for (const token of classes) {
+		expect(className.split(/\s+/)).toContain(token);
+	}
+};
+
+describe("inbox layout scroll containment classes", () => {
+	it("locks the desktop inbox to the viewport so the browser page does not scroll", () => {
+		expectClasses(INBOX_VIEWPORT_SHELL_CLASS, [
+			"h-[calc(100dvh-3.5rem)]",
+			"min-h-0",
+			"overflow-hidden",
+		]);
+		expectClasses(INBOX_WORKSPACE_BODY_CLASS, [
+			"min-h-0",
+			"flex-1",
+			"overflow-hidden",
+		]);
+	});
+
+	it("keeps the message thread scrollable while the composer stays anchored", () => {
+		expectClasses(INBOX_THREAD_COLUMN_CLASS, ["min-h-0", "overflow-hidden"]);
+		expectClasses(INBOX_MESSAGES_SCROLL_REGION_CLASS, [
+			"min-h-0",
+			"flex-1",
+			"overflow-hidden",
+		]);
+		expectClasses(INBOX_COMPOSER_CLASS, ["sticky", "bottom-0", "flex-none"]);
+	});
+
+	it("keeps the contact pane independent from message scrolling", () => {
+		expectClasses(INBOX_CONTACT_PANE_CLASS, ["min-h-0", "overflow-hidden"]);
+		expectClasses(INBOX_CONTACT_SCROLL_REGION_CLASS, [
+			"min-h-0",
+			"flex-1",
+			"overflow-hidden",
+		]);
+	});
+
+	it("uses the same fixed-composer pattern on mobile", () => {
+		expectClasses(INBOX_MOBILE_MESSAGE_SCROLL_CLASS, [
+			"min-h-0",
+			"flex-1",
+			"overflow-y-auto",
+		]);
+		expectClasses(INBOX_MOBILE_COMPOSER_CLASS, [
+			"sticky",
+			"bottom-0",
+			"flex-none",
+		]);
+	});
+});

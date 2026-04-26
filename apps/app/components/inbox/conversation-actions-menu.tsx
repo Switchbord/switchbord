@@ -179,6 +179,11 @@ export const ConversationActionsMenu = ({
  * Sort conversations: pinned first (by pinned_at desc), then unpinned by
  * lastMessageAt desc. Exported for unit testing.
  */
+const parseTimestamp = (value: string) => {
+	const parsed = Date.parse(value);
+	return Number.isNaN(parsed) ? 0 : parsed;
+};
+
 export const sortConversationsPinnedFirst = <
 	T extends {
 		pinnedAt?: string | null;
@@ -187,19 +192,30 @@ export const sortConversationsPinnedFirst = <
 >(
 	items: readonly T[],
 ): T[] => {
-	const ts = (v: string) => {
-		const p = Date.parse(v);
-		return Number.isNaN(p) ? 0 : p;
-	};
 	return [...items].sort((a, b) => {
-		const aPinned = a.pinnedAt ? ts(a.pinnedAt) : 0;
-		const bPinned = b.pinnedAt ? ts(b.pinnedAt) : 0;
+		const aPinned = a.pinnedAt ? parseTimestamp(a.pinnedAt) : 0;
+		const bPinned = b.pinnedAt ? parseTimestamp(b.pinnedAt) : 0;
 		if (aPinned && !bPinned) return -1;
 		if (!aPinned && bPinned) return 1;
 		if (aPinned && bPinned) return bPinned - aPinned;
-		return ts(b.lastMessageAt) - ts(a.lastMessageAt);
+		return parseTimestamp(b.lastMessageAt) - parseTimestamp(a.lastMessageAt);
 	});
 };
+
+/**
+ * Inbox list order: the most recent activity wins. Pinned state is a visual
+ * affordance, not an override for the operator's "latest at top" expectation.
+ */
+export const sortConversationsByInboxPriority = <
+	T extends {
+		lastMessageAt: string;
+	},
+>(
+	items: readonly T[],
+): T[] =>
+	[...items].sort(
+		(a, b) => parseTimestamp(b.lastMessageAt) - parseTimestamp(a.lastMessageAt),
+	);
 
 /**
  * True when muted_until is in the future (or "infinity"). Exported for tests.
