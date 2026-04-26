@@ -15,6 +15,7 @@ import {
 	FieldLabel,
 } from "@repo/design-system/components/ui/field";
 import { Input } from "@repo/design-system/components/ui/input";
+import { Switch } from "@repo/design-system/components/ui/switch";
 import type { SettingsOverview } from "@repo/domain";
 import { useRouter } from "next/navigation";
 import {
@@ -24,6 +25,12 @@ import {
 	useState,
 	useTransition,
 } from "react";
+import {
+	loadNotificationPrefs,
+	type NotificationPrefs,
+	saveNotificationPrefs,
+} from "@/lib/notification-prefs";
+import { previewSound } from "@/lib/notification-sounds";
 import { useSettingsOverview } from "./settings-context";
 import { WorkspaceLogoUpload } from "./workspace-logo-upload";
 
@@ -67,6 +74,9 @@ export const SettingsGeneralSection = () => {
 	const [saveStatus, setSaveStatus] = useState<SaveState>({ kind: "idle" });
 	const [currentLogoUrl, setCurrentLogoUrl] = useState<string | null>(null);
 	const [, startTransition] = useTransition();
+	const [notifPrefs, setNotifPrefs] = useState<NotificationPrefs>(
+		loadNotificationPrefs,
+	);
 
 	// Fetch existing logo URL so the preview shows the current logo on page load
 	useEffect(() => {
@@ -244,6 +254,88 @@ export const SettingsGeneralSection = () => {
 						onUpload={(logoUrl) => setCurrentLogoUrl(logoUrl)}
 						onRemove={() => setCurrentLogoUrl(null)}
 					/>
+				</CardContent>
+			</Card>
+
+			<Card className="border-border/70">
+				<CardHeader>
+					<CardTitle className="text-base font-semibold tracking-tight">
+						Notifications
+					</CardTitle>
+					<CardDescription>
+						Alert preferences for inbound messages.
+					</CardDescription>
+				</CardHeader>
+				<CardContent>
+					<div className="flex flex-col gap-6">
+						<div className="flex items-center justify-between">
+							<div className="space-y-0.5">
+								<p className="text-sm font-medium">Sound</p>
+								<p className="text-sm text-muted-foreground">
+									Play a sound when a new message arrives in a non-open chat.
+								</p>
+							</div>
+							<Switch
+								checked={notifPrefs.soundEnabled}
+								onCheckedChange={(checked) => {
+									const next = {
+										...notifPrefs,
+										soundEnabled: checked,
+									};
+									setNotifPrefs(next);
+									saveNotificationPrefs(next);
+								}}
+							/>
+						</div>
+						{notifPrefs.soundEnabled && (
+							<div className="flex items-center gap-3">
+								<select
+									className="h-9 rounded-md border border-input bg-transparent px-3 text-sm shadow-xs"
+									value={notifPrefs.soundVariant}
+									onChange={(e) => {
+										const next = {
+											...notifPrefs,
+											soundVariant: e.target
+												.value as NotificationPrefs["soundVariant"],
+										};
+										setNotifPrefs(next);
+										saveNotificationPrefs(next);
+									}}
+								>
+									<option value="pop">Pop</option>
+									<option value="ding">Ding</option>
+									<option value="soft">Soft</option>
+								</select>
+								<Button
+									variant="outline"
+									size="sm"
+									onClick={() => previewSound(notifPrefs.soundVariant)}
+								>
+									Preview
+								</Button>
+							</div>
+						)}
+						<div className="flex items-center justify-between">
+							<div className="space-y-0.5">
+								<p className="text-sm font-medium">Visual badge</p>
+								<p className="text-sm text-muted-foreground">
+									Pulse the favicon when new messages arrive while the tab is
+									hidden.
+								</p>
+							</div>
+							<Switch
+								checked={notifPrefs.visualEnabled}
+								onCheckedChange={(checked) => {
+									const next = {
+										...notifPrefs,
+										visualEnabled: checked,
+									};
+									setNotifPrefs(next);
+									saveNotificationPrefs(next);
+								}}
+							/>
+						</div>
+					</div>
 				</CardContent>
 			</Card>
 		</div>

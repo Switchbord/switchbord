@@ -54,6 +54,7 @@ import {
 	XIcon,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useInboxNotifications } from "@/hooks/use-inbox-notifications";
 import { usePublishMargaretContext } from "@/hooks/use-publish-margaret-context";
 import { formatDateTime } from "@/lib/format-date";
 import { useInboxShortcuts } from "@/lib/inbox-keyboard-shortcuts";
@@ -169,6 +170,7 @@ export const InboxWorkspace = ({
 	const [selectedId, setSelectedId] = useState(
 		initialConversations[0]?.id ?? "",
 	);
+	const { onInboundMessage } = useInboxNotifications(selectedId || null);
 	const selectedConversationIdRef = useRef(selectedId);
 	const { getDraft, setDraft: storeDraft, clearDraft } = useInboxStore();
 	const draft = selectedConversationIdRef.current
@@ -624,11 +626,12 @@ export const InboxWorkspace = ({
 			workspaceId,
 			{
 				onMessageNew: (payload) => {
-					queueConversationRefresh(
+					const cid =
 						typeof payload.conversationId === "string"
 							? payload.conversationId
-							: null,
-					);
+							: null;
+					queueConversationRefresh(cid);
+					onInboundMessage(cid);
 				},
 				onMessageUpdated: (payload) => {
 					queueConversationRefresh(
@@ -688,7 +691,7 @@ export const InboxWorkspace = ({
 			void supabase.removeChannel(realtimeChannel);
 			void supabase.removeChannel(broadcastChannel);
 		};
-	}, [workspaceId, refreshConversations]);
+	}, [workspaceId, refreshConversations, onInboundMessage]);
 
 	const sendDraft = useCallback(
 		async (mode: "freeform" | "template") => {
