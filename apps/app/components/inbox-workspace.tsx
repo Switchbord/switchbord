@@ -58,7 +58,6 @@ import { usePublishMargaretContext } from "@/hooks/use-publish-margaret-context"
 import { formatDateTime } from "@/lib/format-date";
 import { useInboxShortcuts } from "@/lib/inbox-keyboard-shortcuts";
 import type { SavedViewFilters } from "@/lib/saved-views";
-import { TemplateVariablesDialog } from "./template-variables-dialog";
 import { useIsMobile } from "@/lib/use-media-query";
 import { useInboxStore } from "@/stores";
 import { ContactAvatarEditor } from "./contact-avatar-editor";
@@ -87,6 +86,7 @@ import { ReplyPicker } from "./reply-picker";
 import { SavedViewsMenu } from "./saved-views-menu";
 import { ShortcutHelp } from "./shortcut-help";
 import { SLAIndicator } from "./sla-indicator";
+import { TemplateVariablesDialog } from "./template-variables-dialog";
 
 // ── AI draft types (from message_drafts table) ─────────────────────────────
 
@@ -862,13 +862,13 @@ export const InboxWorkspace = ({
 					{
 						method: "POST",
 						headers: { "Content-Type": "application/json" },
-					body: JSON.stringify({
-						body: override.body,
-						sendMode: mode,
-						templateName: selectedTemplate.name,
-						templateLocale: override.templateLocale,
-						templateComponents: override.templateComponents,
-					}),
+						body: JSON.stringify({
+							body: override.body,
+							sendMode: mode,
+							templateName: selectedTemplate.name,
+							templateLocale: override.templateLocale,
+							templateComponents: override.templateComponents,
+						}),
 					},
 				);
 
@@ -1488,41 +1488,43 @@ export const InboxWorkspace = ({
 
 	// Stats bar rendered above the sidebar layout
 	const statsBar = (
-		<div className="flex items-center gap-6 border-b border-border bg-background py-3 px-6 text-sm text-muted-foreground w-full shrink-0">
-			<div className="flex items-center gap-2">
-				<MessageSquareIcon className="size-4" />
-				<span className="font-medium text-foreground">
-					{localConversations.length}
-				</span>{" "}
-				Active Threads
+		<div className="flex w-full shrink-0 items-center gap-4 border-b border-border/70 bg-background/95 px-6 py-3 text-sm text-muted-foreground backdrop-blur supports-[backdrop-filter]:bg-background/80">
+			<div className="flex min-w-0 flex-wrap items-center gap-2">
+				<div className="inline-flex items-center gap-2 rounded-full border border-border/70 bg-muted/30 px-3 py-1.5">
+					<MessageSquareIcon className="size-3.5" />
+					<span className="font-medium text-foreground tabular-nums">
+						{localConversations.length}
+					</span>
+					<span>threads</span>
+				</div>
+				<div className="inline-flex items-center gap-2 rounded-full border border-border/70 bg-muted/30 px-3 py-1.5">
+					<Clock3Icon className="size-3.5" />
+					<span className="font-medium text-foreground tabular-nums">
+						{runtimeStatus.queueBacklog}
+					</span>
+					<span>queued</span>
+				</div>
+				<div className="inline-flex items-center gap-2 rounded-full border border-border/70 bg-muted/30 px-3 py-1.5">
+					<AlertTriangleIcon className="size-3.5" />
+					<span className="font-medium text-foreground tabular-nums">
+						{runtimeStatus.failedWebhookCount}
+					</span>
+					<span>webhook failures</span>
+				</div>
+				<div className="inline-flex items-center gap-2 rounded-full border border-border/70 bg-muted/30 px-3 py-1.5">
+					<ActivityIcon className="size-3.5" />
+					<span className="font-medium text-foreground tabular-nums">
+						{runtimeStatus.providerLatencyMsP95} ms
+					</span>
+					<span>p95</span>
+				</div>
+				{isRefreshingConversation ? (
+					<span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/20 bg-emerald-50 px-3 py-1.5 text-xs font-medium text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300">
+						<span className="size-1.5 rounded-full bg-emerald-500" />
+						Refreshing
+					</span>
+				) : null}
 			</div>
-			<Separator orientation="vertical" className="h-4" />
-			<div className="flex items-center gap-2">
-				<Clock3Icon className="size-4" />
-				<span className="font-medium text-foreground">
-					{runtimeStatus.queueBacklog}
-				</span>{" "}
-				Queue Backlog
-			</div>
-			<Separator orientation="vertical" className="h-4" />
-			<div className="flex items-center gap-2">
-				<AlertTriangleIcon className="size-4" />
-				<span className="font-medium text-foreground">
-					{runtimeStatus.failedWebhookCount}
-				</span>{" "}
-				Webhook Failures
-			</div>
-			<Separator orientation="vertical" className="h-4" />
-			<div className="flex items-center gap-2">
-				<ActivityIcon className="size-4" />
-				<span className="font-medium text-foreground">
-					{runtimeStatus.providerLatencyMsP95} ms
-				</span>{" "}
-				Provider P95
-			</div>
-			{isRefreshingConversation ? (
-				<span className="text-xs text-muted-foreground">Refreshing…</span>
-			) : null}
 			<div className="ml-auto flex items-center gap-2">
 				<Button
 					variant="ghost"
@@ -1557,65 +1559,82 @@ export const InboxWorkspace = ({
 
 	return (
 		<>
-		<div className="flex h-full w-full flex-col">
-			{statsBar}
-			<ShortcutHelp
-				open={shortcutsHelpOpen}
-				onOpenChange={setShortcutsHelpOpen}
-			/>
-			<InboxSidebar
-				conversations={localConversations}
-				selectedId={selectedId}
-				onSelect={setSelectedId}
-				unreadOnly={unreadOnly}
-				onUnreadToggle={setUnreadOnly}
-				searchInputRef={searchInputRef}
-			>
-				<div className="flex flex-1 min-h-0 overflow-hidden">
-					{/* Conversation detail + contact drawer */}
-					{selectedConversation ? (
-						<div className="flex flex-1 overflow-hidden min-w-0">
-							{/* Message thread */}
-							{/* biome-ignore lint/a11y/useSemanticElements: div with role region is intentional — semantic <section> would disrupt existing Tailwind container behaviour */}
-							<div
-								className="relative flex flex-1 flex-col border-r border-border bg-background min-w-0 min-h-0"
-								role="region"
-								aria-label="Conversation"
-								onDragEnter={(e) => {
-									if (e.dataTransfer?.types?.includes("Files")) {
+			<div className="flex h-full w-full flex-col">
+				{statsBar}
+				<ShortcutHelp
+					open={shortcutsHelpOpen}
+					onOpenChange={setShortcutsHelpOpen}
+				/>
+				<InboxSidebar
+					conversations={localConversations}
+					selectedId={selectedId}
+					onSelect={setSelectedId}
+					unreadOnly={unreadOnly}
+					onUnreadToggle={setUnreadOnly}
+					searchInputRef={searchInputRef}
+				>
+					<div className="flex flex-1 min-h-0 overflow-hidden">
+						{/* Conversation detail + contact drawer */}
+						{selectedConversation ? (
+							<div className="flex flex-1 overflow-hidden min-w-0">
+								{/* Message thread */}
+								{/* biome-ignore lint/a11y/useSemanticElements: div with role region is intentional — semantic <section> would disrupt existing Tailwind container behaviour */}
+								<div
+									className="relative flex min-h-0 min-w-0 flex-1 flex-col border-r border-border/70 bg-background"
+									role="region"
+									aria-label="Conversation"
+									onDragEnter={(e) => {
+										if (e.dataTransfer?.types?.includes("Files")) {
+											e.preventDefault();
+											setIsDragOver(true);
+										}
+									}}
+									onDragOver={(e) => {
+										if (e.dataTransfer?.types?.includes("Files")) {
+											e.preventDefault();
+										}
+									}}
+									onDragLeave={(e) => {
+										// Only clear when leaving the pane entirely (relatedTarget not inside)
+										if (
+											!e.relatedTarget ||
+											!(e.currentTarget as Node).contains(
+												e.relatedTarget as Node,
+											)
+										) {
+											setIsDragOver(false);
+										}
+									}}
+									onDrop={(e) => {
+										if (
+											!e.dataTransfer?.files ||
+											e.dataTransfer.files.length === 0
+										) {
+											return;
+										}
 										e.preventDefault();
-										setIsDragOver(true);
-									}
-								}}
-								onDragOver={(e) => {
-									if (e.dataTransfer?.types?.includes("Files")) {
-										e.preventDefault();
-									}
-								}}
-								onDragLeave={(e) => {
-									// Only clear when leaving the pane entirely (relatedTarget not inside)
-									if (
-										!e.relatedTarget ||
-										!(e.currentTarget as Node).contains(e.relatedTarget as Node)
-									) {
 										setIsDragOver(false);
-									}
-								}}
-								onDrop={(e) => {
-									if (
-										!e.dataTransfer?.files ||
-										e.dataTransfer.files.length === 0
-									) {
-										return;
-									}
-									e.preventDefault();
-									setIsDragOver(false);
-									const files = Array.from(e.dataTransfer.files);
-									const gated = gateAttachmentFiles(
-										files,
-										attachedFile ? 1 : 0,
-									);
-									if (gated.accepted.length === 0) {
+										const files = Array.from(e.dataTransfer.files);
+										const gated = gateAttachmentFiles(
+											files,
+											attachedFile ? 1 : 0,
+										);
+										if (gated.accepted.length === 0) {
+											if (gated.rejected.length > 0) {
+												setAttachmentWarning(
+													gated.rejected[0].reason === "file_too_large"
+														? "A dropped file was too large."
+														: "Extra dropped files were skipped.",
+												);
+											}
+											return;
+										}
+										// BORD-349: multi-file drop → batch-send path.
+										if (!attachedFile && gated.accepted.length > 1) {
+											void sendBatchFiles(gated.accepted);
+											return;
+										}
+										setAttachedFile(gated.accepted[0]);
 										if (gated.rejected.length > 0) {
 											setAttachmentWarning(
 												gated.rejected[0].reason === "file_too_large"
@@ -1623,617 +1642,617 @@ export const InboxWorkspace = ({
 													: "Extra dropped files were skipped.",
 											);
 										}
-										return;
-									}
-									// BORD-349: multi-file drop → batch-send path.
-									if (!attachedFile && gated.accepted.length > 1) {
-										void sendBatchFiles(gated.accepted);
-										return;
-									}
-									setAttachedFile(gated.accepted[0]);
-									if (gated.rejected.length > 0) {
-										setAttachmentWarning(
-											gated.rejected[0].reason === "file_too_large"
-												? "A dropped file was too large."
-												: "Extra dropped files were skipped.",
-										);
-									}
-								}}
-							>
-								<DropZoneOverlay active={isDragOver} />
-								<div className="flex-none p-4">
-									<div className="flex flex-row items-start justify-between gap-4">
-										<div className="flex items-start gap-3">
-											<div className="space-y-2">
-												<div className="flex flex-wrap items-center gap-2">
-													<div className="text-lg font-semibold tracking-tight">
-														{selectedConversation.contact.name}
+									}}
+								>
+									<DropZoneOverlay active={isDragOver} />
+									<div className="flex-none border-b border-border/70 bg-card/60 px-5 py-4 backdrop-blur supports-[backdrop-filter]:bg-card/50">
+										<div className="flex flex-row items-start justify-between gap-4">
+											<div className="flex items-start gap-3">
+												<div className="space-y-2">
+													<div className="flex flex-wrap items-center gap-2">
+														<div className="text-lg font-semibold tracking-tight">
+															{selectedConversation.contact.name}
+														</div>
+														<ConversationStatusBadge
+															status={selectedConversation.status}
+														/>
+														<ServiceWindowBadge
+															state={selectedConversation.serviceWindowState}
+														/>
+														<SLAIndicator
+															slaDeadline={selectedConversation.slaDeadline}
+															slaBreached={selectedConversation.slaBreached}
+															slaFirstResponseAt={
+																selectedConversation.slaFirstResponseAt
+															}
+															size="md"
+														/>
 													</div>
-													<ConversationStatusBadge
-														status={selectedConversation.status}
-													/>
-													<ServiceWindowBadge
-														state={selectedConversation.serviceWindowState}
-													/>
-													<SLAIndicator
-														slaDeadline={selectedConversation.slaDeadline}
-														slaBreached={selectedConversation.slaBreached}
-														slaFirstResponseAt={
-															selectedConversation.slaFirstResponseAt
-														}
-														size="md"
+													<p className="text-sm text-muted-foreground">
+														{selectedConversation.subject} ·{" "}
+														{selectedConversation.contact.phoneNumber}
+													</p>
+													{/* BORD-347: presence indicator */}
+													<PresenceIndicator
+														lastSeenAt={selectedConversation.contact.lastSeenAt}
 													/>
 												</div>
-												<p className="text-sm text-muted-foreground">
-													{selectedConversation.subject} ·{" "}
-													{selectedConversation.contact.phoneNumber}
-												</p>
-												{/* BORD-347: presence indicator */}
-												<PresenceIndicator
-													lastSeenAt={selectedConversation.contact.lastSeenAt}
+											</div>
+											<div className="flex flex-wrap items-center gap-2">
+												<ConversationAssign
+													conversationId={selectedConversation.id}
+													currentAssigneeId={
+														selectedConversation.assignee?.id ?? null
+													}
+													onAssignChange={() => {
+														void refreshConversations([
+															selectedConversation.id,
+														]);
+													}}
+												/>
+												<LabelPicker
+													conversationId={selectedConversation.id}
+													onLabelsChange={() => {
+														void refreshConversations([
+															selectedConversation.id,
+														]);
+													}}
+												/>
+												{selectedConversation.quickActions.map((action) => (
+													<Button key={action.id} size="sm" variant="outline">
+														{action.label}
+													</Button>
+												))}
+												{/* BORD-346: pin / mute / close menu */}
+												<ConversationActionsMenu
+													conversationId={selectedConversation.id}
+													state={{
+														pinned: Boolean(selectedConversation.pinnedAt),
+														closed: Boolean(selectedConversation.closedAt),
+														mutedUntil: selectedConversation.mutedUntil ?? null,
+													}}
+													onChange={() => {
+														void refreshConversations([
+															selectedConversation.id,
+														]);
+													}}
 												/>
 											</div>
 										</div>
-										<div className="flex flex-wrap items-center gap-2">
-											<ConversationAssign
-												conversationId={selectedConversation.id}
-												currentAssigneeId={
-													selectedConversation.assignee?.id ?? null
-												}
-												onAssignChange={() => {
-													void refreshConversations([selectedConversation.id]);
-												}}
-											/>
-											<LabelPicker
-												conversationId={selectedConversation.id}
-												onLabelsChange={() => {
-													void refreshConversations([selectedConversation.id]);
-												}}
-											/>
-											{selectedConversation.quickActions.map((action) => (
-												<Button key={action.id} size="sm" variant="outline">
-													{action.label}
-												</Button>
-											))}
-											{/* BORD-346: pin / mute / close menu */}
-											<ConversationActionsMenu
-												conversationId={selectedConversation.id}
-												state={{
-													pinned: Boolean(selectedConversation.pinnedAt),
-													closed: Boolean(selectedConversation.closedAt),
-													mutedUntil: selectedConversation.mutedUntil ?? null,
-												}}
-												onChange={() => {
-													void refreshConversations([selectedConversation.id]);
-												}}
-											/>
+									</div>
+									{typers.length > 0 ? (
+										<div className="flex-none px-4 pt-2">
+											<TypingIndicator typers={typers} />
 										</div>
-									</div>
-								</div>
-								<Separator />
-								{typers.length > 0 ? (
-									<div className="flex-none px-4 pt-2">
-										<TypingIndicator typers={typers} />
-									</div>
-								) : null}
-								<div className="flex-1 min-h-0 overflow-hidden">
-									<ScrollArea className="h-full">
-										<div className="space-y-1 p-4">
-											{(() => {
-												const groups = groupMessages(
-													selectedConversation.messages,
-												);
-												// Flat message list (for run boundaries + lightbox indexing).
-												const flat = selectedConversation.messages;
-												const lightboxItems = collectLightboxMedia(flat);
-												const lightboxIndex = lightboxMessageId
-													? lightboxItems.findIndex(
-															(m) => m.id === lightboxMessageId,
-														)
-													: -1;
-												return (
-													<>
-														{groups.map((group) => {
-															if (group.kind === "image-group") {
-																// Render the run as a single outbound/inbound
-																// bubble wrapping a media grid. Use the last
-																// message in the run for status + timestamp.
-																const last =
-																	group.messages[group.messages.length - 1];
+									) : null}
+									<div className="flex-1 min-h-0 overflow-hidden">
+										<ScrollArea className="h-full">
+											<div className="space-y-1 bg-[radial-gradient(circle_at_top,_hsl(var(--muted)/0.55),_transparent_34rem)] p-5">
+												{(() => {
+													const groups = groupMessages(
+														selectedConversation.messages,
+													);
+													// Flat message list (for run boundaries + lightbox indexing).
+													const flat = selectedConversation.messages;
+													const lightboxItems = collectLightboxMedia(flat);
+													const lightboxIndex = lightboxMessageId
+														? lightboxItems.findIndex(
+																(m) => m.id === lightboxMessageId,
+															)
+														: -1;
+													return (
+														<>
+															{groups.map((group) => {
+																if (group.kind === "image-group") {
+																	// Render the run as a single outbound/inbound
+																	// bubble wrapping a media grid. Use the last
+																	// message in the run for status + timestamp.
+																	const last =
+																		group.messages[group.messages.length - 1];
+																	return (
+																		<MessageBubble
+																			key={`group-${group.messages[0].id}`}
+																			message={last}
+																			isRunStart
+																			isRunEnd
+																			onApproveDraft={(id) =>
+																				void approveDraft(id)
+																			}
+																			onDismissDraft={(id) =>
+																				void dismissDraft(id)
+																			}
+																			mediaOverride={
+																				<MediaGrid
+																					messages={group.messages}
+																					onOpenAt={(i) =>
+																						setLightboxMessageId(
+																							group.messages[i].id,
+																						)
+																					}
+																				/>
+																			}
+																		/>
+																	);
+																}
+																const message = group.message;
+																const idx = flat.findIndex(
+																	(m) => m.id === message.id,
+																);
+																const prev = idx > 0 ? flat[idx - 1] : null;
+																const next =
+																	idx >= 0 && idx < flat.length - 1
+																		? flat[idx + 1]
+																		: null;
+																const isRunStart =
+																	!prev || !sameRun(prev, message);
+																const isRunEnd =
+																	!next || !sameRun(message, next);
 																return (
 																	<MessageBubble
-																		key={`group-${group.messages[0].id}`}
-																		message={last}
-																		isRunStart
-																		isRunEnd
+																		key={message.id}
+																		message={message}
+																		isRunStart={isRunStart}
+																		isRunEnd={isRunEnd}
+																		onOpenLightbox={
+																			message.media?.url &&
+																			(message.media.type === "image" ||
+																				message.media.type === "sticker" ||
+																				message.media.type === "video" ||
+																				message.media.type === "audio")
+																				? () => setLightboxMessageId(message.id)
+																				: undefined
+																		}
 																		onApproveDraft={(id) =>
 																			void approveDraft(id)
 																		}
 																		onDismissDraft={(id) =>
 																			void dismissDraft(id)
 																		}
-																		mediaOverride={
-																			<MediaGrid
-																				messages={group.messages}
-																				onOpenAt={(i) =>
-																					setLightboxMessageId(
-																						group.messages[i].id,
-																					)
-																				}
-																			/>
-																		}
 																	/>
 																);
-															}
-															const message = group.message;
-															const idx = flat.findIndex(
-																(m) => m.id === message.id,
-															);
-															const prev = idx > 0 ? flat[idx - 1] : null;
-															const next =
-																idx >= 0 && idx < flat.length - 1
-																	? flat[idx + 1]
-																	: null;
-															const isRunStart =
-																!prev || !sameRun(prev, message);
-															const isRunEnd = !next || !sameRun(message, next);
-															return (
-																<MessageBubble
-																	key={message.id}
-																	message={message}
-																	isRunStart={isRunStart}
-																	isRunEnd={isRunEnd}
-																	onOpenLightbox={
-																		message.media?.url &&
-																		(message.media.type === "image" ||
-																			message.media.type === "sticker" ||
-																			message.media.type === "video" ||
-																			message.media.type === "audio")
-																			? () => setLightboxMessageId(message.id)
-																			: undefined
-																	}
-																	onApproveDraft={(id) => void approveDraft(id)}
-																	onDismissDraft={(id) => void dismissDraft(id)}
-																/>
-															);
-														})}
-														<ImageLightbox
-															open={lightboxIndex >= 0}
-															items={lightboxItems}
-															index={lightboxIndex < 0 ? 0 : lightboxIndex}
-															onOpenChange={(open) => {
-																if (!open) setLightboxMessageId(null);
-															}}
-															onIndexChange={(i) =>
-																setLightboxMessageId(
-																	lightboxItems[i]?.id ?? null,
-																)
-															}
-														/>
-													</>
-												);
-											})()}
-											<div ref={messagesEndRef} aria-hidden />
-										</div>
-									</ScrollArea>
-								</div>
-								{pendingDrafts.length > 0 ? (
-									<div className="flex-none px-4 pb-0 pt-3 space-y-2">
-										{pendingDrafts.map((draft) => (
-											<div
-												key={draft.id}
-												className="rounded-lg border border-l-4 border-emerald-400/60 bg-emerald-50/60 dark:border-emerald-700 dark:bg-emerald-950/20 p-3 space-y-2"
-											>
-												<div className="flex items-center gap-2 text-xs font-medium text-emerald-800 dark:text-emerald-300">
-													<SparklesIcon className="size-3.5" />
-													<span>✨ AI draft</span>
-													<span className="font-normal text-emerald-700/70 dark:text-emerald-400/70">
-														proposed {formatDateTime(draft.proposed_at)}
-													</span>
-												</div>
-												<div className="whitespace-pre-wrap text-sm leading-6 text-foreground">
-													{draft.content}
-												</div>
-												{draftActionError ? (
-													<div className="text-xs text-destructive">
-														{draftActionError}
-													</div>
-												) : null}
-												<div className="flex flex-wrap items-center gap-2 pt-1">
-													<Button
-														size="sm"
-														variant="default"
-														className="gap-1"
-														onClick={() => void acceptPendingDraft(draft)}
-													>
-														<CheckIcon className="size-3" />
-														Accept & send
-													</Button>
-													<Button
-														size="sm"
-														variant="outline"
-														className="gap-1"
-														onClick={() => editPendingDraft(draft)}
-													>
-														<PencilIcon className="size-3" />
-														Edit
-													</Button>
-													<Button
-														size="sm"
-														variant="ghost"
-														className="gap-1 text-muted-foreground"
-														onClick={() => void rejectPendingDraft(draft)}
-													>
-														<XIcon className="size-3" />
-														Reject
-													</Button>
-												</div>
-											</div>
-										))}
-									</div>
-								) : null}
-								<Separator />
-								<div className="flex-none space-y-4 p-4 bg-muted/10">
-									{(selectedConversation.draftError ?? sendError) ? (
-										<div className="rounded-lg border border-destructive/40 bg-destructive/5 px-3 py-2 text-sm text-destructive">
-											{selectedConversation.draftError ?? sendError}
-										</div>
-									) : null}
-									{/* Hidden file input for attachment uploads */}
-									<input
-										ref={fileInputRef}
-										type="file"
-										accept="image/jpeg,image/png,image/webp,image/gif,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,video/mp4"
-										className="hidden"
-										onChange={(e) => {
-											const file = e.target.files?.[0] ?? null;
-											setAttachedFile(file);
-											// Reset so the same file can be reselected
-											e.target.value = "";
-										}}
-									/>
-									{/* Attachment preview badge */}
-									{attachedFile ? (
-										<div className="flex items-center gap-2 rounded-md border bg-background px-3 py-2 text-sm">
-											{attachedFile.type.startsWith("image/") ? (
-												<ImageIcon className="size-4 shrink-0 text-muted-foreground" />
-											) : (
-												<FileIcon className="size-4 shrink-0 text-muted-foreground" />
-											)}
-											<span className="flex-1 truncate font-medium">
-												{attachedFile.name}
-											</span>
-											<span className="shrink-0 text-xs text-muted-foreground">
-												{attachedFile.size < 1024 * 1024
-													? `${Math.round(attachedFile.size / 1024)} KB`
-													: `${(attachedFile.size / (1024 * 1024)).toFixed(1)} MB`}
-											</span>
-											<Button
-												variant="ghost"
-												size="icon"
-												className="size-6 shrink-0"
-												type="button"
-												onClick={() => setAttachedFile(null)}
-												disabled={isSending}
-											>
-												<XIcon className="size-3" />
-											</Button>
-										</div>
-									) : null}
-									<div className="grid gap-3 md:grid-cols-[1fr_220px]">
-										<div className="space-y-1.5">
-											<div className="flex items-center gap-1">
-												{workspaceId && (
-													<ReplyPicker
-														workspaceId={workspaceId}
-														onSelect={insertSavedReply}
-													/>
-												)}
-												{/* Paperclip attachment button */}
-												<Button
-													variant="ghost"
-													size="icon"
-													type="button"
-													className="size-7 shrink-0 text-muted-foreground hover:text-foreground"
-													disabled={isSending}
-													title="Attach image or document"
-													onClick={() => fileInputRef.current?.click()}
-												>
-													<PaperclipIcon className="size-4" />
-												</Button>
-											</div>
-											<Textarea
-												ref={composeRef}
-												disabled={isSending}
-												onChange={(event) => {
-													setDraft(event.target.value);
-													// BORD-347: broadcast typing (debounced at 1.5s).
-													notifyTyping();
-												}}
-												onKeyDown={(e) => {
-													const action = resolveComposerKeyAction(
-														{
-															key: e.key,
-															shiftKey: e.shiftKey,
-															ctrlKey: e.ctrlKey,
-															metaKey: e.metaKey,
-														},
-														sendMode,
+															})}
+															<ImageLightbox
+																open={lightboxIndex >= 0}
+																items={lightboxItems}
+																index={lightboxIndex < 0 ? 0 : lightboxIndex}
+																onOpenChange={(open) => {
+																	if (!open) setLightboxMessageId(null);
+																}}
+																onIndexChange={(i) =>
+																	setLightboxMessageId(
+																		lightboxItems[i]?.id ?? null,
+																	)
+																}
+															/>
+														</>
 													);
-													if (action === "send") {
-														e.preventDefault();
-														// Prefer sending attachment if present; else freeform text.
-														if (attachedFile) {
-															void sendAttachment();
-														} else {
-															void sendDraft("freeform");
-														}
-													}
-													// action === "newline" falls through with preventDefault
-													// suppressed — browsers insert a newline naturally on
-													// Enter without our intervention.
-												}}
-												onPaste={(e) => {
-													// BORD-345: clipboard paste (incl. screenshot)
-													const items = e.clipboardData?.items;
-													if (!items) return;
-													const files = extractFilesFromClipboard(items);
-													if (files.length === 0) return;
-													const gated = gateAttachmentFiles(
-														files,
-														attachedFile ? 1 : 0,
-													);
-													if (gated.accepted.length === 0) return;
-													e.preventDefault();
-													// BORD-349: multi-file batch path. If the paste has
-													// more than one accepted file (and the user hasn't
-													// already queued a single file with caption), fire
-													// the batch-send orchestration — text becomes its
-													// own freeform message, each file a bare media
-													// call, 150 ms spacing to respect Meta rate limits.
-													if (!attachedFile && gated.accepted.length > 1) {
-														void sendBatchFiles(gated.accepted);
-														return;
-													}
-													// Single-file model (legacy path, keeps caption UX):
-													// take the first accepted file.
-													setAttachedFile(gated.accepted[0]);
-													if (gated.rejected.length > 0) {
-														setAttachmentWarning(
-															gated.rejected[0].reason === "file_too_large"
-																? "One of the pasted files was too large."
-																: "Extra pasted files were skipped.",
-														);
-													}
-												}}
-												placeholder={
-													attachedFile
-														? "Optional caption…"
-														: "Compose operator reply, note, or template seed…"
-												}
-												value={draft}
-												className="resize-none"
-											/>
-											<div className="flex justify-end">
-												<SendModeHint
-													mode={sendMode}
-													onToggle={toggleSendMode}
-												/>
-											</div>
-										</div>
-										<div className="space-y-3">
-											<Select
-												disabled={isSending}
-												onValueChange={setSelectedTemplateId}
-												value={selectedTemplateId}
-											>
-												<SelectTrigger className="w-full bg-background">
-													<SelectValue placeholder="No template" />
-												</SelectTrigger>
-												<SelectContent>
-													<SelectItem value={NO_TEMPLATE_VALUE}>
-														No template
-													</SelectItem>
-													{templates.map((template) => (
-														<SelectItem key={template.id} value={template.id}>
-															{template.name} · {template.locale}
-														</SelectItem>
-													))}
-												</SelectContent>
-											</Select>
-											<div className="grid grid-cols-2 gap-2">
-												{attachedFile ? (
-													<Button
-														className="col-span-2 gap-2"
-														disabled={isSending || isUploading}
-														onClick={() => void sendAttachment()}
-														type="button"
-													>
-														<PaperclipIcon className="size-4" />
-														{isUploading
-															? "Uploading…"
-															: isSending
-																? "Sending…"
-																: "Send attachment"}
-													</Button>
-												) : (
-													<>
-														<Button
-															className="gap-2"
-															disabled={isSending}
-															onClick={() => void sendDraft("freeform")}
-															type="button"
-															variant="outline"
-														>
-															<SendIcon className="size-4" />
-															{isSending ? "Sending…" : "Freeform"}
-														</Button>
-							<Button
-								className="gap-2"
-								disabled={
-									isSending ||
-									selectedTemplateId === NO_TEMPLATE_VALUE
-								}
-								onClick={() => setTemplateDialogOpen(true)}
-								type="button"
-							>
-								<ShieldCheckIcon className="size-4" />
-								{isSending ? "Sending…" : "Template"}
-							</Button>
-													</>
-												)}
-											</div>
-										</div>
-									</div>
-								</div>
-							</div>
-
-							{/* Contact drawer / Notes tab */}
-							<div className="flex w-[320px] flex-col bg-background min-h-0">
-								<div className="flex-none p-4">
-									<div className="flex items-center gap-1">
-										<Button
-											variant={detailTab === "contact" ? "secondary" : "ghost"}
-											size="sm"
-											className="gap-1.5"
-											onClick={() => setDetailTab("contact")}
-										>
-											<ContactRoundIcon className="size-3.5" />
-											Contact
-										</Button>
-										<Button
-											variant={detailTab === "notes" ? "secondary" : "ghost"}
-											size="sm"
-											className="gap-1.5"
-											onClick={() => setDetailTab("notes")}
-										>
-											<StickyNoteIcon className="size-3.5" />
-											Notes
-										</Button>
-									</div>
-								</div>
-								<Separator />
-								{detailTab === "notes" ? (
-									<ConversationNotes conversationId={selectedConversation.id} />
-								) : (
-									<div className="flex-1 min-h-0 overflow-hidden">
-										<ScrollArea className="h-full">
-											<div className="space-y-6 p-4">
-												<section className="space-y-2">
-													<div className="text-sm font-medium">Profile</div>
-													<ContactAvatarEditor
-														contactId={selectedConversation.contact.id}
-														name={selectedConversation.contact.name}
-														waId={selectedConversation.contact.waId}
-														phoneE164={selectedConversation.contact.phoneNumber}
-														avatarUrl={selectedConversation.contact.avatarUrl}
-													/>
-													<div className="text-sm text-muted-foreground">
-														{selectedConversation.contact.name}
-													</div>
-													<div className="text-sm text-muted-foreground">
-														{selectedConversation.contact.phoneNumber}
-													</div>
-													<div className="text-sm text-muted-foreground">
-														{selectedConversation.contact.email ?? "No email"}
-													</div>
-													<div className="text-sm text-muted-foreground">
-														Subscriber status:{" "}
-														{selectedConversation.contact.subscriberStatus}
-													</div>
-												</section>
-												<Separator />
-												<section className="grid grid-cols-2 gap-3">
-													<div className="rounded-lg border border-border/70 p-3">
-														<div className="text-xs text-muted-foreground">
-															Orders
-														</div>
-														<div className="text-xl font-semibold">
-															{selectedConversation.contact.totalOrders}
-														</div>
-													</div>
-													<div className="rounded-lg border border-border/70 p-3">
-														<div className="text-xs text-muted-foreground">
-															LTV
-														</div>
-														<div className="text-xl font-semibold">
-															{formatCurrency(
-																selectedConversation.contact.lifetimeValue,
-															)}
-														</div>
-													</div>
-												</section>
-												<Separator />
-												<section className="space-y-2">
-													<div className="flex items-center gap-2 text-sm font-medium">
-														<ContactRoundIcon className="size-4" />
-														Tags
-													</div>
-													<div className="flex flex-wrap gap-2">
-														{selectedConversation.tags.map((tag) => (
-															<span
-																className="rounded-full border border-border/70 px-2 py-1 text-xs text-muted-foreground"
-																key={tag.id}
-															>
-																{tag.label}
-															</span>
-														))}
-													</div>
-												</section>
-												<Separator />
-												<section className="space-y-3">
-													<div className="text-sm font-medium">Notes</div>
-													{selectedConversation.notes.map((note) => (
-														<div
-															className="rounded-xl border border-border/70 p-3"
-															key={note.id}
-														>
-															<div className="text-xs text-muted-foreground">
-																{note.authorName} ·{" "}
-																{formatDateTime(note.createdAt)}
-															</div>
-															<div className="mt-2 text-sm leading-6">
-																{note.body}
-															</div>
-														</div>
-													))}
-												</section>
+												})()}
+												<div ref={messagesEndRef} aria-hidden />
 											</div>
 										</ScrollArea>
 									</div>
-								)}
+									{pendingDrafts.length > 0 ? (
+										<div className="flex-none px-4 pb-0 pt-3 space-y-2">
+											{pendingDrafts.map((draft) => (
+												<div
+													key={draft.id}
+													className="rounded-lg border border-l-4 border-emerald-400/60 bg-emerald-50/60 dark:border-emerald-700 dark:bg-emerald-950/20 p-3 space-y-2"
+												>
+													<div className="flex items-center gap-2 text-xs font-medium text-emerald-800 dark:text-emerald-300">
+														<SparklesIcon className="size-3.5" />
+														<span>✨ AI draft</span>
+														<span className="font-normal text-emerald-700/70 dark:text-emerald-400/70">
+															proposed {formatDateTime(draft.proposed_at)}
+														</span>
+													</div>
+													<div className="whitespace-pre-wrap text-sm leading-6 text-foreground">
+														{draft.content}
+													</div>
+													{draftActionError ? (
+														<div className="text-xs text-destructive">
+															{draftActionError}
+														</div>
+													) : null}
+													<div className="flex flex-wrap items-center gap-2 pt-1">
+														<Button
+															size="sm"
+															variant="default"
+															className="gap-1"
+															onClick={() => void acceptPendingDraft(draft)}
+														>
+															<CheckIcon className="size-3" />
+															Accept & send
+														</Button>
+														<Button
+															size="sm"
+															variant="outline"
+															className="gap-1"
+															onClick={() => editPendingDraft(draft)}
+														>
+															<PencilIcon className="size-3" />
+															Edit
+														</Button>
+														<Button
+															size="sm"
+															variant="ghost"
+															className="gap-1 text-muted-foreground"
+															onClick={() => void rejectPendingDraft(draft)}
+														>
+															<XIcon className="size-3" />
+															Reject
+														</Button>
+													</div>
+												</div>
+											))}
+										</div>
+									) : null}
+									<div className="flex-none space-y-4 border-t border-border/70 bg-card/60 p-4 backdrop-blur supports-[backdrop-filter]:bg-card/50">
+										{(selectedConversation.draftError ?? sendError) ? (
+											<div className="rounded-lg border border-destructive/40 bg-destructive/5 px-3 py-2 text-sm text-destructive">
+												{selectedConversation.draftError ?? sendError}
+											</div>
+										) : null}
+										{/* Hidden file input for attachment uploads */}
+										<input
+											ref={fileInputRef}
+											type="file"
+											accept="image/jpeg,image/png,image/webp,image/gif,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,video/mp4"
+											className="hidden"
+											onChange={(e) => {
+												const file = e.target.files?.[0] ?? null;
+												setAttachedFile(file);
+												// Reset so the same file can be reselected
+												e.target.value = "";
+											}}
+										/>
+										{/* Attachment preview badge */}
+										{attachedFile ? (
+											<div className="flex items-center gap-2 rounded-md border bg-background px-3 py-2 text-sm">
+												{attachedFile.type.startsWith("image/") ? (
+													<ImageIcon className="size-4 shrink-0 text-muted-foreground" />
+												) : (
+													<FileIcon className="size-4 shrink-0 text-muted-foreground" />
+												)}
+												<span className="flex-1 truncate font-medium">
+													{attachedFile.name}
+												</span>
+												<span className="shrink-0 text-xs text-muted-foreground">
+													{attachedFile.size < 1024 * 1024
+														? `${Math.round(attachedFile.size / 1024)} KB`
+														: `${(attachedFile.size / (1024 * 1024)).toFixed(1)} MB`}
+												</span>
+												<Button
+													variant="ghost"
+													size="icon"
+													className="size-6 shrink-0"
+													type="button"
+													onClick={() => setAttachedFile(null)}
+													disabled={isSending}
+												>
+													<XIcon className="size-3" />
+												</Button>
+											</div>
+										) : null}
+										<div className="grid gap-3 md:grid-cols-[1fr_220px]">
+											<div className="space-y-1.5">
+												<div className="flex items-center gap-1">
+													{workspaceId && (
+														<ReplyPicker
+															workspaceId={workspaceId}
+															onSelect={insertSavedReply}
+														/>
+													)}
+													{/* Paperclip attachment button */}
+													<Button
+														variant="ghost"
+														size="icon"
+														type="button"
+														className="size-7 shrink-0 text-muted-foreground hover:text-foreground"
+														disabled={isSending}
+														title="Attach image or document"
+														onClick={() => fileInputRef.current?.click()}
+													>
+														<PaperclipIcon className="size-4" />
+													</Button>
+												</div>
+												<Textarea
+													ref={composeRef}
+													disabled={isSending}
+													onChange={(event) => {
+														setDraft(event.target.value);
+														// BORD-347: broadcast typing (debounced at 1.5s).
+														notifyTyping();
+													}}
+													onKeyDown={(e) => {
+														const action = resolveComposerKeyAction(
+															{
+																key: e.key,
+																shiftKey: e.shiftKey,
+																ctrlKey: e.ctrlKey,
+																metaKey: e.metaKey,
+															},
+															sendMode,
+														);
+														if (action === "send") {
+															e.preventDefault();
+															// Prefer sending attachment if present; else freeform text.
+															if (attachedFile) {
+																void sendAttachment();
+															} else {
+																void sendDraft("freeform");
+															}
+														}
+														// action === "newline" falls through with preventDefault
+														// suppressed — browsers insert a newline naturally on
+														// Enter without our intervention.
+													}}
+													onPaste={(e) => {
+														// BORD-345: clipboard paste (incl. screenshot)
+														const items = e.clipboardData?.items;
+														if (!items) return;
+														const files = extractFilesFromClipboard(items);
+														if (files.length === 0) return;
+														const gated = gateAttachmentFiles(
+															files,
+															attachedFile ? 1 : 0,
+														);
+														if (gated.accepted.length === 0) return;
+														e.preventDefault();
+														// BORD-349: multi-file batch path. If the paste has
+														// more than one accepted file (and the user hasn't
+														// already queued a single file with caption), fire
+														// the batch-send orchestration — text becomes its
+														// own freeform message, each file a bare media
+														// call, 150 ms spacing to respect Meta rate limits.
+														if (!attachedFile && gated.accepted.length > 1) {
+															void sendBatchFiles(gated.accepted);
+															return;
+														}
+														// Single-file model (legacy path, keeps caption UX):
+														// take the first accepted file.
+														setAttachedFile(gated.accepted[0]);
+														if (gated.rejected.length > 0) {
+															setAttachmentWarning(
+																gated.rejected[0].reason === "file_too_large"
+																	? "One of the pasted files was too large."
+																	: "Extra pasted files were skipped.",
+															);
+														}
+													}}
+													placeholder={
+														attachedFile
+															? "Optional caption…"
+															: "Compose operator reply, note, or template seed…"
+													}
+													value={draft}
+													className="resize-none"
+												/>
+												<div className="flex justify-end">
+													<SendModeHint
+														mode={sendMode}
+														onToggle={toggleSendMode}
+													/>
+												</div>
+											</div>
+											<div className="space-y-3">
+												<Select
+													disabled={isSending}
+													onValueChange={setSelectedTemplateId}
+													value={selectedTemplateId}
+												>
+													<SelectTrigger className="w-full bg-background">
+														<SelectValue placeholder="No template" />
+													</SelectTrigger>
+													<SelectContent>
+														<SelectItem value={NO_TEMPLATE_VALUE}>
+															No template
+														</SelectItem>
+														{templates.map((template) => (
+															<SelectItem key={template.id} value={template.id}>
+																{template.name} · {template.locale}
+															</SelectItem>
+														))}
+													</SelectContent>
+												</Select>
+												<div className="grid grid-cols-2 gap-2">
+													{attachedFile ? (
+														<Button
+															className="col-span-2 gap-2"
+															disabled={isSending || isUploading}
+															onClick={() => void sendAttachment()}
+															type="button"
+														>
+															<PaperclipIcon className="size-4" />
+															{isUploading
+																? "Uploading…"
+																: isSending
+																	? "Sending…"
+																	: "Send attachment"}
+														</Button>
+													) : (
+														<>
+															<Button
+																className="gap-2"
+																disabled={isSending}
+																onClick={() => void sendDraft("freeform")}
+																type="button"
+																variant="outline"
+															>
+																<SendIcon className="size-4" />
+																{isSending ? "Sending…" : "Freeform"}
+															</Button>
+															<Button
+																className="gap-2"
+																disabled={
+																	isSending ||
+																	selectedTemplateId === NO_TEMPLATE_VALUE
+																}
+																onClick={() => setTemplateDialogOpen(true)}
+																type="button"
+															>
+																<ShieldCheckIcon className="size-4" />
+																{isSending ? "Sending…" : "Template"}
+															</Button>
+														</>
+													)}
+												</div>
+											</div>
+										</div>
+									</div>
+								</div>
+
+								{/* Contact drawer / Notes tab */}
+								<div className="flex w-[320px] flex-col bg-background min-h-0">
+									<div className="flex-none p-4">
+										<div className="flex items-center gap-1">
+											<Button
+												variant={
+													detailTab === "contact" ? "secondary" : "ghost"
+												}
+												size="sm"
+												className="gap-1.5"
+												onClick={() => setDetailTab("contact")}
+											>
+												<ContactRoundIcon className="size-3.5" />
+												Contact
+											</Button>
+											<Button
+												variant={detailTab === "notes" ? "secondary" : "ghost"}
+												size="sm"
+												className="gap-1.5"
+												onClick={() => setDetailTab("notes")}
+											>
+												<StickyNoteIcon className="size-3.5" />
+												Notes
+											</Button>
+										</div>
+									</div>
+									<Separator />
+									{detailTab === "notes" ? (
+										<ConversationNotes
+											conversationId={selectedConversation.id}
+										/>
+									) : (
+										<div className="flex-1 min-h-0 overflow-hidden">
+											<ScrollArea className="h-full">
+												<div className="space-y-6 p-4">
+													<section className="space-y-2">
+														<div className="text-sm font-medium">Profile</div>
+														<ContactAvatarEditor
+															contactId={selectedConversation.contact.id}
+															name={selectedConversation.contact.name}
+															waId={selectedConversation.contact.waId}
+															phoneE164={
+																selectedConversation.contact.phoneNumber
+															}
+															avatarUrl={selectedConversation.contact.avatarUrl}
+														/>
+														<div className="text-sm text-muted-foreground">
+															{selectedConversation.contact.name}
+														</div>
+														<div className="text-sm text-muted-foreground">
+															{selectedConversation.contact.phoneNumber}
+														</div>
+														<div className="text-sm text-muted-foreground">
+															{selectedConversation.contact.email ?? "No email"}
+														</div>
+														<div className="text-sm text-muted-foreground">
+															Subscriber status:{" "}
+															{selectedConversation.contact.subscriberStatus}
+														</div>
+													</section>
+													<Separator />
+													<section className="grid grid-cols-2 gap-3">
+														<div className="rounded-lg border border-border/70 p-3">
+															<div className="text-xs text-muted-foreground">
+																Orders
+															</div>
+															<div className="text-xl font-semibold">
+																{selectedConversation.contact.totalOrders}
+															</div>
+														</div>
+														<div className="rounded-lg border border-border/70 p-3">
+															<div className="text-xs text-muted-foreground">
+																LTV
+															</div>
+															<div className="text-xl font-semibold">
+																{formatCurrency(
+																	selectedConversation.contact.lifetimeValue,
+																)}
+															</div>
+														</div>
+													</section>
+													<Separator />
+													<section className="space-y-2">
+														<div className="flex items-center gap-2 text-sm font-medium">
+															<ContactRoundIcon className="size-4" />
+															Tags
+														</div>
+														<div className="flex flex-wrap gap-2">
+															{selectedConversation.tags.map((tag) => (
+																<span
+																	className="rounded-full border border-border/70 px-2 py-1 text-xs text-muted-foreground"
+																	key={tag.id}
+																>
+																	{tag.label}
+																</span>
+															))}
+														</div>
+													</section>
+													<Separator />
+													<section className="space-y-3">
+														<div className="text-sm font-medium">Notes</div>
+														{selectedConversation.notes.map((note) => (
+															<div
+																className="rounded-xl border border-border/70 p-3"
+																key={note.id}
+															>
+																<div className="text-xs text-muted-foreground">
+																	{note.authorName} ·{" "}
+																	{formatDateTime(note.createdAt)}
+																</div>
+																<div className="mt-2 text-sm leading-6">
+																	{note.body}
+																</div>
+															</div>
+														))}
+													</section>
+												</div>
+											</ScrollArea>
+										</div>
+									)}
+								</div>
 							</div>
-						</div>
-					) : (
-						<EmptyState
-							icon={InboxIcon}
-							title="Select a conversation"
-							description="Choose a conversation from the list to view messages."
-							className="flex-1"
-						/>
-					)}
-				</div>
-			</InboxSidebar>
-		</div>
-		{/* Template variables dialog */}
-		{selectedTemplateId !== NO_TEMPLATE_VALUE &&
-			templates.find((t) => t.id === selectedTemplateId) && (
-				<TemplateVariablesDialog
-					open={templateDialogOpen}
-					onOpenChange={setTemplateDialogOpen}
-					// biome-ignore lint/style/noNonNullAssertion: guarded by find check above
-					template={templates.find((t) => t.id === selectedTemplateId)!}
-					onConfirm={({ body, templateComponents, templateLocale }) => {
-						setTemplateDialogOpen(false);
-						void sendDraftWithComponents("template", {
-							body,
-							templateComponents,
-							templateLocale,
-						});
-					}}
-					isSending={isSending}
-				/>
-			)}
+						) : (
+							<EmptyState
+								icon={InboxIcon}
+								title="Select a conversation"
+								description="Choose a conversation from the list to view messages."
+								className="flex-1"
+							/>
+						)}
+					</div>
+				</InboxSidebar>
+			</div>
+			{/* Template variables dialog */}
+			{selectedTemplateId !== NO_TEMPLATE_VALUE &&
+				templates.find((t) => t.id === selectedTemplateId) && (
+					<TemplateVariablesDialog
+						open={templateDialogOpen}
+						onOpenChange={setTemplateDialogOpen}
+						// biome-ignore lint/style/noNonNullAssertion: guarded by find check above
+						template={templates.find((t) => t.id === selectedTemplateId)!}
+						onConfirm={({ body, templateComponents, templateLocale }) => {
+							setTemplateDialogOpen(false);
+							void sendDraftWithComponents("template", {
+								body,
+								templateComponents,
+								templateLocale,
+							});
+						}}
+						isSending={isSending}
+					/>
+				)}
 		</>
 	);
 };

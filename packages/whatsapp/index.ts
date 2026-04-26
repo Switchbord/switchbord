@@ -330,6 +330,14 @@ export type ContactUpdate = z.infer<typeof contactUpdateSchema>;
 export type JourneyTrigger = z.infer<typeof journeyTriggerSchema>;
 export type WebhookEnvelope = z.infer<typeof webhookEnvelopeSchema>;
 
+export interface NormalizedWebhookMessageMedia {
+	readonly id?: string;
+	readonly mimeType?: string;
+	readonly sha256?: string;
+	readonly caption?: string;
+	readonly filename?: string;
+}
+
 export interface NormalizedWebhookMessage {
 	readonly providerMessageId: string;
 	readonly phoneNumberId?: string;
@@ -341,6 +349,7 @@ export interface NormalizedWebhookMessage {
 	readonly type: string;
 	readonly body: string;
 	readonly mediaId?: string;
+	readonly media?: NormalizedWebhookMessageMedia;
 	readonly raw: Record<string, unknown>;
 }
 
@@ -645,18 +654,30 @@ const getMessageBody = (message: Record<string, unknown>): string => {
 	return `[${type} message]`;
 };
 
-const getMediaId = (message: Record<string, unknown>): string | undefined => {
+const getMessageMedia = (
+	message: Record<string, unknown>,
+): NormalizedWebhookMessageMedia | undefined => {
 	const type = asString(message.type);
 	if (
-		type === "image" ||
-		type === "video" ||
-		type === "audio" ||
-		type === "document"
+		type !== "image" &&
+		type !== "video" &&
+		type !== "audio" &&
+		type !== "document" &&
+		type !== "sticker"
 	) {
-		const media = asRecord(message[type]);
-		return asString(media?.id);
+		return undefined;
 	}
-	return undefined;
+	const media = asRecord(message[type]);
+	if (!media) {
+		return undefined;
+	}
+	return {
+		id: asString(media.id),
+		mimeType: asString(media.mime_type),
+		sha256: asString(media.sha256),
+		caption: asString(media.caption),
+		filename: asString(media.filename),
+	};
 };
 
 const extractAccountAlertRecords = (
@@ -978,6 +999,7 @@ export const extractMetaWebhookSignals = (
 
 				const contactProfile = asRecord(asRecord(matchingContact)?.profile);
 
+				const media = getMessageMedia(message);
 				messages.push({
 					providerMessageId,
 					phoneNumberId: asString(metadata?.phone_number_id),
@@ -988,7 +1010,8 @@ export const extractMetaWebhookSignals = (
 					timestamp: toIsoTimestamp(message.timestamp),
 					type: asString(message.type) ?? "unknown",
 					body: getMessageBody(message),
-					mediaId: getMediaId(message),
+					mediaId: media?.id,
+					media,
 					raw: message,
 				});
 			}

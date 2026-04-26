@@ -84,56 +84,85 @@ export const mapMessageRow = (row: Row<"messages">): Message => {
 	// biome-ignore lint/suspicious/noExplicitAny: media_* columns pending generated-types refresh
 	const rawRow = row as any;
 	const mediaTypeRaw = rawRow.media_type as string | null | undefined;
-	let media: Message["media"] =
-		mediaTypeRaw &&
-		(mediaTypeRaw === "image" ||
-			mediaTypeRaw === "video" ||
-			mediaTypeRaw === "audio" ||
-			mediaTypeRaw === "document" ||
-			mediaTypeRaw === "sticker")
-			? {
-					type: mediaTypeRaw,
-					url: rawRow.media_url ?? undefined,
-					s3Key: rawRow.media_s3_key ?? undefined,
-					mimeType: rawRow.media_mime_type ?? undefined,
-					sha256: rawRow.media_sha256 ?? undefined,
-					caption: rawRow.media_caption ?? undefined,
-					filename: rawRow.media_filename ?? undefined,
-					sizeBytes:
-						typeof rawRow.media_size_bytes === "number"
-							? rawRow.media_size_bytes
-							: undefined,
-				}
-			: undefined;
+	const isSupportedMediaType = (
+		value: unknown,
+	): value is NonNullable<Message["media"]>["type"] =>
+		value === "image" ||
+		value === "video" ||
+		value === "audio" ||
+		value === "document" ||
+		value === "sticker";
+	let media: Message["media"] = isSupportedMediaType(mediaTypeRaw)
+		? {
+				type: mediaTypeRaw,
+				url:
+					typeof rawRow.media_url === "string" ? rawRow.media_url : undefined,
+				s3Key:
+					typeof rawRow.media_s3_key === "string"
+						? rawRow.media_s3_key
+						: undefined,
+				mimeType:
+					typeof rawRow.media_mime_type === "string"
+						? rawRow.media_mime_type
+						: undefined,
+				sha256:
+					typeof rawRow.media_sha256 === "string"
+						? rawRow.media_sha256
+						: undefined,
+				caption:
+					typeof rawRow.media_caption === "string"
+						? rawRow.media_caption
+						: undefined,
+				filename:
+					typeof rawRow.media_filename === "string"
+						? rawRow.media_filename
+						: undefined,
+				sizeBytes:
+					typeof rawRow.media_size_bytes === "number"
+						? rawRow.media_size_bytes
+						: undefined,
+			}
+		: undefined;
 
 	// BORD-402: Defensive fallback — if media is still undefined but the raw
 	// payload carries a recognised messageType, derive the media object from
 	// the JSONB payload.  This covers any future gap where media_type was not
 	// written at ingest time (e.g. pre-BORD-342 rows not yet backfilled).
 	if (media === undefined && payload !== null && typeof payload === "object") {
-		const payloadMessageType = (payload as Record<string, unknown>)
-			.messageType;
-		if (
-			payloadMessageType === "image" ||
-			payloadMessageType === "video" ||
-			payloadMessageType === "audio" ||
-			payloadMessageType === "document" ||
-			payloadMessageType === "sticker"
-		) {
+		const payloadMessageType = (payload as Record<string, unknown>).messageType;
+		if (isSupportedMediaType(payloadMessageType)) {
 			const p = payload as Record<string, unknown>;
-			const imgObj = p.image as Record<string, unknown> | undefined;
-			const vidObj = p.video as Record<string, unknown> | undefined;
-			const docObj = p.document as Record<string, unknown> | undefined;
+			const mediaObj =
+				typeof p[payloadMessageType] === "object" &&
+				p[payloadMessageType] !== null &&
+				!Array.isArray(p[payloadMessageType])
+					? (p[payloadMessageType] as Record<string, unknown>)
+					: null;
 			const caption =
-				(typeof imgObj?.caption === "string" ? imgObj.caption : undefined) ??
-				(typeof vidObj?.caption === "string" ? vidObj.caption : undefined) ??
-				(typeof docObj?.caption === "string" ? docObj.caption : undefined);
+				typeof mediaObj?.caption === "string" ? mediaObj.caption : undefined;
 			const filename =
-				typeof docObj?.fileName === "string" ? docObj.fileName : undefined;
+				typeof mediaObj?.filename === "string"
+					? mediaObj.filename
+					: typeof mediaObj?.fileName === "string"
+						? mediaObj.fileName
+						: undefined;
+			const mimeType =
+				typeof mediaObj?.mime_type === "string"
+					? mediaObj.mime_type
+					: typeof mediaObj?.mimeType === "string"
+						? mediaObj.mimeType
+						: undefined;
+			const sha256 =
+				typeof mediaObj?.sha256 === "string" ? mediaObj.sha256 : undefined;
 			media = {
 				type: payloadMessageType,
+				url: undefined,
+				s3Key: undefined,
+				mimeType,
+				sha256,
 				caption,
 				filename,
+				sizeBytes: undefined,
 			};
 		}
 	}

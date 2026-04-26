@@ -20,6 +20,7 @@
 // ---------------------------------------------------------------------------
 
 import { Button } from "@repo/design-system/components/ui/button";
+import { cn } from "@repo/design-system/lib/utils";
 import type { Message } from "@repo/domain";
 import {
 	CheckCheckIcon,
@@ -166,8 +167,8 @@ export const MessageBubble = ({
 	const backgroundClass = isDraft
 		? "border-dashed border-amber-400/60 bg-amber-50/50 dark:bg-amber-950/20"
 		: isOutbound
-			? "border-primary/20 bg-primary/10 dark:bg-primary/15"
-			: "border-border bg-card";
+			? "border-primary/20 bg-primary/10 text-foreground dark:bg-primary/15"
+			: "border-border/70 bg-card text-foreground";
 
 	const textAfterMedia = message.media
 		? message.body && message.body !== message.media.caption
@@ -177,103 +178,110 @@ export const MessageBubble = ({
 
 	return (
 		<div
-			className={`flex ${isOutbound ? "justify-end" : "justify-start"} ${
-				isRunEnd ? "mb-3" : "mb-0.5"
-			}`}
+			className={cn(
+				"flex w-full",
+				isOutbound ? "justify-end" : "justify-start",
+				isRunEnd ? "mb-3" : "mb-0.5",
+			)}
 		>
-			<div className="flex max-w-[80%] flex-col">
-				<div
-					className={`group relative border px-3 py-2 shadow-sm ${tailClass} ${backgroundClass}`}
-				>
-					{/* Author label — shown for the first in a run (muted, small). */}
-					{isRunStart && !isOutbound ? (
-						<div className="mb-0.5 text-[11px] font-medium text-muted-foreground">
-							{message.authorLabel}
-						</div>
-					) : null}
+			<div
+				data-message-bubble
+				className={cn(
+					"group relative flex w-fit max-w-[min(42rem,92%)] flex-col border px-3.5 py-2.5 shadow-sm sm:max-w-[min(44rem,78%)]",
+					"break-words [overflow-wrap:anywhere]",
+					tailClass,
+					backgroundClass,
+				)}
+			>
+				{/* Author label — shown for the first in a run (muted, small). */}
+				{isRunStart && !isOutbound ? (
+					<div className="mb-0.5 text-[11px] font-medium text-muted-foreground">
+						{message.authorLabel}
+					</div>
+				) : null}
 
-					{/* Draft ribbon */}
-					{isDraft ? (
-						<div className="mb-1 inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-medium text-amber-800 dark:bg-amber-900/50 dark:text-amber-200">
-							<PencilIcon className="size-2.5" />
-							Draft
-						</div>
-					) : null}
+				{/* Draft ribbon */}
+				{isDraft ? (
+					<div className="mb-1 inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-medium text-amber-800 dark:bg-amber-900/50 dark:text-amber-200">
+						<PencilIcon className="size-2.5" />
+						Draft
+					</div>
+				) : null}
 
-					{/* Media */}
-					{mediaOverride ? (
-						<div className={textAfterMedia ? "mb-1.5" : ""}>
-							{mediaOverride}
-						</div>
-					) : message.media ? (
-						<div className={textAfterMedia ? "mb-1.5" : ""}>
-							<MessageMedia
-								media={message.media}
-								onOpenLightbox={onOpenLightbox}
-							/>
-						</div>
-					) : null}
+				{/* Media */}
+				{mediaOverride ? (
+					<div className={textAfterMedia ? "mb-1.5" : ""}>{mediaOverride}</div>
+				) : message.media ? (
+					<div className={textAfterMedia ? "mb-1.5" : ""}>
+						<MessageMedia
+							media={message.media}
+							onOpenLightbox={onOpenLightbox}
+						/>
+					</div>
+				) : null}
 
-					{/* Body text */}
-					{textAfterMedia ? (
-						<div className="whitespace-pre-wrap break-words text-sm leading-6">
-							{textAfterMedia}
-						</div>
-					) : null}
+				{/* Body text */}
+				{textAfterMedia ? (
+					<div
+						data-message-body
+						className="min-w-0 whitespace-pre-wrap break-words text-sm leading-6 [overflow-wrap:anywhere]"
+					>
+						{textAfterMedia}
+					</div>
+				) : null}
 
-					{/* Inline timestamp + ticks row (only for last-in-run non-drafts). */}
-					{isRunEnd && !isDraft ? (
-						<div
-							className={`mt-1 flex items-center gap-1 text-[10px] ${
-								isOutbound ? "justify-end" : "justify-start"
-							} text-muted-foreground`}
-						>
-							<span>{formatTime(message.createdAt)}</span>
-							{isOutbound ? (
-								<StatusTicks status={message.deliveryStatus} />
-							) : null}
-						</div>
-					) : null}
+				{/* Inline timestamp + ticks row (only for last-in-run non-drafts). */}
+				{isRunEnd && !isDraft ? (
+					<div
+						className={`mt-1 flex items-center gap-1 text-[10px] ${
+							isOutbound ? "justify-end" : "justify-start"
+						} text-muted-foreground`}
+					>
+						<span>{formatTime(message.createdAt)}</span>
+						{isOutbound ? (
+							<StatusTicks status={message.deliveryStatus} />
+						) : null}
+					</div>
+				) : null}
 
-					{/* Hover-only timestamp for middle-of-run bubbles. */}
-					{!isRunEnd && !isDraft ? (
-						<div
-							className={`pointer-events-none absolute bottom-1 ${
-								isOutbound ? "right-2" : "left-2"
-							} text-[10px] text-muted-foreground opacity-0 transition-opacity group-hover:opacity-80`}
-						>
-							{formatTime(message.createdAt)}
-						</div>
-					) : null}
+				{/* Hover-only timestamp for middle-of-run bubbles. */}
+				{!isRunEnd && !isDraft ? (
+					<div
+						className={`pointer-events-none absolute bottom-1 ${
+							isOutbound ? "right-2" : "left-2"
+						} text-[10px] text-muted-foreground opacity-0 transition-opacity group-hover:opacity-80`}
+					>
+						{formatTime(message.createdAt)}
+					</div>
+				) : null}
 
-					{/* Draft approve / dismiss actions. */}
-					{isDraft && (onApproveDraft || onDismissDraft) ? (
-						<div className="mt-2 flex items-center gap-2 border-t border-amber-200 pt-2 dark:border-amber-900/40">
-							{onApproveDraft ? (
-								<Button
-									size="sm"
-									variant="default"
-									className="gap-1"
-									onClick={() => onApproveDraft(message.id)}
-								>
-									<CheckIcon className="size-3" />
-									Approve
-								</Button>
-							) : null}
-							{onDismissDraft ? (
-								<Button
-									size="sm"
-									variant="outline"
-									className="gap-1"
-									onClick={() => onDismissDraft(message.id)}
-								>
-									<XIcon className="size-3" />
-									Dismiss
-								</Button>
-							) : null}
-						</div>
-					) : null}
-				</div>
+				{/* Draft approve / dismiss actions. */}
+				{isDraft && (onApproveDraft || onDismissDraft) ? (
+					<div className="mt-2 flex items-center gap-2 border-t border-amber-200 pt-2 dark:border-amber-900/40">
+						{onApproveDraft ? (
+							<Button
+								size="sm"
+								variant="default"
+								className="gap-1"
+								onClick={() => onApproveDraft(message.id)}
+							>
+								<CheckIcon className="size-3" />
+								Approve
+							</Button>
+						) : null}
+						{onDismissDraft ? (
+							<Button
+								size="sm"
+								variant="outline"
+								className="gap-1"
+								onClick={() => onDismissDraft(message.id)}
+							>
+								<XIcon className="size-3" />
+								Dismiss
+							</Button>
+						) : null}
+					</div>
+				) : null}
 			</div>
 		</div>
 	);

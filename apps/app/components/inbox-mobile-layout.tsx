@@ -682,7 +682,7 @@ const ConversationDetailPane = ({
 			</div>
 
 			{/* Messages */}
-			<div className="flex-1 min-h-0 overflow-y-auto">
+			<div className="min-h-0 flex-1 overflow-y-auto bg-[radial-gradient(circle_at_top,_hsl(var(--muted)/0.55),_transparent_28rem)]">
 				{typers.length > 0 ? (
 					<div className="flex-none px-3 pt-2">
 						<TypingIndicator typers={typers} />
@@ -694,7 +694,7 @@ const ConversationDetailPane = ({
 			</div>
 
 			{/* Compose — stays flex-none, sibling of the scroll region */}
-			<div className="flex-none border-t border-border bg-muted/10 p-3">
+			<div className="flex-none border-t border-border/70 bg-card/60 p-3 backdrop-blur supports-[backdrop-filter]:bg-card/50">
 				{showStatusBar ? (
 					<div className="mb-2 rounded-lg border border-destructive/40 bg-destructive/5 px-3 py-2 text-xs text-destructive">
 						{conversation.draftError ?? sendError}

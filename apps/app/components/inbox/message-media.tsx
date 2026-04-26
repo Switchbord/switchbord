@@ -20,7 +20,7 @@
 // ---------------------------------------------------------------------------
 
 import type { Message } from "@repo/domain";
-import { FileIcon, PlayIcon } from "lucide-react";
+import { FileIcon, ImageOffIcon, PlayIcon, Volume2Icon } from "lucide-react";
 import { useState } from "react";
 
 type Media = NonNullable<Message["media"]>;
@@ -45,8 +45,7 @@ const ImageBubble = ({
 }) => {
 	const [state, setState] = useState<"loading" | "loaded" | "error">("loading");
 
-	const maxWidth = isSticker ? 160 : 300;
-
+	const maxWidth = isSticker ? 160 : 320;
 	const Frame = onOpen ? "button" : "a";
 	const frameProps = onOpen
 		? ({ type: "button", onClick: onOpen } as const)
@@ -56,7 +55,7 @@ const ImageBubble = ({
 		<Frame
 			{...(frameProps as Record<string, unknown>)}
 			className={`relative block cursor-zoom-in overflow-hidden text-left transition-opacity hover:opacity-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-				isSticker ? "" : "rounded-lg border border-border bg-muted/20"
+				isSticker ? "" : "rounded-xl border border-border/70 bg-muted/20"
 			}`}
 			style={{ maxWidth }}
 		>
@@ -69,9 +68,10 @@ const ImageBubble = ({
 			) : null}
 			{state === "error" ? (
 				<div
-					className="flex items-center justify-center bg-muted/40 text-xs text-muted-foreground"
+					className="flex items-center justify-center gap-2 bg-muted/40 text-xs text-muted-foreground"
 					style={{ width: maxWidth, height: maxWidth * 0.66 }}
 				>
+					<ImageOffIcon className="size-4" aria-hidden="true" />
 					Image failed to load
 				</div>
 			) : null}
@@ -82,7 +82,7 @@ const ImageBubble = ({
 				loading="lazy"
 				onLoad={() => setState("loaded")}
 				onError={() => setState("error")}
-				className={`block ${isSticker ? "" : "rounded-lg"} ${
+				className={`block ${isSticker ? "" : "rounded-xl"} ${
 					state === "loaded" ? "" : "absolute inset-0 opacity-0"
 				}`}
 				style={{ maxWidth, width: "100%", height: "auto" }}
@@ -178,22 +178,35 @@ const DocumentBubble = ({ media }: { readonly media: Media }) => {
 
 // --- Missing URL placeholder --------------------------------------------
 
-const MissingMedia = ({ media }: { readonly media: Media }) => (
-	<div className="flex items-center gap-2 rounded-md border border-dashed border-muted-foreground/30 bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
-		<FileIcon className="size-3.5" aria-hidden="true" />
-		<span>
-			{media.type === "image"
-				? "Image attachment (not yet downloaded)"
-				: media.type === "video"
-					? "Video attachment (not yet downloaded)"
-					: media.type === "audio"
-						? "Audio message (not yet downloaded)"
-						: media.type === "document"
-							? `Document${media.filename ? `: ${media.filename}` : ""} (not yet downloaded)`
-							: "Sticker (not yet downloaded)"}
-		</span>
-	</div>
-);
+const MissingMedia = ({ media }: { readonly media: Media }) => {
+	const Icon =
+		media.type === "image" || media.type === "sticker"
+			? ImageOffIcon
+			: media.type === "audio"
+				? Volume2Icon
+				: FileIcon;
+	const label =
+		media.type === "image"
+			? "Image attachment"
+			: media.type === "video"
+				? "Video attachment"
+				: media.type === "audio"
+					? "Audio message"
+					: media.type === "document"
+						? `Document${media.filename ? `: ${media.filename}` : ""}`
+						: "Sticker";
+	return (
+		<div className="flex max-w-[320px] items-start gap-3 rounded-xl border border-dashed border-border/80 bg-muted/35 px-3 py-2.5 text-xs text-muted-foreground">
+			<div className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg bg-background text-muted-foreground shadow-sm ring-1 ring-border/70">
+				<Icon className="size-4" aria-hidden="true" />
+			</div>
+			<div className="min-w-0 space-y-0.5">
+				<div className="font-medium text-foreground">{label}</div>
+				<div>Received, but the media file is not available yet.</div>
+			</div>
+		</div>
+	);
+};
 
 export interface MessageMediaProps {
 	readonly media: Media;

@@ -77,24 +77,35 @@ const resolveInboundMedia = async (
 	providerMessageId: string,
 	messageType: string,
 	raw: Record<string, unknown>,
+	mediaHint?: import("@repo/whatsapp").NormalizedWebhookMessageMedia,
 ): Promise<ResolvedInboundMedia | null> => {
 	if (!MEDIA_TYPES.has(messageType)) {
 		return null;
 	}
 
 	// Meta puts the media object under a key matching the message type,
-	// e.g. `raw.image = { id, mime_type, sha256, caption? }`.
+	// e.g. `raw.image = { id, mime_type, sha256, caption? }`. Prefer the
+	// normalized mediaHint when available so the pipeline is resilient to
+	// webhook payload shape drift and still renders a typed placeholder.
 	const mediaObj = raw[messageType];
-	if (!mediaObj || typeof mediaObj !== "object" || Array.isArray(mediaObj)) {
-		return null;
-	}
-	const media = mediaObj as Record<string, unknown>;
-	const metaMediaId = typeof media.id === "string" ? media.id : null;
+	const media =
+		mediaObj && typeof mediaObj === "object" && !Array.isArray(mediaObj)
+			? (mediaObj as Record<string, unknown>)
+			: null;
+	const metaMediaId =
+		mediaHint?.id ?? (typeof media?.id === "string" ? media.id : null);
 	const declaredMimeType =
-		typeof media.mime_type === "string" ? media.mime_type : null;
-	const declaredSha256 = typeof media.sha256 === "string" ? media.sha256 : null;
-	const caption = typeof media.caption === "string" ? media.caption : null;
-	const filename = typeof media.filename === "string" ? media.filename : null;
+		mediaHint?.mimeType ??
+		(typeof media?.mime_type === "string" ? media.mime_type : null);
+	const declaredSha256 =
+		mediaHint?.sha256 ??
+		(typeof media?.sha256 === "string" ? media.sha256 : null);
+	const caption =
+		mediaHint?.caption ??
+		(typeof media?.caption === "string" ? media.caption : null);
+	const filename =
+		mediaHint?.filename ??
+		(typeof media?.filename === "string" ? media.filename : null);
 
 	// Partial fallback if download fails — we still want the type + caption.
 	const partial: ResolvedInboundMedia = {
@@ -572,6 +583,7 @@ export const processStoredWebhookEventInSupabase = async (
 					message.providerMessageId,
 					message.type,
 					message.raw,
+					message.media,
 				)) ?? undefined,
 		});
 		await insertMessageEvent(admin, {
@@ -819,8 +831,7 @@ export const processStoredWebhookEventInSupabase = async (
 					.eq("workspace_id", context.workspaceId)
 					.eq("provider_message_id", message.providerMessageId)
 					.maybeSingle();
-				const internalMessageId: string | null =
-					msgLookup.data?.id ?? null;
+				const internalMessageId: string | null = msgLookup.data?.id ?? null;
 				// Convert Unix-seconds timestamp to ISO string, fall back to now().
 				const tsRaw =
 					typeof rawMsg.timestamp === "string" ||
@@ -844,17 +855,13 @@ export const processStoredWebhookEventInSupabase = async (
 								? action.click_component
 								: null,
 						click_id:
-							typeof action.click_id === "string"
-								? action.click_id
-								: null,
+							typeof action.click_id === "string" ? action.click_id : null,
 						tracking_token:
 							typeof action.tracking_token === "string"
 								? action.tracking_token
 								: null,
 						product_id:
-							typeof action.product_id === "string"
-								? action.product_id
-								: null,
+							typeof action.product_id === "string" ? action.product_id : null,
 						occurred_at: occurredAt,
 					});
 				if (clickInsertError) {
@@ -931,99 +938,96 @@ export const processStoredWebhookEventInSupabase = async (
 					if (outcome.severity === "critical") {
 						criticalDomainEvents += 1;
 					}
-						// BORD-352 / BORD-369: MM API activation — flip mm_api_enabled and
-						// set mm_api_tos_signed + mm_api_tos_signed_at when WABA accepts ToS.
-						// channels.waba_id is set at channel creation so we can match directly.
-						if (outcome.mmTermsSigned && outcome.wabaId) {
-							try {
-								// biome-ignore lint/suspicious/noExplicitAny: mm_api_* not yet in generated types
-								await (admin as any)
-									.from("channels")
-									.update({
-										mm_api_enabled: true,
-										mm_api_tos_signed: true,
-										mm_api_tos_signed_at: new Date().toISOString(),
-									})
-									.eq("waba_id", outcome.wabaId);
-							} catch (mmErr) {
-								console.warn(
-									"[mm-api] Failed to enable mm_api_enabled for waba",
-									outcome.wabaId,
-									(mmErr as Error).message,
-								);
-							}
+					// BORD-352 / BORD-369: MM API activation — flip mm_api_enabled and
+					// set mm_api_tos_signed + mm_api_tos_signed_at when WABA accepts ToS.
+					// channels.waba_id is set at channel creation so we can match directly.
+					if (outcome.mmTermsSigned && outcome.wabaId) {
+						try {
+							// biome-ignore lint/suspicious/noExplicitAny: mm_api_* not yet in generated types
+							await (admin as any)
+								.from("channels")
+								.update({
+									mm_api_enabled: true,
+									mm_api_tos_signed: true,
+									mm_api_tos_signed_at: new Date().toISOString(),
+								})
+								.eq("waba_id", outcome.wabaId);
+						} catch (mmErr) {
+							console.warn(
+								"[mm-api] Failed to enable mm_api_enabled for waba",
+								outcome.wabaId,
+								(mmErr as Error).message,
+							);
 						}
-						if (
-							outcome.adAccountLinked &&
-							outcome.adAccountId &&
-							outcome.wabaId
-						) {
-							try {
-								// biome-ignore lint/suspicious/noExplicitAny: mm_ad_account_id not yet in generated types
-								await (admin as any)
-									.from("channels")
-									.update({ mm_ad_account_id: outcome.adAccountId })
-									.eq("waba_id", outcome.wabaId);
-							} catch (mmErr) {
-								console.warn(
-									"[mm-api] Failed to set mm_ad_account_id for waba",
-									outcome.wabaId,
-									(mmErr as Error).message,
-								);
-							}
+					}
+					if (
+						outcome.adAccountLinked &&
+						outcome.adAccountId &&
+						outcome.wabaId
+					) {
+						try {
+							// biome-ignore lint/suspicious/noExplicitAny: mm_ad_account_id not yet in generated types
+							await (admin as any)
+								.from("channels")
+								.update({ mm_ad_account_id: outcome.adAccountId })
+								.eq("waba_id", outcome.wabaId);
+						} catch (mmErr) {
+							console.warn(
+								"[mm-api] Failed to set mm_ad_account_id for waba",
+								outcome.wabaId,
+								(mmErr as Error).message,
+							);
 						}
-						// BORD-358: user_preferences webhook — update contact subscriber_status
-						if (
-							outcome.userPreferencesUpdate &&
-							outcome.userPreferencesUpdate.waId
-						) {
-							try {
-								const { waId, status } = outcome.userPreferencesUpdate;
-								await admin
-									.from("contacts")
-									.update({
-										subscriber_status: status,
-										updated_at: new Date().toISOString(),
-									})
-									.eq("workspace_id", context.workspaceId)
-									.eq("wa_id", waId);
-								console.log(
-									`[user_preferences] ${waId} -> ${status} (workspace ${context.workspaceId})`,
-								);
-							} catch (upErr) {
-								console.warn(
-									"[user_preferences] failed to update subscriber_status",
-									(upErr as Error).message,
-								);
-							}
+					}
+					// BORD-358: user_preferences webhook — update contact subscriber_status
+					if (
+						outcome.userPreferencesUpdate &&
+						outcome.userPreferencesUpdate.waId
+					) {
+						try {
+							const { waId, status } = outcome.userPreferencesUpdate;
+							await admin
+								.from("contacts")
+								.update({
+									subscriber_status: status,
+									updated_at: new Date().toISOString(),
+								})
+								.eq("workspace_id", context.workspaceId)
+								.eq("wa_id", waId);
+							console.log(
+								`[user_preferences] ${waId} -> ${status} (workspace ${context.workspaceId})`,
+							);
+						} catch (upErr) {
+							console.warn(
+								"[user_preferences] failed to update subscriber_status",
+								(upErr as Error).message,
+							);
 						}
-						// BORD-354: marketing_lite webhook — update contact marketing_lite_opted_in
-						if (
-							outcome.marketingLiteUpdate &&
-							outcome.marketingLiteUpdate.waId
-						) {
-							try {
-								const { waId, status } = outcome.marketingLiteUpdate;
-								const mlOptedIn = status === "opted_in";
-								// biome-ignore lint/suspicious/noExplicitAny: marketing_lite_opted_in not yet in generated types
-								await (admin as any)
-									.from("contacts")
-									.update({
-										marketing_lite_opted_in: mlOptedIn,
-										updated_at: new Date().toISOString(),
-									})
-									.eq("workspace_id", context.workspaceId)
-									.eq("wa_id", waId);
-								console.log(
-									`[marketing_lite] ${waId} -> ${status} (workspace ${context.workspaceId})`,
-								);
-							} catch (mlErr) {
-								console.warn(
-									"[marketing_lite] failed to update marketing_lite_opted_in",
-									(mlErr as Error).message,
-								);
-							}
+					}
+					// BORD-354: marketing_lite webhook — update contact marketing_lite_opted_in
+					if (outcome.marketingLiteUpdate && outcome.marketingLiteUpdate.waId) {
+						try {
+							const { waId, status } = outcome.marketingLiteUpdate;
+							const mlOptedIn = status === "opted_in";
+							// biome-ignore lint/suspicious/noExplicitAny: marketing_lite_opted_in not yet in generated types
+							await (admin as any)
+								.from("contacts")
+								.update({
+									marketing_lite_opted_in: mlOptedIn,
+									updated_at: new Date().toISOString(),
+								})
+								.eq("workspace_id", context.workspaceId)
+								.eq("wa_id", waId);
+							console.log(
+								`[marketing_lite] ${waId} -> ${status} (workspace ${context.workspaceId})`,
+							);
+						} catch (mlErr) {
+							console.warn(
+								"[marketing_lite] failed to update marketing_lite_opted_in",
+								(mlErr as Error).message,
+							);
 						}
+					}
 				}
 			} catch (error) {
 				// A single field must not blow up the whole webhook — the

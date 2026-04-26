@@ -478,6 +478,59 @@ describe("parseMetaSendResponse", () => {
 });
 
 describe("extractMetaWebhookSignals", () => {
+	it("extracts normalized media metadata for inbound image messages", () => {
+		const signals = extractMetaWebhookSignals({
+			object: "whatsapp_business_account",
+			entry: [
+				{
+					id: "waba-media",
+					changes: [
+						{
+							field: "messages",
+							value: {
+								metadata: {
+									phone_number_id: "pnid-media",
+									display_phone_number: "+155****3333",
+								},
+								contacts: [
+									{ wa_id: "15551234567", profile: { name: "Alice" } },
+								],
+								messages: [
+									{
+										id: "wamid.image",
+										from: "15551234567",
+										timestamp: "1711111111",
+										type: "image",
+										image: {
+											id: "meta-media-1",
+											mime_type: "image/jpeg",
+											sha256: "image-sha",
+											caption: "Storefront",
+										},
+									},
+								],
+							},
+						},
+					],
+				},
+			],
+		});
+
+		expect(signals.messages).toHaveLength(1);
+		expect(signals.messages[0]).toMatchObject({
+			providerMessageId: "wamid.image",
+			type: "image",
+			body: "[image] Storefront",
+			mediaId: "meta-media-1",
+			media: {
+				id: "meta-media-1",
+				mimeType: "image/jpeg",
+				sha256: "image-sha",
+				caption: "Storefront",
+			},
+		});
+	});
+
 	it("extracts account alerts from account_alerts field payload", () => {
 		const signals = extractMetaWebhookSignals({
 			object: "whatsapp_business_account",
