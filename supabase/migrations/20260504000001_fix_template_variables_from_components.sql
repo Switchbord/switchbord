@@ -3,7 +3,7 @@
 -- template body was updated on Meta's side without a re-sync.
 UPDATE templates
 SET variables = (
-  SELECT array_agg(DISTINCT match ORDER BY match)
+  SELECT COALESCE(array_agg(DISTINCT match ORDER BY match), '{}')
   FROM (
     SELECT regexp_matches(
       elem->>'text',
