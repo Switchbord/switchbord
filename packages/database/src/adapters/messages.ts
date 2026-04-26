@@ -1149,7 +1149,6 @@ export const dispatchMessageViaMetaInSupabase = async (
 		body: message.body,
 		sendMode: resolvedSendMode,
 		templateName:
-			template?.meta_template_id ??
 			template?.name ??
 			message.template_name ??
 			undefined,
@@ -1257,9 +1256,6 @@ export const dispatchMessageViaMetaInSupabase = async (
 				phoneNumberId: channel.phone_number_id,
 				to: recipient,
 				templateName:
-					// template is validated non-null above (template_not_found guard)
-					// biome-ignore lint/style/noNonNullAssertion: validated above
-					template!.meta_template_id ??
 					// biome-ignore lint/style/noNonNullAssertion: validated above
 					template!.name,
 				languageCode: template?.locale ?? "en",
