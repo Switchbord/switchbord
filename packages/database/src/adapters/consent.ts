@@ -14,7 +14,8 @@ export type ConsentEventSource =
 	| "api"
 	| "import"
 	| "ui"
-	| "inbound_message";
+	| "inbound_message"
+	| "campaign_button";
 
 export type ConsentStateValue = "unknown" | "opted_in" | "opted_out";
 

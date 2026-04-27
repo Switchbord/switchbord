@@ -574,6 +574,9 @@ export const processStoredWebhookEventInSupabase = async (
 			timestamp: message.timestamp,
 			raw: message.raw,
 			type: message.type,
+			buttonId: message.buttonId,
+			buttonTitle: message.buttonTitle,
+			replyKind: message.replyKind,
 			// BORD-342: download Meta-hosted media and re-host in our bucket.
 			// Best-effort — `resolveInboundMedia` returns null for non-media
 			// types and never throws.
@@ -620,7 +623,37 @@ export const processStoredWebhookEventInSupabase = async (
 				});
 			}
 
-			const consentKeyword = detectConsentKeyword(message.body);
+			if (message.buttonId === "marketing_opt_out") {
+				await recordConsentEventInSupabase(admin, {
+					workspaceId: context.workspaceId,
+					contactId: contact.id,
+					channelId,
+					eventType: "opted_out",
+					source: "campaign_button",
+					actor: "system",
+					metadata: {
+						buttonId: message.buttonId,
+						buttonTitle: message.buttonTitle ?? message.body,
+						providerMessageId: message.providerMessageId,
+						replyKind: message.replyKind ?? "button",
+					},
+				});
+
+				const buttonOptOutUpdate = await admin
+					.from("contacts")
+					.update({ subscriber_status: "unsubscribed" })
+					.eq("id", contact.id)
+					.eq("workspace_id", context.workspaceId);
+				if (buttonOptOutUpdate.error) {
+					throw new Error(
+						`update subscriber_status for campaign-button opt-out contact ${contact.id}: ${buttonOptOutUpdate.error.message}`,
+					);
+				}
+			}
+
+			const consentKeyword = message.replyKind
+				? null
+				: detectConsentKeyword(message.body);
 			if (consentKeyword !== null) {
 				const eventType = consentKeyword === "stop" ? "opted_out" : "opted_in";
 				// Record consent event (trigger updates contacts.consent_state).
@@ -709,21 +742,7 @@ export const processStoredWebhookEventInSupabase = async (
 
 			// BORD-313: Check if there's a journey wait for this contact (reply to resume)
 			try {
-				// Extract button ID from interactive message if present
-				let inboundButtonId: string | null = null;
-				if (message.type === "interactive") {
-					const rawInteractive = (message.raw as Record<string, unknown>)
-						?.interactive;
-					if (rawInteractive && typeof rawInteractive === "object") {
-						const buttonReply = (rawInteractive as Record<string, unknown>)
-							?.button_reply;
-						if (buttonReply && typeof buttonReply === "object") {
-							inboundButtonId =
-								((buttonReply as Record<string, unknown>)?.id as string) ??
-								null;
-						}
-					}
-				}
+				const inboundButtonId = message.buttonId ?? null;
 
 				// biome-ignore lint/suspicious/noExplicitAny: journey_run_waits not in generated types
 				const waitResult = await (admin as any)

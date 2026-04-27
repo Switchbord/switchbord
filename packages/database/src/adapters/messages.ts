@@ -724,6 +724,9 @@ export const upsertInboundMessage = async (
 		readonly timestamp: string;
 		readonly raw: Record<string, unknown>;
 		readonly type: string;
+		readonly buttonId?: string;
+		readonly buttonTitle?: string;
+		readonly replyKind?: string;
 		// BORD-342: inbound media columns (all optional — best-effort).
 		readonly media?: {
 			readonly mediaType?: string;
@@ -795,6 +798,11 @@ export const upsertInboundMessage = async (
 				media_size_bytes: input.media.mediaSizeBytes ?? null,
 			}
 		: {};
+	const replyPayload = {
+		...(input.buttonId ? { buttonId: input.buttonId } : {}),
+		...(input.buttonTitle ? { buttonTitle: input.buttonTitle } : {}),
+		...(input.replyKind ? { replyKind: input.replyKind } : {}),
+	};
 
 	const insertResult = await admin
 		.from("messages")
@@ -811,6 +819,7 @@ export const upsertInboundMessage = async (
 			body: input.body,
 			payload: {
 				...input.raw,
+				...replyPayload,
 				messageType: input.type,
 				webhookTimestamp: input.timestamp,
 			},
