@@ -690,6 +690,9 @@ export const processStoredWebhookEventInSupabase = async (
 			timestamp: message.timestamp,
 			raw: message.raw,
 			type: message.type,
+			buttonId: message.buttonId,
+			buttonTitle: message.buttonTitle,
+			replyKind: message.replyKind,
 			// BORD-342: download Meta-hosted media and re-host in our bucket.
 			// Best-effort — `resolveInboundMedia` returns null for non-media
 			// types and never throws.
@@ -736,7 +739,37 @@ export const processStoredWebhookEventInSupabase = async (
 				});
 			}
 
-			const consentKeyword = detectConsentKeyword(message.body);
+			if (message.buttonId === "marketing_opt_out") {
+				await recordConsentEventInSupabase(admin, {
+					workspaceId: context.workspaceId,
+					contactId: contact.id,
+					channelId,
+					eventType: "opted_out",
+					source: "campaign_button",
+					actor: "system",
+					metadata: {
+						buttonId: message.buttonId,
+						buttonTitle: message.buttonTitle ?? message.body,
+						providerMessageId: message.providerMessageId,
+						replyKind: message.replyKind ?? "button",
+					},
+				});
+
+				const buttonOptOutUpdate = await admin
+					.from("contacts")
+					.update({ subscriber_status: "unsubscribed" })
+					.eq("id", contact.id)
+					.eq("workspace_id", context.workspaceId);
+				if (buttonOptOutUpdate.error) {
+					throw new Error(
+						`update subscriber_status for campaign-button opt-out contact ${contact.id}: ${buttonOptOutUpdate.error.message}`,
+					);
+				}
+			}
+
+			const consentKeyword = message.replyKind
+				? null
+				: detectConsentKeyword(message.body);
 			if (consentKeyword !== null) {
 				const eventType = consentKeyword === "stop" ? "opted_out" : "opted_in";
 				// Record consent event (trigger updates contacts.consent_state).
@@ -832,7 +865,9 @@ export const processStoredWebhookEventInSupabase = async (
 					workspaceId: context.workspaceId,
 					contactId: contact.id,
 					channelId,
-					buttonId: extractInboundButtonId(message.type, message.raw),
+					buttonId:
+						message.buttonId ??
+						extractInboundButtonId(message.type, message.raw),
 					replyText: message.body ?? null,
 					inboundMessageId: persistedMessage.id,
 				});

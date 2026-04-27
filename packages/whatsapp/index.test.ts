@@ -54,6 +54,37 @@ describe("buildMetaSendPayload", () => {
 		});
 	});
 
+	it("builds a template payload with body parameters for approved template variables", () => {
+		const templateComponents = [
+			{
+				type: "body" as const,
+				parameters: [{ type: "text" as const, text: "Maria" }],
+			},
+		];
+		const payload = buildMetaSendPayload({
+			to: "+155****4567",
+			body: "Ciao Maria",
+			sendMode: "template",
+			templateName: "futura_initial_campaign",
+			templateLanguage: "it",
+			templateComponents,
+		});
+
+		expect(payload).toEqual({
+			messaging_product: "whatsapp",
+			recipient_type: "individual",
+			to: "+155****4567",
+			type: "template",
+			template: {
+				name: "futura_initial_campaign",
+				language: {
+					code: "it",
+				},
+				components: templateComponents,
+			},
+		});
+	});
+
 	it("throws when a template send does not include a template name", () => {
 		expect(() =>
 			buildMetaSendPayload({
@@ -478,6 +509,101 @@ describe("parseMetaSendResponse", () => {
 });
 
 describe("extractMetaWebhookSignals", () => {
+	const envelopeWithMessage = (message: Record<string, unknown>) => ({
+		object: "whatsapp_business_account" as const,
+		entry: [
+			{
+				id: "waba-replies",
+				changes: [
+					{
+						field: "messages",
+						value: {
+							metadata: {
+								phone_number_id: "pnid-replies",
+								display_phone_number: "+155****3333",
+							},
+							contacts: [{ wa_id: "15551234567", profile: { name: "Alice" } }],
+							messages: [
+								{
+									id: "wamid.reply",
+									from: "15551234567",
+									timestamp: "1711111111",
+									...message,
+								},
+							],
+						},
+					},
+				],
+			},
+		],
+	});
+
+	it("normalizes template quick reply button payload and keeps a useful body", () => {
+		const signals = extractMetaWebhookSignals(
+			envelopeWithMessage({
+				type: "button",
+				button: {
+					payload: "futura_not_booked",
+					text: "Non ancora",
+				},
+			}),
+		);
+
+		expect(signals.messages[0]).toMatchObject({
+			type: "button",
+			body: "Non ancora",
+			buttonId: "futura_not_booked",
+			buttonTitle: "Non ancora",
+			replyKind: "template_button",
+		});
+	});
+
+	it("normalizes interactive button reply IDs and titles", () => {
+		const signals = extractMetaWebhookSignals(
+			envelopeWithMessage({
+				type: "interactive",
+				interactive: {
+					type: "button_reply",
+					button_reply: {
+						id: "confirm_yes",
+						title: "Yes",
+					},
+				},
+			}),
+		);
+
+		expect(signals.messages[0]).toMatchObject({
+			type: "interactive",
+			body: "Yes",
+			buttonId: "confirm_yes",
+			buttonTitle: "Yes",
+			replyKind: "interactive_button",
+		});
+	});
+
+	it("normalizes interactive list reply IDs and titles", () => {
+		const signals = extractMetaWebhookSignals(
+			envelopeWithMessage({
+				type: "interactive",
+				interactive: {
+					type: "list_reply",
+					list_reply: {
+						id: "row_1",
+						title: "Row 1",
+					},
+				},
+			}),
+		);
+
+		expect(signals.messages[0]).toMatchObject({
+			type: "interactive",
+			body: "Row 1",
+			buttonId: "row_1",
+			buttonTitle: "Row 1",
+			replyKind: "interactive_list",
+		});
+	});
+
 	it("extracts normalized media metadata for inbound image messages", () => {
 		const signals = extractMetaWebhookSignals({
 			object: "whatsapp_business_account",

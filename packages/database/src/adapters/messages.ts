@@ -429,7 +429,10 @@ export const appendOutboundMessageInSupabase = async (
 				...(input.templateLocale
 					? { templateLocale: input.templateLocale }
 					: {}),
-			},
+				...(input.templateComponents
+					? { templateComponents: input.templateComponents }
+					: {}),
+			} as unknown as Json,
 		},
 		conversation.workspace_id,
 	);
@@ -724,6 +727,9 @@ export const upsertInboundMessage = async (
 		readonly timestamp: string;
 		readonly raw: Record<string, unknown>;
 		readonly type: string;
+		readonly buttonId?: string;
+		readonly buttonTitle?: string;
+		readonly replyKind?: string;
 		// BORD-342: inbound media columns (all optional — best-effort).
 		readonly media?: {
 			readonly mediaType?: string;
@@ -795,6 +801,11 @@ export const upsertInboundMessage = async (
 				media_size_bytes: input.media.mediaSizeBytes ?? null,
 			}
 		: {};
+	const replyPayload = {
+		...(input.buttonId ? { buttonId: input.buttonId } : {}),
+		...(input.buttonTitle ? { buttonTitle: input.buttonTitle } : {}),
+		...(input.replyKind ? { replyKind: input.replyKind } : {}),
+	};
 
 	const insertResult = await admin
 		.from("messages")
@@ -811,6 +822,7 @@ export const upsertInboundMessage = async (
 			body: input.body,
 			payload: {
 				...input.raw,
+				...replyPayload,
 				messageType: input.type,
 				webhookTimestamp: input.timestamp,
 			},
@@ -1280,7 +1292,9 @@ export const dispatchMessageViaMetaInSupabase = async (
 		// Re-use the components from the message payload if available
 		const componentsFromPayload = Array.isArray(messagePayload.components)
 			? (messagePayload.components as Array<Record<string, unknown>>)
-			: undefined;
+			: Array.isArray(messagePayload.templateComponents)
+				? (messagePayload.templateComponents as Array<Record<string, unknown>>)
+				: undefined;
 
 		await insertMessageEvent(admin, {
 			workspaceId: job.workspace_id,
