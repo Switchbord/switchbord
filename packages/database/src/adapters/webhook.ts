@@ -20,6 +20,7 @@ import { classifyAndTagMessage } from "../classifier";
 import { readWorkspaceSecret } from "../vault-store";
 import { recordConsentEventInSupabase } from "./consent";
 import { upsertInboundContact } from "./contacts";
+import type { JourneyRunWaitSnapshot } from "./journey-engine";
 // BORD-311: journey engine — imported lazily via inline require to avoid circular deps at module load
 // The functions are invoked below after inbound message processing.
 import { uploadIncomingMedia } from "./media";
@@ -45,6 +46,121 @@ import {
 // BORD-297: centralised template field handlers (message_template_*, template_category_*)
 import { processTemplateFieldChangesInSupabase } from "./webhook-templates";
 import { resolveWorkspaceContext } from "./workspaces";
+
+// ---------------------------------------------------------------------------
+// BORD-430: journey wait resume helpers
+// ---------------------------------------------------------------------------
+
+const normalizeInboundButtonId = (buttonId?: string | null): string | null => {
+	if (typeof buttonId !== "string") return null;
+	const trimmed = buttonId.trim();
+	return trimmed.length > 0 ? trimmed : null;
+};
+
+const readRecord = (value: unknown): Record<string, unknown> | null =>
+	value && typeof value === "object" && !Array.isArray(value)
+		? (value as Record<string, unknown>)
+		: null;
+
+const extractInboundButtonId = (
+	messageType: string,
+	raw: Record<string, unknown>,
+): string | null => {
+	if (messageType === "button") {
+		return normalizeInboundButtonId(
+			readRecord(raw.button)?.payload as string | null,
+		);
+	}
+
+	if (messageType !== "interactive") return null;
+	const interactive = readRecord(raw.interactive);
+	const buttonReply = readRecord(interactive?.button_reply);
+	const listReply = readRecord(interactive?.list_reply);
+	return normalizeInboundButtonId(
+		(buttonReply?.id as string | null) ?? (listReply?.id as string | null),
+	);
+};
+
+const normalizeWaitSnapshot = (
+	wait: Record<string, unknown>,
+): JourneyRunWaitSnapshot => ({
+	id: String(wait.id),
+	journey_run_id: String(wait.journey_run_id),
+	contact_id: typeof wait.contact_id === "string" ? wait.contact_id : null,
+	channel_id: typeof wait.channel_id === "string" ? wait.channel_id : null,
+	wait_node_id: String(wait.wait_node_id),
+	resume_node_id: String(wait.resume_node_id),
+	expected_type:
+		typeof wait.expected_type === "string" ? wait.expected_type : "any",
+	expires_at: typeof wait.expires_at === "string" ? wait.expires_at : null,
+});
+
+export const queueJourneyResumeForInboundReply = async (
+	admin: SupabaseClient<Database>,
+	input: {
+		workspaceId: string;
+		contactId: string;
+		buttonId?: string | null;
+		replyText?: string | null;
+		inboundMessageId: string;
+		campaignId?: string | null;
+		campaignRecipientId?: string | null;
+		channelId?: string | null;
+	},
+): Promise<boolean> => {
+	const buttonId = normalizeInboundButtonId(input.buttonId);
+	const hasText =
+		typeof input.replyText === "string" && input.replyText.trim().length > 0;
+
+	// biome-ignore lint/suspicious/noExplicitAny: journey_run_waits not in generated types
+	const waitResult = await (admin as any)
+		.from("journey_run_waits")
+		.select(
+			"id, journey_run_id, contact_id, channel_id, wait_node_id, resume_node_id, expected_type, expires_at",
+		)
+		.eq("contact_id", input.contactId)
+		.gt("expires_at", new Date().toISOString())
+		.order("created_at", { ascending: true })
+		.limit(1)
+		.maybeSingle();
+
+	if (waitResult.error || !waitResult.data) {
+		return false;
+	}
+
+	const wait = normalizeWaitSnapshot(
+		waitResult.data as Record<string, unknown>,
+	);
+	if (
+		input.channelId &&
+		wait.channel_id &&
+		wait.channel_id !== input.channelId
+	) {
+		return false;
+	}
+	if (wait.expected_type === "button" && !buttonId) return false;
+	if (wait.expected_type === "text" && !hasText) return false;
+
+	await queueOutboxJobInSupabase(
+		admin,
+		{
+			jobType: "journey.resume",
+			dedupeKey: `journey.resume:${wait.id}`,
+			payload: {
+				journeyRunWaitId: wait.id,
+				wait,
+				buttonId,
+				text: input.replyText ?? null,
+				messageId: input.inboundMessageId,
+				campaignId: input.campaignId ?? null,
+				campaignRecipientId: input.campaignRecipientId ?? null,
+			} as Json,
+		},
+		input.workspaceId,
+	);
+
+	return true;
+};
 
 // ---------------------------------------------------------------------------
 // BORD-342: inbound media pipeline
@@ -740,40 +856,21 @@ export const processStoredWebhookEventInSupabase = async (
 				}
 			}
 
-			// BORD-313: Check if there's a journey wait for this contact (reply to resume)
+			// BORD-313/BORD-430: Check if there's a journey wait for this contact
+			// and queue resume with a complete snapshot. The wait is deleted only by
+			// resumeJourneyRun after successful resume so the outbox job never loses
+			// the data it needs.
 			try {
-				const inboundButtonId = message.buttonId ?? null;
-
-				// biome-ignore lint/suspicious/noExplicitAny: journey_run_waits not in generated types
-				const waitResult = await (admin as any)
-					.from("journey_run_waits")
-					.select("id, journey_run_id, resume_node_id, expected_type")
-					.eq("contact_id", contact.id)
-					.gt("expires_at", new Date().toISOString())
-					.maybeSingle();
-
-				if (waitResult.data) {
-					// Queue a journey.resume outbox job
-					await queueOutboxJobInSupabase(
-						admin,
-						{
-							jobType: "journey.resume",
-							payload: {
-								journeyRunWaitId: waitResult.data.id,
-								buttonId: inboundButtonId ?? null,
-								text: message.body ?? null,
-								messageId: persistedMessage.id,
-							} as Json,
-						},
-						context.workspaceId,
-					);
-					// Delete the wait immediately (claim it)
-					// biome-ignore lint/suspicious/noExplicitAny: journey_run_waits not in generated types
-					await (admin as any)
-						.from("journey_run_waits")
-						.delete()
-						.eq("id", waitResult.data.id);
-				}
+				await queueJourneyResumeForInboundReply(admin, {
+					workspaceId: context.workspaceId,
+					contactId: contact.id,
+					channelId,
+					buttonId:
+						message.buttonId ??
+						extractInboundButtonId(message.type, message.raw),
+					replyText: message.body ?? null,
+					inboundMessageId: persistedMessage.id,
+				});
 			} catch (journeyResumeError) {
 				// Non-critical — don't break inbound processing
 				console.warn(
