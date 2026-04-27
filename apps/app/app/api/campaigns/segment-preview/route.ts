@@ -43,6 +43,12 @@ export const POST = async (request: Request) => {
 				{ status: 400 },
 			);
 		}
+		if (error instanceof Error && isSegmentFilterValidationError(error)) {
+			return NextResponse.json(
+				{ error: "validation_error", detail: error.message },
+				{ status: 400 },
+			);
+		}
 		return NextResponse.json(
 			{
 				error: "segment_preview_failed",
@@ -52,3 +58,6 @@ export const POST = async (request: Request) => {
 		);
 	}
 };
+
+const isSegmentFilterValidationError = (error: Error): boolean =>
+	/^(custom_fields|Unsupported segment operator)/.test(error.message);
