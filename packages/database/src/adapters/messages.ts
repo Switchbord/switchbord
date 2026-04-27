@@ -429,7 +429,10 @@ export const appendOutboundMessageInSupabase = async (
 				...(input.templateLocale
 					? { templateLocale: input.templateLocale }
 					: {}),
-			},
+				...(input.templateComponents
+					? { templateComponents: input.templateComponents }
+					: {}),
+			} as unknown as Json,
 		},
 		conversation.workspace_id,
 	);
@@ -1280,7 +1283,9 @@ export const dispatchMessageViaMetaInSupabase = async (
 		// Re-use the components from the message payload if available
 		const componentsFromPayload = Array.isArray(messagePayload.components)
 			? (messagePayload.components as Array<Record<string, unknown>>)
-			: undefined;
+			: Array.isArray(messagePayload.templateComponents)
+				? (messagePayload.templateComponents as Array<Record<string, unknown>>)
+				: undefined;
 
 		await insertMessageEvent(admin, {
 			workspaceId: job.workspace_id,

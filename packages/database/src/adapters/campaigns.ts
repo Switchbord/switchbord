@@ -3,8 +3,11 @@ import {
 	type Campaign,
 	type CampaignAudienceDefinition,
 	type CampaignMetadataV1,
+	type CampaignTemplateVariable,
 	campaignMetadataV1Schema,
+	campaignTemplateVariableSchema,
 } from "@repo/domain";
+import type { TemplateComponent } from "@repo/whatsapp";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Json, Row, TablesInsert } from "../../types";
 import { queueOutboxJobInSupabase } from "./messages";
@@ -48,6 +51,142 @@ const parseCampaignMetadata = (
 	return parsed.success && Object.keys(parsed.data).length > 0
 		? parsed.data
 		: undefined;
+};
+
+const DEFAULT_TEMPLATE_VARIABLE_FALLBACK = "cliente";
+
+type CampaignTemplateBindingForDispatch = {
+	readonly templateName?: string;
+	readonly locale?: string;
+	readonly variables: readonly CampaignTemplateVariable[];
+};
+
+type CampaignContactPersonalization = Pick<
+	Row<"contacts">,
+	"consent_state" | "id" | "metadata" | "name"
+>;
+
+const asRecord = (value: unknown): Record<string, unknown> | null =>
+	typeof value === "object" && value !== null && !Array.isArray(value)
+		? (value as Record<string, unknown>)
+		: null;
+
+const nonEmptyString = (value: unknown): string | undefined => {
+	if (typeof value !== "string") {
+		return undefined;
+	}
+	const trimmed = value.trim();
+	return trimmed.length > 0 ? trimmed : undefined;
+};
+
+const extractTemplateBindingForDispatch = (
+	metadata: Json,
+): CampaignTemplateBindingForDispatch | undefined => {
+	const parsedBinding = parseCampaignMetadata(metadata)?.templateBinding;
+	if (parsedBinding) {
+		return parsedBinding;
+	}
+
+	// Be permissive for legacy campaign metadata where templateBinding.locale was
+	// absent: keep current locale behavior while still honoring variables/name.
+	const rawBinding = asRecord(asRecord(metadata)?.templateBinding);
+	if (!rawBinding) {
+		return undefined;
+	}
+
+	const variables = Array.isArray(rawBinding.variables)
+		? rawBinding.variables.flatMap((variable) => {
+				const parsed = campaignTemplateVariableSchema.safeParse(variable);
+				return parsed.success ? [parsed.data] : [];
+			})
+		: [];
+
+	return {
+		templateName: nonEmptyString(rawBinding.templateName),
+		locale: nonEmptyString(rawBinding.locale),
+		variables,
+	};
+};
+
+const resolveContactName = (
+	contact: CampaignContactPersonalization | undefined,
+): string | undefined => nonEmptyString(contact?.name);
+
+const resolveContactFirstName = (
+	contact: CampaignContactPersonalization | undefined,
+): string | undefined => {
+	const explicitFirstName = nonEmptyString(
+		asRecord(contact?.metadata)?.first_name,
+	);
+	if (explicitFirstName) {
+		return explicitFirstName;
+	}
+
+	const name = resolveContactName(contact);
+	return name?.split(/\s+/)[0];
+};
+
+const resolveCampaignTemplateVariableText = (
+	variable: CampaignTemplateVariable,
+	contact: CampaignContactPersonalization | undefined,
+): string => {
+	const fallback =
+		nonEmptyString(variable.fallback) ?? DEFAULT_TEMPLATE_VARIABLE_FALLBACK;
+
+	switch (variable.source) {
+		case "literal":
+			return nonEmptyString(variable.value) ?? fallback;
+		case "contact.name":
+			return resolveContactName(contact) ?? fallback;
+		case "contact.first_name":
+			return resolveContactFirstName(contact) ?? fallback;
+	}
+};
+
+const buildCampaignTemplateComponents = (
+	variables: readonly CampaignTemplateVariable[],
+	contact: CampaignContactPersonalization | undefined,
+): readonly TemplateComponent[] => {
+	const bodyVariables = variables
+		.filter((variable) => variable.component === "body")
+		.sort((left, right) => left.index - right.index);
+
+	if (bodyVariables.length === 0) {
+		return [];
+	}
+
+	return [
+		{
+			type: "body",
+			parameters: bodyVariables.map((variable) => ({
+				type: "text" as const,
+				text: resolveCampaignTemplateVariableText(variable, contact),
+			})),
+		},
+	];
+};
+
+const renderCampaignTemplateBodyPreview = (
+	preview: string | null | undefined,
+	templateComponents: readonly TemplateComponent[],
+): string => {
+	const templatePreview = nonEmptyString(preview);
+	if (!templatePreview) {
+		return "";
+	}
+
+	const bodyComponent = templateComponents.find(
+		(component) => component.type === "body",
+	);
+	let rendered = templatePreview;
+	bodyComponent?.parameters?.forEach((parameter, index) => {
+		const replacement = nonEmptyString(parameter.text) ?? "";
+		rendered = rendered.replace(
+			new RegExp(`{{\\s*${index + 1}\\s*}}`, "g"),
+			replacement,
+		);
+	});
+	return rendered;
 };
 
 export const mapCampaignRowToDomain = (
@@ -656,12 +795,16 @@ export const dispatchCampaignInSupabase = async (
 		);
 	}
 
-	// 2. Resolve template name if template_id is set
-	let templateName: string | null = null;
+	// 2. Resolve template send binding. Metadata binding is authoritative for
+	// Futura campaign templates; persisted template_id remains the legacy fallback.
+	const templateBinding = extractTemplateBindingForDispatch(campaign.metadata);
+	let templateName: string | null = templateBinding?.templateName ?? null;
+	let templateLocale: string | undefined = templateBinding?.locale;
+	let templatePreview: string | null | undefined;
 	if (campaign.template_id) {
 		const { data: tmpl, error: templateError } = await admin
 			.from("templates")
-			.select("name")
+			.select("name, locale, preview")
 			.eq("id", campaign.template_id)
 			.eq("workspace_id", campaign.workspace_id)
 			.maybeSingle();
@@ -670,7 +813,9 @@ export const dispatchCampaignInSupabase = async (
 				`dispatchCampaign: load template ${campaign.template_id}: ${templateError.message}`,
 			);
 		}
-		templateName = tmpl?.name ?? null;
+		templateName = templateName ?? tmpl?.name ?? null;
+		templateLocale = templateLocale ?? tmpl?.locale ?? undefined;
+		templatePreview = tmpl?.preview;
 	}
 
 	// 3. Load a bounded batch of queued recipients
@@ -708,35 +853,34 @@ export const dispatchCampaignInSupabase = async (
 	let failed = 0;
 	let skipped = 0;
 
-	// BORD-193: pre-fetch consent_state for all recipients so we can skip
-	// opted_out contacts before enqueueing dispatch jobs.
+	// BORD-193: pre-fetch contact personalization/consent for all recipients so
+	// we can skip opted_out contacts and resolve template variables without
+	// per-recipient contact reads.
 	const contactIds = Array.from(
 		new Set((recipients ?? []).map((r) => r.contact_id)),
 	);
-	const consentStateByContact = new Map<string, string>();
+	const contactById = new Map<string, CampaignContactPersonalization>();
 	if (contactIds.length > 0) {
-		// biome-ignore lint/suspicious/noExplicitAny: consent_state column not yet in generated types
-		const consentRows = await (admin as any)
+		const contactRows = await admin
 			.from("contacts")
-			.select("id, consent_state")
+			.select("id, name, metadata, consent_state")
 			.eq("workspace_id", campaign.workspace_id)
 			.in("id", contactIds);
-		if (!consentRows.error && Array.isArray(consentRows.data)) {
-			for (const row of consentRows.data as Array<{
-				id: string;
-				consent_state: string | null;
-			}>) {
-				if (row.consent_state) {
-					consentStateByContact.set(row.id, row.consent_state);
-				}
-			}
+		if (contactRows.error) {
+			throw new Error(
+				`dispatchCampaign: load contacts for personalization: ${contactRows.error.message}`,
+			);
+		}
+		for (const row of contactRows.data ?? []) {
+			contactById.set(row.id, row);
 		}
 	}
 
 	// 4. Process each recipient
 	for (const recipient of recipients ?? []) {
+		const contact = contactById.get(recipient.contact_id);
 		// BORD-193: skip opted_out recipients before doing any work.
-		if (consentStateByContact.get(recipient.contact_id) === "opted_out") {
+		if (contact?.consent_state === "opted_out") {
 			const skippedUpdate = await admin
 				.from("campaign_recipients")
 				.update({
@@ -758,6 +902,15 @@ export const dispatchCampaignInSupabase = async (
 			continue;
 		}
 		try {
+			const templateComponents = buildCampaignTemplateComponents(
+				templateBinding?.variables ?? [],
+				contact,
+			);
+			const messageBody = renderCampaignTemplateBodyPreview(
+				templatePreview,
+				templateComponents,
+			);
+
 			// Find or create conversation for this contact
 			const existingConv = await admin
 				.from("conversations")
@@ -826,12 +979,16 @@ export const dispatchCampaignInSupabase = async (
 					status: "queued",
 					send_mode: "template",
 					author_label: "Campaign",
-					body: "",
+					body: messageBody,
 					template_name: templateName,
 					payload: {
+						body: messageBody,
 						sendMode: "template",
 						templateName,
+						...(templateLocale ? { templateLocale } : {}),
+						...(templateComponents.length > 0 ? { templateComponents } : {}),
 						campaignId,
+						campaignRecipientId: recipient.id,
 					} as unknown as Json,
 				})
 				.select("*")
@@ -850,12 +1007,15 @@ export const dispatchCampaignInSupabase = async (
 					priority: 40, // template priority
 					dedupeKey: `${conversationId}:${message.id}`,
 					payload: {
-						body: "",
+						body: messageBody,
 						conversationId,
 						messageId: message.id,
 						sendMode: "template",
 						templateName,
+						...(templateLocale ? { templateLocale } : {}),
+						...(templateComponents.length > 0 ? { templateComponents } : {}),
 						campaignId,
+						campaignRecipientId: recipient.id,
 					} as unknown as Json,
 				},
 				campaign.workspace_id,

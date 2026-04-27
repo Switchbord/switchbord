@@ -66,6 +66,23 @@ describe("buildSendMarketingPayload", () => {
 		expect(template.components).toEqual(components);
 	});
 
+	it("also accepts templateComponents from standard template dispatch payloads", () => {
+		const templateComponents = [
+			{
+				type: "body",
+				parameters: [{ type: "text", text: "Maria" }],
+			},
+		];
+		const payload = buildSendMarketingPayload({
+			to: "+1",
+			templateName: "futura_initial_campaign",
+			languageCode: "it",
+			templateComponents,
+		});
+		const template = payload.template as Record<string, unknown>;
+		expect(template.components).toEqual(templateComponents);
+	});
+
 	it("omits components key when not provided", () => {
 		const payload = buildSendMarketingPayload({
 			to: "+1",
