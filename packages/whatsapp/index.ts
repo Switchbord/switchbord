@@ -338,6 +338,11 @@ export interface NormalizedWebhookMessageMedia {
 	readonly filename?: string;
 }
 
+export type NormalizedWebhookReplyKind =
+	| "interactive_button"
+	| "interactive_list"
+	| "template_button";
+
 export interface NormalizedWebhookMessage {
 	readonly providerMessageId: string;
 	readonly phoneNumberId?: string;
@@ -348,6 +353,9 @@ export interface NormalizedWebhookMessage {
 	readonly timestamp: string;
 	readonly type: string;
 	readonly body: string;
+	readonly buttonId?: string;
+	readonly buttonTitle?: string;
+	readonly replyKind?: NormalizedWebhookReplyKind;
 	readonly mediaId?: string;
 	readonly media?: NormalizedWebhookMessageMedia;
 	readonly raw: Record<string, unknown>;
@@ -592,6 +600,65 @@ const toIsoTimestamp = (value: unknown): string => {
 	}
 
 	return new Date().toISOString();
+};
+
+const getMessageReplyMetadata = (
+	message: Record<string, unknown>,
+):
+	| {
+			readonly buttonId?: string;
+			readonly buttonTitle?: string;
+			readonly replyKind: NormalizedWebhookReplyKind;
+	  }
+	| undefined => {
+	const type = asString(message.type) ?? "unknown";
+
+	if (type === "button") {
+		const button = asRecord(message.button);
+		const buttonId = asString(button?.payload);
+		const buttonTitle = asString(button?.text);
+		if (!buttonId && !buttonTitle) {
+			return undefined;
+		}
+		return {
+			buttonId,
+			buttonTitle,
+			replyKind: "template_button",
+		};
+	}
+
+	if (type === "interactive") {
+		const interactive = asRecord(message.interactive);
+		const buttonReply = asRecord(interactive?.button_reply);
+		if (buttonReply) {
+			const buttonId = asString(buttonReply.id);
+			const buttonTitle = asString(buttonReply.title);
+			if (!buttonId && !buttonTitle) {
+				return undefined;
+			}
+			return {
+				buttonId,
+				buttonTitle,
+				replyKind: "interactive_button",
+			};
+		}
+
+		const listReply = asRecord(interactive?.list_reply);
+		if (listReply) {
+			const buttonId = asString(listReply.id);
+			const buttonTitle = asString(listReply.title);
+			if (!buttonId && !buttonTitle) {
+				return undefined;
+			}
+			return {
+				buttonId,
+				buttonTitle,
+				replyKind: "interactive_list",
+			};
+		}
+	}
+
+	return undefined;
 };
 
 const getMessageBody = (message: Record<string, unknown>): string => {
@@ -1013,6 +1080,7 @@ export const extractMetaWebhookSignals = (
 				const contactProfile = asRecord(asRecord(matchingContact)?.profile);
 
 				const media = getMessageMedia(message);
+				const replyMetadata = getMessageReplyMetadata(message);
 				messages.push({
 					providerMessageId,
 					phoneNumberId: asString(metadata?.phone_number_id),
@@ -1023,6 +1091,9 @@ export const extractMetaWebhookSignals = (
 					timestamp: toIsoTimestamp(message.timestamp),
 					type: asString(message.type) ?? "unknown",
 					body: getMessageBody(message),
+					buttonId: replyMetadata?.buttonId,
+					buttonTitle: replyMetadata?.buttonTitle,
+					replyKind: replyMetadata?.replyKind,
 					mediaId: media?.id,
 					media,
 					raw: message,

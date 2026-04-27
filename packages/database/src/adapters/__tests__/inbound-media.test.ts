@@ -93,6 +93,40 @@ const buildFake = (seed: Partial<Store> = {}) => {
 };
 
 describe("upsertInboundMessage — BORD-342 inbound media", () => {
+	it("persists normalized quick reply metadata in the inbound payload", async () => {
+		const { admin, store } = buildFake();
+
+		await upsertInboundMessage(admin, {
+			workspaceId: "ws-1",
+			conversationId: "conv-1",
+			channelId: "ch-1",
+			contactId: "contact-1",
+			providerMessageId: "wamid.BUTTON",
+			body: "Non ancora",
+			profileName: "Ada",
+			timestamp: new Date().toISOString(),
+			raw: {
+				type: "button",
+				button: {
+					payload: "futura_not_booked",
+					text: "Non ancora",
+				},
+			},
+			type: "button",
+			buttonId: "futura_not_booked",
+			buttonTitle: "Non ancora",
+			replyKind: "template_button",
+		});
+
+		expect(store.messages).toHaveLength(1);
+		expect(store.messages[0]?.payload).toMatchObject({
+			messageType: "button",
+			buttonId: "futura_not_booked",
+			buttonTitle: "Non ancora",
+			replyKind: "template_button",
+		});
+	});
+
 	it("persists media_* columns when media info is provided", async () => {
 		const { admin, store } = buildFake();
 
