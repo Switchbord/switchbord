@@ -260,11 +260,22 @@ export const executeOutboxJobInSupabase = async (
 	}
 
 	if (job.job_type === "journey.resume") {
-		const { journeyRunWaitId, buttonId, text, messageId } = payload as {
+		const {
+			journeyRunWaitId,
+			buttonId,
+			text,
+			messageId,
+			campaignId,
+			campaignRecipientId,
+			wait,
+		} = payload as {
 			journeyRunWaitId: string;
-			buttonId?: string;
-			text?: string;
+			buttonId?: string | null;
+			text?: string | null;
 			messageId: string;
+			campaignId?: string | null;
+			campaignRecipientId?: string | null;
+			wait?: Parameters<typeof resumeJourneyRun>[1]["wait"];
 		};
 
 		if (!journeyRunWaitId) {
@@ -276,7 +287,14 @@ export const executeOutboxJobInSupabase = async (
 
 		const result = await resumeJourneyRun(admin, {
 			journeyRunWaitId,
-			inboundPayload: { buttonId, text, messageId },
+			wait,
+			inboundPayload: {
+				buttonId,
+				text,
+				messageId,
+				campaignId,
+				campaignRecipientId,
+			},
 		});
 		return {
 			jobType: job.job_type,

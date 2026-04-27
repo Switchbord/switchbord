@@ -114,6 +114,56 @@ type JourneyRunRow = {
 	context: Record<string, unknown>;
 };
 
+export type JourneyRunWaitSnapshot = {
+	id: string;
+	journey_run_id: string;
+	contact_id?: string | null;
+	channel_id?: string | null;
+	wait_node_id: string;
+	resume_node_id: string;
+	expected_type?: "any" | "button" | "text" | string;
+	expires_at?: string | null;
+};
+
+const normalizeButtonId = (buttonId?: string | null): string | null => {
+	if (typeof buttonId !== "string") return null;
+	const trimmed = buttonId.trim();
+	return trimmed.length > 0 ? trimmed : null;
+};
+
+const readRecord = (value: unknown): Record<string, unknown> | null =>
+	value && typeof value === "object" && !Array.isArray(value)
+		? (value as Record<string, unknown>)
+		: null;
+
+const resolveButtonRouteTarget = (
+	graph: JourneyGraph,
+	waitNodeId: string,
+	buttonId?: string | null,
+): string | null => {
+	const normalizedButtonId = normalizeButtonId(buttonId);
+	if (!normalizedButtonId) return null;
+
+	const waitNode = graph.nodes.find(
+		(node: JourneyNode) => node.id === waitNodeId,
+	) as JourneyNode | undefined;
+	if (waitNode?.data.type !== "wait_for_reply") return null;
+
+	const routes = waitNode.data.config.buttonRoutes ?? {};
+	const routeLabel = routes[normalizedButtonId];
+	if (typeof routeLabel !== "string" || routeLabel.length === 0) return null;
+
+	const labelledEdge = graph.edges.find(
+		(edge) => edge.source === waitNodeId && edge.label === routeLabel,
+	);
+	if (labelledEdge?.target) return labelledEdge.target;
+
+	const directTarget = graph.nodes.find(
+		(node: JourneyNode) => node.id === routeLabel,
+	)?.id;
+	return directTarget ?? null;
+};
+
 const executeLoop = async (
 	admin: SupabaseClient<Database>,
 	run: JourneyRunRow,
@@ -496,14 +546,18 @@ export const resumeJourneyRun = async (
 	admin: SupabaseClient<Database>,
 	input: {
 		journeyRunWaitId: string;
+		wait?: JourneyRunWaitSnapshot | null;
 		inboundPayload: {
-			buttonId?: string;
-			text?: string;
+			buttonId?: string | null;
+			text?: string | null;
 			messageId: string;
+			campaignId?: string | null;
+			campaignRecipientId?: string | null;
 		};
 	},
 ): Promise<{ status: "completed" | "waiting" | "failed" }> => {
-	// Load the wait row (may already be deleted by webhook handler — soft fail)
+	// Prefer the live row when present, but allow webhook/outbox to pass a complete
+	// snapshot so a safely claimed/deleted wait can still resume reliably.
 	// biome-ignore lint/suspicious/noExplicitAny: journey_run_waits not in generated types
 	const waitResult = await (admin as any)
 		.from("journey_run_waits")
@@ -511,25 +565,14 @@ export const resumeJourneyRun = async (
 		.eq("id", input.journeyRunWaitId)
 		.maybeSingle();
 
-	// If deleted (already claimed), fetch run directly to get resume_node_id
-	// by looking at the associated run
-	// biome-ignore lint/suspicious/noExplicitAny: journey_runs not in generated types
-	const runResult = await (admin as any)
-		.from("journey_runs")
-		.select("*")
-		.eq("id", waitResult.data?.journey_run_id ?? input.journeyRunWaitId)
-		.maybeSingle();
-
-	// If the wait row exists, use it. Otherwise we've already been claimed.
-	if (!waitResult.data && !runResult.data) {
+	const wait = (waitResult.data ?? input.wait) as
+		| JourneyRunWaitSnapshot
+		| null
+		| undefined;
+	if (!wait) {
 		console.warn(
 			`[journey-engine] wait ${input.journeyRunWaitId} not found, skipping resume`,
 		);
-		return { status: "failed" };
-	}
-
-	const wait = waitResult.data;
-	if (!wait) {
 		return { status: "failed" };
 	}
 
@@ -548,6 +591,16 @@ export const resumeJourneyRun = async (
 	}
 
 	const runRow = runFetch.data;
+	const waitWasSnapshot = !waitResult.data;
+	const runStatus = typeof runRow.status === "string" ? runRow.status : null;
+	const currentNodeId =
+		typeof runRow.current_node_id === "string" ? runRow.current_node_id : null;
+	if (
+		waitWasSnapshot &&
+		(runStatus !== "waiting" || currentNodeId !== wait.wait_node_id)
+	) {
+		return { status: "completed" };
+	}
 
 	// Load journey graph
 	// biome-ignore lint/suspicious/noExplicitAny: journey_versions graph column is jsonb
@@ -564,17 +617,24 @@ export const resumeJourneyRun = async (
 	}
 
 	const graph = versionResult.data.graph as JourneyGraph;
+	const normalizedButtonId = normalizeButtonId(input.inboundPayload.buttonId);
 
-	// Merge button/text reply into run context
+	// Merge reply context into run context. Keep the historical
+	// lastReplyMessageId key while adding the accepted inboundMessageId shape.
 	const updatedContext: Record<string, unknown> = {
-		...(runRow.context as Record<string, unknown>),
-		...(input.inboundPayload.buttonId
-			? { buttonId: input.inboundPayload.buttonId }
-			: {}),
+		...(readRecord(runRow.context) ?? {}),
+		...(normalizedButtonId ? { buttonId: normalizedButtonId } : {}),
 		...(input.inboundPayload.text
 			? { replyText: input.inboundPayload.text }
 			: {}),
+		inboundMessageId: input.inboundPayload.messageId,
 		lastReplyMessageId: input.inboundPayload.messageId,
+		...(input.inboundPayload.campaignId
+			? { campaignId: input.inboundPayload.campaignId }
+			: {}),
+		...(input.inboundPayload.campaignRecipientId
+			? { campaignRecipientId: input.inboundPayload.campaignRecipientId }
+			: {}),
 	};
 
 	// biome-ignore lint/suspicious/noExplicitAny: dynamic admin query
@@ -593,7 +653,17 @@ export const resumeJourneyRun = async (
 		context: updatedContext,
 	};
 
-	const resumeNodeId: string = wait.resume_node_id;
+	const resumeNodeId =
+		resolveButtonRouteTarget(graph, wait.wait_node_id, normalizedButtonId) ??
+		wait.resume_node_id;
 	const status = await executeLoop(admin, run, resumeNodeId, graph);
+
+	if (status === "completed" || status === "waiting") {
+		// Delete only after successful resume. If the webhook already claimed the row
+		// this is a harmless no-op; the wait snapshot still carried the needed data.
+		// biome-ignore lint/suspicious/noExplicitAny: journey_run_waits not in generated types
+		await (admin as any).from("journey_run_waits").delete().eq("id", wait.id);
+	}
+
 	return { status };
 };
