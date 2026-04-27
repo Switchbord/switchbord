@@ -365,6 +365,64 @@ export const listConversationsFromSupabase = async (
 	});
 };
 
+const hydrateConversationRow = async (
+	admin: SupabaseClient<Database>,
+	conversation: Row<"conversations">,
+): Promise<Conversation> => {
+	const contactsById = await fetchContactsByIds(admin, [
+		conversation.contact_id,
+	]);
+	const templates = await fetchTemplatesForWorkspace(
+		admin,
+		conversation.workspace_id,
+	);
+
+	const messageResult = await admin
+		.from("messages")
+		.select("*")
+		.eq("conversation_id", conversation.id)
+		.order("created_at", { ascending: true });
+	const messageRows = expectData(
+		messageResult.data,
+		messageResult.error,
+		"get messages for conversation",
+	);
+
+	const contact = contactsById.get(conversation.contact_id);
+	if (!contact) {
+		throw new Error(
+			`conversation ${conversation.id} references missing contact ${conversation.contact_id}`,
+		);
+	}
+	const tags = conversation.tags.map((label: string, index: number) =>
+		createConversationTag(conversation.id, label, index),
+	);
+
+	const actionColumns = readConversationActionColumns(conversation);
+
+	return {
+		id: conversation.id,
+		contact,
+		subject: conversation.subject,
+		assignmentStatus: conversation.assignee_user_id ? "assigned" : "unassigned",
+		status: mapConversationStatus(conversation),
+		assignee: undefined,
+		queue: conversation.queue,
+		unreadCount: conversation.unread_count,
+		lastMessageAt: conversation.last_message_at,
+		serviceWindowClosesAt: resolveServiceWindowClosesAt(conversation),
+		serviceWindowState: conversation.service_window_state,
+		draftError: undefined,
+		tags,
+		notes: [],
+		quickActions: buildQuickActions(conversation, templates),
+		messages: messageRows.map(mapMessageRow),
+		pinnedAt: actionColumns.pinnedAt,
+		mutedUntil: actionColumns.mutedUntil,
+		closedAt: actionColumns.closedAt,
+	};
+};
+
 export const getConversationByIdFromSupabase = async (
 	admin: SupabaseClient<Database>,
 	conversationId: string,
@@ -397,58 +455,107 @@ export const getConversationByIdFromSupabase = async (
 		return null;
 	}
 
-	const contactsById = await fetchContactsByIds(admin, [
-		conversation.contact_id,
-	]);
-	const templates = await fetchTemplatesForWorkspace(
+	return hydrateConversationRow(admin, conversation);
+};
+
+export const startConversationForContactInSupabase = async (
+	admin: SupabaseClient<Database>,
+	workspaceId: string,
+	contactId: string,
+): Promise<{ mode: "created" | "existing"; conversation: Conversation }> => {
+	const { workspaceId: resolvedWorkspaceId } = await resolveWorkspaceContext(
 		admin,
-		conversation.workspace_id,
+		{ workspaceId },
 	);
 
-	const messageResult = await admin
-		.from("messages")
-		.select("*")
-		.eq("conversation_id", conversationId)
-		.order("created_at", { ascending: true });
-	const messageRows = expectData(
-		messageResult.data,
-		messageResult.error,
-		"get messages for conversation",
-	);
-
-	const contact = contactsById.get(conversation.contact_id);
-	if (!contact) {
+	const contactResult = await admin
+		.from("contacts")
+		.select("id")
+		.eq("id", contactId)
+		.eq("workspace_id", resolvedWorkspaceId)
+		.maybeSingle();
+	if (contactResult.error) {
 		throw new Error(
-			`conversation ${conversationId} references missing contact ${conversation.contact_id}`,
+			`start conversation contact: ${contactResult.error.message}`,
 		);
 	}
+	if (!contactResult.data) {
+		throw new Error("contact_not_found");
+	}
 
-	const tags = conversation.tags.map((label: string, index: number) =>
-		createConversationTag(conversation.id, label, index),
+	// NOTE: The check-then-insert below is intentionally non-atomic. Multiple
+	// conversations per contact are a supported product model (e.g. re-opening
+	// an old thread), so a unique(workspace_id, contact_id) constraint would be
+	// incorrect. A simultaneous double-click by two operators is the only race
+	// window; if it fires, both operators land in separate (valid) conversations
+	// and can close the duplicate via the inbox list. A DB transaction or
+	// advisory lock would be over-engineering for this operator-UI path.
+	const existingResult = await admin
+		.from("conversations")
+		.select("*")
+		.eq("workspace_id", resolvedWorkspaceId)
+		.eq("contact_id", contactId)
+		.order("last_message_at", { ascending: false })
+		.limit(1)
+		.maybeSingle();
+	if (existingResult.error) {
+		throw new Error(
+			`start conversation existing: ${existingResult.error.message}`,
+		);
+	}
+	if (existingResult.data) {
+		return {
+			mode: "existing",
+			conversation: await hydrateConversationRow(admin, existingResult.data),
+		};
+	}
+
+	const channelResult = await admin
+		.from("channels")
+		.select("id")
+		.eq("workspace_id", resolvedWorkspaceId)
+		.eq("is_active", true)
+		.order("created_at", { ascending: false })
+		.limit(1)
+		.maybeSingle();
+	if (channelResult.error) {
+		throw new Error(
+			`start conversation channel: ${channelResult.error.message}`,
+		);
+	}
+	if (!channelResult.data) {
+		throw new Error("channel_not_found");
+	}
+
+	const now = new Date().toISOString();
+	const insertResult = await admin
+		.from("conversations")
+		.insert({
+			workspace_id: resolvedWorkspaceId,
+			channel_id: channelResult.data.id,
+			contact_id: contactId,
+			subject: "",
+			queue: "general",
+			status: "open",
+			unread_count: 0,
+			tags: [],
+			service_window_state: "template_only",
+			service_window_closes_at: null,
+			last_message_at: now,
+			metadata: { initiated_by: "operator" },
+		})
+		.select("*")
+		.single();
+
+	const conversation = expectData(
+		insertResult.data,
+		insertResult.error,
+		"start conversation insert",
 	);
 
-	const actionColumns = readConversationActionColumns(conversation);
-
 	return {
-		id: conversation.id,
-		contact,
-		subject: conversation.subject,
-		assignmentStatus: conversation.assignee_user_id ? "assigned" : "unassigned",
-		status: mapConversationStatus(conversation),
-		assignee: undefined,
-		queue: conversation.queue,
-		unreadCount: conversation.unread_count,
-		lastMessageAt: conversation.last_message_at,
-		serviceWindowClosesAt: resolveServiceWindowClosesAt(conversation),
-		serviceWindowState: conversation.service_window_state,
-		draftError: undefined,
-		tags,
-		notes: [],
-		quickActions: buildQuickActions(conversation, templates),
-		messages: messageRows.map(mapMessageRow),
-		pinnedAt: actionColumns.pinnedAt,
-		mutedUntil: actionColumns.mutedUntil,
-		closedAt: actionColumns.closedAt,
+		mode: "created",
+		conversation: await hydrateConversationRow(admin, conversation),
 	};
 };
 

@@ -48,6 +48,7 @@ import {
 	InboxIcon,
 	KeyboardIcon,
 	MessageSquareIcon,
+	MessageSquarePlusIcon,
 	PaperclipIcon,
 	PencilIcon,
 	SendIcon,
@@ -95,6 +96,7 @@ import {
 import { collectLightboxMedia, groupMessages } from "./inbox/media-grouping";
 import { MessageBubble, sameRun } from "./inbox/message-bubble";
 import { MediaGrid } from "./inbox/message-media";
+import { NewConversationDialog } from "./inbox/new-conversation-dialog";
 import { PresenceIndicator } from "./inbox/presence-indicator";
 import { SendModeHint } from "./inbox/send-mode-hint";
 import { TypingIndicator } from "./inbox/typing-indicator";
@@ -170,16 +172,27 @@ export const InboxWorkspace = ({
 	runtimeStatus,
 	workspaceId,
 	currentOperator,
+	initialConversationId,
+	initialContactId,
+	shouldStartContactConversation = false,
 }: {
 	initialConversations: Conversation[];
 	templates: Template[];
 	runtimeStatus: RuntimeStatus;
 	workspaceId?: string;
 	currentOperator?: { id: string; name: string };
+	initialConversationId?: string;
+	initialContactId?: string;
+	shouldStartContactConversation?: boolean;
 }) => {
 	const isMobile = useIsMobile();
 	const [selectedId, setSelectedId] = useState(
-		initialConversations[0]?.id ?? "",
+		initialConversationId &&
+			initialConversations.some(
+				(conversation) => conversation.id === initialConversationId,
+			)
+			? initialConversationId
+			: (initialConversations[0]?.id ?? ""),
 	);
 	const { onInboundMessage } = useInboxNotifications(selectedId || null);
 	const selectedConversationIdRef = useRef(selectedId);
@@ -196,6 +209,7 @@ export const InboxWorkspace = ({
 	const [localConversations, setLocalConversations] =
 		useState(initialConversations);
 	const [isSending, setIsSending] = useState(false);
+	const [newConversationOpen, setNewConversationOpen] = useState(false);
 	const [templateDialogOpen, setTemplateDialogOpen] = useState(false);
 	const [sendError, setSendError] = useState<string | null>(null);
 	const [isRefreshingConversation, setIsRefreshingConversation] =
@@ -216,6 +230,7 @@ export const InboxWorkspace = ({
 	const pendingConversationRefreshIdsRef = useRef<Set<string>>(new Set());
 	const refreshInFlightCountRef = useRef(0);
 	const latestRefreshRequestRef = useRef(0);
+	const initialContactStartAttemptedRef = useRef(false);
 	const composeRef = useRef<HTMLTextAreaElement | null>(null);
 	const searchInputRef = useRef<HTMLInputElement | null>(null);
 	const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -353,6 +368,17 @@ export const InboxWorkspace = ({
 
 	const handleApplySavedView = useCallback((filters: SavedViewFilters) => {
 		setSavedViewFilters(filters);
+	}, []);
+
+	const handleConversationReady = useCallback((conversation: Conversation) => {
+		setLocalConversations((current) =>
+			mergeConversations(current, [conversation]),
+		);
+		setSelectedId(conversation.id);
+		selectedConversationIdRef.current = conversation.id;
+		setDetailTab("contact");
+		setNewConversationOpen(false);
+		composeRef.current?.focus();
 	}, []);
 
 	const selectedConversation = useMemo(
@@ -500,15 +526,22 @@ export const InboxWorkspace = ({
 	useEffect(() => {
 		setLocalConversations(initialConversations);
 		setSelectedId((current) => {
+			const preferredId =
+				initialConversationId &&
+				initialConversations.some(
+					(conversation) => conversation.id === initialConversationId,
+				)
+					? initialConversationId
+					: current;
 			const nextSelectedId = initialConversations.some(
-				(conversation) => conversation.id === current,
+				(conversation) => conversation.id === preferredId,
 			)
-				? current
+				? preferredId
 				: (initialConversations[0]?.id ?? "");
 			selectedConversationIdRef.current = nextSelectedId;
 			return nextSelectedId;
 		});
-	}, [initialConversations]);
+	}, [initialConversations, initialConversationId]);
 
 	useEffect(() => {
 		selectedConversationIdRef.current = selectedId;
@@ -524,6 +557,42 @@ export const InboxWorkspace = ({
 
 		setSelectedTemplateId(NO_TEMPLATE_VALUE);
 	}, [inboxTemplates, selectedTemplateId]);
+
+	useEffect(() => {
+		if (
+			!shouldStartContactConversation ||
+			!initialContactId ||
+			initialContactStartAttemptedRef.current
+		) {
+			return;
+		}
+		initialContactStartAttemptedRef.current = true;
+
+		const startInitialContactConversation = async () => {
+			try {
+				const response = await fetch("/api/inbox/conversations", {
+					method: "POST",
+					headers: { "Content-Type": "application/json" },
+					body: JSON.stringify({ contactId: initialContactId }),
+				});
+				const body = (await response.json().catch(() => ({}))) as {
+					conversation?: Conversation;
+				};
+				if (!response.ok || !body.conversation) {
+					throw new Error("initial_contact_conversation_failed");
+				}
+				handleConversationReady(body.conversation);
+			} catch (err) {
+				console.error("Start initial contact conversation failed:", err);
+			}
+		};
+
+		void startInitialContactConversation();
+	}, [
+		handleConversationReady,
+		initialContactId,
+		shouldStartContactConversation,
+	]);
 
 	// Refresh selected conversation when switching in case data changed while idle.
 	useEffect(() => {
@@ -1571,6 +1640,10 @@ export const InboxWorkspace = ({
 				) : null}
 			</div>
 			<div className="ml-auto flex items-center gap-2">
+				<Button size="sm" onClick={() => setNewConversationOpen(true)}>
+					<MessageSquarePlusIcon data-icon="inline-start" />
+					New message
+				</Button>
 				<Button
 					variant="ghost"
 					size="icon"
@@ -1589,21 +1662,39 @@ export const InboxWorkspace = ({
 			</div>
 		</div>
 	);
+	const newConversationDialog = (
+		<NewConversationDialog
+			open={newConversationOpen}
+			onOpenChange={setNewConversationOpen}
+			onConversationReady={handleConversationReady}
+		/>
+	);
+
 	// ── Mobile layout: single-pane with slide transitions ─────────────
 	if (isMobile) {
 		return (
-			<div className="flex h-full w-full flex-col pb-14">
-				<InboxMobileLayout
-					conversations={localConversations}
-					templates={templates}
-					currentOperator={currentOperator ?? null}
-				/>
-			</div>
+			<>
+				<div className="flex h-full w-full flex-col pb-14">
+					<div className="flex items-center justify-end border-b border-border/70 bg-background px-4 py-2">
+						<Button size="sm" onClick={() => setNewConversationOpen(true)}>
+							<MessageSquarePlusIcon data-icon="inline-start" />
+							New message
+						</Button>
+					</div>
+					<InboxMobileLayout
+						conversations={localConversations}
+						templates={templates}
+						currentOperator={currentOperator ?? null}
+					/>
+				</div>
+				{newConversationDialog}
+			</>
 		);
 	}
 
 	return (
 		<>
+			{newConversationDialog}
 			<div className={INBOX_VIEWPORT_SHELL_CLASS}>
 				{statsBar}
 				<ShortcutHelp
@@ -2295,7 +2386,11 @@ export const InboxWorkspace = ({
 							<EmptyState
 								icon={InboxIcon}
 								title="Select a conversation"
-								description="Choose a conversation from the list to view messages."
+								description="Choose a conversation from the list or start a new message."
+								action={{
+									label: "New message",
+									onClick: () => setNewConversationOpen(true),
+								}}
 								className="flex-1"
 							/>
 						)}

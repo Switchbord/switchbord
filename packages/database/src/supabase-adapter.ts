@@ -104,6 +104,7 @@ export {
 	mapMessageDirection,
 	mapMessageRow,
 	resolveServiceWindowClosesAt,
+	startConversationForContactInSupabase,
 } from "./adapters/conversations";
 export type { UsageStats } from "./adapters/insights";
 // ─── Insights ───

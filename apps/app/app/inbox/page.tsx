@@ -14,7 +14,15 @@ import { resolveOperatorWorkspaceAccessForRequest } from "@/lib/operator-access"
 
 export const metadata: Metadata = { title: "Inbox" };
 
-const InboxPage = async () => {
+const InboxPage = async ({
+	searchParams,
+}: {
+	searchParams?: Promise<{
+		conversation?: string;
+		contact?: string;
+		start?: string;
+	}>;
+}) => {
 	const authState = await auth();
 
 	if (!authState.userId) {
@@ -34,6 +42,13 @@ const InboxPage = async () => {
 	if (access.status !== "active" || !access.workspace) {
 		redirect("/pending-access?reason=pending" as Route);
 	}
+
+	const params = (await searchParams) ?? {};
+	const initialConversationId =
+		typeof params.conversation === "string" ? params.conversation : undefined;
+	const initialContactId =
+		typeof params.contact === "string" ? params.contact : undefined;
+	const shouldStartContactConversation = params.start === "1";
 
 	const [conversations, templates, runtimeStatus, settingsOverview] =
 		await Promise.all([
@@ -93,6 +108,9 @@ const InboxPage = async () => {
 				templates={templates}
 				workspaceId={access.workspace.id}
 				currentOperator={currentOperator}
+				initialConversationId={initialConversationId}
+				initialContactId={initialContactId}
+				shouldStartContactConversation={shouldStartContactConversation}
 			/>
 		</AppShell>
 	);
