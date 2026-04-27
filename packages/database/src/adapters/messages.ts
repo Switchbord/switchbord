@@ -184,7 +184,7 @@ export const appendOutboundMessageInSupabase = async (
 		readonly sendMode: Message["sendMode"];
 		readonly templateName?: string;
 		readonly templateLocale?: string;
-		readonly templateComponents?: readonly import('@repo/whatsapp').TemplateComponent[];
+		readonly templateComponents?: readonly import("@repo/whatsapp").TemplateComponent[];
 		readonly mediaUrl?: string;
 		readonly mediaType?: "image" | "video" | "document" | "audio";
 		readonly mediaCaption?: string;
@@ -261,12 +261,22 @@ export const appendOutboundMessageInSupabase = async (
 		}
 	}
 
-	// Send-time template validation: reject sends for unknown/non-approved templates
+	// Send-time template validation: reject sends for unknown/non-approved templates.
+	// Inbox sends also honor workspace template organization: hidden templates and
+	// English locales are not operator-sendable from this route/API path.
 	if (input.sendMode === "template" && input.templateName) {
 		const knownTemplates = await fetchTemplatesForWorkspace(
 			admin,
 			conversation.workspace_id,
+			200,
+			0,
 		);
+		const operatorTemplateAllowed = (
+			template: (typeof knownTemplates)[number],
+		) =>
+			!template.workspaceHidden &&
+			(template.locale === "it" || template.locale === "it_IT");
+
 		if (input.templateLocale) {
 			// Exact locale validation: validate against the locale the operator picked
 			const validation = validateTemplateSend(
@@ -280,10 +290,25 @@ export const appendOutboundMessageInSupabase = async (
 			if (!validation.valid) {
 				throw new Error(`template_validation_failed: ${validation.reason}`);
 			}
+
+			const selectedTemplate = knownTemplates.find(
+				(t) =>
+					t.name === input.templateName &&
+					t.locale === input.templateLocale &&
+					t.status === "approved",
+			);
+			if (selectedTemplate && !operatorTemplateAllowed(selectedTemplate)) {
+				throw new Error(
+					"template_validation_failed: Template is hidden or unavailable in the inbox picker",
+				);
+			}
 		} else {
-			// Legacy fallback: find any approved version of this template
+			// Legacy fallback: find any approved, operator-visible version of this template
 			const approvedMatch = knownTemplates.find(
-				(t) => t.name === input.templateName && t.status === "approved",
+				(t) =>
+					t.name === input.templateName &&
+					t.status === "approved" &&
+					operatorTemplateAllowed(t),
 			);
 			if (!approvedMatch) {
 				const anyMatch = knownTemplates.find(
@@ -291,7 +316,7 @@ export const appendOutboundMessageInSupabase = async (
 				);
 				if (anyMatch) {
 					throw new Error(
-						`template_validation_failed: Template "${input.templateName}" has no approved locale`,
+						`template_validation_failed: Template "${input.templateName}" is not approved or visible in the inbox picker`,
 					);
 				}
 				// Template unknown — let the worker handle it
@@ -1165,13 +1190,10 @@ export const dispatchMessageViaMetaInSupabase = async (
 		to: recipient,
 		body: message.body,
 		sendMode: resolvedSendMode,
-		templateName:
-			template?.name ??
-			message.template_name ??
-			undefined,
+		templateName: template?.name ?? message.template_name ?? undefined,
 		templateLanguage: template?.locale,
 		templateComponents: Array.isArray(messagePayload.templateComponents)
-			? (messagePayload.templateComponents as import('@repo/whatsapp').TemplateComponent[])
+			? (messagePayload.templateComponents as import("@repo/whatsapp").TemplateComponent[])
 			: undefined,
 		...(resolvedSendMode === "media"
 			? {

@@ -294,8 +294,25 @@ export const updateTemplateOrganizationInSupabase = async (
 		return listTemplatesFromSupabase(admin, 200, 0, workspaceId);
 	}
 
+	const requestedIds = templates.map((template) => template.id);
+	const { data: existingRows, error: existingError } = await admin
+		.from("templates")
+		.select("id")
+		.eq("workspace_id", workspaceId)
+		.in("id", requestedIds);
+	if (existingError) {
+		throw new Error(`validate template organization: ${existingError.message}`);
+	}
+
+	const existingIds = new Set((existingRows ?? []).map((row) => row.id));
+	const missingIds = requestedIds.filter((id) => !existingIds.has(id));
+	if (missingIds.length > 0) {
+		throw new Error(
+			`template organization includes ${missingIds.length} template(s) outside this workspace`,
+		);
+	}
+
 	const now = nowIso();
-	const updatedIds = new Set<string>();
 
 	for (const [index, template] of templates.entries()) {
 		const displayOrder = template.workspaceDisplayOrder ?? index;
@@ -318,24 +335,9 @@ export const updateTemplateOrganizationInSupabase = async (
 				`update template organization ${template.id}: ${error.message}`,
 			);
 		}
-		updatedIds.add(template.id);
 	}
 
-	const updated = await fetchTemplatesForWorkspace(
-		admin,
-		workspaceId,
-		templates.length,
-		0,
-	);
-	const foundIds = new Set(updated.map((template) => template.id));
-	const missingIds = [...updatedIds].filter((id) => !foundIds.has(id));
-	if (missingIds.length > 0) {
-		throw new Error(
-			`template organization update missed ${missingIds.length} template(s) for this workspace`,
-		);
-	}
-
-	return updated;
+	return fetchTemplatesForWorkspace(admin, workspaceId, templates.length, 0);
 };
 
 export const syncTemplatesFromMetaInSupabase = async (

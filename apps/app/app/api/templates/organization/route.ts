@@ -55,11 +55,9 @@ export const PATCH = async (request: Request) => {
 	} catch (error) {
 		const handled = authError(error);
 		if (handled) return handled;
+		console.error("[templates/organization] update failed", error);
 		return NextResponse.json(
-			{
-				error: "template_organization_update_failed",
-				message: error instanceof Error ? error.message : "Unknown error",
-			},
+			{ error: "template_organization_update_failed" },
 			{ status: 500 },
 		);
 	}
