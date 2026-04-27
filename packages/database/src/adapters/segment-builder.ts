@@ -2,6 +2,10 @@ import type { SegmentDefinition, SegmentPreview } from "@repo/domain";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Json } from "../../types";
 
+import {
+	type ContactFieldType,
+	getFieldDefinitions,
+} from "./custom-contact-fields";
 import { resolveWorkspaceContext } from "./workspaces";
 
 // ─── BORD-90: Segment Query Builder ───
@@ -34,6 +38,12 @@ export const buildSegmentQuery = async (
 	);
 
 	const { filters, logic } = segment;
+	const customFieldDefinitions = await loadCustomFieldDefinitionMap(
+		admin,
+		resolvedWorkspaceId,
+		filters,
+	);
+	validateSegmentFilters(filters, customFieldDefinitions);
 
 	if (filters.length === 0) {
 		// No filters — return all contacts
@@ -135,7 +145,13 @@ export const buildSegmentQuery = async (
 
 	if (columnFilters.length > 0 && tagFilters.length === 0) {
 		// Only column filters
-		return applyColumnFilters(admin, resolvedWorkspaceId, columnFilters, logic);
+		return applyColumnFilters(
+			admin,
+			resolvedWorkspaceId,
+			columnFilters,
+			logic,
+			customFieldDefinitions,
+		);
 	}
 
 	// Both tag and column filters
@@ -144,6 +160,7 @@ export const buildSegmentQuery = async (
 		resolvedWorkspaceId,
 		columnFilters,
 		logic,
+		customFieldDefinitions,
 	);
 
 	if (logic === "and") {
@@ -222,6 +239,14 @@ export const getSegmentContactCount = async (
 
 // ─── Internal helpers ───
 
+const CUSTOM_FIELDS_COLUMN = "custom_fields";
+
+type CustomFieldDefinitionMap = Map<string, ContactFieldType>;
+type ContactRowWithMetadata = ContactRow & {
+	custom_fields?: Json | null;
+	metadata?: Json | null;
+};
+
 function combineIdSets(sets: Set<string>[], logic: "and" | "or"): Set<string> {
 	if (sets.length === 0) return new Set();
 
@@ -248,7 +273,9 @@ type ContactRow = { id: string; name: string | null; phone_e164: string };
 /**
  * applyColumnFilters — applies non-tag column filters to the contacts table.
  *
- * For "and" logic: applies all filters to a single query.
+ * For "and" logic: applies all filters to a single query where possible,
+ * falling back to workspace-scoped post-query filtering for custom field
+ * comparisons that require typed JSON handling.
  * For "or" logic: runs separate queries per filter and unions the results.
  */
 async function applyColumnFilters(
@@ -256,6 +283,7 @@ async function applyColumnFilters(
 	resolvedWorkspaceId: string,
 	filters: SegmentDefinition["filters"],
 	logic: SegmentDefinition["logic"],
+	customFieldDefinitions: CustomFieldDefinitionMap,
 ): Promise<ContactRow[]> {
 	if (logic === "or") {
 		// Run separate queries per filter and union
@@ -266,6 +294,7 @@ async function applyColumnFilters(
 				admin,
 				resolvedWorkspaceId,
 				filter,
+				customFieldDefinitions,
 			);
 			for (const c of contacts) {
 				allContacts.set(c.id, c);
@@ -273,6 +302,20 @@ async function applyColumnFilters(
 		}
 
 		return [...allContacts.values()];
+	}
+
+	if (filters.some(isCustomFieldFilter)) {
+		const contacts = await loadWorkspaceContactsWithMetadata(
+			admin,
+			resolvedWorkspaceId,
+		);
+		return contacts
+			.filter((contact) =>
+				filters.every((filter) =>
+					matchesFilterInCode(contact, filter, customFieldDefinitions),
+				),
+			)
+			.map(stripMetadata);
 	}
 
 	// AND logic: build a single query with all filters
@@ -301,7 +344,20 @@ async function applySingleColumnFilter(
 	admin: SupabaseClient<Database>,
 	resolvedWorkspaceId: string,
 	filter: SegmentDefinition["filters"][number],
+	customFieldDefinitions: CustomFieldDefinitionMap,
 ): Promise<ContactRow[]> {
+	if (isCustomFieldFilter(filter)) {
+		const contacts = await loadWorkspaceContactsWithMetadata(
+			admin,
+			resolvedWorkspaceId,
+		);
+		return contacts
+			.filter((contact) =>
+				matchesCustomFieldFilter(contact, filter, customFieldDefinitions),
+			)
+			.map(stripMetadata);
+	}
+
 	// biome-ignore lint/suspicious/noExplicitAny: dynamic Supabase query builder
 	let query: any = admin
 		.from("contacts")
@@ -335,7 +391,7 @@ function applyFilterToQuery(
 		name: "name",
 		phone: "phone_e164",
 		tags: "tags", // handled separately, but included for completeness
-		custom_fields: "metadata",
+		custom_fields: CUSTOM_FIELDS_COLUMN,
 	};
 
 	const dbColumn = columnMap[field] ?? field;
@@ -385,43 +441,382 @@ function applyJsonbFilter(
 	filter: SegmentDefinition["filters"][number],
 	// biome-ignore lint/suspicious/noExplicitAny: dynamic Supabase query builder
 ): any {
-	const strValue = Array.isArray(filter.value) ? filter.value[0] : filter.value;
-
-	// Parse the value as "key.path=value" format for custom fields
-	// If no "=" separator, treat entire string as the key and value as existence check
-	const eqIndex = strValue.indexOf("=");
-	const key = eqIndex >= 0 ? strValue.slice(0, eqIndex) : strValue;
-	const val = eqIndex >= 0 ? strValue.slice(eqIndex + 1) : "";
+	const { key, value } = parseCustomFieldFilterValue(filter.value);
 
 	switch (filter.operator) {
 		case "equals":
-			// Use text-based jsonb path comparison: metadata->>key = value
-			// We use .textFilter for jsonb which Supabase supports via .eq on text extraction
-			// Supabase doesn't directly support ->> in the query builder, so we use
-			// the workaround of filtering via a computed approach.
-			// For practical use, we filter using the `like` pattern on the jsonb column.
-			if (val) {
-				// Use .contains for jsonb with the key-value pair
-				return query.contains("metadata", { [key]: val } as unknown as Json);
+			if (value !== "") {
+				return query.eq(`${CUSTOM_FIELDS_COLUMN}->>${key}`, value);
 			}
-			// Just check key exists: metadata ? key
-			return query.not("metadata", "is", null);
-		case "contains": {
-			if (val) {
-				// metadata->>key ilike %val%  — we approximate with contains
-				return query.contains("metadata", { [key]: val } as unknown as Json);
+			return query.not(`${CUSTOM_FIELDS_COLUMN}->>${key}`, "is", null);
+		case "contains":
+			if (value !== "") {
+				return query.ilike(`${CUSTOM_FIELDS_COLUMN}->>${key}`, `%${value}%`);
 			}
-			return query.not("metadata", "is", null);
-		}
+			return query.not(`${CUSTOM_FIELDS_COLUMN}->>${key}`, "is", null);
 		case "gt":
-		case "lt": {
-			// For numeric comparisons on jsonb, we need RPC or text casting
-			// which Supabase JS doesn't directly support. We approximate by
-			// filtering contacts with the key and then post-filtering.
-			// For now, return the query as-is with a note that this is limited.
-			return query.not("metadata", "is", null);
-		}
+		case "lt":
+			// Typed JSON gt/lt needs number/date coercion. Supabase/PostgREST cannot
+			// safely express this for mixed jsonb values, so callers post-filter a
+			// workspace-scoped contacts query instead of using this path.
+			return query.not(`${CUSTOM_FIELDS_COLUMN}->>${key}`, "is", null);
 		default:
 			return query;
 	}
+}
+
+async function loadCustomFieldDefinitionMap(
+	admin: SupabaseClient<Database>,
+	workspaceId: string,
+	filters: SegmentDefinition["filters"],
+): Promise<CustomFieldDefinitionMap> {
+	if (!filters.some(isCustomFieldFilter)) return new Map();
+
+	try {
+		const definitions = await getFieldDefinitions(admin, workspaceId);
+		return new Map(
+			definitions.map((definition) => [
+				definition.name.trim().toLowerCase(),
+				definition.field_type,
+			]),
+		);
+	} catch (error) {
+		if (isMissingCustomFieldDefinitionTableError(error)) {
+			return new Map();
+		}
+		throw error;
+	}
+}
+
+function isMissingCustomFieldDefinitionTableError(error: unknown): boolean {
+	return errorMessageMatches(
+		error,
+		/contact_field_definitions|Could not find the table|schema cache/i,
+	);
+}
+
+function isMissingCustomFieldsColumnError(error: unknown): boolean {
+	return errorMessageMatches(
+		error,
+		/custom_fields|column .* does not exist|schema cache/i,
+	);
+}
+
+function errorMessageMatches(error: unknown, pattern: RegExp): boolean {
+	if (!error || typeof error !== "object") return false;
+	const message = "message" in error ? String(error.message) : String(error);
+	return pattern.test(message);
+}
+
+function validateSegmentFilters(
+	filters: SegmentDefinition["filters"],
+	customFieldDefinitions: CustomFieldDefinitionMap,
+): void {
+	for (const filter of filters) {
+		validateAllowedOperator(filter);
+
+		if (!isCustomFieldFilter(filter)) continue;
+
+		const parsed = parseCustomFieldFilterValue(filter.value);
+		if (!parsed.key) {
+			throw new Error("custom_fields filters require key=value or key syntax");
+		}
+
+		if (filter.operator === "gt" || filter.operator === "lt") {
+			if (!parsed.hasExplicitValue || parsed.value.trim() === "") {
+				throw new Error(
+					`custom_fields ${filter.operator} requires a comparison value`,
+				);
+			}
+
+			const fieldType = customFieldDefinitions.get(parsed.key.toLowerCase());
+			if (fieldType && !isComparableCustomFieldType(fieldType)) {
+				throw new Error(
+					`custom_fields ${filter.operator} is unsupported for ${fieldType} fields`,
+				);
+			}
+
+			if (fieldType === "number" && parseNumericValue(parsed.value) === null) {
+				throw new Error(
+					`custom_fields ${filter.operator} requires a numeric comparison value`,
+				);
+			}
+
+			if (fieldType === "date" && parseDateValue(parsed.value) === null) {
+				throw new Error(
+					`custom_fields ${filter.operator} requires a date comparison value`,
+				);
+			}
+
+			if (
+				!fieldType &&
+				parseNumericValue(parsed.value) === null &&
+				parseDateValue(parsed.value) === null
+			) {
+				throw new Error(
+					`custom_fields ${filter.operator} requires a numeric or date comparison value`,
+				);
+			}
+		}
+	}
+}
+
+function validateAllowedOperator(
+	filter: SegmentDefinition["filters"][number],
+): void {
+	const allowed = _FIELD_OPERATOR_MAP[filter.field];
+	if (!allowed) return;
+	if (!allowed.includes(filter.operator)) {
+		throw new Error(
+			`Unsupported segment operator ${filter.operator} for field ${filter.field}`,
+		);
+	}
+}
+
+async function loadWorkspaceContactsWithMetadata(
+	admin: SupabaseClient<Database>,
+	workspaceId: string,
+): Promise<ContactRowWithMetadata[]> {
+	// Always retain workspace_id scope before post-filtering custom_fields in code.
+	// biome-ignore lint/suspicious/noExplicitAny: generated Supabase types in this branch lag the custom_fields migration.
+	const result = await (admin as any)
+		.from("contacts")
+		.select("id, name, phone_e164, custom_fields, metadata")
+		.eq("workspace_id", workspaceId);
+
+	if (!result.error) {
+		return (result.data ?? []) as ContactRowWithMetadata[];
+	}
+
+	if (!isMissingCustomFieldsColumnError(result.error)) {
+		throw new Error(
+			`loadWorkspaceContactsWithMetadata: ${result.error.message}`,
+		);
+	}
+
+	// Some workspaces/branches still store custom-field payloads in contacts.metadata.
+	// Keep the fallback scoped to workspace_id before filtering in memory.
+	const metadataOnlyResult = await admin
+		.from("contacts")
+		.select("id, name, phone_e164, metadata")
+		.eq("workspace_id", workspaceId);
+
+	if (metadataOnlyResult.error) {
+		throw new Error(
+			`loadWorkspaceContactsWithMetadata: ${metadataOnlyResult.error.message}`,
+		);
+	}
+
+	return (metadataOnlyResult.data ?? []) as ContactRowWithMetadata[];
+}
+
+function isCustomFieldFilter(
+	filter: SegmentDefinition["filters"][number],
+): boolean {
+	return filter.field === "custom_fields";
+}
+
+function matchesFilterInCode(
+	contact: ContactRowWithMetadata,
+	filter: SegmentDefinition["filters"][number],
+	customFieldDefinitions: CustomFieldDefinitionMap,
+): boolean {
+	if (isCustomFieldFilter(filter)) {
+		return matchesCustomFieldFilter(contact, filter, customFieldDefinitions);
+	}
+
+	const value = Array.isArray(filter.value) ? filter.value[0] : filter.value;
+	const columnValue =
+		filter.field === "phone" ? contact.phone_e164 : contact.name;
+	const text = String(columnValue ?? "");
+
+	switch (filter.operator) {
+		case "equals":
+			return text === value;
+		case "contains":
+			return text.toLowerCase().includes(value.toLowerCase());
+		case "starts_with":
+			return text.toLowerCase().startsWith(value.toLowerCase());
+		case "gt":
+			return text > value;
+		case "lt":
+			return text < value;
+		case "in":
+			return Array.isArray(filter.value)
+				? filter.value.includes(text)
+				: text === filter.value;
+		default:
+			return true;
+	}
+}
+
+function matchesCustomFieldFilter(
+	contact: ContactRowWithMetadata,
+	filter: SegmentDefinition["filters"][number],
+	customFieldDefinitions: CustomFieldDefinitionMap,
+): boolean {
+	const { key, value, hasExplicitValue } = parseCustomFieldFilterValue(
+		filter.value,
+	);
+	const fields = extractCustomFields(contact);
+	if (!Object.hasOwn(fields, key)) return false;
+
+	const actual = fields[key];
+
+	switch (filter.operator) {
+		case "equals":
+			if (!hasExplicitValue) return true;
+			return normalizeComparableText(actual) === value;
+		case "contains":
+			if (!hasExplicitValue) return true;
+			return normalizeComparableText(actual)
+				.toLowerCase()
+				.includes(value.toLowerCase());
+		case "gt":
+		case "lt":
+			return matchesTypedComparison(
+				actual,
+				value,
+				filter.operator,
+				customFieldDefinitions.get(key.toLowerCase()),
+			);
+		default:
+			return false;
+	}
+}
+
+function matchesTypedComparison(
+	actual: unknown,
+	expected: string,
+	operator: "gt" | "lt",
+	fieldType?: ContactFieldType,
+): boolean {
+	if (fieldType === "number") {
+		return compareNumbers(actual, expected, operator);
+	}
+
+	if (fieldType === "date") {
+		return compareDates(actual, expected, operator);
+	}
+
+	const expectedNumber = parseNumericValue(expected);
+	if (expectedNumber !== null) {
+		const actualNumber = parseNumericValue(actual);
+		return actualNumber === null
+			? false
+			: operator === "gt"
+				? actualNumber > expectedNumber
+				: actualNumber < expectedNumber;
+	}
+
+	const expectedDate = parseDateValue(expected);
+	if (expectedDate !== null) {
+		const actualDate = parseDateValue(actual);
+		return actualDate === null
+			? false
+			: operator === "gt"
+				? actualDate > expectedDate
+				: actualDate < expectedDate;
+	}
+
+	return false;
+}
+
+function compareNumbers(
+	actual: unknown,
+	expected: string,
+	operator: "gt" | "lt",
+): boolean {
+	const actualNumber = parseNumericValue(actual);
+	const expectedNumber = parseNumericValue(expected);
+	if (actualNumber === null || expectedNumber === null) return false;
+	return operator === "gt"
+		? actualNumber > expectedNumber
+		: actualNumber < expectedNumber;
+}
+
+function compareDates(
+	actual: unknown,
+	expected: string,
+	operator: "gt" | "lt",
+): boolean {
+	const actualDate = parseDateValue(actual);
+	const expectedDate = parseDateValue(expected);
+	if (actualDate === null || expectedDate === null) return false;
+	return operator === "gt"
+		? actualDate > expectedDate
+		: actualDate < expectedDate;
+}
+
+function parseCustomFieldFilterValue(value: string | string[]): {
+	key: string;
+	value: string;
+	hasExplicitValue: boolean;
+} {
+	const strValue = Array.isArray(value) ? (value[0] ?? "") : value;
+	const eqIndex = strValue.indexOf("=");
+	const key = (eqIndex >= 0 ? strValue.slice(0, eqIndex) : strValue).trim();
+	const parsedValue = eqIndex >= 0 ? strValue.slice(eqIndex + 1).trim() : "";
+	return { key, value: parsedValue, hasExplicitValue: eqIndex >= 0 };
+}
+
+function extractCustomFields(
+	contact: ContactRowWithMetadata,
+): Record<string, unknown> {
+	const customFields = toRecord(contact.custom_fields);
+	if (customFields) return customFields;
+
+	const metadata = toRecord(contact.metadata);
+	const nestedCustomFields = toRecord(metadata?.custom_fields);
+	return nestedCustomFields ?? metadata ?? {};
+}
+
+function toRecord(value: unknown): Record<string, unknown> | null {
+	if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+	return value as Record<string, unknown>;
+}
+
+function stripMetadata(contact: ContactRowWithMetadata): ContactRow {
+	return {
+		id: contact.id,
+		name: contact.name,
+		phone_e164: contact.phone_e164,
+	};
+}
+
+function normalizeComparableText(value: unknown): string {
+	if (value === null || value === undefined) return "";
+	if (typeof value === "string") return value;
+	if (typeof value === "number" || typeof value === "boolean") {
+		return String(value);
+	}
+	return JSON.stringify(value);
+}
+
+function parseNumericValue(value: unknown): number | null {
+	if (typeof value === "number") return Number.isFinite(value) ? value : null;
+	if (typeof value !== "string") return null;
+	if (value.trim() === "") return null;
+	const parsed = Number(value);
+	return Number.isFinite(parsed) ? parsed : null;
+}
+
+function parseDateValue(value: unknown): number | null {
+	if (value instanceof Date) {
+		const time = value.getTime();
+		return Number.isNaN(time) ? null : time;
+	}
+	if (typeof value !== "string") return null;
+	const trimmed = value.trim();
+	if (!looksDateLike(trimmed)) return null;
+	const time = Date.parse(trimmed);
+	return Number.isNaN(time) ? null : time;
+}
+
+function looksDateLike(value: string): boolean {
+	return /^\d{4}-\d{2}-\d{2}(?:[T\s].*)?$/.test(value);
+}
+
+function isComparableCustomFieldType(type: ContactFieldType): boolean {
+	return type === "number" || type === "date";
 }
