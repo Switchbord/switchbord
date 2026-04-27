@@ -100,6 +100,7 @@ import {
 	revokeApiKeyInSupabase,
 	revokeWorkspaceInviteInSupabase,
 	scheduleCampaignInSupabase,
+	startConversationForContactInSupabase,
 	syncContactInSupabase,
 	syncTemplatesFromMetaInSupabase,
 	tagContactsInSupabase,
@@ -1165,6 +1166,17 @@ export const getConversationById = async (
 		createAdminClient(),
 		conversationId,
 		workspaceId,
+	);
+};
+
+export const startConversationForContact = async (
+	workspaceId: string,
+	contactId: string,
+): Promise<{ mode: "created" | "existing"; conversation: Conversation }> => {
+	return startConversationForContactInSupabase(
+		createAdminClient(),
+		workspaceId,
+		contactId,
 	);
 };
 

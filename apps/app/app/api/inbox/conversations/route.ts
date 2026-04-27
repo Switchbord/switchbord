@@ -1,10 +1,15 @@
 import { auth } from "@repo/auth/server";
-import { listConversations } from "@repo/database";
+import { listConversations, startConversationForContact } from "@repo/database";
 import { NextResponse } from "next/server";
+import { z } from "zod";
 import { resolveOperatorWorkspaceAccessForRequest } from "@/lib/operator-access";
 
 const MAX_INBOX_PAGE_SIZE = 200;
 const MAX_ID_FILTERS = 100;
+
+const startConversationSchema = z.object({
+	contactId: z.string().min(1).max(128),
+});
 
 const parseBoundedInteger = (
 	value: string | null,
@@ -43,7 +48,7 @@ const parseConversationIds = (raw: string | null): string[] => {
 	return uniqueIds;
 };
 
-const resolveInboxAccess = async () => {
+const resolveInboxAccess = async (request: Request) => {
 	const authState = await auth();
 	if (!authState.userId) {
 		throw new Error("unauthenticated");
@@ -53,6 +58,7 @@ const resolveInboxAccess = async () => {
 		userId: authState.userId,
 		email: authState.user?.email,
 		emailConfirmed: Boolean(authState.user?.email_confirmed_at),
+		request,
 	});
 
 	if (access.status !== "active" || !access.workspace) {
@@ -62,9 +68,37 @@ const resolveInboxAccess = async () => {
 	return { workspaceId: access.workspace.id };
 };
 
+const inboxErrorResponse = (error: unknown) => {
+	if (error instanceof Error && error.message === "unauthenticated") {
+		return NextResponse.json({ error: "unauthenticated" }, { status: 401 });
+	}
+	if (error instanceof Error && error.message === "forbidden") {
+		return NextResponse.json({ error: "forbidden" }, { status: 403 });
+	}
+	if (error instanceof Error && error.message === "invalid_ids") {
+		return NextResponse.json({ error: "invalid_ids" }, { status: 400 });
+	}
+	if (error instanceof Error && error.message === "contact_not_found") {
+		return NextResponse.json({ error: "contact_not_found" }, { status: 404 });
+	}
+	if (error instanceof Error && error.message === "channel_not_found") {
+		return NextResponse.json({ error: "channel_not_found" }, { status: 409 });
+	}
+	if (error instanceof z.ZodError) {
+		return NextResponse.json(
+			{ error: "validation_error", issues: error.issues },
+			{ status: 400 },
+		);
+	}
+	return NextResponse.json(
+		{ error: "inbox_conversations_failed" },
+		{ status: 500 },
+	);
+};
+
 export const GET = async (request: Request) => {
 	try {
-		const { workspaceId } = await resolveInboxAccess();
+		const { workspaceId } = await resolveInboxAccess(request);
 		const url = new URL(request.url);
 		const limit = parseBoundedInteger(url.searchParams.get("limit"), {
 			fallback: 50,
@@ -90,18 +124,24 @@ export const GET = async (request: Request) => {
 			),
 		});
 	} catch (error) {
-		if (error instanceof Error && error.message === "unauthenticated") {
-			return NextResponse.json({ error: "unauthenticated" }, { status: 401 });
-		}
-		if (error instanceof Error && error.message === "forbidden") {
-			return NextResponse.json({ error: "forbidden" }, { status: 403 });
-		}
-		if (error instanceof Error && error.message === "invalid_ids") {
-			return NextResponse.json({ error: "invalid_ids" }, { status: 400 });
-		}
-		return NextResponse.json(
-			{ error: "inbox_conversations_failed" },
-			{ status: 500 },
+		return inboxErrorResponse(error);
+	}
+};
+
+export const POST = async (request: Request) => {
+	try {
+		const { workspaceId } = await resolveInboxAccess(request);
+		const payload = startConversationSchema.parse(
+			await request.json().catch(() => ({})),
 		);
+		const result = await startConversationForContact(
+			workspaceId,
+			payload.contactId,
+		);
+		return NextResponse.json(result, {
+			status: result.mode === "created" ? 201 : 200,
+		});
+	} catch (error) {
+		return inboxErrorResponse(error);
 	}
 };
