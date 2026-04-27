@@ -43,7 +43,10 @@
 		"campaignsAll": "Tutte le campagne",
 		"campaignsPerformance": "Performance",
 		"campaignsCompare": "Confronta",
-		"insights": "Insights"
+		"insights": "Insights",
+		"templatesAll": "Registro",
+		"templatesOrganize": "Organizza",
+		"templateStudio": "Template Studio"
 	},
 	"page": {
 		"inbox": {

@@ -109,6 +109,7 @@ import {
 	updateContactInSupabase,
 	updateCustomerDataSettingsInSupabase,
 	updateDeveloperIntegrationsInSupabase,
+	updateTemplateOrganizationInSupabase,
 	updateWorkspaceMemberRoleInSupabase,
 	updateWorkspaceProfileInSupabase,
 	upsertWorkspaceSecretsInSupabase,
@@ -444,6 +445,21 @@ export const listTemplates = async (
 	workspaceId: string,
 ): Promise<Template[]> =>
 	listTemplatesFromSupabase(createAdminClient(), limit, offset, workspaceId);
+
+export const updateTemplateOrganization = async (
+	workspaceId: string,
+	templates: readonly {
+		readonly id: string;
+		readonly prettyName?: string | null;
+		readonly workspaceDisplayOrder?: number | null;
+		readonly workspaceHidden?: boolean;
+	}[],
+): Promise<Template[]> =>
+	updateTemplateOrganizationInSupabase(
+		createAdminClient(),
+		workspaceId,
+		templates,
+	);
 
 export const listCampaigns = async (workspaceId: string): Promise<Campaign[]> =>
 	listCampaignsFromSupabase(createAdminClient(), workspaceId);

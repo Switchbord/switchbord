@@ -43,7 +43,10 @@
 		"flows": "WhatsApp Flows",
 		"campaignsAll": "All Campaigns",
 		"campaignsPerformance": "Performance",
-		"campaignsCompare": "Compare"
+		"campaignsCompare": "Compare",
+		"templatesAll": "Registry",
+		"templatesOrganize": "Organize",
+		"templateStudio": "Template Studio"
 	},
 	"page": {
 		"inbox": {

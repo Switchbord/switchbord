@@ -13,7 +13,10 @@ import { ScrollArea } from "@repo/design-system/components/ui/scroll-area";
 import {
 	Select,
 	SelectContent,
+	SelectGroup,
 	SelectItem,
+	SelectLabel,
+	SelectSeparator,
 	SelectTrigger,
 	SelectValue,
 } from "@repo/design-system/components/ui/select";
@@ -59,6 +62,14 @@ import { usePublishMargaretContext } from "@/hooks/use-publish-margaret-context"
 import { formatDateTime } from "@/lib/format-date";
 import { useInboxShortcuts } from "@/lib/inbox-keyboard-shortcuts";
 import type { SavedViewFilters } from "@/lib/saved-views";
+import {
+	getTemplateDisplayName,
+	groupTemplatesByCategory,
+	isTemplateVisibleInInbox,
+	TEMPLATE_CATEGORY_LABELS,
+	TEMPLATE_LOCALE_LABELS,
+	templateSort,
+} from "@/lib/template-organization";
 import { useIsMobile } from "@/lib/use-media-query";
 import { useInboxStore } from "@/stores";
 import { ContactAvatarEditor } from "./contact-avatar-editor";
@@ -211,6 +222,14 @@ export const InboxWorkspace = ({
 	const messagesEndRef = useRef<HTMLDivElement | null>(null);
 
 	// ── Attachment state ───────────────────────────────────────────────────
+	const inboxTemplates = useMemo(
+		() => templates.filter(isTemplateVisibleInInbox).sort(templateSort),
+		[templates],
+	);
+	const inboxTemplateGroups = useMemo(
+		() => groupTemplatesByCategory(inboxTemplates),
+		[inboxTemplates],
+	);
 	const [attachedFile, setAttachedFile] = useState<File | null>(null);
 	const [isUploading, setIsUploading] = useState(false);
 	// BORD-345: drag-drop overlay visibility
@@ -498,13 +517,13 @@ export const InboxWorkspace = ({
 	useEffect(() => {
 		if (
 			selectedTemplateId === NO_TEMPLATE_VALUE ||
-			templates.some((template) => template.id === selectedTemplateId)
+			inboxTemplates.some((template) => template.id === selectedTemplateId)
 		) {
 			return;
 		}
 
 		setSelectedTemplateId(NO_TEMPLATE_VALUE);
-	}, [selectedTemplateId, templates]);
+	}, [inboxTemplates, selectedTemplateId]);
 
 	// Refresh selected conversation when switching in case data changed while idle.
 	useEffect(() => {
@@ -703,7 +722,9 @@ export const InboxWorkspace = ({
 
 			const selectedTemplate =
 				mode === "template" && selectedTemplateId !== NO_TEMPLATE_VALUE
-					? templates.find((template) => template.id === selectedTemplateId)
+					? inboxTemplates.find(
+							(template) => template.id === selectedTemplateId,
+						)
 					: undefined;
 
 			if (mode === "template" && !selectedTemplate) {
@@ -805,7 +826,13 @@ export const InboxWorkspace = ({
 				setIsRefreshingConversation(false);
 			}
 		},
-		[draft, isSending, refreshConversations, selectedTemplateId, templates],
+		[
+			draft,
+			inboxTemplates,
+			isSending,
+			refreshConversations,
+			selectedTemplateId,
+		],
 	);
 
 	// ── Send template with filled variables ───────────────────────────────────
@@ -825,7 +852,7 @@ export const InboxWorkspace = ({
 
 			const selectedTemplate =
 				selectedTemplateId !== NO_TEMPLATE_VALUE
-					? templates.find((t) => t.id === selectedTemplateId)
+					? inboxTemplates.find((t) => t.id === selectedTemplateId)
 					: undefined;
 
 			if (!selectedTemplate) {
@@ -927,7 +954,7 @@ export const InboxWorkspace = ({
 			isSending,
 			refreshConversations,
 			selectedTemplateId,
-			templates,
+			inboxTemplates,
 			clearDraft,
 		],
 	);
@@ -2061,14 +2088,37 @@ export const InboxWorkspace = ({
 													<SelectTrigger className="w-full bg-background">
 														<SelectValue placeholder="No template" />
 													</SelectTrigger>
-													<SelectContent>
+													<SelectContent className="max-h-[420px]">
 														<SelectItem value={NO_TEMPLATE_VALUE}>
 															No template
 														</SelectItem>
-														{templates.map((template) => (
-															<SelectItem key={template.id} value={template.id}>
-																{template.name} · {template.locale}
-															</SelectItem>
+														{inboxTemplateGroups.length > 0 ? (
+															<SelectSeparator />
+														) : null}
+														{inboxTemplateGroups.map((group) => (
+															<SelectGroup key={group.category}>
+																<SelectLabel>
+																	{TEMPLATE_CATEGORY_LABELS[group.category]}
+																</SelectLabel>
+																{group.templates.map((template) => (
+																	<SelectItem
+																		key={template.id}
+																		value={template.id}
+																	>
+																		<span className="flex min-w-0 flex-col py-0.5">
+																			<span className="truncate font-medium">
+																				{getTemplateDisplayName(template)}
+																			</span>
+																			<span className="truncate text-xs text-muted-foreground">
+																				{TEMPLATE_LOCALE_LABELS[
+																					template.locale
+																				] ?? template.locale}{" "}
+																				· {template.name}
+																			</span>
+																		</span>
+																	</SelectItem>
+																))}
+															</SelectGroup>
 														))}
 													</SelectContent>
 												</Select>
@@ -2254,12 +2304,12 @@ export const InboxWorkspace = ({
 			</div>
 			{/* Template variables dialog */}
 			{selectedTemplateId !== NO_TEMPLATE_VALUE &&
-				templates.find((t) => t.id === selectedTemplateId) && (
+				inboxTemplates.find((t) => t.id === selectedTemplateId) && (
 					<TemplateVariablesDialog
 						open={templateDialogOpen}
 						onOpenChange={setTemplateDialogOpen}
 						// biome-ignore lint/style/noNonNullAssertion: guarded by find check above
-						template={templates.find((t) => t.id === selectedTemplateId)!}
+						template={inboxTemplates.find((t) => t.id === selectedTemplateId)!}
 						onConfirm={({ body, templateComponents, templateLocale }) => {
 							setTemplateDialogOpen(false);
 							void sendDraftWithComponents("template", {

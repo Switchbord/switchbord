@@ -93,7 +93,19 @@ const mainNav: ReadonlyArray<MainNavItem> = [
 			{ href: "/campaigns/compare", labelKey: "sidebar.campaignsCompare" },
 		],
 	},
-	{ href: "/templates", icon: FileTextIcon, labelKey: "sidebar.templates" },
+	{
+		href: "/templates",
+		icon: FileTextIcon,
+		labelKey: "sidebar.templates",
+		children: [
+			{ href: "/templates", labelKey: "sidebar.templatesAll" },
+			{
+				href: "/templates/organization",
+				labelKey: "sidebar.templatesOrganize",
+			},
+			{ href: "/templates/studio", labelKey: "sidebar.templateStudio" },
+		],
+	},
 ];
 
 type NavGroup = {
