@@ -94,11 +94,19 @@ export const campaignLaunchSafetySchema = z.object({
 	requireOptOutFooter: z.boolean().optional(),
 });
 
+export const campaignMaterializationMetadataSchema = z.object({
+	materializedCount: z.number().int().nonnegative(),
+	skippedOptOutCount: z.number().int().nonnegative(),
+	duplicateCount: z.number().int().nonnegative(),
+	materializedAt: z.string().datetime({ offset: true }),
+});
+
 export const campaignMetadataV1Schema = z.object({
 	audienceDefinition: campaignAudienceDefinitionSchema.optional(),
 	templateBinding: campaignTemplateBindingSchema.optional(),
 	responseRoutes: campaignResponseRoutesSchema.optional(),
 	launchSafety: campaignLaunchSafetySchema.optional(),
+	materialization: campaignMaterializationMetadataSchema.optional(),
 });
 
 export type CampaignAudienceDefinition = z.infer<
@@ -118,4 +126,7 @@ export type CampaignResponseRoutes = z.infer<
 	typeof campaignResponseRoutesSchema
 >;
 export type CampaignLaunchSafety = z.infer<typeof campaignLaunchSafetySchema>;
+export type CampaignMaterializationMetadata = z.infer<
+	typeof campaignMaterializationMetadataSchema
+>;
 export type CampaignMetadataV1 = z.infer<typeof campaignMetadataV1Schema>;

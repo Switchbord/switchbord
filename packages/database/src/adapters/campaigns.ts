@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import {
 	type Campaign,
+	type CampaignAudienceDefinition,
 	type CampaignMetadataV1,
 	type CampaignTemplateVariable,
 	campaignMetadataV1Schema,
@@ -10,6 +11,7 @@ import type { TemplateComponent } from "@repo/whatsapp";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Json, Row, TablesInsert } from "../../types";
 import { queueOutboxJobInSupabase } from "./messages";
+import { buildSegmentQuery } from "./segment-builder";
 import { expectData, nowIso } from "./shared";
 import { resolveWorkspaceContext } from "./workspaces";
 
@@ -482,6 +484,281 @@ export const scheduleCampaignInSupabase = async (
 
 	if (error) throw new Error(`scheduleCampaign: ${error.message}`);
 	return mapCampaignRowToDomain(data);
+};
+
+export type CampaignRecipientMaterializationResult = {
+	readonly materializedCount: number;
+	readonly skippedOptOutCount: number;
+	readonly duplicateCount: number;
+	readonly materializedAt: string;
+};
+
+type MaterializationContact = Pick<
+	Row<"contacts">,
+	"consent_state" | "id" | "subscriber_status"
+>;
+
+const isJsonRecord = (value: Json): value is Record<string, Json> =>
+	typeof value === "object" && value !== null && !Array.isArray(value);
+
+const uniqueStrings = (values: readonly (string | undefined)[]): string[] => [
+	...new Set(
+		values.filter((value): value is string => typeof value === "string"),
+	),
+];
+
+const readContactsForMaterialization = async (
+	admin: SupabaseClient<Database>,
+	workspaceId: string,
+	contactIds?: readonly string[],
+): Promise<MaterializationContact[]> => {
+	let query = admin
+		.from("contacts")
+		.select("id, consent_state, subscriber_status")
+		.eq("workspace_id", workspaceId);
+
+	if (contactIds) {
+		if (contactIds.length === 0) return [];
+		query = query.in("id", [...contactIds]);
+	}
+
+	const { data, error } = await query;
+	if (error) {
+		throw new Error(
+			`materializeCampaignRecipients: load contacts: ${error.message}`,
+		);
+	}
+
+	return data ?? [];
+};
+
+const resolveTagAudienceContactIds = async (
+	admin: SupabaseClient<Database>,
+	workspaceId: string,
+	audience: CampaignAudienceDefinition,
+): Promise<string[]> => {
+	const tagIdsFromDefinition = uniqueStrings(audience.tagIds ?? []);
+	const tagLabels = uniqueStrings(audience.tagLabels ?? []);
+	const resolvedTagIds = new Set<string>();
+
+	if (tagIdsFromDefinition.length > 0) {
+		const { data, error } = await admin
+			.from("tags")
+			.select("id")
+			.eq("workspace_id", workspaceId)
+			.in("id", tagIdsFromDefinition);
+		if (error) {
+			throw new Error(
+				`materializeCampaignRecipients: load tags by id: ${error.message}`,
+			);
+		}
+		for (const tag of data ?? []) {
+			resolvedTagIds.add(tag.id);
+		}
+	}
+
+	if (tagLabels.length > 0) {
+		const { data, error } = await admin
+			.from("tags")
+			.select("id")
+			.eq("workspace_id", workspaceId)
+			.in("label", tagLabels);
+		if (error) {
+			throw new Error(
+				`materializeCampaignRecipients: load tags by label: ${error.message}`,
+			);
+		}
+		for (const tag of data ?? []) {
+			resolvedTagIds.add(tag.id);
+		}
+	}
+
+	if (resolvedTagIds.size === 0) return [];
+
+	const { data, error } = await admin
+		.from("contact_tag_links")
+		.select("contact_id, tag_id")
+		.in("tag_id", [...resolvedTagIds]);
+	if (error) {
+		throw new Error(
+			`materializeCampaignRecipients: load tag links: ${error.message}`,
+		);
+	}
+
+	return uniqueStrings((data ?? []).map((link) => link.contact_id));
+};
+
+const resolveAudienceContacts = async (
+	admin: SupabaseClient<Database>,
+	workspaceId: string,
+	audience: CampaignAudienceDefinition,
+): Promise<MaterializationContact[]> => {
+	if (audience.kind === "all") {
+		return readContactsForMaterialization(admin, workspaceId);
+	}
+
+	if (audience.kind === "tags") {
+		const contactIds = await resolveTagAudienceContactIds(
+			admin,
+			workspaceId,
+			audience,
+		);
+		return readContactsForMaterialization(admin, workspaceId, contactIds);
+	}
+
+	if (!audience.segment) {
+		throw new Error(
+			"materializeCampaignRecipients: segment audience missing segment definition",
+		);
+	}
+
+	const segmentContacts = await buildSegmentQuery(
+		admin,
+		workspaceId,
+		audience.segment,
+	);
+	const contactIds = uniqueStrings(
+		segmentContacts.map((contact) => contact.id),
+	);
+	return readContactsForMaterialization(admin, workspaceId, contactIds);
+};
+
+export const materializeCampaignRecipientsInSupabase = async (
+	admin: SupabaseClient<Database>,
+	campaignId: string,
+	workspaceId: string,
+): Promise<CampaignRecipientMaterializationResult> => {
+	const resolvedWorkspaceId = workspaceId;
+
+	const { data: campaign, error: campaignError } = await admin
+		.from("campaigns")
+		.select("id, workspace_id, metadata")
+		.eq("id", campaignId)
+		.eq("workspace_id", resolvedWorkspaceId)
+		.maybeSingle();
+	if (campaignError) {
+		throw new Error(
+			`materializeCampaignRecipients: load campaign: ${campaignError.message}`,
+		);
+	}
+	if (!campaign) {
+		throw new Error(
+			`materializeCampaignRecipients: campaign ${campaignId} not found in workspace ${resolvedWorkspaceId}`,
+		);
+	}
+
+	const parsedMetadata = campaignMetadataV1Schema.safeParse(campaign.metadata);
+	if (!parsedMetadata.success) {
+		throw new Error("materializeCampaignRecipients: invalid campaign metadata");
+	}
+
+	const audience = parsedMetadata.data.audienceDefinition;
+	if (!audience) {
+		throw new Error(
+			"materializeCampaignRecipients: campaign metadata missing audienceDefinition",
+		);
+	}
+
+	const audienceContacts = await resolveAudienceContacts(
+		admin,
+		resolvedWorkspaceId,
+		audience,
+	);
+	const contactsById = new Map<string, MaterializationContact>();
+	for (const contact of audienceContacts) {
+		contactsById.set(contact.id, contact);
+	}
+
+	let skippedOptOutCount = 0;
+	const eligibleContactIds: string[] = [];
+	for (const contact of contactsById.values()) {
+		if (
+			contact.consent_state === "opted_out" ||
+			contact.subscriber_status === "unsubscribed"
+		) {
+			skippedOptOutCount++;
+			continue;
+		}
+		eligibleContactIds.push(contact.id);
+	}
+
+	let duplicateCount = 0;
+	const existingContactIds = new Set<string>();
+	if (eligibleContactIds.length > 0) {
+		const { data: existingRecipients, error: existingError } = await admin
+			.from("campaign_recipients")
+			.select("contact_id")
+			.eq("campaign_id", campaignId)
+			.eq("workspace_id", resolvedWorkspaceId)
+			.in("contact_id", eligibleContactIds);
+		if (existingError) {
+			throw new Error(
+				`materializeCampaignRecipients: load existing recipients: ${existingError.message}`,
+			);
+		}
+
+		for (const recipient of existingRecipients ?? []) {
+			existingContactIds.add(recipient.contact_id);
+		}
+		duplicateCount = existingContactIds.size;
+	}
+
+	const rowsToInsert: TablesInsert<"campaign_recipients">[] = eligibleContactIds
+		.filter((contactId) => !existingContactIds.has(contactId))
+		.map((contactId) => ({
+			campaign_id: campaignId,
+			contact_id: contactId,
+			status: "queued",
+			workspace_id: resolvedWorkspaceId,
+		}));
+
+	let materializedCount = 0;
+	if (rowsToInsert.length > 0) {
+		const { data: insertedRows, error: insertError } = await admin
+			.from("campaign_recipients")
+			.upsert(rowsToInsert, {
+				onConflict: "campaign_id,contact_id",
+				ignoreDuplicates: true,
+			})
+			.select("id, contact_id");
+		if (insertError) {
+			throw new Error(
+				`materializeCampaignRecipients: insert recipients: ${insertError.message}`,
+			);
+		}
+
+		materializedCount = insertedRows?.length ?? 0;
+		duplicateCount += rowsToInsert.length - materializedCount;
+	}
+
+	const materializedAt = nowIso();
+	const result: CampaignRecipientMaterializationResult = {
+		materializedCount,
+		skippedOptOutCount,
+		duplicateCount,
+		materializedAt,
+	};
+
+	const currentMetadata = isJsonRecord(campaign.metadata)
+		? campaign.metadata
+		: {};
+	const updateResult = await admin
+		.from("campaigns")
+		.update({
+			metadata: {
+				...currentMetadata,
+				materialization: result,
+			} as unknown as Json,
+		})
+		.eq("id", campaignId)
+		.eq("workspace_id", resolvedWorkspaceId);
+	if (updateResult.error) {
+		throw new Error(
+			`materializeCampaignRecipients: update campaign metadata: ${updateResult.error.message}`,
+		);
+	}
+
+	return result;
 };
 
 export const dispatchCampaignInSupabase = async (

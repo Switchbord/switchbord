@@ -3,6 +3,7 @@ import type { Json } from "../../types";
 import {
 	dispatchCampaignInSupabase,
 	mapCampaignRowToDomain,
+	materializeCampaignRecipientsInSupabase,
 } from "./campaigns";
 
 type Row = Record<string, unknown>;
@@ -17,6 +18,8 @@ type FakeDb = {
 	outbox_jobs: Row[];
 	audit_logs: Row[];
 	templates: Row[];
+	contact_tag_links: Row[];
+	tags: Row[];
 };
 
 const metadata = {
@@ -61,6 +64,8 @@ const createFakeAdmin = (seed: Partial<FakeDb>) => {
 		outbox_jobs: [],
 		audit_logs: [],
 		templates: [],
+		contact_tag_links: [],
+		tags: [],
 		...seed,
 	};
 	const idCounters: Record<string, number> = {};
@@ -90,6 +95,11 @@ const createFakeAdmin = (seed: Partial<FakeDb>) => {
 			return this;
 		}
 
+		neq(column: string, value: unknown) {
+			this.filters.push((row) => row[column] !== value);
+			return this;
+		}
+
 		in(column: string, values: readonly unknown[]) {
 			const valueSet = new Set(values);
 			this.filters.push((row) => valueSet.has(row[column]));
@@ -106,14 +116,41 @@ const createFakeAdmin = (seed: Partial<FakeDb>) => {
 			return this;
 		}
 
-		insert(row: Row) {
-			const inserted = {
-				id: row.id ?? nextId(String(this.table)),
-				created_at: row.created_at ?? timestamp,
-				updated_at: row.updated_at ?? timestamp,
-				...row,
-			};
-			db[this.table].push(inserted);
+		insert(row: Row | Row[]) {
+			const inserted = (Array.isArray(row) ? row : [row]).map((entry) => ({
+				id: entry.id ?? nextId(String(this.table)),
+				created_at: entry.created_at ?? timestamp,
+				updated_at: entry.updated_at ?? timestamp,
+				...entry,
+			}));
+			db[this.table].push(...inserted);
+			return new MutationQuery(inserted);
+		}
+
+		upsert(
+			rows: Row | Row[],
+			options?: { onConflict?: string; ignoreDuplicates?: boolean },
+		) {
+			const inserted: Row[] = [];
+			for (const row of Array.isArray(rows) ? rows : [rows]) {
+				const duplicate =
+					options?.onConflict === "campaign_id,contact_id"
+						? db.campaign_recipients.some(
+								(existing) =>
+									existing.campaign_id === row.campaign_id &&
+									existing.contact_id === row.contact_id,
+							)
+						: false;
+				if (duplicate && options?.ignoreDuplicates) continue;
+				const insertedRow = {
+					id: row.id ?? nextId(String(this.table)),
+					created_at: row.created_at ?? timestamp,
+					updated_at: row.updated_at ?? timestamp,
+					...row,
+				};
+				db[this.table].push(insertedRow);
+				inserted.push(insertedRow);
+			}
 			return new MutationQuery(inserted);
 		}
 
@@ -167,19 +204,19 @@ const createFakeAdmin = (seed: Partial<FakeDb>) => {
 	}
 
 	class MutationQuery {
-		constructor(private readonly row: Row) {}
+		constructor(private readonly rows: Row[]) {}
 
 		select() {
 			return this;
 		}
 
 		single() {
-			return Promise.resolve({ data: this.row, error: null });
+			return Promise.resolve({ data: this.rows[0] ?? null, error: null });
 		}
 
 		// biome-ignore lint/suspicious/noThenProperty: fake Supabase mutation builders are awaitable in adapter tests.
-		then(resolve: (value: { data: Row; error: null }) => unknown) {
-			return Promise.resolve({ data: this.row, error: null }).then(resolve);
+		then(resolve: (value: { data: Row[]; error: null }) => unknown) {
+			return Promise.resolve({ data: this.rows, error: null }).then(resolve);
 		}
 	}
 
@@ -451,5 +488,171 @@ describe("campaign adapters", () => {
 				],
 			},
 		]);
+	});
+
+	it("materializes a tagged Futura audience as queued campaign recipients", async () => {
+		const { admin, db } = createFakeAdmin({
+			campaigns: [campaignRow()],
+			contacts: [contactRow("contact-1"), contactRow("contact-2")],
+			tags: [{ id: "tag-futura", workspace_id: "ws-1", label: "Futura" }],
+			contact_tag_links: [
+				{ contact_id: "contact-1", tag_id: "tag-futura" },
+				{ contact_id: "contact-2", tag_id: "tag-futura" },
+			],
+		});
+
+		const result = await materializeCampaignRecipientsInSupabase(
+			admin,
+			"campaign-1",
+			"ws-1",
+		);
+
+		expect(result).toMatchObject({
+			materializedCount: 2,
+			skippedOptOutCount: 0,
+			duplicateCount: 0,
+		});
+		expect(db.campaign_recipients).toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({
+					campaign_id: "campaign-1",
+					contact_id: "contact-1",
+					status: "queued",
+					workspace_id: "ws-1",
+				}),
+				expect.objectContaining({
+					campaign_id: "campaign-1",
+					contact_id: "contact-2",
+					status: "queued",
+					workspace_id: "ws-1",
+				}),
+			]),
+		);
+		expect(db.campaigns[0].metadata).toMatchObject({
+			materialization: {
+				materializedCount: 2,
+				skippedOptOutCount: 0,
+				duplicateCount: 0,
+			},
+		});
+		expect(
+			(
+				db.campaigns[0].metadata as {
+					materialization: { materializedAt: string };
+				}
+			).materialization.materializedAt,
+		).toEqual(expect.any(String));
+	});
+
+	it("is idempotent and reports duplicate campaign recipients on a second run", async () => {
+		const { admin, db } = createFakeAdmin({
+			campaigns: [campaignRow()],
+			contacts: [contactRow("contact-1"), contactRow("contact-2")],
+			tags: [{ id: "tag-futura", workspace_id: "ws-1", label: "Futura" }],
+			contact_tag_links: [
+				{ contact_id: "contact-1", tag_id: "tag-futura" },
+				{ contact_id: "contact-2", tag_id: "tag-futura" },
+			],
+		});
+
+		await materializeCampaignRecipientsInSupabase(admin, "campaign-1", "ws-1");
+		const second = await materializeCampaignRecipientsInSupabase(
+			admin,
+			"campaign-1",
+			"ws-1",
+		);
+
+		expect(second).toMatchObject({
+			materializedCount: 0,
+			skippedOptOutCount: 0,
+			duplicateCount: 2,
+		});
+		expect(db.campaign_recipients).toHaveLength(2);
+	});
+
+	it("skips consent opted-out and legacy unsubscribed contacts", async () => {
+		const { admin, db } = createFakeAdmin({
+			campaigns: [campaignRow()],
+			contacts: [
+				contactRow("contact-ok"),
+				contactRow("contact-opted-out", { consent_state: "opted_out" }),
+				contactRow("contact-unsubscribed", {
+					subscriber_status: "unsubscribed",
+				}),
+			],
+			tags: [{ id: "tag-futura", workspace_id: "ws-1", label: "Futura" }],
+			contact_tag_links: [
+				{ contact_id: "contact-ok", tag_id: "tag-futura" },
+				{ contact_id: "contact-opted-out", tag_id: "tag-futura" },
+				{ contact_id: "contact-unsubscribed", tag_id: "tag-futura" },
+			],
+		});
+
+		const result = await materializeCampaignRecipientsInSupabase(
+			admin,
+			"campaign-1",
+			"ws-1",
+		);
+
+		expect(result).toMatchObject({
+			materializedCount: 1,
+			skippedOptOutCount: 2,
+			duplicateCount: 0,
+		});
+		expect(db.campaign_recipients).toHaveLength(1);
+		expect(db.campaign_recipients[0]).toMatchObject({
+			contact_id: "contact-ok",
+			status: "queued",
+		});
+	});
+
+	it("materializes all workspace contacts for an all audience when no tags are configured", async () => {
+		const { admin, db } = createFakeAdmin({
+			campaigns: [
+				campaignRow({
+					metadata: { audienceDefinition: { kind: "all" } },
+				}),
+			],
+			contacts: [contactRow("contact-1"), contactRow("contact-2")],
+		});
+
+		const result = await materializeCampaignRecipientsInSupabase(
+			admin,
+			"campaign-1",
+			"ws-1",
+		);
+
+		expect(result).toMatchObject({
+			materializedCount: 2,
+			skippedOptOutCount: 0,
+			duplicateCount: 0,
+		});
+		expect(db.campaign_recipients.map((row) => row.contact_id).sort()).toEqual([
+			"contact-1",
+			"contact-2",
+		]);
+	});
+
+	it("records zero counts for an empty audience without dispatching messages", async () => {
+		const { admin, db } = createFakeAdmin({
+			campaigns: [campaignRow()],
+			contacts: [contactRow("contact-1")],
+			tags: [{ id: "tag-other", workspace_id: "ws-1", label: "Other" }],
+			contact_tag_links: [{ contact_id: "contact-1", tag_id: "tag-other" }],
+		});
+
+		const result = await materializeCampaignRecipientsInSupabase(
+			admin,
+			"campaign-1",
+			"ws-1",
+		);
+
+		expect(result).toMatchObject({
+			materializedCount: 0,
+			skippedOptOutCount: 0,
+			duplicateCount: 0,
+		});
+		expect(db.campaign_recipients).toEqual([]);
+		expect(db.campaigns[0].status).toBe("draft");
 	});
 });
