@@ -43,8 +43,10 @@ export const POST = async (request: Request) => {
 			metadata: hasMetadata ? metadata : undefined,
 		});
 
-		// If no scheduledAt, launch immediately
-		if (!payload.scheduledAt) {
+		// Preserve legacy behaviour for simple campaign payloads. Campaigns v1
+		// metadata represents a configured draft that must be materialized and
+		// preflighted by later launch orchestration before dispatch.
+		if (!payload.scheduledAt && !hasMetadata) {
 			await launchCampaign(campaign.id, workspaceId);
 		}
 

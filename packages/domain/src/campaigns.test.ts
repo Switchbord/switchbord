@@ -66,6 +66,15 @@ describe("campaign v1 metadata contracts", () => {
 				},
 			}),
 		).toThrow();
+
+		expect(() =>
+			campaignResponseRoutesSchema.parse({
+				futura_notbooked: {
+					label: "Typo id",
+					actions: [{ type: "open_conversation" }],
+				},
+			}),
+		).toThrow();
 	});
 
 	it("rejects unsupported response route action types", () => {

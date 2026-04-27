@@ -1,11 +1,13 @@
 import { z } from "zod";
 import { segmentDefinitionSchema } from "./segment";
 
-const buttonIdSchema = z
-	.string()
-	.min(1)
-	.max(200)
-	.regex(/^[a-z0-9_:-]+$/, "Button IDs must be stable lowercase identifiers");
+export const FUTURA_CAMPAIGN_RESPONSE_BUTTON_IDS = [
+	"futura_not_booked",
+	"futura_already_booked",
+	"marketing_opt_out",
+] as const;
+
+const buttonIdSchema = z.enum(FUTURA_CAMPAIGN_RESPONSE_BUTTON_IDS);
 
 export const campaignAudienceDefinitionSchema = z
 	.object({

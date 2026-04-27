@@ -46,6 +46,10 @@ const v1Metadata = {
 			label: "Non ho ancora prenotato",
 			actions: [{ type: "open_conversation" }],
 		},
+		futura_already_booked: {
+			label: "Ho già prenotato",
+			actions: [{ type: "tag_contact", tagLabel: "futura_already_booked" }],
+		},
 		marketing_opt_out: {
 			label: "Stop marketing",
 			actions: [{ type: "record_opt_out" }],
@@ -97,6 +101,27 @@ describe("POST /api/campaigns", () => {
 		expect(launchCampaignMock).not.toHaveBeenCalled();
 	});
 
+	it("keeps v1 metadata campaigns as drafts until explicit launch orchestration", async () => {
+		const response = await POST(
+			request({
+				name: "Futura draft campaign",
+				templateId: "template-1",
+				...v1Metadata,
+			}),
+		);
+
+		expect(response.status).toBe(201);
+		expect(createCampaignMock).toHaveBeenCalledWith({
+			workspaceId: "ws-1",
+			name: "Futura draft campaign",
+			templateId: "template-1",
+			audience: "all",
+			sendStartAt: null,
+			metadata: v1Metadata,
+		});
+		expect(launchCampaignMock).not.toHaveBeenCalled();
+	});
+
 	it("preserves backwards-compatible campaign create payloads", async () => {
 		const response = await POST(
 			request({
@@ -125,6 +150,23 @@ describe("POST /api/campaigns", () => {
 				responseRoutes: {
 					"not booked": {
 						label: "Invalid button id",
+						actions: [{ type: "open_conversation" }],
+					},
+				},
+			}),
+		);
+
+		expect(response.status).toBe(400);
+		expect(createCampaignMock).not.toHaveBeenCalled();
+	});
+
+	it("rejects typoed Futura response route ids before creating a campaign", async () => {
+		const response = await POST(
+			request({
+				name: "Bad Futura campaign",
+				responseRoutes: {
+					futura_notbooked: {
+						label: "Typo button id",
 						actions: [{ type: "open_conversation" }],
 					},
 				},

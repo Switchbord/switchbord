@@ -18,6 +18,14 @@ const metadata = {
 			label: "Non ho prenotato",
 			actions: [{ type: "tag_contact", tagLabel: "futura_not_booked" }],
 		},
+		futura_already_booked: {
+			label: "Ho già prenotato",
+			actions: [{ type: "tag_contact", tagLabel: "futura_already_booked" }],
+		},
+		marketing_opt_out: {
+			label: "Non contattatemi",
+			actions: [{ type: "record_opt_out", reason: "marketing_button" }],
+		},
 	},
 	launchSafety: { requireDryRun: true },
 } as const;
