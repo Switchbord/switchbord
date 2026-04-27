@@ -195,7 +195,8 @@ const executeLoop = async (
 					current_node_id: currentNodeId,
 					updated_at: nowIso(),
 				})
-				.eq("id", run.id);
+				.eq("id", run.id)
+				.eq("workspace_id", run.workspace_id);
 			return "failed";
 		}
 
@@ -203,7 +204,8 @@ const executeLoop = async (
 		await (admin as any)
 			.from("journey_runs")
 			.update({ current_node_id: currentNodeId, updated_at: nowIso() })
-			.eq("id", run.id);
+			.eq("id", run.id)
+			.eq("workspace_id", run.workspace_id);
 
 		try {
 			const nodeData = node.data;
@@ -298,7 +300,8 @@ const executeLoop = async (
 							current_node_id: node.id,
 							updated_at: nowIso(),
 						})
-						.eq("id", run.id);
+						.eq("id", run.id)
+						.eq("workspace_id", run.workspace_id);
 
 					return "waiting";
 				}
@@ -326,7 +329,8 @@ const executeLoop = async (
 					await (admin as any)
 						.from("contacts")
 						.update({ subscriber_status: cfg.value })
-						.eq("id", run.contact_id);
+						.eq("id", run.contact_id)
+						.eq("workspace_id", run.workspace_id);
 					currentNodeId = getNextNodeId(graph, node.id);
 					break;
 				}
@@ -339,6 +343,7 @@ const executeLoop = async (
 						.from("contacts")
 						.select("tags")
 						.eq("id", run.contact_id)
+						.eq("workspace_id", run.workspace_id)
 						.maybeSingle();
 
 					if (!tagResult.error && tagResult.data) {
@@ -355,7 +360,8 @@ const executeLoop = async (
 						await (admin as any)
 							.from("contacts")
 							.update({ tags: newTags })
-							.eq("id", run.contact_id);
+							.eq("id", run.contact_id)
+							.eq("workspace_id", run.workspace_id);
 					}
 					currentNodeId = getNextNodeId(graph, node.id);
 					break;
@@ -413,7 +419,8 @@ const executeLoop = async (
 							completed_at: nowIso(),
 							updated_at: nowIso(),
 						})
-						.eq("id", run.id);
+						.eq("id", run.id)
+						.eq("workspace_id", run.workspace_id);
 					return "completed";
 				}
 
@@ -434,7 +441,8 @@ const executeLoop = async (
 					current_node_id: currentNodeId,
 					updated_at: nowIso(),
 				})
-				.eq("id", run.id);
+				.eq("id", run.id)
+				.eq("workspace_id", run.workspace_id);
 			return "failed";
 		}
 	}
@@ -448,7 +456,8 @@ const executeLoop = async (
 			completed_at: nowIso(),
 			updated_at: nowIso(),
 		})
-		.eq("id", run.id);
+		.eq("id", run.id)
+		.eq("workspace_id", run.workspace_id);
 	return "completed";
 };
 
@@ -546,6 +555,7 @@ export const resumeJourneyRun = async (
 	admin: SupabaseClient<Database>,
 	input: {
 		journeyRunWaitId: string;
+		workspaceId: string;
 		wait?: JourneyRunWaitSnapshot | null;
 		inboundPayload: {
 			buttonId?: string | null;
@@ -581,6 +591,7 @@ export const resumeJourneyRun = async (
 		.from("journey_runs")
 		.select("*")
 		.eq("id", wait.journey_run_id)
+		.eq("workspace_id", input.workspaceId)
 		.maybeSingle();
 
 	if (runFetch.error || !runFetch.data) {
@@ -645,7 +656,8 @@ export const resumeJourneyRun = async (
 			context: updatedContext,
 			updated_at: nowIso(),
 		})
-		.eq("id", runRow.id);
+		.eq("id", runRow.id)
+		.eq("workspace_id", input.workspaceId);
 
 	const run: JourneyRunRow = {
 		...runRow,
@@ -662,7 +674,11 @@ export const resumeJourneyRun = async (
 		// Delete only after successful resume. If the webhook already claimed the row
 		// this is a harmless no-op; the wait snapshot still carried the needed data.
 		// biome-ignore lint/suspicious/noExplicitAny: journey_run_waits not in generated types
-		await (admin as any).from("journey_run_waits").delete().eq("id", wait.id);
+		await (admin as any)
+			.from("journey_run_waits")
+			.delete()
+			.eq("id", wait.id)
+			.eq("journey_run_id", runRow.id);
 	}
 
 	return { status };

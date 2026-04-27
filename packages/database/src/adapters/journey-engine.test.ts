@@ -282,7 +282,7 @@ describe("journey wait resume", () => {
 
 	it("resumes from a wait snapshot when the wait row has already been claimed", async () => {
 		const { admin, state } = buildAdmin({
-			contacts: [{ id: "contact-1", tags: [] }],
+			contacts: [{ id: "contact-1", workspace_id: "workspace-1", tags: [] }],
 			journey_runs: [
 				{
 					id: "run-1",
@@ -306,6 +306,7 @@ describe("journey wait resume", () => {
 		});
 
 		const result = await resumeJourneyRun(admin as never, {
+			workspaceId: "workspace-1",
 			journeyRunWaitId: "wait-1",
 			wait: {
 				id: "wait-1",
@@ -344,7 +345,7 @@ describe("journey wait resume", () => {
 
 	it("ignores stale wait snapshots after a run already left the wait node", async () => {
 		const { admin, state } = buildAdmin({
-			contacts: [{ id: "contact-1", tags: [] }],
+			contacts: [{ id: "contact-1", workspace_id: "workspace-1", tags: [] }],
 			journey_runs: [
 				{
 					id: "run-1",
@@ -368,6 +369,7 @@ describe("journey wait resume", () => {
 		});
 
 		const result = await resumeJourneyRun(admin as never, {
+			workspaceId: "workspace-1",
 			journeyRunWaitId: "wait-1",
 			wait: {
 				id: "wait-1",
@@ -389,7 +391,7 @@ describe("journey wait resume", () => {
 
 	it("falls back to resume_node_id when buttonRoutes has no matching button", async () => {
 		const { admin, state } = buildAdmin({
-			contacts: [{ id: "contact-1", tags: [] }],
+			contacts: [{ id: "contact-1", workspace_id: "workspace-1", tags: [] }],
 			journey_runs: [
 				{
 					id: "run-1",
@@ -424,6 +426,7 @@ describe("journey wait resume", () => {
 		});
 
 		const result = await resumeJourneyRun(admin as never, {
+			workspaceId: "workspace-1",
 			journeyRunWaitId: "wait-1",
 			inboundPayload: { buttonId: "UNKNOWN", messageId: "message-1" },
 		});

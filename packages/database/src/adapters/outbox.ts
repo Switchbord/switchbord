@@ -287,6 +287,7 @@ export const executeOutboxJobInSupabase = async (
 
 		const result = await resumeJourneyRun(admin, {
 			journeyRunWaitId,
+			workspaceId: job.workspace_id,
 			wait,
 			inboundPayload: {
 				buttonId,
