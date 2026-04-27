@@ -105,6 +105,7 @@ export {
 	mapConversationStatus,
 	mapMessageDirection,
 	mapMessageRow,
+	markConversationReadInSupabase,
 	resolveServiceWindowClosesAt,
 	startConversationForContactInSupabase,
 } from "./adapters/conversations";

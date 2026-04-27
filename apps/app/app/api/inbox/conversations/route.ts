@@ -1,5 +1,9 @@
 import { auth } from "@repo/auth/server";
-import { listConversations, startConversationForContact } from "@repo/database";
+import {
+	listConversations,
+	markConversationRead,
+	startConversationForContact,
+} from "@repo/database";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { resolveOperatorWorkspaceAccessForRequest } from "@/lib/operator-access";
@@ -111,6 +115,7 @@ export const GET = async (request: Request) => {
 			max: Number.MAX_SAFE_INTEGER,
 		});
 		const ids = parseConversationIds(url.searchParams.get("ids"));
+		const markReadId = url.searchParams.get("markReadId")?.trim();
 
 		const conversations = await listConversations(limit, offset, workspaceId);
 		if (ids.length === 0) {
@@ -118,9 +123,25 @@ export const GET = async (request: Request) => {
 		}
 
 		const idSet = new Set(ids);
+		const filteredConversations = conversations.filter((conversation) =>
+			idSet.has(conversation.id),
+		);
+		if (!markReadId) {
+			return NextResponse.json({ conversations: filteredConversations });
+		}
+
+		const markedConversations = await Promise.all(
+			filteredConversations.map(async (conversation) => {
+				if (conversation.id !== markReadId || conversation.unreadCount === 0) {
+					return conversation;
+				}
+				return markConversationRead(conversation.id, workspaceId);
+			}),
+		);
+
 		return NextResponse.json({
-			conversations: conversations.filter((conversation) =>
-				idSet.has(conversation.id),
+			conversations: markedConversations.filter(
+				(conversation) => conversation !== null,
 			),
 		});
 	} catch (error) {

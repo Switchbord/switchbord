@@ -26,6 +26,7 @@ import { ConversationStatusBadge } from "@repo/design-system/components/whatsapp
 import { ServiceWindowBadge } from "@repo/design-system/components/whatsapp/service-window-badge";
 import type {
 	Conversation,
+	ConversationStatus,
 	Message,
 	RuntimeStatus,
 	Template,
@@ -138,6 +139,21 @@ const toTimestamp = (value: string) => {
 	const timestamp = new Date(value).getTime();
 	return Number.isNaN(timestamp) ? 0 : timestamp;
 };
+
+type ConversationUnreadSnapshot = {
+	readonly status?: ConversationStatus;
+	readonly unreadCount?: number | null;
+};
+
+export const deriveInboxTitleUnreadCount = (
+	conversations: readonly ConversationUnreadSnapshot[],
+): number =>
+	conversations.reduce((sum, conversation) => {
+		if (conversation.status === "resolved") {
+			return sum;
+		}
+		return sum + (conversation.unreadCount ?? 0);
+	}, 0);
 
 const mergeConversations = (
 	current: Conversation[],
@@ -447,6 +463,12 @@ export const InboxWorkspace = ({
 				if (uniqueConversationIds.length > 0) {
 					params.set("ids", uniqueConversationIds.join(","));
 				}
+				if (
+					selectedConversationIdRef.current &&
+					uniqueConversationIds.includes(selectedConversationIdRef.current)
+				) {
+					params.set("markReadId", selectedConversationIdRef.current);
+				}
 
 				const response = await fetch(
 					`/api/inbox/conversations?${params.toString()}`,
@@ -504,11 +526,7 @@ export const InboxWorkspace = ({
 	// switching windows. Resets to a plain label on unmount so other pages
 	// aren't left with a stale "(N) Inbox" prefix.
 	const unreadTotal = useMemo(
-		() =>
-			localConversations.reduce(
-				(sum, conversation) => sum + (conversation.unreadCount ?? 0),
-				0,
-			),
+		() => deriveInboxTitleUnreadCount(localConversations),
 		[localConversations],
 	);
 	useEffect(() => {
