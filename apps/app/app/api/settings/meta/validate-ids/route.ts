@@ -10,7 +10,11 @@
  * Uses the workspace's stored `meta-access-token` (vault) as bearer.
  */
 import { readWorkspaceSecret } from "@repo/database";
-import { resolveProviderApiVersion, validatePhoneNumberId, validateWabaId } from "@repo/whatsapp";
+import {
+	resolveProviderApiVersion,
+	validatePhoneNumberId,
+	validateWabaId,
+} from "@repo/whatsapp";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireSettingsAccess } from "@/lib/settings-auth";

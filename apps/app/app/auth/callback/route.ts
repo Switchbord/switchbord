@@ -71,9 +71,9 @@ export const GET = async (request: NextRequest) => {
 	// This is the PKCE token_hash path used when email templates link to
 	// /auth/callback?token_hash=...&type=recovery&next=/update-password
 	const tokenHash = searchParams.get("token_hash");
-	const type = searchParams.get(
-		"type",
-	) as import("@supabase/supabase-js").EmailOtpType | null;
+	const type = searchParams.get("type") as
+		| import("@supabase/supabase-js").EmailOtpType
+		| null;
 
 	if (tokenHash && type) {
 		try {
@@ -86,10 +86,7 @@ export const GET = async (request: NextRequest) => {
 				const redirectUrl = new URL(next, origin);
 				return NextResponse.redirect(redirectUrl);
 			}
-			console.error(
-				"[auth/callback] OTP verification failed:",
-				error.message,
-			);
+			console.error("[auth/callback] OTP verification failed:", error.message);
 		} catch (err) {
 			console.error("[auth/callback] OTP verification error:", err);
 		}

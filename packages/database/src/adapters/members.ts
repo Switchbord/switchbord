@@ -5,9 +5,9 @@ import type {
 	WorkspaceMemberRole,
 	WorkspaceMemberSummary,
 } from "@repo/domain";
+import { type SendInviteEmailInput, sendInviteEmail } from "@repo/email";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Row } from "../../types";
-import { type SendInviteEmailInput, sendInviteEmail } from "@repo/email";
 import { insertAuditLog } from "./messages";
 import { addHours, expectData, nowIso } from "./shared";
 import { normalizeEmail } from "./workspaces";
@@ -389,7 +389,10 @@ export const createWorkspaceInviteInSupabase = async (
 		inviteUrl: finalInviteUrl,
 	} satisfies SendInviteEmailInput);
 	if ("error" in emailResult) {
-		console.warn("[sendInviteEmail] Failed to send invite email:", emailResult.error);
+		console.warn(
+			"[sendInviteEmail] Failed to send invite email:",
+			emailResult.error,
+		);
 	}
 
 	return getWorkspaceAccessSettingsFromSupabase(admin, workspace.id);
@@ -879,7 +882,10 @@ export const resendWorkspaceInviteInSupabase = async (
 		inviteUrl,
 	} satisfies SendInviteEmailInput);
 	if ("error" in resendEmailResult) {
-		console.warn("[sendInviteEmail] Failed to resend invite email:", resendEmailResult.error);
+		console.warn(
+			"[sendInviteEmail] Failed to resend invite email:",
+			resendEmailResult.error,
+		);
 	}
 
 	await insertAuditLog(admin, {

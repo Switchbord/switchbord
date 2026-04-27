@@ -163,10 +163,8 @@ export const POST = async (request: Request, context: RouteContext) => {
 				templateLocale: payload.data.templateLocale,
 				...(payload.data.templateComponents
 					? {
-							templateComponents:
-								payload.data.templateComponents as unknown as import(
-									"@repo/whatsapp"
-								).TemplateComponent[],
+							templateComponents: payload.data
+								.templateComponents as unknown as import("@repo/whatsapp").TemplateComponent[],
 						}
 					: {}),
 				mediaUrl: payload.data.mediaUrl,

@@ -27,10 +27,7 @@ export const POST = async (request: Request) => {
 		const overview = await getSettingsOverview(workspaceId);
 		const wabaId = overview.channel.wabaId;
 		if (!wabaId) {
-			return NextResponse.json(
-				{ error: "missing_waba_id" },
-				{ status: 400 },
-			);
+			return NextResponse.json({ error: "missing_waba_id" }, { status: 400 });
 		}
 
 		const accessToken = await readWorkspaceSecret({
