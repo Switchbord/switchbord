@@ -54,6 +54,17 @@
       ]
     },
     {
+      "group": "Features",
+      "pages": [
+        "features/margaret",
+        "features/knowledge-base",
+        "features/elevenlabs-kb",
+        "features/contacts-import",
+        "features/contact-avatars",
+        "features/navigation"
+      ]
+    },
+    {
       "group": "Platform",
       "pages": [
         "platform/prd",
