@@ -1,0 +1,119 @@
+import { z } from "zod";
+import { segmentDefinitionSchema } from "./segment";
+
+const buttonIdSchema = z
+	.string()
+	.min(1)
+	.max(200)
+	.regex(/^[a-z0-9_:-]+$/, "Button IDs must be stable lowercase identifiers");
+
+export const campaignAudienceDefinitionSchema = z
+	.object({
+		kind: z.enum(["all", "tags", "segment"]),
+		tagIds: z.array(z.string().min(1)).optional(),
+		tagLabels: z.array(z.string().min(1)).optional(),
+		segment: segmentDefinitionSchema.optional(),
+		snapshotAt: z.string().datetime({ offset: true }).optional(),
+	})
+	.refine((value) => value.kind !== "segment" || value.segment !== undefined, {
+		message: "segment audience definitions require a segment",
+		path: ["segment"],
+	});
+
+export const campaignTemplateVariableSchema = z
+	.object({
+		component: z.enum(["body"]),
+		index: z.number().int().nonnegative(),
+		source: z.enum(["contact.name", "contact.first_name", "literal"]),
+		fallback: z.string().optional(),
+		value: z.string().optional(),
+	})
+	.refine((value) => value.source !== "literal" || value.value !== undefined, {
+		message: "literal template variables require a value",
+		path: ["value"],
+	});
+
+export const campaignTemplateBindingSchema = z
+	.object({
+		templateId: z.string().min(1).optional(),
+		templateName: z.string().min(1).optional(),
+		locale: z.string().min(1),
+		variables: z.array(campaignTemplateVariableSchema).default([]),
+	})
+	.refine(
+		(value) =>
+			value.templateId !== undefined || value.templateName !== undefined,
+		{
+			message: "templateBinding requires templateId or templateName",
+			path: ["templateId"],
+		},
+	);
+
+export const campaignResponseRouteActionSchema = z.discriminatedUnion("type", [
+	z.object({
+		type: z.literal("tag_contact"),
+		tagId: z.string().min(1).optional(),
+		tagLabel: z.string().min(1).optional(),
+	}),
+	z.object({
+		type: z.literal("open_conversation"),
+		queue: z.string().min(1).optional(),
+		assigneeId: z.string().min(1).optional(),
+	}),
+	z.object({
+		type: z.literal("record_opt_out"),
+		reason: z.string().min(1).optional(),
+	}),
+	z.object({
+		type: z.literal("start_journey"),
+		journeyId: z.string().min(1).optional(),
+		journeyKey: z.string().min(1).optional(),
+	}),
+	z.object({
+		type: z.literal("set_contact_attribute"),
+		attribute: z.string().min(1),
+		value: z.union([z.string(), z.number(), z.boolean(), z.null()]),
+	}),
+]);
+
+export const campaignResponseRouteSchema = z.object({
+	label: z.string().min(1),
+	actions: z.array(campaignResponseRouteActionSchema).min(1),
+});
+
+export const campaignResponseRoutesSchema = z.record(
+	buttonIdSchema,
+	campaignResponseRouteSchema,
+);
+
+export const campaignLaunchSafetySchema = z.object({
+	requireDryRun: z.boolean().optional(),
+	maxRecipients: z.number().int().positive().optional(),
+	requireOptOutFooter: z.boolean().optional(),
+});
+
+export const campaignMetadataV1Schema = z.object({
+	audienceDefinition: campaignAudienceDefinitionSchema.optional(),
+	templateBinding: campaignTemplateBindingSchema.optional(),
+	responseRoutes: campaignResponseRoutesSchema.optional(),
+	launchSafety: campaignLaunchSafetySchema.optional(),
+});
+
+export type CampaignAudienceDefinition = z.infer<
+	typeof campaignAudienceDefinitionSchema
+>;
+export type CampaignTemplateVariable = z.infer<
+	typeof campaignTemplateVariableSchema
+>;
+export type CampaignTemplateBinding = z.infer<
+	typeof campaignTemplateBindingSchema
+>;
+export type CampaignResponseRouteAction = z.infer<
+	typeof campaignResponseRouteActionSchema
+>;
+export type CampaignResponseRoute = z.infer<typeof campaignResponseRouteSchema>;
+export type CampaignResponseRoutes = z.infer<
+	typeof campaignResponseRoutesSchema
+>;
+export type CampaignLaunchSafety = z.infer<typeof campaignLaunchSafetySchema>;
+export type CampaignMetadataV1 = z.infer<typeof campaignMetadataV1Schema>;

@@ -1,5 +1,9 @@
 import { randomUUID } from "node:crypto";
-import type { Campaign } from "@repo/domain";
+import {
+	type Campaign,
+	type CampaignMetadataV1,
+	campaignMetadataV1Schema,
+} from "@repo/domain";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Json, Row, TablesInsert } from "../../types";
 import { queueOutboxJobInSupabase } from "./messages";
@@ -29,6 +33,41 @@ export const mapCampaignStatus = (
 			return "draft";
 	}
 };
+
+type CampaignRowForDomain = Pick<
+	Row<"campaigns">,
+	"audience" | "id" | "metadata" | "name" | "send_start_at" | "status"
+>;
+
+const parseCampaignMetadata = (
+	metadata: Json,
+): CampaignMetadataV1 | undefined => {
+	const parsed = campaignMetadataV1Schema.safeParse(metadata);
+	return parsed.success && Object.keys(parsed.data).length > 0
+		? parsed.data
+		: undefined;
+};
+
+export const mapCampaignRowToDomain = (
+	campaign: CampaignRowForDomain,
+	options: {
+		readonly deliveredCount?: number;
+		readonly failedCount?: number;
+		readonly messageTemplate?: string;
+		readonly sentCount?: number;
+	} = {},
+): Campaign => ({
+	id: campaign.id,
+	name: campaign.name,
+	audience: campaign.audience,
+	status: mapCampaignStatus(campaign.status),
+	sendStartAt: campaign.send_start_at ?? undefined,
+	messageTemplate: options.messageTemplate ?? "Unmapped template",
+	sentCount: options.sentCount ?? 0,
+	deliveredCount: options.deliveredCount ?? 0,
+	failedCount: options.failedCount ?? 0,
+	metadata: parseCampaignMetadata(campaign.metadata),
+});
 
 export const listCampaignsFromSupabase = async (
 	admin: SupabaseClient<Database>,
@@ -127,12 +166,7 @@ export const listCampaignsFromSupabase = async (
 			failed: 0,
 		};
 
-		return {
-			id: campaign.id,
-			name: campaign.name,
-			audience: campaign.audience,
-			status: mapCampaignStatus(campaign.status),
-			sendStartAt: campaign.send_start_at ?? undefined,
+		return mapCampaignRowToDomain(campaign, {
 			messageTemplate:
 				(campaign.template_id
 					? templateMap.get(campaign.template_id)
@@ -140,7 +174,7 @@ export const listCampaignsFromSupabase = async (
 			sentCount: counts.sent,
 			deliveredCount: counts.delivered,
 			failedCount: counts.failed,
-		};
+		});
 	});
 };
 
@@ -194,17 +228,12 @@ export const getCampaignByIdFromSupabase = async (
 		}
 	}
 
-	return {
-		id: data.id,
-		name: data.name,
-		audience: data.audience,
-		status: mapCampaignStatus(data.status),
-		sendStartAt: data.send_start_at ?? undefined,
+	return mapCampaignRowToDomain(data, {
 		messageTemplate: templateName,
 		sentCount,
 		deliveredCount,
 		failedCount,
-	};
+	});
 };
 
 export const createCampaignInSupabase = async (
@@ -235,17 +264,7 @@ export const createCampaignInSupabase = async (
 		.select("*")
 		.single();
 	if (error) throw new Error(`createCampaign: ${error.message}`);
-	return {
-		id: data.id,
-		name: data.name,
-		audience: data.audience,
-		status: mapCampaignStatus(data.status),
-		sendStartAt: data.send_start_at ?? undefined,
-		messageTemplate: "Unmapped template",
-		sentCount: 0,
-		deliveredCount: 0,
-		failedCount: 0,
-	};
+	return mapCampaignRowToDomain(data);
 };
 
 export const launchCampaignInSupabase = async (
@@ -260,17 +279,7 @@ export const launchCampaignInSupabase = async (
 		.eq("workspace_id", workspaceId);
 	const { data, error } = await query.select("*").single();
 	if (error) throw new Error(`launchCampaign: ${error.message}`);
-	return {
-		id: data.id,
-		name: data.name,
-		audience: data.audience,
-		status: mapCampaignStatus(data.status),
-		sendStartAt: data.send_start_at ?? undefined,
-		messageTemplate: "Unmapped template",
-		sentCount: 0,
-		deliveredCount: 0,
-		failedCount: 0,
-	};
+	return mapCampaignRowToDomain(data);
 };
 
 export const pauseCampaignInSupabase = async (
@@ -285,17 +294,7 @@ export const pauseCampaignInSupabase = async (
 		.eq("workspace_id", workspaceId);
 	const { data, error } = await query.select("*").single();
 	if (error) throw new Error(`pauseCampaign: ${error.message}`);
-	return {
-		id: data.id,
-		name: data.name,
-		audience: data.audience,
-		status: mapCampaignStatus(data.status),
-		sendStartAt: data.send_start_at ?? undefined,
-		messageTemplate: "Unmapped template",
-		sentCount: 0,
-		deliveredCount: 0,
-		failedCount: 0,
-	};
+	return mapCampaignRowToDomain(data);
 };
 
 // ─── BORD-88: Schedule campaign for future delivery ───
@@ -343,17 +342,7 @@ export const scheduleCampaignInSupabase = async (
 		.single();
 
 	if (error) throw new Error(`scheduleCampaign: ${error.message}`);
-	return {
-		id: data.id,
-		name: data.name,
-		audience: data.audience,
-		status: mapCampaignStatus(data.status),
-		sendStartAt: data.send_start_at ?? undefined,
-		messageTemplate: "Unmapped template",
-		sentCount: 0,
-		deliveredCount: 0,
-		failedCount: 0,
-	};
+	return mapCampaignRowToDomain(data);
 };
 
 export const dispatchCampaignInSupabase = async (

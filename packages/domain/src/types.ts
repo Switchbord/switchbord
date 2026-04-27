@@ -1,3 +1,5 @@
+import type { CampaignMetadataV1 } from "./campaigns";
+
 export type ConversationStatus =
 	| "open"
 	| "pending"
@@ -153,6 +155,7 @@ export interface Campaign {
 	readonly sentCount: number;
 	readonly deliveredCount: number;
 	readonly failedCount: number;
+	readonly metadata?: CampaignMetadataV1;
 }
 
 export interface Journey {
