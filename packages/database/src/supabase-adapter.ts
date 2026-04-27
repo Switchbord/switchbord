@@ -32,11 +32,13 @@ export {
 } from "./adapters/campaign-comparison";
 // ─── Campaigns ───
 export {
+	type CampaignRecipientMaterializationResult,
 	createCampaignInSupabase,
 	dispatchCampaignInSupabase,
 	getCampaignByIdFromSupabase,
 	launchCampaignInSupabase,
 	listCampaignsFromSupabase,
+	materializeCampaignRecipientsInSupabase,
 	pauseCampaignInSupabase,
 	scheduleCampaignInSupabase,
 } from "./adapters/campaigns";

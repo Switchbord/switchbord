@@ -84,6 +84,7 @@ import {
 	listWebhookDeliveriesFromSupabase,
 	listWebhookRejectionsFromSupabase,
 	listWorkspaceMembersInSupabase,
+	materializeCampaignRecipientsInSupabase,
 	pauseCampaignInSupabase,
 	queueOutboxJobInSupabase,
 	rateLimitOutboxJobInSupabase,
@@ -601,6 +602,22 @@ export const getCampaignTimeSeries = async (
 	workspaceId: string,
 	campaignId: string,
 ) => getCampaignTimeSeriesRaw(createAdminClient(), workspaceId, campaignId);
+
+export const materializeCampaignRecipients = async (
+	campaignId: string,
+	workspaceId: string,
+) => {
+	const result = await materializeCampaignRecipientsInSupabase(
+		createAdminClient(),
+		campaignId,
+		workspaceId,
+	);
+	void broadcastEvent(workspaceId, CAMPAIGN_UPDATED, {
+		campaignId,
+		action: "materialized",
+	});
+	return result;
+};
 
 export const dispatchCampaign = async (
 	campaignId: string,
