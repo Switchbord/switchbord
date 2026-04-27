@@ -54,6 +54,37 @@ describe("buildMetaSendPayload", () => {
 		});
 	});
 
+	it("builds a template payload with body parameters for approved template variables", () => {
+		const templateComponents = [
+			{
+				type: "body" as const,
+				parameters: [{ type: "text" as const, text: "Maria" }],
+			},
+		];
+		const payload = buildMetaSendPayload({
+			to: "+155****4567",
+			body: "Ciao Maria",
+			sendMode: "template",
+			templateName: "futura_initial_campaign",
+			templateLanguage: "it",
+			templateComponents,
+		});
+
+		expect(payload).toEqual({
+			messaging_product: "whatsapp",
+			recipient_type: "individual",
+			to: "+155****4567",
+			type: "template",
+			template: {
+				name: "futura_initial_campaign",
+				language: {
+					code: "it",
+				},
+				components: templateComponents,
+			},
+		});
+	});
+
 	it("throws when a template send does not include a template name", () => {
 		expect(() =>
 			buildMetaSendPayload({

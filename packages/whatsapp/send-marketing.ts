@@ -24,6 +24,7 @@ export interface SendMarketingMessageInput {
 	readonly templateName: string;
 	readonly languageCode: string;
 	readonly components?: Array<Record<string, unknown>>;
+	readonly templateComponents?: Array<Record<string, unknown>>;
 	readonly token: string;
 	/** Share delivery/read events with Meta for MM campaign optimisation. Defaults true. */
 	readonly messageActivitySharing?: boolean;
@@ -68,8 +69,9 @@ export const buildSendMarketingPayload = (
 		name: input.templateName,
 		language: { code: input.languageCode },
 	};
-	if (input.components && input.components.length > 0) {
-		templateBlock.components = input.components;
+	const components = input.components ?? input.templateComponents;
+	if (components && components.length > 0) {
+		templateBlock.components = components;
 	}
 	const base: Record<string, unknown> = {
 		messaging_product: "whatsapp",
