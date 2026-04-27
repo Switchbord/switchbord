@@ -388,18 +388,18 @@ export const CampaignsWorkspace = ({
 
 							<Separator />
 
-			{/* BORD-88: Delivery Analytics for active/completed campaigns */}
-				{selectedCampaign.status === "running" ||
-				selectedCampaign.status === "completed" ? (
-					<>
-						<div className="text-xs uppercase tracking-[0.28em] text-muted-foreground font-medium">
-							Delivery Analytics
-						</div>
-						{/* BORD-367: Low read rate warning banner */}
-						<LowReadRateBanner campaign={selectedCampaign} />
-						<CampaignDeliveryAnalytics campaign={selectedCampaign} />
-					</>
-				) : null}
+							{/* BORD-88: Delivery Analytics for active/completed campaigns */}
+							{selectedCampaign.status === "running" ||
+							selectedCampaign.status === "completed" ? (
+								<>
+									<div className="text-xs uppercase tracking-[0.28em] text-muted-foreground font-medium">
+										Delivery Analytics
+									</div>
+									{/* BORD-367: Low read rate warning banner */}
+									<LowReadRateBanner campaign={selectedCampaign} />
+									<CampaignDeliveryAnalytics campaign={selectedCampaign} />
+								</>
+							) : null}
 
 							<Separator />
 
@@ -446,8 +446,7 @@ function LowReadRateBanner({ campaign }: { campaign: Campaign }) {
 	const readRatePct = Math.round((readCount / attempted) * 100);
 
 	// Only show when we have enough data (>= 10 sends) and rate < 5%
-	const shouldShow =
-		campaign.sentCount >= 10 && readRatePct < 5;
+	const shouldShow = campaign.sentCount >= 10 && readRatePct < 5;
 
 	const [dismissed, setDismissed] = useState<boolean>(() => {
 		if (typeof window === "undefined") return false;

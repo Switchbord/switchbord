@@ -195,9 +195,7 @@ export function CouponEditor({ components, onChange }: Props) {
 					</>
 				) : (
 					<Button
-						onClick={() =>
-							update({ footer: { type: "FOOTER", text: "" } })
-						}
+						onClick={() => update({ footer: { type: "FOOTER", text: "" } })}
 						size="sm"
 						type="button"
 						variant="outline"

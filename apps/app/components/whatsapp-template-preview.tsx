@@ -54,7 +54,15 @@ interface LooseButton {
 }
 
 interface LooseComponent {
-	readonly type: "HEADER" | "BODY" | "FOOTER" | "BUTTONS" | "CAROUSEL" | "LIMITED_TIME_OFFER" | "CALL_PERMISSION_REQUEST" | string;
+	readonly type:
+		| "HEADER"
+		| "BODY"
+		| "FOOTER"
+		| "BUTTONS"
+		| "CAROUSEL"
+		| "LIMITED_TIME_OFFER"
+		| "CALL_PERMISSION_REQUEST"
+		| string;
 	readonly format?: HeaderFormat | string;
 	readonly text?: string;
 	readonly buttons?: readonly LooseButton[];

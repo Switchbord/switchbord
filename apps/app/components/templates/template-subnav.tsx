@@ -1,7 +1,12 @@
 "use client";
 
 import { cn } from "@repo/design-system/lib/utils";
-import { LayoutListIcon, PlusIcon, WandSparklesIcon } from "lucide-react";
+import {
+	LayoutListIcon,
+	ListOrderedIcon,
+	PlusIcon,
+	WandSparklesIcon,
+} from "lucide-react";
 import type { Route } from "next";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -14,13 +19,19 @@ const navItems = [
 		exact: true,
 	},
 	{
+		label: "Organize",
+		href: "/templates/organization",
+		icon: ListOrderedIcon,
+		exact: false,
+	},
+	{
 		label: "New template",
 		href: "/templates/new",
 		icon: PlusIcon,
 		exact: false,
 	},
 	{
-		label: "Template studio",
+		label: "Template Studio",
 		href: "/templates/studio",
 		icon: WandSparklesIcon,
 		exact: false,
@@ -33,9 +44,7 @@ export function TemplateSubnav() {
 	return (
 		<nav className="flex items-center gap-1 border-b pb-0">
 			{navItems.map(({ label, href, icon: Icon, exact }) => {
-				const isActive = exact
-					? pathname === href
-					: pathname.startsWith(href);
+				const isActive = exact ? pathname === href : pathname.startsWith(href);
 				return (
 					<Link
 						className={cn(

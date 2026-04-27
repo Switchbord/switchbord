@@ -150,7 +150,9 @@ export const UpdatePassword = () => {
 							/>
 						</Field>
 						<Field>
-							<FieldLabel htmlFor="confirm-password">Confirm password</FieldLabel>
+							<FieldLabel htmlFor="confirm-password">
+								Confirm password
+							</FieldLabel>
 							<Input
 								autoComplete="new-password"
 								id="confirm-password"

@@ -97,25 +97,25 @@ export const SignIn = () => {
 								value={email}
 							/>
 						</Field>
-					<Field>
-						<div className="flex items-center justify-between">
-							<FieldLabel htmlFor="password">Password</FieldLabel>
-							<Link
-								className="text-xs text-muted-foreground hover:text-foreground underline underline-offset-4"
-								href={"/forgot-password" as Route}
-							>
-								Forgot password?
-							</Link>
-						</div>
-						<Input
-							autoComplete="current-password"
-							id="password"
-							onChange={(event) => setPassword(event.target.value)}
-							required
-							type="password"
-							value={password}
-						/>
-					</Field>
+						<Field>
+							<div className="flex items-center justify-between">
+								<FieldLabel htmlFor="password">Password</FieldLabel>
+								<Link
+									className="text-xs text-muted-foreground hover:text-foreground underline underline-offset-4"
+									href={"/forgot-password" as Route}
+								>
+									Forgot password?
+								</Link>
+							</div>
+							<Input
+								autoComplete="current-password"
+								id="password"
+								onChange={(event) => setPassword(event.target.value)}
+								required
+								type="password"
+								value={password}
+							/>
+						</Field>
 					</FieldGroup>
 					{callbackError ? (
 						<Alert variant="destructive">

@@ -44,7 +44,9 @@ export function LtoEditor({ value, onChange }: Props) {
 	);
 	const copyCodeExample = copyCodeBtn?.example[0] ?? "";
 
-	const updateLto = (patch: Partial<LimitedTimeOfferComponent["limited_time_offer"]>) => {
+	const updateLto = (
+		patch: Partial<LimitedTimeOfferComponent["limited_time_offer"]>,
+	) => {
 		onChange({
 			...value,
 			lto: {
@@ -59,7 +61,10 @@ export function LtoEditor({ value, onChange }: Props) {
 	};
 
 	const updateCopyCodeBtn = (exampleCode: string) => {
-		const newBtn: ButtonCopyCode = { type: "COPY_CODE", example: [exampleCode] };
+		const newBtn: ButtonCopyCode = {
+			type: "COPY_CODE",
+			example: [exampleCode],
+		};
 		const otherButtons = buttons.buttons.filter((b) => b.type !== "COPY_CODE");
 		onChange({
 			...value,
@@ -126,7 +131,9 @@ export function LtoEditor({ value, onChange }: Props) {
 						onCheckedChange={(checked) => {
 							updateLto({
 								has_expiration: checked,
-								expiration_time_ms: checked ? ltoData.expiration_time_ms : undefined,
+								expiration_time_ms: checked
+									? ltoData.expiration_time_ms
+									: undefined,
 							});
 						}}
 					/>
@@ -166,13 +173,16 @@ export function LtoEditor({ value, onChange }: Props) {
 					id="lto-body"
 					maxLength={LTO_BODY_MAX}
 					onChange={(e) => updateBody({ text: e.target.value })}
-					placeholder={"Use {{1}} for promo code, e.g. Your code is {{1}}. Show this at checkout!"}
+					placeholder={
+						"Use {{1}} for promo code, e.g. Your code is {{1}}. Show this at checkout!"
+					}
 					rows={4}
 					value={body.text ?? ""}
 				/>
 				<p className="text-xs text-muted-foreground">
-					Use <code className="rounded bg-muted px-1 text-[11px]">{"{{1}}"}</code> to
-					insert the promo code variable.
+					Use{" "}
+					<code className="rounded bg-muted px-1 text-[11px]">{"{{1}}"}</code>{" "}
+					to insert the promo code variable.
 				</p>
 			</div>
 
@@ -186,9 +196,7 @@ export function LtoEditor({ value, onChange }: Props) {
 					onChange={(e) => {
 						const ex = e.target.value;
 						updateBody({
-							example: ex
-								? { body_text: [[ex]] }
-								: undefined,
+							example: ex ? { body_text: [[ex]] } : undefined,
 						});
 					}}
 					placeholder="e.g. PROMO20"
@@ -208,8 +216,8 @@ export function LtoEditor({ value, onChange }: Props) {
 			<div className="space-y-2 rounded-md border p-3 bg-muted/10">
 				<Label className="text-sm font-medium">Copy Code button</Label>
 				<p className="text-xs text-muted-foreground">
-					The LTO template requires exactly one COPY_CODE button. The coupon code
-					is provided at send time.
+					The LTO template requires exactly one COPY_CODE button. The coupon
+					code is provided at send time.
 				</p>
 				<div className="space-y-1">
 					<Label className="text-xs" htmlFor="lto-coupon-example">
