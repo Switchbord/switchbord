@@ -26,7 +26,7 @@
 		"@vercel/analytics": "^2.0.1",
 		"import-in-the-middle": "^3.0.1",
 		"next": "16.2.4",
-		"posthog-node": "^5.30.0",
+		"posthog-node": "^5.30.4",
 		"react": "19.2.5",
 		"react-dom": "19.2.5",
 		"require-in-the-middle": "8.0.1",
