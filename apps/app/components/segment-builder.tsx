@@ -62,10 +62,10 @@ const FIELD_CONFIG: Record<string, FieldConfig> = {
 		operators: [
 			{ value: "equals", label: "equals" },
 			{ value: "contains", label: "contains" },
-			{ value: "gt", label: "greater than" },
-			{ value: "lt", label: "less than" },
+			{ value: "gt", label: "greater than (number/date)" },
+			{ value: "lt", label: "less than (number/date)" },
 		],
-		placeholder: "key=value, e.g. city=NYC",
+		placeholder: "key=value, e.g. city=NYC or age=18",
 	},
 };
 
