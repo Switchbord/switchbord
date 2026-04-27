@@ -1,14 +1,17 @@
 import { createCampaign, launchCampaign } from "@repo/database";
+import { campaignMetadataV1Schema } from "@repo/domain";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireSettingsAccess } from "@/lib/settings-auth";
 
-const createCampaignSchema = z.object({
-	name: z.string().min(1).max(200),
-	templateId: z.string().optional().nullable(),
-	audience: z.string().optional(),
-	scheduledAt: z.string().datetime({ offset: true }).optional().nullable(),
-});
+const createCampaignSchema = z
+	.object({
+		name: z.string().min(1).max(200),
+		templateId: z.string().optional().nullable(),
+		audience: z.string().optional(),
+		scheduledAt: z.string().datetime({ offset: true }).optional().nullable(),
+	})
+	.extend(campaignMetadataV1Schema.shape);
 
 /**
  * POST /api/campaigns
@@ -21,16 +24,29 @@ export const POST = async (request: Request) => {
 		const raw = await request.json().catch(() => ({}));
 		const payload = createCampaignSchema.parse(raw);
 
+		const metadata = campaignMetadataV1Schema.parse({
+			audienceDefinition: payload.audienceDefinition,
+			templateBinding: payload.templateBinding,
+			responseRoutes: payload.responseRoutes,
+			launchSafety: payload.launchSafety,
+		});
+		const hasMetadata = Object.values(metadata).some(
+			(value) => value !== undefined,
+		);
+
 		const campaign = await createCampaign({
 			workspaceId,
 			name: payload.name,
 			templateId: payload.templateId ?? null,
 			audience: payload.audience ?? "all",
 			sendStartAt: payload.scheduledAt ?? null,
+			metadata: hasMetadata ? metadata : undefined,
 		});
 
-		// If no scheduledAt, launch immediately
-		if (!payload.scheduledAt) {
+		// Preserve legacy behaviour for simple campaign payloads. Campaigns v1
+		// metadata represents a configured draft that must be materialized and
+		// preflighted by later launch orchestration before dispatch.
+		if (!payload.scheduledAt && !hasMetadata) {
 			await launchCampaign(campaign.id, workspaceId);
 		}
 
