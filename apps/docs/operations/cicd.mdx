@@ -25,6 +25,12 @@ These are intended additions, but they are not yet part of the default repo cont
 - dependency review once the repository has the required GitHub security features enabled
 - secret scanning
 
+## CI hygiene follow-ups
+
+- Treat GitHub Actions `Node.js 20 actions are deprecated` annotations as maintenance work, not release blockers when checks are otherwise green. The repo runtime remains Node `>=20`, while workflows should keep action versions current and use the configured CI Node version.
+- When the annotation appears, identify the action emitting it, upgrade to a Node 24-compatible major version when available, rerun the affected workflow, and note the result in release or operations follow-up notes.
+- Do not route docs deploys through Vercel; Mintlify deploys from `main` after docs checks pass.
+
 ## Branch policy
 
 - protected `main`

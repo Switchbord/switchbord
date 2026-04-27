@@ -78,6 +78,7 @@
         "operations/vault-configuration",
         "operations/linear-planning",
         "operations/feature-flags",
+        "operations/futura-campaign-testing",
         "operations/repo-fit",
         "operations/runbook",
         "operations/supabase-migration-reliability",

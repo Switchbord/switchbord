@@ -185,7 +185,12 @@
     "nostre",
     "ogni",
     "volo",
-    "trasferimento"
+    "trasferimento",
+    "ancora",
+    "prenotato",
+    "messaggi",
+    "materializer",
+    "cliente"
   ],
   "ignorePaths": [
     "node_modules",

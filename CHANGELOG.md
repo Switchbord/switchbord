@@ -4,6 +4,19 @@ All notable repository-level releases are tracked here.
 
 This file stays intentionally short:
 
+## v0.12.1 — 2026-04-27
+
+Futura campaign flow release — typed segmentation, materialized recipients, personalized template dispatch, button replies, and journey resume routes.
+
+Highlights:
+
+- fix(campaigns): support typed segment custom fields for Futura audience filters (#745)
+- feat(campaigns): materialize tagged campaign recipients before dispatch (#741)
+- feat(campaigns): personalize campaign template dispatch from metadata bindings (#742)
+- feat(webhooks): normalize campaign button replies and record marketing opt-outs with `campaign_button` consent source (#743)
+- fix(journeys): resume waits with button routes and workspace-scoped journey resume (#744)
+- feat(db): add Supabase migration `20260427192000_allow_campaign_button_consent_source.sql` for `campaign_button` consent events
+
 ## v0.11.0 — 2026-04-17
 
 Builder features — template renderer/builder, journey editor, command palette.
