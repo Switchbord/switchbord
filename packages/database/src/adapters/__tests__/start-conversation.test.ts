@@ -1,0 +1,247 @@
+import { describe, expect, it } from "vitest";
+import { startConversationForContactInSupabase } from "../conversations";
+
+type Row = Record<string, unknown>;
+
+type FakeDb = {
+	contacts: Row[];
+	contact_tag_links: Row[];
+	channels: Row[];
+	conversations: Row[];
+	messages: Row[];
+	template_categories: Row[];
+	templates: Row[];
+	workspace_members: Row[];
+};
+
+const createFakeAdmin = (seed: Partial<FakeDb>) => {
+	const db: FakeDb = {
+		contacts: [],
+		contact_tag_links: [],
+		channels: [],
+		conversations: [],
+		messages: [],
+		template_categories: [],
+		templates: [],
+		workspace_members: [],
+		...seed,
+	};
+	let nextConversationId = 1;
+
+	class Query {
+		private filters: Array<(row: Row) => boolean> = [];
+		private orderBy: { column: string; ascending: boolean } | null = null;
+		private rangeBounds: { start: number; end: number } | null = null;
+		private limitCount: number | null = null;
+		private selectClause = "*";
+
+		constructor(private readonly table: keyof FakeDb) {}
+
+		select(clause = "*") {
+			this.selectClause = clause;
+			return this;
+		}
+
+		eq(column: string, value: unknown) {
+			this.filters.push((row) => row[column] === value);
+			return this;
+		}
+
+		in(column: string, values: readonly unknown[]) {
+			const valueSet = new Set(values);
+			this.filters.push((row) => valueSet.has(row[column]));
+			return this;
+		}
+
+		order(
+			column: string,
+			options: { ascending?: boolean; nullsFirst?: boolean } = {},
+		) {
+			this.orderBy = { column, ascending: options.ascending ?? true };
+			return this;
+		}
+
+		range(start: number, end: number) {
+			this.rangeBounds = { start, end };
+			return this;
+		}
+
+		limit(count: number) {
+			this.limitCount = count;
+			return this;
+		}
+
+		insert(row: Row) {
+			const inserted = {
+				id: row.id ?? `conv-${nextConversationId++}`,
+				...row,
+			};
+			db[this.table].push(inserted);
+			return new InsertQuery(inserted);
+		}
+
+		maybeSingle() {
+			return Promise.resolve({ data: this.rows()[0] ?? null, error: null });
+		}
+
+		single() {
+			return Promise.resolve({ data: this.rows()[0] ?? null, error: null });
+		}
+
+		// biome-ignore lint/suspicious/noThenProperty: fake Supabase query builders are awaitable in adapter tests.
+		then(resolve: (value: { data: Row[]; error: null }) => unknown) {
+			return Promise.resolve({ data: this.rows(), error: null }).then(resolve);
+		}
+
+		private rows() {
+			let rows = db[this.table].filter((row) =>
+				this.filters.every((filter) => filter(row)),
+			);
+			if (this.orderBy) {
+				const { column, ascending } = this.orderBy;
+				rows = [...rows].sort((a, b) => {
+					const left = String(a[column] ?? "");
+					const right = String(b[column] ?? "");
+					return ascending
+						? left.localeCompare(right)
+						: right.localeCompare(left);
+				});
+			}
+			if (this.rangeBounds) {
+				rows = rows.slice(this.rangeBounds.start, this.rangeBounds.end + 1);
+			}
+			if (this.limitCount !== null) {
+				rows = rows.slice(0, this.limitCount);
+			}
+			void this.selectClause;
+			return rows;
+		}
+	}
+
+	class InsertQuery {
+		constructor(private readonly row: Row) {}
+		select() {
+			return this;
+		}
+		single() {
+			return Promise.resolve({ data: this.row, error: null });
+		}
+	}
+
+	return {
+		db,
+		admin: {
+			from(table: keyof FakeDb) {
+				if (!(table in db)) {
+					throw new Error(`missing fake table: ${String(table)}`);
+				}
+				return new Query(table);
+			},
+		},
+	};
+};
+
+const contact = {
+	id: "contact-1",
+	workspace_id: "ws-1",
+	external_reference_id: null,
+	phone_e164: "+15551234567",
+	name: "Ava Chen",
+	email: null,
+	locale: "en",
+	subscriber_status: "subscribed",
+	wa_id: null,
+	total_orders: 0,
+	lifetime_value_cents: 0,
+	last_inbound_at: null,
+	last_outbound_at: null,
+	created_at: "2026-04-27T10:00:00.000Z",
+	updated_at: "2026-04-27T10:00:00.000Z",
+};
+
+const channel = {
+	id: "channel-1",
+	workspace_id: "ws-1",
+	created_at: "2026-04-27T10:00:00.000Z",
+};
+
+describe("startConversationForContactInSupabase", () => {
+	it("returns the existing workspace conversation for the selected contact", async () => {
+		const { admin, db } = createFakeAdmin({
+			contacts: [contact],
+			channels: [{ ...channel, is_active: true }],
+			conversations: [
+				{
+					id: "conv-existing",
+					workspace_id: "ws-1",
+					channel_id: "channel-1",
+					contact_id: "contact-1",
+					subject: "",
+					queue: "general",
+					status: "open",
+					assignee_user_id: null,
+					unread_count: 0,
+					tags: [],
+					service_window_state: "template_only",
+					service_window_closes_at: null,
+					last_message_at: "2026-04-27T10:02:00.000Z",
+					metadata: {},
+					created_at: "2026-04-27T10:02:00.000Z",
+				},
+			],
+		});
+
+		const result = await startConversationForContactInSupabase(
+			admin as never,
+			"ws-1",
+			"contact-1",
+		);
+
+		expect(result.mode).toBe("existing");
+		expect(result.conversation.id).toBe("conv-existing");
+		expect(db.conversations).toHaveLength(1);
+	});
+
+	it("creates a template-only conversation when the contact has no thread yet", async () => {
+		const { admin, db } = createFakeAdmin({
+			contacts: [contact],
+			channels: [{ ...channel, is_active: true }],
+		});
+
+		const result = await startConversationForContactInSupabase(
+			admin as never,
+			"ws-1",
+			"contact-1",
+		);
+
+		expect(result.mode).toBe("created");
+		expect(result.conversation.contact.id).toBe("contact-1");
+		expect(result.conversation.serviceWindowState).toBe("template_only");
+		expect(result.conversation.messages).toEqual([]);
+		expect(db.conversations).toMatchObject([
+			{
+				workspace_id: "ws-1",
+				channel_id: "channel-1",
+				contact_id: "contact-1",
+				status: "open",
+				queue: "general",
+				service_window_state: "template_only",
+			},
+		]);
+	});
+
+	it("rejects contacts outside the caller workspace", async () => {
+		const { admin } = createFakeAdmin({
+			contacts: [{ ...contact, workspace_id: "other-ws" }],
+			channels: [{ ...channel, is_active: true }],
+		});
+
+		await expect(
+			startConversationForContactInSupabase(
+				admin as never,
+				"ws-1",
+				"contact-1",
+			),
+		).rejects.toThrow("contact_not_found");
+	});
+});

@@ -1177,6 +1177,28 @@ export const ContactsWorkspace = ({
 		setSelectedId(contact.id);
 	};
 
+	const openInboxForContact = async (contact: Contact) => {
+		try {
+			const response = await fetch("/api/inbox/conversations", {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({ contactId: contact.id }),
+			});
+			const body = (await response.json().catch(() => ({}))) as {
+				conversation?: { id: string };
+			};
+			if (!response.ok || !body.conversation?.id) {
+				throw new Error("conversation_start_failed");
+			}
+			router.push(
+				`/inbox?conversation=${encodeURIComponent(body.conversation.id)}`,
+			);
+		} catch (err) {
+			console.error("Open inbox for contact failed:", err);
+			router.push(`/inbox?contact=${encodeURIComponent(contact.id)}&start=1`);
+		}
+	};
+
 	const handleContactDeleted = (contactId: string) => {
 		setContacts((prev) => prev.filter((c) => c.id !== contactId));
 		setSelectedId((prev) => {
@@ -1583,11 +1605,12 @@ export const ContactsWorkspace = ({
 						</div>
 						{selectedContact ? (
 							<div className="flex flex-wrap gap-2">
-								<Button asChild size="sm">
-									<Link href="/inbox">
-										<MessageSquareIcon data-icon="inline-start" />
-										Open inbox
-									</Link>
+								<Button
+									onClick={() => openInboxForContact(selectedContact)}
+									size="sm"
+								>
+									<MessageSquareIcon data-icon="inline-start" />
+									Open inbox
 								</Button>
 								<Button
 									onClick={() => openEditSheet(selectedContact)}
