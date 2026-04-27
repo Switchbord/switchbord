@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const authMock = vi.hoisted(() => vi.fn());
 const resolveAccessMock = vi.hoisted(() => vi.fn());
 const listConversationsMock = vi.hoisted(() => vi.fn());
+const markConversationReadMock = vi.hoisted(() => vi.fn());
 const startConversationForContactMock = vi.hoisted(() => vi.fn());
 
 vi.mock("@repo/auth/server", () => ({
@@ -15,6 +16,7 @@ vi.mock("@/lib/operator-access", () => ({
 
 vi.mock("@repo/database", () => ({
 	listConversations: listConversationsMock,
+	markConversationRead: markConversationReadMock,
 	startConversationForContact: startConversationForContactMock,
 }));
 
@@ -34,6 +36,7 @@ describe("/api/inbox/conversations", () => {
 		authMock.mockReset();
 		resolveAccessMock.mockReset();
 		listConversationsMock.mockReset();
+		markConversationReadMock.mockReset();
 		startConversationForContactMock.mockReset();
 		authMock.mockResolvedValue({
 			userId: "user-1",
@@ -91,6 +94,78 @@ describe("/api/inbox/conversations", () => {
 
 		expect(response.status).toBe(200);
 		await expect(response.json()).resolves.toMatchObject({ mode: "existing" });
+	});
+
+	it("marks filtered selected conversations read when requested", async () => {
+		listConversationsMock.mockResolvedValue([
+			{ ...conversation, id: "conv-1", unreadCount: 5 },
+			{ ...conversation, id: "conv-2", unreadCount: 4 },
+		]);
+		markConversationReadMock.mockResolvedValue({
+			...conversation,
+			id: "conv-1",
+			unreadCount: 0,
+		});
+		const { GET } = await import("./route");
+
+		const response = await GET(
+			new Request(
+				"http://localhost/api/inbox/conversations?ids=conv-1&markReadId=conv-1",
+			),
+		);
+
+		expect(response.status).toBe(200);
+		expect(markConversationReadMock).toHaveBeenCalledWith("conv-1", "ws-1");
+		await expect(response.json()).resolves.toMatchObject({
+			conversations: [{ id: "conv-1", unreadCount: 0 }],
+		});
+	});
+
+	it("only marks the explicit selected conversation read", async () => {
+		listConversationsMock.mockResolvedValue([
+			{ ...conversation, id: "conv-1", unreadCount: 5 },
+			{ ...conversation, id: "conv-2", unreadCount: 4 },
+		]);
+		markConversationReadMock.mockResolvedValue({
+			...conversation,
+			id: "conv-1",
+			unreadCount: 0,
+		});
+		const { GET } = await import("./route");
+
+		const response = await GET(
+			new Request(
+				"http://localhost/api/inbox/conversations?ids=conv-1,conv-2&markReadId=conv-1",
+			),
+		);
+
+		expect(response.status).toBe(200);
+		expect(markConversationReadMock).toHaveBeenCalledTimes(1);
+		expect(markConversationReadMock).toHaveBeenCalledWith("conv-1", "ws-1");
+		await expect(response.json()).resolves.toMatchObject({
+			conversations: [
+				{ id: "conv-1", unreadCount: 0 },
+				{ id: "conv-2", unreadCount: 4 },
+			],
+		});
+	});
+
+	it("omits stale filtered conversations when mark-read cannot find the row", async () => {
+		listConversationsMock.mockResolvedValue([
+			{ ...conversation, id: "conv-1", unreadCount: 5 },
+		]);
+		markConversationReadMock.mockResolvedValue(null);
+		const { GET } = await import("./route");
+
+		const response = await GET(
+			new Request(
+				"http://localhost/api/inbox/conversations?ids=conv-1&markReadId=conv-1",
+			),
+		);
+
+		expect(response.status).toBe(200);
+		expect(markConversationReadMock).toHaveBeenCalledWith("conv-1", "ws-1");
+		await expect(response.json()).resolves.toEqual({ conversations: [] });
 	});
 
 	it("rejects missing contact ids", async () => {

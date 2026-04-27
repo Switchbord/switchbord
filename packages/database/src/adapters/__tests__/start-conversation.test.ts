@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { startConversationForContactInSupabase } from "../conversations";
+import {
+	markConversationReadInSupabase,
+	startConversationForContactInSupabase,
+} from "../conversations";
 
 type Row = Record<string, unknown>;
 
@@ -77,7 +80,11 @@ const createFakeAdmin = (seed: Partial<FakeDb>) => {
 				...row,
 			};
 			db[this.table].push(inserted);
-			return new InsertQuery(inserted);
+			return new WriteQuery(inserted);
+		}
+
+		update(patch: Row) {
+			return new UpdateQuery(this.table, this.filters, patch);
 		}
 
 		maybeSingle() {
@@ -118,13 +125,48 @@ const createFakeAdmin = (seed: Partial<FakeDb>) => {
 		}
 	}
 
-	class InsertQuery {
+	class WriteQuery {
 		constructor(private readonly row: Row) {}
 		select() {
 			return this;
 		}
 		single() {
 			return Promise.resolve({ data: this.row, error: null });
+		}
+	}
+
+	class UpdateQuery {
+		private selectClause = "*";
+
+		constructor(
+			private readonly table: keyof FakeDb,
+			private readonly filters: Array<(row: Row) => boolean>,
+			private readonly patch: Row,
+		) {}
+
+		eq(column: string, value: unknown) {
+			this.filters.push((row) => row[column] === value);
+			return this;
+		}
+
+		select(clause = "*") {
+			this.selectClause = clause;
+			return this;
+		}
+
+		maybeSingle() {
+			const row = db[this.table].find((candidate) =>
+				this.filters.every((filter) => filter(candidate)),
+			);
+			if (row) {
+				Object.assign(row, this.patch);
+			}
+			void this.selectClause;
+			return Promise.resolve({ data: row ?? null, error: null });
+		}
+
+		single() {
+			return this.maybeSingle();
 		}
 	}
 
@@ -166,6 +208,41 @@ const channel = {
 };
 
 describe("startConversationForContactInSupabase", () => {
+	it("marks an existing workspace conversation read when requested", async () => {
+		const { admin, db } = createFakeAdmin({
+			contacts: [contact],
+			channels: [{ ...channel, is_active: true }],
+			conversations: [
+				{
+					id: "conv-existing",
+					workspace_id: "ws-1",
+					channel_id: "channel-1",
+					contact_id: "contact-1",
+					subject: "",
+					queue: "general",
+					status: "open",
+					assignee_user_id: null,
+					unread_count: 5,
+					tags: [],
+					service_window_state: "open",
+					service_window_closes_at: "2026-04-28T10:02:00.000Z",
+					last_message_at: "2026-04-27T10:02:00.000Z",
+					metadata: {},
+					created_at: "2026-04-27T10:02:00.000Z",
+				},
+			],
+		});
+
+		const result = await markConversationReadInSupabase(
+			admin as never,
+			"conv-existing",
+			"ws-1",
+		);
+
+		expect(result?.unreadCount).toBe(0);
+		expect(db.conversations[0].unread_count).toBe(0);
+	});
+
 	it("returns the existing workspace conversation for the selected contact", async () => {
 		const { admin, db } = createFakeAdmin({
 			contacts: [contact],

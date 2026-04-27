@@ -423,6 +423,35 @@ const hydrateConversationRow = async (
 	};
 };
 
+export const markConversationReadInSupabase = async (
+	admin: SupabaseClient<Database>,
+	conversationId: string,
+	workspaceId: string,
+): Promise<Conversation | null> => {
+	const { workspaceId: resolvedWorkspaceId } = await resolveWorkspaceContext(
+		admin,
+		{ workspaceId },
+	);
+	const updateResult = await admin
+		.from("conversations")
+		.update({ unread_count: 0 })
+		.eq("id", conversationId)
+		.eq("workspace_id", resolvedWorkspaceId)
+		.select("*")
+		.maybeSingle();
+
+	if (updateResult.error) {
+		throw new Error(`mark conversation read: ${updateResult.error.message}`);
+	}
+
+	const conversation = updateResult.data;
+	if (!conversation) {
+		return null;
+	}
+
+	return hydrateConversationRow(admin, conversation);
+};
+
 export const getConversationByIdFromSupabase = async (
 	admin: SupabaseClient<Database>,
 	conversationId: string,

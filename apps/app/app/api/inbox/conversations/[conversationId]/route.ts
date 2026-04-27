@@ -1,5 +1,5 @@
 import { auth } from "@repo/auth/server";
-import { getConversationById } from "@repo/database";
+import { getConversationById, markConversationRead } from "@repo/database";
 import { NextResponse } from "next/server";
 import { resolveOperatorWorkspaceAccessForRequest } from "@/lib/operator-access";
 
@@ -53,7 +53,22 @@ export const GET = async (_request: Request, context: RouteContext) => {
 			);
 		}
 
-		return NextResponse.json({ conversation });
+		if (conversation.unreadCount === 0) {
+			return NextResponse.json({ conversation });
+		}
+
+		const responseConversation = await markConversationRead(
+			normalizedConversationId,
+			workspaceId,
+		);
+		if (!responseConversation) {
+			return NextResponse.json(
+				{ error: "conversation_not_found" },
+				{ status: 404 },
+			);
+		}
+
+		return NextResponse.json({ conversation: responseConversation });
 	} catch (error) {
 		if (error instanceof Error && error.message === "unauthenticated") {
 			return NextResponse.json({ error: "unauthenticated" }, { status: 401 });
