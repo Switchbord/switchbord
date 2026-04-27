@@ -1,5 +1,5 @@
 import type { Conversation } from "@repo/domain";
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { InboxSidebar } from "./inbox-sidebar";
 
@@ -92,7 +92,73 @@ describe("InboxSidebar", () => {
 			rows.indexOf(olderRow as HTMLElement),
 		);
 		expect(newerRow?.getAttribute("data-unread")).toBe("true");
-		expect(newerRow?.className).toContain("border-l-2");
+		expect(newerRow?.className).toContain("border-l-emerald-500");
+		expect(newerRow?.className).toContain("bg-emerald-50/50");
 		expect(screen.getByLabelText("3 unread")).toBeTruthy();
+	});
+
+	it("removes unread-only graphics when a selected thread becomes read", () => {
+		const { rerender } = render(
+			<InboxSidebar
+				conversations={[
+					makeConversation({
+						id: "selected",
+						lastMessageAt: "2026-04-26T10:00:00Z",
+						unreadCount: 3,
+					}),
+				]}
+				onSelect={() => {}}
+				onUnreadToggle={() => {}}
+				selectedId="selected"
+				unreadOnly={false}
+			>
+				<div />
+			</InboxSidebar>,
+		);
+
+		const unreadSelectedRow = screen
+			.getAllByRole("button")
+			.find((row) => row.textContent?.includes("Contact selected"));
+		expect(unreadSelectedRow).toBeTruthy();
+		expect(unreadSelectedRow?.getAttribute("data-selected")).toBe("true");
+		expect(unreadSelectedRow?.getAttribute("data-unread")).toBe("true");
+		expect(unreadSelectedRow?.className).toContain("border-l-emerald-500");
+		expect(unreadSelectedRow?.className).toContain("bg-emerald-50/50");
+		expect(
+			within(unreadSelectedRow as HTMLElement).getByLabelText("3 unread"),
+		).toBeTruthy();
+
+		rerender(
+			<InboxSidebar
+				conversations={[
+					makeConversation({
+						id: "selected",
+						lastMessageAt: "2026-04-26T10:00:00Z",
+						unreadCount: 0,
+					}),
+				]}
+				onSelect={() => {}}
+				onUnreadToggle={() => {}}
+				selectedId="selected"
+				unreadOnly={false}
+			>
+				<div />
+			</InboxSidebar>,
+		);
+
+		const readSelectedRow = screen
+			.getAllByRole("button")
+			.find((row) => row.textContent?.includes("Contact selected"));
+
+		expect(readSelectedRow).toBeTruthy();
+		expect(readSelectedRow?.getAttribute("data-selected")).toBe("true");
+		expect(readSelectedRow?.getAttribute("data-unread")).toBeNull();
+		expect(readSelectedRow?.className).toContain("bg-sidebar-accent");
+		expect(readSelectedRow?.className).toContain("border-l-transparent");
+		expect(readSelectedRow?.className).not.toContain("border-l-emerald-500");
+		expect(readSelectedRow?.className).not.toContain("bg-emerald-50/50");
+		expect(
+			within(readSelectedRow as HTMLElement).queryByLabelText(/unread$/),
+		).toBeNull();
 	});
 });

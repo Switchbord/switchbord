@@ -59,6 +59,7 @@ import { MessageBubble, sameRun } from "./inbox/message-bubble";
 import { MediaGrid } from "./inbox/message-media";
 import { PresenceIndicator } from "./inbox/presence-indicator";
 import { SendModeHint } from "./inbox/send-mode-hint";
+import { mobileConversationThreadRowClassName } from "./inbox/thread-row-styles";
 import { TypingIndicator } from "./inbox/typing-indicator";
 import { useOperatorTyping } from "./inbox/use-operator-typing";
 import { resolveComposerKeyAction, useSendMode } from "./inbox/use-send-mode";
@@ -214,10 +215,10 @@ const ConversationListPane = ({
 							key={conversation.id}
 							type="button"
 							onClick={() => onSelect(conversation.id)}
-							className={cn(
-								"flex w-full items-center gap-3 border-b border-border/40 px-4 py-3 text-left transition-colors active:bg-muted/50",
-								isSelected && "bg-emerald-50/50 dark:bg-emerald-950/10",
-							)}
+							className={mobileConversationThreadRowClassName({
+								hasUnread,
+								isSelected,
+							})}
 						>
 							<div className="flex min-w-0 flex-1 flex-col gap-0.5">
 								<div className="flex min-w-0 items-center gap-1.5">

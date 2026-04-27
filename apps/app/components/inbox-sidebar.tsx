@@ -27,6 +27,7 @@ import {
 	isMutedAt,
 	sortConversationsByInboxPriority,
 } from "./inbox/conversation-actions-menu";
+import { desktopConversationThreadRowClassName } from "./inbox/thread-row-styles";
 import { LabelBadge } from "./label-badge";
 import { MessageSearch } from "./message-search";
 import { SLAIndicator } from "./sla-indicator";
@@ -255,12 +256,10 @@ const InnerSidebar = ({
 										onClick={() => onSelect(conversation.id)}
 										data-selected={isSelected}
 										data-unread={hasUnread ? "true" : undefined}
-										className={cn(
-											"group flex h-16 w-full items-center gap-3 rounded-none border-l-2 px-3 text-left transition-colors hover:bg-sidebar-accent/60 data-[selected=true]:bg-sidebar-accent",
-											hasUnread
-												? "border-l-emerald-500 bg-emerald-50/50 dark:bg-emerald-500/10"
-												: "border-l-transparent",
-										)}
+										className={desktopConversationThreadRowClassName({
+											hasUnread,
+											isSelected,
+										})}
 									>
 										<div className="flex min-w-0 flex-1 flex-col gap-0.5">
 											<div className="flex min-w-0 items-center gap-1.5">
