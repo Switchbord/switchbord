@@ -126,12 +126,15 @@ export interface Contact {
 export interface Template {
 	readonly id: string;
 	readonly name: string;
+	readonly prettyName?: string | null;
 	readonly category: TemplateCategory;
 	readonly locale: string;
 	readonly status: "approved" | "pending" | "rejected" | "paused";
 	readonly variables: readonly string[];
 	readonly preview: string;
 	readonly lastSyncedAt: string;
+	readonly workspaceDisplayOrder?: number | null;
+	readonly workspaceHidden?: boolean;
 	readonly components?: readonly Record<string, unknown>[]; // raw Meta components JSONB
 }
 

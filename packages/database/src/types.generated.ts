@@ -1717,6 +1717,7 @@ export type Database = {
 					meta_template_id: string | null;
 					name: string;
 					parameter_format: string | null;
+					pretty_name: string | null;
 					preview: string;
 					quality_score: Json | null;
 					rejection_reason: string | null;
@@ -1724,6 +1725,8 @@ export type Database = {
 					status: Database["public"]["Enums"]["template_status"];
 					updated_at: string;
 					variables: string[];
+					workspace_display_order: number | null;
+					workspace_hidden: boolean;
 					workspace_id: string;
 				};
 				Insert: {
@@ -1737,6 +1740,7 @@ export type Database = {
 					meta_template_id?: string | null;
 					name: string;
 					parameter_format?: string | null;
+					pretty_name?: string | null;
 					preview?: string;
 					quality_score?: Json | null;
 					rejection_reason?: string | null;
@@ -1744,6 +1748,8 @@ export type Database = {
 					status?: Database["public"]["Enums"]["template_status"];
 					updated_at?: string;
 					variables?: string[];
+					workspace_display_order?: number | null;
+					workspace_hidden?: boolean;
 					workspace_id: string;
 				};
 				Update: {
@@ -1757,6 +1763,7 @@ export type Database = {
 					meta_template_id?: string | null;
 					name?: string;
 					parameter_format?: string | null;
+					pretty_name?: string | null;
 					preview?: string;
 					quality_score?: Json | null;
 					rejection_reason?: string | null;
@@ -1764,6 +1771,8 @@ export type Database = {
 					status?: Database["public"]["Enums"]["template_status"];
 					updated_at?: string;
 					variables?: string[];
+					workspace_display_order?: number | null;
+					workspace_hidden?: boolean;
 					workspace_id?: string;
 				};
 				Relationships: [

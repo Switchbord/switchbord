@@ -10,6 +10,29 @@ import { resolveWorkspaceContext } from "./workspaces";
 
 // ─── TEMPLATES domain ───
 
+type TemplateRow = Row<"templates"> & {
+	readonly pretty_name?: string | null;
+	readonly workspace_display_order?: number | null;
+	readonly workspace_hidden?: boolean | null;
+};
+
+export const mapTemplateRow = (template: TemplateRow): Template => ({
+	id: template.id,
+	name: template.name,
+	prettyName: template.pretty_name ?? null,
+	category: template.category,
+	locale: template.locale,
+	status: mapTemplateStatus(template.status),
+	variables: template.variables,
+	preview: template.preview,
+	lastSyncedAt: template.last_synced_at,
+	workspaceDisplayOrder: template.workspace_display_order ?? null,
+	workspaceHidden: template.workspace_hidden ?? false,
+	components:
+		(template.components as unknown as readonly Record<string, unknown>[]) ??
+		[],
+});
+
 export const mapTemplateStatus = (
 	status: Row<"templates">["status"],
 ): Template["status"] => {
@@ -36,6 +59,7 @@ export const fetchTemplatesForWorkspace = async (
 		.from("templates")
 		.select("*")
 		.eq("workspace_id", workspaceId)
+		.order("workspace_display_order", { ascending: true, nullsFirst: false })
 		.order("updated_at", { ascending: false });
 	if (limit !== undefined && offset !== undefined) {
 		query = query.range(offset, offset + limit - 1);
@@ -47,17 +71,7 @@ export const fetchTemplatesForWorkspace = async (
 		"fetch templates",
 	);
 
-	return templateRows.map((template) => ({
-		id: template.id,
-		name: template.name,
-		category: template.category,
-		locale: template.locale,
-		status: mapTemplateStatus(template.status),
-		variables: template.variables,
-		preview: template.preview,
-		lastSyncedAt: template.last_synced_at,
-		components: template.components as unknown as readonly Record<string, unknown>[] ?? [],
-	}));
+	return templateRows.map((template) => mapTemplateRow(template));
 };
 
 export const listTemplatesFromSupabase = async (
@@ -176,9 +190,7 @@ export const createTemplateInSupabase = async (
 			created_at: now,
 			updated_at: now,
 		})
-		.select(
-			"id, name, category, status, preview, variables, last_synced_at, locale",
-		)
+		.select("*")
 		.single();
 
 	if (insertResult.error) {
@@ -187,18 +199,7 @@ export const createTemplateInSupabase = async (
 		);
 	}
 
-	const row = insertResult.data;
-
-	return {
-		id: row.id,
-		name: row.name,
-		category: row.category,
-		locale: row.locale,
-		status: mapTemplateStatus(row.status),
-		variables: row.variables,
-		preview: row.preview,
-		lastSyncedAt: row.last_synced_at,
-	};
+	return mapTemplateRow(insertResult.data);
 };
 
 export const mapMetaCategoryToLocal = (
@@ -276,6 +277,68 @@ export interface TemplateSyncSummary {
 	readonly unchanged: number;
 	readonly total: number;
 }
+
+export interface TemplateOrganizationInput {
+	readonly id: string;
+	readonly prettyName?: string | null;
+	readonly workspaceDisplayOrder?: number | null;
+	readonly workspaceHidden?: boolean;
+}
+
+export const updateTemplateOrganizationInSupabase = async (
+	admin: SupabaseClient<Database>,
+	workspaceId: string,
+	templates: readonly TemplateOrganizationInput[],
+): Promise<Template[]> => {
+	if (templates.length === 0) {
+		return listTemplatesFromSupabase(admin, 200, 0, workspaceId);
+	}
+
+	const requestedIds = templates.map((template) => template.id);
+	const { data: existingRows, error: existingError } = await admin
+		.from("templates")
+		.select("id")
+		.eq("workspace_id", workspaceId)
+		.in("id", requestedIds);
+	if (existingError) {
+		throw new Error(`validate template organization: ${existingError.message}`);
+	}
+
+	const existingIds = new Set((existingRows ?? []).map((row) => row.id));
+	const missingIds = requestedIds.filter((id) => !existingIds.has(id));
+	if (missingIds.length > 0) {
+		throw new Error(
+			`template organization includes ${missingIds.length} template(s) outside this workspace`,
+		);
+	}
+
+	const now = nowIso();
+
+	for (const [index, template] of templates.entries()) {
+		const displayOrder = template.workspaceDisplayOrder ?? index;
+		const { error } = await admin
+			.from("templates")
+			.update({
+				pretty_name:
+					template.prettyName && template.prettyName.trim().length > 0
+						? template.prettyName.trim()
+						: null,
+				workspace_display_order: displayOrder,
+				workspace_hidden: template.workspaceHidden ?? false,
+				updated_at: now,
+			})
+			.eq("id", template.id)
+			.eq("workspace_id", workspaceId);
+
+		if (error) {
+			throw new Error(
+				`update template organization ${template.id}: ${error.message}`,
+			);
+		}
+	}
+
+	return fetchTemplatesForWorkspace(admin, workspaceId, templates.length, 0);
+};
 
 export const syncTemplatesFromMetaInSupabase = async (
 	admin: SupabaseClient<Database>,

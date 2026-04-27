@@ -196,6 +196,7 @@ export {
 	createTemplateInSupabase,
 	listTemplatesFromSupabase,
 	syncTemplatesFromMetaInSupabase,
+	updateTemplateOrganizationInSupabase,
 } from "./adapters/templates";
 // ─── Webhooks ───
 export {
