@@ -34,9 +34,9 @@ import type { Route } from "next";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useDeferredValue, useMemo, useState } from "react";
+import { TemplateSubnav } from "@/components/templates/template-subnav";
 import { FilterTabs } from "@/components/ui/filter-tabs";
 import { usePublishMargaretContext } from "@/hooks/use-publish-margaret-context";
-import { TemplateSubnav } from "@/components/templates/template-subnav";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -128,9 +128,7 @@ interface StatCardProps {
 const StatCard = ({ label, count, dotClass }: StatCardProps) => (
 	<div className="rounded-xl border border-border/70 p-4">
 		<div className="flex items-center gap-2">
-			{dotClass ? (
-				<span className={`size-2 rounded-full ${dotClass}`} />
-			) : null}
+			{dotClass ? <span className={`size-2 rounded-full ${dotClass}`} /> : null}
 			<span className="text-xs text-muted-foreground">{label}</span>
 		</div>
 		<div className="mt-2 text-2xl font-semibold tracking-tight">{count}</div>

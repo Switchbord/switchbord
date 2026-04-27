@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+
 /**
  * BORD-342 backfill: Re-download Meta media for inbound messages
  * that have null media_type despite having media content in their raw payload.
@@ -11,9 +12,9 @@
  *   SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY (or reads from .env.local)
  */
 
-import { createClient } from "@supabase/supabase-js";
-import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { createClient } from "@supabase/supabase-js";
 
 // ---------------------------------------------------------------------------
 // Config
@@ -28,15 +29,20 @@ if (!process.env.SUPABASE_URL) {
 		for (const line of env.split("\n")) {
 			const [key, ...rest] = line.split("=");
 			if (key && rest.length > 0 && !process.env[key.trim()]) {
-				process.env[key.trim()] = rest.join("=").trim().replace(/^["']|["']$/g, "");
+				process.env[key.trim()] = rest
+					.join("=")
+					.trim()
+					.replace(/^["']|["']$/g, "");
 			}
 		}
 	} catch {}
 }
 
-const SUPABASE_URL = process.env.SUPABASE_URL ?? process.env.NEXT_PUBLIC_SUPABASE_URL;
+const SUPABASE_URL =
+	process.env.SUPABASE_URL ?? process.env.NEXT_PUBLIC_SUPABASE_URL;
 const SERVICE_ROLE_KEY =
-	process.env.SUPABASE_SERVICE_ROLE_KEY ?? process.env.NEXT_SUPABASE_SERVICE_ROLE_KEY;
+	process.env.SUPABASE_SERVICE_ROLE_KEY ??
+	process.env.NEXT_SUPABASE_SERVICE_ROLE_KEY;
 
 if (!SUPABASE_URL || !SERVICE_ROLE_KEY) {
 	console.error("Missing SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY");
@@ -62,7 +68,11 @@ const MIME_TO_EXT = {
 function extForMime(mime) {
 	if (!mime) return "bin";
 	const normalized = mime.split(";")[0].trim().toLowerCase();
-	return MIME_TO_EXT[normalized] ?? normalized.split("/")[1]?.replace(/[^a-z0-9]/g, "") ?? "bin";
+	return (
+		MIME_TO_EXT[normalized] ??
+		normalized.split("/")[1]?.replace(/[^a-z0-9]/g, "") ??
+		"bin"
+	);
 }
 
 function buildS3Key(workspaceId, messageId, mimeType, sha256) {
@@ -71,10 +81,9 @@ function buildS3Key(workspaceId, messageId, mimeType, sha256) {
 	const mm = String(now.getUTCMonth() + 1).padStart(2, "0");
 	const dd = String(now.getUTCDate()).padStart(2, "0");
 	const ext = extForMime(mimeType);
-	const disc = (sha256?.slice(0, 8) ?? Math.random().toString(16).slice(2, 10)).replace(
-		/[^a-z0-9]/gi,
-		"",
-	);
+	const disc = (
+		sha256?.slice(0, 8) ?? Math.random().toString(16).slice(2, 10)
+	).replace(/[^a-z0-9]/gi, "");
 	return `${workspaceId}/${yyyy}-${mm}-${dd}/${messageId}-${disc}.${ext}`;
 }
 
@@ -84,7 +93,9 @@ async function downloadMetaMedia(mediaId, accessToken) {
 		headers: { Authorization: `Bearer ${accessToken}` },
 	});
 	if (!metaRes.ok) {
-		throw new Error(`metadata fetch failed ${metaRes.status}: ${await metaRes.text()}`);
+		throw new Error(
+			`metadata fetch failed ${metaRes.status}: ${await metaRes.text()}`,
+		);
 	}
 	const meta = await metaRes.json();
 	if (!meta.url) throw new Error(`no url in metadata for ${mediaId}`);
@@ -94,10 +105,17 @@ async function downloadMetaMedia(mediaId, accessToken) {
 		headers: { Authorization: `Bearer ${accessToken}` },
 	});
 	if (!binRes.ok) {
-		throw new Error(`binary fetch failed ${binRes.status}: ${await binRes.text()}`);
+		throw new Error(
+			`binary fetch failed ${binRes.status}: ${await binRes.text()}`,
+		);
 	}
 	const buf = Buffer.from(await binRes.arrayBuffer());
-	return { buffer: buf, mimeType: meta.mime_type, sha256: meta.sha256, fileSize: meta.file_size };
+	return {
+		buffer: buf,
+		mimeType: meta.mime_type,
+		sha256: meta.sha256,
+		fileSize: meta.file_size,
+	};
 }
 
 // ---------------------------------------------------------------------------
@@ -105,9 +123,13 @@ async function downloadMetaMedia(mediaId, accessToken) {
 // ---------------------------------------------------------------------------
 async function uploadToStorage(bucket, key, buffer, mimeType) {
 	const storageBase =
-		process.env.STORAGE_ENDPOINT ?? process.env.STORAGE_S3_ENDPOINT ?? "http://localhost:9000";
-	const accessKey = process.env.STORAGE_ACCESS_KEY ?? process.env.STORAGE_S3_ACCESS_KEY;
-	const secretKey = process.env.STORAGE_SECRET_KEY ?? process.env.STORAGE_S3_SECRET_KEY;
+		process.env.STORAGE_ENDPOINT ??
+		process.env.STORAGE_S3_ENDPOINT ??
+		"http://localhost:9000";
+	const accessKey =
+		process.env.STORAGE_ACCESS_KEY ?? process.env.STORAGE_S3_ACCESS_KEY;
+	const secretKey =
+		process.env.STORAGE_SECRET_KEY ?? process.env.STORAGE_S3_SECRET_KEY;
 
 	if (!accessKey || !secretKey) {
 		throw new Error("Missing STORAGE_ACCESS_KEY / STORAGE_SECRET_KEY");
@@ -153,7 +175,13 @@ async function main() {
 
 	console.log(`Found ${messages.length} inbound messages with null media_type`);
 
-	const mediaTypes = new Set(["image", "video", "audio", "document", "sticker"]);
+	const mediaTypes = new Set([
+		"image",
+		"video",
+		"audio",
+		"document",
+		"sticker",
+	]);
 	const toProcess = messages.filter((m) => {
 		const msgType = m.payload?.messageType ?? m.payload?.type;
 		return msgType && mediaTypes.has(msgType);
@@ -172,7 +200,11 @@ async function main() {
 	let failed = 0;
 
 	for (const msg of toProcess) {
-		const { workspace_id: workspaceId, id: messageId, provider_message_id } = msg;
+		const {
+			workspace_id: workspaceId,
+			id: messageId,
+			provider_message_id,
+		} = msg;
 		const payload = msg.payload ?? {};
 		const msgType = payload.messageType ?? payload.type;
 		const mediaObj = payload[msgType];
@@ -205,7 +237,8 @@ async function main() {
 				p_workspace_id: workspaceId,
 				p_kind: "meta-access-token",
 			});
-			tokenCache[workspaceId] = secret ?? process.env.WHATSAPP_META_ACCESS_TOKEN;
+			tokenCache[workspaceId] =
+				secret ?? process.env.WHATSAPP_META_ACCESS_TOKEN;
 		}
 
 		const accessToken = tokenCache[workspaceId];
@@ -217,12 +250,22 @@ async function main() {
 
 		try {
 			const downloaded = await downloadMetaMedia(metaMediaId, accessToken);
-			const key = buildS3Key(workspaceId, provider_message_id, downloaded.mimeType, downloaded.sha256);
+			const key = buildS3Key(
+				workspaceId,
+				provider_message_id,
+				downloaded.mimeType,
+				downloaded.sha256,
+			);
 			const bucket = "message-media";
 
 			let publicUrl;
 			try {
-				publicUrl = await uploadToStorage(bucket, key, downloaded.buffer, downloaded.mimeType);
+				publicUrl = await uploadToStorage(
+					bucket,
+					key,
+					downloaded.buffer,
+					downloaded.mimeType,
+				);
 			} catch (uploadErr) {
 				if (/NoSuchBucket|does not exist/i.test(String(uploadErr))) {
 					publicUrl = await uploadToStorage(
@@ -244,7 +287,8 @@ async function main() {
 				media_sha256: downloaded.sha256 ?? mediaObj.sha256 ?? null,
 				media_caption: mediaObj.caption ?? null,
 				media_filename: mediaObj.filename ?? null,
-				media_size_bytes: downloaded.fileSize ?? downloaded.buffer.length ?? null,
+				media_size_bytes:
+					downloaded.fileSize ?? downloaded.buffer.length ?? null,
 			};
 
 			const { error: updateError } = await supabase

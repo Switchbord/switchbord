@@ -142,7 +142,7 @@ const componentsForMeta = (components: WaComponent[]): unknown[] =>
 		if (c.type === "CALL_PERMISSION_REQUEST") {
 			return { type: "CALL_PERMISSION_REQUEST", text: c.text };
 		}
-			return c;
+		return c;
 	});
 
 interface Params {

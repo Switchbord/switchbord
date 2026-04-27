@@ -210,11 +210,7 @@ export function TemplateVariablesDialog({
 
 	return (
 		<Dialog open={open} onOpenChange={onOpenChange}>
-			<DialogContent
-				className={
-					hasVariables ? "max-w-2xl" : "max-w-md"
-				}
-			>
+			<DialogContent className={hasVariables ? "max-w-2xl" : "max-w-md"}>
 				<DialogHeader>
 					<DialogTitle>Fill in template variables</DialogTitle>
 					<p className="text-xs text-muted-foreground mt-0.5">
@@ -224,39 +220,47 @@ export function TemplateVariablesDialog({
 
 				{hasVariables ? (
 					<div className="grid grid-cols-2 gap-6 py-2">
-				{/* Left: variable inputs */}
-					<div className="flex flex-col gap-4">
-						{vars.map((variable, i) => {
-							return (
-								<div key={variable} className="flex flex-col gap-1.5">
-									<Label className="text-sm">Variable {variable}</Label>
-									<Input
-										placeholder={`Enter value for ${variable}`}
-										value={values[i] ?? ""}
-										onChange={(e) => handleValueChange(i, e.target.value)}
-										disabled={isSending}
-									/>
-								</div>
-							);
-						})}
-						{buttonUrlVars.map((b, btnIdx) => {
-							const valueIndex = vars.length + btnIdx;
-							return (
-								<div key={`btn-url-${b.buttonIndex}`} className="flex flex-col gap-1.5">
-									<Label className="text-sm">Button URL suffix</Label>
-									<Input
-										placeholder="e.g. pay/abc123"
-										value={values[valueIndex] ?? ""}
-										onChange={(e) => handleValueChange(valueIndex, e.target.value)}
-										disabled={isSending}
-									/>
-									<p className="text-xs text-muted-foreground">
-										{b.urlTemplate.replace(/\{\{\d+\}\}/, values[valueIndex] || "…")}
-									</p>
-								</div>
-							);
-						})}
-					</div>
+						{/* Left: variable inputs */}
+						<div className="flex flex-col gap-4">
+							{vars.map((variable, i) => {
+								return (
+									<div key={variable} className="flex flex-col gap-1.5">
+										<Label className="text-sm">Variable {variable}</Label>
+										<Input
+											placeholder={`Enter value for ${variable}`}
+											value={values[i] ?? ""}
+											onChange={(e) => handleValueChange(i, e.target.value)}
+											disabled={isSending}
+										/>
+									</div>
+								);
+							})}
+							{buttonUrlVars.map((b, btnIdx) => {
+								const valueIndex = vars.length + btnIdx;
+								return (
+									<div
+										key={`btn-url-${b.buttonIndex}`}
+										className="flex flex-col gap-1.5"
+									>
+										<Label className="text-sm">Button URL suffix</Label>
+										<Input
+											placeholder="e.g. pay/abc123"
+											value={values[valueIndex] ?? ""}
+											onChange={(e) =>
+												handleValueChange(valueIndex, e.target.value)
+											}
+											disabled={isSending}
+										/>
+										<p className="text-xs text-muted-foreground">
+											{b.urlTemplate.replace(
+												/\{\{\d+\}\}/,
+												values[valueIndex] || "…",
+											)}
+										</p>
+									</div>
+								);
+							})}
+						</div>
 
 						{/* Right: preview */}
 						<div className="bg-muted/40 rounded-xl p-4 flex flex-col gap-2">

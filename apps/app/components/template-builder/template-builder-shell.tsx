@@ -43,8 +43,8 @@ import { ComponentTree } from "./component-tree";
 import { BodyEditor } from "./editors/body-editor";
 import { ButtonsEditor } from "./editors/buttons-editor";
 import {
-	CallPermissionEditor,
 	buildCallPermissionComponents,
+	CallPermissionEditor,
 	callPermissionStateFromComponents,
 } from "./editors/call-permission-editor";
 import { CAROUSEL_CARDS_MIN, CarouselEditor } from "./editors/carousel-editor";
@@ -52,7 +52,7 @@ import { CouponEditor } from "./editors/coupon-editor";
 import { FooterEditor } from "./editors/footer-editor";
 import { HeaderMediaEditor } from "./editors/header-media-editor";
 import { HeaderTextEditor } from "./editors/header-text-editor";
-import { LtoEditor, createEmptyLtoValue } from "./editors/lto-editor";
+import { createEmptyLtoValue, LtoEditor } from "./editors/lto-editor";
 import { VariablePanel } from "./editors/variable-panel";
 import { type BuilderTemplate, createEmptyTemplate } from "./template-mapper";
 
@@ -63,7 +63,12 @@ export type ComponentKey =
 	| "BUTTONS"
 	| "CAROUSEL";
 
-type TemplateMode = "standard" | "carousel" | "coupon_code" | "lto" | "call_permission";
+type TemplateMode =
+	| "standard"
+	| "carousel"
+	| "coupon_code"
+	| "lto"
+	| "call_permission";
 
 const LANGUAGES: Array<{ value: string; label: string }> = [
 	{ value: "en_US", label: "English (US)" },
@@ -111,14 +116,16 @@ export function TemplateBuilderShell({ mode, initialTemplate }: Props) {
 									c.type === "BUTTONS" &&
 									"buttons" in c &&
 									Array.isArray(c.buttons) &&
-									c.buttons.some((b: { type: string }) => b.type === "COPY_CODE"),
-					  )
-					? "coupon_code"
-					: template.components.some(
-								(c) => c.type === "CALL_PERMISSION_REQUEST",
-					  )
-					? "call_permission"
-					: "standard",
+									c.buttons.some(
+										(b: { type: string }) => b.type === "COPY_CODE",
+									),
+							)
+						? "coupon_code"
+						: template.components.some(
+									(c) => c.type === "CALL_PERMISSION_REQUEST",
+								)
+							? "call_permission"
+							: "standard",
 		[template.components],
 	);
 
@@ -148,53 +155,53 @@ export function TemplateBuilderShell({ mode, initialTemplate }: Props) {
 					updatedAt: new Date().toISOString(),
 				}));
 				setSelected("CAROUSEL");
-		} else if (mode === "coupon_code") {
-			// Switch to coupon_code: set MARKETING category + inject BODY + BUTTONS(COPY_CODE).
-			const existingBody = template.components.find((c) => c.type === "BODY");
-			const bodyComp: WaComponent = existingBody ?? {
-				type: "BODY",
-				text: "Use code {{1}} at checkout for your exclusive discount.",
-				example: { body_text: [["PROMO20"]] },
-			};
-			const couponButtons: WaComponent = {
-				type: "BUTTONS",
-				buttons: [{ type: "COPY_CODE", example: ["PROMO20"] }],
-			};
-			setTemplate((prev) => ({
-				...prev,
-				category: "MARKETING", // coupon_code must be MARKETING
-				components: [bodyComp, couponButtons],
-				updatedAt: new Date().toISOString(),
-			}));
-			setSelected("BODY");
-		} else if (mode === "lto") {
-			// Switch to LTO: set MARKETING category + inject LTO_COMPONENT + BODY + BUTTONS(COPY_CODE).
-			const empty = createEmptyLtoValue();
-			const ltoComps: WaComponent[] = [
-				empty.lto as LimitedTimeOfferComponent,
-				empty.body,
-				empty.buttons,
-			];
-			setTemplate((prev) => ({
-				...prev,
-				category: "MARKETING", // LTO must be MARKETING
-				components: ltoComps,
-				updatedAt: new Date().toISOString(),
-			}));
-			setSelected("BODY");
-		} else if (mode === "call_permission") {
-			// Switch to call_permission: set MARKETING category + inject BODY + CALL_PERMISSION_REQUEST.
-			const cprComps = buildCallPermissionComponents(
-				callPermissionStateFromComponents(template.components),
-			);
-			setTemplate((prev) => ({
-				...prev,
-				category: "MARKETING", // call_permission must be MARKETING
-				components: cprComps,
-				updatedAt: new Date().toISOString(),
-			}));
-			setSelected("BODY");
-		} else {
+			} else if (mode === "coupon_code") {
+				// Switch to coupon_code: set MARKETING category + inject BODY + BUTTONS(COPY_CODE).
+				const existingBody = template.components.find((c) => c.type === "BODY");
+				const bodyComp: WaComponent = existingBody ?? {
+					type: "BODY",
+					text: "Use code {{1}} at checkout for your exclusive discount.",
+					example: { body_text: [["PROMO20"]] },
+				};
+				const couponButtons: WaComponent = {
+					type: "BUTTONS",
+					buttons: [{ type: "COPY_CODE", example: ["PROMO20"] }],
+				};
+				setTemplate((prev) => ({
+					...prev,
+					category: "MARKETING", // coupon_code must be MARKETING
+					components: [bodyComp, couponButtons],
+					updatedAt: new Date().toISOString(),
+				}));
+				setSelected("BODY");
+			} else if (mode === "lto") {
+				// Switch to LTO: set MARKETING category + inject LTO_COMPONENT + BODY + BUTTONS(COPY_CODE).
+				const empty = createEmptyLtoValue();
+				const ltoComps: WaComponent[] = [
+					empty.lto as LimitedTimeOfferComponent,
+					empty.body,
+					empty.buttons,
+				];
+				setTemplate((prev) => ({
+					...prev,
+					category: "MARKETING", // LTO must be MARKETING
+					components: ltoComps,
+					updatedAt: new Date().toISOString(),
+				}));
+				setSelected("BODY");
+			} else if (mode === "call_permission") {
+				// Switch to call_permission: set MARKETING category + inject BODY + CALL_PERMISSION_REQUEST.
+				const cprComps = buildCallPermissionComponents(
+					callPermissionStateFromComponents(template.components),
+				);
+				setTemplate((prev) => ({
+					...prev,
+					category: "MARKETING", // call_permission must be MARKETING
+					components: cprComps,
+					updatedAt: new Date().toISOString(),
+				}));
+				setSelected("BODY");
+			} else {
 				// Switch to standard: remove carousel/LTO components.
 				const existingBody = template.components.find((c) => c.type === "BODY");
 				const bodyComp: WaComponent = existingBody ?? {
@@ -446,13 +453,13 @@ export function TemplateBuilderShell({ mode, initialTemplate }: Props) {
 						<SelectTrigger className="h-8 w-32">
 							<SelectValue />
 						</SelectTrigger>
-					<SelectContent>
-					<SelectItem value="standard">Standard</SelectItem>
-					<SelectItem value="carousel">Carousel</SelectItem>
-					<SelectItem value="coupon_code">Coupon Code</SelectItem>
-					<SelectItem value="lto">Limited-Time Offer</SelectItem>
-					<SelectItem value="call_permission">Call Permission</SelectItem>
-					</SelectContent>
+						<SelectContent>
+							<SelectItem value="standard">Standard</SelectItem>
+							<SelectItem value="carousel">Carousel</SelectItem>
+							<SelectItem value="coupon_code">Coupon Code</SelectItem>
+							<SelectItem value="lto">Limited-Time Offer</SelectItem>
+							<SelectItem value="call_permission">Call Permission</SelectItem>
+						</SelectContent>
 					</Select>
 				</div>
 				<div className="flex items-center gap-2">
@@ -460,7 +467,9 @@ export function TemplateBuilderShell({ mode, initialTemplate }: Props) {
 					<Select
 						onValueChange={(v) => update({ category: v as WaTemplateCategory })}
 						value={template.category}
-						disabled={templateMode === "carousel" || templateMode === "call_permission"}
+						disabled={
+							templateMode === "carousel" || templateMode === "call_permission"
+						}
 					>
 						<SelectTrigger className="h-8 w-36">
 							<SelectValue />
@@ -628,99 +637,108 @@ export function TemplateBuilderShell({ mode, initialTemplate }: Props) {
 										value={buttons}
 									/>
 								)}
-				{selected === "CAROUSEL" &&
-								templateMode === "carousel" &&
-								(() => {
-									const carouselComp = components.find(
-										(c): c is CarouselComponent => c.type === "CAROUSEL",
-									);
-									if (!carouselComp) return null;
-									return (
-										<CarouselEditor
-											onChange={(next) => updateComponent("CAROUSEL", next)}
-											value={carouselComp}
-										/>
-									);
-								})()}
-			{templateMode === "coupon_code" && (
-				<CouponEditor
-					components={components}
-					onChange={(next) =>
-						setTemplate((prev) => ({
-							...prev,
-							components: next,
-							updatedAt: new Date().toISOString(),
-						}))
-					}
-				/>
-			)}
-			{templateMode === "lto" &&
-				(() => {
-					const ltoComp = components.find(
-						(c): c is LimitedTimeOfferComponent =>
-							c.type === "LIMITED_TIME_OFFER",
-					);
-					const bodyComp = components.find((c) => c.type === "BODY");
-					const buttonsComp = components.find((c) => c.type === "BUTTONS");
-					if (!ltoComp) return null;
-					return (
-						<LtoEditor
-							value={{
-								lto: ltoComp,
-								body: bodyComp?.type === "BODY"
-									? bodyComp
-									: { type: "BODY", text: "" },
-								buttons: buttonsComp?.type === "BUTTONS"
-									? buttonsComp
-									: { type: "BUTTONS", buttons: [{ type: "COPY_CODE", example: [""] }] },
-							}}
-							onChange={(next) => {
-								setTemplate((prev) => {
-									const others = prev.components.filter(
-										(c) =>
-											c.type !== "LIMITED_TIME_OFFER" &&
-											c.type !== "BODY" &&
-											c.type !== "BUTTONS",
-									);
-									return {
-										...prev,
-										components: [
-											...others,
-											next.lto,
-											next.body,
-											next.buttons,
-										],
-										updatedAt: new Date().toISOString(),
-									};
-								});
-							}}
-						/>
-					);
-		})()}
+								{selected === "CAROUSEL" &&
+									templateMode === "carousel" &&
+									(() => {
+										const carouselComp = components.find(
+											(c): c is CarouselComponent => c.type === "CAROUSEL",
+										);
+										if (!carouselComp) return null;
+										return (
+											<CarouselEditor
+												onChange={(next) => updateComponent("CAROUSEL", next)}
+												value={carouselComp}
+											/>
+										);
+									})()}
+								{templateMode === "coupon_code" && (
+									<CouponEditor
+										components={components}
+										onChange={(next) =>
+											setTemplate((prev) => ({
+												...prev,
+												components: next,
+												updatedAt: new Date().toISOString(),
+											}))
+										}
+									/>
+								)}
+								{templateMode === "lto" &&
+									(() => {
+										const ltoComp = components.find(
+											(c): c is LimitedTimeOfferComponent =>
+												c.type === "LIMITED_TIME_OFFER",
+										);
+										const bodyComp = components.find((c) => c.type === "BODY");
+										const buttonsComp = components.find(
+											(c) => c.type === "BUTTONS",
+										);
+										if (!ltoComp) return null;
+										return (
+											<LtoEditor
+												value={{
+													lto: ltoComp,
+													body:
+														bodyComp?.type === "BODY"
+															? bodyComp
+															: { type: "BODY", text: "" },
+													buttons:
+														buttonsComp?.type === "BUTTONS"
+															? buttonsComp
+															: {
+																	type: "BUTTONS",
+																	buttons: [
+																		{ type: "COPY_CODE", example: [""] },
+																	],
+																},
+												}}
+												onChange={(next) => {
+													setTemplate((prev) => {
+														const others = prev.components.filter(
+															(c) =>
+																c.type !== "LIMITED_TIME_OFFER" &&
+																c.type !== "BODY" &&
+																c.type !== "BUTTONS",
+														);
+														return {
+															...prev,
+															components: [
+																...others,
+																next.lto,
+																next.body,
+																next.buttons,
+															],
+															updatedAt: new Date().toISOString(),
+														};
+													});
+												}}
+											/>
+										);
+									})()}
 
-			{templateMode === "call_permission" && (
-				<CallPermissionEditor
-					components={components}
-					onChange={(next) =>
-						setTemplate((prev) => ({
-							...prev,
-							components: next,
-							updatedAt: new Date().toISOString(),
-						}))
-					}
-				/>
-			)}
+								{templateMode === "call_permission" && (
+									<CallPermissionEditor
+										components={components}
+										onChange={(next) =>
+											setTemplate((prev) => ({
+												...prev,
+												components: next,
+												updatedAt: new Date().toISOString(),
+											}))
+										}
+									/>
+								)}
 
-			{/* BORD-366: Creative Optimizations — only for MARKETING templates */}
-				{template.category === "MARKETING" && (
-					<CreativeOptimizationsPanel
-						value={template.degreesOfFreedomSpec}
-						onChange={(spec) => update({ degreesOfFreedomSpec: spec })}
-					/>
-				)}
-					</div>
-				</div>
-			</ResizablePanel>
+								{/* BORD-366: Creative Optimizations — only for MARKETING templates */}
+								{template.category === "MARKETING" && (
+									<CreativeOptimizationsPanel
+										value={template.degreesOfFreedomSpec}
+										onChange={(spec) => update({ degreesOfFreedomSpec: spec })}
+									/>
+								)}
+							</div>
+						</div>
+					</ResizablePanel>
 					<ResizableHandle withHandle />
 
 					{/* Right pane: preview */}
@@ -735,13 +753,13 @@ export function TemplateBuilderShell({ mode, initialTemplate }: Props) {
 								<WhatsAppTemplatePreview
 									components={
 										components as Array<{
-								type:
-											| "HEADER"
-											| "BODY"
-											| "FOOTER"
-											| "BUTTONS"
-											| "CAROUSEL"
-											| "LIMITED_TIME_OFFER";
+											type:
+												| "HEADER"
+												| "BODY"
+												| "FOOTER"
+												| "BUTTONS"
+												| "CAROUSEL"
+												| "LIMITED_TIME_OFFER";
 											format?:
 												| "TEXT"
 												| "IMAGE"
@@ -754,20 +772,20 @@ export function TemplateBuilderShell({ mode, initialTemplate }: Props) {
 												text: string;
 												url?: string;
 											}>;
-					cards?: Array<{
-									components: Array<{
-										type: string;
-										format?: string;
-										text?: string;
-										buttons?: Array<{ type: string; text?: string }>;
-									}>;
-								}>;
-								limited_time_offer?: {
-									text: string;
-									has_expiration: boolean;
-									expiration_time_ms?: number;
-								};
-							}>
+											cards?: Array<{
+												components: Array<{
+													type: string;
+													format?: string;
+													text?: string;
+													buttons?: Array<{ type: string; text?: string }>;
+												}>;
+											}>;
+											limited_time_offer?: {
+												text: string;
+												has_expiration: boolean;
+												expiration_time_ms?: number;
+											};
+										}>
 									}
 									variableValues={variableValues}
 								/>
@@ -845,8 +863,8 @@ function CreativeOptimizationsPanel({
 				<div className="mt-2 rounded-lg border bg-muted/20 p-4 space-y-4">
 					<p className="text-xs text-muted-foreground">
 						Let Meta A/B test creative variations for this marketing template
-						(MM API only). Meta may show different image or body text variants to
-						optimize engagement.
+						(MM API only). Meta may show different image or body text variants
+						to optimize engagement.
 					</p>
 
 					{/* Image variations */}
