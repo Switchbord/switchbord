@@ -236,6 +236,16 @@ export const mapWorkspaceInviteRow = (
 	status: row.status as WorkspaceInviteStatus,
 	createdAt: row.created_at,
 	expiresAt: row.expires_at ?? undefined,
+	emailProviderId:
+		((row as Record<string, unknown>).email_provider_id as
+			| string
+			| undefined) ?? undefined,
+	emailStatus:
+		((row as Record<string, unknown>)
+			.email_status as WorkspaceInviteSummary["emailStatus"]) ?? undefined,
+	emailError:
+		((row as Record<string, unknown>).email_last_error as string | undefined) ??
+		undefined,
 });
 
 export const listWorkspaceInvitesInSupabase = async (
@@ -388,6 +398,38 @@ export const createWorkspaceInviteInSupabase = async (
 		inviterName,
 		inviteUrl: finalInviteUrl,
 	} satisfies SendInviteEmailInput);
+
+	// Persist the send result so the UI can surface delivery status immediately.
+	const emailPersistPayload =
+		"id" in emailResult
+			? {
+					email_provider_id: emailResult.id,
+					email_status: "queued" as const,
+					email_sent_at: nowIso(),
+					email_last_error: null as null,
+				}
+			: {
+					email_provider_id: null as null,
+					email_status: "send_failed" as const,
+					email_sent_at: null as null,
+					email_last_error: emailResult.error,
+				};
+
+	const targetInviteId = inviteIdForUrl;
+	if (targetInviteId) {
+		// biome-ignore lint/suspicious/noExplicitAny: new columns added by migration, types not yet regenerated
+		const updateEmail = await (admin as any)
+			.from("workspace_invites")
+			.update(emailPersistPayload)
+			.eq("id", targetInviteId);
+		if (updateEmail.error) {
+			console.warn(
+				"[createWorkspaceInvite] failed to persist email status:",
+				updateEmail.error.message,
+			);
+		}
+	}
+
 	if ("error" in emailResult) {
 		console.warn(
 			"[sendInviteEmail] Failed to send invite email:",
@@ -881,6 +923,35 @@ export const resendWorkspaceInviteInSupabase = async (
 		inviterName: resendInviterName,
 		inviteUrl,
 	} satisfies SendInviteEmailInput);
+
+	// Persist the resend result.
+	const resendEmailPersistPayload =
+		"id" in resendEmailResult
+			? {
+					email_provider_id: resendEmailResult.id,
+					email_status: "queued" as const,
+					email_sent_at: nowIso(),
+					email_last_error: null as null,
+				}
+			: {
+					email_provider_id: null as null,
+					email_status: "send_failed" as const,
+					email_sent_at: null as null,
+					email_last_error: resendEmailResult.error,
+				};
+
+	// biome-ignore lint/suspicious/noExplicitAny: new columns added by migration, types not yet regenerated
+	const resendPersistUpdate = await (admin as any)
+		.from("workspace_invites")
+		.update(resendEmailPersistPayload)
+		.eq("id", inviteResult.data.id);
+	if (resendPersistUpdate.error) {
+		console.warn(
+			"[resendWorkspaceInvite] failed to persist email status:",
+			resendPersistUpdate.error.message,
+		);
+	}
+
 	if ("error" in resendEmailResult) {
 		console.warn(
 			"[sendInviteEmail] Failed to resend invite email:",

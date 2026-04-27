@@ -244,6 +244,26 @@ export interface WorkspaceMemberSummary {
 	readonly joinedAt: string;
 }
 
+/**
+ * Email delivery status as reported by Resend.
+ *   null        — email not yet attempted (e.g. send skipped due to missing RESEND_API_KEY)
+ *   queued      — Resend accepted the send request (got an email ID back)
+ *   send_failed — our call to Resend returned an error
+ *   sent        — Resend's MTA dispatched the message
+ *   delivered   — recipient MTA confirmed delivery
+ *   delivery_delayed — temporary soft bounce, Resend retrying
+ *   bounced     — hard bounce (bad address / rejected)
+ *   complained  — spam complaint
+ */
+export type InviteEmailStatus =
+	| "queued"
+	| "send_failed"
+	| "sent"
+	| "delivered"
+	| "delivery_delayed"
+	| "bounced"
+	| "complained";
+
 export interface WorkspaceInviteSummary {
 	readonly id: string;
 	readonly email: string;
@@ -251,6 +271,12 @@ export interface WorkspaceInviteSummary {
 	readonly status: WorkspaceInviteStatus;
 	readonly createdAt: string;
 	readonly expiresAt?: string;
+	/** Resend email ID (re_xxx) — present once a send was attempted. */
+	readonly emailProviderId?: string;
+	/** Delivery status from Resend. Null = never attempted. */
+	readonly emailStatus?: InviteEmailStatus;
+	/** Human-readable error when emailStatus is send_failed or bounced. */
+	readonly emailError?: string;
 }
 
 export interface WorkspaceAccessSettings {

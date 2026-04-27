@@ -20,7 +20,17 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from "@repo/design-system/components/ui/select";
-import type { SettingsOverview, WorkspaceMemberRole } from "@repo/domain";
+import {
+	Tooltip,
+	TooltipContent,
+	TooltipProvider,
+	TooltipTrigger,
+} from "@repo/design-system/components/ui/tooltip";
+import type {
+	InviteEmailStatus,
+	SettingsOverview,
+	WorkspaceMemberRole,
+} from "@repo/domain";
 import {
 	MailPlusIcon,
 	RefreshCcwIcon,
@@ -68,7 +78,66 @@ const CHANGEABLE_ROLES: readonly WorkspaceMemberRole[] = [
 ] as const;
 
 // ---------------------------------------------------------------------------
-// Utility
+// Email delivery status dot
+// ---------------------------------------------------------------------------
+
+type DotConfig = {
+	readonly colorClass: string;
+	readonly label: string;
+};
+
+const EMAIL_STATUS_CONFIG: Record<
+	NonNullable<InviteEmailStatus> | "none",
+	DotConfig
+> = {
+	none: { colorClass: "bg-zinc-400", label: "Email not sent yet" },
+	queued: {
+		colorClass: "bg-zinc-400",
+		label: "Queued — waiting for delivery confirmation",
+	},
+	send_failed: { colorClass: "bg-red-500", label: "Send failed" },
+	sent: {
+		colorClass: "bg-zinc-400",
+		label: "Sent — waiting for delivery confirmation",
+	},
+	delivered: { colorClass: "bg-emerald-500", label: "Delivered" },
+	delivery_delayed: {
+		colorClass: "bg-amber-400",
+		label: "Delivery delayed — Resend retrying",
+	},
+	bounced: { colorClass: "bg-red-500", label: "Bounced" },
+	complained: { colorClass: "bg-red-500", label: "Spam complaint received" },
+};
+
+const EmailStatusDot = ({
+	status,
+	error,
+}: {
+	readonly status?: InviteEmailStatus;
+	readonly error?: string;
+}) => {
+	const key = status ?? "none";
+	const config = EMAIL_STATUS_CONFIG[key] ?? EMAIL_STATUS_CONFIG.none;
+	const tooltipText = error ? `${config.label}: ${error}` : config.label;
+
+	return (
+		<TooltipProvider>
+			<Tooltip>
+				<TooltipTrigger asChild>
+					<button
+						type="button"
+						className={`inline-flex size-2.5 shrink-0 cursor-default rounded-full ${config.colorClass} focus:outline-none`}
+						aria-label={tooltipText}
+					/>
+				</TooltipTrigger>
+				<TooltipContent side="top" className="max-w-[240px] text-xs">
+					{tooltipText}
+				</TooltipContent>
+			</Tooltip>
+		</TooltipProvider>
+	);
+};
+
 // ---------------------------------------------------------------------------
 
 const emailInitial = (email: string) => email.charAt(0).toUpperCase() || "?";
@@ -215,6 +284,10 @@ const PendingInviteRow = ({
 				<div className="flex items-center gap-2">
 					<MailPlusIcon className="size-4 shrink-0 text-muted-foreground" />
 					<span className="truncate font-medium">{invite.email}</span>
+					<EmailStatusDot
+						status={invite.emailStatus}
+						error={invite.emailError}
+					/>
 				</div>
 				<p className="text-sm text-muted-foreground">
 					{formatRoleLabel(simplified)} invite · created{" "}
