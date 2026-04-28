@@ -8,8 +8,11 @@ type FakeDb = {
 	campaign_recipients: Row[];
 	contacts: Row[];
 	conversations: Row[];
+	journeys: Row[];
+	journey_versions: Row[];
 	messages: Row[];
 	message_events: Row[];
+	outbox_jobs: Row[];
 	consent_events: Row[];
 	tags: Row[];
 	contact_tag_links: Row[];
@@ -84,6 +87,24 @@ const createBaseDb = (overrides: Partial<FakeDb> = {}): FakeDb => ({
 			metadata: {},
 		},
 	],
+	journeys: [
+		{
+			id: "journey-1",
+			workspace_id: "ws-1",
+			name: "Futura follow-up",
+			status: "published",
+			last_published_at: "2026-04-28T09:00:00.000Z",
+			definition: {},
+		},
+	],
+	journey_versions: [
+		{
+			id: "journey-version-1",
+			journey_id: "journey-1",
+			version_number: 1,
+			graph: {},
+		},
+	],
 	messages: [
 		{
 			id: "outbound-1",
@@ -100,6 +121,7 @@ const createBaseDb = (overrides: Partial<FakeDb> = {}): FakeDb => ({
 		},
 	],
 	message_events: [],
+	outbox_jobs: [],
 	consent_events: [],
 	tags: [],
 	contact_tag_links: [],
@@ -293,6 +315,156 @@ const executeRoute = async (
 	});
 
 describe("executeCampaignResponseRouteInSupabase", () => {
+	it("queues a configured start_journey action exactly once with campaign trigger context", async () => {
+		const db = createBaseDb({
+			campaigns: [
+				{
+					id: "campaign-1",
+					workspace_id: "ws-1",
+					channel_id: "channel-1",
+					metadata: {
+						responseRoutes: {
+							futura_not_booked: {
+								label: "Non ho prenotato",
+								actions: [{ type: "start_journey", journeyId: "journey-1" }],
+							},
+						},
+					},
+				},
+			],
+		});
+
+		await expect(executeRoute(db, "futura_not_booked")).resolves.toMatchObject({
+			handled: true,
+			duplicate: false,
+			actions: ["tagged", "journey_queued"],
+		});
+
+		expect(db.outbox_jobs).toEqual([
+			expect.objectContaining({
+				workspace_id: "ws-1",
+				channel_id: "channel-1",
+				job_type: "journey_trigger",
+				dedupe_key:
+					"campaign-response:start-journey:recipient-1:futura_not_booked:journey-1",
+				payload: {
+					journeyId: "journey-1",
+					contactId: "contact-1",
+					channelId: "channel-1",
+					triggerContext: {
+						source: "campaign_response",
+						campaignId: "campaign-1",
+						campaignRecipientId: "recipient-1",
+						buttonId: "futura_not_booked",
+						inboundMessageId: "inbound-1",
+					},
+				},
+			}),
+		]);
+
+		await expect(executeRoute(db, "futura_not_booked")).resolves.toMatchObject({
+			handled: true,
+			duplicate: true,
+		});
+		expect(db.outbox_jobs).toHaveLength(1);
+	});
+
+	it("rejects start_journey actions for journeys outside the workspace", async () => {
+		const db = createBaseDb({
+			campaigns: [
+				{
+					id: "campaign-1",
+					workspace_id: "ws-1",
+					channel_id: "channel-1",
+					metadata: {
+						responseRoutes: {
+							futura_not_booked: {
+								label: "Non ho prenotato",
+								actions: [
+									{ type: "start_journey", journeyId: "journey-other" },
+								],
+							},
+						},
+					},
+				},
+			],
+			journeys: [
+				{
+					id: "journey-other",
+					workspace_id: "ws-2",
+					status: "published",
+					last_published_at: "2026-04-28T09:00:00.000Z",
+				},
+			],
+		});
+
+		await expect(executeRoute(db, "futura_not_booked")).rejects.toThrow(
+			"not found in workspace ws-1",
+		);
+		expect(db.outbox_jobs).toHaveLength(0);
+	});
+
+	it("records marketing opt-out even when a later opt-out response loses the first-response claim", async () => {
+		const db = createBaseDb();
+
+		await executeRoute(db, "futura_already_booked");
+		await expect(
+			executeRoute(db, "marketing_opt_out", {
+				inboundMessageId: "inbound-2",
+				providerMessageId: "wamid.inbound-2",
+			}),
+		).resolves.toMatchObject({
+			handled: false,
+			reason: "not_first_response",
+		});
+
+		expect(db.consent_events).toEqual([
+			expect.objectContaining({
+				event_type: "opted_out",
+				source: "campaign_button",
+				metadata: expect.objectContaining({
+					buttonId: "marketing_opt_out",
+					sourceResolution: "not_first_response",
+				}),
+			}),
+		]);
+		expect(db.contacts[0]).toMatchObject({
+			subscriber_status: "unsubscribed",
+			consent_state: "opted_out",
+		});
+	});
+
+	it("records marketing opt-out and does not start a journey when opt-out route is configured with start_journey", async () => {
+		const db = createBaseDb({
+			campaigns: [
+				{
+					id: "campaign-1",
+					workspace_id: "ws-1",
+					channel_id: "channel-1",
+					metadata: {
+						responseRoutes: {
+							marketing_opt_out: {
+								label: "Non contattatemi",
+								actions: [{ type: "start_journey", journeyId: "journey-1" }],
+							},
+						},
+					},
+				},
+			],
+		});
+
+		await expect(executeRoute(db, "marketing_opt_out")).resolves.toMatchObject({
+			handled: true,
+			actions: ["consent_opt_out"],
+		});
+		expect(db.consent_events).toHaveLength(1);
+		expect(db.outbox_jobs).toHaveLength(0);
+		expect(db.contacts[0]).toMatchObject({
+			subscriber_status: "unsubscribed",
+			consent_state: "opted_out",
+		});
+	});
+
 	it("records futura_not_booked, tags the contact, and opens a sales conversation", async () => {
 		const db = createBaseDb({
 			conversations: [
