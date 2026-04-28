@@ -1,17 +1,27 @@
 import { auth } from "@repo/auth/server";
+import type { WorkspaceMemberRole } from "@repo/domain";
 import { resolveOperatorWorkspaceAccessForRequest } from "@/lib/operator-access";
+import {
+	hasWorkspaceFeatureAccess,
+	type WorkspaceFeature,
+} from "@/lib/workspace-role-access";
 
-const allowedSettingsRoles = new Set([
+const allowedSettingsRoles = new Set<WorkspaceMemberRole>([
 	"owner",
 	"admin",
 	"billing",
 	"user",
 	"member",
 ]);
-const allowedAccessManagementRoles = new Set(["owner", "admin"]);
-const allowedBillingRoles = new Set(["owner", "billing"]);
+const allowedAccessManagementRoles = new Set<WorkspaceMemberRole>([
+	"owner",
+	"admin",
+]);
+const allowedBillingRoles = new Set<WorkspaceMemberRole>(["owner", "billing"]);
 
-const requireAuthorizedRole = async (allowedRoles: ReadonlySet<string>) => {
+const requireAuthorizedRole = async (
+	allowedRoles: ReadonlySet<WorkspaceMemberRole>,
+) => {
 	const authState = await auth();
 
 	if (!authState.userId) {
@@ -44,6 +54,40 @@ const requireAuthorizedRole = async (allowedRoles: ReadonlySet<string>) => {
 export const requireSettingsAccess = async () => {
 	return requireAuthorizedRole(allowedSettingsRoles);
 };
+
+export const requireWorkspaceFeatureAccess = async (
+	feature: WorkspaceFeature,
+) => {
+	const session = await requireSettingsAccess();
+	if (!hasWorkspaceFeatureAccess(session.role, feature)) {
+		throw new Error("forbidden");
+	}
+	return session;
+};
+
+export const requireWorkspaceSettingsAccess = async () =>
+	requireWorkspaceFeatureAccess("workspaceSettings");
+
+export const requireChannelConfigAccess = async () =>
+	requireWorkspaceFeatureAccess("channelConfig");
+
+export const requireTemplateManagementAccess = async () =>
+	requireWorkspaceFeatureAccess("templateManagement");
+
+export const requireAiProviderConfigAccess = async () =>
+	requireWorkspaceFeatureAccess("aiProviderConfig");
+
+export const requireDeveloperConfigAccess = async () =>
+	requireWorkspaceFeatureAccess("developerConfig");
+
+export const requireApiKeysAccess = async () =>
+	requireWorkspaceFeatureAccess("apiKeys");
+
+export const requireCustomerDataAccess = async () =>
+	requireWorkspaceFeatureAccess("customerData");
+
+export const requireOperationsAccess = async () =>
+	requireWorkspaceFeatureAccess("operations");
 
 export const requireAccessManagementAccess = async () =>
 	requireAuthorizedRole(allowedAccessManagementRoles);

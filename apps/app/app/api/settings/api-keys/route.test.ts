@@ -10,6 +10,7 @@ const listApiKeysMock = vi.hoisted(() => vi.fn());
 const createApiKeyMock = vi.hoisted(() => vi.fn());
 
 vi.mock("@/lib/settings-auth", () => ({
+	requireApiKeysAccess: requireSettingsAccessMock,
 	requireSettingsAccess: requireSettingsAccessMock,
 }));
 

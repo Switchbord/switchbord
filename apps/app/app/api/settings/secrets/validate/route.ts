@@ -1,10 +1,10 @@
 import { validateWorkspaceSecrets } from "@repo/database";
 import { NextResponse } from "next/server";
-import { requireSettingsAccess } from "@/lib/settings-auth";
+import { requireChannelConfigAccess } from "@/lib/settings-auth";
 
 export const POST = async () => {
 	try {
-		const { workspaceId } = await requireSettingsAccess();
+		const { workspaceId } = await requireChannelConfigAccess();
 		const overview = await validateWorkspaceSecrets(workspaceId);
 
 		return NextResponse.json({ overview });

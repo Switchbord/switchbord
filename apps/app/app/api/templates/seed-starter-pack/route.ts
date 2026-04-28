@@ -28,7 +28,7 @@ import {
 	validateTemplate,
 } from "@repo/whatsapp";
 import { NextResponse } from "next/server";
-import { requireSettingsAccess } from "@/lib/settings-auth";
+import { requireTemplateManagementAccess } from "@/lib/settings-auth";
 
 type ResultStatus = "submitted" | "error" | "skipped" | "validation_failed";
 
@@ -106,7 +106,7 @@ export const POST = async () => {
 		// Admin-only: require an authenticated operator with settings access,
 		// then narrow to owner/admin roles. This mirrors the site-wide admin
 		// gate used by other destructive/seed routes.
-		const session = await requireSettingsAccess();
+		const session = await requireTemplateManagementAccess();
 		if (session.role !== "owner" && session.role !== "admin") {
 			return NextResponse.json({ error: "forbidden" }, { status: 403 });
 		}

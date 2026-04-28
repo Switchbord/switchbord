@@ -1,6 +1,9 @@
 import { TemplateStudio } from "@/components/template-studio";
+import { requireTemplateManagementAccess } from "@/lib/settings-auth";
 
-export default function TemplateStudioPage() {
+export default async function TemplateStudioPage() {
+	await requireTemplateManagementAccess();
+
 	return (
 		<div className="flex h-[calc(100vh-4rem)] flex-col">
 			<div className="flex items-center justify-between border-b px-6 py-3">

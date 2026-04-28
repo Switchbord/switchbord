@@ -7,6 +7,7 @@ import { SettingsContextPublisher } from "@/components/margaret-context-publishe
 import { SettingsOverviewProvider } from "@/components/settings-context";
 import { SettingsLayout } from "@/components/settings-layout";
 import { resolveOperatorWorkspaceAccessForRequest } from "@/lib/operator-access";
+import { hasAnyWorkspaceFeatureAccess } from "@/lib/workspace-role-access";
 
 export const metadata: Metadata = { title: "Settings" };
 
@@ -34,12 +35,17 @@ export default async function SettingsLayoutRoute({
 	]);
 	const currentRole = access.role ?? null;
 	const currentUserId = authState.userId ?? null;
-	const canViewSettings =
-		currentRole === "owner" ||
-		currentRole === "admin" ||
-		currentRole === "user" ||
-		currentRole === "billing" ||
-		currentRole === "member";
+	const canViewSettings = hasAnyWorkspaceFeatureAccess(currentRole, [
+		"workspaceSettings",
+		"channelConfig",
+		"templateManagement",
+		"aiProviderConfig",
+		"developerConfig",
+		"apiKeys",
+		"customerData",
+		"billing",
+		"accessManagement",
+	]);
 	if (!canViewSettings) {
 		redirect("/inbox" as never);
 	}

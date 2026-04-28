@@ -19,6 +19,7 @@ import type { Route } from "next";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
+import { isContactCenterRole } from "@/lib/workspace-role-access";
 import { useSettingsOverview } from "./settings-context";
 
 // ── Navigation structure ─────────────────────────────────────────────────
@@ -28,6 +29,7 @@ type SettingsNavItem = {
 	readonly href: Route;
 	readonly icon: ReactNode;
 	readonly requiredRole?: ReadonlySet<WorkspaceMemberRole>;
+	readonly contactCenterHidden?: boolean;
 };
 
 type SettingsNavGroup = {
@@ -37,11 +39,12 @@ type SettingsNavGroup = {
 
 const canAccess = (
 	role: WorkspaceMemberRole | null,
-	required?: ReadonlySet<WorkspaceMemberRole>,
+	item: SettingsNavItem,
 ): boolean => {
-	if (!required) return true;
+	if (item.contactCenterHidden && isContactCenterRole(role)) return false;
+	if (!item.requiredRole) return true;
 	if (!role) return false;
-	return required.has(role);
+	return item.requiredRole.has(role);
 };
 
 const ACCESS_MANAGEMENT_ROLES: ReadonlySet<WorkspaceMemberRole> = new Set([
@@ -62,6 +65,7 @@ const NAV_GROUPS: readonly SettingsNavGroup[] = [
 				label: "General",
 				href: "/settings/general" as Route,
 				icon: <SettingsIcon className="size-4" />,
+				contactCenterHidden: true,
 			},
 			{
 				label: "Team",
@@ -78,6 +82,7 @@ const NAV_GROUPS: readonly SettingsNavGroup[] = [
 				label: "WhatsApp",
 				href: "/settings/integrations/channels/whatsapp" as Route,
 				icon: <MessageSquareIcon className="size-4" />,
+				contactCenterHidden: true,
 			},
 		],
 	},
@@ -93,6 +98,7 @@ const NAV_GROUPS: readonly SettingsNavGroup[] = [
 				label: "Messaging",
 				href: "/settings/messaging" as Route,
 				icon: <GlobeIcon className="size-4" />,
+				contactCenterHidden: true,
 			},
 		],
 	},
@@ -103,21 +109,25 @@ const NAV_GROUPS: readonly SettingsNavGroup[] = [
 				label: "AI providers",
 				href: "/settings/integrations/ai/providers" as Route,
 				icon: <BotIcon className="size-4" />,
+				contactCenterHidden: true,
 			},
 			{
 				label: "Voice (ElevenLabs)",
 				href: "/settings/integrations/ai/elevenlabs" as Route,
 				icon: <AudioLinesIcon className="size-4" />,
+				contactCenterHidden: true,
 			},
 			{
 				label: "Data",
 				href: "/settings/customer-data" as Route,
 				icon: <DatabaseIcon className="size-4" />,
+				contactCenterHidden: true,
 			},
 			{
 				label: "Developers",
 				href: "/settings/integrations/developers" as Route,
 				icon: <PlugZapIcon className="size-4" />,
+				contactCenterHidden: true,
 			},
 		],
 	},
@@ -134,6 +144,7 @@ const NAV_GROUPS: readonly SettingsNavGroup[] = [
 				label: "Workspaces",
 				href: "/settings/workspaces" as Route,
 				icon: <BookOpenIcon className="size-4" />,
+				contactCenterHidden: true,
 			},
 		],
 	},
@@ -190,7 +201,7 @@ const MobileNav = ({
 	pathname: string;
 }) => {
 	const allItems = groups.flatMap((group) =>
-		group.items.filter((item) => canAccess(currentRole, item.requiredRole)),
+		group.items.filter((item) => canAccess(currentRole, item)),
 	);
 
 	return (
@@ -234,7 +245,7 @@ const SidebarNav = ({
 		<div className="flex flex-col gap-6">
 			{groups.map((group, groupIndex) => {
 				const visibleItems = group.items.filter((item) =>
-					canAccess(currentRole, item.requiredRole),
+					canAccess(currentRole, item),
 				);
 				if (visibleItems.length === 0) return null;
 

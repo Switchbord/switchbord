@@ -5,8 +5,10 @@ import {
 	CardTitle,
 } from "@repo/design-system/components/ui/card";
 import Link from "next/link";
+import { requireChannelConfigAccess } from "@/lib/settings-auth";
 
-export default function SettingsChannelsPage() {
+export default async function SettingsChannelsPage() {
+	await requireChannelConfigAccess();
 	const channels = [
 		{
 			id: "whatsapp",

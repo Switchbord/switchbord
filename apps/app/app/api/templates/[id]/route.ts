@@ -5,7 +5,7 @@ import {
 	categoryWaToDb,
 	rowToBuilderTemplate,
 } from "@/components/template-builder/template-mapper";
-import { requireSettingsAccess } from "@/lib/settings-auth";
+import { requireTemplateManagementAccess } from "@/lib/settings-auth";
 
 const authError = (err: unknown) => {
 	if (err instanceof Error && err.message === "unauthenticated") {
@@ -23,7 +23,7 @@ interface Params {
 
 export const GET = async (_request: Request, { params }: Params) => {
 	try {
-		const session = await requireSettingsAccess();
+		const session = await requireTemplateManagementAccess();
 		const { id } = await params;
 		const admin = createAdminClient();
 		// biome-ignore lint/suspicious/noExplicitAny: loose typing
@@ -54,7 +54,7 @@ interface UpdatePayload {
 
 export const PUT = async (request: Request, { params }: Params) => {
 	try {
-		const session = await requireSettingsAccess();
+		const session = await requireTemplateManagementAccess();
 		const { id } = await params;
 		const body = (await request.json().catch(() => ({}))) as UpdatePayload;
 		const admin = createAdminClient();
@@ -92,7 +92,7 @@ export const PUT = async (request: Request, { params }: Params) => {
 
 export const DELETE = async (_request: Request, { params }: Params) => {
 	try {
-		const session = await requireSettingsAccess();
+		const session = await requireTemplateManagementAccess();
 		const { id } = await params;
 		const admin = createAdminClient();
 		// biome-ignore lint/suspicious/noExplicitAny: loose typing

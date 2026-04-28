@@ -1,10 +1,10 @@
 import { randomBytes } from "node:crypto";
 import { NextResponse } from "next/server";
-import { requireSettingsAccess } from "@/lib/settings-auth";
+import { requireChannelConfigAccess } from "@/lib/settings-auth";
 
 export const POST = async () => {
 	try {
-		await requireSettingsAccess();
+		await requireChannelConfigAccess();
 		const bytes = randomBytes(32);
 		const token =
 			"swb_" +

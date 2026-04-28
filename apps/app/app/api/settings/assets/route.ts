@@ -9,11 +9,11 @@ import {
 	uploadFile,
 } from "@repo/storage";
 import { NextResponse } from "next/server";
-import { requireSettingsAccess } from "@/lib/settings-auth";
+import { requireWorkspaceSettingsAccess } from "@/lib/settings-auth";
 
 export const GET = async (request: Request) => {
 	try {
-		const session = await requireSettingsAccess();
+		const session = await requireWorkspaceSettingsAccess();
 		const url = new URL(request.url);
 		const type = url.searchParams.get("type"); // optional filter
 		const limit = Math.min(
@@ -43,7 +43,7 @@ export const GET = async (request: Request) => {
 
 export const POST = async (request: Request) => {
 	try {
-		const session = await requireSettingsAccess();
+		const session = await requireWorkspaceSettingsAccess();
 		const formData = await request.formData();
 		const file = formData.get("file") as File | null;
 		if (!file) return NextResponse.json({ error: "no_file" }, { status: 400 });

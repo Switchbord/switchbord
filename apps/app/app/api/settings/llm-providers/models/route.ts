@@ -7,7 +7,7 @@
  */
 import { createAdminClient } from "@repo/database";
 import { NextResponse } from "next/server";
-import { requireSettingsAccess } from "@/lib/settings-auth";
+import { requireAiProviderConfigAccess } from "@/lib/settings-auth";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -140,7 +140,7 @@ export const GET = async () => {
 
 export const POST = async (request: Request) => {
 	try {
-		const { workspaceId } = await requireSettingsAccess();
+		const { workspaceId } = await requireAiProviderConfigAccess();
 
 		const body = (await request.json()) as {
 			workflowModel?: string;

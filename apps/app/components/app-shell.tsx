@@ -1,7 +1,7 @@
 import { auth } from "@repo/auth/server";
 import {
-	createAdminClient,
 	getRuntimeStatus,
+	getSettingsOverview,
 	getUserWorkspaces,
 } from "@repo/database";
 import { Separator } from "@repo/design-system/components/ui/separator";
@@ -10,13 +10,18 @@ import {
 	SidebarProvider,
 	SidebarTrigger,
 } from "@repo/design-system/components/ui/sidebar";
-import type { RuntimeStatus, WorkspaceContext } from "@repo/domain";
+import type {
+	RuntimeStatus,
+	WorkspaceContext,
+	WorkspaceMemberRole,
+} from "@repo/domain";
 import type { Route } from "next";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import type { ReactNode } from "react";
 import { defaultLocale, LOCALE_COOKIE, type Locale } from "@/i18n/routing";
 import type { BreadcrumbCrumb } from "@/lib/derive-breadcrumbs";
+import { shouldShowGettingStartedFlow } from "@/lib/onboarding-access";
 import { resolveOperatorWorkspaceAccessForRequest } from "@/lib/operator-access";
 import type { WorkspaceInfo } from "@/lib/workspace-context";
 import { version as appVersion } from "../../../package.json";
@@ -149,45 +154,22 @@ export const AppShell = async ({
 			? (localeCookie as Locale)
 			: defaultLocale;
 
-	// Determine onboarding completion so the sidebar can surface a
-	// "Getting started" shortcut only while the operator has not yet
-	// finished the welcome wizard.
-	let onboardingComplete = true;
-	if (authState.userId && currentWorkspaceId) {
+	// Determine whether the shell should surface onboarding shortcuts. Invited
+	// contact-center workers should not see the setup flow once admins have
+	// already established the workspace channels.
+	let showGettingStarted = false;
+	if (currentWorkspaceId) {
 		try {
-			const admin = createAdminClient();
-			const result = await (
-				admin as unknown as {
-					from: (t: string) => {
-						select: (cols: string) => {
-							eq: (
-								c: string,
-								v: string,
-							) => {
-								eq: (
-									c: string,
-									v: string,
-								) => {
-									eq: (
-										c: string,
-										v: string,
-									) => Promise<{ data: { step_name: string }[] | null }>;
-								};
-							};
-						};
-					};
-				}
-			)
-				.from("onboarding_events")
-				.select("step_name")
-				.eq("workspace_id", currentWorkspaceId)
-				.eq("user_id", authState.userId)
-				.eq("step_name", "welcome_completed");
-			onboardingComplete = (result.data ?? []).length > 0;
+			const overview = await getSettingsOverview(currentWorkspaceId);
+			showGettingStarted = shouldShowGettingStartedFlow({
+				role: currentWorkspaceRole as WorkspaceMemberRole,
+				onboardingComplete: overview.onboarding.complete,
+				checklist: overview.onboarding.checklist,
+			});
 		} catch {
-			// If the query fails (e.g. migration not applied in a given env),
-			// default to "complete" so we don't nag operators.
-			onboardingComplete = true;
+			// If the overview query fails (e.g. migration not applied in a given env),
+			// default to hidden so we don't nag operators.
+			showGettingStarted = false;
 		}
 	}
 
@@ -213,7 +195,7 @@ export const AppShell = async ({
 					// biome-ignore lint/style/noNonNullAssertion: justified non-null assertion
 					currentWorkspace={currentWorkspaceInfo!}
 					workspaces={workspaceInfoList}
-					onboardingComplete={onboardingComplete}
+					showGettingStarted={showGettingStarted}
 					locale={locale}
 				>
 					<SidebarInset>

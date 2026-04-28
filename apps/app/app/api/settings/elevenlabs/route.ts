@@ -13,7 +13,7 @@ import {
 } from "@repo/database";
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { requireSettingsAccess } from "@/lib/settings-auth";
+import { requireAiProviderConfigAccess } from "@/lib/settings-auth";
 
 const ELEVENLABS_AGENT_ENDPOINT = (agentId: string) =>
 	`https://api.elevenlabs.io/v1/convai/agents/${encodeURIComponent(agentId)}`;
@@ -127,7 +127,7 @@ async function testConnection(params: {
 
 export const GET = async () => {
 	try {
-		const { workspaceId } = await requireSettingsAccess();
+		const { workspaceId } = await requireAiProviderConfigAccess();
 		const state = await loadState(workspaceId);
 		return NextResponse.json(state);
 	} catch (error) {
@@ -146,7 +146,7 @@ export const GET = async () => {
 
 export const POST = async (request: Request) => {
 	try {
-		const { userId, workspaceId } = await requireSettingsAccess();
+		const { userId, workspaceId } = await requireAiProviderConfigAccess();
 		const payload = payloadSchema.parse(await request.json());
 
 		// Persist API key if supplied.

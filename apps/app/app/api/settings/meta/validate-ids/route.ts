@@ -17,7 +17,7 @@ import {
 } from "@repo/whatsapp";
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { requireSettingsAccess } from "@/lib/settings-auth";
+import { requireChannelConfigAccess } from "@/lib/settings-auth";
 
 const bodySchema = z.object({
 	kind: z.enum(["phoneNumberId", "wabaId"]),
@@ -37,7 +37,7 @@ export const GET = async (request: Request) => {
 			);
 		}
 
-		const { workspaceId } = await requireSettingsAccess();
+		const { workspaceId } = await requireChannelConfigAccess();
 
 		const accessToken = await readWorkspaceSecret({
 			workspaceId,
@@ -83,7 +83,7 @@ export const GET = async (request: Request) => {
 
 export const POST = async (request: Request) => {
 	try {
-		const { workspaceId } = await requireSettingsAccess();
+		const { workspaceId } = await requireChannelConfigAccess();
 		const { kind, value } = bodySchema.parse(await request.json());
 
 		const accessToken = await readWorkspaceSecret({

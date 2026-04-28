@@ -1,7 +1,7 @@
 import { getSettingsOverview, updateChannelSettings } from "@repo/database";
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { requireSettingsAccess } from "@/lib/settings-auth";
+import { requireChannelConfigAccess } from "@/lib/settings-auth";
 
 // BORD-369: PATCH handler for MM API channel settings
 // Accepts marketing_send_mode and mm_api_message_activity_sharing.
@@ -15,7 +15,7 @@ const mmApiSettingsSchema = z.object({
 
 export const PATCH = async (request: Request) => {
 	try {
-		const { workspaceId } = await requireSettingsAccess();
+		const { workspaceId } = await requireChannelConfigAccess();
 		const body = mmApiSettingsSchema.parse(await request.json());
 
 		// Read current settings so we can merge with the full update payload

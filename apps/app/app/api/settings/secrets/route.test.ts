@@ -4,6 +4,7 @@ const requireSettingsAccessMock = vi.hoisted(() => vi.fn());
 const updateWorkspaceSecretsMock = vi.hoisted(() => vi.fn());
 
 vi.mock("@/lib/settings-auth", () => ({
+	requireChannelConfigAccess: requireSettingsAccessMock,
 	requireSettingsAccess: requireSettingsAccessMock,
 }));
 

@@ -1,11 +1,11 @@
 import { updateChannelSettings } from "@repo/database";
 import { NextResponse } from "next/server";
-import { requireSettingsAccess } from "@/lib/settings-auth";
+import { requireChannelConfigAccess } from "@/lib/settings-auth";
 import { channelSettingsSchema } from "@/lib/settings-schemas";
 
 export const POST = async (request: Request) => {
 	try {
-		const { workspaceId } = await requireSettingsAccess();
+		const { workspaceId } = await requireChannelConfigAccess();
 		const payload = channelSettingsSchema.parse(await request.json());
 		const overview = await updateChannelSettings({
 			...payload,

@@ -6,7 +6,7 @@ import {
 } from "@repo/database";
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { requireSettingsAccess } from "@/lib/settings-auth";
+import { requireCustomerDataAccess } from "@/lib/settings-auth";
 
 const bulkActionSchema = z.object({
 	action: z.enum(["tag", "segment", "delete", "export"]),
@@ -45,7 +45,7 @@ const errorResponse = (error: unknown) => {
  */
 export const POST = async (request: Request) => {
 	try {
-		const { workspaceId } = await requireSettingsAccess();
+		const { workspaceId } = await requireCustomerDataAccess();
 		const raw = await request.json().catch(() => ({}));
 		const payload = bulkActionSchema.parse(raw);
 

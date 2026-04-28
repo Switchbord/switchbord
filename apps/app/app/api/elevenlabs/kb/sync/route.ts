@@ -21,7 +21,7 @@
 import { createAdminClient, readWorkspaceSecret } from "@repo/database";
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { requireSettingsAccess } from "@/lib/settings-auth";
+import { requireAiProviderConfigAccess } from "@/lib/settings-auth";
 
 const ELEVENLABS_AGENT_KB_ENDPOINT = (agentId: string) =>
 	`https://api.elevenlabs.io/v1/convai/agents/${encodeURIComponent(agentId)}/knowledge-base`;
@@ -113,7 +113,7 @@ async function upsertRemoteDocument(params: {
 
 export const POST = async (request: Request) => {
 	try {
-		const { workspaceId } = await requireSettingsAccess();
+		const { workspaceId } = await requireAiProviderConfigAccess();
 		const payload = payloadSchema.parse(await request.json().catch(() => ({})));
 		const dryRun = payload.dryRun ?? true;
 		const tagFilter = payload.tags ?? ["kb", "memory"];

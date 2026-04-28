@@ -1,14 +1,14 @@
 import { createAdminClient } from "@repo/database";
 import { deleteFile } from "@repo/storage";
 import { NextResponse } from "next/server";
-import { requireSettingsAccess } from "@/lib/settings-auth";
+import { requireWorkspaceSettingsAccess } from "@/lib/settings-auth";
 
 export const DELETE = async (
 	_request: Request,
 	{ params }: { params: Promise<{ assetId: string }> },
 ) => {
 	try {
-		const session = await requireSettingsAccess();
+		const session = await requireWorkspaceSettingsAccess();
 		const { assetId } = await params;
 		const admin = createAdminClient();
 
