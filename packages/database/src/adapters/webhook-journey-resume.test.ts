@@ -119,6 +119,7 @@ describe("queueJourneyResumeForInboundReply", () => {
 		const waits = [
 			{
 				id: "wait-1",
+				workspace_id: "workspace-1",
 				journey_run_id: "run-1",
 				contact_id: "contact-1",
 				channel_id: "channel-1",
@@ -173,6 +174,7 @@ describe("queueJourneyResumeForInboundReply", () => {
 		const waits = [
 			{
 				id: "wait-1",
+				workspace_id: "workspace-1",
 				journey_run_id: "run-1",
 				contact_id: "contact-1",
 				channel_id: "channel-other",
@@ -200,6 +202,7 @@ describe("queueJourneyResumeForInboundReply", () => {
 		const waits = [
 			{
 				id: "wait-1",
+				workspace_id: "workspace-1",
 				journey_run_id: "run-1",
 				contact_id: "contact-1",
 				channel_id: "channel-1",

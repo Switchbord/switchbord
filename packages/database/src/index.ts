@@ -70,6 +70,28 @@ export {
 	type PreviewContact,
 } from "./adapters/segment-preview";
 export type { SLAMetrics, SLAPolicy } from "./adapters/sla-tracking";
+export {
+	getWhatsappFlowByIdInSupabase,
+	listWhatsappFlowsInSupabase,
+	normalizeWhatsappFlowStatus,
+	publishWhatsappFlowInSupabase,
+	type RecordWhatsappFlowEventInput,
+	type ResolvedWhatsappFlowForSend,
+	type ResolveWhatsappFlowForSendInput,
+	recordWhatsappFlowEventInSupabase,
+	resolveWhatsappFlowForSendInSupabase,
+	syncWhatsappFlowsFromMetaInSupabase,
+	type UpsertWhatsappFlowInput,
+	upsertWhatsappFlowInSupabase,
+	type ValidationResult,
+	validateWhatsappFlowInSupabase,
+	validateWhatsappFlowJsonLocally,
+	type WhatsappFlowDetail,
+	type WhatsappFlowMetaStatus,
+	type WhatsappFlowRuntimeStatus,
+	type WhatsappFlowSummary,
+	type WhatsappFlowValidationIssue,
+} from "./adapters/whatsapp-flows";
 export type { UserWorkspaceEntry } from "./adapters/workspaces";
 export { createAdminClient } from "./admin-client";
 export {
@@ -136,10 +158,12 @@ export {
 	getDueScheduledCampaigns,
 	getInviteByToken,
 	getOperatorCurrentWorkload,
+	getWhatsappFlowById,
 	getWorkspaceInviteByTokenRaw,
 	getWorkspaceSLAMetrics,
 	listSavedReplies,
 	listSLAPolicies,
+	listWhatsappFlows,
 	listWorkspaceLabels,
 	listWorkspaceOperators,
 	markCampaignFailed,
@@ -148,11 +172,18 @@ export {
 	markFirstResponseInWorkspace,
 	materializeCampaignRecipients,
 	previewCampaignMaterialization,
+	publishWhatsappFlow,
+	recordWhatsappFlowEvent,
 	removeLabelFromConversationInWorkspace,
+	replayWebhookEvent,
 	resendWorkspaceInvite,
+	resolveWhatsappFlowForSend,
 	searchWorkspaceSavedReplies,
+	syncWhatsappFlowsFromMeta,
 	unassignConversationFromOperator,
 	updateWorkspaceSavedReply,
+	upsertWhatsappFlow,
+	validateWhatsappFlow,
 } from "./impl";
 export * from "./insights";
 export * from "./messaging-events";

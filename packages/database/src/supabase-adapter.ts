@@ -182,7 +182,6 @@ export {
 	failOutboxJobInSupabase,
 	rateLimitOutboxJobInSupabase,
 } from "./adapters/outbox";
-
 // BORD-90: Audience segmentation
 export {
 	buildSegmentQuery,
@@ -228,6 +227,29 @@ export {
 	handleDomainWebhookField,
 	isDomainEventField,
 } from "./adapters/webhook-domain";
+// BORD-444: WhatsApp Flows runtime registry + event persistence foundation.
+export {
+	getWhatsappFlowByIdInSupabase,
+	listWhatsappFlowsInSupabase,
+	normalizeWhatsappFlowStatus,
+	publishWhatsappFlowInSupabase,
+	type RecordWhatsappFlowEventInput,
+	type ResolvedWhatsappFlowForSend,
+	type ResolveWhatsappFlowForSendInput,
+	recordWhatsappFlowEventInSupabase,
+	resolveWhatsappFlowForSendInSupabase,
+	syncWhatsappFlowsFromMetaInSupabase,
+	type UpsertWhatsappFlowInput,
+	upsertWhatsappFlowInSupabase,
+	type ValidationResult,
+	validateWhatsappFlowInSupabase,
+	validateWhatsappFlowJsonLocally,
+	type WhatsappFlowDetail,
+	type WhatsappFlowMetaStatus,
+	type WhatsappFlowRuntimeStatus,
+	type WhatsappFlowSummary,
+	type WhatsappFlowValidationIssue,
+} from "./adapters/whatsapp-flows";
 // ─── Workspaces ───
 export {
 	createWorkspaceInSupabase,

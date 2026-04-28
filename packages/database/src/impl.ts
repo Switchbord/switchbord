@@ -31,6 +31,19 @@ import {
 	markCampaignProcessing as markCampaignProcessingRaw,
 	markCampaignSent as markCampaignSentRaw,
 } from "./adapters/campaign-scheduler";
+import {
+	getWhatsappFlowByIdInSupabase,
+	listWhatsappFlowsInSupabase,
+	publishWhatsappFlowInSupabase,
+	type RecordWhatsappFlowEventInput,
+	type ResolveWhatsappFlowForSendInput,
+	recordWhatsappFlowEventInSupabase,
+	resolveWhatsappFlowForSendInSupabase,
+	syncWhatsappFlowsFromMetaInSupabase,
+	type UpsertWhatsappFlowInput,
+	upsertWhatsappFlowInSupabase,
+	validateWhatsappFlowInSupabase,
+} from "./adapters/whatsapp-flows";
 import { createAdminClient } from "./admin-client";
 import {
 	acceptWorkspaceInviteByToken,
@@ -1985,3 +1998,39 @@ export const assignConversationByRule = async (input: {
 }): Promise<{ assignedTo: string } | null> => {
 	return assignConversationByRuleRaw(createAdminClient(), input);
 };
+
+// BORD-444: WhatsApp Flows runtime registry + event persistence wrappers.
+export const listWhatsappFlows = async (workspaceId: string) =>
+	listWhatsappFlowsInSupabase(createAdminClient(), workspaceId);
+
+export const getWhatsappFlowById = async (
+	workspaceId: string,
+	flowId: string,
+) => getWhatsappFlowByIdInSupabase(createAdminClient(), workspaceId, flowId);
+
+export const upsertWhatsappFlow = async (input: UpsertWhatsappFlowInput) =>
+	upsertWhatsappFlowInSupabase(createAdminClient(), input);
+
+export const validateWhatsappFlow = async (
+	workspaceId: string,
+	flowId: string,
+) => validateWhatsappFlowInSupabase(createAdminClient(), workspaceId, flowId);
+
+export const publishWhatsappFlow = async (input: {
+	readonly workspaceId: string;
+	readonly flowId: string;
+	readonly userId?: string;
+}) => publishWhatsappFlowInSupabase(createAdminClient(), input);
+
+export const syncWhatsappFlowsFromMeta = async (input: {
+	readonly workspaceId: string;
+	readonly channelId?: string | null;
+}) => syncWhatsappFlowsFromMetaInSupabase(createAdminClient(), input);
+
+export const recordWhatsappFlowEvent = async (
+	input: RecordWhatsappFlowEventInput,
+) => recordWhatsappFlowEventInSupabase(createAdminClient(), input);
+
+export const resolveWhatsappFlowForSend = async (
+	input: ResolveWhatsappFlowForSendInput,
+) => resolveWhatsappFlowForSendInSupabase(createAdminClient(), input);

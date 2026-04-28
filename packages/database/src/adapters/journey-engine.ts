@@ -276,6 +276,7 @@ const executeLoop = async (
 						.from("journey_run_waits")
 						.insert({
 							journey_run_id: run.id,
+							workspace_id: run.workspace_id,
 							contact_id: run.contact_id,
 							channel_id: run.channel_id,
 							wait_node_id: node.id,
