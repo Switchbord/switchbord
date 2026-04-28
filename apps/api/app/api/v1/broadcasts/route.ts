@@ -1,11 +1,9 @@
 import { createCampaign, listCampaigns, validateApiKey } from "@repo/database";
 import { securePublicApi } from "@repo/security";
-import { ListBroadcastsQuerySchema } from "@repo/api-contracts";
-import { validatedRoute } from "@/lib/validated-route";
-import { type NextRequest, NextResponse } from "next/server";
+import { NextResponse } from "next/server";
 import { z } from "zod";
 
-const extractBearerToken = (request: NextRequest): string | null => {
+const extractBearerToken = (request: Request): string | null => {
 	const authHeader = request.headers.get("authorization");
 	if (!authHeader?.startsWith("Bearer ")) {
 		return null;
@@ -26,45 +24,42 @@ const createBroadcastSchema = z.object({
  * List all broadcast campaigns in the workspace.
  * Requires a valid API key with 'data_read' scope.
  */
-export const GET = validatedRoute(
-	{ query: ListBroadcastsQuerySchema },
-	async ({ req: request, query }) => {
-		try {
-			await securePublicApi(request);
-		} catch (error) {
-			const message =
-				error instanceof Error ? error.message : "API access denied";
-			return NextResponse.json({ error: message }, { status: 429 });
-		}
+export const GET = async (request: Request) => {
+	try {
+		await securePublicApi(request);
+	} catch (error) {
+		const message =
+			error instanceof Error ? error.message : "API access denied";
+		return NextResponse.json({ error: message }, { status: 429 });
+	}
 
-		try {
-			const token = extractBearerToken(request);
-			if (!token) {
-				return NextResponse.json(
-					{ error: "missing_authorization" },
-					{ status: 401 },
-				);
-			}
-
-			const caller = await validateApiKey(token);
-			if (!caller || caller.scope !== "data_read") {
-				return NextResponse.json(
-					{ error: "invalid_or_insufficient_key" },
-					{ status: 403 },
-				);
-			}
-
-			const broadcasts = await listCampaigns(caller.workspaceId);
-
-			return NextResponse.json({ data: broadcasts });
-		} catch (error) {
+	try {
+		const token = extractBearerToken(request);
+		if (!token) {
 			return NextResponse.json(
-				{ error: error instanceof Error ? error.message : "internal_error" },
-				{ status: 500 },
+				{ error: "missing_authorization" },
+				{ status: 401 },
 			);
 		}
-	},
-);
+
+		const caller = await validateApiKey(token);
+		if (!caller || caller.scope !== "data_read") {
+			return NextResponse.json(
+				{ error: "invalid_or_insufficient_key" },
+				{ status: 403 },
+			);
+		}
+
+		const broadcasts = await listCampaigns(caller.workspaceId);
+
+		return NextResponse.json({ data: broadcasts });
+	} catch (error) {
+		return NextResponse.json(
+			{ error: error instanceof Error ? error.message : "internal_error" },
+			{ status: 500 },
+		);
+	}
+};
 
 /**
  * POST /api/v1/broadcasts
@@ -81,7 +76,7 @@ export const POST = async (request: Request) => {
 	}
 
 	try {
-		const token = extractBearerToken(request as unknown as NextRequest);
+		const token = extractBearerToken(request);
 		if (!token) {
 			return NextResponse.json(
 				{ error: "missing_authorization" },
