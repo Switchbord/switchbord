@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Json } from "../../types";
 import {
 	dispatchCampaignInSupabase,
+	launchCampaignInSupabase,
 	mapCampaignRowToDomain,
 	materializeCampaignRecipientsInSupabase,
 } from "./campaigns";
@@ -117,13 +118,39 @@ const createFakeAdmin = (seed: Partial<FakeDb>) => {
 		}
 
 		insert(row: Row | Row[]) {
-			const inserted = (Array.isArray(row) ? row : [row]).map((entry) => ({
-				id: entry.id ?? nextId(String(this.table)),
-				created_at: entry.created_at ?? timestamp,
-				updated_at: entry.updated_at ?? timestamp,
-				...entry,
-			}));
-			db[this.table].push(...inserted);
+			const inserted: Row[] = [];
+			for (const entry of Array.isArray(row) ? row : [row]) {
+				if (this.table === "outbox_jobs" && entry.dedupe_key) {
+					const existing = db.outbox_jobs.find(
+						(job) =>
+							job.workspace_id === entry.workspace_id &&
+							job.dedupe_key === entry.dedupe_key,
+					);
+					if (existing) {
+						inserted.push(existing);
+						continue;
+					}
+				}
+				if (this.table === "messages" && entry.client_message_id) {
+					const existing = db.messages.find(
+						(message) =>
+							message.workspace_id === entry.workspace_id &&
+							message.client_message_id === entry.client_message_id,
+					);
+					if (existing) {
+						inserted.push(existing);
+						continue;
+					}
+				}
+				const insertedRow = {
+					id: entry.id ?? nextId(String(this.table)),
+					created_at: entry.created_at ?? timestamp,
+					updated_at: entry.updated_at ?? timestamp,
+					...entry,
+				};
+				db[this.table].push(insertedRow);
+				inserted.push(insertedRow);
+			}
 			return new MutationQuery(inserted);
 		}
 
@@ -236,6 +263,12 @@ const createFakeAdmin = (seed: Partial<FakeDb>) => {
 			return this;
 		}
 
+		in(column: string, values: readonly unknown[]) {
+			const valueSet = new Set(values);
+			this.filters.push((row) => valueSet.has(row[column]));
+			return this;
+		}
+
 		select() {
 			return this;
 		}
@@ -302,6 +335,15 @@ const baseTemplate = {
 	updated_at: timestamp,
 	last_synced_at: timestamp,
 };
+
+const campaignRow = (overrides: Row = {}): Row => ({
+	...baseCampaign,
+	metadata: metadata as unknown as Json,
+	...overrides,
+});
+
+const contactRow = (id: string, overrides: Row = {}): Row =>
+	createContact(id, `Contact ${id}`, overrides);
 
 const createRecipient = (id: string, contactId: string): Row => ({
 	id,
@@ -653,6 +695,195 @@ describe("campaign adapters", () => {
 			duplicateCount: 0,
 		});
 		expect(db.campaign_recipients).toEqual([]);
-		expect(db.campaigns[0].status).toBe("draft");
+		expect(db.campaigns[0].status).toBe("running");
+	});
+
+	it("launches a Futura campaign by materializing recipients and queueing one dispatch job", async () => {
+		const { admin, db } = createFakeAdmin({
+			campaigns: [campaignRow({ status: "draft" })],
+			templates: [baseTemplate],
+			contacts: [contactRow("contact-1"), contactRow("contact-2")],
+			tags: [{ id: "tag-futura", workspace_id: "ws-1", label: "Futura" }],
+			contact_tag_links: [
+				{ contact_id: "contact-1", tag_id: "tag-futura" },
+				{ contact_id: "contact-2", tag_id: "tag-futura" },
+			],
+		});
+
+		await expect(
+			launchCampaignInSupabase(admin as never, "campaign-1", "ws-1"),
+		).resolves.toMatchObject({
+			id: "campaign-1",
+			status: "running",
+		});
+
+		expect(db.campaign_recipients).toHaveLength(2);
+		expect(db.campaign_recipients).toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({ status: "queued", workspace_id: "ws-1" }),
+			]),
+		);
+		expect(db.outbox_jobs).toHaveLength(1);
+		expect(db.outbox_jobs[0]).toMatchObject({
+			workspace_id: "ws-1",
+			channel_id: "channel-1",
+			job_type: "campaign.dispatch",
+			dedupe_key: "campaign.dispatch:campaign-1",
+			payload: { campaignId: "campaign-1" },
+		});
+	});
+
+	it("launch is idempotent and does not queue duplicate campaign dispatch jobs", async () => {
+		const { admin, db } = createFakeAdmin({
+			campaigns: [campaignRow({ status: "draft" })],
+			templates: [baseTemplate],
+			contacts: [contactRow("contact-1")],
+			tags: [{ id: "tag-futura", workspace_id: "ws-1", label: "Futura" }],
+			contact_tag_links: [{ contact_id: "contact-1", tag_id: "tag-futura" }],
+		});
+
+		await launchCampaignInSupabase(admin as never, "campaign-1", "ws-1");
+		await launchCampaignInSupabase(admin as never, "campaign-1", "ws-1");
+
+		expect(db.campaign_recipients).toHaveLength(1);
+		expect(
+			db.outbox_jobs.filter((job) => job.job_type === "campaign.dispatch"),
+		).toHaveLength(1);
+	});
+
+	it("fails launch safely for zero-recipient Futura campaigns", async () => {
+		const { admin, db } = createFakeAdmin({
+			campaigns: [campaignRow({ status: "draft" })],
+			templates: [baseTemplate],
+			contacts: [contactRow("contact-1")],
+			tags: [{ id: "tag-other", workspace_id: "ws-1", label: "Other" }],
+			contact_tag_links: [{ contact_id: "contact-1", tag_id: "tag-other" }],
+		});
+
+		await expect(
+			launchCampaignInSupabase(admin as never, "campaign-1", "ws-1"),
+		).rejects.toThrow("zero queued recipients");
+
+		expect(db.campaigns[0]).toMatchObject({ status: "failed" });
+		expect(db.outbox_jobs).toHaveLength(0);
+		expect(db.messages).toHaveLength(0);
+	});
+
+	it("rejects launch when the bound template is not approved", async () => {
+		const { admin, db } = createFakeAdmin({
+			campaigns: [campaignRow({ status: "draft" })],
+			templates: [{ ...baseTemplate, status: "rejected" }],
+			contacts: [contactRow("contact-1")],
+			tags: [{ id: "tag-futura", workspace_id: "ws-1", label: "Futura" }],
+			contact_tag_links: [{ contact_id: "contact-1", tag_id: "tag-futura" }],
+		});
+
+		await expect(
+			launchCampaignInSupabase(admin as never, "campaign-1", "ws-1"),
+		).rejects.toThrow("template template-1 is not approved");
+
+		expect(db.campaigns[0]).toMatchObject({ status: "failed" });
+		expect(db.outbox_jobs).toHaveLength(0);
+	});
+
+	it("does not create duplicate messages or dispatch jobs when a claimed recipient is retried", async () => {
+		const { admin, db } = createFakeAdmin({
+			campaigns: [
+				{
+					...baseCampaign,
+					metadata: metadata as unknown as Json,
+				},
+			],
+			templates: [baseTemplate],
+			contacts: [createContact("contact-1", "Maria Rossi")],
+			campaign_recipients: [createRecipient("recipient-1", "contact-1")],
+		});
+
+		await dispatchCampaignInSupabase(admin as never, "campaign-1", "ws-1");
+		// Simulate a retry or race that sees the same recipient queued again after
+		// the first attempt already inserted its message and outbox job.
+		db.campaigns[0].status = "running";
+		db.campaign_recipients[0].status = "queued";
+		await dispatchCampaignInSupabase(admin as never, "campaign-1", "ws-1");
+
+		expect(db.messages).toHaveLength(1);
+		expect(
+			db.outbox_jobs.filter((job) => job.job_type === "message.dispatch"),
+		).toHaveLength(1);
+		expect(db.outbox_jobs[0]).toMatchObject({
+			dedupe_key: "campaign-recipient:recipient-1:message.dispatch",
+		});
+		expect(db.campaign_recipients[0]).toMatchObject({
+			status: "accepted",
+			message_id: db.messages[0].id,
+		});
+	});
+
+	it("dispatch claims only one batch and requeues the next batch without early completion", async () => {
+		const recipients = Array.from({ length: 201 }, (_, index) =>
+			createRecipient(`recipient-${index + 1}`, `contact-${index + 1}`),
+		);
+		const contacts = Array.from({ length: 201 }, (_, index) =>
+			createContact(`contact-${index + 1}`, `Contact ${index + 1}`),
+		);
+		const { admin, db } = createFakeAdmin({
+			campaigns: [{ ...baseCampaign, metadata: metadata as unknown as Json }],
+			templates: [baseTemplate],
+			contacts,
+			campaign_recipients: recipients,
+		});
+
+		await expect(
+			dispatchCampaignInSupabase(admin as never, "campaign-1", "ws-1"),
+		).resolves.toMatchObject({ dispatched: 200, total: 200 });
+
+		expect(
+			db.campaign_recipients.filter(
+				(recipient) => recipient.status === "queued",
+			),
+		).toHaveLength(1);
+		expect(db.campaigns[0].status).toBe("running");
+		expect(
+			db.outbox_jobs.filter((job) => job.job_type === "message.dispatch"),
+		).toHaveLength(200);
+		expect(
+			db.outbox_jobs.filter((job) => job.job_type === "campaign.dispatch"),
+		).toHaveLength(1);
+		const followUpJob = db.outbox_jobs.find(
+			(job) => job.job_type === "campaign.dispatch",
+		);
+		expect(followUpJob?.dedupe_key).toMatch(
+			/^campaign\.dispatch:campaign-1:after:recipient-/,
+		);
+		expect(followUpJob?.payload).toMatchObject({
+			campaignId: "campaign-1",
+			previousBatchLastRecipientId: expect.stringMatching(/^recipient-/),
+		});
+	});
+
+	it("does not dispatch paused or cancelled campaigns", async () => {
+		for (const status of ["paused", "cancelled"] as const) {
+			const { admin, db } = createFakeAdmin({
+				campaigns: [
+					{ ...baseCampaign, status, metadata: metadata as unknown as Json },
+				],
+				templates: [baseTemplate],
+				contacts: [createContact("contact-1", "Maria Rossi")],
+				campaign_recipients: [createRecipient("recipient-1", "contact-1")],
+			});
+
+			await expect(
+				dispatchCampaignInSupabase(admin as never, "campaign-1", "ws-1"),
+			).resolves.toMatchObject({
+				dispatched: 0,
+				failed: 0,
+				skipped: 0,
+				total: 0,
+			});
+
+			expect(db.messages).toHaveLength(0);
+			expect(db.outbox_jobs).toHaveLength(0);
+			expect(db.campaign_recipients[0].status).toBe("queued");
+		}
 	});
 });
