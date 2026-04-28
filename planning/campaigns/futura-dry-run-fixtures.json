@@ -81,7 +81,7 @@
 		"name": "futura_repeat_guest_check_it",
 		"category": "MARKETING",
 		"language": "it",
-		"body": "Ciao {{1}}, siamo GB Viaggi. Per chi ha già soggiornato nei resort Futura possiamo preparare una selezione di proposte dedicate, aggiornata su periodo e disponibilità. Hai già prenotato le vacanze estive?",
+		"body": "Ciao {{1}}, siamo GB Viaggi. Per chi ha già soggiornato nei resort Futura possiamo preparare una selezione di *proposte dedicate*, aggiornata su *periodo e disponibilità*. Hai già prenotato le vacanze estive?",
 		"footer": "Rispondi STOP per non ricevere più offerte.",
 		"quickReplies": [
 			{
@@ -93,7 +93,7 @@
 				"id": "futura_already_booked"
 			},
 			{
-				"title": "Non contattatemi",
+				"title": "Stop promozioni",
 				"id": "marketing_opt_out"
 			}
 		],

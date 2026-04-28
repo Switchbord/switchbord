@@ -60,7 +60,7 @@ it
 Body:
 
 ```text
-Ciao {{1}}, siamo GB Viaggi. Per chi ha già soggiornato nei resort Futura possiamo preparare una selezione di proposte dedicate, aggiornata su periodo e disponibilità. Hai già prenotato le vacanze estive?
+Ciao {{1}}, siamo GB Viaggi. Per chi ha già soggiornato nei resort Futura possiamo preparare una selezione di *proposte dedicate*, aggiornata su *periodo e disponibilità*. Hai già prenotato le vacanze estive?
 ```
 
 Footer:
@@ -75,7 +75,7 @@ Quick replies:
 | --- | --- | --- |
 | Non ancora | `futura_not_booked` | Customer has not booked and may need human sales follow-up. |
 | Sì, già prenotato | `futura_already_booked` | Customer is already booked; tag for reporting/suppression from immediate sales chase. |
-| Non contattatemi | `marketing_opt_out` | Customer requests marketing opt-out. |
+| Stop promozioni | `marketing_opt_out` | Customer requests marketing opt-out. |
 
 Variable examples for Meta submission:
 
@@ -86,12 +86,17 @@ Variable examples for Meta submission:
 Approved preview examples:
 
 ```text
-Ciao Maria, siamo GB Viaggi. Per chi ha già soggiornato nei resort Futura possiamo preparare una selezione di proposte dedicate, aggiornata su periodo e disponibilità. Hai già prenotato le vacanze estive?
+Ciao Maria, siamo GB Viaggi. Per chi ha già soggiornato nei resort Futura possiamo preparare una selezione di *proposte dedicate*, aggiornata su *periodo e disponibilità*. Hai già prenotato le vacanze estive?
 ```
 
 ```text
-Ciao cliente, siamo GB Viaggi. Per chi ha già soggiornato nei resort Futura possiamo preparare una selezione di proposte dedicate, aggiornata su periodo e disponibilità. Hai già prenotato le vacanze estive?
+Ciao cliente, siamo GB Viaggi. Per chi ha già soggiornato nei resort Futura possiamo preparare una selezione di *proposte dedicate*, aggiornata su *periodo e disponibilità*. Hai già prenotato le vacanze estive?
 ```
+
+Durable Meta template payload artifacts:
+
+- production v2 payload: `planning/futura/templates/futura_repeat_guest_check_it.v2.json`;
+- PRD v1.1 bonus prototype example: `planning/futura/templates/futura_v11_bonus_example.it.json`.
 
 ## Claims and copy guardrails
 
@@ -221,7 +226,7 @@ Before Meta submission:
 - [ ] Copy does not say or imply "better than online".
 - [ ] Copy does not guarantee price, discount, or availability.
 - [ ] Footer contains STOP opt-out language.
-- [ ] Quick reply opt-out is present with payload `marketing_opt_out`.
+- [ ] Quick reply opt-out is present with visible text `Stop promozioni` and payload `marketing_opt_out`.
 - [ ] Variable example values are realistic and non-sensitive.
 
 Before campaign materialization:

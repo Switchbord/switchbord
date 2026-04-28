@@ -190,7 +190,9 @@
     "prenotato",
     "messaggi",
     "materializer",
-    "cliente"
+    "cliente",
+    "promozioni",
+    "scrivermi"
   ],
   "ignorePaths": [
     "node_modules",

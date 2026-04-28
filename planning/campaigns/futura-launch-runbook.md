@@ -64,12 +64,12 @@ The send must use an approved Meta WhatsApp template that matches `planning/futu
 
 - category: `MARKETING`;
 - language: `it`;
-- body: safe Futura repeat-guest copy with no superiority claim, no "better than online" language, and no guaranteed discount;
+- body: safe Futura repeat-guest copy with WhatsApp-bolded value propositions, no superiority claim, no "better than online" language, and no guaranteed discount;
 - footer: `Rispondi STOP per non ricevere più offerte.`;
 - quick reply buttons with canonical payload IDs:
   - `futura_not_booked` shown as `Non ancora`;
   - `futura_already_booked` shown as `Sì, già prenotato`;
-  - `marketing_opt_out` shown as `Non contattatemi`.
+  - `marketing_opt_out` shown as `Stop promozioni`.
 
 Template verification query:
 
@@ -80,7 +80,7 @@ where workspace_id = :workspace_id
   and name = 'futura_repeat_guest_check_it';
 ```
 
-Required result: one approved template in Italian whose components include body variable `{{1}}`, the STOP footer, and the three quick replies above.
+Required result: one approved template in Italian whose components include body variable `{{1}}`, the STOP footer, bolded body value propositions, and the three quick replies above. The opt-out quick reply must not be visible as `STOP`.
 
 ## Draft save contract
 
