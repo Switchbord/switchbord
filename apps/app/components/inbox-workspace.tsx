@@ -782,7 +782,11 @@ export const InboxWorkspace = ({
 					event === CONVERSATION_UPDATED
 				) {
 					const p = payload as { conversationId?: string };
-					queueConversationRefresh(p.conversationId ?? null);
+					const cid = p.conversationId ?? null;
+					queueConversationRefresh(cid);
+					if (event === MESSAGE_RECEIVED) {
+						onInboundMessage(cid);
+					}
 				}
 			},
 		);

@@ -68,11 +68,6 @@ export function useInboxNotifications(
 				return;
 			}
 
-			// Only notify when tab is not focused
-			if (!document.hidden) {
-				return;
-			}
-
 			setUnreadCount((prev) => prev + 1);
 
 			if (prefs.soundEnabled) {
