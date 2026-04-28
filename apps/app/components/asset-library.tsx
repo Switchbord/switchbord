@@ -20,7 +20,7 @@ import {
 import Image from "next/image";
 import { useCallback, useEffect, useRef, useState } from "react";
 
-interface Asset {
+export interface Asset {
 	id: string;
 	file_name: string;
 	public_url: string;
@@ -36,6 +36,10 @@ interface Props {
 	onSelect?: (asset: Asset) => void;
 	/** Compact mode for use in sidebar panels */
 	compact?: boolean;
+	/** Restrict selectable/uploaded media to one asset kind. */
+	assetType?: FilterTab;
+	/** Label shown on selectable asset hover. */
+	selectLabel?: string;
 }
 
 type FilterTab = "all" | "image" | "document" | "video";
@@ -44,6 +48,19 @@ function formatBytes(bytes: number): string {
 	if (bytes < 1024) return `${bytes} B`;
 	if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
 	return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function acceptForAssetType(assetType: FilterTab): string {
+	switch (assetType) {
+		case "image":
+			return "image/*";
+		case "document":
+			return "application/pdf";
+		case "video":
+			return "video/mp4,video/quicktime";
+		default:
+			return "image/*,application/pdf,video/mp4,video/quicktime";
+	}
 }
 
 function AssetIcon({
@@ -76,14 +93,20 @@ function AssetIcon({
 	}
 }
 
-export function AssetLibrary({ onSelect, compact = false }: Props) {
+export function AssetLibrary({
+	onSelect,
+	compact = false,
+	assetType = "all",
+	selectLabel = "Select",
+}: Props) {
 	const [assets, setAssets] = useState<Asset[]>([]);
 	const [loading, setLoading] = useState(true);
-	const [activeTab, setActiveTab] = useState<FilterTab>("all");
+	const [activeTab, setActiveTab] = useState<FilterTab>(assetType);
 	const [uploading, setUploading] = useState(false);
 	const [copiedId, setCopiedId] = useState<string | null>(null);
 	const [deletingId, setDeletingId] = useState<string | null>(null);
 	const inputRef = useRef<HTMLInputElement>(null);
+	const tabsLocked = assetType !== "all";
 
 	const fetchAssets = useCallback(async (type?: string) => {
 		setLoading(true);
@@ -103,8 +126,9 @@ export function AssetLibrary({ onSelect, compact = false }: Props) {
 	}, []);
 
 	useEffect(() => {
-		fetchAssets(activeTab !== "all" ? activeTab : undefined);
-	}, [activeTab, fetchAssets]);
+		const nextTab = tabsLocked ? assetType : activeTab;
+		fetchAssets(nextTab !== "all" ? nextTab : undefined);
+	}, [activeTab, assetType, fetchAssets, tabsLocked]);
 
 	const handleUpload = useCallback(
 		async (file: File) => {
@@ -117,13 +141,14 @@ export function AssetLibrary({ onSelect, compact = false }: Props) {
 					body: form,
 				});
 				if (res.ok) {
-					await fetchAssets(activeTab !== "all" ? activeTab : undefined);
+					const nextTab = tabsLocked ? assetType : activeTab;
+					await fetchAssets(nextTab !== "all" ? nextTab : undefined);
 				}
 			} finally {
 				setUploading(false);
 			}
 		},
-		[activeTab, fetchAssets],
+		[activeTab, assetType, fetchAssets, tabsLocked],
 	);
 
 	const handleCopy = useCallback(async (asset: Asset) => {
@@ -137,49 +162,58 @@ export function AssetLibrary({ onSelect, compact = false }: Props) {
 			setDeletingId(asset.id);
 			try {
 				await fetch(`/api/settings/assets/${asset.id}`, { method: "DELETE" });
-				await fetchAssets(activeTab !== "all" ? activeTab : undefined);
+				const nextTab = tabsLocked ? assetType : activeTab;
+				await fetchAssets(nextTab !== "all" ? nextTab : undefined);
 			} finally {
 				setDeletingId(null);
 			}
 		},
-		[activeTab, fetchAssets],
+		[activeTab, assetType, fetchAssets, tabsLocked],
 	);
+
+	const effectiveTab = tabsLocked ? assetType : activeTab;
 
 	return (
 		<div className={cn("flex flex-col gap-3", compact ? "text-xs" : "")}>
 			<div className="flex items-center justify-between gap-2">
 				<Tabs
-					value={activeTab}
-					onValueChange={(v) => setActiveTab(v as FilterTab)}
+					value={effectiveTab}
+					onValueChange={(v) => {
+						if (!tabsLocked) setActiveTab(v as FilterTab);
+					}}
 				>
 					<TabsList className={compact ? "h-7" : ""}>
 						<TabsTrigger
 							value="all"
+							disabled={tabsLocked}
 							className={compact ? "text-xs px-2 py-0.5" : ""}
 						>
 							All
 						</TabsTrigger>
 						<TabsTrigger
 							value="image"
+							disabled={tabsLocked && assetType !== "image"}
 							className={compact ? "text-xs px-2 py-0.5" : ""}
 						>
 							Images
 						</TabsTrigger>
 						<TabsTrigger
 							value="document"
+							disabled={tabsLocked && assetType !== "document"}
 							className={compact ? "text-xs px-2 py-0.5" : ""}
 						>
 							Docs
 						</TabsTrigger>
 						<TabsTrigger
 							value="video"
+							disabled={tabsLocked && assetType !== "video"}
 							className={compact ? "text-xs px-2 py-0.5" : ""}
 						>
 							Videos
 						</TabsTrigger>
 					</TabsList>
 
-					<TabsContent value={activeTab} className="mt-0" />
+					<TabsContent value={effectiveTab} className="mt-0" />
 				</Tabs>
 
 				<Button
@@ -200,10 +234,11 @@ export function AssetLibrary({ onSelect, compact = false }: Props) {
 					ref={inputRef}
 					type="file"
 					className="hidden"
-					accept="image/*,application/pdf,video/mp4,video/quicktime"
+					accept={acceptForAssetType(assetType)}
 					onChange={(e) => {
 						const f = e.target.files?.[0];
-						if (f) handleUpload(f);
+						if (f) void handleUpload(f);
+						e.currentTarget.value = "";
 					}}
 				/>
 			</div>
@@ -281,12 +316,17 @@ export function AssetLibrary({ onSelect, compact = false }: Props) {
 
 							{/* Hover actions */}
 							<div className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-1">
+								{onSelect && (
+									<span className="rounded bg-white/20 px-2 py-1 font-medium text-white text-xs">
+										{selectLabel}
+									</span>
+								)}
 								<button
 									type="button"
 									className="rounded bg-white/20 p-1 hover:bg-white/30 transition-colors"
 									onClick={(e) => {
 										e.stopPropagation();
-										handleCopy(asset);
+										void handleCopy(asset);
 									}}
 									title="Copy URL"
 								>
@@ -305,7 +345,7 @@ export function AssetLibrary({ onSelect, compact = false }: Props) {
 									className="rounded bg-white/20 p-1 hover:bg-red-500/60 transition-colors"
 									onClick={(e) => {
 										e.stopPropagation();
-										handleDelete(asset);
+										void handleDelete(asset);
 									}}
 									title="Delete"
 									disabled={deletingId === asset.id}

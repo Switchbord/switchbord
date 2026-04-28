@@ -56,6 +56,26 @@ describe("WhatsAppTemplatePreview", () => {
 		expect(buttonTexts[1]).toBe("Open site");
 	});
 
+	it("renders image header preview from a public header URL example", () => {
+		render(
+			<WhatsAppTemplatePreview
+				components={[
+					{
+						type: "HEADER",
+						format: "IMAGE",
+						example: { header_url: ["https://cdn.example.com/Futura1.jpeg"] },
+					},
+					{ type: "BODY", text: "Ciao {{1}}" },
+				]}
+			/>,
+		);
+
+		const image = screen.getByAltText("Template header");
+		expect(image.getAttribute("src")).toBe(
+			"https://cdn.example.com/Futura1.jpeg",
+		);
+	});
+
 	it("renders the phone chrome by default and omits it with bubble-only", () => {
 		const full = render(
 			<WhatsAppTemplatePreview

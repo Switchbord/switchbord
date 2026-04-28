@@ -1,8 +1,9 @@
 import { analytics } from "@repo/analytics/server";
 import { auth } from "@repo/auth/server";
-import { appendOutboundMessage } from "@repo/database";
+import { appendOutboundMessage, createAdminClient } from "@repo/database";
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { publicUrlToStorageKey } from "@/lib/asset-url";
 import { resolveOperatorWorkspaceAccessForRequest } from "@/lib/operator-access";
 
 const sendModeSchema = z.enum(["freeform", "template", "interactive", "media"]);
@@ -22,10 +23,33 @@ const sendMessageSchema = z
 					index: z.number().optional(),
 					parameters: z
 						.array(
-							z.object({
-								type: z.string(),
-								text: z.string().optional(),
-							}),
+							z
+								.object({
+									type: z.string(),
+									text: z.string().optional(),
+									image: z
+										.object({
+											id: z.string().min(1).optional(),
+											link: z.string().url().optional(),
+										})
+										.refine(
+											(image) => Boolean(image.id) !== Boolean(image.link),
+											{
+												message: "image must include exactly one of id or link",
+											},
+										)
+										.optional(),
+								})
+								.superRefine((parameter, context) => {
+									if (parameter.type !== "image") return;
+									if (!parameter.image) {
+										context.addIssue({
+											code: z.ZodIssueCode.custom,
+											message: "image parameter requires image data",
+											path: ["image"],
+										});
+									}
+								}),
 						)
 						.optional(),
 				}),
@@ -119,6 +143,80 @@ const validateConversationId = (conversationId: string) => {
 	return normalized;
 };
 
+const imageHeaderReferencesFromComponents = (
+	components: readonly import("@repo/whatsapp").TemplateComponent[] | undefined,
+): { readonly links: string[]; readonly mediaIds: string[] } => {
+	const references = { links: [] as string[], mediaIds: [] as string[] };
+	if (!components) return references;
+	for (const component of components) {
+		if (component.type !== "header") continue;
+		for (const parameter of component.parameters ?? []) {
+			const image = parameter.image;
+			if (
+				parameter.type !== "image" ||
+				typeof image !== "object" ||
+				image === null ||
+				Array.isArray(image)
+			) {
+				continue;
+			}
+			const link = (image as { readonly link?: unknown }).link;
+			if (typeof link === "string") {
+				references.links.push(link);
+			}
+			const id = (image as { readonly id?: unknown }).id;
+			if (typeof id === "string") {
+				references.mediaIds.push(id);
+			}
+		}
+	}
+	return references;
+};
+
+const verifyWorkspaceImageHeaderLinks = async ({
+	workspaceId,
+	components,
+}: {
+	readonly workspaceId: string;
+	readonly components:
+		| readonly import("@repo/whatsapp").TemplateComponent[]
+		| undefined;
+}) => {
+	const { links, mediaIds } = imageHeaderReferencesFromComponents(components);
+	if (mediaIds.length > 0) {
+		throw new Error("image_header_asset_not_found");
+	}
+	if (links.length === 0) {
+		return;
+	}
+
+	const storageKeys = links.map((link) =>
+		publicUrlToStorageKey(link, "workspace-assets"),
+	);
+	if (storageKeys.some((key) => !key)) {
+		throw new Error("image_header_asset_not_found");
+	}
+
+	const admin = createAdminClient();
+	// biome-ignore lint/suspicious/noExplicitAny: asset_files added by BORD-187 migration
+	const { data, error } = await (admin as any)
+		.from("asset_files")
+		.select("storage_key, public_url")
+		.eq("workspace_id", workspaceId)
+		.eq("bucket", "workspace-assets")
+		.eq("asset_type", "image")
+		.in("storage_key", storageKeys);
+	if (error) {
+		throw error;
+	}
+	const foundUrls = new Set(
+		(data ?? []).map((row: { readonly public_url?: string }) => row.public_url),
+	);
+	if (links.some((link) => !foundUrls.has(link))) {
+		throw new Error("image_header_asset_not_found");
+	}
+};
+
 const parseJsonBody = async (request: Request) => {
 	try {
 		return await request.json();
@@ -143,6 +241,12 @@ export const POST = async (request: Request, context: RouteContext) => {
 				{ status: 400 },
 			);
 		}
+
+		await verifyWorkspaceImageHeaderLinks({
+			workspaceId,
+			components: payload.data
+				.templateComponents as unknown as import("@repo/whatsapp").TemplateComponent[],
+		});
 
 		const message = await appendOutboundMessage(
 			normalizedConversationId,
@@ -201,6 +305,16 @@ export const POST = async (request: Request, context: RouteContext) => {
 		if (error instanceof Error) {
 			const msg = error.message;
 			console.error("[inbox-send] Error:", msg);
+
+			if (msg === "image_header_asset_not_found") {
+				return NextResponse.json(
+					{
+						error: "image_header_asset_not_found",
+						hint: "Choose an image from this workspace's asset library before sending the template.",
+					},
+					{ status: 400 },
+				);
+			}
 
 			// Surface eligibility failures with a user-readable code + hint
 			if (msg.startsWith("send_eligibility_failed:")) {

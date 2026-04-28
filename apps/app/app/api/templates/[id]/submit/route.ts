@@ -42,7 +42,7 @@ const metaErrorToMessage = (err: MetaError): string => {
  * Transform the internal WaComponent model into Meta's message_templates
  * payload shape. Mostly a straight pass-through.
  */
-const componentsForMeta = (components: WaComponent[]): unknown[] =>
+export const componentsForMeta = (components: WaComponent[]): unknown[] =>
 	components.map((c) => {
 		if (c.type === "HEADER" && c.format === "TEXT") {
 			return {
@@ -56,10 +56,13 @@ const componentsForMeta = (components: WaComponent[]): unknown[] =>
 			c.type === "HEADER" &&
 			(c.format === "IMAGE" || c.format === "VIDEO" || c.format === "DOCUMENT")
 		) {
+			const example = c.example?.header_handle
+				? { header_handle: c.example.header_handle }
+				: undefined;
 			return {
 				type: "HEADER",
 				format: c.format,
-				example: c.example,
+				...(example ? { example } : {}),
 			};
 		}
 		if (c.type === "HEADER" && c.format === "LOCATION") {

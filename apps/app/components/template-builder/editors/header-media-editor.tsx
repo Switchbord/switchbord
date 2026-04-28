@@ -12,6 +12,7 @@ import {
 } from "@repo/design-system/components/ui/select";
 import type { HeaderMediaComponent } from "@repo/domain";
 import { ExternalLinkIcon } from "lucide-react";
+import { type Asset, AssetLibrary } from "../../asset-library";
 
 interface Props {
 	value: HeaderMediaComponent;
@@ -20,6 +21,8 @@ interface Props {
 
 export function HeaderMediaEditor({ value, onChange }: Props) {
 	const handle = value.example?.header_handle?.[0] ?? "";
+	const sampleUrl = value.example?.header_url?.[0] ?? "";
+	const isImage = value.format === "IMAGE";
 
 	return (
 		<div className="space-y-3">
@@ -45,6 +48,37 @@ export function HeaderMediaEditor({ value, onChange }: Props) {
 				</Select>
 			</div>
 
+			{isImage && (
+				<div className="space-y-2 rounded-lg border border-dashed bg-muted/20 p-3">
+					<div className="space-y-1">
+						<Label>Workspace image sample</Label>
+						<p className="text-muted-foreground text-xs leading-relaxed">
+							Upload or select the image used to preview this template while the
+							Meta approval handle is generated.
+						</p>
+					</div>
+					<AssetLibrary
+						assetType="image"
+						compact
+						onSelect={(asset: Asset) =>
+							onChange({
+								...value,
+								example: {
+									...value.example,
+									header_url: [asset.public_url],
+								},
+							})
+						}
+						selectLabel="Use sample"
+					/>
+					{sampleUrl && (
+						<p className="truncate text-muted-foreground text-xs">
+							Selected: {sampleUrl}
+						</p>
+					)}
+				</div>
+			)}
+
 			<div className="space-y-1">
 				<Label htmlFor="media-handle">Sample media handle</Label>
 				<Input
@@ -52,7 +86,10 @@ export function HeaderMediaEditor({ value, onChange }: Props) {
 					onChange={(e) =>
 						onChange({
 							...value,
-							example: { header_handle: [e.target.value] },
+							example: {
+								...value.example,
+								header_handle: [e.target.value],
+							},
 						})
 					}
 					placeholder="handle returned by Meta resumable upload API"

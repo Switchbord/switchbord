@@ -46,7 +46,7 @@ export interface HeaderMediaComponent {
 	type: "HEADER";
 	format: "IMAGE" | "VIDEO" | "DOCUMENT";
 	/** handle returned from Meta's resumable upload API for sample media */
-	example: { header_handle: [string] };
+	example: { header_handle: [string]; header_url?: [string] };
 }
 
 export interface HeaderLocationComponent {
