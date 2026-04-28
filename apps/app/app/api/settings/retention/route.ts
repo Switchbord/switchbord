@@ -7,11 +7,11 @@
 
 import { createAdminClient, getSettingsOverview } from "@repo/database";
 import { NextResponse } from "next/server";
-import { requireSettingsAccess } from "@/lib/settings-auth";
+import { requireCustomerDataAccess } from "@/lib/settings-auth";
 
 export const POST = async (request: Request) => {
 	try {
-		const { workspaceId } = await requireSettingsAccess();
+		const { workspaceId } = await requireCustomerDataAccess();
 		const payload = (await request.json()) as {
 			dataRetentionEnabled?: boolean;
 			retentionDays?: number;

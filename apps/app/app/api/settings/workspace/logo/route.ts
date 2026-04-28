@@ -9,11 +9,11 @@ import {
 	uploadFile,
 } from "@repo/storage";
 import { NextResponse } from "next/server";
-import { requireSettingsAccess } from "@/lib/settings-auth";
+import { requireWorkspaceSettingsAccess } from "@/lib/settings-auth";
 
 export const POST = async (request: Request) => {
 	try {
-		const session = await requireSettingsAccess();
+		const session = await requireWorkspaceSettingsAccess();
 		const formData = await request.formData();
 		const file = formData.get("file") as File | null;
 		if (!file) return NextResponse.json({ error: "no_file" }, { status: 400 });
@@ -92,7 +92,7 @@ export const POST = async (request: Request) => {
 
 export const DELETE = async () => {
 	try {
-		const session = await requireSettingsAccess();
+		const session = await requireWorkspaceSettingsAccess();
 		const admin = createAdminClient();
 
 		// Fetch current logo keys so we can delete from storage
@@ -136,7 +136,7 @@ export const DELETE = async () => {
 
 export const GET = async () => {
 	try {
-		const session = await requireSettingsAccess();
+		const session = await requireWorkspaceSettingsAccess();
 		const admin = createAdminClient();
 		// biome-ignore lint/suspicious/noExplicitAny: logo_url/logo_thumb_url added by BORD-187 migration
 		const { data } = await (admin as any)

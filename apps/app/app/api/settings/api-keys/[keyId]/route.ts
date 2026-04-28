@@ -1,13 +1,13 @@
 import { deleteApiKey, revokeApiKey } from "@repo/database";
 import { NextResponse } from "next/server";
-import { requireSettingsAccess } from "@/lib/settings-auth";
+import { requireApiKeysAccess } from "@/lib/settings-auth";
 
 export const DELETE = async (
 	_request: Request,
 	{ params }: { params: Promise<{ keyId: string }> },
 ) => {
 	try {
-		const session = await requireSettingsAccess();
+		const session = await requireApiKeysAccess();
 		const { keyId } = await params;
 		const url = new URL(_request.url);
 		const mode = url.searchParams.get("mode");

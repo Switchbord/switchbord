@@ -2,12 +2,12 @@ import { listTemplates } from "@repo/database";
 import type { Metadata } from "next";
 import { AppShell } from "@/components/app-shell";
 import { TemplatesWorkspace } from "@/components/templates-workspace";
-import { requireSettingsAccess } from "@/lib/settings-auth";
+import { requireTemplateManagementAccess } from "@/lib/settings-auth";
 
 export const metadata: Metadata = { title: "Templates" };
 
 const TemplatesPage = async () => {
-	const session = await requireSettingsAccess();
+	const session = await requireTemplateManagementAccess();
 	const templates = await listTemplates(200, 0, session.workspaceId);
 	const canSeedStarterPack =
 		session.role === "owner" || session.role === "admin";

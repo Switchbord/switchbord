@@ -2,7 +2,7 @@ import { createAdminClient, getSegmentPreview } from "@repo/database";
 import type { SegmentDefinition } from "@repo/domain";
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { requireSettingsAccess } from "@/lib/settings-auth";
+import { requireCustomerDataAccess } from "@/lib/settings-auth";
 
 const segmentFilterSchema = z.object({
 	field: z.string().min(1),
@@ -29,7 +29,7 @@ export const GET = async (
 	{ params }: { params: Promise<{ id: string }> },
 ) => {
 	try {
-		const { workspaceId } = await requireSettingsAccess();
+		const { workspaceId } = await requireCustomerDataAccess();
 		const { id: _segmentId } = await params;
 
 		// Parse segment definition from query parameter

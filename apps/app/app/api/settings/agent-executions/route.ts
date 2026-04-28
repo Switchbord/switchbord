@@ -1,6 +1,6 @@
 import { createAdminClient, getSettingsOverview } from "@repo/database";
 import { NextResponse } from "next/server";
-import { requireSettingsAccess } from "@/lib/settings-auth";
+import { requireOperationsAccess } from "@/lib/settings-auth";
 
 type AgentExecution = {
 	readonly id: string;
@@ -33,7 +33,7 @@ type AgentStats = {
 
 export const GET = async () => {
 	try {
-		const { workspaceId } = await requireSettingsAccess();
+		const { workspaceId } = await requireOperationsAccess();
 		const overview = await getSettingsOverview(workspaceId);
 
 		// Read agent executions via Supabase admin client

@@ -20,10 +20,10 @@ import {
 import { AppShell } from "@/components/app-shell";
 import { InsightsWorkspace } from "@/components/insights-workspace";
 import { deriveBreadcrumbs } from "@/lib/derive-breadcrumbs";
-import { requireSettingsAccess } from "@/lib/settings-auth";
+import { requireOperationsAccess } from "@/lib/settings-auth";
 
 export default async function InsightsPage() {
-	const { workspaceId } = await requireSettingsAccess();
+	const { workspaceId } = await requireOperationsAccess();
 	const admin = createAdminClient();
 
 	// Fire all rollups in parallel. 7d for the top-line tiles, 14d for trend.

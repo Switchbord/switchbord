@@ -1,11 +1,11 @@
 import { updateCustomerDataSettings } from "@repo/database";
 import { NextResponse } from "next/server";
-import { requireSettingsAccess } from "@/lib/settings-auth";
+import { requireCustomerDataAccess } from "@/lib/settings-auth";
 import { customerDataSettingsSchema } from "@/lib/settings-schemas";
 
 export const POST = async (request: Request) => {
 	try {
-		const { workspaceId } = await requireSettingsAccess();
+		const { workspaceId } = await requireCustomerDataAccess();
 		const payload = customerDataSettingsSchema.parse(await request.json());
 		const overview = await updateCustomerDataSettings({
 			...payload,

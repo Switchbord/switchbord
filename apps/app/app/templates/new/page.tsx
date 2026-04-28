@@ -2,12 +2,12 @@ import { createAdminClient } from "@repo/database";
 import type { Metadata } from "next";
 import { AppShell } from "@/components/app-shell";
 import { TemplateBuilderShell } from "@/components/template-builder/template-builder-shell";
-import { requireSettingsAccess } from "@/lib/settings-auth";
+import { requireTemplateManagementAccess } from "@/lib/settings-auth";
 
 export const metadata: Metadata = { title: "New template" };
 
 const NewTemplatePage = async () => {
-	const session = await requireSettingsAccess();
+	const session = await requireTemplateManagementAccess();
 	// Touch admin client to surface auth errors early.
 	createAdminClient();
 

@@ -1,11 +1,11 @@
 import { updateDeveloperIntegrations } from "@repo/database";
 import { NextResponse } from "next/server";
-import { requireSettingsAccess } from "@/lib/settings-auth";
+import { requireDeveloperConfigAccess } from "@/lib/settings-auth";
 import { developerIntegrationsSchema } from "@/lib/settings-schemas";
 
 export const POST = async (request: Request) => {
 	try {
-		const { workspaceId } = await requireSettingsAccess();
+		const { workspaceId } = await requireDeveloperConfigAccess();
 		const payload = developerIntegrationsSchema.parse(await request.json());
 		const overview = await updateDeveloperIntegrations(
 			payload.integrations,

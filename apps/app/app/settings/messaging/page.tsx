@@ -8,8 +8,10 @@ import {
 import { MessageSquareIcon } from "lucide-react";
 import type { Route } from "next";
 import Link from "next/link";
+import { requireTemplateManagementAccess } from "@/lib/settings-auth";
 
-export default function SettingsMessagingPage() {
+export default async function SettingsMessagingPage() {
+	await requireTemplateManagementAccess();
 	return (
 		<div className="mx-auto w-full max-w-4xl space-y-8">
 			<div className="space-y-1">

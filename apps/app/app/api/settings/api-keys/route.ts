@@ -6,7 +6,7 @@ import {
 	API_KEYS_MIGRATION_REQUIRED_MESSAGE,
 	isApiKeysTableMissingError,
 } from "@/lib/api-keys-errors";
-import { requireSettingsAccess } from "@/lib/settings-auth";
+import { requireApiKeysAccess } from "@/lib/settings-auth";
 
 const validScopes = new Set<string>([
 	"management",
@@ -17,7 +17,7 @@ const validScopes = new Set<string>([
 
 export const GET = async () => {
 	try {
-		const { workspaceId } = await requireSettingsAccess();
+		const { workspaceId } = await requireApiKeysAccess();
 		const keys = await listApiKeys(workspaceId);
 
 		return NextResponse.json({
@@ -56,7 +56,7 @@ export const GET = async () => {
 
 export const POST = async (request: Request) => {
 	try {
-		const { userId, workspaceId } = await requireSettingsAccess();
+		const { userId, workspaceId } = await requireApiKeysAccess();
 		const body = (await request.json()) as {
 			name?: string;
 			scope?: string;

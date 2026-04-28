@@ -1,4 +1,8 @@
 import { SettingsChannelSection } from "@/components/settings-channel";
-export default function SettingsChannelPage() {
+import { requireChannelConfigAccess } from "@/lib/settings-auth";
+
+export default async function SettingsChannelPage() {
+	await requireChannelConfigAccess();
+
 	return <SettingsChannelSection />;
 }

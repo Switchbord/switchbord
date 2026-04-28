@@ -6,6 +6,7 @@ const updateChannelSettingsMock = vi.hoisted(() => vi.fn());
 const createAdminClientMock = vi.hoisted(() => vi.fn());
 
 vi.mock("@/lib/settings-auth", () => ({
+	requireChannelConfigAccess: requireSettingsAccessMock,
 	requireSettingsAccess: requireSettingsAccessMock,
 }));
 

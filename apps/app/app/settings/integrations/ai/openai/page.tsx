@@ -1,5 +1,8 @@
 import { LlmProvidersPanel } from "@/components/llm-providers-panel";
+import { requireAiProviderConfigAccess } from "@/lib/settings-auth";
 
-export default function SettingsAiOpenaiPage() {
+export default async function SettingsAiOpenaiPage() {
+	await requireAiProviderConfigAccess();
+
 	return <LlmProvidersPanel />;
 }

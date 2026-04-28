@@ -1,5 +1,8 @@
 import { AssignmentRulesSettings } from "@/components/assignment-rules-settings";
+import { requireWorkspaceSettingsAccess } from "@/lib/settings-auth";
 
-export default function SettingsInboxPage() {
+export default async function SettingsInboxPage() {
+	await requireWorkspaceSettingsAccess();
+
 	return <AssignmentRulesSettings />;
 }

@@ -1,7 +1,10 @@
 import { deleteContact, updateContact } from "@repo/database";
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { requireSettingsAccess } from "@/lib/settings-auth";
+import {
+	requireContactDeletionAccess,
+	requireContactManagementAccess,
+} from "@/lib/settings-auth";
 
 const E164_REGEX = /^\+[1-9]\d{1,14}$/;
 
@@ -55,7 +58,7 @@ export const PATCH = async (
 	{ params }: { params: Promise<{ id: string }> },
 ) => {
 	try {
-		const { workspaceId } = await requireSettingsAccess();
+		const { workspaceId } = await requireContactManagementAccess();
 		const { id } = await params;
 		const raw = await request.json().catch(() => ({}));
 		const payload = updateContactSchema.parse(raw);
@@ -76,7 +79,7 @@ export const DELETE = async (
 	{ params }: { params: Promise<{ id: string }> },
 ) => {
 	try {
-		const { workspaceId } = await requireSettingsAccess();
+		const { workspaceId } = await requireContactDeletionAccess();
 		const { id } = await params;
 		await deleteContact(workspaceId, id);
 		return NextResponse.json({ deleted: true, id });

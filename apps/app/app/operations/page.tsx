@@ -9,7 +9,7 @@ import { Badge } from "@repo/design-system/components/ui/badge";
 import type { Metadata } from "next";
 import { AppShell } from "@/components/app-shell";
 import { formatDateTime } from "@/lib/format-date";
-import { requireSettingsAccess } from "@/lib/settings-auth";
+import { requireOperationsAccess } from "@/lib/settings-auth";
 import { AccountAlertsPanel } from "./account-alerts-panel";
 import {
 	buildNoTrafficDiagnosticsChecklist,
@@ -58,7 +58,7 @@ const OperationsPage = async ({
 		: undefined;
 	const selectedStatus = isValidStatus(statusParam) ? statusParam : undefined;
 
-	const { workspaceId } = await requireSettingsAccess();
+	const { workspaceId } = await requireOperationsAccess();
 
 	const [
 		snapshot,

@@ -5,7 +5,7 @@ import {
 } from "@repo/database";
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { requireSettingsAccess } from "@/lib/settings-auth";
+import { requireAiProviderConfigAccess } from "@/lib/settings-auth";
 
 type LlmProviderId = "openai" | "anthropic" | "openrouter";
 type LlmProviderSecretKind =
@@ -110,7 +110,7 @@ const getProviderStatusesFromOverview = (
 
 export const GET = async () => {
 	try {
-		const { workspaceId } = await requireSettingsAccess();
+		const { workspaceId } = await requireAiProviderConfigAccess();
 		const overview = (await getSettingsOverview(
 			workspaceId,
 		)) as SettingsOverviewWithCredentials;
@@ -154,7 +154,7 @@ export const GET = async () => {
 
 export const POST = async (request: Request) => {
 	try {
-		const { userId, workspaceId } = await requireSettingsAccess();
+		const { userId, workspaceId } = await requireAiProviderConfigAccess();
 		const payload = providerSaveSchema.parse(await request.json());
 		const providerDef = findProviderDef(payload.provider);
 

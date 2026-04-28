@@ -11,7 +11,7 @@ interface AppShellClientProps {
 	environmentLabel: string;
 	currentWorkspace: WorkspaceInfo;
 	workspaces: readonly WorkspaceInfo[];
-	onboardingComplete: boolean;
+	showGettingStarted: boolean;
 	locale?: Locale;
 	children: React.ReactNode;
 }
@@ -20,7 +20,7 @@ export function MargaretProvider({
 	environmentLabel,
 	currentWorkspace,
 	workspaces,
-	onboardingComplete,
+	showGettingStarted,
 	locale = "en",
 	children,
 }: AppShellClientProps) {
@@ -36,7 +36,7 @@ export function MargaretProvider({
 				environmentLabel={environmentLabel}
 				currentWorkspace={currentWorkspace}
 				workspaces={workspaces}
-				onboardingComplete={onboardingComplete}
+				showGettingStarted={showGettingStarted}
 				onMargaretOpen={() => setIsMargaretOpen(true)}
 				locale={locale}
 			/>

@@ -10,6 +10,7 @@ import type { Metadata, Route } from "next";
 import { redirect } from "next/navigation";
 import { AppShell } from "@/components/app-shell";
 import { InboxWorkspace } from "@/components/inbox-workspace";
+import { shouldShowGettingStartedFlow } from "@/lib/onboarding-access";
 import { resolveOperatorWorkspaceAccessForRequest } from "@/lib/operator-access";
 
 export const metadata: Metadata = { title: "Inbox" };
@@ -61,8 +62,14 @@ const InboxPage = async ({
 			getSettingsOverview(access.workspace.id),
 		]);
 
-	if (!settingsOverview.onboarding.complete) {
-		redirect("/setup" as Route);
+	if (
+		shouldShowGettingStartedFlow({
+			role: access.role,
+			onboardingComplete: settingsOverview.onboarding.complete,
+			checklist: settingsOverview.onboarding.checklist,
+		})
+	) {
+		redirect("/settings/getting-started" as Route);
 	}
 
 	// BORD-349: derive a stable operator identity from Supabase auth so

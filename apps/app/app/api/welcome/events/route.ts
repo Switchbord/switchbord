@@ -1,7 +1,7 @@
 import { createAdminClient } from "@repo/database";
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { requireSettingsAccess } from "@/lib/settings-auth";
+import { requireChannelConfigAccess } from "@/lib/settings-auth";
 
 const bodySchema = z.object({
 	step_name: z.string().trim().min(1).max(64),
@@ -10,7 +10,7 @@ const bodySchema = z.object({
 
 export const POST = async (request: Request) => {
 	try {
-		const { workspaceId, userId } = await requireSettingsAccess();
+		const { workspaceId, userId } = await requireChannelConfigAccess();
 		const parsed = bodySchema.parse(await request.json());
 
 		const admin = createAdminClient();
@@ -57,7 +57,7 @@ export const POST = async (request: Request) => {
 
 export const GET = async () => {
 	try {
-		const { workspaceId, userId } = await requireSettingsAccess();
+		const { workspaceId, userId } = await requireChannelConfigAccess();
 		const admin = createAdminClient();
 
 		const result = await (

@@ -7,7 +7,7 @@ import {
 } from "@repo/database";
 import { uploadFile } from "@repo/storage";
 import { NextResponse } from "next/server";
-import { requireSettingsAccess } from "@/lib/settings-auth";
+import { requireContactImportAccess } from "@/lib/settings-auth";
 
 // Next.js App Router runtime hint — multipart file upload needs the Node runtime.
 export const runtime = "nodejs";
@@ -52,7 +52,7 @@ const sanitiseFilename = (raw: string): string => {
  */
 export const POST = async (request: Request) => {
 	try {
-		const { workspaceId, userId } = await requireSettingsAccess();
+		const { workspaceId, userId } = await requireContactImportAccess();
 
 		const form = await request.formData();
 		const file = form.get("file");

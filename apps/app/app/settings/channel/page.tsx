@@ -1,4 +1,7 @@
 import { redirect } from "next/navigation";
-export default function SettingsChannelPage() {
+import { requireChannelConfigAccess } from "@/lib/settings-auth";
+export default async function SettingsChannelPage() {
+	await requireChannelConfigAccess();
+
 	redirect("/settings/integrations/channels/whatsapp" as never);
 }
