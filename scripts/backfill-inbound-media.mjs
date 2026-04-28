@@ -12,7 +12,6 @@
  *   SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY (or reads from .env.local)
  */
 
-import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { createClient } from "@supabase/supabase-js";
 

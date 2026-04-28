@@ -59,8 +59,8 @@ const resolveInviterName = async (
 	}
 	const user = response.data.user;
 	return (
-		(user.user_metadata?.["full_name"] as string | undefined) ??
-		(user.user_metadata?.["name"] as string | undefined) ??
+		(user.user_metadata?.full_name as string | undefined) ??
+		(user.user_metadata?.name as string | undefined) ??
 		user.email ??
 		actorUserId
 	);
