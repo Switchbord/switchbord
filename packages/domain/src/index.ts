@@ -49,3 +49,4 @@ export {
 	parseWaTemplate,
 	waTemplateSchema,
 } from "./whatsapp/template-validator";
+export * from "./whatsapp-flows";

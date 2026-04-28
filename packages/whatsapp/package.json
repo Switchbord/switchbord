@@ -9,6 +9,10 @@
 		".": {
 			"types": "./index.ts",
 			"default": "./index.ts"
+		},
+		"./flows": {
+			"types": "./flows.ts",
+			"default": "./flows.ts"
 		}
 	},
 	"scripts": {

@@ -341,6 +341,7 @@ export interface NormalizedWebhookMessageMedia {
 export type NormalizedWebhookReplyKind =
 	| "interactive_button"
 	| "interactive_list"
+	| "interactive_flow"
 	| "template_button";
 
 export interface NormalizedWebhookMessage {
@@ -356,6 +357,9 @@ export interface NormalizedWebhookMessage {
 	readonly buttonId?: string;
 	readonly buttonTitle?: string;
 	readonly replyKind?: NormalizedWebhookReplyKind;
+	readonly flowToken?: string;
+	readonly flowResponse?: Record<string, unknown>;
+	readonly flowResponseParseError?: string;
 	readonly mediaId?: string;
 	readonly media?: NormalizedWebhookMessageMedia;
 	readonly raw: Record<string, unknown>;
@@ -529,11 +533,36 @@ export interface MetaInteractiveSendPayload {
 	};
 }
 
+export interface MetaFlowInteractivePayload {
+	readonly messaging_product: "whatsapp";
+	readonly recipient_type: "individual";
+	readonly to: string;
+	readonly type: "interactive";
+	readonly interactive: {
+		readonly type: "flow";
+		readonly header?: { readonly type: "text"; readonly text: string };
+		readonly body: { readonly text: string };
+		readonly footer?: { readonly text: string };
+		action: {
+			readonly name: "flow";
+			readonly parameters: {
+				readonly flow_message_version: "3";
+				readonly flow_id: string;
+				readonly flow_token: string;
+				readonly flow_cta: string;
+				readonly flow_action?: "navigate" | "data_exchange";
+				readonly flow_action_payload?: Record<string, unknown>;
+			};
+		};
+	};
+}
+
 export type MetaSendPayload =
 	| MetaTextSendPayload
 	| MetaTemplateSendPayload
 	| MetaMediaSendPayload
-	| MetaInteractiveSendPayload;
+	| MetaInteractiveSendPayload
+	| MetaFlowInteractivePayload;
 
 export interface MetaSendResponse {
 	readonly contacts: readonly {
@@ -609,6 +638,9 @@ const getMessageReplyMetadata = (
 			readonly buttonId?: string;
 			readonly buttonTitle?: string;
 			readonly replyKind: NormalizedWebhookReplyKind;
+			readonly flowToken?: string;
+			readonly flowResponse?: Record<string, unknown>;
+			readonly flowResponseParseError?: string;
 	  }
 	| undefined => {
 	const type = asString(message.type) ?? "unknown";
@@ -656,6 +688,41 @@ const getMessageReplyMetadata = (
 				replyKind: "interactive_list",
 			};
 		}
+
+		const nfmReply = asRecord(interactive?.nfm_reply);
+		if (
+			asString(interactive?.type) === "nfm_reply" &&
+			nfmReply &&
+			asString(nfmReply.name) === "flow"
+		) {
+			const responseJson = asString(nfmReply.response_json);
+			let flowResponse: Record<string, unknown> | undefined;
+			let flowToken: string | undefined;
+			let flowResponseParseError: string | undefined;
+
+			if (responseJson) {
+				try {
+					const parsed = JSON.parse(responseJson) as unknown;
+					const parsedRecord = asRecord(parsed);
+					if (parsedRecord) {
+						flowResponse = parsedRecord;
+						flowToken = asString(parsedRecord.flow_token);
+					} else {
+						flowResponseParseError = "response_json_not_object";
+					}
+				} catch (error) {
+					flowResponseParseError =
+						error instanceof Error ? error.message : "invalid_response_json";
+				}
+			}
+
+			return {
+				replyKind: "interactive_flow",
+				flowToken,
+				flowResponse,
+				flowResponseParseError,
+			};
+		}
 	}
 
 	return undefined;
@@ -676,6 +743,11 @@ const getMessageBody = (message: Record<string, unknown>): string => {
 		const interactive = asRecord(message.interactive);
 		const buttonReply = asRecord(interactive?.button_reply);
 		const listReply = asRecord(interactive?.list_reply);
+		const nfmReply = asRecord(interactive?.nfm_reply);
+
+		if (asString(interactive?.type) === "nfm_reply" && nfmReply) {
+			return asString(nfmReply.body) ?? "[flow reply]";
+		}
 
 		return (
 			asString(buttonReply?.title) ??
@@ -822,7 +894,7 @@ export const buildMetaSendPayload = (input: {
 	readonly mediaType?: "image" | "video" | "document" | "audio";
 	readonly mediaCaption?: string;
 	readonly mediaFilename?: string;
-	readonly interactiveType?: "button" | "list";
+	readonly interactiveType?: "button" | "list" | "flow";
 	readonly interactiveBody?: string;
 	readonly interactiveHeader?: InteractiveHeader;
 	readonly interactiveFooter?: InteractiveFooter;
@@ -832,6 +904,11 @@ export const buildMetaSendPayload = (input: {
 	}[];
 	readonly interactiveListSections?: readonly InteractiveListSection[];
 	readonly interactiveListButtonLabel?: string;
+	readonly flowId?: string;
+	readonly flowToken?: string;
+	readonly flowCta?: string;
+	readonly flowAction?: "navigate" | "data_exchange";
+	readonly flowActionPayload?: Record<string, unknown>;
 	/** LTO coupon expiration date (Unix ms). When set, adds coupon_expiration_date to the template payload. */
 	readonly ltoExpirationTimeMs?: number;
 }): MetaSendPayload => {
@@ -901,6 +978,54 @@ export const buildMetaSendPayload = (input: {
 		}
 
 		const bodyText = input.interactiveBody ?? input.body;
+
+		if (input.interactiveType === "flow") {
+			if (!input.flowId) {
+				throw new Error("flow_id_required");
+			}
+			if (!input.flowToken) {
+				throw new Error("flow_token_required");
+			}
+
+			if (input.interactiveHeader && input.interactiveHeader.type !== "text") {
+				throw new Error("flow_header_text_required");
+			}
+
+			const header = input.interactiveHeader
+				? {
+						type: "text" as const,
+						text: input.interactiveHeader.text ?? "",
+					}
+				: undefined;
+
+			return {
+				messaging_product: "whatsapp",
+				recipient_type: "individual",
+				to,
+				type: "interactive",
+				interactive: {
+					type: "flow",
+					body: { text: bodyText },
+					...(header ? { header } : {}),
+					...(input.interactiveFooter
+						? { footer: input.interactiveFooter }
+						: {}),
+					action: {
+						name: "flow",
+						parameters: {
+							flow_message_version: "3",
+							flow_id: input.flowId,
+							flow_token: input.flowToken,
+							flow_cta: input.flowCta ?? "Open",
+							...(input.flowAction ? { flow_action: input.flowAction } : {}),
+							...(input.flowActionPayload
+								? { flow_action_payload: input.flowActionPayload }
+								: {}),
+						},
+					},
+				},
+			};
+		}
 
 		if (input.interactiveType === "button") {
 			if (!input.interactiveButtons || input.interactiveButtons.length === 0) {
@@ -1094,6 +1219,9 @@ export const extractMetaWebhookSignals = (
 					buttonId: replyMetadata?.buttonId,
 					buttonTitle: replyMetadata?.buttonTitle,
 					replyKind: replyMetadata?.replyKind,
+					flowToken: replyMetadata?.flowToken,
+					flowResponse: replyMetadata?.flowResponse,
+					flowResponseParseError: replyMetadata?.flowResponseParseError,
 					mediaId: media?.id,
 					media,
 					raw: message,
