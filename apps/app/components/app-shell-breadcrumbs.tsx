@@ -32,6 +32,7 @@ export function AppShellBreadcrumbs({
 			<BreadcrumbList>
 				{items.map((crumb, i) => {
 					const key = crumb.href ? `${crumb.href}` : `${i}-${crumb.label}`;
+					const isLast = i === items.length - 1;
 					return (
 						<span key={key} className="contents">
 							{i > 0 && <BreadcrumbSeparator className="hidden md:block" />}
@@ -40,8 +41,12 @@ export function AppShellBreadcrumbs({
 									<BreadcrumbLink href={crumb.href}>
 										{crumb.label}
 									</BreadcrumbLink>
-								) : (
+								) : isLast ? (
 									<BreadcrumbPage>{crumb.label}</BreadcrumbPage>
+								) : (
+									<span className="font-normal text-muted-foreground">
+										{crumb.label}
+									</span>
 								)}
 							</BreadcrumbItem>
 						</span>
