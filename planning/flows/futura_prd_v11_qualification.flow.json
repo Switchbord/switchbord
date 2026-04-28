@@ -1,0 +1,326 @@
+{
+	"version": "5.0",
+	"routing_model": {
+		"INTRO": ["TRAVEL_DATES"],
+		"TRAVEL_DATES": ["PARTY_SIZE"],
+		"PARTY_SIZE": ["PREFERENCE"],
+		"PREFERENCE": ["CALL_TIME"],
+		"CALL_TIME": ["SUMMARY"]
+	},
+	"screens": [
+		{
+			"id": "INTRO",
+			"title": "Futura",
+			"data": {
+				"source": { "type": "string", "__example__": "campaign_response" },
+				"campaignId": { "type": "string", "__example__": "campaign-id" },
+				"campaignRecipientId": {
+					"type": "string",
+					"__example__": "recipient-id"
+				},
+				"buttonId": { "type": "string", "__example__": "futura_not_booked" },
+				"inboundMessageId": { "type": "string", "__example__": "message-id" },
+				"initialIntent": { "type": "string", "__example__": "not_booked" }
+			},
+			"layout": {
+				"type": "SingleColumnLayout",
+				"children": [
+					{ "type": "TextHeading", "text": "Ti aiutiamo con Futura" },
+					{
+						"type": "TextBody",
+						"text": "Rispondi a poche domande: periodo, persone e preferenza. Un operatore GB Viaggi userà le risposte per preparare il seguito più adatto."
+					},
+					{
+						"type": "Footer",
+						"label": "Inizia",
+						"on-click-action": {
+							"name": "navigate",
+							"next": { "type": "screen", "name": "TRAVEL_DATES" },
+							"payload": {
+								"source": "${data.source}",
+								"campaignId": "${data.campaignId}",
+								"campaignRecipientId": "${data.campaignRecipientId}",
+								"buttonId": "${data.buttonId}",
+								"inboundMessageId": "${data.inboundMessageId}",
+								"initialIntent": "${data.initialIntent}"
+							}
+						}
+					}
+				]
+			}
+		},
+		{
+			"id": "TRAVEL_DATES",
+			"title": "Periodo",
+			"data": {
+				"source": { "type": "string", "__example__": "campaign_response" },
+				"campaignId": { "type": "string", "__example__": "campaign-id" },
+				"campaignRecipientId": {
+					"type": "string",
+					"__example__": "recipient-id"
+				},
+				"buttonId": { "type": "string", "__example__": "futura_not_booked" },
+				"inboundMessageId": { "type": "string", "__example__": "message-id" },
+				"initialIntent": { "type": "string", "__example__": "not_booked" }
+			},
+			"layout": {
+				"type": "SingleColumnLayout",
+				"children": [
+					{ "type": "TextHeading", "text": "Quando vorresti partire?" },
+					{
+						"type": "TextBody",
+						"text": "Indica il periodo in modo semplice, ad esempio: 10-17 agosto, fine luglio, oppure flessibile."
+					},
+					{
+						"type": "TextInput",
+						"name": "travel_dates",
+						"label": "Periodo o date",
+						"input-type": "text",
+						"required": true,
+						"helper-text": "Esempio: 10-17 agosto"
+					},
+					{
+						"type": "Footer",
+						"label": "Continua",
+						"on-click-action": {
+							"name": "navigate",
+							"next": { "type": "screen", "name": "PARTY_SIZE" },
+							"payload": {
+								"source": "${data.source}",
+								"campaignId": "${data.campaignId}",
+								"campaignRecipientId": "${data.campaignRecipientId}",
+								"buttonId": "${data.buttonId}",
+								"inboundMessageId": "${data.inboundMessageId}",
+								"initialIntent": "${data.initialIntent}",
+								"travel_dates": "${form.travel_dates}"
+							}
+						}
+					}
+				]
+			}
+		},
+		{
+			"id": "PARTY_SIZE",
+			"title": "Persone",
+			"data": {
+				"source": { "type": "string", "__example__": "campaign_response" },
+				"campaignId": { "type": "string", "__example__": "campaign-id" },
+				"campaignRecipientId": {
+					"type": "string",
+					"__example__": "recipient-id"
+				},
+				"buttonId": { "type": "string", "__example__": "futura_not_booked" },
+				"inboundMessageId": { "type": "string", "__example__": "message-id" },
+				"initialIntent": { "type": "string", "__example__": "not_booked" },
+				"travel_dates": { "type": "string", "__example__": "10-17 agosto" }
+			},
+			"layout": {
+				"type": "SingleColumnLayout",
+				"children": [
+					{ "type": "TextHeading", "text": "In quanti sarete?" },
+					{
+						"type": "TextBody",
+						"text": "Scrivi adulti e bambini se ci sono."
+					},
+					{
+						"type": "TextInput",
+						"name": "party_size",
+						"label": "Composizione",
+						"input-type": "text",
+						"required": true,
+						"helper-text": "Esempio: 2 adulti + 1 bambino"
+					},
+					{
+						"type": "Footer",
+						"label": "Continua",
+						"on-click-action": {
+							"name": "navigate",
+							"next": { "type": "screen", "name": "PREFERENCE" },
+							"payload": {
+								"source": "${data.source}",
+								"campaignId": "${data.campaignId}",
+								"campaignRecipientId": "${data.campaignRecipientId}",
+								"buttonId": "${data.buttonId}",
+								"inboundMessageId": "${data.inboundMessageId}",
+								"initialIntent": "${data.initialIntent}",
+								"travel_dates": "${data.travel_dates}",
+								"party_size": "${form.party_size}"
+							}
+						}
+					}
+				]
+			}
+		},
+		{
+			"id": "PREFERENCE",
+			"title": "Preferenza",
+			"data": {
+				"source": { "type": "string", "__example__": "campaign_response" },
+				"campaignId": { "type": "string", "__example__": "campaign-id" },
+				"campaignRecipientId": {
+					"type": "string",
+					"__example__": "recipient-id"
+				},
+				"buttonId": { "type": "string", "__example__": "futura_not_booked" },
+				"inboundMessageId": { "type": "string", "__example__": "message-id" },
+				"initialIntent": { "type": "string", "__example__": "not_booked" },
+				"travel_dates": { "type": "string", "__example__": "10-17 agosto" },
+				"party_size": {
+					"type": "string",
+					"__example__": "2 adulti + 1 bambino"
+				}
+			},
+			"layout": {
+				"type": "SingleColumnLayout",
+				"children": [
+					{ "type": "TextHeading", "text": "Cosa preferisci?" },
+					{
+						"type": "RadioButtonsGroup",
+						"name": "preference",
+						"label": "Seleziona una opzione",
+						"required": true,
+						"data-source": [
+							{ "id": "call_me", "title": "Preferisco una chiamata" },
+							{ "id": "send_options", "title": "Mandatemi alcune opzioni" },
+							{ "id": "already_booked", "title": "Ho già prenotato" },
+							{ "id": "not_now", "title": "Non ora" }
+						]
+					},
+					{
+						"type": "Footer",
+						"label": "Continua",
+						"on-click-action": {
+							"name": "navigate",
+							"next": { "type": "screen", "name": "CALL_TIME" },
+							"payload": {
+								"source": "${data.source}",
+								"campaignId": "${data.campaignId}",
+								"campaignRecipientId": "${data.campaignRecipientId}",
+								"buttonId": "${data.buttonId}",
+								"inboundMessageId": "${data.inboundMessageId}",
+								"initialIntent": "${data.initialIntent}",
+								"travel_dates": "${data.travel_dates}",
+								"party_size": "${data.party_size}",
+								"preference": "${form.preference}"
+							}
+						}
+					}
+				]
+			}
+		},
+		{
+			"id": "CALL_TIME",
+			"title": "Ricontatto",
+			"data": {
+				"source": { "type": "string", "__example__": "campaign_response" },
+				"campaignId": { "type": "string", "__example__": "campaign-id" },
+				"campaignRecipientId": {
+					"type": "string",
+					"__example__": "recipient-id"
+				},
+				"buttonId": { "type": "string", "__example__": "futura_not_booked" },
+				"inboundMessageId": { "type": "string", "__example__": "message-id" },
+				"initialIntent": { "type": "string", "__example__": "not_booked" },
+				"travel_dates": { "type": "string", "__example__": "10-17 agosto" },
+				"party_size": {
+					"type": "string",
+					"__example__": "2 adulti + 1 bambino"
+				},
+				"preference": { "type": "string", "__example__": "call_me" }
+			},
+			"layout": {
+				"type": "SingleColumnLayout",
+				"children": [
+					{ "type": "TextHeading", "text": "Quando possiamo sentirti?" },
+					{
+						"type": "TextBody",
+						"text": "Se hai scelto la chiamata, indica una fascia oraria. Altrimenti puoi scrivere: nessuna chiamata."
+					},
+					{
+						"type": "TextInput",
+						"name": "call_time",
+						"label": "Fascia oraria",
+						"input-type": "text",
+						"required": true,
+						"helper-text": "Esempio: domani 10-12, pomeriggio, nessuna chiamata"
+					},
+					{
+						"type": "Footer",
+						"label": "Continua",
+						"on-click-action": {
+							"name": "navigate",
+							"next": { "type": "screen", "name": "SUMMARY" },
+							"payload": {
+								"source": "${data.source}",
+								"campaignId": "${data.campaignId}",
+								"campaignRecipientId": "${data.campaignRecipientId}",
+								"buttonId": "${data.buttonId}",
+								"inboundMessageId": "${data.inboundMessageId}",
+								"initialIntent": "${data.initialIntent}",
+								"travel_dates": "${data.travel_dates}",
+								"party_size": "${data.party_size}",
+								"preference": "${data.preference}",
+								"call_time": "${form.call_time}"
+							}
+						}
+					}
+				]
+			}
+		},
+		{
+			"id": "SUMMARY",
+			"title": "Conferma",
+			"terminal": true,
+			"success": true,
+			"data": {
+				"source": { "type": "string", "__example__": "campaign_response" },
+				"campaignId": { "type": "string", "__example__": "campaign-id" },
+				"campaignRecipientId": {
+					"type": "string",
+					"__example__": "recipient-id"
+				},
+				"buttonId": { "type": "string", "__example__": "futura_not_booked" },
+				"inboundMessageId": { "type": "string", "__example__": "message-id" },
+				"initialIntent": { "type": "string", "__example__": "not_booked" },
+				"travel_dates": { "type": "string", "__example__": "10-17 agosto" },
+				"party_size": {
+					"type": "string",
+					"__example__": "2 adulti + 1 bambino"
+				},
+				"preference": { "type": "string", "__example__": "call_me" },
+				"call_time": { "type": "string", "__example__": "domani 10-12" }
+			},
+			"layout": {
+				"type": "SingleColumnLayout",
+				"children": [
+					{ "type": "TextHeading", "text": "Grazie, abbiamo tutto" },
+					{
+						"type": "TextBody",
+						"text": "Invia le risposte: il team GB Viaggi le userà per la proposta o per aggiornare la tua richiesta Futura."
+					},
+					{
+						"type": "Footer",
+						"label": "Invia",
+						"on-click-action": {
+							"name": "complete",
+							"payload": {
+								"flow_key": "futura_prd_v11_qualification",
+								"source": "${data.source}",
+								"campaign_id": "${data.campaignId}",
+								"campaign_recipient_id": "${data.campaignRecipientId}",
+								"campaign_button_id": "${data.buttonId}",
+								"inbound_message_id": "${data.inboundMessageId}",
+								"initial_intent": "${data.initialIntent}",
+								"travel_dates": "${data.travel_dates}",
+								"party_size": "${data.party_size}",
+								"preference": "${data.preference}",
+								"call_time": "${data.call_time}",
+								"needs_human_followup": true
+							}
+						}
+					}
+				]
+			}
+		}
+	]
+}
