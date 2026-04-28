@@ -124,8 +124,9 @@ export const queueJourneyResumeForInboundReply = async (
 	const waitResult = await (admin as any)
 		.from("journey_run_waits")
 		.select(
-			"id, journey_run_id, contact_id, channel_id, wait_node_id, resume_node_id, expected_type, expires_at",
+			"id, journey_run_id, workspace_id, contact_id, channel_id, wait_node_id, resume_node_id, expected_type, expires_at",
 		)
+		.eq("workspace_id", input.workspaceId)
 		.eq("contact_id", input.contactId)
 		.gt("expires_at", new Date().toISOString())
 		.order("created_at", { ascending: true })
