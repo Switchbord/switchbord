@@ -87,6 +87,7 @@ import {
 	markConversationReadInSupabase,
 	materializeCampaignRecipientsInSupabase,
 	pauseCampaignInSupabase,
+	previewCampaignMaterializationInSupabase,
 	queueOutboxJobInSupabase,
 	rateLimitOutboxJobInSupabase,
 	recordConsentEventInSupabase,
@@ -524,11 +525,13 @@ export const createCampaign = async (input: {
 export const launchCampaign = async (
 	campaignId: string,
 	workspaceId: string,
+	options?: { readonly expectedQueuedRecipientCount?: number },
 ): Promise<Campaign> => {
 	const campaign = await launchCampaignInSupabase(
 		createAdminClient(),
 		campaignId,
 		workspaceId,
+		options,
 	);
 	void broadcastEvent(workspaceId, CAMPAIGN_UPDATED, {
 		campaignId,
@@ -603,6 +606,18 @@ export const getCampaignTimeSeries = async (
 	workspaceId: string,
 	campaignId: string,
 ) => getCampaignTimeSeriesRaw(createAdminClient(), workspaceId, campaignId);
+
+export const previewCampaignMaterialization = async (
+	campaignId: string,
+	workspaceId: string,
+	options?: { readonly sampleLimit?: number },
+) =>
+	previewCampaignMaterializationInSupabase(
+		createAdminClient(),
+		campaignId,
+		workspaceId,
+		options,
+	);
 
 export const materializeCampaignRecipients = async (
 	campaignId: string,

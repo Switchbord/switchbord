@@ -98,6 +98,7 @@ export const campaignLaunchSafetySchema = z.object({
 export const campaignMaterializationMetadataSchema = z.object({
 	materializedCount: z.number().int().nonnegative(),
 	skippedOptOutCount: z.number().int().nonnegative(),
+	invalidCount: z.number().int().nonnegative().optional(),
 	duplicateCount: z.number().int().nonnegative(),
 	materializedAt: z.string().datetime({ offset: true }),
 });

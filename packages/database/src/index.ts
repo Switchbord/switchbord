@@ -147,6 +147,7 @@ export {
 	markCampaignSent,
 	markFirstResponseInWorkspace,
 	materializeCampaignRecipients,
+	previewCampaignMaterialization,
 	removeLabelFromConversationInWorkspace,
 	resendWorkspaceInvite,
 	searchWorkspaceSavedReplies,

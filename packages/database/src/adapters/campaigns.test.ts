@@ -5,6 +5,7 @@ import {
 	launchCampaignInSupabase,
 	mapCampaignRowToDomain,
 	materializeCampaignRecipientsInSupabase,
+	previewCampaignMaterializationInSupabase,
 } from "./campaigns";
 
 type Row = Record<string, unknown>;
@@ -372,7 +373,7 @@ const createContact = (
 	id,
 	workspace_id: "ws-1",
 	name,
-	phone_e164: "+393****2222",
+	phone_e164: "+393331234567",
 	wa_id: null,
 	email: null,
 	locale: "it",
@@ -621,6 +622,35 @@ describe("campaign adapters", () => {
 		expect(db.campaign_recipients).toHaveLength(2);
 	});
 
+	it("previews materialized queued recipients after duplicate materialization", async () => {
+		const { admin } = createFakeAdmin({
+			campaigns: [campaignRow()],
+			templates: [baseTemplate],
+			contacts: [contactRow("contact-1"), contactRow("contact-2")],
+			tags: [{ id: "tag-futura", workspace_id: "ws-1", label: "Futura" }],
+			contact_tag_links: [
+				{ contact_id: "contact-1", tag_id: "tag-futura" },
+				{ contact_id: "contact-2", tag_id: "tag-futura" },
+			],
+		});
+
+		await materializeCampaignRecipientsInSupabase(admin, "campaign-1", "ws-1");
+		await expect(
+			previewCampaignMaterializationInSupabase(admin, "campaign-1", "ws-1"),
+		).resolves.toMatchObject({
+			eligibleCount: 2,
+			duplicateCount: 2,
+			queuedRecipientCount: 2,
+			sampleRecipients: [
+				expect.objectContaining({
+					contactId: "contact-1",
+					renderedBody: "Ciao Max, prenota il tuo viaggio.",
+				}),
+				expect.objectContaining({ contactId: "contact-2" }),
+			],
+		});
+	});
+
 	it("skips consent opted-out and legacy unsubscribed contacts", async () => {
 		const { admin, db } = createFakeAdmin({
 			campaigns: [campaignRow()],
@@ -764,6 +794,47 @@ describe("campaign adapters", () => {
 		).toHaveLength(1);
 	});
 
+	it("excludes invalid phone contacts from preview and materialization", async () => {
+		const { admin, db } = createFakeAdmin({
+			campaigns: [campaignRow({ status: "draft" })],
+			templates: [baseTemplate],
+			contacts: [
+				contactRow("contact-1"),
+				contactRow("contact-2", { phone_e164: "not-a-phone" }),
+				contactRow("contact-3", { phone_e164: null }),
+			],
+			tags: [{ id: "tag-futura", workspace_id: "ws-1", label: "Futura" }],
+			contact_tag_links: [
+				{ contact_id: "contact-1", tag_id: "tag-futura" },
+				{ contact_id: "contact-2", tag_id: "tag-futura" },
+				{ contact_id: "contact-3", tag_id: "tag-futura" },
+			],
+		});
+
+		await expect(
+			previewCampaignMaterializationInSupabase(
+				admin as never,
+				"campaign-1",
+				"ws-1",
+			),
+		).resolves.toMatchObject({
+			eligibleCount: 1,
+			invalidCount: 2,
+			queuedRecipientCount: 1,
+		});
+
+		await expect(
+			materializeCampaignRecipientsInSupabase(admin, "campaign-1", "ws-1"),
+		).resolves.toMatchObject({
+			materializedCount: 1,
+			invalidCount: 2,
+		});
+		expect(db.campaign_recipients).toHaveLength(1);
+		expect(db.campaign_recipients[0]).toMatchObject({
+			contact_id: "contact-1",
+		});
+	});
+
 	it("fails launch safely for zero-recipient Futura campaigns", async () => {
 		const { admin, db } = createFakeAdmin({
 			campaigns: [campaignRow({ status: "draft" })],
@@ -780,6 +851,28 @@ describe("campaign adapters", () => {
 		expect(db.campaigns[0]).toMatchObject({ status: "failed" });
 		expect(db.outbox_jobs).toHaveLength(0);
 		expect(db.messages).toHaveLength(0);
+	});
+
+	it("rejects launch when acknowledged recipient count does not match queued recipients", async () => {
+		const { admin, db } = createFakeAdmin({
+			campaigns: [campaignRow({ status: "draft" })],
+			templates: [baseTemplate],
+			contacts: [contactRow("contact-1"), contactRow("contact-2")],
+			tags: [{ id: "tag-futura", workspace_id: "ws-1", label: "Futura" }],
+			contact_tag_links: [
+				{ contact_id: "contact-1", tag_id: "tag-futura" },
+				{ contact_id: "contact-2", tag_id: "tag-futura" },
+			],
+		});
+
+		await expect(
+			launchCampaignInSupabase(admin as never, "campaign-1", "ws-1", {
+				expectedQueuedRecipientCount: 1,
+			}),
+		).rejects.toThrow("does not match acknowledgedRecipientCount 1");
+
+		expect(db.campaigns[0]).toMatchObject({ status: "failed" });
+		expect(db.outbox_jobs).toHaveLength(0);
 	});
 
 	it("rejects launch when the bound template is not approved", async () => {

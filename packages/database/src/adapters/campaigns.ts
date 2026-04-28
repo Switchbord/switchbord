@@ -76,6 +76,32 @@ type CampaignLaunchPreflightResult = {
 	readonly dispatchScheduledAt?: string;
 };
 
+export type CampaignLaunchOptions = {
+	readonly expectedQueuedRecipientCount?: number;
+};
+
+export type CampaignMaterializationPreviewSample = {
+	readonly contactId: string;
+	readonly name: string | null;
+	readonly phoneE164: string | null;
+	readonly locale: string | null;
+	readonly consentState: string | null;
+	readonly subscriberStatus: string | null;
+	readonly templateName: string | null;
+	readonly templateLocale: string | null;
+	readonly templateComponents: readonly TemplateComponent[];
+	readonly renderedBody: string;
+};
+
+export type CampaignMaterializationPreviewResult = {
+	readonly eligibleCount: number;
+	readonly suppressedCount: number;
+	readonly invalidCount: number;
+	readonly duplicateCount: number;
+	readonly queuedRecipientCount: number;
+	readonly sampleRecipients: readonly CampaignMaterializationPreviewSample[];
+};
+
 type ClaimedCampaignRecipient = Row<"campaign_recipients">;
 
 type CampaignContactPersonalization = Pick<
@@ -1705,6 +1731,7 @@ const preflightCampaignLaunch = async (
 	admin: SupabaseClient<Database>,
 	campaignId: string,
 	workspaceId: string,
+	options: CampaignLaunchOptions = {},
 ): Promise<CampaignLaunchPreflightResult> => {
 	const { data: campaign, error: campaignError } = await admin
 		.from("campaigns")
@@ -1770,12 +1797,33 @@ const preflightCampaignLaunch = async (
 			);
 		}
 
+		const invalidCount = isFuturaCampaign
+			? ((isJsonRecord(campaign.metadata) &&
+				isJsonRecord(campaign.metadata.materialization) &&
+				typeof campaign.metadata.materialization.invalidCount === "number"
+					? campaign.metadata.materialization.invalidCount
+					: 0) as number)
+			: 0;
+		if (invalidCount > 0) {
+			throw new Error(
+				`launchCampaign: ${invalidCount} invalid recipient(s) missing valid phone numbers`,
+			);
+		}
+
 		const maxRecipients = parsedMetadata.success
 			? parsedMetadata.data.launchSafety?.maxRecipients
 			: undefined;
 		if (maxRecipients !== undefined && queuedCount > maxRecipients) {
 			throw new Error(
 				`launchCampaign: queued recipient count ${queuedCount} exceeds launchSafety.maxRecipients ${maxRecipients}`,
+			);
+		}
+		if (
+			options.expectedQueuedRecipientCount !== undefined &&
+			queuedCount !== options.expectedQueuedRecipientCount
+		) {
+			throw new Error(
+				`launchCampaign: queued recipient count ${queuedCount} does not match acknowledgedRecipientCount ${options.expectedQueuedRecipientCount}`,
 			);
 		}
 
@@ -1795,11 +1843,13 @@ export const launchCampaignInSupabase = async (
 	admin: SupabaseClient<Database>,
 	campaignId: string,
 	workspaceId: string,
+	options: CampaignLaunchOptions = {},
 ): Promise<Campaign> => {
 	const preflight = await preflightCampaignLaunch(
 		admin,
 		campaignId,
 		workspaceId,
+		options,
 	);
 	const { data, error } = await admin
 		.from("campaigns")
@@ -1901,13 +1951,20 @@ export const scheduleCampaignInSupabase = async (
 export type CampaignRecipientMaterializationResult = {
 	readonly materializedCount: number;
 	readonly skippedOptOutCount: number;
+	readonly invalidCount: number;
 	readonly duplicateCount: number;
 	readonly materializedAt: string;
 };
 
 type MaterializationContact = Pick<
 	Row<"contacts">,
-	"consent_state" | "id" | "subscriber_status"
+	| "consent_state"
+	| "id"
+	| "locale"
+	| "metadata"
+	| "name"
+	| "phone_e164"
+	| "subscriber_status"
 >;
 
 const isJsonRecord = (value: Json): value is Record<string, Json> =>
@@ -2049,7 +2106,9 @@ const readContactsForMaterialization = async (
 ): Promise<MaterializationContact[]> => {
 	let query = admin
 		.from("contacts")
-		.select("id, consent_state, subscriber_status")
+		.select(
+			"id, consent_state, locale, metadata, name, phone_e164, subscriber_status",
+		)
 		.eq("workspace_id", workspaceId);
 
 	if (contactIds) {
@@ -2158,18 +2217,22 @@ const resolveAudienceContacts = async (
 	return readContactsForMaterialization(admin, workspaceId, contactIds);
 };
 
-export const materializeCampaignRecipientsInSupabase = async (
+const loadCampaignMaterializationContacts = async (
 	admin: SupabaseClient<Database>,
 	campaignId: string,
 	workspaceId: string,
-): Promise<CampaignRecipientMaterializationResult> => {
-	const resolvedWorkspaceId = workspaceId;
-
+): Promise<{
+	readonly campaign: Pick<
+		Row<"campaigns">,
+		"id" | "metadata" | "template_id" | "workspace_id"
+	>;
+	readonly contacts: MaterializationContact[];
+}> => {
 	const { data: campaign, error: campaignError } = await admin
 		.from("campaigns")
-		.select("id, workspace_id, metadata")
+		.select("id, workspace_id, metadata, template_id")
 		.eq("id", campaignId)
-		.eq("workspace_id", resolvedWorkspaceId)
+		.eq("workspace_id", workspaceId)
 		.maybeSingle();
 	if (campaignError) {
 		throw new Error(
@@ -2178,7 +2241,7 @@ export const materializeCampaignRecipientsInSupabase = async (
 	}
 	if (!campaign) {
 		throw new Error(
-			`materializeCampaignRecipients: campaign ${campaignId} not found in workspace ${resolvedWorkspaceId}`,
+			`materializeCampaignRecipients: campaign ${campaignId} not found in workspace ${workspaceId}`,
 		);
 	}
 
@@ -2194,17 +2257,194 @@ export const materializeCampaignRecipientsInSupabase = async (
 		);
 	}
 
-	const audienceContacts = await resolveAudienceContacts(
-		admin,
-		resolvedWorkspaceId,
-		audience,
+	const contacts = await resolveAudienceContacts(admin, workspaceId, audience);
+	return { campaign, contacts };
+};
+
+const hasSendablePhone = (contact: MaterializationContact): boolean =>
+	typeof contact.phone_e164 === "string" &&
+	/^\+[1-9]\d{6,14}$/.test(contact.phone_e164);
+
+const readExistingCampaignRecipientContactIds = async (
+	admin: SupabaseClient<Database>,
+	input: {
+		readonly campaignId: string;
+		readonly workspaceId: string;
+		readonly contactIds: readonly string[];
+	},
+): Promise<Set<string>> => {
+	if (input.contactIds.length === 0) return new Set();
+
+	const { data: existingRecipients, error: existingError } = await admin
+		.from("campaign_recipients")
+		.select("contact_id")
+		.eq("campaign_id", input.campaignId)
+		.eq("workspace_id", input.workspaceId)
+		.in("contact_id", [...input.contactIds]);
+	if (existingError) {
+		throw new Error(
+			`materializeCampaignRecipients: load existing recipients: ${existingError.message}`,
+		);
+	}
+
+	return new Set(
+		(existingRecipients ?? []).map((recipient) => recipient.contact_id),
 	);
+};
+
+const readExistingCampaignRecipientSummaries = async (
+	admin: SupabaseClient<Database>,
+	input: {
+		readonly campaignId: string;
+		readonly workspaceId: string;
+		readonly contactIds: readonly string[];
+	},
+): Promise<
+	Array<Pick<Row<"campaign_recipients">, "contact_id" | "status">>
+> => {
+	if (input.contactIds.length === 0) return [];
+
+	const { data: existingRecipients, error: existingError } = await admin
+		.from("campaign_recipients")
+		.select("contact_id, status")
+		.eq("campaign_id", input.campaignId)
+		.eq("workspace_id", input.workspaceId)
+		.in("contact_id", [...input.contactIds]);
+	if (existingError) {
+		throw new Error(
+			`previewCampaignMaterialization: load existing recipients: ${existingError.message}`,
+		);
+	}
+
+	return existingRecipients ?? [];
+};
+
+export const previewCampaignMaterializationInSupabase = async (
+	admin: SupabaseClient<Database>,
+	campaignId: string,
+	workspaceId: string,
+	options: { readonly sampleLimit?: number } = {},
+): Promise<CampaignMaterializationPreviewResult> => {
+	const { campaign, contacts: audienceContacts } =
+		await loadCampaignMaterializationContacts(admin, campaignId, workspaceId);
+	await resolveLaunchTemplate(admin, campaign);
+
+	const contactsById = new Map<string, MaterializationContact>();
+	for (const contact of audienceContacts) {
+		contactsById.set(contact.id, contact);
+	}
+
+	let suppressedCount = 0;
+	let invalidCount = 0;
+	const eligibleContacts: MaterializationContact[] = [];
+	for (const contact of contactsById.values()) {
+		if (
+			contact.consent_state === "opted_out" ||
+			contact.subscriber_status === "unsubscribed"
+		) {
+			suppressedCount++;
+			continue;
+		}
+		if (!hasSendablePhone(contact)) {
+			invalidCount++;
+			continue;
+		}
+		eligibleContacts.push(contact);
+	}
+
+	const existingRecipients = await readExistingCampaignRecipientSummaries(
+		admin,
+		{
+			campaignId,
+			workspaceId,
+			contactIds: eligibleContacts.map((contact) => contact.id),
+		},
+	);
+	const existingContactIds = new Set(
+		existingRecipients.map((recipient) => recipient.contact_id),
+	);
+	const existingQueuedRecipientCount = existingRecipients.filter(
+		(recipient) => recipient.status === "queued",
+	).length;
+
+	const templateBinding = extractTemplateBindingForDispatch(campaign.metadata);
+	let templateName: string | null = templateBinding?.templateName ?? null;
+	let templateLocale: string | null = templateBinding?.locale ?? null;
+	let templatePreview: string | null | undefined;
+	if (campaign.template_id) {
+		const { data: tmpl, error: templateError } = await admin
+			.from("templates")
+			.select("name, locale, preview")
+			.eq("id", campaign.template_id)
+			.eq("workspace_id", workspaceId)
+			.maybeSingle();
+		if (templateError) {
+			throw new Error(
+				`previewCampaignMaterialization: load template ${campaign.template_id}: ${templateError.message}`,
+			);
+		}
+		templateName = templateName ?? tmpl?.name ?? null;
+		templateLocale = templateLocale ?? tmpl?.locale ?? null;
+		templatePreview = tmpl?.preview;
+	}
+
+	const sampleLimit = Math.max(0, options.sampleLimit ?? 5);
+	const sampleRecipients = eligibleContacts
+		.slice(0, sampleLimit)
+		.map((contact) => {
+			const templateComponents = buildCampaignTemplateComponents(
+				templateBinding?.variables ?? [],
+				contact,
+			);
+			return {
+				contactId: contact.id,
+				name: contact.name ?? null,
+				phoneE164: contact.phone_e164 ?? null,
+				locale: contact.locale ?? null,
+				consentState: contact.consent_state ?? null,
+				subscriberStatus: contact.subscriber_status ?? null,
+				templateName,
+				templateLocale,
+				templateComponents,
+				renderedBody: renderCampaignTemplateBodyPreview(
+					templatePreview,
+					templateComponents,
+				),
+			};
+		});
+
+	return {
+		eligibleCount: eligibleContacts.length,
+		suppressedCount,
+		invalidCount,
+		duplicateCount: existingContactIds.size,
+		queuedRecipientCount:
+			existingQueuedRecipientCount +
+			Math.max(0, eligibleContacts.length - existingContactIds.size),
+		sampleRecipients,
+	};
+};
+
+export const materializeCampaignRecipientsInSupabase = async (
+	admin: SupabaseClient<Database>,
+	campaignId: string,
+	workspaceId: string,
+): Promise<CampaignRecipientMaterializationResult> => {
+	const resolvedWorkspaceId = workspaceId;
+
+	const { campaign, contacts: audienceContacts } =
+		await loadCampaignMaterializationContacts(
+			admin,
+			campaignId,
+			resolvedWorkspaceId,
+		);
 	const contactsById = new Map<string, MaterializationContact>();
 	for (const contact of audienceContacts) {
 		contactsById.set(contact.id, contact);
 	}
 
 	let skippedOptOutCount = 0;
+	let invalidCount = 0;
 	const eligibleContactIds: string[] = [];
 	for (const contact of contactsById.values()) {
 		if (
@@ -2214,29 +2454,22 @@ export const materializeCampaignRecipientsInSupabase = async (
 			skippedOptOutCount++;
 			continue;
 		}
+		if (!hasSendablePhone(contact)) {
+			invalidCount++;
+			continue;
+		}
 		eligibleContactIds.push(contact.id);
 	}
 
-	let duplicateCount = 0;
-	const existingContactIds = new Set<string>();
-	if (eligibleContactIds.length > 0) {
-		const { data: existingRecipients, error: existingError } = await admin
-			.from("campaign_recipients")
-			.select("contact_id")
-			.eq("campaign_id", campaignId)
-			.eq("workspace_id", resolvedWorkspaceId)
-			.in("contact_id", eligibleContactIds);
-		if (existingError) {
-			throw new Error(
-				`materializeCampaignRecipients: load existing recipients: ${existingError.message}`,
-			);
-		}
-
-		for (const recipient of existingRecipients ?? []) {
-			existingContactIds.add(recipient.contact_id);
-		}
-		duplicateCount = existingContactIds.size;
-	}
+	const existingContactIds = await readExistingCampaignRecipientContactIds(
+		admin,
+		{
+			campaignId,
+			workspaceId: resolvedWorkspaceId,
+			contactIds: eligibleContactIds,
+		},
+	);
+	let duplicateCount = existingContactIds.size;
 
 	const rowsToInsert: TablesInsert<"campaign_recipients">[] = eligibleContactIds
 		.filter((contactId) => !existingContactIds.has(contactId))
@@ -2270,6 +2503,7 @@ export const materializeCampaignRecipientsInSupabase = async (
 	const result: CampaignRecipientMaterializationResult = {
 		materializedCount,
 		skippedOptOutCount,
+		invalidCount,
 		duplicateCount,
 		materializedAt,
 	};

@@ -1,4 +1,4 @@
-import { createCampaign, launchCampaign } from "@repo/database";
+import { createCampaign } from "@repo/database";
 import { campaignMetadataV1Schema } from "@repo/domain";
 import { NextResponse } from "next/server";
 import { z } from "zod";
@@ -42,13 +42,6 @@ export const POST = async (request: Request) => {
 			sendStartAt: payload.scheduledAt ?? null,
 			metadata: hasMetadata ? metadata : undefined,
 		});
-
-		// Preserve legacy behaviour for simple campaign payloads. Campaigns v1
-		// metadata represents a configured draft that must be materialized and
-		// preflighted by later launch orchestration before dispatch.
-		if (!payload.scheduledAt && !hasMetadata) {
-			await launchCampaign(campaign.id, workspaceId);
-		}
 
 		return NextResponse.json({ campaign }, { status: 201 });
 	} catch (error) {
