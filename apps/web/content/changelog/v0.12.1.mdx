@@ -1,0 +1,31 @@
+---
+title: v0.12.1 Refined Operations
+version: v0.12.1
+date: 2026-04-28
+summary: Final polish for the April 2026 release including Visual Journey Editor, Broadcast Engine, and enhanced API v1.
+---
+
+## What's New
+
+### Graphical Journey Editor
+A new React Flow-based editor for building complex WhatsApp automation. Support for delay nodes, conditional branching based on message status, and audit trails for every execution.
+
+### Broadcast Engine v2
+Full support for audience-scoped campaigns.
+- **Audience Preview**: Verify your segment before hitting send.
+- **Fan-out Engine**: High-throughput delivery handled by the background worker.
+- **Real-time Progress**: Watch campaigns deliver in real-time from the dashboard.
+
+### Public REST API v1
+The stable public API is now live.
+- **Workspace Scoping**: All API calls are now workspace-isolated.
+- **Standardized Headers**: Consistent authentication with `X-API-Key`.
+- **OpenAPI 3.1 Spec**: Fully documented surface available for export.
+
+### Margaret AI Enhancements
+Margaret can now use CRM tools and search the workspace Knowledge Base (synced with ElevenLabs) to provide more accurate and context-aware reply drafts.
+
+## Technical Improvements
+- **Vault Security**: Reinforced `SECURITY DEFINER` patterns for workspace secrets.
+- **Monorepo Polish**: Optimized Turborepo caching for docs and web builds.
+- **UI Consistency**: Updated to use `olive` tokens and `radix-nova` primitives across all apps.

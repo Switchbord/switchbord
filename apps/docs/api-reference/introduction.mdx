@@ -1,75 +1,52 @@
 ---
 title: API Reference
-description: Current API, compatibility, and operational surfaces in the control-plane app.
+description: Public REST API v1, compatibility layers, and webhook ingress.
 openapi: ./openapi.json
 ---
 
-This page summarizes the API surface already modeled in `apps/api` and cross-links the [Internal API Spec](/api-reference/internal-spec).
+Welcome to the Switchbord API reference. Switchbord provides a stable Public REST API (v1) for workspace management, contact synchronization, and message dispatch, alongside specialized compatibility layers for legacy integrations.
 
-The OpenAPI file attached to this page is the authoritative contract for the stable public and compatibility-facing HTTP surface in this release.
+## Getting Started
 
-Internal operator and forensic endpoints are documented below as implementation surfaces, but they are not yet treated as a stable external contract.
+The API is accessible at `https://api.switchbord.ai/v1` (or your self-hosted domain). All requests must be authenticated using an API Key passed in the `X-API-Key` header.
 
-## Health and readiness
+You can manage API keys in the **Settings > Integrations > API Keys** section of the Switchbord dashboard.
 
-- `GET /health`
-- `GET /ready`
+## Core v1 Surface
 
-These endpoints exist for deployment checks and runtime identity verification.
+The v1 API focuses on high-level operations for automated workflows:
 
-## Provider webhook ingress
+- `GET /v1/contacts` - List and filter workspace contacts.
+- `POST /v1/messages` - Send messages (text, media, or template) to a contact.
+- `GET /v1/templates` - Fetch approved WhatsApp templates.
+- `POST /v1/broadcasts` - Trigger a pre-defined broadcast to a segment.
 
-- `GET /webhooks/meta`
-- `POST /webhooks/meta`
-- `GET /webhooks/whatsapp`
-- `POST /webhooks/whatsapp`
+## Provider Webhook Ingress
 
-These routes handle challenge verification, signature validation, webhook-event persistence, and replay-safe job enqueueing.
+Switchbord handles the complexity of Meta's webhook challenges and signature verification:
 
-## Compatibility endpoints
+- `POST /webhooks/whatsapp` - Primary ingress for WhatsApp Business Platform events.
 
-Staged compatibility aliases currently exist under:
+These routes handle challenge verification, signature validation, and replay-safe job enqueueing.
 
-- `POST /compat/contact`
-- `POST /compat/journey-trigger/{legacyPath}`
+## Compatibility Endpoints
 
-Legacy Charles-style paths now also exist:
+To ease migration from legacy systems, we maintain compatibility aliases for Charles and other common platforms:
 
 - `PUT /api/v1beta/contact/`
-- `POST /webhooks/v0/rest-trigger/organization/{organizationId}/flow/{flowId}/trigger/`
-- `POST /webhooks/v0/rest-trigger/organization/{organizationId}/flow/{flowId}/trigger/{triggerId}/`
-- `POST /api/v0/webhooks/incoming/emarsys/custom_external_event`
+- `POST /webhooks/v0/rest-trigger/...`
 
-See [Compatibility Surface](/api-reference/compatibility) for the exact contracts currently modeled by the repo.
+See the [Compatibility Surface](/api-reference/compatibility) guide for the exact mappings.
 
-## Operator and admin reads
+## Extension and Internal API
 
-- `GET /internal/runtime`
-- `GET /internal/operations`
-- `GET /internal/conversations`
-- `GET /internal/conversations/{conversationId}`
-- `GET /internal/inbox/summary`
-- `GET /internal/contacts`
-- `GET /internal/templates`
-- `GET /internal/campaigns`
-- `GET /internal/journeys`
-- `GET /internal/outbox`
-- `GET /internal/outbox-jobs`
+For forensic and administrative operations, an internal API surface exists (prefixed with `/internal`). These endpoints are used by the Switchbord UI and are subject to change.
+
 - `GET /internal/audit-logs`
-- `GET /internal/webhooks`
-- `GET /internal/webhooks/{webhookId}`
 - `GET /internal/webhook-events`
-- `GET /internal/webhook-rejections`
 
-## Operator and admin mutations
+## Posture and Reliability
 
-- `POST /internal/conversations/{conversationId}/messages`
-- `POST /internal/webhooks/{webhookId}/replay`
-- `POST /internal/webhook-events/{webhookEventId}/replay`
-
-## Current posture
-
-- The API package is fully typed.
-- Webhook payloads and compatibility inputs are normalized before queueing.
-- The current repo defaults to a mock-backed store so the app, API, docs, and worker can iterate in lockstep.
-- Supabase-backed persistence is planned behind the same route contracts, but the durable implementation is not complete for every surface in the current `0.1.x` line.
+- **Fully Typed:** All endpoints are modeled with TypeScript and validated at the edge.
+- **Queue-First:** Webhook payloads are persisted to the database and normalized before being processed by background workers.
+- **Rate Limiting:** Default limits apply to v1 endpoints. Contact support for high-volume requirements.

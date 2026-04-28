@@ -49,10 +49,9 @@ Row-level security is also enabled on `workspace_secret_bindings` as a defense-i
 </Info>
 
 ---
-
 ## Read Path Architecture
 
-The read path is designed to avoid requiring a direct database connection from the worker service. All reads go through Supabase RPC.
+The read path is designed to avoid requiring a direct database connection from the worker service. All sensitive reads go through Supabase RPC functions defined with `SECURITY DEFINER`.
 
 ```
 Worker service
@@ -73,68 +72,24 @@ app_private.read_workspace_secret(p_workspace_id uuid, p_kind text)
     |
     | SELECT decrypted_secret FROM vault.decrypted_secrets
     | JOIN app_private.workspace_secret_bindings ...
-    |
-vault.decrypted_secrets  (view that decrypts vault.secrets on read)
-    |
-    | pgsodium AES-256-GCM decryption
-    |
-Plaintext secret value returned to worker
-```
-
-**ASCII diagram:**
-
-```
-+------------------+
-|  Worker Service  |
-|  (Railway/Node)  |
-+--------+---------+
-         |  supabase.rpc() over HTTPS
-         |  service_role JWT in Authorization header
-         v
-+------------------+
-| Supabase REST API|
-| (PostgREST)      |
-+--------+---------+
-         |
-         v  public.sb_read_workspace_secret()
-+------------------+
-|   public schema  |
-|   RPC wrapper    |  checks auth.role() == 'service_role'
-+--------+---------+
-         |
-         v  app_private.read_workspace_secret()
-+------------------+
-| app_private      |
-| SECURITY DEFINER |  runs as function owner, bypasses RLS
-| function         |
-+--------+---------+
-         |
-         v  SELECT from vault.decrypted_secrets
-+------------------+
-| vault.secrets    |
-| (encrypted rows) |  pgsodium decrypts on SELECT
-+------------------+
 ```
 
 ### `SECURITY DEFINER` Functions
 
-Two functions in `app_private` handle vault reads:
+To ensure vault items are never exposed via the standard `public` schema or auto-generated REST endpoints, Switchbord uses the `app_private` schema pattern.
 
-**`app_private.read_workspace_secret(p_workspace_id uuid, p_kind text)`**
-Joins `app_private.workspace_secret_bindings` with `vault.decrypted_secrets` to return the plaintext value for a given workspace and secret kind. Runs as the database owner role (`SECURITY DEFINER`), which is necessary because `vault.decrypted_secrets` is only accessible by privileged roles.
+**`app_private.read_workspace_secret`**
+Joins `app_private.workspace_secret_bindings` with `vault.decrypted_secrets` to return the plaintext value. It runs as `SECURITY DEFINER`, allowing it to access the `vault` schema which is normally restricted.
 
-**`app_private.resolve_workspace_by_verify_token(p_verify_token text)`**
-Used during Meta webhook verification. Looks up the workspace whose `meta-verify-token` vault secret matches the provided token. Returns the matching workspace ID and phone number configuration. This allows the webhook handler to route an incoming verification request to the correct workspace without exposing the verify token in any client-accessible table.
+**`app_private.resolve_workspace_by_verify_token`**
+Used during Meta webhook verification to route requests to the correct workspace without exposing tokens to the client.
 
 ### Public RPC Wrappers
 
-The `app_private` functions cannot be called directly via Supabase RPC because PostgREST does not expose `app_private`. Two wrapper functions in the `public` schema bridge this:
+Because PostgREST only exposes the `public` schema, we provide thin wrappers that enforce authorization:
 
-**`public.sb_read_workspace_secret(p_workspace_id uuid, p_kind text)`**
-Validates that the caller's JWT role is `service_role`, then delegates to `app_private.read_workspace_secret`. Returns an error if called with a non-service-role JWT.
-
-**`public.sb_resolve_workspace_by_verify_token(p_verify_token text)`**
-Same pattern — validates `service_role`, then delegates to `app_private.resolve_workspace_by_verify_token`.
+- **`public.sb_read_workspace_secret`**: Validates `auth.role() == 'service_role'` before delegating to the private function.
+- **`public.sb_resolve_workspace_by_verify_token`**: Follows the same security pattern for token resolution.
 
 <Warning>
   These wrappers explicitly reject calls made with the anon key or a user-scoped JWT. Only the service role key (`SUPABASE_SECRET_KEY`) can invoke them. This is enforced at the SQL level via `auth.role()` checks inside the wrapper functions.

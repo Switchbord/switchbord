@@ -146,6 +146,25 @@ Margaret will never send a WhatsApp message or commit a database change without 
 - "What's our cancellation policy?" (pulls from the workspace knowledge base)
 - "Find contacts tagged `vip` who haven't had an inbound in 60 days."
 
+### Knowledge Base search
+
+Margaret can search a per-workspace knowledge base consisting of FAQ entries with titles, bodies, and tags. These entries are managed in **Settings → AI → Knowledge Base**.
+
+When a user asks a question that isn't about their specific account data (e.g., "What is your cancellation policy?"), Margaret uses semantic search to find the most relevant entries and uses them to ground her answer.
+
+### CRM tools
+
+Margaret has direct access to your customer data. She can:
+
+- **Find contacts** by name, phone number, or email.
+- **Get contact details** including recent conversations, custom fields, and tags.
+- **Update contact information** such as names or custom field values (requires approval).
+- **Tag/Untag contacts** for segmentation (requires approval).
+
+### ElevenLabs KB sync
+
+If you use ElevenLabs for voice agents, Margaret can help you keep their knowledge in sync with Switchbord. You can ask her to "Push our KB to ElevenLabs" to initiate a sync (see the [ElevenLabs KB guide](/features/elevenlabs-kb) for details).
+
 ## Workspace grounding — knowledge base
 
 Margaret can search a per-workspace knowledge base: FAQ entries with title, body, and tags. Seeded during setup; operators add entries in Settings → AI. The assistant uses these to ground answers in your organization's actual policies. Margaret's own [workspace memory](#workspace-memory) entries share the same table, tagged `memory`.
