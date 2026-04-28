@@ -16,9 +16,9 @@ Enable GB Viaggi to send up to 1000 approved Italian WhatsApp marketing template
 # Approved initial template — superseded by compliance review
 Original seed copy used a “better than online” claim. That claim is unsafe and must not be used.
 
-Safe replacement body: Ciao {{1}}, siamo GB Viaggi. Per chi ha già soggiornato nei resort Futura possiamo preparare una selezione di proposte dedicate, aggiornata su periodo e disponibilità. Hai già prenotato le vacanze estive?
+Safe replacement body: Ciao {{1}}, siamo GB Viaggi. Per chi ha già soggiornato nei resort Futura possiamo preparare una selezione di *proposte dedicate*, aggiornata su *periodo e disponibilità*. Hai già prenotato le vacanze estive?
 Footer: Rispondi STOP per non ricevere più offerte.
-Buttons: Non ancora / Sì, già prenotato / Non contattatemi.
+Buttons: Non ancora / Sì, già prenotato / Stop promozioni.
 Canonical button IDs: futura_not_booked, futura_already_booked, marketing_opt_out.
 
 # Definition of done
@@ -36,9 +36,9 @@ Product target: send up to 1000 Italian WhatsApp marketing messages to previous 
 
 Approved template — superseded by compliance review:
 Original copy used an unsafe better-than-online claim and must not be used.
-Safe replacement body: Ciao {{1}}, siamo GB Viaggi. Per chi ha già soggiornato nei resort Futura possiamo preparare una selezione di proposte dedicate, aggiornata su periodo e disponibilità. Hai già prenotato le vacanze estive?
+Safe replacement body: Ciao {{1}}, siamo GB Viaggi. Per chi ha già soggiornato nei resort Futura possiamo preparare una selezione di *proposte dedicate*, aggiornata su *periodo e disponibilità*. Hai già prenotato le vacanze estive?
 Footer: Rispondi STOP per non ricevere più offerte.
-Buttons: Non ancora / futura_not_booked; Sì, già prenotato / futura_already_booked; Non contattatemi / marketing_opt_out.
+Buttons: Non ancora / futura_not_booked; Sì, già prenotato / futura_already_booked; Stop promozioni / marketing_opt_out.
 
 Implementation waves:
 Wave 0: FUTURA-01.

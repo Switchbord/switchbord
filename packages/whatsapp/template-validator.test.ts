@@ -8,6 +8,12 @@
 // ---------------------------------------------------------------------------
 
 import { describe, expect, it } from "vitest";
+import futuraRepeatGuestV2 from "../../planning/futura/templates/futura_repeat_guest_check_it.v2.json" with {
+	type: "json",
+};
+import futuraV11BonusExample from "../../planning/futura/templates/futura_v11_bonus_example.it.json" with {
+	type: "json",
+};
 import { STARTER_TEMPLATES } from "./starter-templates";
 import {
 	type ValidationErrorCode,
@@ -382,5 +388,49 @@ describe("validateTemplate — STARTER_TEMPLATES sanity", () => {
 			);
 		}
 		expect(failures).toHaveLength(0);
+	});
+});
+
+describe("validateTemplate — Futura PRD v1.1 payloads", () => {
+	const futuraPayloads = [futuraRepeatGuestV2, futuraV11BonusExample];
+
+	it("committed Futura template payload JSONs pass Meta pre-submit validation", () => {
+		const failures: string[] = [];
+
+		for (const payload of futuraPayloads) {
+			const result = validateTemplate(payload as MetaTemplateCreateInput);
+			if (!result.ok) {
+				failures.push(
+					`${payload.name}: ${result.errors
+						.map((e) => `${e.code}@${e.field}`)
+						.join(", ")}`,
+				);
+			}
+		}
+
+		if (failures.length > 0) {
+			throw new Error(
+				`Futura template payloads failed validation:\n${failures.join("\n")}`,
+			);
+		}
+		expect(failures).toHaveLength(0);
+	});
+
+	it("uses bolded BODY value propositions and softer opt-out button labels", () => {
+		for (const payload of futuraPayloads) {
+			const body = payload.components.find(
+				(component) => component.type === "BODY",
+			);
+			const buttons = payload.components.find(
+				(component) => component.type === "BUTTONS",
+			);
+
+			expect(body?.text).toMatch(/\*[^*]+\*/);
+			expect(buttons?.buttons).toHaveLength(3);
+
+			const visibleOptOutText = buttons?.buttons[2]?.text;
+			expect(["Stop promozioni", "Non scrivermi"]).toContain(visibleOptOutText);
+			expect(visibleOptOutText).not.toBe("STOP");
+		}
 	});
 });

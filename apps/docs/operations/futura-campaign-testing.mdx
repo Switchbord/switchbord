@@ -46,7 +46,7 @@ Futura campaign drafts should carry the v1 campaign metadata alongside the legac
     "snapshotAt": "2026-04-27T07:00:00.000Z"
   },
   "templateBinding": {
-    "templateName": "futura_initial_campaign",
+    "templateName": "futura_repeat_guest_check_it",
     "locale": "it",
     "variables": [
       {
@@ -102,7 +102,7 @@ Futura campaign drafts should carry the v1 campaign metadata alongside the legac
     The materializer skips contacts whose `consent_state` is `opted_out` or whose legacy `subscriber_status` is `unsubscribed`. Confirm the expected opt-out count with the campaign owner before continuing.
   </Step>
   <Step title="Verify the template binding">
-    Confirm the WhatsApp template is approved in Meta and in Switchbord, the `locale` matches the approved language code, and every body variable has a source plus fallback.
+    Confirm the WhatsApp template is approved in Meta and in Switchbord, the `locale` matches the approved language code, every body variable has a source plus fallback, body value propositions use WhatsApp bolding, and the opt-out quick reply is visible as `Stop promozioni` or `Non scrivermi` rather than `STOP`.
   </Step>
   <Step title="Freeze routes and safety limits">
     Confirm `responseRoutes` only uses the supported button IDs: `futura_not_booked`, `futura_already_booked`, and `marketing_opt_out`. Confirm route actions do not include `start_journey` for MVP launch. Confirm `launchSafety.maxRecipients` is at or below the approved send size.

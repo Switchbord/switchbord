@@ -1,0 +1,35 @@
+{
+	"name": "futura_v11_bonus_example_it",
+	"language": "it",
+	"category": "MARKETING",
+	"components": [
+		{
+			"type": "BODY",
+			"text": "Ciao {{1}}, siamo GB Viaggi. Per chi ha già scelto Futura possiamo riservare un *vantaggio fedeltà di {{2}}€* e costruire *proposte su misura* con *condizioni dedicate*. Vuoi ricevere una selezione per l'estate?",
+			"example": {
+				"body_text": [["Maria", "cento"]]
+			}
+		},
+		{
+			"type": "FOOTER",
+			"text": "Rispondi STOP per non ricevere più offerte."
+		},
+		{
+			"type": "BUTTONS",
+			"buttons": [
+				{
+					"type": "QUICK_REPLY",
+					"text": "Sì, mi interessa"
+				},
+				{
+					"type": "QUICK_REPLY",
+					"text": "Più avanti"
+				},
+				{
+					"type": "QUICK_REPLY",
+					"text": "Non scrivermi"
+				}
+			]
+		}
+	]
+}
