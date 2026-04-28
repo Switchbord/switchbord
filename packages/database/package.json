@@ -32,6 +32,6 @@
 		"@types/pg": "^8.15.6",
 		"dotenv": "^17.4.2",
 		"ts-morph": "^28.0.0",
-		"typescript": "^6.0.2"
+		"typescript": "^6.0.3"
 	}
 }
