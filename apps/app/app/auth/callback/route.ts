@@ -1,4 +1,5 @@
 import { analytics } from "@repo/analytics/server";
+import { parseSafeNextPath } from "@repo/auth/components/redirect-paths";
 import { createServerSupabaseClient } from "@repo/auth/server";
 import { resolveOperatorWorkspaceAccess } from "@repo/database";
 import type { OperatorAccessState } from "@repo/domain";
@@ -10,16 +11,7 @@ import { NextResponse } from "next/server";
  * Prevents open redirect attacks via the `next` query parameter.
  */
 function isSafeRedirect(url: string): boolean {
-	if (url.startsWith("/") && !url.startsWith("//")) return true;
-	try {
-		const parsed = new URL(url);
-		return ["app.switchbord.ai", "localhost"].some(
-			(host) =>
-				parsed.hostname === host || parsed.hostname.endsWith(`.${host}`),
-		);
-	} catch {
-		return false;
-	}
+	return Boolean(parseSafeNextPath(url));
 }
 
 /**
@@ -28,6 +20,7 @@ function isSafeRedirect(url: string): boolean {
  *
  * - no_workspace  → /create-workspace  (user must create a workspace first)
  * - pending_access → /pending-access  (user has an unconfirmed invite or pending access)
+ * - /invite/* next → preserve the app-level invite acceptance page after auth
  * - active       → validated `next` param or "/" (root page routes to /inbox or /setup)
  */
 function resolvePostAuthRedirect(
@@ -83,7 +76,7 @@ export const GET = async (request: NextRequest) => {
 				token_hash: tokenHash,
 			});
 			if (!error) {
-				const redirectUrl = new URL(next, origin);
+				const redirectUrl = new URL(isSafeRedirect(next) ? next : "/", origin);
 				return NextResponse.redirect(redirectUrl);
 			}
 			console.error("[auth/callback] OTP verification failed:", error.message);
@@ -136,6 +129,20 @@ export const GET = async (request: NextRequest) => {
 				}
 
 				await analytics?.shutdown();
+
+				// App-level invite links must stay pending until the user lands on
+				// /invite/[token] and explicitly accepts them. If we resolve workspace
+				// access here first, matching-email invites can be auto-accepted and the
+				// invite token page becomes invalid before the user sees it.
+				// Password-update callbacks also need to bypass workspace routing so
+				// unprovisioned users can set their credential first.
+				if (
+					isSafeRedirect(next) &&
+					(next.startsWith("/invite/") || next === "/update-password")
+				) {
+					const redirectUrl = new URL(next, origin);
+					return NextResponse.redirect(redirectUrl);
+				}
 
 				// Resolve the user's workspace access state to determine where to
 				// redirect after authentication.

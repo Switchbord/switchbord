@@ -44,7 +44,7 @@ export const ForgotPassword = () => {
 					: "https://app.switchbord.ai";
 			void supabase.auth
 				.resetPasswordForEmail(email, {
-					redirectTo: `${siteUrl}/auth/callback?token_hash=TOKEN_HASH&type=recovery&next=/update-password`,
+					redirectTo: `${siteUrl}/auth/callback?next=/update-password`,
 				})
 				.then(({ error: resetError }) => {
 					if (resetError) {

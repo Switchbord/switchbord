@@ -24,18 +24,22 @@ import {
 import { Input } from "@repo/design-system/components/ui/input";
 import type { Route } from "next";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { type FormEvent, useState, useTransition } from "react";
 import { createBrowserSupabaseClient } from "../client";
+import { appendNextParam, sanitizeNextPath } from "./redirect-paths";
 
 export const SignUp = () => {
 	const router = useRouter();
-	const [email, setEmail] = useState("");
+	const searchParams = useSearchParams();
+	const nextPath = sanitizeNextPath(searchParams.get("next"));
+	const initialEmail = searchParams.get("email")?.trim() ?? "";
+	const [email, setEmail] = useState(initialEmail);
 	const [password, setPassword] = useState("");
 	const [error, setError] = useState<string | null>(null);
 	const [success, setSuccess] = useState<string | null>(null);
 	const [isPending, startTransition] = useTransition();
-	const signInPath = "/sign-in" as Route;
+	const signInPath = appendNextParam("/sign-in" as Route, nextPath);
 
 	const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
 		event.preventDefault();
@@ -50,12 +54,17 @@ export const SignUp = () => {
 					? window.location.origin
 					: "http://localhost:3000";
 
+			const emailRedirectTo =
+				nextPath === "/"
+					? `${siteUrl}/auth/callback`
+					: `${siteUrl}/auth/callback?next=${encodeURIComponent(nextPath)}`;
+
 			void supabase.auth
 				.signUp({
 					email,
 					password,
 					options: {
-						emailRedirectTo: `${siteUrl}/auth/callback`,
+						emailRedirectTo,
 					},
 				})
 				.then(({ data, error: signUpError }) => {
@@ -65,7 +74,7 @@ export const SignUp = () => {
 					}
 
 					if (data.session) {
-						router.push("/" as Route);
+						router.push(nextPath);
 						router.refresh();
 						return;
 					}
@@ -87,7 +96,8 @@ export const SignUp = () => {
 					<h1 className="text-2xl">Sign up</h1>
 				</CardTitle>
 				<CardDescription>
-					Create your account. We'll set up your workspace next.
+					Create your account. If you arrived from an invite, we will send you
+					back to it after email verification.
 				</CardDescription>
 			</CardHeader>
 			<CardContent>
