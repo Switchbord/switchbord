@@ -1,7 +1,9 @@
 import { createApiKey, validateApiKey } from "@repo/database";
 import type { ApiKeyScope } from "@repo/domain";
 import { secureApiWithWorkspaceLimit, securePublicApi } from "@repo/security";
-import { NextResponse } from "next/server";
+import { ListKeysQuerySchema } from "@repo/api-contracts";
+import { validatedRoute } from "@/lib/validated-route";
+import { type NextRequest, NextResponse } from "next/server";
 
 const validScopes = new Set<string>([
 	"management",
@@ -10,7 +12,7 @@ const validScopes = new Set<string>([
 	"webhook",
 ]);
 
-const extractBearerToken = (request: Request): string | null => {
+const extractBearerToken = (request: NextRequest): string | null => {
 	const authHeader = request.headers.get("authorization");
 	if (!authHeader?.startsWith("Bearer ")) {
 		return null;
@@ -22,46 +24,49 @@ const extractBearerToken = (request: Request): string | null => {
  * GET /api/v1/keys — list API keys for the workspace.
  * Requires a valid API key with 'management' scope.
  */
-export const GET = async (request: Request) => {
-	try {
-		await securePublicApi(request);
-	} catch (error) {
-		const message =
-			error instanceof Error ? error.message : "API access denied";
-		return NextResponse.json({ error: message }, { status: 429 });
-	}
-
-	try {
-		const token = extractBearerToken(request);
-		if (!token) {
-			return NextResponse.json(
-				{ error: "missing_authorization" },
-				{ status: 401 },
-			);
+export const GET = validatedRoute(
+	{ query: ListKeysQuerySchema },
+	async ({ req: request }) => {
+		try {
+			await securePublicApi(request);
+		} catch (error) {
+			const message =
+				error instanceof Error ? error.message : "API access denied";
+			return NextResponse.json({ error: message }, { status: 429 });
 		}
 
-		const caller = await validateApiKey(token);
-		if (!caller || caller.scope !== "management") {
+		try {
+			const token = extractBearerToken(request);
+			if (!token) {
+				return NextResponse.json(
+					{ error: "missing_authorization" },
+					{ status: 401 },
+				);
+			}
+
+			const caller = await validateApiKey(token);
+			if (!caller || caller.scope !== "management") {
+				return NextResponse.json(
+					{ error: "invalid_or_insufficient_key" },
+					{ status: 403 },
+				);
+			}
+			await secureApiWithWorkspaceLimit(request, caller.workspaceId);
+
+			const { listApiKeys } = await import("@repo/database");
+			const keys = await listApiKeys(caller.workspaceId);
+
+			return NextResponse.json({ keys });
+		} catch (error) {
 			return NextResponse.json(
-				{ error: "invalid_or_insufficient_key" },
-				{ status: 403 },
+				{
+					error: error instanceof Error ? error.message : "internal_error",
+				},
+				{ status: 500 },
 			);
 		}
-		await secureApiWithWorkspaceLimit(request, caller.workspaceId);
-
-		const { listApiKeys } = await import("@repo/database");
-		const keys = await listApiKeys(caller.workspaceId);
-
-		return NextResponse.json({ keys });
-	} catch (error) {
-		return NextResponse.json(
-			{
-				error: error instanceof Error ? error.message : "internal_error",
-			},
-			{ status: 500 },
-		);
-	}
-};
+	},
+);
 
 /**
  * POST /api/v1/keys — create a new API key.
@@ -99,7 +104,7 @@ export const POST = async (request: Request) => {
 		}
 
 		// Authenticate via bearer token only — workspaceId is never accepted from body (BORD-151)
-		const token = extractBearerToken(request);
+		const token = extractBearerToken(request as unknown as NextRequest);
 		if (!token) {
 			return NextResponse.json(
 				{ error: "missing_authorization" },
