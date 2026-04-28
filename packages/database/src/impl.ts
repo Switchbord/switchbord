@@ -1264,7 +1264,7 @@ export interface AppendOutboundMessageInput {
 	readonly mediaCaption?: string;
 	readonly mediaFilename?: string;
 	// Interactive message fields
-	readonly interactiveType?: "button" | "list";
+	readonly interactiveType?: "button" | "list" | "flow";
 	readonly interactiveBody?: string;
 	readonly interactiveButtons?: readonly {
 		readonly id: string;
@@ -1272,6 +1272,11 @@ export interface AppendOutboundMessageInput {
 	}[];
 	readonly interactiveListSections?: readonly import("@repo/whatsapp").InteractiveListSection[];
 	readonly interactiveListButtonLabel?: string;
+	readonly flowId?: string;
+	readonly flowToken?: string;
+	readonly flowCta?: string;
+	readonly flowAction?: "navigate" | "data_exchange";
+	readonly flowActionPayload?: Record<string, unknown>;
 }
 
 export interface ContactSyncInput {

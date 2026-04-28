@@ -111,6 +111,10 @@ type Normalised = {
 		readonly waId: string;
 		readonly status: "opted_in" | "opted_out";
 	};
+	readonly flowLifecycleUpdate?: {
+		readonly metaFlowId: string;
+		readonly status: string;
+	};
 };
 
 const normaliseField = (
@@ -294,11 +298,17 @@ const normaliseField = (
 				entityId: pickString(value, "call_id", "id", "phone_number_id") ?? null,
 				severity: "info",
 			};
-		case "flows":
+		case "flows": {
+			const metaFlowId = pickString(value, "flow_id", "id", "meta_flow_id");
+			const status = pickString(value, "status", "event", "flow_status");
 			return {
-				entityId: pickString(value, "flow_id", "id", "flow_name") ?? null,
+				entityId: metaFlowId ?? pickString(value, "flow_name") ?? null,
 				severity: "info",
+				...(metaFlowId && status
+					? { flowLifecycleUpdate: { metaFlowId, status } }
+					: {}),
 			};
+		}
 		case "group_lifecycle_update":
 		case "group_participants_update":
 		case "group_settings_update":
@@ -400,6 +410,10 @@ export interface HandleDomainWebhookFieldResult {
 	readonly marketingLiteUpdate?: {
 		readonly waId: string;
 		readonly status: "opted_in" | "opted_out";
+	};
+	readonly flowLifecycleUpdate?: {
+		readonly metaFlowId: string;
+		readonly status: string;
 	};
 }
 
@@ -506,6 +520,9 @@ export const handleDomainWebhookField = async (
 		// Pass through marketing_lite update signal when present (BORD-354)
 		...(normalised.marketingLiteUpdate !== undefined && {
 			marketingLiteUpdate: normalised.marketingLiteUpdate,
+		}),
+		...(normalised.flowLifecycleUpdate !== undefined && {
+			flowLifecycleUpdate: normalised.flowLifecycleUpdate,
 		}),
 	};
 };

@@ -195,14 +195,21 @@ export const appendOutboundMessageInSupabase = async (
 		readonly mediaCaption?: string;
 		readonly mediaFilename?: string;
 		// Interactive message fields
-		readonly interactiveType?: "button" | "list";
+		readonly interactiveType?: "button" | "list" | "flow";
 		readonly interactiveBody?: string;
+		readonly interactiveHeader?: import("@repo/whatsapp").InteractiveHeader;
+		readonly interactiveFooter?: import("@repo/whatsapp").InteractiveFooter;
 		readonly interactiveButtons?: readonly {
 			readonly id: string;
 			readonly title: string;
 		}[];
 		readonly interactiveListSections?: readonly import("@repo/whatsapp").InteractiveListSection[];
 		readonly interactiveListButtonLabel?: string;
+		readonly flowId?: string;
+		readonly flowToken?: string;
+		readonly flowCta?: string;
+		readonly flowAction?: "navigate" | "data_exchange";
+		readonly flowActionPayload?: Record<string, unknown>;
 	},
 	workspaceId: string,
 ): Promise<Message | null> => {
@@ -366,6 +373,12 @@ export const appendOutboundMessageInSupabase = async (
 					? {
 							interactiveType: input.interactiveType,
 							interactiveBody: input.interactiveBody,
+							...(input.interactiveHeader
+								? { interactiveHeader: input.interactiveHeader }
+								: {}),
+							...(input.interactiveFooter
+								? { interactiveFooter: input.interactiveFooter }
+								: {}),
 							...(input.interactiveButtons
 								? { interactiveButtons: input.interactiveButtons }
 								: {}),
@@ -377,6 +390,13 @@ export const appendOutboundMessageInSupabase = async (
 										interactiveListButtonLabel:
 											input.interactiveListButtonLabel,
 									}
+								: {}),
+							...(input.flowId ? { flowId: input.flowId } : {}),
+							...(input.flowToken ? { flowToken: input.flowToken } : {}),
+							...(input.flowCta ? { flowCta: input.flowCta } : {}),
+							...(input.flowAction ? { flowAction: input.flowAction } : {}),
+							...(input.flowActionPayload
+								? { flowActionPayload: input.flowActionPayload }
 								: {}),
 						}
 					: {}),
@@ -436,6 +456,31 @@ export const appendOutboundMessageInSupabase = async (
 					: {}),
 				...(input.templateComponents
 					? { templateComponents: input.templateComponents }
+					: {}),
+				...(input.sendMode === "interactive"
+					? {
+							interactiveType: input.interactiveType,
+							interactiveBody: input.interactiveBody,
+							...(input.interactiveButtons
+								? { interactiveButtons: input.interactiveButtons }
+								: {}),
+							...(input.interactiveListSections
+								? { interactiveListSections: input.interactiveListSections }
+								: {}),
+							...(input.interactiveListButtonLabel
+								? {
+										interactiveListButtonLabel:
+											input.interactiveListButtonLabel,
+									}
+								: {}),
+							...(input.flowId ? { flowId: input.flowId } : {}),
+							...(input.flowToken ? { flowToken: input.flowToken } : {}),
+							...(input.flowCta ? { flowCta: input.flowCta } : {}),
+							...(input.flowAction ? { flowAction: input.flowAction } : {}),
+							...(input.flowActionPayload
+								? { flowActionPayload: input.flowActionPayload }
+								: {}),
+						}
 					: {}),
 			} as unknown as Json,
 		},
@@ -1372,7 +1417,7 @@ export const dispatchMessageViaMetaInSupabase = async (
 			? {
 					interactiveType:
 						typeof messagePayload.interactiveType === "string"
-							? (messagePayload.interactiveType as "button" | "list")
+							? (messagePayload.interactiveType as "button" | "list" | "flow")
 							: undefined,
 					interactiveBody:
 						typeof messagePayload.interactiveBody === "string"
@@ -1402,6 +1447,29 @@ export const dispatchMessageViaMetaInSupabase = async (
 					interactiveListButtonLabel:
 						typeof messagePayload.interactiveListButtonLabel === "string"
 							? messagePayload.interactiveListButtonLabel
+							: undefined,
+					flowId:
+						typeof messagePayload.flowId === "string"
+							? messagePayload.flowId
+							: undefined,
+					flowToken:
+						typeof messagePayload.flowToken === "string"
+							? messagePayload.flowToken
+							: undefined,
+					flowCta:
+						typeof messagePayload.flowCta === "string"
+							? messagePayload.flowCta
+							: undefined,
+					flowAction:
+						messagePayload.flowAction === "navigate" ||
+						messagePayload.flowAction === "data_exchange"
+							? messagePayload.flowAction
+							: undefined,
+					flowActionPayload:
+						typeof messagePayload.flowActionPayload === "object" &&
+						messagePayload.flowActionPayload !== null &&
+						!Array.isArray(messagePayload.flowActionPayload)
+							? (messagePayload.flowActionPayload as Record<string, unknown>)
 							: undefined,
 				}
 			: {}),
