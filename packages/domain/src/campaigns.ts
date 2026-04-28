@@ -83,10 +83,11 @@ export const campaignResponseRouteSchema = z.object({
 	actions: z.array(campaignResponseRouteActionSchema).min(1),
 });
 
-export const campaignResponseRoutesSchema = z.record(
-	buttonIdSchema,
-	campaignResponseRouteSchema,
-);
+export const campaignResponseRoutesSchema = z.object({
+	futura_not_booked: campaignResponseRouteSchema.optional(),
+	futura_already_booked: campaignResponseRouteSchema.optional(),
+	marketing_opt_out: campaignResponseRouteSchema.optional(),
+});
 
 export const campaignLaunchSafetySchema = z.object({
 	requireDryRun: z.boolean().optional(),

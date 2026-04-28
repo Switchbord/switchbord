@@ -17,6 +17,10 @@ interface Store {
 	audit_logs: Row[];
 	outbox_jobs: Row[];
 	journey_run_waits: Row[];
+	campaigns: Row[];
+	campaign_recipients: Row[];
+	tags: Row[];
+	contact_tag_links: Row[];
 }
 
 const baseWebhookPayload = (message: Row) => ({
@@ -53,7 +57,7 @@ const baseWebhookPayload = (message: Row) => ({
 	],
 });
 
-const buildFakeAdmin = (message: Row) => {
+const buildFakeAdmin = (message: Row, seed: Partial<Store> = {}) => {
 	const store: Store = {
 		workspaces: [
 			{
@@ -148,6 +152,11 @@ const buildFakeAdmin = (message: Row) => {
 				expires_at: "2999-01-01T00:00:00.000Z",
 			},
 		],
+		campaigns: [],
+		campaign_recipients: [],
+		tags: [],
+		contact_tag_links: [],
+		...seed,
 	};
 
 	const getRows = (table: string): Row[] => {
@@ -164,15 +173,24 @@ const buildFakeAdmin = (message: Row) => {
 			pendingUpdate: null as Row | null,
 			deletePending: false,
 		};
+		const matchesFilter = (row: Row, column: string, value: unknown) => {
+			if (value instanceof Set) return value.has(row[column]);
+			if (value && typeof value === "object" && "__isNull" in value) {
+				return row[column] == null;
+			}
+			return row[column] === value;
+		};
 		const match = (row: Row) =>
-			state.filters.every(([column, value]) => row[column] === value);
+			state.filters.every(([column, value]) =>
+				matchesFilter(row, column, value),
+			);
 		const matchWithComparable = (row: Row) =>
 			state.filters.every(([column, value]) => {
 				if (column.endsWith("__gt")) {
 					const actualColumn = column.slice(0, -4);
 					return String(row[actualColumn] ?? "") > String(value ?? "");
 				}
-				return row[column] === value;
+				return matchesFilter(row, column, value);
 			});
 		const filteredRows = () => rows.filter(matchWithComparable);
 		const insertRow = () => {
@@ -204,6 +222,20 @@ const buildFakeAdmin = (message: Row) => {
 
 		const api = {
 			select: vi.fn(() => api),
+			is: vi.fn((column: string, value: unknown) => {
+				state.filters.push([
+					column,
+					value === null ? { __isNull: true } : value,
+				]);
+				applyUpdate();
+				applyDelete();
+				return api;
+			}),
+			in: vi.fn((column: string, values: unknown[]) => {
+				const valueSet = new Set(values);
+				state.filters.push([column, valueSet]);
+				return api;
+			}),
 			eq: vi.fn((column: string, value: unknown) => {
 				state.filters.push([column, value]);
 				applyUpdate();
@@ -220,8 +252,27 @@ const buildFakeAdmin = (message: Row) => {
 				state.pendingInsert = value as Row;
 				return api;
 			}),
-			upsert: vi.fn((value: unknown) => {
-				state.pendingInsert = value as Row;
+			upsert: vi.fn((value: unknown, options?: { onConflict?: string }) => {
+				const values = Array.isArray(value) ? (value as Row[]) : [value as Row];
+				for (const entry of values) {
+					const duplicateColumns = options?.onConflict
+						?.split(",")
+						.map((column) => column.trim());
+					const duplicate = duplicateColumns
+						? rows.find((row) =>
+								duplicateColumns.every(
+									(column) => row[column] === entry[column],
+								),
+							)
+						: null;
+					if (duplicate) continue;
+					rows.push({
+						id: `${table}-${rows.length + 1}`,
+						created_at: "2026-04-16T00:00:00.000Z",
+						updated_at: "2026-04-16T00:00:00.000Z",
+						...entry,
+					});
+				}
 				return api;
 			}),
 			update: vi.fn((value: unknown) => {
@@ -289,9 +340,89 @@ describe("processStoredWebhookEventInSupabase — button replies and consent saf
 		});
 	});
 
-	it("records an explicit opt-out for the marketing opt-out campaign button", async () => {
+	it("records an explicit opt-out for the marketing opt-out campaign button when source campaign is resolved", async () => {
+		const { admin, store } = buildFakeAdmin(
+			{
+				type: "button",
+				context: { id: "wamid.outbound" },
+				button: {
+					payload: "marketing_opt_out",
+					text: "Non contattatemi",
+				},
+			},
+			{
+				campaigns: [
+					{
+						id: "campaign-1",
+						workspace_id: "ws-1",
+						metadata: {
+							responseRoutes: {
+								marketing_opt_out: {
+									label: "Non contattatemi",
+									actions: [
+										{ type: "record_opt_out", reason: "marketing_button" },
+									],
+								},
+							},
+						},
+					},
+				],
+				campaign_recipients: [
+					{
+						id: "recipient-1",
+						workspace_id: "ws-1",
+						campaign_id: "campaign-1",
+						contact_id: "contact-1",
+						message_id: "outbound-1",
+						metadata: {},
+						responded_at: null,
+						response_button_id: null,
+						response_button_title: null,
+						response_inbound_message_id: null,
+					},
+				],
+				messages: [
+					{
+						id: "outbound-1",
+						workspace_id: "ws-1",
+						contact_id: "contact-1",
+						provider_message_id: "wamid.outbound",
+						direction: "outbound",
+						payload: {
+							campaignId: "campaign-1",
+							campaignRecipientId: "recipient-1",
+						},
+					},
+				],
+			},
+		);
+
+		await processStoredWebhookEventInSupabase(admin, "wh-1");
+
+		expect(store.campaign_recipients[0]?.metadata).toMatchObject({
+			response: { buttonId: "marketing_opt_out" },
+		});
+		expect(store.consent_events).toEqual([
+			expect.objectContaining({
+				event_type: "opted_out",
+				source: "campaign_button",
+				metadata: expect.objectContaining({
+					buttonId: "marketing_opt_out",
+					campaignId: "campaign-1",
+					campaignRecipientId: "recipient-1",
+				}),
+			}),
+		]);
+		expect(store.contacts[0]).toMatchObject({
+			subscriber_status: "unsubscribed",
+			consent_state: "opted_out",
+		});
+	});
+
+	it("records an explicit opt-out for the marketing opt-out campaign button when source campaign is unresolved", async () => {
 		const { admin, store } = buildFakeAdmin({
 			type: "button",
+			context: { id: "wamid.missing" },
 			button: {
 				payload: "marketing_opt_out",
 				text: "Non contattatemi",
@@ -306,10 +437,16 @@ describe("processStoredWebhookEventInSupabase — button replies and consent saf
 				source: "campaign_button",
 				metadata: expect.objectContaining({
 					buttonId: "marketing_opt_out",
+					campaignId: null,
+					campaignRecipientId: null,
+					sourceResolution: "unknown_source",
 				}),
 			}),
 		]);
-		expect(store.contacts[0]?.subscriber_status).toBe("unsubscribed");
+		expect(store.contacts[0]).toMatchObject({
+			subscriber_status: "unsubscribed",
+			consent_state: "opted_out",
+		});
 	});
 
 	it("still records an opt-out for free-text STOP", async () => {
