@@ -1,10 +1,10 @@
 import { AgentExecutionsPanel } from "@/components/agent-executions-panel";
 import { AppShell } from "@/components/app-shell";
 import { deriveBreadcrumbs } from "@/lib/derive-breadcrumbs";
-import { requireSettingsAccess } from "@/lib/settings-auth";
+import { requireOperationsAccess } from "@/lib/settings-auth";
 
 export default async function OperationsAgentRunsPage() {
-	await requireSettingsAccess();
+	await requireOperationsAccess();
 	return (
 		<AppShell
 			breadcrumbs={deriveBreadcrumbs("/operations/agent-runs")}

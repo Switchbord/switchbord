@@ -1,6 +1,6 @@
 import { getContactFields, setContactField } from "@repo/database";
 import { NextResponse } from "next/server";
-import { requireSettingsAccess } from "@/lib/settings-auth";
+import { requireContactManagementAccess } from "@/lib/settings-auth";
 
 /**
  * GET — get custom field values for a contact
@@ -10,7 +10,7 @@ export const GET = async (
 	{ params }: { params: Promise<{ contactId: string }> },
 ) => {
 	try {
-		const { workspaceId } = await requireSettingsAccess();
+		const { workspaceId } = await requireContactManagementAccess();
 		const { contactId } = await params;
 		const customFields = await getContactFields(workspaceId, contactId);
 
@@ -39,7 +39,7 @@ export const PATCH = async (
 	{ params }: { params: Promise<{ contactId: string }> },
 ) => {
 	try {
-		const { workspaceId } = await requireSettingsAccess();
+		const { workspaceId } = await requireContactManagementAccess();
 		const { contactId } = await params;
 		const payload = (await request.json()) as {
 			fieldName?: string;

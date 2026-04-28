@@ -2,6 +2,7 @@ import { auth } from "@repo/auth/server";
 import { getSettingsOverview } from "@repo/database";
 import type { Route } from "next";
 import { redirect } from "next/navigation";
+import { shouldShowGettingStartedFlow } from "@/lib/onboarding-access";
 import { resolveOperatorWorkspaceAccessForRequest } from "@/lib/operator-access";
 
 const Page = async () => {
@@ -26,10 +27,13 @@ const Page = async () => {
 	}
 
 	const settingsOverview = await getSettingsOverview(access.workspace.id);
+	const showGettingStarted = shouldShowGettingStartedFlow({
+		role: access.role,
+		onboardingComplete: settingsOverview.onboarding.complete,
+		checklist: settingsOverview.onboarding.checklist,
+	});
 
-	redirect(
-		(settingsOverview.onboarding.complete ? "/inbox" : "/setup") as Route,
-	);
+	redirect((showGettingStarted ? "/setup" : "/inbox") as Route);
 };
 
 export default Page;

@@ -1,4 +1,7 @@
 import { redirect } from "next/navigation";
-export default function SettingsApiKeysPage() {
+import { requireApiKeysAccess } from "@/lib/settings-auth";
+export default async function SettingsApiKeysPage() {
+	await requireApiKeysAccess();
+
 	redirect("/settings/integrations/api-keys" as never);
 }

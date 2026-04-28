@@ -1,4 +1,7 @@
 import { redirect } from "next/navigation";
-export default function SettingsUsagePage() {
+import { requireOperationsAccess } from "@/lib/settings-auth";
+export default async function SettingsUsagePage() {
+	await requireOperationsAccess();
+
 	redirect("/operations/usage" as never);
 }

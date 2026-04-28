@@ -1,7 +1,7 @@
 import { getSettingsOverview, updateChannelSettings } from "@repo/database";
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { requireSettingsAccess } from "@/lib/settings-auth";
+import { requireChannelConfigAccess } from "@/lib/settings-auth";
 
 const fieldSchema = z.object({
 	field: z.enum([
@@ -23,7 +23,7 @@ const fieldSchema = z.object({
 
 export const POST = async (request: Request) => {
 	try {
-		const { workspaceId } = await requireSettingsAccess();
+		const { workspaceId } = await requireChannelConfigAccess();
 		const { field, value } = fieldSchema.parse(await request.json());
 
 		// Read current settings, merge the changed field, then save all

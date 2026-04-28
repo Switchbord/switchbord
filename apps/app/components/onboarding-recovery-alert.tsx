@@ -1,5 +1,5 @@
 import { auth } from "@repo/auth/server";
-import { createAdminClient, resolveCallerWorkspace } from "@repo/database";
+import { getSettingsOverview } from "@repo/database";
 import {
 	Alert,
 	AlertDescription,
@@ -8,6 +8,8 @@ import {
 import type { Route } from "next";
 import Link from "next/link";
 import { getTranslations } from "next-intl/server";
+import { shouldShowGettingStartedFlow } from "@/lib/onboarding-access";
+import { resolveOperatorWorkspaceAccessForRequest } from "@/lib/operator-access";
 
 /**
  * BORD-194 — if the current user started the welcome wizard but never
@@ -21,37 +23,26 @@ export const OnboardingRecoveryAlert = async () => {
 	const authState = await auth();
 	if (!authState.userId) return null;
 
-	const workspace = await resolveCallerWorkspace(authState.userId).catch(
+	const access = await resolveOperatorWorkspaceAccessForRequest({
+		userId: authState.userId,
+		email: authState.user?.email,
+		emailConfirmed: Boolean(authState.user?.email_confirmed_at),
+	});
+	if (access.status !== "active" || !access.workspace) return null;
+
+	const overview = await getSettingsOverview(access.workspace.id).catch(
 		() => null,
 	);
-	if (!workspace) return null;
-
-	const admin = createAdminClient();
-	const result = await (
-		admin as unknown as {
-			from: (t: string) => {
-				select: (cols: string) => {
-					eq: (
-						c: string,
-						v: string,
-					) => {
-						eq: (
-							c: string,
-							v: string,
-						) => Promise<{ data: { step_name: string }[] | null }>;
-					};
-				};
-			};
-		}
-	)
-		.from("onboarding_events")
-		.select("step_name")
-		.eq("workspace_id", workspace.id)
-		.eq("user_id", authState.userId);
-
-	const rows = result.data ?? [];
-	if (rows.length === 0) return null;
-	if (rows.some((r) => r.step_name === "welcome_completed")) return null;
+	if (!overview) return null;
+	if (
+		!shouldShowGettingStartedFlow({
+			role: access.role,
+			onboardingComplete: overview.onboarding.complete,
+			checklist: overview.onboarding.checklist,
+		})
+	) {
+		return null;
+	}
 
 	const t = await getTranslations();
 
@@ -61,7 +52,10 @@ export const OnboardingRecoveryAlert = async () => {
 				<AlertTitle>{t("onboarding.finishSetup")}</AlertTitle>
 				<AlertDescription>
 					{t("onboarding.resumePrompt")}{" "}
-					<Link className="font-medium underline" href={"/welcome" as Route}>
+					<Link
+						className="font-medium underline"
+						href={"/settings/getting-started" as Route}
+					>
 						{t("onboarding.resumeOnboarding")}
 					</Link>
 					.

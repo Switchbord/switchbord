@@ -8,7 +8,7 @@
 
 import { createAdminClient } from "@repo/database";
 import { NextResponse } from "next/server";
-import { requireSettingsAccess } from "@/lib/settings-auth";
+import { requireAiProviderConfigAccess } from "@/lib/settings-auth";
 
 type PiiLevel = "conservative" | "aggressive" | "disabled";
 
@@ -19,7 +19,7 @@ type AiPrivacySettings = {
 
 export const GET = async () => {
 	try {
-		const { workspaceId } = await requireSettingsAccess();
+		const { workspaceId } = await requireAiProviderConfigAccess();
 		const admin = createAdminClient();
 
 		const { data, error } = await admin
@@ -63,7 +63,7 @@ export const GET = async () => {
 
 export const POST = async (request: Request) => {
 	try {
-		const { workspaceId } = await requireSettingsAccess();
+		const { workspaceId } = await requireAiProviderConfigAccess();
 
 		const body = (await request.json()) as {
 			piiPseudonymizationEnabled?: boolean;

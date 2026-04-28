@@ -15,6 +15,7 @@ vi.mock("@/lib/operator-access", () => ({
 import {
 	requireAccessManagementAccess,
 	requireSettingsAccess,
+	requireWorkspaceFeatureAccess,
 } from "./settings-auth";
 
 describe("settings auth role enforcement", () => {
@@ -116,5 +117,61 @@ describe("settings auth role enforcement", () => {
 		await expect(requireAccessManagementAccess()).rejects.toThrowError(
 			"forbidden",
 		);
+	});
+
+	it("rejects contact-center workers from sensitive feature gates", async () => {
+		authMock.mockResolvedValue({
+			userId: "user-4",
+			user: {
+				email: "agent@example.com",
+				email_confirmed_at: "2026-01-01T00:00:00.000Z",
+			},
+		});
+		resolveOperatorWorkspaceAccessForRequestMock.mockResolvedValue({
+			status: "active",
+			role: "member",
+			workspace: {
+				id: "ws-4",
+				slug: "delta",
+				name: "Delta",
+				locale: "en",
+				timezone: "UTC",
+			},
+			nextStep: "ok",
+		});
+
+		await expect(
+			requireWorkspaceFeatureAccess("channelConfig"),
+		).rejects.toThrowError("forbidden");
+	});
+
+	it("allows admins through sensitive feature gates", async () => {
+		authMock.mockResolvedValue({
+			userId: "user-5",
+			user: {
+				email: "admin@example.com",
+				email_confirmed_at: "2026-01-01T00:00:00.000Z",
+			},
+		});
+		resolveOperatorWorkspaceAccessForRequestMock.mockResolvedValue({
+			status: "active",
+			role: "admin",
+			workspace: {
+				id: "ws-5",
+				slug: "epsilon",
+				name: "Epsilon",
+				locale: "en",
+				timezone: "UTC",
+			},
+			nextStep: "ok",
+		});
+
+		await expect(
+			requireWorkspaceFeatureAccess("channelConfig"),
+		).resolves.toEqual({
+			role: "admin",
+			userId: "user-5",
+			workspaceId: "ws-5",
+		});
 	});
 });

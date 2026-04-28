@@ -2,12 +2,12 @@ import { listTemplates } from "@repo/database";
 import type { Metadata } from "next";
 import { AppShell } from "@/components/app-shell";
 import { TemplateOrganizationWorkspace } from "@/components/templates/template-organization-workspace";
-import { requireSettingsAccess } from "@/lib/settings-auth";
+import { requireTemplateManagementAccess } from "@/lib/settings-auth";
 
 export const metadata: Metadata = { title: "Template organization" };
 
 const TemplateOrganizationPage = async () => {
-	const { workspaceId } = await requireSettingsAccess();
+	const { workspaceId } = await requireTemplateManagementAccess();
 	const templates = await listTemplates(200, 0, workspaceId);
 
 	return (

@@ -6,7 +6,7 @@ import {
 	resolveProviderApiVersion,
 } from "@repo/whatsapp";
 import { NextResponse } from "next/server";
-import { requireSettingsAccess } from "@/lib/settings-auth";
+import { requireChannelConfigAccess } from "@/lib/settings-auth";
 
 const isDemoMode = () => process.env.SWITCHBORD_DEMO_MODE === "1";
 
@@ -16,7 +16,7 @@ interface MetaSendSuccess {
 
 export const POST = async (request: Request) => {
 	try {
-		const { workspaceId, userId } = await requireSettingsAccess();
+		const { workspaceId, userId } = await requireChannelConfigAccess();
 		const body = (await request.json()) as {
 			recipient?: string;
 			templateName?: string;

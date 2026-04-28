@@ -7,7 +7,7 @@ import {
 	type BuilderTemplate,
 	rowToBuilderTemplate,
 } from "@/components/template-builder/template-mapper";
-import { requireSettingsAccess } from "@/lib/settings-auth";
+import { requireTemplateManagementAccess } from "@/lib/settings-auth";
 import { buildTemplateEditBreadcrumbs } from "@/lib/template-breadcrumbs";
 
 export const metadata: Metadata = { title: "Edit template" };
@@ -18,7 +18,7 @@ interface PageProps {
 
 const EditTemplatePage = async ({ params }: PageProps) => {
 	const { id } = await params;
-	const session = await requireSettingsAccess();
+	const session = await requireTemplateManagementAccess();
 	const admin = createAdminClient();
 
 	const { data: row, error } = await admin

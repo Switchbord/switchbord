@@ -3,11 +3,11 @@
  * Returns available models if the connection succeeds.
  */
 import { NextResponse } from "next/server";
-import { requireSettingsAccess } from "@/lib/settings-auth";
+import { requireAiProviderConfigAccess } from "@/lib/settings-auth";
 
 export const POST = async (request: Request) => {
 	try {
-		await requireSettingsAccess();
+		await requireAiProviderConfigAccess();
 
 		const body = (await request.json()) as {
 			provider?: string;

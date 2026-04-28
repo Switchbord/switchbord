@@ -8,13 +8,13 @@ import {
 	updateAssignmentRuleInSupabase,
 } from "@repo/database";
 import { NextResponse } from "next/server";
-import { requireSettingsAccess } from "@/lib/settings-auth";
+import { requireWorkspaceSettingsAccess } from "@/lib/settings-auth";
 
 const VALID_TYPES = new Set<string>(["round_robin", "queue_based"]);
 
 export const GET = async () => {
 	try {
-		const { workspaceId } = await requireSettingsAccess();
+		const { workspaceId } = await requireWorkspaceSettingsAccess();
 		const rules = await getAssignmentRulesFromSupabase(workspaceId);
 
 		return NextResponse.json({ rules, status: "ok" });
@@ -34,7 +34,7 @@ export const GET = async () => {
 
 export const POST = async (request: Request) => {
 	try {
-		const { workspaceId } = await requireSettingsAccess();
+		const { workspaceId } = await requireWorkspaceSettingsAccess();
 		const body = (await request.json()) as {
 			name?: string;
 			type?: string;
@@ -81,7 +81,7 @@ export const POST = async (request: Request) => {
 
 export const PATCH = async (request: Request) => {
 	try {
-		const { workspaceId } = await requireSettingsAccess();
+		const { workspaceId } = await requireWorkspaceSettingsAccess();
 		const body = (await request.json()) as {
 			ruleId?: string;
 			name?: string;
@@ -120,7 +120,7 @@ export const PATCH = async (request: Request) => {
 
 export const DELETE = async (request: Request) => {
 	try {
-		const { workspaceId } = await requireSettingsAccess();
+		const { workspaceId } = await requireWorkspaceSettingsAccess();
 		const body = (await request.json()) as {
 			ruleId?: string;
 		};

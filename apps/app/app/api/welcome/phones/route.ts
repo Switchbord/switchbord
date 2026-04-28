@@ -5,7 +5,7 @@ import {
 } from "@repo/database";
 import { resolveProviderApiVersion } from "@repo/whatsapp";
 import { NextResponse } from "next/server";
-import { requireSettingsAccess } from "@/lib/settings-auth";
+import { requireChannelConfigAccess } from "@/lib/settings-auth";
 
 const isDemoMode = () => process.env.SWITCHBORD_DEMO_MODE === "1";
 
@@ -73,7 +73,7 @@ const resolveWabaId = async (
 
 export const GET = async (request: Request) => {
 	try {
-		const { workspaceId } = await requireSettingsAccess();
+		const { workspaceId } = await requireChannelConfigAccess();
 
 		const { searchParams } = new URL(request.url);
 		const wabaIdParam = searchParams.get("wabaId")?.trim();
@@ -156,7 +156,7 @@ export const GET = async (request: Request) => {
 
 export const POST = async (request: Request) => {
 	try {
-		const { workspaceId } = await requireSettingsAccess();
+		const { workspaceId } = await requireChannelConfigAccess();
 		const body = (await request.json()) as {
 			wabaId?: string;
 			phoneNumberId?: string;
@@ -179,7 +179,7 @@ export const POST = async (request: Request) => {
 
 		// Best-effort telemetry — don't let this break the happy path.
 		try {
-			const { userId } = await requireSettingsAccess();
+			const { userId } = await requireChannelConfigAccess();
 			const admin = createAdminClient();
 			await (
 				admin as unknown as {

@@ -1,7 +1,7 @@
 import { updateTemplateOrganization } from "@repo/database";
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { requireSettingsAccess } from "@/lib/settings-auth";
+import { requireTemplateManagementAccess } from "@/lib/settings-auth";
 
 const organizationSchema = z.object({
 	templates: z
@@ -28,7 +28,7 @@ const authError = (err: unknown) => {
 
 export const PATCH = async (request: Request) => {
 	try {
-		const session = await requireSettingsAccess();
+		const session = await requireTemplateManagementAccess();
 		if (session.role !== "owner" && session.role !== "admin") {
 			return NextResponse.json({ error: "forbidden" }, { status: 403 });
 		}

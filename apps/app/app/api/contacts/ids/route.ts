@@ -1,6 +1,6 @@
 import { listContactIds } from "@repo/database";
 import { NextResponse } from "next/server";
-import { requireSettingsAccess } from "@/lib/settings-auth";
+import { requireContactManagementAccess } from "@/lib/settings-auth";
 
 const errorResponse = (error: unknown) => {
 	if (error instanceof Error && error.message === "unauthenticated") {
@@ -25,7 +25,7 @@ const errorResponse = (error: unknown) => {
  */
 export const GET = async (request: Request) => {
 	try {
-		const { workspaceId } = await requireSettingsAccess();
+		const { workspaceId } = await requireContactManagementAccess();
 		const url = new URL(request.url);
 		const tagFilter = url.searchParams.getAll("tag");
 		const ids = await listContactIds({

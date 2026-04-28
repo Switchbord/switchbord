@@ -10,7 +10,7 @@ import { getSettingsOverview, readWorkspaceSecret } from "@repo/database";
 import { resolveProviderApiVersion } from "@repo/whatsapp";
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { requireSettingsAccess } from "@/lib/settings-auth";
+import { requireChannelConfigAccess } from "@/lib/settings-auth";
 
 const bodySchema = z.object({
 	type: z
@@ -20,7 +20,7 @@ const bodySchema = z.object({
 
 export const POST = async (request: Request) => {
 	try {
-		const { workspaceId } = await requireSettingsAccess();
+		const { workspaceId } = await requireChannelConfigAccess();
 
 		const body = bodySchema.parse(await request.json());
 

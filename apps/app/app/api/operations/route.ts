@@ -6,11 +6,11 @@
  */
 import { createAdminClient } from "@repo/database";
 import { NextResponse } from "next/server";
-import { requireSettingsAccess } from "@/lib/settings-auth";
+import { requireOperationsAccess } from "@/lib/settings-auth";
 
 export const GET = async (request: Request) => {
 	try {
-		const { workspaceId } = await requireSettingsAccess();
+		const { workspaceId } = await requireOperationsAccess();
 		const { searchParams } = new URL(request.url);
 		const providerMessageId = searchParams.get("messageProviderId");
 

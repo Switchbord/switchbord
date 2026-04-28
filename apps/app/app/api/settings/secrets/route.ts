@@ -1,11 +1,11 @@
 import { updateWorkspaceSecrets } from "@repo/database";
 import { NextResponse } from "next/server";
-import { requireSettingsAccess } from "@/lib/settings-auth";
+import { requireChannelConfigAccess } from "@/lib/settings-auth";
 import { workspaceSecretUpdateSchema } from "@/lib/settings-schemas";
 
 export const POST = async (request: Request) => {
 	try {
-		const { userId, workspaceId } = await requireSettingsAccess();
+		const { userId, workspaceId } = await requireChannelConfigAccess();
 		const payload = workspaceSecretUpdateSchema.parse(await request.json());
 		const overview = await updateWorkspaceSecrets({
 			actorUserId: userId,

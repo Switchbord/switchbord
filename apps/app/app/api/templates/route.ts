@@ -5,7 +5,7 @@ import {
 	categoryWaToDb,
 	rowToBuilderTemplate,
 } from "@/components/template-builder/template-mapper";
-import { requireSettingsAccess } from "@/lib/settings-auth";
+import { requireTemplateManagementAccess } from "@/lib/settings-auth";
 
 const authError = (err: unknown) => {
 	if (err instanceof Error && err.message === "unauthenticated") {
@@ -19,7 +19,7 @@ const authError = (err: unknown) => {
 
 export const GET = async () => {
 	try {
-		const session = await requireSettingsAccess();
+		const session = await requireTemplateManagementAccess();
 		const admin = createAdminClient();
 		// biome-ignore lint/suspicious/noExplicitAny: parameter_format column added by 20260417 migration
 		const { data, error } = await (admin as any)
@@ -47,7 +47,7 @@ interface CreatePayload {
 
 export const POST = async (request: Request) => {
 	try {
-		const session = await requireSettingsAccess();
+		const session = await requireTemplateManagementAccess();
 		const body = (await request.json().catch(() => ({}))) as CreatePayload;
 		const admin = createAdminClient();
 

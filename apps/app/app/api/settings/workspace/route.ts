@@ -1,11 +1,11 @@
 import { updateWorkspaceProfile } from "@repo/database";
 import { NextResponse } from "next/server";
-import { requireSettingsAccess } from "@/lib/settings-auth";
+import { requireWorkspaceSettingsAccess } from "@/lib/settings-auth";
 import { workspaceProfileSchema } from "@/lib/settings-schemas";
 
 export const POST = async (request: Request) => {
 	try {
-		const session = await requireSettingsAccess();
+		const session = await requireWorkspaceSettingsAccess();
 		const payload = workspaceProfileSchema.parse(await request.json());
 		const overview = await updateWorkspaceProfile({
 			...payload,

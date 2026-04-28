@@ -3,10 +3,10 @@ import { redirect } from "next/navigation";
 
 /**
  * BORD-260: /setup is deprecated.
- * The canonical credential entry point is /settings/integrations/channels/whatsapp (ProviderSecretsPanel).
+ * Keep legacy links safe by redirecting to the role-aware getting-started route.
  */
 const SetupPage = () => {
-	redirect("/settings/integrations/channels/whatsapp" as Route);
+	redirect("/settings/getting-started" as Route);
 };
 
 export default SetupPage;
