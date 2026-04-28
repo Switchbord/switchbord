@@ -1,4 +1,4 @@
-# BORD-431 — Campaign response route to journey start descope
+# BORD-431 — Campaign response route to journey start scope note
 
 BORD-431 is explicitly not included in the BORD-433/BORD-441 MVP launch-readiness package.
 
@@ -96,5 +96,5 @@ A future campaign-to-journey PR should be accepted only when it proves all of th
 Use this text in launch notes and Linear comments:
 
 ```text
-BORD-431 is descoped from the Futura MVP launch. Campaign response routing supports tag/contact status/open conversation/opt-out now. start_journey remains a follow-up backlog item and is not a launch blocker as long as manual human follow-up is staffed for interested Futura replies.
+BORD-431 is scope noted from the Futura MVP launch. Campaign response routing supports tag/contact status/open conversation/opt-out now. start_journey remains a follow-up backlog item and is not a launch blocker as long as manual human follow-up is staffed for interested Futura replies.
 ```
