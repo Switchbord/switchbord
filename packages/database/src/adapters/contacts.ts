@@ -169,7 +169,6 @@ export const listContactsFromSupabase = async (
 	let filteredContactIds: string[] | undefined;
 	if (tagFilter && tagFilter.length > 0) {
 		// For each tag label get matching contact IDs, then intersect
-		// biome-ignore lint/suspicious/noExplicitAny: tags table pending generated-types refresh
 		const tagsResult = await (admin as any)
 			.from("tags")
 			.select("id, label")
@@ -264,7 +263,6 @@ export const listContactIdsFromSupabase = async (
 	);
 
 	if (tagFilter && tagFilter.length > 0) {
-		// biome-ignore lint/suspicious/noExplicitAny: tags table pending generated-types refresh
 		const tagsResult = await (admin as any)
 			.from("tags")
 			.select("id, label")
@@ -353,7 +351,6 @@ export const upsertInboundContact = async (
 		// with the new column — safe because the migration ships alongside.
 		const updateResult = await (admin as unknown as SupabaseClient<Database>)
 			.from("contacts")
-			// biome-ignore lint/suspicious/noExplicitAny: transitional typing until supabase-gen runs
 			.update({
 				wa_id: input.waId,
 				name: input.profileName ?? existing.name,
@@ -376,7 +373,6 @@ export const upsertInboundContact = async (
 
 	const insertResult = await (admin as unknown as SupabaseClient<Database>)
 		.from("contacts")
-		// biome-ignore lint/suspicious/noExplicitAny: transitional typing until supabase-gen runs
 		.insert({
 			workspace_id: workspaceId,
 			phone_e164: phoneNumber,
@@ -681,18 +677,15 @@ const resolveOrCreateTagIds = async (
 	labels: string[],
 ): Promise<string[]> => {
 	if (labels.length === 0) return [];
-	// biome-ignore lint/suspicious/noExplicitAny: tags table pending generated-types refresh
 	const inserts = labels.map((label) => ({
 		workspace_id: workspaceId,
 		label,
 		tone: "neutral",
 	}));
-	// biome-ignore lint/suspicious/noExplicitAny: tags table pending generated-types refresh
 	await (admin as any).from("tags").upsert(inserts, {
 		onConflict: "workspace_id,label",
 		ignoreDuplicates: true,
 	});
-	// biome-ignore lint/suspicious/noExplicitAny: tags table pending generated-types refresh
 	const result = await (admin as any)
 		.from("tags")
 		.select("id")

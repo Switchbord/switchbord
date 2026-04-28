@@ -18,7 +18,6 @@ import { useMargaretContextStore } from "./use-margaret-context";
  */
 export function usePublishMargaretContext(ctx: PageContext): void {
 	const setContext = useMargaretContextStore((s) => s.setContext);
-	// biome-ignore lint/correctness/useExhaustiveDependencies: stringified payload is the canonical identity.
 	useEffect(() => {
 		setContext(ctx);
 	}, [JSON.stringify(ctx), setContext]);

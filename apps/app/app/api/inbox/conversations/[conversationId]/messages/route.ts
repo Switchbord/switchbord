@@ -127,16 +127,6 @@ const parseJsonBody = async (request: Request) => {
 	}
 };
 
-const mapSendErrorToStatus = (errorMessage: string) => {
-	// send_eligibility_failed and template_validation_failed are now handled
-	// inline in the catch block below so they never reach this function.
-	// Keeping it for any future callers that may add new error codes.
-	if (errorMessage.startsWith("template_validation_failed")) {
-		return 409;
-	}
-	return 500;
-};
-
 export const POST = async (request: Request, context: RouteContext) => {
 	try {
 		const { userId, workspaceId } = await resolveInboxAccess();
