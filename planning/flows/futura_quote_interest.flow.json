@@ -1,0 +1,43 @@
+{
+	"version": "5.0",
+	"screens": [
+		{
+			"id": "QUOTE_INTEREST",
+			"title": "Richiesta proposta",
+			"terminal": true,
+			"success": true,
+			"data": {},
+			"layout": {
+				"type": "SingleColumnLayout",
+				"children": [
+					{ "type": "TextHeading", "text": "Prepariamo una proposta Futura" },
+					{
+						"type": "TextBody",
+						"text": "Conferma se vuoi essere ricontattato da GB Viaggi per ricevere una proposta aggiornata su periodo e disponibilità."
+					},
+					{
+						"type": "RadioButtonsGroup",
+						"name": "interest",
+						"label": "Come preferisci procedere?",
+						"required": true,
+						"data-source": [
+							{ "id": "call_me", "title": "Vorrei essere ricontattato" },
+							{ "id": "send_options", "title": "Inviatemi alcune opzioni" },
+							{ "id": "not_now", "title": "Non ora" }
+						]
+					},
+					{
+						"type": "Footer",
+						"label": "Invia",
+						"on-click-action": {
+							"name": "complete",
+							"payload": {
+								"interest": "${form.interest}"
+							}
+						}
+					}
+				]
+			}
+		}
+	]
+}

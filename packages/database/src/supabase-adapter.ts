@@ -163,6 +163,7 @@ export {
 	ensureChannelForSignal,
 	failMessageDispatchInSupabase,
 	findOrCreateConversation,
+	findOrCreateOutboundConversationInSupabase,
 	incrementUsageStatInSupabase,
 	insertAuditLog,
 	insertMessageEvent,

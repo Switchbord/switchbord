@@ -446,13 +446,115 @@ describe("buildMetaSendPayload", () => {
 	it("throws when interactiveType is list but sections array is empty", () => {
 		expect(() =>
 			buildMetaSendPayload({
-				to: "+15551234567",
+				to: "+155****4567",
 				body: "Hello",
 				sendMode: "interactive",
 				interactiveType: "list",
 				interactiveListSections: [],
 			}),
 		).toThrowError("interactive_list_sections_required");
+	});
+
+	// -------------------------------------------------------------------------
+	// Interactive — flow type
+	// -------------------------------------------------------------------------
+
+	it("builds an interactive flow payload with exact Meta shape", () => {
+		const payload = buildMetaSendPayload({
+			to: "15551234567",
+			body: "Completa il modulo",
+			sendMode: "interactive",
+			interactiveType: "flow",
+			interactiveHeader: { type: "text", text: "Futura" },
+			interactiveFooter: { text: "GB Viaggi" },
+			flowId: "flow-123",
+			flowToken: "journey_run:run-1:node:node-1",
+			flowCta: "Apri",
+			flowAction: "navigate",
+			flowActionPayload: {
+				screen: "QUOTE_INTEREST",
+				data: { campaignId: "campaign-1" },
+			},
+		});
+
+		expect(payload).toEqual({
+			messaging_product: "whatsapp",
+			recipient_type: "individual",
+			to: "+15551234567",
+			type: "interactive",
+			interactive: {
+				type: "flow",
+				header: { type: "text", text: "Futura" },
+				body: { text: "Completa il modulo" },
+				footer: { text: "GB Viaggi" },
+				action: {
+					name: "flow",
+					parameters: {
+						flow_message_version: "3",
+						flow_id: "flow-123",
+						flow_token: "journey_run:run-1:node:node-1",
+						flow_cta: "Apri",
+						flow_action: "navigate",
+						flow_action_payload: {
+							screen: "QUOTE_INTEREST",
+							data: { campaignId: "campaign-1" },
+						},
+					},
+				},
+			},
+		});
+	});
+
+	it("requires flowId and flowToken for interactive flow payloads", () => {
+		expect(() =>
+			buildMetaSendPayload({
+				to: "+155****4567",
+				body: "Hello",
+				sendMode: "interactive",
+				interactiveType: "flow",
+				flowToken: "token-1",
+			}),
+		).toThrowError("flow_id_required");
+
+		expect(() =>
+			buildMetaSendPayload({
+				to: "+155****4567",
+				body: "Hello",
+				sendMode: "interactive",
+				interactiveType: "flow",
+				flowId: "flow-1",
+			}),
+		).toThrowError("flow_token_required");
+	});
+
+	it("rejects non-text headers for interactive flow payloads", () => {
+		expect(() =>
+			buildMetaSendPayload({
+				to: "+155****4567",
+				body: "Hello",
+				sendMode: "interactive",
+				interactiveType: "flow",
+				interactiveHeader: {
+					type: "image",
+					image: { link: "https://example.com/header.png" },
+				},
+				flowId: "flow-1",
+				flowToken: "token-1",
+			}),
+		).toThrowError("flow_header_text_required");
+	});
+
+	it("preserves recipient normalization for interactive flow payloads", () => {
+		const payload = buildMetaSendPayload({
+			to: "39 333 123 4567",
+			body: "Hello",
+			sendMode: "interactive",
+			interactiveType: "flow",
+			flowId: "flow-1",
+			flowToken: "token-1",
+		});
+
+		expect(payload.to).toBe("+393331234567");
 	});
 
 	// -------------------------------------------------------------------------
@@ -602,6 +704,84 @@ describe("extractMetaWebhookSignals", () => {
 			buttonTitle: "Row 1",
 			replyKind: "interactive_list",
 		});
+	});
+
+	it("extracts flow token and response object from nfm_reply", () => {
+		const signals = extractMetaWebhookSignals(
+			envelopeWithMessage({
+				type: "interactive",
+				interactive: {
+					type: "nfm_reply",
+					nfm_reply: {
+						name: "flow",
+						body: "Sent",
+						response_json: JSON.stringify({
+							flow_token: "journey_run:run-1:node:node-1",
+							interest: "call_me",
+						}),
+					},
+				},
+			}),
+		);
+
+		expect(signals.messages[0]).toMatchObject({
+			type: "interactive",
+			body: "Sent",
+			replyKind: "interactive_flow",
+			flowToken: "journey_run:run-1:node:node-1",
+			flowResponse: {
+				flow_token: "journey_run:run-1:node:node-1",
+				interest: "call_me",
+			},
+		});
+	});
+
+	it("does not normalize non-flow nfm_reply as an interactive flow reply", () => {
+		const signals = extractMetaWebhookSignals(
+			envelopeWithMessage({
+				type: "interactive",
+				interactive: {
+					type: "nfm_reply",
+					nfm_reply: {
+						name: "other",
+						body: "Sent",
+						response_json: JSON.stringify({
+							flow_token: "journey_run:run-1:node:node-1",
+						}),
+					},
+				},
+			}),
+		);
+
+		expect(signals.messages[0]).toMatchObject({
+			type: "interactive",
+			body: "Sent",
+		});
+		expect(signals.messages[0]?.replyKind).toBeUndefined();
+		expect(signals.messages[0]?.flowToken).toBeUndefined();
+		expect(signals.messages[0]?.flowResponse).toBeUndefined();
+	});
+
+	it("does not throw on invalid nfm_reply response_json", () => {
+		const signals = extractMetaWebhookSignals(
+			envelopeWithMessage({
+				type: "interactive",
+				interactive: {
+					type: "nfm_reply",
+					nfm_reply: {
+						name: "flow",
+						response_json: "{not-json",
+					},
+				},
+			}),
+		);
+
+		expect(signals.messages[0]).toMatchObject({
+			type: "interactive",
+			body: "[flow reply]",
+			replyKind: "interactive_flow",
+		});
+		expect(signals.messages[0]?.flowResponseParseError).toBeTruthy();
 	});
 
 	it("extracts normalized media metadata for inbound image messages", () => {

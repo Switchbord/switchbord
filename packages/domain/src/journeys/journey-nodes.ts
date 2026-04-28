@@ -78,7 +78,15 @@ export type SendTemplateConfig = z.infer<typeof sendTemplateConfigSchema>;
 
 export const sendFlowConfigSchema = z.object({
 	flowId: z.string().min(1),
-	initialData: z.record(z.string(), z.string()).default({}),
+	cta: z.string().min(1).max(30).default("Apri"),
+	body: z.string().min(1).default("Completa il modulo su WhatsApp."),
+	startScreenId: z
+		.string()
+		.regex(/^[A-Z][A-Z0-9_]{0,63}$/)
+		.optional(),
+	flowTokenStrategy: z.enum(["run_id", "custom"]).default("run_id"),
+	flowToken: z.string().optional(),
+	initialData: z.record(z.string(), z.unknown()).default({}),
 });
 
 export type SendFlowConfig = z.infer<typeof sendFlowConfigSchema>;
@@ -168,7 +176,7 @@ export type SendUrlButtonConfig = z.infer<typeof sendUrlButtonConfigSchema>;
 
 // ── Wait for reply ──────────────────────────────────────────────────────────
 export const waitForReplyConfigSchema = z.object({
-	expectedType: z.enum(["button", "text", "any"]).default("button"),
+	expectedType: z.enum(["button", "text", "flow", "any"]).default("button"),
 	timeoutHours: z.number().int().min(1).max(72).default(24),
 	// Which button ID maps to which outgoing edge label
 	buttonRoutes: z.record(z.string(), z.string()).default({}), // { buttonId -> edge label }
@@ -396,7 +404,13 @@ export const DEFAULT_NODE_CONFIG: {
 	condition: { mode: "all", rules: [] },
 	wait: { kind: "duration", seconds: 60 },
 	send_template: { templateId: "", language: "en_US", variables: {} },
-	send_flow: { flowId: "", initialData: {} },
+	send_flow: {
+		flowId: "",
+		cta: "Apri",
+		body: "Completa il modulo su WhatsApp.",
+		flowTokenStrategy: "run_id",
+		initialData: {},
+	},
 	send_interactive: {
 		body: "",
 		interactiveType: "buttons",
