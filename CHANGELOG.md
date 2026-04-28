@@ -1,308 +1,268 @@
 # Changelog
 
-All notable repository-level releases are tracked here.
+All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
-This file stays intentionally short:
+## Versioning policy proposal — 2026-04-28
+
+Until alpha, Switchbord should use deliberate **release-train semver** rather than one minor version per PR:
+
+- **Patch** (`0.12.1` → `0.12.2`) for fixes, docs corrections, release hygiene, and small hardening.
+- **Minor** (`0.12.x` → `0.13.0`) for a coherent shipped capability wave: e.g. Campaigns v1, WhatsApp Flows runtime, or alpha readiness.
+- **Major** waits for 1.0 semantics.
+
+Do **not** mint a minor version for every PR. PR-level versioning would create noisy public history and make the repo look more stable than the alpha reality. Instead, every PR that changes user-visible behavior must update docs/changelog material for the next release train.
+
+Release invariants:
+
+1. `package.json` version is the repo release version.
+2. Git tag must match exactly at release time: `package.json` `0.12.1` ↔ tag `v0.12.1`.
+3. Root `CHANGELOG.md` must contain `## vX.Y.Z` for the package version.
+4. Public web changelog entries under `apps/web/content/changelog/*.mdx` must use factual dates backed by git history.
+5. GitHub Releases should be generated from the matching semver tag; they are the distribution artifact, while this changelog is the curated human-readable narrative.
+
+Normal feature/fix PRs after a release do not need to bump the version if they are not intended as a release train. They do need docs/changelog updates when behavior changes, and the next release train will collect those notes.
+
+Current mismatch to fix after this PR: only `v0.0.1` exists as a git tag, while `package.json` is `0.12.1`. Before alpha, back-mint missing tags for deliberate release points only if the referenced commits are known and stable; otherwise start strict matching at the next release train (`v0.13.0`) and document earlier sections as historical reconstruction.
 
 ## v0.12.1 — 2026-04-27
 
-Futura campaign flow release — typed segmentation, materialized recipients, personalized template dispatch, button replies, and journey resume routes.
+Futura campaign flow release — typed segmentation, materialized recipients, personalized template dispatch, button replies, safe launch, provider status reconciliation, and runbook/compliance artifacts.
 
-Highlights:
+**Highlights:**
 
-- fix(campaigns): support typed segment custom fields for Futura audience filters (#745)
-- feat(campaigns): materialize tagged campaign recipients before dispatch (#741)
-- feat(campaigns): personalize campaign template dispatch from metadata bindings (#742)
-- feat(webhooks): normalize campaign button replies and record marketing opt-outs with `campaign_button` consent source (#743)
-- fix(journeys): resume waits with button routes and workspace-scoped journey resume (#744)
-- feat(db): add Supabase migration `20260427192000_allow_campaign_button_consent_source.sql` for `campaign_button` consent events
+- **feat(campaigns):** materialized tagged campaign recipients before dispatch (#741).
+- **feat(campaigns):** personalized campaign template dispatch from metadata bindings (#742).
+- **feat(webhooks):** normalized campaign button replies and recorded marketing opt-outs (#743).
+- **fix(journeys):** resumed waits with button routes and workspace-scoped journey resume (#744).
+- **fix(campaigns):** supported typed segment custom-field filters for Futura audience filters (#745).
+- **feat(campaigns):** added safer launch/dispatch orchestration and recipient claiming (#758).
+- **fix(campaigns):** reconciled provider delivery statuses into campaign recipients (#762).
+- **feat(campaigns):** replaced legacy launch with draft → materialize → preview → explicit LAUNCH confirmation (#763).
+- **docs(campaigns):** added Futura dry-run fixtures, launch/pause/rollback runbook, docs page, and compliance package (#764).
+
+**Between versions:** `v0.12.1` was not a small patch in product terms; it was the Futura campaign launch-readiness wave. It should have been rolled as a coherent campaign release train with the changelog and docs updated at the same time as the launch artifacts.
+
+## v0.12.0 — 2026-04-26
+
+Media, notifications, template improvements, Marketing Messages API wiring, and the immediate pre-Futura campaign foundation.
+
+**Highlights:**
+
+- **feat(notifications):** audio and visual inbound message alerts (BORD-421).
+- **feat(inbox):** file-type icons and PDF inline preview for inbound documents (#708).
+- **feat(inbox):** template variable fill and live preview dialog.
+- **feat(templates):** Android deep-link button and Call Permission Request template support.
+- **feat(mm-api):** Marketing Messages API integration (BORD-352, BORD-373).
+- **fix(inbox):** modernized message bubbles and media rendering.
+- **fix(hydration):** replaced locale-dependent date strings with deterministic formatting across app components.
+
+**Between versions:** `v0.12.0` was the bridge from general alpha product polish into a campaign-capable system. It should be treated as the pre-launch media/template/marketing-infrastructure release.
 
 ## v0.11.0 — 2026-04-17
 
-Builder features — template renderer/builder, journey editor, command palette.
+Builder and public-surface release — template renderer/builder, graphical journey editor, command palette, consent ledger, social proof, public changelog, footer expansion, and docs strip.
 
-Highlights:
+**Highlights:**
 
-- feat(templates): pixel-accurate WhatsApp template renderer — phone frame, full button types, rich formatting
-- feat(templates): visual WhatsApp template builder (3-pane)
-- feat(journeys): graphical journey editor with React Flow
-- feat(ui): BORD-204 command palette (⌘K)
-- fix(brand): update wordmark to transparent, favicon to black-background logo, landing page buttons (nowrap + 'Get started'), 'GDPR-compliant EU cloud' copy
+- **feat(templates):** pixel-accurate WhatsApp template renderer (#315).
+- **feat(templates):** visual three-pane template builder (#316).
+- **feat(journeys):** graphical journey editor with React Flow (#317).
+- **feat(ui):** command palette (⌘K) (#309).
+- **feat(consent):** consent ledger and STOP/START keyword handler (#306).
+- **feat(web):** live GitHub stars widget and real social-proof strip (#412).
+- **feat(web):** expanded footer and added the three-card docs strip (#415).
+- **feat(web):** shipped `/changelog`, entry pages, and RSS feed (#416).
+
+**Between versions:** This was the release where Switchbord became visibly productized: authoring surfaces, compliance primitives, and the public marketing/changelog surfaces arrived together. The original web changelog backfill used fabricated historical dates; this entry now reflects the actual 2026-04-17 merge wave.
 
 ## v0.10.0 — 2026-04-17
 
-Alpha UX polish sprint — design tokens, auto-reply, onboarding wizard, inbox density, landing polish.
+Alpha UX polish release — inbound agent drafts, first-run onboarding, inbox density, design primitives, and landing-page presentation.
 
-Highlights:
+**Highlights:**
 
-- feat(design): tokens + motion + empty-state + skeleton primitives
-- feat(ui): BORD-192 auto-trigger agent.run on inbound messages + draft accept/reject API
-- feat(ui): BORD-192 follow-up — settings auto-reply toggle + inbox draft banner
-- feat(onboarding): BORD-194 first-run-to-first-message guided wizard
-- feat(ci): BORD-209 dead-link + dead-flag audit
-- feat(inbox): density pass — 64px rows, emerald rail active state, Settings collapse, unread in title
-- chore(ui): microcopy sweep — legacy name, jargon purge, error clarity, titles
-- feat(web): landing polish — hero mockup, feature depth, mesh gradient, sticky CTA
+- **feat(agent):** auto-triggered `agent.run` on inbound messages plus draft accept/reject APIs (#307).
+- **feat(ui):** settings auto-reply toggle and inbox draft banner (#310).
+- **feat(onboarding):** first-run-to-first-message guided wizard (#305).
+- **feat(design):** shared tokens, motion helpers, empty states, and skeleton primitives (#311).
+- **feat(inbox):** density pass with 64px rows, active-state polish, Settings collapse, and unread-in-title (#312).
+- **chore(ui):** microcopy sweep (#313).
+- **feat(web):** landing polish with hero mockup, feature depth, mesh gradient, and sticky CTA (#314).
+
+**Between versions:** `v0.10.0` turned foundational runtime work into a more usable alpha: better first-run, better inbox pacing, and clearer operator controls.
 
 ## v0.9.0 — 2026-04-16
 
-Webhook hardening & audit — workspace-scoped audit logs, Meta account_alerts, verification fixes.
+Webhook and operations hardening release — audit logs, Meta account alerts, multi-tenant verification, and clearer channel validation.
 
-Highlights:
+**Highlights:**
 
-- feat(audit): BORD-158 workspace-scoped audit logs, usage stats, and rate limiting
-- feat(webhook): BORD-189 Meta account_alerts handler + operations panel
-- fix(webhook): multi-tenant Meta webhook verification
-- feat(settings): restore Meta verify token generation for customer orgs
-- refactor: merge inbox-sidebar into operator-sidebar (sidebar-09 pattern)
-- feat: make secret validation flow verbose — store and display Meta error details
-- fix(validation): resolve channel by activeChannelId in token validation
+- **feat(audit):** workspace-scoped audit logs, usage stats, and rate limiting.
+- **feat(webhook):** Meta `account_alerts` webhook handler and operations panel.
+- **fix(webhook):** multi-tenant Meta webhook verification.
+- **feat(settings):** restored Meta verify token generation for customer orgs.
+- **refactor:** merged inbox sidebar into the operator-sidebar pattern.
+- **fix(validation):** resolved target channel by `activeChannelId` instead of fallback phone-number lookups.
+
+**Between versions:** `v0.9.0` moved WhatsApp ingestion from a blind webhook path toward an observable, multi-tenant operational surface.
 
 ## v0.8.0 — 2026-04-15
 
-Security & multi-tenancy sprint — auth guards, workspace threading, PII redaction, GDPR retention, asset storage.
+Security and multi-tenancy release — auth guards, workspace threading, PII redaction, GDPR retention, asset storage, API key generation, and Meta API v25 alignment.
 
-Highlights:
+**Highlights:**
 
-- feat(security): BORD-149 auth guard on /api/ai-assistant
-- fix(security): BORD-150/169 env secret fallback + open redirect
-- fix(security): BORD-151/163/160/161 security fixes
-- feat(security): BORD-152 Phase 1 resolveCallerWorkspace + Phase 2 workspace threading (BORD-172/173/176) + self-hosted LLMs + PII redaction
-- feat(compliance): BORD-165/167 GDPR data retention + session hardening
-- feat(security): BORD-153 workspace_id from API key into v1 queries
-- feat(security): BORD-154 add workspace_id filter to all ID-based DB queries
-- feat(security): BORD-155 JWT workspace claims + BORD-156 edge middleware
-- feat(security): BORD-157 webhook routing + BORD-162 workspace rate limiting
-- feat: BORD-164 PII redaction end-to-end + BORD-182 template studio
-- feat(storage): BORD-187 workspace asset storage — S3-compat pipeline
-- feat(ui): BORD-188 sidebar sub-menus + route-based settings pages
-- feat: BORD-178 API key generation (swb_ prefix) + BORD-177 Scalar spec at /spec
-- feat(ux): BORD-180 Zustand draft persistence + settings dirty state
-- feat: BORD-179/116 Meta setup UX + getting-started checklist
-- feat(channel): redesign settings/channel — per-field saves, masked values
-- fix(channel): resolve target channel by activeChannelId instead of phone_number_id lookup
-- fix(settings): update SettingsOverview context after save — prevent form reverting
-- feat(web): product/solutions pages + correct auth links
-- fix(storage): add sharp as apps/app dependency for Vercel serverless
-- fix(build): remove middleware.ts — proxy.ts already handles auth + security headers
-- chore(whatsapp): bump Meta Graph API default v23 → v25
+- **feat(security):** hard auth guard on `/api/ai-assistant`.
+- **fix(security):** gated env-secret fallback and open-redirect fixes.
+- **feat(security):** `resolveCallerWorkspace` and workspace threading across app/database paths.
+- **feat(compliance):** GDPR data retention and session hardening.
+- **feat(security):** JWT workspace claims and edge middleware.
+- **feat(storage):** workspace asset storage via S3-compatible pipeline.
+- **feat(api):** API key generation with `swb_` prefix.
+- **chore(whatsapp):** bumped default Meta Graph API version from v23 to v25.
 
-## v0.7.0 — 2026-04-17
+**Between versions:** This was the trust-foundation release. It corrected the early single-workspace posture and made later alpha work safer to build on.
 
-Consent ledger and STOP/START keyword handling for alpha compliance.
+## v0.5.0 — 2026-04-14
 
-Highlights:
+Messaging capability release — rich media, interactive WhatsApp messages, click-to-chat, campaign dispatch fan-out, and Margaret agent executor.
 
-- feat(consent): BORD-193 consent ledger — `consent_events` table with AFTER-INSERT trigger denormalizing `contacts.consent_state`, STOP/START keyword detection in packages/whatsapp (en/it/pt/es), campaign dispatch opt-out gate (skipped with `error_code='skipped_opt_out'`), and `/api/v1/contacts/:id/consent` GET+POST endpoints.
+**Highlights:**
 
-## v0.6.0 - 2026-04-17
+- **feat(media):** image/video/document/audio outbound sends via Meta WhatsApp API.
+- **feat(interactive):** outbound button/list messages via Meta WhatsApp API.
+- **feat(utilities):** click-to-chat link generator.
+- **feat(broadcasts):** campaign dispatch fan-out engine.
+- **feat(margaret):** agent executor runtime with tool calling, thread persistence, and execution history.
+- **feat(ui):** sidebar-09 collapsible groups, settings sub-nav, and breadcrumbs.
 
-Meta webhook hardening, account-level operations visibility, alpha-readiness evaluation artifacts.
+**Between versions:** `v0.5.0` was the first release where outbound WhatsApp capability began to look like a platform instead of single-message plumbing.
 
-Highlights:
+## v0.4.0 — 2026-04-14
 
-- feat(webhook): BORD-189 Meta `account_alerts` webhook field — end-to-end handler in packages/whatsapp, DB schema + impl in packages/database (migration 20260416170000_account_alerts.sql), operator UI panel on apps/app/operations
-- chore(evals): alpha-readiness + Meta surface audit artifacts under planning/evaluations/
-- chore(assets): additional transparent wordmark variants
+Broadcast engine foundation and Supabase migration sync.
 
-## v0.5.0 - 2026-04-14
+**Highlights:**
 
-Rich media, interactive messages, click-to-chat, campaign dispatch engine, and Margaret agent executor.
+- **feat(broadcasts):** create/launch/pause campaigns plus v1 API endpoints.
+- **feat(db):** pushed API key and LLM provider migrations to Supabase.
+- **docs:** removed stale control-plane and mock-mode references from public docs.
 
-Highlights:
+## v0.3.0 — 2026-04-14
 
-- feat(media): rich media sends — image/video/document/audio outbound messages via Meta WhatsApp API (BORD-86)
-- feat(interactive): outbound button/list messages via Meta WhatsApp API (BORD-87)
-- feat(utilities): click-to-chat link generator page (BORD-88)
-- feat(broadcasts): implement campaign dispatch fan-out engine — worker fans out messages to campaign recipients
-- feat(margaret): agent executor runtime — execute AI agents with tool calling, thread persistence, execution history (BORD-140..143)
-- feat(ui): sidebar-09 collapsible groups, settings sub-nav, breadcrumbs
-- test(api): harden compatibility endpoint tests with negative/edge cases (BORD-18)
-- docs: remove remaining control-plane and WHATSAPP_PLATFORM_DATA_MODE references
+Public REST API and inbox/settings UX release.
 
-## v0.4.0 - 2026-04-14
+**Highlights:**
 
-Supabase migrations shipped, broadcast engine foundation, and doc hygiene sprint.
+- **feat(api):** public REST API v1 for messages, contacts, conversations, and templates (#163).
+- **feat(docs):** generated OpenAPI 3.1.0 spec with CI drift guard (#165).
+- **feat(ui):** inbox dual-sidebar layout and sidebar theme/logo fixes (#173).
+- **feat(setup):** individual credential saves and improved readiness UI (#174).
+- **feat(inbox):** empty states and conversation row improvements (#175).
+- **feat(settings):** usage tab with monthly message volume and job breakdowns (#176).
 
-Highlights:
+## v0.2.0 — 2026-04-12
 
-- feat(broadcasts): broadcast engine — create/launch/pause campaigns + v1 API endpoints (BORD-85)
-- feat(db): pushed api_keys and llm_providers_and_ai_agents migrations to Supabase
-- docs: remove stale control-plane and WHATSAPP_PLATFORM_DATA_MODE references from all docs
+Inbox production hardening and WhatsApp Flows planning foundation.
 
+**Highlights:**
 
-## v0.3.0 - 2026-04-14
+- **feat(inbox):** app-local inbox API surface with auth and workspace-access gating.
+- **fix(inbox):** batched/debounced realtime refreshes and safer optimistic send reconciliation.
+- **docs(flows):** WhatsApp Flows reference research artifact.
+- **docs(flows):** detailed Flows Builder objective map and acceptance criteria.
 
-Major UX and API milestone — inbox dual-sidebar, setup redesign, observability baseline, and public REST API v1.
-
-Highlights:
-
-- feat(api): public REST API v1 — messages, contacts, conversations, templates with API-key auth (BORD-84) (#163)
-- feat(observability): PostHog baseline events (user_authenticated, workspace_created, message_sent) + Better Stack ops guide (BORD-95)
-- feat(docs): generated OpenAPI 3.1.0 spec for all /api/v1/ endpoints + CI drift guard (BORD-98) (#165)
-- feat(ui): inbox dual-sidebar layout (shadcn sidebar-09 pattern) + sidebar mist theme + logo fixes (#173)
-- feat(setup): individual credential saves per field + improved readiness progress bar (BORD-96) (#174)
-- feat(inbox): designed empty states + WhatsApp channel badge + unread dot on conversation rows (BORD-114, BORD-120) (#175)
-- feat(settings): Usage tab — monthly message volume + outbox job breakdown (BORD-119) (#176)
-- chore(deps): production + development dependency bumps, Node 22 CI upgrade (#159, #160, #162)
-- fix(types): supabase-js 2.103 RejectExcessProperties compatibility (#161)
-
-
-
-Automated release notes generated from commit history.
-
-Highlights:
-
-- fix(lint): apply biome auto-format fixes across codebase (#156)
-- docs: add web sitemap analysis research doc
-- feat(settings): UX tooltips, provenance badges and GDPR baseline profile for customer data (BORD-109)
-- feat(ui): phase 3 settings and operations flats (BORD-111)
-- feat(inbox): remove Card in favor of 3-pane flats layout
-- feat: implement shell, sidebar, breadcrumbs and theme
-- fix(runtime): unify Meta API version source-of-truth across runtime/settings/docs (BORD-108)
-- fix(app): handle missing api_keys table in settings API keys (BORD-113)
-- feat(inbox): ship realtime hardening and flows planning foundation (#132)
-- fix(setup): clarify Meta secret semantics and surface DB URL runtime signal (#128)
-- fix(setup): harden provider credentials workflow and endpoint rendering (#127)
-- fix(settings): resolve false 403 on secrets generate route (#125)
-
-- GitHub Releases carry the full autogenerated notes
-- this changelog records the important repository milestones
-- release tags must match the root `package.json` version
-
-## v0.2.0 - 2026-04-12
-
-Inbox production hardening and Flows planning foundations.
-
-Highlights:
-
-- bumped root repository version from `0.1.8` to `0.2.0`
-- added app-local inbox API surface (`/api/inbox/conversations`, `/api/inbox/conversations/[conversationId]`, `/api/inbox/conversations/[conversationId]/messages`) with auth and workspace-access gating
-- hardened `/inbox` route access checks and wired workspace-scoped realtime context end-to-end
-- upgraded inbox realtime behavior with batched/debounced refreshes, safer optimistic send reconciliation, and stale-response/race mitigation
-- replaced remaining mock-driven inbox dashboard usage path with a deprecated placeholder so active inbox runtime stays real-data-only
-- added PM/UX PRD for inbox realtime evolution (`docs/prd/inbox-realtime-prd.md`)
-- added WhatsApp Flows reference research artifact (`docs/research/whatsapp-flows-reference-patterns.md`)
-- added detailed Flows Builder objective map with acceptance criteria (`docs/prd/whatsapp-flows-builder-objectives.md`)
-
-## v0.1.8 - 2026-04-12
+## v0.1.8 — 2026-04-12
 
 Setup semantics and runtime status clarity for Meta webhook onboarding.
 
-Highlights:
+**Highlights:**
 
-- bumped root repository version from `0.1.7` to `0.1.8`
-- relabeled webhook signing secret field to **Meta App Secret** with explicit App Dashboard sourcing guidance
-- clarified verify token field copy to emphasize shared value between Switchbord and Meta webhook configuration
-- updated setup recommended-flow copy to distinguish App Secret vs verify token responsibilities
-- added platform runtime signal for missing `SUPABASE_DB_URL` (`supabase-db-url`) in settings overview metadata
-- surfaced a prominent Runtime status warning in setup/settings when `SUPABASE_DB_URL` is absent (workspace-managed secret saves unavailable)
+- Relabeled webhook signing secret field to **Meta App Secret**.
+- Clarified verify token copy and endpoint rendering.
+- Surfaced runtime status when `SUPABASE_DB_URL` is absent.
 
-## v0.1.7 - 2026-04-12
+## v0.1.7 — 2026-04-12
 
-Setup UX hardening for provider credentials and webhook onboarding.
+Provider credential workflow hardening.
 
-Highlights:
+**Highlights:**
 
-- bumped root repository version from `0.1.6` to `0.1.7`
-- fixed webhook callback endpoint rendering to trim whitespace from `NEXT_PUBLIC_*` URLs before composing `/webhooks/meta`
-- mapped `supabase_db_url_missing` to `workspace_secret_store_unavailable` (`503`) on provider secret save route for clearer operational diagnostics
-- upgraded setup save/validate UX with user-friendly error translations instead of raw backend error codes
-- clarified validate success copy to point explicitly to the Runtime status panel
-- added a Runtime status fallback message when no workspace-managed credential badges are available yet
-- added route tests for `/api/settings/secrets` error mapping
+- Fixed webhook callback endpoint rendering.
+- Mapped missing DB URL errors to clearer operational diagnostics.
+- Improved setup validation success/error copy.
 
-## v0.1.6 - 2026-04-12
+## v0.1.6 — 2026-04-12
 
-Settings auth hardening for workspace-scoped secret operations.
+Settings secret generation and provider setup fixes.
 
-Highlights:
+**Highlights:**
 
-- bumped root repository version from `0.1.5` to `0.1.6`
-- fixed false 403 responses on `/api/settings/secrets/generate` by aligning settings authorization with `resolveOperatorWorkspaceAccess(...).role`
-- removed mixed auth-path role resolution that incorrectly depended on default-workspace lookups
-- added targeted tests in `apps/app/lib/settings-auth.test.ts` covering unauthenticated, allowed-role, missing-role, and access-management role gates
+- Fixed false 403s on settings secret generation.
+- Hardened provider credential endpoint behavior.
 
-## v0.1.5 - 2026-04-12
+## v0.1.5 — 2026-04-12
 
-Analytics dependency wiring for hosted surfaces and post-hygiene stability follow-through.
+Release hygiene checkpoint.
 
-Highlights:
+**Highlights:**
 
-- bumped root repository version from `0.1.4` to `0.1.5`
-- added `@vercel/analytics` dependency to `apps/web` and `apps/api`
-- regenerated lockfile entries for analytics dependency updates on mainline after CI stabilization work
-- confirmed app/api/web preview checks pass with canonical Vercel project routing while root duplicate project remains non-canonical noise
+- Bumped package version and changelog state after early alpha hardening.
+- Kept the release train aligned enough for follow-up automation.
 
-## v0.1.4 - 2026-04-12
+## v0.1.4 — 2026-04-12
 
-Alpha polish, legal-page hardening, and docs-automation hygiene.
+Alpha legal/docs hygiene and CI scaffolding.
 
-Highlights:
+**Highlights:**
 
-- bumped root repository version from `0.1.3` to `0.1.4`
-- updated root package description to `An open-source Whatsapp operations platform.`
-- fixed landing-page footer legal links to use live routes (`/legal/privacy`, `/legal/terms`)
-- replaced legal placeholders with alpha-ready Privacy Policy and Terms of Service content + page metadata
-- updated sign-up copy to reflect the current workspace-creation onboarding flow (removed legacy bootstrap/invite phrasing)
-- added docs hygiene scaffolding: markdown + spelling checks, SEO audit script, OpenAPI sync script, changelog sync script, and pending-doc-updates tracker
-- added new docs automation workflows for hygiene, changelog sync, OpenAPI sync, and merged-PR docs follow-up tracking
-- enabled automatic branch deletion on merge and cleaned stale PR backlog to reduce branch sprawl
+- Added docs hygiene scaffolding.
+- Added OpenAPI sync and pending-doc-updates tracking.
+- Enabled automatic branch deletion on merge.
 
-## v0.1.3 - 2026-04-11
+## v0.1.3 — 2026-04-11
 
-Dependabot policy and dependency update hygiene improvements.
+Dependabot and dependency upkeep baseline.
 
-Highlights:
+**Highlights:**
 
-- bumped root repository version from `0.1.2` to `0.1.3`
-- switched Dependabot cadence from monthly to weekly for faster security and maintenance response
-- added grouped update policy for GitHub Actions and npm workspace dependencies
-- added Docker ecosystem updates for root Dockerfiles
-- added labels and conventional commit prefixes to improve triage and release-note hygiene
-- deferred major updates for `next`, `react`, and `react-dom` to reduce surprise framework jumps
+- Added weekly grouped Dependabot updates.
+- Stabilized dependency review posture for the repo’s GitHub plan.
 
-## v0.1.2 - 2026-04-11
+## v0.1.2 — 2026-04-11
 
-CI workflow hygiene improvements and reliability cleanup.
+Provider secret UX and early settings polish.
 
-Highlights:
+**Highlights:**
 
-- bumped root repository version from `0.1.1` to `0.1.2`
-- aligned GitHub Actions Node runtime to `20` in verify/release workflows to match repo engines baseline
-- narrowed dependency review trigger scope to `main` pull requests
-- made secret scan workflow resilient when `GITLEAKS_LICENSE` is not configured by adding an explicit skip path with guidance
+- Added SecretInput preview coverage.
+- Continued provider secret UI hardening.
 
-## v0.1.1 - 2026-04-11
+## v0.1.1 — 2026-04-11
 
-Semver hygiene and release-line consistency update.
+Semver and changelog hygiene baseline.
 
-Highlights:
+**Highlights:**
 
-- bumped root repository version from `0.1.0` to `0.1.1`
-- aligned versioning docs from stale `0.0.x` language to current `0.1.x` pre-1.0 line
-- updated release-process examples and references to reflect current semver/tag policy
-- clarified that release tags must continue matching root `package.json` version
+- Established root semver and changelog conventions.
+- Documented release helper commands.
 
-## v0.1.0 - 2026-04-11
+## v0.1.0 — 2026-04-11
 
-SecretInput component and token generation for WhatsApp provider setup.
+SecretInput and token generation release.
 
-Highlights:
+**Highlights:**
 
-- **SecretInput component** in design-system: InputGroup-based secret field with eye toggle (reveal/hide), copy-to-clipboard with checkmark feedback, and optional generate button
-- **useClipboard hook** in design-system: shared clipboard hook replacing inline duplications
-- **Token generation endpoint** (`/api/settings/secrets/generate`): auth-gated, generates `swb_`-prefixed cryptographically secure tokens (32 bytes base64url)
-- **Provider secrets panel upgraded**: all credential fields now use SecretInput; Meta verify token field has one-click generation for the WhatsApp webhook callback setup flow
+- **feat:** SecretInput with reveal/copy/generate.
+- **feat:** provider secrets panel upgrade.
+- **feat:** one-click Meta verify token generation.
 
-## v0.0.1 - 2026-03-23
+## v0.0.1 — 2026-03-23
 
 Initial repository release.
 
-Highlights:
+**Highlights:**
 
-- established the `next-forge`-aligned monorepo for the internal WhatsApp control plane
-- added Mintlify docs for architecture, operations, compatibility, and contributor workflow
-- added Charles-style compatibility endpoints and typed runtime surfaces
-- wired Supabase env handling, schema baseline, and release/CI posture
-- prepared the repository for OSS-grade contribution and tag-driven releases
+- Established the `next-forge`-aligned monorepo.
+- Added Mintlify docs for architecture and operations.
+- Established schema baseline and CI posture.

@@ -13,6 +13,7 @@ import {
 	ArrowRightLeft,
 	BarChart3,
 	BellRing,
+	BookOpen,
 	Bot,
 	CalendarCheck,
 	CalendarDays,
@@ -21,8 +22,11 @@ import {
 	FileText,
 	FlaskConical,
 	FolderTree,
+	GitFork,
 	HeartHandshake,
+	History,
 	Inbox,
+	Library,
 	MessageCircle,
 	MessageSquare,
 	MessagesSquare,
@@ -339,6 +343,38 @@ function MegaMenuContent({ columns }: { columns: MenuColumn[] }) {
 	);
 }
 
+const docsMenu: MenuColumn[] = [
+	{
+		title: "Resources",
+		features: [
+			{
+				name: "Documentation",
+				href: "https://docs.switchbord.ai",
+				icon: BookOpen,
+				description: "Guides, concepts, and technical documentation",
+			},
+			{
+				name: "API Reference",
+				href: "https://docs.switchbord.ai/api-reference/introduction",
+				icon: Library,
+				description: "Full REST API reference for developers",
+			},
+			{
+				name: "Changelog",
+				href: "/changelog",
+				icon: History,
+				description: "Latest updates and product improvements",
+			},
+			{
+				name: "GitHub",
+				href: "https://github.com/GBVAI/switchbord",
+				icon: GitFork,
+				description: "Source code, issues, and contributions",
+			},
+		],
+	},
+];
+
 export function LandingNav() {
 	return (
 		<header className="border-b">
@@ -390,31 +426,40 @@ export function LandingNav() {
 							</NavigationMenuLink>
 						</NavigationMenuItem>
 
+						{/* Docs */}
 						<NavigationMenuItem>
-							<NavigationMenuLink
-								href="https://docs.switchbord.ai"
-								className="inline-flex h-9 items-center px-4 text-sm font-medium transition-colors hover:bg-accent hover:text-accent-foreground rounded-md"
-							>
+							<NavigationMenuTrigger className="text-sm font-medium">
 								Docs
-							</NavigationMenuLink>
-						</NavigationMenuItem>
-
-						<NavigationMenuItem>
-							<NavigationMenuLink
-								href="/changelog"
-								className="inline-flex h-9 items-center px-4 text-sm font-medium transition-colors hover:bg-accent hover:text-accent-foreground rounded-md"
-							>
-								Changelog
-							</NavigationMenuLink>
-						</NavigationMenuItem>
-
-						<NavigationMenuItem>
-							<NavigationMenuLink
-								href="https://github.com/GBVAI/switchbord"
-								className="inline-flex h-9 items-center px-4 text-sm font-medium transition-colors hover:bg-accent hover:text-accent-foreground rounded-md"
-							>
-								GitHub
-							</NavigationMenuLink>
+							</NavigationMenuTrigger>
+							<NavigationMenuContent>
+								<div className="grid w-[400px] p-4">
+									<div className="space-y-3">
+										<h4 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+											Resources
+										</h4>
+										<div className="space-y-1">
+											{docsMenu[0].features.map((f) => (
+												<NavigationMenuLink key={f.name} asChild>
+													<a
+														href={f.href}
+														className="flex items-start gap-3 rounded-md px-3 py-2 transition-colors hover:bg-accent"
+													>
+														<f.icon className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+														<div>
+															<p className="text-sm font-medium leading-none">
+																{f.name}
+															</p>
+															<p className="mt-1 text-xs text-muted-foreground line-clamp-2">
+																{f.description}
+															</p>
+														</div>
+													</a>
+												</NavigationMenuLink>
+											))}
+										</div>
+									</div>
+								</div>
+							</NavigationMenuContent>
 						</NavigationMenuItem>
 					</NavigationMenuList>
 				</NavigationMenu>

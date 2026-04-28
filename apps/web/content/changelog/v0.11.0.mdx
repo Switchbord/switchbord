@@ -1,35 +1,29 @@
 ---
-title: "Changelog Page, Footer Expansion & Docs Strip"
+title: "Builder, Journey Editor & Public Changelog"
 version: "v0.11.0"
-date: "2026-03-20"
-summary: "Shipped the public /changelog route with RSS feed, expanded the landing-page footer with additional resource links, and added a docs strip to the marketing site."
+date: "2026-04-17"
+summary: "Builder release: template renderer/builder, graphical journey editor, command palette, public changelog route, footer expansion, docs strip, and GitHub social proof."
 ---
 
 ## What's new in v0.11.0
 
-### /changelog (this page!)
+### Template and journey authoring
 
-The Switchbord marketing site now hosts a first-class changelog at `/changelog`. Each release is a standalone MDX file stored in `apps/web/content/changelog/`, making it easy for the team to author rich release notes with headings, lists, and code blocks.
+- `9941b4f` shipped the pixel-accurate WhatsApp template renderer.
+- `dcade58` shipped the visual three-pane template builder.
+- `551aa15` shipped the graphical journey editor with React Flow.
+- `b1a0425` added the command palette.
 
-Key details:
+### Compliance signal
 
-- **Listing page** at `/changelog` — card grid sorted newest-first, with version badge, ISO date, and one-line summary.
-- **Individual pages** at `/changelog/[version]` — full release note rendered from MDX.
-- **RSS feed** at `/changelog/feed.xml` — machine-readable XML for readers and integrations.
+- `6840bfb` added the consent ledger and STOP/START keyword handler.
 
-### Footer Expansion
+### Public marketing surface
 
-The landing-page footer gained additional links across the Product, Resources, and Community columns. The Changelog link in the Resources column now points to `/changelog` instead of the GitHub releases page.
+- `a640324` added the live GitHub stars widget and social-proof strip.
+- `fc6208f` expanded the footer and added the three-card docs strip.
+- `b40be63` added `/changelog`, `/changelog/[version]`, and `/changelog/feed.xml`.
 
-### Docs Strip
+### Why this version matters
 
-A new "Read the docs" strip was added to the landing page just above the footer, surfacing links to Quickstart, API Reference, and Self-hosting guides. The strip uses the same muted-background treatment as the trust-logo section for visual consistency.
-
-## Bug fixes
-
-- Fixed nav Changelog link rendering outside the visible menu on viewports narrower than 1024 px.
-- Corrected RSS feed `pubDate` format to comply with RFC 822.
-
-## Upgrade notes
-
-No breaking changes. The `/changelog` route is purely additive.
+`v0.11.0` is the first release where Switchbord looked like a product with authoring surfaces, not just runtime plumbing. It also created the public changelog itself.
