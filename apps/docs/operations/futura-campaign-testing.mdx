@@ -1,11 +1,19 @@
 ---
 title: Futura campaign go-live testing
-description: Operational test plan for typed audiences, recipient materialization, personalized templates, button replies, consent opt-out, and journey resume routes before a Futura campaign goes live.
+description: Operational test plan for typed audiences, recipient materialization, personalized templates, button replies, consent opt-out, and manual follow-up before a Futura campaign goes live.
 ---
 
 # Futura campaign go-live testing
 
-Use this runbook before launching a Futura WhatsApp campaign. The flow depends on typed segment definitions, a materialized recipient snapshot, template personalization, normalized button replies, consent handling, and any downstream journey routes.
+Use this runbook before launching a Futura WhatsApp campaign. The flow depends on typed segment definitions, a materialized recipient snapshot, template personalization, normalized button replies, consent handling, and staffed manual follow-up for interested replies.
+
+<Note>
+  The durable BORD-433/BORD-441 launch package lives in `planning/campaigns/futura-launch-runbook.md`, `planning/campaigns/futura-dry-run-fixtures.json`, `planning/futura/futura-strategy-templates-compliance.md`, and `planning/campaigns/bord-431-campaign-journey-scope note.md`.
+</Note>
+
+<Warning>
+  BORD-431 campaign response `start_journey` is not implemented for the MVP launch. Futura production route metadata must use tag/contact attribute/open conversation/opt-out actions only, with manual human follow-up for interested contacts.
+</Warning>
 
 <Warning>
   Do not use this checklist to send to a production audience until the campaign has a frozen recipient snapshot, an approved template, and an explicit opt-out path.
@@ -21,7 +29,9 @@ The just-merged campaign flow supports:
 - template binding by approved template name or template ID, locale, and body variables;
 - normalized button reply IDs for campaign and journey routing;
 - campaign-button opt-out events written to the consent ledger;
-- journey resume jobs when a button reply satisfies an active `wait_for_reply` node.
+- deterministic route actions for contact tags, contact attributes, open conversations, and opt-outs.
+
+The MVP launch explicitly does not include BORD-431 campaign response `start_journey` execution.
 
 ## Campaign metadata contract
 
@@ -52,14 +62,15 @@ Futura campaign drafts should carry the v1 campaign metadata alongside the legac
       "label": "Non ho ancora prenotato",
       "actions": [
         { "type": "tag_contact", "tagLabel": "futura_not_booked" },
-        { "type": "open_conversation" }
+        { "type": "open_conversation", "queue": "sales" },
+        { "type": "set_contact_attribute", "attribute": "futura_response", "value": "not_booked" }
       ]
     },
     "futura_already_booked": {
       "label": "Ho già prenotato",
       "actions": [
         { "type": "tag_contact", "tagLabel": "futura_already_booked" },
-        { "type": "start_journey", "journeyKey": "futura-thanks" }
+        { "type": "set_contact_attribute", "attribute": "futura_response", "value": "already_booked" }
       ]
     },
     "marketing_opt_out": {
@@ -94,7 +105,7 @@ Futura campaign drafts should carry the v1 campaign metadata alongside the legac
     Confirm the WhatsApp template is approved in Meta and in Switchbord, the `locale` matches the approved language code, and every body variable has a source plus fallback.
   </Step>
   <Step title="Freeze routes and safety limits">
-    Confirm `responseRoutes` only uses the supported button IDs: `futura_not_booked`, `futura_already_booked`, and `marketing_opt_out`. Confirm `launchSafety.maxRecipients` is at or below the approved send size.
+    Confirm `responseRoutes` only uses the supported button IDs: `futura_not_booked`, `futura_already_booked`, and `marketing_opt_out`. Confirm route actions do not include `start_journey` for MVP launch. Confirm `launchSafety.maxRecipients` is at or below the approved send size.
   </Step>
 </Steps>
 
@@ -150,8 +161,8 @@ Test all campaign buttons using their exact payload IDs:
 
 | Button ID | Expected result |
 | --- | --- |
-| `futura_not_booked` | The contact can be tagged and the conversation opened for follow-up. |
-| `futura_already_booked` | The contact can be tagged and the configured thank-you or next-step journey can start. |
+| `futura_not_booked` | The contact can be tagged, marked as not booked, and the conversation opened for sales follow-up. |
+| `futura_already_booked` | The contact can be tagged/marked as already booked without opt-out or automatic journey start. |
 | `marketing_opt_out` | A consent opt-out event is recorded and the contact is marked unsubscribed. |
 
 Reject route definitions that use button labels, translated titles, spaces, or casing variants as keys. Routes must use normalized IDs, not display text.
@@ -168,17 +179,18 @@ For the `marketing_opt_out` button:
 
 Keyword opt-out handling still applies for text STOP/START style messages, but campaign-button opt-out must work without keyword parsing.
 
-## Journey resume with button routes
+## Manual follow-up instead of campaign-started journeys
 
-Futura journeys that wait for campaign replies should use a `wait_for_reply` node with `expected_type: button`. When an inbound reply arrives:
+BORD-431 campaign response `start_journey` execution is scope noted from the MVP launch. A route action with `type: "start_journey"` is accepted by the domain schema but is not executed as a campaign-to-journey attachment/start path. Operators must not depend on it for Futura launch follow-up.
 
-- webhook ingestion extracts the normalized button ID;
-- the system finds the oldest unexpired `journey_run_waits` row for the contact;
-- channel mismatches are ignored so a reply cannot resume a wait on another channel;
-- a `journey.resume` outbox job is queued with `journeyRunWaitId`, the wait snapshot, `buttonId`, inbound message ID, and any campaign/campaign-recipient context;
-- the outbox worker resumes the run at the stored `resume_node_id`.
+Use this manual follow-up path:
 
-Test journey resume with at least one active wait for each configured route. Confirm the resume job dedupe key prevents duplicate resumes if Meta retries the webhook.
+- `futura_not_booked` tags the contact, records `futura_response=not_booked`, and opens/routes the conversation to sales;
+- a human operator reviews the conversation and sends the next approved reply manually;
+- `futura_already_booked` tags or marks the contact as already booked and requires no automatic journey;
+- `marketing_opt_out` records consent opt-out and must never trigger a marketing follow-up.
+
+The later BORD-431 follow-up PR must add idempotent journey start/attachment with campaign context before this runbook can rely on automated journey starts.
 
 ## Operational go-live checklist
 
@@ -193,8 +205,9 @@ Before production launch:
 - [ ] Button IDs were tested from WhatsApp, not only from mocked webhook payloads.
 - [ ] `marketing_opt_out` created a `campaign_button` consent ledger event.
 - [ ] Post-opt-out materialization and dispatch both skipped the seed contact.
-- [ ] Journey waits resumed through button routes and ignored duplicate webhook deliveries.
-- [ ] `campaign.dispatch`, `message.dispatch`, and `journey.resume` outbox jobs drained without unexpected failures.
+- [ ] Manual follow-up staffing is assigned for `futura_not_booked` and any optional `futura_already_booked` replies.
+- [ ] Production route metadata contains no `start_journey` actions.
+- [ ] `campaign.dispatch` and `message.dispatch` outbox jobs drained without unexpected failures.
 - [ ] Delivery, read, failed, and skipped counts were compared with campaign detail metrics.
 - [ ] Incident owner and rollback/pause decision point are documented.
 
@@ -205,7 +218,7 @@ Pause the campaign and stop queue processing if any of these happen:
 - materialization includes contacts outside the approved audience;
 - opt-out contacts receive campaign messages;
 - button replies are recorded as display labels instead of normalized IDs;
-- a journey resumes for the wrong contact, channel, or route;
+- launch planning depends on automatic campaign-to-journey start before BORD-431 is implemented;
 - Meta returns sustained policy or template errors for the Futura template;
 - delivery failures exceed the campaign owner's agreed threshold.
 
