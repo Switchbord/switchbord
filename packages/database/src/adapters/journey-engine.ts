@@ -11,8 +11,10 @@ import type { Database } from "../../types";
 import {
 	appendOutboundMessageInSupabase,
 	findOrCreateConversation,
+	findOrCreateOutboundConversationInSupabase,
 } from "./messages";
 import { nowIso } from "./shared";
+import { resolveWhatsappFlowForSendInSupabase } from "./whatsapp-flows";
 
 // ── Graph traversal helpers ────────────────────────────────────────────────
 
@@ -121,8 +123,40 @@ export type JourneyRunWaitSnapshot = {
 	channel_id?: string | null;
 	wait_node_id: string;
 	resume_node_id: string;
-	expected_type?: "any" | "button" | "text" | string;
+	expected_type?: "any" | "button" | "text" | "flow" | string;
 	expires_at?: string | null;
+};
+
+const resolveInboundReplyType = (payload: {
+	replyType?: "button" | "text" | "flow" | string | null;
+	buttonId?: string | null;
+	flowResponse?: unknown;
+}): "button" | "text" | "flow" => {
+	if (payload.replyType === "flow") return "flow";
+	if (payload.replyType === "button") return "button";
+	if (payload.replyType === "text") return "text";
+	if (payload.flowResponse !== undefined) return "flow";
+	if (normalizeButtonId(payload.buttonId)) return "button";
+	return "text";
+};
+
+const waitAcceptsReplyType = (
+	wait: JourneyRunWaitSnapshot,
+	replyType: "button" | "text" | "flow",
+) => {
+	const expected = wait.expected_type ?? "any";
+	return expected === "any" || expected === replyType;
+};
+
+const resolveFlowTokenForNode = (
+	runId: string,
+	nodeId: string,
+	config: { flowTokenStrategy?: string; flowToken?: string | null },
+) => {
+	if (config.flowToken) {
+		return config.flowToken;
+	}
+	return `journey_run:${runId}:node:${nodeId}`;
 };
 
 const normalizeButtonId = (buttonId?: string | null): string | null => {
@@ -399,7 +433,49 @@ const executeLoop = async (
 				}
 
 				case "send_flow": {
-					// Flow dispatch: advance immediately (requires separate flow infra)
+					const cfg = nodeData.config;
+					if (!run.channel_id) {
+						throw new Error("journey_flow_channel_required");
+					}
+					const resolvedFlow = await resolveWhatsappFlowForSendInSupabase(
+						admin,
+						{
+							workspaceId: run.workspace_id,
+							flowIdOrMetaId: cfg.flowId,
+							channelId: run.channel_id,
+						},
+					);
+					if (!resolvedFlow) {
+						throw new Error("journey_flow_not_found");
+					}
+					const conv = await findOrCreateOutboundConversationInSupabase(admin, {
+						workspaceId: run.workspace_id,
+						channelId: run.channel_id,
+						contactId: run.contact_id,
+					});
+					const flowToken = resolveFlowTokenForNode(run.id, node.id, cfg);
+					const screen = cfg.startScreenId ?? resolvedFlow.firstScreenId;
+
+					await appendOutboundMessageInSupabase(
+						admin,
+						conv.id,
+						{
+							body: cfg.body,
+							sendMode: "interactive",
+							interactiveType: "flow",
+							interactiveBody: cfg.body,
+							flowId: resolvedFlow.metaFlowId,
+							flowToken,
+							flowCta: cfg.cta,
+							flowAction: "navigate",
+							flowActionPayload: {
+								screen,
+								data: cfg.initialData ?? {},
+							},
+						},
+						run.workspace_id,
+					);
+
 					currentNodeId = getNextNodeId(graph, node.id);
 					break;
 				}
@@ -559,9 +635,9 @@ export const resumeJourneyRun = async (
 		workspaceId: string;
 		wait?: JourneyRunWaitSnapshot | null;
 		inboundPayload: {
+			replyType?: "button" | "text" | "flow" | string | null;
 			buttonId?: string | null;
 			text?: string | null;
-			replyType?: "button" | "text" | "flow" | "any" | null;
 			flowToken?: string | null;
 			flowResponse?: Record<string, unknown> | null;
 			messageId: string;
@@ -633,22 +709,29 @@ export const resumeJourneyRun = async (
 
 	const graph = versionResult.data.graph as JourneyGraph;
 	const normalizedButtonId = normalizeButtonId(input.inboundPayload.buttonId);
+	const replyType = resolveInboundReplyType(input.inboundPayload);
+	if (!waitAcceptsReplyType(wait, replyType)) {
+		return { status: "waiting" };
+	}
 
 	// Merge reply context into run context. Keep the historical
 	// lastReplyMessageId key while adding the accepted inboundMessageId shape.
 	const updatedContext: Record<string, unknown> = {
 		...(readRecord(runRow.context) ?? {}),
+		...(input.inboundPayload.replyType
+			? { replyType: input.inboundPayload.replyType }
+			: replyType === "flow"
+				? { replyType }
+				: {}),
 		...(normalizedButtonId ? { buttonId: normalizedButtonId } : {}),
 		...(input.inboundPayload.text
 			? { replyText: input.inboundPayload.text }
 			: {}),
-		...(input.inboundPayload.replyType
-			? { replyType: input.inboundPayload.replyType }
-			: {}),
 		...(input.inboundPayload.flowToken
 			? { flowToken: input.inboundPayload.flowToken }
 			: {}),
-		...(input.inboundPayload.flowResponse
+		...(input.inboundPayload.flowResponse !== undefined &&
+		input.inboundPayload.flowResponse !== null
 			? { flowResponse: input.inboundPayload.flowResponse }
 			: {}),
 		inboundMessageId: input.inboundPayload.messageId,

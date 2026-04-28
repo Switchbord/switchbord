@@ -3,16 +3,28 @@ import { describe, expect, it } from "vitest";
 import { resumeJourneyRun, startJourneyRun } from "./journey-engine";
 
 type TableName =
+	| "audit_logs"
+	| "channels"
+	| "conversations"
 	| "contacts"
 	| "journey_run_waits"
 	| "journey_runs"
-	| "journey_versions";
+	| "journey_versions"
+	| "messages"
+	| "outbox_jobs"
+	| "whatsapp_flows";
 
 type DbState = {
+	audit_logs: Array<Record<string, unknown>>;
+	channels: Array<Record<string, unknown>>;
+	conversations: Array<Record<string, unknown>>;
 	contacts: Array<Record<string, unknown>>;
 	journey_run_waits: Array<Record<string, unknown>>;
 	journey_runs: Array<Record<string, unknown>>;
 	journey_versions: Array<Record<string, unknown>>;
+	messages: Array<Record<string, unknown>>;
+	outbox_jobs: Array<Record<string, unknown>>;
+	whatsapp_flows: Array<Record<string, unknown>>;
 };
 
 const clone = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
@@ -38,6 +50,8 @@ class QueryBuilder {
 	private limitCount: number | null = null;
 	private orderColumn: string | null = null;
 	private orderAscending = true;
+	private orClauses: Array<Array<{ column: string; value: unknown }>> = [];
+	private hasSelected = false;
 
 	constructor(
 		private readonly table: TableName,
@@ -46,6 +60,7 @@ class QueryBuilder {
 
 	select(columns = "*") {
 		this.selected = columns;
+		this.hasSelected = true;
 		return this;
 	}
 
@@ -56,6 +71,17 @@ class QueryBuilder {
 
 	gt(column: string, value: unknown) {
 		this.filters.push({ op: "gt", column, value });
+		return this;
+	}
+
+	or(expression: string) {
+		this.orClauses.push(
+			expression.split(",").flatMap((part) => {
+				const [column, op, ...rest] = part.split(".");
+				if (!column || op !== "eq" || rest.length === 0) return [];
+				return [{ column, value: rest.join(".") }];
+			}),
+		);
 		return this;
 	}
 
@@ -86,20 +112,52 @@ class QueryBuilder {
 
 	update(patch: Record<string, unknown>) {
 		const apply = () => {
+			const updated: Array<Record<string, unknown>> = [];
 			for (const row of this.rows) {
 				if (matchesFilters(row, this.filters)) {
 					Object.assign(row, clone(patch));
+					updated.push(row);
 				}
 			}
-			return { data: null, error: null };
+			return {
+				data: clone(updated.map((row) => this.project(row))),
+				error: null,
+			};
 		};
-		return {
+		const result = {
 			eq: (column: string, value: unknown) => {
 				this.eq(column, value);
-				return this.update(patch);
+				return result;
 			},
-			operation: Promise.resolve(apply()),
+			select: (columns = "*") => {
+				this.selected = columns;
+				this.hasSelected = true;
+				return result;
+			},
+			single: () =>
+				Promise.resolve(apply()).then((value) => ({
+					data: value.data[0] ?? null,
+					error: value.error,
+				})),
+			// biome-ignore lint/suspicious/noThenProperty: Supabase queries are thenable and tests emulate that surface.
+			then: (
+				resolve: (value: {
+					data: Record<string, unknown>[] | null;
+					error: null;
+				}) => void,
+			) =>
+				Promise.resolve(apply()).then((value) =>
+					resolve({
+						data: this.hasSelected ? value.data : null,
+						error: value.error,
+					}),
+				),
+			operation: Promise.resolve(apply()).then(() => ({
+				data: null,
+				error: null,
+			})),
 		};
+		return result;
 	}
 
 	delete() {
@@ -131,8 +189,23 @@ class QueryBuilder {
 		return Promise.resolve({ data: this.resultRows()[0] ?? null, error: null });
 	}
 
+	// biome-ignore lint/suspicious/noThenProperty: Supabase queries are thenable and tests emulate that surface.
+	then(
+		resolve: (value: { data: Record<string, unknown>[]; error: null }) => void,
+	) {
+		return Promise.resolve({ data: this.resultRows(), error: null }).then(
+			resolve,
+		);
+	}
+
 	private resultRows() {
-		let result = this.rows.filter((row) => matchesFilters(row, this.filters));
+		let result = this.rows.filter(
+			(row) =>
+				matchesFilters(row, this.filters) &&
+				this.orClauses.every((clauses) =>
+					clauses.some((clause) => row[clause.column] === clause.value),
+				),
+		);
 		if (this.orderColumn) {
 			const orderColumn = this.orderColumn;
 			const direction = this.orderAscending ? 1 : -1;
@@ -162,10 +235,16 @@ class QueryBuilder {
 
 const buildAdmin = (initial: Partial<DbState>) => {
 	const state: DbState = {
+		audit_logs: [],
+		channels: [],
+		conversations: [],
 		contacts: [],
 		journey_run_waits: [],
 		journey_runs: [],
 		journey_versions: [],
+		messages: [],
+		outbox_jobs: [],
+		whatsapp_flows: [],
 		...clone(initial),
 	};
 	return {
@@ -328,9 +407,7 @@ describe("journey wait resume", () => {
 			inboundPayload: {
 				buttonId: "YES",
 				text: "Yes please",
-				replyType: "flow",
-				flowToken: "opaque-token",
-				flowResponse: { interest: "call_me" },
+				replyType: "button",
 				messageId: "message-1",
 				campaignId: "campaign-1",
 				campaignRecipientId: "recipient-1",
@@ -347,12 +424,117 @@ describe("journey wait resume", () => {
 			existing: true,
 			buttonId: "YES",
 			replyText: "Yes please",
-			replyType: "flow",
-			flowToken: "opaque-token",
-			flowResponse: { interest: "call_me" },
+			replyType: "button",
 			inboundMessageId: "message-1",
 			campaignId: "campaign-1",
 			campaignRecipientId: "recipient-1",
+		});
+	});
+
+	it("stores Flow reply context when resuming a flow wait", async () => {
+		const { admin, state } = buildAdmin({
+			journey_runs: [
+				{
+					id: "run-1",
+					workspace_id: "workspace-1",
+					journey_id: "journey-1",
+					contact_id: "contact-1",
+					channel_id: "channel-1",
+					status: "waiting",
+					current_node_id: "wait_choice",
+					context: { existing: true },
+				},
+			],
+			journey_versions: [
+				{
+					journey_id: "journey-1",
+					version_number: 1,
+					graph: graphWithButtonRoutes(),
+				},
+			],
+		});
+
+		await resumeJourneyRun(admin as never, {
+			workspaceId: "workspace-1",
+			journeyRunWaitId: "wait-1",
+			wait: {
+				id: "wait-1",
+				journey_run_id: "run-1",
+				contact_id: "contact-1",
+				channel_id: "channel-1",
+				wait_node_id: "wait_choice",
+				resume_node_id: "fallback_tag",
+				expected_type: "flow",
+				expires_at: "2099-01-01T00:00:00.000Z",
+			},
+			inboundPayload: {
+				replyType: "flow",
+				flowToken: "journey_run:run-1:node:send_flow",
+				flowResponse: { interested: true, budget: "1000" },
+				messageId: "message-1",
+			},
+		});
+
+		expect(state.journey_runs[0].context).toMatchObject({
+			existing: true,
+			replyType: "flow",
+			flowToken: "journey_run:run-1:node:send_flow",
+			flowResponse: { interested: true, budget: "1000" },
+			inboundMessageId: "message-1",
+		});
+	});
+
+	it("does not satisfy a flow wait with a non-flow reply", async () => {
+		const { admin, state } = buildAdmin({
+			journey_runs: [
+				{
+					id: "run-1",
+					workspace_id: "workspace-1",
+					journey_id: "journey-1",
+					contact_id: "contact-1",
+					channel_id: "channel-1",
+					status: "waiting",
+					current_node_id: "wait_choice",
+					context: {},
+				},
+			],
+			journey_run_waits: [
+				{
+					id: "wait-1",
+					journey_run_id: "run-1",
+					contact_id: "contact-1",
+					channel_id: "channel-1",
+					wait_node_id: "wait_choice",
+					resume_node_id: "fallback_tag",
+					expected_type: "flow",
+					expires_at: "2099-01-01T00:00:00.000Z",
+				},
+			],
+			journey_versions: [
+				{
+					journey_id: "journey-1",
+					version_number: 1,
+					graph: graphWithButtonRoutes(),
+				},
+			],
+		});
+
+		const result = await resumeJourneyRun(admin as never, {
+			workspaceId: "workspace-1",
+			journeyRunWaitId: "wait-1",
+			inboundPayload: {
+				replyType: "text",
+				text: "hello",
+				messageId: "message-1",
+			},
+		});
+
+		expect(result.status).toBe("waiting");
+		expect(state.journey_run_waits).toHaveLength(1);
+		expect(state.journey_runs[0]).toMatchObject({
+			status: "waiting",
+			current_node_id: "wait_choice",
+			context: {},
 		});
 	});
 
@@ -400,6 +582,146 @@ describe("journey wait resume", () => {
 		expect(result.status).toBe("completed");
 		expect(state.contacts[0].tags).toEqual([]);
 		expect(state.journey_runs[0].context).toEqual({ buttonId: "YES" });
+	});
+
+	it("queues an interactive Flow message with a stable token and navigate payload", async () => {
+		const flowGraph: JourneyGraph = {
+			nodes: [
+				{
+					id: "trigger",
+					type: "trigger",
+					position: { x: 0, y: 0 },
+					data: {
+						type: "trigger",
+						label: "Trigger",
+						config: { event: "webhook" },
+					},
+				},
+				{
+					id: "send_quote_flow",
+					type: "send_flow",
+					position: { x: 0, y: 100 },
+					data: {
+						type: "send_flow",
+						label: "Send quote Flow",
+						config: {
+							flowId: "flow-local-1",
+							cta: "Apri",
+							body: "Completa il modulo",
+							startScreenId: "QUOTE_INTEREST",
+							flowTokenStrategy: "run_id",
+							initialData: { campaignId: "campaign-1" },
+						},
+					},
+				},
+				{
+					id: "wait_flow",
+					type: "wait_for_reply",
+					position: { x: 0, y: 200 },
+					data: {
+						type: "wait_for_reply",
+						label: "Wait for Flow",
+						config: {
+							expectedType: "flow",
+							timeoutHours: 24,
+							buttonRoutes: {},
+						},
+					},
+				},
+			],
+			edges: [
+				{ id: "e1", source: "trigger", target: "send_quote_flow" },
+				{ id: "e2", source: "send_quote_flow", target: "wait_flow" },
+			],
+		};
+		const { admin, state } = buildAdmin({
+			channels: [{ id: "channel-1", workspace_id: "workspace-1" }],
+			contacts: [
+				{
+					id: "contact-1",
+					workspace_id: "workspace-1",
+					subscriber_status: "subscribed",
+					consent_state: "opted_in",
+				},
+			],
+			conversations: [
+				{
+					id: "conversation-1",
+					workspace_id: "workspace-1",
+					channel_id: "channel-1",
+					contact_id: "contact-1",
+					service_window_state: "open",
+					service_window_closes_at: "2099-01-01T00:00:00.000Z",
+					unread_count: 0,
+					last_message_at: "2026-01-01T00:00:00.000Z",
+				},
+			],
+			journey_versions: [
+				{
+					journey_id: "journey-1",
+					version_number: 1,
+					graph: flowGraph,
+				},
+			],
+			whatsapp_flows: [
+				{
+					id: "flow-local-1",
+					workspace_id: "workspace-1",
+					channel_id: "channel-1",
+					name: "Quote Flow",
+					slug: "quote_flow",
+					categories: ["OTHER"],
+					flow_json_version: "5.0",
+					meta_flow_id: "1234567890",
+					meta_status: "published",
+					local_status: "published",
+					flow_json: { screens: [{ id: "QUOTE_INTEREST" }] },
+					validation_errors: [],
+					preview_url: null,
+					endpoint_uri: null,
+					last_uploaded_flow_json_hash: null,
+					published_flow_json_hash: null,
+					published_at: null,
+					last_synced_at: null,
+					created_by: null,
+					created_at: "2026-01-01T00:00:00.000Z",
+					updated_at: "2026-01-01T00:00:00.000Z",
+				},
+			],
+		});
+
+		const result = await startJourneyRun(admin as never, {
+			workspaceId: "workspace-1",
+			journeyId: "journey-1",
+			contactId: "contact-1",
+			channelId: "channel-1",
+			triggerContext: { campaignId: "campaign-1" },
+		});
+
+		expect(result.status).toBe("waiting");
+		expect(state.messages).toHaveLength(1);
+		expect(state.messages[0]).toMatchObject({
+			workspace_id: "workspace-1",
+			conversation_id: "conversation-1",
+			send_mode: "interactive",
+			body: "Completa il modulo",
+		});
+		expect(state.messages[0].payload).toMatchObject({
+			interactiveType: "flow",
+			interactiveBody: "Completa il modulo",
+			flowId: "1234567890",
+			flowToken: `journey_run:${result.runId}:node:send_quote_flow`,
+			flowCta: "Apri",
+			flowAction: "navigate",
+			flowActionPayload: {
+				screen: "QUOTE_INTEREST",
+				data: { campaignId: "campaign-1" },
+			},
+		});
+		expect(state.outbox_jobs[0].payload).toMatchObject({
+			messageId: state.messages[0].id,
+			sendMode: "interactive",
+		});
 	});
 
 	it("falls back to resume_node_id when buttonRoutes has no matching button", async () => {
