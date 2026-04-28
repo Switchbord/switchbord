@@ -5,6 +5,15 @@ export const FUTURA_CAMPAIGN_RESPONSE_BUTTON_IDS = [
 	"futura_not_booked",
 	"futura_already_booked",
 	"marketing_opt_out",
+	"V1_YES_PROPOSALS",
+	"V2_CHECK",
+	"V3_SAME_RESORT",
+	"V4_SEND_SELECTION",
+	"V6_FAMILY_YES",
+	"V8_TAILORED",
+	"V8_CALL_ME",
+	"V10_SEND_IDEAS",
+	"V11_CHECK_BONUS",
 ] as const;
 
 export const campaignAudienceDefinitionSchema = z
@@ -82,11 +91,17 @@ export const campaignResponseRouteSchema = z.object({
 });
 
 export const campaignResponseRoutesSchema = z
-	.object({
-		futura_not_booked: campaignResponseRouteSchema.optional(),
-		futura_already_booked: campaignResponseRouteSchema.optional(),
-		marketing_opt_out: campaignResponseRouteSchema.optional(),
-	})
+	.object(
+		Object.fromEntries(
+			FUTURA_CAMPAIGN_RESPONSE_BUTTON_IDS.map((buttonId) => [
+				buttonId,
+				campaignResponseRouteSchema.optional(),
+			]),
+		) as Record<
+			(typeof FUTURA_CAMPAIGN_RESPONSE_BUTTON_IDS)[number],
+			z.ZodOptional<typeof campaignResponseRouteSchema>
+		>,
+	)
 	.strict();
 
 export const campaignLaunchSafetySchema = z.object({

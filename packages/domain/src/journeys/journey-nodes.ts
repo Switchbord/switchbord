@@ -74,6 +74,14 @@ export const sendTemplateConfigSchema = z.object({
 
 export type SendTemplateConfig = z.infer<typeof sendTemplateConfigSchema>;
 
+// ── Send text ──────────────────────────────────────────────────────────────
+
+export const sendTextConfigSchema = z.object({
+	body: z.string().min(1),
+});
+
+export type SendTextConfig = z.infer<typeof sendTextConfigSchema>;
+
 // ── Send flow ──────────────────────────────────────────────────────────────
 
 export const sendFlowConfigSchema = z.object({
@@ -190,6 +198,7 @@ export const journeyNodeTypeSchema = z.enum([
 	"trigger",
 	"condition",
 	"wait",
+	"send_text",
 	"send_template",
 	"send_flow",
 	"send_interactive",
@@ -219,6 +228,11 @@ export const journeyNodeDataSchema = z.discriminatedUnion("type", [
 		type: z.literal("wait"),
 		label: z.string().default("Wait"),
 		config: waitConfigSchema,
+	}),
+	z.object({
+		type: z.literal("send_text"),
+		label: z.string().default("Send text"),
+		config: sendTextConfigSchema,
 	}),
 	z.object({
 		type: z.literal("send_template"),
@@ -341,6 +355,12 @@ export const JOURNEY_NODE_META: Record<JourneyNodeType, JourneyNodeMeta> = {
 		description: "Pause for a duration or business hours.",
 		accent: "blue",
 	},
+	send_text: {
+		type: "send_text",
+		label: "Send text",
+		description: "Send a plain WhatsApp text message.",
+		accent: "emerald",
+	},
 	send_template: {
 		type: "send_template",
 		label: "Send template",
@@ -403,6 +423,7 @@ export const DEFAULT_NODE_CONFIG: {
 	trigger: { event: "message.inbound" },
 	condition: { mode: "all", rules: [] },
 	wait: { kind: "duration", seconds: 60 },
+	send_text: { body: "" },
 	send_template: { templateId: "", language: "en_US", variables: {} },
 	send_flow: {
 		flowId: "",

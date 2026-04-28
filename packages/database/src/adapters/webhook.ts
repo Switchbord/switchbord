@@ -163,6 +163,7 @@ export const queueJourneyResumeForInboundReply = async (
 		typeof input.replyText === "string" && input.replyText.trim().length > 0;
 	const replyType =
 		input.replyType ?? (buttonId ? "button" : hasText ? "text" : "any");
+	const resumePayloadType = replyType;
 	const isFlowReply = replyType === "flow";
 
 	// biome-ignore lint/suspicious/noExplicitAny: journey_run_waits not in generated types
@@ -213,7 +214,7 @@ export const queueJourneyResumeForInboundReply = async (
 				wait,
 				buttonId,
 				text: input.replyText ?? null,
-				replyType,
+				replyType: resumePayloadType,
 				flowToken: input.flowToken ?? null,
 				flowResponse: input.flowResponse ?? null,
 				messageId: input.inboundMessageId,
@@ -967,7 +968,11 @@ export const processStoredWebhookEventInSupabase = async (
 						extractInboundButtonId(message.type, message.raw),
 					replyText: message.body ?? null,
 					replyType:
-						message.replyKind === "interactive_flow" ? "flow" : undefined,
+						message.replyKind === "interactive_flow"
+							? "flow"
+							: MEDIA_TYPES.has(message.type)
+								? "any"
+								: undefined,
 					flowToken: message.flowToken ?? null,
 					flowResponse: message.flowResponse ?? null,
 					inboundMessageId: persistedMessage.id,
