@@ -147,6 +147,53 @@ const TemplateSchema = {
 	},
 };
 
+const BroadcastSchema = {
+	type: "object",
+	properties: {
+		id: { type: "string", format: "uuid" },
+		name: { type: "string" },
+		audience: { type: "string" },
+		status: {
+			type: "string",
+			enum: ["draft", "scheduled", "running", "paused", "completed"],
+		},
+		sendStartAt: { type: "string", format: "date-time", nullable: true },
+		messageTemplate: { type: "string" },
+		sentCount: { type: "integer", minimum: 0 },
+		deliveredCount: { type: "integer", minimum: 0 },
+		failedCount: { type: "integer", minimum: 0 },
+		metadata: { type: "object", additionalProperties: true },
+	},
+};
+
+const ConsentEventSchema = {
+	type: "object",
+	properties: {
+		id: { type: "string", format: "uuid" },
+		workspaceId: { type: "string", format: "uuid" },
+		contactId: { type: "string", format: "uuid" },
+		channelId: { type: "string", format: "uuid", nullable: true },
+		eventType: {
+			type: "string",
+			enum: ["opted_in", "opted_out", "reconfirmed", "expired"],
+		},
+		source: {
+			type: "string",
+			enum: [
+				"keyword",
+				"api",
+				"import",
+				"ui",
+				"inbound_message",
+				"campaign_button",
+			],
+		},
+		actor: { type: "string", nullable: true },
+		metadata: { type: "object", additionalProperties: true },
+		createdAt: { type: "string", format: "date-time" },
+	},
+};
+
 // ──────────────────────────────────────────────────────────────────────────────
 // Spec
 // ──────────────────────────────────────────────────────────────────────────────
@@ -189,6 +236,8 @@ const spec = {
 			Conversation: ConversationSchema,
 			Message: MessageSchema,
 			Template: TemplateSchema,
+			Broadcast: BroadcastSchema,
+			ConsentEvent: ConsentEventSchema,
 			Pagination: paginationSchema,
 			Error: errorSchema,
 		},
@@ -261,6 +310,111 @@ const spec = {
 						content: {
 							"application/json": { schema: errorSchema },
 						},
+					},
+					...authError,
+				},
+			},
+		},
+		"/api/v1/contacts/{contactId}/consent": {
+			get: {
+				operationId: "listContactConsentHistory",
+				summary: "List contact consent history",
+				description:
+					"Returns consent ledger events for a contact. Requires `data_read` scope.",
+				tags: ["Contacts", "Consent"],
+				security: [{ bearerAuth: [] }],
+				parameters: [
+					{
+						name: "contactId",
+						in: "path",
+						required: true,
+						schema: { type: "string", format: "uuid" },
+					},
+				],
+				responses: {
+					200: {
+						description: "Consent event history.",
+						content: {
+							"application/json": {
+								schema: {
+									type: "object",
+									required: ["history"],
+									properties: {
+										history: {
+											type: "array",
+											items: {
+												$ref: "#/components/schemas/ConsentEvent",
+											},
+										},
+									},
+								},
+							},
+						},
+					},
+					...authError,
+				},
+			},
+			post: {
+				operationId: "recordContactConsentEvent",
+				summary: "Record contact consent event",
+				description:
+					"Records an API-origin consent opt-in or opt-out event for a contact. Requires `data_write` scope.",
+				tags: ["Contacts", "Consent"],
+				security: [{ bearerAuth: [] }],
+				parameters: [
+					{
+						name: "contactId",
+						in: "path",
+						required: true,
+						schema: { type: "string", format: "uuid" },
+					},
+				],
+				requestBody: {
+					required: true,
+					content: {
+						"application/json": {
+							schema: {
+								type: "object",
+								required: ["eventType"],
+								properties: {
+									eventType: {
+										type: "string",
+										enum: ["opted_in", "opted_out"],
+									},
+									source: { type: "string", enum: ["api"] },
+									metadata: { type: "object", additionalProperties: true },
+								},
+							},
+							examples: {
+								optIn: {
+									summary: "Record an opt-in",
+									value: {
+										eventType: "opted_in",
+										metadata: { sourceSystem: "crm" },
+									},
+								},
+							},
+						},
+					},
+				},
+				responses: {
+					201: {
+						description: "Consent event recorded.",
+						content: {
+							"application/json": {
+								schema: {
+									type: "object",
+									required: ["data"],
+									properties: {
+										data: { $ref: "#/components/schemas/ConsentEvent" },
+									},
+								},
+							},
+						},
+					},
+					400: {
+						description: "Invalid JSON or request body.",
+						content: { "application/json": { schema: errorSchema } },
 					},
 					...authError,
 				},
@@ -497,6 +651,187 @@ const spec = {
 								},
 							},
 						},
+					},
+					...authError,
+				},
+			},
+		},
+		// ── Broadcasts ───────────────────────────────────────────────────────
+		"/api/v1/broadcasts": {
+			get: {
+				operationId: "listBroadcasts",
+				summary: "List broadcasts",
+				description:
+					"Returns all broadcast campaigns for the workspace. Requires `data_read` scope.",
+				tags: ["Broadcasts"],
+				security: [{ bearerAuth: [] }],
+				responses: {
+					200: {
+						description: "Broadcast list.",
+						content: {
+							"application/json": {
+								schema: {
+									type: "object",
+									required: ["data"],
+									properties: {
+										data: {
+											type: "array",
+											items: { $ref: "#/components/schemas/Broadcast" },
+										},
+									},
+								},
+							},
+						},
+					},
+					...authError,
+				},
+			},
+			post: {
+				operationId: "createBroadcast",
+				summary: "Create broadcast",
+				description:
+					"Creates a broadcast campaign for the workspace. Requires `data_write` scope.",
+				tags: ["Broadcasts"],
+				security: [{ bearerAuth: [] }],
+				requestBody: {
+					required: true,
+					content: {
+						"application/json": {
+							schema: {
+								type: "object",
+								required: ["name"],
+								properties: {
+									name: { type: "string", minLength: 1 },
+									channel_id: { type: "string", minLength: 1 },
+									template_id: { type: "string", nullable: true },
+									audience: { type: "string" },
+									send_start_at: {
+										type: "string",
+										format: "date-time",
+										nullable: true,
+									},
+								},
+							},
+							examples: {
+								draft: {
+									summary: "Create a draft broadcast",
+									value: {
+										name: "Spring promo",
+										audience: "all_subscribers",
+									},
+								},
+							},
+						},
+					},
+				},
+				responses: {
+					201: {
+						description: "Broadcast campaign created.",
+						content: {
+							"application/json": {
+								schema: {
+									type: "object",
+									required: ["data"],
+									properties: {
+										data: { $ref: "#/components/schemas/Broadcast" },
+									},
+								},
+							},
+						},
+					},
+					400: {
+						description: "Invalid request body.",
+						content: { "application/json": { schema: errorSchema } },
+					},
+					...authError,
+				},
+			},
+		},
+		"/api/v1/broadcasts/{broadcastId}": {
+			get: {
+				operationId: "getBroadcast",
+				summary: "Get broadcast",
+				description:
+					"Returns a single broadcast campaign. Requires `data_read` scope.",
+				tags: ["Broadcasts"],
+				security: [{ bearerAuth: [] }],
+				parameters: [
+					{
+						name: "broadcastId",
+						in: "path",
+						required: true,
+						schema: { type: "string", format: "uuid" },
+					},
+				],
+				responses: {
+					200: {
+						description: "Broadcast campaign.",
+						content: {
+							"application/json": {
+								schema: {
+									type: "object",
+									required: ["data"],
+									properties: {
+										data: { $ref: "#/components/schemas/Broadcast" },
+									},
+								},
+							},
+						},
+					},
+					404: {
+						description: "Broadcast not found.",
+						content: { "application/json": { schema: errorSchema } },
+					},
+					...authError,
+				},
+			},
+			patch: {
+				operationId: "updateBroadcastAction",
+				summary: "Launch or pause broadcast",
+				description:
+					"Launches or pauses a broadcast campaign. Requires `data_write` scope.",
+				tags: ["Broadcasts"],
+				security: [{ bearerAuth: [] }],
+				parameters: [
+					{
+						name: "broadcastId",
+						in: "path",
+						required: true,
+						schema: { type: "string", format: "uuid" },
+					},
+				],
+				requestBody: {
+					required: true,
+					content: {
+						"application/json": {
+							schema: {
+								type: "object",
+								required: ["action"],
+								properties: {
+									action: { type: "string", enum: ["launch", "pause"] },
+								},
+							},
+						},
+					},
+				},
+				responses: {
+					200: {
+						description: "Updated broadcast campaign.",
+						content: {
+							"application/json": {
+								schema: {
+									type: "object",
+									required: ["data"],
+									properties: {
+										data: { $ref: "#/components/schemas/Broadcast" },
+									},
+								},
+							},
+						},
+					},
+					400: {
+						description: "Invalid action.",
+						content: { "application/json": { schema: errorSchema } },
 					},
 					...authError,
 				},
