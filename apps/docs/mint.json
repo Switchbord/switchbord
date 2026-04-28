@@ -61,7 +61,37 @@
         "features/elevenlabs-kb",
         "features/contacts-import",
         "features/contact-avatars",
+        "features/inbox-advanced",
         "features/navigation"
+      ]
+    },
+    {
+      "group": "WhatsApp",
+      "pages": [
+        "whatsapp/marketing-templates",
+        "whatsapp/visual-builder",
+        "whatsapp/journey-editor",
+        "whatsapp/marketing-messages-api",
+        "whatsapp/carousel-templates",
+        "whatsapp/template-rules"
+      ]
+    },
+    {
+      "group": "Operations",
+      "pages": [
+        "operations/broadcasts",
+        "operations/webhooks",
+        "operations/meta-credential-setup",
+        "operations/vault-configuration",
+        "operations/linear-planning",
+        "operations/feature-flags",
+        "operations/futura-campaign-testing",
+        "operations/repo-fit",
+        "operations/runbook",
+        "operations/supabase-migration-reliability",
+        "operations/cicd",
+        "operations/adversarial-review",
+        "operations/pending-doc-updates"
       ]
     },
     {
@@ -82,26 +112,10 @@
       ]
     },
     {
-      "group": "Operations",
-      "pages": [
-        "operations/webhooks",
-        "operations/meta-credential-setup",
-        "operations/vault-configuration",
-        "operations/linear-planning",
-        "operations/feature-flags",
-        "operations/futura-campaign-testing",
-        "operations/repo-fit",
-        "operations/runbook",
-        "operations/supabase-migration-reliability",
-        "operations/cicd",
-        "operations/adversarial-review",
-        "operations/pending-doc-updates"
-      ]
-    },
-    {
       "group": "Security & Compliance",
       "pages": [
         "security/overview",
+        "security/workspace-management",
         "security/multi-tenancy",
         "security/authentication",
         "security/data-protection",

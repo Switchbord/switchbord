@@ -23,14 +23,14 @@ This report identifies gaps in the current documentation (`apps/docs`) compared 
 - [ ] Add `features/knowledge-base.mdx` detailing ElevenLabs sync and manual entry management.
 
 ### Batch 2: WhatsApp Specifics (Templates, Journeys, MM-API)
-- [ ] Create `whatsapp/visual-builder.mdx`.
-- [ ] Create `whatsapp/journey-editor.mdx`.
-- [ ] Update `whatsapp/marketing-messages-api.mdx`.
+- [x] Create `whatsapp/visual-builder.mdx`.
+- [x] Create `whatsapp/journey-editor.mdx`.
+- [x] Update `whatsapp/marketing-messages-api.mdx`.
 
 ### Batch 3: Operations (Broadcasts, Inbox, CRM, Auth)
-- [ ] Create `operations/broadcasts.mdx`.
-- [ ] Create `features/inbox-advanced.mdx` (Media, Attachments, Search).
-- [ ] Add `security/workspace-management.mdx`.
+- [x] Create `operations/broadcasts.mdx`.
+- [x] Create `features/inbox-advanced.mdx` (Media, Attachments, Search).
+- [x] Add `security/workspace-management.mdx`.
 
 ### Batch 4: API & Technical
 - [ ] Update `api-reference/introduction.mdx` with V1 specifics.
