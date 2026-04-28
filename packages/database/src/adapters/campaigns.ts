@@ -2157,9 +2157,24 @@ async function queueCampaignOutboxJobIdempotentlyInSupabase(
 		return;
 	}
 
+	const existing = await admin
+		.from("outbox_jobs")
+		.select("id")
+		.eq("workspace_id", workspaceId)
+		.eq("dedupe_key", input.dedupeKey)
+		.maybeSingle();
+	if (existing.error) {
+		throw new Error(
+			`queueOutboxJobIdempotently: load existing job: ${existing.error.message}`,
+		);
+	}
+	if (existing.data) {
+		return;
+	}
+
 	await resolveWorkspaceContext(admin, { workspaceId });
 	// Use an insert-ignore upsert for deduped jobs so webhook redelivery and
-	// concurrent workers do not surface unique dedupe-key conflicts.
+	// concurrent workers do not surface unique dedupe-key conflicts in production.
 	const result = await admin.from("outbox_jobs").upsert(
 		{
 			workspace_id: workspaceId,

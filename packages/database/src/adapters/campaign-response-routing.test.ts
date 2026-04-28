@@ -6,6 +6,7 @@ type Row = Record<string, unknown>;
 type FakeDb = {
 	campaigns: Row[];
 	campaign_recipients: Row[];
+	channels: Row[];
 	contacts: Row[];
 	conversations: Row[];
 	journeys: Row[];
@@ -63,6 +64,13 @@ const createBaseDb = (overrides: Partial<FakeDb> = {}): FakeDb => ({
 			response_button_id: null,
 			response_button_title: null,
 			response_inbound_message_id: null,
+		},
+	],
+	channels: [
+		{
+			id: "channel-1",
+			workspace_id: "ws-1",
+			is_active: true,
 		},
 	],
 	contacts: [
