@@ -10,6 +10,10 @@ import {
 import type { TemplateComponent } from "@repo/whatsapp";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Json, Row, TablesInsert } from "../../types";
+import {
+	type MessageStatus,
+	shouldProgressStatus,
+} from "../status-reconciliation";
 import { queueOutboxJobInSupabase } from "./messages";
 import { buildSegmentQuery } from "./segment-builder";
 import { expectData, nowIso } from "./shared";
@@ -209,6 +213,168 @@ export const mapCampaignRowToDomain = (
 	failedCount: options.failedCount ?? 0,
 	metadata: parseCampaignMetadata(campaign.metadata),
 });
+
+type CampaignRecipientStatus = Row<"campaign_recipients">["status"];
+
+const isCampaignRecipientStatus = (
+	status: Row<"messages">["status"],
+): status is CampaignRecipientStatus =>
+	status === "accepted" ||
+	status === "sent" ||
+	status === "delivered" ||
+	status === "read" ||
+	status === "failed";
+
+const extractCampaignRecipientIdentity = (
+	primaryPayload: Json,
+	fallbackPayload?: Json,
+): { campaignId?: string; campaignRecipientId?: string } => {
+	const primary = asRecord(primaryPayload);
+	const fallback = asRecord(fallbackPayload);
+	return {
+		campaignId:
+			nonEmptyString(primary?.campaignId) ??
+			nonEmptyString(fallback?.campaignId),
+		campaignRecipientId:
+			nonEmptyString(primary?.campaignRecipientId) ??
+			nonEmptyString(fallback?.campaignRecipientId),
+	};
+};
+
+type CampaignRecipientMessageRef = Pick<Row<"messages">, "id" | "payload">;
+
+export const reconcileCampaignRecipientStatusInSupabase = async (
+	admin: SupabaseClient<Database>,
+	workspaceId: string,
+	input: {
+		readonly message: CampaignRecipientMessageRef;
+		readonly status: Row<"messages">["status"];
+		readonly timestamp?: string;
+		readonly errorCode?: string | null;
+		readonly errorMessage?: string | null;
+		readonly fallbackPayload?: Json;
+	},
+): Promise<boolean> => {
+	if (!isCampaignRecipientStatus(input.status)) {
+		return false;
+	}
+
+	const identity = extractCampaignRecipientIdentity(
+		input.message.payload,
+		input.fallbackPayload,
+	);
+	let recipient: Row<"campaign_recipients"> | null = null;
+
+	if (identity.campaignRecipientId) {
+		let recipientByIdQuery = admin
+			.from("campaign_recipients")
+			.select("*")
+			.eq("workspace_id", workspaceId)
+			.eq("id", identity.campaignRecipientId);
+		if (identity.campaignId) {
+			recipientByIdQuery = recipientByIdQuery.eq(
+				"campaign_id",
+				identity.campaignId,
+			);
+		}
+		const recipientByIdResult = await recipientByIdQuery.maybeSingle();
+		if (recipientByIdResult.error) {
+			throw new Error(
+				`reconcileCampaignRecipientStatus: load recipient ${identity.campaignRecipientId}: ${recipientByIdResult.error.message}`,
+			);
+		}
+		recipient = recipientByIdResult.data;
+	}
+
+	if (!recipient) {
+		let recipientByMessageQuery = admin
+			.from("campaign_recipients")
+			.select("*")
+			.eq("workspace_id", workspaceId)
+			.eq("message_id", input.message.id);
+		if (identity.campaignId) {
+			recipientByMessageQuery = recipientByMessageQuery.eq(
+				"campaign_id",
+				identity.campaignId,
+			);
+		}
+		const recipientByMessageResult =
+			await recipientByMessageQuery.maybeSingle();
+		if (recipientByMessageResult.error) {
+			throw new Error(
+				`reconcileCampaignRecipientStatus: load recipient for message ${input.message.id}: ${recipientByMessageResult.error.message}`,
+			);
+		}
+		recipient = recipientByMessageResult.data;
+	}
+
+	if (!recipient) {
+		return false;
+	}
+
+	const nextStatus = input.status;
+	const currentStatus = recipient.status;
+	const shouldUpdateStatus = shouldProgressStatus(
+		currentStatus as MessageStatus,
+		nextStatus as MessageStatus,
+	);
+	const eventAt = input.timestamp ?? nowIso();
+	const patch: Partial<Row<"campaign_recipients">> = {};
+
+	if (recipient.message_id !== input.message.id) {
+		patch.message_id = input.message.id;
+	}
+
+	if (shouldUpdateStatus) {
+		patch.status = nextStatus;
+	}
+
+	if (
+		(nextStatus === "delivered" || nextStatus === "read") &&
+		!recipient.delivered_at
+	) {
+		patch.delivered_at = eventAt;
+	}
+
+	if (nextStatus === "read" && !recipient.read_at) {
+		patch.read_at = eventAt;
+	}
+
+	if (nextStatus === "failed") {
+		if (shouldUpdateStatus || currentStatus === "failed") {
+			if (!recipient.failed_at) {
+				patch.failed_at = eventAt;
+			}
+			patch.error_code = input.errorCode ?? recipient.error_code;
+			patch.error_message = input.errorMessage ?? recipient.error_message;
+		}
+	} else if (shouldUpdateStatus && currentStatus === "failed") {
+		patch.error_code = null;
+		patch.error_message = null;
+		patch.failed_at = null;
+	}
+
+	if (Object.keys(patch).length === 0) {
+		return true;
+	}
+
+	let updateQuery = admin
+		.from("campaign_recipients")
+		.update(patch)
+		.eq("workspace_id", workspaceId)
+		.eq("id", recipient.id);
+	if (identity.campaignId) {
+		updateQuery = updateQuery.eq("campaign_id", identity.campaignId);
+	}
+	const updateResult = await updateQuery;
+	if (updateResult.error) {
+		throw new Error(
+			`reconcileCampaignRecipientStatus: update recipient ${recipient.id}: ${updateResult.error.message}`,
+		);
+	}
+
+	return true;
+};
 
 export const listCampaignsFromSupabase = async (
 	admin: SupabaseClient<Database>,

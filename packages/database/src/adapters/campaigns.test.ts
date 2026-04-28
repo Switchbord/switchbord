@@ -335,6 +335,16 @@ const createContact = (
 	...overrides,
 });
 
+const campaignRow = (overrides: Row = {}): Row => ({
+	...baseCampaign,
+	status: "draft",
+	metadata,
+	...overrides,
+});
+
+const contactRow = (id: string, overrides: Row = {}): Row =>
+	createContact(id, `Contact ${id}`, overrides);
+
 describe("campaign adapters", () => {
 	it("maps persisted campaign v1 metadata back to the domain campaign", () => {
 		expect(

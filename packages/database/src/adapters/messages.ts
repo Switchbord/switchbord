@@ -15,6 +15,7 @@ import type { Database, Json, Row } from "../../types";
 import { broadcastEvent } from "../broadcast";
 import { MESSAGE_STATUS_UPDATED } from "../broadcast-events";
 import { readWorkspaceSecret } from "../vault-store";
+import { reconcileCampaignRecipientStatusInSupabase } from "./campaigns";
 import { normalizePhoneNumber } from "./contacts";
 import {
 	addHours,
@@ -861,6 +862,24 @@ export const upsertInboundMessage = async (
 	return persistedMessage;
 };
 
+const extractProviderErrorMessage = (
+	raw: Record<string, unknown>,
+): string | undefined => {
+	const errors = Array.isArray(raw.errors) ? raw.errors : [];
+	const firstError = errors[0];
+	if (
+		typeof firstError === "object" &&
+		firstError !== null &&
+		!Array.isArray(firstError)
+	) {
+		const message = (firstError as Record<string, unknown>).message;
+		if (typeof message === "string" && message.trim().length > 0) {
+			return message;
+		}
+	}
+	return undefined;
+};
+
 export const applyProviderStatusUpdate = async (
 	admin: SupabaseClient<Database>,
 	workspaceId: string,
@@ -912,6 +931,14 @@ export const applyProviderStatusUpdate = async (
 		updateResult.error,
 		"update message status",
 	);
+
+	await reconcileCampaignRecipientStatusInSupabase(admin, workspaceId, {
+		message: updatedMessage,
+		status: nextStatus,
+		timestamp: input.timestamp,
+		errorCode: input.errorCode,
+		errorMessage: extractProviderErrorMessage(input.raw),
+	});
 
 	if (input.conversationExpiration) {
 		const conversationUpdate = await admin
@@ -965,7 +992,8 @@ export const failMessageDispatchInSupabase = async (
 				error_code: reason,
 			})
 			.eq("id", messageId)
-			.select("id, workspace_id")
+			.eq("workspace_id", job.workspace_id)
+			.select("id, workspace_id, payload")
 			.maybeSingle();
 
 		if (updateResult.error) {
@@ -975,6 +1003,19 @@ export const failMessageDispatchInSupabase = async (
 		}
 
 		if (updateResult.data) {
+			await reconcileCampaignRecipientStatusInSupabase(
+				admin,
+				updateResult.data.workspace_id,
+				{
+					message: updateResult.data,
+					status: "failed",
+					timestamp: nowIso(),
+					errorCode: reason,
+					errorMessage: reason,
+					fallbackPayload: job.payload,
+				},
+			);
+
 			await insertMessageEvent(admin, {
 				workspaceId: updateResult.data.workspace_id,
 				messageId: updateResult.data.id,
