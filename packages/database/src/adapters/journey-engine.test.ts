@@ -103,17 +103,24 @@ class QueryBuilder {
 	}
 
 	delete() {
-		return {
+		const apply = () => {
+			for (let index = this.rows.length - 1; index >= 0; index--) {
+				if (matchesFilters(this.rows[index], this.filters)) {
+					this.rows.splice(index, 1);
+				}
+			}
+			return { data: null, error: null };
+		};
+		const builder = {
 			eq: (column: string, value: unknown) => {
 				this.eq(column, value);
-				for (let index = this.rows.length - 1; index >= 0; index--) {
-					if (matchesFilters(this.rows[index], this.filters)) {
-						this.rows.splice(index, 1);
-					}
-				}
-				return Promise.resolve({ data: null, error: null });
+				return builder;
 			},
+			// biome-ignore lint/suspicious/noThenProperty: fake Supabase delete builders are awaitable in adapter tests.
+			then: (resolve: (value: { data: null; error: null }) => unknown) =>
+				Promise.resolve(apply()).then(resolve),
 		};
+		return builder;
 	}
 
 	maybeSingle() {
@@ -321,6 +328,9 @@ describe("journey wait resume", () => {
 			inboundPayload: {
 				buttonId: "YES",
 				text: "Yes please",
+				replyType: "flow",
+				flowToken: "opaque-token",
+				flowResponse: { interest: "call_me" },
 				messageId: "message-1",
 				campaignId: "campaign-1",
 				campaignRecipientId: "recipient-1",
@@ -337,6 +347,9 @@ describe("journey wait resume", () => {
 			existing: true,
 			buttonId: "YES",
 			replyText: "Yes please",
+			replyType: "flow",
+			flowToken: "opaque-token",
+			flowResponse: { interest: "call_me" },
 			inboundMessageId: "message-1",
 			campaignId: "campaign-1",
 			campaignRecipientId: "recipient-1",

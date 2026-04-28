@@ -254,6 +254,18 @@ describe("handleDomainWebhookField — fixture per field", () => {
 			family: "tracking",
 			entityId: "trk-1",
 		},
+		{
+			field: "product_policy",
+			value: { policy_name: "commerce", status: "approved" },
+			family: "tracking",
+			entityId: "commerce",
+		},
+		{
+			field: "marketing_lite",
+			value: { wa_id: "u-1", status: "opted_in" },
+			family: "user",
+			entityId: "u-1",
+		},
 	];
 
 	for (const fixture of fixtures) {

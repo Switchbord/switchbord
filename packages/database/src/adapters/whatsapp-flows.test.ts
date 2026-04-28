@@ -5,6 +5,7 @@ import {
 	normalizeWhatsappFlowStatus,
 	recordWhatsappFlowEventInSupabase,
 	resolveWhatsappFlowForSendInSupabase,
+	updateWhatsappFlowLifecycleStatusInSupabase,
 	upsertWhatsappFlowInSupabase,
 	validateWhatsappFlowInSupabase,
 } from "./whatsapp-flows";
@@ -437,6 +438,40 @@ describe("whatsapp flows adapter", () => {
 		expect(normalizeWhatsappFlowStatus("THROTTLED")).toBe("throttled");
 		expect(normalizeWhatsappFlowStatus("BLOCKED")).toBe("blocked");
 		expect(normalizeWhatsappFlowStatus("mystery")).toBe("unknown");
+	});
+
+	it("updates lifecycle status by workspace-scoped Meta Flow id", async () => {
+		const { admin, db } = createFakeAdmin({
+			whatsapp_flows: [
+				createFlowRow({ meta_flow_id: "meta-shared", local_status: "draft" }),
+				createFlowRow({
+					id: "flow-other-ws",
+					workspace_id: "ws-2",
+					meta_flow_id: "meta-shared",
+					local_status: "draft",
+				}),
+			],
+		});
+
+		expect(
+			await updateWhatsappFlowLifecycleStatusInSupabase(admin as never, {
+				workspaceId: "ws-1",
+				metaFlowId: "meta-shared",
+				status: "PUBLISHED",
+			}),
+		).toBe(true);
+
+		expect(db.whatsapp_flows[0]).toMatchObject({
+			workspace_id: "ws-1",
+			meta_flow_id: "meta-shared",
+			meta_status: "published",
+			local_status: "published",
+		});
+		expect(db.whatsapp_flows[1]).toMatchObject({
+			workspace_id: "ws-2",
+			meta_flow_id: "meta-shared",
+			local_status: "draft",
+		});
 	});
 
 	it("resolves sendable flows by local id or Meta id while enforcing workspace/channel/status", async () => {

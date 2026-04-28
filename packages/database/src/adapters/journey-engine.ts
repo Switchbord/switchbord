@@ -561,6 +561,9 @@ export const resumeJourneyRun = async (
 		inboundPayload: {
 			buttonId?: string | null;
 			text?: string | null;
+			replyType?: "button" | "text" | "flow" | "any" | null;
+			flowToken?: string | null;
+			flowResponse?: Record<string, unknown> | null;
 			messageId: string;
 			campaignId?: string | null;
 			campaignRecipientId?: string | null;
@@ -638,6 +641,15 @@ export const resumeJourneyRun = async (
 		...(normalizedButtonId ? { buttonId: normalizedButtonId } : {}),
 		...(input.inboundPayload.text
 			? { replyText: input.inboundPayload.text }
+			: {}),
+		...(input.inboundPayload.replyType
+			? { replyType: input.inboundPayload.replyType }
+			: {}),
+		...(input.inboundPayload.flowToken
+			? { flowToken: input.inboundPayload.flowToken }
+			: {}),
+		...(input.inboundPayload.flowResponse
+			? { flowResponse: input.inboundPayload.flowResponse }
 			: {}),
 		inboundMessageId: input.inboundPayload.messageId,
 		lastReplyMessageId: input.inboundPayload.messageId,
