@@ -6,7 +6,10 @@ import {
 } from "@repo/database";
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { requireCustomerDataAccess } from "@/lib/settings-auth";
+import {
+	requireContactBulkDestructiveAccess,
+	requireContactManagementAccess,
+} from "@/lib/settings-auth";
 
 const bulkActionSchema = z.object({
 	action: z.enum(["tag", "segment", "delete", "export"]),
@@ -45,9 +48,11 @@ const errorResponse = (error: unknown) => {
  */
 export const POST = async (request: Request) => {
 	try {
-		const { workspaceId } = await requireCustomerDataAccess();
 		const raw = await request.json().catch(() => ({}));
 		const payload = bulkActionSchema.parse(raw);
+		const { workspaceId } = ["delete", "export"].includes(payload.action)
+			? await requireContactBulkDestructiveAccess()
+			: await requireContactManagementAccess();
 
 		switch (payload.action) {
 			case "tag": {

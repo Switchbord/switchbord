@@ -1,6 +1,6 @@
 import { eraseContactData, exportContactData } from "@repo/database";
 import { NextResponse } from "next/server";
-import { requireSettingsAccess } from "@/lib/settings-auth";
+import { requireCustomerDataAccess } from "@/lib/settings-auth";
 
 /**
  * GET /api/contacts/[contactId]/gdpr
@@ -11,7 +11,7 @@ export const GET = async (
 	{ params }: { params: Promise<{ contactId: string }> },
 ) => {
 	try {
-		const { userId: _userId } = await requireSettingsAccess();
+		const { userId: _userId } = await requireCustomerDataAccess();
 		const { contactId } = await params;
 
 		const url = new URL(_request.url);
@@ -63,7 +63,7 @@ export const DELETE = async (
 	{ params }: { params: Promise<{ contactId: string }> },
 ) => {
 	try {
-		const { userId } = await requireSettingsAccess();
+		const { userId } = await requireCustomerDataAccess();
 		const { contactId } = await params;
 
 		const url = new URL(_request.url);

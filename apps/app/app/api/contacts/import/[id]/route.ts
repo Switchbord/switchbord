@@ -1,6 +1,6 @@
 import { createAdminClient } from "@repo/database";
 import { NextResponse } from "next/server";
-import { requireCustomerDataAccess } from "@/lib/settings-auth";
+import { requireContactImportAccess } from "@/lib/settings-auth";
 
 export const runtime = "nodejs";
 
@@ -31,7 +31,7 @@ export const GET = async (
 	context: { params: Promise<Params> },
 ) => {
 	try {
-		const { workspaceId } = await requireCustomerDataAccess();
+		const { workspaceId } = await requireContactImportAccess();
 		const { id } = await context.params;
 
 		const admin = createAdminClient();

@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
-import { defaultSettingsRouteForRole } from "@/lib/settings-redirects";
 import { requireSettingsAccess } from "@/lib/settings-auth";
+import { defaultSettingsRouteForRole } from "@/lib/settings-redirects";
 
 export default async function SettingsPage() {
 	const { role } = await requireSettingsAccess();

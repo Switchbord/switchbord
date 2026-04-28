@@ -9,27 +9,42 @@ export type WorkspaceFeature =
 	| "developerConfig"
 	| "apiKeys"
 	| "customerData"
+	| "contactManagement"
+	| "contactDeletion"
+	| "contactImport"
+	| "contactBulkDestructive"
 	| "billing"
 	| "accessManagement"
 	| "operations";
 
+const CONTACT_CENTER_ROLES_ARRAY = ["user", "member"] as const;
+const ADMIN_ROLES = ["owner", "admin"] as const;
+const OPERATOR_ROLES = [
+	"owner",
+	"admin",
+	...CONTACT_CENTER_ROLES_ARRAY,
+] as const;
+
 const FEATURE_ROLES = {
-	workspaceSettings: new Set<WorkspaceMemberRole>(["owner", "admin"]),
-	channelConfig: new Set<WorkspaceMemberRole>(["owner", "admin"]),
-	templateManagement: new Set<WorkspaceMemberRole>(["owner", "admin"]),
-	aiProviderConfig: new Set<WorkspaceMemberRole>(["owner", "admin"]),
-	developerConfig: new Set<WorkspaceMemberRole>(["owner", "admin"]),
-	apiKeys: new Set<WorkspaceMemberRole>(["owner", "admin"]),
-	customerData: new Set<WorkspaceMemberRole>(["owner", "admin"]),
+	workspaceSettings: new Set<WorkspaceMemberRole>(ADMIN_ROLES),
+	channelConfig: new Set<WorkspaceMemberRole>(ADMIN_ROLES),
+	templateManagement: new Set<WorkspaceMemberRole>(ADMIN_ROLES),
+	aiProviderConfig: new Set<WorkspaceMemberRole>(ADMIN_ROLES),
+	developerConfig: new Set<WorkspaceMemberRole>(ADMIN_ROLES),
+	apiKeys: new Set<WorkspaceMemberRole>(ADMIN_ROLES),
+	customerData: new Set<WorkspaceMemberRole>(ADMIN_ROLES),
+	contactManagement: new Set<WorkspaceMemberRole>(OPERATOR_ROLES),
+	contactDeletion: new Set<WorkspaceMemberRole>(ADMIN_ROLES),
+	contactImport: new Set<WorkspaceMemberRole>(OPERATOR_ROLES),
+	contactBulkDestructive: new Set<WorkspaceMemberRole>(ADMIN_ROLES),
 	billing: new Set<WorkspaceMemberRole>(["owner", "billing"]),
-	accessManagement: new Set<WorkspaceMemberRole>(["owner", "admin"]),
-	operations: new Set<WorkspaceMemberRole>(["owner", "admin"]),
+	accessManagement: new Set<WorkspaceMemberRole>(ADMIN_ROLES),
+	operations: new Set<WorkspaceMemberRole>(ADMIN_ROLES),
 } satisfies Record<WorkspaceFeature, ReadonlySet<WorkspaceMemberRole>>;
 
-export const CONTACT_CENTER_ROLES = new Set<WorkspaceMemberRole>([
-	"user",
-	"member",
-]);
+export const CONTACT_CENTER_ROLES = new Set<WorkspaceMemberRole>(
+	CONTACT_CENTER_ROLES_ARRAY,
+);
 
 export const DEFAULT_MEMBER_ROUTE = "/inbox" as Route;
 export const DEFAULT_ADMIN_ROUTE = "/settings/general" as Route;

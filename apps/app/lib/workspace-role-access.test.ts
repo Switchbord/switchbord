@@ -14,6 +14,17 @@ describe("workspace role feature access", () => {
 		expect(DEFAULT_MEMBER_ROUTE).toBe("/inbox");
 	});
 
+	it("allows contact-center workers to manage routine contact work", () => {
+		for (const role of ["user", "member"] as const) {
+			expect(hasWorkspaceFeatureAccess(role, "contactManagement")).toBe(true);
+			expect(hasWorkspaceFeatureAccess(role, "contactImport")).toBe(true);
+			expect(hasWorkspaceFeatureAccess(role, "contactDeletion")).toBe(false);
+			expect(hasWorkspaceFeatureAccess(role, "contactBulkDestructive")).toBe(
+				false,
+			);
+		}
+	});
+
 	it("keeps sensitive settings away from contact-center workers", () => {
 		for (const role of ["user", "member"] as const) {
 			expect(hasWorkspaceFeatureAccess(role, "channelConfig")).toBe(false);

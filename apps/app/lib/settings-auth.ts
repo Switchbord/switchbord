@@ -86,6 +86,18 @@ export const requireApiKeysAccess = async () =>
 export const requireCustomerDataAccess = async () =>
 	requireWorkspaceFeatureAccess("customerData");
 
+export const requireContactManagementAccess = async () =>
+	requireWorkspaceFeatureAccess("contactManagement");
+
+export const requireContactDeletionAccess = async () =>
+	requireWorkspaceFeatureAccess("contactDeletion");
+
+export const requireContactImportAccess = async () =>
+	requireWorkspaceFeatureAccess("contactImport");
+
+export const requireContactBulkDestructiveAccess = async () =>
+	requireWorkspaceFeatureAccess("contactBulkDestructive");
+
 export const requireOperationsAccess = async () =>
 	requireWorkspaceFeatureAccess("operations");
 

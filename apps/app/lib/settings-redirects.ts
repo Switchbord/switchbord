@@ -1,5 +1,5 @@
-import type { Route } from "next";
 import type { WorkspaceMemberRole } from "@repo/domain";
+import type { Route } from "next";
 import { hasWorkspaceFeatureAccess } from "@/lib/workspace-role-access";
 
 export const defaultSettingsRouteForRole = (
