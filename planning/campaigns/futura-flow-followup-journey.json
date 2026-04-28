@@ -1,11 +1,12 @@
 {
 	"key": "futura_flow_followup",
-	"name": "Futura Flow follow-up",
-	"description": "Starter journey for Futura campaign responses: send the WhatsApp Flow, wait for completion, tag/attribute the contact, and hand off to sales.",
+	"name": "Futura PRD v1.1 sequential follow-up",
+	"description": "Sequential state-machine journey for Futura campaign responses. It asks exactly one question per outbound message, captures temporary fields in journey context/contact metadata, and hands completed leads to sales.",
 	"trigger": {
 		"event": "webhook",
 		"context": {
 			"source": "campaign_response",
+			"ttlHours": 24,
 			"required": [
 				"campaignId",
 				"campaignRecipientId",
@@ -13,6 +14,48 @@
 				"inboundMessageId"
 			]
 		}
+	},
+	"routing": {
+		"V1_YES_PROPOSALS": {
+			"step1": "Perfetto 😊 Per iniziare, in che periodo indicativo vorresti partire?",
+			"nextState": "WAITING_FOR_DATES"
+		},
+		"V2_CHECK": {
+			"step1": "Volentieri. Mi scrivi il mese o la settimana in cui vorresti viaggiare?",
+			"nextState": "WAITING_FOR_DATES"
+		},
+		"V3_SAME_RESORT": {
+			"step1": "Ottima scelta. Stesse date dell'ultima volta o hai già in mente un mese preciso?",
+			"nextState": "WAITING_FOR_DATES"
+		},
+		"V4_SEND_SELECTION": {
+			"step1": "Con piacere 😊 Preferisci una meta che conosci già o ti va di scoprire un resort nuovo?",
+			"nextState": "WAITING_FOR_PREFERENCE"
+		},
+		"V6_FAMILY_YES": {
+			"tag": "WA_FAMILY_LEAD",
+			"step1": "Perfetto 😊 Per iniziare, in che mese o periodo indicativo vorreste partire?",
+			"nextState": "WAITING_FOR_DATES"
+		},
+		"V8_TAILORED": {
+			"step1": "Perfetto. Per poterti fare una selezione accurata, in che periodo vorresti partire?",
+			"nextState": "WAITING_FOR_DATES"
+		},
+		"V8_CALL_ME": {
+			"step1": "Certo. Quale fascia oraria preferisci per una chiamata veloce: mattina, pranzo o pomeriggio?",
+			"nextState": "WAITING_FOR_CALL_TIME"
+		},
+		"V10_SEND_IDEAS": {
+			"step1": "Certo 😊 Per mandarti le foto giuste, mi diresti solo in che periodo vorreste andare?",
+			"nextState": "WAITING_FOR_DATES"
+		},
+		"V11_CHECK_BONUS": {
+			"step1": "Certo. Il bonus fedeltà si applica su diverse date. In che mese pensavi di viaggiare?",
+			"nextState": "WAITING_FOR_DATES"
+		}
+	},
+	"mediaFallbacks": {
+		"WAITING_FOR_DATES": "Scusami, non riesco ancora ad ascoltare gli audio/aprire le immagini. Potresti scrivermi il periodo qui in chat? 🙏"
 	},
 	"graph": {
 		"nodes": [
@@ -27,113 +70,689 @@
 				}
 			},
 			{
-				"id": "send_futura_flow",
-				"type": "send_flow",
-				"position": { "x": 320, "y": 0 },
+				"id": "route_v6_family",
+				"type": "condition",
+				"position": { "x": 260, "y": -180 },
 				"data": {
-					"type": "send_flow",
-					"label": "Send Futura quote Flow",
+					"type": "condition",
+					"label": "V6 family lead?",
 					"config": {
-						"flowId": "futura_quote_interest",
-						"cta": "Apri",
-						"body": "Ti preparo una proposta Futura aggiornata: rispondi a poche domande qui sotto.",
-						"startScreenId": "QUOTE_INTEREST",
-						"flowTokenStrategy": "run_id",
-						"initialData": {
-							"source": "campaign_response",
-							"campaignId": "{{triggerContext.campaignId}}",
-							"campaignRecipientId": "{{triggerContext.campaignRecipientId}}",
-							"buttonId": "{{triggerContext.buttonId}}",
-							"inboundMessageId": "{{triggerContext.inboundMessageId}}"
-						}
+						"mode": "all",
+						"rules": [
+							{ "field": "buttonId", "op": "eq", "value": "V6_FAMILY_YES" }
+						]
 					}
 				}
 			},
 			{
-				"id": "wait_for_flow_reply",
+				"id": "tag_family_lead",
+				"type": "tag",
+				"position": { "x": 520, "y": -360 },
+				"data": {
+					"type": "tag",
+					"label": "Tag WA family lead",
+					"config": { "op": "add", "tags": ["WA_FAMILY_LEAD"] }
+				}
+			},
+			{
+				"id": "ask_family_dates",
+				"type": "send_text",
+				"position": { "x": 780, "y": -360 },
+				"data": {
+					"type": "send_text",
+					"label": "State 0 V6_FAMILY_YES",
+					"config": {
+						"body": "Perfetto 😊 Per iniziare, in che mese o periodo indicativo vorreste partire?"
+					}
+				}
+			},
+			{
+				"id": "route_v2_check",
+				"type": "condition",
+				"position": { "x": 520, "y": -120 },
+				"data": {
+					"type": "condition",
+					"label": "V2_CHECK?",
+					"config": {
+						"mode": "all",
+						"rules": [{ "field": "buttonId", "op": "eq", "value": "V2_CHECK" }]
+					}
+				}
+			},
+			{
+				"id": "ask_v2_dates",
+				"type": "send_text",
+				"position": { "x": 780, "y": -120 },
+				"data": {
+					"type": "send_text",
+					"label": "Ask V2 dates",
+					"config": {
+						"body": "Volentieri. Mi scrivi il mese o la settimana in cui vorresti viaggiare?"
+					}
+				}
+			},
+			{
+				"id": "route_v3_same_resort",
+				"type": "condition",
+				"position": { "x": 780, "y": 60 },
+				"data": {
+					"type": "condition",
+					"label": "V3_SAME_RESORT?",
+					"config": {
+						"mode": "all",
+						"rules": [
+							{ "field": "buttonId", "op": "eq", "value": "V3_SAME_RESORT" }
+						]
+					}
+				}
+			},
+			{
+				"id": "ask_v3_dates",
+				"type": "send_text",
+				"position": { "x": 1040, "y": 60 },
+				"data": {
+					"type": "send_text",
+					"label": "Ask V3 dates",
+					"config": {
+						"body": "Ottima scelta. Stesse date dell'ultima volta o hai già in mente un mese preciso?"
+					}
+				}
+			},
+			{
+				"id": "route_v4_preference",
+				"type": "condition",
+				"position": { "x": 1040, "y": 240 },
+				"data": {
+					"type": "condition",
+					"label": "V4_SEND_SELECTION?",
+					"config": {
+						"mode": "all",
+						"rules": [
+							{ "field": "buttonId", "op": "eq", "value": "V4_SEND_SELECTION" }
+						]
+					}
+				}
+			},
+			{
+				"id": "ask_preference",
+				"type": "send_text",
+				"position": { "x": 1300, "y": 240 },
+				"data": {
+					"type": "send_text",
+					"label": "Ask destination preference",
+					"config": {
+						"body": "Con piacere 😊 Preferisci una meta che conosci già o ti va di scoprire un resort nuovo?"
+					}
+				}
+			},
+			{
+				"id": "route_v8_call_me",
+				"type": "condition",
+				"position": { "x": 1300, "y": 420 },
+				"data": {
+					"type": "condition",
+					"label": "V8_CALL_ME?",
+					"config": {
+						"mode": "all",
+						"rules": [
+							{ "field": "buttonId", "op": "eq", "value": "V8_CALL_ME" }
+						]
+					}
+				}
+			},
+			{
+				"id": "ask_call_time",
+				"type": "send_text",
+				"position": { "x": 1560, "y": 420 },
+				"data": {
+					"type": "send_text",
+					"label": "Ask call time",
+					"config": {
+						"body": "Certo. Quale fascia oraria preferisci per una chiamata veloce: mattina, pranzo o pomeriggio?"
+					}
+				}
+			},
+			{
+				"id": "route_v10_ideas",
+				"type": "condition",
+				"position": { "x": 1560, "y": 600 },
+				"data": {
+					"type": "condition",
+					"label": "V10_SEND_IDEAS?",
+					"config": {
+						"mode": "all",
+						"rules": [
+							{ "field": "buttonId", "op": "eq", "value": "V10_SEND_IDEAS" }
+						]
+					}
+				}
+			},
+			{
+				"id": "ask_v10_dates",
+				"type": "send_text",
+				"position": { "x": 1820, "y": 600 },
+				"data": {
+					"type": "send_text",
+					"label": "Ask V10 dates",
+					"config": {
+						"body": "Certo 😊 Per mandarti le foto giuste, mi diresti solo in che periodo vorreste andare?"
+					}
+				}
+			},
+			{
+				"id": "route_v11_bonus",
+				"type": "condition",
+				"position": { "x": 1820, "y": 780 },
+				"data": {
+					"type": "condition",
+					"label": "V11_CHECK_BONUS?",
+					"config": {
+						"mode": "all",
+						"rules": [
+							{ "field": "buttonId", "op": "eq", "value": "V11_CHECK_BONUS" }
+						]
+					}
+				}
+			},
+			{
+				"id": "ask_v11_dates",
+				"type": "send_text",
+				"position": { "x": 2080, "y": 780 },
+				"data": {
+					"type": "send_text",
+					"label": "Ask V11 dates",
+					"config": {
+						"body": "Certo. Il bonus fedeltà si applica su diverse date. In che mese pensavi di viaggiare?"
+					}
+				}
+			},
+			{
+				"id": "route_v8_tailored",
+				"type": "condition",
+				"position": { "x": 2080, "y": 960 },
+				"data": {
+					"type": "condition",
+					"label": "V8_TAILORED?",
+					"config": {
+						"mode": "all",
+						"rules": [
+							{ "field": "buttonId", "op": "eq", "value": "V8_TAILORED" }
+						]
+					}
+				}
+			},
+			{
+				"id": "ask_v8_dates",
+				"type": "send_text",
+				"position": { "x": 2340, "y": 960 },
+				"data": {
+					"type": "send_text",
+					"label": "Ask V8 dates",
+					"config": {
+						"body": "Perfetto. Per poterti fare una selezione accurata, in che periodo vorresti partire?"
+					}
+				}
+			},
+			{
+				"id": "ask_default_dates",
+				"type": "send_text",
+				"position": { "x": 2340, "y": 1140 },
+				"data": {
+					"type": "send_text",
+					"label": "Ask default dates",
+					"config": {
+						"body": "Perfetto 😊 Per iniziare, in che periodo indicativo vorresti partire?"
+					}
+				}
+			},
+			{
+				"id": "wait_dates",
 				"type": "wait_for_reply",
-				"position": { "x": 640, "y": 0 },
+				"position": { "x": 2600, "y": 660 },
 				"data": {
 					"type": "wait_for_reply",
-					"label": "Wait for Flow completion",
+					"label": "WAITING_FOR_DATES",
 					"config": {
-						"expectedType": "flow",
-						"timeoutHours": 48,
+						"expectedType": "any",
+						"timeoutHours": 24,
 						"buttonRoutes": {}
 					}
 				}
 			},
 			{
-				"id": "set_futura_attribute",
-				"type": "set_attribute",
-				"position": { "x": 960, "y": -120 },
+				"id": "route_dates_media",
+				"type": "condition",
+				"position": { "x": 2860, "y": 520 },
 				"data": {
-					"type": "set_attribute",
-					"label": "Mark Futura Flow completed",
-					"config": { "key": "futura_flow_status", "value": "completed" }
+					"type": "condition",
+					"label": "Unexpected media while waiting for dates?",
+					"config": {
+						"mode": "all",
+						"rules": [{ "field": "replyType", "op": "exists" }]
+					}
 				}
 			},
 			{
-				"id": "tag_futura_flow_completed",
-				"type": "tag",
-				"position": { "x": 960, "y": 120 },
+				"id": "dates_media_fallback",
+				"type": "send_text",
+				"position": { "x": 3120, "y": 360 },
 				"data": {
-					"type": "tag",
-					"label": "Tag Futura Flow completed",
-					"config": { "op": "add", "tags": ["futura_flow_completed"] }
+					"type": "send_text",
+					"label": "Media fallback for dates",
+					"config": {
+						"body": "Scusami, non riesco ancora ad ascoltare gli audio/aprire le immagini. Potresti scrivermi il periodo qui in chat? 🙏"
+					}
+				}
+			},
+			{
+				"id": "wait_dates_after_media",
+				"type": "wait_for_reply",
+				"position": { "x": 3380, "y": 360 },
+				"data": {
+					"type": "wait_for_reply",
+					"label": "WAITING_FOR_DATES_AFTER_MEDIA",
+					"config": {
+						"expectedType": "text",
+						"timeoutHours": 24,
+						"buttonRoutes": {}
+					}
+				}
+			},
+			{
+				"id": "save_dates",
+				"type": "set_attribute",
+				"position": { "x": 3120, "y": 660 },
+				"data": {
+					"type": "set_attribute",
+					"label": "Save temp_dates",
+					"config": { "key": "futura_temp_dates", "value": "{{replyText}}" }
+				}
+			},
+			{
+				"id": "ask_party_size",
+				"type": "send_text",
+				"position": { "x": 3380, "y": 660 },
+				"data": {
+					"type": "send_text",
+					"label": "Ask party size",
+					"config": {
+						"body": "Ottimo! E in quanti sarete in totale tra adulti e bambini? 👨‍👩‍👧‍👦"
+					}
+				}
+			},
+			{
+				"id": "wait_party_size",
+				"type": "wait_for_reply",
+				"position": { "x": 3640, "y": 660 },
+				"data": {
+					"type": "wait_for_reply",
+					"label": "WAITING_FOR_PARTY_SIZE",
+					"config": {
+						"expectedType": "text",
+						"timeoutHours": 24,
+						"buttonRoutes": {}
+					}
+				}
+			},
+			{
+				"id": "save_party_size",
+				"type": "set_attribute",
+				"position": { "x": 3900, "y": 660 },
+				"data": {
+					"type": "set_attribute",
+					"label": "Save temp_party_size",
+					"config": {
+						"key": "futura_temp_party_size",
+						"value": "{{replyText}}"
+					}
+				}
+			},
+			{
+				"id": "confirm_details",
+				"type": "send_text",
+				"position": { "x": 4160, "y": 660 },
+				"data": {
+					"type": "send_text",
+					"label": "Confirm capture",
+					"config": {
+						"body": "Perfetto, grazie! Ho segnato periodo e numero di persone. Ti preparo una proposta e se serve ti ricontattiamo a breve 😊"
+					}
 				}
 			},
 			{
 				"id": "handoff_sales",
 				"type": "handoff",
-				"position": { "x": 1280, "y": 0 },
+				"position": { "x": 4420, "y": 660 },
 				"data": {
 					"type": "handoff",
-					"label": "Hand off to sales",
+					"label": "Create inbox handoff task",
 					"config": {
 						"target": "team",
 						"id": "sales",
 						"priority": "normal",
 						"needsHuman": true,
-						"note": "Review Futura Flow response and prepare quote follow-up."
+						"note": "Futura lead completed sequential follow-up. Review futura_temp_dates and futura_temp_party_size."
+					}
+				}
+			},
+			{
+				"id": "wait_preference",
+				"type": "wait_for_reply",
+				"position": { "x": 1560, "y": 240 },
+				"data": {
+					"type": "wait_for_reply",
+					"label": "WAITING_FOR_PREFERENCE",
+					"config": {
+						"expectedType": "text",
+						"timeoutHours": 24,
+						"buttonRoutes": {}
+					}
+				}
+			},
+			{
+				"id": "save_preference",
+				"type": "set_attribute",
+				"position": { "x": 1820, "y": 240 },
+				"data": {
+					"type": "set_attribute",
+					"label": "Save temp_preference",
+					"config": {
+						"key": "futura_temp_preference",
+						"value": "{{replyText}}"
+					}
+				}
+			},
+			{
+				"id": "ask_preference_dates",
+				"type": "send_text",
+				"position": { "x": 2080, "y": 240 },
+				"data": {
+					"type": "send_text",
+					"label": "Ask dates after preference",
+					"config": {
+						"body": "Perfetto. In che periodo indicativo vorresti partire?"
+					}
+				}
+			},
+			{
+				"id": "wait_call_time",
+				"type": "wait_for_reply",
+				"position": { "x": 1820, "y": 420 },
+				"data": {
+					"type": "wait_for_reply",
+					"label": "WAITING_FOR_CALL_TIME",
+					"config": {
+						"expectedType": "text",
+						"timeoutHours": 24,
+						"buttonRoutes": {}
+					}
+				}
+			},
+			{
+				"id": "save_call_time",
+				"type": "set_attribute",
+				"position": { "x": 2080, "y": 420 },
+				"data": {
+					"type": "set_attribute",
+					"label": "Save temp_call_time",
+					"config": { "key": "futura_temp_call_time", "value": "{{replyText}}" }
+				}
+			},
+			{
+				"id": "confirm_call",
+				"type": "send_text",
+				"position": { "x": 2340, "y": 420 },
+				"data": {
+					"type": "send_text",
+					"label": "Confirm call",
+					"config": {
+						"body": "Perfetto, grazie! Ti ricontattiamo nella fascia indicata appena possibile 😊"
 					}
 				}
 			},
 			{
 				"id": "end_completed",
 				"type": "end",
-				"position": { "x": 1600, "y": 0 },
+				"position": { "x": 4680, "y": 660 },
 				"data": {
 					"type": "end",
-					"label": "Done",
+					"label": "COMPLETED",
 					"config": { "reason": "completed" }
 				}
 			}
 		],
 		"edges": [
 			{
-				"id": "e-trigger-send-flow",
+				"id": "e-trigger-route-v6",
 				"source": "trigger_campaign_response",
-				"target": "send_futura_flow"
+				"target": "route_v6_family"
 			},
 			{
-				"id": "e-send-flow-wait",
-				"source": "send_futura_flow",
-				"target": "wait_for_flow_reply"
+				"id": "e-v6-yes-tag",
+				"source": "route_v6_family",
+				"target": "tag_family_lead",
+				"label": "yes"
 			},
 			{
-				"id": "e-wait-attribute",
-				"source": "wait_for_flow_reply",
-				"target": "set_futura_attribute"
+				"id": "e-v6-no-route-v2",
+				"source": "route_v6_family",
+				"target": "route_v2_check",
+				"label": "no"
 			},
 			{
-				"id": "e-attribute-tag",
-				"source": "set_futura_attribute",
-				"target": "tag_futura_flow_completed"
+				"id": "e-family-tag-ask",
+				"source": "tag_family_lead",
+				"target": "ask_family_dates"
 			},
 			{
-				"id": "e-tag-handoff",
-				"source": "tag_futura_flow_completed",
+				"id": "e-family-ask-wait",
+				"source": "ask_family_dates",
+				"target": "wait_dates"
+			},
+			{
+				"id": "e-v2-yes-ask",
+				"source": "route_v2_check",
+				"target": "ask_v2_dates",
+				"label": "yes"
+			},
+			{
+				"id": "e-v2-no-route-v3",
+				"source": "route_v2_check",
+				"target": "route_v3_same_resort",
+				"label": "no"
+			},
+			{
+				"id": "e-v2-ask-wait",
+				"source": "ask_v2_dates",
+				"target": "wait_dates"
+			},
+			{
+				"id": "e-v3-yes-ask",
+				"source": "route_v3_same_resort",
+				"target": "ask_v3_dates",
+				"label": "yes"
+			},
+			{
+				"id": "e-v3-no-route-v4",
+				"source": "route_v3_same_resort",
+				"target": "route_v4_preference",
+				"label": "no"
+			},
+			{
+				"id": "e-v3-ask-wait",
+				"source": "ask_v3_dates",
+				"target": "wait_dates"
+			},
+			{
+				"id": "e-v4-yes-ask",
+				"source": "route_v4_preference",
+				"target": "ask_preference",
+				"label": "yes"
+			},
+			{
+				"id": "e-v4-no-route-call",
+				"source": "route_v4_preference",
+				"target": "route_v8_call_me",
+				"label": "no"
+			},
+			{
+				"id": "e-preference-ask-wait",
+				"source": "ask_preference",
+				"target": "wait_preference"
+			},
+			{
+				"id": "e-preference-wait-save",
+				"source": "wait_preference",
+				"target": "save_preference"
+			},
+			{
+				"id": "e-preference-save-ask-dates",
+				"source": "save_preference",
+				"target": "ask_preference_dates"
+			},
+			{
+				"id": "e-preference-dates-wait",
+				"source": "ask_preference_dates",
+				"target": "wait_dates"
+			},
+			{
+				"id": "e-call-yes-ask",
+				"source": "route_v8_call_me",
+				"target": "ask_call_time",
+				"label": "yes"
+			},
+			{
+				"id": "e-call-no-route-v10",
+				"source": "route_v8_call_me",
+				"target": "route_v10_ideas",
+				"label": "no"
+			},
+			{
+				"id": "e-call-ask-wait",
+				"source": "ask_call_time",
+				"target": "wait_call_time"
+			},
+			{
+				"id": "e-call-wait-save",
+				"source": "wait_call_time",
+				"target": "save_call_time"
+			},
+			{
+				"id": "e-call-save-confirm",
+				"source": "save_call_time",
+				"target": "confirm_call"
+			},
+			{
+				"id": "e-call-confirm-handoff",
+				"source": "confirm_call",
+				"target": "handoff_sales"
+			},
+			{
+				"id": "e-v10-yes-ask",
+				"source": "route_v10_ideas",
+				"target": "ask_v10_dates",
+				"label": "yes"
+			},
+			{
+				"id": "e-v10-no-route-v11",
+				"source": "route_v10_ideas",
+				"target": "route_v11_bonus",
+				"label": "no"
+			},
+			{
+				"id": "e-v10-ask-wait",
+				"source": "ask_v10_dates",
+				"target": "wait_dates"
+			},
+			{
+				"id": "e-v11-yes-ask",
+				"source": "route_v11_bonus",
+				"target": "ask_v11_dates",
+				"label": "yes"
+			},
+			{
+				"id": "e-v11-no-route-v8",
+				"source": "route_v11_bonus",
+				"target": "route_v8_tailored",
+				"label": "no"
+			},
+			{
+				"id": "e-v11-ask-wait",
+				"source": "ask_v11_dates",
+				"target": "wait_dates"
+			},
+			{
+				"id": "e-v8-yes-ask",
+				"source": "route_v8_tailored",
+				"target": "ask_v8_dates",
+				"label": "yes"
+			},
+			{
+				"id": "e-v8-no-default",
+				"source": "route_v8_tailored",
+				"target": "ask_default_dates",
+				"label": "no"
+			},
+			{
+				"id": "e-v8-ask-wait",
+				"source": "ask_v8_dates",
+				"target": "wait_dates"
+			},
+			{
+				"id": "e-default-ask-wait",
+				"source": "ask_default_dates",
+				"target": "wait_dates"
+			},
+			{
+				"id": "e-wait-dates-media-route",
+				"source": "wait_dates",
+				"target": "route_dates_media"
+			},
+			{
+				"id": "e-dates-media-fallback",
+				"source": "route_dates_media",
+				"target": "dates_media_fallback",
+				"label": "yes"
+			},
+			{
+				"id": "e-dates-media-rewait",
+				"source": "dates_media_fallback",
+				"target": "wait_dates_after_media"
+			},
+			{
+				"id": "e-dates-after-media-save",
+				"source": "wait_dates_after_media",
+				"target": "save_dates"
+			},
+			{
+				"id": "e-dates-text-save",
+				"source": "route_dates_media",
+				"target": "save_dates",
+				"label": "no"
+			},
+			{
+				"id": "e-dates-save-party",
+				"source": "save_dates",
+				"target": "ask_party_size"
+			},
+			{
+				"id": "e-party-ask-wait",
+				"source": "ask_party_size",
+				"target": "wait_party_size"
+			},
+			{
+				"id": "e-party-wait-save",
+				"source": "wait_party_size",
+				"target": "save_party_size"
+			},
+			{
+				"id": "e-party-save-confirm",
+				"source": "save_party_size",
+				"target": "confirm_details"
+			},
+			{
+				"id": "e-confirm-handoff",
+				"source": "confirm_details",
 				"target": "handoff_sales"
 			},
 			{
@@ -142,6 +761,6 @@
 				"target": "end_completed"
 			}
 		],
-		"viewport": { "x": 0, "y": 0, "zoom": 1 }
+		"viewport": { "x": 0, "y": 0, "zoom": 0.35 }
 	}
 }

@@ -7,6 +7,7 @@ import {
 	type CampaignTemplateVariable,
 	campaignMetadataV1Schema,
 	campaignTemplateVariableSchema,
+	FUTURA_CAMPAIGN_RESPONSE_BUTTON_IDS,
 } from "@repo/domain";
 import type { TemplateComponent } from "@repo/whatsapp";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -465,6 +466,9 @@ type ResolvedCampaignRouteSource = {
 	readonly campaign: Row<"campaigns">;
 	readonly recipient: Row<"campaign_recipients">;
 };
+
+const isFuturaCampaignResponseButtonId = (buttonId: string): boolean =>
+	(FUTURA_CAMPAIGN_RESPONSE_BUTTON_IDS as readonly string[]).includes(buttonId);
 
 const routeActionTagLabel = (
 	action: CampaignResponseRouteAction,
@@ -1325,11 +1329,7 @@ export const executeCampaignResponseRouteInSupabase = async (
 ): Promise<CampaignResponseRouteResult> => {
 	const buttonId = nonEmptyString(input.buttonId);
 	if (!buttonId) return { handled: false, reason: "unknown_button" };
-	if (
-		buttonId !== "futura_not_booked" &&
-		buttonId !== "futura_already_booked" &&
-		buttonId !== "marketing_opt_out"
-	) {
+	if (!isFuturaCampaignResponseButtonId(buttonId)) {
 		await insertAuditLog(admin, {
 			workspaceId,
 			actorType: "system",

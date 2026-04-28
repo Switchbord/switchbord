@@ -170,6 +170,35 @@ const readRecord = (value: unknown): Record<string, unknown> | null =>
 		? (value as Record<string, unknown>)
 		: null;
 
+const resolveTemplateValue = (
+	value: unknown,
+	ctx: Record<string, unknown>,
+): unknown => {
+	if (typeof value !== "string") return value;
+	return value.replace(/{{\s*([^}]+?)\s*}}/g, (_match, rawPath: string) => {
+		const parts = rawPath.split(".");
+		let actual: unknown = ctx;
+		for (const part of parts) {
+			if (actual == null || typeof actual !== "object") return "";
+			actual = (actual as Record<string, unknown>)[part];
+		}
+		return actual == null ? "" : String(actual);
+	});
+};
+
+const resolveTemplatedRecord = (
+	value: Record<string, unknown> | undefined,
+	ctx: Record<string, unknown>,
+): Record<string, unknown> => {
+	if (!value) return {};
+	return Object.fromEntries(
+		Object.entries(value).map(([key, entryValue]) => [
+			key,
+			resolveTemplateValue(entryValue, ctx),
+		]),
+	);
+};
+
 const resolveButtonRouteTarget = (
 	graph: JourneyGraph,
 	waitNodeId: string,
@@ -278,6 +307,29 @@ const executeLoop = async (
 					break;
 				}
 
+				case "send_text": {
+					const cfg = nodeData.config;
+					const conv = await findOrCreateConversation(admin, {
+						workspaceId: run.workspace_id,
+						channelId: run.channel_id ?? run.workspace_id,
+						contactId: run.contact_id,
+						timestamp: nowIso(),
+					});
+
+					await appendOutboundMessageInSupabase(
+						admin,
+						conv.id,
+						{
+							body: String(resolveTemplateValue(cfg.body, currentContext)),
+							sendMode: "freeform",
+						},
+						run.workspace_id,
+					);
+
+					currentNodeId = getNextNodeId(graph, node.id);
+					break;
+				}
+
 				case "send_url_button": {
 					const cfg = nodeData.config;
 					const conv = await findOrCreateConversation(admin, {
@@ -360,12 +412,36 @@ const executeLoop = async (
 
 				case "set_attribute": {
 					const cfg = nodeData.config;
-					// biome-ignore lint/suspicious/noExplicitAny: contacts table subscriber_status / custom attribute
-					await (admin as any)
-						.from("contacts")
-						.update({ subscriber_status: cfg.value })
-						.eq("id", run.contact_id)
-						.eq("workspace_id", run.workspace_id);
+					const resolvedValue = resolveTemplateValue(cfg.value, currentContext);
+					if (cfg.key === "subscriber_status") {
+						// biome-ignore lint/suspicious/noExplicitAny: contacts table subscriber_status / custom attribute
+						await (admin as any)
+							.from("contacts")
+							.update({ subscriber_status: resolvedValue })
+							.eq("id", run.contact_id)
+							.eq("workspace_id", run.workspace_id);
+					} else {
+						// biome-ignore lint/suspicious/noExplicitAny: metadata is jsonb and not always present in generated types
+						const contactResult = await (admin as any)
+							.from("contacts")
+							.select("metadata")
+							.eq("id", run.contact_id)
+							.eq("workspace_id", run.workspace_id)
+							.maybeSingle();
+						const currentMetadata =
+							readRecord(contactResult.data?.metadata) ?? {};
+						// biome-ignore lint/suspicious/noExplicitAny: metadata is jsonb and not always present in generated types
+						await (admin as any)
+							.from("contacts")
+							.update({
+								metadata: {
+									...currentMetadata,
+									[cfg.key]: resolvedValue,
+								},
+							})
+							.eq("id", run.contact_id)
+							.eq("workspace_id", run.workspace_id);
+					}
 					currentNodeId = getNextNodeId(graph, node.id);
 					break;
 				}
@@ -470,7 +546,7 @@ const executeLoop = async (
 							flowAction: "navigate",
 							flowActionPayload: {
 								screen,
-								data: cfg.initialData ?? {},
+								data: resolveTemplatedRecord(cfg.initialData, currentContext),
 							},
 						},
 						run.workspace_id,

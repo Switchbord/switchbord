@@ -724,6 +724,246 @@ describe("journey wait resume", () => {
 		});
 	});
 
+	it("sends a plain text message before waiting for a reply", async () => {
+		const textGraph: JourneyGraph = {
+			nodes: [
+				{
+					id: "trigger",
+					type: "trigger",
+					position: { x: 0, y: 0 },
+					data: {
+						type: "trigger",
+						label: "Trigger",
+						config: { event: "webhook" },
+					},
+				},
+				{
+					id: "ask_dates",
+					type: "send_text",
+					position: { x: 0, y: 100 },
+					data: {
+						type: "send_text",
+						label: "Ask dates",
+						config: {
+							body: "Perfetto 😊 Per iniziare, in che periodo indicativo vorresti partire?",
+						},
+					},
+				},
+				{
+					id: "wait_dates",
+					type: "wait_for_reply",
+					position: { x: 0, y: 200 },
+					data: {
+						type: "wait_for_reply",
+						label: "WAITING_FOR_DATES",
+						config: {
+							expectedType: "text",
+							timeoutHours: 24,
+							buttonRoutes: {},
+						},
+					},
+				},
+			],
+			edges: [
+				{ id: "e1", source: "trigger", target: "ask_dates" },
+				{ id: "e2", source: "ask_dates", target: "wait_dates" },
+			],
+		};
+		const { admin, state } = buildAdmin({
+			channels: [{ id: "channel-1", workspace_id: "workspace-1" }],
+			contacts: [
+				{
+					id: "contact-1",
+					workspace_id: "workspace-1",
+					subscriber_status: "subscribed",
+					consent_state: "opted_in",
+				},
+			],
+			conversations: [
+				{
+					id: "conversation-1",
+					workspace_id: "workspace-1",
+					channel_id: "channel-1",
+					contact_id: "contact-1",
+					service_window_state: "open",
+					service_window_closes_at: "2099-01-01T00:00:00.000Z",
+					unread_count: 0,
+					last_message_at: "2026-01-01T00:00:00.000Z",
+				},
+			],
+			journey_versions: [
+				{ journey_id: "journey-1", version_number: 1, graph: textGraph },
+			],
+		});
+
+		const result = await startJourneyRun(admin as never, {
+			workspaceId: "workspace-1",
+			journeyId: "journey-1",
+			contactId: "contact-1",
+			channelId: "channel-1",
+			triggerContext: { source: "campaign_response" },
+		});
+
+		expect(result.status).toBe("waiting");
+		expect(state.messages).toHaveLength(1);
+		expect(state.messages[0]).toMatchObject({
+			body: "Perfetto 😊 Per iniziare, in che periodo indicativo vorresti partire?",
+			send_mode: "freeform",
+		});
+		expect(state.journey_run_waits[0]).toMatchObject({
+			wait_node_id: "wait_dates",
+			expected_type: "text",
+		});
+	});
+
+	it("routes media on a date wait to the PRD fallback instead of saving an empty date", async () => {
+		const fallbackGraph: JourneyGraph = {
+			nodes: [
+				{
+					id: "trigger",
+					type: "trigger",
+					position: { x: 0, y: 0 },
+					data: {
+						type: "trigger",
+						label: "Trigger",
+						config: { event: "webhook" },
+					},
+				},
+				{
+					id: "wait_dates",
+					type: "wait_for_reply",
+					position: { x: 0, y: 100 },
+					data: {
+						type: "wait_for_reply",
+						label: "WAITING_FOR_DATES",
+						config: { expectedType: "any", timeoutHours: 24, buttonRoutes: {} },
+					},
+				},
+				{
+					id: "route_dates_media",
+					type: "condition",
+					position: { x: 0, y: 200 },
+					data: {
+						type: "condition",
+						label: "Media or text?",
+						config: {
+							mode: "all",
+							rules: [{ field: "replyType", op: "exists" }],
+						},
+					},
+				},
+				{
+					id: "dates_media_fallback",
+					type: "send_text",
+					position: { x: 0, y: 300 },
+					data: {
+						type: "send_text",
+						label: "Media fallback",
+						config: {
+							body: "Scusami, non riesco ancora ad ascoltare gli audio/aprire le immagini. Potresti scrivermi il periodo qui in chat? 🙏",
+						},
+					},
+				},
+				{
+					id: "wait_dates_retry",
+					type: "wait_for_reply",
+					position: { x: 0, y: 400 },
+					data: {
+						type: "wait_for_reply",
+						label: "WAITING_FOR_DATES retry",
+						config: { expectedType: "any", timeoutHours: 24, buttonRoutes: {} },
+					},
+				},
+			],
+			edges: [
+				{ id: "e-trigger-wait", source: "trigger", target: "wait_dates" },
+				{
+					id: "e-wait-route",
+					source: "wait_dates",
+					target: "route_dates_media",
+				},
+				{
+					id: "e-media-fallback",
+					source: "route_dates_media",
+					target: "dates_media_fallback",
+					label: "yes",
+				},
+				{
+					id: "e-fallback-retry",
+					source: "dates_media_fallback",
+					target: "wait_dates_retry",
+				},
+			],
+		};
+		const { admin, state } = buildAdmin({
+			contacts: [
+				{
+					id: "contact-1",
+					workspace_id: "workspace-1",
+					subscriber_status: "subscribed",
+					consent_state: "opted_in",
+				},
+			],
+			conversations: [
+				{
+					id: "conversation-1",
+					workspace_id: "workspace-1",
+					channel_id: "channel-1",
+					contact_id: "contact-1",
+				},
+			],
+			journey_runs: [
+				{
+					id: "run-1",
+					workspace_id: "workspace-1",
+					journey_id: "journey-1",
+					contact_id: "contact-1",
+					channel_id: "channel-1",
+					status: "waiting",
+					current_node_id: "wait_dates",
+					context: {},
+				},
+			],
+			journey_run_waits: [
+				{
+					id: "wait-1",
+					workspace_id: "workspace-1",
+					journey_run_id: "run-1",
+					contact_id: "contact-1",
+					channel_id: "channel-1",
+					wait_node_id: "wait_dates",
+					resume_node_id: "route_dates_media",
+					expected_type: "any",
+					expires_at: "2099-01-01T00:00:00.000Z",
+				},
+			],
+			journey_versions: [
+				{ journey_id: "journey-1", version_number: 1, graph: fallbackGraph },
+			],
+		});
+
+		const result = await resumeJourneyRun(admin as never, {
+			workspaceId: "workspace-1",
+			journeyRunWaitId: "wait-1",
+			inboundPayload: {
+				replyType: "any",
+				text: null,
+				messageId: "message-media",
+			},
+		});
+
+		expect(result.status).toBe("waiting");
+		expect(state.messages.at(-1)).toMatchObject({
+			body: "Scusami, non riesco ancora ad ascoltare gli audio/aprire le immagini. Potresti scrivermi il periodo qui in chat? 🙏",
+			send_mode: "freeform",
+		});
+		expect(state.journey_runs[0].context).toMatchObject({
+			replyType: "any",
+			inboundMessageId: "message-media",
+		});
+		expect(state.contacts[0].metadata).toBeUndefined();
+	});
+
 	it("falls back to resume_node_id when buttonRoutes has no matching button", async () => {
 		const { admin, state } = buildAdmin({
 			contacts: [{ id: "contact-1", workspace_id: "workspace-1", tags: [] }],

@@ -261,6 +261,42 @@ describe("queueJourneyResumeForInboundReply", () => {
 		});
 	});
 
+	it("preserves media replies as any so date waits can send the PRD fallback", async () => {
+		const waits = [
+			{
+				id: "wait-media",
+				workspace_id: "workspace-1",
+				journey_run_id: "run-1",
+				contact_id: "contact-1",
+				channel_id: "channel-1",
+				wait_node_id: "wait_dates",
+				resume_node_id: "route_dates_media",
+				expected_type: "any",
+				expires_at: "2099-01-01T00:00:00.000Z",
+			},
+		];
+		const { admin, outboxJobs } = buildAdmin(waits);
+
+		const queued = await queueJourneyResumeForInboundReply(admin as never, {
+			workspaceId: "workspace-1",
+			contactId: "contact-1",
+			channelId: "channel-1",
+			replyType: "any",
+			replyText: null,
+			inboundMessageId: "message-media",
+		});
+
+		expect(queued).toBe(true);
+		expect(outboxJobs[0].payload).toMatchObject({
+			replyType: "any",
+			text: null,
+			wait: expect.objectContaining({
+				wait_node_id: "wait_dates",
+				expected_type: "any",
+			}),
+		});
+	});
+
 	it("does not queue a flow reply for a text/button wait or a wait in another workspace", async () => {
 		const waits = [
 			{
