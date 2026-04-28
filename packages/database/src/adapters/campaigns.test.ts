@@ -96,6 +96,14 @@ const createFakeAdmin = (seed: Partial<FakeDb>) => {
 			return this;
 		}
 
+		is(column: string, value: unknown) {
+			this.filters.push((row) => {
+				if (value === null) return row[column] == null;
+				return row[column] === value;
+			});
+			return this;
+		}
+
 		neq(column: string, value: unknown) {
 			this.filters.push((row) => row[column] !== value);
 			return this;
@@ -127,8 +135,9 @@ const createFakeAdmin = (seed: Partial<FakeDb>) => {
 							job.dedupe_key === entry.dedupe_key,
 					);
 					if (existing) {
-						inserted.push(existing);
-						continue;
+						throw new Error(
+							`duplicate outbox dedupe key ${entry.workspace_id}:${entry.dedupe_key}`,
+						);
 					}
 				}
 				if (this.table === "messages" && entry.client_message_id) {
@@ -742,8 +751,12 @@ describe("campaign adapters", () => {
 			contact_tag_links: [{ contact_id: "contact-1", tag_id: "tag-futura" }],
 		});
 
-		await launchCampaignInSupabase(admin as never, "campaign-1", "ws-1");
-		await launchCampaignInSupabase(admin as never, "campaign-1", "ws-1");
+		await expect(
+			launchCampaignInSupabase(admin as never, "campaign-1", "ws-1"),
+		).resolves.toMatchObject({ status: "running" });
+		await expect(
+			launchCampaignInSupabase(admin as never, "campaign-1", "ws-1"),
+		).resolves.toMatchObject({ status: "running" });
 
 		expect(db.campaign_recipients).toHaveLength(1);
 		expect(

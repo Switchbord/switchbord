@@ -617,7 +617,7 @@ export const launchCampaignInSupabase = async (
 		);
 	}
 
-	await queueOutboxJobInSupabase(
+	await queueCampaignOutboxJobIdempotentlyInSupabase(
 		admin,
 		{
 			channelId: data.channel_id,
@@ -732,27 +732,47 @@ const CAMPAIGN_RECIPIENT_MESSAGE_CLIENT_ID = (recipientId: string) =>
 const CAMPAIGN_RECIPIENT_MESSAGE_DISPATCH_DEDUPE_KEY = (recipientId: string) =>
 	`campaign-recipient:${recipientId}:message.dispatch`;
 
-// FUTURA-03: campaign_recipients is backed by the shared message_status enum;
-// the live DB includes this transient worker-claim state even when generated
-// types lag behind the migration.
-const CAMPAIGN_RECIPIENT_PROCESSING_STATUS =
-	"processing" as Row<"campaign_recipients">["status"];
+type CampaignOutboxJobInput = Parameters<typeof queueOutboxJobInSupabase>[1];
 
-const countCampaignRecipientsByStatus = async (
+const queueCampaignOutboxJobIdempotentlyInSupabase = async (
+	admin: SupabaseClient<Database>,
+	input: CampaignOutboxJobInput,
+	workspaceId: string,
+): Promise<void> => {
+	if (input.dedupeKey) {
+		const existingJob = await admin
+			.from("outbox_jobs")
+			.select("id")
+			.eq("workspace_id", workspaceId)
+			.eq("dedupe_key", input.dedupeKey)
+			.maybeSingle();
+		if (existingJob.error) {
+			throw new Error(
+				`queue ${input.jobType} job idempotently: ${existingJob.error.message}`,
+			);
+		}
+		if (existingJob.data) return;
+	}
+
+	await queueOutboxJobInSupabase(admin, input, workspaceId);
+};
+
+const countClaimedCampaignRecipientsWithoutMessage = async (
 	admin: SupabaseClient<Database>,
 	campaignId: string,
 	workspaceId: string,
-	status: Row<"campaign_recipients">["status"],
-	context: string,
 ): Promise<number> => {
 	const { count, error } = await admin
 		.from("campaign_recipients")
 		.select("id", { count: "exact", head: true })
 		.eq("campaign_id", campaignId)
 		.eq("workspace_id", workspaceId)
-		.eq("status", status);
+		.eq("status", "accepted")
+		.is("message_id", null);
 	if (error) {
-		throw new Error(`dispatchCampaign: ${context}: ${error.message}`);
+		throw new Error(
+			`dispatchCampaign: count accepted recipients without messages: ${error.message}`,
+		);
 	}
 
 	return count ?? 0;
@@ -785,13 +805,15 @@ const claimQueuedCampaignRecipientsForDispatch = async (
 	}
 
 	// Guarded claim: before any message/conversation side effects, transition only
-	// still-queued recipients in this campaign/workspace/id set to processing.
+	// still-queued recipients in this campaign/workspace/id set to accepted. The
+	// table uses the shared public.message_status enum, so this claim must use an
+	// existing enum value rather than a synthetic "processing" state.
 	// Concurrent workers that selected the same IDs will update zero rows after the
 	// first worker commits because the status predicate is rechecked by Postgres.
 	const { data: claimedRecipients, error: claimError } = await admin
 		.from("campaign_recipients")
 		.update({
-			status: CAMPAIGN_RECIPIENT_PROCESSING_STATUS,
+			status: "accepted",
 			updated_at: nowIso(),
 		} as TablesUpdate<"campaign_recipients">)
 		.eq("campaign_id", campaign.id)
@@ -1136,7 +1158,7 @@ export const dispatchCampaignInSupabase = async (
 	}
 
 	// 3. Atomically claim a bounded batch of queued recipients before side
-	// effects. The claim helper intentionally uses a guarded queued->processing
+	// effects. The claim helper intentionally uses a guarded queued->accepted
 	// update with workspace/campaign/id filters so concurrent workers cannot both
 	// dispatch the same campaign_recipient.
 	const recipients = await claimQueuedCampaignRecipientsForDispatch(
@@ -1146,18 +1168,16 @@ export const dispatchCampaignInSupabase = async (
 
 	const total = recipients.length;
 	if (total === 0) {
-		const remainingProcessing = await countCampaignRecipientsByStatus(
+		const remainingClaimed = await countClaimedCampaignRecipientsWithoutMessage(
 			admin,
 			campaignId,
 			campaign.workspace_id,
-			CAMPAIGN_RECIPIENT_PROCESSING_STATUS,
-			"count processing recipients",
 		);
-		if (remainingProcessing > 0) {
+		if (remainingClaimed > 0) {
 			return { dispatched: 0, failed: 0, skipped: 0, total: 0 };
 		}
 
-		// No queued or processing recipients — mark campaign as completed.
+		// No queued or claimed-without-message recipients — mark campaign as completed.
 		const completeResult = await admin
 			.from("campaigns")
 			.update({ status: "completed" })
@@ -1323,7 +1343,7 @@ export const dispatchCampaignInSupabase = async (
 			}
 
 			// Queue message.dispatch outbox job
-			await queueOutboxJobInSupabase(
+			await queueCampaignOutboxJobIdempotentlyInSupabase(
 				admin,
 				{
 					jobType: "message.dispatch",
