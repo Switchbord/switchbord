@@ -80,6 +80,7 @@
               "operations/meta-credential-setup",
               "operations/linear-planning",
               "operations/feature-flags",
+              "operations/futura-campaign-testing",
               "operations/repo-fit",
               "operations/runbook",
               "operations/cicd",

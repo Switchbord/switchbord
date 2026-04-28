@@ -1,0 +1,192 @@
+{
+	"description": "BORD-433 launch-readiness fixture package for a no-real-send Futura campaign dry run. Replace UUIDs and phone numbers with workspace-local seed data before use.",
+	"workspace": {
+		"slug": "gb-viaggi-staging",
+		"name": "GB Viaggi Staging"
+	},
+	"channel": {
+		"type": "whatsapp",
+		"phone_number_id": "meta-test-phone-number-id",
+		"waba_id": "meta-test-waba-id",
+		"marketing_send_mode": "cloud_api"
+	},
+	"contactTags": [
+		{ "label": "Futura" },
+		{ "label": "futura_not_booked" },
+		{ "label": "futura_already_booked" }
+	],
+	"contacts": [
+		{
+			"name": "Maria Rossi",
+			"phone": "+393330000001",
+			"subscriber_status": "subscribed",
+			"consent_state": "opted_in",
+			"metadata": {
+				"first_name": "Maria",
+				"futura_resort": "Futura Club Itaca Nausicaa",
+				"last_trip_year": 2025,
+				"seed_case": "not_booked_reply"
+			},
+			"tags": ["Futura"]
+		},
+		{
+			"name": "Luca Bianchi",
+			"phone": "+393330000002",
+			"subscriber_status": "subscribed",
+			"consent_state": "opted_in",
+			"metadata": {
+				"first_name": "Luca",
+				"futura_resort": "Futura Club Spiagge Bianche",
+				"last_trip_year": 2024,
+				"seed_case": "already_booked_reply"
+			},
+			"tags": ["Futura"]
+		},
+		{
+			"name": "Giulia Verdi",
+			"phone": "+393330000003",
+			"subscriber_status": "subscribed",
+			"consent_state": "opted_in",
+			"metadata": {
+				"first_name": "Giulia",
+				"futura_resort": "Futura Club Torre Rinalda",
+				"last_trip_year": 2023,
+				"seed_case": "marketing_opt_out_reply"
+			},
+			"tags": ["Futura"]
+		},
+		{
+			"name": "Opt Out Seed",
+			"phone": "+393330000004",
+			"subscriber_status": "unsubscribed",
+			"consent_state": "opted_out",
+			"metadata": {
+				"first_name": "Seed",
+				"seed_case": "must_not_materialize"
+			},
+			"tags": ["Futura"]
+		},
+		{
+			"name": null,
+			"phone": "+393330000005",
+			"subscriber_status": "subscribed",
+			"consent_state": "opted_in",
+			"metadata": {
+				"seed_case": "fallback_name_cliente"
+			},
+			"tags": ["Futura"]
+		}
+	],
+	"approvedTemplate": {
+		"name": "futura_repeat_guest_check_it",
+		"category": "MARKETING",
+		"language": "it",
+		"body": "Ciao {{1}}, siamo GB Viaggi. Per chi ha già soggiornato nei resort Futura possiamo preparare una selezione di proposte dedicate, aggiornata su periodo e disponibilità. Hai già prenotato le vacanze estive?",
+		"footer": "Rispondi STOP per non ricevere più offerte.",
+		"quickReplies": [
+			{
+				"title": "Non ancora",
+				"id": "futura_not_booked"
+			},
+			{
+				"title": "Sì, già prenotato",
+				"id": "futura_already_booked"
+			},
+			{
+				"title": "Non contattatemi",
+				"id": "marketing_opt_out"
+			}
+		],
+		"variableExamples": {
+			"1": ["Maria", "Luca", "cliente"]
+		}
+	},
+	"campaignMetadata": {
+		"audienceDefinition": {
+			"kind": "tags",
+			"tagLabels": ["Futura"],
+			"snapshotAt": "2026-04-28T00:00:00.000Z"
+		},
+		"templateBinding": {
+			"templateName": "futura_repeat_guest_check_it",
+			"locale": "it",
+			"variables": [
+				{
+					"component": "body",
+					"index": 0,
+					"source": "contact.first_name",
+					"fallback": "cliente"
+				}
+			]
+		},
+		"responseRoutes": {
+			"futura_not_booked": {
+				"label": "Non ho ancora prenotato",
+				"actions": [
+					{ "type": "tag_contact", "tagLabel": "futura_not_booked" },
+					{ "type": "open_conversation", "queue": "sales" },
+					{
+						"type": "set_contact_attribute",
+						"attribute": "futura_response",
+						"value": "not_booked"
+					}
+				]
+			},
+			"futura_already_booked": {
+				"label": "Ho già prenotato",
+				"actions": [
+					{ "type": "tag_contact", "tagLabel": "futura_already_booked" },
+					{
+						"type": "set_contact_attribute",
+						"attribute": "futura_response",
+						"value": "already_booked"
+					}
+				]
+			},
+			"marketing_opt_out": {
+				"label": "Non voglio ricevere messaggi",
+				"actions": [{ "type": "record_opt_out", "reason": "marketing_button" }]
+			}
+		},
+		"launchSafety": {
+			"requireDryRun": true,
+			"maxRecipients": 5,
+			"requireOptOutFooter": true
+		}
+	},
+	"buttonReplyChecks": [
+		{
+			"contactSeedCase": "not_booked_reply",
+			"buttonId": "futura_not_booked",
+			"expected": [
+				"campaign_recipients.response_button_id=futura_not_booked",
+				"contact tag futura_not_booked",
+				"conversation status open",
+				"contacts.metadata.futura_response=not_booked"
+			]
+		},
+		{
+			"contactSeedCase": "already_booked_reply",
+			"buttonId": "futura_already_booked",
+			"expected": [
+				"campaign_recipients.response_button_id=futura_already_booked",
+				"contact tag futura_already_booked",
+				"contacts.metadata.futura_response=already_booked",
+				"manual human follow-up if needed"
+			]
+		},
+		{
+			"contactSeedCase": "marketing_opt_out_reply",
+			"buttonId": "marketing_opt_out",
+			"expected": [
+				"campaign_recipients.response_button_id=marketing_opt_out",
+				"consent_events.source=campaign_button",
+				"contacts.consent_state=opted_out",
+				"contacts.subscriber_status=unsubscribed"
+			]
+		}
+	],
+	"explicitlyNotIncluded": {
+		"bord431": "Campaign response route start_journey / journey attachment is not implemented for MVP launch. Do not include start_journey actions in the production Futura responseRoutes until the follow-up backlog item ships."
+	}
+}
