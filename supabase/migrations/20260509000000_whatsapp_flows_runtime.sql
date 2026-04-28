@@ -120,6 +120,13 @@ alter table public.journey_run_waits
 create index if not exists journey_run_waits_workspace_contact_channel_expires_idx
   on public.journey_run_waits(workspace_id, contact_id, channel_id, expires_at);
 
+alter table public.journey_run_waits
+  drop constraint if exists journey_run_waits_expected_type_check;
+
+alter table public.journey_run_waits
+  add constraint journey_run_waits_expected_type_check
+  check (expected_type in ('button', 'text', 'any', 'flow'));
+
 -- Replace legacy join-based select policy with direct workspace policy now that waits are scoped.
 drop policy if exists journey_run_waits_select on public.journey_run_waits;
 drop policy if exists journey_run_waits_workspace_select on public.journey_run_waits;

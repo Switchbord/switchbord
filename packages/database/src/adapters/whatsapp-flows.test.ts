@@ -12,6 +12,12 @@ import {
 type Row = Record<string, unknown>;
 
 type FakeDb = {
+	campaign_recipients: Row[];
+	campaigns: Row[];
+	channels: Row[];
+	contacts: Row[];
+	conversations: Row[];
+	messages: Row[];
 	whatsapp_flow_events: Row[];
 	whatsapp_flows: Row[];
 };
@@ -50,6 +56,12 @@ const invalidFlowJson = {
 
 const createFakeAdmin = (seed: Partial<FakeDb>) => {
 	const db: FakeDb = {
+		campaign_recipients: [],
+		campaigns: [],
+		channels: [],
+		contacts: [],
+		conversations: [],
+		messages: [],
 		whatsapp_flow_events: [],
 		whatsapp_flows: [],
 		...seed,
@@ -314,6 +326,26 @@ describe("whatsapp flows adapter", () => {
 		).toBe("ws-2");
 	});
 
+	it("rejects explicit flow id updates outside the caller workspace", async () => {
+		const { admin, db } = createFakeAdmin({
+			whatsapp_flows: [
+				createFlowRow({ id: "flow-foreign", workspace_id: "ws-2" }),
+			],
+		});
+
+		await expect(
+			upsertWhatsappFlowInSupabase(admin as never, {
+				workspaceId: "ws-1",
+				flowId: "flow-foreign",
+				name: "Foreign",
+				slug: "foreign",
+				flowJson: validFlowJson,
+			}),
+		).rejects.toThrow("flow_not_found_in_workspace");
+		expect(db.whatsapp_flows).toHaveLength(1);
+		expect(db.whatsapp_flows[0]?.workspace_id).toBe("ws-2");
+	});
+
 	it("persists validation errors on invalid local flow JSON", async () => {
 		const { admin, db } = createFakeAdmin({
 			whatsapp_flows: [createFlowRow({ flow_json: invalidFlowJson })],
@@ -359,6 +391,44 @@ describe("whatsapp flows adapter", () => {
 			interest: "call_me",
 			phone: "+390000",
 		});
+	});
+
+	it("rejects flow events referencing records from another workspace", async () => {
+		const { admin } = createFakeAdmin({
+			contacts: [{ id: "contact-1", workspace_id: "ws-2" }],
+			whatsapp_flows: [createFlowRow({ id: "flow-1", workspace_id: "ws-1" })],
+		});
+
+		await expect(
+			recordWhatsappFlowEventInSupabase(admin as never, {
+				workspaceId: "ws-1",
+				eventType: "flow.completed",
+				eventKey: "event-cross",
+				flowId: "flow-1",
+				contactId: "contact-1",
+				responseRedacted: { interest: "call_me" },
+			}),
+		).rejects.toThrow("contact_not_found_in_workspace");
+	});
+
+	it("does not expose raw response payloads from flow summaries", async () => {
+		const { admin } = createFakeAdmin({
+			whatsapp_flow_events: [
+				{
+					id: "event-1",
+					workspace_id: "ws-1",
+					event_key: "event-1",
+					event_type: "flow.completed",
+					response_json: { phone: "+390000" },
+					raw_payload: { nested: "secret" },
+				},
+			],
+			whatsapp_flows: [createFlowRow()],
+		});
+
+		const summary = await listWhatsappFlowsInSupabase(admin as never, "ws-1");
+		expect(JSON.stringify(summary)).not.toContain("+390000");
+		expect(JSON.stringify(summary)).not.toContain("secret");
 	});
 
 	it("maps Meta statuses to normalized lowercase runtime statuses", () => {

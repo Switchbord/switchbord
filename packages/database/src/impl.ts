@@ -34,12 +34,10 @@ import {
 import {
 	getWhatsappFlowByIdInSupabase,
 	listWhatsappFlowsInSupabase,
-	publishWhatsappFlowInSupabase,
 	type RecordWhatsappFlowEventInput,
 	type ResolveWhatsappFlowForSendInput,
 	recordWhatsappFlowEventInSupabase,
 	resolveWhatsappFlowForSendInSupabase,
-	syncWhatsappFlowsFromMetaInSupabase,
 	type UpsertWhatsappFlowInput,
 	upsertWhatsappFlowInSupabase,
 	validateWhatsappFlowInSupabase,
@@ -2015,17 +2013,6 @@ export const validateWhatsappFlow = async (
 	workspaceId: string,
 	flowId: string,
 ) => validateWhatsappFlowInSupabase(createAdminClient(), workspaceId, flowId);
-
-export const publishWhatsappFlow = async (input: {
-	readonly workspaceId: string;
-	readonly flowId: string;
-	readonly userId?: string;
-}) => publishWhatsappFlowInSupabase(createAdminClient(), input);
-
-export const syncWhatsappFlowsFromMeta = async (input: {
-	readonly workspaceId: string;
-	readonly channelId?: string | null;
-}) => syncWhatsappFlowsFromMetaInSupabase(createAdminClient(), input);
 
 export const recordWhatsappFlowEvent = async (
 	input: RecordWhatsappFlowEventInput,

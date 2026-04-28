@@ -389,6 +389,68 @@ export const validateWhatsappFlowJsonLocally = (
 	return issues;
 };
 
+const assertWorkspaceReference = async (
+	admin: SupabaseClient<Database>,
+	input: {
+		readonly table: string;
+		readonly id: string | null | undefined;
+		readonly workspaceId: string;
+		readonly label: string;
+	},
+) => {
+	if (!input.id) return;
+	// biome-ignore lint/suspicious/noExplicitAny: several referenced tables are not fully represented in generated types in all branches.
+	const result = await (admin as any)
+		.from(input.table)
+		.select("id")
+		.eq("id", input.id)
+		.eq("workspace_id", input.workspaceId)
+		.maybeSingle();
+	if (result.error) {
+		throw new Error(
+			`${input.label}_workspace_check_failed:${result.error.message}`,
+		);
+	}
+	if (!result.data) {
+		throw new Error(`${input.label}_not_found_in_workspace`);
+	}
+};
+
+const assertFlowIdIsWritableInWorkspace = async (
+	admin: SupabaseClient<Database>,
+	workspaceId: string,
+	flowId: string | undefined,
+) => {
+	if (!flowId) return;
+	// biome-ignore lint/suspicious/noExplicitAny: whatsapp_flows is not in generated Supabase types yet.
+	const sameWorkspace = await (admin as any)
+		.from("whatsapp_flows")
+		.select("id")
+		.eq("id", flowId)
+		.eq("workspace_id", workspaceId)
+		.maybeSingle();
+	if (sameWorkspace.error) {
+		throw new Error(
+			`flow_workspace_check_failed:${sameWorkspace.error.message}`,
+		);
+	}
+	if (sameWorkspace.data) return;
+	// biome-ignore lint/suspicious/noExplicitAny: whatsapp_flows is not in generated Supabase types yet.
+	const anyWorkspace = await (admin as any)
+		.from("whatsapp_flows")
+		.select("id")
+		.eq("id", flowId)
+		.maybeSingle();
+	if (anyWorkspace.error) {
+		throw new Error(
+			`flow_workspace_check_failed:${anyWorkspace.error.message}`,
+		);
+	}
+	if (anyWorkspace.data) {
+		throw new Error("flow_not_found_in_workspace");
+	}
+};
+
 const validationErrorsFromRow = (row: WhatsappFlowRow) => {
 	const value = row.validation_errors;
 	return Array.isArray(value) ? (value as WhatsappFlowValidationIssue[]) : [];
@@ -472,6 +534,19 @@ export const upsertWhatsappFlowInSupabase = async (
 	admin: SupabaseClient<Database>,
 	input: UpsertWhatsappFlowInput,
 ): Promise<WhatsappFlowDetail> => {
+	await assertFlowIdIsWritableInWorkspace(
+		admin,
+		input.workspaceId,
+		input.flowId,
+	);
+	if (input.channelId) {
+		await assertWorkspaceReference(admin, {
+			table: "channels",
+			id: input.channelId,
+			workspaceId: input.workspaceId,
+			label: "channel",
+		});
+	}
 	const flowJson = toJson(input.flowJson);
 	const payload = {
 		...(input.flowId ? { id: input.flowId } : {}),
@@ -545,33 +620,6 @@ export const validateWhatsappFlowInSupabase = async (
 	};
 };
 
-export const publishWhatsappFlowInSupabase = async (
-	admin: SupabaseClient<Database>,
-	input: {
-		readonly workspaceId: string;
-		readonly flowId: string;
-		readonly userId?: string;
-	},
-): Promise<WhatsappFlowDetail> => {
-	const validation = await validateWhatsappFlowInSupabase(
-		admin,
-		input.workspaceId,
-		input.flowId,
-	);
-	if (!validation.ok) {
-		throw new Error("flow_validation_failed");
-	}
-	throw new Error("meta_flow_publish_not_implemented");
-};
-
-export const syncWhatsappFlowsFromMetaInSupabase = async (
-	_admin: SupabaseClient<Database>,
-	_input: { readonly workspaceId: string; readonly channelId?: string | null },
-): Promise<{ synced: number }> => {
-	// Stream A2 foundation: Meta API wrappers land in Stream A1; active sync is wired later.
-	return { synced: 0 };
-};
-
 export const recordWhatsappFlowEventInSupabase = async (
 	admin: SupabaseClient<Database>,
 	input: RecordWhatsappFlowEventInput,
@@ -588,6 +636,44 @@ export const recordWhatsappFlowEventInSupabase = async (
 			input.flowId ?? input.metaFlowId ?? "unknown-flow",
 			flowTokenHash ?? "no-token",
 		].join(":");
+	await Promise.all([
+		assertWorkspaceReference(admin, {
+			table: "whatsapp_flows",
+			id: input.flowId,
+			workspaceId: input.workspaceId,
+			label: "flow",
+		}),
+		assertWorkspaceReference(admin, {
+			table: "contacts",
+			id: input.contactId,
+			workspaceId: input.workspaceId,
+			label: "contact",
+		}),
+		assertWorkspaceReference(admin, {
+			table: "conversations",
+			id: input.conversationId,
+			workspaceId: input.workspaceId,
+			label: "conversation",
+		}),
+		assertWorkspaceReference(admin, {
+			table: "messages",
+			id: input.messageId,
+			workspaceId: input.workspaceId,
+			label: "message",
+		}),
+		assertWorkspaceReference(admin, {
+			table: "campaigns",
+			id: input.campaignId,
+			workspaceId: input.workspaceId,
+			label: "campaign",
+		}),
+		assertWorkspaceReference(admin, {
+			table: "campaign_recipients",
+			id: input.campaignRecipientId,
+			workspaceId: input.workspaceId,
+			label: "campaign_recipient",
+		}),
+	]);
 	const payload = {
 		workspace_id: input.workspaceId,
 		flow_id: input.flowId ?? null,
