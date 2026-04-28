@@ -119,6 +119,7 @@ const createFakeAdmin = (db: FakeDb) => {
 		private limitCount: number | null = null;
 		private pendingUpdate: Row | null = null;
 		private pendingInsert: Row | Row[] | null = null;
+		private updatedRows: Row[] | null = null;
 		private upsertOptions: { onConflict?: string; ignoreDuplicates?: boolean } =
 			{};
 
@@ -204,6 +205,7 @@ const createFakeAdmin = (db: FakeDb) => {
 		private rows() {
 			const inserted = this.applyInsert();
 			let rows =
+				this.updatedRows ??
 				inserted ??
 				db[this.table].filter((row) =>
 					this.filters.every((filter) => filter(row)),
@@ -214,9 +216,13 @@ const createFakeAdmin = (db: FakeDb) => {
 
 		private applyUpdate() {
 			if (!this.pendingUpdate) return;
-			for (const row of this.rows()) {
+			const rowsToUpdate = db[this.table].filter((row) =>
+				this.filters.every((filter) => filter(row)),
+			);
+			for (const row of rowsToUpdate) {
 				Object.assign(row, this.pendingUpdate);
 			}
+			this.updatedRows = rowsToUpdate;
 			this.pendingUpdate = null;
 		}
 
@@ -393,7 +399,7 @@ describe("executeCampaignResponseRouteInSupabase", () => {
 		).toHaveLength(1);
 	});
 
-	it("retries route actions when the first attempt fails before response metadata is recorded", async () => {
+	it("records a retryable failed route status when the first attempt fails after claiming the response", async () => {
 		const db = createBaseDb();
 		const admin = createFakeAdmin(db);
 		let firstAttempt = true;
@@ -424,7 +430,13 @@ describe("executeCampaignResponseRouteInSupabase", () => {
 				originProviderMessageId: "wamid.outbound-1",
 			}),
 		).rejects.toThrow("transient consent insert failure");
-		expect(db.campaign_recipients[0]?.metadata).toEqual({});
+		expect(db.campaign_recipients[0]?.metadata).toMatchObject({
+			response: {
+				inboundMessageId: "inbound-1",
+				routeActionStatus: "failed",
+				routeActionError: "transient consent insert failure",
+			},
+		});
 
 		await expect(
 			executeCampaignResponseRouteInSupabase(admin as never, "ws-1", {
@@ -440,7 +452,10 @@ describe("executeCampaignResponseRouteInSupabase", () => {
 		).resolves.toMatchObject({ handled: true, duplicate: false });
 		expect(db.consent_events).toHaveLength(1);
 		expect(db.campaign_recipients[0]?.metadata).toMatchObject({
-			response: { inboundMessageId: "inbound-1" },
+			response: {
+				inboundMessageId: "inbound-1",
+				routeActionStatus: "succeeded",
+			},
 		});
 	});
 

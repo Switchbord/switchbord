@@ -7,8 +7,6 @@ export const FUTURA_CAMPAIGN_RESPONSE_BUTTON_IDS = [
 	"marketing_opt_out",
 ] as const;
 
-const buttonIdSchema = z.enum(FUTURA_CAMPAIGN_RESPONSE_BUTTON_IDS);
-
 export const campaignAudienceDefinitionSchema = z
 	.object({
 		kind: z.enum(["all", "tags", "segment"]),

@@ -288,37 +288,172 @@ const readCampaignRecipientMetadata = (
 		(recipient as Row<"campaign_recipients"> & { metadata?: Json }).metadata,
 	) ?? {}) as Record<string, unknown>;
 
+const isRetryableCampaignResponseMetadata = (
+	response: Record<string, unknown> | null,
+): boolean =>
+	response?.routeActionStatus === "failed" ||
+	response?.routeActionStatus === "pending";
+
 const isCampaignRecipientResponseDuplicate = (
 	recipient: Row<"campaign_recipients">,
 	inboundMessageId: string,
 ): boolean => {
+	const response = asRecord(readCampaignRecipientMetadata(recipient).response);
+	if (response?.inboundMessageId === inboundMessageId) {
+		return !isRetryableCampaignResponseMetadata(response);
+	}
 	const recipientWithResponse = recipient as Row<"campaign_recipients"> & {
 		responded_at?: string | null;
 		response_inbound_message_id?: string | null;
 	};
-	if (recipientWithResponse.response_inbound_message_id === inboundMessageId) {
-		return true;
-	}
+	return recipientWithResponse.response_inbound_message_id === inboundMessageId;
+};
+
+const isRetryableSameInboundCampaignResponse = (
+	recipient: Row<"campaign_recipients">,
+	inboundMessageId: string,
+): boolean => {
 	const response = asRecord(readCampaignRecipientMetadata(recipient).response);
-	return response?.inboundMessageId === inboundMessageId;
+	return (
+		response?.inboundMessageId === inboundMessageId &&
+		isRetryableCampaignResponseMetadata(response)
+	);
 };
 
 const campaignRecipientHasRecordedResponse = (
 	recipient: Row<"campaign_recipients">,
 ): boolean => {
+	const response = asRecord(readCampaignRecipientMetadata(recipient).response);
+	if (response && !isRetryableCampaignResponseMetadata(response)) {
+		return true;
+	}
 	const recipientWithResponse = recipient as Row<"campaign_recipients"> & {
 		responded_at?: string | null;
 		response_button_id?: string | null;
 		response_inbound_message_id?: string | null;
 	};
-	if (
+	return Boolean(
 		recipientWithResponse.responded_at ||
-		recipientWithResponse.response_button_id ||
-		recipientWithResponse.response_inbound_message_id
-	) {
-		return true;
+			recipientWithResponse.response_button_id ||
+			recipientWithResponse.response_inbound_message_id,
+	);
+};
+
+type CampaignRecipientResponseClaim = {
+	readonly respondedAt: string;
+	readonly metadata: Record<string, unknown>;
+	readonly responseMetadata: Record<string, unknown>;
+};
+
+const buildCampaignRecipientResponseMetadata = (
+	currentMetadata: Record<string, unknown>,
+	responseMetadata: Record<string, unknown>,
+): Record<string, unknown> => {
+	const existingResponses = Array.isArray(currentMetadata.responses)
+		? (currentMetadata.responses as unknown[]).filter(
+				(response) =>
+					asRecord(response)?.inboundMessageId !==
+					responseMetadata.inboundMessageId,
+			)
+		: [];
+	return {
+		...currentMetadata,
+		response: responseMetadata,
+		responses: [...existingResponses, responseMetadata],
+	};
+};
+
+const claimCampaignRecipientFirstResponse = async (
+	admin: SupabaseClient<Database>,
+	input: {
+		readonly workspaceId: string;
+		readonly campaignId: string;
+		readonly campaignRecipientId: string;
+		readonly currentMetadata: Record<string, unknown>;
+		readonly buttonId: string;
+		readonly buttonTitle?: string | null;
+		readonly inboundMessageId: string;
+		readonly providerMessageId?: string | null;
+		readonly routeLabel: string;
+	},
+): Promise<CampaignRecipientResponseClaim | null> => {
+	const respondedAt = nowIso();
+	const responseMetadata = {
+		buttonId: input.buttonId,
+		buttonTitle: input.buttonTitle ?? input.routeLabel,
+		inboundMessageId: input.inboundMessageId,
+		providerMessageId: input.providerMessageId ?? null,
+		respondedAt,
+		routeLabel: input.routeLabel,
+		routeActionStatus: "pending",
+	};
+	const metadata = buildCampaignRecipientResponseMetadata(
+		input.currentMetadata,
+		responseMetadata,
+	);
+	// biome-ignore lint/suspicious/noExplicitAny: FUTURA-07 response columns are in migration before generated types are refreshed.
+	const responseUpdate = await (admin as any)
+		.from("campaign_recipients")
+		.update({
+			metadata: metadata as Json,
+			responded_at: respondedAt,
+			response_button_id: input.buttonId,
+			response_button_title: input.buttonTitle ?? input.routeLabel,
+			response_inbound_message_id: input.inboundMessageId,
+		})
+		.eq("workspace_id", input.workspaceId)
+		.eq("campaign_id", input.campaignId)
+		.eq("id", input.campaignRecipientId)
+		.is("responded_at", null)
+		.is("response_inbound_message_id", null)
+		.select("id");
+	if (responseUpdate.error) {
+		throw new Error(
+			`claim campaign response ${input.campaignRecipientId}: ${responseUpdate.error.message}`,
+		);
 	}
-	return Boolean(asRecord(readCampaignRecipientMetadata(recipient).response));
+	if (!Array.isArray(responseUpdate.data) || responseUpdate.data.length === 0) {
+		return null;
+	}
+	return { respondedAt, metadata, responseMetadata };
+};
+
+const markCampaignRecipientRouteActionStatus = async (
+	admin: SupabaseClient<Database>,
+	input: {
+		readonly workspaceId: string;
+		readonly campaignId: string;
+		readonly campaignRecipientId: string;
+		readonly metadata: Record<string, unknown>;
+		readonly responseMetadata: Record<string, unknown>;
+		readonly status: "failed" | "succeeded";
+		readonly actions?: readonly CampaignRouteActionOutcome[];
+		readonly error?: string;
+	},
+): Promise<void> => {
+	const nextResponseMetadata = {
+		...input.responseMetadata,
+		routeActionStatus: input.status,
+		...(input.actions ? { routeActions: [...input.actions] } : {}),
+		...(input.error ? { routeActionError: input.error } : {}),
+		updatedAt: nowIso(),
+	};
+	const metadata = buildCampaignRecipientResponseMetadata(
+		input.metadata,
+		nextResponseMetadata,
+	);
+	// biome-ignore lint/suspicious/noExplicitAny: FUTURA-07 response metadata column is in migration before generated types are refreshed.
+	const update = await (admin as any)
+		.from("campaign_recipients")
+		.update({ metadata: metadata as Json })
+		.eq("workspace_id", input.workspaceId)
+		.eq("campaign_id", input.campaignId)
+		.eq("id", input.campaignRecipientId);
+	if (update.error) {
+		throw new Error(
+			`mark campaign response ${input.campaignRecipientId} ${input.status}: ${update.error.message}`,
+		);
+	}
 };
 
 const resolveCampaignRouteSourceFromRecipient = async (
@@ -923,7 +1058,14 @@ export const executeCampaignResponseRouteInSupabase = async (
 		};
 	}
 
-	if (campaignRecipientHasRecordedResponse(source.recipient)) {
+	const retryingSameInbound = isRetryableSameInboundCampaignResponse(
+		source.recipient,
+		input.inboundMessageId,
+	);
+	if (
+		campaignRecipientHasRecordedResponse(source.recipient) &&
+		!retryingSameInbound
+	) {
 		if (buttonId === "marketing_opt_out") {
 			await recordCampaignButtonOptOut(admin, {
 				workspaceId,
@@ -954,6 +1096,66 @@ export const executeCampaignResponseRouteInSupabase = async (
 		};
 	}
 
+	const currentMetadata = readCampaignRecipientMetadata(source.recipient);
+	const claim = retryingSameInbound
+		? null
+		: await claimCampaignRecipientFirstResponse(admin, {
+				workspaceId,
+				campaignId: source.campaign.id,
+				campaignRecipientId: source.recipient.id,
+				currentMetadata,
+				buttonId,
+				buttonTitle: input.buttonTitle,
+				inboundMessageId: input.inboundMessageId,
+				providerMessageId: input.providerMessageId,
+				routeLabel: route.label,
+			});
+	if (!retryingSameInbound && !claim) {
+		if (buttonId === "marketing_opt_out") {
+			await recordCampaignButtonOptOut(admin, {
+				workspaceId,
+				contactId: input.contactId,
+				channelId: input.channelId,
+				buttonId,
+				buttonTitle: input.buttonTitle ?? route.label,
+				campaignId: source.campaign.id,
+				campaignRecipientId: source.recipient.id,
+				inboundMessageId: input.inboundMessageId,
+				providerMessageId: input.providerMessageId,
+				reason: "marketing_button",
+				sourceResolution: "not_first_response",
+			});
+		}
+		await insertAuditLog(admin, {
+			workspaceId,
+			actorType: "system",
+			action: "campaign.response.not_first_response",
+			entityType: "campaign_recipient",
+			entityId: source.recipient.id,
+			summary: `Ignored later campaign response ${buttonId}; recipient already has a first response recorded.`,
+		});
+		return {
+			handled: false,
+			reason: "not_first_response",
+			buttonId,
+		};
+	}
+	const routeState = claim ?? {
+		respondedAt:
+			nonEmptyString(asRecord(currentMetadata.response)?.respondedAt) ??
+			nowIso(),
+		metadata: currentMetadata,
+		responseMetadata: {
+			...(asRecord(currentMetadata.response) ?? {}),
+			buttonId,
+			buttonTitle: input.buttonTitle ?? route.label,
+			inboundMessageId: input.inboundMessageId,
+			providerMessageId: input.providerMessageId ?? null,
+			routeLabel: route.label,
+			routeActionStatus: "pending",
+		},
+	};
+
 	const configuredActions = [...route.actions];
 	const hasConfiguredTagAction = configuredActions.some(
 		(action) => action.type === "tag_contact",
@@ -967,77 +1169,60 @@ export const executeCampaignResponseRouteInSupabase = async (
 	}
 
 	const actionOutcomes: CampaignRouteActionOutcome[] = [];
-	for (const action of configuredActions) {
-		if (
-			buttonId === "futura_already_booked" &&
-			action.type === "record_opt_out"
-		) {
-			await insertAuditLog(admin, {
+	try {
+		for (const action of configuredActions) {
+			if (
+				buttonId === "futura_already_booked" &&
+				action.type === "record_opt_out"
+			) {
+				await insertAuditLog(admin, {
+					workspaceId,
+					actorType: "system",
+					action: "campaign.response.opt_out_skipped",
+					entityType: "campaign_recipient",
+					entityId: source.recipient.id,
+					summary:
+						"Skipped opt-out action for futura_already_booked response route by safety policy.",
+				});
+				continue;
+			}
+			const outcome = await applyCampaignResponseRouteAction(admin, {
 				workspaceId,
-				actorType: "system",
-				action: "campaign.response.opt_out_skipped",
-				entityType: "campaign_recipient",
-				entityId: source.recipient.id,
-				summary:
-					"Skipped opt-out action for futura_already_booked response route by safety policy.",
+				contactId: input.contactId,
+				channelId: input.channelId,
+				conversationId: input.conversationId,
+				campaignId: source.campaign.id,
+				campaignRecipientId: source.recipient.id,
+				buttonId,
+				buttonTitle: input.buttonTitle ?? route.label,
+				inboundMessageId: input.inboundMessageId,
+				providerMessageId: input.providerMessageId,
+				action,
 			});
-			continue;
+			if (outcome) actionOutcomes.push(outcome);
 		}
-		const outcome = await applyCampaignResponseRouteAction(admin, {
+	} catch (error) {
+		const message = error instanceof Error ? error.message : String(error);
+		await markCampaignRecipientRouteActionStatus(admin, {
 			workspaceId,
-			contactId: input.contactId,
-			channelId: input.channelId,
-			conversationId: input.conversationId,
 			campaignId: source.campaign.id,
 			campaignRecipientId: source.recipient.id,
-			buttonId,
-			buttonTitle: input.buttonTitle ?? route.label,
-			inboundMessageId: input.inboundMessageId,
-			providerMessageId: input.providerMessageId,
-			action,
+			metadata: routeState.metadata,
+			responseMetadata: routeState.responseMetadata,
+			status: "failed",
+			error: message,
 		});
-		if (outcome) actionOutcomes.push(outcome);
+		throw error;
 	}
-
-	const respondedAt = nowIso();
-	const currentMetadata = readCampaignRecipientMetadata(source.recipient);
-	const responseMetadata = {
-		buttonId,
-		buttonTitle: input.buttonTitle ?? route.label,
-		inboundMessageId: input.inboundMessageId,
-		providerMessageId: input.providerMessageId ?? null,
-		respondedAt,
-		routeLabel: route.label,
-	};
-	// biome-ignore lint/suspicious/noExplicitAny: FUTURA-07 response columns are in migration before generated types are refreshed.
-	const responseUpdate = await (admin as any)
-		.from("campaign_recipients")
-		.update({
-			metadata: {
-				...currentMetadata,
-				response: responseMetadata,
-				responses: [
-					...(Array.isArray(currentMetadata.responses)
-						? (currentMetadata.responses as unknown[])
-						: []),
-					responseMetadata,
-				],
-			} as Json,
-			responded_at: respondedAt,
-			response_button_id: buttonId,
-			response_button_title: input.buttonTitle ?? route.label,
-			response_inbound_message_id: input.inboundMessageId,
-		})
-		.eq("workspace_id", workspaceId)
-		.eq("campaign_id", source.campaign.id)
-		.eq("id", source.recipient.id)
-		.is("responded_at", null)
-		.is("response_inbound_message_id", null);
-	if (responseUpdate.error) {
-		throw new Error(
-			`record campaign response ${source.recipient.id}: ${responseUpdate.error.message}`,
-		);
-	}
+	await markCampaignRecipientRouteActionStatus(admin, {
+		workspaceId,
+		campaignId: source.campaign.id,
+		campaignRecipientId: source.recipient.id,
+		metadata: routeState.metadata,
+		responseMetadata: routeState.responseMetadata,
+		status: "succeeded",
+		actions: actionOutcomes,
+	});
 
 	await insertAuditLog(admin, {
 		workspaceId,

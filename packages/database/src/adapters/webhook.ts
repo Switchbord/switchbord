@@ -728,6 +728,36 @@ export const processStoredWebhookEventInSupabase = async (
 			context.workspaceId,
 		);
 
+		const inboundButtonId =
+			message.buttonId ?? extractInboundButtonId(message.type, message.raw);
+		if (inboundButtonId) {
+			try {
+				await executeCampaignResponseRouteInSupabase(
+					admin,
+					context.workspaceId,
+					{
+						contactId: contact.id,
+						channelId,
+						conversationId: conversation.id,
+						buttonId: inboundButtonId,
+						buttonTitle: message.buttonTitle ?? message.body,
+						inboundMessageId: persistedMessage.id,
+						providerMessageId: message.providerMessageId,
+						originProviderMessageId: extractInboundReplyContextMessageId(
+							message.raw,
+						),
+					},
+				);
+			} catch (campaignRouteError) {
+				// Non-critical — never lose inbound persistence because a campaign
+				// side-effect failed. The executor logs safe no-ops for unknown
+				// sources/buttons and throws only for actual storage failures.
+				console.warn(
+					`[processStoredWebhookEvent] campaign response routing failed for contact ${contact.id}: ${campaignRouteError instanceof Error ? campaignRouteError.message : String(campaignRouteError)}`,
+				);
+			}
+		}
+
 		// BORD-193: Consent keyword detection (supersedes H-06 opt-out-only logic)
 		if (!existingMessage.data) {
 			// BORD-61: Auto-consent for new contacts — inbound message = implicit opt-in
@@ -745,36 +775,6 @@ export const processStoredWebhookEventInSupabase = async (
 						providerMessageId: message.providerMessageId,
 					},
 				});
-			}
-
-			const inboundButtonId =
-				message.buttonId ?? extractInboundButtonId(message.type, message.raw);
-			if (inboundButtonId) {
-				try {
-					await executeCampaignResponseRouteInSupabase(
-						admin,
-						context.workspaceId,
-						{
-							contactId: contact.id,
-							channelId,
-							conversationId: conversation.id,
-							buttonId: inboundButtonId,
-							buttonTitle: message.buttonTitle ?? message.body,
-							inboundMessageId: persistedMessage.id,
-							providerMessageId: message.providerMessageId,
-							originProviderMessageId: extractInboundReplyContextMessageId(
-								message.raw,
-							),
-						},
-					);
-				} catch (campaignRouteError) {
-					// Non-critical — never lose inbound persistence because a campaign
-					// side-effect failed. The executor logs safe no-ops for unknown
-					// sources/buttons and throws only for actual storage failures.
-					console.warn(
-						`[processStoredWebhookEvent] campaign response routing failed for contact ${contact.id}: ${campaignRouteError instanceof Error ? campaignRouteError.message : String(campaignRouteError)}`,
-					);
-				}
 			}
 
 			const consentKeyword = message.replyKind
