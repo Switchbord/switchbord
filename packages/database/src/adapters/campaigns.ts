@@ -1470,6 +1470,7 @@ export const listCampaignsFromSupabase = async (
 			? await admin
 					.from("campaign_recipients")
 					.select("campaign_id, status")
+					.eq("workspace_id", resolvedWorkspaceId)
 					.in("campaign_id", campaignIds)
 			: { data: [], error: null };
 	const recipients = expectData(
@@ -1556,7 +1557,8 @@ export const getCampaignByIdFromSupabase = async (
 	const recipientsResult = await admin
 		.from("campaign_recipients")
 		.select("status")
-		.eq("campaign_id", campaignId);
+		.eq("campaign_id", campaignId)
+		.eq("workspace_id", workspaceId);
 	const recipients = recipientsResult.data ?? [];
 	let sentCount = 0;
 	let deliveredCount = 0;

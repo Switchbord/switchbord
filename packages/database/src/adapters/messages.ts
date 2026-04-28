@@ -14,6 +14,10 @@ import type { Database, Json, Row } from "../../types";
 // BORD-realtime: Broadcast event helpers for real-time UI updates
 import { broadcastEvent } from "../broadcast";
 import { MESSAGE_STATUS_UPDATED } from "../broadcast-events";
+import {
+	type MessageStatus,
+	shouldProgressStatus,
+} from "../status-reconciliation";
 import { readWorkspaceSecret } from "../vault-store";
 import { reconcileCampaignRecipientStatusInSupabase } from "./campaigns";
 import { normalizePhoneNumber } from "./contacts";
@@ -911,10 +915,14 @@ export const applyProviderStatusUpdate = async (
 	}
 
 	const nextStatus = mapProviderMessageStatus(input.status);
+	const shouldUpdateStatus = shouldProgressStatus(
+		message.status as MessageStatus,
+		nextStatus as MessageStatus,
+	);
 	const updateResult = await admin
 		.from("messages")
 		.update({
-			status: nextStatus,
+			status: shouldUpdateStatus ? nextStatus : message.status,
 			error_code: input.errorCode ?? message.error_code,
 			payload: {
 				...(extractPayloadRecord(message.payload) ?? {}),
@@ -1395,6 +1403,7 @@ export const dispatchMessageViaMetaInSupabase = async (
 					}),
 				})
 				.eq("id", message.id)
+				.eq("workspace_id", job.workspace_id)
 				.select("*")
 				.single();
 
@@ -1579,6 +1588,7 @@ export const dispatchMessageViaMetaInSupabase = async (
 			}),
 		})
 		.eq("id", message.id)
+		.eq("workspace_id", job.workspace_id)
 		.select("*")
 		.single();
 
