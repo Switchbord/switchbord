@@ -9,7 +9,13 @@ import {
 	CardTitle,
 } from "@repo/design-system/components/ui/card";
 import type { WorkspaceMemberRole } from "@repo/domain";
-import { CheckCircle2Icon, LogInIcon, MailPlusIcon } from "lucide-react";
+import {
+	CheckCircle2Icon,
+	LogInIcon,
+	MailPlusIcon,
+	UserPlusIcon,
+} from "lucide-react";
+import type { Route } from "next";
 import { useState, useTransition } from "react";
 import { formatDate } from "@/lib/format-date";
 
@@ -50,6 +56,14 @@ export const InviteAcceptancePage = ({
 	>("idle");
 	const [errorMessage, setErrorMessage] = useState<string | null>(null);
 	const [, startTransition] = useTransition();
+	const invitePath = `/invite/${encodeURIComponent(token)}` as Route;
+	const signInHref = `/sign-in?${new URLSearchParams({
+		next: invitePath,
+	}).toString()}` as Route;
+	const signUpHref = `/sign-up?${new URLSearchParams({
+		email: invite.email,
+		next: invitePath,
+	}).toString()}` as Route;
 
 	const handleAccept = () => {
 		setAcceptState("accepting");
@@ -87,11 +101,11 @@ export const InviteAcceptancePage = ({
 		});
 	};
 
-	// Not authenticated — prompt to sign in
+	// Not authenticated — prompt to create an account or sign in
 	if (!isAuthenticated) {
 		return (
-			<div className="flex min-h-screen items-center justify-center bg-background">
-				<Card className="max-w-md w-full">
+			<div className="flex min-h-screen items-center justify-center bg-background px-6 py-10">
+				<Card className="w-full max-w-md border-border/70">
 					<CardHeader className="text-center">
 						<div className="mx-auto mb-4 flex size-12 items-center justify-center rounded-full bg-emerald-100 dark:bg-emerald-950/30">
 							<MailPlusIcon className="size-6 text-emerald-600 dark:text-emerald-400" />
@@ -100,13 +114,19 @@ export const InviteAcceptancePage = ({
 							You&apos;ve been invited to {invite.workspaceName}
 						</CardTitle>
 						<CardDescription>
-							Sign in with {invite.email} to accept this invite as{" "}
-							{formatRoleLabel(invite.role)}.
+							Create an account or sign in with {invite.email} to accept this
+							invite as {formatRoleLabel(invite.role)}.
 						</CardDescription>
 					</CardHeader>
-					<CardContent className="flex justify-center">
-						<a href={`/sign-in?redirect=/invite/${token}`}>
-							<Button type="button">
+					<CardContent className="flex flex-col gap-3">
+						<a href={signUpHref}>
+							<Button className="w-full" type="button">
+								<UserPlusIcon className="size-4" />
+								Create account
+							</Button>
+						</a>
+						<a href={signInHref}>
+							<Button className="w-full" type="button" variant="outline">
 								<LogInIcon className="size-4" />
 								Sign in to accept
 							</Button>

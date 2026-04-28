@@ -26,14 +26,9 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { type FormEvent, useState, useTransition } from "react";
 import { createBrowserSupabaseClient } from "../client";
+import { appendNextParam, sanitizeNextPath } from "./redirect-paths";
 
-export const sanitizeNextPath = (candidate: string | null): Route => {
-	if (!candidate?.startsWith("/") || candidate.startsWith("//")) {
-		return "/" as Route;
-	}
-
-	return candidate as Route;
-};
+export { sanitizeNextPath } from "./redirect-paths";
 
 export const SignIn = () => {
 	const router = useRouter();
@@ -42,9 +37,11 @@ export const SignIn = () => {
 	const [password, setPassword] = useState("");
 	const [error, setError] = useState<string | null>(null);
 	const [isPending, startTransition] = useTransition();
-	const nextPath = sanitizeNextPath(searchParams.get("next"));
+	const nextPath = sanitizeNextPath(
+		searchParams.get("next") ?? searchParams.get("redirect"),
+	);
 	const callbackError = searchParams.get("error");
-	const signUpPath = "/sign-up" as Route;
+	const signUpPath = appendNextParam("/sign-up" as Route, nextPath);
 
 	const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
 		event.preventDefault();

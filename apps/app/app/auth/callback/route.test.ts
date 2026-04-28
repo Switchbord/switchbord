@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // Hoisted mocks — must be declared before vi.mock() calls
 const exchangeCodeForSessionMock = vi.hoisted(() => vi.fn());
+const verifyOtpMock = vi.hoisted(() => vi.fn());
 const captureMock = vi.hoisted(() => vi.fn());
 const shutdownMock = vi.hoisted(() => vi.fn());
 const resolveOperatorWorkspaceAccessMock = vi.hoisted(() => vi.fn());
@@ -10,6 +11,7 @@ vi.mock("@repo/auth/server", () => ({
 	createServerSupabaseClient: vi.fn().mockResolvedValue({
 		auth: {
 			exchangeCodeForSession: exchangeCodeForSessionMock,
+			verifyOtp: verifyOtpMock,
 		},
 	}),
 }));
@@ -69,6 +71,7 @@ describe("GET /auth/callback", () => {
 			data: { session: null },
 			error: null,
 		});
+		verifyOtpMock.mockResolvedValue({ error: null });
 		shutdownMock.mockResolvedValue(undefined);
 	});
 
@@ -84,6 +87,106 @@ describe("GET /auth/callback", () => {
 		const location = response.headers.get("location") ?? "";
 		expect(location).toContain("/sign-in");
 		expect(location).toContain("error=auth_callback_failed");
+	});
+
+	it("verifies OTP token_hash links and redirects to a safe relative next path", async () => {
+		const response = await GET(
+			makeRequest({
+				token_hash: "token-hash",
+				type: "recovery",
+				next: "/update-password",
+			}),
+		);
+
+		expect(verifyOtpMock).toHaveBeenCalledWith({
+			type: "recovery",
+			token_hash: "token-hash",
+		});
+		expect(response.status).toBe(307);
+		const location = response.headers.get("location") ?? "";
+		expect(new URL(location).pathname).toBe("/update-password");
+	});
+
+	it.each([
+		"https://evil.com/phish",
+		"/\\evil.com",
+		"/%2fevil.com",
+		"/invite/../admin",
+		"/invite/%2e%2e/admin",
+		"/invite/%2e%2e%2fadmin",
+	])("blocks unsafe next param %s for OTP token_hash links", async (next) => {
+		const response = await GET(
+			makeRequest({
+				token_hash: "token-hash",
+				type: "recovery",
+				next,
+			}),
+		);
+
+		expect(response.status).toBe(307);
+		const location = response.headers.get("location") ?? "";
+		expect(new URL(location).origin).toBe(ORIGIN);
+		expect(new URL(location).pathname).toBe("/");
+	});
+
+	it("preserves invite acceptance redirects after email confirmation without auto-accepting by email", async () => {
+		const user = makeUser({ app_metadata: { provider: "email" } });
+		exchangeCodeForSessionMock.mockResolvedValue({
+			data: { session: makeSession(user) },
+			error: null,
+		});
+
+		const response = await GET(
+			makeRequest({ code: "signup-code", next: "/invite/invite-123" }),
+		);
+
+		expect(response.status).toBe(307);
+		const location = response.headers.get("location") ?? "";
+		expect(new URL(location).pathname).toBe("/invite/invite-123");
+		expect(resolveOperatorWorkspaceAccessMock).not.toHaveBeenCalled();
+	});
+
+	it("preserves password update redirect after a recovery code exchange", async () => {
+		const user = makeUser({ app_metadata: { provider: "email" } });
+		exchangeCodeForSessionMock.mockResolvedValue({
+			data: { session: makeSession(user) },
+			error: null,
+		});
+		resolveOperatorWorkspaceAccessMock.mockResolvedValue({
+			status: "no_workspace",
+			nextStep: "Create a workspace to get started.",
+		});
+
+		const response = await GET(
+			makeRequest({ code: "recovery-code", next: "/update-password" }),
+		);
+
+		expect(response.status).toBe(307);
+		const location = response.headers.get("location") ?? "";
+		expect(new URL(location).pathname).toBe("/update-password");
+	});
+
+	it.each([
+		"/invite/../admin",
+		"/invite/%2e%2e/admin",
+		"/invite/%2e%2e%2fadmin",
+	])("does not skip workspace access resolution for unsafe invite next param %s", async (next) => {
+		const user = makeUser({ app_metadata: { provider: "email" } });
+		exchangeCodeForSessionMock.mockResolvedValue({
+			data: { session: makeSession(user) },
+			error: null,
+		});
+		resolveOperatorWorkspaceAccessMock.mockResolvedValue({
+			status: "no_workspace",
+			nextStep: "Create a workspace to get started.",
+		});
+
+		const response = await GET(makeRequest({ code: "signup-code", next }));
+
+		expect(resolveOperatorWorkspaceAccessMock).toHaveBeenCalledTimes(1);
+		expect(response.status).toBe(307);
+		const location = response.headers.get("location") ?? "";
+		expect(new URL(location).pathname).toBe("/create-workspace");
 	});
 
 	// -----------------------------------------------------------------------
