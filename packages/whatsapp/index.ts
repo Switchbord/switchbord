@@ -690,7 +690,11 @@ const getMessageReplyMetadata = (
 		}
 
 		const nfmReply = asRecord(interactive?.nfm_reply);
-		if (asString(interactive?.type) === "nfm_reply" && nfmReply) {
+		if (
+			asString(interactive?.type) === "nfm_reply" &&
+			nfmReply &&
+			asString(nfmReply.name) === "flow"
+		) {
 			const responseJson = asString(nfmReply.response_json);
 			let flowResponse: Record<string, unknown> | undefined;
 			let flowToken: string | undefined;
@@ -981,6 +985,10 @@ export const buildMetaSendPayload = (input: {
 			}
 			if (!input.flowToken) {
 				throw new Error("flow_token_required");
+			}
+
+			if (input.interactiveHeader && input.interactiveHeader.type !== "text") {
+				throw new Error("flow_header_text_required");
 			}
 
 			const header = input.interactiveHeader

@@ -527,6 +527,23 @@ describe("buildMetaSendPayload", () => {
 		).toThrowError("flow_token_required");
 	});
 
+	it("rejects non-text headers for interactive flow payloads", () => {
+		expect(() =>
+			buildMetaSendPayload({
+				to: "+155****4567",
+				body: "Hello",
+				sendMode: "interactive",
+				interactiveType: "flow",
+				interactiveHeader: {
+					type: "image",
+					image: { link: "https://example.com/header.png" },
+				},
+				flowId: "flow-1",
+				flowToken: "token-1",
+			}),
+		).toThrowError("flow_header_text_required");
+	});
+
 	it("preserves recipient normalization for interactive flow payloads", () => {
 		const payload = buildMetaSendPayload({
 			to: "39 333 123 4567",
@@ -717,6 +734,32 @@ describe("extractMetaWebhookSignals", () => {
 				interest: "call_me",
 			},
 		});
+	});
+
+	it("does not normalize non-flow nfm_reply as an interactive flow reply", () => {
+		const signals = extractMetaWebhookSignals(
+			envelopeWithMessage({
+				type: "interactive",
+				interactive: {
+					type: "nfm_reply",
+					nfm_reply: {
+						name: "other",
+						body: "Sent",
+						response_json: JSON.stringify({
+							flow_token: "journey_run:run-1:node:node-1",
+						}),
+					},
+				},
+			}),
+		);
+
+		expect(signals.messages[0]).toMatchObject({
+			type: "interactive",
+			body: "Sent",
+		});
+		expect(signals.messages[0]?.replyKind).toBeUndefined();
+		expect(signals.messages[0]?.flowToken).toBeUndefined();
+		expect(signals.messages[0]?.flowResponse).toBeUndefined();
 	});
 
 	it("does not throw on invalid nfm_reply response_json", () => {
