@@ -1,0 +1,574 @@
+import { describe, expect, it } from "vitest";
+import { executeCampaignResponseRouteInSupabase } from "./campaigns";
+
+type Row = Record<string, unknown>;
+
+type FakeDb = {
+	campaigns: Row[];
+	campaign_recipients: Row[];
+	contacts: Row[];
+	conversations: Row[];
+	messages: Row[];
+	message_events: Row[];
+	consent_events: Row[];
+	tags: Row[];
+	contact_tag_links: Row[];
+	audit_logs: Row[];
+};
+
+const timestamp = "2026-04-28T10:00:00.000Z";
+
+const metadata = {
+	responseRoutes: {
+		futura_not_booked: {
+			label: "Non ho prenotato",
+			actions: [
+				{ type: "tag_contact", tagLabel: "Futura interested/not booked" },
+				{ type: "open_conversation", queue: "sales" },
+			],
+		},
+		futura_already_booked: {
+			label: "Ho già prenotato",
+			actions: [{ type: "tag_contact", tagLabel: "Futura already booked" }],
+		},
+		marketing_opt_out: {
+			label: "Non contattatemi",
+			actions: [{ type: "record_opt_out", reason: "marketing_button" }],
+		},
+	},
+};
+
+const createBaseDb = (overrides: Partial<FakeDb> = {}): FakeDb => ({
+	campaigns: [
+		{
+			id: "campaign-1",
+			workspace_id: "ws-1",
+			channel_id: "channel-1",
+			metadata,
+		},
+	],
+	campaign_recipients: [
+		{
+			id: "recipient-1",
+			workspace_id: "ws-1",
+			campaign_id: "campaign-1",
+			contact_id: "contact-1",
+			message_id: "outbound-1",
+			status: "delivered",
+			metadata: {},
+			responded_at: null,
+			response_button_id: null,
+			response_button_title: null,
+			response_inbound_message_id: null,
+		},
+	],
+	contacts: [
+		{
+			id: "contact-1",
+			workspace_id: "ws-1",
+			wa_id: "393001112222",
+			phone_e164: "+393001112222",
+			subscriber_status: "subscribed",
+			consent_state: "opted_in",
+			metadata: {},
+		},
+	],
+	conversations: [
+		{
+			id: "conversation-1",
+			workspace_id: "ws-1",
+			channel_id: "channel-1",
+			contact_id: "contact-1",
+			status: "resolved",
+			queue: "general",
+			metadata: {},
+		},
+	],
+	messages: [
+		{
+			id: "outbound-1",
+			workspace_id: "ws-1",
+			conversation_id: "conversation-1",
+			channel_id: "channel-1",
+			contact_id: "contact-1",
+			provider_message_id: "wamid.outbound-1",
+			direction: "outbound",
+			payload: {
+				campaignId: "campaign-1",
+				campaignRecipientId: "recipient-1",
+			},
+		},
+	],
+	message_events: [],
+	consent_events: [],
+	tags: [],
+	contact_tag_links: [],
+	audit_logs: [],
+	...overrides,
+});
+
+const createFakeAdmin = (db: FakeDb) => {
+	const idCounters: Record<string, number> = {};
+	const nextId = (table: string) => {
+		idCounters[table] = (idCounters[table] ?? 0) + 1;
+		return `${table}-${idCounters[table]}`;
+	};
+
+	class Query {
+		private filters: Array<(row: Row) => boolean> = [];
+		private limitCount: number | null = null;
+		private pendingUpdate: Row | null = null;
+		private pendingInsert: Row | Row[] | null = null;
+		private updatedRows: Row[] | null = null;
+		private upsertOptions: { onConflict?: string; ignoreDuplicates?: boolean } =
+			{};
+
+		constructor(private readonly table: keyof FakeDb) {}
+
+		select(_clause = "*") {
+			return this;
+		}
+
+		eq(column: string, value: unknown) {
+			this.filters.push((row) => row[column] === value);
+			return this;
+		}
+
+		is(column: string, value: unknown) {
+			this.filters.push((row) => {
+				if (value === null) return row[column] == null;
+				return row[column] === value;
+			});
+			return this;
+		}
+
+		in(column: string, values: readonly unknown[]) {
+			const valueSet = new Set(values);
+			this.filters.push((row) => valueSet.has(row[column]));
+			return this;
+		}
+
+		order(_column: string, _options: { ascending?: boolean } = {}) {
+			return this;
+		}
+
+		limit(count: number) {
+			this.limitCount = count;
+			return this;
+		}
+
+		insert(row: Row | Row[]) {
+			this.pendingInsert = row;
+			this.upsertOptions = {};
+			return this;
+		}
+
+		upsert(
+			row: Row | Row[],
+			options: { onConflict?: string; ignoreDuplicates?: boolean } = {},
+		) {
+			this.pendingInsert = row;
+			this.upsertOptions = options;
+			return this;
+		}
+
+		update(patch: Row) {
+			this.pendingUpdate = patch;
+			return this;
+		}
+
+		maybeSingle() {
+			this.applyUpdate();
+			return Promise.resolve({
+				data: this.rows()[0] ?? null,
+				error: null,
+			});
+		}
+
+		single() {
+			this.applyUpdate();
+			return Promise.resolve({
+				data: this.rows()[0] ?? null,
+				error: null,
+			});
+		}
+
+		// biome-ignore lint/suspicious/noThenProperty: fake Supabase query builders are awaitable in adapter tests.
+		then(resolve: (value: { data: Row[] | null; error: null }) => unknown) {
+			this.applyUpdate();
+			return Promise.resolve({
+				data: this.rows(),
+				error: null,
+			}).then(resolve);
+		}
+
+		private rows() {
+			const inserted = this.applyInsert();
+			let rows =
+				this.updatedRows ??
+				inserted ??
+				db[this.table].filter((row) =>
+					this.filters.every((filter) => filter(row)),
+				);
+			if (this.limitCount !== null) rows = rows.slice(0, this.limitCount);
+			return rows;
+		}
+
+		private applyUpdate() {
+			if (!this.pendingUpdate) return;
+			const rowsToUpdate = db[this.table].filter((row) =>
+				this.filters.every((filter) => filter(row)),
+			);
+			for (const row of rowsToUpdate) {
+				Object.assign(row, this.pendingUpdate);
+			}
+			this.updatedRows = rowsToUpdate;
+			this.pendingUpdate = null;
+		}
+
+		private applyInsert() {
+			if (!this.pendingInsert) return null;
+			const inputRows = Array.isArray(this.pendingInsert)
+				? this.pendingInsert
+				: [this.pendingInsert];
+			const inserted: Row[] = [];
+			for (const entry of inputRows) {
+				const duplicate = this.findDuplicate(entry);
+				if (duplicate) {
+					if (!this.upsertOptions.ignoreDuplicates)
+						Object.assign(duplicate, entry);
+					inserted.push(duplicate);
+					continue;
+				}
+				const row = {
+					id: entry.id ?? nextId(String(this.table)),
+					created_at: entry.created_at ?? timestamp,
+					updated_at: entry.updated_at ?? timestamp,
+					...entry,
+				};
+				db[this.table].push(row);
+				inserted.push(row);
+			}
+			this.pendingInsert = null;
+			return inserted;
+		}
+
+		private findDuplicate(entry: Row) {
+			if (!this.upsertOptions.onConflict) return undefined;
+			const columns = this.upsertOptions.onConflict
+				.split(",")
+				.map((column) => column.trim());
+			return db[this.table].find((row) =>
+				columns.every((column) => row[column] === entry[column]),
+			);
+		}
+	}
+
+	return {
+		from(table: keyof FakeDb) {
+			if (!(table in db))
+				throw new Error(`missing fake table: ${String(table)}`);
+			return new Query(table);
+		},
+	};
+};
+
+const executeRoute = async (
+	db: FakeDb,
+	buttonId: string,
+	overrides: Partial<
+		Parameters<typeof executeCampaignResponseRouteInSupabase>[2]
+	> = {},
+) =>
+	executeCampaignResponseRouteInSupabase(createFakeAdmin(db) as never, "ws-1", {
+		contactId: "contact-1",
+		channelId: "channel-1",
+		conversationId: "conversation-1",
+		buttonId,
+		buttonTitle: "Button title",
+		inboundMessageId: "inbound-1",
+		providerMessageId: "wamid.inbound-1",
+		originProviderMessageId: "wamid.outbound-1",
+		...overrides,
+	});
+
+describe("executeCampaignResponseRouteInSupabase", () => {
+	it("records futura_not_booked, tags the contact, and opens a sales conversation", async () => {
+		const db = createBaseDb({
+			conversations: [
+				{
+					id: "conversation-1",
+					workspace_id: "ws-1",
+					channel_id: "channel-1",
+					contact_id: "contact-1",
+					status: "resolved",
+					queue: "general",
+					metadata: { existing: true },
+				},
+			],
+		});
+
+		await expect(executeRoute(db, "futura_not_booked")).resolves.toMatchObject({
+			handled: true,
+			buttonId: "futura_not_booked",
+		});
+
+		expect(db.campaign_recipients[0]?.metadata).toMatchObject({
+			response: {
+				buttonId: "futura_not_booked",
+				buttonTitle: "Button title",
+				inboundMessageId: "inbound-1",
+				providerMessageId: "wamid.inbound-1",
+			},
+		});
+		expect(db.tags).toEqual([
+			expect.objectContaining({
+				workspace_id: "ws-1",
+				label: "Futura interested/not booked",
+			}),
+		]);
+		expect(db.contact_tag_links).toEqual([
+			expect.objectContaining({ contact_id: "contact-1", tag_id: "tags-1" }),
+		]);
+		expect(db.conversations[0]).toMatchObject({
+			status: "open",
+			queue: "sales",
+			metadata: {
+				existing: true,
+				campaignResponseRoute: expect.objectContaining({
+					buttonId: "futura_not_booked",
+				}),
+			},
+		});
+	});
+
+	it("records futura_already_booked and does not opt the contact out", async () => {
+		const db = createBaseDb();
+
+		await executeRoute(db, "futura_already_booked");
+
+		expect(db.campaign_recipients[0]?.metadata).toMatchObject({
+			response: { buttonId: "futura_already_booked" },
+		});
+		expect(db.tags).toEqual([
+			expect.objectContaining({ label: "Futura already booked" }),
+		]);
+		expect(db.consent_events).toHaveLength(0);
+		expect(db.contacts[0]).toMatchObject({
+			subscriber_status: "subscribed",
+			consent_state: "opted_in",
+		});
+	});
+
+	it("records marketing_opt_out, creates a campaign_button consent event, and suppresses future sends", async () => {
+		const db = createBaseDb();
+
+		await executeRoute(db, "marketing_opt_out");
+
+		expect(db.campaign_recipients[0]?.metadata).toMatchObject({
+			response: { buttonId: "marketing_opt_out" },
+		});
+		expect(db.consent_events).toEqual([
+			expect.objectContaining({
+				workspace_id: "ws-1",
+				contact_id: "contact-1",
+				event_type: "opted_out",
+				source: "campaign_button",
+				metadata: expect.objectContaining({
+					buttonId: "marketing_opt_out",
+					campaignId: "campaign-1",
+					campaignRecipientId: "recipient-1",
+				}),
+			}),
+		]);
+		expect(db.contacts[0]).toMatchObject({
+			subscriber_status: "unsubscribed",
+			consent_state: "opted_out",
+		});
+	});
+
+	it("is idempotent for duplicate webhook deliveries", async () => {
+		const db = createBaseDb();
+
+		await executeRoute(db, "marketing_opt_out");
+		await executeRoute(db, "marketing_opt_out");
+
+		expect(db.consent_events).toHaveLength(1);
+		expect(
+			db.audit_logs.filter((row) => row.action === "campaign.response.routed"),
+		).toHaveLength(1);
+	});
+
+	it("records a retryable failed route status when the first attempt fails after claiming the response", async () => {
+		const db = createBaseDb();
+		const admin = createFakeAdmin(db);
+		let firstAttempt = true;
+		const originalFrom = admin.from;
+		admin.from = ((table: keyof FakeDb) => {
+			const query = originalFrom(table) as ReturnType<typeof originalFrom>;
+			if (table !== "consent_events") return query;
+			const originalInsert = query.insert.bind(query);
+			query.insert = ((row: Row | Row[]) => {
+				if (firstAttempt) {
+					firstAttempt = false;
+					throw new Error("transient consent insert failure");
+				}
+				return originalInsert(row);
+			}) as typeof query.insert;
+			return query;
+		}) as typeof admin.from;
+
+		await expect(
+			executeCampaignResponseRouteInSupabase(admin as never, "ws-1", {
+				contactId: "contact-1",
+				channelId: "channel-1",
+				conversationId: "conversation-1",
+				buttonId: "marketing_opt_out",
+				buttonTitle: "Button title",
+				inboundMessageId: "inbound-1",
+				providerMessageId: "wamid.inbound-1",
+				originProviderMessageId: "wamid.outbound-1",
+			}),
+		).rejects.toThrow("transient consent insert failure");
+		expect(db.campaign_recipients[0]?.metadata).toMatchObject({
+			response: {
+				inboundMessageId: "inbound-1",
+				routeActionStatus: "failed",
+				routeActionError: "transient consent insert failure",
+			},
+		});
+
+		await expect(
+			executeCampaignResponseRouteInSupabase(admin as never, "ws-1", {
+				contactId: "contact-1",
+				channelId: "channel-1",
+				conversationId: "conversation-1",
+				buttonId: "marketing_opt_out",
+				buttonTitle: "Button title",
+				inboundMessageId: "inbound-1",
+				providerMessageId: "wamid.inbound-1",
+				originProviderMessageId: "wamid.outbound-1",
+			}),
+		).resolves.toMatchObject({ handled: true, duplicate: false });
+		expect(db.consent_events).toHaveLength(1);
+		expect(db.campaign_recipients[0]?.metadata).toMatchObject({
+			response: {
+				inboundMessageId: "inbound-1",
+				routeActionStatus: "succeeded",
+			},
+		});
+	});
+
+	it("safely no-ops unknown buttons and unknown campaign source without side effects", async () => {
+		const unknownButtonDb = createBaseDb();
+		await expect(
+			executeRoute(unknownButtonDb, "does_not_exist"),
+		).resolves.toMatchObject({
+			handled: false,
+			reason: "unknown_button",
+		});
+		expect(unknownButtonDb.campaign_recipients[0]?.metadata).toEqual({});
+		expect(unknownButtonDb.consent_events).toHaveLength(0);
+		expect(unknownButtonDb.contact_tag_links).toHaveLength(0);
+
+		const unknownSourceDb = createBaseDb();
+		await expect(
+			executeRoute(unknownSourceDb, "futura_not_booked", {
+				originProviderMessageId: "wamid.missing",
+				campaignId: null,
+				campaignRecipientId: null,
+			}),
+		).resolves.toMatchObject({ handled: false, reason: "unknown_source" });
+		expect(unknownSourceDb.campaign_recipients[0]?.metadata).toEqual({});
+		expect(unknownSourceDb.contact_tag_links).toHaveLength(0);
+	});
+
+	it("records marketing opt-out even when campaign source cannot be resolved", async () => {
+		const db = createBaseDb();
+
+		await expect(
+			executeRoute(db, "marketing_opt_out", {
+				originProviderMessageId: "wamid.missing",
+				campaignId: null,
+				campaignRecipientId: null,
+			}),
+		).resolves.toMatchObject({ handled: false, reason: "unknown_source" });
+		expect(db.campaign_recipients[0]?.metadata).toEqual({});
+		expect(db.consent_events).toEqual([
+			expect.objectContaining({
+				event_type: "opted_out",
+				source: "campaign_button",
+				metadata: expect.objectContaining({
+					buttonId: "marketing_opt_out",
+					campaignId: null,
+					campaignRecipientId: null,
+					sourceResolution: "unknown_source",
+				}),
+			}),
+		]);
+		expect(db.contacts[0]).toMatchObject({
+			subscriber_status: "unsubscribed",
+			consent_state: "opted_out",
+		});
+	});
+
+	it("does not link a configured tagId from another workspace", async () => {
+		const db = createBaseDb({
+			campaigns: [
+				{
+					id: "campaign-1",
+					workspace_id: "ws-1",
+					channel_id: "channel-1",
+					metadata: {
+						responseRoutes: {
+							futura_already_booked: {
+								label: "Ho già prenotato",
+								actions: [{ type: "tag_contact", tagId: "tag-other" }],
+							},
+						},
+					},
+				},
+			],
+			tags: [
+				{
+					id: "tag-other",
+					workspace_id: "ws-2",
+					label: "Wrong workspace",
+				},
+			],
+		});
+
+		await expect(
+			executeRoute(db, "futura_already_booked"),
+		).resolves.toMatchObject({ handled: true, actions: ["audit"] });
+		expect(db.contact_tag_links).toHaveLength(0);
+		expect(db.audit_logs).toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({
+					action: "campaign.response.tag_workspace_mismatch",
+				}),
+			]),
+		);
+	});
+
+	it("preserves the first campaign response and ignores later different buttons", async () => {
+		const db = createBaseDb();
+
+		await executeRoute(db, "futura_already_booked");
+		await expect(
+			executeRoute(db, "futura_not_booked", {
+				inboundMessageId: "inbound-2",
+				providerMessageId: "wamid.inbound-2",
+			}),
+		).resolves.toMatchObject({
+			handled: false,
+			reason: "not_first_response",
+		});
+
+		expect(db.campaign_recipients[0]?.metadata).toMatchObject({
+			response: { buttonId: "futura_already_booked" },
+		});
+		expect(db.contact_tag_links).toHaveLength(1);
+		expect(db.conversations[0]).toMatchObject({ status: "resolved" });
+	});
+});

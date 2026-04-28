@@ -7,8 +7,6 @@ export const FUTURA_CAMPAIGN_RESPONSE_BUTTON_IDS = [
 	"marketing_opt_out",
 ] as const;
 
-const buttonIdSchema = z.enum(FUTURA_CAMPAIGN_RESPONSE_BUTTON_IDS);
-
 export const campaignAudienceDefinitionSchema = z
 	.object({
 		kind: z.enum(["all", "tags", "segment"]),
@@ -83,10 +81,13 @@ export const campaignResponseRouteSchema = z.object({
 	actions: z.array(campaignResponseRouteActionSchema).min(1),
 });
 
-export const campaignResponseRoutesSchema = z.record(
-	buttonIdSchema,
-	campaignResponseRouteSchema,
-);
+export const campaignResponseRoutesSchema = z
+	.object({
+		futura_not_booked: campaignResponseRouteSchema.optional(),
+		futura_already_booked: campaignResponseRouteSchema.optional(),
+		marketing_opt_out: campaignResponseRouteSchema.optional(),
+	})
+	.strict();
 
 export const campaignLaunchSafetySchema = z.object({
 	requireDryRun: z.boolean().optional(),

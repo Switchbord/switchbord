@@ -18,6 +18,7 @@ import {
 } from "../broadcast-events";
 import { classifyAndTagMessage } from "../classifier";
 import { readWorkspaceSecret } from "../vault-store";
+import { executeCampaignResponseRouteInSupabase } from "./campaigns";
 import { recordConsentEventInSupabase } from "./consent";
 import { upsertInboundContact } from "./contacts";
 import type { JourneyRunWaitSnapshot } from "./journey-engine";
@@ -79,6 +80,13 @@ const extractInboundButtonId = (
 	return normalizeInboundButtonId(
 		(buttonReply?.id as string | null) ?? (listReply?.id as string | null),
 	);
+};
+
+const extractInboundReplyContextMessageId = (
+	raw: Record<string, unknown>,
+): string | null => {
+	const context = readRecord(raw.context);
+	return normalizeInboundButtonId(context?.id as string | null);
 };
 
 const normalizeWaitSnapshot = (
@@ -720,6 +728,36 @@ export const processStoredWebhookEventInSupabase = async (
 			context.workspaceId,
 		);
 
+		const inboundButtonId =
+			message.buttonId ?? extractInboundButtonId(message.type, message.raw);
+		if (inboundButtonId) {
+			try {
+				await executeCampaignResponseRouteInSupabase(
+					admin,
+					context.workspaceId,
+					{
+						contactId: contact.id,
+						channelId,
+						conversationId: conversation.id,
+						buttonId: inboundButtonId,
+						buttonTitle: message.buttonTitle ?? message.body,
+						inboundMessageId: persistedMessage.id,
+						providerMessageId: message.providerMessageId,
+						originProviderMessageId: extractInboundReplyContextMessageId(
+							message.raw,
+						),
+					},
+				);
+			} catch (campaignRouteError) {
+				// Non-critical — never lose inbound persistence because a campaign
+				// side-effect failed. The executor logs safe no-ops for unknown
+				// sources/buttons and throws only for actual storage failures.
+				console.warn(
+					`[processStoredWebhookEvent] campaign response routing failed for contact ${contact.id}: ${campaignRouteError instanceof Error ? campaignRouteError.message : String(campaignRouteError)}`,
+				);
+			}
+		}
+
 		// BORD-193: Consent keyword detection (supersedes H-06 opt-out-only logic)
 		if (!existingMessage.data) {
 			// BORD-61: Auto-consent for new contacts — inbound message = implicit opt-in
@@ -737,34 +775,6 @@ export const processStoredWebhookEventInSupabase = async (
 						providerMessageId: message.providerMessageId,
 					},
 				});
-			}
-
-			if (message.buttonId === "marketing_opt_out") {
-				await recordConsentEventInSupabase(admin, {
-					workspaceId: context.workspaceId,
-					contactId: contact.id,
-					channelId,
-					eventType: "opted_out",
-					source: "campaign_button",
-					actor: "system",
-					metadata: {
-						buttonId: message.buttonId,
-						buttonTitle: message.buttonTitle ?? message.body,
-						providerMessageId: message.providerMessageId,
-						replyKind: message.replyKind ?? "button",
-					},
-				});
-
-				const buttonOptOutUpdate = await admin
-					.from("contacts")
-					.update({ subscriber_status: "unsubscribed" })
-					.eq("id", contact.id)
-					.eq("workspace_id", context.workspaceId);
-				if (buttonOptOutUpdate.error) {
-					throw new Error(
-						`update subscriber_status for campaign-button opt-out contact ${contact.id}: ${buttonOptOutUpdate.error.message}`,
-					);
-				}
 			}
 
 			const consentKeyword = message.replyKind
