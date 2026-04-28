@@ -314,12 +314,22 @@ export function TemplateBuilderShell({ mode, initialTemplate }: Props) {
 	// Detect variables for the right-pane sample panel.
 	const variableTokens = useMemo(() => {
 		const set = new Set<string>();
-		for (const c of components) {
-			if ("text" in c && typeof c.text === "string") {
-				for (const m of c.text.matchAll(/\{\{(\d+)\}\}/g)) set.add(m[1]);
+		const walk = (comps: WaComponent[]) => {
+			for (const c of comps) {
+				if ("text" in c && typeof c.text === "string") {
+					for (const m of (c.text as string).matchAll(/\{\{(\d+)\}\}/g)) {
+						set.add(m[1]);
+					}
+				}
+				if (c.type === "CAROUSEL" && "cards" in c) {
+					for (const card of c.cards) {
+						walk(card.components as WaComponent[]);
+					}
+				}
 			}
-		}
-		return [...set].sort();
+		};
+		walk(components);
+		return [...set].sort((a, b) => Number(a) - Number(b));
 	}, [components]);
 
 	const persist = useCallback(

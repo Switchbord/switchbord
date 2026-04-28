@@ -109,8 +109,8 @@ export const rowToBuilderTemplate = (row: TemplateRow): BuilderTemplate => {
 		status: row.status === "draft" ? "PENDING" : statusDbToWa(row.status),
 		rejectionReason: row.rejection_reason ?? undefined,
 		components: rawComponents as WaComponent[],
-		createdAt: row.created_at ?? new Date().toISOString(),
-		updatedAt: row.updated_at ?? new Date().toISOString(),
+		createdAt: (row.created_at as string) ?? new Date().toISOString(),
+		updatedAt: (row.updated_at as string) ?? new Date().toISOString(),
 	};
 };
 
@@ -118,18 +118,41 @@ export const extractVariablesFromBuilderTemplate = (
 	components: WaComponent[],
 ): string[] => {
 	const variables = new Set<string>();
-	for (const c of components) {
-		if ("text" in c && typeof c.text === "string") {
-			const matches = c.text.matchAll(/\{\{([^}]+)\}\}/g);
-			for (const m of matches) variables.add(`{{${m[1]}}}`);
+
+	const walk = (comps: WaComponent[]) => {
+		for (const c of comps) {
+			if ("text" in c && typeof c.text === "string") {
+				const matches = c.text.matchAll(/\{\{([^}]+)\}\}/g);
+				for (const m of matches) variables.add(`{{${m[1]}}}`);
+			}
+			if (c.type === "CAROUSEL" && "cards" in c) {
+				for (const card of c.cards) {
+					walk(card.components as WaComponent[]);
+				}
+			}
 		}
-	}
+	};
+
+	walk(components);
 	return [...variables];
 };
 
 export const extractBodyPreview = (components: WaComponent[]): string => {
 	const body = components.find((c) => c.type === "BODY");
-	return body && "text" in body ? body.text : "";
+	if (body && "text" in body) return body.text;
+
+	// Fallback to first carousel card body if main body is empty/missing
+	const carousel = components.find((c) => c.type === "CAROUSEL");
+	if (carousel && "cards" in carousel && carousel.cards[0]) {
+		const cardBody = carousel.cards[0].components.find(
+			(c) => c.type === "BODY",
+		);
+		if (cardBody && "text" in cardBody && typeof cardBody.text === "string") {
+			return cardBody.text;
+		}
+	}
+
+	return "";
 };
 
 export const createEmptyTemplate = (): BuilderTemplate => ({

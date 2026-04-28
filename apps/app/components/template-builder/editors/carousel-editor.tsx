@@ -349,7 +349,33 @@ export function CarouselEditor({ value, onChange }: Props) {
 
 	const addCard = () => {
 		if (cards.length >= CAROUSEL_CARDS_MAX) return;
-		updateCards([...cards, createEmptyCard()]);
+		// Meta Rule: Carousel cards must be uniform in structure.
+		// New card should copy structure from first card
+		const structureSource = cards[0] ?? createEmptyCard();
+		const emptyCard = {
+			...createEmptyCard(),
+			components: createEmptyCard().components.map((c) => {
+				const sourceComp = structureSource.components.find(
+					(sc) => sc.type === c.type,
+				);
+				if (c.type === "HEADER" && sourceComp && "format" in sourceComp) {
+					return {
+						...c,
+						format: sourceComp.format as "IMAGE" | "VIDEO",
+					};
+				}
+				if (c.type === "BUTTONS" && sourceComp && "buttons" in sourceComp) {
+					return {
+						...c,
+						buttons: (sourceComp.buttons as Array<{ type: string }>).map((sb) =>
+							makeCardButton(sb.type as CardButton["type"]),
+						),
+					};
+				}
+				return c;
+			}),
+		};
+		updateCards([...cards, emptyCard]);
 	};
 
 	const removeCard = (idx: number) => {
@@ -366,7 +392,64 @@ export function CarouselEditor({ value, onChange }: Props) {
 	};
 
 	const updateCard = (idx: number, next: CarouselCard) => {
-		updateCards(cards.map((c, i) => (i === idx ? next : c)));
+		// Meta Rule: Carousel cards must be uniform in structure.
+		// If the structure of the edited card changed (header format or button count/types),
+		// we must propagate that to all other cards.
+		const currentCard = cards[idx];
+		const currentHeader = currentCard.components.find(
+			(c) => c.type === "HEADER",
+		) as { format: string } | undefined;
+		const nextHeader = next.components.find((c) => c.type === "HEADER") as
+			| { format: string }
+			| undefined;
+
+		const currentButtons = currentCard.components.find(
+			(c) => c.type === "BUTTONS",
+		) as { buttons: WaButton[] } | undefined;
+		const nextButtons = next.components.find((c) => c.type === "BUTTONS") as
+			| { buttons: WaButton[] }
+			| undefined;
+
+		const structureChanged =
+			currentHeader?.format !== nextHeader?.format ||
+			currentButtons?.buttons.length !== nextButtons?.buttons.length ||
+			currentButtons?.buttons.some(
+				(b, i) => b.type !== nextButtons?.buttons[i]?.type,
+			);
+
+		if (structureChanged) {
+			const nextCards = cards.map((c, i) => {
+				if (i === idx) return next;
+				// Sync structure but keep existing text/url/phone if possible
+				return {
+					...c,
+					components: c.components.map((comp) => {
+						if (comp.type === "HEADER" && nextHeader) {
+							return {
+								...comp,
+								format: nextHeader.format as "IMAGE" | "VIDEO",
+							};
+						}
+						if (comp.type === "BUTTONS" && nextButtons) {
+							return {
+								...comp,
+								buttons: nextButtons.buttons.map((nb, bi) => {
+									const existing = (comp as { buttons: WaButton[] }).buttons[
+										bi
+									];
+									if (existing?.type === nb.type) return existing;
+									return nb; // type changed, use new empty button from 'next'
+								}),
+							};
+						}
+						return comp;
+					}),
+				};
+			});
+			updateCards(nextCards);
+		} else {
+			updateCards(cards.map((c, i) => (i === idx ? next : c)));
+		}
 	};
 
 	return (
