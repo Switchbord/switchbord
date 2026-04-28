@@ -1,0 +1,147 @@
+{
+	"key": "futura_flow_followup",
+	"name": "Futura Flow follow-up",
+	"description": "Starter journey for Futura campaign responses: send the WhatsApp Flow, wait for completion, tag/attribute the contact, and hand off to sales.",
+	"trigger": {
+		"event": "webhook",
+		"context": {
+			"source": "campaign_response",
+			"required": [
+				"campaignId",
+				"campaignRecipientId",
+				"buttonId",
+				"inboundMessageId"
+			]
+		}
+	},
+	"graph": {
+		"nodes": [
+			{
+				"id": "trigger_campaign_response",
+				"type": "trigger",
+				"position": { "x": 0, "y": 0 },
+				"data": {
+					"type": "trigger",
+					"label": "Campaign response",
+					"config": { "event": "webhook", "webhookId": "campaign_response" }
+				}
+			},
+			{
+				"id": "send_futura_flow",
+				"type": "send_flow",
+				"position": { "x": 320, "y": 0 },
+				"data": {
+					"type": "send_flow",
+					"label": "Send Futura quote Flow",
+					"config": {
+						"flowId": "futura_quote_interest",
+						"cta": "Apri",
+						"body": "Ti preparo una proposta Futura aggiornata: rispondi a poche domande qui sotto.",
+						"startScreenId": "QUOTE_INTEREST",
+						"flowTokenStrategy": "run_id",
+						"initialData": {
+							"source": "campaign_response",
+							"campaignId": "{{triggerContext.campaignId}}",
+							"campaignRecipientId": "{{triggerContext.campaignRecipientId}}",
+							"buttonId": "{{triggerContext.buttonId}}",
+							"inboundMessageId": "{{triggerContext.inboundMessageId}}"
+						}
+					}
+				}
+			},
+			{
+				"id": "wait_for_flow_reply",
+				"type": "wait_for_reply",
+				"position": { "x": 640, "y": 0 },
+				"data": {
+					"type": "wait_for_reply",
+					"label": "Wait for Flow completion",
+					"config": {
+						"expectedType": "flow",
+						"timeoutHours": 48,
+						"buttonRoutes": {}
+					}
+				}
+			},
+			{
+				"id": "set_futura_attribute",
+				"type": "set_attribute",
+				"position": { "x": 960, "y": -120 },
+				"data": {
+					"type": "set_attribute",
+					"label": "Mark Futura Flow completed",
+					"config": { "key": "futura_flow_status", "value": "completed" }
+				}
+			},
+			{
+				"id": "tag_futura_flow_completed",
+				"type": "tag",
+				"position": { "x": 960, "y": 120 },
+				"data": {
+					"type": "tag",
+					"label": "Tag Futura Flow completed",
+					"config": { "op": "add", "tags": ["futura_flow_completed"] }
+				}
+			},
+			{
+				"id": "handoff_sales",
+				"type": "handoff",
+				"position": { "x": 1280, "y": 0 },
+				"data": {
+					"type": "handoff",
+					"label": "Hand off to sales",
+					"config": {
+						"target": "team",
+						"id": "sales",
+						"priority": "normal",
+						"needsHuman": true,
+						"note": "Review Futura Flow response and prepare quote follow-up."
+					}
+				}
+			},
+			{
+				"id": "end_completed",
+				"type": "end",
+				"position": { "x": 1600, "y": 0 },
+				"data": {
+					"type": "end",
+					"label": "Done",
+					"config": { "reason": "completed" }
+				}
+			}
+		],
+		"edges": [
+			{
+				"id": "e-trigger-send-flow",
+				"source": "trigger_campaign_response",
+				"target": "send_futura_flow"
+			},
+			{
+				"id": "e-send-flow-wait",
+				"source": "send_futura_flow",
+				"target": "wait_for_flow_reply"
+			},
+			{
+				"id": "e-wait-attribute",
+				"source": "wait_for_flow_reply",
+				"target": "set_futura_attribute"
+			},
+			{
+				"id": "e-attribute-tag",
+				"source": "set_futura_attribute",
+				"target": "tag_futura_flow_completed"
+			},
+			{
+				"id": "e-tag-handoff",
+				"source": "tag_futura_flow_completed",
+				"target": "handoff_sales"
+			},
+			{
+				"id": "e-handoff-end",
+				"source": "handoff_sales",
+				"target": "end_completed"
+			}
+		],
+		"viewport": { "x": 0, "y": 0, "zoom": 1 }
+	}
+}

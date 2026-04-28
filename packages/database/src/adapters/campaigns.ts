@@ -424,6 +424,7 @@ type CampaignRouteActionOutcome =
 	| "consent_opt_out"
 	| "conversation_opened"
 	| "contact_attribute_set"
+	| "journey_queued"
 	| "journey_unsupported"
 	| "tagged";
 
@@ -930,6 +931,151 @@ const updateCampaignResponseConversation = async (
 	return "conversation_opened";
 };
 
+const resolveConfiguredJourneyForCampaignResponse = async (
+	admin: SupabaseClient<Database>,
+	input: {
+		readonly workspaceId: string;
+		readonly journeyId?: string | null;
+		readonly journeyKey?: string | null;
+	},
+): Promise<{ readonly id: string }> => {
+	const journeyId = nonEmptyString(input.journeyId);
+	const journeyKey = nonEmptyString(input.journeyKey);
+	if (!journeyId && !journeyKey) {
+		throw new Error(
+			"campaign response start_journey requires journeyId or journeyKey",
+		);
+	}
+
+	let journeyQuery = admin
+		.from("journeys")
+		.select("id, status, last_published_at, definition")
+		.eq("workspace_id", input.workspaceId);
+	if (journeyId) {
+		journeyQuery = journeyQuery.eq("id", journeyId);
+	}
+
+	const journeyResult = journeyId
+		? await journeyQuery.maybeSingle()
+		: await journeyQuery;
+	if (journeyResult.error) {
+		throw new Error(
+			`load campaign response journey ${journeyId ?? journeyKey}: ${journeyResult.error.message}`,
+		);
+	}
+	const journeyCandidates = (
+		Array.isArray(journeyResult.data)
+			? journeyResult.data
+			: [journeyResult.data]
+	).filter(Boolean) as Array<
+		Pick<
+			Row<"journeys">,
+			"definition" | "id" | "last_published_at" | "status"
+		> & { key?: string | null }
+	>;
+	const journey = journeyId
+		? (journeyCandidates[0] ?? null)
+		: (journeyCandidates.find((candidate) => {
+				const definition = asRecord(candidate.definition);
+				return (
+					candidate.key === journeyKey ||
+					definition?.key === journeyKey ||
+					asRecord(definition?.metadata)?.key === journeyKey
+				);
+			}) ?? null);
+	if (!journey) {
+		throw new Error(
+			`campaign response journey ${journeyId ?? journeyKey} not found in workspace ${input.workspaceId}`,
+		);
+	}
+	if (journey.status !== "published" && journey.status !== "active") {
+		throw new Error(
+			`campaign response journey ${journey.id} is not active/published`,
+		);
+	}
+	if (journey.status === "published" && !journey.last_published_at) {
+		throw new Error(
+			`campaign response journey ${journey.id} is published without last_published_at`,
+		);
+	}
+
+	const versionResult = await admin
+		.from("journey_versions")
+		.select("id")
+		.eq("journey_id", journey.id)
+		.order("version_number", { ascending: false })
+		.limit(1);
+	if (versionResult.error) {
+		throw new Error(
+			`load campaign response journey version ${journey.id}: ${versionResult.error.message}`,
+		);
+	}
+	if ((versionResult.data ?? []).length === 0) {
+		throw new Error(
+			`campaign response journey ${journey.id} has no published journey_version`,
+		);
+	}
+
+	return { id: journey.id };
+};
+
+const CAMPAIGN_RESPONSE_START_JOURNEY_DEDUPE_KEY = (
+	campaignRecipientId: string,
+	buttonId: string,
+	journeyId: string,
+): string =>
+	`campaign-response:start-journey:${campaignRecipientId}:${buttonId}:${journeyId}`;
+
+const queueCampaignResponseStartJourney = async (
+	admin: SupabaseClient<Database>,
+	input: {
+		readonly workspaceId: string;
+		readonly contactId: string;
+		readonly channelId?: string | null;
+		readonly campaignId: string;
+		readonly campaignRecipientId: string;
+		readonly buttonId: string;
+		readonly inboundMessageId: string;
+		readonly action: Extract<
+			CampaignResponseRouteAction,
+			{ readonly type: "start_journey" }
+		>;
+	},
+): Promise<void> => {
+	const journey = await resolveConfiguredJourneyForCampaignResponse(admin, {
+		workspaceId: input.workspaceId,
+		journeyId: input.action.journeyId,
+		journeyKey: input.action.journeyKey,
+	});
+
+	await queueCampaignOutboxJobIdempotentlyInSupabase(
+		admin,
+		{
+			channelId: input.channelId ?? null,
+			jobType: "journey_trigger",
+			priority: 45,
+			dedupeKey: CAMPAIGN_RESPONSE_START_JOURNEY_DEDUPE_KEY(
+				input.campaignRecipientId,
+				input.buttonId,
+				journey.id,
+			),
+			payload: {
+				journeyId: journey.id,
+				contactId: input.contactId,
+				channelId: input.channelId ?? null,
+				triggerContext: {
+					source: "campaign_response",
+					campaignId: input.campaignId,
+					campaignRecipientId: input.campaignRecipientId,
+					buttonId: input.buttonId,
+					inboundMessageId: input.inboundMessageId,
+				},
+			} as unknown as Json,
+		},
+		input.workspaceId,
+	);
+};
+
 const recordCampaignButtonOptOut = async (
 	admin: SupabaseClient<Database>,
 	input: {
@@ -1107,15 +1253,17 @@ const applyCampaignResponseRouteAction = async (
 			return "contact_attribute_set";
 		}
 		case "start_journey":
-			await insertAuditLog(admin, {
+			await queueCampaignResponseStartJourney(admin, {
 				workspaceId: input.workspaceId,
-				actorType: "system",
-				action: "campaign.response.start_journey.unsupported",
-				entityType: "campaign_recipient",
-				entityId: input.campaignRecipientId,
-				summary: `Unsupported campaign response start_journey action was not run for ${input.buttonId} (journeyId=${input.action.journeyId ?? "n/a"}, journeyKey=${input.action.journeyKey ?? "n/a"}).`,
+				contactId: input.contactId,
+				channelId: input.channelId,
+				campaignId: input.campaignId,
+				campaignRecipientId: input.campaignRecipientId,
+				buttonId: input.buttonId,
+				inboundMessageId: input.inboundMessageId,
+				action: input.action,
 			});
-			return "journey_unsupported";
+			return "journey_queued";
 	}
 };
 
@@ -1358,7 +1506,16 @@ export const executeCampaignResponseRouteInSupabase = async (
 		},
 	};
 
-	const configuredActions = [...route.actions];
+	const configuredActions =
+		buttonId === "marketing_opt_out"
+			? route.actions.filter((action) => action.type === "record_opt_out")
+			: [...route.actions];
+	if (buttonId === "marketing_opt_out" && configuredActions.length === 0) {
+		configuredActions.push({
+			type: "record_opt_out",
+			reason: "marketing_button",
+		});
+	}
 	const hasConfiguredTagAction = configuredActions.some(
 		(action) => action.type === "tag_contact",
 	);
@@ -1990,28 +2147,56 @@ const CAMPAIGN_RECIPIENT_MESSAGE_DISPATCH_DEDUPE_KEY = (recipientId: string) =>
 
 type CampaignOutboxJobInput = Parameters<typeof queueOutboxJobInSupabase>[1];
 
-const queueCampaignOutboxJobIdempotentlyInSupabase = async (
+async function queueCampaignOutboxJobIdempotentlyInSupabase(
 	admin: SupabaseClient<Database>,
 	input: CampaignOutboxJobInput,
 	workspaceId: string,
-): Promise<void> => {
-	if (input.dedupeKey) {
-		const existingJob = await admin
-			.from("outbox_jobs")
-			.select("id")
-			.eq("workspace_id", workspaceId)
-			.eq("dedupe_key", input.dedupeKey)
-			.maybeSingle();
-		if (existingJob.error) {
-			throw new Error(
-				`queue ${input.jobType} job idempotently: ${existingJob.error.message}`,
-			);
-		}
-		if (existingJob.data) return;
+): Promise<void> {
+	if (!input.dedupeKey) {
+		await queueOutboxJobInSupabase(admin, input, workspaceId);
+		return;
 	}
 
-	await queueOutboxJobInSupabase(admin, input, workspaceId);
-};
+	const existing = await admin
+		.from("outbox_jobs")
+		.select("id")
+		.eq("workspace_id", workspaceId)
+		.eq("dedupe_key", input.dedupeKey)
+		.maybeSingle();
+	if (existing.error) {
+		throw new Error(
+			`queueOutboxJobIdempotently: load existing job: ${existing.error.message}`,
+		);
+	}
+	if (existing.data) {
+		return;
+	}
+
+	await resolveWorkspaceContext(admin, { workspaceId });
+	// Use an insert-ignore upsert for deduped jobs so webhook redelivery and
+	// concurrent workers do not surface unique dedupe-key conflicts in production.
+	const result = await admin.from("outbox_jobs").upsert(
+		{
+			workspace_id: workspaceId,
+			channel_id: input.channelId ?? null,
+			job_type: input.jobType,
+			status: "pending",
+			priority: input.priority ?? 100,
+			scheduled_at: input.scheduledAt ?? nowIso(),
+			attempt_count: 0,
+			max_attempts: input.maxAttempts ?? 10,
+			dedupe_key: input.dedupeKey,
+			payload: input.payload ?? {},
+			trace_id: input.traceId ?? null,
+		} as unknown as TablesInsert<"outbox_jobs">,
+		{ onConflict: "workspace_id,dedupe_key", ignoreDuplicates: true },
+	);
+	if (result.error) {
+		throw new Error(
+			`queue ${input.jobType} job idempotently: ${result.error.message}`,
+		);
+	}
+}
 
 const countClaimedCampaignRecipientsWithoutMessage = async (
 	admin: SupabaseClient<Database>,
