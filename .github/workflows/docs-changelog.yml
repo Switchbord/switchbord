@@ -36,10 +36,13 @@ jobs:
           node-version: 22
 
       - name: Generate changelog section
+        id: generate
+        continue-on-error: true
         run: node scripts/docs-generate-changelog.mjs
 
       - name: Create PR if changelog changed
         id: cpr
+        if: ${{ steps.generate.outcome == 'success' }}
         continue-on-error: true
         uses: peter-evans/create-pull-request@v8
         with:
@@ -55,7 +58,9 @@ jobs:
       - name: Report PR creation outcome
         if: always()
         run: |
-          if [ "${{ steps.cpr.outcome }}" = "failure" ]; then
+          if [ "${{ steps.generate.outcome }}" = "failure" ]; then
+            echo "::notice::Changelog generation skipped/failed. This automation is best-effort; curated changelog may already be maintained manually."
+          elif [ "${{ steps.cpr.outcome }}" = "failure" ]; then
             echo "::notice::Changelog PR could not be created (likely org policy blocking GitHub Actions from opening PRs). Workflow marked successful — run manually via workflow_dispatch if needed."
           else
             echo "Changelog sync completed cleanly."

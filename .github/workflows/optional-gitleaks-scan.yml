@@ -1,10 +1,8 @@
-name: Secret scan optional
+name: Optional gitleaks scan
 
-# Optional gitleaks scan for PRs. This workflow intentionally does not run on
-# branch pushes because GitHub had a stale/phantom registration for the old
-# secret-scan-pr workflow that produced 0-job red runs on every push.
-# Rename/remove the old workflow file to force GitHub to re-register it.
-# If GITLEAKS_LICENSE is not configured, the job exits green with a notice.
+# Optional manual/PR secret scan. No branch-push trigger: this avoids noisy
+# 0-job phantom runs from GitHub's stale workflow registry when optional
+# security products are not configured.
 
 on:
   pull_request:
@@ -16,7 +14,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: secret-scan-optional-${{ github.ref }}
+  group: optional-gitleaks-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
