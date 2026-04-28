@@ -1,31 +1,30 @@
 ---
-title: v0.12.1 Refined Operations
-version: v0.12.1
-date: 2026-04-28
-summary: Final polish for the April 2026 release including Visual Journey Editor, Broadcast Engine, and enhanced API v1.
+title: "Futura Campaigns v1 & Launch Readiness"
+version: "v0.12.1"
+date: "2026-04-27"
+summary: "Futura campaign release: typed segmentation, recipient materialization, personalized template dispatch, safe launch flow, reconciliation, and runbook/compliance artifacts."
 ---
 
-## What's New
+## What's new in v0.12.1
 
-### Graphical Journey Editor
-A new React Flow-based editor for building complex WhatsApp automation. Support for delay nodes, conditional branching based on message status, and audit trails for every execution.
+### Campaign backend and routing
 
-### Broadcast Engine v2
-Full support for audience-scoped campaigns.
-- **Audience Preview**: Verify your segment before hitting send.
-- **Fan-out Engine**: High-throughput delivery handled by the background worker.
-- **Real-time Progress**: Watch campaigns deliver in real-time from the dashboard.
+- `413fbca` / PR #741 materialized tagged campaign recipients before dispatch.
+- `0d935bf` / PR #742 personalized template dispatch from campaign metadata bindings.
+- `6b6b6bb` / PR #743 normalized campaign button replies and recorded marketing opt-outs.
+- `b327f8f` / PR #744 resumed journey waits with button routes.
+- `9696915` / PR #745 added typed segment custom-field filters.
 
-### Public REST API v1
-The stable public API is now live.
-- **Workspace Scoping**: All API calls are now workspace-isolated.
-- **Standardized Headers**: Consistent authentication with `X-API-Key`.
-- **OpenAPI 3.1 Spec**: Fully documented surface available for export.
+### Safe launch and reconciliation
 
-### Margaret AI Enhancements
-Margaret can now use CRM tools and search the workspace Knowledge Base (synced with ElevenLabs) to provide more accurate and context-aware reply drafts.
+- PR #758 added safer launch/dispatch orchestration and recipient claiming.
+- PR #762 reconciled provider delivery statuses into campaign recipients.
+- PR #763 replaced legacy launch with draft → materialize → preview → explicit LAUNCH confirmation.
 
-## Technical Improvements
-- **Vault Security**: Reinforced `SECURITY DEFINER` patterns for workspace secrets.
-- **Monorepo Polish**: Optimized Turborepo caching for docs and web builds.
-- **UI Consistency**: Updated to use `olive` tokens and `radix-nova` primitives across all apps.
+### Launch documentation
+
+- PR #764 added Futura dry-run fixtures, launch/pause/rollback runbook, docs page, and compliance package.
+
+### Why this version matters
+
+`v0.12.1` moved campaigns from broad broadcast plumbing toward a usable launch workflow for the GB/Futura wave: staged launch, recipient inspection, response routes, and operational runbooks.
