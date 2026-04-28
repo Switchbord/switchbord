@@ -224,7 +224,7 @@ export const CampaignsWorkspace = ({
 										onClick={() => setShowComposer(!showComposer)}
 									>
 										<PlusIcon className="mr-1.5 size-3.5" />
-										{showComposer ? "Hide composer" : "New broadcast"}
+										{showComposer ? "Hide composer" : "New campaign draft"}
 									</Button>
 									<Input
 										className="w-full lg:max-w-xs"

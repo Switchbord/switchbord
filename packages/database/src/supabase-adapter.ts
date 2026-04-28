@@ -32,6 +32,7 @@ export {
 } from "./adapters/campaign-comparison";
 // ─── Campaigns ───
 export {
+	type CampaignMaterializationPreviewResult,
 	type CampaignRecipientMaterializationResult,
 	createCampaignInSupabase,
 	dispatchCampaignInSupabase,
@@ -40,6 +41,7 @@ export {
 	listCampaignsFromSupabase,
 	materializeCampaignRecipientsInSupabase,
 	pauseCampaignInSupabase,
+	previewCampaignMaterializationInSupabase,
 	reconcileCampaignRecipientStatusInSupabase,
 	scheduleCampaignInSupabase,
 } from "./adapters/campaigns";

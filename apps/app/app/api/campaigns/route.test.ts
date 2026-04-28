@@ -2,7 +2,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const requireSettingsAccessMock = vi.hoisted(() => vi.fn());
 const createCampaignMock = vi.hoisted(() => vi.fn());
-const launchCampaignMock = vi.hoisted(() => vi.fn());
 
 vi.mock("@/lib/settings-auth", () => ({
 	requireSettingsAccess: requireSettingsAccessMock,
@@ -10,7 +9,6 @@ vi.mock("@/lib/settings-auth", () => ({
 
 vi.mock("@repo/database", () => ({
 	createCampaign: createCampaignMock,
-	launchCampaign: launchCampaignMock,
 }));
 
 import { POST } from "./route";
@@ -66,16 +64,11 @@ describe("POST /api/campaigns", () => {
 	beforeEach(() => {
 		requireSettingsAccessMock.mockReset();
 		createCampaignMock.mockReset();
-		launchCampaignMock.mockReset();
 		requireSettingsAccessMock.mockResolvedValue({
 			workspaceId: "ws-1",
 			userId: "user-1",
 		});
 		createCampaignMock.mockResolvedValue({ id: "campaign-1" });
-		launchCampaignMock.mockResolvedValue({
-			id: "campaign-1",
-			status: "running",
-		});
 	});
 
 	it("passes through v1 metadata fields into campaign metadata", async () => {
@@ -98,7 +91,6 @@ describe("POST /api/campaigns", () => {
 			sendStartAt: "2026-04-28T10:00:00.000Z",
 			metadata: v1Metadata,
 		});
-		expect(launchCampaignMock).not.toHaveBeenCalled();
 	});
 
 	it("keeps v1 metadata campaigns as drafts until explicit launch orchestration", async () => {
@@ -119,10 +111,9 @@ describe("POST /api/campaigns", () => {
 			sendStartAt: null,
 			metadata: v1Metadata,
 		});
-		expect(launchCampaignMock).not.toHaveBeenCalled();
 	});
 
-	it("preserves backwards-compatible campaign create payloads", async () => {
+	it("creates backwards-compatible campaign payloads as safe drafts", async () => {
 		const response = await POST(
 			request({
 				name: "Legacy campaign",
@@ -140,7 +131,6 @@ describe("POST /api/campaigns", () => {
 			sendStartAt: null,
 			metadata: undefined,
 		});
-		expect(launchCampaignMock).toHaveBeenCalledWith("campaign-1", "ws-1");
 	});
 
 	it("rejects invalid response route button ids before creating a campaign", async () => {
