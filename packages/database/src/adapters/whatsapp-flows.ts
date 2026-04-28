@@ -99,6 +99,12 @@ export type ResolveWhatsappFlowForSendInput = {
 	readonly channelId?: string | null;
 };
 
+export type UpdateWhatsappFlowLifecycleStatusInput = {
+	readonly workspaceId: string;
+	readonly metaFlowId: string;
+	readonly status: string;
+};
+
 export type ResolvedWhatsappFlowForSend = {
 	readonly localFlowId: string;
 	readonly metaFlowId: string;
@@ -702,6 +708,36 @@ export const recordWhatsappFlowEventInSupabase = async (
 			`record_whatsapp_flow_event_failed:${result.error.message}`,
 		);
 	}
+};
+
+export const updateWhatsappFlowLifecycleStatusInSupabase = async (
+	admin: SupabaseClient<Database>,
+	input: UpdateWhatsappFlowLifecycleStatusInput,
+): Promise<boolean> => {
+	const status = normalizeWhatsappFlowStatus(input.status);
+	if (status === "unknown") {
+		return false;
+	}
+	const now = nowIso();
+	// biome-ignore lint/suspicious/noExplicitAny: whatsapp_flows is not in generated Supabase types yet.
+	const result = await (admin as any)
+		.from("whatsapp_flows")
+		.update({
+			meta_status: status,
+			local_status: status,
+			last_synced_at: now,
+			updated_at: now,
+		})
+		.eq("workspace_id", input.workspaceId)
+		.eq("meta_flow_id", input.metaFlowId)
+		.select("id")
+		.maybeSingle();
+	if (result.error) {
+		throw new Error(
+			`update_whatsapp_flow_lifecycle_status_failed:${result.error.message}`,
+		);
+	}
+	return Boolean(result.data);
 };
 
 export const resolveWhatsappFlowForSendInSupabase = async (

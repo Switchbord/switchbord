@@ -264,6 +264,9 @@ export const executeOutboxJobInSupabase = async (
 			journeyRunWaitId,
 			buttonId,
 			text,
+			replyType,
+			flowToken,
+			flowResponse,
 			messageId,
 			campaignId,
 			campaignRecipientId,
@@ -272,6 +275,9 @@ export const executeOutboxJobInSupabase = async (
 			journeyRunWaitId: string;
 			buttonId?: string | null;
 			text?: string | null;
+			replyType?: "button" | "text" | "flow" | "any" | null;
+			flowToken?: string | null;
+			flowResponse?: Record<string, unknown> | null;
 			messageId: string;
 			campaignId?: string | null;
 			campaignRecipientId?: string | null;
@@ -292,6 +298,9 @@ export const executeOutboxJobInSupabase = async (
 			inboundPayload: {
 				buttonId,
 				text,
+				replyType,
+				flowToken,
+				flowResponse,
 				messageId,
 				campaignId,
 				campaignRecipientId,

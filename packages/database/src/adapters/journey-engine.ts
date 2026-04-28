@@ -639,7 +639,7 @@ export const resumeJourneyRun = async (
 			buttonId?: string | null;
 			text?: string | null;
 			flowToken?: string | null;
-			flowResponse?: unknown;
+			flowResponse?: Record<string, unknown> | null;
 			messageId: string;
 			campaignId?: string | null;
 			campaignRecipientId?: string | null;
@@ -730,7 +730,8 @@ export const resumeJourneyRun = async (
 		...(input.inboundPayload.flowToken
 			? { flowToken: input.inboundPayload.flowToken }
 			: {}),
-		...(input.inboundPayload.flowResponse !== undefined
+		...(input.inboundPayload.flowResponse !== undefined &&
+		input.inboundPayload.flowResponse !== null
 			? { flowResponse: input.inboundPayload.flowResponse }
 			: {}),
 		inboundMessageId: input.inboundPayload.messageId,

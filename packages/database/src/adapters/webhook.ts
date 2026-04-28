@@ -46,6 +46,10 @@ import {
 } from "./webhook-domain";
 // BORD-297: centralised template field handlers (message_template_*, template_category_*)
 import { processTemplateFieldChangesInSupabase } from "./webhook-templates";
+import {
+	recordWhatsappFlowEventInSupabase,
+	updateWhatsappFlowLifecycleStatusInSupabase,
+} from "./whatsapp-flows";
 import { resolveWorkspaceContext } from "./workspaces";
 
 // ---------------------------------------------------------------------------
@@ -89,6 +93,41 @@ const extractInboundReplyContextMessageId = (
 	return normalizeInboundButtonId(context?.id as string | null);
 };
 
+const FLOW_RESPONSE_REDACTED_KEYS = new Set([
+	"name",
+	"first_name",
+	"last_name",
+	"full_name",
+	"email",
+	"phone",
+	"mobile",
+	"address",
+]);
+
+const redactFlowResponse = (
+	value: Record<string, unknown> | null | undefined,
+): Record<string, unknown> | null => {
+	if (!value) return null;
+	return Object.fromEntries(
+		Object.entries(value).map(([key, entry]) => [
+			key,
+			FLOW_RESPONSE_REDACTED_KEYS.has(key.toLowerCase()) ? "[redacted]" : entry,
+		]),
+	);
+};
+
+const extractMetaFlowIdFromFlowReply = (
+	raw: Record<string, unknown>,
+): string | null => {
+	const interactive = readRecord(raw.interactive);
+	const nfmReply = readRecord(interactive?.nfm_reply);
+	return normalizeInboundButtonId(
+		(nfmReply?.flow_id as string | null) ??
+			(nfmReply?.flow_id_str as string | null) ??
+			(nfmReply?.id as string | null),
+	);
+};
+
 const normalizeWaitSnapshot = (
 	wait: Record<string, unknown>,
 ): JourneyRunWaitSnapshot => ({
@@ -110,6 +149,9 @@ export const queueJourneyResumeForInboundReply = async (
 		contactId: string;
 		buttonId?: string | null;
 		replyText?: string | null;
+		replyType?: "button" | "text" | "flow" | "any" | null;
+		flowToken?: string | null;
+		flowResponse?: Record<string, unknown> | null;
 		inboundMessageId: string;
 		campaignId?: string | null;
 		campaignRecipientId?: string | null;
@@ -119,6 +161,9 @@ export const queueJourneyResumeForInboundReply = async (
 	const buttonId = normalizeInboundButtonId(input.buttonId);
 	const hasText =
 		typeof input.replyText === "string" && input.replyText.trim().length > 0;
+	const replyType =
+		input.replyType ?? (buttonId ? "button" : hasText ? "text" : "any");
+	const isFlowReply = replyType === "flow";
 
 	// biome-ignore lint/suspicious/noExplicitAny: journey_run_waits not in generated types
 	const waitResult = await (admin as any)
@@ -147,8 +192,16 @@ export const queueJourneyResumeForInboundReply = async (
 	) {
 		return false;
 	}
-	if (wait.expected_type === "button" && !buttonId) return false;
-	if (wait.expected_type === "text" && !hasText) return false;
+	if (isFlowReply) {
+		if (wait.expected_type !== "flow" && wait.expected_type !== "any") {
+			return false;
+		}
+	} else if (wait.expected_type === "flow") {
+		return false;
+	} else {
+		if (wait.expected_type === "button" && !buttonId) return false;
+		if (wait.expected_type === "text" && !hasText) return false;
+	}
 
 	await queueOutboxJobInSupabase(
 		admin,
@@ -160,6 +213,9 @@ export const queueJourneyResumeForInboundReply = async (
 				wait,
 				buttonId,
 				text: input.replyText ?? null,
+				replyType,
+				flowToken: input.flowToken ?? null,
+				flowResponse: input.flowResponse ?? null,
 				messageId: input.inboundMessageId,
 				campaignId: input.campaignId ?? null,
 				campaignRecipientId: input.campaignRecipientId ?? null,
@@ -722,6 +778,36 @@ export const processStoredWebhookEventInSupabase = async (
 			payload: message.raw as Json,
 		});
 
+		if (message.replyKind === "interactive_flow") {
+			try {
+				const metaFlowId = extractMetaFlowIdFromFlowReply(message.raw);
+				const responseRedacted =
+					message.flowResponseParseError !== undefined
+						? { parseError: message.flowResponseParseError }
+						: redactFlowResponse(message.flowResponse);
+				await recordWhatsappFlowEventInSupabase(admin, {
+					workspaceId: context.workspaceId,
+					metaFlowId,
+					contactId: contact.id,
+					conversationId: conversation.id,
+					messageId: persistedMessage.id,
+					eventType: "flow.completed",
+					eventKey: `flow.completed:${message.providerMessageId}`,
+					flowToken: message.flowToken ?? null,
+					responseRedacted,
+					...(message.flowResponse !== undefined
+						? { responseJson: message.flowResponse }
+						: {}),
+					providerEventId: message.providerMessageId,
+					rawPayload: message.raw,
+				});
+			} catch (flowEventError) {
+				console.warn(
+					`[processStoredWebhookEvent] flow event record failed for message ${persistedMessage.id}: ${flowEventError instanceof Error ? flowEventError.message : String(flowEventError)}`,
+				);
+			}
+		}
+
 		// BORD-227: Classify inbound message (fire-and-forget)
 		void classifyAndTagMessage(
 			persistedMessage.id,
@@ -880,6 +966,10 @@ export const processStoredWebhookEventInSupabase = async (
 						message.buttonId ??
 						extractInboundButtonId(message.type, message.raw),
 					replyText: message.body ?? null,
+					replyType:
+						message.replyKind === "interactive_flow" ? "flow" : undefined,
+					flowToken: message.flowToken ?? null,
+					flowResponse: message.flowResponse ?? null,
 					inboundMessageId: persistedMessage.id,
 				});
 			} catch (journeyResumeError) {
@@ -1107,10 +1197,7 @@ export const processStoredWebhookEventInSupabase = async (
 						}
 					}
 					// BORD-358: user_preferences webhook — update contact subscriber_status
-					if (
-						outcome.userPreferencesUpdate &&
-						outcome.userPreferencesUpdate.waId
-					) {
+					if (outcome.userPreferencesUpdate?.waId) {
 						try {
 							const { waId, status } = outcome.userPreferencesUpdate;
 							await admin
@@ -1132,7 +1219,7 @@ export const processStoredWebhookEventInSupabase = async (
 						}
 					}
 					// BORD-354: marketing_lite webhook — update contact marketing_lite_opted_in
-					if (outcome.marketingLiteUpdate && outcome.marketingLiteUpdate.waId) {
+					if (outcome.marketingLiteUpdate?.waId) {
 						try {
 							const { waId, status } = outcome.marketingLiteUpdate;
 							const mlOptedIn = status === "opted_in";
@@ -1152,6 +1239,20 @@ export const processStoredWebhookEventInSupabase = async (
 							console.warn(
 								"[marketing_lite] failed to update marketing_lite_opted_in",
 								(mlErr as Error).message,
+							);
+						}
+					}
+					if (outcome.flowLifecycleUpdate) {
+						try {
+							await updateWhatsappFlowLifecycleStatusInSupabase(admin, {
+								workspaceId: context.workspaceId,
+								metaFlowId: outcome.flowLifecycleUpdate.metaFlowId,
+								status: outcome.flowLifecycleUpdate.status,
+							});
+						} catch (flowLifecycleError) {
+							console.warn(
+								"[flows] failed to update local lifecycle status",
+								(flowLifecycleError as Error).message,
 							);
 						}
 					}

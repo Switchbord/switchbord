@@ -224,4 +224,81 @@ describe("queueJourneyResumeForInboundReply", () => {
 		expect(queued).toBe(false);
 		expect(outboxJobs).toEqual([]);
 	});
+
+	it("queues flow replies only for flow waits and carries flow payload", async () => {
+		const waits = [
+			{
+				id: "wait-flow",
+				workspace_id: "workspace-1",
+				journey_run_id: "run-1",
+				contact_id: "contact-1",
+				channel_id: "channel-1",
+				wait_node_id: "wait_flow",
+				resume_node_id: "after_flow",
+				expected_type: "flow",
+				expires_at: "2099-01-01T00:00:00.000Z",
+			},
+		];
+		const { admin, outboxJobs } = buildAdmin(waits);
+
+		const queued = await queueJourneyResumeForInboundReply(admin as never, {
+			workspaceId: "workspace-1",
+			contactId: "contact-1",
+			channelId: "channel-1",
+			replyType: "flow",
+			flowToken: "opaque-token",
+			flowResponse: { interest: "call_me" },
+			replyText: "Sent",
+			inboundMessageId: "message-1",
+		});
+
+		expect(queued).toBe(true);
+		expect(outboxJobs).toHaveLength(1);
+		expect(outboxJobs[0].payload).toMatchObject({
+			replyType: "flow",
+			flowToken: "opaque-token",
+			flowResponse: { interest: "call_me" },
+		});
+	});
+
+	it("does not queue a flow reply for a text/button wait or a wait in another workspace", async () => {
+		const waits = [
+			{
+				id: "wait-button",
+				workspace_id: "workspace-1",
+				journey_run_id: "run-1",
+				contact_id: "contact-1",
+				channel_id: "channel-1",
+				wait_node_id: "wait_choice",
+				resume_node_id: "fallback",
+				expected_type: "button",
+				expires_at: "2099-01-01T00:00:00.000Z",
+			},
+			{
+				id: "wait-other-workspace",
+				workspace_id: "workspace-2",
+				journey_run_id: "run-2",
+				contact_id: "contact-1",
+				channel_id: "channel-1",
+				wait_node_id: "wait_flow",
+				resume_node_id: "after_flow",
+				expected_type: "flow",
+				expires_at: "2099-01-01T00:00:00.000Z",
+			},
+		];
+		const { admin, outboxJobs } = buildAdmin(waits);
+
+		const queued = await queueJourneyResumeForInboundReply(admin as never, {
+			workspaceId: "workspace-1",
+			contactId: "contact-1",
+			channelId: "channel-1",
+			replyType: "flow",
+			flowToken: "opaque-token",
+			flowResponse: { interest: "call_me" },
+			inboundMessageId: "message-1",
+		});
+
+		expect(queued).toBe(false);
+		expect(outboxJobs).toEqual([]);
+	});
 });
