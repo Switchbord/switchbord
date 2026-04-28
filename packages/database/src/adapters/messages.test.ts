@@ -1,0 +1,459 @@
+import { describe, expect, it } from "vitest";
+import type { Json, Row as SupabaseRow } from "../../types";
+import {
+	applyProviderStatusUpdate,
+	failMessageDispatchInSupabase,
+} from "./messages";
+
+type Row = Record<string, unknown>;
+
+type FakeDb = {
+	audit_logs: Row[];
+	campaign_recipients: Row[];
+	conversations: Row[];
+	message_events: Row[];
+	messages: Row[];
+};
+
+const baseTimestamp = "2026-04-28T10:00:00.000Z";
+
+const createFakeAdmin = (seed: Partial<FakeDb>) => {
+	const db: FakeDb = {
+		audit_logs: [],
+		campaign_recipients: [],
+		conversations: [],
+		message_events: [],
+		messages: [],
+		...seed,
+	};
+	const idCounters: Record<string, number> = {};
+
+	const nextId = (table: string) => {
+		idCounters[table] = (idCounters[table] ?? 0) + 1;
+		return `${table}-${idCounters[table]}`;
+	};
+
+	class Query {
+		private filters: Array<(row: Row) => boolean> = [];
+
+		constructor(private readonly table: keyof FakeDb) {}
+
+		select(_clause = "*") {
+			return this;
+		}
+
+		eq(column: string, value: unknown) {
+			this.filters.push((row) => row[column] === value);
+			return this;
+		}
+
+		insert(row: Row | Row[]) {
+			const inserted = (Array.isArray(row) ? row : [row]).map((entry) => ({
+				id: entry.id ?? nextId(String(this.table)),
+				created_at: entry.created_at ?? baseTimestamp,
+				updated_at: entry.updated_at ?? baseTimestamp,
+				...entry,
+			}));
+			db[this.table].push(...inserted);
+			return new MutationQuery(inserted);
+		}
+
+		upsert(row: Row | Row[], options?: { onConflict?: string }) {
+			const upserted: Row[] = [];
+			for (const entry of Array.isArray(row) ? row : [row]) {
+				const existing =
+					this.table === "message_events" &&
+					options?.onConflict === "workspace_id,provider_event_id"
+						? db.message_events.find(
+								(event) =>
+									event.workspace_id === entry.workspace_id &&
+									event.provider_event_id === entry.provider_event_id,
+							)
+						: undefined;
+				if (existing) {
+					Object.assign(existing, entry);
+					upserted.push(existing);
+					continue;
+				}
+				const inserted = {
+					id: entry.id ?? nextId(String(this.table)),
+					created_at: entry.created_at ?? baseTimestamp,
+					updated_at: entry.updated_at ?? baseTimestamp,
+					...entry,
+				};
+				db[this.table].push(inserted);
+				upserted.push(inserted);
+			}
+			return new MutationQuery(upserted);
+		}
+
+		update(patch: Row) {
+			return new UpdateQuery(this.table, this.filters, patch);
+		}
+
+		maybeSingle() {
+			return Promise.resolve({ data: this.rows()[0] ?? null, error: null });
+		}
+
+		single() {
+			return Promise.resolve({ data: this.rows()[0] ?? null, error: null });
+		}
+
+		// biome-ignore lint/suspicious/noThenProperty: fake Supabase query builders are awaitable in adapter tests.
+		then(resolve: (value: { data: Row[]; error: null }) => unknown) {
+			return Promise.resolve({ data: this.rows(), error: null }).then(resolve);
+		}
+
+		private rows() {
+			return db[this.table].filter((row) =>
+				this.filters.every((filter) => filter(row)),
+			);
+		}
+	}
+
+	class MutationQuery {
+		constructor(private readonly rows: Row[]) {}
+
+		select() {
+			return this;
+		}
+
+		single() {
+			return Promise.resolve({ data: this.rows[0] ?? null, error: null });
+		}
+
+		// biome-ignore lint/suspicious/noThenProperty: fake Supabase mutation builders are awaitable in adapter tests.
+		then(resolve: (value: { data: Row[]; error: null }) => unknown) {
+			return Promise.resolve({ data: this.rows, error: null }).then(resolve);
+		}
+	}
+
+	class UpdateQuery {
+		private filters: Array<(row: Row) => boolean>;
+
+		constructor(
+			private readonly table: keyof FakeDb,
+			filters: Array<(row: Row) => boolean>,
+			private readonly patch: Row,
+		) {
+			this.filters = [...filters];
+		}
+
+		eq(column: string, value: unknown) {
+			this.filters.push((row) => row[column] === value);
+			return this;
+		}
+
+		select() {
+			return this;
+		}
+
+		maybeSingle() {
+			return Promise.resolve({ data: this.apply()[0] ?? null, error: null });
+		}
+
+		single() {
+			return Promise.resolve({ data: this.apply()[0] ?? null, error: null });
+		}
+
+		// biome-ignore lint/suspicious/noThenProperty: fake Supabase mutation builders are awaitable in adapter tests.
+		then(resolve: (value: { data: Row[]; error: null }) => unknown) {
+			return Promise.resolve({ data: this.apply(), error: null }).then(resolve);
+		}
+
+		private apply() {
+			const updated: Row[] = [];
+			for (const row of db[this.table]) {
+				if (this.filters.every((filter) => filter(row))) {
+					Object.assign(row, this.patch);
+					updated.push(row);
+				}
+			}
+			return updated;
+		}
+	}
+
+	return {
+		db,
+		admin: {
+			from(table: keyof FakeDb) {
+				if (!(table in db)) {
+					throw new Error(`missing fake table: ${String(table)}`);
+				}
+				return new Query(table);
+			},
+		},
+	};
+};
+
+const createCampaignMessage = (overrides: Row = {}): Row => ({
+	id: "msg-1",
+	workspace_id: "ws-1",
+	conversation_id: "conversation-1",
+	channel_id: "channel-1",
+	contact_id: "contact-1",
+	provider_message_id: "wamid.campaign.1",
+	direction: "outbound",
+	status: "accepted",
+	send_mode: "template",
+	author_label: "Campaign",
+	body: "Campaign message",
+	payload: {
+		campaignId: "campaign-1",
+		campaignRecipientId: "recipient-1",
+	},
+	created_at: baseTimestamp,
+	updated_at: baseTimestamp,
+	template_name: "futura_initial_campaign",
+	error_code: null,
+	client_message_id: "client-message-1",
+	...overrides,
+});
+
+const createCampaignRecipient = (overrides: Row = {}): Row => ({
+	id: "recipient-1",
+	workspace_id: "ws-1",
+	campaign_id: "campaign-1",
+	contact_id: "contact-1",
+	message_id: null,
+	status: "accepted",
+	error_code: null,
+	error_message: null,
+	attempt_count: 1,
+	last_attempt_at: baseTimestamp,
+	delivered_at: null,
+	read_at: null,
+	failed_at: null,
+	created_at: baseTimestamp,
+	updated_at: baseTimestamp,
+	...overrides,
+});
+
+describe("message provider status reconciliation", () => {
+	it("syncs delivered provider statuses into campaign_recipients using campaign payload identity", async () => {
+		const deliveredAt = "2026-04-28T10:05:00.000Z";
+		const { admin, db } = createFakeAdmin({
+			messages: [createCampaignMessage()],
+			campaign_recipients: [createCampaignRecipient()],
+		});
+
+		await expect(
+			applyProviderStatusUpdate(admin as never, "ws-1", {
+				providerMessageId: "wamid.campaign.1",
+				status: "delivered",
+				timestamp: deliveredAt,
+				raw: { id: "wamid.campaign.1", status: "delivered" },
+			}),
+		).resolves.toBe(true);
+
+		expect(db.messages[0]).toMatchObject({ status: "delivered" });
+		expect(db.campaign_recipients[0]).toMatchObject({
+			status: "delivered",
+			message_id: "msg-1",
+			delivered_at: deliveredAt,
+			read_at: null,
+			failed_at: null,
+		});
+	});
+
+	it("keeps duplicate and out-of-order provider statuses idempotent for campaign recipients", async () => {
+		const deliveredAt = "2026-04-28T10:05:00.000Z";
+		const readAt = "2026-04-28T10:06:00.000Z";
+		const olderDeliveredAt = "2026-04-28T10:04:00.000Z";
+		const { admin, db } = createFakeAdmin({
+			messages: [createCampaignMessage()],
+			campaign_recipients: [createCampaignRecipient()],
+		});
+
+		await applyProviderStatusUpdate(admin as never, "ws-1", {
+			providerMessageId: "wamid.campaign.1",
+			status: "delivered",
+			timestamp: deliveredAt,
+			raw: { id: "wamid.campaign.1", status: "delivered" },
+		});
+		await applyProviderStatusUpdate(admin as never, "ws-1", {
+			providerMessageId: "wamid.campaign.1",
+			status: "delivered",
+			timestamp: deliveredAt,
+			raw: { id: "wamid.campaign.1", status: "delivered" },
+		});
+		await applyProviderStatusUpdate(admin as never, "ws-1", {
+			providerMessageId: "wamid.campaign.1",
+			status: "read",
+			timestamp: readAt,
+			raw: { id: "wamid.campaign.1", status: "read" },
+		});
+		await applyProviderStatusUpdate(admin as never, "ws-1", {
+			providerMessageId: "wamid.campaign.1",
+			status: "delivered",
+			timestamp: olderDeliveredAt,
+			raw: { id: "wamid.campaign.1", status: "delivered" },
+		});
+
+		expect(db.campaign_recipients[0]).toMatchObject({
+			status: "read",
+			delivered_at: deliveredAt,
+			read_at: readAt,
+		});
+	});
+
+	it("marks campaign recipients failed with provider error details", async () => {
+		const failedAt = "2026-04-28T10:07:00.000Z";
+		const { admin, db } = createFakeAdmin({
+			messages: [createCampaignMessage({ status: "sent" })],
+			campaign_recipients: [createCampaignRecipient({ status: "sent" })],
+		});
+
+		await applyProviderStatusUpdate(admin as never, "ws-1", {
+			providerMessageId: "wamid.campaign.1",
+			status: "failed",
+			timestamp: failedAt,
+			errorCode: "131047",
+			raw: {
+				id: "wamid.campaign.1",
+				status: "failed",
+				errors: [{ message: "Message expired before delivery" }],
+			},
+		});
+
+		expect(db.campaign_recipients[0]).toMatchObject({
+			status: "failed",
+			failed_at: failedAt,
+			error_code: "131047",
+			error_message: "Message expired before delivery",
+		});
+	});
+
+	it("finds campaign recipients by message id when payload only has campaign scope", async () => {
+		const deliveredAt = "2026-04-28T10:05:00.000Z";
+		const { admin, db } = createFakeAdmin({
+			messages: [
+				createCampaignMessage({
+					payload: { campaignId: "campaign-1" },
+				}),
+			],
+			campaign_recipients: [
+				createCampaignRecipient({
+					message_id: "msg-1",
+				}),
+			],
+		});
+
+		await applyProviderStatusUpdate(admin as never, "ws-1", {
+			providerMessageId: "wamid.campaign.1",
+			status: "delivered",
+			timestamp: deliveredAt,
+			raw: { id: "wamid.campaign.1", status: "delivered" },
+		});
+
+		expect(db.campaign_recipients[0]).toMatchObject({
+			status: "delivered",
+			delivered_at: deliveredAt,
+		});
+	});
+
+	it("marks an accepted campaign recipient failed when message.dispatch fails", async () => {
+		const { admin, db } = createFakeAdmin({
+			messages: [createCampaignMessage()],
+			campaign_recipients: [createCampaignRecipient({ message_id: "msg-1" })],
+		});
+		const job = {
+			id: "job-1",
+			workspace_id: "ws-1",
+			payload: {
+				messageId: "msg-1",
+				campaignId: "campaign-1",
+				campaignRecipientId: "recipient-1",
+			} as Json,
+		} as SupabaseRow<"outbox_jobs">;
+
+		await failMessageDispatchInSupabase(
+			admin as never,
+			job,
+			"template_not_approved",
+		);
+
+		expect(db.messages[0]).toMatchObject({
+			status: "failed",
+			error_code: "template_not_approved",
+		});
+		expect(db.campaign_recipients[0]).toMatchObject({
+			status: "failed",
+			error_code: "template_not_approved",
+			error_message: "template_not_approved",
+		});
+		expect(db.campaign_recipients[0]?.failed_at).toEqual(expect.any(String));
+	});
+
+	it("scopes message dispatch failure updates to the outbox job workspace", async () => {
+		const { admin, db } = createFakeAdmin({
+			messages: [
+				createCampaignMessage({ workspace_id: "ws-2" }),
+				createCampaignMessage({
+					id: "msg-2",
+					workspace_id: "ws-1",
+					provider_message_id: "wamid.campaign.2",
+				}),
+			],
+			campaign_recipients: [
+				createCampaignRecipient({ message_id: "msg-1", workspace_id: "ws-2" }),
+			],
+		});
+		const job = {
+			id: "job-1",
+			workspace_id: "ws-1",
+			payload: { messageId: "msg-1" } as Json,
+		} as SupabaseRow<"outbox_jobs">;
+
+		await failMessageDispatchInSupabase(
+			admin as never,
+			job,
+			"channel_inactive",
+		);
+
+		expect(db.messages[0]).toMatchObject({
+			workspace_id: "ws-2",
+			status: "accepted",
+			error_code: null,
+		});
+		expect(db.campaign_recipients[0]).toMatchObject({
+			workspace_id: "ws-2",
+			status: "accepted",
+			error_code: null,
+		});
+		expect(db.message_events).toHaveLength(0);
+	});
+
+	it("does not touch campaign recipients for non-campaign messages", async () => {
+		const { admin, db } = createFakeAdmin({
+			messages: [
+				createCampaignMessage({
+					id: "msg-non-campaign",
+					provider_message_id: "wamid.non.campaign",
+					payload: {},
+				}),
+			],
+			campaign_recipients: [
+				createCampaignRecipient({
+					id: "recipient-other-workspace",
+					workspace_id: "ws-2",
+					message_id: "msg-non-campaign",
+				}),
+			],
+		});
+
+		await applyProviderStatusUpdate(admin as never, "ws-1", {
+			providerMessageId: "wamid.non.campaign",
+			status: "delivered",
+			timestamp: "2026-04-28T10:05:00.000Z",
+			raw: { id: "wamid.non.campaign", status: "delivered" },
+		});
+
+		expect(db.messages[0]).toMatchObject({ status: "delivered" });
+		expect(db.campaign_recipients[0]).toMatchObject({
+			workspace_id: "ws-2",
+			status: "accepted",
+			delivered_at: null,
+		});
+	});
+});
