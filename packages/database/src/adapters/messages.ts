@@ -693,6 +693,92 @@ export const findOrCreateConversation = async (
 	);
 };
 
+export const findOrCreateOutboundConversationInSupabase = async (
+	admin: SupabaseClient<Database>,
+	input: {
+		readonly workspaceId: string;
+		readonly channelId: string;
+		readonly contactId: string;
+	},
+) => {
+	const [contactResult, channelResult] = await Promise.all([
+		admin
+			.from("contacts")
+			.select("id")
+			.eq("id", input.contactId)
+			.eq("workspace_id", input.workspaceId)
+			.maybeSingle(),
+		admin
+			.from("channels")
+			.select("id")
+			.eq("id", input.channelId)
+			.eq("workspace_id", input.workspaceId)
+			.maybeSingle(),
+	]);
+
+	if (contactResult.error) {
+		throw new Error(
+			`load contact for outbound conversation: ${contactResult.error.message}`,
+		);
+	}
+	if (!contactResult.data) {
+		throw new Error("contact_not_found");
+	}
+	if (channelResult.error) {
+		throw new Error(
+			`load channel for outbound conversation: ${channelResult.error.message}`,
+		);
+	}
+	if (!channelResult.data) {
+		throw new Error("channel_not_found");
+	}
+
+	const existingResult = await admin
+		.from("conversations")
+		.select("*")
+		.eq("workspace_id", input.workspaceId)
+		.eq("channel_id", input.channelId)
+		.eq("contact_id", input.contactId)
+		.order("last_message_at", { ascending: false })
+		.limit(1)
+		.maybeSingle();
+
+	if (existingResult.error) {
+		throw new Error(
+			`load outbound conversation for contact ${input.contactId}: ${existingResult.error.message}`,
+		);
+	}
+
+	if (existingResult.data) {
+		return existingResult.data;
+	}
+
+	const createdAt = nowIso();
+	const insertResult = await admin
+		.from("conversations")
+		.insert({
+			workspace_id: input.workspaceId,
+			channel_id: input.channelId,
+			contact_id: input.contactId,
+			subject: "",
+			queue: "general",
+			status: "open",
+			unread_count: 0,
+			tags: [],
+			service_window_state: "template_only",
+			service_window_closes_at: null,
+			last_message_at: createdAt,
+		})
+		.select("*")
+		.single();
+
+	return expectData(
+		insertResult.data,
+		insertResult.error,
+		"create outbound conversation",
+	);
+};
+
 export const insertMessageEvent = async (
 	admin: SupabaseClient<Database>,
 	input: {

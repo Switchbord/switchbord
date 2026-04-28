@@ -3,6 +3,7 @@ import type { Json, Row as SupabaseRow } from "../../types";
 import {
 	applyProviderStatusUpdate,
 	failMessageDispatchInSupabase,
+	findOrCreateOutboundConversationInSupabase,
 } from "./messages";
 
 type Row = Record<string, unknown>;
@@ -10,6 +11,8 @@ type Row = Record<string, unknown>;
 type FakeDb = {
 	audit_logs: Row[];
 	campaign_recipients: Row[];
+	channels: Row[];
+	contacts: Row[];
 	conversations: Row[];
 	message_events: Row[];
 	messages: Row[];
@@ -21,6 +24,8 @@ const createFakeAdmin = (seed: Partial<FakeDb>) => {
 	const db: FakeDb = {
 		audit_logs: [],
 		campaign_recipients: [],
+		channels: [],
+		contacts: [],
 		conversations: [],
 		message_events: [],
 		messages: [],
@@ -35,6 +40,8 @@ const createFakeAdmin = (seed: Partial<FakeDb>) => {
 
 	class Query {
 		private filters: Array<(row: Row) => boolean> = [];
+		private orderBy: { column: string; ascending: boolean } | null = null;
+		private limitCount: number | null = null;
 
 		constructor(private readonly table: keyof FakeDb) {}
 
@@ -44,6 +51,16 @@ const createFakeAdmin = (seed: Partial<FakeDb>) => {
 
 		eq(column: string, value: unknown) {
 			this.filters.push((row) => row[column] === value);
+			return this;
+		}
+
+		order(column: string, options: { ascending?: boolean } = {}) {
+			this.orderBy = { column, ascending: options.ascending ?? true };
+			return this;
+		}
+
+		limit(count: number) {
+			this.limitCount = count;
 			return this;
 		}
 
@@ -105,9 +122,23 @@ const createFakeAdmin = (seed: Partial<FakeDb>) => {
 		}
 
 		private rows() {
-			return db[this.table].filter((row) =>
+			let rows = db[this.table].filter((row) =>
 				this.filters.every((filter) => filter(row)),
 			);
+			if (this.orderBy) {
+				const { column, ascending } = this.orderBy;
+				rows = [...rows].sort((left, right) => {
+					const leftValue = String(left[column] ?? "");
+					const rightValue = String(right[column] ?? "");
+					return ascending
+						? leftValue.localeCompare(rightValue)
+						: rightValue.localeCompare(leftValue);
+				});
+			}
+			if (this.limitCount !== null) {
+				rows = rows.slice(0, this.limitCount);
+			}
+			return rows;
 		}
 	}
 
@@ -227,6 +258,139 @@ const createCampaignRecipient = (overrides: Row = {}): Row => ({
 	created_at: baseTimestamp,
 	updated_at: baseTimestamp,
 	...overrides,
+});
+
+const createContact = (overrides: Row = {}): Row => ({
+	id: "contact-1",
+	workspace_id: "ws-1",
+	phone_e164: "+155****4567",
+	subscriber_status: "subscribed",
+	...overrides,
+});
+
+const createChannel = (overrides: Row = {}): Row => ({
+	id: "channel-1",
+	workspace_id: "ws-1",
+	is_active: true,
+	...overrides,
+});
+
+describe("findOrCreateOutboundConversationInSupabase", () => {
+	it("returns an existing closed/template-only conversation without opening or extending it", async () => {
+		const { admin, db } = createFakeAdmin({
+			contacts: [createContact()],
+			channels: [createChannel()],
+			conversations: [
+				{
+					id: "conv-closed",
+					workspace_id: "ws-1",
+					channel_id: "channel-1",
+					contact_id: "contact-1",
+					status: "open",
+					unread_count: 7,
+					service_window_state: "template_only",
+					service_window_closes_at: "2026-04-27T10:00:00.000Z",
+					last_message_at: "2026-04-27T09:00:00.000Z",
+				},
+			],
+		});
+
+		const result = await findOrCreateOutboundConversationInSupabase(
+			admin as never,
+			{
+				workspaceId: "ws-1",
+				channelId: "channel-1",
+				contactId: "contact-1",
+			},
+		);
+
+		expect(result.id).toBe("conv-closed");
+		expect(db.conversations).toHaveLength(1);
+		expect(db.conversations[0]).toMatchObject({
+			unread_count: 7,
+			service_window_state: "template_only",
+			service_window_closes_at: "2026-04-27T10:00:00.000Z",
+			last_message_at: "2026-04-27T09:00:00.000Z",
+		});
+	});
+
+	it("creates a missing outbound conversation without opening a service window", async () => {
+		const { admin, db } = createFakeAdmin({
+			contacts: [createContact()],
+			channels: [createChannel()],
+		});
+
+		const result = await findOrCreateOutboundConversationInSupabase(
+			admin as never,
+			{
+				workspaceId: "ws-1",
+				channelId: "channel-1",
+				contactId: "contact-1",
+			},
+		);
+
+		expect(result).toMatchObject({
+			workspace_id: "ws-1",
+			channel_id: "channel-1",
+			contact_id: "contact-1",
+			unread_count: 0,
+			service_window_state: "template_only",
+			service_window_closes_at: null,
+		});
+		expect(db.conversations).toHaveLength(1);
+	});
+
+	it("scopes lookup by workspace, channel, and contact", async () => {
+		const { admin, db } = createFakeAdmin({
+			contacts: [createContact()],
+			channels: [createChannel()],
+			conversations: [
+				{
+					id: "conv-other-channel",
+					workspace_id: "ws-1",
+					channel_id: "channel-2",
+					contact_id: "contact-1",
+					unread_count: 3,
+					service_window_state: "open",
+					service_window_closes_at: "2026-04-28T10:00:00.000Z",
+					last_message_at: "2026-04-27T09:00:00.000Z",
+				},
+			],
+		});
+
+		const result = await findOrCreateOutboundConversationInSupabase(
+			admin as never,
+			{
+				workspaceId: "ws-1",
+				channelId: "channel-1",
+				contactId: "contact-1",
+			},
+		);
+
+		expect(result.id).not.toBe("conv-other-channel");
+		expect(db.conversations).toHaveLength(2);
+		expect(db.conversations[0]).toMatchObject({
+			id: "conv-other-channel",
+			unread_count: 3,
+			service_window_state: "open",
+			service_window_closes_at: "2026-04-28T10:00:00.000Z",
+		});
+	});
+
+	it("rejects contacts outside the caller workspace", async () => {
+		const { admin } = createFakeAdmin({
+			contacts: [createContact({ workspace_id: "ws-2" })],
+			channels: [createChannel()],
+		});
+
+		await expect(
+			findOrCreateOutboundConversationInSupabase(admin as never, {
+				workspaceId: "ws-1",
+				channelId: "channel-1",
+				contactId: "contact-1",
+			}),
+		).rejects.toThrow("contact_not_found");
+	});
 });
 
 describe("message provider status reconciliation", () => {
