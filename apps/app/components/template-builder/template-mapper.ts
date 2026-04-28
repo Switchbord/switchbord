@@ -9,7 +9,10 @@
  */
 
 import type {
+	CarouselCard,
+	CarouselComponent,
 	ParameterFormat,
+	WaButton,
 	WaComponent,
 	WaTemplate,
 	WaTemplateCategory,
@@ -119,40 +122,221 @@ export const extractVariablesFromBuilderTemplate = (
 ): string[] => {
 	const variables = new Set<string>();
 
-	const walk = (comps: WaComponent[]) => {
+	const walk = (
+		comps: ReadonlyArray<WaComponent | CarouselCard["components"][number]>,
+	) => {
 		for (const c of comps) {
 			if ("text" in c && typeof c.text === "string") {
 				const matches = c.text.matchAll(/\{\{([^}]+)\}\}/g);
 				for (const m of matches) variables.add(`{{${m[1]}}}`);
 			}
-			if (c.type === "CAROUSEL" && "cards" in c) {
+			if (c.type === "CAROUSEL") {
 				for (const card of c.cards) {
-					walk(card.components as WaComponent[]);
+					walk(card.components);
+				}
+			}
+			if ("buttons" in c && Array.isArray(c.buttons)) {
+				for (const button of c.buttons) {
+					if ("url" in button && typeof button.url === "string") {
+						for (const m of button.url.matchAll(/\{\{([^}]+)\}\}/g)) {
+							variables.add(`{{${m[1]}}}`);
+						}
+					}
 				}
 			}
 		}
 	};
 
 	walk(components);
-	return [...variables];
+	return [...variables].sort((a, b) => {
+		const aNum = Number(a.match(/\d+/)?.[0] ?? Number.MAX_SAFE_INTEGER);
+		const bNum = Number(b.match(/\d+/)?.[0] ?? Number.MAX_SAFE_INTEGER);
+		return aNum - bNum;
+	});
+};
+
+const firstCarouselCardBody = (components: WaComponent[]): string => {
+	const carousel = components.find((c) => c.type === "CAROUSEL");
+	const cardBody = carousel?.cards[0]?.components.find(
+		(c) => c.type === "BODY",
+	);
+	return typeof cardBody?.text === "string" ? cardBody.text : "";
 };
 
 export const extractBodyPreview = (components: WaComponent[]): string => {
 	const body = components.find((c) => c.type === "BODY");
-	if (body && "text" in body) return body.text;
-
-	// Fallback to first carousel card body if main body is empty/missing
-	const carousel = components.find((c) => c.type === "CAROUSEL");
-	if (carousel && "cards" in carousel && carousel.cards[0]) {
-		const cardBody = carousel.cards[0].components.find(
-			(c) => c.type === "BODY",
-		);
-		if (cardBody && "text" in cardBody && typeof cardBody.text === "string") {
-			return cardBody.text;
-		}
+	if (body && "text" in body && body.text.trim().length > 0) {
+		return body.text;
 	}
 
-	return "";
+	// Fallback to first carousel card body if main body is empty/missing.
+	return firstCarouselCardBody(components);
+};
+
+const stripHeaderExampleIfFormatChanged = <
+	T extends CarouselCard["components"][number],
+>(
+	component: T,
+	format: "IMAGE" | "VIDEO",
+	previousFormat?: "IMAGE" | "VIDEO",
+): T => {
+	if (previousFormat && previousFormat !== format) {
+		const { example: _example, ...rest } = component;
+		return { ...rest, format } as T;
+	}
+	return { ...component, format };
+};
+
+const isSameButtonShape = (a: WaButton | undefined, b: WaButton): boolean =>
+	a?.type === b.type;
+
+const buttonComparableFields = (button: WaButton): string[] => {
+	switch (button.type) {
+		case "URL":
+			return [button.text, button.url];
+		case "PHONE_NUMBER":
+			return [button.text, button.phone_number];
+		case "QUICK_REPLY":
+			return [button.text];
+		default:
+			return [];
+	}
+};
+
+const findBestSurvivingButtonIndex = (
+	previousEditedButtons: WaButton[],
+	nextButton: WaButton,
+	searchFrom: number,
+): number => {
+	const candidates = previousEditedButtons
+		.map((button, index) => ({ button, index }))
+		.filter(
+			({ button, index }) =>
+				index >= searchFrom && isSameButtonShape(button, nextButton),
+		);
+
+	if (candidates.length === 0) return -1;
+	if (candidates.length === 1) return candidates[0].index;
+
+	const nextFields = buttonComparableFields(nextButton);
+	let best = { index: candidates[0].index, score: -1 };
+	for (const candidate of candidates) {
+		const candidateFields = buttonComparableFields(candidate.button);
+		const score = candidateFields.reduce(
+			(total, field, index) =>
+				total + (field && field === nextFields[index] ? 1 : 0),
+			0,
+		);
+		if (score > best.score || (score === best.score && score === 0)) {
+			best = { index: candidate.index, score };
+		}
+	}
+	return best.index;
+};
+
+const reconcileButtons = (
+	existingButtons: WaButton[],
+	nextButtons: WaButton[],
+	previousEditedButtons: WaButton[],
+): WaButton[] => {
+	let previousSearchStart = 0;
+
+	return nextButtons.map((nextButton) => {
+		const survivorIndex = findBestSurvivingButtonIndex(
+			previousEditedButtons,
+			nextButton,
+			previousSearchStart,
+		);
+		if (survivorIndex >= 0) {
+			previousSearchStart = survivorIndex + 1;
+			const existingButton = existingButtons[survivorIndex];
+			if (isSameButtonShape(existingButton, nextButton)) {
+				return existingButton;
+			}
+		}
+
+		return nextButton;
+	});
+};
+
+const normalizeEditedCardHeader = (
+	card: CarouselCard,
+	previousFormat?: "IMAGE" | "VIDEO",
+): CarouselCard => ({
+	...card,
+	components: card.components.map((component) => {
+		if (component.type === "HEADER" && component.format) {
+			return stripHeaderExampleIfFormatChanged(
+				component,
+				component.format,
+				previousFormat,
+			);
+		}
+		return component;
+	}),
+});
+
+export const applyCarouselCardUpdate = (
+	value: CarouselComponent,
+	idx: number,
+	next: CarouselCard,
+): CarouselComponent => {
+	const currentCard = value.cards[idx];
+	if (!currentCard) return value;
+
+	const currentHeader = currentCard.components.find((c) => c.type === "HEADER");
+	const nextHeader = next.components.find((c) => c.type === "HEADER");
+	const currentButtons = currentCard.components.find(
+		(c) => c.type === "BUTTONS",
+	);
+	const nextButtons = next.components.find((c) => c.type === "BUTTONS");
+
+	const structureChanged =
+		currentHeader?.format !== nextHeader?.format ||
+		currentButtons?.buttons?.length !== nextButtons?.buttons?.length ||
+		currentButtons?.buttons?.some(
+			(b, i) => b.type !== nextButtons?.buttons?.[i]?.type,
+		);
+
+	const normalizedNext = normalizeEditedCardHeader(next, currentHeader?.format);
+
+	if (!structureChanged) {
+		return {
+			...value,
+			cards: value.cards.map((card, i) => (i === idx ? normalizedNext : card)),
+		};
+	}
+
+	return {
+		...value,
+		cards: value.cards.map((card, i) => {
+			if (i === idx) return normalizedNext;
+
+			return {
+				...card,
+				components: card.components.map((component) => {
+					if (component.type === "HEADER" && nextHeader?.format) {
+						return stripHeaderExampleIfFormatChanged(
+							component,
+							nextHeader.format,
+							currentHeader?.format,
+						);
+					}
+					if (component.type === "BUTTONS" && nextButtons?.buttons) {
+						return {
+							...component,
+							buttons: reconcileButtons(
+								component.buttons ?? [],
+								nextButtons.buttons,
+								currentButtons?.buttons ?? [],
+							),
+						};
+					}
+					return component;
+				}),
+			};
+		}),
+	};
 };
 
 export const createEmptyTemplate = (): BuilderTemplate => ({

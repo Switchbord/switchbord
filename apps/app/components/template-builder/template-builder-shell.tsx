@@ -54,7 +54,11 @@ import { HeaderMediaEditor } from "./editors/header-media-editor";
 import { HeaderTextEditor } from "./editors/header-text-editor";
 import { createEmptyLtoValue, LtoEditor } from "./editors/lto-editor";
 import { VariablePanel } from "./editors/variable-panel";
-import { type BuilderTemplate, createEmptyTemplate } from "./template-mapper";
+import {
+	type BuilderTemplate,
+	createEmptyTemplate,
+	extractVariablesFromBuilderTemplate,
+} from "./template-mapper";
 
 export type ComponentKey =
 	| "HEADER"
@@ -312,25 +316,13 @@ export function TemplateBuilderShell({ mode, initialTemplate }: Props) {
 	const buttons = components.find((c) => c.type === "BUTTONS");
 
 	// Detect variables for the right-pane sample panel.
-	const variableTokens = useMemo(() => {
-		const set = new Set<string>();
-		const walk = (comps: WaComponent[]) => {
-			for (const c of comps) {
-				if ("text" in c && typeof c.text === "string") {
-					for (const m of (c.text as string).matchAll(/\{\{(\d+)\}\}/g)) {
-						set.add(m[1]);
-					}
-				}
-				if (c.type === "CAROUSEL" && "cards" in c) {
-					for (const card of c.cards) {
-						walk(card.components as WaComponent[]);
-					}
-				}
-			}
-		};
-		walk(components);
-		return [...set].sort((a, b) => Number(a) - Number(b));
-	}, [components]);
+	const variableTokens = useMemo(
+		() =>
+			extractVariablesFromBuilderTemplate(components).map((token) =>
+				token.replace(/^\{\{/, "").replace(/\}\}$/, ""),
+			),
+		[components],
+	);
 
 	const persist = useCallback(
 		async (action: "draft" | "submit") => {
