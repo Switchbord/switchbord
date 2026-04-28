@@ -8,7 +8,7 @@ WhatsApp operations platform for teams — inbox, campaigns, journeys, and AI-as
 
 Switchbord is a self-hostable, multi-tenant WhatsApp operations platform. It gives operator teams a production-ready inbox, broadcast engine, journey automation, and REST API — built on the Meta WhatsApp Business Cloud API and Supabase.
 
-It is designed for teams that need direct ownership of their WhatsApp messaging infrastructure: full message history, webhook durability, campaign scheduling, and compliance controls — without a vendor in the middle.
+The current version (v0.12.1) introduces the Graphical Journey Editor, Audience Segments, and the Public REST API v1.
 
 ---
 
