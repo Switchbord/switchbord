@@ -1,4 +1,3 @@
-import { randomUUID } from "node:crypto";
 import {
 	type Campaign,
 	type CampaignAudienceDefinition,
@@ -11,7 +10,13 @@ import {
 } from "@repo/domain";
 import type { TemplateComponent } from "@repo/whatsapp";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { Database, Json, Row, TablesInsert } from "../../types";
+import type {
+	Database,
+	Json,
+	Row,
+	TablesInsert,
+	TablesUpdate,
+} from "../../types";
 import { recordConsentEventInSupabase } from "./consent";
 import { insertAuditLog, queueOutboxJobInSupabase } from "./messages";
 import { buildSegmentQuery } from "./segment-builder";
@@ -63,6 +68,13 @@ type CampaignTemplateBindingForDispatch = {
 	readonly locale?: string;
 	readonly variables: readonly CampaignTemplateVariable[];
 };
+
+type CampaignLaunchPreflightResult = {
+	readonly queuedRecipientCount: number;
+	readonly dispatchScheduledAt?: string;
+};
+
+type ClaimedCampaignRecipient = Row<"campaign_recipients">;
 
 type CampaignContactPersonalization = Pick<
 	Row<"contacts">,
@@ -1441,18 +1453,219 @@ export const createCampaignInSupabase = async (
 	return mapCampaignRowToDomain(data);
 };
 
+const markCampaignLaunchFailed = async (
+	admin: SupabaseClient<Database>,
+	campaign: Pick<Row<"campaigns">, "id" | "metadata" | "workspace_id">,
+	reason: string,
+): Promise<void> => {
+	const updateResult = await admin
+		.from("campaigns")
+		.update({
+			status: "failed",
+			metadata: {
+				...asJsonRecord(campaign.metadata),
+				launchFailure: {
+					reason,
+					failedAt: nowIso(),
+				},
+			} as unknown as Json,
+		})
+		.eq("id", campaign.id)
+		.eq("workspace_id", campaign.workspace_id);
+	if (updateResult.error) {
+		throw new Error(
+			`launchCampaign: mark campaign failed after preflight failure: ${updateResult.error.message}; original failure: ${reason}`,
+		);
+	}
+};
+
+const resolveLaunchTemplate = async (
+	admin: SupabaseClient<Database>,
+	campaign: Pick<
+		Row<"campaigns">,
+		"id" | "metadata" | "template_id" | "workspace_id"
+	>,
+): Promise<void> => {
+	const templateBinding = extractTemplateBindingForDispatch(campaign.metadata);
+	if (!campaign.template_id && !templateBinding?.templateName) {
+		throw new Error(
+			"launchCampaign: campaign metadata missing approved template binding",
+		);
+	}
+
+	if (campaign.template_id) {
+		const { data: template, error: templateError } = await admin
+			.from("templates")
+			.select("id, status")
+			.eq("id", campaign.template_id)
+			.eq("workspace_id", campaign.workspace_id)
+			.maybeSingle();
+		if (templateError) {
+			throw new Error(
+				`launchCampaign: load template ${campaign.template_id}: ${templateError.message}`,
+			);
+		}
+		if (!template) {
+			throw new Error(
+				`launchCampaign: template ${campaign.template_id} not found in workspace ${campaign.workspace_id}`,
+			);
+		}
+		if (template.status !== "approved") {
+			throw new Error(
+				`launchCampaign: template ${campaign.template_id} is not approved`,
+			);
+		}
+		return;
+	}
+
+	const { data: templates, error: templateError } = await admin
+		.from("templates")
+		.select("id, status")
+		.eq("workspace_id", campaign.workspace_id)
+		.eq("name", templateBinding?.templateName ?? "");
+	if (templateError) {
+		throw new Error(
+			`launchCampaign: load template binding ${templateBinding?.templateName}: ${templateError.message}`,
+		);
+	}
+	if (!templates?.some((template) => template.status === "approved")) {
+		throw new Error(
+			`launchCampaign: template binding ${templateBinding?.templateName} is not approved`,
+		);
+	}
+};
+
+const preflightCampaignLaunch = async (
+	admin: SupabaseClient<Database>,
+	campaignId: string,
+	workspaceId: string,
+): Promise<CampaignLaunchPreflightResult> => {
+	const { data: campaign, error: campaignError } = await admin
+		.from("campaigns")
+		.select("*")
+		.eq("id", campaignId)
+		.eq("workspace_id", workspaceId)
+		.maybeSingle();
+	if (campaignError) {
+		throw new Error(`launchCampaign: load campaign: ${campaignError.message}`);
+	}
+	if (!campaign) {
+		throw new Error(
+			`launchCampaign: campaign ${campaignId} not found in workspace ${workspaceId}`,
+		);
+	}
+	if (
+		campaign.status !== "draft" &&
+		campaign.status !== "scheduled" &&
+		campaign.status !== "running"
+	) {
+		throw new Error(
+			`launchCampaign: campaign ${campaignId} has status '${campaign.status}', expected 'draft', 'scheduled', or 'running'`,
+		);
+	}
+
+	try {
+		const parsedMetadata = campaignMetadataV1Schema.safeParse(
+			campaign.metadata,
+		);
+		const isFuturaCampaign =
+			parsedMetadata.success && Object.keys(parsedMetadata.data).length > 0;
+		if (isFuturaCampaign) {
+			if (!parsedMetadata.data.audienceDefinition) {
+				throw new Error(
+					"launchCampaign: campaign metadata missing audienceDefinition",
+				);
+			}
+			await resolveLaunchTemplate(admin, campaign);
+		}
+
+		await materializeCampaignRecipientsInSupabase(
+			admin,
+			campaignId,
+			workspaceId,
+		);
+
+		const { count: queuedRecipientCount, error: queuedError } = await admin
+			.from("campaign_recipients")
+			.select("id", { count: "exact", head: true })
+			.eq("campaign_id", campaignId)
+			.eq("workspace_id", workspaceId)
+			.eq("status", "queued");
+		if (queuedError) {
+			throw new Error(
+				`launchCampaign: count queued recipients: ${queuedError.message}`,
+			);
+		}
+
+		const queuedCount = queuedRecipientCount ?? 0;
+		if (queuedCount === 0) {
+			throw new Error(
+				"launchCampaign: zero queued recipients after materialization",
+			);
+		}
+
+		const maxRecipients = parsedMetadata.success
+			? parsedMetadata.data.launchSafety?.maxRecipients
+			: undefined;
+		if (maxRecipients !== undefined && queuedCount > maxRecipients) {
+			throw new Error(
+				`launchCampaign: queued recipient count ${queuedCount} exceeds launchSafety.maxRecipients ${maxRecipients}`,
+			);
+		}
+
+		return {
+			queuedRecipientCount: queuedCount,
+			dispatchScheduledAt: campaign.send_start_at ?? undefined,
+		};
+	} catch (error) {
+		const reason =
+			error instanceof Error ? error.message : "unknown preflight error";
+		await markCampaignLaunchFailed(admin, campaign, reason);
+		throw error;
+	}
+};
+
 export const launchCampaignInSupabase = async (
 	admin: SupabaseClient<Database>,
 	campaignId: string,
 	workspaceId: string,
 ): Promise<Campaign> => {
-	const query = admin
+	const preflight = await preflightCampaignLaunch(
+		admin,
+		campaignId,
+		workspaceId,
+	);
+	const { data, error } = await admin
 		.from("campaigns")
 		.update({ status: "running" })
 		.eq("id", campaignId)
-		.eq("workspace_id", workspaceId);
-	const { data, error } = await query.select("*").single();
+		.eq("workspace_id", workspaceId)
+		.in("status", ["draft", "scheduled", "running"])
+		.select("*")
+		.single();
 	if (error) throw new Error(`launchCampaign: ${error.message}`);
+	if (!data) {
+		throw new Error(
+			`launchCampaign: campaign ${campaignId} not found in launchable state for workspace ${workspaceId}`,
+		);
+	}
+
+	await queueCampaignOutboxJobIdempotentlyInSupabase(
+		admin,
+		{
+			channelId: data.channel_id,
+			jobType: "campaign.dispatch",
+			priority: 35,
+			dedupeKey: CAMPAIGN_DISPATCH_DEDUPE_KEY(campaignId),
+			scheduledAt: preflight.dispatchScheduledAt,
+			payload: {
+				campaignId,
+				queuedRecipientCount: preflight.queuedRecipientCount,
+			} as unknown as Json,
+		},
+		workspaceId,
+	);
+
 	return mapCampaignRowToDomain(data);
 };
 
@@ -1533,6 +1746,129 @@ type MaterializationContact = Pick<
 
 const isJsonRecord = (value: Json): value is Record<string, Json> =>
 	typeof value === "object" && value !== null && !Array.isArray(value);
+
+const asJsonRecord = (value: Json): Record<string, Json> =>
+	isJsonRecord(value) ? value : {};
+
+const CAMPAIGN_DISPATCH_DEDUPE_KEY = (campaignId: string) =>
+	`campaign.dispatch:${campaignId}`;
+
+const CAMPAIGN_DISPATCH_BATCH_DEDUPE_KEY = (
+	campaignId: string,
+	lastClaimedRecipientId: string,
+) =>
+	`${CAMPAIGN_DISPATCH_DEDUPE_KEY(campaignId)}:after:${lastClaimedRecipientId}`;
+
+const CAMPAIGN_RECIPIENT_MESSAGE_CLIENT_ID = (recipientId: string) =>
+	`campaign-recipient:${recipientId}`;
+
+const CAMPAIGN_RECIPIENT_MESSAGE_DISPATCH_DEDUPE_KEY = (recipientId: string) =>
+	`campaign-recipient:${recipientId}:message.dispatch`;
+
+type CampaignOutboxJobInput = Parameters<typeof queueOutboxJobInSupabase>[1];
+
+const queueCampaignOutboxJobIdempotentlyInSupabase = async (
+	admin: SupabaseClient<Database>,
+	input: CampaignOutboxJobInput,
+	workspaceId: string,
+): Promise<void> => {
+	if (input.dedupeKey) {
+		const existingJob = await admin
+			.from("outbox_jobs")
+			.select("id")
+			.eq("workspace_id", workspaceId)
+			.eq("dedupe_key", input.dedupeKey)
+			.maybeSingle();
+		if (existingJob.error) {
+			throw new Error(
+				`queue ${input.jobType} job idempotently: ${existingJob.error.message}`,
+			);
+		}
+		if (existingJob.data) return;
+	}
+
+	await queueOutboxJobInSupabase(admin, input, workspaceId);
+};
+
+const countClaimedCampaignRecipientsWithoutMessage = async (
+	admin: SupabaseClient<Database>,
+	campaignId: string,
+	workspaceId: string,
+): Promise<number> => {
+	const { count, error } = await admin
+		.from("campaign_recipients")
+		.select("id", { count: "exact", head: true })
+		.eq("campaign_id", campaignId)
+		.eq("workspace_id", workspaceId)
+		.eq("status", "accepted")
+		.is("message_id", null);
+	if (error) {
+		throw new Error(
+			`dispatchCampaign: count accepted recipients without messages: ${error.message}`,
+		);
+	}
+
+	return count ?? 0;
+};
+
+const claimQueuedCampaignRecipientsForDispatch = async (
+	admin: SupabaseClient<Database>,
+	campaign: Pick<Row<"campaigns">, "id" | "workspace_id">,
+): Promise<ClaimedCampaignRecipient[]> => {
+	const { data: queuedCandidates, error: queuedCandidatesError } = await admin
+		.from("campaign_recipients")
+		.select("id")
+		.eq("campaign_id", campaign.id)
+		.eq("workspace_id", campaign.workspace_id)
+		.eq("status", "queued")
+		.order("created_at", { ascending: true })
+		.order("id", { ascending: true })
+		.limit(CAMPAIGN_DISPATCH_BATCH_SIZE);
+	if (queuedCandidatesError) {
+		throw new Error(
+			`dispatchCampaign: select recipient claim candidates: ${queuedCandidatesError.message}`,
+		);
+	}
+
+	const candidateIds = (queuedCandidates ?? []).map(
+		(recipient) => recipient.id,
+	);
+	if (candidateIds.length === 0) {
+		return [];
+	}
+
+	// Guarded claim: before any message/conversation side effects, transition only
+	// still-queued recipients in this campaign/workspace/id set to accepted. The
+	// table uses the shared public.message_status enum, so this claim must use an
+	// existing enum value rather than a synthetic "processing" state.
+	// Concurrent workers that selected the same IDs will update zero rows after the
+	// first worker commits because the status predicate is rechecked by Postgres.
+	const { data: claimedRecipients, error: claimError } = await admin
+		.from("campaign_recipients")
+		.update({
+			status: "accepted",
+			updated_at: nowIso(),
+		} as TablesUpdate<"campaign_recipients">)
+		.eq("campaign_id", campaign.id)
+		.eq("workspace_id", campaign.workspace_id)
+		.eq("status", "queued")
+		.in("id", candidateIds)
+		.select("*");
+	if (claimError) {
+		throw new Error(
+			`dispatchCampaign: claim recipients: ${claimError.message}`,
+		);
+	}
+
+	const candidatePosition = new Map(
+		candidateIds.map((id, index) => [id, index] as const),
+	);
+	return [...(claimedRecipients ?? [])].sort(
+		(left, right) =>
+			(candidatePosition.get(left.id) ?? Number.MAX_SAFE_INTEGER) -
+			(candidatePosition.get(right.id) ?? Number.MAX_SAFE_INTEGER),
+	);
+};
 
 const uniqueStrings = (values: readonly (string | undefined)[]): string[] => [
 	...new Set(
@@ -1823,6 +2159,9 @@ export const dispatchCampaignInSupabase = async (
 		);
 	}
 	if (campaign.status !== "running") {
+		if (campaign.status === "paused" || campaign.status === "cancelled") {
+			return { dispatched: 0, failed: 0, skipped: 0, total: 0 };
+		}
 		throw new Error(
 			`dispatchCampaign: campaign ${campaignId} has status '${campaign.status}', expected 'running'`,
 		);
@@ -1851,23 +2190,27 @@ export const dispatchCampaignInSupabase = async (
 		templatePreview = tmpl?.preview;
 	}
 
-	// 3. Load a bounded batch of queued recipients
-	const { data: recipients, error: recipientsError } = await admin
-		.from("campaign_recipients")
-		.select("*")
-		.eq("campaign_id", campaignId)
-		.eq("workspace_id", campaign.workspace_id)
-		.eq("status", "queued")
-		.order("created_at", { ascending: true })
-		.limit(CAMPAIGN_DISPATCH_BATCH_SIZE);
-	if (recipientsError)
-		throw new Error(
-			`dispatchCampaign: load recipients: ${recipientsError.message}`,
-		);
+	// 3. Atomically claim a bounded batch of queued recipients before side
+	// effects. The claim helper intentionally uses a guarded queued->accepted
+	// update with workspace/campaign/id filters so concurrent workers cannot both
+	// dispatch the same campaign_recipient.
+	const recipients = await claimQueuedCampaignRecipientsForDispatch(
+		admin,
+		campaign,
+	);
 
-	const total = recipients?.length ?? 0;
+	const total = recipients.length;
 	if (total === 0) {
-		// No queued recipients — mark campaign as completed
+		const remainingClaimed = await countClaimedCampaignRecipientsWithoutMessage(
+			admin,
+			campaignId,
+			campaign.workspace_id,
+		);
+		if (remainingClaimed > 0) {
+			return { dispatched: 0, failed: 0, skipped: 0, total: 0 };
+		}
+
+		// No queued or claimed-without-message recipients — mark campaign as completed.
 		const completeResult = await admin
 			.from("campaigns")
 			.update({ status: "completed" })
@@ -1889,9 +2232,7 @@ export const dispatchCampaignInSupabase = async (
 	// BORD-193: pre-fetch contact personalization/consent for all recipients so
 	// we can skip opted_out contacts and resolve template variables without
 	// per-recipient contact reads.
-	const contactIds = Array.from(
-		new Set((recipients ?? []).map((r) => r.contact_id)),
-	);
+	const contactIds = Array.from(new Set(recipients.map((r) => r.contact_id)));
 	const contactById = new Map<string, CampaignContactPersonalization>();
 	if (contactIds.length > 0) {
 		const contactRows = await admin
@@ -1910,7 +2251,7 @@ export const dispatchCampaignInSupabase = async (
 	}
 
 	// 4. Process each recipient
-	for (const recipient of recipients ?? []) {
+	for (const recipient of recipients) {
 		const contact = contactById.get(recipient.contact_id);
 		// BORD-193: skip opted_out recipients before doing any work.
 		if (contact?.consent_state === "opted_out") {
@@ -1999,7 +2340,9 @@ export const dispatchCampaignInSupabase = async (
 			}
 
 			// Insert message record
-			const clientMessageId = randomUUID();
+			const clientMessageId = CAMPAIGN_RECIPIENT_MESSAGE_CLIENT_ID(
+				recipient.id,
+			);
 			const { data: message, error: msgError } = await admin
 				.from("messages")
 				.insert({
@@ -2033,12 +2376,14 @@ export const dispatchCampaignInSupabase = async (
 			}
 
 			// Queue message.dispatch outbox job
-			await queueOutboxJobInSupabase(
+			await queueCampaignOutboxJobIdempotentlyInSupabase(
 				admin,
 				{
 					jobType: "message.dispatch",
 					priority: 40, // template priority
-					dedupeKey: `${conversationId}:${message.id}`,
+					dedupeKey: CAMPAIGN_RECIPIENT_MESSAGE_DISPATCH_DEDUPE_KEY(
+						recipient.id,
+					),
 					payload: {
 						body: messageBody,
 						conversationId,
@@ -2131,14 +2476,22 @@ export const dispatchCampaignInSupabase = async (
 
 	const remainingQueued = remainingQueuedCount ?? 0;
 	if (remainingQueued > 0) {
+		const lastClaimedRecipientId = recipients[recipients.length - 1]?.id;
 		await queueOutboxJobInSupabase(
 			admin,
 			{
 				channelId: campaign.channel_id,
 				jobType: "campaign.dispatch",
 				priority: 35,
+				dedupeKey: lastClaimedRecipientId
+					? CAMPAIGN_DISPATCH_BATCH_DEDUPE_KEY(
+							campaignId,
+							lastClaimedRecipientId,
+						)
+					: CAMPAIGN_DISPATCH_DEDUPE_KEY(campaignId),
 				payload: {
 					campaignId,
+					previousBatchLastRecipientId: lastClaimedRecipientId,
 				} as unknown as Json,
 			},
 			campaign.workspace_id,
