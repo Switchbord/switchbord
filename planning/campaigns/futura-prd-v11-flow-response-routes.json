@@ -1,0 +1,255 @@
+{
+	"key": "futura_prd_v11_flow_response_routes",
+	"name": "Futura PRD v1.1 Flow response routes",
+	"description": "Prototype campaign response route contract for starting the Futura PRD v1.1 qualification WhatsApp Flow journey from the GB workspace campaign buttons. The journeyId values are placeholders until the seed script creates or updates a draft journey and an operator publishes it.",
+	"flowSlug": "futura_prd_v11_qualification",
+	"journeyKey": "futura_prd_v11_flow_followup",
+	"buttonMapping": {
+		"V1_YES_PROPOSALS": {
+			"initialIntent": "yes_proposals",
+			"nextState": "WAITING_FOR_DATES",
+			"displayTextExamples": ["Vorrei proposte", "Sì, proposte"]
+		},
+		"V2_CHECK": {
+			"initialIntent": "check_dates",
+			"nextState": "WAITING_FOR_DATES",
+			"displayTextExamples": ["Verifica date", "Controlla"]
+		},
+		"V3_SAME_RESORT": {
+			"initialIntent": "same_resort",
+			"nextState": "WAITING_FOR_DATES",
+			"displayTextExamples": ["Stesso resort", "Mi interessa"]
+		},
+		"V4_SEND_SELECTION": {
+			"initialIntent": "send_selection",
+			"nextState": "WAITING_FOR_PREFERENCE",
+			"displayTextExamples": ["Mandami mete", "Vedi resort"]
+		},
+		"V6_FAMILY_YES": {
+			"initialIntent": "family_yes",
+			"nextState": "WAITING_FOR_DATES",
+			"displayTextExamples": ["Sì, famiglia", "Famiglia"]
+		},
+		"V8_TAILORED": {
+			"initialIntent": "tailored",
+			"nextState": "WAITING_FOR_DATES",
+			"displayTextExamples": ["Su misura", "Proposte su misura"]
+		},
+		"V8_CALL_ME": {
+			"initialIntent": "call_me",
+			"nextState": "WAITING_FOR_CALL_TIME",
+			"displayTextExamples": ["Chiamatemi", "Preferisco chiamata"]
+		},
+		"V10_SEND_IDEAS": {
+			"initialIntent": "send_ideas",
+			"nextState": "WAITING_FOR_DATES",
+			"displayTextExamples": ["Mandami idee", "Vedi foto"]
+		},
+		"V11_CHECK_BONUS": {
+			"initialIntent": "check_bonus",
+			"nextState": "WAITING_FOR_DATES",
+			"displayTextExamples": ["Verifica bonus", "Vedi mete"]
+		},
+		"futura_not_booked": {
+			"initialIntent": "not_booked",
+			"nextState": "WAITING_FOR_DATES",
+			"displayTextExamples": ["Non ancora", "Vorrei una proposta"]
+		},
+		"futura_already_booked": {
+			"initialIntent": "already_booked",
+			"nextState": "COMPLETED",
+			"displayTextExamples": ["Sì, già prenotato", "Ho già prenotato"]
+		},
+		"marketing_opt_out": {
+			"initialIntent": "opt_out",
+			"nextState": "COMPLETED",
+			"displayTextExamples": ["Stop promozioni", "Non scrivermi"]
+		}
+	},
+	"responseRoutes": {
+		"V1_YES_PROPOSALS": {
+			"label": "Sì alle proposte; avvia qualificazione Futura",
+			"actions": [
+				{ "type": "tag_contact", "tagLabel": "futura_yes_proposals" },
+				{
+					"type": "set_contact_attribute",
+					"attribute": "futura_response",
+					"value": "yes_proposals"
+				},
+				{ "type": "open_conversation", "queue": "sales" },
+				{
+					"type": "start_journey",
+					"journeyKey": "futura_prd_v11_flow_followup"
+				}
+			]
+		},
+		"V2_CHECK": {
+			"label": "Verifica disponibilità; avvia qualificazione Futura",
+			"actions": [
+				{ "type": "tag_contact", "tagLabel": "futura_check" },
+				{
+					"type": "set_contact_attribute",
+					"attribute": "futura_response",
+					"value": "check"
+				},
+				{ "type": "open_conversation", "queue": "sales" },
+				{
+					"type": "start_journey",
+					"journeyKey": "futura_prd_v11_flow_followup"
+				}
+			]
+		},
+		"V3_SAME_RESORT": {
+			"label": "Stesso resort; avvia qualificazione Futura",
+			"actions": [
+				{ "type": "tag_contact", "tagLabel": "futura_same_resort" },
+				{
+					"type": "set_contact_attribute",
+					"attribute": "futura_response",
+					"value": "same_resort"
+				},
+				{ "type": "open_conversation", "queue": "sales" },
+				{
+					"type": "start_journey",
+					"journeyKey": "futura_prd_v11_flow_followup"
+				}
+			]
+		},
+		"V4_SEND_SELECTION": {
+			"label": "Invia selezione; avvia preferenza Futura",
+			"actions": [
+				{ "type": "tag_contact", "tagLabel": "futura_send_selection" },
+				{
+					"type": "set_contact_attribute",
+					"attribute": "futura_response",
+					"value": "send_selection"
+				},
+				{ "type": "open_conversation", "queue": "sales" },
+				{
+					"type": "start_journey",
+					"journeyKey": "futura_prd_v11_flow_followup"
+				}
+			]
+		},
+		"V6_FAMILY_YES": {
+			"label": "Family lead; avvia qualificazione Futura",
+			"actions": [
+				{ "type": "tag_contact", "tagLabel": "WA_FAMILY_LEAD" },
+				{
+					"type": "set_contact_attribute",
+					"attribute": "futura_response",
+					"value": "family_yes"
+				},
+				{ "type": "open_conversation", "queue": "sales" },
+				{
+					"type": "start_journey",
+					"journeyKey": "futura_prd_v11_flow_followup"
+				}
+			]
+		},
+		"V8_TAILORED": {
+			"label": "Su misura; avvia qualificazione Futura",
+			"actions": [
+				{ "type": "tag_contact", "tagLabel": "futura_tailored" },
+				{
+					"type": "set_contact_attribute",
+					"attribute": "futura_response",
+					"value": "tailored"
+				},
+				{ "type": "open_conversation", "queue": "sales" },
+				{
+					"type": "start_journey",
+					"journeyKey": "futura_prd_v11_flow_followup"
+				}
+			]
+		},
+		"V8_CALL_ME": {
+			"label": "Richiesta chiamata; avvia qualificazione Futura",
+			"actions": [
+				{ "type": "tag_contact", "tagLabel": "futura_call_requested" },
+				{
+					"type": "set_contact_attribute",
+					"attribute": "futura_response",
+					"value": "call_me"
+				},
+				{ "type": "open_conversation", "queue": "sales" },
+				{
+					"type": "start_journey",
+					"journeyKey": "futura_prd_v11_flow_followup"
+				}
+			]
+		},
+		"V10_SEND_IDEAS": {
+			"label": "Invia idee/foto; avvia qualificazione Futura",
+			"actions": [
+				{ "type": "tag_contact", "tagLabel": "futura_send_ideas" },
+				{
+					"type": "set_contact_attribute",
+					"attribute": "futura_response",
+					"value": "send_ideas"
+				},
+				{ "type": "open_conversation", "queue": "sales" },
+				{
+					"type": "start_journey",
+					"journeyKey": "futura_prd_v11_flow_followup"
+				}
+			]
+		},
+		"V11_CHECK_BONUS": {
+			"label": "Verifica bonus; avvia qualificazione Futura",
+			"actions": [
+				{ "type": "tag_contact", "tagLabel": "futura_check_bonus" },
+				{
+					"type": "set_contact_attribute",
+					"attribute": "futura_response",
+					"value": "check_bonus"
+				},
+				{ "type": "open_conversation", "queue": "sales" },
+				{
+					"type": "start_journey",
+					"journeyKey": "futura_prd_v11_flow_followup"
+				}
+			]
+		},
+		"futura_not_booked": {
+			"label": "Non ho ancora prenotato; avvia qualificazione Futura",
+			"actions": [
+				{ "type": "tag_contact", "tagLabel": "futura_not_booked" },
+				{
+					"type": "set_contact_attribute",
+					"attribute": "futura_response",
+					"value": "not_booked"
+				},
+				{ "type": "open_conversation", "queue": "sales" },
+				{
+					"type": "start_journey",
+					"journeyKey": "futura_prd_v11_flow_followup"
+				}
+			]
+		},
+		"futura_already_booked": {
+			"label": "Ho già prenotato; raccogli conferma leggera",
+			"actions": [
+				{ "type": "tag_contact", "tagLabel": "futura_already_booked" },
+				{
+					"type": "set_contact_attribute",
+					"attribute": "futura_response",
+					"value": "already_booked"
+				},
+				{
+					"type": "start_journey",
+					"journeyKey": "futura_prd_v11_flow_followup"
+				}
+			]
+		},
+		"marketing_opt_out": {
+			"label": "Non voglio ricevere messaggi",
+			"actions": [{ "type": "record_opt_out", "reason": "marketing_button" }]
+		}
+	},
+	"runtimeNotes": [
+		"Use canonical button IDs, not display text, for every V1/V2/V3 copy variant.",
+		"Do not add start_journey to production campaign metadata until the seeded journey is published and verified; draft journeys are not executable by the campaign response route resolver.",
+		"The opt-out route intentionally does not start the Flow. The route executor also filters non-opt-out actions for marketing_opt_out by safety policy."
+	]
+}
