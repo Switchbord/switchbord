@@ -405,307 +405,307 @@
 	},
 	"pricing": {
 		"metadata": {
-			"title": "Pricing | Switchbord",
-			"description": "Simple, transparent pricing for Switchbord. Self-host for free, use managed EU cloud, or choose Enterprise for dedicated infrastructure."
+			"title": "ES: Pricing | Switchbord",
+			"description": "ES: Simple, transparent pricing for Switchbord. Self-host for free, use managed EU cloud, or choose Enterprise for dedicated infrastructure."
 		},
 		"hero": {
-			"badge": "Precios simples y transparentes",
-			"title": "Elige tu plan",
-			"description": "Empieza gratis con self-hosting o deja que gestionemos la infraestructura. Todos los planes incluyen todas las funciones, sin límites artificiales."
+			"badge": "ES: Precios simples y transparentes",
+			"title": "ES: Elige tu plan",
+			"description": "ES: Empieza gratis con self-hosting o deja que gestionemos la infraestructura. Todos los planes incluyen todas las funciones, sin límites artificiales."
 		},
 		"tiers": {
 			"community": {
-				"name": "Community",
-				"price": "Free",
-				"priceNote": "Forever",
-				"description": "Self-host on your own infrastructure. AGPLv3 open source.",
-				"cta": "Get started free",
+				"name": "ES: Community",
+				"price": "ES: Free",
+				"priceNote": "ES: Forever",
+				"description": "ES: Self-host on your own infrastructure. AGPLv3 open source.",
+				"cta": "ES: Get started free",
 				"features": {
-					"messages": "Unlimited messages",
-					"core": "All core features",
-					"support": "Community support",
-					"infra": "Bring your own infra",
-					"openSource": "AGPLv3 open source",
-					"docker": "Docker self-host"
+					"messages": "ES: Unlimited messages",
+					"core": "ES: All core features",
+					"support": "ES: Community support",
+					"infra": "ES: Bring your own infra",
+					"openSource": "ES: AGPLv3 open source",
+					"docker": "ES: Docker self-host"
 				}
 			},
 			"cloud": {
-				"name": "Cloud",
-				"badge": "Most Popular",
-				"price": "$49",
-				"priceNote": "/ mo per workspace · alpha pricing",
-				"description": "Managed hosting on EU infrastructure. Zero-ops, production-ready.",
-				"cta": "Contact us",
+				"name": "ES: Cloud",
+				"badge": "ES: Most Popular",
+				"price": "ES: $49",
+				"priceNote": "ES: / mo per workspace · alpha pricing",
+				"description": "ES: Managed hosting on EU infrastructure. Zero-ops, production-ready.",
+				"cta": "ES: Contact us",
 				"features": {
-					"community": "Everything in Community",
-					"managed": "Managed hosting",
-					"eu": "EU data residency",
-					"email": "Email support",
-					"backups": "Auto-backups",
-					"uptime": "Uptime monitoring"
+					"community": "ES: Everything in Community",
+					"managed": "ES: Managed hosting",
+					"eu": "ES: EU data residency",
+					"email": "ES: Email support",
+					"backups": "ES: Auto-backups",
+					"uptime": "ES: Uptime monitoring"
 				}
 			},
 			"enterprise": {
-				"name": "Enterprise",
-				"price": "Custom",
-				"priceNote": "Contact sales",
-				"description": "Dedicated infrastructure, SLA, and white-glove onboarding for large teams.",
-				"cta": "Talk to sales",
+				"name": "ES: Enterprise",
+				"price": "ES: Custom",
+				"priceNote": "ES: Contact sales",
+				"description": "ES: Dedicated infrastructure, SLA, and white-glove onboarding for large teams.",
+				"cta": "ES: Talk to sales",
 				"features": {
-					"cloud": "Everything in Cloud",
-					"sso": "SSO / SAML",
-					"sla": "SLA guarantee",
-					"dedicated": "Dedicated infra",
-					"onboarding": "Onboarding support",
-					"integrations": "Custom integrations"
+					"cloud": "ES: Everything in Cloud",
+					"sso": "ES: SSO / SAML",
+					"sla": "ES: SLA guarantee",
+					"dedicated": "ES: Dedicated infra",
+					"onboarding": "ES: Onboarding support",
+					"integrations": "ES: Custom integrations"
 				}
 			}
 		},
 		"comparison": {
-			"title": "Compare plans",
-			"description": "Every feature, side by side. No hidden limitations.",
-			"featureHeader": "Feature",
+			"title": "ES: Compare plans",
+			"description": "ES: Every feature, side by side. No hidden limitations.",
+			"featureHeader": "ES: Feature",
 			"categories": {
-				"platform": "Platform",
-				"developer": "Developer",
-				"complianceHosting": "Compliance & Hosting",
-				"support": "Support"
+				"platform": "ES: Platform",
+				"developer": "ES: Developer",
+				"complianceHosting": "ES: Compliance & Hosting",
+				"support": "ES: Support"
 			},
 			"features": {
-				"contacts": "Unlimited contacts",
-				"messages": "Unlimited messages",
-				"whatsapp": "WhatsApp Business API",
-				"templates": "Template management",
-				"broadcasts": "Broadcasts",
-				"journeys": "Journeys (automation builder)",
-				"inbox": "Inbox (shared team view)",
+				"contacts": "ES: Unlimited contacts",
+				"messages": "ES: Unlimited messages",
+				"whatsapp": "ES: WhatsApp Business API",
+				"templates": "ES: Template management",
+				"broadcasts": "ES: Broadcasts",
+				"journeys": "ES: Journeys (automation builder)",
+				"inbox": "ES: Inbox (shared team view)",
 				"restApi": "REST API",
-				"webhooks": "Webhooks",
-				"selfHost": "Self-host option",
-				"euResidency": "EU data residency",
-				"backups": "Auto-backups",
-				"sso": "SSO / SAML",
-				"sla": "SLA guarantee",
-				"community": "Community support",
-				"email": "Email support",
-				"priority": "Priority support",
-				"onboarding": "Onboarding support"
+				"webhooks": "ES: Webhooks",
+				"selfHost": "ES: Self-host option",
+				"euResidency": "ES: EU data residency",
+				"backups": "ES: Auto-backups",
+				"sso": "ES: SSO / SAML",
+				"sla": "ES: SLA guarantee",
+				"community": "ES: Community support",
+				"email": "ES: Email support",
+				"priority": "ES: Priority support",
+				"onboarding": "ES: Onboarding support"
 			},
 			"values": {
-				"yourChoice": "Your choice"
+				"yourChoice": "ES: Your choice"
 			}
 		},
 		"faq": {
-			"title": "Frequently asked questions",
-			"description": "Everything you need to know before you choose a plan.",
+			"title": "ES: Frequently asked questions",
+			"description": "ES: Everything you need to know before you choose a plan.",
 			"items": {
 				"selfHost": {
-					"question": "Can I really self-host for free?",
-					"answer": "Yes. Switchbord is AGPLv3 open source. Clone the repo, run `docker compose up`, and you have the full platform running on your own servers at no cost. The Community plan has no artificial limits on messages or contacts."
+					"question": "ES: Can I really self-host for free?",
+					"answer": "ES: Yes. Switchbord is AGPLv3 open source. Clone the repo, run `docker compose up`, and you have the full platform running on your own servers at no cost. The Community plan has no artificial limits on messages or contacts."
 				},
 				"gdpr": {
-					"question": "Is Switchbord GDPR-compliant?",
-					"answer": "The Cloud and Enterprise plans host all data exclusively in EU data centres, making GDPR compliance straightforward. With the Community (self-hosted) plan, you choose where your data lives — full control is in your hands."
+					"question": "ES: Is Switchbord GDPR-compliant?",
+					"answer": "ES: The Cloud and Enterprise plans host all data exclusively in EU data centres, making GDPR compliance straightforward. With the Community (self-hosted) plan, you choose where your data lives — full control is in your hands."
 				},
 				"cloudPricing": {
-					"question": "How does the pricing model work for the Cloud plan?",
-					"answer": "The Cloud plan is currently in alpha at $49 per workspace per month. This flat fee covers managed hosting, backups, and email support. We will announce pricing changes with at least 60 days notice. Contact us to lock in your alpha rate."
+					"question": "ES: How does the pricing model work for the Cloud plan?",
+					"answer": "ES: The Cloud plan is currently in alpha at $49 per workspace per month. This flat fee covers managed hosting, backups, and email support. We will announce pricing changes with at least 60 days notice. Contact us to lock in your alpha rate."
 				},
 				"seats": {
-					"question": "How many team seats are included?",
-					"answer": "All plans are priced per workspace, not per seat. Invite as many team members as you need without worrying about per-user fees."
+					"question": "ES: How many team seats are included?",
+					"answer": "ES: All plans are priced per workspace, not per seat. Invite as many team members as you need without worrying about per-user fees."
 				},
 				"api": {
-					"question": "Do I get full API access?",
-					"answer": "Yes, every plan includes the full REST API and webhook capabilities. There are no feature-gated API tiers. Build whatever integrations you need without hitting artificial walls."
+					"question": "ES: Do I get full API access?",
+					"answer": "ES: Yes, every plan includes the full REST API and webhook capabilities. There are no feature-gated API tiers. Build whatever integrations you need without hitting artificial walls."
 				},
 				"source": {
-					"question": "Is the source code really open?",
-					"answer": "Absolutely. The entire Switchbord codebase is on GitHub under the AGPLv3 licence. You can read every line, open issues, submit pull requests, and even fork the project. Transparent by default."
+					"question": "ES: Is the source code really open?",
+					"answer": "ES: Absolutely. The entire Switchbord codebase is on GitHub under the AGPLv3 licence. You can read every line, open issues, submit pull requests, and even fork the project. Transparent by default."
 				}
 			}
 		},
 		"cta": {
-			"title": "Ready to own your WhatsApp ops?",
-			"description": "Start free today with the self-hosted Community plan, or reach out and we will get you set up on Cloud.",
-			"primaryCta": "Empieza gratis",
-			"secondaryCta": "Habla con nosotros"
+			"title": "ES: Ready to own your WhatsApp ops?",
+			"description": "ES: Start free today with the self-hosted Community plan, or reach out and we will get you set up on Cloud.",
+			"primaryCta": "ES: Empieza gratis",
+			"secondaryCta": "ES: Habla con nosotros"
 		},
 		"footer": {
-			"copyright": "© {year} Switchbord · Prices shown in USD · VAT may apply"
+			"copyright": "ES: © {year} Switchbord · Prices shown in USD · VAT may apply"
 		}
 	},
 	"security": {
 		"metadata": {
-			"title": "Security | Switchbord",
-			"description": "Enterprise-grade security built into every layer of Switchbord. Open source, EU data residency, AES-256 encryption, GDPR compliance, and more."
+			"title": "ES: Security | Switchbord",
+			"description": "ES: Enterprise-grade security built into every layer of Switchbord. Open source, EU data residency, AES-256 encryption, GDPR compliance, and more."
 		},
 		"hero": {
-			"badge": "Seguridad y confianza",
-			"title": "Seguridad en Switchbord",
-			"description": "Enterprise-grade security isn't an add-on — it's built into every layer of the platform. From open-source transparency and end-to-end encryption to EU-only data residency and GDPR controls, you stay in full control of your data.",
-			"docsCta": "Lee la documentación",
-			"contactCta": "Contacta al equipo de seguridad",
+			"badge": "ES: Seguridad y confianza",
+			"title": "ES: Seguridad en Switchbord",
+			"description": "ES: Enterprise-grade security isn't an add-on — it's built into every layer of the platform. From open-source transparency and end-to-end encryption to EU-only data residency and GDPR controls, you stay in full control of your data.",
+			"docsCta": "ES: Lee la documentación",
+			"contactCta": "ES: Contacta al equipo de seguridad",
 			"bullets": {
-				"agpl": "AGPLv3 licensed",
-				"euHosted": "EU-hosted (Italy)",
-				"gdprReady": "GDPR-ready",
-				"encryption": "AES-256 + TLS 1.3"
+				"agpl": "ES: AGPLv3 licensed",
+				"euHosted": "ES: EU-hosted (Italy)",
+				"gdprReady": "ES: GDPR-ready",
+				"encryption": "ES: AES-256 + TLS 1.3"
 			}
 		},
 		"fundamentals": {
-			"title": "Fundamentos de seguridad",
-			"description": "Six pillars that keep your data — and your customers' data — safe."
+			"title": "ES: Fundamentos de seguridad",
+			"description": "ES: Six pillars that keep your data — and your customers' data — safe."
 		},
 		"trustCards": {
 			"openSource": {
-				"title": "Open Source (AGPLv3)",
-				"description": "Every line of code is public and auditable. No black boxes, no hidden logic. Licensed under AGPLv3 — fork it, inspect it, contribute back.",
-				"linkLabel": "View on GitHub"
+				"title": "ES: Open Source (AGPLv3)",
+				"description": "ES: Every line of code is public and auditable. No black boxes, no hidden logic. Licensed under AGPLv3 — fork it, inspect it, contribute back.",
+				"linkLabel": "ES: View on GitHub"
 			},
 			"encryption": {
-				"title": "Encryption in Transit & at Rest",
-				"description": "All data in transit is protected with TLS 1.3. Data at rest is encrypted with AES-256. Your messages and credentials are never stored in plain text."
+				"title": "ES: Encryption in Transit & at Rest",
+				"description": "ES: All data in transit is protected with TLS 1.3. Data at rest is encrypted with AES-256. Your messages and credentials are never stored in plain text."
 			},
 			"euResidency": {
-				"title": "EU Data Residency",
-				"description": "Our cloud is hosted in Italy via the Supabase EU region. Your data stays within European borders at all times — no cross-Atlantic transfers."
+				"title": "ES: EU Data Residency",
+				"description": "ES: Our cloud is hosted in Italy via the Supabase EU region. Your data stays within European borders at all times — no cross-Atlantic transfers."
 			},
 			"gdpr": {
-				"title": "GDPR Compliance",
-				"description": "Built-in consent management, an immutable opt-out ledger, and configurable data retention controls. Designed for compliance from day one."
+				"title": "ES: GDPR Compliance",
+				"description": "ES: Built-in consent management, an immutable opt-out ledger, and configurable data retention controls. Designed for compliance from day one."
 			},
 			"isolation": {
-				"title": "Workspace Isolation",
-				"description": "Full multi-tenant isolation enforced at the database level. Each workspace operates in its own silo — no data ever leaks across tenants."
+				"title": "ES: Workspace Isolation",
+				"description": "ES: Full multi-tenant isolation enforced at the database level. Each workspace operates in its own silo — no data ever leaks across tenants."
 			},
 			"vault": {
-				"title": "Secrets Vault",
-				"description": "WhatsApp Cloud API tokens and AI provider credentials are stored exclusively in an encrypted Supabase Vault — never in plain columns or logs."
+				"title": "ES: Secrets Vault",
+				"description": "ES: WhatsApp Cloud API tokens and AI provider credentials are stored exclusively in an encrypted Supabase Vault — never in plain columns or logs."
 			}
 		},
 		"audit": {
-			"badge": "Audit & Monitoring",
-			"title": "Tamper-evident audit trails",
-			"body1": "Every significant action in Switchbord — consent changes, message sends, credential updates, and workspace configuration edits — is written to an append-only audit log.",
-			"body2": "Logs are structured, timestamped, and tied to authenticated identities. This means you always know who did what, and when — making compliance reviews and incident investigations straightforward.",
-			"link": "Read audit log documentation",
+			"badge": "ES: Audit & Monitoring",
+			"title": "ES: Tamper-evident audit trails",
+			"body1": "ES: Every significant action in Switchbord — consent changes, message sends, credential updates, and workspace configuration edits — is written to an append-only audit log.",
+			"body2": "ES: Logs are structured, timestamped, and tied to authenticated identities. This means you always know who did what, and when — making compliance reviews and incident investigations straightforward.",
+			"link": "ES: Read audit log documentation",
 			"items": {
 				"appendOnly": {
-					"label": "Append-only logs",
-					"detail": "Every action is recorded and cannot be modified or deleted."
+					"label": "ES: Append-only logs",
+					"detail": "ES: Every action is recorded and cannot be modified or deleted."
 				},
 				"structured": {
-					"label": "Structured + timestamped",
-					"detail": "JSON-formatted entries with actor identity, resource, and timestamp."
+					"label": "ES: Structured + timestamped",
+					"detail": "ES: JSON-formatted entries with actor identity, resource, and timestamp."
 				},
 				"identity": {
-					"label": "Identity-linked",
-					"detail": "All entries are tied to an authenticated workspace member or system actor."
+					"label": "ES: Identity-linked",
+					"detail": "ES: All entries are tied to an authenticated workspace member or system actor."
 				},
 				"export": {
-					"label": "Compliance-ready export",
-					"detail": "Filter and export logs for regulatory reviews and incident reports."
+					"label": "ES: Compliance-ready export",
+					"detail": "ES: Filter and export logs for regulatory reviews and incident reports."
 				}
 			}
 		},
 		"disclosure": {
-			"badge": "Responsible Disclosure",
-			"title": "Found a vulnerability?",
-			"body1": "We take security reports seriously. If you've discovered a potential vulnerability in Switchbord — whether in the open-source code or the hosted platform — please reach out to us privately before public disclosure. We'll investigate promptly and coordinate a fix.",
-			"body2": "We don't operate a formal bug bounty programme yet, but we deeply appreciate responsible researchers and will acknowledge your contribution publicly if you'd like.",
-			"note": "Please include a clear description, reproduction steps, and any relevant environment details."
+			"badge": "ES: Responsible Disclosure",
+			"title": "ES: Found a vulnerability?",
+			"body1": "ES: We take security reports seriously. If you've discovered a potential vulnerability in Switchbord — whether in the open-source code or the hosted platform — please reach out to us privately before public disclosure. We'll investigate promptly and coordinate a fix.",
+			"body2": "ES: We don't operate a formal bug bounty programme yet, but we deeply appreciate responsible researchers and will acknowledge your contribution publicly if you'd like.",
+			"note": "ES: Please include a clear description, reproduction steps, and any relevant environment details."
 		},
 		"cta": {
-			"title": "Want to dig deeper?",
-			"description": "Browse the technical documentation for full details on encryption, data handling, and self-hosting security — or get in touch with the team directly.",
-			"docsCta": "Read our docs",
-			"contactCta": "Contact us"
+			"title": "ES: Want to dig deeper?",
+			"description": "ES: Browse the technical documentation for full details on encryption, data handling, and self-hosting security — or get in touch with the team directly.",
+			"docsCta": "ES: Read our docs",
+			"contactCta": "ES: Contact us"
 		},
 		"footer": {
-			"tagline": "The open-source WhatsApp operations platform. Self-host or run on our GDPR-compliant EU cloud.",
+			"tagline": "ES: The open-source WhatsApp operations platform. Self-host or run on our GDPR-compliant EU cloud.",
 			"product": {
-				"title": "Product",
-				"inbox": "Inbox",
-				"templates": "Templates",
-				"broadcasts": "Broadcasts"
+				"title": "ES: Product",
+				"inbox": "ES: Inbox",
+				"templates": "ES: Templates",
+				"broadcasts": "ES: Broadcasts"
 			},
 			"developers": {
-				"title": "Developers",
-				"docs": "Docs",
-				"apiReference": "API Reference"
+				"title": "ES: Developers",
+				"docs": "ES: Docs",
+				"apiReference": "ES: API Reference"
 			},
 			"company": {
-				"title": "Company",
-				"home": "Home",
-				"changelog": "Changelog",
-				"security": "Security",
-				"privacy": "Privacy Policy"
+				"title": "ES: Company",
+				"home": "ES: Home",
+				"changelog": "ES: Changelog",
+				"security": "ES: Security",
+				"privacy": "ES: Privacy Policy"
 			},
-			"madeIn": "Made with care in Italy 🇮🇹"
+			"madeIn": "ES: Made with care in Italy 🇮🇹"
 		}
 	},
 	"product": {
 		"metadata": {
-			"title": "Product — Switchbord",
-			"description": "Everything your team needs to manage WhatsApp at scale. Shared inbox, broadcast campaigns, and AI agents."
+			"title": "ES: Product — Switchbord",
+			"description": "ES: Everything your team needs to manage WhatsApp at scale. Shared inbox, broadcast campaigns, and AI agents."
 		},
 		"hero": {
-			"badge": "Resumen de la plataforma",
-			"title": "Todo lo que tu equipo necesita para gestionar WhatsApp a escala",
-			"description": "Switchbord gives your team a shared inbox, powerful broadcast tools, and AI-assisted workflows — all running on infrastructure you control.",
-			"primaryCta": "Empieza gratis",
-			"secondaryCta": "Lee la documentación"
+			"badge": "ES: Resumen de la plataforma",
+			"title": "ES: Todo lo que tu equipo necesita para gestionar WhatsApp a escala",
+			"description": "ES: Switchbord gives your team a shared inbox, powerful broadcast tools, and AI-assisted workflows — all running on infrastructure you control.",
+			"primaryCta": "ES: Empieza gratis",
+			"secondaryCta": "ES: Lee la documentación"
 		},
 		"featuresSection": {
-			"title": "Funciones principales",
-			"description": "Three pillars that power every Switchbord workspace."
+			"title": "ES: Funciones principales",
+			"description": "ES: Three pillars that power every Switchbord workspace."
 		},
 		"features": {
 			"inbox": {
-				"title": "Inbox",
-				"badge": "Live",
-				"description": "A multi-agent shared inbox built for WhatsApp support teams. Real-time conversation updates via Supabase subscriptions, operator assignment, status management, and rich media support — so every agent always has the full picture.",
+				"title": "ES: Inbox",
+				"badge": "ES: Live",
+				"description": "ES: A multi-agent shared inbox built for WhatsApp support teams. Real-time conversation updates via Supabase subscriptions, operator assignment, status management, and rich media support — so every agent always has the full picture.",
 				"highlights": {
-					"realtime": "Real-time updates — no refresh needed",
-					"assignment": "Assignment and hand-off between agents",
-					"media": "Rich media: images, video, docs, audio",
-					"interactive": "Interactive messages: buttons and lists"
+					"realtime": "ES: Real-time updates — no refresh needed",
+					"assignment": "ES: Assignment and hand-off between agents",
+					"media": "ES: Rich media: images, video, docs, audio",
+					"interactive": "ES: Interactive messages: buttons and lists"
 				}
 			},
 			"broadcasts": {
-				"title": "Broadcasts",
-				"badge": "Live",
-				"description": "Send targeted WhatsApp template messages to contact segments. The broadcast engine is throughput-aware, respects Meta rate limits, and gives you queue-safe scheduling with full delivery observability.",
+				"title": "ES: Broadcasts",
+				"badge": "ES: Live",
+				"description": "ES: Send targeted WhatsApp template messages to contact segments. The broadcast engine is throughput-aware, respects Meta rate limits, and gives you queue-safe scheduling with full delivery observability.",
 				"highlights": {
-					"segments": "Segment-based targeting",
-					"queue": "Throughput-aware dispatch queue",
-					"delivery": "Delivery status and failure tracking",
-					"templates": "Template lifecycle management"
+					"segments": "ES: Segment-based targeting",
+					"queue": "ES: Throughput-aware dispatch queue",
+					"delivery": "ES: Delivery status and failure tracking",
+					"templates": "ES: Template lifecycle management"
 				}
 			},
 			"aiAgents": {
-				"title": "AI Agents — Margaret",
-				"badge": "Beta",
-				"description": "Margaret is your workspace AI assistant. Powered by OpenAI, Anthropic, OpenRouter, or a self-hosted model of your choice, she can answer questions, draft replies, and act as a first-line responder — all with full workspace context.",
+				"title": "ES: AI Agents — Margaret",
+				"badge": "ES: Beta",
+				"description": "ES: Margaret is your workspace AI assistant. Powered by OpenAI, Anthropic, OpenRouter, or a self-hosted model of your choice, she can answer questions, draft replies, and act as a first-line responder — all with full workspace context.",
 				"highlights": {
-					"providers": "Works with OpenAI, Anthropic, OpenRouter, Ollama, vLLM",
-					"keys": "Bring your own API keys — stored encrypted per workspace",
-					"toolUse": "Tool-use and multi-step agent execution",
-					"privacy": "Privacy settings to control AI data access"
+					"providers": "ES: Works with OpenAI, Anthropic, OpenRouter, Ollama, vLLM",
+					"keys": "ES: Bring your own API keys — stored encrypted per workspace",
+					"toolUse": "ES: Tool-use and multi-step agent execution",
+					"privacy": "ES: Privacy settings to control AI data access"
 				}
 			}
 		},
 		"cta": {
-			"title": "¿Listo para empezar?",
-			"description": "Create your workspace in minutes. No credit card required.",
-			"primaryCta": "Empieza gratis",
-			"secondaryCta": "← Back to home"
+			"title": "ES: ¿Listo para empezar?",
+			"description": "ES: Create your workspace in minutes. No credit card required.",
+			"primaryCta": "ES: Empieza gratis",
+			"secondaryCta": "ES: ← Back to home"
 		},
 		"footer": {
-			"home": "Home",
-			"solutions": "Solutions",
-			"docs": "Docs"
+			"home": "ES: Home",
+			"solutions": "ES: Solutions",
+			"docs": "ES: Docs"
 		}
 	}
 }
