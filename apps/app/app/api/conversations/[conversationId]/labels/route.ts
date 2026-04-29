@@ -28,7 +28,7 @@ const resolveInboxAccess = async () => {
 
 interface RouteContext {
 	readonly params: Promise<{
-		readonly id: string;
+		readonly conversationId: string;
 	}>;
 }
 
@@ -53,7 +53,7 @@ const validateLabelId = (labelId: unknown): string => {
 export const GET = async (_request: Request, context: RouteContext) => {
 	try {
 		const { workspaceId } = await resolveInboxAccess();
-		const { id: conversationId } = await context.params;
+		const { conversationId } = await context.params;
 		const normalizedConversationId = validateId(conversationId);
 
 		const labels = await getConversationLabelsInWorkspace(
@@ -84,7 +84,7 @@ export const GET = async (_request: Request, context: RouteContext) => {
 export const POST = async (request: Request, context: RouteContext) => {
 	try {
 		const { workspaceId } = await resolveInboxAccess();
-		const { id: conversationId } = await context.params;
+		const { conversationId } = await context.params;
 		const normalizedConversationId = validateId(conversationId);
 
 		const payload = (await request.json()) as { labelId?: unknown };
@@ -125,7 +125,7 @@ export const POST = async (request: Request, context: RouteContext) => {
 export const DELETE = async (request: Request, context: RouteContext) => {
 	try {
 		const { workspaceId } = await resolveInboxAccess();
-		const { id: conversationId } = await context.params;
+		const { conversationId } = await context.params;
 		const normalizedConversationId = validateId(conversationId);
 
 		const payload = (await request.json()) as { labelId?: unknown };

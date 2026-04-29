@@ -28,7 +28,7 @@ const resolveInboxAccess = async () => {
 
 interface RouteContext {
 	readonly params: Promise<{
-		readonly id: string;
+		readonly conversationId: string;
 	}>;
 }
 
@@ -53,7 +53,7 @@ const validateBody = (body: unknown): string => {
 export const GET = async (_request: Request, context: RouteContext) => {
 	try {
 		const { workspaceId } = await resolveInboxAccess();
-		const { id: conversationId } = await context.params;
+		const { conversationId } = await context.params;
 		const normalizedConversationId = validateId(conversationId);
 
 		const admin = createAdminClient();
@@ -82,7 +82,7 @@ export const GET = async (_request: Request, context: RouteContext) => {
 export const POST = async (request: Request, context: RouteContext) => {
 	try {
 		const { userId, workspaceId } = await resolveInboxAccess();
-		const { id: conversationId } = await context.params;
+		const { conversationId } = await context.params;
 		const normalizedConversationId = validateId(conversationId);
 
 		const payload = (await request.json()) as { body?: unknown };
