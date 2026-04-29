@@ -501,7 +501,8 @@
 			"mutedIndefinitely": "Muted indefinitely",
 			"assignedTo": "Assigned to {name}",
 			"moreLabels": "+{count} more",
-			"unreadCount": "{count} unread"
+			"unreadCount": "{count} unread",
+			"shortcutsHint": "按 <kbd>?</kbd> 查看快捷键"
 		},
 		"mobile": {
 			"sections": {
@@ -529,6 +530,92 @@
 			"send": "Send",
 			"template": "Template"
 		},
+		"messageSearch": {
+			"justNow": "Just now",
+			"minutesAgo": "{count}m ago",
+			"hoursAgo": "{count}h ago",
+			"daysAgo": "{count}d ago",
+			"placeholder": "搜索消息或会话",
+			"messages": "Messages",
+			"conversations": "Conversations",
+			"searching": "Searching…",
+			"resultCount": "{formattedCount} results",
+			"noResults": "No results found",
+			"inbound": "Inbound",
+			"outbound": "Outbound",
+			"matchCount": "{formattedCount} matches",
+			"noMessagesFound": "No messages found"
+		},
+		"workspace": {
+			"operatorFallback": "操作员",
+			"newMessage": "新消息",
+			"conversationRegionLabel": "对话",
+			"shortcuts": {
+				"title": "键盘快捷键"
+			},
+			"stats": {
+				"archived": "已归档",
+				"threads": "会话",
+				"queued": "排队中",
+				"webhookFailures": "Webhook 失败",
+				"refreshing": "正在刷新"
+			},
+			"errors": {
+				"failedToSendMessage": "消息发送失败",
+				"selectTemplateBeforeSending": "发送前请选择模板。",
+				"uploadFailed": "上传失败",
+				"sendFailedWithStatus": "发送失败，状态 {status}",
+				"failedToSendAttachment": "附件发送失败",
+				"attachmentsFailed": "{totalCount} 个附件中有 {failedCount} 个发送失败 — 请重试。",
+				"failedToSendAttachments": "附件发送失败"
+			},
+			"drafts": {
+				"aiDraft": "✨ AI 草稿",
+				"proposed": "建议于 {time}",
+				"acceptAndSend": "接受并发送",
+				"edit": "编辑",
+				"reject": "拒绝",
+				"errors": {
+					"unableToAcceptWithReason": "无法接受草稿（{reason}）。",
+					"unableToAccept": "无法接受草稿。",
+					"unableToRejectWithReason": "无法拒绝草稿（{reason}）。",
+					"unableToReject": "无法拒绝草稿。"
+				}
+			},
+			"attachments": {
+				"droppedFileTooLarge": "拖放的文件过大。",
+				"extraDroppedFilesSkipped": "已跳过多余的拖放文件。",
+				"pastedFileTooLarge": "粘贴的某个文件过大。",
+				"extraPastedFilesSkipped": "已跳过多余的粘贴文件。",
+				"attachTitle": "附加图片或文档"
+			},
+			"composer": {
+				"sendingMessages": "正在发送 {count} 条消息…",
+				"retry": "重试",
+				"optionalCaptionPlaceholder": "可选说明…",
+				"placeholder": "编写操作员回复、备注或模板草稿…",
+				"noTemplate": "无模板",
+				"uploading": "正在上传…",
+				"sendAttachment": "发送附件",
+				"freeform": "自由输入",
+				"template": "模板"
+			},
+			"detail": {
+				"contact": "联系人",
+				"notes": "备注"
+			},
+			"contact": {
+				"profile": "资料",
+				"noEmail": "无电子邮件",
+				"subscriberStatus": "订阅状态：{status}",
+				"orders": "订单",
+				"tags": "标签"
+			},
+			"empty": {
+				"title": "选择一个对话",
+				"description": "从列表中选择一个对话，或开始新消息。"
+			}
+		},
 		"mobile.detail": {
 			"backToConversation": "Back to conversation",
 			"title": "Conversation details"
@@ -545,22 +632,6 @@
 				"title": "Select a conversation",
 				"description": "Choose a conversation to see customer context."
 			}
-		},
-		"messageSearch": {
-			"justNow": "Just now",
-			"minutesAgo": "{count}m ago",
-			"hoursAgo": "{count}h ago",
-			"daysAgo": "{count}d ago",
-			"placeholder": "搜索消息或会话",
-			"messages": "Messages",
-			"conversations": "Conversations",
-			"searching": "Searching…",
-			"resultCount": "{formattedCount} results",
-			"noResults": "No results found",
-			"inbound": "Inbound",
-			"outbound": "Outbound",
-			"matchCount": "{formattedCount} matches",
-			"noMessagesFound": "No messages found"
 		}
 	}
 }

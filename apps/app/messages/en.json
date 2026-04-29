@@ -501,7 +501,8 @@
 			"mutedIndefinitely": "Muted indefinitely",
 			"assignedTo": "Assigned to {name}",
 			"moreLabels": "+{count} more",
-			"unreadCount": "{count} unread"
+			"unreadCount": "{count} unread",
+			"shortcutsHint": "Press <kbd>?</kbd> for shortcuts"
 		},
 		"mobile": {
 			"sections": {
@@ -529,6 +530,92 @@
 			"send": "Send",
 			"template": "Template"
 		},
+		"messageSearch": {
+			"justNow": "Just now",
+			"minutesAgo": "{count}m ago",
+			"hoursAgo": "{count}h ago",
+			"daysAgo": "{count}d ago",
+			"placeholder": "Search messages or conversations",
+			"messages": "Messages",
+			"conversations": "Conversations",
+			"searching": "Searching…",
+			"resultCount": "{formattedCount} results",
+			"noResults": "No results found",
+			"inbound": "Inbound",
+			"outbound": "Outbound",
+			"matchCount": "{formattedCount} matches",
+			"noMessagesFound": "No messages found"
+		},
+		"workspace": {
+			"operatorFallback": "Operator",
+			"newMessage": "New message",
+			"conversationRegionLabel": "Conversation",
+			"shortcuts": {
+				"title": "Keyboard shortcuts"
+			},
+			"stats": {
+				"archived": "archived",
+				"threads": "threads",
+				"queued": "queued",
+				"webhookFailures": "webhook failures",
+				"refreshing": "Refreshing"
+			},
+			"errors": {
+				"failedToSendMessage": "Failed to send message",
+				"selectTemplateBeforeSending": "Select a template before sending.",
+				"uploadFailed": "Upload failed",
+				"sendFailedWithStatus": "Send failed with status {status}",
+				"failedToSendAttachment": "Failed to send attachment",
+				"attachmentsFailed": "{failedCount} of {totalCount} attachments failed to send — please retry.",
+				"failedToSendAttachments": "Failed to send attachments"
+			},
+			"drafts": {
+				"aiDraft": "✨ AI draft",
+				"proposed": "proposed {time}",
+				"acceptAndSend": "Accept & send",
+				"edit": "Edit",
+				"reject": "Reject",
+				"errors": {
+					"unableToAcceptWithReason": "Unable to accept draft ({reason}).",
+					"unableToAccept": "Unable to accept draft.",
+					"unableToRejectWithReason": "Unable to reject draft ({reason}).",
+					"unableToReject": "Unable to reject draft."
+				}
+			},
+			"attachments": {
+				"droppedFileTooLarge": "A dropped file was too large.",
+				"extraDroppedFilesSkipped": "Extra dropped files were skipped.",
+				"pastedFileTooLarge": "One of the pasted files was too large.",
+				"extraPastedFilesSkipped": "Extra pasted files were skipped.",
+				"attachTitle": "Attach image or document"
+			},
+			"composer": {
+				"sendingMessages": "Sending {count, plural, one {# message} other {# messages}}…",
+				"retry": "Retry",
+				"optionalCaptionPlaceholder": "Optional caption…",
+				"placeholder": "Compose operator reply, note, or template seed…",
+				"noTemplate": "No template",
+				"uploading": "Uploading…",
+				"sendAttachment": "Send attachment",
+				"freeform": "Freeform",
+				"template": "Template"
+			},
+			"detail": {
+				"contact": "Contact",
+				"notes": "Notes"
+			},
+			"contact": {
+				"profile": "Profile",
+				"noEmail": "No email",
+				"subscriberStatus": "Subscriber status: {status}",
+				"orders": "Orders",
+				"tags": "Tags"
+			},
+			"empty": {
+				"title": "Select a conversation",
+				"description": "Choose a conversation from the list or start a new message."
+			}
+		},
 		"mobile.detail": {
 			"backToConversation": "Back to conversation",
 			"title": "Conversation details"
@@ -545,22 +632,6 @@
 				"title": "Select a conversation",
 				"description": "Choose a conversation to see customer context."
 			}
-		},
-		"messageSearch": {
-			"justNow": "Just now",
-			"minutesAgo": "{count}m ago",
-			"hoursAgo": "{count}h ago",
-			"daysAgo": "{count}d ago",
-			"placeholder": "Search messages or conversations",
-			"messages": "Messages",
-			"conversations": "Conversations",
-			"searching": "Searching…",
-			"resultCount": "{formattedCount} results",
-			"noResults": "No results found",
-			"inbound": "Inbound",
-			"outbound": "Outbound",
-			"matchCount": "{formattedCount} matches",
-			"noMessagesFound": "No messages found"
 		}
 	}
 }

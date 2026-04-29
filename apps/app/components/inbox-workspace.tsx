@@ -58,6 +58,7 @@ import {
 	StickyNoteIcon,
 	XIcon,
 } from "lucide-react";
+import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useInboxNotifications } from "@/hooks/use-inbox-notifications";
 import { usePublishMargaretContext } from "@/hooks/use-publish-margaret-context";
@@ -238,6 +239,7 @@ export const InboxWorkspace = ({
 	shouldStartContactConversation?: boolean;
 }) => {
 	const isMobile = useIsMobile();
+	const t = useTranslations("inbox.workspace");
 	const [selectedId, setSelectedId] = useState(
 		initialConversationId &&
 			initialConversations.some(
@@ -367,7 +369,7 @@ export const InboxWorkspace = ({
 		self: currentOperator
 			? currentOperator
 			: workspaceId
-				? { id: `op-${workspaceId.slice(0, 8)}`, name: "Operator" }
+				? { id: `op-${workspaceId.slice(0, 8)}`, name: t("operatorFallback") }
 				: null,
 	});
 
@@ -958,7 +960,9 @@ export const InboxWorkspace = ({
 				);
 			} catch (error) {
 				const message =
-					error instanceof Error ? error.message : "Failed to send message";
+					error instanceof Error
+						? error.message
+						: t("errors.failedToSendMessage");
 				setLocalConversations((current) =>
 					current.map((conversation) =>
 						conversation.id === request.conversationId
@@ -1061,7 +1065,7 @@ export const InboxWorkspace = ({
 					: undefined;
 
 			if (mode === "template" && !selectedTemplate) {
-				setSendError("Select a template before sending.");
+				setSendError(t("errors.selectTemplateBeforeSending"));
 				return;
 			}
 
@@ -1102,7 +1106,7 @@ export const InboxWorkspace = ({
 					: undefined;
 
 			if (!selectedTemplate) {
-				setSendError("Select a template before sending.");
+				setSendError(t("errors.selectTemplateBeforeSending"));
 				return;
 			}
 
@@ -1147,7 +1151,7 @@ export const InboxWorkspace = ({
 				const err = (await uploadRes.json().catch(() => ({}))) as {
 					error?: string;
 				};
-				throw new Error(err.error ?? "Upload failed");
+				throw new Error(err.error ?? t("errors.uploadFailed"));
 			}
 			const uploadData = (await uploadRes.json()) as {
 				publicUrl: string;
@@ -1161,7 +1165,7 @@ export const InboxWorkspace = ({
 				direction: "outbound",
 				deliveryStatus: "queued",
 				sendMode: "media",
-				authorLabel: "Operator",
+				authorLabel: t("operatorFallback"),
 				body: draft.trim() || uploadData.filename,
 				createdAt: new Date().toISOString(),
 				meta: { mediaType: uploadData.mediaType },
@@ -1208,7 +1212,7 @@ export const InboxWorkspace = ({
 					errData.hint ??
 					errData.reason ??
 					errData.error ??
-					`Send failed with status ${sendRes.status}`;
+					t("errors.sendFailedWithStatus", { status: sendRes.status });
 				// Rollback
 				setLocalConversations((current) =>
 					current.map((conversation) => {
@@ -1231,7 +1235,9 @@ export const InboxWorkspace = ({
 			await refreshConversations([selectedConversationId]);
 		} catch (error) {
 			setSendError(
-				error instanceof Error ? error.message : "Failed to send attachment",
+				error instanceof Error
+					? error.message
+					: t("errors.failedToSendAttachment"),
 			);
 		} finally {
 			setIsUploading(false);
@@ -1276,7 +1282,7 @@ export const InboxWorkspace = ({
 								const err = (await uploadRes.json().catch(() => ({}))) as {
 									error?: string;
 								};
-								throw new Error(err.error ?? "Upload failed");
+								throw new Error(err.error ?? t("errors.uploadFailed"));
 							}
 							const data = (await uploadRes.json()) as {
 								publicUrl: string;
@@ -1351,15 +1357,18 @@ export const InboxWorkspace = ({
 				}
 				if (result.failedCount > 0) {
 					setSendError(
-						`${result.failedCount} of ${attachments.length} attachment${
-							attachments.length === 1 ? "" : "s"
-						} failed to send — please retry.`,
+						t("errors.attachmentsFailed", {
+							failedCount: result.failedCount,
+							totalCount: attachments.length,
+						}),
 					);
 				}
 				await refreshConversations([cid]);
 			} catch (error) {
 				setSendError(
-					error instanceof Error ? error.message : "Failed to send attachments",
+					error instanceof Error
+						? error.message
+						: t("errors.failedToSendAttachments"),
 				);
 			} finally {
 				setIsUploading(false);
@@ -1636,8 +1645,10 @@ export const InboxWorkspace = ({
 				);
 				setDraftActionError(
 					error instanceof Error
-						? `Unable to accept draft (${error.message}).`
-						: "Unable to accept draft.",
+						? t("drafts.errors.unableToAcceptWithReason", {
+								reason: error.message,
+							})
+						: t("drafts.errors.unableToAccept"),
 				);
 			}
 		},
@@ -1667,8 +1678,10 @@ export const InboxWorkspace = ({
 				);
 				setDraftActionError(
 					error instanceof Error
-						? `Unable to reject draft (${error.message}).`
-						: "Unable to reject draft.",
+						? t("drafts.errors.unableToRejectWithReason", {
+								reason: error.message,
+							})
+						: t("drafts.errors.unableToReject"),
 				);
 			}
 		},
@@ -1694,21 +1707,23 @@ export const InboxWorkspace = ({
 					<span className="font-medium text-foreground tabular-nums">
 						{visibleConversations.length}
 					</span>
-					<span>{filters.showArchived ? "archived" : "threads"}</span>
+					<span>
+						{filters.showArchived ? t("stats.archived") : t("stats.threads")}
+					</span>
 				</div>
 				<div className="inline-flex items-center gap-2 rounded-full border border-border/70 bg-muted/30 px-3 py-1.5">
 					<Clock3Icon className="size-3.5" />
 					<span className="font-medium text-foreground tabular-nums">
 						{runtimeStatus.queueBacklog}
 					</span>
-					<span>queued</span>
+					<span>{t("stats.queued")}</span>
 				</div>
 				<div className="inline-flex items-center gap-2 rounded-full border border-border/70 bg-muted/30 px-3 py-1.5">
 					<AlertTriangleIcon className="size-3.5" />
 					<span className="font-medium text-foreground tabular-nums">
 						{runtimeStatus.failedWebhookCount}
 					</span>
-					<span>webhook failures</span>
+					<span>{t("stats.webhookFailures")}</span>
 				</div>
 				<div className="inline-flex items-center gap-2 rounded-full border border-border/70 bg-muted/30 px-3 py-1.5">
 					<ActivityIcon className="size-3.5" />
@@ -1720,24 +1735,24 @@ export const InboxWorkspace = ({
 				{isRefreshingConversation ? (
 					<span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/20 bg-emerald-50 px-3 py-1.5 text-xs font-medium text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300">
 						<span className="size-1.5 rounded-full bg-emerald-500" />
-						Refreshing
+						{t("stats.refreshing")}
 					</span>
 				) : null}
 			</div>
 			<div className="ml-auto flex items-center gap-2">
 				<Button size="sm" onClick={() => setNewConversationOpen(true)}>
 					<MessageSquarePlusIcon data-icon="inline-start" />
-					New message
+					{t("newMessage")}
 				</Button>
 				<Button
 					variant="ghost"
 					size="icon"
 					className="size-8"
 					onClick={() => setShortcutsHelpOpen(true)}
-					title="Keyboard shortcuts"
+					title={t("shortcuts.title")}
 				>
 					<KeyboardIcon className="size-4" />
-					<span className="sr-only">Keyboard shortcuts</span>
+					<span className="sr-only">{t("shortcuts.title")}</span>
 				</Button>
 				<SavedViewsMenu
 					workspaceId={workspaceId ?? ""}
@@ -1763,7 +1778,7 @@ export const InboxWorkspace = ({
 					<div className="flex items-center justify-end border-b border-border/70 bg-background px-4 py-2">
 						<Button size="sm" onClick={() => setNewConversationOpen(true)}>
 							<MessageSquarePlusIcon data-icon="inline-start" />
-							New message
+							{t("newMessage")}
 						</Button>
 					</div>
 					<InboxMobileLayout
@@ -1810,7 +1825,7 @@ export const InboxWorkspace = ({
 								<div
 									className={INBOX_THREAD_COLUMN_CLASS}
 									role="region"
-									aria-label="Conversation"
+									aria-label={t("conversationRegionLabel")}
 									onDragEnter={(e) => {
 										if (e.dataTransfer?.types?.includes("Files")) {
 											e.preventDefault();
@@ -1851,8 +1866,8 @@ export const InboxWorkspace = ({
 											if (gated.rejected.length > 0) {
 												setAttachmentWarning(
 													gated.rejected[0].reason === "file_too_large"
-														? "A dropped file was too large."
-														: "Extra dropped files were skipped.",
+														? t("attachments.droppedFileTooLarge")
+														: t("attachments.extraDroppedFilesSkipped"),
 												);
 											}
 											return;
@@ -1866,8 +1881,8 @@ export const InboxWorkspace = ({
 										if (gated.rejected.length > 0) {
 											setAttachmentWarning(
 												gated.rejected[0].reason === "file_too_large"
-													? "A dropped file was too large."
-													: "Extra dropped files were skipped.",
+													? t("attachments.droppedFileTooLarge")
+													: t("attachments.extraDroppedFilesSkipped"),
 											);
 										}
 									}}
@@ -2066,9 +2081,11 @@ export const InboxWorkspace = ({
 												>
 													<div className="flex items-center gap-2 text-xs font-medium text-emerald-800 dark:text-emerald-300">
 														<SparklesIcon className="size-3.5" />
-														<span>✨ AI draft</span>
+														<span>{t("drafts.aiDraft")}</span>
 														<span className="font-normal text-emerald-700/70 dark:text-emerald-400/70">
-															proposed {formatDateTime(draft.proposed_at)}
+															{t("drafts.proposed", {
+																time: formatDateTime(draft.proposed_at),
+															})}
 														</span>
 													</div>
 													<div className="whitespace-pre-wrap text-sm leading-6 text-foreground">
@@ -2087,7 +2104,7 @@ export const InboxWorkspace = ({
 															onClick={() => void acceptPendingDraft(draft)}
 														>
 															<CheckIcon className="size-3" />
-															Accept & send
+															{t("drafts.acceptAndSend")}
 														</Button>
 														<Button
 															size="sm"
@@ -2096,7 +2113,7 @@ export const InboxWorkspace = ({
 															onClick={() => editPendingDraft(draft)}
 														>
 															<PencilIcon className="size-3" />
-															Edit
+															{t("drafts.edit")}
 														</Button>
 														<Button
 															size="sm"
@@ -2105,7 +2122,7 @@ export const InboxWorkspace = ({
 															onClick={() => void rejectPendingDraft(draft)}
 														>
 															<XIcon className="size-3" />
-															Reject
+															{t("drafts.reject")}
 														</Button>
 													</div>
 												</div>
@@ -2118,8 +2135,9 @@ export const InboxWorkspace = ({
 										) : null}
 										{selectedPendingSendCount > 0 ? (
 											<div className="mb-2 text-xs text-muted-foreground">
-												Sending {selectedPendingSendCount} message
-												{selectedPendingSendCount === 1 ? "" : "s"}…
+												{t("composer.sendingMessages", {
+													count: selectedPendingSendCount,
+												})}
 											</div>
 										) : null}
 										{selectedFailedSends.length > 0 ? (
@@ -2138,7 +2156,7 @@ export const InboxWorkspace = ({
 															type="button"
 															variant="outline"
 														>
-															Retry
+															{t("composer.retry")}
 														</Button>
 													</div>
 												))}
@@ -2204,7 +2222,7 @@ export const InboxWorkspace = ({
 														size="icon"
 														type="button"
 														className="size-7 shrink-0 text-muted-foreground hover:text-foreground"
-														title="Attach image or document"
+														title={t("attachments.attachTitle")}
 														onClick={() => fileInputRef.current?.click()}
 													>
 														<PaperclipIcon className="size-4" />
@@ -2268,15 +2286,15 @@ export const InboxWorkspace = ({
 														if (gated.rejected.length > 0) {
 															setAttachmentWarning(
 																gated.rejected[0].reason === "file_too_large"
-																	? "One of the pasted files was too large."
-																	: "Extra pasted files were skipped.",
+																	? t("attachments.pastedFileTooLarge")
+																	: t("attachments.extraPastedFilesSkipped"),
 															);
 														}
 													}}
 													placeholder={
 														attachedFile
-															? "Optional caption…"
-															: "Compose operator reply, note, or template seed…"
+															? t("composer.optionalCaptionPlaceholder")
+															: t("composer.placeholder")
 													}
 													value={draft}
 													className="resize-none"
@@ -2294,11 +2312,13 @@ export const InboxWorkspace = ({
 													value={selectedTemplateId}
 												>
 													<SelectTrigger className="w-full bg-background">
-														<SelectValue placeholder="No template" />
+														<SelectValue
+															placeholder={t("composer.noTemplate")}
+														/>
 													</SelectTrigger>
 													<SelectContent className="max-h-[420px]">
 														<SelectItem value={NO_TEMPLATE_VALUE}>
-															No template
+															{t("composer.noTemplate")}
 														</SelectItem>
 														{inboxTemplateGroups.length > 0 ? (
 															<SelectSeparator />
@@ -2339,7 +2359,9 @@ export const InboxWorkspace = ({
 															type="button"
 														>
 															<PaperclipIcon className="size-4" />
-															{isUploading ? "Uploading…" : "Send attachment"}
+															{isUploading
+																? t("composer.uploading")
+																: t("composer.sendAttachment")}
 														</Button>
 													) : (
 														<>
@@ -2350,7 +2372,7 @@ export const InboxWorkspace = ({
 																variant="outline"
 															>
 																<SendIcon className="size-4" />
-																Freeform
+																{t("composer.freeform")}
 															</Button>
 															<Button
 																className="gap-2"
@@ -2361,7 +2383,7 @@ export const InboxWorkspace = ({
 																type="button"
 															>
 																<ShieldCheckIcon className="size-4" />
-																Template
+																{t("composer.template")}
 															</Button>
 														</>
 													)}
@@ -2384,7 +2406,7 @@ export const InboxWorkspace = ({
 												onClick={() => setDetailTab("contact")}
 											>
 												<ContactRoundIcon className="size-3.5" />
-												Contact
+												{t("detail.contact")}
 											</Button>
 											<Button
 												variant={detailTab === "notes" ? "secondary" : "ghost"}
@@ -2393,7 +2415,7 @@ export const InboxWorkspace = ({
 												onClick={() => setDetailTab("notes")}
 											>
 												<StickyNoteIcon className="size-3.5" />
-												Notes
+												{t("detail.notes")}
 											</Button>
 										</div>
 									</div>
@@ -2407,7 +2429,9 @@ export const InboxWorkspace = ({
 											<ScrollArea className="h-full">
 												<div className="space-y-6 p-4">
 													<section className="space-y-2">
-														<div className="text-sm font-medium">Profile</div>
+														<div className="text-sm font-medium">
+															{t("contact.profile")}
+														</div>
 														<ContactAvatarEditor
 															contactId={selectedConversation.contact.id}
 															name={selectedConversation.contact.name}
@@ -2424,18 +2448,21 @@ export const InboxWorkspace = ({
 															{selectedConversation.contact.phoneNumber}
 														</div>
 														<div className="text-sm text-muted-foreground">
-															{selectedConversation.contact.email ?? "No email"}
+															{selectedConversation.contact.email ??
+																t("contact.noEmail")}
 														</div>
 														<div className="text-sm text-muted-foreground">
-															Subscriber status:{" "}
-															{selectedConversation.contact.subscriberStatus}
+															{t("contact.subscriberStatus", {
+																status:
+																	selectedConversation.contact.subscriberStatus,
+															})}
 														</div>
 													</section>
 													<Separator />
 													<section className="grid grid-cols-2 gap-3">
 														<div className="rounded-lg border border-border/70 p-3">
 															<div className="text-xs text-muted-foreground">
-																Orders
+																{t("contact.orders")}
 															</div>
 															<div className="text-xl font-semibold">
 																{selectedConversation.contact.totalOrders}
@@ -2456,7 +2483,7 @@ export const InboxWorkspace = ({
 													<section className="space-y-2">
 														<div className="flex items-center gap-2 text-sm font-medium">
 															<ContactRoundIcon className="size-4" />
-															Tags
+															{t("contact.tags")}
 														</div>
 														<div className="flex flex-wrap gap-2">
 															{selectedConversation.tags.map((tag) => (
@@ -2471,7 +2498,9 @@ export const InboxWorkspace = ({
 													</section>
 													<Separator />
 													<section className="space-y-3">
-														<div className="text-sm font-medium">Notes</div>
+														<div className="text-sm font-medium">
+															{t("detail.notes")}
+														</div>
 														{selectedConversation.notes.map((note) => (
 															<div
 																className="rounded-xl border border-border/70 p-3"
@@ -2496,10 +2525,10 @@ export const InboxWorkspace = ({
 						) : (
 							<EmptyState
 								icon={InboxIcon}
-								title="Select a conversation"
-								description="Choose a conversation from the list or start a new message."
+								title={t("empty.title")}
+								description={t("empty.description")}
 								action={{
-									label: "New message",
+									label: t("newMessage"),
 									onClick: () => setNewConversationOpen(true),
 								}}
 								className="flex-1"

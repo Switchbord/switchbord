@@ -501,7 +501,8 @@
 			"mutedIndefinitely": "Muted indefinitely",
 			"assignedTo": "Assigned to {name}",
 			"moreLabels": "+{count} more",
-			"unreadCount": "{count} unread"
+			"unreadCount": "{count} unread",
+			"shortcutsHint": "Pressione <kbd>?</kbd> para atalhos"
 		},
 		"mobile": {
 			"sections": {
@@ -529,6 +530,92 @@
 			"send": "Send",
 			"template": "Template"
 		},
+		"messageSearch": {
+			"justNow": "Just now",
+			"minutesAgo": "{count}m ago",
+			"hoursAgo": "{count}h ago",
+			"daysAgo": "{count}d ago",
+			"placeholder": "Pesquisar mensagens ou conversas",
+			"messages": "Messages",
+			"conversations": "Conversations",
+			"searching": "Searching…",
+			"resultCount": "{formattedCount} results",
+			"noResults": "No results found",
+			"inbound": "Inbound",
+			"outbound": "Outbound",
+			"matchCount": "{formattedCount} matches",
+			"noMessagesFound": "No messages found"
+		},
+		"workspace": {
+			"operatorFallback": "Operador",
+			"newMessage": "Nova mensagem",
+			"conversationRegionLabel": "Conversa",
+			"shortcuts": {
+				"title": "Atalhos de teclado"
+			},
+			"stats": {
+				"archived": "arquivadas",
+				"threads": "conversas",
+				"queued": "na fila",
+				"webhookFailures": "falhas de webhook",
+				"refreshing": "Atualizando"
+			},
+			"errors": {
+				"failedToSendMessage": "Falha ao enviar mensagem",
+				"selectTemplateBeforeSending": "Selecione um modelo antes de enviar.",
+				"uploadFailed": "Falha no upload",
+				"sendFailedWithStatus": "Envio falhou com status {status}",
+				"failedToSendAttachment": "Falha ao enviar anexo",
+				"attachmentsFailed": "{failedCount} de {totalCount} anexos falharam ao enviar — tente novamente.",
+				"failedToSendAttachments": "Falha ao enviar anexos"
+			},
+			"drafts": {
+				"aiDraft": "✨ Rascunho de IA",
+				"proposed": "proposto {time}",
+				"acceptAndSend": "Aceitar e enviar",
+				"edit": "Editar",
+				"reject": "Rejeitar",
+				"errors": {
+					"unableToAcceptWithReason": "Não foi possível aceitar o rascunho ({reason}).",
+					"unableToAccept": "Não foi possível aceitar o rascunho.",
+					"unableToRejectWithReason": "Não foi possível rejeitar o rascunho ({reason}).",
+					"unableToReject": "Não foi possível rejeitar o rascunho."
+				}
+			},
+			"attachments": {
+				"droppedFileTooLarge": "Um arquivo solto era grande demais.",
+				"extraDroppedFilesSkipped": "Arquivos soltos extras foram ignorados.",
+				"pastedFileTooLarge": "Um dos arquivos colados era grande demais.",
+				"extraPastedFilesSkipped": "Arquivos colados extras foram ignorados.",
+				"attachTitle": "Anexar imagem ou documento"
+			},
+			"composer": {
+				"sendingMessages": "Enviando {count, plural, one {# mensagem} other {# mensagens}}…",
+				"retry": "Tentar novamente",
+				"optionalCaptionPlaceholder": "Legenda opcional…",
+				"placeholder": "Escreva uma resposta do operador, nota ou base de modelo…",
+				"noTemplate": "Sem modelo",
+				"uploading": "Enviando…",
+				"sendAttachment": "Enviar anexo",
+				"freeform": "Livre",
+				"template": "Modelo"
+			},
+			"detail": {
+				"contact": "Contato",
+				"notes": "Notas"
+			},
+			"contact": {
+				"profile": "Perfil",
+				"noEmail": "Sem e-mail",
+				"subscriberStatus": "Status de assinante: {status}",
+				"orders": "Pedidos",
+				"tags": "Tags"
+			},
+			"empty": {
+				"title": "Selecione uma conversa",
+				"description": "Escolha uma conversa da lista ou inicie uma nova mensagem."
+			}
+		},
 		"mobile.detail": {
 			"backToConversation": "Back to conversation",
 			"title": "Conversation details"
@@ -545,22 +632,6 @@
 				"title": "Select a conversation",
 				"description": "Choose a conversation to see customer context."
 			}
-		},
-		"messageSearch": {
-			"justNow": "Just now",
-			"minutesAgo": "{count}m ago",
-			"hoursAgo": "{count}h ago",
-			"daysAgo": "{count}d ago",
-			"placeholder": "Pesquisar mensagens ou conversas",
-			"messages": "Messages",
-			"conversations": "Conversations",
-			"searching": "Searching…",
-			"resultCount": "{formattedCount} results",
-			"noResults": "No results found",
-			"inbound": "Inbound",
-			"outbound": "Outbound",
-			"matchCount": "{formattedCount} matches",
-			"noMessagesFound": "No messages found"
 		}
 	}
 }
