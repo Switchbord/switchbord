@@ -26,7 +26,7 @@ Current mismatch to fix after this PR: only `v0.0.1` exists as a git tag, while 
 
 ## v0.12.2 — 2026-04-29
 
-Inbox responsiveness patch — keeps the operator composer usable while outbound replies are queued, moves typing indicators to the composer edge, and hardens client-message idempotency for retry/double-submit cases.
+Inbox responsiveness and internationalization hardening patch — keeps the operator composer usable while outbound replies are queued and makes language selection meaningful beyond the app sidebar by wiring marketing runtime locale negotiation, Languine-managed web bundles, and docs-localization workflow.
 
 **Highlights:**
 
@@ -35,8 +35,12 @@ Inbox responsiveness patch — keeps the operator composer usable while outbound
 - **fix(inbox):** moved operator typing indicators directly above the composer on desktop and mobile (#799).
 - **fix(messages):** threaded `clientMessageId` through inbox sends and scoped idempotency lookups by workspace/conversation/client id (#799).
 - **fix(messages):** de-duped optimistic local messages against server/realtime messages and preserved retry idempotency keys (#799).
+- **feat(web):** added Next Intl runtime wiring, locale cookies, `x-next-intl-locale` proxy headers, localized root metadata, and web message bundles for `en`, `it`, `es`, `de`, `fr`, `pt`, and `zh`.
+- **fix(app):** removed `en`/`it`-only allowlists so all configured locales can drive `html lang` and app shell locale state.
+- **fix(app):** applied locale cookies/headers to auth redirect responses and translated the mobile bottom navigation labels.
+- **docs(i18n):** added the public docs internationalization plan and a message-key parity audit script for app and web bundles.
 
-**Between versions:** `v0.12.2` is a focused messaging QoL patch after the Futura campaign release train, aimed at reducing perceived latency in the operator inbox without changing WhatsApp delivery semantics.
+**Between versions:** `v0.12.2` combines a focused messaging QoL patch after the Futura campaign release train with the i18n runtime foundation needed to complete Italian-first localization across app, web, and docs.
 
 ## v0.12.1 — 2026-04-27
 

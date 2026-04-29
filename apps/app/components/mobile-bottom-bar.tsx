@@ -11,11 +11,12 @@ import {
 import type { Route } from "next";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useTranslations } from "next-intl";
 import type { ReactNode } from "react";
 
 interface TabItem {
 	href: Route;
-	label: string;
+	labelKey: "inbox" | "contacts" | "campaigns" | "agents" | "settings";
 	icon: ReactNode;
 	badge?: number;
 }
@@ -28,27 +29,27 @@ interface MobileBottomBarProps {
 const tabs: Omit<TabItem, "badge">[] = [
 	{
 		href: "/inbox" as Route,
-		label: "Inbox",
+		labelKey: "inbox",
 		icon: <InboxIcon className="size-5" />,
 	},
 	{
 		href: "/contacts" as Route,
-		label: "Contacts",
+		labelKey: "contacts",
 		icon: <UsersIcon className="size-5" />,
 	},
 	{
 		href: "/campaigns" as Route,
-		label: "Campaigns",
+		labelKey: "campaigns",
 		icon: <BookOpenIcon className="size-5" />,
 	},
 	{
 		href: "/agents" as Route,
-		label: "Agents",
+		labelKey: "agents",
 		icon: <BotIcon className="size-5" />,
 	},
 	{
 		href: "/settings" as Route,
-		label: "Settings",
+		labelKey: "settings",
 		icon: <SettingsIcon className="size-5" />,
 	},
 ];
@@ -57,11 +58,12 @@ export const MobileBottomBar = ({
 	inboxUnreadCount = 0,
 }: MobileBottomBarProps) => {
 	const pathname = usePathname();
+	const t = useTranslations("sidebar");
 
 	return (
 		<nav
 			className="fixed inset-x-0 bottom-0 z-50 flex md:hidden h-14 items-center justify-around border-t border-border bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/80"
-			aria-label="Mobile navigation"
+			aria-label={t("mobileNavigation")}
 		>
 			{tabs.map((tab) => {
 				const isActive =
@@ -90,7 +92,7 @@ export const MobileBottomBar = ({
 								</span>
 							) : null}
 						</div>
-						<span>{tab.label}</span>
+						<span>{t(tab.labelKey)}</span>
 					</Link>
 				);
 			})}

@@ -25,7 +25,8 @@
 		"react": "19.2.5",
 		"react-dom": "19.2.5",
 		"require-in-the-middle": "8.0.1",
-		"zod": "^4.3.6"
+		"zod": "^4.3.6",
+		"next-intl": "^4.9.1"
 	},
 	"devDependencies": {
 		"@repo/typescript-config": "workspace:*",

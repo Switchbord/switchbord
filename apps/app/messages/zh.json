@@ -43,7 +43,11 @@
 		"campaignsAll": "所有活动",
 		"campaignsPerformance": "性能",
 		"campaignsCompare": "对比",
-		"insights": "Insights"
+		"insights": "Insights",
+		"mobileNavigation": "移动导航",
+		"templatesAll": "注册表",
+		"templatesOrganize": "整理",
+		"templateStudio": "模板工作室"
 	},
 	"page": {
 		"inbox": {

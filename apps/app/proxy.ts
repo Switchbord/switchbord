@@ -60,14 +60,18 @@ const matchesPrefix = (pathname: string, prefixes: readonly string[]) =>
 		prefix === "/" ? pathname === "/" : pathname.startsWith(prefix),
 	);
 
-const withAuthCookies = (baseResponse: AnyNextResponse, redirectUrl: URL) => {
+const withAuthCookies = (
+	request: NextRequest,
+	baseResponse: AnyNextResponse,
+	redirectUrl: URL,
+) => {
 	const redirectResponse = NextResponse.redirect(redirectUrl);
 
 	for (const cookie of baseResponse.cookies.getAll()) {
 		redirectResponse.cookies.set(cookie);
 	}
 
-	return redirectResponse;
+	return applyLocaleToResponse(request, redirectResponse);
 };
 
 const proxy = async (request: NextRequest) => {
@@ -83,6 +87,7 @@ const proxy = async (request: NextRequest) => {
 		signInUrl.searchParams.set("next", pathname);
 		return mergeProxyResponses(
 			withAuthCookies(
+				request,
 				authResponse as unknown as AnyNextResponse,
 				signInUrl,
 			) as unknown as Parameters<typeof mergeProxyResponses>[0],
@@ -96,6 +101,7 @@ const proxy = async (request: NextRequest) => {
 		inboxUrl.searchParams.delete("next");
 		return mergeProxyResponses(
 			withAuthCookies(
+				request,
 				authResponse as unknown as AnyNextResponse,
 				inboxUrl,
 			) as unknown as Parameters<typeof mergeProxyResponses>[0],

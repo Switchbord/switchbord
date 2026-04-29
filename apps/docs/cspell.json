@@ -192,7 +192,9 @@
     "materializer",
     "cliente",
     "promozioni",
-    "scrivermi"
+    "scrivermi",
+    "Frontmatter",
+    "Languine"
   ],
   "ignorePaths": [
     "node_modules",

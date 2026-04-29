@@ -52,7 +52,8 @@
 		"release:tag": "pnpm release:hygiene && node ./scripts/tag-release.mjs",
 		"release:tag:push": "pnpm release:hygiene && node ./scripts/tag-release.mjs --push",
 		"worktree:new": "node ./scripts/create-worktree.mjs",
-		"release:hygiene": "node ./scripts/release-hygiene.mjs"
+		"release:hygiene": "node ./scripts/release-hygiene.mjs",
+		"audit:i18n": "node scripts/audit-i18n-messages.mjs"
 	},
 	"devDependencies": {
 		"@biomejs/biome": "2.4.13",

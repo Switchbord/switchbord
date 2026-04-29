@@ -1,0 +1,35 @@
+{
+	"metadata": {
+		"root": {
+			"title": "Switchbord",
+			"description": "Open-source WhatsApp operations platform. Manage broadcasts, templates, and customer conversations. EU-hosted, GDPR-ready.",
+			"ogAlt": "Switchbord — Open-source WhatsApp operations platform"
+		}
+	},
+	"language": {
+		"switchLanguage": "Switch language",
+		"english": "English",
+		"italian": "Italiano",
+		"spanish": "Español",
+		"german": "Deutsch",
+		"french": "Français",
+		"portuguese": "Português",
+		"chinese": "中文"
+	},
+	"nav": {
+		"product": "Product",
+		"solutions": "Solutions",
+		"pricing": "Pricing",
+		"security": "Security",
+		"customers": "Customers",
+		"changelog": "Changelog",
+		"docs": "Docs",
+		"signIn": "Sign in",
+		"getStarted": "Get started",
+		"openMenu": "Open menu",
+		"closeMenu": "Close menu"
+	},
+	"audit": {
+		"status": "Internationalization is active on the marketing runtime. This release adds web locale negotiation and includes this bundle in Languine so page copy can be translated continuously."
+	}
+}

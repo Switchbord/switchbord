@@ -1,0 +1,35 @@
+{
+	"metadata": {
+		"root": {
+			"title": "Switchbord",
+			"description": "开源 WhatsApp 运营平台。管理群发、模板和客户对话。欧盟托管，符合 GDPR 准备要求。",
+			"ogAlt": "Switchbord — 开源 WhatsApp 运营平台"
+		}
+	},
+	"language": {
+		"switchLanguage": "切换语言",
+		"english": "English",
+		"italian": "Italiano",
+		"spanish": "Español",
+		"german": "Deutsch",
+		"french": "Français",
+		"portuguese": "Português",
+		"chinese": "中文"
+	},
+	"nav": {
+		"product": "产品",
+		"solutions": "解决方案",
+		"pricing": "价格",
+		"security": "安全",
+		"customers": "客户",
+		"changelog": "更新日志",
+		"docs": "文档",
+		"signIn": "登录",
+		"getStarted": "开始使用",
+		"openMenu": "打开菜单",
+		"closeMenu": "关闭菜单"
+	},
+	"audit": {
+		"status": "营销站点运行时已启用国际化。本版本为 Web 添加语言协商，并将此消息包纳入 Languine，使页面文案可以持续翻译。"
+	}
+}
