@@ -215,5 +215,77 @@
 		"signedInUser": "Usuário autenticado",
 		"actionRequired": "Ação necessária",
 		"askAdmin": "Peça a um administrador para conceder acesso"
+	},
+	"settings": {
+		"layout": {
+			"title": "Configurações",
+			"description": "Configuração do workspace, integrações e controles da plataforma."
+		},
+		"nav": {
+			"groups": {
+				"workspace": "Workspace",
+				"channels": "Canais",
+				"operations": "Operações",
+				"platform": "Plataforma",
+				"organization": "Organização"
+			},
+			"items": {
+				"general": "Geral",
+				"team": "Equipe",
+				"whatsapp": "WhatsApp",
+				"inbox": "Caixa de entrada",
+				"messaging": "Mensagens",
+				"aiProviders": "Provedores de IA",
+				"voiceElevenLabs": "Voz (ElevenLabs)",
+				"data": "Dados",
+				"developers": "Desenvolvedores",
+				"billing": "Faturamento",
+				"workspaces": "Workspaces"
+			}
+		},
+		"general": {
+			"workspaceProfile": {
+				"title": "Perfil do workspace",
+				"description": "Identidade visível para operadores neste workspace.",
+				"fields": {
+					"name": "Nome",
+					"slug": "Slug",
+					"slugDescription": "Usado por URLs e pela identidade do workspace.",
+					"locale": "Localidade",
+					"localeDescription": "Localidade BCP-47 (por exemplo en, en-GB, it-IT).",
+					"timezone": "Fuso horário"
+				},
+				"saving": "Salvando…",
+				"updated": "Perfil do workspace atualizado.",
+				"submit": "Salvar workspace",
+				"errors": {
+					"workspaceSlugTaken": "Este slug de workspace já está em uso. Escolha outro slug.",
+					"slugInvalid": "O slug deve usar apenas letras minúsculas, números e hifens.",
+					"fallback": "Algo deu errado."
+				}
+			},
+			"workspaceLogo": {
+				"title": "Logo do workspace",
+				"description": "Exibido no app do operador e nos assets exportados."
+			},
+			"notifications": {
+				"title": "Notificações",
+				"description": "Preferências de alerta para mensagens recebidas.",
+				"sound": {
+					"title": "Som",
+					"description": "Reproduz um som quando uma nova mensagem chega em um chat que não está aberto.",
+					"options": {
+						"pop": "Pop",
+						"ding": "Ding",
+						"soft": "Soft"
+					},
+					"preview": "Prévia"
+				},
+				"visualBadge": {
+					"title": "Indicador visual",
+					"description": "Faz o favicon pulsar quando novas mensagens chegam enquanto a aba está oculta."
+				}
+			}
+		}
 	}
 }

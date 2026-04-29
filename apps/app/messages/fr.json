@@ -215,5 +215,77 @@
 		"signedInUser": "Utilisateur connecté",
 		"actionRequired": "Action requise",
 		"askAdmin": "Demandez à un administrateur d’accorder l’accès"
+	},
+	"settings": {
+		"layout": {
+			"title": "Paramètres",
+			"description": "Configuration de l’espace de travail, intégrations et contrôles de plateforme."
+		},
+		"nav": {
+			"groups": {
+				"workspace": "Espace de travail",
+				"channels": "Canaux",
+				"operations": "Opérations",
+				"platform": "Plateforme",
+				"organization": "Organisation"
+			},
+			"items": {
+				"general": "Général",
+				"team": "Équipe",
+				"whatsapp": "WhatsApp",
+				"inbox": "Inbox",
+				"messaging": "Messagerie",
+				"aiProviders": "Fournisseurs IA",
+				"voiceElevenLabs": "Voix (ElevenLabs)",
+				"data": "Données",
+				"developers": "Développeurs",
+				"billing": "Facturation",
+				"workspaces": "Espaces de travail"
+			}
+		},
+		"general": {
+			"workspaceProfile": {
+				"title": "Profil de l’espace de travail",
+				"description": "Identité visible par les opérateurs pour cet espace de travail.",
+				"fields": {
+					"name": "Nom",
+					"slug": "Slug",
+					"slugDescription": "Utilisé par les URLs et l’identité de l’espace de travail.",
+					"locale": "Locale",
+					"localeDescription": "Locale BCP-47 (par exemple en, en-GB, it-IT).",
+					"timezone": "Fuseau horaire"
+				},
+				"saving": "Enregistrement…",
+				"updated": "Profil de l’espace de travail mis à jour.",
+				"submit": "Enregistrer l’espace de travail",
+				"errors": {
+					"workspaceSlugTaken": "Ce slug d’espace de travail est déjà utilisé. Choisissez un autre slug.",
+					"slugInvalid": "Le slug doit contenir uniquement des lettres minuscules, des chiffres et des traits d’union.",
+					"fallback": "Une erreur est survenue."
+				}
+			},
+			"workspaceLogo": {
+				"title": "Logo de l’espace de travail",
+				"description": "Affiché dans l’app opérateur et les assets exportés."
+			},
+			"notifications": {
+				"title": "Notifications",
+				"description": "Préférences d’alerte pour les messages entrants.",
+				"sound": {
+					"title": "Son",
+					"description": "Jouer un son lorsqu’un nouveau message arrive dans une conversation non ouverte.",
+					"options": {
+						"pop": "Pop",
+						"ding": "Ding",
+						"soft": "Soft"
+					},
+					"preview": "Aperçu"
+				},
+				"visualBadge": {
+					"title": "Badge visuel",
+					"description": "Faire pulser la favicon lorsque de nouveaux messages arrivent alors que l’onglet est masqué."
+				}
+			}
+		}
 	}
 }

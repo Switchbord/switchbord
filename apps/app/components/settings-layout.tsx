@@ -18,6 +18,7 @@ import {
 import type { Route } from "next";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useTranslations } from "next-intl";
 import type { ReactNode } from "react";
 import { isContactCenterRole } from "@/lib/workspace-role-access";
 import { useSettingsOverview } from "./settings-context";
@@ -25,7 +26,7 @@ import { useSettingsOverview } from "./settings-context";
 // ── Navigation structure ─────────────────────────────────────────────────
 
 type SettingsNavItem = {
-	readonly label: string;
+	readonly labelKey: string;
 	readonly href: Route;
 	readonly icon: ReactNode;
 	readonly requiredRole?: ReadonlySet<WorkspaceMemberRole>;
@@ -33,7 +34,7 @@ type SettingsNavItem = {
 };
 
 type SettingsNavGroup = {
-	readonly label?: string;
+	readonly labelKey?: string;
 	readonly items: readonly SettingsNavItem[];
 };
 
@@ -59,16 +60,16 @@ const BILLING_ROLES: ReadonlySet<WorkspaceMemberRole> = new Set([
 
 const NAV_GROUPS: readonly SettingsNavGroup[] = [
 	{
-		label: "Workspace",
+		labelKey: "groups.workspace",
 		items: [
 			{
-				label: "General",
+				labelKey: "items.general",
 				href: "/settings/general" as Route,
 				icon: <SettingsIcon className="size-4" />,
 				contactCenterHidden: true,
 			},
 			{
-				label: "Team",
+				labelKey: "items.team",
 				href: "/settings/access" as Route,
 				icon: <UsersIcon className="size-4" />,
 				requiredRole: ACCESS_MANAGEMENT_ROLES,
@@ -76,10 +77,10 @@ const NAV_GROUPS: readonly SettingsNavGroup[] = [
 		],
 	},
 	{
-		label: "Channels",
+		labelKey: "groups.channels",
 		items: [
 			{
-				label: "WhatsApp",
+				labelKey: "items.whatsapp",
 				href: "/settings/integrations/channels/whatsapp" as Route,
 				icon: <MessageSquareIcon className="size-4" />,
 				contactCenterHidden: true,
@@ -87,15 +88,15 @@ const NAV_GROUPS: readonly SettingsNavGroup[] = [
 		],
 	},
 	{
-		label: "Operations",
+		labelKey: "groups.operations",
 		items: [
 			{
-				label: "Inbox",
+				labelKey: "items.inbox",
 				href: "/settings/inbox" as Route,
 				icon: <InboxIcon className="size-4" />,
 			},
 			{
-				label: "Messaging",
+				labelKey: "items.messaging",
 				href: "/settings/messaging" as Route,
 				icon: <GlobeIcon className="size-4" />,
 				contactCenterHidden: true,
@@ -103,28 +104,28 @@ const NAV_GROUPS: readonly SettingsNavGroup[] = [
 		],
 	},
 	{
-		label: "Platform",
+		labelKey: "groups.platform",
 		items: [
 			{
-				label: "AI providers",
+				labelKey: "items.aiProviders",
 				href: "/settings/integrations/ai/providers" as Route,
 				icon: <BotIcon className="size-4" />,
 				contactCenterHidden: true,
 			},
 			{
-				label: "Voice (ElevenLabs)",
+				labelKey: "items.voiceElevenLabs",
 				href: "/settings/integrations/ai/elevenlabs" as Route,
 				icon: <AudioLinesIcon className="size-4" />,
 				contactCenterHidden: true,
 			},
 			{
-				label: "Data",
+				labelKey: "items.data",
 				href: "/settings/customer-data" as Route,
 				icon: <DatabaseIcon className="size-4" />,
 				contactCenterHidden: true,
 			},
 			{
-				label: "Developers",
+				labelKey: "items.developers",
 				href: "/settings/integrations/developers" as Route,
 				icon: <PlugZapIcon className="size-4" />,
 				contactCenterHidden: true,
@@ -132,16 +133,16 @@ const NAV_GROUPS: readonly SettingsNavGroup[] = [
 		],
 	},
 	{
-		label: "Organization",
+		labelKey: "groups.organization",
 		items: [
 			{
-				label: "Billing",
+				labelKey: "items.billing",
 				href: "/settings/billing" as Route,
 				icon: <CreditCardIcon className="size-4" />,
 				requiredRole: BILLING_ROLES,
 			},
 			{
-				label: "Workspaces",
+				labelKey: "items.workspaces",
 				href: "/settings/workspaces" as Route,
 				icon: <BookOpenIcon className="size-4" />,
 				contactCenterHidden: true,
@@ -200,6 +201,7 @@ const MobileNav = ({
 	currentRole: WorkspaceMemberRole | null;
 	pathname: string;
 }) => {
+	const t = useTranslations("settings.nav");
 	const allItems = groups.flatMap((group) =>
 		group.items.filter((item) => canAccess(currentRole, item)),
 	);
@@ -221,7 +223,7 @@ const MobileNav = ({
 							)}
 						>
 							{item.icon}
-							{item.label}
+							{t(item.labelKey)}
 						</Link>
 					);
 				})}
@@ -240,51 +242,55 @@ const SidebarNav = ({
 	groups: readonly SettingsNavGroup[];
 	currentRole: WorkspaceMemberRole | null;
 	pathname: string;
-}) => (
-	<nav className="hidden md:flex md:w-52 md:flex-col md:shrink-0">
-		<div className="flex flex-col gap-6">
-			{groups.map((group, groupIndex) => {
-				const visibleItems = group.items.filter((item) =>
-					canAccess(currentRole, item),
-				);
-				if (visibleItems.length === 0) return null;
+}) => {
+	const t = useTranslations("settings.nav");
 
-				return (
-					<div key={group.label ?? groupIndex}>
-						{group.label && (
-							<p className="mb-2 px-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground/60">
-								{group.label}
-							</p>
-						)}
-						<div className="flex flex-col gap-0.5">
-							{visibleItems.map((item) => {
-								const active = isActivePath(item.href, pathname);
-								return (
-									<Link
-										key={item.href}
-										href={item.href}
-										className={cn(
-											"flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm font-medium transition-colors",
-											active
-												? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
-												: "text-muted-foreground hover:bg-accent hover:text-foreground",
-										)}
-									>
-										{item.icon}
-										{item.label}
-									</Link>
-								);
-							})}
+	return (
+		<nav className="hidden md:flex md:w-52 md:flex-col md:shrink-0">
+			<div className="flex flex-col gap-6">
+				{groups.map((group, groupIndex) => {
+					const visibleItems = group.items.filter((item) =>
+						canAccess(currentRole, item),
+					);
+					if (visibleItems.length === 0) return null;
+
+					return (
+						<div key={group.labelKey ?? groupIndex}>
+							{group.labelKey && (
+								<p className="mb-2 px-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground/60">
+									{t(group.labelKey)}
+								</p>
+							)}
+							<div className="flex flex-col gap-0.5">
+								{visibleItems.map((item) => {
+									const active = isActivePath(item.href, pathname);
+									return (
+										<Link
+											key={item.href}
+											href={item.href}
+											className={cn(
+												"flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm font-medium transition-colors",
+												active
+													? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
+													: "text-muted-foreground hover:bg-accent hover:text-foreground",
+											)}
+										>
+											{item.icon}
+											{t(item.labelKey)}
+										</Link>
+									);
+								})}
+							</div>
+							{groupIndex < groups.length - 1 && (
+								<div className="mt-4 border-t border-border/40" />
+							)}
 						</div>
-						{groupIndex < groups.length - 1 && (
-							<div className="mt-4 border-t border-border/40" />
-						)}
-					</div>
-				);
-			})}
-		</div>
-	</nav>
-);
+					);
+				})}
+			</div>
+		</nav>
+	);
+};
 
 // ── Main layout component ────────────────────────────────────────────────
 

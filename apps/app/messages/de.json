@@ -215,5 +215,77 @@
 		"signedInUser": "Angemeldeter Benutzer",
 		"actionRequired": "Aktion erforderlich",
 		"askAdmin": "Bitte einen Administrator, Zugriff zu gewähren"
+	},
+	"settings": {
+		"layout": {
+			"title": "Einstellungen",
+			"description": "Workspace-Konfiguration, Integrationen und Plattformsteuerung."
+		},
+		"nav": {
+			"groups": {
+				"workspace": "Workspace",
+				"channels": "Kanäle",
+				"operations": "Betrieb",
+				"platform": "Plattform",
+				"organization": "Organisation"
+			},
+			"items": {
+				"general": "Allgemein",
+				"team": "Team",
+				"whatsapp": "WhatsApp",
+				"inbox": "Posteingang",
+				"messaging": "Messaging",
+				"aiProviders": "KI-Anbieter",
+				"voiceElevenLabs": "Voice (ElevenLabs)",
+				"data": "Daten",
+				"developers": "Entwickler",
+				"billing": "Abrechnung",
+				"workspaces": "Workspaces"
+			}
+		},
+		"general": {
+			"workspaceProfile": {
+				"title": "Workspace-Profil",
+				"description": "Operator-seitige Identität für diesen Workspace.",
+				"fields": {
+					"name": "Name",
+					"slug": "Slug",
+					"slugDescription": "Wird für URLs und die Workspace-Identität verwendet.",
+					"locale": "Locale",
+					"localeDescription": "BCP-47-Locale (zum Beispiel en, en-GB, it-IT).",
+					"timezone": "Zeitzone"
+				},
+				"saving": "Speichern…",
+				"updated": "Workspace-Profil aktualisiert.",
+				"submit": "Workspace speichern",
+				"errors": {
+					"workspaceSlugTaken": "Dieser Workspace-Slug wird bereits verwendet. Wähle einen anderen Slug.",
+					"slugInvalid": "Der Slug darf nur Kleinbuchstaben, Zahlen und Bindestriche enthalten.",
+					"fallback": "Etwas ist schiefgelaufen."
+				}
+			},
+			"workspaceLogo": {
+				"title": "Workspace-Logo",
+				"description": "Wird in der Operator-App und in exportierten Assets angezeigt."
+			},
+			"notifications": {
+				"title": "Benachrichtigungen",
+				"description": "Warnhinweis-Einstellungen für eingehende Nachrichten.",
+				"sound": {
+					"title": "Ton",
+					"description": "Spiele einen Ton ab, wenn eine neue Nachricht in einem nicht geöffneten Chat eintrifft.",
+					"options": {
+						"pop": "Pop",
+						"ding": "Ding",
+						"soft": "Soft"
+					},
+					"preview": "Vorschau"
+				},
+				"visualBadge": {
+					"title": "Visuelles Badge",
+					"description": "Lasse das Favicon pulsieren, wenn neue Nachrichten eintreffen, während der Tab verborgen ist."
+				}
+			}
+		}
 	}
 }

@@ -215,5 +215,77 @@
 		"signedInUser": "Utente autenticato",
 		"actionRequired": "Azione richiesta",
 		"askAdmin": "Chiedi a un amministratore di concedere l’accesso"
+	},
+	"settings": {
+		"layout": {
+			"title": "Impostazioni",
+			"description": "Configurazione dell’area di lavoro, integrazioni e controlli della piattaforma."
+		},
+		"nav": {
+			"groups": {
+				"workspace": "Area di lavoro",
+				"channels": "Canali",
+				"operations": "Operazioni",
+				"platform": "Piattaforma",
+				"organization": "Organizzazione"
+			},
+			"items": {
+				"general": "Generale",
+				"team": "Team",
+				"whatsapp": "WhatsApp",
+				"inbox": "Posta in arrivo",
+				"messaging": "Messaggistica",
+				"aiProviders": "Fornitori IA",
+				"voiceElevenLabs": "Voce (ElevenLabs)",
+				"data": "Dati",
+				"developers": "Sviluppatori",
+				"billing": "Fatturazione",
+				"workspaces": "Aree di lavoro"
+			}
+		},
+		"general": {
+			"workspaceProfile": {
+				"title": "Profilo area di lavoro",
+				"description": "Identità visibile agli operatori per questa area di lavoro.",
+				"fields": {
+					"name": "Nome",
+					"slug": "Slug",
+					"slugDescription": "Usato dagli URL e dall’identità dell’area di lavoro.",
+					"locale": "Lingua",
+					"localeDescription": "Locale BCP-47 (per esempio en, en-GB, it-IT).",
+					"timezone": "Fuso orario"
+				},
+				"saving": "Salvataggio…",
+				"updated": "Profilo area di lavoro aggiornato.",
+				"submit": "Salva area di lavoro",
+				"errors": {
+					"workspaceSlugTaken": "Questo slug dell’area di lavoro è già in uso. Scegline uno diverso.",
+					"slugInvalid": "Lo slug deve usare solo lettere minuscole, numeri e trattini.",
+					"fallback": "Qualcosa è andato storto."
+				}
+			},
+			"workspaceLogo": {
+				"title": "Logo area di lavoro",
+				"description": "Mostrato nell’app operatore e negli asset esportati."
+			},
+			"notifications": {
+				"title": "Notifiche",
+				"description": "Preferenze di avviso per i messaggi in arrivo.",
+				"sound": {
+					"title": "Suono",
+					"description": "Riproduci un suono quando arriva un nuovo messaggio in una chat non aperta.",
+					"options": {
+						"pop": "Pop",
+						"ding": "Ding",
+						"soft": "Soft"
+					},
+					"preview": "Anteprima"
+				},
+				"visualBadge": {
+					"title": "Badge visivo",
+					"description": "Fai pulsare la favicon quando arrivano nuovi messaggi mentre la scheda è nascosta."
+				}
+			}
+		}
 	}
 }

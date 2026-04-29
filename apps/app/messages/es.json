@@ -215,5 +215,77 @@
 		"signedInUser": "Usuario autenticado",
 		"actionRequired": "Acción requerida",
 		"askAdmin": "Pide a un administrador que conceda acceso"
+	},
+	"settings": {
+		"layout": {
+			"title": "Configuración",
+			"description": "Configuración del espacio de trabajo, integraciones y controles de plataforma."
+		},
+		"nav": {
+			"groups": {
+				"workspace": "Espacio de trabajo",
+				"channels": "Canales",
+				"operations": "Operaciones",
+				"platform": "Plataforma",
+				"organization": "Organización"
+			},
+			"items": {
+				"general": "General",
+				"team": "Equipo",
+				"whatsapp": "WhatsApp",
+				"inbox": "Inbox",
+				"messaging": "Mensajería",
+				"aiProviders": "Proveedores de IA",
+				"voiceElevenLabs": "Voz (ElevenLabs)",
+				"data": "Datos",
+				"developers": "Desarrolladores",
+				"billing": "Facturación",
+				"workspaces": "Espacios de trabajo"
+			}
+		},
+		"general": {
+			"workspaceProfile": {
+				"title": "Perfil del espacio de trabajo",
+				"description": "Identidad visible para operadores en este espacio de trabajo.",
+				"fields": {
+					"name": "Nombre",
+					"slug": "Slug",
+					"slugDescription": "Se usa en URLs y en la identidad del espacio de trabajo.",
+					"locale": "Configuración regional",
+					"localeDescription": "Configuración regional BCP-47 (por ejemplo en, en-GB, it-IT).",
+					"timezone": "Zona horaria"
+				},
+				"saving": "Guardando…",
+				"updated": "Perfil del espacio de trabajo actualizado.",
+				"submit": "Guardar espacio de trabajo",
+				"errors": {
+					"workspaceSlugTaken": "Este slug del espacio de trabajo ya está en uso. Elige uno diferente.",
+					"slugInvalid": "El slug solo debe usar letras minúsculas, números y guiones.",
+					"fallback": "Algo salió mal."
+				}
+			},
+			"workspaceLogo": {
+				"title": "Logo del espacio de trabajo",
+				"description": "Se muestra en la app de operador y en los recursos exportados."
+			},
+			"notifications": {
+				"title": "Notificaciones",
+				"description": "Preferencias de alertas para mensajes entrantes.",
+				"sound": {
+					"title": "Sonido",
+					"description": "Reproduce un sonido cuando llega un nuevo mensaje en un chat no abierto.",
+					"options": {
+						"pop": "Pop",
+						"ding": "Ding",
+						"soft": "Soft"
+					},
+					"preview": "Vista previa"
+				},
+				"visualBadge": {
+					"title": "Insignia visual",
+					"description": "Haz pulsar el favicon cuando lleguen nuevos mensajes mientras la pestaña está oculta."
+				}
+			}
+		}
 	}
 }

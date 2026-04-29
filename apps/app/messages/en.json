@@ -215,5 +215,77 @@
 		"signedInUser": "Signed-in user",
 		"actionRequired": "Action required",
 		"askAdmin": "Ask an administrator to grant access"
+	},
+	"settings": {
+		"layout": {
+			"title": "Settings",
+			"description": "Workspace configuration, integrations, and platform controls."
+		},
+		"nav": {
+			"groups": {
+				"workspace": "Workspace",
+				"channels": "Channels",
+				"operations": "Operations",
+				"platform": "Platform",
+				"organization": "Organization"
+			},
+			"items": {
+				"general": "General",
+				"team": "Team",
+				"whatsapp": "WhatsApp",
+				"inbox": "Inbox",
+				"messaging": "Messaging",
+				"aiProviders": "AI providers",
+				"voiceElevenLabs": "Voice (ElevenLabs)",
+				"data": "Data",
+				"developers": "Developers",
+				"billing": "Billing",
+				"workspaces": "Workspaces"
+			}
+		},
+		"general": {
+			"workspaceProfile": {
+				"title": "Workspace profile",
+				"description": "Operator-facing identity for this workspace.",
+				"fields": {
+					"name": "Name",
+					"slug": "Slug",
+					"slugDescription": "Used by URLs and workspace identity.",
+					"locale": "Locale",
+					"localeDescription": "BCP-47 locale (for example en, en-GB, it-IT).",
+					"timezone": "Timezone"
+				},
+				"saving": "Saving…",
+				"updated": "Workspace profile updated.",
+				"submit": "Save workspace",
+				"errors": {
+					"workspaceSlugTaken": "This workspace slug is already in use. Choose a different slug.",
+					"slugInvalid": "Slug must use lowercase letters, numbers, and hyphens only.",
+					"fallback": "Something went wrong."
+				}
+			},
+			"workspaceLogo": {
+				"title": "Workspace logo",
+				"description": "Shown in the operator app and exported assets."
+			},
+			"notifications": {
+				"title": "Notifications",
+				"description": "Alert preferences for inbound messages.",
+				"sound": {
+					"title": "Sound",
+					"description": "Play a sound when a new message arrives in a non-open chat.",
+					"options": {
+						"pop": "Pop",
+						"ding": "Ding",
+						"soft": "Soft"
+					},
+					"preview": "Preview"
+				},
+				"visualBadge": {
+					"title": "Visual badge",
+					"description": "Pulse the favicon when new messages arrive while the tab is hidden."
+				}
+			}
+		}
 	}
 }
