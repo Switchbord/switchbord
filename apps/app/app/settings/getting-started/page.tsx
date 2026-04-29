@@ -1,13 +1,12 @@
 import { auth } from "@repo/auth/server";
 import { getRuntimeStatus, getSettingsOverview } from "@repo/database";
-import type { Metadata, Route } from "next";
+import type { Route } from "next";
 import { redirect } from "next/navigation";
+import { getTranslations } from "next-intl/server";
 import { AppShell } from "@/components/app-shell";
 import { shouldShowGettingStartedFlow } from "@/lib/onboarding-access";
 import { resolveOperatorWorkspaceAccessForRequest } from "@/lib/operator-access";
 import { WelcomeWizard } from "../../welcome/welcome-wizard";
-
-export const metadata: Metadata = { title: "Getting started" };
 
 const GettingStartedPage = async () => {
 	const authState = await auth();
@@ -37,6 +36,7 @@ const GettingStartedPage = async () => {
 		redirect("/inbox" as Route);
 	}
 
+	const t = await getTranslations("gettingStarted");
 	const runtimeStatus = await getRuntimeStatus(access.workspace.id);
 
 	// Webhook URL — always use the API subdomain, never the marketing/web URL.
@@ -50,12 +50,12 @@ const GettingStartedPage = async () => {
 	return (
 		<AppShell
 			breadcrumbs={[
-				{ label: "Settings", href: "/settings" as Route },
-				{ label: "Getting started" },
+				{ label: t("breadcrumbs.settings"), href: "/settings" as Route },
+				{ label: t("breadcrumbs.current") },
 			]}
-			description="Get from zero to a delivered hello_world message in under five minutes."
+			description={t("description")}
 			runtimeStatus={runtimeStatus}
-			title="Getting started"
+			title={t("title")}
 		>
 			<WelcomeWizard
 				demoMode={demoMode}

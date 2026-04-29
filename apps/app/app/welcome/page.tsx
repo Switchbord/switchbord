@@ -4,12 +4,11 @@ import {
 	getRuntimeStatus,
 	resolveCallerWorkspace,
 } from "@repo/database";
-import type { Metadata, Route } from "next";
+import type { Route } from "next";
 import { redirect } from "next/navigation";
+import { getTranslations } from "next-intl/server";
 import { AppShell } from "@/components/app-shell";
 import { WelcomeWizard } from "./welcome-wizard";
-
-export const metadata: Metadata = { title: "Get started" };
 
 const WelcomePage = async () => {
 	const authState = await auth();
@@ -55,6 +54,7 @@ const WelcomePage = async () => {
 		redirect("/inbox" as Route);
 	}
 
+	const t = await getTranslations("welcome.page");
 	const runtimeStatus = await getRuntimeStatus(workspace.id);
 
 	// Webhook URL — always use the API subdomain, never the marketing/web URL.
@@ -67,10 +67,10 @@ const WelcomePage = async () => {
 
 	return (
 		<AppShell
-			breadcrumbs={[{ label: "Welcome" }]}
-			description="Get from zero to a delivered hello_world message in under five minutes."
+			breadcrumbs={[{ label: t("breadcrumb") }]}
+			description={t("description")}
 			runtimeStatus={runtimeStatus}
-			title="Welcome"
+			title={t("title")}
 		>
 			<WelcomeWizard
 				demoMode={demoMode}

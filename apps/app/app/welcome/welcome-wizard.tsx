@@ -32,6 +32,7 @@ import {
 	Send,
 } from "lucide-react";
 import Link from "next/link";
+import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 interface PhoneOption {
@@ -50,13 +51,13 @@ type DeliveryStatus =
 	| "read"
 	| "failed";
 
-const STEP_LABELS = [
-	"Meta access token",
-	"WABA & phone number",
-	"Webhook configuration",
-	"Test recipient",
-	"Send hello_world",
-	"Delivery",
+const STEP_LABEL_KEYS = [
+	"metaAccessToken",
+	"wabaAndPhone",
+	"webhookConfiguration",
+	"testRecipient",
+	"sendHelloWorld",
+	"delivery",
 ] as const;
 
 const LOCAL_STORAGE_KEY = "sb-welcome-state-v1";
@@ -127,7 +128,7 @@ const StepDot = ({
 	readonly onClick: () => void;
 	readonly label: string;
 }) => {
-	const isLast = index === STEP_LABELS.length - 1;
+	const isLast = index === STEP_LABEL_KEYS.length - 1;
 
 	return (
 		<div className="flex items-start gap-3">
@@ -143,7 +144,7 @@ const StepDot = ({
 								? "border-emerald-500 bg-emerald-50 text-emerald-600 dark:border-emerald-400 dark:bg-emerald-950/30 dark:text-emerald-400"
 								: "border-border bg-background text-muted-foreground"
 					} ${canNavigate ? "cursor-pointer hover:border-emerald-400 dark:hover:border-emerald-500" : "cursor-default"}`}
-					aria-label={`Step ${index + 1}: ${label}`}
+					aria-label={label}
 				>
 					{status === "done" ? (
 						<CheckCircle2 className="size-4" />
@@ -194,10 +195,12 @@ const WhereToFind = ({
 	label,
 	steps,
 	href,
+	linkLabel,
 }: {
 	readonly label: string;
 	readonly steps: ReadonlyArray<string>;
 	readonly href: string;
+	readonly linkLabel: string;
 }) => {
 	const [open, setOpen] = useState(false);
 	return (
@@ -226,7 +229,7 @@ const WhereToFind = ({
 						rel="noopener noreferrer"
 						className="inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400 hover:underline"
 					>
-						Open Meta Business Suite
+						{linkLabel}
 						<ExternalLink className="size-3" />
 					</a>
 				</div>
@@ -240,6 +243,7 @@ export const WelcomeWizard = ({
 	webhookUrl,
 	workspaceId,
 }: WelcomeWizardProps) => {
+	const t = useTranslations("welcome");
 	const [step, setStep] = useState(1);
 	const [bootstrapped, setBootstrapped] = useState(false);
 
@@ -304,6 +308,7 @@ export const WelcomeWizard = ({
 		});
 	}, [bootstrapped, step, recipient, verifyToken, wabaIdInput, resolvedWabaId]);
 
+	const stepLabels = STEP_LABEL_KEYS.map((key) => t(`steps.${key}`));
 	const progressPct = Math.round(((step - 1) / 6) * 100);
 
 	const copyToClipboard = useCallback(async (text: string) => {
@@ -317,7 +322,7 @@ export const WelcomeWizard = ({
 	const saveToken = useCallback(async () => {
 		const trimmed = token.trim();
 		if (trimmed.length < 10) {
-			setTokenError("Token looks too short.");
+			setTokenError(t("errors.tokenTooShort"));
 			return;
 		}
 		setTokenBusy(true);
@@ -334,7 +339,7 @@ export const WelcomeWizard = ({
 				const body = (await saveRes.json().catch(() => ({}))) as {
 					error?: string;
 				};
-				throw new Error(body.error || "save_failed");
+				throw new Error(body.error || t("errors.saveFailed"));
 			}
 
 			const validateRes = await fetch("/api/settings/secrets/validate", {
@@ -344,7 +349,7 @@ export const WelcomeWizard = ({
 				const body = (await validateRes.json().catch(() => ({}))) as {
 					error?: string;
 				};
-				throw new Error(body.error || "validate_failed");
+				throw new Error(body.error || t("errors.validateFailed"));
 			}
 
 			setTokenValid(true);
@@ -354,18 +359,20 @@ export const WelcomeWizard = ({
 			setStep(2);
 		} catch (error) {
 			setTokenError(
-				error instanceof Error ? error.message : "Could not validate token.",
+				error instanceof Error
+					? error.message
+					: t("errors.couldNotValidateToken"),
 			);
 		} finally {
 			setTokenBusy(false);
 		}
-	}, [token]);
+	}, [token, t]);
 
 	// Fetch phone list using a user-supplied WABA ID.
 	const loadPhones = useCallback(async () => {
 		const waba = wabaIdInput.trim();
 		if (!waba) {
-			setPhoneError("Please enter your WABA ID.");
+			setPhoneError(t("errors.enterWabaId"));
 			return;
 		}
 		setPhonesLoading(true);
@@ -380,7 +387,7 @@ export const WelcomeWizard = ({
 				const body = (await res.json().catch(() => ({}))) as {
 					error?: string;
 				};
-				throw new Error(body.error || "phones_failed");
+				throw new Error(body.error || t("errors.phonesFailed"));
 			}
 			const body = (await res.json()) as {
 				wabaId: string;
@@ -393,14 +400,12 @@ export const WelcomeWizard = ({
 			}
 		} catch (error) {
 			setPhoneError(
-				error instanceof Error
-					? error.message
-					: "Could not load phone numbers.",
+				error instanceof Error ? error.message : t("errors.couldNotLoadPhones"),
 			);
 		} finally {
 			setPhonesLoading(false);
 		}
-	}, [wabaIdInput]);
+	}, [wabaIdInput, t]);
 
 	const savePhone = useCallback(async () => {
 		if (!selectedPhoneId || !resolvedWabaId) return;
@@ -423,19 +428,17 @@ export const WelcomeWizard = ({
 				const body = (await res.json().catch(() => ({}))) as {
 					error?: string;
 				};
-				throw new Error(body.error || "phone_save_failed");
+				throw new Error(body.error || t("errors.phoneSaveFailed"));
 			}
 			setStep(3);
 		} catch (error) {
 			setPhoneError(
-				error instanceof Error
-					? error.message
-					: "Could not save phone selection.",
+				error instanceof Error ? error.message : t("errors.couldNotSavePhone"),
 			);
 		} finally {
 			setPhoneSaving(false);
 		}
-	}, [selectedPhoneId, resolvedWabaId, phones]);
+	}, [selectedPhoneId, resolvedWabaId, phones, t]);
 
 	const generateVerifyToken = useCallback(async () => {
 		setVerifyBusy(true);
@@ -464,12 +467,14 @@ export const WelcomeWizard = ({
 			});
 		} catch (error) {
 			setVerifyError(
-				error instanceof Error ? error.message : "Could not generate token.",
+				error instanceof Error
+					? error.message
+					: t("errors.couldNotGenerateToken"),
 			);
 		} finally {
 			setVerifyBusy(false);
 		}
-	}, []);
+	}, [t]);
 
 	const runValidation = useCallback(async () => {
 		setVerifyBusy(true);
@@ -482,19 +487,19 @@ export const WelcomeWizard = ({
 				const body = (await res.json().catch(() => ({}))) as {
 					error?: string;
 				};
-				throw new Error(body.error || "validate_failed");
+				throw new Error(body.error || t("errors.validateFailed"));
 			}
 			setValidationOk(true);
 			await recordEvent("webhook_validated");
 		} catch (error) {
 			setValidationOk(false);
 			setVerifyError(
-				error instanceof Error ? error.message : "Validation failed.",
+				error instanceof Error ? error.message : t("errors.validationFailed"),
 			);
 		} finally {
 			setVerifyBusy(false);
 		}
-	}, []);
+	}, [t]);
 
 	const sendTestMessage = useCallback(async () => {
 		if (!recipient) return;
@@ -537,22 +542,22 @@ export const WelcomeWizard = ({
 		} catch (error) {
 			setDeliveryStatus("failed");
 			const raw =
-				error instanceof Error ? error.message : "Could not send message.";
+				error instanceof Error
+					? error.message
+					: t("errors.couldNotSendMessage");
 			// Map known error codes to actionable messages
 			const friendly: Record<string, string> = {
-				channel_not_configured:
-					"No channel configured yet. Complete step 2 to select a phone number first.",
-				meta_access_token_missing:
-					"Meta access token not saved. Go back to step 1 and re-save your token.",
+				channel_not_configured: t("errors.channelNotConfigured"),
+				meta_access_token_missing: t("errors.metaAccessTokenMissing"),
 				meta_send_failed: raw.replace(
 					"meta_send_failed",
-					"Meta rejected the send",
+					t("errors.metaRejectedSend"),
 				),
 			};
 			const code = raw.split(":")[0].trim();
 			setDeliveryError(friendly[code] ?? raw);
 		}
-	}, [recipient, demoMode]);
+	}, [recipient, demoMode, t]);
 
 	// Delivery realtime + polling fallback, only once we're on step 6 with a provider id.
 	useEffect(() => {
@@ -665,10 +670,8 @@ export const WelcomeWizard = ({
 		<div className="mx-auto flex w-full max-w-3xl flex-col gap-6">
 			{demoMode && (
 				<Alert>
-					<AlertTitle>Demo mode</AlertTitle>
-					<AlertDescription>
-						SWITCHBORD_DEMO_MODE is on. Meta API calls are mocked.
-					</AlertDescription>
+					<AlertTitle>{t("demoMode.title")}</AlertTitle>
+					<AlertDescription>{t("demoMode.description")}</AlertDescription>
 				</Alert>
 			)}
 
@@ -678,9 +681,9 @@ export const WelcomeWizard = ({
 					<div className="flex items-start justify-between gap-3">
 						<div className="space-y-1">
 							<CardDescription>
-								Step {step} of 6 · {STEP_LABELS[step - 1]}
+								{t("progress", { step, total: 6, label: stepLabels[step - 1] })}
 							</CardDescription>
-							<CardTitle>Get to first message</CardTitle>
+							<CardTitle>{t("tracker.title")}</CardTitle>
 						</div>
 						<Badge variant="outline" data-testid="welcome-workspace">
 							{workspaceId.slice(0, 8)}
@@ -689,7 +692,7 @@ export const WelcomeWizard = ({
 					<Progress className="mt-4 h-1.5" value={progressPct} />
 				</CardHeader>
 				<CardContent className="flex flex-col gap-0">
-					{STEP_LABELS.map((label, i) => {
+					{stepLabels.map((label, i) => {
 						const status = stepStatus(i + 1);
 						const canNavigate = i + 1 < step;
 						return (
@@ -709,10 +712,8 @@ export const WelcomeWizard = ({
 			{step === 1 && (
 				<Card className="border-border/70">
 					<CardHeader>
-						<CardTitle>Paste your Meta access token</CardTitle>
-						<CardDescription>
-							We'll store it encrypted and validate it against Meta.
-						</CardDescription>
+						<CardTitle>{t("token.title")}</CardTitle>
+						<CardDescription>{t("token.description")}</CardDescription>
 					</CardHeader>
 					<CardContent className="flex flex-col gap-3">
 						<Input
@@ -724,15 +725,16 @@ export const WelcomeWizard = ({
 							autoFocus
 						/>
 						<WhereToFind
-							label="Where do I find the access token?"
+							label={t("token.whereLabel")}
 							steps={[
-								"Open your Meta App Dashboard.",
-								"Switch to Business Settings → Users → System Users.",
-								"Select the System User assigned to your WABA and click “Generate new token”.",
-								"Select your WhatsApp app and grant whatsapp_business_management + whatsapp_business_messaging scopes.",
-								"Copy the token (starts with EAAG…) and paste it above.",
+								t("token.whereSteps.openDashboard"),
+								t("token.whereSteps.switchSettings"),
+								t("token.whereSteps.selectUser"),
+								t("token.whereSteps.grantScopes"),
+								t("token.whereSteps.copyToken"),
 							]}
 							href="https://business.facebook.com/settings/system-users"
+							linkLabel={t("openMetaBusinessSuite")}
 						/>
 						{tokenError && (
 							<p className="text-sm text-destructive" role="alert">
@@ -742,17 +744,21 @@ export const WelcomeWizard = ({
 						{tokenValid && tokenFirst4 && tokenLast4 && (
 							<p className="text-sm text-emerald-600 dark:text-emerald-400">
 								<CheckCircle2 className="inline size-4 mr-1" />
-								Token validated: {tokenFirst4}…{tokenLast4}
+								{t("token.validated", {
+									first4: tokenFirst4,
+									last4: tokenLast4,
+								})}
 							</p>
 						)}
 						<div className="flex gap-2">
 							<Button onClick={saveToken} disabled={tokenBusy || !token}>
 								{tokenBusy ? (
 									<>
-										<Loader2 className="mr-2 size-4 animate-spin" /> Validating
+										<Loader2 className="mr-2 size-4 animate-spin" />{" "}
+										{t("actions.validating")}
 									</>
 								) : (
-									"Save & validate"
+									t("actions.saveAndValidate")
 								)}
 							</Button>
 						</div>
@@ -763,18 +769,14 @@ export const WelcomeWizard = ({
 			{step === 2 && (
 				<Card className="border-border/70">
 					<CardHeader>
-						<CardTitle>Connect your WhatsApp account</CardTitle>
-						<CardDescription>
-							Enter your WhatsApp Business Account (WABA) ID to load your phone
-							numbers. Find it in Meta Business Manager → Business Settings →
-							Accounts → WhatsApp Accounts.
-						</CardDescription>
+						<CardTitle>{t("phone.title")}</CardTitle>
+						<CardDescription>{t("phone.description")}</CardDescription>
 					</CardHeader>
 					<CardContent className="flex flex-col gap-4">
 						{/* WABA ID input */}
 						<div className="flex flex-col gap-2">
 							<label className="text-sm font-medium" htmlFor="waba-id-input">
-								WABA ID
+								{t("phone.wabaIdLabel")}
 							</label>
 							<div className="flex gap-2">
 								<Input
@@ -799,22 +801,23 @@ export const WelcomeWizard = ({
 									{phonesLoading ? (
 										<Loader2 className="size-4 animate-spin" />
 									) : (
-										"Load phones"
+										t("actions.loadPhones")
 									)}
 								</Button>
 							</div>
 							<p className="text-xs text-muted-foreground">
-								Numeric ID, e.g. 123456789012345
+								{t("phone.numericHint")}
 							</p>
 							<WhereToFind
-								label="Where do I find the WABA ID?"
+								label={t("phone.whereLabel")}
 								steps={[
-									"Open business.facebook.com/settings.",
-									"In the left nav, expand Accounts → WhatsApp Accounts.",
-									"Select your WABA — the numeric ID is shown under the account name (and in the URL).",
-									"Copy the numeric ID into the field above.",
+									t("phone.whereSteps.openSettings"),
+									t("phone.whereSteps.expandAccounts"),
+									t("phone.whereSteps.selectWaba"),
+									t("phone.whereSteps.copyId"),
 								]}
 								href="https://business.facebook.com/settings/whatsapp-business-accounts/"
+								linkLabel={t("openMetaBusinessSuite")}
 							/>
 						</div>
 
@@ -829,13 +832,12 @@ export const WelcomeWizard = ({
 							resolvedWabaId &&
 							!phoneError && (
 								<p className="text-sm text-muted-foreground">
-									No phone numbers found in this WABA. Check your Meta Business
-									Manager configuration.
+									{t("phone.noneFound")}
 								</p>
 							)}
 						{phones.length > 0 && (
 							<div className="flex flex-col gap-2">
-								<p className="text-sm font-medium">Select a phone number</p>
+								<p className="text-sm font-medium">{t("phone.selectPhone")}</p>
 								{phones.map((p) => (
 									<label
 										key={p.id}
@@ -855,7 +857,8 @@ export const WelcomeWizard = ({
 										<div className="flex-1">
 											<div className="font-medium">{p.displayPhoneNumber}</div>
 											<div className="text-xs text-muted-foreground">
-												{p.verifiedName} · Quality {p.qualityRating}
+												{p.verifiedName} ·{" "}
+												{t("phone.quality", { rating: p.qualityRating })}
 											</div>
 										</div>
 									</label>
@@ -865,7 +868,7 @@ export const WelcomeWizard = ({
 
 						<div className="flex gap-2">
 							<Button variant="outline" onClick={() => setStep(1)}>
-								Back
+								{t("actions.back")}
 							</Button>
 							<Button
 								onClick={savePhone}
@@ -873,10 +876,11 @@ export const WelcomeWizard = ({
 							>
 								{phoneSaving ? (
 									<>
-										<Loader2 className="mr-2 size-4 animate-spin" /> Saving
+										<Loader2 className="mr-2 size-4 animate-spin" />{" "}
+										{t("actions.saving")}
 									</>
 								) : (
-									"Use this number"
+									t("actions.useThisNumber")
 								)}
 							</Button>
 						</div>
@@ -887,16 +891,13 @@ export const WelcomeWizard = ({
 			{step === 3 && (
 				<Card className="border-border/70">
 					<CardHeader>
-						<CardTitle>Configure the webhook</CardTitle>
-						<CardDescription>
-							Paste these values into the WhatsApp webhook configuration in the
-							Meta app dashboard, then click Validate.
-						</CardDescription>
+						<CardTitle>{t("webhook.title")}</CardTitle>
+						<CardDescription>{t("webhook.description")}</CardDescription>
 					</CardHeader>
 					<CardContent className="flex flex-col gap-3">
 						<div>
 							<div className="text-xs text-muted-foreground mb-1">
-								Callback URL
+								{t("webhook.callbackUrl")}
 							</div>
 							<div className="flex items-center gap-2">
 								<code className="flex-1 rounded-md bg-muted px-2 py-1.5 text-xs dark:bg-muted/50">
@@ -913,7 +914,7 @@ export const WelcomeWizard = ({
 						</div>
 						<div>
 							<div className="text-xs text-muted-foreground mb-1">
-								Verify token
+								{t("webhook.verifyToken")}
 							</div>
 							<SecretInput
 								value={verifyToken}
@@ -931,12 +932,12 @@ export const WelcomeWizard = ({
 						{validationOk && (
 							<p className="text-sm text-emerald-600 dark:text-emerald-400">
 								<CheckCircle2 className="inline size-4 mr-1" />
-								Configuration looks good.
+								{t("webhook.configurationGood")}
 							</p>
 						)}
 						<div className="flex gap-2">
 							<Button variant="outline" onClick={() => setStep(2)}>
-								Back
+								{t("actions.back")}
 							</Button>
 							<Button
 								onClick={runValidation}
@@ -944,10 +945,11 @@ export const WelcomeWizard = ({
 							>
 								{verifyBusy ? (
 									<>
-										<Loader2 className="mr-2 size-4 animate-spin" /> Validating
+										<Loader2 className="mr-2 size-4 animate-spin" />{" "}
+										{t("actions.validating")}
 									</>
 								) : (
-									"Validate configuration"
+									t("actions.validateConfiguration")
 								)}
 							</Button>
 							<Button
@@ -955,7 +957,7 @@ export const WelcomeWizard = ({
 								onClick={() => setStep(4)}
 								disabled={!validationOk}
 							>
-								Continue
+								{t("actions.continue")}
 							</Button>
 						</div>
 					</CardContent>
@@ -965,11 +967,8 @@ export const WelcomeWizard = ({
 			{step === 4 && (
 				<Card className="border-border/70">
 					<CardHeader>
-						<CardTitle>Pick a test recipient</CardTitle>
-						<CardDescription>
-							Use your own number in international format (e.g. +141****1212).
-							This is stored in your browser only.
-						</CardDescription>
+						<CardTitle>{t("recipient.title")}</CardTitle>
+						<CardDescription>{t("recipient.description")}</CardDescription>
 					</CardHeader>
 					<CardContent className="flex flex-col gap-3">
 						<Input
@@ -980,7 +979,7 @@ export const WelcomeWizard = ({
 						/>
 						<div className="flex gap-2">
 							<Button variant="outline" onClick={() => setStep(3)}>
-								Back
+								{t("actions.back")}
 							</Button>
 							<Button
 								onClick={() => {
@@ -989,7 +988,7 @@ export const WelcomeWizard = ({
 								}}
 								disabled={!recipientValid}
 							>
-								Continue
+								{t("actions.continue")}
 							</Button>
 						</div>
 					</CardContent>
@@ -999,9 +998,9 @@ export const WelcomeWizard = ({
 			{step === 5 && (
 				<Card className="border-border/70">
 					<CardHeader>
-						<CardTitle>Send hello_world</CardTitle>
+						<CardTitle>{t("send.title")}</CardTitle>
 						<CardDescription>
-							We'll send the `hello_world` template (en_US) to {recipient}.
+							{t("send.description", { recipient })}
 						</CardDescription>
 					</CardHeader>
 					<CardContent className="flex flex-col gap-3">
@@ -1012,7 +1011,7 @@ export const WelcomeWizard = ({
 						)}
 						<div className="flex gap-2">
 							<Button variant="outline" onClick={() => setStep(4)}>
-								Back
+								{t("actions.back")}
 							</Button>
 							<Button
 								onClick={sendTestMessage}
@@ -1020,11 +1019,13 @@ export const WelcomeWizard = ({
 							>
 								{deliveryStatus === "sending" ? (
 									<>
-										<Loader2 className="mr-2 size-4 animate-spin" /> Sending
+										<Loader2 className="mr-2 size-4 animate-spin" />{" "}
+										{t("actions.sending")}
 									</>
 								) : (
 									<>
-										<Send className="mr-2 size-4" /> Send test message
+										<Send className="mr-2 size-4" />{" "}
+										{t("actions.sendTestMessage")}
 									</>
 								)}
 							</Button>
@@ -1036,46 +1037,47 @@ export const WelcomeWizard = ({
 			{step === 6 && (
 				<Card className="border-border/70">
 					<CardHeader>
-						<CardTitle>Delivery status</CardTitle>
-						<CardDescription>
-							Watching for delivery events for up to 90 seconds.
-						</CardDescription>
+						<CardTitle>{t("delivery.title")}</CardTitle>
+						<CardDescription>{t("delivery.description")}</CardDescription>
 					</CardHeader>
 					<CardContent className="flex flex-col gap-3">
 						<div className="flex items-center gap-2 text-sm">
 							{deliveryStatus === "sending" && (
 								<>
-									<Loader2 className="size-4 animate-spin" /> Sending…
+									<Loader2 className="size-4 animate-spin" />{" "}
+									{t("delivery.sending")}
 								</>
 							)}
 							{deliveryStatus === "sent" && (
 								<>
-									<Loader2 className="size-4 animate-spin" /> Sent — waiting for
-									delivery event…
+									<Loader2 className="size-4 animate-spin" />{" "}
+									{t("delivery.sentWaiting")}
 								</>
 							)}
 							{deliveryStatus === "delivered" && (
 								<>
 									<CheckCircle2 className="size-4 text-emerald-500 dark:text-emerald-400" />{" "}
-									Delivered!
+									{t("delivery.delivered")}
 								</>
 							)}
 							{deliveryStatus === "read" && (
 								<>
 									<CheckCircle2 className="size-4 text-emerald-500 dark:text-emerald-400" />{" "}
-									Read!
+									{t("delivery.read")}
 								</>
 							)}
 							{deliveryStatus === "failed" && (
-								<span className="text-destructive">Failed to send.</span>
+								<span className="text-destructive">{t("delivery.failed")}</span>
 							)}
 							{deliveryStatus === "idle" && (
-								<span className="text-muted-foreground">Waiting to send…</span>
+								<span className="text-muted-foreground">
+									{t("delivery.waiting")}
+								</span>
 							)}
 						</div>
 						{providerMessageId && (
 							<div className="text-xs text-muted-foreground">
-								Provider message id:{" "}
+								{t("delivery.providerMessageId")}:{" "}
 								<code className="rounded-md bg-muted px-1.5 py-0.5 dark:bg-muted/50">
 									{providerMessageId}
 								</code>
@@ -1085,11 +1087,10 @@ export const WelcomeWizard = ({
 							<Alert className="border-emerald-200 bg-emerald-50/50 dark:border-emerald-800 dark:bg-emerald-950/20">
 								<PartyPopper className="size-4 text-emerald-600 dark:text-emerald-400" />
 								<AlertTitle className="text-emerald-900 dark:text-emerald-100">
-									You're live!
+									{t("delivery.liveTitle")}
 								</AlertTitle>
 								<AlertDescription className="text-emerald-700 dark:text-emerald-300">
-									Your first message has been delivered. Jump into the inbox to
-									keep going.
+									{t("delivery.liveDescription")}
 								</AlertDescription>
 							</Alert>
 						)}
@@ -1098,23 +1099,23 @@ export const WelcomeWizard = ({
 								deliveryStatus === "read") && (
 								<>
 									<Button asChild>
-										<Link href="/inbox">Open inbox</Link>
+										<Link href="/inbox">{t("actions.openInbox")}</Link>
 									</Button>
 									<Button variant="outline" onClick={() => setStep(5)}>
-										Resend
+										{t("actions.resend")}
 									</Button>
 								</>
 							)}
 							{deliveryStatus === "failed" && (
 								<Button variant="outline" onClick={() => setStep(5)}>
-									Retry
+									{t("actions.retry")}
 								</Button>
 							)}
 							{(deliveryStatus === "sent" ||
 								deliveryStatus === "sending" ||
 								deliveryStatus === "idle") && (
 								<Button variant="outline" onClick={() => setStep(3)}>
-									Back to webhook setup
+									{t("actions.backToWebhookSetup")}
 								</Button>
 							)}
 						</div>
