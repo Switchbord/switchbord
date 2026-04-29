@@ -297,19 +297,19 @@
 		"openMetaBusinessSuite": "Abrir Meta Business Suite",
 		"demoMode": {
 			"title": "Modo demo",
-			"description": "SWITCHBORD_DEMO_MODE está ativado. As chamadas Meta API são simuladas."
+			"description": "SWITCHBORD_DEMO_MODE está ativo. As chamadas da API Meta são simuladas."
 		},
 		"progress": "Etapa {step} de {total} · {label}",
 		"tracker": {
 			"title": "Chegar à primeira mensagem"
 		},
 		"steps": {
-			"metaAccessToken": "Meta access token",
-			"wabaAndPhone": "WABA and phone number",
-			"webhookConfiguration": "Webhook configuration",
-			"testRecipient": "Test recipient",
-			"sendHelloWorld": "Send hello_world",
-			"delivery": "Delivery"
+			"metaAccessToken": "Token de acesso Meta",
+			"wabaAndPhone": "WABA e número de telefone",
+			"webhookConfiguration": "Configuração do webhook",
+			"testRecipient": "Destinatário de teste",
+			"sendHelloWorld": "Enviar hello_world",
+			"delivery": "Entrega"
 		},
 		"actions": {
 			"validating": "Validando",
@@ -322,7 +322,7 @@
 			"continue": "Continuar",
 			"sending": "Enviando",
 			"sendTestMessage": "Enviar mensagem de teste",
-			"openInbox": "Abrir inbox",
+			"openInbox": "Abrir caixa de entrada",
 			"resend": "Reenviar",
 			"retry": "Tentar novamente",
 			"backToWebhookSetup": "Voltar à configuração do webhook"
@@ -345,8 +345,8 @@
 			"metaRejectedSend": "Meta rejected the send"
 		},
 		"token": {
-			"title": "Paste your Meta access token",
-			"description": "We'll store it encrypted and validate it against Meta.",
+			"title": "Cole seu token de acesso Meta",
+			"description": "Nós o armazenamos criptografado e validamos com a Meta.",
 			"whereLabel": "Where do I find the access token?",
 			"whereSteps": {
 				"openDashboard": "Open your Meta App Dashboard.",
@@ -358,8 +358,8 @@
 			"validated": "Token validated: {first4}…{last4}"
 		},
 		"phone": {
-			"title": "Connect your WhatsApp account",
-			"description": "Enter your WhatsApp Business Account (WABA) ID to load your phone numbers. Find it in Meta Business Manager → Business Settings → Accounts → WhatsApp Accounts.",
+			"title": "Conectar sua conta WhatsApp",
+			"description": "Insira seu WhatsApp Business Account (WABA) ID para carregar seus números.",
 			"wabaIdLabel": "WABA ID",
 			"numericHint": "Numeric ID, e.g. 123456789012345",
 			"whereLabel": "Where do I find the WABA ID?",
@@ -374,8 +374,8 @@
 			"quality": "Quality {rating}"
 		},
 		"webhook": {
-			"title": "Configure the webhook",
-			"description": "Paste these values into the WhatsApp webhook configuration in the Meta App Dashboard, then click Validate.",
+			"title": "Configurar o webhook",
+			"description": "Cole esses valores na configuração do webhook do WhatsApp no Meta App Dashboard e valide.",
 			"callbackUrl": "Callback URL",
 			"verifyToken": "Verify token",
 			"configurationGood": "Configuration looks good."
@@ -389,7 +389,7 @@
 			"description": "We'll send the `hello_world` template (en_US) to {recipient}."
 		},
 		"delivery": {
-			"title": "Delivery status",
+			"title": "Status de entrega",
 			"description": "Watching for delivery events for up to 90 seconds.",
 			"sending": "Sending…",
 			"sentWaiting": "Sent — waiting for delivery event…",
@@ -398,8 +398,8 @@
 			"failed": "Failed to send.",
 			"waiting": "Waiting to send…",
 			"providerMessageId": "Provider message id",
-			"liveTitle": "You're live!",
-			"liveDescription": "Your first message has been delivered. Jump into the inbox to keep going."
+			"liveTitle": "Você está no ar!",
+			"liveDescription": "Sua primeira mensagem foi entregue. Abra a caixa de entrada para continuar."
 		}
 	},
 	"setup": {
@@ -409,8 +409,8 @@
 			"connectTitle": "Conecte seu canal WhatsApp"
 		},
 		"nextStep": {
-			"openInbox": "Open the inbox and run a live send validation.",
-			"finishRemaining": "Finish the remaining setup items and get a valid Meta token check before routing production traffic."
+			"openInbox": "Abra a caixa de entrada e valide um envio real.",
+			"finishRemaining": "Conclua os itens restantes e valide um token Meta antes de rotear tráfego de produção."
 		},
 		"badges": {
 			"readyToSend": "Pronto para enviar",
@@ -444,9 +444,9 @@
 			}
 		},
 		"nextActions": {
-			"eyebrow": "Next actions",
-			"liveTitle": "You're live",
-			"completeTitle": "Complete setup",
+			"eyebrow": "Próximas ações",
+			"liveTitle": "No ar",
+			"completeTitle": "Concluir configuração",
 			"workspaceChannelTitle": "Workspace and channel",
 			"workspaceChannelDescription": "Review workspace name, locale, timezone, and channel display name in Settings before going live.",
 			"inboxReadinessTitle": "Inbox readiness",
@@ -454,7 +454,7 @@
 		},
 		"actions": {
 			"settings": "Configurações",
-			"openInbox": "Abrir inbox"
+			"openInbox": "Abrir caixa de entrada"
 		},
 		"branding": {
 			"eyebrow": "Branding (optional)",

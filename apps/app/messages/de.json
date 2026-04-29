@@ -292,24 +292,24 @@
 		"page": {
 			"breadcrumb": "Willkommen",
 			"title": "Willkommen",
-			"description": "In weniger als fünf Minuten von null zu einer zugestellten hello_world-Nachricht."
+			"description": "Von null zu einer zugestellten hello_world-Nachricht in unter fünf Minuten."
 		},
 		"openMetaBusinessSuite": "Meta Business Suite öffnen",
 		"demoMode": {
 			"title": "Demo-Modus",
-			"description": "SWITCHBORD_DEMO_MODE ist aktiv. Meta API-Aufrufe werden simuliert."
+			"description": "SWITCHBORD_DEMO_MODE ist aktiv. Meta-API-Aufrufe werden simuliert."
 		},
 		"progress": "Schritt {step} von {total} · {label}",
 		"tracker": {
 			"title": "Zur ersten Nachricht"
 		},
 		"steps": {
-			"metaAccessToken": "Meta access token",
-			"wabaAndPhone": "WABA and phone number",
-			"webhookConfiguration": "Webhook configuration",
-			"testRecipient": "Test recipient",
-			"sendHelloWorld": "Send hello_world",
-			"delivery": "Delivery"
+			"metaAccessToken": "Meta-Zugriffstoken",
+			"wabaAndPhone": "WABA und Telefonnummer",
+			"webhookConfiguration": "Webhook-Konfiguration",
+			"testRecipient": "Testempfänger",
+			"sendHelloWorld": "hello_world senden",
+			"delivery": "Zustellung"
 		},
 		"actions": {
 			"validating": "Validierung",
@@ -322,7 +322,7 @@
 			"continue": "Weiter",
 			"sending": "Senden",
 			"sendTestMessage": "Testnachricht senden",
-			"openInbox": "Inbox öffnen",
+			"openInbox": "Öffne den Posteingang",
 			"resend": "Erneut senden",
 			"retry": "Wiederholen",
 			"backToWebhookSetup": "Zurück zur Webhook-Einrichtung"
@@ -345,8 +345,8 @@
 			"metaRejectedSend": "Meta rejected the send"
 		},
 		"token": {
-			"title": "Paste your Meta access token",
-			"description": "We'll store it encrypted and validate it against Meta.",
+			"title": "Meta-Zugriffstoken einfügen",
+			"description": "Wir speichern ihn verschlüsselt und validieren ihn bei Meta.",
 			"whereLabel": "Where do I find the access token?",
 			"whereSteps": {
 				"openDashboard": "Open your Meta App Dashboard.",
@@ -358,8 +358,8 @@
 			"validated": "Token validated: {first4}…{last4}"
 		},
 		"phone": {
-			"title": "Connect your WhatsApp account",
-			"description": "Enter your WhatsApp Business Account (WABA) ID to load your phone numbers. Find it in Meta Business Manager → Business Settings → Accounts → WhatsApp Accounts.",
+			"title": "WhatsApp-Konto verbinden",
+			"description": "Gib deine WhatsApp Business Account (WABA) ID ein, um Telefonnummern zu laden.",
 			"wabaIdLabel": "WABA ID",
 			"numericHint": "Numeric ID, e.g. 123456789012345",
 			"whereLabel": "Where do I find the WABA ID?",
@@ -374,8 +374,8 @@
 			"quality": "Quality {rating}"
 		},
 		"webhook": {
-			"title": "Configure the webhook",
-			"description": "Paste these values into the WhatsApp webhook configuration in the Meta App Dashboard, then click Validate.",
+			"title": "Webhook konfigurieren",
+			"description": "Füge diese Werte in die WhatsApp-Webhook-Konfiguration im Meta App Dashboard ein und klicke auf Validieren.",
 			"callbackUrl": "Callback URL",
 			"verifyToken": "Verify token",
 			"configurationGood": "Configuration looks good."
@@ -389,7 +389,7 @@
 			"description": "We'll send the `hello_world` template (en_US) to {recipient}."
 		},
 		"delivery": {
-			"title": "Delivery status",
+			"title": "Zustellstatus",
 			"description": "Watching for delivery events for up to 90 seconds.",
 			"sending": "Sending…",
 			"sentWaiting": "Sent — waiting for delivery event…",
@@ -398,22 +398,22 @@
 			"failed": "Failed to send.",
 			"waiting": "Waiting to send…",
 			"providerMessageId": "Provider message id",
-			"liveTitle": "You're live!",
-			"liveDescription": "Your first message has been delivered. Jump into the inbox to keep going."
+			"liveTitle": "Du bist live!",
+			"liveDescription": "Deine erste Nachricht wurde zugestellt. Öffne den Posteingang, um fortzufahren."
 		}
 	},
 	"setup": {
 		"eyebrow": "Erste Schritte",
 		"status": {
 			"connectedTitle": "WhatsApp-Kanal verbunden",
-			"connectTitle": "Verbinde deinen WhatsApp-Kanal"
+			"connectTitle": "WhatsApp-Kanal verbinden"
 		},
 		"nextStep": {
-			"openInbox": "Open the inbox and run a live send validation.",
-			"finishRemaining": "Finish the remaining setup items and get a valid Meta token check before routing production traffic."
+			"openInbox": "Öffne den Posteingang und validiere einen Live-Versand.",
+			"finishRemaining": "Schließe die restlichen Einrichtungspunkte ab und validiere ein Meta-Token, bevor Produktionsverkehr geroutet wird."
 		},
 		"badges": {
-			"readyToSend": "Bereit zum Senden",
+			"readyToSend": "Sendebereit",
 			"setupRequired": "Einrichtung erforderlich"
 		},
 		"progress": "{completed} von {total} Schritten abgeschlossen",
@@ -444,9 +444,9 @@
 			}
 		},
 		"nextActions": {
-			"eyebrow": "Next actions",
-			"liveTitle": "You're live",
-			"completeTitle": "Complete setup",
+			"eyebrow": "Nächste Aktionen",
+			"liveTitle": "Live",
+			"completeTitle": "Einrichtung abschließen",
 			"workspaceChannelTitle": "Workspace and channel",
 			"workspaceChannelDescription": "Review workspace name, locale, timezone, and channel display name in Settings before going live.",
 			"inboxReadinessTitle": "Inbox readiness",
@@ -454,7 +454,7 @@
 		},
 		"actions": {
 			"settings": "Einstellungen",
-			"openInbox": "Inbox öffnen"
+			"openInbox": "Öffne den Posteingang"
 		},
 		"branding": {
 			"eyebrow": "Branding (optional)",
@@ -463,7 +463,7 @@
 	},
 	"gettingStarted": {
 		"title": "Erste Schritte",
-		"description": "In weniger als fünf Minuten von null zu einer zugestellten hello_world-Nachricht.",
+		"description": "Von null zu einer zugestellten hello_world-Nachricht in unter fünf Minuten.",
 		"breadcrumbs": {
 			"settings": "Einstellungen",
 			"current": "Erste Schritte"

@@ -290,23 +290,23 @@
 	},
 	"welcome": {
 		"page": {
-			"breadcrumb": "Bienvenido",
-			"title": "Bienvenido",
+			"breadcrumb": "Bienvenida",
+			"title": "Bienvenida",
 			"description": "Pasa de cero a un mensaje hello_world entregado en menos de cinco minutos."
 		},
 		"openMetaBusinessSuite": "Abrir Meta Business Suite",
 		"demoMode": {
 			"title": "Modo demo",
-			"description": "SWITCHBORD_DEMO_MODE está activado. Las llamadas a Meta API están simuladas."
+			"description": "SWITCHBORD_DEMO_MODE está activado. Las llamadas a la API de Meta están simuladas."
 		},
 		"progress": "Paso {step} de {total} · {label}",
 		"tracker": {
-			"title": "Llega al primer mensaje"
+			"title": "Llegar al primer mensaje"
 		},
 		"steps": {
-			"metaAccessToken": "Token de acceso Meta",
+			"metaAccessToken": "Token de acceso de Meta",
 			"wabaAndPhone": "WABA y número de teléfono",
-			"webhookConfiguration": "Configuración de webhook",
+			"webhookConfiguration": "Configuración del webhook",
 			"testRecipient": "Destinatario de prueba",
 			"sendHelloWorld": "Enviar hello_world",
 			"delivery": "Entrega"
@@ -325,7 +325,7 @@
 			"openInbox": "Abrir inbox",
 			"resend": "Reenviar",
 			"retry": "Reintentar",
-			"backToWebhookSetup": "Volver a configuración de webhook"
+			"backToWebhookSetup": "Volver a configuración del webhook"
 		},
 		"errors": {
 			"tokenTooShort": "El token parece demasiado corto.",
@@ -340,20 +340,20 @@
 			"couldNotGenerateToken": "No se pudo generar el token.",
 			"validationFailed": "La validación falló.",
 			"couldNotSendMessage": "No se pudo enviar el mensaje.",
-			"channelNotConfigured": "Aún no hay ningún canal configurado. Completa el paso 2 para seleccionar primero un número de teléfono.",
-			"metaAccessTokenMissing": "Token de acceso Meta no guardado. Vuelve al paso 1 y vuelve a guardar el token.",
+			"channelNotConfigured": "Aún no hay un canal configurado. Completa el paso 2 para seleccionar primero un número de teléfono.",
+			"metaAccessTokenMissing": "El token de acceso de Meta no está guardado. Vuelve al paso 1 y guarda de nuevo tu token.",
 			"metaRejectedSend": "Meta rechazó el envío"
 		},
 		"token": {
-			"title": "Pega tu token de acceso Meta",
+			"title": "Pega tu token de acceso de Meta",
 			"description": "Lo guardaremos cifrado y lo validaremos con Meta.",
 			"whereLabel": "¿Dónde encuentro el token de acceso?",
 			"whereSteps": {
-				"openDashboard": "Open your Meta App Dashboard.",
-				"switchSettings": "Switch to Business Settings → Users → System Users.",
-				"selectUser": "Select the System User assigned to your WABA and click “Generate new token”.",
-				"grantScopes": "Select your WhatsApp app and grant whatsapp_business_management + whatsapp_business_messaging scopes.",
-				"copyToken": "Copy the token (starts with EAAG…) and paste it above."
+				"openDashboard": "Abre tu Meta App Dashboard.",
+				"switchSettings": "Ve a Business Settings → Users → System Users.",
+				"selectUser": "Selecciona el System User asignado a tu WABA y haz clic en “Generate new token”.",
+				"grantScopes": "Selecciona tu app de WhatsApp y concede los permisos whatsapp_business_management y whatsapp_business_messaging.",
+				"copyToken": "Copia el token (empieza por EAAG…) y pégalo arriba."
 			},
 			"validated": "Token validado: {first4}…{last4}"
 		},
@@ -364,10 +364,10 @@
 			"numericHint": "ID numérico, p. ej. 123456789012345",
 			"whereLabel": "¿Dónde encuentro el WABA ID?",
 			"whereSteps": {
-				"openSettings": "Open business.facebook.com/settings.",
-				"expandAccounts": "In the left nav, expand Accounts → WhatsApp Accounts.",
-				"selectWaba": "Select your WABA — the numeric ID is shown under the account name (and in the URL).",
-				"copyId": "Copy the numeric ID into the field above."
+				"openSettings": "Abre business.facebook.com/settings.",
+				"expandAccounts": "En la navegación izquierda, abre Accounts → WhatsApp Accounts.",
+				"selectWaba": "Selecciona tu WABA; el ID numérico aparece bajo el nombre de la cuenta y en la URL.",
+				"copyId": "Copia el ID numérico en el campo de arriba."
 			},
 			"noneFound": "No se encontraron números de teléfono en este WABA. Revisa la configuración de Meta Business Manager.",
 			"selectPhone": "Selecciona un número de teléfono",
@@ -375,9 +375,9 @@
 		},
 		"webhook": {
 			"title": "Configura el webhook",
-			"description": "Pega estos valores en la configuración del webhook de WhatsApp en Meta App Dashboard y luego haz clic en Validate.",
-			"callbackUrl": "Callback URL",
-			"verifyToken": "Verify token",
+			"description": "Pega estos valores en la configuración del webhook de WhatsApp en Meta App Dashboard y luego haz clic en Validar.",
+			"callbackUrl": "URL de callback",
+			"verifyToken": "Token de verificación",
 			"configurationGood": "La configuración parece correcta."
 		},
 		"recipient": {
@@ -385,87 +385,87 @@
 			"description": "Usa tu propio número en formato internacional (p. ej. +141****1212). Solo se guarda en tu navegador."
 		},
 		"send": {
-			"title": "Send hello_world",
+			"title": "Enviar hello_world",
 			"description": "Enviaremos el template `hello_world` (en_US) a {recipient}."
 		},
 		"delivery": {
 			"title": "Estado de entrega",
-			"description": "Buscando eventos de entrega durante hasta 90 segundos.",
+			"description": "Observando eventos de entrega durante hasta 90 segundos.",
 			"sending": "Enviando…",
-			"sentWaiting": "Enviado — esperando el evento de entrega…",
+			"sentWaiting": "Enviado — esperando evento de entrega…",
 			"delivered": "¡Entregado!",
 			"read": "¡Leído!",
-			"failed": "No se pudo enviar.",
+			"failed": "Error al enviar.",
 			"waiting": "Esperando para enviar…",
-			"providerMessageId": "ID de mensaje del provider",
-			"liveTitle": "¡Estás live!",
-			"liveDescription": "Tu primer mensaje se ha entregado. Entra en el inbox para continuar."
+			"providerMessageId": "ID de mensaje del proveedor",
+			"liveTitle": "¡Ya estás en vivo!",
+			"liveDescription": "Tu primer mensaje fue entregado. Abre el inbox para continuar."
 		}
 	},
 	"setup": {
 		"eyebrow": "Primeros pasos",
 		"status": {
-			"connectedTitle": "Canal WhatsApp conectado",
-			"connectTitle": "Conecta tu canal WhatsApp"
+			"connectedTitle": "Canal de WhatsApp conectado",
+			"connectTitle": "Conecta tu canal de WhatsApp"
 		},
 		"nextStep": {
-			"openInbox": "Open the inbox and run a live send validation.",
-			"finishRemaining": "Finish the remaining setup items and get a valid Meta token check before routing production traffic."
+			"openInbox": "Abre el inbox y ejecuta una validación de envío real.",
+			"finishRemaining": "Completa los elementos restantes y valida un token de Meta antes de enrutar tráfico de producción."
 		},
 		"badges": {
-			"readyToSend": "Ready to send",
-			"setupRequired": "Setup required"
+			"readyToSend": "Listo para enviar",
+			"setupRequired": "Configuración requerida"
 		},
 		"progress": "{completed} de {total} pasos completados",
 		"checklist": {
 			"workspace-profile": {
-				"label": "Workspace profile",
-				"description": "Workspace name, locale, and timezone are set."
+				"label": "Perfil del workspace",
+				"description": "Nombre, locale y zona horaria del workspace configurados."
 			},
 			"channel-identity": {
-				"label": "Channel identity",
-				"description": "A WhatsApp number is attached to this workspace."
+				"label": "Identidad del canal",
+				"description": "Un número de WhatsApp está asociado a este workspace."
 			},
 			"meta-access-token": {
-				"label": "Meta access token",
-				"description": "A workspace-managed provider token is stored for outbound sends."
+				"label": "Token de acceso de Meta",
+				"description": "Hay un token del proveedor gestionado por workspace para envíos salientes."
 			},
 			"webhook-signing-secret": {
-				"label": "Webhook signing secret",
-				"description": "Inbound webhook signature validation is configured."
+				"label": "Secreto de firma del webhook",
+				"description": "La validación de firma de webhooks entrantes está configurada."
 			},
 			"meta-verify-token": {
-				"label": "Meta verify token",
-				"description": "The Meta challenge response token is configured."
+				"label": "Token de verificación de Meta",
+				"description": "El token de respuesta al desafío de Meta está configurado."
 			},
 			"channel-configured": {
-				"label": "Channel IDs configured",
-				"description": "Phone Number ID and WABA ID are real Meta values"
+				"label": "IDs del canal configurados",
+				"description": "Phone Number ID y WABA ID son valores reales de Meta"
 			}
 		},
 		"nextActions": {
-			"eyebrow": "Next actions",
-			"liveTitle": "You're live",
-			"completeTitle": "Complete setup",
-			"workspaceChannelTitle": "Workspace and channel",
-			"workspaceChannelDescription": "Review workspace name, locale, timezone, and channel display name in Settings before going live.",
-			"inboxReadinessTitle": "Inbox readiness",
-			"inboxReadinessDescription": "Once credentials are saved, validate your token then open the inbox for a test send."
+			"eyebrow": "Próximas acciones",
+			"liveTitle": "Ya estás en vivo",
+			"completeTitle": "Completar configuración",
+			"workspaceChannelTitle": "Workspace y canal",
+			"workspaceChannelDescription": "Revisa nombre del workspace, locale, zona horaria y nombre visible del canal en Ajustes antes de salir en vivo.",
+			"inboxReadinessTitle": "Preparación del inbox",
+			"inboxReadinessDescription": "Cuando guardes las credenciales, valida el token y abre el inbox para un envío de prueba."
 		},
 		"actions": {
-			"settings": "Settings",
-			"openInbox": "Open inbox"
+			"settings": "Ajustes",
+			"openInbox": "Abrir inbox"
 		},
 		"branding": {
-			"eyebrow": "Branding (optional)",
-			"title": "Upload your workspace logo"
+			"eyebrow": "Branding (opcional)",
+			"title": "Sube el logo de tu workspace"
 		}
 	},
 	"gettingStarted": {
 		"title": "Primeros pasos",
 		"description": "Pasa de cero a un mensaje hello_world entregado en menos de cinco minutos.",
 		"breadcrumbs": {
-			"settings": "Configuración",
+			"settings": "Ajustes",
 			"current": "Primeros pasos"
 		}
 	}

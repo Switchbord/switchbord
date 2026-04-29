@@ -292,7 +292,7 @@
 		"page": {
 			"breadcrumb": "欢迎",
 			"title": "欢迎",
-			"description": "在五分钟内从零开始发送并送达一条 hello_world 消息。"
+			"description": "在五分钟内完成从零到送达 hello_world 消息。"
 		},
 		"openMetaBusinessSuite": "打开 Meta Business Suite",
 		"demoMode": {
@@ -301,15 +301,15 @@
 		},
 		"progress": "第 {step}/{total} 步 · {label}",
 		"tracker": {
-			"title": "发送第一条消息"
+			"title": "完成第一条消息"
 		},
 		"steps": {
-			"metaAccessToken": "Meta access token",
-			"wabaAndPhone": "WABA and phone number",
-			"webhookConfiguration": "Webhook configuration",
-			"testRecipient": "Test recipient",
-			"sendHelloWorld": "Send hello_world",
-			"delivery": "Delivery"
+			"metaAccessToken": "Meta 访问令牌",
+			"wabaAndPhone": "WABA 和电话号码",
+			"webhookConfiguration": "Webhook 配置",
+			"testRecipient": "测试收件人",
+			"sendHelloWorld": "发送 hello_world",
+			"delivery": "送达"
 		},
 		"actions": {
 			"validating": "正在验证",
@@ -345,8 +345,8 @@
 			"metaRejectedSend": "Meta rejected the send"
 		},
 		"token": {
-			"title": "Paste your Meta access token",
-			"description": "We'll store it encrypted and validate it against Meta.",
+			"title": "粘贴 Meta 访问令牌",
+			"description": "我们会加密保存并通过 Meta 验证。",
 			"whereLabel": "Where do I find the access token?",
 			"whereSteps": {
 				"openDashboard": "Open your Meta App Dashboard.",
@@ -358,8 +358,8 @@
 			"validated": "Token validated: {first4}…{last4}"
 		},
 		"phone": {
-			"title": "Connect your WhatsApp account",
-			"description": "Enter your WhatsApp Business Account (WABA) ID to load your phone numbers. Find it in Meta Business Manager → Business Settings → Accounts → WhatsApp Accounts.",
+			"title": "连接你的 WhatsApp 账号",
+			"description": "输入 WhatsApp Business Account (WABA) ID 以加载电话号码。",
 			"wabaIdLabel": "WABA ID",
 			"numericHint": "Numeric ID, e.g. 123456789012345",
 			"whereLabel": "Where do I find the WABA ID?",
@@ -374,8 +374,8 @@
 			"quality": "Quality {rating}"
 		},
 		"webhook": {
-			"title": "Configure the webhook",
-			"description": "Paste these values into the WhatsApp webhook configuration in the Meta App Dashboard, then click Validate.",
+			"title": "配置 webhook",
+			"description": "将这些值粘贴到 Meta App Dashboard 的 WhatsApp webhook 配置中，然后点击验证。",
 			"callbackUrl": "Callback URL",
 			"verifyToken": "Verify token",
 			"configurationGood": "Configuration looks good."
@@ -389,7 +389,7 @@
 			"description": "We'll send the `hello_world` template (en_US) to {recipient}."
 		},
 		"delivery": {
-			"title": "Delivery status",
+			"title": "送达状态",
 			"description": "Watching for delivery events for up to 90 seconds.",
 			"sending": "Sending…",
 			"sentWaiting": "Sent — waiting for delivery event…",
@@ -398,8 +398,8 @@
 			"failed": "Failed to send.",
 			"waiting": "Waiting to send…",
 			"providerMessageId": "Provider message id",
-			"liveTitle": "You're live!",
-			"liveDescription": "Your first message has been delivered. Jump into the inbox to keep going."
+			"liveTitle": "已上线！",
+			"liveDescription": "你的第一条消息已送达。打开收件箱继续。"
 		}
 	},
 	"setup": {
@@ -409,11 +409,11 @@
 			"connectTitle": "连接你的 WhatsApp 渠道"
 		},
 		"nextStep": {
-			"openInbox": "Open the inbox and run a live send validation.",
-			"finishRemaining": "Finish the remaining setup items and get a valid Meta token check before routing production traffic."
+			"openInbox": "打开收件箱并验证一次真实发送。",
+			"finishRemaining": "完成剩余设置项，并在路由生产流量前验证 Meta 令牌。"
 		},
 		"badges": {
-			"readyToSend": "可以发送",
+			"readyToSend": "可发送",
 			"setupRequired": "需要设置"
 		},
 		"progress": "已完成 {completed}/{total} 步",
@@ -444,9 +444,9 @@
 			}
 		},
 		"nextActions": {
-			"eyebrow": "Next actions",
-			"liveTitle": "You're live",
-			"completeTitle": "Complete setup",
+			"eyebrow": "下一步操作",
+			"liveTitle": "已上线",
+			"completeTitle": "完成设置",
 			"workspaceChannelTitle": "Workspace and channel",
 			"workspaceChannelDescription": "Review workspace name, locale, timezone, and channel display name in Settings before going live.",
 			"inboxReadinessTitle": "Inbox readiness",
@@ -463,7 +463,7 @@
 	},
 	"gettingStarted": {
 		"title": "入门",
-		"description": "在五分钟内从零开始发送并送达一条 hello_world 消息。",
+		"description": "在五分钟内完成从零到送达 hello_world 消息。",
 		"breadcrumbs": {
 			"settings": "设置",
 			"current": "入门"
