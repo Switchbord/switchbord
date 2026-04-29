@@ -64,7 +64,11 @@ const defaultLabels: SignUpLabels = {
 	signIn: "Sign in",
 };
 
-export const SignUp = ({ labels = defaultLabels }: { labels?: SignUpLabels }) => {
+export const SignUp = ({
+	labels = defaultLabels,
+}: {
+	labels?: SignUpLabels;
+}) => {
 	const router = useRouter();
 	const searchParams = useSearchParams();
 	const nextPath = sanitizeNextPath(searchParams.get("next"));

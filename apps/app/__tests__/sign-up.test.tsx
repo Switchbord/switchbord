@@ -37,21 +37,45 @@ vi.mock("next/navigation", () => ({
 	useSearchParams: () => mockedSearchParams,
 }));
 
-test("Sign Up Page", () => {
+vi.mock("next-intl/server", () => ({
+	getTranslations: (namespace: string) => {
+		const messages: Record<string, string> = {
+			"auth.signUp.eyebrow": "Get started",
+			"auth.signUp.title": "Sign up",
+			"auth.signUp.description":
+				"Create your account. If you arrived from an invite, we will send you back to it after email verification.",
+			"auth.signUp.emailLabel": "Email",
+			"auth.signUp.passwordLabel": "Password",
+			"auth.signUp.passwordDescription":
+				"Use at least eight characters for local and staged operator accounts.",
+			"auth.signUp.failedTitle": "Sign-up failed",
+			"auth.signUp.successTitle": "Account created",
+			"auth.signUp.successDescription":
+				"Account created. If email confirmation is enabled for this workspace, check your inbox before signing in.",
+			"auth.signUp.submitting": "Creating account...",
+			"auth.signUp.submit": "Sign up",
+			"auth.signUp.haveAccount": "Already have an account?",
+			"auth.signUp.signIn": "Sign in",
+		};
+		return (key: string) => messages[`${namespace}.${key}`] ?? key;
+	},
+}));
+
+test("Sign Up Page", async () => {
 	mockedSearchParams = new URLSearchParams();
-	render(<Page />);
+	render(await Page());
 	expect(screen.getByRole("heading", { name: "Sign up" })).toBeDefined();
 	expect(screen.getByRole("button", { name: "Sign up" })).toBeDefined();
 	expect(screen.getByRole("link", { name: "Sign in" })).toBeDefined();
 });
 
-test("Sign Up Page pre-fills invite email and preserves invite return path", () => {
+test("Sign Up Page pre-fills invite email and preserves invite return path", async () => {
 	mockedSearchParams = new URLSearchParams({
 		email: "operator@example.com",
 		next: "/invite/invite-123",
 	});
 
-	render(<Page />);
+	render(await Page());
 
 	const emailInput = screen.getByLabelText("Email") as HTMLInputElement;
 	expect(emailInput.value).toBe("operator@example.com");
@@ -73,7 +97,7 @@ test("Sign Up Page keeps invite return path through Supabase email confirmation"
 		error: null,
 	});
 
-	render(<Page />);
+	render(await Page());
 
 	fireEvent.change(screen.getByLabelText("Password"), {
 		target: { value: "correct-horse" },

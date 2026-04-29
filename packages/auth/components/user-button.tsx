@@ -114,7 +114,9 @@ export const UserButton = ({
 					<Link href={"/user/settings" as Route}>{labels.language}</Link>
 				</DropdownMenuItem>
 				<DropdownMenuItem asChild>
-					<Link href={"/forgot-password" as Route}>{labels.changePassword}</Link>
+					<Link href={"/forgot-password" as Route}>
+						{labels.changePassword}
+					</Link>
 				</DropdownMenuItem>
 				<DropdownMenuSeparator />
 				<DropdownMenuItem onSelect={handleSignOut}>

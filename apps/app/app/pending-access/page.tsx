@@ -15,8 +15,8 @@ import {
 	EmptyTitle,
 } from "@repo/design-system/components/ui/empty";
 import type { Route } from "next";
-import { getTranslations } from "next-intl/server";
 import { redirect } from "next/navigation";
+import { getTranslations } from "next-intl/server";
 import { resolveOperatorWorkspaceAccessForRequest } from "@/lib/operator-access";
 
 const PendingAccessPage = async () => {
@@ -67,7 +67,9 @@ const PendingAccessPage = async () => {
 
 				<Card className="border-border/70">
 					<CardHeader>
-						<CardDescription>{t("pendingAccess.accessControl")}</CardDescription>
+						<CardDescription>
+							{t("pendingAccess.accessControl")}
+						</CardDescription>
 						<CardTitle>{t("pendingAccess.membershipRequired")}</CardTitle>
 						<CardDescription>
 							{t("pendingAccess.membershipDescription", {
@@ -78,7 +80,9 @@ const PendingAccessPage = async () => {
 					<CardContent>
 						<Empty className="min-h-0 items-start rounded-xl border border-border/70 px-0 py-0 shadow-none">
 							<EmptyHeader className="items-start gap-3 px-6 py-6 text-left">
-								<Badge variant="secondary">{t("pendingAccess.actionRequired")}</Badge>
+								<Badge variant="secondary">
+									{t("pendingAccess.actionRequired")}
+								</Badge>
 								<EmptyTitle>{t("pendingAccess.askAdmin")}</EmptyTitle>
 								<EmptyDescription>{access.nextStep}</EmptyDescription>
 							</EmptyHeader>

@@ -50,7 +50,8 @@ const defaultLabels: UpdatePasswordLabels = {
 	passwordsDoNotMatch: "Passwords do not match.",
 	passwordTooShort: "Password must be at least 8 characters.",
 	updatedTitle: "Password updated",
-	updatedDescription: "Your password has been changed. Redirecting you to the app...",
+	updatedDescription:
+		"Your password has been changed. Redirecting you to the app...",
 	resetTitle: "Reset password",
 	verifyingDescription: "Verifying your reset link...",
 	waitingTitle: "Waiting for session",
@@ -179,7 +180,9 @@ export const UpdatePassword = ({
 				<form className="flex flex-col gap-5" onSubmit={handleSubmit}>
 					<FieldGroup>
 						<Field>
-							<FieldLabel htmlFor="password">{labels.newPasswordLabel}</FieldLabel>
+							<FieldLabel htmlFor="password">
+								{labels.newPasswordLabel}
+							</FieldLabel>
 							<Input
 								autoComplete="new-password"
 								id="password"

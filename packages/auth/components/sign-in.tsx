@@ -63,7 +63,11 @@ const defaultLabels: SignInLabels = {
 	signUp: "Sign up",
 };
 
-export const SignIn = ({ labels = defaultLabels }: { labels?: SignInLabels }) => {
+export const SignIn = ({
+	labels = defaultLabels,
+}: {
+	labels?: SignInLabels;
+}) => {
 	const router = useRouter();
 	const searchParams = useSearchParams();
 	const [email, setEmail] = useState("");
@@ -129,7 +133,9 @@ export const SignIn = ({ labels = defaultLabels }: { labels?: SignInLabels }) =>
 						</Field>
 						<Field>
 							<div className="flex items-center justify-between">
-								<FieldLabel htmlFor="password">{labels.passwordLabel}</FieldLabel>
+								<FieldLabel htmlFor="password">
+									{labels.passwordLabel}
+								</FieldLabel>
 								<Link
 									className="text-xs text-muted-foreground hover:text-foreground underline underline-offset-4"
 									href={"/forgot-password" as Route}

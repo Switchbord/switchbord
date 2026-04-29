@@ -1,7 +1,7 @@
 import { auth } from "@repo/auth/server";
 import type { Route } from "next";
-import { getTranslations } from "next-intl/server";
 import { redirect } from "next/navigation";
+import { getTranslations } from "next-intl/server";
 import {
 	CreateWorkspaceForm,
 	type CreateWorkspaceFormLabels,
