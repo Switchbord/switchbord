@@ -1,40 +1,46 @@
 import type { Metadata, Route } from "next";
 import Link from "next/link";
+import { getLocale, getTranslations } from "next-intl/server";
 import { LandingNav } from "@/components/landing-nav";
 import { getAllChangelog } from "@/lib/changelog";
 
-export const metadata: Metadata = {
-	title: "Changelog · Switchbord",
-	description: "Release notes for every Switchbord version.",
+export const generateMetadata = async (): Promise<Metadata> => {
+	const t = await getTranslations("changelog.metadata");
+
+	return {
+		title: t("title"),
+		description: t("description"),
+	};
 };
 
-function formatDate(iso: string): string {
+function formatDate(iso: string, locale: string): string {
 	const d = new Date(iso);
-	return d.toLocaleDateString("en-GB", {
+	return d.toLocaleDateString(locale, {
 		day: "numeric",
 		month: "long",
 		year: "numeric",
 	});
 }
 
-const ChangelogPage = () => {
+const ChangelogPage = async () => {
 	const entries = getAllChangelog();
+	const t = await getTranslations("changelog");
+	const locale = await getLocale();
 
 	return (
 		<div className="min-h-screen bg-background text-foreground">
 			<LandingNav />
 
 			<main className="mx-auto max-w-3xl px-6 py-16">
-				{/* Header */}
 				<div className="mb-12">
 					<div className="mb-3 flex items-center gap-2">
 						<span className="inline-flex items-center rounded-full border border-emerald-500/20 bg-emerald-50 px-2.5 py-0.5 text-xs font-medium text-emerald-700">
-							Changelog
+							{t("badge")}
 						</span>
 						<a
 							href="/changelog/feed.xml"
 							className="inline-flex items-center gap-1 text-xs text-muted-foreground transition-colors hover:text-foreground"
-							title="Subscribe to RSS feed"
+							title={t("rssTitle")}
 						>
 							<svg
 								viewBox="0 0 20 20"
@@ -47,13 +53,10 @@ const ChangelogPage = () => {
 							RSS
 						</a>
 					</div>
-					<h1 className="text-3xl font-bold tracking-tight">Release Notes</h1>
-					<p className="mt-2 text-muted-foreground">
-						What's new in Switchbord — newest releases first.
-					</p>
+					<h1 className="text-3xl font-bold tracking-tight">{t("title")}</h1>
+					<p className="mt-2 text-muted-foreground">{t("description")}</p>
 				</div>
 
-				{/* Entry list */}
 				<div className="space-y-4">
 					{entries.map((entry) => (
 						<Link
@@ -70,7 +73,7 @@ const ChangelogPage = () => {
 										dateTime={entry.date}
 										className="text-xs text-muted-foreground"
 									>
-										{formatDate(entry.date)}
+										{formatDate(entry.date, locale)}
 									</time>
 								)}
 							</div>
@@ -86,7 +89,7 @@ const ChangelogPage = () => {
 							)}
 
 							<span className="mt-3 inline-flex items-center gap-1 text-xs font-medium text-emerald-600 group-hover:gap-1.5 transition-all">
-								Read release notes
+								{t("readReleaseNotes")}
 								<svg
 									viewBox="0 0 16 16"
 									fill="currentColor"
@@ -111,14 +114,14 @@ const ChangelogPage = () => {
 						href="/changelog/feed.xml"
 						className="transition-colors hover:text-foreground"
 					>
-						Subscribe via RSS
+						{t("footer.rss")}
 					</a>
 					<span className="mx-2">·</span>
 					<a
 						href="https://github.com/GBVAI/switchbord/releases"
 						className="transition-colors hover:text-foreground"
 					>
-						GitHub Releases
+						{t("footer.githubReleases")}
 					</a>
 					<span className="mx-2">·</span>
 					<a href="/" className="transition-colors hover:text-foreground">

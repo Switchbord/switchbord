@@ -13,16 +13,18 @@ import {
 	WebhookIcon,
 } from "lucide-react";
 import type { Metadata } from "next";
+import { getTranslations } from "next-intl/server";
 import type React from "react";
 import { LandingNav } from "@/components/landing-nav";
 
-export const metadata: Metadata = {
-	title: "Switchbord vs respond.io — Feature Comparison",
-	description:
-		"Side-by-side feature comparison of Switchbord and respond.io. Open source, EU-hosted, developer-first WhatsApp operations vs. a closed-source SaaS platform.",
-};
+export const generateMetadata = async (): Promise<Metadata> => {
+	const t = await getTranslations("compare.respondIo.metadata");
 
-// ── Types ──────────────────────────────────────────────────────────────────
+	return {
+		title: t("title"),
+		description: t("description"),
+	};
+};
 
 type CellValue = "yes" | "no" | "partial" | string;
 
@@ -31,325 +33,465 @@ interface FeatureRow {
 	feature: string;
 	switchbord: CellValue;
 	respondIo: CellValue;
-	/** highlight this row because Switchbord has a clear advantage */
 	advantage?: boolean;
 }
 
-// ── Feature table data ─────────────────────────────────────────────────────
-// Sources: planning/COMPETITIVE_FEATURE_MATRIX.md + planning/RESPOND_IO_FEATURE_CATALOGUE.md
-
 const rows: FeatureRow[] = [
-	// INBOX & MESSAGING
 	{
-		category: "Inbox",
-		feature: "Team inbox (shared)",
+		category: "inbox",
+		feature: "teamInbox",
 		switchbord: "yes",
 		respondIo: "yes",
+		advantage: false,
 	},
 	{
-		category: "Inbox",
-		feature: "Conversation assignment",
+		category: "inbox",
+		feature: "assignment",
 		switchbord: "yes",
 		respondIo: "yes",
+		advantage: false,
 	},
 	{
-		category: "Inbox",
-		feature: "Open / resolved status",
+		category: "inbox",
+		feature: "status",
 		switchbord: "yes",
 		respondIo: "yes",
+		advantage: false,
 	},
 	{
-		category: "Inbox",
-		feature: "Internal notes",
+		category: "inbox",
+		feature: "notes",
 		switchbord: "yes",
 		respondIo: "yes",
+		advantage: false,
 	},
 	{
-		category: "Inbox",
-		feature: "Contact tags & labels",
+		category: "inbox",
+		feature: "tags",
 		switchbord: "yes",
 		respondIo: "yes",
+		advantage: false,
 	},
 	{
-		category: "Inbox",
-		feature: "Service window enforcement (24h)",
+		category: "inbox",
+		feature: "serviceWindow",
 		switchbord: "yes",
 		respondIo: "yes",
+		advantage: false,
 	},
 	{
-		category: "Inbox",
-		feature: "Rich media messages (image / video / doc)",
-		switchbord: "Partial — type defs; send in progress",
+		category: "inbox",
+		feature: "richMedia",
+		switchbord: "partialTypeDefs",
 		respondIo: "yes",
+		advantage: false,
 	},
 	{
-		category: "Inbox",
-		feature: "Interactive messages (buttons / lists)",
-		switchbord: "Partial — schema exists; send in progress",
+		category: "inbox",
+		feature: "interactive",
+		switchbord: "partialSchema",
 		respondIo: "yes",
+		advantage: false,
 	},
 	{
-		category: "Inbox",
-		feature: "Mobile app (iOS / Android)",
+		category: "inbox",
+		feature: "mobileApp",
 		switchbord: "no",
 		respondIo: "yes",
+		advantage: false,
 	},
-	// TEMPLATES
 	{
-		category: "Templates",
-		feature: "Template CRUD + Meta sync",
+		category: "templates",
+		feature: "crud",
 		switchbord: "yes",
 		respondIo: "yes",
+		advantage: false,
 	},
 	{
-		category: "Templates",
-		feature: "Template send validation",
+		category: "templates",
+		feature: "validation",
 		switchbord: "yes",
 		respondIo: "yes",
+		advantage: false,
 	},
 	{
-		category: "Templates",
-		feature: "Rich media templates (carousel / video)",
+		category: "templates",
+		feature: "richMediaTemplates",
 		switchbord: "no",
-		respondIo: "In progress",
-	},
-	// BROADCASTS
-	{
-		category: "Broadcasts",
-		feature: "Broadcast send (bulk templates)",
-		switchbord: "Partial — schema + stub; engine in progress",
-		respondIo: "Growth+ ($159/mo)",
+		respondIo: "inProgress",
+		advantage: false,
 	},
 	{
-		category: "Broadcasts",
-		feature: "Audience segmentation",
+		category: "broadcasts",
+		feature: "bulkSend",
+		switchbord: "partialEngine",
+		respondIo: "growth",
+		advantage: false,
+	},
+	{
+		category: "broadcasts",
+		feature: "segmentation",
 		switchbord: "no",
-		respondIo: "Growth+ ($159/mo)",
+		respondIo: "growth",
+		advantage: false,
 	},
 	{
-		category: "Broadcasts",
-		feature: "Broadcast scheduling",
+		category: "broadcasts",
+		feature: "scheduling",
 		switchbord: "no",
-		respondIo: "Growth+ ($159/mo)",
+		respondIo: "growth",
+		advantage: false,
 	},
 	{
-		category: "Broadcasts",
-		feature: "Broadcast delivery / read analytics",
+		category: "broadcasts",
+		feature: "analytics",
 		switchbord: "no",
-		respondIo: "Growth+ ($159/mo)",
+		respondIo: "growth",
+		advantage: false,
 	},
-	// AUTOMATION
 	{
-		category: "Automation",
-		feature: "Journey / workflow builder (visual)",
-		switchbord: "Partial — DB schema + stub",
+		category: "automation",
+		feature: "journeyBuilder",
+		switchbord: "partialDb",
 		respondIo: "yes",
+		advantage: false,
 	},
 	{
-		category: "Automation",
-		feature: "Auto-assignment / routing rules",
-		switchbord: "no",
-		respondIo: "yes",
-	},
-	{
-		category: "Automation",
-		feature: "AI chatbot / agent",
-		switchbord: "no",
-		respondIo: "yes",
-	},
-	{
-		category: "Automation",
-		feature: "AI reply suggestions",
+		category: "automation",
+		feature: "routingRules",
 		switchbord: "no",
 		respondIo: "yes",
+		advantage: false,
 	},
-	// WHATSAPP-SPECIFIC
 	{
-		category: "WhatsApp",
-		feature: "WhatsApp Business API (Cloud API)",
+		category: "automation",
+		feature: "aiChatbot",
+		switchbord: "no",
+		respondIo: "yes",
+		advantage: false,
+	},
+	{
+		category: "automation",
+		feature: "aiSuggestions",
+		switchbord: "no",
+		respondIo: "yes",
+		advantage: false,
+	},
+	{
+		category: "whatsapp",
+		feature: "cloudApi",
 		switchbord: "yes",
 		respondIo: "yes",
+		advantage: false,
 	},
 	{
-		category: "WhatsApp",
-		feature: "Click-to-chat links",
+		category: "whatsapp",
+		feature: "clickToChat",
 		switchbord: "no",
-		respondIo: "Growth+ ($159/mo)",
+		respondIo: "growth",
+		advantage: false,
 	},
 	{
-		category: "WhatsApp",
-		feature: "QR code generation",
+		category: "whatsapp",
+		feature: "qrCodes",
 		switchbord: "no",
-		respondIo: "Growth+ ($159/mo)",
+		respondIo: "growth",
+		advantage: false,
 	},
 	{
-		category: "WhatsApp",
-		feature: "WhatsApp Business Calling API (VoIP)",
+		category: "whatsapp",
+		feature: "callingApi",
 		switchbord: "no",
 		respondIo: "yes",
+		advantage: false,
 	},
-	// API & DEVELOPER
 	{
-		category: "API & Developer",
-		feature: "Outbound webhooks (Svix, push events)",
+		category: "developer",
+		feature: "outboundWebhooks",
 		switchbord: "yes",
-		respondIo: "Advanced+ ($279/mo)",
+		respondIo: "advanced",
 		advantage: true,
 	},
 	{
-		category: "API & Developer",
-		feature: "Inbound webhooks (Meta)",
+		category: "developer",
+		feature: "inboundWebhooks",
 		switchbord: "yes",
 		respondIo: "yes",
+		advantage: false,
 	},
 	{
-		category: "API & Developer",
-		feature: "Webhook replay & retry",
+		category: "developer",
+		feature: "replayRetry",
 		switchbord: "yes",
-		respondIo: "Advanced+ ($279/mo)",
+		respondIo: "advanced",
 		advantage: true,
 	},
 	{
-		category: "API & Developer",
-		feature: "Public REST API",
-		switchbord: "Partial — internal only; public API in progress",
-		respondIo: "Growth+ ($159/mo)",
+		category: "developer",
+		feature: "publicApi",
+		switchbord: "partialApi",
+		respondIo: "growth",
+		advantage: false,
 	},
 	{
-		category: "API & Developer",
-		feature: "API key management",
+		category: "developer",
+		feature: "apiKeys",
 		switchbord: "no",
-		respondIo: "Growth+ ($159/mo)",
+		respondIo: "growth",
+		advantage: false,
 	},
 	{
-		category: "API & Developer",
-		feature: "Developer documentation",
+		category: "developer",
+		feature: "docs",
 		switchbord: "yes",
 		respondIo: "yes",
+		advantage: false,
 	},
 	{
-		category: "API & Developer",
-		feature: "Zapier / Make connectors",
+		category: "developer",
+		feature: "zapierMake",
 		switchbord: "no",
-		respondIo: "Growth+ ($159/mo)",
+		respondIo: "growth",
+		advantage: false,
 	},
 	{
-		category: "API & Developer",
-		feature: "CRM integrations (HubSpot / Salesforce)",
+		category: "developer",
+		feature: "crm",
 		switchbord: "no",
-		respondIo: "Growth+ / Advanced+",
+		respondIo: "growthAdvanced",
+		advantage: false,
 	},
-	// WORKSPACE / TEAM
 	{
-		category: "Workspace",
-		feature: "Role-based access control (6 roles)",
+		category: "workspace",
+		feature: "rbac",
 		switchbord: "yes",
 		respondIo: "yes",
+		advantage: false,
 	},
 	{
-		category: "Workspace",
-		feature: "Workspace invites",
+		category: "workspace",
+		feature: "invites",
 		switchbord: "yes",
 		respondIo: "yes",
+		advantage: false,
 	},
 	{
-		category: "Workspace",
-		feature: "Audit logs",
+		category: "workspace",
+		feature: "auditLogs",
 		switchbord: "yes",
 		respondIo: "yes",
+		advantage: false,
 	},
 	{
-		category: "Workspace",
-		feature: "SSO / SAML",
+		category: "workspace",
+		feature: "sso",
 		switchbord: "no",
-		respondIo: "Advanced+ ($279/mo)",
+		respondIo: "advanced",
+		advantage: false,
 	},
 	{
-		category: "Workspace",
-		feature: "Multiple workspaces",
+		category: "workspace",
+		feature: "multipleWorkspaces",
 		switchbord: "no",
-		respondIo: "Advanced+ ($279/mo)",
+		respondIo: "advanced",
+		advantage: false,
 	},
-	// HOSTING & COMPLIANCE
 	{
-		category: "Hosting & Compliance",
-		feature: "Open source (AGPL-3.0)",
+		category: "hosting",
+		feature: "openSource",
 		switchbord: "yes",
 		respondIo: "no",
 		advantage: true,
 	},
 	{
-		category: "Hosting & Compliance",
-		feature: "Self-hosting (Docker)",
+		category: "hosting",
+		feature: "selfHosting",
 		switchbord: "yes",
 		respondIo: "no",
 		advantage: true,
 	},
 	{
-		category: "Hosting & Compliance",
-		feature: "EU data residency (Italian-hosted cloud)",
+		category: "hosting",
+		feature: "euResidency",
 		switchbord: "yes",
 		respondIo: "no",
 		advantage: true,
 	},
 	{
-		category: "Hosting & Compliance",
-		feature: "GDPR compliance",
+		category: "hosting",
+		feature: "gdpr",
 		switchbord: "yes",
 		respondIo: "yes",
+		advantage: false,
 	},
 	{
-		category: "Hosting & Compliance",
-		feature: "No per-seat pricing lock-in",
-		switchbord: "yes",
-		respondIo: "no",
-		advantage: true,
-	},
-	// PRICING
-	{
-		category: "Pricing",
-		feature: "Free / open-source tier",
+		category: "hosting",
+		feature: "noSeatLockIn",
 		switchbord: "yes",
 		respondIo: "no",
 		advantage: true,
 	},
 	{
-		category: "Pricing",
-		feature: "Webhooks included from entry tier",
+		category: "pricing",
+		feature: "freeTier",
 		switchbord: "yes",
-		respondIo: "Advanced+ ($279/mo)",
+		respondIo: "no",
 		advantage: true,
 	},
 	{
-		category: "Pricing",
-		feature: "API access included from entry tier",
-		switchbord: "Partial",
-		respondIo: "Growth+ ($159/mo)",
+		category: "pricing",
+		feature: "webhooksEntry",
+		switchbord: "yes",
+		respondIo: "advanced",
+		advantage: true,
 	},
 	{
-		category: "Pricing",
-		feature: "Monthly Active Contact (MAC) billing",
+		category: "pricing",
+		feature: "apiEntry",
+		switchbord: "partial",
+		respondIo: "growth",
+		advantage: false,
+	},
+	{
+		category: "pricing",
+		feature: "macBilling",
 		switchbord: "no",
 		respondIo: "yes",
+		advantage: false,
 	},
 ];
 
-// ── Cell renderer ──────────────────────────────────────────────────────────
+const pricingRows = [
+	{
+		feature: "entry",
+		sb: "freeCloud",
+		rio: "starter",
+		advantage: false,
+	},
+	{
+		feature: "outboundWebhooks",
+		sb: "included",
+		rio: "advanced",
+		advantage: true,
+	},
+	{
+		feature: "restApi",
+		sb: "includedProgress",
+		rio: "growth",
+		advantage: true,
+	},
+	{
+		feature: "broadcasts",
+		sb: "includedProgress",
+		rio: "growth",
+		advantage: false,
+	},
+	{
+		feature: "perSeat",
+		sb: "none",
+		rio: "seatCost",
+		advantage: true,
+	},
+	{
+		feature: "pricingModel",
+		sb: "tbdNoMacs",
+		rio: "macSeats",
+		advantage: false,
+	},
+	{
+		feature: "selfHosting",
+		sb: "freeDocker",
+		rio: "notAvailable",
+		advantage: true,
+	},
+];
+
+const strengthCards = [
+	{
+		id: "switchbord",
+		icon: "CodeIcon",
+		variant: "switchbord",
+		items: [
+			"openSource",
+			"selfHost",
+			"euResidency",
+			"webhooks",
+			"docs",
+			"noSeats",
+			"roadmap",
+		],
+	},
+	{
+		id: "respondio",
+		icon: "DollarSignIcon",
+		variant: "respondio",
+		items: [
+			"mature",
+			"brands",
+			"aiAgents",
+			"workflow",
+			"crm",
+			"mobile",
+			"bsp",
+			"support",
+		],
+	},
+	{
+		id: "choose",
+		icon: "ShieldCheckIcon",
+		variant: "neutral",
+		items: ["chooseSwitchbord", "chooseRespondio"],
+	},
+];
+
+const honestCards = [
+	{
+		id: "switchbord",
+		items: [
+			"source",
+			"selfHost",
+			"euCloud",
+			"webhooks",
+			"noSeats",
+			"outbox",
+			"rbac",
+		],
+	},
+	{
+		id: "respondio",
+		items: [
+			"market",
+			"channels",
+			"workflow",
+			"ai",
+			"crm",
+			"mobile",
+			"support",
+			"bsp",
+		],
+	},
+];
+
+const icons = {
+	CodeIcon,
+	DollarSignIcon,
+	ShieldCheckIcon,
+} as const;
 
 function Cell({
 	value,
 	isSwitchbord,
-	advantage: _advantage,
+	t,
 }: {
 	value: CellValue;
 	isSwitchbord: boolean;
-	advantage?: boolean;
+	t: Awaited<ReturnType<typeof getTranslations>>;
 }) {
 	if (value === "yes") {
 		return (
 			<span className="inline-flex items-center gap-1 text-emerald-700 font-medium text-sm">
 				<CheckIcon className="size-4 shrink-0" />
-				Yes
+				{t("values.yes")}
 			</span>
 		);
 	}
@@ -360,28 +502,27 @@ function Cell({
 			</span>
 		);
 	}
-	// Partial or descriptive text
 	return (
 		<span
 			className={`text-sm ${isSwitchbord ? "text-amber-700" : "text-zinc-500"}`}
 		>
-			{value}
+			{t(`values.${value}`)}
 		</span>
 	);
 }
 
-// ── Strength card ──────────────────────────────────────────────────────────
-
 function StrengthCard({
-	title,
+	id,
 	icon: Icon,
 	items,
 	variant,
+	t,
 }: {
-	title: string;
+	id: string;
 	icon: React.ComponentType<{ className?: string }>;
 	items: string[];
 	variant: "switchbord" | "respondio" | "neutral";
+	t: Awaited<ReturnType<typeof getTranslations>>;
 }) {
 	const borderColor =
 		variant === "switchbord"
@@ -404,7 +545,9 @@ function StrengthCard({
 				>
 					<Icon className="size-5" />
 				</div>
-				<h3 className="font-semibold text-base">{title}</h3>
+				<h3 className="font-semibold text-base">
+					{t(`summary.cards.${id}.title`)}
+				</h3>
 			</div>
 			<ul className="space-y-2">
 				{items.map((item) => (
@@ -413,7 +556,7 @@ function StrengthCard({
 						className="flex items-start gap-2 text-sm text-muted-foreground"
 					>
 						<span className="mt-0.5 size-1.5 shrink-0 rounded-full bg-zinc-400" />
-						{item}
+						{t(`summary.cards.${id}.items.${item}`)}
 					</li>
 				))}
 			</ul>
@@ -421,17 +564,14 @@ function StrengthCard({
 	);
 }
 
-// ── Page ───────────────────────────────────────────────────────────────────
-
-const Page = () => {
-	// Group rows by category for the table
+const Page = async () => {
+	const t = await getTranslations("compare.respondIo");
 	const categories = [...new Set(rows.map((r) => r.category))];
 
 	return (
 		<div className="min-h-screen bg-background text-foreground">
 			<LandingNav />
 
-			{/* ── Hero ── */}
 			<section className="relative overflow-hidden border-b border-border">
 				<div className="pointer-events-none absolute inset-0 bg-mesh-emerald" />
 				<div className="relative mx-auto max-w-4xl px-6 pt-16 pb-20 text-center">
@@ -439,30 +579,27 @@ const Page = () => {
 						variant="secondary"
 						className="mb-5 border border-emerald-500/20 bg-emerald-50 text-emerald-700"
 					>
-						Feature Comparison
+						{t("hero.badge")}
 					</Badge>
 					<h1 className="text-4xl font-bold tracking-tight sm:text-5xl">
-						Switchbord vs respond.io
+						{t("hero.title")}
 					</h1>
 					<p className="mt-4 text-lg text-muted-foreground max-w-2xl mx-auto">
-						Open source, EU-hosted, developer-first.
+						{t("hero.subtitle")}
 					</p>
 					<p className="mt-3 text-sm text-muted-foreground max-w-2xl mx-auto">
-						This page is a factual, data-driven comparison based on publicly
-						available information. respond.io is a well-established platform
-						with a broader feature set; Switchbord takes a different approach —
-						open source, self-hostable, and webhook-first.
+						{t("hero.disclaimer")}
 					</p>
 					<div className="mt-8 flex flex-wrap items-center justify-center gap-3">
 						<Button asChild size="lg">
 							<a href="https://app.switchbord.ai">
-								Try Switchbord free
+								{t("hero.primaryCta")}
 								<ExternalLinkIcon className="size-4" />
 							</a>
 						</Button>
 						<Button asChild size="lg" variant="outline">
 							<a href="https://github.com/GBVAI/switchbord">
-								View source on GitHub
+								{t("hero.secondaryCta")}
 								<ArrowRightIcon className="size-4" />
 							</a>
 						</Button>
@@ -470,65 +607,33 @@ const Page = () => {
 				</div>
 			</section>
 
-			{/* ── Summary boxes ── */}
 			<section className="border-b border-border bg-muted/20">
 				<div className="mx-auto max-w-6xl px-6 py-16">
 					<h2 className="text-2xl font-semibold tracking-tight text-center mb-10">
-						How they compare at a glance
+						{t("summary.title")}
 					</h2>
 					<div className="grid gap-6 md:grid-cols-3">
-						<StrengthCard
-							title="Switchbord strengths"
-							icon={CodeIcon}
-							variant="switchbord"
-							items={[
-								"AGPL-3.0 open source — audit every line of code",
-								"Self-host on your own infrastructure (Docker)",
-								"EU data residency — Italian-hosted managed cloud",
-								"Webhook-first architecture with Svix (replay & retry included)",
-								"Developer docs and typed REST API",
-								"No per-seat pricing — bring your whole team",
-								"Transparent roadmap and public issue tracker",
-							]}
-						/>
-						<StrengthCard
-							title="respond.io strengths"
-							icon={DollarSignIcon}
-							variant="respondio"
-							items={[
-								"Mature omnichannel platform (14+ channels)",
-								"10,000+ brands including Fortune 500 customers",
-								"Built-in AI agents (chat + voice)",
-								"Visual no-code workflow builder",
-								"Native CRM integrations (HubSpot, Salesforce)",
-								"Mobile apps (iOS and Android)",
-								"WhatsApp BSP — direct Meta partnership",
-								"24/7 customer support and onboarding program",
-							]}
-						/>
-						<StrengthCard
-							title="When to choose each"
-							icon={ShieldCheckIcon}
-							variant="neutral"
-							items={[
-								"Choose Switchbord if: data sovereignty matters, you want to self-host, your team is developer-led, or you need webhooks without paying $279/mo",
-								"Choose respond.io if: you need an established omnichannel platform today, require native CRM/AI integrations out of the box, or want a mobile app for field agents",
-							]}
-						/>
+						{strengthCards.map((card) => (
+							<StrengthCard
+								key={card.id}
+								id={card.id}
+								icon={icons[card.icon as keyof typeof icons]}
+								variant={card.variant as "switchbord" | "respondio" | "neutral"}
+								items={card.items}
+								t={t}
+							/>
+						))}
 					</div>
 				</div>
 			</section>
 
-			{/* ── Feature comparison table ── */}
 			<section className="border-b border-border">
 				<div className="mx-auto max-w-6xl px-6 py-16">
 					<h2 className="text-2xl font-semibold tracking-tight text-center mb-3">
-						Feature-by-feature comparison
+						{t("features.title")}
 					</h2>
 					<p className="text-center text-sm text-muted-foreground mb-10">
-						Rows highlighted in green indicate a Switchbord advantage. Pricing
-						tiers shown for respond.io are from their published plans (April
-						2026).
+						{t("features.description")}
 					</p>
 
 					<div className="overflow-x-auto rounded-xl border border-border shadow-sm">
@@ -536,10 +641,10 @@ const Page = () => {
 							<thead>
 								<tr className="border-b border-border bg-muted/40">
 									<th className="px-4 py-3 text-left font-semibold text-xs uppercase tracking-wider text-muted-foreground w-[200px]">
-										Category
+										{t("features.headers.category")}
 									</th>
 									<th className="px-4 py-3 text-left font-semibold text-xs uppercase tracking-wider text-muted-foreground">
-										Feature
+										{t("features.headers.feature")}
 									</th>
 									<th className="px-4 py-3 text-left font-semibold w-[220px]">
 										<span className="flex items-center gap-2">
@@ -568,27 +673,26 @@ const Page = () => {
 													: "hover:bg-muted/30",
 											].join(" ")}
 										>
-											{/* Category label — only render on first row of each group */}
 											{idx === 0 ? (
 												<td
 													rowSpan={catRows.length}
 													className="px-4 py-3 align-top font-medium text-xs uppercase tracking-wider text-muted-foreground border-r border-border bg-muted/20 whitespace-nowrap"
 												>
-													{category}
+													{t(`features.categories.${category}`)}
 												</td>
 											) : null}
 											<td className="px-4 py-3 text-foreground/90">
-												{row.feature}
+												{t(`features.rows.${row.feature}`)}
+											</td>
+											<td className="px-4 py-3">
+												<Cell value={row.switchbord} isSwitchbord t={t} />
 											</td>
 											<td className="px-4 py-3">
 												<Cell
-													value={row.switchbord}
-													isSwitchbord
-													advantage={row.advantage}
+													value={row.respondIo}
+													isSwitchbord={false}
+													t={t}
 												/>
-											</td>
-											<td className="px-4 py-3">
-												<Cell value={row.respondIo} isSwitchbord={false} />
 											</td>
 										</tr>
 									));
@@ -597,37 +701,34 @@ const Page = () => {
 						</table>
 					</div>
 
-					{/* Legend */}
 					<div className="mt-4 flex flex-wrap items-center gap-5 text-xs text-muted-foreground">
 						<span className="flex items-center gap-1.5">
 							<CheckIcon className="size-3.5 text-emerald-600" />
-							Shipped and available
+							{t("legend.shipped")}
 						</span>
 						<span className="flex items-center gap-1.5">
 							<MinusIcon className="size-3.5 text-zinc-400" />
-							Not available
+							{t("legend.notAvailable")}
 						</span>
 						<span className="flex items-center gap-1.5">
 							<span className="size-3 rounded-sm bg-emerald-50 border border-emerald-300" />
-							Switchbord advantage
+							{t("legend.advantage")}
 						</span>
 						<span className="flex items-center gap-1.5">
 							<span className="inline-block w-3 border-t border-dashed border-zinc-400" />
-							Partial / in progress
+							{t("legend.partial")}
 						</span>
 					</div>
 				</div>
 			</section>
 
-			{/* ── Pricing context ── */}
 			<section className="border-b border-border bg-muted/20">
 				<div className="mx-auto max-w-4xl px-6 py-16">
 					<h2 className="text-2xl font-semibold tracking-tight text-center mb-3">
-						Pricing model differences
+						{t("pricing.title")}
 					</h2>
 					<p className="text-center text-sm text-muted-foreground mb-10 max-w-2xl mx-auto">
-						respond.io charges per Monthly Active Contact (MAC) plus per-seat
-						fees, with key developer features gated behind higher tiers.
+						{t("pricing.description")}
 					</p>
 
 					<div className="overflow-x-auto rounded-xl border border-border shadow-sm">
@@ -635,64 +736,18 @@ const Page = () => {
 							<thead>
 								<tr className="border-b border-border bg-muted/40">
 									<th className="px-4 py-3 text-left font-semibold text-xs uppercase tracking-wider text-muted-foreground">
-										Feature
+										{t("features.headers.feature")}
 									</th>
 									<th className="px-4 py-3 text-left font-semibold">
-										<span className="flex items-center gap-2">
-											<span className="inline-block size-2 rounded-full bg-emerald-500" />
-											Switchbord
-										</span>
+										Switchbord
 									</th>
 									<th className="px-4 py-3 text-left font-semibold">
-										<span className="flex items-center gap-2">
-											<span className="inline-block size-2 rounded-full bg-zinc-400" />
-											respond.io
-										</span>
+										respond.io
 									</th>
 								</tr>
 							</thead>
 							<tbody>
-								{[
-									{
-										feature: "Entry price",
-										sb: "Free (self-host or managed cloud)",
-										rio: "$79/mo (Starter)",
-									},
-									{
-										feature: "Outbound webhooks",
-										sb: "Included",
-										rio: "$279/mo (Advanced+)",
-										advantage: true,
-									},
-									{
-										feature: "REST API access",
-										sb: "Included (in progress)",
-										rio: "$159/mo (Growth+)",
-										advantage: true,
-									},
-									{
-										feature: "Broadcasts",
-										sb: "Included (in progress)",
-										rio: "$159/mo (Growth+)",
-									},
-									{
-										feature: "Per-seat cost",
-										sb: "None",
-										rio: "$12–$24/mo per additional user",
-										advantage: true,
-									},
-									{
-										feature: "Pricing model",
-										sb: "TBD — no MACs",
-										rio: "MACs + per-user seats",
-									},
-									{
-										feature: "Self-hosting",
-										sb: "Free — Docker Compose",
-										rio: "Not available",
-										advantage: true,
-									},
-								].map((row) => (
+								{pricingRows.map((row) => (
 									<tr
 										key={row.feature}
 										className={[
@@ -703,13 +758,13 @@ const Page = () => {
 										].join(" ")}
 									>
 										<td className="px-4 py-3 font-medium text-foreground/90">
-											{row.feature}
+											{t(`pricing.rows.${row.feature}.feature`)}
 										</td>
 										<td className="px-4 py-3 text-emerald-700 font-medium text-sm">
-											{row.sb}
+											{t(`pricing.values.${row.sb}`)}
 										</td>
 										<td className="px-4 py-3 text-zinc-500 text-sm">
-											{row.rio}
+											{t(`pricing.values.${row.rio}`)}
 										</td>
 									</tr>
 								))}
@@ -718,68 +773,61 @@ const Page = () => {
 					</div>
 
 					<p className="mt-4 text-xs text-muted-foreground text-center">
-						respond.io pricing sourced from their public website (April 2026).
-						Switchbord pricing model is not yet finalised; self-hosting remains
-						free.
+						{t("pricing.note")}
 					</p>
 				</div>
 			</section>
 
-			{/* ── Honest assessment ── */}
 			<section className="border-b border-border">
 				<div className="mx-auto max-w-4xl px-6 py-16">
 					<h2 className="text-2xl font-semibold tracking-tight text-center mb-10">
-						An honest assessment
+						{t("honest.title")}
 					</h2>
 					<div className="grid gap-6 sm:grid-cols-2">
-						<div className="rounded-xl border border-emerald-500/30 bg-emerald-50/40 p-6">
-							<h3 className="font-semibold text-emerald-800 mb-3">
-								Where Switchbord leads today
-							</h3>
-							<ul className="space-y-2 text-sm text-emerald-900/80">
-								{[
-									"Full source code available under AGPL-3.0 — no black boxes",
-									"Self-host on any infrastructure; your data never leaves your environment",
-									"EU-hosted managed cloud with data residency in Italy",
-									"Webhooks with replay and retry are included on every plan, not gated at $279/mo",
-									"No per-seat fees — your whole team can use the inbox",
-									"Durable outbox queue with exponential back-off — messages are never silently dropped",
-									"Role-based access with 6 distinct roles and full audit logging",
-								].map((item) => (
-									<li key={item} className="flex items-start gap-2">
-										<CheckIcon className="mt-0.5 size-4 shrink-0 text-emerald-600" />
-										{item}
-									</li>
-								))}
-							</ul>
-						</div>
-						<div className="rounded-xl border border-zinc-200 bg-zinc-50/40 p-6">
-							<h3 className="font-semibold text-zinc-700 mb-3">
-								Where respond.io leads today
-							</h3>
-							<ul className="space-y-2 text-sm text-zinc-600">
-								{[
-									"8+ years in market with 10,000+ brands including Toyota, McDonald's, and Hertz",
-									"14+ messaging channels (Instagram, Telegram, SMS, email, VoIP, and more)",
-									"Fully shipped visual workflow builder and no-code automation",
-									"Built-in AI agents for both chat and voice calls",
-									"Native HubSpot and Salesforce integrations",
-									"iOS and Android mobile apps for field teams",
-									"24/7 human support and a structured onboarding program",
-									"WhatsApp BSP status with no markup on Meta fees",
-								].map((item) => (
-									<li key={item} className="flex items-start gap-2">
-										<CheckIcon className="mt-0.5 size-4 shrink-0 text-zinc-400" />
-										{item}
-									</li>
-								))}
-							</ul>
-						</div>
+						{honestCards.map((card) => (
+							<div
+								key={card.id}
+								className={
+									card.id === "switchbord"
+										? "rounded-xl border border-emerald-500/30 bg-emerald-50/40 p-6"
+										: "rounded-xl border border-zinc-200 bg-zinc-50/40 p-6"
+								}
+							>
+								<h3
+									className={
+										card.id === "switchbord"
+											? "font-semibold text-emerald-800 mb-3"
+											: "font-semibold text-zinc-700 mb-3"
+									}
+								>
+									{t(`honest.cards.${card.id}.title`)}
+								</h3>
+								<ul
+									className={
+										card.id === "switchbord"
+											? "space-y-2 text-sm text-emerald-900/80"
+											: "space-y-2 text-sm text-zinc-600"
+									}
+								>
+									{card.items.map((item) => (
+										<li key={item} className="flex items-start gap-2">
+											<CheckIcon
+												className={
+													card.id === "switchbord"
+														? "mt-0.5 size-4 shrink-0 text-emerald-600"
+														: "mt-0.5 size-4 shrink-0 text-zinc-400"
+												}
+											/>
+											{t(`honest.cards.${card.id}.items.${item}`)}
+										</li>
+									))}
+								</ul>
+							</div>
+						))}
 					</div>
 				</div>
 			</section>
 
-			{/* ── Developer callout ── */}
 			<section className="border-b border-border bg-muted/20">
 				<div className="mx-auto max-w-4xl px-6 py-16 text-center">
 					<div className="flex justify-center mb-4">
@@ -788,13 +836,10 @@ const Page = () => {
 						</div>
 					</div>
 					<h2 className="text-2xl font-semibold tracking-tight mb-3">
-						Built for developers first
+						{t("developer.title")}
 					</h2>
 					<p className="text-muted-foreground max-w-xl mx-auto text-sm leading-relaxed">
-						respond.io gates webhook delivery behind their $279/mo Advanced
-						plan. Switchbord ships outbound webhooks with full Svix replay and
-						retry on every tier — because developer integrations should not
-						require an enterprise budget.
+						{t("developer.description")}
 					</p>
 					<div className="mt-8 flex flex-wrap justify-center gap-4">
 						<a
@@ -802,7 +847,7 @@ const Page = () => {
 							className="group inline-flex items-center gap-2 rounded-lg border border-border bg-card px-5 py-3 text-sm font-medium transition-all hover:border-emerald-500/40 hover:shadow-sm"
 						>
 							<BookOpenIcon className="size-4 text-emerald-600" />
-							Webhook docs
+							{t("developer.webhookDocs")}
 							<ArrowRightIcon className="size-3.5 text-muted-foreground transition-transform group-hover:translate-x-0.5" />
 						</a>
 						<a
@@ -810,14 +855,13 @@ const Page = () => {
 							className="group inline-flex items-center gap-2 rounded-lg border border-border bg-card px-5 py-3 text-sm font-medium transition-all hover:border-emerald-500/40 hover:shadow-sm"
 						>
 							<ServerIcon className="size-4 text-emerald-600" />
-							Self-hosting guide
+							{t("developer.selfHosting")}
 							<ArrowRightIcon className="size-3.5 text-muted-foreground transition-transform group-hover:translate-x-0.5" />
 						</a>
 					</div>
 				</div>
 			</section>
 
-			{/* ── CTA ── */}
 			<section className="relative overflow-hidden border-b border-border">
 				<div className="pointer-events-none absolute inset-0 bg-mesh-emerald opacity-60" />
 				<div className="relative mx-auto max-w-3xl px-6 py-20 text-center">
@@ -825,52 +869,44 @@ const Page = () => {
 						variant="secondary"
 						className="mb-5 border border-emerald-500/20 bg-emerald-50 text-emerald-700"
 					>
-						Get started today
+						{t("cta.badge")}
 					</Badge>
 					<h2 className="text-3xl font-bold tracking-tight sm:text-4xl">
-						Try Switchbord free
+						{t("cta.title")}
 					</h2>
 					<p className="mt-4 text-lg text-muted-foreground max-w-xl mx-auto">
-						Self-host with Docker, or sign up for the EU-hosted managed cloud.
-						No credit card required.
+						{t("cta.description")}
 					</p>
 					<div className="mt-8 flex flex-wrap items-center justify-center gap-4">
 						<Button asChild size="lg">
 							<a href="https://app.switchbord.ai">
-								Start free
+								{t("cta.primary")}
 								<ExternalLinkIcon className="size-4" />
 							</a>
 						</Button>
 						<Button asChild size="lg" variant="outline">
 							<a href="https://docs.switchbord.ai/development">
-								Self-host with Docker
+								{t("cta.secondary")}
 								<ArrowRightIcon className="size-4" />
 							</a>
 						</Button>
 					</div>
 					<p className="mt-6 text-xs text-muted-foreground">
-						Open source under AGPL-3.0.{" "}
+						{t("cta.openSource")}{" "}
 						<a
 							href="https://github.com/GBVAI/switchbord"
 							className="underline underline-offset-2 hover:text-foreground"
 						>
-							View on GitHub
+							{t("cta.github")}
 						</a>
 						.
 					</p>
 				</div>
 			</section>
 
-			{/* ── Footer note ── */}
 			<footer className="border-t border-border bg-muted/10">
 				<div className="mx-auto max-w-6xl px-6 py-6 text-center text-xs text-muted-foreground">
-					<p>
-						Comparison data sourced from respond.io public website, pricing
-						pages, and Switchbord internal feature matrix (April 2026). All
-						trademarks belong to their respective owners. This page is not
-						affiliated with or endorsed by respond.io. Respond.io features and
-						pricing may have changed since publication.
-					</p>
+					<p>{t("footer.note")}</p>
 				</div>
 			</footer>
 		</div>

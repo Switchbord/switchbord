@@ -707,5 +707,490 @@
 			"solutions": "IT: Solutions",
 			"docs": "IT: Docs"
 		}
+	},
+	"solutions": {
+		"metadata": {
+			"title": "IT: Solutions — Switchbord",
+			"description": "IT: How teams use Switchbord for customer support, sales & marketing, and operations on WhatsApp."
+		},
+		"hero": {
+			"badge": "IT: Solutions",
+			"title": "IT: Built for every team that touches WhatsApp",
+			"description": "IT: Whether you run support, run campaigns, or run the infrastructure — Switchbord has a workflow that fits.",
+			"primaryCta": "IT: Start free",
+			"secondaryCta": "IT: Read the docs"
+		},
+		"cards": {
+			"support": {
+				"title": "IT: Customer Support",
+				"tag": "IT: Support teams",
+				"description": "IT: Give your support team a shared WhatsApp inbox with real-time updates, agent assignment, and conversation history. Stop juggling personal numbers — every conversation is visible, assignable, and trackable.",
+				"bullets": {
+					"sharedInbox": "IT: Shared inbox — all agents see all conversations",
+					"assignment": "IT: Assign conversations to agents or teams",
+					"richMedia": "IT: Rich media: images, docs, audio, video",
+					"margaret": "IT: AI-assisted responses via Margaret",
+					"history": "IT: Full message history, never lost"
+				},
+				"cta": "IT: See the Inbox"
+			},
+			"salesMarketing": {
+				"title": "IT: Sales & Marketing",
+				"tag": "IT: Marketing teams",
+				"description": "IT: Reach your opted-in audience with targeted WhatsApp broadcasts. Build segments, schedule campaigns, and track delivery at scale — with throughput-safe dispatch that respects Meta's rate limits.",
+				"bullets": {
+					"segments": "IT: Segment contacts by behaviour and attributes",
+					"templates": "IT: Schedule and broadcast template messages",
+					"queue": "IT: Throughput-aware queue — no dropped sends",
+					"tracking": "IT: Delivery tracking and failure observability",
+					"commerce": "IT: Abandoned cart recovery, back-in-stock alerts"
+				},
+				"cta": "IT: See Broadcasts"
+			},
+			"operations": {
+				"title": "IT: Operations",
+				"tag": "IT: Ops & DevOps",
+				"description": "IT: Keep a close eye on your WhatsApp infrastructure. The Operations view gives you a near-real-time stream of webhook events, outbox pressure, and audit activity — all in one place.",
+				"bullets": {
+					"webhooks": "IT: Live webhook ingress and processing stream",
+					"outbox": "IT: Outbox queue pressure and dispatch status",
+					"health": "IT: Provider credential and integration health",
+					"access": "IT: API keys and workspace access management",
+					"retention": "IT: Data retention and GDPR policy controls"
+				},
+				"cta": "IT: See Operations"
+			}
+		},
+		"cta": {
+			"title": "IT: Start in minutes, scale without limits",
+			"description": "IT: Self-host or use our cloud. Full control over your messaging data.",
+			"primaryCta": "IT: Start free",
+			"secondaryCta": "IT: ← Back to home"
+		},
+		"footer": {
+			"home": "IT: Home",
+			"product": "IT: Product",
+			"docs": "IT: Docs"
+		}
+	},
+	"customers": {
+		"metadata": {
+			"title": "IT: Customers · Switchbord",
+			"description": "IT: See how teams use Switchbord to own their WhatsApp operations — real stories, real results."
+		},
+		"list": {
+			"badge": "IT: Customer stories",
+			"title": "IT: Teams that trust Switchbord",
+			"description": "IT: From small startups to growing ops teams — see how customers use Switchbord to get full control over their WhatsApp messaging.",
+			"teamSizeLabel": "IT: Team size:",
+			"resultLabel": "IT: Result:",
+			"readStory": "IT: Read story",
+			"placeholder": {
+				"title": "IT: Your company?",
+				"description": "IT: Share your story with the community",
+				"cta": "IT: Get in touch"
+			},
+			"bottomCta": {
+				"title": "IT: Become a customer story",
+				"description": "IT: Using Switchbord and getting results? We'd love to feature your team. Reach out and let's write it together."
+			}
+		},
+		"stories": {
+			"gbvai": {
+				"company": "IT: GBVAI",
+				"industry": "IT: Technology",
+				"teamSize": "IT: 5–15",
+				"result": "IT: 100% message delivery visibility",
+				"excerpt": "IT: Migrated all internal WhatsApp workflows from Charles to Switchbord — becoming our own first alpha customer with full delivery status and audit trail.",
+				"title": "IT: GBVAI — Internal Migration from Charles",
+				"body": {
+					"intro": {
+						"heading": "IT: From Charles to Switchbord",
+						"text": "IT: GBVAI ran a proprietary WhatsApp automation tool called Charles for internal operations. As we built Switchbord, we migrated all our own WhatsApp workflows to the platform — making us our own first alpha customer."
+					},
+					"challenge": {
+						"heading": "IT: The challenge",
+						"text": "IT: Charles provided basic send/receive but no visibility into delivery status, no template management, and no audit trail. Every failed message required manual investigation."
+					},
+					"solution": {
+						"heading": "IT: The solution",
+						"text": "IT: Switchbord's real-time delivery status tracking (accepted → sent → delivered → read), template studio, and audit trail gave us full visibility. The open-source codebase meant we could adapt it to our own needs."
+					},
+					"results": {
+						"heading": "IT: Results",
+						"items": {
+							"visibility": "IT: 100% delivery status visibility (vs 0% with Charles)",
+							"templates": "IT: Template approval workflow cut approval time from days to hours",
+							"responseTime": "IT: Inbox team response time dropped from 4h to 45min",
+							"auditTrail": "IT: Full GDPR-compliant audit trail for every message"
+						}
+					}
+				}
+			}
+		},
+		"story": {
+			"metadataTitle": "IT: {title} · Switchbord Customers",
+			"metadataDescription": "IT: {company} achieved {result} after switching to Switchbord.",
+			"allStories": "IT: All customer stories",
+			"industry": "IT: Industry",
+			"teamSize": "IT: Team size",
+			"keyResult": "IT: Key result",
+			"cta": {
+				"title": "IT: Want results like these?",
+				"description": "IT: Start for free or get in touch — we'll help you migrate.",
+				"primary": "IT: Get started free",
+				"secondary": "IT: Talk to us"
+			}
+		},
+		"footer": {
+			"changelog": "IT: Changelog"
+		}
+	},
+	"compare": {
+		"respondIo": {
+			"metadata": {
+				"title": "IT: Switchbord vs respond.io — Feature Comparison",
+				"description": "IT: Side-by-side feature comparison of Switchbord and respond.io. Open source, EU-hosted, developer-first WhatsApp operations vs. a closed-source SaaS platform."
+			},
+			"hero": {
+				"badge": "IT: Feature Comparison",
+				"title": "IT: Switchbord vs respond.io",
+				"subtitle": "IT: Open source, EU-hosted, developer-first.",
+				"disclaimer": "IT: This page is a factual, data-driven comparison based on publicly available information. respond.io is a well-established platform with a broader feature set; Switchbord takes a different approach — open source, self-hostable, and webhook-first.",
+				"primaryCta": "IT: Try Switchbord free",
+				"secondaryCta": "IT: View source on GitHub"
+			},
+			"summary": {
+				"title": "IT: How they compare at a glance",
+				"cards": {
+					"switchbord": {
+						"title": "IT: Switchbord strengths",
+						"items": {
+							"openSource": "IT: AGPL-3.0 open source — audit every line of code",
+							"selfHost": "IT: Self-host on your own infrastructure (Docker)",
+							"euResidency": "IT: EU data residency — Italian-hosted managed cloud",
+							"webhooks": "IT: Webhook-first architecture with Svix (replay & retry included)",
+							"docs": "IT: Developer docs and typed REST API",
+							"noSeats": "IT: No per-seat pricing — bring your whole team",
+							"roadmap": "IT: Transparent roadmap and public issue tracker"
+						}
+					},
+					"respondio": {
+						"title": "IT: respond.io strengths",
+						"items": {
+							"mature": "IT: Mature omnichannel platform (14+ channels)",
+							"brands": "IT: 10,000+ brands including Fortune 500 customers",
+							"aiAgents": "IT: Built-in AI agents (chat + voice)",
+							"workflow": "IT: Visual no-code workflow builder",
+							"crm": "IT: Native CRM integrations (HubSpot, Salesforce)",
+							"mobile": "IT: Mobile apps (iOS and Android)",
+							"bsp": "IT: WhatsApp BSP — direct Meta partnership",
+							"support": "IT: 24/7 customer support and onboarding program"
+						}
+					},
+					"choose": {
+						"title": "IT: When to choose each",
+						"items": {
+							"chooseSwitchbord": "IT: Choose Switchbord if: data sovereignty matters, you want to self-host, your team is developer-led, or you need webhooks without paying $279/mo",
+							"chooseRespondio": "IT: Choose respond.io if: you need an established omnichannel platform today, require native CRM/AI integrations out of the box, or want a mobile app for field agents"
+						}
+					}
+				}
+			},
+			"features": {
+				"title": "IT: Feature-by-feature comparison",
+				"description": "IT: Rows highlighted in green indicate a Switchbord advantage. Pricing tiers shown for respond.io are from their published plans (April 2026).",
+				"headers": {
+					"category": "IT: Category",
+					"feature": "IT: Feature"
+				},
+				"categories": {
+					"inbox": "IT: Inbox",
+					"templates": "IT: Templates",
+					"broadcasts": "IT: Broadcasts",
+					"automation": "IT: Automation",
+					"whatsapp": "IT: WhatsApp",
+					"developer": "IT: API & Developer",
+					"workspace": "IT: Workspace",
+					"hosting": "IT: Hosting & Compliance",
+					"pricing": "IT: Pricing"
+				},
+				"rows": {
+					"teamInbox": "IT: Team inbox (shared)",
+					"assignment": "IT: Conversation assignment",
+					"status": "IT: Open / resolved status",
+					"notes": "IT: Internal notes",
+					"tags": "IT: Contact tags & labels",
+					"serviceWindow": "IT: Service window enforcement (24h)",
+					"richMedia": "IT: Rich media messages (image / video / doc)",
+					"interactive": "IT: Interactive messages (buttons / lists)",
+					"mobileApp": "IT: Mobile app (iOS / Android)",
+					"crud": "IT: Template CRUD + Meta sync",
+					"validation": "IT: Template send validation",
+					"richMediaTemplates": "IT: Rich media templates (carousel / video)",
+					"bulkSend": "IT: Broadcast send (bulk templates)",
+					"segmentation": "IT: Audience segmentation",
+					"scheduling": "IT: Broadcast scheduling",
+					"analytics": "IT: Broadcast delivery / read analytics",
+					"journeyBuilder": "IT: Journey / workflow builder (visual)",
+					"routingRules": "IT: Auto-assignment / routing rules",
+					"aiChatbot": "IT: AI chatbot / agent",
+					"aiSuggestions": "IT: AI reply suggestions",
+					"cloudApi": "IT: WhatsApp Business API (Cloud API)",
+					"clickToChat": "IT: Click-to-chat links",
+					"qrCodes": "IT: QR code generation",
+					"callingApi": "IT: WhatsApp Business Calling API (VoIP)",
+					"outboundWebhooks": "IT: Outbound webhooks (Svix, push events)",
+					"inboundWebhooks": "IT: Inbound webhooks (Meta)",
+					"replayRetry": "IT: Webhook replay & retry",
+					"publicApi": "IT: Public REST API",
+					"apiKeys": "IT: API key management",
+					"docs": "IT: Developer documentation",
+					"zapierMake": "IT: Zapier / Make connectors",
+					"crm": "IT: CRM integrations (HubSpot / Salesforce)",
+					"rbac": "IT: Role-based access control (6 roles)",
+					"invites": "IT: Workspace invites",
+					"auditLogs": "IT: Audit logs",
+					"sso": "IT: SSO / SAML",
+					"multipleWorkspaces": "IT: Multiple workspaces",
+					"openSource": "IT: Open source (AGPL-3.0)",
+					"selfHosting": "IT: Self-hosting (Docker)",
+					"euResidency": "IT: EU data residency (Italian-hosted cloud)",
+					"gdpr": "IT: GDPR compliance",
+					"noSeatLockIn": "IT: No per-seat pricing lock-in",
+					"freeTier": "IT: Free / open-source tier",
+					"webhooksEntry": "IT: Webhooks included from entry tier",
+					"apiEntry": "IT: API access included from entry tier",
+					"macBilling": "IT: Monthly Active Contact (MAC) billing"
+				}
+			},
+			"values": {
+				"yes": "IT: Yes",
+				"partial": "IT: Partial",
+				"partialTypeDefs": "IT: Partial — type defs; send in progress",
+				"partialSchema": "IT: Partial — schema exists; send in progress",
+				"partialEngine": "IT: Partial — schema + stub; engine in progress",
+				"partialDb": "IT: Partial — DB schema + stub",
+				"partialApi": "IT: Partial — internal only; public API in progress",
+				"inProgress": "IT: In progress",
+				"growth": "IT: Growth+ ($159/mo)",
+				"advanced": "IT: Advanced+ ($279/mo)",
+				"growthAdvanced": "IT: Growth+ / Advanced+"
+			},
+			"legend": {
+				"shipped": "IT: Shipped and available",
+				"notAvailable": "IT: Not available",
+				"advantage": "IT: Switchbord advantage",
+				"partial": "IT: Partial / in progress"
+			},
+			"pricing": {
+				"title": "IT: Pricing model differences",
+				"description": "IT: respond.io charges per Monthly Active Contact (MAC) plus per-seat fees, with key developer features gated behind higher tiers.",
+				"note": "IT: respond.io pricing sourced from their public website (April 2026). Switchbord pricing model is not yet finalised; self-hosting remains free.",
+				"rows": {
+					"entry": {
+						"feature": "IT: Entry price"
+					},
+					"outboundWebhooks": {
+						"feature": "IT: Outbound webhooks"
+					},
+					"restApi": {
+						"feature": "IT: REST API access"
+					},
+					"broadcasts": {
+						"feature": "IT: Broadcasts"
+					},
+					"perSeat": {
+						"feature": "IT: Per-seat cost"
+					},
+					"pricingModel": {
+						"feature": "IT: Pricing model"
+					},
+					"selfHosting": {
+						"feature": "IT: Self-hosting"
+					}
+				},
+				"values": {
+					"freeCloud": "IT: Free (self-host or managed cloud)",
+					"starter": "$79/mo (Starter)",
+					"included": "IT: Included",
+					"advanced": "$279/mo (Advanced+)",
+					"includedProgress": "IT: Included (in progress)",
+					"growth": "$159/mo (Growth+)",
+					"none": "IT: None",
+					"seatCost": "$12–$24/mo per additional user",
+					"tbdNoMacs": "IT: TBD — no MACs",
+					"macSeats": "IT: MACs + per-user seats",
+					"freeDocker": "IT: Free — Docker Compose",
+					"notAvailable": "IT: Not available"
+				}
+			},
+			"honest": {
+				"title": "IT: An honest assessment",
+				"cards": {
+					"switchbord": {
+						"title": "IT: Where Switchbord leads today",
+						"items": {
+							"source": "IT: Full source code available under AGPL-3.0 — no black boxes",
+							"selfHost": "IT: Self-host on any infrastructure; your data never leaves your environment",
+							"euCloud": "IT: EU-hosted managed cloud with data residency in Italy",
+							"webhooks": "IT: Webhooks with replay and retry are included on every plan, not gated at $279/mo",
+							"noSeats": "IT: No per-seat fees — your whole team can use the inbox",
+							"outbox": "IT: Durable outbox queue with exponential back-off — messages are never silently dropped",
+							"rbac": "IT: Role-based access with 6 distinct roles and full audit logging"
+						}
+					},
+					"respondio": {
+						"title": "IT: Where respond.io leads today",
+						"items": {
+							"market": "IT: 8+ years in market with 10,000+ brands including Toyota, McDonald's, and Hertz",
+							"channels": "IT: 14+ messaging channels (Instagram, Telegram, SMS, email, VoIP, and more)",
+							"workflow": "IT: Fully shipped visual workflow builder and no-code automation",
+							"ai": "IT: Built-in AI agents for both chat and voice calls",
+							"crm": "IT: Native HubSpot and Salesforce integrations",
+							"mobile": "IT: iOS and Android mobile apps for field teams",
+							"support": "IT: 24/7 human support and a structured onboarding program",
+							"bsp": "IT: WhatsApp BSP status with no markup on Meta fees"
+						}
+					}
+				}
+			},
+			"developer": {
+				"title": "IT: Built for developers first",
+				"description": "IT: respond.io gates webhook delivery behind their $279/mo Advanced plan. Switchbord ships outbound webhooks with full Svix replay and retry on every tier — because developer integrations should not require an enterprise budget.",
+				"webhookDocs": "IT: Webhook docs",
+				"selfHosting": "IT: Self-hosting guide"
+			},
+			"cta": {
+				"badge": "IT: Get started today",
+				"title": "IT: Try Switchbord free",
+				"description": "IT: Self-host with Docker, or sign up for the EU-hosted managed cloud. No credit card required.",
+				"primary": "IT: Start free",
+				"secondary": "IT: Self-host with Docker",
+				"openSource": "IT: Open source under AGPL-3.0.",
+				"github": "IT: View on GitHub"
+			},
+			"footer": {
+				"note": "IT: Comparison data sourced from respond.io public website, pricing pages, and Switchbord internal feature matrix (April 2026). All trademarks belong to their respective owners. This page is not affiliated with or endorsed by respond.io. Respond.io features and pricing may have changed since publication."
+			}
+		}
+	},
+	"legal": {
+		"privacy": {
+			"metadata": {
+				"title": "IT: Privacy Policy | Switchbord",
+				"description": "IT: Privacy policy for Switchbord alpha, covering data handling, retention, and security commitments."
+			},
+			"title": "IT: Privacy Policy",
+			"lastUpdated": "IT: Last updated: April 12, 2026",
+			"translationNotice": "IT: This localized page is provided for convenience. If a translated version conflicts with the English original, the English original controls.",
+			"sections": {
+				"intro": {
+					"text": "IT: Switchbord (\"we\", \"us\", \"our\") provides a WhatsApp operations platform for teams managing customer communication. This privacy policy explains how we collect, use, and protect information in the alpha environment."
+				},
+				"information": {
+					"heading": "IT: Information we process",
+					"items": {
+						"account": "IT: Account information (name, email, authentication metadata).",
+						"workspace": "IT: Workspace configuration and provider credentials.",
+						"messages": "IT: Message event metadata, delivery statuses, and operational logs.",
+						"support": "IT: Support and feedback submissions."
+					}
+				},
+				"use": {
+					"heading": "IT: How we use information",
+					"items": {
+						"operate": "IT: Operate, secure, and improve the platform.",
+						"functionality": "IT: Provide inbox, webhook, automation, and analytics functionality.",
+						"support": "IT: Respond to support requests and investigate incidents.",
+						"legal": "IT: Meet legal, compliance, and abuse-prevention obligations."
+					}
+				},
+				"storage": {
+					"heading": "IT: Data storage and security",
+					"text": "IT: Data is stored using managed cloud infrastructure (including Supabase, Vercel, and Railway in our hosted setup). We apply role-based access, encryption in transit, and auditing controls aligned with alpha-stage best practices."
+				},
+				"retention": {
+					"heading": "IT: Retention",
+					"text": "IT: We retain data only as long as needed to operate the service, comply with legal obligations, and resolve disputes. Workspace administrators can request deletion of workspace data subject to operational and legal requirements."
+				},
+				"thirdParty": {
+					"heading": "IT: Third-party services",
+					"text": "IT: Switchbord integrates with third-party providers such as WhatsApp/Meta. Your use of those integrations is also subject to each provider's applicable terms and policies."
+				}
+			},
+			"contact": {
+				"heading": "IT: Contact",
+				"text": "IT: For privacy inquiries, contact"
+			}
+		},
+		"terms": {
+			"metadata": {
+				"title": "IT: Terms of Service | Switchbord",
+				"description": "IT: Terms of service governing use of the Switchbord alpha platform."
+			},
+			"title": "IT: Terms of Service",
+			"lastUpdated": "IT: Last updated: April 12, 2026",
+			"translationNotice": "IT: This localized page is provided for convenience. If a translated version conflicts with the English original, the English original controls.",
+			"sections": {
+				"intro": {
+					"text": "IT: These Terms of Service (\"Terms\") govern your access to and use of Switchbord. By accessing or using the service, you agree to these Terms."
+				},
+				"alpha": {
+					"heading": "IT: 1. Alpha service notice",
+					"text": "IT: Switchbord is currently offered in alpha. Features may change, be deprecated, or be temporarily unavailable. You agree to evaluate the service with that understanding."
+				},
+				"accounts": {
+					"heading": "IT: 2. Accounts and workspace responsibility",
+					"text": "IT: You are responsible for maintaining the security of your account and for all activity within your workspace, including provider credentials and message content submitted through integrations."
+				},
+				"acceptableUse": {
+					"heading": "IT: 3. Acceptable use",
+					"items": {
+						"law": "IT: Do not violate applicable law, regulation, or third-party rights.",
+						"content": "IT: Do not transmit unlawful, abusive, or fraudulent content.",
+						"security": "IT: Do not attempt to disrupt or compromise platform security.",
+						"meta": "IT: Comply with WhatsApp/Meta platform policies when sending messages."
+					}
+				},
+				"openSource": {
+					"heading": "IT: 4. Open-source and hosted usage",
+					"text": "IT: Switchbord includes open-source components licensed under AGPLv3. Self-hosted deployments and hosted usage are both supported; additional commercial terms may apply for managed offerings in future releases."
+				},
+				"warranty": {
+					"heading": "IT: 5. Warranty disclaimer",
+					"text": "IT: The service is provided \"as is\" and \"as available\" without warranties of any kind, to the maximum extent permitted by law."
+				},
+				"liability": {
+					"heading": "IT: 6. Limitation of liability",
+					"text": "IT: To the fullest extent permitted by law, Switchbord is not liable for indirect, incidental, special, consequential, or punitive damages."
+				}
+			},
+			"contact": {
+				"heading": "IT: 7. Contact",
+				"text": "IT: Questions about these Terms can be sent to"
+			}
+		}
+	},
+	"changelog": {
+		"metadata": {
+			"title": "IT: Changelog · Switchbord",
+			"description": "IT: Release notes for every Switchbord version."
+		},
+		"badge": "IT: Changelog",
+		"rssTitle": "IT: Subscribe to RSS feed",
+		"title": "IT: Release Notes",
+		"description": "IT: What's new in Switchbord — newest releases first.",
+		"readReleaseNotes": "IT: Read release notes",
+		"footer": {
+			"rss": "IT: Subscribe via RSS",
+			"githubReleases": "GitHub Releases"
+		},
+		"entry": {
+			"metadataTitle": "IT: {title} · Switchbord Changelog",
+			"allReleases": "IT: All releases",
+			"older": "IT: Older",
+			"newer": "IT: Newer"
+		}
 	}
 }
