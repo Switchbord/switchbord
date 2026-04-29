@@ -28,7 +28,12 @@ const Page = async () => {
 			email: authState.user?.email,
 			emailConfirmed: Boolean(authState.user?.email_confirmed_at),
 		});
-		console.log("[root-page] access status=", access.status, "role=", access.role);
+		console.log(
+			"[root-page] access status=",
+			access.status,
+			"role=",
+			access.role,
+		);
 
 		if (access.status === "no_workspace") {
 			redirect("/create-workspace" as Route);
@@ -48,7 +53,10 @@ const Page = async () => {
 			onboardingComplete: settingsOverview.onboarding.complete,
 			checklist: settingsOverview.onboarding.checklist,
 		});
-		console.log("[root-page] about to redirect showGettingStarted=", showGettingStarted);
+		console.log(
+			"[root-page] about to redirect showGettingStarted=",
+			showGettingStarted,
+		);
 		redirect((showGettingStarted ? "/setup" : "/inbox") as Route);
 	} catch (error) {
 		if (isRedirectError(error)) {
