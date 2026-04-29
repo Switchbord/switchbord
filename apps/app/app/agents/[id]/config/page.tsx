@@ -1,11 +1,9 @@
 import type { Metadata, Route } from "next";
 import { notFound } from "next/navigation";
-import {
-	AgentConfigForm,
-	agentToFormState,
-} from "@/components/agent-config-form";
+import { AgentConfigForm } from "@/components/agent-config-form";
 import { AgentSubnav } from "@/components/agent-subnav";
 import { AppShell } from "@/components/app-shell";
+import { agentToFormState } from "@/lib/agent-form-state";
 import { loadAgent } from "@/lib/load-agent";
 
 export const metadata: Metadata = { title: "Agent Config" };
