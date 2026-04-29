@@ -55,14 +55,14 @@ const errorResponse = (error: unknown) => {
  */
 export const PATCH = async (
 	request: Request,
-	{ params }: { params: Promise<{ id: string }> },
+	{ params }: { params: Promise<{ contactId: string }> },
 ) => {
 	try {
 		const { workspaceId } = await requireContactManagementAccess();
-		const { id } = await params;
+		const { contactId } = await params;
 		const raw = await request.json().catch(() => ({}));
 		const payload = updateContactSchema.parse(raw);
-		const contact = await updateContact(workspaceId, id, payload);
+		const contact = await updateContact(workspaceId, contactId, payload);
 		return NextResponse.json({ contact });
 	} catch (error) {
 		return errorResponse(error);
@@ -76,13 +76,13 @@ export const PATCH = async (
  */
 export const DELETE = async (
 	_request: Request,
-	{ params }: { params: Promise<{ id: string }> },
+	{ params }: { params: Promise<{ contactId: string }> },
 ) => {
 	try {
 		const { workspaceId } = await requireContactDeletionAccess();
-		const { id } = await params;
-		await deleteContact(workspaceId, id);
-		return NextResponse.json({ deleted: true, id });
+		const { contactId } = await params;
+		await deleteContact(workspaceId, contactId);
+		return NextResponse.json({ deleted: true, id: contactId });
 	} catch (error) {
 		return errorResponse(error);
 	}

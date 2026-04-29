@@ -34,7 +34,7 @@ const resolveInboxAccess = async () => {
 
 interface RouteContext {
 	readonly params: Promise<{
-		readonly id: string;
+		readonly conversationId: string;
 	}>;
 }
 
@@ -55,7 +55,7 @@ const validateId = (id: string) => {
 export const PATCH = async (request: Request, context: RouteContext) => {
 	try {
 		const { workspaceId } = await resolveInboxAccess();
-		const { id: conversationId } = await context.params;
+		const { conversationId } = await context.params;
 		const normalizedConversationId = validateId(conversationId);
 
 		const parsed = assignSchema.safeParse(await request.json());
