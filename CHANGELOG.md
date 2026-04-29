@@ -24,6 +24,23 @@ Normal feature/fix PRs after a release do not need to bump the version if they a
 
 Current mismatch to fix after this PR: only `v0.0.1` exists as a git tag, while `package.json` is `0.12.1`. Before alpha, back-mint missing tags for deliberate release points only if the referenced commits are known and stable; otherwise start strict matching at the next release train (`v0.13.0`) and document earlier sections as historical reconstruction.
 
+## v0.13.0 — 2026-04-29
+
+WhatsApp Flows runtime release — turns the prior Flows planning work into a shippable runtime path: local Flow registry, Flow JSON validation, Meta management wrappers, interactive Flow sends from journeys/campaign follow-ups, lifecycle/completion webhooks, and the Futura quote-interest starter Flow.
+
+**Highlights:**
+
+- **feat(flows):** added Flow JSON/domain validators with current Meta version gates through Flow JSON 7.3 and Data API 4.0.
+- **feat(flows):** added Meta Flow Management API wrappers for create/update/upload/publish/preview/deprecate/delete on Graph API v25.0.
+- **feat(flows):** added `whatsapp_flows` and `whatsapp_flow_events` persistence with workspace-scoped RLS and redacted event summaries.
+- **feat(messages):** added outbound-safe `interactive.type = "flow"` dispatch support with flow tokens and published-flow checks.
+- **feat(journeys):** wired `send_flow` runtime nodes to send WhatsApp Flow messages and resume on `nfm_reply` completions.
+- **feat(campaigns):** added campaign response → journey bridge support for Futura-style sequential follow-up flows.
+- **feat(app):** added `/journeys/flows` runtime registry UI and starter Futura quote-interest Flow import/validation.
+- **fix(webhooks):** normalized Flow completion replies and lifecycle status webhooks into workspace-scoped flow events.
+
+**Between versions:** `v0.13.0` is the coherent Flows runtime train. It intentionally does not claim the full visual Meta Flow builder or encrypted endpoint-powered Data Exchange backend; those remain future builder/runtime phases.
+
 ## v0.12.2 — 2026-04-29
 
 Inbox responsiveness and internationalization hardening patch — keeps the operator composer usable while outbound replies are queued and makes language selection meaningful beyond the app sidebar by wiring marketing runtime locale negotiation, Languine-managed web bundles, and docs-localization workflow.

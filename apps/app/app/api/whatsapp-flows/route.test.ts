@@ -88,6 +88,7 @@ describe("/api/whatsapp-flows", () => {
 			expect.objectContaining({
 				workspaceId: "workspace-1",
 				createdBy: "user-1",
+				flowJsonVersion: "7.3",
 				localStatus: "draft",
 				name: "Futura Quote Interest",
 				slug: "futura_quote_interest",

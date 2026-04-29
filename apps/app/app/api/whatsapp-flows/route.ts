@@ -92,7 +92,7 @@ const buildCreateInput = (
 		categories: categories.length > 0 ? categories : ["OTHER"],
 		flowJson: body.flowJson,
 		flowJsonVersion:
-			typeof body.flowJsonVersion === "string" ? body.flowJsonVersion : "5.0",
+			typeof body.flowJsonVersion === "string" ? body.flowJsonVersion : "7.3",
 		dataApiVersion: optionalString(body.dataApiVersion),
 		channelId: optionalString(body.channelId),
 		metaFlowId: optionalString(body.metaFlowId),

@@ -1,5 +1,6 @@
+import { resolveProviderApiVersion } from "./index";
+
 const META_GRAPH_BASE = "https://graph.facebook.com";
-const META_API_VERSION_DEFAULT = "v25.0";
 
 type FetchFn = typeof globalThis.fetch;
 
@@ -51,27 +52,8 @@ export class MetaFlowApiError extends Error {
 	}
 }
 
-const resolveApiVersion = (): string => {
-	const env = (
-		globalThis as unknown as {
-			process?: { env?: Record<string, string | undefined> };
-		}
-	).process?.env;
-	const candidates = [
-		env?.WHATSAPP_META_API_VERSION,
-		env?.WHATSAPP_PROVIDER_API_VERSION,
-	];
-	for (const candidate of candidates) {
-		const normalized = candidate?.trim();
-		if (normalized && normalized.length > 0) {
-			return normalized;
-		}
-	}
-	return META_API_VERSION_DEFAULT;
-};
-
 const metaUrl = (path: string) =>
-	`${META_GRAPH_BASE}/${resolveApiVersion()}/${path}`;
+	`${META_GRAPH_BASE}/${resolveProviderApiVersion()}/${path}`;
 
 const authHeaders = (token: string) => ({ Authorization: `Bearer ${token}` });
 
@@ -135,6 +117,8 @@ export const createMetaFlow = async (input: {
 	readonly categories: readonly MetaFlowCategory[];
 	readonly flowJson?: unknown;
 	readonly publish?: boolean;
+	readonly endpointUri?: string;
+	readonly cloneFlowId?: string;
 	readonly fetchFn?: FetchFn;
 }): Promise<MetaFlowRecord> => {
 	const fetchFn = input.fetchFn ?? globalThis.fetch;
@@ -148,6 +132,8 @@ export const createMetaFlow = async (input: {
 				categories: input.categories,
 				...(input.flowJson ? { flow_json: input.flowJson } : {}),
 				...(input.publish !== undefined ? { publish: input.publish } : {}),
+				...(input.endpointUri ? { endpoint_uri: input.endpointUri } : {}),
+				...(input.cloneFlowId ? { clone_flow_id: input.cloneFlowId } : {}),
 			}),
 		},
 		fetchFn,
@@ -188,6 +174,36 @@ export const getMetaFlow = async (input: {
 	);
 };
 
+export const updateMetaFlow = async (input: {
+	readonly flowId: string;
+	readonly token: string;
+	readonly name?: string;
+	readonly categories?: readonly MetaFlowCategory[];
+	readonly endpointUri?: string | null;
+	readonly applicationId?: string | null;
+	readonly fetchFn?: FetchFn;
+}): Promise<unknown> => {
+	const fetchFn = input.fetchFn ?? globalThis.fetch;
+	return requestJson<unknown>(
+		metaUrl(input.flowId),
+		{
+			method: "POST",
+			headers: jsonHeaders(input.token),
+			body: JSON.stringify({
+				...(input.name ? { name: input.name } : {}),
+				...(input.categories ? { categories: input.categories } : {}),
+				...(input.endpointUri !== undefined
+					? { endpoint_uri: input.endpointUri }
+					: {}),
+				...(input.applicationId !== undefined
+					? { application_id: input.applicationId }
+					: {}),
+			}),
+		},
+		fetchFn,
+	);
+};
+
 export const uploadMetaFlowJson = async (input: {
 	readonly flowId: string;
 	readonly token: string;
@@ -223,6 +239,36 @@ export const publishMetaFlow = async (input: {
 	return requestJson<unknown>(
 		metaUrl(`${input.flowId}/publish`),
 		{ method: "POST", headers: authHeaders(input.token) },
+		fetchFn,
+	);
+};
+
+export const getMetaFlowPreview = async (input: {
+	readonly flowId: string;
+	readonly token: string;
+	readonly invalidate?: boolean;
+	readonly fetchFn?: FetchFn;
+}): Promise<MetaFlowRecord> => {
+	const fetchFn = input.fetchFn ?? globalThis.fetch;
+	const params = new URLSearchParams({
+		fields: `preview.invalidate(${input.invalidate === true ? "true" : "false"})`,
+	});
+	return requestJson<MetaFlowRecord>(
+		`${metaUrl(input.flowId)}?${params.toString()}`,
+		{ method: "GET", headers: authHeaders(input.token) },
+		fetchFn,
+	);
+};
+
+export const deleteMetaFlow = async (input: {
+	readonly flowId: string;
+	readonly token: string;
+	readonly fetchFn?: FetchFn;
+}): Promise<unknown> => {
+	const fetchFn = input.fetchFn ?? globalThis.fetch;
+	return requestJson<unknown>(
+		metaUrl(input.flowId),
+		{ method: "DELETE", headers: authHeaders(input.token) },
 		fetchFn,
 	);
 };

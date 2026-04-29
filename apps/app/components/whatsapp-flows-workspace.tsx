@@ -114,8 +114,9 @@ export const WhatsappFlowsWorkspace = ({
 					name: createState.name,
 					slug: createState.slug,
 					flowJson: parsed.value,
-					flowJsonVersion: "5.0",
-					categories: ["OTHER"],
+					flowJsonVersion: "7.3",
+					dataApiVersion: "4.0",
+					categories: ["LEAD_GENERATION"],
 				}),
 			});
 			if (!response.ok) {
