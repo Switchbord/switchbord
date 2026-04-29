@@ -100,6 +100,15 @@ import { MediaGrid } from "./inbox/message-media";
 import { NewConversationDialog } from "./inbox/new-conversation-dialog";
 import { PresenceIndicator } from "./inbox/presence-indicator";
 import { SendModeHint } from "./inbox/send-mode-hint";
+import {
+	buildOptimisticMessage,
+	markPendingSendAccepted,
+	markPendingSendFailed,
+	type PendingSendError,
+	type PendingSendPayload,
+	type PendingSendRequest,
+	sendPendingMessage,
+} from "./inbox/send-queue";
 import { TypingIndicator } from "./inbox/typing-indicator";
 import { useOperatorTyping } from "./inbox/use-operator-typing";
 import { resolveComposerKeyAction, useSendMode } from "./inbox/use-send-mode";
@@ -155,6 +164,23 @@ export const deriveInboxTitleUnreadCount = (
 		return sum + (conversation.unreadCount ?? 0);
 	}, 0);
 
+const mergeMessagesPreservingLocal = (
+	current: readonly Message[],
+	incoming: readonly Message[],
+): Message[] => {
+	const incomingIds = new Set(incoming.map((message) => message.id));
+	const localOnly = current.filter(
+		(message) =>
+			message.id.startsWith("local-") && !incomingIds.has(message.id),
+	);
+	if (localOnly.length === 0) {
+		return [...incoming];
+	}
+	return [...incoming, ...localOnly].sort(
+		(a, b) => toTimestamp(a.createdAt) - toTimestamp(b.createdAt),
+	);
+};
+
 const mergeConversations = (
 	current: Conversation[],
 	incoming: Conversation[],
@@ -167,9 +193,19 @@ const mergeConversations = (
 		incoming.map((conversation) => [conversation.id, conversation]),
 	);
 	const existingIds = new Set(current.map((conversation) => conversation.id));
-	const merged = current.map(
-		(conversation) => incomingById.get(conversation.id) ?? conversation,
-	);
+	const merged = current.map((conversation) => {
+		const next = incomingById.get(conversation.id);
+		if (!next) {
+			return conversation;
+		}
+		return {
+			...next,
+			messages: mergeMessagesPreservingLocal(
+				conversation.messages,
+				next.messages,
+			),
+		};
+	});
 
 	for (const conversation of incoming) {
 		if (!existingIds.has(conversation.id)) {
@@ -224,7 +260,12 @@ export const InboxWorkspace = ({
 		useState<string>(NO_TEMPLATE_VALUE);
 	const [localConversations, setLocalConversations] =
 		useState(initialConversations);
-	const [isSending, setIsSending] = useState(false);
+	const [pendingSends, setPendingSends] = useState<
+		readonly PendingSendRequest[]
+	>([]);
+	const [failedSends, setFailedSends] = useState<readonly PendingSendError[]>(
+		[],
+	);
 	const [newConversationOpen, setNewConversationOpen] = useState(false);
 	const [templateDialogOpen, setTemplateDialogOpen] = useState(false);
 	const [sendError, setSendError] = useState<string | null>(null);
@@ -408,6 +449,25 @@ export const InboxWorkspace = ({
 				: null,
 		[localConversations, selectedId],
 	);
+	const selectedPendingSendCount = useMemo(
+		() =>
+			selectedConversation
+				? pendingSends.filter(
+						(pending) => pending.conversationId === selectedConversation.id,
+					).length
+				: 0,
+		[pendingSends, selectedConversation],
+	);
+	const selectedFailedSends = useMemo(
+		() =>
+			selectedConversation
+				? failedSends.filter(
+						(failed) =>
+							failed.request.conversationId === selectedConversation.id,
+					)
+				: [],
+		[failedSends, selectedConversation],
+	);
 
 	// BORD-326: Publish inbox / conversation context to Margaret so the
 	// assistant can ground on the selected conversation (messages, contact,
@@ -542,7 +602,9 @@ export const InboxWorkspace = ({
 
 	// Keep local state aligned with server-rendered data from route transitions.
 	useEffect(() => {
-		setLocalConversations(initialConversations);
+		setLocalConversations((current) =>
+			mergeConversations(current, initialConversations),
+		);
 		setSelectedId((current) => {
 			const preferredId =
 				initialConversationId &&
@@ -803,11 +865,131 @@ export const InboxWorkspace = ({
 		};
 	}, [workspaceId, refreshConversations, onInboundMessage]);
 
+	const enqueuePendingSend = useCallback((request: PendingSendRequest) => {
+		setPendingSends((current) => [...current, request]);
+		setFailedSends((current) =>
+			current.filter(
+				(failed) => failed.request.localMessageId !== request.localMessageId,
+			),
+		);
+		setSendError(null);
+		setLocalConversations((current) =>
+			current.map((conversation) => {
+				if (conversation.id !== request.conversationId) {
+					return conversation;
+				}
+				return {
+					...conversation,
+					lastMessageAt: request.message.createdAt,
+					messages: [...conversation.messages, request.message],
+				};
+			}),
+		);
+
+		void (async () => {
+			try {
+				const serverMessage = await sendPendingMessage(request);
+				setLocalConversations((current) =>
+					current.map((conversation) =>
+						conversation.id === request.conversationId
+							? markPendingSendAccepted(conversation, request, serverMessage)
+							: conversation,
+					),
+				);
+			} catch (error) {
+				const message =
+					error instanceof Error ? error.message : "Failed to send message";
+				setLocalConversations((current) =>
+					current.map((conversation) =>
+						conversation.id === request.conversationId
+							? markPendingSendFailed(conversation, request.localMessageId)
+							: conversation,
+					),
+				);
+				setFailedSends((current) => [...current, { request, message }]);
+				setSendError(message);
+			} finally {
+				setPendingSends((current) =>
+					current.filter(
+						(pending) => pending.localMessageId !== request.localMessageId,
+					),
+				);
+			}
+		})();
+	}, []);
+
+	const queueDraftSend = useCallback(
+		({
+			conversationId,
+			body,
+			payload,
+			templateName,
+		}: {
+			readonly conversationId: string;
+			readonly body: string;
+			readonly payload: PendingSendPayload;
+			readonly templateName?: string;
+		}) => {
+			const optimisticMessage = buildOptimisticMessage({
+				body,
+				sendMode: payload.sendMode,
+				templateName,
+			});
+			const payloadWithClientId: PendingSendPayload = {
+				...payload,
+				clientMessageId: optimisticMessage.id,
+			};
+			enqueuePendingSend({
+				conversationId,
+				localMessageId: optimisticMessage.id,
+				message: optimisticMessage,
+				payload: payloadWithClientId,
+			});
+		},
+		[enqueuePendingSend],
+	);
+
+	const retryPendingSend = useCallback(
+		(request: PendingSendRequest) => {
+			setFailedSends((current) =>
+				current.filter(
+					(failed) => failed.request.localMessageId !== request.localMessageId,
+				),
+			);
+			setLocalConversations((current) =>
+				current.map((conversation) => {
+					if (conversation.id !== request.conversationId) {
+						return conversation;
+					}
+					return {
+						...conversation,
+						messages: conversation.messages.filter(
+							(message) => message.id !== request.localMessageId,
+						),
+					};
+				}),
+			);
+			const retryMessage = buildOptimisticMessage({
+				body: request.message.body,
+				sendMode: request.payload.sendMode,
+				templateName: request.message.templateName,
+			});
+			const retryPayload: PendingSendPayload = request.payload;
+			enqueuePendingSend({
+				...request,
+				localMessageId: retryMessage.id,
+				message: retryMessage,
+				payload: retryPayload,
+			});
+		},
+		[enqueuePendingSend],
+	);
+
 	const sendDraft = useCallback(
-		async (mode: "freeform" | "template") => {
+		(mode: "freeform" | "template") => {
 			const selectedConversationId = selectedConversationIdRef.current;
 			const trimmedDraft = draft.trim();
-			if (!selectedConversationId || !trimmedDraft || isSending) {
+			if (!selectedConversationId || !trimmedDraft) {
 				return;
 			}
 
@@ -823,112 +1005,25 @@ export const InboxWorkspace = ({
 				return;
 			}
 
-			const optimisticMessage: Message = {
-				id: `local-${Date.now()}`,
-				direction: "outbound",
-				deliveryStatus: "queued",
-				sendMode: mode,
-				authorLabel: "Operator",
+			queueDraftSend({
+				conversationId: selectedConversationId,
 				body: trimmedDraft,
-				createdAt: new Date().toISOString(),
 				templateName: selectedTemplate?.name,
-			};
-
-			let rollbackSnapshot: {
-				readonly lastMessageAt: string;
-			} | null = null;
-
-			// Optimistically add message and clear draft.
-			setLocalConversations((current) =>
-				current.map((conversation) => {
-					if (conversation.id !== selectedConversationId) {
-						return conversation;
-					}
-
-					rollbackSnapshot = {
-						lastMessageAt: conversation.lastMessageAt,
-					};
-
-					return {
-						...conversation,
-						lastMessageAt: optimisticMessage.createdAt,
-						messages: [...conversation.messages, optimisticMessage],
-					};
-				}),
-			);
+				payload: {
+					body: trimmedDraft,
+					sendMode: mode,
+					clientMessageId: "",
+					templateName: selectedTemplate?.name,
+				},
+			});
 			clearDraft(selectedConversationId);
-			setSendError(null);
-			setIsSending(true);
-			setIsRefreshingConversation(true);
-
-			try {
-				const response = await fetch(
-					`/api/inbox/conversations/${selectedConversationId}/messages`,
-					{
-						method: "POST",
-						headers: { "Content-Type": "application/json" },
-						body: JSON.stringify({
-							body: optimisticMessage.body,
-							sendMode: mode,
-							templateName: selectedTemplate?.name,
-						}),
-					},
-				);
-
-				if (!response.ok) {
-					const errorData = (await response.json().catch(() => ({}))) as {
-						error?: string;
-						reason?: string;
-						hint?: string;
-					};
-					// Prefer the human-readable hint, then reason, then error code.
-					const displayMessage =
-						errorData.hint ??
-						errorData.reason ??
-						errorData.error ??
-						`Request failed with status ${response.status}`;
-					throw new Error(displayMessage);
-				}
-
-				await refreshConversations([selectedConversationId]);
-			} catch (error) {
-				// Rollback optimistic message on failure.
-				setLocalConversations((current) =>
-					current.map((conversation) => {
-						if (conversation.id !== selectedConversationId) {
-							return conversation;
-						}
-						return {
-							...conversation,
-							lastMessageAt:
-								rollbackSnapshot?.lastMessageAt ?? conversation.lastMessageAt,
-							messages: conversation.messages.filter(
-								(message) => message.id !== optimisticMessage.id,
-							),
-						};
-					}),
-				);
-				setDraft(optimisticMessage.body);
-				setSendError(
-					error instanceof Error ? error.message : "Failed to send message",
-				);
-			} finally {
-				setIsSending(false);
-				setIsRefreshingConversation(false);
-			}
 		},
-		[
-			draft,
-			inboxTemplates,
-			isSending,
-			refreshConversations,
-			selectedTemplateId,
-		],
+		[draft, inboxTemplates, queueDraftSend, selectedTemplateId, clearDraft],
 	);
 
 	// ── Send template with filled variables ───────────────────────────────────
 	const sendDraftWithComponents = useCallback(
-		async (
+		(
 			mode: "template",
 			override: {
 				body: string;
@@ -937,7 +1032,7 @@ export const InboxWorkspace = ({
 			},
 		) => {
 			const selectedConversationId = selectedConversationIdRef.current;
-			if (!selectedConversationId || isSending) {
+			if (!selectedConversationId) {
 				return;
 			}
 
@@ -951,115 +1046,33 @@ export const InboxWorkspace = ({
 				return;
 			}
 
-			const optimisticMessage: Message = {
-				id: `local-${Date.now()}`,
-				direction: "outbound",
-				deliveryStatus: "queued",
-				sendMode: mode,
-				authorLabel: "Operator",
+			queueDraftSend({
+				conversationId: selectedConversationId,
 				body: override.body,
-				createdAt: new Date().toISOString(),
 				templateName: selectedTemplate.name,
-			};
-
-			let rollbackSnapshot: {
-				readonly lastMessageAt: string;
-			} | null = null;
-
-			setLocalConversations((current) =>
-				current.map((conversation) => {
-					if (conversation.id !== selectedConversationId) {
-						return conversation;
-					}
-					rollbackSnapshot = {
-						lastMessageAt: conversation.lastMessageAt,
-					};
-					return {
-						...conversation,
-						lastMessageAt: optimisticMessage.createdAt,
-						messages: [...conversation.messages, optimisticMessage],
-					};
-				}),
-			);
+				payload: {
+					body: override.body,
+					sendMode: mode,
+					clientMessageId: "",
+					templateName: selectedTemplate.name,
+					templateLocale: override.templateLocale,
+					templateComponents: override.templateComponents,
+				},
+			});
 			clearDraft(selectedConversationId);
-			setSendError(null);
-			setIsSending(true);
-			setIsRefreshingConversation(true);
-
-			try {
-				const response = await fetch(
-					`/api/inbox/conversations/${selectedConversationId}/messages`,
-					{
-						method: "POST",
-						headers: { "Content-Type": "application/json" },
-						body: JSON.stringify({
-							body: override.body,
-							sendMode: mode,
-							templateName: selectedTemplate.name,
-							templateLocale: override.templateLocale,
-							templateComponents: override.templateComponents,
-						}),
-					},
-				);
-
-				if (!response.ok) {
-					const errorData = (await response.json().catch(() => ({}))) as {
-						error?: string;
-						reason?: string;
-						hint?: string;
-					};
-					const displayMessage =
-						errorData.hint ??
-						errorData.reason ??
-						errorData.error ??
-						`Request failed with status ${response.status}`;
-					throw new Error(displayMessage);
-				}
-
-				await refreshConversations([selectedConversationId]);
-			} catch (error) {
-				setLocalConversations((current) =>
-					current.map((conversation) => {
-						if (conversation.id !== selectedConversationId) {
-							return conversation;
-						}
-						return {
-							...conversation,
-							lastMessageAt:
-								rollbackSnapshot?.lastMessageAt ?? conversation.lastMessageAt,
-							messages: conversation.messages.filter(
-								(m) => m.id !== optimisticMessage.id,
-							),
-						};
-					}),
-				);
-				setSendError(
-					error instanceof Error ? error.message : "Failed to send message.",
-				);
-			} finally {
-				setIsSending(false);
-				setIsRefreshingConversation(false);
-			}
 		},
-		[
-			isSending,
-			refreshConversations,
-			selectedTemplateId,
-			inboxTemplates,
-			clearDraft,
-		],
+		[selectedTemplateId, inboxTemplates, queueDraftSend, clearDraft],
 	);
 
 	// ── Send attachment (media message) ─────────────────────────────────────
 	const sendAttachment = useCallback(async () => {
 		const selectedConversationId = selectedConversationIdRef.current;
-		if (!selectedConversationId || !attachedFile || isSending || isUploading) {
+		if (!selectedConversationId || !attachedFile || isUploading) {
 			return;
 		}
 
 		setSendError(null);
 		setIsUploading(true);
-		setIsSending(true);
 		setIsRefreshingConversation(true);
 
 		try {
@@ -1162,17 +1175,9 @@ export const InboxWorkspace = ({
 			);
 		} finally {
 			setIsUploading(false);
-			setIsSending(false);
 			setIsRefreshingConversation(false);
 		}
-	}, [
-		attachedFile,
-		draft,
-		isSending,
-		isUploading,
-		clearDraft,
-		refreshConversations,
-	]);
+	}, [attachedFile, draft, isUploading, clearDraft, refreshConversations]);
 
 	// BORD-349: batch send path. Used when the user pastes / drops more
 	// than one file at once. Semantics (see ./inbox/batch-send.ts):
@@ -1183,10 +1188,9 @@ export const InboxWorkspace = ({
 	const sendBatchFiles = useCallback(
 		async (files: readonly File[]) => {
 			const cid = selectedConversationIdRef.current;
-			if (!cid || files.length === 0 || isSending || isUploading) return;
+			if (!cid || files.length === 0 || isUploading) return;
 
 			setSendError(null);
-			setIsSending(true);
 			setIsUploading(true);
 			setIsRefreshingConversation(true);
 
@@ -1299,11 +1303,10 @@ export const InboxWorkspace = ({
 				);
 			} finally {
 				setIsUploading(false);
-				setIsSending(false);
 				setIsRefreshingConversation(false);
 			}
 		},
-		[draft, isSending, isUploading, clearDraft, refreshConversations],
+		[draft, isUploading, clearDraft, refreshConversations],
 	);
 
 	const approveDraft = useCallback(
@@ -1878,11 +1881,6 @@ export const InboxWorkspace = ({
 											</div>
 										</div>
 									</div>
-									{typers.length > 0 ? (
-										<div className="flex-none px-4 pt-2">
-											<TypingIndicator typers={typers} />
-										</div>
-									) : null}
 									<div className={INBOX_MESSAGES_SCROLL_REGION_CLASS}>
 										<ScrollArea className="h-full">
 											<div className="space-y-1 bg-[radial-gradient(circle_at_top,_hsl(var(--muted)/0.55),_transparent_34rem)] p-5">
@@ -2045,6 +2043,37 @@ export const InboxWorkspace = ({
 										</div>
 									) : null}
 									<div className={INBOX_COMPOSER_CLASS}>
+										{typers.length > 0 ? (
+											<TypingIndicator className="mb-2" typers={typers} />
+										) : null}
+										{selectedPendingSendCount > 0 ? (
+											<div className="mb-2 text-xs text-muted-foreground">
+												Sending {selectedPendingSendCount} message
+												{selectedPendingSendCount === 1 ? "" : "s"}…
+											</div>
+										) : null}
+										{selectedFailedSends.length > 0 ? (
+											<div className="mb-2 space-y-2 rounded-lg border border-destructive/40 bg-destructive/5 px-3 py-2 text-sm text-destructive">
+												{selectedFailedSends.map((failed) => (
+													<div
+														className="flex items-center gap-2"
+														key={failed.request.localMessageId}
+													>
+														<span className="min-w-0 flex-1 truncate">
+															{failed.message}
+														</span>
+														<Button
+															className="h-7 px-2 text-xs"
+															onClick={() => retryPendingSend(failed.request)}
+															type="button"
+															variant="outline"
+														>
+															Retry
+														</Button>
+													</div>
+												))}
+											</div>
+										) : null}
 										{(selectedConversation.draftError ?? sendError) ? (
 											<div className="rounded-lg border border-destructive/40 bg-destructive/5 px-3 py-2 text-sm text-destructive">
 												{selectedConversation.draftError ?? sendError}
@@ -2085,7 +2114,6 @@ export const InboxWorkspace = ({
 													className="size-6 shrink-0"
 													type="button"
 													onClick={() => setAttachedFile(null)}
-													disabled={isSending}
 												>
 													<XIcon className="size-3" />
 												</Button>
@@ -2106,7 +2134,6 @@ export const InboxWorkspace = ({
 														size="icon"
 														type="button"
 														className="size-7 shrink-0 text-muted-foreground hover:text-foreground"
-														disabled={isSending}
 														title="Attach image or document"
 														onClick={() => fileInputRef.current?.click()}
 													>
@@ -2115,7 +2142,6 @@ export const InboxWorkspace = ({
 												</div>
 												<Textarea
 													ref={composeRef}
-													disabled={isSending}
 													onChange={(event) => {
 														setDraft(event.target.value);
 														// BORD-347: broadcast typing (debounced at 1.5s).
@@ -2194,7 +2220,6 @@ export const InboxWorkspace = ({
 											</div>
 											<div className="space-y-3">
 												<Select
-													disabled={isSending}
 													onValueChange={setSelectedTemplateId}
 													value={selectedTemplateId}
 												>
@@ -2239,40 +2264,34 @@ export const InboxWorkspace = ({
 													{attachedFile ? (
 														<Button
 															className="col-span-2 gap-2"
-															disabled={isSending || isUploading}
+															disabled={isUploading}
 															onClick={() => void sendAttachment()}
 															type="button"
 														>
 															<PaperclipIcon className="size-4" />
-															{isUploading
-																? "Uploading…"
-																: isSending
-																	? "Sending…"
-																	: "Send attachment"}
+															{isUploading ? "Uploading…" : "Send attachment"}
 														</Button>
 													) : (
 														<>
 															<Button
 																className="gap-2"
-																disabled={isSending}
 																onClick={() => void sendDraft("freeform")}
 																type="button"
 																variant="outline"
 															>
 																<SendIcon className="size-4" />
-																{isSending ? "Sending…" : "Freeform"}
+																Freeform
 															</Button>
 															<Button
 																className="gap-2"
 																disabled={
-																	isSending ||
 																	selectedTemplateId === NO_TEMPLATE_VALUE
 																}
 																onClick={() => setTemplateDialogOpen(true)}
 																type="button"
 															>
 																<ShieldCheckIcon className="size-4" />
-																{isSending ? "Sending…" : "Template"}
+																Template
 															</Button>
 														</>
 													)}
@@ -2435,7 +2454,7 @@ export const InboxWorkspace = ({
 								templateLocale,
 							});
 						}}
-						isSending={isSending}
+						isSending={false}
 					/>
 				)}
 		</>

@@ -15,7 +15,7 @@ import { Separator } from "@repo/design-system/components/ui/separator";
 import { Textarea } from "@repo/design-system/components/ui/textarea";
 import { ConversationStatusBadge } from "@repo/design-system/components/whatsapp/conversation-status-badge";
 import { cn } from "@repo/design-system/lib/utils";
-import type { Conversation, Template } from "@repo/domain";
+import type { Conversation, Message, Template } from "@repo/domain";
 import {
 	ArrowLeftIcon,
 	BellOff,
@@ -59,6 +59,13 @@ import { MessageBubble, sameRun } from "./inbox/message-bubble";
 import { MediaGrid } from "./inbox/message-media";
 import { PresenceIndicator } from "./inbox/presence-indicator";
 import { SendModeHint } from "./inbox/send-mode-hint";
+import {
+	buildOptimisticMessage,
+	type PendingSendError,
+	type PendingSendPayload,
+	type PendingSendRequest,
+	sendPendingMessage,
+} from "./inbox/send-queue";
 import { mobileConversationThreadRowClassName } from "./inbox/thread-row-styles";
 import { TypingIndicator } from "./inbox/typing-indicator";
 import { useOperatorTyping } from "./inbox/use-operator-typing";
@@ -371,30 +378,6 @@ const uploadAttachmentFor = async (
 	};
 };
 
-const sendFreeformFor = async (
-	conversationId: string,
-	text: string,
-): Promise<void> => {
-	const res = await fetch(
-		`/api/inbox/conversations/${conversationId}/messages`,
-		{
-			method: "POST",
-			headers: { "Content-Type": "application/json" },
-			body: JSON.stringify({ body: text, sendMode: "freeform" }),
-		},
-	);
-	if (!res.ok) {
-		const err = (await res.json().catch(() => ({}))) as {
-			error?: string;
-			reason?: string;
-			hint?: string;
-		};
-		throw new Error(
-			err.hint ?? err.reason ?? err.error ?? `send_failed_${res.status}`,
-		);
-	}
-};
-
 const sendMediaFor = async (
 	conversationId: string,
 	meta: UploadedAttachmentMeta,
@@ -437,6 +420,9 @@ const ConversationDetailPane = ({
 	onTemplateChange,
 	templates,
 	currentOperator,
+	onOptimisticMessage,
+	onAcceptedMessage,
+	onFailedMessage,
 }: {
 	conversation: Conversation;
 	draft: string;
@@ -448,8 +434,24 @@ const ConversationDetailPane = ({
 	onTemplateChange: (id: string) => void;
 	templates: Template[];
 	currentOperator: { id: string; name: string } | null;
+	onOptimisticMessage: (
+		conversationId: string,
+		message: Message,
+		replaceMessageId?: string,
+	) => void;
+	onAcceptedMessage: (
+		conversationId: string,
+		localMessageId: string,
+		serverMessage: Message,
+	) => void;
+	onFailedMessage: (conversationId: string, localMessageId: string) => void;
 }) => {
-	const [isSending, setIsSending] = useState(false);
+	const [pendingSends, setPendingSends] = useState<
+		readonly PendingSendRequest[]
+	>([]);
+	const [failedSends, setFailedSends] = useState<readonly PendingSendError[]>(
+		[],
+	);
 	const [sendError, setSendError] = useState<string | null>(null);
 	const [attachments, setAttachments] = useState<PendingAttachment[]>([]);
 	const [attachmentStatus, setAttachmentStatus] = useState<
@@ -505,9 +507,107 @@ const ConversationDetailPane = ({
 		});
 	}, []);
 
+	const enqueuePendingSend = useCallback(
+		(request: PendingSendRequest, replaceMessageId?: string) => {
+			setPendingSends((current) => [...current, request]);
+			setFailedSends((current) =>
+				current.filter(
+					(failed) => failed.request.localMessageId !== request.localMessageId,
+				),
+			);
+			setSendError(null);
+			onOptimisticMessage(
+				request.conversationId,
+				request.message,
+				replaceMessageId ??
+					(request.localMessageId === request.message.id
+						? undefined
+						: request.localMessageId),
+			);
+			void (async () => {
+				try {
+					const serverMessage = await sendPendingMessage(request);
+					onAcceptedMessage(
+						request.conversationId,
+						request.localMessageId,
+						serverMessage,
+					);
+					onSent();
+				} catch (error) {
+					const message =
+						error instanceof Error ? error.message : "Failed to send message";
+					onFailedMessage(request.conversationId, request.localMessageId);
+					setFailedSends((current) => [...current, { request, message }]);
+					setSendError(message);
+				} finally {
+					setPendingSends((current) =>
+						current.filter(
+							(pending) => pending.localMessageId !== request.localMessageId,
+						),
+					);
+				}
+			})();
+		},
+		[onAcceptedMessage, onFailedMessage, onOptimisticMessage, onSent],
+	);
+
+	const queueTextSend = useCallback(
+		({
+			body,
+			payload,
+			templateName,
+		}: {
+			readonly body: string;
+			readonly payload: PendingSendPayload;
+			readonly templateName?: string;
+		}) => {
+			const optimisticMessage = buildOptimisticMessage({
+				body,
+				sendMode: payload.sendMode,
+				templateName,
+			});
+			const payloadWithClientId: PendingSendPayload = {
+				...payload,
+				clientMessageId: optimisticMessage.id,
+			};
+			enqueuePendingSend({
+				conversationId: conversation.id,
+				localMessageId: optimisticMessage.id,
+				message: optimisticMessage,
+				payload: payloadWithClientId,
+			});
+		},
+		[conversation.id, enqueuePendingSend],
+	);
+
+	const retryPendingSend = useCallback(
+		(request: PendingSendRequest) => {
+			setFailedSends((current) =>
+				current.filter(
+					(failed) => failed.request.localMessageId !== request.localMessageId,
+				),
+			);
+			const retryMessage = buildOptimisticMessage({
+				body: request.message.body,
+				sendMode: request.payload.sendMode,
+				templateName: request.message.templateName,
+			});
+			const retryPayload: PendingSendPayload = request.payload;
+			enqueuePendingSend(
+				{
+					...request,
+					localMessageId: retryMessage.id,
+					message: retryMessage,
+					payload: retryPayload,
+				},
+				request.localMessageId,
+			);
+		},
+		[enqueuePendingSend],
+	);
+
 	const handleSend = useCallback(
 		async (mode: "freeform" | "template") => {
-			if (isSending) return;
 			const trimmed = draft.trim();
 			if (!trimmed && attachments.length === 0) return;
 
@@ -517,49 +617,35 @@ const ConversationDetailPane = ({
 					setSendError("Select a template before sending.");
 					return;
 				}
-				setIsSending(true);
-				setSendError(null);
-				try {
-					const template = templates.find((t) => t.id === selectedTemplateId);
-					const res = await fetch(
-						`/api/inbox/conversations/${conversation.id}/messages`,
-						{
-							method: "POST",
-							headers: { "Content-Type": "application/json" },
-							body: JSON.stringify({
-								body: trimmed,
-								sendMode: "template",
-								templateName: template?.name,
-							}),
-						},
-					);
-					if (!res.ok) {
-						const err = (await res.json().catch(() => ({}))) as {
-							error?: string;
-							reason?: string;
-							hint?: string;
-						};
-						throw new Error(
-							err.hint ??
-								err.reason ??
-								err.error ??
-								`send_failed_${res.status}`,
-						);
-					}
-					onDraftChange("");
-					onTemplateChange(NO_TEMPLATE_VALUE);
-					onSent();
-				} catch (err) {
-					setSendError(
-						err instanceof Error ? err.message : "Failed to send message",
-					);
-				} finally {
-					setIsSending(false);
+				const template = templates.find((t) => t.id === selectedTemplateId);
+				if (!template) {
+					setSendError("Select a template before sending.");
+					return;
 				}
+				queueTextSend({
+					body: trimmed,
+					templateName: template.name,
+					payload: {
+						body: trimmed,
+						sendMode: "template",
+						clientMessageId: "",
+						templateName: template.name,
+					},
+				});
+				onDraftChange("");
+				onTemplateChange(NO_TEMPLATE_VALUE);
 				return;
 			}
 
-			setIsSending(true);
+			if (attachments.length === 0) {
+				queueTextSend({
+					body: trimmed,
+					payload: { body: trimmed, sendMode: "freeform", clientMessageId: "" },
+				});
+				onDraftChange("");
+				return;
+			}
+
 			setSendError(null);
 			try {
 				const result = await runBatchSend({
@@ -570,8 +656,22 @@ const ConversationDetailPane = ({
 							uploadAttachmentFor(conversation.id, file),
 						sendMediaMessage: (meta, caption) =>
 							sendMediaFor(conversation.id, meta, caption),
-						sendFreeformMessage: (text) =>
-							sendFreeformFor(conversation.id, text),
+						sendFreeformMessage: async (text) => {
+							const optimisticMessage = buildOptimisticMessage({
+								body: text,
+								sendMode: "freeform",
+							});
+							await sendPendingMessage({
+								conversationId: conversation.id,
+								localMessageId: optimisticMessage.id,
+								message: optimisticMessage,
+								payload: {
+									body: text,
+									sendMode: "freeform",
+									clientMessageId: optimisticMessage.id,
+								},
+							});
+						},
 						onProgress: (p) => {
 							setAttachmentStatus((prev) => ({ ...prev, [p.id]: p.status }));
 						},
@@ -599,12 +699,9 @@ const ConversationDetailPane = ({
 				setSendError(
 					err instanceof Error ? err.message : "Failed to send message",
 				);
-			} finally {
-				setIsSending(false);
 			}
 		},
 		[
-			isSending,
 			draft,
 			attachments,
 			selectedTemplateId,
@@ -613,6 +710,7 @@ const ConversationDetailPane = ({
 			onDraftChange,
 			onTemplateChange,
 			onSent,
+			queueTextSend,
 		],
 	);
 
@@ -639,6 +737,7 @@ const ConversationDetailPane = ({
 	);
 
 	const showStatusBar = (conversation.draftError ?? sendError) != null;
+	const hasPendingSends = pendingSends.length > 0;
 
 	return (
 		<div className="flex h-full flex-col">
@@ -688,11 +787,6 @@ const ConversationDetailPane = ({
 
 			{/* Messages */}
 			<div className={INBOX_MOBILE_MESSAGE_SCROLL_CLASS}>
-				{typers.length > 0 ? (
-					<div className="flex-none px-3 pt-2">
-						<TypingIndicator typers={typers} />
-					</div>
-				) : null}
 				<div className="space-y-1 p-3">
 					<MobileMessageList conversation={conversation} />
 				</div>
@@ -700,6 +794,37 @@ const ConversationDetailPane = ({
 
 			{/* Compose — stays flex-none, sibling of the scroll region */}
 			<div className={INBOX_MOBILE_COMPOSER_CLASS}>
+				{typers.length > 0 ? (
+					<TypingIndicator className="mb-2" typers={typers} />
+				) : null}
+				{hasPendingSends ? (
+					<div className="mb-2 text-xs text-muted-foreground">
+						Sending {pendingSends.length} message
+						{pendingSends.length === 1 ? "" : "s"}…
+					</div>
+				) : null}
+				{failedSends.length > 0 ? (
+					<div className="mb-2 space-y-2 rounded-lg border border-destructive/40 bg-destructive/5 px-3 py-2 text-xs text-destructive">
+						{failedSends.map((failed) => (
+							<div
+								className="flex items-center gap-2"
+								key={failed.request.localMessageId}
+							>
+								<span className="min-w-0 flex-1 truncate">
+									{failed.message}
+								</span>
+								<Button
+									className="h-7 px-2 text-xs"
+									onClick={() => retryPendingSend(failed.request)}
+									type="button"
+									variant="outline"
+								>
+									Retry
+								</Button>
+							</div>
+						))}
+					</div>
+				) : null}
 				{showStatusBar ? (
 					<div className="mb-2 rounded-lg border border-destructive/40 bg-destructive/5 px-3 py-2 text-xs text-destructive">
 						{conversation.draftError ?? sendError}
@@ -721,7 +846,7 @@ const ConversationDetailPane = ({
 					attachments={attachments}
 					onRemove={removeAttachment}
 					onRetry={retryAttachment}
-					disabled={isSending}
+					disabled={false}
 					warnOverLimit={warnOverLimit}
 					statusById={attachmentStatus}
 					className="mb-2"
@@ -732,7 +857,6 @@ const ConversationDetailPane = ({
 						size="icon"
 						type="button"
 						className="size-8 shrink-0 text-muted-foreground hover:text-foreground"
-						disabled={isSending}
 						title="Attach image or document"
 						aria-label="Attach image or document"
 						onClick={() => fileInputRef.current?.click()}
@@ -740,7 +864,6 @@ const ConversationDetailPane = ({
 						<PaperclipIcon className="size-4" />
 					</Button>
 					<Textarea
-						disabled={isSending}
 						onChange={(event) => {
 							onDraftChange(event.target.value);
 							notifyTyping();
@@ -782,11 +905,7 @@ const ConversationDetailPane = ({
 				<div className="mt-2 flex items-center gap-2">
 					<SendModeHint mode={sendMode} onToggle={toggleSendMode} />
 					<div className="ml-auto flex items-center gap-2">
-						<Select
-							disabled={isSending}
-							onValueChange={onTemplateChange}
-							value={selectedTemplateId}
-						>
+						<Select onValueChange={onTemplateChange} value={selectedTemplateId}>
 							<SelectTrigger className="h-8 w-[130px] bg-background text-xs">
 								<SelectValue placeholder="No template" />
 							</SelectTrigger>
@@ -802,21 +921,20 @@ const ConversationDetailPane = ({
 						<Button
 							size="sm"
 							variant="outline"
-							disabled={isSending}
 							onClick={() => void handleSend("freeform")}
 							className="gap-1"
 						>
 							<SendIcon className="size-3.5" />
-							{isSending ? "…" : "Send"}
+							Send
 						</Button>
 						<Button
 							size="sm"
-							disabled={isSending || selectedTemplateId === NO_TEMPLATE_VALUE}
+							disabled={selectedTemplateId === NO_TEMPLATE_VALUE}
 							onClick={() => void handleSend("template")}
 							className="gap-1"
 						>
 							<ShieldCheckIcon className="size-3.5" />
-							{isSending ? "…" : "Template"}
+							Template
 						</Button>
 					</div>
 				</div>
@@ -939,13 +1057,39 @@ export const InboxMobileLayout = ({
 	const [selectedTemplateId, setSelectedTemplateId] =
 		useState<string>(NO_TEMPLATE_VALUE);
 	const [unreadOnly, setUnreadOnly] = useState(false);
+	const [localMessagesByConversation, setLocalMessagesByConversation] =
+		useState<Record<string, readonly Message[]>>({});
+
+	const mobileConversations = useMemo(
+		() =>
+			conversations.map((conversation) => {
+				const serverMessageIds = new Set(
+					conversation.messages.map((message) => message.id),
+				);
+				const localMessages = (
+					localMessagesByConversation[conversation.id] ?? []
+				).filter((message) => !serverMessageIds.has(message.id));
+				return {
+					...conversation,
+					messages:
+						localMessages.length > 0
+							? [...conversation.messages, ...localMessages].sort(
+									(a, b) =>
+										new Date(a.createdAt).getTime() -
+										new Date(b.createdAt).getTime(),
+								)
+							: conversation.messages,
+				};
+			}),
+		[conversations, localMessagesByConversation],
+	);
 
 	const selectedConversation = useMemo(
 		() =>
-			conversations.find((c) => c.id === selectedId) ??
-			conversations[0] ??
+			mobileConversations.find((c) => c.id === selectedId) ??
+			mobileConversations[0] ??
 			null,
-		[conversations, selectedId],
+		[mobileConversations, selectedId],
 	);
 
 	const handleSelect = useCallback((id: string) => {
@@ -963,6 +1107,56 @@ export const InboxMobileLayout = ({
 			return "list";
 		});
 	}, []);
+
+	const handleOptimisticMessage = useCallback(
+		(conversationId: string, message: Message, replaceMessageId?: string) => {
+			setLocalMessagesByConversation((current) => ({
+				...current,
+				[conversationId]: [
+					...(current[conversationId] ?? []).filter(
+						(existing) =>
+							existing.id !== message.id && existing.id !== replaceMessageId,
+					),
+					message,
+				],
+			}));
+		},
+		[],
+	);
+
+	const handleAcceptedMessage = useCallback(
+		(
+			conversationId: string,
+			localMessageId: string,
+			serverMessage: Message,
+		) => {
+			setLocalMessagesByConversation((current) => ({
+				...current,
+				[conversationId]: [
+					...(current[conversationId] ?? []).filter(
+						(message) =>
+							message.id !== localMessageId && message.id !== serverMessage.id,
+					),
+					serverMessage,
+				],
+			}));
+		},
+		[],
+	);
+
+	const handleFailedMessage = useCallback(
+		(conversationId: string, localMessageId: string) => {
+			setLocalMessagesByConversation((current) => ({
+				...current,
+				[conversationId]: (current[conversationId] ?? []).map((message) =>
+					message.id === localMessageId
+						? { ...message, deliveryStatus: "failed" as const }
+						: message,
+				),
+			}));
+		},
+		[],
+	);
 
 	const handleSent = useCallback(() => {
 		// Parent (InboxWorkspace) owns realtime refresh; we rely on that.
@@ -1009,6 +1203,9 @@ export const InboxMobileLayout = ({
 						onTemplateChange={setSelectedTemplateId}
 						templates={templates}
 						currentOperator={currentOperator ?? null}
+						onAcceptedMessage={handleAcceptedMessage}
+						onFailedMessage={handleFailedMessage}
+						onOptimisticMessage={handleOptimisticMessage}
 					/>
 				) : (
 					<EmptyState

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Json, Row as SupabaseRow } from "../../types";
 import {
+	appendOutboundMessageInSupabase,
 	applyProviderStatusUpdate,
 	failMessageDispatchInSupabase,
 	findOrCreateOutboundConversationInSupabase,
@@ -16,6 +17,7 @@ type FakeDb = {
 	conversations: Row[];
 	message_events: Row[];
 	messages: Row[];
+	outbox_jobs: Row[];
 };
 
 const baseTimestamp = "2026-04-28T10:00:00.000Z";
@@ -29,6 +31,7 @@ const createFakeAdmin = (seed: Partial<FakeDb>) => {
 		conversations: [],
 		message_events: [],
 		messages: [],
+		outbox_jobs: [],
 		...seed,
 	};
 	const idCounters: Record<string, number> = {};
@@ -65,7 +68,24 @@ const createFakeAdmin = (seed: Partial<FakeDb>) => {
 		}
 
 		insert(row: Row | Row[]) {
-			const inserted = (Array.isArray(row) ? row : [row]).map((entry) => ({
+			const entries = Array.isArray(row) ? row : [row];
+			if (this.table === "messages") {
+				const duplicate = entries.find(
+					(entry) =>
+						entry.client_message_id &&
+						db.messages.some(
+							(message) =>
+								message.workspace_id === entry.workspace_id &&
+								message.client_message_id === entry.client_message_id,
+						),
+				);
+				if (duplicate) {
+					return new MutationQuery([], {
+						message: "duplicate key value violates unique constraint",
+					});
+				}
+			}
+			const inserted = entries.map((entry) => ({
 				id: entry.id ?? nextId(String(this.table)),
 				created_at: entry.created_at ?? baseTimestamp,
 				updated_at: entry.updated_at ?? baseTimestamp,
@@ -143,19 +163,32 @@ const createFakeAdmin = (seed: Partial<FakeDb>) => {
 	}
 
 	class MutationQuery {
-		constructor(private readonly rows: Row[]) {}
+		constructor(
+			private readonly rows: Row[],
+			private readonly error: { message: string } | null = null,
+		) {}
 
 		select() {
 			return this;
 		}
 
 		single() {
-			return Promise.resolve({ data: this.rows[0] ?? null, error: null });
+			return Promise.resolve({
+				data: this.error ? null : (this.rows[0] ?? null),
+				error: this.error,
+			});
 		}
 
 		// biome-ignore lint/suspicious/noThenProperty: fake Supabase mutation builders are awaitable in adapter tests.
-		then(resolve: (value: { data: Row[]; error: null }) => unknown) {
-			return Promise.resolve({ data: this.rows, error: null }).then(resolve);
+		then(
+			resolve: (value: {
+				data: Row[];
+				error: { message: string } | null;
+			}) => unknown,
+		) {
+			return Promise.resolve({ data: this.rows, error: this.error }).then(
+				resolve,
+			);
 		}
 	}
 
@@ -619,5 +652,159 @@ describe("message provider status reconciliation", () => {
 			status: "accepted",
 			delivered_at: null,
 		});
+	});
+});
+
+describe("appendOutboundMessageInSupabase", () => {
+	it("returns an existing outbound message for the same client message id", async () => {
+		const { admin, db } = createFakeAdmin({
+			channels: [createChannel()],
+			contacts: [createContact()],
+			conversations: [
+				{
+					id: "conversation-1",
+					workspace_id: "ws-1",
+					channel_id: "channel-1",
+					contact_id: "contact-1",
+					status: "open",
+					service_window_state: "open",
+					service_window_closes_at: "2099-04-28T11:00:00.000Z",
+					last_message_at: baseTimestamp,
+				},
+			],
+			messages: [
+				{
+					id: "message-existing",
+					workspace_id: "ws-1",
+					conversation_id: "conversation-1",
+					channel_id: "channel-1",
+					contact_id: "contact-1",
+					client_message_id: "local-duplicate",
+					direction: "outbound",
+					status: "queued",
+					send_mode: "freeform",
+					author_label: "Operator",
+					body: "Already queued",
+					payload: { body: "Already queued", sendMode: "freeform" },
+					created_at: baseTimestamp,
+					updated_at: baseTimestamp,
+					template_name: null,
+					error_code: null,
+					provider_message_id: null,
+				},
+			],
+		});
+
+		const result = await appendOutboundMessageInSupabase(
+			admin as never,
+			"conversation-1",
+			{
+				body: "Already queued",
+				sendMode: "freeform",
+				clientMessageId: "local-duplicate",
+			},
+			"ws-1",
+		);
+
+		expect(result?.id).toBe("message-existing");
+		expect(db.messages).toHaveLength(1);
+		expect(db.audit_logs).toHaveLength(0);
+	});
+
+	it("returns existing message if a concurrent insert hits the client id unique constraint", async () => {
+		const { admin, db } = createFakeAdmin({
+			channels: [createChannel()],
+			contacts: [createContact()],
+			conversations: [
+				{
+					id: "conversation-1",
+					workspace_id: "ws-1",
+					channel_id: "channel-1",
+					contact_id: "contact-1",
+					status: "open",
+					service_window_state: "open",
+					service_window_closes_at: "2099-04-28T11:00:00.000Z",
+					last_message_at: baseTimestamp,
+				},
+			],
+			messages: [],
+		});
+		let insertedByConcurrentRequest = false;
+		const originalMessagesSome = db.messages.some.bind(db.messages);
+		db.messages.some = ((predicate: (row: Row) => boolean) => {
+			const result = originalMessagesSome(predicate);
+			if (!result && !insertedByConcurrentRequest) {
+				insertedByConcurrentRequest = true;
+				db.messages.push({
+					id: "message-concurrent",
+					workspace_id: "ws-1",
+					conversation_id: "conversation-1",
+					channel_id: "channel-1",
+					contact_id: "contact-1",
+					client_message_id: "local-race",
+					direction: "outbound",
+					status: "queued",
+					send_mode: "freeform",
+					author_label: "Operator",
+					body: "Race reply",
+					payload: { body: "Race reply", sendMode: "freeform" },
+					created_at: baseTimestamp,
+					updated_at: baseTimestamp,
+					template_name: null,
+					error_code: null,
+					provider_message_id: null,
+				});
+				return true;
+			}
+			return result;
+		}) as typeof db.messages.some;
+
+		const result = await appendOutboundMessageInSupabase(
+			admin as never,
+			"conversation-1",
+			{
+				body: "Race reply",
+				sendMode: "freeform",
+				clientMessageId: "local-race",
+			},
+			"ws-1",
+		);
+
+		expect(result?.id).toBe("message-concurrent");
+		expect(db.messages).toHaveLength(1);
+		expect(db.audit_logs).toHaveLength(0);
+	});
+
+	it("creates a new message when no client message id is provided", async () => {
+		const { admin, db } = createFakeAdmin({
+			channels: [createChannel()],
+			contacts: [createContact()],
+			conversations: [
+				{
+					id: "conversation-1",
+					workspace_id: "ws-1",
+					channel_id: "channel-1",
+					contact_id: "contact-1",
+					status: "open",
+					service_window_state: "open",
+					service_window_closes_at: "2099-04-28T11:00:00.000Z",
+					last_message_at: baseTimestamp,
+				},
+			],
+		});
+
+		const result = await appendOutboundMessageInSupabase(
+			admin as never,
+			"conversation-1",
+			{ body: "New reply", sendMode: "freeform" },
+			"ws-1",
+		);
+
+		expect(result?.body).toBe("New reply");
+		expect(db.messages).toHaveLength(1);
+		expect(db.messages[0].client_message_id).toEqual(expect.any(String));
+		expect(
+			db.audit_logs.some((entry) => entry.action === "message.queued"),
+		).toBe(true);
 	});
 });

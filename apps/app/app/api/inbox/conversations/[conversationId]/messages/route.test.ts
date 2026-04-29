@@ -75,6 +75,7 @@ describe("POST inbox conversation messages", () => {
 					sendMode: "template",
 					templateName: "futura_photo_prompt",
 					templateLocale: "it",
+					clientMessageId: "local-client-1",
 					templateComponents: [
 						{
 							type: "header",
@@ -95,6 +96,7 @@ describe("POST inbox conversation messages", () => {
 		expect(appendOutboundMessageMock).toHaveBeenCalledWith(
 			"conv-1",
 			expect.objectContaining({
+				clientMessageId: "local-client-1",
 				templateComponents: [
 					{
 						type: "header",
