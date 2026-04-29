@@ -22,6 +22,7 @@ import {
 	PanelLeftIcon,
 	User,
 } from "lucide-react";
+import { useLocale, useTranslations } from "next-intl";
 import { useEffect, useMemo, useState } from "react";
 import {
 	isMutedAt,
@@ -34,24 +35,34 @@ import { SLAIndicator } from "./sla-indicator";
 
 // ── Types ──────────────────────────────────────────────────────────────────
 
+type SectionId = "all" | "open" | "mine" | "awaiting" | "resolved" | "archived";
+
 type Section = {
-	id: string;
-	title: string;
+	id: SectionId;
 	url: string;
 	icon: typeof MessageSquare;
 	isActive?: boolean;
 };
 
+const sectionLabelKeys: Record<SectionId, string> = {
+	all: "sections.all",
+	open: "sections.open",
+	mine: "sections.mine",
+	awaiting: "sections.awaiting",
+	resolved: "sections.resolved",
+	archived: "sections.archived",
+};
+
 const sections: Section[] = [
-	{ id: "all", title: "All", url: "#all", icon: MessageSquare, isActive: true },
-	{ id: "open", title: "Open", url: "#open", icon: Inbox },
-	{ id: "mine", title: "Assigned to me", url: "#mine", icon: User },
-	{ id: "awaiting", title: "Awaiting reply", url: "#awaiting", icon: Clock },
-	{ id: "resolved", title: "Resolved", url: "#resolved", icon: CheckCheck },
+	{ id: "all", url: "#all", icon: MessageSquare, isActive: true },
+	{ id: "open", url: "#open", icon: Inbox },
+	{ id: "mine", url: "#mine", icon: User },
+	{ id: "awaiting", url: "#awaiting", icon: Clock },
+	{ id: "resolved", url: "#resolved", icon: CheckCheck },
 	// BORD-349: Closed tab — surface conversations soft-closed via the
 	// pin/mute/close menu. Other tabs always exclude closed conversations
 	// (see filterConversations below).
-	{ id: "archived", title: "Archive", url: "#archive", icon: ArchiveIcon },
+	{ id: "archived", url: "#archive", icon: ArchiveIcon },
 ];
 
 const defaultSectionForArchiveState = (showArchived: boolean) =>
@@ -137,6 +148,12 @@ const InnerSidebar = ({
 	open,
 	toggleSidebar,
 }: InnerSidebarProps) => {
+	const t = useTranslations("inbox.sidebar");
+	const locale = useLocale();
+	const numberFormatter = useMemo(
+		() => new Intl.NumberFormat(locale),
+		[locale],
+	);
 	const [query, _setQuery] = useState("");
 
 	const campaignOptions = useMemo(
@@ -192,11 +209,12 @@ const InnerSidebar = ({
 				{sections.map((section) => {
 					const Icon = section.icon;
 					const isActive = section.id === activeSection;
+					const sectionTitle = t(sectionLabelKeys[section.id]);
 					return (
 						<button
 							key={section.id}
 							type="button"
-							title={section.title}
+							title={sectionTitle}
 							onClick={() => onSectionChange(section.id)}
 							className={cn(
 								"flex items-center justify-center rounded-md p-2 transition-colors",
@@ -206,7 +224,7 @@ const InnerSidebar = ({
 							)}
 						>
 							<Icon className="size-4 shrink-0" />
-							<span className="sr-only">{section.title}</span>
+							<span className="sr-only">{sectionTitle}</span>
 						</button>
 					);
 				})}
@@ -216,7 +234,7 @@ const InnerSidebar = ({
 					<button
 						type="button"
 						onClick={toggleSidebar}
-						title={open ? "Collapse sidebar" : "Expand sidebar"}
+						title={open ? t("collapseSidebar") : t("expandSidebar")}
 						className={cn(
 							"flex items-center justify-center rounded-md p-2 transition-colors",
 							"text-sidebar-foreground/60 hover:bg-sidebar-accent/60 hover:text-sidebar-foreground",
@@ -224,7 +242,7 @@ const InnerSidebar = ({
 					>
 						<PanelLeftIcon className="size-4 shrink-0" />
 						<span className="sr-only">
-							{open ? "Collapse sidebar" : "Expand sidebar"}
+							{open ? t("collapseSidebar") : t("expandSidebar")}
 						</span>
 					</button>
 				</div>
@@ -237,7 +255,10 @@ const InnerSidebar = ({
 					<div className="flex-none p-3 border-b border-sidebar-border/60">
 						<div className="flex items-center justify-between gap-2 mb-2">
 							<span className="text-sm font-semibold text-sidebar-foreground leading-none">
-								{sections.find((s) => s.id === activeSection)?.title ?? "Inbox"}
+								{t(
+									sectionLabelKeys[activeSection as SectionId] ??
+										"titleFallback",
+								)}
 							</span>
 							<button
 								type="button"
@@ -248,9 +269,11 @@ const InnerSidebar = ({
 										? "bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-950/30 dark:text-emerald-400 dark:border-emerald-800"
 										: "text-sidebar-foreground/50 hover:text-sidebar-foreground",
 								)}
-								title={unreadOnly ? "Showing unread only" : "Show unread only"}
+								title={
+									unreadOnly ? t("showingUnreadOnly") : t("showUnreadOnly")
+								}
 							>
-								Unread
+								{t("unread")}
 							</button>
 						</div>
 						<div className="mb-2 flex flex-wrap gap-1.5">
@@ -264,7 +287,7 @@ const InnerSidebar = ({
 										: "border-sidebar-border text-sidebar-foreground/60 hover:text-sidebar-foreground",
 								)}
 							>
-								Mine
+								{t("mineFilter")}
 							</button>
 							{campaignOptions.slice(0, 6).map((campaign) => {
 								const selected = selectedCampaignIds.includes(campaign.id);
@@ -294,8 +317,11 @@ const InnerSidebar = ({
 							}}
 						/>
 						<p className="mt-1.5 text-[10px] text-sidebar-foreground/40">
-							Press <Kbd className="inline px-0.5 py-0 text-[9px]">?</Kbd> for
-							shortcuts
+							{t.rich("shortcutsHint", {
+								kbd: (chunks) => (
+									<Kbd className="inline px-0.5 py-0 text-[9px]">{chunks}</Kbd>
+								),
+							})}
 						</p>
 					</div>
 
@@ -305,9 +331,9 @@ const InnerSidebar = ({
 							{filtered.length === 0 ? (
 								<EmptyState
 									icon={MessageSquareIcon}
-									title="No conversations yet"
-									description="When customers message you, their conversations will appear here."
-									action={{ label: "Connect a channel", href: "/setup" }}
+									title={t("empty.title")}
+									description={t("empty.description")}
+									action={{ label: t("empty.action"), href: "/setup" }}
 									className="px-6 py-12"
 								/>
 							) : null}
@@ -324,8 +350,8 @@ const InnerSidebar = ({
 								const muted = isMutedAt(conversation.mutedUntil);
 								const mutedTitle = conversation.mutedUntil
 									? conversation.mutedUntil === "infinity"
-										? "Muted indefinitely"
-										: "Muted"
+										? t("mutedIndefinitely")
+										: t("muted")
 									: undefined;
 
 								return (
@@ -355,8 +381,8 @@ const InnerSidebar = ({
 												{muted ? (
 													<span
 														className="shrink-0 text-sidebar-foreground/55"
-														title={mutedTitle ?? "Muted"}
-														aria-label={mutedTitle ?? "Muted"}
+														title={mutedTitle ?? t("muted")}
+														aria-label={mutedTitle ?? t("muted")}
 														role="img"
 													>
 														<BellOff className="size-3" />
@@ -368,10 +394,11 @@ const InnerSidebar = ({
 											</span>
 											{conversation.assignees?.length ? (
 												<span className="line-clamp-1 truncate text-[10px] text-sidebar-foreground/45">
-													Assigned to{" "}
-													{conversation.assignees
-														.map((operator) => operator.name)
-														.join(", ")}
+													{t("assignedTo", {
+														names: conversation.assignees
+															.map((operator) => operator.name)
+															.join(", "),
+													})}
 												</span>
 											) : null}
 											{conversationLabelsMap?.[conversation.id]?.length ? (
@@ -387,9 +414,12 @@ const InnerSidebar = ({
 														))}
 													{conversationLabelsMap[conversation.id].length > 3 ? (
 														<span className="text-[10px] text-muted-foreground">
-															+
-															{conversationLabelsMap[conversation.id].length -
-																3}
+															{t("moreLabels", {
+																count: numberFormatter.format(
+																	conversationLabelsMap[conversation.id]
+																		.length - 3,
+																),
+															})}
 														</span>
 													) : null}
 												</div>
@@ -410,7 +440,11 @@ const InnerSidebar = ({
 												<span
 													role="img"
 													className="size-1.5 rounded-full bg-emerald-500 dark:bg-emerald-400"
-													aria-label={`${conversation.unreadCount} unread`}
+													aria-label={t("unreadCount", {
+														count: numberFormatter.format(
+															conversation.unreadCount,
+														),
+													})}
 												/>
 											) : (
 												<span className="size-1.5" aria-hidden="true" />

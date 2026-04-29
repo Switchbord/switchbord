@@ -8,12 +8,17 @@ import {
 import { Button } from "@repo/design-system/components/ui/button";
 import type { Metadata, Route } from "next";
 import { redirect } from "next/navigation";
+import { getTranslations } from "next-intl/server";
 import { AppShell } from "@/components/app-shell";
 import { InboxWorkspace } from "@/components/inbox-workspace";
 import { shouldShowGettingStartedFlow } from "@/lib/onboarding-access";
 import { resolveOperatorWorkspaceAccessForRequest } from "@/lib/operator-access";
 
-export const metadata: Metadata = { title: "Inbox" };
+export const generateMetadata = async (): Promise<Metadata> => {
+	const t = await getTranslations("inbox.page");
+
+	return { title: t("title") };
+};
 
 const InboxPage = async ({
 	searchParams,
@@ -24,7 +29,10 @@ const InboxPage = async ({
 		start?: string;
 	}>;
 }) => {
-	const authState = await auth();
+	const [authState, t] = await Promise.all([
+		auth(),
+		getTranslations("inbox.page"),
+	]);
 
 	if (!authState.userId) {
 		redirect("/sign-in" as Route);
@@ -94,19 +102,19 @@ const InboxPage = async ({
 			: undefined;
 	const currentOperator = {
 		id: authState.userId,
-		name: metaName ?? emailLocalPart ?? "Operator",
+		name: metaName ?? emailLocalPart ?? t("operatorFallback"),
 	};
 
 	return (
 		<AppShell
 			actions={
 				<Button asChild size="sm">
-					<a href="/runtime">Runtime</a>
+					<a href="/runtime">{t("runtimeAction")}</a>
 				</Button>
 			}
-			description="Operator console for conversations, quick actions, template sends, notes, and customer context."
+			description={t("description")}
 			runtimeStatus={runtimeStatus}
-			title="Inbox"
+			title={t("title")}
 			noPadding
 		>
 			<InboxWorkspace

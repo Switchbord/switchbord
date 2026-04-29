@@ -31,6 +31,7 @@ import {
 	ShieldCheckIcon,
 	User,
 } from "lucide-react";
+import { useLocale, useTranslations } from "next-intl";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { formatDateTime } from "@/lib/format-date";
 import {
@@ -79,19 +80,28 @@ const NO_TEMPLATE_VALUE = "__none__";
 
 // ── Helpers ───────────────────────────────────────────────────────────
 
+type SectionId = "all" | "open" | "mine" | "awaiting" | "archived";
+
 type Section = {
-	id: string;
-	title: string;
+	id: SectionId;
 	icon: typeof MessageSquare;
 };
 
+const sectionLabelKeys: Record<SectionId, string> = {
+	all: "sections.all",
+	open: "sections.open",
+	mine: "sections.mine",
+	awaiting: "sections.awaiting",
+	archived: "sections.archived",
+};
+
 const sections: Section[] = [
-	{ id: "all", title: "All", icon: MessageSquare },
-	{ id: "open", title: "Open", icon: Inbox },
-	{ id: "mine", title: "Assigned to me", icon: User },
-	{ id: "awaiting", title: "Awaiting reply", icon: Clock },
+	{ id: "all", icon: MessageSquare },
+	{ id: "open", icon: Inbox },
+	{ id: "mine", icon: User },
+	{ id: "awaiting", icon: Clock },
 	// BORD-349: Archive tab mirrors desktop sidebar.
-	{ id: "archived", title: "Archive", icon: ArchiveIcon },
+	{ id: "archived", icon: ArchiveIcon },
 ];
 
 const filterConversations = (
@@ -134,7 +144,8 @@ const ConversationListPane = ({
 	unreadOnly: boolean;
 	onUnreadToggle: (v: boolean) => void;
 }) => {
-	const [activeSection, setActiveSection] = useState("all");
+	const t = useTranslations("inbox.mobile");
+	const [activeSection, setActiveSection] = useState<SectionId>("all");
 	const [query, setQuery] = useState("");
 
 	const sectionConversations = filterConversations(
@@ -170,7 +181,7 @@ const ConversationListPane = ({
 							)}
 						>
 							<Icon className="size-3.5" />
-							{section.title}
+							{t(sectionLabelKeys[section.id])}
 						</button>
 					);
 				})}
@@ -184,7 +195,7 @@ const ConversationListPane = ({
 							: "text-muted-foreground hover:text-foreground",
 					)}
 				>
-					Unread
+					{t("unread")}
 				</button>
 			</div>
 
@@ -192,7 +203,7 @@ const ConversationListPane = ({
 			<div className="px-3 py-2 border-b border-border/60 shrink-0">
 				<input
 					type="text"
-					placeholder="Search conversations…"
+					placeholder={t("searchPlaceholder")}
 					value={query}
 					onChange={(e) => setQuery(e.target.value)}
 					className="h-8 w-full rounded-md border border-border bg-background px-3 text-xs placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-emerald-500"
@@ -204,8 +215,8 @@ const ConversationListPane = ({
 				{filtered.length === 0 ? (
 					<EmptyState
 						icon={MessageSquareIcon}
-						title="No conversations yet"
-						description="When customers message you, their conversations will appear here."
+						title={t("empty.title")}
+						description={t("empty.description")}
 						className="px-6 py-12"
 					/>
 				) : null}
@@ -242,8 +253,8 @@ const ConversationListPane = ({
 									{muted ? (
 										<span
 											className="shrink-0 text-muted-foreground/70"
-											aria-label="Muted"
-											title="Muted"
+											aria-label={t("muted")}
+											title={t("muted")}
 											role="img"
 										>
 											<BellOff className="size-3" />
@@ -446,6 +457,7 @@ const ConversationDetailPane = ({
 	) => void;
 	onFailedMessage: (conversationId: string, localMessageId: string) => void;
 }) => {
+	const t = useTranslations("inbox.mobile.detail");
 	const [pendingSends, setPendingSends] = useState<
 		readonly PendingSendRequest[]
 	>([]);
@@ -747,7 +759,7 @@ const ConversationDetailPane = ({
 					type="button"
 					onClick={onBack}
 					className="rounded-md p-1 text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
-					aria-label="Back to conversation list"
+					aria-label={t("backToList")}
 				>
 					<ArrowLeftIcon className="size-5" />
 				</button>
@@ -779,7 +791,7 @@ const ConversationDetailPane = ({
 					type="button"
 					onClick={onOpenContact}
 					className="rounded-md p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
-					aria-label="View contact info"
+					aria-label={t("viewContactInfo")}
 				>
 					<ChevronRightIcon className="size-5" />
 				</button>
@@ -799,8 +811,7 @@ const ConversationDetailPane = ({
 				) : null}
 				{hasPendingSends ? (
 					<div className="mb-2 text-xs text-muted-foreground">
-						Sending {pendingSends.length} message
-						{pendingSends.length === 1 ? "" : "s"}…
+						{t("sendingMessages", { count: pendingSends.length })}
 					</div>
 				) : null}
 				{failedSends.length > 0 ? (
@@ -819,7 +830,7 @@ const ConversationDetailPane = ({
 									type="button"
 									variant="outline"
 								>
-									Retry
+									{t("retry")}
 								</Button>
 							</div>
 						))}
@@ -857,8 +868,8 @@ const ConversationDetailPane = ({
 						size="icon"
 						type="button"
 						className="size-8 shrink-0 text-muted-foreground hover:text-foreground"
-						title="Attach image or document"
-						aria-label="Attach image or document"
+						title={t("attach")}
+						aria-label={t("attach")}
 						onClick={() => fileInputRef.current?.click()}
 					>
 						<PaperclipIcon className="size-4" />
@@ -895,7 +906,9 @@ const ConversationDetailPane = ({
 							addFiles(files);
 						}}
 						placeholder={
-							attachments.length > 0 ? "Optional caption…" : "Compose reply…"
+							attachments.length > 0
+								? t("optionalCaptionPlaceholder")
+								: t("composePlaceholder")
 						}
 						value={draft}
 						className="flex-1 resize-none text-sm"
@@ -907,10 +920,12 @@ const ConversationDetailPane = ({
 					<div className="ml-auto flex items-center gap-2">
 						<Select onValueChange={onTemplateChange} value={selectedTemplateId}>
 							<SelectTrigger className="h-8 w-[130px] bg-background text-xs">
-								<SelectValue placeholder="No template" />
+								<SelectValue placeholder={t("noTemplate")} />
 							</SelectTrigger>
 							<SelectContent>
-								<SelectItem value={NO_TEMPLATE_VALUE}>No template</SelectItem>
+								<SelectItem value={NO_TEMPLATE_VALUE}>
+									{t("noTemplate")}
+								</SelectItem>
 								{templates.map((template) => (
 									<SelectItem key={template.id} value={template.id}>
 										{template.name} · {template.locale}
@@ -925,7 +940,7 @@ const ConversationDetailPane = ({
 							className="gap-1"
 						>
 							<SendIcon className="size-3.5" />
-							Send
+							{t("send")}
 						</Button>
 						<Button
 							size="sm"
@@ -934,7 +949,7 @@ const ConversationDetailPane = ({
 							className="gap-1"
 						>
 							<ShieldCheckIcon className="size-3.5" />
-							Template
+							{t("template")}
 						</Button>
 					</div>
 				</div>
@@ -949,96 +964,108 @@ const ContactInfoPane = ({
 }: {
 	conversation: Conversation;
 	onBack: () => void;
-}) => (
-	<div className="flex h-full flex-col">
-		{/* Header */}
-		<div className="flex items-center gap-2 border-b border-border px-3 py-2 shrink-0">
-			<button
-				type="button"
-				onClick={onBack}
-				className="rounded-md p-1 text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
-				aria-label="Back to conversation"
-			>
-				<ArrowLeftIcon className="size-5" />
-			</button>
-			<span className="text-sm font-semibold">Contact Info</span>
-		</div>
+}) => {
+	const t = useTranslations("inbox.mobile.contact");
+	const locale = useLocale();
+	const currencyFormatter = useMemo(
+		() =>
+			new Intl.NumberFormat(locale, {
+				style: "currency",
+				currency: "USD",
+				maximumFractionDigits: 0,
+			}),
+		[locale],
+	);
 
-		<ScrollArea className="flex-1">
-			<div className="space-y-4 p-4">
-				<section className="space-y-1">
-					<div className="text-sm font-medium">Profile</div>
-					<div className="text-sm text-muted-foreground">
-						{conversation.contact.name}
-					</div>
-					<div className="text-sm text-muted-foreground">
-						{conversation.contact.phoneNumber}
-					</div>
-					<div className="text-sm text-muted-foreground">
-						{conversation.contact.email ?? "No email"}
-					</div>
-					<div className="text-sm text-muted-foreground">
-						Subscriber status: {conversation.contact.subscriberStatus}
-					</div>
-				</section>
-
-				<Separator />
-
-				<section className="grid grid-cols-2 gap-3">
-					<div className="rounded-lg border border-border/70 p-3">
-						<div className="text-xs text-muted-foreground">Orders</div>
-						<div className="text-xl font-semibold">
-							{conversation.contact.totalOrders}
-						</div>
-					</div>
-					<div className="rounded-lg border border-border/70 p-3">
-						<div className="text-xs text-muted-foreground">LTV</div>
-						<div className="text-xl font-semibold">
-							{new Intl.NumberFormat("en-US", {
-								style: "currency",
-								currency: "USD",
-								maximumFractionDigits: 0,
-							}).format(conversation.contact.lifetimeValue)}
-						</div>
-					</div>
-				</section>
-
-				<Separator />
-
-				<section className="space-y-2">
-					<div className="text-sm font-medium">Tags</div>
-					<div className="flex flex-wrap gap-2">
-						{conversation.tags.map((tag) => (
-							<span
-								key={tag.id}
-								className="rounded-full border border-border/70 px-2 py-1 text-xs text-muted-foreground"
-							>
-								{tag.label}
-							</span>
-						))}
-					</div>
-				</section>
-
-				<Separator />
-
-				<section className="space-y-3">
-					<div className="text-sm font-medium">Notes</div>
-					{conversation.notes.map((note) => (
-						<div
-							key={note.id}
-							className="rounded-xl border border-border/70 p-3"
-						>
-							<div className="text-xs text-muted-foreground">
-								{note.authorName} · {formatDateTime(note.createdAt)}
-							</div>
-							<div className="mt-2 text-sm leading-6">{note.body}</div>
-						</div>
-					))}
-				</section>
+	return (
+		<div className="flex h-full flex-col">
+			{/* Header */}
+			<div className="flex items-center gap-2 border-b border-border px-3 py-2 shrink-0">
+				<button
+					type="button"
+					onClick={onBack}
+					className="rounded-md p-1 text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
+					aria-label={t("backToConversation")}
+				>
+					<ArrowLeftIcon className="size-5" />
+				</button>
+				<span className="text-sm font-semibold">{t("title")}</span>
 			</div>
-		</ScrollArea>
-	</div>
-);
+
+			<ScrollArea className="flex-1">
+				<div className="space-y-4 p-4">
+					<section className="space-y-1">
+						<div className="text-sm font-medium">{t("profile")}</div>
+						<div className="text-sm text-muted-foreground">
+							{conversation.contact.name}
+						</div>
+						<div className="text-sm text-muted-foreground">
+							{conversation.contact.phoneNumber}
+						</div>
+						<div className="text-sm text-muted-foreground">
+							{conversation.contact.email ?? t("noEmail")}
+						</div>
+						<div className="text-sm text-muted-foreground">
+							{t("subscriberStatus", {
+								status: conversation.contact.subscriberStatus,
+							})}
+						</div>
+					</section>
+
+					<Separator />
+
+					<section className="grid grid-cols-2 gap-3">
+						<div className="rounded-lg border border-border/70 p-3">
+							<div className="text-xs text-muted-foreground">{t("orders")}</div>
+							<div className="text-xl font-semibold">
+								{conversation.contact.totalOrders}
+							</div>
+						</div>
+						<div className="rounded-lg border border-border/70 p-3">
+							<div className="text-xs text-muted-foreground">{t("ltv")}</div>
+							<div className="text-xl font-semibold">
+								{currencyFormatter.format(conversation.contact.lifetimeValue)}
+							</div>
+						</div>
+					</section>
+
+					<Separator />
+
+					<section className="space-y-2">
+						<div className="text-sm font-medium">{t("tags")}</div>
+						<div className="flex flex-wrap gap-2">
+							{conversation.tags.map((tag) => (
+								<span
+									key={tag.id}
+									className="rounded-full border border-border/70 px-2 py-1 text-xs text-muted-foreground"
+								>
+									{tag.label}
+								</span>
+							))}
+						</div>
+					</section>
+
+					<Separator />
+
+					<section className="space-y-3">
+						<div className="text-sm font-medium">{t("notes")}</div>
+						{conversation.notes.map((note) => (
+							<div
+								key={note.id}
+								className="rounded-xl border border-border/70 p-3"
+							>
+								<div className="text-xs text-muted-foreground">
+									{note.authorName} · {formatDateTime(note.createdAt)}
+								</div>
+								<div className="mt-2 text-sm leading-6">{note.body}</div>
+							</div>
+						))}
+					</section>
+				</div>
+			</ScrollArea>
+		</div>
+	);
+};
 
 // ── Main mobile layout ────────────────────────────────────────────────
 
@@ -1051,6 +1078,7 @@ export const InboxMobileLayout = ({
 	templates: Template[];
 	currentOperator?: { id: string; name: string } | null;
 }) => {
+	const t = useTranslations("inbox.mobile");
 	const [selectedId, setSelectedId] = useState(conversations[0]?.id ?? "");
 	const [activePane, setActivePane] = useState<Pane>("list");
 	const [draft, setDraft] = useState("");
@@ -1210,8 +1238,8 @@ export const InboxMobileLayout = ({
 				) : (
 					<EmptyState
 						icon={InboxIcon}
-						title="Select a conversation"
-						description="Choose a conversation from the list to view messages."
+						title={t("emptyDetail.title")}
+						description={t("emptyDetail.description")}
 						className="flex-1"
 					/>
 				)}

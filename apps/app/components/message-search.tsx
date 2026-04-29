@@ -2,7 +2,8 @@
 
 import { cn } from "@repo/design-system/lib/utils";
 import { MessageSquareIcon, SearchIcon, XIcon } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useLocale, useTranslations } from "next-intl";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { formatDate } from "@/lib/format-date";
 
 // ─── Types ────────────────────────────────────────────────────────────────
@@ -63,15 +64,31 @@ const highlightMatches = (text: string, query: string): React.ReactNode => {
 
 // ─── Format relative time ──────────────────────────────────────────────────
 
-const formatRelativeTime = (dateStr: string): string => {
+const formatRelativeTime = (
+	dateStr: string,
+	t: ReturnType<typeof useTranslations>,
+	numberFormatter: Intl.NumberFormat,
+): string => {
 	const now = Date.now();
 	const then = new Date(dateStr).getTime();
 	const diffMs = now - then;
 
-	if (diffMs < 60_000) return "just now";
-	if (diffMs < 3_600_000) return `${Math.floor(diffMs / 60_000)}m ago`;
-	if (diffMs < 86_400_000) return `${Math.floor(diffMs / 3_600_000)}h ago`;
-	if (diffMs < 604_800_000) return `${Math.floor(diffMs / 86_400_000)}d ago`;
+	if (diffMs < 60_000) return t("justNow");
+	if (diffMs < 3_600_000) {
+		return t("minutesAgo", {
+			count: numberFormatter.format(Math.floor(diffMs / 60_000)),
+		});
+	}
+	if (diffMs < 86_400_000) {
+		return t("hoursAgo", {
+			count: numberFormatter.format(Math.floor(diffMs / 3_600_000)),
+		});
+	}
+	if (diffMs < 604_800_000) {
+		return t("daysAgo", {
+			count: numberFormatter.format(Math.floor(diffMs / 86_400_000)),
+		});
+	}
 	return formatDate(dateStr);
 };
 
@@ -93,6 +110,12 @@ export const MessageSearch = ({
 	searchInputRef,
 	className,
 }: MessageSearchProps) => {
+	const t = useTranslations("inbox.messageSearch");
+	const locale = useLocale();
+	const numberFormatter = useMemo(
+		() => new Intl.NumberFormat(locale),
+		[locale],
+	);
 	const [query, setQuery] = useState("");
 	const [searchType, setSearchType] = useState<SearchType>("messages");
 	const [messageResults, setMessageResults] = useState<
@@ -219,7 +242,7 @@ export const MessageSearch = ({
 				<input
 					ref={inputRef}
 					type="text"
-					placeholder="Search messages…"
+					placeholder={t("placeholder")}
 					value={query}
 					onChange={handleInputChange}
 					onFocus={() => {
@@ -253,7 +276,7 @@ export const MessageSearch = ({
 									: "text-sidebar-foreground/50 hover:text-sidebar-foreground",
 							)}
 						>
-							Messages
+							{t("messages")}
 						</button>
 						<button
 							type="button"
@@ -265,14 +288,17 @@ export const MessageSearch = ({
 									: "text-sidebar-foreground/50 hover:text-sidebar-foreground",
 							)}
 						>
-							Conversations
+							{t("conversations")}
 						</button>
 						<span className="ml-auto text-[10px] text-sidebar-foreground/40">
 							{isSearching
-								? "Searching…"
+								? t("searching")
 								: total > 0
-									? `${total} result${total !== 1 ? "s" : ""}`
-									: "No results"}
+									? t("resultCount", {
+											count: total,
+											formattedCount: numberFormatter.format(total),
+										})
+									: t("noResults")}
 						</span>
 					</div>
 
@@ -288,10 +314,12 @@ export const MessageSearch = ({
 								>
 									<div className="flex items-center justify-between gap-2">
 										<span className="text-[10px] font-medium text-sidebar-foreground/50">
-											{result.senderType === "inbound" ? "Inbound" : "Outbound"}
+											{result.senderType === "inbound"
+												? t("inbound")
+												: t("outbound")}
 										</span>
 										<time className="text-[10px] text-sidebar-foreground/40">
-											{formatRelativeTime(result.createdAt)}
+											{formatRelativeTime(result.createdAt, t, numberFormatter)}
 										</time>
 									</div>
 									<span className="line-clamp-2 text-xs text-sidebar-foreground/80">
@@ -317,15 +345,23 @@ export const MessageSearch = ({
 											{result.contactName}
 										</span>
 										<span className="text-[10px] text-sidebar-foreground/40">
-											{result.matchCount} match
-											{result.matchCount !== 1 ? "es" : ""}
+											{t("matchCount", {
+												count: result.matchCount,
+												formattedCount: numberFormatter.format(
+													result.matchCount,
+												),
+											})}
 										</span>
 									</div>
 									<span className="line-clamp-1 text-xs text-sidebar-foreground/60">
 										{highlightMatches(result.topMatch, query)}
 									</span>
 									<time className="text-[10px] text-sidebar-foreground/40">
-										{formatRelativeTime(result.lastMessageAt)}
+										{formatRelativeTime(
+											result.lastMessageAt,
+											t,
+											numberFormatter,
+										)}
 									</time>
 								</button>
 							))}
@@ -336,7 +372,7 @@ export const MessageSearch = ({
 					{!isSearching && !hasResults && query.trim() && (
 						<div className="flex flex-col items-center gap-1 px-3 py-4 text-sidebar-foreground/40">
 							<MessageSquareIcon className="size-4" />
-							<span className="text-xs">No messages found</span>
+							<span className="text-xs">{t("noMessagesFound")}</span>
 						</div>
 					)}
 				</div>
