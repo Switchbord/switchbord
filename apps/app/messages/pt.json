@@ -312,91 +312,91 @@
 			"delivery": "Entrega"
 		},
 		"actions": {
-			"validating": "PT: Validieren",
+			"validating": "Validieren",
 			"saveAndValidate": "Salvar e validar",
-			"loadPhones": "PT: Telefonnummern laden",
-			"back": "PT: Zurück",
-			"saving": "PT: Speichern",
-			"useThisNumber": "PT: Diese Nummer verwenden",
-			"validateConfiguration": "PT: Konfiguration validieren",
-			"continue": "PT: Weiter",
-			"sending": "PT: Senden",
-			"sendTestMessage": "PT: Testnachricht senden",
+			"loadPhones": "Telefonnummern laden",
+			"back": "Zurück",
+			"saving": "Speichern",
+			"useThisNumber": "Diese Nummer verwenden",
+			"validateConfiguration": "Konfiguration validieren",
+			"continue": "Weiter",
+			"sending": "Senden",
+			"sendTestMessage": "Testnachricht senden",
 			"openInbox": "Abrir caixa de entrada",
-			"resend": "PT: Erneut senden",
-			"retry": "PT: Wiederholen",
-			"backToWebhookSetup": "PT: Zurück zur Webhook-Einrichtung"
+			"resend": "Erneut senden",
+			"retry": "Wiederholen",
+			"backToWebhookSetup": "Zurück zur Webhook-Einrichtung"
 		},
 		"errors": {
-			"tokenTooShort": "PT: Token sieht zu kurz aus.",
+			"tokenTooShort": "Token sieht zu kurz aus.",
 			"saveFailed": "save_failed",
 			"validateFailed": "validate_failed",
-			"couldNotValidateToken": "PT: Token konnte nicht validiert werden.",
-			"enterWabaId": "PT: Bitte gib deine WABA ID ein.",
+			"couldNotValidateToken": "Token konnte nicht validiert werden.",
+			"enterWabaId": "Bitte gib deine WABA ID ein.",
 			"phonesFailed": "phones_failed",
-			"couldNotLoadPhones": "PT: Telefonnummern konnten nicht geladen werden.",
+			"couldNotLoadPhones": "Telefonnummern konnten nicht geladen werden.",
 			"phoneSaveFailed": "phone_save_failed",
-			"couldNotSavePhone": "PT: Telefonauswahl konnte nicht gespeichert werden.",
-			"couldNotGenerateToken": "PT: Token konnte nicht generiert werden.",
-			"validationFailed": "PT: Validierung fehlgeschlagen.",
-			"couldNotSendMessage": "PT: Nachricht konnte nicht gesendet werden.",
-			"channelNotConfigured": "PT: Noch kein Kanal konfiguriert. Schließe Schritt 2 ab, um zuerst eine Telefonnummer auszuwählen.",
-			"metaAccessTokenMissing": "PT: Meta-Zugriffstoken nicht gespeichert. Gehe zurück zu Schritt 1 und speichere dein Token erneut.",
-			"metaRejectedSend": "PT: Meta hat den Versand abgelehnt"
+			"couldNotSavePhone": "Telefonauswahl konnte nicht gespeichert werden.",
+			"couldNotGenerateToken": "Token konnte nicht generiert werden.",
+			"validationFailed": "Validierung fehlgeschlagen.",
+			"couldNotSendMessage": "Nachricht konnte nicht gesendet werden.",
+			"channelNotConfigured": "Noch kein Kanal konfiguriert. Schließe Schritt 2 ab, um zuerst eine Telefonnummer auszuwählen.",
+			"metaAccessTokenMissing": "Meta-Zugriffstoken nicht gespeichert. Gehe zurück zu Schritt 1 und speichere dein Token erneut.",
+			"metaRejectedSend": "Meta hat den Versand abgelehnt"
 		},
 		"token": {
 			"title": "Cole seu token de acesso Meta",
 			"description": "Nós o armazenamos criptografado e validamos com a Meta.",
-			"whereLabel": "PT: Wo finde ich den Zugriffstoken?",
+			"whereLabel": "Wo finde ich den Zugriffstoken?",
 			"whereSteps": {
-				"openDashboard": "PT: Öffne dein Meta App Dashboard.",
-				"switchSettings": "PT: Wechsle zu Business Settings → Users → System Users.",
-				"selectUser": "PT: Wähle den deinem WABA zugewiesenen System User und klicke auf „Generate new token“.",
-				"grantScopes": "PT: Wähle deine WhatsApp-App und erteile whatsapp_business_management + whatsapp_business_messaging.",
-				"copyToken": "PT: Kopiere den Token (beginnt mit EAAG…) und füge ihn oben ein."
+				"openDashboard": "Öffne dein Meta App Dashboard.",
+				"switchSettings": "Wechsle zu Business Settings → Users → System Users.",
+				"selectUser": "Wähle den deinem WABA zugewiesenen System User und klicke auf „Generate new token“.",
+				"grantScopes": "Wähle deine WhatsApp-App und erteile whatsapp_business_management + whatsapp_business_messaging.",
+				"copyToken": "Kopiere den Token (beginnt mit EAAG…) und füge ihn oben ein."
 			},
 			"validated": "Token validated: {first4}…{last4}"
 		},
 		"phone": {
 			"title": "Conectar sua conta WhatsApp",
 			"description": "Insira seu WhatsApp Business Account (WABA) ID para carregar seus números.",
-			"wabaIdLabel": "PT: WABA ID",
-			"numericHint": "PT: Numerische ID, z. B. 123456789012345",
-			"whereLabel": "PT: Wo finde ich die WABA ID?",
+			"wabaIdLabel": "WABA ID",
+			"numericHint": "Numerische ID, z. B. 123456789012345",
+			"whereLabel": "Wo finde ich die WABA ID?",
 			"whereSteps": {
-				"openSettings": "PT: Öffne business.facebook.com/settings.",
-				"expandAccounts": "PT: Erweitere links Accounts → WhatsApp Accounts.",
-				"selectWaba": "PT: Wähle dein WABA — die numerische ID steht unter dem Kontonamen und in der URL.",
-				"copyId": "PT: Kopiere die numerische ID in das Feld oben."
+				"openSettings": "Öffne business.facebook.com/settings.",
+				"expandAccounts": "Erweitere links Accounts → WhatsApp Accounts.",
+				"selectWaba": "Wähle dein WABA — die numerische ID steht unter dem Kontonamen und in der URL.",
+				"copyId": "Kopiere die numerische ID in das Feld oben."
 			},
-			"noneFound": "PT: Keine Telefonnummern in diesem WABA gefunden. Prüfe deine Meta Business Manager-Konfiguration.",
-			"selectPhone": "PT: Telefonnummer auswählen",
-			"quality": "PT: Qualität {rating}"
+			"noneFound": "Keine Telefonnummern in diesem WABA gefunden. Prüfe deine Meta Business Manager-Konfiguration.",
+			"selectPhone": "Telefonnummer auswählen",
+			"quality": "Qualität {rating}"
 		},
 		"webhook": {
 			"title": "Configurar o webhook",
 			"description": "Cole esses valores na configuração do webhook do WhatsApp no Meta App Dashboard e valide.",
-			"callbackUrl": "PT: Callback-URL",
-			"verifyToken": "PT: Verifizierungstoken",
-			"configurationGood": "PT: Konfiguration sieht gut aus."
+			"callbackUrl": "Callback-URL",
+			"verifyToken": "Verifizierungstoken",
+			"configurationGood": "Konfiguration sieht gut aus."
 		},
 		"recipient": {
-			"title": "PT: Testempfänger wählen",
-			"description": "PT: Verwende deine eigene Nummer im internationalen Format (z. B. +141****1212). Sie wird nur in deinem Browser gespeichert."
+			"title": "Testempfänger wählen",
+			"description": "Verwende deine eigene Nummer im internationalen Format (z. B. +141****1212). Sie wird nur in deinem Browser gespeichert."
 		},
 		"send": {
-			"title": "PT: hello_world senden",
-			"description": "PT: Wir senden das Template `hello_world` (en_US) an {recipient}."
+			"title": "hello_world senden",
+			"description": "Wir senden das Template `hello_world` (en_US) an {recipient}."
 		},
 		"delivery": {
 			"title": "Status de entrega",
-			"description": "PT: Zustellereignisse werden bis zu 90 Sekunden beobachtet.",
-			"sending": "PT: Senden…",
-			"sentWaiting": "PT: Gesendet — warte auf Zustellereignis…",
-			"delivered": "PT: Zugestellt!",
-			"read": "PT: Gelesen!",
-			"failed": "PT: Senden fehlgeschlagen.",
-			"waiting": "PT: Warten auf Versand…",
+			"description": "Zustellereignisse werden bis zu 90 Sekunden beobachtet.",
+			"sending": "Senden…",
+			"sentWaiting": "Gesendet — warte auf Zustellereignis…",
+			"delivered": "Zugestellt!",
+			"read": "Gelesen!",
+			"failed": "Senden fehlgeschlagen.",
+			"waiting": "Warten auf Versand…",
 			"providerMessageId": "ID da mensagem do provedor",
 			"liveTitle": "Você está no ar!",
 			"liveDescription": "Sua primeira mensagem foi entregue. Abra a caixa de entrada para continuar."
@@ -419,28 +419,28 @@
 		"progress": "{completed} de {total} etapas concluídas",
 		"checklist": {
 			"workspace-profile": {
-				"label": "PT: Workspace-Profil",
-				"description": "PT: Workspace-Name, Gebietsschema und Zeitzone sind festgelegt."
+				"label": "Workspace-Profil",
+				"description": "Workspace-Name, Gebietsschema und Zeitzone sind festgelegt."
 			},
 			"channel-identity": {
-				"label": "PT: Kanalidentität",
-				"description": "PT: Eine WhatsApp-Nummer ist diesem Workspace zugeordnet."
+				"label": "Kanalidentität",
+				"description": "Eine WhatsApp-Nummer ist diesem Workspace zugeordnet."
 			},
 			"meta-access-token": {
-				"label": "PT: Meta-Zugriffstoken",
-				"description": "PT: Ein workspace-verwalteter Provider-Token ist für ausgehende Sendungen gespeichert."
+				"label": "Meta-Zugriffstoken",
+				"description": "Ein workspace-verwalteter Provider-Token ist für ausgehende Sendungen gespeichert."
 			},
 			"webhook-signing-secret": {
-				"label": "PT: Webhook-Signaturgeheimnis",
-				"description": "PT: Signaturvalidierung für eingehende Webhooks ist konfiguriert."
+				"label": "Webhook-Signaturgeheimnis",
+				"description": "Signaturvalidierung für eingehende Webhooks ist konfiguriert."
 			},
 			"meta-verify-token": {
-				"label": "PT: Meta-Verifizierungstoken",
-				"description": "PT: Das Meta-Challenge-Antworttoken ist konfiguriert."
+				"label": "Meta-Verifizierungstoken",
+				"description": "Das Meta-Challenge-Antworttoken ist konfiguriert."
 			},
 			"channel-configured": {
-				"label": "PT: Kanal-IDs konfiguriert",
-				"description": "PT: Phone Number ID und WABA ID sind echte Meta-Werte"
+				"label": "Kanal-IDs konfiguriert",
+				"description": "Phone Number ID und WABA ID sind echte Meta-Werte"
 			}
 		},
 		"nextActions": {
@@ -448,16 +448,16 @@
 			"liveTitle": "No ar",
 			"completeTitle": "Concluir configuração",
 			"workspaceChannelTitle": "Workspace e canal",
-			"workspaceChannelDescription": "PT: Prüfe Workspace-Name, Gebietsschema, Zeitzone und Anzeigename des Kanals in den Einstellungen, bevor du live gehst.",
-			"inboxReadinessTitle": "PT: Inbox-Bereitschaft",
-			"inboxReadinessDescription": "PT: Sobald Zugangsdaten gespeichert sind, validiere dein Token und öffne die Inbox für einen Testversand."
+			"workspaceChannelDescription": "Prüfe Workspace-Name, Gebietsschema, Zeitzone und Anzeigename des Kanals in den Einstellungen, bevor du live gehst.",
+			"inboxReadinessTitle": "Inbox-Bereitschaft",
+			"inboxReadinessDescription": "Sobald Zugangsdaten gespeichert sind, validiere dein Token und öffne die Inbox für einen Testversand."
 		},
 		"actions": {
 			"settings": "Configurações",
 			"openInbox": "Abrir caixa de entrada"
 		},
 		"branding": {
-			"eyebrow": "PT: Branding (optional)",
+			"eyebrow": "Branding (optional)",
 			"title": "Enviar logo do workspace"
 		}
 	},

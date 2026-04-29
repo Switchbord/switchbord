@@ -312,91 +312,91 @@
 			"delivery": "送达"
 		},
 		"actions": {
-			"validating": "中文：Validieren",
+			"validating": "Validieren",
 			"saveAndValidate": "保存并验证",
-			"loadPhones": "中文：Telefonnummern laden",
-			"back": "中文：Zurück",
-			"saving": "中文：Speichern",
-			"useThisNumber": "中文：Diese Nummer verwenden",
-			"validateConfiguration": "中文：Konfiguration validieren",
-			"continue": "中文：Weiter",
-			"sending": "中文：Senden",
-			"sendTestMessage": "中文：Testnachricht senden",
+			"loadPhones": "Telefonnummern laden",
+			"back": "Zurück",
+			"saving": "Speichern",
+			"useThisNumber": "Diese Nummer verwenden",
+			"validateConfiguration": "Konfiguration validieren",
+			"continue": "Weiter",
+			"sending": "Senden",
+			"sendTestMessage": "Testnachricht senden",
 			"openInbox": "打开收件箱",
-			"resend": "中文：Erneut senden",
-			"retry": "中文：Wiederholen",
-			"backToWebhookSetup": "中文：Zurück zur Webhook-Einrichtung"
+			"resend": "Erneut senden",
+			"retry": "Wiederholen",
+			"backToWebhookSetup": "Zurück zur Webhook-Einrichtung"
 		},
 		"errors": {
-			"tokenTooShort": "中文：Token sieht zu kurz aus.",
+			"tokenTooShort": "Token sieht zu kurz aus.",
 			"saveFailed": "save_failed",
 			"validateFailed": "validate_failed",
-			"couldNotValidateToken": "中文：Token konnte nicht validiert werden.",
-			"enterWabaId": "中文：Bitte gib deine WABA ID ein.",
+			"couldNotValidateToken": "Token konnte nicht validiert werden.",
+			"enterWabaId": "Bitte gib deine WABA ID ein.",
 			"phonesFailed": "phones_failed",
-			"couldNotLoadPhones": "中文：Telefonnummern konnten nicht geladen werden.",
+			"couldNotLoadPhones": "Telefonnummern konnten nicht geladen werden.",
 			"phoneSaveFailed": "phone_save_failed",
-			"couldNotSavePhone": "中文：Telefonauswahl konnte nicht gespeichert werden.",
-			"couldNotGenerateToken": "中文：Token konnte nicht generiert werden.",
-			"validationFailed": "中文：Validierung fehlgeschlagen.",
-			"couldNotSendMessage": "中文：Nachricht konnte nicht gesendet werden.",
-			"channelNotConfigured": "中文：Noch kein Kanal konfiguriert. Schließe Schritt 2 ab, um zuerst eine Telefonnummer auszuwählen.",
-			"metaAccessTokenMissing": "中文：Meta-Zugriffstoken nicht gespeichert. Gehe zurück zu Schritt 1 und speichere dein Token erneut.",
-			"metaRejectedSend": "中文：Meta hat den Versand abgelehnt"
+			"couldNotSavePhone": "Telefonauswahl konnte nicht gespeichert werden.",
+			"couldNotGenerateToken": "Token konnte nicht generiert werden.",
+			"validationFailed": "Validierung fehlgeschlagen.",
+			"couldNotSendMessage": "Nachricht konnte nicht gesendet werden.",
+			"channelNotConfigured": "Noch kein Kanal konfiguriert. Schließe Schritt 2 ab, um zuerst eine Telefonnummer auszuwählen.",
+			"metaAccessTokenMissing": "Meta-Zugriffstoken nicht gespeichert. Gehe zurück zu Schritt 1 und speichere dein Token erneut.",
+			"metaRejectedSend": "Meta hat den Versand abgelehnt"
 		},
 		"token": {
 			"title": "粘贴 Meta 访问令牌",
 			"description": "我们会加密保存并通过 Meta 验证。",
-			"whereLabel": "中文：Wo finde ich den Zugriffstoken?",
+			"whereLabel": "Wo finde ich den Zugriffstoken?",
 			"whereSteps": {
-				"openDashboard": "中文：Öffne dein Meta App Dashboard.",
-				"switchSettings": "中文：Wechsle zu Business Settings → Users → System Users.",
-				"selectUser": "中文：Wähle den deinem WABA zugewiesenen System User und klicke auf „Generate new token“.",
-				"grantScopes": "中文：Wähle deine WhatsApp-App und erteile whatsapp_business_management + whatsapp_business_messaging.",
-				"copyToken": "中文：Kopiere den Token (beginnt mit EAAG…) und füge ihn oben ein."
+				"openDashboard": "Öffne dein Meta App Dashboard.",
+				"switchSettings": "Wechsle zu Business Settings → Users → System Users.",
+				"selectUser": "Wähle den deinem WABA zugewiesenen System User und klicke auf „Generate new token“.",
+				"grantScopes": "Wähle deine WhatsApp-App und erteile whatsapp_business_management + whatsapp_business_messaging.",
+				"copyToken": "Kopiere den Token (beginnt mit EAAG…) und füge ihn oben ein."
 			},
 			"validated": "Token validated: {first4}…{last4}"
 		},
 		"phone": {
 			"title": "连接你的 WhatsApp 账号",
 			"description": "输入 WhatsApp Business Account (WABA) ID 以加载电话号码。",
-			"wabaIdLabel": "中文：WABA ID",
-			"numericHint": "中文：Numerische ID, z. B. 123456789012345",
-			"whereLabel": "中文：Wo finde ich die WABA ID?",
+			"wabaIdLabel": "WABA ID",
+			"numericHint": "Numerische ID, z. B. 123456789012345",
+			"whereLabel": "Wo finde ich die WABA ID?",
 			"whereSteps": {
-				"openSettings": "中文：Öffne business.facebook.com/settings.",
-				"expandAccounts": "中文：Erweitere links Accounts → WhatsApp Accounts.",
-				"selectWaba": "中文：Wähle dein WABA — die numerische ID steht unter dem Kontonamen und in der URL.",
-				"copyId": "中文：Kopiere die numerische ID in das Feld oben."
+				"openSettings": "Öffne business.facebook.com/settings.",
+				"expandAccounts": "Erweitere links Accounts → WhatsApp Accounts.",
+				"selectWaba": "Wähle dein WABA — die numerische ID steht unter dem Kontonamen und in der URL.",
+				"copyId": "Kopiere die numerische ID in das Feld oben."
 			},
-			"noneFound": "中文：Keine Telefonnummern in diesem WABA gefunden. Prüfe deine Meta Business Manager-Konfiguration.",
-			"selectPhone": "中文：Telefonnummer auswählen",
-			"quality": "中文：Qualität {rating}"
+			"noneFound": "Keine Telefonnummern in diesem WABA gefunden. Prüfe deine Meta Business Manager-Konfiguration.",
+			"selectPhone": "Telefonnummer auswählen",
+			"quality": "Qualität {rating}"
 		},
 		"webhook": {
 			"title": "配置 webhook",
 			"description": "将这些值粘贴到 Meta App Dashboard 的 WhatsApp webhook 配置中，然后点击验证。",
-			"callbackUrl": "中文：Callback-URL",
-			"verifyToken": "中文：Verifizierungstoken",
-			"configurationGood": "中文：Konfiguration sieht gut aus."
+			"callbackUrl": "Callback-URL",
+			"verifyToken": "Verifizierungstoken",
+			"configurationGood": "Konfiguration sieht gut aus."
 		},
 		"recipient": {
-			"title": "中文：Testempfänger wählen",
-			"description": "中文：Verwende deine eigene Nummer im internationalen Format (z. B. +141****1212). Sie wird nur in deinem Browser gespeichert."
+			"title": "Testempfänger wählen",
+			"description": "Verwende deine eigene Nummer im internationalen Format (z. B. +141****1212). Sie wird nur in deinem Browser gespeichert."
 		},
 		"send": {
-			"title": "中文：hello_world senden",
-			"description": "中文：Wir senden das Template `hello_world` (en_US) an {recipient}."
+			"title": "hello_world senden",
+			"description": "Wir senden das Template `hello_world` (en_US) an {recipient}."
 		},
 		"delivery": {
 			"title": "送达状态",
-			"description": "中文：Zustellereignisse werden bis zu 90 Sekunden beobachtet.",
-			"sending": "中文：Senden…",
-			"sentWaiting": "中文：Gesendet — warte auf Zustellereignis…",
-			"delivered": "中文：Zugestellt!",
-			"read": "中文：Gelesen!",
-			"failed": "中文：Senden fehlgeschlagen.",
-			"waiting": "中文：Warten auf Versand…",
+			"description": "Zustellereignisse werden bis zu 90 Sekunden beobachtet.",
+			"sending": "Senden…",
+			"sentWaiting": "Gesendet — warte auf Zustellereignis…",
+			"delivered": "Zugestellt!",
+			"read": "Gelesen!",
+			"failed": "Senden fehlgeschlagen.",
+			"waiting": "Warten auf Versand…",
 			"providerMessageId": "提供商消息 ID",
 			"liveTitle": "已上线！",
 			"liveDescription": "你的第一条消息已送达。打开收件箱继续。"
@@ -419,28 +419,28 @@
 		"progress": "已完成 {completed}/{total} 个步骤",
 		"checklist": {
 			"workspace-profile": {
-				"label": "中文：Workspace-Profil",
-				"description": "中文：Workspace-Name, Gebietsschema und Zeitzone sind festgelegt."
+				"label": "Workspace-Profil",
+				"description": "Workspace-Name, Gebietsschema und Zeitzone sind festgelegt."
 			},
 			"channel-identity": {
-				"label": "中文：Kanalidentität",
-				"description": "中文：Eine WhatsApp-Nummer ist diesem Workspace zugeordnet."
+				"label": "Kanalidentität",
+				"description": "Eine WhatsApp-Nummer ist diesem Workspace zugeordnet."
 			},
 			"meta-access-token": {
-				"label": "中文：Meta-Zugriffstoken",
-				"description": "中文：Ein workspace-verwalteter Provider-Token ist für ausgehende Sendungen gespeichert."
+				"label": "Meta-Zugriffstoken",
+				"description": "Ein workspace-verwalteter Provider-Token ist für ausgehende Sendungen gespeichert."
 			},
 			"webhook-signing-secret": {
-				"label": "中文：Webhook-Signaturgeheimnis",
-				"description": "中文：Signaturvalidierung für eingehende Webhooks ist konfiguriert."
+				"label": "Webhook-Signaturgeheimnis",
+				"description": "Signaturvalidierung für eingehende Webhooks ist konfiguriert."
 			},
 			"meta-verify-token": {
-				"label": "中文：Meta-Verifizierungstoken",
-				"description": "中文：Das Meta-Challenge-Antworttoken ist konfiguriert."
+				"label": "Meta-Verifizierungstoken",
+				"description": "Das Meta-Challenge-Antworttoken ist konfiguriert."
 			},
 			"channel-configured": {
-				"label": "中文：Kanal-IDs konfiguriert",
-				"description": "中文：Phone Number ID und WABA ID sind echte Meta-Werte"
+				"label": "Kanal-IDs konfiguriert",
+				"description": "Phone Number ID und WABA ID sind echte Meta-Werte"
 			}
 		},
 		"nextActions": {
@@ -448,16 +448,16 @@
 			"liveTitle": "已上线",
 			"completeTitle": "完成设置",
 			"workspaceChannelTitle": "工作区和渠道",
-			"workspaceChannelDescription": "中文：Prüfe Workspace-Name, Gebietsschema, Zeitzone und Anzeigename des Kanals in den Einstellungen, bevor du live gehst.",
-			"inboxReadinessTitle": "中文：Inbox-Bereitschaft",
-			"inboxReadinessDescription": "中文：Sobald Zugangsdaten gespeichert sind, validiere dein Token und öffne die Inbox für einen Testversand."
+			"workspaceChannelDescription": "Prüfe Workspace-Name, Gebietsschema, Zeitzone und Anzeigename des Kanals in den Einstellungen, bevor du live gehst.",
+			"inboxReadinessTitle": "Inbox-Bereitschaft",
+			"inboxReadinessDescription": "Sobald Zugangsdaten gespeichert sind, validiere dein Token und öffne die Inbox für einen Testversand."
 		},
 		"actions": {
 			"settings": "设置",
 			"openInbox": "打开收件箱"
 		},
 		"branding": {
-			"eyebrow": "中文：Branding (optional)",
+			"eyebrow": "Branding (optional)",
 			"title": "上传工作区标志"
 		}
 	},
