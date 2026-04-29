@@ -588,7 +588,18 @@ export const OperatorSidebar = ({
 					</SidebarMenuItem>
 					<SidebarMenuItem>
 						<div className="flex w-full items-center px-2 py-1.5">
-							<UserButton displayName={userDisplayName} email={userEmail} />
+							<UserButton
+								displayName={userDisplayName}
+								email={userEmail}
+								labels={{
+									operatorFallback: t("auth.userButton.operatorFallback"),
+									signingOut: t("auth.userButton.signingOut"),
+									userSettings: t("auth.userButton.userSettings"),
+									language: t("auth.userButton.language"),
+									changePassword: t("auth.userButton.changePassword"),
+									logOut: t("auth.userButton.logOut"),
+								}}
+							/>
 						</div>
 					</SidebarMenuItem>
 				</SidebarMenu>

@@ -74,14 +74,6 @@
 			"title": "Getting started",
 			"descriptionNew": "Get from zero to a delivered hello_world message in under five minutes.",
 			"descriptionReview": "Review your onboarding steps or reconfigure your channel."
-		},
-		"pendingAccess": {
-			"title": "Workspace access pending",
-			"accessControl": "Access control",
-			"membershipRequired": "Workspace membership required",
-			"membershipDescription": "is authenticated, but workspace membership has not been provisioned yet.",
-			"actionRequired": "Action required",
-			"askAdmin": "Ask an administrator to grant access"
 		}
 	},
 	"support": {
@@ -123,5 +115,105 @@
 		"portuguese": "Português",
 		"chinese": "中文",
 		"switchLanguage": "Switch language"
+	},
+	"auth": {
+		"signIn": {
+			"eyebrow": "Bienvenido de nuevo",
+			"title": "Iniciar sesión",
+			"description": "Inicia sesión con el correo de tu equipo.",
+			"emailLabel": "Correo electrónico",
+			"passwordLabel": "Contraseña",
+			"forgotPassword": "¿Olvidaste tu contraseña?",
+			"authenticationErrorTitle": "Error de autenticación",
+			"authenticationErrorDescription": "El enlace de confirmación de correo puede haber caducado o ya haberse usado. Inicia sesión con tus credenciales o solicita un nuevo correo de confirmación.",
+			"signInFailedTitle": "Error al iniciar sesión",
+			"submitting": "Iniciando sesión...",
+			"submit": "Iniciar sesión",
+			"needAccount": "¿Necesitas una cuenta?",
+			"signUp": "Registrarse"
+		},
+		"signUp": {
+			"eyebrow": "Comenzar",
+			"title": "Registrarse",
+			"description": "Crea tu cuenta. Si llegaste desde una invitación, te enviaremos de vuelta después de verificar el correo.",
+			"emailLabel": "Correo electrónico",
+			"passwordLabel": "Contraseña",
+			"passwordDescription": "Usa al menos ocho caracteres para cuentas de operador locales y de staging.",
+			"signUpFailedTitle": "Error al registrarse",
+			"accountCreatedTitle": "Cuenta creada",
+			"accountCreatedDescription": "Cuenta creada. Si la confirmación por correo está habilitada para este espacio de trabajo, revisa tu bandeja antes de iniciar sesión.",
+			"submitting": "Creando cuenta...",
+			"submit": "Registrarse",
+			"alreadyHaveAccount": "¿Ya tienes una cuenta?",
+			"signIn": "Iniciar sesión"
+		},
+		"forgotPassword": {
+			"eyebrow": "Recuperación de cuenta",
+			"title": "Restablecer contraseña",
+			"description": "Introduce tu correo y te enviaremos un enlace de restablecimiento.",
+			"emailSentTitle": "Correo enviado",
+			"emailSentDescription": "Revisa tu correo para ver el enlace de restablecimiento de contraseña.",
+			"emailLabel": "Correo electrónico",
+			"errorTitle": "Error",
+			"submitting": "Enviando...",
+			"submit": "Enviar enlace de restablecimiento",
+			"rememberPassword": "¿Recuerdas tu contraseña?",
+			"signIn": "Iniciar sesión"
+		},
+		"updatePassword": {
+			"passwordsDoNotMatch": "Las contraseñas no coinciden.",
+			"passwordTooShort": "La contraseña debe tener al menos 8 caracteres.",
+			"updatedTitle": "Contraseña actualizada",
+			"updatedDescription": "Tu contraseña ha cambiado. Redirigiéndote a la aplicación...",
+			"resetTitle": "Restablecer contraseña",
+			"verifyingDescription": "Verificando tu enlace de restablecimiento...",
+			"waitingTitle": "Esperando sesión",
+			"expiredLink": "Si esta página no carga, tu enlace de restablecimiento puede haber caducado.",
+			"requestNewLink": "Solicita uno nuevo.",
+			"eyebrow": "Seguridad de la cuenta",
+			"setNewTitle": "Establecer nueva contraseña",
+			"description": "Elige una contraseña segura para tu cuenta.",
+			"newPasswordLabel": "Nueva contraseña",
+			"confirmPasswordLabel": "Confirmar contraseña",
+			"errorTitle": "Error",
+			"submitting": "Actualizando...",
+			"submit": "Actualizar contraseña"
+		},
+		"userButton": {
+			"operatorFallback": "Operador",
+			"signingOut": "Cerrando sesión…",
+			"userSettings": "Configuración de usuario",
+			"language": "Idioma",
+			"changePassword": "Cambiar contraseña",
+			"logOut": "Cerrar sesión"
+		}
+	},
+	"createWorkspace": {
+		"brand": "Switchbord",
+		"title": "Crear un nuevo espacio de trabajo",
+		"description": "Configura un nuevo espacio de trabajo para gestionar conversaciones de WhatsApp.",
+		"form": {
+			"cardTitle": "Detalles del espacio de trabajo",
+			"cardDescription": "Elige un nombre para tu espacio de trabajo. Puedes cambiarlo más tarde.",
+			"nameLabel": "Nombre del espacio de trabajo",
+			"namePlaceholder": "Mi empresa",
+			"slugLabel": "Slug",
+			"timezoneLabel": "Zona horaria",
+			"nameValidationError": "El nombre del espacio de trabajo debe tener entre 2 y 64 caracteres.",
+			"fallbackError": "Algo salió mal.",
+			"networkError": "Error de red. Inténtalo de nuevo.",
+			"creating": "Creando…",
+			"submit": "Crear espacio de trabajo"
+		}
+	},
+	"pendingAccess": {
+		"brand": "Switchbord",
+		"title": "Acceso al espacio de trabajo pendiente",
+		"accessControl": "Control de acceso",
+		"membershipRequired": "Se requiere membresía del espacio de trabajo",
+		"membershipDescription": "{email} está autenticado, pero la membresía del espacio de trabajo aún no se ha aprovisionado.",
+		"signedInUser": "Usuario autenticado",
+		"actionRequired": "Acción requerida",
+		"askAdmin": "Pide a un administrador que conceda acceso"
 	}
 }

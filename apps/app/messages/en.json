@@ -74,14 +74,6 @@
 			"title": "Getting started",
 			"descriptionNew": "Get from zero to a delivered hello_world message in under five minutes.",
 			"descriptionReview": "Review your onboarding steps or reconfigure your channel."
-		},
-		"pendingAccess": {
-			"title": "Workspace access pending",
-			"accessControl": "Access control",
-			"membershipRequired": "Workspace membership required",
-			"membershipDescription": "is authenticated, but workspace membership has not been provisioned yet.",
-			"actionRequired": "Action required",
-			"askAdmin": "Ask an administrator to grant access"
 		}
 	},
 	"support": {
@@ -123,5 +115,105 @@
 		"portuguese": "Português",
 		"chinese": "中文",
 		"switchLanguage": "Switch language"
+	},
+	"auth": {
+		"signIn": {
+			"eyebrow": "Welcome back",
+			"title": "Sign in",
+			"description": "Sign in with your team email.",
+			"emailLabel": "Email",
+			"passwordLabel": "Password",
+			"forgotPassword": "Forgot password?",
+			"authenticationErrorTitle": "Authentication error",
+			"authenticationErrorDescription": "The email confirmation link may have expired or already been used. Please sign in with your credentials or request a new confirmation email.",
+			"signInFailedTitle": "Sign-in failed",
+			"submitting": "Signing in...",
+			"submit": "Sign in",
+			"needAccount": "Need an account?",
+			"signUp": "Sign up"
+		},
+		"signUp": {
+			"eyebrow": "Get started",
+			"title": "Sign up",
+			"description": "Create your account. If you arrived from an invite, we will send you back to it after email verification.",
+			"emailLabel": "Email",
+			"passwordLabel": "Password",
+			"passwordDescription": "Use at least eight characters for local and staged operator accounts.",
+			"signUpFailedTitle": "Sign-up failed",
+			"accountCreatedTitle": "Account created",
+			"accountCreatedDescription": "Account created. If email confirmation is enabled for this workspace, check your inbox before signing in.",
+			"submitting": "Creating account...",
+			"submit": "Sign up",
+			"alreadyHaveAccount": "Already have an account?",
+			"signIn": "Sign in"
+		},
+		"forgotPassword": {
+			"eyebrow": "Account recovery",
+			"title": "Reset password",
+			"description": "Enter your email and we will send you a reset link.",
+			"emailSentTitle": "Email sent",
+			"emailSentDescription": "Check your email for a password reset link.",
+			"emailLabel": "Email",
+			"errorTitle": "Error",
+			"submitting": "Sending...",
+			"submit": "Send reset link",
+			"rememberPassword": "Remember your password?",
+			"signIn": "Sign in"
+		},
+		"updatePassword": {
+			"passwordsDoNotMatch": "Passwords do not match.",
+			"passwordTooShort": "Password must be at least 8 characters.",
+			"updatedTitle": "Password updated",
+			"updatedDescription": "Your password has been changed. Redirecting you to the app...",
+			"resetTitle": "Reset password",
+			"verifyingDescription": "Verifying your reset link...",
+			"waitingTitle": "Waiting for session",
+			"expiredLink": "If this page does not load, your reset link may have expired.",
+			"requestNewLink": "Request a new one.",
+			"eyebrow": "Account security",
+			"setNewTitle": "Set new password",
+			"description": "Choose a strong password for your account.",
+			"newPasswordLabel": "New password",
+			"confirmPasswordLabel": "Confirm password",
+			"errorTitle": "Error",
+			"submitting": "Updating...",
+			"submit": "Update password"
+		},
+		"userButton": {
+			"operatorFallback": "Operator",
+			"signingOut": "Signing out…",
+			"userSettings": "User settings",
+			"language": "Language",
+			"changePassword": "Change password",
+			"logOut": "Log out"
+		}
+	},
+	"createWorkspace": {
+		"brand": "Switchbord",
+		"title": "Create a new workspace",
+		"description": "Set up a new workspace to manage WhatsApp conversations.",
+		"form": {
+			"cardTitle": "Workspace details",
+			"cardDescription": "Choose a name for your workspace. You can change it later.",
+			"nameLabel": "Workspace name",
+			"namePlaceholder": "My Company",
+			"slugLabel": "Slug",
+			"timezoneLabel": "Timezone",
+			"nameValidationError": "Workspace name must be 2-64 characters.",
+			"fallbackError": "Something went wrong.",
+			"networkError": "Network error. Please try again.",
+			"creating": "Creating…",
+			"submit": "Create Workspace"
+		}
+	},
+	"pendingAccess": {
+		"brand": "Switchbord",
+		"title": "Workspace access pending",
+		"accessControl": "Access control",
+		"membershipRequired": "Workspace membership required",
+		"membershipDescription": "{email} is authenticated, but workspace membership has not been provisioned yet.",
+		"signedInUser": "Signed-in user",
+		"actionRequired": "Action required",
+		"askAdmin": "Ask an administrator to grant access"
 	}
 }

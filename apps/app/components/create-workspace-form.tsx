@@ -28,10 +28,40 @@ const toSlug = (value: string) =>
 		.replace(/^-|-$/g, "")
 		.slice(0, 48) || "workspace";
 
+export type CreateWorkspaceFormLabels = {
+	cardTitle: string;
+	cardDescription: string;
+	nameLabel: string;
+	namePlaceholder: string;
+	slugLabel: string;
+	timezoneLabel: string;
+	nameValidationError: string;
+	fallbackError: string;
+	networkError: string;
+	creating: string;
+	submit: string;
+};
+
+const defaultLabels: CreateWorkspaceFormLabels = {
+	cardTitle: "Workspace details",
+	cardDescription: "Choose a name for your workspace. You can change it later.",
+	nameLabel: "Workspace name",
+	namePlaceholder: "My Company",
+	slugLabel: "Slug",
+	timezoneLabel: "Timezone",
+	nameValidationError: "Workspace name must be 2-64 characters.",
+	fallbackError: "Something went wrong.",
+	networkError: "Network error. Please try again.",
+	creating: "Creating…",
+	submit: "Create Workspace",
+};
+
 export const CreateWorkspaceForm = ({
 	redirectTo = "/welcome",
+	labels = defaultLabels,
 }: {
 	readonly redirectTo?: string;
+	readonly labels?: CreateWorkspaceFormLabels;
 }) => {
 	const router = useRouter();
 	const [name, setName] = useState("");
@@ -57,7 +87,7 @@ export const CreateWorkspaceForm = ({
 
 		const trimmed = name.trim();
 		if (trimmed.length < 2 || trimmed.length > 64) {
-			setError("Workspace name must be 2-64 characters.");
+			setError(labels.nameValidationError);
 			return;
 		}
 
@@ -72,7 +102,7 @@ export const CreateWorkspaceForm = ({
 
 			if (!res.ok) {
 				const data = (await res.json()) as { error?: string };
-				setError(data.error ?? "Something went wrong.");
+				setError(data.error ?? labels.fallbackError);
 				return;
 			}
 
@@ -94,7 +124,7 @@ export const CreateWorkspaceForm = ({
 			router.push(redirectTo as Route);
 			router.refresh();
 		} catch {
-			setError("Network error. Please try again.");
+			setError(labels.networkError);
 		} finally {
 			setLoading(false);
 		}
@@ -103,10 +133,8 @@ export const CreateWorkspaceForm = ({
 	return (
 		<Card className="border-border/70">
 			<CardHeader>
-				<CardTitle>Workspace details</CardTitle>
-				<CardDescription>
-					Choose a name for your workspace. You can change it later.
-				</CardDescription>
+				<CardTitle>{labels.cardTitle}</CardTitle>
+				<CardDescription>{labels.cardDescription}</CardDescription>
 			</CardHeader>
 			<CardContent>
 				<form onSubmit={handleSubmit} className="flex flex-col gap-4">
@@ -115,7 +143,7 @@ export const CreateWorkspaceForm = ({
 							htmlFor="workspace-name"
 							className="text-sm font-medium text-foreground"
 						>
-							Workspace name
+							{labels.nameLabel}
 						</label>
 						<Input
 							id="workspace-name"
@@ -123,7 +151,7 @@ export const CreateWorkspaceForm = ({
 							required
 							minLength={2}
 							maxLength={64}
-							placeholder="My Company"
+							placeholder={labels.namePlaceholder}
 							value={name}
 							onChange={(e) => setName(e.target.value)}
 							disabled={loading}
@@ -131,7 +159,7 @@ export const CreateWorkspaceForm = ({
 						/>
 						{name.trim().length > 0 && (
 							<p className="text-xs text-muted-foreground">
-								Slug: <span className="font-mono">{slug}</span>
+								{labels.slugLabel}: <span className="font-mono">{slug}</span>
 							</p>
 						)}
 					</div>
@@ -141,7 +169,7 @@ export const CreateWorkspaceForm = ({
 							htmlFor="workspace-timezone"
 							className="text-sm font-medium text-foreground"
 						>
-							Timezone
+							{labels.timezoneLabel}
 						</label>
 						<Select
 							value={timezone}
@@ -170,10 +198,10 @@ export const CreateWorkspaceForm = ({
 					<Button type="submit" disabled={loading} className="w-full">
 						{loading ? (
 							<>
-								<Loader2 className="mr-2 size-4 animate-spin" /> Creating…
+								<Loader2 className="mr-2 size-4 animate-spin" /> {labels.creating}
 							</>
 						) : (
-							"Create Workspace"
+							labels.submit
 						)}
 					</Button>
 				</form>

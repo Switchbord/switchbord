@@ -15,6 +15,7 @@ import {
 	EmptyTitle,
 } from "@repo/design-system/components/ui/empty";
 import type { Route } from "next";
+import { getTranslations } from "next-intl/server";
 import { redirect } from "next/navigation";
 import { resolveOperatorWorkspaceAccessForRequest } from "@/lib/operator-access";
 
@@ -39,35 +40,46 @@ const PendingAccessPage = async () => {
 		redirect("/create-workspace" as Route);
 	}
 
+	const t = await getTranslations();
+	const userButtonLabels = {
+		operatorFallback: t("auth.userButton.operatorFallback"),
+		signingOut: t("auth.userButton.signingOut"),
+		userSettings: t("auth.userButton.userSettings"),
+		language: t("auth.userButton.language"),
+		changePassword: t("auth.userButton.changePassword"),
+		logOut: t("auth.userButton.logOut"),
+	};
+
 	return (
 		<div className="min-h-screen bg-background px-6 py-10 text-foreground">
 			<div className="mx-auto flex w-full max-w-3xl flex-col gap-6">
 				<div className="flex items-center justify-between gap-3">
 					<div>
 						<p className="text-xs uppercase tracking-[0.32em] text-muted-foreground">
-							Switchbord
+							{t("pendingAccess.brand")}
 						</p>
 						<h1 className="text-2xl font-semibold tracking-tight">
-							Workspace access pending
+							{t("pendingAccess.title")}
 						</h1>
 					</div>
-					<UserButton />
+					<UserButton labels={userButtonLabels} />
 				</div>
 
 				<Card className="border-border/70">
 					<CardHeader>
-						<CardDescription>Access control</CardDescription>
-						<CardTitle>Workspace membership required</CardTitle>
+						<CardDescription>{t("pendingAccess.accessControl")}</CardDescription>
+						<CardTitle>{t("pendingAccess.membershipRequired")}</CardTitle>
 						<CardDescription>
-							{authState.user?.email ?? "Signed-in user"} is authenticated, but
-							workspace membership has not been provisioned yet.
+							{t("pendingAccess.membershipDescription", {
+								email: authState.user?.email ?? t("pendingAccess.signedInUser"),
+							})}
 						</CardDescription>
 					</CardHeader>
 					<CardContent>
 						<Empty className="min-h-0 items-start rounded-xl border border-border/70 px-0 py-0 shadow-none">
 							<EmptyHeader className="items-start gap-3 px-6 py-6 text-left">
-								<Badge variant="secondary">Action required</Badge>
-								<EmptyTitle>Ask an administrator to grant access</EmptyTitle>
+								<Badge variant="secondary">{t("pendingAccess.actionRequired")}</Badge>
+								<EmptyTitle>{t("pendingAccess.askAdmin")}</EmptyTitle>
 								<EmptyDescription>{access.nextStep}</EmptyDescription>
 							</EmptyHeader>
 						</Empty>

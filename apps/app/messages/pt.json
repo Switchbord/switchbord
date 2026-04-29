@@ -74,14 +74,6 @@
 			"title": "Getting started",
 			"descriptionNew": "Get from zero to a delivered hello_world message in under five minutes.",
 			"descriptionReview": "Review your onboarding steps or reconfigure your channel."
-		},
-		"pendingAccess": {
-			"title": "Workspace access pending",
-			"accessControl": "Access control",
-			"membershipRequired": "Workspace membership required",
-			"membershipDescription": "is authenticated, but workspace membership has not been provisioned yet.",
-			"actionRequired": "Action required",
-			"askAdmin": "Ask an administrator to grant access"
 		}
 	},
 	"support": {
@@ -123,5 +115,105 @@
 		"portuguese": "Português",
 		"chinese": "中文",
 		"switchLanguage": "Switch language"
+	},
+	"auth": {
+		"signIn": {
+			"eyebrow": "Bem-vindo de volta",
+			"title": "Entrar",
+			"description": "Entre com o e-mail da sua equipe.",
+			"emailLabel": "E-mail",
+			"passwordLabel": "Senha",
+			"forgotPassword": "Esqueceu a senha?",
+			"authenticationErrorTitle": "Erro de autenticação",
+			"authenticationErrorDescription": "O link de confirmação de e-mail pode ter expirado ou já ter sido usado. Entre com suas credenciais ou solicite um novo e-mail de confirmação.",
+			"signInFailedTitle": "Falha ao entrar",
+			"submitting": "Entrando...",
+			"submit": "Entrar",
+			"needAccount": "Precisa de uma conta?",
+			"signUp": "Cadastrar"
+		},
+		"signUp": {
+			"eyebrow": "Começar",
+			"title": "Cadastrar",
+			"description": "Crie sua conta. Se você veio de um convite, enviaremos você de volta após a verificação do e-mail.",
+			"emailLabel": "E-mail",
+			"passwordLabel": "Senha",
+			"passwordDescription": "Use pelo menos oito caracteres para contas de operador locais e de staging.",
+			"signUpFailedTitle": "Falha ao cadastrar",
+			"accountCreatedTitle": "Conta criada",
+			"accountCreatedDescription": "Conta criada. Se a confirmação por e-mail estiver ativada para este workspace, verifique sua caixa de entrada antes de entrar.",
+			"submitting": "Criando conta...",
+			"submit": "Cadastrar",
+			"alreadyHaveAccount": "Já tem uma conta?",
+			"signIn": "Entrar"
+		},
+		"forgotPassword": {
+			"eyebrow": "Recuperação de conta",
+			"title": "Redefinir senha",
+			"description": "Informe seu e-mail e enviaremos um link de redefinição.",
+			"emailSentTitle": "E-mail enviado",
+			"emailSentDescription": "Verifique seu e-mail para o link de redefinição de senha.",
+			"emailLabel": "E-mail",
+			"errorTitle": "Erro",
+			"submitting": "Enviando...",
+			"submit": "Enviar link de redefinição",
+			"rememberPassword": "Lembrou sua senha?",
+			"signIn": "Entrar"
+		},
+		"updatePassword": {
+			"passwordsDoNotMatch": "As senhas não coincidem.",
+			"passwordTooShort": "A senha deve ter pelo menos 8 caracteres.",
+			"updatedTitle": "Senha atualizada",
+			"updatedDescription": "Sua senha foi alterada. Redirecionando para o app...",
+			"resetTitle": "Redefinir senha",
+			"verifyingDescription": "Verificando seu link de redefinição...",
+			"waitingTitle": "Aguardando sessão",
+			"expiredLink": "Se esta página não carregar, seu link de redefinição pode ter expirado.",
+			"requestNewLink": "Solicite um novo.",
+			"eyebrow": "Segurança da conta",
+			"setNewTitle": "Definir nova senha",
+			"description": "Escolha uma senha forte para sua conta.",
+			"newPasswordLabel": "Nova senha",
+			"confirmPasswordLabel": "Confirmar senha",
+			"errorTitle": "Erro",
+			"submitting": "Atualizando...",
+			"submit": "Atualizar senha"
+		},
+		"userButton": {
+			"operatorFallback": "Operador",
+			"signingOut": "Saindo…",
+			"userSettings": "Configurações do usuário",
+			"language": "Idioma",
+			"changePassword": "Alterar senha",
+			"logOut": "Sair"
+		}
+	},
+	"createWorkspace": {
+		"brand": "Switchbord",
+		"title": "Criar novo workspace",
+		"description": "Configure um novo workspace para gerenciar conversas do WhatsApp.",
+		"form": {
+			"cardTitle": "Detalhes do workspace",
+			"cardDescription": "Escolha um nome para seu workspace. Você pode alterá-lo depois.",
+			"nameLabel": "Nome do workspace",
+			"namePlaceholder": "Minha empresa",
+			"slugLabel": "Slug",
+			"timezoneLabel": "Fuso horário",
+			"nameValidationError": "O nome do workspace deve ter 2 a 64 caracteres.",
+			"fallbackError": "Algo deu errado.",
+			"networkError": "Erro de rede. Tente novamente.",
+			"creating": "Criando…",
+			"submit": "Criar workspace"
+		}
+	},
+	"pendingAccess": {
+		"brand": "Switchbord",
+		"title": "Acesso ao workspace pendente",
+		"accessControl": "Controle de acesso",
+		"membershipRequired": "Associação ao workspace necessária",
+		"membershipDescription": "{email} está autenticado, mas a associação ao workspace ainda não foi provisionada.",
+		"signedInUser": "Usuário autenticado",
+		"actionRequired": "Ação necessária",
+		"askAdmin": "Peça a um administrador para conceder acesso"
 	}
 }

@@ -74,14 +74,6 @@
 			"title": "Per iniziare",
 			"descriptionNew": "Da zero a un messaggio hello_world consegnato in meno di cinque minuti.",
 			"descriptionReview": "Rivedi i passaggi di onboarding o riconfigura il tuo canale."
-		},
-		"pendingAccess": {
-			"title": "Accesso all'area di lavoro in attesa",
-			"accessControl": "Controllo accessi",
-			"membershipRequired": "Appartenenza all'area di lavoro richiesta",
-			"membershipDescription": "è autenticato, ma l'appartenenza all'area di lavoro non è ancora stata predisposta.",
-			"actionRequired": "Azione richiesta",
-			"askAdmin": "Chiedi a un amministratore di concedere l'accesso"
 		}
 	},
 	"support": {
@@ -123,5 +115,105 @@
 		"portuguese": "Português",
 		"chinese": "中文",
 		"switchLanguage": "Cambia lingua"
+	},
+	"auth": {
+		"signIn": {
+			"eyebrow": "Bentornato",
+			"title": "Accedi",
+			"description": "Accedi con l’email del tuo team.",
+			"emailLabel": "Email",
+			"passwordLabel": "Password",
+			"forgotPassword": "Password dimenticata?",
+			"authenticationErrorTitle": "Errore di autenticazione",
+			"authenticationErrorDescription": "Il link di conferma email potrebbe essere scaduto o già utilizzato. Accedi con le tue credenziali o richiedi una nuova email di conferma.",
+			"signInFailedTitle": "Accesso non riuscito",
+			"submitting": "Accesso in corso...",
+			"submit": "Accedi",
+			"needAccount": "Hai bisogno di un account?",
+			"signUp": "Registrati"
+		},
+		"signUp": {
+			"eyebrow": "Inizia",
+			"title": "Registrati",
+			"description": "Crea il tuo account. Se arrivi da un invito, ti rimanderemo lì dopo la verifica email.",
+			"emailLabel": "Email",
+			"passwordLabel": "Password",
+			"passwordDescription": "Usa almeno otto caratteri per gli account operatore locali e staging.",
+			"signUpFailedTitle": "Registrazione non riuscita",
+			"accountCreatedTitle": "Account creato",
+			"accountCreatedDescription": "Account creato. Se la conferma email è abilitata per questa area di lavoro, controlla la posta prima di accedere.",
+			"submitting": "Creazione account...",
+			"submit": "Registrati",
+			"alreadyHaveAccount": "Hai già un account?",
+			"signIn": "Accedi"
+		},
+		"forgotPassword": {
+			"eyebrow": "Recupero account",
+			"title": "Reimposta password",
+			"description": "Inserisci la tua email e ti invieremo un link di reimpostazione.",
+			"emailSentTitle": "Email inviata",
+			"emailSentDescription": "Controlla la tua email per il link di reimpostazione password.",
+			"emailLabel": "Email",
+			"errorTitle": "Errore",
+			"submitting": "Invio...",
+			"submit": "Invia link di reimpostazione",
+			"rememberPassword": "Ricordi la password?",
+			"signIn": "Accedi"
+		},
+		"updatePassword": {
+			"passwordsDoNotMatch": "Le password non corrispondono.",
+			"passwordTooShort": "La password deve contenere almeno 8 caratteri.",
+			"updatedTitle": "Password aggiornata",
+			"updatedDescription": "La password è stata modificata. Reindirizzamento all’app...",
+			"resetTitle": "Reimposta password",
+			"verifyingDescription": "Verifica del link di reimpostazione...",
+			"waitingTitle": "In attesa della sessione",
+			"expiredLink": "Se questa pagina non si carica, il link di reimpostazione potrebbe essere scaduto.",
+			"requestNewLink": "Richiedine uno nuovo.",
+			"eyebrow": "Sicurezza account",
+			"setNewTitle": "Imposta nuova password",
+			"description": "Scegli una password sicura per il tuo account.",
+			"newPasswordLabel": "Nuova password",
+			"confirmPasswordLabel": "Conferma password",
+			"errorTitle": "Errore",
+			"submitting": "Aggiornamento...",
+			"submit": "Aggiorna password"
+		},
+		"userButton": {
+			"operatorFallback": "Operatore",
+			"signingOut": "Disconnessione…",
+			"userSettings": "Impostazioni utente",
+			"language": "Lingua",
+			"changePassword": "Cambia password",
+			"logOut": "Esci"
+		}
+	},
+	"createWorkspace": {
+		"brand": "Switchbord",
+		"title": "Crea una nuova area di lavoro",
+		"description": "Configura una nuova area di lavoro per gestire le conversazioni WhatsApp.",
+		"form": {
+			"cardTitle": "Dettagli area di lavoro",
+			"cardDescription": "Scegli un nome per la tua area di lavoro. Potrai cambiarlo in seguito.",
+			"nameLabel": "Nome area di lavoro",
+			"namePlaceholder": "La mia azienda",
+			"slugLabel": "Slug",
+			"timezoneLabel": "Fuso orario",
+			"nameValidationError": "Il nome dell’area di lavoro deve contenere 2-64 caratteri.",
+			"fallbackError": "Qualcosa è andato storto.",
+			"networkError": "Errore di rete. Riprova.",
+			"creating": "Creazione…",
+			"submit": "Crea area di lavoro"
+		}
+	},
+	"pendingAccess": {
+		"brand": "Switchbord",
+		"title": "Accesso all’area di lavoro in attesa",
+		"accessControl": "Controllo accessi",
+		"membershipRequired": "Appartenenza all’area di lavoro richiesta",
+		"membershipDescription": "{email} è autenticato, ma l’appartenenza all’area di lavoro non è ancora stata predisposta.",
+		"signedInUser": "Utente autenticato",
+		"actionRequired": "Azione richiesta",
+		"askAdmin": "Chiedi a un amministratore di concedere l’accesso"
 	}
 }

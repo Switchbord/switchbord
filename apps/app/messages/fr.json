@@ -74,14 +74,6 @@
 			"title": "Getting started",
 			"descriptionNew": "Get from zero to a delivered hello_world message in under five minutes.",
 			"descriptionReview": "Review your onboarding steps or reconfigure your channel."
-		},
-		"pendingAccess": {
-			"title": "Workspace access pending",
-			"accessControl": "Access control",
-			"membershipRequired": "Workspace membership required",
-			"membershipDescription": "is authenticated, but workspace membership has not been provisioned yet.",
-			"actionRequired": "Action required",
-			"askAdmin": "Ask an administrator to grant access"
 		}
 	},
 	"support": {
@@ -123,5 +115,105 @@
 		"portuguese": "Português",
 		"chinese": "中文",
 		"switchLanguage": "Switch language"
+	},
+	"auth": {
+		"signIn": {
+			"eyebrow": "Bon retour",
+			"title": "Se connecter",
+			"description": "Connectez-vous avec l’adresse e-mail de votre équipe.",
+			"emailLabel": "E-mail",
+			"passwordLabel": "Mot de passe",
+			"forgotPassword": "Mot de passe oublié ?",
+			"authenticationErrorTitle": "Erreur d’authentification",
+			"authenticationErrorDescription": "Le lien de confirmation e-mail a peut-être expiré ou a déjà été utilisé. Connectez-vous avec vos identifiants ou demandez un nouvel e-mail de confirmation.",
+			"signInFailedTitle": "Échec de la connexion",
+			"submitting": "Connexion...",
+			"submit": "Se connecter",
+			"needAccount": "Besoin d’un compte ?",
+			"signUp": "S’inscrire"
+		},
+		"signUp": {
+			"eyebrow": "Démarrer",
+			"title": "S’inscrire",
+			"description": "Créez votre compte. Si vous arrivez depuis une invitation, nous vous y renverrons après la vérification de l’e-mail.",
+			"emailLabel": "E-mail",
+			"passwordLabel": "Mot de passe",
+			"passwordDescription": "Utilisez au moins huit caractères pour les comptes opérateur locaux et de préproduction.",
+			"signUpFailedTitle": "Échec de l’inscription",
+			"accountCreatedTitle": "Compte créé",
+			"accountCreatedDescription": "Compte créé. Si la confirmation e-mail est activée pour cet espace de travail, vérifiez votre boîte de réception avant de vous connecter.",
+			"submitting": "Création du compte...",
+			"submit": "S’inscrire",
+			"alreadyHaveAccount": "Vous avez déjà un compte ?",
+			"signIn": "Se connecter"
+		},
+		"forgotPassword": {
+			"eyebrow": "Récupération du compte",
+			"title": "Réinitialiser le mot de passe",
+			"description": "Saisissez votre e-mail et nous vous enverrons un lien de réinitialisation.",
+			"emailSentTitle": "E-mail envoyé",
+			"emailSentDescription": "Consultez votre e-mail pour le lien de réinitialisation du mot de passe.",
+			"emailLabel": "E-mail",
+			"errorTitle": "Erreur",
+			"submitting": "Envoi...",
+			"submit": "Envoyer le lien de réinitialisation",
+			"rememberPassword": "Vous vous souvenez de votre mot de passe ?",
+			"signIn": "Se connecter"
+		},
+		"updatePassword": {
+			"passwordsDoNotMatch": "Les mots de passe ne correspondent pas.",
+			"passwordTooShort": "Le mot de passe doit contenir au moins 8 caractères.",
+			"updatedTitle": "Mot de passe mis à jour",
+			"updatedDescription": "Votre mot de passe a été modifié. Redirection vers l’application...",
+			"resetTitle": "Réinitialiser le mot de passe",
+			"verifyingDescription": "Vérification de votre lien de réinitialisation...",
+			"waitingTitle": "En attente de session",
+			"expiredLink": "Si cette page ne se charge pas, votre lien de réinitialisation a peut-être expiré.",
+			"requestNewLink": "Demandez-en un nouveau.",
+			"eyebrow": "Sécurité du compte",
+			"setNewTitle": "Définir un nouveau mot de passe",
+			"description": "Choisissez un mot de passe fort pour votre compte.",
+			"newPasswordLabel": "Nouveau mot de passe",
+			"confirmPasswordLabel": "Confirmer le mot de passe",
+			"errorTitle": "Erreur",
+			"submitting": "Mise à jour...",
+			"submit": "Mettre à jour le mot de passe"
+		},
+		"userButton": {
+			"operatorFallback": "Opérateur",
+			"signingOut": "Déconnexion…",
+			"userSettings": "Paramètres utilisateur",
+			"language": "Langue",
+			"changePassword": "Changer le mot de passe",
+			"logOut": "Se déconnecter"
+		}
+	},
+	"createWorkspace": {
+		"brand": "Switchbord",
+		"title": "Créer un nouvel espace de travail",
+		"description": "Configurez un nouvel espace de travail pour gérer les conversations WhatsApp.",
+		"form": {
+			"cardTitle": "Détails de l’espace de travail",
+			"cardDescription": "Choisissez un nom pour votre espace de travail. Vous pourrez le modifier plus tard.",
+			"nameLabel": "Nom de l’espace de travail",
+			"namePlaceholder": "Mon entreprise",
+			"slugLabel": "Slug",
+			"timezoneLabel": "Fuseau horaire",
+			"nameValidationError": "Le nom de l’espace de travail doit contenir 2 à 64 caractères.",
+			"fallbackError": "Une erreur est survenue.",
+			"networkError": "Erreur réseau. Veuillez réessayer.",
+			"creating": "Création…",
+			"submit": "Créer l’espace de travail"
+		}
+	},
+	"pendingAccess": {
+		"brand": "Switchbord",
+		"title": "Accès à l’espace de travail en attente",
+		"accessControl": "Contrôle d’accès",
+		"membershipRequired": "Appartenance à l’espace de travail requise",
+		"membershipDescription": "{email} est authentifié, mais l’appartenance à l’espace de travail n’a pas encore été provisionnée.",
+		"signedInUser": "Utilisateur connecté",
+		"actionRequired": "Action requise",
+		"askAdmin": "Demandez à un administrateur d’accorder l’accès"
 	}
 }
