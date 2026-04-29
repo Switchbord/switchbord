@@ -11,7 +11,6 @@ import { SaveIcon, Trash2Icon } from "lucide-react";
 import type { Route } from "next";
 import { useRouter } from "next/navigation";
 import { useCallback, useState } from "react";
-import type { AgentRow } from "@/app/agents/page";
 import { ModelCombobox } from "@/components/model-combobox";
 
 export type AgentFormState = {
@@ -39,19 +38,6 @@ export const EMPTY_AGENT: AgentFormState = {
 	enabled_tools: [],
 	mcp_servers: [],
 };
-
-export const agentToFormState = (agent: AgentRow): AgentFormState => ({
-	name: agent.name,
-	description: agent.description ?? "",
-	system_prompt: agent.system_prompt,
-	model: agent.model,
-	temperature: agent.temperature,
-	max_tokens: agent.max_tokens,
-	is_active: agent.is_active,
-	implementer_enabled: agent.implementer_enabled ?? false,
-	enabled_tools: agent.enabled_tools ?? [],
-	mcp_servers: agent.mcp_servers ?? [],
-});
 
 /**
  * Self-contained form for creating or editing an agent's core configuration.

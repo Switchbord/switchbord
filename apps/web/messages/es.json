@@ -23,13 +23,384 @@
 		"security": "Seguridad",
 		"customers": "Clientes",
 		"changelog": "Novedades",
-		"docs": "Documentación",
+		"docs": "Docs",
 		"signIn": "Iniciar sesión",
 		"getStarted": "Empezar",
 		"openMenu": "Abrir menú",
-		"closeMenu": "Cerrar menú"
+		"closeMenu": "Cerrar menú",
+		"menus": {
+			"solutions": {
+				"acquisition": {
+					"title": "Acquisition",
+					"clickToMessageAds": {
+						"name": "Click-to-Message Ads",
+						"description": "Turn ad clicks into WhatsApp conversations"
+					},
+					"subscriberCollection": {
+						"name": "Subscriber Collection",
+						"description": "Grow your opt-in audience on messaging channels"
+					},
+					"appointmentBooking": {
+						"name": "Appointment Booking",
+						"description": "Let customers book directly in chat"
+					},
+					"leadQualification": {
+						"name": "Lead Qualification",
+						"description": "Auto-qualify inbound leads via conversational flows"
+					}
+				},
+				"conversion": {
+					"title": "Conversion",
+					"productRecommendations": {
+						"name": "Product Recommendations",
+						"description": "Suggest products based on chat context"
+					},
+					"abandonedCartRecovery": {
+						"name": "Abandoned Cart Recovery",
+						"description": "Recover carts with timely WhatsApp nudges"
+					},
+					"backInStockAlerts": {
+						"name": "Back-in-Stock Alerts",
+						"description": "Notify customers when products return"
+					},
+					"faqAutomation": {
+						"name": "FAQ Automation",
+						"description": "Answer common questions automatically"
+					},
+					"campaigns": {
+						"name": "Campaigns",
+						"description": "Broadcast targeted messages to segments"
+					}
+				},
+				"retention": {
+					"title": "Retention",
+					"customerService": {
+						"name": "Customer Service",
+						"description": "Unified inbox for all support conversations"
+					},
+					"winBack": {
+						"name": "Win-back",
+						"description": "Re-engage inactive customers automatically"
+					},
+					"referrals": {
+						"name": "Referrals",
+						"description": "Turn happy customers into advocates"
+					},
+					"specialOccasions": {
+						"name": "Special Occasions",
+						"description": "Send birthday and anniversary messages"
+					},
+					"reviews": {
+						"name": "Reviews",
+						"description": "Request reviews at the right moment"
+					},
+					"transactionalUpdates": {
+						"name": "Transactional Updates",
+						"description": "Order confirmations, shipping, and receipts"
+					}
+				}
+			},
+			"product": {
+				"core": {
+					"title": "Core",
+					"integrations": {
+						"name": "Integrations",
+						"description": "Connect your shop, CRM, and service desk"
+					},
+					"channels": {
+						"name": "Channels",
+						"description": "WhatsApp, Instagram, Messenger, and Webchat"
+					},
+					"automations": {
+						"name": "Automations",
+						"description": "No-code journey builder with triggers and conditions"
+					},
+					"analytics": {
+						"name": "Analytics",
+						"description": "Revenue attribution and journey performance"
+					},
+					"audiences": {
+						"name": "Audiences",
+						"description": "Segment contacts by behavior and attributes"
+					},
+					"campaigns": {
+						"name": "Campaigns",
+						"description": "Schedule and broadcast to segments"
+					},
+					"inbox": {
+						"name": "Inbox",
+						"description": "Shared team inbox with assignment and status"
+					}
+				},
+				"automations": {
+					"title": "Automations",
+					"conversationTrees": {
+						"name": "Conversation Trees",
+						"description": "Drag-and-drop flow builder with branching"
+					},
+					"triggers": {
+						"name": "Triggers",
+						"description": "Event-based, time-based, and webhook triggers"
+					},
+					"conditionsBranching": {
+						"name": "Conditions & Branching",
+						"description": "Route conversations based on customer data"
+					},
+					"tagsProperties": {
+						"name": "Tags & Properties",
+						"description": "Segment and personalize with custom attributes"
+					},
+					"abTesting": {
+						"name": "A/B Testing",
+						"description": "Test messages and journeys with split nodes"
+					},
+					"personalisation": {
+						"name": "Personalisation",
+						"description": "Dynamic variables from contact and order data"
+					},
+					"waitsDelays": {
+						"name": "Waits & Delays",
+						"description": "Timed follow-ups and re-engagement sequences"
+					}
+				},
+				"platform": {
+					"title": "Platform",
+					"channels": {
+						"name": "Channels",
+						"description": "WhatsApp Cloud API — fully managed"
+					},
+					"integrations": {
+						"name": "Integrations",
+						"description": "Shopify, WooCommerce, CRM connectors"
+					},
+					"apiWebhooks": {
+						"name": "API & Webhooks",
+						"description": "REST API, webhooks, and developer tools"
+					},
+					"importExport": {
+						"name": "Import & Export",
+						"description": "Migrate contacts and templates easily"
+					},
+					"customerProfiles": {
+						"name": "Customer Profiles",
+						"description": "Unified view of every customer interaction"
+					},
+					"optInManagement": {
+						"name": "Opt-in Management",
+						"description": "GDPR-compliant consent collection"
+					},
+					"aiAgents": {
+						"name": "AI Agents",
+						"description": "Configure AI agents for automated responses"
+					}
+				}
+			},
+			"docs": {
+				"resources": {
+					"title": "Resources",
+					"documentation": {
+						"name": "Documentation",
+						"description": "Guides, concepts, and technical documentation"
+					},
+					"apiReference": {
+						"name": "API Reference",
+						"description": "Full REST API reference for developers"
+					},
+					"changelog": {
+						"name": "Changelog",
+						"description": "Latest updates and product improvements"
+					},
+					"github": {
+						"name": "GitHub",
+						"description": "Source code, issues, and contributions"
+					}
+				}
+			}
+		}
 	},
 	"audit": {
 		"status": "La internacionalización está activa en el runtime de marketing. Esta versión añade negociación de idioma en web e incluye este paquete en Languine para que el texto de las páginas pueda traducirse continuamente."
+	},
+	"home": {
+		"hero": {
+			"badge": "Operaciones de WhatsApp open source",
+			"title": "The WhatsApp operations platform for growing teams.",
+			"titleHighlight": "Open source.",
+			"description": "Manage broadcasts, templates, and customer conversations at scale. Self-host for full data sovereignty, or use our EU-hosted cloud.",
+			"primaryCta": "Empieza gratis",
+			"secondaryCta": "Dale estrella en GitHub",
+			"bullets": {
+				"license": "AGPLv3 licensed",
+				"selfHost": "Self-host ready",
+				"italianCloud": "Italian-hosted cloud"
+			}
+		},
+		"mockup": {
+			"typeMessage": "Type a message…"
+		},
+		"featuresSection": {
+			"title": "Everything you need for WhatsApp ops",
+			"description": "Built for teams that need reliability, control, and transparency."
+		},
+		"features": {
+			"webhook": {
+				"title": "Webhook-first architecture",
+				"description": "Receive and process WhatsApp webhooks with a durable, type-safe pipeline. No polling, no missed events."
+			},
+			"templates": {
+				"title": "Template management & sends",
+				"description": "Register, validate, and send WhatsApp message templates. Full lifecycle management with approval tracking."
+			},
+			"inbox": {
+				"title": "Operator inbox with realtime",
+				"description": "Live conversation view for your support team. Realtime updates via Supabase subscriptions."
+			},
+			"outbox": {
+				"title": "Durable outbox queue",
+				"description": "Guaranteed message delivery with a transactional outbox pattern. No messages lost, ever."
+			},
+			"secrets": {
+				"title": "Workspace secrets vault",
+				"description": "Securely store API keys, tokens, and provider credentials per workspace. Encrypted at rest."
+			},
+			"sovereignty": {
+				"title": "Self-hosting & data sovereignty",
+				"description": "Run on your own infrastructure with Docker for complete data sovereignty, or use our EU-hosted cloud. Your data never leaves your control."
+			}
+		},
+		"preview": {
+			"title": "See it in action",
+			"description": "A quick peek at the operator experience.",
+			"cards": {
+				"inbox": {
+					"label": "inbox",
+					"title": "Shared inbox"
+				},
+				"broadcasts": {
+					"label": "broadcasts",
+					"title": "Broadcast campaigns",
+					"springPromo": "Spring promo",
+					"sent": "Sent",
+					"springStats": "1,284 recipients · 62% read",
+					"blackFriday": "Black Friday warm-up",
+					"scheduled": "Scheduled",
+					"blackFridayStats": "3,120 recipients · Nov 22, 09:00",
+					"abandonedCart": "Abandoned cart",
+					"draft": "Draft",
+					"abandonedCartStats": "Triggered · 24h after exit"
+				},
+				"settings": {
+					"label": "settings",
+					"title": "Workspace settings",
+					"webhookUrl": "Webhook URL",
+					"whatsappCloudApi": "WhatsApp Cloud API",
+					"connected": "Connected · Verified business",
+					"secretsVault": "Secrets vault",
+					"keys": "4 keys",
+					"encrypted": "Encrypted at rest"
+				}
+			}
+		},
+		"docs": {
+			"title": "Start building in minutes",
+			"description": "Everything you need to go from zero to production.",
+			"quickstart": {
+				"title": "Quickstart",
+				"description": "Get from zero to a delivered message in 5 min.",
+				"link": "Read guide"
+			},
+			"api": {
+				"title": "API Reference",
+				"description": "Full REST API for contacts, messages, and campaigns.",
+				"link": "Explore API"
+			},
+			"selfHosting": {
+				"title": "Self-hosting",
+				"description": "Deploy on your infrastructure with Docker Compose.",
+				"link": "Deploy guide"
+			}
+		},
+		"openSource": {
+			"badge": "Open Source",
+			"title": "Transparent by default",
+			"description": "Switchbord is licensed under AGPLv3. Read every line of code, audit the security, and deploy on your own terms.",
+			"cards": {
+				"license": {
+					"title": "AGPLv3 Licensed",
+					"description": "Fully open source. Fork it, modify it, contribute back."
+				},
+				"docker": {
+					"title": "Self-host with Docker",
+					"description": "One command to run the full stack on your infrastructure."
+				},
+				"deployAnywhere": {
+					"title": "Deploy anywhere",
+					"description": "Vercel + Railway + Supabase. Or bring your own cloud provider."
+				},
+				"oneClick": {
+					"title": "One-click deploy",
+					"description": "Deploy buttons for Railway and Vercel. Up and running in minutes."
+				}
+			},
+			"buttons": {
+				"github": "View on GitHub",
+				"selfHosting": "Self-hosting guide",
+				"railway": "Deploy to Railway",
+				"vercel": "Deploy to Vercel"
+			}
+		},
+		"tech": {
+			"title": "Built with modern tools",
+			"description": "A stack you already know and trust."
+		}
+	},
+	"cta": {
+		"sticky": {
+			"prompt": "¿Listo para lanzar operaciones de WhatsApp?",
+			"button": "Empieza gratis →"
+		}
+	},
+	"socialProof": {
+		"badges": {
+			"openSource": "100% open source",
+			"euHosted": "EU-hosted",
+			"gdprReady": "GDPR ready",
+			"whatsappApi": "WhatsApp Business API"
+		},
+		"builtWith": "Creado con"
+	},
+	"footer": {
+		"tagline": "The open-source WhatsApp operations platform. Self-host or run on our GDPR-compliant EU cloud.",
+		"columns": {
+			"product": {
+				"title": "Product",
+				"inbox": "Inbox",
+				"templates": "Templates",
+				"broadcasts": "Broadcasts",
+				"campaigns": "Campaigns",
+				"journeyEditor": "Journey Editor",
+				"pricing": "Pricing"
+			},
+			"developers": {
+				"title": "Developers",
+				"docs": "Docs",
+				"apiReference": "API Reference",
+				"selfHosting": "Self-hosting"
+			},
+			"company": {
+				"title": "Company",
+				"about": "About",
+				"customers": "Customers",
+				"changelog": "Changelog",
+				"security": "Security",
+				"openSource": "Open Source"
+			},
+			"compare": {
+				"title": "Compare",
+				"respondIo": "vs respond.io"
+			}
+		},
+		"license": "MIT / AGPLv3 licensed",
+		"madeIn": "Hecho con cariño en Italia 🇮🇹"
 	}
 }
