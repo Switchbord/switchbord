@@ -29,7 +29,7 @@ export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
 const RootLayout = async ({ children }: { children: ReactNode }) => {
-	console.log("[root-layout] entry");
+	// Resolve locale from cookie, falling back to default
 	const cookieStore = await cookies();
 	const localeCookie = cookieStore.get(LOCALE_COOKIE)?.value;
 	const locale: Locale =
@@ -37,23 +37,8 @@ const RootLayout = async ({ children }: { children: ReactNode }) => {
 			? (localeCookie as Locale)
 			: defaultLocale;
 
-	let messages: Awaited<ReturnType<typeof getMessages>>;
-	try {
-		messages = await getMessages();
-		console.log(
-			"[root-layout] getMessages ok locale=",
-			locale,
-			"keys=",
-			Object.keys(messages ?? {}).length,
-		);
-	} catch (error) {
-		console.error("[root-layout] getMessages failed:", {
-			locale,
-			message: error instanceof Error ? error.message : String(error),
-			stack: error instanceof Error ? error.stack : undefined,
-		});
-		throw error;
-	}
+	// Load messages for the resolved locale
+	const messages = await getMessages();
 
 	return (
 		<html lang={locale} suppressHydrationWarning>
@@ -69,8 +54,15 @@ const RootLayout = async ({ children }: { children: ReactNode }) => {
 								{children}
 							</FingerprintProviderWrapper>
 						</PostHogProvider>
+						{/*
+						 * MobileBottomBarWrapper uses useTranslations("sidebar") so it
+						 * MUST be rendered inside the NextIntlClientProvider context.
+						 * Keep it inside <I18nProvider> — moving it outside causes every
+						 * authenticated page render to throw the opaque
+						 * "Error { digest: '3839370421' }" 500 (BORD-post-0.12.2).
+						 */}
+						<MobileBottomBarWrapper />
 					</I18nProvider>
-					<MobileBottomBarWrapper />
 				</DesignSystemProvider>
 			</body>
 		</html>
