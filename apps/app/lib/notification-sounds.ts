@@ -68,7 +68,7 @@ function playSoft(ctx: AudioContext, duration = 0.18) {
 }
 
 /** Play a notification sound if permitted. */
-export function playNotificationSound(variant: SoundVariant = "pop") {
+export function playNotificationSound(variant: SoundVariant = "ding") {
 	try {
 		const ctx = ensureAudioContext();
 		switch (variant) {

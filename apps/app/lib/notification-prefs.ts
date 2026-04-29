@@ -17,7 +17,7 @@ export interface NotificationPrefs {
 
 const DEFAULTS: NotificationPrefs = {
 	soundEnabled: true,
-	soundVariant: "pop",
+	soundVariant: "ding",
 	visualEnabled: true,
 };
 
