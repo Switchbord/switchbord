@@ -10,6 +10,7 @@ import {
 	Trash2Icon,
 	XIcon,
 } from "lucide-react";
+import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { formatDateTime } from "@/lib/format-date";
 
@@ -39,6 +40,7 @@ export const ConversationNotes = ({
 	conversationId,
 	currentUserId,
 }: ConversationNotesProps) => {
+	const t = useTranslations("inbox.notes");
 	const [notes, setNotes] = useState<ConversationNote[]>([]);
 	const [newNoteBody, setNewNoteBody] = useState("");
 	const [editingNoteId, setEditingNoteId] = useState<string | null>(null);
@@ -96,11 +98,11 @@ export const ConversationNotes = ({
 			setNewNoteBody("");
 			await fetchNotes();
 		} catch (err) {
-			setError(err instanceof Error ? err.message : "Failed to create note");
+			setError(err instanceof Error ? err.message : t("errors.create"));
 		} finally {
 			setIsSubmitting(false);
 		}
-	}, [conversationId, newNoteBody, isSubmitting, fetchNotes]);
+	}, [conversationId, newNoteBody, isSubmitting, fetchNotes, t]);
 
 	// ── Delete note (soft) ────────────────────────────────────────────
 
@@ -116,10 +118,10 @@ export const ConversationNotes = ({
 				}
 				setNotes((prev) => prev.filter((n) => n.id !== noteId));
 			} catch (err) {
-				setError(err instanceof Error ? err.message : "Failed to delete note");
+				setError(err instanceof Error ? err.message : t("errors.delete"));
 			}
 		},
-		[conversationId],
+		[conversationId, t],
 	);
 
 	// ── Update note ───────────────────────────────────────────────────
@@ -157,11 +159,11 @@ export const ConversationNotes = ({
 			setEditingBody("");
 			await fetchNotes();
 		} catch (err) {
-			setError(err instanceof Error ? err.message : "Failed to update note");
+			setError(err instanceof Error ? err.message : t("errors.update"));
 		} finally {
 			setIsSubmitting(false);
 		}
-	}, [conversationId, editingBody, editingNoteId, isSubmitting, fetchNotes]);
+	}, [conversationId, editingBody, editingNoteId, isSubmitting, fetchNotes, t]);
 
 	// ── Render ────────────────────────────────────────────────────────
 
@@ -170,7 +172,7 @@ export const ConversationNotes = ({
 			<div className="flex-none p-3">
 				<div className="flex items-center gap-2 text-sm font-medium">
 					<StickyNoteIcon className="size-4" />
-					Internal Notes
+					{t("title")}
 				</div>
 			</div>
 
@@ -178,11 +180,11 @@ export const ConversationNotes = ({
 				<div className="space-y-3 px-3 pb-3">
 					{isLoading ? (
 						<div className="text-xs text-muted-foreground py-2">
-							Loading notes…
+							{t("loading")}
 						</div>
 					) : notes.length === 0 ? (
 						<div className="text-xs text-muted-foreground py-2">
-							No notes yet. Add an internal note below.
+							{t("empty")}
 						</div>
 					) : (
 						notes.map((note) => {
@@ -201,7 +203,7 @@ export const ConversationNotes = ({
 											</span>
 											<span>{formatDateTime(note.created_at)}</span>
 											{note.updated_at && (
-												<span className="italic">(edited)</span>
+												<span className="italic">{t("edited")}</span>
 											)}
 										</div>
 										{isAuthor && !isEditing && (
@@ -211,7 +213,7 @@ export const ConversationNotes = ({
 													size="icon"
 													className="size-6"
 													onClick={() => handleStartEdit(note)}
-													title="Edit note"
+													title={t("editTitle")}
 												>
 													<PencilIcon className="size-3" />
 												</Button>
@@ -220,7 +222,7 @@ export const ConversationNotes = ({
 													size="icon"
 													className="size-6 text-muted-foreground hover:text-destructive"
 													onClick={() => void handleDeleteNote(note.id)}
-													title="Delete note"
+													title={t("deleteTitle")}
 												>
 													<Trash2Icon className="size-3" />
 												</Button>
@@ -246,7 +248,7 @@ export const ConversationNotes = ({
 													onClick={() => void handleSaveEdit()}
 												>
 													<CheckIcon className="size-3" />
-													Save
+													{t("save")}
 												</Button>
 												<Button
 													size="sm"
@@ -255,7 +257,7 @@ export const ConversationNotes = ({
 													onClick={handleCancelEdit}
 												>
 													<XIcon className="size-3" />
-													Cancel
+													{t("cancel")}
 												</Button>
 											</div>
 										</div>
@@ -278,7 +280,7 @@ export const ConversationNotes = ({
 					ref={textareaRef}
 					value={newNoteBody}
 					onChange={(e) => setNewNoteBody(e.target.value)}
-					placeholder="Add an internal note…"
+					placeholder={t("placeholder")}
 					className="resize-none text-sm"
 					rows={2}
 					disabled={isSubmitting}
@@ -291,7 +293,7 @@ export const ConversationNotes = ({
 					onClick={() => void handleCreateNote()}
 				>
 					<StickyNoteIcon className="size-3.5" />
-					{isSubmitting ? "Adding…" : "Add Note"}
+					{isSubmitting ? t("adding") : t("addNote")}
 				</Button>
 			</div>
 		</div>

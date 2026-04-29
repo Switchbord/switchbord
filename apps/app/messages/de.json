@@ -561,6 +561,98 @@
 			"outbound": "Outbound",
 			"matchCount": "{formattedCount} matches",
 			"noMessagesFound": "No messages found"
+		},
+		"assign": {
+			"unassigned": "Nicht zugewiesen",
+			"searchPlaceholder": "Operatoren suchen…",
+			"loading": "Operatoren werden geladen…",
+			"noMatching": "Keine passenden Operatoren",
+			"noneFound": "Keine Operatoren gefunden",
+			"unassign": "Zuweisung entfernen"
+		},
+		"notes": {
+			"title": "Interne Notizen",
+			"loading": "Notizen werden geladen…",
+			"empty": "Noch keine Notizen. Füge unten eine interne Notiz hinzu.",
+			"edited": "(bearbeitet)",
+			"editTitle": "Notiz bearbeiten",
+			"deleteTitle": "Notiz löschen",
+			"save": "Speichern",
+			"cancel": "Abbrechen",
+			"placeholder": "Interne Notiz hinzufügen…",
+			"adding": "Wird hinzugefügt…",
+			"addNote": "Notiz hinzufügen",
+			"errors": {
+				"create": "Notiz konnte nicht erstellt werden",
+				"delete": "Notiz konnte nicht gelöscht werden",
+				"update": "Notiz konnte nicht aktualisiert werden"
+			}
+		},
+		"actions": {
+			"ariaLabel": "Konversationsaktionen",
+			"pinConversation": "Konversation anheften",
+			"unpinConversation": "Konversation lösen",
+			"unmute": "Stummschaltung aufheben",
+			"mute": "Stummschalten",
+			"muteFor1Hour": "Für 1 Stunde",
+			"muteFor8Hours": "Für 8 Stunden",
+			"muteFor24Hours": "Für 24 Stunden",
+			"muteUntilUnmute": "Bis ich die Stummschaltung aufhebe",
+			"closeConversation": "Konversation schließen",
+			"reopenConversation": "Konversation wieder öffnen"
+		},
+		"newConversation": {
+			"title": "Neue Nachricht",
+			"description": "Suche einen bestehenden Kontakt oder erstelle einen neuen und öffne dann den Thread im Posteingang.",
+			"findContact": "Kontakt finden",
+			"searchPlaceholder": "Nach Name, Telefon oder E-Mail suchen",
+			"searchDescription": "Die Ergebnisse verwenden die vollständige Workspace-Kontaktsuche, nicht nur die geladene Inbox-Liste.",
+			"searching": "Kontakte werden gesucht…",
+			"selected": "Ausgewählt",
+			"noMatching": "Keine passenden Kontakte. Erstelle unten einen.",
+			"typeToSearch": "Gib mindestens 2 Zeichen ein, um Kontakte zu suchen.",
+			"createContact": "Neuen Kontakt erstellen",
+			"phoneLabel": "Telefon (E.164)",
+			"cancel": "Abbrechen",
+			"createAndOpen": "Erstellen und öffnen",
+			"openThread": "Thread öffnen",
+			"errors": {
+				"search": "Kontakte können derzeit nicht gesucht werden.",
+				"channelNotFound": "Verbinde einen WhatsApp-Kanal, bevor du einen neuen Thread startest.",
+				"start": "Diese Konversation konnte nicht gestartet werden.",
+				"enterName": "Gib einen Kontaktnamen ein.",
+				"enterPhone": "Gib die Telefonnummer im E.164-Format ein, z. B. +155****4567.",
+				"duplicatePhone": "Ein Kontakt mit dieser Telefonnummer existiert bereits. Suche oben danach.",
+				"create": "Dieser Kontakt konnte nicht erstellt werden."
+			}
+		},
+		"messageBubble": {
+			"draft": "Entwurf",
+			"approve": "Genehmigen",
+			"dismiss": "Verwerfen",
+			"status": {
+				"failed": "Senden fehlgeschlagen",
+				"queued": "In Warteschlange",
+				"accepted": "Akzeptiert",
+				"draft": "Entwurf",
+				"sent": "Gesendet",
+				"delivered": "Zugestellt",
+				"read": "Gelesen"
+			}
+		},
+		"replyPicker": {
+			"insertTitle": "Gespeicherte Antwort einfügen",
+			"savedReplies": "Gespeicherte Antworten",
+			"searchPlaceholder": "Antworten suchen…",
+			"noMatching": "Keine passenden Antworten",
+			"empty": "Noch keine gespeicherten Antworten"
+		},
+		"labelPicker": {
+			"label": "Label",
+			"searchPlaceholder": "Label suchen oder erstellen…",
+			"loading": "Labels werden geladen…",
+			"empty": "Noch keine Labels",
+			"create": "„{name}“ erstellen"
 		}
 	}
 }

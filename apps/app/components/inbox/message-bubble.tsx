@@ -30,6 +30,7 @@ import {
 	TriangleAlertIcon,
 	XIcon,
 } from "lucide-react";
+import { useTranslations } from "next-intl";
 import type { ReactNode } from "react";
 import { useEffect, useState } from "react";
 import { MessageMedia } from "./message-media";
@@ -41,13 +42,14 @@ const StatusTicks = ({
 }: {
 	readonly status: Message["deliveryStatus"];
 }) => {
+	const t = useTranslations("inbox.messageBubble.status");
 	if (status === "failed") {
 		return (
 			<span
 				className="inline-flex items-center text-destructive"
-				title="Failed to send"
+				title={t("failed")}
 			>
-				<TriangleAlertIcon className="size-3" aria-label="failed" />
+				<TriangleAlertIcon className="size-3" aria-label={t("failed")} />
 			</span>
 		);
 	}
@@ -55,9 +57,9 @@ const StatusTicks = ({
 		return (
 			<span
 				className="inline-flex items-center text-muted-foreground"
-				title={status}
+				title={t(status)}
 			>
-				<ClockIcon className="size-3" aria-label={status} />
+				<ClockIcon className="size-3" aria-label={t(status)} />
 			</span>
 		);
 	}
@@ -65,9 +67,9 @@ const StatusTicks = ({
 		return (
 			<span
 				className="inline-flex items-center text-muted-foreground"
-				title="sent"
+				title={t("sent")}
 			>
-				<CheckIcon className="size-3.5" aria-label="sent" />
+				<CheckIcon className="size-3.5" aria-label={t("sent")} />
 			</span>
 		);
 	}
@@ -75,16 +77,16 @@ const StatusTicks = ({
 		return (
 			<span
 				className="inline-flex items-center text-muted-foreground"
-				title="delivered"
+				title={t("delivered")}
 			>
-				<CheckCheckIcon className="size-3.5" aria-label="delivered" />
+				<CheckCheckIcon className="size-3.5" aria-label={t("delivered")} />
 			</span>
 		);
 	}
 	// read → emphasised (subtle primary tint, no direct WhatsApp blue)
 	return (
-		<span className="inline-flex items-center text-primary" title="read">
-			<CheckCheckIcon className="size-3.5" aria-label="read" />
+		<span className="inline-flex items-center text-primary" title={t("read")}>
+			<CheckCheckIcon className="size-3.5" aria-label={t("read")} />
 		</span>
 	);
 };
@@ -136,6 +138,7 @@ export const MessageBubble = ({
 	onDismissDraft,
 	mediaOverride,
 }: MessageBubbleProps) => {
+	const t = useTranslations("inbox.messageBubble");
 	const isOutbound = message.direction === "outbound";
 	const isDraft = message.deliveryStatus === "draft";
 	const isSticker = message.media?.type === "sticker";
@@ -265,7 +268,7 @@ export const MessageBubble = ({
 				{isDraft ? (
 					<div className="mb-1 inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-medium text-amber-800 dark:bg-amber-900/50 dark:text-amber-200">
 						<PencilIcon className="size-2.5" />
-						Draft
+						{t("draft")}
 					</div>
 				) : null}
 
@@ -327,7 +330,7 @@ export const MessageBubble = ({
 								onClick={() => onApproveDraft(message.id)}
 							>
 								<CheckIcon className="size-3" />
-								Approve
+								{t("approve")}
 							</Button>
 						) : null}
 						{onDismissDraft ? (
@@ -338,7 +341,7 @@ export const MessageBubble = ({
 								onClick={() => onDismissDraft(message.id)}
 							>
 								<XIcon className="size-3" />
-								Dismiss
+								{t("dismiss")}
 							</Button>
 						) : null}
 					</div>

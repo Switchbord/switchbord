@@ -561,6 +561,98 @@
 			"outbound": "Outbound",
 			"matchCount": "{formattedCount} matches",
 			"noMessagesFound": "No messages found"
+		},
+		"assign": {
+			"unassigned": "未分配",
+			"searchPlaceholder": "搜索操作员…",
+			"loading": "正在加载操作员…",
+			"noMatching": "没有匹配的操作员",
+			"noneFound": "未找到操作员",
+			"unassign": "取消分配"
+		},
+		"notes": {
+			"title": "内部备注",
+			"loading": "正在加载备注…",
+			"empty": "还没有备注。请在下方添加内部备注。",
+			"edited": "（已编辑）",
+			"editTitle": "编辑备注",
+			"deleteTitle": "删除备注",
+			"save": "保存",
+			"cancel": "取消",
+			"placeholder": "添加内部备注…",
+			"adding": "正在添加…",
+			"addNote": "添加备注",
+			"errors": {
+				"create": "创建备注失败",
+				"delete": "删除备注失败",
+				"update": "更新备注失败"
+			}
+		},
+		"actions": {
+			"ariaLabel": "会话操作",
+			"pinConversation": "置顶会话",
+			"unpinConversation": "取消置顶会话",
+			"unmute": "取消静音",
+			"mute": "静音",
+			"muteFor1Hour": "1 小时",
+			"muteFor8Hours": "8 小时",
+			"muteFor24Hours": "24 小时",
+			"muteUntilUnmute": "直到我取消静音",
+			"closeConversation": "关闭会话",
+			"reopenConversation": "重新打开会话"
+		},
+		"newConversation": {
+			"title": "新消息",
+			"description": "搜索现有联系人或创建新联系人，然后在收件箱中打开对话。",
+			"findContact": "查找联系人",
+			"searchPlaceholder": "按姓名、电话或邮箱搜索",
+			"searchDescription": "结果使用工作区完整联系人搜索，而不只是已加载的收件箱列表。",
+			"searching": "正在搜索联系人…",
+			"selected": "已选择",
+			"noMatching": "没有匹配的联系人。请在下方创建。",
+			"typeToSearch": "输入至少 2 个字符以搜索联系人。",
+			"createContact": "创建新联系人",
+			"phoneLabel": "电话 (E.164)",
+			"cancel": "取消",
+			"createAndOpen": "创建并打开",
+			"openThread": "打开对话",
+			"errors": {
+				"search": "目前无法搜索联系人。",
+				"channelNotFound": "开始新对话前，请先连接 WhatsApp 渠道。",
+				"start": "无法开始此会话。",
+				"enterName": "请输入联系人姓名。",
+				"enterPhone": "请输入 E.164 格式的电话号码，例如 +155****4567。",
+				"duplicatePhone": "已存在使用此电话号码的联系人。请在上方搜索。",
+				"create": "无法创建此联系人。"
+			}
+		},
+		"messageBubble": {
+			"draft": "草稿",
+			"approve": "批准",
+			"dismiss": "忽略",
+			"status": {
+				"failed": "发送失败",
+				"queued": "排队中",
+				"accepted": "已接受",
+				"draft": "草稿",
+				"sent": "已发送",
+				"delivered": "已送达",
+				"read": "已读"
+			}
+		},
+		"replyPicker": {
+			"insertTitle": "插入保存的回复",
+			"savedReplies": "保存的回复",
+			"searchPlaceholder": "搜索回复…",
+			"noMatching": "没有匹配的回复",
+			"empty": "还没有保存的回复"
+		},
+		"labelPicker": {
+			"label": "标签",
+			"searchPlaceholder": "搜索或创建标签…",
+			"loading": "正在加载标签…",
+			"empty": "还没有标签",
+			"create": "创建“{name}”"
 		}
 	}
 }
