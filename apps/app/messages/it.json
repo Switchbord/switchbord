@@ -287,5 +287,99 @@
 				}
 			}
 		}
+	},
+	"inbox": {
+		"page": {
+			"title": "Inbox",
+			"description": "Console operatore per conversazioni, azioni rapide, invii di template, note e contesto cliente.",
+			"operatorFallback": "Operatore",
+			"runtimeAction": "Runtime"
+		},
+		"sidebar": {
+			"sections": {
+				"all": "Tutte",
+				"open": "Aperte",
+				"mine": "Assegnate a me",
+				"awaiting": "In attesa di risposta",
+				"resolved": "Risolte",
+				"archived": "Archivio"
+			},
+			"collapseSidebar": "Comprimi sidebar",
+			"expandSidebar": "Espandi sidebar",
+			"showingUnreadOnly": "Solo non lette attivo",
+			"showUnreadOnly": "Mostra solo non lette",
+			"unread": "Non lette",
+			"mineFilter": "Mie",
+			"titleFallback": "Conversazioni",
+			"empty": {
+				"title": "Nessuna conversazione",
+				"description": "Le conversazioni che corrispondono a questa vista appariranno qui.",
+				"action": "Cancella filtri"
+			},
+			"muted": "Silenz.,",
+			"mutedIndefinitely": "Silenz. a tempo indeterminato",
+			"assignedTo": "Assegnata a {name}",
+			"moreLabels": "+{count} altre",
+			"unreadCount": "{count} non lette"
+		},
+		"mobile": {
+			"sections": {
+				"all": "Tutte",
+				"open": "Aperte",
+				"mine": "Mie",
+				"awaiting": "In attesa",
+				"archived": "Archivio"
+			},
+			"unread": "Non lette",
+			"searchPlaceholder": "Cerca conversazioni",
+			"empty": {
+				"title": "Nessuna conversazione",
+				"description": "Le conversazioni che corrispondono a questa vista appariranno qui."
+			},
+			"muted": "Silenz.",
+			"backToList": "Torna alla lista",
+			"viewContactInfo": "Vedi info contatto",
+			"sendingMessages": "Invio messaggi",
+			"retry": "Riprova",
+			"attach": "Allega",
+			"optionalCaptionPlaceholder": "Didascalia opzionale",
+			"composePlaceholder": "Scrivi una risposta…",
+			"noTemplate": "Nessun template",
+			"send": "Invia",
+			"template": "Template"
+		},
+		"mobile.detail": {
+			"backToConversation": "Torna alla conversazione",
+			"title": "Dettagli conversazione"
+		},
+		"mobile.contact": {
+			"profile": "Profilo",
+			"noEmail": "Nessuna email",
+			"subscriberStatus": "Stato: {status}",
+			"orders": "Ordini",
+			"ltv": "LTV",
+			"tags": "Tag",
+			"notes": "Note",
+			"emptyDetail": {
+				"title": "Seleziona una conversazione",
+				"description": "Scegli una conversazione per vedere il contesto cliente."
+			}
+		},
+		"messageSearch": {
+			"justNow": "Ora",
+			"minutesAgo": "{count} min fa",
+			"hoursAgo": "{count} h fa",
+			"daysAgo": "{count} g fa",
+			"placeholder": "Cerca messaggi o conversazioni",
+			"messages": "Messaggi",
+			"conversations": "Conversazioni",
+			"searching": "Ricerca…",
+			"resultCount": "{formattedCount} risultati",
+			"noResults": "Nessun risultato",
+			"inbound": "Inbound",
+			"outbound": "Outbound",
+			"matchCount": "{formattedCount} corrispondenze",
+			"noMessagesFound": "Nessun messaggio trovato"
+		}
 	}
 }

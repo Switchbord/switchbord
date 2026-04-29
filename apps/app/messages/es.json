@@ -287,5 +287,99 @@
 				}
 			}
 		}
+	},
+	"inbox": {
+		"page": {
+			"title": "Bandeja",
+			"description": "Operator console for conversations, quick actions, template sends, notes, and customer context.",
+			"operatorFallback": "Operator",
+			"runtimeAction": "Runtime"
+		},
+		"sidebar": {
+			"sections": {
+				"all": "Todas",
+				"open": "Abiertas",
+				"mine": "Mías",
+				"awaiting": "En espera",
+				"resolved": "Resolved",
+				"archived": "Archivo"
+			},
+			"collapseSidebar": "Collapse sidebar",
+			"expandSidebar": "Expand sidebar",
+			"showingUnreadOnly": "Showing unread only",
+			"showUnreadOnly": "Show unread only",
+			"unread": "Unread",
+			"mineFilter": "Mine",
+			"titleFallback": "Conversaciones",
+			"empty": {
+				"title": "No hay conversaciones",
+				"description": "Conversations matching this view will appear here.",
+				"action": "Clear filters"
+			},
+			"muted": "Muted",
+			"mutedIndefinitely": "Muted indefinitely",
+			"assignedTo": "Assigned to {name}",
+			"moreLabels": "+{count} more",
+			"unreadCount": "{count} unread"
+		},
+		"mobile": {
+			"sections": {
+				"all": "Todas",
+				"open": "Abiertas",
+				"mine": "Mías",
+				"awaiting": "En espera",
+				"archived": "Archivo"
+			},
+			"unread": "Unread",
+			"searchPlaceholder": "Search conversations",
+			"empty": {
+				"title": "No hay conversaciones",
+				"description": "Conversations matching this view will appear here."
+			},
+			"muted": "Muted",
+			"backToList": "Back to list",
+			"viewContactInfo": "View contact info",
+			"sendingMessages": "Sending messages",
+			"retry": "Retry",
+			"attach": "Attach",
+			"optionalCaptionPlaceholder": "Optional caption",
+			"composePlaceholder": "Write a reply…",
+			"noTemplate": "No template",
+			"send": "Send",
+			"template": "Template"
+		},
+		"mobile.detail": {
+			"backToConversation": "Back to conversation",
+			"title": "Conversation details"
+		},
+		"mobile.contact": {
+			"profile": "Profile",
+			"noEmail": "No email",
+			"subscriberStatus": "Status: {status}",
+			"orders": "Orders",
+			"ltv": "LTV",
+			"tags": "Tags",
+			"notes": "Notes",
+			"emptyDetail": {
+				"title": "Select a conversation",
+				"description": "Choose a conversation to see customer context."
+			}
+		},
+		"messageSearch": {
+			"justNow": "Just now",
+			"minutesAgo": "{count}m ago",
+			"hoursAgo": "{count}h ago",
+			"daysAgo": "{count}d ago",
+			"placeholder": "Buscar mensajes o conversaciones",
+			"messages": "Messages",
+			"conversations": "Conversations",
+			"searching": "Searching…",
+			"resultCount": "{formattedCount} results",
+			"noResults": "No results found",
+			"inbound": "Inbound",
+			"outbound": "Outbound",
+			"matchCount": "{formattedCount} matches",
+			"noMessagesFound": "No messages found"
+		}
 	}
 }
