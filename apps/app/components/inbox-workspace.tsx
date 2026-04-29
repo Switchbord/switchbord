@@ -927,60 +927,63 @@ export const InboxWorkspace = ({
 		};
 	}, [workspaceId, refreshConversations, onInboundMessage]);
 
-	const enqueuePendingSend = useCallback((request: PendingSendRequest) => {
-		setPendingSends((current) => [...current, request]);
-		setFailedSends((current) =>
-			current.filter(
-				(failed) => failed.request.localMessageId !== request.localMessageId,
-			),
-		);
-		setSendError(null);
-		setLocalConversations((current) =>
-			current.map((conversation) => {
-				if (conversation.id !== request.conversationId) {
-					return conversation;
-				}
-				return {
-					...conversation,
-					lastMessageAt: request.message.createdAt,
-					messages: [...conversation.messages, request.message],
-				};
-			}),
-		);
+	const enqueuePendingSend = useCallback(
+		(request: PendingSendRequest) => {
+			setPendingSends((current) => [...current, request]);
+			setFailedSends((current) =>
+				current.filter(
+					(failed) => failed.request.localMessageId !== request.localMessageId,
+				),
+			);
+			setSendError(null);
+			setLocalConversations((current) =>
+				current.map((conversation) => {
+					if (conversation.id !== request.conversationId) {
+						return conversation;
+					}
+					return {
+						...conversation,
+						lastMessageAt: request.message.createdAt,
+						messages: [...conversation.messages, request.message],
+					};
+				}),
+			);
 
-		void (async () => {
-			try {
-				const serverMessage = await sendPendingMessage(request);
-				setLocalConversations((current) =>
-					current.map((conversation) =>
-						conversation.id === request.conversationId
-							? markPendingSendAccepted(conversation, request, serverMessage)
-							: conversation,
-					),
-				);
-			} catch (error) {
-				const message =
-					error instanceof Error
-						? error.message
-						: t("errors.failedToSendMessage");
-				setLocalConversations((current) =>
-					current.map((conversation) =>
-						conversation.id === request.conversationId
-							? markPendingSendFailed(conversation, request.localMessageId)
-							: conversation,
-					),
-				);
-				setFailedSends((current) => [...current, { request, message }]);
-				setSendError(message);
-			} finally {
-				setPendingSends((current) =>
-					current.filter(
-						(pending) => pending.localMessageId !== request.localMessageId,
-					),
-				);
-			}
-		})();
-	}, []);
+			void (async () => {
+				try {
+					const serverMessage = await sendPendingMessage(request);
+					setLocalConversations((current) =>
+						current.map((conversation) =>
+							conversation.id === request.conversationId
+								? markPendingSendAccepted(conversation, request, serverMessage)
+								: conversation,
+						),
+					);
+				} catch (error) {
+					const message =
+						error instanceof Error
+							? error.message
+							: t("errors.failedToSendMessage");
+					setLocalConversations((current) =>
+						current.map((conversation) =>
+							conversation.id === request.conversationId
+								? markPendingSendFailed(conversation, request.localMessageId)
+								: conversation,
+						),
+					);
+					setFailedSends((current) => [...current, { request, message }]);
+					setSendError(message);
+				} finally {
+					setPendingSends((current) =>
+						current.filter(
+							(pending) => pending.localMessageId !== request.localMessageId,
+						),
+					);
+				}
+			})();
+		},
+		[t],
+	);
 
 	const queueDraftSend = useCallback(
 		({
