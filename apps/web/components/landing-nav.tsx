@@ -45,293 +45,121 @@ import {
 	Wand2,
 	Webhook,
 } from "lucide-react";
+import { useTranslations } from "next-intl";
 import { LanguagePicker } from "./language-picker";
 
 type MenuFeature = {
-	name: string;
+	nameKey: string;
+	descriptionKey: string;
 	href: string;
 	icon: React.ComponentType<{ className?: string }>;
-	description: string;
 };
 
 type MenuColumn = {
-	title: string;
+	titleKey: string;
 	features: MenuFeature[];
 };
 
 const solutionsMenu: MenuColumn[] = [
 	{
-		title: "Acquisition",
+		titleKey: "menus.solutions.acquisition.title",
 		features: [
-			{
-				name: "Click-to-Message Ads",
-				href: "/solutions#acquisition",
-				icon: Target,
-				description: "Turn ad clicks into WhatsApp conversations",
-			},
-			{
-				name: "Subscriber Collection",
-				href: "/solutions#acquisition",
-				icon: Users,
-				description: "Grow your opt-in audience on messaging channels",
-			},
-			{
-				name: "Appointment Booking",
-				href: "/solutions#acquisition",
-				icon: CalendarCheck,
-				description: "Let customers book directly in chat",
-			},
-			{
-				name: "Lead Qualification",
-				href: "/solutions#acquisition",
-				icon: ShieldCheck,
-				description: "Auto-qualify inbound leads via conversational flows",
-			},
+			{ nameKey: "menus.solutions.acquisition.clickToMessageAds.name", href: "/solutions#acquisition", icon: Target, descriptionKey: "menus.solutions.acquisition.clickToMessageAds.description" },
+			{ nameKey: "menus.solutions.acquisition.subscriberCollection.name", href: "/solutions#acquisition", icon: Users, descriptionKey: "menus.solutions.acquisition.subscriberCollection.description" },
+			{ nameKey: "menus.solutions.acquisition.appointmentBooking.name", href: "/solutions#acquisition", icon: CalendarCheck, descriptionKey: "menus.solutions.acquisition.appointmentBooking.description" },
+			{ nameKey: "menus.solutions.acquisition.leadQualification.name", href: "/solutions#acquisition", icon: ShieldCheck, descriptionKey: "menus.solutions.acquisition.leadQualification.description" },
 		],
 	},
 	{
-		title: "Conversion",
+		titleKey: "menus.solutions.conversion.title",
 		features: [
-			{
-				name: "Product Recommendations",
-				href: "/solutions#conversion",
-				icon: Sparkles,
-				description: "Suggest products based on chat context",
-			},
-			{
-				name: "Abandoned Cart Recovery",
-				href: "/solutions#conversion",
-				icon: ShoppingCart,
-				description: "Recover carts with timely WhatsApp nudges",
-			},
-			{
-				name: "Back-in-Stock Alerts",
-				href: "/solutions#conversion",
-				icon: BellRing,
-				description: "Notify customers when products return",
-			},
-			{
-				name: "FAQ Automation",
-				href: "/solutions#conversion",
-				icon: MessageCircle,
-				description: "Answer common questions automatically",
-			},
-			{
-				name: "Campaigns",
-				href: "/solutions#conversion",
-				icon: SendHorizontal,
-				description: "Broadcast targeted messages to segments",
-			},
+			{ nameKey: "menus.solutions.conversion.productRecommendations.name", href: "/solutions#conversion", icon: Sparkles, descriptionKey: "menus.solutions.conversion.productRecommendations.description" },
+			{ nameKey: "menus.solutions.conversion.abandonedCartRecovery.name", href: "/solutions#conversion", icon: ShoppingCart, descriptionKey: "menus.solutions.conversion.abandonedCartRecovery.description" },
+			{ nameKey: "menus.solutions.conversion.backInStockAlerts.name", href: "/solutions#conversion", icon: BellRing, descriptionKey: "menus.solutions.conversion.backInStockAlerts.description" },
+			{ nameKey: "menus.solutions.conversion.faqAutomation.name", href: "/solutions#conversion", icon: MessageCircle, descriptionKey: "menus.solutions.conversion.faqAutomation.description" },
+			{ nameKey: "menus.solutions.conversion.campaigns.name", href: "/solutions#conversion", icon: SendHorizontal, descriptionKey: "menus.solutions.conversion.campaigns.description" },
 		],
 	},
 	{
-		title: "Retention",
+		titleKey: "menus.solutions.retention.title",
 		features: [
-			{
-				name: "Customer Service",
-				href: "/solutions#retention",
-				icon: Inbox,
-				description: "Unified inbox for all support conversations",
-			},
-			{
-				name: "Win-back",
-				href: "/solutions#retention",
-				icon: RefreshCw,
-				description: "Re-engage inactive customers automatically",
-			},
-			{
-				name: "Referrals",
-				href: "/solutions#retention",
-				icon: HeartHandshake,
-				description: "Turn happy customers into advocates",
-			},
-			{
-				name: "Special Occasions",
-				href: "/solutions#retention",
-				icon: PartyPopper,
-				description: "Send birthday and anniversary messages",
-			},
-			{
-				name: "Reviews",
-				href: "/solutions#retention",
-				icon: Star,
-				description: "Request reviews at the right moment",
-			},
-			{
-				name: "Transactional Updates",
-				href: "/solutions#retention",
-				icon: FileText,
-				description: "Order confirmations, shipping, and receipts",
-			},
+			{ nameKey: "menus.solutions.retention.customerService.name", href: "/solutions#retention", icon: Inbox, descriptionKey: "menus.solutions.retention.customerService.description" },
+			{ nameKey: "menus.solutions.retention.winBack.name", href: "/solutions#retention", icon: RefreshCw, descriptionKey: "menus.solutions.retention.winBack.description" },
+			{ nameKey: "menus.solutions.retention.referrals.name", href: "/solutions#retention", icon: HeartHandshake, descriptionKey: "menus.solutions.retention.referrals.description" },
+			{ nameKey: "menus.solutions.retention.specialOccasions.name", href: "/solutions#retention", icon: PartyPopper, descriptionKey: "menus.solutions.retention.specialOccasions.description" },
+			{ nameKey: "menus.solutions.retention.reviews.name", href: "/solutions#retention", icon: Star, descriptionKey: "menus.solutions.retention.reviews.description" },
+			{ nameKey: "menus.solutions.retention.transactionalUpdates.name", href: "/solutions#retention", icon: FileText, descriptionKey: "menus.solutions.retention.transactionalUpdates.description" },
 		],
 	},
 ];
 
 const productMenu: MenuColumn[] = [
 	{
-		title: "Core",
+		titleKey: "menus.product.core.title",
 		features: [
-			{
-				name: "Integrations",
-				href: "/product#integrations",
-				icon: ChartNetwork,
-				description: "Connect your shop, CRM, and service desk",
-			},
-			{
-				name: "Channels",
-				href: "/product#channels",
-				icon: MessagesSquare,
-				description: "WhatsApp, Instagram, Messenger, and Webchat",
-			},
-			{
-				name: "Automations",
-				href: "/product#automations",
-				icon: Wand2,
-				description: "No-code journey builder with triggers and conditions",
-			},
-			{
-				name: "Analytics",
-				href: "/product#analytics",
-				icon: BarChart3,
-				description: "Revenue attribution and journey performance",
-			},
-			{
-				name: "Audiences",
-				href: "/product#audiences",
-				icon: Users,
-				description: "Segment contacts by behavior and attributes",
-			},
-			{
-				name: "Campaigns",
-				href: "/product#campaigns",
-				icon: CalendarDays,
-				description: "Schedule and broadcast to segments",
-			},
-			{
-				name: "Inbox",
-				href: "/product#inbox",
-				icon: Inbox,
-				description: "Shared team inbox with assignment and status",
-			},
+			{ nameKey: "menus.product.core.integrations.name", href: "/product#integrations", icon: ChartNetwork, descriptionKey: "menus.product.core.integrations.description" },
+			{ nameKey: "menus.product.core.channels.name", href: "/product#channels", icon: MessagesSquare, descriptionKey: "menus.product.core.channels.description" },
+			{ nameKey: "menus.product.core.automations.name", href: "/product#automations", icon: Wand2, descriptionKey: "menus.product.core.automations.description" },
+			{ nameKey: "menus.product.core.analytics.name", href: "/product#analytics", icon: BarChart3, descriptionKey: "menus.product.core.analytics.description" },
+			{ nameKey: "menus.product.core.audiences.name", href: "/product#audiences", icon: Users, descriptionKey: "menus.product.core.audiences.description" },
+			{ nameKey: "menus.product.core.campaigns.name", href: "/product#campaigns", icon: CalendarDays, descriptionKey: "menus.product.core.campaigns.description" },
+			{ nameKey: "menus.product.core.inbox.name", href: "/product#inbox", icon: Inbox, descriptionKey: "menus.product.core.inbox.description" },
 		],
 	},
 	{
-		title: "Automations",
+		titleKey: "menus.product.automations.title",
 		features: [
-			{
-				name: "Conversation Trees",
-				href: "/product#conversation-trees",
-				icon: TreeDeciduous,
-				description: "Drag-and-drop flow builder with branching",
-			},
-			{
-				name: "Triggers",
-				href: "/product#triggers",
-				icon: Clock,
-				description: "Event-based, time-based, and webhook triggers",
-			},
-			{
-				name: "Conditions & Branching",
-				href: "/product#conditions",
-				icon: FolderTree,
-				description: "Route conversations based on customer data",
-			},
-			{
-				name: "Tags & Properties",
-				href: "/product#tags",
-				icon: Tag,
-				description: "Segment and personalize with custom attributes",
-			},
-			{
-				name: "A/B Testing",
-				href: "/product#ab-testing",
-				icon: FlaskConical,
-				description: "Test messages and journeys with split nodes",
-			},
-			{
-				name: "Personalisation",
-				href: "/product#personalisation",
-				icon: Sparkles,
-				description: "Dynamic variables from contact and order data",
-			},
-			{
-				name: "Waits & Delays",
-				href: "/product#waits",
-				icon: Clock,
-				description: "Timed follow-ups and re-engagement sequences",
-			},
+			{ nameKey: "menus.product.automations.conversationTrees.name", href: "/product#conversation-trees", icon: TreeDeciduous, descriptionKey: "menus.product.automations.conversationTrees.description" },
+			{ nameKey: "menus.product.automations.triggers.name", href: "/product#triggers", icon: Clock, descriptionKey: "menus.product.automations.triggers.description" },
+			{ nameKey: "menus.product.automations.conditionsBranching.name", href: "/product#conditions", icon: FolderTree, descriptionKey: "menus.product.automations.conditionsBranching.description" },
+			{ nameKey: "menus.product.automations.tagsProperties.name", href: "/product#tags", icon: Tag, descriptionKey: "menus.product.automations.tagsProperties.description" },
+			{ nameKey: "menus.product.automations.abTesting.name", href: "/product#ab-testing", icon: FlaskConical, descriptionKey: "menus.product.automations.abTesting.description" },
+			{ nameKey: "menus.product.automations.personalisation.name", href: "/product#personalisation", icon: Sparkles, descriptionKey: "menus.product.automations.personalisation.description" },
+			{ nameKey: "menus.product.automations.waitsDelays.name", href: "/product#waits", icon: Clock, descriptionKey: "menus.product.automations.waitsDelays.description" },
 		],
 	},
 	{
-		title: "Platform",
+		titleKey: "menus.product.platform.title",
 		features: [
-			{
-				name: "Channels",
-				href: "/product#channels",
-				icon: MessageSquare,
-				description: "WhatsApp Cloud API — fully managed",
-			},
-			{
-				name: "Integrations",
-				href: "/product#integrations",
-				icon: ShoppingBag,
-				description: "Shopify, WooCommerce, CRM connectors",
-			},
-			{
-				name: "API & Webhooks",
-				href: "/product#api",
-				icon: Webhook,
-				description: "REST API, webhooks, and developer tools",
-			},
-			{
-				name: "Import & Export",
-				href: "/product#import-export",
-				icon: ArrowRightLeft,
-				description: "Migrate contacts and templates easily",
-			},
-			{
-				name: "Customer Profiles",
-				href: "/product#profiles",
-				icon: Users,
-				description: "Unified view of every customer interaction",
-			},
-			{
-				name: "Opt-in Management",
-				href: "/product#opt-in",
-				icon: ShieldCheck,
-				description: "GDPR-compliant consent collection",
-			},
-			{
-				name: "AI Agents",
-				href: "/product#ai-agents",
-				icon: Bot,
-				description: "Configure AI agents for automated responses",
-			},
+			{ nameKey: "menus.product.platform.channels.name", href: "/product#channels", icon: MessageSquare, descriptionKey: "menus.product.platform.channels.description" },
+			{ nameKey: "menus.product.platform.integrations.name", href: "/product#integrations", icon: ShoppingBag, descriptionKey: "menus.product.platform.integrations.description" },
+			{ nameKey: "menus.product.platform.apiWebhooks.name", href: "/product#api", icon: Webhook, descriptionKey: "menus.product.platform.apiWebhooks.description" },
+			{ nameKey: "menus.product.platform.importExport.name", href: "/product#import-export", icon: ArrowRightLeft, descriptionKey: "menus.product.platform.importExport.description" },
+			{ nameKey: "menus.product.platform.customerProfiles.name", href: "/product#profiles", icon: Users, descriptionKey: "menus.product.platform.customerProfiles.description" },
+			{ nameKey: "menus.product.platform.optInManagement.name", href: "/product#opt-in", icon: ShieldCheck, descriptionKey: "menus.product.platform.optInManagement.description" },
+			{ nameKey: "menus.product.platform.aiAgents.name", href: "/product#ai-agents", icon: Bot, descriptionKey: "menus.product.platform.aiAgents.description" },
 		],
 	},
 ];
 
-function MegaMenuContent({ columns }: { columns: MenuColumn[] }) {
+const docsMenu: MenuColumn[] = [
+	{
+		titleKey: "menus.docs.resources.title",
+		features: [
+			{ nameKey: "menus.docs.resources.documentation.name", href: "https://docs.switchbord.ai", icon: BookOpen, descriptionKey: "menus.docs.resources.documentation.description" },
+			{ nameKey: "menus.docs.resources.apiReference.name", href: "https://docs.switchbord.ai/api-reference/introduction", icon: Library, descriptionKey: "menus.docs.resources.apiReference.description" },
+			{ nameKey: "menus.docs.resources.changelog.name", href: "/changelog", icon: History, descriptionKey: "menus.docs.resources.changelog.description" },
+			{ nameKey: "menus.docs.resources.github.name", href: "https://github.com/GBVAI/switchbord", icon: GitFork, descriptionKey: "menus.docs.resources.github.description" },
+		],
+	},
+];
+
+function MegaMenuContent({ columns, t, className = "grid w-[900px] grid-cols-3 gap-6 p-6" }: { columns: MenuColumn[]; t: (key: string) => string; className?: string }) {
 	return (
-		<div className="grid w-[900px] grid-cols-3 gap-6 p-6">
+		<div className={className}>
 			{columns.map((col) => (
-				<div key={col.title} className="space-y-3">
+				<div key={col.titleKey} className="space-y-3">
 					<h4 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-						{col.title}
+						{t(col.titleKey)}
 					</h4>
 					<div className="space-y-1">
 						{col.features.map((f) => (
-							<NavigationMenuLink key={f.name} asChild>
-								<a
-									href={f.href}
-									className="flex items-start gap-3 rounded-md px-3 py-2 transition-colors hover:bg-accent"
-								>
+							<NavigationMenuLink key={f.nameKey} asChild>
+								<a href={f.href} className="flex items-start gap-3 rounded-md px-3 py-2 transition-colors hover:bg-accent">
 									<f.icon className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
 									<div>
-										<p className="text-sm font-medium leading-none">{f.name}</p>
-										<p className="mt-1 text-xs text-muted-foreground line-clamp-2">
-											{f.description}
-										</p>
+										<p className="text-sm font-medium leading-none">{t(f.nameKey)}</p>
+										<p className="mt-1 text-xs text-muted-foreground line-clamp-2">{t(f.descriptionKey)}</p>
 									</div>
 								</a>
 							</NavigationMenuLink>
@@ -343,138 +171,47 @@ function MegaMenuContent({ columns }: { columns: MenuColumn[] }) {
 	);
 }
 
-const docsMenu: MenuColumn[] = [
-	{
-		title: "Resources",
-		features: [
-			{
-				name: "Documentation",
-				href: "https://docs.switchbord.ai",
-				icon: BookOpen,
-				description: "Guides, concepts, and technical documentation",
-			},
-			{
-				name: "API Reference",
-				href: "https://docs.switchbord.ai/api-reference/introduction",
-				icon: Library,
-				description: "Full REST API reference for developers",
-			},
-			{
-				name: "Changelog",
-				href: "/changelog",
-				icon: History,
-				description: "Latest updates and product improvements",
-			},
-			{
-				name: "GitHub",
-				href: "https://github.com/GBVAI/switchbord",
-				icon: GitFork,
-				description: "Source code, issues, and contributions",
-			},
-		],
-	},
-];
-
 export function LandingNav() {
+	const t = useTranslations("nav");
+
 	return (
 		<header className="border-b">
 			<div className="mx-auto flex max-w-6xl items-center justify-between px-6 py-4">
-				{/* Logo */}
 				<a href="/" className="flex items-center gap-2.5">
 					{/* biome-ignore lint/performance/noImgElement: intentional, no Next.js Image in web app */}
-					<img
-						src="/switchbord_icon_transparent.png"
-						alt="Switchbord"
-						width={40}
-						height={40}
-					/>
-					<span className="text-lg font-semibold tracking-tight">
-						switchbord
-					</span>
+					<img src="/switchbord_icon_transparent.png" alt="Switchbord" width={40} height={40} />
+					<span className="text-lg font-semibold tracking-tight">switchbord</span>
 				</a>
 
-				{/* Navigation */}
 				<NavigationMenu className="hidden lg:flex">
 					<NavigationMenuList>
-						{/* Product */}
 						<NavigationMenuItem>
-							<NavigationMenuTrigger className="text-sm font-medium">
-								Product
-							</NavigationMenuTrigger>
-							<NavigationMenuContent>
-								<MegaMenuContent columns={productMenu} />
-							</NavigationMenuContent>
+							<NavigationMenuTrigger className="text-sm font-medium">{t("product")}</NavigationMenuTrigger>
+							<NavigationMenuContent><MegaMenuContent columns={productMenu} t={t} /></NavigationMenuContent>
 						</NavigationMenuItem>
-
-						{/* Solutions */}
 						<NavigationMenuItem>
-							<NavigationMenuTrigger className="text-sm font-medium">
-								Solutions
-							</NavigationMenuTrigger>
-							<NavigationMenuContent>
-								<MegaMenuContent columns={solutionsMenu} />
-							</NavigationMenuContent>
+							<NavigationMenuTrigger className="text-sm font-medium">{t("solutions")}</NavigationMenuTrigger>
+							<NavigationMenuContent><MegaMenuContent columns={solutionsMenu} t={t} /></NavigationMenuContent>
 						</NavigationMenuItem>
-
-						{/* Simple links */}
 						<NavigationMenuItem>
-							<NavigationMenuLink
-								href="/pricing"
-								className="inline-flex h-9 items-center px-4 text-sm font-medium transition-colors hover:bg-accent hover:text-accent-foreground rounded-md"
-							>
-								Pricing
+							<NavigationMenuLink href="/pricing" className="inline-flex h-9 items-center px-4 text-sm font-medium transition-colors hover:bg-accent hover:text-accent-foreground rounded-md">
+								{t("pricing")}
 							</NavigationMenuLink>
 						</NavigationMenuItem>
-
-						{/* Docs */}
 						<NavigationMenuItem>
-							<NavigationMenuTrigger className="text-sm font-medium">
-								Docs
-							</NavigationMenuTrigger>
-							<NavigationMenuContent>
-								<div className="grid w-[400px] p-4">
-									<div className="space-y-3">
-										<h4 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-											Resources
-										</h4>
-										<div className="space-y-1">
-											{docsMenu[0].features.map((f) => (
-												<NavigationMenuLink key={f.name} asChild>
-													<a
-														href={f.href}
-														className="flex items-start gap-3 rounded-md px-3 py-2 transition-colors hover:bg-accent"
-													>
-														<f.icon className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
-														<div>
-															<p className="text-sm font-medium leading-none">
-																{f.name}
-															</p>
-															<p className="mt-1 text-xs text-muted-foreground line-clamp-2">
-																{f.description}
-															</p>
-														</div>
-													</a>
-												</NavigationMenuLink>
-											))}
-										</div>
-									</div>
-								</div>
-							</NavigationMenuContent>
+							<NavigationMenuTrigger className="text-sm font-medium">{t("docs")}</NavigationMenuTrigger>
+							<NavigationMenuContent><MegaMenuContent columns={docsMenu} t={t} className="grid w-[400px] p-4" /></NavigationMenuContent>
 						</NavigationMenuItem>
 					</NavigationMenuList>
 				</NavigationMenu>
 
-				{/* CTA */}
 				<div className="flex items-center gap-3">
 					<LanguagePicker />
-					<a
-						href="https://app.switchbord.ai/sign-in"
-						className="inline-flex h-9 items-center whitespace-nowrap rounded-md px-4 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground"
-					>
-						Sign in
+					<a href="https://app.switchbord.ai/sign-in" className="inline-flex h-9 items-center whitespace-nowrap rounded-md px-4 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground">
+						{t("signIn")}
 					</a>
 					<Button asChild size="sm">
-						<a href="https://app.switchbord.ai/sign-up">Get started</a>
+						<a href="https://app.switchbord.ai/sign-up">{t("getStarted")}</a>
 					</Button>
 				</div>
 			</div>

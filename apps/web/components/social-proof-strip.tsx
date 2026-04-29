@@ -1,3 +1,4 @@
+import { getTranslations } from "next-intl/server";
 import { GitHubStarsBadge } from "./github-stars";
 
 /* -------------------------------------------------------------------------- */
@@ -182,6 +183,8 @@ const techItems = [
  * This is an async server component so it can render the stars badge.
  */
 export async function SocialProofStrip() {
+	const t = await getTranslations("socialProof");
+
 	return (
 		<section className="border-b border-border bg-muted/30 py-8">
 			<div className="mx-auto max-w-6xl px-6">
@@ -201,7 +204,7 @@ export async function SocialProofStrip() {
 						>
 							<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
 						</svg>
-						100% open source
+						{t("badges.openSource")}
 					</span>
 
 					<span className="inline-flex items-center gap-1.5 rounded-full border border-blue-500/30 bg-blue-50 px-3 py-1 text-xs font-medium text-blue-700">
@@ -220,7 +223,7 @@ export async function SocialProofStrip() {
 							<line x1="2" y1="12" x2="22" y2="12" />
 							<path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z" />
 						</svg>
-						EU-hosted
+						{t("badges.euHosted")}
 					</span>
 
 					<span className="inline-flex items-center gap-1.5 rounded-full border border-violet-500/30 bg-violet-50 px-3 py-1 text-xs font-medium text-violet-700">
@@ -238,7 +241,7 @@ export async function SocialProofStrip() {
 							<path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" />
 							<polyline points="22 4 12 14.01 9 11.01" />
 						</svg>
-						GDPR ready
+						{t("badges.gdprReady")}
 					</span>
 
 					<span className="inline-flex items-center gap-1.5 rounded-full border border-green-500/30 bg-green-50 px-3 py-1 text-xs font-medium text-green-700">
@@ -255,7 +258,7 @@ export async function SocialProofStrip() {
 						>
 							<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
 						</svg>
-						WhatsApp Business API
+						{t("badges.whatsappApi")}
 					</span>
 
 					<GitHubStarsBadge variant="hero" />
@@ -263,7 +266,7 @@ export async function SocialProofStrip() {
 
 				{/* Divider label */}
 				<p className="mb-5 text-center text-xs uppercase tracking-wider text-muted-foreground">
-					Built with
+					{t("builtWith")}
 				</p>
 
 				{/* Tech logos row */}

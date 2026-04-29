@@ -22,6 +22,7 @@ import {
 } from "lucide-react";
 import type { Route } from "next";
 import Link from "next/link";
+import { getTranslations } from "next-intl/server";
 import { GitHubStarsBadge } from "@/components/github-stars";
 import { LandingNav } from "@/components/landing-nav";
 import { SocialProofStrip } from "@/components/social-proof-strip";
@@ -30,39 +31,33 @@ import { StickyCta } from "@/components/sticky-cta";
 const features = [
 	{
 		icon: WebhookIcon,
-		title: "Webhook-first architecture",
-		description:
-			"Receive and process WhatsApp webhooks with a durable, type-safe pipeline. No polling, no missed events.",
+		titleKey: "features.webhook.title",
+		descriptionKey: "features.webhook.description",
 	},
 	{
 		icon: MessageSquareIcon,
-		title: "Template management & sends",
-		description:
-			"Register, validate, and send WhatsApp message templates. Full lifecycle management with approval tracking.",
+		titleKey: "features.templates.title",
+		descriptionKey: "features.templates.description",
 	},
 	{
 		icon: InboxIcon,
-		title: "Operator inbox with realtime",
-		description:
-			"Live conversation view for your support team. Realtime updates via Supabase subscriptions.",
+		titleKey: "features.inbox.title",
+		descriptionKey: "features.inbox.description",
 	},
 	{
 		icon: ClockIcon,
-		title: "Durable outbox queue",
-		description:
-			"Guaranteed message delivery with a transactional outbox pattern. No messages lost, ever.",
+		titleKey: "features.outbox.title",
+		descriptionKey: "features.outbox.description",
 	},
 	{
 		icon: LockIcon,
-		title: "Workspace secrets vault",
-		description:
-			"Securely store API keys, tokens, and provider credentials per workspace. Encrypted at rest.",
+		titleKey: "features.secrets.title",
+		descriptionKey: "features.secrets.description",
 	},
 	{
 		icon: CloudIcon,
-		title: "Self-hosting & data sovereignty",
-		description:
-			"Run on your own infrastructure with Docker for complete data sovereignty, or use our EU-hosted cloud. Your data never leaves your control.",
+		titleKey: "features.sovereignty.title",
+		descriptionKey: "features.sovereignty.description",
 	},
 ];
 
@@ -82,7 +77,7 @@ const inboxContacts = [
 	{ name: "Giulia Neri", preview: "Perfetto, confermato." },
 ];
 
-const HeroMockup = () => (
+const HeroMockup = ({ t }: { t: (key: string) => string }) => (
 	<div className="overflow-hidden rounded-xl border border-emerald-500/20 bg-white shadow-[0_24px_80px_-32px_rgba(16,185,129,0.35)]">
 		<div className="flex h-8 items-center gap-2 border-b border-border bg-muted/40 px-3">
 			<div className="size-2 rounded-full bg-destructive/60" />
@@ -147,7 +142,7 @@ const HeroMockup = () => (
 				</div>
 				<div className="flex items-center gap-2 border-t border-border p-3">
 					<div className="flex-1 rounded-md border border-border bg-background px-3 py-1.5 text-xs text-muted-foreground">
-						Type a message…
+						{t("mockup.typeMessage")}
 					</div>
 					<div className="flex size-7 items-center justify-center rounded-md bg-emerald-600 text-white">
 						→
@@ -178,7 +173,11 @@ const PreviewCard = ({
 	</div>
 );
 
-const Page = async () => (
+const Page = async () => {
+	const t = await getTranslations("home");
+	const footer = await getTranslations("footer");
+
+	return (
 	<div className="min-h-screen bg-background text-foreground">
 		<LandingNav />
 
@@ -195,30 +194,29 @@ const Page = async () => (
 							variant="secondary"
 							className="mb-5 border border-emerald-500/20 bg-emerald-50 text-emerald-700"
 						>
-							Open-source WhatsApp ops
+							{t("hero.badge")}
 						</Badge>
 
 						<h1 className="text-4xl font-bold tracking-tight sm:text-5xl lg:text-6xl">
-							The WhatsApp operations platform for growing teams.{" "}
-							<span className="text-emerald-600">Open source.</span>
+							{t("hero.title")} {" "}
+							<span className="text-emerald-600">{t("hero.titleHighlight")}</span>
 						</h1>
 
 						<p className="mt-5 max-w-xl text-lg text-muted-foreground">
-							Manage broadcasts, templates, and customer conversations at scale.
-							Self-host for full data sovereignty, or use our EU-hosted cloud.
+							{t("hero.description")}
 						</p>
 
 						<div className="mt-8 flex flex-wrap items-center gap-3">
 							<Button asChild size="lg">
 								<a href="https://app.switchbord.ai/sign-up">
-									Get started free
+									{t("hero.primaryCta")}
 									<ExternalLinkIcon />
 								</a>
 							</Button>
 							<Button asChild size="lg" variant="outline">
 								<a href="https://github.com/GBVAI/switchbord">
 									<StarIcon />
-									Star on GitHub
+									{t("hero.secondaryCta")}
 								</a>
 							</Button>
 						</div>
@@ -231,21 +229,21 @@ const Page = async () => (
 						<div className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-muted-foreground">
 							<span className="flex items-center gap-1.5">
 								<span className="size-1.5 rounded-full bg-emerald-500" />
-								AGPLv3 licensed
+								{t("hero.bullets.license")}
 							</span>
 							<span className="flex items-center gap-1.5">
 								<span className="size-1.5 rounded-full bg-emerald-500" />
-								Self-host ready
+								{t("hero.bullets.selfHost")}
 							</span>
 							<span className="flex items-center gap-1.5">
 								<span className="size-1.5 rounded-full bg-emerald-500" />
-								Italian-hosted cloud
+								{t("hero.bullets.italianCloud")}
 							</span>
 						</div>
 					</div>
 
 					<div className="lg:col-span-7">
-						<HeroMockup />
+						<HeroMockup t={t} />
 					</div>
 				</div>
 			</div>
@@ -259,25 +257,25 @@ const Page = async () => (
 			<div className="mx-auto max-w-6xl px-6 py-24">
 				<div className="mb-12 text-center">
 					<h2 className="text-3xl font-semibold tracking-tight">
-						Everything you need for WhatsApp ops
+						{t("featuresSection.title")}
 					</h2>
 					<p className="mt-3 text-muted-foreground">
-						Built for teams that need reliability, control, and transparency.
+						{t("featuresSection.description")}
 					</p>
 				</div>
 
 				<div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
 					{features.map((feature) => (
 						<div
-							key={feature.title}
+							key={feature.titleKey}
 							className="group rounded-lg border border-border bg-card/80 p-5 transition-all duration-200 hover:-translate-y-0.5 hover:border-emerald-500/40 hover:shadow-md"
 						>
 							<div className="flex size-10 items-center justify-center rounded-lg bg-emerald-50 text-emerald-700 transition-transform group-hover:scale-105">
 								<feature.icon className="size-5" />
 							</div>
-							<h3 className="mt-4 text-base font-semibold">{feature.title}</h3>
+							<h3 className="mt-4 text-base font-semibold">{t(feature.titleKey)}</h3>
 							<p className="mt-2 text-sm text-muted-foreground">
-								{feature.description}
+								{t(feature.descriptionKey)}
 							</p>
 						</div>
 					))}
@@ -285,20 +283,20 @@ const Page = async () => (
 			</div>
 		</section>
 
-		{/* See it in action */}
+		{/* {t("preview.title")} */}
 		<section className="border-b border-border bg-muted/20">
 			<div className="mx-auto max-w-6xl px-6 py-24">
 				<div className="mb-12 text-center">
 					<h2 className="text-3xl font-semibold tracking-tight">
-						See it in action
+						{t("preview.title")}
 					</h2>
 					<p className="mt-3 text-muted-foreground">
-						A quick peek at the operator experience.
+						{t("preview.description")}
 					</p>
 				</div>
 
 				<div className="grid gap-6 md:grid-cols-3">
-					<PreviewCard label="inbox" title="Shared inbox">
+					<PreviewCard label={t("preview.cards.inbox.label")} title={t("preview.cards.inbox.title")}>
 						{inboxContacts.slice(0, 3).map((c, i) => (
 							<div
 								key={c.name}
@@ -331,70 +329,70 @@ const Page = async () => (
 						))}
 					</PreviewCard>
 
-					<PreviewCard label="broadcasts" title="Broadcast campaigns">
+					<PreviewCard label={t("preview.cards.broadcasts.label")} title={t("preview.cards.broadcasts.title")}>
 						<div className="space-y-2">
 							<div className="rounded-md border border-border bg-background px-3 py-2 text-xs">
 								<div className="flex items-center justify-between">
-									<span className="font-medium">Spring promo</span>
+									<span className="font-medium">{t("preview.cards.broadcasts.springPromo")}</span>
 									<span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] text-emerald-700">
-										Sent
+										{t("preview.cards.broadcasts.sent")}
 									</span>
 								</div>
 								<div className="mt-1 text-[10px] text-muted-foreground">
-									1,284 recipients · 62% read
+									{t("preview.cards.broadcasts.springStats")}
 								</div>
 							</div>
 							<div className="rounded-md border border-border bg-background px-3 py-2 text-xs">
 								<div className="flex items-center justify-between">
-									<span className="font-medium">Black Friday warm-up</span>
+									<span className="font-medium">{t("preview.cards.broadcasts.blackFriday")}</span>
 									<span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] text-amber-700">
-										Scheduled
+										{t("preview.cards.broadcasts.scheduled")}
 									</span>
 								</div>
 								<div className="mt-1 text-[10px] text-muted-foreground">
-									3,120 recipients · Nov 22, 09:00
+									{t("preview.cards.broadcasts.blackFridayStats")}
 								</div>
 							</div>
 							<div className="rounded-md border border-border bg-background px-3 py-2 text-xs">
 								<div className="flex items-center justify-between">
-									<span className="font-medium">Abandoned cart</span>
+									<span className="font-medium">{t("preview.cards.broadcasts.abandonedCart")}</span>
 									<span className="rounded-full bg-muted px-2 py-0.5 text-[10px] text-muted-foreground">
-										Draft
+										{t("preview.cards.broadcasts.draft")}
 									</span>
 								</div>
 								<div className="mt-1 text-[10px] text-muted-foreground">
-									Triggered · 24h after exit
+									{t("preview.cards.broadcasts.abandonedCartStats")}
 								</div>
 							</div>
 						</div>
 					</PreviewCard>
 
-					<PreviewCard label="settings" title="Workspace settings">
+					<PreviewCard label={t("preview.cards.settings.label")} title={t("preview.cards.settings.title")}>
 						<div className="space-y-2 text-xs">
 							<div className="rounded-md border border-border bg-background px-3 py-2">
-								<div className="font-medium">Webhook URL</div>
+								<div className="font-medium">{t("preview.cards.settings.webhookUrl")}</div>
 								<div className="mt-1 truncate font-mono text-[10px] text-muted-foreground">
 									https://api.switchbord.ai/wh/…
 								</div>
 							</div>
 							<div className="rounded-md border border-border bg-background px-3 py-2">
 								<div className="flex items-center justify-between">
-									<span className="font-medium">WhatsApp Cloud API</span>
+									<span className="font-medium">{t("preview.cards.settings.whatsappCloudApi")}</span>
 									<span className="size-1.5 rounded-full bg-emerald-500" />
 								</div>
 								<div className="mt-1 text-[10px] text-muted-foreground">
-									Connected · Verified business
+									{t("preview.cards.settings.connected")}
 								</div>
 							</div>
 							<div className="rounded-md border border-border bg-background px-3 py-2">
 								<div className="flex items-center justify-between">
-									<span className="font-medium">Secrets vault</span>
+									<span className="font-medium">{t("preview.cards.settings.secretsVault")}</span>
 									<span className="text-[10px] text-muted-foreground">
-										4 keys
+										{t("preview.cards.settings.keys")}
 									</span>
 								</div>
 								<div className="mt-1 text-[10px] text-muted-foreground">
-									Encrypted at rest
+									{t("preview.cards.settings.encrypted")}
 								</div>
 							</div>
 						</div>
@@ -408,10 +406,10 @@ const Page = async () => (
 			<div className="mx-auto max-w-6xl px-6 py-20">
 				<div className="mb-10 text-center">
 					<h2 className="text-3xl font-semibold tracking-tight">
-						Start building in minutes
+						{t("docs.title")}
 					</h2>
 					<p className="mt-3 text-muted-foreground">
-						Everything you need to go from zero to production.
+						{t("docs.description")}
 					</p>
 				</div>
 
@@ -423,12 +421,12 @@ const Page = async () => (
 						<div className="flex size-10 items-center justify-center rounded-lg bg-emerald-50 text-emerald-700 transition-transform group-hover:scale-105">
 							<ZapIcon className="size-5" />
 						</div>
-						<h3 className="mt-4 text-base font-semibold">Quickstart</h3>
+						<h3 className="mt-4 text-base font-semibold">{t("docs.quickstart.title")}</h3>
 						<p className="mt-2 flex-1 text-sm text-muted-foreground">
-							Get from zero to a delivered message in 5 min.
+							{t("docs.quickstart.description")}
 						</p>
 						<span className="mt-4 flex items-center gap-1 text-sm font-medium text-emerald-700 transition-gap group-hover:gap-2">
-							Read guide <ArrowRightIcon className="size-3.5" />
+							{t("docs.quickstart.link")} <ArrowRightIcon className="size-3.5" />
 						</span>
 					</a>
 
@@ -439,12 +437,12 @@ const Page = async () => (
 						<div className="flex size-10 items-center justify-center rounded-lg bg-emerald-50 text-emerald-700 transition-transform group-hover:scale-105">
 							<TerminalIcon className="size-5" />
 						</div>
-						<h3 className="mt-4 text-base font-semibold">API Reference</h3>
+						<h3 className="mt-4 text-base font-semibold">{t("docs.api.title")}</h3>
 						<p className="mt-2 flex-1 text-sm text-muted-foreground">
-							Full REST API for contacts, messages, and campaigns.
+							{t("docs.api.description")}
 						</p>
 						<span className="mt-4 flex items-center gap-1 text-sm font-medium text-emerald-700 transition-gap group-hover:gap-2">
-							Explore API <ArrowRightIcon className="size-3.5" />
+							{t("docs.api.link")} <ArrowRightIcon className="size-3.5" />
 						</span>
 					</a>
 
@@ -455,65 +453,43 @@ const Page = async () => (
 						<div className="flex size-10 items-center justify-center rounded-lg bg-emerald-50 text-emerald-700 transition-transform group-hover:scale-105">
 							<BookOpenIcon className="size-5" />
 						</div>
-						<h3 className="mt-4 text-base font-semibold">Self-hosting</h3>
+						<h3 className="mt-4 text-base font-semibold">{t("docs.selfHosting.title")}</h3>
 						<p className="mt-2 flex-1 text-sm text-muted-foreground">
-							Deploy on your infrastructure with Docker Compose.
+							{t("docs.selfHosting.description")}
 						</p>
 						<span className="mt-4 flex items-center gap-1 text-sm font-medium text-emerald-700 transition-gap group-hover:gap-2">
-							Deploy guide <ArrowRightIcon className="size-3.5" />
+							{t("docs.selfHosting.link")} <ArrowRightIcon className="size-3.5" />
 						</span>
 					</a>
 				</div>
 			</div>
 		</section>
 
-		{/* Open Source Section */}
+		{/* {t("openSource.badge")} Section */}
 		<section className="border-b border-border">
 			<div className="mx-auto max-w-6xl px-6 py-24">
 				<div className="mb-12 text-center">
 					<Badge variant="outline" className="mb-4">
 						<CodeIcon className="size-3" />
-						Open Source
+						{t("openSource.badge")}
 					</Badge>
 					<h2 className="text-3xl font-semibold tracking-tight">
-						Transparent by default
+						{t("openSource.title")}
 					</h2>
 					<p className="mx-auto mt-3 max-w-2xl text-muted-foreground">
-						Switchbord is licensed under AGPLv3. Read every line of code, audit
-						the security, and deploy on your own terms.
+						{t("openSource.description")}
 					</p>
 				</div>
 
 				<div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
-					{[
-						{
-							title: "AGPLv3 Licensed",
-							description:
-								"Fully open source. Fork it, modify it, contribute back.",
-						},
-						{
-							title: "Self-host with Docker",
-							description:
-								"One command to run the full stack on your infrastructure.",
-						},
-						{
-							title: "Deploy anywhere",
-							description:
-								"Vercel + Railway + Supabase. Or bring your own cloud provider.",
-						},
-						{
-							title: "One-click deploy",
-							description:
-								"Deploy buttons for Railway and Vercel. Up and running in minutes.",
-						},
-					].map((item) => (
+					{["license", "docker", "deployAnywhere", "oneClick"].map((item) => (
 						<div
-							key={item.title}
+							key={item}
 							className="rounded-lg border border-border bg-card/80 p-5 transition-all duration-200 hover:-translate-y-0.5 hover:border-emerald-500/40 hover:shadow-md"
 						>
-							<h3 className="text-sm font-semibold">{item.title}</h3>
+							<h3 className="text-sm font-semibold">{t(`openSource.cards.${item}.title`)}</h3>
 							<p className="mt-2 text-sm text-muted-foreground">
-								{item.description}
+								{t(`openSource.cards.${item}.description`)}
 							</p>
 						</div>
 					))}
@@ -523,25 +499,25 @@ const Page = async () => (
 					<Button asChild variant="outline" size="lg">
 						<a href="https://github.com/GBVAI/switchbord">
 							<GitForkIcon />
-							View on GitHub
+							{t("openSource.buttons.github")}
 						</a>
 					</Button>
 					<Button asChild variant="outline" size="lg">
 						<a href="https://docs.switchbord.ai/quickstart">
 							<ContainerIcon />
-							Self-hosting guide
+							{t("openSource.buttons.selfHosting")}
 						</a>
 					</Button>
 					<Button asChild variant="outline" size="lg">
 						<a href="https://railway.com/template/switchbord">
 							<RocketIcon />
-							Deploy to Railway
+							{t("openSource.buttons.railway")}
 						</a>
 					</Button>
 					<Button asChild variant="outline" size="lg">
 						<a href="https://vercel.com/new/clone?repository-url=https://github.com/GBVAI/switchbord">
 							<ServerIcon />
-							Deploy to Vercel
+							{t("openSource.buttons.vercel")}
 						</a>
 					</Button>
 				</div>
@@ -553,10 +529,10 @@ const Page = async () => (
 			<div className="mx-auto max-w-6xl px-6 py-24">
 				<div className="text-center">
 					<h2 className="text-3xl font-semibold tracking-tight">
-						Built with modern tools
+						{t("tech.title")}
 					</h2>
 					<p className="mt-3 text-muted-foreground">
-						A stack you already know and trust.
+						{t("tech.description")}
 					</p>
 				</div>
 
@@ -587,8 +563,7 @@ const Page = async () => (
 							</span>
 						</div>
 						<p className="mt-3 max-w-xs text-sm text-muted-foreground">
-							The open-source WhatsApp operations platform. Self-host or run on
-							our GDPR-compliant EU cloud.
+							{footer("tagline")}
 						</p>
 						<div className="mt-5 flex items-center gap-3">
 							<a
@@ -631,7 +606,7 @@ const Page = async () => (
 					{/* Col 2 — Product */}
 					<div>
 						<h4 className="mb-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-							Product
+							{footer("columns.product.title")}
 						</h4>
 						<ul className="space-y-2 text-sm">
 							<li>
@@ -639,7 +614,7 @@ const Page = async () => (
 									href="https://app.switchbord.ai/inbox"
 									className="text-muted-foreground transition-colors hover:text-foreground"
 								>
-									Inbox
+									{footer("columns.product.inbox")}
 								</a>
 							</li>
 							<li>
@@ -647,7 +622,7 @@ const Page = async () => (
 									href="https://app.switchbord.ai/templates"
 									className="text-muted-foreground transition-colors hover:text-foreground"
 								>
-									Templates
+									{footer("columns.product.templates")}
 								</a>
 							</li>
 							<li>
@@ -655,7 +630,7 @@ const Page = async () => (
 									href="https://app.switchbord.ai/campaigns"
 									className="text-muted-foreground transition-colors hover:text-foreground"
 								>
-									Broadcasts
+									{footer("columns.product.broadcasts")}
 								</a>
 							</li>
 							<li>
@@ -663,7 +638,7 @@ const Page = async () => (
 									href="https://app.switchbord.ai/campaigns"
 									className="text-muted-foreground transition-colors hover:text-foreground"
 								>
-									Campaigns
+									{footer("columns.product.campaigns")}
 								</a>
 							</li>
 							<li>
@@ -671,7 +646,7 @@ const Page = async () => (
 									href="https://app.switchbord.ai/journeys"
 									className="text-muted-foreground transition-colors hover:text-foreground"
 								>
-									Journey Editor
+									{footer("columns.product.journeyEditor")}
 								</a>
 							</li>
 							<li>
@@ -679,7 +654,7 @@ const Page = async () => (
 									href={"/pricing" as Route}
 									className="text-muted-foreground transition-colors hover:text-foreground"
 								>
-									Pricing
+									{footer("columns.product.pricing")}
 								</Link>
 							</li>
 						</ul>
@@ -688,7 +663,7 @@ const Page = async () => (
 					{/* Col 3 — Developers */}
 					<div>
 						<h4 className="mb-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-							Developers
+							{footer("columns.developers.title")}
 						</h4>
 						<ul className="space-y-2 text-sm">
 							<li>
@@ -696,7 +671,7 @@ const Page = async () => (
 									href="https://docs.switchbord.ai"
 									className="text-muted-foreground transition-colors hover:text-foreground"
 								>
-									Docs
+									{footer("columns.developers.docs")}
 								</a>
 							</li>
 							<li>
@@ -704,7 +679,7 @@ const Page = async () => (
 									href="https://docs.switchbord.ai/api-reference/introduction"
 									className="text-muted-foreground transition-colors hover:text-foreground"
 								>
-									API Reference
+									{footer("columns.developers.apiReference")}
 								</a>
 							</li>
 							<li>
@@ -712,7 +687,7 @@ const Page = async () => (
 									href="https://docs.switchbord.ai/development"
 									className="text-muted-foreground transition-colors hover:text-foreground"
 								>
-									Self-hosting
+									{footer("columns.developers.selfHosting")}
 								</a>
 							</li>
 							<li>
@@ -728,7 +703,7 @@ const Page = async () => (
 					{/* Col 4 — Company */}
 					<div>
 						<h4 className="mb-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-							Company
+							{footer("columns.company.title")}
 						</h4>
 						<ul className="space-y-2 text-sm">
 							<li>
@@ -736,7 +711,7 @@ const Page = async () => (
 									href="https://github.com/GBVAI/switchbord"
 									className="text-muted-foreground transition-colors hover:text-foreground"
 								>
-									About
+									{footer("columns.company.about")}
 								</Link>
 							</li>
 							<li>
@@ -744,7 +719,7 @@ const Page = async () => (
 									href={"/customers" as Route}
 									className="text-muted-foreground transition-colors hover:text-foreground"
 								>
-									Customers
+									{footer("columns.company.customers")}
 								</Link>
 							</li>
 							<li>
@@ -752,7 +727,7 @@ const Page = async () => (
 									href={"/changelog" as Route}
 									className="text-muted-foreground transition-colors hover:text-foreground"
 								>
-									Changelog
+									{footer("columns.company.changelog")}
 								</Link>
 							</li>
 							<li>
@@ -760,7 +735,7 @@ const Page = async () => (
 									href={"/security" as Route}
 									className="text-muted-foreground transition-colors hover:text-foreground"
 								>
-									Security
+									{footer("columns.company.security")}
 								</Link>
 							</li>
 							<li>
@@ -768,7 +743,7 @@ const Page = async () => (
 									href="https://github.com/GBVAI/switchbord"
 									className="text-muted-foreground transition-colors hover:text-foreground"
 								>
-									Open Source
+									{footer("columns.company.openSource")}
 								</a>
 							</li>
 						</ul>
@@ -777,7 +752,7 @@ const Page = async () => (
 					{/* Col 5 — Compare */}
 					<div>
 						<h4 className="mb-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-							Compare
+							{footer("columns.compare.title")}
 						</h4>
 						<ul className="space-y-2 text-sm">
 							<li>
@@ -785,7 +760,7 @@ const Page = async () => (
 									href={"/compare/respond-io" as Route}
 									className="text-muted-foreground transition-colors hover:text-foreground"
 								>
-									vs respond.io
+									{footer("columns.compare.respondIo")}
 								</Link>
 							</li>
 							{/* vs Sinch and vs Superchat comparison pages planned — see BORD-185 follow-ups */}
@@ -795,15 +770,16 @@ const Page = async () => (
 
 				<div className="mt-10 flex flex-col items-start justify-between gap-3 border-t border-border pt-6 text-xs text-muted-foreground sm:flex-row sm:items-center">
 					<span>
-						© {new Date().getFullYear()} Switchbord · MIT / AGPLv3 licensed
+						© {new Date().getFullYear()} Switchbord · {footer("license")}
 					</span>
-					<span>Made with care in Italy 🇮🇹</span>
+					<span>{footer("madeIn")}</span>
 				</div>
 			</div>
 		</footer>
 
 		<StickyCta />
 	</div>
-);
+	);
+};
 
 export default Page;
