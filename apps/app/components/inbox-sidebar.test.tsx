@@ -1,7 +1,17 @@
 import type { Conversation } from "@repo/domain";
 import { render, screen, within } from "@testing-library/react";
+import { NextIntlClientProvider } from "next-intl";
+import type { ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
+import messages from "../messages/en.json";
 import { InboxSidebar } from "./inbox-sidebar";
+
+const renderWithIntl = (children: ReactNode) =>
+	render(
+		<NextIntlClientProvider locale="en" messages={messages}>
+			{children}
+		</NextIntlClientProvider>,
+	);
 
 vi.mock("./message-search", () => ({
 	MessageSearch: () => <input aria-label="Search conversations" />,
@@ -56,7 +66,7 @@ const makeConversation = (
 
 describe("InboxSidebar", () => {
 	it("renders the most recent conversation first and highlights unread threads", () => {
-		render(
+		renderWithIntl(
 			<InboxSidebar
 				conversations={[
 					makeConversation({
@@ -98,7 +108,7 @@ describe("InboxSidebar", () => {
 	});
 
 	it("removes unread-only graphics when a selected thread becomes read", () => {
-		const { rerender } = render(
+		const { rerender } = renderWithIntl(
 			<InboxSidebar
 				conversations={[
 					makeConversation({
@@ -129,21 +139,23 @@ describe("InboxSidebar", () => {
 		).toBeTruthy();
 
 		rerender(
-			<InboxSidebar
-				conversations={[
-					makeConversation({
-						id: "selected",
-						lastMessageAt: "2026-04-26T10:00:00Z",
-						unreadCount: 0,
-					}),
-				]}
-				onSelect={() => {}}
-				onUnreadToggle={() => {}}
-				selectedId="selected"
-				unreadOnly={false}
-			>
-				<div />
-			</InboxSidebar>,
+			<NextIntlClientProvider locale="en" messages={messages}>
+				<InboxSidebar
+					conversations={[
+						makeConversation({
+							id: "selected",
+							lastMessageAt: "2026-04-26T10:00:00Z",
+							unreadCount: 0,
+						}),
+					]}
+					onSelect={() => {}}
+					onUnreadToggle={() => {}}
+					selectedId="selected"
+					unreadOnly={false}
+				>
+					<div />
+				</InboxSidebar>
+			</NextIntlClientProvider>,
 		);
 
 		const readSelectedRow = screen
