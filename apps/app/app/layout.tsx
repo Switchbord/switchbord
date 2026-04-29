@@ -29,7 +29,7 @@ export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
 const RootLayout = async ({ children }: { children: ReactNode }) => {
-	// Resolve locale from cookie, falling back to default
+	console.log("[root-layout] entry");
 	const cookieStore = await cookies();
 	const localeCookie = cookieStore.get(LOCALE_COOKIE)?.value;
 	const locale: Locale =
@@ -37,8 +37,23 @@ const RootLayout = async ({ children }: { children: ReactNode }) => {
 			? (localeCookie as Locale)
 			: defaultLocale;
 
-	// Load messages for the resolved locale
-	const messages = await getMessages();
+	let messages: Awaited<ReturnType<typeof getMessages>>;
+	try {
+		messages = await getMessages();
+		console.log(
+			"[root-layout] getMessages ok locale=",
+			locale,
+			"keys=",
+			Object.keys(messages ?? {}).length,
+		);
+	} catch (error) {
+		console.error("[root-layout] getMessages failed:", {
+			locale,
+			message: error instanceof Error ? error.message : String(error),
+			stack: error instanceof Error ? error.stack : undefined,
+		});
+		throw error;
+	}
 
 	return (
 		<html lang={locale} suppressHydrationWarning>
