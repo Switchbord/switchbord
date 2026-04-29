@@ -707,5 +707,490 @@
 			"solutions": "中文：Solutions",
 			"docs": "中文：Docs"
 		}
+	},
+	"solutions": {
+		"metadata": {
+			"title": "[中文] Solutions — Switchbord",
+			"description": "[中文] How teams use Switchbord for customer support, sales & marketing, and operations on WhatsApp."
+		},
+		"hero": {
+			"badge": "[中文] Solutions",
+			"title": "[中文] Built for every team that touches WhatsApp",
+			"description": "[中文] Whether you run support, run campaigns, or run the infrastructure — Switchbord has a workflow that fits.",
+			"primaryCta": "[中文] Start free",
+			"secondaryCta": "[中文] Read the docs"
+		},
+		"cards": {
+			"support": {
+				"title": "[中文] Customer Support",
+				"tag": "[中文] Support teams",
+				"description": "[中文] Give your support team a shared WhatsApp inbox with real-time updates, agent assignment, and conversation history. Stop juggling personal numbers — every conversation is visible, assignable, and trackable.",
+				"bullets": {
+					"sharedInbox": "[中文] Shared inbox — all agents see all conversations",
+					"assignment": "[中文] Assign conversations to agents or teams",
+					"richMedia": "[中文] Rich media: images, docs, audio, video",
+					"margaret": "[中文] AI-assisted responses via Margaret",
+					"history": "[中文] Full message history, never lost"
+				},
+				"cta": "[中文] See the Inbox"
+			},
+			"salesMarketing": {
+				"title": "[中文] Sales & Marketing",
+				"tag": "[中文] Marketing teams",
+				"description": "[中文] Reach your opted-in audience with targeted WhatsApp broadcasts. Build segments, schedule campaigns, and track delivery at scale — with throughput-safe dispatch that respects Meta's rate limits.",
+				"bullets": {
+					"segments": "[中文] Segment contacts by behaviour and attributes",
+					"templates": "[中文] Schedule and broadcast template messages",
+					"queue": "[中文] Throughput-aware queue — no dropped sends",
+					"tracking": "[中文] Delivery tracking and failure observability",
+					"commerce": "[中文] Abandoned cart recovery, back-in-stock alerts"
+				},
+				"cta": "[中文] See Broadcasts"
+			},
+			"operations": {
+				"title": "[中文] Operations",
+				"tag": "[中文] Ops & DevOps",
+				"description": "[中文] Keep a close eye on your WhatsApp infrastructure. The Operations view gives you a near-real-time stream of webhook events, outbox pressure, and audit activity — all in one place.",
+				"bullets": {
+					"webhooks": "[中文] Live webhook ingress and processing stream",
+					"outbox": "[中文] Outbox queue pressure and dispatch status",
+					"health": "[中文] Provider credential and integration health",
+					"access": "[中文] API keys and workspace access management",
+					"retention": "[中文] Data retention and GDPR policy controls"
+				},
+				"cta": "[中文] See Operations"
+			}
+		},
+		"cta": {
+			"title": "[中文] Start in minutes, scale without limits",
+			"description": "[中文] Self-host or use our cloud. Full control over your messaging data.",
+			"primaryCta": "[中文] Start free",
+			"secondaryCta": "[中文] ← Back to home"
+		},
+		"footer": {
+			"home": "[中文] Home",
+			"product": "[中文] Product",
+			"docs": "[中文] Docs"
+		}
+	},
+	"customers": {
+		"metadata": {
+			"title": "[中文] Customers · Switchbord",
+			"description": "[中文] See how teams use Switchbord to own their WhatsApp operations — real stories, real results."
+		},
+		"list": {
+			"badge": "[中文] Customer stories",
+			"title": "[中文] Teams that trust Switchbord",
+			"description": "[中文] From small startups to growing ops teams — see how customers use Switchbord to get full control over their WhatsApp messaging.",
+			"teamSizeLabel": "[中文] Team size:",
+			"resultLabel": "[中文] Result:",
+			"readStory": "[中文] Read story",
+			"placeholder": {
+				"title": "[中文] Your company?",
+				"description": "[中文] Share your story with the community",
+				"cta": "[中文] Get in touch"
+			},
+			"bottomCta": {
+				"title": "[中文] Become a customer story",
+				"description": "[中文] Using Switchbord and getting results? We'd love to feature your team. Reach out and let's write it together."
+			}
+		},
+		"stories": {
+			"gbvai": {
+				"company": "[中文] GBVAI",
+				"industry": "[中文] Technology",
+				"teamSize": "[中文] 5–15",
+				"result": "[中文] 100% message delivery visibility",
+				"excerpt": "[中文] Migrated all internal WhatsApp workflows from Charles to Switchbord — becoming our own first alpha customer with full delivery status and audit trail.",
+				"title": "[中文] GBVAI — Internal Migration from Charles",
+				"body": {
+					"intro": {
+						"heading": "[中文] From Charles to Switchbord",
+						"text": "[中文] GBVAI ran a proprietary WhatsApp automation tool called Charles for internal operations. As we built Switchbord, we migrated all our own WhatsApp workflows to the platform — making us our own first alpha customer."
+					},
+					"challenge": {
+						"heading": "[中文] The challenge",
+						"text": "[中文] Charles provided basic send/receive but no visibility into delivery status, no template management, and no audit trail. Every failed message required manual investigation."
+					},
+					"solution": {
+						"heading": "[中文] The solution",
+						"text": "[中文] Switchbord's real-time delivery status tracking (accepted → sent → delivered → read), template studio, and audit trail gave us full visibility. The open-source codebase meant we could adapt it to our own needs."
+					},
+					"results": {
+						"heading": "[中文] Results",
+						"items": {
+							"visibility": "[中文] 100% delivery status visibility (vs 0% with Charles)",
+							"templates": "[中文] Template approval workflow cut approval time from days to hours",
+							"responseTime": "[中文] Inbox team response time dropped from 4h to 45min",
+							"auditTrail": "[中文] Full GDPR-compliant audit trail for every message"
+						}
+					}
+				}
+			}
+		},
+		"story": {
+			"metadataTitle": "[中文] {title} · Switchbord Customers",
+			"metadataDescription": "[中文] {company} achieved {result} after switching to Switchbord.",
+			"allStories": "[中文] All customer stories",
+			"industry": "[中文] Industry",
+			"teamSize": "[中文] Team size",
+			"keyResult": "[中文] Key result",
+			"cta": {
+				"title": "[中文] Want results like these?",
+				"description": "[中文] Start for free or get in touch — we'll help you migrate.",
+				"primary": "[中文] Get started free",
+				"secondary": "[中文] Talk to us"
+			}
+		},
+		"footer": {
+			"changelog": "[中文] Changelog"
+		}
+	},
+	"compare": {
+		"respondIo": {
+			"metadata": {
+				"title": "[中文] Switchbord vs respond.io — Feature Comparison",
+				"description": "[中文] Side-by-side feature comparison of Switchbord and respond.io. Open source, EU-hosted, developer-first WhatsApp operations vs. a closed-source SaaS platform."
+			},
+			"hero": {
+				"badge": "[中文] Feature Comparison",
+				"title": "[中文] Switchbord vs respond.io",
+				"subtitle": "[中文] Open source, EU-hosted, developer-first.",
+				"disclaimer": "[中文] This page is a factual, data-driven comparison based on publicly available information. respond.io is a well-established platform with a broader feature set; Switchbord takes a different approach — open source, self-hostable, and webhook-first.",
+				"primaryCta": "[中文] Try Switchbord free",
+				"secondaryCta": "[中文] View source on GitHub"
+			},
+			"summary": {
+				"title": "[中文] How they compare at a glance",
+				"cards": {
+					"switchbord": {
+						"title": "[中文] Switchbord strengths",
+						"items": {
+							"openSource": "[中文] AGPL-3.0 open source — audit every line of code",
+							"selfHost": "[中文] Self-host on your own infrastructure (Docker)",
+							"euResidency": "[中文] EU data residency — Italian-hosted managed cloud",
+							"webhooks": "[中文] Webhook-first architecture with Svix (replay & retry included)",
+							"docs": "[中文] Developer docs and typed REST API",
+							"noSeats": "[中文] No per-seat pricing — bring your whole team",
+							"roadmap": "[中文] Transparent roadmap and public issue tracker"
+						}
+					},
+					"respondio": {
+						"title": "[中文] respond.io strengths",
+						"items": {
+							"mature": "[中文] Mature omnichannel platform (14+ channels)",
+							"brands": "[中文] 10,000+ brands including Fortune 500 customers",
+							"aiAgents": "[中文] Built-in AI agents (chat + voice)",
+							"workflow": "[中文] Visual no-code workflow builder",
+							"crm": "[中文] Native CRM integrations (HubSpot, Salesforce)",
+							"mobile": "[中文] Mobile apps (iOS and Android)",
+							"bsp": "[中文] WhatsApp BSP — direct Meta partnership",
+							"support": "[中文] 24/7 customer support and onboarding program"
+						}
+					},
+					"choose": {
+						"title": "[中文] When to choose each",
+						"items": {
+							"chooseSwitchbord": "[中文] Choose Switchbord if: data sovereignty matters, you want to self-host, your team is developer-led, or you need webhooks without paying $279/mo",
+							"chooseRespondio": "[中文] Choose respond.io if: you need an established omnichannel platform today, require native CRM/AI integrations out of the box, or want a mobile app for field agents"
+						}
+					}
+				}
+			},
+			"features": {
+				"title": "[中文] Feature-by-feature comparison",
+				"description": "[中文] Rows highlighted in green indicate a Switchbord advantage. Pricing tiers shown for respond.io are from their published plans (April 2026).",
+				"headers": {
+					"category": "[中文] Category",
+					"feature": "[中文] Feature"
+				},
+				"categories": {
+					"inbox": "[中文] Inbox",
+					"templates": "[中文] Templates",
+					"broadcasts": "[中文] Broadcasts",
+					"automation": "[中文] Automation",
+					"whatsapp": "[中文] WhatsApp",
+					"developer": "[中文] API & Developer",
+					"workspace": "[中文] Workspace",
+					"hosting": "[中文] Hosting & Compliance",
+					"pricing": "[中文] Pricing"
+				},
+				"rows": {
+					"teamInbox": "[中文] Team inbox (shared)",
+					"assignment": "[中文] Conversation assignment",
+					"status": "[中文] Open / resolved status",
+					"notes": "[中文] Internal notes",
+					"tags": "[中文] Contact tags & labels",
+					"serviceWindow": "[中文] Service window enforcement (24h)",
+					"richMedia": "[中文] Rich media messages (image / video / doc)",
+					"interactive": "[中文] Interactive messages (buttons / lists)",
+					"mobileApp": "[中文] Mobile app (iOS / Android)",
+					"crud": "[中文] Template CRUD + Meta sync",
+					"validation": "[中文] Template send validation",
+					"richMediaTemplates": "[中文] Rich media templates (carousel / video)",
+					"bulkSend": "[中文] Broadcast send (bulk templates)",
+					"segmentation": "[中文] Audience segmentation",
+					"scheduling": "[中文] Broadcast scheduling",
+					"analytics": "[中文] Broadcast delivery / read analytics",
+					"journeyBuilder": "[中文] Journey / workflow builder (visual)",
+					"routingRules": "[中文] Auto-assignment / routing rules",
+					"aiChatbot": "[中文] AI chatbot / agent",
+					"aiSuggestions": "[中文] AI reply suggestions",
+					"cloudApi": "[中文] WhatsApp Business API (Cloud API)",
+					"clickToChat": "[中文] Click-to-chat links",
+					"qrCodes": "[中文] QR code generation",
+					"callingApi": "[中文] WhatsApp Business Calling API (VoIP)",
+					"outboundWebhooks": "[中文] Outbound webhooks (Svix, push events)",
+					"inboundWebhooks": "[中文] Inbound webhooks (Meta)",
+					"replayRetry": "[中文] Webhook replay & retry",
+					"publicApi": "[中文] Public REST API",
+					"apiKeys": "[中文] API key management",
+					"docs": "[中文] Developer documentation",
+					"zapierMake": "[中文] Zapier / Make connectors",
+					"crm": "[中文] CRM integrations (HubSpot / Salesforce)",
+					"rbac": "[中文] Role-based access control (6 roles)",
+					"invites": "[中文] Workspace invites",
+					"auditLogs": "[中文] Audit logs",
+					"sso": "[中文] SSO / SAML",
+					"multipleWorkspaces": "[中文] Multiple workspaces",
+					"openSource": "[中文] Open source (AGPL-3.0)",
+					"selfHosting": "[中文] Self-hosting (Docker)",
+					"euResidency": "[中文] EU data residency (Italian-hosted cloud)",
+					"gdpr": "[中文] GDPR compliance",
+					"noSeatLockIn": "[中文] No per-seat pricing lock-in",
+					"freeTier": "[中文] Free / open-source tier",
+					"webhooksEntry": "[中文] Webhooks included from entry tier",
+					"apiEntry": "[中文] API access included from entry tier",
+					"macBilling": "[中文] Monthly Active Contact (MAC) billing"
+				}
+			},
+			"values": {
+				"yes": "[中文] Yes",
+				"partial": "[中文] Partial",
+				"partialTypeDefs": "[中文] Partial — type defs; send in progress",
+				"partialSchema": "[中文] Partial — schema exists; send in progress",
+				"partialEngine": "[中文] Partial — schema + stub; engine in progress",
+				"partialDb": "[中文] Partial — DB schema + stub",
+				"partialApi": "[中文] Partial — internal only; public API in progress",
+				"inProgress": "[中文] In progress",
+				"growth": "[中文] Growth+ ($159/mo)",
+				"advanced": "[中文] Advanced+ ($279/mo)",
+				"growthAdvanced": "[中文] Growth+ / Advanced+"
+			},
+			"legend": {
+				"shipped": "[中文] Shipped and available",
+				"notAvailable": "[中文] Not available",
+				"advantage": "[中文] Switchbord advantage",
+				"partial": "[中文] Partial / in progress"
+			},
+			"pricing": {
+				"title": "[中文] Pricing model differences",
+				"description": "[中文] respond.io charges per Monthly Active Contact (MAC) plus per-seat fees, with key developer features gated behind higher tiers.",
+				"note": "[中文] respond.io pricing sourced from their public website (April 2026). Switchbord pricing model is not yet finalised; self-hosting remains free.",
+				"rows": {
+					"entry": {
+						"feature": "[中文] Entry price"
+					},
+					"outboundWebhooks": {
+						"feature": "[中文] Outbound webhooks"
+					},
+					"restApi": {
+						"feature": "[中文] REST API access"
+					},
+					"broadcasts": {
+						"feature": "[中文] Broadcasts"
+					},
+					"perSeat": {
+						"feature": "[中文] Per-seat cost"
+					},
+					"pricingModel": {
+						"feature": "[中文] Pricing model"
+					},
+					"selfHosting": {
+						"feature": "[中文] Self-hosting"
+					}
+				},
+				"values": {
+					"freeCloud": "[中文] Free (self-host or managed cloud)",
+					"starter": "$79/mo (Starter)",
+					"included": "[中文] Included",
+					"advanced": "$279/mo (Advanced+)",
+					"includedProgress": "[中文] Included (in progress)",
+					"growth": "$159/mo (Growth+)",
+					"none": "[中文] None",
+					"seatCost": "$12–$24/mo per additional user",
+					"tbdNoMacs": "[中文] TBD — no MACs",
+					"macSeats": "[中文] MACs + per-user seats",
+					"freeDocker": "[中文] Free — Docker Compose",
+					"notAvailable": "[中文] Not available"
+				}
+			},
+			"honest": {
+				"title": "[中文] An honest assessment",
+				"cards": {
+					"switchbord": {
+						"title": "[中文] Where Switchbord leads today",
+						"items": {
+							"source": "[中文] Full source code available under AGPL-3.0 — no black boxes",
+							"selfHost": "[中文] Self-host on any infrastructure; your data never leaves your environment",
+							"euCloud": "[中文] EU-hosted managed cloud with data residency in Italy",
+							"webhooks": "[中文] Webhooks with replay and retry are included on every plan, not gated at $279/mo",
+							"noSeats": "[中文] No per-seat fees — your whole team can use the inbox",
+							"outbox": "[中文] Durable outbox queue with exponential back-off — messages are never silently dropped",
+							"rbac": "[中文] Role-based access with 6 distinct roles and full audit logging"
+						}
+					},
+					"respondio": {
+						"title": "[中文] Where respond.io leads today",
+						"items": {
+							"market": "[中文] 8+ years in market with 10,000+ brands including Toyota, McDonald's, and Hertz",
+							"channels": "[中文] 14+ messaging channels (Instagram, Telegram, SMS, email, VoIP, and more)",
+							"workflow": "[中文] Fully shipped visual workflow builder and no-code automation",
+							"ai": "[中文] Built-in AI agents for both chat and voice calls",
+							"crm": "[中文] Native HubSpot and Salesforce integrations",
+							"mobile": "[中文] iOS and Android mobile apps for field teams",
+							"support": "[中文] 24/7 human support and a structured onboarding program",
+							"bsp": "[中文] WhatsApp BSP status with no markup on Meta fees"
+						}
+					}
+				}
+			},
+			"developer": {
+				"title": "[中文] Built for developers first",
+				"description": "[中文] respond.io gates webhook delivery behind their $279/mo Advanced plan. Switchbord ships outbound webhooks with full Svix replay and retry on every tier — because developer integrations should not require an enterprise budget.",
+				"webhookDocs": "[中文] Webhook docs",
+				"selfHosting": "[中文] Self-hosting guide"
+			},
+			"cta": {
+				"badge": "[中文] Get started today",
+				"title": "[中文] Try Switchbord free",
+				"description": "[中文] Self-host with Docker, or sign up for the EU-hosted managed cloud. No credit card required.",
+				"primary": "[中文] Start free",
+				"secondary": "[中文] Self-host with Docker",
+				"openSource": "[中文] Open source under AGPL-3.0.",
+				"github": "[中文] View on GitHub"
+			},
+			"footer": {
+				"note": "[中文] Comparison data sourced from respond.io public website, pricing pages, and Switchbord internal feature matrix (April 2026). All trademarks belong to their respective owners. This page is not affiliated with or endorsed by respond.io. Respond.io features and pricing may have changed since publication."
+			}
+		}
+	},
+	"legal": {
+		"privacy": {
+			"metadata": {
+				"title": "[中文] Privacy Policy | Switchbord",
+				"description": "[中文] Privacy policy for Switchbord alpha, covering data handling, retention, and security commitments."
+			},
+			"title": "[中文] Privacy Policy",
+			"lastUpdated": "[中文] Last updated: April 12, 2026",
+			"translationNotice": "[中文] This localized page is provided for convenience. If a translated version conflicts with the English original, the English original controls.",
+			"sections": {
+				"intro": {
+					"text": "[中文] Switchbord (\"we\", \"us\", \"our\") provides a WhatsApp operations platform for teams managing customer communication. This privacy policy explains how we collect, use, and protect information in the alpha environment."
+				},
+				"information": {
+					"heading": "[中文] Information we process",
+					"items": {
+						"account": "[中文] Account information (name, email, authentication metadata).",
+						"workspace": "[中文] Workspace configuration and provider credentials.",
+						"messages": "[中文] Message event metadata, delivery statuses, and operational logs.",
+						"support": "[中文] Support and feedback submissions."
+					}
+				},
+				"use": {
+					"heading": "[中文] How we use information",
+					"items": {
+						"operate": "[中文] Operate, secure, and improve the platform.",
+						"functionality": "[中文] Provide inbox, webhook, automation, and analytics functionality.",
+						"support": "[中文] Respond to support requests and investigate incidents.",
+						"legal": "[中文] Meet legal, compliance, and abuse-prevention obligations."
+					}
+				},
+				"storage": {
+					"heading": "[中文] Data storage and security",
+					"text": "[中文] Data is stored using managed cloud infrastructure (including Supabase, Vercel, and Railway in our hosted setup). We apply role-based access, encryption in transit, and auditing controls aligned with alpha-stage best practices."
+				},
+				"retention": {
+					"heading": "[中文] Retention",
+					"text": "[中文] We retain data only as long as needed to operate the service, comply with legal obligations, and resolve disputes. Workspace administrators can request deletion of workspace data subject to operational and legal requirements."
+				},
+				"thirdParty": {
+					"heading": "[中文] Third-party services",
+					"text": "[中文] Switchbord integrates with third-party providers such as WhatsApp/Meta. Your use of those integrations is also subject to each provider's applicable terms and policies."
+				}
+			},
+			"contact": {
+				"heading": "[中文] Contact",
+				"text": "[中文] For privacy inquiries, contact"
+			}
+		},
+		"terms": {
+			"metadata": {
+				"title": "[中文] Terms of Service | Switchbord",
+				"description": "[中文] Terms of service governing use of the Switchbord alpha platform."
+			},
+			"title": "[中文] Terms of Service",
+			"lastUpdated": "[中文] Last updated: April 12, 2026",
+			"translationNotice": "[中文] This localized page is provided for convenience. If a translated version conflicts with the English original, the English original controls.",
+			"sections": {
+				"intro": {
+					"text": "[中文] These Terms of Service (\"Terms\") govern your access to and use of Switchbord. By accessing or using the service, you agree to these Terms."
+				},
+				"alpha": {
+					"heading": "[中文] 1. Alpha service notice",
+					"text": "[中文] Switchbord is currently offered in alpha. Features may change, be deprecated, or be temporarily unavailable. You agree to evaluate the service with that understanding."
+				},
+				"accounts": {
+					"heading": "[中文] 2. Accounts and workspace responsibility",
+					"text": "[中文] You are responsible for maintaining the security of your account and for all activity within your workspace, including provider credentials and message content submitted through integrations."
+				},
+				"acceptableUse": {
+					"heading": "[中文] 3. Acceptable use",
+					"items": {
+						"law": "[中文] Do not violate applicable law, regulation, or third-party rights.",
+						"content": "[中文] Do not transmit unlawful, abusive, or fraudulent content.",
+						"security": "[中文] Do not attempt to disrupt or compromise platform security.",
+						"meta": "[中文] Comply with WhatsApp/Meta platform policies when sending messages."
+					}
+				},
+				"openSource": {
+					"heading": "[中文] 4. Open-source and hosted usage",
+					"text": "[中文] Switchbord includes open-source components licensed under AGPLv3. Self-hosted deployments and hosted usage are both supported; additional commercial terms may apply for managed offerings in future releases."
+				},
+				"warranty": {
+					"heading": "[中文] 5. Warranty disclaimer",
+					"text": "[中文] The service is provided \"as is\" and \"as available\" without warranties of any kind, to the maximum extent permitted by law."
+				},
+				"liability": {
+					"heading": "[中文] 6. Limitation of liability",
+					"text": "[中文] To the fullest extent permitted by law, Switchbord is not liable for indirect, incidental, special, consequential, or punitive damages."
+				}
+			},
+			"contact": {
+				"heading": "[中文] 7. Contact",
+				"text": "[中文] Questions about these Terms can be sent to"
+			}
+		}
+	},
+	"changelog": {
+		"metadata": {
+			"title": "[中文] Changelog · Switchbord",
+			"description": "[中文] Release notes for every Switchbord version."
+		},
+		"badge": "[中文] Changelog",
+		"rssTitle": "[中文] Subscribe to RSS feed",
+		"title": "[中文] Release Notes",
+		"description": "[中文] What's new in Switchbord — newest releases first.",
+		"readReleaseNotes": "[中文] Read release notes",
+		"footer": {
+			"rss": "[中文] Subscribe via RSS",
+			"githubReleases": "GitHub Releases"
+		},
+		"entry": {
+			"metadataTitle": "[中文] {title} · Switchbord Changelog",
+			"allReleases": "[中文] All releases",
+			"older": "[中文] Older",
+			"newer": "[中文] Newer"
+		}
 	}
 }

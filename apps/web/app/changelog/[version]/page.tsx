@@ -1,6 +1,7 @@
 import type { Metadata, Route } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { getLocale, getTranslations } from "next-intl/server";
 import { LandingNav } from "@/components/landing-nav";
 import {
 	getAllChangelog,
@@ -21,15 +22,17 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 	const { version } = await params;
 	const entry = getChangelogBySlug(version);
 	if (!entry) return {};
+
+	const t = await getTranslations("changelog");
 	return {
-		title: `${entry.title} · Switchbord Changelog`,
+		title: t("entry.metadataTitle", { title: entry.title }),
 		description: entry.summary,
 	};
 }
 
-function formatDate(iso: string): string {
+function formatDate(iso: string, locale: string): string {
 	const d = new Date(iso);
-	return d.toLocaleDateString("en-GB", {
+	return d.toLocaleDateString(locale, {
 		day: "numeric",
 		month: "long",
 		year: "numeric",
@@ -42,19 +45,19 @@ const ChangelogEntryPage = async ({ params }: Props) => {
 	if (!entry) notFound();
 
 	const bodyHtml = markdownToHtml(entry.body);
-
 	const allEntries = getAllChangelog();
 	const currentIdx = allEntries.findIndex((e) => e.slug === version);
 	const newer = currentIdx > 0 ? allEntries[currentIdx - 1] : null;
 	const older =
 		currentIdx < allEntries.length - 1 ? allEntries[currentIdx + 1] : null;
+	const t = await getTranslations("changelog.entry");
+	const locale = await getLocale();
 
 	return (
 		<div className="min-h-screen bg-background text-foreground">
 			<LandingNav />
 
 			<main className="mx-auto max-w-3xl px-6 py-16">
-				{/* Back */}
 				<div className="mb-8">
 					<Link
 						href={"/changelog" as Route}
@@ -72,11 +75,10 @@ const ChangelogEntryPage = async ({ params }: Props) => {
 								clipRule="evenodd"
 							/>
 						</svg>
-						All releases
+						{t("allReleases")}
 					</Link>
 				</div>
 
-				{/* Header */}
 				<div className="mb-10 border-b border-border pb-8">
 					<div className="mb-3 flex flex-wrap items-center gap-2">
 						<span className="inline-flex items-center rounded-full bg-zinc-100 px-2.5 py-0.5 font-mono text-sm font-medium text-zinc-700">
@@ -87,7 +89,7 @@ const ChangelogEntryPage = async ({ params }: Props) => {
 								dateTime={entry.date}
 								className="text-sm text-muted-foreground"
 							>
-								{formatDate(entry.date)}
+								{formatDate(entry.date, locale)}
 							</time>
 						)}
 					</div>
@@ -99,21 +101,21 @@ const ChangelogEntryPage = async ({ params }: Props) => {
 					)}
 				</div>
 
-				{/* Body */}
 				<article
 					className="prose-like"
 					// biome-ignore lint/security/noDangerouslySetInnerHtml: controlled markdown-to-HTML conversion from local MDX files
 					dangerouslySetInnerHTML={{ __html: bodyHtml }}
 				/>
 
-				{/* Prev / Next navigation */}
 				<div className="mt-14 flex items-center justify-between gap-4 border-t border-border pt-8">
 					{older ? (
 						<Link
 							href={`/changelog/${older.slug}` as Route}
 							className="group flex flex-col items-start text-sm"
 						>
-							<span className="text-xs text-muted-foreground">Older</span>
+							<span className="text-xs text-muted-foreground">
+								{t("older")}
+							</span>
 							<span className="mt-0.5 font-medium text-muted-foreground transition-colors group-hover:text-foreground">
 								← {older.version}
 							</span>
@@ -126,7 +128,9 @@ const ChangelogEntryPage = async ({ params }: Props) => {
 							href={`/changelog/${newer.slug}` as Route}
 							className="group flex flex-col items-end text-sm"
 						>
-							<span className="text-xs text-muted-foreground">Newer</span>
+							<span className="text-xs text-muted-foreground">
+								{t("newer")}
+							</span>
 							<span className="mt-0.5 font-medium text-muted-foreground transition-colors group-hover:text-foreground">
 								{newer.version} →
 							</span>

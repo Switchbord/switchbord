@@ -405,307 +405,792 @@
 	},
 	"pricing": {
 		"metadata": {
-			"title": "PT: Pricing | Switchbord",
-			"description": "PT: Simple, transparent pricing for Switchbord. Self-host for free, use managed EU cloud, or choose Enterprise for dedicated infrastructure."
+			"title": "[Português] Pricing | Switchbord",
+			"description": "[Português] Simple, transparent pricing for Switchbord. Self-host for free, use managed EU cloud, or choose Enterprise for dedicated infrastructure."
 		},
 		"hero": {
-			"badge": "PT: Preços simples e transparentes",
-			"title": "PT: Escolha o seu plano",
-			"description": "PT: Comece grátis com self-hosting ou deixe-nos cuidar da infraestrutura. Todos os planos incluem todos os recursos, sem limites artificiais."
+			"badge": "[Português] Preços simples e transparentes",
+			"title": "[Português] Escolha o seu plano",
+			"description": "[Português] Comece grátis com self-hosting ou deixe-nos cuidar da infraestrutura. Todos os planos incluem todos os recursos, sem limites artificiais."
 		},
 		"tiers": {
 			"community": {
-				"name": "PT: Community",
-				"price": "PT: Free",
-				"priceNote": "PT: Forever",
-				"description": "PT: Self-host on your own infrastructure. AGPLv3 open source.",
-				"cta": "PT: Get started free",
+				"name": "[Português] Community",
+				"price": "[Português] Free",
+				"priceNote": "[Português] Forever",
+				"description": "[Português] Self-host on your own infrastructure. AGPLv3 open source.",
+				"cta": "[Português] Get started free",
 				"features": {
-					"messages": "PT: Unlimited messages",
-					"core": "PT: All core features",
-					"support": "PT: Community support",
-					"infra": "PT: Bring your own infra",
-					"openSource": "PT: AGPLv3 open source",
-					"docker": "PT: Docker self-host"
+					"messages": "[Português] Unlimited messages",
+					"core": "[Português] All core features",
+					"support": "[Português] Community support",
+					"infra": "[Português] Bring your own infra",
+					"openSource": "[Português] AGPLv3 open source",
+					"docker": "[Português] Docker self-host"
 				}
 			},
 			"cloud": {
-				"name": "PT: Cloud",
-				"badge": "PT: Most Popular",
-				"price": "PT: $49",
-				"priceNote": "PT: / mo per workspace · alpha pricing",
-				"description": "PT: Managed hosting on EU infrastructure. Zero-ops, production-ready.",
-				"cta": "PT: Contact us",
+				"name": "[Português] Cloud",
+				"badge": "[Português] Most Popular",
+				"price": "[Português] $49",
+				"priceNote": "[Português] / mo per workspace · alpha pricing",
+				"description": "[Português] Managed hosting on EU infrastructure. Zero-ops, production-ready.",
+				"cta": "[Português] Contact us",
 				"features": {
-					"community": "PT: Everything in Community",
-					"managed": "PT: Managed hosting",
-					"eu": "PT: EU data residency",
-					"email": "PT: Email support",
-					"backups": "PT: Auto-backups",
-					"uptime": "PT: Uptime monitoring"
+					"community": "[Português] Everything in Community",
+					"managed": "[Português] Managed hosting",
+					"eu": "[Português] EU data residency",
+					"email": "[Português] Email support",
+					"backups": "[Português] Auto-backups",
+					"uptime": "[Português] Uptime monitoring"
 				}
 			},
 			"enterprise": {
-				"name": "PT: Enterprise",
-				"price": "PT: Custom",
-				"priceNote": "PT: Contact sales",
-				"description": "PT: Dedicated infrastructure, SLA, and white-glove onboarding for large teams.",
-				"cta": "PT: Talk to sales",
+				"name": "[Português] Enterprise",
+				"price": "[Português] Custom",
+				"priceNote": "[Português] Contact sales",
+				"description": "[Português] Dedicated infrastructure, SLA, and white-glove onboarding for large teams.",
+				"cta": "[Português] Talk to sales",
 				"features": {
-					"cloud": "PT: Everything in Cloud",
-					"sso": "PT: SSO / SAML",
-					"sla": "PT: SLA guarantee",
-					"dedicated": "PT: Dedicated infra",
-					"onboarding": "PT: Onboarding support",
-					"integrations": "PT: Custom integrations"
+					"cloud": "[Português] Everything in Cloud",
+					"sso": "[Português] SSO / SAML",
+					"sla": "[Português] SLA guarantee",
+					"dedicated": "[Português] Dedicated infra",
+					"onboarding": "[Português] Onboarding support",
+					"integrations": "[Português] Custom integrations"
 				}
 			}
 		},
 		"comparison": {
-			"title": "PT: Compare plans",
-			"description": "PT: Every feature, side by side. No hidden limitations.",
-			"featureHeader": "PT: Feature",
+			"title": "[Português] Compare plans",
+			"description": "[Português] Every feature, side by side. No hidden limitations.",
+			"featureHeader": "[Português] Feature",
 			"categories": {
-				"platform": "PT: Platform",
-				"developer": "PT: Developer",
-				"complianceHosting": "PT: Compliance & Hosting",
-				"support": "PT: Support"
+				"platform": "[Português] Platform",
+				"developer": "[Português] Developer",
+				"complianceHosting": "[Português] Compliance & Hosting",
+				"support": "[Português] Support"
 			},
 			"features": {
-				"contacts": "PT: Unlimited contacts",
-				"messages": "PT: Unlimited messages",
-				"whatsapp": "PT: WhatsApp Business API",
-				"templates": "PT: Template management",
-				"broadcasts": "PT: Broadcasts",
-				"journeys": "PT: Journeys (automation builder)",
-				"inbox": "PT: Inbox (shared team view)",
+				"contacts": "[Português] Unlimited contacts",
+				"messages": "[Português] Unlimited messages",
+				"whatsapp": "[Português] WhatsApp Business API",
+				"templates": "[Português] Template management",
+				"broadcasts": "[Português] Broadcasts",
+				"journeys": "[Português] Journeys (automation builder)",
+				"inbox": "[Português] Inbox (shared team view)",
 				"restApi": "REST API",
-				"webhooks": "PT: Webhooks",
-				"selfHost": "PT: Self-host option",
-				"euResidency": "PT: EU data residency",
-				"backups": "PT: Auto-backups",
-				"sso": "PT: SSO / SAML",
-				"sla": "PT: SLA guarantee",
-				"community": "PT: Community support",
-				"email": "PT: Email support",
-				"priority": "PT: Priority support",
-				"onboarding": "PT: Onboarding support"
+				"webhooks": "[Português] Webhooks",
+				"selfHost": "[Português] Self-host option",
+				"euResidency": "[Português] EU data residency",
+				"backups": "[Português] Auto-backups",
+				"sso": "[Português] SSO / SAML",
+				"sla": "[Português] SLA guarantee",
+				"community": "[Português] Community support",
+				"email": "[Português] Email support",
+				"priority": "[Português] Priority support",
+				"onboarding": "[Português] Onboarding support"
 			},
 			"values": {
-				"yourChoice": "PT: Your choice"
+				"yourChoice": "[Português] Your choice"
 			}
 		},
 		"faq": {
-			"title": "PT: Frequently asked questions",
-			"description": "PT: Everything you need to know before you choose a plan.",
+			"title": "[Português] Frequently asked questions",
+			"description": "[Português] Everything you need to know before you choose a plan.",
 			"items": {
 				"selfHost": {
-					"question": "PT: Can I really self-host for free?",
-					"answer": "PT: Yes. Switchbord is AGPLv3 open source. Clone the repo, run `docker compose up`, and you have the full platform running on your own servers at no cost. The Community plan has no artificial limits on messages or contacts."
+					"question": "[Português] Can I really self-host for free?",
+					"answer": "[Português] Yes. Switchbord is AGPLv3 open source. Clone the repo, run `docker compose up`, and you have the full platform running on your own servers at no cost. The Community plan has no artificial limits on messages or contacts."
 				},
 				"gdpr": {
-					"question": "PT: Is Switchbord GDPR-compliant?",
-					"answer": "PT: The Cloud and Enterprise plans host all data exclusively in EU data centres, making GDPR compliance straightforward. With the Community (self-hosted) plan, you choose where your data lives — full control is in your hands."
+					"question": "[Português] Is Switchbord GDPR-compliant?",
+					"answer": "[Português] The Cloud and Enterprise plans host all data exclusively in EU data centres, making GDPR compliance straightforward. With the Community (self-hosted) plan, you choose where your data lives — full control is in your hands."
 				},
 				"cloudPricing": {
-					"question": "PT: How does the pricing model work for the Cloud plan?",
-					"answer": "PT: The Cloud plan is currently in alpha at $49 per workspace per month. This flat fee covers managed hosting, backups, and email support. We will announce pricing changes with at least 60 days notice. Contact us to lock in your alpha rate."
+					"question": "[Português] How does the pricing model work for the Cloud plan?",
+					"answer": "[Português] The Cloud plan is currently in alpha at $49 per workspace per month. This flat fee covers managed hosting, backups, and email support. We will announce pricing changes with at least 60 days notice. Contact us to lock in your alpha rate."
 				},
 				"seats": {
-					"question": "PT: How many team seats are included?",
-					"answer": "PT: All plans are priced per workspace, not per seat. Invite as many team members as you need without worrying about per-user fees."
+					"question": "[Português] How many team seats are included?",
+					"answer": "[Português] All plans are priced per workspace, not per seat. Invite as many team members as you need without worrying about per-user fees."
 				},
 				"api": {
-					"question": "PT: Do I get full API access?",
-					"answer": "PT: Yes, every plan includes the full REST API and webhook capabilities. There are no feature-gated API tiers. Build whatever integrations you need without hitting artificial walls."
+					"question": "[Português] Do I get full API access?",
+					"answer": "[Português] Yes, every plan includes the full REST API and webhook capabilities. There are no feature-gated API tiers. Build whatever integrations you need without hitting artificial walls."
 				},
 				"source": {
-					"question": "PT: Is the source code really open?",
-					"answer": "PT: Absolutely. The entire Switchbord codebase is on GitHub under the AGPLv3 licence. You can read every line, open issues, submit pull requests, and even fork the project. Transparent by default."
+					"question": "[Português] Is the source code really open?",
+					"answer": "[Português] Absolutely. The entire Switchbord codebase is on GitHub under the AGPLv3 licence. You can read every line, open issues, submit pull requests, and even fork the project. Transparent by default."
 				}
 			}
 		},
 		"cta": {
-			"title": "PT: Ready to own your WhatsApp ops?",
-			"description": "PT: Start free today with the self-hosted Community plan, or reach out and we will get you set up on Cloud.",
-			"primaryCta": "PT: Comece grátis",
-			"secondaryCta": "PT: Fale conosco"
+			"title": "[Português] Ready to own your WhatsApp ops?",
+			"description": "[Português] Start free today with the self-hosted Community plan, or reach out and we will get you set up on Cloud.",
+			"primaryCta": "[Português] Comece grátis",
+			"secondaryCta": "[Português] Fale conosco"
 		},
 		"footer": {
-			"copyright": "PT: © {year} Switchbord · Prices shown in USD · VAT may apply"
+			"copyright": "[Português] © {year} Switchbord · Prices shown in USD · VAT may apply"
 		}
 	},
 	"security": {
 		"metadata": {
-			"title": "PT: Security | Switchbord",
-			"description": "PT: Enterprise-grade security built into every layer of Switchbord. Open source, EU data residency, AES-256 encryption, GDPR compliance, and more."
+			"title": "[Português] Security | Switchbord",
+			"description": "[Português] Enterprise-grade security built into every layer of Switchbord. Open source, EU data residency, AES-256 encryption, GDPR compliance, and more."
 		},
 		"hero": {
-			"badge": "PT: Segurança e confiança",
-			"title": "PT: Segurança na Switchbord",
-			"description": "PT: Enterprise-grade security isn't an add-on — it's built into every layer of the platform. From open-source transparency and end-to-end encryption to EU-only data residency and GDPR controls, you stay in full control of your data.",
-			"docsCta": "PT: Leia a documentação",
-			"contactCta": "PT: Contate a equipe de segurança",
+			"badge": "[Português] Segurança e confiança",
+			"title": "[Português] Segurança na Switchbord",
+			"description": "[Português] Enterprise-grade security isn't an add-on — it's built into every layer of the platform. From open-source transparency and end-to-end encryption to EU-only data residency and GDPR controls, you stay in full control of your data.",
+			"docsCta": "[Português] Leia a documentação",
+			"contactCta": "[Português] Contate a equipe de segurança",
 			"bullets": {
-				"agpl": "PT: AGPLv3 licensed",
-				"euHosted": "PT: EU-hosted (Italy)",
-				"gdprReady": "PT: GDPR-ready",
-				"encryption": "PT: AES-256 + TLS 1.3"
+				"agpl": "[Português] AGPLv3 licensed",
+				"euHosted": "[Português] EU-hosted (Italy)",
+				"gdprReady": "[Português] GDPR-ready",
+				"encryption": "[Português] AES-256 + TLS 1.3"
 			}
 		},
 		"fundamentals": {
-			"title": "PT: Fundamentos de segurança",
-			"description": "PT: Six pillars that keep your data — and your customers' data — safe."
+			"title": "[Português] Fundamentos de segurança",
+			"description": "[Português] Six pillars that keep your data — and your customers' data — safe."
 		},
 		"trustCards": {
 			"openSource": {
-				"title": "PT: Open Source (AGPLv3)",
-				"description": "PT: Every line of code is public and auditable. No black boxes, no hidden logic. Licensed under AGPLv3 — fork it, inspect it, contribute back.",
-				"linkLabel": "PT: View on GitHub"
+				"title": "[Português] Open Source (AGPLv3)",
+				"description": "[Português] Every line of code is public and auditable. No black boxes, no hidden logic. Licensed under AGPLv3 — fork it, inspect it, contribute back.",
+				"linkLabel": "[Português] View on GitHub"
 			},
 			"encryption": {
-				"title": "PT: Encryption in Transit & at Rest",
-				"description": "PT: All data in transit is protected with TLS 1.3. Data at rest is encrypted with AES-256. Your messages and credentials are never stored in plain text."
+				"title": "[Português] Encryption in Transit & at Rest",
+				"description": "[Português] All data in transit is protected with TLS 1.3. Data at rest is encrypted with AES-256. Your messages and credentials are never stored in plain text."
 			},
 			"euResidency": {
-				"title": "PT: EU Data Residency",
-				"description": "PT: Our cloud is hosted in Italy via the Supabase EU region. Your data stays within European borders at all times — no cross-Atlantic transfers."
+				"title": "[Português] EU Data Residency",
+				"description": "[Português] Our cloud is hosted in Italy via the Supabase EU region. Your data stays within European borders at all times — no cross-Atlantic transfers."
 			},
 			"gdpr": {
-				"title": "PT: GDPR Compliance",
-				"description": "PT: Built-in consent management, an immutable opt-out ledger, and configurable data retention controls. Designed for compliance from day one."
+				"title": "[Português] GDPR Compliance",
+				"description": "[Português] Built-in consent management, an immutable opt-out ledger, and configurable data retention controls. Designed for compliance from day one."
 			},
 			"isolation": {
-				"title": "PT: Workspace Isolation",
-				"description": "PT: Full multi-tenant isolation enforced at the database level. Each workspace operates in its own silo — no data ever leaks across tenants."
+				"title": "[Português] Workspace Isolation",
+				"description": "[Português] Full multi-tenant isolation enforced at the database level. Each workspace operates in its own silo — no data ever leaks across tenants."
 			},
 			"vault": {
-				"title": "PT: Secrets Vault",
-				"description": "PT: WhatsApp Cloud API tokens and AI provider credentials are stored exclusively in an encrypted Supabase Vault — never in plain columns or logs."
+				"title": "[Português] Secrets Vault",
+				"description": "[Português] WhatsApp Cloud API tokens and AI provider credentials are stored exclusively in an encrypted Supabase Vault — never in plain columns or logs."
 			}
 		},
 		"audit": {
-			"badge": "PT: Audit & Monitoring",
-			"title": "PT: Tamper-evident audit trails",
-			"body1": "PT: Every significant action in Switchbord — consent changes, message sends, credential updates, and workspace configuration edits — is written to an append-only audit log.",
-			"body2": "PT: Logs are structured, timestamped, and tied to authenticated identities. This means you always know who did what, and when — making compliance reviews and incident investigations straightforward.",
-			"link": "PT: Read audit log documentation",
+			"badge": "[Português] Audit & Monitoring",
+			"title": "[Português] Tamper-evident audit trails",
+			"body1": "[Português] Every significant action in Switchbord — consent changes, message sends, credential updates, and workspace configuration edits — is written to an append-only audit log.",
+			"body2": "[Português] Logs are structured, timestamped, and tied to authenticated identities. This means you always know who did what, and when — making compliance reviews and incident investigations straightforward.",
+			"link": "[Português] Read audit log documentation",
 			"items": {
 				"appendOnly": {
-					"label": "PT: Append-only logs",
-					"detail": "PT: Every action is recorded and cannot be modified or deleted."
+					"label": "[Português] Append-only logs",
+					"detail": "[Português] Every action is recorded and cannot be modified or deleted."
 				},
 				"structured": {
-					"label": "PT: Structured + timestamped",
-					"detail": "PT: JSON-formatted entries with actor identity, resource, and timestamp."
+					"label": "[Português] Structured + timestamped",
+					"detail": "[Português] JSON-formatted entries with actor identity, resource, and timestamp."
 				},
 				"identity": {
-					"label": "PT: Identity-linked",
-					"detail": "PT: All entries are tied to an authenticated workspace member or system actor."
+					"label": "[Português] Identity-linked",
+					"detail": "[Português] All entries are tied to an authenticated workspace member or system actor."
 				},
 				"export": {
-					"label": "PT: Compliance-ready export",
-					"detail": "PT: Filter and export logs for regulatory reviews and incident reports."
+					"label": "[Português] Compliance-ready export",
+					"detail": "[Português] Filter and export logs for regulatory reviews and incident reports."
 				}
 			}
 		},
 		"disclosure": {
-			"badge": "PT: Responsible Disclosure",
-			"title": "PT: Found a vulnerability?",
-			"body1": "PT: We take security reports seriously. If you've discovered a potential vulnerability in Switchbord — whether in the open-source code or the hosted platform — please reach out to us privately before public disclosure. We'll investigate promptly and coordinate a fix.",
-			"body2": "PT: We don't operate a formal bug bounty programme yet, but we deeply appreciate responsible researchers and will acknowledge your contribution publicly if you'd like.",
-			"note": "PT: Please include a clear description, reproduction steps, and any relevant environment details."
+			"badge": "[Português] Responsible Disclosure",
+			"title": "[Português] Found a vulnerability?",
+			"body1": "[Português] We take security reports seriously. If you've discovered a potential vulnerability in Switchbord — whether in the open-source code or the hosted platform — please reach out to us privately before public disclosure. We'll investigate promptly and coordinate a fix.",
+			"body2": "[Português] We don't operate a formal bug bounty programme yet, but we deeply appreciate responsible researchers and will acknowledge your contribution publicly if you'd like.",
+			"note": "[Português] Please include a clear description, reproduction steps, and any relevant environment details."
 		},
 		"cta": {
-			"title": "PT: Want to dig deeper?",
-			"description": "PT: Browse the technical documentation for full details on encryption, data handling, and self-hosting security — or get in touch with the team directly.",
-			"docsCta": "PT: Read our docs",
-			"contactCta": "PT: Contact us"
+			"title": "[Português] Want to dig deeper?",
+			"description": "[Português] Browse the technical documentation for full details on encryption, data handling, and self-hosting security — or get in touch with the team directly.",
+			"docsCta": "[Português] Read our docs",
+			"contactCta": "[Português] Contact us"
 		},
 		"footer": {
-			"tagline": "PT: The open-source WhatsApp operations platform. Self-host or run on our GDPR-compliant EU cloud.",
+			"tagline": "[Português] The open-source WhatsApp operations platform. Self-host or run on our GDPR-compliant EU cloud.",
 			"product": {
-				"title": "PT: Product",
-				"inbox": "PT: Inbox",
-				"templates": "PT: Templates",
-				"broadcasts": "PT: Broadcasts"
+				"title": "[Português] Product",
+				"inbox": "[Português] Inbox",
+				"templates": "[Português] Templates",
+				"broadcasts": "[Português] Broadcasts"
 			},
 			"developers": {
-				"title": "PT: Developers",
-				"docs": "PT: Docs",
-				"apiReference": "PT: API Reference"
+				"title": "[Português] Developers",
+				"docs": "[Português] Docs",
+				"apiReference": "[Português] API Reference"
 			},
 			"company": {
-				"title": "PT: Company",
-				"home": "PT: Home",
-				"changelog": "PT: Changelog",
-				"security": "PT: Security",
-				"privacy": "PT: Privacy Policy"
+				"title": "[Português] Company",
+				"home": "[Português] Home",
+				"changelog": "[Português] Changelog",
+				"security": "[Português] Security",
+				"privacy": "[Português] Privacy Policy"
 			},
-			"madeIn": "PT: Made with care in Italy 🇮🇹"
+			"madeIn": "[Português] Made with care in Italy 🇮🇹"
 		}
 	},
 	"product": {
 		"metadata": {
-			"title": "PT: Product — Switchbord",
-			"description": "PT: Everything your team needs to manage WhatsApp at scale. Shared inbox, broadcast campaigns, and AI agents."
+			"title": "[Português] Product — Switchbord",
+			"description": "[Português] Everything your team needs to manage WhatsApp at scale. Shared inbox, broadcast campaigns, and AI agents."
 		},
 		"hero": {
-			"badge": "PT: Visão geral da plataforma",
-			"title": "PT: Tudo o que sua equipe precisa para gerenciar WhatsApp em escala",
-			"description": "PT: Switchbord gives your team a shared inbox, powerful broadcast tools, and AI-assisted workflows — all running on infrastructure you control.",
-			"primaryCta": "PT: Comece grátis",
-			"secondaryCta": "PT: Leia a documentação"
+			"badge": "[Português] Visão geral da plataforma",
+			"title": "[Português] Tudo o que sua equipe precisa para gerenciar WhatsApp em escala",
+			"description": "[Português] Switchbord gives your team a shared inbox, powerful broadcast tools, and AI-assisted workflows — all running on infrastructure you control.",
+			"primaryCta": "[Português] Comece grátis",
+			"secondaryCta": "[Português] Leia a documentação"
 		},
 		"featuresSection": {
-			"title": "PT: Recursos principais",
-			"description": "PT: Three pillars that power every Switchbord workspace."
+			"title": "[Português] Recursos principais",
+			"description": "[Português] Three pillars that power every Switchbord workspace."
 		},
 		"features": {
 			"inbox": {
-				"title": "PT: Inbox",
-				"badge": "PT: Live",
-				"description": "PT: A multi-agent shared inbox built for WhatsApp support teams. Real-time conversation updates via Supabase subscriptions, operator assignment, status management, and rich media support — so every agent always has the full picture.",
+				"title": "[Português] Inbox",
+				"badge": "[Português] Live",
+				"description": "[Português] A multi-agent shared inbox built for WhatsApp support teams. Real-time conversation updates via Supabase subscriptions, operator assignment, status management, and rich media support — so every agent always has the full picture.",
 				"highlights": {
-					"realtime": "PT: Real-time updates — no refresh needed",
-					"assignment": "PT: Assignment and hand-off between agents",
-					"media": "PT: Rich media: images, video, docs, audio",
-					"interactive": "PT: Interactive messages: buttons and lists"
+					"realtime": "[Português] Real-time updates — no refresh needed",
+					"assignment": "[Português] Assignment and hand-off between agents",
+					"media": "[Português] Rich media: images, video, docs, audio",
+					"interactive": "[Português] Interactive messages: buttons and lists"
 				}
 			},
 			"broadcasts": {
-				"title": "PT: Broadcasts",
-				"badge": "PT: Live",
-				"description": "PT: Send targeted WhatsApp template messages to contact segments. The broadcast engine is throughput-aware, respects Meta rate limits, and gives you queue-safe scheduling with full delivery observability.",
+				"title": "[Português] Broadcasts",
+				"badge": "[Português] Live",
+				"description": "[Português] Send targeted WhatsApp template messages to contact segments. The broadcast engine is throughput-aware, respects Meta rate limits, and gives you queue-safe scheduling with full delivery observability.",
 				"highlights": {
-					"segments": "PT: Segment-based targeting",
-					"queue": "PT: Throughput-aware dispatch queue",
-					"delivery": "PT: Delivery status and failure tracking",
-					"templates": "PT: Template lifecycle management"
+					"segments": "[Português] Segment-based targeting",
+					"queue": "[Português] Throughput-aware dispatch queue",
+					"delivery": "[Português] Delivery status and failure tracking",
+					"templates": "[Português] Template lifecycle management"
 				}
 			},
 			"aiAgents": {
-				"title": "PT: AI Agents — Margaret",
-				"badge": "PT: Beta",
-				"description": "PT: Margaret is your workspace AI assistant. Powered by OpenAI, Anthropic, OpenRouter, or a self-hosted model of your choice, she can answer questions, draft replies, and act as a first-line responder — all with full workspace context.",
+				"title": "[Português] AI Agents — Margaret",
+				"badge": "[Português] Beta",
+				"description": "[Português] Margaret is your workspace AI assistant. Powered by OpenAI, Anthropic, OpenRouter, or a self-hosted model of your choice, she can answer questions, draft replies, and act as a first-line responder — all with full workspace context.",
 				"highlights": {
-					"providers": "PT: Works with OpenAI, Anthropic, OpenRouter, Ollama, vLLM",
-					"keys": "PT: Bring your own API keys — stored encrypted per workspace",
-					"toolUse": "PT: Tool-use and multi-step agent execution",
-					"privacy": "PT: Privacy settings to control AI data access"
+					"providers": "[Português] Works with OpenAI, Anthropic, OpenRouter, Ollama, vLLM",
+					"keys": "[Português] Bring your own API keys — stored encrypted per workspace",
+					"toolUse": "[Português] Tool-use and multi-step agent execution",
+					"privacy": "[Português] Privacy settings to control AI data access"
 				}
 			}
 		},
 		"cta": {
-			"title": "PT: Pronto para começar?",
-			"description": "PT: Create your workspace in minutes. No credit card required.",
-			"primaryCta": "PT: Comece grátis",
-			"secondaryCta": "PT: ← Back to home"
+			"title": "[Português] Pronto para começar?",
+			"description": "[Português] Create your workspace in minutes. No credit card required.",
+			"primaryCta": "[Português] Comece grátis",
+			"secondaryCta": "[Português] ← Back to home"
 		},
 		"footer": {
-			"home": "PT: Home",
-			"solutions": "PT: Solutions",
-			"docs": "PT: Docs"
+			"home": "[Português] Home",
+			"solutions": "[Português] Solutions",
+			"docs": "[Português] Docs"
+		}
+	},
+	"solutions": {
+		"metadata": {
+			"title": "[Português] Solutions — Switchbord",
+			"description": "[Português] How teams use Switchbord for customer support, sales & marketing, and operations on WhatsApp."
+		},
+		"hero": {
+			"badge": "[Português] Solutions",
+			"title": "[Português] Built for every team that touches WhatsApp",
+			"description": "[Português] Whether you run support, run campaigns, or run the infrastructure — Switchbord has a workflow that fits.",
+			"primaryCta": "[Português] Start free",
+			"secondaryCta": "[Português] Read the docs"
+		},
+		"cards": {
+			"support": {
+				"title": "[Português] Customer Support",
+				"tag": "[Português] Support teams",
+				"description": "[Português] Give your support team a shared WhatsApp inbox with real-time updates, agent assignment, and conversation history. Stop juggling personal numbers — every conversation is visible, assignable, and trackable.",
+				"bullets": {
+					"sharedInbox": "[Português] Shared inbox — all agents see all conversations",
+					"assignment": "[Português] Assign conversations to agents or teams",
+					"richMedia": "[Português] Rich media: images, docs, audio, video",
+					"margaret": "[Português] AI-assisted responses via Margaret",
+					"history": "[Português] Full message history, never lost"
+				},
+				"cta": "[Português] See the Inbox"
+			},
+			"salesMarketing": {
+				"title": "[Português] Sales & Marketing",
+				"tag": "[Português] Marketing teams",
+				"description": "[Português] Reach your opted-in audience with targeted WhatsApp broadcasts. Build segments, schedule campaigns, and track delivery at scale — with throughput-safe dispatch that respects Meta's rate limits.",
+				"bullets": {
+					"segments": "[Português] Segment contacts by behaviour and attributes",
+					"templates": "[Português] Schedule and broadcast template messages",
+					"queue": "[Português] Throughput-aware queue — no dropped sends",
+					"tracking": "[Português] Delivery tracking and failure observability",
+					"commerce": "[Português] Abandoned cart recovery, back-in-stock alerts"
+				},
+				"cta": "[Português] See Broadcasts"
+			},
+			"operations": {
+				"title": "[Português] Operations",
+				"tag": "[Português] Ops & DevOps",
+				"description": "[Português] Keep a close eye on your WhatsApp infrastructure. The Operations view gives you a near-real-time stream of webhook events, outbox pressure, and audit activity — all in one place.",
+				"bullets": {
+					"webhooks": "[Português] Live webhook ingress and processing stream",
+					"outbox": "[Português] Outbox queue pressure and dispatch status",
+					"health": "[Português] Provider credential and integration health",
+					"access": "[Português] API keys and workspace access management",
+					"retention": "[Português] Data retention and GDPR policy controls"
+				},
+				"cta": "[Português] See Operations"
+			}
+		},
+		"cta": {
+			"title": "[Português] Start in minutes, scale without limits",
+			"description": "[Português] Self-host or use our cloud. Full control over your messaging data.",
+			"primaryCta": "[Português] Start free",
+			"secondaryCta": "[Português] ← Back to home"
+		},
+		"footer": {
+			"home": "[Português] Home",
+			"product": "[Português] Product",
+			"docs": "[Português] Docs"
+		}
+	},
+	"customers": {
+		"metadata": {
+			"title": "[Português] Customers · Switchbord",
+			"description": "[Português] See how teams use Switchbord to own their WhatsApp operations — real stories, real results."
+		},
+		"list": {
+			"badge": "[Português] Customer stories",
+			"title": "[Português] Teams that trust Switchbord",
+			"description": "[Português] From small startups to growing ops teams — see how customers use Switchbord to get full control over their WhatsApp messaging.",
+			"teamSizeLabel": "[Português] Team size:",
+			"resultLabel": "[Português] Result:",
+			"readStory": "[Português] Read story",
+			"placeholder": {
+				"title": "[Português] Your company?",
+				"description": "[Português] Share your story with the community",
+				"cta": "[Português] Get in touch"
+			},
+			"bottomCta": {
+				"title": "[Português] Become a customer story",
+				"description": "[Português] Using Switchbord and getting results? We'd love to feature your team. Reach out and let's write it together."
+			}
+		},
+		"stories": {
+			"gbvai": {
+				"company": "[Português] GBVAI",
+				"industry": "[Português] Technology",
+				"teamSize": "[Português] 5–15",
+				"result": "[Português] 100% message delivery visibility",
+				"excerpt": "[Português] Migrated all internal WhatsApp workflows from Charles to Switchbord — becoming our own first alpha customer with full delivery status and audit trail.",
+				"title": "[Português] GBVAI — Internal Migration from Charles",
+				"body": {
+					"intro": {
+						"heading": "[Português] From Charles to Switchbord",
+						"text": "[Português] GBVAI ran a proprietary WhatsApp automation tool called Charles for internal operations. As we built Switchbord, we migrated all our own WhatsApp workflows to the platform — making us our own first alpha customer."
+					},
+					"challenge": {
+						"heading": "[Português] The challenge",
+						"text": "[Português] Charles provided basic send/receive but no visibility into delivery status, no template management, and no audit trail. Every failed message required manual investigation."
+					},
+					"solution": {
+						"heading": "[Português] The solution",
+						"text": "[Português] Switchbord's real-time delivery status tracking (accepted → sent → delivered → read), template studio, and audit trail gave us full visibility. The open-source codebase meant we could adapt it to our own needs."
+					},
+					"results": {
+						"heading": "[Português] Results",
+						"items": {
+							"visibility": "[Português] 100% delivery status visibility (vs 0% with Charles)",
+							"templates": "[Português] Template approval workflow cut approval time from days to hours",
+							"responseTime": "[Português] Inbox team response time dropped from 4h to 45min",
+							"auditTrail": "[Português] Full GDPR-compliant audit trail for every message"
+						}
+					}
+				}
+			}
+		},
+		"story": {
+			"metadataTitle": "[Português] {title} · Switchbord Customers",
+			"metadataDescription": "[Português] {company} achieved {result} after switching to Switchbord.",
+			"allStories": "[Português] All customer stories",
+			"industry": "[Português] Industry",
+			"teamSize": "[Português] Team size",
+			"keyResult": "[Português] Key result",
+			"cta": {
+				"title": "[Português] Want results like these?",
+				"description": "[Português] Start for free or get in touch — we'll help you migrate.",
+				"primary": "[Português] Get started free",
+				"secondary": "[Português] Talk to us"
+			}
+		},
+		"footer": {
+			"changelog": "[Português] Changelog"
+		}
+	},
+	"compare": {
+		"respondIo": {
+			"metadata": {
+				"title": "[Português] Switchbord vs respond.io — Feature Comparison",
+				"description": "[Português] Side-by-side feature comparison of Switchbord and respond.io. Open source, EU-hosted, developer-first WhatsApp operations vs. a closed-source SaaS platform."
+			},
+			"hero": {
+				"badge": "[Português] Feature Comparison",
+				"title": "[Português] Switchbord vs respond.io",
+				"subtitle": "[Português] Open source, EU-hosted, developer-first.",
+				"disclaimer": "[Português] This page is a factual, data-driven comparison based on publicly available information. respond.io is a well-established platform with a broader feature set; Switchbord takes a different approach — open source, self-hostable, and webhook-first.",
+				"primaryCta": "[Português] Try Switchbord free",
+				"secondaryCta": "[Português] View source on GitHub"
+			},
+			"summary": {
+				"title": "[Português] How they compare at a glance",
+				"cards": {
+					"switchbord": {
+						"title": "[Português] Switchbord strengths",
+						"items": {
+							"openSource": "[Português] AGPL-3.0 open source — audit every line of code",
+							"selfHost": "[Português] Self-host on your own infrastructure (Docker)",
+							"euResidency": "[Português] EU data residency — Italian-hosted managed cloud",
+							"webhooks": "[Português] Webhook-first architecture with Svix (replay & retry included)",
+							"docs": "[Português] Developer docs and typed REST API",
+							"noSeats": "[Português] No per-seat pricing — bring your whole team",
+							"roadmap": "[Português] Transparent roadmap and public issue tracker"
+						}
+					},
+					"respondio": {
+						"title": "[Português] respond.io strengths",
+						"items": {
+							"mature": "[Português] Mature omnichannel platform (14+ channels)",
+							"brands": "[Português] 10,000+ brands including Fortune 500 customers",
+							"aiAgents": "[Português] Built-in AI agents (chat + voice)",
+							"workflow": "[Português] Visual no-code workflow builder",
+							"crm": "[Português] Native CRM integrations (HubSpot, Salesforce)",
+							"mobile": "[Português] Mobile apps (iOS and Android)",
+							"bsp": "[Português] WhatsApp BSP — direct Meta partnership",
+							"support": "[Português] 24/7 customer support and onboarding program"
+						}
+					},
+					"choose": {
+						"title": "[Português] When to choose each",
+						"items": {
+							"chooseSwitchbord": "[Português] Choose Switchbord if: data sovereignty matters, you want to self-host, your team is developer-led, or you need webhooks without paying $279/mo",
+							"chooseRespondio": "[Português] Choose respond.io if: you need an established omnichannel platform today, require native CRM/AI integrations out of the box, or want a mobile app for field agents"
+						}
+					}
+				}
+			},
+			"features": {
+				"title": "[Português] Feature-by-feature comparison",
+				"description": "[Português] Rows highlighted in green indicate a Switchbord advantage. Pricing tiers shown for respond.io are from their published plans (April 2026).",
+				"headers": {
+					"category": "[Português] Category",
+					"feature": "[Português] Feature"
+				},
+				"categories": {
+					"inbox": "[Português] Inbox",
+					"templates": "[Português] Templates",
+					"broadcasts": "[Português] Broadcasts",
+					"automation": "[Português] Automation",
+					"whatsapp": "[Português] WhatsApp",
+					"developer": "[Português] API & Developer",
+					"workspace": "[Português] Workspace",
+					"hosting": "[Português] Hosting & Compliance",
+					"pricing": "[Português] Pricing"
+				},
+				"rows": {
+					"teamInbox": "[Português] Team inbox (shared)",
+					"assignment": "[Português] Conversation assignment",
+					"status": "[Português] Open / resolved status",
+					"notes": "[Português] Internal notes",
+					"tags": "[Português] Contact tags & labels",
+					"serviceWindow": "[Português] Service window enforcement (24h)",
+					"richMedia": "[Português] Rich media messages (image / video / doc)",
+					"interactive": "[Português] Interactive messages (buttons / lists)",
+					"mobileApp": "[Português] Mobile app (iOS / Android)",
+					"crud": "[Português] Template CRUD + Meta sync",
+					"validation": "[Português] Template send validation",
+					"richMediaTemplates": "[Português] Rich media templates (carousel / video)",
+					"bulkSend": "[Português] Broadcast send (bulk templates)",
+					"segmentation": "[Português] Audience segmentation",
+					"scheduling": "[Português] Broadcast scheduling",
+					"analytics": "[Português] Broadcast delivery / read analytics",
+					"journeyBuilder": "[Português] Journey / workflow builder (visual)",
+					"routingRules": "[Português] Auto-assignment / routing rules",
+					"aiChatbot": "[Português] AI chatbot / agent",
+					"aiSuggestions": "[Português] AI reply suggestions",
+					"cloudApi": "[Português] WhatsApp Business API (Cloud API)",
+					"clickToChat": "[Português] Click-to-chat links",
+					"qrCodes": "[Português] QR code generation",
+					"callingApi": "[Português] WhatsApp Business Calling API (VoIP)",
+					"outboundWebhooks": "[Português] Outbound webhooks (Svix, push events)",
+					"inboundWebhooks": "[Português] Inbound webhooks (Meta)",
+					"replayRetry": "[Português] Webhook replay & retry",
+					"publicApi": "[Português] Public REST API",
+					"apiKeys": "[Português] API key management",
+					"docs": "[Português] Developer documentation",
+					"zapierMake": "[Português] Zapier / Make connectors",
+					"crm": "[Português] CRM integrations (HubSpot / Salesforce)",
+					"rbac": "[Português] Role-based access control (6 roles)",
+					"invites": "[Português] Workspace invites",
+					"auditLogs": "[Português] Audit logs",
+					"sso": "[Português] SSO / SAML",
+					"multipleWorkspaces": "[Português] Multiple workspaces",
+					"openSource": "[Português] Open source (AGPL-3.0)",
+					"selfHosting": "[Português] Self-hosting (Docker)",
+					"euResidency": "[Português] EU data residency (Italian-hosted cloud)",
+					"gdpr": "[Português] GDPR compliance",
+					"noSeatLockIn": "[Português] No per-seat pricing lock-in",
+					"freeTier": "[Português] Free / open-source tier",
+					"webhooksEntry": "[Português] Webhooks included from entry tier",
+					"apiEntry": "[Português] API access included from entry tier",
+					"macBilling": "[Português] Monthly Active Contact (MAC) billing"
+				}
+			},
+			"values": {
+				"yes": "[Português] Yes",
+				"partial": "[Português] Partial",
+				"partialTypeDefs": "[Português] Partial — type defs; send in progress",
+				"partialSchema": "[Português] Partial — schema exists; send in progress",
+				"partialEngine": "[Português] Partial — schema + stub; engine in progress",
+				"partialDb": "[Português] Partial — DB schema + stub",
+				"partialApi": "[Português] Partial — internal only; public API in progress",
+				"inProgress": "[Português] In progress",
+				"growth": "[Português] Growth+ ($159/mo)",
+				"advanced": "[Português] Advanced+ ($279/mo)",
+				"growthAdvanced": "[Português] Growth+ / Advanced+"
+			},
+			"legend": {
+				"shipped": "[Português] Shipped and available",
+				"notAvailable": "[Português] Not available",
+				"advantage": "[Português] Switchbord advantage",
+				"partial": "[Português] Partial / in progress"
+			},
+			"pricing": {
+				"title": "[Português] Pricing model differences",
+				"description": "[Português] respond.io charges per Monthly Active Contact (MAC) plus per-seat fees, with key developer features gated behind higher tiers.",
+				"note": "[Português] respond.io pricing sourced from their public website (April 2026). Switchbord pricing model is not yet finalised; self-hosting remains free.",
+				"rows": {
+					"entry": {
+						"feature": "[Português] Entry price"
+					},
+					"outboundWebhooks": {
+						"feature": "[Português] Outbound webhooks"
+					},
+					"restApi": {
+						"feature": "[Português] REST API access"
+					},
+					"broadcasts": {
+						"feature": "[Português] Broadcasts"
+					},
+					"perSeat": {
+						"feature": "[Português] Per-seat cost"
+					},
+					"pricingModel": {
+						"feature": "[Português] Pricing model"
+					},
+					"selfHosting": {
+						"feature": "[Português] Self-hosting"
+					}
+				},
+				"values": {
+					"freeCloud": "[Português] Free (self-host or managed cloud)",
+					"starter": "$79/mo (Starter)",
+					"included": "[Português] Included",
+					"advanced": "$279/mo (Advanced+)",
+					"includedProgress": "[Português] Included (in progress)",
+					"growth": "$159/mo (Growth+)",
+					"none": "[Português] None",
+					"seatCost": "$12–$24/mo per additional user",
+					"tbdNoMacs": "[Português] TBD — no MACs",
+					"macSeats": "[Português] MACs + per-user seats",
+					"freeDocker": "[Português] Free — Docker Compose",
+					"notAvailable": "[Português] Not available"
+				}
+			},
+			"honest": {
+				"title": "[Português] An honest assessment",
+				"cards": {
+					"switchbord": {
+						"title": "[Português] Where Switchbord leads today",
+						"items": {
+							"source": "[Português] Full source code available under AGPL-3.0 — no black boxes",
+							"selfHost": "[Português] Self-host on any infrastructure; your data never leaves your environment",
+							"euCloud": "[Português] EU-hosted managed cloud with data residency in Italy",
+							"webhooks": "[Português] Webhooks with replay and retry are included on every plan, not gated at $279/mo",
+							"noSeats": "[Português] No per-seat fees — your whole team can use the inbox",
+							"outbox": "[Português] Durable outbox queue with exponential back-off — messages are never silently dropped",
+							"rbac": "[Português] Role-based access with 6 distinct roles and full audit logging"
+						}
+					},
+					"respondio": {
+						"title": "[Português] Where respond.io leads today",
+						"items": {
+							"market": "[Português] 8+ years in market with 10,000+ brands including Toyota, McDonald's, and Hertz",
+							"channels": "[Português] 14+ messaging channels (Instagram, Telegram, SMS, email, VoIP, and more)",
+							"workflow": "[Português] Fully shipped visual workflow builder and no-code automation",
+							"ai": "[Português] Built-in AI agents for both chat and voice calls",
+							"crm": "[Português] Native HubSpot and Salesforce integrations",
+							"mobile": "[Português] iOS and Android mobile apps for field teams",
+							"support": "[Português] 24/7 human support and a structured onboarding program",
+							"bsp": "[Português] WhatsApp BSP status with no markup on Meta fees"
+						}
+					}
+				}
+			},
+			"developer": {
+				"title": "[Português] Built for developers first",
+				"description": "[Português] respond.io gates webhook delivery behind their $279/mo Advanced plan. Switchbord ships outbound webhooks with full Svix replay and retry on every tier — because developer integrations should not require an enterprise budget.",
+				"webhookDocs": "[Português] Webhook docs",
+				"selfHosting": "[Português] Self-hosting guide"
+			},
+			"cta": {
+				"badge": "[Português] Get started today",
+				"title": "[Português] Try Switchbord free",
+				"description": "[Português] Self-host with Docker, or sign up for the EU-hosted managed cloud. No credit card required.",
+				"primary": "[Português] Start free",
+				"secondary": "[Português] Self-host with Docker",
+				"openSource": "[Português] Open source under AGPL-3.0.",
+				"github": "[Português] View on GitHub"
+			},
+			"footer": {
+				"note": "[Português] Comparison data sourced from respond.io public website, pricing pages, and Switchbord internal feature matrix (April 2026). All trademarks belong to their respective owners. This page is not affiliated with or endorsed by respond.io. Respond.io features and pricing may have changed since publication."
+			}
+		}
+	},
+	"legal": {
+		"privacy": {
+			"metadata": {
+				"title": "[Português] Privacy Policy | Switchbord",
+				"description": "[Português] Privacy policy for Switchbord alpha, covering data handling, retention, and security commitments."
+			},
+			"title": "[Português] Privacy Policy",
+			"lastUpdated": "[Português] Last updated: April 12, 2026",
+			"translationNotice": "[Português] This localized page is provided for convenience. If a translated version conflicts with the English original, the English original controls.",
+			"sections": {
+				"intro": {
+					"text": "[Português] Switchbord (\"we\", \"us\", \"our\") provides a WhatsApp operations platform for teams managing customer communication. This privacy policy explains how we collect, use, and protect information in the alpha environment."
+				},
+				"information": {
+					"heading": "[Português] Information we process",
+					"items": {
+						"account": "[Português] Account information (name, email, authentication metadata).",
+						"workspace": "[Português] Workspace configuration and provider credentials.",
+						"messages": "[Português] Message event metadata, delivery statuses, and operational logs.",
+						"support": "[Português] Support and feedback submissions."
+					}
+				},
+				"use": {
+					"heading": "[Português] How we use information",
+					"items": {
+						"operate": "[Português] Operate, secure, and improve the platform.",
+						"functionality": "[Português] Provide inbox, webhook, automation, and analytics functionality.",
+						"support": "[Português] Respond to support requests and investigate incidents.",
+						"legal": "[Português] Meet legal, compliance, and abuse-prevention obligations."
+					}
+				},
+				"storage": {
+					"heading": "[Português] Data storage and security",
+					"text": "[Português] Data is stored using managed cloud infrastructure (including Supabase, Vercel, and Railway in our hosted setup). We apply role-based access, encryption in transit, and auditing controls aligned with alpha-stage best practices."
+				},
+				"retention": {
+					"heading": "[Português] Retention",
+					"text": "[Português] We retain data only as long as needed to operate the service, comply with legal obligations, and resolve disputes. Workspace administrators can request deletion of workspace data subject to operational and legal requirements."
+				},
+				"thirdParty": {
+					"heading": "[Português] Third-party services",
+					"text": "[Português] Switchbord integrates with third-party providers such as WhatsApp/Meta. Your use of those integrations is also subject to each provider's applicable terms and policies."
+				}
+			},
+			"contact": {
+				"heading": "[Português] Contact",
+				"text": "[Português] For privacy inquiries, contact"
+			}
+		},
+		"terms": {
+			"metadata": {
+				"title": "[Português] Terms of Service | Switchbord",
+				"description": "[Português] Terms of service governing use of the Switchbord alpha platform."
+			},
+			"title": "[Português] Terms of Service",
+			"lastUpdated": "[Português] Last updated: April 12, 2026",
+			"translationNotice": "[Português] This localized page is provided for convenience. If a translated version conflicts with the English original, the English original controls.",
+			"sections": {
+				"intro": {
+					"text": "[Português] These Terms of Service (\"Terms\") govern your access to and use of Switchbord. By accessing or using the service, you agree to these Terms."
+				},
+				"alpha": {
+					"heading": "[Português] 1. Alpha service notice",
+					"text": "[Português] Switchbord is currently offered in alpha. Features may change, be deprecated, or be temporarily unavailable. You agree to evaluate the service with that understanding."
+				},
+				"accounts": {
+					"heading": "[Português] 2. Accounts and workspace responsibility",
+					"text": "[Português] You are responsible for maintaining the security of your account and for all activity within your workspace, including provider credentials and message content submitted through integrations."
+				},
+				"acceptableUse": {
+					"heading": "[Português] 3. Acceptable use",
+					"items": {
+						"law": "[Português] Do not violate applicable law, regulation, or third-party rights.",
+						"content": "[Português] Do not transmit unlawful, abusive, or fraudulent content.",
+						"security": "[Português] Do not attempt to disrupt or compromise platform security.",
+						"meta": "[Português] Comply with WhatsApp/Meta platform policies when sending messages."
+					}
+				},
+				"openSource": {
+					"heading": "[Português] 4. Open-source and hosted usage",
+					"text": "[Português] Switchbord includes open-source components licensed under AGPLv3. Self-hosted deployments and hosted usage are both supported; additional commercial terms may apply for managed offerings in future releases."
+				},
+				"warranty": {
+					"heading": "[Português] 5. Warranty disclaimer",
+					"text": "[Português] The service is provided \"as is\" and \"as available\" without warranties of any kind, to the maximum extent permitted by law."
+				},
+				"liability": {
+					"heading": "[Português] 6. Limitation of liability",
+					"text": "[Português] To the fullest extent permitted by law, Switchbord is not liable for indirect, incidental, special, consequential, or punitive damages."
+				}
+			},
+			"contact": {
+				"heading": "[Português] 7. Contact",
+				"text": "[Português] Questions about these Terms can be sent to"
+			}
+		}
+	},
+	"changelog": {
+		"metadata": {
+			"title": "[Português] Changelog · Switchbord",
+			"description": "[Português] Release notes for every Switchbord version."
+		},
+		"badge": "[Português] Changelog",
+		"rssTitle": "[Português] Subscribe to RSS feed",
+		"title": "[Português] Release Notes",
+		"description": "[Português] What's new in Switchbord — newest releases first.",
+		"readReleaseNotes": "[Português] Read release notes",
+		"footer": {
+			"rss": "[Português] Subscribe via RSS",
+			"githubReleases": "GitHub Releases"
+		},
+		"entry": {
+			"metadataTitle": "[Português] {title} · Switchbord Changelog",
+			"allReleases": "[Português] All releases",
+			"older": "[Português] Older",
+			"newer": "[Português] Newer"
 		}
 	}
 }
