@@ -24,7 +24,10 @@ export const assignConversation = async (
 		operatorId: string;
 	},
 ): Promise<void> => {
-	const result = await admin
+	// Keep the legacy single-assignee column populated for old call sites and
+	// prove the conversation belongs to this workspace before inserting the
+	// additive assignment row.
+	const updateResult = await admin
 		.from("conversations")
 		.update({
 			assignee_user_id: input.operatorId,
@@ -32,11 +35,34 @@ export const assignConversation = async (
 			// biome-ignore lint/suspicious/noExplicitAny: Supabase Realtime channel options type mismatch
 		} as any)
 		.eq("id", input.conversationId)
-		.eq("workspace_id", input.workspaceId);
-
-	if (result.error) {
+		.eq("workspace_id", input.workspaceId)
+		.select("id")
+		.maybeSingle();
+	if (updateResult.error) {
 		throw new Error(
-			`assign conversation ${input.conversationId}: ${result.error.message}`,
+			`assign conversation ${input.conversationId}: ${updateResult.error.message}`,
+		);
+	}
+	if (!updateResult.data) {
+		throw new Error(`assign conversation ${input.conversationId}: not found`);
+	}
+
+	// biome-ignore lint/suspicious/noExplicitAny: conversation_assignees is pending generated types
+	const insertResult = await (admin as any)
+		.from("conversation_assignees")
+		.upsert(
+			{
+				workspace_id: input.workspaceId,
+				conversation_id: input.conversationId,
+				user_id: input.operatorId,
+				assigned_at: nowIso(),
+			},
+			{ onConflict: "conversation_id,user_id" },
+		);
+
+	if (insertResult.error) {
+		throw new Error(
+			`assign conversation ${input.conversationId}: ${insertResult.error.message}`,
 		);
 	}
 };
@@ -51,7 +77,7 @@ export const unassignConversation = async (
 		conversationId: string;
 	},
 ): Promise<void> => {
-	const result = await admin
+	const updateResult = await admin
 		.from("conversations")
 		.update({
 			assignee_user_id: null,
@@ -59,11 +85,28 @@ export const unassignConversation = async (
 			// biome-ignore lint/suspicious/noExplicitAny: Supabase Realtime channel options type mismatch
 		} as any)
 		.eq("id", input.conversationId)
-		.eq("workspace_id", input.workspaceId);
-
-	if (result.error) {
+		.eq("workspace_id", input.workspaceId)
+		.select("id")
+		.maybeSingle();
+	if (updateResult.error) {
 		throw new Error(
-			`unassign conversation ${input.conversationId}: ${result.error.message}`,
+			`unassign conversation ${input.conversationId}: ${updateResult.error.message}`,
+		);
+	}
+	if (!updateResult.data) {
+		throw new Error(`unassign conversation ${input.conversationId}: not found`);
+	}
+
+	// biome-ignore lint/suspicious/noExplicitAny: conversation_assignees is pending generated types
+	const deleteResult = await (admin as any)
+		.from("conversation_assignees")
+		.delete()
+		.eq("workspace_id", input.workspaceId)
+		.eq("conversation_id", input.conversationId);
+
+	if (deleteResult.error) {
+		throw new Error(
+			`unassign conversation ${input.conversationId}: ${deleteResult.error.message}`,
 		);
 	}
 };
@@ -78,9 +121,10 @@ export const getWorkspaceOperators = async (
 	workspaceId: string,
 ): Promise<OperatorWithLoad[]> => {
 	// Fetch workspace members
-	const membersResult = await admin
+	// biome-ignore lint/suspicious/noExplicitAny: profile columns are pending generated types
+	const membersResult = await (admin as any)
 		.from("workspace_members")
-		.select("user_id, role")
+		.select("user_id, role, first_name, last_name, avatar_url")
 		.eq("workspace_id", workspaceId)
 		.order("created_at", { ascending: true });
 
@@ -88,21 +132,26 @@ export const getWorkspaceOperators = async (
 		throw new Error(`list workspace operators: ${membersResult.error.message}`);
 	}
 
-	const members = membersResult.data ?? [];
+	const members = (membersResult.data ?? []) as Array<{
+		user_id: string;
+		role: string;
+		first_name?: string | null;
+		last_name?: string | null;
+		avatar_url?: string | null;
+	}>;
 	if (members.length === 0) {
 		return [];
 	}
 
 	const memberIds = members.map((m) => m.user_id);
 
-	// Count open conversations per assignee
-	// We consider "open" as conversations where status is not 'resolved'
-	// biome-ignore lint/suspicious/noExplicitAny: Supabase dynamic query builder
-	const conversationsResult = await (admin as any)
+	// Count open conversations per assignee.
+	const conversationsResult = await admin
 		.from("conversations")
 		.select("assignee_user_id")
 		.eq("workspace_id", workspaceId)
 		.neq("status", "resolved")
+		.is("archived_at", null)
 		.in("assignee_user_id", memberIds);
 
 	if (conversationsResult.error) {
@@ -121,16 +170,26 @@ export const getWorkspaceOperators = async (
 		loadByOperator.set(opId, (loadByOperator.get(opId) ?? 0) + 1);
 	}
 
-	// Build operator list — workspace_members only has user_id and role;
-	// we use user_id as the display name consistent with the codebase.
-	return members.map((member) => ({
-		id: member.user_id,
-		name: member.user_id,
-		email: member.user_id,
-		avatar: null,
-		role: member.role,
-		openConversationCount: loadByOperator.get(member.user_id) ?? 0,
-	}));
+	return members.map((member) => {
+		const loose = member as unknown as {
+			first_name?: string | null;
+			last_name?: string | null;
+			avatar_url?: string | null;
+		};
+		const displayName =
+			[loose.first_name, loose.last_name]
+				.map((part) => part?.trim())
+				.filter(Boolean)
+				.join(" ") || member.user_id;
+		return {
+			id: member.user_id,
+			name: displayName,
+			email: member.user_id,
+			avatar: loose.avatar_url ?? null,
+			role: member.role,
+			openConversationCount: loadByOperator.get(member.user_id) ?? 0,
+		};
+	});
 };
 
 /**

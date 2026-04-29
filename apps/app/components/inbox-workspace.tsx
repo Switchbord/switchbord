@@ -212,7 +212,14 @@ export const InboxWorkspace = ({
 	);
 	const { onInboundMessage } = useInboxNotifications(selectedId || null);
 	const selectedConversationIdRef = useRef(selectedId);
-	const { getDraft, setDraft: storeDraft, clearDraft } = useInboxStore();
+	const {
+		getDraft,
+		setDraft: storeDraft,
+		clearDraft,
+		filters,
+		setFilters,
+		toggleCampaignFilter,
+	} = useInboxStore();
 	const draft = selectedConversationIdRef.current
 		? getDraft(selectedConversationIdRef.current)
 		: "";
@@ -247,10 +254,45 @@ export const InboxWorkspace = ({
 	const refreshInFlightCountRef = useRef(0);
 	const latestRefreshRequestRef = useRef(0);
 	const initialContactStartAttemptedRef = useRef(false);
+	const preferencesLoadedRef = useRef(false);
+	const lastSavedFiltersRef = useRef(JSON.stringify(filters));
 	const composeRef = useRef<HTMLTextAreaElement | null>(null);
 	const searchInputRef = useRef<HTMLInputElement | null>(null);
 	const fileInputRef = useRef<HTMLInputElement | null>(null);
 	const messagesEndRef = useRef<HTMLDivElement | null>(null);
+
+	useEffect(() => {
+		void fetch("/api/user/settings", { cache: "no-store" })
+			.then(async (response) => {
+				if (!response.ok) return;
+				const payload = (await response.json()) as {
+					profile?: { preferences?: { inbox?: typeof filters } };
+				};
+				const inbox = payload.profile?.preferences?.inbox;
+				if (inbox) {
+					setFilters(inbox);
+					lastSavedFiltersRef.current = JSON.stringify(inbox);
+				}
+			})
+			.finally(() => {
+				preferencesLoadedRef.current = true;
+			});
+	}, [setFilters]);
+
+	useEffect(() => {
+		if (!preferencesLoadedRef.current) return;
+		const serialized = JSON.stringify(filters);
+		if (serialized === lastSavedFiltersRef.current) return;
+		lastSavedFiltersRef.current = serialized;
+		const handle = window.setTimeout(() => {
+			void fetch("/api/user/settings", {
+				method: "PATCH",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({ preferences: { inbox: filters } }),
+			});
+		}, 500);
+		return () => window.clearTimeout(handle);
+	}, [filters]);
 
 	// ── Attachment state ───────────────────────────────────────────────────
 	const inboxTemplates = useMemo(
@@ -293,27 +335,43 @@ export const InboxWorkspace = ({
 		null,
 	);
 
+	const visibleConversations = useMemo(() => {
+		return localConversations.filter((conversation) => {
+			if (filters.assignedToMe && currentOperator?.id) {
+				const assigned =
+					conversation.assignees?.some(
+						(operator) => operator.id === currentOperator.id,
+					) || conversation.assignee?.id === currentOperator.id;
+				if (!assigned) return false;
+			}
+			return true;
+		});
+	}, [currentOperator?.id, filters, localConversations]);
+
 	// ── Keyboard shortcuts ────────────────────────────────────────────────
 
 	const navigateDown = useCallback(() => {
-		const currentIndex = localConversations.findIndex(
+		const currentIndex = visibleConversations.findIndex(
 			(c) => c.id === selectedId,
 		);
-		const nextIndex = Math.min(currentIndex + 1, localConversations.length - 1);
+		const nextIndex = Math.min(
+			currentIndex + 1,
+			visibleConversations.length - 1,
+		);
 		if (nextIndex >= 0 && nextIndex !== currentIndex) {
-			setSelectedId(localConversations[nextIndex].id);
+			setSelectedId(visibleConversations[nextIndex].id);
 		}
-	}, [localConversations, selectedId]);
+	}, [visibleConversations, selectedId]);
 
 	const navigateUp = useCallback(() => {
-		const currentIndex = localConversations.findIndex(
+		const currentIndex = visibleConversations.findIndex(
 			(c) => c.id === selectedId,
 		);
 		const prevIndex = Math.max(currentIndex - 1, 0);
 		if (prevIndex !== currentIndex) {
-			setSelectedId(localConversations[prevIndex].id);
+			setSelectedId(visibleConversations[prevIndex].id);
 		}
-	}, [localConversations, selectedId]);
+	}, [visibleConversations, selectedId]);
 
 	const openSelected = useCallback(() => {
 		// Selected conversation is already displayed; this is a no-op
@@ -324,14 +382,16 @@ export const InboxWorkspace = ({
 		const cid = selectedConversationIdRef.current;
 		if (!cid) return;
 		try {
-			const res = await fetch(`/api/inbox/conversations/${cid}`, {
+			const res = await fetch(`/api/inbox/conversations/${cid}/actions`, {
 				method: "PATCH",
 				headers: { "Content-Type": "application/json" },
-				body: JSON.stringify({ status: "resolved" }),
+				body: JSON.stringify({ action: "close" }),
 			});
 			if (!res.ok) throw new Error("Archive failed");
-			// Optimistic: remove from local list; realtime will confirm
-			setLocalConversations((prev) => prev.filter((c) => c.id !== cid));
+			const archivedAt = new Date().toISOString();
+			setLocalConversations((prev) =>
+				prev.map((c) => (c.id === cid ? { ...c, closedAt: archivedAt } : c)),
+			);
 		} catch (err) {
 			console.error("Archive conversation error:", err);
 		}
@@ -400,13 +460,13 @@ export const InboxWorkspace = ({
 	const selectedConversation = useMemo(
 		() =>
 			selectedId
-				? (localConversations.find(
+				? (visibleConversations.find(
 						(conversation) => conversation.id === selectedId,
 					) ??
-					localConversations[0] ??
+					visibleConversations[0] ??
 					null)
 				: null,
-		[localConversations, selectedId],
+		[visibleConversations, selectedId],
 	);
 
 	// BORD-326: Publish inbox / conversation context to Margaret so the
@@ -526,8 +586,8 @@ export const InboxWorkspace = ({
 	// switching windows. Resets to a plain label on unmount so other pages
 	// aren't left with a stale "(N) Inbox" prefix.
 	const unreadTotal = useMemo(
-		() => deriveInboxTitleUnreadCount(localConversations),
-		[localConversations],
+		() => deriveInboxTitleUnreadCount(visibleConversations),
+		[visibleConversations],
 	);
 	useEffect(() => {
 		const prev = document.title;
@@ -1629,9 +1689,9 @@ export const InboxWorkspace = ({
 				<div className="inline-flex items-center gap-2 rounded-full border border-border/70 bg-muted/30 px-3 py-1.5">
 					<MessageSquareIcon className="size-3.5" />
 					<span className="font-medium text-foreground tabular-nums">
-						{localConversations.length}
+						{visibleConversations.length}
 					</span>
-					<span>threads</span>
+					<span>{filters.showArchived ? "archived" : "threads"}</span>
 				</div>
 				<div className="inline-flex items-center gap-2 rounded-full border border-border/70 bg-muted/30 px-3 py-1.5">
 					<Clock3Icon className="size-3.5" />
@@ -1704,7 +1764,7 @@ export const InboxWorkspace = ({
 						</Button>
 					</div>
 					<InboxMobileLayout
-						conversations={localConversations}
+						conversations={visibleConversations}
 						templates={templates}
 						currentOperator={currentOperator ?? null}
 					/>
@@ -1724,12 +1784,19 @@ export const InboxWorkspace = ({
 					onOpenChange={setShortcutsHelpOpen}
 				/>
 				<InboxSidebar
-					conversations={localConversations}
+					conversations={visibleConversations}
 					selectedId={selectedId}
 					onSelect={setSelectedId}
 					unreadOnly={unreadOnly}
 					onUnreadToggle={setUnreadOnly}
 					searchInputRef={searchInputRef}
+					currentOperatorId={currentOperator?.id}
+					selectedCampaignIds={filters.campaignIds}
+					onToggleCampaign={toggleCampaignFilter}
+					assignedToMeOnly={filters.assignedToMe}
+					onAssignedToMeToggle={(value) => setFilters({ assignedToMe: value })}
+					showArchived={filters.showArchived}
+					onShowArchivedChange={(value) => setFilters({ showArchived: value })}
 				>
 					<div className={INBOX_WORKSPACE_BODY_CLASS}>
 						{/* Conversation detail + contact drawer */}
@@ -1842,6 +1909,9 @@ export const InboxWorkspace = ({
 													currentAssigneeId={
 														selectedConversation.assignee?.id ?? null
 													}
+													currentAssigneeIds={selectedConversation.assignees?.map(
+														(operator) => operator.id,
+													)}
 													onAssignChange={() => {
 														void refreshConversations([
 															selectedConversation.id,

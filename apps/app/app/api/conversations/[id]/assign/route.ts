@@ -6,7 +6,12 @@ import {
 	unassignConversationFromOperator,
 } from "@repo/database";
 import { NextResponse } from "next/server";
+import { z } from "zod";
 import { resolveOperatorWorkspaceAccessForRequest } from "@/lib/operator-access";
+
+const assignSchema = z.object({
+	operatorId: z.string().uuid().optional(),
+});
 
 const resolveInboxAccess = async () => {
 	const authState = await auth();
@@ -53,8 +58,14 @@ export const PATCH = async (request: Request, context: RouteContext) => {
 		const { id: conversationId } = await context.params;
 		const normalizedConversationId = validateId(conversationId);
 
-		const payload = (await request.json()) as { operatorId?: string };
-		const { operatorId } = payload;
+		const parsed = assignSchema.safeParse(await request.json());
+		if (!parsed.success) {
+			return NextResponse.json(
+				{ error: "invalid_payload", issues: parsed.error.flatten() },
+				{ status: 400 },
+			);
+		}
+		const { operatorId } = parsed.data;
 
 		if (!operatorId) {
 			// Unassign

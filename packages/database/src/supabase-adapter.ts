@@ -205,6 +205,12 @@ export {
 	syncTemplatesFromMetaInSupabase,
 	updateTemplateOrganizationInSupabase,
 } from "./adapters/templates";
+export {
+	getUserSettingsProfileFromSupabase,
+	normalizeUserSettingsPreferences,
+	type UserSettingsProfile,
+	updateUserSettingsProfileInSupabase,
+} from "./adapters/user-settings";
 // ─── Webhooks ───
 export {
 	getWebhookEventByIdFromSupabase,

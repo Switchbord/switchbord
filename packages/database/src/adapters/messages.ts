@@ -701,7 +701,10 @@ export const findOrCreateConversation = async (
 				last_message_at: input.timestamp,
 				service_window_state: "open",
 				service_window_closes_at: closesAt,
-			})
+				archived_at: null,
+				closed_at: null,
+				// biome-ignore lint/suspicious/noExplicitAny: archive columns are pending generated types
+			} as any)
 			.eq("id", existingResult.data.id)
 			.select("*")
 			.single();

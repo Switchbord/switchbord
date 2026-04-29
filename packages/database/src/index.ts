@@ -71,6 +71,12 @@ export {
 } from "./adapters/segment-preview";
 export type { SLAMetrics, SLAPolicy } from "./adapters/sla-tracking";
 export {
+	getUserSettingsProfileFromSupabase,
+	normalizeUserSettingsPreferences,
+	type UserSettingsProfile,
+	updateUserSettingsProfileInSupabase,
+} from "./adapters/user-settings";
+export {
 	getWhatsappFlowByIdInSupabase,
 	listWhatsappFlowsInSupabase,
 	normalizeWhatsappFlowStatus,
@@ -156,6 +162,7 @@ export {
 	getDueScheduledCampaigns,
 	getInviteByToken,
 	getOperatorCurrentWorkload,
+	getUserSettingsProfile,
 	getWhatsappFlowById,
 	getWorkspaceInviteByTokenRaw,
 	getWorkspaceSLAMetrics,
@@ -177,6 +184,7 @@ export {
 	resolveWhatsappFlowForSend,
 	searchWorkspaceSavedReplies,
 	unassignConversationFromOperator,
+	updateUserSettingsProfile,
 	updateWorkspaceSavedReply,
 	upsertWhatsappFlow,
 	validateWhatsappFlow,

@@ -2,6 +2,7 @@ import { auth } from "@repo/auth/server";
 import {
 	getRuntimeStatus,
 	getSettingsOverview,
+	getUserSettingsProfile,
 	getUserWorkspaces,
 } from "@repo/database";
 import { Separator } from "@repo/design-system/components/ui/separator";
@@ -87,6 +88,7 @@ export const AppShell = async ({
 	}> = [];
 	let currentWorkspaceInfo: WorkspaceInfo | null = null;
 	let workspaceInfoList: WorkspaceInfo[] = [];
+	let currentUserDisplayName = authState.user?.email ?? "Operator";
 
 	if (authState.userId) {
 		const access = await resolveOperatorWorkspaceAccessForRequest({
@@ -106,6 +108,16 @@ export const AppShell = async ({
 		currentWorkspaceId = access.workspace.id;
 		currentWorkspaceRole = access.role ?? "user";
 		resolvedWorkspaceContext = access.workspace;
+		try {
+			const profile = await getUserSettingsProfile({
+				workspaceId: access.workspace.id,
+				userId: authState.userId,
+				email: authState.user?.email ?? null,
+			});
+			currentUserDisplayName = profile.displayName;
+		} catch {
+			currentUserDisplayName = authState.user?.email ?? "Operator";
+		}
 		memberships = (await getUserWorkspaces(authState.userId)).map(
 			(membership) => ({
 				workspace: {
@@ -197,6 +209,8 @@ export const AppShell = async ({
 					workspaces={workspaceInfoList}
 					showGettingStarted={showGettingStarted}
 					locale={locale}
+					userDisplayName={currentUserDisplayName}
+					userEmail={authState.user?.email ?? null}
 				>
 					<SidebarInset>
 						<header className="sticky top-0 z-20 flex h-14 items-center gap-3 border-b bg-background/90 px-4 backdrop-blur">

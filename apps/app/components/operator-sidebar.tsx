@@ -57,7 +57,6 @@ import {
 	type WorkspaceFeature,
 } from "@/lib/workspace-role-access";
 import { useCommandPalette } from "./command-palette-provider";
-import { LanguageSwitcher } from "./language-switcher";
 import { SupportDialog } from "./support-dialog";
 import { WorkspaceSwitcher } from "./workspace-switcher";
 
@@ -234,7 +233,9 @@ export const OperatorSidebar = ({
 	workspaces = [],
 	showGettingStarted = false,
 	onMargaretOpen,
-	locale = "en",
+	locale: _locale = "en",
+	userDisplayName,
+	userEmail,
 }: {
 	environmentLabel: string;
 	currentWorkspace: WorkspaceInfo;
@@ -242,6 +243,8 @@ export const OperatorSidebar = ({
 	showGettingStarted?: boolean;
 	onMargaretOpen?: () => void;
 	locale?: Locale;
+	userDisplayName?: string;
+	userEmail?: string | null;
 }) => {
 	const pathname = usePathname();
 	const [isSupportOpen, setIsSupportOpen] = useState(false);
@@ -585,12 +588,8 @@ export const OperatorSidebar = ({
 					</SidebarMenuItem>
 					<SidebarMenuItem>
 						<div className="flex w-full items-center px-2 py-1.5">
-							<UserButton />
+							<UserButton displayName={userDisplayName} email={userEmail} />
 						</div>
-					</SidebarMenuItem>
-					{/* Language switcher */}
-					<SidebarMenuItem>
-						<LanguageSwitcher currentLocale={locale} />
 					</SidebarMenuItem>
 				</SidebarMenu>
 			</SidebarFooter>

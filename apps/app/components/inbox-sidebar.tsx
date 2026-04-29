@@ -12,6 +12,7 @@ import {
 import { cn } from "@repo/design-system/lib/utils";
 import type { Conversation } from "@repo/domain";
 import {
+	ArchiveIcon,
 	BellOff,
 	CheckCheck,
 	Clock,
@@ -20,9 +21,8 @@ import {
 	MessageSquareIcon,
 	PanelLeftIcon,
 	User,
-	XCircle,
 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
 	isMutedAt,
 	sortConversationsByInboxPriority,
@@ -51,20 +51,22 @@ const sections: Section[] = [
 	// BORD-349: Closed tab — surface conversations soft-closed via the
 	// pin/mute/close menu. Other tabs always exclude closed conversations
 	// (see filterConversations below).
-	{ id: "closed", title: "Closed", url: "#closed", icon: XCircle },
+	{ id: "archived", title: "Archive", url: "#archive", icon: ArchiveIcon },
 ];
+
+const defaultSectionForArchiveState = (showArchived: boolean) =>
+	showArchived ? "archived" : "all";
 
 // ── Helpers ────────────────────────────────────────────────────────────────
 
 const filterConversations = (
 	conversations: Conversation[],
 	sectionId: string,
+	currentOperatorId?: string,
 ): Conversation[] => {
-	// Closed tab is the ONLY view that surfaces closed conversations.
-	// All other tabs exclude them regardless of status.
-	const isClosedTab = sectionId === "closed";
+	const isArchiveTab = sectionId === "archived";
 	const visible = conversations.filter((c) =>
-		isClosedTab ? c.closedAt != null : c.closedAt == null,
+		isArchiveTab ? c.closedAt != null : c.closedAt == null,
 	);
 
 	const filtered = (() => {
@@ -72,12 +74,19 @@ const filterConversations = (
 			case "open":
 				return visible.filter((c) => c.status === "open");
 			case "mine":
-				return visible.filter((c) => c.assignmentStatus === "assigned");
+				return currentOperatorId
+					? visible.filter(
+							(c) =>
+								c.assignees?.some(
+									(operator) => operator.id === currentOperatorId,
+								) || c.assignee?.id === currentOperatorId,
+						)
+					: visible.filter((c) => c.assignmentStatus === "assigned");
 			case "awaiting":
 				return visible.filter((c) => c.serviceWindowState === "open");
 			case "resolved":
 				return visible.filter((c) => c.status === "resolved");
-			case "closed":
+			case "archived":
 				return visible;
 			default:
 				return visible;
@@ -100,6 +109,11 @@ interface InnerSidebarProps {
 	searchInputRef?: React.RefObject<HTMLInputElement | null>;
 	onSearchSelectConversation?: (id: string) => void;
 	conversationLabelsMap?: Record<string, ConversationLabel[]>;
+	currentOperatorId?: string;
+	selectedCampaignIds: readonly string[];
+	onToggleCampaign: (campaignId: string) => void;
+	onAssignedToMeToggle: (value: boolean) => void;
+	assignedToMeOnly: boolean;
 	open: boolean;
 	toggleSidebar: () => void;
 }
@@ -115,17 +129,49 @@ const InnerSidebar = ({
 	searchInputRef,
 	onSearchSelectConversation,
 	conversationLabelsMap,
+	currentOperatorId,
+	selectedCampaignIds,
+	onToggleCampaign,
+	onAssignedToMeToggle,
+	assignedToMeOnly,
 	open,
 	toggleSidebar,
 }: InnerSidebarProps) => {
 	const [query, _setQuery] = useState("");
 
+	const campaignOptions = useMemo(
+		() =>
+			Array.from(
+				new Map(
+					conversations
+						.map((conversation) => conversation.campaign)
+						.filter((campaign): campaign is NonNullable<typeof campaign> =>
+							Boolean(campaign),
+						)
+						.map((campaign) => [campaign.id, campaign]),
+				).values(),
+			),
+		[conversations],
+	);
 	const sectionConversations = filterConversations(
 		conversations,
 		activeSection,
+		currentOperatorId,
 	);
 	const filtered = sectionConversations.filter((c) => {
 		if (unreadOnly && c.unreadCount === 0) return false;
+		if (assignedToMeOnly && currentOperatorId) {
+			const assigned =
+				c.assignees?.some((operator) => operator.id === currentOperatorId) ||
+				c.assignee?.id === currentOperatorId;
+			if (!assigned) return false;
+		}
+		if (
+			selectedCampaignIds.length > 0 &&
+			(!c.campaign || !selectedCampaignIds.includes(c.campaign.id))
+		) {
+			return false;
+		}
 		if (!query) return true;
 		const target = [c.contact.name, c.subject, c.queue, c.contact.phoneNumber]
 			.join(" ")
@@ -207,6 +253,39 @@ const InnerSidebar = ({
 								Unread
 							</button>
 						</div>
+						<div className="mb-2 flex flex-wrap gap-1.5">
+							<button
+								type="button"
+								onClick={() => onAssignedToMeToggle(!assignedToMeOnly)}
+								className={cn(
+									"rounded-full border px-2 py-0.5 text-[10px] transition-colors",
+									assignedToMeOnly
+										? "border-emerald-500/30 bg-emerald-50 text-emerald-700"
+										: "border-sidebar-border text-sidebar-foreground/60 hover:text-sidebar-foreground",
+								)}
+							>
+								Mine
+							</button>
+							{campaignOptions.slice(0, 6).map((campaign) => {
+								const selected = selectedCampaignIds.includes(campaign.id);
+								return (
+									<button
+										key={campaign.id}
+										type="button"
+										onClick={() => onToggleCampaign(campaign.id)}
+										className={cn(
+											"max-w-[120px] truncate rounded-full border px-2 py-0.5 text-[10px] transition-colors",
+											selected
+												? "border-emerald-500/30 bg-emerald-50 text-emerald-700"
+												: "border-sidebar-border text-sidebar-foreground/60 hover:text-sidebar-foreground",
+										)}
+										title={campaign.name}
+									>
+										{campaign.name}
+									</button>
+								);
+							})}
+						</div>
 						<MessageSearch
 							searchInputRef={searchInputRef}
 							onSelectConversation={(id) => {
@@ -287,6 +366,14 @@ const InnerSidebar = ({
 											<span className="line-clamp-1 truncate text-xs text-sidebar-foreground/55">
 												{preview}
 											</span>
+											{conversation.assignees?.length ? (
+												<span className="line-clamp-1 truncate text-[10px] text-sidebar-foreground/45">
+													Assigned to{" "}
+													{conversation.assignees
+														.map((operator) => operator.name)
+														.join(", ")}
+												</span>
+											) : null}
 											{conversationLabelsMap?.[conversation.id]?.length ? (
 												<div className="flex flex-wrap gap-1 mt-0.5">
 													{conversationLabelsMap[conversation.id]
@@ -351,6 +438,13 @@ export interface InboxSidebarProps {
 	searchInputRef?: React.RefObject<HTMLInputElement | null>;
 	onSearchSelectConversation?: (id: string) => void;
 	conversationLabelsMap?: Record<string, ConversationLabel[]>;
+	currentOperatorId?: string;
+	selectedCampaignIds?: readonly string[];
+	onToggleCampaign?: (campaignId: string) => void;
+	onAssignedToMeToggle?: (value: boolean) => void;
+	assignedToMeOnly?: boolean;
+	showArchived?: boolean;
+	onShowArchivedChange?: (value: boolean) => void;
 	children: React.ReactNode;
 }
 
@@ -363,11 +457,27 @@ export const InboxSidebar = ({
 	searchInputRef,
 	onSearchSelectConversation,
 	conversationLabelsMap,
+	currentOperatorId,
+	selectedCampaignIds = [],
+	onToggleCampaign = () => undefined,
+	onAssignedToMeToggle = () => undefined,
+	assignedToMeOnly = false,
+	showArchived = false,
+	onShowArchivedChange = () => undefined,
 	children,
 }: InboxSidebarProps) => {
-	const [activeSection, setActiveSection] = useState("all");
+	const [activeSection, setActiveSection] = useState(
+		defaultSectionForArchiveState(showArchived),
+	);
 	const [open, setOpen] = useState(true);
+	useEffect(() => {
+		setActiveSection(defaultSectionForArchiveState(showArchived));
+	}, [showArchived]);
 	const toggleSidebar = () => setOpen((v) => !v);
+	const handleSectionChange = (sectionId: string) => {
+		setActiveSection(sectionId);
+		onShowArchivedChange(sectionId === "archived");
+	};
 
 	return (
 		<div className="flex flex-1 min-h-0 w-full overflow-hidden">
@@ -378,10 +488,15 @@ export const InboxSidebar = ({
 				unreadOnly={unreadOnly}
 				onUnreadToggle={onUnreadToggle}
 				activeSection={activeSection}
-				onSectionChange={setActiveSection}
+				onSectionChange={handleSectionChange}
 				searchInputRef={searchInputRef}
 				onSearchSelectConversation={onSearchSelectConversation}
 				conversationLabelsMap={conversationLabelsMap}
+				currentOperatorId={currentOperatorId}
+				selectedCampaignIds={selectedCampaignIds}
+				onToggleCampaign={onToggleCampaign}
+				onAssignedToMeToggle={onAssignedToMeToggle}
+				assignedToMeOnly={assignedToMeOnly}
 				open={open}
 				toggleSidebar={toggleSidebar}
 			/>

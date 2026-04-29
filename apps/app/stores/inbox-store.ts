@@ -2,10 +2,17 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 
+export interface InboxFilters {
+	readonly assignedToMe: boolean;
+	readonly campaignIds: readonly string[];
+	readonly showArchived: boolean;
+}
+
 interface InboxStore {
 	// Draft per conversation — persists across conversation switches
 	drafts: Record<string, string>; // conversationId → draft text
 	selectedTemplateIds: Record<string, string>; // conversationId → templateId
+	filters: InboxFilters;
 
 	setDraft: (conversationId: string, text: string) => void;
 	clearDraft: (conversationId: string) => void;
@@ -13,6 +20,8 @@ interface InboxStore {
 
 	setSelectedTemplate: (conversationId: string, templateId: string) => void;
 	clearSelectedTemplate: (conversationId: string) => void;
+	setFilters: (filters: Partial<InboxFilters>) => void;
+	toggleCampaignFilter: (campaignId: string) => void;
 }
 
 export const useInboxStore = create<InboxStore>()(
@@ -20,6 +29,11 @@ export const useInboxStore = create<InboxStore>()(
 		(set, get) => ({
 			drafts: {},
 			selectedTemplateIds: {},
+			filters: {
+				assignedToMe: false,
+				campaignIds: [],
+				showArchived: false,
+			},
 
 			setDraft: (conversationId, text) =>
 				set((state) => ({
@@ -47,6 +61,23 @@ export const useInboxStore = create<InboxStore>()(
 					const { [conversationId]: _, ...rest } = state.selectedTemplateIds;
 					return { selectedTemplateIds: rest };
 				}),
+			setFilters: (filters) =>
+				set((state) => ({ filters: { ...state.filters, ...filters } })),
+			toggleCampaignFilter: (campaignId) =>
+				set((state) => {
+					const existing = new Set(state.filters.campaignIds);
+					if (existing.has(campaignId)) {
+						existing.delete(campaignId);
+					} else {
+						existing.add(campaignId);
+					}
+					return {
+						filters: {
+							...state.filters,
+							campaignIds: [...existing],
+						},
+					};
+				}),
 		}),
 		{
 			name: "switchbord-inbox",
@@ -54,6 +85,7 @@ export const useInboxStore = create<InboxStore>()(
 			partialize: (state) => ({
 				drafts: state.drafts,
 				selectedTemplateIds: state.selectedTemplateIds,
+				filters: state.filters,
 			}),
 		},
 	),

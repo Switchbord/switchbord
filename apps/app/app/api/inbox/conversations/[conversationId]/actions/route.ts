@@ -98,9 +98,11 @@ export const PATCH = async (request: Request, context: RouteContext) => {
 				break;
 			case "close":
 				patch.closed_at = now;
+				patch.archived_at = now;
 				break;
 			case "reopen":
 				patch.closed_at = null;
+				patch.archived_at = null;
 				break;
 		}
 
@@ -110,7 +112,7 @@ export const PATCH = async (request: Request, context: RouteContext) => {
 			.update(patch)
 			.eq("id", normalizedId)
 			.eq("workspace_id", workspaceId)
-			.select("id, pinned_at, muted_until, closed_at")
+			.select("id, pinned_at, muted_until, closed_at, archived_at")
 			.single();
 
 		if (updated.error) {

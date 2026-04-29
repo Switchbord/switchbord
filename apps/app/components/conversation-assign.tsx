@@ -29,6 +29,7 @@ interface OperatorInfo {
 interface ConversationAssignProps {
 	readonly conversationId: string;
 	readonly currentAssigneeId: string | null;
+	readonly currentAssigneeIds?: readonly string[];
 	readonly onAssignChange?: (operatorId: string | null) => void;
 }
 
@@ -37,6 +38,7 @@ interface ConversationAssignProps {
 export const ConversationAssign = ({
 	conversationId,
 	currentAssigneeId,
+	currentAssigneeIds,
 	onAssignChange,
 }: ConversationAssignProps) => {
 	const [operators, setOperators] = useState<OperatorInfo[]>([]);
@@ -129,18 +131,29 @@ export const ConversationAssign = ({
 		void handleAssign(null);
 	}, [handleAssign]);
 
-	// Find current assignee info
-	const currentAssignee = useMemo(
+	const selectedAssigneeIds = currentAssigneeIds?.length
+		? currentAssigneeIds
+		: currentAssigneeId
+			? [currentAssigneeId]
+			: [];
+	const currentAssignees = useMemo(
 		() =>
-			currentAssigneeId
-				? (operators.find((op) => op.id === currentAssigneeId) ?? null)
-				: null,
-		[operators, currentAssigneeId],
+			selectedAssigneeIds.map(
+				(id) =>
+					operators.find((op) => op.id === id) ?? {
+						id,
+						name: id.slice(0, 8),
+						email: id,
+						avatar: null,
+						role: "user",
+						openConversationCount: 0,
+					},
+			),
+		[operators, selectedAssigneeIds],
 	);
 
-	// Label for the button
-	const assignLabel = currentAssigneeId
-		? (currentAssignee?.name ?? currentAssigneeId.slice(0, 8))
+	const assignLabel = currentAssignees.length
+		? currentAssignees.map((operator) => operator.name).join(", ")
 		: "Unassigned";
 
 	return (
@@ -186,7 +199,9 @@ export const ConversationAssign = ({
 								</div>
 							) : (
 								filteredOperators.map((operator) => {
-									const isCurrentAssignee = operator.id === currentAssigneeId;
+									const isCurrentAssignee = selectedAssigneeIds.includes(
+										operator.id,
+									);
 
 									return (
 										<button
@@ -222,7 +237,7 @@ export const ConversationAssign = ({
 					</ScrollArea>
 
 					{/* Unassign option */}
-					{currentAssigneeId && (
+					{selectedAssigneeIds.length > 0 && (
 						<div className="border-t border-border p-1">
 							<button
 								type="button"

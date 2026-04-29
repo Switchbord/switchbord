@@ -1,5 +1,6 @@
 import type {
 	Conversation,
+	ConversationCampaignSummary,
 	Message,
 	Operator,
 	Tag,
@@ -57,16 +58,22 @@ export const readConversationActionColumns = (
 	readonly pinnedAt: string | null;
 	readonly mutedUntil: string | null;
 	readonly closedAt: string | null;
+	readonly archivedAt: string | null;
+	readonly campaignId: string | null;
 } => {
 	const loose = row as unknown as {
 		pinned_at?: string | null;
 		muted_until?: string | null;
 		closed_at?: string | null;
+		archived_at?: string | null;
+		campaign_id?: string | null;
 	};
 	return {
 		pinnedAt: loose.pinned_at ?? null,
 		mutedUntil: loose.muted_until ?? null,
 		closedAt: loose.closed_at ?? null,
+		archivedAt: loose.archived_at ?? loose.closed_at ?? null,
+		campaignId: loose.campaign_id ?? null,
 	};
 };
 
@@ -288,27 +295,91 @@ export const listConversationsFromSupabase = async (
 		]);
 	}
 
-	// Fetch workspace member info for assignees
+	// Fetch workspace member info for assignees. The new additive assignment
+	// table is optional until the migration has landed everywhere, so fall back
+	// to the legacy conversations.assignee_user_id column if the query fails.
+	const legacyAssigneeIds = conversationRows
+		.map((c) => c.assignee_user_id)
+		.filter((id): id is string => typeof id === "string");
+	const assignmentsByConversation = new Map<string, string[]>();
+	const additiveAssigneeIds: string[] = [];
+	if (conversationIds.length > 0) {
+		// biome-ignore lint/suspicious/noExplicitAny: conversation_assignees is pending generated types
+		const assignmentResult = await (admin as any)
+			.from("conversation_assignees")
+			.select("conversation_id, user_id")
+			.eq("workspace_id", resolvedWorkspaceId)
+			.in("conversation_id", conversationIds);
+		if (!assignmentResult.error && assignmentResult.data) {
+			for (const row of assignmentResult.data as Array<{
+				conversation_id: string;
+				user_id: string;
+			}>) {
+				assignmentsByConversation.set(row.conversation_id, [
+					...(assignmentsByConversation.get(row.conversation_id) ?? []),
+					row.user_id,
+				]);
+				additiveAssigneeIds.push(row.user_id);
+			}
+		}
+	}
 	const assigneeUserIds = [
-		...new Set(
-			conversationRows
-				.map((c) => c.assignee_user_id)
-				.filter((id): id is string => typeof id === "string"),
-		),
+		...new Set([...legacyAssigneeIds, ...additiveAssigneeIds]),
 	];
-	const assigneeMap = new Map<string, { userId: string; role: string }>();
+	const assigneeMap = new Map<string, Operator>();
 	if (assigneeUserIds.length > 0) {
-		const memberResult = await admin
+		// biome-ignore lint/suspicious/noExplicitAny: profile columns are pending generated types
+		const memberResult = await (admin as any)
 			.from("workspace_members")
-			.select("user_id, role")
+			.select("user_id, role, first_name, last_name, avatar_url")
 			.eq("workspace_id", resolvedWorkspaceId)
 			.in("user_id", assigneeUserIds);
 		if (!memberResult.error && memberResult.data) {
-			for (const member of memberResult.data) {
-				assigneeMap.set(member.user_id, {
-					userId: member.user_id,
-					role: member.role,
+			for (const member of memberResult.data as Array<
+				Record<string, unknown>
+			>) {
+				const userId = String(member.user_id);
+				const firstName =
+					typeof member.first_name === "string" ? member.first_name.trim() : "";
+				const lastName =
+					typeof member.last_name === "string" ? member.last_name.trim() : "";
+				const displayName =
+					[firstName, lastName].filter(Boolean).join(" ") || userId;
+				assigneeMap.set(userId, {
+					id: userId,
+					name: displayName,
+					email: userId,
+					avatar:
+						typeof member.avatar_url === "string"
+							? member.avatar_url
+							: undefined,
+					role: ((member.role as Operator["role"]) ??
+						"agent") as Operator["role"],
 				});
+			}
+		}
+	}
+
+	const campaignIds = [
+		...new Set(
+			conversationRows
+				.map(
+					(conversation) =>
+						readConversationActionColumns(conversation).campaignId,
+				)
+				.filter((id): id is string => typeof id === "string"),
+		),
+	];
+	const campaignMap = new Map<string, ConversationCampaignSummary>();
+	if (campaignIds.length > 0) {
+		const campaignResult = await admin
+			.from("campaigns")
+			.select("id, name")
+			.eq("workspace_id", resolvedWorkspaceId)
+			.in("id", campaignIds);
+		if (!campaignResult.error && campaignResult.data) {
+			for (const campaign of campaignResult.data) {
+				campaignMap.set(campaign.id, { id: campaign.id, name: campaign.name });
 			}
 		}
 	}
@@ -325,32 +396,32 @@ export const listConversationsFromSupabase = async (
 			createConversationTag(conversation.id, label, index),
 		);
 
-		const assigneeMember = conversation.assignee_user_id
-			? assigneeMap.get(conversation.assignee_user_id)
-			: undefined;
-		const assignee = assigneeMember
-			? ({
-					id: assigneeMember.userId,
-					name: assigneeMember.userId,
-					email: assigneeMember.userId,
-					role: (assigneeMember.role as Operator["role"]) ?? "agent",
-				} satisfies Operator)
-			: undefined;
-
 		const actionColumns = readConversationActionColumns(conversation);
+		const assignedUserIds =
+			assignmentsByConversation.get(conversation.id) ??
+			(conversation.assignee_user_id ? [conversation.assignee_user_id] : []);
+		const assignees = assignedUserIds
+			.map((id) => assigneeMap.get(id))
+			.filter((operator): operator is Operator => Boolean(operator));
+		const assignee = assignees[0];
 
 		return {
 			id: conversation.id,
 			contact,
 			subject: conversation.subject,
-			assignmentStatus: conversation.assignee_user_id
-				? "assigned"
-				: "unassigned",
+			assignmentStatus: assignees.length > 0 ? "assigned" : "unassigned",
 			status: mapConversationStatus(conversation),
 			assignee,
+			assignees,
 			queue: conversation.queue,
 			unreadCount: conversation.unread_count,
 			lastMessageAt: conversation.last_message_at,
+			campaign: actionColumns.campaignId
+				? (campaignMap.get(actionColumns.campaignId) ?? {
+						id: actionColumns.campaignId,
+						name: "Campaign",
+					})
+				: null,
 			serviceWindowClosesAt: resolveServiceWindowClosesAt(conversation),
 			serviceWindowState: conversation.service_window_state,
 			draftError: undefined,
@@ -360,7 +431,7 @@ export const listConversationsFromSupabase = async (
 			messages: messagesByConversation.get(conversation.id) ?? [],
 			pinnedAt: actionColumns.pinnedAt,
 			mutedUntil: actionColumns.mutedUntil,
-			closedAt: actionColumns.closedAt,
+			closedAt: actionColumns.archivedAt,
 		};
 	});
 };
@@ -407,9 +478,13 @@ const hydrateConversationRow = async (
 		assignmentStatus: conversation.assignee_user_id ? "assigned" : "unassigned",
 		status: mapConversationStatus(conversation),
 		assignee: undefined,
+		assignees: [],
 		queue: conversation.queue,
 		unreadCount: conversation.unread_count,
 		lastMessageAt: conversation.last_message_at,
+		campaign: actionColumns.campaignId
+			? { id: actionColumns.campaignId, name: "Campaign" }
+			: null,
 		serviceWindowClosesAt: resolveServiceWindowClosesAt(conversation),
 		serviceWindowState: conversation.service_window_state,
 		draftError: undefined,
@@ -419,7 +494,7 @@ const hydrateConversationRow = async (
 		messages: messageRows.map(mapMessageRow),
 		pinnedAt: actionColumns.pinnedAt,
 		mutedUntil: actionColumns.mutedUntil,
-		closedAt: actionColumns.closedAt,
+		closedAt: actionColumns.archivedAt,
 	};
 };
 

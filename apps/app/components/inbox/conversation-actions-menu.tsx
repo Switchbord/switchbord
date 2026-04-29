@@ -209,13 +209,28 @@ export const sortConversationsPinnedFirst = <
 export const sortConversationsByInboxPriority = <
 	T extends {
 		lastMessageAt: string;
+		unreadCount?: number;
+		messages?: readonly { direction: string; createdAt: string }[];
 	},
 >(
 	items: readonly T[],
-): T[] =>
-	[...items].sort(
-		(a, b) => parseTimestamp(b.lastMessageAt) - parseTimestamp(a.lastMessageAt),
-	);
+): T[] => {
+	const now = Date.now();
+	const score = (item: T) => {
+		if ((item.unreadCount ?? 0) > 0) return 3;
+		const last = parseTimestamp(item.lastMessageAt);
+		if (now - last <= 60 * 60 * 1000) return 2;
+		const messages = item.messages ?? [];
+		const lastMessage = messages[messages.length - 1];
+		if (lastMessage?.direction === "outbound") return 0;
+		return 1;
+	};
+	return [...items].sort((a, b) => {
+		const scoreDelta = score(b) - score(a);
+		if (scoreDelta !== 0) return scoreDelta;
+		return parseTimestamp(b.lastMessageAt) - parseTimestamp(a.lastMessageAt);
+	});
+};
 
 /**
  * True when muted_until is in the future (or "infinity"). Exported for tests.
