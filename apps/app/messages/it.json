@@ -46,7 +46,8 @@
 		"insights": "Insights",
 		"templatesAll": "Registro",
 		"templatesOrganize": "Organizza",
-		"templateStudio": "Template Studio"
+		"templateStudio": "Template Studio",
+		"mobileNavigation": "Navigazione mobile"
 	},
 	"page": {
 		"inbox": {

@@ -18,6 +18,7 @@ export default {
 			include: [
 				"packages/internationalization/dictionaries/[locale].json",
 				"apps/app/messages/[locale].json",
+				"apps/web/messages/[locale].json",
 			],
 		},
 	},

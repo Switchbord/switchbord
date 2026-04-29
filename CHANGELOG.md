@@ -24,6 +24,17 @@ Normal feature/fix PRs after a release do not need to bump the version if they a
 
 Current mismatch to fix after this PR: only `v0.0.1` exists as a git tag, while `package.json` is `0.12.1`. Before alpha, back-mint missing tags for deliberate release points only if the referenced commits are known and stable; otherwise start strict matching at the next release train (`v0.13.0`) and document earlier sections as historical reconstruction.
 
+## v0.12.2 — 2026-04-29
+
+Internationalization hardening patch — makes language selection meaningful beyond the app sidebar by wiring marketing runtime locale negotiation, bringing web message bundles under Languine, fixing app locale allowlists, and documenting the docs-localization workflow.
+
+**Highlights:**
+
+- **feat(web):** added Next Intl runtime wiring, locale cookies, `x-next-intl-locale` proxy headers, localized root metadata, and web message bundles for `en`, `it`, `es`, `de`, `fr`, `pt`, and `zh`.
+- **fix(app):** removed `en`/`it`-only allowlists so all configured locales can drive `html lang` and app shell locale state.
+- **fix(app):** applied locale cookies/headers to auth redirect responses and translated the mobile bottom navigation labels.
+- **docs(i18n):** added the public docs internationalization plan and a message-key parity audit script for app and web bundles.
+
 ## v0.12.1 — 2026-04-27
 
 Futura campaign flow release — typed segmentation, materialized recipients, personalized template dispatch, button replies, safe launch, provider status reconciliation, and runbook/compliance artifacts.

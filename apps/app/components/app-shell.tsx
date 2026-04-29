@@ -20,7 +20,12 @@ import type { Route } from "next";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import type { ReactNode } from "react";
-import { defaultLocale, LOCALE_COOKIE, type Locale } from "@/i18n/routing";
+import {
+	defaultLocale,
+	LOCALE_COOKIE,
+	type Locale,
+	locales,
+} from "@/i18n/routing";
 import type { BreadcrumbCrumb } from "@/lib/derive-breadcrumbs";
 import { shouldShowGettingStartedFlow } from "@/lib/onboarding-access";
 import { resolveOperatorWorkspaceAccessForRequest } from "@/lib/operator-access";
@@ -162,7 +167,7 @@ export const AppShell = async ({
 	const cookieStore = await cookies();
 	const localeCookie = cookieStore.get(LOCALE_COOKIE)?.value;
 	const locale: Locale =
-		localeCookie && ["en", "it"].includes(localeCookie)
+		localeCookie && locales.includes(localeCookie as Locale)
 			? (localeCookie as Locale)
 			: defaultLocale;
 

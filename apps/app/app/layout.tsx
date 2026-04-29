@@ -4,7 +4,12 @@ import { cookies } from "next/headers";
 import { getMessages } from "next-intl/server";
 import { MobileBottomBarWrapper } from "@/components/mobile-bottom-bar-wrapper";
 import { I18nProvider } from "@/components/providers/i18n-provider";
-import { defaultLocale, LOCALE_COOKIE } from "@/i18n/routing";
+import {
+	defaultLocale,
+	LOCALE_COOKIE,
+	type Locale,
+	locales,
+} from "@/i18n/routing";
 import { FingerprintProviderWrapper } from "@/lib/fingerprint-provider";
 import { PostHogProvider } from "@/lib/posthog-provider";
 import "./styles.css";
@@ -27,9 +32,9 @@ const RootLayout = async ({ children }: { children: ReactNode }) => {
 	// Resolve locale from cookie, falling back to default
 	const cookieStore = await cookies();
 	const localeCookie = cookieStore.get(LOCALE_COOKIE)?.value;
-	const locale =
-		localeCookie && ["en", "it"].includes(localeCookie)
-			? localeCookie
+	const locale: Locale =
+		localeCookie && locales.includes(localeCookie as Locale)
+			? (localeCookie as Locale)
 			: defaultLocale;
 
 	// Load messages for the resolved locale

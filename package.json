@@ -1,6 +1,6 @@
 {
 	"name": "switchbord",
-	"version": "0.12.1",
+	"version": "0.12.2",
 	"private": true,
 	"description": "An open-source Whatsapp operations platform.",
 	"license": "MIT",
@@ -52,7 +52,8 @@
 		"release:tag": "pnpm release:hygiene && node ./scripts/tag-release.mjs",
 		"release:tag:push": "pnpm release:hygiene && node ./scripts/tag-release.mjs --push",
 		"worktree:new": "node ./scripts/create-worktree.mjs",
-		"release:hygiene": "node ./scripts/release-hygiene.mjs"
+		"release:hygiene": "node ./scripts/release-hygiene.mjs",
+		"audit:i18n": "node scripts/audit-i18n-messages.mjs"
 	},
 	"devDependencies": {
 		"@biomejs/biome": "2.4.13",

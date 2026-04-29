@@ -46,7 +46,8 @@
 		"campaignsCompare": "Compare",
 		"templatesAll": "Registry",
 		"templatesOrganize": "Organize",
-		"templateStudio": "Template Studio"
+		"templateStudio": "Template Studio",
+		"mobileNavigation": "Mobile navigation"
 	},
 	"page": {
 		"inbox": {
