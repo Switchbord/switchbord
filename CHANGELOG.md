@@ -24,6 +24,20 @@ Normal feature/fix PRs after a release do not need to bump the version if they a
 
 Current mismatch to fix after this PR: only `v0.0.1` exists as a git tag, while `package.json` is `0.12.1`. Before alpha, back-mint missing tags for deliberate release points only if the referenced commits are known and stable; otherwise start strict matching at the next release train (`v0.13.0`) and document earlier sections as historical reconstruction.
 
+## v0.12.2 — 2026-04-29
+
+Inbox responsiveness patch — keeps the operator composer usable while outbound replies are queued, moves typing indicators to the composer edge, and hardens client-message idempotency for retry/double-submit cases.
+
+**Highlights:**
+
+- **fix(inbox):** kept the desktop/mobile composer editable while text/template sends are pending (#799).
+- **fix(inbox):** added optimistic outbound bubbles plus composer-level pending/failed retry feedback (#799).
+- **fix(inbox):** moved operator typing indicators directly above the composer on desktop and mobile (#799).
+- **fix(messages):** threaded `clientMessageId` through inbox sends and scoped idempotency lookups by workspace/conversation/client id (#799).
+- **fix(messages):** de-duped optimistic local messages against server/realtime messages and preserved retry idempotency keys (#799).
+
+**Between versions:** `v0.12.2` is a focused messaging QoL patch after the Futura campaign release train, aimed at reducing perceived latency in the operator inbox without changing WhatsApp delivery semantics.
+
 ## v0.12.1 — 2026-04-27
 
 Futura campaign flow release — typed segmentation, materialized recipients, personalized template dispatch, button replies, safe launch, provider status reconciliation, and runbook/compliance artifacts.
