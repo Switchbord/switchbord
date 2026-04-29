@@ -15,6 +15,7 @@ const sendMessageSchema = z
 		sendMode: sendModeSchema.default("freeform"),
 		templateName: z.string().trim().min(1).max(256).optional(),
 		templateLocale: z.string().trim().min(2).max(20).optional(),
+		clientMessageId: z.string().trim().min(1).max(128).optional(),
 		templateComponents: z
 			.array(
 				z.object({
@@ -253,6 +254,7 @@ export const POST = async (request: Request, context: RouteContext) => {
 			{
 				body: payload.data.body,
 				sendMode: payload.data.sendMode,
+				clientMessageId: payload.data.clientMessageId,
 				templateName: payload.data.templateName,
 				templateLocale: payload.data.templateLocale,
 				...(payload.data.templateComponents

@@ -187,6 +187,7 @@ export const appendOutboundMessageInSupabase = async (
 	input: {
 		readonly body: string;
 		readonly sendMode: Message["sendMode"];
+		readonly clientMessageId?: string;
 		readonly templateName?: string;
 		readonly templateLocale?: string;
 		readonly templateComponents?: readonly import("@repo/whatsapp").TemplateComponent[];
@@ -336,6 +337,28 @@ export const appendOutboundMessageInSupabase = async (
 		}
 	}
 
+	const clientMessageId = input.clientMessageId ?? randomUUID();
+	const { mapMessageRow } = await import("./conversations");
+	if (input.clientMessageId) {
+		const existingMessageResult = await admin
+			.from("messages")
+			.select("*")
+			.eq("workspace_id", conversation.workspace_id)
+			.eq("conversation_id", conversation.id)
+			.eq("client_message_id", input.clientMessageId)
+			.maybeSingle();
+
+		if (existingMessageResult.error) {
+			throw new Error(
+				`load existing outbound message: ${existingMessageResult.error.message}`,
+			);
+		}
+
+		if (existingMessageResult.data) {
+			return mapMessageRow(existingMessageResult.data);
+		}
+	}
+
 	const createdAt = nowIso();
 	const insertResult = await admin
 		.from("messages")
@@ -344,7 +367,7 @@ export const appendOutboundMessageInSupabase = async (
 			conversation_id: conversation.id,
 			channel_id: conversation.channel_id,
 			contact_id: conversation.contact_id,
-			client_message_id: randomUUID(),
+			client_message_id: clientMessageId,
 			direction: "outbound",
 			status: "queued",
 			send_mode: input.sendMode ?? "freeform",
@@ -405,10 +428,30 @@ export const appendOutboundMessageInSupabase = async (
 		.select("*")
 		.single();
 
-	const { mapMessageRow } = await import("./conversations");
+	if (insertResult.error) {
+		if (input.clientMessageId) {
+			const existingMessageResult = await admin
+				.from("messages")
+				.select("*")
+				.eq("workspace_id", conversation.workspace_id)
+				.eq("conversation_id", conversation.id)
+				.eq("client_message_id", input.clientMessageId)
+				.maybeSingle();
+			if (existingMessageResult.error) {
+				throw new Error(
+					`load existing outbound message after insert conflict: ${existingMessageResult.error.message}`,
+				);
+			}
+			if (existingMessageResult.data) {
+				return mapMessageRow(existingMessageResult.data);
+			}
+		}
+		throw new Error(`insert outbound message: ${insertResult.error.message}`);
+	}
+
 	const message = expectData(
 		insertResult.data,
-		insertResult.error,
+		null,
 		"insert outbound message",
 	);
 

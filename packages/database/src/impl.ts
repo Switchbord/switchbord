@@ -1283,6 +1283,7 @@ export const getInboxSummary = async (
 export interface AppendOutboundMessageInput {
 	readonly body: string;
 	readonly sendMode: Message["sendMode"];
+	readonly clientMessageId?: string;
 	readonly templateName?: string;
 	readonly templateLocale?: string;
 	readonly templateComponents?: readonly import("@repo/whatsapp").TemplateComponent[];
