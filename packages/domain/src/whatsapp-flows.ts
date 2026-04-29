@@ -13,8 +13,15 @@ export const whatsappFlowJsonVersionSchema = z.enum([
 	"3.0",
 	"4.0",
 	"5.0",
+	"5.1",
 	"6.0",
+	"6.1",
+	"6.2",
 	"6.3",
+	"7.0",
+	"7.1",
+	"7.2",
+	"7.3",
 ]);
 
 export const whatsappFlowActionSchema = z.discriminatedUnion("name", [
@@ -56,8 +63,8 @@ export const whatsappFlowScreenSchema = z.object({
 });
 
 export const whatsappFlowJsonSchema = z.object({
-	version: whatsappFlowJsonVersionSchema.default("5.0"),
-	data_api_version: z.string().optional(),
+	version: whatsappFlowJsonVersionSchema.default("7.3"),
+	data_api_version: z.enum(["3.0", "4.0"]).optional(),
 	routing_model: z.record(z.string(), z.array(z.string())).optional(),
 	screens: z.array(whatsappFlowScreenSchema).min(1),
 });
@@ -73,18 +80,30 @@ export type WhatsappFlowValidationIssue = {
 
 const MAX_FLOW_JSON_BYTES = 10 * 1024 * 1024;
 const RESERVED_SCREEN_IDS = new Set(["SUCCESS"]);
-const MVP_COMPONENT_TYPES = new Set([
-	"TextHeading",
-	"TextBody",
-	"TextCaption",
-	"Footer",
-	"RadioButtonsGroup",
-	"CheckboxGroup",
-	"OptIn",
-	"Dropdown",
-	"TextInput",
-	"EmbeddedLink",
-]);
+const COMPONENT_MIN_VERSION: Record<string, string> = {
+	CalendarPicker: "6.1",
+	CheckboxGroup: "4.0",
+	ChipsSelector: "6.3",
+	DocumentPicker: "4.0",
+	Dropdown: "4.0",
+	EmbeddedLink: "6.0",
+	Footer: "3.0",
+	Form: "3.0",
+	If: "4.0",
+	Image: "3.0",
+	ImageCarousel: "7.1",
+	NavigationList: "6.2",
+	OptIn: "3.0",
+	PhotoPicker: "4.0",
+	RadioButtonsGroup: "4.0",
+	RichText: "5.1",
+	Switch: "4.0",
+	TextArea: "3.0",
+	TextBody: "3.0",
+	TextCaption: "3.0",
+	TextHeading: "3.0",
+	TextInput: "3.0",
+};
 
 const asRecord = (value: unknown): Record<string, unknown> | null =>
 	typeof value === "object" && value !== null && !Array.isArray(value)
@@ -99,6 +118,14 @@ const addIssue = (
 ) => {
 	issues.push({ severity: "error", ...issue });
 };
+
+const versionAtLeast = (version: string, major: number, minor = 0) => {
+	const [rawMajor, rawMinor] = version.split(".").map(Number);
+	return rawMajor > major || (rawMajor === major && (rawMinor ?? 0) >= minor);
+};
+
+const asComponentAction = (component: Record<string, unknown>) =>
+	asRecord(component["on-click-action"]);
 
 const walkForNulls = (
 	value: unknown,
@@ -242,11 +269,42 @@ export const validateWhatsappFlowJson = (
 		let footerCount = 0;
 		screen.layout.children.forEach((component, componentIndex) => {
 			const componentPath = `${screenPath}.layout.children[${componentIndex}]`;
-			if (!MVP_COMPONENT_TYPES.has(component.type)) {
+			const minVersion = COMPONENT_MIN_VERSION[component.type];
+			if (!minVersion) {
 				addIssue(issues, {
 					path: `${componentPath}.type`,
 					code: "unsupported_component_type",
-					message: `Component type "${component.type}" is not supported by the MVP Flow validator.`,
+					message: `Component type "${component.type}" is not supported by the Flow validator.`,
+				});
+			} else {
+				const [minimumMajor, minimumMinor = 0] = minVersion
+					.split(".")
+					.map(Number);
+				if (!versionAtLeast(flow.version, minimumMajor ?? 0, minimumMinor)) {
+					addIssue(issues, {
+						path: `${componentPath}.type`,
+						code: "component_version_unsupported",
+						message: `Component type "${component.type}" requires Flow JSON ${minVersion} or newer.`,
+					});
+				}
+			}
+
+			const action = asComponentAction(component);
+			if (
+				action?.name === "update_data" &&
+				!versionAtLeast(flow.version, 6, 0)
+			) {
+				addIssue(issues, {
+					path: `${componentPath}.on-click-action.name`,
+					code: "action_version_unsupported",
+					message: "update_data actions require Flow JSON 6.0 or newer.",
+				});
+			}
+			if (action?.name === "open_url" && !versionAtLeast(flow.version, 6, 0)) {
+				addIssue(issues, {
+					path: `${componentPath}.on-click-action.name`,
+					code: "action_version_unsupported",
+					message: "open_url actions require Flow JSON 6.0 or newer.",
 				});
 			}
 

@@ -38,8 +38,11 @@ const codesFor = (flow: unknown) =>
 	validateWhatsappFlowJson(flow).map((issue) => issue.code);
 
 describe("whatsappFlowJsonSchema", () => {
-	it("parses a minimal valid Flow JSON", () => {
+	it("parses a minimal valid Flow JSON and defaults new drafts to the current recommended version", () => {
 		expect(whatsappFlowJsonSchema.parse(validFlow()).version).toBe("5.0");
+		expect(
+			whatsappFlowJsonSchema.parse({ screens: validFlow().screens }).version,
+		).toBe("7.3");
 	});
 });
 
@@ -126,10 +129,39 @@ describe("validateWhatsappFlowJson", () => {
 		expect(codesFor(flow)).toContain("null_value");
 	});
 
-	it("rejects unsupported components", () => {
+	it("allows documented components when the Flow JSON version supports them", () => {
 		const flow = validFlow();
+		flow.version = "6.1";
 		flow.screens[0].layout.children.unshift({ type: "CalendarPicker" });
 
+		expect(codesFor(flow)).not.toContain("unsupported_component_type");
+		expect(codesFor(flow)).not.toContain("component_version_unsupported");
+	});
+
+	it("version-gates documented components", () => {
+		const flow = validFlow();
+		flow.version = "5.0";
+		flow.screens[0].layout.children.unshift({ type: "CalendarPicker" });
+
+		expect(codesFor(flow)).toContain("component_version_unsupported");
+	});
+
+	it("rejects unknown components", () => {
+		const flow = validFlow();
+		flow.screens[0].layout.children.unshift({ type: "UnknownPicker" });
+
 		expect(codesFor(flow)).toContain("unsupported_component_type");
+	});
+
+	it("version-gates update_data and open_url actions", () => {
+		const flow = validFlow();
+		flow.version = "5.1";
+		flow.screens[0].layout.children.unshift({
+			type: "EmbeddedLink",
+			"on-click-action": { name: "open_url", url: "https://example.com" },
+		});
+
+		expect(codesFor(flow)).toContain("component_version_unsupported");
+		expect(codesFor(flow)).toContain("action_version_unsupported");
 	});
 });

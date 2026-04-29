@@ -6,6 +6,26 @@ export {
 	consentKeywordLists,
 	detectConsentKeyword,
 } from "./consent-keywords";
+// ---------------------------------------------------------------------------
+// WhatsApp Flows Management API helpers
+// ---------------------------------------------------------------------------
+export type {
+	MetaFlowCategory,
+	MetaFlowListResponse,
+	MetaFlowRecord,
+} from "./flows";
+export {
+	createMetaFlow,
+	deleteMetaFlow,
+	deprecateMetaFlow,
+	getMetaFlow,
+	getMetaFlowPreview,
+	listMetaFlows,
+	MetaFlowApiError,
+	publishMetaFlow,
+	updateMetaFlow,
+	uploadMetaFlowJson,
+} from "./flows";
 // Media download helper (BORD-342)
 export type { DownloadedMetaMedia } from "./media";
 export {
