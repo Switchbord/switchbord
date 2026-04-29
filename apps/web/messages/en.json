@@ -223,12 +223,12 @@
 	},
 	"home": {
 		"hero": {
-			"badge": "Operaciones de WhatsApp open source",
+			"badge": "Open-source WhatsApp operations",
 			"title": "The WhatsApp operations platform for growing teams.",
 			"titleHighlight": "Open source.",
 			"description": "Manage broadcasts, templates, and customer conversations at scale. Self-host for full data sovereignty, or use our EU-hosted cloud.",
-			"primaryCta": "Empieza gratis",
-			"secondaryCta": "Dale estrella en GitHub",
+			"primaryCta": "Get started free",
+			"secondaryCta": "Star on GitHub",
 			"bullets": {
 				"license": "AGPLv3 licensed",
 				"selfHost": "Self-host ready",
@@ -356,8 +356,8 @@
 	},
 	"cta": {
 		"sticky": {
-			"prompt": "¿Listo para lanzar operaciones de WhatsApp?",
-			"button": "Empieza gratis →"
+			"prompt": "Ready to launch WhatsApp operations?",
+			"button": "Get started free →"
 		}
 	},
 	"socialProof": {
@@ -367,7 +367,7 @@
 			"gdprReady": "GDPR ready",
 			"whatsappApi": "WhatsApp Business API"
 		},
-		"builtWith": "Creado con"
+		"builtWith": "Built with"
 	},
 	"footer": {
 		"tagline": "The open-source WhatsApp operations platform. Self-host or run on our GDPR-compliant EU cloud.",
@@ -401,6 +401,6 @@
 			}
 		},
 		"license": "MIT / AGPLv3 licensed",
-		"madeIn": "Hecho con cariño en Italia 🇮🇹"
+		"madeIn": "Made with care in Italy 🇮🇹"
 	}
 }

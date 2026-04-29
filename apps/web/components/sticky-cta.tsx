@@ -24,7 +24,9 @@ export function StickyCta() {
 
 	return (
 		<div className="fixed inset-x-4 bottom-4 z-50 flex items-center gap-3 rounded-full border border-border bg-card px-5 py-2.5 shadow-lg animate-in slide-in-from-bottom-4 duration-300 md:inset-x-auto md:bottom-6 md:left-auto md:right-6">
-			<span className="hidden text-sm font-medium sm:inline">{t("prompt")}</span>
+			<span className="hidden text-sm font-medium sm:inline">
+				{t("prompt")}
+			</span>
 			<Button size="sm" asChild>
 				<Link href="https://app.switchbord.ai/sign-up">{t("button")}</Link>
 			</Button>
