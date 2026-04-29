@@ -2,6 +2,11 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Json } from "../../types";
 import { expectData } from "./shared";
 
+type SupabaseErrorLike = {
+	readonly code?: string;
+	readonly message?: string;
+};
+
 export interface UserInboxPreferences {
 	readonly assignedToMe: boolean;
 	readonly campaignIds: readonly string[];
@@ -76,22 +81,109 @@ const toProfile = (
 	};
 };
 
+const OPTIONAL_PROFILE_COLUMNS = [
+	"first_name",
+	"last_name",
+	"avatar_url",
+	"locale",
+] as const;
+
+const OPTIONAL_PREFERENCES_COLUMN = "preferences";
+const BASE_SELECT = "user_id";
+const FULL_SELECT = `${BASE_SELECT}, ${OPTIONAL_PROFILE_COLUMNS.join(", ")}, ${OPTIONAL_PREFERENCES_COLUMN}`;
+const PREFERENCES_SELECT = `${BASE_SELECT}, ${OPTIONAL_PREFERENCES_COLUMN}`;
+
+const isMissingWorkspaceMemberOptionalColumnError = (
+	error: SupabaseErrorLike | Error | null | undefined,
+) => {
+	if (!error) return false;
+	const message = error.message ?? "";
+	const isOptionalColumnMessage =
+		/\b(first_name|last_name|avatar_url|locale|preferences)\b/.test(message) &&
+		/(column|schema cache|does not exist)/i.test(message);
+	return (
+		isOptionalColumnMessage &&
+		(!("code" in error) ||
+			error.code === undefined ||
+			error.code === "42703" ||
+			error.code === "PGRST204" ||
+			error.code === "400")
+	);
+};
+
+const safeExpectData = <T>(
+	data: T | null,
+	error: SupabaseErrorLike | null,
+	context: string,
+): T => expectData(data, error as { message: string } | null, context);
+
+const selectMemberRow = async (
+	admin: SupabaseClient<Database>,
+	input: { workspaceId: string; userId: string },
+	select: string,
+	context: string,
+) => {
+	// biome-ignore lint/suspicious/noExplicitAny: profile columns are optional and generated types can lag migrations
+	const result = await (admin as any)
+		.from("workspace_members")
+		.select(select)
+		.eq("workspace_id", input.workspaceId)
+		.eq("user_id", input.userId)
+		.single();
+
+	return safeExpectData(result.data, result.error, context) as Record<
+		string,
+		unknown
+	>;
+};
+
+const selectMemberRowWithOptionalSchemaFallback = async (
+	admin: SupabaseClient<Database>,
+	input: { workspaceId: string; userId: string },
+) => {
+	try {
+		return await selectMemberRow(
+			admin,
+			input,
+			FULL_SELECT,
+			"get user settings profile",
+		);
+	} catch (error) {
+		if (
+			!isMissingWorkspaceMemberOptionalColumnError(error as SupabaseErrorLike)
+		) {
+			throw error;
+		}
+	}
+
+	try {
+		return await selectMemberRow(
+			admin,
+			input,
+			PREFERENCES_SELECT,
+			"get user settings profile",
+		);
+	} catch (error) {
+		if (
+			!isMissingWorkspaceMemberOptionalColumnError(error as SupabaseErrorLike)
+		) {
+			throw error;
+		}
+	}
+
+	return selectMemberRow(
+		admin,
+		input,
+		BASE_SELECT,
+		"get user settings profile",
+	);
+};
+
 export const getUserSettingsProfileFromSupabase = async (
 	admin: SupabaseClient<Database>,
 	input: { workspaceId: string; userId: string; email?: string | null },
 ): Promise<UserSettingsProfile> => {
-	// biome-ignore lint/suspicious/noExplicitAny: profile columns are pending generated types
-	const result = await (admin as any)
-		.from("workspace_members")
-		.select("user_id, first_name, last_name, avatar_url, locale, preferences")
-		.eq("workspace_id", input.workspaceId)
-		.eq("user_id", input.userId)
-		.single();
-	const row = expectData(
-		result.data,
-		result.error,
-		"get user settings profile",
-	) as Record<string, unknown>;
+	const row = await selectMemberRowWithOptionalSchemaFallback(admin, input);
 	return toProfile(row, input.email ?? input.userId);
 };
 
@@ -108,25 +200,68 @@ export const updateUserSettingsProfileInSupabase = async (
 		preferences: ReturnType<typeof normalizeUserSettingsPreferences>;
 	},
 ): Promise<UserSettingsProfile> => {
-	const patch = {
+	const profilePatch = {
 		first_name: normalizeText(input.firstName) || null,
 		last_name: normalizeText(input.lastName) || null,
 		avatar_url: normalizeText(input.avatarUrl) || null,
 		locale: normalizeLocale(input.locale),
+	};
+	const fullPatch = {
+		...profilePatch,
 		preferences: input.preferences as unknown as Json,
 	};
-	// biome-ignore lint/suspicious/noExplicitAny: profile columns are pending generated types
-	const result = await (admin as any)
-		.from("workspace_members")
-		.update(patch)
-		.eq("workspace_id", input.workspaceId)
-		.eq("user_id", input.userId)
-		.select("user_id, first_name, last_name, avatar_url, locale, preferences")
-		.single();
-	const row = expectData(
-		result.data,
-		result.error,
+
+	try {
+		// biome-ignore lint/suspicious/noExplicitAny: profile columns are optional and generated types can lag migrations
+		const result = await (admin as any)
+			.from("workspace_members")
+			.update(fullPatch)
+			.eq("workspace_id", input.workspaceId)
+			.eq("user_id", input.userId)
+			.select(FULL_SELECT)
+			.single();
+		const row = safeExpectData(
+			result.data,
+			result.error,
+			"update user settings profile",
+		) as Record<string, unknown>;
+		return toProfile(row, input.email ?? input.userId);
+	} catch (error) {
+		if (
+			!isMissingWorkspaceMemberOptionalColumnError(error as SupabaseErrorLike)
+		) {
+			throw error;
+		}
+	}
+
+	try {
+		// biome-ignore lint/suspicious/noExplicitAny: preferences may exist even when profile columns are absent
+		const result = await (admin as any)
+			.from("workspace_members")
+			.update({ preferences: input.preferences as unknown as Json })
+			.eq("workspace_id", input.workspaceId)
+			.eq("user_id", input.userId)
+			.select(PREFERENCES_SELECT)
+			.single();
+		const row = safeExpectData(
+			result.data,
+			result.error,
+			"update user settings profile",
+		) as Record<string, unknown>;
+		return toProfile(row, input.email ?? input.userId);
+	} catch (error) {
+		if (
+			!isMissingWorkspaceMemberOptionalColumnError(error as SupabaseErrorLike)
+		) {
+			throw error;
+		}
+	}
+
+	const row = await selectMemberRow(
+		admin,
+		input,
+		BASE_SELECT,
 		"update user settings profile",
-	) as Record<string, unknown>;
+	);
 	return toProfile(row, input.email ?? input.userId);
 };
