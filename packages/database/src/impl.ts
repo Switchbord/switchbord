@@ -1290,6 +1290,7 @@ export interface AppendOutboundMessageInput {
 	readonly mediaType?: "image" | "video" | "document" | "audio";
 	readonly mediaCaption?: string;
 	readonly mediaFilename?: string;
+	readonly authorLabel?: string;
 	// Interactive message fields
 	readonly interactiveType?: "button" | "list" | "flow";
 	readonly interactiveBody?: string;

@@ -254,9 +254,14 @@ export const MessageBubble = ({
 					backgroundClass,
 				)}
 			>
-				{/* Author label — shown for the first in a run (muted, small). */}
-				{isRunStart && !isOutbound ? (
-					<div className="mb-0.5 text-[11px] font-medium text-muted-foreground">
+				{/* Author label — internal-only operator context, shown for the first in a run. */}
+				{isRunStart && !isSticker ? (
+					<div
+						className={cn(
+							"mb-0.5 text-[11px] font-medium text-muted-foreground",
+							isOutbound ? "text-right" : "text-left",
+						)}
+					>
 						{message.authorLabel}
 					</div>
 				) : null}

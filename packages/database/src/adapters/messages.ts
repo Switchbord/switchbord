@@ -194,6 +194,7 @@ export const appendOutboundMessageInSupabase = async (
 		readonly mediaType?: "image" | "video" | "document" | "audio";
 		readonly mediaCaption?: string;
 		readonly mediaFilename?: string;
+		readonly authorLabel?: string;
 		// Interactive message fields
 		readonly interactiveType?: "button" | "list" | "flow";
 		readonly interactiveBody?: string;
@@ -337,6 +338,7 @@ export const appendOutboundMessageInSupabase = async (
 	}
 
 	const createdAt = nowIso();
+	const authorLabel = input.authorLabel?.trim() || "Operator";
 	const insertResult = await admin
 		.from("messages")
 		.insert({
@@ -348,7 +350,7 @@ export const appendOutboundMessageInSupabase = async (
 			direction: "outbound",
 			status: "queued",
 			send_mode: input.sendMode ?? "freeform",
-			author_label: "Operator",
+			author_label: authorLabel,
 			body: input.body,
 			template_name: input.templateName ?? null,
 			payload: {

@@ -888,7 +888,7 @@ export const InboxWorkspace = ({
 				direction: "outbound",
 				deliveryStatus: "queued",
 				sendMode: mode,
-				authorLabel: "Operator",
+				authorLabel: currentOperator?.name ?? "Operator",
 				body: trimmedDraft,
 				createdAt: new Date().toISOString(),
 				templateName: selectedTemplate?.name,
@@ -978,6 +978,7 @@ export const InboxWorkspace = ({
 			}
 		},
 		[
+			currentOperator?.name,
 			draft,
 			inboxTemplates,
 			isSending,
@@ -1016,7 +1017,7 @@ export const InboxWorkspace = ({
 				direction: "outbound",
 				deliveryStatus: "queued",
 				sendMode: mode,
-				authorLabel: "Operator",
+				authorLabel: currentOperator?.name ?? "Operator",
 				body: override.body,
 				createdAt: new Date().toISOString(),
 				templateName: selectedTemplate.name,
@@ -1102,6 +1103,7 @@ export const InboxWorkspace = ({
 			}
 		},
 		[
+			currentOperator?.name,
 			isSending,
 			refreshConversations,
 			selectedTemplateId,
@@ -1148,7 +1150,7 @@ export const InboxWorkspace = ({
 				direction: "outbound",
 				deliveryStatus: "queued",
 				sendMode: "media",
-				authorLabel: "Operator",
+				authorLabel: currentOperator?.name ?? "Operator",
 				body: draft.trim() || uploadData.filename,
 				createdAt: new Date().toISOString(),
 				meta: { mediaType: uploadData.mediaType },
@@ -1227,6 +1229,7 @@ export const InboxWorkspace = ({
 		}
 	}, [
 		attachedFile,
+		currentOperator?.name,
 		draft,
 		isSending,
 		isUploading,
@@ -1363,7 +1366,14 @@ export const InboxWorkspace = ({
 				setIsRefreshingConversation(false);
 			}
 		},
-		[draft, isSending, isUploading, clearDraft, refreshConversations],
+		[
+			currentOperator?.name,
+			draft,
+			isSending,
+			isUploading,
+			clearDraft,
+			refreshConversations,
+		],
 	);
 
 	const approveDraft = useCallback(

@@ -1,0 +1,19 @@
+---
+title: "Operator Attribution in the Inbox"
+version: "v0.12.2"
+date: "2026-04-29"
+summary: "Outbound inbox messages now show the authenticated operator name internally so managers can track authorship across multi-assigned conversations."
+---
+
+## What's new in v0.12.2
+
+### Inbox attribution
+
+- Outbound message bubbles now show the operator author label at the start of each visual run, matching the existing inbound author-label pattern.
+- The inbox send API resolves author labels server-side from Supabase Auth metadata/name/email fallback and stores them in `messages.author_label`.
+- Optimistic sends use the current operator name immediately, so multi-assigned teams can see who wrote what before the next server refresh.
+- AI draft acceptance now attributes the resulting outbound message to the accepting operator.
+
+### Why this version matters
+
+`v0.12.2` improves internal accountability for shared inbox operations: managers and teammates can tell which operator wrote each outbound reply without exposing that label to the customer-facing WhatsApp message.

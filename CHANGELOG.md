@@ -24,6 +24,16 @@ Normal feature/fix PRs after a release do not need to bump the version if they a
 
 Current mismatch to fix after this PR: only `v0.0.1` exists as a git tag, while `package.json` is `0.12.1`. Before alpha, back-mint missing tags for deliberate release points only if the referenced commits are known and stable; otherwise start strict matching at the next release train (`v0.13.0`) and document earlier sections as historical reconstruction.
 
+## v0.12.2 — 2026-04-29
+
+Operator attribution patch release — outbound inbox messages now show the authenticated operator name internally so managers can track authorship across multi-assigned conversations.
+
+**Highlights:**
+
+- **feat(inbox):** displayed outbound operator labels at the top of run-start chat bubbles for internal visibility.
+- **feat(inbox):** stored outbound `messages.author_label` from authenticated Supabase user metadata/name/email fallback instead of generic "Operator".
+- **test(inbox):** covered outbound author labels while preserving long-text and media bubble behavior.
+
 ## v0.12.1 — 2026-04-27
 
 Futura campaign flow release — typed segmentation, materialized recipients, personalized template dispatch, button replies, safe launch, provider status reconciliation, and runbook/compliance artifacts.

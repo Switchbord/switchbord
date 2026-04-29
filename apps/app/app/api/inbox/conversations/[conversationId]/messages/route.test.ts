@@ -11,7 +11,11 @@ vi.mock("@repo/analytics/server", () => ({
 vi.mock("@repo/auth/server", () => ({
 	auth: async () => ({
 		userId: "user-1",
-		user: { email: "operator@example.com", email_confirmed_at: "now" },
+		user: {
+			email: "nadia@example.com",
+			email_confirmed_at: "now",
+			user_metadata: { first_name: "Nadia", last_name: "Operator" },
+		},
 	}),
 }));
 
@@ -95,6 +99,7 @@ describe("POST inbox conversation messages", () => {
 		expect(appendOutboundMessageMock).toHaveBeenCalledWith(
 			"conv-1",
 			expect.objectContaining({
+				authorLabel: "Nadia Operator",
 				templateComponents: [
 					{
 						type: "header",

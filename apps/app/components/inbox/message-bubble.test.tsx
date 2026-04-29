@@ -1,6 +1,6 @@
 import type { Message } from "@repo/domain";
-import { render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { cleanup, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it } from "vitest";
 import { MessageBubble } from "./message-bubble";
 
 const baseMessage = (overrides: Partial<Message> = {}): Message => ({
@@ -12,6 +12,18 @@ const baseMessage = (overrides: Partial<Message> = {}): Message => ({
 	createdAt: "2026-04-26T12:00:00Z",
 	...overrides,
 });
+
+const outboundMessage = (overrides: Partial<Message> = {}): Message =>
+	baseMessage({
+		direction: "outbound",
+		deliveryStatus: "sent",
+		authorLabel: "Nadia Operator",
+		body: "We can help with that.",
+		createdAt: "2026-04-29T12:00:00Z",
+		...overrides,
+	});
+
+afterEach(() => cleanup());
 
 describe("MessageBubble", () => {
 	it("renders long text in a dynamically growing, wrapping text bubble", () => {
@@ -64,5 +76,23 @@ describe("MessageBubble", () => {
 			"https://cdn.example.com/inbound-photo.jpg",
 		);
 		expect(screen.getByText("Opening day photo")).toBeTruthy();
+	});
+
+	it("shows outbound operator author labels at the start of a run", () => {
+		render(<MessageBubble message={outboundMessage()} isRunStart isRunEnd />);
+
+		expect(screen.getByText("Nadia Operator")).toBeTruthy();
+	});
+
+	it("keeps middle outbound bubbles compact inside a run", () => {
+		render(
+			<MessageBubble
+				message={outboundMessage()}
+				isRunStart={false}
+				isRunEnd={false}
+			/>,
+		);
+
+		expect(screen.queryByText("Nadia Operator")).toBeNull();
 	});
 });
