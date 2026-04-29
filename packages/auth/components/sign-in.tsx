@@ -30,7 +30,44 @@ import { appendNextParam, sanitizeNextPath } from "./redirect-paths";
 
 export { sanitizeNextPath } from "./redirect-paths";
 
-export const SignIn = () => {
+export type SignInLabels = {
+	eyebrow: string;
+	title: string;
+	description: string;
+	emailLabel: string;
+	passwordLabel: string;
+	forgotPassword: string;
+	authenticationErrorTitle: string;
+	authenticationErrorDescription: string;
+	signInFailedTitle: string;
+	submitting: string;
+	submit: string;
+	needAccount: string;
+	signUp: string;
+};
+
+const defaultLabels: SignInLabels = {
+	eyebrow: "Welcome back",
+	title: "Sign in",
+	description: "Sign in with your team email.",
+	emailLabel: "Email",
+	passwordLabel: "Password",
+	forgotPassword: "Forgot password?",
+	authenticationErrorTitle: "Authentication error",
+	authenticationErrorDescription:
+		"The email confirmation link may have expired or already been used. Please sign in with your credentials or request a new confirmation email.",
+	signInFailedTitle: "Sign-in failed",
+	submitting: "Signing in...",
+	submit: "Sign in",
+	needAccount: "Need an account?",
+	signUp: "Sign up",
+};
+
+export const SignIn = ({
+	labels = defaultLabels,
+}: {
+	labels?: SignInLabels;
+}) => {
 	const router = useRouter();
 	const searchParams = useSearchParams();
 	const [email, setEmail] = useState("");
@@ -71,18 +108,18 @@ export const SignIn = () => {
 		<Card className="border-border/70 bg-card/95 shadow-xl shadow-black/5 backdrop-blur">
 			<CardHeader className="gap-3">
 				<p className="text-xs uppercase tracking-[0.3em] text-muted-foreground">
-					Welcome back
+					{labels.eyebrow}
 				</p>
 				<CardTitle>
-					<h1 className="text-2xl">Sign in</h1>
+					<h1 className="text-2xl">{labels.title}</h1>
 				</CardTitle>
-				<CardDescription>Sign in with your team email.</CardDescription>
+				<CardDescription>{labels.description}</CardDescription>
 			</CardHeader>
 			<CardContent>
 				<form className="flex flex-col gap-5" onSubmit={handleSubmit}>
 					<FieldGroup>
 						<Field>
-							<FieldLabel htmlFor="email">Email</FieldLabel>
+							<FieldLabel htmlFor="email">{labels.emailLabel}</FieldLabel>
 							<Input
 								autoComplete="email"
 								id="email"
@@ -96,12 +133,14 @@ export const SignIn = () => {
 						</Field>
 						<Field>
 							<div className="flex items-center justify-between">
-								<FieldLabel htmlFor="password">Password</FieldLabel>
+								<FieldLabel htmlFor="password">
+									{labels.passwordLabel}
+								</FieldLabel>
 								<Link
 									className="text-xs text-muted-foreground hover:text-foreground underline underline-offset-4"
 									href={"/forgot-password" as Route}
 								>
-									Forgot password?
+									{labels.forgotPassword}
 								</Link>
 							</div>
 							<Input
@@ -116,35 +155,33 @@ export const SignIn = () => {
 					</FieldGroup>
 					{callbackError ? (
 						<Alert variant="destructive">
-							<AlertTitle>Authentication error</AlertTitle>
+							<AlertTitle>{labels.authenticationErrorTitle}</AlertTitle>
 							<AlertDescription>
-								The email confirmation link may have expired or already been
-								used. Please sign in with your credentials or request a new
-								confirmation email.
+								{labels.authenticationErrorDescription}
 							</AlertDescription>
 						</Alert>
 					) : null}
 					{error ? (
 						<Alert variant="destructive">
-							<AlertTitle>Sign-in failed</AlertTitle>
+							<AlertTitle>{labels.signInFailedTitle}</AlertTitle>
 							<AlertDescription>
 								<FieldError>{error}</FieldError>
 							</AlertDescription>
 						</Alert>
 					) : null}
 					<Button className="w-full" disabled={isPending} type="submit">
-						{isPending ? "Signing in..." : "Sign in"}
+						{isPending ? labels.submitting : labels.submit}
 					</Button>
 				</form>
 			</CardContent>
 			<CardFooter className="justify-center border-t border-border/70 pt-6 text-sm text-muted-foreground">
 				<p className="text-center">
-					Need an account?{" "}
+					{labels.needAccount}{" "}
 					<Link
 						className="font-medium text-foreground underline underline-offset-4"
 						href={signUpPath}
 					>
-						Sign up
+						{labels.signUp}
 					</Link>
 				</p>
 			</CardFooter>

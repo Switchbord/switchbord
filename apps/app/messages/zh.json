@@ -74,14 +74,6 @@
 			"title": "Getting started",
 			"descriptionNew": "Get from zero to a delivered hello_world message in under five minutes.",
 			"descriptionReview": "Review your onboarding steps or reconfigure your channel."
-		},
-		"pendingAccess": {
-			"title": "Workspace access pending",
-			"accessControl": "Access control",
-			"membershipRequired": "Workspace membership required",
-			"membershipDescription": "is authenticated, but workspace membership has not been provisioned yet.",
-			"actionRequired": "Action required",
-			"askAdmin": "Ask an administrator to grant access"
 		}
 	},
 	"support": {
@@ -123,5 +115,105 @@
 		"portuguese": "Português",
 		"chinese": "中文",
 		"switchLanguage": "Switch language"
+	},
+	"auth": {
+		"signIn": {
+			"eyebrow": "欢迎回来",
+			"title": "登录",
+			"description": "使用你的团队邮箱登录。",
+			"emailLabel": "邮箱",
+			"passwordLabel": "密码",
+			"forgotPassword": "忘记密码？",
+			"authenticationErrorTitle": "身份验证错误",
+			"authenticationErrorDescription": "邮箱确认链接可能已过期或已被使用。请使用凭据登录，或请求新的确认邮件。",
+			"signInFailedTitle": "登录失败",
+			"submitting": "正在登录...",
+			"submit": "登录",
+			"needAccount": "需要账号？",
+			"signUp": "注册"
+		},
+		"signUp": {
+			"eyebrow": "开始使用",
+			"title": "注册",
+			"description": "创建你的账号。如果你通过邀请进入，我们会在邮箱验证后将你带回邀请页面。",
+			"emailLabel": "邮箱",
+			"passwordLabel": "密码",
+			"passwordDescription": "本地和预发布操作员账号请至少使用八个字符。",
+			"signUpFailedTitle": "注册失败",
+			"accountCreatedTitle": "账号已创建",
+			"accountCreatedDescription": "账号已创建。如果此工作区启用了邮箱确认，请先检查收件箱再登录。",
+			"submitting": "正在创建账号...",
+			"submit": "注册",
+			"alreadyHaveAccount": "已有账号？",
+			"signIn": "登录"
+		},
+		"forgotPassword": {
+			"eyebrow": "账号恢复",
+			"title": "重置密码",
+			"description": "输入你的邮箱，我们会发送重置链接。",
+			"emailSentTitle": "邮件已发送",
+			"emailSentDescription": "请查看邮箱中的密码重置链接。",
+			"emailLabel": "邮箱",
+			"errorTitle": "错误",
+			"submitting": "正在发送...",
+			"submit": "发送重置链接",
+			"rememberPassword": "想起密码了？",
+			"signIn": "登录"
+		},
+		"updatePassword": {
+			"passwordsDoNotMatch": "两次输入的密码不一致。",
+			"passwordTooShort": "密码至少需要 8 个字符。",
+			"updatedTitle": "密码已更新",
+			"updatedDescription": "你的密码已更改。正在重定向到应用...",
+			"resetTitle": "重置密码",
+			"verifyingDescription": "正在验证你的重置链接...",
+			"waitingTitle": "正在等待会话",
+			"expiredLink": "如果此页面未加载，你的重置链接可能已过期。",
+			"requestNewLink": "请求新的链接。",
+			"eyebrow": "账号安全",
+			"setNewTitle": "设置新密码",
+			"description": "为你的账号选择一个强密码。",
+			"newPasswordLabel": "新密码",
+			"confirmPasswordLabel": "确认密码",
+			"errorTitle": "错误",
+			"submitting": "正在更新...",
+			"submit": "更新密码"
+		},
+		"userButton": {
+			"operatorFallback": "操作员",
+			"signingOut": "正在退出…",
+			"userSettings": "用户设置",
+			"language": "语言",
+			"changePassword": "更改密码",
+			"logOut": "退出登录"
+		}
+	},
+	"createWorkspace": {
+		"brand": "Switchbord",
+		"title": "创建新工作区",
+		"description": "设置一个新工作区来管理 WhatsApp 对话。",
+		"form": {
+			"cardTitle": "工作区详情",
+			"cardDescription": "为你的工作区选择一个名称。之后可以更改。",
+			"nameLabel": "工作区名称",
+			"namePlaceholder": "我的公司",
+			"slugLabel": "Slug",
+			"timezoneLabel": "时区",
+			"nameValidationError": "工作区名称必须为 2-64 个字符。",
+			"fallbackError": "出现错误。",
+			"networkError": "网络错误。请重试。",
+			"creating": "正在创建…",
+			"submit": "创建工作区"
+		}
+	},
+	"pendingAccess": {
+		"brand": "Switchbord",
+		"title": "工作区访问待处理",
+		"accessControl": "访问控制",
+		"membershipRequired": "需要工作区成员资格",
+		"membershipDescription": "{email} 已通过身份验证，但工作区成员资格尚未配置。",
+		"signedInUser": "已登录用户",
+		"actionRequired": "需要操作",
+		"askAdmin": "请管理员授予访问权限"
 	}
 }

@@ -74,14 +74,6 @@
 			"title": "Getting started",
 			"descriptionNew": "Get from zero to a delivered hello_world message in under five minutes.",
 			"descriptionReview": "Review your onboarding steps or reconfigure your channel."
-		},
-		"pendingAccess": {
-			"title": "Workspace access pending",
-			"accessControl": "Access control",
-			"membershipRequired": "Workspace membership required",
-			"membershipDescription": "is authenticated, but workspace membership has not been provisioned yet.",
-			"actionRequired": "Action required",
-			"askAdmin": "Ask an administrator to grant access"
 		}
 	},
 	"support": {
@@ -123,5 +115,105 @@
 		"portuguese": "Português",
 		"chinese": "中文",
 		"switchLanguage": "Switch language"
+	},
+	"auth": {
+		"signIn": {
+			"eyebrow": "Willkommen zurück",
+			"title": "Anmelden",
+			"description": "Melde dich mit der E-Mail deines Teams an.",
+			"emailLabel": "E-Mail",
+			"passwordLabel": "Passwort",
+			"forgotPassword": "Passwort vergessen?",
+			"authenticationErrorTitle": "Authentifizierungsfehler",
+			"authenticationErrorDescription": "Der E-Mail-Bestätigungslink ist möglicherweise abgelaufen oder wurde bereits verwendet. Melde dich mit deinen Zugangsdaten an oder fordere eine neue Bestätigungs-E-Mail an.",
+			"signInFailedTitle": "Anmeldung fehlgeschlagen",
+			"submitting": "Anmeldung läuft...",
+			"submit": "Anmelden",
+			"needAccount": "Brauchst du ein Konto?",
+			"signUp": "Registrieren"
+		},
+		"signUp": {
+			"eyebrow": "Loslegen",
+			"title": "Registrieren",
+			"description": "Erstelle dein Konto. Wenn du über eine Einladung gekommen bist, leiten wir dich nach der E-Mail-Verifizierung dorthin zurück.",
+			"emailLabel": "E-Mail",
+			"passwordLabel": "Passwort",
+			"passwordDescription": "Verwende mindestens acht Zeichen für lokale und Staging-Operator-Konten.",
+			"signUpFailedTitle": "Registrierung fehlgeschlagen",
+			"accountCreatedTitle": "Konto erstellt",
+			"accountCreatedDescription": "Konto erstellt. Wenn die E-Mail-Bestätigung für diesen Workspace aktiviert ist, prüfe deinen Posteingang, bevor du dich anmeldest.",
+			"submitting": "Konto wird erstellt...",
+			"submit": "Registrieren",
+			"alreadyHaveAccount": "Hast du bereits ein Konto?",
+			"signIn": "Anmelden"
+		},
+		"forgotPassword": {
+			"eyebrow": "Kontowiederherstellung",
+			"title": "Passwort zurücksetzen",
+			"description": "Gib deine E-Mail ein und wir senden dir einen Link zum Zurücksetzen.",
+			"emailSentTitle": "E-Mail gesendet",
+			"emailSentDescription": "Prüfe deine E-Mail auf den Link zum Zurücksetzen des Passworts.",
+			"emailLabel": "E-Mail",
+			"errorTitle": "Fehler",
+			"submitting": "Senden...",
+			"submit": "Link zum Zurücksetzen senden",
+			"rememberPassword": "Erinnerst du dich an dein Passwort?",
+			"signIn": "Anmelden"
+		},
+		"updatePassword": {
+			"passwordsDoNotMatch": "Die Passwörter stimmen nicht überein.",
+			"passwordTooShort": "Das Passwort muss mindestens 8 Zeichen lang sein.",
+			"updatedTitle": "Passwort aktualisiert",
+			"updatedDescription": "Dein Passwort wurde geändert. Du wirst zur App weitergeleitet...",
+			"resetTitle": "Passwort zurücksetzen",
+			"verifyingDescription": "Link zum Zurücksetzen wird geprüft...",
+			"waitingTitle": "Warten auf Sitzung",
+			"expiredLink": "Wenn diese Seite nicht lädt, ist dein Link zum Zurücksetzen möglicherweise abgelaufen.",
+			"requestNewLink": "Fordere einen neuen an.",
+			"eyebrow": "Kontosicherheit",
+			"setNewTitle": "Neues Passwort festlegen",
+			"description": "Wähle ein starkes Passwort für dein Konto.",
+			"newPasswordLabel": "Neues Passwort",
+			"confirmPasswordLabel": "Passwort bestätigen",
+			"errorTitle": "Fehler",
+			"submitting": "Aktualisierung...",
+			"submit": "Passwort aktualisieren"
+		},
+		"userButton": {
+			"operatorFallback": "Operator",
+			"signingOut": "Abmeldung…",
+			"userSettings": "Benutzereinstellungen",
+			"language": "Sprache",
+			"changePassword": "Passwort ändern",
+			"logOut": "Abmelden"
+		}
+	},
+	"createWorkspace": {
+		"brand": "Switchbord",
+		"title": "Neuen Workspace erstellen",
+		"description": "Richte einen neuen Workspace ein, um WhatsApp-Unterhaltungen zu verwalten.",
+		"form": {
+			"cardTitle": "Workspace-Details",
+			"cardDescription": "Wähle einen Namen für deinen Workspace. Du kannst ihn später ändern.",
+			"nameLabel": "Workspace-Name",
+			"namePlaceholder": "Mein Unternehmen",
+			"slugLabel": "Slug",
+			"timezoneLabel": "Zeitzone",
+			"nameValidationError": "Der Workspace-Name muss 2 bis 64 Zeichen lang sein.",
+			"fallbackError": "Etwas ist schiefgelaufen.",
+			"networkError": "Netzwerkfehler. Bitte versuche es erneut.",
+			"creating": "Erstellung…",
+			"submit": "Workspace erstellen"
+		}
+	},
+	"pendingAccess": {
+		"brand": "Switchbord",
+		"title": "Workspace-Zugriff ausstehend",
+		"accessControl": "Zugriffskontrolle",
+		"membershipRequired": "Workspace-Mitgliedschaft erforderlich",
+		"membershipDescription": "{email} ist authentifiziert, aber die Workspace-Mitgliedschaft wurde noch nicht bereitgestellt.",
+		"signedInUser": "Angemeldeter Benutzer",
+		"actionRequired": "Aktion erforderlich",
+		"askAdmin": "Bitte einen Administrator, Zugriff zu gewähren"
 	}
 }

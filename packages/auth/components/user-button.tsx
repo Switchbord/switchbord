@@ -15,15 +15,37 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState, useTransition } from "react";
 import { createBrowserSupabaseClient } from "../client";
 
+export type UserButtonLabels = {
+	operatorFallback: string;
+	signingOut: string;
+	userSettings: string;
+	language: string;
+	changePassword: string;
+	logOut: string;
+};
+
+const defaultLabels: UserButtonLabels = {
+	operatorFallback: "Operator",
+	signingOut: "Signing out…",
+	userSettings: "User settings",
+	language: "Language",
+	changePassword: "Change password",
+	logOut: "Log out",
+};
+
 export const UserButton = ({
 	displayName,
 	email: initialEmail,
+	labels = defaultLabels,
 }: {
 	displayName?: string;
 	email?: string | null;
+	labels?: UserButtonLabels;
 }) => {
 	const router = useRouter();
-	const [email, setEmail] = useState<string>(initialEmail ?? "Operator");
+	const [email, setEmail] = useState<string>(
+		initialEmail ?? labels.operatorFallback,
+	);
 	const [error, setError] = useState<string | null>(null);
 	const [isPending, startTransition] = useTransition();
 
@@ -37,9 +59,9 @@ export const UserButton = ({
 				return;
 			}
 
-			setEmail(data.user?.email ?? "Operator");
+			setEmail(data.user?.email ?? labels.operatorFallback);
 		});
-	}, [initialEmail]);
+	}, [initialEmail, labels.operatorFallback]);
 
 	const label = useMemo(() => {
 		const name = displayName?.trim();
@@ -72,7 +94,9 @@ export const UserButton = ({
 					className="min-w-0 max-w-full justify-start rounded-full px-3 text-xs"
 					disabled={isPending}
 				>
-					<span className="truncate">{isPending ? "Signing out…" : label}</span>
+					<span className="truncate">
+						{isPending ? labels.signingOut : label}
+					</span>
 				</Button>
 			</DropdownMenuTrigger>
 			<DropdownMenuContent align="end" side="top" className="w-64">
@@ -84,16 +108,20 @@ export const UserButton = ({
 				</DropdownMenuLabel>
 				<DropdownMenuSeparator />
 				<DropdownMenuItem asChild>
-					<Link href={"/user/settings" as Route}>User settings</Link>
+					<Link href={"/user/settings" as Route}>{labels.userSettings}</Link>
 				</DropdownMenuItem>
 				<DropdownMenuItem asChild>
-					<Link href={"/user/settings" as Route}>Language</Link>
+					<Link href={"/user/settings" as Route}>{labels.language}</Link>
 				</DropdownMenuItem>
 				<DropdownMenuItem asChild>
-					<Link href={"/forgot-password" as Route}>Change password</Link>
+					<Link href={"/forgot-password" as Route}>
+						{labels.changePassword}
+					</Link>
 				</DropdownMenuItem>
 				<DropdownMenuSeparator />
-				<DropdownMenuItem onSelect={handleSignOut}>Log out</DropdownMenuItem>
+				<DropdownMenuItem onSelect={handleSignOut}>
+					{labels.logOut}
+				</DropdownMenuItem>
 				{error ? (
 					<div className="px-2 py-1 text-xs text-destructive">{error}</div>
 				) : null}

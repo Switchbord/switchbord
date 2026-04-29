@@ -26,7 +26,52 @@ import { useRouter } from "next/navigation";
 import { type FormEvent, useEffect, useState, useTransition } from "react";
 import { createBrowserSupabaseClient } from "../client";
 
-export const UpdatePassword = () => {
+export type UpdatePasswordLabels = {
+	passwordsDoNotMatch: string;
+	passwordTooShort: string;
+	updatedTitle: string;
+	updatedDescription: string;
+	resetTitle: string;
+	verifyingDescription: string;
+	waitingTitle: string;
+	expiredLink: string;
+	requestNewLink: string;
+	eyebrow: string;
+	setNewTitle: string;
+	description: string;
+	newPasswordLabel: string;
+	confirmPasswordLabel: string;
+	errorTitle: string;
+	submitting: string;
+	submit: string;
+};
+
+const defaultLabels: UpdatePasswordLabels = {
+	passwordsDoNotMatch: "Passwords do not match.",
+	passwordTooShort: "Password must be at least 8 characters.",
+	updatedTitle: "Password updated",
+	updatedDescription:
+		"Your password has been changed. Redirecting you to the app...",
+	resetTitle: "Reset password",
+	verifyingDescription: "Verifying your reset link...",
+	waitingTitle: "Waiting for session",
+	expiredLink: "If this page does not load, your reset link may have expired.",
+	requestNewLink: "Request a new one.",
+	eyebrow: "Account security",
+	setNewTitle: "Set new password",
+	description: "Choose a strong password for your account.",
+	newPasswordLabel: "New password",
+	confirmPasswordLabel: "Confirm password",
+	errorTitle: "Error",
+	submitting: "Updating...",
+	submit: "Update password",
+};
+
+export const UpdatePassword = ({
+	labels = defaultLabels,
+}: {
+	labels?: UpdatePasswordLabels;
+}) => {
 	const router = useRouter();
 	const [password, setPassword] = useState("");
 	const [confirmPassword, setConfirmPassword] = useState("");
@@ -60,11 +105,11 @@ export const UpdatePassword = () => {
 		event.preventDefault();
 		setError(null);
 		if (password !== confirmPassword) {
-			setError("Passwords do not match.");
+			setError(labels.passwordsDoNotMatch);
 			return;
 		}
 		if (password.length < 8) {
-			setError("Password must be at least 8 characters.");
+			setError(labels.passwordTooShort);
 			return;
 		}
 		startTransition(() => {
@@ -88,11 +133,9 @@ export const UpdatePassword = () => {
 			<Card className="border-border/70 bg-card/95 shadow-xl shadow-black/5 backdrop-blur">
 				<CardHeader className="gap-3">
 					<CardTitle>
-						<h1 className="text-2xl">Password updated</h1>
+						<h1 className="text-2xl">{labels.updatedTitle}</h1>
 					</CardTitle>
-					<CardDescription>
-						Your password has been changed. Redirecting you to the app...
-					</CardDescription>
+					<CardDescription>{labels.updatedDescription}</CardDescription>
 				</CardHeader>
 			</Card>
 		);
@@ -103,17 +146,17 @@ export const UpdatePassword = () => {
 			<Card className="border-border/70 bg-card/95 shadow-xl shadow-black/5 backdrop-blur">
 				<CardHeader className="gap-3">
 					<CardTitle>
-						<h1 className="text-2xl">Reset password</h1>
+						<h1 className="text-2xl">{labels.resetTitle}</h1>
 					</CardTitle>
-					<CardDescription>Verifying your reset link...</CardDescription>
+					<CardDescription>{labels.verifyingDescription}</CardDescription>
 				</CardHeader>
 				<CardContent>
 					<Alert>
-						<AlertTitle>Waiting for session</AlertTitle>
+						<AlertTitle>{labels.waitingTitle}</AlertTitle>
 						<AlertDescription>
-							If this page does not load, your reset link may have expired.{" "}
+							{labels.expiredLink}{" "}
 							<Link className="underline" href={"/forgot-password" as Route}>
-								Request a new one.
+								{labels.requestNewLink}
 							</Link>
 						</AlertDescription>
 					</Alert>
@@ -126,20 +169,20 @@ export const UpdatePassword = () => {
 		<Card className="border-border/70 bg-card/95 shadow-xl shadow-black/5 backdrop-blur">
 			<CardHeader className="gap-3">
 				<p className="text-xs uppercase tracking-[0.3em] text-muted-foreground">
-					Account security
+					{labels.eyebrow}
 				</p>
 				<CardTitle>
-					<h1 className="text-2xl">Set new password</h1>
+					<h1 className="text-2xl">{labels.setNewTitle}</h1>
 				</CardTitle>
-				<CardDescription>
-					Choose a strong password for your account.
-				</CardDescription>
+				<CardDescription>{labels.description}</CardDescription>
 			</CardHeader>
 			<CardContent>
 				<form className="flex flex-col gap-5" onSubmit={handleSubmit}>
 					<FieldGroup>
 						<Field>
-							<FieldLabel htmlFor="password">New password</FieldLabel>
+							<FieldLabel htmlFor="password">
+								{labels.newPasswordLabel}
+							</FieldLabel>
 							<Input
 								autoComplete="new-password"
 								id="password"
@@ -151,7 +194,7 @@ export const UpdatePassword = () => {
 						</Field>
 						<Field>
 							<FieldLabel htmlFor="confirm-password">
-								Confirm password
+								{labels.confirmPasswordLabel}
 							</FieldLabel>
 							<Input
 								autoComplete="new-password"
@@ -165,7 +208,7 @@ export const UpdatePassword = () => {
 					</FieldGroup>
 					{error ? (
 						<Alert variant="destructive">
-							<AlertTitle>Error</AlertTitle>
+							<AlertTitle>{labels.errorTitle}</AlertTitle>
 							<AlertDescription>
 								<FieldError>{error}</FieldError>
 							</AlertDescription>
@@ -176,7 +219,7 @@ export const UpdatePassword = () => {
 						disabled={isPending || !sessionReady}
 						type="submit"
 					>
-						{isPending ? "Updating..." : "Update password"}
+						{isPending ? labels.submitting : labels.submit}
 					</Button>
 				</form>
 			</CardContent>

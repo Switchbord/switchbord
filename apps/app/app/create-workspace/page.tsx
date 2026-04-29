@@ -1,7 +1,11 @@
 import { auth } from "@repo/auth/server";
 import type { Route } from "next";
 import { redirect } from "next/navigation";
-import { CreateWorkspaceForm } from "@/components/create-workspace-form";
+import { getTranslations } from "next-intl/server";
+import {
+	CreateWorkspaceForm,
+	type CreateWorkspaceFormLabels,
+} from "@/components/create-workspace-form";
 
 const CreateWorkspacePage = async () => {
 	const authState = await auth();
@@ -9,6 +13,21 @@ const CreateWorkspacePage = async () => {
 	if (!authState.userId) {
 		redirect("/sign-in" as Route);
 	}
+
+	const t = await getTranslations("createWorkspace");
+	const labels: CreateWorkspaceFormLabels = {
+		cardTitle: t("form.cardTitle"),
+		cardDescription: t("form.cardDescription"),
+		nameLabel: t("form.nameLabel"),
+		namePlaceholder: t("form.namePlaceholder"),
+		slugLabel: t("form.slugLabel"),
+		timezoneLabel: t("form.timezoneLabel"),
+		nameValidationError: t("form.nameValidationError"),
+		fallbackError: t("form.fallbackError"),
+		networkError: t("form.networkError"),
+		creating: t("form.creating"),
+		submit: t("form.submit"),
+	};
 
 	return (
 		<div className="flex min-h-screen items-center justify-center bg-background px-6 py-10 text-foreground">
@@ -32,17 +51,17 @@ const CreateWorkspacePage = async () => {
 							</svg>
 						</div>
 						<span className="text-xs font-semibold uppercase tracking-[0.2em] text-emerald-700 dark:text-emerald-400">
-							Switchbord
+							{t("brand")}
 						</span>
 					</div>
 					<h1 className="text-2xl font-semibold tracking-tight">
-						Create a new workspace
+						{t("title")}
 					</h1>
 					<p className="mt-1 text-sm text-muted-foreground">
-						Set up a new workspace to manage WhatsApp conversations.
+						{t("description")}
 					</p>
 				</div>
-				<CreateWorkspaceForm redirectTo="/inbox" />
+				<CreateWorkspaceForm redirectTo="/inbox" labels={labels} />
 			</div>
 		</div>
 	);

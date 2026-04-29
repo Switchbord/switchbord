@@ -29,7 +29,46 @@ import { type FormEvent, useState, useTransition } from "react";
 import { createBrowserSupabaseClient } from "../client";
 import { appendNextParam, sanitizeNextPath } from "./redirect-paths";
 
-export const SignUp = () => {
+export type SignUpLabels = {
+	eyebrow: string;
+	title: string;
+	description: string;
+	emailLabel: string;
+	passwordLabel: string;
+	passwordDescription: string;
+	signUpFailedTitle: string;
+	accountCreatedTitle: string;
+	accountCreatedDescription: string;
+	submitting: string;
+	submit: string;
+	alreadyHaveAccount: string;
+	signIn: string;
+};
+
+const defaultLabels: SignUpLabels = {
+	eyebrow: "Get started",
+	title: "Sign up",
+	description:
+		"Create your account. If you arrived from an invite, we will send you back to it after email verification.",
+	emailLabel: "Email",
+	passwordLabel: "Password",
+	passwordDescription:
+		"Use at least eight characters for local and staged operator accounts.",
+	signUpFailedTitle: "Sign-up failed",
+	accountCreatedTitle: "Account created",
+	accountCreatedDescription:
+		"Account created. If email confirmation is enabled for this workspace, check your inbox before signing in.",
+	submitting: "Creating account...",
+	submit: "Sign up",
+	alreadyHaveAccount: "Already have an account?",
+	signIn: "Sign in",
+};
+
+export const SignUp = ({
+	labels = defaultLabels,
+}: {
+	labels?: SignUpLabels;
+}) => {
 	const router = useRouter();
 	const searchParams = useSearchParams();
 	const nextPath = sanitizeNextPath(searchParams.get("next"));
@@ -79,9 +118,7 @@ export const SignUp = () => {
 						return;
 					}
 
-					setSuccess(
-						"Account created. If email confirmation is enabled for this workspace, check your inbox before signing in.",
-					);
+					setSuccess(labels.accountCreatedDescription);
 				});
 		});
 	};
@@ -90,21 +127,18 @@ export const SignUp = () => {
 		<Card className="border-border/70 bg-card/95 shadow-xl shadow-black/5 backdrop-blur">
 			<CardHeader className="gap-3">
 				<p className="text-xs uppercase tracking-[0.3em] text-muted-foreground">
-					Get started
+					{labels.eyebrow}
 				</p>
 				<CardTitle>
-					<h1 className="text-2xl">Sign up</h1>
+					<h1 className="text-2xl">{labels.title}</h1>
 				</CardTitle>
-				<CardDescription>
-					Create your account. If you arrived from an invite, we will send you
-					back to it after email verification.
-				</CardDescription>
+				<CardDescription>{labels.description}</CardDescription>
 			</CardHeader>
 			<CardContent>
 				<form className="flex flex-col gap-5" onSubmit={handleSubmit}>
 					<FieldGroup>
 						<Field>
-							<FieldLabel htmlFor="email">Email</FieldLabel>
+							<FieldLabel htmlFor="email">{labels.emailLabel}</FieldLabel>
 							<Input
 								autoComplete="email"
 								id="email"
@@ -117,7 +151,7 @@ export const SignUp = () => {
 							/>
 						</Field>
 						<Field>
-							<FieldLabel htmlFor="password">Password</FieldLabel>
+							<FieldLabel htmlFor="password">{labels.passwordLabel}</FieldLabel>
 							<Input
 								autoComplete="new-password"
 								id="password"
@@ -127,15 +161,12 @@ export const SignUp = () => {
 								type="password"
 								value={password}
 							/>
-							<FieldDescription>
-								Use at least eight characters for local and staged operator
-								accounts.
-							</FieldDescription>
+							<FieldDescription>{labels.passwordDescription}</FieldDescription>
 						</Field>
 					</FieldGroup>
 					{error ? (
 						<Alert variant="destructive">
-							<AlertTitle>Sign-up failed</AlertTitle>
+							<AlertTitle>{labels.signUpFailedTitle}</AlertTitle>
 							<AlertDescription>
 								<FieldError>{error}</FieldError>
 							</AlertDescription>
@@ -143,23 +174,23 @@ export const SignUp = () => {
 					) : null}
 					{success ? (
 						<Alert>
-							<AlertTitle>Account created</AlertTitle>
+							<AlertTitle>{labels.accountCreatedTitle}</AlertTitle>
 							<AlertDescription>{success}</AlertDescription>
 						</Alert>
 					) : null}
 					<Button className="w-full" disabled={isPending} type="submit">
-						{isPending ? "Creating account..." : "Sign up"}
+						{isPending ? labels.submitting : labels.submit}
 					</Button>
 				</form>
 			</CardContent>
 			<CardFooter className="justify-center border-t border-border/70 pt-6 text-sm text-muted-foreground">
 				<p className="text-center">
-					Already have an account?{" "}
+					{labels.alreadyHaveAccount}{" "}
 					<Link
 						className="font-medium text-foreground underline underline-offset-4"
 						href={signInPath}
 					>
-						Sign in
+						{labels.signIn}
 					</Link>
 				</p>
 			</CardFooter>
