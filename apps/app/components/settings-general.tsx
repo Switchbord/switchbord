@@ -18,6 +18,7 @@ import { Input } from "@repo/design-system/components/ui/input";
 import { Switch } from "@repo/design-system/components/ui/switch";
 import type { SettingsOverview } from "@repo/domain";
 import { useRouter } from "next/navigation";
+import { useTranslations } from "next-intl";
 import {
 	type FormEvent,
 	useEffect,
@@ -51,20 +52,21 @@ const SaveStatus = ({ status }: { status: SaveState }) => {
 	return <p className={saveMessageClassName(status)}>{status.message}</p>;
 };
 
-const friendlySaveError = (errorCode: string) => {
+const friendlySaveErrorKey = (errorCode: string) => {
 	switch (errorCode) {
 		case "workspace_slug_taken":
-			return "This workspace slug is already in use. Choose a different slug.";
+			return "workspaceProfile.errors.workspaceSlugTaken";
 		case "slug_invalid":
-			return "Slug must use lowercase letters, numbers, and hyphens only.";
+			return "workspaceProfile.errors.slugInvalid";
 		default:
-			return errorCode;
+			return null;
 	}
 };
 
 export const SettingsGeneralSection = () => {
 	const { overview, setOverview } = useSettingsOverview();
 	const router = useRouter();
+	const t = useTranslations("settings.general");
 	const [workspaceForm, setWorkspaceForm] = useState({
 		name: overview.workspace.name,
 		slug: overview.workspace.slug,
@@ -104,7 +106,7 @@ export const SettingsGeneralSection = () => {
 
 	const handleWorkspaceSubmit = (event: FormEvent<HTMLFormElement>) => {
 		event.preventDefault();
-		setSaveStatus({ kind: "saving", message: "Saving…" });
+		setSaveStatus({ kind: "saving", message: t("workspaceProfile.saving") });
 
 		startTransition(() => {
 			void fetch("/api/settings/workspace", {
@@ -129,16 +131,18 @@ export const SettingsGeneralSection = () => {
 					});
 					setSaveStatus({
 						kind: "saved",
-						message: "Workspace profile updated.",
+						message: t("workspaceProfile.updated"),
 					});
 					router.refresh();
 				})
 				.catch((error) => {
-					const errorCode =
-						error instanceof Error ? error.message : "Something went wrong.";
+					const errorCode = error instanceof Error ? error.message : "unknown";
+					const errorKey = friendlySaveErrorKey(errorCode);
 					setSaveStatus({
 						kind: "error",
-						message: friendlySaveError(errorCode),
+						message: errorKey
+							? t(errorKey)
+							: t("workspaceProfile.errors.fallback"),
 					});
 				});
 		});
@@ -149,11 +153,9 @@ export const SettingsGeneralSection = () => {
 			<Card className="border-border/70">
 				<CardHeader>
 					<CardTitle className="text-base font-semibold tracking-tight">
-						Workspace profile
+						{t("workspaceProfile.title")}
 					</CardTitle>
-					<CardDescription>
-						Operator-facing identity for this workspace.
-					</CardDescription>
+					<CardDescription>{t("workspaceProfile.description")}</CardDescription>
 				</CardHeader>
 				<CardContent>
 					<form
@@ -162,7 +164,9 @@ export const SettingsGeneralSection = () => {
 					>
 						<FieldGroup>
 							<Field>
-								<FieldLabel htmlFor="workspace-name">Name</FieldLabel>
+								<FieldLabel htmlFor="workspace-name">
+									{t("workspaceProfile.fields.name")}
+								</FieldLabel>
 								<Input
 									id="workspace-name"
 									onChange={(event) =>
@@ -175,7 +179,9 @@ export const SettingsGeneralSection = () => {
 								/>
 							</Field>
 							<Field>
-								<FieldLabel htmlFor="workspace-slug">Slug</FieldLabel>
+								<FieldLabel htmlFor="workspace-slug">
+									{t("workspaceProfile.fields.slug")}
+								</FieldLabel>
 								<Input
 									id="workspace-slug"
 									onChange={(event) =>
@@ -188,11 +194,13 @@ export const SettingsGeneralSection = () => {
 									value={workspaceForm.slug}
 								/>
 								<FieldDescription>
-									Used by URLs and workspace identity.
+									{t("workspaceProfile.fields.slugDescription")}
 								</FieldDescription>
 							</Field>
 							<Field>
-								<FieldLabel htmlFor="workspace-locale">Locale</FieldLabel>
+								<FieldLabel htmlFor="workspace-locale">
+									{t("workspaceProfile.fields.locale")}
+								</FieldLabel>
 								<Input
 									id="workspace-locale"
 									onChange={(event) =>
@@ -205,11 +213,13 @@ export const SettingsGeneralSection = () => {
 									value={workspaceForm.locale}
 								/>
 								<FieldDescription>
-									BCP-47 locale (for example en, en-GB, it-IT).
+									{t("workspaceProfile.fields.localeDescription")}
 								</FieldDescription>
 							</Field>
 							<Field>
-								<FieldLabel htmlFor="workspace-timezone">Timezone</FieldLabel>
+								<FieldLabel htmlFor="workspace-timezone">
+									{t("workspaceProfile.fields.timezone")}
+								</FieldLabel>
 								<Input
 									id="workspace-timezone"
 									list="workspace-timezone-options"
@@ -231,7 +241,7 @@ export const SettingsGeneralSection = () => {
 						</FieldGroup>
 						<div className="flex items-center justify-end gap-3">
 							<SaveStatus status={saveStatus} />
-							<Button type="submit">Save workspace</Button>
+							<Button type="submit">{t("workspaceProfile.submit")}</Button>
 						</div>
 					</form>
 				</CardContent>
@@ -240,11 +250,9 @@ export const SettingsGeneralSection = () => {
 			<Card className="border-border/70">
 				<CardHeader>
 					<CardTitle className="text-base font-semibold tracking-tight">
-						Workspace logo
+						{t("workspaceLogo.title")}
 					</CardTitle>
-					<CardDescription>
-						Shown in the operator app and exported assets.
-					</CardDescription>
+					<CardDescription>{t("workspaceLogo.description")}</CardDescription>
 				</CardHeader>
 				<CardContent>
 					<WorkspaceLogoUpload
@@ -260,19 +268,19 @@ export const SettingsGeneralSection = () => {
 			<Card className="border-border/70">
 				<CardHeader>
 					<CardTitle className="text-base font-semibold tracking-tight">
-						Notifications
+						{t("notifications.title")}
 					</CardTitle>
-					<CardDescription>
-						Alert preferences for inbound messages.
-					</CardDescription>
+					<CardDescription>{t("notifications.description")}</CardDescription>
 				</CardHeader>
 				<CardContent>
 					<div className="flex flex-col gap-6">
 						<div className="flex items-center justify-between">
 							<div className="space-y-0.5">
-								<p className="text-sm font-medium">Sound</p>
+								<p className="text-sm font-medium">
+									{t("notifications.sound.title")}
+								</p>
 								<p className="text-sm text-muted-foreground">
-									Play a sound when a new message arrives in a non-open chat.
+									{t("notifications.sound.description")}
 								</p>
 							</div>
 							<Switch
@@ -302,25 +310,32 @@ export const SettingsGeneralSection = () => {
 										saveNotificationPrefs(next);
 									}}
 								>
-									<option value="pop">Pop</option>
-									<option value="ding">Ding</option>
-									<option value="soft">Soft</option>
+									<option value="pop">
+										{t("notifications.sound.options.pop")}
+									</option>
+									<option value="ding">
+										{t("notifications.sound.options.ding")}
+									</option>
+									<option value="soft">
+										{t("notifications.sound.options.soft")}
+									</option>
 								</select>
 								<Button
 									variant="outline"
 									size="sm"
 									onClick={() => previewSound(notifPrefs.soundVariant)}
 								>
-									Preview
+									{t("notifications.sound.preview")}
 								</Button>
 							</div>
 						)}
 						<div className="flex items-center justify-between">
 							<div className="space-y-0.5">
-								<p className="text-sm font-medium">Visual badge</p>
+								<p className="text-sm font-medium">
+									{t("notifications.visualBadge.title")}
+								</p>
 								<p className="text-sm text-muted-foreground">
-									Pulse the favicon when new messages arrive while the tab is
-									hidden.
+									{t("notifications.visualBadge.description")}
 								</p>
 							</div>
 							<Switch

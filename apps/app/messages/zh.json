@@ -215,5 +215,77 @@
 		"signedInUser": "已登录用户",
 		"actionRequired": "需要操作",
 		"askAdmin": "请管理员授予访问权限"
+	},
+	"settings": {
+		"layout": {
+			"title": "设置",
+			"description": "工作区配置、集成和平台控制。"
+		},
+		"nav": {
+			"groups": {
+				"workspace": "工作区",
+				"channels": "渠道",
+				"operations": "运营",
+				"platform": "平台",
+				"organization": "组织"
+			},
+			"items": {
+				"general": "通用",
+				"team": "团队",
+				"whatsapp": "WhatsApp",
+				"inbox": "收件箱",
+				"messaging": "消息",
+				"aiProviders": "AI 提供商",
+				"voiceElevenLabs": "语音 (ElevenLabs)",
+				"data": "数据",
+				"developers": "开发者",
+				"billing": "账单",
+				"workspaces": "工作区"
+			}
+		},
+		"general": {
+			"workspaceProfile": {
+				"title": "工作区资料",
+				"description": "该工作区面向操作员的身份信息。",
+				"fields": {
+					"name": "名称",
+					"slug": "Slug",
+					"slugDescription": "用于 URL 和工作区身份。",
+					"locale": "区域设置",
+					"localeDescription": "BCP-47 区域设置（例如 en、en-GB、it-IT）。",
+					"timezone": "时区"
+				},
+				"saving": "正在保存…",
+				"updated": "工作区资料已更新。",
+				"submit": "保存工作区",
+				"errors": {
+					"workspaceSlugTaken": "此工作区 slug 已被使用。请选择其他 slug。",
+					"slugInvalid": "Slug 只能使用小写字母、数字和连字符。",
+					"fallback": "出了点问题。"
+				}
+			},
+			"workspaceLogo": {
+				"title": "工作区徽标",
+				"description": "显示在操作员应用和导出的资源中。"
+			},
+			"notifications": {
+				"title": "通知",
+				"description": "入站消息的提醒偏好设置。",
+				"sound": {
+					"title": "声音",
+					"description": "当未打开的聊天中收到新消息时播放声音。",
+					"options": {
+						"pop": "Pop",
+						"ding": "Ding",
+						"soft": "Soft"
+					},
+					"preview": "预览"
+				},
+				"visualBadge": {
+					"title": "视觉标记",
+					"description": "当标签页隐藏且收到新消息时，让 favicon 脉动。"
+				}
+			}
+		}
 	}
 }
