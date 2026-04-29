@@ -20,6 +20,7 @@ import {
 	Zap,
 } from "lucide-react";
 import Link from "next/link";
+import { useTranslations } from "next-intl";
 import { useState } from "react";
 import { ProviderSecretsPanel } from "./provider-secrets-panel";
 import { WorkspaceLogoUpload } from "./workspace-logo-upload";
@@ -29,11 +30,19 @@ export const SetupWizard = ({
 }: {
 	initialOverview: SettingsOverview;
 }) => {
+	const t = useTranslations("setup");
 	const [overview, setOverview] = useState(initialOverview);
-	const { completedCount, totalCount, complete, checklist, nextStep } =
+	const { completedCount, totalCount, complete, checklist } =
 		overview.onboarding;
 	const progressPct =
 		totalCount > 0 ? Math.round((completedCount / totalCount) * 100) : 0;
+	const checklistLabels = t.raw("checklist") as Record<
+		string,
+		{ description: string; label: string }
+	>;
+	const nextStepLabel = complete
+		? t("nextStep.openInbox")
+		: t("nextStep.finishRemaining");
 
 	return (
 		<div className="grid gap-6">
@@ -43,27 +52,27 @@ export const SetupWizard = ({
 					<CardHeader className="pb-4">
 						<div className="flex flex-wrap items-start justify-between gap-3">
 							<div className="space-y-1">
-								<CardDescription>Getting started</CardDescription>
+								<CardDescription>{t("eyebrow")}</CardDescription>
 								<CardTitle className="text-lg">
 									{complete
-										? "WhatsApp channel connected"
-										: "Connect your WhatsApp channel"}
+										? t("status.connectedTitle")
+										: t("status.connectTitle")}
 								</CardTitle>
-								{nextStep && !complete ? (
+								{!complete ? (
 									<CardDescription className="text-sm">
-										{nextStep}
+										{nextStepLabel}
 									</CardDescription>
 								) : null}
 							</div>
 							{complete ? (
 								<div className="flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1 text-sm font-medium text-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-400">
 									<CheckCircle2Icon className="size-4" />
-									Ready to send
+									{t("badges.readyToSend")}
 								</div>
 							) : (
 								<div className="flex items-center gap-1.5 rounded-full bg-amber-50 px-3 py-1 text-sm font-medium text-amber-700 dark:bg-amber-950/30 dark:text-amber-400">
 									<Zap className="size-4" />
-									Setup required
+									{t("badges.setupRequired")}
 								</div>
 							)}
 						</div>
@@ -73,7 +82,10 @@ export const SetupWizard = ({
 						<div className="space-y-2">
 							<div className="flex items-center justify-between text-xs text-muted-foreground">
 								<span>
-									{completedCount} of {totalCount} steps complete
+									{t("progress", {
+										completed: completedCount,
+										total: totalCount,
+									})}
 								</span>
 								<span>{progressPct}%</span>
 							</div>
@@ -100,10 +112,11 @@ export const SetupWizard = ({
 										<p
 											className={`text-sm font-medium ${item.complete ? "text-emerald-900 dark:text-emerald-100" : ""}`}
 										>
-											{item.label}
+											{checklistLabels[item.id]?.label ?? item.label}
 										</p>
 										<p className="text-xs text-muted-foreground">
-											{item.description}
+											{checklistLabels[item.id]?.description ??
+												item.description}
 										</p>
 									</div>
 								</div>
@@ -115,43 +128,39 @@ export const SetupWizard = ({
 				{/* Next actions */}
 				<Card className="border-border/70">
 					<CardHeader>
-						<CardDescription>Next actions</CardDescription>
+						<CardDescription>{t("nextActions.eyebrow")}</CardDescription>
 						<CardTitle className="text-base">
-							{complete ? "You&apos;re live" : "Complete setup"}
+							{complete
+								? t("nextActions.liveTitle")
+								: t("nextActions.completeTitle")}
 						</CardTitle>
 					</CardHeader>
 					<CardContent className="space-y-3 text-sm text-muted-foreground">
 						<div className="rounded-lg border border-border/70 p-3">
 							<div className="mb-1.5 flex items-center gap-2 font-medium text-foreground">
 								<Settings2Icon className="size-4" />
-								Workspace &amp; channel
+								{t("nextActions.workspaceChannelTitle")}
 							</div>
-							<p>
-								Review workspace name, locale, timezone, and channel display
-								name in Settings before going live.
-							</p>
+							<p>{t("nextActions.workspaceChannelDescription")}</p>
 						</div>
 						<div className="rounded-lg border border-border/70 p-3">
 							<div className="mb-1.5 flex items-center gap-2 font-medium text-foreground">
 								<MessageSquareMoreIcon className="size-4" />
-								Inbox readiness
+								{t("nextActions.inboxReadinessTitle")}
 							</div>
-							<p>
-								Once credentials are saved, validate your token then open the
-								inbox for a test send.
-							</p>
+							<p>{t("nextActions.inboxReadinessDescription")}</p>
 						</div>
 						<div className="flex flex-wrap gap-2 pt-1">
 							<Button asChild size="sm" variant="outline">
 								<Link href="/settings">
-									Settings
+									{t("actions.settings")}
 									<ArrowRightIcon data-icon="inline-end" />
 								</Link>
 							</Button>
 							{complete ? (
 								<Button asChild size="sm">
 									<Link href="/inbox">
-										Open inbox
+										{t("actions.openInbox")}
 										<ArrowRightIcon data-icon="inline-end" />
 									</Link>
 								</Button>
@@ -171,10 +180,10 @@ export const SetupWizard = ({
 			{/* Optional: Workspace Logo */}
 			<Card className="border-border/70">
 				<CardHeader>
-					<CardDescription>Branding (optional)</CardDescription>
+					<CardDescription>{t("branding.eyebrow")}</CardDescription>
 					<CardTitle className="text-base flex items-center gap-2">
 						<ImageIcon className="size-4" />
-						Upload your workspace logo
+						{t("branding.title")}
 					</CardTitle>
 				</CardHeader>
 				<CardContent>

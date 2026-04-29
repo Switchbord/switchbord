@@ -288,6 +288,187 @@
 			}
 		}
 	},
+	"welcome": {
+		"page": {
+			"breadcrumb": "Willkommen",
+			"title": "Willkommen",
+			"description": "Von null zu einer zugestellten hello_world-Nachricht in unter fünf Minuten."
+		},
+		"openMetaBusinessSuite": "Meta Business Suite öffnen",
+		"demoMode": {
+			"title": "Demo-Modus",
+			"description": "SWITCHBORD_DEMO_MODE ist aktiv. Meta-API-Aufrufe werden simuliert."
+		},
+		"progress": "Schritt {step} von {total} · {label}",
+		"tracker": {
+			"title": "Zur ersten Nachricht"
+		},
+		"steps": {
+			"metaAccessToken": "Meta-Zugriffstoken",
+			"wabaAndPhone": "WABA und Telefonnummer",
+			"webhookConfiguration": "Webhook-Konfiguration",
+			"testRecipient": "Testempfänger",
+			"sendHelloWorld": "hello_world senden",
+			"delivery": "Zustellung"
+		},
+		"actions": {
+			"validating": "Validieren",
+			"saveAndValidate": "Speichern und validieren",
+			"loadPhones": "Telefonnummern laden",
+			"back": "Zurück",
+			"saving": "Speichern",
+			"useThisNumber": "Diese Nummer verwenden",
+			"validateConfiguration": "Konfiguration validieren",
+			"continue": "Weiter",
+			"sending": "Senden",
+			"sendTestMessage": "Testnachricht senden",
+			"openInbox": "Öffne den Posteingang",
+			"resend": "Erneut senden",
+			"retry": "Wiederholen",
+			"backToWebhookSetup": "Zurück zur Webhook-Einrichtung"
+		},
+		"errors": {
+			"tokenTooShort": "Token sieht zu kurz aus.",
+			"saveFailed": "save_failed",
+			"validateFailed": "validate_failed",
+			"couldNotValidateToken": "Token konnte nicht validiert werden.",
+			"enterWabaId": "Bitte gib deine WABA ID ein.",
+			"phonesFailed": "phones_failed",
+			"couldNotLoadPhones": "Telefonnummern konnten nicht geladen werden.",
+			"phoneSaveFailed": "phone_save_failed",
+			"couldNotSavePhone": "Telefonauswahl konnte nicht gespeichert werden.",
+			"couldNotGenerateToken": "Token konnte nicht generiert werden.",
+			"validationFailed": "Validierung fehlgeschlagen.",
+			"couldNotSendMessage": "Nachricht konnte nicht gesendet werden.",
+			"channelNotConfigured": "Noch kein Kanal konfiguriert. Schließe Schritt 2 ab, um zuerst eine Telefonnummer auszuwählen.",
+			"metaAccessTokenMissing": "Meta-Zugriffstoken nicht gespeichert. Gehe zurück zu Schritt 1 und speichere dein Token erneut.",
+			"metaRejectedSend": "Meta hat den Versand abgelehnt"
+		},
+		"token": {
+			"title": "Meta-Zugriffstoken einfügen",
+			"description": "Wir speichern ihn verschlüsselt und validieren ihn bei Meta.",
+			"whereLabel": "Wo finde ich den Zugriffstoken?",
+			"whereSteps": {
+				"openDashboard": "Öffne dein Meta App Dashboard.",
+				"switchSettings": "Wechsle zu Business Settings → Users → System Users.",
+				"selectUser": "Wähle den deinem WABA zugewiesenen System User und klicke auf „Generate new token“.",
+				"grantScopes": "Wähle deine WhatsApp-App und erteile whatsapp_business_management + whatsapp_business_messaging.",
+				"copyToken": "Kopiere den Token (beginnt mit EAAG…) und füge ihn oben ein."
+			},
+			"validated": "Token validated: {first4}…{last4}"
+		},
+		"phone": {
+			"title": "WhatsApp-Konto verbinden",
+			"description": "Gib deine WhatsApp Business Account (WABA) ID ein, um Telefonnummern zu laden.",
+			"wabaIdLabel": "WABA ID",
+			"numericHint": "Numerische ID, z. B. 123456789012345",
+			"whereLabel": "Wo finde ich die WABA ID?",
+			"whereSteps": {
+				"openSettings": "Öffne business.facebook.com/settings.",
+				"expandAccounts": "Erweitere links Accounts → WhatsApp Accounts.",
+				"selectWaba": "Wähle dein WABA — die numerische ID steht unter dem Kontonamen und in der URL.",
+				"copyId": "Kopiere die numerische ID in das Feld oben."
+			},
+			"noneFound": "Keine Telefonnummern in diesem WABA gefunden. Prüfe deine Meta Business Manager-Konfiguration.",
+			"selectPhone": "Telefonnummer auswählen",
+			"quality": "Qualität {rating}"
+		},
+		"webhook": {
+			"title": "Webhook konfigurieren",
+			"description": "Füge diese Werte in die WhatsApp-Webhook-Konfiguration im Meta App Dashboard ein und klicke auf Validieren.",
+			"callbackUrl": "Callback-URL",
+			"verifyToken": "Verifizierungstoken",
+			"configurationGood": "Konfiguration sieht gut aus."
+		},
+		"recipient": {
+			"title": "Testempfänger wählen",
+			"description": "Verwende deine eigene Nummer im internationalen Format (z. B. +141****1212). Sie wird nur in deinem Browser gespeichert."
+		},
+		"send": {
+			"title": "hello_world senden",
+			"description": "Wir senden das Template `hello_world` (en_US) an {recipient}."
+		},
+		"delivery": {
+			"title": "Zustellstatus",
+			"description": "Zustellereignisse werden bis zu 90 Sekunden beobachtet.",
+			"sending": "Senden…",
+			"sentWaiting": "Gesendet — warte auf Zustellereignis…",
+			"delivered": "Zugestellt!",
+			"read": "Gelesen!",
+			"failed": "Senden fehlgeschlagen.",
+			"waiting": "Warten auf Versand…",
+			"providerMessageId": "Provider-Nachrichten-ID",
+			"liveTitle": "Du bist live!",
+			"liveDescription": "Deine erste Nachricht wurde zugestellt. Öffne den Posteingang, um fortzufahren."
+		}
+	},
+	"setup": {
+		"eyebrow": "Erste Schritte",
+		"status": {
+			"connectedTitle": "WhatsApp-Kanal verbunden",
+			"connectTitle": "WhatsApp-Kanal verbinden"
+		},
+		"nextStep": {
+			"openInbox": "Öffne den Posteingang und validiere einen Live-Versand.",
+			"finishRemaining": "Schließe die restlichen Einrichtungspunkte ab und validiere ein Meta-Token, bevor Produktionsverkehr geroutet wird."
+		},
+		"badges": {
+			"readyToSend": "Sendebereit",
+			"setupRequired": "Einrichtung erforderlich"
+		},
+		"progress": "{completed} von {total} Schritten abgeschlossen",
+		"checklist": {
+			"workspace-profile": {
+				"label": "Workspace-Profil",
+				"description": "Workspace-Name, Gebietsschema und Zeitzone sind festgelegt."
+			},
+			"channel-identity": {
+				"label": "Kanalidentität",
+				"description": "Eine WhatsApp-Nummer ist diesem Workspace zugeordnet."
+			},
+			"meta-access-token": {
+				"label": "Meta-Zugriffstoken",
+				"description": "Ein workspace-verwalteter Provider-Token ist für ausgehende Sendungen gespeichert."
+			},
+			"webhook-signing-secret": {
+				"label": "Webhook-Signaturgeheimnis",
+				"description": "Signaturvalidierung für eingehende Webhooks ist konfiguriert."
+			},
+			"meta-verify-token": {
+				"label": "Meta-Verifizierungstoken",
+				"description": "Das Meta-Challenge-Antworttoken ist konfiguriert."
+			},
+			"channel-configured": {
+				"label": "Kanal-IDs konfiguriert",
+				"description": "Phone Number ID und WABA ID sind echte Meta-Werte"
+			}
+		},
+		"nextActions": {
+			"eyebrow": "Nächste Aktionen",
+			"liveTitle": "Live",
+			"completeTitle": "Einrichtung abschließen",
+			"workspaceChannelTitle": "Workspace und Kanal",
+			"workspaceChannelDescription": "Prüfe Workspace-Name, Gebietsschema, Zeitzone und Anzeigename des Kanals in den Einstellungen, bevor du live gehst.",
+			"inboxReadinessTitle": "Inbox-Bereitschaft",
+			"inboxReadinessDescription": "Sobald Zugangsdaten gespeichert sind, validiere dein Token und öffne die Inbox für einen Testversand."
+		},
+		"actions": {
+			"settings": "Einstellungen",
+			"openInbox": "Öffne den Posteingang"
+		},
+		"branding": {
+			"eyebrow": "Branding (optional)",
+			"title": "Workspace-Logo hochladen"
+		}
+	},
+	"gettingStarted": {
+		"title": "Erste Schritte",
+		"description": "Von null zu einer zugestellten hello_world-Nachricht in unter fünf Minuten.",
+		"breadcrumbs": {
+			"settings": "Einstellungen",
+			"current": "Erste Schritte"
+		}
+	},
 	"inbox": {
 		"page": {
 			"title": "Posteingang",

@@ -54,8 +54,15 @@ const RootLayout = async ({ children }: { children: ReactNode }) => {
 								{children}
 							</FingerprintProviderWrapper>
 						</PostHogProvider>
+						{/*
+						 * MobileBottomBarWrapper uses useTranslations("sidebar") so it
+						 * MUST be rendered inside the NextIntlClientProvider context.
+						 * Keep it inside <I18nProvider> — moving it outside causes every
+						 * authenticated page render to throw the opaque
+						 * "Error { digest: '3839370421' }" 500 (BORD-post-0.12.2).
+						 */}
+						<MobileBottomBarWrapper />
 					</I18nProvider>
-					<MobileBottomBarWrapper />
 				</DesignSystemProvider>
 			</body>
 		</html>
