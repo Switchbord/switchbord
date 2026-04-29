@@ -769,6 +769,10 @@ export function TemplateBuilderShell({ mode, initialTemplate }: Props) {
 												| "DOCUMENT"
 												| "LOCATION";
 											text?: string;
+											example?: {
+												header_handle?: string[];
+												header_url?: string[];
+											};
 											buttons?: Array<{
 												type: string;
 												text: string;

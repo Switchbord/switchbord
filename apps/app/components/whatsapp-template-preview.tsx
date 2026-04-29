@@ -352,7 +352,7 @@ export function WhatsAppTemplatePreview(props: TemplatePreviewProps) {
 		ordered.quickReplies.length > visibleQuickReplies.length;
 
 	const headerSrc =
-		header?.example?.header_handle?.[0] ?? header?.example?.header_url?.[0];
+		header?.example?.header_url?.[0] ?? header?.example?.header_handle?.[0];
 
 	const bodyTokens = body?.text ? parseWhatsAppText(body.text, { vars }) : [];
 

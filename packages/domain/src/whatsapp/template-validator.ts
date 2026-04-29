@@ -135,7 +135,10 @@ const headerTextSchema = z
 const headerMediaSchema = z.object({
 	type: z.literal("HEADER"),
 	format: z.enum(["IMAGE", "VIDEO", "DOCUMENT"]),
-	example: z.object({ header_handle: z.tuple([z.string().min(1)]) }),
+	example: z.object({
+		header_handle: z.tuple([z.string().min(1)]),
+		header_url: z.tuple([z.string().url()]).optional(),
+	}),
 });
 
 const headerLocationSchema = z.object({

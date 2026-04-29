@@ -13,6 +13,11 @@ import { Label } from "@repo/design-system/components/ui/label";
 import type { Template } from "@repo/domain";
 import type { TemplateComponent } from "@repo/whatsapp";
 import { useState } from "react";
+import { TemplateHeaderMediaAssetPicker } from "./template-header-media-asset-picker";
+import {
+	buildImageHeaderTemplateComponent,
+	templateRequiresImageHeader,
+} from "./template-image-header";
 import { WhatsAppTemplatePreview } from "./whatsapp-template-preview";
 
 export interface TemplateVariablesDialogProps {
@@ -136,23 +141,29 @@ export function TemplateVariablesDialog({
 	const buttonUrlVars = extractButtonUrlVars(
 		template.components as readonly Record<string, unknown>[] | undefined,
 	);
+	const requiresImageHeader = templateRequiresImageHeader(template);
 
-	const hasVariables = vars.length > 0 || buttonUrlVars.length > 0;
+	const hasVariables =
+		vars.length > 0 || buttonUrlVars.length > 0 || requiresImageHeader;
 	// values[0..vars.length-1] = body/header var values
 	// values[vars.length..] = button URL suffix values (one per buttonUrlVar)
 	const totalInputs = vars.length + buttonUrlVars.length;
 	const [values, setValues] = useState<string[]>(() =>
 		Array(totalInputs).fill(""),
 	);
+	const [imageHeaderUrl, setImageHeaderUrl] = useState<string | undefined>();
 
 	// Reset values when template changes
 	const [lastTemplateId, setLastTemplateId] = useState(template.id);
 	if (template.id !== lastTemplateId) {
 		setLastTemplateId(template.id);
 		setValues(Array(totalInputs).fill(""));
+		setImageHeaderUrl(undefined);
 	}
 
-	const allFilled = !hasVariables || values.every((v) => v.trim().length > 0);
+	const allFilled =
+		(!hasVariables || values.every((v) => v.trim().length > 0)) &&
+		(!requiresImageHeader || Boolean(imageHeaderUrl));
 
 	const renderedBody = buildRenderedBody(template.preview, vars, values);
 
@@ -192,10 +203,22 @@ export function TemplateVariablesDialog({
 				],
 			}),
 		);
+		const headerComponents = requiresImageHeader
+			? [
+					buildImageHeaderTemplateComponent({
+						kind: "link",
+						link: imageHeaderUrl ?? "",
+					}),
+				]
+			: [];
 
 		onConfirm({
 			body: renderedBody,
-			templateComponents: [...bodyComponents, ...buttonComponents],
+			templateComponents: [
+				...headerComponents,
+				...bodyComponents,
+				...buttonComponents,
+			],
 			templateLocale: template.locale,
 		});
 	}
@@ -222,6 +245,13 @@ export function TemplateVariablesDialog({
 					<div className="grid grid-cols-2 gap-6 py-2">
 						{/* Left: variable inputs */}
 						<div className="flex flex-col gap-4">
+							{requiresImageHeader && (
+								<TemplateHeaderMediaAssetPicker
+									disabled={isSending}
+									onChange={setImageHeaderUrl}
+									value={imageHeaderUrl}
+								/>
+							)}
 							{vars.map((variable, i) => {
 								return (
 									<div key={variable} className="flex flex-col gap-1.5">
@@ -293,7 +323,7 @@ export function TemplateVariablesDialog({
 					/* No variables: single-column layout */
 					<div className="py-2 flex flex-col gap-4">
 						<p className="text-sm text-muted-foreground">
-							This template has no variables — it will be sent as-is.
+							This template has no text variables — it will be sent as-is.
 						</p>
 						<div className="bg-muted/40 rounded-xl p-4">
 							{hasComponents ? (

@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { createAdminClient } from "@repo/database";
 import {
 	IMAGE_SIZES,
@@ -36,7 +36,13 @@ export const GET = async (request: Request) => {
 		const { data, error } = await query;
 		if (error) throw error;
 		return NextResponse.json({ assets: data ?? [] });
-	} catch {
+	} catch (error) {
+		if (error instanceof Error && error.message === "unauthenticated") {
+			return NextResponse.json({ error: "unauthenticated" }, { status: 401 });
+		}
+		if (error instanceof Error && error.message === "forbidden") {
+			return NextResponse.json({ error: "forbidden" }, { status: 403 });
+		}
 		return NextResponse.json({ error: "internal_error" }, { status: 500 });
 	}
 };
@@ -92,11 +98,18 @@ export const POST = async (request: Request) => {
 				...IMAGE_SIZES.thumb,
 				fit: "cover",
 			});
-			const thumbKey = `${session.workspaceId}/${assetId}-thumb.${te}`;
+			const thumbKey = `assets/${session.workspaceId}/${assetId}-thumb.${te}`;
 			thumbUrl = await uploadFile(bucket, thumbKey, tb, tct);
 		}
 
-		const storageKey = `${session.workspaceId}/${assetId}.${finalExt}`;
+		const sha256 = createHash("sha256").update(buffer).digest("hex");
+		const safeFileName = file.name
+			.replace(/\.[^.]+$/, "")
+			.replace(/[^a-zA-Z0-9._-]+/g, "-")
+			.replace(/^-+|-+$/g, "")
+			.slice(0, 80);
+		const baseName = safeFileName || assetId;
+		const storageKey = `assets/${session.workspaceId}/${baseName}-${sha256.slice(0, 12)}-${assetId}.${finalExt}`;
 		const publicUrl = await uploadFile(
 			bucket,
 			storageKey,
@@ -106,24 +119,34 @@ export const POST = async (request: Request) => {
 
 		const admin = createAdminClient();
 		// biome-ignore lint/suspicious/noExplicitAny: asset_files added by BORD-187 migration
-		await (admin as any).from("asset_files").insert({
-			workspace_id: session.workspaceId,
-			uploaded_by: session.userId,
-			bucket,
-			storage_key: storageKey,
-			public_url: publicUrl,
-			thumb_url: thumbUrl,
-			file_name: file.name,
-			content_type: contentType,
-			file_size_bytes: uploadBuffer.length,
-			asset_type: assetType,
-		});
+		const { error: insertError } = await (admin as any)
+			.from("asset_files")
+			.insert({
+				workspace_id: session.workspaceId,
+				uploaded_by: session.userId,
+				bucket,
+				storage_key: storageKey,
+				public_url: publicUrl,
+				thumb_url: thumbUrl,
+				file_name: file.name,
+				content_type: contentType,
+				file_size_bytes: uploadBuffer.length,
+				asset_type: assetType,
+			});
+		if (insertError) {
+			throw insertError;
+		}
 
 		return NextResponse.json({ publicUrl, thumbUrl, assetId });
 	} catch (error) {
-		if (error instanceof Error && error.message === "unauthenticated")
+		if (error instanceof Error && error.message === "unauthenticated") {
 			return NextResponse.json({ error: "unauthenticated" }, { status: 401 });
-		console.error("[asset-upload]", error);
+		}
+		if (error instanceof Error && error.message === "forbidden") {
+			return NextResponse.json({ error: "forbidden" }, { status: 403 });
+		}
+		const message = error instanceof Error ? error.message : String(error);
+		console.error("[asset-upload]", message);
 		return NextResponse.json({ error: "upload_failed" }, { status: 500 });
 	}
 };
