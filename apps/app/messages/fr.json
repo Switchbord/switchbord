@@ -312,92 +312,92 @@
 			"delivery": "Livraison"
 		},
 		"actions": {
-			"validating": "Validation",
+			"validating": "FR: Validieren",
 			"saveAndValidate": "Enregistrer et valider",
-			"loadPhones": "Charger les téléphones",
-			"back": "Retour",
-			"saving": "Enregistrement",
-			"useThisNumber": "Utiliser ce numéro",
-			"validateConfiguration": "Valider la configuration",
-			"continue": "Continuer",
-			"sending": "Envoi",
-			"sendTestMessage": "Envoyer un message de test",
+			"loadPhones": "FR: Telefonnummern laden",
+			"back": "FR: Zurück",
+			"saving": "FR: Speichern",
+			"useThisNumber": "FR: Diese Nummer verwenden",
+			"validateConfiguration": "FR: Konfiguration validieren",
+			"continue": "FR: Weiter",
+			"sending": "FR: Senden",
+			"sendTestMessage": "FR: Testnachricht senden",
 			"openInbox": "Ouvrir la boîte de réception",
-			"resend": "Renvoyer",
-			"retry": "Réessayer",
-			"backToWebhookSetup": "Retour à la configuration webhook"
+			"resend": "FR: Erneut senden",
+			"retry": "FR: Wiederholen",
+			"backToWebhookSetup": "FR: Zurück zur Webhook-Einrichtung"
 		},
 		"errors": {
-			"tokenTooShort": "Token looks too short.",
+			"tokenTooShort": "FR: Token sieht zu kurz aus.",
 			"saveFailed": "save_failed",
 			"validateFailed": "validate_failed",
-			"couldNotValidateToken": "Could not validate token.",
-			"enterWabaId": "Please enter your WABA ID.",
+			"couldNotValidateToken": "FR: Token konnte nicht validiert werden.",
+			"enterWabaId": "FR: Bitte gib deine WABA ID ein.",
 			"phonesFailed": "phones_failed",
-			"couldNotLoadPhones": "Could not load phone numbers.",
+			"couldNotLoadPhones": "FR: Telefonnummern konnten nicht geladen werden.",
 			"phoneSaveFailed": "phone_save_failed",
-			"couldNotSavePhone": "Could not save phone selection.",
-			"couldNotGenerateToken": "Could not generate token.",
-			"validationFailed": "Validation failed.",
-			"couldNotSendMessage": "Could not send message.",
-			"channelNotConfigured": "No channel configured yet. Complete step 2 to select a phone number first.",
-			"metaAccessTokenMissing": "Meta access token not saved. Go back to step 1 and re-save your token.",
-			"metaRejectedSend": "Meta rejected the send"
+			"couldNotSavePhone": "FR: Telefonauswahl konnte nicht gespeichert werden.",
+			"couldNotGenerateToken": "FR: Token konnte nicht generiert werden.",
+			"validationFailed": "FR: Validierung fehlgeschlagen.",
+			"couldNotSendMessage": "FR: Nachricht konnte nicht gesendet werden.",
+			"channelNotConfigured": "FR: Noch kein Kanal konfiguriert. Schließe Schritt 2 ab, um zuerst eine Telefonnummer auszuwählen.",
+			"metaAccessTokenMissing": "FR: Meta-Zugriffstoken nicht gespeichert. Gehe zurück zu Schritt 1 und speichere dein Token erneut.",
+			"metaRejectedSend": "FR: Meta hat den Versand abgelehnt"
 		},
 		"token": {
 			"title": "Collez votre jeton d’accès Meta",
 			"description": "Nous le stockons chiffré et le validons auprès de Meta.",
-			"whereLabel": "Where do I find the access token?",
+			"whereLabel": "FR: Wo finde ich den Zugriffstoken?",
 			"whereSteps": {
-				"openDashboard": "Open your Meta App Dashboard.",
-				"switchSettings": "Switch to Business Settings → Users → System Users.",
-				"selectUser": "Select the System User assigned to your WABA and click “Generate new token”.",
-				"grantScopes": "Select your WhatsApp app and grant whatsapp_business_management + whatsapp_business_messaging scopes.",
-				"copyToken": "Copy the token (starts with EAAG…) and paste it above."
+				"openDashboard": "FR: Öffne dein Meta App Dashboard.",
+				"switchSettings": "FR: Wechsle zu Business Settings → Users → System Users.",
+				"selectUser": "FR: Wähle den deinem WABA zugewiesenen System User und klicke auf „Generate new token“.",
+				"grantScopes": "FR: Wähle deine WhatsApp-App und erteile whatsapp_business_management + whatsapp_business_messaging.",
+				"copyToken": "FR: Kopiere den Token (beginnt mit EAAG…) und füge ihn oben ein."
 			},
 			"validated": "Token validated: {first4}…{last4}"
 		},
 		"phone": {
 			"title": "Connecter votre compte WhatsApp",
 			"description": "Saisissez votre WhatsApp Business Account (WABA) ID pour charger vos numéros.",
-			"wabaIdLabel": "WABA ID",
-			"numericHint": "Numeric ID, e.g. 123456789012345",
-			"whereLabel": "Where do I find the WABA ID?",
+			"wabaIdLabel": "FR: WABA ID",
+			"numericHint": "FR: Numerische ID, z. B. 123456789012345",
+			"whereLabel": "FR: Wo finde ich die WABA ID?",
 			"whereSteps": {
-				"openSettings": "Open business.facebook.com/settings.",
-				"expandAccounts": "In the left nav, expand Accounts → WhatsApp Accounts.",
-				"selectWaba": "Select your WABA — the numeric ID is shown under the account name (and in the URL).",
-				"copyId": "Copy the numeric ID into the field above."
+				"openSettings": "FR: Öffne business.facebook.com/settings.",
+				"expandAccounts": "FR: Erweitere links Accounts → WhatsApp Accounts.",
+				"selectWaba": "FR: Wähle dein WABA — die numerische ID steht unter dem Kontonamen und in der URL.",
+				"copyId": "FR: Kopiere die numerische ID in das Feld oben."
 			},
-			"noneFound": "No phone numbers found in this WABA. Check your Meta Business Manager configuration.",
-			"selectPhone": "Select a phone number",
-			"quality": "Quality {rating}"
+			"noneFound": "FR: Keine Telefonnummern in diesem WABA gefunden. Prüfe deine Meta Business Manager-Konfiguration.",
+			"selectPhone": "FR: Telefonnummer auswählen",
+			"quality": "FR: Qualität {rating}"
 		},
 		"webhook": {
 			"title": "Configurer le webhook",
 			"description": "Collez ces valeurs dans la configuration du webhook WhatsApp du Meta App Dashboard, puis validez.",
-			"callbackUrl": "Callback URL",
-			"verifyToken": "Verify token",
-			"configurationGood": "Configuration looks good."
+			"callbackUrl": "FR: Callback-URL",
+			"verifyToken": "FR: Verifizierungstoken",
+			"configurationGood": "FR: Konfiguration sieht gut aus."
 		},
 		"recipient": {
-			"title": "Pick a test recipient",
-			"description": "Use your own number in international format (e.g. +141****1212). This is stored in your browser only."
+			"title": "FR: Testempfänger wählen",
+			"description": "FR: Verwende deine eigene Nummer im internationalen Format (z. B. +141****1212). Sie wird nur in deinem Browser gespeichert."
 		},
 		"send": {
-			"title": "Send hello_world",
-			"description": "We'll send the `hello_world` template (en_US) to {recipient}."
+			"title": "FR: hello_world senden",
+			"description": "FR: Wir senden das Template `hello_world` (en_US) an {recipient}."
 		},
 		"delivery": {
 			"title": "Statut de livraison",
-			"description": "Watching for delivery events for up to 90 seconds.",
-			"sending": "Sending…",
-			"sentWaiting": "Sent — waiting for delivery event…",
-			"delivered": "Delivered!",
-			"read": "Read!",
-			"failed": "Failed to send.",
-			"waiting": "Waiting to send…",
-			"providerMessageId": "Provider message id",
+			"description": "FR: Zustellereignisse werden bis zu 90 Sekunden beobachtet.",
+			"sending": "FR: Senden…",
+			"sentWaiting": "FR: Gesendet — warte auf Zustellereignis…",
+			"delivered": "FR: Zugestellt!",
+			"read": "FR: Gelesen!",
+			"failed": "FR: Senden fehlgeschlagen.",
+			"waiting": "FR: Warten auf Versand…",
+			"providerMessageId": "ID du message fournisseur",
 			"liveTitle": "Vous êtes en ligne !",
 			"liveDescription": "Votre premier message a été livré. Ouvrez la boîte de réception pour continuer."
 		}
@@ -416,49 +416,49 @@
 			"readyToSend": "Prêt à envoyer",
 			"setupRequired": "Configuration requise"
 		},
-		"progress": "{completed} étapes sur {total} terminées",
+		"progress": "{completed} sur {total} étapes terminées",
 		"checklist": {
 			"workspace-profile": {
-				"label": "Workspace profile",
-				"description": "Workspace name, locale, and timezone are set."
+				"label": "FR: Workspace-Profil",
+				"description": "FR: Workspace-Name, Gebietsschema und Zeitzone sind festgelegt."
 			},
 			"channel-identity": {
-				"label": "Channel identity",
-				"description": "A WhatsApp number is attached to this workspace."
+				"label": "FR: Kanalidentität",
+				"description": "FR: Eine WhatsApp-Nummer ist diesem Workspace zugeordnet."
 			},
 			"meta-access-token": {
-				"label": "Meta access token",
-				"description": "A workspace-managed provider token is stored for outbound sends."
+				"label": "FR: Meta-Zugriffstoken",
+				"description": "FR: Ein workspace-verwalteter Provider-Token ist für ausgehende Sendungen gespeichert."
 			},
 			"webhook-signing-secret": {
-				"label": "Webhook signing secret",
-				"description": "Inbound webhook signature validation is configured."
+				"label": "FR: Webhook-Signaturgeheimnis",
+				"description": "FR: Signaturvalidierung für eingehende Webhooks ist konfiguriert."
 			},
 			"meta-verify-token": {
-				"label": "Meta verify token",
-				"description": "The Meta challenge response token is configured."
+				"label": "FR: Meta-Verifizierungstoken",
+				"description": "FR: Das Meta-Challenge-Antworttoken ist konfiguriert."
 			},
 			"channel-configured": {
-				"label": "Channel IDs configured",
-				"description": "Phone Number ID and WABA ID are real Meta values"
+				"label": "FR: Kanal-IDs konfiguriert",
+				"description": "FR: Phone Number ID und WABA ID sind echte Meta-Werte"
 			}
 		},
 		"nextActions": {
 			"eyebrow": "Actions suivantes",
 			"liveTitle": "En ligne",
 			"completeTitle": "Terminer la configuration",
-			"workspaceChannelTitle": "Workspace and channel",
-			"workspaceChannelDescription": "Review workspace name, locale, timezone, and channel display name in Settings before going live.",
-			"inboxReadinessTitle": "Inbox readiness",
-			"inboxReadinessDescription": "Once credentials are saved, validate your token then open the inbox for a test send."
+			"workspaceChannelTitle": "Espace de travail et canal",
+			"workspaceChannelDescription": "FR: Prüfe Workspace-Name, Gebietsschema, Zeitzone und Anzeigename des Kanals in den Einstellungen, bevor du live gehst.",
+			"inboxReadinessTitle": "FR: Inbox-Bereitschaft",
+			"inboxReadinessDescription": "FR: Sobald Zugangsdaten gespeichert sind, validiere dein Token und öffne die Inbox für einen Testversand."
 		},
 		"actions": {
 			"settings": "Paramètres",
 			"openInbox": "Ouvrir la boîte de réception"
 		},
 		"branding": {
-			"eyebrow": "Branding (optional)",
-			"title": "Upload your workspace logo"
+			"eyebrow": "FR: Branding (optional)",
+			"title": "Téléverser le logo de l’espace de travail"
 		}
 	},
 	"gettingStarted": {
