@@ -17,6 +17,7 @@ import { ConversationStatusBadge } from "@repo/design-system/components/whatsapp
 import { cn } from "@repo/design-system/lib/utils";
 import type { Conversation, Template } from "@repo/domain";
 import {
+	ArchiveIcon,
 	ArrowLeftIcon,
 	BellOff,
 	ChevronRightIcon,
@@ -29,7 +30,6 @@ import {
 	SendIcon,
 	ShieldCheckIcon,
 	User,
-	XCircle,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { formatDateTime } from "@/lib/format-date";
@@ -83,15 +83,15 @@ const sections: Section[] = [
 	{ id: "open", title: "Open", icon: Inbox },
 	{ id: "mine", title: "Assigned to me", icon: User },
 	{ id: "awaiting", title: "Awaiting reply", icon: Clock },
-	// BORD-349: Closed tab mirrors desktop sidebar.
-	{ id: "closed", title: "Closed", icon: XCircle },
+	// BORD-349: Archive tab mirrors desktop sidebar.
+	{ id: "archived", title: "Archive", icon: ArchiveIcon },
 ];
 
 const filterConversations = (
 	conversations: Conversation[],
 	sectionId: string,
 ): Conversation[] => {
-	const isClosedTab = sectionId === "closed";
+	const isClosedTab = sectionId === "archived";
 	const visible = conversations.filter((c) =>
 		isClosedTab ? c.closedAt != null : c.closedAt == null,
 	);
@@ -103,7 +103,7 @@ const filterConversations = (
 				return visible.filter((c) => c.assignmentStatus === "assigned");
 			case "awaiting":
 				return visible.filter((c) => c.serviceWindowState === "open");
-			case "closed":
+			case "archived":
 				return visible;
 			default:
 				return visible;

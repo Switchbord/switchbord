@@ -67,4 +67,10 @@ export const OrganizationSwitcher = ({
 		),
 	);
 
-export const UserButton = () => createElement(SupabaseUserButton);
+export const UserButton = ({
+	displayName,
+	email,
+}: {
+	displayName?: string;
+	email?: string | null;
+} = {}) => createElement(SupabaseUserButton, { displayName, email });

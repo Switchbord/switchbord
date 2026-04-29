@@ -170,6 +170,11 @@ export interface Journey {
 	readonly lastPublishedAt?: string;
 }
 
+export interface ConversationCampaignSummary {
+	readonly id: string;
+	readonly name: string;
+}
+
 export interface Conversation {
 	readonly id: string;
 	readonly contact: Contact;
@@ -177,9 +182,11 @@ export interface Conversation {
 	readonly assignmentStatus: AssignmentStatus;
 	readonly status: ConversationStatus;
 	readonly assignee?: Operator;
+	readonly assignees?: readonly Operator[];
 	readonly queue: string;
 	readonly unreadCount: number;
 	readonly lastMessageAt: string;
+	readonly campaign?: ConversationCampaignSummary | null;
 	readonly serviceWindowClosesAt: string;
 	readonly serviceWindowState: "open" | "template_only";
 	readonly draftError?: string;

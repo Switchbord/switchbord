@@ -249,6 +249,12 @@ import {
 	type OperatorWithLoad,
 	unassignConversation as unassignConversationRaw,
 } from "./adapters/conversation-routing";
+import {
+	getUserSettingsProfileFromSupabase,
+	normalizeUserSettingsPreferences,
+	type UserSettingsProfile,
+	updateUserSettingsProfileInSupabase,
+} from "./adapters/user-settings";
 import { broadcastEvent } from "./broadcast";
 import {
 	CAMPAIGN_UPDATED,
@@ -265,7 +271,28 @@ import {
 } from "./messaging-events";
 import type { ConsentEventRecord, ConsentStateValue } from "./supabase-adapter";
 
-export type { OperatorWithLoad };
+export type { OperatorWithLoad, UserSettingsProfile };
+
+export const getUserSettingsProfile = async (input: {
+	workspaceId: string;
+	userId: string;
+	email?: string | null;
+}): Promise<UserSettingsProfile> =>
+	getUserSettingsProfileFromSupabase(createAdminClient(), input);
+
+export const updateUserSettingsProfile = async (input: {
+	workspaceId: string;
+	userId: string;
+	email?: string | null;
+	firstName: string;
+	lastName: string;
+	avatarUrl: string | null;
+	locale: string;
+	preferences: ReturnType<typeof normalizeUserSettingsPreferences>;
+}): Promise<UserSettingsProfile> =>
+	updateUserSettingsProfileInSupabase(createAdminClient(), input);
+
+export { normalizeUserSettingsPreferences };
 
 export const assignConversationToOperator = async (
 	workspaceId: string,

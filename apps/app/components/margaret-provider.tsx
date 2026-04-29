@@ -13,6 +13,8 @@ interface AppShellClientProps {
 	workspaces: readonly WorkspaceInfo[];
 	showGettingStarted: boolean;
 	locale?: Locale;
+	userDisplayName?: string;
+	userEmail?: string | null;
 	children: React.ReactNode;
 }
 
@@ -22,6 +24,8 @@ export function MargaretProvider({
 	workspaces,
 	showGettingStarted,
 	locale = "en",
+	userDisplayName,
+	userEmail,
 	children,
 }: AppShellClientProps) {
 	const [isMargaretOpen, setIsMargaretOpen] = useState(false);
@@ -39,6 +43,8 @@ export function MargaretProvider({
 				showGettingStarted={showGettingStarted}
 				onMargaretOpen={() => setIsMargaretOpen(true)}
 				locale={locale}
+				userDisplayName={userDisplayName}
+				userEmail={userEmail}
 			/>
 			{children}
 			<MargaretPanel
