@@ -402,5 +402,310 @@
 		},
 		"license": "MIT / AGPLv3 licensed",
 		"madeIn": "Fait avec soin en Italie 🇮🇹"
+	},
+	"pricing": {
+		"metadata": {
+			"title": "FR: Pricing | Switchbord",
+			"description": "FR: Simple, transparent pricing for Switchbord. Self-host for free, use managed EU cloud, or choose Enterprise for dedicated infrastructure."
+		},
+		"hero": {
+			"badge": "FR: Tarifs simples et transparents",
+			"title": "FR: Choisissez votre offre",
+			"description": "FR: Commencez gratuitement en auto-hébergement, ou laissez-nous gérer l'infrastructure. Chaque offre inclut toutes les fonctionnalités, sans limites artificielles."
+		},
+		"tiers": {
+			"community": {
+				"name": "FR: Community",
+				"price": "FR: Free",
+				"priceNote": "FR: Forever",
+				"description": "FR: Self-host on your own infrastructure. AGPLv3 open source.",
+				"cta": "FR: Get started free",
+				"features": {
+					"messages": "FR: Unlimited messages",
+					"core": "FR: All core features",
+					"support": "FR: Community support",
+					"infra": "FR: Bring your own infra",
+					"openSource": "FR: AGPLv3 open source",
+					"docker": "FR: Docker self-host"
+				}
+			},
+			"cloud": {
+				"name": "FR: Cloud",
+				"badge": "FR: Most Popular",
+				"price": "FR: $49",
+				"priceNote": "FR: / mo per workspace · alpha pricing",
+				"description": "FR: Managed hosting on EU infrastructure. Zero-ops, production-ready.",
+				"cta": "FR: Contact us",
+				"features": {
+					"community": "FR: Everything in Community",
+					"managed": "FR: Managed hosting",
+					"eu": "FR: EU data residency",
+					"email": "FR: Email support",
+					"backups": "FR: Auto-backups",
+					"uptime": "FR: Uptime monitoring"
+				}
+			},
+			"enterprise": {
+				"name": "FR: Enterprise",
+				"price": "FR: Custom",
+				"priceNote": "FR: Contact sales",
+				"description": "FR: Dedicated infrastructure, SLA, and white-glove onboarding for large teams.",
+				"cta": "FR: Talk to sales",
+				"features": {
+					"cloud": "FR: Everything in Cloud",
+					"sso": "FR: SSO / SAML",
+					"sla": "FR: SLA guarantee",
+					"dedicated": "FR: Dedicated infra",
+					"onboarding": "FR: Onboarding support",
+					"integrations": "FR: Custom integrations"
+				}
+			}
+		},
+		"comparison": {
+			"title": "FR: Compare plans",
+			"description": "FR: Every feature, side by side. No hidden limitations.",
+			"featureHeader": "FR: Feature",
+			"categories": {
+				"platform": "FR: Platform",
+				"developer": "FR: Developer",
+				"complianceHosting": "FR: Compliance & Hosting",
+				"support": "FR: Support"
+			},
+			"features": {
+				"contacts": "FR: Unlimited contacts",
+				"messages": "FR: Unlimited messages",
+				"whatsapp": "FR: WhatsApp Business API",
+				"templates": "FR: Template management",
+				"broadcasts": "FR: Broadcasts",
+				"journeys": "FR: Journeys (automation builder)",
+				"inbox": "FR: Inbox (shared team view)",
+				"restApi": "REST API",
+				"webhooks": "FR: Webhooks",
+				"selfHost": "FR: Self-host option",
+				"euResidency": "FR: EU data residency",
+				"backups": "FR: Auto-backups",
+				"sso": "FR: SSO / SAML",
+				"sla": "FR: SLA guarantee",
+				"community": "FR: Community support",
+				"email": "FR: Email support",
+				"priority": "FR: Priority support",
+				"onboarding": "FR: Onboarding support"
+			},
+			"values": {
+				"yourChoice": "FR: Your choice"
+			}
+		},
+		"faq": {
+			"title": "FR: Frequently asked questions",
+			"description": "FR: Everything you need to know before you choose a plan.",
+			"items": {
+				"selfHost": {
+					"question": "FR: Can I really self-host for free?",
+					"answer": "FR: Yes. Switchbord is AGPLv3 open source. Clone the repo, run `docker compose up`, and you have the full platform running on your own servers at no cost. The Community plan has no artificial limits on messages or contacts."
+				},
+				"gdpr": {
+					"question": "FR: Is Switchbord GDPR-compliant?",
+					"answer": "FR: The Cloud and Enterprise plans host all data exclusively in EU data centres, making GDPR compliance straightforward. With the Community (self-hosted) plan, you choose where your data lives — full control is in your hands."
+				},
+				"cloudPricing": {
+					"question": "FR: How does the pricing model work for the Cloud plan?",
+					"answer": "FR: The Cloud plan is currently in alpha at $49 per workspace per month. This flat fee covers managed hosting, backups, and email support. We will announce pricing changes with at least 60 days notice. Contact us to lock in your alpha rate."
+				},
+				"seats": {
+					"question": "FR: How many team seats are included?",
+					"answer": "FR: All plans are priced per workspace, not per seat. Invite as many team members as you need without worrying about per-user fees."
+				},
+				"api": {
+					"question": "FR: Do I get full API access?",
+					"answer": "FR: Yes, every plan includes the full REST API and webhook capabilities. There are no feature-gated API tiers. Build whatever integrations you need without hitting artificial walls."
+				},
+				"source": {
+					"question": "FR: Is the source code really open?",
+					"answer": "FR: Absolutely. The entire Switchbord codebase is on GitHub under the AGPLv3 licence. You can read every line, open issues, submit pull requests, and even fork the project. Transparent by default."
+				}
+			}
+		},
+		"cta": {
+			"title": "FR: Ready to own your WhatsApp ops?",
+			"description": "FR: Start free today with the self-hosted Community plan, or reach out and we will get you set up on Cloud.",
+			"primaryCta": "FR: Commencer gratuitement",
+			"secondaryCta": "FR: Parlez-nous"
+		},
+		"footer": {
+			"copyright": "FR: © {year} Switchbord · Prices shown in USD · VAT may apply"
+		}
+	},
+	"security": {
+		"metadata": {
+			"title": "FR: Security | Switchbord",
+			"description": "FR: Enterprise-grade security built into every layer of Switchbord. Open source, EU data residency, AES-256 encryption, GDPR compliance, and more."
+		},
+		"hero": {
+			"badge": "FR: Sécurité et confiance",
+			"title": "FR: La sécurité chez Switchbord",
+			"description": "FR: Enterprise-grade security isn't an add-on — it's built into every layer of the platform. From open-source transparency and end-to-end encryption to EU-only data residency and GDPR controls, you stay in full control of your data.",
+			"docsCta": "FR: Lire la documentation",
+			"contactCta": "FR: Contacter l'équipe sécurité",
+			"bullets": {
+				"agpl": "FR: AGPLv3 licensed",
+				"euHosted": "FR: EU-hosted (Italy)",
+				"gdprReady": "FR: GDPR-ready",
+				"encryption": "FR: AES-256 + TLS 1.3"
+			}
+		},
+		"fundamentals": {
+			"title": "FR: Fondamentaux de sécurité",
+			"description": "FR: Six pillars that keep your data — and your customers' data — safe."
+		},
+		"trustCards": {
+			"openSource": {
+				"title": "FR: Open Source (AGPLv3)",
+				"description": "FR: Every line of code is public and auditable. No black boxes, no hidden logic. Licensed under AGPLv3 — fork it, inspect it, contribute back.",
+				"linkLabel": "FR: View on GitHub"
+			},
+			"encryption": {
+				"title": "FR: Encryption in Transit & at Rest",
+				"description": "FR: All data in transit is protected with TLS 1.3. Data at rest is encrypted with AES-256. Your messages and credentials are never stored in plain text."
+			},
+			"euResidency": {
+				"title": "FR: EU Data Residency",
+				"description": "FR: Our cloud is hosted in Italy via the Supabase EU region. Your data stays within European borders at all times — no cross-Atlantic transfers."
+			},
+			"gdpr": {
+				"title": "FR: GDPR Compliance",
+				"description": "FR: Built-in consent management, an immutable opt-out ledger, and configurable data retention controls. Designed for compliance from day one."
+			},
+			"isolation": {
+				"title": "FR: Workspace Isolation",
+				"description": "FR: Full multi-tenant isolation enforced at the database level. Each workspace operates in its own silo — no data ever leaks across tenants."
+			},
+			"vault": {
+				"title": "FR: Secrets Vault",
+				"description": "FR: WhatsApp Cloud API tokens and AI provider credentials are stored exclusively in an encrypted Supabase Vault — never in plain columns or logs."
+			}
+		},
+		"audit": {
+			"badge": "FR: Audit & Monitoring",
+			"title": "FR: Tamper-evident audit trails",
+			"body1": "FR: Every significant action in Switchbord — consent changes, message sends, credential updates, and workspace configuration edits — is written to an append-only audit log.",
+			"body2": "FR: Logs are structured, timestamped, and tied to authenticated identities. This means you always know who did what, and when — making compliance reviews and incident investigations straightforward.",
+			"link": "FR: Read audit log documentation",
+			"items": {
+				"appendOnly": {
+					"label": "FR: Append-only logs",
+					"detail": "FR: Every action is recorded and cannot be modified or deleted."
+				},
+				"structured": {
+					"label": "FR: Structured + timestamped",
+					"detail": "FR: JSON-formatted entries with actor identity, resource, and timestamp."
+				},
+				"identity": {
+					"label": "FR: Identity-linked",
+					"detail": "FR: All entries are tied to an authenticated workspace member or system actor."
+				},
+				"export": {
+					"label": "FR: Compliance-ready export",
+					"detail": "FR: Filter and export logs for regulatory reviews and incident reports."
+				}
+			}
+		},
+		"disclosure": {
+			"badge": "FR: Responsible Disclosure",
+			"title": "FR: Found a vulnerability?",
+			"body1": "FR: We take security reports seriously. If you've discovered a potential vulnerability in Switchbord — whether in the open-source code or the hosted platform — please reach out to us privately before public disclosure. We'll investigate promptly and coordinate a fix.",
+			"body2": "FR: We don't operate a formal bug bounty programme yet, but we deeply appreciate responsible researchers and will acknowledge your contribution publicly if you'd like.",
+			"note": "FR: Please include a clear description, reproduction steps, and any relevant environment details."
+		},
+		"cta": {
+			"title": "FR: Want to dig deeper?",
+			"description": "FR: Browse the technical documentation for full details on encryption, data handling, and self-hosting security — or get in touch with the team directly.",
+			"docsCta": "FR: Read our docs",
+			"contactCta": "FR: Contact us"
+		},
+		"footer": {
+			"tagline": "FR: The open-source WhatsApp operations platform. Self-host or run on our GDPR-compliant EU cloud.",
+			"product": {
+				"title": "FR: Product",
+				"inbox": "FR: Inbox",
+				"templates": "FR: Templates",
+				"broadcasts": "FR: Broadcasts"
+			},
+			"developers": {
+				"title": "FR: Developers",
+				"docs": "FR: Docs",
+				"apiReference": "FR: API Reference"
+			},
+			"company": {
+				"title": "FR: Company",
+				"home": "FR: Home",
+				"changelog": "FR: Changelog",
+				"security": "FR: Security",
+				"privacy": "FR: Privacy Policy"
+			},
+			"madeIn": "FR: Made with care in Italy 🇮🇹"
+		}
+	},
+	"product": {
+		"metadata": {
+			"title": "FR: Product — Switchbord",
+			"description": "FR: Everything your team needs to manage WhatsApp at scale. Shared inbox, broadcast campaigns, and AI agents."
+		},
+		"hero": {
+			"badge": "FR: Vue d'ensemble de la plateforme",
+			"title": "FR: Tout ce dont votre équipe a besoin pour gérer WhatsApp à grande échelle",
+			"description": "FR: Switchbord gives your team a shared inbox, powerful broadcast tools, and AI-assisted workflows — all running on infrastructure you control.",
+			"primaryCta": "FR: Commencer gratuitement",
+			"secondaryCta": "FR: Lire la documentation"
+		},
+		"featuresSection": {
+			"title": "FR: Fonctionnalités clés",
+			"description": "FR: Three pillars that power every Switchbord workspace."
+		},
+		"features": {
+			"inbox": {
+				"title": "FR: Inbox",
+				"badge": "FR: Live",
+				"description": "FR: A multi-agent shared inbox built for WhatsApp support teams. Real-time conversation updates via Supabase subscriptions, operator assignment, status management, and rich media support — so every agent always has the full picture.",
+				"highlights": {
+					"realtime": "FR: Real-time updates — no refresh needed",
+					"assignment": "FR: Assignment and hand-off between agents",
+					"media": "FR: Rich media: images, video, docs, audio",
+					"interactive": "FR: Interactive messages: buttons and lists"
+				}
+			},
+			"broadcasts": {
+				"title": "FR: Broadcasts",
+				"badge": "FR: Live",
+				"description": "FR: Send targeted WhatsApp template messages to contact segments. The broadcast engine is throughput-aware, respects Meta rate limits, and gives you queue-safe scheduling with full delivery observability.",
+				"highlights": {
+					"segments": "FR: Segment-based targeting",
+					"queue": "FR: Throughput-aware dispatch queue",
+					"delivery": "FR: Delivery status and failure tracking",
+					"templates": "FR: Template lifecycle management"
+				}
+			},
+			"aiAgents": {
+				"title": "FR: AI Agents — Margaret",
+				"badge": "FR: Beta",
+				"description": "FR: Margaret is your workspace AI assistant. Powered by OpenAI, Anthropic, OpenRouter, or a self-hosted model of your choice, she can answer questions, draft replies, and act as a first-line responder — all with full workspace context.",
+				"highlights": {
+					"providers": "FR: Works with OpenAI, Anthropic, OpenRouter, Ollama, vLLM",
+					"keys": "FR: Bring your own API keys — stored encrypted per workspace",
+					"toolUse": "FR: Tool-use and multi-step agent execution",
+					"privacy": "FR: Privacy settings to control AI data access"
+				}
+			}
+		},
+		"cta": {
+			"title": "FR: Prêt à commencer ?",
+			"description": "FR: Create your workspace in minutes. No credit card required.",
+			"primaryCta": "FR: Commencer gratuitement",
+			"secondaryCta": "FR: ← Back to home"
+		},
+		"footer": {
+			"home": "FR: Home",
+			"solutions": "FR: Solutions",
+			"docs": "FR: Docs"
+		}
 	}
 }

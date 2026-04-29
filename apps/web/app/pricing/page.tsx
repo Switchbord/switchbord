@@ -16,225 +16,194 @@ import {
 	ServerIcon,
 	XIcon,
 } from "lucide-react";
+import type { Metadata } from "next";
+import { getTranslations } from "next-intl/server";
 import { LandingNav } from "@/components/landing-nav";
 
-// ------------------------------------------------------------------
-// Data
-// ------------------------------------------------------------------
+export const generateMetadata = async (): Promise<Metadata> => {
+	const t = await getTranslations("pricing.metadata");
+
+	return {
+		title: t("title"),
+		description: t("description"),
+	};
+};
 
 const tiers = [
 	{
 		id: "community",
-		name: "Community",
-		badge: null,
-		price: "Free",
-		priceNote: "Forever",
-		description: "Self-host on your own infrastructure. AGPLv3 open source.",
 		icon: ServerIcon,
 		cta: {
-			label: "Get started free",
 			href: "https://app.switchbord.ai/sign-up",
 			external: true,
 			variant: "outline" as const,
 		},
 		highlight: false,
-		features: [
-			"Unlimited messages",
-			"All core features",
-			"Community support",
-			"Bring your own infra",
-			"AGPLv3 open source",
-			"Docker self-host",
-		],
+		features: ["messages", "core", "support", "infra", "openSource", "docker"],
 	},
 	{
 		id: "cloud",
-		name: "Cloud",
-		badge: "Most Popular",
-		price: "$49",
-		priceNote: "/ mo per workspace · alpha pricing",
-		description:
-			"Managed hosting on EU infrastructure. Zero-ops, production-ready.",
 		icon: CloudIcon,
 		cta: {
-			label: "Contact us",
 			href: "mailto:hello@switchbord.ai",
 			external: false,
 			variant: "default" as const,
 		},
 		highlight: true,
-		features: [
-			"Everything in Community",
-			"Managed hosting",
-			"EU data residency",
-			"Email support",
-			"Auto-backups",
-			"Uptime monitoring",
-		],
+		features: ["community", "managed", "eu", "email", "backups", "uptime"],
 	},
 	{
 		id: "enterprise",
-		name: "Enterprise",
-		badge: null,
-		price: "Custom",
-		priceNote: "Contact sales",
-		description:
-			"Dedicated infrastructure, SLA, and white-glove onboarding for large teams.",
 		icon: BuildingIcon,
 		cta: {
-			label: "Talk to sales",
 			href: "mailto:hello@switchbord.ai",
 			external: false,
 			variant: "outline" as const,
 		},
 		highlight: false,
 		features: [
-			"Everything in Cloud",
-			"SSO / SAML",
-			"SLA guarantee",
-			"Dedicated infra",
-			"Onboarding support",
-			"Custom integrations",
+			"cloud",
+			"sso",
+			"sla",
+			"dedicated",
+			"onboarding",
+			"integrations",
 		],
 	},
 ] as const;
 
-// Feature comparison table — rows = features, cols = community | cloud | enterprise
+type FeatureValue = boolean | "yourChoice";
 type FeatureRow = {
 	category: string;
 	name: string;
-	community: boolean | string;
-	cloud: boolean | string;
-	enterprise: boolean | string;
+	community: FeatureValue;
+	cloud: FeatureValue;
+	enterprise: FeatureValue;
 };
 
 const comparisonFeatures: FeatureRow[] = [
-	// Platform
 	{
-		category: "Platform",
-		name: "Unlimited contacts",
+		category: "platform",
+		name: "contacts",
 		community: true,
 		cloud: true,
 		enterprise: true,
 	},
 	{
-		category: "Platform",
-		name: "Unlimited messages",
+		category: "platform",
+		name: "messages",
 		community: true,
 		cloud: true,
 		enterprise: true,
 	},
 	{
-		category: "Platform",
-		name: "WhatsApp Business API",
+		category: "platform",
+		name: "whatsapp",
 		community: true,
 		cloud: true,
 		enterprise: true,
 	},
 	{
-		category: "Platform",
-		name: "Template management",
+		category: "platform",
+		name: "templates",
 		community: true,
 		cloud: true,
 		enterprise: true,
 	},
 	{
-		category: "Platform",
-		name: "Broadcasts",
+		category: "platform",
+		name: "broadcasts",
 		community: true,
 		cloud: true,
 		enterprise: true,
 	},
 	{
-		category: "Platform",
-		name: "Journeys (automation builder)",
+		category: "platform",
+		name: "journeys",
 		community: true,
 		cloud: true,
 		enterprise: true,
 	},
 	{
-		category: "Platform",
-		name: "Inbox (shared team view)",
-		community: true,
-		cloud: true,
-		enterprise: true,
-	},
-	// Developer
-	{
-		category: "Developer",
-		name: "REST API",
+		category: "platform",
+		name: "inbox",
 		community: true,
 		cloud: true,
 		enterprise: true,
 	},
 	{
-		category: "Developer",
-		name: "Webhooks",
+		category: "developer",
+		name: "restApi",
 		community: true,
 		cloud: true,
 		enterprise: true,
 	},
 	{
-		category: "Developer",
-		name: "Self-host option",
+		category: "developer",
+		name: "webhooks",
+		community: true,
+		cloud: true,
+		enterprise: true,
+	},
+	{
+		category: "developer",
+		name: "selfHost",
 		community: true,
 		cloud: false,
 		enterprise: false,
 	},
-	// Compliance & hosting
 	{
-		category: "Compliance & Hosting",
-		name: "EU data residency",
-		community: "Your choice",
+		category: "complianceHosting",
+		name: "euResidency",
+		community: "yourChoice",
 		cloud: true,
 		enterprise: true,
 	},
 	{
-		category: "Compliance & Hosting",
-		name: "Auto-backups",
+		category: "complianceHosting",
+		name: "backups",
 		community: false,
 		cloud: true,
 		enterprise: true,
 	},
 	{
-		category: "Compliance & Hosting",
-		name: "SSO / SAML",
+		category: "complianceHosting",
+		name: "sso",
 		community: false,
 		cloud: false,
 		enterprise: true,
 	},
 	{
-		category: "Compliance & Hosting",
-		name: "SLA guarantee",
+		category: "complianceHosting",
+		name: "sla",
 		community: false,
 		cloud: false,
 		enterprise: true,
 	},
-	// Support
 	{
-		category: "Support",
-		name: "Community support",
+		category: "support",
+		name: "community",
 		community: true,
 		cloud: true,
 		enterprise: true,
 	},
 	{
-		category: "Support",
-		name: "Email support",
+		category: "support",
+		name: "email",
 		community: false,
 		cloud: true,
 		enterprise: true,
 	},
 	{
-		category: "Support",
-		name: "Priority support",
+		category: "support",
+		name: "priority",
 		community: false,
 		cloud: false,
 		enterprise: true,
 	},
 	{
-		category: "Support",
-		name: "Onboarding support",
+		category: "support",
+		name: "onboarding",
 		community: false,
 		cloud: false,
 		enterprise: true,
@@ -242,40 +211,26 @@ const comparisonFeatures: FeatureRow[] = [
 ];
 
 const faqItems = [
-	{
-		q: "Can I really self-host for free?",
-		a: "Yes. Switchbord is AGPLv3 open source. Clone the repo, run `docker compose up`, and you have the full platform running on your own servers at no cost. The Community plan has no artificial limits on messages or contacts.",
-	},
-	{
-		q: "Is Switchbord GDPR-compliant?",
-		a: "The Cloud and Enterprise plans host all data exclusively in EU data centres, making GDPR compliance straightforward. With the Community (self-hosted) plan, you choose where your data lives — full control is in your hands.",
-	},
-	{
-		q: "How does the pricing model work for the Cloud plan?",
-		a: "The Cloud plan is currently in alpha at $49 per workspace per month. This flat fee covers managed hosting, backups, and email support. We will announce pricing changes with at least 60 days notice. Contact us to lock in your alpha rate.",
-	},
-	{
-		q: "How many team seats are included?",
-		a: "All plans are priced per workspace, not per seat. Invite as many team members as you need without worrying about per-user fees.",
-	},
-	{
-		q: "Do I get full API access?",
-		a: "Yes, every plan includes the full REST API and webhook capabilities. There are no feature-gated API tiers. Build whatever integrations you need without hitting artificial walls.",
-	},
-	{
-		q: "Is the source code really open?",
-		a: "Absolutely. The entire Switchbord codebase is on GitHub under the AGPLv3 licence. You can read every line, open issues, submit pull requests, and even fork the project. Transparent by default.",
-	},
-];
+	"selfHost",
+	"gdpr",
+	"cloudPricing",
+	"seats",
+	"api",
+	"source",
+] as const;
 
-// ------------------------------------------------------------------
-// Sub-components
-// ------------------------------------------------------------------
-
-function CheckCell({ value }: { value: boolean | string }) {
+function CheckCell({
+	value,
+	t,
+}: {
+	value: FeatureValue;
+	t: (key: string) => string;
+}) {
 	if (typeof value === "string") {
 		return (
-			<span className="text-xs font-medium text-muted-foreground">{value}</span>
+			<span className="text-xs font-medium text-muted-foreground">
+				{t(`comparison.values.${value}`)}
+			</span>
 		);
 	}
 	if (value) {
@@ -292,7 +247,6 @@ function CheckCell({ value }: { value: boolean | string }) {
 	);
 }
 
-// Group comparison features by category
 function groupByCategory(rows: FeatureRow[]) {
 	const map = new Map<string, FeatureRow[]>();
 	for (const row of rows) {
@@ -303,11 +257,8 @@ function groupByCategory(rows: FeatureRow[]) {
 	return map;
 }
 
-// ------------------------------------------------------------------
-// Page
-// ------------------------------------------------------------------
-
-const PricingPage = () => {
+const PricingPage = async () => {
+	const t = await getTranslations("pricing");
 	const grouped = groupByCategory(comparisonFeatures);
 
 	return (
@@ -322,14 +273,13 @@ const PricingPage = () => {
 						variant="secondary"
 						className="mb-5 border border-emerald-500/20 bg-emerald-50 text-emerald-700"
 					>
-						Simple, transparent pricing
+						{t("hero.badge")}
 					</Badge>
 					<h1 className="text-4xl font-bold tracking-tight sm:text-5xl">
-						Pick your plan
+						{t("hero.title")}
 					</h1>
 					<p className="mx-auto mt-5 max-w-xl text-lg text-muted-foreground">
-						Start free by self-hosting, or let us handle the infrastructure.
-						Every plan includes the full feature set — no artificial limits.
+						{t("hero.description")}
 					</p>
 				</div>
 			</section>
@@ -350,42 +300,38 @@ const PricingPage = () => {
 											: "border-border hover:border-emerald-500/40 hover:shadow-md",
 									)}
 								>
-									{/* Most popular badge */}
-									{tier.badge && (
+									{tier.highlight && (
 										<div className="absolute -top-3 left-1/2 -translate-x-1/2">
 											<span className="inline-flex items-center rounded-full bg-emerald-600 px-3 py-0.5 text-xs font-semibold text-white shadow">
-												{tier.badge}
+												{t(`tiers.${tier.id}.badge`)}
 											</span>
 										</div>
 									)}
 
-									{/* Icon + name */}
 									<div className="flex items-center gap-3">
 										<div className="flex size-10 items-center justify-center rounded-lg bg-emerald-50 text-emerald-700">
 											<Icon className="size-5" />
 										</div>
-										<h2 className="text-lg font-semibold">{tier.name}</h2>
+										<h2 className="text-lg font-semibold">
+											{t(`tiers.${tier.id}.name`)}
+										</h2>
 									</div>
 
-									{/* Price */}
 									<div className="mt-5">
 										<span className="text-4xl font-bold tracking-tight">
-											{tier.price}
+											{t(`tiers.${tier.id}.price`)}
 										</span>
 										<span className="ml-1.5 text-sm text-muted-foreground">
-											{tier.priceNote}
+											{t(`tiers.${tier.id}.priceNote`)}
 										</span>
 									</div>
 
-									{/* Description */}
 									<p className="mt-3 text-sm text-muted-foreground">
-										{tier.description}
+										{t(`tiers.${tier.id}.description`)}
 									</p>
 
-									{/* Divider */}
 									<div className="my-6 border-t border-border" />
 
-									{/* Feature list */}
 									<ul className="flex-1 space-y-2.5">
 										{tier.features.map((feat) => (
 											<li
@@ -396,12 +342,11 @@ const PricingPage = () => {
 													className="size-4 shrink-0 text-emerald-600"
 													strokeWidth={2.5}
 												/>
-												{feat}
+												{t(`tiers.${tier.id}.features.${feat}`)}
 											</li>
 										))}
 									</ul>
 
-									{/* CTA */}
 									<div className="mt-8">
 										{tier.cta.external ? (
 											<Button
@@ -413,8 +358,8 @@ const PricingPage = () => {
 														"bg-emerald-600 text-white hover:bg-emerald-700",
 												)}
 											>
-												<a href={tier.cta.href as string}>
-													{tier.cta.label}
+												<a href={tier.cta.href}>
+													{t(`tiers.${tier.id}.cta`)}
 													<ExternalLinkIcon className="ml-1.5 size-3.5" />
 												</a>
 											</Button>
@@ -428,8 +373,8 @@ const PricingPage = () => {
 														"bg-emerald-600 text-white hover:bg-emerald-700",
 												)}
 											>
-												<a href={tier.cta.href as string}>
-													{tier.cta.label}
+												<a href={tier.cta.href}>
+													{t(`tiers.${tier.id}.cta`)}
 													<ArrowRightIcon className="ml-1.5 size-3.5" />
 												</a>
 											</Button>
@@ -447,10 +392,10 @@ const PricingPage = () => {
 				<div className="mx-auto max-w-6xl px-6 py-20">
 					<div className="mb-12 text-center">
 						<h2 className="text-3xl font-semibold tracking-tight">
-							Compare plans
+							{t("comparison.title")}
 						</h2>
 						<p className="mt-3 text-muted-foreground">
-							Every feature, side by side. No hidden limitations.
+							{t("comparison.description")}
 						</p>
 					</div>
 
@@ -459,17 +404,17 @@ const PricingPage = () => {
 							<thead>
 								<tr className="border-b border-border bg-muted/30">
 									<th className="px-6 py-4 text-left font-medium text-muted-foreground w-1/2">
-										Feature
+										{t("comparison.featureHeader")}
 									</th>
-									{tiers.map((t) => (
+									{tiers.map((tier) => (
 										<th
-											key={t.id}
+											key={tier.id}
 											className={cn(
 												"px-4 py-4 text-center font-semibold",
-												t.highlight && "text-emerald-700",
+												tier.highlight && "text-emerald-700",
 											)}
 										>
-											{t.name}
+											{t(`tiers.${tier.id}.name`)}
 										</th>
 									))}
 								</tr>
@@ -477,7 +422,6 @@ const PricingPage = () => {
 							<tbody>
 								{Array.from(grouped.entries()).map(([category, rows]) => (
 									<>
-										{/* Category header row */}
 										<tr
 											key={`cat-${category}`}
 											className="border-b border-border bg-muted/10"
@@ -486,25 +430,24 @@ const PricingPage = () => {
 												colSpan={4}
 												className="px-6 py-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground"
 											>
-												{category}
+												{t(`comparison.categories.${category}`)}
 											</td>
 										</tr>
-										{/* Feature rows */}
 										{rows.map((row) => (
 											<tr
 												key={row.name}
 												className="border-b border-border last:border-b-0 transition-colors hover:bg-muted/20"
 											>
-												<td className="px-6 py-3.5 font-medium">{row.name}</td>
-												<td className="px-4 py-3.5 text-center">
-													<CheckCell value={row.community} />
+												<td className="px-6 py-3.5 font-medium">
+													{t(`comparison.features.${row.name}`)}
 												</td>
-												<td className="px-4 py-3.5 text-center">
-													<CheckCell value={row.cloud} />
-												</td>
-												<td className="px-4 py-3.5 text-center">
-													<CheckCell value={row.enterprise} />
-												</td>
+												{(["community", "cloud", "enterprise"] as const).map(
+													(plan) => (
+														<td key={plan} className="px-4 py-3.5 text-center">
+															<CheckCell value={row[plan]} t={t} />
+														</td>
+													),
+												)}
 											</tr>
 										))}
 									</>
@@ -520,11 +463,9 @@ const PricingPage = () => {
 				<div className="mx-auto max-w-3xl px-6 py-20">
 					<div className="mb-12 text-center">
 						<h2 className="text-3xl font-semibold tracking-tight">
-							Frequently asked questions
+							{t("faq.title")}
 						</h2>
-						<p className="mt-3 text-muted-foreground">
-							Everything you need to know before you choose a plan.
-						</p>
+						<p className="mt-3 text-muted-foreground">{t("faq.description")}</p>
 					</div>
 
 					<Accordion
@@ -534,15 +475,15 @@ const PricingPage = () => {
 					>
 						{faqItems.map((item, i) => (
 							<AccordionItem
-								key={item.q}
+								key={item}
 								value={`faq-${i}`}
 								className="border-b-0"
 							>
 								<AccordionTrigger className="text-base font-medium hover:no-underline py-5">
-									{item.q}
+									{t(`faq.items.${item}.question`)}
 								</AccordionTrigger>
 								<AccordionContent className="text-muted-foreground pb-5">
-									{item.a}
+									{t(`faq.items.${item}.answer`)}
 								</AccordionContent>
 							</AccordionItem>
 						))}
@@ -554,23 +495,22 @@ const PricingPage = () => {
 			<section className="bg-muted/20">
 				<div className="mx-auto max-w-6xl px-6 py-24 text-center">
 					<h2 className="text-3xl font-semibold tracking-tight">
-						Ready to own your WhatsApp ops?
+						{t("cta.title")}
 					</h2>
 					<p className="mx-auto mt-4 max-w-xl text-muted-foreground">
-						Start free today with the self-hosted Community plan, or reach out
-						and we will get you set up on Cloud.
+						{t("cta.description")}
 					</p>
 
 					<div className="mt-8 flex flex-wrap items-center justify-center gap-4">
 						<Button asChild size="lg">
 							<a href="https://app.switchbord.ai">
-								Get started free
+								{t("cta.primaryCta")}
 								<ExternalLinkIcon className="ml-1.5 size-4" />
 							</a>
 						</Button>
 						<Button asChild size="lg" variant="outline">
 							<a href="mailto:hello@switchbord.ai">
-								Talk to us
+								{t("cta.secondaryCta")}
 								<ArrowRightIcon className="ml-1.5 size-4" />
 							</a>
 						</Button>
@@ -578,11 +518,9 @@ const PricingPage = () => {
 				</div>
 			</section>
 
-			{/* Minimal footer note */}
 			<footer className="border-t border-border">
 				<div className="mx-auto max-w-6xl px-6 py-6 text-center text-xs text-muted-foreground">
-					© {new Date().getFullYear()} Switchbord · Prices shown in USD · VAT
-					may apply
+					{t("footer.copyright", { year: new Date().getFullYear() })}
 				</div>
 			</footer>
 		</div>

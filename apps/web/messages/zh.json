@@ -402,5 +402,310 @@
 		},
 		"license": "MIT / AGPLv3 licensed",
 		"madeIn": "意大利用心打造 🇮🇹"
+	},
+	"pricing": {
+		"metadata": {
+			"title": "中文：Pricing | Switchbord",
+			"description": "中文：Simple, transparent pricing for Switchbord. Self-host for free, use managed EU cloud, or choose Enterprise for dedicated infrastructure."
+		},
+		"hero": {
+			"badge": "中文：简单透明的定价",
+			"title": "中文：选择你的方案",
+			"description": "中文：通过自托管免费开始，或让我们为你管理基础设施。每个方案都包含完整功能，没有人为限制。"
+		},
+		"tiers": {
+			"community": {
+				"name": "中文：Community",
+				"price": "中文：Free",
+				"priceNote": "中文：Forever",
+				"description": "中文：Self-host on your own infrastructure. AGPLv3 open source.",
+				"cta": "中文：Get started free",
+				"features": {
+					"messages": "中文：Unlimited messages",
+					"core": "中文：All core features",
+					"support": "中文：Community support",
+					"infra": "中文：Bring your own infra",
+					"openSource": "中文：AGPLv3 open source",
+					"docker": "中文：Docker self-host"
+				}
+			},
+			"cloud": {
+				"name": "中文：Cloud",
+				"badge": "中文：Most Popular",
+				"price": "中文：$49",
+				"priceNote": "中文：/ mo per workspace · alpha pricing",
+				"description": "中文：Managed hosting on EU infrastructure. Zero-ops, production-ready.",
+				"cta": "中文：Contact us",
+				"features": {
+					"community": "中文：Everything in Community",
+					"managed": "中文：Managed hosting",
+					"eu": "中文：EU data residency",
+					"email": "中文：Email support",
+					"backups": "中文：Auto-backups",
+					"uptime": "中文：Uptime monitoring"
+				}
+			},
+			"enterprise": {
+				"name": "中文：Enterprise",
+				"price": "中文：Custom",
+				"priceNote": "中文：Contact sales",
+				"description": "中文：Dedicated infrastructure, SLA, and white-glove onboarding for large teams.",
+				"cta": "中文：Talk to sales",
+				"features": {
+					"cloud": "中文：Everything in Cloud",
+					"sso": "中文：SSO / SAML",
+					"sla": "中文：SLA guarantee",
+					"dedicated": "中文：Dedicated infra",
+					"onboarding": "中文：Onboarding support",
+					"integrations": "中文：Custom integrations"
+				}
+			}
+		},
+		"comparison": {
+			"title": "中文：Compare plans",
+			"description": "中文：Every feature, side by side. No hidden limitations.",
+			"featureHeader": "中文：Feature",
+			"categories": {
+				"platform": "中文：Platform",
+				"developer": "中文：Developer",
+				"complianceHosting": "中文：Compliance & Hosting",
+				"support": "中文：Support"
+			},
+			"features": {
+				"contacts": "中文：Unlimited contacts",
+				"messages": "中文：Unlimited messages",
+				"whatsapp": "中文：WhatsApp Business API",
+				"templates": "中文：Template management",
+				"broadcasts": "中文：Broadcasts",
+				"journeys": "中文：Journeys (automation builder)",
+				"inbox": "中文：Inbox (shared team view)",
+				"restApi": "REST API",
+				"webhooks": "中文：Webhooks",
+				"selfHost": "中文：Self-host option",
+				"euResidency": "中文：EU data residency",
+				"backups": "中文：Auto-backups",
+				"sso": "中文：SSO / SAML",
+				"sla": "中文：SLA guarantee",
+				"community": "中文：Community support",
+				"email": "中文：Email support",
+				"priority": "中文：Priority support",
+				"onboarding": "中文：Onboarding support"
+			},
+			"values": {
+				"yourChoice": "中文：Your choice"
+			}
+		},
+		"faq": {
+			"title": "中文：Frequently asked questions",
+			"description": "中文：Everything you need to know before you choose a plan.",
+			"items": {
+				"selfHost": {
+					"question": "中文：Can I really self-host for free?",
+					"answer": "中文：Yes. Switchbord is AGPLv3 open source. Clone the repo, run `docker compose up`, and you have the full platform running on your own servers at no cost. The Community plan has no artificial limits on messages or contacts."
+				},
+				"gdpr": {
+					"question": "中文：Is Switchbord GDPR-compliant?",
+					"answer": "中文：The Cloud and Enterprise plans host all data exclusively in EU data centres, making GDPR compliance straightforward. With the Community (self-hosted) plan, you choose where your data lives — full control is in your hands."
+				},
+				"cloudPricing": {
+					"question": "中文：How does the pricing model work for the Cloud plan?",
+					"answer": "中文：The Cloud plan is currently in alpha at $49 per workspace per month. This flat fee covers managed hosting, backups, and email support. We will announce pricing changes with at least 60 days notice. Contact us to lock in your alpha rate."
+				},
+				"seats": {
+					"question": "中文：How many team seats are included?",
+					"answer": "中文：All plans are priced per workspace, not per seat. Invite as many team members as you need without worrying about per-user fees."
+				},
+				"api": {
+					"question": "中文：Do I get full API access?",
+					"answer": "中文：Yes, every plan includes the full REST API and webhook capabilities. There are no feature-gated API tiers. Build whatever integrations you need without hitting artificial walls."
+				},
+				"source": {
+					"question": "中文：Is the source code really open?",
+					"answer": "中文：Absolutely. The entire Switchbord codebase is on GitHub under the AGPLv3 licence. You can read every line, open issues, submit pull requests, and even fork the project. Transparent by default."
+				}
+			}
+		},
+		"cta": {
+			"title": "中文：Ready to own your WhatsApp ops?",
+			"description": "中文：Start free today with the self-hosted Community plan, or reach out and we will get you set up on Cloud.",
+			"primaryCta": "中文：免费开始",
+			"secondaryCta": "中文：联系我们"
+		},
+		"footer": {
+			"copyright": "中文：© {year} Switchbord · Prices shown in USD · VAT may apply"
+		}
+	},
+	"security": {
+		"metadata": {
+			"title": "中文：Security | Switchbord",
+			"description": "中文：Enterprise-grade security built into every layer of Switchbord. Open source, EU data residency, AES-256 encryption, GDPR compliance, and more."
+		},
+		"hero": {
+			"badge": "中文：安全与信任",
+			"title": "中文：Switchbord 的安全性",
+			"description": "中文：Enterprise-grade security isn't an add-on — it's built into every layer of the platform. From open-source transparency and end-to-end encryption to EU-only data residency and GDPR controls, you stay in full control of your data.",
+			"docsCta": "中文：阅读文档",
+			"contactCta": "中文：联系安全团队",
+			"bullets": {
+				"agpl": "中文：AGPLv3 licensed",
+				"euHosted": "中文：EU-hosted (Italy)",
+				"gdprReady": "中文：GDPR-ready",
+				"encryption": "中文：AES-256 + TLS 1.3"
+			}
+		},
+		"fundamentals": {
+			"title": "中文：安全基础",
+			"description": "中文：Six pillars that keep your data — and your customers' data — safe."
+		},
+		"trustCards": {
+			"openSource": {
+				"title": "中文：Open Source (AGPLv3)",
+				"description": "中文：Every line of code is public and auditable. No black boxes, no hidden logic. Licensed under AGPLv3 — fork it, inspect it, contribute back.",
+				"linkLabel": "中文：View on GitHub"
+			},
+			"encryption": {
+				"title": "中文：Encryption in Transit & at Rest",
+				"description": "中文：All data in transit is protected with TLS 1.3. Data at rest is encrypted with AES-256. Your messages and credentials are never stored in plain text."
+			},
+			"euResidency": {
+				"title": "中文：EU Data Residency",
+				"description": "中文：Our cloud is hosted in Italy via the Supabase EU region. Your data stays within European borders at all times — no cross-Atlantic transfers."
+			},
+			"gdpr": {
+				"title": "中文：GDPR Compliance",
+				"description": "中文：Built-in consent management, an immutable opt-out ledger, and configurable data retention controls. Designed for compliance from day one."
+			},
+			"isolation": {
+				"title": "中文：Workspace Isolation",
+				"description": "中文：Full multi-tenant isolation enforced at the database level. Each workspace operates in its own silo — no data ever leaks across tenants."
+			},
+			"vault": {
+				"title": "中文：Secrets Vault",
+				"description": "中文：WhatsApp Cloud API tokens and AI provider credentials are stored exclusively in an encrypted Supabase Vault — never in plain columns or logs."
+			}
+		},
+		"audit": {
+			"badge": "中文：Audit & Monitoring",
+			"title": "中文：Tamper-evident audit trails",
+			"body1": "中文：Every significant action in Switchbord — consent changes, message sends, credential updates, and workspace configuration edits — is written to an append-only audit log.",
+			"body2": "中文：Logs are structured, timestamped, and tied to authenticated identities. This means you always know who did what, and when — making compliance reviews and incident investigations straightforward.",
+			"link": "中文：Read audit log documentation",
+			"items": {
+				"appendOnly": {
+					"label": "中文：Append-only logs",
+					"detail": "中文：Every action is recorded and cannot be modified or deleted."
+				},
+				"structured": {
+					"label": "中文：Structured + timestamped",
+					"detail": "中文：JSON-formatted entries with actor identity, resource, and timestamp."
+				},
+				"identity": {
+					"label": "中文：Identity-linked",
+					"detail": "中文：All entries are tied to an authenticated workspace member or system actor."
+				},
+				"export": {
+					"label": "中文：Compliance-ready export",
+					"detail": "中文：Filter and export logs for regulatory reviews and incident reports."
+				}
+			}
+		},
+		"disclosure": {
+			"badge": "中文：Responsible Disclosure",
+			"title": "中文：Found a vulnerability?",
+			"body1": "中文：We take security reports seriously. If you've discovered a potential vulnerability in Switchbord — whether in the open-source code or the hosted platform — please reach out to us privately before public disclosure. We'll investigate promptly and coordinate a fix.",
+			"body2": "中文：We don't operate a formal bug bounty programme yet, but we deeply appreciate responsible researchers and will acknowledge your contribution publicly if you'd like.",
+			"note": "中文：Please include a clear description, reproduction steps, and any relevant environment details."
+		},
+		"cta": {
+			"title": "中文：Want to dig deeper?",
+			"description": "中文：Browse the technical documentation for full details on encryption, data handling, and self-hosting security — or get in touch with the team directly.",
+			"docsCta": "中文：Read our docs",
+			"contactCta": "中文：Contact us"
+		},
+		"footer": {
+			"tagline": "中文：The open-source WhatsApp operations platform. Self-host or run on our GDPR-compliant EU cloud.",
+			"product": {
+				"title": "中文：Product",
+				"inbox": "中文：Inbox",
+				"templates": "中文：Templates",
+				"broadcasts": "中文：Broadcasts"
+			},
+			"developers": {
+				"title": "中文：Developers",
+				"docs": "中文：Docs",
+				"apiReference": "中文：API Reference"
+			},
+			"company": {
+				"title": "中文：Company",
+				"home": "中文：Home",
+				"changelog": "中文：Changelog",
+				"security": "中文：Security",
+				"privacy": "中文：Privacy Policy"
+			},
+			"madeIn": "中文：Made with care in Italy 🇮🇹"
+		}
+	},
+	"product": {
+		"metadata": {
+			"title": "中文：Product — Switchbord",
+			"description": "中文：Everything your team needs to manage WhatsApp at scale. Shared inbox, broadcast campaigns, and AI agents."
+		},
+		"hero": {
+			"badge": "中文：平台概览",
+			"title": "中文：团队大规模管理 WhatsApp 所需的一切",
+			"description": "中文：Switchbord gives your team a shared inbox, powerful broadcast tools, and AI-assisted workflows — all running on infrastructure you control.",
+			"primaryCta": "中文：免费开始",
+			"secondaryCta": "中文：阅读文档"
+		},
+		"featuresSection": {
+			"title": "中文：核心功能",
+			"description": "中文：Three pillars that power every Switchbord workspace."
+		},
+		"features": {
+			"inbox": {
+				"title": "中文：Inbox",
+				"badge": "中文：Live",
+				"description": "中文：A multi-agent shared inbox built for WhatsApp support teams. Real-time conversation updates via Supabase subscriptions, operator assignment, status management, and rich media support — so every agent always has the full picture.",
+				"highlights": {
+					"realtime": "中文：Real-time updates — no refresh needed",
+					"assignment": "中文：Assignment and hand-off between agents",
+					"media": "中文：Rich media: images, video, docs, audio",
+					"interactive": "中文：Interactive messages: buttons and lists"
+				}
+			},
+			"broadcasts": {
+				"title": "中文：Broadcasts",
+				"badge": "中文：Live",
+				"description": "中文：Send targeted WhatsApp template messages to contact segments. The broadcast engine is throughput-aware, respects Meta rate limits, and gives you queue-safe scheduling with full delivery observability.",
+				"highlights": {
+					"segments": "中文：Segment-based targeting",
+					"queue": "中文：Throughput-aware dispatch queue",
+					"delivery": "中文：Delivery status and failure tracking",
+					"templates": "中文：Template lifecycle management"
+				}
+			},
+			"aiAgents": {
+				"title": "中文：AI Agents — Margaret",
+				"badge": "中文：Beta",
+				"description": "中文：Margaret is your workspace AI assistant. Powered by OpenAI, Anthropic, OpenRouter, or a self-hosted model of your choice, she can answer questions, draft replies, and act as a first-line responder — all with full workspace context.",
+				"highlights": {
+					"providers": "中文：Works with OpenAI, Anthropic, OpenRouter, Ollama, vLLM",
+					"keys": "中文：Bring your own API keys — stored encrypted per workspace",
+					"toolUse": "中文：Tool-use and multi-step agent execution",
+					"privacy": "中文：Privacy settings to control AI data access"
+				}
+			}
+		},
+		"cta": {
+			"title": "中文：准备好开始了吗？",
+			"description": "中文：Create your workspace in minutes. No credit card required.",
+			"primaryCta": "中文：免费开始",
+			"secondaryCta": "中文：← Back to home"
+		},
+		"footer": {
+			"home": "中文：Home",
+			"solutions": "中文：Solutions",
+			"docs": "中文：Docs"
+		}
 	}
 }
