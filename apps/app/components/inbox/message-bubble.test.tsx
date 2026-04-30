@@ -1,5 +1,5 @@
 import type { Message } from "@repo/domain";
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { MessageBubble } from "./message-bubble";
 
@@ -41,6 +41,47 @@ describe("MessageBubble", () => {
 		expect(body?.className).toContain("whitespace-pre-wrap");
 		expect(body?.className).toContain("break-words");
 		expect(body?.className).toContain("[overflow-wrap:anywhere]");
+	});
+
+	it("shows authorLabel on inbound run-start bubbles", () => {
+		render(
+			<MessageBubble
+				message={baseMessage({ direction: "inbound", authorLabel: "Alice" })}
+				isRunStart
+				isRunEnd
+			/>,
+		);
+		expect(screen.getByText("Alice")).toBeTruthy();
+	});
+
+	it("shows authorLabel on outbound run-start bubbles for agent attribution", () => {
+		render(
+			<MessageBubble
+				message={baseMessage({
+					direction: "outbound",
+					deliveryStatus: "sent",
+					authorLabel: "Bob (Agent)",
+				})}
+				isRunStart
+				isRunEnd
+			/>,
+		);
+		expect(screen.getByText("Bob (Agent)")).toBeTruthy();
+	});
+
+	it("does not show authorLabel on outbound mid-run bubbles", () => {
+		const { container } = render(
+			<MessageBubble
+				message={baseMessage({
+					direction: "outbound",
+					deliveryStatus: "sent",
+					authorLabel: "Bob (Agent)",
+				})}
+				isRunStart={false}
+				isRunEnd
+			/>,
+		);
+		expect(within(container).queryByText("Bob (Agent)")).toBeNull();
 	});
 
 	it("renders image media and caption text together for inbound image messages", () => {
