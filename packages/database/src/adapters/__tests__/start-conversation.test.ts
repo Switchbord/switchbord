@@ -10,6 +10,7 @@ type FakeDb = {
 	contacts: Row[];
 	contact_tag_links: Row[];
 	channels: Row[];
+	conversation_assignees: Row[];
 	conversations: Row[];
 	messages: Row[];
 	template_categories: Row[];
@@ -22,6 +23,7 @@ const createFakeAdmin = (seed: Partial<FakeDb>) => {
 		contacts: [],
 		contact_tag_links: [],
 		channels: [],
+		conversation_assignees: [],
 		conversations: [],
 		messages: [],
 		template_categories: [],
@@ -212,6 +214,23 @@ describe("startConversationForContactInSupabase", () => {
 		const { admin, db } = createFakeAdmin({
 			contacts: [contact],
 			channels: [{ ...channel, is_active: true }],
+			workspace_members: [
+				{
+					workspace_id: "ws-1",
+					user_id: "operator-1",
+					role: "agent",
+					first_name: "Nadia",
+					last_name: "Patel",
+					avatar_url: null,
+				},
+			],
+			conversation_assignees: [
+				{
+					workspace_id: "ws-1",
+					conversation_id: "conv-existing",
+					user_id: "operator-1",
+				},
+			],
 			conversations: [
 				{
 					id: "conv-existing",
@@ -221,7 +240,7 @@ describe("startConversationForContactInSupabase", () => {
 					subject: "",
 					queue: "general",
 					status: "open",
-					assignee_user_id: null,
+					assignee_user_id: "operator-1",
 					unread_count: 5,
 					tags: [],
 					service_window_state: "open",
@@ -240,6 +259,13 @@ describe("startConversationForContactInSupabase", () => {
 		);
 
 		expect(result?.unreadCount).toBe(0);
+		expect(result?.assignee).toMatchObject({
+			id: "operator-1",
+			name: "Nadia Patel",
+		});
+		expect(result?.assignees).toEqual([
+			expect.objectContaining({ id: "operator-1", name: "Nadia Patel" }),
+		]);
 		expect(db.conversations[0].unread_count).toBe(0);
 	});
 

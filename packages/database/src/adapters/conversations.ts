@@ -77,6 +77,103 @@ export const readConversationActionColumns = (
 	};
 };
 
+const fetchAssigneesForConversationRows = async (
+	admin: SupabaseClient<Database>,
+	workspaceId: string,
+	conversationRows: readonly Row<"conversations">[],
+): Promise<Map<string, Operator[]>> => {
+	const conversationIds = conversationRows.map(
+		(conversation) => conversation.id,
+	);
+	if (conversationIds.length === 0) {
+		return new Map();
+	}
+
+	const legacyAssigneeIds = conversationRows
+		.map((conversation) => conversation.assignee_user_id)
+		.filter((id): id is string => typeof id === "string");
+	const assignmentsByConversation = new Map<string, string[]>();
+	const additiveAssigneeIds: string[] = [];
+
+	// biome-ignore lint/suspicious/noExplicitAny: conversation_assignees is pending generated types
+	const assignmentResult = await (admin as any)
+		.from("conversation_assignees")
+		.select("conversation_id, user_id")
+		.eq("workspace_id", workspaceId)
+		.in("conversation_id", conversationIds);
+	if (!assignmentResult.error && assignmentResult.data) {
+		for (const row of assignmentResult.data as Array<{
+			conversation_id: string;
+			user_id: string;
+		}>) {
+			assignmentsByConversation.set(row.conversation_id, [
+				...(assignmentsByConversation.get(row.conversation_id) ?? []),
+				row.user_id,
+			]);
+			additiveAssigneeIds.push(row.user_id);
+		}
+	}
+
+	const assigneeUserIds = [
+		...new Set([...legacyAssigneeIds, ...additiveAssigneeIds]),
+	];
+	const assigneeMap = new Map<string, Operator>();
+	if (assigneeUserIds.length > 0) {
+		// biome-ignore lint/suspicious/noExplicitAny: profile columns are pending generated types
+		const memberResult = await (admin as any)
+			.from("workspace_members")
+			.select("user_id, role, first_name, last_name, avatar_url")
+			.eq("workspace_id", workspaceId)
+			.in("user_id", assigneeUserIds);
+		if (!memberResult.error && memberResult.data) {
+			for (const member of memberResult.data as Array<
+				Record<string, unknown>
+			>) {
+				const userId = String(member.user_id);
+				const firstName =
+					typeof member.first_name === "string" ? member.first_name.trim() : "";
+				const lastName =
+					typeof member.last_name === "string" ? member.last_name.trim() : "";
+				const displayName =
+					[firstName, lastName].filter(Boolean).join(" ") || userId;
+				assigneeMap.set(userId, {
+					id: userId,
+					name: displayName,
+					email: userId,
+					avatar:
+						typeof member.avatar_url === "string"
+							? member.avatar_url
+							: undefined,
+					role: ((member.role as Operator["role"]) ??
+						"agent") as Operator["role"],
+				});
+			}
+		}
+	}
+
+	const assigneesByConversation = new Map<string, Operator[]>();
+	for (const conversation of conversationRows) {
+		const assignedUserIds =
+			assignmentsByConversation.get(conversation.id) ??
+			(conversation.assignee_user_id ? [conversation.assignee_user_id] : []);
+		assigneesByConversation.set(
+			conversation.id,
+			assignedUserIds.map(
+				(id) =>
+					assigneeMap.get(id) ?? {
+						id,
+						name: id,
+						email: id,
+						avatar: undefined,
+						role: "agent",
+					},
+			),
+		);
+	}
+
+	return assigneesByConversation;
+};
+
 export const mapMessageRow = (row: Row<"messages">): Message => {
 	const payload = extractPayloadRecord(row.payload);
 	const sendMode =
@@ -372,67 +469,11 @@ export const listConversationsFromSupabase = async (
 	// Fetch workspace member info for assignees. The new additive assignment
 	// table is optional until the migration has landed everywhere, so fall back
 	// to the legacy conversations.assignee_user_id column if the query fails.
-	const legacyAssigneeIds = conversationRows
-		.map((c) => c.assignee_user_id)
-		.filter((id): id is string => typeof id === "string");
-	const assignmentsByConversation = new Map<string, string[]>();
-	const additiveAssigneeIds: string[] = [];
-	if (conversationIds.length > 0) {
-		// biome-ignore lint/suspicious/noExplicitAny: conversation_assignees is pending generated types
-		const assignmentResult = await (admin as any)
-			.from("conversation_assignees")
-			.select("conversation_id, user_id")
-			.eq("workspace_id", resolvedWorkspaceId)
-			.in("conversation_id", conversationIds);
-		if (!assignmentResult.error && assignmentResult.data) {
-			for (const row of assignmentResult.data as Array<{
-				conversation_id: string;
-				user_id: string;
-			}>) {
-				assignmentsByConversation.set(row.conversation_id, [
-					...(assignmentsByConversation.get(row.conversation_id) ?? []),
-					row.user_id,
-				]);
-				additiveAssigneeIds.push(row.user_id);
-			}
-		}
-	}
-	const assigneeUserIds = [
-		...new Set([...legacyAssigneeIds, ...additiveAssigneeIds]),
-	];
-	const assigneeMap = new Map<string, Operator>();
-	if (assigneeUserIds.length > 0) {
-		// biome-ignore lint/suspicious/noExplicitAny: profile columns are pending generated types
-		const memberResult = await (admin as any)
-			.from("workspace_members")
-			.select("user_id, role, first_name, last_name, avatar_url")
-			.eq("workspace_id", resolvedWorkspaceId)
-			.in("user_id", assigneeUserIds);
-		if (!memberResult.error && memberResult.data) {
-			for (const member of memberResult.data as Array<
-				Record<string, unknown>
-			>) {
-				const userId = String(member.user_id);
-				const firstName =
-					typeof member.first_name === "string" ? member.first_name.trim() : "";
-				const lastName =
-					typeof member.last_name === "string" ? member.last_name.trim() : "";
-				const displayName =
-					[firstName, lastName].filter(Boolean).join(" ") || userId;
-				assigneeMap.set(userId, {
-					id: userId,
-					name: displayName,
-					email: userId,
-					avatar:
-						typeof member.avatar_url === "string"
-							? member.avatar_url
-							: undefined,
-					role: ((member.role as Operator["role"]) ??
-						"agent") as Operator["role"],
-				});
-			}
-		}
-	}
+	const assigneesByConversation = await fetchAssigneesForConversationRows(
+		admin,
+		resolvedWorkspaceId,
+		conversationRows,
+	);
 
 	const campaignIds = [
 		...new Set(
@@ -471,12 +512,7 @@ export const listConversationsFromSupabase = async (
 		);
 
 		const actionColumns = readConversationActionColumns(conversation);
-		const assignedUserIds =
-			assignmentsByConversation.get(conversation.id) ??
-			(conversation.assignee_user_id ? [conversation.assignee_user_id] : []);
-		const assignees = assignedUserIds
-			.map((id) => assigneeMap.get(id))
-			.filter((operator): operator is Operator => Boolean(operator));
+		const assignees = assigneesByConversation.get(conversation.id) ?? [];
 		const assignee = assignees[0];
 
 		return {
@@ -514,6 +550,13 @@ const hydrateConversationRow = async (
 	admin: SupabaseClient<Database>,
 	conversation: Row<"conversations">,
 ): Promise<Conversation> => {
+	const assigneesByConversation = await fetchAssigneesForConversationRows(
+		admin,
+		conversation.workspace_id,
+		[conversation],
+	);
+	const assignees = assigneesByConversation.get(conversation.id) ?? [];
+	const assignee = assignees[0];
 	const contactsById = await fetchContactsByIds(admin, [
 		conversation.contact_id,
 	]);
@@ -549,10 +592,10 @@ const hydrateConversationRow = async (
 		id: conversation.id,
 		contact,
 		subject: conversation.subject,
-		assignmentStatus: conversation.assignee_user_id ? "assigned" : "unassigned",
+		assignmentStatus: assignees.length > 0 ? "assigned" : "unassigned",
 		status: mapConversationStatus(conversation),
-		assignee: undefined,
-		assignees: [],
+		assignee,
+		assignees,
 		queue: conversation.queue,
 		unreadCount: conversation.unread_count,
 		lastMessageAt: conversation.last_message_at,
