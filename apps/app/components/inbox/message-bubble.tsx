@@ -257,8 +257,9 @@ export const MessageBubble = ({
 					backgroundClass,
 				)}
 			>
-				{/* Author label — shown for the first in a run (muted, small). */}
-				{isRunStart && !isOutbound ? (
+				{/* Author label — shown for the first in a run (muted, small).
+				     Outbound: visible only to operators (agent attribution). */}
+				{isRunStart ? (
 					<div className="mb-0.5 text-[11px] font-medium text-muted-foreground">
 						{message.authorLabel}
 					</div>
