@@ -72,20 +72,14 @@ export const POST = async (request: Request) => {
 		// Validate the visitorId from the client matches the server-side result
 		// to prevent requestId-swapping attacks.
 		if (identification.visitorId !== visitorId) {
-			return NextResponse.json(
-				{ error: "visitor_mismatch" },
-				{ status: 400 },
-			);
+			return NextResponse.json({ error: "visitor_mismatch" }, { status: 400 });
 		}
 
 		// Validate the request is fresh (≤ 2 minutes) to block replay attacks.
 		const requestAge =
 			Date.now() - new Date(identification.timestamp).getTime();
 		if (requestAge > 2 * 60 * 1000) {
-			return NextResponse.json(
-				{ error: "request_too_old" },
-				{ status: 400 },
-			);
+			return NextResponse.json({ error: "request_too_old" }, { status: 400 });
 		}
 
 		// Build the enrichment payload — everything PostHog needs to understand

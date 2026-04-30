@@ -26,9 +26,10 @@ export const useFingerprintIdentify = (userId?: string | null) => {
 	useEffect(() => {
 		if (isLoading || error || !data) return;
 
-		// The Fingerprint agent SDK uses snake_case field names.
+		// The Fingerprint agent SDK uses snake_case field names. The public
+		// request identifier is exposed as event_id in @fingerprint/agent v4.
 		const visitorId = data.visitor_id;
-		const requestId = data.request_id;
+		const requestId = data.event_id;
 
 		if (!visitorId) return; // visitor_id can be absent in zeroTrust mode
 

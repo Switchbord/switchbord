@@ -71,8 +71,11 @@ export const UserButton = ({
 	displayName,
 	email,
 	labels,
-}: {
-	displayName?: string;
-	email?: string | null;
-	labels?: Parameters<typeof SupabaseUserButton>[0]["labels"];
-} = {}) => createElement(SupabaseUserButton, { displayName, email, labels });
+	onBeforeSignOut,
+}: Parameters<typeof SupabaseUserButton>[0] = {}) =>
+	createElement(SupabaseUserButton, {
+		displayName,
+		email,
+		labels,
+		onBeforeSignOut,
+	});
