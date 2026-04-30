@@ -388,7 +388,10 @@ export function WhatsAppTemplatePreview(props: TemplatePreviewProps) {
 					</span>
 					{ltoComp.limited_time_offer.has_expiration &&
 						ltoComp.limited_time_offer.expiration_time_ms && (
-							<span className="ml-auto text-[11px] text-amber-500 tabular-nums" suppressHydrationWarning>
+							<span
+								className="ml-auto text-[11px] text-amber-500 tabular-nums"
+								suppressHydrationWarning
+							>
 								{new Date(
 									ltoComp.limited_time_offer.expiration_time_ms,
 								).toLocaleDateString()}

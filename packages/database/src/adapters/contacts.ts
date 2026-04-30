@@ -149,10 +149,12 @@ export const listContactsFromSupabase = async (
 			// Supabase doesn't support subqueries directly, so we filter in two steps:
 			// first find matching contact IDs from each tag, then intersect
 			// We store this as a chained .in() after resolving IDs
+			// biome-ignore lint/suspicious/noExplicitAny: generated types lag migration; repo convention
 			q = (admin as any)
 				.from("contacts")
 				.select(selectClause, countOnly ? { count: "exact", head: true } : {});
 		} else {
+			// biome-ignore lint/suspicious/noExplicitAny: generated types lag migration; repo convention
 			q = (admin as any)
 				.from("contacts")
 				.select(selectClause, countOnly ? { count: "exact", head: true } : {});
@@ -169,6 +171,7 @@ export const listContactsFromSupabase = async (
 	let filteredContactIds: string[] | undefined;
 	if (tagFilter && tagFilter.length > 0) {
 		// For each tag label get matching contact IDs, then intersect
+		// biome-ignore lint/suspicious/noExplicitAny: generated types lag migration; repo convention
 		const tagsResult = await (admin as any)
 			.from("tags")
 			.select("id, label")
@@ -263,6 +266,7 @@ export const listContactIdsFromSupabase = async (
 	);
 
 	if (tagFilter && tagFilter.length > 0) {
+		// biome-ignore lint/suspicious/noExplicitAny: generated types lag migration; repo convention
 		const tagsResult = await (admin as any)
 			.from("tags")
 			.select("id, label")
@@ -356,6 +360,7 @@ export const upsertInboundContact = async (
 				name: input.profileName ?? existing.name,
 				last_inbound_at: input.timestamp,
 				last_seen_at: input.timestamp,
+				// biome-ignore lint/suspicious/noExplicitAny: generated types lag migration; repo convention
 			} as any)
 			.eq("id", existing.id)
 			.select("*")
@@ -381,6 +386,7 @@ export const upsertInboundContact = async (
 			subscriber_status: "subscribed",
 			last_inbound_at: input.timestamp,
 			last_seen_at: input.timestamp,
+			// biome-ignore lint/suspicious/noExplicitAny: generated types lag migration; repo convention
 		} as any)
 		.select("*")
 		.single();
@@ -682,10 +688,12 @@ const resolveOrCreateTagIds = async (
 		label,
 		tone: "neutral",
 	}));
+	// biome-ignore lint/suspicious/noExplicitAny: generated types lag migration; repo convention
 	await (admin as any).from("tags").upsert(inserts, {
 		onConflict: "workspace_id,label",
 		ignoreDuplicates: true,
 	});
+	// biome-ignore lint/suspicious/noExplicitAny: generated types lag migration; repo convention
 	const result = await (admin as any)
 		.from("tags")
 		.select("id")
