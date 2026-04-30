@@ -11,6 +11,9 @@ export const initializeSentry = (): void => {
 		dsn: SENTRY_DSN,
 		environment: process.env.NODE_ENV ?? "development",
 		tracesSampleRate: process.env.NODE_ENV === "production" ? 0.1 : 1.0,
+		// Capture a full session replay any time an error occurs.
+		// Session sampling is off (0) — we only record on errors.
+		integrations: [Sentry.replayIntegration()],
 		replaysSessionSampleRate: 0,
 		replaysOnErrorSampleRate: 1.0,
 		debug: false,
