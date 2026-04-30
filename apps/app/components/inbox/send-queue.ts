@@ -28,12 +28,14 @@ export const buildOptimisticMessage = ({
 	body,
 	sendMode,
 	templateName,
+	authorLabel,
 	localMessageId = createLocalMessageId(),
 	createdAt = new Date().toISOString(),
 }: {
 	readonly body: string;
 	readonly sendMode: "freeform" | "template";
 	readonly templateName?: string;
+	readonly authorLabel?: string;
 	readonly localMessageId?: string;
 	readonly createdAt?: string;
 }): Message => ({
@@ -41,7 +43,7 @@ export const buildOptimisticMessage = ({
 	direction: "outbound",
 	deliveryStatus: "queued",
 	sendMode,
-	authorLabel: "Operator",
+	authorLabel: authorLabel ?? "Operator",
 	body,
 	createdAt,
 	templateName,

@@ -211,6 +211,8 @@ export const appendOutboundMessageInSupabase = async (
 		readonly flowCta?: string;
 		readonly flowAction?: "navigate" | "data_exchange";
 		readonly flowActionPayload?: Record<string, unknown>;
+		/** Operator/agent display name written to author_label. Falls back to "Operator". */
+		readonly authorLabel?: string;
 	},
 	workspaceId: string,
 ): Promise<Message | null> => {
@@ -371,7 +373,7 @@ export const appendOutboundMessageInSupabase = async (
 			direction: "outbound",
 			status: "queued",
 			send_mode: input.sendMode ?? "freeform",
-			author_label: "Operator",
+			author_label: input.authorLabel ?? "Operator",
 			body: input.body,
 			template_name: input.templateName ?? null,
 			payload: {
