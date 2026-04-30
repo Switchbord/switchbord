@@ -37,10 +37,13 @@ export const UserButton = ({
 	displayName,
 	email: initialEmail,
 	labels = defaultLabels,
+	onBeforeSignOut,
 }: {
 	displayName?: string;
 	email?: string | null;
 	labels?: UserButtonLabels;
+	/** Called synchronously before supabase.auth.signOut() — use to reset analytics identity. */
+	onBeforeSignOut?: () => void;
 }) => {
 	const router = useRouter();
 	const [email, setEmail] = useState<string>(
@@ -71,6 +74,11 @@ export const UserButton = ({
 
 	const handleSignOut = () => {
 		startTransition(() => {
+			// Reset analytics identity before signing out so the next user on this
+			// device gets a clean anonymous session rather than inheriting this
+			// operator's identity.
+			onBeforeSignOut?.();
+
 			const supabase = createBrowserSupabaseClient();
 
 			void supabase.auth.signOut().then(({ error: signOutError }) => {

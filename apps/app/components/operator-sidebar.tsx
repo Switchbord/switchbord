@@ -51,6 +51,7 @@ import { useTranslations } from "next-intl";
 import { Fragment, useState } from "react";
 import type { Locale } from "@/i18n/routing";
 import type { WorkspaceInfo } from "@/lib/workspace-context";
+import { resetPostHogUser } from "@/lib/posthog";
 import {
 	hasAnyWorkspaceFeatureAccess,
 	hasWorkspaceFeatureAccess,
@@ -594,6 +595,7 @@ export const OperatorSidebar = ({
 							<UserButton
 								displayName={userDisplayName}
 								email={userEmail}
+								onBeforeSignOut={resetPostHogUser}
 								labels={{
 									operatorFallback: t("auth.userButton.operatorFallback"),
 									signingOut: t("auth.userButton.signingOut"),

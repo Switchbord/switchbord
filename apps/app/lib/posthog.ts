@@ -39,6 +39,8 @@ export const setPostHogWorkspaceId = (workspaceId: string | null): void => {
 
 /**
  * Identify a user in PostHog.
+ * Sends both `email` (custom) and `$email` (PostHog standard) so the person
+ * shows up correctly in People search and email-based integrations.
  */
 export const identifyPostHogUser = (
 	userId: string,
@@ -48,7 +50,13 @@ export const identifyPostHogUser = (
 		return;
 	}
 
-	posthog.identify(userId, properties);
+	// If email is provided, ensure it's also sent as the PostHog standard $email
+	// property so cohorts, HubSpot sync, and People search all work correctly.
+	const enrichedProperties = properties?.email
+		? { ...properties, $email: properties.email }
+		: properties;
+
+	posthog.identify(userId, enrichedProperties);
 };
 
 /**
