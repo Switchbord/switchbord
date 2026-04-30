@@ -13,6 +13,10 @@ export interface UserInboxPreferences {
 	readonly showArchived: boolean;
 }
 
+export interface UserNotificationPreferences {
+	readonly popupEnabled: boolean;
+}
+
 export interface UserSettingsProfile {
 	readonly userId: string;
 	readonly email: string;
@@ -23,6 +27,7 @@ export interface UserSettingsProfile {
 	readonly locale: string;
 	readonly preferences: {
 		readonly inbox: UserInboxPreferences;
+		readonly notifications: UserNotificationPreferences;
 	};
 }
 
@@ -52,6 +57,18 @@ const normalizeInboxPreferences = (value: unknown): UserInboxPreferences => {
 	};
 };
 
+const normalizeNotificationPreferences = (
+	value: unknown,
+): UserNotificationPreferences => {
+	const raw =
+		value && typeof value === "object"
+			? (value as Record<string, unknown>)
+			: {};
+	return {
+		popupEnabled: raw.popupEnabled !== false,
+	};
+};
+
 export const normalizeUserSettingsPreferences = (value: unknown) => {
 	const raw =
 		value && typeof value === "object"
@@ -59,6 +76,7 @@ export const normalizeUserSettingsPreferences = (value: unknown) => {
 			: {};
 	return {
 		inbox: normalizeInboxPreferences(raw.inbox),
+		notifications: normalizeNotificationPreferences(raw.notifications),
 	};
 };
 

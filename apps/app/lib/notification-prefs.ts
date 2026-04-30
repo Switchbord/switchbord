@@ -13,12 +13,14 @@ export interface NotificationPrefs {
 	soundEnabled: boolean;
 	soundVariant: SoundVariant;
 	visualEnabled: boolean;
+	popupEnabled: boolean;
 }
 
 const DEFAULTS: NotificationPrefs = {
 	soundEnabled: true,
 	soundVariant: "ding",
 	visualEnabled: true,
+	popupEnabled: true,
 };
 
 export function loadNotificationPrefs(): NotificationPrefs {
@@ -40,6 +42,10 @@ export function loadNotificationPrefs(): NotificationPrefs {
 				typeof parsed.visualEnabled === "boolean"
 					? parsed.visualEnabled
 					: DEFAULTS.visualEnabled,
+			popupEnabled:
+				typeof parsed.popupEnabled === "boolean"
+					? parsed.popupEnabled
+					: DEFAULTS.popupEnabled,
 		};
 	} catch {
 		return DEFAULTS;
@@ -52,4 +58,16 @@ export function saveNotificationPrefs(prefs: NotificationPrefs) {
 	} catch {
 		// localStorage may be unavailable (private mode); ignore.
 	}
+}
+
+export function syncNotificationPrefsFromUserSettings(preferences: {
+	readonly notifications?: { readonly popupEnabled?: boolean };
+}): NotificationPrefs {
+	const current = loadNotificationPrefs();
+	const next = {
+		...current,
+		popupEnabled: preferences.notifications?.popupEnabled !== false,
+	};
+	saveNotificationPrefs(next);
+	return next;
 }
