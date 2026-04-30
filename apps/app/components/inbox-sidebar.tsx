@@ -12,6 +12,7 @@ import {
 import { cn } from "@repo/design-system/lib/utils";
 import type { Conversation } from "@repo/domain";
 import {
+	ArchiveIcon,
 	BellOff,
 	CheckCheck,
 	Clock,
@@ -34,7 +35,7 @@ import { SLAIndicator } from "./sla-indicator";
 
 // ── Types ──────────────────────────────────────────────────────────────────
 
-type SectionId = "all" | "open" | "mine" | "awaiting" | "resolved";
+type SectionId = "all" | "open" | "mine" | "awaiting" | "resolved" | "archived";
 
 type Section = {
 	id: SectionId;
@@ -49,6 +50,7 @@ const sectionLabelKeys: Record<SectionId, string> = {
 	mine: "sections.mine",
 	awaiting: "sections.awaiting",
 	resolved: "sections.resolved",
+	archived: "sections.archived",
 };
 
 const sections: Section[] = [
@@ -57,6 +59,7 @@ const sections: Section[] = [
 	{ id: "mine", url: "#mine", icon: User },
 	{ id: "awaiting", url: "#awaiting", icon: Clock },
 	{ id: "resolved", url: "#resolved", icon: CheckCheck },
+	{ id: "archived", url: "#archive", icon: ArchiveIcon },
 ];
 
 // ── Helpers ────────────────────────────────────────────────────────────────
@@ -66,8 +69,12 @@ const filterConversations = (
 	sectionId: string,
 	currentOperatorId?: string,
 ): Conversation[] => {
-	// Always exclude archived — archived lives in ArchiveDrawer
-	const visible = conversations.filter((c) => c.archivedAt == null);
+	const isArchiveSection = sectionId === "archived";
+
+	// Archive section shows only archived; all other sections exclude archived
+	const visible = conversations.filter((c) =>
+		isArchiveSection ? c.archivedAt != null : c.archivedAt == null,
+	);
 
 	const filtered = (() => {
 		switch (sectionId) {
@@ -86,6 +93,8 @@ const filterConversations = (
 				return visible.filter((c) => c.serviceWindowState === "open");
 			case "resolved":
 				return visible.filter((c) => c.status === "resolved");
+			case "archived":
+				return visible;
 			default:
 				return visible;
 		}
@@ -491,7 +500,8 @@ export interface InboxSidebarProps {
 	assignedToMeOnly?: boolean;
 	onLoadMore?: () => void;
 	isLoadingMore?: boolean;
-	archiveDrawer?: React.ReactNode;
+	/** Called when the active section changes to/from "archived" */
+	onShowArchivedChange?: (showArchived: boolean) => void;
 	children: React.ReactNode;
 }
 
@@ -511,7 +521,7 @@ export const InboxSidebar = ({
 	assignedToMeOnly = false,
 	onLoadMore = undefined,
 	isLoadingMore = false,
-	archiveDrawer,
+	onShowArchivedChange = () => undefined,
 	children,
 }: InboxSidebarProps) => {
 	const [activeSection, setActiveSection] = useState("all");
@@ -519,34 +529,32 @@ export const InboxSidebar = ({
 	const toggleSidebar = () => setOpen((v) => !v);
 	const handleSectionChange = (sectionId: string) => {
 		setActiveSection(sectionId);
+		onShowArchivedChange(sectionId === "archived");
 	};
 
 	return (
 		<div className="flex flex-1 min-h-0 w-full overflow-hidden">
-			<div className="relative flex flex-col shrink-0">
-				<InnerSidebar
-					conversations={conversations}
-					selectedId={selectedId}
-					onSelect={onSelect}
-					unreadOnly={unreadOnly}
-					onUnreadToggle={onUnreadToggle}
-					activeSection={activeSection}
-					onSectionChange={handleSectionChange}
-					searchInputRef={searchInputRef}
-					onSearchSelectConversation={onSearchSelectConversation}
-					conversationLabelsMap={conversationLabelsMap}
-					currentOperatorId={currentOperatorId}
-					selectedCampaignIds={selectedCampaignIds}
-					onToggleCampaign={onToggleCampaign}
-					onAssignedToMeToggle={onAssignedToMeToggle}
-					assignedToMeOnly={assignedToMeOnly}
-					open={open}
-					toggleSidebar={toggleSidebar}
-					onLoadMore={onLoadMore}
-					isLoadingMore={isLoadingMore}
-				/>
-				{archiveDrawer}
-			</div>
+			<InnerSidebar
+				conversations={conversations}
+				selectedId={selectedId}
+				onSelect={onSelect}
+				unreadOnly={unreadOnly}
+				onUnreadToggle={onUnreadToggle}
+				activeSection={activeSection}
+				onSectionChange={handleSectionChange}
+				searchInputRef={searchInputRef}
+				onSearchSelectConversation={onSearchSelectConversation}
+				conversationLabelsMap={conversationLabelsMap}
+				currentOperatorId={currentOperatorId}
+				selectedCampaignIds={selectedCampaignIds}
+				onToggleCampaign={onToggleCampaign}
+				onAssignedToMeToggle={onAssignedToMeToggle}
+				assignedToMeOnly={assignedToMeOnly}
+				open={open}
+				toggleSidebar={toggleSidebar}
+				onLoadMore={onLoadMore}
+				isLoadingMore={isLoadingMore}
+			/>
 			<div className="flex flex-1 flex-col min-w-0 overflow-hidden bg-background">
 				{children}
 			</div>

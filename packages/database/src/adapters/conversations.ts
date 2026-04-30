@@ -300,14 +300,8 @@ export const buildQuickActions = (
 			: [];
 	}
 
-	return [
-		{
-			id: "reply:freeform",
-			label: "Reply",
-			description: "Send a freeform reply",
-			tone: "neutral",
-		},
-	];
+	// No quick action for open conversations — the composer is always visible.
+	return [];
 };
 
 export const listConversationsFromSupabase = async (
