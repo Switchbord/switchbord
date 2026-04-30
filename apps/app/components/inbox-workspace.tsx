@@ -1154,6 +1154,7 @@ export const InboxWorkspace = ({
 				body,
 				sendMode: payload.sendMode,
 				templateName,
+				authorLabel: currentOperator?.name,
 			});
 			const payloadWithClientId: PendingSendPayload = {
 				...payload,
@@ -1166,7 +1167,7 @@ export const InboxWorkspace = ({
 				payload: payloadWithClientId,
 			});
 		},
-		[enqueuePendingSend],
+		[enqueuePendingSend, currentOperator?.name],
 	);
 
 	const retryPendingSend = useCallback(
@@ -1321,7 +1322,7 @@ export const InboxWorkspace = ({
 				direction: "outbound",
 				deliveryStatus: "queued",
 				sendMode: "media",
-				authorLabel: t("operatorFallback"),
+				authorLabel: currentOperator?.name ?? t("operatorFallback"),
 				body: draft.trim() || uploadData.filename,
 				createdAt: new Date().toISOString(),
 				meta: { mediaType: uploadData.mediaType },
