@@ -134,15 +134,15 @@ export const UserSettingsForm = ({
 									<SelectTrigger id="language">
 										<SelectValue placeholder="Choose a language" />
 									</SelectTrigger>
-						<SelectContent>
-							<SelectItem value="en">English</SelectItem>
-							<SelectItem value="it">Italiano</SelectItem>
-							<SelectItem value="es">Español</SelectItem>
-							<SelectItem value="de">Deutsch</SelectItem>
-							<SelectItem value="fr">Français</SelectItem>
-							<SelectItem value="pt">Português</SelectItem>
-							<SelectItem value="zh">中文</SelectItem>
-						</SelectContent>
+									<SelectContent>
+										<SelectItem value="en">English</SelectItem>
+										<SelectItem value="it">Italiano</SelectItem>
+										<SelectItem value="es">Español</SelectItem>
+										<SelectItem value="de">Deutsch</SelectItem>
+										<SelectItem value="fr">Français</SelectItem>
+										<SelectItem value="pt">Português</SelectItem>
+										<SelectItem value="zh">中文</SelectItem>
+									</SelectContent>
 								</Select>
 								<FieldDescription>
 									This sets your preferred operator UI language for this

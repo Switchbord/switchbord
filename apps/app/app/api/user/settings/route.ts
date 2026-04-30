@@ -6,7 +6,7 @@ import {
 } from "@repo/database";
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { LOCALE_COOKIE, locales, type Locale } from "@/i18n/routing";
+import { LOCALE_COOKIE, type Locale, locales } from "@/i18n/routing";
 import { resolveOperatorWorkspaceAccessForRequest } from "@/lib/operator-access";
 
 const settingsSchema = z.object({

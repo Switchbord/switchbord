@@ -1,6 +1,52 @@
-import { describe, expect, it } from "vitest";
+import type { Conversation } from "@repo/domain";
+import { describe, expect, it, vi } from "vitest";
 
-import { resolveInboxSelectedConversation } from "./inbox-workspace";
+import {
+	notifyForInboundMessageRecord,
+	resolveInboxSelectedConversation,
+} from "./inbox-workspace";
+
+const buildConversation = (
+	overrides: Partial<Conversation> = {},
+): Conversation => ({
+	id: "conversation-1",
+	contact: {
+		id: "contact-1",
+		externalReferenceId: "wa-contact-1",
+		name: "Ada Lovelace",
+		phoneNumber: "+15550100",
+		locale: "en",
+		subscriberStatus: "subscribed",
+		totalOrders: 0,
+		lifetimeValue: 0,
+		notes: [],
+		tags: [],
+	},
+	subject: "Ada Lovelace",
+	assignmentStatus: "unassigned",
+	status: "open",
+	queue: "support",
+	unreadCount: 1,
+	lastMessageAt: "2026-04-30T12:00:00.000Z",
+	serviceWindowClosesAt: "2026-05-01T12:00:00.000Z",
+	serviceWindowState: "open",
+	tags: [],
+	notes: [],
+	quickActions: [],
+	messages: [],
+	...overrides,
+});
+
+const inboundRecord = (
+	overrides: Record<string, unknown> = {},
+): Record<string, unknown> => ({
+	id: "message-1",
+	conversation_id: "conversation-1",
+	direction: "inbound",
+	body: "Hello from WhatsApp",
+	created_at: "2026-04-30T12:01:00.000Z",
+	...overrides,
+});
 
 describe("resolveInboxSelectedConversation", () => {
 	it("keeps an explicitly selected search result open even when it is outside the visible filtered list", () => {
@@ -29,5 +75,192 @@ describe("resolveInboxSelectedConversation", () => {
 				"not-loaded-yet",
 			),
 		).toBeNull();
+	});
+});
+
+describe("notifyForInboundMessageRecord", () => {
+	it("fetches a missing local conversation before notifying for an unassigned inbound message", async () => {
+		const fetcher = vi.fn(async (url: RequestInfo | URL) => {
+			expect(url).toBe("/api/inbox/conversations?ids=conversation-1");
+			return new Response(
+				JSON.stringify({ conversations: [buildConversation()] }),
+				{ status: 200 },
+			);
+		});
+		const onInboundMessage = vi.fn();
+
+		await notifyForInboundMessageRecord({
+			record: inboundRecord(),
+			localConversations: [],
+			operatorId: "operator-1",
+			fetcher,
+			onInboundMessage,
+		});
+
+		expect(fetcher).toHaveBeenCalledTimes(1);
+		expect(onInboundMessage).toHaveBeenCalledTimes(1);
+		expect(onInboundMessage).toHaveBeenCalledWith(
+			"conversation-1",
+			expect.objectContaining({
+				conversationId: "conversation-1",
+				title: "Ada Lovelace",
+				body: "Hello from WhatsApp",
+			}),
+		);
+	});
+
+	it("notifies when the fetched conversation is assigned to the current operator", async () => {
+		const fetcher = vi.fn(
+			async () =>
+				new Response(
+					JSON.stringify({
+						conversations: [
+							buildConversation({
+								assignmentStatus: "assigned",
+								assignee: {
+									id: "operator-1",
+									name: "Ada Operator",
+									email: "ada@example.com",
+									role: "agent",
+								},
+								assignees: [
+									{
+										id: "operator-1",
+										name: "Ada Operator",
+										email: "ada@example.com",
+										role: "agent",
+									},
+								],
+							}),
+						],
+					}),
+					{ status: 200 },
+				),
+		);
+		const onInboundMessage = vi.fn();
+
+		await notifyForInboundMessageRecord({
+			record: inboundRecord(),
+			localConversations: [],
+			operatorId: "operator-1",
+			fetcher,
+			onInboundMessage,
+		});
+
+		expect(fetcher).toHaveBeenCalledTimes(1);
+		expect(onInboundMessage).toHaveBeenCalledWith(
+			"conversation-1",
+			expect.objectContaining({ conversationId: "conversation-1" }),
+		);
+	});
+
+	it("rechecks a locally ineligible stale conversation before suppressing", async () => {
+		const fetcher = vi.fn(async (url: RequestInfo | URL) => {
+			expect(url).toBe("/api/inbox/conversations?ids=conversation-1");
+			return new Response(
+				JSON.stringify({ conversations: [buildConversation()] }),
+				{ status: 200 },
+			);
+		});
+		const onInboundMessage = vi.fn();
+		const staleAssignedToOther = buildConversation({
+			assignmentStatus: "assigned",
+			assignee: {
+				id: "operator-2",
+				name: "Grace Hopper",
+				email: "grace@example.com",
+				role: "agent",
+			},
+		});
+
+		await notifyForInboundMessageRecord({
+			record: inboundRecord(),
+			localConversations: [staleAssignedToOther],
+			operatorId: "operator-1",
+			fetcher,
+			onInboundMessage,
+		});
+
+		expect(fetcher).toHaveBeenCalledTimes(1);
+		expect(onInboundMessage).toHaveBeenCalledWith(
+			"conversation-1",
+			expect.objectContaining({ conversationId: "conversation-1" }),
+		);
+	});
+
+	it("suppresses the popup when the fetched conversation is assigned to another operator", async () => {
+		const fetcher = vi.fn(
+			async () =>
+				new Response(
+					JSON.stringify({
+						conversations: [
+							buildConversation({
+								assignmentStatus: "assigned",
+								assignee: {
+									id: "operator-2",
+									name: "Grace Hopper",
+									email: "grace@example.com",
+									role: "agent",
+								},
+								assignees: [
+									{
+										id: "operator-2",
+										name: "Grace Hopper",
+										email: "grace@example.com",
+										role: "agent",
+									},
+								],
+							}),
+						],
+					}),
+					{ status: 200 },
+				),
+		);
+		const onInboundMessage = vi.fn();
+
+		await notifyForInboundMessageRecord({
+			record: inboundRecord(),
+			localConversations: [],
+			operatorId: "operator-1",
+			fetcher,
+			onInboundMessage,
+		});
+
+		expect(fetcher).toHaveBeenCalledTimes(1);
+		expect(onInboundMessage).not.toHaveBeenCalled();
+	});
+
+	it("does not throw or notify when the fallback fetch fails", async () => {
+		const fetcher = vi.fn(async () => new Response(null, { status: 500 }));
+		const onInboundMessage = vi.fn();
+
+		await expect(
+			notifyForInboundMessageRecord({
+				record: inboundRecord(),
+				localConversations: [],
+				operatorId: "operator-1",
+				fetcher,
+				onInboundMessage,
+			}),
+		).resolves.toBeNull();
+
+		expect(fetcher).toHaveBeenCalledTimes(1);
+		expect(onInboundMessage).not.toHaveBeenCalled();
+	});
+
+	it("uses the existing local conversation path without fetching", async () => {
+		const fetcher = vi.fn();
+		const onInboundMessage = vi.fn();
+
+		await notifyForInboundMessageRecord({
+			record: inboundRecord(),
+			localConversations: [buildConversation()],
+			operatorId: "operator-1",
+			fetcher,
+			onInboundMessage,
+		});
+
+		expect(fetcher).not.toHaveBeenCalled();
+		expect(onInboundMessage).toHaveBeenCalledTimes(1);
 	});
 });

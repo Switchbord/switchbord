@@ -1,11 +1,14 @@
 import { analytics } from "@repo/analytics/server";
 import { parseSafeNextPath } from "@repo/auth/components/redirect-paths";
 import { createServerSupabaseClient } from "@repo/auth/server";
-import { getUserSettingsProfile, resolveOperatorWorkspaceAccess } from "@repo/database";
+import {
+	getUserSettingsProfile,
+	resolveOperatorWorkspaceAccess,
+} from "@repo/database";
 import type { OperatorAccessState } from "@repo/domain";
 import type { NextRequest } from "next/server";
 import { NextResponse } from "next/server";
-import { LOCALE_COOKIE, locales, type Locale } from "@/i18n/routing";
+import { LOCALE_COOKIE, type Locale, locales } from "@/i18n/routing";
 
 /**
  * Validates that a redirect URL is safe (same-origin or trusted host).
