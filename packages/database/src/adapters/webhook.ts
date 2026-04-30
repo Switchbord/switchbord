@@ -892,7 +892,7 @@ export const processStoredWebhookEventInSupabase = async (
 			// biome-ignore lint/suspicious/noExplicitAny: archive columns pending generated types
 			const conv = conversation as any;
 			if (conv.archived_at != null) {
-				const unarchiveResult = await admin
+				const unarchiveResult = await (admin as any)
 					.from("conversations")
 					.update({ archived_at: null, closed_at: null })
 					.eq("id", conversation.id)
@@ -977,7 +977,7 @@ export const processStoredWebhookEventInSupabase = async (
 				// The conversation is moved to Archive so operators don't need to manually close it.
 				// Non-fatal: log errors but don't throw.
 				if (consentKeyword === "stop") {
-					const archiveUpdate = await admin
+					const archiveUpdate = await (admin as any)
 						.from("conversations")
 						.update({ archived_at: new Date().toISOString() })
 						.eq("id", conversation.id)
@@ -1307,7 +1307,7 @@ export const processStoredWebhookEventInSupabase = async (
 									.eq("wa_id", waId)
 									.maybeSingle();
 								if (contactRow?.id) {
-									const archiveUpdate = await admin
+									const archiveUpdate = await (admin as any)
 										.from("conversations")
 										.update({ archived_at: new Date().toISOString() })
 										.eq("workspace_id", context.workspaceId)
