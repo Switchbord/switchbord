@@ -1771,9 +1771,7 @@ export const InboxWorkspace = ({
 					<span className="font-medium text-foreground tabular-nums">
 						{visibleConversations.length}
 					</span>
-					<span>
-						{filters.showArchived ? t("stats.archived") : t("stats.threads")}
-					</span>
+					<span>{t("stats.threads")}</span>
 				</div>
 				<div className="inline-flex items-center gap-2 rounded-full border border-border/70 bg-muted/30 px-3 py-1.5">
 					<Clock3Icon className="size-3.5" />
