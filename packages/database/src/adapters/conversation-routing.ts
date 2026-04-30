@@ -235,6 +235,11 @@ export const autoAssignConversationIfUnassigned = async (
 	}
 
 	// Mirror into the additive conversation_assignees join table.
+	// Note: this is a two-step write (UPDATE + upsert) without a wrapping
+	// transaction — the same pattern used by assignConversation() from PR #795.
+	// conversations.assignee_user_id is the authoritative column; the join table
+	// is additive/secondary.  If the upsert fails, the primary assignment already
+	// committed, so the inconsistency is observable via logs rather than silent.
 	// biome-ignore lint/suspicious/noExplicitAny: conversation_assignees is pending generated types
 	const insertResult = await (admin as any)
 		.from("conversation_assignees")

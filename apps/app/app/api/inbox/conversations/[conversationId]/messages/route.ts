@@ -290,7 +290,9 @@ export const POST = async (request: Request, context: RouteContext) => {
 			workspaceId,
 			normalizedConversationId,
 			userId,
-		);
+		).catch((err) => {
+			console.error("[inbox-send] auto-assign failed (non-fatal):", err);
+		});
 
 		analytics?.capture({
 			distinctId: userId,

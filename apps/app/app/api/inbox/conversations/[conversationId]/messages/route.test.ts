@@ -279,4 +279,23 @@ describe("POST inbox conversation messages", () => {
 		expect(response.status).toBe(201);
 		expect(autoAssignConversationOnReplyMock).toHaveBeenCalledTimes(1);
 	});
+
+	it("does not fail the send when auto-assign throws (fire-and-forget error handling)", async () => {
+		// Simulate a transient DB failure on the assignment step.
+		autoAssignConversationOnReplyMock.mockRejectedValue(
+			new Error("db connection error"),
+		);
+
+		const response = await POST(
+			new Request("http://localhost/api/inbox/conversations/conv-1/messages", {
+				method: "POST",
+				headers: { "content-type": "application/json" },
+				body: JSON.stringify({ body: "Hello", sendMode: "freeform" }),
+			}),
+			{ params: Promise.resolve({ conversationId: "conv-1" }) },
+		);
+
+		// The message was sent successfully regardless of the assignment failure.
+		expect(response.status).toBe(201);
+	});
 });
