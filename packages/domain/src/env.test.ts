@@ -18,8 +18,26 @@ describe("env parser", () => {
 		expect(() => parseControlPlaneEnv({})).toThrow();
 	});
 
-	test("worker parser uses poll interval default", () => {
+	test("worker parser uses poll interval and observability defaults", () => {
 		const env = parseWorkerEnv({ NODE_ENV: "development" });
+		expect(env.WORKER_OUTBOX_OBSERVABILITY_INTERVAL_MS).toBe(60_000);
 		expect(env.WORKER_POLL_INTERVAL_MS).toBe(1000);
+	});
+
+	test("worker parser coerces outbox observability interval override", () => {
+		const env = parseWorkerEnv({
+			NODE_ENV: "production",
+			WORKER_OUTBOX_OBSERVABILITY_INTERVAL_MS: "30000",
+		});
+		expect(env.WORKER_OUTBOX_OBSERVABILITY_INTERVAL_MS).toBe(30_000);
+	});
+
+	test("worker parser rejects non-positive observability intervals", () => {
+		expect(() =>
+			parseWorkerEnv({
+				NODE_ENV: "production",
+				WORKER_OUTBOX_OBSERVABILITY_INTERVAL_MS: "0",
+			}),
+		).toThrow();
 	});
 });

@@ -45,7 +45,7 @@ const startCampaignScheduler = () => {
  *
  * Returns the Supabase client so the caller can clean up on shutdown.
  */
-const startRealtimeJobListener = () => {
+const startRealtimeJobListener = (env = workerHandle?.env) => {
 	const supabase = createAdminClient();
 
 	supabase
@@ -65,7 +65,7 @@ const startRealtimeJobListener = () => {
 				logger.debug(
 					"Realtime: new pending outbox_job detected, running immediate worker cycle",
 				);
-				void runWorkerCycle(undefined, logger).catch((err) => {
+				void runWorkerCycle(undefined, logger, env).catch((err) => {
 					logger.error("Realtime-triggered worker cycle failed", { err });
 				});
 			},
@@ -119,7 +119,7 @@ const gracefulShutdown = (signal: string) => {
 workerHandle = startWorker();
 
 // Start the event-driven Realtime listener for immediate job pickup
-realtimeClient = startRealtimeJobListener();
+realtimeClient = startRealtimeJobListener(workerHandle.env);
 
 // Start the campaign scheduler
 startCampaignScheduler();

@@ -70,6 +70,7 @@ import {
 	getConversationByIdFromSupabase,
 	getInboxSummaryFromSupabase,
 	getOperationsSnapshotFromSupabase,
+	getOutboxBacklogSnapshotFromSupabase,
 	getRuntimeStatusFromSupabase,
 	getSettingsOverviewFromSupabase,
 	getUsageStatsFromSupabase,
@@ -1236,6 +1237,12 @@ export const listAccountAlerts = async (
 	},
 ): Promise<AccountAlert[]> => {
 	return listAccountAlertsFromSupabase(createAdminClient(), workspaceId, input);
+};
+
+export const getOutboxBacklogSnapshot = async (workspaceId?: string) => {
+	return getOutboxBacklogSnapshotFromSupabase(createAdminClient(), {
+		workspaceId,
+	});
 };
 
 export const claimNextOutboxJob = async (
