@@ -193,6 +193,76 @@ export const getWorkspaceOperators = async (
 };
 
 /**
+ * Auto-assigns a conversation to an operator only when it has no current
+ * assignee.  Uses a conditional UPDATE (WHERE assignee_user_id IS NULL) so the
+ * write is race-safe: if two operators reply simultaneously, only the first one
+ * wins ownership and the second becomes a no-op.
+ *
+ * Returns true if the assignment was made, false if the conversation already
+ * had an assignee (or was not found).
+ */
+export const autoAssignConversationIfUnassigned = async (
+	admin: SupabaseClient<Database>,
+	input: {
+		workspaceId: string;
+		conversationId: string;
+		operatorId: string;
+	},
+): Promise<boolean> => {
+	// Only update when assignee_user_id is still null.
+	const updateResult = await admin
+		.from("conversations")
+		.update({
+			assignee_user_id: input.operatorId,
+			updated_at: nowIso(),
+			// biome-ignore lint/suspicious/noExplicitAny: Supabase Realtime channel options type mismatch
+		} as any)
+		.eq("id", input.conversationId)
+		.eq("workspace_id", input.workspaceId)
+		.is("assignee_user_id", null)
+		.select("id")
+		.maybeSingle();
+
+	if (updateResult.error) {
+		throw new Error(
+			`auto-assign conversation ${input.conversationId}: ${updateResult.error.message}`,
+		);
+	}
+
+	// No row returned → already assigned or not found; nothing to do.
+	if (!updateResult.data) {
+		return false;
+	}
+
+	// Mirror into the additive conversation_assignees join table.
+	// Note: this is a two-step write (UPDATE + upsert) without a wrapping
+	// transaction — the same pattern used by assignConversation() from PR #795.
+	// conversations.assignee_user_id is the authoritative column; the join table
+	// is additive/secondary.  If the upsert fails, the primary assignment already
+	// committed, so the inconsistency is observable via logs rather than silent.
+	// biome-ignore lint/suspicious/noExplicitAny: conversation_assignees is pending generated types
+	const insertResult = await (admin as any)
+		.from("conversation_assignees")
+		.upsert(
+			{
+				workspace_id: input.workspaceId,
+				conversation_id: input.conversationId,
+				user_id: input.operatorId,
+				assigned_at: nowIso(),
+			},
+			{ onConflict: "conversation_id,user_id" },
+		);
+
+	if (insertResult.error) {
+		throw new Error(
+			`auto-assign conversation_assignees ${input.conversationId}: ${insertResult.error.message}`,
+		);
+	}
+
+	return true;
+};
+
+/**
  * Returns the count of open (non-resolved) conversations assigned to a
  * specific operator in the workspace.
  */

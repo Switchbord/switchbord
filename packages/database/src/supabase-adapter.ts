@@ -93,6 +93,7 @@ export {
 // BORD-134: Conversation routing — manual assign, reassign, unassign
 export {
 	assignConversation,
+	autoAssignConversationIfUnassigned,
 	getOperatorWorkload,
 	getWorkspaceOperators,
 	type OperatorWithLoad,

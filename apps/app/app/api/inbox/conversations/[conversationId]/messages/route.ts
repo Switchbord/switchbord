@@ -1,6 +1,10 @@
 import { analytics } from "@repo/analytics/server";
 import { auth } from "@repo/auth/server";
-import { appendOutboundMessage, createAdminClient } from "@repo/database";
+import {
+	appendOutboundMessage,
+	autoAssignConversationOnReply,
+	createAdminClient,
+} from "@repo/database";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { publicUrlToStorageKey } from "@/lib/asset-url";
@@ -276,6 +280,19 @@ export const POST = async (request: Request, context: RouteContext) => {
 				{ status: 404 },
 			);
 		}
+
+		// Auto-assign this conversation to the operator when it has no current
+		// assignee — the first human to reply takes ownership.  Fire-and-forget:
+		// the assignment is non-blocking so send latency is unaffected.  The DB
+		// update uses WHERE assignee_user_id IS NULL, so concurrent replies are
+		// race-safe at the database level.
+		void autoAssignConversationOnReply(
+			workspaceId,
+			normalizedConversationId,
+			userId,
+		).catch((err) => {
+			console.error("[inbox-send] auto-assign failed (non-fatal):", err);
+		});
 
 		analytics?.capture({
 			distinctId: userId,
