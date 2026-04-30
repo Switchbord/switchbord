@@ -159,6 +159,7 @@ export interface Campaign {
 	readonly deliveredCount: number;
 	readonly failedCount: number;
 	readonly metadata?: CampaignMetadataV1;
+	readonly autoArchiveAfterHours?: number | null;
 }
 
 export interface Journey {

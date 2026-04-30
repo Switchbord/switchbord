@@ -44,6 +44,7 @@ export {
 	previewCampaignMaterializationInSupabase,
 	reconcileCampaignRecipientStatusInSupabase,
 	scheduleCampaignInSupabase,
+	updateCampaignSettingsInSupabase,
 } from "./adapters/campaigns";
 // ─── Channels (extracted from workspaces) ───
 export {

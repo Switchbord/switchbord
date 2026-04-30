@@ -120,6 +120,7 @@ import {
 	tagContactsInSupabase,
 	type UsageStats,
 	updateBillingSettingsInSupabase,
+	updateCampaignSettingsInSupabase,
 	updateChannelSettingsInSupabase,
 	updateContactInSupabase,
 	updateCustomerDataSettingsInSupabase,
@@ -586,6 +587,20 @@ export const createCampaign = async (input: {
 	void broadcastEvent(workspaceId, CAMPAIGN_UPDATED, {
 		campaignId: campaign.id,
 		action: "created",
+	});
+	return campaign;
+};
+
+export const updateCampaignSettings = async (input: {
+	readonly workspaceId: string;
+	readonly campaignId: string;
+	readonly autoArchiveAfterHours?: number | null;
+}): Promise<Campaign> => {
+	const admin = createAdminClient();
+	const campaign = await updateCampaignSettingsInSupabase(admin, input);
+	void broadcastEvent(input.workspaceId, CAMPAIGN_UPDATED, {
+		campaignId: campaign.id,
+		action: "updated",
 	});
 	return campaign;
 };

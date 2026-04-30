@@ -945,6 +945,24 @@ export const processStoredWebhookEventInSupabase = async (
 					entityId: contact.id,
 					summary: `Contact ${contact.id} sent consent keyword "${message.body.trim()}" (${consentKeyword}).`,
 				});
+
+				// Auto-archive the conversation when a contact opts out via STOP.
+				// The conversation is moved to Archive so operators don't need to manually close it.
+				// Non-fatal: log errors but don't throw.
+				if (consentKeyword === "stop") {
+					const archiveUpdate = await admin
+						.from("conversations")
+						.update({ archived_at: new Date().toISOString() })
+						.eq("id", conversation.id)
+						.eq("workspace_id", context.workspaceId)
+						.is("archived_at", null);
+					if (archiveUpdate.error) {
+						console.error(
+							`[webhook] failed to auto-archive on opt-out for conversation ${conversation.id}:`,
+							archiveUpdate.error.message,
+						);
+					}
+				}
 			}
 		}
 
@@ -1252,6 +1270,30 @@ export const processStoredWebhookEventInSupabase = async (
 							console.log(
 								`[user_preferences] ${waId} -> ${status} (workspace ${context.workspaceId})`,
 							);
+							// Auto-archive the most recent open conversation for this contact
+							// when they opt out via user_preferences webhook.
+							if (status === "unsubscribed") {
+								const { data: contactRow } = await admin
+									.from("contacts")
+									.select("id")
+									.eq("workspace_id", context.workspaceId)
+									.eq("wa_id", waId)
+									.maybeSingle();
+								if (contactRow?.id) {
+									const archiveUpdate = await admin
+										.from("conversations")
+										.update({ archived_at: new Date().toISOString() })
+										.eq("workspace_id", context.workspaceId)
+										.eq("contact_id", contactRow.id)
+										.is("archived_at", null);
+									if (archiveUpdate.error) {
+										console.error(
+											`[webhook] failed to auto-archive on user_preferences opt-out for contact ${contactRow.id}:`,
+											archiveUpdate.error.message,
+										);
+									}
+								}
+							}
 						} catch (upErr) {
 							console.warn(
 								"[user_preferences] failed to update subscriber_status",

@@ -1,14 +1,17 @@
 import "./load-env";
 import { createAdminClient } from "@repo/database";
 import { createLogger } from "@repo/observability";
+import { runAutoArchiveSweep } from "./jobs/auto-archive-sweep";
 import { processScheduledCampaigns } from "./processors/campaign-scheduler";
 import { runWorkerCycle, startWorker } from "./worker";
 
 const logger = createLogger("worker-index");
 
 const CAMPAIGN_SCHEDULER_INTERVAL_MS = 60_000; // 60 seconds
+const AUTO_ARCHIVE_SWEEP_INTERVAL_MS = 15 * 60_000; // 15 minutes
 
 let schedulerInterval: ReturnType<typeof setInterval> | null = null;
+let autoArchiveInterval: ReturnType<typeof setInterval> | null = null;
 let workerHandle: ReturnType<typeof startWorker> | null = null;
 
 const startCampaignScheduler = () => {
@@ -91,6 +94,12 @@ const gracefulShutdown = (signal: string) => {
 		logger.info("Campaign scheduler stopped");
 	}
 
+	if (autoArchiveInterval !== null) {
+		clearInterval(autoArchiveInterval);
+		autoArchiveInterval = null;
+		logger.info("Auto-archive sweep stopped");
+	}
+
 	if (workerHandle !== null) {
 		workerHandle.stop();
 		workerHandle = null;
@@ -114,6 +123,20 @@ realtimeClient = startRealtimeJobListener();
 
 // Start the campaign scheduler
 startCampaignScheduler();
+
+// Start the auto-archive sweep (every 15 minutes)
+const adminForSweep = createAdminClient();
+void runAutoArchiveSweep(adminForSweep).catch((err) => {
+	logger.error("Initial auto-archive sweep failed", { err });
+});
+autoArchiveInterval = setInterval(() => {
+	void runAutoArchiveSweep(adminForSweep).catch((err) => {
+		logger.error("Auto-archive sweep tick failed", { err });
+	});
+}, AUTO_ARCHIVE_SWEEP_INTERVAL_MS);
+logger.info("Auto-archive sweep started", {
+	intervalMs: AUTO_ARCHIVE_SWEEP_INTERVAL_MS,
+});
 
 // Graceful shutdown handlers
 process.on("SIGTERM", () => gracefulShutdown("SIGTERM"));
