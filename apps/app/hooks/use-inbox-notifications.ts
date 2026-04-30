@@ -29,6 +29,14 @@ interface InboxNotificationState {
 	) => void;
 }
 
+export const shouldDisplayMsnPopupNotification = ({
+	hasFocus,
+	hidden,
+}: {
+	hasFocus: boolean;
+	hidden: boolean;
+}) => hidden || !hasFocus;
+
 /** Hook that manages inbound-message notifications (audio + visual). */
 export function useInboxNotifications(
 	selectedConversationId: string | null,
@@ -91,7 +99,10 @@ export function useInboxNotifications(
 
 			const shouldShowPopup =
 				typeof document !== "undefined" &&
-				(document.hidden || !document.hasFocus());
+				shouldDisplayMsnPopupNotification({
+					hasFocus: document.hasFocus(),
+					hidden: document.hidden,
+				});
 			if (currentPrefs.popupEnabled && notification && shouldShowPopup) {
 				setPopupNotification(notification);
 			}
