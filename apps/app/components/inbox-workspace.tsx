@@ -155,6 +155,10 @@ type ConversationUnreadSnapshot = {
 	readonly unreadCount?: number | null;
 };
 
+type ConversationSelectionSnapshot = {
+	readonly id: string;
+};
+
 export const deriveInboxTitleUnreadCount = (
 	conversations: readonly ConversationUnreadSnapshot[],
 ): number =>
@@ -164,6 +168,23 @@ export const deriveInboxTitleUnreadCount = (
 		}
 		return sum + (conversation.unreadCount ?? 0);
 	}, 0);
+
+export const resolveInboxSelectedConversation = <
+	TConversation extends ConversationSelectionSnapshot,
+>(
+	allConversations: readonly TConversation[],
+	visibleConversations: readonly TConversation[],
+	selectedId: string,
+): TConversation | null => {
+	if (!selectedId) return null;
+	return (
+		allConversations.find((conversation) => conversation.id === selectedId) ??
+		visibleConversations.find(
+			(conversation) => conversation.id === selectedId,
+		) ??
+		null
+	);
+};
 
 const mergeMessagesPreservingLocal = (
 	current: readonly Message[],
@@ -502,14 +523,12 @@ export const InboxWorkspace = ({
 
 	const selectedConversation = useMemo(
 		() =>
-			selectedId
-				? (visibleConversations.find(
-						(conversation) => conversation.id === selectedId,
-					) ??
-					visibleConversations[0] ??
-					null)
-				: null,
-		[visibleConversations, selectedId],
+			resolveInboxSelectedConversation(
+				localConversations,
+				visibleConversations,
+				selectedId,
+			),
+		[localConversations, visibleConversations, selectedId],
 	);
 	const selectedPendingSendCount = useMemo(
 		() =>
@@ -619,6 +638,16 @@ export const InboxWorkspace = ({
 					setLocalConversations((current) =>
 						mergeConversations(current, refreshedConversations),
 					);
+					if (
+						selectedConversationIdRef.current &&
+						uniqueConversationIds.includes(selectedConversationIdRef.current) &&
+						refreshedConversations.some(
+							(conversation) =>
+								conversation.id === selectedConversationIdRef.current,
+						)
+					) {
+						setSelectedId(selectedConversationIdRef.current);
+					}
 				} else {
 					setLocalConversations(refreshedConversations);
 				}
@@ -1808,6 +1837,11 @@ export const InboxWorkspace = ({
 					conversations={visibleConversations}
 					selectedId={selectedId}
 					onSelect={setSelectedId}
+					onSearchSelectConversation={(conversationId) => {
+						selectedConversationIdRef.current = conversationId;
+						setSelectedId(conversationId);
+						void refreshConversations([conversationId]);
+					}}
 					unreadOnly={unreadOnly}
 					onUnreadToggle={setUnreadOnly}
 					searchInputRef={searchInputRef}

@@ -29,7 +29,7 @@ const activeAccess = {
 
 const conversation = {
 	id: "conv-1",
-	contact: { id: "contact-1", name: "Ava Chen", phoneNumber: "+15551234567" },
+	contact: { id: "contact-1", name: "Ava Chen", phoneNumber: "+155****4567" },
 	messages: [],
 };
 
@@ -99,6 +99,34 @@ describe("/api/inbox/conversations", () => {
 		await expect(response.json()).resolves.toMatchObject({ mode: "existing" });
 	});
 
+	it("loads requested conversation ids directly so search results outside the first page can open", async () => {
+		listConversationsMock.mockResolvedValue([
+			{ ...conversation, id: "recent" },
+		]);
+		getConversationByIdMock.mockResolvedValue({
+			...conversation,
+			id: "older-search-hit",
+			unreadCount: 0,
+		});
+		const { GET } = await import("./route");
+
+		const response = await GET(
+			new Request(
+				"http://localhost/api/inbox/conversations?ids=older-search-hit&limit=1",
+			),
+		);
+
+		expect(response.status).toBe(200);
+		expect(listConversationsMock).not.toHaveBeenCalled();
+		expect(getConversationByIdMock).toHaveBeenCalledWith(
+			"older-search-hit",
+			"ws-1",
+		);
+		await expect(response.json()).resolves.toMatchObject({
+			conversations: [{ id: "older-search-hit" }],
+		});
+	});
+
 	it("loads filtered selected conversations by id so refreshes are not capped to the first page", async () => {
 		getConversationByIdMock.mockResolvedValue({
 			...conversation,
@@ -144,7 +172,7 @@ describe("/api/inbox/conversations", () => {
 		);
 
 		expect(response.status).toBe(200);
-		expect(getConversationByIdMock).toHaveBeenCalledWith("conv-1", "ws-1");
+		expect(getConversationByIdMock).not.toHaveBeenCalled();
 		expect(markConversationReadMock).toHaveBeenCalledWith("conv-1", "ws-1");
 		await expect(response.json()).resolves.toMatchObject({
 			conversations: [{ id: "conv-1", unreadCount: 0 }],
@@ -153,8 +181,8 @@ describe("/api/inbox/conversations", () => {
 
 	it("only marks the explicit selected conversation read", async () => {
 		getConversationByIdMock
-			.mockResolvedValueOnce({ ...conversation, id: "conv-1", unreadCount: 5 })
-			.mockResolvedValueOnce({ ...conversation, id: "conv-2", unreadCount: 4 });
+			.mockResolvedValueOnce({ ...conversation, id: "conv-2", unreadCount: 4 })
+			.mockResolvedValueOnce({ ...conversation, id: "conv-3", unreadCount: 0 });
 		markConversationReadMock.mockResolvedValue({
 			...conversation,
 			id: "conv-1",
@@ -164,17 +192,21 @@ describe("/api/inbox/conversations", () => {
 
 		const response = await GET(
 			new Request(
-				"http://localhost/api/inbox/conversations?ids=conv-1,conv-2&markReadId=conv-1",
+				"http://localhost/api/inbox/conversations?ids=conv-1,conv-2,conv-3&markReadId=conv-1",
 			),
 		);
 
 		expect(response.status).toBe(200);
+		expect(listConversationsMock).not.toHaveBeenCalled();
 		expect(markConversationReadMock).toHaveBeenCalledTimes(1);
 		expect(markConversationReadMock).toHaveBeenCalledWith("conv-1", "ws-1");
+		expect(getConversationByIdMock).toHaveBeenCalledWith("conv-2", "ws-1");
+		expect(getConversationByIdMock).toHaveBeenCalledWith("conv-3", "ws-1");
 		await expect(response.json()).resolves.toMatchObject({
 			conversations: [
 				{ id: "conv-1", unreadCount: 0 },
 				{ id: "conv-2", unreadCount: 4 },
+				{ id: "conv-3", unreadCount: 0 },
 			],
 		});
 	});
@@ -195,6 +227,7 @@ describe("/api/inbox/conversations", () => {
 		);
 
 		expect(response.status).toBe(200);
+		expect(getConversationByIdMock).not.toHaveBeenCalled();
 		expect(markConversationReadMock).toHaveBeenCalledWith("conv-1", "ws-1");
 		await expect(response.json()).resolves.toEqual({ conversations: [] });
 	});
