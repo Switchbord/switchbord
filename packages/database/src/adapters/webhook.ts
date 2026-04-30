@@ -884,6 +884,33 @@ export const processStoredWebhookEventInSupabase = async (
 
 		// BORD-193: Consent keyword detection (supersedes H-06 opt-out-only logic)
 		if (!existingMessage.data) {
+			// Phase 5: Auto-unarchive: if this conversation was archived and a new inbound message
+			// arrives, bring it back into the normal inbox immediately. The realtime broadcast
+			// fires AFTER this update so clients receive archived_at=null in the update payload.
+			// Note: findOrCreateConversation also clears archived_at in its update path; this
+			// explicit block adds observability logging and acts as a belt-and-suspenders guard.
+			// biome-ignore lint/suspicious/noExplicitAny: archive columns pending generated types
+			const conv = conversation as any;
+			if (conv.archived_at != null) {
+				const unarchiveResult = await admin
+					.from("conversations")
+					.update({ archived_at: null, closed_at: null })
+					.eq("id", conversation.id)
+					.eq("workspace_id", context.workspaceId)
+					.not("archived_at", "is", null); // idempotent guard
+				if (unarchiveResult.error) {
+					console.error(
+						`[webhook] failed to auto-unarchive conversation ${conversation.id}:`,
+						unarchiveResult.error.message,
+					);
+					// Non-fatal: continue processing
+				} else {
+					console.log(
+						`[webhook] auto-unarchived conversation ${conversation.id} on new inbound from contact`,
+					);
+				}
+			}
+
 			// BORD-61: Auto-consent for new contacts — inbound message = implicit opt-in
 			// (they initiated contact). Do not re-subscribe previously unsubscribed contacts.
 			if (isNew && contact.subscriber_status !== "unsubscribed") {
