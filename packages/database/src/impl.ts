@@ -244,6 +244,7 @@ export type {
 // BORD-134: Conversation routing — manual assign, reassign, unassign
 import {
 	assignConversation as assignConversationRaw,
+	autoAssignConversationIfUnassigned as autoAssignConversationIfUnassignedRaw,
 	getOperatorWorkload as getOperatorWorkloadRaw,
 	getWorkspaceOperators as getWorkspaceOperatorsRaw,
 	type OperatorWithLoad,
@@ -304,6 +305,35 @@ export const assignConversationToOperator = async (
 		conversationId,
 		operatorId,
 	});
+};
+
+/**
+ * Auto-assigns a conversation to the given operator only when it currently has
+ * no assignee.  Race-safe: the underlying UPDATE is scoped with
+ * WHERE assignee_user_id IS NULL so concurrent replies from two operators are
+ * resolved at the DB level — the first writer wins.
+ *
+ * Fires a CONVERSATION_UPDATED broadcast when an assignment is made so the
+ * inbox sidebar updates in real time.
+ *
+ * Returns true if the assignment was made, false if already assigned.
+ */
+export const autoAssignConversationOnReply = async (
+	workspaceId: string,
+	conversationId: string,
+	operatorId: string,
+): Promise<boolean> => {
+	const assigned = await autoAssignConversationIfUnassignedRaw(
+		createAdminClient(),
+		{ workspaceId, conversationId, operatorId },
+	);
+	if (assigned) {
+		void broadcastEvent(workspaceId, CONVERSATION_UPDATED, {
+			conversationId,
+			action: "assigned",
+		});
+	}
+	return assigned;
 };
 
 export const unassignConversationFromOperator = async (

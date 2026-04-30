@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const appendOutboundMessageMock = vi.hoisted(() => vi.fn());
+const autoAssignConversationOnReplyMock = vi.hoisted(() => vi.fn());
 const createAdminClientMock = vi.hoisted(() => vi.fn());
 const resolveAccessMock = vi.hoisted(() => vi.fn());
 
@@ -17,6 +18,7 @@ vi.mock("@repo/auth/server", () => ({
 
 vi.mock("@repo/database", () => ({
 	appendOutboundMessage: appendOutboundMessageMock,
+	autoAssignConversationOnReply: autoAssignConversationOnReplyMock,
 	createAdminClient: createAdminClientMock,
 }));
 
@@ -55,6 +57,7 @@ const mockAssetLookup = (storageKeys: string[]) => {
 describe("POST inbox conversation messages", () => {
 	beforeEach(() => {
 		appendOutboundMessageMock.mockReset();
+		autoAssignConversationOnReplyMock.mockReset();
 		createAdminClientMock.mockReset();
 		resolveAccessMock.mockReset();
 		resolveAccessMock.mockResolvedValue({
@@ -62,6 +65,7 @@ describe("POST inbox conversation messages", () => {
 			workspace: { id: "ws-1" },
 		});
 		appendOutboundMessageMock.mockResolvedValue({ id: "msg-1" });
+		autoAssignConversationOnReplyMock.mockResolvedValue(true);
 		mockAssetLookup(["assets/ws-1/Futura1-abcdef123456-asset-1.jpeg"]);
 	});
 
@@ -238,5 +242,41 @@ describe("POST inbox conversation messages", () => {
 			error: "image_header_asset_not_found",
 		});
 		expect(appendOutboundMessageMock).not.toHaveBeenCalled();
+	});
+
+	it("auto-assigns the replying operator when the conversation is unassigned", async () => {
+		const response = await POST(
+			new Request("http://localhost/api/inbox/conversations/conv-1/messages", {
+				method: "POST",
+				headers: { "content-type": "application/json" },
+				body: JSON.stringify({ body: "Hello there", sendMode: "freeform" }),
+			}),
+			{ params: Promise.resolve({ conversationId: "conv-1" }) },
+		);
+
+		expect(response.status).toBe(201);
+		expect(autoAssignConversationOnReplyMock).toHaveBeenCalledWith(
+			"ws-1",
+			"conv-1",
+			"user-1",
+		);
+	});
+
+	it("still calls auto-assign even when it would be a no-op (already assigned)", async () => {
+		// Simulate the DB returning false — conversation already had an assignee.
+		autoAssignConversationOnReplyMock.mockResolvedValue(false);
+
+		const response = await POST(
+			new Request("http://localhost/api/inbox/conversations/conv-1/messages", {
+				method: "POST",
+				headers: { "content-type": "application/json" },
+				body: JSON.stringify({ body: "Follow-up", sendMode: "freeform" }),
+			}),
+			{ params: Promise.resolve({ conversationId: "conv-1" }) },
+		);
+
+		// Send still succeeds; ownership is unchanged.
+		expect(response.status).toBe(201);
+		expect(autoAssignConversationOnReplyMock).toHaveBeenCalledTimes(1);
 	});
 });

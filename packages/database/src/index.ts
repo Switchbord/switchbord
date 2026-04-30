@@ -143,6 +143,7 @@ export {
 	addLabelToConversationInWorkspace,
 	applySLAToConversationInWorkspace,
 	assignConversationToOperator,
+	autoAssignConversationOnReply,
 	bulkAddToSegment,
 	bulkDeleteContacts,
 	bulkExportContacts,
