@@ -11,12 +11,9 @@ import { createLogger } from "@repo/observability";
 
 // Worker build marker — bumped to force Railway redeploy when shared
 // packages (packages/database, packages/whatsapp, etc.) change code the
-// worker depends on. Railway only watches apps/worker/** by default, so
-// package-only PRs (e.g. BORD-342 inbound-media pipeline) otherwise
-// ship to apps/api + apps/app via Vercel but leave the worker stale.
-// When bumping, also ensure railway.worker.json watchPatterns cover the
-// relevant packages.
-const WORKER_BUILD_MARKER = "fix-realtime-broadcast-conversationid" as const;
+// worker depends on. Railway watches packages/**, but keeping this marker
+// visible in startup logs makes it easy to prove which worker build is live.
+const WORKER_BUILD_MARKER = "bord-475-worker-poll-1s" as const;
 
 export const runWorkerCycle = async (
 	queue?: JobQueue,
@@ -120,7 +117,11 @@ export const startWorker = (
 	const env = parseWorkerEnv(envOverride);
 	const queue = new JobQueue();
 	const logger = createLogger("worker");
-	logger.info("Worker starting", { buildMarker: WORKER_BUILD_MARKER });
+	logger.info("Worker starting", {
+		buildMarker: WORKER_BUILD_MARKER,
+		entrypoint: "apps/worker/src/index.ts",
+		pollIntervalMs: env.WORKER_POLL_INTERVAL_MS,
+	});
 	let stopped = false;
 	let currentTimeout: ReturnType<typeof setTimeout> | null = null;
 
@@ -154,7 +155,3 @@ export const startWorker = (
 		env,
 	};
 };
-
-if (import.meta.main) {
-	startWorker();
-}
