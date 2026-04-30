@@ -61,7 +61,6 @@ import {
 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useConversationPage } from "@/hooks/use-conversation-page";
 import { useInboxNotifications } from "@/hooks/use-inbox-notifications";
 import { usePublishMargaretContext } from "@/hooks/use-publish-margaret-context";
 import { formatDateTime } from "@/lib/format-date";
@@ -152,7 +151,7 @@ const formatCurrency = (value: number) =>
 		maximumFractionDigits: 0,
 	}).format(value);
 
-const DEFAULT_INBOX_PAGE_SIZE = 500;
+const DEFAULT_INBOX_PAGE_SIZE = 250;
 const NO_TEMPLATE_VALUE = "__none__";
 
 const toTimestamp = (value: string) => {
@@ -307,7 +306,10 @@ export const InboxWorkspace = ({
 		useState<string>(NO_TEMPLATE_VALUE);
 	const [localConversations, setLocalConversations] =
 		useState(initialConversations);
-	const { isLoadingMore, loadMore } = useConversationPage(localConversations);
+	const [hasMoreConversations, setHasMoreConversations] = useState(
+		initialConversations.length >= DEFAULT_INBOX_PAGE_SIZE,
+	);
+	const [isLoadingMore, setIsLoadingMore] = useState(false);
 	const [pendingSends, setPendingSends] = useState<
 		readonly PendingSendRequest[]
 	>([]);
@@ -438,6 +440,30 @@ export const InboxWorkspace = ({
 			return true;
 		});
 	}, [currentOperator?.id, filters, localConversations]);
+
+	const loadMoreConversations = useCallback(async () => {
+		if (isLoadingMore || !hasMoreConversations) return;
+		setIsLoadingMore(true);
+		try {
+			const params = new URLSearchParams({
+				limit: String(DEFAULT_INBOX_PAGE_SIZE),
+				offset: String(localConversations.length),
+			});
+			const response = await fetch(
+				`/api/inbox/conversations?${params.toString()}`,
+				{ cache: "no-store" },
+			);
+			if (!response.ok) return;
+			const payload = (await response.json()) as {
+				conversations?: Conversation[];
+			};
+			const incoming = payload.conversations ?? [];
+			setHasMoreConversations(incoming.length >= DEFAULT_INBOX_PAGE_SIZE);
+			setLocalConversations((current) => mergeConversations(current, incoming));
+		} finally {
+			setIsLoadingMore(false);
+		}
+	}, [hasMoreConversations, isLoadingMore, localConversations.length]);
 
 	// ── Keyboard shortcuts ────────────────────────────────────────────────
 
@@ -577,6 +603,7 @@ export const InboxWorkspace = ({
 			const conversation = localConversationsRef.current.find(
 				(item) => item.id === candidate.conversationId,
 			);
+			if (!conversation) return null;
 			if (
 				!canNotifyOperatorForConversation(
 					conversation,
@@ -585,7 +612,6 @@ export const InboxWorkspace = ({
 			) {
 				return null;
 			}
-			if (!conversation) return null;
 
 			const notificationConversation =
 				buildNotificationConversationForRealtimeCandidate(
@@ -598,6 +624,7 @@ export const InboxWorkspace = ({
 		},
 		[],
 	);
+
 	const selectedPendingSendCount = useMemo(
 		() =>
 			selectedConversation
@@ -796,6 +823,9 @@ export const InboxWorkspace = ({
 		setLocalConversations((current) =>
 			mergeConversations(current, initialConversations),
 		);
+		setHasMoreConversations(
+			initialConversations.length >= DEFAULT_INBOX_PAGE_SIZE,
+		);
 		setSelectedId((current) => {
 			const preferredId =
 				initialConversationId &&
@@ -817,6 +847,16 @@ export const InboxWorkspace = ({
 	useEffect(() => {
 		selectedConversationIdRef.current = selectedId;
 	}, [selectedId]);
+
+	useEffect(() => {
+		const warmOnGesture = () => warmAudio();
+		window.addEventListener("pointerdown", warmOnGesture, { once: true });
+		window.addEventListener("keydown", warmOnGesture, { once: true });
+		return () => {
+			window.removeEventListener("pointerdown", warmOnGesture);
+			window.removeEventListener("keydown", warmOnGesture);
+		};
+	}, [warmAudio]);
 
 	useEffect(() => {
 		if (
@@ -1162,6 +1202,7 @@ export const InboxWorkspace = ({
 				body,
 				sendMode: payload.sendMode,
 				templateName,
+				authorLabel: currentOperator?.name,
 			});
 			const payloadWithClientId: PendingSendPayload = {
 				...payload,
@@ -1174,7 +1215,7 @@ export const InboxWorkspace = ({
 				payload: payloadWithClientId,
 			});
 		},
-		[enqueuePendingSend],
+		[enqueuePendingSend, currentOperator?.name],
 	);
 
 	const retryPendingSend = useCallback(
@@ -1329,7 +1370,7 @@ export const InboxWorkspace = ({
 				direction: "outbound",
 				deliveryStatus: "queued",
 				sendMode: "media",
-				authorLabel: t("operatorFallback"),
+				authorLabel: currentOperator?.name ?? t("operatorFallback"),
 				body: draft.trim() || uploadData.filename,
 				createdAt: new Date().toISOString(),
 				meta: { mediaType: uploadData.mediaType },
@@ -1989,7 +2030,7 @@ export const InboxWorkspace = ({
 					onToggleCampaign={toggleCampaignFilter}
 					assignedToMeOnly={filters.assignedToMe}
 					onAssignedToMeToggle={(value) => setFilters({ assignedToMe: value })}
-					onLoadMore={loadMore}
+					onLoadMore={hasMoreConversations ? loadMoreConversations : undefined}
 					isLoadingMore={isLoadingMore}
 					onShowArchivedChange={(v) => void handleShowArchivedChange(v)}
 				>
