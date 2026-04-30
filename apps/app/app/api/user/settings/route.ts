@@ -6,13 +6,14 @@ import {
 } from "@repo/database";
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { LOCALE_COOKIE, locales, type Locale } from "@/i18n/routing";
 import { resolveOperatorWorkspaceAccessForRequest } from "@/lib/operator-access";
 
 const settingsSchema = z.object({
 	firstName: z.string().max(80).optional(),
 	lastName: z.string().max(80).optional(),
 	avatarUrl: z.string().max(2048).nullable().optional(),
-	locale: z.enum(["en", "it"]).optional(),
+	locale: z.enum(["en", "it", "es", "de", "fr", "pt", "zh"]).optional(),
 	preferences: z.unknown().optional(),
 });
 
@@ -80,5 +81,22 @@ export const PATCH = async (request: Request) => {
 				: {}),
 		}),
 	});
-	return NextResponse.json({ profile });
+
+	const response = NextResponse.json({ profile });
+
+	// Persist locale choice to cookie so layout.tsx picks it up on the next
+	// server render without requiring a DB fetch. The cookie is device-scoped
+	// (intentional) — survives logout so the device remembers the operator's
+	// language even after signing out and back in.
+	const savedLocale = profile.locale;
+	if (locales.includes(savedLocale as Locale)) {
+		response.cookies.set(LOCALE_COOKIE, savedLocale, {
+			path: "/",
+			maxAge: 60 * 60 * 24 * 365, // 1 year
+			sameSite: "lax",
+			httpOnly: false, // readable by client-side locale resolvers
+		});
+	}
+
+	return response;
 };
