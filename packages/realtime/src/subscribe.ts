@@ -15,6 +15,14 @@
  * by the same user are also received (matches postgres_changes behaviour).
  */
 import type { RealtimeChannel, SupabaseClient } from "@supabase/supabase-js";
+import {
+	CONVERSATION_CREATED,
+	CONVERSATION_UPDATED,
+	MESSAGE_NEW,
+	MESSAGE_UPDATED,
+	TYPING_START,
+	TYPING_STOP,
+} from "./types";
 
 // ---------------------------------------------------------------------------
 // Callback types
@@ -100,9 +108,15 @@ export function subscribeToWorkspace(
 			client,
 			messagesChannel(workspaceId),
 			(event, payload) => {
-				if (event === "MESSAGE_NEW" && callbacks.onMessageNew) {
+				if (
+					(event === "MESSAGE_NEW" || event === MESSAGE_NEW) &&
+					callbacks.onMessageNew
+				) {
 					callbacks.onMessageNew(payload as Record<string, unknown>);
-				} else if (event === "MESSAGE_UPDATED" && callbacks.onMessageUpdated) {
+				} else if (
+					(event === "MESSAGE_UPDATED" || event === MESSAGE_UPDATED) &&
+					callbacks.onMessageUpdated
+				) {
 					callbacks.onMessageUpdated(payload as Record<string, unknown>);
 				}
 			},
@@ -116,12 +130,14 @@ export function subscribeToWorkspace(
 			conversationsChannel(workspaceId),
 			(event, payload) => {
 				if (
-					event === "CONVERSATION_UPDATED" &&
+					(event === "CONVERSATION_UPDATED" ||
+						event === CONVERSATION_UPDATED) &&
 					callbacks.onConversationUpdated
 				) {
 					callbacks.onConversationUpdated(payload as Record<string, unknown>);
 				} else if (
-					event === "CONVERSATION_CREATED" &&
+					(event === "CONVERSATION_CREATED" ||
+						event === CONVERSATION_CREATED) &&
 					callbacks.onConversationCreated
 				) {
 					callbacks.onConversationCreated(payload as Record<string, unknown>);
@@ -136,9 +152,15 @@ export function subscribeToWorkspace(
 			client,
 			typingChannel(workspaceId),
 			(event, payload) => {
-				if (event === "TYPING_START" && callbacks.onTypingStart) {
+				if (
+					(event === "TYPING_START" || event === TYPING_START) &&
+					callbacks.onTypingStart
+				) {
 					callbacks.onTypingStart(payload as Record<string, unknown>);
-				} else if (event === "TYPING_STOP" && callbacks.onTypingStop) {
+				} else if (
+					(event === "TYPING_STOP" || event === TYPING_STOP) &&
+					callbacks.onTypingStop
+				) {
 					callbacks.onTypingStop(payload as Record<string, unknown>);
 				}
 			},

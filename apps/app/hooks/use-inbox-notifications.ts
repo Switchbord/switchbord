@@ -26,8 +26,17 @@ interface InboxNotificationState {
 	onInboundMessage: (
 		conversationId: string | null,
 		notification?: MsnPopupNotification | null,
+		options?: { playSound?: boolean },
 	) => void;
 }
+
+export const shouldDisplayMsnPopupNotification = ({
+	hasFocus,
+	hidden,
+}: {
+	hasFocus: boolean;
+	hidden: boolean;
+}) => hidden || !hasFocus;
 
 /** Hook that manages inbound-message notifications (audio + visual). */
 export function useInboxNotifications(
@@ -80,6 +89,7 @@ export function useInboxNotifications(
 		(
 			conversationId: string | null,
 			notification?: MsnPopupNotification | null,
+			options?: { playSound?: boolean },
 		) => {
 			// Don't notify for the currently open conversation
 			if (conversationId && selectedIdRef.current === conversationId) {
@@ -91,12 +101,15 @@ export function useInboxNotifications(
 
 			const shouldShowPopup =
 				typeof document !== "undefined" &&
-				(document.hidden || !document.hasFocus());
+				shouldDisplayMsnPopupNotification({
+					hasFocus: document.hasFocus(),
+					hidden: document.hidden,
+				});
 			if (currentPrefs.popupEnabled && notification && shouldShowPopup) {
 				setPopupNotification(notification);
 			}
 
-			if (currentPrefs.soundEnabled) {
+			if (currentPrefs.soundEnabled && options?.playSound !== false) {
 				playNotificationSound(currentPrefs.soundVariant);
 			}
 		},

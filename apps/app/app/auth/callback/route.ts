@@ -1,10 +1,11 @@
 import { analytics } from "@repo/analytics/server";
 import { parseSafeNextPath } from "@repo/auth/components/redirect-paths";
 import { createServerSupabaseClient } from "@repo/auth/server";
-import { resolveOperatorWorkspaceAccess } from "@repo/database";
+import { getUserSettingsProfile, resolveOperatorWorkspaceAccess } from "@repo/database";
 import type { OperatorAccessState } from "@repo/domain";
 import type { NextRequest } from "next/server";
 import { NextResponse } from "next/server";
+import { LOCALE_COOKIE, locales, type Locale } from "@/i18n/routing";
 
 /**
  * Validates that a redirect URL is safe (same-origin or trusted host).
@@ -147,8 +148,9 @@ export const GET = async (request: NextRequest) => {
 				// Resolve the user's workspace access state to determine where to
 				// redirect after authentication.
 				let redirectPath: string;
+				let access: OperatorAccessState | null = null;
 				try {
-					const access = await resolveOperatorWorkspaceAccess({
+					access = await resolveOperatorWorkspaceAccess({
 						userId,
 						email: session.user.email,
 						emailConfirmed: Boolean(session.user.email_confirmed_at),
@@ -164,7 +166,32 @@ export const GET = async (request: NextRequest) => {
 				}
 
 				const redirectUrl = new URL(redirectPath, origin);
-				return NextResponse.redirect(redirectUrl);
+				const redirectResponse = NextResponse.redirect(redirectUrl);
+
+				// Hydrate the locale cookie from the user's DB preference so the
+				// device serves the right language immediately, even on a fresh browser.
+				// Best-effort: skip silently if the DB fetch fails.
+				try {
+					if (access?.status === "active" && access.workspace) {
+						const profile = await getUserSettingsProfile({
+							workspaceId: access.workspace.id,
+							userId,
+							email: session.user.email ?? null,
+						});
+						if (locales.includes(profile.locale as Locale)) {
+							redirectResponse.cookies.set(LOCALE_COOKIE, profile.locale, {
+								path: "/",
+								maxAge: 60 * 60 * 24 * 365,
+								sameSite: "lax",
+								httpOnly: false,
+							});
+						}
+					}
+				} catch {
+					// Non-fatal — locale cookie will be set on next settings save.
+				}
+
+				return redirectResponse;
 			}
 
 			console.error(

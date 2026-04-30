@@ -31,7 +31,7 @@ export interface UserSettingsProfile {
 	};
 }
 
-const SUPPORTED_LOCALES = new Set(["en", "it"]);
+const SUPPORTED_LOCALES = new Set(["en", "it", "es", "de", "fr", "pt", "zh"]);
 
 const normalizeText = (value: unknown) =>
 	typeof value === "string" ? value.trim() : "";

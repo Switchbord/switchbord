@@ -211,6 +211,10 @@ export const appendOutboundMessageInSupabase = async (
 		readonly flowCta?: string;
 		readonly flowAction?: "navigate" | "data_exchange";
 		readonly flowActionPayload?: Record<string, unknown>;
+		/** Operator/agent display name written to author_label. Falls back to "Operator". */
+		readonly authorLabel?: string;
+		/** auth.users.id of the operator who sent this message. Stored for audit/attribution. */
+		readonly createdBy?: string;
 	},
 	workspaceId: string,
 ): Promise<Message | null> => {
@@ -360,7 +364,8 @@ export const appendOutboundMessageInSupabase = async (
 	}
 
 	const createdAt = nowIso();
-	const insertResult = await admin
+	// biome-ignore lint/suspicious/noExplicitAny: created_by pending generated types refresh
+	const insertResult = await (admin as any)
 		.from("messages")
 		.insert({
 			workspace_id: conversation.workspace_id,
@@ -371,7 +376,8 @@ export const appendOutboundMessageInSupabase = async (
 			direction: "outbound",
 			status: "queued",
 			send_mode: input.sendMode ?? "freeform",
-			author_label: "Operator",
+			author_label: input.authorLabel ?? "Operator",
+			created_by: input.createdBy ?? null,
 			body: input.body,
 			template_name: input.templateName ?? null,
 			payload: {

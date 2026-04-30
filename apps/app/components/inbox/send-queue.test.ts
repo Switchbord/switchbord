@@ -36,6 +36,25 @@ describe("send queue helpers", () => {
 		});
 	});
 
+	it("uses authorLabel when provided, falls back to Operator", () => {
+		const withName = buildOptimisticMessage({
+			body: "Hi",
+			sendMode: "freeform",
+			authorLabel: "Alice Smith",
+			localMessageId: "local-named",
+			createdAt: "2026-04-29T10:00:00Z",
+		});
+		expect(withName.authorLabel).toBe("Alice Smith");
+
+		const withFallback = buildOptimisticMessage({
+			body: "Hi",
+			sendMode: "freeform",
+			localMessageId: "local-anon",
+			createdAt: "2026-04-29T10:00:00Z",
+		});
+		expect(withFallback.authorLabel).toBe("Operator");
+	});
+
 	it("replaces the local optimistic message with the server message when accepted", () => {
 		const conversation = {
 			id: "conv-1",
