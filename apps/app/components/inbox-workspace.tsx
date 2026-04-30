@@ -69,6 +69,7 @@ import { useInboxShortcuts } from "@/lib/inbox-keyboard-shortcuts";
 import {
 	buildMsnPopupNotification,
 	canNotifyOperatorForConversation,
+	type MsnPopupNotification,
 } from "@/lib/msn-popup-notifications";
 import { syncNotificationPrefsFromUserSettings } from "@/lib/notification-prefs";
 import type { SavedViewFilters } from "@/lib/saved-views";
@@ -246,6 +247,112 @@ const mergeConversations = (
 	return merged.sort(
 		(a, b) => toTimestamp(b.lastMessageAt) - toTimestamp(a.lastMessageAt),
 	);
+};
+
+type InboxConversationFetch = typeof fetch;
+
+type InboundNotificationHandler = (
+	conversationId: string | null,
+	notification?: MsnPopupNotification | null,
+) => void;
+
+const getConversationIdFromMessageRecord = (record: Record<string, unknown>) =>
+	typeof record.conversation_id === "string" ? record.conversation_id : null;
+
+const buildNotificationFromMessageRecord = (
+	record: Record<string, unknown>,
+	conversation: Conversation,
+) =>
+	buildMsnPopupNotification({
+		...conversation,
+		lastMessageAt:
+			typeof record.created_at === "string"
+				? record.created_at
+				: conversation.lastMessageAt,
+		messages: [
+			...conversation.messages,
+			{
+				id: typeof record.id === "string" ? record.id : crypto.randomUUID(),
+				direction: "inbound",
+				deliveryStatus: "delivered",
+				authorLabel: conversation.contact.name,
+				body:
+					typeof record.body === "string" ? record.body : "New inbound message",
+				createdAt:
+					typeof record.created_at === "string"
+						? record.created_at
+						: new Date().toISOString(),
+			},
+		],
+	});
+
+export const notifyForInboundMessageRecord = async ({
+	record,
+	localConversations,
+	operatorId,
+	fetcher = fetch,
+	onInboundMessage,
+	onConversationFetched,
+}: {
+	record: Record<string, unknown>;
+	localConversations: readonly Conversation[];
+	operatorId: string | null | undefined;
+	fetcher?: InboxConversationFetch;
+	onInboundMessage: InboundNotificationHandler;
+	onConversationFetched?: (conversation: Conversation) => void;
+}): Promise<MsnPopupNotification | null> => {
+	const conversationId = getConversationIdFromMessageRecord(record);
+	if (!conversationId) return null;
+
+	const localConversation = localConversations.find(
+		(conversation) => conversation.id === conversationId,
+	);
+	if (
+		localConversation &&
+		canNotifyOperatorForConversation(localConversation, operatorId)
+	) {
+		const notification = buildNotificationFromMessageRecord(
+			record,
+			localConversation,
+		);
+		onInboundMessage(conversationId, notification);
+		return notification;
+	}
+
+	try {
+		const params = new URLSearchParams({ ids: conversationId });
+		const response = await fetcher(
+			`/api/inbox/conversations?${params.toString()}`,
+			{ cache: "no-store" },
+		);
+		if (!response.ok) {
+			return null;
+		}
+
+		const payload = (await response.json()) as {
+			conversations?: Conversation[];
+		};
+		const fetchedConversation = payload.conversations?.find(
+			(conversation) => conversation.id === conversationId,
+		);
+		if (!fetchedConversation) {
+			return null;
+		}
+		onConversationFetched?.(fetchedConversation);
+
+		if (!canNotifyOperatorForConversation(fetchedConversation, operatorId)) {
+			return null;
+		}
+
+		const notification = buildNotificationFromMessageRecord(
+			record,
+			fetchedConversation,
+		);
+		onInboundMessage(conversationId, notification);
+		return notification;
+	} catch {
+		return null;
+	}
 };
 
 export const InboxWorkspace = ({
@@ -566,51 +673,21 @@ export const InboxWorkspace = ({
 		currentOperatorIdRef.current = currentOperator?.id ?? null;
 	}, [currentOperator?.id]);
 
-	const buildNotificationForMessageRecord = useCallback(
-		(record: Record<string, unknown>) => {
-			const conversationId =
-				typeof record.conversation_id === "string"
-					? record.conversation_id
-					: null;
-			if (!conversationId) return null;
-			const conversation = localConversationsRef.current.find(
-				(item) => item.id === conversationId,
-			);
-			if (
-				!canNotifyOperatorForConversation(
-					conversation,
-					currentOperatorIdRef.current,
-				)
-			) {
-				return null;
-			}
-			if (!conversation) return null;
-			return buildMsnPopupNotification({
-				...conversation,
-				lastMessageAt:
-					typeof record.created_at === "string"
-						? record.created_at
-						: conversation.lastMessageAt,
-				messages: [
-					...conversation.messages,
-					{
-						id: typeof record.id === "string" ? record.id : crypto.randomUUID(),
-						direction: "inbound",
-						deliveryStatus: "delivered",
-						authorLabel: conversation.contact.name,
-						body:
-							typeof record.body === "string"
-								? record.body
-								: "New inbound message",
-						createdAt:
-							typeof record.created_at === "string"
-								? record.created_at
-								: new Date().toISOString(),
-					},
-				],
-			});
-		},
-		[],
+	const notifyForInboundMessage = useCallback(
+		(record: Record<string, unknown>) =>
+			notifyForInboundMessageRecord({
+				record,
+				localConversations: localConversationsRef.current,
+				operatorId: currentOperatorIdRef.current,
+				onInboundMessage,
+				onConversationFetched: (conversation) => {
+					if (!isMountedRef.current) return;
+					setLocalConversations((current) =>
+						mergeConversations(current, [conversation]),
+					);
+				},
+			}),
+		[onInboundMessage],
 	);
 	const selectedPendingSendCount = useMemo(
 		() =>
@@ -965,10 +1042,7 @@ export const InboxWorkspace = ({
 				event.new &&
 				event.new.direction === "inbound"
 			) {
-				const notification = buildNotificationForMessageRecord(event.new);
-				if (notification) {
-					onInboundMessage(conversationId, notification);
-				}
+				void notifyForInboundMessage(event.new);
 			}
 		};
 
@@ -1078,7 +1152,7 @@ export const InboxWorkspace = ({
 			void supabase.removeChannel(realtimeChannel);
 			void supabase.removeChannel(broadcastChannel);
 		};
-	}, [workspaceId, refreshConversations, onInboundMessage]);
+	}, [workspaceId, refreshConversations, notifyForInboundMessage]);
 
 	const enqueuePendingSend = useCallback(
 		(request: PendingSendRequest) => {
