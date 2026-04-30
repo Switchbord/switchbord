@@ -56,6 +56,7 @@ import {
 	hasWorkspaceFeatureAccess,
 	type WorkspaceFeature,
 } from "@/lib/workspace-role-access";
+import { version as appVersion } from "../../../package.json";
 import { useCommandPalette } from "./command-palette-provider";
 import { SupportDialog } from "./support-dialog";
 import { WorkspaceSwitcher } from "./workspace-switcher";
@@ -236,6 +237,7 @@ export const OperatorSidebar = ({
 	locale: _locale = "en",
 	userDisplayName,
 	userEmail,
+	buildVersion,
 }: {
 	environmentLabel: string;
 	currentWorkspace: WorkspaceInfo;
@@ -245,6 +247,7 @@ export const OperatorSidebar = ({
 	locale?: Locale;
 	userDisplayName?: string;
 	userEmail?: string | null;
+	buildVersion?: string;
 }) => {
 	const pathname = usePathname();
 	const [isSupportOpen, setIsSupportOpen] = useState(false);
@@ -600,6 +603,15 @@ export const OperatorSidebar = ({
 									logOut: t("auth.userButton.logOut"),
 								}}
 							/>
+						</div>
+					</SidebarMenuItem>
+					<SidebarMenuItem>
+						<div className="group-data-[collapsible=icon]:hidden flex flex-col gap-0.5 px-2 pb-1 text-[10px] text-sidebar-foreground/40 font-mono leading-tight">
+							<span>
+								v{appVersion}
+								{buildVersion ? ` · ${buildVersion.slice(0, 12)}` : ""}
+							</span>
+							<span>&copy; {new Date().getFullYear()} Switchbord.ai</span>
 						</div>
 					</SidebarMenuItem>
 				</SidebarMenu>

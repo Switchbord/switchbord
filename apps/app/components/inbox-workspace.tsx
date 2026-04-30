@@ -39,8 +39,6 @@ import {
 	subscribeToWorkspaceGeneric as subscribeToWorkspaceLegacy,
 } from "@repo/realtime";
 import {
-	ActivityIcon,
-	AlertTriangleIcon,
 	CheckIcon,
 	Clock3Icon,
 	ContactRoundIcon,
@@ -56,6 +54,8 @@ import {
 	ShieldCheckIcon,
 	SparklesIcon,
 	StickyNoteIcon,
+	VolumeIcon,
+	VolumeXIcon,
 	XIcon,
 } from "lucide-react";
 import { useTranslations } from "next-intl";
@@ -269,7 +269,8 @@ export const InboxWorkspace = ({
 			? initialConversationId
 			: (initialConversations[0]?.id ?? ""),
 	);
-	const { onInboundMessage } = useInboxNotifications(selectedId || null);
+	const { onInboundMessage, prefs, setPrefs, warmAudio } =
+		useInboxNotifications(selectedId || null);
 	const selectedConversationIdRef = useRef(selectedId);
 	const {
 		getDraft,
@@ -842,6 +843,12 @@ export const InboxWorkspace = ({
 					? record.conversation_id
 					: null;
 			queueConversationRefresh(conversationId);
+			// Fire notification sound for inbound inserts via the postgres_changes
+			// path. We identify inbound messages by direction="inbound" and only
+			// fire for INSERT events (event.old is absent).
+			if (!event.old && event.new && event.new.direction === "inbound") {
+				onInboundMessage(conversationId);
+			}
 		};
 
 		const handleConversationChange = (event: {
@@ -1750,20 +1757,6 @@ export const InboxWorkspace = ({
 					</span>
 					<span>{t("stats.queued")}</span>
 				</div>
-				<div className="inline-flex items-center gap-2 rounded-full border border-border/70 bg-muted/30 px-3 py-1.5">
-					<AlertTriangleIcon className="size-3.5" />
-					<span className="font-medium text-foreground tabular-nums">
-						{runtimeStatus.failedWebhookCount}
-					</span>
-					<span>{t("stats.webhookFailures")}</span>
-				</div>
-				<div className="inline-flex items-center gap-2 rounded-full border border-border/70 bg-muted/30 px-3 py-1.5">
-					<ActivityIcon className="size-3.5" />
-					<span className="font-medium text-foreground tabular-nums">
-						{runtimeStatus.providerLatencyMsP95} ms
-					</span>
-					<span>p95</span>
-				</div>
 				{isRefreshingConversation ? (
 					<span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/20 bg-emerald-50 px-3 py-1.5 text-xs font-medium text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300">
 						<span className="size-1.5 rounded-full bg-emerald-500" />
@@ -1780,11 +1773,26 @@ export const InboxWorkspace = ({
 					variant="ghost"
 					size="icon"
 					className="size-8"
-					onClick={() => setShortcutsHelpOpen(true)}
-					title={t("shortcuts.title")}
+					onClick={() => {
+						warmAudio();
+						setPrefs({ ...prefs, soundEnabled: !prefs.soundEnabled });
+					}}
+					title={
+						prefs.soundEnabled
+							? t("shortcuts.muteNotifications")
+							: t("shortcuts.unmuteNotifications")
+					}
 				>
-					<KeyboardIcon className="size-4" />
-					<span className="sr-only">{t("shortcuts.title")}</span>
+					{prefs.soundEnabled ? (
+						<VolumeIcon className="size-4" />
+					) : (
+						<VolumeXIcon className="size-4" />
+					)}
+					<span className="sr-only">
+						{prefs.soundEnabled
+							? t("shortcuts.muteNotifications")
+							: t("shortcuts.unmuteNotifications")}
+					</span>
 				</Button>
 				<SavedViewsMenu
 					workspaceId={workspaceId ?? ""}
@@ -2267,6 +2275,7 @@ export const InboxWorkspace = ({
 												</div>
 												<Textarea
 													ref={composeRef}
+													onFocus={() => warmAudio()}
 													onChange={(event) => {
 														setDraft(event.target.value);
 														// BORD-347: broadcast typing (debounced at 1.5s).
@@ -2341,6 +2350,22 @@ export const InboxWorkspace = ({
 														mode={sendMode}
 														onToggle={toggleSendMode}
 													/>
+													<Button
+														variant="ghost"
+														size="icon"
+														className="size-7 text-muted-foreground hover:text-foreground"
+														type="button"
+														onClick={() => {
+															warmAudio();
+															setShortcutsHelpOpen(true);
+														}}
+														title={t("shortcuts.title")}
+													>
+														<KeyboardIcon className="size-3.5" />
+														<span className="sr-only">
+															{t("shortcuts.title")}
+														</span>
+													</Button>
 												</div>
 											</div>
 											<div className="space-y-3">

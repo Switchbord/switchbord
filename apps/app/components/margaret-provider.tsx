@@ -15,6 +15,7 @@ interface AppShellClientProps {
 	locale?: Locale;
 	userDisplayName?: string;
 	userEmail?: string | null;
+	buildVersion?: string;
 	children: React.ReactNode;
 }
 
@@ -26,6 +27,7 @@ export function MargaretProvider({
 	locale = "en",
 	userDisplayName,
 	userEmail,
+	buildVersion,
 	children,
 }: AppShellClientProps) {
 	const [isMargaretOpen, setIsMargaretOpen] = useState(false);
@@ -45,6 +47,7 @@ export function MargaretProvider({
 				locale={locale}
 				userDisplayName={userDisplayName}
 				userEmail={userEmail}
+				buildVersion={buildVersion}
 			/>
 			{children}
 			<MargaretPanel

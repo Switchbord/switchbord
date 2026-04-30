@@ -30,7 +30,6 @@ import type { BreadcrumbCrumb } from "@/lib/derive-breadcrumbs";
 import { shouldShowGettingStartedFlow } from "@/lib/onboarding-access";
 import { resolveOperatorWorkspaceAccessForRequest } from "@/lib/operator-access";
 import type { WorkspaceInfo } from "@/lib/workspace-context";
-import { version as appVersion } from "../../../package.json";
 import { AppShellBreadcrumbs } from "./app-shell-breadcrumbs";
 import { CommandPalette } from "./command-palette";
 import { CommandPaletteProvider } from "./command-palette-provider";
@@ -49,9 +48,6 @@ const formatEnvironmentLabel = (environment: RuntimeStatus["environment"]) => {
 			return "Local";
 	}
 };
-
-const formatBuildLabel = (buildVersion: string) =>
-	buildVersion.length > 12 ? buildVersion.slice(0, 12) : buildVersion;
 
 /**
  * Multi-level breadcrumb: [{ label: "Settings", href?: "/settings" }, { label: "Provider" }]
@@ -216,6 +212,7 @@ export const AppShell = async ({
 					locale={locale}
 					userDisplayName={currentUserDisplayName}
 					userEmail={authState.user?.email ?? null}
+					buildVersion={resolvedRuntimeStatus.buildVersion}
 				>
 					<SidebarInset>
 						<header className="sticky top-0 z-20 flex h-14 items-center gap-3 border-b bg-background/90 px-4 backdrop-blur">
@@ -232,15 +229,6 @@ export const AppShell = async ({
 								) : (
 									<AppShellBreadcrumbs crumbs={crumbItems} />
 								)}
-							</div>
-							<div className="ml-auto flex items-center gap-3 text-xs text-muted-foreground">
-								<span className="hidden md:inline font-mono">
-									v{appVersion} &middot;{" "}
-									{formatBuildLabel(resolvedRuntimeStatus.buildVersion)}
-								</span>
-								<span className="hidden lg:inline">
-									&copy; {new Date().getFullYear()} Switchbord.ai
-								</span>
 							</div>
 							{actions ? (
 								<div className="flex items-center gap-2">{actions}</div>

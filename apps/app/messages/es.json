@@ -862,7 +862,9 @@
 			"newMessage": "Nuevo mensaje",
 			"conversationRegionLabel": "Conversación",
 			"shortcuts": {
-				"title": "Atajos de teclado"
+				"title": "Atajos de teclado",
+				"muteNotifications": "Silenciar sonido de notificación",
+				"unmuteNotifications": "Activar sonido de notificación"
 			},
 			"stats": {
 				"archived": "archivados",

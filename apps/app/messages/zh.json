@@ -862,7 +862,9 @@
 			"newMessage": "新消息",
 			"conversationRegionLabel": "对话",
 			"shortcuts": {
-				"title": "键盘快捷键"
+				"title": "键盘快捷键",
+				"muteNotifications": "Mute notification sound",
+				"unmuteNotifications": "Unmute notification sound"
 			},
 			"stats": {
 				"archived": "已归档",
