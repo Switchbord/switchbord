@@ -106,4 +106,57 @@ describe("TemplateVariablesDialog", () => {
 			}),
 		);
 	});
+
+	it("defaults the send-time image to the approved template sample URL", async () => {
+		const onConfirm = vi.fn();
+		render(
+			<TemplateVariablesDialog
+				isSending={false}
+				onConfirm={onConfirm}
+				onOpenChange={vi.fn()}
+				open
+				template={{
+					...imageHeaderTemplate,
+					components: [
+						{
+							type: "HEADER",
+							format: "IMAGE",
+							example: {
+								header_handle: ["approval-handle"],
+								header_url: ["https://cdn.example.com/Futura1.jpeg"],
+							},
+						},
+						{ type: "BODY", text: "Ciao, vuoi informazioni?" },
+					],
+				}}
+			/>,
+		);
+
+		expect(
+			screen.getAllByAltText("Selected template header").length,
+		).toBeGreaterThan(0);
+		expect(
+			screen
+				.getByRole("button", { name: "Send template" })
+				.hasAttribute("disabled"),
+		).toBe(false);
+
+		fireEvent.click(screen.getByRole("button", { name: "Send template" }));
+
+		expect(onConfirm).toHaveBeenCalledWith(
+			expect.objectContaining({
+				templateComponents: [
+					{
+						type: "header",
+						parameters: [
+							{
+								type: "image",
+								image: { link: "https://cdn.example.com/Futura1.jpeg" },
+							},
+						],
+					},
+				],
+			}),
+		);
+	});
 });

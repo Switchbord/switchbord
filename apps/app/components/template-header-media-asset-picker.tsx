@@ -4,6 +4,7 @@ import { Button } from "@repo/design-system/components/ui/button";
 import {
 	Dialog,
 	DialogContent,
+	DialogDescription,
 	DialogHeader,
 	DialogTitle,
 	DialogTrigger,
@@ -50,6 +51,9 @@ export function TemplateHeaderMediaAssetPicker({
 					<DialogContent className="max-w-3xl">
 						<DialogHeader>
 							<DialogTitle>Select image header asset</DialogTitle>
+							<DialogDescription>
+								Choose a workspace image to send with this template header.
+							</DialogDescription>
 						</DialogHeader>
 						<AssetLibrary
 							assetType="image"

@@ -33,17 +33,25 @@ import { POST } from "./route";
 
 const workspaceImageLink =
 	"https://cdn.example.com/workspace-assets/assets/ws-1/Futura1-abcdef123456-asset-1.jpeg";
+const legacyAttachmentImageLink =
+	"https://cdn.example.com/workspace-attachments/assets/ws-1/Futura1-abcdef123456-asset-1.webp";
+
+const bucketForStorageKey = (storageKey: string) =>
+	storageKey.endsWith(".webp") ? "workspace-attachments" : "workspace-assets";
+
+const publicUrlForStorageKey = (storageKey: string) =>
+	`https://cdn.example.com/${bucketForStorageKey(storageKey)}/${storageKey}`;
 
 const mockAssetLookup = (storageKeys: string[]) => {
 	const inMock = vi.fn().mockResolvedValue({
 		data: storageKeys.map((storage_key) => ({
+			bucket: bucketForStorageKey(storage_key),
 			storage_key,
-			public_url: `https://cdn.example.com/workspace-assets/${storage_key}`,
+			public_url: publicUrlForStorageKey(storage_key),
 		})),
 		error: null,
 	});
-	const eq3 = vi.fn(() => ({ in: inMock }));
-	const eq2 = vi.fn(() => ({ eq: eq3 }));
+	const eq2 = vi.fn(() => ({ in: inMock }));
 	const eq1 = vi.fn(() => ({ eq: eq2 }));
 	const select = vi.fn(() => ({ eq: eq1 }));
 	createAdminClientMock.mockReturnValue({
@@ -104,6 +112,53 @@ describe("POST inbox conversation messages", () => {
 							{
 								type: "image",
 								image: { link: workspaceImageLink },
+							},
+						],
+					},
+				],
+			}),
+			"ws-1",
+		);
+	});
+
+	it("accepts legacy workspace attachment image headers recorded as asset files", async () => {
+		mockAssetLookup(["assets/ws-1/Futura1-abcdef123456-asset-1.webp"]);
+		const response = await POST(
+			new Request("http://localhost/api/inbox/conversations/conv-1/messages", {
+				method: "POST",
+				headers: { "content-type": "application/json" },
+				body: JSON.stringify({
+					body: "Ciao Maria",
+					sendMode: "template",
+					templateName: "futura_photo_prompt",
+					templateLocale: "it",
+					templateComponents: [
+						{
+							type: "header",
+							parameters: [
+								{
+									type: "image",
+									image: { link: legacyAttachmentImageLink },
+								},
+							],
+						},
+					],
+				}),
+			}),
+			{ params: Promise.resolve({ conversationId: "conv-1" }) },
+		);
+
+		expect(response.status).toBe(201);
+		expect(appendOutboundMessageMock).toHaveBeenCalledWith(
+			"conv-1",
+			expect.objectContaining({
+				templateComponents: [
+					{
+						type: "header",
+						parameters: [
+							{
+								type: "image",
+								image: { link: legacyAttachmentImageLink },
 							},
 						],
 					},

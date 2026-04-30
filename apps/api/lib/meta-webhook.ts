@@ -9,6 +9,7 @@ import {
 	recordWebhookEvent,
 	resolveWorkspaceByPhoneNumberId,
 	resolveWorkspaceByVerifyToken,
+	resolveWorkspaceByWabaId,
 	resolveWorkspaceSecret,
 } from "@repo/database";
 import { keys } from "@repo/database/keys";
@@ -40,6 +41,41 @@ const extractPhoneNumberId = (payload: unknown): string | undefined => {
 	} catch {
 		return undefined;
 	}
+};
+
+const TEMPLATE_LIFECYCLE_FIELDS = new Set([
+	"message_template_status_update",
+	"message_template_quality_update",
+	"message_template_components_update",
+	"template_category_update",
+	"template_correct_category_detection",
+]);
+
+const extractTemplateLifecycleWabaId = (
+	payload: unknown,
+): string | undefined => {
+	try {
+		const entries = (payload as { entry?: Array<Record<string, unknown>> })
+			?.entry;
+		for (const entry of entries ?? []) {
+			const changes = Array.isArray(entry.changes) ? entry.changes : [];
+			const hasTemplateLifecycleChange = changes.some((change) => {
+				if (!change || typeof change !== "object" || Array.isArray(change)) {
+					return false;
+				}
+				return TEMPLATE_LIFECYCLE_FIELDS.has(
+					String((change as { field?: unknown }).field ?? ""),
+				);
+			});
+			const wabaId = typeof entry.id === "string" ? entry.id : undefined;
+			if (hasTemplateLifecycleChange && wabaId) {
+				return wabaId;
+			}
+		}
+	} catch {
+		return undefined;
+	}
+	return undefined;
 };
 
 const normalizeHeaders = (headers: Headers): Record<string, string> =>
@@ -151,17 +187,21 @@ export const ingestMetaWebhook = async (
 	// when the webhook URL was registered without the ?w= query parameter.
 	let resolvedWorkspaceId =
 		workspaceId ?? url.searchParams.get("w") ?? undefined;
-	if (!resolvedWorkspaceId) {
-		try {
-			const quickParse = JSON.parse(rawBody) as unknown;
-			const earlyPhoneNumberId = extractPhoneNumberId(quickParse);
-			if (earlyPhoneNumberId) {
-				resolvedWorkspaceId =
-					await resolveWorkspaceByPhoneNumberId(earlyPhoneNumberId);
-			}
-		} catch {
-			// Non-JSON body — signature will fail below; that's correct behaviour.
+	let resolvedWabaId: string | undefined;
+	try {
+		const quickParse = JSON.parse(rawBody) as unknown;
+		const earlyPhoneNumberId = extractPhoneNumberId(quickParse);
+		resolvedWabaId = extractTemplateLifecycleWabaId(quickParse);
+		if (earlyPhoneNumberId) {
+			resolvedWorkspaceId =
+				(await resolveWorkspaceByPhoneNumberId(earlyPhoneNumberId)) ??
+				resolvedWorkspaceId;
+		} else if (resolvedWabaId) {
+			resolvedWorkspaceId =
+				(await resolveWorkspaceByWabaId(resolvedWabaId)) ?? resolvedWorkspaceId;
 		}
+	} catch {
+		// Non-JSON body — signature will fail below; that's correct behaviour.
 	}
 	let signatureSecret: string | undefined;
 	if (resolvedWorkspaceId) {
@@ -275,6 +315,7 @@ export const ingestMetaWebhook = async (
 	const summary = summarizeWebhookEnvelope(payload.data);
 	// BORD-157: Extract phone_number_id for workspace routing
 	const phoneNumberId = extractPhoneNumberId(payload.data);
+	const wabaId = resolvedWabaId ?? extractTemplateLifecycleWabaId(payload.data);
 	const webhookEvent = await recordWebhookEvent({
 		source,
 		topic: summary.topic,
@@ -286,6 +327,7 @@ export const ingestMetaWebhook = async (
 		rawBody,
 		payload: toJson(payload.data),
 		phoneNumberId,
+		wabaId,
 		traceId, // BORD-207
 	});
 

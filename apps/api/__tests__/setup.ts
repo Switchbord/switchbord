@@ -157,6 +157,8 @@ vi.mock("@repo/database", () => {
 			}
 			return process.env.WHATSAPP_META_ACCESS_TOKEN;
 		}),
+		resolveWorkspaceByPhoneNumberId: vi.fn().mockResolvedValue("ws-test"),
+		resolveWorkspaceByWabaId: vi.fn().mockResolvedValue("ws-test"),
 		listWebhookDeliveries: vi.fn().mockResolvedValue([
 			mockWebhookDelivery(),
 			mockWebhookDelivery({
@@ -292,6 +294,8 @@ vi.mock("@repo/database", () => {
 				signatureValid: input.signatureValid ?? false,
 				receivedAt: nowIso(),
 				payload: input.payload ?? {},
+				phoneNumberId: input.phoneNumberId,
+				wabaId: input.wabaId,
 			})),
 		getWebhookEventById: vi.fn().mockResolvedValue(null),
 		ingestMetaWebhook: vi.fn().mockImplementation(async () => ({

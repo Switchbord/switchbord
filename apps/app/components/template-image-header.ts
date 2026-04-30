@@ -69,3 +69,18 @@ export const extractImageHeaderHandle = (
 		? headerHandle[0]
 		: undefined;
 };
+
+export const extractImageHeaderSampleUrl = (
+	template: Pick<Template, "components">,
+): string | undefined => {
+	const header = getImageHeaderComponent(template);
+	const example = header?.example;
+	if (!isObject(example)) {
+		return undefined;
+	}
+	const headerUrl = example.header_url;
+	const value = Array.isArray(headerUrl) ? headerUrl[0] : undefined;
+	return typeof value === "string" && value.trim().length > 0
+		? value
+		: undefined;
+};
