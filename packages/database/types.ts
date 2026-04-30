@@ -175,6 +175,7 @@ export interface RecordWebhookEventInput {
 	readonly workspaceId?: string;
 	readonly channelId?: string;
 	readonly phoneNumberId?: string; // BORD-157: used for workspace routing lookup
+	readonly wabaId?: string; // used for template lifecycle webhook workspace routing
 	readonly source: string;
 	readonly direction?: WebhookDirection;
 	readonly topic?: string;

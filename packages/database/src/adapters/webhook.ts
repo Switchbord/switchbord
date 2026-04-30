@@ -523,6 +523,42 @@ export const recordWebhookEventRowInSupabase = async (
 	// BORD-157: Route to correct workspace via phone_number_id lookup
 	let resolvedWorkspaceId = input.workspaceId;
 	let resolvedChannelId = input.channelId;
+	let wabaRoutingAttempted = false;
+	if (!resolvedWorkspaceId && input.wabaId) {
+		wabaRoutingAttempted = true;
+		// Template lifecycle webhooks carry the WABA id in entry.id, not metadata.phone_number_id.
+		// Multiple active phone numbers can share one WABA; route only when they all belong
+		// to one workspace, then pick a deterministic channel for the event row.
+		// biome-ignore lint/suspicious/noExplicitAny: Supabase dynamic query builder
+		const channels = await (admin as any)
+			.from("channels")
+			.select("workspace_id, id")
+			.eq("waba_id", input.wabaId)
+			.eq("is_active", true)
+			.order("created_at", { ascending: false });
+		const rows = (channels.data ?? []) as Array<{
+			readonly workspace_id?: string;
+			readonly id?: string;
+		}>;
+		const workspaceIds: string[] = [
+			...new Set<string>(
+				rows
+					.map((row) => row.workspace_id)
+					.filter((id: string | undefined): id is string => Boolean(id)),
+			),
+		];
+		if (workspaceIds.length === 1) {
+			resolvedWorkspaceId = workspaceIds[0];
+			resolvedChannelId = rows.find(
+				(row) => row.workspace_id === resolvedWorkspaceId,
+			)?.id;
+		}
+	}
+	if (wabaRoutingAttempted && !resolvedWorkspaceId) {
+		throw new Error(
+			"recordWebhookEventRow: workspaceId could not be resolved for WABA webhook routing",
+		);
+	}
 	if (!resolvedWorkspaceId && input.phoneNumberId) {
 		// biome-ignore lint/suspicious/noExplicitAny: Supabase dynamic query builder
 		const routing = await (admin as any)

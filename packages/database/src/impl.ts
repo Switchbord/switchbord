@@ -1160,6 +1160,30 @@ export const resolveWorkspaceByPhoneNumberId = async (
 	}
 };
 
+export const resolveWorkspaceByWabaId = async (
+	wabaId: string,
+): Promise<string | undefined> => {
+	try {
+		const admin = createAdminClient();
+		// biome-ignore lint/suspicious/noExplicitAny: Supabase dynamic query builder
+		const channels = await (admin as any)
+			.from("channels")
+			.select("workspace_id")
+			.eq("waba_id", wabaId)
+			.eq("is_active", true);
+		const workspaceIds: string[] = [
+			...new Set<string>(
+				(channels.data ?? [])
+					.map((row: { readonly workspace_id?: string }) => row.workspace_id)
+					.filter((id: string | undefined): id is string => Boolean(id)),
+			),
+		];
+		return workspaceIds.length === 1 ? workspaceIds[0] : undefined;
+	} catch {
+		return undefined;
+	}
+};
+
 export const listWebhookDeliveries = async (
 	workspaceId: string,
 	limit = 25,

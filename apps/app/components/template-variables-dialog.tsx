@@ -4,6 +4,7 @@ import { Button } from "@repo/design-system/components/ui/button";
 import {
 	Dialog,
 	DialogContent,
+	DialogDescription,
 	DialogFooter,
 	DialogHeader,
 	DialogTitle,
@@ -16,6 +17,7 @@ import { useState } from "react";
 import { TemplateHeaderMediaAssetPicker } from "./template-header-media-asset-picker";
 import {
 	buildImageHeaderTemplateComponent,
+	extractImageHeaderSampleUrl,
 	templateRequiresImageHeader,
 } from "./template-image-header";
 import { WhatsAppTemplatePreview } from "./whatsapp-template-preview";
@@ -142,6 +144,7 @@ export function TemplateVariablesDialog({
 		template.components as readonly Record<string, unknown>[] | undefined,
 	);
 	const requiresImageHeader = templateRequiresImageHeader(template);
+	const defaultImageHeaderUrl = extractImageHeaderSampleUrl(template);
 
 	const hasVariables =
 		vars.length > 0 || buttonUrlVars.length > 0 || requiresImageHeader;
@@ -151,14 +154,16 @@ export function TemplateVariablesDialog({
 	const [values, setValues] = useState<string[]>(() =>
 		Array(totalInputs).fill(""),
 	);
-	const [imageHeaderUrl, setImageHeaderUrl] = useState<string | undefined>();
+	const [imageHeaderUrl, setImageHeaderUrl] = useState<string | undefined>(
+		defaultImageHeaderUrl,
+	);
 
 	// Reset values when template changes
 	const [lastTemplateId, setLastTemplateId] = useState(template.id);
 	if (template.id !== lastTemplateId) {
 		setLastTemplateId(template.id);
 		setValues(Array(totalInputs).fill(""));
-		setImageHeaderUrl(undefined);
+		setImageHeaderUrl(defaultImageHeaderUrl);
 	}
 
 	const allFilled =
@@ -236,9 +241,9 @@ export function TemplateVariablesDialog({
 			<DialogContent className={hasVariables ? "max-w-2xl" : "max-w-md"}>
 				<DialogHeader>
 					<DialogTitle>Fill in template variables</DialogTitle>
-					<p className="text-xs text-muted-foreground mt-0.5">
+					<DialogDescription>
 						{template.name} &middot; {template.locale}
-					</p>
+					</DialogDescription>
 				</DialogHeader>
 
 				{hasVariables ? (

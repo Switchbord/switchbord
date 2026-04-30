@@ -1,5 +1,6 @@
 import { createHmac } from "node:crypto";
-import { afterEach, expect, test } from "vitest";
+import { recordWebhookEvent } from "@repo/database";
+import { afterEach, expect, test, vi } from "vitest";
 import { POST } from "../app/webhooks/meta/route";
 
 const rawBody = JSON.stringify({
@@ -66,6 +67,46 @@ test("rejects invalid webhook signatures when a secret is configured", async () 
 		accepted: false,
 		reason: "invalid_signature",
 		signatureValid: false,
+	});
+});
+
+test("routes template lifecycle webhooks by WABA id", async () => {
+	process.env.WEBHOOK_SIGNATURE_SECRET = "***";
+	const templateBody = JSON.stringify({
+		object: "whatsapp_business_account",
+		entry: [
+			{
+				id: "waba-template-1",
+				changes: [
+					{
+						field: "message_template_status_update",
+						value: {
+							event: "APPROVED",
+							message_template_id: "945137951451597",
+							message_template_name: "futura_v10_inspiration_photos_b",
+							message_template_language: "it",
+						},
+					},
+				],
+			},
+		],
+	});
+	const signature = `sha256=${createHmac("sha256", process.env.WEBHOOK_SIGNATURE_SECRET).update(templateBody).digest("hex")}`;
+
+	const response = await POST(
+		new Request("http://localhost/webhooks/meta?w=stale-workspace", {
+			method: "POST",
+			headers: {
+				"content-type": "application/json",
+				"x-hub-signature-256": signature,
+			},
+			body: templateBody,
+		}),
+	);
+
+	expect(response.status).toBe(200);
+	expect(vi.mocked(recordWebhookEvent).mock.calls.at(-1)?.[0]).toMatchObject({
+		wabaId: "waba-template-1",
 	});
 });
 
