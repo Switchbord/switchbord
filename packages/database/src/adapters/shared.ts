@@ -192,6 +192,7 @@ export const mapOutboxRow = (row: Row<"outbox_jobs">): OutboxJob => ({
 	jobType: row.job_type,
 	status: row.status,
 	priority: row.priority,
+	createdAt: row.created_at,
 	scheduledAt: row.scheduled_at,
 	startedAt: row.started_at ?? undefined,
 	finishedAt: row.finished_at ?? undefined,

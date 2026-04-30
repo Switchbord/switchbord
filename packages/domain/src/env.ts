@@ -26,6 +26,13 @@ const workerSchema = commonSchema.extend({
 	// The primary trigger is now event-driven (see startRealtimeJobListener in
 	// apps/worker/src/index.ts), so the polling overhead is minimal.
 	WORKER_POLL_INTERVAL_MS: z.coerce.number().default(1000),
+	// Observability-only: sample backlog metadata at a low cadence so production
+	// logs can distinguish queue starvation from slow job execution without
+	// adding per-cycle database pressure.
+	WORKER_OUTBOX_OBSERVABILITY_INTERVAL_MS: z.coerce
+		.number()
+		.min(1)
+		.default(60_000),
 });
 
 export type ControlPlaneEnv = z.infer<typeof controlPlaneSchema>;

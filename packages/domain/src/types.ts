@@ -451,6 +451,7 @@ export interface OutboxJob {
 	readonly jobType: string;
 	readonly status: OutboxJobStatus;
 	readonly priority: number;
+	readonly createdAt: string;
 	readonly scheduledAt: string;
 	readonly startedAt?: string;
 	readonly finishedAt?: string;

@@ -183,6 +183,8 @@ export {
 	completeOutboxJobInSupabase,
 	executeOutboxJobInSupabase,
 	failOutboxJobInSupabase,
+	getOutboxBacklogSnapshotFromSupabase,
+	type OutboxBacklogSnapshot,
 	rateLimitOutboxJobInSupabase,
 } from "./adapters/outbox";
 // BORD-90: Audience segmentation

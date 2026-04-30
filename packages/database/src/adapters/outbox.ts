@@ -20,7 +20,90 @@ import { syncTemplatesFromMetaInSupabase } from "./templates";
 import { processStoredWebhookEventInSupabase } from "./webhook";
 import { resolveWorkspaceContext } from "./workspaces";
 
+export { mapOutboxRow } from "./shared";
+
+export type OutboxBacklogNextDuePending = {
+	readonly jobId: string;
+	readonly workspaceId: string;
+	readonly jobType: string;
+	readonly status: string;
+	readonly priority: number;
+	readonly createdAt: string;
+	readonly scheduledAt: string;
+	readonly attemptCount: number;
+	readonly maxAttempts: number;
+};
+
+export type OutboxBacklogSnapshot = {
+	readonly observedAt: string;
+	readonly pendingCount: number;
+	readonly nextDuePending: OutboxBacklogNextDuePending | null;
+};
+
+const OUTBOX_BACKLOG_SNAPSHOT_COLUMNS =
+	"id, workspace_id, job_type, status, priority, created_at, scheduled_at, attempt_count, max_attempts";
+
+type OutboxBacklogSnapshotOptions = {
+	readonly workspaceId?: string;
+	readonly nowIso?: string;
+};
+
 // ─── OUTBOX domain ───
+
+export const getOutboxBacklogSnapshotFromSupabase = async (
+	admin: SupabaseClient<Database>,
+	options: OutboxBacklogSnapshotOptions = {},
+): Promise<OutboxBacklogSnapshot> => {
+	const observedAt = options.nowIso ?? nowIso();
+	let query = admin
+		.from("outbox_jobs")
+		.select(OUTBOX_BACKLOG_SNAPSHOT_COLUMNS, { count: "exact" })
+		.eq("status", "pending")
+		.lte("scheduled_at", observedAt);
+
+	if (options.workspaceId) {
+		query = query.eq("workspace_id", options.workspaceId);
+	}
+
+	const result = await query
+		.order("priority", { ascending: true })
+		.order("scheduled_at", { ascending: true })
+		.limit(1);
+
+	if (result.error) {
+		throw new Error(`read outbox backlog snapshot: ${result.error.message}`);
+	}
+
+	const nextDuePending = (result.data?.[0] ?? null) as {
+		readonly attempt_count: number;
+		readonly created_at: string;
+		readonly id: string;
+		readonly job_type: string;
+		readonly max_attempts: number;
+		readonly priority: number;
+		readonly scheduled_at: string;
+		readonly status: string;
+		readonly workspace_id: string;
+	} | null;
+
+	return {
+		observedAt,
+		pendingCount: result.count ?? 0,
+		nextDuePending: nextDuePending
+			? {
+					attemptCount: nextDuePending.attempt_count,
+					createdAt: nextDuePending.created_at,
+					jobId: nextDuePending.id,
+					jobType: nextDuePending.job_type,
+					maxAttempts: nextDuePending.max_attempts,
+					priority: nextDuePending.priority,
+					scheduledAt: nextDuePending.scheduled_at,
+					status: nextDuePending.status,
+					workspaceId: nextDuePending.workspace_id,
+				}
+			: null,
+	};
+};
 
 export const claimNextOutboxJobFromSupabase = async (
 	admin: SupabaseClient<Database>,

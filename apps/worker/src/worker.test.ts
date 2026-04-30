@@ -1,14 +1,17 @@
 import { randomUUID } from "node:crypto";
-import { JobQueue } from "@repo/domain";
-import { describe, expect, test, vi } from "vitest";
+import { JobQueue, type WorkerEnv } from "@repo/domain";
+import type { Logger } from "@repo/observability";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 const nowIso = () => new Date().toISOString();
 
 const mockOutboxJob = (overrides: Record<string, unknown> = {}) => ({
 	id: randomUUID(),
+	workspaceId: "workspace-1",
 	jobType: "process_webhook_event",
 	status: "pending" as const,
 	priority: 100,
+	createdAt: nowIso(),
 	scheduledAt: nowIso(),
 	attemptCount: 0,
 	maxAttempts: 10,
@@ -21,7 +24,16 @@ const mockClaimNextOutboxJob = vi.fn();
 const mockCompleteOutboxJob = vi.fn();
 const mockExecuteOutboxJob = vi.fn();
 const mockFailOutboxJob = vi.fn();
+const mockRateLimitOutboxJob = vi.fn();
+const mockGetOutboxBacklogSnapshot = vi.fn();
 const mockListOutboxJobs = vi.fn();
+
+const createMockLogger = (): Logger => ({
+	debug: vi.fn(),
+	error: vi.fn(),
+	info: vi.fn(),
+	warn: vi.fn(),
+});
 
 // Mock @repo/database so tests don't need a real Supabase connection
 vi.mock("@repo/database", () => ({
@@ -29,10 +41,33 @@ vi.mock("@repo/database", () => ({
 	completeOutboxJob: mockCompleteOutboxJob,
 	executeOutboxJob: mockExecuteOutboxJob,
 	failOutboxJob: mockFailOutboxJob,
+	getOutboxBacklogSnapshot: mockGetOutboxBacklogSnapshot,
 	listOutboxJobs: mockListOutboxJobs,
+	rateLimitOutboxJob: mockRateLimitOutboxJob,
 }));
 
 describe("worker cycle", () => {
+	beforeEach(() => {
+		vi.restoreAllMocks();
+		mockClaimNextOutboxJob.mockReset();
+		mockCompleteOutboxJob.mockReset();
+		mockExecuteOutboxJob.mockReset();
+		mockFailOutboxJob.mockReset();
+		mockRateLimitOutboxJob.mockReset();
+		mockGetOutboxBacklogSnapshot.mockReset();
+		mockGetOutboxBacklogSnapshot.mockResolvedValue({
+			observedAt: nowIso(),
+			nextDuePending: null,
+			pendingCount: 0,
+		});
+		mockListOutboxJobs.mockReset();
+	});
+
+	afterEach(() => {
+		vi.resetModules();
+		vi.useRealTimers();
+	});
+
 	test("processes queued jobs", async () => {
 		const { runWorkerCycle } = await import("./worker");
 		const queue = new JobQueue();
@@ -65,5 +100,221 @@ describe("worker cycle", () => {
 		expect(mockClaimNextOutboxJob).toHaveBeenCalled();
 		expect(mockExecuteOutboxJob).toHaveBeenCalled();
 		expect(mockCompleteOutboxJob).toHaveBeenCalled();
+	});
+
+	test("logs queue and scheduled latency with safe job metadata when claiming a job", async () => {
+		const logger = createMockLogger();
+		mockClaimNextOutboxJob.mockResolvedValueOnce(
+			mockOutboxJob({
+				id: "latency-job-1",
+				workspaceId: "workspace-latency",
+				status: "running",
+				priority: 25,
+				createdAt: "2026-04-30T10:00:00.000Z",
+				scheduledAt: "2026-04-30T10:00:03.000Z",
+				startedAt: "2026-04-30T10:00:05.000Z",
+				attemptCount: 2,
+				maxAttempts: 7,
+			}),
+		);
+		mockExecuteOutboxJob.mockResolvedValueOnce({
+			jobType: "process_webhook_event",
+			summary: "executed latency-job-1",
+		});
+		mockCompleteOutboxJob.mockResolvedValueOnce(null);
+
+		const { runWorkerCycle } = await import("./worker");
+		await runWorkerCycle(undefined, logger);
+
+		expect(logger.info).toHaveBeenCalledWith(
+			"Processing outbox job",
+			expect.objectContaining({
+				attemptCount: 2,
+				createdAt: "2026-04-30T10:00:00.000Z",
+				jobId: "latency-job-1",
+				jobType: "process_webhook_event",
+				maxAttempts: 7,
+				priority: 25,
+				queueLatencyMs: 5000,
+				scheduledAt: "2026-04-30T10:00:03.000Z",
+				scheduledDelayMs: 2000,
+				startedAt: "2026-04-30T10:00:05.000Z",
+				status: "running",
+				workspaceId: "workspace-latency",
+			}),
+		);
+	});
+
+	test("logs execution duration and safe job metadata when a job completes", async () => {
+		vi.useFakeTimers();
+		vi.setSystemTime(new Date("2026-04-30T10:00:05.000Z"));
+		const logger = createMockLogger();
+		mockClaimNextOutboxJob.mockResolvedValueOnce(
+			mockOutboxJob({
+				id: "completed-job-1",
+				workspaceId: "workspace-complete",
+				status: "running",
+				createdAt: "2026-04-30T10:00:00.000Z",
+				scheduledAt: "2026-04-30T10:00:02.000Z",
+				startedAt: "2026-04-30T10:00:05.000Z",
+			}),
+		);
+		mockExecuteOutboxJob.mockImplementationOnce(async () => {
+			vi.setSystemTime(new Date("2026-04-30T10:00:06.234Z"));
+			return {
+				jobType: "process_webhook_event",
+				summary: "executed completed-job-1",
+			};
+		});
+		mockCompleteOutboxJob.mockResolvedValueOnce(null);
+
+		const { runWorkerCycle } = await import("./worker");
+		await runWorkerCycle(undefined, logger);
+
+		expect(logger.info).toHaveBeenCalledWith(
+			"Completed outbox job execution",
+			expect.objectContaining({
+				executionDurationMs: 1234,
+				jobId: "completed-job-1",
+				queueLatencyMs: 5000,
+				scheduledDelayMs: 3000,
+				workspaceId: "workspace-complete",
+			}),
+		);
+	});
+
+	test("logs execution duration and safe job metadata when a job fails", async () => {
+		vi.useFakeTimers();
+		vi.setSystemTime(new Date("2026-04-30T10:00:05.000Z"));
+		const logger = createMockLogger();
+		mockClaimNextOutboxJob.mockResolvedValueOnce(
+			mockOutboxJob({
+				id: "failed-job-1",
+				workspaceId: "workspace-failed",
+				status: "running",
+				createdAt: "2026-04-30T10:00:00.000Z",
+				scheduledAt: "2026-04-30T10:00:02.000Z",
+				startedAt: "2026-04-30T10:00:05.000Z",
+				attemptCount: 1,
+				maxAttempts: 3,
+			}),
+		);
+		mockExecuteOutboxJob.mockImplementationOnce(async () => {
+			vi.setSystemTime(new Date("2026-04-30T10:00:05.750Z"));
+			throw new Error("provider unavailable");
+		});
+		mockFailOutboxJob.mockResolvedValueOnce(null);
+
+		const { runWorkerCycle } = await import("./worker");
+		await runWorkerCycle(undefined, logger);
+
+		expect(logger.error).toHaveBeenCalledWith(
+			"Outbox job failed",
+			expect.objectContaining({
+				executionDurationMs: 750,
+				jobId: "failed-job-1",
+				queueLatencyMs: 5000,
+				scheduledDelayMs: 3000,
+				workspaceId: "workspace-failed",
+			}),
+		);
+		expect(logger.info).toHaveBeenCalledWith(
+			"Scheduling job retry with backoff",
+			expect.objectContaining({
+				attemptCount: 1,
+				executionDurationMs: 750,
+				jobId: "failed-job-1",
+				maxAttempts: 3,
+				workspaceId: "workspace-failed",
+			}),
+		);
+	});
+
+	test("logs an interval-bound backlog snapshot before polling when observability interval is due", async () => {
+		vi.useFakeTimers();
+		vi.setSystemTime(new Date("2026-04-30T10:00:00.000Z"));
+		const logger = createMockLogger();
+		const snapshot = {
+			observedAt: "2026-04-30T10:00:00.000Z",
+			nextDuePending: {
+				attemptCount: 1,
+				createdAt: "2026-04-30T09:59:00.000Z",
+				jobId: "oldest-job-1",
+				jobType: "message.dispatch",
+				maxAttempts: 10,
+				priority: 80,
+				scheduledAt: "2026-04-30T09:59:10.000Z",
+				status: "pending",
+				workspaceId: "workspace-oldest",
+			},
+			pendingCount: 7,
+		};
+		mockGetOutboxBacklogSnapshot.mockResolvedValueOnce(snapshot);
+		mockClaimNextOutboxJob.mockResolvedValueOnce(null);
+
+		const { runWorkerCycle } = await import("./worker");
+		const env = {
+			NODE_ENV: "production",
+			WORKER_OUTBOX_OBSERVABILITY_INTERVAL_MS: 60_000,
+			WORKER_POLL_INTERVAL_MS: 1000,
+		} satisfies WorkerEnv;
+		await runWorkerCycle(undefined, logger, env);
+
+		expect(mockGetOutboxBacklogSnapshot).toHaveBeenCalledTimes(1);
+		expect(logger.info).toHaveBeenCalledWith(
+			"Outbox backlog snapshot",
+			expect.objectContaining({
+				nextDuePending: snapshot.nextDuePending,
+				nextDuePendingAgeMs: 60_000,
+				observedAt: snapshot.observedAt,
+				pendingCount: 7,
+			}),
+		);
+		expect(mockClaimNextOutboxJob).toHaveBeenCalledTimes(1);
+	});
+
+	test("does not read backlog snapshot before the observability interval elapses", async () => {
+		vi.useFakeTimers();
+		const logger = createMockLogger();
+		mockClaimNextOutboxJob.mockResolvedValue(null);
+		const env = {
+			NODE_ENV: "production",
+			WORKER_OUTBOX_OBSERVABILITY_INTERVAL_MS: 60_000,
+			WORKER_POLL_INTERVAL_MS: 1000,
+		} satisfies WorkerEnv;
+
+		vi.setSystemTime(new Date("2026-04-30T10:00:00.000Z"));
+		const { runWorkerCycle } = await import("./worker");
+		await runWorkerCycle(undefined, logger, env);
+		vi.setSystemTime(new Date("2026-04-30T10:00:30.000Z"));
+		await runWorkerCycle(undefined, logger, env);
+
+		expect(mockGetOutboxBacklogSnapshot).toHaveBeenCalledTimes(1);
+	});
+
+	test("startWorker logs safe runtime configuration fields", async () => {
+		vi.useFakeTimers();
+		const logSpy = vi.spyOn(console, "log").mockImplementation(() => undefined);
+		const { startWorker } = await import("./worker");
+
+		const worker = startWorker({
+			NODE_ENV: "production",
+			WORKER_OUTBOX_OBSERVABILITY_INTERVAL_MS: "30000",
+			WORKER_POLL_INTERVAL_MS: "2500",
+		});
+		worker.stop();
+
+		const startupLine = logSpy.mock.calls
+			.map(([line]) => String(line))
+			.find((line) => line.includes('"message":"Worker starting"'));
+		expect(startupLine).toBeDefined();
+		expect(JSON.parse(startupLine ?? "{}")).toMatchObject({
+			message: "Worker starting",
+			payload: {
+				nodeEnv: "production",
+				outboxObservabilityIntervalMs: 30_000,
+				pollIntervalMs: 2500,
+			},
+		});
 	});
 });

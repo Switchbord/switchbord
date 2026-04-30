@@ -4,9 +4,10 @@ import {
 	completeOutboxJob,
 	executeOutboxJob,
 	failOutboxJob,
+	getOutboxBacklogSnapshot,
 	rateLimitOutboxJob,
 } from "@repo/database";
-import { JobQueue, parseWorkerEnv } from "@repo/domain";
+import { JobQueue, parseWorkerEnv, type WorkerEnv } from "@repo/domain";
 import { createLogger } from "@repo/observability";
 
 // Worker build marker — bumped to force Railway redeploy when shared
@@ -15,9 +16,97 @@ import { createLogger } from "@repo/observability";
 // visible in startup logs makes it easy to prove which worker build is live.
 const WORKER_BUILD_MARKER = "bord-475-worker-poll-1s" as const;
 
+type SafeOutboxJobMetrics = {
+	readonly jobId: string;
+	readonly workspaceId: string;
+	readonly jobType: string;
+	readonly priority: number;
+	readonly attemptCount: number;
+	readonly maxAttempts: number;
+	readonly status: string;
+	readonly createdAt: string;
+	readonly scheduledAt: string;
+	readonly startedAt?: string;
+	readonly queueLatencyMs?: number;
+	readonly scheduledDelayMs?: number;
+};
+
+let lastBacklogSnapshotLoggedAt = 0;
+
+export const safeDurationMs = (
+	startIso: string | undefined,
+	endIso: string | undefined,
+): number | undefined => {
+	if (!startIso || !endIso) {
+		return undefined;
+	}
+
+	const startMs = Date.parse(startIso);
+	const endMs = Date.parse(endIso);
+	if (!Number.isFinite(startMs) || !Number.isFinite(endMs)) {
+		return undefined;
+	}
+
+	return Math.max(0, endMs - startMs);
+};
+
+const safeOutboxJobMetrics = (job: {
+	readonly id: string;
+	readonly workspaceId: string;
+	readonly jobType: string;
+	readonly priority: number;
+	readonly attemptCount: number;
+	readonly maxAttempts: number;
+	readonly status: string;
+	readonly createdAt: string;
+	readonly scheduledAt: string;
+	readonly startedAt?: string;
+}): SafeOutboxJobMetrics => ({
+	jobId: job.id,
+	workspaceId: job.workspaceId,
+	jobType: job.jobType,
+	priority: job.priority,
+	attemptCount: job.attemptCount,
+	maxAttempts: job.maxAttempts,
+	status: job.status,
+	createdAt: job.createdAt,
+	scheduledAt: job.scheduledAt,
+	startedAt: job.startedAt,
+	queueLatencyMs: safeDurationMs(job.createdAt, job.startedAt),
+	scheduledDelayMs: safeDurationMs(job.scheduledAt, job.startedAt),
+});
+
+const maybeLogBacklogSnapshot = async (
+	logger: ReturnType<typeof createLogger>,
+	env: WorkerEnv,
+) => {
+	const nowMs = Date.now();
+	if (
+		nowMs - lastBacklogSnapshotLoggedAt <
+		env.WORKER_OUTBOX_OBSERVABILITY_INTERVAL_MS
+	) {
+		return;
+	}
+
+	lastBacklogSnapshotLoggedAt = nowMs;
+	try {
+		const snapshot = await getOutboxBacklogSnapshot();
+		logger.info("Outbox backlog snapshot", {
+			...snapshot,
+			nextDuePendingAgeMs: safeDurationMs(
+				snapshot.nextDuePending?.createdAt,
+				snapshot.observedAt,
+			),
+		});
+	} catch (error) {
+		logger.warn("Outbox backlog snapshot unavailable", { err: error });
+	}
+};
+
 export const runWorkerCycle = async (
 	queue?: JobQueue,
 	logger = createLogger("worker-cycle"),
+	env = parseWorkerEnv(),
 ) => {
 	if (queue) {
 		const job = queue.dequeue();
@@ -38,26 +127,40 @@ export const runWorkerCycle = async (
 		return;
 	}
 
+	await maybeLogBacklogSnapshot(logger, env);
+
 	const job = await claimNextOutboxJob();
 	if (!job) {
 		logger.debug("No outbox job available");
 		return;
 	}
 
+	const jobMetrics = safeOutboxJobMetrics(job);
+	const executionStartedAt = new Date().toISOString();
+
 	try {
-		logger.info("Processing outbox job", {
-			jobId: job.id,
-			jobType: job.jobType,
-		});
+		logger.info("Processing outbox job", jobMetrics);
 		const result = await executeOutboxJob(job.id);
+		const executionDurationMs = safeDurationMs(
+			executionStartedAt,
+			new Date().toISOString(),
+		);
 		logger.info("Completed outbox job execution", {
-			jobId: job.id,
-			jobType: job.jobType,
+			...jobMetrics,
+			executionDurationMs,
 			summary: result?.summary,
 		});
 		await completeOutboxJob(job.id);
 	} catch (error) {
-		logger.error("Outbox job failed", { err: error, jobId: job.id });
+		const executionDurationMs = safeDurationMs(
+			executionStartedAt,
+			new Date().toISOString(),
+		);
+		logger.error("Outbox job failed", {
+			...jobMetrics,
+			err: error,
+			executionDurationMs,
+		});
 		const errorMessage =
 			error instanceof Error ? error.message : "Unknown worker failure";
 
@@ -76,8 +179,9 @@ export const runWorkerCycle = async (
 			const delayMs = metaRateLimitCode === 131042 ? 5 * 60_000 : 60_000;
 			const retryAfter = new Date(Date.now() + delayMs).toISOString();
 			logger.info("[RATE_LIMIT] Scheduling rate-limited job for retry", {
-				jobId: job.id,
+				...jobMetrics,
 				code: metaRateLimitCode,
+				executionDurationMs,
 				retryAfter,
 			});
 			await rateLimitOutboxJob(job.id, retryAfter);
@@ -93,18 +197,20 @@ export const runWorkerCycle = async (
 			);
 			const retryAt = new Date(Date.now() + delayMs).toISOString();
 			logger.info("Scheduling job retry with backoff", {
-				jobId: job.id,
+				...jobMetrics,
 				attemptCount,
 				maxAttempts,
 				delayMs,
+				executionDurationMs,
 				retryAt,
 			});
 			await failOutboxJob(job.id, errorMessage, retryAt);
 		} else {
 			logger.warn("Job exhausted all attempts, marking as permanently failed", {
-				jobId: job.id,
+				...jobMetrics,
 				attemptCount,
 				maxAttempts,
+				executionDurationMs,
 			});
 			await failOutboxJob(job.id, errorMessage);
 		}
@@ -120,6 +226,8 @@ export const startWorker = (
 	logger.info("Worker starting", {
 		buildMarker: WORKER_BUILD_MARKER,
 		entrypoint: "apps/worker/src/index.ts",
+		nodeEnv: env.NODE_ENV,
+		outboxObservabilityIntervalMs: env.WORKER_OUTBOX_OBSERVABILITY_INTERVAL_MS,
 		pollIntervalMs: env.WORKER_POLL_INTERVAL_MS,
 	});
 	let stopped = false;
@@ -130,7 +238,7 @@ export const startWorker = (
 			return;
 		}
 
-		await runWorkerCycle(undefined, logger);
+		await runWorkerCycle(undefined, logger, env);
 
 		if (!stopped) {
 			currentTimeout = setTimeout(() => {
