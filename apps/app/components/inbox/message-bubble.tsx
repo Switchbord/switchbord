@@ -89,18 +89,21 @@ const StatusTicks = ({
 	);
 };
 
-const useMounted = () => {
-	const [mounted, setMounted] = useState(false);
-	useEffect(() => {
-		setMounted(true);
-	}, []);
-	return mounted;
-};
-
+// BORD-351: toLocaleTimeString() varies between the Node.js server locale
+// (used for SSR) and the browser locale. This mismatch triggers React
+// error #418 (hydration text mismatch). Fix: render the same single <span>
+// on both server and client, suppress hydration warnings on the text node
+// (server "00:00" vs client actual time is cosmetic — operators can tolerate
+// one render cycle with a placeholder), then update to the real time after
+// mount via a state update (same strategy as <RelativeTime> in design-system).
 const Timestamp = ({ iso }: { readonly iso: string }) => {
-	const mounted = useMounted();
-	if (!mounted) return <span className="invisible">00:00</span>;
-	return <span>{formatTime(iso)}</span>;
+	const [text, setText] = useState("00:00");
+	useEffect(() => {
+		setText(formatTime(iso));
+	}, [iso]);
+	// suppressHydrationWarning on <span> so React does not throw #418 for
+	// the text content difference between SSR ("00:00") and first hydration.
+	return <span suppressHydrationWarning>{text}</span>;
 };
 
 const formatTime = (iso: string): string => {
