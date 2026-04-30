@@ -767,12 +767,14 @@ export const listConversations = async (
 	limit = 50,
 	offset = 0,
 	workspaceId: string,
+	options?: { includeArchived?: boolean; archivedOnly?: boolean },
 ): Promise<Conversation[]> => {
 	return listConversationsFromSupabase(
 		createAdminClient(),
 		limit,
 		offset,
 		workspaceId,
+		options,
 	);
 };
 

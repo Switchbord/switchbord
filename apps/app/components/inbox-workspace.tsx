@@ -60,6 +60,7 @@ import {
 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useConversationPage } from "@/hooks/use-conversation-page";
 import { useInboxNotifications } from "@/hooks/use-inbox-notifications";
 import { usePublishMargaretContext } from "@/hooks/use-publish-margaret-context";
 import { formatDateTime } from "@/lib/format-date";
@@ -142,7 +143,7 @@ const formatCurrency = (value: number) =>
 		maximumFractionDigits: 0,
 	}).format(value);
 
-const DEFAULT_INBOX_PAGE_SIZE = 200;
+const DEFAULT_INBOX_PAGE_SIZE = 500;
 const NO_TEMPLATE_VALUE = "__none__";
 
 const toTimestamp = (value: string) => {
@@ -291,6 +292,8 @@ export const InboxWorkspace = ({
 		useState<string>(NO_TEMPLATE_VALUE);
 	const [localConversations, setLocalConversations] =
 		useState(initialConversations);
+	const { hasMore, isLoadingMore, loadMore } =
+		useConversationPage(localConversations);
 	const [pendingSends, setPendingSends] = useState<
 		readonly PendingSendRequest[]
 	>([]);
@@ -1860,6 +1863,8 @@ export const InboxWorkspace = ({
 					onAssignedToMeToggle={(value) => setFilters({ assignedToMe: value })}
 					showArchived={filters.showArchived}
 					onShowArchivedChange={(value) => setFilters({ showArchived: value })}
+					onLoadMore={loadMore}
+					isLoadingMore={isLoadingMore}
 				>
 					<div className={INBOX_WORKSPACE_BODY_CLASS}>
 						{/* Conversation detail + contact drawer */}

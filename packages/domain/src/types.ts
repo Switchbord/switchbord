@@ -202,6 +202,7 @@ export interface Conversation {
 	readonly pinnedAt?: string | null;
 	readonly mutedUntil?: string | null;
 	readonly closedAt?: string | null;
+	readonly archivedAt?: string | null;
 }
 
 export interface RuntimeStatus {

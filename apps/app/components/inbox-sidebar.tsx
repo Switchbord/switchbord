@@ -23,7 +23,7 @@ import {
 	User,
 } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
 	isMutedAt,
 	sortConversationsByInboxPriority,
@@ -77,7 +77,7 @@ const filterConversations = (
 ): Conversation[] => {
 	const isArchiveTab = sectionId === "archived";
 	const visible = conversations.filter((c) =>
-		isArchiveTab ? c.closedAt != null : c.closedAt == null,
+		isArchiveTab ? c.archivedAt != null : c.archivedAt == null,
 	);
 
 	const filtered = (() => {
@@ -127,6 +127,8 @@ interface InnerSidebarProps {
 	assignedToMeOnly: boolean;
 	open: boolean;
 	toggleSidebar: () => void;
+	onLoadMore?: () => void;
+	isLoadingMore?: boolean;
 }
 
 const InnerSidebar = ({
@@ -147,6 +149,8 @@ const InnerSidebar = ({
 	assignedToMeOnly,
 	open,
 	toggleSidebar,
+	onLoadMore = undefined,
+	isLoadingMore = false,
 }: InnerSidebarProps) => {
 	const t = useTranslations("inbox.sidebar");
 	const locale = useLocale();
@@ -155,6 +159,21 @@ const InnerSidebar = ({
 		[locale],
 	);
 	const [query, _setQuery] = useState("");
+
+	const sentinelRef = useRef<HTMLDivElement>(null);
+	useEffect(() => {
+		if (!sentinelRef.current || !onLoadMore) return;
+		const observer = new IntersectionObserver(
+			([entry]) => {
+				if (entry?.isIntersecting) {
+					onLoadMore();
+				}
+			},
+			{ threshold: 0.1 },
+		);
+		observer.observe(sentinelRef.current);
+		return () => observer.disconnect();
+	}, [onLoadMore]);
 
 	const campaignOptions = useMemo(
 		() =>
@@ -453,6 +472,12 @@ const InnerSidebar = ({
 									</button>
 								);
 							})}
+							<div ref={sentinelRef} className="h-1" aria-hidden="true" />
+							{isLoadingMore && (
+								<div className="flex justify-center py-3 text-xs text-muted-foreground">
+									<span className="animate-pulse">Loading…</span>
+								</div>
+							)}
 						</SidebarGroupContent>
 					</SidebarGroup>
 				</SidebarContent>
@@ -479,6 +504,8 @@ export interface InboxSidebarProps {
 	assignedToMeOnly?: boolean;
 	showArchived?: boolean;
 	onShowArchivedChange?: (value: boolean) => void;
+	onLoadMore?: () => void;
+	isLoadingMore?: boolean;
 	children: React.ReactNode;
 }
 
@@ -498,6 +525,8 @@ export const InboxSidebar = ({
 	assignedToMeOnly = false,
 	showArchived = false,
 	onShowArchivedChange = () => undefined,
+	onLoadMore = undefined,
+	isLoadingMore = false,
 	children,
 }: InboxSidebarProps) => {
 	const [activeSection, setActiveSection] = useState(
@@ -533,6 +562,8 @@ export const InboxSidebar = ({
 				assignedToMeOnly={assignedToMeOnly}
 				open={open}
 				toggleSidebar={toggleSidebar}
+				onLoadMore={onLoadMore}
+				isLoadingMore={isLoadingMore}
 			/>
 			<div className="flex flex-1 flex-col min-w-0 overflow-hidden bg-background">
 				{children}
