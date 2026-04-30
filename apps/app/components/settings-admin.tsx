@@ -57,6 +57,7 @@ import {
 	TriangleAlertIcon,
 } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
+import { useTranslations } from "next-intl";
 import { type FormEvent, useMemo, useState, useTransition } from "react";
 import { ApiKeyManagementPanel } from "./api-key-management-panel";
 import { LlmProvidersPanel } from "./llm-providers-panel";
@@ -84,6 +85,8 @@ const saveMessageClassName = (status: SaveState) =>
 		? "text-sm text-destructive"
 		: "text-sm text-muted-foreground";
 
+type AdminTranslator = ReturnType<typeof useTranslations<"settings.admin">>;
+
 const integrationStatusVariant = (status: IntegrationInstall["status"]) => {
 	switch (status) {
 		case "configured":
@@ -103,12 +106,12 @@ const SaveStatus = ({ status }: { status: SaveState }) => {
 	return <p className={saveMessageClassName(status)}>{status.message}</p>;
 };
 
-const friendlySaveError = (errorCode: string) => {
+const friendlySaveError = (errorCode: string, t: AdminTranslator) => {
 	switch (errorCode) {
 		case "workspace_slug_taken":
-			return "This workspace slug is already in use. Choose a different slug.";
+			return t("errors.workspaceSlugTaken");
 		case "slug_invalid":
-			return "Slug must use lowercase letters, numbers, and hyphens only.";
+			return t("errors.slugInvalid");
 		default:
 			return errorCode;
 	}
@@ -126,6 +129,7 @@ export const SettingsAdmin = ({
 	usageStats: UsageStats;
 }) => {
 	const canManageAccess = currentRole === "owner" || currentRole === "admin";
+	const t = useTranslations("settings.admin");
 	const router = useRouter();
 	const searchParams = useSearchParams();
 	const activeTab = searchParams.get("tab") ?? "general";
@@ -206,7 +210,7 @@ export const SettingsAdmin = ({
 	) => {
 		setStatuses((current) => ({
 			...current,
-			[key]: { kind: "saving", message: "Saving…" },
+			[key]: { kind: "saving", message: t("saving") },
 		}));
 
 		startTransition(() => {
@@ -238,12 +242,12 @@ export const SettingsAdmin = ({
 				})
 				.catch((error) => {
 					const errorCode =
-						error instanceof Error ? error.message : "Something went wrong.";
+						error instanceof Error ? error.message : t("errors.fallback");
 					setStatuses((current) => ({
 						...current,
 						[key]: {
 							kind: "error",
-							message: friendlySaveError(errorCode),
+							message: friendlySaveError(errorCode, t),
 						},
 					}));
 				});
@@ -256,7 +260,7 @@ export const SettingsAdmin = ({
 			"workspace",
 			"/api/settings/workspace",
 			workspaceForm,
-			"Workspace profile updated. Refreshing navigation…",
+			t("success.workspace"),
 		);
 	};
 
@@ -266,7 +270,7 @@ export const SettingsAdmin = ({
 			"integrations",
 			"/api/settings/integrations",
 			{ integrations: integrationsForm },
-			"Integration inventory updated.",
+			t("success.integrations"),
 		);
 	};
 
@@ -282,7 +286,7 @@ export const SettingsAdmin = ({
 			"channel",
 			"/api/settings/channel",
 			channelForm,
-			"Channel settings updated.",
+			t("success.channel"),
 		);
 	};
 
@@ -292,7 +296,7 @@ export const SettingsAdmin = ({
 			"customerData",
 			"/api/settings/customer-data",
 			customerDataForm,
-			"Customer-data policy updated.",
+			t("success.customerData"),
 		);
 	};
 
@@ -302,7 +306,7 @@ export const SettingsAdmin = ({
 			"billing",
 			"/api/settings/billing",
 			billingForm,
-			"Billing settings updated.",
+			t("success.billing"),
 		);
 	};
 
@@ -340,47 +344,79 @@ export const SettingsAdmin = ({
 			<div className="grid gap-4 lg:grid-cols-3">
 				<section className="flex flex-col py-8 first:pt-4 border-b border-border last:border-0 w-full mb-6">
 					<div className="mb-6 space-y-1">
-						<p className="text-sm text-muted-foreground">Workspace</p>
+						<p className="text-sm text-muted-foreground">
+							{t("summary.workspace")}
+						</p>
 						<h2 className="text-xl font-semibold tracking-tight">
 							{overview.workspace.name}
 						</h2>
 					</div>
 					<div className="space-y-6 flex flex-col space-y-2 text-sm text-muted-foreground">
-						<div>Slug: {overview.workspace.slug}</div>
-						<div>Locale: {overview.workspace.locale}</div>
-						<div>Timezone: {overview.workspace.timezone}</div>
-					</div>
-				</section>
-				<section className="flex flex-col py-8 first:pt-4 border-b border-border last:border-0 w-full mb-6">
-					<div className="mb-6 space-y-1">
-						<p className="text-sm text-muted-foreground">Channel</p>
-						<h2 className="text-xl font-semibold tracking-tight">
-							{overview.channel.displayName}
-						</h2>
-					</div>
-					<div className="space-y-6 flex flex-col space-y-2 text-sm text-muted-foreground">
-						<div>Phone: {overview.channel.phoneNumberE164}</div>
-						<div>WhatsApp phone ID: {overview.channel.phoneNumberId}</div>
-						<div>WhatsApp Business Account ID: {overview.channel.wabaId}</div>
-						<div>Provider API: {runtimeProviderApiVersion}</div>
+						<div>{t("summary.slug", { slug: overview.workspace.slug })}</div>
 						<div>
-							Status: {overview.channel.isActive ? "active" : "inactive"}
+							{t("summary.locale", { locale: overview.workspace.locale })}
+						</div>
+						<div>
+							{t("summary.timezone", { timezone: overview.workspace.timezone })}
 						</div>
 					</div>
 				</section>
 				<section className="flex flex-col py-8 first:pt-4 border-b border-border last:border-0 w-full mb-6">
 					<div className="mb-6 space-y-1">
-						<p className="text-sm text-muted-foreground">Customer data</p>
+						<p className="text-sm text-muted-foreground">
+							{t("summary.channel")}
+						</p>
+						<h2 className="text-xl font-semibold tracking-tight">
+							{overview.channel.displayName}
+						</h2>
+					</div>
+					<div className="space-y-6 flex flex-col space-y-2 text-sm text-muted-foreground">
+						<div>
+							{t("summary.phone", { phone: overview.channel.phoneNumberE164 })}
+						</div>
+						<div>
+							{t("summary.whatsAppPhoneId", {
+								id: overview.channel.phoneNumberId,
+							})}
+						</div>
+						<div>{t("summary.wabaId", { id: overview.channel.wabaId })}</div>
+						<div>
+							{t("summary.providerApi", { version: runtimeProviderApiVersion })}
+						</div>
+						<div>
+							{t("summary.status", {
+								status: overview.channel.isActive
+									? t("status.active")
+									: t("status.inactive"),
+							})}
+						</div>
+					</div>
+				</section>
+				<section className="flex flex-col py-8 first:pt-4 border-b border-border last:border-0 w-full mb-6">
+					<div className="mb-6 space-y-1">
+						<p className="text-sm text-muted-foreground">
+							{t("tabs.customerData")}
+						</p>
 						<h2 className="text-xl font-semibold tracking-tight">
 							{overview.customerData.retentionWindowDays} days
 						</h2>
 					</div>
 					<div className="space-y-6 flex flex-col space-y-2 text-sm text-muted-foreground">
-						<div>Export cadence: {overview.customerData.exportCadence}</div>
-						<div>PII access: {overview.customerData.piiAccess}</div>
 						<div>
-							CSV exports:{" "}
-							{overview.customerData.allowCsvExports ? "enabled" : "disabled"}
+							{t("summary.exportCadence", {
+								cadence: overview.customerData.exportCadence,
+							})}
+						</div>
+						<div>
+							{t("summary.piiAccess", {
+								access: overview.customerData.piiAccess,
+							})}
+						</div>
+						<div>
+							{t("summary.csvExports")}{" "}
+							{overview.customerData.allowCsvExports
+								? t("status.enabled")
+								: t("status.disabled")}
 						</div>
 					</div>
 				</section>
@@ -409,19 +445,23 @@ export const SettingsAdmin = ({
 						canManageAccess ? "lg:grid-cols-12" : "lg:grid-cols-11",
 					)}
 				>
-					<TabsTrigger value="general">General</TabsTrigger>
-					<TabsTrigger value="customer-data">Customer data</TabsTrigger>
-					<TabsTrigger value="billing">Billing</TabsTrigger>
-					<TabsTrigger value="provider">Provider</TabsTrigger>
-					<TabsTrigger value="developer">Developer</TabsTrigger>
-					<TabsTrigger value="api-keys">API keys</TabsTrigger>
-					<TabsTrigger value="operations">Operations</TabsTrigger>
+					<TabsTrigger value="general">{t("tabs.general")}</TabsTrigger>
+					<TabsTrigger value="customer-data">
+						{t("tabs.customerData")}
+					</TabsTrigger>
+					<TabsTrigger value="billing">{t("tabs.billing")}</TabsTrigger>
+					<TabsTrigger value="provider">{t("tabs.provider")}</TabsTrigger>
+					<TabsTrigger value="developer">{t("tabs.developer")}</TabsTrigger>
+					<TabsTrigger value="api-keys">{t("tabs.apiKeys")}</TabsTrigger>
+					<TabsTrigger value="operations">{t("tabs.operations")}</TabsTrigger>
 					{canManageAccess ? (
-						<TabsTrigger value="access">Access</TabsTrigger>
+						<TabsTrigger value="access">{t("tabs.access")}</TabsTrigger>
 					) : null}
-					<TabsTrigger value="rollout">Rollout</TabsTrigger>
-					<TabsTrigger value="usage">Usage</TabsTrigger>
-					<TabsTrigger value="ai-providers">AI Providers</TabsTrigger>
+					<TabsTrigger value="rollout">{t("tabs.rollout")}</TabsTrigger>
+					<TabsTrigger value="usage">{t("tabs.usage")}</TabsTrigger>
+					<TabsTrigger value="ai-providers">
+						{t("tabs.aiProviders")}
+					</TabsTrigger>
 				</TabsList>
 
 				<TabsContent value="general">
@@ -429,10 +469,10 @@ export const SettingsAdmin = ({
 						<section className="flex flex-col py-8 first:pt-4 border-b border-border last:border-0 w-full mb-6">
 							<div className="mb-6 space-y-1">
 								<h2 className="text-xl font-semibold tracking-tight">
-									Workspace profile
+									{t("workspaceProfile.title")}
 								</h2>
 								<p className="text-sm text-muted-foreground">
-									Update the operator-facing identity for this workspace.
+									{t("workspaceProfile.description")}
 								</p>
 							</div>
 							<div className="space-y-6 flex flex-col">
@@ -442,7 +482,9 @@ export const SettingsAdmin = ({
 								>
 									<FieldGroup>
 										<Field>
-											<FieldLabel htmlFor="workspace-name">Name</FieldLabel>
+											<FieldLabel htmlFor="workspace-name">
+												{t("fields.name")}
+											</FieldLabel>
 											<Input
 												id="workspace-name"
 												onChange={(event) =>
@@ -455,7 +497,9 @@ export const SettingsAdmin = ({
 											/>
 										</Field>
 										<Field>
-											<FieldLabel htmlFor="workspace-slug">Slug</FieldLabel>
+											<FieldLabel htmlFor="workspace-slug">
+												{t("fields.slug")}
+											</FieldLabel>
 											<Input
 												id="workspace-slug"
 												onChange={(event) =>
@@ -468,11 +512,13 @@ export const SettingsAdmin = ({
 												value={workspaceForm.slug}
 											/>
 											<FieldDescription>
-												Used by URLs and workspace identity.
+												{t("workspaceProfile.slugDescription")}
 											</FieldDescription>
 										</Field>
 										<Field>
-											<FieldLabel htmlFor="workspace-locale">Locale</FieldLabel>
+											<FieldLabel htmlFor="workspace-locale">
+												{t("fields.locale")}
+											</FieldLabel>
 											<Input
 												id="workspace-locale"
 												onChange={(event) =>
@@ -485,7 +531,7 @@ export const SettingsAdmin = ({
 												value={workspaceForm.locale}
 											/>
 											<FieldDescription>
-												Use BCP-47 locale (for example en, en-GB, it-IT).
+												{t("workspaceProfile.localeDescription")}
 											</FieldDescription>
 										</Field>
 										<Field>
@@ -513,16 +559,18 @@ export const SettingsAdmin = ({
 									</FieldGroup>
 									<div className="flex items-center justify-between gap-3">
 										<SaveStatus status={statuses.workspace} />
-										<Button type="submit">Save workspace</Button>
+										<Button type="submit">{t("workspaceProfile.save")}</Button>
 									</div>
 								</form>
 
-								{/* Workspace logo */}
+								{/* {t("workspaceLogo.title")} */}
 								<div className="pt-4 border-t border-border/60">
 									<div className="mb-3 space-y-1">
-										<p className="text-sm font-medium">Workspace logo</p>
+										<p className="text-sm font-medium">
+											{t("workspaceLogo.title")}
+										</p>
 										<p className="text-xs text-muted-foreground">
-											Shown in the operator app and exported assets.
+											{t("workspaceLogo.description")}
 										</p>
 									</div>
 									<WorkspaceLogoUpload
@@ -536,11 +584,10 @@ export const SettingsAdmin = ({
 						<section className="flex flex-col py-8 first:pt-4 border-b border-border last:border-0 w-full mb-6">
 							<div className="mb-6 space-y-1">
 								<h2 className="text-xl font-semibold tracking-tight">
-									Channel controls
+									{t("channelControls.title")}
 								</h2>
 								<p className="text-sm text-muted-foreground">
-									Manage the active WhatsApp channel surfaced in the operator
-									app.
+									{t("channelControls.description")}
 								</p>
 							</div>
 							<div className="space-y-6 flex flex-col">
@@ -550,31 +597,24 @@ export const SettingsAdmin = ({
 								>
 									<div className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
 										<p className="font-semibold mb-1">
-											⚠️ Before saving credentials
+											{t("channelControls.warningTitle")}
 										</p>
-										<p>
-											Your System User must be assigned to this WhatsApp
-											Business Account in Meta Business Suite before validation
-											will work:
-										</p>
+										<p>{t("channelControls.warningIntro")}</p>
 										<ol className="mt-2 list-decimal list-inside space-y-1">
-											<li>Business Settings → Accounts → WhatsApp Accounts</li>
+											<li>{t("channelControls.steps.accounts")}</li>
+											<li>{t("channelControls.steps.assignedUsers")}</li>
 											<li>
-												Select your WABA → Settings → Assigned system users
-											</li>
-											<li>
-												Add your System User with <strong>Full control</strong>
+												{t.rich("channelControls.steps.fullControl", {
+													strong: (chunks) => <strong>{chunks}</strong>,
+												})}
 											</li>
 										</ol>
-										<p className="mt-2">
-											Without this step, validation fails with error 190 even
-											with a valid token.
-										</p>
+										<p className="mt-2">{t("channelControls.warningOutro")}</p>
 									</div>
 									<FieldGroup>
 										<Field>
 											<FieldLabel htmlFor="channel-display-name">
-												Display name
+												{t("fields.displayName")}
 											</FieldLabel>
 											<Input
 												id="channel-display-name"
@@ -589,7 +629,7 @@ export const SettingsAdmin = ({
 										</Field>
 										<Field>
 											<FieldLabel htmlFor="channel-phone-number-id">
-												WhatsApp phone ID
+												{t("fields.whatsAppPhoneId")}
 											</FieldLabel>
 											<Input
 												id="channel-phone-number-id"
@@ -603,15 +643,12 @@ export const SettingsAdmin = ({
 												value={channelForm.phoneNumberId}
 											/>
 											<FieldDescription>
-												The unique ID Meta assigns to this WhatsApp number. Find
-												it in Meta Business Manager → Business Settings →
-												WhatsApp Accounts → [your account] → Phone Numbers. NOT
-												the display number (+1...).
+												{t("channelControls.phoneIdDescription")}
 											</FieldDescription>
 										</Field>
 										<Field>
 											<FieldLabel htmlFor="channel-waba-id">
-												WhatsApp Business Account ID
+												{t("fields.wabaId")}
 											</FieldLabel>
 											<Input
 												id="channel-waba-id"
@@ -625,13 +662,12 @@ export const SettingsAdmin = ({
 												value={channelForm.wabaId}
 											/>
 											<FieldDescription>
-												15-digit numeric Account ID from: Meta Business Suite →
-												Business Settings → Accounts → WhatsApp Accounts
+												{t("channelControls.wabaDescription")}
 											</FieldDescription>
 										</Field>
 										<Field>
 											<FieldLabel htmlFor="channel-phone">
-												Display phone
+												{t("fields.displayPhone")}
 											</FieldLabel>
 											<Input
 												id="channel-phone"
@@ -647,7 +683,7 @@ export const SettingsAdmin = ({
 										</Field>
 										<Field>
 											<FieldLabel htmlFor="channel-provider">
-												Provider
+												{t("fields.provider")}
 											</FieldLabel>
 											<Input
 												disabled
@@ -666,10 +702,9 @@ export const SettingsAdmin = ({
 												}
 											/>
 											<FieldContent>
-												<FieldTitle>Channel active</FieldTitle>
+												<FieldTitle>{t("fields.channelActive")}</FieldTitle>
 												<FieldDescription>
-													Inactive channels stay visible but should not be used
-													for dispatch.
+													{t("channelControls.activeDescription")}
 												</FieldDescription>
 											</FieldContent>
 										</Field>
@@ -678,16 +713,20 @@ export const SettingsAdmin = ({
 										<div className="flex flex-wrap items-center gap-2">
 											{overview.channel.qualityRating ? (
 												<Badge variant="secondary">
-													Quality {overview.channel.qualityRating}
+													{t("channelControls.quality", {
+														rating: overview.channel.qualityRating,
+													})}
 												</Badge>
 											) : null}
 											{overview.channel.throughputTier ? (
 												<Badge variant="outline">
-													Tier {overview.channel.throughputTier}
+													{t("channelControls.tier", {
+														tier: overview.channel.throughputTier,
+													})}
 												</Badge>
 											) : null}
 										</div>
-										<Button type="submit">Save channel mapping</Button>
+										<Button type="submit">{t("channelControls.save")}</Button>
 									</div>
 									<SaveStatus status={statuses.channel} />
 								</form>
