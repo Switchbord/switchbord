@@ -61,7 +61,6 @@ import {
 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useConversationPage } from "@/hooks/use-conversation-page";
 import { useInboxNotifications } from "@/hooks/use-inbox-notifications";
 import { usePublishMargaretContext } from "@/hooks/use-publish-margaret-context";
 import { formatDateTime } from "@/lib/format-date";
@@ -150,7 +149,7 @@ const formatCurrency = (value: number) =>
 		maximumFractionDigits: 0,
 	}).format(value);
 
-const DEFAULT_INBOX_PAGE_SIZE = 500;
+const DEFAULT_INBOX_PAGE_SIZE = 250;
 const NO_TEMPLATE_VALUE = "__none__";
 
 const toTimestamp = (value: string) => {
@@ -305,7 +304,10 @@ export const InboxWorkspace = ({
 		useState<string>(NO_TEMPLATE_VALUE);
 	const [localConversations, setLocalConversations] =
 		useState(initialConversations);
-	const { isLoadingMore, loadMore } = useConversationPage(localConversations);
+	const [hasMoreConversations, setHasMoreConversations] = useState(
+		initialConversations.length >= DEFAULT_INBOX_PAGE_SIZE,
+	);
+	const [isLoadingMore, setIsLoadingMore] = useState(false);
 	const [pendingSends, setPendingSends] = useState<
 		readonly PendingSendRequest[]
 	>([]);
@@ -437,6 +439,30 @@ export const InboxWorkspace = ({
 		});
 	}, [currentOperator?.id, filters, localConversations]);
 
+	const loadMoreConversations = useCallback(async () => {
+		if (isLoadingMore || !hasMoreConversations) return;
+		setIsLoadingMore(true);
+		try {
+			const params = new URLSearchParams({
+				limit: String(DEFAULT_INBOX_PAGE_SIZE),
+				offset: String(localConversations.length),
+			});
+			const response = await fetch(
+				`/api/inbox/conversations?${params.toString()}`,
+				{ cache: "no-store" },
+			);
+			if (!response.ok) return;
+			const payload = (await response.json()) as {
+				conversations?: Conversation[];
+			};
+			const incoming = payload.conversations ?? [];
+			setHasMoreConversations(incoming.length >= DEFAULT_INBOX_PAGE_SIZE);
+			setLocalConversations((current) => mergeConversations(current, incoming));
+		} finally {
+			setIsLoadingMore(false);
+		}
+	}, [hasMoreConversations, isLoadingMore, localConversations.length]);
+
 	// ── Keyboard shortcuts ────────────────────────────────────────────────
 
 	const navigateDown = useCallback(() => {
@@ -566,49 +592,57 @@ export const InboxWorkspace = ({
 		currentOperatorIdRef.current = currentOperator?.id ?? null;
 	}, [currentOperator?.id]);
 
-	const buildNotificationForMessageRecord = useCallback(
+	const resolveNotificationForMessageRecord = useCallback(
 		(record: Record<string, unknown>) => {
 			const conversationId =
 				typeof record.conversation_id === "string"
 					? record.conversation_id
 					: null;
-			if (!conversationId) return null;
+			if (!conversationId) {
+				return { eligible: false, notification: null } as const;
+			}
 			const conversation = localConversationsRef.current.find(
 				(item) => item.id === conversationId,
 			);
+			if (!conversation) {
+				return { eligible: true, notification: null } as const;
+			}
 			if (
 				!canNotifyOperatorForConversation(
 					conversation,
 					currentOperatorIdRef.current,
 				)
 			) {
-				return null;
+				return { eligible: false, notification: null } as const;
 			}
-			if (!conversation) return null;
-			return buildMsnPopupNotification({
-				...conversation,
-				lastMessageAt:
-					typeof record.created_at === "string"
-						? record.created_at
-						: conversation.lastMessageAt,
-				messages: [
-					...conversation.messages,
-					{
-						id: typeof record.id === "string" ? record.id : crypto.randomUUID(),
-						direction: "inbound",
-						deliveryStatus: "delivered",
-						authorLabel: conversation.contact.name,
-						body:
-							typeof record.body === "string"
-								? record.body
-								: "New inbound message",
-						createdAt:
-							typeof record.created_at === "string"
-								? record.created_at
-								: new Date().toISOString(),
-					},
-				],
-			});
+			return {
+				eligible: true,
+				notification: buildMsnPopupNotification({
+					...conversation,
+					lastMessageAt:
+						typeof record.created_at === "string"
+							? record.created_at
+							: conversation.lastMessageAt,
+					messages: [
+						...conversation.messages,
+						{
+							id:
+								typeof record.id === "string" ? record.id : crypto.randomUUID(),
+							direction: "inbound",
+							deliveryStatus: "delivered",
+							authorLabel: conversation.contact.name,
+							body:
+								typeof record.body === "string"
+									? record.body
+									: "New inbound message",
+							createdAt:
+								typeof record.created_at === "string"
+									? record.created_at
+									: new Date().toISOString(),
+						},
+					],
+				}),
+			} as const;
 		},
 		[],
 	);
@@ -810,6 +844,9 @@ export const InboxWorkspace = ({
 		setLocalConversations((current) =>
 			mergeConversations(current, initialConversations),
 		);
+		setHasMoreConversations(
+			initialConversations.length >= DEFAULT_INBOX_PAGE_SIZE,
+		);
 		setSelectedId((current) => {
 			const preferredId =
 				initialConversationId &&
@@ -831,6 +868,16 @@ export const InboxWorkspace = ({
 	useEffect(() => {
 		selectedConversationIdRef.current = selectedId;
 	}, [selectedId]);
+
+	useEffect(() => {
+		const warmOnGesture = () => warmAudio();
+		window.addEventListener("pointerdown", warmOnGesture, { once: true });
+		window.addEventListener("keydown", warmOnGesture, { once: true });
+		return () => {
+			window.removeEventListener("pointerdown", warmOnGesture);
+			window.removeEventListener("keydown", warmOnGesture);
+		};
+	}, [warmAudio]);
 
 	useEffect(() => {
 		if (
@@ -965,8 +1012,10 @@ export const InboxWorkspace = ({
 				event.new &&
 				event.new.direction === "inbound"
 			) {
-				const notification = buildNotificationForMessageRecord(event.new);
-				if (notification) {
+				const { eligible, notification } = resolveNotificationForMessageRecord(
+					event.new,
+				);
+				if (eligible) {
 					onInboundMessage(conversationId, notification);
 				}
 			}
@@ -1981,7 +2030,7 @@ export const InboxWorkspace = ({
 					onToggleCampaign={toggleCampaignFilter}
 					assignedToMeOnly={filters.assignedToMe}
 					onAssignedToMeToggle={(value) => setFilters({ assignedToMe: value })}
-					onLoadMore={loadMore}
+					onLoadMore={hasMoreConversations ? loadMoreConversations : undefined}
 					isLoadingMore={isLoadingMore}
 					onShowArchivedChange={(v) => void handleShowArchivedChange(v)}
 				>
