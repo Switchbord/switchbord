@@ -822,7 +822,24 @@
 			"composePlaceholder": "Write a reply…",
 			"noTemplate": "No template",
 			"send": "Send",
-			"template": "Template"
+			"template": "Template",
+			"detail": {
+				"backToConversation": "Back to conversation",
+				"title": "Conversation details"
+			},
+			"contact": {
+				"profile": "Profile",
+				"noEmail": "No email",
+				"subscriberStatus": "Status: {status}",
+				"orders": "Orders",
+				"ltv": "LTV",
+				"tags": "Tags",
+				"notes": "Notes",
+				"emptyDetail": {
+					"title": "Select a conversation",
+					"description": "Choose a conversation to see customer context."
+				}
+			}
 		},
 		"messageSearch": {
 			"justNow": "Just now",
@@ -908,23 +925,6 @@
 			"empty": {
 				"title": "Selecciona una conversación",
 				"description": "Elige una conversación de la lista o inicia un nuevo mensaje."
-			}
-		},
-		"mobile.detail": {
-			"backToConversation": "Back to conversation",
-			"title": "Conversation details"
-		},
-		"mobile.contact": {
-			"profile": "Profile",
-			"noEmail": "No email",
-			"subscriberStatus": "Status: {status}",
-			"orders": "Orders",
-			"ltv": "LTV",
-			"tags": "Tags",
-			"notes": "Notes",
-			"emptyDetail": {
-				"title": "Select a conversation",
-				"description": "Choose a conversation to see customer context."
 			}
 		}
 	}

@@ -107,6 +107,48 @@ describe("InboxSidebar", () => {
 		expect(screen.getByLabelText("3 unread")).toBeTruthy();
 	});
 
+	it("formats assigned conversation rows with assignee names", () => {
+		renderWithIntl(
+			<InboxSidebar
+				conversations={[
+					makeConversation({
+						id: "assigned",
+						lastMessageAt: "2026-04-26T10:00:00Z",
+						assignmentStatus: "assigned",
+						assignees: [
+							{
+								id: "operator-nadia",
+								name: "Nadia",
+								email: "nadia@example.com",
+								role: "agent",
+							},
+							{
+								id: "operator-amir",
+								name: "Amir",
+								email: "amir@example.com",
+								role: "agent",
+							},
+						],
+					}),
+				]}
+				onSelect={() => {}}
+				onUnreadToggle={() => {}}
+				selectedId={null}
+				unreadOnly={false}
+			>
+				<div />
+			</InboxSidebar>,
+		);
+
+		const assignedRow = screen
+			.getAllByRole("button")
+			.find((row) => row.textContent?.includes("Contact assigned"));
+
+		expect(assignedRow).toBeTruthy();
+		expect(assignedRow?.textContent).toContain("Assigned to Nadia, Amir");
+		expect(assignedRow?.textContent).not.toContain("inbox.sidebar.assignedTo");
+	});
+
 	it("removes unread-only graphics when a selected thread becomes read", () => {
 		const { rerender } = renderWithIntl(
 			<InboxSidebar

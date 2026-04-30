@@ -395,7 +395,7 @@ const InnerSidebar = ({
 											{conversation.assignees?.length ? (
 												<span className="line-clamp-1 truncate text-[10px] text-sidebar-foreground/45">
 													{t("assignedTo", {
-														names: conversation.assignees
+														name: conversation.assignees
 															.map((operator) => operator.name)
 															.join(", "),
 													})}
