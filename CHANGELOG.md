@@ -24,6 +24,15 @@ Normal feature/fix PRs after a release do not need to bump the version if they a
 
 Current mismatch to fix after this PR: only `v0.0.1` exists as a git tag, while `package.json` is `0.12.1`. Before alpha, back-mint missing tags for deliberate release points only if the referenced commits are known and stable; otherwise start strict matching at the next release train (`v0.13.0`) and document earlier sections as historical reconstruction.
 
+## v0.13.1 — 2026-04-30
+
+Inbox hotfix patch — fixes selected-conversation refreshes that could stay capped/stale around the inbox page boundary.
+
+**Highlights:**
+
+- **fix(inbox):** loaded id-filtered conversation refreshes through workspace-scoped `getConversationById` instead of filtering the first inbox page, preserving full hydrated message history for long threads.
+- **test(inbox):** added a regression covering a 67-message selected conversation refresh.
+
 ## v0.13.0 — 2026-04-29
 
 WhatsApp Flows runtime release — turns the prior Flows planning work into a shippable runtime path: local Flow registry, Flow JSON validation, Meta management wrappers, interactive Flow sends from journeys/campaign follow-ups, lifecycle/completion webhooks, and the Futura quote-interest starter Flow.
