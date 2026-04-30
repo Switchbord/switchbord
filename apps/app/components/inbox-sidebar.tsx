@@ -12,6 +12,7 @@ import {
 import { cn } from "@repo/design-system/lib/utils";
 import type { Conversation } from "@repo/domain";
 import {
+	ArchiveIcon,
 	BellOff,
 	CheckCheck,
 	Clock,
