@@ -68,7 +68,9 @@ import { formatDateTime } from "@/lib/format-date";
 import { useInboxShortcuts } from "@/lib/inbox-keyboard-shortcuts";
 import {
 	buildMsnPopupNotification,
+	buildNotificationConversationForRealtimeCandidate,
 	canNotifyOperatorForConversation,
+	getInboundNotificationCandidateFromRealtimePayload,
 } from "@/lib/msn-popup-notifications";
 import { syncNotificationPrefsFromUserSettings } from "@/lib/notification-prefs";
 import type { SavedViewFilters } from "@/lib/saved-views";
@@ -566,15 +568,14 @@ export const InboxWorkspace = ({
 		currentOperatorIdRef.current = currentOperator?.id ?? null;
 	}, [currentOperator?.id]);
 
-	const buildNotificationForMessageRecord = useCallback(
-		(record: Record<string, unknown>) => {
-			const conversationId =
-				typeof record.conversation_id === "string"
-					? record.conversation_id
-					: null;
-			if (!conversationId) return null;
+	const buildNotificationForRealtimePayload = useCallback(
+		(payload: Record<string, unknown>) => {
+			const candidate =
+				getInboundNotificationCandidateFromRealtimePayload(payload);
+			if (!candidate) return null;
+
 			const conversation = localConversationsRef.current.find(
-				(item) => item.id === conversationId,
+				(item) => item.id === candidate.conversationId,
 			);
 			if (
 				!canNotifyOperatorForConversation(
@@ -585,30 +586,15 @@ export const InboxWorkspace = ({
 				return null;
 			}
 			if (!conversation) return null;
-			return buildMsnPopupNotification({
-				...conversation,
-				lastMessageAt:
-					typeof record.created_at === "string"
-						? record.created_at
-						: conversation.lastMessageAt,
-				messages: [
-					...conversation.messages,
-					{
-						id: typeof record.id === "string" ? record.id : crypto.randomUUID(),
-						direction: "inbound",
-						deliveryStatus: "delivered",
-						authorLabel: conversation.contact.name,
-						body:
-							typeof record.body === "string"
-								? record.body
-								: "New inbound message",
-						createdAt:
-							typeof record.created_at === "string"
-								? record.created_at
-								: new Date().toISOString(),
-					},
-				],
-			});
+
+			const notificationConversation =
+				buildNotificationConversationForRealtimeCandidate(
+					conversation,
+					candidate,
+				);
+			return notificationConversation
+				? buildMsnPopupNotification(notificationConversation)
+				: null;
 		},
 		[],
 	);
@@ -957,18 +943,15 @@ export const InboxWorkspace = ({
 					? record.conversation_id
 					: null;
 			queueConversationRefresh(conversationId);
-			// Fire pop-up/audio notifications only for inbound INSERT events.
-			// Broadcast paths are generic refresh hints and can also represent
-			// outbound/status changes, so they deliberately do not notify.
-			if (
-				event.eventType === "INSERT" &&
-				event.new &&
-				event.new.direction === "inbound"
-			) {
-				const notification = buildNotificationForMessageRecord(event.new);
-				if (notification) {
-					onInboundMessage(conversationId, notification);
-				}
+			const notification = buildNotificationForRealtimePayload({
+				eventType: event.eventType,
+				new: event.new,
+			});
+			if (notification) {
+				onInboundMessage(
+					conversationId ?? notification.conversationId,
+					notification,
+				);
 			}
 		};
 
@@ -1016,8 +999,14 @@ export const InboxWorkspace = ({
 					const cid =
 						typeof payload.conversationId === "string"
 							? payload.conversationId
-							: null;
+							: typeof payload.conversation_id === "string"
+								? payload.conversation_id
+								: null;
 					queueConversationRefresh(cid);
+					const notification = buildNotificationForRealtimePayload(payload);
+					if (notification) {
+						onInboundMessage(cid ?? notification.conversationId, notification);
+					}
 				},
 				onMessageUpdated: (payload) => {
 					queueConversationRefresh(
@@ -1061,9 +1050,23 @@ export const InboxWorkspace = ({
 					event === MESSAGE_STATUS_UPDATED ||
 					event === CONVERSATION_UPDATED
 				) {
-					const p = payload as { conversationId?: string };
-					const cid = p.conversationId ?? null;
+					const p = payload as {
+						conversationId?: string;
+						conversation_id?: string;
+					};
+					const cid = p.conversationId ?? p.conversation_id ?? null;
 					queueConversationRefresh(cid);
+					if (event === MESSAGE_RECEIVED && payload) {
+						const notification = buildNotificationForRealtimePayload(
+							payload as Record<string, unknown>,
+						);
+						if (notification) {
+							onInboundMessage(
+								cid ?? notification.conversationId,
+								notification,
+							);
+						}
+					}
 				}
 			},
 		);
@@ -1078,7 +1081,12 @@ export const InboxWorkspace = ({
 			void supabase.removeChannel(realtimeChannel);
 			void supabase.removeChannel(broadcastChannel);
 		};
-	}, [workspaceId, refreshConversations, onInboundMessage]);
+	}, [
+		workspaceId,
+		refreshConversations,
+		onInboundMessage,
+		buildNotificationForRealtimePayload,
+	]);
 
 	const enqueuePendingSend = useCallback(
 		(request: PendingSendRequest) => {
