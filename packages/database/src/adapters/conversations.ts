@@ -132,9 +132,83 @@ export const mapMessageRow = (row: Row<"messages">): Message => {
 		: undefined;
 
 	// BORD-402: Defensive fallback — if media is still undefined but the raw
-	// payload carries a recognised messageType, derive the media object from
-	// the JSONB payload.  This covers any future gap where media_type was not
-	// written at ingest time (e.g. pre-BORD-342 rows not yet backfilled).
+	// payload carries outbound media/template image data or a recognised inbound
+	// messageType, derive the media object from the JSONB payload. This covers
+	// outbound rows whose media_* columns are not populated plus older inbound
+	// rows not yet backfilled.
+	if (media === undefined && payload !== null && typeof payload === "object") {
+		const p = payload as Record<string, unknown>;
+		const payloadMediaType = p.mediaType;
+		if (
+			isSupportedMediaType(payloadMediaType) &&
+			typeof p.mediaUrl === "string"
+		) {
+			media = {
+				type: payloadMediaType,
+				url: p.mediaUrl,
+				s3Key: undefined,
+				mimeType: undefined,
+				sha256: undefined,
+				caption:
+					typeof p.mediaCaption === "string" ? p.mediaCaption : undefined,
+				filename:
+					typeof p.mediaFilename === "string" ? p.mediaFilename : undefined,
+				sizeBytes: undefined,
+			};
+		}
+		if (media === undefined && Array.isArray(p.templateComponents)) {
+			for (const component of p.templateComponents) {
+				if (
+					!component ||
+					typeof component !== "object" ||
+					Array.isArray(component)
+				) {
+					continue;
+				}
+				const componentRecord = component as Record<string, unknown>;
+				if (componentRecord.type !== "header") continue;
+				const parameters = Array.isArray(componentRecord.parameters)
+					? componentRecord.parameters
+					: [];
+				for (const parameter of parameters) {
+					if (
+						!parameter ||
+						typeof parameter !== "object" ||
+						Array.isArray(parameter)
+					) {
+						continue;
+					}
+					const parameterRecord = parameter as Record<string, unknown>;
+					const image = parameterRecord.image;
+					if (
+						parameterRecord.type !== "image" ||
+						!image ||
+						typeof image !== "object" ||
+						Array.isArray(image)
+					) {
+						continue;
+					}
+					const link = (image as Record<string, unknown>).link;
+					if (typeof link !== "string" || link.trim().length === 0) {
+						continue;
+					}
+					media = {
+						type: "image",
+						url: link,
+						s3Key: undefined,
+						mimeType: undefined,
+						sha256: undefined,
+						caption: row.body || undefined,
+						filename: undefined,
+						sizeBytes: undefined,
+					};
+					break;
+				}
+				if (media) break;
+			}
+		}
+	}
+
 	if (media === undefined && payload !== null && typeof payload === "object") {
 		const payloadMessageType = (payload as Record<string, unknown>).messageType;
 		if (isSupportedMediaType(payloadMessageType)) {

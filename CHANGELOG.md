@@ -24,6 +24,17 @@ Normal feature/fix PRs after a release do not need to bump the version if they a
 
 Current mismatch to fix after this PR: only `v0.0.1` exists as a git tag, while `package.json` is `0.12.1`. Before alpha, back-mint missing tags for deliberate release points only if the referenced commits are known and stable; otherwise start strict matching at the next release train (`v0.13.0`) and document earlier sections as historical reconstruction.
 
+## v0.14.0 — 2026-04-30
+
+Inbox outbound media rendering and image-template hardening release — makes outbound image attachments and approved image-header template sends visible in the inbox while guarding WhatsApp runtime media compatibility.
+
+**Highlights:**
+
+- **fix(inbox):** render outbound media attachments from queued message payloads when media columns are absent.
+- **fix(inbox):** render outbound template IMAGE header media from `templateComponents` so image-header templates show their sent photo in the thread.
+- **fix(messages):** validate WhatsApp template IMAGE header assets as JPEG/PNG before enqueueing to avoid asynchronous Meta `131053` media failures.
+- **fix(webhooks):** route Meta template lifecycle webhooks by WABA id when phone number metadata is absent.
+
 ## v0.13.1 — 2026-04-30
 
 Inbox hotfix patch — fixes selected-conversation refreshes that could stay capped/stale around the inbox page boundary.
