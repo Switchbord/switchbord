@@ -1385,6 +1385,8 @@ export interface AppendOutboundMessageInput {
 	readonly flowActionPayload?: Record<string, unknown>;
 	/** Operator/agent display name written to author_label. Falls back to "Operator". */
 	readonly authorLabel?: string;
+	/** auth.users.id of the operator who sent this message. Stored for audit/attribution. */
+	readonly createdBy?: string;
 }
 
 export interface ContactSyncInput {
