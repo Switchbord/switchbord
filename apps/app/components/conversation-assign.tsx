@@ -106,9 +106,11 @@ export const ConversationAssign = ({
 					{
 						method: "PATCH",
 						headers: { "Content-Type": "application/json" },
-						body: JSON.stringify({
-							operatorId: operatorId ?? undefined,
-						}),
+						body: JSON.stringify(
+							operatorId
+								? { intent: "assign", operatorId }
+								: { intent: "unassign" },
+						),
 					},
 				);
 
