@@ -1,4 +1,4 @@
-import type { SupabaseClient } from "@supabase/supabase-js";
+import type { createAdminClient } from "@repo/database";
 
 /**
  * Sweeps conversations linked to campaigns with auto_archive_after_hours set
@@ -6,7 +6,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
  * Should be called every 15 minutes.
  */
 export const runAutoArchiveSweep = async (
-	admin: SupabaseClient,
+	admin: ReturnType<typeof createAdminClient>,
 ): Promise<void> => {
 	const { data, error } = await (admin as any).rpc(
 		"auto_archive_campaign_conversations",
