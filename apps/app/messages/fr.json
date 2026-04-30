@@ -861,6 +861,14 @@
 			"operatorFallback": "Opérateur",
 			"newMessage": "Nouveau message",
 			"conversationRegionLabel": "Conversation",
+			"archive": {
+				"tab": "Archive",
+				"openDrawer": "Ouvrir l'archive",
+				"closeDrawer": "Fermer l'archive",
+				"drawerTitle": "Conversations archivées",
+				"loading": "Chargement…",
+				"empty": "Aucune conversation archivée"
+			},
 			"shortcuts": {
 				"title": "Raccourcis clavier"
 			},

@@ -15,7 +15,16 @@ import { resolveOperatorWorkspaceAccessForRequest } from "@/lib/operator-access"
 
 const actionSchema = z
 	.object({
-		action: z.enum(["pin", "unpin", "mute", "unmute", "close", "reopen"]),
+		action: z.enum([
+			"pin",
+			"unpin",
+			"mute",
+			"unmute",
+			"archive",
+			"unarchive",
+			"close", // legacy alias for archive
+			"reopen", // legacy alias for unarchive
+		]),
 		muteUntil: z.string().optional(),
 	})
 	.superRefine((value, ctx) => {
@@ -96,11 +105,13 @@ export const PATCH = async (request: Request, context: RouteContext) => {
 			case "unmute":
 				patch.muted_until = null;
 				break;
-			case "close":
+			case "archive":
+			case "close": // legacy alias
 				patch.closed_at = now;
 				patch.archived_at = now;
 				break;
-			case "reopen":
+			case "unarchive":
+			case "reopen": // legacy alias
 				patch.closed_at = null;
 				patch.archived_at = null;
 				break;
