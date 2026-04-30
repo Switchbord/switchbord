@@ -5,7 +5,6 @@ import {
 	listConversations,
 	listTemplates,
 } from "@repo/database";
-import { Button } from "@repo/design-system/components/ui/button";
 import type { Metadata, Route } from "next";
 import { redirect } from "next/navigation";
 import { getTranslations } from "next-intl/server";
@@ -61,7 +60,7 @@ const InboxPage = async ({
 
 	const [conversations, templates, runtimeStatus, settingsOverview] =
 		await Promise.all([
-			listConversations(50, 0, access.workspace.id),
+			listConversations(200, 0, access.workspace.id),
 			listTemplates(200, 0, access.workspace.id),
 			getRuntimeStatus(access.workspace.id),
 			// SECURITY (BORD-152): pass the resolved caller workspace id —
@@ -107,11 +106,6 @@ const InboxPage = async ({
 
 	return (
 		<AppShell
-			actions={
-				<Button asChild size="sm">
-					<a href="/runtime">{t("runtimeAction")}</a>
-				</Button>
-			}
 			description={t("description")}
 			runtimeStatus={runtimeStatus}
 			title={t("title")}

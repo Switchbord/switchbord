@@ -11,6 +11,7 @@ import {
 	playNotificationSound,
 	previewSound,
 	type SoundVariant,
+	warmAudioContext,
 } from "@/lib/notification-sounds";
 
 interface InboxNotificationState {
@@ -18,6 +19,7 @@ interface InboxNotificationState {
 	prefs: NotificationPrefs;
 	setPrefs: (next: NotificationPrefs) => void;
 	previewSound: (variant: SoundVariant) => void;
+	warmAudio: () => void;
 	onInboundMessage: (conversationId: string | null) => void;
 }
 
@@ -87,6 +89,7 @@ export function useInboxNotifications(
 		prefs,
 		setPrefs,
 		previewSound,
+		warmAudio: warmAudioContext,
 		onInboundMessage,
 	};
 }

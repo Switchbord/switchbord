@@ -862,7 +862,9 @@
 			"newMessage": "New message",
 			"conversationRegionLabel": "Conversation",
 			"shortcuts": {
-				"title": "Keyboard shortcuts"
+				"title": "Keyboard shortcuts",
+				"muteNotifications": "Mute notification sound",
+				"unmuteNotifications": "Unmute notification sound"
 			},
 			"stats": {
 				"archived": "archived",

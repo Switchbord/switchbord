@@ -19,6 +19,25 @@ function ensureAudioContext(): AudioContext {
 	return audioCtx;
 }
 
+/**
+ * Warm up (create + resume) the AudioContext in response to a user gesture.
+ *
+ * The Web Audio API requires the AudioContext to be created or resumed inside
+ * a user-interaction event handler (click, keydown, pointerdown, etc.) to
+ * satisfy browser autoplay policies. Call this once on any early user gesture
+ * so that subsequent playback calls – which may occur outside a gesture, e.g.
+ * when a realtime message arrives – are not blocked.
+ *
+ * Calling this multiple times is safe; it short-circuits after the first warm.
+ */
+export function warmAudioContext(): void {
+	try {
+		ensureAudioContext();
+	} catch {
+		// AudioContext constructor can throw if audio devices are unavailable.
+	}
+}
+
 function playPop(ctx: AudioContext, duration = 0.12) {
 	const osc = ctx.createOscillator();
 	const gain = ctx.createGain();
