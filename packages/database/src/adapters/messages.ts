@@ -374,6 +374,17 @@ export const appendOutboundMessageInSupabase = async (
 			author_label: "Operator",
 			body: input.body,
 			template_name: input.templateName ?? null,
+			// BORD-342: persist media columns so mapMessageRow can build
+			// message.media and the UI can render image thumbnails on
+			// outbound messages just like inbound ones.
+			...(input.mediaUrl
+				? ({
+						media_type: input.mediaType ?? null,
+						media_url: input.mediaUrl,
+						media_caption: input.mediaCaption ?? null,
+						media_filename: input.mediaFilename ?? null,
+					} as Record<string, unknown>)
+				: {}),
 			payload: {
 				body: input.body,
 				sendMode: input.sendMode,

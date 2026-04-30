@@ -1162,16 +1162,26 @@ export const InboxWorkspace = ({
 				filename: string;
 			};
 
-			// 2. Optimistic message
+			// 2. Optimistic message — include a media object so the bubble
+			// renders an image thumbnail immediately (same path as inbound).
+			const optimisticCaption = draft.trim() || undefined;
 			const optimisticMessage: Message = {
 				id: `local-${Date.now()}`,
 				direction: "outbound",
 				deliveryStatus: "queued",
 				sendMode: "media",
 				authorLabel: t("operatorFallback"),
-				body: draft.trim() || uploadData.filename,
+				// body stays empty for pure media sends (no caption); the
+				// caption is carried on media.caption just like inbound images.
+				body: optimisticCaption ?? "",
 				createdAt: new Date().toISOString(),
 				meta: { mediaType: uploadData.mediaType },
+				media: {
+					type: uploadData.mediaType,
+					url: uploadData.publicUrl,
+					caption: optimisticCaption,
+					filename: uploadData.filename,
+				},
 			};
 
 			let rollbackSnapshot: { readonly lastMessageAt: string } | null = null;
@@ -1201,6 +1211,7 @@ export const InboxWorkspace = ({
 						mediaUrl: uploadData.publicUrl,
 						mediaType: uploadData.mediaType,
 						mediaFilename: uploadData.filename,
+						...(captionAtSend ? { mediaCaption: captionAtSend } : {}),
 					}),
 				},
 			);
@@ -1310,6 +1321,7 @@ export const InboxWorkspace = ({
 										mediaUrl: meta.publicUrl,
 										mediaType: meta.mediaType,
 										mediaFilename: meta.filename,
+										...(caption ? { mediaCaption: caption } : {}),
 									}),
 								},
 							);

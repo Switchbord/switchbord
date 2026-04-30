@@ -405,6 +405,7 @@ const sendMediaFor = async (
 				mediaUrl: meta.publicUrl,
 				mediaType: meta.mediaType,
 				mediaFilename: meta.filename,
+				...(caption ? { mediaCaption: caption } : {}),
 			}),
 		},
 	);
