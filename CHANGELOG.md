@@ -24,6 +24,17 @@ Normal feature/fix PRs after a release do not need to bump the version if they a
 
 Current mismatch to fix after this PR: only `v0.0.1` exists as a git tag, while `package.json` is `0.12.1`. Before alpha, back-mint missing tags for deliberate release points only if the referenced commits are known and stable; otherwise start strict matching at the next release train (`v0.13.0`) and document earlier sections as historical reconstruction.
 
+## v0.14.1 — 2026-04-30
+
+Worker outbox latency hotfix — restores the Railway worker's low-latency outbox path after operator sends queued behind webhook-status bursts.
+
+**Highlights:**
+
+- **fix(worker):** start the production worker through `apps/worker/src/index.ts` so realtime outbox wakeups and scheduler startup code are active.
+- **fix(worker):** force the Railway worker poll fallback to 1s for the process, overriding the stale 5s service variable until dashboard cleanup lands.
+- **fix(worker):** build the worker from `src/index.ts`, remove the direct `worker.ts` auto-start to avoid bundled double-starts, and log the effective entrypoint/poll interval at startup.
+- **docs(ops):** document the queue-latency root cause and production-scale outbox lane/concurrency plan tracked by BORD-483.
+
 ## v0.14.0 — 2026-04-30
 
 Inbox outbound media rendering and image-template hardening release — makes outbound image attachments and approved image-header template sends visible in the inbox while guarding WhatsApp runtime media compatibility.
