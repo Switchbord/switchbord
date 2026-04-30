@@ -103,12 +103,12 @@ import { PresenceIndicator } from "./inbox/presence-indicator";
 import { SendModeHint } from "./inbox/send-mode-hint";
 import {
 	buildOptimisticMessage,
+	hasClientMessageId,
 	markPendingSendAccepted,
 	markPendingSendFailed,
 	type PendingSendError,
 	type PendingSendPayload,
 	type PendingSendRequest,
-	hasClientMessageId,
 	replaceLocalMessageByClientId,
 	sendPendingMessage,
 } from "./inbox/send-queue";
