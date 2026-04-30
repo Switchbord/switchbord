@@ -239,31 +239,48 @@ const verifyWorkspaceImageHeaderLinks = async ({
 	// biome-ignore lint/suspicious/noExplicitAny: asset_files added by BORD-187 migration
 	const { data, error } = await (admin as any)
 		.from("asset_files")
-		.select("bucket, storage_key, public_url")
+		.select("bucket, storage_key, public_url, content_type")
 		.eq("workspace_id", workspaceId)
 		.eq("asset_type", "image")
 		.in("storage_key", storageKeys);
 	if (error) {
 		throw error;
 	}
-	const found = new Set(
+	const assetsByIdentity = new Map(
 		(data ?? []).map(
 			(row: {
 				readonly bucket?: string;
 				readonly storage_key?: string;
 				readonly public_url?: string;
-			}) =>
+				readonly content_type?: string;
+			}) => [
 				`${row.bucket ?? ""}\u0000${row.storage_key ?? ""}\u0000${row.public_url ?? ""}`,
+				row,
+			],
 		),
 	);
 	for (const [link, candidates] of linkCandidates) {
-		const hasVerifiedAsset = candidates.some((candidate) =>
-			found.has(
-				`${candidate.bucket}\u0000${candidate.storageKey}\u0000${link}`,
-			),
-		);
-		if (!hasVerifiedAsset) {
+		const asset = candidates
+			.map((candidate) =>
+				assetsByIdentity.get(
+					`${candidate.bucket}\u0000${candidate.storageKey}\u0000${link}`,
+				),
+			)
+			.find(
+				(
+					row,
+				): row is {
+					readonly content_type?: string;
+				} => Boolean(row),
+			);
+		if (!asset) {
 			throw new Error("image_header_asset_not_found");
+		}
+		if (
+			asset.content_type !== "image/jpeg" &&
+			asset.content_type !== "image/png"
+		) {
+			throw new Error("unsupported_image_header_mime");
 		}
 	}
 };
@@ -376,6 +393,15 @@ export const POST = async (request: Request, context: RouteContext) => {
 					{
 						error: "image_header_asset_not_found",
 						hint: "Choose an image from this workspace's asset library before sending the template.",
+					},
+					{ status: 400 },
+				);
+			}
+			if (msg === "unsupported_image_header_mime") {
+				return NextResponse.json(
+					{
+						error: "unsupported_image_header_mime",
+						hint: "WhatsApp template header images must be JPEG or PNG.",
 					},
 					{ status: 400 },
 				);

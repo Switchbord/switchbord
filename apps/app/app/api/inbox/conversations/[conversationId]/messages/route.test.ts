@@ -36,21 +36,51 @@ import { POST } from "./route";
 const workspaceImageLink =
 	"https://cdn.example.com/workspace-assets/assets/ws-1/Futura1-abcdef123456-asset-1.jpeg";
 const legacyAttachmentImageLink =
+	"https://cdn.example.com/workspace-attachments/assets/ws-1/Futura1-abcdef123456-asset-1.jpeg";
+const webpAttachmentImageLink =
 	"https://cdn.example.com/workspace-attachments/assets/ws-1/Futura1-abcdef123456-asset-1.webp";
 
-const bucketForStorageKey = (storageKey: string) =>
+type MockAsset = {
+	readonly storageKey: string;
+	readonly bucket?: "workspace-assets" | "workspace-attachments";
+	readonly contentType?: string;
+};
+
+const defaultBucketForStorageKey = (storageKey: string) =>
 	storageKey.endsWith(".webp") ? "workspace-attachments" : "workspace-assets";
 
-const publicUrlForStorageKey = (storageKey: string) =>
-	`https://cdn.example.com/${bucketForStorageKey(storageKey)}/${storageKey}`;
+const publicUrlForStorageKey = (storageKey: string, bucket: string) =>
+	`https://cdn.example.com/${bucket}/${storageKey}`;
 
-const mockAssetLookup = (storageKeys: string[]) => {
+const normalizeMockAsset = (asset: string | MockAsset): Required<MockAsset> => {
+	const storageKey = typeof asset === "string" ? asset : asset.storageKey;
+	const bucket =
+		typeof asset === "string"
+			? defaultBucketForStorageKey(storageKey)
+			: (asset.bucket ?? defaultBucketForStorageKey(storageKey));
+	return {
+		storageKey,
+		bucket,
+		contentType:
+			typeof asset === "string"
+				? storageKey.endsWith(".webp")
+					? "image/webp"
+					: "image/jpeg"
+				: (asset.contentType ?? "image/jpeg"),
+	};
+};
+
+const mockAssetLookup = (assets: Array<string | MockAsset>) => {
 	const inMock = vi.fn().mockResolvedValue({
-		data: storageKeys.map((storage_key) => ({
-			bucket: bucketForStorageKey(storage_key),
-			storage_key,
-			public_url: publicUrlForStorageKey(storage_key),
-		})),
+		data: assets.map((asset) => {
+			const { storageKey, bucket, contentType } = normalizeMockAsset(asset);
+			return {
+				bucket,
+				storage_key: storageKey,
+				public_url: publicUrlForStorageKey(storageKey, bucket),
+				content_type: contentType,
+			};
+		}),
 		error: null,
 	});
 	const eq2 = vi.fn(() => ({ in: inMock }));
@@ -125,8 +155,14 @@ describe("POST inbox conversation messages", () => {
 		);
 	});
 
-	it("accepts legacy workspace attachment image headers recorded as asset files", async () => {
-		mockAssetLookup(["assets/ws-1/Futura1-abcdef123456-asset-1.webp"]);
+	it("accepts legacy workspace attachment image headers recorded as jpeg asset files", async () => {
+		mockAssetLookup([
+			{
+				storageKey: "assets/ws-1/Futura1-abcdef123456-asset-1.jpeg",
+				bucket: "workspace-attachments",
+				contentType: "image/jpeg",
+			},
+		]);
 		const response = await POST(
 			new Request("http://localhost/api/inbox/conversations/conv-1/messages", {
 				method: "POST",
@@ -170,6 +206,46 @@ describe("POST inbox conversation messages", () => {
 			}),
 			"ws-1",
 		);
+	});
+
+	it("rejects WebP image header links before enqueueing to avoid async Meta 131053 failures", async () => {
+		mockAssetLookup([
+			{
+				storageKey: "assets/ws-1/Futura1-abcdef123456-asset-1.webp",
+				contentType: "image/webp",
+			},
+		]);
+		const response = await POST(
+			new Request("http://localhost/api/inbox/conversations/conv-1/messages", {
+				method: "POST",
+				headers: { "content-type": "application/json" },
+				body: JSON.stringify({
+					body: "Ciao Maria",
+					sendMode: "template",
+					templateName: "futura_photo_prompt",
+					templateLocale: "it",
+					templateComponents: [
+						{
+							type: "header",
+							parameters: [
+								{
+									type: "image",
+									image: { link: webpAttachmentImageLink },
+								},
+							],
+						},
+					],
+				}),
+			}),
+			{ params: Promise.resolve({ conversationId: "conv-1" }) },
+		);
+
+		expect(response.status).toBe(400);
+		expect(await response.json()).toMatchObject({
+			error: "unsupported_image_header_mime",
+			hint: "WhatsApp template header images must be JPEG or PNG.",
+		});
+		expect(appendOutboundMessageMock).not.toHaveBeenCalled();
 	});
 
 	it("rejects malformed image header template components", async () => {
