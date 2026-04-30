@@ -32,6 +32,7 @@ import {
 } from "lucide-react";
 import type { Route } from "next";
 import Link from "next/link";
+import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useState, useTransition } from "react";
 import { formatDate } from "@/lib/format-date";
 import { ClickToChatGenerator } from "./click-to-chat-generator";
@@ -50,25 +51,37 @@ interface AiAgentSummary {
 	readonly name: string;
 }
 
-const AUTO_REPLY_MODE_LABELS: Record<
-	AutoReplyMode,
-	{ readonly label: string; readonly subtitle: string }
-> = {
-	off: {
-		label: "Off",
-		subtitle: "Inbound messages do not trigger any AI reply.",
+const AUTO_REPLY_MODES: ReadonlyArray<{
+	readonly value: AutoReplyMode;
+	readonly labelKey:
+		| "modes.off.label"
+		| "modes.draft.label"
+		| "modes.auto_send.label";
+	readonly subtitleKey:
+		| "modes.off.subtitle"
+		| "modes.draft.subtitle"
+		| "modes.auto_send.subtitle";
+}> = [
+	{
+		value: "off",
+		labelKey: "modes.off.label",
+		subtitleKey: "modes.off.subtitle",
 	},
-	draft: {
-		label: "Draft only",
-		subtitle:
-			"Generate a reply and surface it as a draft in the inbox for an operator to review.",
+	{
+		value: "draft",
+		labelKey: "modes.draft.label",
+		subtitleKey: "modes.draft.subtitle",
 	},
-	auto_send: {
-		label: "Auto-send",
-		subtitle:
-			"Generate and immediately send replies without operator review (use with care).",
+	{
+		value: "auto_send",
+		labelKey: "modes.auto_send.label",
+		subtitleKey: "modes.auto_send.subtitle",
 	},
-};
+] as const;
+
+const AUTO_REPLY_MODE_KEY_BY_VALUE = Object.fromEntries(
+	AUTO_REPLY_MODES.map((mode) => [mode.value, mode]),
+) as Record<AutoReplyMode, (typeof AUTO_REPLY_MODES)[number]>;
 
 const NO_AGENT_VALUE = "__none__";
 
@@ -117,33 +130,39 @@ const _maskSecretWithLast4 = (last4: string | undefined): string => {
 
 const SECRET_DEFINITIONS: ReadonlyArray<{
 	readonly id: WorkspaceSecretKind;
-	readonly label: string;
-	readonly description: string;
-	readonly placeholder: string;
+	readonly labelKey:
+		| "secrets.metaAccessToken.label"
+		| "secrets.metaVerifyToken.label"
+		| "secrets.webhookSigningSecret.label";
+	readonly descriptionKey:
+		| "secrets.metaAccessToken.description"
+		| "secrets.metaVerifyToken.description"
+		| "secrets.webhookSigningSecret.description";
+	readonly placeholderKey:
+		| "metaAccessToken"
+		| "metaVerifyToken"
+		| "webhookSigningSecret";
 	readonly canGenerate: boolean;
 }> = [
 	{
 		id: "meta-access-token",
-		label: "Meta Access Token",
-		description:
-			"System User token from Meta App Dashboard. Used by the worker to dispatch outbound messages.",
-		placeholder: "EAAG...",
+		labelKey: "secrets.metaAccessToken.label",
+		descriptionKey: "secrets.metaAccessToken.description",
+		placeholderKey: "metaAccessToken",
 		canGenerate: false,
 	},
 	{
 		id: "meta-verify-token",
-		label: "Meta verify token",
-		description:
-			"Your custom verify token for webhook URL validation. Set this in Meta App Dashboard \u2192 Webhooks.",
-		placeholder: "Create or paste verify token",
+		labelKey: "secrets.metaVerifyToken.label",
+		descriptionKey: "secrets.metaVerifyToken.description",
+		placeholderKey: "metaVerifyToken",
 		canGenerate: true,
 	},
 	{
 		id: "webhook-signing-secret",
-		label: "Webhook Signing Secret",
-		description:
-			"App Secret from Meta App Dashboard \u003E Settings \u003E Basic. Used to validate inbound webhook signatures.",
-		placeholder: "Paste Meta App Secret",
+		labelKey: "secrets.webhookSigningSecret.label",
+		descriptionKey: "secrets.webhookSigningSecret.description",
+		placeholderKey: "webhookSigningSecret",
 		canGenerate: false,
 	},
 ] as const;
@@ -173,34 +192,9 @@ const qualityColor = (rating: string | undefined): string => {
 
 // ── Friendly error messages ────────────────────────────────────────────────
 
-const _friendlyErrorMessage = (errorCode: string): string => {
-	switch (errorCode) {
-		case "workspace_secret_store_unavailable":
-		case "supabase_db_url_missing":
-			return "Secret storage unavailable — configure SUPABASE_DB_URL and retry.";
-		case "unauthenticated":
-			return "Session expired. Sign in again.";
-		case "forbidden":
-			return "You don't have permission to manage secrets for this workspace.";
-		default:
-			return `Unable to save (${errorCode}). Retry or check the Runtime status panel.`;
-	}
-};
-
 // ── Meta error code hints ──────────────────────────────────────────────────
 
-const metaErrorHint = (errorCode: string): string => {
-	if (errorCode === "meta_graph_190") {
-		return "Your System User must be assigned to this WhatsApp Business Account in Meta Business Suite";
-	}
-	if (errorCode === "meta_graph_100") {
-		return "The WhatsApp phone ID may be incorrect — verify it in Meta Business Manager";
-	}
-	if (errorCode === "meta_graph_10" || errorCode === "meta_graph_4") {
-		return "Permission error — check your System User has the right permissions";
-	}
-	return "Check your Meta App Dashboard for details";
-};
+type ChannelTranslator = ReturnType<typeof useTranslations<"settings.channel">>;
 
 // ── Collapsible validation details ─────────────────────────────────────────
 
@@ -210,14 +204,28 @@ const ValidationDetailPanel = ({
 	details,
 	lastValidatedAt,
 	isValid,
+	t,
 }: {
 	readonly errorCode?: string;
 	readonly errorMessage?: string;
 	readonly details?: CredentialValidationDetails;
 	readonly lastValidatedAt?: string;
 	readonly isValid: boolean;
+	readonly t: ChannelTranslator;
 }) => {
 	const [open, setOpen] = useState(false);
+	const metaErrorHint = (code: string): string => {
+		if (code === "meta_graph_190") {
+			return t("validation.metaHints.graph190");
+		}
+		if (code === "meta_graph_100") {
+			return t("validation.metaHints.graph100");
+		}
+		if (code === "meta_graph_10" || code === "meta_graph_4") {
+			return t("validation.metaHints.permissions");
+		}
+		return t("validation.metaHints.default");
+	};
 
 	return (
 		<div className="mt-1.5">
@@ -229,7 +237,7 @@ const ValidationDetailPanel = ({
 				<ChevronRightIcon
 					className={`size-3 transition-transform ${open ? "rotate-90" : ""}`}
 				/>
-				{open ? "Hide details" : "Show details"}
+				{open ? t("validation.hideDetails") : t("validation.showDetails")}
 			</button>
 			{open && (
 				<div className="mt-2 rounded-md border bg-muted/50 p-3 text-xs space-y-1.5 overflow-hidden">
@@ -238,7 +246,7 @@ const ValidationDetailPanel = ({
 							{details?.verified_name && (
 								<div className="flex gap-2 min-w-0">
 									<span className="text-muted-foreground shrink-0">
-										Verified name:
+										{t("validation.fields.verifiedName")}
 									</span>
 									<span className="font-medium break-words">
 										{details.verified_name}
@@ -248,7 +256,7 @@ const ValidationDetailPanel = ({
 							{details?.display_phone_number && (
 								<div className="flex gap-2 min-w-0">
 									<span className="text-muted-foreground shrink-0">
-										Phone number:
+										{t("validation.fields.phoneNumber")}
 									</span>
 									<span className="font-medium break-words">
 										{details.display_phone_number}
@@ -261,7 +269,7 @@ const ValidationDetailPanel = ({
 							{errorCode && (
 								<div className="flex gap-2 min-w-0">
 									<span className="text-muted-foreground shrink-0">
-										Error code:
+										{t("validation.fields.errorCode")}
 									</span>
 									<code className="font-mono text-destructive break-all">
 										{errorCode}
@@ -271,7 +279,7 @@ const ValidationDetailPanel = ({
 							{errorMessage && (
 								<div className="flex gap-2 min-w-0">
 									<span className="text-muted-foreground shrink-0">
-										Message:
+										{t("validation.fields.message")}
 									</span>
 									<span className="break-words">{errorMessage}</span>
 								</div>
@@ -279,7 +287,7 @@ const ValidationDetailPanel = ({
 							{details?.phone_number_id && (
 								<div className="flex gap-2 min-w-0">
 									<span className="text-muted-foreground shrink-0">
-										WhatsApp phone ID:
+										{t("validation.fields.whatsAppPhoneId")}
 									</span>
 									<code className="font-mono break-all">
 										{details.phone_number_id}
@@ -298,7 +306,9 @@ const ValidationDetailPanel = ({
 					)}
 					{details?.endpoint && (
 						<div className="flex gap-2 min-w-0">
-							<span className="text-muted-foreground shrink-0">Endpoint:</span>
+							<span className="text-muted-foreground shrink-0">
+								{t("validation.fields.endpoint")}
+							</span>
 							<code className="font-mono break-all text-muted-foreground">
 								{details.endpoint}
 							</code>
@@ -307,7 +317,7 @@ const ValidationDetailPanel = ({
 					{details?.response_code != null && (
 						<div className="flex gap-2 min-w-0">
 							<span className="text-muted-foreground shrink-0">
-								HTTP status:
+								{t("validation.fields.httpStatus")}
 							</span>
 							<span>{details.response_code}</span>
 						</div>
@@ -315,7 +325,7 @@ const ValidationDetailPanel = ({
 					{details?.error_type && (
 						<div className="flex gap-2 min-w-0">
 							<span className="text-muted-foreground shrink-0">
-								Error type:
+								{t("validation.fields.errorType")}
 							</span>
 							<span>{details.error_type}</span>
 						</div>
@@ -323,7 +333,7 @@ const ValidationDetailPanel = ({
 					{lastValidatedAt && (
 						<div className="flex gap-2 min-w-0">
 							<span className="text-muted-foreground shrink-0">
-								Last checked:
+								{t("validation.fields.lastChecked")}
 							</span>
 							<span>{lastValidatedAt}</span>
 						</div>
@@ -338,6 +348,7 @@ const ValidationDetailPanel = ({
 
 export const SettingsChannelSection = () => {
 	const { overview, setOverview } = useSettingsOverview();
+	const t = useTranslations("settings.channel");
 	const [, startTransition] = useTransition();
 
 	// ── Channel field state ───────────────────────────────────────────────
@@ -434,7 +445,7 @@ export const SettingsChannelSection = () => {
 	}>({ kind: "idle" });
 
 	const handleValidate = useCallback(() => {
-		setValidationState({ kind: "saving", message: "Validating\u2026" });
+		setValidationState({ kind: "saving", message: t("validation.validating") });
 		startTransition(() => {
 			void fetch("/api/settings/secrets/validate", { method: "POST" })
 				.then(async (response) => {
@@ -448,8 +459,7 @@ export const SettingsChannelSection = () => {
 					applyOverview(body.overview);
 					setValidationState({
 						kind: "saved",
-						message:
-							"Validation complete \u2014 see credential badges for updated status.",
+						message: t("validation.complete"),
 					});
 				})
 				.catch((error) => {
@@ -457,11 +467,11 @@ export const SettingsChannelSection = () => {
 						error instanceof Error ? error.message : "secret_validation_failed";
 					setValidationState({
 						kind: "error",
-						message: `Validation failed (${errorCode}). Review credentials and retry.`,
+						message: t("validation.failed", { errorCode }),
 					});
 				});
 		});
-	}, [applyOverview, startTransition]);
+	}, [applyOverview, startTransition, t]);
 
 	// ── Resolve credential statuses ──────────────────────────────────────
 
@@ -491,10 +501,10 @@ export const SettingsChannelSection = () => {
 			{/* Page header */}
 			<div className="space-y-1">
 				<h1 className="text-xl font-semibold tracking-tight">
-					Channel configuration
+					{t("header.title")}
 				</h1>
 				<p className="text-sm text-muted-foreground">
-					Connect your WhatsApp Business API channel.
+					{t("header.description")}
 				</p>
 			</div>
 
@@ -504,29 +514,29 @@ export const SettingsChannelSection = () => {
 				href={"/settings/getting-started" as Route}
 			>
 				<span className="text-emerald-600 dark:text-emerald-400">↗</span>
-				View the getting-started guide
+				{t("header.gettingStarted")}
 			</Link>
 
 			{/* ── Channel identity section ──────────────────────────────────────── */}
 			<section className="rounded-lg border border-border/70 p-4 md:p-6 space-y-8">
 				<h2 className="text-base font-semibold tracking-tight">
-					Channel identity
+					{t("identity.title")}
 				</h2>
 
 				<ConfigField
 					id="channel-display-name"
-					label="Display name"
-					description="How this channel appears in the operator app."
+					label={t("identity.displayName.label")}
+					description={t("identity.displayName.description")}
 					value={channel.displayName}
-					placeholder="My Business WhatsApp"
+					placeholder={t("identity.displayName.placeholder")}
 					onSave={(v) => saveChannelField("displayName", v)}
 				/>
 
 				<MetaIdField
 					id="channel-phone-number-id"
 					kind="phoneNumberId"
-					label="WhatsApp phone ID"
-					description="The unique numeric ID Meta assigns to this WhatsApp number. Paste from Meta Business Suite → WhatsApp Accounts → [your WABA] → Phone Numbers → the value in the “ID” column."
+					label={t("identity.phoneNumberId.label")}
+					description={t("identity.phoneNumberId.description")}
 					value={phoneNumberIdIsReal ? channel.phoneNumberId : ""}
 					maskedValue={
 						phoneNumberIdIsReal ? maskId(channel.phoneNumberId) : undefined
@@ -535,10 +545,10 @@ export const SettingsChannelSection = () => {
 					placeholder="1035860172949802"
 					externalUrl="https://business.facebook.com/wa/manage/phone-numbers/"
 					findSteps={[
-						"Open business.facebook.com and switch to the business that owns your WABA.",
-						"Go to All tools → WhatsApp Manager (or Business Settings → Accounts → WhatsApp Accounts).",
-						"Select your WABA, then open Phone Numbers.",
-						"Copy the long numeric value in the “ID” column for the number you want to use.",
+						t("identity.phoneNumberId.findSteps.openBusiness"),
+						t("identity.phoneNumberId.findSteps.openManager"),
+						t("identity.phoneNumberId.findSteps.openPhoneNumbers"),
+						t("identity.phoneNumberId.findSteps.copyId"),
 					]}
 					onSave={(v) => saveChannelField("phoneNumberId", v)}
 				/>
@@ -546,25 +556,25 @@ export const SettingsChannelSection = () => {
 				<MetaIdField
 					id="channel-waba-id"
 					kind="wabaId"
-					label="WhatsApp Business Account ID"
-					description="Your WABA ID — the account that owns the phone number above. Paste from Meta Business Suite → Business Settings → Accounts → WhatsApp Accounts."
+					label={t("identity.wabaId.label")}
+					description={t("identity.wabaId.description")}
 					value={wabaIdIsReal ? channel.wabaId : ""}
 					maskedValue={wabaIdIsReal ? maskId(channel.wabaId) : undefined}
 					isConfigured={wabaIdIsReal}
 					placeholder="987654321098765"
 					externalUrl="https://business.facebook.com/settings/whatsapp-business-accounts/"
 					findSteps={[
-						"Open business.facebook.com/settings.",
-						"In the left nav, expand Accounts → WhatsApp Accounts.",
-						"Select your WABA — the numeric ID is shown under the account name (and in the URL).",
+						t("identity.wabaId.findSteps.openSettings"),
+						t("identity.wabaId.findSteps.expandAccounts"),
+						t("identity.wabaId.findSteps.selectWaba"),
 					]}
 					onSave={(v) => saveChannelField("wabaId", v)}
 				/>
 
 				<ConfigField
 					id="channel-phone-e164"
-					label="Display phone"
-					description="The phone number customers see (E.164 format)."
+					label={t("identity.displayPhone.label")}
+					description={t("identity.displayPhone.description")}
 					value={
 						!isPlaceholder(channel.phoneNumberE164)
 							? channel.phoneNumberE164
@@ -576,8 +586,8 @@ export const SettingsChannelSection = () => {
 
 				<ConfigToggle
 					id="channel-active"
-					label="Channel active"
-					description="Inactive channels are visible but not used for dispatch."
+					label={t("identity.active.label")}
+					description={t("identity.active.description")}
 					checked={channel.isActive}
 					onSave={async (v) => {
 						await saveChannelField("isActive", v);
@@ -590,11 +600,10 @@ export const SettingsChannelSection = () => {
 				<section className="rounded-lg border border-border/70 p-4 md:p-6 space-y-4">
 					<div className="space-y-1">
 						<h2 className="text-base font-semibold tracking-tight">
-							Click-to-Chat QR Code
+							{t("qr.title")}
 						</h2>
 						<p className="text-sm text-muted-foreground">
-							Generate a QR code that opens a WhatsApp conversation with your
-							business number when scanned.
+							{t("qr.description")}
 						</p>
 					</div>
 					<QrCodeCard
@@ -608,11 +617,10 @@ export const SettingsChannelSection = () => {
 				<section className="rounded-lg border border-border/70 p-4 md:p-6 space-y-4">
 					<div className="space-y-1">
 						<h2 className="text-base font-semibold tracking-tight">
-							Click-to-Chat Link
+							{t("clickToChat.title")}
 						</h2>
 						<p className="text-sm text-muted-foreground">
-							Generate a direct WhatsApp link with an optional pre-filled
-							message for customers.
+							{t("clickToChat.description")}
 						</p>
 					</div>
 					<ClickToChatGenerator
@@ -631,20 +639,19 @@ export const SettingsChannelSection = () => {
 			<section className="rounded-lg border border-border/70 p-4 md:p-6 space-y-6">
 				<div className="space-y-3">
 					<h2 className="text-base font-semibold tracking-tight">
-						Provider credentials
+						{t("providerCredentials.title")}
 					</h2>
 					<div className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200">
 						<div className="flex items-start gap-2">
 							<TriangleAlertIcon className="size-4 shrink-0 mt-0.5" />
 							<div className="space-y-1">
 								<p className="font-semibold">
-									Your System User must be assigned to this WABA
+									{t("providerCredentials.warningTitle")}
 								</p>
 								<p>
-									in Meta Business Suite before validation will work: Business
-									Settings \u2192 Accounts \u2192 WhatsApp Accounts \u2192
-									select your WABA \u2192 Settings \u2192 Assigned system users.
-									Add your System User with <strong>Full control</strong>.
+									{t.rich("providerCredentials.warningDescription", {
+										strong: (chunks) => <strong>{chunks}</strong>,
+									})}
 								</p>
 							</div>
 						</div>
@@ -662,9 +669,13 @@ export const SettingsChannelSection = () => {
 						let successMsg: string | undefined;
 						if (existing?.lastValidatedAt) {
 							if (isValid && existing.validationDetails?.verified_name) {
-								successMsg = `Saved \u00B7 Verified as "${existing.validationDetails.verified_name}"`;
+								successMsg = t("providerCredentials.savedVerified", {
+									name: existing.validationDetails.verified_name,
+								});
 							} else {
-								successMsg = `Saved \u00B7 Validated ${existing.lastValidatedAt}`;
+								successMsg = t("providerCredentials.savedValidated", {
+									date: existing.lastValidatedAt,
+								});
 							}
 						}
 
@@ -672,13 +683,15 @@ export const SettingsChannelSection = () => {
 							<div key={secret.id}>
 								<ConfigField
 									id={`secret-${secret.id}`}
-									label={secret.label}
-									description={secret.description}
+									label={t(secret.labelKey)}
+									description={t(secret.descriptionKey)}
 									value="" // secrets are never pre-populated
 									maskedValue={isConfigured ? maskedValue : undefined}
 									isSecret
 									isConfigured={isConfigured}
-									placeholder={secret.placeholder}
+									placeholder={t(
+										`secrets.placeholders.${secret.placeholderKey}`,
+									)}
 									onSave={(v) => saveSecret(secret.id, v)}
 									onGenerate={
 										secret.canGenerate ? generateVerifyToken : undefined
@@ -693,6 +706,7 @@ export const SettingsChannelSection = () => {
 										details={existing.validationDetails}
 										lastValidatedAt={existing.lastValidatedAt}
 										isValid={isValid}
+										t={t}
 									/>
 								)}
 							</div>
@@ -704,7 +718,7 @@ export const SettingsChannelSection = () => {
 			{/* ── Connection status section ────────────────────────────────────── */}
 			<section className="rounded-lg border border-border/70 p-4 md:p-6 space-y-4">
 				<h2 className="text-base font-semibold tracking-tight">
-					Connection status
+					{t("connection.title")}
 				</h2>
 
 				<div className="space-y-3">
@@ -719,15 +733,15 @@ export const SettingsChannelSection = () => {
 						/>
 						<span>
 							{phoneNumberIdIsReal && wabaIdIsReal
-								? "Connected to Meta Graph API"
-								: "Not connected \u2014 configure WhatsApp phone ID and WhatsApp Business Account ID"}
+								? t("connection.connected")
+								: t("connection.notConnected")}
 						</span>
 						{phoneNumberIdIsReal && wabaIdIsReal && (
 							<Badge
 								className="ml-1 bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/30 dark:text-emerald-400 dark:border-emerald-800"
 								variant="outline"
 							>
-								Active
+								{t("connection.active")}
 							</Badge>
 						)}
 					</div>
@@ -735,7 +749,9 @@ export const SettingsChannelSection = () => {
 					{/* Webhook endpoint */}
 					{webhookEndpoint?.url && (
 						<div className="flex flex-wrap items-center gap-2 text-sm">
-							<span className="text-muted-foreground">Webhook endpoint:</span>
+							<span className="text-muted-foreground">
+								{t("connection.webhookEndpoint")}
+							</span>
 							<code className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs break-all">
 								{webhookEndpoint.url}
 							</code>
@@ -746,7 +762,7 @@ export const SettingsChannelSection = () => {
 					{channel.qualityRating && (
 						<div className="flex flex-wrap items-center gap-2 text-sm">
 							<span className="text-muted-foreground">
-								Phone number quality:
+								{t("connection.phoneNumberQuality")}
 							</span>
 							<span className={qualityColor(channel.qualityRating)}>
 								{qualityStars(channel.qualityRating)} {channel.qualityRating}
@@ -757,7 +773,9 @@ export const SettingsChannelSection = () => {
 					{/* Throughput tier */}
 					{channel.throughputTier && (
 						<div className="flex flex-wrap items-center gap-2 text-sm">
-							<span className="text-muted-foreground">Throughput tier:</span>
+							<span className="text-muted-foreground">
+								{t("connection.throughputTier")}
+							</span>
 							<Badge variant="outline">{channel.throughputTier}</Badge>
 						</div>
 					)}
@@ -770,7 +788,11 @@ export const SettingsChannelSection = () => {
 								.map((cred) => (
 									<div key={cred.id} className="flex items-center gap-1.5">
 										<span className="text-xs text-muted-foreground">
-											{SECRET_DEFINITIONS.find((s) => s.id === cred.id)?.label}:
+											{t(
+												SECRET_DEFINITIONS.find((s) => s.id === cred.id)
+													?.labelKey ?? "secrets.metaAccessToken.label",
+											)}
+											:
 										</span>
 										{cred.configured ? (
 											<Badge
@@ -778,14 +800,14 @@ export const SettingsChannelSection = () => {
 												className="gap-1 bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/30 dark:text-emerald-400 dark:border-emerald-800"
 											>
 												<CheckCircle2Icon className="size-3" />
-												Saved
+												{t("badges.saved")}
 											</Badge>
 										) : (
 											<Badge
 												variant="outline"
 												className="text-muted-foreground"
 											>
-												Not set
+												{t("badges.notSet")}
 											</Badge>
 										)}
 										{cred.validationStatus &&
@@ -800,7 +822,7 @@ export const SettingsChannelSection = () => {
 													}
 												>
 													{cred.validationStatus === "valid"
-														? "Verified"
+														? t("badges.verified")
 														: cred.validationStatus}
 												</Badge>
 											)}
@@ -828,8 +850,8 @@ export const SettingsChannelSection = () => {
 								<RefreshCwIcon className="size-3.5" />
 							)}
 							{validationState.kind === "saving"
-								? "Validating\u2026"
-								: "Re-validate credentials"}
+								? t("validation.validating")
+								: t("validation.revalidate")}
 						</button>
 						{validationState.message && (
 							<p
@@ -851,10 +873,10 @@ export const SettingsChannelSection = () => {
 				<div className="flex flex-wrap items-center justify-between gap-3">
 					<div className="space-y-1">
 						<h2 className="text-base font-semibold tracking-tight">
-							Onboarding checklist
+							{t("onboarding.title")}
 						</h2>
 						<p className="text-sm text-muted-foreground">
-							Complete these steps to get your channel fully operational.
+							{t("onboarding.description")}
 						</p>
 					</div>
 					<Badge
@@ -865,8 +887,10 @@ export const SettingsChannelSection = () => {
 						}
 						variant="outline"
 					>
-						{overview.onboarding.completedCount}/
-						{overview.onboarding.totalCount} complete
+						{t("onboarding.progress", {
+							completed: overview.onboarding.completedCount,
+							total: overview.onboarding.totalCount,
+						})}
 					</Badge>
 				</div>
 
@@ -889,10 +913,10 @@ export const SettingsChannelSection = () => {
 									{item.complete ? (
 										<span className="flex items-center gap-1">
 											<CheckCircle2Icon className="size-3" />
-											Done
+											{t("badges.done")}
 										</span>
 									) : (
-										"Pending"
+										t("badges.pending")
 									)}
 								</Badge>
 							</div>
@@ -918,6 +942,7 @@ const AutoReplySection = ({
 	) => Promise<SettingsOverview>;
 }) => {
 	const { overview } = useSettingsOverview();
+	const t = useTranslations("settings.channel.autoReply");
 
 	// Pull current values from overview.channel if present; the fields may not
 	// be exposed on the domain type yet (PR #307 adds them at the DB layer but
@@ -980,7 +1005,7 @@ const AutoReplySection = ({
 	}, []);
 
 	const handleSave = useCallback(async () => {
-		setSaveState({ kind: "saving", message: "Saving\u2026" });
+		setSaveState({ kind: "saving", message: t("saving") });
 		try {
 			await saveChannelField("autoReplyMode", mode);
 			await saveChannelField(
@@ -989,7 +1014,7 @@ const AutoReplySection = ({
 			);
 			setSaveState({
 				kind: "saved",
-				message: "Auto-reply settings saved.",
+				message: t("saved"),
 			});
 		} catch (error) {
 			const errorCode = error instanceof Error ? error.message : "save_failed";
@@ -997,11 +1022,11 @@ const AutoReplySection = ({
 				kind: "error",
 				message:
 					errorCode === "field_update_failed" || errorCode.includes("invalid")
-						? "Auto-reply backend not available yet — requires PR #307."
-						: `Unable to save (${errorCode}).`,
+						? t("backendUnavailable")
+						: t("unableToSave", { errorCode }),
 			});
 		}
-	}, [agentId, mode, saveChannelField]);
+	}, [agentId, mode, saveChannelField, t]);
 
 	const showNoAgentBanner =
 		mode !== "off" && agentId === NO_AGENT_VALUE && !agentsEndpointMissing;
@@ -1011,42 +1036,35 @@ const AutoReplySection = ({
 	return (
 		<section className="rounded-lg border border-border/70 p-4 md:p-6 space-y-6">
 			<div className="space-y-1">
-				<h2 className="text-base font-semibold tracking-tight">Auto-reply</h2>
-				<p className="text-sm text-muted-foreground">
-					Let an AI agent answer inbound WhatsApp messages automatically, or
-					stage replies as drafts for an operator to review.
-				</p>
+				<h2 className="text-base font-semibold tracking-tight">{t("title")}</h2>
+				<p className="text-sm text-muted-foreground">{t("description")}</p>
 			</div>
 			<div className="space-y-2">
 				<label
 					htmlFor="auto-reply-mode"
 					className="text-sm font-medium leading-none"
 				>
-					Reply mode
+					{t("replyMode")}
 				</label>
 				<Select value={mode} onValueChange={(v) => setMode(v as AutoReplyMode)}>
 					<SelectTrigger id="auto-reply-mode" className="w-full md:w-80">
 						<SelectValue />
 					</SelectTrigger>
 					<SelectContent>
-						{(Object.keys(AUTO_REPLY_MODE_LABELS) as AutoReplyMode[]).map(
-							(key) => (
-								<SelectItem key={key} value={key}>
-									<div className="flex flex-col items-start">
-										<span className="font-medium">
-											{AUTO_REPLY_MODE_LABELS[key].label}
-										</span>
-										<span className="text-xs text-muted-foreground">
-											{AUTO_REPLY_MODE_LABELS[key].subtitle}
-										</span>
-									</div>
-								</SelectItem>
-							),
-						)}
+						{AUTO_REPLY_MODES.map((option) => (
+							<SelectItem key={option.value} value={option.value}>
+								<div className="flex flex-col items-start">
+									<span className="font-medium">{t(option.labelKey)}</span>
+									<span className="text-xs text-muted-foreground">
+										{t(option.subtitleKey)}
+									</span>
+								</div>
+							</SelectItem>
+						))}
 					</SelectContent>
 				</Select>
 				<p className="text-xs text-muted-foreground">
-					{AUTO_REPLY_MODE_LABELS[mode].subtitle}
+					{t(AUTO_REPLY_MODE_KEY_BY_VALUE[mode].subtitleKey)}
 				</p>
 			</div>
 
@@ -1056,36 +1074,38 @@ const AutoReplySection = ({
 					htmlFor="auto-reply-agent"
 					className="text-sm font-medium leading-none"
 				>
-					Agent
+					{t("agent")}
 				</label>
 				{agentsEndpointMissing || noAgentsAvailable ? (
 					<div className="space-y-1.5">
 						<Select disabled value={NO_AGENT_VALUE}>
 							<SelectTrigger id="auto-reply-agent" className="w-full md:w-80">
-								<SelectValue placeholder="No agents yet" />
+								<SelectValue placeholder={t("noAgentsYet")} />
 							</SelectTrigger>
 							<SelectContent>
-								<SelectItem value={NO_AGENT_VALUE}>No agents yet</SelectItem>
+								<SelectItem value={NO_AGENT_VALUE}>
+									{t("noAgentsYet")}
+								</SelectItem>
 							</SelectContent>
 						</Select>
 						<p className="text-xs text-muted-foreground">
-							You have no AI agents configured.{" "}
+							{t("noAgentsConfiguredPrefix")}{" "}
 							<a
 								href="/settings/integrations/ai"
 								className="underline text-foreground hover:text-primary"
 							>
-								Configure an AI provider
+								{t("configureAiProvider")}
 							</a>{" "}
-							to enable auto-reply.
+							{t("noAgentsConfiguredSuffix")}
 						</p>
 					</div>
 				) : (
 					<Select value={agentId} onValueChange={setAgentId}>
 						<SelectTrigger id="auto-reply-agent" className="w-full md:w-80">
-							<SelectValue placeholder="Select an agent" />
+							<SelectValue placeholder={t("selectAgent")} />
 						</SelectTrigger>
 						<SelectContent>
-							<SelectItem value={NO_AGENT_VALUE}>No agent</SelectItem>
+							<SelectItem value={NO_AGENT_VALUE}>{t("noAgent")}</SelectItem>
 							{agents.map((agent) => (
 								<SelectItem key={agent.id} value={agent.id}>
 									{agent.name}
@@ -1102,11 +1122,15 @@ const AutoReplySection = ({
 					<div className="flex items-start gap-2">
 						<InfoIcon className="size-4 shrink-0 mt-0.5" />
 						<div>
-							<p className="font-medium">No agent selected</p>
+							<p className="font-medium">{t("noAgentSelectedTitle")}</p>
 							<p className="text-xs mt-0.5">
-								Auto-reply mode is set to{" "}
-								<strong>{AUTO_REPLY_MODE_LABELS[mode].label}</strong> but no
-								agent is assigned. Select an agent or set mode to Off.
+								{t.rich("noAgentSelectedDescription", {
+									mode: () => (
+										<strong>
+											{t(AUTO_REPLY_MODE_KEY_BY_VALUE[mode].labelKey)}
+										</strong>
+									),
+								})}
 							</p>
 						</div>
 					</div>
@@ -1125,10 +1149,10 @@ const AutoReplySection = ({
 					{saveState.kind === "saving" ? (
 						<>
 							<Loader2Icon className="size-3.5 animate-spin" />
-							Saving…
+							{t("saving")}
 						</>
 					) : (
-						"Save auto-reply settings"
+						t("save")
 					)}
 				</Button>
 				{saveState.message ? (
@@ -1154,27 +1178,41 @@ const AutoReplySection = ({
 type MmOnboardingStatus = "NOT_STARTED" | "ELIGIBLE" | "ONBOARDED" | null;
 type MarketingSendMode = "cloud_api" | "mm_api" | "mm_api_strict";
 
-const MM_SEND_MODE_LABELS: Record<
-	MarketingSendMode,
-	{ readonly label: string; readonly subtitle: string }
-> = {
-	cloud_api: {
-		label: "Cloud API (default)",
-		subtitle: "Standard marketing template send via WhatsApp Cloud API.",
+const MM_SEND_MODES: ReadonlyArray<{
+	readonly value: MarketingSendMode;
+	readonly labelKey:
+		| "modes.cloud_api.label"
+		| "modes.mm_api.label"
+		| "modes.mm_api_strict.label";
+	readonly subtitleKey:
+		| "modes.cloud_api.subtitle"
+		| "modes.mm_api.subtitle"
+		| "modes.mm_api_strict.subtitle";
+}> = [
+	{
+		value: "cloud_api",
+		labelKey: "modes.cloud_api.label",
+		subtitleKey: "modes.cloud_api.subtitle",
 	},
-	mm_api: {
-		label: "MM API (with fallback)",
-		subtitle:
-			"Use MM API for marketing sends; fall back to Cloud API if not onboarded.",
+	{
+		value: "mm_api",
+		labelKey: "modes.mm_api.label",
+		subtitleKey: "modes.mm_api.subtitle",
 	},
-	mm_api_strict: {
-		label: "MM API strict",
-		subtitle: "Use MM API only — sends fail if the WABA is not onboarded.",
+	{
+		value: "mm_api_strict",
+		labelKey: "modes.mm_api_strict.label",
+		subtitleKey: "modes.mm_api_strict.subtitle",
 	},
-};
+] as const;
+
+const MM_SEND_MODE_KEY_BY_VALUE = Object.fromEntries(
+	MM_SEND_MODES.map((mode) => [mode.value, mode]),
+) as Record<MarketingSendMode, (typeof MM_SEND_MODES)[number]>;
 
 const MmApiSection = () => {
 	const { overview, setOverview } = useSettingsOverview();
+	const t = useTranslations("settings.channel.mmApi");
 	const channelLoose = overview.channel as unknown as {
 		readonly marketingSendMode?: MarketingSendMode;
 		readonly mmApiTosSigned?: boolean;
@@ -1238,7 +1276,7 @@ const MmApiSection = () => {
 	}, [wabaId]);
 
 	const handleSave = useCallback(async () => {
-		setSaveState({ kind: "saving", message: "Saving\u2026" });
+		setSaveState({ kind: "saving", message: t("saving") });
 		try {
 			const res = await fetch("/api/settings/mm-api", {
 				method: "PATCH",
@@ -1256,14 +1294,16 @@ const MmApiSection = () => {
 				throw new Error(body.error ?? "save_failed");
 			}
 			setOverview(body.overview);
-			setSaveState({ kind: "saved", message: "MM API settings saved." });
+			setSaveState({ kind: "saved", message: t("saved") });
 		} catch (error) {
 			setSaveState({
 				kind: "error",
-				message: `Unable to save (${error instanceof Error ? error.message : "unknown"}).`,
+				message: t("unableToSave", {
+					errorCode: error instanceof Error ? error.message : "unknown",
+				}),
 			});
 		}
-	}, [sendMode, activitySharing, setOverview]);
+	}, [sendMode, activitySharing, setOverview, t]);
 
 	const mmApiRequiresOnboarding =
 		(sendMode === "mm_api" || sendMode === "mm_api_strict") && !tosSigned;
@@ -1287,21 +1327,19 @@ const MmApiSection = () => {
 			window.open(body.onboardingUrl, "_blank", "noopener,noreferrer");
 		} catch (error) {
 			setIntentError(
-				error instanceof Error
-					? error.message
-					: "Failed to get onboarding link",
+				error instanceof Error ? error.message : t("failedToGetOnboardingLink"),
 			);
 		} finally {
 			setIntentLoading(false);
 		}
-	}, []);
+	}, [t]);
 
 	const statusBadge = () => {
 		if (statusLoading) {
 			return (
 				<Badge variant="outline" className="text-muted-foreground gap-1">
 					<Loader2Icon className="size-3 animate-spin" />
-					Checking\u2026
+					{t("checking")}
 				</Badge>
 			);
 		}
@@ -1311,7 +1349,7 @@ const MmApiSection = () => {
 					variant="outline"
 					className="bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/30 dark:text-emerald-400 dark:border-emerald-800"
 				>
-					Onboarded
+					{t("statuses.onboarded")}
 				</Badge>
 			);
 		}
@@ -1321,14 +1359,14 @@ const MmApiSection = () => {
 					variant="outline"
 					className="bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/30 dark:text-amber-400 dark:border-amber-800"
 				>
-					Eligible \u2014 action required
+					{t("statuses.eligible")}
 				</Badge>
 			);
 		}
 		if (onboardingStatus === "NOT_STARTED") {
 			return (
 				<Badge variant="outline" className="text-muted-foreground">
-					Not started
+					{t("statuses.notStarted")}
 				</Badge>
 			);
 		}
@@ -1339,27 +1377,20 @@ const MmApiSection = () => {
 		<section className="rounded-lg border border-border/70 p-4 md:p-6 space-y-6">
 			{/* Header */}
 			<div className="space-y-1">
-				<h2 className="text-base font-semibold tracking-tight">
-					Marketing Messages API (MM API)
-				</h2>
-				<p className="text-sm text-muted-foreground">
-					Send marketing templates via Meta\u2019s dedicated MM API for WhatsApp
-					to unlock Creative Optimizations, click tracking, conversion
-					measurement, and message TTL. Requires signing the Meta Terms of
-					Service in WhatsApp Manager.
-				</p>
+				<h2 className="text-base font-semibold tracking-tight">{t("title")}</h2>
+				<p className="text-sm text-muted-foreground">{t("description")}</p>
 			</div>
 
 			{/* Onboarding status */}
 			<div className="space-y-3">
 				<div className="flex flex-wrap items-center gap-2 text-sm">
-					<span className="text-muted-foreground">Onboarding status:</span>
+					<span className="text-muted-foreground">{t("onboardingStatus")}</span>
 					{statusBadge()}
 				</div>
 
 				{onboardingStatus === "ONBOARDED" && tosSignedAt && (
 					<p className="text-xs text-muted-foreground">
-						Terms of Service signed:{" "}
+						{t("tosSigned")}{" "}
 						<span className="font-medium text-foreground">
 							{formatDate(tosSignedAt)}
 						</span>
@@ -1381,12 +1412,12 @@ const MmApiSection = () => {
 								{intentLoading ? (
 									<>
 										<Loader2Icon className="size-3.5 animate-spin" />
-										Getting link…
+										{t("gettingLink")}
 									</>
 								) : (
 									<>
 										<ExternalLinkIcon className="size-3.5" />
-										Get onboarding link
+										{t("getOnboardingLink")}
 									</>
 								)}
 							</Button>
@@ -1396,7 +1427,7 @@ const MmApiSection = () => {
 								rel="noopener noreferrer"
 								className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground hover:underline"
 							>
-								Enable in WhatsApp Manager
+								{t("enableInWhatsAppManager")}
 								<ExternalLinkIcon className="size-3.5" />
 							</a>
 						</div>
@@ -1413,7 +1444,7 @@ const MmApiSection = () => {
 					htmlFor="mm-send-mode"
 					className="text-sm font-medium leading-none"
 				>
-					Marketing send mode
+					{t("marketingSendMode")}
 				</label>
 				<Select
 					value={sendMode}
@@ -1423,24 +1454,20 @@ const MmApiSection = () => {
 						<SelectValue />
 					</SelectTrigger>
 					<SelectContent>
-						{(Object.keys(MM_SEND_MODE_LABELS) as MarketingSendMode[]).map(
-							(key) => (
-								<SelectItem key={key} value={key}>
-									<div className="flex flex-col items-start">
-										<span className="font-medium">
-											{MM_SEND_MODE_LABELS[key].label}
-										</span>
-										<span className="text-xs text-muted-foreground">
-											{MM_SEND_MODE_LABELS[key].subtitle}
-										</span>
-									</div>
-								</SelectItem>
-							),
-						)}
+						{MM_SEND_MODES.map((option) => (
+							<SelectItem key={option.value} value={option.value}>
+								<div className="flex flex-col items-start">
+									<span className="font-medium">{t(option.labelKey)}</span>
+									<span className="text-xs text-muted-foreground">
+										{t(option.subtitleKey)}
+									</span>
+								</div>
+							</SelectItem>
+						))}
 					</SelectContent>
 				</Select>
 				<p className="text-xs text-muted-foreground">
-					{MM_SEND_MODE_LABELS[sendMode].subtitle}
+					{t(MM_SEND_MODE_KEY_BY_VALUE[sendMode].subtitleKey)}
 				</p>
 
 				{/* Warning if trying to use MM API without having signed ToS */}
@@ -1449,12 +1476,8 @@ const MmApiSection = () => {
 						<div className="flex items-start gap-2">
 							<InfoIcon className="size-4 shrink-0 mt-0.5" />
 							<div>
-								<p className="font-medium">MM API not yet onboarded</p>
-								<p className="text-xs mt-0.5">
-									The Meta Terms of Service for MM API have not been signed for
-									this WABA. Enable MM API in WhatsApp Manager before selecting
-									this mode, or messages may fail to send.
-								</p>
+								<p className="font-medium">{t("notOnboardedTitle")}</p>
+								<p className="text-xs mt-0.5">{t("notOnboardedDescription")}</p>
 							</div>
 						</div>
 					</div>
@@ -1466,11 +1489,10 @@ const MmApiSection = () => {
 				<div className="flex items-center justify-between gap-3">
 					<div className="flex-1 min-w-0 space-y-0.5">
 						<p className="text-sm font-medium leading-none">
-							Share message read events with Meta
+							{t("activitySharing.title")}
 						</p>
 						<p className="text-xs text-muted-foreground">
-							When enabled, Meta receives read receipts for MM API messages.
-							Disable to opt out.
+							{t("activitySharing.description")}
 						</p>
 					</div>
 					<Switch
@@ -1487,24 +1509,20 @@ const MmApiSection = () => {
 					<InfoIcon className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
 					<div className="space-y-1">
 						<p className="text-sm font-semibold leading-none">
-							Marketing Message Limits
+							{t("limits.title")}
 						</p>
 						<p className="text-xs text-muted-foreground leading-relaxed">
-							Meta enforces a per-user 24-hour marketing message frequency cap.
-							Each user can receive a limited number of marketing messages per
-							day across all businesses — if the cap is reached, your message
-							will not be delivered to that contact.
+							{t("limits.frequencyCap")}
 						</p>
 						<p className="text-xs text-muted-foreground leading-relaxed">
-							Contacts can opt out of your marketing messages at any time via
-							WhatsApp. Switchbord handles opt-out signals automatically through
-							the <span className="font-mono text-xs">user_preferences</span>{" "}
-							webhook and will suppress future sends to opted-out contacts.
+							{t.rich("limits.optOut", {
+								code: (chunks) => (
+									<span className="font-mono text-xs">{chunks}</span>
+								),
+							})}
 						</p>
 						<p className="text-xs text-muted-foreground leading-relaxed">
-							If your campaign read rate drops significantly, Meta may reduce
-							your marketing send quota. Monitor read rates in Campaign
-							Analytics.
+							{t("limits.readRate")}
 						</p>
 						<a
 							href="https://developers.facebook.com/docs/whatsapp/marketing-messages/messaging-limits"
@@ -1512,7 +1530,7 @@ const MmApiSection = () => {
 							rel="noopener noreferrer"
 							className="inline-flex items-center gap-1 text-xs text-primary hover:underline mt-1"
 						>
-							Meta Docs: Marketing message limits
+							{t("limits.docs")}
 							<ExternalLinkIcon className="size-3" />
 						</a>
 					</div>
@@ -1531,10 +1549,10 @@ const MmApiSection = () => {
 					{saveState.kind === "saving" ? (
 						<>
 							<Loader2Icon className="size-3.5 animate-spin" />
-							Saving\u2026
+							{t("saving")}
 						</>
 					) : (
-						"Save MM API settings"
+						t("save")
 					)}
 				</Button>
 				{saveState.message ? (
