@@ -85,7 +85,6 @@ import { useInboxStore } from "@/stores";
 import { ContactAvatarEditor } from "./contact-avatar-editor";
 import { ConversationAssign } from "./conversation-assign";
 import { ConversationNotes } from "./conversation-notes";
-import { ArchiveDrawer } from "./inbox/archive-drawer";
 import {
 	extractFilesFromClipboard,
 	gateAttachmentFiles,
@@ -749,25 +748,37 @@ export const InboxWorkspace = ({
 		[],
 	);
 
-	const loadArchivedConversations = useCallback(async (): Promise<
-		Conversation[]
-	> => {
-		try {
-			const params = new URLSearchParams({
-				archivedOnly: "1",
-				limit: "200",
-				offset: "0",
-			});
-			const res = await fetch(`/api/inbox/conversations?${params.toString()}`, {
-				cache: "no-store",
-			});
-			if (!res.ok) return [];
-			const data = (await res.json()) as { conversations?: Conversation[] };
-			return data.conversations ?? [];
-		} catch {
-			return [];
-		}
-	}, []);
+	// When the Archive section is activated, load archived conversations into
+	// localConversations so filterConversations can split them client-side.
+	const [archivedLoaded, setArchivedLoaded] = useState(false);
+	const handleShowArchivedChange = useCallback(
+		async (showArchived: boolean) => {
+			if (!showArchived || archivedLoaded) return;
+			try {
+				const params = new URLSearchParams({
+					archivedOnly: "1",
+					limit: "200",
+					offset: "0",
+				});
+				const res = await fetch(
+					`/api/inbox/conversations?${params.toString()}`,
+					{ cache: "no-store" },
+				);
+				if (!res.ok) return;
+				const data = (await res.json()) as {
+					conversations?: Conversation[];
+				};
+				const archived = data.conversations ?? [];
+				if (archived.length > 0) {
+					setLocalConversations((prev) => mergeConversations(prev, archived));
+				}
+				setArchivedLoaded(true);
+			} catch {
+				// non-fatal; user can switch tab again to retry
+			}
+		},
+		[archivedLoaded],
+	);
 
 	useEffect(() => {
 		return () => {
@@ -1972,16 +1983,7 @@ export const InboxWorkspace = ({
 					onAssignedToMeToggle={(value) => setFilters({ assignedToMe: value })}
 					onLoadMore={loadMore}
 					isLoadingMore={isLoadingMore}
-					archiveDrawer={
-						<ArchiveDrawer
-							onSelect={(id) => {
-								selectedConversationIdRef.current = id;
-								setSelectedId(id);
-							}}
-							selectedId={selectedId}
-							onLoadArchived={loadArchivedConversations}
-						/>
-					}
+					onShowArchivedChange={(v) => void handleShowArchivedChange(v)}
 				>
 					<div className={INBOX_WORKSPACE_BODY_CLASS}>
 						{/* Conversation detail + contact drawer */}
