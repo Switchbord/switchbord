@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const authMock = vi.hoisted(() => vi.fn());
 const resolveAccessMock = vi.hoisted(() => vi.fn());
 const listConversationsMock = vi.hoisted(() => vi.fn());
+const getConversationByIdMock = vi.hoisted(() => vi.fn());
 const markConversationReadMock = vi.hoisted(() => vi.fn());
 const startConversationForContactMock = vi.hoisted(() => vi.fn());
 
@@ -15,6 +16,7 @@ vi.mock("@/lib/operator-access", () => ({
 }));
 
 vi.mock("@repo/database", () => ({
+	getConversationById: getConversationByIdMock,
 	listConversations: listConversationsMock,
 	markConversationRead: markConversationReadMock,
 	startConversationForContact: startConversationForContactMock,
@@ -36,6 +38,7 @@ describe("/api/inbox/conversations", () => {
 		authMock.mockReset();
 		resolveAccessMock.mockReset();
 		listConversationsMock.mockReset();
+		getConversationByIdMock.mockReset();
 		markConversationReadMock.mockReset();
 		startConversationForContactMock.mockReset();
 		authMock.mockResolvedValue({
@@ -96,6 +99,34 @@ describe("/api/inbox/conversations", () => {
 		await expect(response.json()).resolves.toMatchObject({ mode: "existing" });
 	});
 
+	it("loads requested conversation ids directly so search results outside the first page can open", async () => {
+		listConversationsMock.mockResolvedValue([
+			{ ...conversation, id: "recent" },
+		]);
+		getConversationByIdMock.mockResolvedValue({
+			...conversation,
+			id: "older-search-hit",
+			unreadCount: 0,
+		});
+		const { GET } = await import("./route");
+
+		const response = await GET(
+			new Request(
+				"http://localhost/api/inbox/conversations?ids=older-search-hit&limit=1",
+			),
+		);
+
+		expect(response.status).toBe(200);
+		expect(listConversationsMock).not.toHaveBeenCalled();
+		expect(getConversationByIdMock).toHaveBeenCalledWith(
+			"older-search-hit",
+			"ws-1",
+		);
+		await expect(response.json()).resolves.toMatchObject({
+			conversations: [{ id: "older-search-hit" }],
+		});
+	});
+
 	it("marks filtered selected conversations read when requested", async () => {
 		listConversationsMock.mockResolvedValue([
 			{ ...conversation, id: "conv-1", unreadCount: 5 },
@@ -122,10 +153,13 @@ describe("/api/inbox/conversations", () => {
 	});
 
 	it("only marks the explicit selected conversation read", async () => {
-		listConversationsMock.mockResolvedValue([
-			{ ...conversation, id: "conv-1", unreadCount: 5 },
-			{ ...conversation, id: "conv-2", unreadCount: 4 },
-		]);
+		getConversationByIdMock.mockImplementation(
+			async (conversationId: string) =>
+				[
+					{ ...conversation, id: "conv-1", unreadCount: 5 },
+					{ ...conversation, id: "conv-2", unreadCount: 4 },
+				].find((item) => item.id === conversationId) ?? null,
+		);
 		markConversationReadMock.mockResolvedValue({
 			...conversation,
 			id: "conv-1",
@@ -140,8 +174,10 @@ describe("/api/inbox/conversations", () => {
 		);
 
 		expect(response.status).toBe(200);
+		expect(listConversationsMock).not.toHaveBeenCalled();
 		expect(markConversationReadMock).toHaveBeenCalledTimes(1);
 		expect(markConversationReadMock).toHaveBeenCalledWith("conv-1", "ws-1");
+		expect(getConversationByIdMock).toHaveBeenCalledWith("conv-2", "ws-1");
 		await expect(response.json()).resolves.toMatchObject({
 			conversations: [
 				{ id: "conv-1", unreadCount: 0 },

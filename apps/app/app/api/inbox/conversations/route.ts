@@ -1,5 +1,6 @@
 import { auth } from "@repo/auth/server";
 import {
+	getConversationById,
 	listConversations,
 	markConversationRead,
 	startConversationForContact,
@@ -117,30 +118,22 @@ export const GET = async (request: Request) => {
 		const ids = parseConversationIds(url.searchParams.get("ids"));
 		const markReadId = url.searchParams.get("markReadId")?.trim();
 
-		const conversations = await listConversations(limit, offset, workspaceId);
 		if (ids.length === 0) {
+			const conversations = await listConversations(limit, offset, workspaceId);
 			return NextResponse.json({ conversations });
 		}
 
-		const idSet = new Set(ids);
-		const filteredConversations = conversations.filter((conversation) =>
-			idSet.has(conversation.id),
-		);
-		if (!markReadId) {
-			return NextResponse.json({ conversations: filteredConversations });
-		}
-
-		const markedConversations = await Promise.all(
-			filteredConversations.map(async (conversation) => {
-				if (conversation.id !== markReadId || conversation.unreadCount === 0) {
-					return conversation;
+		const requestedConversations = await Promise.all(
+			ids.map(async (conversationId) => {
+				if (conversationId === markReadId) {
+					return markConversationRead(conversationId, workspaceId);
 				}
-				return markConversationRead(conversation.id, workspaceId);
+				return getConversationById(conversationId, workspaceId);
 			}),
 		);
 
 		return NextResponse.json({
-			conversations: markedConversations.filter(
+			conversations: requestedConversations.filter(
 				(conversation) => conversation !== null,
 			),
 		});
