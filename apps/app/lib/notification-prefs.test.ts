@@ -15,17 +15,22 @@ describe("notification preferences", () => {
 			soundEnabled: true,
 			soundVariant: "ding",
 			visualEnabled: true,
+			popupEnabled: true,
 		});
 	});
 
-	it("keeps a user-selected sound instead of forcing the default", () => {
+	it("keeps user-selected local notification options instead of forcing defaults", () => {
 		saveNotificationPrefs({
 			soundEnabled: true,
 			soundVariant: "soft",
 			visualEnabled: true,
+			popupEnabled: false,
 		});
 
-		expect(loadNotificationPrefs().soundVariant).toBe("soft");
+		expect(loadNotificationPrefs()).toMatchObject({
+			soundVariant: "soft",
+			popupEnabled: false,
+		});
 	});
 
 	it("falls back to ding when stored preferences omit or corrupt the sound", () => {

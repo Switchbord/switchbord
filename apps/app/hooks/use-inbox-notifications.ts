@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { startFaviconBadge, stopFaviconBadge } from "@/lib/favicon-badge";
+import type { MsnPopupNotification } from "@/lib/msn-popup-notifications";
 import {
 	loadNotificationPrefs,
 	type NotificationPrefs,
@@ -20,7 +21,12 @@ interface InboxNotificationState {
 	setPrefs: (next: NotificationPrefs) => void;
 	previewSound: (variant: SoundVariant) => void;
 	warmAudio: () => void;
-	onInboundMessage: (conversationId: string | null) => void;
+	popupNotification: MsnPopupNotification | null;
+	dismissPopupNotification: () => void;
+	onInboundMessage: (
+		conversationId: string | null,
+		notification?: MsnPopupNotification | null,
+	) => void;
 }
 
 /** Hook that manages inbound-message notifications (audio + visual). */
@@ -31,12 +37,19 @@ export function useInboxNotifications(
 	const [prefs, setPrefsState] = useState<NotificationPrefs>(
 		loadNotificationPrefs,
 	);
+	const [popupNotification, setPopupNotification] =
+		useState<MsnPopupNotification | null>(null);
 
 	const selectedIdRef = useRef(selectedConversationId);
+	const prefsRef = useRef(prefs);
 
 	useEffect(() => {
 		selectedIdRef.current = selectedConversationId;
 	}, [selectedConversationId]);
+
+	useEffect(() => {
+		prefsRef.current = prefs;
+	}, [prefs]);
 
 	// Handle visibility change: reset badge when user returns to tab
 	useEffect(() => {
@@ -64,20 +77,43 @@ export function useInboxNotifications(
 
 	/** Called when a new message arrives. */
 	const onInboundMessage = useCallback(
-		(conversationId: string | null) => {
+		(
+			conversationId: string | null,
+			notification?: MsnPopupNotification | null,
+		) => {
 			// Don't notify for the currently open conversation
 			if (conversationId && selectedIdRef.current === conversationId) {
 				return;
 			}
 
+			const currentPrefs = prefsRef.current;
 			setUnreadCount((prev) => prev + 1);
 
-			if (prefs.soundEnabled) {
-				playNotificationSound(prefs.soundVariant);
+			const shouldShowPopup =
+				typeof document !== "undefined" &&
+				(document.hidden || !document.hasFocus());
+			if (currentPrefs.popupEnabled && notification && shouldShowPopup) {
+				setPopupNotification(notification);
+			}
+
+			if (currentPrefs.soundEnabled) {
+				playNotificationSound(currentPrefs.soundVariant);
 			}
 		},
-		[prefs.soundEnabled, prefs.soundVariant],
+		[],
 	);
+
+	const dismissPopupNotification = useCallback(() => {
+		setPopupNotification(null);
+	}, []);
+
+	useEffect(() => {
+		if (!popupNotification) return;
+		const handle = window.setTimeout(() => {
+			setPopupNotification(null);
+		}, 8000);
+		return () => window.clearTimeout(handle);
+	}, [popupNotification]);
 
 	const setPrefs = useCallback((next: NotificationPrefs) => {
 		setPrefsState(next);
@@ -90,6 +126,8 @@ export function useInboxNotifications(
 		setPrefs,
 		previewSound,
 		warmAudio: warmAudioContext,
+		popupNotification,
+		dismissPopupNotification,
 		onInboundMessage,
 	};
 }

@@ -66,6 +66,11 @@ import { useInboxNotifications } from "@/hooks/use-inbox-notifications";
 import { usePublishMargaretContext } from "@/hooks/use-publish-margaret-context";
 import { formatDateTime } from "@/lib/format-date";
 import { useInboxShortcuts } from "@/lib/inbox-keyboard-shortcuts";
+import {
+	buildMsnPopupNotification,
+	canNotifyOperatorForConversation,
+} from "@/lib/msn-popup-notifications";
+import { syncNotificationPrefsFromUserSettings } from "@/lib/notification-prefs";
 import type { SavedViewFilters } from "@/lib/saved-views";
 import {
 	getTemplateDisplayName,
@@ -101,6 +106,7 @@ import {
 import { collectLightboxMedia, groupMessages } from "./inbox/media-grouping";
 import { MessageBubble, sameRun } from "./inbox/message-bubble";
 import { MediaGrid } from "./inbox/message-media";
+import { MsnPopupNotificationCard } from "./inbox/msn-popup-notification";
 import { NewConversationDialog } from "./inbox/new-conversation-dialog";
 import { PresenceIndicator } from "./inbox/presence-indicator";
 import { SendModeHint } from "./inbox/send-mode-hint";
@@ -272,8 +278,14 @@ export const InboxWorkspace = ({
 			? initialConversationId
 			: (initialConversations[0]?.id ?? ""),
 	);
-	const { onInboundMessage, prefs, setPrefs, warmAudio } =
-		useInboxNotifications(selectedId || null);
+	const {
+		dismissPopupNotification,
+		onInboundMessage,
+		popupNotification,
+		prefs,
+		setPrefs,
+		warmAudio,
+	} = useInboxNotifications(selectedId || null);
 	const selectedConversationIdRef = useRef(selectedId);
 	const {
 		getDraft,
@@ -294,8 +306,7 @@ export const InboxWorkspace = ({
 		useState<string>(NO_TEMPLATE_VALUE);
 	const [localConversations, setLocalConversations] =
 		useState(initialConversations);
-	const { hasMore, isLoadingMore, loadMore } =
-		useConversationPage(localConversations);
+	const { isLoadingMore, loadMore } = useConversationPage(localConversations);
 	const [pendingSends, setPendingSends] = useState<
 		readonly PendingSendRequest[]
 	>([]);
@@ -336,9 +347,18 @@ export const InboxWorkspace = ({
 			.then(async (response) => {
 				if (!response.ok) return;
 				const payload = (await response.json()) as {
-					profile?: { preferences?: { inbox?: typeof filters } };
+					profile?: {
+						preferences?: {
+							inbox?: typeof filters;
+							notifications?: { popupEnabled?: boolean };
+						};
+					};
 				};
-				const inbox = payload.profile?.preferences?.inbox;
+				const preferences = payload.profile?.preferences;
+				const inbox = preferences?.inbox;
+				if (preferences) {
+					setPrefs(syncNotificationPrefsFromUserSettings(preferences));
+				}
 				if (inbox) {
 					setFilters(inbox);
 					lastSavedFiltersRef.current = JSON.stringify(inbox);
@@ -347,7 +367,7 @@ export const InboxWorkspace = ({
 			.finally(() => {
 				preferencesLoadedRef.current = true;
 			});
-	}, [setFilters]);
+	}, [setFilters, setPrefs]);
 
 	useEffect(() => {
 		if (!preferencesLoadedRef.current) return;
@@ -535,6 +555,63 @@ export const InboxWorkspace = ({
 				selectedId,
 			),
 		[localConversations, visibleConversations, selectedId],
+	);
+	const localConversationsRef = useRef(localConversations);
+	const currentOperatorIdRef = useRef(currentOperator?.id ?? null);
+
+	useEffect(() => {
+		localConversationsRef.current = localConversations;
+	}, [localConversations]);
+
+	useEffect(() => {
+		currentOperatorIdRef.current = currentOperator?.id ?? null;
+	}, [currentOperator?.id]);
+
+	const buildNotificationForMessageRecord = useCallback(
+		(record: Record<string, unknown>) => {
+			const conversationId =
+				typeof record.conversation_id === "string"
+					? record.conversation_id
+					: null;
+			if (!conversationId) return null;
+			const conversation = localConversationsRef.current.find(
+				(item) => item.id === conversationId,
+			);
+			if (
+				!canNotifyOperatorForConversation(
+					conversation,
+					currentOperatorIdRef.current,
+				)
+			) {
+				return null;
+			}
+			if (!conversation) return null;
+			return buildMsnPopupNotification({
+				...conversation,
+				lastMessageAt:
+					typeof record.created_at === "string"
+						? record.created_at
+						: conversation.lastMessageAt,
+				messages: [
+					...conversation.messages,
+					{
+						id: typeof record.id === "string" ? record.id : crypto.randomUUID(),
+						direction: "inbound",
+						deliveryStatus: "delivered",
+						authorLabel: conversation.contact.name,
+						body:
+							typeof record.body === "string"
+								? record.body
+								: "New inbound message",
+						createdAt:
+							typeof record.created_at === "string"
+								? record.created_at
+								: new Date().toISOString(),
+					},
+				],
+			});
+		},
+		[],
 	);
 	const selectedPendingSendCount = useMemo(
 		() =>
@@ -859,6 +936,7 @@ export const InboxWorkspace = ({
 		};
 
 		const handleMessageChange = (event: {
+			eventType?: string;
 			new?: Record<string, unknown>;
 			old?: Record<string, unknown>;
 		}) => {
@@ -868,11 +946,18 @@ export const InboxWorkspace = ({
 					? record.conversation_id
 					: null;
 			queueConversationRefresh(conversationId);
-			// Fire notification sound for inbound inserts via the postgres_changes
-			// path. We identify inbound messages by direction="inbound" and only
-			// fire for INSERT events (event.old is absent).
-			if (!event.old && event.new && event.new.direction === "inbound") {
-				onInboundMessage(conversationId);
+			// Fire pop-up/audio notifications only for inbound INSERT events.
+			// Broadcast paths are generic refresh hints and can also represent
+			// outbound/status changes, so they deliberately do not notify.
+			if (
+				event.eventType === "INSERT" &&
+				event.new &&
+				event.new.direction === "inbound"
+			) {
+				const notification = buildNotificationForMessageRecord(event.new);
+				if (notification) {
+					onInboundMessage(conversationId, notification);
+				}
 			}
 		};
 
@@ -922,7 +1007,6 @@ export const InboxWorkspace = ({
 							? payload.conversationId
 							: null;
 					queueConversationRefresh(cid);
-					onInboundMessage(cid);
 				},
 				onMessageUpdated: (payload) => {
 					queueConversationRefresh(
@@ -969,9 +1053,6 @@ export const InboxWorkspace = ({
 					const p = payload as { conversationId?: string };
 					const cid = p.conversationId ?? null;
 					queueConversationRefresh(cid);
-					if (event === MESSAGE_RECEIVED) {
-						onInboundMessage(cid);
-					}
 				}
 			},
 		);
@@ -1837,6 +1918,10 @@ export const InboxWorkspace = ({
 	if (isMobile) {
 		return (
 			<>
+				<MsnPopupNotificationCard
+					notification={popupNotification}
+					onDismiss={dismissPopupNotification}
+				/>
 				<div className="flex h-full w-full flex-col pb-14">
 					<div className="flex items-center justify-end border-b border-border/70 bg-background px-4 py-2">
 						<Button size="sm" onClick={() => setNewConversationOpen(true)}>
@@ -1858,6 +1943,10 @@ export const InboxWorkspace = ({
 	return (
 		<>
 			{newConversationDialog}
+			<MsnPopupNotificationCard
+				notification={popupNotification}
+				onDismiss={dismissPopupNotification}
+			/>
 			<div className={INBOX_VIEWPORT_SHELL_CLASS}>
 				{statsBar}
 				<ShortcutHelp

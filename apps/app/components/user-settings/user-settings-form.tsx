@@ -1,6 +1,7 @@
 "use client";
 
 import type { UserSettingsProfile } from "@repo/database";
+import { Badge } from "@repo/design-system/components/ui/badge";
 import { Button } from "@repo/design-system/components/ui/button";
 import {
 	Card,
@@ -23,6 +24,7 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from "@repo/design-system/components/ui/select";
+import { Switch } from "@repo/design-system/components/ui/switch";
 import type { Route } from "next";
 import Link from "next/link";
 import { useState, useTransition } from "react";
@@ -36,6 +38,9 @@ export const UserSettingsForm = ({
 	const [lastName, setLastName] = useState(initialProfile.lastName);
 	const [avatarUrl, setAvatarUrl] = useState(initialProfile.avatarUrl ?? "");
 	const [locale, setLocale] = useState(initialProfile.locale);
+	const [popupEnabled, setPopupEnabled] = useState(
+		initialProfile.preferences.notifications.popupEnabled,
+	);
 	const [status, setStatus] = useState<string | null>(null);
 	const [error, setError] = useState<string | null>(null);
 	const [isPending, startTransition] = useTransition();
@@ -53,7 +58,13 @@ export const UserSettingsForm = ({
 					lastName,
 					avatarUrl: avatarUrl.trim() || null,
 					locale,
-					preferences: initialProfile.preferences,
+					preferences: {
+						...initialProfile.preferences,
+						notifications: {
+							...initialProfile.preferences.notifications,
+							popupEnabled,
+						},
+					},
 				}),
 			})
 				.then(async (response) => {
@@ -146,6 +157,47 @@ export const UserSettingsForm = ({
 							</Button>
 						</div>
 					</form>
+				</CardContent>
+			</Card>
+
+			<Card className="border-border/70">
+				<CardHeader>
+					<div className="flex items-start justify-between gap-4">
+						<div>
+							<CardTitle className="text-base font-semibold tracking-tight">
+								Notifications
+							</CardTitle>
+							<CardDescription>
+								Control the classic bottom-right pop-up for inbound messages
+								while Switchbord is minimized or in another tab.
+							</CardDescription>
+						</div>
+						<Badge
+							variant="secondary"
+							className="border border-emerald-500/20 bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300"
+						>
+							Old-school MSN style
+						</Badge>
+					</div>
+				</CardHeader>
+				<CardContent>
+					<Field className="flex flex-row items-center justify-between gap-4 rounded-xl border border-border/70 p-4">
+						<div className="space-y-1">
+							<FieldLabel htmlFor="popup-notifications">
+								Pop-up message notifications
+							</FieldLabel>
+							<FieldDescription>
+								Show a desktop-style pop-up only for unassigned conversations or
+								conversations assigned to you. Threads assigned to another
+								operator stay quiet.
+							</FieldDescription>
+						</div>
+						<Switch
+							id="popup-notifications"
+							checked={popupEnabled}
+							onCheckedChange={setPopupEnabled}
+						/>
+					</Field>
 				</CardContent>
 			</Card>
 

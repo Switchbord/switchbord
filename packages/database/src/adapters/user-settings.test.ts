@@ -161,6 +161,9 @@ describe("user settings adapter", () => {
 					campaignIds: [],
 					showArchived: false,
 				},
+				notifications: {
+					popupEnabled: true,
+				},
 			},
 		});
 	});
@@ -289,6 +292,9 @@ describe("user settings adapter", () => {
 				assignedToMe: false,
 				campaignIds: ["campaign-2"],
 				showArchived: false,
+			},
+			notifications: {
+				popupEnabled: true,
 			},
 		});
 	});

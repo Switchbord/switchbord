@@ -24,6 +24,16 @@ Normal feature/fix PRs after a release do not need to bump the version if they a
 
 Current mismatch to fix after this PR: only `v0.0.1` exists as a git tag, while `package.json` is `0.12.1`. Before alpha, back-mint missing tags for deliberate release points only if the referenced commits are known and stable; otherwise start strict matching at the next release train (`v0.13.0`) and document earlier sections as historical reconstruction.
 
+## v0.14.2 — 2026-04-30
+
+Inbox notification patch — adds an old-school MSN-style bottom-right pop-up for eligible inbound conversations while Switchbord is minimized or in another tab.
+
+**Highlights:**
+
+- **feat(inbox):** added a bottom-right message pop-up for inbound inserts when the app is hidden or unfocused.
+- **fix(notifications):** suppresses pop-ups, audio, and badge side effects for conversations assigned to another operator.
+- **feat(settings):** added a user settings notification toggle for the pop-up preference.
+
 ## v0.14.1 — 2026-04-30
 
 Worker outbox latency hotfix — restores the Railway worker's low-latency outbox path after operator sends queued behind webhook-status bursts.
