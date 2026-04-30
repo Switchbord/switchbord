@@ -1,0 +1,18 @@
+---
+title: "Inbox Send-Status Hardening"
+version: "v0.13.1"
+date: "2026-04-30"
+summary: "Optimistic outbound bubbles now reconcile against server/realtime messages by clientMessageId, preventing clock-stuck duplicates after dispatch completes."
+---
+
+## What's new in v0.13.1
+
+### Inbox send status reconciliation
+
+- Exposed `client_message_id` on mapped message metadata so refreshed server rows can be matched to local optimistic message ids.
+- De-duped `local-*` optimistic messages against server/realtime rows by `clientMessageId` before preserving local-only messages.
+- Kept the prior retry/idempotency behavior for ambiguous network failures while avoiding permanently clock-stuck local bubbles when the backend already accepted and dispatched the message.
+
+### Inbox i18n fix
+
+- Fixed the assignment preview label by passing the `name` interpolation variable expected by `Assigned to {name}`.

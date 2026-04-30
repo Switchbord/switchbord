@@ -108,6 +108,8 @@ import {
 	type PendingSendError,
 	type PendingSendPayload,
 	type PendingSendRequest,
+	hasClientMessageId,
+	replaceLocalMessageByClientId,
 	sendPendingMessage,
 } from "./inbox/send-queue";
 import { TypingIndicator } from "./inbox/typing-indicator";
@@ -169,15 +171,23 @@ const mergeMessagesPreservingLocal = (
 	current: readonly Message[],
 	incoming: readonly Message[],
 ): Message[] => {
-	const incomingIds = new Set(incoming.map((message) => message.id));
-	const localOnly = current.filter(
-		(message) =>
-			message.id.startsWith("local-") && !incomingIds.has(message.id),
-	);
-	if (localOnly.length === 0) {
-		return [...incoming];
+	let merged = [...incoming];
+	for (const localMessage of current) {
+		if (!localMessage.id.startsWith("local-")) continue;
+		const serverMessage = incoming.find((message) =>
+			hasClientMessageId(message, localMessage.id),
+		);
+		if (serverMessage) {
+			merged = replaceLocalMessageByClientId(
+				merged,
+				localMessage.id,
+				serverMessage,
+			);
+			continue;
+		}
+		merged.push(localMessage);
 	}
-	return [...incoming, ...localOnly].sort(
+	return merged.sort(
 		(a, b) => toTimestamp(a.createdAt) - toTimestamp(b.createdAt),
 	);
 };

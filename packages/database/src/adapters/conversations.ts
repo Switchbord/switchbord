@@ -192,6 +192,8 @@ export const mapMessageRow = (row: Row<"messages">): Message => {
 					: undefined,
 			mediaType:
 				typeof payload?.mediaType === "string" ? payload.mediaType : undefined,
+			clientMessageId: row.client_message_id ?? undefined,
+			client_message_id: row.client_message_id ?? undefined,
 		},
 		media,
 	};

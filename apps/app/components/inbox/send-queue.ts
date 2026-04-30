@@ -16,6 +16,32 @@ export type PendingSendRequest = {
 	readonly payload: PendingSendPayload;
 };
 
+export const hasClientMessageId = (message: Message, clientMessageId: string) =>
+	message.id === clientMessageId ||
+	message.meta?.clientMessageId === clientMessageId ||
+	message.meta?.client_message_id === clientMessageId;
+
+export const replaceLocalMessageByClientId = (
+	messages: readonly Message[],
+	localMessageId: string,
+	serverMessage: Message,
+): Message[] => {
+	let replaced = false;
+	const next = messages.flatMap((message) => {
+		if (message.id === serverMessage.id) return [];
+		if (
+			message.id !== localMessageId &&
+			!hasClientMessageId(serverMessage, message.id) &&
+			!hasClientMessageId(message, localMessageId)
+		) {
+			return [message];
+		}
+		replaced = true;
+		return [serverMessage];
+	});
+	return replaced ? next : [...next, serverMessage];
+};
+
 export type PendingSendError = {
 	readonly request: PendingSendRequest;
 	readonly message: string;
@@ -47,21 +73,6 @@ export const buildOptimisticMessage = ({
 	templateName,
 });
 
-const replaceLocalMessage = (
-	messages: readonly Message[],
-	localMessageId: string,
-	serverMessage: Message,
-): Message[] => {
-	let replaced = false;
-	const next = messages.flatMap((message) => {
-		if (message.id === serverMessage.id) return [];
-		if (message.id !== localMessageId) return [message];
-		replaced = true;
-		return [serverMessage];
-	});
-	return replaced ? next : [...next, serverMessage];
-};
-
 export const markPendingSendAccepted = <
 	TConversation extends { messages: readonly Message[] },
 >(
@@ -71,7 +82,7 @@ export const markPendingSendAccepted = <
 ): TConversation => ({
 	...conversation,
 	lastMessageAt: serverMessage.createdAt,
-	messages: replaceLocalMessage(
+	messages: replaceLocalMessageByClientId(
 		conversation.messages,
 		request.localMessageId,
 		serverMessage,

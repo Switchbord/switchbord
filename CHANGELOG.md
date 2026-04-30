@@ -24,6 +24,16 @@ Normal feature/fix PRs after a release do not need to bump the version if they a
 
 Current mismatch to fix after this PR: only `v0.0.1` exists as a git tag, while `package.json` is `0.12.1`. Before alpha, back-mint missing tags for deliberate release points only if the referenced commits are known and stable; otherwise start strict matching at the next release train (`v0.13.0`) and document earlier sections as historical reconstruction.
 
+## v0.13.1 — 2026-04-30
+
+Inbox send-status hardening patch — fixes optimistic outbound bubbles that could remain on the clock icon after server/realtime refreshes and fixes a noisy assignment-label i18n formatting error.
+
+**Highlights:**
+
+- **fix(inbox):** exposed `client_message_id` on mapped message metadata so server/realtime rows can be matched back to local optimistic message ids.
+- **fix(inbox):** de-duped local `local-*` optimistic messages against refreshed server messages by `clientMessageId`, preventing duplicate/clock-stuck bubbles when dispatch already completed.
+- **fix(i18n):** passed the `name` interpolation variable expected by `Assigned to {name}`.
+
 ## v0.13.0 — 2026-04-29
 
 WhatsApp Flows runtime release — turns the prior Flows planning work into a shippable runtime path: local Flow registry, Flow JSON validation, Meta management wrappers, interactive Flow sends from journeys/campaign follow-ups, lifecycle/completion webhooks, and the Futura quote-interest starter Flow.
