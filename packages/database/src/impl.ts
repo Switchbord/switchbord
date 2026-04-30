@@ -120,6 +120,7 @@ import {
 	tagContactsInSupabase,
 	type UsageStats,
 	updateBillingSettingsInSupabase,
+	updateCampaignSettingsInSupabase,
 	updateChannelSettingsInSupabase,
 	updateContactInSupabase,
 	updateCustomerDataSettingsInSupabase,
@@ -590,6 +591,20 @@ export const createCampaign = async (input: {
 	return campaign;
 };
 
+export const updateCampaignSettings = async (input: {
+	readonly workspaceId: string;
+	readonly campaignId: string;
+	readonly autoArchiveAfterHours?: number | null;
+}): Promise<Campaign> => {
+	const admin = createAdminClient();
+	const campaign = await updateCampaignSettingsInSupabase(admin, input);
+	void broadcastEvent(input.workspaceId, CAMPAIGN_UPDATED, {
+		campaignId: campaign.id,
+		action: "updated",
+	});
+	return campaign;
+};
+
 export const launchCampaign = async (
 	campaignId: string,
 	workspaceId: string,
@@ -767,12 +782,14 @@ export const listConversations = async (
 	limit = 50,
 	offset = 0,
 	workspaceId: string,
+	options?: { includeArchived?: boolean; archivedOnly?: boolean },
 ): Promise<Conversation[]> => {
 	return listConversationsFromSupabase(
 		createAdminClient(),
 		limit,
 		offset,
 		workspaceId,
+		options,
 	);
 };
 

@@ -1,4 +1,4 @@
-// BORD-346: pin / mute / close dropdown for the conversation header.
+// BORD-346: pin / mute / archive dropdown for the conversation header.
 
 "use client";
 
@@ -13,12 +13,17 @@ import {
 	DropdownMenuSubTrigger,
 	DropdownMenuTrigger,
 } from "@repo/design-system/components/ui/dropdown-menu";
-import { BellOffIcon, MoreHorizontalIcon, PinIcon, XIcon } from "lucide-react";
+import {
+	ArchiveIcon,
+	BellOffIcon,
+	MoreHorizontalIcon,
+	PinIcon,
+} from "lucide-react";
 import { useCallback, useState } from "react";
 
 export interface ConversationActionsState {
 	readonly pinned: boolean;
-	readonly closed: boolean;
+	readonly archived: boolean;
 	readonly mutedUntil: string | null;
 }
 
@@ -105,11 +110,11 @@ export const ConversationActionsMenu = ({
 		[run, state],
 	);
 
-	const toggleClose = useCallback(() => {
-		const nextClosed = !state.closed;
+	const toggleArchive = useCallback(() => {
+		const nextArchived = !state.archived;
 		void run(
-			{ action: nextClosed ? "close" : "reopen" },
-			{ ...state, closed: nextClosed },
+			{ action: nextArchived ? "archive" : "unarchive" },
+			{ ...state, archived: nextArchived },
 		);
 	}, [run, state]);
 
@@ -160,9 +165,9 @@ export const ConversationActionsMenu = ({
 						</DropdownMenuSub>
 					)}
 					<DropdownMenuSeparator />
-					<DropdownMenuItem onSelect={toggleClose}>
-						<XIcon className="size-4" />
-						{state.closed ? "Reopen" : "Close"} conversation
+					<DropdownMenuItem onSelect={toggleArchive}>
+						<ArchiveIcon className="size-4" />
+						{state.archived ? "Unarchive" : "Archive"} conversation
 					</DropdownMenuItem>
 				</DropdownMenuContent>
 			</DropdownMenu>

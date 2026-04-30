@@ -9,7 +9,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { resolveOperatorWorkspaceAccessForRequest } from "@/lib/operator-access";
 
-const MAX_INBOX_PAGE_SIZE = 200;
+const MAX_INBOX_PAGE_SIZE = 500;
 const MAX_ID_FILTERS = 100;
 
 const startConversationSchema = z.object({
@@ -117,9 +117,19 @@ export const GET = async (request: Request) => {
 		});
 		const ids = parseConversationIds(url.searchParams.get("ids"));
 		const markReadId = url.searchParams.get("markReadId")?.trim();
+		const includeArchived = url.searchParams.get("includeArchived") === "1";
+		const archivedOnly = url.searchParams.get("archivedOnly") === "1";
 
 		if (ids.length === 0) {
-			const conversations = await listConversations(limit, offset, workspaceId);
+			const conversations = await listConversations(
+				limit,
+				offset,
+				workspaceId,
+				{
+					includeArchived,
+					archivedOnly,
+				},
+			);
 			return NextResponse.json({ conversations });
 		}
 

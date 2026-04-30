@@ -39,6 +39,7 @@ import {
 	subscribeToWorkspaceGeneric as subscribeToWorkspaceLegacy,
 } from "@repo/realtime";
 import {
+	ArchiveIcon,
 	CheckIcon,
 	Clock3Icon,
 	ContactRoundIcon,
@@ -60,6 +61,7 @@ import {
 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useConversationPage } from "@/hooks/use-conversation-page";
 import { useInboxNotifications } from "@/hooks/use-inbox-notifications";
 import { usePublishMargaretContext } from "@/hooks/use-publish-margaret-context";
 import { formatDateTime } from "@/lib/format-date";
@@ -78,6 +80,7 @@ import { useInboxStore } from "@/stores";
 import { ContactAvatarEditor } from "./contact-avatar-editor";
 import { ConversationAssign } from "./conversation-assign";
 import { ConversationNotes } from "./conversation-notes";
+import { ArchiveDrawer } from "./inbox/archive-drawer";
 import {
 	extractFilesFromClipboard,
 	gateAttachmentFiles,
@@ -142,7 +145,7 @@ const formatCurrency = (value: number) =>
 		maximumFractionDigits: 0,
 	}).format(value);
 
-const DEFAULT_INBOX_PAGE_SIZE = 200;
+const DEFAULT_INBOX_PAGE_SIZE = 500;
 const NO_TEMPLATE_VALUE = "__none__";
 
 const toTimestamp = (value: string) => {
@@ -291,6 +294,8 @@ export const InboxWorkspace = ({
 		useState<string>(NO_TEMPLATE_VALUE);
 	const [localConversations, setLocalConversations] =
 		useState(initialConversations);
+	const { hasMore, isLoadingMore, loadMore } =
+		useConversationPage(localConversations);
 	const [pendingSends, setPendingSends] = useState<
 		readonly PendingSendRequest[]
 	>([]);
@@ -666,6 +671,26 @@ export const InboxWorkspace = ({
 		},
 		[],
 	);
+
+	const loadArchivedConversations = useCallback(async (): Promise<
+		Conversation[]
+	> => {
+		try {
+			const params = new URLSearchParams({
+				archivedOnly: "1",
+				limit: "200",
+				offset: "0",
+			});
+			const res = await fetch(`/api/inbox/conversations?${params.toString()}`, {
+				cache: "no-store",
+			});
+			if (!res.ok) return [];
+			const data = (await res.json()) as { conversations?: Conversation[] };
+			return data.conversations ?? [];
+		} catch {
+			return [];
+		}
+	}, []);
 
 	useEffect(() => {
 		return () => {
@@ -1746,9 +1771,7 @@ export const InboxWorkspace = ({
 					<span className="font-medium text-foreground tabular-nums">
 						{visibleConversations.length}
 					</span>
-					<span>
-						{filters.showArchived ? t("stats.archived") : t("stats.threads")}
-					</span>
+					<span>{t("stats.threads")}</span>
 				</div>
 				<div className="inline-flex items-center gap-2 rounded-full border border-border/70 bg-muted/30 px-3 py-1.5">
 					<Clock3Icon className="size-3.5" />
@@ -1858,8 +1881,18 @@ export const InboxWorkspace = ({
 					onToggleCampaign={toggleCampaignFilter}
 					assignedToMeOnly={filters.assignedToMe}
 					onAssignedToMeToggle={(value) => setFilters({ assignedToMe: value })}
-					showArchived={filters.showArchived}
-					onShowArchivedChange={(value) => setFilters({ showArchived: value })}
+					onLoadMore={loadMore}
+					isLoadingMore={isLoadingMore}
+					archiveDrawer={
+						<ArchiveDrawer
+							onSelect={(id) => {
+								selectedConversationIdRef.current = id;
+								setSelectedId(id);
+							}}
+							selectedId={selectedId}
+							onLoadArchived={loadArchivedConversations}
+						/>
+					}
 				>
 					<div className={INBOX_WORKSPACE_BODY_CLASS}>
 						{/* Conversation detail + contact drawer */}
@@ -1994,12 +2027,12 @@ export const InboxWorkspace = ({
 														{action.label}
 													</Button>
 												))}
-												{/* BORD-346: pin / mute / close menu */}
+												{/* BORD-346: pin / mute / archive menu */}
 												<ConversationActionsMenu
 													conversationId={selectedConversation.id}
 													state={{
 														pinned: Boolean(selectedConversation.pinnedAt),
-														closed: Boolean(selectedConversation.closedAt),
+														archived: Boolean(selectedConversation.archivedAt),
 														mutedUntil: selectedConversation.mutedUntil ?? null,
 													}}
 													onChange={() => {
@@ -2011,6 +2044,41 @@ export const InboxWorkspace = ({
 											</div>
 										</div>
 									</div>
+									{/* Archived conversation banner */}
+									{selectedConversation.archivedAt && (
+										<div className="flex flex-none items-center gap-3 border-b border-amber-300/40 bg-amber-50/60 px-5 py-2 dark:bg-amber-950/20">
+											<ArchiveIcon className="size-4 shrink-0 text-amber-600 dark:text-amber-400" />
+											<span className="flex-1 text-sm text-amber-700 dark:text-amber-300">
+												This conversation is archived
+											</span>
+											<Button
+												size="sm"
+												variant="outline"
+												type="button"
+												className="shrink-0 border-amber-400/60 text-amber-700 hover:bg-amber-100 dark:text-amber-300 dark:hover:bg-amber-900/30"
+												onClick={() => {
+													void fetch(
+														`/api/inbox/conversations/${selectedConversation.id}/actions`,
+														{
+															method: "POST",
+															headers: { "Content-Type": "application/json" },
+															body: JSON.stringify({ action: "unarchive" }),
+														},
+													).then(() => {
+														setLocalConversations((prev) =>
+															prev.map((c) =>
+																c.id === selectedConversation.id
+																	? { ...c, archivedAt: null, closedAt: null }
+																	: c,
+															),
+														);
+													});
+												}}
+											>
+												Unarchive
+											</Button>
+										</div>
+									)}
 									<div className={INBOX_MESSAGES_SCROLL_REGION_CLASS}>
 										<ScrollArea className="h-full">
 											<div className="space-y-1 bg-[radial-gradient(circle_at_top,_hsl(var(--muted)/0.55),_transparent_34rem)] p-5">

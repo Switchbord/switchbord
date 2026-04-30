@@ -861,6 +861,14 @@
 			"operatorFallback": "Operador",
 			"newMessage": "Nuevo mensaje",
 			"conversationRegionLabel": "Conversación",
+			"archive": {
+				"tab": "Archivo",
+				"openDrawer": "Abrir archivo",
+				"closeDrawer": "Cerrar archivo",
+				"drawerTitle": "Conversaciones archivadas",
+				"loading": "Cargando…",
+				"empty": "Sin conversaciones archivadas"
+			},
 			"shortcuts": {
 				"title": "Atajos de teclado",
 				"muteNotifications": "Silenciar sonido de notificación",

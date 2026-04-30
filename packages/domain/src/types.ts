@@ -159,6 +159,7 @@ export interface Campaign {
 	readonly deliveredCount: number;
 	readonly failedCount: number;
 	readonly metadata?: CampaignMetadataV1;
+	readonly autoArchiveAfterHours?: number | null;
 }
 
 export interface Journey {
@@ -202,6 +203,7 @@ export interface Conversation {
 	readonly pinnedAt?: string | null;
 	readonly mutedUntil?: string | null;
 	readonly closedAt?: string | null;
+	readonly archivedAt?: string | null;
 }
 
 export interface RuntimeStatus {

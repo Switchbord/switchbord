@@ -52,8 +52,9 @@ export const mapCampaignStatus = (
 
 type CampaignRowForDomain = Pick<
 	Row<"campaigns">,
+	// biome-ignore lint/suspicious/noExplicitAny: auto_archive_after_hours not yet in generated types
 	"audience" | "id" | "metadata" | "name" | "send_start_at" | "status"
->;
+> & { readonly auto_archive_after_hours?: number | null };
 
 const parseCampaignMetadata = (
 	metadata: Json,
@@ -252,6 +253,7 @@ export const mapCampaignRowToDomain = (
 	deliveredCount: options.deliveredCount ?? 0,
 	failedCount: options.failedCount ?? 0,
 	metadata: parseCampaignMetadata(campaign.metadata),
+	autoArchiveAfterHours: campaign.auto_archive_after_hours ?? null,
 });
 
 type CampaignRecipientStatus = Row<"campaign_recipients">["status"];
@@ -1799,6 +1801,26 @@ export const createCampaignInSupabase = async (
 		.select("*")
 		.single();
 	if (error) throw new Error(`createCampaign: ${error.message}`);
+	return mapCampaignRowToDomain(data);
+};
+
+export const updateCampaignSettingsInSupabase = async (
+	admin: SupabaseClient<Database>,
+	input: {
+		readonly workspaceId: string;
+		readonly campaignId: string;
+		readonly autoArchiveAfterHours?: number | null;
+	},
+): Promise<Campaign> => {
+	// biome-ignore lint/suspicious/noExplicitAny: auto_archive_after_hours not yet in generated types
+	const { data, error } = await (admin as any)
+		.from("campaigns")
+		.update({ auto_archive_after_hours: input.autoArchiveAfterHours ?? null })
+		.eq("id", input.campaignId)
+		.eq("workspace_id", input.workspaceId)
+		.select("*")
+		.single();
+	if (error) throw new Error(`updateCampaignSettings: ${error.message}`);
 	return mapCampaignRowToDomain(data);
 };
 

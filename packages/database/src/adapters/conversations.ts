@@ -72,7 +72,7 @@ export const readConversationActionColumns = (
 		pinnedAt: loose.pinned_at ?? null,
 		mutedUntil: loose.muted_until ?? null,
 		closedAt: loose.closed_at ?? null,
-		archivedAt: loose.archived_at ?? loose.closed_at ?? null,
+		archivedAt: loose.archived_at ?? null,
 		campaignId: loose.campaign_id ?? null,
 	};
 };
@@ -315,20 +315,30 @@ export const listConversationsFromSupabase = async (
 	limit = 50,
 	offset = 0,
 	workspaceId: string,
+	options?: { includeArchived?: boolean; archivedOnly?: boolean },
 ): Promise<Conversation[]> => {
-	const safeLimit = Math.min(limit, 200);
+	const safeLimit = Math.min(limit, 500);
 	const { workspaceId: resolvedWorkspaceId } = await resolveWorkspaceContext(
 		admin,
 		{
 			workspaceId,
 		},
 	);
-	const conversationResult = await admin
+
+	// By default exclude archived; options override for archive drawer
+	let query = admin
 		.from("conversations")
 		.select("*")
 		.eq("workspace_id", resolvedWorkspaceId)
 		.order("last_message_at", { ascending: false })
 		.range(offset, offset + safeLimit - 1);
+
+	if (options?.archivedOnly) {
+		query = (query as any).not("archived_at", "is", null);
+	} else if (!options?.includeArchived) {
+		query = (query as any).is("archived_at", null);
+	}
+	const conversationResult = await query;
 	const conversationRows = expectData(
 		conversationResult.data,
 		conversationResult.error,
@@ -505,7 +515,8 @@ export const listConversationsFromSupabase = async (
 			messages: messagesByConversation.get(conversation.id) ?? [],
 			pinnedAt: actionColumns.pinnedAt,
 			mutedUntil: actionColumns.mutedUntil,
-			closedAt: actionColumns.archivedAt,
+			closedAt: actionColumns.closedAt,
+			archivedAt: actionColumns.archivedAt,
 		};
 	});
 };
@@ -568,7 +579,8 @@ const hydrateConversationRow = async (
 		messages: messageRows.map(mapMessageRow),
 		pinnedAt: actionColumns.pinnedAt,
 		mutedUntil: actionColumns.mutedUntil,
-		closedAt: actionColumns.archivedAt,
+		closedAt: actionColumns.closedAt,
+		archivedAt: actionColumns.archivedAt,
 	};
 };
 

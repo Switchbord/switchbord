@@ -12,7 +12,6 @@ import {
 import { cn } from "@repo/design-system/lib/utils";
 import type { Conversation } from "@repo/domain";
 import {
-	ArchiveIcon,
 	BellOff,
 	CheckCheck,
 	Clock,
@@ -23,7 +22,7 @@ import {
 	User,
 } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
 	isMutedAt,
 	sortConversationsByInboxPriority,
@@ -35,7 +34,7 @@ import { SLAIndicator } from "./sla-indicator";
 
 // ── Types ──────────────────────────────────────────────────────────────────
 
-type SectionId = "all" | "open" | "mine" | "awaiting" | "resolved" | "archived";
+type SectionId = "all" | "open" | "mine" | "awaiting" | "resolved";
 
 type Section = {
 	id: SectionId;
@@ -50,7 +49,6 @@ const sectionLabelKeys: Record<SectionId, string> = {
 	mine: "sections.mine",
 	awaiting: "sections.awaiting",
 	resolved: "sections.resolved",
-	archived: "sections.archived",
 };
 
 const sections: Section[] = [
@@ -59,14 +57,7 @@ const sections: Section[] = [
 	{ id: "mine", url: "#mine", icon: User },
 	{ id: "awaiting", url: "#awaiting", icon: Clock },
 	{ id: "resolved", url: "#resolved", icon: CheckCheck },
-	// BORD-349: Closed tab — surface conversations soft-closed via the
-	// pin/mute/close menu. Other tabs always exclude closed conversations
-	// (see filterConversations below).
-	{ id: "archived", url: "#archive", icon: ArchiveIcon },
 ];
-
-const defaultSectionForArchiveState = (showArchived: boolean) =>
-	showArchived ? "archived" : "all";
 
 // ── Helpers ────────────────────────────────────────────────────────────────
 
@@ -75,10 +66,8 @@ const filterConversations = (
 	sectionId: string,
 	currentOperatorId?: string,
 ): Conversation[] => {
-	const isArchiveTab = sectionId === "archived";
-	const visible = conversations.filter((c) =>
-		isArchiveTab ? c.closedAt != null : c.closedAt == null,
-	);
+	// Always exclude archived — archived lives in ArchiveDrawer
+	const visible = conversations.filter((c) => c.archivedAt == null);
 
 	const filtered = (() => {
 		switch (sectionId) {
@@ -97,8 +86,6 @@ const filterConversations = (
 				return visible.filter((c) => c.serviceWindowState === "open");
 			case "resolved":
 				return visible.filter((c) => c.status === "resolved");
-			case "archived":
-				return visible;
 			default:
 				return visible;
 		}
@@ -127,6 +114,8 @@ interface InnerSidebarProps {
 	assignedToMeOnly: boolean;
 	open: boolean;
 	toggleSidebar: () => void;
+	onLoadMore?: () => void;
+	isLoadingMore?: boolean;
 }
 
 const InnerSidebar = ({
@@ -147,6 +136,8 @@ const InnerSidebar = ({
 	assignedToMeOnly,
 	open,
 	toggleSidebar,
+	onLoadMore = undefined,
+	isLoadingMore = false,
 }: InnerSidebarProps) => {
 	const t = useTranslations("inbox.sidebar");
 	const locale = useLocale();
@@ -155,6 +146,21 @@ const InnerSidebar = ({
 		[locale],
 	);
 	const [query, _setQuery] = useState("");
+
+	const sentinelRef = useRef<HTMLDivElement>(null);
+	useEffect(() => {
+		if (!sentinelRef.current || !onLoadMore) return;
+		const observer = new IntersectionObserver(
+			([entry]) => {
+				if (entry?.isIntersecting) {
+					onLoadMore();
+				}
+			},
+			{ threshold: 0.1 },
+		);
+		observer.observe(sentinelRef.current);
+		return () => observer.disconnect();
+	}, [onLoadMore]);
 
 	const campaignOptions = useMemo(
 		() =>
@@ -453,6 +459,12 @@ const InnerSidebar = ({
 									</button>
 								);
 							})}
+							<div ref={sentinelRef} className="h-1" aria-hidden="true" />
+							{isLoadingMore && (
+								<div className="flex justify-center py-3 text-xs text-muted-foreground">
+									<span className="animate-pulse">Loading…</span>
+								</div>
+							)}
 						</SidebarGroupContent>
 					</SidebarGroup>
 				</SidebarContent>
@@ -477,8 +489,9 @@ export interface InboxSidebarProps {
 	onToggleCampaign?: (campaignId: string) => void;
 	onAssignedToMeToggle?: (value: boolean) => void;
 	assignedToMeOnly?: boolean;
-	showArchived?: boolean;
-	onShowArchivedChange?: (value: boolean) => void;
+	onLoadMore?: () => void;
+	isLoadingMore?: boolean;
+	archiveDrawer?: React.ReactNode;
 	children: React.ReactNode;
 }
 
@@ -496,44 +509,44 @@ export const InboxSidebar = ({
 	onToggleCampaign = () => undefined,
 	onAssignedToMeToggle = () => undefined,
 	assignedToMeOnly = false,
-	showArchived = false,
-	onShowArchivedChange = () => undefined,
+	onLoadMore = undefined,
+	isLoadingMore = false,
+	archiveDrawer,
 	children,
 }: InboxSidebarProps) => {
-	const [activeSection, setActiveSection] = useState(
-		defaultSectionForArchiveState(showArchived),
-	);
+	const [activeSection, setActiveSection] = useState("all");
 	const [open, setOpen] = useState(true);
-	useEffect(() => {
-		setActiveSection(defaultSectionForArchiveState(showArchived));
-	}, [showArchived]);
 	const toggleSidebar = () => setOpen((v) => !v);
 	const handleSectionChange = (sectionId: string) => {
 		setActiveSection(sectionId);
-		onShowArchivedChange(sectionId === "archived");
 	};
 
 	return (
 		<div className="flex flex-1 min-h-0 w-full overflow-hidden">
-			<InnerSidebar
-				conversations={conversations}
-				selectedId={selectedId}
-				onSelect={onSelect}
-				unreadOnly={unreadOnly}
-				onUnreadToggle={onUnreadToggle}
-				activeSection={activeSection}
-				onSectionChange={handleSectionChange}
-				searchInputRef={searchInputRef}
-				onSearchSelectConversation={onSearchSelectConversation}
-				conversationLabelsMap={conversationLabelsMap}
-				currentOperatorId={currentOperatorId}
-				selectedCampaignIds={selectedCampaignIds}
-				onToggleCampaign={onToggleCampaign}
-				onAssignedToMeToggle={onAssignedToMeToggle}
-				assignedToMeOnly={assignedToMeOnly}
-				open={open}
-				toggleSidebar={toggleSidebar}
-			/>
+			<div className="relative flex flex-col shrink-0">
+				<InnerSidebar
+					conversations={conversations}
+					selectedId={selectedId}
+					onSelect={onSelect}
+					unreadOnly={unreadOnly}
+					onUnreadToggle={onUnreadToggle}
+					activeSection={activeSection}
+					onSectionChange={handleSectionChange}
+					searchInputRef={searchInputRef}
+					onSearchSelectConversation={onSearchSelectConversation}
+					conversationLabelsMap={conversationLabelsMap}
+					currentOperatorId={currentOperatorId}
+					selectedCampaignIds={selectedCampaignIds}
+					onToggleCampaign={onToggleCampaign}
+					onAssignedToMeToggle={onAssignedToMeToggle}
+					assignedToMeOnly={assignedToMeOnly}
+					open={open}
+					toggleSidebar={toggleSidebar}
+					onLoadMore={onLoadMore}
+					isLoadingMore={isLoadingMore}
+				/>
+				{archiveDrawer}
+			</div>
 			<div className="flex flex-1 flex-col min-w-0 overflow-hidden bg-background">
 				{children}
 			</div>

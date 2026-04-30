@@ -783,7 +783,7 @@ const ConversationDetailPane = ({
 					conversationId={conversation.id}
 					state={{
 						pinned: Boolean(conversation.pinnedAt),
-						closed: Boolean(conversation.closedAt),
+						archived: Boolean(conversation.archivedAt),
 						mutedUntil: conversation.mutedUntil ?? null,
 					}}
 				/>

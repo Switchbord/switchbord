@@ -11,6 +11,7 @@ import {
 	CardTitle,
 } from "@repo/design-system/components/ui/card";
 import { Input } from "@repo/design-system/components/ui/input";
+import { Label } from "@repo/design-system/components/ui/label";
 import { Progress } from "@repo/design-system/components/ui/progress";
 import { Separator } from "@repo/design-system/components/ui/separator";
 import {
@@ -403,6 +404,10 @@ export const CampaignsWorkspace = ({
 
 							<Separator />
 
+							<CampaignAutoArchiveSettings campaign={selectedCampaign} />
+
+							<Separator />
+
 							<div className="flex flex-col gap-3 text-sm text-muted-foreground">
 								<div className="flex items-start gap-2">
 									<SendHorizontalIcon className="mt-0.5 size-4 text-foreground" />
@@ -433,6 +438,93 @@ export const CampaignsWorkspace = ({
 		</div>
 	);
 };
+
+// ── Campaign Auto-Archive Settings ───────────────────────────────────────────
+
+function CampaignAutoArchiveSettings({ campaign }: { campaign: Campaign }) {
+	const autoArchiveId = `auto-archive-${campaign.id}`;
+	const [hours, setHours] = useState<string>(
+		campaign.autoArchiveAfterHours != null
+			? String(campaign.autoArchiveAfterHours)
+			: "",
+	);
+	const [saving, setSaving] = useState(false);
+	const [saveError, setSaveError] = useState<string | null>(null);
+	const [saveSuccess, setSaveSuccess] = useState(false);
+
+	const handleSave = async () => {
+		setSaving(true);
+		setSaveError(null);
+		setSaveSuccess(false);
+		const parsedHours = hours.trim() === "" ? null : Number.parseInt(hours, 10);
+		try {
+			const res = await fetch(`/api/campaigns/${campaign.id}`, {
+				method: "PATCH",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({ autoArchiveAfterHours: parsedHours }),
+			});
+			if (!res.ok) {
+				const body = await res.json().catch(() => ({}));
+				setSaveError(
+					(body as { detail?: string }).detail ?? "Failed to save setting.",
+				);
+			} else {
+				setSaveSuccess(true);
+				setTimeout(() => setSaveSuccess(false), 3000);
+			}
+		} catch {
+			setSaveError("Network error. Please try again.");
+		} finally {
+			setSaving(false);
+		}
+	};
+
+	return (
+		<div className="flex flex-col gap-3">
+			<div className="text-xs uppercase tracking-[0.28em] text-muted-foreground font-medium">
+				Auto-archive settings
+			</div>
+			<div className="flex flex-col gap-1.5">
+				<Label htmlFor={autoArchiveId} className="text-sm font-medium">
+					Auto-archive unreplied conversations
+				</Label>
+				<div className="flex items-center gap-2">
+					<Input
+						id={autoArchiveId}
+						type="number"
+						min={1}
+						max={720}
+						placeholder="e.g. 48"
+						className="w-32"
+						value={hours}
+						onChange={(e) => setHours(e.target.value)}
+					/>
+					<span className="text-sm text-muted-foreground">hours</span>
+					<Button
+						size="sm"
+						variant="outline"
+						onClick={handleSave}
+						disabled={saving}
+					>
+						{saving ? "Saving…" : "Save"}
+					</Button>
+				</div>
+				<p className="text-xs text-muted-foreground">
+					Conversations where the contact never replied will be automatically
+					archived after this many hours. Leave empty to never auto-archive.
+				</p>
+				{saveError ? (
+					<p className="text-xs text-destructive">{saveError}</p>
+				) : null}
+				{saveSuccess ? (
+					<p className="text-xs text-green-600 dark:text-green-400">
+						Setting saved.
+					</p>
+				) : null}
+			</div>
+		</div>
+	);
+}
 
 // ── BORD-367: Low Read Rate Banner ─────────────────────────────────────────
 
