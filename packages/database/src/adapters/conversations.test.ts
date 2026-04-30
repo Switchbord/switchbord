@@ -18,6 +18,70 @@ const makeRow = (overrides: Record<string, unknown> = {}) =>
 	}) as never;
 
 describe("mapMessageRow", () => {
+	it("derives outbound image attachment media from queued payload media fields", () => {
+		const message = mapMessageRow(
+			makeRow({
+				direction: "outbound",
+				send_mode: "media",
+				body: "Capital = Speed",
+				payload: {
+					mediaUrl: "https://cdn.example.com/workspace-attachments/photo.jpeg",
+					mediaType: "image",
+					mediaCaption: "Capital = Speed",
+					mediaFilename: "photo.jpeg",
+				},
+			}),
+		);
+
+		expect(message.media).toEqual({
+			type: "image",
+			url: "https://cdn.example.com/workspace-attachments/photo.jpeg",
+			s3Key: undefined,
+			mimeType: undefined,
+			sha256: undefined,
+			caption: "Capital = Speed",
+			filename: "photo.jpeg",
+			sizeBytes: undefined,
+		});
+	});
+
+	it("derives outbound template image header media from templateComponents", () => {
+		const message = mapMessageRow(
+			makeRow({
+				direction: "outbound",
+				send_mode: "template",
+				template_name: "futura_v10_inspiration_photos_b",
+				body: "Ciao Maria",
+				payload: {
+					templateComponents: [
+						{
+							type: "header",
+							parameters: [
+								{
+									type: "image",
+									image: {
+										link: "https://cdn.example.com/workspace-attachments/Futura1.jpeg",
+									},
+								},
+							],
+						},
+					],
+				},
+			}),
+		);
+
+		expect(message.media).toEqual({
+			type: "image",
+			url: "https://cdn.example.com/workspace-attachments/Futura1.jpeg",
+			s3Key: undefined,
+			mimeType: undefined,
+			sha256: undefined,
+			caption: "Ciao Maria",
+			filename: undefined,
+			sizeBytes: undefined,
+		});
+	});
+
 	it("maps inbound media columns into renderable message media", () => {
 		const message = mapMessageRow(
 			makeRow({
