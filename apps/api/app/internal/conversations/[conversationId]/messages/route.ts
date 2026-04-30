@@ -132,7 +132,7 @@ export const POST = async (request: Request, context: RouteContext) => {
 
 	const message = await appendOutboundMessage(
 		conversationId,
-		{ ...payload.data, authorLabel },
+		{ ...payload.data, authorLabel, createdBy: userId ?? undefined },
 		workspaceId,
 	);
 
