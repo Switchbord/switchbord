@@ -107,6 +107,140 @@ describe("InboxSidebar", () => {
 		expect(screen.getByLabelText("3 unread")).toBeTruthy();
 	});
 
+	it("renders a non-empty media preview when the latest message has no body", () => {
+		renderWithIntl(
+			<InboxSidebar
+				conversations={[
+					makeConversation({
+						id: "media",
+						lastMessageAt: "2026-04-26T10:00:00Z",
+						messages: [
+							{
+								id: "message-media",
+								direction: "outbound",
+								deliveryStatus: "delivered",
+								authorLabel: "Agent",
+								body: "",
+								createdAt: "2026-04-26T10:00:00Z",
+								media: {
+									type: "image",
+									url: "https://example.com/room.png",
+									filename: "room.png",
+								},
+							},
+						],
+					}),
+				]}
+				onSelect={() => {}}
+				onUnreadToggle={() => {}}
+				selectedId={null}
+				unreadOnly={false}
+			>
+				<div />
+			</InboxSidebar>,
+		);
+
+		const mediaRow = screen
+			.getAllByRole("button")
+			.find((row) => row.textContent?.includes("Contact media"));
+
+		expect(mediaRow).toBeTruthy();
+		expect(mediaRow?.textContent).toContain("Image · room.png");
+	});
+
+	it("uses the latest message by timestamp for preview", () => {
+		renderWithIntl(
+			<InboxSidebar
+				conversations={[
+					makeConversation({
+						id: "latest",
+						lastMessageAt: "2026-04-26T11:00:00Z",
+						messages: [
+							{
+								id: "message-old-array-tail",
+								direction: "inbound",
+								deliveryStatus: "delivered",
+								authorLabel: "Customer",
+								body: "Older array tail",
+								createdAt: "2026-04-26T09:00:00Z",
+							},
+							{
+								id: "message-newer",
+								direction: "outbound",
+								deliveryStatus: "sent",
+								authorLabel: "Agent",
+								body: "Newest timestamp message",
+								createdAt: "2026-04-26T11:00:00Z",
+							},
+						],
+					}),
+				]}
+				onSelect={() => {}}
+				onUnreadToggle={() => {}}
+				selectedId={null}
+				unreadOnly={false}
+			>
+				<div />
+			</InboxSidebar>,
+		);
+
+		const latestRow = screen
+			.getAllByRole("button")
+			.find((row) => row.textContent?.includes("Contact latest"));
+
+		expect(latestRow?.textContent).toContain("Newest timestamp");
+		expect(latestRow?.textContent).not.toContain("Older array tail");
+	});
+
+	it("aligns outbound and inbound previews by direction", () => {
+		renderWithIntl(
+			<InboxSidebar
+				conversations={[
+					makeConversation({
+						id: "outbound",
+						lastMessageAt: "2026-04-26T11:00:00Z",
+						messages: [
+							{
+								id: "message-outbound",
+								direction: "outbound",
+								deliveryStatus: "sent",
+								authorLabel: "Agent",
+								body: "Outbound preview text should truncate",
+								createdAt: "2026-04-26T11:00:00Z",
+							},
+						],
+					}),
+					makeConversation({
+						id: "inbound",
+						lastMessageAt: "2026-04-26T10:00:00Z",
+					}),
+				]}
+				onSelect={() => {}}
+				onUnreadToggle={() => {}}
+				selectedId={null}
+				unreadOnly={false}
+			>
+				<div />
+			</InboxSidebar>,
+		);
+
+		const outboundRow = screen
+			.getAllByRole("button")
+			.find((row) => row.textContent?.includes("Contact outbound"));
+		const inboundRow = screen
+			.getAllByRole("button")
+			.find((row) => row.textContent?.includes("Contact inbound"));
+		const outboundPreview = within(outboundRow as HTMLElement).getByText(
+			/Outbound preview/,
+		);
+		const inboundPreview = within(inboundRow as HTMLElement).getByText(
+			"Message inbound",
+		);
+
+		expect(outboundPreview.className).toContain("text-right");
+		expect(inboundPreview.className).toContain("text-left");
+	});
+
 	it("formats assigned conversation rows with assignee names", () => {
 		renderWithIntl(
 			<InboxSidebar

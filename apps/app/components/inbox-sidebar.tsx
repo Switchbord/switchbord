@@ -10,7 +10,7 @@ import {
 	SidebarGroupContent,
 } from "@repo/design-system/components/ui/sidebar";
 import { cn } from "@repo/design-system/lib/utils";
-import type { Conversation } from "@repo/domain";
+import type { Conversation, Message } from "@repo/domain";
 import {
 	ArchiveIcon,
 	BellOff,
@@ -61,6 +61,59 @@ const sections: Section[] = [
 	{ id: "resolved", url: "#resolved", icon: CheckCheck },
 	{ id: "archived", url: "#archive", icon: ArchiveIcon },
 ];
+
+const PREVIEW_MAX_LENGTH = 20;
+
+export const truncateConversationPreview = (value: string) => {
+	const normalized = value.trim().replace(/\s+/g, " ");
+	if (normalized.length <= PREVIEW_MAX_LENGTH) {
+		return normalized;
+	}
+	return `${normalized.slice(0, PREVIEW_MAX_LENGTH).trimEnd()}…`;
+};
+
+const mediaPreviewLabel = (media: Message["media"]) => {
+	if (!media) return "";
+	const filename = media.filename?.trim();
+	const caption = media.caption?.trim();
+	if (caption) return caption;
+	const label =
+		media.type === "image"
+			? "Image"
+			: media.type === "video"
+				? "Video"
+				: media.type === "audio"
+					? "Audio message"
+					: media.type === "document"
+						? "Document"
+						: "Media";
+	return filename && media.type !== "audio" ? `${label} · ${filename}` : label;
+};
+
+export const getLatestConversationMessage = (
+	conversation: Conversation,
+): Message | undefined =>
+	conversation.messages.reduce<Message | undefined>((latest, message) => {
+		if (!latest) return message;
+		const latestTime = new Date(latest.createdAt).getTime();
+		const messageTime = new Date(message.createdAt).getTime();
+		if (Number.isNaN(messageTime)) return latest;
+		if (Number.isNaN(latestTime) || messageTime > latestTime) return message;
+		return latest;
+	}, undefined);
+
+export const resolveConversationPreview = (conversation: Conversation) => {
+	const lastMsg = getLatestConversationMessage(conversation);
+	const rawPreview =
+		lastMsg?.body?.trim() ||
+		mediaPreviewLabel(lastMsg?.media) ||
+		conversation.subject?.trim() ||
+		"No message preview";
+	return {
+		direction: lastMsg?.direction ?? null,
+		text: truncateConversationPreview(rawPreview),
+	};
+};
 
 // ── Helpers ────────────────────────────────────────────────────────────────
 
@@ -354,9 +407,9 @@ const InnerSidebar = ({
 							) : null}
 							{filtered.map((conversation) => {
 								const isSelected = conversation.id === selectedId;
-								const lastMsg =
-									conversation.messages[conversation.messages.length - 1];
-								const preview = lastMsg?.body ?? conversation.subject;
+								const preview = resolveConversationPreview(conversation);
+								const previewAlignmentClass =
+									preview.direction === "outbound" ? "text-right" : "text-left";
 								const hasUnread = conversation.unreadCount > 0;
 								// BORD-349: bell-off icon next to title when muted.
 								// BORD-351: keep tooltip text stable (no relative-time) to avoid
@@ -404,8 +457,13 @@ const InnerSidebar = ({
 													</span>
 												) : null}
 											</div>
-											<span className="line-clamp-1 truncate text-xs text-sidebar-foreground/55">
-												{preview}
+											<span
+												className={cn(
+													"line-clamp-1 truncate text-xs text-sidebar-foreground/55",
+													previewAlignmentClass,
+												)}
+											>
+												{preview.text}
 											</span>
 											{conversation.assignees?.length ? (
 												<span className="line-clamp-1 truncate text-[10px] text-sidebar-foreground/45">

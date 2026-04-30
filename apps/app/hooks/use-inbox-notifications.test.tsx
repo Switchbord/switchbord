@@ -92,6 +92,18 @@ describe("useInboxNotifications", () => {
 		setVisibility({ hasFocus: true, hidden: false });
 	});
 
+	it("plays sound for eligible inbound messages even when popup data is unavailable", () => {
+		const { result } = renderHook(() => useInboxNotifications(null));
+
+		act(() => {
+			result.current.onInboundMessage("conversation-1", null);
+		});
+
+		expect(playNotificationSoundMock).toHaveBeenCalledWith("ding");
+		expect(result.current.unreadCount).toBe(1);
+		expect(result.current.popupNotification).toBeNull();
+	});
+
 	it("sets popupNotification for an inbound notification when the document is hidden", () => {
 		setVisibility({ hasFocus: true, hidden: true });
 		const { result } = renderHook(() => useInboxNotifications(null));
@@ -194,5 +206,20 @@ describe("useInboxNotifications", () => {
 		expect(result.current.popupNotification).toEqual(popupNotification);
 		expect(result.current.unreadCount).toBe(1);
 		expect(playNotificationSoundMock).not.toHaveBeenCalled();
+	});
+
+	it("can suppress sound while still allowing explicit unread bookkeeping", () => {
+		setVisibility({ hasFocus: false, hidden: true });
+		const { result } = renderHook(() => useInboxNotifications(null));
+
+		act(() => {
+			result.current.onInboundMessage("conversation-1", popupNotification, {
+				playSound: false,
+			});
+		});
+
+		expect(playNotificationSoundMock).not.toHaveBeenCalled();
+		expect(result.current.unreadCount).toBe(1);
+		expect(result.current.popupNotification).toEqual(popupNotification);
 	});
 });

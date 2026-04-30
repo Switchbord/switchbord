@@ -1,5 +1,6 @@
 import {
 	appendOutboundMessage,
+	createAdminClient,
 	getConversationById,
 	resolveCallerWorkspace,
 } from "@repo/database";
@@ -65,6 +66,24 @@ const resolveWorkspaceIdFromRequest = async (request: Request) => {
 	return workspace?.id ?? null;
 };
 
+/** Resolves the operator's display name from Supabase Auth user metadata. */
+const resolveCallerName = async (
+	userId: string,
+): Promise<string | undefined> => {
+	const admin = createAdminClient();
+	const { data, error } = await admin.auth.admin.getUserById(userId);
+	if (error || !data.user) return undefined;
+	const meta = data.user.user_metadata as Record<string, unknown>;
+	const name =
+		(meta.full_name as string | undefined) ??
+		(meta.name as string | undefined) ??
+		(meta.display_name as string | undefined);
+	if (name) return name;
+	// Fall back to email local-part (e.g. "alice" from alice@example.com)
+	const email = data.user.email;
+	return email ? email.split("@")[0] : undefined;
+};
+
 export const GET = async (request: Request, context: RouteContext) => {
 	const workspaceId = await resolveWorkspaceIdFromRequest(request);
 	if (!workspaceId) {
@@ -105,9 +124,15 @@ export const POST = async (request: Request, context: RouteContext) => {
 		);
 	}
 
+	// Resolve operator name for author attribution.
+	const userId = request.headers.get("x-user-id")?.trim();
+	const authorLabel = userId
+		? await resolveCallerName(userId).catch(() => undefined)
+		: undefined;
+
 	const message = await appendOutboundMessage(
 		conversationId,
-		payload.data,
+		{ ...payload.data, authorLabel },
 		workspaceId,
 	);
 

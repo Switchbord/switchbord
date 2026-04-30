@@ -26,6 +26,7 @@ interface InboxNotificationState {
 	onInboundMessage: (
 		conversationId: string | null,
 		notification?: MsnPopupNotification | null,
+		options?: { playSound?: boolean },
 	) => void;
 }
 
@@ -88,6 +89,7 @@ export function useInboxNotifications(
 		(
 			conversationId: string | null,
 			notification?: MsnPopupNotification | null,
+			options?: { playSound?: boolean },
 		) => {
 			// Don't notify for the currently open conversation
 			if (conversationId && selectedIdRef.current === conversationId) {
@@ -107,7 +109,7 @@ export function useInboxNotifications(
 				setPopupNotification(notification);
 			}
 
-			if (currentPrefs.soundEnabled) {
+			if (currentPrefs.soundEnabled && options?.playSound !== false) {
 				playNotificationSound(currentPrefs.soundVariant);
 			}
 		},
