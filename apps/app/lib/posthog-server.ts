@@ -16,7 +16,7 @@ export const getPostHogServer = (): PostHog | null => {
 
 	if (!client) {
 		client = new PostHog(POSTHOG_KEY, {
-			host: POSTHOG_HOST || "https://us.i.posthog.com",
+			host: POSTHOG_HOST || "https://eu.i.posthog.com",
 			// Flush events after 3 seconds or when 20 events are queued
 			flushAt: 20,
 			flushInterval: 3000,
