@@ -50,8 +50,8 @@ import { usePathname } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { Fragment, useState } from "react";
 import type { Locale } from "@/i18n/routing";
-import type { WorkspaceInfo } from "@/lib/workspace-context";
 import { resetPostHogUser } from "@/lib/posthog";
+import type { WorkspaceInfo } from "@/lib/workspace-context";
 import {
 	hasAnyWorkspaceFeatureAccess,
 	hasWorkspaceFeatureAccess,
