@@ -9,9 +9,22 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { resolveOperatorWorkspaceAccessForRequest } from "@/lib/operator-access";
 
-const assignSchema = z.object({
-	operatorId: z.string().uuid().optional(),
-});
+const assignSchema = z
+	.object({
+		operatorId: z.string().uuid().optional(),
+		intent: z.enum(["assign", "unassign"]).optional(),
+	})
+	.refine(
+		(payload) => payload.intent !== "assign" || Boolean(payload.operatorId),
+		{
+			message: "operatorId is required when assigning a conversation",
+			path: ["operatorId"],
+		},
+	)
+	.refine((payload) => payload.intent !== "unassign" || !payload.operatorId, {
+		message: "operatorId must be omitted when unassigning a conversation",
+		path: ["operatorId"],
+	});
 
 const resolveInboxAccess = async () => {
 	const authState = await auth();
@@ -48,9 +61,13 @@ const validateId = (id: string) => {
 
 /**
  * PATCH — assign or unassign a conversation.
- * Body: { operatorId?: string }
- * - operatorId present and non-null → assign/reassign to that operator
- * - operatorId null/missing → unassign
+ * Body: { intent?: "assign" | "unassign"; operatorId?: string }
+ * - operatorId present → assign/reassign to that operator
+ * - intent: "unassign" → unassign
+ *
+ * Legacy empty bodies used to unassign, but that made accidental UI requests
+ * dangerous. Keep unassignment explicit so it only happens from the assignment
+ * menu's unselect/remove action.
  */
 export const PATCH = async (request: Request, context: RouteContext) => {
 	try {
@@ -58,23 +75,23 @@ export const PATCH = async (request: Request, context: RouteContext) => {
 		const { conversationId } = await context.params;
 		const normalizedConversationId = validateId(conversationId);
 
-		const parsed = assignSchema.safeParse(await request.json());
+		const rawPayload = await request.json().catch(() => null);
+		const parsed = assignSchema.safeParse(rawPayload);
 		if (!parsed.success) {
 			return NextResponse.json(
 				{ error: "invalid_payload", issues: parsed.error.flatten() },
 				{ status: 400 },
 			);
 		}
-		const { operatorId } = parsed.data;
+		const { intent, operatorId } = parsed.data;
+		const isExplicitUnassign = intent === "unassign";
 
-		if (!operatorId) {
-			// Unassign
+		if (isExplicitUnassign) {
 			await unassignConversationFromOperator(
 				workspaceId,
 				normalizedConversationId,
 			);
-		} else {
-			// Validate operatorId
+		} else if (operatorId) {
 			const normalizedOperatorId = operatorId.trim();
 			if (!normalizedOperatorId || normalizedOperatorId.length > 128) {
 				return NextResponse.json(
@@ -88,12 +105,20 @@ export const PATCH = async (request: Request, context: RouteContext) => {
 				normalizedConversationId,
 				normalizedOperatorId,
 			);
+		} else {
+			return NextResponse.json(
+				{
+					error: "explicit_assignment_intent_required",
+					hint: "Send operatorId to assign or intent=unassign to unassign.",
+				},
+				{ status: 400 },
+			);
 		}
 
 		// BORD-203: Notify realtime subscribers that the conversation changed.
 		void broadcastEvent(workspaceId, CONVERSATION_UPDATED, {
 			conversationId: normalizedConversationId,
-			action: operatorId ? "assigned" : "unassigned",
+			action: isExplicitUnassign ? "unassigned" : "assigned",
 		});
 
 		return NextResponse.json({ success: true });
