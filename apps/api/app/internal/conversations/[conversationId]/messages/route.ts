@@ -67,7 +67,9 @@ const resolveWorkspaceIdFromRequest = async (request: Request) => {
 };
 
 /** Resolves the operator's display name from Supabase Auth user metadata. */
-const resolveCallerName = async (userId: string): Promise<string | undefined> => {
+const resolveCallerName = async (
+	userId: string,
+): Promise<string | undefined> => {
 	const admin = createAdminClient();
 	const { data, error } = await admin.auth.admin.getUserById(userId);
 	if (error || !data.user) return undefined;
