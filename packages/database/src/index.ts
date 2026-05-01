@@ -17,6 +17,19 @@ export {
 	resolveCampaignResponderContextInSupabase,
 } from "./adapters/campaign-responder-context";
 export type {
+	CampaignResponderDraftMetadata,
+	CampaignResponderDraftRunInput,
+	CampaignResponderDraftRunResult,
+	CampaignResponderExecutor,
+	CampaignResponderExecutorInput,
+	CampaignResponderPolicyDecisions,
+} from "./adapters/campaign-responder-drafts";
+export {
+	CAMPAIGN_RESPONDER_DRAFT_FINALIZER_VERSION,
+	DEFAULT_CAMPAIGN_RESPONDER_AGENT_VERSION,
+	runCampaignResponderDraftInSupabase,
+} from "./adapters/campaign-responder-drafts";
+export type {
 	CampaignComparisonRow as CampaignComparisonRowV2,
 	CampaignComparisonSortKey,
 	CampaignTimeSeriesPoint,
