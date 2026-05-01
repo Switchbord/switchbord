@@ -13,6 +13,7 @@ import {
 } from "@repo/design-system/components/ui/popover";
 import { ScrollArea } from "@repo/design-system/components/ui/scroll-area";
 import { ContactRoundIcon, SearchIcon, UserMinusIcon } from "lucide-react";
+import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 // ── Types ──────────────────────────────────────────────────────────────
@@ -41,6 +42,7 @@ export const ConversationAssign = ({
 	currentAssigneeIds,
 	onAssignChange,
 }: ConversationAssignProps) => {
+	const t = useTranslations("inbox.assign");
 	const [operators, setOperators] = useState<OperatorInfo[]>([]);
 	const [isLoading, setIsLoading] = useState(true);
 	const [isOpen, setIsOpen] = useState(false);
@@ -156,7 +158,7 @@ export const ConversationAssign = ({
 
 	const assignLabel = currentAssignees.length
 		? currentAssignees.map((operator) => operator.name).join(", ")
-		: "Unassigned";
+		: t("unassigned");
 
 	return (
 		<Popover open={isOpen} onOpenChange={setIsOpen}>
@@ -182,7 +184,7 @@ export const ConversationAssign = ({
 								type="text"
 								value={search}
 								onChange={(e) => setSearch(e.target.value)}
-								placeholder="Search operators…"
+								placeholder={t("searchPlaceholder")}
 								className="flex-1 bg-transparent text-xs outline-none placeholder:text-muted-foreground"
 							/>
 						</div>
@@ -193,11 +195,11 @@ export const ConversationAssign = ({
 						<div className="p-1">
 							{isLoading ? (
 								<div className="px-2 py-3 text-xs text-muted-foreground">
-									Loading operators…
+									{t("loading")}
 								</div>
 							) : filteredOperators.length === 0 ? (
 								<div className="px-2 py-3 text-xs text-muted-foreground">
-									{search ? "No matching operators" : "No operators found"}
+									{search ? t("noMatching") : t("noneFound")}
 								</div>
 							) : (
 								filteredOperators.map((operator) => {
@@ -248,7 +250,7 @@ export const ConversationAssign = ({
 								onClick={handleUnassign}
 							>
 								<UserMinusIcon className="size-3.5" />
-								Unassign
+								{t("unassign")}
 							</button>
 						</div>
 					)}

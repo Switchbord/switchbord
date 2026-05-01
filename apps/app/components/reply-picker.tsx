@@ -8,6 +8,7 @@ import {
 } from "@repo/design-system/components/ui/popover";
 import { ScrollArea } from "@repo/design-system/components/ui/scroll-area";
 import { MessageSquareQuoteIcon, SearchIcon } from "lucide-react";
+import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 interface SavedReply {
@@ -23,6 +24,7 @@ interface ReplyPickerProps {
 }
 
 export const ReplyPicker = ({ workspaceId, onSelect }: ReplyPickerProps) => {
+	const t = useTranslations("inbox.replyPicker");
 	const [open, setOpen] = useState(false);
 	const [replies, setReplies] = useState<readonly SavedReply[]>([]);
 	const [query, setQuery] = useState("");
@@ -115,10 +117,10 @@ export const ReplyPicker = ({ workspaceId, onSelect }: ReplyPickerProps) => {
 					variant="ghost"
 					size="icon"
 					className="size-8 shrink-0"
-					title="Insert saved reply"
+					title={t("insertTitle")}
 				>
 					<MessageSquareQuoteIcon className="size-4" />
-					<span className="sr-only">Saved replies</span>
+					<span className="sr-only">{t("savedReplies")}</span>
 				</Button>
 			</PopoverTrigger>
 			<PopoverContent className="w-80 p-0" align="start" side="top">
@@ -128,7 +130,7 @@ export const ReplyPicker = ({ workspaceId, onSelect }: ReplyPickerProps) => {
 						<input
 							ref={searchRef}
 							type="text"
-							placeholder="Search replies…"
+							placeholder={t("searchPlaceholder")}
 							value={query}
 							onChange={(e) => setQuery(e.target.value)}
 							onKeyDown={handleKeyDown}
@@ -139,7 +141,7 @@ export const ReplyPicker = ({ workspaceId, onSelect }: ReplyPickerProps) => {
 						<div ref={listRef}>
 							{filteredReplies.length === 0 ? (
 								<div className="px-3 py-6 text-center text-sm text-muted-foreground">
-									{query ? "No matching replies" : "No saved replies yet"}
+									{query ? t("noMatching") : t("empty")}
 								</div>
 							) : (
 								filteredReplies.map((reply, index) => (
