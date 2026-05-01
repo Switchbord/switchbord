@@ -397,7 +397,8 @@
 			},
 			"compare": {
 				"title": "Compare",
-				"respondIo": "vs respond.io"
+				"respondIo": "vs respond.io",
+				"charles": "vs Charles"
 			}
 		},
 		"license": "MIT / AGPLv3 licensed",
@@ -1072,6 +1073,260 @@
 			},
 			"footer": {
 				"note": "[Deutsch] Comparison data sourced from respond.io public website, pricing pages, and Switchbord internal feature matrix (April 2026). All trademarks belong to their respective owners. This page is not affiliated with or endorsed by respond.io. Respond.io features and pricing may have changed since publication."
+			}
+		},
+		"charles": {
+			"metadata": {
+				"title": "Switchbord vs Charles — A Friendlier WhatsApp Operations Platform",
+				"description": "Side-by-side comparison of Switchbord and Charles (hello-charles.com). Self-serve sign-up, transparent pricing, AI-native authoring, and human support — accessible to teams from sole proprietorships to enterprise."
+			},
+			"hero": {
+				"badge": "Switchbord vs Charles",
+				"title": "5 minutes from sign-up to your first WhatsApp message.",
+				"subtitle": "No demo calls. No annual contracts. No NDAs to see pricing. Just a working WhatsApp operations platform — built for teams of every size, from sole proprietorships to enterprise.",
+				"disclaimer": "This is a factual comparison based on publicly available information about Charles (hello-charles.com). Charles is a mature, well-established platform with deep enterprise e-commerce expertise; Switchbord takes a different approach — self-serve, transparently priced, and open source.",
+				"primaryCta": "Start free in 5 minutes",
+				"secondaryCta": "View source on GitHub"
+			},
+			"differentiators": {
+				"badge": "Why we built Switchbord",
+				"title": "The things we promise to never make you suffer through.",
+				"subtitle": "Switchbord exists because we tried to buy a WhatsApp platform and the experience itself convinced us to build a better one. These are our non-negotiables.",
+				"cards": {
+					"fastOnboarding": {
+						"title": "5 minutes to your first message",
+						"body": "Sign up, connect your Meta WhatsApp Business Account with our guided setup, and send your first message — in the time it would take to schedule a demo elsewhere."
+					},
+					"realSupport": {
+						"title": "Best-in-class human support",
+						"body": "Talk to the people who actually built the product. Founder-led, in your timezone, on the channels you already use — no tier-gated CSMs and no week-long ticket queues."
+					},
+					"transparentPricing": {
+						"title": "Pricing you can read on a webpage",
+						"body": "Plans, limits, and seat policy published on our pricing page. No \"contact sales for a quote,\" no NDAs, no surprise overage invoices at the end of the quarter."
+					},
+					"selfServe": {
+						"title": "Self-serve from day one",
+						"body": "Sign up, evaluate, deploy, and scale on your own terms. No mandatory discovery call. No four-week procurement gauntlet before you can try the product. If you want to talk to a human, you can — but you don't have to."
+					},
+					"aiNative": {
+						"title": "AI built into how non-technical teams work",
+						"body": "Native AI helps you draft templates, write the right opt-in copy, summarise conversations, and design journeys — so the marketer or operations lead on your team can ship without waiting on a developer."
+					},
+					"anySize": {
+						"title": "Works for solopreneurs and Fortune 500s",
+						"body": "Free to start, fair as you grow, and ready for the controls a 500-person team needs (RBAC, audit logs, SSO on the roadmap, EU data residency, self-hosting). One product, one pricing page, every team size."
+					}
+				},
+				"origin": {
+					"title": "The honest backstory.",
+					"body": "We were trying to evaluate Charles. Weeks of sales calls, NDAs to see numbers, and a sales motion that felt more like a procurement gauntlet than a product trial. The product itself looked great — but the experience around it convinced us a meaningful slice of the market just wants to sign up, plug in their WhatsApp number, and get to work. So we built that."
+				}
+			},
+			"summary": {
+				"title": "How we compare at a glance",
+				"cards": {
+					"switchbord": {
+						"title": "Switchbord strengths",
+						"items": {
+							"fiveMinSetup": "5-minute self-serve onboarding — no demo required",
+							"transparentPricing": "Public, predictable pricing with a real free tier",
+							"foundersAvailable": "Founder-led support on the channels you actually use",
+							"openSource": "AGPL-3.0 open source — audit, fork, contribute",
+							"selfHost": "Self-host on your own infrastructure (Docker)",
+							"aiNativeAuthoring": "AI-assisted template, copy, and journey authoring",
+							"freeForever": "Free forever for self-hosters; free start tier on cloud",
+							"developerWebhooks": "Webhook-first architecture with replay & retry"
+						}
+					},
+					"charles": {
+						"title": "Charles strengths",
+						"items": {
+							"omnichannel": "Mature omnichannel surface (WhatsApp, Instagram, Messenger, Livechat, RCS)",
+							"aiAgentsMature": "Production AI agents with a mature playbook",
+							"enterpriseEcom": "Deep enterprise e-commerce, retail, and automotive references",
+							"germanMarket": "Strong DACH-region market presence and partnerships",
+							"caseStudyDepth": "Extensive published case studies and ROI benchmarks",
+							"rcsEarly": "Early RCS rollout for richer messaging",
+							"managedService": "High-touch managed service with strategic CSMs"
+						}
+					},
+					"choose": {
+						"title": "When to choose each",
+						"items": {
+							"chooseSwitchbord": "Choose Switchbord if you want to be running in minutes, you prefer transparent pricing, your team is product- or developer-led, you need self-hosting or EU data residency, or you simply don't want to sit through a sales cycle to evaluate software.",
+							"chooseCharles": "Choose Charles if you need a fully managed enterprise omnichannel deployment with hands-on strategic services, you want a vendor with deep DACH e-commerce references, or you've already standardised on a high-touch managed-service procurement model."
+						}
+					}
+				}
+			},
+			"features": {
+				"title": "Feature-by-feature comparison",
+				"description": "Rows highlighted in green indicate a Switchbord advantage. Charles features are described based on their public website (April 2026).",
+				"headers": {
+					"category": "Category",
+					"feature": "Feature"
+				},
+				"categories": {
+					"onboarding": "Onboarding & access",
+					"support": "Support & transparency",
+					"ai": "AI",
+					"inbox": "Inbox",
+					"templates": "Templates & broadcasts",
+					"channels": "Channels",
+					"developer": "Developer",
+					"workspace": "Workspace & compliance",
+					"pricing": "Pricing"
+				},
+				"rows": {
+					"selfServeSignup": "Self-serve sign-up (no demo required)",
+					"timeToFirstMessage": "Time to first message",
+					"publicPricing": "Public pricing page",
+					"freeTier": "Free tier",
+					"noMandatoryDemo": "No mandatory sales call to evaluate",
+					"humanSupport": "Human support model",
+					"publicRoadmap": "Public product roadmap",
+					"publicIssueTracker": "Public issue tracker",
+					"aiAgents": "AI agents (autonomous reply / voice)",
+					"aiTemplateAuthoring": "AI-assisted template authoring",
+					"aiJourneyBuilder": "AI-assisted journey builder",
+					"aiCopyAssist": "AI copy / reply suggestions",
+					"teamInbox": "Team inbox (shared)",
+					"assignment": "Conversation assignment",
+					"notes": "Internal notes",
+					"tags": "Contact tags & labels",
+					"serviceWindow": "Service window enforcement (24h)",
+					"mobileApp": "Mobile app (iOS / Android)",
+					"templateCrud": "Template CRUD + Meta sync",
+					"templateValidation": "Template send validation",
+					"broadcastBulk": "Broadcast send (bulk templates)",
+					"broadcastSegmentation": "Audience segmentation",
+					"broadcastScheduling": "Broadcast scheduling",
+					"whatsappCloudApi": "WhatsApp Business API (Cloud API)",
+					"instagram": "Instagram DM",
+					"messenger": "Messenger",
+					"livechat": "Web livechat",
+					"rcs": "RCS messaging",
+					"outboundWebhooks": "Outbound webhooks (push events)",
+					"inboundWebhooks": "Inbound webhooks (Meta)",
+					"replayRetry": "Webhook replay & retry",
+					"publicApi": "Public REST API",
+					"publicDocs": "Public developer documentation",
+					"openSource": "Open source",
+					"rbac": "Role-based access control",
+					"auditLogs": "Audit logs",
+					"selfHosting": "Self-hosting (Docker)",
+					"euResidency": "EU data residency",
+					"gdpr": "GDPR compliance",
+					"publishedPricing": "Published pricing",
+					"noSeatLockIn": "No per-seat lock-in",
+					"freeStartTier": "Free start tier"
+				}
+			},
+			"values": {
+				"yes": "Yes",
+				"partial": "Partial",
+				"inProgress": "In progress",
+				"fiveMinutes": "≤ 5 minutes (self-serve)",
+				"salesCall": "Demo + sales cycle",
+				"founderLed": "Founder-led, direct channels",
+				"tieredCsm": "Tiered CSM (plan-dependent)",
+				"partialAgents": "In progress — agentic responder",
+				"partialEngine": "Partial — schema + stub; engine in progress",
+				"partialApi": "Partial — internal API; public API in progress"
+			},
+			"pricing": {
+				"title": "Pricing model differences",
+				"description": "Charles does not publish pricing. Switchbord does. Below is what we know — and what we promise.",
+				"note": "Charles pricing requires a sales conversation; the column reflects what's publicly stated on hello-charles.com (April 2026). Switchbord pricing is published on our pricing page; self-hosting remains free.",
+				"rows": {
+					"entry": {
+						"feature": "Entry price"
+					},
+					"publishedPricing": {
+						"feature": "Pricing published online"
+					},
+					"freeTier": {
+						"feature": "Free tier available"
+					},
+					"selfHosting": {
+						"feature": "Self-hosting"
+					},
+					"minimumCommit": {
+						"feature": "Minimum commitment"
+					},
+					"demoRequired": {
+						"feature": "Sales call required to start"
+					}
+				},
+				"values": {
+					"freeCloud": "Free (self-host or managed cloud)",
+					"talkToSales": "Talk to sales",
+					"yesFree": "Yes — free start tier",
+					"noFreeTier": "No public free tier",
+					"freeDocker": "Free — Docker Compose",
+					"notAvailable": "Not available",
+					"monthly": "Monthly, cancel anytime",
+					"annualEnterprise": "Annual enterprise contracts",
+					"pricingPublished": "Public — pricing.switchbord.ai",
+					"pricingNotPublished": "Not published",
+					"demoNotRequired": "No — sign up and start",
+					"demoRequiredYes": "Yes — demo / sales call"
+				}
+			},
+			"honest": {
+				"title": "An honest take from both sides",
+				"cards": {
+					"switchbord": {
+						"title": "Where Switchbord is the right choice",
+						"items": {
+							"fiveMin": "You want to be sending production WhatsApp messages today, not next quarter",
+							"transparent": "You want pricing you can budget against without a sales cycle",
+							"founders": "You'd rather talk to the people building the product than a tiered CSM",
+							"source": "You want to read or audit the source code",
+							"selfHost": "You need self-hosting, EU residency, or full data sovereignty",
+							"webhooks": "Your team is engineering- or product-led and lives in webhooks and APIs",
+							"aiAuthoring": "You want native AI built into authoring, not as a separate add-on",
+							"freeTier": "You're a sole proprietor, agency, or startup who needs a real free tier"
+						}
+					},
+					"charles": {
+						"title": "Where Charles is the right choice",
+						"items": {
+							"omnichannel": "You need full omnichannel coverage today across WhatsApp, Instagram, Messenger, livechat, and RCS",
+							"aiAgents": "You need a mature, production-ready AI-agent product with strategic services around it",
+							"enterprise": "You're a large e-commerce, retail, or automotive brand running enterprise procurement",
+							"playbooks": "You want pre-built industry playbooks and reference architectures",
+							"rcs": "RCS messaging is on your near-term roadmap and you want a vendor already shipping it",
+							"mobile": "Native iOS and Android apps for field agents are a hard requirement",
+							"managed": "You prefer a high-touch managed-service model with dedicated CSMs"
+						}
+					}
+				}
+			},
+			"legend": {
+				"shipped": "Shipped",
+				"notAvailable": "Not available",
+				"advantage": "Switchbord advantage",
+				"partial": "Partial / in progress"
+			},
+			"developer": {
+				"title": "Built for developers, accessible to everyone",
+				"description": "Switchbord is webhook-first, fully documented, and open source. Plug it into your stack in an afternoon — or self-host the whole thing on your own infrastructure.",
+				"webhookDocs": "Read the webhook docs",
+				"selfHosting": "Self-host with Docker"
+			},
+			"cta": {
+				"badge": "Get started today",
+				"title": "Try Switchbord free",
+				"description": "Sign up, connect your WhatsApp number, send your first message — all in under five minutes. No credit card required.",
+				"primary": "Start free in 5 minutes",
+				"secondary": "Self-host with Docker",
+				"openSource": "Open source under AGPL-3.0.",
+				"github": "View on GitHub"
+			},
+			"footer": {
+				"note": "Comparison information about Charles is based on public information from hello-charles.com as of April 2026. Switchbord is not affiliated with Charles. If anything on this page is out of date or incorrect, please open an issue on our GitHub — we'll fix it."
 			}
 		}
 	},
