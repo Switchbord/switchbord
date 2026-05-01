@@ -270,10 +270,10 @@ const createBlockedResponderOutput = (
 		reasons: [reason],
 	},
 	handoff: {
-		required: reason === "needs_human_before_run",
-		reason: reason === "needs_human_before_run" ? "needs_human" : "none",
+		required: true,
+		reason: reason === "needs_human_before_run" ? "needs_human" : "opt_out",
 	},
-	evidenceRefs: [],
+	evidenceRefs: [{ type: "message", id: reason }],
 });
 
 const markConversationNeedsHuman = async (
@@ -332,6 +332,21 @@ export const runCampaignResponderDraftInSupabase = async (
 		throw new Error(
 			`campaign responder draft: resolved inbound ${campaignContext.inbound.id} does not match requested inbound ${input.inboundMessageId}`,
 		);
+	}
+	if (input.campaignContext) {
+		const dbContext = await resolveCampaignResponderContextInSupabase(admin, {
+			workspaceId: input.workspaceId,
+			inboundMessageId: input.inboundMessageId,
+		});
+		if (
+			dbContext.inbound.conversationId !==
+				campaignContext.inbound.conversationId ||
+			dbContext.inbound.contactId !== campaignContext.inbound.contactId
+		) {
+			throw new Error(
+				"campaign responder draft: supplied context does not match the database-resolved inbound conversation/contact",
+			);
+		}
 	}
 
 	const idempotencyKey = createIdempotencyKey({
