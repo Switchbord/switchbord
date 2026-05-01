@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
 	buildOptimisticMessage,
 	countPendingSendsForConversation,
+	getVisiblePendingSendErrors,
 	markPendingSendAccepted,
 	markPendingSendFailed,
 	replaceLocalMessageByClientId,
@@ -177,5 +178,53 @@ describe("send queue helpers", () => {
 				"conv-1",
 			),
 		).toBe(2);
+	});
+
+	it("hides the generic status bar when it duplicates a failed send error", () => {
+		const request = {
+			conversationId: "conv-1",
+			localMessageId: "local-1",
+			message: message({ id: "local-1" }),
+			payload: {
+				body: "First",
+				clientMessageId: "local-1",
+				sendMode: "freeform" as const,
+			},
+		};
+		const errorMessage =
+			"The 24-hour WhatsApp messaging window has closed for this contact. Send a template message to re-open the conversation.";
+
+		expect(
+			getVisiblePendingSendErrors({
+				failedSends: [{ request, message: errorMessage }],
+				statusError: ` ${errorMessage} `,
+			}),
+		).toEqual({
+			failedSends: [{ request, message: errorMessage }],
+			statusError: null,
+		});
+	});
+
+	it("keeps the status bar when it is not the same as a failed send error", () => {
+		const request = {
+			conversationId: "conv-1",
+			localMessageId: "local-1",
+			message: message({ id: "local-1" }),
+			payload: {
+				body: "First",
+				clientMessageId: "local-1",
+				sendMode: "freeform" as const,
+			},
+		};
+
+		expect(
+			getVisiblePendingSendErrors({
+				failedSends: [{ request, message: "Send failed" }],
+				statusError: "Select a template before sending.",
+			}),
+		).toEqual({
+			failedSends: [{ request, message: "Send failed" }],
+			statusError: "Select a template before sending.",
+		});
 	});
 });
