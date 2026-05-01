@@ -1,5 +1,22 @@
 export { sendInviteEmail } from "@repo/email";
 export type {
+	CampaignResponderAttributionEvidence,
+	CampaignResponderCandidateSummary,
+	CampaignResponderCampaignRecipientSummary,
+	CampaignResponderCampaignSummary,
+	CampaignResponderContactSummary,
+	CampaignResponderContextInput,
+	CampaignResponderContextResult,
+	CampaignResponderConversationSummary,
+	CampaignResponderInboundSummary,
+	CampaignResponderOutboundMessageSummary,
+	CampaignResponderTemplateSummary,
+} from "./adapters/campaign-responder-context";
+export {
+	DEFAULT_CAMPAIGN_RESPONDER_ATTRIBUTION_WINDOW_HOURS,
+	resolveCampaignResponderContextInSupabase,
+} from "./adapters/campaign-responder-context";
+export type {
 	CampaignComparisonRow as CampaignComparisonRowV2,
 	CampaignComparisonSortKey,
 	CampaignTimeSeriesPoint,
