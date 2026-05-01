@@ -1,14 +1,14 @@
 import { randomUUID } from "node:crypto";
 import {
 	RESPONDER_OUTPUT_V1_VERSION,
-	responderOutputV1Schema,
 	type ResponderOutputV1,
+	responderOutputV1Schema,
 } from "@repo/domain";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Json, TablesInsert } from "../../types";
 import {
-	resolveCampaignResponderContextInSupabase,
 	type CampaignResponderContextResult,
+	resolveCampaignResponderContextInSupabase,
 } from "./campaign-responder-context";
 
 export const CAMPAIGN_RESPONDER_DRAFT_FINALIZER_VERSION =

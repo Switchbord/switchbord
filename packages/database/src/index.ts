@@ -1,9 +1,14 @@
 export { sendInviteEmail } from "@repo/email";
 export type {
+	CampaignComparisonRow as CampaignComparisonRowV2,
+	CampaignComparisonSortKey,
+	CampaignTimeSeriesPoint,
+} from "./adapters/campaign-comparison";
+export type {
 	CampaignResponderAttributionEvidence,
-	CampaignResponderCandidateSummary,
 	CampaignResponderCampaignRecipientSummary,
 	CampaignResponderCampaignSummary,
+	CampaignResponderCandidateSummary,
 	CampaignResponderContactSummary,
 	CampaignResponderContextInput,
 	CampaignResponderContextResult,
@@ -29,11 +34,6 @@ export {
 	DEFAULT_CAMPAIGN_RESPONDER_AGENT_VERSION,
 	runCampaignResponderDraftInSupabase,
 } from "./adapters/campaign-responder-drafts";
-export type {
-	CampaignComparisonRow as CampaignComparisonRowV2,
-	CampaignComparisonSortKey,
-	CampaignTimeSeriesPoint,
-} from "./adapters/campaign-comparison";
 // BORD-353: Contact CSV import processor (used by outbox dispatcher + route handlers).
 export {
 	CONTACT_IMPORTS_DEFAULT_BUCKET,
