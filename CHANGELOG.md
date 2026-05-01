@@ -24,6 +24,18 @@ Normal feature/fix PRs after a release do not need to bump the version if they a
 
 Current mismatch to fix after this PR: only `v0.0.1` exists as a git tag, while `package.json` is `0.12.1`. Before alpha, back-mint missing tags for deliberate release points only if the referenced commits are known and stable; otherwise start strict matching at the next release train (`v0.13.0`) and document earlier sections as historical reconstruction.
 
+## v0.14.8 — 2026-05-01
+
+WhatsApp-style emoji picker in the inbox composer.
+
+- New `EmojiPicker` popover next to the paperclip in both desktop (`inbox-workspace`) and mobile (`inbox-mobile-layout`) composers.
+- Nine categories (recents, smileys, people, animals, food, activities, travel, objects, symbols, flags) with category tabs and tokenised AND-search across name + keywords.
+- localStorage-backed recents with dedupe-and-prepend (cap 24); recents tab auto-shows when populated.
+- Desktop inserts at the textarea cursor with caret restore via `requestAnimationFrame`; mobile appends since the mobile composer doesn't expose a textarea ref.
+- Hand-rolled unicode catalogue (~700 emoji) — no npm dependency added.
+- 18 new vitest cases covering catalogue invariants (no in-category dupes, every entry valid), search semantics, and the `updateRecents` pure helper.
+- i18n keys added across all 7 locale files; non-English locales use English fallback per the project rule. Existing `replyPicker` translations preserved.
+
 ## v0.14.7 — 2026-05-01
 
 Sidebar-09 navigation and campaign launch control patch — updates the app operator sidebar to follow the shadcn sidebar-09 interaction pattern and lets operators start staged campaign batches from `/campaigns` while preserving image-header template components and staged first-name personalization.

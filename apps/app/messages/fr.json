@@ -1024,6 +1024,24 @@
 			"noMatching": "Aucune réponse correspondante",
 			"empty": "Aucune réponse enregistrée"
 		},
+		"emojiPicker": {
+			"title": "Insert emoji",
+			"searchPlaceholder": "Search emoji…",
+			"noResults": "No emoji match that search",
+			"categoriesLabel": "Emoji categories",
+			"categories": {
+				"recents": "Recently used",
+				"smileys": "Smileys & emotion",
+				"people": "People & body",
+				"animals": "Animals & nature",
+				"food": "Food & drink",
+				"activities": "Activities",
+				"travel": "Travel & places",
+				"objects": "Objects",
+				"symbols": "Symbols",
+				"flags": "Flags"
+			}
+		},
 		"labelPicker": {
 			"label": "Libellé",
 			"searchPlaceholder": "Rechercher ou créer un libellé…",
