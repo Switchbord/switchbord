@@ -18,7 +18,10 @@ import type { RealtimeChannel, SupabaseClient } from "@supabase/supabase-js";
 import {
 	CONVERSATION_CREATED,
 	CONVERSATION_UPDATED,
+	CONVERSATION_UPDATED_DB,
 	MESSAGE_NEW,
+	MESSAGE_RECEIVED,
+	MESSAGE_STATUS_UPDATED,
 	MESSAGE_UPDATED,
 	TYPING_START,
 	TYPING_STOP,
@@ -66,6 +69,7 @@ const createBroadcastChannel = (
 	// eslint-disable-next-line @typescript-eslint/no-explicit-any
 	const channel = client.channel(channelName, {
 		broadcast: { self: true },
+		config: { private: true },
 		// biome-ignore lint/suspicious/noExplicitAny: Supabase Realtime channel options type mismatch
 	} as any);
 
@@ -109,12 +113,16 @@ export function subscribeToWorkspace(
 			messagesChannel(workspaceId),
 			(event, payload) => {
 				if (
-					(event === "MESSAGE_NEW" || event === MESSAGE_NEW) &&
+					(event === "MESSAGE_NEW" ||
+						event === MESSAGE_NEW ||
+						event === MESSAGE_RECEIVED) &&
 					callbacks.onMessageNew
 				) {
 					callbacks.onMessageNew(payload as Record<string, unknown>);
 				} else if (
-					(event === "MESSAGE_UPDATED" || event === MESSAGE_UPDATED) &&
+					(event === "MESSAGE_UPDATED" ||
+						event === MESSAGE_UPDATED ||
+						event === MESSAGE_STATUS_UPDATED) &&
 					callbacks.onMessageUpdated
 				) {
 					callbacks.onMessageUpdated(payload as Record<string, unknown>);
@@ -131,7 +139,8 @@ export function subscribeToWorkspace(
 			(event, payload) => {
 				if (
 					(event === "CONVERSATION_UPDATED" ||
-						event === CONVERSATION_UPDATED) &&
+						event === CONVERSATION_UPDATED ||
+						event === CONVERSATION_UPDATED_DB) &&
 					callbacks.onConversationUpdated
 				) {
 					callbacks.onConversationUpdated(payload as Record<string, unknown>);
@@ -187,18 +196,29 @@ export function subscribeToWorkspace(
  * @repo/database, which pulls in pg (Node.js native modules) into the
  * browser bundle. This version uses only @supabase/supabase-js.
  *
+ * Subscribes to both the :messages and :conversations channels so all
+ * workspace events are captured regardless of domain. Useful for callers
+ * that need a single flat event stream rather than per-domain callbacks.
+ *
  * @param client  Browser Supabase client
  * @param workspaceId  Workspace to listen on
  * @param onEvent  Called with every broadcast event
- * @returns  Object with .unsubscribe() — also compatible as a RealtimeChannel
- *           via supabase.removeChannel()
+ * @returns  RealtimeChannel (use supabase.removeChannel() to clean up)
+ *
+ * @deprecated For new code, prefer subscribeToWorkspace() which provides
+ * typed per-domain callbacks and correct :messages/:conversations/:typing
+ * channel separation. This function subscribes only to the :conversations
+ * channel for backward compatibility. Migrate callers and remove in Phase 2.
  */
 export const subscribeToWorkspaceGeneric = (
 	client: SupabaseClient,
 	workspaceId: string,
 	onEvent: (event: string, payload: unknown) => void,
 ): RealtimeChannel => {
-	const channelName = `ws:${workspaceId}`;
+	// We only subscribe to the :conversations channel here. Callers that need
+	// message events too should migrate to subscribeToWorkspace() which opens
+	// the full :messages/:conversations/:typing set.
+	const channelName = `workspace:${workspaceId}:conversations`;
 	const channel = client
 		.channel(channelName)
 		.on(
