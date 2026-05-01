@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const appendOutboundMessageMock = vi.hoisted(() => vi.fn());
 const autoAssignConversationOnReplyMock = vi.hoisted(() => vi.fn());
 const createAdminClientMock = vi.hoisted(() => vi.fn());
+const listConversationMessagesMock = vi.hoisted(() => vi.fn());
 const resolveAccessMock = vi.hoisted(() => vi.fn());
 
 vi.mock("@repo/analytics/server", () => ({
@@ -24,6 +25,7 @@ vi.mock("@repo/database", () => ({
 	appendOutboundMessage: appendOutboundMessageMock,
 	autoAssignConversationOnReply: autoAssignConversationOnReplyMock,
 	createAdminClient: createAdminClientMock,
+	listConversationMessages: listConversationMessagesMock,
 }));
 
 vi.mock("@repo/storage", () => ({
@@ -35,7 +37,7 @@ vi.mock("@/lib/operator-access", () => ({
 	resolveOperatorWorkspaceAccessForRequest: resolveAccessMock,
 }));
 
-import { POST } from "./route";
+import { GET, POST } from "./route";
 
 const workspaceImageLink =
 	"https://cdn.example.com/workspace-assets/assets/ws-1/Futura1-abcdef123456-asset-1.jpeg";
@@ -43,6 +45,26 @@ const legacyAttachmentImageLink =
 	"https://cdn.example.com/workspace-attachments/assets/ws-1/Futura1-abcdef123456-asset-1.jpeg";
 const webpAttachmentImageLink =
 	"https://cdn.example.com/workspace-attachments/assets/ws-1/Futura1-abcdef123456-asset-1.webp";
+
+const messagePage = {
+	messages: [
+		{
+			id: "msg-1",
+			direction: "inbound",
+			deliveryStatus: "delivered",
+			authorLabel: "Customer",
+			body: "Hello",
+			createdAt: "2026-04-28T10:00:00.000Z",
+		},
+	],
+	pageInfo: {
+		hasMoreBefore: false,
+		latestWatermark: {
+			createdAt: "2026-04-28T10:00:00.000Z",
+			id: "msg-1",
+		},
+	},
+};
 
 type MockAsset = {
 	readonly storageKey: string;
@@ -96,11 +118,136 @@ const mockAssetLookup = (assets: Array<string | MockAsset>) => {
 	return { inMock };
 };
 
+describe("GET inbox conversation messages", () => {
+	beforeEach(() => {
+		listConversationMessagesMock.mockReset();
+		resolveAccessMock.mockReset();
+		resolveAccessMock.mockResolvedValue({
+			status: "active",
+			workspace: { id: "ws-1" },
+		});
+		listConversationMessagesMock.mockResolvedValue(messagePage);
+	});
+
+	it("requires active operator workspace access and scopes reads to that workspace", async () => {
+		const response = await GET(
+			new Request("http://localhost/api/inbox/conversations/conv-1/messages"),
+			{ params: Promise.resolve({ conversationId: "conv-1" }) },
+		);
+
+		expect(response.status).toBe(200);
+		expect(resolveAccessMock).toHaveBeenCalledWith({
+			userId: "user-1",
+			email: "nadia@example.com",
+			emailConfirmed: true,
+		});
+		expect(listConversationMessagesMock).toHaveBeenCalledWith(
+			"conv-1",
+			"ws-1",
+			{
+				limit: 50,
+			},
+		);
+		await expect(response.json()).resolves.toEqual(messagePage);
+	});
+
+	it("bounds requested limits to the server maximum", async () => {
+		const response = await GET(
+			new Request(
+				"http://localhost/api/inbox/conversations/conv-1/messages?limit=999",
+			),
+			{ params: Promise.resolve({ conversationId: "conv-1" }) },
+		);
+
+		expect(response.status).toBe(200);
+		expect(listConversationMessagesMock).toHaveBeenCalledWith(
+			"conv-1",
+			"ws-1",
+			{
+				limit: 200,
+			},
+		);
+	});
+
+	it("passes after-watermark cursors for delta sync", async () => {
+		const response = await GET(
+			new Request(
+				"http://localhost/api/inbox/conversations/conv-1/messages?afterCreatedAt=2026-04-28T10%3A00%3A00.000Z&afterId=00000000-0000-4000-8000-000000000001&limit=25",
+			),
+			{ params: Promise.resolve({ conversationId: "conv-1" }) },
+		);
+
+		expect(response.status).toBe(200);
+		expect(listConversationMessagesMock).toHaveBeenCalledWith(
+			"conv-1",
+			"ws-1",
+			{
+				limit: 25,
+				after: {
+					createdAt: "2026-04-28T10:00:00.000Z",
+					id: "00000000-0000-4000-8000-000000000001",
+				},
+			},
+		);
+	});
+
+	it("passes before-cursors for older history pagination", async () => {
+		const response = await GET(
+			new Request(
+				"http://localhost/api/inbox/conversations/conv-1/messages?beforeCreatedAt=2026-04-28T10%3A00%3A00.000Z&beforeId=00000000-0000-4000-8000-000000000002",
+			),
+			{ params: Promise.resolve({ conversationId: "conv-1" }) },
+		);
+
+		expect(response.status).toBe(200);
+		expect(listConversationMessagesMock).toHaveBeenCalledWith(
+			"conv-1",
+			"ws-1",
+			{
+				limit: 50,
+				before: {
+					createdAt: "2026-04-28T10:00:00.000Z",
+					id: "00000000-0000-4000-8000-000000000002",
+				},
+			},
+		);
+	});
+
+	it("rejects invalid cursor combinations before reading messages", async () => {
+		const response = await GET(
+			new Request(
+				"http://localhost/api/inbox/conversations/conv-1/messages?afterCreatedAt=not-a-date&afterId=msg_1",
+			),
+			{ params: Promise.resolve({ conversationId: "conv-1" }) },
+		);
+
+		expect(response.status).toBe(400);
+		await expect(response.json()).resolves.toEqual({
+			error: "invalid_message_cursor",
+		});
+		expect(listConversationMessagesMock).not.toHaveBeenCalled();
+	});
+
+	it("returns not found when the scoped adapter cannot find the conversation", async () => {
+		listConversationMessagesMock.mockResolvedValue(null);
+		const response = await GET(
+			new Request("http://localhost/api/inbox/conversations/conv-1/messages"),
+			{ params: Promise.resolve({ conversationId: "conv-1" }) },
+		);
+
+		expect(response.status).toBe(404);
+		await expect(response.json()).resolves.toEqual({
+			error: "conversation_not_found",
+		});
+	});
+});
+
 describe("POST inbox conversation messages", () => {
 	beforeEach(() => {
 		appendOutboundMessageMock.mockReset();
 		autoAssignConversationOnReplyMock.mockReset();
 		createAdminClientMock.mockReset();
+		listConversationMessagesMock.mockReset();
 		resolveAccessMock.mockReset();
 		resolveAccessMock.mockResolvedValue({
 			status: "active",
