@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { Database, Json, Row } from "../../types";
+import type { Database, Row } from "../../types";
 import { extractPayloadRecord } from "./shared";
 
 export const DEFAULT_CAMPAIGN_RESPONDER_ATTRIBUTION_WINDOW_HOURS = 72;
