@@ -12,7 +12,11 @@ vi.mock("@repo/analytics/server", () => ({
 vi.mock("@repo/auth/server", () => ({
 	auth: async () => ({
 		userId: "user-1",
-		user: { email: "operator@example.com", email_confirmed_at: "now" },
+		user: {
+			email: "nadia@example.com",
+			email_confirmed_at: "now",
+			user_metadata: { first_name: "Nadia", last_name: "Operator" },
+		},
 	}),
 }));
 
@@ -139,6 +143,8 @@ describe("POST inbox conversation messages", () => {
 			"conv-1",
 			expect.objectContaining({
 				clientMessageId: "local-client-1",
+				authorLabel: "Nadia Operator",
+				createdBy: "user-1",
 				templateComponents: [
 					{
 						type: "header",
@@ -373,6 +379,36 @@ describe("POST inbox conversation messages", () => {
 			error: "image_header_asset_not_found",
 		});
 		expect(appendOutboundMessageMock).not.toHaveBeenCalled();
+	});
+
+	it("passes media caption and operator attribution for media sends", async () => {
+		const response = await POST(
+			new Request("http://localhost/api/inbox/conversations/conv-1/messages", {
+				method: "POST",
+				headers: { "content-type": "application/json" },
+				body: JSON.stringify({
+					body: "Photo caption",
+					sendMode: "media",
+					mediaUrl: "https://cdn.example.com/workspace-attachments/photo.jpg",
+					mediaType: "image",
+					mediaCaption: "Photo caption",
+					mediaFilename: "photo.jpg",
+				}),
+			}),
+			{ params: Promise.resolve({ conversationId: "conv-1" }) },
+		);
+
+		expect(response.status).toBe(201);
+		expect(appendOutboundMessageMock).toHaveBeenCalledWith(
+			"conv-1",
+			expect.objectContaining({
+				authorLabel: "Nadia Operator",
+				createdBy: "user-1",
+				mediaCaption: "Photo caption",
+				mediaFilename: "photo.jpg",
+			}),
+			"ws-1",
+		);
 	});
 
 	it("auto-assigns the replying operator when the conversation is unassigned", async () => {

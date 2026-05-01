@@ -807,4 +807,57 @@ describe("appendOutboundMessageInSupabase", () => {
 			db.audit_logs.some((entry) => entry.action === "message.queued"),
 		).toBe(true);
 	});
+
+	it("persists outbound media columns and attribution", async () => {
+		const { admin, db } = createFakeAdmin({
+			channels: [createChannel()],
+			contacts: [createContact()],
+			conversations: [
+				{
+					id: "conversation-1",
+					workspace_id: "ws-1",
+					channel_id: "channel-1",
+					contact_id: "contact-1",
+					status: "open",
+					service_window_state: "open",
+					service_window_closes_at: "2099-04-28T11:00:00.000Z",
+					last_message_at: baseTimestamp,
+				},
+			],
+		});
+
+		const result = await appendOutboundMessageInSupabase(
+			admin as never,
+			"conversation-1",
+			{
+				body: "Look",
+				sendMode: "media",
+				mediaUrl: "https://cdn.example.com/photo.jpg",
+				mediaType: "image",
+				mediaCaption: "Look",
+				mediaFilename: "photo.jpg",
+				authorLabel: "Nadia Operator",
+				createdBy: "user-1",
+			},
+			"ws-1",
+		);
+
+		expect(result).toMatchObject({
+			authorLabel: "Nadia Operator",
+			media: {
+				type: "image",
+				url: "https://cdn.example.com/photo.jpg",
+				caption: "Look",
+				filename: "photo.jpg",
+			},
+		});
+		expect(db.messages[0]).toMatchObject({
+			author_label: "Nadia Operator",
+			created_by: "user-1",
+			media_type: "image",
+			media_url: "https://cdn.example.com/photo.jpg",
+			media_caption: "Look",
+			media_filename: "photo.jpg",
+		});
+	});
 });

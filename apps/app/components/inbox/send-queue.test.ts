@@ -5,6 +5,7 @@ import {
 	countPendingSendsForConversation,
 	markPendingSendAccepted,
 	markPendingSendFailed,
+	replaceLocalMessageByClientId,
 } from "./send-queue";
 
 const message = (overrides: Partial<Message> = {}): Message => ({
@@ -33,6 +34,32 @@ describe("send queue helpers", () => {
 			deliveryStatus: "queued",
 			body: "Queued reply",
 			sendMode: "freeform",
+		});
+	});
+
+	it("builds optimistic media messages with thumbnail metadata", () => {
+		const result = buildOptimisticMessage({
+			body: "Caption",
+			sendMode: "media",
+			localMessageId: "local-media",
+			createdAt: "2026-04-29T10:00:00Z",
+			media: {
+				type: "image",
+				url: "https://cdn.example.com/photo.jpg",
+				caption: "Caption",
+				filename: "photo.jpg",
+			},
+		});
+
+		expect(result).toMatchObject({
+			id: "local-media",
+			sendMode: "media",
+			media: {
+				type: "image",
+				url: "https://cdn.example.com/photo.jpg",
+				caption: "Caption",
+				filename: "photo.jpg",
+			},
 		});
 	});
 
@@ -99,6 +126,29 @@ describe("send queue helpers", () => {
 		);
 
 		expect(result.messages).toEqual([serverMessage]);
+	});
+
+	it("dedupes local optimistic messages by server clientMessageId metadata", () => {
+		const serverMessage = message({
+			id: "msg-1",
+			deliveryStatus: "sent",
+			createdAt: "2026-04-29T10:00:03Z",
+			meta: { clientMessageId: "local-1" },
+		});
+
+		expect(
+			replaceLocalMessageByClientId(
+				[
+					message({ id: "local-1", deliveryStatus: "queued" }),
+					message({ id: "msg-older", deliveryStatus: "read" }),
+				],
+				"local-1",
+				serverMessage,
+			),
+		).toEqual([
+			serverMessage,
+			message({ id: "msg-older", deliveryStatus: "read" }),
+		]);
 	});
 
 	it("marks only the failed local message as failed", () => {

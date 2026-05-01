@@ -405,6 +405,7 @@ const sendMediaFor = async (
 				mediaUrl: meta.publicUrl,
 				mediaType: meta.mediaType,
 				mediaFilename: meta.filename,
+				...(caption ? { mediaCaption: caption } : {}),
 			}),
 		},
 	);
@@ -603,6 +604,7 @@ const ConversationDetailPane = ({
 				body: request.message.body,
 				sendMode: request.payload.sendMode,
 				templateName: request.message.templateName,
+				media: request.message.media,
 			});
 			const retryPayload: PendingSendPayload = request.payload;
 			enqueuePendingSend(
