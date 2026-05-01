@@ -1087,7 +1087,8 @@ export const InboxWorkspace = ({
 	//   postgres_changes and legacy subscribeToWorkspaceLegacy entirely.
 	//
 	// Debounce: 120 ms coalescing window for burst events (e.g. campaign sends).
-	// Null-id events: dropped instead of triggering a full-list reload.
+	// Aggregate/null-id events still trigger one debounced full refresh until all
+	// webhook/worker producers emit conversation-scoped ids.
 	useEffect(() => {
 		if (!workspaceId) {
 			return;
@@ -1096,15 +1097,9 @@ export const InboxWorkspace = ({
 		const supabase = createBrowserSupabaseClient();
 
 		const queueConversationRefresh = (conversationId: string | null) => {
-			if (!conversationId) {
-				// Drop events without a conversation id. A full-list reload on every
-				// unscoped event is too expensive at scale; we rely on conversation-scoped
-				// events for correctness. If a full refresh is genuinely needed it should
-				// carry a conversationId in its payload.
-				return;
+			if (conversationId) {
+				pendingConversationRefreshIdsRef.current.add(conversationId);
 			}
-
-			pendingConversationRefreshIdsRef.current.add(conversationId);
 			if (refreshDebounceRef.current) {
 				clearTimeout(refreshDebounceRef.current);
 			}
@@ -1113,7 +1108,12 @@ export const InboxWorkspace = ({
 				const pendingIds = Array.from(pendingConversationRefreshIdsRef.current);
 				pendingConversationRefreshIdsRef.current.clear();
 				refreshDebounceRef.current = null;
-				void refreshConversations(pendingIds);
+				// Aggregate webhook/worker broadcasts may not know the affected
+				// conversation ids. Preserve a debounced full refresh for those
+				// events until every producer is conversation-scoped.
+				void refreshConversations(
+					pendingIds.length > 0 ? pendingIds : undefined,
+				);
 			}, 120);
 		};
 

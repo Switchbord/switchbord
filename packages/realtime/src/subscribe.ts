@@ -18,7 +18,10 @@ import type { RealtimeChannel, SupabaseClient } from "@supabase/supabase-js";
 import {
 	CONVERSATION_CREATED,
 	CONVERSATION_UPDATED,
+	CONVERSATION_UPDATED_DB,
 	MESSAGE_NEW,
+	MESSAGE_RECEIVED,
+	MESSAGE_STATUS_UPDATED,
 	MESSAGE_UPDATED,
 	TYPING_START,
 	TYPING_STOP,
@@ -66,6 +69,7 @@ const createBroadcastChannel = (
 	// eslint-disable-next-line @typescript-eslint/no-explicit-any
 	const channel = client.channel(channelName, {
 		broadcast: { self: true },
+		config: { private: true },
 		// biome-ignore lint/suspicious/noExplicitAny: Supabase Realtime channel options type mismatch
 	} as any);
 
@@ -109,12 +113,16 @@ export function subscribeToWorkspace(
 			messagesChannel(workspaceId),
 			(event, payload) => {
 				if (
-					(event === "MESSAGE_NEW" || event === MESSAGE_NEW) &&
+					(event === "MESSAGE_NEW" ||
+						event === MESSAGE_NEW ||
+						event === MESSAGE_RECEIVED) &&
 					callbacks.onMessageNew
 				) {
 					callbacks.onMessageNew(payload as Record<string, unknown>);
 				} else if (
-					(event === "MESSAGE_UPDATED" || event === MESSAGE_UPDATED) &&
+					(event === "MESSAGE_UPDATED" ||
+						event === MESSAGE_UPDATED ||
+						event === MESSAGE_STATUS_UPDATED) &&
 					callbacks.onMessageUpdated
 				) {
 					callbacks.onMessageUpdated(payload as Record<string, unknown>);
@@ -131,7 +139,8 @@ export function subscribeToWorkspace(
 			(event, payload) => {
 				if (
 					(event === "CONVERSATION_UPDATED" ||
-						event === CONVERSATION_UPDATED) &&
+						event === CONVERSATION_UPDATED ||
+						event === CONVERSATION_UPDATED_DB) &&
 					callbacks.onConversationUpdated
 				) {
 					callbacks.onConversationUpdated(payload as Record<string, unknown>);
