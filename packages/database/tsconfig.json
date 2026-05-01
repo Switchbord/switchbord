@@ -14,6 +14,7 @@
 		"src/insights/workspace-insights.ts",
 		"src/insights/ai-insights.ts",
 		"src/insights/messaging-insights.ts",
+		"src/adapters/campaign-responder-context.ts",
 		"src/adapters/message-search.ts",
 		"src/adapters/sla-tracking.ts",
 		"keys.ts",

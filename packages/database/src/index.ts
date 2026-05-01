@@ -4,6 +4,36 @@ export type {
 	CampaignComparisonSortKey,
 	CampaignTimeSeriesPoint,
 } from "./adapters/campaign-comparison";
+export type {
+	CampaignResponderAttributionEvidence,
+	CampaignResponderCampaignRecipientSummary,
+	CampaignResponderCampaignSummary,
+	CampaignResponderCandidateSummary,
+	CampaignResponderContactSummary,
+	CampaignResponderContextInput,
+	CampaignResponderContextResult,
+	CampaignResponderConversationSummary,
+	CampaignResponderInboundSummary,
+	CampaignResponderOutboundMessageSummary,
+	CampaignResponderTemplateSummary,
+} from "./adapters/campaign-responder-context";
+export {
+	DEFAULT_CAMPAIGN_RESPONDER_ATTRIBUTION_WINDOW_HOURS,
+	resolveCampaignResponderContextInSupabase,
+} from "./adapters/campaign-responder-context";
+export type {
+	CampaignResponderDraftMetadata,
+	CampaignResponderDraftRunInput,
+	CampaignResponderDraftRunResult,
+	CampaignResponderExecutor,
+	CampaignResponderExecutorInput,
+	CampaignResponderPolicyDecisions,
+} from "./adapters/campaign-responder-drafts";
+export {
+	CAMPAIGN_RESPONDER_DRAFT_FINALIZER_VERSION,
+	DEFAULT_CAMPAIGN_RESPONDER_AGENT_VERSION,
+	runCampaignResponderDraftInSupabase,
+} from "./adapters/campaign-responder-drafts";
 // BORD-353: Contact CSV import processor (used by outbox dispatcher + route handlers).
 export {
 	CONTACT_IMPORTS_DEFAULT_BUCKET,

@@ -24,6 +24,18 @@ Normal feature/fix PRs after a release do not need to bump the version if they a
 
 Current mismatch to fix after this PR: only `v0.0.1` exists as a git tag, while `package.json` is `0.12.1`. Before alpha, back-mint missing tags for deliberate release points only if the referenced commits are known and stable; otherwise start strict matching at the next release train (`v0.13.0`) and document earlier sections as historical reconstruction.
 
+## v0.14.9 — 2026-05-01
+
+Draft-only campaign responder foundation — adds the structured responder contract, campaign inbound attribution, and a deterministic draft-only finalizer for safe operator-reviewed Futura campaign replies.
+
+**Highlights:**
+
+- **feat(ai):** added `responder_output_v1`, a strict structured output contract for campaign responders.
+- **feat(campaigns):** added a workspace-scoped campaign responder context resolver that attributes inbound replies to campaign messages or marks them ambiguous/unsolicited.
+- **feat(inbox):** added a draft-only finalizer that creates `message_drafts` metadata without sending outbound WhatsApp messages.
+- **security(ai):** blocks LLM execution before consent failures or existing human-handoff conversations, validates caller-supplied context against workspace/inbound DB truth, and uses read-before-insert draft idempotency.
+- **docs(ops):** added implementation plan and Futura responder runbook for draft-only piloting.
+
 ## v0.14.8 — 2026-05-01
 
 WhatsApp-style emoji picker in the inbox composer.
