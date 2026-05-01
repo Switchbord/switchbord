@@ -1,0 +1,140 @@
+export const INBOX_CACHE_SCHEMA_VERSION = 1;
+
+export type JsonPrimitive = string | number | boolean | null;
+export type JsonValue =
+	| JsonPrimitive
+	| readonly JsonValue[]
+	| { readonly [key: string]: JsonValue };
+
+export type SerializableRecord = Record<string, JsonValue>;
+
+export interface InboxCacheScope {
+	readonly workspaceId: string;
+	readonly cacheOwnerId: string;
+}
+
+export interface ConversationScope extends InboxCacheScope {
+	readonly conversationId: string;
+}
+
+export interface MessageScope extends ConversationScope {
+	readonly messageId: string;
+}
+
+export interface InboxCacheConversationRecord extends ConversationScope {
+	readonly key: string;
+	readonly scopeKey: string;
+	readonly conversationKey: string;
+	readonly lastMessageAt: string;
+	readonly updatedAt: string;
+	readonly unreadCount: number;
+	readonly archivedAt?: string | null;
+	readonly closedAt?: string | null;
+	readonly assignee?: JsonValue;
+	readonly assignees?: JsonValue;
+	readonly raw: SerializableRecord;
+}
+
+export interface InboxCacheMessageRecord extends MessageScope {
+	readonly key: string;
+	readonly scopeKey: string;
+	readonly conversationKey: string;
+	readonly clientMessageKey?: string;
+	readonly createdAt: string;
+	readonly clientMessageId?: string;
+	readonly media?: SerializableRecord;
+	readonly raw: SerializableRecord;
+}
+
+export interface InboxCacheSyncStateRecord extends ConversationScope {
+	readonly key: string;
+	readonly scopeKey: string;
+	readonly conversationKey: string;
+	readonly latestMessageCreatedAt?: string;
+	readonly latestMessageId?: string;
+	readonly latestConversationUpdatedAt?: string;
+	readonly lastSyncedAt: string;
+}
+
+export interface InboxCacheMetadataRecord extends InboxCacheScope {
+	readonly key: string;
+	readonly scopeKey: string;
+	readonly schemaVersion: number;
+	readonly createdAt: string;
+	readonly lastPrunedAt?: string;
+}
+
+export interface LatestMessageWatermark {
+	readonly createdAt: string;
+	readonly messageId: string;
+}
+
+export interface InboxCacheStoreSnapshot {
+	readonly conversations: readonly InboxCacheConversationRecord[];
+	readonly messages: readonly InboxCacheMessageRecord[];
+	readonly syncStates: readonly InboxCacheSyncStateRecord[];
+	readonly metadata: readonly InboxCacheMetadataRecord[];
+}
+
+export interface InboxCacheStore {
+	upsertConversations(
+		records: readonly InboxCacheConversationRecord[],
+	): Promise<void>;
+	upsertMessages(records: readonly InboxCacheMessageRecord[]): Promise<void>;
+	upsertSyncState(record: InboxCacheSyncStateRecord): Promise<void>;
+	upsertMetadata(record: InboxCacheMetadataRecord): Promise<void>;
+	getConversationMessages(
+		scope: ConversationScope,
+	): Promise<InboxCacheMessageRecord[]>;
+	getMessages(scope: InboxCacheScope): Promise<InboxCacheMessageRecord[]>;
+	getConversations(
+		scope: InboxCacheScope,
+	): Promise<InboxCacheConversationRecord[]>;
+	deleteMessages(keys: readonly string[]): Promise<number>;
+	deleteConversations(keys: readonly string[]): Promise<number>;
+	deleteSyncStates(keys: readonly string[]): Promise<number>;
+	clearWorkspace(scope: InboxCacheScope): Promise<void>;
+	getSnapshot(): Promise<InboxCacheStoreSnapshot>;
+}
+
+export interface InboxCacheStoreOptions {
+	readonly now?: () => string;
+}
+
+export interface UpsertConversationsInput extends InboxCacheScope {
+	readonly store?: InboxCacheStore;
+	readonly conversations: readonly Record<string, unknown>[];
+	now?: string;
+}
+
+export interface UpsertMessagesInput extends ConversationScope {
+	readonly store?: InboxCacheStore;
+	readonly messages: readonly Record<string, unknown>[];
+	now?: string;
+}
+
+export interface GetConversationMessagesInput extends ConversationScope {
+	readonly store?: InboxCacheStore;
+}
+
+export interface GetLatestMessageWatermarkInput extends ConversationScope {
+	readonly store?: InboxCacheStore;
+}
+
+export interface ClearWorkspaceCacheInput extends InboxCacheScope {
+	readonly store?: InboxCacheStore;
+}
+
+export interface PruneWorkspaceCacheInput extends InboxCacheScope {
+	readonly store?: InboxCacheStore;
+	readonly now?: string;
+	readonly maxAgeMs?: number;
+	readonly maxMessagesPerConversation?: number;
+	readonly maxConversations?: number;
+}
+
+export interface PruneWorkspaceCacheResult {
+	readonly deletedMessages: number;
+	readonly deletedConversations: number;
+	readonly deletedSyncStates: number;
+}
