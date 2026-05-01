@@ -88,6 +88,7 @@ import {
 import { runBatchSend } from "./inbox/batch-send";
 import { ConversationActionsMenu } from "./inbox/conversation-actions-menu";
 import { DropZoneOverlay } from "./inbox/drop-zone-overlay";
+import { EmojiPicker } from "./inbox/emoji-picker";
 import { ImageLightbox } from "./inbox/image-lightbox";
 import {
 	INBOX_COMPOSER_CLASS,
@@ -1793,6 +1794,40 @@ export const InboxWorkspace = ({
 		[getDraft, storeDraft],
 	);
 
+	// Insert an emoji at the current textarea cursor position (or append if
+	// the textarea isn't focused). Falls back to plain append on the off
+	// chance that the ref lost the selection range.
+	const insertEmoji = useCallback(
+		(emoji: string) => {
+			const cid = selectedConversationIdRef.current;
+			if (!cid) return;
+			const ta = composeRef.current;
+			const current = getDraft(cid) ?? "";
+			if (
+				ta &&
+				typeof ta.selectionStart === "number" &&
+				typeof ta.selectionEnd === "number"
+			) {
+				const start = ta.selectionStart;
+				const end = ta.selectionEnd;
+				const next = current.slice(0, start) + emoji + current.slice(end);
+				storeDraft(cid, next);
+				// Restore caret after React commits the new value.
+				const newCaret = start + emoji.length;
+				requestAnimationFrame(() => {
+					if (composeRef.current) {
+						composeRef.current.focus();
+						composeRef.current.setSelectionRange(newCaret, newCaret);
+					}
+				});
+				return;
+			}
+			storeDraft(cid, current + emoji);
+			composeRef.current?.focus();
+		},
+		[getDraft, storeDraft],
+	);
+
 	// ── AI drafts (message_drafts table via PR #307 routes) ────────────────
 
 	const fetchPendingDrafts = useCallback(
@@ -2619,6 +2654,8 @@ export const InboxWorkspace = ({
 													>
 														<PaperclipIcon className="size-4" />
 													</Button>
+													{/* Emoji picker — WhatsApp-style 8 categories + recents + search. */}
+													<EmojiPicker onSelect={insertEmoji} />
 												</div>
 												<Textarea
 													ref={composeRef}

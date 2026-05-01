@@ -50,6 +50,7 @@ import {
 	isMutedAt,
 	sortConversationsByInboxPriority,
 } from "./inbox/conversation-actions-menu";
+import { EmojiPicker } from "./inbox/emoji-picker";
 import { ImageLightbox } from "./inbox/image-lightbox";
 import {
 	INBOX_MOBILE_COMPOSER_CLASS,
@@ -880,6 +881,10 @@ const ConversationDetailPane = ({
 					>
 						<PaperclipIcon className="size-4" />
 					</Button>
+					<EmojiPicker
+						className="size-8"
+						onSelect={(emoji) => onDraftChange(draft + emoji)}
+					/>
 					<Textarea
 						onChange={(event) => {
 							onDraftChange(event.target.value);
