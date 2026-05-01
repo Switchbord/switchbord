@@ -1,5 +1,17 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { describe, expect, it } from "vitest";
-import { mapMessageRow } from "./conversations";
+import type { Database } from "../../types";
+import {
+	listConversationMessagesFromSupabase,
+	mapMessageRow,
+} from "./conversations";
+
+type FakeRow = Record<string, unknown>;
+type FakeDb = {
+	channels: FakeRow[];
+	conversations: FakeRow[];
+	messages: FakeRow[];
+};
 
 const makeRow = (overrides: Record<string, unknown> = {}) =>
 	({
@@ -16,6 +28,146 @@ const makeRow = (overrides: Record<string, unknown> = {}) =>
 		payload: {},
 		...overrides,
 	}) as never;
+
+const createFakeAdmin = (seed: Partial<FakeDb>) => {
+	const db: FakeDb = {
+		channels: [],
+		conversations: [],
+		messages: [],
+		...seed,
+	};
+	const calls: Array<{
+		readonly table: keyof FakeDb;
+		readonly filters: readonly {
+			readonly column: string;
+			readonly value: unknown;
+		}[];
+	}> = [];
+
+	class Query {
+		private filters: Array<{
+			readonly column: string;
+			readonly value: unknown;
+		}> = [];
+		private orderBy: Array<{
+			readonly column: string;
+			readonly ascending: boolean;
+		}> = [];
+		private limitCount: number | null = null;
+
+		constructor(private readonly table: keyof FakeDb) {}
+
+		select(_clause = "*") {
+			return this;
+		}
+
+		eq(column: string, value: unknown) {
+			this.filters.push({ column, value });
+			return this;
+		}
+
+		or(expression: string) {
+			const match = expression.match(
+				/^created_at\.([lg]t)\.([^,]+),and\(created_at\.eq\.([^,]+),id\.([lg]t)\.([^)]*)\)$/,
+			);
+			if (!match) {
+				throw new Error(`unsupported or expression: ${expression}`);
+			}
+			const [, createdOp, createdAt, equalCreatedAt, idOp, id] = match;
+			if (createdAt !== equalCreatedAt) {
+				throw new Error(`mismatched cursor expression: ${expression}`);
+			}
+			this.filters.push({
+				column: "__cursor",
+				value: { createdAt, createdOp, id, idOp },
+			});
+			return this;
+		}
+
+		order(column: string, options: { ascending?: boolean } = {}) {
+			this.orderBy.push({ column, ascending: options.ascending ?? true });
+			return this;
+		}
+
+		limit(count: number) {
+			this.limitCount = count;
+			return this;
+		}
+
+		maybeSingle() {
+			return Promise.resolve({ data: this.rows()[0] ?? null, error: null });
+		}
+
+		// biome-ignore lint/suspicious/noThenProperty: fake Supabase query builders are awaitable in adapter tests.
+		then(resolve: (value: { data: FakeRow[]; error: null }) => unknown) {
+			calls.push({ table: this.table, filters: [...this.filters] });
+			return Promise.resolve({ data: this.rows(), error: null }).then(resolve);
+		}
+
+		private rows() {
+			let rows = db[this.table].filter((row) =>
+				this.filters.every((filter) => {
+					if (filter.column === "__cursor") {
+						const cursor = filter.value as {
+							readonly createdAt: string;
+							readonly createdOp: "gt" | "lt";
+							readonly id: string;
+							readonly idOp: "gt" | "lt";
+						};
+						const createdAt = String(row.created_at ?? "");
+						const id = String(row.id ?? "");
+						const createdMatches =
+							cursor.createdOp === "gt"
+								? createdAt > cursor.createdAt
+								: createdAt < cursor.createdAt;
+						const idMatches =
+							cursor.idOp === "gt" ? id > cursor.id : id < cursor.id;
+						return (
+							createdMatches || (createdAt === cursor.createdAt && idMatches)
+						);
+					}
+					return row[filter.column] === filter.value;
+				}),
+			);
+			for (const { column, ascending } of [...this.orderBy].reverse()) {
+				rows = [...rows].sort((left, right) => {
+					const leftValue = String(left[column] ?? "");
+					const rightValue = String(right[column] ?? "");
+					return ascending
+						? leftValue.localeCompare(rightValue)
+						: rightValue.localeCompare(leftValue);
+				});
+			}
+			if (this.limitCount !== null) {
+				rows = rows.slice(0, this.limitCount);
+			}
+			return rows;
+		}
+	}
+
+	return {
+		admin: {
+			from(table: keyof FakeDb) {
+				if (!(table in db)) {
+					throw new Error(`missing fake table: ${String(table)}`);
+				}
+				return new Query(table);
+			},
+		} as unknown as SupabaseClient<Database>,
+		calls,
+		db,
+	};
+};
+
+const createMessageRow = (overrides: Record<string, unknown> = {}) =>
+	makeRow({
+		workspace_id: "ws-1",
+		conversation_id: "conv-1",
+		channel_id: "channel-1",
+		contact_id: "contact-1",
+		payload: {},
+		...overrides,
+	});
 
 describe("mapMessageRow", () => {
 	it("derives outbound image attachment media from queued payload media fields", () => {
@@ -134,5 +286,142 @@ describe("mapMessageRow", () => {
 			filename: undefined,
 			sizeBytes: undefined,
 		});
+	});
+});
+
+describe("listConversationMessagesFromSupabase", () => {
+	const seed = () =>
+		createFakeAdmin({
+			channels: [{ id: "channel-1", workspace_id: "ws-1" }],
+			conversations: [
+				{ id: "conv-1", workspace_id: "ws-1" },
+				{ id: "conv-1", workspace_id: "ws-2" },
+			],
+			messages: [
+				createMessageRow({
+					id: "msg-1",
+					created_at: "2026-04-28T10:00:00.000Z",
+					body: "one",
+				}),
+				createMessageRow({
+					id: "msg-2",
+					created_at: "2026-04-28T10:00:00.000Z",
+					body: "two",
+				}),
+				createMessageRow({
+					id: "msg-3",
+					created_at: "2026-04-28T10:01:00.000Z",
+					body: "three",
+				}),
+				createMessageRow({
+					id: "msg-4",
+					created_at: "2026-04-28T10:02:00.000Z",
+					body: "four",
+				}),
+				createMessageRow({
+					id: "msg-cross",
+					workspace_id: "ws-2",
+					created_at: "2026-04-28T10:03:00.000Z",
+					body: "cross workspace",
+				}),
+			],
+		});
+
+	it("returns the latest page in ascending render order with a stable watermark", async () => {
+		const { admin } = seed();
+
+		const page = await listConversationMessagesFromSupabase(admin, {
+			workspaceId: "ws-1",
+			conversationId: "conv-1",
+			limit: 3,
+		});
+
+		expect(page?.messages.map((message) => message.id)).toEqual([
+			"msg-2",
+			"msg-3",
+			"msg-4",
+		]);
+		expect(page?.pageInfo).toEqual({
+			hasMoreBefore: true,
+			latestWatermark: {
+				createdAt: "2026-04-28T10:02:00.000Z",
+				id: "msg-4",
+			},
+		});
+	});
+
+	it("returns after-watermark deltas using created_at and id tie-breakers", async () => {
+		const { admin } = seed();
+
+		const page = await listConversationMessagesFromSupabase(admin, {
+			workspaceId: "ws-1",
+			conversationId: "conv-1",
+			limit: 10,
+			after: {
+				createdAt: "2026-04-28T10:00:00.000Z",
+				id: "msg-1",
+			},
+		});
+
+		expect(page?.messages.map((message) => message.id)).toEqual([
+			"msg-2",
+			"msg-3",
+			"msg-4",
+		]);
+		expect(page?.pageInfo.hasMoreBefore).toBe(false);
+	});
+
+	it("returns older history before a cursor in ascending render order", async () => {
+		const { admin } = seed();
+
+		const page = await listConversationMessagesFromSupabase(admin, {
+			workspaceId: "ws-1",
+			conversationId: "conv-1",
+			limit: 2,
+			before: {
+				createdAt: "2026-04-28T10:01:00.000Z",
+				id: "msg-3",
+			},
+		});
+
+		expect(page?.messages.map((message) => message.id)).toEqual([
+			"msg-1",
+			"msg-2",
+		]);
+		expect(page?.pageInfo.hasMoreBefore).toBe(false);
+	});
+
+	it("requires both workspace_id and conversation_id filters on message reads", async () => {
+		const { admin, calls } = seed();
+
+		await listConversationMessagesFromSupabase(admin, {
+			workspaceId: "ws-1",
+			conversationId: "conv-1",
+			limit: 2,
+		});
+
+		const messageCalls = calls.filter((call) => call.table === "messages");
+		expect(messageCalls.length).toBeGreaterThan(0);
+		for (const call of messageCalls) {
+			expect(call.filters).toEqual(
+				expect.arrayContaining([
+					{ column: "workspace_id", value: "ws-1" },
+					{ column: "conversation_id", value: "conv-1" },
+				]),
+			);
+		}
+	});
+
+	it("does not read messages when the workspace-scoped conversation is missing", async () => {
+		const { admin, calls } = seed();
+
+		const page = await listConversationMessagesFromSupabase(admin, {
+			workspaceId: "ws-missing",
+			conversationId: "conv-1",
+			limit: 2,
+		});
+
+		expect(page).toBeNull();
+		expect(calls.some((call) => call.table === "messages")).toBe(false);
 	});
 });

@@ -4,6 +4,7 @@ import {
 	appendOutboundMessage,
 	autoAssignConversationOnReply,
 	createAdminClient,
+	listConversationMessages,
 } from "@repo/database";
 import { NextResponse } from "next/server";
 import { z } from "zod";
@@ -11,6 +12,61 @@ import { publicUrlToStorageKey } from "@/lib/asset-url";
 import { resolveOperatorWorkspaceAccessForRequest } from "@/lib/operator-access";
 
 const sendModeSchema = z.enum(["freeform", "template", "interactive", "media"]);
+const DEFAULT_MESSAGE_LIMIT = 50;
+const MAX_MESSAGE_LIMIT = 200;
+
+const cursorDateSchema = z.string().datetime({ offset: true });
+
+const cursorIdSchema = z.string().trim().min(1).max(128).uuid();
+
+const messageSyncQuerySchema = z
+	.object({
+		limit: z.coerce
+			.number()
+			.int()
+			.positive()
+			.optional()
+			.transform((value) =>
+				Math.min(value ?? DEFAULT_MESSAGE_LIMIT, MAX_MESSAGE_LIMIT),
+			),
+		afterCreatedAt: cursorDateSchema.optional(),
+		afterId: cursorIdSchema.optional(),
+		beforeCreatedAt: cursorDateSchema.optional(),
+		beforeId: cursorIdSchema.optional(),
+	})
+	.superRefine((value, context) => {
+		const hasAfterCreatedAt = Boolean(value.afterCreatedAt);
+		const hasAfterId = Boolean(value.afterId);
+		const hasBeforeCreatedAt = Boolean(value.beforeCreatedAt);
+		const hasBeforeId = Boolean(value.beforeId);
+
+		if (hasAfterCreatedAt !== hasAfterId) {
+			context.addIssue({
+				code: z.ZodIssueCode.custom,
+				message: "afterCreatedAt and afterId must be provided together",
+				path: [hasAfterCreatedAt ? "afterId" : "afterCreatedAt"],
+			});
+		}
+
+		if (hasBeforeCreatedAt !== hasBeforeId) {
+			context.addIssue({
+				code: z.ZodIssueCode.custom,
+				message: "beforeCreatedAt and beforeId must be provided together",
+				path: [hasBeforeCreatedAt ? "beforeId" : "beforeCreatedAt"],
+			});
+		}
+
+		if (
+			(hasAfterCreatedAt || hasAfterId) &&
+			(hasBeforeCreatedAt || hasBeforeId)
+		) {
+			context.addIssue({
+				code: z.ZodIssueCode.custom,
+				message: "after and before cursors are mutually exclusive",
+				path: ["afterCreatedAt"],
+			});
+		}
+	});
 
 const sendMessageSchema = z
 	.object({
@@ -311,6 +367,87 @@ const parseJsonBody = async (request: Request) => {
 		return await request.json();
 	} catch {
 		throw new Error("invalid_json");
+	}
+};
+
+const parseMessageSyncQuery = (request: Request) => {
+	const url = new URL(request.url);
+	const parsed = messageSyncQuerySchema.safeParse({
+		limit: url.searchParams.get("limit") ?? undefined,
+		afterCreatedAt: url.searchParams.get("afterCreatedAt") ?? undefined,
+		afterId: url.searchParams.get("afterId") ?? undefined,
+		beforeCreatedAt: url.searchParams.get("beforeCreatedAt") ?? undefined,
+		beforeId: url.searchParams.get("beforeId") ?? undefined,
+	});
+
+	if (!parsed.success) {
+		throw new Error("invalid_message_cursor");
+	}
+
+	return {
+		limit: parsed.data.limit,
+		...(parsed.data.afterCreatedAt && parsed.data.afterId
+			? {
+					after: {
+						createdAt: parsed.data.afterCreatedAt,
+						id: parsed.data.afterId,
+					},
+				}
+			: {}),
+		...(parsed.data.beforeCreatedAt && parsed.data.beforeId
+			? {
+					before: {
+						createdAt: parsed.data.beforeCreatedAt,
+						id: parsed.data.beforeId,
+					},
+				}
+			: {}),
+	};
+};
+
+export const GET = async (request: Request, context: RouteContext) => {
+	try {
+		const { workspaceId } = await resolveInboxAccess();
+		const { conversationId } = await context.params;
+		const normalizedConversationId = validateConversationId(conversationId);
+		const query = parseMessageSyncQuery(request);
+		const page = await listConversationMessages(
+			normalizedConversationId,
+			workspaceId,
+			query,
+		);
+
+		if (!page) {
+			return NextResponse.json(
+				{ error: "conversation_not_found" },
+				{ status: 404 },
+			);
+		}
+
+		return NextResponse.json(page);
+	} catch (error) {
+		if (error instanceof Error && error.message === "unauthenticated") {
+			return NextResponse.json({ error: "unauthenticated" }, { status: 401 });
+		}
+		if (error instanceof Error && error.message === "forbidden") {
+			return NextResponse.json({ error: "forbidden" }, { status: 403 });
+		}
+		if (error instanceof Error && error.message === "invalid_conversation_id") {
+			return NextResponse.json(
+				{ error: "invalid_conversation_id" },
+				{ status: 400 },
+			);
+		}
+		if (error instanceof Error && error.message === "invalid_message_cursor") {
+			return NextResponse.json(
+				{ error: "invalid_message_cursor" },
+				{ status: 400 },
+			);
+		}
+		return NextResponse.json(
+			{ error: "inbox_message_sync_failed" },
+			{ status: 500 },
+		);
 	}
 };
 

@@ -35,6 +35,17 @@ Campaign launch control patch — lets operators start staged campaign batches f
 - **fix(personalization):** prefer staged recipient/contact `first_name` metadata before falling back to full contact names, avoiding all-caps first-name sends.
 - **test(campaigns):** cover runtime component ordering, first-name precedence, and launch-to-dispatch payload behavior.
 
+## v0.14.4 — 2026-05-01
+
+Inbox local cache foundation patch — adds the staged architecture plan, workspace-scoped message delta API, and browser-safe local cache primitives for cached-first inbox history without enabling cached-first UI behavior yet.
+
+**Highlights:**
+
+- **docs(inbox):** added the implementation plan for IndexedDB-backed inbox cache, delta sync, realtime reconciliation, virtualization, rollout flags, metrics, and privacy guardrails.
+- **feat(inbox):** added `GET /api/inbox/conversations/:conversationId/messages` for latest-page, after-watermark, and before-cursor message sync with workspace-scoped reads.
+- **feat(inbox):** added local cache primitives for conversations, messages, sync state, metadata, retention pruning, workspace cache clearing, and scoped `clientMessageId` optimistic-message reconciliation.
+- **security(cache):** minimized local persistence by whitelisting conversation/contact/media fields and dropping binary blobs, `data:` URLs, and `blob:` URLs from cached media metadata.
+
 ## v0.14.3 — 2026-04-30
 
 Conversation assignment safety patch — prevents ambiguous assignment payloads from clearing ownership unless the operator explicitly chooses to unassign.
