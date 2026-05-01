@@ -191,6 +191,17 @@ const settingsNavGroups: ReadonlyArray<NavGroup> = [
 const isActivePath = (pathname: string, href: string) =>
 	pathname === href || pathname.startsWith(`${href}/`);
 
+const isSubItemActive = (
+	pathname: string,
+	href: string,
+	parentHref: string,
+) => {
+	if (href === parentHref) {
+		return pathname === href;
+	}
+	return isActivePath(pathname, href);
+};
+
 const ACTIVE_RAIL =
 	"relative before:absolute before:left-0 before:top-1.5 before:bottom-1.5 before:w-[2px] before:rounded-r before:bg-primary";
 
@@ -254,6 +265,11 @@ export const OperatorSidebar = ({
 	const pathname = usePathname();
 	const [isSupportOpen, setIsSupportOpen] = useState(false);
 	const [sidebarSearchQuery, setSidebarSearchQuery] = useState("");
+	const [openNavGroups, setOpenNavGroups] = useState<Record<string, boolean>>(
+		{},
+	);
+	const [isOperationsOpen, setIsOperationsOpen] = useState(false);
+	const [isSettingsOpen, setIsSettingsOpen] = useState(false);
 	const { open: openCommandPalette } = useCommandPalette();
 	const t = useTranslations();
 	const currentRole = currentWorkspace.role as WorkspaceMemberRole;
@@ -286,6 +302,7 @@ export const OperatorSidebar = ({
 		"accessManagement",
 	]);
 	const search = sidebarSearchQuery.trim().toLowerCase();
+	const searching = search.length > 0;
 	const filterMatches = (label: string) =>
 		search.length === 0 || label.toLowerCase().includes(search);
 	const filteredMainNav = visibleMainNav
@@ -323,11 +340,17 @@ export const OperatorSidebar = ({
 	const showOperationsItem =
 		canSeeOperations &&
 		(filterMatches(t("sidebar.operations")) || operationSubItems.length > 0);
+	const operationsOpen = searching
+		? true
+		: isOperationsOpen || isActivePath(pathname, "/operations");
 	const showSettingsItem =
 		canSeeSettings &&
 		(filterMatches(t("sidebar.settings")) ||
 			filteredSettingsGroups.length > 0 ||
 			showGettingStartedItem);
+	const settingsOpen = searching
+		? true
+		: isSettingsOpen || isActivePath(pathname, "/settings");
 	const hasSearchMatches =
 		filteredMainNav.length > 0 ||
 		showGettingStartedItem ||
@@ -406,7 +429,16 @@ export const OperatorSidebar = ({
 											<Collapsible
 												key={href}
 												asChild
-												defaultOpen={active || search.length > 0}
+												defaultOpen={active}
+												open={
+													searching ? true : (openNavGroups[href] ?? active)
+												}
+												onOpenChange={(open) =>
+													setOpenNavGroups((current) => ({
+														...current,
+														[href]: open,
+													}))
+												}
 												className="group/collapsible-nav"
 											>
 												<SidebarMenuItem>
@@ -427,9 +459,10 @@ export const OperatorSidebar = ({
 																<SidebarMenuSubItem key={child.href}>
 																	<SidebarMenuSubButton
 																		asChild
-																		isActive={isActivePath(
+																		isActive={isSubItemActive(
 																			pathname,
 																			child.href,
+																			href,
 																		)}
 																	>
 																		<Link href={child.href as Route}>
@@ -469,9 +502,9 @@ export const OperatorSidebar = ({
 								{showOperationsItem && (
 									<Collapsible
 										asChild
-										defaultOpen={
-											isActivePath(pathname, "/operations") || search.length > 0
-										}
+										defaultOpen={isActivePath(pathname, "/operations")}
+										open={operationsOpen}
+										onOpenChange={setIsOperationsOpen}
 										className="group/collapsible-ops"
 									>
 										<SidebarMenuItem>
@@ -495,7 +528,11 @@ export const OperatorSidebar = ({
 														<SidebarMenuSubItem key={item.href}>
 															<SidebarMenuSubButton
 																asChild
-																isActive={isActivePath(pathname, item.href)}
+																isActive={isSubItemActive(
+																	pathname,
+																	item.href,
+																	"/operations",
+																)}
 															>
 																<Link href={item.href as Route}>
 																	<span>{item.label}</span>
@@ -512,9 +549,9 @@ export const OperatorSidebar = ({
 								{showSettingsItem && (
 									<Collapsible
 										asChild
-										defaultOpen={
-											isActivePath(pathname, "/settings") || search.length > 0
-										}
+										defaultOpen={isActivePath(pathname, "/settings")}
+										open={settingsOpen}
+										onOpenChange={setIsSettingsOpen}
 										className="group/collapsible"
 									>
 										<SidebarMenuItem>
