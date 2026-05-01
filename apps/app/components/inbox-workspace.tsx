@@ -1064,27 +1064,12 @@ export const InboxWorkspace = ({
 		void refreshConversations([conversationId]);
 	}, [refreshConversations, selectedConversation?.id]);
 
-	// Realtime subscription: single Supabase Broadcast subscription (BORD-203).
+	// Realtime subscription: Broadcast primary plus postgres_changes fallback.
 	//
-	// Architecture:
-	//   Server publishes to:
-	//     workspace:{id}:messages     — message_received, message_status_updated, message_classified
-	//     workspace:{id}:conversations — conversation_updated, contact_updated, campaign_updated, template_updated
-	//   subscribeToWorkspaceBroadcast opens BOTH channels via @repo/realtime and routes
-	//   events to typed callbacks below.
-	//
-	// Why single broadcast only:
-	//   The previous dual-mode setup subscribed THREE channels simultaneously:
-	//     1. postgres_changes on "workspace-inbox:{ws}" (full WAL stream — DB load at scale)
-	//     2. subscribeToWorkspaceBroadcast on "workspace:{ws}:messages/conversations/typing"
-	//     3. subscribeToWorkspaceLegacy    on "ws:{ws}" (old name — publisher wrote here)
-	//   Channels 2 and 3 had a name mismatch: broadcast.ts published to "ws:{ws}" while
-	//   the new subscriber listened on "workspace:{ws}:*". So channel 2 received no events,
-	//   channel 1 and 3 both fired, producing duplicate refreshConversations() calls on
-	//   every event. postgres_changes also adds WAL load to Postgres for every connected
-	//   operator tab.
-	//   Fix: align publisher to "workspace:{ws}:messages/conversations", remove
-	//   postgres_changes and legacy subscribeToWorkspaceLegacy entirely.
+	// PR #905 moved inbox realtime to workspace Broadcast channels, but production
+	// currently still needs the RLS-backed postgres_changes path as a safety net
+	// for inbound customer messages while broadcast auth/publisher coverage settles.
+	// Keep both paths so customer messages show as new without a manual refresh.
 	//
 	// Debounce: 120 ms coalescing window for burst events (e.g. campaign sends).
 	// Aggregate/null-id events still trigger one debounced full refresh until all
@@ -1117,7 +1102,71 @@ export const InboxWorkspace = ({
 			}, 120);
 		};
 
-		// ── Broadcast subscription (single path via @repo/realtime) ────────────
+		const handleMessageChange = (event: {
+			eventType?: string;
+			new?: Record<string, unknown>;
+			old?: Record<string, unknown>;
+		}) => {
+			const record = event.new ?? event.old;
+			const conversationId =
+				record && typeof record.conversation_id === "string"
+					? record.conversation_id
+					: null;
+			queueConversationRefresh(conversationId);
+			const notification = buildNotificationForRealtimePayload({
+				eventType: event.eventType,
+				new: event.new,
+			});
+			if (notification) {
+				onInboundMessage(
+					conversationId ?? notification.conversationId,
+					notification,
+				);
+			} else if (
+				event.eventType === "INSERT" &&
+				event.new &&
+				event.new.direction === "inbound"
+			) {
+				void _notifyForInboundMessage(event.new);
+			}
+		};
+
+		const handleConversationChange = (event: {
+			new?: Record<string, unknown>;
+			old?: Record<string, unknown>;
+		}) => {
+			const record = event.new ?? event.old;
+			const conversationId =
+				record && typeof record.id === "string" ? record.id : null;
+			queueConversationRefresh(conversationId);
+		};
+
+		// ── postgres_changes safety net ─────────────────────────────────────
+		const realtimeChannel = supabase
+			.channel(`workspace-inbox:${workspaceId}`)
+			.on(
+				"postgres_changes",
+				{
+					event: "*",
+					schema: "public",
+					table: "messages",
+					filter: `workspace_id=eq.${workspaceId}`,
+				},
+				handleMessageChange,
+			)
+			.on(
+				"postgres_changes",
+				{
+					event: "*",
+					schema: "public",
+					table: "conversations",
+					filter: `workspace_id=eq.${workspaceId}`,
+				},
+				handleConversationChange,
+			)
+			.subscribe();
+
+		// ── Broadcast subscription via @repo/realtime ───────────────────────
 		const { unsubscribe } = subscribeToWorkspaceBroadcast(
 			supabase,
 			workspaceId,
@@ -1187,12 +1236,14 @@ export const InboxWorkspace = ({
 			}
 			pendingConversationRefreshIdsRef.current.clear();
 			unsubscribe();
+			void supabase.removeChannel(realtimeChannel);
 		};
 	}, [
 		workspaceId,
 		refreshConversations,
 		onInboundMessage,
 		buildNotificationForRealtimePayload,
+		_notifyForInboundMessage,
 	]);
 
 	const enqueuePendingSend = useCallback(
