@@ -9,6 +9,7 @@ import {
 } from "@repo/design-system/components/ui/popover";
 import { ScrollArea } from "@repo/design-system/components/ui/scroll-area";
 import { CheckIcon, PlusIcon, SearchIcon, TagIcon, XIcon } from "lucide-react";
+import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { LabelBadge } from "./label-badge";
 
@@ -25,6 +26,7 @@ export const LabelPicker = ({
 	conversationId,
 	onLabelsChange,
 }: LabelPickerProps) => {
+	const t = useTranslations("inbox.labelPicker");
 	const [isOpen, setIsOpen] = useState(false);
 	const [workspaceLabels, setWorkspaceLabels] = useState<ConversationLabel[]>(
 		[],
@@ -206,7 +208,7 @@ export const LabelPicker = ({
 						className="gap-1.5 text-xs h-6 px-2"
 					>
 						<TagIcon className="size-3" />
-						Label
+						{t("label")}
 					</Button>
 				</PopoverTrigger>
 				<PopoverContent className="w-64 p-0" align="start">
@@ -220,7 +222,7 @@ export const LabelPicker = ({
 									type="text"
 									value={search}
 									onChange={(e) => setSearch(e.target.value)}
-									placeholder="Search or create label…"
+									placeholder={t("searchPlaceholder")}
 									className="flex-1 bg-transparent text-xs outline-none placeholder:text-muted-foreground"
 								/>
 								{search ? (
@@ -240,11 +242,11 @@ export const LabelPicker = ({
 							<div className="p-1">
 								{isLoading ? (
 									<div className="px-2 py-3 text-xs text-muted-foreground">
-										Loading labels…
+										{t("loading")}
 									</div>
 								) : filteredLabels.length === 0 && !search.trim() ? (
 									<div className="px-2 py-3 text-xs text-muted-foreground">
-										No labels yet
+										{t("empty")}
 									</div>
 								) : (
 									filteredLabels.map((label) => {
@@ -297,7 +299,7 @@ export const LabelPicker = ({
 									onClick={() => void handleCreateLabel()}
 								>
 									<PlusIcon className="size-3.5" />
-									Create &quot;{search.trim()}&quot;
+									{t("create", { name: search.trim() })}
 								</button>
 							</div>
 						) : null}

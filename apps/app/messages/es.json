@@ -936,6 +936,98 @@
 				"title": "Selecciona una conversación",
 				"description": "Elige una conversación de la lista o inicia un nuevo mensaje."
 			}
+		},
+		"assign": {
+			"unassigned": "Sin asignar",
+			"searchPlaceholder": "Buscar operadores…",
+			"loading": "Cargando operadores…",
+			"noMatching": "No hay operadores coincidentes",
+			"noneFound": "No se encontraron operadores",
+			"unassign": "Quitar asignación"
+		},
+		"notes": {
+			"title": "Notas internas",
+			"loading": "Cargando notas…",
+			"empty": "Aún no hay notas. Agrega una nota interna abajo.",
+			"edited": "(editada)",
+			"editTitle": "Editar nota",
+			"deleteTitle": "Eliminar nota",
+			"save": "Guardar",
+			"cancel": "Cancelar",
+			"placeholder": "Agregar una nota interna…",
+			"adding": "Agregando…",
+			"addNote": "Agregar nota",
+			"errors": {
+				"create": "No se pudo crear la nota",
+				"delete": "No se pudo eliminar la nota",
+				"update": "No se pudo actualizar la nota"
+			}
+		},
+		"actions": {
+			"ariaLabel": "Acciones de conversación",
+			"pinConversation": "Fijar conversación",
+			"unpinConversation": "Desfijar conversación",
+			"unmute": "Activar sonido",
+			"mute": "Silenciar",
+			"muteFor1Hour": "Durante 1 hora",
+			"muteFor8Hours": "Durante 8 horas",
+			"muteFor24Hours": "Durante 24 horas",
+			"muteUntilUnmute": "Hasta que reactive el sonido",
+			"archiveConversation": "Archivar conversación",
+			"unarchiveConversation": "Desarchivar conversación"
+		},
+		"newConversation": {
+			"title": "Nuevo mensaje",
+			"description": "Busca un contacto existente o crea uno nuevo y luego abre el hilo en la bandeja de entrada.",
+			"findContact": "Buscar un contacto",
+			"searchPlaceholder": "Buscar por nombre, teléfono o email",
+			"searchDescription": "Los resultados usan la búsqueda completa de contactos del workspace, no solo la lista cargada en la bandeja.",
+			"searching": "Buscando contactos…",
+			"selected": "Seleccionado",
+			"noMatching": "No hay contactos coincidentes. Crea uno abajo.",
+			"typeToSearch": "Escribe al menos 2 caracteres para buscar contactos.",
+			"createContact": "Crear un contacto nuevo",
+			"phoneLabel": "Teléfono (E.164)",
+			"cancel": "Cancelar",
+			"createAndOpen": "Crear y abrir",
+			"openThread": "Abrir hilo",
+			"errors": {
+				"search": "No se pueden buscar contactos ahora.",
+				"channelNotFound": "Conecta un canal de WhatsApp antes de iniciar un hilo nuevo.",
+				"start": "No se pudo iniciar esta conversación.",
+				"enterName": "Ingresa un nombre de contacto.",
+				"enterPhone": "Ingresa el número en formato E.164, p. ej. +155****4567.",
+				"duplicatePhone": "Ya existe un contacto con este número. Búscalo arriba.",
+				"create": "No se pudo crear este contacto."
+			}
+		},
+		"messageBubble": {
+			"draft": "Borrador",
+			"approve": "Aprobar",
+			"dismiss": "Descartar",
+			"status": {
+				"failed": "No se pudo enviar",
+				"queued": "En cola",
+				"accepted": "Aceptado",
+				"draft": "Borrador",
+				"sent": "Enviado",
+				"delivered": "Entregado",
+				"read": "Leído"
+			}
+		},
+		"replyPicker": {
+			"insertTitle": "Insertar respuesta guardada",
+			"savedReplies": "Respuestas guardadas",
+			"searchPlaceholder": "Buscar respuestas…",
+			"noMatching": "No hay respuestas coincidentes",
+			"empty": "Aún no hay respuestas guardadas"
+		},
+		"labelPicker": {
+			"label": "Etiqueta",
+			"searchPlaceholder": "Buscar o crear etiqueta…",
+			"loading": "Cargando etiquetas…",
+			"empty": "Aún no hay etiquetas",
+			"create": "Crear “{name}”"
 		}
 	}
 }

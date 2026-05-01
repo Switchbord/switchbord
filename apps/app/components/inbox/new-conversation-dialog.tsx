@@ -21,6 +21,7 @@ import { Input } from "@repo/design-system/components/ui/input";
 import { Separator } from "@repo/design-system/components/ui/separator";
 import type { Contact, Conversation } from "@repo/domain";
 import { MessageSquarePlusIcon, PlusIcon, SearchIcon } from "lucide-react";
+import { useTranslations } from "next-intl";
 import { useEffect, useMemo, useState } from "react";
 
 const E164_REGEX = /^\+[1-9]\d{1,14}$/;
@@ -55,6 +56,7 @@ export const NewConversationDialog = ({
 	onOpenChange,
 	onConversationReady,
 }: NewConversationDialogProps) => {
+	const t = useTranslations("inbox.newConversation");
 	const [query, setQuery] = useState("");
 	const [contacts, setContacts] = useState<Contact[]>([]);
 	const [isSearching, setIsSearching] = useState(false);
@@ -109,7 +111,7 @@ export const NewConversationDialog = ({
 					if (err instanceof DOMException && err.name === "AbortError") {
 						return;
 					}
-					setError("Unable to search contacts right now.");
+					setError(t("errors.search"));
 				})
 				.finally(() => setIsSearching(false));
 		}, 250);
@@ -118,7 +120,7 @@ export const NewConversationDialog = ({
 			clearTimeout(timer);
 			controller.abort();
 		};
-	}, [open, query]);
+	}, [open, query, t]);
 
 	const startConversation = async (contactId: string) => {
 		setIsStarting(true);
@@ -140,8 +142,8 @@ export const NewConversationDialog = ({
 		} catch (err) {
 			setError(
 				err instanceof Error && err.message === "channel_not_found"
-					? "Connect a WhatsApp channel before starting a new thread."
-					: "Unable to start this conversation.",
+					? t("errors.channelNotFound")
+					: t("errors.start"),
 			);
 		} finally {
 			setIsStarting(false);
@@ -152,11 +154,11 @@ export const NewConversationDialog = ({
 		const name = displayName.trim();
 		const phone = phoneE164.trim();
 		if (!name) {
-			setError("Enter a contact name.");
+			setError(t("errors.enterName"));
 			return;
 		}
 		if (!E164_REGEX.test(phone)) {
-			setError("Enter the phone number in E.164 format, e.g. +15551234567.");
+			setError(t("errors.enterPhone"));
 			return;
 		}
 
@@ -178,8 +180,8 @@ export const NewConversationDialog = ({
 		} catch (err) {
 			setError(
 				err instanceof Error && err.message === "contact_phone_duplicate"
-					? "A contact with this phone number already exists. Search for them above."
-					: "Unable to create this contact.",
+					? t("errors.duplicatePhone")
+					: t("errors.create"),
 			);
 		} finally {
 			setIsCreatingContact(false);
@@ -192,41 +194,35 @@ export const NewConversationDialog = ({
 		<Dialog open={open} onOpenChange={onOpenChange}>
 			<DialogContent className="sm:max-w-xl">
 				<DialogHeader>
-					<DialogTitle>New message</DialogTitle>
-					<DialogDescription>
-						Search for an existing contact or create a new one, then open the
-						thread in the inbox.
-					</DialogDescription>
+					<DialogTitle>{t("title")}</DialogTitle>
+					<DialogDescription>{t("description")}</DialogDescription>
 				</DialogHeader>
 
 				<div className="space-y-5">
 					<FieldGroup>
 						<Field>
 							<FieldLabel htmlFor="new-message-contact-search">
-								Find a contact
+								{t("findContact")}
 							</FieldLabel>
 							<div className="relative">
 								<SearchIcon className="-translate-y-1/2 pointer-events-none absolute top-1/2 left-3 size-4 text-muted-foreground" />
 								<Input
 									id="new-message-contact-search"
 									className="pl-9"
-									placeholder="Search by name, phone, or email"
+									placeholder={t("searchPlaceholder")}
 									value={query}
 									onChange={(event) => setQuery(event.target.value)}
 									disabled={busy}
 								/>
 							</div>
-							<FieldDescription>
-								Results use the full workspace contact search, not just the
-								loaded inbox list.
-							</FieldDescription>
+							<FieldDescription>{t("searchDescription")}</FieldDescription>
 						</Field>
 					</FieldGroup>
 
 					<div className="rounded-xl border border-border/70">
 						{isSearching ? (
 							<div className="p-4 text-sm text-muted-foreground">
-								Searching contacts…
+								{t("searching")}
 							</div>
 						) : contacts.length > 0 ? (
 							<div className="max-h-52 overflow-y-auto py-1">
@@ -249,7 +245,7 @@ export const NewConversationDialog = ({
 												</div>
 											</div>
 											<Badge variant={selected ? "default" : "outline"}>
-												{selected ? "Selected" : contact.subscriberStatus}
+												{selected ? t("selected") : contact.subscriberStatus}
 											</Badge>
 										</button>
 									);
@@ -257,9 +253,7 @@ export const NewConversationDialog = ({
 							</div>
 						) : (
 							<div className="p-4 text-sm text-muted-foreground">
-								{query.trim().length >= 2
-									? "No matching contacts. Create one below."
-									: "Type at least 2 characters to search contacts."}
+								{query.trim().length >= 2 ? t("noMatching") : t("typeToSearch")}
 							</div>
 						)}
 					</div>
@@ -269,7 +263,7 @@ export const NewConversationDialog = ({
 					<FieldGroup>
 						<Field>
 							<FieldLabel htmlFor="new-message-contact-name">
-								Create a new contact
+								{t("createContact")}
 							</FieldLabel>
 							<Input
 								id="new-message-contact-name"
@@ -281,7 +275,7 @@ export const NewConversationDialog = ({
 						</Field>
 						<Field>
 							<FieldLabel htmlFor="new-message-contact-phone">
-								Phone (E.164)
+								{t("phoneLabel")}
 							</FieldLabel>
 							<Input
 								id="new-message-contact-phone"
@@ -301,7 +295,7 @@ export const NewConversationDialog = ({
 						onClick={() => onOpenChange(false)}
 						disabled={busy}
 					>
-						Cancel
+						{t("cancel")}
 					</Button>
 					<Button
 						variant="outline"
@@ -309,7 +303,7 @@ export const NewConversationDialog = ({
 						disabled={busy || !displayName.trim() || !phoneE164.trim()}
 					>
 						<PlusIcon data-icon="inline-start" />
-						Create and open
+						{t("createAndOpen")}
 					</Button>
 					<Button
 						onClick={() =>
@@ -318,7 +312,7 @@ export const NewConversationDialog = ({
 						disabled={busy || !selectedContact}
 					>
 						<MessageSquarePlusIcon data-icon="inline-start" />
-						Open thread
+						{t("openThread")}
 					</Button>
 				</DialogFooter>
 			</DialogContent>
