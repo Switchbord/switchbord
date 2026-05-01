@@ -798,6 +798,14 @@ const Page = async () => {
 										{footer("columns.compare.respondIo")}
 									</Link>
 								</li>
+								<li>
+									<Link
+										href={"/compare/charles" as Route}
+										className="text-muted-foreground transition-colors hover:text-foreground"
+									>
+										{footer("columns.compare.charles")}
+									</Link>
+								</li>
 								{/* vs Sinch and vs Superchat comparison pages planned — see BORD-185 follow-ups */}
 							</ul>
 						</div>

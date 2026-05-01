@@ -397,7 +397,8 @@
 			},
 			"compare": {
 				"title": "Confronta",
-				"respondIo": "vs respond.io"
+				"respondIo": "vs respond.io",
+				"charles": "vs Charles"
 			}
 		},
 		"license": "Licenza MIT / AGPLv3",
