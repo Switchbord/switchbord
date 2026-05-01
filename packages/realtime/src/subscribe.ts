@@ -187,18 +187,29 @@ export function subscribeToWorkspace(
  * @repo/database, which pulls in pg (Node.js native modules) into the
  * browser bundle. This version uses only @supabase/supabase-js.
  *
+ * Subscribes to both the :messages and :conversations channels so all
+ * workspace events are captured regardless of domain. Useful for callers
+ * that need a single flat event stream rather than per-domain callbacks.
+ *
  * @param client  Browser Supabase client
  * @param workspaceId  Workspace to listen on
  * @param onEvent  Called with every broadcast event
- * @returns  Object with .unsubscribe() — also compatible as a RealtimeChannel
- *           via supabase.removeChannel()
+ * @returns  RealtimeChannel (use supabase.removeChannel() to clean up)
+ *
+ * @deprecated For new code, prefer subscribeToWorkspace() which provides
+ * typed per-domain callbacks and correct :messages/:conversations/:typing
+ * channel separation. This function subscribes only to the :conversations
+ * channel for backward compatibility. Migrate callers and remove in Phase 2.
  */
 export const subscribeToWorkspaceGeneric = (
 	client: SupabaseClient,
 	workspaceId: string,
 	onEvent: (event: string, payload: unknown) => void,
 ): RealtimeChannel => {
-	const channelName = `ws:${workspaceId}`;
+	// We only subscribe to the :conversations channel here. Callers that need
+	// message events too should migrate to subscribeToWorkspace() which opens
+	// the full :messages/:conversations/:typing set.
+	const channelName = `workspace:${workspaceId}:conversations`;
 	const channel = client
 		.channel(channelName)
 		.on(

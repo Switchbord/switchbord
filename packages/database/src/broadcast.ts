@@ -5,16 +5,32 @@
  * - Publishing events to workspace-scoped Broadcast channels
  * - Subscribing to workspace-scoped Broadcast channels
  *
- * Channel naming convention: `ws:{workspaceId}`
- * Message shape: `{ event: BroadcastEventType, payload: unknown }`
+ * Channel naming convention (aligned with @repo/realtime subscribe.ts):
+ *   workspace:{workspaceId}:messages     — message.new, message_received,
+ *                                          message_status_updated, message_classified
+ *   workspace:{workspaceId}:conversations — conversation_updated, contact_updated,
+ *                                           campaign_updated, template_updated
  *
- * This is an additive layer alongside existing postgres_changes subscriptions.
- * The two run in parallel during migration; postgres_changes will be removed
- * in a later ticket once Broadcast is verified in production.
+ * The old `ws:{workspaceId}` single-channel scheme is retired. The server-side
+ * publisher now writes directly to the scoped channels so the client subscriber
+ * in @repo/realtime receives events without channel-name mismatch.
+ *
+ * Publisher/subscriber channel alignment:
+ *   broadcastEvent()             → packages/database/src/broadcast.ts  (server)
+ *   subscribeToWorkspace()       → packages/realtime/src/subscribe.ts   (client)
  */
 import type { RealtimeChannel, SupabaseClient } from "@supabase/supabase-js";
 import { createAdminClient } from "./admin-client";
 import type { BroadcastEventType } from "./broadcast-events";
+import {
+	CAMPAIGN_UPDATED,
+	CONTACT_UPDATED,
+	CONVERSATION_UPDATED,
+	MESSAGE_CLASSIFIED,
+	MESSAGE_RECEIVED,
+	MESSAGE_STATUS_UPDATED,
+	TEMPLATE_UPDATED,
+} from "./broadcast-events";
 
 // ---------------------------------------------------------------------------
 // Broadcast message shape
@@ -29,16 +45,40 @@ export interface BroadcastMessage {
 // Channel helpers
 // ---------------------------------------------------------------------------
 
-/** Build the channel name for a workspace-scoped Broadcast channel. */
+/**
+ * Return the canonical broadcast channel name for a given event type.
+ *
+ * Message-domain events go to the :messages channel; everything else
+ * (conversation metadata, contacts, campaigns, templates) goes to the
+ * :conversations channel. This matches the subscriber layout in
+ * packages/realtime/src/subscribe.ts.
+ */
+export const workspaceChannelNameForEvent = (
+	workspaceId: string,
+	event: BroadcastEventType,
+): string => {
+	const messageEvents: readonly BroadcastEventType[] = [
+		MESSAGE_RECEIVED,
+		MESSAGE_STATUS_UPDATED,
+		MESSAGE_CLASSIFIED,
+	];
+	const suffix = messageEvents.includes(event) ? "messages" : "conversations";
+	return `workspace:${workspaceId}:${suffix}`;
+};
+
+/**
+ * @deprecated Use workspaceChannelNameForEvent. Kept for external callers
+ * that import this symbol; will be removed in Phase 2.
+ */
 export const workspaceChannelName = (workspaceId: string): string =>
-	`ws:${workspaceId}`;
+	`workspace:${workspaceId}:conversations`;
 
 // ---------------------------------------------------------------------------
 // Publish
 // ---------------------------------------------------------------------------
 
 /**
- * Publish a broadcast event to a workspace-scoped channel.
+ * Publish a broadcast event to the appropriate workspace-scoped channel.
  *
  * Intended for server-side use (admin client) after write operations.
  * Uses httpSend() (REST-backed broadcast) instead of send() so that the
@@ -58,7 +98,7 @@ export const broadcastEvent = async (
 	try {
 		const admin: SupabaseClient = createAdminClient();
 
-		const channelName = workspaceChannelName(workspaceId);
+		const channelName = workspaceChannelNameForEvent(workspaceId, event);
 		// Use httpSend() — the correct API for server-side broadcast without a
 		// persistent WebSocket. send() requires an active subscription and
 		// silently degrades to REST with a deprecation warning when called on an
@@ -78,7 +118,7 @@ export const broadcastEvent = async (
 	} catch (error) {
 		// Broadcast is best-effort. Log but never throw.
 		console.error(
-			`[broadcast] Failed to publish ${event} to ws:${workspaceId}:`,
+			`[broadcast] Failed to publish ${event} to workspace channel:`,
 			error,
 		);
 	}
@@ -96,6 +136,11 @@ export type BroadcastEventHandler = (
 /**
  * Subscribe to a workspace-scoped Broadcast channel.
  *
+ * @deprecated Use subscribeToWorkspace from @repo/realtime instead, which
+ * subscribes to the correctly scoped :messages/:conversations/:typing channels.
+ * This function is retained for callers that import from @repo/database directly
+ * and will be removed in Phase 2 of BORD-203.
+ *
  * Returns the RealtimeChannel so the caller can clean up via
  * `supabase.removeChannel(channel)`.
  */
@@ -104,7 +149,10 @@ export const subscribeToWorkspace = (
 	workspaceId: string,
 	onEvent: BroadcastEventHandler,
 ): RealtimeChannel => {
-	const channelName = workspaceChannelName(workspaceId);
+	// Listen on the conversations channel for backward compatibility.
+	// The caller should migrate to @repo/realtime subscribeToWorkspace which
+	// covers both :messages and :conversations channels.
+	const channelName = `workspace:${workspaceId}:conversations`;
 
 	const channel = client
 		.channel(channelName)
@@ -118,4 +166,16 @@ export const subscribeToWorkspace = (
 		.subscribe();
 
 	return channel;
+};
+
+// Re-export event constants for convenience so callers can import from
+// a single location without pulling in broadcast-events.ts separately.
+export {
+	CAMPAIGN_UPDATED,
+	CONTACT_UPDATED,
+	CONVERSATION_UPDATED,
+	MESSAGE_CLASSIFIED,
+	MESSAGE_RECEIVED,
+	MESSAGE_STATUS_UPDATED,
+	TEMPLATE_UPDATED,
 };

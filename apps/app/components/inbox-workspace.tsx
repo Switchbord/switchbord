@@ -31,13 +31,7 @@ import type {
 	RuntimeStatus,
 	Template,
 } from "@repo/domain";
-import {
-	CONVERSATION_UPDATED_DB as CONVERSATION_UPDATED,
-	MESSAGE_RECEIVED,
-	MESSAGE_STATUS_UPDATED,
-	subscribeToWorkspace as subscribeToWorkspaceBroadcast,
-	subscribeToWorkspaceGeneric as subscribeToWorkspaceLegacy,
-} from "@repo/realtime";
+import { subscribeToWorkspace as subscribeToWorkspaceBroadcast } from "@repo/realtime";
 import {
 	ArchiveIcon,
 	CheckIcon,
@@ -447,6 +441,10 @@ export const InboxWorkspace = ({
 	const initialContactStartAttemptedRef = useRef(false);
 	const preferencesLoadedRef = useRef(false);
 	const lastSavedFiltersRef = useRef(JSON.stringify(filters));
+	// Track when each conversation was last hydrated from SSR or a full
+	// getConversationById fetch so we can skip the redundant mount-time refresh
+	// for conversations that were already freshly loaded.
+	const lastHydratedAtRef = useRef<Map<string, number>>(new Map());
 	const composeRef = useRef<HTMLTextAreaElement | null>(null);
 	const searchInputRef = useRef<HTMLInputElement | null>(null);
 	const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -732,7 +730,11 @@ export const InboxWorkspace = ({
 		[],
 	);
 
-	const notifyForInboundMessage = useCallback(
+	// notifyForInboundMessage was previously called from the postgres_changes
+	// INSERT handler. The broadcast path handles notification via onInboundMessage
+	// directly in the realtime useEffect. Kept here for compatibility with any
+	// remaining callers in the component.
+	const _notifyForInboundMessage = useCallback(
 		(record: Record<string, unknown>) =>
 			notifyForInboundMessageRecord({
 				record,
@@ -949,6 +951,12 @@ export const InboxWorkspace = ({
 		setHasMoreConversations(
 			initialConversations.length >= DEFAULT_INBOX_PAGE_SIZE,
 		);
+		// Record hydration times for SSR-loaded conversations so the mount-time
+		// selection refresh can skip re-fetching conversations that were just loaded.
+		const now = Date.now();
+		for (const c of initialConversations) {
+			lastHydratedAtRef.current.set(c.id, now);
+		}
 		setSelectedId((current) => {
 			const preferredId =
 				initialConversationId &&
@@ -1029,40 +1037,46 @@ export const InboxWorkspace = ({
 	]);
 
 	// Refresh selected conversation when switching in case data changed while idle.
+	// Skip the refresh if the conversation was freshly loaded from SSR or a recent
+	// fetch (within 5 seconds) to avoid a redundant round-trip on initial mount.
+	const HYDRATION_FRESHNESS_MS = 5_000;
 	useEffect(() => {
 		if (!selectedConversation?.id) {
 			return;
 		}
-
-		void refreshConversations([selectedConversation.id]);
+		const conversationId = selectedConversation.id;
+		const lastHydrated = lastHydratedAtRef.current.get(conversationId) ?? 0;
+		if (Date.now() - lastHydrated < HYDRATION_FRESHNESS_MS) {
+			// Data was loaded very recently (SSR or prior fetch). Skip the refresh.
+			return;
+		}
+		void refreshConversations([conversationId]);
 	}, [refreshConversations, selectedConversation?.id]);
 
-	// Realtime subscription: refresh conversation list/detail for message + status changes.
+	// Realtime subscription: single Supabase Broadcast subscription (BORD-203).
 	//
-	// BORD-203: Feature-flagged migration from postgres_changes → Supabase Broadcast.
+	// Architecture:
+	//   Server publishes to:
+	//     workspace:{id}:messages     — message_received, message_status_updated, message_classified
+	//     workspace:{id}:conversations — conversation_updated, contact_updated, campaign_updated, template_updated
+	//   subscribeToWorkspaceBroadcast opens BOTH channels via @repo/realtime and routes
+	//   events to typed callbacks below.
 	//
-	// When USE_BROADCAST_REALTIME=true (or FLAG_BROADCAST_REALTIME=true):
-	//   Primary: Broadcast channels (workspace:{id}:messages, :conversations)
-	//   Fallback: postgres_changes subscription remains active as backup
+	// Why single broadcast only:
+	//   The previous dual-mode setup subscribed THREE channels simultaneously:
+	//     1. postgres_changes on "workspace-inbox:{ws}" (full WAL stream — DB load at scale)
+	//     2. subscribeToWorkspaceBroadcast on "workspace:{ws}:messages/conversations/typing"
+	//     3. subscribeToWorkspaceLegacy    on "ws:{ws}" (old name — publisher wrote here)
+	//   Channels 2 and 3 had a name mismatch: broadcast.ts published to "ws:{ws}" while
+	//   the new subscriber listened on "workspace:{ws}:*". So channel 2 received no events,
+	//   channel 1 and 3 both fired, producing duplicate refreshConversations() calls on
+	//   every event. postgres_changes also adds WAL load to Postgres for every connected
+	//   operator tab.
+	//   Fix: align publisher to "workspace:{ws}:messages/conversations", remove
+	//   postgres_changes and legacy subscribeToWorkspaceLegacy entirely.
 	//
-	// When USE_BROADCAST_REALTIME=false or unset (default):
-	//   Primary: postgres_changes subscription (existing behaviour)
-	//   Fallback: Broadcast listener remains active as backup
-	//
-	// Both systems run in parallel during the migration period to ensure
-	// zero message loss. Once Broadcast is verified in production, the
-	// postgres_changes path will be removed entirely.
-	//
-	// ── Migration Guide ──────────────────────────────────────────────
-	// Phase 1 (current): Dual-mode with feature flag toggle.
-	//   - Set FLAG_BROADCAST_REALTIME=true to make Broadcast primary.
-	//   - postgres_changes still subscribes as safety net.
-	//   - Monitor for missed events via parity diff.
-	// Phase 2 (next): Remove postgres_changes subscription code.
-	//   - Delete the postgres_changes `.on()` chain below.
-	//   - Remove `subscribeToWorkspaceLegacy` import.
-	//   - Keep Broadcast-only subscription.
-	// ──────────────────────────────────────────────────────────────────
+	// Debounce: 120 ms coalescing window for burst events (e.g. campaign sends).
+	// Null-id events: dropped instead of triggering a full-list reload.
 	useEffect(() => {
 		if (!workspaceId) {
 			return;
@@ -1070,15 +1084,12 @@ export const InboxWorkspace = ({
 
 		const supabase = createBrowserSupabaseClient();
 
-		// Feature flag: check USE_BROADCAST_REALTIME env var
-		const _useBroadcastRealtime =
-			typeof window !== "undefined" &&
-			(process.env.NEXT_PUBLIC_USE_BROADCAST_REALTIME === "true" ||
-				localStorage.getItem("USE_BROADCAST_REALTIME") === "true");
-
 		const queueConversationRefresh = (conversationId: string | null) => {
 			if (!conversationId) {
-				void refreshConversations();
+				// Drop events without a conversation id. A full-list reload on every
+				// unscoped event is too expensive at scale; we rely on conversation-scoped
+				// events for correctness. If a full refresh is genuinely needed it should
+				// carry a conversationId in its payload.
 				return;
 			}
 
@@ -1095,72 +1106,8 @@ export const InboxWorkspace = ({
 			}, 120);
 		};
 
-		const handleMessageChange = (event: {
-			eventType?: string;
-			new?: Record<string, unknown>;
-			old?: Record<string, unknown>;
-		}) => {
-			const record = event.new ?? event.old;
-			const conversationId =
-				record && typeof record.conversation_id === "string"
-					? record.conversation_id
-					: null;
-			queueConversationRefresh(conversationId);
-			const notification = buildNotificationForRealtimePayload({
-				eventType: event.eventType,
-				new: event.new,
-			});
-			if (notification) {
-				onInboundMessage(
-					conversationId ?? notification.conversationId,
-					notification,
-				);
-			} else if (
-				event.eventType === "INSERT" &&
-				event.new &&
-				event.new.direction === "inbound"
-			) {
-				void notifyForInboundMessage(event.new);
-			}
-		};
-
-		const handleConversationChange = (event: {
-			new?: Record<string, unknown>;
-			old?: Record<string, unknown>;
-		}) => {
-			const record = event.new ?? event.old;
-			const conversationId =
-				record && typeof record.id === "string" ? record.id : null;
-			queueConversationRefresh(conversationId);
-		};
-
-		// ── postgres_changes subscription (legacy path) ────────────────
-		const realtimeChannel = supabase
-			.channel(`workspace-inbox:${workspaceId}`)
-			.on(
-				"postgres_changes",
-				{
-					event: "*",
-					schema: "public",
-					table: "messages",
-					filter: `workspace_id=eq.${workspaceId}`,
-				},
-				handleMessageChange,
-			)
-			.on(
-				"postgres_changes",
-				{
-					event: "*",
-					schema: "public",
-					table: "conversations",
-					filter: `workspace_id=eq.${workspaceId}`,
-				},
-				handleConversationChange,
-			)
-			.subscribe();
-
-		// ── Broadcast subscription (new path via @repo/realtime) ───────
-		const unsubscribeBroadcast = subscribeToWorkspaceBroadcast(
+		// ── Broadcast subscription (single path via @repo/realtime) ────────────
+		const { unsubscribe } = subscribeToWorkspaceBroadcast(
 			supabase,
 			workspaceId,
 			{
@@ -1181,21 +1128,27 @@ export const InboxWorkspace = ({
 					queueConversationRefresh(
 						typeof payload.conversationId === "string"
 							? payload.conversationId
-							: null,
+							: typeof payload.conversation_id === "string"
+								? payload.conversation_id
+								: null,
 					);
 				},
 				onConversationUpdated: (payload) => {
 					queueConversationRefresh(
 						typeof payload.conversationId === "string"
 							? payload.conversationId
-							: null,
+							: typeof payload.id === "string"
+								? payload.id
+								: null,
 					);
 				},
 				onConversationCreated: (payload) => {
 					queueConversationRefresh(
 						typeof payload.conversationId === "string"
 							? payload.conversationId
-							: null,
+							: typeof payload.id === "string"
+								? payload.id
+								: null,
 					);
 				},
 				onTypingStart: () => {
@@ -1207,38 +1160,14 @@ export const InboxWorkspace = ({
 			},
 		);
 
-		// ── Legacy Broadcast subscription (from @repo/database) ────────
-		// Kept as additional safety net during migration. Will be removed
-		// in Phase 2 along with the postgres_changes code above.
-		const broadcastChannel = subscribeToWorkspaceLegacy(
-			supabase,
-			workspaceId,
-			(event, payload) => {
-				if (
-					event === MESSAGE_RECEIVED ||
-					event === MESSAGE_STATUS_UPDATED ||
-					event === CONVERSATION_UPDATED
-				) {
-					const p = payload as {
-						conversationId?: string;
-						conversation_id?: string;
-					};
-					const cid = p.conversationId ?? p.conversation_id ?? null;
-					queueConversationRefresh(cid);
-					if (event === MESSAGE_RECEIVED && payload) {
-						const notification = buildNotificationForRealtimePayload(
-							payload as Record<string, unknown>,
-						);
-						if (notification) {
-							onInboundMessage(
-								cid ?? notification.conversationId,
-								notification,
-							);
-						}
-					}
-				}
-			},
-		);
+		// Legacy broadcast events arriving on :conversations channel
+		// (message_received, message_status_updated from @repo/database broadcastEvent).
+		// subscribeToWorkspaceBroadcast opens :messages + :conversations so these arrive
+		// via onMessageNew / onMessageUpdated above once server publish aligns.
+		// The legacy MESSAGE_RECEIVED / CONVERSATION_UPDATED constants are handled
+		// by the onMessageNew/onConversationUpdated callbacks transparently because
+		// subscribeToWorkspaceBroadcast matches both "message.new" and "message_received"
+		// event strings.
 
 		return () => {
 			if (refreshDebounceRef.current) {
@@ -1246,16 +1175,13 @@ export const InboxWorkspace = ({
 				refreshDebounceRef.current = null;
 			}
 			pendingConversationRefreshIdsRef.current.clear();
-			unsubscribeBroadcast.unsubscribe();
-			void supabase.removeChannel(realtimeChannel);
-			void supabase.removeChannel(broadcastChannel);
+			unsubscribe();
 		};
 	}, [
 		workspaceId,
 		refreshConversations,
 		onInboundMessage,
 		buildNotificationForRealtimePayload,
-		notifyForInboundMessage,
 	]);
 
 	const enqueuePendingSend = useCallback(
@@ -1851,20 +1777,15 @@ export const InboxWorkspace = ({
 			)
 			.subscribe();
 
-		// BORD-203: Broadcast listener for draft changes alongside postgres_changes.
-		// Uses workspaceId from component props; falls back to empty (no-op) if unavailable.
-		const draftBroadcastChannel = workspaceId
-			? subscribeToWorkspaceLegacy(supabase, workspaceId, (event) => {
-					if (event === MESSAGE_RECEIVED) {
-						void fetchPendingDrafts(conversationId);
-					}
-				})
-			: null;
+		// The draft broadcast listener previously used the legacy ws:{ws} channel
+		// which is now deprecated. Draft visibility is handled via postgres_changes
+		// on the message_drafts table above, which remains appropriate for per-row
+		// change tracking (unlike workspace-level message events, there is no
+		// broadcast publish path for draft mutations). Remove the legacy broadcast
+		// secondary listener to avoid an orphaned subscription.
 
 		return () => {
 			void supabase.removeChannel(channel);
-			if (draftBroadcastChannel)
-				void supabase.removeChannel(draftBroadcastChannel);
 		};
 	}, [fetchPendingDrafts, selectedConversation?.id, draftsEndpointMissing]);
 

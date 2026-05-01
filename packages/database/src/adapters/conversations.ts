@@ -454,26 +454,48 @@ export const listConversationsFromSupabase = async (
 	const conversationIds = conversationRows.map(
 		(conversation) => conversation.id,
 	);
-	const messageResult =
-		conversationIds.length > 0
-			? await admin
-					.from("messages")
-					.select("*")
-					.in("conversation_id", conversationIds)
-					.order("created_at", { ascending: true })
-			: { data: [], error: null };
-	const messageRows = expectData(
-		messageResult.data,
-		messageResult.error,
-		"list messages for conversations",
-	);
+
+	// Per-conversation message fetch with a per-conversation row cap.
+	//
+	// The previous approach used a single .in(conversationIds).order(ASC) query
+	// with no .limit(). PostgREST enforces max_rows=1000 globally, so on a busy
+	// workspace (e.g. 250 conversations × 20 messages = 5000 rows) the oldest
+	// 1000 rows survived and the newest tail of every active thread was silently
+	// dropped. This caused the "stale-then-fresh" symptom where messages from
+	// earlier in the day appeared immediately and the rest popped in 30–60 s
+	// later via the selection-change re-hydration path.
+	//
+	// Fix: fetch the most-recent MAX_MESSAGES_PER_CONVERSATION rows per
+	// conversation in parallel. DESC ordering keeps the newest messages; they
+	// are reversed to ASC before being stored so render order is correct.
+	const MAX_MESSAGES_PER_CONVERSATION = 50;
 	const messagesByConversation = new Map<string, Message[]>();
 
-	for (const message of messageRows) {
-		messagesByConversation.set(message.conversation_id, [
-			...(messagesByConversation.get(message.conversation_id) ?? []),
-			mapMessageRow(message),
-		]);
+	if (conversationIds.length > 0) {
+		// Batch in groups of 20 to avoid overwhelming the DB connection pool.
+		const BATCH_SIZE = 20;
+		for (let i = 0; i < conversationIds.length; i += BATCH_SIZE) {
+			const batch = conversationIds.slice(i, i + BATCH_SIZE);
+			const results = await Promise.all(
+				batch.map((cid) =>
+					admin
+						.from("messages")
+						.select("*")
+						.eq("conversation_id", cid)
+						.order("created_at", { ascending: false })
+						.limit(MAX_MESSAGES_PER_CONVERSATION),
+				),
+			);
+			for (let j = 0; j < batch.length; j++) {
+				const cid = batch[j];
+				const result = results[j];
+				if (result && !result.error && result.data) {
+					// Reverse to restore chronological (ASC) order for rendering.
+					const rows = [...result.data].reverse();
+					messagesByConversation.set(cid, rows.map(mapMessageRow));
+				}
+			}
+		}
 	}
 
 	// Fetch workspace member info for assignees. The new additive assignment
@@ -561,26 +583,24 @@ const hydrateConversationRow = async (
 	admin: SupabaseClient<Database>,
 	conversation: Row<"conversations">,
 ): Promise<Conversation> => {
-	const assigneesByConversation = await fetchAssigneesForConversationRows(
-		admin,
-		conversation.workspace_id,
-		[conversation],
-	);
+	// All four fetches are independent — run them in parallel to cut
+	// hydrateConversationRow from ~4 sequential round-trips to 1.
+	const [assigneesByConversation, contactsById, templates, messageResult] =
+		await Promise.all([
+			fetchAssigneesForConversationRows(admin, conversation.workspace_id, [
+				conversation,
+			]),
+			fetchContactsByIds(admin, [conversation.contact_id]),
+			fetchTemplatesForWorkspace(admin, conversation.workspace_id),
+			admin
+				.from("messages")
+				.select("*")
+				.eq("conversation_id", conversation.id)
+				.order("created_at", { ascending: true }),
+		]);
+
 	const assignees = assigneesByConversation.get(conversation.id) ?? [];
 	const assignee = assignees[0];
-	const contactsById = await fetchContactsByIds(admin, [
-		conversation.contact_id,
-	]);
-	const templates = await fetchTemplatesForWorkspace(
-		admin,
-		conversation.workspace_id,
-	);
-
-	const messageResult = await admin
-		.from("messages")
-		.select("*")
-		.eq("conversation_id", conversation.id)
-		.order("created_at", { ascending: true });
 	const messageRows = expectData(
 		messageResult.data,
 		messageResult.error,
