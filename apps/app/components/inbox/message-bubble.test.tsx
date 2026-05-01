@@ -1,7 +1,17 @@
 import type { Message } from "@repo/domain";
 import { render, screen, within } from "@testing-library/react";
+import { NextIntlClientProvider } from "next-intl";
+import type { ReactNode } from "react";
 import { describe, expect, it } from "vitest";
+import messages from "../../messages/en.json";
 import { MessageBubble } from "./message-bubble";
+
+const renderWithIntl = (children: ReactNode) =>
+	render(
+		<NextIntlClientProvider locale="en" messages={messages}>
+			{children}
+		</NextIntlClientProvider>,
+	);
 
 const baseMessage = (overrides: Partial<Message> = {}): Message => ({
 	id: "msg-1",
@@ -21,7 +31,7 @@ describe("MessageBubble", () => {
 				"This is a very long inbound customer message that should stay visible inside the bubble rather than being clipped or forced into a single horizontal line.",
 		).join(" ");
 
-		const { container } = render(
+		const { container } = renderWithIntl(
 			<MessageBubble
 				message={baseMessage({ body: longText })}
 				isRunStart
@@ -44,7 +54,7 @@ describe("MessageBubble", () => {
 	});
 
 	it("shows authorLabel on inbound run-start bubbles", () => {
-		render(
+		renderWithIntl(
 			<MessageBubble
 				message={baseMessage({ direction: "inbound", authorLabel: "Alice" })}
 				isRunStart
@@ -55,7 +65,7 @@ describe("MessageBubble", () => {
 	});
 
 	it("shows authorLabel on outbound run-start bubbles for agent attribution", () => {
-		render(
+		renderWithIntl(
 			<MessageBubble
 				message={baseMessage({
 					direction: "outbound",
@@ -70,7 +80,7 @@ describe("MessageBubble", () => {
 	});
 
 	it("does not show authorLabel on outbound mid-run bubbles", () => {
-		const { container } = render(
+		const { container } = renderWithIntl(
 			<MessageBubble
 				message={baseMessage({
 					direction: "outbound",
@@ -85,7 +95,7 @@ describe("MessageBubble", () => {
 	});
 
 	it("renders image media and caption text together for inbound image messages", () => {
-		render(
+		renderWithIntl(
 			<MessageBubble
 				message={baseMessage({
 					body: "Opening day photo",

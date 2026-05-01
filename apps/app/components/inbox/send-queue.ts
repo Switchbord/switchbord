@@ -2,11 +2,15 @@ import type { Message } from "@repo/domain";
 
 export type PendingSendPayload = {
 	readonly body: string;
-	readonly sendMode: "freeform" | "template";
+	readonly sendMode: "freeform" | "template" | "media";
 	readonly clientMessageId: string;
 	readonly templateName?: string;
 	readonly templateLocale?: string;
 	readonly templateComponents?: readonly import("@repo/whatsapp").TemplateComponent[];
+	readonly mediaUrl?: string;
+	readonly mediaType?: "image" | "video" | "document" | "audio";
+	readonly mediaCaption?: string;
+	readonly mediaFilename?: string;
 };
 
 export type PendingSendRequest = {
@@ -14,6 +18,32 @@ export type PendingSendRequest = {
 	readonly localMessageId: string;
 	readonly message: Message;
 	readonly payload: PendingSendPayload;
+};
+
+export const hasClientMessageId = (message: Message, clientMessageId: string) =>
+	message.id === clientMessageId ||
+	message.meta?.clientMessageId === clientMessageId ||
+	message.meta?.client_message_id === clientMessageId;
+
+export const replaceLocalMessageByClientId = (
+	messages: readonly Message[],
+	localMessageId: string,
+	serverMessage: Message,
+): Message[] => {
+	let replaced = false;
+	const next = messages.flatMap((message) => {
+		if (message.id === serverMessage.id) return [];
+		if (
+			message.id !== localMessageId &&
+			!hasClientMessageId(serverMessage, message.id) &&
+			!hasClientMessageId(message, localMessageId)
+		) {
+			return [message];
+		}
+		replaced = true;
+		return [serverMessage];
+	});
+	return replaced ? next : [...next, serverMessage];
 };
 
 export type PendingSendError = {
@@ -29,13 +59,15 @@ export const buildOptimisticMessage = ({
 	sendMode,
 	templateName,
 	authorLabel,
+	media,
 	localMessageId = createLocalMessageId(),
 	createdAt = new Date().toISOString(),
 }: {
 	readonly body: string;
-	readonly sendMode: "freeform" | "template";
+	readonly sendMode: "freeform" | "template" | "media";
 	readonly templateName?: string;
 	readonly authorLabel?: string;
+	readonly media?: Message["media"];
 	readonly localMessageId?: string;
 	readonly createdAt?: string;
 }): Message => ({
@@ -47,22 +79,8 @@ export const buildOptimisticMessage = ({
 	body,
 	createdAt,
 	templateName,
+	media,
 });
-
-const replaceLocalMessage = (
-	messages: readonly Message[],
-	localMessageId: string,
-	serverMessage: Message,
-): Message[] => {
-	let replaced = false;
-	const next = messages.flatMap((message) => {
-		if (message.id === serverMessage.id) return [];
-		if (message.id !== localMessageId) return [message];
-		replaced = true;
-		return [serverMessage];
-	});
-	return replaced ? next : [...next, serverMessage];
-};
 
 export const markPendingSendAccepted = <
 	TConversation extends { messages: readonly Message[] },
@@ -73,7 +91,7 @@ export const markPendingSendAccepted = <
 ): TConversation => ({
 	...conversation,
 	lastMessageAt: serverMessage.createdAt,
-	messages: replaceLocalMessage(
+	messages: replaceLocalMessageByClientId(
 		conversation.messages,
 		request.localMessageId,
 		serverMessage,

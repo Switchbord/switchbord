@@ -107,11 +107,14 @@ import { PresenceIndicator } from "./inbox/presence-indicator";
 import { SendModeHint } from "./inbox/send-mode-hint";
 import {
 	buildOptimisticMessage,
+	createLocalMessageId,
+	hasClientMessageId,
 	markPendingSendAccepted,
 	markPendingSendFailed,
 	type PendingSendError,
 	type PendingSendPayload,
 	type PendingSendRequest,
+	replaceLocalMessageByClientId,
 	sendPendingMessage,
 } from "./inbox/send-queue";
 import { TypingIndicator } from "./inbox/typing-indicator";
@@ -194,15 +197,23 @@ const mergeMessagesPreservingLocal = (
 	current: readonly Message[],
 	incoming: readonly Message[],
 ): Message[] => {
-	const incomingIds = new Set(incoming.map((message) => message.id));
-	const localOnly = current.filter(
-		(message) =>
-			message.id.startsWith("local-") && !incomingIds.has(message.id),
-	);
-	if (localOnly.length === 0) {
-		return [...incoming];
+	let merged = [...incoming];
+	for (const localMessage of current) {
+		if (!localMessage.id.startsWith("local-")) continue;
+		const serverMessage = incoming.find((message) =>
+			hasClientMessageId(message, localMessage.id),
+		);
+		if (serverMessage) {
+			merged = replaceLocalMessageByClientId(
+				merged,
+				localMessage.id,
+				serverMessage,
+			);
+			continue;
+		}
+		merged.push(localMessage);
 	}
-	return [...incoming, ...localOnly].sort(
+	return merged.sort(
 		(a, b) => toTimestamp(a.createdAt) - toTimestamp(b.createdAt),
 	);
 };
@@ -1298,6 +1309,7 @@ export const InboxWorkspace = ({
 				body: request.message.body,
 				sendMode: request.payload.sendMode,
 				templateName: request.message.templateName,
+				media: request.message.media,
 			});
 			const retryPayload: PendingSendPayload = request.payload;
 			enqueuePendingSend({
@@ -1420,16 +1432,25 @@ export const InboxWorkspace = ({
 				filename: string;
 			};
 
-			// 2. Optimistic message
+			// 2. Optimistic message — include a media object so the bubble
+			// renders thumbnails immediately while preserving the operator label.
+			const optimisticCaption = draft.trim() || undefined;
+			const localMessageId = createLocalMessageId();
 			const optimisticMessage: Message = {
-				id: `local-${Date.now()}`,
+				id: localMessageId,
 				direction: "outbound",
 				deliveryStatus: "queued",
 				sendMode: "media",
 				authorLabel: currentOperator?.name ?? t("operatorFallback"),
-				body: draft.trim() || uploadData.filename,
+				body: optimisticCaption ?? "",
 				createdAt: new Date().toISOString(),
 				meta: { mediaType: uploadData.mediaType },
+				media: {
+					type: uploadData.mediaType,
+					url: uploadData.publicUrl,
+					caption: optimisticCaption,
+					filename: uploadData.filename,
+				},
 			};
 
 			let rollbackSnapshot: { readonly lastMessageAt: string } | null = null;
@@ -1456,9 +1477,11 @@ export const InboxWorkspace = ({
 					body: JSON.stringify({
 						body: captionAtSend || "",
 						sendMode: "media",
+						clientMessageId: localMessageId,
 						mediaUrl: uploadData.publicUrl,
 						mediaType: uploadData.mediaType,
 						mediaFilename: uploadData.filename,
+						...(captionAtSend ? { mediaCaption: captionAtSend } : {}),
 					}),
 				},
 			);
@@ -1504,7 +1527,15 @@ export const InboxWorkspace = ({
 			setIsUploading(false);
 			setIsRefreshingConversation(false);
 		}
-	}, [attachedFile, draft, isUploading, clearDraft, refreshConversations]);
+	}, [
+		attachedFile,
+		draft,
+		isUploading,
+		clearDraft,
+		refreshConversations,
+		currentOperator?.name,
+		t,
+	]);
 
 	// BORD-349: batch send path. Used when the user pastes / drops more
 	// than one file at once. Semantics (see ./inbox/batch-send.ts):
@@ -1568,6 +1599,7 @@ export const InboxWorkspace = ({
 										mediaUrl: meta.publicUrl,
 										mediaType: meta.mediaType,
 										mediaFilename: meta.filename,
+										...(caption ? { mediaCaption: caption } : {}),
 									}),
 								},
 							);

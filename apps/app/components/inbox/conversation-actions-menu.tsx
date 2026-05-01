@@ -19,6 +19,7 @@ import {
 	MoreHorizontalIcon,
 	PinIcon,
 } from "lucide-react";
+import { useTranslations } from "next-intl";
 import { useCallback, useState } from "react";
 
 export interface ConversationActionsState {
@@ -60,6 +61,7 @@ export const ConversationActionsMenu = ({
 	state,
 	onChange,
 }: ConversationActionsMenuProps) => {
+	const t = useTranslations("inbox.actions");
 	const [busy, setBusy] = useState(false);
 	const [err, setErr] = useState<string | null>(null);
 
@@ -126,7 +128,7 @@ export const ConversationActionsMenu = ({
 						variant="ghost"
 						size="icon"
 						className="size-8"
-						aria-label="Conversation actions"
+						aria-label={t("ariaLabel")}
 						disabled={busy}
 					>
 						<MoreHorizontalIcon className="size-4" />
@@ -135,31 +137,31 @@ export const ConversationActionsMenu = ({
 				<DropdownMenuContent align="end" className="w-52">
 					<DropdownMenuItem onSelect={togglePin}>
 						<PinIcon className="size-4" />
-						{state.pinned ? "Unpin" : "Pin"} conversation
+						{state.pinned ? t("unpinConversation") : t("pinConversation")}
 					</DropdownMenuItem>
 					{state.mutedUntil ? (
 						<DropdownMenuItem onSelect={unmute}>
 							<BellOffIcon className="size-4" />
-							Unmute
+							{t("unmute")}
 						</DropdownMenuItem>
 					) : (
 						<DropdownMenuSub>
 							<DropdownMenuSubTrigger>
 								<BellOffIcon className="size-4" />
-								Mute
+								{t("mute")}
 							</DropdownMenuSubTrigger>
 							<DropdownMenuSubContent>
 								<DropdownMenuItem onSelect={() => mute(1)}>
-									For 1 hour
+									{t("muteFor1Hour")}
 								</DropdownMenuItem>
 								<DropdownMenuItem onSelect={() => mute(8)}>
-									For 8 hours
+									{t("muteFor8Hours")}
 								</DropdownMenuItem>
 								<DropdownMenuItem onSelect={() => mute(24)}>
-									For 24 hours
+									{t("muteFor24Hours")}
 								</DropdownMenuItem>
 								<DropdownMenuItem onSelect={() => mute("forever")}>
-									Until I unmute
+									{t("muteUntilUnmute")}
 								</DropdownMenuItem>
 							</DropdownMenuSubContent>
 						</DropdownMenuSub>
@@ -167,7 +169,9 @@ export const ConversationActionsMenu = ({
 					<DropdownMenuSeparator />
 					<DropdownMenuItem onSelect={toggleArchive}>
 						<ArchiveIcon className="size-4" />
-						{state.archived ? "Unarchive" : "Archive"} conversation
+						{state.archived
+							? t("unarchiveConversation")
+							: t("archiveConversation")}
 					</DropdownMenuItem>
 				</DropdownMenuContent>
 			</DropdownMenu>

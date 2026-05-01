@@ -936,6 +936,98 @@
 				"title": "Select a conversation",
 				"description": "Choose a conversation from the list or start a new message."
 			}
+		},
+		"assign": {
+			"unassigned": "Unassigned",
+			"searchPlaceholder": "Search operators…",
+			"loading": "Loading operators…",
+			"noMatching": "No matching operators",
+			"noneFound": "No operators found",
+			"unassign": "Unassign"
+		},
+		"notes": {
+			"title": "Internal Notes",
+			"loading": "Loading notes…",
+			"empty": "No notes yet. Add an internal note below.",
+			"edited": "(edited)",
+			"editTitle": "Edit note",
+			"deleteTitle": "Delete note",
+			"save": "Save",
+			"cancel": "Cancel",
+			"placeholder": "Add an internal note…",
+			"adding": "Adding…",
+			"addNote": "Add Note",
+			"errors": {
+				"create": "Failed to create note",
+				"delete": "Failed to delete note",
+				"update": "Failed to update note"
+			}
+		},
+		"actions": {
+			"ariaLabel": "Conversation actions",
+			"pinConversation": "Pin conversation",
+			"unpinConversation": "Unpin conversation",
+			"unmute": "Unmute",
+			"mute": "Mute",
+			"muteFor1Hour": "For 1 hour",
+			"muteFor8Hours": "For 8 hours",
+			"muteFor24Hours": "For 24 hours",
+			"muteUntilUnmute": "Until I unmute",
+			"archiveConversation": "Archive conversation",
+			"unarchiveConversation": "Unarchive conversation"
+		},
+		"newConversation": {
+			"title": "New message",
+			"description": "Search for an existing contact or create a new one, then open the thread in the inbox.",
+			"findContact": "Find a contact",
+			"searchPlaceholder": "Search by name, phone, or email",
+			"searchDescription": "Results use the full workspace contact search, not just the loaded inbox list.",
+			"searching": "Searching contacts…",
+			"selected": "Selected",
+			"noMatching": "No matching contacts. Create one below.",
+			"typeToSearch": "Type at least 2 characters to search contacts.",
+			"createContact": "Create a new contact",
+			"phoneLabel": "Phone (E.164)",
+			"cancel": "Cancel",
+			"createAndOpen": "Create and open",
+			"openThread": "Open thread",
+			"errors": {
+				"search": "Unable to search contacts right now.",
+				"channelNotFound": "Connect a WhatsApp channel before starting a new thread.",
+				"start": "Unable to start this conversation.",
+				"enterName": "Enter a contact name.",
+				"enterPhone": "Enter the phone number in E.164 format, e.g. +155****4567.",
+				"duplicatePhone": "A contact with this phone number already exists. Search for them above.",
+				"create": "Unable to create this contact."
+			}
+		},
+		"messageBubble": {
+			"draft": "Draft",
+			"approve": "Approve",
+			"dismiss": "Dismiss",
+			"status": {
+				"failed": "Failed to send",
+				"queued": "Queued",
+				"accepted": "Accepted",
+				"draft": "Draft",
+				"sent": "Sent",
+				"delivered": "Delivered",
+				"read": "Read"
+			}
+		},
+		"replyPicker": {
+			"insertTitle": "Insert saved reply",
+			"savedReplies": "Saved replies",
+			"searchPlaceholder": "Search replies…",
+			"noMatching": "No matching replies",
+			"empty": "No saved replies yet"
+		},
+		"labelPicker": {
+			"label": "Label",
+			"searchPlaceholder": "Search or create label…",
+			"loading": "Loading labels…",
+			"empty": "No labels yet",
+			"create": "Create “{name}”"
 		}
 	}
 }

@@ -1429,6 +1429,8 @@ export const appendOutboundMessage = async (
 	void broadcastEvent(workspaceId, MESSAGE_RECEIVED, {
 		conversationId,
 		messageId: message?.id,
+		clientMessageId: message?.meta?.clientMessageId,
+		client_message_id: message?.meta?.client_message_id,
 	});
 	void broadcastEvent(workspaceId, CONVERSATION_UPDATED, { conversationId });
 	// BORD-220: Emit message.sent event

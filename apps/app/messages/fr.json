@@ -870,7 +870,9 @@
 				"empty": "Aucune conversation archivée"
 			},
 			"shortcuts": {
-				"title": "Raccourcis clavier"
+				"title": "Raccourcis clavier",
+				"muteNotifications": "Couper le son des notifications",
+				"unmuteNotifications": "Réactiver le son des notifications"
 			},
 			"stats": {
 				"archived": "archivés",
@@ -934,6 +936,98 @@
 				"title": "Sélectionner une conversation",
 				"description": "Choisissez une conversation dans la liste ou commencez un nouveau message."
 			}
+		},
+		"assign": {
+			"unassigned": "Non assignée",
+			"searchPlaceholder": "Rechercher des opérateurs…",
+			"loading": "Chargement des opérateurs…",
+			"noMatching": "Aucun opérateur correspondant",
+			"noneFound": "Aucun opérateur trouvé",
+			"unassign": "Retirer l’assignation"
+		},
+		"notes": {
+			"title": "Notes internes",
+			"loading": "Chargement des notes…",
+			"empty": "Aucune note pour le moment. Ajoutez une note interne ci-dessous.",
+			"edited": "(modifiée)",
+			"editTitle": "Modifier la note",
+			"deleteTitle": "Supprimer la note",
+			"save": "Enregistrer",
+			"cancel": "Annuler",
+			"placeholder": "Ajouter une note interne…",
+			"adding": "Ajout…",
+			"addNote": "Ajouter une note",
+			"errors": {
+				"create": "Impossible de créer la note",
+				"delete": "Impossible de supprimer la note",
+				"update": "Impossible de mettre à jour la note"
+			}
+		},
+		"actions": {
+			"ariaLabel": "Actions de conversation",
+			"pinConversation": "Épingler la conversation",
+			"unpinConversation": "Désépingler la conversation",
+			"unmute": "Réactiver",
+			"mute": "Mettre en sourdine",
+			"muteFor1Hour": "Pendant 1 heure",
+			"muteFor8Hours": "Pendant 8 heures",
+			"muteFor24Hours": "Pendant 24 heures",
+			"muteUntilUnmute": "Jusqu’à réactivation",
+			"archiveConversation": "Archiver la conversation",
+			"unarchiveConversation": "Désarchiver la conversation"
+		},
+		"newConversation": {
+			"title": "Nouveau message",
+			"description": "Recherchez un contact existant ou créez-en un nouveau, puis ouvrez le fil dans la boîte de réception.",
+			"findContact": "Trouver un contact",
+			"searchPlaceholder": "Rechercher par nom, téléphone ou e-mail",
+			"searchDescription": "Les résultats utilisent la recherche complète des contacts de l’espace de travail, pas seulement la liste chargée dans la boîte de réception.",
+			"searching": "Recherche de contacts…",
+			"selected": "Sélectionné",
+			"noMatching": "Aucun contact correspondant. Créez-en un ci-dessous.",
+			"typeToSearch": "Saisissez au moins 2 caractères pour rechercher des contacts.",
+			"createContact": "Créer un nouveau contact",
+			"phoneLabel": "Téléphone (E.164)",
+			"cancel": "Annuler",
+			"createAndOpen": "Créer et ouvrir",
+			"openThread": "Ouvrir le fil",
+			"errors": {
+				"search": "Impossible de rechercher des contacts pour le moment.",
+				"channelNotFound": "Connectez un canal WhatsApp avant de démarrer un nouveau fil.",
+				"start": "Impossible de démarrer cette conversation.",
+				"enterName": "Saisissez un nom de contact.",
+				"enterPhone": "Saisissez le numéro au format E.164, p. ex. +155****4567.",
+				"duplicatePhone": "Un contact avec ce numéro existe déjà. Recherchez-le ci-dessus.",
+				"create": "Impossible de créer ce contact."
+			}
+		},
+		"messageBubble": {
+			"draft": "Brouillon",
+			"approve": "Approuver",
+			"dismiss": "Ignorer",
+			"status": {
+				"failed": "Échec de l’envoi",
+				"queued": "En file d’attente",
+				"accepted": "Accepté",
+				"draft": "Brouillon",
+				"sent": "Envoyé",
+				"delivered": "Distribué",
+				"read": "Lu"
+			}
+		},
+		"replyPicker": {
+			"insertTitle": "Insérer une réponse enregistrée",
+			"savedReplies": "Réponses enregistrées",
+			"searchPlaceholder": "Rechercher des réponses…",
+			"noMatching": "Aucune réponse correspondante",
+			"empty": "Aucune réponse enregistrée"
+		},
+		"labelPicker": {
+			"label": "Libellé",
+			"searchPlaceholder": "Rechercher ou créer un libellé…",
+			"loading": "Chargement des libellés…",
+			"empty": "Aucun libellé",
+			"create": "Créer « {name} »"
 		}
 	}
 }
