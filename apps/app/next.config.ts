@@ -6,6 +6,33 @@ import { env } from "@/env";
 
 const withNextIntl = createNextIntlPlugin("./i18n/request.ts");
 
+/**
+ * Origins from which inbound media (PDFs, etc.) may be framed for in-app
+ * preview. We derive these from STORAGE_PUBLIC_URL / STORAGE_ENDPOINT at
+ * build time so that operators self-hosting on a different storage host
+ * (e.g. Railway-MinIO, Cloudflare R2) automatically get a permissive
+ * `frame-src` directive without editing CSP by hand.
+ */
+const storageFrameOrigins = (() => {
+	const origins = new Set<string>();
+	for (const raw of [
+		process.env.STORAGE_PUBLIC_URL,
+		process.env.STORAGE_ENDPOINT,
+	]) {
+		if (!raw) continue;
+		try {
+			origins.add(new URL(raw).origin);
+		} catch {
+			// Ignore malformed URLs; CSP stays at default.
+		}
+	}
+	return Array.from(origins);
+})();
+
+const frameSrcDirective = ["frame-src 'self'", ...storageFrameOrigins].join(
+	" ",
+);
+
 const securityHeaders = [
 	{
 		key: "Content-Security-Policy",
@@ -18,6 +45,7 @@ const securityHeaders = [
 			"font-src 'self' data:",
 			"connect-src 'self' https://*.supabase.co wss://*.supabase.co https://api.linear.app https://api.anthropic.com https://api.openai.com https://us.i.posthog.com https://us.posthog.com https://eu.i.posthog.com https://eu.posthog.com https://eu-assets.i.posthog.com https://fpnpmcdn.net https://fpjscdn.net https://*.fpjs.io https://*.ingest.sentry.io https://*.ingest.de.sentry.io",
 			"worker-src 'self' blob:",
+			frameSrcDirective,
 			"frame-ancestors 'none'",
 		].join("; "),
 	},
