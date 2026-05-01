@@ -1,0 +1,18 @@
+---
+title: "Campaign Start Controls"
+version: "v0.14.5"
+date: "2026-05-01"
+summary: "Draft campaigns with staged recipients can now be started from /campaigns, with image-header templates and proper first-name personalization preserved in dispatch."
+---
+
+## What's new in v0.14.5
+
+### Campaign launch from the app
+
+- Draft campaigns with materialized queued recipients now show a guarded Start campaign action on `/campaigns`.
+- Starting a campaign sets it running and enqueues a workspace-scoped `campaign.dispatch` job after the operator acknowledges the queued recipient count.
+
+### Safer template dispatch
+
+- Campaign dispatch now merges runtime template components before body variables, so IMAGE-header templates such as `futura_v10_inspiration_photos_b` keep their header image when launched from the product UI.
+- Template personalization now prefers staged recipient first-name metadata or contact `first_name` metadata before falling back to the contact display name.

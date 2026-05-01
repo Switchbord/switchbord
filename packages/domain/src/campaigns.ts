@@ -48,6 +48,8 @@ export const campaignTemplateBindingSchema = z
 		templateName: z.string().min(1).optional(),
 		locale: z.string().min(1),
 		variables: z.array(campaignTemplateVariableSchema).default([]),
+		runtimeComponents: z.array(z.record(z.string(), z.unknown())).optional(),
+		sourceFirstNameColumn: z.string().min(1).optional(),
 	})
 	.refine(
 		(value) =>

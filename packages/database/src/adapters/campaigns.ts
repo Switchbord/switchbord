@@ -52,7 +52,6 @@ export const mapCampaignStatus = (
 
 type CampaignRowForDomain = Pick<
 	Row<"campaigns">,
-	// biome-ignore lint/suspicious/noExplicitAny: auto_archive_after_hours not yet in generated types
 	"audience" | "id" | "metadata" | "name" | "send_start_at" | "status"
 > & { readonly auto_archive_after_hours?: number | null };
 
@@ -71,6 +70,8 @@ type CampaignTemplateBindingForDispatch = {
 	readonly templateName?: string;
 	readonly locale?: string;
 	readonly variables: readonly CampaignTemplateVariable[];
+	readonly runtimeComponents?: readonly TemplateComponent[];
+	readonly sourceFirstNameColumn?: string;
 };
 
 type CampaignLaunchPreflightResult = {
@@ -111,6 +112,11 @@ type CampaignContactPersonalization = Pick<
 	"consent_state" | "id" | "metadata" | "name"
 >;
 
+type CampaignRecipientPersonalization = {
+	readonly id?: string;
+	readonly metadata?: Json;
+};
+
 const asRecord = (value: unknown): Record<string, unknown> | null =>
 	typeof value === "object" && value !== null && !Array.isArray(value)
 		? (value as Record<string, unknown>)
@@ -124,12 +130,59 @@ const nonEmptyString = (value: unknown): string | undefined => {
 	return trimmed.length > 0 ? trimmed : undefined;
 };
 
+const parseRuntimeTemplateComponents = (
+	value: unknown,
+): readonly TemplateComponent[] | undefined => {
+	if (!Array.isArray(value)) {
+		return undefined;
+	}
+
+	const components = value.flatMap((component): TemplateComponent[] => {
+		const record = asRecord(component);
+		const type = nonEmptyString(record?.type);
+		if (
+			!record ||
+			!["header", "body", "footer", "button"].includes(type ?? "")
+		) {
+			return [];
+		}
+		const templateComponent: TemplateComponent = {
+			type: type as TemplateComponent["type"],
+			...(nonEmptyString(record.sub_type)
+				? {
+						sub_type: nonEmptyString(
+							record.sub_type,
+						) as TemplateComponent["sub_type"],
+					}
+				: {}),
+			...(typeof record.index === "number"
+				? { index: record.index }
+				: typeof record.index === "string"
+					? { index: Number.parseInt(record.index, 10) }
+					: {}),
+			...(Array.isArray(record.parameters)
+				? {
+						parameters: record.parameters as TemplateComponent["parameters"],
+					}
+				: {}),
+		};
+		return [templateComponent];
+	});
+
+	return components.length > 0 ? components : undefined;
+};
+
 const extractTemplateBindingForDispatch = (
 	metadata: Json,
 ): CampaignTemplateBindingForDispatch | undefined => {
 	const parsedBinding = parseCampaignMetadata(metadata)?.templateBinding;
 	if (parsedBinding) {
-		return parsedBinding;
+		return {
+			...parsedBinding,
+			runtimeComponents: parseRuntimeTemplateComponents(
+				parsedBinding.runtimeComponents,
+			),
+		};
 	}
 
 	// Be permissive for legacy campaign metadata where templateBinding.locale was
@@ -150,6 +203,10 @@ const extractTemplateBindingForDispatch = (
 		templateName: nonEmptyString(rawBinding.templateName),
 		locale: nonEmptyString(rawBinding.locale),
 		variables,
+		runtimeComponents: parseRuntimeTemplateComponents(
+			rawBinding.runtimeComponents,
+		),
+		sourceFirstNameColumn: nonEmptyString(rawBinding.sourceFirstNameColumn),
 	};
 };
 
@@ -159,10 +216,20 @@ const resolveContactName = (
 
 const resolveContactFirstName = (
 	contact: CampaignContactPersonalization | undefined,
+	recipient?: CampaignRecipientPersonalization,
 ): string | undefined => {
-	const explicitFirstName = nonEmptyString(
-		asRecord(contact?.metadata)?.first_name,
-	);
+	const recipientMetadata = asRecord(recipient?.metadata);
+	const stagedFirstName =
+		nonEmptyString(recipientMetadata?.firstName) ??
+		nonEmptyString(recipientMetadata?.first_name);
+	if (stagedFirstName) {
+		return stagedFirstName;
+	}
+
+	const contactMetadata = asRecord(contact?.metadata);
+	const explicitFirstName =
+		nonEmptyString(contactMetadata?.first_name) ??
+		nonEmptyString(contactMetadata?.firstName);
 	if (explicitFirstName) {
 		return explicitFirstName;
 	}
@@ -174,6 +241,7 @@ const resolveContactFirstName = (
 const resolveCampaignTemplateVariableText = (
 	variable: CampaignTemplateVariable,
 	contact: CampaignContactPersonalization | undefined,
+	recipient?: CampaignRecipientPersonalization,
 ): string => {
 	const fallback =
 		nonEmptyString(variable.fallback) ?? DEFAULT_TEMPLATE_VARIABLE_FALLBACK;
@@ -184,31 +252,39 @@ const resolveCampaignTemplateVariableText = (
 		case "contact.name":
 			return resolveContactName(contact) ?? fallback;
 		case "contact.first_name":
-			return resolveContactFirstName(contact) ?? fallback;
+			return resolveContactFirstName(contact, recipient) ?? fallback;
 	}
 };
 
-const buildCampaignTemplateComponents = (
+export const buildCampaignTemplateComponents = (
 	variables: readonly CampaignTemplateVariable[],
 	contact: CampaignContactPersonalization | undefined,
+	options: {
+		readonly recipient?: CampaignRecipientPersonalization;
+		readonly runtimeComponents?: readonly TemplateComponent[];
+	} = {},
 ): readonly TemplateComponent[] => {
 	const bodyVariables = variables
 		.filter((variable) => variable.component === "body")
 		.sort((left, right) => left.index - right.index);
 
-	if (bodyVariables.length === 0) {
-		return [];
-	}
+	const components = [...(options.runtimeComponents ?? [])];
 
-	return [
-		{
+	if (bodyVariables.length > 0) {
+		components.push({
 			type: "body",
 			parameters: bodyVariables.map((variable) => ({
 				type: "text" as const,
-				text: resolveCampaignTemplateVariableText(variable, contact),
+				text: resolveCampaignTemplateVariableText(
+					variable,
+					contact,
+					options.recipient,
+				),
 			})),
-		},
-	];
+		});
+	}
+
+	return components;
 };
 
 const renderCampaignTemplateBodyPreview = (
@@ -239,6 +315,7 @@ export const mapCampaignRowToDomain = (
 	options: {
 		readonly deliveredCount?: number;
 		readonly failedCount?: number;
+		readonly queuedCount?: number;
 		readonly messageTemplate?: string;
 		readonly sentCount?: number;
 	} = {},
@@ -249,6 +326,7 @@ export const mapCampaignRowToDomain = (
 	status: mapCampaignStatus(campaign.status),
 	sendStartAt: campaign.send_start_at ?? undefined,
 	messageTemplate: options.messageTemplate ?? "Unmapped template",
+	queuedCount: options.queuedCount,
 	sentCount: options.sentCount ?? 0,
 	deliveredCount: options.deliveredCount ?? 0,
 	failedCount: options.failedCount ?? 0,
@@ -1665,15 +1743,20 @@ export const listCampaignsFromSupabase = async (
 	);
 	const stats = new Map<
 		string,
-		{ sent: number; delivered: number; failed: number }
+		{ queued: number; sent: number; delivered: number; failed: number }
 	>();
 
 	for (const recipient of recipients) {
 		const current = stats.get(recipient.campaign_id) ?? {
+			queued: 0,
 			sent: 0,
 			delivered: 0,
 			failed: 0,
 		};
+
+		if (recipient.status === "queued") {
+			current.queued += 1;
+		}
 
 		if (
 			recipient.status === "accepted" ||
@@ -1697,6 +1780,7 @@ export const listCampaignsFromSupabase = async (
 
 	return campaignRows.map((campaign) => {
 		const counts = stats.get(campaign.id) ?? {
+			queued: 0,
 			sent: 0,
 			delivered: 0,
 			failed: 0,
@@ -1707,6 +1791,7 @@ export const listCampaignsFromSupabase = async (
 				(campaign.template_id
 					? templateMap.get(campaign.template_id)
 					: undefined) ?? "Unmapped template",
+			queuedCount: counts.queued,
 			sentCount: counts.sent,
 			deliveredCount: counts.delivered,
 			failedCount: counts.failed,
@@ -1746,9 +1831,13 @@ export const getCampaignByIdFromSupabase = async (
 		.eq("workspace_id", workspaceId);
 	const recipients = recipientsResult.data ?? [];
 	let sentCount = 0;
+	let queuedCount = 0;
 	let deliveredCount = 0;
 	let failedCount = 0;
 	for (const r of recipients) {
+		if (r.status === "queued") {
+			queuedCount += 1;
+		}
 		if (
 			r.status === "accepted" ||
 			r.status === "sent" ||
@@ -1767,6 +1856,7 @@ export const getCampaignByIdFromSupabase = async (
 
 	return mapCampaignRowToDomain(data, {
 		messageTemplate: templateName,
+		queuedCount,
 		sentCount,
 		deliveredCount,
 		failedCount,
@@ -2602,6 +2692,7 @@ export const previewCampaignMaterializationInSupabase = async (
 			const templateComponents = buildCampaignTemplateComponents(
 				templateBinding?.variables ?? [],
 				contact,
+				{ runtimeComponents: templateBinding?.runtimeComponents },
 			);
 			return {
 				contactId: contact.id,
@@ -2886,6 +2977,10 @@ export const dispatchCampaignInSupabase = async (
 			const templateComponents = buildCampaignTemplateComponents(
 				templateBinding?.variables ?? [],
 				contact,
+				{
+					recipient,
+					runtimeComponents: templateBinding?.runtimeComponents,
+				},
 			);
 			const messageBody = renderCampaignTemplateBodyPreview(
 				templatePreview,

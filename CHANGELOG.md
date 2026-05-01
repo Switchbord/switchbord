@@ -24,6 +24,17 @@ Normal feature/fix PRs after a release do not need to bump the version if they a
 
 Current mismatch to fix after this PR: only `v0.0.1` exists as a git tag, while `package.json` is `0.12.1`. Before alpha, back-mint missing tags for deliberate release points only if the referenced commits are known and stable; otherwise start strict matching at the next release train (`v0.13.0`) and document earlier sections as historical reconstruction.
 
+## v0.14.5 — 2026-05-01
+
+Campaign launch control patch — lets operators start staged campaign batches from `/campaigns` while preserving image-header template components and staged first-name personalization.
+
+**Highlights:**
+
+- **feat(campaigns):** add a guarded Start campaign action for draft campaigns with materialized queued recipients.
+- **fix(campaigns):** merge campaign runtime template components into dispatch payloads before body variables, enabling V10_b IMAGE-header sends from product dispatch.
+- **fix(personalization):** prefer staged recipient/contact `first_name` metadata before falling back to full contact names, avoiding all-caps first-name sends.
+- **test(campaigns):** cover runtime component ordering, first-name precedence, and launch-to-dispatch payload behavior.
+
 ## v0.14.3 — 2026-04-30
 
 Conversation assignment safety patch — prevents ambiguous assignment payloads from clearing ownership unless the operator explicitly chooses to unassign.

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Json } from "../../types";
 import {
+	buildCampaignTemplateComponents,
 	dispatchCampaignInSupabase,
 	launchCampaignInSupabase,
 	mapCampaignRowToDomain,
@@ -388,6 +389,75 @@ const createContact = (
 });
 
 describe("campaign adapters", () => {
+	it("builds runtime header components before body text and prefers staged/contact first names", () => {
+		const runtimeComponents = [
+			{
+				type: "header" as const,
+				parameters: [
+					{
+						type: "image" as const,
+						image: { link: "https://example.com/futura-v10-b.jpg" },
+					},
+				],
+			},
+		];
+
+		expect(
+			buildCampaignTemplateComponents(
+				[
+					{
+						component: "body",
+						index: 0,
+						source: "contact.first_name",
+						fallback: "cliente",
+					},
+				],
+				createContact("contact-1", "ROSSI MARIA", {
+					metadata: { first_name: "Maria" },
+				}),
+				{
+					recipient: { metadata: { firstName: "Marta" } },
+					runtimeComponents,
+				},
+			),
+		).toMatchObject([
+			{
+				type: "header",
+				parameters: [
+					{
+						type: "image",
+						image: { link: "https://example.com/futura-v10-b.jpg" },
+					},
+				],
+			},
+			{
+				type: "body",
+				parameters: [{ type: "text", text: "Marta" }],
+			},
+		]);
+
+		expect(
+			buildCampaignTemplateComponents(
+				[
+					{
+						component: "body",
+						index: 0,
+						source: "contact.first_name",
+						fallback: "cliente",
+					},
+				],
+				createContact("contact-2", "ROSSI MARIA", {
+					metadata: { first_name: "Maria" },
+				}),
+			),
+		).toMatchObject([
+			{
+				type: "body",
+				parameters: [{ type: "text", text: "Maria" }],
+			},
+		]);
+	});
+
 	it("maps persisted campaign v1 metadata back to the domain campaign", () => {
 		expect(
 			mapCampaignRowToDomain({
@@ -476,6 +546,83 @@ describe("campaign adapters", () => {
 				campaignId: "campaign-1",
 				campaignRecipientId: "recipient-1",
 			},
+		});
+	});
+
+	it("dispatches image-header templates with campaign runtime components and staged first names", async () => {
+		const runtimeComponents = [
+			{
+				type: "header",
+				parameters: [
+					{
+						type: "image",
+						image: { link: "https://example.com/futura-v10-b.jpg" },
+					},
+				],
+			},
+		];
+		const { admin, db } = createFakeAdmin({
+			campaigns: [
+				{
+					...baseCampaign,
+					metadata: {
+						templateBinding: {
+							templateName: "futura_v10_inspiration_photos_b",
+							locale: "it",
+							runtimeComponents,
+							sourceFirstNameColumn: "first_name",
+							variables: [
+								{
+									component: "body",
+									index: 0,
+									source: "contact.first_name",
+									fallback: "cliente",
+								},
+							],
+						},
+					},
+				},
+			],
+			templates: [baseTemplate],
+			contacts: [
+				createContact("contact-1", "ROSSI MARIA", {
+					metadata: { first_name: "Maria" },
+				}),
+			],
+			campaign_recipients: [
+				{
+					...createRecipient("recipient-1", "contact-1"),
+					metadata: { firstName: "Marta" },
+				},
+			],
+		});
+
+		await expect(
+			dispatchCampaignInSupabase(admin as never, "campaign-1", "ws-1"),
+		).resolves.toMatchObject({ dispatched: 1, failed: 0 });
+
+		const expectedComponents = [
+			{
+				type: "header",
+				parameters: [
+					{
+						type: "image",
+						image: { link: "https://example.com/futura-v10-b.jpg" },
+					},
+				],
+			},
+			{
+				type: "body",
+				parameters: [{ type: "text", text: "Marta" }],
+			},
+		];
+		expect(db.messages[0]?.payload).toMatchObject({
+			templateName: "futura_v10_inspiration_photos_b",
+			templateComponents: expectedComponents,
+		});
+		expect(db.outbox_jobs[0]?.payload).toMatchObject({
+			templateName: "futura_v10_inspiration_photos_b",
+			templateComponents: expectedComponents,
 		});
 	});
 
