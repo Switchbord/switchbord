@@ -52,7 +52,6 @@ export const mapCampaignStatus = (
 
 type CampaignRowForDomain = Pick<
 	Row<"campaigns">,
-	// biome-ignore lint/suspicious/noExplicitAny: auto_archive_after_hours not yet in generated types
 	"audience" | "id" | "metadata" | "name" | "send_start_at" | "status"
 > & { readonly auto_archive_after_hours?: number | null };
 

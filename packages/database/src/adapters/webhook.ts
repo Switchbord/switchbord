@@ -21,6 +21,7 @@ import { readWorkspaceSecret } from "../vault-store";
 import { executeCampaignResponseRouteInSupabase } from "./campaigns";
 import { recordConsentEventInSupabase } from "./consent";
 import { upsertInboundContact } from "./contacts";
+import { readConversationActionColumns } from "./conversations";
 import type { JourneyRunWaitSnapshot } from "./journey-engine";
 // BORD-311: journey engine — imported lazily via inline require to avoid circular deps at module load
 // The functions are invoked below after inbound message processing.
@@ -92,6 +93,45 @@ const extractInboundReplyContextMessageId = (
 	const context = readRecord(raw.context);
 	return normalizeInboundButtonId(context?.id as string | null);
 };
+
+// Temporary generated-type-lag shim for archive columns until `archived_at` and
+// `closed_at` are present in TablesUpdate<"conversations"> and the Supabase
+// query builder type.
+type ConversationArchiveMutationResult = {
+	readonly error: { readonly message: string } | null;
+};
+
+type ConversationArchiveUpdate = {
+	readonly archived_at?: string | null;
+	readonly closed_at?: string | null;
+};
+
+type ConversationArchiveFilter = {
+	eq(
+		column: "id" | "workspace_id" | "contact_id",
+		value: string,
+	): ConversationArchiveFilter;
+	is(
+		column: "archived_at",
+		value: null,
+	): Promise<ConversationArchiveMutationResult>;
+	not(
+		column: "archived_at",
+		operator: "is",
+		value: null,
+	): Promise<ConversationArchiveMutationResult>;
+};
+
+type ConversationArchiveMutationClient = SupabaseClient<Database> & {
+	from(table: "conversations"): {
+		update(values: ConversationArchiveUpdate): ConversationArchiveFilter;
+	};
+};
+
+const asConversationArchiveMutationClient = (
+	admin: SupabaseClient<Database>,
+): ConversationArchiveMutationClient =>
+	admin as unknown as ConversationArchiveMutationClient;
 
 const FLOW_RESPONSE_REDACTED_KEYS = new Set([
 	"name",
@@ -889,10 +929,9 @@ export const processStoredWebhookEventInSupabase = async (
 			// fires AFTER this update so clients receive archived_at=null in the update payload.
 			// Note: findOrCreateConversation also clears archived_at in its update path; this
 			// explicit block adds observability logging and acts as a belt-and-suspenders guard.
-			// biome-ignore lint/suspicious/noExplicitAny: archive columns pending generated types
-			const conv = conversation as any;
-			if (conv.archived_at != null) {
-				const unarchiveResult = await (admin as any)
+			const archivedAt = readConversationActionColumns(conversation).archivedAt;
+			if (archivedAt != null) {
+				const unarchiveResult = await asConversationArchiveMutationClient(admin)
 					.from("conversations")
 					.update({ archived_at: null, closed_at: null })
 					.eq("id", conversation.id)
@@ -977,7 +1016,7 @@ export const processStoredWebhookEventInSupabase = async (
 				// The conversation is moved to Archive so operators don't need to manually close it.
 				// Non-fatal: log errors but don't throw.
 				if (consentKeyword === "stop") {
-					const archiveUpdate = await (admin as any)
+					const archiveUpdate = await asConversationArchiveMutationClient(admin)
 						.from("conversations")
 						.update({ archived_at: new Date().toISOString() })
 						.eq("id", conversation.id)
@@ -1307,12 +1346,13 @@ export const processStoredWebhookEventInSupabase = async (
 									.eq("wa_id", waId)
 									.maybeSingle();
 								if (contactRow?.id) {
-									const archiveUpdate = await (admin as any)
-										.from("conversations")
-										.update({ archived_at: new Date().toISOString() })
-										.eq("workspace_id", context.workspaceId)
-										.eq("contact_id", contactRow.id)
-										.is("archived_at", null);
+									const archiveUpdate =
+										await asConversationArchiveMutationClient(admin)
+											.from("conversations")
+											.update({ archived_at: new Date().toISOString() })
+											.eq("workspace_id", context.workspaceId)
+											.eq("contact_id", contactRow.id)
+											.is("archived_at", null);
 									if (archiveUpdate.error) {
 										console.error(
 											`[webhook] failed to auto-archive on user_preferences opt-out for contact ${contactRow.id}:`,

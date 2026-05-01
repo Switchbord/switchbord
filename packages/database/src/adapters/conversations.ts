@@ -73,6 +73,21 @@ export const resolveServiceWindowClosesAt = (
 // BORD-349: pin / mute / close columns exposed to the domain layer.
 // The DB migration (pinned_at, muted_until, closed_at on conversations)
 // may lag generated types, so we read them via a loose cast (repo convention).
+// Temporary generated-type-lag shim for archive columns until `archived_at` is
+// present in Row<"conversations"> and the Supabase query builder type.
+type ConversationArchiveQuery = ReturnType<SupabaseClient<Database>["from"]> & {
+	readonly not: (
+		column: "archived_at",
+		operator: "is",
+		value: null,
+	) => ConversationArchiveQuery;
+	readonly is: (column: "archived_at", value: null) => ConversationArchiveQuery;
+};
+
+const asConversationArchiveQuery = (
+	query: ReturnType<SupabaseClient<Database>["from"]>,
+): ConversationArchiveQuery => query as unknown as ConversationArchiveQuery;
+
 export const readConversationActionColumns = (
 	row: Row<"conversations">,
 ): {
@@ -453,10 +468,11 @@ export const listConversationsFromSupabase = async (
 		.order("last_message_at", { ascending: false })
 		.range(offset, offset + safeLimit - 1);
 
+	const archiveQuery = asConversationArchiveQuery(query);
 	if (options?.archivedOnly) {
-		query = (query as any).not("archived_at", "is", null);
+		query = archiveQuery.not("archived_at", "is", null);
 	} else if (!options?.includeArchived) {
-		query = (query as any).is("archived_at", null);
+		query = archiveQuery.is("archived_at", null);
 	}
 	const conversationResult = await query;
 	const conversationRows = expectData(
