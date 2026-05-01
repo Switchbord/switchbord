@@ -24,7 +24,7 @@ Normal feature/fix PRs after a release do not need to bump the version if they a
 
 Current mismatch to fix after this PR: only `v0.0.1` exists as a git tag, while `package.json` is `0.12.1`. Before alpha, back-mint missing tags for deliberate release points only if the referenced commits are known and stable; otherwise start strict matching at the next release train (`v0.13.0`) and document earlier sections as historical reconstruction.
 
-## v0.14.4 — 2026-05-01
+## v0.14.6 — 2026-05-01
 
 Inbox local cache foundation patch — adds the staged architecture plan, workspace-scoped message delta API, and browser-safe local cache primitives for cached-first inbox history without enabling cached-first UI behavior yet.
 
