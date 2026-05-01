@@ -81,6 +81,7 @@ type CampaignLaunchPreflightResult = {
 
 export type CampaignLaunchOptions = {
 	readonly expectedQueuedRecipientCount?: number;
+	readonly source?: "operator" | "system";
 };
 
 export type CampaignMaterializationPreviewSample = {
@@ -2016,13 +2017,11 @@ const preflightCampaignLaunch = async (
 			`launchCampaign: campaign ${campaignId} not found in workspace ${workspaceId}`,
 		);
 	}
-	if (
-		campaign.status !== "draft" &&
-		campaign.status !== "scheduled" &&
-		campaign.status !== "running"
-	) {
+	const launchableStatuses: readonly Row<"campaigns">["status"][] =
+		options.source === "system" ? ["draft", "scheduled", "running"] : ["draft"];
+	if (!launchableStatuses.some((status) => status === campaign.status)) {
 		throw new Error(
-			`launchCampaign: campaign ${campaignId} has status '${campaign.status}', expected 'draft', 'scheduled', or 'running'`,
+			`launchCampaign: campaign ${campaignId} has status '${campaign.status}', expected ${launchableStatuses.map((status) => `'${status}'`).join(", ")}`,
 		);
 	}
 
@@ -2103,7 +2102,12 @@ const preflightCampaignLaunch = async (
 	} catch (error) {
 		const reason =
 			error instanceof Error ? error.message : "unknown preflight error";
-		await markCampaignLaunchFailed(admin, campaign, reason);
+		const isCountAcknowledgementMismatch =
+			options.expectedQueuedRecipientCount !== undefined &&
+			reason.includes("does not match acknowledgedRecipientCount");
+		if (!isCountAcknowledgementMismatch) {
+			await markCampaignLaunchFailed(admin, campaign, reason);
+		}
 		throw error;
 	}
 };
@@ -2120,12 +2124,14 @@ export const launchCampaignInSupabase = async (
 		workspaceId,
 		options,
 	);
+	const launchableStatuses: readonly Row<"campaigns">["status"][] =
+		options.source === "system" ? ["draft", "scheduled", "running"] : ["draft"];
 	const { data, error } = await admin
 		.from("campaigns")
 		.update({ status: "running" })
 		.eq("id", campaignId)
 		.eq("workspace_id", workspaceId)
-		.in("status", ["draft", "scheduled", "running"])
+		.in("status", launchableStatuses)
 		.select("*")
 		.single();
 	if (error) throw new Error(`launchCampaign: ${error.message}`);
@@ -2151,7 +2157,10 @@ export const launchCampaignInSupabase = async (
 		workspaceId,
 	);
 
-	return mapCampaignRowToDomain(data);
+	return (
+		(await getCampaignByIdFromSupabase(admin, campaignId, workspaceId)) ??
+		mapCampaignRowToDomain(data)
+	);
 };
 
 export const pauseCampaignInSupabase = async (

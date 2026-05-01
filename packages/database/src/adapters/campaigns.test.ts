@@ -919,7 +919,7 @@ describe("campaign adapters", () => {
 		});
 	});
 
-	it("launch is idempotent and does not queue duplicate campaign dispatch jobs", async () => {
+	it("launch is idempotent for system retries and does not queue duplicate campaign dispatch jobs", async () => {
 		const { admin, db } = createFakeAdmin({
 			campaigns: [campaignRow({ status: "draft" })],
 			templates: [baseTemplate],
@@ -929,16 +929,34 @@ describe("campaign adapters", () => {
 		});
 
 		await expect(
-			launchCampaignInSupabase(admin as never, "campaign-1", "ws-1"),
+			launchCampaignInSupabase(admin as never, "campaign-1", "ws-1", {
+				source: "system",
+			}),
 		).resolves.toMatchObject({ status: "running" });
 		await expect(
-			launchCampaignInSupabase(admin as never, "campaign-1", "ws-1"),
+			launchCampaignInSupabase(admin as never, "campaign-1", "ws-1", {
+				source: "system",
+			}),
 		).resolves.toMatchObject({ status: "running" });
 
 		expect(db.campaign_recipients).toHaveLength(1);
 		expect(
 			db.outbox_jobs.filter((job) => job.job_type === "campaign.dispatch"),
 		).toHaveLength(1);
+	});
+
+	it("rejects direct operator launch of non-draft campaigns", async () => {
+		const { admin } = createFakeAdmin({
+			campaigns: [campaignRow({ status: "scheduled" })],
+			templates: [baseTemplate],
+			contacts: [contactRow("contact-1")],
+			tags: [{ id: "tag-futura", workspace_id: "ws-1", label: "Futura" }],
+			contact_tag_links: [{ contact_id: "contact-1", tag_id: "tag-futura" }],
+		});
+
+		await expect(
+			launchCampaignInSupabase(admin as never, "campaign-1", "ws-1"),
+		).rejects.toThrow("expected 'draft'");
 	});
 
 	it("excludes invalid phone contacts from preview and materialization", async () => {
@@ -1018,7 +1036,7 @@ describe("campaign adapters", () => {
 			}),
 		).rejects.toThrow("does not match acknowledgedRecipientCount 1");
 
-		expect(db.campaigns[0]).toMatchObject({ status: "failed" });
+		expect(db.campaigns[0]).toMatchObject({ status: "draft" });
 		expect(db.outbox_jobs).toHaveLength(0);
 	});
 

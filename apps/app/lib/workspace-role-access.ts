@@ -5,6 +5,7 @@ export type WorkspaceFeature =
 	| "workspaceSettings"
 	| "channelConfig"
 	| "templateManagement"
+	| "campaignLaunch"
 	| "aiProviderConfig"
 	| "developerConfig"
 	| "apiKeys"
@@ -29,6 +30,7 @@ const FEATURE_ROLES = {
 	workspaceSettings: new Set<WorkspaceMemberRole>(ADMIN_ROLES),
 	channelConfig: new Set<WorkspaceMemberRole>(ADMIN_ROLES),
 	templateManagement: new Set<WorkspaceMemberRole>(ADMIN_ROLES),
+	campaignLaunch: new Set<WorkspaceMemberRole>(ADMIN_ROLES),
 	aiProviderConfig: new Set<WorkspaceMemberRole>(ADMIN_ROLES),
 	developerConfig: new Set<WorkspaceMemberRole>(ADMIN_ROLES),
 	apiKeys: new Set<WorkspaceMemberRole>(ADMIN_ROLES),

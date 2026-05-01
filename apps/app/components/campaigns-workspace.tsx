@@ -27,7 +27,12 @@ import {
 	TableHeader,
 	TableRow,
 } from "@repo/design-system/components/ui/table";
-import type { Campaign, Tag, Template } from "@repo/domain";
+import type {
+	Campaign,
+	Tag,
+	Template,
+	WorkspaceMemberRole,
+} from "@repo/domain";
 import {
 	AlertTriangleIcon,
 	FolderKanbanIcon,
@@ -41,6 +46,7 @@ import { FilterTabs } from "@/components/ui/filter-tabs";
 import { PageHeader } from "@/components/ui/page-header";
 import { usePublishMargaretContext } from "@/hooks/use-publish-margaret-context";
 import { formatDateTime } from "@/lib/format-date";
+import { hasWorkspaceFeatureAccess } from "@/lib/workspace-role-access";
 import { BroadcastComposer } from "./broadcast-composer";
 import { CampaignDeliveryAnalytics } from "./campaign-delivery-analytics";
 
@@ -95,10 +101,12 @@ export const CampaignsWorkspace = ({
 	initialCampaigns,
 	templates,
 	tags,
+	currentRole,
 }: {
 	initialCampaigns: Campaign[];
 	templates: Template[];
 	tags: Tag[];
+	currentRole: WorkspaceMemberRole;
 }) => {
 	const [query, setQuery] = useState("");
 	const [statusFilter, setStatusFilter] = useState<CampaignFilter>("all");
@@ -107,6 +115,10 @@ export const CampaignsWorkspace = ({
 	const deferredQuery = useDeferredValue(query);
 
 	const [campaigns, setCampaigns] = useState(initialCampaigns);
+	const canLaunchCampaigns = hasWorkspaceFeatureAccess(
+		currentRole,
+		"campaignLaunch",
+	);
 	const [startingCampaignId, setStartingCampaignId] = useState<string | null>(
 		null,
 	);
@@ -212,7 +224,19 @@ export const CampaignsWorkspace = ({
 			const data = (await response.json()) as { campaign: Campaign };
 			setCampaigns((current) =>
 				current.map((item) =>
-					item.id === data.campaign.id ? { ...item, ...data.campaign } : item,
+					item.id === data.campaign.id
+						? {
+								...item,
+								...data.campaign,
+								messageTemplate:
+									data.campaign.messageTemplate ?? item.messageTemplate,
+								queuedCount: data.campaign.queuedCount ?? item.queuedCount,
+								sentCount: data.campaign.sentCount ?? item.sentCount,
+								deliveredCount:
+									data.campaign.deliveredCount ?? item.deliveredCount,
+								failedCount: data.campaign.failedCount ?? item.failedCount,
+							}
+						: item,
 				),
 			);
 			setSelectedId(data.campaign.id);
@@ -368,7 +392,8 @@ export const CampaignsWorkspace = ({
 												<TableCell>{campaign.sentCount}</TableCell>
 												<TableCell>{campaign.deliveredCount}</TableCell>
 												<TableCell className="text-right">
-													{campaign.status === "draft" &&
+													{canLaunchCampaigns &&
+													campaign.status === "draft" &&
 													getLaunchableQueuedRecipientCount(campaign) ? (
 														<Button
 															disabled={startingCampaignId === campaign.id}
@@ -498,11 +523,13 @@ export const CampaignsWorkspace = ({
 
 							<Separator />
 
-							<CampaignLaunchAction
-								campaign={selectedCampaign}
-								onStart={handleStartCampaign}
-								starting={startingCampaignId === selectedCampaign.id}
-							/>
+							{canLaunchCampaigns ? (
+								<CampaignLaunchAction
+									campaign={selectedCampaign}
+									onStart={handleStartCampaign}
+									starting={startingCampaignId === selectedCampaign.id}
+								/>
+							) : null}
 
 							<Separator />
 

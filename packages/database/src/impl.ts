@@ -611,7 +611,10 @@ export const updateCampaignSettings = async (input: {
 export const launchCampaign = async (
 	campaignId: string,
 	workspaceId: string,
-	options?: { readonly expectedQueuedRecipientCount?: number },
+	options?: {
+		readonly expectedQueuedRecipientCount?: number;
+		readonly source?: "operator" | "system";
+	},
 ): Promise<Campaign> => {
 	const campaign = await launchCampaignInSupabase(
 		createAdminClient(),
