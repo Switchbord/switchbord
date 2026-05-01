@@ -25,6 +25,8 @@
 		"talkToUs": "Talk to us",
 		"docs": "Docs",
 		"search": "Search",
+		"searchNavigation": "Buscar en la navegación…",
+		"noNavigationResults": "No hay elementos de navegación coincidentes",
 		"commandPalette": "Command Palette",
 		"switchWorkspace": "Switch workspace",
 		"createWorkspace": "+ Create workspace",
