@@ -112,6 +112,23 @@ const sendMessageSchema = z
 		}
 	});
 
+const resolveAuthorLabel = (
+	metadata: Record<string, unknown> | undefined,
+	email: string | undefined,
+) => {
+	const firstName =
+		typeof metadata?.first_name === "string" ? metadata.first_name.trim() : "";
+	const lastName =
+		typeof metadata?.last_name === "string" ? metadata.last_name.trim() : "";
+	const fullName = [firstName, lastName].filter(Boolean).join(" ");
+	if (fullName) return fullName;
+	for (const key of ["full_name", "name", "display_name"]) {
+		const value = metadata?.[key];
+		if (typeof value === "string" && value.trim()) return value.trim();
+	}
+	return email?.split("@")[0] || "Operator";
+};
+
 const resolveInboxAccess = async () => {
 	const authState = await auth();
 	if (!authState.userId) {
@@ -131,6 +148,10 @@ const resolveInboxAccess = async () => {
 	return {
 		userId: authState.userId,
 		workspaceId: access.workspace.id,
+		authorLabel: resolveAuthorLabel(
+			authState.user?.user_metadata as Record<string, unknown> | undefined,
+			authState.user?.email,
+		),
 	};
 };
 
@@ -295,7 +316,7 @@ const parseJsonBody = async (request: Request) => {
 
 export const POST = async (request: Request, context: RouteContext) => {
 	try {
-		const { userId, workspaceId } = await resolveInboxAccess();
+		const { userId, workspaceId, authorLabel } = await resolveInboxAccess();
 		const { conversationId } = await context.params;
 		const normalizedConversationId = validateConversationId(conversationId);
 		const payload = sendMessageSchema.safeParse(await parseJsonBody(request));
@@ -334,6 +355,8 @@ export const POST = async (request: Request, context: RouteContext) => {
 				mediaType: payload.data.mediaType,
 				mediaCaption: payload.data.mediaCaption,
 				mediaFilename: payload.data.mediaFilename,
+				authorLabel,
+				createdBy: userId,
 			},
 			workspaceId,
 		);
