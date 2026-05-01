@@ -14,6 +14,7 @@ import {
 	SidebarGroup,
 	SidebarGroupContent,
 	SidebarHeader,
+	SidebarInput,
 	SidebarMenu,
 	SidebarMenuButton,
 	SidebarMenuItem,
@@ -190,6 +191,17 @@ const settingsNavGroups: ReadonlyArray<NavGroup> = [
 const isActivePath = (pathname: string, href: string) =>
 	pathname === href || pathname.startsWith(`${href}/`);
 
+const isSubItemActive = (
+	pathname: string,
+	href: string,
+	parentHref: string,
+) => {
+	if (href === parentHref) {
+		return pathname === href;
+	}
+	return isActivePath(pathname, href);
+};
+
 const ACTIVE_RAIL =
 	"relative before:absolute before:left-0 before:top-1.5 before:bottom-1.5 before:w-[2px] before:rounded-r before:bg-primary";
 
@@ -252,6 +264,12 @@ export const OperatorSidebar = ({
 }) => {
 	const pathname = usePathname();
 	const [isSupportOpen, setIsSupportOpen] = useState(false);
+	const [sidebarSearchQuery, setSidebarSearchQuery] = useState("");
+	const [openNavGroups, setOpenNavGroups] = useState<Record<string, boolean>>(
+		{},
+	);
+	const [isOperationsOpen, setIsOperationsOpen] = useState(false);
+	const [isSettingsOpen, setIsSettingsOpen] = useState(false);
 	const { open: openCommandPalette } = useCommandPalette();
 	const t = useTranslations();
 	const currentRole = currentWorkspace.role as WorkspaceMemberRole;
@@ -283,6 +301,62 @@ export const OperatorSidebar = ({
 		"billing",
 		"accessManagement",
 	]);
+	const search = sidebarSearchQuery.trim().toLowerCase();
+	const searching = search.length > 0;
+	const filterMatches = (label: string) =>
+		search.length === 0 || label.toLowerCase().includes(search);
+	const filteredMainNav = visibleMainNav
+		.map((item) => {
+			if (!item.children?.length) {
+				return item;
+			}
+			const children = item.children.filter((child) =>
+				filterMatches(t(child.labelKey)),
+			);
+			if (filterMatches(t(item.labelKey)) || children.length > 0) {
+				return { ...item, children };
+			}
+			return null;
+		})
+		.filter((item): item is (typeof visibleMainNav)[number] => Boolean(item))
+		.filter((item) => filterMatches(t(item.labelKey)) || item.children?.length);
+	const filteredSettingsGroups = visibleSettingsGroups
+		.map((group) => ({
+			...group,
+			items: group.items.filter((item) => filterMatches(t(item.labelKey))),
+		}))
+		.filter((group) =>
+			filterMatches(t(group.labelKey)) ? true : group.items.length > 0,
+		);
+	const showGettingStartedItem =
+		showGettingStarted && filterMatches(t("sidebar.gettingStarted"));
+	const showInsightsItem =
+		canSeeInsights && filterMatches(t("sidebar.insights"));
+	const operationSubItems = [
+		{ href: "/operations", label: t("sidebar.dashboard") },
+		{ href: "/operations/usage", label: t("sidebar.usage") },
+		{ href: "/operations/agent-runs", label: t("sidebar.agentRuns") },
+	].filter((item) => filterMatches(item.label));
+	const showOperationsItem =
+		canSeeOperations &&
+		(filterMatches(t("sidebar.operations")) || operationSubItems.length > 0);
+	const operationsOpen = searching
+		? true
+		: isOperationsOpen || isActivePath(pathname, "/operations");
+	const showSettingsItem =
+		canSeeSettings &&
+		(filterMatches(t("sidebar.settings")) ||
+			filteredSettingsGroups.length > 0 ||
+			showGettingStartedItem);
+	const settingsOpen = searching
+		? true
+		: isSettingsOpen || isActivePath(pathname, "/settings");
+	const hasSearchMatches =
+		filteredMainNav.length > 0 ||
+		showGettingStartedItem ||
+		showInsightsItem ||
+		showOperationsItem ||
+		showSettingsItem;
 
 	return (
 		<Sidebar collapsible="icon">
@@ -295,244 +369,257 @@ export const OperatorSidebar = ({
 			</SidebarHeader>
 
 			<SidebarContent>
+				<SidebarGroup>
+					<SidebarGroupContent>
+						<SidebarInput
+							value={sidebarSearchQuery}
+							onChange={(event) => setSidebarSearchQuery(event.target.value)}
+							placeholder={t("sidebar.searchNavigation")}
+							className="h-8"
+						/>
+					</SidebarGroupContent>
+				</SidebarGroup>
 				{/* Main nav items (flat) */}
 				<SidebarGroup>
 					<SidebarGroupContent>
-						<SidebarMenu>
-							{showGettingStarted && (
-								<SidebarMenuItem>
-									<SidebarMenuButton
-										asChild
-										isActive={isActivePath(
-											pathname,
-											"/settings/getting-started",
-										)}
-										tooltip={t("sidebar.gettingStarted")}
-										className={cn(
-											isActivePath(pathname, "/settings/getting-started") &&
-												ACTIVE_RAIL,
-										)}
-									>
-										<Link href={"/settings/getting-started" as Route}>
-											<PlayCircleIcon />
-											<span>{t("sidebar.gettingStarted")}</span>
-										</Link>
-									</SidebarMenuButton>
-								</SidebarMenuItem>
-							)}
-							{visibleMainNav.map(
-								({ href, icon: Icon, labelKey, children }) => {
-									const active = isActivePath(pathname, href);
-									if (!children) {
-										return (
-											<SidebarMenuItem key={href}>
-												<SidebarMenuButton
-													asChild
-													isActive={active}
-													tooltip={t(labelKey)}
-													className={cn(active && ACTIVE_RAIL)}
-												>
-													<Link href={href as Route}>
-														<Icon />
-														<span>{t(labelKey)}</span>
-													</Link>
-												</SidebarMenuButton>
-											</SidebarMenuItem>
-										);
-									}
-									return (
-										<Collapsible
-											key={href}
+						{hasSearchMatches ? (
+							<SidebarMenu>
+								{showGettingStartedItem && (
+									<SidebarMenuItem>
+										<SidebarMenuButton
 											asChild
-											defaultOpen={active}
-											className="group/collapsible-nav"
+											isActive={isActivePath(
+												pathname,
+												"/settings/getting-started",
+											)}
+											tooltip={t("sidebar.gettingStarted")}
+											className={cn(
+												isActivePath(pathname, "/settings/getting-started") &&
+													ACTIVE_RAIL,
+											)}
 										>
-											<SidebarMenuItem>
-												<CollapsibleTrigger asChild>
+											<Link href={"/settings/getting-started" as Route}>
+												<PlayCircleIcon />
+												<span>{t("sidebar.gettingStarted")}</span>
+											</Link>
+										</SidebarMenuButton>
+									</SidebarMenuItem>
+								)}
+								{filteredMainNav.map(
+									({ href, icon: Icon, labelKey, children }) => {
+										const active = isActivePath(pathname, href);
+										if (!children || children.length === 0) {
+											return (
+												<SidebarMenuItem key={href}>
 													<SidebarMenuButton
-														tooltip={t(labelKey)}
+														asChild
 														isActive={active}
+														tooltip={t(labelKey)}
 														className={cn(active && ACTIVE_RAIL)}
 													>
-														<Icon />
-														<span>{t(labelKey)}</span>
-														<ChevronRight className="ml-auto transition-transform duration-200 group-data-[state=open]/collapsible-nav:rotate-90" />
+														<Link href={href as Route}>
+															<Icon />
+															<span>{t(labelKey)}</span>
+														</Link>
 													</SidebarMenuButton>
-												</CollapsibleTrigger>
-												<CollapsibleContent>
-													<SidebarMenuSub>
-														{children.map((child) => (
-															<SidebarMenuSubItem key={child.href}>
-																<SidebarMenuSubButton
-																	asChild
-																	isActive={pathname === child.href}
-																>
-																	<Link href={child.href as Route}>
-																		<span>{t(child.labelKey)}</span>
-																	</Link>
-																</SidebarMenuSubButton>
-															</SidebarMenuSubItem>
-														))}
-													</SidebarMenuSub>
-												</CollapsibleContent>
-											</SidebarMenuItem>
-										</Collapsible>
-									);
-								},
-							)}
-
-							{/* BORD-215: Insights top-level entry (sits just above Operations) */}
-							{canSeeInsights && (
-								<SidebarMenuItem>
-									<SidebarMenuButton
-										asChild
-										tooltip={t("sidebar.insights")}
-										isActive={isActivePath(pathname, "/insights")}
-										className={cn(
-											isActivePath(pathname, "/insights") && ACTIVE_RAIL,
-										)}
-									>
-										<Link href={"/insights" as Route}>
-											<LineChartIcon />
-											<span>{t("sidebar.insights")}</span>
-										</Link>
-									</SidebarMenuButton>
-								</SidebarMenuItem>
-							)}
-
-							{/* Operations submenu */}
-							{canSeeOperations && (
-								<Collapsible
-									asChild
-									defaultOpen={isActivePath(pathname, "/operations")}
-									className="group/collapsible-ops"
-								>
-									<SidebarMenuItem>
-										<CollapsibleTrigger asChild>
-											<SidebarMenuButton
-												tooltip={t("sidebar.operations")}
-												isActive={isActivePath(pathname, "/operations")}
-												className={cn(
-													isActivePath(pathname, "/operations") && ACTIVE_RAIL,
-												)}
+												</SidebarMenuItem>
+											);
+										}
+										return (
+											<Collapsible
+												key={href}
+												asChild
+												defaultOpen={active}
+												open={
+													searching ? true : (openNavGroups[href] ?? active)
+												}
+												onOpenChange={(open) =>
+													setOpenNavGroups((current) => ({
+														...current,
+														[href]: open,
+													}))
+												}
+												className="group/collapsible-nav"
 											>
-												<ShieldEllipsisIcon />
-												<span>{t("sidebar.operations")}</span>
-												<ChevronRight className="ml-auto transition-transform duration-200 group-data-[state=open]/collapsible-ops:rotate-90" />
-											</SidebarMenuButton>
-										</CollapsibleTrigger>
-										<CollapsibleContent>
-											<SidebarMenuSub>
-												<SidebarMenuSubItem>
-													<SidebarMenuSubButton
-														asChild
-														isActive={
-															isActivePath(pathname, "/operations") &&
-															pathname === "/operations"
-														}
-													>
-														<Link href={"/operations" as Route}>
-															<span>{t("sidebar.dashboard")}</span>
-														</Link>
-													</SidebarMenuSubButton>
-												</SidebarMenuSubItem>
-												<SidebarMenuSubItem>
-													<SidebarMenuSubButton
-														asChild
-														isActive={isActivePath(
-															pathname,
-															"/operations/usage",
-														)}
-													>
-														<Link href={"/operations/usage" as Route}>
-															<span>{t("sidebar.usage")}</span>
-														</Link>
-													</SidebarMenuSubButton>
-												</SidebarMenuSubItem>
-												<SidebarMenuSubItem>
-													<SidebarMenuSubButton
-														asChild
-														isActive={isActivePath(
-															pathname,
-															"/operations/agent-runs",
-														)}
-													>
-														<Link href={"/operations/agent-runs" as Route}>
-															<span>{t("sidebar.agentRuns")}</span>
-														</Link>
-													</SidebarMenuSubButton>
-												</SidebarMenuSubItem>
-											</SidebarMenuSub>
-										</CollapsibleContent>
-									</SidebarMenuItem>
-								</Collapsible>
-							)}
-
-							{canSeeSettings && (
-								<Collapsible
-									asChild
-									defaultOpen={isActivePath(pathname, "/settings")}
-									className="group/collapsible"
-								>
-									<SidebarMenuItem>
-										<CollapsibleTrigger asChild>
-											<SidebarMenuButton
-												tooltip={t("sidebar.settings")}
-												isActive={isActivePath(pathname, "/settings")}
-												className={cn(
-													isActivePath(pathname, "/settings") && ACTIVE_RAIL,
-												)}
-											>
-												<Settings2Icon />
-												<span>{t("sidebar.settings")}</span>
-												<ChevronRight className="ml-auto transition-transform duration-200 group-data-[state=open]/collapsible:rotate-90" />
-											</SidebarMenuButton>
-										</CollapsibleTrigger>
-										<CollapsibleContent>
-											<SidebarMenuSub>
-												{showGettingStarted && (
-													<SidebarMenuSubItem>
-														<SidebarMenuSubButton
-															asChild
-															isActive={isActivePath(
-																pathname,
-																"/settings/getting-started",
-															)}
+												<SidebarMenuItem>
+													<CollapsibleTrigger asChild>
+														<SidebarMenuButton
+															tooltip={t(labelKey)}
+															isActive={active}
+															className={cn(active && ACTIVE_RAIL)}
 														>
-															<Link href={"/settings/getting-started" as Route}>
-																<span>{t("sidebar.gettingStarted")}</span>
-															</Link>
-														</SidebarMenuSubButton>
-													</SidebarMenuSubItem>
-												)}
+															<Icon />
+															<span>{t(labelKey)}</span>
+															<ChevronRight className="ml-auto transition-transform duration-200 group-data-[state=open]/collapsible-nav:rotate-90" />
+														</SidebarMenuButton>
+													</CollapsibleTrigger>
+													<CollapsibleContent>
+														<SidebarMenuSub>
+															{children.map((child) => (
+																<SidebarMenuSubItem key={child.href}>
+																	<SidebarMenuSubButton
+																		asChild
+																		isActive={isSubItemActive(
+																			pathname,
+																			child.href,
+																			href,
+																		)}
+																	>
+																		<Link href={child.href as Route}>
+																			<span>{t(child.labelKey)}</span>
+																		</Link>
+																	</SidebarMenuSubButton>
+																</SidebarMenuSubItem>
+															))}
+														</SidebarMenuSub>
+													</CollapsibleContent>
+												</SidebarMenuItem>
+											</Collapsible>
+										);
+									},
+								)}
 
-												{visibleSettingsGroups.map((group) => (
-													<Fragment key={group.labelKey}>
-														<SidebarMenuSubItem className="pt-2">
-															<span className="px-2 text-[10px] font-semibold uppercase tracking-wider text-sidebar-foreground/40">
-																{t(group.labelKey)}
-															</span>
-														</SidebarMenuSubItem>
-														{group.items.map(({ href, labelKey }) => (
-															<SidebarMenuSubItem key={href}>
-																<SidebarMenuSubButton
-																	asChild
-																	isActive={isActivePath(pathname, href)}
-																>
-																	<Link href={href as Route}>
-																		<span>{t(labelKey)}</span>
-																	</Link>
-																</SidebarMenuSubButton>
-															</SidebarMenuSubItem>
-														))}
-													</Fragment>
-												))}
-											</SidebarMenuSub>
-										</CollapsibleContent>
+								{/* BORD-215: Insights top-level entry (sits just above Operations) */}
+								{showInsightsItem && (
+									<SidebarMenuItem>
+										<SidebarMenuButton
+											asChild
+											tooltip={t("sidebar.insights")}
+											isActive={isActivePath(pathname, "/insights")}
+											className={cn(
+												isActivePath(pathname, "/insights") && ACTIVE_RAIL,
+											)}
+										>
+											<Link href={"/insights" as Route}>
+												<LineChartIcon />
+												<span>{t("sidebar.insights")}</span>
+											</Link>
+										</SidebarMenuButton>
 									</SidebarMenuItem>
-								</Collapsible>
-							)}
-						</SidebarMenu>
+								)}
+
+								{/* Operations submenu */}
+								{showOperationsItem && (
+									<Collapsible
+										asChild
+										defaultOpen={isActivePath(pathname, "/operations")}
+										open={operationsOpen}
+										onOpenChange={setIsOperationsOpen}
+										className="group/collapsible-ops"
+									>
+										<SidebarMenuItem>
+											<CollapsibleTrigger asChild>
+												<SidebarMenuButton
+													tooltip={t("sidebar.operations")}
+													isActive={isActivePath(pathname, "/operations")}
+													className={cn(
+														isActivePath(pathname, "/operations") &&
+															ACTIVE_RAIL,
+													)}
+												>
+													<ShieldEllipsisIcon />
+													<span>{t("sidebar.operations")}</span>
+													<ChevronRight className="ml-auto transition-transform duration-200 group-data-[state=open]/collapsible-ops:rotate-90" />
+												</SidebarMenuButton>
+											</CollapsibleTrigger>
+											<CollapsibleContent>
+												<SidebarMenuSub>
+													{operationSubItems.map((item) => (
+														<SidebarMenuSubItem key={item.href}>
+															<SidebarMenuSubButton
+																asChild
+																isActive={isSubItemActive(
+																	pathname,
+																	item.href,
+																	"/operations",
+																)}
+															>
+																<Link href={item.href as Route}>
+																	<span>{item.label}</span>
+																</Link>
+															</SidebarMenuSubButton>
+														</SidebarMenuSubItem>
+													))}
+												</SidebarMenuSub>
+											</CollapsibleContent>
+										</SidebarMenuItem>
+									</Collapsible>
+								)}
+
+								{showSettingsItem && (
+									<Collapsible
+										asChild
+										defaultOpen={isActivePath(pathname, "/settings")}
+										open={settingsOpen}
+										onOpenChange={setIsSettingsOpen}
+										className="group/collapsible"
+									>
+										<SidebarMenuItem>
+											<CollapsibleTrigger asChild>
+												<SidebarMenuButton
+													tooltip={t("sidebar.settings")}
+													isActive={isActivePath(pathname, "/settings")}
+													className={cn(
+														isActivePath(pathname, "/settings") && ACTIVE_RAIL,
+													)}
+												>
+													<Settings2Icon />
+													<span>{t("sidebar.settings")}</span>
+													<ChevronRight className="ml-auto transition-transform duration-200 group-data-[state=open]/collapsible:rotate-90" />
+												</SidebarMenuButton>
+											</CollapsibleTrigger>
+											<CollapsibleContent>
+												<SidebarMenuSub>
+													{showGettingStartedItem && (
+														<SidebarMenuSubItem>
+															<SidebarMenuSubButton
+																asChild
+																isActive={isActivePath(
+																	pathname,
+																	"/settings/getting-started",
+																)}
+															>
+																<Link
+																	href={"/settings/getting-started" as Route}
+																>
+																	<span>{t("sidebar.gettingStarted")}</span>
+																</Link>
+															</SidebarMenuSubButton>
+														</SidebarMenuSubItem>
+													)}
+
+													{filteredSettingsGroups.map((group) => (
+														<Fragment key={group.labelKey}>
+															<SidebarMenuSubItem className="pt-2">
+																<span className="px-2 text-[10px] font-semibold uppercase tracking-wider text-sidebar-foreground/40">
+																	{t(group.labelKey)}
+																</span>
+															</SidebarMenuSubItem>
+															{group.items.map(({ href, labelKey }) => (
+																<SidebarMenuSubItem key={href}>
+																	<SidebarMenuSubButton
+																		asChild
+																		isActive={isActivePath(pathname, href)}
+																	>
+																		<Link href={href as Route}>
+																			<span>{t(labelKey)}</span>
+																		</Link>
+																	</SidebarMenuSubButton>
+																</SidebarMenuSubItem>
+															))}
+														</Fragment>
+													))}
+												</SidebarMenuSub>
+											</CollapsibleContent>
+										</SidebarMenuItem>
+									</Collapsible>
+								)}
+							</SidebarMenu>
+						) : (
+							<div className="px-2 py-6 text-xs text-sidebar-foreground/50 group-data-[collapsible=icon]:hidden">
+								{t("sidebar.noNavigationResults")}
+							</div>
+						)}
 					</SidebarGroupContent>
 				</SidebarGroup>
 			</SidebarContent>

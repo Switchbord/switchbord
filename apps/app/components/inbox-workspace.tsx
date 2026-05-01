@@ -108,6 +108,7 @@ import { SendModeHint } from "./inbox/send-mode-hint";
 import {
 	buildOptimisticMessage,
 	createLocalMessageId,
+	getVisiblePendingSendErrors,
 	hasClientMessageId,
 	markPendingSendAccepted,
 	markPendingSendFailed,
@@ -780,6 +781,10 @@ export const InboxWorkspace = ({
 				: [],
 		[failedSends, selectedConversation],
 	);
+	const visibleSendErrors = getVisiblePendingSendErrors({
+		failedSends: selectedFailedSends,
+		statusError: selectedConversation?.draftError ?? sendError,
+	});
 
 	// BORD-326: Publish inbox / conversation context to Margaret so the
 	// assistant can ground on the selected conversation (messages, contact,
@@ -2527,9 +2532,9 @@ export const InboxWorkspace = ({
 												})}
 											</div>
 										) : null}
-										{selectedFailedSends.length > 0 ? (
+										{visibleSendErrors.failedSends.length > 0 ? (
 											<div className="mb-2 space-y-2 rounded-lg border border-destructive/40 bg-destructive/5 px-3 py-2 text-sm text-destructive">
-												{selectedFailedSends.map((failed) => (
+												{visibleSendErrors.failedSends.map((failed) => (
 													<div
 														className="flex items-center gap-2"
 														key={failed.request.localMessageId}
@@ -2549,9 +2554,9 @@ export const InboxWorkspace = ({
 												))}
 											</div>
 										) : null}
-										{(selectedConversation.draftError ?? sendError) ? (
+										{visibleSendErrors.statusError ? (
 											<div className="rounded-lg border border-destructive/40 bg-destructive/5 px-3 py-2 text-sm text-destructive">
-												{selectedConversation.draftError ?? sendError}
+												{visibleSendErrors.statusError}
 											</div>
 										) : null}
 										{/* Hidden file input for attachment uploads */}

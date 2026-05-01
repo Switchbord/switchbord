@@ -1,0 +1,27 @@
+---
+title: "Sidebar-09 Navigation Refresh"
+version: "v0.14.7"
+date: "2026-05-01"
+summary: "Operator sidebar now follows the sidebar-09 navigation pattern with in-rail search, collapsible filtering behavior, and localized empty/search states."
+---
+
+## What's new in v0.14.7
+
+### Sidebar-09 style navigation behavior
+
+- Added a sidebar navigation search input at the top of the rail.
+- Search now filters top-level nav items, nested submenu items, and settings groups in one pass.
+- Collapsible nav groups default open while search is active so matching child routes are immediately visible.
+
+### Better operator navigation feedback
+
+- Added a dedicated empty-results message when no navigation items match the query.
+- Preserved active-route highlighting with prefix path matching for nested pages and sub-routes.
+- Kept icon-collapsed mode clean by hiding search-empty copy in icon-only sidebar state.
+
+### Localization updates
+
+Added the following keys across supported app locales (`en`, `it`, `es`, `de`, `fr`, `pt`, `zh`):
+
+- `sidebar.searchNavigation`
+- `sidebar.noNavigationResults`

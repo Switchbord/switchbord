@@ -62,6 +62,7 @@ import { PresenceIndicator } from "./inbox/presence-indicator";
 import { SendModeHint } from "./inbox/send-mode-hint";
 import {
 	buildOptimisticMessage,
+	getVisiblePendingSendErrors,
 	type PendingSendError,
 	type PendingSendPayload,
 	type PendingSendRequest,
@@ -750,7 +751,10 @@ const ConversationDetailPane = ({
 		[attachments, conversation.id, removeAttachment, onSent],
 	);
 
-	const showStatusBar = (conversation.draftError ?? sendError) != null;
+	const visibleSendErrors = getVisiblePendingSendErrors({
+		failedSends,
+		statusError: conversation.draftError ?? sendError,
+	});
 	const hasPendingSends = pendingSends.length > 0;
 
 	return (
@@ -816,9 +820,9 @@ const ConversationDetailPane = ({
 						{t("sendingMessages", { count: pendingSends.length })}
 					</div>
 				) : null}
-				{failedSends.length > 0 ? (
+				{visibleSendErrors.failedSends.length > 0 ? (
 					<div className="mb-2 space-y-2 rounded-lg border border-destructive/40 bg-destructive/5 px-3 py-2 text-xs text-destructive">
-						{failedSends.map((failed) => (
+						{visibleSendErrors.failedSends.map((failed) => (
 							<div
 								className="flex items-center gap-2"
 								key={failed.request.localMessageId}
@@ -838,9 +842,9 @@ const ConversationDetailPane = ({
 						))}
 					</div>
 				) : null}
-				{showStatusBar ? (
+				{visibleSendErrors.statusError ? (
 					<div className="mb-2 rounded-lg border border-destructive/40 bg-destructive/5 px-3 py-2 text-xs text-destructive">
-						{conversation.draftError ?? sendError}
+						{visibleSendErrors.statusError}
 					</div>
 				) : null}
 				<input

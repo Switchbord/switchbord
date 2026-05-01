@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { getOutboxBacklogSnapshotFromSupabase, mapOutboxRow } from "../outbox";
+import { getOutboxBacklogSnapshotFromSupabase } from "../outbox";
 import { mapOutboxRow as mapSharedOutboxRow } from "../shared";
 
 describe("outbox observability mapping", () => {
