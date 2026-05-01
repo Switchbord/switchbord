@@ -1,6 +1,11 @@
 "use client";
 
 import { EmptyState } from "@repo/design-system/components/empty-state";
+import {
+	Alert,
+	AlertDescription,
+	AlertTitle,
+} from "@repo/design-system/components/ui/alert";
 import { Badge } from "@repo/design-system/components/ui/badge";
 import { Button } from "@repo/design-system/components/ui/button";
 import {
@@ -22,7 +27,12 @@ import {
 	TableHeader,
 	TableRow,
 } from "@repo/design-system/components/ui/table";
-import type { Campaign, Tag, Template } from "@repo/domain";
+import type {
+	Campaign,
+	Tag,
+	Template,
+	WorkspaceMemberRole,
+} from "@repo/domain";
 import {
 	AlertTriangleIcon,
 	FolderKanbanIcon,
@@ -31,11 +41,12 @@ import {
 	SirenIcon,
 	XIcon,
 } from "lucide-react";
-import { useDeferredValue, useMemo, useState } from "react";
+import { useCallback, useDeferredValue, useMemo, useState } from "react";
 import { FilterTabs } from "@/components/ui/filter-tabs";
 import { PageHeader } from "@/components/ui/page-header";
 import { usePublishMargaretContext } from "@/hooks/use-publish-margaret-context";
 import { formatDateTime } from "@/lib/format-date";
+import { hasWorkspaceFeatureAccess } from "@/lib/workspace-role-access";
 import { BroadcastComposer } from "./broadcast-composer";
 import { CampaignDeliveryAnalytics } from "./campaign-delivery-analytics";
 
@@ -76,14 +87,26 @@ const failureRate = (campaign: Campaign) => {
 	return Math.round((campaign.failedCount / attempted) * 100);
 };
 
+const getLaunchableQueuedRecipientCount = (
+	campaign: Campaign,
+): number | null => {
+	const count =
+		typeof campaign.queuedCount === "number"
+			? campaign.queuedCount
+			: campaign.metadata?.materialization?.materializedCount;
+	return typeof count === "number" && count > 0 ? count : null;
+};
+
 export const CampaignsWorkspace = ({
 	initialCampaigns,
 	templates,
 	tags,
+	currentRole,
 }: {
 	initialCampaigns: Campaign[];
 	templates: Template[];
 	tags: Tag[];
+	currentRole: WorkspaceMemberRole;
 }) => {
 	const [query, setQuery] = useState("");
 	const [statusFilter, setStatusFilter] = useState<CampaignFilter>("all");
@@ -91,7 +114,15 @@ export const CampaignsWorkspace = ({
 	const [showComposer, setShowComposer] = useState(false);
 	const deferredQuery = useDeferredValue(query);
 
-	const [campaigns, _setCampaigns] = useState(initialCampaigns);
+	const [campaigns, setCampaigns] = useState(initialCampaigns);
+	const canLaunchCampaigns = hasWorkspaceFeatureAccess(
+		currentRole,
+		"campaignLaunch",
+	);
+	const [startingCampaignId, setStartingCampaignId] = useState<string | null>(
+		null,
+	);
+	const [startError, setStartError] = useState<string | null>(null);
 
 	const filteredCampaigns = useMemo(() => {
 		const normalizedQuery = deferredQuery.trim().toLowerCase();
@@ -155,6 +186,66 @@ export const CampaignsWorkspace = ({
 		// Refresh the page to get updated campaigns list
 		window.location.reload();
 	};
+
+	const handleStartCampaign = useCallback(async (campaign: Campaign) => {
+		const acknowledgedRecipientCount =
+			getLaunchableQueuedRecipientCount(campaign);
+		if (!acknowledgedRecipientCount) {
+			setStartError(
+				"Materialize recipients before starting this campaign so the launch count can be acknowledged.",
+			);
+			return;
+		}
+
+		const confirmed = window.confirm(
+			`Start ${campaign.name} and enqueue dispatch for ${acknowledgedRecipientCount} recipient${acknowledgedRecipientCount === 1 ? "" : "s"}?`,
+		);
+		if (!confirmed) {
+			return;
+		}
+
+		setStartingCampaignId(campaign.id);
+		setStartError(null);
+		try {
+			const response = await fetch(`/api/campaigns/${campaign.id}/launch`, {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({
+					confirm: "LAUNCH",
+					acknowledgedRecipientCount,
+				}),
+			});
+			if (!response.ok) {
+				const data = await response.json().catch(() => ({}));
+				throw new Error(
+					data.detail ?? data.error ?? "Failed to start campaign dispatch",
+				);
+			}
+			const data = (await response.json()) as { campaign: Campaign };
+			setCampaigns((current) =>
+				current.map((item) =>
+					item.id === data.campaign.id
+						? {
+								...item,
+								...data.campaign,
+								messageTemplate:
+									data.campaign.messageTemplate ?? item.messageTemplate,
+								queuedCount: data.campaign.queuedCount ?? item.queuedCount,
+								sentCount: data.campaign.sentCount ?? item.sentCount,
+								deliveredCount:
+									data.campaign.deliveredCount ?? item.deliveredCount,
+								failedCount: data.campaign.failedCount ?? item.failedCount,
+							}
+						: item,
+				),
+			);
+			setSelectedId(data.campaign.id);
+		} catch (err) {
+			setStartError(err instanceof Error ? err.message : "Unknown error");
+		} finally {
+			setStartingCampaignId(null);
+		}
+	}, []);
 
 	return (
 		<div className="grid gap-6 xl:grid-cols-[minmax(0,1.8fr)_420px]">
@@ -242,6 +333,13 @@ export const CampaignsWorkspace = ({
 							options={campaignFilters}
 							value={statusFilter}
 						/>
+						{startError ? (
+							<Alert variant="destructive">
+								<AlertTriangleIcon className="size-4" />
+								<AlertTitle>Could not start campaign</AlertTitle>
+								<AlertDescription>{startError}</AlertDescription>
+							</Alert>
+						) : null}
 						<div className="rounded-xl border border-border/70">
 							{filteredCampaigns.length === 0 ? (
 								<EmptyState
@@ -259,6 +357,7 @@ export const CampaignsWorkspace = ({
 											<TableHead>Template</TableHead>
 											<TableHead>Sent</TableHead>
 											<TableHead>Delivered</TableHead>
+											<TableHead className="text-right">Action</TableHead>
 										</TableRow>
 									</TableHeader>
 									<TableBody>
@@ -292,6 +391,26 @@ export const CampaignsWorkspace = ({
 												<TableCell>{campaign.messageTemplate}</TableCell>
 												<TableCell>{campaign.sentCount}</TableCell>
 												<TableCell>{campaign.deliveredCount}</TableCell>
+												<TableCell className="text-right">
+													{canLaunchCampaigns &&
+													campaign.status === "draft" &&
+													getLaunchableQueuedRecipientCount(campaign) ? (
+														<Button
+															disabled={startingCampaignId === campaign.id}
+															onClick={(event) => {
+																event.stopPropagation();
+																handleStartCampaign(campaign);
+															}}
+															size="sm"
+															variant="default"
+														>
+															<SendHorizontalIcon className="mr-1.5 size-3.5" />
+															{startingCampaignId === campaign.id
+																? "Starting…"
+																: "Start"}
+														</Button>
+													) : null}
+												</TableCell>
 											</TableRow>
 										))}
 									</TableBody>
@@ -404,6 +523,16 @@ export const CampaignsWorkspace = ({
 
 							<Separator />
 
+							{canLaunchCampaigns ? (
+								<CampaignLaunchAction
+									campaign={selectedCampaign}
+									onStart={handleStartCampaign}
+									starting={startingCampaignId === selectedCampaign.id}
+								/>
+							) : null}
+
+							<Separator />
+
 							<CampaignAutoArchiveSettings campaign={selectedCampaign} />
 
 							<Separator />
@@ -438,6 +567,57 @@ export const CampaignsWorkspace = ({
 		</div>
 	);
 };
+
+// ── Campaign Launch Action ───────────────────────────────────────────────────
+
+function CampaignLaunchAction({
+	campaign,
+	onStart,
+	starting,
+}: {
+	campaign: Campaign;
+	onStart: (campaign: Campaign) => void;
+	starting: boolean;
+}) {
+	const queuedCount = getLaunchableQueuedRecipientCount(campaign);
+	const launchable = campaign.status === "draft" && queuedCount !== null;
+
+	return (
+		<div className="flex flex-col gap-3">
+			<div className="text-xs uppercase tracking-[0.28em] text-muted-foreground font-medium">
+				Launch
+			</div>
+			<div className="rounded-xl border border-border/70 p-4">
+				<div className="flex items-start justify-between gap-3">
+					<div className="flex flex-col gap-1">
+						<div className="text-sm font-medium">
+							{queuedCount
+								? `${queuedCount} materialized recipient${queuedCount === 1 ? "" : "s"}`
+								: "No materialized queued recipients"}
+						</div>
+						<p className="text-xs text-muted-foreground">
+							Starting sets the campaign running and enqueues the
+							workspace-scoped campaign.dispatch job.
+						</p>
+					</div>
+					<Button
+						disabled={!launchable || starting}
+						onClick={() => onStart(campaign)}
+						size="sm"
+					>
+						<SendHorizontalIcon className="mr-1.5 size-3.5" />
+						{starting ? "Starting…" : "Start campaign"}
+					</Button>
+				</div>
+				{campaign.status !== "draft" ? (
+					<p className="mt-3 text-xs text-muted-foreground">
+						Only draft staged campaigns can be started from this control.
+					</p>
+				) : null}
+			</div>
+		</div>
+	);
+}
 
 // ── Campaign Auto-Archive Settings ───────────────────────────────────────────
 

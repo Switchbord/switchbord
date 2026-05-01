@@ -26,14 +26,18 @@ Current mismatch to fix after this PR: only `v0.0.1` exists as a git tag, while 
 
 ## v0.14.7 — 2026-05-01
 
-Sidebar-09 navigation refinement patch — updates the app operator sidebar to follow the shadcn sidebar-09 interaction pattern with built-in nav search/filtering and collapsible sections that stay usable as the nav grows.
+Sidebar-09 navigation and campaign launch control patch — updates the app operator sidebar to follow the shadcn sidebar-09 interaction pattern and lets operators start staged campaign batches from `/campaigns` while preserving image-header template components and staged first-name personalization.
 
 **Highlights:**
 
 - **feat(app-sidebar):** added a sidebar navigation search input that filters top-level items, nested children, and grouped settings entries in real time.
 - **feat(app-sidebar):** aligned section behavior with sidebar-09 style patterns by keeping collapsible groups open while searching and by surfacing a clear empty-results state.
-- **fix(app-sidebar):** normalized active-state handling across nested routes so submenu items correctly highlight with prefix path matching.
+- **fix(app-sidebar):** normalized active-state handling across nested routes so submenu items correctly highlight without marking index submenu items active on sibling routes.
 - **feat(i18n):** added localized `sidebar.searchNavigation` and `sidebar.noNavigationResults` labels across `en`, `it`, `es`, `de`, `fr`, `pt`, and `zh` bundles.
+- **feat(campaigns):** add a guarded Start campaign action for draft campaigns with materialized queued recipients.
+- **fix(campaigns):** merge campaign runtime template components into dispatch payloads before body variables, enabling V10_b IMAGE-header sends from product dispatch.
+- **fix(personalization):** prefer staged recipient/contact `first_name` metadata before falling back to full contact names, avoiding all-caps first-name sends.
+- **test(campaigns):** cover runtime component ordering, first-name precedence, and launch-to-dispatch payload behavior.
 
 ## v0.14.6 — 2026-05-01
 

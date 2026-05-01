@@ -29,6 +29,7 @@ describe("workspace role feature access", () => {
 		for (const role of ["user", "member"] as const) {
 			expect(hasWorkspaceFeatureAccess(role, "channelConfig")).toBe(false);
 			expect(hasWorkspaceFeatureAccess(role, "templateManagement")).toBe(false);
+			expect(hasWorkspaceFeatureAccess(role, "campaignLaunch")).toBe(false);
 			expect(hasWorkspaceFeatureAccess(role, "apiKeys")).toBe(false);
 			expect(hasWorkspaceFeatureAccess(role, "aiProviderConfig")).toBe(false);
 			expect(hasWorkspaceFeatureAccess(role, "customerData")).toBe(false);
@@ -40,6 +41,7 @@ describe("workspace role feature access", () => {
 		for (const role of ["owner", "admin"] as const) {
 			expect(hasWorkspaceFeatureAccess(role, "channelConfig")).toBe(true);
 			expect(hasWorkspaceFeatureAccess(role, "templateManagement")).toBe(true);
+			expect(hasWorkspaceFeatureAccess(role, "campaignLaunch")).toBe(true);
 			expect(hasWorkspaceFeatureAccess(role, "apiKeys")).toBe(true);
 			expect(hasWorkspaceFeatureAccess(role, "aiProviderConfig")).toBe(true);
 			expect(hasWorkspaceFeatureAccess(role, "customerData")).toBe(true);

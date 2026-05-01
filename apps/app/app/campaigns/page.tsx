@@ -7,7 +7,7 @@ import { requireSettingsAccess } from "@/lib/settings-auth";
 export const metadata: Metadata = { title: "Campaigns" };
 
 const CampaignsPage = async () => {
-	const { workspaceId } = await requireSettingsAccess();
+	const { role, workspaceId } = await requireSettingsAccess();
 	const [campaigns, templates, tags] = await Promise.all([
 		listCampaigns(workspaceId),
 		listTemplates(200, 0, workspaceId),
@@ -23,6 +23,7 @@ const CampaignsPage = async () => {
 				initialCampaigns={campaigns}
 				templates={templates}
 				tags={tags}
+				currentRole={role}
 			/>
 		</AppShell>
 	);

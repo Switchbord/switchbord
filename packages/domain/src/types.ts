@@ -157,6 +157,7 @@ export interface Campaign {
 	readonly status: CampaignStatus;
 	readonly sendStartAt?: string;
 	readonly messageTemplate: string;
+	readonly queuedCount?: number;
 	readonly sentCount: number;
 	readonly deliveredCount: number;
 	readonly failedCount: number;

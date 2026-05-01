@@ -1,7 +1,7 @@
 import { launchCampaign } from "@repo/database";
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { requireSettingsAccess } from "@/lib/settings-auth";
+import { requireCampaignLaunchAccess } from "@/lib/settings-auth";
 
 const launchConfirmationSchema = z.object({
 	confirm: z.literal("LAUNCH"),
@@ -13,7 +13,7 @@ export const POST = async (
 	{ params }: { params: Promise<{ campaignId: string }> },
 ) => {
 	try {
-		const { workspaceId } = await requireSettingsAccess();
+		const { workspaceId } = await requireCampaignLaunchAccess();
 		const { campaignId } = await params;
 		const raw = await request.json().catch(() => ({}));
 		const payload = launchConfirmationSchema.parse(raw);

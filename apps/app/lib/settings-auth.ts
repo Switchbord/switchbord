@@ -74,6 +74,9 @@ export const requireChannelConfigAccess = async () =>
 export const requireTemplateManagementAccess = async () =>
 	requireWorkspaceFeatureAccess("templateManagement");
 
+export const requireCampaignLaunchAccess = async () =>
+	requireWorkspaceFeatureAccess("campaignLaunch");
+
 export const requireAiProviderConfigAccess = async () =>
 	requireWorkspaceFeatureAccess("aiProviderConfig");
 
