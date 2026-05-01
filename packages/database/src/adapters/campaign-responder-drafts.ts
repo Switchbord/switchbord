@@ -136,27 +136,40 @@ const findExistingCampaignResponderDraft = async (
 	// unique constraint over message_drafts metadata. This is deterministic for
 	// serial/retried jobs, but a DB constraint should be added before concurrent
 	// campaign responder fan-out is enabled globally.
-	const result = await admin
-		.from("message_drafts")
-		.select("id, metadata")
-		.eq("workspace_id", input.workspaceId)
-		.eq("conversation_id", input.conversationId)
-		.eq("source", "ai_agent")
-		.order("proposed_at", { ascending: false })
-		.limit(50);
+	const pageSize = 200;
+	let offset = 0;
+	while (true) {
+		const result = await admin
+			.from("message_drafts")
+			.select("id, metadata")
+			.eq("workspace_id", input.workspaceId)
+			.eq("conversation_id", input.conversationId)
+			.eq("source", "ai_agent")
+			.order("proposed_at", { ascending: false })
+			.range(offset, offset + pageSize - 1);
 
-	if (result.error) {
-		throw new Error(
-			`campaign responder draft: read existing drafts: ${result.error.message}`,
-		);
-	}
+		if (result.error) {
+			throw new Error(
+				`campaign responder draft: read existing drafts: ${result.error.message}`,
+			);
+		}
 
-	return (
-		((result.data ?? []) as ExistingDraftRow[]).find((row) =>
+		const rows = (result.data ?? []) as ExistingDraftRow[];
+		const existing = rows.find((row) =>
 			metadataHasIdempotencyKey(row.metadata, input.idempotencyKey),
-		) ?? null
-	);
+		);
+		if (existing) return existing;
+		if (rows.length < pageSize) return null;
+		offset += pageSize;
+	}
 };
+
+const getPreExecutionBlocks = (
+	context: CampaignResponderContextResult,
+): readonly string[] => [
+	...(context.consentOk ? [] : ["consent_not_ok"]),
+	...(context.needsHuman ? ["needs_human_before_run"] : []),
+];
 
 const buildPolicyDecisions = (input: {
 	readonly context: CampaignResponderContextResult;
@@ -170,9 +183,7 @@ const buildPolicyDecisions = (input: {
 		input.output.route === "human_review";
 	const blockedBy = [
 		...(input.context.consentOk ? [] : ["consent_not_ok"]),
-		...(input.context.needsHuman && !handoffRequired
-			? ["needs_human_before_run"]
-			: []),
+		...(input.context.needsHuman ? ["needs_human_before_run"] : []),
 		...(routeAllowsDraft ? [] : [`route_${input.output.route}`]),
 		...(input.output.replyDraft ? [] : ["missing_reply_draft"]),
 	];
@@ -244,6 +255,27 @@ const parseResponderOutput = (rawOutput: unknown): ResponderOutputV1 => {
 	return parsed.data;
 };
 
+const createBlockedResponderOutput = (
+	reason: "consent_not_ok" | "needs_human_before_run",
+): ResponderOutputV1 => ({
+	version: RESPONDER_OUTPUT_V1_VERSION,
+	route: reason === "consent_not_ok" ? "opt_out" : "human_review",
+	intent: reason,
+	confidence: 1,
+	qualification: {
+		status: "unknown",
+		interestLevel: "unknown",
+		bookingStatus: "unknown",
+		requestedFollowUp: false,
+		reasons: [reason],
+	},
+	handoff: {
+		required: reason === "needs_human_before_run",
+		reason: reason === "needs_human_before_run" ? "needs_human" : "none",
+	},
+	evidenceRefs: [],
+});
+
 const markConversationNeedsHuman = async (
 	admin: SupabaseClient<Database>,
 	input: { readonly workspaceId: string; readonly conversationId: string },
@@ -291,6 +323,11 @@ export const runCampaignResponderDraftInSupabase = async (
 			inboundMessageId: input.inboundMessageId,
 		}));
 
+	if (campaignContext.workspaceId !== input.workspaceId) {
+		throw new Error(
+			`campaign responder draft: context workspace ${campaignContext.workspaceId} does not match requested workspace ${input.workspaceId}`,
+		);
+	}
 	if (campaignContext.inbound.id !== input.inboundMessageId) {
 		throw new Error(
 			`campaign responder draft: resolved inbound ${campaignContext.inbound.id} does not match requested inbound ${input.inboundMessageId}`,
@@ -318,21 +355,31 @@ export const runCampaignResponderDraftInSupabase = async (
 		};
 	}
 
-	const output = parseResponderOutput(
-		await input.executeResponder({
-			workspaceId: input.workspaceId,
-			conversationId: campaignContext.inbound.conversationId,
-			inboundMessageId: input.inboundMessageId,
-			agentId: input.agentId,
-			agentVersion,
-			campaignContext,
-		}),
-	);
+	const preExecutionBlocks = getPreExecutionBlocks(campaignContext);
+	const output =
+		preExecutionBlocks.length > 0
+			? createBlockedResponderOutput(
+					(preExecutionBlocks[0] ?? "consent_not_ok") as
+						| "consent_not_ok"
+						| "needs_human_before_run",
+				)
+			: parseResponderOutput(
+					await input.executeResponder({
+						workspaceId: input.workspaceId,
+						conversationId: campaignContext.inbound.conversationId,
+						inboundMessageId: input.inboundMessageId,
+						agentId: input.agentId,
+						agentVersion,
+						campaignContext,
+					}),
+				);
 
-	const createDraft = shouldCreateReplyDraft({
-		context: campaignContext,
-		output,
-	});
+	const createDraft =
+		preExecutionBlocks.length === 0 &&
+		shouldCreateReplyDraft({
+			context: campaignContext,
+			output,
+		});
 	const policyDecisions = buildPolicyDecisions({
 		context: campaignContext,
 		output,

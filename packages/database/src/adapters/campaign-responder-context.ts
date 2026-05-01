@@ -193,6 +193,7 @@ export type CampaignResponderCandidateSummary = {
 };
 
 type CampaignResponderContextBase = {
+	readonly workspaceId: string;
 	readonly inbound: CampaignResponderInboundSummary;
 	readonly contact: CampaignResponderContactSummary | null;
 	readonly conversation: CampaignResponderConversationSummary | null;
@@ -446,6 +447,7 @@ const summarizeTemplate = (
 		: null;
 
 const buildBaseContext = (input: {
+	readonly workspaceId: string;
 	readonly inbound: CampaignResponderMessageRow;
 	readonly contact: CampaignResponderContactRow | null;
 	readonly conversation: CampaignResponderConversationRow | null;
@@ -461,6 +463,7 @@ const buildBaseContext = (input: {
 		input.contact?.consent_state !== "opted_out" &&
 		input.contact?.subscriber_status !== "unsubscribed";
 	return {
+		workspaceId: input.workspaceId,
 		inbound: summarizeInbound(input.inbound),
 		contact: summarizeContact(input.contact),
 		conversation: summarizeConversation(input.conversation),
@@ -988,6 +991,7 @@ export const resolveCampaignResponderContextInSupabase = async (
 	admin: SupabaseClient<Database>,
 	input: CampaignResponderContextInput,
 ): Promise<CampaignResponderContextResult> => {
+	const workspaceId = input.workspaceId;
 	const attributionWindowHours =
 		positiveFiniteNumber(input.attributionWindowHours) ??
 		DEFAULT_CAMPAIGN_RESPONDER_ATTRIBUTION_WINDOW_HOURS;
@@ -1016,6 +1020,7 @@ export const resolveCampaignResponderContextInSupabase = async (
 	);
 	if (replyContextAttribution) {
 		const base = buildBaseContext({
+			workspaceId,
 			inbound,
 			contact,
 			conversation,
@@ -1034,6 +1039,7 @@ export const resolveCampaignResponderContextInSupabase = async (
 	);
 	if (inboundPayloadAttribution) {
 		const base = buildBaseContext({
+			workspaceId,
 			inbound,
 			contact,
 			conversation,
@@ -1052,6 +1058,7 @@ export const resolveCampaignResponderContextInSupabase = async (
 	);
 	if (recentAttribution.kind === "resolved") {
 		const base = buildBaseContext({
+			workspaceId,
 			inbound,
 			contact,
 			conversation,
@@ -1061,6 +1068,7 @@ export const resolveCampaignResponderContextInSupabase = async (
 	}
 	if (recentAttribution.kind === "ambiguous") {
 		const base = buildBaseContext({
+			workspaceId,
 			inbound,
 			contact,
 			conversation,
@@ -1071,6 +1079,7 @@ export const resolveCampaignResponderContextInSupabase = async (
 
 	return buildUnsolicitedResult(
 		buildBaseContext({
+			workspaceId,
 			inbound,
 			contact,
 			conversation,

@@ -185,6 +185,11 @@ const createFakeAdmin = (db: FakeDb) => {
 			return this;
 		}
 
+		range(from: number, to: number) {
+			this.limitCount = to - from + 1;
+			return this;
+		}
+
 		insert(row: Row | Row[]) {
 			this.pendingInsert = (Array.isArray(row) ? row : [row]).map((entry) => ({
 				id: entry.id ?? `${String(this.table)}-${db[this.table].length + 1}`,
@@ -370,6 +375,109 @@ describe("runCampaignResponderDraftInSupabase", () => {
 				needsHumanAfterRun: true,
 			},
 		});
+	});
+
+	it("does not call responder executor when contact consent blocks processing", async () => {
+		const db = createBaseDb({
+			contacts: [
+				{
+					...createBaseDb().contacts[0],
+					consent_state: "opted_out",
+				},
+			],
+		});
+		const admin = createFakeAdmin(db);
+		let executionCount = 0;
+
+		const result = await runCampaignResponderDraftInSupabase(admin as never, {
+			workspaceId: "ws-1",
+			inboundMessageId: "inbound-1",
+			agentId: "agent-1",
+			agentVersion: "test-agent-v1",
+			executeResponder: async () => {
+				executionCount += 1;
+				return createResponderOutput();
+			},
+		});
+
+		expect(executionCount).toBe(0);
+		expect(result.action).toBe("skipped_no_draft");
+		expect(result.blockedBy).toContain("consent_not_ok");
+		expect(db.message_drafts).toEqual([]);
+		expect(db.outbox_jobs).toEqual([]);
+	});
+
+	it("does not call responder executor when conversation already needs human", async () => {
+		const db = createBaseDb({
+			conversations: [
+				{
+					...createBaseDb().conversations[0],
+					needs_human: true,
+				},
+			],
+		});
+		const admin = createFakeAdmin(db);
+		let executionCount = 0;
+
+		const result = await runCampaignResponderDraftInSupabase(admin as never, {
+			workspaceId: "ws-1",
+			inboundMessageId: "inbound-1",
+			agentId: "agent-1",
+			agentVersion: "test-agent-v1",
+			executeResponder: async () => {
+				executionCount += 1;
+				return createResponderOutput();
+			},
+		});
+
+		expect(executionCount).toBe(0);
+		expect(result.action).toBe("skipped_no_draft");
+		expect(result.blockedBy).toContain("needs_human_before_run");
+		expect(db.message_drafts).toEqual([]);
+		expect(db.outbox_jobs).toEqual([]);
+	});
+
+	it("rejects caller-provided context from a different workspace", async () => {
+		const db = createBaseDb();
+		const admin = createFakeAdmin(db);
+		const campaignContext = {
+			workspaceId: "other-ws",
+			inbound: {
+				id: "inbound-1",
+				providerMessageId: "wamid.inbound-1",
+				conversationId: "conversation-1",
+				contactId: "contact-1",
+				channelId: "channel-1",
+				body: "Sì, mi interessa",
+				createdAt: timestamp,
+				messageType: "text",
+				buttonId: null,
+			},
+			contact: null,
+			conversation: null,
+			evidence: [],
+			serviceWindowOpen: true,
+			needsHuman: false,
+			consentOk: true,
+			kind: "unsolicited",
+			campaign: null,
+			campaignRecipient: null,
+			outboundMessage: null,
+			template: null,
+			campaignSlug: null,
+			candidateCampaigns: [],
+		} as const;
+
+		await expect(
+			runCampaignResponderDraftInSupabase(admin as never, {
+				workspaceId: "ws-1",
+				inboundMessageId: "inbound-1",
+				agentId: "agent-1",
+				agentVersion: "test-agent-v1",
+				campaignContext,
+				executeResponder: async () => createResponderOutput(),
+			}),
+		).rejects.toThrow(/context workspace other-ws does not match/i);
 	});
 
 	it("rejects invalid structured responder output without creating a draft", async () => {
