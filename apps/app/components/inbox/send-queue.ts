@@ -51,6 +51,38 @@ export type PendingSendError = {
 	readonly message: string;
 };
 
+const normalizeErrorMessage = (
+	message: string | null | undefined,
+): string | null => {
+	const normalized = message?.trim();
+	return normalized ? normalized : null;
+};
+
+export const getVisiblePendingSendErrors = ({
+	failedSends,
+	statusError,
+}: {
+	readonly failedSends: readonly PendingSendError[];
+	readonly statusError: string | null | undefined;
+}): {
+	readonly failedSends: readonly PendingSendError[];
+	readonly statusError: string | null;
+} => {
+	const normalizedStatusError = normalizeErrorMessage(statusError);
+	if (!normalizedStatusError) {
+		return { failedSends, statusError: null };
+	}
+
+	const duplicatesRetryableError = failedSends.some(
+		(failed) => normalizeErrorMessage(failed.message) === normalizedStatusError,
+	);
+
+	return {
+		failedSends,
+		statusError: duplicatesRetryableError ? null : normalizedStatusError,
+	};
+};
+
 export const createLocalMessageId = (): string =>
 	`local-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 
