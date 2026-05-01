@@ -106,6 +106,8 @@ export {
 	createConversationTag,
 	getConversationByIdFromSupabase,
 	getInboxSummaryFromSupabase,
+	type ListConversationMessagesInput,
+	listConversationMessagesFromSupabase,
 	listConversationsFromSupabase,
 	mapConversationStatus,
 	mapMessageDirection,

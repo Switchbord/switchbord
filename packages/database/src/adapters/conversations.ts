@@ -15,6 +15,27 @@ import { resolveWorkspaceContext } from "./workspaces";
 
 // ─── CONVERSATIONS domain ───
 
+export type MessageDeltaCursor = {
+	readonly createdAt: string;
+	readonly id: string;
+};
+
+export type ConversationMessagesPage = {
+	readonly messages: Message[];
+	readonly pageInfo: {
+		readonly hasMoreBefore: boolean;
+		readonly latestWatermark: MessageDeltaCursor | null;
+	};
+};
+
+export type ListConversationMessagesInput = {
+	readonly workspaceId: string;
+	readonly conversationId: string;
+	readonly limit?: number;
+	readonly after?: MessageDeltaCursor;
+	readonly before?: MessageDeltaCursor;
+};
+
 export const mapMessageDirection = (
 	direction: Row<"messages">["direction"],
 ): Message["direction"] => (direction === "system" ? "internal" : direction);
@@ -483,6 +504,7 @@ export const listConversationsFromSupabase = async (
 					admin
 						.from("messages")
 						.select("*")
+						.eq("workspace_id", resolvedWorkspaceId)
 						.eq("conversation_id", cid)
 						.order("created_at", { ascending: false })
 						.limit(MAX_MESSAGES_PER_CONVERSATION),
@@ -581,6 +603,95 @@ export const listConversationsFromSupabase = async (
 	});
 };
 
+const normalizeMessageLimit = (limit: number | undefined) => {
+	if (!Number.isFinite(limit ?? 50)) return 50;
+	return Math.max(1, Math.min(Math.trunc(limit ?? 50), 200));
+};
+
+const sortMessageRowsAscending = (rows: readonly Row<"messages">[]) =>
+	[...rows].sort((left, right) => {
+		const createdComparison = left.created_at.localeCompare(right.created_at);
+		return createdComparison === 0
+			? left.id.localeCompare(right.id)
+			: createdComparison;
+	});
+
+export const listConversationMessagesFromSupabase = async (
+	admin: SupabaseClient<Database>,
+	input: ListConversationMessagesInput,
+): Promise<ConversationMessagesPage | null> => {
+	const { workspaceId: resolvedWorkspaceId } = await resolveWorkspaceContext(
+		admin,
+		{ workspaceId: input.workspaceId },
+	);
+	const conversationResult = await admin
+		.from("conversations")
+		.select("id")
+		.eq("workspace_id", resolvedWorkspaceId)
+		.eq("id", input.conversationId)
+		.maybeSingle();
+
+	if (conversationResult.error) {
+		throw new Error(
+			`get conversation for message sync: ${conversationResult.error.message}`,
+		);
+	}
+	if (!conversationResult.data) {
+		return null;
+	}
+
+	const limit = normalizeMessageLimit(input.limit);
+	const fetchLimit = limit + 1;
+	let query = admin
+		.from("messages")
+		.select("*")
+		.eq("workspace_id", resolvedWorkspaceId)
+		.eq("conversation_id", input.conversationId);
+
+	if (input.after) {
+		query = query
+			.or(
+				`created_at.gt.${input.after.createdAt},and(created_at.eq.${input.after.createdAt},id.gt.${input.after.id})`,
+			)
+			.order("created_at", { ascending: true })
+			.order("id", { ascending: true })
+			.limit(fetchLimit);
+	} else {
+		if (input.before) {
+			query = query.or(
+				`created_at.lt.${input.before.createdAt},and(created_at.eq.${input.before.createdAt},id.lt.${input.before.id})`,
+			);
+		}
+		query = query
+			.order("created_at", { ascending: false })
+			.order("id", { ascending: false })
+			.limit(fetchLimit);
+	}
+
+	const messageResult = await query;
+	const rows = expectData(
+		messageResult.data,
+		messageResult.error,
+		"list conversation messages",
+	);
+	const hasMoreBefore = input.after ? false : rows.length > limit;
+	const pageRows = rows.slice(0, limit);
+	const ascendingRows = input.after
+		? pageRows
+		: sortMessageRowsAscending(pageRows as Row<"messages">[]);
+	const latestRow = ascendingRows.at(-1);
+
+	return {
+		messages: ascendingRows.map(mapMessageRow),
+		pageInfo: {
+			hasMoreBefore,
+			latestWatermark: latestRow
+				? { createdAt: latestRow.created_at, id: latestRow.id }
+				: null,
+		},
+	};
+};
+
 const hydrateConversationRow = async (
 	admin: SupabaseClient<Database>,
 	conversation: Row<"conversations">,
@@ -597,6 +708,7 @@ const hydrateConversationRow = async (
 			admin
 				.from("messages")
 				.select("*")
+				.eq("workspace_id", conversation.workspace_id)
 				.eq("conversation_id", conversation.id)
 				.order("created_at", { ascending: true }),
 		]);

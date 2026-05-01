@@ -80,6 +80,7 @@ import {
 	getWorkspaceContextFromSupabase,
 	getWorkspaceInviteByToken,
 	ingestMetaWebhookInSupabase,
+	type ListConversationMessagesInput,
 	launchCampaignInSupabase,
 	listAccountAlertsFromSupabase,
 	listApiKeysFromSupabase,
@@ -88,6 +89,7 @@ import {
 	listConsentHistoryInSupabase,
 	listContactIdsFromSupabase,
 	listContactsFromSupabase,
+	listConversationMessagesFromSupabase,
 	listConversationsFromSupabase,
 	listJourneysFromSupabase,
 	listOutboxJobsFromSupabase,
@@ -792,6 +794,21 @@ export const listConversations = async (
 		workspaceId,
 		options,
 	);
+};
+
+export const listConversationMessages = async (
+	conversationId: string,
+	workspaceId: string,
+	options: Omit<
+		ListConversationMessagesInput,
+		"conversationId" | "workspaceId"
+	> = {},
+) => {
+	return listConversationMessagesFromSupabase(createAdminClient(), {
+		...options,
+		conversationId,
+		workspaceId,
+	});
 };
 
 export const getRuntimeStatus = async (
