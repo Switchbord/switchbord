@@ -25,6 +25,8 @@
 		"talkToUs": "Talk to us",
 		"docs": "Docs",
 		"search": "Search",
+		"searchNavigation": "搜索导航…",
+		"noNavigationResults": "未找到匹配的导航项",
 		"commandPalette": "Command Palette",
 		"switchWorkspace": "Switch workspace",
 		"createWorkspace": "+ Create workspace",
