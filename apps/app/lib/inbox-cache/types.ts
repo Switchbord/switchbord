@@ -52,6 +52,11 @@ export interface InboxCacheSyncStateRecord extends ConversationScope {
 	readonly conversationKey: string;
 	readonly latestMessageCreatedAt?: string;
 	readonly latestMessageId?: string;
+	// BORD-513: status-mutation watermark, advanced by the
+	// updatedAfter status-reconcile pass. Tracked separately from the
+	// createdAt watermark so a delta sync can't clobber it.
+	readonly latestMessageUpdatedAt?: string;
+	readonly latestMessageUpdatedId?: string;
 	readonly latestConversationUpdatedAt?: string;
 	readonly lastSyncedAt: string;
 }
