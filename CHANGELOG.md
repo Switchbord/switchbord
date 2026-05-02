@@ -24,6 +24,15 @@ Normal feature/fix PRs after a release do not need to bump the version if they a
 
 Current mismatch to fix after this PR: only `v0.0.1` exists as a git tag, while `package.json` is `0.12.1`. Before alpha, back-mint missing tags for deliberate release points only if the referenced commits are known and stable; otherwise start strict matching at the next release train (`v0.13.0`) and document earlier sections as historical reconstruction.
 
+## v0.15.3 — 2026-05-02
+
+Inbound webhook authentication hardening (BORD-546). This patch removes raw webhook secret transmission from inbound webhook requests and standardizes tenant webhook verification on timestamped HMAC signatures.
+
+- **security(webhooks):** `POST /api/v1/inbound-webhooks/:slug` now rejects both `?secret=` and the deprecated `X-Switchbord-Webhook-Secret` header before the request reaches the processor.
+- **feat(webhooks):** inbound webhook signatures now use `X-Switchbord-Signature: t=<unix>,v1=<hmac>` with a five-minute replay window and timing-safe digest comparison.
+- **test:** added adapter and API-route coverage for valid signatures, missing timestamps, expired timestamps, invalid signatures, duplicate `v1` digest formats, and raw-secret rejection.
+- **docs:** updated the inbound webhook API reference and Settings UI copy to show signature-only requests and remove raw-secret examples.
+
 ## v0.15.2 — 2026-05-02
 
 Transactional template API and inbound webhook configurator (BORD-535). This patch release publishes the full utility-first transactional messaging batch after PRs #969, #972, and #974 landed on main.

@@ -1,19 +1,22 @@
 import { processInboundWebhook } from "@repo/database";
 import { NextResponse } from "next/server";
 
-const secretFromRequest = (request: Request): string | null =>
-	request.headers.get("x-switchbord-webhook-secret");
-
 export const POST = async (
 	request: Request,
 	{ params }: { params: Promise<{ slug: string }> },
 ) => {
 	const { slug } = await params;
-	const secret = secretFromRequest(request);
-	if (!secret) {
+	const requestUrl = new URL(request.url);
+	if (requestUrl.searchParams.has("secret")) {
 		return NextResponse.json(
-			{ error: "missing_webhook_secret" },
-			{ status: 401 },
+			{ error: "query_secret_not_allowed" },
+			{ status: 400 },
+		);
+	}
+	if (request.headers.has("x-switchbord-webhook-secret")) {
+		return NextResponse.json(
+			{ error: "deprecated_webhook_secret_header" },
+			{ status: 400 },
 		);
 	}
 
@@ -28,7 +31,6 @@ export const POST = async (
 			slug,
 			rawBody,
 			headers: request.headers,
-			secret,
 			idempotencyKey,
 		});
 
@@ -41,7 +43,10 @@ export const POST = async (
 
 		if (!result.run.signatureValid) {
 			return NextResponse.json(
-				{ error: "invalid_signature", runId: result.run.id },
+				{
+					error: result.run.errorCode ?? "invalid_signature",
+					runId: result.run.id,
+				},
 				{ status: 401 },
 			);
 		}

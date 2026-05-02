@@ -1779,7 +1779,6 @@ export const processInboundWebhook = async (input: {
 	readonly slug: string;
 	readonly rawBody: string;
 	readonly headers: Headers;
-	readonly secret: string;
 	readonly idempotencyKey?: string;
 }): Promise<InboundWebhookExecutionResult | null> => {
 	return processInboundWebhookInSupabase(createAdminClient(), input);

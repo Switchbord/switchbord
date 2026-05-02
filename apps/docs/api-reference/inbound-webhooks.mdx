@@ -9,7 +9,7 @@ Inbound webhooks let a workspace receive events from external systems and map th
 
 New webhook configurations are disabled and dry-run by default. A dry-run records the inbound run, verifies the signature, validates the mapping, and stores the mapped transactional request without queuing a live send.
 
-Secrets are generated once. Switchbord stores only a SHA-256 hash and a short prefix for display. List responses never include the raw secret.
+Secrets are generated once. Switchbord stores only a SHA-256 hash and a short prefix for display. List responses never include the raw secret. After creation, never send the raw secret to Switchbord; use it only to produce request signatures.
 
 ## Endpoint
 
@@ -23,22 +23,26 @@ The endpoint resolves the workspace and webhook configuration from the URL slug.
 
 ## Authentication
 
-Requests must include the one-time webhook secret and an HMAC signature over the exact raw request body.
+Requests must include a timestamped HMAC signature over the exact raw request body. Do not include the raw webhook secret in headers, query parameters, or the payload.
 
 ```text
-X-Switchbord-Webhook-Secret: webhook-secret-value
-X-Switchbord-Signature: sha256=<hex hmac sha256>
+X-Switchbord-Signature: t=<unix timestamp seconds>,v1=<hex hmac sha256>
 Idempotency-Key: optional-external-event-id
 ```
+
+The `v1` HMAC signs `{timestamp}.{rawBody}` with the one-time secret generated when the webhook was created. Timestamps must be within five minutes of Switchbord's clock to reduce replay risk. Multiple `v1` entries are accepted so senders can retry during key rotation, but at least one must match.
 
 Example signature generation:
 
 ```ts
-import { createHmac } from "node:crypto";
+import { createHash, createHmac } from "node:crypto";
 
-const signature = `sha256=${createHmac("sha256", secret)
-  .update(rawBody)
-  .digest("hex")}`;
+const timestamp = Math.floor(Date.now() / 1000);
+const secretHash = createHash("sha256").update(secret).digest("hex");
+const digest = createHmac("sha256", secretHash)
+  .update(`${timestamp}.${rawBody}`)
+  .digest("hex");
+const signature = `t=${timestamp},v1=${digest}`;
 ```
 
 Signature verification uses a timing-safe comparison and happens before mapping or queueing.
@@ -46,7 +50,6 @@ Signature verification uses a timing-safe comparison and happens before mapping 
 ## Mapping
 
 Mappings are simple JSON dot paths from the inbound payload to transactional send fields:
-
 ```json
 {
   "to": "customer.phone",

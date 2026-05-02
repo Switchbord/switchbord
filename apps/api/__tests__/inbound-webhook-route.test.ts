@@ -3,8 +3,11 @@ import { POST } from "../app/api/v1/inbound-webhooks/[slug]/route";
 
 const db = await import("@repo/database");
 
-const makeRequest = (headers: Record<string, string> = {}) =>
-	new Request("http://localhost/api/v1/inbound-webhooks/orders", {
+const makeRequest = (
+	headers: Record<string, string> = {},
+	url = "http://localhost/api/v1/inbound-webhooks/orders",
+) =>
+	new Request(url, {
 		method: "POST",
 		headers,
 		body: JSON.stringify({ event: { id: "evt_1" } }),
@@ -15,39 +18,7 @@ describe("POST /api/v1/inbound-webhooks/[slug]", () => {
 		vi.mocked(db.processInboundWebhook).mockReset();
 	});
 
-	it("returns 401 when no one-time webhook secret is supplied", async () => {
-		const response = await POST(makeRequest(), {
-			params: Promise.resolve({ slug: "orders" }),
-		});
-
-		expect(response.status).toBe(401);
-		expect(vi.mocked(db.processInboundWebhook)).not.toHaveBeenCalled();
-	});
-
-	it("returns 401 and run id for invalid signature", async () => {
-		vi.mocked(db.processInboundWebhook).mockResolvedValue({
-			status: "failed",
-			config: { id: "cfg_1", dryRun: true } as never,
-			run: {
-				id: "run_1",
-				signatureValid: false,
-				status: "failed",
-			} as never,
-		});
-
-		const response = await POST(
-			makeRequest({ "x-switchbord-webhook-secret": "whsec_test" }),
-			{ params: Promise.resolve({ slug: "orders" }) },
-		);
-
-		expect(response.status).toBe(401);
-		expect(await response.json()).toEqual({
-			error: "invalid_signature",
-			runId: "run_1",
-		});
-	});
-
-	it("accepts valid dry-run webhooks", async () => {
+	it("passes signature-only webhook requests to the processor", async () => {
 		vi.mocked(db.processInboundWebhook).mockResolvedValue({
 			status: "dry_run",
 			config: { id: "cfg_1", dryRun: true } as never,
@@ -60,8 +31,7 @@ describe("POST /api/v1/inbound-webhooks/[slug]", () => {
 
 		const response = await POST(
 			makeRequest({
-				"x-switchbord-webhook-secret": "whsec_test",
-				"x-switchbord-signature": "sha256=test",
+				"x-switchbord-signature": "t=1777728000,v1=test",
 				"idempotency-key": "evt_1",
 			}),
 			{ params: Promise.resolve({ slug: "orders" }) },
@@ -76,9 +46,138 @@ describe("POST /api/v1/inbound-webhooks/[slug]", () => {
 		expect(vi.mocked(db.processInboundWebhook)).toHaveBeenCalledWith(
 			expect.objectContaining({
 				slug: "orders",
-				secret: "whsec_test",
 				idempotencyKey: "evt_1",
+				headers: expect.any(Headers),
 			}),
 		);
+		expect(
+			vi.mocked(db.processInboundWebhook).mock.calls[0]?.[0],
+		).not.toHaveProperty("secret");
+	});
+
+	it("rejects the deprecated raw secret header without forwarding it", async () => {
+		const response = await POST(
+			makeRequest({
+				"x-switchbord-webhook-secret": "whsec_should_not_be_used",
+				"x-switchbord-signature": "t=1777728000,v1=test",
+			}),
+			{ params: Promise.resolve({ slug: "orders" }) },
+		);
+
+		expect(response.status).toBe(400);
+		expect(await response.json()).toEqual({
+			error: "deprecated_webhook_secret_header",
+		});
+		expect(vi.mocked(db.processInboundWebhook)).not.toHaveBeenCalled();
+	});
+
+	it("rejects query parameter secrets without forwarding the request", async () => {
+		const response = await POST(
+			makeRequest(
+				{ "x-switchbord-signature": "t=1777728000,v1=test" },
+				"http://localhost/api/v1/inbound-webhooks/orders?secret=whsec_nope",
+			),
+			{ params: Promise.resolve({ slug: "orders" }) },
+		);
+
+		expect(response.status).toBe(400);
+		expect(await response.json()).toEqual({
+			error: "query_secret_not_allowed",
+		});
+		expect(vi.mocked(db.processInboundWebhook)).not.toHaveBeenCalled();
+	});
+
+	it("returns 401 and run id for missing timestamp", async () => {
+		vi.mocked(db.processInboundWebhook).mockResolvedValue({
+			status: "failed",
+			config: { id: "cfg_1", dryRun: true } as never,
+			run: {
+				id: "run_1",
+				signatureValid: false,
+				status: "failed",
+				errorCode: "missing_timestamp",
+			} as never,
+		});
+
+		const response = await POST(
+			makeRequest({ "x-switchbord-signature": `sha256=${"a".repeat(64)}` }),
+			{ params: Promise.resolve({ slug: "orders" }) },
+		);
+
+		expect(response.status).toBe(401);
+		expect(await response.json()).toEqual({
+			error: "missing_timestamp",
+			runId: "run_1",
+		});
+	});
+
+	it("returns 401 and run id for expired timestamp", async () => {
+		vi.mocked(db.processInboundWebhook).mockResolvedValue({
+			status: "failed",
+			config: { id: "cfg_1", dryRun: true } as never,
+			run: {
+				id: "run_1",
+				signatureValid: false,
+				status: "failed",
+				errorCode: "expired_timestamp",
+			} as never,
+		});
+
+		const response = await POST(
+			makeRequest({ "x-switchbord-signature": `t=1,v1=${"a".repeat(64)}` }),
+			{ params: Promise.resolve({ slug: "orders" }) },
+		);
+
+		expect(response.status).toBe(401);
+		expect(await response.json()).toEqual({
+			error: "expired_timestamp",
+			runId: "run_1",
+		});
+	});
+
+	it("returns 401 and run id for invalid signature", async () => {
+		vi.mocked(db.processInboundWebhook).mockResolvedValue({
+			status: "failed",
+			config: { id: "cfg_1", dryRun: true } as never,
+			run: {
+				id: "run_1",
+				signatureValid: false,
+				status: "failed",
+				errorCode: "invalid_signature",
+			} as never,
+		});
+
+		const response = await POST(
+			makeRequest({ "x-switchbord-signature": "t=1777728000,v1=bad" }),
+			{ params: Promise.resolve({ slug: "orders" }) },
+		);
+
+		expect(response.status).toBe(401);
+		expect(await response.json()).toEqual({
+			error: "invalid_signature",
+			runId: "run_1",
+		});
+	});
+
+	it("accepts duplicate signature header formats", async () => {
+		vi.mocked(db.processInboundWebhook).mockResolvedValue({
+			status: "dry_run",
+			config: { id: "cfg_1", dryRun: true } as never,
+			run: {
+				id: "run_1",
+				signatureValid: true,
+				status: "dry_run",
+			} as never,
+		});
+
+		const response = await POST(
+			makeRequest({
+				"x-switchbord-signature": `t=1777728000,v1=${"0".repeat(64)},v1=${"1".repeat(64)}`,
+			}),
+			{ params: Promise.resolve({ slug: "orders" }) },
+		);
+
+		expect(response.status).toBe(200);
+		expect(vi.mocked(db.processInboundWebhook)).toHaveBeenCalledTimes(1);
 	});
 });
