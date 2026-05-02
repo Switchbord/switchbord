@@ -254,6 +254,9 @@ export interface WorkspaceMemberSummary {
 	readonly email: string;
 	readonly role: WorkspaceMemberRole;
 	readonly joinedAt: string;
+	readonly firstName: string;
+	readonly lastName: string;
+	readonly displayName: string;
 }
 
 /**

@@ -35,6 +35,16 @@ Supabase Auth email delivery patch — routes hosted Supabase Auth through Resen
 - **fix(auth):** taught the App Router callback to recover safe nested `next` paths from Supabase `redirect_to` values for TokenHash links.
 - **ops(auth):** added a reproducible Supabase Management API script and runbook for applying Resend SMTP and template config.
 
+## v0.14.12 — 2026-05-02
+
+User Management — renames Settings > Access to "User Management" and lets workspace admins edit any member's first name, last name, and avatar from the panel. Also fixes the UUID display bug in assignment dropdowns for users who never set their name.
+
+- **feat(settings):** renamed "Access" → "User Management" in sidebar nav, tab label, and all 7 locale files (en/it/es/de/fr/pt/zh)
+- **feat(settings):** `WorkspaceMemberSummary` extended with `firstName`, `lastName`, `displayName` fields
+- **feat(settings):** edit dialog (pencil icon per row) lets admins pre-populate and save any member's profile without touching their locale or notification preferences
+- **feat(api):** new `PATCH /api/settings/access/members/[userId]/profile` endpoint — admin-only, preserves existing locale + preferences
+- **fix(inbox):** UUID display bug fixed in assignment dropdowns — users with no name set now show as `User c9d3ab1f` instead of the full raw UUID
+
 ## v0.14.11 — 2026-05-02
 
 Mark as unread — operators can now flag any conversation as unread from the `...` actions menu. Sets `unread_count = 1`, the green dot appears in the sidebar immediately (optimistic update), and the conversation is deselected so it bubbles to the top of the inbox list.

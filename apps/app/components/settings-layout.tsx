@@ -69,7 +69,7 @@ const NAV_GROUPS: readonly SettingsNavGroup[] = [
 				contactCenterHidden: true,
 			},
 			{
-				labelKey: "items.team",
+				labelKey: "items.userManagement",
 				href: "/settings/access" as Route,
 				icon: <UsersIcon className="size-4" />,
 				requiredRole: ACCESS_MANAGEMENT_ROLES,

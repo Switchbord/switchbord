@@ -121,7 +121,7 @@ const isOperatorRole = (role: unknown): role is Operator["role"] =>
 
 const createFallbackOperator = (userId: string): Operator => ({
 	id: userId,
-	name: userId,
+	name: `User ${userId.slice(0, 8)}`,
 	email: userId,
 	avatar: undefined,
 	role: "agent",
@@ -185,7 +185,8 @@ const fetchAssigneesForConversationRows = async (
 				const lastName =
 					typeof member.last_name === "string" ? member.last_name.trim() : "";
 				const displayName =
-					[firstName, lastName].filter(Boolean).join(" ") || userId;
+					[firstName, lastName].filter(Boolean).join(" ") ||
+					`User ${userId.slice(0, 8)}`;
 				assigneeMap.set(userId, {
 					id: userId,
 					name: displayName,
