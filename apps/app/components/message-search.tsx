@@ -267,6 +267,8 @@ export const MessageSearch = ({
 			<div className="relative">
 				<SearchIcon className="absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-sidebar-foreground/40" />
 				<input
+					id="inbox-conversation-search"
+					name="inbox-conversation-search"
 					ref={inputRef}
 					type="text"
 					placeholder={t("placeholder")}
