@@ -15,6 +15,7 @@ import {
 	GET as getMessages,
 	POST as postMessage,
 } from "../app/api/v1/messages/route";
+import { POST as postTemplateSend } from "../app/api/v1/template-sends/route";
 import { GET as getTemplates } from "../app/api/v1/templates/route";
 
 // ---------------------------------------------------------------------------
@@ -519,6 +520,130 @@ describe("POST /api/v1/messages", () => {
 			}),
 			"ws-test",
 		);
+	});
+});
+
+// ---------------------------------------------------------------------------
+// Tests — POST /api/v1/template-sends
+// ---------------------------------------------------------------------------
+
+describe("POST /api/v1/template-sends", () => {
+	beforeEach(() => {
+		vi.mocked(db.validateApiKey).mockResolvedValue(DATA_WRITE_KEY);
+		vi.mocked(db.sendTransactionalTemplate).mockResolvedValue({
+			contactId: "contact-template-send",
+			conversationId: "conversation-template-send",
+			messageId: "message-template-send",
+			clientMessageId: "idempotency-1",
+			status: "queued",
+			reused: false,
+			idempotent: true,
+		});
+	});
+
+	test("returns 401 with no auth", async () => {
+		const res = await postTemplateSend(
+			makeRequest("http://localhost/api/v1/template-sends", {
+				method: "POST",
+				body: JSON.stringify({}),
+			}),
+		);
+		expect(res.status).toBe(401);
+	});
+
+	test("returns 403 for non-data_write key", async () => {
+		vi.mocked(db.validateApiKey).mockResolvedValue(DATA_READ_KEY);
+		const res = await postTemplateSend(
+			bearerRequest("http://localhost/api/v1/template-sends", "read-token", {
+				method: "POST",
+				body: JSON.stringify({}),
+			}),
+		);
+		expect(res.status).toBe(403);
+	});
+
+	test("validates payload before enqueue", async () => {
+		const res = await postTemplateSend(
+			bearerRequest("http://localhost/api/v1/template-sends", "write-token", {
+				method: "POST",
+				body: JSON.stringify({
+					templateName: "invoice_ready",
+					recipient: { phoneE164: "+15551234567" },
+					variables: {
+						header: {
+							document: {
+								link: "http://cdn.example.com/invoice.pdf",
+								filename: "invoice.pdf",
+							},
+						},
+					},
+				}),
+			}),
+		);
+
+		expect(res.status).toBe(400);
+		expect(db.sendTransactionalTemplate).not.toHaveBeenCalled();
+	});
+
+	test("queues a utility transactional template send with header idempotency key", async () => {
+		const res = await postTemplateSend(
+			bearerRequest("http://localhost/api/v1/template-sends", "write-token", {
+				method: "POST",
+				headers: { "idempotency-key": "idempotency-1" },
+				body: JSON.stringify({
+					templateName: "invoice_ready",
+					templateLocale: "en_US",
+					recipient: {
+						phoneE164: "+15551234567",
+						externalId: "customer-1",
+					},
+					variables: {
+						body: ["Ada", "INV-123"],
+						buttons: { url: [{ index: 0, suffix: "pay/INV-123" }] },
+						header: {
+							document: {
+								link: "https://cdn.example.com/invoice.pdf",
+								filename: "invoice.pdf",
+							},
+						},
+					},
+				}),
+			}),
+		);
+
+		expect(res.status).toBe(201);
+		expect(db.sendTransactionalTemplate).toHaveBeenCalledWith(
+			expect.objectContaining({
+				workspaceId: "ws-test",
+				templateName: "invoice_ready",
+				templateLocale: "en_US",
+				idempotencyKey: "idempotency-1",
+				apiKeyId: "key-write-1",
+			}),
+		);
+	});
+
+	test("returns 200 when idempotent send reuses an existing message", async () => {
+		vi.mocked(db.sendTransactionalTemplate).mockResolvedValue({
+			contactId: "contact-template-send",
+			conversationId: "conversation-template-send",
+			messageId: "message-template-send",
+			clientMessageId: "idempotency-1",
+			status: "queued",
+			reused: true,
+			idempotent: true,
+		});
+		const res = await postTemplateSend(
+			bearerRequest("http://localhost/api/v1/template-sends", "write-token", {
+				method: "POST",
+				body: JSON.stringify({
+					templateName: "invoice_ready",
+					recipient: { phoneE164: "+15551234567" },
+					idempotencyKey: "idempotency-1",
+				}),
+			}),
+		);
+		expect(res.status).toBe(200);
 	});
 });
 

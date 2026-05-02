@@ -56,19 +56,26 @@ export const SettingsDevelopersSection = () => {
 				/>
 			)}
 
-			{/* API keys — managed on the dedicated page */}
+			{/* API keys and inbound webhooks — managed on dedicated pages */}
 			<section className="flex flex-col gap-3">
 				<div className="space-y-1">
-					<h2 className="text-xl font-semibold tracking-tight">API keys</h2>
+					<h2 className="text-xl font-semibold tracking-tight">API access</h2>
 					<p className="text-sm text-muted-foreground">
-						Manage API keys for programmatic access to the Switchbord API on the{" "}
+						Manage programmatic access on the{" "}
 						<a
 							className="underline underline-offset-2 hover:text-foreground transition-colors"
 							href="/settings/integrations/api-keys"
 						>
 							API keys
 						</a>{" "}
-						settings page.
+						page. Configure HMAC-protected inbound events on the{" "}
+						<a
+							className="underline underline-offset-2 hover:text-foreground transition-colors"
+							href="/settings/integrations/webhooks"
+						>
+							Webhooks & API
+						</a>{" "}
+						page.
 					</p>
 				</div>
 			</section>

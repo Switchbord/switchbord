@@ -168,6 +168,8 @@ vi.mock("@repo/database", () => {
 		]),
 		listWebhookEvents: vi.fn().mockResolvedValue([mockWebhookDelivery()]),
 		validateApiKey: vi.fn().mockResolvedValue(null),
+		processInboundWebhook: vi.fn().mockResolvedValue(null),
+		signInboundWebhookPayload: vi.fn(),
 		createApiKey: vi.fn().mockResolvedValue({}),
 		listApiKeys: vi.fn().mockResolvedValue([]),
 		revokeApiKey: vi.fn().mockResolvedValue({}),
@@ -258,6 +260,20 @@ vi.mock("@repo/database", () => {
 				priority: input.priority ?? 100,
 			})),
 		appendOutboundMessage: vi.fn().mockResolvedValue(null),
+		sendTransactionalTemplate: vi
+			.fn()
+			.mockImplementation(async (input: Record<string, unknown>) => ({
+				contactId: "contact-template-send",
+				conversationId: "conversation-template-send",
+				messageId: "message-template-send",
+				clientMessageId:
+					input.clientMessageId ??
+					input.idempotencyKey ??
+					"generated-client-id",
+				status: "queued" as const,
+				reused: false,
+				idempotent: Boolean(input.clientMessageId ?? input.idempotencyKey),
+			})),
 		syncContact: vi
 			.fn()
 			.mockImplementation(async (input: Record<string, unknown>) => ({

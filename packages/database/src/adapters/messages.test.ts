@@ -18,6 +18,7 @@ type FakeDb = {
 	message_events: Row[];
 	messages: Row[];
 	outbox_jobs: Row[];
+	templates: Row[];
 };
 
 const baseTimestamp = "2026-04-28T10:00:00.000Z";
@@ -32,6 +33,7 @@ const createFakeAdmin = (seed: Partial<FakeDb>) => {
 		message_events: [],
 		messages: [],
 		outbox_jobs: [],
+		templates: [],
 		...seed,
 	};
 	const idCounters: Record<string, number> = {};
@@ -64,6 +66,11 @@ const createFakeAdmin = (seed: Partial<FakeDb>) => {
 
 		limit(count: number) {
 			this.limitCount = count;
+			return this;
+		}
+
+		range(start: number, end: number) {
+			this.limitCount = Math.max(0, end - start + 1);
 			return this;
 		}
 
@@ -305,6 +312,18 @@ const createChannel = (overrides: Row = {}): Row => ({
 	id: "channel-1",
 	workspace_id: "ws-1",
 	is_active: true,
+	...overrides,
+});
+
+const createTemplate = (overrides: Row = {}): Row => ({
+	id: "template-1",
+	workspace_id: "ws-1",
+	name: "approved_template",
+	locale: "it",
+	category: "utility",
+	status: "approved",
+	workspace_hidden: false,
+	updated_at: baseTimestamp,
 	...overrides,
 });
 
@@ -773,6 +792,83 @@ describe("appendOutboundMessageInSupabase", () => {
 		expect(result?.id).toBe("message-concurrent");
 		expect(db.messages).toHaveLength(1);
 		expect(db.audit_logs).toHaveLength(0);
+	});
+
+	it("does not let authorLabel bypass operator template picker validation", async () => {
+		const { admin } = createFakeAdmin({
+			channels: [createChannel()],
+			contacts: [createContact()],
+			conversations: [
+				{
+					id: "conversation-1",
+					workspace_id: "ws-1",
+					channel_id: "channel-1",
+					contact_id: "contact-1",
+					status: "open",
+					service_window_state: "template_only",
+					service_window_closes_at: null,
+					last_message_at: baseTimestamp,
+				},
+			],
+			templates: [
+				createTemplate({
+					name: "hidden_english_template",
+					locale: "en_US",
+					workspace_hidden: true,
+				}),
+			],
+		});
+
+		await expect(
+			appendOutboundMessageInSupabase(
+				admin as never,
+				"conversation-1",
+				{
+					body: "Hidden template",
+					sendMode: "template",
+					templateName: "hidden_english_template",
+					templateLocale: "en_US",
+					authorLabel: "API Impersonator",
+				},
+				"ws-1",
+			),
+		).rejects.toThrow("Template is hidden or unavailable");
+	});
+
+	it("allows trusted transactional paths to skip operator picker validation", async () => {
+		const { admin, db } = createFakeAdmin({
+			channels: [createChannel()],
+			contacts: [createContact()],
+			conversations: [
+				{
+					id: "conversation-1",
+					workspace_id: "ws-1",
+					channel_id: "channel-1",
+					contact_id: "contact-1",
+					status: "open",
+					service_window_state: "template_only",
+					service_window_closes_at: null,
+					last_message_at: baseTimestamp,
+				},
+			],
+		});
+
+		const result = await appendOutboundMessageInSupabase(
+			admin as never,
+			"conversation-1",
+			{
+				body: "Transactional template",
+				sendMode: "template",
+				templateName: "approved_utility",
+				templateLocale: "en_US",
+				authorLabel: "API",
+				skipOperatorTemplatePickerValidation: true,
+			},
+			"ws-1",
+		);
+
+		expect(result?.templateName).toBe("approved_utility");
+		expect(db.messages).toHaveLength(1);
 	});
 
 	it("creates a new message when no client message id is provided", async () => {
