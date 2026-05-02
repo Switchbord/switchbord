@@ -1,6 +1,6 @@
+import { createMetadata } from "@repo/seo/metadata";
 import { ArrowRightIcon } from "lucide-react";
 import type { Metadata, Route } from "next";
-import { createMetadata } from "@repo/seo/metadata";
 import Link from "next/link";
 import { getTranslations } from "next-intl/server";
 import { LandingNav } from "@/components/landing-nav";

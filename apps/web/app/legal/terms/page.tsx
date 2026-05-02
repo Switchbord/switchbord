@@ -1,5 +1,5 @@
-import type { Metadata } from "next";
 import { createMetadata } from "@repo/seo/metadata";
+import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
 
 export const generateMetadata = async (): Promise<Metadata> => {

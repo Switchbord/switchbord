@@ -1,5 +1,8 @@
 import { Badge } from "@repo/design-system/components/ui/badge";
 import { Button } from "@repo/design-system/components/ui/button";
+import type { BreadcrumbList, WithContext } from "@repo/seo/json-ld";
+import { JsonLd } from "@repo/seo/json-ld";
+import { createMetadata } from "@repo/seo/metadata";
 import {
 	ArrowRightIcon,
 	BookOpenIcon,
@@ -13,9 +16,6 @@ import {
 	WebhookIcon,
 } from "lucide-react";
 import type { Metadata } from "next";
-import { createMetadata } from "@repo/seo/metadata";
-import { JsonLd } from "@repo/seo/json-ld";
-import type { BreadcrumbList, WithContext } from "@repo/seo/json-ld";
 import { getTranslations } from "next-intl/server";
 import type React from "react";
 import { LandingNav } from "@/components/landing-nav";

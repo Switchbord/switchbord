@@ -7,6 +7,9 @@ import {
 	CardHeader,
 	CardTitle,
 } from "@repo/design-system/components/ui/card";
+import type { SoftwareApplication, WithContext } from "@repo/seo/json-ld";
+import { JsonLd } from "@repo/seo/json-ld";
+import { createMetadata } from "@repo/seo/metadata";
 import {
 	BotIcon,
 	ExternalLinkIcon,
@@ -14,9 +17,6 @@ import {
 	SendHorizontalIcon,
 } from "lucide-react";
 import type { Metadata } from "next";
-import { createMetadata } from "@repo/seo/metadata";
-import { JsonLd } from "@repo/seo/json-ld";
-import type { SoftwareApplication, WithContext } from "@repo/seo/json-ld";
 import { getTranslations } from "next-intl/server";
 import { LandingNav } from "@/components/landing-nav";
 

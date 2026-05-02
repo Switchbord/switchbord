@@ -1,5 +1,6 @@
 import { Badge } from "@repo/design-system/components/ui/badge";
 import { Button } from "@repo/design-system/components/ui/button";
+import { createMetadata } from "@repo/seo/metadata";
 import {
 	ArrowRightIcon,
 	BookOpenIcon,
@@ -15,7 +16,6 @@ import {
 	UsersIcon,
 } from "lucide-react";
 import type { Metadata, Route } from "next";
-import { createMetadata } from "@repo/seo/metadata";
 import Link from "next/link";
 import { getTranslations } from "next-intl/server";
 import { LandingNav } from "@/components/landing-nav";

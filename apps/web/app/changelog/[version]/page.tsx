@@ -1,7 +1,7 @@
-import type { Metadata, Route } from "next";
-import { createMetadata } from "@repo/seo/metadata";
-import { JsonLd } from "@repo/seo/json-ld";
 import type { Article, WithContext } from "@repo/seo/json-ld";
+import { JsonLd } from "@repo/seo/json-ld";
+import { createMetadata } from "@repo/seo/metadata";
+import type { Metadata, Route } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getLocale, getTranslations } from "next-intl/server";
