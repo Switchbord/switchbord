@@ -1,3 +1,4 @@
+import { createMetadata } from "@repo/seo/metadata";
 import { ArrowRightIcon } from "lucide-react";
 import type { Metadata, Route } from "next";
 import Link from "next/link";
@@ -7,10 +8,11 @@ import { LandingNav } from "@/components/landing-nav";
 export const generateMetadata = async (): Promise<Metadata> => {
 	const t = await getTranslations("customers.metadata");
 
-	return {
+	return createMetadata({
 		title: t("title"),
 		description: t("description"),
-	};
+		pathname: "/customers",
+	});
 };
 
 const caseStudies = [

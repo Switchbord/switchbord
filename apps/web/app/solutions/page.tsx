@@ -7,6 +7,7 @@ import {
 	CardHeader,
 	CardTitle,
 } from "@repo/design-system/components/ui/card";
+import { createMetadata } from "@repo/seo/metadata";
 import {
 	ExternalLinkIcon,
 	HeadphonesIcon,
@@ -20,10 +21,11 @@ import { LandingNav } from "@/components/landing-nav";
 export const generateMetadata = async (): Promise<Metadata> => {
 	const t = await getTranslations("solutions.metadata");
 
-	return {
+	return createMetadata({
 		title: t("title"),
 		description: t("description"),
-	};
+		pathname: "/solutions",
+	});
 };
 
 const solutions = [

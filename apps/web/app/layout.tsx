@@ -54,6 +54,19 @@ export const generateMetadata = async (): Promise<Metadata> => {
 			description,
 			images: ["https://switchbord.ai/og.png"],
 		},
+		alternates: {
+			canonical: "https://switchbord.ai",
+			languages: {
+				en: "https://switchbord.ai",
+				it: "https://switchbord.ai",
+				es: "https://switchbord.ai",
+				de: "https://switchbord.ai",
+				fr: "https://switchbord.ai",
+				pt: "https://switchbord.ai",
+				zh: "https://switchbord.ai",
+				"x-default": "https://switchbord.ai",
+			},
+		},
 	};
 };
 
@@ -75,6 +88,12 @@ const WebLayout = async ({ children }: { children: ReactNode }) => {
 						src={`https://www.facebook.com/tr?id=${META_PIXEL_ID}&ev=PageView&noscript=1`}
 					/>
 				</noscript>
+				<link
+					rel="alternate"
+					type="application/rss+xml"
+					title="Switchbord Changelog"
+					href="/changelog/feed.xml"
+				/>
 			</head>
 			<body className={fonts}>
 				<DesignSystemProvider

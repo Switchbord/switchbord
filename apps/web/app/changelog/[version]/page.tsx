@@ -1,3 +1,6 @@
+import type { Article, WithContext } from "@repo/seo/json-ld";
+import { JsonLd } from "@repo/seo/json-ld";
+import { createMetadata } from "@repo/seo/metadata";
 import type { Metadata, Route } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -24,10 +27,11 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 	if (!entry) return {};
 
 	const t = await getTranslations("changelog");
-	return {
+	return createMetadata({
 		title: t("entry.metadataTitle", { title: entry.title }),
 		description: entry.summary,
-	};
+		pathname: `/changelog/${version}`,
+	});
 }
 
 function formatDate(iso: string, locale: string): string {
@@ -53,8 +57,27 @@ const ChangelogEntryPage = async ({ params }: Props) => {
 	const t = await getTranslations("changelog.entry");
 	const locale = await getLocale();
 
+	const articleJsonLd: WithContext<Article> = {
+		"@context": "https://schema.org",
+		"@type": "Article",
+		headline: entry.title,
+		datePublished: entry.date,
+		description: entry.summary ?? "",
+		author: {
+			"@type": "Organization",
+			name: "Switchbord",
+			url: "https://switchbord.ai",
+		},
+		publisher: {
+			"@type": "Organization",
+			name: "Switchbord",
+			url: "https://switchbord.ai",
+		},
+	};
+
 	return (
 		<div className="min-h-screen bg-background text-foreground">
+			<JsonLd code={articleJsonLd} />
 			<LandingNav />
 
 			<main className="mx-auto max-w-3xl px-6 py-16">

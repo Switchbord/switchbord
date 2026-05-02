@@ -44,6 +44,14 @@
             ]
           },
           {
+            "group": "Guides",
+            "pages": [
+              "guides/receipt-link-webhook",
+              "guides/pdf-receipt-webhook",
+              "guides/webhook-dry-run-rollout"
+            ]
+          },
+          {
             "group": "Contributing",
             "pages": [
               "contributing",
@@ -113,6 +121,7 @@
               "api-reference/compatibility",
               "api-reference/internal-spec",
               "api-reference/template-endpoints",
+              "api-reference/transactional-template-sends",
               "api-reference/inbound-webhooks"
             ]
           }

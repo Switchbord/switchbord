@@ -1,5 +1,6 @@
 import { Badge } from "@repo/design-system/components/ui/badge";
 import { Button } from "@repo/design-system/components/ui/button";
+import { createMetadata } from "@repo/seo/metadata";
 import {
 	ArrowRightIcon,
 	BookOpenIcon,
@@ -22,10 +23,11 @@ import { LandingNav } from "@/components/landing-nav";
 export const generateMetadata = async (): Promise<Metadata> => {
 	const t = await getTranslations("security.metadata");
 
-	return {
+	return createMetadata({
 		title: t("title"),
 		description: t("description"),
-	};
+		pathname: "/security",
+	});
 };
 
 const trustCards = [

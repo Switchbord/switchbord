@@ -406,7 +406,7 @@
 	},
 	"pricing": {
 		"metadata": {
-			"title": "中文：Pricing | Switchbord",
+			"title": "中文：Pricing",
 			"description": "中文：Simple, transparent pricing for Switchbord. Self-host for free, use managed EU cloud, or choose Enterprise for dedicated infrastructure."
 		},
 		"hero": {
@@ -538,7 +538,7 @@
 	},
 	"security": {
 		"metadata": {
-			"title": "中文：Security | Switchbord",
+			"title": "中文：Security",
 			"description": "中文：Enterprise-grade security built into every layer of Switchbord. Open source, EU data residency, AES-256 encryption, GDPR compliance, and more."
 		},
 		"hero": {
@@ -648,7 +648,7 @@
 	},
 	"product": {
 		"metadata": {
-			"title": "中文：Product — Switchbord",
+			"title": "中文：Product",
 			"description": "中文：Everything your team needs to manage WhatsApp at scale. Shared inbox, broadcast campaigns, and AI agents."
 		},
 		"hero": {
@@ -711,7 +711,7 @@
 	},
 	"solutions": {
 		"metadata": {
-			"title": "[中文] Solutions — Switchbord",
+			"title": "[中文] Solutions",
 			"description": "[中文] How teams use Switchbord for customer support, sales & marketing, and operations on WhatsApp."
 		},
 		"hero": {
@@ -776,7 +776,7 @@
 	},
 	"customers": {
 		"metadata": {
-			"title": "[中文] Customers · Switchbord",
+			"title": "[中文] Customers",
 			"description": "[中文] See how teams use Switchbord to own their WhatsApp operations — real stories, real results."
 		},
 		"list": {
@@ -830,7 +830,7 @@
 			}
 		},
 		"story": {
-			"metadataTitle": "[中文] {title} · Switchbord Customers",
+			"metadataTitle": "[中文] {title}",
 			"metadataDescription": "[中文] {company} achieved {result} after switching to Switchbord.",
 			"allStories": "[中文] All customer stories",
 			"industry": "[中文] Industry",
@@ -850,7 +850,7 @@
 	"compare": {
 		"respondIo": {
 			"metadata": {
-				"title": "[中文] Switchbord vs respond.io — Feature Comparison",
+				"title": "[中文] Switchbord vs respond.io",
 				"description": "[中文] Side-by-side feature comparison of Switchbord and respond.io. Open source, EU-hosted, developer-first WhatsApp operations vs. a closed-source SaaS platform."
 			},
 			"hero": {
@@ -1077,7 +1077,7 @@
 		},
 		"charles": {
 			"metadata": {
-				"title": "Switchbord vs Charles — A Friendlier WhatsApp Operations Platform",
+				"title": "Switchbord vs Charles",
 				"description": "Side-by-side comparison of Switchbord and Charles (hello-charles.com). Self-serve sign-up, transparent pricing, AI-native authoring, and human support — accessible to teams from sole proprietorships to enterprise."
 			},
 			"hero": {
@@ -1333,7 +1333,7 @@
 	"legal": {
 		"privacy": {
 			"metadata": {
-				"title": "[中文] Privacy Policy | Switchbord",
+				"title": "[中文] Privacy Policy",
 				"description": "[中文] Privacy policy for Switchbord alpha, covering data handling, retention, and security commitments."
 			},
 			"title": "[中文] Privacy Policy",
@@ -1381,7 +1381,7 @@
 		},
 		"terms": {
 			"metadata": {
-				"title": "[中文] Terms of Service | Switchbord",
+				"title": "[中文] Terms of Service",
 				"description": "[中文] Terms of service governing use of the Switchbord alpha platform."
 			},
 			"title": "[中文] Terms of Service",
@@ -1429,7 +1429,7 @@
 	},
 	"changelog": {
 		"metadata": {
-			"title": "[中文] Changelog · Switchbord",
+			"title": "[中文] Changelog",
 			"description": "[中文] Release notes for every Switchbord version."
 		},
 		"badge": "[中文] Changelog",
@@ -1442,7 +1442,7 @@
 			"githubReleases": "GitHub Releases"
 		},
 		"entry": {
-			"metadataTitle": "[中文] {title} · Switchbord Changelog",
+			"metadataTitle": "[中文] {title}",
 			"allReleases": "[中文] All releases",
 			"older": "[中文] Older",
 			"newer": "[中文] Newer"

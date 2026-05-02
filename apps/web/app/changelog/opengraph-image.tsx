@@ -1,0 +1,13 @@
+import { buildOgImage, fetchWordmarkDataUrl, getSiteBaseUrl } from "@/lib/og";
+
+export const runtime = "nodejs";
+export const revalidate = 86400; // 24 h
+
+export default async function og() {
+	const wordmark = await fetchWordmarkDataUrl(getSiteBaseUrl());
+	return buildOgImage({
+		title: "Changelog",
+		description: "Release notes for every Switchbord version",
+		wordmarkDataUrl: wordmark,
+	});
+}

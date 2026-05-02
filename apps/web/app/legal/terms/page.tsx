@@ -1,13 +1,15 @@
+import { createMetadata } from "@repo/seo/metadata";
 import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
 
 export const generateMetadata = async (): Promise<Metadata> => {
 	const t = await getTranslations("legal.terms.metadata");
 
-	return {
+	return createMetadata({
 		title: t("title"),
 		description: t("description"),
-	};
+		pathname: "/legal/terms",
+	});
 };
 
 const sections = [

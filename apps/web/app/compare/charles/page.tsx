@@ -1,5 +1,8 @@
 import { Badge } from "@repo/design-system/components/ui/badge";
 import { Button } from "@repo/design-system/components/ui/button";
+import type { BreadcrumbList, WithContext } from "@repo/seo/json-ld";
+import { JsonLd } from "@repo/seo/json-ld";
+import { createMetadata } from "@repo/seo/metadata";
 import {
 	ArrowRightIcon,
 	BookOpenIcon,
@@ -25,10 +28,11 @@ import { LandingNav } from "@/components/landing-nav";
 export const generateMetadata = async (): Promise<Metadata> => {
 	const t = await getTranslations("compare.charles.metadata");
 
-	return {
+	return createMetadata({
 		title: t("title"),
 		description: t("description"),
-	};
+		pathname: "/compare/charles",
+	});
 };
 
 type CellValue = "yes" | "no" | "partial" | string;
@@ -585,12 +589,38 @@ function StrengthCard({
 	);
 }
 
+const breadcrumbJsonLd: WithContext<BreadcrumbList> = {
+	"@context": "https://schema.org",
+	"@type": "BreadcrumbList",
+	itemListElement: [
+		{
+			"@type": "ListItem",
+			position: 1,
+			name: "Home",
+			item: "https://switchbord.ai",
+		},
+		{
+			"@type": "ListItem",
+			position: 2,
+			name: "Compare",
+			item: "https://switchbord.ai/compare",
+		},
+		{
+			"@type": "ListItem",
+			position: 3,
+			name: "Switchbord vs Charles",
+			item: "https://switchbord.ai/compare/charles",
+		},
+	],
+};
+
 const Page = async () => {
 	const t = await getTranslations("compare.charles");
 	const categories = [...new Set(rows.map((r) => r.category))];
 
 	return (
 		<div className="min-h-screen bg-background text-foreground">
+			<JsonLd code={breadcrumbJsonLd} />
 			<LandingNav />
 
 			<section className="relative overflow-hidden border-b border-border">

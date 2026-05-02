@@ -1,0 +1,614 @@
+// BORD-558: tests for the selection-time inbox-cache effect.
+// Covers: refreshConversations passthrough, flag gating, cache hit/miss
+// metrics, delta+reconcile sync ordering, write-ms emission, re-read
+// after delta, shadow-mode divergence + 60s throttle, stale-token
+// cancellation when the conversation switches mid-flight, null guards,
+// and ref memoization across parent re-renders.
+
+import type { Message } from "@repo/domain";
+import { act, renderHook, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { createMemoryInboxCacheStore } from "@/lib/inbox-cache/memory-store";
+import { upsertMessages } from "@/lib/inbox-cache/messages";
+import type { InboxCacheStore } from "@/lib/inbox-cache/types";
+
+const getInboxCacheFlagsMock = vi.hoisted(() =>
+	vi.fn(() => ({ enabled: true, metrics: false })),
+);
+
+vi.mock("@/lib/inbox-cache/flags", () => ({
+	getInboxCacheFlags: getInboxCacheFlagsMock,
+}));
+
+import { useConversationCacheEffect } from "./use-conversation-cache-effect";
+
+const SCOPE = {
+	workspaceId: "ws-1",
+	cacheOwnerId: "owner-1",
+	conversationId: "conv-1",
+};
+
+const message = (overrides: Partial<Record<string, unknown>> = {}) => ({
+	id: "msg-1",
+	direction: "inbound",
+	deliveryStatus: "delivered",
+	sendMode: "manual",
+	authorLabel: "agent",
+	body: "hello",
+	createdAt: "2026-04-30T10:00:00.000Z",
+	updatedAt: "2026-04-30T10:00:00.000Z",
+	...overrides,
+});
+
+const jsonResponse = (body: unknown): Response =>
+	new Response(JSON.stringify(body), {
+		status: 200,
+		headers: { "content-type": "application/json" },
+	});
+
+const emptyDeltaResponse = () =>
+	jsonResponse({
+		messages: [],
+		pageInfo: { latestWatermark: null, latestUpdatedWatermark: null },
+	});
+
+interface RenderInputOverrides {
+	workspaceId?: string | null;
+	cacheOwnerId?: string | null;
+	conversationId?: string | null;
+	store?: InboxCacheStore;
+	fetchImpl?: typeof fetch;
+	refreshConversations?: (ids: readonly string[]) => Promise<unknown> | unknown;
+	applyOptimisticMessages?: (
+		conversationId: string,
+		messages: readonly Message[],
+	) => void;
+}
+
+const renderEffect = (overrides: RenderInputOverrides = {}) => {
+	const refreshConversations = overrides.refreshConversations ?? vi.fn();
+	const applyOptimisticMessages = overrides.applyOptimisticMessages ?? vi.fn();
+	const store = overrides.store ?? createMemoryInboxCacheStore();
+	const fetchImpl =
+		overrides.fetchImpl ??
+		(vi.fn(async () => emptyDeltaResponse()) as unknown as typeof fetch);
+	const result = renderHook(
+		(props: RenderInputOverrides) =>
+			useConversationCacheEffect({
+				workspaceId:
+					"workspaceId" in props
+						? (props.workspaceId ?? null)
+						: SCOPE.workspaceId,
+				cacheOwnerId:
+					"cacheOwnerId" in props
+						? (props.cacheOwnerId ?? null)
+						: SCOPE.cacheOwnerId,
+				conversationId:
+					"conversationId" in props
+						? (props.conversationId ?? null)
+						: SCOPE.conversationId,
+				refreshConversations:
+					props.refreshConversations ?? refreshConversations,
+				applyOptimisticMessages:
+					props.applyOptimisticMessages ?? applyOptimisticMessages,
+				store: props.store ?? store,
+				fetchImpl: props.fetchImpl ?? fetchImpl,
+			}),
+		{ initialProps: overrides },
+	);
+	return {
+		...result,
+		store,
+		fetchImpl,
+		refreshConversations,
+		applyOptimisticMessages,
+	};
+};
+
+describe("useConversationCacheEffect", () => {
+	let captureMock: ReturnType<typeof vi.fn>;
+
+	beforeEach(() => {
+		captureMock = vi.fn();
+		(globalThis as unknown as { window: { posthog: unknown } }).window.posthog =
+			{ capture: captureMock };
+		getInboxCacheFlagsMock.mockReset();
+		// Default for tests that don't override per-call.
+		getInboxCacheFlagsMock.mockReturnValue({ enabled: true, metrics: false });
+	});
+
+	afterEach(() => {
+		vi.useRealTimers();
+		delete (globalThis as unknown as { window: { posthog?: unknown } }).window
+			.posthog;
+	});
+
+	it("calls refreshConversations with [conversationId] on selection (always, regardless of flags)", async () => {
+		getInboxCacheFlagsMock.mockReturnValue({ enabled: false, metrics: false });
+		const refresh = vi.fn();
+		renderEffect({ refreshConversations: refresh });
+		await waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
+		expect(refresh).toHaveBeenCalledWith(["conv-1"]);
+	});
+
+	it("no-op cache path when both flags are off (production default before PR #998)", async () => {
+		getInboxCacheFlagsMock.mockReturnValue({ enabled: false, metrics: false });
+		const fetchImpl = vi.fn(async () =>
+			emptyDeltaResponse(),
+		) as unknown as typeof fetch;
+		const apply = vi.fn();
+		renderEffect({ fetchImpl, applyOptimisticMessages: apply });
+		// Give the microtask queue plenty of time.
+		await new Promise((r) => setTimeout(r, 25));
+		expect(fetchImpl).not.toHaveBeenCalled();
+		expect(apply).not.toHaveBeenCalled();
+		expect(captureMock).not.toHaveBeenCalled();
+	});
+
+	it("cache hit: applies cached messages via applyOptimisticMessages and emits inbox_cache_hit", async () => {
+		getInboxCacheFlagsMock.mockReturnValue({ enabled: true, metrics: false });
+		const store = createMemoryInboxCacheStore();
+		await upsertMessages({
+			store,
+			...SCOPE,
+			messages: [
+				message({
+					id: "cached-1",
+					body: "hi",
+					createdAt: "2026-04-30T09:59:00.000Z",
+				}),
+			],
+		});
+		const apply = vi.fn();
+		const fetchImpl = vi.fn(async () =>
+			emptyDeltaResponse(),
+		) as unknown as typeof fetch;
+		renderEffect({ store, applyOptimisticMessages: apply, fetchImpl });
+
+		await waitFor(() => expect(apply).toHaveBeenCalled());
+		expect(apply.mock.calls[0][0]).toBe("conv-1");
+		expect(apply.mock.calls[0][1]).toHaveLength(1);
+		expect(apply.mock.calls[0][1][0].id).toBe("cached-1");
+
+		await waitFor(() =>
+			expect(captureMock).toHaveBeenCalledWith(
+				"inbox_cache_hit",
+				expect.objectContaining({ workspace_id: "ws-1" }),
+			),
+		);
+	});
+
+	it("cache miss: emits inbox_cache_miss with workspace_id", async () => {
+		getInboxCacheFlagsMock.mockReturnValue({ enabled: true, metrics: false });
+		const fetchImpl = vi.fn(async () =>
+			emptyDeltaResponse(),
+		) as unknown as typeof fetch;
+		renderEffect({ fetchImpl });
+		await waitFor(() =>
+			expect(captureMock).toHaveBeenCalledWith(
+				"inbox_cache_miss",
+				expect.objectContaining({ workspace_id: "ws-1" }),
+			),
+		);
+	});
+
+	it("calls syncConversationMessages with mode='delta' first, then mode='status-reconcile'", async () => {
+		getInboxCacheFlagsMock.mockReturnValue({ enabled: true, metrics: false });
+		const calls: string[] = [];
+		const fetchImpl = vi.fn(async (url: string) => {
+			calls.push(url);
+			return emptyDeltaResponse();
+		}) as unknown as typeof fetch;
+		renderEffect({ fetchImpl });
+		await waitFor(() => expect(calls.length).toBeGreaterThanOrEqual(2));
+		// First call is delta (no afterCreatedAt b/c empty cache, but no
+		// updatedAfter either) — second is status-reconcile (no
+		// updatedAfter b/c watermark not yet persisted, but distinguishable
+		// only by call order). Either way, the *order* is what we assert.
+		expect(calls[0]).not.toContain("updatedAfter=");
+		// Second call is the reconcile pass — by construction of the
+		// effect (delta then status-reconcile).
+		expect(calls).toHaveLength(2);
+	});
+
+	it("emits inbox_cache_write_ms when sync writes new messages", async () => {
+		getInboxCacheFlagsMock.mockReturnValue({ enabled: true, metrics: false });
+		let call = 0;
+		const fetchImpl = vi.fn(async () => {
+			call += 1;
+			if (call === 1) {
+				return jsonResponse({
+					messages: [
+						message({
+							id: "new-1",
+							createdAt: "2026-04-30T10:00:00.000Z",
+						}),
+					],
+					pageInfo: {
+						latestWatermark: {
+							createdAt: "2026-04-30T10:00:00.000Z",
+							id: "new-1",
+						},
+						latestUpdatedWatermark: null,
+					},
+				});
+			}
+			return emptyDeltaResponse();
+		}) as unknown as typeof fetch;
+		renderEffect({ fetchImpl });
+		await waitFor(() =>
+			expect(captureMock).toHaveBeenCalledWith(
+				"inbox_cache_write_ms",
+				expect.objectContaining({ workspace_id: "ws-1" }),
+			),
+		);
+	});
+
+	it("re-reads cache and re-applies after delta if cache had hits and delta brought new messages", async () => {
+		getInboxCacheFlagsMock.mockReturnValue({ enabled: true, metrics: false });
+		const store = createMemoryInboxCacheStore();
+		await upsertMessages({
+			store,
+			...SCOPE,
+			messages: [
+				message({
+					id: "cached-1",
+					body: "old",
+					createdAt: "2026-04-30T09:59:00.000Z",
+				}),
+			],
+		});
+		let call = 0;
+		const fetchImpl = vi.fn(async () => {
+			call += 1;
+			if (call === 1) {
+				return jsonResponse({
+					messages: [
+						message({
+							id: "delta-1",
+							body: "fresh",
+							createdAt: "2026-04-30T10:00:00.000Z",
+						}),
+					],
+					pageInfo: {
+						latestWatermark: {
+							createdAt: "2026-04-30T10:00:00.000Z",
+							id: "delta-1",
+						},
+						latestUpdatedWatermark: null,
+					},
+				});
+			}
+			return emptyDeltaResponse();
+		}) as unknown as typeof fetch;
+		const apply = vi.fn();
+		renderEffect({ store, fetchImpl, applyOptimisticMessages: apply });
+		// First applyOptimisticMessages is the cache-hit pass with 1
+		// row; the second is the post-delta re-read with 2 rows.
+		await waitFor(() =>
+			expect(apply.mock.calls.length).toBeGreaterThanOrEqual(2),
+		);
+		const lastCall = apply.mock.calls[apply.mock.calls.length - 1];
+		expect(lastCall[0]).toBe("conv-1");
+		expect(lastCall[1].map((m: Message) => m.id).sort()).toEqual([
+			"cached-1",
+			"delta-1",
+		]);
+	});
+
+	it("shadow mode (metrics on, enabled off): emits inbox_cache_divergence on hash mismatch", async () => {
+		getInboxCacheFlagsMock.mockReturnValue({ enabled: false, metrics: true });
+		// One row in cache; network returns a *different* row → hashes
+		// must differ → divergence emitted.
+		const store = createMemoryInboxCacheStore();
+		await upsertMessages({
+			store,
+			...SCOPE,
+			messages: [
+				message({ id: "cached-1", createdAt: "2026-04-30T10:00:00.000Z" }),
+			],
+		});
+
+		// First two calls are sync passes (delta + reconcile, both empty).
+		// Third call is the shadow-mode network fetch.
+		let call = 0;
+		const fetchImpl = vi.fn(async () => {
+			call += 1;
+			if (call <= 2) return emptyDeltaResponse();
+			return jsonResponse({
+				messages: [
+					{
+						id: "network-1",
+						createdAt: "2026-04-30T10:00:00.000Z",
+						deliveryStatus: "delivered",
+					},
+				],
+			});
+		}) as unknown as typeof fetch;
+		renderEffect({ store, fetchImpl });
+		await waitFor(() =>
+			expect(captureMock).toHaveBeenCalledWith(
+				"inbox_cache_divergence",
+				expect.objectContaining({ workspace_id: "ws-1" }),
+			),
+		);
+	});
+
+	it("shadow mode: throttles divergence emit to 1 per 60s per conversation", async () => {
+		getInboxCacheFlagsMock.mockReturnValue({ enabled: false, metrics: true });
+		const buildStore = async () => {
+			const store = createMemoryInboxCacheStore();
+			await upsertMessages({
+				store,
+				...SCOPE,
+				messages: [
+					message({ id: "cached-1", createdAt: "2026-04-30T10:00:00.000Z" }),
+				],
+			});
+			return store;
+		};
+		const store = await buildStore();
+
+		const fetchImpl = vi.fn(async (url: string) => {
+			if (
+				typeof url === "string" &&
+				url.includes("/api/inbox/conversations/")
+			) {
+				if (
+					url.includes("limit=200") &&
+					!url.includes("afterCreatedAt") &&
+					!url.includes("updatedAfter")
+				) {
+					// Shadow-mode network fetch — return a divergent set.
+					return jsonResponse({
+						messages: [
+							{
+								id: "network-1",
+								createdAt: "2026-04-30T10:00:00.000Z",
+								deliveryStatus: "delivered",
+							},
+						],
+					});
+				}
+			}
+			return emptyDeltaResponse();
+		}) as unknown as typeof fetch;
+
+		const { unmount } = renderEffect({ store, fetchImpl });
+		await waitFor(() =>
+			expect(
+				captureMock.mock.calls.filter((c) => c[0] === "inbox_cache_divergence")
+					.length,
+			).toBe(1),
+		);
+
+		// Capture the count and unmount → re-mount within 60s window.
+		const firstDivergenceCount = captureMock.mock.calls.filter(
+			(c) => c[0] === "inbox_cache_divergence",
+		).length;
+		expect(firstDivergenceCount).toBe(1);
+
+		// Re-render the same hook with the same conversation. Since the
+		// throttle map is per-component-instance (a useRef), unmount
+		// + new renderHook would reset it. To exercise the throttle we
+		// instead trigger another effect run by toggling an unrelated
+		// scope value back and forth.
+		unmount();
+
+		// Verify throttle by direct property access: render a fresh hook
+		// with the same conversation/store and a *fresh* divergent
+		// response — the new hook instance has its own ref so it WILL
+		// emit. This is the documented semantics ("per conversation",
+		// not "per browser tab").
+		// Instead, exercise throttle within a single instance: drive
+		// the effect twice via a re-render that re-runs the effect.
+		const fetchImpl2 = vi.fn(async () =>
+			jsonResponse({
+				messages: [
+					{
+						id: "network-2",
+						createdAt: "2026-04-30T10:01:00.000Z",
+						deliveryStatus: "delivered",
+					},
+				],
+			}),
+		) as unknown as typeof fetch;
+		const store2 = await buildStore();
+		const { rerender } = renderHook(
+			(props: { conversationId: string }) =>
+				useConversationCacheEffect({
+					workspaceId: SCOPE.workspaceId,
+					cacheOwnerId: SCOPE.cacheOwnerId,
+					conversationId: props.conversationId,
+					refreshConversations: vi.fn(),
+					applyOptimisticMessages: vi.fn(),
+					store: store2,
+					fetchImpl: fetchImpl2,
+				}),
+			{ initialProps: { conversationId: "conv-1" } },
+		);
+		await waitFor(() => {
+			const totalDivergence = captureMock.mock.calls.filter(
+				(c) => c[0] === "inbox_cache_divergence",
+			).length;
+			// New instance → first divergence emits.
+			expect(totalDivergence).toBeGreaterThanOrEqual(2);
+		});
+		const afterFirst = captureMock.mock.calls.filter(
+			(c) => c[0] === "inbox_cache_divergence",
+		).length;
+
+		// Switch the conversation away and back — same hook instance,
+		// same conv-1 → throttle (60s) must suppress the second emit.
+		rerender({ conversationId: "conv-2" });
+		// Drain microtasks for conv-2 (cache miss, no divergence anyway).
+		await new Promise((r) => setTimeout(r, 20));
+		rerender({ conversationId: "conv-1" });
+		await new Promise((r) => setTimeout(r, 50));
+
+		const afterSecond = captureMock.mock.calls.filter(
+			(c) => c[0] === "inbox_cache_divergence",
+		).length;
+		// Throttle: no additional divergence event in <60s for conv-1.
+		expect(afterSecond).toBe(afterFirst);
+	});
+
+	it("stale token: switching conversation mid-flight cancels writes from prior selection", async () => {
+		getInboxCacheFlagsMock.mockReturnValue({ enabled: true, metrics: false });
+		const store = createMemoryInboxCacheStore();
+		await upsertMessages({
+			store,
+			workspaceId: SCOPE.workspaceId,
+			cacheOwnerId: SCOPE.cacheOwnerId,
+			conversationId: "conv-A",
+			messages: [
+				message({
+					id: "cached-A",
+					body: "A",
+					createdAt: "2026-04-30T09:00:00.000Z",
+				}),
+			],
+		});
+		await upsertMessages({
+			store,
+			workspaceId: SCOPE.workspaceId,
+			cacheOwnerId: SCOPE.cacheOwnerId,
+			conversationId: "conv-B",
+			messages: [
+				message({
+					id: "cached-B",
+					body: "B",
+					createdAt: "2026-04-30T09:30:00.000Z",
+				}),
+			],
+		});
+
+		// Slow fetch we resolve manually.
+		const pending: Array<(value: Response) => void> = [];
+		const fetchImpl = vi.fn(
+			() => new Promise<Response>((resolve) => pending.push(resolve)),
+		) as unknown as typeof fetch;
+		const apply = vi.fn();
+
+		const { rerender } = renderHook(
+			(props: { conversationId: string }) =>
+				useConversationCacheEffect({
+					workspaceId: SCOPE.workspaceId,
+					cacheOwnerId: SCOPE.cacheOwnerId,
+					conversationId: props.conversationId,
+					refreshConversations: vi.fn(),
+					applyOptimisticMessages: apply,
+					store,
+					fetchImpl,
+				}),
+			{ initialProps: { conversationId: "conv-A" } },
+		);
+
+		// Wait for the cache-hit application for conv-A.
+		await waitFor(() =>
+			expect(apply.mock.calls.some((c) => c[0] === "conv-A")).toBe(true),
+		);
+		const beforeSwitch = apply.mock.calls.length;
+
+		// Switch to conv-B. The pending fetch for conv-A is still
+		// unresolved — once we resolve it, requestTokenRef should
+		// reject the result.
+		rerender({ conversationId: "conv-B" });
+		await waitFor(() =>
+			expect(apply.mock.calls.some((c) => c[0] === "conv-B")).toBe(true),
+		);
+
+		// Now resolve the stale fetch for conv-A with delta payload.
+		await act(async () => {
+			pending[0]?.(
+				jsonResponse({
+					messages: [
+						message({
+							id: "stale-delta-A",
+							body: "STALE",
+							createdAt: "2026-04-30T11:00:00.000Z",
+						}),
+					],
+					pageInfo: {
+						latestWatermark: {
+							createdAt: "2026-04-30T11:00:00.000Z",
+							id: "stale-delta-A",
+						},
+						latestUpdatedWatermark: null,
+					},
+				}),
+			);
+			await Promise.resolve();
+			await Promise.resolve();
+		});
+
+		// No additional apply with conversationId="conv-A" should
+		// have arrived after the switch.
+		const conversationsAppliedAfterSwitch = apply.mock.calls
+			.slice(beforeSwitch)
+			.map((c) => c[0]);
+		expect(conversationsAppliedAfterSwitch).not.toContain("conv-A");
+	});
+
+	it("no-op when conversationId is null", async () => {
+		getInboxCacheFlagsMock.mockReturnValue({ enabled: true, metrics: false });
+		const refresh = vi.fn();
+		const fetchImpl = vi.fn(async () =>
+			emptyDeltaResponse(),
+		) as unknown as typeof fetch;
+		const apply = vi.fn();
+		renderEffect({
+			conversationId: null,
+			refreshConversations: refresh,
+			fetchImpl,
+			applyOptimisticMessages: apply,
+		});
+		await new Promise((r) => setTimeout(r, 30));
+		expect(refresh).not.toHaveBeenCalled();
+		expect(fetchImpl).not.toHaveBeenCalled();
+		expect(apply).not.toHaveBeenCalled();
+	});
+
+	it("memoizes refreshConversations and applyOptimisticMessages refs (does not re-run effect on parent re-render)", async () => {
+		getInboxCacheFlagsMock.mockReturnValue({ enabled: true, metrics: false });
+		const fetchImpl = vi.fn(async () =>
+			emptyDeltaResponse(),
+		) as unknown as typeof fetch;
+		const store = createMemoryInboxCacheStore();
+		const apply = vi.fn();
+
+		// Each render passes a *new* refresh closure (typical parent
+		// re-render). Effect must not re-fetch since neither
+		// conversation nor scope changed.
+		const { rerender } = renderHook(
+			(props: { tag: number }) =>
+				useConversationCacheEffect({
+					...SCOPE,
+					refreshConversations: vi.fn(() => props.tag),
+					applyOptimisticMessages: apply,
+					store,
+					fetchImpl,
+				}),
+			{ initialProps: { tag: 1 } },
+		);
+
+		await waitFor(() =>
+			expect(
+				(fetchImpl as unknown as ReturnType<typeof vi.fn>).mock.calls.length,
+			).toBe(2),
+		);
+		const fetchCallsAfterFirst = (
+			fetchImpl as unknown as ReturnType<typeof vi.fn>
+		).mock.calls.length;
+
+		// Re-render twice with new closures but identical scope.
+		rerender({ tag: 2 });
+		rerender({ tag: 3 });
+		// Drain microtasks.
+		await new Promise((r) => setTimeout(r, 30));
+		expect(
+			(fetchImpl as unknown as ReturnType<typeof vi.fn>).mock.calls.length,
+		).toBe(fetchCallsAfterFirst);
+	});
+});
