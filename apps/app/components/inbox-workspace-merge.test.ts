@@ -433,6 +433,58 @@ describe("scoped realtime broadcast payloads", () => {
 		});
 	});
 
+	it("replaces optimistic outbound messages when scoped broadcasts include client ids", () => {
+		const current = makeConversation({
+			id: "thread",
+			lastMessageAt: "2026-05-02T12:00:00Z",
+			messages: [
+				{
+					id: "local-outbound-1",
+					direction: "outbound",
+					deliveryStatus: "queued",
+					authorLabel: "Operator",
+					body: "Optimistic hello",
+					createdAt: "2026-05-02T12:02:00Z",
+					meta: { clientMessageId: "local-outbound-1" },
+				},
+			],
+		});
+		const message = buildMessageFromRealtimeRecord(
+			{
+				message_id: "server-outbound-1",
+				conversation_id: "thread",
+				direction: "outbound",
+				body: "Optimistic hello",
+				created_at: "2026-05-02T12:02:01Z",
+				provider_message_id: "wamid.out.1",
+				client_message_id: "local-outbound-1",
+				status: "sent",
+			},
+			current,
+		);
+
+		expect(message?.meta).toMatchObject({
+			clientMessageId: "local-outbound-1",
+			client_message_id: "local-outbound-1",
+		});
+		expect(message).not.toBeNull();
+		if (!message) return;
+
+		const result = applyRealtimeMessageToConversations({
+			conversations: [current],
+			conversationId: "thread",
+			selectedConversationId: "thread",
+			message,
+		});
+
+		expect(result[0].messages).toHaveLength(1);
+		expect(result[0].messages[0]).toMatchObject({
+			id: "server-outbound-1",
+			deliveryStatus: "sent",
+			providerMessageId: "wamid.out.1",
+		});
+	});
+
 	it("dedupes inbound scoped broadcasts for unselected conversations", () => {
 		const current = makeConversation({
 			id: "thread",

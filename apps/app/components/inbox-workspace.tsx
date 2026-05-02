@@ -501,6 +501,11 @@ export const buildMessageFromRealtimeRecord = (
 
 	const deliveryStatus = getDeliveryStatusFromRealtimeRecord(record);
 	const sendMode = getStringField(record, "send_mode", "sendMode");
+	const clientMessageId = getStringField(
+		record,
+		"client_message_id",
+		"clientMessageId",
+	);
 	return {
 		id,
 		direction,
@@ -527,6 +532,9 @@ export const buildMessageFromRealtimeRecord = (
 			undefined,
 		templateName:
 			getStringField(record, "template_name", "templateName") ?? undefined,
+		meta: clientMessageId
+			? { clientMessageId, client_message_id: clientMessageId }
+			: undefined,
 	};
 };
 
