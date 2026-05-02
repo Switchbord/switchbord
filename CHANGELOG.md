@@ -24,6 +24,30 @@ Normal feature/fix PRs after a release do not need to bump the version if they a
 
 Current mismatch to fix after this PR: only `v0.0.1` exists as a git tag, while `package.json` is `0.12.1`. Before alpha, back-mint missing tags for deliberate release points only if the referenced commits are known and stable; otherwise start strict matching at the next release train (`v0.13.0`) and document earlier sections as historical reconstruction.
 
+## v0.15.7 — 2026-05-02
+
+Inbox local cache — default ON for the full cohort. Both kill switches
+now default to **enabled** in production; flip to `false` via env var
+to opt out.
+
+- `apps/app/lib/inbox-cache/flags.ts` reads
+  `NEXT_PUBLIC_INBOX_LOCAL_CACHE_ENABLED` and
+  `NEXT_PUBLIC_INBOX_LOCAL_CACHE_METRICS` with default ON. Only an
+  explicit `"false"` (case-insensitive) opts out.
+- `window.__inboxLocalCache.{enable,metrics}` overrides remain
+  available for dev/test, and now write authoritatively (previously
+  ORed with the env value, which couldn't disable).
+- All BORD-512/513 cache wiring shipped behind these flags is now
+  user-facing: cached-first reads, delta sync, status-mutation
+  reconciliation via the realtime bridge, and shadow-mode metrics.
+- Pairs with v0.15.6 (BORD-551) which fixed the CHANNEL_ERROR race
+  on the Broadcast subscription. Without that fix this rollout would
+  silently miss status mutations on already-cached rows.
+
+If something breaks for a specific environment, set
+`NEXT_PUBLIC_INBOX_LOCAL_CACHE_ENABLED=false` in Vercel to fall back
+to the pre-cache behaviour without rebuilding the rest of the inbox.
+
 ## v0.15.6 — 2026-05-02
 
 Fixed a CHANNEL_ERROR race in the inbox Broadcast subscription
