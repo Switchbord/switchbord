@@ -24,6 +24,16 @@ Normal feature/fix PRs after a release do not need to bump the version if they a
 
 Current mismatch to fix after this PR: only `v0.0.1` exists as a git tag, while `package.json` is `0.12.1`. Before alpha, back-mint missing tags for deliberate release points only if the referenced commits are known and stable; otherwise start strict matching at the next release train (`v0.13.0`) and document earlier sections as historical reconstruction.
 
+## v0.14.11 — 2026-05-02
+
+Mark as unread — operators can now flag any conversation as unread from the `...` actions menu. Sets `unread_count = 1`, the green dot appears in the sidebar immediately (optimistic update), and the conversation is deselected so it bubbles to the top of the inbox list.
+
+- **feat(inbox):** added "Mark as unread" item to `ConversationActionsMenu` with `MailIcon`
+- **feat(api):** extended `PATCH /api/inbox/conversations/[id]/actions` with `mark_unread` action (`unread_count = 1`)
+- **feat(db):** added `markConversationUnread` adapter and public export
+- **feat(i18n):** `markAsUnread` key added across all 7 locale files
+- **chore:** synced root `package.json` version to match `apps/app` (both now `0.14.11`)
+
 ## v0.14.9 — 2026-05-01
 
 Draft-only campaign responder foundation — adds the structured responder contract, campaign inbound attribution, and a deterministic draft-only finalizer for safe operator-reviewed Futura campaign replies.
