@@ -59,6 +59,13 @@ import { useConversationCacheEffect } from "@/components/inbox/use-conversation-
 import { useInboxNotifications } from "@/hooks/use-inbox-notifications";
 import { usePublishMargaretContext } from "@/hooks/use-publish-margaret-context";
 import { formatDateTime } from "@/lib/format-date";
+import {
+	bridgeRealtimeBroadcastsToCache,
+	createDefaultInboxCacheStore,
+	getInboxCacheFlags,
+	isIndexedDBAvailable,
+	type RealtimeCacheBridge,
+} from "@/lib/inbox-cache";
 import { useInboxShortcuts } from "@/lib/inbox-keyboard-shortcuts";
 import {
 	buildMsnPopupNotification,
@@ -1244,12 +1251,46 @@ export const InboxWorkspace = ({
 		applyOptimisticMessages,
 	});
 
+	// BORD-513: realtime → cache bridge. Behind kill switches, default OFF.
+	// When enabled, the bridge funnels Broadcast events into a
+	// syncConversationMessages('both') call so the cache picks up new
+	// rows AND status mutations on already-cached rows. The bridge has
+	// its own 250 ms per-conversation debounce. The existing
+	// queueConversationRefresh path remains as the safety net.
+	const realtimeCacheBridgeRef = useRef<RealtimeCacheBridge | null>(null);
+	useEffect(() => {
+		if (!workspaceId || !currentOperator?.id) return undefined;
+		if (typeof window === "undefined") return undefined;
+		if (!isIndexedDBAvailable()) return undefined;
+		const flags = getInboxCacheFlags();
+		if (!flags.enabled && !flags.metrics) return undefined;
+		try {
+			const store = createDefaultInboxCacheStore();
+			realtimeCacheBridgeRef.current = bridgeRealtimeBroadcastsToCache({
+				workspaceId,
+				cacheOwnerId: currentOperator.id,
+				store,
+			});
+		} catch {
+			realtimeCacheBridgeRef.current = null;
+		}
+		return () => {
+			realtimeCacheBridgeRef.current = null;
+		};
+	}, [workspaceId, currentOperator?.id]);
+
 	// Realtime subscription: Broadcast primary plus postgres_changes fallback.
 	//
 	// PR #905 moved inbox realtime to workspace Broadcast channels, but production
 	// currently still needs the RLS-backed postgres_changes path as a safety net
 	// for inbound customer messages while broadcast auth/publisher coverage settles.
 	// Keep both paths so customer messages show as new without a manual refresh.
+	//
+	// BORD-513: when the realtime-cache bridge is active (kill switch on),
+	// every conversation-id-bearing event is also dispatched to the bridge
+	// so the local cache picks up new rows and status mutations. The bridge
+	// has its own per-conversation debounce; the existing aggregate
+	// refresh path remains as the safety net.
 	//
 	// Debounce: 120 ms coalescing window for burst events (e.g. campaign sends).
 	// Aggregate/null-id events still trigger one debounced full refresh until all
@@ -1261,9 +1302,19 @@ export const InboxWorkspace = ({
 
 		const supabase = createBrowserSupabaseClient();
 
+		const dispatchToCacheBridge = (conversationId: string | null) => {
+			if (!conversationId) return;
+			const bridge = realtimeCacheBridgeRef.current;
+			if (!bridge) return;
+			void bridge({ conversationId }).catch(() => {
+				// Bridge swallows its own errors; this is belt-and-braces.
+			});
+		};
+
 		const queueConversationRefresh = (conversationId: string | null) => {
 			if (conversationId) {
 				pendingConversationRefreshIdsRef.current.add(conversationId);
+				dispatchToCacheBridge(conversationId);
 			}
 			if (refreshDebounceRef.current) {
 				clearTimeout(refreshDebounceRef.current);
