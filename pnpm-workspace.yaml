@@ -14,6 +14,7 @@ packages:
   - "packages/next-config"
   - "packages/observability"
   - "packages/security"
+  - "packages/seo"
   - "packages/typescript-config"
   - "packages/ai"
   - "packages/whatsapp"

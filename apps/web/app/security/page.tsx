@@ -15,6 +15,7 @@ import {
 	UsersIcon,
 } from "lucide-react";
 import type { Metadata, Route } from "next";
+import { createMetadata } from "@repo/seo/metadata";
 import Link from "next/link";
 import { getTranslations } from "next-intl/server";
 import { LandingNav } from "@/components/landing-nav";
@@ -22,10 +23,10 @@ import { LandingNav } from "@/components/landing-nav";
 export const generateMetadata = async (): Promise<Metadata> => {
 	const t = await getTranslations("security.metadata");
 
-	return {
+	return createMetadata({
 		title: t("title"),
 		description: t("description"),
-	};
+	});
 };
 
 const trustCards = [

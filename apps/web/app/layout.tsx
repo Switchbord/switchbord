@@ -75,6 +75,12 @@ const WebLayout = async ({ children }: { children: ReactNode }) => {
 						src={`https://www.facebook.com/tr?id=${META_PIXEL_ID}&ev=PageView&noscript=1`}
 					/>
 				</noscript>
+				<link
+					rel="alternate"
+					type="application/rss+xml"
+					title="Switchbord Changelog"
+					href="/changelog/feed.xml"
+				/>
 			</head>
 			<body className={fonts}>
 				<DesignSystemProvider

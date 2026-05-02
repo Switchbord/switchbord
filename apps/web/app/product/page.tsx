@@ -14,16 +14,17 @@ import {
 	SendHorizontalIcon,
 } from "lucide-react";
 import type { Metadata } from "next";
+import { createMetadata } from "@repo/seo/metadata";
 import { getTranslations } from "next-intl/server";
 import { LandingNav } from "@/components/landing-nav";
 
 export const generateMetadata = async (): Promise<Metadata> => {
 	const t = await getTranslations("product.metadata");
 
-	return {
+	return createMetadata({
 		title: t("title"),
 		description: t("description"),
-	};
+	});
 };
 
 const features = [
