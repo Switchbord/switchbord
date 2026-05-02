@@ -20,11 +20,17 @@ export type MessageDeltaCursor = {
 	readonly id: string;
 };
 
+export type MessageUpdatedAtCursor = {
+	readonly updatedAt: string;
+	readonly id: string;
+};
+
 export type ConversationMessagesPage = {
 	readonly messages: Message[];
 	readonly pageInfo: {
 		readonly hasMoreBefore: boolean;
 		readonly latestWatermark: MessageDeltaCursor | null;
+		readonly latestUpdatedWatermark: MessageUpdatedAtCursor | null;
 	};
 };
 
@@ -34,6 +40,12 @@ export type ListConversationMessagesInput = {
 	readonly limit?: number;
 	readonly after?: MessageDeltaCursor;
 	readonly before?: MessageDeltaCursor;
+	// BORD-513 prerequisite: lets the inbox cache pick up status mutations
+	// (sent → delivered → read → failed) on rows it has already cached.
+	// When set, the response includes rows where updated_at > value.updatedAt
+	// OR (updated_at = value.updatedAt AND id > value.id), regardless of
+	// created_at. Mutually exclusive with before/after at the route layer.
+	readonly updatedAfter?: MessageUpdatedAtCursor;
 };
 
 export const mapMessageDirection = (
@@ -667,7 +679,19 @@ export const listConversationMessagesFromSupabase = async (
 		.eq("workspace_id", resolvedWorkspaceId)
 		.eq("conversation_id", input.conversationId);
 
-	if (input.after) {
+	if (input.updatedAfter) {
+		// BORD-513 prerequisite: status mutations don't change created_at, so
+		// the (created_at, id) keyset can't see them. We page by updated_at
+		// instead and tiebreak on id. Returned in (updated_at, id) ASC so the
+		// caller can advance its watermark from the last row.
+		query = query
+			.or(
+				`updated_at.gt.${input.updatedAfter.updatedAt},and(updated_at.eq.${input.updatedAfter.updatedAt},id.gt.${input.updatedAfter.id})`,
+			)
+			.order("updated_at", { ascending: true })
+			.order("id", { ascending: true })
+			.limit(fetchLimit);
+	} else if (input.after) {
 		query = query
 			.or(
 				`created_at.gt.${input.after.createdAt},and(created_at.eq.${input.after.createdAt},id.gt.${input.after.id})`,
@@ -693,12 +717,28 @@ export const listConversationMessagesFromSupabase = async (
 		messageResult.error,
 		"list conversation messages",
 	);
-	const hasMoreBefore = input.after ? false : rows.length > limit;
+	const hasMoreBefore =
+		input.after || input.updatedAfter ? false : rows.length > limit;
 	const pageRows = rows.slice(0, limit);
-	const ascendingRows = input.after
-		? pageRows
-		: sortMessageRowsAscending(pageRows as Row<"messages">[]);
+	const ascendingRows =
+		input.after || input.updatedAfter
+			? pageRows
+			: sortMessageRowsAscending(pageRows as Row<"messages">[]);
 	const latestRow = ascendingRows.at(-1);
+	const latestUpdatedRow = input.updatedAfter
+		? ascendingRows.at(-1)
+		: ascendingRows.reduce<(typeof ascendingRows)[number] | undefined>(
+				(acc, row) => {
+					if (!acc) return row;
+					const cmp = (row.updated_at ?? row.created_at).localeCompare(
+						acc.updated_at ?? acc.created_at,
+					);
+					if (cmp > 0) return row;
+					if (cmp === 0 && row.id.localeCompare(acc.id) > 0) return row;
+					return acc;
+				},
+				undefined,
+			);
 
 	return {
 		messages: ascendingRows.map(mapMessageRow),
@@ -706,6 +746,13 @@ export const listConversationMessagesFromSupabase = async (
 			hasMoreBefore,
 			latestWatermark: latestRow
 				? { createdAt: latestRow.created_at, id: latestRow.id }
+				: null,
+			latestUpdatedWatermark: latestUpdatedRow
+				? {
+						updatedAt:
+							latestUpdatedRow.updated_at ?? latestUpdatedRow.created_at,
+						id: latestUpdatedRow.id,
+					}
 				: null,
 		},
 	};
