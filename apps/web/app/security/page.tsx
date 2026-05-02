@@ -26,6 +26,7 @@ export const generateMetadata = async (): Promise<Metadata> => {
 	return createMetadata({
 		title: t("title"),
 		description: t("description"),
+		pathname: "/security",
 	});
 };
 

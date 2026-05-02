@@ -30,6 +30,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 	return createMetadata({
 		title: t("entry.metadataTitle", { title: entry.title }),
 		description: entry.summary,
+		pathname: `/changelog/${version}`,
 	});
 }
 
