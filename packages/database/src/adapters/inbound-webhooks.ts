@@ -359,6 +359,7 @@ export const createInboundWebhookConfigInSupabase = async (
 		readonly isEnabled?: boolean;
 	},
 ): Promise<InboundWebhookConfigCreateResult> => {
+	validateMappingTargets(input.mapping ?? DEFAULT_MAPPING);
 	const secret = generateInboundWebhookSecret();
 	const slug = `${slugify(input.slug ?? input.name)}-${randomBytes(3).toString("hex")}`;
 	const { data, error } = await inboundWebhookConfigsTable(admin)
@@ -435,7 +436,10 @@ export const updateInboundWebhookConfigInSupabase = async (
 	if (patch.templateLocale !== undefined) {
 		update.template_locale = patch.templateLocale;
 	}
-	if (patch.mapping !== undefined) update.mapping = patch.mapping;
+	if (patch.mapping !== undefined) {
+		validateMappingTargets(patch.mapping);
+		update.mapping = patch.mapping;
+	}
 	if (patch.allowedTemplateNames !== undefined) {
 		update.allowed_template_names = [...patch.allowedTemplateNames];
 	}
@@ -564,6 +568,23 @@ const sanitizeMappedRequestForRunLog = (value: Record<string, unknown>): Json =>
 const PATH_PREFIX = "path:";
 const LITERAL_PREFIX = "literal:";
 const JSON_PREFIX = "json:";
+const UNSAFE_PATH_SEGMENTS = new Set(["__proto__", "prototype", "constructor"]);
+
+const isSafeMappingTarget = (target: string): boolean =>
+	target
+		.split(".")
+		.filter(Boolean)
+		.every((segment) => !UNSAFE_PATH_SEGMENTS.has(segment));
+
+const validateMappingTargets = (mapping: InboundWebhookMapping) => {
+	for (const target of Object.keys(mapping)) {
+		if (!isSafeMappingTarget(target)) {
+			throw new Error(
+				"Inbound webhook mapping targets may not contain __proto__, prototype, or constructor segments.",
+			);
+		}
+	}
+};
 
 const getByDotPath = (input: unknown, path: string): unknown => {
 	if (!path) return undefined;
@@ -606,6 +627,9 @@ const setByDotPath = (
 ) => {
 	const segments = path.split(".").filter(Boolean);
 	if (segments.length === 0) return;
+	if (segments.some((segment) => UNSAFE_PATH_SEGMENTS.has(segment))) {
+		throw new Error("unsafe_mapping_target");
+	}
 	let current: Record<string, unknown> | unknown[] = target;
 	segments.forEach((segment, index) => {
 		const isLast = index === segments.length - 1;

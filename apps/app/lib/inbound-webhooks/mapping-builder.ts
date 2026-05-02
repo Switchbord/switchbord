@@ -50,6 +50,26 @@ export interface WebhookMappingValidationIssue {
 	readonly message: string;
 }
 
+const UNSAFE_PATH_SEGMENTS = new Set(["__proto__", "prototype", "constructor"]);
+
+export const isSafeMappingTarget = (target: string): boolean =>
+	target
+		.split(".")
+		.filter(Boolean)
+		.every((segment) => !UNSAFE_PATH_SEGMENTS.has(segment));
+
+export const validateMappingTargets = (
+	mapping: Record<string, string>,
+): WebhookMappingValidationIssue[] =>
+	Object.keys(mapping)
+		.filter((target) => !isSafeMappingTarget(target))
+		.map((target) => ({
+			field: target,
+			code: "invalid_mapping_target",
+			message:
+				"Mapping targets may not contain __proto__, prototype, or constructor segments.",
+		}));
+
 export interface WebhookMappingPreviewResult {
 	readonly ok: boolean;
 	readonly issues: readonly WebhookMappingValidationIssue[];
@@ -116,18 +136,36 @@ const extractNumericToken = (token: string): number | null => {
 	return Number.parseInt(match[1] ?? "", 10);
 };
 
-const extractVariablePositions = (text: string): number[] => {
-	const seen = new Set<number>();
-	const positions: number[] = [];
-	for (const match of text.matchAll(/\{\{\s*(\d+)\s*\}\}/g)) {
-		const position = Number.parseInt(match[1] ?? "", 10);
-		if (Number.isInteger(position) && !seen.has(position)) {
-			seen.add(position);
-			positions.push(position);
+const extractVariableTokens = (text: string): string[] => {
+	const seen = new Set<string>();
+	const tokens: string[] = [];
+	for (const match of text.matchAll(/\{\{\s*([A-Za-z0-9_]+)\s*\}\}/g)) {
+		const token = match[1] ?? "";
+		if (token && !seen.has(token)) {
+			seen.add(token);
+			tokens.push(token);
 		}
 	}
-	return positions.sort((left, right) => left - right);
+	return tokens.sort((left, right) => {
+		const leftNumber = Number.parseInt(left, 10);
+		const rightNumber = Number.parseInt(right, 10);
+		if (String(leftNumber) === left && String(rightNumber) === right) {
+			return leftNumber - rightNumber;
+		}
+		return left.localeCompare(right);
+	});
 };
+
+const bodyRequirementForToken = (
+	token: string,
+): WebhookTemplateRequirement => ({
+	key: `body.${token}`,
+	kind: "body",
+	label: `Body variable {{${token}}}`,
+	target: `parameters.body.${token}`,
+	required: true,
+	hint: `Value inserted into {{${token}}} in the template body.`,
+});
 
 export const extractWebhookTemplateRequirements = (
 	template: Pick<Template, "components" | "variables">,
@@ -136,23 +174,16 @@ export const extractWebhookTemplateRequirements = (
 		? template.components
 		: [];
 	const requirements: WebhookTemplateRequirement[] = [];
-	const seenBodyPositions = new Set<number>();
+	const seenBodyTokens = new Set<string>();
 
 	for (const component of components) {
 		const type =
 			typeof component.type === "string" ? component.type.toUpperCase() : "";
 		if (type === "BODY" && typeof component.text === "string") {
-			for (const position of extractVariablePositions(component.text)) {
-				if (seenBodyPositions.has(position)) continue;
-				seenBodyPositions.add(position);
-				requirements.push({
-					key: `body.${position}`,
-					kind: "body",
-					label: `Body variable {{${position}}}`,
-					target: `parameters.body.${position}`,
-					required: true,
-					hint: `Value inserted into {{${position}}} in the template body.`,
-				});
+			for (const token of extractVariableTokens(component.text)) {
+				if (seenBodyTokens.has(token)) continue;
+				seenBodyTokens.add(token);
+				requirements.push(bodyRequirementForToken(token));
 			}
 		}
 
@@ -210,18 +241,10 @@ export const extractWebhookTemplateRequirements = (
 	}
 
 	for (const rawVariable of template.variables ?? []) {
-		const variable = String(rawVariable);
-		const position =
-			extractNumericToken(variable) ?? Number.parseInt(variable, 10);
-		if (!Number.isInteger(position) || position <= 0) continue;
-		requirements.push({
-			key: `body.${position}`,
-			kind: "body",
-			label: `Body variable {{${position}}}`,
-			target: `parameters.body.${position}`,
-			required: true,
-			hint: `Value inserted into {{${position}}} in the template body.`,
-		});
+		const variable = String(rawVariable).replace(/[{}\s]/g, "");
+		if (!variable || seenBodyTokens.has(variable)) continue;
+		seenBodyTokens.add(variable);
+		requirements.push(bodyRequirementForToken(variable));
 	}
 
 	return requirements;
@@ -321,6 +344,9 @@ export const setValueByDotPath = (
 ) => {
 	const segments = path.split(".").filter(Boolean);
 	if (segments.length === 0) return;
+	if (segments.some((segment) => UNSAFE_PATH_SEGMENTS.has(segment))) {
+		return;
+	}
 	let current: Record<string, unknown> | unknown[] = target;
 	segments.forEach((segment, index) => {
 		const isLast = index === segments.length - 1;
@@ -389,7 +415,11 @@ const isHttpsUrl = (value: string): boolean => {
 export const buildWebhookMappingPreview = (
 	input: WebhookMappingPreviewInput,
 ): WebhookMappingPreviewResult => {
-	const mapped = applyInboundWebhookMapping(input.samplePayload, input.mapping);
+	const targetIssues = validateMappingTargets(input.mapping);
+	const mapped =
+		targetIssues.length === 0
+			? applyInboundWebhookMapping(input.samplePayload, input.mapping)
+			: {};
 	const templateName =
 		input.templateName?.trim() || stringValue(mapped.templateName);
 	const templateLocale =
@@ -397,7 +427,7 @@ export const buildWebhookMappingPreview = (
 	const recipientPhone = stringValue(mapped.to);
 	const externalId = stringValue(mapped.externalId) || input.idempotencyKey;
 	const parameters = isRecord(mapped.parameters) ? mapped.parameters : {};
-	const issues: WebhookMappingValidationIssue[] = [];
+	const issues: WebhookMappingValidationIssue[] = [...targetIssues];
 
 	if (!recipientPhone) {
 		issues.push({

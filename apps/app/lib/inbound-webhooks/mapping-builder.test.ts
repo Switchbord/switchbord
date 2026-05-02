@@ -191,6 +191,48 @@ describe("inbound webhook mapping builder", () => {
 		]);
 	});
 
+	it("supports named body variables in approved Utility templates", () => {
+		const requirements = extractWebhookTemplateRequirements({
+			...receiptLinkTemplate,
+			components: [
+				{
+					type: "BODY",
+					text: "Hi {{customer_name}}, receipt {{receipt_number}} is ready.",
+				},
+			],
+		});
+
+		expect(requirements).toEqual([
+			expect.objectContaining({
+				key: "body.customer_name",
+				target: "parameters.body.customer_name",
+			}),
+			expect.objectContaining({
+				key: "body.receipt_number",
+				target: "parameters.body.receipt_number",
+			}),
+		]);
+	});
+
+	it("blocks unsafe mapping targets before previewing", () => {
+		const preview = buildWebhookMappingPreview({
+			mapping: {
+				to: "path:customer.phone",
+				templateName: "literal:payment_receipt_link",
+				"__proto__.polluted": "literal:yes",
+			},
+			samplePayload: { customer: { phone: "+155****4567" } },
+		});
+
+		expect(preview.ok).toBe(false);
+		expect(preview.issues).toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({ code: "invalid_mapping_target" }),
+			]),
+		);
+		expect(({} as Record<string, unknown>).polluted).toBeUndefined();
+	});
+
 	it("reports invalid sample JSON before previewing", () => {
 		expect(parseWebhookSamplePayload("{")).toEqual({
 			ok: false,

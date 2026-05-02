@@ -24,6 +24,16 @@ Normal feature/fix PRs after a release do not need to bump the version if they a
 
 Current mismatch to fix after this PR: only `v0.0.1` exists as a git tag, while `package.json` is `0.12.1`. Before alpha, back-mint missing tags for deliberate release points only if the referenced commits are known and stable; otherwise start strict matching at the next release train (`v0.13.0`) and document earlier sections as historical reconstruction.
 
+## v0.15.6 — 2026-05-02
+
+Guided inbound webhook mapping builder (BORD-547). This patch turns the Webhooks & API configurator from raw JSON mapping into a tenant-friendly builder for transactional template webhooks.
+
+- **feat(webhooks):** Settings now loads approved Utility templates, extracts body, URL-button, and document-header requirements, and guides operators through payload-path/literal/JSON mappings.
+- **feat(webhooks):** added sample-payload dry-run previews that render the resolved transactional template-send request and block creation until required mappings validate.
+- **security(webhooks):** server routes reject unsafe mapping targets, block direct live-mode promotion, and keep created webhook configs dry-run/disabled until a future run-log verified promotion flow lands.
+- **fix(webhooks):** inbound webhook mapping now supports nested transactional variables, prefixed mapping expressions, named BODY variables, and prototype-pollution-safe mapping targets.
+- **test:** added mapping-builder, inbound-webhook adapter, and transactional-template component coverage for receipt-link/PDF workflows and unsafe mapping inputs.
+
 ## v0.15.5 — 2026-05-02
 
 Inbound webhook authentication hardening (BORD-546). This patch removes raw webhook secret transmission from inbound webhook requests and standardizes tenant webhook verification on timestamped HMAC signatures.

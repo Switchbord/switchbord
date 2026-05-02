@@ -136,6 +136,16 @@ describe("inbound webhook adapter", () => {
 		});
 	});
 
+	it("rejects unsafe mapping targets before object mutation", () => {
+		expect(() =>
+			mapInboundWebhookPayload(
+				{ customer: { phone: "+155****4567" } },
+				{ "__proto__.polluted": "literal:yes" },
+			),
+		).toThrow("unsafe_mapping_target");
+		expect(({} as Record<string, unknown>).polluted).toBeUndefined();
+	});
+
 	it("maps builder expressions into nested transactional parameters", () => {
 		const payload = {
 			customer: { phone: "+155****4567" },

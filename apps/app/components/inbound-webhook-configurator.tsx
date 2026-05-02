@@ -448,42 +448,6 @@ export const InboundWebhookConfigurator = () => {
 		});
 	};
 
-	const updateConfig = (
-		config: InboundWebhookConfig,
-		patch: Partial<InboundWebhookConfig>,
-	) => {
-		startTransition(() => {
-			void fetch(`/api/settings/inbound-webhooks/${config.id}`, {
-				method: "PATCH",
-				headers: { "Content-Type": "application/json" },
-				body: JSON.stringify(patch),
-			})
-				.then(async (response) => {
-					const body = (await response.json()) as {
-						config?: InboundWebhookConfig;
-						error?: string;
-					};
-					if (!response.ok || !body.config) {
-						throw new Error(body.error ?? "update_failed");
-					}
-					setConfigs((current) =>
-						current.map((item) =>
-							item.id === config.id
-								? (body.config as InboundWebhookConfig)
-								: item,
-						),
-					);
-				})
-				.catch((updateError) => {
-					setError(
-						updateError instanceof Error
-							? updateError.message
-							: "Failed to update inbound webhook",
-					);
-				});
-		});
-	};
-
 	const deleteConfig = (configId: string) => {
 		startTransition(() => {
 			void fetch(`/api/settings/inbound-webhooks/${configId}`, {
@@ -600,31 +564,8 @@ export const InboundWebhookConfigurator = () => {
 													)}
 													Copy URL
 												</Button>
-												<Button
-													disabled={canEnable}
-													onClick={() =>
-														updateConfig(config, {
-															isEnabled: !config.isEnabled,
-														})
-													}
-													size="sm"
-													variant="outline"
-													title={
-														canEnable
-															? "Run a successful dry-run test before enabling live mode."
-															: undefined
-													}
-												>
-													{config.isEnabled ? "Disable" : "Enable"}
-												</Button>
-												<Button
-													onClick={() =>
-														updateConfig(config, { dryRun: !config.dryRun })
-													}
-													size="sm"
-													variant="outline"
-												>
-													{config.dryRun ? "Mark tested" : "Set dry-run"}
+												<Button disabled size="sm" variant="outline">
+													Live controls locked
 												</Button>
 												<Button
 													onClick={() => deleteConfig(config.id)}
@@ -638,8 +579,8 @@ export const InboundWebhookConfigurator = () => {
 										</div>
 										{canEnable ? (
 											<p className="text-xs text-muted-foreground">
-												Live enablement is locked until this webhook is marked
-												tested after a successful dry-run preview.
+												Live enablement remains server-locked until a future
+												run-log verified dry-run promotion flow lands.
 											</p>
 										) : null}
 										<div className="rounded-lg bg-muted/40 p-3">

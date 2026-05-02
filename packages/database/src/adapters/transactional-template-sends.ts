@@ -209,12 +209,35 @@ export const compileTransactionalTemplateComponents = (
 	}
 
 	if (input.body) {
-		const bodyValues = toBodyValues(input.body);
-		if (bodyValues.length > 0) {
-			components.push({
-				type: "body",
-				parameters: bodyValues.map((text) => ({ type: "text", text })),
-			});
+		if (Array.isArray(input.body)) {
+			const bodyValues = toBodyValues(input.body);
+			if (bodyValues.length > 0) {
+				components.push({
+					type: "body",
+					parameters: bodyValues.map((text) => ({ type: "text", text })),
+				});
+			}
+		} else {
+			const entries = Object.entries(input.body);
+			const hasNamedVariables = entries.some(([key]) => !/^\d+$/.test(key));
+			if (hasNamedVariables) {
+				components.push({
+					type: "body",
+					parameters: entries.map(([parameter_name, text]) => ({
+						type: "text",
+						parameter_name,
+						text,
+					})),
+				});
+			} else {
+				const bodyValues = toBodyValues(input.body);
+				if (bodyValues.length > 0) {
+					components.push({
+						type: "body",
+						parameters: bodyValues.map((text) => ({ type: "text", text })),
+					});
+				}
+			}
 		}
 	}
 
