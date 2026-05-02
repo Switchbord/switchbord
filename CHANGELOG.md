@@ -24,6 +24,29 @@ Normal feature/fix PRs after a release do not need to bump the version if they a
 
 Current mismatch to fix after this PR: only `v0.0.1` exists as a git tag, while `package.json` is `0.12.1`. Before alpha, back-mint missing tags for deliberate release points only if the referenced commits are known and stable; otherwise start strict matching at the next release train (`v0.13.0`) and document earlier sections as historical reconstruction.
 
+## v0.15.6 — 2026-05-02
+
+Fixed a CHANNEL_ERROR race in the inbox Broadcast subscription
+(BORD-551). The `private: true` workspace channels declared in
+`packages/realtime/src/subscribe.ts` need an authenticated JWT on the
+realtime websocket to satisfy the RLS policy added in
+`20260511000000_realtime_broadcast_workspace_rls.sql`. The
+`@supabase/ssr` browser client populates the session asynchronously,
+so the previous code subscribed before the JWT was attached and every
+inbox load logged `[realtime] Channel workspace:<ws>:messages error`.
+
+- `subscribeToWorkspace` now awaits `client.auth.getSession()` and
+  forwards the access token to `supabase.realtime.setAuth(jwt)` before
+  opening any channel. Channels are deferred to a microtask so the
+  function signature stays sync (no callsite changes needed).
+- Added `client.auth.onAuthStateChange` listener that re-runs
+  `realtime.setAuth(jwt)` on every `TOKEN_REFRESHED` and `SIGNED_IN`
+  event so long-lived inbox sessions don't drop their broadcast
+  connection when the session rotates.
+- `unsubscribe` now also tears down the auth-state listener.
+- Unblocks the BORD-513 realtime-cache bridge so it can actually
+  receive broadcasts when the kill switches flip on.
+
 ## v0.15.5 — 2026-05-02
 
 Inbound webhook authentication hardening (BORD-546). This patch removes raw webhook secret transmission from inbound webhook requests and standardizes tenant webhook verification on timestamped HMAC signatures.
