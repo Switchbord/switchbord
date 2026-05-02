@@ -24,6 +24,12 @@ Normal feature/fix PRs after a release do not need to bump the version if they a
 
 Current mismatch to fix after this PR: only `v0.0.1` exists as a git tag, while `package.json` is `0.12.1`. Before alpha, back-mint missing tags for deliberate release points only if the referenced commits are known and stable; otherwise start strict matching at the next release train (`v0.13.0`) and document earlier sections as historical reconstruction.
 
+## v0.15.14 — 2026-05-02
+
+Inbox realtime performance hardening release train. This patch aligns the repository and operator app version before the BORD-561/BORD-562/BORD-563 scoped realtime PR wave lands.
+
+- **chore(release):** align root and `apps/app` package versions to v0.15.14 so subsequent inbox realtime hardening PRs share the same release train baseline.
+
 ## v0.15.12 — 2026-05-02
 
 Canonical inbox conversation tags (BORD-559).
