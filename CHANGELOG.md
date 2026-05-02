@@ -31,6 +31,14 @@ Hardened the Fingerprint Pro client identify flow against timeouts so the
 warning that fired on every inbox load no longer breaks PostHog identify
 for users on slow or filtered networks.
 
+- Switched `useVisitorData` to `immediate: false` and now drive `getData()`
+  ourselves on mount. @fingerprint/react v3 hardcodes a `console.error` in
+  its own auto-fetch effect (`fingerprint-react.mjs:194`) which rrweb
+  session-replay was recapturing as an ~80-line stack trace in production
+  on every Client timeout. With manual invocation, all logging flows
+  through our structured `formatFingerprintError` warn path and the
+  library's `console.error` never fires.
+
 - `apps/app/lib/use-fingerprint-identify.ts` now passes
   `timeout: 10_000` to `useVisitorData`, pinning the @fingerprint/agent
   v4 client timeout explicitly at the call site instead of relying on
