@@ -371,12 +371,18 @@ export const mergeConversations = (
 		if (!next) {
 			return conversation;
 		}
+		const rawMerged = mergeMessagesPreservingLocal(
+			conversation.messages,
+			next.messages,
+		);
+		// Safety: never regress a hydrated thread to fewer messages
+		const messages =
+			rawMerged.length >= conversation.messages.length
+				? rawMerged
+				: conversation.messages;
 		const candidate: Conversation = {
 			...next,
-			messages: mergeMessagesPreservingLocal(
-				conversation.messages,
-				next.messages,
-			),
+			messages,
 		};
 		// BORD-522: keep the existing object reference when the merged row is
 		// structurally equal to the prior one. List-row components memoized
@@ -1240,6 +1246,7 @@ export const InboxWorkspace = ({
 
 				if (uniqueConversationIds.length > 0) {
 					params.set("ids", uniqueConversationIds.join(","));
+					params.set("envelopeOnly", "1");
 				}
 				if (
 					selectedConversationIdRef.current &&
@@ -1670,76 +1677,6 @@ export const InboxWorkspace = ({
 			}
 		};
 
-		const handleMessageChange = (event: {
-			eventType?: string;
-			new?: Record<string, unknown>;
-			old?: Record<string, unknown>;
-		}) => {
-			const record = event.new ?? event.old;
-			const conversationId = record
-				? getConversationIdFromMessageRecord(record)
-				: null;
-			if (event.eventType === "INSERT" || event.eventType === "UPDATE") {
-				applyRealtimeRecord(event.new);
-			}
-			queueConversationRefresh(conversationId);
-			const notification = buildNotificationForRealtimePayload({
-				eventType: event.eventType,
-				new: event.new,
-			});
-			if (notification) {
-				onInboundMessage(
-					conversationId ?? notification.conversationId,
-					notification,
-				);
-			} else if (
-				event.eventType === "INSERT" &&
-				event.new &&
-				event.new.direction === "inbound"
-			) {
-				void _notifyForInboundMessage(event.new);
-			}
-		};
-
-		const handleConversationChange = (event: {
-			new?: Record<string, unknown>;
-			old?: Record<string, unknown>;
-		}) => {
-			const record = event.new ?? event.old;
-			const conversationId =
-				record && typeof record.id === "string" ? record.id : null;
-			queueConversationRefresh(conversationId);
-		};
-
-		// ── postgres_changes safety net ─────────────────────────────────────
-		const realtimeChannel = supabase
-			.channel(`workspace-inbox:${workspaceId}`)
-			.on(
-				"postgres_changes",
-				{
-					event: "*",
-					schema: "public",
-					table: "messages",
-					filter: `workspace_id=eq.${workspaceId}`,
-				},
-				handleMessageChange,
-			)
-			.on(
-				"postgres_changes",
-				{
-					event: "*",
-					schema: "public",
-					table: "conversations",
-					filter: `workspace_id=eq.${workspaceId}`,
-				},
-				handleConversationChange,
-			)
-			.subscribe((status) => {
-				if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
-					console.warn(`[inbox] postgres_changes safety-net channel ${status}`);
-				}
-			});
-
 		// ── Broadcast subscription via @repo/realtime ───────────────────────
 		const { unsubscribe } = subscribeToWorkspaceBroadcast(
 			supabase,
@@ -1809,14 +1746,12 @@ export const InboxWorkspace = ({
 			}
 			pendingConversationRefreshIdsRef.current.clear();
 			unsubscribe();
-			void supabase.removeChannel(realtimeChannel);
 		};
 	}, [
 		workspaceId,
 		refreshConversations,
 		onInboundMessage,
 		buildNotificationForRealtimePayload,
-		_notifyForInboundMessage,
 	]);
 
 	const enqueuePendingSend = useCallback(

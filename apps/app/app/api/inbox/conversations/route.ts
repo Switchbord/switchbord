@@ -131,6 +131,7 @@ export const GET = async (request: Request) => {
 			max: Number.MAX_SAFE_INTEGER,
 		});
 		const ids = parseConversationIds(url.searchParams.get("ids"));
+		const envelopeOnly = url.searchParams.get("envelopeOnly") === "1";
 		const markReadId = url.searchParams.get("markReadId")?.trim();
 		const includeArchived = url.searchParams.get("includeArchived") === "1";
 		const archivedOnly = url.searchParams.get("archivedOnly") === "1";
@@ -168,10 +169,17 @@ export const GET = async (request: Request) => {
 			}),
 		);
 
+		const filteredConversations = requestedConversations.filter(
+			(conversation) => conversation !== null,
+		);
+
 		return NextResponse.json({
-			conversations: requestedConversations.filter(
-				(conversation) => conversation !== null,
-			),
+			conversations: envelopeOnly
+				? filteredConversations.map((conversation) => ({
+						...conversation,
+						messages: conversation.messages.slice(-1),
+					}))
+				: filteredConversations,
 		});
 	} catch (error) {
 		return inboxErrorResponse(error);

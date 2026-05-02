@@ -24,6 +24,15 @@ Normal feature/fix PRs after a release do not need to bump the version if they a
 
 Current mismatch to fix after this PR: only `v0.0.1` exists as a git tag, while `package.json` is `0.12.1`. Before alpha, back-mint missing tags for deliberate release points only if the referenced commits are known and stable; otherwise start strict matching at the next release train (`v0.13.0`) and document earlier sections as historical reconstruction.
 
+## v0.15.17 — 2026-05-02
+
+Inbox realtime pipeline consolidation. Eliminates the message-disappearance race between broadcast-applied messages and stale HTTP refresh responses.
+
+- **fix(inbox):** guard `mergeConversations` against preview-only message regression — a hydrated thread can never be collapsed to fewer messages by a stale aggregate refresh.
+- **fix(inbox):** targeted broadcast refreshes now fetch envelope-only (`?envelopeOnly=1`) so the HTTP response never races against broadcast-applied message content.
+- **fix(inbox):** remove `postgres_changes` WAL subscription — broadcast is now the sole realtime transport, halving event processing per inbound message.
+- **feat(inbox):** unify `NEXT_PUBLIC_INBOX_LOCAL_CACHE_ENABLED` + `NEXT_PUBLIC_INBOX_LOCAL_CACHE_METRICS` into single `NEXT_PUBLIC_INBOX_REALTIME_MODE` (`broadcast` | `cache` | `full`), defaulting to `cache` (Dexie ON for all operators).
+
 ## v0.15.16 — 2026-05-02
 
 Inbox private realtime delivery hotfix. This patch restores live `/inbox` materialization by making server-side webhook broadcasts match the private Supabase Realtime channels used by the app.
