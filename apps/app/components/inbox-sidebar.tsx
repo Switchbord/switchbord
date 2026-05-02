@@ -3,7 +3,6 @@
 import type { ConversationLabel } from "@repo/database";
 import { EmptyState } from "@repo/design-system/components/empty-state";
 import { Kbd } from "@repo/design-system/components/ui/kbd";
-import { RelativeTime } from "@repo/design-system/components/ui/relative-time";
 import {
 	SidebarContent,
 	SidebarGroup,
@@ -13,7 +12,6 @@ import { cn } from "@repo/design-system/lib/utils";
 import type { Conversation, Message } from "@repo/domain";
 import {
 	ArchiveIcon,
-	BellOff,
 	CheckCheck,
 	Clock,
 	Inbox,
@@ -23,15 +21,10 @@ import {
 	User,
 } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
-import { useEffect, useMemo, useRef, useState } from "react";
-import {
-	isMutedAt,
-	sortConversationsByInboxPriority,
-} from "./inbox/conversation-actions-menu";
-import { desktopConversationThreadRowClassName } from "./inbox/thread-row-styles";
-import { LabelBadge } from "./label-badge";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { sortConversationsByInboxPriority } from "./inbox/conversation-actions-menu";
+import { ConversationListRow } from "./inbox-conversation-list-row";
 import { MessageSearch } from "./message-search";
-import { SLAIndicator } from "./sla-indicator";
 
 // ── Types ──────────────────────────────────────────────────────────────────
 
@@ -203,9 +196,21 @@ const InnerSidebar = ({
 }: InnerSidebarProps) => {
 	const t = useTranslations("inbox.sidebar");
 	const locale = useLocale();
-	const numberFormatter = useMemo(
-		() => new Intl.NumberFormat(locale),
-		[locale],
+	// BORD-522: stable translator-bound closures so memoized list rows
+	// don't see new prop identities on every parent render.
+	const mutedLabel = t("muted");
+	const mutedIndefinitelyLabel = t("mutedIndefinitely");
+	const assignedToLabel = useCallback(
+		({ name }: { name: string }) => t("assignedTo", { name }),
+		[t],
+	);
+	const moreLabelsLabel = useCallback(
+		({ count }: { count: string }) => t("moreLabels", { count }),
+		[t],
+	);
+	const unreadCountLabel = useCallback(
+		({ count }: { count: string }) => t("unreadCount", { count }),
+		[t],
 	);
 	const [query, _setQuery] = useState("");
 
@@ -405,127 +410,21 @@ const InnerSidebar = ({
 									className="px-6 py-12"
 								/>
 							) : null}
-							{filtered.map((conversation) => {
-								const isSelected = conversation.id === selectedId;
-								const preview = resolveConversationPreview(conversation);
-								const previewAlignmentClass =
-									preview.direction === "outbound" ? "text-right" : "text-left";
-								const hasUnread = conversation.unreadCount > 0;
-								// BORD-349: bell-off icon next to title when muted.
-								// BORD-351: keep tooltip text stable (no relative-time) to avoid
-								// hydration mismatch on the `title` attribute. An absolute-time
-								// tooltip would also work; "Muted" is sufficient for operators.
-								const muted = isMutedAt(conversation.mutedUntil);
-								const mutedTitle = conversation.mutedUntil
-									? conversation.mutedUntil === "infinity"
-										? t("mutedIndefinitely")
-										: t("muted")
-									: undefined;
-
-								return (
-									<button
-										key={conversation.id}
-										type="button"
-										onClick={() => onSelect(conversation.id)}
-										data-selected={isSelected}
-										data-unread={hasUnread ? "true" : undefined}
-										className={desktopConversationThreadRowClassName({
-											hasUnread,
-											isSelected,
-										})}
-									>
-										<div className="flex min-w-0 flex-1 flex-col gap-0.5">
-											<div className="flex min-w-0 items-center gap-1.5">
-												<span
-													className={cn(
-														"truncate text-sm leading-tight",
-														hasUnread
-															? "font-medium text-sidebar-foreground"
-															: "text-sidebar-foreground/80",
-													)}
-												>
-													{conversation.contact.name}
-												</span>
-												{muted ? (
-													<span
-														className="shrink-0 text-sidebar-foreground/55"
-														title={mutedTitle ?? t("muted")}
-														aria-label={mutedTitle ?? t("muted")}
-														role="img"
-													>
-														<BellOff className="size-3" />
-													</span>
-												) : null}
-											</div>
-											<span
-												className={cn(
-													"line-clamp-1 truncate text-xs text-sidebar-foreground/55",
-													previewAlignmentClass,
-												)}
-											>
-												{preview.text}
-											</span>
-											{conversation.assignees?.length ? (
-												<span className="line-clamp-1 truncate text-[10px] text-sidebar-foreground/45">
-													{t("assignedTo", {
-														name: conversation.assignees
-															.map((operator) => operator.name)
-															.join(", "),
-													})}
-												</span>
-											) : null}
-											{conversationLabelsMap?.[conversation.id]?.length ? (
-												<div className="flex flex-wrap gap-1 mt-0.5">
-													{conversationLabelsMap[conversation.id]
-														.slice(0, 3)
-														.map((label) => (
-															<LabelBadge
-																key={label.id}
-																label={label}
-																size="sm"
-															/>
-														))}
-													{conversationLabelsMap[conversation.id].length > 3 ? (
-														<span className="text-[10px] text-muted-foreground">
-															{t("moreLabels", {
-																count: numberFormatter.format(
-																	conversationLabelsMap[conversation.id]
-																		.length - 3,
-																),
-															})}
-														</span>
-													) : null}
-												</div>
-											) : null}
-										</div>
-										<div className="flex shrink-0 flex-col items-end gap-1">
-											<RelativeTime
-												value={conversation.lastMessageAt}
-												className="text-xs text-sidebar-foreground/45"
-											/>
-											<SLAIndicator
-												slaDeadline={conversation.slaDeadline}
-												slaBreached={conversation.slaBreached}
-												slaFirstResponseAt={conversation.slaFirstResponseAt}
-												size="sm"
-											/>
-											{hasUnread ? (
-												<span
-													role="img"
-													className="size-1.5 rounded-full bg-emerald-500 dark:bg-emerald-400"
-													aria-label={t("unreadCount", {
-														count: numberFormatter.format(
-															conversation.unreadCount,
-														),
-													})}
-												/>
-											) : (
-												<span className="size-1.5" aria-hidden="true" />
-											)}
-										</div>
-									</button>
-								);
-							})}
+							{filtered.map((conversation) => (
+								<ConversationListRow
+									key={conversation.id}
+									conversation={conversation}
+									isSelected={conversation.id === selectedId}
+									labels={conversationLabelsMap?.[conversation.id]}
+									locale={locale}
+									mutedLabel={mutedLabel}
+									mutedIndefinitelyLabel={mutedIndefinitelyLabel}
+									assignedToLabel={assignedToLabel}
+									moreLabelsLabel={moreLabelsLabel}
+									unreadCountLabel={unreadCountLabel}
+									onSelect={onSelect}
+								/>
+							))}
 							<div ref={sentinelRef} className="h-1" aria-hidden="true" />
 							{isLoadingMore && (
 								<div className="flex justify-center py-3 text-xs text-muted-foreground">

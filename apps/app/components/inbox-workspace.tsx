@@ -241,7 +241,61 @@ const mergeMessagesPreservingLocal = (
 	);
 };
 
-const mergeConversations = (
+const conversationRowFieldsEqual = (a: Conversation, b: Conversation) => {
+	if (a === b) return true;
+	if (
+		a.id !== b.id ||
+		a.lastMessageAt !== b.lastMessageAt ||
+		a.unreadCount !== b.unreadCount ||
+		a.assignmentStatus !== b.assignmentStatus ||
+		a.archivedAt !== b.archivedAt ||
+		a.closedAt !== b.closedAt ||
+		a.pinnedAt !== b.pinnedAt ||
+		a.mutedUntil !== b.mutedUntil ||
+		a.subject !== b.subject ||
+		a.serviceWindowState !== b.serviceWindowState ||
+		a.slaDeadline !== b.slaDeadline ||
+		a.slaBreached !== b.slaBreached ||
+		a.slaFirstResponseAt !== b.slaFirstResponseAt
+	) {
+		return false;
+	}
+	if (
+		a.contact?.id !== b.contact?.id ||
+		a.contact?.name !== b.contact?.name ||
+		a.contact?.phoneNumber !== b.contact?.phoneNumber
+	) {
+		return false;
+	}
+	const aAssigneeIds =
+		a.assignees?.map((operator) => operator.id).join("|") ?? "";
+	const bAssigneeIds =
+		b.assignees?.map((operator) => operator.id).join("|") ?? "";
+	if (aAssigneeIds !== bAssigneeIds) return false;
+	const aAssigneeNames =
+		a.assignees?.map((operator) => operator.name).join("|") ?? "";
+	const bAssigneeNames =
+		b.assignees?.map((operator) => operator.name).join("|") ?? "";
+	if (aAssigneeNames !== bAssigneeNames) return false;
+	const aMessageIds = a.messages.map((message) => message.id).join("|");
+	const bMessageIds = b.messages.map((message) => message.id).join("|");
+	if (aMessageIds !== bMessageIds) return false;
+	if (a.messages.length === 0) return true;
+	const aLast = a.messages[a.messages.length - 1];
+	const bLast = b.messages[b.messages.length - 1];
+	return (
+		aLast.id === bLast.id &&
+		aLast.body === bLast.body &&
+		aLast.deliveryStatus === bLast.deliveryStatus &&
+		aLast.direction === bLast.direction &&
+		aLast.createdAt === bLast.createdAt &&
+		aLast.media?.type === bLast.media?.type &&
+		aLast.media?.caption === bLast.media?.caption &&
+		aLast.media?.filename === bLast.media?.filename
+	);
+};
+
+export const mergeConversations = (
 	current: Conversation[],
 	incoming: Conversation[],
 ): Conversation[] => {
@@ -253,24 +307,45 @@ const mergeConversations = (
 		incoming.map((conversation) => [conversation.id, conversation]),
 	);
 	const existingIds = new Set(current.map((conversation) => conversation.id));
+
+	let mutated = false;
 	const merged = current.map((conversation) => {
 		const next = incomingById.get(conversation.id);
 		if (!next) {
 			return conversation;
 		}
-		return {
+		const candidate: Conversation = {
 			...next,
 			messages: mergeMessagesPreservingLocal(
 				conversation.messages,
 				next.messages,
 			),
 		};
+		// BORD-522: keep the existing object reference when the merged row is
+		// structurally equal to the prior one. List-row components memoized
+		// on conversation identity then skip re-rendering on realtime events
+		// that don't actually change the row (e.g. status updates for an
+		// outbound message in an off-screen thread). The deep comparison is
+		// scoped to the fields the list row actually renders, so this is
+		// cheaper than the React reconciliation it prevents.
+		if (conversationRowFieldsEqual(conversation, candidate)) {
+			return conversation;
+		}
+		mutated = true;
+		return candidate;
 	});
 
 	for (const conversation of incoming) {
 		if (!existingIds.has(conversation.id)) {
 			merged.push(conversation);
+			mutated = true;
 		}
+	}
+
+	if (!mutated) {
+		// Preserve `current` reference so React state setters bail out via
+		// Object.is equality and skip the parent render entirely.
+		return current;
 	}
 
 	return merged.sort(
