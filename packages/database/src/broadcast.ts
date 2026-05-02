@@ -105,7 +105,10 @@ export const broadcastEvent = async (
 		// unsubscribed channel. httpSend() calls the Supabase Realtime REST
 		// broadcast endpoint directly, which is the intended pattern for
 		// server-side event publishing.
-		const channel = admin.channel(channelName);
+		const channel = admin.channel(channelName, {
+			config: { private: true },
+			// biome-ignore lint/suspicious/noExplicitAny: Supabase Realtime channel options type mismatch
+		} as any);
 		await (
 			channel as unknown as Record<
 				string,

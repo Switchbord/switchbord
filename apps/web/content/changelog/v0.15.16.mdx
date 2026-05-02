@@ -1,0 +1,12 @@
+---
+version: v0.15.16
+date: 2026-05-02
+title: Inbox private realtime delivery hotfix
+summary: Restores live inbox message materialization by aligning server broadcasts with private Supabase Realtime channels.
+---
+
+This hotfix restores live `/inbox` chat updates after the scoped broadcast hardening release.
+
+- Publishes server-side webhook broadcasts with `private: true`, matching the app's private workspace Realtime subscriptions.
+- Moves `broadcast.self` into the Supabase channel `config` object so SDK self-delivery semantics are actually enabled.
+- Adds low-noise postgres_changes safety-net error/timeout warnings without logging customer PII.

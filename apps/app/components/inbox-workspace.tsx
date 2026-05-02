@@ -1734,7 +1734,11 @@ export const InboxWorkspace = ({
 				},
 				handleConversationChange,
 			)
-			.subscribe();
+			.subscribe((status) => {
+				if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
+					console.warn(`[inbox] postgres_changes safety-net channel ${status}`);
+				}
+			});
 
 		// ── Broadcast subscription via @repo/realtime ───────────────────────
 		const { unsubscribe } = subscribeToWorkspaceBroadcast(

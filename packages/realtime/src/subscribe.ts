@@ -106,8 +106,10 @@ const createBroadcastChannel = (
 ): RealtimeChannel => {
 	// eslint-disable-next-line @typescript-eslint/no-explicit-any
 	const channel = client.channel(channelName, {
-		broadcast: { self: true },
-		config: { private: true },
+		config: {
+			broadcast: { self: true },
+			private: true,
+		},
 		// biome-ignore lint/suspicious/noExplicitAny: Supabase Realtime channel options type mismatch
 	} as any);
 
