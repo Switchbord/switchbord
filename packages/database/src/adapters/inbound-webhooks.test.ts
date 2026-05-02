@@ -1,5 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
+	INBOUND_WEBHOOK_SIGNATURE_TOLERANCE_SECONDS,
 	mapInboundWebhookConfigRow,
 	mapInboundWebhookPayload,
 	signInboundWebhookPayload,
@@ -8,21 +9,98 @@ import {
 } from "./inbound-webhooks";
 
 describe("inbound webhook adapter", () => {
-	it("signs and verifies payloads with HMAC SHA-256", () => {
+	it("signs and verifies timestamped payloads with HMAC SHA-256", () => {
 		const secret = "whsec_test_secret";
 		const rawBody = JSON.stringify({ event: { id: "evt_1" } });
-		const signature = signInboundWebhookPayload(secret, rawBody);
+		const timestamp = 1_777_728_000;
+		const signature = signInboundWebhookPayload(secret, rawBody, timestamp);
 
-		expect(signature).toMatch(/^sha256=/);
-		expect(verifyInboundWebhookSignature(secret, rawBody, signature)).toBe(
-			true,
-		);
+		expect(signature).toMatch(/^t=1777728000,v1=[a-f0-9]{64}$/);
 		expect(
-			verifyInboundWebhookSignature(secret, `${rawBody}x`, signature),
-		).toBe(false);
-		expect(verifyInboundWebhookSignature("wrong", rawBody, signature)).toBe(
-			false,
-		);
+			verifyInboundWebhookSignature(secret, rawBody, signature, {
+				now: timestamp * 1000,
+			}),
+		).toEqual({ valid: true });
+		expect(
+			verifyInboundWebhookSignature(secret, `${rawBody}x`, signature, {
+				now: timestamp * 1000,
+			}),
+		).toEqual({ valid: false, reason: "invalid_signature" });
+		expect(
+			verifyInboundWebhookSignature("wrong", rawBody, signature, {
+				now: timestamp * 1000,
+			}),
+		).toEqual({ valid: false, reason: "invalid_signature" });
+	});
+
+	it("rejects missing timestamps", () => {
+		const secret = "whsec_test_secret";
+		const rawBody = JSON.stringify({ event: { id: "evt_1" } });
+		const legacySignature = `sha256=${"a".repeat(64)}`;
+
+		expect(
+			verifyInboundWebhookSignature(secret, rawBody, legacySignature, {
+				now: 1_777_728_000_000,
+			}),
+		).toEqual({ valid: false, reason: "missing_timestamp" });
+	});
+
+	it("rejects expired timestamps outside the replay window", () => {
+		const secret = "whsec_test_secret";
+		const rawBody = JSON.stringify({ event: { id: "evt_1" } });
+		const timestamp = 1_777_728_000;
+		const signature = signInboundWebhookPayload(secret, rawBody, timestamp);
+
+		expect(
+			verifyInboundWebhookSignature(secret, rawBody, signature, {
+				now:
+					(timestamp + INBOUND_WEBHOOK_SIGNATURE_TOLERANCE_SECONDS + 1) * 1000,
+			}),
+		).toEqual({ valid: false, reason: "expired_timestamp" });
+	});
+
+	it("accepts duplicate v1 values and multiple signature headers in compatible formats", () => {
+		const secret = "whsec_test_secret";
+		const rawBody = JSON.stringify({ event: { id: "evt_1" } });
+		const timestamp = 1_777_728_000;
+		const badDigest = "0".repeat(64);
+		const goodSignature = signInboundWebhookPayload(secret, rawBody, timestamp);
+		const goodDigest = goodSignature.split("v1=")[1];
+
+		expect(
+			verifyInboundWebhookSignature(
+				secret,
+				rawBody,
+				`t=${timestamp},v1=${badDigest},v1=${goodDigest}`,
+				{ now: timestamp * 1000 },
+			),
+		).toEqual({ valid: true });
+		expect(
+			verifyInboundWebhookSignature(
+				secret,
+				rawBody,
+				`t=${timestamp}, v1=${badDigest}, ${goodSignature}`,
+				{ now: timestamp * 1000 },
+			),
+		).toEqual({ valid: true });
+	});
+
+	it("defaults signature verification time to Date.now", () => {
+		const secret = "whsec_test_secret";
+		const rawBody = JSON.stringify({ event: { id: "evt_1" } });
+		const timestamp = 1_777_728_000;
+		const signature = signInboundWebhookPayload(secret, rawBody, timestamp);
+		const nowSpy = vi.spyOn(Date, "now").mockReturnValue(timestamp * 1000);
+
+		try {
+			expect(verifyInboundWebhookSignature(secret, rawBody, signature)).toEqual(
+				{
+					valid: true,
+				},
+			);
+		} finally {
+			nowSpy.mockRestore();
+		}
 	});
 
 	it("compares stored secret hashes without exposing raw secret", () => {
@@ -36,7 +114,7 @@ describe("inbound webhook adapter", () => {
 
 	it("maps payload fields by dot path including array indexes", () => {
 		const payload = {
-			customer: { phone: "+15551234567" },
+			customer: { phone: "+155****4567" },
 			event: {
 				id: "evt_123",
 				template_name: "order_confirmation",
@@ -52,7 +130,7 @@ describe("inbound webhook adapter", () => {
 				missing: "event.nope",
 			}),
 		).toEqual({
-			to: "+15551234567",
+			to: "+155****4567",
 			templateName: "order_confirmation",
 			firstParameter: "A-100",
 		});
