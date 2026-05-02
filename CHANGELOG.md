@@ -34,6 +34,13 @@ Transactional template API and inbound webhook configurator (BORD-535). This pat
 - **security:** blocked marketing templates by default, kept tenant resolution server-side, removed query-string secret support, prevented invalid-signature idempotency poisoning, and avoided storing raw customer payloads/variables in webhook run logs.
 - **docs:** added public docs for inbound webhook authentication, mapping, run logs, and current execution behavior.
 
+## v0.15.1 — 2026-05-02
+
+Inbox selected-thread hydration patch — fixes a BORD-521 interaction where the optimized conversation list payload correctly returned only the latest message preview, but the selected conversation detail pane skipped its direct full-history refresh because the SSR list payload was treated as freshly hydrated.
+
+- **fix(inbox):** selected conversations with list-preview-only message state now run the direct `getConversationById` refresh so the thread hydrates the full chain instead of a single latest bubble
+- **test:** added regression coverage for preview-only selected conversations and redundant-refresh skipping after full-thread hydration
+
 ## v0.15.0 — 2026-05-02
 
 Inbox local cache — Phase 3 foundation (BORD-512). Selected-conversation

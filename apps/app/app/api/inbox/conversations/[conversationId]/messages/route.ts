@@ -33,12 +33,18 @@ const messageSyncQuerySchema = z
 		afterId: cursorIdSchema.optional(),
 		beforeCreatedAt: cursorDateSchema.optional(),
 		beforeId: cursorIdSchema.optional(),
+		// BORD-513 prerequisite: lets the inbox cache pick up status mutations
+		// (sent → delivered → read → failed) on rows it has already cached.
+		updatedAfter: cursorDateSchema.optional(),
+		updatedAfterId: cursorIdSchema.optional(),
 	})
 	.superRefine((value, context) => {
 		const hasAfterCreatedAt = Boolean(value.afterCreatedAt);
 		const hasAfterId = Boolean(value.afterId);
 		const hasBeforeCreatedAt = Boolean(value.beforeCreatedAt);
 		const hasBeforeId = Boolean(value.beforeId);
+		const hasUpdatedAfter = Boolean(value.updatedAfter);
+		const hasUpdatedAfterId = Boolean(value.updatedAfterId);
 
 		if (hasAfterCreatedAt !== hasAfterId) {
 			context.addIssue({
@@ -56,6 +62,14 @@ const messageSyncQuerySchema = z
 			});
 		}
 
+		if (hasUpdatedAfter !== hasUpdatedAfterId) {
+			context.addIssue({
+				code: z.ZodIssueCode.custom,
+				message: "updatedAfter and updatedAfterId must be provided together",
+				path: [hasUpdatedAfter ? "updatedAfterId" : "updatedAfter"],
+			});
+		}
+
 		if (
 			(hasAfterCreatedAt || hasAfterId) &&
 			(hasBeforeCreatedAt || hasBeforeId)
@@ -64,6 +78,14 @@ const messageSyncQuerySchema = z
 				code: z.ZodIssueCode.custom,
 				message: "after and before cursors are mutually exclusive",
 				path: ["afterCreatedAt"],
+			});
+		}
+
+		if (hasUpdatedAfter && (hasAfterCreatedAt || hasBeforeCreatedAt)) {
+			context.addIssue({
+				code: z.ZodIssueCode.custom,
+				message: "updatedAfter is mutually exclusive with after/before cursors",
+				path: ["updatedAfter"],
 			});
 		}
 	});
@@ -378,6 +400,8 @@ const parseMessageSyncQuery = (request: Request) => {
 		afterId: url.searchParams.get("afterId") ?? undefined,
 		beforeCreatedAt: url.searchParams.get("beforeCreatedAt") ?? undefined,
 		beforeId: url.searchParams.get("beforeId") ?? undefined,
+		updatedAfter: url.searchParams.get("updatedAfter") ?? undefined,
+		updatedAfterId: url.searchParams.get("updatedAfterId") ?? undefined,
 	});
 
 	if (!parsed.success) {
@@ -399,6 +423,14 @@ const parseMessageSyncQuery = (request: Request) => {
 					before: {
 						createdAt: parsed.data.beforeCreatedAt,
 						id: parsed.data.beforeId,
+					},
+				}
+			: {}),
+		...(parsed.data.updatedAfter && parsed.data.updatedAfterId
+			? {
+					updatedAfter: {
+						updatedAt: parsed.data.updatedAfter,
+						id: parsed.data.updatedAfterId,
 					},
 				}
 			: {}),
