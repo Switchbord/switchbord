@@ -24,6 +24,14 @@ Normal feature/fix PRs after a release do not need to bump the version if they a
 
 Current mismatch to fix after this PR: only `v0.0.1` exists as a git tag, while `package.json` is `0.12.1`. Before alpha, back-mint missing tags for deliberate release points only if the referenced commits are known and stable; otherwise start strict matching at the next release train (`v0.13.0`) and document earlier sections as historical reconstruction.
 
+## v0.15.16 — 2026-05-02
+
+Inbox private realtime delivery hotfix. This patch restores live `/inbox` materialization by making server-side webhook broadcasts match the private Supabase Realtime channels used by the app.
+
+- **fix(realtime):** publish workspace broadcast events with `private: true` so worker/webhook `httpSend()` messages reach private inbox subscribers.
+- **fix(realtime):** move `broadcast.self` into the Supabase channel `config` object so the SDK actually enables self-delivery semantics.
+- **fix(inbox):** log low-noise postgres_changes safety-net subscription errors/timeouts without exposing customer PII.
+
 ## v0.15.15 — 2026-05-02
 
 Inbox realtime performance patch release. This release lands the scoped WhatsApp webhook broadcast pipeline and the matching operator inbox realtime UX hardening.
