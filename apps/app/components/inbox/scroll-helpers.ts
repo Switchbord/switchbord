@@ -14,6 +14,18 @@ export interface ScrollViewportMetrics {
 	readonly clientHeight: number;
 }
 
+export type MessagePaneScrollIntent = "bottom" | "preserve" | "restore";
+
+export interface MessagePaneScrollIntentInput {
+	readonly previousConversationId: string | null;
+	readonly currentConversationId: string | null;
+	readonly previousMessageCount: number;
+	readonly currentMessageCount: number;
+	readonly latestMessageDirection?: "inbound" | "outbound" | null;
+	readonly hasRememberedScrollPosition: boolean;
+	readonly viewportMetrics?: ScrollViewportMetrics | null;
+}
+
 /**
  * Returns true when the viewport is within NEAR_BOTTOM_THRESHOLD_PX of the
  * bottom edge. Used to decide whether to auto-stick a new inbound message to
@@ -26,6 +38,39 @@ export const isWithinBottomThreshold = (
 	const distanceFromBottom =
 		metrics.scrollHeight - metrics.scrollTop - metrics.clientHeight;
 	return distanceFromBottom <= threshold;
+};
+
+export const resolveMessagePaneScrollIntent = ({
+	previousConversationId,
+	currentConversationId,
+	previousMessageCount,
+	currentMessageCount,
+	latestMessageDirection,
+	hasRememberedScrollPosition,
+	viewportMetrics,
+}: MessagePaneScrollIntentInput): MessagePaneScrollIntent => {
+	if (!currentConversationId) return "preserve";
+	if (previousConversationId !== currentConversationId) {
+		return hasRememberedScrollPosition ? "restore" : "bottom";
+	}
+
+	if (currentMessageCount <= previousMessageCount) {
+		return "preserve";
+	}
+
+	const initialMaterialization =
+		previousMessageCount <= 1 && currentMessageCount > previousMessageCount;
+	if (initialMaterialization && !hasRememberedScrollPosition) {
+		return "bottom";
+	}
+
+	if (latestMessageDirection === "outbound") {
+		return "bottom";
+	}
+	if (!viewportMetrics || isWithinBottomThreshold(viewportMetrics)) {
+		return "bottom";
+	}
+	return "preserve";
 };
 
 /**
