@@ -27,6 +27,18 @@ interface ConversationSearchResultItem {
 
 type SearchType = "messages" | "conversations";
 
+// ─── Phoneish query detection (mirrors server-side adapter) ────────────────
+
+const digitsOnly = (value: string): string => value.replace(/\D+/g, "");
+
+const isPhoneishQuery = (value: string): boolean => {
+	const trimmed = value.trim();
+	if (!trimmed) return false;
+	const digits = digitsOnly(trimmed);
+	if (digits.length < 4) return false;
+	return digits.length / trimmed.length >= 0.5;
+};
+
 // ─── Highlight matching terms ──────────────────────────────────────────────
 
 const highlightMatches = (text: string, query: string): React.ReactNode => {
@@ -118,6 +130,9 @@ export const MessageSearch = ({
 	);
 	const [query, setQuery] = useState("");
 	const [searchType, setSearchType] = useState<SearchType>("messages");
+	// Tracks whether the operator explicitly toggled the type. When false,
+	// phoneish queries auto-route to "conversations" (contact-name/phone match).
+	const [userPickedType, setUserPickedType] = useState(false);
 	const [messageResults, setMessageResults] = useState<
 		MessageSearchResultItem[]
 	>([]);
@@ -147,7 +162,7 @@ export const MessageSearch = ({
 				const params = new URLSearchParams({
 					q: searchQuery,
 					type,
-					limit: "20",
+					limit: type === "conversations" ? "50" : "20",
 					offset: "0",
 				});
 
@@ -193,6 +208,16 @@ export const MessageSearch = ({
 			return;
 		}
 
+		// Auto-route phoneish queries to the conversations (contact) search
+		// unless the operator already manually picked a type.
+		const effectiveType: SearchType =
+			!userPickedType && isPhoneishQuery(query) ? "conversations" : searchType;
+		if (effectiveType !== searchType) {
+			setSearchType(effectiveType);
+			// Let the next effect tick handle the search with the new type.
+			return;
+		}
+
 		debounceRef.current = setTimeout(() => {
 			void performSearch(query, searchType);
 		}, 300);
@@ -202,7 +227,7 @@ export const MessageSearch = ({
 				clearTimeout(debounceRef.current);
 			}
 		};
-	}, [query, searchType, performSearch]);
+	}, [query, searchType, userPickedType, performSearch]);
 
 	const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
 		setQuery(e.target.value);
@@ -217,6 +242,7 @@ export const MessageSearch = ({
 		setConversationResults([]);
 		setTotal(0);
 		setIsExpanded(false);
+		setUserPickedType(false);
 		inputRef.current?.focus();
 	};
 
@@ -226,6 +252,7 @@ export const MessageSearch = ({
 	};
 
 	const handleToggleType = () => {
+		setUserPickedType(true);
 		setSearchType((prev) =>
 			prev === "messages" ? "conversations" : "messages",
 		);
@@ -373,6 +400,9 @@ export const MessageSearch = ({
 						<div className="flex flex-col items-center gap-1 px-3 py-4 text-sidebar-foreground/40">
 							<MessageSquareIcon className="size-4" />
 							<span className="text-xs">{t("noMessagesFound")}</span>
+							{isPhoneishQuery(query) && (
+								<span className="text-[10px]">{t("noPhoneMatch")}</span>
+							)}
 						</div>
 					)}
 				</div>

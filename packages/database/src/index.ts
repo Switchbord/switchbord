@@ -68,9 +68,11 @@ export type { InviteWithWorkspace } from "./adapters/members";
 // BORD-116: Full-text message search
 export {
 	type ConversationSearchResult,
+	isPhoneishQuery,
 	type MessageSearchResult,
 	type SearchOptions,
 	searchConversations,
+	searchConversationsByContact,
 	searchMessages,
 } from "./adapters/message-search";
 export type {

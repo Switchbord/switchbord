@@ -3,6 +3,10 @@
  *
  * Provides searchMessages and searchConversations functions that use
  * PostgreSQL full-text search (tsvector + GIN index) on the messages table.
+ *
+ * As of 0.14.10 (BORD-inbox-search-name-phone), `searchConversations` also
+ * unions in matches against contacts.name and contacts.phone_e164 across the
+ * whole workspace — see `searchConversationsByContact`.
  */
 
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -34,6 +38,30 @@ export interface SearchOptions {
 	readonly startDate?: string;
 	readonly endDate?: string;
 }
+
+// ─── Helpers ────────────────────────────────────────────────────────────────
+
+/** Strip every non-digit character from `value`. */
+const digitsOnly = (value: string): string => value.replace(/\D+/g, "");
+
+/**
+ * Treat a query as "phoneish" when it contains at least 4 digits and digits
+ * make up >= 50% of the trimmed length. This catches things like
+ * "+1 (555) 123-4567" but won't false-positive on "alice 4".
+ */
+export const isPhoneishQuery = (query: string): boolean => {
+	const trimmed = query.trim();
+	if (!trimmed) return false;
+	const digits = digitsOnly(trimmed);
+	if (digits.length < 4) return false;
+	return digits.length / trimmed.length >= 0.5;
+};
+
+/** Escape `%` and `_` so user input cannot widen an ILIKE query. */
+const escapeIlike = (value: string): string =>
+	value.replace(/[\\%_]/g, (char) => `\\${char}`);
+
+const CONTACT_HARD_CAP = 200;
 
 // ─── searchMessages ─────────────────────────────────────────────────────────
 
@@ -92,6 +120,114 @@ export const searchMessages = async (
 	return { results, total: count ?? 0 };
 };
 
+// ─── searchConversationsByContact ───────────────────────────────────────────
+
+/**
+ * Find conversations whose contact matches `query` either by saved name
+ * (contacts.name) or canonical phone number (contacts.phone_e164).
+ *
+ * - "phoneish" queries (digits-heavy) match against phone_e164 ILIKE %digits%.
+ * - Otherwise matches against name ILIKE %query%.
+ * - Workspace-scoped on every query, hard-caps contacts at 200.
+ * - Returns up to N conversations per matched contact (newest first).
+ */
+export const searchConversationsByContact = async (
+	admin: SupabaseClient<Database>,
+	workspaceId: string,
+	query: string,
+	_options?: SearchOptions,
+): Promise<{ results: ConversationSearchResult[]; total: number }> => {
+	const trimmed = query.trim();
+	if (!trimmed) {
+		return { results: [], total: 0 };
+	}
+
+	const phoneish = isPhoneishQuery(trimmed);
+
+	// 1) Find matching contacts in this workspace.
+	const contactsQuery = admin
+		.from("contacts")
+		.select("id, name, phone_e164")
+		.eq("workspace_id", workspaceId)
+		.limit(CONTACT_HARD_CAP);
+
+	if (phoneish) {
+		const digits = digitsOnly(trimmed);
+		contactsQuery.ilike("phone_e164", `%${escapeIlike(digits)}%`);
+	} else {
+		contactsQuery.ilike("name", `%${escapeIlike(trimmed)}%`);
+	}
+
+	const { data: contactRows, error: contactsError } = await contactsQuery;
+	if (contactsError) {
+		throw new Error(
+			`search conversations by contact - fetch contacts: ${contactsError.message}`,
+		);
+	}
+
+	if (!contactRows || contactRows.length === 0) {
+		return { results: [], total: 0 };
+	}
+
+	const contactById = new Map<
+		string,
+		{ name: string | null; phone_e164: string }
+	>();
+	for (const row of contactRows) {
+		contactById.set(row.id, {
+			name: row.name,
+			phone_e164: row.phone_e164,
+		});
+	}
+
+	// 2) Find conversations belonging to those contacts in this workspace.
+	// Tolerantly select archived_at as the generated types may lag.
+	// biome-ignore lint/suspicious/noExplicitAny: archived_at column is not yet in generated types
+	const conversationsResult = await (admin as any)
+		.from("conversations")
+		.select("id, contact_id, last_message_at, archived_at")
+		.eq("workspace_id", workspaceId)
+		.in("contact_id", Array.from(contactById.keys()))
+		.is("archived_at", null)
+		.order("last_message_at", { ascending: false });
+
+	if (conversationsResult.error) {
+		throw new Error(
+			`search conversations by contact - fetch conversations: ${conversationsResult.error.message}`,
+		);
+	}
+
+	const conversations = (conversationsResult.data ?? []) as Array<{
+		id: string;
+		contact_id: string;
+		last_message_at: string;
+		archived_at?: string | null;
+	}>;
+
+	// 3) Build one result per conversation, deduped by conversation id.
+	const seen = new Set<string>();
+	const results: ConversationSearchResult[] = [];
+	for (const conv of conversations) {
+		if (seen.has(conv.id)) continue;
+		const contact = contactById.get(conv.contact_id);
+		if (!contact) continue;
+		seen.add(conv.id);
+		const displayName = contact.name ?? contact.phone_e164;
+		const matchedField = phoneish
+			? contact.phone_e164
+			: (contact.name ?? contact.phone_e164);
+		results.push({
+			conversationId: conv.id,
+			contactName: displayName,
+			lastMessageAt: conv.last_message_at,
+			matchCount: 1,
+			topMatch: matchedField,
+		});
+	}
+
+	return { results, total: results.length };
+};
+
 // ─── searchConversations ────────────────────────────────────────────────────
 
 export const searchConversations = async (
@@ -107,7 +243,61 @@ export const searchConversations = async (
 		return { results: [], total: 0 };
 	}
 
-	// Find all matching messages first
+	const messageBodyResults = await searchConversationsByMessageBody(
+		admin,
+		workspaceId,
+		query,
+		options,
+	);
+	const contactResults = await searchConversationsByContact(
+		admin,
+		workspaceId,
+		query,
+		options,
+	);
+
+	// Union: prefer message-body entry; bump matchCount when a contact also
+	// matched. Contact-only matches keep their matchCount=1.
+	const merged = new Map<string, ConversationSearchResult>();
+	for (const r of messageBodyResults.results) {
+		merged.set(r.conversationId, r);
+	}
+	for (const r of contactResults.results) {
+		const existing = merged.get(r.conversationId);
+		if (existing) {
+			merged.set(r.conversationId, {
+				...existing,
+				matchCount: existing.matchCount + 1,
+			});
+		} else {
+			merged.set(r.conversationId, r);
+		}
+	}
+
+	const ordered = Array.from(merged.values()).sort((a, b) => {
+		if (b.matchCount !== a.matchCount) return b.matchCount - a.matchCount;
+		const aMs = new Date(a.lastMessageAt).getTime();
+		const bMs = new Date(b.lastMessageAt).getTime();
+		return bMs - aMs;
+	});
+
+	const total = ordered.length;
+	const paged = ordered.slice(offset, offset + limit);
+	return { results: paged, total };
+};
+
+// ─── searchConversationsByMessageBody (internal) ────────────────────────────
+
+/**
+ * Original message-body grouped search, factored out so `searchConversations`
+ * can union it with contact-name/phone matches.
+ */
+const searchConversationsByMessageBody = async (
+	admin: SupabaseClient<Database>,
+	workspaceId: string,
+	query: string,
+	options?: SearchOptions,
+): Promise<{ results: ConversationSearchResult[]; total: number }> => {
 	const messageQuery = admin
 		.from("messages")
 		.select("id, conversation_id, body, created_at")
@@ -136,7 +326,6 @@ export const searchConversations = async (
 		throw new Error(`search conversations: ${messageError.message}`);
 	}
 
-	// Group by conversation
 	const conversationMap = new Map<
 		string,
 		{
@@ -164,7 +353,6 @@ export const searchConversations = async (
 		return { results: [], total: 0 };
 	}
 
-	// Fetch contact names for the conversations
 	const conversationResult = await admin
 		.from("conversations")
 		.select("id, contact_id, last_message_at")
@@ -179,7 +367,7 @@ export const searchConversations = async (
 
 	const contactIds = [
 		...new Set(
-			conversationResult.data.map((c) => c.contact_id).filter(Boolean),
+			(conversationResult.data ?? []).map((c) => c.contact_id).filter(Boolean),
 		),
 	];
 
@@ -188,6 +376,7 @@ export const searchConversations = async (
 			? await admin
 					.from("contacts")
 					.select("id, name, phone_e164")
+					.eq("workspace_id", workspaceId)
 					.in("id", contactIds)
 			: {
 					data: [] as { id: string; name: string | null; phone_e164: string }[],
@@ -205,8 +394,7 @@ export const searchConversations = async (
 		contactNameMap.set(contact.id, contact.name ?? contact.phone_e164);
 	}
 
-	// Build results sorted by match count descending
-	const results: ConversationSearchResult[] = conversationResult.data
+	const results: ConversationSearchResult[] = (conversationResult.data ?? [])
 		.map((conv) => {
 			const match = conversationMap.get(conv.id);
 			if (!match) return null;
@@ -218,11 +406,7 @@ export const searchConversations = async (
 				topMatch: match.topMatch,
 			};
 		})
-		.filter((r): r is ConversationSearchResult => r !== null)
-		.sort((a, b) => b.matchCount - a.matchCount);
+		.filter((r): r is ConversationSearchResult => r !== null);
 
-	const total = results.length;
-	const paged = results.slice(offset, offset + limit);
-
-	return { results: paged, total };
+	return { results, total: results.length };
 };
