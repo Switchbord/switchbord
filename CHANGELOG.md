@@ -24,7 +24,7 @@ Normal feature/fix PRs after a release do not need to bump the version if they a
 
 Current mismatch to fix after this PR: only `v0.0.1` exists as a git tag, while `package.json` is `0.12.1`. Before alpha, back-mint missing tags for deliberate release points only if the referenced commits are known and stable; otherwise start strict matching at the next release train (`v0.13.0`) and document earlier sections as historical reconstruction.
 
-## v0.15.6 — 2026-05-02
+## v0.15.8 — 2026-05-02
 
 Guided inbound webhook mapping builder (BORD-547). This patch turns the Webhooks & API configurator from raw JSON mapping into a tenant-friendly builder for transactional template webhooks.
 
@@ -33,6 +33,53 @@ Guided inbound webhook mapping builder (BORD-547). This patch turns the Webhooks
 - **security(webhooks):** server routes reject unsafe mapping targets, block direct live-mode promotion, and keep created webhook configs dry-run/disabled until a future run-log verified promotion flow lands.
 - **fix(webhooks):** inbound webhook mapping now supports nested transactional variables, prefixed mapping expressions, named BODY variables, and prototype-pollution-safe mapping targets.
 - **test:** added mapping-builder, inbound-webhook adapter, and transactional-template component coverage for receipt-link/PDF workflows and unsafe mapping inputs.
+
+## v0.15.7 — 2026-05-02
+
+Inbox local cache — default ON for the full cohort. Both kill switches
+now default to **enabled** in production; flip to `false` via env var
+to opt out.
+
+- `apps/app/lib/inbox-cache/flags.ts` reads
+  `NEXT_PUBLIC_INBOX_LOCAL_CACHE_ENABLED` and
+  `NEXT_PUBLIC_INBOX_LOCAL_CACHE_METRICS` with default ON. Only an
+  explicit `"false"` (case-insensitive) opts out.
+- `window.__inboxLocalCache.{enable,metrics}` overrides remain
+  available for dev/test, and now write authoritatively (previously
+  ORed with the env value, which couldn't disable).
+- All BORD-512/513 cache wiring shipped behind these flags is now
+  user-facing: cached-first reads, delta sync, status-mutation
+  reconciliation via the realtime bridge, and shadow-mode metrics.
+- Pairs with v0.15.6 (BORD-551) which fixed the CHANNEL_ERROR race
+  on the Broadcast subscription. Without that fix this rollout would
+  silently miss status mutations on already-cached rows.
+
+If something breaks for a specific environment, set
+`NEXT_PUBLIC_INBOX_LOCAL_CACHE_ENABLED=false` in Vercel to fall back
+to the pre-cache behaviour without rebuilding the rest of the inbox.
+
+## v0.15.6 — 2026-05-02
+
+Fixed a CHANNEL_ERROR race in the inbox Broadcast subscription
+(BORD-551). The `private: true` workspace channels declared in
+`packages/realtime/src/subscribe.ts` need an authenticated JWT on the
+realtime websocket to satisfy the RLS policy added in
+`20260511000000_realtime_broadcast_workspace_rls.sql`. The
+`@supabase/ssr` browser client populates the session asynchronously,
+so the previous code subscribed before the JWT was attached and every
+inbox load logged `[realtime] Channel workspace:<ws>:messages error`.
+
+- `subscribeToWorkspace` now awaits `client.auth.getSession()` and
+  forwards the access token to `supabase.realtime.setAuth(jwt)` before
+  opening any channel. Channels are deferred to a microtask so the
+  function signature stays sync (no callsite changes needed).
+- Added `client.auth.onAuthStateChange` listener that re-runs
+  `realtime.setAuth(jwt)` on every `TOKEN_REFRESHED` and `SIGNED_IN`
+  event so long-lived inbox sessions don't drop their broadcast
+  connection when the session rotates.
+- `unsubscribe` now also tears down the auth-state listener.
+- Unblocks the BORD-513 realtime-cache bridge so it can actually
+  receive broadcasts when the kill switches flip on.
 
 ## v0.15.5 — 2026-05-02
 

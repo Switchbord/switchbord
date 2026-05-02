@@ -13,6 +13,20 @@
  *
  * Each channel uses `{ broadcast: { self: true } }` so events published
  * by the same user are also received (matches postgres_changes behaviour).
+ *
+ * BORD-551: Channels are created with `config: { private: true }` which
+ * requires the realtime websocket to carry an authenticated JWT. The
+ * @supabase/ssr browser client populates the session asynchronously, so
+ * subscribing before `auth.getSession()` resolves causes a CHANNEL_ERROR
+ * because the RLS policy in
+ * `supabase/migrations/20260511000000_realtime_broadcast_workspace_rls.sql`
+ * evaluates the topic against `app.has_workspace_access()` with no JWT
+ * subject and denies. We avoid that race by:
+ *   1. awaiting the session before the first .subscribe() call;
+ *   2. forwarding the access token to `supabase.realtime.setAuth(jwt)`
+ *      so the websocket carries it; and
+ *   3. listening for `auth.onAuthStateChange` to refresh the realtime
+ *      auth when the session rotates (TOKEN_REFRESHED).
  */
 import type { RealtimeChannel, SupabaseClient } from "@supabase/supabase-js";
 import {
@@ -58,6 +72,30 @@ const typingChannel = (workspaceId: string) =>
 	`workspace:${workspaceId}:typing`;
 
 // ---------------------------------------------------------------------------
+// Internal: ensure realtime carries an authenticated JWT before subscribing
+// ---------------------------------------------------------------------------
+
+interface RealtimeAuthCarrier {
+	setAuth: (token: string | null) => void;
+}
+
+const ensureRealtimeAuth = async (client: SupabaseClient): Promise<void> => {
+	try {
+		const { data } = await client.auth.getSession();
+		const token = data.session?.access_token ?? null;
+		const realtime = (client as unknown as { realtime: RealtimeAuthCarrier })
+			.realtime;
+		if (realtime && typeof realtime.setAuth === "function") {
+			realtime.setAuth(token);
+		}
+	} catch {
+		// Defensive: if the session call fails, leave realtime auth as-is.
+		// The channel will still try to subscribe; postgres_changes is the
+		// safety net for inbound events.
+	}
+};
+
+// ---------------------------------------------------------------------------
 // Internal: create a broadcast listener channel
 // ---------------------------------------------------------------------------
 
@@ -98,6 +136,13 @@ const createBroadcastChannel = (
 /**
  * Subscribe to all real-time events for a workspace.
  * Returns an object with an `unsubscribe` function that removes all channels.
+ *
+ * BORD-551: this fn is intentionally NOT async at the call-site so existing
+ * useEffect hooks don't have to change shape. We kick off the auth carrier
+ * priming asynchronously and call channel.subscribe() once it resolves.
+ * Channels created via supabase.channel() before auth is set will reuse
+ * the same websocket connection that just got the new auth token, so the
+ * subscribe handshake carries the JWT and the RLS policy succeeds.
  */
 export function subscribeToWorkspace(
 	client: SupabaseClient,
@@ -106,78 +151,105 @@ export function subscribeToWorkspace(
 ): { unsubscribe: () => void } {
 	const channels: RealtimeChannel[] = [];
 
-	// Messages channel
-	channels.push(
-		createBroadcastChannel(
-			client,
-			messagesChannel(workspaceId),
-			(event, payload) => {
-				if (
-					(event === "MESSAGE_NEW" ||
-						event === MESSAGE_NEW ||
-						event === MESSAGE_RECEIVED) &&
-					callbacks.onMessageNew
-				) {
-					callbacks.onMessageNew(payload as Record<string, unknown>);
-				} else if (
-					(event === "MESSAGE_UPDATED" ||
-						event === MESSAGE_UPDATED ||
-						event === MESSAGE_STATUS_UPDATED) &&
-					callbacks.onMessageUpdated
-				) {
-					callbacks.onMessageUpdated(payload as Record<string, unknown>);
-				}
-			},
-		),
-	);
+	const openChannels = () => {
+		// Messages channel
+		channels.push(
+			createBroadcastChannel(
+				client,
+				messagesChannel(workspaceId),
+				(event, payload) => {
+					if (
+						(event === "MESSAGE_NEW" ||
+							event === MESSAGE_NEW ||
+							event === MESSAGE_RECEIVED) &&
+						callbacks.onMessageNew
+					) {
+						callbacks.onMessageNew(payload as Record<string, unknown>);
+					} else if (
+						(event === "MESSAGE_UPDATED" ||
+							event === MESSAGE_UPDATED ||
+							event === MESSAGE_STATUS_UPDATED) &&
+						callbacks.onMessageUpdated
+					) {
+						callbacks.onMessageUpdated(payload as Record<string, unknown>);
+					}
+				},
+			),
+		);
 
-	// Conversations channel
-	channels.push(
-		createBroadcastChannel(
-			client,
-			conversationsChannel(workspaceId),
-			(event, payload) => {
-				if (
-					(event === "CONVERSATION_UPDATED" ||
-						event === CONVERSATION_UPDATED ||
-						event === CONVERSATION_UPDATED_DB) &&
-					callbacks.onConversationUpdated
-				) {
-					callbacks.onConversationUpdated(payload as Record<string, unknown>);
-				} else if (
-					(event === "CONVERSATION_CREATED" ||
-						event === CONVERSATION_CREATED) &&
-					callbacks.onConversationCreated
-				) {
-					callbacks.onConversationCreated(payload as Record<string, unknown>);
-				}
-			},
-		),
-	);
+		// Conversations channel
+		channels.push(
+			createBroadcastChannel(
+				client,
+				conversationsChannel(workspaceId),
+				(event, payload) => {
+					if (
+						(event === "CONVERSATION_UPDATED" ||
+							event === CONVERSATION_UPDATED ||
+							event === CONVERSATION_UPDATED_DB) &&
+						callbacks.onConversationUpdated
+					) {
+						callbacks.onConversationUpdated(payload as Record<string, unknown>);
+					} else if (
+						(event === "CONVERSATION_CREATED" ||
+							event === CONVERSATION_CREATED) &&
+						callbacks.onConversationCreated
+					) {
+						callbacks.onConversationCreated(payload as Record<string, unknown>);
+					}
+				},
+			),
+		);
 
-	// Typing channel
-	channels.push(
-		createBroadcastChannel(
-			client,
-			typingChannel(workspaceId),
-			(event, payload) => {
-				if (
-					(event === "TYPING_START" || event === TYPING_START) &&
-					callbacks.onTypingStart
-				) {
-					callbacks.onTypingStart(payload as Record<string, unknown>);
-				} else if (
-					(event === "TYPING_STOP" || event === TYPING_STOP) &&
-					callbacks.onTypingStop
-				) {
-					callbacks.onTypingStop(payload as Record<string, unknown>);
-				}
-			},
-		),
-	);
+		// Typing channel
+		channels.push(
+			createBroadcastChannel(
+				client,
+				typingChannel(workspaceId),
+				(event, payload) => {
+					if (
+						(event === "TYPING_START" || event === TYPING_START) &&
+						callbacks.onTypingStart
+					) {
+						callbacks.onTypingStart(payload as Record<string, unknown>);
+					} else if (
+						(event === "TYPING_STOP" || event === TYPING_STOP) &&
+						callbacks.onTypingStop
+					) {
+						callbacks.onTypingStop(payload as Record<string, unknown>);
+					}
+				},
+			),
+		);
+	};
+
+	// Prime the realtime websocket with the current access token, then open
+	// the channels. If the session is already loaded this resolves on the
+	// next microtask; if it isn't, we wait the few ms it takes the
+	// @supabase/ssr browser client to populate it from cookies.
+	let cancelled = false;
+	void ensureRealtimeAuth(client).then(() => {
+		if (cancelled) return;
+		openChannels();
+	});
+
+	// Refresh the realtime auth on every TOKEN_REFRESHED so long-lived inbox
+	// sessions don't drop their broadcast connection when the JWT rotates.
+	// onAuthStateChange returns a subscription with .unsubscribe().
+	const authSub = client.auth.onAuthStateChange((event, session) => {
+		if (event !== "TOKEN_REFRESHED" && event !== "SIGNED_IN") return;
+		const token = session?.access_token ?? null;
+		const realtime = (client as unknown as { realtime: RealtimeAuthCarrier })
+			.realtime;
+		if (realtime && typeof realtime.setAuth === "function") {
+			realtime.setAuth(token);
+		}
+	});
 
 	return {
 		unsubscribe: () => {
+			cancelled = true;
+			authSub.data.subscription.unsubscribe();
 			for (const ch of channels) {
 				client.removeChannel(ch);
 			}
