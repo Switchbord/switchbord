@@ -1,0 +1,116 @@
+import { describe, expect, it } from "vitest";
+import {
+	buildConversationTagsFromLabels,
+	filterConversationIdsByLabels,
+} from "./conversations";
+
+type Row = Record<string, unknown>;
+
+type FakeDb = {
+	conversation_label_links: Row[];
+	conversation_labels: Row[];
+};
+
+const createFakeAdmin = (db: FakeDb) => {
+	class Query {
+		private filters: Array<(row: Row) => boolean> = [];
+
+		constructor(private readonly table: keyof FakeDb) {}
+
+		select(_clause = "*") {
+			return this;
+		}
+
+		eq(column: string, value: unknown) {
+			this.filters.push((row) => row[column] === value);
+			return this;
+		}
+
+		in(column: string, values: readonly unknown[]) {
+			const valueSet = new Set(values);
+			this.filters.push((row) => valueSet.has(row[column]));
+			return this;
+		}
+
+		order(_column: string, _options: { ascending?: boolean } = {}) {
+			return this;
+		}
+
+		// biome-ignore lint/suspicious/noThenProperty: fake Supabase query builders are awaitable in adapter tests.
+		then(resolve: (value: { data: Row[]; error: null }) => unknown) {
+			return Promise.resolve({
+				data: db[this.table].filter((row) =>
+					this.filters.every((filter) => filter(row)),
+				),
+				error: null,
+			}).then(resolve);
+		}
+	}
+
+	return {
+		from(table: keyof FakeDb) {
+			return new Query(table);
+		},
+	};
+};
+
+describe("conversation label hydration", () => {
+	it("maps normalized conversation labels to stable domain tags", () => {
+		expect(
+			buildConversationTagsFromLabels("conv-1", [
+				{
+					id: "label-urgent",
+					workspace_id: "ws-1",
+					name: "Urgent",
+					color: "#dc2626",
+					created_at: "2026-05-02T10:00:00.000Z",
+				},
+			]),
+		).toEqual([
+			{
+				id: "label-urgent",
+				label: "Urgent",
+				tone: "neutral",
+			},
+		]);
+	});
+
+	it("returns no conversations when any requested label name is missing", async () => {
+		const admin = createFakeAdmin({
+			conversation_labels: [
+				{ id: "label-a", workspace_id: "ws-1", name: "Urgent" },
+			],
+			conversation_label_links: [
+				{ conversation_id: "conv-1", label_id: "label-a" },
+			],
+		});
+
+		await expect(
+			filterConversationIdsByLabels(admin as never, "ws-1", {
+				labelNames: ["Urgent", "Missing"],
+			}),
+		).resolves.toEqual([]);
+	});
+
+	it("intersects label filters and scopes names by workspace", async () => {
+		const admin = createFakeAdmin({
+			conversation_labels: [
+				{ id: "label-a", workspace_id: "ws-1", name: "Urgent" },
+				{ id: "label-b", workspace_id: "ws-1", name: "Follow up" },
+				{ id: "label-other", workspace_id: "ws-2", name: "Urgent" },
+			],
+			conversation_label_links: [
+				{ conversation_id: "conv-1", label_id: "label-a" },
+				{ conversation_id: "conv-1", label_id: "label-b" },
+				{ conversation_id: "conv-2", label_id: "label-a" },
+				{ conversation_id: "conv-3", label_id: "label-other" },
+			],
+		});
+
+		await expect(
+			filterConversationIdsByLabels(admin as never, "ws-1", {
+				labelNames: ["Urgent", "Follow up"],
+			}),
+		).resolves.toEqual(["conv-1"]);
+	});
+});

@@ -24,6 +24,14 @@ Normal feature/fix PRs after a release do not need to bump the version if they a
 
 Current mismatch to fix after this PR: only `v0.0.1` exists as a git tag, while `package.json` is `0.12.1`. Before alpha, back-mint missing tags for deliberate release points only if the referenced commits are known and stable; otherwise start strict matching at the next release train (`v0.13.0`) and document earlier sections as historical reconstruction.
 
+## v0.15.12 — 2026-05-02
+
+Canonical inbox conversation tags (BORD-559).
+
+- **fix(inbox):** reset the conversation label picker whenever the selected conversation changes so labels added to one thread cannot appear on another reused React component instance.
+- **feat(inbox):** hydrate inbox rows and selected conversations from the normalized `conversation_labels` / `conversation_label_links` tables instead of the legacy `conversations.tags` array, with server-side `/api/inbox/conversations` label filters.
+- **feat(campaigns):** add explicit `tag_conversation` campaign response actions alongside existing `tag_contact`, keeping audience contact tags separate from operator inbox triage labels.
+
 ## v0.15.11 — 2026-05-02
 
 Full SEO stack for apps/web (BORD-552 through BORD-557).

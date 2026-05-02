@@ -219,6 +219,7 @@ export {
 	getWhatsappFlowById,
 	getWorkspaceInviteByTokenRaw,
 	getWorkspaceSLAMetrics,
+	listConversationsByLabels,
 	listSavedReplies,
 	listSLAPolicies,
 	listWhatsappFlows,

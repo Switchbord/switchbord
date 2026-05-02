@@ -102,12 +102,16 @@ export {
 } from "./adapters/conversation-routing";
 // ─── Conversations (extracted from messages) ───
 export {
+	buildConversationTagsFromLabels,
 	buildQuickActions,
 	createConversationTag,
+	fetchConversationLabelsByConversationIds,
+	filterConversationIdsByLabels,
 	getConversationByIdFromSupabase,
 	getInboxSummaryFromSupabase,
 	type ListConversationMessagesInput,
 	listConversationMessagesFromSupabase,
+	listConversationsByLabelsFromSupabase,
 	listConversationsFromSupabase,
 	mapConversationStatus,
 	mapMessageDirection,

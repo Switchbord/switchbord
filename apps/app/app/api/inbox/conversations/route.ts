@@ -2,6 +2,7 @@ import { auth } from "@repo/auth/server";
 import {
 	getConversationById,
 	listConversations,
+	listConversationsByLabels,
 	markConversationRead,
 	startConversationForContact,
 } from "@repo/database";
@@ -52,6 +53,20 @@ const parseConversationIds = (raw: string | null): string[] => {
 
 	return uniqueIds;
 };
+
+const parseRepeatedStrings = (
+	params: URLSearchParams,
+	keys: readonly string[],
+) =>
+	Array.from(
+		new Set(
+			keys
+				.flatMap((key) => params.getAll(key))
+				.flatMap((value) => value.split(","))
+				.map((value) => value.trim())
+				.filter((value) => value.length > 0 && value.length <= 128),
+		),
+	);
 
 const resolveInboxAccess = async (request: Request) => {
 	const authState = await auth();
@@ -119,17 +134,28 @@ export const GET = async (request: Request) => {
 		const markReadId = url.searchParams.get("markReadId")?.trim();
 		const includeArchived = url.searchParams.get("includeArchived") === "1";
 		const archivedOnly = url.searchParams.get("archivedOnly") === "1";
+		const labelIds = parseRepeatedStrings(url.searchParams, [
+			"labelId",
+			"labelIds",
+		]);
+		const labelNames = parseRepeatedStrings(url.searchParams, [
+			"label",
+			"labels",
+		]);
 
 		if (ids.length === 0) {
-			const conversations = await listConversations(
-				limit,
-				offset,
-				workspaceId,
-				{
-					includeArchived,
-					archivedOnly,
-				},
-			);
+			const options = {
+				includeArchived,
+				archivedOnly,
+			};
+			const conversations =
+				labelIds.length > 0 || labelNames.length > 0
+					? await listConversationsByLabels(limit, offset, workspaceId, {
+							...options,
+							labelIds,
+							labelNames,
+						})
+					: await listConversations(limit, offset, workspaceId, options);
 			return NextResponse.json({ conversations });
 		}
 

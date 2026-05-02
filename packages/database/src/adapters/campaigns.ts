@@ -505,6 +505,7 @@ type CampaignRouteActionOutcome =
 	| "audit"
 	| "consent_opt_out"
 	| "conversation_opened"
+	| "conversation_tagged"
 	| "contact_attribute_set"
 	| "journey_queued"
 	| "journey_unsupported"
@@ -556,6 +557,13 @@ const routeActionTagLabel = (
 ): string | null =>
 	action.type === "tag_contact"
 		? (nonEmptyString(action.tagLabel) ?? null)
+		: null;
+
+const routeActionConversationLabelName = (
+	action: CampaignResponseRouteAction,
+): string | null =>
+	action.type === "tag_conversation"
+		? (nonEmptyString(action.labelName) ?? null)
 		: null;
 
 const defaultCampaignResponseTagLabel = (buttonId: string): string | null => {
@@ -933,6 +941,133 @@ const ensureContactTagForCampaignRoute = async (
 	return linked ? tagId : null;
 };
 
+const linkConversationLabelForCampaignRoute = async (
+	admin: SupabaseClient<Database>,
+	input: {
+		readonly workspaceId: string;
+		readonly conversationId?: string | null;
+		readonly contactId: string;
+		readonly labelId: string;
+		readonly auditEntityId?: string | null;
+	},
+): Promise<boolean> => {
+	if (!input.conversationId) return false;
+	const conversationResult = await admin
+		.from("conversations")
+		.select("id")
+		.eq("workspace_id", input.workspaceId)
+		.eq("contact_id", input.contactId)
+		.eq("id", input.conversationId)
+		.maybeSingle();
+	if (conversationResult.error) {
+		throw new Error(
+			`load campaign response conversation ${input.conversationId}: ${conversationResult.error.message}`,
+		);
+	}
+	if (!conversationResult.data) {
+		await insertAuditLog(admin, {
+			workspaceId: input.workspaceId,
+			actorType: "system",
+			action: "campaign.response.conversation_workspace_mismatch",
+			entityType: input.auditEntityId ? "campaign_recipient" : "conversation",
+			entityId: input.auditEntityId ?? input.conversationId,
+			summary: `Skipped campaign response conversation label; conversation ${input.conversationId} was not found for contact ${input.contactId} in workspace ${input.workspaceId}.`,
+		});
+		return false;
+	}
+	// biome-ignore lint/suspicious/noExplicitAny: conversation_labels generated types may lag in deployments.
+	const labelResult = await (admin as any)
+		.from("conversation_labels")
+		.select("id, workspace_id")
+		.eq("id", input.labelId)
+		.eq("workspace_id", input.workspaceId)
+		.maybeSingle();
+	if (labelResult.error) {
+		throw new Error(
+			`load campaign response conversation label ${input.labelId}: ${labelResult.error.message}`,
+		);
+	}
+	if (!labelResult.data) {
+		await insertAuditLog(admin, {
+			workspaceId: input.workspaceId,
+			actorType: "system",
+			action: "campaign.response.conversation_label_workspace_mismatch",
+			entityType: input.auditEntityId ? "campaign_recipient" : "conversation",
+			entityId: input.auditEntityId ?? input.conversationId,
+			summary: `Skipped configured campaign response conversation label ${input.labelId}; label was not found in workspace ${input.workspaceId}.`,
+		});
+		return false;
+	}
+
+	// biome-ignore lint/suspicious/noExplicitAny: conversation_label_links generated types may lag in deployments.
+	const linkResult = await (admin as any)
+		.from("conversation_label_links")
+		.upsert(
+			[{ conversation_id: input.conversationId, label_id: input.labelId }],
+			{ onConflict: "conversation_id,label_id", ignoreDuplicates: true },
+		);
+	if (linkResult.error) {
+		throw new Error(
+			`link campaign response conversation label ${input.labelId}: ${linkResult.error.message}`,
+		);
+	}
+	return true;
+};
+
+const ensureConversationLabelForCampaignRoute = async (
+	admin: SupabaseClient<Database>,
+	workspaceId: string,
+	conversationId: string | null | undefined,
+	contactId: string,
+	name: string,
+	auditEntityId?: string | null,
+): Promise<string | null> => {
+	if (!conversationId) return null;
+	const normalizedName = nonEmptyString(name);
+	if (!normalizedName) return null;
+
+	// biome-ignore lint/suspicious/noExplicitAny: conversation_labels generated types may lag in deployments.
+	const upsertResult = await (admin as any).from("conversation_labels").upsert(
+		[
+			{
+				workspace_id: workspaceId,
+				name: normalizedName,
+				color: "#6366f1",
+			},
+		],
+		{ onConflict: "workspace_id,name", ignoreDuplicates: true },
+	);
+	if (upsertResult.error) {
+		throw new Error(
+			`ensure campaign response conversation label ${normalizedName}: ${upsertResult.error.message}`,
+		);
+	}
+
+	// biome-ignore lint/suspicious/noExplicitAny: conversation_labels generated types may lag in deployments.
+	const labelResult = await (admin as any)
+		.from("conversation_labels")
+		.select("id")
+		.eq("workspace_id", workspaceId)
+		.eq("name", normalizedName)
+		.maybeSingle();
+	if (labelResult.error) {
+		throw new Error(
+			`load campaign response conversation label ${normalizedName}: ${labelResult.error.message}`,
+		);
+	}
+	const labelId =
+		typeof labelResult.data?.id === "string" ? labelResult.data.id : null;
+	if (!labelId) return null;
+	const linked = await linkConversationLabelForCampaignRoute(admin, {
+		workspaceId,
+		conversationId,
+		contactId,
+		labelId,
+		auditEntityId,
+	});
+	return linked ? labelId : null;
+};
+
 const updateCampaignResponseConversation = async (
 	admin: SupabaseClient<Database>,
 	input: {
@@ -1276,6 +1411,32 @@ const applyCampaignResponseRouteAction = async (
 					input.campaignRecipientId,
 				);
 				return linkedTagId ? "tagged" : null;
+			}
+			return null;
+		}
+		case "tag_conversation": {
+			const labelId = input.action.labelId ?? null;
+			const labelName = routeActionConversationLabelName(input.action);
+			if (labelId) {
+				const linked = await linkConversationLabelForCampaignRoute(admin, {
+					workspaceId: input.workspaceId,
+					conversationId: input.conversationId,
+					contactId: input.contactId,
+					labelId,
+					auditEntityId: input.campaignRecipientId,
+				});
+				return linked ? "conversation_tagged" : "audit";
+			}
+			if (labelName) {
+				const linkedLabelId = await ensureConversationLabelForCampaignRoute(
+					admin,
+					input.workspaceId,
+					input.conversationId,
+					input.contactId,
+					labelName,
+					input.campaignRecipientId,
+				);
+				return linkedLabelId ? "conversation_tagged" : null;
 			}
 			return null;
 		}

@@ -67,6 +67,11 @@ export const campaignResponseRouteActionSchema = z.discriminatedUnion("type", [
 		tagLabel: z.string().min(1).optional(),
 	}),
 	z.object({
+		type: z.literal("tag_conversation"),
+		labelId: z.string().min(1).optional(),
+		labelName: z.string().min(1).optional(),
+	}),
+	z.object({
 		type: z.literal("open_conversation"),
 		queue: z.string().min(1).optional(),
 		assigneeId: z.string().min(1).optional(),
