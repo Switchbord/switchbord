@@ -55,9 +55,7 @@ describe("useFingerprintIdentify", () => {
 	});
 
 	it("passes immediate:false and a 10s timeout to useVisitorData", () => {
-		useVisitorDataMock.mockReturnValue(
-			makeHookReturn({ isLoading: true }),
-		);
+		useVisitorDataMock.mockReturnValue(makeHookReturn({ isLoading: true }));
 
 		renderHook(() => useFingerprintIdentify("user-1"));
 
