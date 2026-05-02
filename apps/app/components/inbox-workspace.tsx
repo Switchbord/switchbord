@@ -2843,6 +2843,8 @@ export const InboxWorkspace = ({
 										) : null}
 										{/* Hidden file input for attachment uploads */}
 										<input
+											id="inbox-attachment-upload"
+											name="inbox-attachment-upload"
 											ref={fileInputRef}
 											type="file"
 											accept="image/jpeg,image/png,image/webp,image/gif,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,video/mp4"
@@ -2905,6 +2907,8 @@ export const InboxWorkspace = ({
 													<EmojiPicker onSelect={insertEmoji} />
 												</div>
 												<Textarea
+													id="inbox-message-composer"
+													name="inbox-message-composer"
 													ref={composeRef}
 													onFocus={() => warmAudio()}
 													onChange={(event) => {

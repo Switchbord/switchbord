@@ -377,6 +377,8 @@ export const OperatorSidebar = ({
 				<SidebarGroup>
 					<SidebarGroupContent>
 						<SidebarInput
+							id="operator-sidebar-search"
+							name="operator-sidebar-search"
 							value={sidebarSearchQuery}
 							onChange={(event) => setSidebarSearchQuery(event.target.value)}
 							placeholder={t("sidebar.searchNavigation")}

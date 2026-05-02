@@ -204,6 +204,8 @@ const ConversationListPane = ({
 			{/* Search */}
 			<div className="px-3 py-2 border-b border-border/60 shrink-0">
 				<input
+					id="inbox-mobile-conversation-filter"
+					name="inbox-mobile-conversation-filter"
 					type="text"
 					placeholder={t("searchPlaceholder")}
 					value={query}
@@ -849,6 +851,8 @@ const ConversationDetailPane = ({
 					</div>
 				) : null}
 				<input
+					id="inbox-mobile-attachment-upload"
+					name="inbox-mobile-attachment-upload"
 					ref={fileInputRef}
 					type="file"
 					multiple
@@ -886,6 +890,8 @@ const ConversationDetailPane = ({
 						onSelect={(emoji) => onDraftChange(draft + emoji)}
 					/>
 					<Textarea
+						id="inbox-mobile-message-composer"
+						name="inbox-mobile-message-composer"
 						onChange={(event) => {
 							onDraftChange(event.target.value);
 							notifyTyping();
