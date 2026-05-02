@@ -7,6 +7,7 @@ import {
 	CardHeader,
 	CardTitle,
 } from "@repo/design-system/components/ui/card";
+import { createMetadata } from "@repo/seo/metadata";
 import {
 	ExternalLinkIcon,
 	HeadphonesIcon,
@@ -15,7 +16,6 @@ import {
 } from "lucide-react";
 import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
-import { createMetadata } from "@repo/seo/metadata";
 import { LandingNav } from "@/components/landing-nav";
 
 export const generateMetadata = async (): Promise<Metadata> => {

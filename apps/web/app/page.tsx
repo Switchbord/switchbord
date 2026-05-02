@@ -1,6 +1,8 @@
 import { Badge } from "@repo/design-system/components/ui/badge";
 import { Button } from "@repo/design-system/components/ui/button";
 import { cn } from "@repo/design-system/lib/utils";
+import type { Organization, WithContext } from "@repo/seo/json-ld";
+import { JsonLd } from "@repo/seo/json-ld";
 import {
 	ArrowRightIcon,
 	BookOpenIcon,
@@ -21,8 +23,6 @@ import {
 	ZapIcon,
 } from "lucide-react";
 import type { Route } from "next";
-import { JsonLd } from "@repo/seo/json-ld";
-import type { Organization, WithContext } from "@repo/seo/json-ld";
 import Link from "next/link";
 import { getTranslations } from "next-intl/server";
 import { GitHubStarsBadge } from "@/components/github-stars";

@@ -1,5 +1,5 @@
-import type { Metadata, Route } from "next";
 import { createMetadata } from "@repo/seo/metadata";
+import type { Metadata, Route } from "next";
 import Link from "next/link";
 import { getLocale, getTranslations } from "next-intl/server";
 import { LandingNav } from "@/components/landing-nav";

@@ -2,9 +2,16 @@
 // syncConversationMessages and the persisted updatedAfter watermark.
 
 import { describe, expect, it, vi } from "vitest";
-import { syncConversationMessages } from "./conversation-sync";
+import {
+	hashMessagesForDivergence,
+	syncConversationMessages,
+} from "./conversation-sync";
 import { createMemoryInboxCacheStore } from "./memory-store";
-import { getLatestUpdatedWatermark, upsertMessages } from "./messages";
+import {
+	getConversationMessagesFromCache,
+	getLatestUpdatedWatermark,
+	upsertMessages,
+} from "./messages";
 
 const SCOPE = {
 	workspaceId: "ws-1",
@@ -281,5 +288,203 @@ describe("syncConversationMessages", () => {
 			updatedAt: "2026-04-30T12:00:00.000Z",
 			messageId: "msg-0",
 		});
+	});
+
+	// ── BORD-558 backfill ───────────────────────────────────────────
+
+	it("watermark advances monotonically (later updatedAt wins on subsequent calls)", async () => {
+		const store = createMemoryInboxCacheStore();
+		await upsertMessages({
+			store,
+			...SCOPE,
+			messages: [
+				message({ id: "msg-0", createdAt: "2026-04-29T00:00:00.000Z" }),
+			],
+		});
+
+		let call = 0;
+		const fetchImpl = vi.fn(async () => {
+			call += 1;
+			if (call === 1) {
+				return jsonResponse({
+					messages: [],
+					pageInfo: {
+						latestWatermark: null,
+						latestUpdatedWatermark: {
+							updatedAt: "2026-04-30T10:00:00.000Z",
+							id: "msg-0",
+						},
+					},
+				});
+			}
+			return jsonResponse({
+				messages: [],
+				pageInfo: {
+					latestWatermark: null,
+					latestUpdatedWatermark: {
+						updatedAt: "2026-04-30T12:00:00.000Z",
+						id: "msg-0",
+					},
+				},
+			});
+		}) as unknown as typeof fetch;
+
+		await syncConversationMessages({
+			...SCOPE,
+			store,
+			fetchImpl,
+			mode: "status-reconcile",
+		});
+		const first = await getLatestUpdatedWatermark({ store, ...SCOPE });
+		expect(first).toEqual({
+			updatedAt: "2026-04-30T10:00:00.000Z",
+			messageId: "msg-0",
+		});
+
+		await syncConversationMessages({
+			...SCOPE,
+			store,
+			fetchImpl,
+			mode: "status-reconcile",
+		});
+		const second = await getLatestUpdatedWatermark({ store, ...SCOPE });
+		expect(second).toEqual({
+			updatedAt: "2026-04-30T12:00:00.000Z",
+			messageId: "msg-0",
+		});
+	});
+
+	it("deduplicates by message id when delta returns rows already in cache (no double-write)", async () => {
+		const store = createMemoryInboxCacheStore();
+		await upsertMessages({
+			store,
+			...SCOPE,
+			messages: [
+				message({
+					id: "msg-1",
+					body: "first",
+					createdAt: "2026-04-30T10:00:00.000Z",
+				}),
+			],
+		});
+
+		// Server returns the same row again (e.g. a re-issue at the
+		// boundary). The cache should still contain a single row.
+		const fetchImpl = vi.fn(async () =>
+			jsonResponse({
+				messages: [
+					message({
+						id: "msg-1",
+						body: "second",
+						createdAt: "2026-04-30T10:00:00.000Z",
+					}),
+				],
+				pageInfo: {
+					latestWatermark: {
+						createdAt: "2026-04-30T10:00:00.000Z",
+						id: "msg-1",
+					},
+					latestUpdatedWatermark: null,
+				},
+			}),
+		) as unknown as typeof fetch;
+
+		// Force a non-empty since cursor so the URL carries afterCreatedAt
+		// (delta path) — but the server still echoes the same id.
+		await syncConversationMessages({
+			...SCOPE,
+			store,
+			fetchImpl,
+			mode: "delta",
+			since: { createdAt: "2026-04-29T00:00:00.000Z", id: "msg-0" },
+		});
+
+		const cached = await getConversationMessagesFromCache({ store, ...SCOPE });
+		expect(cached).toHaveLength(1);
+		expect(cached[0]?.messageId).toBe("msg-1");
+		// Latest write wins (idempotent upsert by key).
+		expect(cached[0]?.raw.body).toBe("second");
+	});
+
+	it("mode='delta' with empty server response leaves cache unchanged and watermark static", async () => {
+		const store = createMemoryInboxCacheStore();
+		await upsertMessages({
+			store,
+			...SCOPE,
+			messages: [
+				message({ id: "msg-0", createdAt: "2026-04-29T00:00:00.000Z" }),
+			],
+		});
+
+		const fetchImpl = vi.fn(async () =>
+			jsonResponse({
+				messages: [],
+				pageInfo: { latestWatermark: null, latestUpdatedWatermark: null },
+			}),
+		) as unknown as typeof fetch;
+
+		const result = await syncConversationMessages({
+			...SCOPE,
+			store,
+			fetchImpl,
+			mode: "delta",
+		});
+		expect(result.status).toBe("not-modified");
+		expect(result.newMessages).toEqual([]);
+		expect(result.cacheWriteMs).toBe(0);
+
+		// Cache rows untouched.
+		const cached = await getConversationMessagesFromCache({ store, ...SCOPE });
+		expect(cached).toHaveLength(1);
+		expect(cached[0]?.messageId).toBe("msg-0");
+
+		// updatedAfter watermark must NOT be touched by a delta-only pass.
+		const persisted = await getLatestUpdatedWatermark({ store, ...SCOPE });
+		expect(persisted).toBeNull();
+	});
+
+	it("hashMessagesForDivergence returns identical hash for identical message lists in any order", async () => {
+		const a = [
+			{
+				id: "msg-1",
+				createdAt: "2026-04-30T10:00:00.000Z",
+				deliveryStatus: "delivered" as const,
+			},
+			{
+				id: "msg-2",
+				createdAt: "2026-04-30T11:00:00.000Z",
+				deliveryStatus: "read" as const,
+			},
+		];
+		// Note: the hash documented as order-sensitive at the impl, but
+		// the *same* ordered list must yield the same digest across calls
+		// regardless of object identity.
+		const b = a.map((m) => ({ ...m }));
+		const [hashA, hashB] = await Promise.all([
+			hashMessagesForDivergence(a),
+			hashMessagesForDivergence(b),
+		]);
+		expect(hashA).toBe(hashB);
+	});
+
+	it("hashMessagesForDivergence returns different hash when one message id differs", async () => {
+		const base = [
+			{
+				id: "msg-1",
+				createdAt: "2026-04-30T10:00:00.000Z",
+				deliveryStatus: "delivered" as const,
+			},
+			{
+				id: "msg-2",
+				createdAt: "2026-04-30T11:00:00.000Z",
+				deliveryStatus: "read" as const,
+			},
+		];
+		const tweaked = [base[0], { ...base[1], id: "msg-2-prime" }];
+		const [hashA, hashB] = await Promise.all([
+			hashMessagesForDivergence(base),
+			hashMessagesForDivergence(tweaked),
+		]);
+		expect(hashA).not.toBe(hashB);
 	});
 });

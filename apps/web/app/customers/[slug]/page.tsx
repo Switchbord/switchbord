@@ -1,5 +1,5 @@
-import type { Metadata, Route } from "next";
 import { createMetadata } from "@repo/seo/metadata";
+import type { Metadata, Route } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getTranslations } from "next-intl/server";
