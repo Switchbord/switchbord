@@ -14,7 +14,7 @@ import { createLogger } from "@repo/observability";
 // packages (packages/database, packages/whatsapp, etc.) change code the
 // worker depends on. Railway watches packages/**, but keeping this marker
 // visible in startup logs makes it easy to prove which worker build is live.
-const WORKER_BUILD_MARKER = "bord-475-worker-poll-1s" as const;
+const WORKER_BUILD_MARKER = "bord-561-scoped-webhook-broadcasts" as const;
 
 type SafeOutboxJobMetrics = {
 	readonly jobId: string;

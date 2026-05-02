@@ -1,11 +1,40 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { describe, expect, it, vi } from "vitest";
+import { MESSAGE_RECEIVED, MESSAGE_STATUS_UPDATED } from "./broadcast-events";
 import { executeOutboxJobInSupabase } from "./supabase-adapter";
+import type { Database } from "./types";
+
+const broadcastEventMock = vi.hoisted(() => vi.fn());
+
+vi.mock("./broadcast", () => ({
+	broadcastEvent: broadcastEventMock,
+}));
 
 type FakeRow = Record<string, unknown>;
 
 type FakeQueryResult = {
 	data: unknown;
 	error: { message: string } | null;
+};
+
+type WebhookProcessingStore = {
+	workspaces: FakeRow[];
+	channels: FakeRow[];
+	contacts: FakeRow[];
+	conversations: FakeRow[];
+	messages: FakeRow[];
+	webhook_events: FakeRow[];
+	message_events: FakeRow[];
+	consent_events: FakeRow[];
+	audit_logs: FakeRow[];
+	outbox_jobs: FakeRow[];
+	account_alerts: FakeRow[];
+	journey_run_waits: FakeRow[];
+	campaigns: FakeRow[];
+	campaign_recipients: FakeRow[];
+	tags: FakeRow[];
+	contact_tag_links: FakeRow[];
+	templates: FakeRow[];
 };
 
 const withEq = (rows: FakeRow[], column: string, value: unknown) =>
@@ -27,6 +56,341 @@ const single = (rows: FakeRow[]): FakeQueryResult => {
 		data: rows[0],
 		error: null,
 	};
+};
+
+const buildScopedBroadcastFakeAdmin = () => {
+	const store: WebhookProcessingStore = {
+		workspaces: [
+			{
+				id: "ws-1",
+				slug: "default",
+				name: "Default Workspace",
+				locale: "en-US",
+				timezone: "UTC",
+				metadata: {},
+				created_at: "2026-04-16T00:00:00.000Z",
+			},
+		],
+		channels: [
+			{
+				id: "ch-1",
+				workspace_id: "ws-1",
+				waba_id: "waba-live-1",
+				phone_number_id: "pn-default",
+				phone_number_e164: "+155****0000",
+				display_name: "Default Number",
+				is_active: true,
+				created_at: "2026-04-16T00:00:00.000Z",
+				updated_at: "2026-04-16T00:00:00.000Z",
+			},
+		],
+		contacts: [
+			{
+				id: "contact-1",
+				workspace_id: "ws-1",
+				wa_id: "+155****0001",
+				phone_e164: "+155****0001",
+				name: "Ava",
+				subscriber_status: "subscribed",
+				created_at: "2026-04-16T00:00:00.000Z",
+				updated_at: "2026-04-16T00:00:00.000Z",
+			},
+		],
+		conversations: [
+			{
+				id: "conv-1",
+				workspace_id: "ws-1",
+				channel_id: "ch-1",
+				contact_id: "contact-1",
+				subject: "",
+				queue: "general",
+				status: "open",
+				service_window_state: "open",
+				service_window_closes_at: "2026-04-17T00:00:00.000Z",
+				last_message_at: "2026-04-16T00:00:00.000Z",
+				unread_count: 0,
+				tags: [],
+				created_at: "2026-04-16T00:00:00.000Z",
+				updated_at: "2026-04-16T00:00:00.000Z",
+			},
+		],
+		messages: [
+			{
+				id: "msg-outbound-1",
+				workspace_id: "ws-1",
+				conversation_id: "conv-1",
+				channel_id: "ch-1",
+				contact_id: "contact-1",
+				provider_message_id: "wamid.status.1",
+				direction: "outbound",
+				status: "sent",
+				send_mode: "freeform",
+				author_label: "Agent",
+				body: "outbound",
+				payload: {},
+				created_at: "2026-04-16T00:00:00.000Z",
+				updated_at: "2026-04-16T00:00:00.000Z",
+				template_name: null,
+				error_code: null,
+				client_message_id: null,
+			},
+		],
+		webhook_events: [
+			{
+				id: "wh-1",
+				workspace_id: "ws-1",
+				channel_id: "ch-1",
+				direction: "inbound",
+				source: "meta",
+				topic: "messages",
+				delivery_id: "delivery-1",
+				dedupe_key: "meta:delivery-1",
+				signature_header: "sha256=sig",
+				signature_valid: true,
+				request_headers: {},
+				raw_body: "{}",
+				payload: {
+					object: "whatsapp_business_account",
+					entry: [
+						{
+							id: "waba-live-1",
+							changes: [
+								{
+									field: "messages",
+									value: {
+										metadata: {
+											phone_number_id: "pn-default",
+											display_phone_number: "+155****0000",
+										},
+										contacts: [
+											{
+												profile: { name: "Ava" },
+												wa_id: "+155****0001",
+											},
+										],
+										messages: [
+											{
+												id: "wamid.msg.1",
+												from: "+155****0001",
+												timestamp: "1711111122",
+												type: "text",
+												text: { body: "hello" },
+											},
+										],
+										statuses: [
+											{
+												id: "wamid.status.1",
+												status: "delivered",
+												timestamp: "1711111133",
+											},
+										],
+									},
+								},
+							],
+						},
+					],
+				},
+				processing_status: "queued",
+				attempt_count: 1,
+				last_error: null,
+				received_at: "2026-04-16T00:00:00.000Z",
+				processed_at: null,
+				dead_letter_at: null,
+			},
+		],
+		message_events: [],
+		consent_events: [],
+		audit_logs: [],
+		outbox_jobs: [
+			{
+				id: "job-1",
+				workspace_id: "ws-1",
+				job_type: "process_webhook_event",
+				status: "running",
+				priority: 10,
+				scheduled_at: "2026-04-16T00:00:00.000Z",
+				started_at: "2026-04-16T00:00:00.000Z",
+				finished_at: null,
+				attempt_count: 1,
+				max_attempts: 10,
+				dedupe_key: "job:webhook:wh-1",
+				payload: { webhookEventId: "wh-1" },
+				result: {},
+				last_error: null,
+				created_at: "2026-04-16T00:00:00.000Z",
+				updated_at: "2026-04-16T00:00:00.000Z",
+			},
+		],
+		account_alerts: [],
+		journey_run_waits: [],
+		campaigns: [],
+		campaign_recipients: [],
+		tags: [],
+		contact_tag_links: [],
+		templates: [],
+	};
+
+	const getRows = (table: string): FakeRow[] => {
+		const rows = store[table as keyof WebhookProcessingStore];
+		if (!rows) throw new Error(`Unsupported fake table: ${table}`);
+		return rows;
+	};
+
+	const from = (table: string) => {
+		const rows = getRows(table);
+		const state = {
+			filters: [] as Array<[string, unknown]>,
+			pendingInsert: null as FakeRow | null,
+			pendingUpdate: null as FakeRow | null,
+			deletePending: false,
+		};
+		const matchesFilter = (row: FakeRow, column: string, value: unknown) => {
+			if (value instanceof Set) return value.has(row[column]);
+			if (value && typeof value === "object" && "__isNull" in value) {
+				return row[column] == null;
+			}
+			if (column.endsWith("__not_null")) {
+				return row[column.slice(0, -10)] != null;
+			}
+			return row[column] === value;
+		};
+		const match = (row: FakeRow) =>
+			state.filters.every(([column, value]) =>
+				matchesFilter(row, column, value),
+			);
+		const filteredRows = () => rows.filter(match);
+		const insertRow = () => {
+			if (!state.pendingInsert) return null;
+			const created = {
+				id: `${table}-${rows.length + 1}`,
+				created_at: "2026-04-16T00:00:00.000Z",
+				updated_at: "2026-04-16T00:00:00.000Z",
+				...state.pendingInsert,
+			};
+			rows.push(created);
+			state.pendingInsert = null;
+			return created;
+		};
+		const applyUpdate = () => {
+			if (!state.pendingUpdate) return;
+			for (const row of filteredRows()) {
+				Object.assign(row, state.pendingUpdate);
+			}
+			state.pendingUpdate = null;
+		};
+		const applyDelete = () => {
+			if (!state.deletePending) return;
+			for (let index = rows.length - 1; index >= 0; index -= 1) {
+				if (match(rows[index] ?? {})) rows.splice(index, 1);
+			}
+			state.deletePending = false;
+		};
+
+		const api = {
+			select: vi.fn(() => api),
+			is: vi.fn((column: string, value: unknown) => {
+				state.filters.push([
+					column,
+					value === null ? { __isNull: true } : value,
+				]);
+				applyUpdate();
+				applyDelete();
+				return api;
+			}),
+			not: vi.fn((column: string) => {
+				state.filters.push([`${column}__not_null`, true]);
+				applyUpdate();
+				applyDelete();
+				return api;
+			}),
+			in: vi.fn((column: string, values: unknown[]) => {
+				state.filters.push([column, new Set(values)]);
+				return api;
+			}),
+			eq: vi.fn((column: string, value: unknown) => {
+				state.filters.push([column, value]);
+				applyUpdate();
+				applyDelete();
+				return api;
+			}),
+			gt: vi.fn((column: string, value: unknown) => {
+				state.filters.push([column, value]);
+				return api;
+			}),
+			order: vi.fn(() => api),
+			limit: vi.fn(() => api),
+			insert: vi.fn((value: unknown) => {
+				state.pendingInsert = value as FakeRow;
+				return api;
+			}),
+			upsert: vi.fn((value: unknown, options?: { onConflict?: string }) => {
+				const values = Array.isArray(value)
+					? (value as FakeRow[])
+					: [value as FakeRow];
+				for (const entry of values) {
+					const duplicateColumns = options?.onConflict
+						?.split(",")
+						.map((column) => column.trim());
+					const duplicate = duplicateColumns
+						? rows.find((row) =>
+								duplicateColumns.every(
+									(column) => row[column] === entry[column],
+								),
+							)
+						: null;
+					if (duplicate) continue;
+					rows.push({
+						id: `${table}-${rows.length + 1}`,
+						created_at: "2026-04-16T00:00:00.000Z",
+						updated_at: "2026-04-16T00:00:00.000Z",
+						...entry,
+					});
+				}
+				return api;
+			}),
+			update: vi.fn((value: unknown) => {
+				state.pendingUpdate = value as FakeRow;
+				return api;
+			}),
+			delete: vi.fn(() => {
+				state.deletePending = true;
+				return api;
+			}),
+			maybeSingle: vi.fn(async () => {
+				applyUpdate();
+				applyDelete();
+				const inserted = insertRow();
+				return { data: inserted ?? filteredRows()[0] ?? null, error: null };
+			}),
+			single: vi.fn(async () => {
+				applyUpdate();
+				applyDelete();
+				const inserted = insertRow();
+				const row = inserted ?? filteredRows()[0] ?? null;
+				return row
+					? { data: row, error: null }
+					: { data: null, error: { message: "no rows" } };
+			}),
+			// biome-ignore lint/suspicious/noThenProperty: fake Supabase query builders are awaitable in adapter tests.
+			then: (resolve: (value: { data: FakeRow[]; error: null }) => unknown) => {
+				applyUpdate();
+				applyDelete();
+				insertRow();
+				return Promise.resolve({ data: filteredRows(), error: null }).then(
+					resolve,
+				);
+			},
+		};
+
+		return api;
+	};
+
+	const admin = {
+		from: vi.fn(from),
+		rpc: vi.fn().mockResolvedValue({ data: null, error: null }),
+	} as unknown as SupabaseClient<Database>;
+
+	return { admin, store };
 };
 
 const buildFakeAdmin = () => {
@@ -452,6 +816,52 @@ const buildFakeAdmin = () => {
 		},
 	};
 };
+
+describe("executeOutboxJobInSupabase scoped webhook broadcasts", () => {
+	it("broadcasts per-message inbound and status payloads with client-safe fields", async () => {
+		broadcastEventMock.mockClear();
+		const { admin } = buildScopedBroadcastFakeAdmin();
+
+		await executeOutboxJobInSupabase(admin as never, "job-1");
+
+		expect(broadcastEventMock).toHaveBeenCalledWith(
+			"ws-1",
+			MESSAGE_RECEIVED,
+			expect.objectContaining({
+				conversationId: "conv-1",
+				messageId: "messages-2",
+				id: "messages-2",
+				providerMessageId: "wamid.msg.1",
+				direction: "inbound",
+				body: "hello",
+				createdAt: "2024-03-22T12:38:42.000Z",
+				authorLabel: "Ava",
+				status: "delivered",
+			}),
+		);
+		expect(broadcastEventMock).toHaveBeenCalledWith(
+			"ws-1",
+			MESSAGE_STATUS_UPDATED,
+			expect.objectContaining({
+				conversationId: "conv-1",
+				messageId: "msg-outbound-1",
+				id: "msg-outbound-1",
+				providerMessageId: "wamid.status.1",
+				status: "delivered",
+				updatedAt: "2024-03-22T12:38:53.000Z",
+			}),
+		);
+
+		const inboundCall = broadcastEventMock.mock.calls.find(
+			([, event]) => event === MESSAGE_RECEIVED,
+		);
+		const statusCall = broadcastEventMock.mock.calls.find(
+			([, event]) => event === MESSAGE_STATUS_UPDATED,
+		);
+		expect(inboundCall?.[2]).not.toHaveProperty("processedMessages");
+		expect(statusCall?.[2]).not.toHaveProperty("processedStatuses");
+	});
+});
 
 // TODO(BORD-follow-up): fake Supabase adapter in this file is incomplete —
 // tests fail on processed_at requeue + message_events accumulation. Skipped

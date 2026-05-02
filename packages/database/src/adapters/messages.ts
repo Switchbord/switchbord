@@ -1091,6 +1091,15 @@ const extractProviderErrorMessage = (
 	return undefined;
 };
 
+export type AppliedProviderStatusUpdate = {
+	readonly messageId: string;
+	readonly id: string;
+	readonly conversationId: string;
+	readonly providerMessageId: string;
+	readonly status: Row<"messages">["status"];
+	readonly updatedAt: string;
+};
+
 export const applyProviderStatusUpdate = async (
 	admin: SupabaseClient<Database>,
 	workspaceId: string,
@@ -1102,7 +1111,7 @@ export const applyProviderStatusUpdate = async (
 		readonly errorCode?: string;
 		readonly raw: Record<string, unknown>;
 	},
-) => {
+): Promise<false | AppliedProviderStatusUpdate> => {
 	const messageResult = await admin
 		.from("messages")
 		.select("*")
@@ -1126,11 +1135,14 @@ export const applyProviderStatusUpdate = async (
 		message.status as MessageStatus,
 		nextStatus as MessageStatus,
 	);
+	const persistedStatus = shouldUpdateStatus ? nextStatus : message.status;
+	const statusUpdatedAt = input.timestamp ?? nowIso();
 	const updateResult = await admin
 		.from("messages")
 		.update({
-			status: shouldUpdateStatus ? nextStatus : message.status,
+			status: persistedStatus,
 			error_code: input.errorCode ?? message.error_code,
+			updated_at: statusUpdatedAt,
 			payload: {
 				...(extractPayloadRecord(message.payload) ?? {}),
 				lastProviderStatus: input.status,
@@ -1189,7 +1201,16 @@ export const applyProviderStatusUpdate = async (
 		payload: input.raw as Json,
 	});
 
-	return true;
+	const providerMessageId =
+		updatedMessage.provider_message_id ?? input.providerMessageId;
+	return {
+		messageId: updatedMessage.id,
+		id: updatedMessage.id,
+		conversationId: updatedMessage.conversation_id,
+		providerMessageId,
+		status: updatedMessage.status,
+		updatedAt: updatedMessage.updated_at ?? statusUpdatedAt,
+	};
 };
 
 export const failMessageDispatchInSupabase = async (

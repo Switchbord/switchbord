@@ -27,6 +27,7 @@ import type { JourneyRunWaitSnapshot } from "./journey-engine";
 // The functions are invoked below after inbound message processing.
 import { uploadIncomingMedia } from "./media";
 import {
+	type AppliedProviderStatusUpdate,
 	applyProviderStatusUpdate,
 	ensureChannelForSignal,
 	findOrCreateConversation,
@@ -127,6 +128,50 @@ type ConversationArchiveMutationClient = SupabaseClient<Database> & {
 		update(values: ConversationArchiveUpdate): ConversationArchiveFilter;
 	};
 };
+
+type ScopedInboundMessageBroadcastPayload = {
+	readonly webhookEventId: string;
+	readonly conversationId: string;
+	readonly messageId: string;
+	readonly id: string;
+	readonly providerMessageId: string;
+	readonly direction: "inbound";
+	readonly body: string;
+	readonly createdAt: string;
+	readonly authorLabel: string;
+	readonly status: string;
+};
+
+type ScopedStatusBroadcastPayload = AppliedProviderStatusUpdate & {
+	readonly webhookEventId: string;
+};
+
+const buildScopedInboundMessagePayload = (
+	webhookEventId: string,
+	message: Row<"messages">,
+): ScopedInboundMessageBroadcastPayload => {
+	const providerMessageId = message.provider_message_id;
+	return {
+		webhookEventId,
+		conversationId: message.conversation_id,
+		messageId: message.id,
+		id: message.id,
+		providerMessageId: providerMessageId ?? "",
+		direction: "inbound",
+		body: message.body,
+		createdAt: message.created_at,
+		authorLabel: message.author_label,
+		status: message.status,
+	};
+};
+
+const buildScopedStatusPayload = (
+	webhookEventId: string,
+	status: AppliedProviderStatusUpdate,
+): ScopedStatusBroadcastPayload => ({
+	webhookEventId,
+	...status,
+});
 
 const asConversationArchiveMutationClient = (
 	admin: SupabaseClient<Database>,
@@ -785,6 +830,8 @@ export const processStoredWebhookEventInSupabase = async (
 	let processedStatuses = 0;
 	let unmatchedStatuses = 0;
 	let processedAccountAlerts = 0;
+	const scopedInboundMessages: ScopedInboundMessageBroadcastPayload[] = [];
+	const scopedStatusUpdates: ScopedStatusBroadcastPayload[] = [];
 
 	for (const message of normalized.messages) {
 		const channelId = await ensureChannelForSignal(admin, context.workspaceId, {
@@ -1036,6 +1083,9 @@ export const processStoredWebhookEventInSupabase = async (
 			duplicateMessages += 1;
 		} else {
 			processedMessages += 1;
+			scopedInboundMessages.push(
+				buildScopedInboundMessagePayload(webhookEventId, persistedMessage),
+			);
 
 			// BORD-311: Auto-trigger contact.created journeys for new contacts
 			if (isNew) {
@@ -1236,6 +1286,9 @@ export const processStoredWebhookEventInSupabase = async (
 
 		if (applied) {
 			processedStatuses += 1;
+			scopedStatusUpdates.push(
+				buildScopedStatusPayload(webhookEventId, applied),
+			);
 		} else {
 			unmatchedStatuses += 1;
 		}
@@ -1453,22 +1506,24 @@ export const processStoredWebhookEventInSupabase = async (
 		summary: `Processed webhook ${webhookEventId}: ${processedMessages} new messages, ${duplicateMessages} duplicates, ${processedStatuses} status updates, ${unmatchedStatuses} unmatched statuses, ${processedAccountAlerts} account alerts, ${processedDomainEvents} domain events (${criticalDomainEvents} critical), ${templateResult.processed} template updates${templateResult.fields.length > 0 ? ` (${templateResult.fields.join(",")})` : ""}.`,
 	});
 
-	// BORD-203: Fire broadcast events so subscribed clients refresh in real-time.
+	// BORD-203/BORD-561: Fire broadcast events so subscribed clients refresh in
+	// real time. BORD-561 publishes message-scoped payloads so clients can apply
+	// inbound/status updates immediately without refetching aggregate counts.
 	// These are fire-and-forget — they must not block the response.
+	for (const messagePayload of scopedInboundMessages) {
+		void broadcastEvent(context.workspaceId, MESSAGE_RECEIVED, messagePayload);
+	}
 	if (processedMessages > 0) {
-		void broadcastEvent(context.workspaceId, MESSAGE_RECEIVED, {
-			webhookEventId,
-			processedMessages,
-		});
 		void broadcastEvent(context.workspaceId, CONVERSATION_UPDATED, {
 			webhookEventId,
 		});
 	}
-	if (processedStatuses > 0) {
-		void broadcastEvent(context.workspaceId, MESSAGE_STATUS_UPDATED, {
-			webhookEventId,
-			processedStatuses,
-		});
+	for (const statusPayload of scopedStatusUpdates) {
+		void broadcastEvent(
+			context.workspaceId,
+			MESSAGE_STATUS_UPDATED,
+			statusPayload,
+		);
 	}
 
 	return {
