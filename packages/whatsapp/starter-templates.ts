@@ -2,7 +2,7 @@
 // GB Viaggi starter WhatsApp templates (BORD-318 + BORD-319 + BORD-336)
 // ---------------------------------------------------------------------------
 //
-// 8 UTILITY templates (BORD-318) + 5 MARKETING templates (BORD-319), defined
+// UTILITY templates (BORD-318 + BORD-541) + MARKETING templates (BORD-319), defined
 // as Meta Graph API createTemplate inputs (see `createMetaTemplate` in
 // ./templates.ts). Each entry carries one language variant — most templates
 // are defined for both Italian ("it") and English ("en"). Language codes use
@@ -45,7 +45,7 @@ export type StarterTemplate = MetaTemplateCreateInput & {
 };
 
 // ---------------------------------------------------------------------------
-// UTILITY (BORD-318) — 8 templates (IT + EN where applicable)
+// UTILITY (BORD-318 + BORD-541) — starter and transactional templates
 // ---------------------------------------------------------------------------
 
 const utilityTemplates: readonly StarterTemplate[] = [
@@ -396,6 +396,221 @@ const utilityTemplates: readonly StarterTemplate[] = [
 			{ type: "FOOTER", text: "GB Viaggi" },
 		],
 	},
+	// 9. payment_receipt_link — IT (Option A: URL button receipt link)
+	{
+		name: "payment_receipt_link",
+		language: "it",
+		category: "UTILITY",
+		suggested_category: "UTILITY",
+		components: [
+			{
+				type: "BODY",
+				text: "Ciao {{1}}, la ricevuta per {{2}} è pronta. Puoi aprirla dal pulsante sicuro qui sotto.",
+				example: {
+					body_text: [["Maria", "la seconda rata del viaggio"]],
+				},
+			},
+			{ type: "FOOTER", text: "GB Viaggi" },
+			{
+				type: "BUTTONS",
+				buttons: [
+					{
+						type: "URL",
+						text: "Apri ricevuta",
+						url: "https://example.com/r/{{1}}",
+						example: ["https://example.com/r/ricevuta-demo"],
+					},
+				],
+			},
+		],
+	},
+	// 9. payment_receipt_link — EN (Option A: URL button receipt link)
+	{
+		name: "payment_receipt_link",
+		language: "en",
+		category: "UTILITY",
+		suggested_category: "UTILITY",
+		components: [
+			{
+				type: "BODY",
+				text: "Hi {{1}}, your receipt for {{2}} is ready. You can open it from the secure button below.",
+				example: {
+					body_text: [["Maria", "the second trip instalment"]],
+				},
+			},
+			{ type: "FOOTER", text: "GB Viaggi" },
+			{
+				type: "BUTTONS",
+				buttons: [
+					{
+						type: "URL",
+						text: "Open receipt",
+						url: "https://example.com/r/{{1}}",
+						example: ["https://example.com/r/demo-receipt"],
+					},
+				],
+			},
+		],
+	},
+
+	// 10. instalment_receipt_link — IT (Option A: URL button instalment receipt)
+	{
+		name: "instalment_receipt_link",
+		language: "it",
+		category: "UTILITY",
+		suggested_category: "UTILITY",
+		components: [
+			{
+				type: "BODY",
+				text: "Ciao {{1}}, abbiamo registrato il pagamento di {{2}} per {{3}}. La ricevuta della rata è disponibile dal pulsante qui sotto.",
+				example: {
+					body_text: [
+						["Maria", "centocinquanta euro", "il viaggio in Sardegna"],
+					],
+				},
+			},
+			{ type: "FOOTER", text: "GB Viaggi" },
+			{
+				type: "BUTTONS",
+				buttons: [
+					{
+						type: "URL",
+						text: "Apri ricevuta",
+						url: "https://example.com/r/{{1}}",
+						example: ["https://example.com/r/rata-demo"],
+					},
+				],
+			},
+		],
+	},
+	// 10. instalment_receipt_link — EN (Option A: URL button instalment receipt)
+	{
+		name: "instalment_receipt_link",
+		language: "en",
+		category: "UTILITY",
+		suggested_category: "UTILITY",
+		components: [
+			{
+				type: "BODY",
+				text: "Hi {{1}}, we recorded the {{2}} payment for {{3}}. The instalment receipt is available from the button below.",
+				example: {
+					body_text: [
+						["Maria", "one hundred fifty euros", "the Sardinia trip"],
+					],
+				},
+			},
+			{ type: "FOOTER", text: "GB Viaggi" },
+			{
+				type: "BUTTONS",
+				buttons: [
+					{
+						type: "URL",
+						text: "Open receipt",
+						url: "https://example.com/r/{{1}}",
+						example: ["https://example.com/r/demo-instalment"],
+					},
+				],
+			},
+		],
+	},
+
+	// 11. payment_receipt_document — IT (Option B: runtime DOCUMENT header PDF)
+	{
+		name: "payment_receipt_document",
+		language: "it",
+		category: "UTILITY",
+		suggested_category: "UTILITY",
+		components: [
+			{
+				type: "HEADER",
+				format: "DOCUMENT",
+				example: {
+					header_handle: ["receipt_document_sample"],
+				},
+			},
+			{
+				type: "BODY",
+				text: "Ciao {{1}}, la ricevuta per {{2}} è allegata a questo messaggio. Conservala come conferma del pagamento.",
+				example: {
+					body_text: [["Maria", "il saldo del viaggio"]],
+				},
+			},
+			{ type: "FOOTER", text: "GB Viaggi" },
+		],
+	},
+	// 11. payment_receipt_document — EN (Option B: runtime DOCUMENT header PDF)
+	{
+		name: "payment_receipt_document",
+		language: "en",
+		category: "UTILITY",
+		suggested_category: "UTILITY",
+		components: [
+			{
+				type: "HEADER",
+				format: "DOCUMENT",
+				example: {
+					header_handle: ["receipt_document_sample"],
+				},
+			},
+			{
+				type: "BODY",
+				text: "Hi {{1}}, your receipt for {{2}} is attached to this message. Please keep it as payment confirmation.",
+				example: {
+					body_text: [["Maria", "the trip balance"]],
+				},
+			},
+			{ type: "FOOTER", text: "GB Viaggi" },
+		],
+	},
+
+	// 12. instalment_receipt_document — IT (Option B: runtime DOCUMENT header PDF)
+	{
+		name: "instalment_receipt_document",
+		language: "it",
+		category: "UTILITY",
+		suggested_category: "UTILITY",
+		components: [
+			{
+				type: "HEADER",
+				format: "DOCUMENT",
+				example: {
+					header_handle: ["instalment_receipt_document_sample"],
+				},
+			},
+			{
+				type: "BODY",
+				text: "Ciao {{1}}, in allegato trovi la ricevuta della rata {{2}} per {{3}}. Il pagamento è stato registrato correttamente.",
+				example: {
+					body_text: [["Maria", "di maggio", "il viaggio in Sardegna"]],
+				},
+			},
+			{ type: "FOOTER", text: "GB Viaggi" },
+		],
+	},
+	// 12. instalment_receipt_document — EN (Option B: runtime DOCUMENT header PDF)
+	{
+		name: "instalment_receipt_document",
+		language: "en",
+		category: "UTILITY",
+		suggested_category: "UTILITY",
+		components: [
+			{
+				type: "HEADER",
+				format: "DOCUMENT",
+				example: {
+					header_handle: ["instalment_receipt_document_sample"],
+				},
+			},
+			{
+				type: "BODY",
+				text: "Hi {{1}}, the receipt for instalment {{2}} of {{3}} is attached. Your payment was recorded successfully.",
+				example: {
+					body_text: [["Maria", "for May", "the Sardinia trip"]],
+				},
+			},
+			{ type: "FOOTER", text: "GB Viaggi" },
+		],
+	},
 ];
 
 // ---------------------------------------------------------------------------
@@ -697,7 +912,7 @@ export const STARTER_TEMPLATES: readonly StarterTemplate[] = [
 	...marketingTemplates,
 ];
 
-/** UTILITY-only subset (BORD-318). */
+/** UTILITY-only subset (BORD-318 + BORD-541). */
 export const STARTER_UTILITY_TEMPLATES: readonly StarterTemplate[] =
 	utilityTemplates;
 
