@@ -116,7 +116,6 @@ import {
 	type PendingSendError,
 	type PendingSendPayload,
 	type PendingSendRequest,
-	replaceLocalMessageByClientId,
 	sendPendingMessage,
 } from "./inbox/send-queue";
 import { TypingIndicator } from "./inbox/typing-indicator";
@@ -199,22 +198,44 @@ const mergeMessagesPreservingLocal = (
 	current: readonly Message[],
 	incoming: readonly Message[],
 ): Message[] => {
-	let merged = [...incoming];
-	for (const localMessage of current) {
-		if (!localMessage.id.startsWith("local-")) continue;
-		const serverMessage = incoming.find((message) =>
-			hasClientMessageId(message, localMessage.id),
-		);
-		if (serverMessage) {
-			merged = replaceLocalMessageByClientId(
-				merged,
-				localMessage.id,
-				serverMessage,
+	// BORD-521: list refreshes now carry only the latest message per
+	// conversation. The merge must be additive — start from `current` and
+	// fold in `incoming` so cached threads do not visibly collapse to a
+	// single bubble during aggregate top-page refreshes. Incoming rows
+	// still win on id collision so server-side status mutations land,
+	// and `local-*` optimistic rows are reconciled against incoming
+	// rows that carry their `clientMessageId`.
+	const incomingById = new Map(
+		incoming.map((message) => [message.id, message] as const),
+	);
+	const merged: Message[] = [];
+	const seenIds = new Set<string>();
+
+	for (const existing of current) {
+		if (existing.id.startsWith("local-")) {
+			const replacement = incoming.find((message) =>
+				hasClientMessageId(message, existing.id),
 			);
+			if (replacement) {
+				merged.push(replacement);
+				seenIds.add(replacement.id);
+				continue;
+			}
+			merged.push(existing);
 			continue;
 		}
-		merged.push(localMessage);
+		const incomingMatch = incomingById.get(existing.id);
+		merged.push(incomingMatch ?? existing);
+		seenIds.add(existing.id);
 	}
+
+	for (const message of incoming) {
+		if (!seenIds.has(message.id)) {
+			merged.push(message);
+			seenIds.add(message.id);
+		}
+	}
+
 	return merged.sort(
 		(a, b) => toTimestamp(a.createdAt) - toTimestamp(b.createdAt),
 	);
