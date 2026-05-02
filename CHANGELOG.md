@@ -31,13 +31,35 @@ Inbox selected-thread hydration patch — fixes a BORD-521 interaction where the
 - **fix(inbox):** selected conversations with list-preview-only message state now run the direct `getConversationById` refresh so the thread hydrates the full chain instead of a single latest bubble
 - **test:** added regression coverage for preview-only selected conversations and redundant-refresh skipping after full-thread hydration
 
-## v0.14.15 — 2026-05-02
+## v0.15.0 — 2026-05-02
 
-Consent keyword tightening — removes all broad opt-out keywords ("NO", "BASTA", "FINE", "CANCEL", etc.) that caused false positive opt-outs when contacts replied conversationally. New rule: only "STOP" and "NON CONTATTARMI" trigger an opt-out. This was raised by a real incident (Vincenza Sinesi opted out by replying "No" to a question about travel dates).
+Inbox local cache — Phase 3 foundation (BORD-512). Selected-conversation
+flow now has a cached-first read path wired into `apps/app/components/inbox-workspace.tsx`,
+gated behind two kill switches that default OFF in production
+(`NEXT_PUBLIC_INBOX_LOCAL_CACHE_ENABLED`, `NEXT_PUBLIC_INBOX_LOCAL_CACHE_METRICS`).
 
-- **fix(consent):** `STOP_KEYWORDS` reduced to `{"STOP", "NON CONTATTARMI"}` — removes NO, STOPALL, UNSUBSCRIBE, CANCEL, END, QUIT, PARE, BASTA, FERMATI, CANCELLA, ANNULLA, DISISCRIVITI, FINE, NO PIU, SAIR, CANCELAR, ALTO, PARAR
-- **fix(consent):** `OPT_OUT_KEYWORDS` in `classifier.ts` aligned to the same two-keyword policy
-- **test:** consent-keywords test suite updated — 29 tests, explicitly asserting NO and removed keywords no longer trigger opt-out
+This release opens the `0.15.x` train to collect the remaining BORD-508
+offline-first phases (BORD-513 realtime → cache reconciliation, BORD-514
+virtualization, BORD-515 cached conversation list, BORD-516 observability
++ rollout). Patch versions inside `0.15.x` will batch related work as
+described in the offline-first roadmap doc.
+
+- New `useConversationCacheEffect` hook seeds the message thread from
+  Dexie on selection change when the cache flag is on, then runs a delta
+  sync against `/api/inbox/conversations/:id/messages`.
+- New shadow-mode harness: when metrics is on but cache is off, both
+  paths run, message arrays are hashed, and `inbox_cache_divergence`
+  events fire on mismatch (throttled to once per conversation per minute).
+- New PostHog wrapper (`captureCacheEvent`) emits `inbox_cache_hit`,
+  `inbox_cache_miss`, `inbox_cache_write_ms`, `inbox_cache_divergence`,
+  and `inbox_cache_clear` (the last fed from the Dexie store's
+  `onClearEvent` hook landed in BORD-523).
+- The existing aggregate-event refresh path is preserved as a safety
+  net; the cache hook only owns the message thread, not the conversation
+  envelope.
+- No production behavior change. Rollout sequence (per the offline-first
+  roadmap): enable metrics in staging, watch divergence for 7 days,
+  then 5% / 25% / 100% cohorts.
 
 ## v0.14.14 — 2026-05-02
 
@@ -49,6 +71,14 @@ Supabase Auth email delivery patch — routes hosted Supabase Auth through Resen
 - **feat(auth):** added branded Supabase Auth templates for confirmation, recovery, magic link, Supabase Auth invite, email change, and reauthentication with the Switchbord wordmark.
 - **fix(auth):** taught the App Router callback to recover safe nested `next` paths from Supabase `redirect_to` values for TokenHash links.
 - **ops(auth):** added a reproducible Supabase Management API script and runbook for applying Resend SMTP and template config.
+
+## v0.14.15 — 2026-05-02
+
+Consent keyword tightening — removes all broad opt-out keywords ("NO", "BASTA", "FINE", "CANCEL", etc.) that caused false positive opt-outs when contacts replied conversationally. New rule: only "STOP" and "NON CONTATTARMI" trigger an opt-out. This was raised by a real incident (Vincenza Sinesi opted out by replying "No" to a question about travel dates).
+
+- **fix(consent):** `STOP_KEYWORDS` reduced to `{"STOP", "NON CONTATTARMI"}` — removes NO, STOPALL, UNSUBSCRIBE, CANCEL, END, QUIT, PARE, BASTA, FERMATI, CANCELLA, ANNULLA, DISISCRIVITI, FINE, NO PIU, SAIR, CANCELAR, ALTO, PARAR
+- **fix(consent):** `OPT_OUT_KEYWORDS` in `classifier.ts` aligned to the same two-keyword policy
+- **test:** consent-keywords test suite updated — 29 tests, explicitly asserting NO and removed keywords no longer trigger opt-out
 
 ## v0.14.12 — 2026-05-02
 

@@ -32,6 +32,11 @@ import {
 	markCampaignSent as markCampaignSentRaw,
 } from "./adapters/campaign-scheduler";
 import {
+	sendTransactionalTemplateInSupabase,
+	type TransactionalTemplateSendInput,
+	type TransactionalTemplateSendResult,
+} from "./adapters/transactional-template-sends";
+import {
 	getWhatsappFlowByIdInSupabase,
 	listWhatsappFlowsInSupabase,
 	type RecordWhatsappFlowEventInput,
@@ -55,11 +60,13 @@ import {
 	createCampaignInSupabase,
 	createContactInSupabase,
 	createDraftOutboundMessageInSupabase,
+	createInboundWebhookConfigInSupabase,
 	createTemplateInSupabase,
 	createWorkspaceInSupabase,
 	createWorkspaceInviteInSupabase,
 	deleteApiKeyFromSupabase,
 	deleteContactInSupabase,
+	deleteInboundWebhookConfigFromSupabase,
 	dispatchCampaignInSupabase,
 	eraseContactDataFromSupabase,
 	executeOutboxJobInSupabase,
@@ -91,6 +98,8 @@ import {
 	listContactsFromSupabase,
 	listConversationMessagesFromSupabase,
 	listConversationsFromSupabase,
+	listInboundWebhookConfigsFromSupabase,
+	listInboundWebhookRunsFromSupabase,
 	listJourneysFromSupabase,
 	listOutboxJobsFromSupabase,
 	listTagsFromSupabase,
@@ -103,6 +112,7 @@ import {
 	materializeCampaignRecipientsInSupabase,
 	pauseCampaignInSupabase,
 	previewCampaignMaterializationInSupabase,
+	processInboundWebhookInSupabase,
 	queueOutboxJobInSupabase,
 	rateLimitOutboxJobInSupabase,
 	recordConsentEventInSupabase,
@@ -129,6 +139,7 @@ import {
 	updateContactInSupabase,
 	updateCustomerDataSettingsInSupabase,
 	updateDeveloperIntegrationsInSupabase,
+	updateInboundWebhookConfigInSupabase,
 	updateTemplateOrganizationInSupabase,
 	updateWorkspaceMemberRoleInSupabase,
 	updateWorkspaceProfileInSupabase,
@@ -1419,6 +1430,8 @@ export interface AppendOutboundMessageInput {
 	readonly authorLabel?: string;
 	/** auth.users.id of the operator who sent this message. Stored for audit/attribution. */
 	readonly createdBy?: string;
+	/** Trusted system path: caller already validated template status/category/components. */
+	readonly skipOperatorTemplatePickerValidation?: boolean;
 }
 
 export interface ContactSyncInput {
@@ -1446,6 +1459,11 @@ export const queueOutboxJob = async (input: {
 		input.workspaceId,
 	);
 };
+
+export const sendTransactionalTemplate = async (
+	input: TransactionalTemplateSendInput,
+): Promise<TransactionalTemplateSendResult> =>
+	sendTransactionalTemplateInSupabase(createAdminClient(), input);
 
 export const appendOutboundMessage = async (
 	conversationId: string,
@@ -1645,6 +1663,13 @@ export const replayWebhookEvent = async (
 // ---------------------------------------------------------------------------
 
 import type { ApiKey, ApiKeyCreateResult, ApiKeyScope } from "@repo/domain";
+import type {
+	InboundWebhookConfig,
+	InboundWebhookConfigCreateResult,
+	InboundWebhookExecutionResult,
+	InboundWebhookMapping,
+	InboundWebhookRun,
+} from "./adapters/inbound-webhooks";
 
 export const createApiKey = async (input: {
 	readonly workspaceId: string;
@@ -1678,6 +1703,86 @@ export const validateApiKey = async (
 	fullKey: string,
 ): Promise<ApiKey | null> => {
 	return validateApiKeyInSupabase(createAdminClient(), fullKey);
+};
+
+// ---------------------------------------------------------------------------
+// Inbound webhook trigger management (BORD-535 Wave 3)
+// ---------------------------------------------------------------------------
+
+export const createInboundWebhookConfig = async (input: {
+	readonly workspaceId: string;
+	readonly name: string;
+	readonly createdBy: string;
+	readonly slug?: string;
+	readonly channelId?: string | null;
+	readonly templateName?: string | null;
+	readonly templateLocale?: string | null;
+	readonly mapping?: InboundWebhookMapping;
+	readonly allowedTemplateNames?: readonly string[];
+	readonly dryRun?: boolean;
+	readonly isEnabled?: boolean;
+}): Promise<InboundWebhookConfigCreateResult> => {
+	return createInboundWebhookConfigInSupabase(createAdminClient(), input);
+};
+
+export const listInboundWebhookConfigs = async (
+	workspaceId: string,
+): Promise<InboundWebhookConfig[]> => {
+	return listInboundWebhookConfigsFromSupabase(
+		createAdminClient(),
+		workspaceId,
+	);
+};
+
+export const updateInboundWebhookConfig = async (
+	configId: string,
+	workspaceId: string,
+	patch: {
+		readonly name?: string;
+		readonly isEnabled?: boolean;
+		readonly channelId?: string | null;
+		readonly templateName?: string | null;
+		readonly templateLocale?: string | null;
+		readonly mapping?: InboundWebhookMapping;
+		readonly allowedTemplateNames?: readonly string[];
+		readonly dryRun?: boolean;
+	},
+): Promise<InboundWebhookConfig> => {
+	return updateInboundWebhookConfigInSupabase(
+		createAdminClient(),
+		configId,
+		workspaceId,
+		patch,
+	);
+};
+
+export const deleteInboundWebhookConfig = async (
+	configId: string,
+	workspaceId: string,
+): Promise<void> => {
+	return deleteInboundWebhookConfigFromSupabase(
+		createAdminClient(),
+		configId,
+		workspaceId,
+	);
+};
+
+export const listInboundWebhookRuns = async (input: {
+	readonly workspaceId: string;
+	readonly configId?: string;
+	readonly limit?: number;
+}): Promise<InboundWebhookRun[]> => {
+	return listInboundWebhookRunsFromSupabase(createAdminClient(), input);
+};
+
+export const processInboundWebhook = async (input: {
+	readonly slug: string;
+	readonly rawBody: string;
+	readonly headers: Headers;
+	readonly secret: string;
+	readonly idempotencyKey?: string;
+}): Promise<InboundWebhookExecutionResult | null> => {
+	return processInboundWebhookInSupabase(createAdminClient(), input);
 };
 
 // ---------------------------------------------------------------------------

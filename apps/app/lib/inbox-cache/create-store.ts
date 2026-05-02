@@ -28,11 +28,12 @@ export const createDefaultInboxCacheStore = (): InboxCacheStore => {
 const createLazyDexieInboxCacheStore = (): InboxCacheStore => {
 	const ready = import(
 		/* webpackChunkName: "inbox-cache-dexie" */ "./dexie-store"
-	).then(({ DexieInboxCacheStore }) => {
-		// TODO(BORD-523 follow-up): wire a real PostHog capture for
-		// `inbox_cache_clear` from the inbox client shell. Until that lands the
-		// schema-bump wipe is silent.
-		return new DexieInboxCacheStore();
+	).then(async ({ DexieInboxCacheStore }) => {
+		// BORD-512: route schema-bump / manual / quota wipes through the
+		// PostHog wrapper so we can alarm on unexpected mass clears. The
+		// wrapper degrades to a no-op when PostHog is not loaded.
+		const { captureCacheClearEvent } = await import("./posthog");
+		return new DexieInboxCacheStore({ onClearEvent: captureCacheClearEvent });
 	});
 	return wrapStore(ready);
 };

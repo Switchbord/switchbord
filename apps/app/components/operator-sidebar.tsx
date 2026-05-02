@@ -176,6 +176,11 @@ const settingsNavGroups: ReadonlyArray<NavGroup> = [
 				requiredFeature: "apiKeys",
 			},
 			{
+				href: "/settings/integrations/webhooks",
+				labelKey: "sidebar.webhooksApi",
+				requiredFeature: "developerConfig",
+			},
+			{
 				href: "/settings/integrations/developers",
 				labelKey: "sidebar.developers",
 				requiredFeature: "developerConfig",

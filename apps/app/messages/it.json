@@ -20,6 +20,7 @@
 		"channels": "Canali",
 		"aiProviders": "Fornitori IA",
 		"apiKeys": "Chiavi API",
+		"webhooksApi": "Webhooks & API",
 		"developers": "Sviluppatori",
 		"margaret": "Margaret",
 		"talkToUs": "Parla con noi",
@@ -240,6 +241,7 @@
 				"aiProviders": "Fornitori IA",
 				"voiceElevenLabs": "Voce (ElevenLabs)",
 				"data": "Dati",
+				"webhooksApi": "Webhooks & API",
 				"developers": "Sviluppatori",
 				"billing": "Fatturazione",
 				"workspaces": "Aree di lavoro"

@@ -14,7 +14,7 @@ const CORS_ALLOWED_ORIGINS = new Set([
 
 const CORS_ALLOWED_METHODS = "GET, POST, DELETE, OPTIONS";
 const CORS_ALLOWED_HEADERS =
-	"Content-Type, Authorization, X-API-Key, X-Workspace-Id, X-Actor-Id";
+	"Content-Type, Authorization, X-API-Key, X-Workspace-Id, X-Actor-Id, X-Switchbord-Signature, X-Switchbord-Webhook-Secret, Idempotency-Key, X-Idempotency-Key";
 const CORS_MAX_AGE = "86400";
 
 const applyCorsHeaders = (

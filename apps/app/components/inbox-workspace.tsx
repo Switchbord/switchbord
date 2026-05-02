@@ -55,6 +55,7 @@ import {
 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useConversationCacheEffect } from "@/components/inbox/use-conversation-cache-effect";
 import { useInboxNotifications } from "@/hooks/use-inbox-notifications";
 import { usePublishMargaretContext } from "@/hooks/use-publish-margaret-context";
 import { formatDateTime } from "@/lib/format-date";
@@ -1187,26 +1188,61 @@ export const InboxWorkspace = ({
 	// Skip the refresh if the conversation was freshly loaded from SSR or a recent
 	// fetch (within 5 seconds) to avoid a redundant round-trip on initial mount.
 	const HYDRATION_FRESHNESS_MS = 5_000;
-	useEffect(() => {
-		if (!selectedConversation?.id) {
-			return;
-		}
-		const conversationId = selectedConversation.id;
-		const lastHydrated = lastHydratedAtRef.current.get(conversationId) ?? 0;
-		if (
-			!shouldRefreshSelectedConversation({
-				conversation: selectedConversation,
-				lastHydratedAt: lastHydrated,
-				now: Date.now(),
-				freshnessMs: HYDRATION_FRESHNESS_MS,
-			})
-		) {
-			// Data was loaded very recently with a full message thread. Skip the
-			// redundant refresh, but do not skip list-preview-only rows.
-			return;
-		}
-		void refreshConversations([conversationId]);
-	}, [refreshConversations, selectedConversation?.id]);
+	// BORD-512: cached-first selected-conversation reads. Both flags
+	// default OFF in production, so this is a strict pass-through that
+	// just calls refreshConversations (same behaviour as before). When
+	// the kill switch flips on, the hook seeds the message thread from
+	// Dexie and reconciles via the delta API in the background. We pass
+	// a wrapper that preserves the shouldRefreshSelectedConversation
+	// freshness check (#971) so list-preview-only rows still trigger a
+	// fetch and full-thread rows hydrated within 5s skip the round-trip.
+	const applyOptimisticMessages = useCallback(
+		(conversationId: string, messages: readonly Message[]) => {
+			setLocalConversations((current) => {
+				let mutated = false;
+				const next = current.map((conversation) => {
+					if (conversation.id !== conversationId) return conversation;
+					const merged = mergeMessagesPreservingLocal(
+						conversation.messages,
+						messages,
+					);
+					if (merged === conversation.messages) return conversation;
+					mutated = true;
+					return { ...conversation, messages: merged };
+				});
+				return mutated ? next : current;
+			});
+		},
+		[],
+	);
+	const cacheRefreshConversations = useCallback(
+		(ids: readonly string[]) => {
+			if (ids.length === 0) return undefined;
+			const id = ids[0];
+			const conversation = localConversations.find((c) => c.id === id);
+			if (!conversation) return refreshConversations([id]);
+			const lastHydrated = lastHydratedAtRef.current.get(id) ?? 0;
+			if (
+				!shouldRefreshSelectedConversation({
+					conversation,
+					lastHydratedAt: lastHydrated,
+					now: Date.now(),
+					freshnessMs: HYDRATION_FRESHNESS_MS,
+				})
+			) {
+				return undefined;
+			}
+			return refreshConversations([id]);
+		},
+		[refreshConversations, localConversations],
+	);
+	useConversationCacheEffect({
+		workspaceId,
+		cacheOwnerId: currentOperator?.id,
+		conversationId: selectedConversation?.id,
+		refreshConversations: cacheRefreshConversations,
+		applyOptimisticMessages,
+	});
 
 	// Realtime subscription: Broadcast primary plus postgres_changes fallback.
 	//
@@ -2487,7 +2523,28 @@ export const InboxWorkspace = ({
 														archived: Boolean(selectedConversation.archivedAt),
 														mutedUntil: selectedConversation.mutedUntil ?? null,
 													}}
-													onChange={() => {
+													onChange={(next) => {
+														// Apply optimistic state immediately so the dropdown label
+														// (Archive / Unarchive) flips without waiting for the re-fetch.
+														setLocalConversations((prev) =>
+															prev.map((c) =>
+																c.id === selectedConversation.id
+																	? {
+																			...c,
+																			pinnedAt: next.pinned
+																				? (c.pinnedAt ??
+																					new Date().toISOString())
+																				: null,
+																			archivedAt: next.archived
+																				? (c.archivedAt ??
+																					new Date().toISOString())
+																				: null,
+																			mutedUntil: next.mutedUntil,
+																		}
+																	: c,
+															),
+														);
+														// Then reconcile with server truth.
 														void refreshConversations([
 															selectedConversation.id,
 														]);
@@ -2513,7 +2570,7 @@ export const InboxWorkspace = ({
 													void fetch(
 														`/api/inbox/conversations/${selectedConversation.id}/actions`,
 														{
-															method: "POST",
+															method: "PATCH",
 															headers: { "Content-Type": "application/json" },
 															body: JSON.stringify({ action: "unarchive" }),
 														},

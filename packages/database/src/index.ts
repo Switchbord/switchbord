@@ -64,6 +64,19 @@ export {
 	type OperatorWithLoad,
 	unassignConversation,
 } from "./adapters/conversation-routing";
+export type {
+	InboundWebhookConfig,
+	InboundWebhookConfigCreateResult,
+	InboundWebhookExecutionResult,
+	InboundWebhookMapping,
+	InboundWebhookRun,
+	InboundWebhookRunStatus,
+} from "./adapters/inbound-webhooks";
+export {
+	mapInboundWebhookPayload,
+	signInboundWebhookPayload,
+	verifyInboundWebhookSignature,
+} from "./adapters/inbound-webhooks";
 export type { InviteWithWorkspace } from "./adapters/members";
 // BORD-116: Full-text message search
 export {
@@ -102,6 +115,13 @@ export {
 	type PreviewContact,
 } from "./adapters/segment-preview";
 export type { SLAMetrics, SLAPolicy } from "./adapters/sla-tracking";
+export {
+	compileTransactionalTemplateComponents,
+	TransactionalTemplateSendError,
+	type TransactionalTemplateSendInput,
+	type TransactionalTemplateSendResult,
+	type TransactionalTemplateVariablesInput,
+} from "./adapters/transactional-template-sends";
 export {
 	getUserSettingsProfileFromSupabase,
 	normalizeUserSettingsPreferences,
