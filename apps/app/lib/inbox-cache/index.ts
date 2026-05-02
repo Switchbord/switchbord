@@ -1,9 +1,13 @@
 export { upsertConversations } from "./conversations";
 export {
 	createDefaultInboxCacheStore,
-	IndexedDBInboxCacheStore,
 	isIndexedDBAvailable,
-} from "./idb-store";
+} from "./create-store";
+export type {
+	DexieInboxCacheStoreOptions,
+	InboxCacheClearEventPayload,
+} from "./dexie-store";
+export { DexieInboxCacheStore } from "./dexie-store";
 export {
 	createMemoryInboxCacheStore,
 	MemoryInboxCacheStore,
@@ -16,6 +20,8 @@ export {
 export { clearWorkspaceCache, pruneWorkspaceCache } from "./prune";
 export type {
 	ConversationScope,
+	GetMessagesPageInput,
+	GetMessagesPageResult,
 	InboxCacheConversationRecord,
 	InboxCacheMessageRecord,
 	InboxCacheMetadataRecord,
@@ -24,5 +30,6 @@ export type {
 	InboxCacheStoreSnapshot,
 	InboxCacheSyncStateRecord,
 	LatestMessageWatermark,
+	MessagePageCursor,
 	PruneWorkspaceCacheResult,
 } from "./types";

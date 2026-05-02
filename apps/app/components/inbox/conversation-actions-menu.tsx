@@ -16,6 +16,7 @@ import {
 import {
 	ArchiveIcon,
 	BellOffIcon,
+	MailIcon,
 	MoreHorizontalIcon,
 	PinIcon,
 } from "lucide-react";
@@ -32,6 +33,7 @@ interface ConversationActionsMenuProps {
 	readonly conversationId: string;
 	readonly state: ConversationActionsState;
 	readonly onChange?: (next: ConversationActionsState) => void;
+	readonly onMarkUnread?: () => void;
 }
 
 const muteUntilFromHours = (hours: number) =>
@@ -60,6 +62,7 @@ export const ConversationActionsMenu = ({
 	conversationId,
 	state,
 	onChange,
+	onMarkUnread,
 }: ConversationActionsMenuProps) => {
 	const t = useTranslations("inbox.actions");
 	const [busy, setBusy] = useState(false);
@@ -120,6 +123,11 @@ export const ConversationActionsMenu = ({
 		);
 	}, [run, state]);
 
+	const markUnread = useCallback(() => {
+		void run({ action: "mark_unread" }, state);
+		onMarkUnread?.();
+	}, [run, state, onMarkUnread]);
+
 	return (
 		<>
 			<DropdownMenu>
@@ -166,6 +174,11 @@ export const ConversationActionsMenu = ({
 							</DropdownMenuSubContent>
 						</DropdownMenuSub>
 					)}
+					<DropdownMenuSeparator />
+					<DropdownMenuItem onSelect={markUnread}>
+						<MailIcon className="size-4" />
+						{t("markAsUnread")}
+					</DropdownMenuItem>
 					<DropdownMenuSeparator />
 					<DropdownMenuItem onSelect={toggleArchive}>
 						<ArchiveIcon className="size-4" />

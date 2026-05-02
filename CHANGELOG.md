@@ -35,6 +35,16 @@ Supabase Auth email delivery patch — routes hosted Supabase Auth through Resen
 - **fix(auth):** taught the App Router callback to recover safe nested `next` paths from Supabase `redirect_to` values for TokenHash links.
 - **ops(auth):** added a reproducible Supabase Management API script and runbook for applying Resend SMTP and template config.
 
+## v0.14.11 — 2026-05-02
+
+Mark as unread — operators can now flag any conversation as unread from the `...` actions menu. Sets `unread_count = 1`, the green dot appears in the sidebar immediately (optimistic update), and the conversation is deselected so it bubbles to the top of the inbox list.
+
+- **feat(inbox):** added "Mark as unread" item to `ConversationActionsMenu` with `MailIcon`
+- **feat(api):** extended `PATCH /api/inbox/conversations/[id]/actions` with `mark_unread` action (`unread_count = 1`)
+- **feat(db):** added `markConversationUnread` adapter and public export
+- **feat(i18n):** `markAsUnread` key added across all 7 locale files
+- **chore:** synced root `package.json` version to match `apps/app` (both now `0.14.11`)
+
 ## v0.14.9 — 2026-05-01
 
 Draft-only campaign responder foundation — adds the structured responder contract, campaign inbound attribution, and a deterministic draft-only finalizer for safe operator-reviewed Futura campaign replies.

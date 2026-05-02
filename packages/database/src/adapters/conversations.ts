@@ -494,20 +494,22 @@ export const listConversationsFromSupabase = async (
 		(conversation) => conversation.id,
 	);
 
-	// Per-conversation message fetch with a per-conversation row cap.
+	// Per-conversation message fetch capped to the latest single message.
 	//
-	// The previous approach used a single .in(conversationIds).order(ASC) query
-	// with no .limit(). PostgREST enforces max_rows=1000 globally, so on a busy
-	// workspace (e.g. 250 conversations × 20 messages = 5000 rows) the oldest
-	// 1000 rows survived and the newest tail of every active thread was silently
-	// dropped. This caused the "stale-then-fresh" symptom where messages from
-	// earlier in the day appeared immediately and the rest popped in 30–60 s
-	// later via the selection-change re-hydration path.
+	// BORD-521: the conversation-list UI only renders the latest message
+	// preview per row. Hydrating up to 50 messages per conversation × 250
+	// conversations on every SSR paid for ~12,500 message rows that were
+	// then thrown away by the renderer. We now fetch exactly the latest
+	// message per conversation; the open thread is re-hydrated separately
+	// via getConversationByIdFromSupabase / the per-conversation messages
+	// API, which still returns the full history.
 	//
-	// Fix: fetch the most-recent MAX_MESSAGES_PER_CONVERSATION rows per
-	// conversation in parallel. DESC ordering keeps the newest messages; they
-	// are reversed to ASC before being stored so render order is correct.
-	const MAX_MESSAGES_PER_CONVERSATION = 50;
+	// Historical context: an earlier .in(conversationIds) query without
+	// .limit() ran into PostgREST max_rows=1000 and silently dropped the
+	// newest tails of active threads. We keep the per-conversation parallel
+	// fetch shape (batched to protect the connection pool) but cap each
+	// query at LIST_PREVIEW_MESSAGES_PER_CONVERSATION = 1 row.
+	const LIST_PREVIEW_MESSAGES_PER_CONVERSATION = 1;
 	const messagesByConversation = new Map<string, Message[]>();
 
 	if (conversationIds.length > 0) {
@@ -523,7 +525,7 @@ export const listConversationsFromSupabase = async (
 						.eq("workspace_id", resolvedWorkspaceId)
 						.eq("conversation_id", cid)
 						.order("created_at", { ascending: false })
-						.limit(MAX_MESSAGES_PER_CONVERSATION),
+						.limit(LIST_PREVIEW_MESSAGES_PER_CONVERSATION),
 				),
 			);
 			for (let j = 0; j < batch.length; j++) {
@@ -796,6 +798,37 @@ export const markConversationReadInSupabase = async (
 
 	if (updateResult.error) {
 		throw new Error(`mark conversation read: ${updateResult.error.message}`);
+	}
+
+	const conversation = updateResult.data;
+	if (!conversation) {
+		return null;
+	}
+
+	return hydrateConversationRow(admin, conversation);
+};
+
+export const markConversationUnreadInSupabase = async (
+	admin: SupabaseClient<Database>,
+	conversationId: string,
+	workspaceId: string,
+): Promise<Conversation | null> => {
+	const { workspaceId: resolvedWorkspaceId } = await resolveWorkspaceContext(
+		admin,
+		{ workspaceId },
+	);
+	// Set unread_count to 1 — enough to trigger the green dot and top-sort.
+	// The real count will be recalculated on the next inbound webhook.
+	const updateResult = await admin
+		.from("conversations")
+		.update({ unread_count: 1 })
+		.eq("id", conversationId)
+		.eq("workspace_id", resolvedWorkspaceId)
+		.select("*")
+		.maybeSingle();
+
+	if (updateResult.error) {
+		throw new Error(`mark conversation unread: ${updateResult.error.message}`);
 	}
 
 	const conversation = updateResult.data;

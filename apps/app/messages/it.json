@@ -857,7 +857,8 @@
 			"inbound": "Inbound",
 			"outbound": "Outbound",
 			"matchCount": "{formattedCount} corrispondenze",
-			"noMessagesFound": "Nessun messaggio trovato"
+			"noMessagesFound": "Nessun messaggio trovato",
+			"noPhoneMatch": "No matches for that number"
 		},
 		"workspace": {
 			"operatorFallback": "Operatore",
@@ -976,7 +977,8 @@
 			"muteFor24Hours": "Per 24 ore",
 			"muteUntilUnmute": "Finché non riattivo",
 			"archiveConversation": "Archivia conversazione",
-			"unarchiveConversation": "Annulla archiviazione conversazione"
+			"unarchiveConversation": "Annulla archiviazione conversazione",
+			"markAsUnread": "Segna come non letto"
 		},
 		"newConversation": {
 			"title": "Nuovo messaggio",

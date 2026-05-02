@@ -99,6 +99,7 @@ import {
 	listWebhookRejectionsFromSupabase,
 	listWorkspaceMembersInSupabase,
 	markConversationReadInSupabase,
+	markConversationUnreadInSupabase,
 	materializeCampaignRecipientsInSupabase,
 	pauseCampaignInSupabase,
 	previewCampaignMaterializationInSupabase,
@@ -1343,6 +1344,17 @@ export const markConversationRead = async (
 	workspaceId: string,
 ): Promise<Conversation | null> => {
 	return markConversationReadInSupabase(
+		createAdminClient(),
+		conversationId,
+		workspaceId,
+	);
+};
+
+export const markConversationUnread = async (
+	conversationId: string,
+	workspaceId: string,
+): Promise<Conversation | null> => {
+	return markConversationUnreadInSupabase(
 		createAdminClient(),
 		conversationId,
 		workspaceId,

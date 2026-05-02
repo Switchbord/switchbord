@@ -24,6 +24,7 @@ const actionSchema = z
 			"unarchive",
 			"close", // legacy alias for archive
 			"reopen", // legacy alias for unarchive
+			"mark_unread",
 		]),
 		muteUntil: z.string().optional(),
 	})
@@ -114,6 +115,9 @@ export const PATCH = async (request: Request, context: RouteContext) => {
 			case "reopen": // legacy alias
 				patch.closed_at = null;
 				patch.archived_at = null;
+				break;
+			case "mark_unread":
+				patch.unread_count = 1;
 				break;
 		}
 
