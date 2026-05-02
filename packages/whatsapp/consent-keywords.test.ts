@@ -112,9 +112,7 @@ describe("detectConsentKeyword", () => {
 
 	it("returns null for a typical Italian conversation reply", () => {
 		expect(
-			detectConsentKeyword(
-				"Comunque offerte mare seconda settimana di giugno",
-			),
+			detectConsentKeyword("Comunque offerte mare seconda settimana di giugno"),
 		).toBeNull();
 	});
 
