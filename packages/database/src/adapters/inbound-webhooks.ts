@@ -7,6 +7,7 @@ import {
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Json } from "../../types";
 import { nowIso } from "./shared";
+import { compileTransactionalTemplateComponents } from "./transactional-template-sends";
 
 export type InboundWebhookActionType = "transactional_template_send";
 export type InboundWebhookRunStatus =
@@ -451,6 +452,10 @@ const sanitizeMappedRequestForRunLog = (value: Record<string, unknown>): Json =>
 			: {}),
 	});
 
+const PATH_PREFIX = "path:";
+const LITERAL_PREFIX = "literal:";
+const JSON_PREFIX = "json:";
+
 const getByDotPath = (input: unknown, path: string): unknown => {
 	if (!path) return undefined;
 	return path.split(".").reduce<unknown>((current, segment) => {
@@ -465,15 +470,75 @@ const getByDotPath = (input: unknown, path: string): unknown => {
 	}, input);
 };
 
+const resolveMappingValue = (payload: unknown, expression: string): unknown => {
+	if (expression.startsWith(PATH_PREFIX)) {
+		return getByDotPath(payload, expression.slice(PATH_PREFIX.length).trim());
+	}
+	if (expression.startsWith(LITERAL_PREFIX)) {
+		return expression.slice(LITERAL_PREFIX.length);
+	}
+	if (expression.startsWith(JSON_PREFIX)) {
+		try {
+			return JSON.parse(expression.slice(JSON_PREFIX.length));
+		} catch {
+			return undefined;
+		}
+	}
+	return getByDotPath(payload, expression);
+};
+
+const shouldCreateArrayForChild = (segment: string, nextSegment: string) =>
+	segment === "url" && /^\d+$/.test(nextSegment);
+
+const setByDotPath = (
+	target: Record<string, unknown>,
+	path: string,
+	value: unknown,
+) => {
+	const segments = path.split(".").filter(Boolean);
+	if (segments.length === 0) return;
+	let current: Record<string, unknown> | unknown[] = target;
+	segments.forEach((segment, index) => {
+		const isLast = index === segments.length - 1;
+		if (isLast) {
+			if (Array.isArray(current) && /^\d+$/.test(segment)) {
+				current[Number(segment)] = value;
+			} else {
+				(current as Record<string, unknown>)[segment] = value;
+			}
+			return;
+		}
+
+		const nextSegment = segments[index + 1] ?? "";
+		const nextContainer = shouldCreateArrayForChild(segment, nextSegment)
+			? []
+			: {};
+		if (Array.isArray(current) && /^\d+$/.test(segment)) {
+			const numericSegment = Number(segment);
+			if (!current[numericSegment]) {
+				current[numericSegment] = nextContainer;
+			}
+			current = current[numericSegment] as Record<string, unknown> | unknown[];
+			return;
+		}
+
+		const record = current as Record<string, unknown>;
+		if (!record[segment]) {
+			record[segment] = nextContainer;
+		}
+		current = record[segment] as Record<string, unknown> | unknown[];
+	});
+};
+
 export const mapInboundWebhookPayload = (
 	payload: unknown,
 	mapping: InboundWebhookMapping,
 ): Record<string, unknown> => {
 	const mapped: Record<string, unknown> = {};
-	for (const [target, path] of Object.entries(mapping)) {
-		const value = getByDotPath(payload, path);
+	for (const [target, expression] of Object.entries(mapping)) {
+		const value = resolveMappingValue(payload, expression);
 		if (value !== undefined) {
-			mapped[target] = value;
+			setByDotPath(mapped, target, value);
 		}
 	}
 	return mapped;
@@ -552,6 +617,36 @@ const validateMappedRequest = (
 			code: "missing_recipient",
 			message: "Mapping must resolve a recipient phone number.",
 		};
+	}
+
+	if (
+		mappedRequest.parameters &&
+		typeof mappedRequest.parameters === "object" &&
+		!Array.isArray(mappedRequest.parameters)
+	) {
+		try {
+			compileTransactionalTemplateComponents(
+				mappedRequest.parameters as Parameters<
+					typeof compileTransactionalTemplateComponents
+				>[0],
+			);
+		} catch (error) {
+			const code =
+				error &&
+				typeof error === "object" &&
+				"code" in error &&
+				typeof error.code === "string"
+					? error.code
+					: "invalid_template_parameters";
+			return {
+				ok: false,
+				code,
+				message:
+					error instanceof Error
+						? error.message
+						: "Template parameters are invalid.",
+			};
+		}
 	}
 
 	return { ok: true };

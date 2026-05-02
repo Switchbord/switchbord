@@ -3,6 +3,7 @@ import {
 	type InboundWebhookMapping,
 	listInboundWebhookConfigs,
 	listInboundWebhookRuns,
+	listTemplates,
 } from "@repo/database";
 import { NextResponse } from "next/server";
 import { requireDeveloperConfigAccess } from "@/lib/settings-auth";
@@ -35,12 +36,23 @@ const parseList = (value: unknown): string[] | undefined => {
 export const GET = async () => {
 	try {
 		const { workspaceId } = await requireDeveloperConfigAccess();
-		const [configs, runs] = await Promise.all([
+		const [configs, runs, templates] = await Promise.all([
 			listInboundWebhookConfigs(workspaceId),
 			listInboundWebhookRuns({ workspaceId, limit: 20 }),
+			listTemplates(200, 0, workspaceId),
 		]);
+		const approvedUtilityTemplates = templates.filter(
+			(template) =>
+				template.status === "approved" &&
+				template.category === "utility" &&
+				!template.workspaceHidden,
+		);
 
-		return NextResponse.json({ configs, runs });
+		return NextResponse.json({
+			configs,
+			runs,
+			templates: approvedUtilityTemplates,
+		});
 	} catch (error) {
 		if (error instanceof Error && error.message === "unauthenticated") {
 			return NextResponse.json({ error: "unauthenticated" }, { status: 401 });
