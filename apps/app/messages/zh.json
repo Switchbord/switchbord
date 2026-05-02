@@ -233,7 +233,6 @@
 			},
 			"items": {
 				"general": "通用",
-				"team": "团队",
 				"whatsapp": "WhatsApp",
 				"inbox": "收件箱",
 				"messaging": "消息",
@@ -242,7 +241,8 @@
 				"data": "数据",
 				"developers": "开发者",
 				"billing": "账单",
-				"workspaces": "工作区"
+				"workspaces": "工作区",
+				"userManagement": "用户管理"
 			}
 		},
 		"general": {
@@ -536,10 +536,10 @@
 				"developer": "Developer",
 				"apiKeys": "API keys",
 				"operations": "Operations",
-				"access": "Access",
 				"rollout": "Rollout",
 				"usage": "Usage",
-				"aiProviders": "AI Providers"
+				"aiProviders": "AI Providers",
+				"userManagement": "用户管理"
 			},
 			"workspaceProfile": {
 				"title": "Workspace profile",

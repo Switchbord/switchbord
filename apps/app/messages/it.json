@@ -233,7 +233,7 @@
 			},
 			"items": {
 				"general": "Generale",
-				"team": "Team",
+				"userManagement": "Gestione Utenti",
 				"whatsapp": "WhatsApp",
 				"inbox": "Posta in arrivo",
 				"messaging": "Messaggistica",
@@ -536,10 +536,10 @@
 				"developer": "Developer",
 				"apiKeys": "API keys",
 				"operations": "Operations",
-				"access": "Access",
 				"rollout": "Rollout",
 				"usage": "Usage",
-				"aiProviders": "AI Providers"
+				"aiProviders": "AI Providers",
+				"userManagement": "Gestione Utenti"
 			},
 			"workspaceProfile": {
 				"title": "Workspace profile",

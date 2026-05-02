@@ -233,7 +233,6 @@
 			},
 			"items": {
 				"general": "Allgemein",
-				"team": "Team",
 				"whatsapp": "WhatsApp",
 				"inbox": "Posteingang",
 				"messaging": "Messaging",
@@ -242,7 +241,8 @@
 				"data": "Daten",
 				"developers": "Entwickler",
 				"billing": "Abrechnung",
-				"workspaces": "Workspaces"
+				"workspaces": "Workspaces",
+				"userManagement": "Benutzerverwaltung"
 			}
 		},
 		"general": {
@@ -536,10 +536,10 @@
 				"developer": "Developer",
 				"apiKeys": "API keys",
 				"operations": "Operations",
-				"access": "Access",
 				"rollout": "Rollout",
 				"usage": "Usage",
-				"aiProviders": "AI Providers"
+				"aiProviders": "AI Providers",
+				"userManagement": "Benutzerverwaltung"
 			},
 			"workspaceProfile": {
 				"title": "Workspace profile",
