@@ -18,6 +18,8 @@ import {
 } from "lucide-react";
 import type { Metadata } from "next";
 import { createMetadata } from "@repo/seo/metadata";
+import { JsonLd } from "@repo/seo/json-ld";
+import type { FAQPage, WithContext } from "@repo/seo/json-ld";
 import { getTranslations } from "next-intl/server";
 import { LandingNav } from "@/components/landing-nav";
 
@@ -220,6 +222,61 @@ const faqItems = [
 	"source",
 ] as const;
 
+const faqPageJsonLd: WithContext<FAQPage> = {
+	"@context": "https://schema.org" as const,
+	"@type": "FAQPage" as const,
+	mainEntity: [
+		{
+			"@type": "Question" as const,
+			name: "Can I really self-host for free?",
+			acceptedAnswer: {
+				"@type": "Answer" as const,
+				text: "Yes. Switchbord is AGPLv3 open source. Clone the repo, run `docker compose up`, and you have the full platform running on your own servers at no cost. The Community plan has no artificial limits on messages or contacts.",
+			},
+		},
+		{
+			"@type": "Question" as const,
+			name: "Is Switchbord GDPR-compliant?",
+			acceptedAnswer: {
+				"@type": "Answer" as const,
+				text: "The Cloud and Enterprise plans host all data exclusively in EU data centres, making GDPR compliance straightforward. With the Community (self-hosted) plan, you choose where your data lives — full control is in your hands.",
+			},
+		},
+		{
+			"@type": "Question" as const,
+			name: "How does the pricing model work for the Cloud plan?",
+			acceptedAnswer: {
+				"@type": "Answer" as const,
+				text: "The Cloud plan is currently in alpha at $49 per workspace per month. This flat fee covers managed hosting, backups, and email support. We will announce pricing changes with at least 60 days notice. Contact us to lock in your alpha rate.",
+			},
+		},
+		{
+			"@type": "Question" as const,
+			name: "How many team seats are included?",
+			acceptedAnswer: {
+				"@type": "Answer" as const,
+				text: "All plans are priced per workspace, not per seat. Invite as many team members as you need without worrying about per-user fees.",
+			},
+		},
+		{
+			"@type": "Question" as const,
+			name: "Do I get full API access?",
+			acceptedAnswer: {
+				"@type": "Answer" as const,
+				text: "Yes, every plan includes the full REST API and webhook capabilities. There are no feature-gated API tiers. Build whatever integrations you need without hitting artificial walls.",
+			},
+		},
+		{
+			"@type": "Question" as const,
+			name: "Is the source code really open?",
+			acceptedAnswer: {
+				"@type": "Answer" as const,
+				text: "Absolutely. The entire Switchbord codebase is on GitHub under the AGPLv3 licence. You can read every line, open issues, submit pull requests, and even fork the project. Transparent by default.",
+			},
+		},
+	],
+};
+
 function CheckCell({
 	value,
 	t,
@@ -264,6 +321,7 @@ const PricingPage = async () => {
 
 	return (
 		<div className="min-h-screen bg-background text-foreground">
+			<JsonLd code={faqPageJsonLd} />
 			<LandingNav />
 
 			{/* Hero */}

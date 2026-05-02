@@ -21,6 +21,8 @@ import {
 	ZapIcon,
 } from "lucide-react";
 import type { Route } from "next";
+import { JsonLd } from "@repo/seo/json-ld";
+import type { Organization, WithContext } from "@repo/seo/json-ld";
 import Link from "next/link";
 import { getTranslations } from "next-intl/server";
 import { GitHubStarsBadge } from "@/components/github-stars";
@@ -173,12 +175,27 @@ const PreviewCard = ({
 	</div>
 );
 
+const organizationJsonLd: WithContext<Organization> = {
+	"@context": "https://schema.org",
+	"@type": "Organization",
+	name: "Switchbord",
+	url: "https://switchbord.ai",
+	logo: "https://switchbord.ai/switchbord_icon_transparent.png",
+	description:
+		"Open-source WhatsApp operations platform. Manage broadcasts, templates, and customer conversations.",
+	sameAs: [
+		"https://github.com/GBVAI/switchbord",
+		"https://twitter.com/switchbord_ai",
+	],
+};
+
 const Page = async () => {
 	const t = await getTranslations("home");
 	const footer = await getTranslations("footer");
 
 	return (
 		<div className="min-h-screen bg-background text-foreground">
+			<JsonLd code={organizationJsonLd} />
 			<LandingNav />
 
 			{/* Hero */}
