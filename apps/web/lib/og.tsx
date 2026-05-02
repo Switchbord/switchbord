@@ -168,20 +168,34 @@ export function buildOgImage({
 }
 
 /**
- * Fetch the white wordmark PNG and return a base64 data URL.
- * Supports both absolute URLs (production/preview) and relative paths (local).
+ * Read the white wordmark PNG from the public/ directory at build/runtime
+ * and return a base64 data URL.
+ *
+ * Earlier this implementation fetched `${baseUrl}/switchbord_wordmark_…png`
+ * via HTTP, falling back to `http://localhost:3001` when VERCEL_URL was
+ * unset. That works on Vercel but causes `ECONNREFUSED` during GitHub
+ * Actions prerender (no local server, no VERCEL_URL). Reading from disk
+ * is environment-independent and works in both Node.js and Edge OG
+ * runtimes — `next/og` evaluates these routes in a Node-like context
+ * during static generation.
  */
-export async function fetchWordmarkDataUrl(baseUrl: string): Promise<string> {
-	const url = `${baseUrl}/switchbord_wordmark_transparent_white.png`;
-	const res = await fetch(url);
-	const buffer = await res.arrayBuffer();
-	const b64 = Buffer.from(buffer).toString("base64");
+export async function fetchWordmarkDataUrl(_baseUrl?: string): Promise<string> {
+	const fs = await import("node:fs/promises");
+	const path = await import("node:path");
+	const filePath = path.join(
+		process.cwd(),
+		"public",
+		"switchbord_wordmark_transparent_white.png",
+	);
+	const buffer = await fs.readFile(filePath);
+	const b64 = buffer.toString("base64");
 	return `data:image/png;base64,${b64}`;
 }
 
 /**
- * Derive the site base URL from the Vercel environment or fall back to localhost.
- * Used in opengraph-image.tsx files to fetch public assets.
+ * Retained for compatibility with callers that pass the result into
+ * `fetchWordmarkDataUrl` — now unused by the wordmark loader, but other
+ * places (e.g. metadata canonical URLs) still rely on this helper.
  */
 export function getSiteBaseUrl(): string {
 	if (process.env.VERCEL_URL) {
