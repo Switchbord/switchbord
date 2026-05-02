@@ -172,7 +172,8 @@ const formatCurrency = (value: number) =>
 const DEFAULT_INBOX_PAGE_SIZE = 250;
 const NO_TEMPLATE_VALUE = "__none__";
 
-const toTimestamp = (value: string) => {
+const toTimestamp = (value: string | null | undefined) => {
+	if (!value) return 0;
 	const timestamp = new Date(value).getTime();
 	return Number.isNaN(timestamp) ? 0 : timestamp;
 };
@@ -282,7 +283,8 @@ const conversationRowFieldsEqual = (a: Conversation, b: Conversation) => {
 	if (
 		a.contact?.id !== b.contact?.id ||
 		a.contact?.name !== b.contact?.name ||
-		a.contact?.phoneNumber !== b.contact?.phoneNumber
+		a.contact?.phoneNumber !== b.contact?.phoneNumber ||
+		a.contact?.lastSeenAt !== b.contact?.lastSeenAt
 	) {
 		return false;
 	}
@@ -537,10 +539,18 @@ export const applyRealtimeMessageToConversations = ({
 				: message.direction === "outbound" && clearUnreadForOutbound
 					? 0
 					: conversation.unreadCount;
+		const messageTimestamp = toTimestamp(message.createdAt);
+		const currentLastSeenAt = conversation.contact.lastSeenAt;
+		const nextContact =
+			message.direction === "inbound" &&
+			messageTimestamp > toTimestamp(currentLastSeenAt)
+				? { ...conversation.contact, lastSeenAt: message.createdAt }
+				: conversation.contact;
 		const candidate: Conversation = {
 			...conversation,
+			contact: nextContact,
 			lastMessageAt:
-				toTimestamp(message.createdAt) > toTimestamp(conversation.lastMessageAt)
+				messageTimestamp > toTimestamp(conversation.lastMessageAt)
 					? message.createdAt
 					: conversation.lastMessageAt,
 			unreadCount,

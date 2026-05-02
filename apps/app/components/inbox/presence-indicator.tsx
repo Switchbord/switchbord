@@ -1,8 +1,9 @@
 // BORD-347: derive online / last-seen from `contacts.last_seen_at`.
 //
 // No polling. No per-contact realtime. The last_seen_at is bumped on every
-// inbound message in the webhook pipeline (see upsertInboundContact). Online
-// is derived at query time as (now() - last_seen_at) < 2 minutes.
+// inbound message in the webhook pipeline (see upsertInboundContact) and the
+// inbox also patches it from inbound message realtime records while the
+// conversation is open. Online is derived from (now() - last_seen_at) < 2 minutes.
 
 "use client";
 
@@ -75,6 +76,18 @@ export const formatLastSeen = (
 	return sameYear ? monthDay : `${monthDay} ${then.getFullYear()}`;
 };
 
+export const buildCustomerPresenceLabel = ({
+	lastSeenAt,
+	now = new Date(),
+}: {
+	readonly lastSeenAt: string | null | undefined;
+	readonly now?: Date;
+}): string | null => {
+	if (isContactOnline(lastSeenAt, now)) return "Customer online";
+	const seen = formatLastSeen(lastSeenAt, now);
+	return seen ? `Customer last seen ${seen}` : null;
+};
+
 interface PresenceIndicatorProps {
 	readonly lastSeenAt: string | null | undefined;
 	readonly className?: string;
@@ -98,8 +111,9 @@ export const PresenceIndicator = ({
 	}, []);
 	if (!mounted) return null;
 
-	const online = isContactOnline(lastSeenAt);
-	const seen = formatLastSeen(lastSeenAt);
+	const now = new Date();
+	const online = isContactOnline(lastSeenAt, now);
+	const label = buildCustomerPresenceLabel({ lastSeenAt, now });
 
 	if (variant === "dot-only") {
 		if (!online) return null;
@@ -116,6 +130,8 @@ export const PresenceIndicator = ({
 		);
 	}
 
+	if (!label) return null;
+
 	if (online) {
 		return (
 			<span
@@ -127,12 +143,10 @@ export const PresenceIndicator = ({
 				{showDot && variant !== "text-only" ? (
 					<span className="size-1.5 rounded-full bg-emerald-500" />
 				) : null}
-				<span>online</span>
+				<span>{label}</span>
 			</span>
 		);
 	}
-
-	if (!seen) return null;
 
 	return (
 		<span
@@ -141,7 +155,7 @@ export const PresenceIndicator = ({
 				className,
 			)}
 		>
-			<span>Last seen {seen}</span>
+			<span>{label}</span>
 		</span>
 	);
 };

@@ -20,6 +20,7 @@ export interface RelativeTimeProps {
 	/** ISO string, Date, or ms timestamp */
 	readonly value: string | number | Date | null | undefined;
 	readonly className?: string;
+	readonly title?: string;
 	/** Refresh cadence in ms (default 60_000 — one minute). Set to 0 to disable. */
 	readonly refreshMs?: number;
 	/** Text to show before hydration / when value is missing. Default: "". */
@@ -39,6 +40,7 @@ const toIso = (value: string | number | Date): string | null => {
 export const RelativeTime = ({
 	value,
 	className,
+	title,
 	refreshMs = 60_000,
 	fallback = "",
 }: RelativeTimeProps) => {
@@ -54,7 +56,9 @@ export const RelativeTime = ({
 
 	if (!value) {
 		return (
-			<time className={cn("tabular-nums", className)}>{fallback}</time>
+			<time className={cn("tabular-nums", className)} title={title}>
+				{fallback}
+			</time>
 		);
 	}
 
@@ -65,6 +69,7 @@ export const RelativeTime = ({
 		<time
 			className={cn("tabular-nums", className)}
 			dateTime={iso ?? undefined}
+			title={title}
 			suppressHydrationWarning
 		>
 			{text}
