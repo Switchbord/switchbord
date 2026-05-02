@@ -4,6 +4,7 @@ const appendOutboundMessageMock = vi.hoisted(() => vi.fn());
 const autoAssignConversationOnReplyMock = vi.hoisted(() => vi.fn());
 const createAdminClientMock = vi.hoisted(() => vi.fn());
 const listConversationMessagesMock = vi.hoisted(() => vi.fn());
+const markConversationReadMock = vi.hoisted(() => vi.fn());
 const resolveAccessMock = vi.hoisted(() => vi.fn());
 
 vi.mock("@repo/analytics/server", () => ({
@@ -26,6 +27,7 @@ vi.mock("@repo/database", () => ({
 	autoAssignConversationOnReply: autoAssignConversationOnReplyMock,
 	createAdminClient: createAdminClientMock,
 	listConversationMessages: listConversationMessagesMock,
+	markConversationRead: markConversationReadMock,
 }));
 
 vi.mock("@repo/storage", () => ({
@@ -304,12 +306,14 @@ describe("POST inbox conversation messages", () => {
 		autoAssignConversationOnReplyMock.mockReset();
 		createAdminClientMock.mockReset();
 		listConversationMessagesMock.mockReset();
+		markConversationReadMock.mockReset();
 		resolveAccessMock.mockReset();
 		resolveAccessMock.mockResolvedValue({
 			status: "active",
 			workspace: { id: "ws-1" },
 		});
 		appendOutboundMessageMock.mockResolvedValue({ id: "msg-1" });
+		markConversationReadMock.mockResolvedValue({ id: "conv-1" });
 		autoAssignConversationOnReplyMock.mockResolvedValue(true);
 		mockAssetLookup(["assets/ws-1/Futura1-abcdef123456-asset-1.jpeg"]);
 	});
@@ -362,6 +366,7 @@ describe("POST inbox conversation messages", () => {
 			}),
 			"ws-1",
 		);
+		expect(markConversationReadMock).toHaveBeenCalledWith("conv-1", "ws-1");
 	});
 
 	it("accepts legacy workspace attachment image headers recorded as jpeg asset files", async () => {
@@ -650,8 +655,26 @@ describe("POST inbox conversation messages", () => {
 		expect(autoAssignConversationOnReplyMock).toHaveBeenCalledTimes(1);
 	});
 
+	it("does not fail the send when mark-read reconciliation throws after append", async () => {
+		markConversationReadMock.mockRejectedValue(
+			new Error("read receipt write failed"),
+		);
+
+		const response = await POST(
+			new Request("http://localhost/api/inbox/conversations/conv-1/messages", {
+				method: "POST",
+				headers: { "content-type": "application/json" },
+				body: JSON.stringify({ body: "Queued reply" }),
+			}),
+			{ params: Promise.resolve({ conversationId: "conv-1" }) },
+		);
+
+		expect(response.status).toBe(201);
+		expect(appendOutboundMessageMock).toHaveBeenCalled();
+		expect(markConversationReadMock).toHaveBeenCalledWith("conv-1", "ws-1");
+	});
+
 	it("does not fail the send when auto-assign throws (fire-and-forget error handling)", async () => {
-		// Simulate a transient DB failure on the assignment step.
 		autoAssignConversationOnReplyMock.mockRejectedValue(
 			new Error("db connection error"),
 		);

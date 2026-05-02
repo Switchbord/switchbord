@@ -105,6 +105,28 @@ describe("send queue helpers", () => {
 		expect(result.messages).toEqual([serverMessage]);
 	});
 
+	it("clears unread count when an outbound send is accepted", () => {
+		const conversation = {
+			id: "conv-1",
+			lastMessageAt: "2026-04-29T10:00:00Z",
+			unreadCount: 3,
+			messages: [message({ id: "local-1", deliveryStatus: "queued" })],
+		};
+		const serverMessage = message({
+			id: "msg-1",
+			deliveryStatus: "accepted",
+			createdAt: "2026-04-29T10:00:03Z",
+		});
+
+		expect(
+			markPendingSendAccepted(
+				conversation,
+				{ localMessageId: "local-1" },
+				serverMessage,
+			).unreadCount,
+		).toBe(0);
+	});
+
 	it("dedupes a server message that arrived before the local send was accepted", () => {
 		const serverMessage = message({
 			id: "msg-1",

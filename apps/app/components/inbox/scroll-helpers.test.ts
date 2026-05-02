@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
 	isWithinBottomThreshold,
 	NEAR_BOTTOM_THRESHOLD_PX,
+	resolveMessagePaneScrollIntent,
 } from "./scroll-helpers";
 
 describe("isWithinBottomThreshold", () => {
@@ -51,5 +52,92 @@ describe("isWithinBottomThreshold", () => {
 	it("exposes a sensible default threshold", () => {
 		expect(NEAR_BOTTOM_THRESHOLD_PX).toBeGreaterThan(0);
 		expect(NEAR_BOTTOM_THRESHOLD_PX).toBeLessThan(500);
+	});
+});
+
+describe("resolveMessagePaneScrollIntent", () => {
+	it("defaults a newly selected conversation to the bottom", () => {
+		expect(
+			resolveMessagePaneScrollIntent({
+				previousConversationId: "a",
+				currentConversationId: "b",
+				previousMessageCount: 10,
+				currentMessageCount: 1,
+				latestMessageDirection: "inbound",
+				hasRememberedScrollPosition: false,
+				viewportMetrics: {
+					scrollTop: 0,
+					scrollHeight: 2000,
+					clientHeight: 400,
+				},
+			}),
+		).toBe("bottom");
+	});
+
+	it("restores remembered conversation position instead of jumping to bottom", () => {
+		expect(
+			resolveMessagePaneScrollIntent({
+				previousConversationId: "a",
+				currentConversationId: "b",
+				previousMessageCount: 10,
+				currentMessageCount: 20,
+				latestMessageDirection: "inbound",
+				hasRememberedScrollPosition: true,
+			}),
+		).toBe("restore");
+	});
+
+	it("keeps bottom through preview-to-full initial materialization", () => {
+		expect(
+			resolveMessagePaneScrollIntent({
+				previousConversationId: "a",
+				currentConversationId: "a",
+				previousMessageCount: 1,
+				currentMessageCount: 24,
+				latestMessageDirection: "inbound",
+				hasRememberedScrollPosition: false,
+				viewportMetrics: {
+					scrollTop: 0,
+					scrollHeight: 3000,
+					clientHeight: 400,
+				},
+			}),
+		).toBe("bottom");
+	});
+
+	it("preserves history position for inbound messages when far from bottom", () => {
+		expect(
+			resolveMessagePaneScrollIntent({
+				previousConversationId: "a",
+				currentConversationId: "a",
+				previousMessageCount: 24,
+				currentMessageCount: 25,
+				latestMessageDirection: "inbound",
+				hasRememberedScrollPosition: false,
+				viewportMetrics: {
+					scrollTop: 0,
+					scrollHeight: 3000,
+					clientHeight: 400,
+				},
+			}),
+		).toBe("preserve");
+	});
+
+	it("sticks outbound messages to the bottom", () => {
+		expect(
+			resolveMessagePaneScrollIntent({
+				previousConversationId: "a",
+				currentConversationId: "a",
+				previousMessageCount: 24,
+				currentMessageCount: 25,
+				latestMessageDirection: "outbound",
+				hasRememberedScrollPosition: false,
+				viewportMetrics: {
+					scrollTop: 0,
+					scrollHeight: 3000,
+					clientHeight: 400,
+				},
+			}),
+		).toBe("bottom");
 	});
 });

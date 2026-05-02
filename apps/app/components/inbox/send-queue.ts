@@ -115,7 +115,7 @@ export const buildOptimisticMessage = ({
 });
 
 export const markPendingSendAccepted = <
-	TConversation extends { messages: readonly Message[] },
+	TConversation extends { messages: readonly Message[]; unreadCount?: number },
 >(
 	conversation: TConversation,
 	request: Pick<PendingSendRequest, "localMessageId">,
@@ -123,6 +123,7 @@ export const markPendingSendAccepted = <
 ): TConversation => ({
 	...conversation,
 	lastMessageAt: serverMessage.createdAt,
+	...(typeof conversation.unreadCount === "number" ? { unreadCount: 0 } : {}),
 	messages: replaceLocalMessageByClientId(
 		conversation.messages,
 		request.localMessageId,

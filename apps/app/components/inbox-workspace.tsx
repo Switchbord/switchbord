@@ -54,7 +54,14 @@ import {
 	XIcon,
 } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+	useCallback,
+	useEffect,
+	useLayoutEffect,
+	useMemo,
+	useRef,
+	useState,
+} from "react";
 import { useConversationCacheEffect } from "@/components/inbox/use-conversation-cache-effect";
 import { useInboxNotifications } from "@/hooks/use-inbox-notifications";
 import { usePublishMargaretContext } from "@/hooks/use-publish-margaret-context";
@@ -113,6 +120,10 @@ import { MediaGrid } from "./inbox/message-media";
 import { MsnPopupNotificationCard } from "./inbox/msn-popup-notification";
 import { NewConversationDialog } from "./inbox/new-conversation-dialog";
 import { PresenceIndicator } from "./inbox/presence-indicator";
+import {
+	findRadixViewport,
+	resolveMessagePaneScrollIntent,
+} from "./inbox/scroll-helpers";
 import { SendModeHint } from "./inbox/send-mode-hint";
 import {
 	buildOptimisticMessage,
@@ -288,19 +299,34 @@ const conversationRowFieldsEqual = (a: Conversation, b: Conversation) => {
 	const aMessageIds = a.messages.map((message) => message.id).join("|");
 	const bMessageIds = b.messages.map((message) => message.id).join("|");
 	if (aMessageIds !== bMessageIds) return false;
-	if (a.messages.length === 0) return true;
-	const aLast = a.messages[a.messages.length - 1];
-	const bLast = b.messages[b.messages.length - 1];
-	return (
-		aLast.id === bLast.id &&
-		aLast.body === bLast.body &&
-		aLast.deliveryStatus === bLast.deliveryStatus &&
-		aLast.direction === bLast.direction &&
-		aLast.createdAt === bLast.createdAt &&
-		aLast.media?.type === bLast.media?.type &&
-		aLast.media?.caption === bLast.media?.caption &&
-		aLast.media?.filename === bLast.media?.filename
-	);
+	return a.messages.every((message, index) => {
+		const next = b.messages[index];
+		return (
+			next &&
+			message.id === next.id &&
+			message.body === next.body &&
+			message.deliveryStatus === next.deliveryStatus &&
+			message.direction === next.direction &&
+			message.sendMode === next.sendMode &&
+			message.authorLabel === next.authorLabel &&
+			message.createdAt === next.createdAt &&
+			message.providerMessageId === next.providerMessageId &&
+			message.templateName === next.templateName &&
+			message.meta?.errorCode === next.meta?.errorCode &&
+			message.meta?.interactiveReplyId === next.meta?.interactiveReplyId &&
+			message.meta?.mediaType === next.meta?.mediaType &&
+			message.meta?.clientMessageId === next.meta?.clientMessageId &&
+			message.meta?.client_message_id === next.meta?.client_message_id &&
+			message.media?.type === next.media?.type &&
+			message.media?.url === next.media?.url &&
+			message.media?.s3Key === next.media?.s3Key &&
+			message.media?.mimeType === next.media?.mimeType &&
+			message.media?.sha256 === next.media?.sha256 &&
+			message.media?.caption === next.media?.caption &&
+			message.media?.filename === next.media?.filename &&
+			message.media?.sizeBytes === next.media?.sizeBytes
+		);
+	});
 };
 
 export const shouldRefreshSelectedConversation = ({
@@ -388,8 +414,14 @@ type InboundNotificationHandler = (
 	notification?: MsnPopupNotification | null,
 ) => void;
 
+type RealtimeMessageRecord = Record<string, unknown>;
+
 const getConversationIdFromMessageRecord = (record: Record<string, unknown>) =>
-	typeof record.conversation_id === "string" ? record.conversation_id : null;
+	typeof record.conversation_id === "string"
+		? record.conversation_id
+		: typeof record.conversationId === "string"
+			? record.conversationId
+			: null;
 
 const buildNotificationFromMessageRecord = (
 	record: Record<string, unknown>,
@@ -417,6 +449,115 @@ const buildNotificationFromMessageRecord = (
 			},
 		],
 	});
+
+const getStringField = (
+	record: RealtimeMessageRecord,
+	key: string,
+	alternateKey?: string,
+) => {
+	const value =
+		record[key] ?? (alternateKey ? record[alternateKey] : undefined);
+	return typeof value === "string" ? value : null;
+};
+
+export const buildMessageFromRealtimeRecord = (
+	record: RealtimeMessageRecord,
+	conversation?: Conversation | null,
+): Message | null => {
+	const id = getStringField(record, "id");
+	const direction = getStringField(record, "direction");
+	if (!id || (direction !== "inbound" && direction !== "outbound")) {
+		return null;
+	}
+
+	const deliveryStatus = getStringField(
+		record,
+		"delivery_status",
+		"deliveryStatus",
+	);
+	const sendMode = getStringField(record, "send_mode", "sendMode");
+	return {
+		id,
+		direction,
+		deliveryStatus:
+			deliveryStatus === "queued" ||
+			deliveryStatus === "sent" ||
+			deliveryStatus === "delivered" ||
+			deliveryStatus === "read" ||
+			deliveryStatus === "failed"
+				? deliveryStatus
+				: direction === "inbound"
+					? "delivered"
+					: "sent",
+		sendMode:
+			sendMode === "template" || sendMode === "media" || sendMode === "freeform"
+				? sendMode
+				: undefined,
+		authorLabel:
+			getStringField(record, "author_label", "authorLabel") ??
+			(direction === "inbound"
+				? (conversation?.contact.name ?? "Customer")
+				: "Operator"),
+		body: getStringField(record, "body") ?? "",
+		createdAt:
+			getStringField(record, "created_at", "createdAt") ??
+			new Date().toISOString(),
+	};
+};
+
+export const applyRealtimeMessageToConversations = ({
+	conversations,
+	message,
+	conversationId,
+	selectedConversationId,
+	clearUnreadForOutbound = false,
+}: {
+	readonly conversations: readonly Conversation[];
+	readonly message: Message;
+	readonly conversationId: string;
+	readonly selectedConversationId: string | null;
+	readonly clearUnreadForOutbound?: boolean;
+}): Conversation[] => {
+	let changed = false;
+	const next = conversations.map((conversation) => {
+		if (conversation.id !== conversationId) return conversation;
+
+		const exists = conversation.messages.some(
+			(existing) => existing.id === message.id,
+		);
+		const messages = exists
+			? conversation.messages.map((existing) =>
+					existing.id === message.id ? { ...existing, ...message } : existing,
+				)
+			: mergeMessagesPreservingLocal(conversation.messages, [message]);
+		const unreadCount =
+			message.direction === "inbound" &&
+			conversation.id !== selectedConversationId
+				? conversation.unreadCount + (exists ? 0 : 1)
+				: message.direction === "outbound" && clearUnreadForOutbound
+					? 0
+					: conversation.unreadCount;
+		const candidate: Conversation = {
+			...conversation,
+			lastMessageAt:
+				toTimestamp(message.createdAt) > toTimestamp(conversation.lastMessageAt)
+					? message.createdAt
+					: conversation.lastMessageAt,
+			unreadCount,
+			messages,
+		};
+		if (!conversationRowFieldsEqual(conversation, candidate)) {
+			changed = true;
+			return candidate;
+		}
+		return conversation;
+	});
+	return changed
+		? [...next].sort(
+				(a, b) => toTimestamp(b.lastMessageAt) - toTimestamp(a.lastMessageAt),
+			)
+		: (conversations as Conversation[]);
+};
 
 export const notifyForInboundMessageRecord = async ({
 	record,
@@ -575,6 +716,13 @@ export const InboxWorkspace = ({
 	const pendingConversationRefreshIdsRef = useRef<Set<string>>(new Set());
 	const refreshInFlightCountRef = useRef(0);
 	const latestRefreshRequestRef = useRef(0);
+	const targetedRefreshSequenceRef = useRef(0);
+	const latestTargetedRefreshStartedSeqRef = useRef<Map<string, number>>(
+		new Map(),
+	);
+	const latestTargetedRefreshAppliedSeqRef = useRef<Map<string, number>>(
+		new Map(),
+	);
 	const initialContactStartAttemptedRef = useRef(false);
 	const preferencesLoadedRef = useRef(false);
 	const lastSavedFiltersRef = useRef(JSON.stringify(filters));
@@ -965,6 +1113,19 @@ export const InboxWorkspace = ({
 			const uniqueConversationIds = Array.from(new Set(conversationIds ?? []));
 			const requestId = latestRefreshRequestRef.current + 1;
 			latestRefreshRequestRef.current = requestId;
+			const targetedRequestSeq =
+				uniqueConversationIds.length > 0
+					? targetedRefreshSequenceRef.current + 1
+					: 0;
+			if (targetedRequestSeq > 0) {
+				targetedRefreshSequenceRef.current = targetedRequestSeq;
+			}
+			for (const conversationId of uniqueConversationIds) {
+				latestTargetedRefreshStartedSeqRef.current.set(
+					conversationId,
+					targetedRequestSeq,
+				);
+			}
 			refreshInFlightCountRef.current += 1;
 			if (isMountedRef.current) {
 				setIsRefreshingConversation(true);
@@ -1002,16 +1163,43 @@ export const InboxWorkspace = ({
 				};
 				const refreshedConversations = payload.conversations ?? [];
 
+				if (!isMountedRef.current) {
+					return;
+				}
+
 				if (
-					!isMountedRef.current ||
+					uniqueConversationIds.length === 0 &&
 					latestRefreshRequestRef.current !== requestId
 				) {
 					return;
 				}
 
 				if (uniqueConversationIds.length > 0) {
+					const hydratedAt = Date.now();
+					const applicableRefreshedConversations =
+						refreshedConversations.filter((conversation) => {
+							const latestStartedSeq =
+								latestTargetedRefreshStartedSeqRef.current.get(
+									conversation.id,
+								) ?? targetedRequestSeq;
+							const latestAppliedSeq =
+								latestTargetedRefreshAppliedSeqRef.current.get(
+									conversation.id,
+								) ?? 0;
+							return (
+								targetedRequestSeq === latestStartedSeq &&
+								targetedRequestSeq > latestAppliedSeq
+							);
+						});
+					for (const conversation of applicableRefreshedConversations) {
+						lastHydratedAtRef.current.set(conversation.id, hydratedAt);
+						latestTargetedRefreshAppliedSeqRef.current.set(
+							conversation.id,
+							targetedRequestSeq,
+						);
+					}
 					setLocalConversations((current) =>
-						mergeConversations(current, refreshedConversations),
+						mergeConversations(current, applicableRefreshedConversations),
 					);
 					if (
 						selectedConversationIdRef.current &&
@@ -1024,7 +1212,9 @@ export const InboxWorkspace = ({
 						setSelectedId(selectedConversationIdRef.current);
 					}
 				} else {
-					setLocalConversations(refreshedConversations);
+					setLocalConversations((current) =>
+						mergeConversations(current, refreshedConversations),
+					);
 				}
 			} catch {
 				// Ignore refresh failures; realtime follow-up events can recover state.
@@ -1333,6 +1523,33 @@ export const InboxWorkspace = ({
 			}, 120);
 		};
 
+		const applyRealtimeRecord = (
+			record: Record<string, unknown> | undefined,
+			options: { readonly clearUnreadForOutbound?: boolean } = {},
+		) => {
+			if (!record) return;
+			const conversationId = getConversationIdFromMessageRecord(record);
+			if (!conversationId) return;
+			let updated: Conversation[] | null = null;
+			setLocalConversations((current) => {
+				const conversation = current.find((item) => item.id === conversationId);
+				const message = buildMessageFromRealtimeRecord(record, conversation);
+				if (!message) return current;
+				const next = applyRealtimeMessageToConversations({
+					conversations: current,
+					message,
+					conversationId,
+					selectedConversationId: selectedConversationIdRef.current || null,
+					clearUnreadForOutbound: options.clearUnreadForOutbound,
+				});
+				updated = next;
+				return next;
+			});
+			if (updated) {
+				localConversationsRef.current = updated;
+			}
+		};
+
 		const handleMessageChange = (event: {
 			eventType?: string;
 			new?: Record<string, unknown>;
@@ -1343,6 +1560,9 @@ export const InboxWorkspace = ({
 				record && typeof record.conversation_id === "string"
 					? record.conversation_id
 					: null;
+			if (event.eventType === "INSERT" || event.eventType === "UPDATE") {
+				applyRealtimeRecord(event.new);
+			}
 			queueConversationRefresh(conversationId);
 			const notification = buildNotificationForRealtimePayload({
 				eventType: event.eventType,
@@ -1409,6 +1629,9 @@ export const InboxWorkspace = ({
 							: typeof payload.conversation_id === "string"
 								? payload.conversation_id
 								: null;
+					applyRealtimeRecord(payload as Record<string, unknown>, {
+						clearUnreadForOutbound: true,
+					});
 					queueConversationRefresh(cid);
 					const notification = buildNotificationForRealtimePayload(payload);
 					if (notification) {
@@ -1494,6 +1717,7 @@ export const InboxWorkspace = ({
 					return {
 						...conversation,
 						lastMessageAt: request.message.createdAt,
+						unreadCount: 0,
 						messages: [...conversation.messages, request.message],
 					};
 				}),
@@ -1743,6 +1967,7 @@ export const InboxWorkspace = ({
 					return {
 						...conversation,
 						lastMessageAt: optimisticMessage.createdAt,
+						unreadCount: 0,
 						messages: [...conversation.messages, optimisticMessage],
 					};
 				}),
@@ -2138,48 +2363,84 @@ export const InboxWorkspace = ({
 	}, [fetchPendingDrafts, selectedConversation?.id, draftsEndpointMissing]);
 
 	// Auto-scroll to newest message when conversation opens or messages arrive.
-	// Smart behaviour (BORD-344):
-	//   - Always scroll when the conversation id changes (operator just
-	//     selected a different thread).
-	//   - On new message arrivals, only scroll if the user is already near
-	//     the bottom (within 120px) OR the latest message is outbound. This
-	//     preserves scroll position while the operator is reviewing history.
+	// Default to the bottom for a newly selected thread unless the operator has
+	// scrolled in that conversation before. Keep the pane bottom-stuck while the
+	// one-message list preview hydrates into the full historical thread.
 	const prevMessageCountRef = useRef(0);
 	const prevConversationIdRef = useRef<string | null>(null);
+	const conversationScrollPositionsRef = useRef<Map<string, number>>(new Map());
+	const restoredConversationIdRef = useRef<string | null>(null);
+
 	useEffect(() => {
 		const el = messagesEndRef.current;
+		const conversationId = selectedConversation?.id ?? null;
+		const viewport = findRadixViewport(el);
+		if (!viewport || !conversationId) return;
+
+		const handleScroll = () => {
+			conversationScrollPositionsRef.current.set(
+				conversationId,
+				viewport.scrollTop,
+			);
+		};
+		viewport.addEventListener("scroll", handleScroll, { passive: true });
+		return () => viewport.removeEventListener("scroll", handleScroll);
+	}, [selectedConversation?.id]);
+
+	useLayoutEffect(() => {
+		const el = messagesEndRef.current;
 		if (!el) return;
-		const viewport = el.closest(
-			"[data-radix-scroll-area-viewport]",
-		) as HTMLElement | null;
+		const viewport = findRadixViewport(el);
 		const prevConvId = prevConversationIdRef.current;
 		const currConvId = selectedConversation?.id ?? null;
 		const messageCount = selectedConversation?.messages.length ?? 0;
-		const conversationChanged = prevConvId !== currConvId;
-		const messageAdded = messageCount > prevMessageCountRef.current;
 		const lastMessage =
 			messageCount > 0
 				? selectedConversation?.messages[messageCount - 1]
 				: undefined;
+		const rememberedScrollTop = currConvId
+			? conversationScrollPositionsRef.current.get(currConvId)
+			: undefined;
+		const hasRememberedScrollPosition =
+			typeof rememberedScrollTop === "number" &&
+			restoredConversationIdRef.current !== currConvId;
+		const latestMessageDirection =
+			lastMessage?.direction === "inbound" ||
+			lastMessage?.direction === "outbound"
+				? lastMessage.direction
+				: null;
+		const intent = resolveMessagePaneScrollIntent({
+			previousConversationId: prevConvId,
+			currentConversationId: currConvId,
+			previousMessageCount: prevMessageCountRef.current,
+			currentMessageCount: messageCount,
+			latestMessageDirection,
+			hasRememberedScrollPosition,
+			viewportMetrics: viewport
+				? {
+						scrollTop: viewport.scrollTop,
+						scrollHeight: viewport.scrollHeight,
+						clientHeight: viewport.clientHeight,
+					}
+				: null,
+		});
 
-		let shouldScroll = conversationChanged;
-		if (!shouldScroll && messageAdded) {
-			if (lastMessage?.direction === "outbound") {
-				shouldScroll = true;
-			} else if (viewport) {
-				const dist =
-					viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight;
-				shouldScroll = dist <= 120;
-			} else {
-				shouldScroll = true;
-			}
-		}
-
-		if (shouldScroll) {
+		if (
+			intent === "restore" &&
+			viewport &&
+			typeof rememberedScrollTop === "number"
+		) {
+			viewport.scrollTop = rememberedScrollTop;
+			restoredConversationIdRef.current = currConvId;
+		} else if (intent === "bottom") {
 			if (viewport) {
 				viewport.scrollTop = viewport.scrollHeight;
 			} else {
 				el.scrollIntoView({ behavior: "instant", block: "end" });
+			}
+			if (currConvId) {
+				conversationScrollPositionsRef.current.delete(currConvId);
+				restoredConversationIdRef.current = currConvId;
 			}
 		}
 

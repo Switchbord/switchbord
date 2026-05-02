@@ -5,6 +5,7 @@ import {
 	autoAssignConversationOnReply,
 	createAdminClient,
 	listConversationMessages,
+	markConversationRead,
 } from "@repo/database";
 import { NextResponse } from "next/server";
 import { z } from "zod";
@@ -535,6 +536,14 @@ export const POST = async (request: Request, context: RouteContext) => {
 				{ status: 404 },
 			);
 		}
+
+		void markConversationRead(normalizedConversationId, workspaceId).catch(
+			() => {
+				// The outbound message was already accepted. Mark-read reconciliation is
+				// best-effort so a transient failure cannot make the client retry and
+				// risk duplicating a real send.
+			},
+		);
 
 		// Auto-assign this conversation to the operator when it has no current
 		// assignee — the first human to reply takes ownership.  Fire-and-forget:
