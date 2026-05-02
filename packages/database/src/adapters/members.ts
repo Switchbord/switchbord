@@ -112,20 +112,32 @@ export const listWorkspaceMembersInSupabase = async (
 	admin: SupabaseClient<Database>,
 	workspaceId: string,
 ): Promise<readonly WorkspaceMemberSummary[]> => {
-	const result = await admin
+	const result = await (admin as any)
 		.from("workspace_members")
-		.select("user_id, role, created_at")
+		.select("user_id, role, created_at, first_name, last_name")
 		.eq("workspace_id", workspaceId)
 		.order("created_at", { ascending: true });
 
 	const rows = expectData(result.data, result.error, "list workspace members");
 	const members = await Promise.all(
-		rows.map(async (row) => ({
-			userId: row.user_id,
-			email: await resolveUserEmailById(admin, row.user_id),
-			role: row.role as WorkspaceMemberRole,
-			joinedAt: row.created_at,
-		})),
+		rows.map(async (row: any) => {
+			const email = await resolveUserEmailById(admin, row.user_id);
+			const firstName =
+				typeof row.first_name === "string" ? row.first_name.trim() : "";
+			const lastName =
+				typeof row.last_name === "string" ? row.last_name.trim() : "";
+			const displayName =
+				[firstName, lastName].filter(Boolean).join(" ") || email;
+			return {
+				userId: row.user_id,
+				email,
+				role: row.role as WorkspaceMemberRole,
+				joinedAt: row.created_at,
+				firstName,
+				lastName,
+				displayName,
+			};
+		}),
 	);
 
 	return members;

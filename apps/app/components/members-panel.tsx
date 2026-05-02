@@ -41,11 +41,12 @@ import type { SettingsOverview, WorkspaceMemberRole } from "@repo/domain";
 import {
 	Clock3Icon,
 	MailPlusIcon,
+	PencilIcon,
 	ShieldCheckIcon,
 	Trash2Icon,
 	UserIcon,
 } from "lucide-react";
-import { type FormEvent, useCallback, useState, useTransition } from "react";
+import { type FormEvent, useCallback, useEffect, useState, useTransition } from "react";
 import { formatDate } from "@/lib/format-date";
 import { useSettingsOverview } from "./settings-context";
 
@@ -120,12 +121,14 @@ const MemberRow = ({
 	canManageAccess,
 	onRoleChange,
 	onRemove,
+	onEdit,
 }: {
 	readonly member: SettingsOverview["access"]["members"][number];
 	readonly isCurrentUser: boolean;
 	readonly canManageAccess: boolean;
 	readonly onRoleChange: (userId: string, role: WorkspaceMemberRole) => void;
 	readonly onRemove: (userId: string) => void;
+	readonly onEdit?: (userId: string) => void;
 }) => {
 	const simplified = toSimplifiedRole(member.role);
 	const isOwner = member.role === "owner";
@@ -173,6 +176,16 @@ const MemberRow = ({
 				) : (
 					<Badge variant="secondary">{formatRoleLabel(simplified)}</Badge>
 				)}
+				{canManageAccess ? (
+					<Button
+						onClick={() => onEdit?.(member.userId)}
+						size="sm"
+						type="button"
+						variant="ghost"
+					>
+						<PencilIcon className="size-4" />
+					</Button>
+				) : null}
 				{!isOwner && canManageAccess ? (
 					<Button
 						onClick={() => onRemove(member.userId)}
@@ -323,6 +336,95 @@ const InviteDialog = ({
 };
 
 // ---------------------------------------------------------------------------
+// Edit member dialog
+// ---------------------------------------------------------------------------
+
+const EditMemberDialog = ({
+	member,
+	open,
+	onOpenChange,
+	onSave,
+	saveState,
+}: {
+	readonly member: SettingsOverview["access"]["members"][number];
+	readonly open: boolean;
+	readonly onOpenChange: (open: boolean) => void;
+	readonly onSave: (
+		userId: string,
+		data: { firstName: string; lastName: string; avatarUrl: string | null },
+	) => void;
+	readonly saveState: SaveState;
+}) => {
+	const [firstName, setFirstName] = useState(member.firstName);
+	const [lastName, setLastName] = useState(member.lastName);
+
+	useEffect(() => {
+		setFirstName(member.firstName);
+		setLastName(member.lastName);
+	}, [member.firstName, member.lastName]);
+
+	const handleSubmit = (e: FormEvent) => {
+		e.preventDefault();
+		onSave(member.userId, {
+			firstName,
+			lastName,
+			avatarUrl: null,
+		});
+	};
+
+	return (
+		<Dialog open={open} onOpenChange={onOpenChange}>
+			<DialogContent>
+				<DialogHeader>
+					<DialogTitle>Edit member profile</DialogTitle>
+					<DialogDescription>
+						Update the operator's display name. These fields appear in
+						assignment dropdowns and typing indicators.
+					</DialogDescription>
+				</DialogHeader>
+				<form onSubmit={handleSubmit} className="flex flex-col gap-5">
+					<FieldGroup>
+						<div className="text-sm text-muted-foreground rounded-xl border border-border/70 p-3">
+							<span className="font-medium text-foreground">
+								{member.email}
+							</span>
+						</div>
+						<Field>
+							<FieldLabel htmlFor="edit-first-name">First name</FieldLabel>
+							<Input
+								id="edit-first-name"
+								value={firstName}
+								onChange={(e) => setFirstName(e.target.value)}
+								autoComplete="given-name"
+							/>
+						</Field>
+						<Field>
+							<FieldLabel htmlFor="edit-last-name">Last name</FieldLabel>
+							<Input
+								id="edit-last-name"
+								value={lastName}
+								onChange={(e) => setLastName(e.target.value)}
+								autoComplete="family-name"
+							/>
+						</Field>
+					</FieldGroup>
+					{saveState.kind !== "idle" ? (
+						<p className={saveMessageClassName(saveState)}>
+							{saveState.message}
+						</p>
+					) : null}
+					<DialogFooter>
+						<Button type="submit" disabled={saveState.kind === "saving"}>
+							Save changes
+						</Button>
+					</DialogFooter>
+				</form>
+			</DialogContent>
+		</Dialog>
+	);
+};
+
+// ---------------------------------------------------------------------------
 // Pending invite row
 // ---------------------------------------------------------------------------
 
@@ -385,6 +487,9 @@ export const MembersPanel = () => {
 		useState<SaveState>(initialState);
 	const [memberRemoveState, setMemberRemoveState] =
 		useState<SaveState>(initialState);
+	const [editingMember, setEditingMember] =
+		useState<SettingsOverview["access"]["members"][number] | null>(null);
+	const [editSaveState, setEditSaveState] = useState<SaveState>(initialState);
 	const [, startTransition] = useTransition();
 
 	const handleInviteSubmit = (payload: InvitePayload) => {
@@ -532,7 +637,46 @@ export const MembersPanel = () => {
 		(invite) => invite.status === "pending",
 	);
 
+	const handleEditMember = (userId: string) => {
+		const member = overview.access.members.find((m) => m.userId === userId);
+		if (member) setEditingMember(member);
+	};
+
+	const handleEditSave = (
+		userId: string,
+		data: { firstName: string; lastName: string; avatarUrl: string | null },
+	) => {
+		setEditSaveState({ kind: "saving", message: "Saving…" });
+		startTransition(() => {
+			void fetch(`/api/settings/access/members/${userId}/profile`, {
+				method: "PATCH",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify(data),
+			})
+				.then(async (res) => {
+					const body = (await res.json()) as {
+						error?: string;
+						overview?: SettingsOverview;
+					};
+					if (!res.ok || !body.overview) {
+						throw new Error(body.error ?? "save_failed");
+					}
+					setOverview(body.overview);
+					setEditSaveState({ kind: "saved", message: "Saved." });
+					setEditingMember(null);
+				})
+				.catch((err) => {
+					setEditSaveState({
+						kind: "error",
+						message:
+							err instanceof Error ? err.message : "save_failed",
+					});
+				});
+		});
+	};
+
 	return (
+		<>
 		<div className="flex flex-col gap-6">
 			{/* ---- Header ---- */}
 			<div className="flex flex-wrap items-center justify-between gap-3">
@@ -566,15 +710,16 @@ export const MembersPanel = () => {
 					</CardDescription>
 				</CardHeader>
 				<CardContent className="flex flex-col gap-3">
-					{overview.access.members.map((member) => (
-						<MemberRow
-							canManageAccess={canManageAccess}
-							isCurrentUser={member.userId === currentUserId}
-							key={member.userId}
-							member={member}
-							onRemove={handleMemberRemove}
-							onRoleChange={handleMemberRoleChange}
-						/>
+				{overview.access.members.map((member) => (
+					<MemberRow
+						canManageAccess={canManageAccess}
+						isCurrentUser={member.userId === currentUserId}
+						key={member.userId}
+						member={member}
+						onEdit={canManageAccess ? handleEditMember : undefined}
+						onRemove={handleMemberRemove}
+						onRoleChange={handleMemberRoleChange}
+					/>
 					))}
 					{memberUpdateState.kind !== "idle" ? (
 						<p className={saveMessageClassName(memberUpdateState)}>
@@ -623,5 +768,20 @@ export const MembersPanel = () => {
 				</CardContent>
 			</Card>
 		</div>
+		{editingMember ? (
+			<EditMemberDialog
+				member={editingMember}
+				open={editingMember !== null}
+				onOpenChange={(open) => {
+					if (!open) {
+						setEditingMember(null);
+						setEditSaveState(initialState);
+					}
+				}}
+				onSave={handleEditSave}
+				saveState={editSaveState}
+			/>
+		) : null}
+		</>
 	);
 };

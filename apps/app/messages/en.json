@@ -233,7 +233,7 @@
 			},
 			"items": {
 				"general": "General",
-				"team": "Team",
+				"userManagement": "User Management",
 				"whatsapp": "WhatsApp",
 				"inbox": "Inbox",
 				"messaging": "Messaging",
@@ -536,7 +536,7 @@
 				"developer": "Developer",
 				"apiKeys": "API keys",
 				"operations": "Operations",
-				"access": "Access",
+				"userManagement": "User Management",
 				"rollout": "Rollout",
 				"usage": "Usage",
 				"aiProviders": "AI Providers"

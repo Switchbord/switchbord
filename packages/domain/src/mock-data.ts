@@ -344,12 +344,18 @@ export const mockWorkspaceAccessSettings: WorkspaceAccessSettings = {
 			email: "owner@gb.example",
 			role: "owner",
 			joinedAt: "2026-03-20T08:00:00Z",
+			firstName: "",
+			lastName: "",
+			displayName: "owner@gb.example",
 		},
 		{
 			userId: "operator-dev",
 			email: "dev@gb.example",
 			role: "admin",
 			joinedAt: "2026-03-21T10:30:00Z",
+			firstName: "",
+			lastName: "",
+			displayName: "dev@gb.example",
 		},
 	],
 	invites: [

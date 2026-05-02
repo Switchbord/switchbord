@@ -455,7 +455,7 @@ export const SettingsAdmin = ({
 					<TabsTrigger value="api-keys">{t("tabs.apiKeys")}</TabsTrigger>
 					<TabsTrigger value="operations">{t("tabs.operations")}</TabsTrigger>
 					{canManageAccess ? (
-						<TabsTrigger value="access">{t("tabs.access")}</TabsTrigger>
+						<TabsTrigger value="access">{t("tabs.userManagement")}</TabsTrigger>
 					) : null}
 					<TabsTrigger value="rollout">{t("tabs.rollout")}</TabsTrigger>
 					<TabsTrigger value="usage">{t("tabs.usage")}</TabsTrigger>
