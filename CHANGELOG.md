@@ -24,6 +24,14 @@ Normal feature/fix PRs after a release do not need to bump the version if they a
 
 Current mismatch to fix after this PR: only `v0.0.1` exists as a git tag, while `package.json` is `0.12.1`. Before alpha, back-mint missing tags for deliberate release points only if the referenced commits are known and stable; otherwise start strict matching at the next release train (`v0.13.0`) and document earlier sections as historical reconstruction.
 
+## v0.15.15 — 2026-05-02
+
+Inbox realtime performance patch release. This release lands the scoped WhatsApp webhook broadcast pipeline and the matching operator inbox realtime UX hardening.
+
+- **feat(database):** emit workspace-private, message-scoped webhook broadcasts for inbound WhatsApp messages and provider status updates.
+- **fix(inbox):** apply scoped realtime message/status broadcasts immediately in `/inbox`, including optimistic outbound dedupe by client message id.
+- **fix(inbox):** clarify customer presence/activity labels and refresh customer last-seen state from inbound realtime materialization.
+
 ## v0.15.14 — 2026-05-02
 
 Inbox realtime performance hardening release train. This patch aligns the repository and operator app version before the BORD-561/BORD-562/BORD-563 scoped realtime PR wave lands.

@@ -1,0 +1,12 @@
+---
+version: v0.15.15
+date: 2026-05-02
+title: Inbox realtime performance patch
+summary: Ships scoped WhatsApp webhook broadcasts and immediate operator inbox realtime materialization.
+---
+
+This patch lands the scoped WhatsApp realtime hardening release train.
+
+- Emits workspace-private, message-scoped webhook broadcasts for inbound messages and provider status updates.
+- Applies scoped message/status broadcasts immediately in `/inbox`, with optimistic outbound dedupe by client message id.
+- Clarifies customer presence/activity labels and refreshes customer last-seen state from inbound realtime materialization.
