@@ -842,7 +842,8 @@
 				"emptyDetail": {
 					"title": "Select a conversation",
 					"description": "Choose a conversation to see customer context."
-				}
+				},
+				"title": "Contact"
 			}
 		},
 		"messageSearch": {
