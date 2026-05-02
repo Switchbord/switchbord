@@ -5,6 +5,75 @@ import { useEffect, useRef } from "react";
 import { posthog } from "@/lib/posthog";
 
 /**
+ * Client timeout for the @fingerprint/agent identification call (ms).
+ *
+ * The default in @fingerprint/agent v4 is 10 000 ms, but in production we have
+ * observed slow operator devices (Windows tablets on hotel Wi-Fi, Android
+ * devices behind corporate proxies) blowing past 5 s while still completing
+ * cleanly within ~8 s. We pin this explicitly to 10 000 ms so the value is
+ * documented at the call site and survives any future change to the agent
+ * default.
+ */
+const FP_VISITOR_DATA_TIMEOUT_MS = 10_000;
+
+/**
+ * Storage key for the device-local pseudo visitor id used as a fallback when
+ * the Fingerprint Pro request errors (timeout, ad-blocker, regional firewall).
+ *
+ * Prefixed `inbox_` so it shows up alongside the inbox local-cache state in
+ * DevTools → Application → Local Storage and is easy to clear from a support
+ * session without nuking unrelated app state.
+ */
+const PSEUDO_VISITOR_ID_KEY = "inbox_pseudo_visitor_id";
+
+/**
+ * Returns a stable per-device UUID stored in localStorage. Generated lazily on
+ * first call and reused thereafter. SSR-safe — returns null if `window` is not
+ * available so callers can short-circuit cleanly.
+ *
+ * The id is *not* a substitute for a Fingerprint visitorId: it is per-browser
+ * and resets when the user clears site data. We use it strictly so that
+ * PostHog cohorting and event super-properties keep working when Fingerprint
+ * is unreachable.
+ */
+const getOrCreatePseudoVisitorId = (): string | null => {
+	if (typeof window === "undefined") return null;
+	try {
+		const existing = window.localStorage.getItem(PSEUDO_VISITOR_ID_KEY);
+		if (existing) return existing;
+		// crypto.randomUUID is available in all browsers we support (Chrome 92+,
+		// Safari 15.4+, Firefox 95+) and in jsdom under Node 20+.
+		const generated =
+			typeof crypto !== "undefined" && "randomUUID" in crypto
+				? crypto.randomUUID()
+				: `pseudo-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+		window.localStorage.setItem(PSEUDO_VISITOR_ID_KEY, generated);
+		return generated;
+	} catch {
+		// localStorage can throw in privacy mode / quota-exceeded / disabled
+		// storage. Return null so the caller treats it as "no pseudo id" rather
+		// than crashing the inbox.
+		return null;
+	}
+};
+
+/**
+ * Format a Fingerprint hook error for the console. We want a single grep-able
+ * tag so on-call can `grep '[fingerprint]'` in browser console captures.
+ *
+ *   [fingerprint] visitor-data timeout            ← Client timeout
+ *   [fingerprint] visitor-data error: <message>   ← anything else (key, region…)
+ */
+const formatFingerprintError = (error: unknown): string => {
+	const message =
+		error instanceof Error ? error.message : String(error ?? "unknown error");
+	if (/timeout/i.test(message)) {
+		return "[fingerprint] visitor-data timeout";
+	}
+	return `[fingerprint] visitor-data error: ${message}`;
+};
+
+/**
  * Runs Fingerprint identification and:
  *   1. Registers fp_visitor_id as a PostHog super-property so all events
  *      carry a stable cross-session identifier.
@@ -13,18 +82,59 @@ import { posthog } from "@/lib/posthog";
  *   3. When userId is known, calls posthog.identify() to link the FP
  *      visitorId to the authenticated user's PostHog person profile.
  *
+ * Failure mode: if Fingerprint times out or errors (slow network, ad-blocker,
+ * regional firewall, FP outage), we still call posthog.identify() with a
+ * stable localStorage-backed pseudo visitor id under `fp_pseudo_visitor_id`.
+ * That keeps PostHog cohorting and session merging working without any
+ * Fingerprint dependency. The hook NEVER throws.
+ *
  * Must be called inside a FingerprintProvider tree.
- * Best-effort: silently no-ops on any FP or API error.
  */
 export const useFingerprintIdentify = (userId?: string | null) => {
-	const { data, isLoading, error } = useVisitorData({ immediate: true });
+	const { data, isLoading, error } = useVisitorData({
+		immediate: true,
+		timeout: FP_VISITOR_DATA_TIMEOUT_MS,
+	});
 
 	// Track whether we've already called the server identify for this session
 	// to avoid duplicate enrichment calls on re-renders.
 	const identifiedRef = useRef<string | null>(null);
+	// Track whether we've already registered a pseudo-id fallback so we don't
+	// log/repeat the warning on every render once the hook settles in error.
+	const pseudoFallbackAppliedRef = useRef(false);
 
 	useEffect(() => {
-		if (isLoading || error || !data) return;
+		// Still in flight — wait.
+		if (isLoading) return;
+
+		// FP failed (timeout/blocked/key/region). Apply the localStorage pseudo-id
+		// fallback exactly once so PostHog identify isn't blocked.
+		if (error) {
+			if (pseudoFallbackAppliedRef.current) return;
+			pseudoFallbackAppliedRef.current = true;
+
+			console.warn(formatFingerprintError(error));
+
+			const pseudoId = getOrCreatePseudoVisitorId();
+			if (!pseudoId) return;
+
+			try {
+				posthog.register({ fp_pseudo_visitor_id: pseudoId });
+				if (userId) {
+					posthog.identify(userId, { fp_pseudo_visitor_id: pseudoId });
+				}
+			} catch (posthogError) {
+				// PostHog is best-effort; never let an analytics throw escape into
+				// the React render path.
+				console.warn(
+					"[fingerprint] pseudo-id posthog identify failed:",
+					posthogError,
+				);
+			}
+			return;
+		}
+
+		if (!data) return;
 
 		// The Fingerprint agent SDK uses snake_case field names. The public
 		// request identifier is exposed as event_id in @fingerprint/agent v4.
@@ -70,7 +180,7 @@ export const useFingerprintIdentify = (userId?: string | null) => {
 			})
 			.catch((err) => {
 				// Non-fatal — enrichment is best-effort.
-				console.warn("[fingerprint] Server identify failed:", err);
+				console.warn("[fingerprint] server identify failed:", err);
 			});
 	}, [data, isLoading, error, userId]);
 
