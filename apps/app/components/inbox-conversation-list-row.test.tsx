@@ -7,7 +7,9 @@ import messages from "../messages/en.json";
 import { ConversationListRow } from "./inbox-conversation-list-row";
 
 vi.mock("@repo/design-system/components/ui/relative-time", () => ({
-	RelativeTime: ({ value }: { value: string }) => <time>{value}</time>,
+	RelativeTime: ({ value, title }: { value: string; title?: string }) => (
+		<time title={title}>{value}</time>
+	),
 }));
 
 const renderWithIntl = (children: ReactNode) =>
@@ -71,6 +73,23 @@ const baseProps = {
 	unreadCountLabel: ({ count }: { count: string }) => `${count} unread`,
 	onSelect: () => {},
 };
+
+describe("ConversationListRow activity timestamp", () => {
+	it("labels the row timestamp as thread activity, not customer last seen", () => {
+		const conversation = makeConversation({
+			id: "activity",
+			lastMessageAt: "2026-05-01T10:00:00Z",
+		});
+
+		const { container } = renderWithIntl(
+			<ConversationListRow {...baseProps} conversation={conversation} />,
+		);
+
+		expect(container.querySelector("time")?.getAttribute("title")).toBe(
+			"Last message activity",
+		);
+	});
+});
 
 describe("ConversationListRow memoization (BORD-522)", () => {
 	it("renders only once on identical re-render with the same conversation reference", () => {

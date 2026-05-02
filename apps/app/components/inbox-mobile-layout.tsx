@@ -272,6 +272,7 @@ const ConversationListPane = ({
 							<div className="flex shrink-0 flex-col items-end gap-1">
 								<RelativeTime
 									value={conversation.lastMessageAt}
+									title="Last message activity"
 									className="text-[10px] text-muted-foreground/60"
 								/>
 								{hasUnread ? (

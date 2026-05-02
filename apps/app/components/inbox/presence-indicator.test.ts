@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+	buildCustomerPresenceLabel,
 	formatLastSeen,
 	isContactOnline,
 	ONLINE_WINDOW_MS,
@@ -80,5 +81,31 @@ describe("formatLastSeen", () => {
 	it("includes year when different", () => {
 		const lastYear = new Date("2025-04-22T12:00:00.000Z");
 		expect(formatLastSeen(lastYear.toISOString(), now)).toMatch(/2025/);
+	});
+});
+
+describe("buildCustomerPresenceLabel", () => {
+	const now = new Date("2026-04-22T18:20:00.000Z");
+
+	it("labels recent contact activity as customer presence", () => {
+		expect(
+			buildCustomerPresenceLabel({
+				lastSeenAt: new Date(now.getTime() - 60_000).toISOString(),
+				now,
+			}),
+		).toBe("Customer online");
+	});
+
+	it("labels stale contact activity as customer last seen", () => {
+		expect(
+			buildCustomerPresenceLabel({
+				lastSeenAt: new Date(now.getTime() - 5 * 60_000).toISOString(),
+				now,
+			}),
+		).toBe("Customer last seen 5m ago");
+	});
+
+	it("returns null when contact activity is unknown", () => {
+		expect(buildCustomerPresenceLabel({ lastSeenAt: null, now })).toBeNull();
 	});
 });

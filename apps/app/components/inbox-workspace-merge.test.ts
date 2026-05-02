@@ -275,6 +275,66 @@ describe("realtime message materialization", () => {
 		expect(result[0].unreadCount).toBe(0);
 	});
 
+	it("updates customer last seen from inbound realtime messages", () => {
+		const current = makeConversation({
+			id: "thread",
+			lastMessageAt: "2026-05-02T12:00:00Z",
+			contact: {
+				...makeConversation({
+					id: "thread",
+					lastMessageAt: "2026-05-02T12:00:00Z",
+				}).contact,
+				lastSeenAt: "2026-05-02T11:59:00Z",
+			},
+		});
+
+		const result = applyRealtimeMessageToConversations({
+			conversations: [current],
+			conversationId: "thread",
+			selectedConversationId: "thread",
+			message: {
+				id: "m-new",
+				direction: "inbound",
+				deliveryStatus: "delivered",
+				authorLabel: "Customer",
+				body: "Realtime hello",
+				createdAt: "2026-05-02T12:01:00Z",
+			},
+		});
+
+		expect(result[0].contact.lastSeenAt).toBe("2026-05-02T12:01:00Z");
+	});
+
+	it("does not treat outbound realtime messages as customer last seen", () => {
+		const current = makeConversation({
+			id: "thread",
+			lastMessageAt: "2026-05-02T12:00:00Z",
+			contact: {
+				...makeConversation({
+					id: "thread",
+					lastMessageAt: "2026-05-02T12:00:00Z",
+				}).contact,
+				lastSeenAt: "2026-05-02T11:59:00Z",
+			},
+		});
+
+		const result = applyRealtimeMessageToConversations({
+			conversations: [current],
+			conversationId: "thread",
+			selectedConversationId: "thread",
+			message: {
+				id: "m-out",
+				direction: "outbound",
+				deliveryStatus: "sent",
+				authorLabel: "Operator",
+				body: "Reply",
+				createdAt: "2026-05-02T12:01:00Z",
+			},
+		});
+
+		expect(result[0].contact.lastSeenAt).toBe("2026-05-02T11:59:00Z");
+	});
+
 	it("does not clear unread on outbound status-only realtime updates", () => {
 		const current = makeConversation({
 			id: "thread",
