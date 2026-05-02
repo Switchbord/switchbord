@@ -24,7 +24,7 @@ Normal feature/fix PRs after a release do not need to bump the version if they a
 
 Current mismatch to fix after this PR: only `v0.0.1` exists as a git tag, while `package.json` is `0.12.1`. Before alpha, back-mint missing tags for deliberate release points only if the referenced commits are known and stable; otherwise start strict matching at the next release train (`v0.13.0`) and document earlier sections as historical reconstruction.
 
-## v0.15.9 — 2026-05-02
+## v0.15.10 — 2026-05-02
 
 Transactional template and webhook integration docs (BORD-548). This patch adds the external-system guides needed to use the BORD-535 through BORD-547 transactional messaging foundation safely.
 
@@ -32,6 +32,37 @@ Transactional template and webhook integration docs (BORD-548). This patch adds 
 - **docs(guides):** added receipt-link and PDF/document receipt walkthroughs for direct API sends and inbound webhook mappings.
 - **docs(webhooks):** documented HMAC-only inbound webhook signing, dry-run rollout, sanitized run logs, mapping expressions, and the current live-promotion lock.
 - **docs(nav):** added Guides navigation and linked the transactional-send reference from the API Reference tab.
+
+## v0.15.9 — 2026-05-02
+
+Hardened the Fingerprint Pro client identify flow against timeouts so the
+`Failed to fetch visitor data on mount: FingerprintError: Client timeout`
+warning that fired on every inbox load no longer breaks PostHog identify
+for users on slow or filtered networks.
+
+- `apps/app/lib/use-fingerprint-identify.ts` now passes
+  `timeout: 10_000` to `useVisitorData`, pinning the @fingerprint/agent
+  v4 client timeout explicitly at the call site instead of relying on
+  the SDK default. Slow operator devices on hotel/corporate Wi-Fi were
+  the dominant failure mode.
+- The mount log line is now structured and grep-able:
+  `[fingerprint] visitor-data timeout` for client timeouts and
+  `[fingerprint] visitor-data error: <msg>` for anything else (invalid
+  key, wrong region, network blocked). Replaces the noisy
+  `Failed to fetch visitor data on mount: FingerprintError: …` format.
+- Added a localStorage pseudo-id fallback under
+  `inbox_pseudo_visitor_id`. When Fingerprint errors, we generate a
+  stable per-device UUID and push it to PostHog as
+  `fp_pseudo_visitor_id` (super-property + person property), so
+  cohorting and pre/post-login session merging continue to work even
+  when Fingerprint is unreachable.
+- The fallback runs at most once per mount via a ref guard, and any
+  `posthog.register/identify` throw is caught locally so analytics
+  failures never escape into the React render path.
+- Healthy Fingerprint paths are unchanged: `fp_visitor_id` /
+  `fp_request_id` registration, the userId-gated `posthog.identify`,
+  and the server-side `/api/fingerprint/identify` enrichment call all
+  behave exactly as before.
 
 ## v0.15.8 — 2026-05-02
 

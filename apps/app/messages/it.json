@@ -842,7 +842,8 @@
 				"emptyDetail": {
 					"title": "Seleziona una conversazione",
 					"description": "Scegli una conversazione per vedere il contesto cliente."
-				}
+				},
+				"title": "Contact"
 			}
 		},
 		"messageSearch": {
