@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import { consentKeywordLists, detectConsentKeyword } from "./consent-keywords";
 
 describe("detectConsentKeyword", () => {
+	// ── STOP keywords ────────────────────────────────────────────────────
+
 	it("recognises English STOP", () => {
 		expect(detectConsentKeyword("STOP")).toBe("stop");
 	});
@@ -14,33 +16,57 @@ describe("detectConsentKeyword", () => {
 		expect(detectConsentKeyword("  Stop  ")).toBe("stop");
 	});
 
-	it("recognises STOPALL", () => {
-		expect(detectConsentKeyword("STOPALL")).toBe("stop");
+	it("recognises Italian NON CONTATTARMI", () => {
+		expect(detectConsentKeyword("non contattarmi")).toBe("stop");
 	});
 
-	it("recognises UNSUBSCRIBE", () => {
-		expect(detectConsentKeyword("Unsubscribe")).toBe("stop");
+	it("recognises NON CONTATTARMI with mixed case", () => {
+		expect(detectConsentKeyword("Non Contattarmi")).toBe("stop");
 	});
 
-	it("recognises Italian PARE", () => {
-		expect(detectConsentKeyword("pare")).toBe("stop");
+	// ── Removed keywords — must no longer trigger opt-out ────────────────
+
+	it("does NOT treat plain NO as stop (false positive fix)", () => {
+		expect(detectConsentKeyword("No")).toBeNull();
 	});
 
-	it("recognises Italian BASTA", () => {
-		expect(detectConsentKeyword("BASTA")).toBe("stop");
+	it("does NOT treat NO PIU as stop", () => {
+		expect(detectConsentKeyword("no piu")).toBeNull();
 	});
 
-	it("recognises Portuguese SAIR", () => {
-		expect(detectConsentKeyword("sair")).toBe("stop");
+	it("does NOT treat STOPALL as stop (too aggressive)", () => {
+		expect(detectConsentKeyword("STOPALL")).toBeNull();
 	});
 
-	it("recognises plain NO as stop", () => {
-		expect(detectConsentKeyword("No")).toBe("stop");
+	it("does NOT treat UNSUBSCRIBE as stop", () => {
+		expect(detectConsentKeyword("Unsubscribe")).toBeNull();
 	});
 
-	it("recognises multi-word NO PIU", () => {
-		expect(detectConsentKeyword("no piu")).toBe("stop");
+	it("does NOT treat CANCEL as stop", () => {
+		expect(detectConsentKeyword("CANCEL")).toBeNull();
 	});
+
+	it("does NOT treat BASTA as stop", () => {
+		expect(detectConsentKeyword("BASTA")).toBeNull();
+	});
+
+	it("does NOT treat PARE as stop", () => {
+		expect(detectConsentKeyword("pare")).toBeNull();
+	});
+
+	it("does NOT treat FINE as stop", () => {
+		expect(detectConsentKeyword("fine")).toBeNull();
+	});
+
+	it("does NOT treat SAIR as stop", () => {
+		expect(detectConsentKeyword("sair")).toBeNull();
+	});
+
+	it("does NOT treat SI as stop (it is a START keyword, not stop)", () => {
+		expect(detectConsentKeyword("SI")).toBe("start");
+	});
+
+	// ── START keywords ────────────────────────────────────────────────────
 
 	it("recognises START", () => {
 		expect(detectConsentKeyword("START")).toBe("start");
@@ -54,6 +80,10 @@ describe("detectConsentKeyword", () => {
 		expect(detectConsentKeyword("Subscribe")).toBe("start");
 	});
 
+	it("recognises YES", () => {
+		expect(detectConsentKeyword("YES")).toBe("start");
+	});
+
 	it("recognises Italian INIZIA", () => {
 		expect(detectConsentKeyword("inizia")).toBe("start");
 	});
@@ -62,7 +92,9 @@ describe("detectConsentKeyword", () => {
 		expect(detectConsentKeyword("ENTRAR")).toBe("start");
 	});
 
-	it("returns null for mixed content containing STOP", () => {
+	// ── Edge cases ────────────────────────────────────────────────────────
+
+	it("returns null for STOP with trailing text (not exact match)", () => {
 		expect(detectConsentKeyword("STOP please")).toBeNull();
 	});
 
@@ -74,8 +106,14 @@ describe("detectConsentKeyword", () => {
 		expect(detectConsentKeyword("   \n\t ")).toBeNull();
 	});
 
-	it("returns null for an arbitrary message", () => {
+	it("returns null for an arbitrary conversational message", () => {
 		expect(detectConsentKeyword("Hello, I'd like to order")).toBeNull();
+	});
+
+	it("returns null for a typical Italian conversation reply", () => {
+		expect(
+			detectConsentKeyword("Comunque offerte mare seconda settimana di giugno"),
+		).toBeNull();
 	});
 
 	it("accepts a locale hint without changing behaviour", () => {
@@ -94,6 +132,8 @@ describe("detectConsentKeyword", () => {
 
 	it("exposes the underlying keyword lists", () => {
 		expect(consentKeywordLists.stop.has("STOP")).toBe(true);
+		expect(consentKeywordLists.stop.has("NON CONTATTARMI")).toBe(true);
+		expect(consentKeywordLists.stop.has("NO")).toBe(false);
 		expect(consentKeywordLists.start.has("START")).toBe(true);
 	});
 });
