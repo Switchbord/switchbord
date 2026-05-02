@@ -24,6 +24,18 @@ Normal feature/fix PRs after a release do not need to bump the version if they a
 
 Current mismatch to fix after this PR: only `v0.0.1` exists as a git tag, while `package.json` is `0.12.1`. Before alpha, back-mint missing tags for deliberate release points only if the referenced commits are known and stable; otherwise start strict matching at the next release train (`v0.13.0`) and document earlier sections as historical reconstruction.
 
+## v0.15.11 — 2026-05-02
+
+Full SEO stack for apps/web (BORD-552 through BORD-557).
+
+- **feat(seo):** register `packages/seo` in workspace, add `@repo/seo` dep to `apps/web`, migrate all 12 sub-pages from raw `Metadata` inline to `createMetadata()` — every page now gets OG/Twitter card defaults automatically
+- **feat(seo):** `sitemap.ts` covering 11 static routes + dynamic changelog and customer slugs with correct `lastModified` dates
+- **feat(seo):** `robots.ts` with crawl rules (`allow /`, `disallow /api/ /_next/`) and sitemap pointer
+- **feat(seo):** JSON-LD structured data — `Organization` (homepage), `SoftwareApplication` (product), `FAQPage` (pricing, 6 Q&A), `Article` (changelog entries), `BreadcrumbList` (compare pages)
+- **feat(seo):** canonical URLs and hreflang alternates for all 7 locales (en/it/es/de/fr/pt/zh + x-default) via `pathname` field on `createMetadata()`
+- **feat(seo):** per-page OG images via `next/og` `ImageResponse` — shared dark template with emerald glow, white wordmark, per-page title/desc; dynamic for changelog entries and customer stories
+- **chore:** standardise metadata title separators to ` | Switchbord` across all 7 locale message files
+
 ## v0.15.10 — 2026-05-02
 
 Transactional template and webhook integration docs (BORD-548). This patch adds the external-system guides needed to use the BORD-535 through BORD-547 transactional messaging foundation safely.
