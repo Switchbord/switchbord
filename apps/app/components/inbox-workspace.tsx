@@ -803,9 +803,7 @@ export const InboxWorkspace = ({
 		//    so the green dot appears immediately in the sidebar without a round-trip.
 		setLocalConversations((prev) =>
 			prev.map((c) =>
-				c.id === selectedConversation?.id
-					? { ...c, unreadCount: 1 }
-					: c,
+				c.id === selectedConversation?.id ? { ...c, unreadCount: 1 } : c,
 			),
 		);
 		// 2. Deselect the conversation (close the right pane) so the operator
@@ -2453,21 +2451,21 @@ export const InboxWorkspace = ({
 														{action.label}
 													</Button>
 												))}
-									{/* BORD-346: pin / mute / archive menu */}
-									<ConversationActionsMenu
-										conversationId={selectedConversation.id}
-										state={{
-											pinned: Boolean(selectedConversation.pinnedAt),
-											archived: Boolean(selectedConversation.archivedAt),
-											mutedUntil: selectedConversation.mutedUntil ?? null,
-										}}
-										onChange={() => {
-											void refreshConversations([
-												selectedConversation.id,
-											]);
-										}}
-										onMarkUnread={handleMarkUnread}
-									/>
+												{/* BORD-346: pin / mute / archive menu */}
+												<ConversationActionsMenu
+													conversationId={selectedConversation.id}
+													state={{
+														pinned: Boolean(selectedConversation.pinnedAt),
+														archived: Boolean(selectedConversation.archivedAt),
+														mutedUntil: selectedConversation.mutedUntil ?? null,
+													}}
+													onChange={() => {
+														void refreshConversations([
+															selectedConversation.id,
+														]);
+													}}
+													onMarkUnread={handleMarkUnread}
+												/>
 											</div>
 										</div>
 									</div>

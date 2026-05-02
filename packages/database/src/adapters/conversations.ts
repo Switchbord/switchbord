@@ -184,8 +184,9 @@ const fetchAssigneesForConversationRows = async (
 					typeof member.first_name === "string" ? member.first_name.trim() : "";
 				const lastName =
 					typeof member.last_name === "string" ? member.last_name.trim() : "";
-			const displayName =
-				[firstName, lastName].filter(Boolean).join(" ") || `User ${userId.slice(0, 8)}`;
+				const displayName =
+					[firstName, lastName].filter(Boolean).join(" ") ||
+					`User ${userId.slice(0, 8)}`;
 				assigneeMap.set(userId, {
 					id: userId,
 					name: displayName,

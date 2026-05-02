@@ -1,0 +1,23 @@
+---
+title: "Supabase Auth Email via Resend"
+version: "v0.14.14"
+date: "2026-05-02"
+summary: "Routes Supabase Auth email through Resend, adds branded TokenHash templates, and preserves App Router auth redirects."
+---
+
+## What's new in v0.14.14
+
+### Branded auth emails
+
+- Added Switchbord-branded Supabase Auth templates for confirmation, password recovery, magic link, Supabase Auth invite, email change, and reauthentication.
+- Templates use the Switchbord wordmark and TokenHash callback links instead of Supabase's default `ConfirmationURL` flow.
+- Transactional email defaults to `info@switchbord.ai` across repo examples and the email package fallback.
+
+### Resend delivery operations
+
+- Hosted Supabase Auth can now be configured reproducibly with Resend SMTP using `scripts/configure-supabase-auth-email.mjs`.
+- Added an operator runbook covering sender settings, template link mapping, and verification checks.
+
+### Callback hardening
+
+- TokenHash callbacks preserve safe nested invite/update-password redirects while rejecting unsafe external or malformed redirect targets.

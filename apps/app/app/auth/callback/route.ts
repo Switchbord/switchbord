@@ -29,7 +29,7 @@ function isSafeRedirect(url: string): boolean {
  */
 function resolvePostAuthRedirect(
 	access: OperatorAccessState,
-	next: string,
+	next: string | null,
 ): string {
 	if (access.status === "no_workspace") return "/create-workspace";
 	if (access.status === "pending_access") return "/pending-access";
@@ -37,8 +37,33 @@ function resolvePostAuthRedirect(
 	// active: respect the `next` param if it's a safe internal route.
 	// Otherwise fall back to "/" which routes to /inbox or /setup based on
 	// onboarding completion.
-	if (isSafeRedirect(next)) return next;
+	if (next && isSafeRedirect(next)) return next;
 	return "/";
+}
+
+function resolveTokenHashNextPath(input: {
+	readonly next: string | null;
+	readonly origin: string;
+	readonly redirectTo: string | null;
+}): string {
+	if (input.next && isSafeRedirect(input.next)) return input.next;
+
+	if (!input.redirectTo) return "/";
+
+	try {
+		const redirectUrl = new URL(input.redirectTo);
+		const isAllowedCallback =
+			redirectUrl.pathname === "/auth/callback" &&
+			(redirectUrl.origin === input.origin ||
+				redirectUrl.origin === "https://app.switchbord.ai" ||
+				redirectUrl.origin === "http://localhost:3000");
+		if (!isAllowedCallback) return "/";
+
+		const nestedNext = redirectUrl.searchParams.get("next");
+		return nestedNext && isSafeRedirect(nestedNext) ? nestedNext : "/";
+	} catch {
+		return "/";
+	}
 }
 
 /**
@@ -62,7 +87,8 @@ function resolvePostAuthRedirect(
 export const GET = async (request: NextRequest) => {
 	const { searchParams, origin } = new URL(request.url);
 	const code = searchParams.get("code");
-	const next = searchParams.get("next") ?? "/";
+	const next = searchParams.get("next");
+	const redirectTo = searchParams.get("redirect_to");
 
 	// Handle OTP token_hash flows (password recovery, email confirmation, invite)
 	// This is the PKCE token_hash path used when email templates link to
@@ -80,7 +106,10 @@ export const GET = async (request: NextRequest) => {
 				token_hash: tokenHash,
 			});
 			if (!error) {
-				const redirectUrl = new URL(isSafeRedirect(next) ? next : "/", origin);
+				const redirectUrl = new URL(
+					resolveTokenHashNextPath({ next, origin, redirectTo }),
+					origin,
+				);
 				return NextResponse.redirect(redirectUrl);
 			}
 			console.error("[auth/callback] OTP verification failed:", error.message);
@@ -141,6 +170,7 @@ export const GET = async (request: NextRequest) => {
 				// Password-update callbacks also need to bypass workspace routing so
 				// unprovisioned users can set their credential first.
 				if (
+					next &&
 					isSafeRedirect(next) &&
 					(next.startsWith("/invite/") || next === "/update-password")
 				) {
@@ -165,7 +195,7 @@ export const GET = async (request: NextRequest) => {
 						err,
 					);
 					// Fallback: use validated `next` or root.
-					redirectPath = isSafeRedirect(next) ? next : "/";
+					redirectPath = next && isSafeRedirect(next) ? next : "/";
 				}
 
 				const redirectUrl = new URL(redirectPath, origin);

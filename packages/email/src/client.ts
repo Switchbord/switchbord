@@ -15,16 +15,16 @@ export const getResendClient = (): Resend => {
 	return new Resend(key);
 };
 
+const DEFAULT_RESEND_FROM_EMAIL = "info@switchbord.ai";
+
 /**
- * Default "from" address. Defaults to Resend's sandbox (onboarding@resend.dev),
- * which can only deliver to verified test recipients. Once switchbord.ai is
- * verified as a Resend domain, set RESEND_FROM_EMAIL=noreply@switchbord.ai.
+ * Default "from" address for Switchbord transactional email.
  *
  * Evaluated lazily (getter) so env-var changes in tests / at runtime are
  * honored rather than frozen at module-load time.
  */
 export const getResendFrom = (): string =>
-	process.env.RESEND_FROM_EMAIL || "onboarding@resend.dev";
+	process.env.RESEND_FROM_EMAIL || DEFAULT_RESEND_FROM_EMAIL;
 
 /**
  * @deprecated Prefer `getResendFrom()` — this constant snapshots the env at

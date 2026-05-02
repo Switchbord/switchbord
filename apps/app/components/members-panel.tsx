@@ -46,7 +46,13 @@ import {
 	Trash2Icon,
 	UserIcon,
 } from "lucide-react";
-import { type FormEvent, useCallback, useEffect, useState, useTransition } from "react";
+import {
+	type FormEvent,
+	useCallback,
+	useEffect,
+	useState,
+	useTransition,
+} from "react";
 import { formatDate } from "@/lib/format-date";
 import { useSettingsOverview } from "./settings-context";
 
@@ -487,8 +493,9 @@ export const MembersPanel = () => {
 		useState<SaveState>(initialState);
 	const [memberRemoveState, setMemberRemoveState] =
 		useState<SaveState>(initialState);
-	const [editingMember, setEditingMember] =
-		useState<SettingsOverview["access"]["members"][number] | null>(null);
+	const [editingMember, setEditingMember] = useState<
+		SettingsOverview["access"]["members"][number] | null
+	>(null);
 	const [editSaveState, setEditSaveState] = useState<SaveState>(initialState);
 	const [, startTransition] = useTransition();
 
@@ -668,8 +675,7 @@ export const MembersPanel = () => {
 				.catch((err) => {
 					setEditSaveState({
 						kind: "error",
-						message:
-							err instanceof Error ? err.message : "save_failed",
+						message: err instanceof Error ? err.message : "save_failed",
 					});
 				});
 		});
@@ -677,111 +683,111 @@ export const MembersPanel = () => {
 
 	return (
 		<>
-		<div className="flex flex-col gap-6">
-			{/* ---- Header ---- */}
-			<div className="flex flex-wrap items-center justify-between gap-3">
-				<div>
-					<h2 className="text-lg font-semibold">Members</h2>
-					<p className="text-sm text-muted-foreground">
-						{overview.access.members.length} member
-						{overview.access.members.length !== 1 ? "s" : ""} · Your role:{" "}
-						<span className="dark:text-emerald-400 font-medium">
-							{formatRoleLabel(toSimplifiedRole(currentRole ?? "user"))}
-						</span>
-					</p>
+			<div className="flex flex-col gap-6">
+				{/* ---- Header ---- */}
+				<div className="flex flex-wrap items-center justify-between gap-3">
+					<div>
+						<h2 className="text-lg font-semibold">Members</h2>
+						<p className="text-sm text-muted-foreground">
+							{overview.access.members.length} member
+							{overview.access.members.length !== 1 ? "s" : ""} · Your role:{" "}
+							<span className="dark:text-emerald-400 font-medium">
+								{formatRoleLabel(toSimplifiedRole(currentRole ?? "user"))}
+							</span>
+						</p>
+					</div>
+					{canManageAccess ? (
+						<InviteDialog
+							onSubmit={handleInviteSubmit}
+							saveState={inviteSaveState}
+						/>
+					) : null}
 				</div>
-				{canManageAccess ? (
-					<InviteDialog
-						onSubmit={handleInviteSubmit}
-						saveState={inviteSaveState}
-					/>
-				) : null}
-			</div>
 
-			{/* ---- Members list ---- */}
-			<Card className="border-border/70">
-				<CardHeader>
-					<div className="flex items-center gap-2">
-						<UserIcon className="size-4 text-muted-foreground" />
-						<CardTitle>Workspace members</CardTitle>
-					</div>
-					<CardDescription>
-						People with active access to this workspace.
-					</CardDescription>
-				</CardHeader>
-				<CardContent className="flex flex-col gap-3">
-				{overview.access.members.map((member) => (
-					<MemberRow
-						canManageAccess={canManageAccess}
-						isCurrentUser={member.userId === currentUserId}
-						key={member.userId}
-						member={member}
-						onEdit={canManageAccess ? handleEditMember : undefined}
-						onRemove={handleMemberRemove}
-						onRoleChange={handleMemberRoleChange}
-					/>
-					))}
-					{memberUpdateState.kind !== "idle" ? (
-						<p className={saveMessageClassName(memberUpdateState)}>
-							{memberUpdateState.message}
-						</p>
-					) : null}
-					{memberRemoveState.kind !== "idle" ? (
-						<p className={saveMessageClassName(memberRemoveState)}>
-							{memberRemoveState.message}
-						</p>
-					) : null}
-				</CardContent>
-			</Card>
-
-			{/* ---- Pending invites ---- */}
-			<Card className="border-border/70">
-				<CardHeader>
-					<div className="flex items-center gap-2">
-						<ShieldCheckIcon className="size-4 text-muted-foreground" />
-						<CardTitle>Pending invites</CardTitle>
-					</div>
-					<CardDescription>
-						Invites are claimed automatically when the invited email signs in.
-					</CardDescription>
-				</CardHeader>
-				<CardContent className="flex flex-col gap-3">
-					{pendingInvites.length > 0 ? (
-						pendingInvites.map((invite) => (
-							<PendingInviteRow
-								canManageAccess={canManageAccess}
-								invite={invite}
-								key={invite.id}
-								onRevoke={handleRevoke}
-							/>
-						))
-					) : (
-						<div className="rounded-xl border border-dashed border-border/70 p-6 text-sm text-muted-foreground">
-							No pending invites.
+				{/* ---- Members list ---- */}
+				<Card className="border-border/70">
+					<CardHeader>
+						<div className="flex items-center gap-2">
+							<UserIcon className="size-4 text-muted-foreground" />
+							<CardTitle>Workspace members</CardTitle>
 						</div>
-					)}
-					{revokeState.kind !== "idle" ? (
-						<p className={saveMessageClassName(revokeState)}>
-							{revokeState.message}
-						</p>
-					) : null}
-				</CardContent>
-			</Card>
-		</div>
-		{editingMember ? (
-			<EditMemberDialog
-				member={editingMember}
-				open={editingMember !== null}
-				onOpenChange={(open) => {
-					if (!open) {
-						setEditingMember(null);
-						setEditSaveState(initialState);
-					}
-				}}
-				onSave={handleEditSave}
-				saveState={editSaveState}
-			/>
-		) : null}
+						<CardDescription>
+							People with active access to this workspace.
+						</CardDescription>
+					</CardHeader>
+					<CardContent className="flex flex-col gap-3">
+						{overview.access.members.map((member) => (
+							<MemberRow
+								canManageAccess={canManageAccess}
+								isCurrentUser={member.userId === currentUserId}
+								key={member.userId}
+								member={member}
+								onEdit={canManageAccess ? handleEditMember : undefined}
+								onRemove={handleMemberRemove}
+								onRoleChange={handleMemberRoleChange}
+							/>
+						))}
+						{memberUpdateState.kind !== "idle" ? (
+							<p className={saveMessageClassName(memberUpdateState)}>
+								{memberUpdateState.message}
+							</p>
+						) : null}
+						{memberRemoveState.kind !== "idle" ? (
+							<p className={saveMessageClassName(memberRemoveState)}>
+								{memberRemoveState.message}
+							</p>
+						) : null}
+					</CardContent>
+				</Card>
+
+				{/* ---- Pending invites ---- */}
+				<Card className="border-border/70">
+					<CardHeader>
+						<div className="flex items-center gap-2">
+							<ShieldCheckIcon className="size-4 text-muted-foreground" />
+							<CardTitle>Pending invites</CardTitle>
+						</div>
+						<CardDescription>
+							Invites are claimed automatically when the invited email signs in.
+						</CardDescription>
+					</CardHeader>
+					<CardContent className="flex flex-col gap-3">
+						{pendingInvites.length > 0 ? (
+							pendingInvites.map((invite) => (
+								<PendingInviteRow
+									canManageAccess={canManageAccess}
+									invite={invite}
+									key={invite.id}
+									onRevoke={handleRevoke}
+								/>
+							))
+						) : (
+							<div className="rounded-xl border border-dashed border-border/70 p-6 text-sm text-muted-foreground">
+								No pending invites.
+							</div>
+						)}
+						{revokeState.kind !== "idle" ? (
+							<p className={saveMessageClassName(revokeState)}>
+								{revokeState.message}
+							</p>
+						) : null}
+					</CardContent>
+				</Card>
+			</div>
+			{editingMember ? (
+				<EditMemberDialog
+					member={editingMember}
+					open={editingMember !== null}
+					onOpenChange={(open) => {
+						if (!open) {
+							setEditingMember(null);
+							setEditSaveState(initialState);
+						}
+					}}
+					onSave={handleEditSave}
+					saveState={editSaveState}
+				/>
+			) : null}
 		</>
 	);
 };

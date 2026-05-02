@@ -24,6 +24,17 @@ Normal feature/fix PRs after a release do not need to bump the version if they a
 
 Current mismatch to fix after this PR: only `v0.0.1` exists as a git tag, while `package.json` is `0.12.1`. Before alpha, back-mint missing tags for deliberate release points only if the referenced commits are known and stable; otherwise start strict matching at the next release train (`v0.13.0`) and document earlier sections as historical reconstruction.
 
+## v0.14.14 — 2026-05-02
+
+Supabase Auth email delivery patch — routes hosted Supabase Auth through Resend, adds branded TokenHash templates, and keeps recovery/invite callbacks compatible with the App Router auth flow.
+
+**Highlights:**
+
+- **chore(email):** defaulted Switchbord transactional email to `info@switchbord.ai` and documented `RESEND_API_KEY` / `RESEND_FROM_EMAIL` usage across local examples.
+- **feat(auth):** added branded Supabase Auth templates for confirmation, recovery, magic link, Supabase Auth invite, email change, and reauthentication with the Switchbord wordmark.
+- **fix(auth):** taught the App Router callback to recover safe nested `next` paths from Supabase `redirect_to` values for TokenHash links.
+- **ops(auth):** added a reproducible Supabase Management API script and runbook for applying Resend SMTP and template config.
+
 ## v0.14.12 — 2026-05-02
 
 User Management — renames Settings > Access to "User Management" and lets workspace admins edit any member's first name, last name, and avatar from the panel. Also fixes the UUID display bug in assignment dropdowns for users who never set their name.

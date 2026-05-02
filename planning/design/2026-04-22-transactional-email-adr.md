@@ -78,9 +78,9 @@ Adopt **Resend + React Email**, mirroring the next-forge reference. Ship a
 
 - `RESEND_API_KEY` — server-only. Already configured in all three Vercel
   projects and `.env.local`.
-- `RESEND_FROM_EMAIL` — optional. Defaults to `onboarding@resend.dev`
-  (Resend's sandbox, which only delivers to verified test recipients). Flip
-  to `noreply@switchbord.ai` after domain verification (see follow-ups).
+- `RESEND_FROM_EMAIL` — optional. Defaults to `info@switchbord.ai`, the verified
+  Switchbord sender. Keep production/staging explicitly set to the same value
+  unless a separate branded sender is intentionally introduced.
 
 ### Domain verification (manual ops task)
 
@@ -110,6 +110,6 @@ are untouched. Considered acceptable.
 ## Follow-ups
 
 - BORD-275 — workspace member management; will consume `sendInviteEmail`.
-- Manual ops: add + verify `switchbord.ai` as a Resend domain, then set
-  `RESEND_FROM_EMAIL=noreply@switchbord.ai` in all environments.
+- Manual ops: keep `switchbord.ai` verified as a Resend domain, then set
+  `RESEND_FROM_EMAIL=info@switchbord.ai` in all environments.
 - Wire `apps/email` preview server into the dev workflow (separate ticket).

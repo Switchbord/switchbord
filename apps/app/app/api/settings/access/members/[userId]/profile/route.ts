@@ -71,10 +71,7 @@ export const PATCH = async (request: Request, context: RouteContext) => {
 		}
 		return NextResponse.json(
 			{
-				error:
-					error instanceof Error
-						? error.message
-						: "profile_update_failed",
+				error: error instanceof Error ? error.message : "profile_update_failed",
 			},
 			{ status: 500 },
 		);

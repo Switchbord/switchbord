@@ -70,7 +70,6 @@ describe("sortConversationsByInboxPriority", () => {
 	});
 
 	it("places conversations with unreadCount > 0 at the top (score=3)", () => {
-		const now = new Date("2026-04-26T12:00:00Z");
 		// Freeze time-sensitive score by using old timestamps (score 1 or 0)
 		const items = [
 			{
@@ -89,7 +88,9 @@ describe("sortConversationsByInboxPriority", () => {
 				id: "read-with-outbound",
 				lastMessageAt: "2026-04-01T10:00:00Z",
 				unreadCount: 0,
-				messages: [{ direction: "outbound", createdAt: "2026-04-01T10:00:00Z" }],
+				messages: [
+					{ direction: "outbound", createdAt: "2026-04-01T10:00:00Z" },
+				],
 			},
 		];
 
