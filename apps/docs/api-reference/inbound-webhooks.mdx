@@ -49,18 +49,35 @@ Signature verification uses a timing-safe comparison and happens before mapping 
 
 ## Mapping
 
-Mappings are simple JSON dot paths from the inbound payload to transactional send fields:
+The Settings builder is the recommended way to create mappings. It loads approved Utility templates, shows the body/button/header variables each template needs, and lets you map each field from a payload path, literal, or JSON value.
+
+Runtime mappings support legacy dot-path values and explicit expressions:
+
 ```json
 {
-  "to": "customer.phone",
-  "templateName": "event.template_name",
-  "templateLocale": "event.locale",
-  "parameters": "event.parameters",
-  "externalId": "event.id"
+  "to": "path:customer.phone",
+  "templateName": "literal:payment_receipt_document",
+  "templateLocale": "literal:it",
+  "externalId": "path:receipt.id",
+  "parameters.header.document.link": "path:receipt.pdf",
+  "parameters.header.document.filename": "literal:receipt.pdf",
+  "parameters.body.1": "path:customer.first_name",
+  "parameters.body.2": "path:receipt.number"
 }
 ```
 
-Configured `templateName` and `templateLocale` values override mapped values. `allowedTemplateNames` can restrict execution to an explicit transactional-template allowlist.
+Expression prefixes:
+
+| Prefix | Meaning |
+| --- | --- |
+| `path:` | Resolve a dot path from the inbound JSON payload. |
+| `literal:` | Use the text after the prefix as the value. |
+| `json:` | Parse the text after the prefix as JSON. |
+| no prefix | Legacy dot-path lookup from the inbound payload. |
+
+Mapping targets may not contain `__proto__`, `prototype`, or `constructor`. Switchbord rejects unsafe targets before previewing or processing the webhook.
+
+Configured `templateName` and `templateLocale` values override mapped values. New configs created through Settings are restricted to the selected approved Utility template.
 
 ## Run logs
 
@@ -70,4 +87,10 @@ Possible run statuses include `verified`, `dry_run`, `queued`, `failed`, and `sk
 
 ## Current limitation
 
-When dry-run is disabled, verified webhook runs execute the transactional template-send service and record the resulting message/conversation ids in sanitized run diagnostics.
+The runtime foundation can execute the transactional template-send service when a config is enabled, but Settings-created configs are currently forced to disabled dry-run mode and cannot be promoted through the public Settings API. A signed request to a disabled config returns `404 webhook_not_found_or_disabled`. Live promotion is server-locked until a run-log verified promotion flow ships. Use [Transactional template sends](/api-reference/transactional-template-sends) for production sends today.
+
+## Integration guides
+
+- [Payment receipt link via URL button](/guides/receipt-link-webhook)
+- [PDF receipt via DOCUMENT header](/guides/pdf-receipt-webhook)
+- [Inbound webhook dry-run rollout](/guides/webhook-dry-run-rollout)

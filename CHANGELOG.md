@@ -24,6 +24,15 @@ Normal feature/fix PRs after a release do not need to bump the version if they a
 
 Current mismatch to fix after this PR: only `v0.0.1` exists as a git tag, while `package.json` is `0.12.1`. Before alpha, back-mint missing tags for deliberate release points only if the referenced commits are known and stable; otherwise start strict matching at the next release train (`v0.13.0`) and document earlier sections as historical reconstruction.
 
+## v0.15.10 — 2026-05-02
+
+Transactional template and webhook integration docs (BORD-548). This patch adds the external-system guides needed to use the BORD-535 through BORD-547 transactional messaging foundation safely.
+
+- **docs(api):** added `POST /api/v1/template-sends` reference with authentication, idempotency, body variables, URL button variables, DOCUMENT headers, responses, and error classes.
+- **docs(guides):** added receipt-link and PDF/document receipt walkthroughs for direct API sends and inbound webhook mappings.
+- **docs(webhooks):** documented HMAC-only inbound webhook signing, dry-run rollout, sanitized run logs, mapping expressions, and the current live-promotion lock.
+- **docs(nav):** added Guides navigation and linked the transactional-send reference from the API Reference tab.
+
 ## v0.15.9 — 2026-05-02
 
 Hardened the Fingerprint Pro client identify flow against timeouts so the
