@@ -58,6 +58,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 			company: t(`stories.${study.slug}.company`),
 			result: t(`stories.${study.slug}.result`),
 		}),
+		pathname: `/customers/${study.slug}`,
 	});
 }
 

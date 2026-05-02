@@ -54,6 +54,19 @@ export const generateMetadata = async (): Promise<Metadata> => {
 			description,
 			images: ["https://switchbord.ai/og.png"],
 		},
+		alternates: {
+			canonical: "https://switchbord.ai",
+			languages: {
+				en: "https://switchbord.ai",
+				it: "https://switchbord.ai",
+				es: "https://switchbord.ai",
+				de: "https://switchbord.ai",
+				fr: "https://switchbord.ai",
+				pt: "https://switchbord.ai",
+				zh: "https://switchbord.ai",
+				"x-default": "https://switchbord.ai",
+			},
+		},
 	};
 };
 
