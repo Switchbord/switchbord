@@ -63,6 +63,10 @@ const messagePage = {
 			createdAt: "2026-04-28T10:00:00.000Z",
 			id: "msg-1",
 		},
+		latestUpdatedWatermark: {
+			updatedAt: "2026-04-28T10:00:00.000Z",
+			id: "msg-1",
+		},
 	},
 };
 
@@ -211,6 +215,58 @@ describe("GET inbox conversation messages", () => {
 				},
 			},
 		);
+	});
+
+	it("passes updated-after cursor for status-mutation reconciliation (BORD-513)", async () => {
+		const response = await GET(
+			new Request(
+				"http://localhost/api/inbox/conversations/conv-1/messages?updatedAfter=2026-04-28T10%3A05%3A00.000Z&updatedAfterId=00000000-0000-4000-8000-000000000003&limit=50",
+			),
+			{ params: Promise.resolve({ conversationId: "conv-1" }) },
+		);
+
+		expect(response.status).toBe(200);
+		expect(listConversationMessagesMock).toHaveBeenCalledWith(
+			"conv-1",
+			"ws-1",
+			{
+				limit: 50,
+				updatedAfter: {
+					updatedAt: "2026-04-28T10:05:00.000Z",
+					id: "00000000-0000-4000-8000-000000000003",
+				},
+			},
+		);
+	});
+
+	it("rejects updatedAfter without updatedAfterId (must be paired)", async () => {
+		const response = await GET(
+			new Request(
+				"http://localhost/api/inbox/conversations/conv-1/messages?updatedAfter=2026-04-28T10%3A05%3A00.000Z",
+			),
+			{ params: Promise.resolve({ conversationId: "conv-1" }) },
+		);
+
+		expect(response.status).toBe(400);
+		await expect(response.json()).resolves.toEqual({
+			error: "invalid_message_cursor",
+		});
+		expect(listConversationMessagesMock).not.toHaveBeenCalled();
+	});
+
+	it("rejects updatedAfter combined with after cursor (mutually exclusive)", async () => {
+		const response = await GET(
+			new Request(
+				"http://localhost/api/inbox/conversations/conv-1/messages?updatedAfter=2026-04-28T10%3A05%3A00.000Z&updatedAfterId=00000000-0000-4000-8000-000000000003&afterCreatedAt=2026-04-28T10%3A00%3A00.000Z&afterId=00000000-0000-4000-8000-000000000001",
+			),
+			{ params: Promise.resolve({ conversationId: "conv-1" }) },
+		);
+
+		expect(response.status).toBe(400);
+		await expect(response.json()).resolves.toEqual({
+			error: "invalid_message_cursor",
+		});
+		expect(listConversationMessagesMock).not.toHaveBeenCalled();
 	});
 
 	it("rejects invalid cursor combinations before reading messages", async () => {
