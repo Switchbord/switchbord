@@ -32,6 +32,11 @@ import {
 	markCampaignSent as markCampaignSentRaw,
 } from "./adapters/campaign-scheduler";
 import {
+	sendTransactionalTemplateInSupabase,
+	type TransactionalTemplateSendInput,
+	type TransactionalTemplateSendResult,
+} from "./adapters/transactional-template-sends";
+import {
 	getWhatsappFlowByIdInSupabase,
 	listWhatsappFlowsInSupabase,
 	type RecordWhatsappFlowEventInput,
@@ -1419,6 +1424,8 @@ export interface AppendOutboundMessageInput {
 	readonly authorLabel?: string;
 	/** auth.users.id of the operator who sent this message. Stored for audit/attribution. */
 	readonly createdBy?: string;
+	/** Trusted system path: caller already validated template status/category/components. */
+	readonly skipOperatorTemplatePickerValidation?: boolean;
 }
 
 export interface ContactSyncInput {
@@ -1446,6 +1453,11 @@ export const queueOutboxJob = async (input: {
 		input.workspaceId,
 	);
 };
+
+export const sendTransactionalTemplate = async (
+	input: TransactionalTemplateSendInput,
+): Promise<TransactionalTemplateSendResult> =>
+	sendTransactionalTemplateInSupabase(createAdminClient(), input);
 
 export const appendOutboundMessage = async (
 	conversationId: string,

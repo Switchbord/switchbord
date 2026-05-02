@@ -103,6 +103,13 @@ export {
 } from "./adapters/segment-preview";
 export type { SLAMetrics, SLAPolicy } from "./adapters/sla-tracking";
 export {
+	compileTransactionalTemplateComponents,
+	TransactionalTemplateSendError,
+	type TransactionalTemplateSendInput,
+	type TransactionalTemplateSendResult,
+	type TransactionalTemplateVariablesInput,
+} from "./adapters/transactional-template-sends";
+export {
 	getUserSettingsProfileFromSupabase,
 	normalizeUserSettingsPreferences,
 	type UserSettingsProfile,
