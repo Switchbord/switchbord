@@ -24,6 +24,21 @@ Normal feature/fix PRs after a release do not need to bump the version if they a
 
 Current mismatch to fix after this PR: only `v0.0.1` exists as a git tag, while `package.json` is `0.12.1`. Before alpha, back-mint missing tags for deliberate release points only if the referenced commits are known and stable; otherwise start strict matching at the next release train (`v0.13.0`) and document earlier sections as historical reconstruction.
 
+## v0.14.16 — 2026-05-02
+
+Inbox selected-thread hydration patch — fixes a BORD-521 interaction where the optimized conversation list payload correctly returned only the latest message preview, but the selected conversation detail pane skipped its direct full-history refresh because the SSR list payload was treated as freshly hydrated.
+
+- **fix(inbox):** selected conversations with list-preview-only message state now run the direct `getConversationById` refresh so the thread hydrates the full chain instead of a single latest bubble
+- **test:** added regression coverage for preview-only selected conversations and redundant-refresh skipping after full-thread hydration
+
+## v0.14.15 — 2026-05-02
+
+Consent keyword tightening — removes all broad opt-out keywords ("NO", "BASTA", "FINE", "CANCEL", etc.) that caused false positive opt-outs when contacts replied conversationally. New rule: only "STOP" and "NON CONTATTARMI" trigger an opt-out. This was raised by a real incident (Vincenza Sinesi opted out by replying "No" to a question about travel dates).
+
+- **fix(consent):** `STOP_KEYWORDS` reduced to `{"STOP", "NON CONTATTARMI"}` — removes NO, STOPALL, UNSUBSCRIBE, CANCEL, END, QUIT, PARE, BASTA, FERMATI, CANCELLA, ANNULLA, DISISCRIVITI, FINE, NO PIU, SAIR, CANCELAR, ALTO, PARAR
+- **fix(consent):** `OPT_OUT_KEYWORDS` in `classifier.ts` aligned to the same two-keyword policy
+- **test:** consent-keywords test suite updated — 29 tests, explicitly asserting NO and removed keywords no longer trigger opt-out
+
 ## v0.14.14 — 2026-05-02
 
 Supabase Auth email delivery patch — routes hosted Supabase Auth through Resend, adds branded TokenHash templates, and keeps recovery/invite callbacks compatible with the App Router auth flow.
@@ -34,14 +49,6 @@ Supabase Auth email delivery patch — routes hosted Supabase Auth through Resen
 - **feat(auth):** added branded Supabase Auth templates for confirmation, recovery, magic link, Supabase Auth invite, email change, and reauthentication with the Switchbord wordmark.
 - **fix(auth):** taught the App Router callback to recover safe nested `next` paths from Supabase `redirect_to` values for TokenHash links.
 - **ops(auth):** added a reproducible Supabase Management API script and runbook for applying Resend SMTP and template config.
-
-## v0.14.15 — 2026-05-02
-
-Consent keyword tightening — removes all broad opt-out keywords ("NO", "BASTA", "FINE", "CANCEL", etc.) that caused false positive opt-outs when contacts replied conversationally. New rule: only "STOP" and "NON CONTATTARMI" trigger an opt-out. This was raised by a real incident (Vincenza Sinesi opted out by replying "No" to a question about travel dates).
-
-- **fix(consent):** `STOP_KEYWORDS` reduced to `{"STOP", "NON CONTATTARMI"}` — removes NO, STOPALL, UNSUBSCRIBE, CANCEL, END, QUIT, PARE, BASTA, FERMATI, CANCELLA, ANNULLA, DISISCRIVITI, FINE, NO PIU, SAIR, CANCELAR, ALTO, PARAR
-- **fix(consent):** `OPT_OUT_KEYWORDS` in `classifier.ts` aligned to the same two-keyword policy
-- **test:** consent-keywords test suite updated — 29 tests, explicitly asserting NO and removed keywords no longer trigger opt-out
 
 ## v0.14.12 — 2026-05-02
 
