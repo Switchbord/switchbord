@@ -295,6 +295,26 @@ const conversationRowFieldsEqual = (a: Conversation, b: Conversation) => {
 	);
 };
 
+export const shouldRefreshSelectedConversation = ({
+	conversation,
+	lastHydratedAt,
+	now,
+	freshnessMs,
+}: {
+	readonly conversation: Conversation | null;
+	readonly lastHydratedAt: number;
+	readonly now: number;
+	readonly freshnessMs: number;
+}) => {
+	if (!conversation) return false;
+	// BORD-521 list rows intentionally carry only the latest message preview.
+	// A freshly SSR-loaded selected thread with <=1 message therefore still
+	// needs a direct getConversationById hydration pass so the detail pane does
+	// not look like the customer's whole history collapsed to one bubble.
+	if (conversation.messages.length <= 1) return true;
+	return now - lastHydratedAt >= freshnessMs;
+};
+
 export const mergeConversations = (
 	current: Conversation[],
 	incoming: Conversation[],
@@ -1173,8 +1193,16 @@ export const InboxWorkspace = ({
 		}
 		const conversationId = selectedConversation.id;
 		const lastHydrated = lastHydratedAtRef.current.get(conversationId) ?? 0;
-		if (Date.now() - lastHydrated < HYDRATION_FRESHNESS_MS) {
-			// Data was loaded very recently (SSR or prior fetch). Skip the refresh.
+		if (
+			!shouldRefreshSelectedConversation({
+				conversation: selectedConversation,
+				lastHydratedAt: lastHydrated,
+				now: Date.now(),
+				freshnessMs: HYDRATION_FRESHNESS_MS,
+			})
+		) {
+			// Data was loaded very recently with a full message thread. Skip the
+			// redundant refresh, but do not skip list-preview-only rows.
 			return;
 		}
 		void refreshConversations([conversationId]);

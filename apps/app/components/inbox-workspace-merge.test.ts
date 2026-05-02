@@ -1,6 +1,9 @@
 import type { Conversation } from "@repo/domain";
 import { describe, expect, it } from "vitest";
-import { mergeConversations } from "./inbox-workspace";
+import {
+	mergeConversations,
+	shouldRefreshSelectedConversation,
+} from "./inbox-workspace";
 
 const makeConversation = (
 	overrides: Partial<Conversation> & { id: string; lastMessageAt: string },
@@ -114,5 +117,60 @@ describe("mergeConversations identity preservation (BORD-522)", () => {
 		expect(result.length).toBe(2);
 		// Existing 'a' keeps reference.
 		expect(result.find((c) => c.id === "a")).toBe(a);
+	});
+});
+
+describe("selected conversation refresh guard", () => {
+	it("refreshes freshly SSR-loaded selected conversations that only contain the list preview", () => {
+		const conversation = makeConversation({
+			id: "daniela",
+			lastMessageAt: "2026-05-02T12:36:54Z",
+		});
+		const now = 1_000_000;
+		const lastHydratedAt = now - 100;
+
+		expect(
+			shouldRefreshSelectedConversation({
+				conversation,
+				lastHydratedAt,
+				now,
+				freshnessMs: 5_000,
+			}),
+		).toBe(true);
+	});
+
+	it("skips redundant fresh refreshes only after a full thread is hydrated", () => {
+		const conversation = makeConversation({
+			id: "full-thread",
+			lastMessageAt: "2026-05-02T12:36:54Z",
+			messages: [
+				{
+					id: "m1",
+					direction: "outbound",
+					deliveryStatus: "read",
+					authorLabel: "Operator",
+					body: "Earlier message",
+					createdAt: "2026-05-02T12:36:09Z",
+				},
+				{
+					id: "m2",
+					direction: "inbound",
+					deliveryStatus: "delivered",
+					authorLabel: "Customer",
+					body: "Latest message",
+					createdAt: "2026-05-02T12:36:54Z",
+				},
+			],
+		});
+		const now = 1_000_000;
+
+		expect(
+			shouldRefreshSelectedConversation({
+				conversation,
+				lastHydratedAt: now - 100,
+				now,
+				freshnessMs: 5_000,
+			}),
+		).toBe(false);
 	});
 });
