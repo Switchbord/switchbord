@@ -425,6 +425,14 @@ export const mapMessageRow = (row: Row<"messages">): Message => {
 	};
 };
 
+export type ConversationLabelRow = {
+	readonly id: string;
+	readonly workspace_id: string;
+	readonly name: string;
+	readonly color?: string | null;
+	readonly created_at?: string | null;
+};
+
 export const createConversationTag = (
 	conversationId: string,
 	label: string,
@@ -434,6 +442,139 @@ export const createConversationTag = (
 	label,
 	tone: "neutral",
 });
+
+export const buildConversationTagsFromLabels = (
+	conversationId: string,
+	labels: readonly ConversationLabelRow[],
+): Tag[] =>
+	labels.map((label, index) => ({
+		id: label.id || `${conversationId}:${index}:${label.name}`,
+		label: label.name,
+		tone: "neutral",
+	}));
+
+export type ConversationLabelFilter = {
+	readonly labelIds?: readonly string[];
+	readonly labelNames?: readonly string[];
+};
+
+const uniqueNonEmpty = (values: readonly string[] | undefined): string[] =>
+	Array.from(
+		new Set((values ?? []).map((value) => value.trim()).filter(Boolean)),
+	);
+
+export const fetchConversationLabelsByConversationIds = async (
+	admin: SupabaseClient<Database>,
+	workspaceId: string,
+	conversationIds: readonly string[],
+): Promise<Map<string, ConversationLabelRow[]>> => {
+	if (conversationIds.length === 0) return new Map();
+	// biome-ignore lint/suspicious/noExplicitAny: conversation_label_links generated types may lag in deployments.
+	const linksResult = await (admin as any)
+		.from("conversation_label_links")
+		.select("conversation_id, label_id")
+		.in("conversation_id", [...conversationIds]);
+	if (linksResult.error) {
+		throw new Error(
+			`load conversation label links: ${linksResult.error.message}`,
+		);
+	}
+
+	const links = (linksResult.data ?? []) as Array<{
+		conversation_id: string;
+		label_id: string;
+	}>;
+	if (links.length === 0) return new Map();
+
+	const labelIds = [...new Set(links.map((link) => link.label_id))];
+	// biome-ignore lint/suspicious/noExplicitAny: conversation_labels generated types may lag in deployments.
+	const labelsResult = await (admin as any)
+		.from("conversation_labels")
+		.select("id, workspace_id, name, color, created_at")
+		.eq("workspace_id", workspaceId)
+		.in("id", labelIds)
+		.order("name", { ascending: true });
+	if (labelsResult.error) {
+		throw new Error(`load conversation labels: ${labelsResult.error.message}`);
+	}
+
+	const labelsById = new Map(
+		((labelsResult.data ?? []) as ConversationLabelRow[]).map((label) => [
+			label.id,
+			label,
+		]),
+	);
+	const byConversation = new Map<string, ConversationLabelRow[]>();
+	for (const link of links) {
+		const label = labelsById.get(link.label_id);
+		if (!label) continue;
+		byConversation.set(link.conversation_id, [
+			...(byConversation.get(link.conversation_id) ?? []),
+			label,
+		]);
+	}
+	return byConversation;
+};
+
+export const filterConversationIdsByLabels = async (
+	admin: SupabaseClient<Database>,
+	workspaceId: string,
+	filter: ConversationLabelFilter,
+): Promise<string[]> => {
+	const directLabelIds = uniqueNonEmpty(filter.labelIds);
+	const labelNames = uniqueNonEmpty(filter.labelNames);
+	let labelIds = directLabelIds;
+
+	if (labelNames.length > 0) {
+		// biome-ignore lint/suspicious/noExplicitAny: conversation_labels generated types may lag in deployments.
+		const labelResult = await (admin as any)
+			.from("conversation_labels")
+			.select("id")
+			.eq("workspace_id", workspaceId)
+			.in("name", labelNames);
+		if (labelResult.error) {
+			throw new Error(
+				`resolve conversation label filters: ${labelResult.error.message}`,
+			);
+		}
+		const resolvedLabelIds = (
+			(labelResult.data ?? []) as Array<{ id: string }>
+		).map((row) => row.id);
+		if (resolvedLabelIds.length < labelNames.length) {
+			return [];
+		}
+		labelIds = [...new Set([...labelIds, ...resolvedLabelIds])];
+	}
+
+	if (labelIds.length === 0) return [];
+	// biome-ignore lint/suspicious/noExplicitAny: conversation_label_links generated types may lag in deployments.
+	const linksResult = await (admin as any)
+		.from("conversation_label_links")
+		.select("conversation_id, label_id")
+		.in("label_id", labelIds);
+	if (linksResult.error) {
+		throw new Error(
+			`filter conversations by labels: ${linksResult.error.message}`,
+		);
+	}
+
+	const required = new Set(labelIds);
+	const labelIdsByConversation = new Map<string, Set<string>>();
+	for (const link of (linksResult.data ?? []) as Array<{
+		conversation_id: string;
+		label_id: string;
+	}>) {
+		if (!required.has(link.label_id)) continue;
+		if (!labelIdsByConversation.has(link.conversation_id)) {
+			labelIdsByConversation.set(link.conversation_id, new Set());
+		}
+		labelIdsByConversation.get(link.conversation_id)?.add(link.label_id);
+	}
+
+	return [...labelIdsByConversation.entries()]
+		.filter(([, present]) => labelIds.every((labelId) => present.has(labelId)))
+		.map(([conversationId]) => conversationId);
+};
 
 export const buildQuickActions = (
 	conversation: Row<"conversations">,
@@ -458,12 +599,17 @@ export const buildQuickActions = (
 	return [];
 };
 
+export type ListConversationsOptions = ConversationLabelFilter & {
+	readonly includeArchived?: boolean;
+	readonly archivedOnly?: boolean;
+};
+
 export const listConversationsFromSupabase = async (
 	admin: SupabaseClient<Database>,
 	limit = 50,
 	offset = 0,
 	workspaceId: string,
-	options?: { includeArchived?: boolean; archivedOnly?: boolean },
+	options?: ListConversationsOptions,
 ): Promise<Conversation[]> => {
 	const safeLimit = Math.min(limit, 500);
 	const { workspaceId: resolvedWorkspaceId } = await resolveWorkspaceContext(
@@ -473,6 +619,21 @@ export const listConversationsFromSupabase = async (
 		},
 	);
 
+	const labelFilteredConversationIds = await filterConversationIdsByLabels(
+		admin,
+		resolvedWorkspaceId,
+		{
+			labelIds: options?.labelIds,
+			labelNames: options?.labelNames,
+		},
+	);
+	const hasLabelFilter =
+		uniqueNonEmpty(options?.labelIds).length > 0 ||
+		uniqueNonEmpty(options?.labelNames).length > 0;
+	if (hasLabelFilter && labelFilteredConversationIds.length === 0) {
+		return [];
+	}
+
 	// By default exclude archived; options override for archive drawer
 	let query = admin
 		.from("conversations")
@@ -480,6 +641,9 @@ export const listConversationsFromSupabase = async (
 		.eq("workspace_id", resolvedWorkspaceId)
 		.order("last_message_at", { ascending: false })
 		.range(offset, offset + safeLimit - 1);
+	if (hasLabelFilter) {
+		query = query.in("id", labelFilteredConversationIds);
+	}
 
 	const archiveQuery = asConversationArchiveQuery(query);
 	if (options?.archivedOnly) {
@@ -562,6 +726,12 @@ export const listConversationsFromSupabase = async (
 		conversationRows,
 	);
 
+	const labelsByConversation = await fetchConversationLabelsByConversationIds(
+		admin,
+		resolvedWorkspaceId,
+		conversationIds,
+	);
+
 	const campaignIds = [
 		...new Set(
 			conversationRows
@@ -594,8 +764,9 @@ export const listConversationsFromSupabase = async (
 			);
 		}
 
-		const tags = conversation.tags.map((label: string, index: number) =>
-			createConversationTag(conversation.id, label, index),
+		const tags = buildConversationTagsFromLabels(
+			conversation.id,
+			labelsByConversation.get(conversation.id) ?? [],
 		);
 
 		const actionColumns = readConversationActionColumns(conversation);
@@ -633,6 +804,15 @@ export const listConversationsFromSupabase = async (
 		};
 	});
 };
+
+export const listConversationsByLabelsFromSupabase = async (
+	admin: SupabaseClient<Database>,
+	limit = 50,
+	offset = 0,
+	workspaceId: string,
+	options: ListConversationsOptions,
+): Promise<Conversation[]> =>
+	listConversationsFromSupabase(admin, limit, offset, workspaceId, options);
 
 const normalizeMessageLimit = (limit: number | undefined) => {
 	if (!Number.isFinite(limit ?? 50)) return 50;
@@ -764,20 +944,28 @@ const hydrateConversationRow = async (
 ): Promise<Conversation> => {
 	// All four fetches are independent — run them in parallel to cut
 	// hydrateConversationRow from ~4 sequential round-trips to 1.
-	const [assigneesByConversation, contactsById, templates, messageResult] =
-		await Promise.all([
-			fetchAssigneesForConversationRows(admin, conversation.workspace_id, [
-				conversation,
-			]),
-			fetchContactsByIds(admin, [conversation.contact_id]),
-			fetchTemplatesForWorkspace(admin, conversation.workspace_id),
-			admin
-				.from("messages")
-				.select("*")
-				.eq("workspace_id", conversation.workspace_id)
-				.eq("conversation_id", conversation.id)
-				.order("created_at", { ascending: true }),
-		]);
+	const [
+		assigneesByConversation,
+		contactsById,
+		templates,
+		messageResult,
+		labelsByConversation,
+	] = await Promise.all([
+		fetchAssigneesForConversationRows(admin, conversation.workspace_id, [
+			conversation,
+		]),
+		fetchContactsByIds(admin, [conversation.contact_id]),
+		fetchTemplatesForWorkspace(admin, conversation.workspace_id),
+		admin
+			.from("messages")
+			.select("*")
+			.eq("workspace_id", conversation.workspace_id)
+			.eq("conversation_id", conversation.id)
+			.order("created_at", { ascending: true }),
+		fetchConversationLabelsByConversationIds(admin, conversation.workspace_id, [
+			conversation.id,
+		]),
+	]);
 
 	const assignees = assigneesByConversation.get(conversation.id) ?? [];
 	const assignee = assignees[0];
@@ -793,8 +981,9 @@ const hydrateConversationRow = async (
 			`conversation ${conversation.id} references missing contact ${conversation.contact_id}`,
 		);
 	}
-	const tags = conversation.tags.map((label: string, index: number) =>
-		createConversationTag(conversation.id, label, index),
+	const tags = buildConversationTagsFromLabels(
+		conversation.id,
+		labelsByConversation.get(conversation.id) ?? [],
 	);
 
 	const actionColumns = readConversationActionColumns(conversation);

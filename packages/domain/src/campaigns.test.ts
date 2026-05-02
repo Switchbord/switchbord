@@ -35,6 +35,7 @@ const futuraMetadata = {
 			label: "Ho già prenotato",
 			actions: [
 				{ type: "tag_contact", tagLabel: "futura_already_booked" },
+				{ type: "tag_conversation", labelName: "Needs follow-up" },
 				{ type: "start_journey", journeyId: "journey-thanks" },
 			],
 		},

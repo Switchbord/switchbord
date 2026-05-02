@@ -17,6 +17,8 @@ type FakeDb = {
 	consent_events: Row[];
 	tags: Row[];
 	contact_tag_links: Row[];
+	conversation_labels: Row[];
+	conversation_label_links: Row[];
 	audit_logs: Row[];
 };
 
@@ -133,6 +135,8 @@ const createBaseDb = (overrides: Partial<FakeDb> = {}): FakeDb => ({
 	consent_events: [],
 	tags: [],
 	contact_tag_links: [],
+	conversation_labels: [],
+	conversation_label_links: [],
 	audit_logs: [],
 	...overrides,
 });
@@ -323,6 +327,52 @@ const executeRoute = async (
 	});
 
 describe("executeCampaignResponseRouteInSupabase", () => {
+	it("records conversation labels for configured campaign routes", async () => {
+		const db = createBaseDb({
+			campaigns: [
+				{
+					id: "campaign-1",
+					workspace_id: "ws-1",
+					channel_id: "channel-1",
+					metadata: {
+						responseRoutes: {
+							futura_not_booked: {
+								label: "Non ho prenotato",
+								actions: [
+									{
+										type: "tag_conversation",
+										labelName: "Needs follow-up",
+									},
+								],
+							},
+						},
+					},
+				},
+			],
+		});
+
+		await expect(executeRoute(db, "futura_not_booked")).resolves.toMatchObject({
+			handled: true,
+			duplicate: false,
+			actions: ["tagged", "conversation_tagged"],
+		});
+		expect(db.conversation_labels).toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({
+					workspace_id: "ws-1",
+					name: "Needs follow-up",
+				}),
+			]),
+		);
+		expect(db.conversation_label_links).toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({
+					conversation_id: "conversation-1",
+				}),
+			]),
+		);
+	});
+
 	it("queues a configured start_journey action exactly once with campaign trigger context", async () => {
 		const db = createBaseDb({
 			campaigns: [

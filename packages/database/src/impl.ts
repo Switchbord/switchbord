@@ -97,6 +97,7 @@ import {
 	listContactIdsFromSupabase,
 	listContactsFromSupabase,
 	listConversationMessagesFromSupabase,
+	listConversationsByLabelsFromSupabase,
 	listConversationsFromSupabase,
 	listInboundWebhookConfigsFromSupabase,
 	listInboundWebhookRunsFromSupabase,
@@ -803,6 +804,26 @@ export const listConversations = async (
 	options?: { includeArchived?: boolean; archivedOnly?: boolean },
 ): Promise<Conversation[]> => {
 	return listConversationsFromSupabase(
+		createAdminClient(),
+		limit,
+		offset,
+		workspaceId,
+		options,
+	);
+};
+
+export const listConversationsByLabels = async (
+	limit = 50,
+	offset = 0,
+	workspaceId: string,
+	options: {
+		readonly labelIds?: readonly string[];
+		readonly labelNames?: readonly string[];
+		readonly includeArchived?: boolean;
+		readonly archivedOnly?: boolean;
+	},
+): Promise<Conversation[]> => {
+	return listConversationsByLabelsFromSupabase(
 		createAdminClient(),
 		limit,
 		offset,

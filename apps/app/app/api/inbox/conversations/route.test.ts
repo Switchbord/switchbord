@@ -4,6 +4,7 @@ const authMock = vi.hoisted(() => vi.fn());
 const resolveAccessMock = vi.hoisted(() => vi.fn());
 const getConversationByIdMock = vi.hoisted(() => vi.fn());
 const listConversationsMock = vi.hoisted(() => vi.fn());
+const listConversationsByLabelsMock = vi.hoisted(() => vi.fn());
 const markConversationReadMock = vi.hoisted(() => vi.fn());
 const startConversationForContactMock = vi.hoisted(() => vi.fn());
 
@@ -18,6 +19,7 @@ vi.mock("@/lib/operator-access", () => ({
 vi.mock("@repo/database", () => ({
 	getConversationById: getConversationByIdMock,
 	listConversations: listConversationsMock,
+	listConversationsByLabels: listConversationsByLabelsMock,
 	markConversationRead: markConversationReadMock,
 	startConversationForContact: startConversationForContactMock,
 }));
@@ -39,6 +41,7 @@ describe("/api/inbox/conversations", () => {
 		resolveAccessMock.mockReset();
 		getConversationByIdMock.mockReset();
 		listConversationsMock.mockReset();
+		listConversationsByLabelsMock.mockReset();
 		markConversationReadMock.mockReset();
 		startConversationForContactMock.mockReset();
 		authMock.mockResolvedValue({
@@ -97,6 +100,31 @@ describe("/api/inbox/conversations", () => {
 
 		expect(response.status).toBe(200);
 		await expect(response.json()).resolves.toMatchObject({ mode: "existing" });
+	});
+
+	it("passes label filters to the server-side conversation list", async () => {
+		listConversationsByLabelsMock.mockResolvedValue([
+			{ ...conversation, id: "labeled-conv" },
+		]);
+		const { GET } = await import("./route");
+
+		const response = await GET(
+			new Request(
+				"http://localhost/api/inbox/conversations?labelId=label-1&label=Follow%20up&limit=25&offset=50",
+			),
+		);
+
+		expect(response.status).toBe(200);
+		expect(listConversationsMock).not.toHaveBeenCalled();
+		expect(listConversationsByLabelsMock).toHaveBeenCalledWith(25, 50, "ws-1", {
+			labelIds: ["label-1"],
+			labelNames: ["Follow up"],
+			includeArchived: false,
+			archivedOnly: false,
+		});
+		await expect(response.json()).resolves.toMatchObject({
+			conversations: [{ id: "labeled-conv" }],
+		});
 	});
 
 	it("loads requested conversation ids directly so search results outside the first page can open", async () => {

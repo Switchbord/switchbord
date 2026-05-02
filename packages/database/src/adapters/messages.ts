@@ -35,10 +35,14 @@ import { ensureDefaultChannel, resolveWorkspaceContext } from "./workspaces";
 
 // Re-export conversation functions from the new domain module for backward compatibility
 export {
+	buildConversationTagsFromLabels,
 	buildQuickActions,
 	createConversationTag,
+	fetchConversationLabelsByConversationIds,
+	filterConversationIdsByLabels,
 	getConversationByIdFromSupabase,
 	getInboxSummaryFromSupabase,
+	listConversationsByLabelsFromSupabase,
 	listConversationsFromSupabase,
 	mapConversationStatus,
 	mapMessageDirection,

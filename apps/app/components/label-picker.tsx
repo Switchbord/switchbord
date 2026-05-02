@@ -39,9 +39,12 @@ export const LabelPicker = ({
 	const [isCreating, setIsCreating] = useState(false);
 	const [isToggling, setIsToggling] = useState<string | null>(null);
 	const searchInputRef = useRef<HTMLInputElement>(null);
+	const fetchSequenceRef = useRef(0);
 
 	// Fetch workspace labels and conversation labels
 	const fetchLabels = useCallback(async () => {
+		const sequence = fetchSequenceRef.current + 1;
+		fetchSequenceRef.current = sequence;
 		try {
 			const [wsRes, convRes] = await Promise.all([
 				fetch("/api/labels", { cache: "no-store" }),
@@ -50,25 +53,40 @@ export const LabelPicker = ({
 				}),
 			]);
 
+			if (fetchSequenceRef.current !== sequence) return;
+
 			if (wsRes.ok) {
 				const wsPayload = (await wsRes.json()) as {
 					labels?: ConversationLabel[];
 				};
-				setWorkspaceLabels(wsPayload.labels ?? []);
+				if (fetchSequenceRef.current === sequence) {
+					setWorkspaceLabels(wsPayload.labels ?? []);
+				}
 			}
 
 			if (convRes.ok) {
 				const convPayload = (await convRes.json()) as {
 					labels?: ConversationLabel[];
 				};
-				setConversationLabels(convPayload.labels ?? []);
+				if (fetchSequenceRef.current === sequence) {
+					setConversationLabels(convPayload.labels ?? []);
+				}
 			}
 		} catch {
 			// Silently ignore; will retry on next open
 		} finally {
-			setIsLoading(false);
+			if (fetchSequenceRef.current === sequence) {
+				setIsLoading(false);
+			}
 		}
 	}, [conversationId]);
+
+	useEffect(() => {
+		setConversationLabels([]);
+		setSearch("");
+		setIsLoading(true);
+		void fetchLabels();
+	}, [fetchLabels]);
 
 	useEffect(() => {
 		if (!isOpen) return;
