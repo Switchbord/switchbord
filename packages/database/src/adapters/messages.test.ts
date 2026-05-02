@@ -512,6 +512,10 @@ describe("message provider status reconciliation", () => {
 			raw: { id: "wamid.campaign.1", status: "delivered" },
 		});
 
+		expect(db.messages[0]).toMatchObject({
+			status: "read",
+			updated_at: readAt,
+		});
 		expect(db.campaign_recipients[0]).toMatchObject({
 			status: "read",
 			delivered_at: deliveredAt,

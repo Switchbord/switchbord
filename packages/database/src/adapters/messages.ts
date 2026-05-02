@@ -1136,7 +1136,10 @@ export const applyProviderStatusUpdate = async (
 		nextStatus as MessageStatus,
 	);
 	const persistedStatus = shouldUpdateStatus ? nextStatus : message.status;
-	const statusUpdatedAt = input.timestamp ?? nowIso();
+	const providerStatusAt = input.timestamp ?? nowIso();
+	const statusUpdatedAt = shouldUpdateStatus
+		? providerStatusAt
+		: (message.updated_at ?? providerStatusAt);
 	const updateResult = await admin
 		.from("messages")
 		.update({
