@@ -35,6 +35,14 @@ Supabase Auth email delivery patch — routes hosted Supabase Auth through Resen
 - **fix(auth):** taught the App Router callback to recover safe nested `next` paths from Supabase `redirect_to` values for TokenHash links.
 - **ops(auth):** added a reproducible Supabase Management API script and runbook for applying Resend SMTP and template config.
 
+## v0.14.15 — 2026-05-02
+
+Consent keyword tightening — removes all broad opt-out keywords ("NO", "BASTA", "FINE", "CANCEL", etc.) that caused false positive opt-outs when contacts replied conversationally. New rule: only "STOP" and "NON CONTATTARMI" trigger an opt-out. This was raised by a real incident (Vincenza Sinesi opted out by replying "No" to a question about travel dates).
+
+- **fix(consent):** `STOP_KEYWORDS` reduced to `{"STOP", "NON CONTATTARMI"}` — removes NO, STOPALL, UNSUBSCRIBE, CANCEL, END, QUIT, PARE, BASTA, FERMATI, CANCELLA, ANNULLA, DISISCRIVITI, FINE, NO PIU, SAIR, CANCELAR, ALTO, PARAR
+- **fix(consent):** `OPT_OUT_KEYWORDS` in `classifier.ts` aligned to the same two-keyword policy
+- **test:** consent-keywords test suite updated — 29 tests, explicitly asserting NO and removed keywords no longer trigger opt-out
+
 ## v0.14.12 — 2026-05-02
 
 User Management — renames Settings > Access to "User Management" and lets workspace admins edit any member's first name, last name, and avatar from the panel. Also fixes the UUID display bug in assignment dropdowns for users who never set their name.

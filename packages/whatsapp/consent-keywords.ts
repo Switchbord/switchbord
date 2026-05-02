@@ -4,35 +4,23 @@
 // persisting the corresponding consent_event row.
 //
 // Keyword lists are intentionally conservative: exact word match after
-// trim()+toUpperCase(). Multi-word phrases like "NO PIU" are also supported.
-// A `locale` hint may be passed but is currently informational only — every
-// keyword is recognised regardless of locale so we stay forgiving for users
-// who reply in a language other than their profile language.
+// trim()+toUpperCase(). Multi-word phrases like "NON CONTATTARMI" are also
+// supported. A `locale` hint may be passed but is currently informational
+// only — every keyword is recognised regardless of locale so we stay
+// forgiving for users who reply in a language other than their profile
+// language.
+//
+// Keyword policy (updated):
+//   STOP keywords: "STOP" and "NON CONTATTARMI" only.
+//   Conversational words like "NO", "BASTA", "FINE" etc. are intentionally
+//   excluded — a bare "No" in reply to an operator question is not an
+//   opt-out request and caused false positives (e.g. BORD-Vincenza-Sinesi).
 
 const STOP_KEYWORDS: ReadonlySet<string> = new Set([
-	// English (Meta-mandated)
+	// English (Meta-mandated minimum)
 	"STOP",
-	"STOPALL",
-	"UNSUBSCRIBE",
-	"CANCEL",
-	"END",
-	"QUIT",
-	"NO",
-	// Italian
-	"PARE",
-	"BASTA",
-	"FERMATI",
-	"CANCELLA",
-	"ANNULLA",
-	"DISISCRIVITI",
-	"FINE",
-	"NO PIU",
-	// Portuguese
-	"SAIR",
-	"CANCELAR",
-	// Spanish
-	"ALTO",
-	"PARAR",
+	// Italian explicit opt-out phrase
+	"NON CONTATTARMI",
 ]);
 
 const START_KEYWORDS: ReadonlySet<string> = new Set([

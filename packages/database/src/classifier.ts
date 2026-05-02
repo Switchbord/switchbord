@@ -31,7 +31,7 @@ export type MessageCategory =
 
 // ─── Keyword lists (lowercase) ───
 
-const OPT_OUT_KEYWORDS = ["stop", "unsubscribe", "cancel", "opt out"];
+const OPT_OUT_KEYWORDS = ["stop", "non contattarmi"];
 const GREETING_KEYWORDS = [
 	"hi",
 	"hello",
