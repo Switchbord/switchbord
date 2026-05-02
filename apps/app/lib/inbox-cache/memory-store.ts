@@ -1,5 +1,7 @@
 import type {
 	ConversationScope,
+	GetMessagesPageInput,
+	GetMessagesPageResult,
 	InboxCacheConversationRecord,
 	InboxCacheMessageRecord,
 	InboxCacheMetadataRecord,
@@ -7,6 +9,7 @@ import type {
 	InboxCacheStore,
 	InboxCacheStoreSnapshot,
 	InboxCacheSyncStateRecord,
+	MessagePageCursor,
 } from "./types";
 
 export class MemoryInboxCacheStore implements InboxCacheStore {
@@ -87,6 +90,44 @@ export class MemoryInboxCacheStore implements InboxCacheStore {
 		);
 	}
 
+	async getMessagesPage(
+		input: GetMessagesPageInput,
+	): Promise<GetMessagesPageResult> {
+		const { workspaceId, cacheOwnerId, conversationId, after, before, limit } =
+			input;
+		const inScope = Array.from(this.messages.values()).filter(
+			(record) =>
+				record.workspaceId === workspaceId &&
+				record.cacheOwnerId === cacheOwnerId &&
+				record.conversationId === conversationId,
+		);
+		const sorted = [...inScope].sort(
+			(left, right) =>
+				left.createdAt.localeCompare(right.createdAt) ||
+				left.messageId.localeCompare(right.messageId),
+		);
+		const filtered = sorted.filter((record) => {
+			if (after && !cursorAfter(record, after)) return false;
+			if (before && !cursorBefore(record, before)) return false;
+			return true;
+		});
+		const safeLimit = Number.isFinite(limit) ? limit : Number.MAX_SAFE_INTEGER;
+		const sliced = filtered.slice(0, safeLimit);
+		const hasMore = filtered.length > sliced.length;
+		const last = sliced[sliced.length - 1];
+		const first = sliced[0];
+		return {
+			messages: sliced,
+			hasMore,
+			nextAfter: last
+				? { createdAt: last.createdAt, id: last.messageId }
+				: null,
+			nextBefore: first
+				? { createdAt: first.createdAt, id: first.messageId }
+				: null,
+		};
+	}
+
 	async deleteMessages(keys: readonly string[]): Promise<number> {
 		return deleteKeys(this.messages, keys);
 	}
@@ -160,4 +201,22 @@ const deleteKeys = <Value>(
 		}
 	}
 	return deleted;
+};
+
+const cursorAfter = (
+	record: InboxCacheMessageRecord,
+	cursor: MessagePageCursor,
+) => {
+	const cmp = record.createdAt.localeCompare(cursor.createdAt);
+	if (cmp !== 0) return cmp > 0;
+	return record.messageId.localeCompare(cursor.id) > 0;
+};
+
+const cursorBefore = (
+	record: InboxCacheMessageRecord,
+	cursor: MessagePageCursor,
+) => {
+	const cmp = record.createdAt.localeCompare(cursor.createdAt);
+	if (cmp !== 0) return cmp < 0;
+	return record.messageId.localeCompare(cursor.id) < 0;
 };

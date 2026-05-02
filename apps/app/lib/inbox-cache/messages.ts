@@ -1,4 +1,4 @@
-import { createDefaultInboxCacheStore } from "./idb-store";
+import { createDefaultInboxCacheStore } from "./create-store";
 import { conversationKey, messageKey, scopeKey } from "./keys";
 import { toJsonValue } from "./serialization";
 import type {

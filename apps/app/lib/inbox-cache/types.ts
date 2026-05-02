@@ -90,11 +90,30 @@ export interface InboxCacheStore {
 	getConversations(
 		scope: InboxCacheScope,
 	): Promise<InboxCacheConversationRecord[]>;
+	getMessagesPage(input: GetMessagesPageInput): Promise<GetMessagesPageResult>;
 	deleteMessages(keys: readonly string[]): Promise<number>;
 	deleteConversations(keys: readonly string[]): Promise<number>;
 	deleteSyncStates(keys: readonly string[]): Promise<number>;
 	clearWorkspace(scope: InboxCacheScope): Promise<void>;
 	getSnapshot(): Promise<InboxCacheStoreSnapshot>;
+}
+
+export interface MessagePageCursor {
+	readonly createdAt: string;
+	readonly id: string;
+}
+
+export interface GetMessagesPageInput extends ConversationScope {
+	readonly after?: MessagePageCursor | null;
+	readonly before?: MessagePageCursor | null;
+	readonly limit: number;
+}
+
+export interface GetMessagesPageResult {
+	readonly messages: readonly InboxCacheMessageRecord[];
+	readonly hasMore: boolean;
+	readonly nextAfter: MessagePageCursor | null;
+	readonly nextBefore: MessagePageCursor | null;
 }
 
 export interface InboxCacheStoreOptions {

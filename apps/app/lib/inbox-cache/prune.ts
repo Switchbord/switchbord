@@ -1,4 +1,4 @@
-import { createDefaultInboxCacheStore } from "./idb-store";
+import { createDefaultInboxCacheStore } from "./create-store";
 import { conversationKey, scopeKey } from "./keys";
 import { sortMessages } from "./messages";
 import type {
