@@ -105,7 +105,8 @@ export interface InboundWebhookExecutionResult {
 	readonly status: InboundWebhookRunStatus;
 }
 
-const SIGNATURE_PREFIX = "sha256=";
+export const INBOUND_WEBHOOK_SIGNATURE_TOLERANCE_SECONDS = 5 * 60;
+export const INBOUND_WEBHOOK_SIGNATURE_VERSION = "v1";
 const DEFAULT_MAPPING: InboundWebhookMapping = {
 	to: "customer.phone",
 	templateName: "event.template_name",
@@ -122,33 +123,141 @@ export const generateInboundWebhookSecret = (): string =>
 export const hashInboundWebhookSecret = (secret: string): string =>
 	createHash("sha256").update(secret).digest("hex");
 
+export type InboundWebhookSignatureFailureReason =
+	| "missing_signature"
+	| "missing_timestamp"
+	| "invalid_timestamp"
+	| "expired_timestamp"
+	| "invalid_signature";
+
+export type InboundWebhookSignatureVerificationResult =
+	| { readonly valid: true }
+	| {
+			readonly valid: false;
+			readonly reason: InboundWebhookSignatureFailureReason;
+	  };
+
+const signaturePayload = (timestamp: number, rawBody: string): string =>
+	`${timestamp}.${rawBody}`;
+
+const hmacWithSecretHash = (
+	secretHash: string,
+	rawBody: string,
+	timestamp: number,
+): string =>
+	createHmac("sha256", secretHash)
+		.update(signaturePayload(timestamp, rawBody))
+		.digest("hex");
+
 export const signInboundWebhookPayload = (
 	secret: string,
 	rawBody: string,
+	timestamp = Math.floor(Date.now() / 1000),
 ): string =>
-	`${SIGNATURE_PREFIX}${createHmac("sha256", secret).update(rawBody).digest("hex")}`;
+	`t=${timestamp},${INBOUND_WEBHOOK_SIGNATURE_VERSION}=${hmacWithSecretHash(
+		hashInboundWebhookSecret(secret),
+		rawBody,
+		timestamp,
+	)}`;
+
+const parseSignatureHeader = (
+	signatureHeader: string | null | undefined,
+): { readonly timestamps: number[]; readonly digests: string[] } | null => {
+	if (!signatureHeader) {
+		return null;
+	}
+
+	const timestamps: number[] = [];
+	const digests: string[] = [];
+	for (const part of signatureHeader.split(",")) {
+		const [rawKey, ...rawValueParts] = part.trim().split("=");
+		const value = rawValueParts.join("=").trim();
+		if (!rawKey || !value) {
+			continue;
+		}
+
+		const key = rawKey.trim();
+		if (key === "t") {
+			const timestamp = Number(value);
+			if (Number.isSafeInteger(timestamp) && timestamp > 0) {
+				timestamps.push(timestamp);
+			}
+		} else if (key === INBOUND_WEBHOOK_SIGNATURE_VERSION) {
+			digests.push(value);
+		}
+	}
+
+	return { timestamps, digests };
+};
+
+export const verifyInboundWebhookSignatureWithHash = (
+	secretHash: string,
+	rawBody: string,
+	signatureHeader: string | null | undefined,
+	options: {
+		readonly now?: number;
+		readonly toleranceSeconds?: number;
+	} = {},
+): InboundWebhookSignatureVerificationResult => {
+	const parsed = parseSignatureHeader(signatureHeader);
+	if (!parsed) {
+		return { valid: false, reason: "missing_signature" };
+	}
+	if (parsed.timestamps.length === 0) {
+		return { valid: false, reason: "missing_timestamp" };
+	}
+	if (parsed.digests.length === 0) {
+		return { valid: false, reason: "invalid_signature" };
+	}
+
+	const nowSeconds = Math.floor((options.now ?? Date.now()) / 1000);
+	const toleranceSeconds =
+		options.toleranceSeconds ?? INBOUND_WEBHOOK_SIGNATURE_TOLERANCE_SECONDS;
+	const validTimestamps = parsed.timestamps.filter(
+		(timestamp) => Math.abs(nowSeconds - timestamp) <= toleranceSeconds,
+	);
+	if (validTimestamps.length === 0) {
+		return { valid: false, reason: "expired_timestamp" };
+	}
+
+	const validHexDigestRe = /^[a-f0-9]{64}$/i;
+	for (const timestamp of validTimestamps) {
+		const expected = Buffer.from(
+			hmacWithSecretHash(secretHash, rawBody, timestamp),
+			"hex",
+		);
+		for (const digest of parsed.digests) {
+			if (!validHexDigestRe.test(digest)) {
+				continue;
+			}
+			const candidate = Buffer.from(digest, "hex");
+			if (
+				expected.length === candidate.length &&
+				timingSafeEqual(expected, candidate)
+			) {
+				return { valid: true };
+			}
+		}
+	}
+
+	return { valid: false, reason: "invalid_signature" };
+};
 
 export const verifyInboundWebhookSignature = (
 	secret: string,
 	rawBody: string,
 	signatureHeader: string | null | undefined,
-): boolean => {
-	if (!signatureHeader) {
-		return false;
-	}
-
-	const expected = signInboundWebhookPayload(secret, rawBody);
-	const candidates = signatureHeader
-		.split(",")
-		.map((candidate) => candidate.trim())
-		.filter(Boolean);
-
-	return candidates.some((candidate) => {
-		const a = Buffer.from(expected, "utf8");
-		const b = Buffer.from(candidate, "utf8");
-		return a.length === b.length && timingSafeEqual(a, b);
-	});
-};
+	options?: {
+		readonly now?: number;
+		readonly toleranceSeconds?: number;
+	},
+): InboundWebhookSignatureVerificationResult =>
+	verifyInboundWebhookSignatureWithHash(
+		hashInboundWebhookSecret(secret),
+		rawBody,
+		signatureHeader,
+		options,
+	);
 
 export const verifyInboundWebhookSecretHash = (
 	secret: string,
@@ -752,7 +861,6 @@ export const processInboundWebhookInSupabase = async (
 		readonly slug: string;
 		readonly rawBody: string;
 		readonly headers: Headers;
-		readonly secret: string;
 		readonly idempotencyKey?: string;
 	},
 ): Promise<InboundWebhookExecutionResult | null> => {
@@ -769,13 +877,12 @@ export const processInboundWebhookInSupabase = async (
 		return null;
 	}
 
-	const signatureValid =
-		verifyInboundWebhookSecretHash(input.secret, row.secret_hash) &&
-		verifyInboundWebhookSignature(
-			input.secret,
-			input.rawBody,
-			input.headers.get("x-switchbord-signature"),
-		);
+	const signatureVerification = verifyInboundWebhookSignatureWithHash(
+		row.secret_hash,
+		input.rawBody,
+		input.headers.get("x-switchbord-signature"),
+	);
+	const signatureValid = signatureVerification.valid;
 
 	let payload: unknown = {};
 	try {
@@ -792,8 +899,13 @@ export const processInboundWebhookInSupabase = async (
 			idempotencyKey: input.idempotencyKey,
 			headers: input.headers,
 			payload,
-			errorCode: "invalid_signature",
-			errorMessage: "Webhook signature verification failed.",
+			errorCode: signatureVerification.reason,
+			errorMessage:
+				signatureVerification.reason === "expired_timestamp"
+					? "Webhook signature timestamp is outside the replay window."
+					: signatureVerification.reason === "missing_timestamp"
+						? "Webhook signature timestamp is required."
+						: "Webhook signature verification failed.",
 			processed: true,
 		});
 		return { run, config, status: "failed" };

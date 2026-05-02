@@ -547,7 +547,7 @@ export const InboundWebhookConfigurator = () => {
 							<WebhookIcon className="size-8 text-muted-foreground" />
 							<p className="text-sm text-muted-foreground">
 								No inbound webhooks yet. Create one to generate an endpoint URL
-								and signing secret.
+								and one-time signing secret for HMAC-only requests.
 							</p>
 						</div>
 					) : (
@@ -702,8 +702,8 @@ export const InboundWebhookConfigurator = () => {
 							<DialogHeader>
 								<DialogTitle>Webhook created</DialogTitle>
 								<DialogDescription>
-									Copy this signing secret now. It is stored as a hash and will
-									not be shown again.
+									Copy this signing secret now. It is stored as a hash, will not
+									be shown again, and should only be used to sign requests.
 								</DialogDescription>
 							</DialogHeader>
 							<div className="grid gap-4">
@@ -732,9 +732,10 @@ export const InboundWebhookConfigurator = () => {
 							<DialogHeader>
 								<DialogTitle>Create inbound webhook</DialogTitle>
 								<DialogDescription>
-									Use the guided builder to map your payload into a
-									transactional template request. Live mode stays locked until
-									the dry-run preview validates.
+									Generate a timestamped HMAC-only endpoint, then use the guided
+									builder to map your payload into a transactional template
+									request. Live mode stays locked until the dry-run preview
+									validates.
 								</DialogDescription>
 							</DialogHeader>
 
