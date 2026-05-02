@@ -27,6 +27,7 @@ import { ServiceWindowBadge } from "@repo/design-system/components/whatsapp/serv
 import type {
 	Conversation,
 	ConversationStatus,
+	DeliveryStatus,
 	Message,
 	RuntimeStatus,
 	Template,
@@ -423,6 +424,15 @@ const getConversationIdFromMessageRecord = (record: Record<string, unknown>) =>
 			? record.conversationId
 			: null;
 
+const getMessageIdFromRealtimeRecord = (record: Record<string, unknown>) =>
+	typeof record.id === "string"
+		? record.id
+		: typeof record.messageId === "string"
+			? record.messageId
+			: typeof record.message_id === "string"
+				? record.message_id
+				: null;
+
 const buildNotificationFromMessageRecord = (
 	record: Record<string, unknown>,
 	conversation: Conversation,
@@ -460,37 +470,47 @@ const getStringField = (
 	return typeof value === "string" ? value : null;
 };
 
+const isDeliveryStatus = (value: string | null): value is DeliveryStatus =>
+	value === "draft" ||
+	value === "queued" ||
+	value === "accepted" ||
+	value === "sent" ||
+	value === "delivered" ||
+	value === "read" ||
+	value === "failed";
+
+const getDeliveryStatusFromRealtimeRecord = (
+	record: RealtimeMessageRecord,
+): DeliveryStatus | null => {
+	const status =
+		getStringField(record, "delivery_status", "deliveryStatus") ??
+		getStringField(record, "status", "messageStatus") ??
+		getStringField(record, "message_status");
+	return isDeliveryStatus(status) ? status : null;
+};
+
 export const buildMessageFromRealtimeRecord = (
 	record: RealtimeMessageRecord,
 	conversation?: Conversation | null,
 ): Message | null => {
-	const id = getStringField(record, "id");
+	const id = getMessageIdFromRealtimeRecord(record);
 	const direction = getStringField(record, "direction");
 	if (!id || (direction !== "inbound" && direction !== "outbound")) {
 		return null;
 	}
 
-	const deliveryStatus = getStringField(
-		record,
-		"delivery_status",
-		"deliveryStatus",
-	);
+	const deliveryStatus = getDeliveryStatusFromRealtimeRecord(record);
 	const sendMode = getStringField(record, "send_mode", "sendMode");
 	return {
 		id,
 		direction,
 		deliveryStatus:
-			deliveryStatus === "queued" ||
-			deliveryStatus === "sent" ||
-			deliveryStatus === "delivered" ||
-			deliveryStatus === "read" ||
-			deliveryStatus === "failed"
-				? deliveryStatus
-				: direction === "inbound"
-					? "delivered"
-					: "sent",
+			deliveryStatus ?? (direction === "inbound" ? "delivered" : "sent"),
 		sendMode:
-			sendMode === "template" || sendMode === "media" || sendMode === "freeform"
+			sendMode === "template" ||
+			sendMode === "media" ||
+			sendMode === "freeform" ||
+			sendMode === "interactive"
 				? sendMode
 				: undefined,
 		authorLabel:
@@ -502,7 +522,70 @@ export const buildMessageFromRealtimeRecord = (
 		createdAt:
 			getStringField(record, "created_at", "createdAt") ??
 			new Date().toISOString(),
+		providerMessageId:
+			getStringField(record, "provider_message_id", "providerMessageId") ??
+			undefined,
+		templateName:
+			getStringField(record, "template_name", "templateName") ?? undefined,
 	};
+};
+
+const getRealtimeStatusMessage = (
+	conversations: readonly Conversation[],
+	conversationId: string,
+	messageId: string,
+): Message | null => {
+	for (const conversation of conversations) {
+		if (conversation.id !== conversationId) continue;
+		return (
+			conversation.messages.find((message) => message.id === messageId) ?? null
+		);
+	}
+	return null;
+};
+
+export const applyRealtimeStatusToConversations = ({
+	conversations,
+	payload,
+	selectedConversationId,
+}: {
+	readonly conversations: readonly Conversation[];
+	readonly payload: RealtimeMessageRecord;
+	readonly selectedConversationId: string | null;
+}): Conversation[] => {
+	const conversationId = getConversationIdFromMessageRecord(payload);
+	const messageId = getMessageIdFromRealtimeRecord(payload);
+	const deliveryStatus = getDeliveryStatusFromRealtimeRecord(payload);
+	if (!conversationId || !messageId || !deliveryStatus) {
+		return conversations as Conversation[];
+	}
+
+	const baseMessage = getRealtimeStatusMessage(
+		conversations,
+		conversationId,
+		messageId,
+	);
+	if (!baseMessage) {
+		return conversations as Conversation[];
+	}
+
+	const providerMessageId = getStringField(
+		payload,
+		"provider_message_id",
+		"providerMessageId",
+	);
+	const statusMessage: Message = {
+		...baseMessage,
+		deliveryStatus,
+		...(providerMessageId ? { providerMessageId } : {}),
+	};
+
+	return applyRealtimeMessageToConversations({
+		conversations,
+		message: statusMessage,
+		conversationId,
+		selectedConversationId,
+	});
 };
 
 export const applyRealtimeMessageToConversations = ({
@@ -1550,16 +1633,34 @@ export const InboxWorkspace = ({
 			}
 		};
 
+		const applyRealtimeStatus = (
+			payload: Record<string, unknown> | undefined,
+		) => {
+			if (!payload) return;
+			let updated: Conversation[] | null = null;
+			setLocalConversations((current) => {
+				const next = applyRealtimeStatusToConversations({
+					conversations: current,
+					payload,
+					selectedConversationId: selectedConversationIdRef.current || null,
+				});
+				updated = next;
+				return next;
+			});
+			if (updated) {
+				localConversationsRef.current = updated;
+			}
+		};
+
 		const handleMessageChange = (event: {
 			eventType?: string;
 			new?: Record<string, unknown>;
 			old?: Record<string, unknown>;
 		}) => {
 			const record = event.new ?? event.old;
-			const conversationId =
-				record && typeof record.conversation_id === "string"
-					? record.conversation_id
-					: null;
+			const conversationId = record
+				? getConversationIdFromMessageRecord(record)
+				: null;
 			if (event.eventType === "INSERT" || event.eventType === "UPDATE") {
 				applyRealtimeRecord(event.new);
 			}
@@ -1639,13 +1740,9 @@ export const InboxWorkspace = ({
 					}
 				},
 				onMessageUpdated: (payload) => {
-					queueConversationRefresh(
-						typeof payload.conversationId === "string"
-							? payload.conversationId
-							: typeof payload.conversation_id === "string"
-								? payload.conversation_id
-								: null,
-					);
+					const cid = getConversationIdFromMessageRecord(payload);
+					applyRealtimeStatus(payload);
+					queueConversationRefresh(cid);
 				},
 				onConversationUpdated: (payload) => {
 					queueConversationRefresh(

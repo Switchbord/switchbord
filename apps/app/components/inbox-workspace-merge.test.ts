@@ -2,6 +2,8 @@ import type { Conversation } from "@repo/domain";
 import { describe, expect, it } from "vitest";
 import {
 	applyRealtimeMessageToConversations,
+	applyRealtimeStatusToConversations,
+	buildMessageFromRealtimeRecord,
 	mergeConversations,
 	shouldRefreshSelectedConversation,
 } from "./inbox-workspace";
@@ -328,6 +330,149 @@ describe("realtime message materialization", () => {
 		});
 
 		expect(result[0].unreadCount).toBe(0);
+	});
+});
+
+describe("scoped realtime broadcast payloads", () => {
+	it("materializes scoped outbound status updates without clearing unread", () => {
+		const current = makeConversation({
+			id: "thread",
+			lastMessageAt: "2026-05-02T12:00:00Z",
+			unreadCount: 3,
+			messages: [
+				{
+					id: "m-out",
+					direction: "outbound",
+					deliveryStatus: "queued",
+					authorLabel: "Operator",
+					body: "Reply",
+					createdAt: "2026-05-02T12:01:00Z",
+				},
+			],
+		});
+
+		const result = applyRealtimeStatusToConversations({
+			conversations: [current],
+			selectedConversationId: "thread",
+			payload: {
+				messageId: "m-out",
+				conversationId: "thread",
+				status: "accepted",
+				providerMessageId: "wamid.out.1",
+				updatedAt: "2026-05-02T12:01:30Z",
+			},
+		});
+
+		expect(result[0]).not.toBe(current);
+		expect(result[0].unreadCount).toBe(3);
+		expect(result[0].messages[0]).toMatchObject({
+			id: "m-out",
+			direction: "outbound",
+			deliveryStatus: "accepted",
+			providerMessageId: "wamid.out.1",
+		});
+		expect(result[0].messages[0].createdAt).toBe("2026-05-02T12:01:00Z");
+	});
+
+	it("supports snake_case scoped status payloads", () => {
+		const current = makeConversation({
+			id: "thread",
+			lastMessageAt: "2026-05-02T12:00:00Z",
+			messages: [
+				{
+					id: "m-out",
+					direction: "outbound",
+					deliveryStatus: "sent",
+					authorLabel: "Operator",
+					body: "Reply",
+					createdAt: "2026-05-02T12:01:00Z",
+				},
+			],
+		});
+
+		const result = applyRealtimeStatusToConversations({
+			conversations: [current],
+			selectedConversationId: null,
+			payload: {
+				message_id: "m-out",
+				conversation_id: "thread",
+				delivery_status: "delivered",
+				provider_message_id: "wamid.out.2",
+				updated_at: "2026-05-02T12:02:00Z",
+			},
+		});
+
+		expect(result[0].messages[0].deliveryStatus).toBe("delivered");
+		expect(result[0].messages[0].providerMessageId).toBe("wamid.out.2");
+	});
+
+	it("builds inbound messages from scoped broadcast payloads with camelCase fields", () => {
+		const conversation = makeConversation({
+			id: "thread",
+			lastMessageAt: "2026-05-02T12:00:00Z",
+		});
+		const message = buildMessageFromRealtimeRecord(
+			{
+				messageId: "inbound-1",
+				conversationId: "thread",
+				direction: "inbound",
+				body: "Scoped hello",
+				createdAt: "2026-05-02T12:03:00Z",
+				providerMessageId: "wamid.in.1",
+			},
+			conversation,
+		);
+
+		expect(message).toMatchObject({
+			id: "inbound-1",
+			direction: "inbound",
+			deliveryStatus: "delivered",
+			body: "Scoped hello",
+			createdAt: "2026-05-02T12:03:00Z",
+			providerMessageId: "wamid.in.1",
+		});
+	});
+
+	it("dedupes inbound scoped broadcasts for unselected conversations", () => {
+		const current = makeConversation({
+			id: "thread",
+			lastMessageAt: "2026-05-02T12:00:00Z",
+			unreadCount: 1,
+		});
+		const message = buildMessageFromRealtimeRecord(
+			{
+				message_id: "inbound-1",
+				conversation_id: "thread",
+				direction: "inbound",
+				body: "Scoped hello",
+				created_at: "2026-05-02T12:03:00Z",
+				provider_message_id: "wamid.in.1",
+			},
+			current,
+		);
+
+		expect(message).not.toBeNull();
+		if (!message) return;
+
+		const once = applyRealtimeMessageToConversations({
+			conversations: [current],
+			conversationId: "thread",
+			selectedConversationId: "other",
+			message,
+		});
+		const twice = applyRealtimeMessageToConversations({
+			conversations: once,
+			conversationId: "thread",
+			selectedConversationId: "other",
+			message,
+		});
+
+		expect(once[0].messages.map((item) => item.id)).toContain("inbound-1");
+		expect(once[0].unreadCount).toBe(2);
+		expect(
+			twice[0].messages.filter((item) => item.id === "inbound-1"),
+		).toHaveLength(1);
+		expect(twice[0].unreadCount).toBe(2);
 	});
 });
 
