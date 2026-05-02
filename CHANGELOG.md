@@ -24,6 +24,36 @@ Normal feature/fix PRs after a release do not need to bump the version if they a
 
 Current mismatch to fix after this PR: only `v0.0.1` exists as a git tag, while `package.json` is `0.12.1`. Before alpha, back-mint missing tags for deliberate release points only if the referenced commits are known and stable; otherwise start strict matching at the next release train (`v0.13.0`) and document earlier sections as historical reconstruction.
 
+## v0.15.0 — 2026-05-02
+
+Inbox local cache — Phase 3 foundation (BORD-512). Selected-conversation
+flow now has a cached-first read path wired into `apps/app/components/inbox-workspace.tsx`,
+gated behind two kill switches that default OFF in production
+(`NEXT_PUBLIC_INBOX_LOCAL_CACHE_ENABLED`, `NEXT_PUBLIC_INBOX_LOCAL_CACHE_METRICS`).
+
+This release opens the `0.15.x` train to collect the remaining BORD-508
+offline-first phases (BORD-513 realtime → cache reconciliation, BORD-514
+virtualization, BORD-515 cached conversation list, BORD-516 observability
++ rollout). Patch versions inside `0.15.x` will batch related work as
+described in the offline-first roadmap doc.
+
+- New `useConversationCacheEffect` hook seeds the message thread from
+  Dexie on selection change when the cache flag is on, then runs a delta
+  sync against `/api/inbox/conversations/:id/messages`.
+- New shadow-mode harness: when metrics is on but cache is off, both
+  paths run, message arrays are hashed, and `inbox_cache_divergence`
+  events fire on mismatch (throttled to once per conversation per minute).
+- New PostHog wrapper (`captureCacheEvent`) emits `inbox_cache_hit`,
+  `inbox_cache_miss`, `inbox_cache_write_ms`, `inbox_cache_divergence`,
+  and `inbox_cache_clear` (the last fed from the Dexie store's
+  `onClearEvent` hook landed in BORD-523).
+- The existing aggregate-event refresh path is preserved as a safety
+  net; the cache hook only owns the message thread, not the conversation
+  envelope.
+- No production behavior change. Rollout sequence (per the offline-first
+  roadmap): enable metrics in staging, watch divergence for 7 days,
+  then 5% / 25% / 100% cohorts.
+
 ## v0.14.14 — 2026-05-02
 
 Supabase Auth email delivery patch — routes hosted Supabase Auth through Resend, adds branded TokenHash templates, and keeps recovery/invite callbacks compatible with the App Router auth flow.
