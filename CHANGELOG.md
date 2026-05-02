@@ -24,6 +24,17 @@ Normal feature/fix PRs after a release do not need to bump the version if they a
 
 Current mismatch to fix after this PR: only `v0.0.1` exists as a git tag, while `package.json` is `0.12.1`. Before alpha, back-mint missing tags for deliberate release points only if the referenced commits are known and stable; otherwise start strict matching at the next release train (`v0.13.0`) and document earlier sections as historical reconstruction.
 
+## v0.15.3 — 2026-05-02
+
+Inbox cache status-mutation reconciliation (BORD-513 client wiring, Phase 4 of BORD-508). All cache machinery for status-mutation propagation lands behind the existing kill switches, both of which remain OFF in production.
+
+- `syncConversationMessages` now takes a `mode: "delta" | "status-reconcile" | "both"` (default `"both"`). The status-reconcile pass uses the new `updatedAfter`+`updatedAfterId` cursor merged in PR #976 to pick up status mutations (sent → delivered → read → failed) on already-cached rows.
+- `sync_state` rows persist a separate `latestMessageUpdatedAt` / `latestMessageUpdatedId` watermark, advanced from `pageInfo.latestUpdatedWatermark`. The createdAt-based delta watermark and the updatedAt-based reconcile watermark are tracked independently so neither pass can clobber the other.
+- `useConversationCacheEffect` runs delta first, then status-reconcile, on every selection change so the cached snapshot reflects mutations before the shadow-mode divergence harness compares cache vs. network.
+- New `bridgeRealtimeBroadcastsToCache` module (in `apps/app/components/inbox/realtime-cache-bridge.ts`, also re-exported from `@/lib/inbox-cache`) maps Supabase Realtime broadcast events to a `syncConversationMessages` "both" call, with a 250 ms per-conversation debounce. The module is **not** wired into `inbox-workspace.tsx` yet — that's a thin follow-up.
+- New helpers `getLatestUpdatedWatermark` / `setLatestUpdatedWatermark` for the persisted updatedAfter cursor; the public `InboxCacheStore` interface is unchanged.
+- Both kill switches (`NEXT_PUBLIC_INBOX_LOCAL_CACHE_ENABLED`, `NEXT_PUBLIC_INBOX_LOCAL_CACHE_METRICS`) still default OFF, so production behaviour is unchanged by this PR.
+
 ## v0.15.2 — 2026-05-02
 
 Transactional template API and inbound webhook configurator (BORD-535). This patch release publishes the full utility-first transactional messaging batch after PRs #969, #972, and #974 landed on main.

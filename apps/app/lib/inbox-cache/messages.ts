@@ -6,6 +6,7 @@ import type {
 	GetLatestMessageWatermarkInput,
 	InboxCacheMessageRecord,
 	InboxCacheStore,
+	InboxCacheSyncStateRecord,
 	LatestMessageWatermark,
 	SerializableRecord,
 	UpsertMessagesInput,
@@ -99,6 +100,67 @@ export const getLatestMessageWatermark = async ({
 	};
 };
 
+// BORD-513: read the persisted updatedAfter watermark for a
+// conversation. Unlike getLatestMessageWatermark this does NOT scan
+// cached message rows — it returns the watermark we committed after
+// the last successful status-reconcile pass.
+export interface GetLatestUpdatedWatermarkInput {
+	readonly store?: InboxCacheStore;
+	readonly workspaceId: string;
+	readonly cacheOwnerId: string;
+	readonly conversationId: string;
+}
+
+export interface LatestUpdatedMessageWatermark {
+	readonly updatedAt: string;
+	readonly messageId: string;
+}
+
+export const getLatestUpdatedWatermark = async ({
+	store = createDefaultInboxCacheStore(),
+	workspaceId,
+	cacheOwnerId,
+	conversationId,
+}: GetLatestUpdatedWatermarkInput): Promise<LatestUpdatedMessageWatermark | null> => {
+	const existing = await findSyncState(store, {
+		workspaceId,
+		cacheOwnerId,
+		conversationId,
+	});
+	if (!existing?.latestMessageUpdatedAt || !existing.latestMessageUpdatedId) {
+		return null;
+	}
+	return {
+		updatedAt: existing.latestMessageUpdatedAt,
+		messageId: existing.latestMessageUpdatedId,
+	};
+};
+
+// BORD-513: persist the latestMessageUpdatedAt/Id watermark from a
+// successful status-reconcile pass without disturbing the
+// createdAt/messageId delta watermark.
+export interface SetLatestUpdatedWatermarkInput
+	extends GetLatestUpdatedWatermarkInput {
+	readonly watermark: LatestUpdatedMessageWatermark;
+}
+
+export const setLatestUpdatedWatermark = async ({
+	store = createDefaultInboxCacheStore(),
+	workspaceId,
+	cacheOwnerId,
+	conversationId,
+	watermark,
+}: SetLatestUpdatedWatermarkInput): Promise<void> => {
+	await mergeSyncState(
+		store,
+		{ workspaceId, cacheOwnerId, conversationId },
+		{
+			latestMessageUpdatedAt: watermark.updatedAt,
+			latestMessageUpdatedId: watermark.messageId,
+		},
+	);
+};
+
 export const sortMessages = <
 	T extends Pick<InboxCacheMessageRecord, "createdAt" | "messageId">,
 >(
@@ -123,16 +185,86 @@ const upsertLatestSyncState = async (
 		return;
 	}
 
+	await mergeSyncState(store, scope, {
+		latestMessageCreatedAt: latest.createdAt,
+		latestMessageId: latest.messageId,
+	});
+};
+
+const findSyncState = async (
+	store: InboxCacheStore,
+	scope: {
+		workspaceId: string;
+		cacheOwnerId: string;
+		conversationId: string;
+	},
+): Promise<InboxCacheSyncStateRecord | null> => {
+	const targetKey = conversationKey(scope);
+	const snapshot = await store.getSnapshot();
+	return snapshot.syncStates.find((record) => record.key === targetKey) ?? null;
+};
+
+// BORD-513: merge-aware sync_state writer. Reads the existing row (if
+// any) and overlays the partial update so independent watermarks
+// (delta vs status-reconcile) don't clobber each other when written
+// in separate passes.
+const mergeSyncState = async (
+	store: InboxCacheStore,
+	scope: {
+		workspaceId: string;
+		cacheOwnerId: string;
+		conversationId: string;
+	},
+	partial: Partial<
+		Pick<
+			InboxCacheSyncStateRecord,
+			| "latestMessageCreatedAt"
+			| "latestMessageId"
+			| "latestMessageUpdatedAt"
+			| "latestMessageUpdatedId"
+			| "latestConversationUpdatedAt"
+		>
+	>,
+) => {
+	const existing = await findSyncState(store, scope);
 	const lastSyncedAt = new Date().toISOString();
-	await store.upsertSyncState({
+	const next: InboxCacheSyncStateRecord = {
+		...(existing ?? {}),
 		key: conversationKey(scope),
 		scopeKey: scopeKey(scope),
 		conversationKey: conversationKey(scope),
-		...scope,
-		latestMessageCreatedAt: latest.createdAt,
-		latestMessageId: latest.messageId,
+		workspaceId: scope.workspaceId,
+		cacheOwnerId: scope.cacheOwnerId,
+		conversationId: scope.conversationId,
+		// Preserve any existing watermarks not being explicitly updated.
+		...(existing?.latestMessageCreatedAt !== undefined
+			? { latestMessageCreatedAt: existing.latestMessageCreatedAt }
+			: {}),
+		...(existing?.latestMessageId !== undefined
+			? { latestMessageId: existing.latestMessageId }
+			: {}),
+		...(existing?.latestMessageUpdatedAt !== undefined
+			? { latestMessageUpdatedAt: existing.latestMessageUpdatedAt }
+			: {}),
+		...(existing?.latestMessageUpdatedId !== undefined
+			? { latestMessageUpdatedId: existing.latestMessageUpdatedId }
+			: {}),
+		...(existing?.latestConversationUpdatedAt !== undefined
+			? { latestConversationUpdatedAt: existing.latestConversationUpdatedAt }
+			: {}),
+		// Apply the partial overlay (only non-undefined values overwrite).
+		...stripUndefined(partial),
 		lastSyncedAt,
-	});
+	};
+	await store.upsertSyncState(next);
+};
+
+const stripUndefined = <T extends Record<string, unknown>>(value: T): T => {
+	const next = {} as Record<string, unknown>;
+	for (const [key, raw] of Object.entries(value)) {
+		if (raw !== undefined) next[key] = raw;
+	}
+	return next as T;
 };
 
 const stringField = (record: Record<string, unknown>, field: string) => {
