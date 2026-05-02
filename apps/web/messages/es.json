@@ -406,7 +406,7 @@
 	},
 	"pricing": {
 		"metadata": {
-			"title": "[Español] Pricing | Switchbord",
+			"title": "[Español] Pricing",
 			"description": "[Español] Simple, transparent pricing for Switchbord. Self-host for free, use managed EU cloud, or choose Enterprise for dedicated infrastructure."
 		},
 		"hero": {
@@ -538,7 +538,7 @@
 	},
 	"security": {
 		"metadata": {
-			"title": "[Español] Security | Switchbord",
+			"title": "[Español] Security",
 			"description": "[Español] Enterprise-grade security built into every layer of Switchbord. Open source, EU data residency, AES-256 encryption, GDPR compliance, and more."
 		},
 		"hero": {
@@ -648,7 +648,7 @@
 	},
 	"product": {
 		"metadata": {
-			"title": "[Español] Product — Switchbord",
+			"title": "[Español] Product",
 			"description": "[Español] Everything your team needs to manage WhatsApp at scale. Shared inbox, broadcast campaigns, and AI agents."
 		},
 		"hero": {
@@ -711,7 +711,7 @@
 	},
 	"solutions": {
 		"metadata": {
-			"title": "[Español] Solutions — Switchbord",
+			"title": "[Español] Solutions",
 			"description": "[Español] How teams use Switchbord for customer support, sales & marketing, and operations on WhatsApp."
 		},
 		"hero": {
@@ -776,7 +776,7 @@
 	},
 	"customers": {
 		"metadata": {
-			"title": "[Español] Customers · Switchbord",
+			"title": "[Español] Customers",
 			"description": "[Español] See how teams use Switchbord to own their WhatsApp operations — real stories, real results."
 		},
 		"list": {
@@ -850,7 +850,7 @@
 	"compare": {
 		"respondIo": {
 			"metadata": {
-				"title": "[Español] Switchbord vs respond.io — Feature Comparison",
+				"title": "[Español] Switchbord vs respond.io",
 				"description": "[Español] Side-by-side feature comparison of Switchbord and respond.io. Open source, EU-hosted, developer-first WhatsApp operations vs. a closed-source SaaS platform."
 			},
 			"hero": {
@@ -1077,7 +1077,7 @@
 		},
 		"charles": {
 			"metadata": {
-				"title": "Switchbord vs Charles — A Friendlier WhatsApp Operations Platform",
+				"title": "Switchbord vs Charles",
 				"description": "Side-by-side comparison of Switchbord and Charles (hello-charles.com). Self-serve sign-up, transparent pricing, AI-native authoring, and human support — accessible to teams from sole proprietorships to enterprise."
 			},
 			"hero": {
@@ -1333,7 +1333,7 @@
 	"legal": {
 		"privacy": {
 			"metadata": {
-				"title": "[Español] Privacy Policy | Switchbord",
+				"title": "[Español] Privacy Policy",
 				"description": "[Español] Privacy policy for Switchbord alpha, covering data handling, retention, and security commitments."
 			},
 			"title": "[Español] Privacy Policy",
@@ -1381,7 +1381,7 @@
 		},
 		"terms": {
 			"metadata": {
-				"title": "[Español] Terms of Service | Switchbord",
+				"title": "[Español] Terms of Service",
 				"description": "[Español] Terms of service governing use of the Switchbord alpha platform."
 			},
 			"title": "[Español] Terms of Service",
@@ -1429,7 +1429,7 @@
 	},
 	"changelog": {
 		"metadata": {
-			"title": "[Español] Changelog · Switchbord",
+			"title": "[Español] Changelog",
 			"description": "[Español] Release notes for every Switchbord version."
 		},
 		"badge": "[Español] Changelog",

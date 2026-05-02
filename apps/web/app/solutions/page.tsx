@@ -15,15 +15,16 @@ import {
 } from "lucide-react";
 import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
+import { createMetadata } from "@repo/seo/metadata";
 import { LandingNav } from "@/components/landing-nav";
 
 export const generateMetadata = async (): Promise<Metadata> => {
 	const t = await getTranslations("solutions.metadata");
 
-	return {
+	return createMetadata({
 		title: t("title"),
 		description: t("description"),
-	};
+	});
 };
 
 const solutions = [

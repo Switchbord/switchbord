@@ -406,7 +406,7 @@
 	},
 	"pricing": {
 		"metadata": {
-			"title": "[Italiano] Pricing | Switchbord",
+			"title": "[Italiano] Pricing",
 			"description": "[Italiano] Simple, transparent pricing for Switchbord. Self-host for free, use managed EU cloud, or choose Enterprise for dedicated infrastructure."
 		},
 		"hero": {
@@ -538,7 +538,7 @@
 	},
 	"security": {
 		"metadata": {
-			"title": "[Italiano] Security | Switchbord",
+			"title": "[Italiano] Security",
 			"description": "[Italiano] Enterprise-grade security built into every layer of Switchbord. Open source, EU data residency, AES-256 encryption, GDPR compliance, and more."
 		},
 		"hero": {
@@ -648,7 +648,7 @@
 	},
 	"product": {
 		"metadata": {
-			"title": "[Italiano] Product — Switchbord",
+			"title": "[Italiano] Product",
 			"description": "[Italiano] Everything your team needs to manage WhatsApp at scale. Shared inbox, broadcast campaigns, and AI agents."
 		},
 		"hero": {
@@ -711,7 +711,7 @@
 	},
 	"solutions": {
 		"metadata": {
-			"title": "[Italiano] Solutions — Switchbord",
+			"title": "[Italiano] Solutions",
 			"description": "[Italiano] How teams use Switchbord for customer support, sales & marketing, and operations on WhatsApp."
 		},
 		"hero": {
@@ -776,7 +776,7 @@
 	},
 	"customers": {
 		"metadata": {
-			"title": "[Italiano] Customers · Switchbord",
+			"title": "[Italiano] Customers",
 			"description": "[Italiano] See how teams use Switchbord to own their WhatsApp operations — real stories, real results."
 		},
 		"list": {
@@ -830,7 +830,7 @@
 			}
 		},
 		"story": {
-			"metadataTitle": "[Italiano] {title} · Switchbord Customers",
+			"metadataTitle": "[Italiano] {title}",
 			"metadataDescription": "[Italiano] {company} achieved {result} after switching to Switchbord.",
 			"allStories": "[Italiano] All customer stories",
 			"industry": "[Italiano] Industry",
@@ -850,7 +850,7 @@
 	"compare": {
 		"respondIo": {
 			"metadata": {
-				"title": "[Italiano] Switchbord vs respond.io — Feature Comparison",
+				"title": "[Italiano] Switchbord vs respond.io",
 				"description": "[Italiano] Side-by-side feature comparison of Switchbord and respond.io. Open source, EU-hosted, developer-first WhatsApp operations vs. a closed-source SaaS platform."
 			},
 			"hero": {
@@ -1077,7 +1077,7 @@
 		},
 		"charles": {
 			"metadata": {
-				"title": "Switchbord vs Charles — A Friendlier WhatsApp Operations Platform",
+				"title": "Switchbord vs Charles",
 				"description": "Side-by-side comparison of Switchbord and Charles (hello-charles.com). Self-serve sign-up, transparent pricing, AI-native authoring, and human support — accessible to teams from sole proprietorships to enterprise."
 			},
 			"hero": {
@@ -1333,7 +1333,7 @@
 	"legal": {
 		"privacy": {
 			"metadata": {
-				"title": "[Italiano] Privacy Policy | Switchbord",
+				"title": "[Italiano] Privacy Policy",
 				"description": "[Italiano] Privacy policy for Switchbord alpha, covering data handling, retention, and security commitments."
 			},
 			"title": "[Italiano] Privacy Policy",
@@ -1381,7 +1381,7 @@
 		},
 		"terms": {
 			"metadata": {
-				"title": "[Italiano] Terms of Service | Switchbord",
+				"title": "[Italiano] Terms of Service",
 				"description": "[Italiano] Terms of service governing use of the Switchbord alpha platform."
 			},
 			"title": "[Italiano] Terms of Service",
@@ -1429,7 +1429,7 @@
 	},
 	"changelog": {
 		"metadata": {
-			"title": "[Italiano] Changelog · Switchbord",
+			"title": "[Italiano] Changelog",
 			"description": "[Italiano] Release notes for every Switchbord version."
 		},
 		"badge": "[Italiano] Changelog",
@@ -1442,7 +1442,7 @@
 			"githubReleases": "GitHub Releases"
 		},
 		"entry": {
-			"metadataTitle": "[Italiano] {title} · Switchbord Changelog",
+			"metadataTitle": "[Italiano] {title}",
 			"allReleases": "[Italiano] All releases",
 			"older": "[Italiano] Older",
 			"newer": "[Italiano] Newer"

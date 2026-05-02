@@ -18,6 +18,7 @@ import {
 	WebhookIcon,
 } from "lucide-react";
 import type { Metadata } from "next";
+import { createMetadata } from "@repo/seo/metadata";
 import { getTranslations } from "next-intl/server";
 import type React from "react";
 import { LandingNav } from "@/components/landing-nav";
@@ -25,10 +26,10 @@ import { LandingNav } from "@/components/landing-nav";
 export const generateMetadata = async (): Promise<Metadata> => {
 	const t = await getTranslations("compare.charles.metadata");
 
-	return {
+	return createMetadata({
 		title: t("title"),
 		description: t("description"),
-	};
+	});
 };
 
 type CellValue = "yes" | "no" | "partial" | string;

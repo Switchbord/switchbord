@@ -1,4 +1,5 @@
 import type { Metadata, Route } from "next";
+import { createMetadata } from "@repo/seo/metadata";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getLocale, getTranslations } from "next-intl/server";
@@ -24,10 +25,10 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 	if (!entry) return {};
 
 	const t = await getTranslations("changelog");
-	return {
+	return createMetadata({
 		title: t("entry.metadataTitle", { title: entry.title }),
 		description: entry.summary,
-	};
+	});
 }
 
 function formatDate(iso: string, locale: string): string {

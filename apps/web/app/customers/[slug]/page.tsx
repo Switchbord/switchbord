@@ -1,4 +1,5 @@
 import type { Metadata, Route } from "next";
+import { createMetadata } from "@repo/seo/metadata";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getTranslations } from "next-intl/server";
@@ -49,7 +50,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 	if (!study) return {};
 
 	const t = await getTranslations("customers");
-	return {
+	return createMetadata({
 		title: t("story.metadataTitle", {
 			title: t(`stories.${study.slug}.title`),
 		}),
@@ -57,7 +58,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 			company: t(`stories.${study.slug}.company`),
 			result: t(`stories.${study.slug}.result`),
 		}),
-	};
+	});
 }
 
 const CustomerStoryPage = async ({ params }: Props) => {
