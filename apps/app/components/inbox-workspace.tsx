@@ -2523,7 +2523,28 @@ export const InboxWorkspace = ({
 														archived: Boolean(selectedConversation.archivedAt),
 														mutedUntil: selectedConversation.mutedUntil ?? null,
 													}}
-													onChange={() => {
+													onChange={(next) => {
+														// Apply optimistic state immediately so the dropdown label
+														// (Archive / Unarchive) flips without waiting for the re-fetch.
+														setLocalConversations((prev) =>
+															prev.map((c) =>
+																c.id === selectedConversation.id
+																	? {
+																			...c,
+																			pinnedAt: next.pinned
+																				? (c.pinnedAt ??
+																					new Date().toISOString())
+																				: null,
+																			archivedAt: next.archived
+																				? (c.archivedAt ??
+																					new Date().toISOString())
+																				: null,
+																			mutedUntil: next.mutedUntil,
+																		}
+																	: c,
+															),
+														);
+														// Then reconcile with server truth.
 														void refreshConversations([
 															selectedConversation.id,
 														]);
@@ -2549,7 +2570,7 @@ export const InboxWorkspace = ({
 													void fetch(
 														`/api/inbox/conversations/${selectedConversation.id}/actions`,
 														{
-															method: "POST",
+															method: "PATCH",
 															headers: { "Content-Type": "application/json" },
 															body: JSON.stringify({ action: "unarchive" }),
 														},
