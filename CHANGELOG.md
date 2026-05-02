@@ -24,7 +24,7 @@ Normal feature/fix PRs after a release do not need to bump the version if they a
 
 Current mismatch to fix after this PR: only `v0.0.1` exists as a git tag, while `package.json` is `0.12.1`. Before alpha, back-mint missing tags for deliberate release points only if the referenced commits are known and stable; otherwise start strict matching at the next release train (`v0.13.0`) and document earlier sections as historical reconstruction.
 
-## v0.14.16 — 2026-05-02
+## v0.15.1 — 2026-05-02
 
 Inbox selected-thread hydration patch — fixes a BORD-521 interaction where the optimized conversation list payload correctly returned only the latest message preview, but the selected conversation detail pane skipped its direct full-history refresh because the SSR list payload was treated as freshly hydrated.
 
