@@ -130,7 +130,8 @@
       "pages": [
         "api-reference/introduction",
         "api-reference/compatibility",
-        "api-reference/internal-spec"
+        "api-reference/internal-spec",
+        "api-reference/inbound-webhooks"
       ]
     }
   ],

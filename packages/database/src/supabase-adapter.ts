@@ -117,6 +117,23 @@ export {
 	resolveServiceWindowClosesAt,
 	startConversationForContactInSupabase,
 } from "./adapters/conversations";
+// ─── Settings / Inbound webhooks ───
+export {
+	createInboundWebhookConfigInSupabase,
+	deleteInboundWebhookConfigFromSupabase,
+	getInboundWebhookConfigBySlugFromSupabase,
+	type InboundWebhookConfig,
+	type InboundWebhookConfigCreateResult,
+	type InboundWebhookExecutionResult,
+	type InboundWebhookMapping,
+	type InboundWebhookRun,
+	listInboundWebhookConfigsFromSupabase,
+	listInboundWebhookRunsFromSupabase,
+	processInboundWebhookInSupabase,
+	signInboundWebhookPayload,
+	updateInboundWebhookConfigInSupabase,
+	verifyInboundWebhookSignature,
+} from "./adapters/inbound-webhooks";
 export type { UsageStats } from "./adapters/insights";
 // ─── Insights ───
 export {

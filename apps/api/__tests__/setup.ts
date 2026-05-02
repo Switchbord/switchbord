@@ -168,6 +168,8 @@ vi.mock("@repo/database", () => {
 		]),
 		listWebhookEvents: vi.fn().mockResolvedValue([mockWebhookDelivery()]),
 		validateApiKey: vi.fn().mockResolvedValue(null),
+		processInboundWebhook: vi.fn().mockResolvedValue(null),
+		signInboundWebhookPayload: vi.fn(),
 		createApiKey: vi.fn().mockResolvedValue({}),
 		listApiKeys: vi.fn().mockResolvedValue([]),
 		revokeApiKey: vi.fn().mockResolvedValue({}),

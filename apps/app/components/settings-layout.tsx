@@ -125,6 +125,12 @@ const NAV_GROUPS: readonly SettingsNavGroup[] = [
 				contactCenterHidden: true,
 			},
 			{
+				labelKey: "items.webhooksApi",
+				href: "/settings/integrations/webhooks" as Route,
+				icon: <PlugZapIcon className="size-4" />,
+				contactCenterHidden: true,
+			},
+			{
 				labelKey: "items.developers",
 				href: "/settings/integrations/developers" as Route,
 				icon: <PlugZapIcon className="size-4" />,
@@ -173,12 +179,6 @@ const isActivePath = (href: string, pathname: string): boolean => {
 		href === "/settings/integrations/ai/providers" &&
 		pathname.startsWith("/settings/integrations/ai") &&
 		!pathname.startsWith("/settings/integrations/ai/elevenlabs")
-	)
-		return true;
-	// Special: /settings/integrations/api-keys
-	if (
-		href === "/settings/integrations/developers" &&
-		pathname === "/settings/integrations/api-keys"
 	)
 		return true;
 	// Special: /settings/channel redirects to whatsapp

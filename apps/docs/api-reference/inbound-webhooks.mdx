@@ -1,0 +1,70 @@
+---
+title: Inbound webhooks
+description: Configure HMAC-protected inbound webhooks that map external events to transactional template sends.
+---
+
+Inbound webhooks let a workspace receive events from external systems and map them into Switchbord's transactional template-send contract.
+
+## Safety defaults
+
+New webhook configurations are disabled and dry-run by default. A dry-run records the inbound run, verifies the signature, validates the mapping, and stores the mapped transactional request without queuing a live send.
+
+Secrets are generated once. Switchbord stores only a SHA-256 hash and a short prefix for display. List responses never include the raw secret.
+
+## Endpoint
+
+Each configuration gets a generated URL:
+
+```text
+POST /api/v1/inbound-webhooks/{slug}
+```
+
+The endpoint resolves the workspace and webhook configuration from the URL slug. Payload fields are never trusted for tenancy resolution.
+
+## Authentication
+
+Requests must include the one-time webhook secret and an HMAC signature over the exact raw request body.
+
+```text
+X-Switchbord-Webhook-Secret: webhook-secret-value
+X-Switchbord-Signature: sha256=<hex hmac sha256>
+Idempotency-Key: optional-external-event-id
+```
+
+Example signature generation:
+
+```ts
+import { createHmac } from "node:crypto";
+
+const signature = `sha256=${createHmac("sha256", secret)
+  .update(rawBody)
+  .digest("hex")}`;
+```
+
+Signature verification uses a timing-safe comparison and happens before mapping or queueing.
+
+## Mapping
+
+Mappings are simple JSON dot paths from the inbound payload to transactional send fields:
+
+```json
+{
+  "to": "customer.phone",
+  "templateName": "event.template_name",
+  "templateLocale": "event.locale",
+  "parameters": "event.parameters",
+  "externalId": "event.id"
+}
+```
+
+Configured `templateName` and `templateLocale` values override mapped values. `allowedTemplateNames` can restrict execution to an explicit transactional-template allowlist.
+
+## Run logs
+
+Every received request for an enabled config records a run with redacted headers, payload shape metadata, sanitized mapped-request diagnostics, status, and errors. Raw customer payloads, recipient phone numbers, and template variable values are not stored in run logs by default. Invalid signatures are recorded as failed runs and return `401`, but they do not reserve verified idempotency keys.
+
+Possible run statuses include `verified`, `dry_run`, `queued`, `failed`, and `skipped_duplicate`.
+
+## Current limitation
+
+When dry-run is disabled, verified webhook runs execute the transactional template-send service and record the resulting message/conversation ids in sanitized run diagnostics.

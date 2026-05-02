@@ -64,6 +64,19 @@ export {
 	type OperatorWithLoad,
 	unassignConversation,
 } from "./adapters/conversation-routing";
+export type {
+	InboundWebhookConfig,
+	InboundWebhookConfigCreateResult,
+	InboundWebhookExecutionResult,
+	InboundWebhookMapping,
+	InboundWebhookRun,
+	InboundWebhookRunStatus,
+} from "./adapters/inbound-webhooks";
+export {
+	mapInboundWebhookPayload,
+	signInboundWebhookPayload,
+	verifyInboundWebhookSignature,
+} from "./adapters/inbound-webhooks";
 export type { InviteWithWorkspace } from "./adapters/members";
 // BORD-116: Full-text message search
 export {

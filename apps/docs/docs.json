@@ -112,7 +112,8 @@
               "api-reference/introduction",
               "api-reference/compatibility",
               "api-reference/internal-spec",
-              "api-reference/template-endpoints"
+              "api-reference/template-endpoints",
+              "api-reference/inbound-webhooks"
             ]
           }
         ]
