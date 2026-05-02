@@ -215,6 +215,8 @@ export const appendOutboundMessageInSupabase = async (
 		readonly authorLabel?: string;
 		/** auth.users.id of the operator who sent this message. Stored for audit/attribution. */
 		readonly createdBy?: string;
+		/** Trusted system path: caller already validated template status/category/components. */
+		readonly skipOperatorTemplatePickerValidation?: boolean;
 	},
 	workspaceId: string,
 ): Promise<Message | null> => {
@@ -280,8 +282,15 @@ export const appendOutboundMessageInSupabase = async (
 
 	// Send-time template validation: reject sends for unknown/non-approved templates.
 	// Inbox sends also honor workspace template organization: hidden templates and
-	// English locales are not operator-sendable from this route/API path.
-	if (input.sendMode === "template" && input.templateName) {
+	// English locales are not operator-sendable from this route/API path. Public
+	// transactional sends provide an explicit locale and validate category/status
+	// before reaching this lower-level enqueue helper, so they bypass the inbox
+	// picker-only locale/visibility rules here.
+	if (
+		input.sendMode === "template" &&
+		input.templateName &&
+		!input.skipOperatorTemplatePickerValidation
+	) {
 		const knownTemplates = await fetchTemplatesForWorkspace(
 			admin,
 			conversation.workspace_id,

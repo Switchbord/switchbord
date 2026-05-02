@@ -258,6 +258,20 @@ vi.mock("@repo/database", () => {
 				priority: input.priority ?? 100,
 			})),
 		appendOutboundMessage: vi.fn().mockResolvedValue(null),
+		sendTransactionalTemplate: vi
+			.fn()
+			.mockImplementation(async (input: Record<string, unknown>) => ({
+				contactId: "contact-template-send",
+				conversationId: "conversation-template-send",
+				messageId: "message-template-send",
+				clientMessageId:
+					input.clientMessageId ??
+					input.idempotencyKey ??
+					"generated-client-id",
+				status: "queued" as const,
+				reused: false,
+				idempotent: Boolean(input.clientMessageId ?? input.idempotencyKey),
+			})),
 		syncContact: vi
 			.fn()
 			.mockImplementation(async (input: Record<string, unknown>) => ({

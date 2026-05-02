@@ -213,6 +213,14 @@ export {
 	updateTemplateOrganizationInSupabase,
 } from "./adapters/templates";
 export {
+	compileTransactionalTemplateComponents,
+	sendTransactionalTemplateInSupabase,
+	TransactionalTemplateSendError,
+	type TransactionalTemplateSendInput,
+	type TransactionalTemplateSendResult,
+	type TransactionalTemplateVariablesInput,
+} from "./adapters/transactional-template-sends";
+export {
 	getUserSettingsProfileFromSupabase,
 	normalizeUserSettingsPreferences,
 	type UserSettingsProfile,
