@@ -107,6 +107,28 @@ describe("GET /auth/callback", () => {
 		expect(new URL(location).pathname).toBe("/update-password");
 	});
 
+	it("verifies OTP token_hash invite links and preserves safe relative next path from redirect_to", async () => {
+		const url = new URL("/auth/callback", ORIGIN);
+		url.searchParams.set("token_hash", "token-hash");
+		url.searchParams.set("type", "signup");
+		url.searchParams.set(
+			"redirect_to",
+			"http://localhost:3000/auth/callback?next=%2Finvite%2Finvite-123",
+		);
+
+		const response = await GET(
+			new Request(url.toString()) as unknown as Parameters<typeof GET>[0],
+		);
+
+		expect(verifyOtpMock).toHaveBeenCalledWith({
+			type: "signup",
+			token_hash: "token-hash",
+		});
+		expect(response.status).toBe(307);
+		const location = response.headers.get("location") ?? "";
+		expect(new URL(location).pathname).toBe("/invite/invite-123");
+	});
+
 	it.each([
 		"https://evil.com/phish",
 		"/\\evil.com",

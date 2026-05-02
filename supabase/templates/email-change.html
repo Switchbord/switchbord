@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Confirm your Switchbord email change</title>
+    <style>
+      :root {
+        color-scheme: light;
+      }
+
+      body {
+        margin: 0;
+        padding: 0;
+        background: #f6f1e7;
+        color: #101820;
+        font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      }
+
+      .preheader {
+        display: none;
+        max-height: 0;
+        overflow: hidden;
+        opacity: 0;
+        color: transparent;
+      }
+
+      .shell {
+        width: 100%;
+        background: #f6f1e7;
+        padding: 32px 16px;
+      }
+
+      .card {
+        max-width: 560px;
+        margin: 0 auto;
+        background: #fffaf0;
+        border: 1px solid #e4d7bf;
+        border-radius: 24px;
+        overflow: hidden;
+        box-shadow: 0 24px 80px rgba(16, 24, 32, 0.12);
+      }
+
+      .header {
+        background: #101820;
+        padding: 28px 32px;
+      }
+
+      .wordmark {
+        display: block;
+        height: 32px;
+        width: auto;
+      }
+
+      .content {
+        padding: 36px 32px 32px;
+      }
+
+      .eyebrow {
+        margin: 0 0 12px;
+        color: #8f5f2a;
+        font-size: 12px;
+        font-weight: 700;
+        letter-spacing: 0.18em;
+        text-transform: uppercase;
+      }
+
+      h1 {
+        margin: 0 0 16px;
+        color: #101820;
+        font-size: 28px;
+        line-height: 1.18;
+        letter-spacing: -0.03em;
+      }
+
+      p {
+        margin: 0 0 18px;
+        color: #344054;
+        font-size: 16px;
+        line-height: 1.6;
+      }
+
+      .button {
+        display: inline-block;
+        margin: 14px 0 24px;
+        padding: 14px 22px;
+        background: #101820;
+        color: #fffaf0;
+        border-radius: 999px;
+        font-size: 15px;
+        font-weight: 700;
+        line-height: 1;
+        text-decoration: none;
+      }
+
+      .link-fallback {
+        word-break: break-all;
+        color: #8f5f2a;
+        font-size: 13px;
+      }
+
+      .footer {
+        border-top: 1px solid #eadcc3;
+        padding: 22px 32px 28px;
+        color: #667085;
+        font-size: 13px;
+        line-height: 1.5;
+      }
+    </style>
+  </head>
+  <body>
+    <span class="preheader">Confirm this email change for your Switchbord account.</span>
+    <div class="shell">
+      <main class="card">
+        <div class="header">
+          <img class="wordmark" src="{{ .SiteURL }}/switchbord_wordmark_transparent_white.png" alt="Switchbord" />
+        </div>
+        <section class="content">
+          <p class="eyebrow">Email change</p>
+          <h1>Confirm your new email address</h1>
+          <p>Confirm this address to finish changing the email on your Switchbord account.</p>
+          <a class="button" href="{{ .SiteURL }}/auth/callback?token_hash={{ .TokenHash }}&amp;type=email_change&amp;redirect_to={{ .RedirectTo }}">Confirm email change</a>
+          <p>If the button does not work, copy and paste this URL into your browser:</p>
+          <p class="link-fallback">{{ .SiteURL }}/auth/callback?token_hash={{ .TokenHash }}&amp;type=email_change&amp;redirect_to={{ .RedirectTo }}</p>
+        </section>
+        <footer class="footer">
+          If you did not request this change, review your account security and contact Switchbord support.
+        </footer>
+      </main>
+    </div>
+  </body>
+</html>
