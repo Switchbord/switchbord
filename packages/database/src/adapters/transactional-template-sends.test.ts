@@ -31,7 +31,7 @@ describe("compileTransactionalTemplateComponents", () => {
 		]);
 	});
 
-	it("compiles Option B document header parameters", () => {
+	it("compiles Option B document headers and named body parameters", () => {
 		const components = compileTransactionalTemplateComponents({
 			header: {
 				document: {
@@ -39,6 +39,7 @@ describe("compileTransactionalTemplateComponents", () => {
 					filename: "INV-123.pdf",
 				},
 			},
+			body: { customer_name: "Ada", receipt_number: "INV-123" },
 		});
 
 		expect(components).toEqual<TemplateComponent[]>([
@@ -51,6 +52,17 @@ describe("compileTransactionalTemplateComponents", () => {
 							link: "https://cdn.example.com/invoices/INV-123.pdf",
 							filename: "INV-123.pdf",
 						},
+					},
+				],
+			},
+			{
+				type: "body",
+				parameters: [
+					{ type: "text", parameter_name: "customer_name", text: "Ada" },
+					{
+						type: "text",
+						parameter_name: "receipt_number",
+						text: "INV-123",
 					},
 				],
 			},

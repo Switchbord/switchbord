@@ -18,17 +18,38 @@ const parseMapping = (value: unknown): InboundWebhookMapping | undefined => {
 	);
 };
 
-const parseList = (value: unknown): string[] | undefined => {
-	if (Array.isArray(value)) {
-		return value.filter((entry): entry is string => typeof entry === "string");
+const UNSAFE_MAPPING_SEGMENTS = new Set([
+	"__proto__",
+	"prototype",
+	"constructor",
+]);
+
+const hasUnsafeMappingTarget = (mapping: InboundWebhookMapping): boolean =>
+	Object.keys(mapping).some((target) =>
+		target
+			.split(".")
+			.filter(Boolean)
+			.some((segment) => UNSAFE_MAPPING_SEGMENTS.has(segment)),
+	);
+
+const rejectUnsafeMapping = (mapping: InboundWebhookMapping | undefined) => {
+	if (mapping && hasUnsafeMappingTarget(mapping)) {
+		return NextResponse.json(
+			{ error: "invalid_mapping_target" },
+			{ status: 400 },
+		);
 	}
-	if (typeof value === "string") {
-		return value
-			.split(",")
-			.map((entry) => entry.trim())
-			.filter(Boolean);
+	return null;
+};
+
+const rejectLiveEnablement = (body: Record<string, unknown>) => {
+	if (body.isEnabled === true || body.dryRun === false) {
+		return NextResponse.json(
+			{ error: "live_enablement_requires_verified_dry_run" },
+			{ status: 409 },
+		);
 	}
-	return undefined;
+	return null;
 };
 
 export const PATCH = async (
@@ -39,25 +60,23 @@ export const PATCH = async (
 		const { workspaceId } = await requireDeveloperConfigAccess();
 		const { configId } = await params;
 		const body = (await request.json()) as Record<string, unknown>;
+		const liveError = rejectLiveEnablement(body);
+		if (liveError) return liveError;
+		const mapping = parseMapping(body.mapping);
+		const mappingError = rejectUnsafeMapping(mapping);
+		if (mappingError) return mappingError;
 		const config = await updateInboundWebhookConfig(configId, workspaceId, {
 			name: typeof body.name === "string" ? body.name.trim() : undefined,
-			isEnabled:
-				typeof body.isEnabled === "boolean" ? body.isEnabled : undefined,
-			dryRun: typeof body.dryRun === "boolean" ? body.dryRun : undefined,
+			isEnabled: undefined,
+			dryRun: undefined,
 			channelId:
 				typeof body.channelId === "string"
 					? body.channelId.trim() || null
 					: undefined,
-			templateName:
-				typeof body.templateName === "string"
-					? body.templateName.trim() || null
-					: undefined,
-			templateLocale:
-				typeof body.templateLocale === "string"
-					? body.templateLocale.trim() || null
-					: undefined,
-			mapping: parseMapping(body.mapping),
-			allowedTemplateNames: parseList(body.allowedTemplateNames),
+			templateName: undefined,
+			templateLocale: undefined,
+			mapping,
+			allowedTemplateNames: undefined,
 		});
 
 		return NextResponse.json({ config });

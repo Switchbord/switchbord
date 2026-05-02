@@ -136,6 +136,50 @@ describe("inbound webhook adapter", () => {
 		});
 	});
 
+	it("rejects unsafe mapping targets before object mutation", () => {
+		expect(() =>
+			mapInboundWebhookPayload(
+				{ customer: { phone: "+155****4567" } },
+				{ "__proto__.polluted": "literal:yes" },
+			),
+		).toThrow("unsafe_mapping_target");
+		expect(({} as Record<string, unknown>).polluted).toBeUndefined();
+	});
+
+	it("maps builder expressions into nested transactional parameters", () => {
+		const payload = {
+			customer: { phone: "+155****4567" },
+			receipt: {
+				id: "R-1001",
+				pdf: "https://example.com/R-1001.pdf",
+			},
+		};
+
+		expect(
+			mapInboundWebhookPayload(payload, {
+				to: "path:customer.phone",
+				templateName: "literal:payment_receipt_document",
+				"parameters.body.1": "path:receipt.id",
+				"parameters.header.document.link": "path:receipt.pdf",
+				"parameters.header.document.filename": "literal:receipt.pdf",
+				"parameters.buttons.url.0.index": "json:0",
+			}),
+		).toEqual({
+			to: "+155****4567",
+			templateName: "payment_receipt_document",
+			parameters: {
+				body: { "1": "R-1001" },
+				header: {
+					document: {
+						link: "https://example.com/R-1001.pdf",
+						filename: "receipt.pdf",
+					},
+				},
+				buttons: { url: [{ index: 0 }] },
+			},
+		});
+	});
+
 	it("maps config rows without raw secret material", () => {
 		const mapped = mapInboundWebhookConfigRow({
 			id: "cfg_1",
