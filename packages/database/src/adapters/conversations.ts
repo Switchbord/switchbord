@@ -806,6 +806,37 @@ export const markConversationReadInSupabase = async (
 	return hydrateConversationRow(admin, conversation);
 };
 
+export const markConversationUnreadInSupabase = async (
+	admin: SupabaseClient<Database>,
+	conversationId: string,
+	workspaceId: string,
+): Promise<Conversation | null> => {
+	const { workspaceId: resolvedWorkspaceId } = await resolveWorkspaceContext(
+		admin,
+		{ workspaceId },
+	);
+	// Set unread_count to 1 — enough to trigger the green dot and top-sort.
+	// The real count will be recalculated on the next inbound webhook.
+	const updateResult = await admin
+		.from("conversations")
+		.update({ unread_count: 1 })
+		.eq("id", conversationId)
+		.eq("workspace_id", resolvedWorkspaceId)
+		.select("*")
+		.maybeSingle();
+
+	if (updateResult.error) {
+		throw new Error(`mark conversation unread: ${updateResult.error.message}`);
+	}
+
+	const conversation = updateResult.data;
+	if (!conversation) {
+		return null;
+	}
+
+	return hydrateConversationRow(admin, conversation);
+};
+
 export const getConversationByIdFromSupabase = async (
 	admin: SupabaseClient<Database>,
 	conversationId: string,
