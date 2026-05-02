@@ -1,6 +1,17 @@
+// BORD-513 Phase 4 — re-export from the components/inbox layer so
+// downstream consumers can import the bridge from the cache barrel.
+// The bridge module itself is "use client".
+export type {
+	BridgeRealtimeBroadcastsToCacheInput,
+	RealtimeBroadcastEvent,
+	RealtimeCacheBridge,
+} from "../../components/inbox/realtime-cache-bridge";
+export { bridgeRealtimeBroadcastsToCache } from "../../components/inbox/realtime-cache-bridge";
 export type {
 	SyncConversationMessagesInput,
+	SyncConversationMessagesMode,
 	SyncConversationMessagesResult,
+	SyncStatus,
 } from "./conversation-sync";
 export {
 	hashMessagesForDivergence,
@@ -22,9 +33,16 @@ export {
 	createMemoryInboxCacheStore,
 	MemoryInboxCacheStore,
 } from "./memory-store";
+export type {
+	GetLatestUpdatedWatermarkInput,
+	LatestUpdatedMessageWatermark,
+	SetLatestUpdatedWatermarkInput,
+} from "./messages";
 export {
 	getConversationMessagesFromCache,
 	getLatestMessageWatermark,
+	getLatestUpdatedWatermark,
+	setLatestUpdatedWatermark,
 	upsertMessages,
 } from "./messages";
 export type { InboxCacheEventName } from "./posthog";

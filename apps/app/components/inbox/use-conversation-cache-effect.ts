@@ -166,11 +166,15 @@ export const useConversationCacheEffect = (
 			return cachedMessages;
 		};
 
-		const runSync = async (cachedMessages: readonly Message[] | null) => {
+		const runSync = async (
+			cachedMessages: readonly Message[] | null,
+			mode: "delta" | "status-reconcile",
+		) => {
 			const result = await syncConversationMessages({
 				...scope,
 				store,
 				fetchImpl,
+				mode,
 			});
 			if (!isCurrent()) return result;
 			if (result.cacheWriteMs > 0) {
@@ -188,7 +192,8 @@ export const useConversationCacheEffect = (
 				cachedMessages !== null
 			) {
 				// Re-read after upsert so the renderer sees the merged set
-				// (existing cached + new delta) without us having to merge in JS.
+				// (existing cached + new delta + status mutations) without
+				// us having to merge in JS.
 				try {
 					const merged = (
 						await getConversationMessagesFromCache({ store, ...scope })
@@ -247,12 +252,39 @@ export const useConversationCacheEffect = (
 			const cachedMessages = await runCachePath();
 			if (!isCurrent()) return;
 
-			// Run the delta sync so the cache stays warm in shadow mode.
+			// BORD-513: run delta first so newly-arrived messages land in
+			// the cache, then run status-reconcile so already-cached rows
+			// pick up status mutations (sent → delivered → read → failed).
 			let syncResult: Awaited<ReturnType<typeof runSync>> | null = null;
 			try {
-				syncResult = await runSync(cachedMessages);
+				syncResult = await runSync(cachedMessages, "delta");
 			} catch {
 				syncResult = null;
+			}
+			if (!isCurrent()) return;
+
+			try {
+				const reconcileResult = await runSync(
+					cachedMessages,
+					"status-reconcile",
+				);
+				// The reconcile pass's newMessages are mutation rows the
+				// renderer should also see; runSync already re-read the
+				// cache and applied above, so this is for write metrics.
+				if (syncResult && reconcileResult.cacheWriteMs > 0) {
+					syncResult = {
+						...syncResult,
+						cacheWriteMs:
+							syncResult.cacheWriteMs + reconcileResult.cacheWriteMs,
+						newMessages: [
+							...syncResult.newMessages,
+							...reconcileResult.newMessages,
+						],
+					};
+				}
+			} catch {
+				// Defensive: status-reconcile failures must not break
+				// the selection effect or block shadow-mode below.
 			}
 			if (!isCurrent()) return;
 
