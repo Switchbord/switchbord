@@ -24,6 +24,29 @@ Normal feature/fix PRs after a release do not need to bump the version if they a
 
 Current mismatch to fix after this PR: only `v0.0.1` exists as a git tag, while `package.json` is `0.12.1`. Before alpha, back-mint missing tags for deliberate release points only if the referenced commits are known and stable; otherwise start strict matching at the next release train (`v0.13.0`) and document earlier sections as historical reconstruction.
 
+## v0.15.4 — 2026-05-02
+
+Inbox local cache — Phase 4 wiring complete (BORD-513). The
+realtime-cache bridge module added in v0.15.3 is now connected to the
+existing Supabase Realtime listener in `inbox-workspace.tsx`, so when
+the kill switches flip on the cache picks up new rows and status
+mutations as broadcasts arrive.
+
+- `inbox-workspace.tsx` instantiates `bridgeRealtimeBroadcastsToCache`
+  in a flag-gated effect (returns a no-op when both
+  `NEXT_PUBLIC_INBOX_LOCAL_CACHE_ENABLED` and
+  `NEXT_PUBLIC_INBOX_LOCAL_CACHE_METRICS` are off).
+- The realtime listener's `queueConversationRefresh` helper now also
+  dispatches the conversationId to the bridge. The existing
+  120 ms debounce + aggregate refresh path is preserved as a safety
+  net; the bridge runs in parallel with its own 250 ms per-conversation
+  debounce.
+- No production behaviour change. Both kill switches still default OFF.
+- Phase 4 is now feature-complete behind the kill switch. Rollout
+  sequence (per the offline-first roadmap): enable
+  `NEXT_PUBLIC_INBOX_LOCAL_CACHE_METRICS=true` in staging, watch
+  `inbox_cache_divergence` for 7 days, then 5 % / 25 % / 100 %.
+
 ## v0.15.3 — 2026-05-02
 
 Inbox cache status-mutation reconciliation (BORD-513 client wiring, Phase 4 of BORD-508). All cache machinery for status-mutation propagation lands behind the existing kill switches, both of which remain OFF in production.
