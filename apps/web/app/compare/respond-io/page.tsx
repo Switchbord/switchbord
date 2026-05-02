@@ -14,6 +14,8 @@ import {
 } from "lucide-react";
 import type { Metadata } from "next";
 import { createMetadata } from "@repo/seo/metadata";
+import { JsonLd } from "@repo/seo/json-ld";
+import type { BreadcrumbList, WithContext } from "@repo/seo/json-ld";
 import { getTranslations } from "next-intl/server";
 import type React from "react";
 import { LandingNav } from "@/components/landing-nav";
@@ -565,12 +567,38 @@ function StrengthCard({
 	);
 }
 
+const breadcrumbJsonLd: WithContext<BreadcrumbList> = {
+	"@context": "https://schema.org",
+	"@type": "BreadcrumbList",
+	itemListElement: [
+		{
+			"@type": "ListItem",
+			position: 1,
+			name: "Home",
+			item: "https://switchbord.ai",
+		},
+		{
+			"@type": "ListItem",
+			position: 2,
+			name: "Compare",
+			item: "https://switchbord.ai/compare",
+		},
+		{
+			"@type": "ListItem",
+			position: 3,
+			name: "Switchbord vs respond.io",
+			item: "https://switchbord.ai/compare/respond-io",
+		},
+	],
+};
+
 const Page = async () => {
 	const t = await getTranslations("compare.respondIo");
 	const categories = [...new Set(rows.map((r) => r.category))];
 
 	return (
 		<div className="min-h-screen bg-background text-foreground">
+			<JsonLd code={breadcrumbJsonLd} />
 			<LandingNav />
 
 			<section className="relative overflow-hidden border-b border-border">

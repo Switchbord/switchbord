@@ -15,6 +15,8 @@ import {
 } from "lucide-react";
 import type { Metadata } from "next";
 import { createMetadata } from "@repo/seo/metadata";
+import { JsonLd } from "@repo/seo/json-ld";
+import type { SoftwareApplication, WithContext } from "@repo/seo/json-ld";
 import { getTranslations } from "next-intl/server";
 import { LandingNav } from "@/components/landing-nav";
 
@@ -45,11 +47,29 @@ const features = [
 	},
 ] as const;
 
+const softwareApplicationJsonLd: WithContext<SoftwareApplication> = {
+	"@context": "https://schema.org",
+	"@type": "SoftwareApplication",
+	name: "Switchbord",
+	applicationCategory: "BusinessApplication",
+	operatingSystem: "Web",
+	url: "https://switchbord.ai",
+	description:
+		"Open-source WhatsApp operations platform for broadcasts, shared inbox, and customer conversations.",
+	offers: {
+		"@type": "Offer",
+		price: "0",
+		priceCurrency: "USD",
+		description: "Free self-hosted Community edition",
+	},
+};
+
 const ProductPage = async () => {
 	const t = await getTranslations("product");
 
 	return (
 		<div className="min-h-screen bg-background text-foreground">
+			<JsonLd code={softwareApplicationJsonLd} />
 			<LandingNav />
 
 			{/* Hero */}
