@@ -24,6 +24,16 @@ Normal feature/fix PRs after a release do not need to bump the version if they a
 
 Current mismatch to fix after this PR: only `v0.0.1` exists as a git tag, while `package.json` is `0.12.1`. Before alpha, back-mint missing tags for deliberate release points only if the referenced commits are known and stable; otherwise start strict matching at the next release train (`v0.13.0`) and document earlier sections as historical reconstruction.
 
+## v0.15.2 — 2026-05-02
+
+Transactional template API and inbound webhook configurator (BORD-535). This patch release publishes the full utility-first transactional messaging batch after PRs #969, #972, and #974 landed on main.
+
+- **feat(api):** added `POST /api/v1/template-sends`, an API-key authenticated transactional WhatsApp template-send endpoint that resolves workspace scope from the caller's API key, sends by recipient phone/external id, validates approved UTILITY templates, compiles runtime components, and queues existing `message.dispatch` jobs.
+- **feat(templates):** added receipt-link and PDF/document receipt starter UTILITY templates for payment and instalment confirmations in Italian and English, plus implementation guidance for Option A URL buttons and Option B DOCUMENT headers.
+- **feat(webhooks):** added inbound webhook configs/runs with workspace-scoped RLS, HMAC ingress, one-time secret reveal, dry-run-by-default posture, sanitized run logs, and Settings > Integrations > Webhooks & API.
+- **security:** blocked marketing templates by default, kept tenant resolution server-side, removed query-string secret support, prevented invalid-signature idempotency poisoning, and avoided storing raw customer payloads/variables in webhook run logs.
+- **docs:** added public docs for inbound webhook authentication, mapping, run logs, and current execution behavior.
+
 ## v0.15.1 — 2026-05-02
 
 Inbox selected-thread hydration patch — fixes a BORD-521 interaction where the optimized conversation list payload correctly returned only the latest message preview, but the selected conversation detail pane skipped its direct full-history refresh because the SSR list payload was treated as freshly hydrated.
