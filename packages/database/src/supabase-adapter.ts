@@ -113,6 +113,7 @@ export {
 	mapMessageDirection,
 	mapMessageRow,
 	markConversationReadInSupabase,
+	markConversationUnreadInSupabase,
 	resolveServiceWindowClosesAt,
 	startConversationForContactInSupabase,
 } from "./adapters/conversations";

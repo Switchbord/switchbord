@@ -977,7 +977,8 @@
 			"muteFor24Hours": "Per 24 ore",
 			"muteUntilUnmute": "Finché non riattivo",
 			"archiveConversation": "Archivia conversazione",
-			"unarchiveConversation": "Annulla archiviazione conversazione"
+			"unarchiveConversation": "Annulla archiviazione conversazione",
+			"markAsUnread": "Segna come non letto"
 		},
 		"newConversation": {
 			"title": "Nuovo messaggio",

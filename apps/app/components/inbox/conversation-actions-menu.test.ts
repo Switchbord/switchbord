@@ -68,6 +68,45 @@ describe("sortConversationsByInboxPriority", () => {
 
 		expect(sorted.map((i) => i.id)).toEqual(["newer-unpinned", "older-pinned"]);
 	});
+
+	it("places conversations with unreadCount > 0 at the top (score=3)", () => {
+		const now = new Date("2026-04-26T12:00:00Z");
+		// Freeze time-sensitive score by using old timestamps (score 1 or 0)
+		const items = [
+			{
+				id: "read-with-inbound",
+				lastMessageAt: "2026-04-01T09:00:00Z",
+				unreadCount: 0,
+				messages: [{ direction: "inbound", createdAt: "2026-04-01T09:00:00Z" }],
+			},
+			{
+				id: "unread",
+				lastMessageAt: "2026-04-01T08:00:00Z",
+				unreadCount: 1,
+				messages: [{ direction: "inbound", createdAt: "2026-04-01T08:00:00Z" }],
+			},
+			{
+				id: "read-with-outbound",
+				lastMessageAt: "2026-04-01T10:00:00Z",
+				unreadCount: 0,
+				messages: [{ direction: "outbound", createdAt: "2026-04-01T10:00:00Z" }],
+			},
+		];
+
+		// Override Date.now used internally by passing through real sort
+		// The sort uses Date.now() internally so we just verify relative order:
+		// unread (score 3) > read-with-inbound (score 1) > read-with-outbound (score 0)
+		const sorted = sortConversationsByInboxPriority(items);
+
+		expect(sorted[0].id).toBe("unread");
+		// read-with-inbound (score 1) should beat read-with-outbound (score 0)
+		const otherIds = sorted.slice(1).map((i) => i.id);
+		expect(otherIds).toContain("read-with-inbound");
+		expect(otherIds).toContain("read-with-outbound");
+		expect(otherIds.indexOf("read-with-inbound")).toBeLessThan(
+			otherIds.indexOf("read-with-outbound"),
+		);
+	});
 });
 
 describe("isMutedAt", () => {

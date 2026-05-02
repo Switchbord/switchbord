@@ -797,6 +797,22 @@ export const InboxWorkspace = ({
 			),
 		[localConversations, visibleConversations, selectedId],
 	);
+
+	const handleMarkUnread = useCallback(() => {
+		// 1. Optimistically update the selected conversation's unreadCount to 1
+		//    so the green dot appears immediately in the sidebar without a round-trip.
+		setLocalConversations((prev) =>
+			prev.map((c) =>
+				c.id === selectedConversation?.id
+					? { ...c, unreadCount: 1 }
+					: c,
+			),
+		);
+		// 2. Deselect the conversation (close the right pane) so the operator
+		//    returns to the sidebar list where the newly-unread thread bubbles to top.
+		setSelectedId("");
+	}, [selectedConversation?.id]);
+
 	const localConversationsRef = useRef(localConversations);
 	const currentOperatorIdRef = useRef(currentOperator?.id ?? null);
 
@@ -2437,20 +2453,21 @@ export const InboxWorkspace = ({
 														{action.label}
 													</Button>
 												))}
-												{/* BORD-346: pin / mute / archive menu */}
-												<ConversationActionsMenu
-													conversationId={selectedConversation.id}
-													state={{
-														pinned: Boolean(selectedConversation.pinnedAt),
-														archived: Boolean(selectedConversation.archivedAt),
-														mutedUntil: selectedConversation.mutedUntil ?? null,
-													}}
-													onChange={() => {
-														void refreshConversations([
-															selectedConversation.id,
-														]);
-													}}
-												/>
+									{/* BORD-346: pin / mute / archive menu */}
+									<ConversationActionsMenu
+										conversationId={selectedConversation.id}
+										state={{
+											pinned: Boolean(selectedConversation.pinnedAt),
+											archived: Boolean(selectedConversation.archivedAt),
+											mutedUntil: selectedConversation.mutedUntil ?? null,
+										}}
+										onChange={() => {
+											void refreshConversations([
+												selectedConversation.id,
+											]);
+										}}
+										onMarkUnread={handleMarkUnread}
+									/>
 											</div>
 										</div>
 									</div>

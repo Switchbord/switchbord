@@ -977,7 +977,8 @@
 			"muteFor24Hours": "For 24 hours",
 			"muteUntilUnmute": "Until I unmute",
 			"archiveConversation": "Archive conversation",
-			"unarchiveConversation": "Unarchive conversation"
+			"unarchiveConversation": "Unarchive conversation",
+			"markAsUnread": "Mark as unread"
 		},
 		"newConversation": {
 			"title": "New message",

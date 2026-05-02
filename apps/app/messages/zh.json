@@ -977,7 +977,8 @@
 			"muteFor24Hours": "24 小时",
 			"muteUntilUnmute": "直到我取消静音",
 			"archiveConversation": "归档会话",
-			"unarchiveConversation": "取消归档会话"
+			"unarchiveConversation": "取消归档会话",
+			"markAsUnread": "标记为未读"
 		},
 		"newConversation": {
 			"title": "新消息",
