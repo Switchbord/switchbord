@@ -1,7 +1,7 @@
 "use client";
 
 import { useVisitorData } from "@fingerprint/react";
-import { useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { posthog } from "@/lib/posthog";
 
 /**
@@ -88,11 +88,19 @@ const formatFingerprintError = (error: unknown): string => {
  * That keeps PostHog cohorting and session merging working without any
  * Fingerprint dependency. The hook NEVER throws.
  *
+ * Note on `immediate: false`: @fingerprint/react v3 hardcodes a
+ * `console.error("Failed to fetch visitor data on mount: …")` inside its
+ * own auto-fetch useEffect (see node_modules/.../fingerprint-react.mjs:194).
+ * That log is not configurable and gets recaptured by rrweb session-replay,
+ * producing an ~80-line stack trace in production for every timeout. We
+ * therefore opt out of the library's auto-fetch and drive `getData()`
+ * ourselves so we control all logging via `formatFingerprintError`.
+ *
  * Must be called inside a FingerprintProvider tree.
  */
 export const useFingerprintIdentify = (userId?: string | null) => {
-	const { data, isLoading, error } = useVisitorData({
-		immediate: true,
+	const { data, isLoading, error, getData } = useVisitorData({
+		immediate: false,
 		timeout: FP_VISITOR_DATA_TIMEOUT_MS,
 	});
 
@@ -101,19 +109,17 @@ export const useFingerprintIdentify = (userId?: string | null) => {
 	const identifiedRef = useRef<string | null>(null);
 	// Track whether we've already registered a pseudo-id fallback so we don't
 	// log/repeat the warning on every render once the hook settles in error.
+	// This guard is shared between two code paths that may both fire for the
+	// same failure: (a) our manual `getData()` catch on mount, and (b) the
+	// hook's `error` state surfacing through the data/isLoading/error effect.
 	const pseudoFallbackAppliedRef = useRef(false);
 
-	useEffect(() => {
-		// Still in flight — wait.
-		if (isLoading) return;
-
-		// FP failed (timeout/blocked/key/region). Apply the localStorage pseudo-id
-		// fallback exactly once so PostHog identify isn't blocked.
-		if (error) {
+	const applyPseudoFallback = useCallback(
+		(failure: unknown) => {
 			if (pseudoFallbackAppliedRef.current) return;
 			pseudoFallbackAppliedRef.current = true;
 
-			console.warn(formatFingerprintError(error));
+			console.warn(formatFingerprintError(failure));
 
 			const pseudoId = getOrCreatePseudoVisitorId();
 			if (!pseudoId) return;
@@ -131,6 +137,40 @@ export const useFingerprintIdentify = (userId?: string | null) => {
 					posthogError,
 				);
 			}
+		},
+		[userId],
+	);
+
+	// Manually drive the visitor-data fetch on mount so we bypass the
+	// library's hardcoded `console.error` in its `immediate: true` branch
+	// (fingerprint-react.mjs:194). The hook's internal `getData` callback
+	// still updates `{ data, isLoading, error }` state on both success and
+	// throw paths, so the effect below continues to fire normally.
+	useEffect(() => {
+		let cancelled = false;
+		getData().catch((failure) => {
+			if (cancelled) return;
+			applyPseudoFallback(failure);
+		});
+		return () => {
+			cancelled = true;
+		};
+		// `getData` identity is stable across renders for a given options object
+		// (memoised inside @fingerprint/react). We deliberately depend only on
+		// `getData` so this effect runs exactly once per provider session.
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+	}, [getData]);
+
+	useEffect(() => {
+		// Still in flight — wait.
+		if (isLoading) return;
+
+		// FP failed (timeout/blocked/key/region). Apply the localStorage pseudo-id
+		// fallback exactly once so PostHog identify isn't blocked. Guarded by
+		// `pseudoFallbackAppliedRef` inside `applyPseudoFallback` so this and
+		// the manual `getData()` catch above can't double-fire.
+		if (error) {
+			applyPseudoFallback(error);
 			return;
 		}
 
@@ -182,7 +222,7 @@ export const useFingerprintIdentify = (userId?: string | null) => {
 				// Non-fatal — enrichment is best-effort.
 				console.warn("[fingerprint] server identify failed:", err);
 			});
-	}, [data, isLoading, error, userId]);
+	}, [data, isLoading, error, userId, applyPseudoFallback]);
 
 	return { visitorId: data?.visitor_id, isLoading, error };
 };
