@@ -111,7 +111,11 @@ describe("detectConsentKeyword", () => {
 	});
 
 	it("returns null for a typical Italian conversation reply", () => {
-		expect(detectConsentKeyword("Comunque offerte mare seconda settimana di giugno")).toBeNull();
+		expect(
+			detectConsentKeyword(
+				"Comunque offerte mare seconda settimana di giugno",
+			),
+		).toBeNull();
 	});
 
 	it("accepts a locale hint without changing behaviour", () => {

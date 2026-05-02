@@ -112,6 +112,7 @@ export const listWorkspaceMembersInSupabase = async (
 	admin: SupabaseClient<Database>,
 	workspaceId: string,
 ): Promise<readonly WorkspaceMemberSummary[]> => {
+	// biome-ignore lint/suspicious/noExplicitAny: first_name/last_name columns added via migration; generated types lag
 	const result = await (admin as any)
 		.from("workspace_members")
 		.select("user_id, role, created_at, first_name, last_name")
@@ -120,6 +121,7 @@ export const listWorkspaceMembersInSupabase = async (
 
 	const rows = expectData(result.data, result.error, "list workspace members");
 	const members = await Promise.all(
+		// biome-ignore lint/suspicious/noExplicitAny: row shape includes optional columns not yet in generated types
 		rows.map(async (row: any) => {
 			const email = await resolveUserEmailById(admin, row.user_id);
 			const firstName =
