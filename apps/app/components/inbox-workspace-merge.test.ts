@@ -170,6 +170,57 @@ describe("mergeConversations preview refresh hardening", () => {
 			"m3",
 		]);
 	});
+
+	it("never regresses a hydrated thread to fewer messages", () => {
+		const fullThread = makeConversation({
+			id: "thread",
+			lastMessageAt: "2026-05-02T12:05:00Z",
+			messages: [
+				{
+					id: "m1",
+					direction: "inbound",
+					deliveryStatus: "delivered",
+					authorLabel: "Customer",
+					body: "First",
+					createdAt: "2026-05-02T12:00:00Z",
+				},
+				{
+					id: "m2",
+					direction: "inbound",
+					deliveryStatus: "delivered",
+					authorLabel: "Customer",
+					body: "Second",
+					createdAt: "2026-05-02T12:03:00Z",
+				},
+				{
+					id: "m3",
+					direction: "inbound",
+					deliveryStatus: "delivered",
+					authorLabel: "Customer",
+					body: "Third",
+					createdAt: "2026-05-02T12:05:00Z",
+				},
+			],
+		});
+		// Simulate stale server response that only has 1 message
+		const stalePreview = makeConversation({
+			id: "thread",
+			lastMessageAt: "2026-05-02T12:05:00Z",
+			messages: [
+				{
+					id: "m3",
+					direction: "inbound",
+					deliveryStatus: "delivered",
+					authorLabel: "Customer",
+					body: "Third",
+					createdAt: "2026-05-02T12:05:00Z",
+				},
+			],
+		});
+		const [merged] = mergeConversations([fullThread], [stalePreview]);
+		expect(merged.messages.length).toBeGreaterThanOrEqual(3);
+		expect(merged.messages.map((m) => m.id)).toEqual(["m1", "m2", "m3"]);
+	});
 });
 
 describe("realtime message materialization", () => {
