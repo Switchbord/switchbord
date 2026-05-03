@@ -134,11 +134,11 @@ export function WorkspaceSwitcher({
 						<img
 							src={currentWorkspace.logoUrl}
 							alt=""
-							className="size-5 shrink-0 rounded"
+							className="size-6 shrink-0 rounded-md object-cover"
 						/>
 					) : (
-						<Avatar className="size-5 shrink-0">
-							<AvatarFallback className="text-[10px]">
+						<Avatar className="size-6 shrink-0">
+							<AvatarFallback className="text-[11px]">
 								{initials(currentWorkspace.name)}
 							</AvatarFallback>
 						</Avatar>
@@ -170,11 +170,11 @@ export function WorkspaceSwitcher({
 								<img
 									src={currentWorkspace.logoUrl}
 									alt=""
-									className="size-5 shrink-0 rounded"
+									className="size-6 shrink-0 rounded-md object-cover"
 								/>
 							) : (
-								<Avatar className="size-5 shrink-0">
-									<AvatarFallback className="text-[10px]">
+								<Avatar className="size-6 shrink-0">
+									<AvatarFallback className="text-[11px]">
 										{initials(currentWorkspace.name)}
 									</AvatarFallback>
 								</Avatar>
@@ -209,11 +209,11 @@ export function WorkspaceSwitcher({
 										<img
 											src={ws.logoUrl}
 											alt=""
-											className="size-5 shrink-0 rounded"
+											className="size-6 shrink-0 rounded-md object-cover"
 										/>
 									) : (
-										<Avatar className="size-5 shrink-0">
-											<AvatarFallback className="text-[10px]">
+										<Avatar className="size-6 shrink-0">
+											<AvatarFallback className="text-[11px]">
 												{initials(ws.name)}
 											</AvatarFallback>
 										</Avatar>

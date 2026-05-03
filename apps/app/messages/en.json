@@ -789,6 +789,14 @@
 			"showUnreadOnly": "Show unread only",
 			"unread": "Unread",
 			"mineFilter": "Mine",
+			"assigneeFilter": {
+				"all": "All",
+				"mine": "Mine",
+				"selected": "{count} selected",
+				"searchPlaceholder": "Search operators…",
+				"loading": "Loading operators…",
+				"none": "No operators found"
+			},
 			"titleFallback": "Conversations",
 			"empty": {
 				"title": "No conversations",
@@ -879,6 +887,10 @@
 				"title": "Keyboard shortcuts",
 				"muteNotifications": "Mute notification sound",
 				"unmuteNotifications": "Unmute notification sound"
+			},
+			"notifications": {
+				"enableDesktop": "Enable desktop notifications",
+				"blocked": "Notifications blocked in browser settings"
 			},
 			"stats": {
 				"archived": "archived",

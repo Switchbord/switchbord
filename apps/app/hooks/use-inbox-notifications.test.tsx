@@ -1,5 +1,6 @@
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { saveBrowserNotificationDeviceRecord } from "@/lib/browser-message-notifications";
 import type { MsnPopupNotification } from "@/lib/msn-popup-notifications";
 import {
 	type NotificationPrefs,
@@ -64,6 +65,7 @@ const installBrowserNotificationMock = (permission: NotificationPermission) => {
 	}));
 	class MockNotification {
 		static permission = permission;
+		static requestPermission = vi.fn(async () => permission);
 
 		readonly close = vi.fn();
 		onclick: (() => void) | null = null;
@@ -127,8 +129,9 @@ describe("useInboxNotifications", () => {
 		expect(result.current.popupNotification).toBeNull();
 	});
 
-	it("shows a browser system notification for inbound messages when permission is granted", () => {
+	it("shows a browser system notification for inbound messages when permission is granted and this device is recorded", () => {
 		installBrowserNotificationMock("granted");
+		saveBrowserNotificationDeviceRecord("granted");
 		setVisibility({ hasFocus: true, hidden: true });
 		const { result } = renderHook(() => useInboxNotifications(null));
 
@@ -148,7 +151,8 @@ describe("useInboxNotifications", () => {
 		expect(playNotificationSoundMock).toHaveBeenCalledWith("ding");
 	});
 
-	it("falls back to the in-app popup when browser notifications are unavailable", () => {
+	it("falls back to the in-app popup when this browser has not recorded notification consent", () => {
+		installBrowserNotificationMock("granted");
 		setVisibility({ hasFocus: true, hidden: true });
 		const { result } = renderHook(() => useInboxNotifications(null));
 
@@ -174,7 +178,7 @@ describe("useInboxNotifications", () => {
 		expect(playNotificationSoundMock).toHaveBeenCalledWith("ding");
 	});
 
-	it("does not set popupNotification for focused visible tabs but still increments unread and plays sound", () => {
+	it("shows the in-app popup for focused visible tabs when browser notifications are not appropriate", () => {
 		setVisibility({ hasFocus: true, hidden: false });
 		const { result } = renderHook(() => useInboxNotifications(null));
 
@@ -182,13 +186,14 @@ describe("useInboxNotifications", () => {
 			result.current.onInboundMessage("conversation-1", popupNotification);
 		});
 
-		expect(result.current.popupNotification).toBeNull();
+		expect(browserNotificationMock).not.toHaveBeenCalled();
+		expect(result.current.popupNotification).toEqual(popupNotification);
 		expect(result.current.unreadCount).toBe(1);
 		expect(playNotificationSoundMock).toHaveBeenCalledWith("ding");
 	});
 
-	it("suppresses popup, sound, and unread updates for the selected conversation", () => {
-		setVisibility({ hasFocus: false, hidden: true });
+	it("suppresses popup, sound, and unread updates for the selected conversation only when visible and focused", () => {
+		setVisibility({ hasFocus: true, hidden: false });
 		const { result } = renderHook(() =>
 			useInboxNotifications(popupNotification.conversationId),
 		);
@@ -204,6 +209,24 @@ describe("useInboxNotifications", () => {
 		expect(result.current.unreadCount).toBe(0);
 		expect(playNotificationSoundMock).not.toHaveBeenCalled();
 		expect(startFaviconBadgeMock).not.toHaveBeenCalled();
+	});
+
+	it("notifies for the selected conversation when the document is hidden", () => {
+		setVisibility({ hasFocus: true, hidden: true });
+		const { result } = renderHook(() =>
+			useInboxNotifications(popupNotification.conversationId),
+		);
+
+		act(() => {
+			result.current.onInboundMessage(
+				popupNotification.conversationId,
+				popupNotification,
+			);
+		});
+
+		expect(result.current.popupNotification).toEqual(popupNotification);
+		expect(result.current.unreadCount).toBe(1);
+		expect(playNotificationSoundMock).toHaveBeenCalledWith("ding");
 	});
 
 	it("clears popupNotification when dismissed", () => {

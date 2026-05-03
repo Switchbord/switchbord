@@ -4,6 +4,7 @@ import { persist } from "zustand/middleware";
 
 export interface InboxFilters {
 	readonly assignedToMe: boolean;
+	readonly assigneeIds: readonly string[];
 	readonly campaignIds: readonly string[];
 	readonly showArchived: boolean;
 }
@@ -31,6 +32,7 @@ export const useInboxStore = create<InboxStore>()(
 			selectedTemplateIds: {},
 			filters: {
 				assignedToMe: false,
+				assigneeIds: [],
 				campaignIds: [],
 				showArchived: false,
 			},
