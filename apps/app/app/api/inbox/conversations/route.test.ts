@@ -5,6 +5,7 @@ const resolveAccessMock = vi.hoisted(() => vi.fn());
 const getConversationByIdMock = vi.hoisted(() => vi.fn());
 const listConversationsMock = vi.hoisted(() => vi.fn());
 const listConversationsByLabelsMock = vi.hoisted(() => vi.fn());
+const listConversationsFilteredMock = vi.hoisted(() => vi.fn());
 const markConversationReadMock = vi.hoisted(() => vi.fn());
 const startConversationForContactMock = vi.hoisted(() => vi.fn());
 
@@ -20,6 +21,7 @@ vi.mock("@repo/database", () => ({
 	getConversationById: getConversationByIdMock,
 	listConversations: listConversationsMock,
 	listConversationsByLabels: listConversationsByLabelsMock,
+	listConversationsFiltered: listConversationsFilteredMock,
 	markConversationRead: markConversationReadMock,
 	startConversationForContact: startConversationForContactMock,
 }));
@@ -42,6 +44,7 @@ describe("/api/inbox/conversations", () => {
 		getConversationByIdMock.mockReset();
 		listConversationsMock.mockReset();
 		listConversationsByLabelsMock.mockReset();
+		listConversationsFilteredMock.mockReset();
 		markConversationReadMock.mockReset();
 		startConversationForContactMock.mockReset();
 		authMock.mockResolvedValue({
@@ -124,6 +127,54 @@ describe("/api/inbox/conversations", () => {
 		});
 		await expect(response.json()).resolves.toMatchObject({
 			conversations: [{ id: "labeled-conv" }],
+		});
+	});
+
+	it("passes assignee filters to the server-side conversation list", async () => {
+		listConversationsFilteredMock.mockResolvedValue([
+			{ ...conversation, id: "assigned-conv" },
+		]);
+		const { GET } = await import("./route");
+
+		const response = await GET(
+			new Request(
+				"http://localhost/api/inbox/conversations?assigneeId=operator-1&assigneeIds=operator-2,operator-3&limit=30&offset=60",
+			),
+		);
+
+		expect(response.status).toBe(200);
+		expect(listConversationsMock).not.toHaveBeenCalled();
+		expect(listConversationsByLabelsMock).not.toHaveBeenCalled();
+		expect(listConversationsFilteredMock).toHaveBeenCalledWith(30, 60, "ws-1", {
+			assigneeIds: ["operator-1", "operator-2", "operator-3"],
+			includeArchived: false,
+			archivedOnly: false,
+		});
+		await expect(response.json()).resolves.toMatchObject({
+			conversations: [{ id: "assigned-conv" }],
+		});
+	});
+
+	it("combines label and assignee filters in the server-side conversation list", async () => {
+		listConversationsFilteredMock.mockResolvedValue([
+			{ ...conversation, id: "filtered-conv" },
+		]);
+		const { GET } = await import("./route");
+
+		const response = await GET(
+			new Request(
+				"http://localhost/api/inbox/conversations?labelId=label-1&assigneeId=operator-1",
+			),
+		);
+
+		expect(response.status).toBe(200);
+		expect(listConversationsByLabelsMock).not.toHaveBeenCalled();
+		expect(listConversationsFilteredMock).toHaveBeenCalledWith(50, 0, "ws-1", {
+			labelIds: ["label-1"],
+			labelNames: [],
+			assigneeIds: ["operator-1"],
+			includeArchived: false,
+			archivedOnly: false,
 		});
 	});
 

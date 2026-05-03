@@ -1,0 +1,12 @@
+---
+version: v0.15.26
+date: 2026-05-03
+title: Inbox conversation filters
+summary: Adds server-backed inbox filtering by conversation labels and assigned operators.
+---
+
+Switchbord inbox operators can now filter the conversation pane by canonical conversation labels and assigned users.
+
+- Adds server-backed query parameters for assigned-user filters alongside existing conversation-label filters.
+- Adds a label picker to the inbox sidebar filter row, using canonical `conversation_labels` data.
+- Keeps filtering workspace-scoped and compatible with archived views, pagination, and selected-conversation refreshes.

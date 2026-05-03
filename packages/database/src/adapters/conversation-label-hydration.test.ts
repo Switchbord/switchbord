@@ -1,17 +1,27 @@
 import { describe, expect, it } from "vitest";
 import {
 	buildConversationTagsFromLabels,
+	filterConversationIdsByAssignees,
 	filterConversationIdsByLabels,
 } from "./conversations";
 
 type Row = Record<string, unknown>;
 
 type FakeDb = {
+	conversation_assignees: Row[];
 	conversation_label_links: Row[];
 	conversation_labels: Row[];
+	conversations: Row[];
 };
 
-const createFakeAdmin = (db: FakeDb) => {
+const createFakeAdmin = (db: Partial<FakeDb>) => {
+	const rows: FakeDb = {
+		conversation_assignees: [],
+		conversation_label_links: [],
+		conversation_labels: [],
+		conversations: [],
+		...db,
+	};
 	class Query {
 		private filters: Array<(row: Row) => boolean> = [];
 
@@ -39,7 +49,7 @@ const createFakeAdmin = (db: FakeDb) => {
 		// biome-ignore lint/suspicious/noThenProperty: fake Supabase query builders are awaitable in adapter tests.
 		then(resolve: (value: { data: Row[]; error: null }) => unknown) {
 			return Promise.resolve({
-				data: db[this.table].filter((row) =>
+				data: rows[this.table].filter((row) =>
 					this.filters.every((filter) => filter(row)),
 				),
 				error: null,
@@ -83,6 +93,7 @@ describe("conversation label hydration", () => {
 			conversation_label_links: [
 				{ conversation_id: "conv-1", label_id: "label-a" },
 			],
+			conversations: [{ id: "conv-1", workspace_id: "ws-1" }],
 		});
 
 		await expect(
@@ -103,7 +114,12 @@ describe("conversation label hydration", () => {
 				{ conversation_id: "conv-1", label_id: "label-a" },
 				{ conversation_id: "conv-1", label_id: "label-b" },
 				{ conversation_id: "conv-2", label_id: "label-a" },
-				{ conversation_id: "conv-3", label_id: "label-other" },
+				{ conversation_id: "conv-3", label_id: "label-a" },
+			],
+			conversations: [
+				{ id: "conv-1", workspace_id: "ws-1" },
+				{ id: "conv-2", workspace_id: "ws-1" },
+				{ id: "conv-3", workspace_id: "ws-2" },
 			],
 		});
 
@@ -112,5 +128,44 @@ describe("conversation label hydration", () => {
 				labelNames: ["Urgent", "Follow up"],
 			}),
 		).resolves.toEqual(["conv-1"]);
+
+		await expect(
+			filterConversationIdsByLabels(admin as never, "ws-1", {
+				labelIds: ["label-a"],
+			}),
+		).resolves.toEqual(["conv-1", "conv-2"]);
+	});
+
+	it("finds conversations assigned through additive or legacy assignee fields", async () => {
+		const admin = createFakeAdmin({
+			conversation_assignees: [
+				{
+					workspace_id: "ws-1",
+					conversation_id: "conv-additive",
+					user_id: "operator-1",
+				},
+				{
+					workspace_id: "ws-2",
+					conversation_id: "conv-other-workspace",
+					user_id: "operator-1",
+				},
+			],
+			conversations: [
+				{
+					id: "conv-legacy",
+					workspace_id: "ws-1",
+					assignee_user_id: "operator-1",
+				},
+				{
+					id: "conv-unmatched",
+					workspace_id: "ws-1",
+					assignee_user_id: "operator-2",
+				},
+			],
+		});
+
+		await expect(
+			filterConversationIdsByAssignees(admin as never, "ws-1", ["operator-1"]),
+		).resolves.toEqual(["conv-additive", "conv-legacy"]);
 	});
 });

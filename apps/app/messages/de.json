@@ -800,7 +800,14 @@
 			"assignedTo": "Assigned to {name}",
 			"moreLabels": "+{count} more",
 			"unreadCount": "{count} unread",
-			"shortcutsHint": "Drücke <kbd>?</kbd> für Tastenkürzel"
+			"shortcutsHint": "Drücke <kbd>?</kbd> für Tastenkürzel",
+			"labelFilter": {
+				"trigger": "Labels: {label}",
+				"all": "Alle",
+				"selected": "{count} ausgewählt",
+				"searchPlaceholder": "Labels suchen…",
+				"none": "Keine Labels gefunden"
+			}
 		},
 		"mobile": {
 			"sections": {

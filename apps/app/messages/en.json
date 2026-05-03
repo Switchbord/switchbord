@@ -797,6 +797,13 @@
 				"loading": "Loading operators…",
 				"none": "No operators found"
 			},
+			"labelFilter": {
+				"trigger": "Labels: {label}",
+				"all": "All",
+				"selected": "{count} selected",
+				"searchPlaceholder": "Search labels…",
+				"none": "No labels found"
+			},
 			"titleFallback": "Conversations",
 			"empty": {
 				"title": "No conversations",

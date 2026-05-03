@@ -220,6 +220,7 @@ export {
 	getWorkspaceInviteByTokenRaw,
 	getWorkspaceSLAMetrics,
 	listConversationsByLabels,
+	listConversationsFiltered,
 	listSavedReplies,
 	listSLAPolicies,
 	listWhatsappFlows,

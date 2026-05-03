@@ -11,6 +11,7 @@ export interface UserInboxPreferences {
 	readonly assignedToMe: boolean;
 	readonly assigneeIds: readonly string[];
 	readonly campaignIds: readonly string[];
+	readonly labelIds: readonly string[];
 	readonly showArchived: boolean;
 }
 
@@ -59,6 +60,11 @@ const normalizeInboxPreferences = (value: unknown): UserInboxPreferences => {
 			: [],
 		campaignIds: Array.isArray(raw.campaignIds)
 			? raw.campaignIds
+					.map((id) => (typeof id === "string" ? id.trim() : ""))
+					.filter(Boolean)
+			: [],
+		labelIds: Array.isArray(raw.labelIds)
+			? raw.labelIds
 					.map((id) => (typeof id === "string" ? id.trim() : ""))
 					.filter(Boolean)
 			: [],
