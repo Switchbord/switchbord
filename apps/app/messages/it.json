@@ -44,7 +44,7 @@
 		"journeysAll": "Tutti i Journey",
 		"flows": "WhatsApp Flows",
 		"campaignsAll": "Tutte le campagne",
-		"campaignsPerformance": "Performance",
+		"campaignsPerformance": "Prestazioni",
 		"campaignsCompare": "Confronta",
 		"insights": "Analisi",
 		"templatesAll": "Registro",
@@ -509,7 +509,7 @@
 				"billing": "Impostazioni di fatturazione aggiornate."
 			},
 			"summary": {
-				"workspace": "Workspace",
+				"workspace": "Area di lavoro",
 				"channel": "Canale",
 				"customerData": "Dati cliente",
 				"slug": "Slug: {slug}",
@@ -834,7 +834,7 @@
 			"composePlaceholder": "Scrivi una risposta…",
 			"noTemplate": "Nessun template",
 			"send": "Invia",
-			"template": "Template",
+			"template": "Modello",
 			"detail": {
 				"backToConversation": "Torna alla conversazione",
 				"title": "Dettagli conversazione"
