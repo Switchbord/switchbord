@@ -941,6 +941,10 @@
 			"empty": {
 				"title": "选择一个对话",
 				"description": "从列表中选择一个对话，或开始新消息。"
+			},
+			"notifications": {
+				"enableDesktop": "Enable desktop notifications",
+				"blocked": "Notifications blocked in browser settings"
 			}
 		},
 		"assign": {

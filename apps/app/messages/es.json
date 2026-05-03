@@ -941,6 +941,10 @@
 			"empty": {
 				"title": "Selecciona una conversación",
 				"description": "Elige una conversación de la lista o inicia un nuevo mensaje."
+			},
+			"notifications": {
+				"enableDesktop": "Enable desktop notifications",
+				"blocked": "Notifications blocked in browser settings"
 			}
 		},
 		"assign": {
