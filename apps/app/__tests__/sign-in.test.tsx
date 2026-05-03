@@ -33,13 +33,15 @@ vi.mock("next-intl/server", () => ({
 			"auth.signIn.needAccount": "Need an account?",
 			"auth.signIn.signUp": "Sign up",
 		};
-		return (key: string) => messages[`${namespace}.${key}`] ?? key;
+		return (key: string) =>
+			messages[`${namespace}.${key}`] ?? messages[key] ?? key;
 	},
 }));
 
 test("Sign In Page", async () => {
 	mockedSearchParams = new URLSearchParams();
 	render(await Page());
+	expect(screen.getByRole("img", { name: "Switchbord" })).toBeDefined();
 	expect(screen.getByRole("heading", { name: "Sign in" })).toBeDefined();
 	expect(screen.getByRole("link", { name: "Sign up" })).toBeDefined();
 });

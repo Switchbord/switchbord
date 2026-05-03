@@ -31,9 +31,70 @@ const mapNoteRow = (
 	deleted_at: (row.deleted_at as string | null) ?? null,
 	created_at: row.created_at as string,
 	updated_at: (row.updated_at as string | null) ?? null,
-	author_name: (row.author_name as string) ?? (row.author_id as string),
-	author_avatar: (row.author_avatar as string | null) ?? null,
+	author_name:
+		(row.author_name as string | null | undefined) ?? (row.author_id as string),
+	author_avatar: (row.author_avatar as string | null | undefined) ?? null,
 });
+
+const isUuidLike = (value: string) =>
+	/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
+
+const buildAuthorDisplayName = (
+	member: Record<string, unknown> | null | undefined,
+) => {
+	const firstName = String(member?.first_name ?? "").trim();
+	const lastName = String(member?.last_name ?? "").trim();
+	return [firstName, lastName].filter(Boolean).join(" ") || null;
+};
+
+const enrichNoteRowsWithAuthors = async (
+	admin: SupabaseClient<Database>,
+	workspaceId: string,
+	noteRows: readonly Record<string, unknown>[],
+): Promise<ConversationNoteWithAuthor[]> => {
+	const authorIds = [
+		...new Set(
+			noteRows
+				.map((row) => row.author_id)
+				.filter((value): value is string => typeof value === "string"),
+		),
+	];
+
+	if (authorIds.length === 0) {
+		return noteRows.map(mapNoteRow);
+	}
+
+	// workspace_members profile columns may lag generated types.
+	// biome-ignore lint/suspicious/noExplicitAny: Supabase dynamic query builder
+	const memberResult = await (admin as any)
+		.from("workspace_members")
+		.select("user_id, first_name, last_name, avatar_url")
+		.eq("workspace_id", workspaceId)
+		.in("user_id", authorIds);
+
+	if (memberResult.error) {
+		return noteRows.map(mapNoteRow);
+	}
+
+	const membersByUserId = new Map(
+		((memberResult.data ?? []) as Record<string, unknown>[]).map((member) => [
+			member.user_id as string,
+			member,
+		]),
+	);
+
+	return noteRows.map((row) => {
+		const fallbackAuthorId = row.author_id as string;
+		const member = membersByUserId.get(fallbackAuthorId);
+		return mapNoteRow({
+			...row,
+			author_name:
+				buildAuthorDisplayName(member) ??
+				(isUuidLike(fallbackAuthorId) ? "Operator" : fallbackAuthorId),
+			author_avatar: (member?.avatar_url as string | null | undefined) ?? null,
+		});
+	});
+};
 
 /**
  * Fetches all active (non-deleted) notes for a conversation,
@@ -69,16 +130,7 @@ export const getConversationNotes = async (
 
 	const noteRows = (result.data ?? []) as Record<string, unknown>[];
 
-	// Resolve author names from workspace_members — only user_id and role
-	// are available; use user_id as the display name (consistent with
-	// assignee handling elsewhere in the codebase).
-	return noteRows.map((row) =>
-		mapNoteRow({
-			...row,
-			author_name: row.author_id as string,
-			author_avatar: null,
-		}),
-	);
+	return enrichNoteRowsWithAuthors(admin, workspaceId, noteRows);
 };
 
 /**
@@ -111,11 +163,9 @@ export const createConversationNote = async (
 		"create conversation note",
 	);
 
-	return mapNoteRow({
-		...row,
-		author_name: authorId,
-		author_avatar: null,
-	});
+	return (
+		await enrichNoteRowsWithAuthors(admin, workspaceId, [row])
+	)[0] as ConversationNoteWithAuthor;
 };
 
 /**
@@ -148,11 +198,9 @@ export const updateConversationNote = async (
 		"update conversation note",
 	);
 
-	return mapNoteRow({
-		...row,
-		author_name: row.author_id as string,
-		author_avatar: null,
-	});
+	return (
+		await enrichNoteRowsWithAuthors(admin, workspaceId, [row])
+	)[0] as ConversationNoteWithAuthor;
 };
 
 /**

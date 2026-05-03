@@ -12,6 +12,7 @@ const stopFaviconBadgeMock = vi.hoisted(() => vi.fn());
 const playNotificationSoundMock = vi.hoisted(() => vi.fn());
 const previewSoundMock = vi.hoisted(() => vi.fn());
 const warmAudioContextMock = vi.hoisted(() => vi.fn());
+const browserNotificationMock = vi.hoisted(() => vi.fn());
 
 vi.mock("@/lib/favicon-badge", () => ({
 	startFaviconBadge: startFaviconBadgeMock,
@@ -56,6 +57,27 @@ const setVisibility = ({
 	});
 };
 
+const installBrowserNotificationMock = (permission: NotificationPermission) => {
+	browserNotificationMock.mockImplementation(() => ({
+		close: vi.fn(),
+		onclick: null,
+	}));
+	class MockNotification {
+		static permission = permission;
+
+		readonly close = vi.fn();
+		onclick: (() => void) | null = null;
+
+		constructor(title: string, options?: NotificationOptions) {
+			browserNotificationMock(title, options);
+		}
+	}
+	Object.defineProperty(window, "Notification", {
+		configurable: true,
+		value: MockNotification,
+	});
+};
+
 const storePrefs = (prefs: Partial<NotificationPrefs>) => {
 	localStorage.setItem(
 		"switchbord.notifications",
@@ -64,7 +86,7 @@ const storePrefs = (prefs: Partial<NotificationPrefs>) => {
 };
 
 describe("shouldDisplayMsnPopupNotification", () => {
-	it("allows the MSN popup only when the tab is hidden or unfocused", () => {
+	it("allows visual notifications only when the tab is hidden or unfocused", () => {
 		expect(
 			shouldDisplayMsnPopupNotification({ hidden: true, hasFocus: true }),
 		).toBe(true);
@@ -89,6 +111,7 @@ describe("useInboxNotifications", () => {
 		vi.useRealTimers();
 		localStorage.clear();
 		vi.clearAllMocks();
+		Reflect.deleteProperty(window, "Notification");
 		setVisibility({ hasFocus: true, hidden: false });
 	});
 
@@ -104,7 +127,28 @@ describe("useInboxNotifications", () => {
 		expect(result.current.popupNotification).toBeNull();
 	});
 
-	it("sets popupNotification for an inbound notification when the document is hidden", () => {
+	it("shows a browser system notification for inbound messages when permission is granted", () => {
+		installBrowserNotificationMock("granted");
+		setVisibility({ hasFocus: true, hidden: true });
+		const { result } = renderHook(() => useInboxNotifications(null));
+
+		act(() => {
+			result.current.onInboundMessage("conversation-1", popupNotification);
+		});
+
+		expect(browserNotificationMock).toHaveBeenCalledWith(
+			"Ada Lovelace",
+			expect.objectContaining({
+				body: "Hello from WhatsApp",
+				tag: "switchbord-message-conversation-1",
+			}),
+		);
+		expect(result.current.popupNotification).toBeNull();
+		expect(result.current.unreadCount).toBe(1);
+		expect(playNotificationSoundMock).toHaveBeenCalledWith("ding");
+	});
+
+	it("falls back to the in-app popup when browser notifications are unavailable", () => {
 		setVisibility({ hasFocus: true, hidden: true });
 		const { result } = renderHook(() => useInboxNotifications(null));
 

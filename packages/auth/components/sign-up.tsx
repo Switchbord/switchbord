@@ -25,8 +25,9 @@ import { Input } from "@repo/design-system/components/ui/input";
 import type { Route } from "next";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { type FormEvent, useState, useTransition } from "react";
+import { type FormEvent, useEffect, useState, useTransition } from "react";
 import { createBrowserSupabaseClient } from "../client";
+import { AuthWordmark } from "./auth-wordmark";
 import { appendNextParam, sanitizeNextPath } from "./redirect-paths";
 
 export type SignUpLabels = {
@@ -79,9 +80,26 @@ export const SignUp = ({
 	const [success, setSuccess] = useState<string | null>(null);
 	const [isPending, startTransition] = useTransition();
 	const signInPath = appendNextParam("/sign-in" as Route, nextPath);
+	const isComplete = Boolean(success);
+
+	useEffect(() => {
+		if (!success) {
+			return;
+		}
+
+		const handle = window.setTimeout(() => {
+			router.push(signInPath);
+			router.refresh();
+		}, 1000);
+
+		return () => window.clearTimeout(handle);
+	}, [router, signInPath, success]);
 
 	const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
 		event.preventDefault();
+		if (isComplete) {
+			return;
+		}
 		setError(null);
 		setSuccess(null);
 
@@ -106,15 +124,9 @@ export const SignUp = ({
 						emailRedirectTo,
 					},
 				})
-				.then(({ data, error: signUpError }) => {
+				.then(({ error: signUpError }) => {
 					if (signUpError) {
 						setError(signUpError.message);
-						return;
-					}
-
-					if (data.session) {
-						router.push(nextPath);
-						router.refresh();
 						return;
 					}
 
@@ -126,6 +138,7 @@ export const SignUp = ({
 	return (
 		<Card className="border-border/70 bg-card/95 shadow-xl shadow-black/5 backdrop-blur">
 			<CardHeader className="gap-3">
+				<AuthWordmark />
 				<p className="text-xs uppercase tracking-[0.3em] text-muted-foreground">
 					{labels.eyebrow}
 				</p>
@@ -143,6 +156,7 @@ export const SignUp = ({
 								autoComplete="email"
 								id="email"
 								inputMode="email"
+								disabled={isComplete}
 								onChange={(event) => setEmail(event.target.value)}
 								placeholder="operator@example.com"
 								required
@@ -155,6 +169,7 @@ export const SignUp = ({
 							<Input
 								autoComplete="new-password"
 								id="password"
+								disabled={isComplete}
 								minLength={8}
 								onChange={(event) => setPassword(event.target.value)}
 								required
@@ -173,13 +188,25 @@ export const SignUp = ({
 						</Alert>
 					) : null}
 					{success ? (
-						<Alert>
-							<AlertTitle>{labels.accountCreatedTitle}</AlertTitle>
-							<AlertDescription>{success}</AlertDescription>
+						<Alert className="border-emerald-500/30 bg-emerald-50 text-emerald-900 dark:border-emerald-500/40 dark:bg-emerald-500/10 dark:text-emerald-100">
+							<AlertTitle className="text-emerald-800 dark:text-emerald-200">
+								{labels.accountCreatedTitle}
+							</AlertTitle>
+							<AlertDescription className="text-emerald-700 dark:text-emerald-200/90">
+								{success}
+							</AlertDescription>
 						</Alert>
 					) : null}
-					<Button className="w-full" disabled={isPending} type="submit">
-						{isPending ? labels.submitting : labels.submit}
+					<Button
+						className="w-full"
+						disabled={isPending || isComplete}
+						type="submit"
+					>
+						{isComplete
+							? labels.accountCreatedTitle
+							: isPending
+								? labels.submitting
+								: labels.submit}
 					</Button>
 				</form>
 			</CardContent>
