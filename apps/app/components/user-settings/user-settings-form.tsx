@@ -32,6 +32,7 @@ import {
 	getBrowserMessageNotificationPermission,
 	requestBrowserMessageNotificationPermission,
 } from "@/lib/browser-message-notifications";
+import { NotificationDiagnostics } from "./notification-diagnostics";
 
 export const UserSettingsForm = ({
 	initialProfile,
@@ -44,6 +45,15 @@ export const UserSettingsForm = ({
 	const [locale, setLocale] = useState(initialProfile.locale);
 	const [popupEnabled, setPopupEnabled] = useState(
 		initialProfile.preferences.notifications.popupEnabled,
+	);
+	const [soundEnabled, setSoundEnabled] = useState(
+		initialProfile.preferences.notifications.soundEnabled,
+	);
+	const [soundVariant, setSoundVariant] = useState(
+		initialProfile.preferences.notifications.soundVariant,
+	);
+	const [visualEnabled, setVisualEnabled] = useState(
+		initialProfile.preferences.notifications.visualEnabled,
 	);
 	const [notificationPermission, setNotificationPermission] =
 		useState<BrowserNotificationPermission>("unsupported");
@@ -76,6 +86,9 @@ export const UserSettingsForm = ({
 						notifications: {
 							...initialProfile.preferences.notifications,
 							popupEnabled,
+							soundEnabled,
+							soundVariant,
+							visualEnabled,
 						},
 					},
 				}),
@@ -219,9 +232,62 @@ export const UserSettingsForm = ({
 								}}
 							/>
 						</div>
+						<div className="flex items-center justify-between gap-6">
+							<div className="space-y-0.5">
+								<p className="text-sm font-medium">Sound alerts</p>
+								<p className="text-sm text-muted-foreground">
+									Play a sound when a new message arrives.
+								</p>
+							</div>
+							<Switch
+								id="sound-enabled"
+								checked={soundEnabled}
+								onCheckedChange={setSoundEnabled}
+							/>
+						</div>
+						{soundEnabled ? (
+							<div className="flex items-center justify-between gap-6">
+								<div className="space-y-0.5">
+									<p className="text-sm font-medium">Sound variant</p>
+									<p className="text-sm text-muted-foreground">
+										Choose the notification sound style.
+									</p>
+								</div>
+								<Select
+									value={soundVariant}
+									onValueChange={(v) =>
+										setSoundVariant(v as "pop" | "ding" | "soft")
+									}
+								>
+									<SelectTrigger id="sound-variant" className="w-28">
+										<SelectValue placeholder="Sound" />
+									</SelectTrigger>
+									<SelectContent>
+										<SelectItem value="pop">Pop</SelectItem>
+										<SelectItem value="ding">Ding</SelectItem>
+										<SelectItem value="soft">Soft</SelectItem>
+									</SelectContent>
+								</Select>
+							</div>
+						) : null}
+						<div className="flex items-center justify-between gap-6">
+							<div className="space-y-0.5">
+								<p className="text-sm font-medium">Visual badge</p>
+								<p className="text-sm text-muted-foreground">
+									Show a badge indicator for unread messages.
+								</p>
+							</div>
+							<Switch
+								id="visual-enabled"
+								checked={visualEnabled}
+								onCheckedChange={setVisualEnabled}
+							/>
+						</div>
 					</div>
 				</CardContent>
 			</Card>
+
+			<NotificationDiagnostics />
 
 			<Card className="border-border/70">
 				<CardHeader>

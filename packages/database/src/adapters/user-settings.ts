@@ -16,6 +16,9 @@ export interface UserInboxPreferences {
 
 export interface UserNotificationPreferences {
 	readonly popupEnabled: boolean;
+	readonly soundEnabled: boolean;
+	readonly soundVariant: "pop" | "ding" | "soft";
+	readonly visualEnabled: boolean;
 }
 
 export interface UserSettingsProfile {
@@ -70,8 +73,18 @@ const normalizeNotificationPreferences = (
 		value && typeof value === "object"
 			? (value as Record<string, unknown>)
 			: {};
+	const VALID_SOUND_VARIANTS = ["pop", "ding", "soft"] as const;
+	const rawVariant =
+		typeof raw.soundVariant === "string" ? raw.soundVariant : "";
 	return {
 		popupEnabled: raw.popupEnabled !== false,
+		soundEnabled: raw.soundEnabled !== false,
+		soundVariant: (VALID_SOUND_VARIANTS as readonly string[]).includes(
+			rawVariant,
+		)
+			? (rawVariant as "pop" | "ding" | "soft")
+			: "ding",
+		visualEnabled: raw.visualEnabled !== false,
 	};
 };
 

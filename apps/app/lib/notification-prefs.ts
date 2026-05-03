@@ -61,12 +61,24 @@ export function saveNotificationPrefs(prefs: NotificationPrefs) {
 }
 
 export function syncNotificationPrefsFromUserSettings(preferences: {
-	readonly notifications?: { readonly popupEnabled?: boolean };
+	readonly notifications?: {
+		readonly popupEnabled?: boolean;
+		readonly soundEnabled?: boolean;
+		readonly soundVariant?: string;
+		readonly visualEnabled?: boolean;
+	};
 }): NotificationPrefs {
 	const current = loadNotificationPrefs();
-	const next = {
+	const validVariants: SoundVariant[] = ["pop", "ding", "soft"];
+	const serverVariant = preferences.notifications?.soundVariant;
+	const next: NotificationPrefs = {
 		...current,
 		popupEnabled: preferences.notifications?.popupEnabled !== false,
+		soundEnabled: preferences.notifications?.soundEnabled !== false,
+		soundVariant: validVariants.includes(serverVariant as SoundVariant)
+			? (serverVariant as SoundVariant)
+			: current.soundVariant,
+		visualEnabled: preferences.notifications?.visualEnabled !== false,
 	};
 	saveNotificationPrefs(next);
 	return next;
