@@ -20,7 +20,7 @@
 		"channels": "Canali",
 		"aiProviders": "Fornitori IA",
 		"apiKeys": "Chiavi API",
-		"webhooksApi": "Webhooks & API",
+		"webhooksApi": "Webhook e API",
 		"developers": "Sviluppatori",
 		"margaret": "Margaret",
 		"talkToUs": "Parla con noi",
@@ -46,7 +46,7 @@
 		"campaignsAll": "Tutte le campagne",
 		"campaignsPerformance": "Performance",
 		"campaignsCompare": "Confronta",
-		"insights": "Insights",
+		"insights": "Analisi",
 		"templatesAll": "Registro",
 		"templatesOrganize": "Organizza",
 		"templateStudio": "Template Studio",
@@ -110,12 +110,12 @@
 		"runtime": "Runtime"
 	},
 	"language": {
-		"english": "English",
+		"english": "Inglese",
 		"italian": "Italiano",
-		"spanish": "Español",
-		"german": "Deutsch",
-		"french": "Français",
-		"portuguese": "Português",
+		"spanish": "Spagnolo",
+		"german": "Tedesco",
+		"french": "Francese",
+		"portuguese": "Portoghese",
 		"chinese": "中文",
 		"switchLanguage": "Cambia lingua"
 	},
@@ -241,7 +241,7 @@
 				"aiProviders": "Fornitori IA",
 				"voiceElevenLabs": "Voce (ElevenLabs)",
 				"data": "Dati",
-				"webhooksApi": "Webhooks & API",
+				"webhooksApi": "Webhook e API",
 				"developers": "Sviluppatori",
 				"billing": "Fatturazione",
 				"workspaces": "Aree di lavoro"
@@ -293,296 +293,296 @@
 		},
 		"channel": {
 			"header": {
-				"title": "Channel configuration",
-				"description": "Connect your WhatsApp Business API channel.",
-				"gettingStarted": "View the getting-started guide"
+				"title": "Configurazione canale",
+				"description": "Collega il tuo canale WhatsApp Business API.",
+				"gettingStarted": "Consulta la guida introduttiva"
 			},
 			"identity": {
-				"title": "Channel identity",
+				"title": "Identità del canale",
 				"displayName": {
-					"label": "Display name",
-					"description": "How this channel appears in the operator app.",
-					"placeholder": "My Business WhatsApp"
+					"label": "Nome visualizzato",
+					"description": "Come questo canale appare nell'app operatore.",
+					"placeholder": "Il mio WhatsApp aziendale"
 				},
 				"phoneNumberId": {
-					"label": "WhatsApp phone ID",
-					"description": "The unique numeric ID Meta assigns to this WhatsApp number. Paste from Meta Business Suite → WhatsApp Accounts → [your WABA] → Phone Numbers → the value in the “ID” column.",
+					"label": "ID telefono WhatsApp",
+					"description": "L'ID numerico univoco che Meta assegna a questo numero WhatsApp. Copialo da Meta Business Suite → Account WhatsApp → [il tuo WABA] → Numeri di telefono → il valore nella colonna \"ID\".",
 					"findSteps": {
-						"openBusiness": "Open business.facebook.com and switch to the business that owns your WABA.",
-						"openManager": "Go to All tools → WhatsApp Manager (or Business Settings → Accounts → WhatsApp Accounts).",
-						"openPhoneNumbers": "Select your WABA, then open Phone Numbers.",
-						"copyId": "Copy the long numeric value in the “ID” column for the number you want to use."
+						"openBusiness": "Apri business.facebook.com e seleziona l'azienda proprietaria del tuo WABA.",
+						"openManager": "Vai su Tutti gli strumenti → WhatsApp Manager (o Impostazioni aziendali → Account → Account WhatsApp).",
+						"openPhoneNumbers": "Seleziona il tuo WABA, poi apri Numeri di telefono.",
+						"copyId": "Copia il valore numerico nella colonna \"ID\" per il numero che vuoi utilizzare."
 					}
 				},
 				"wabaId": {
-					"label": "WhatsApp Business Account ID",
-					"description": "Your WABA ID — the account that owns the phone number above. Paste from Meta Business Suite → Business Settings → Accounts → WhatsApp Accounts.",
+					"label": "ID account WhatsApp Business",
+					"description": "Il tuo ID WABA — l'account proprietario del numero di telefono sopra. Copialo da Meta Business Suite → Impostazioni aziendali → Account → Account WhatsApp.",
 					"findSteps": {
-						"openSettings": "Open business.facebook.com/settings.",
-						"expandAccounts": "In the left nav, expand Accounts → WhatsApp Accounts.",
-						"selectWaba": "Select your WABA — the numeric ID is shown under the account name (and in the URL)."
+						"openSettings": "Apri business.facebook.com/settings.",
+						"expandAccounts": "Nella navigazione a sinistra, espandi Account → Account WhatsApp.",
+						"selectWaba": "Seleziona il tuo WABA — l'ID numerico è mostrato sotto il nome dell'account (e nell'URL)."
 					}
 				},
 				"displayPhone": {
-					"label": "Display phone",
-					"description": "The phone number customers see (E.164 format)."
+					"label": "Numero visualizzato",
+					"description": "Il numero di telefono che i clienti vedono (formato E.164)."
 				},
 				"active": {
-					"label": "Channel active",
-					"description": "Inactive channels are visible but not used for dispatch."
+					"label": "Canale attivo",
+					"description": "I canali inattivi sono visibili ma non vengono utilizzati per l'invio."
 				}
 			},
 			"qr": {
-				"title": "Click-to-Chat QR Code",
-				"description": "Generate a QR code that opens a WhatsApp conversation with your business number when scanned."
+				"title": "QR Code click-to-chat",
+				"description": "Genera un QR Code che apre una conversazione WhatsApp con il tuo numero aziendale quando viene scansionato."
 			},
 			"clickToChat": {
-				"title": "Click-to-Chat Link",
-				"description": "Generate a direct WhatsApp link with an optional pre-filled message for customers."
+				"title": "Link click-to-chat",
+				"description": "Genera un link diretto WhatsApp con un messaggio precompilato opzionale per i clienti."
 			},
 			"providerCredentials": {
-				"title": "Provider credentials",
-				"warningTitle": "Your System User must be assigned to this WABA",
-				"warningDescription": "in Meta Business Suite before validation will work: Business Settings → Accounts → WhatsApp Accounts → select your WABA → Settings → Assigned system users. Add your System User with <strong>Full control</strong>.",
-				"savedVerified": "Saved · Verified as \"{name}\"",
-				"savedValidated": "Saved · Validated {date}"
+				"title": "Credenziali del provider",
+				"warningTitle": "Il tuo System User deve essere assegnato a questo WABA",
+				"warningDescription": "in Meta Business Suite prima che la validazione funzioni: Impostazioni aziendali → Account → Account WhatsApp → seleziona il tuo WABA → Impostazioni → Utenti di sistema assegnati. Aggiungi il tuo System User con <strong>Controllo completo</strong>.",
+				"savedVerified": "Salvato · Verificato come \"{name}\"",
+				"savedValidated": "Salvato · Validato il {date}"
 			},
 			"secrets": {
 				"metaAccessToken": {
 					"label": "Meta Access Token",
-					"description": "System User token from Meta App Dashboard. Used by the worker to dispatch outbound messages."
+					"description": "Token del System User dalla Meta App Dashboard. Usato dal worker per inviare messaggi in uscita."
 				},
 				"metaVerifyToken": {
-					"label": "Meta verify token",
-					"description": "Your custom verify token for webhook URL validation. Set this in Meta App Dashboard → Webhooks."
+					"label": "Token di verifica Meta",
+					"description": "Il tuo token di verifica personalizzato per la validazione dell'URL Webhook. Impostalo in Meta App Dashboard → Webhooks."
 				},
 				"webhookSigningSecret": {
 					"label": "Webhook Signing Secret",
-					"description": "App Secret from Meta App Dashboard > Settings > Basic. Used to validate inbound webhook signatures."
+					"description": "App Secret dalla Meta App Dashboard > Impostazioni > Base. Usato per validare le firme dei Webhook in entrata."
 				},
 				"placeholders": {
 					"metaAccessToken": "EAAG...",
-					"metaVerifyToken": "Create or paste verify token",
-					"webhookSigningSecret": "Paste Meta App Secret"
+					"metaVerifyToken": "Crea o incolla il token di verifica",
+					"webhookSigningSecret": "Incolla il Meta App Secret"
 				}
 			},
 			"validation": {
-				"showDetails": "Show details",
-				"hideDetails": "Hide details",
-				"validating": "Validating…",
-				"complete": "Validation complete — see credential badges for updated status.",
-				"failed": "Validation failed ({errorCode}). Review credentials and retry.",
-				"revalidate": "Re-validate credentials",
+				"showDetails": "Mostra dettagli",
+				"hideDetails": "Nascondi dettagli",
+				"validating": "Validazione in corso…",
+				"complete": "Validazione completata — controlla i badge delle credenziali per lo stato aggiornato.",
+				"failed": "Validazione non riuscita ({errorCode}). Rivedi le credenziali e riprova.",
+				"revalidate": "Rivalida le credenziali",
 				"fields": {
-					"verifiedName": "Verified name:",
-					"phoneNumber": "Phone number:",
-					"errorCode": "Error code:",
-					"message": "Message:",
-					"whatsAppPhoneId": "WhatsApp phone ID:",
+					"verifiedName": "Nome verificato:",
+					"phoneNumber": "Numero di telefono:",
+					"errorCode": "Codice errore:",
+					"message": "Messaggio:",
+					"whatsAppPhoneId": "ID telefono WhatsApp:",
 					"endpoint": "Endpoint:",
-					"httpStatus": "HTTP status:",
-					"errorType": "Error type:",
-					"lastChecked": "Last checked:"
+					"httpStatus": "Stato HTTP:",
+					"errorType": "Tipo di errore:",
+					"lastChecked": "Ultimo controllo:"
 				},
 				"metaHints": {
-					"graph190": "Your System User must be assigned to this WhatsApp Business Account in Meta Business Suite",
-					"graph100": "The WhatsApp phone ID may be incorrect — verify it in Meta Business Manager",
-					"permissions": "Permission error — check your System User has the right permissions",
-					"default": "Check your Meta App Dashboard for details"
+					"graph190": "Il tuo System User deve essere assegnato a questo account WhatsApp Business in Meta Business Suite",
+					"graph100": "L'ID telefono WhatsApp potrebbe essere errato — verificalo in Meta Business Manager",
+					"permissions": "Errore di permessi — verifica che il tuo System User abbia i permessi corretti",
+					"default": "Controlla la Meta App Dashboard per maggiori dettagli"
 				}
 			},
 			"connection": {
-				"title": "Connection status",
-				"connected": "Connected to Meta Graph API",
-				"notConnected": "Not connected — configure WhatsApp phone ID and WhatsApp Business Account ID",
-				"active": "Active",
-				"webhookEndpoint": "Webhook endpoint:",
-				"phoneNumberQuality": "Phone number quality:",
-				"throughputTier": "Throughput tier:"
+				"title": "Stato della connessione",
+				"connected": "Connesso alla Meta Graph API",
+				"notConnected": "Non connesso — configura l'ID telefono WhatsApp e l'ID account WhatsApp Business",
+				"active": "Attivo",
+				"webhookEndpoint": "Endpoint Webhook:",
+				"phoneNumberQuality": "Qualità del numero:",
+				"throughputTier": "Livello di throughput:"
 			},
 			"badges": {
-				"saved": "Saved",
-				"notSet": "Not set",
-				"verified": "Verified",
-				"done": "Done",
-				"pending": "Pending"
+				"saved": "Salvato",
+				"notSet": "Non impostato",
+				"verified": "Verificato",
+				"done": "Completato",
+				"pending": "In attesa"
 			},
 			"onboarding": {
-				"title": "Onboarding checklist",
-				"description": "Complete these steps to get your channel fully operational.",
-				"progress": "{completed}/{total} complete"
+				"title": "Checklist di onboarding",
+				"description": "Completa questi passaggi per rendere il canale pienamente operativo.",
+				"progress": "{completed}/{total} completati"
 			},
 			"autoReply": {
-				"title": "Auto-reply",
-				"description": "Let an AI agent answer inbound WhatsApp messages automatically, or stage replies as drafts for an operator to review.",
-				"replyMode": "Reply mode",
-				"agent": "Agent",
-				"noAgentsYet": "No agents yet",
-				"noAgentsConfiguredPrefix": "You have no AI agents configured.",
-				"configureAiProvider": "Configure an AI provider",
-				"noAgentsConfiguredSuffix": "to enable auto-reply.",
-				"selectAgent": "Select an agent",
-				"noAgent": "No agent",
-				"noAgentSelectedTitle": "No agent selected",
-				"noAgentSelectedDescription": "Auto-reply mode is set to <mode></mode> but no agent is assigned. Select an agent or set mode to Off.",
-				"saving": "Saving…",
-				"saved": "Auto-reply settings saved.",
-				"backendUnavailable": "Auto-reply backend not available yet — requires PR #307.",
-				"unableToSave": "Unable to save ({errorCode}).",
-				"save": "Save auto-reply settings",
+				"title": "Risposta automatica",
+				"description": "Lascia che un agente IA risponda automaticamente ai messaggi WhatsApp in entrata, oppure prepara le risposte come bozze da revisionare per un operatore.",
+				"replyMode": "Modalità di risposta",
+				"agent": "Agente",
+				"noAgentsYet": "Nessun agente disponibile",
+				"noAgentsConfiguredPrefix": "Non hai agenti IA configurati.",
+				"configureAiProvider": "Configura un provider IA",
+				"noAgentsConfiguredSuffix": "per abilitare la risposta automatica.",
+				"selectAgent": "Seleziona un agente",
+				"noAgent": "Nessun agente",
+				"noAgentSelectedTitle": "Nessun agente selezionato",
+				"noAgentSelectedDescription": "La modalità risposta automatica è impostata su <mode></mode> ma nessun agente è assegnato. Seleziona un agente o imposta la modalità su Off.",
+				"saving": "Salvataggio…",
+				"saved": "Impostazioni risposta automatica salvate.",
+				"backendUnavailable": "Backend risposta automatica non ancora disponibile — richiede PR #307.",
+				"unableToSave": "Impossibile salvare ({errorCode}).",
+				"save": "Salva impostazioni risposta automatica",
 				"modes": {
 					"off": {
 						"label": "Off",
-						"subtitle": "Inbound messages do not trigger any AI reply."
+						"subtitle": "I messaggi in entrata non attivano alcuna risposta IA."
 					},
 					"draft": {
-						"label": "Draft only",
-						"subtitle": "Generate a reply and surface it as a draft in the inbox for an operator to review."
+						"label": "Solo bozza",
+						"subtitle": "Genera una risposta e la mostra come bozza nella posta in arrivo per la revisione dell'operatore."
 					},
 					"auto_send": {
-						"label": "Auto-send",
-						"subtitle": "Generate and immediately send replies without operator review (use with care)."
+						"label": "Invio automatico",
+						"subtitle": "Genera e invia immediatamente le risposte senza revisione dell'operatore (da usare con cautela)."
 					}
 				}
 			},
 			"mmApi": {
 				"title": "Marketing Messages API (MM API)",
-				"description": "Send marketing templates via Meta’s dedicated MM API for WhatsApp to unlock Creative Optimizations, click tracking, conversion measurement, and message TTL. Requires signing the Meta Terms of Service in WhatsApp Manager.",
-				"onboardingStatus": "Onboarding status:",
-				"tosSigned": "Terms of Service signed:",
-				"checking": "Checking…",
-				"gettingLink": "Getting link…",
-				"getOnboardingLink": "Get onboarding link",
-				"enableInWhatsAppManager": "Enable in WhatsApp Manager",
-				"marketingSendMode": "Marketing send mode",
-				"notOnboardedTitle": "MM API not yet onboarded",
-				"notOnboardedDescription": "The Meta Terms of Service for MM API have not been signed for this WABA. Enable MM API in WhatsApp Manager before selecting this mode, or messages may fail to send.",
+				"description": "Invia template di marketing tramite la MM API dedicata di Meta per WhatsApp per sbloccare ottimizzazioni creative, tracciamento dei clic, misurazione delle conversioni e TTL dei messaggi. Richiede la firma dei Termini di Servizio Meta in WhatsApp Manager.",
+				"onboardingStatus": "Stato onboarding:",
+				"tosSigned": "Termini di Servizio firmati:",
+				"checking": "Verifica in corso…",
+				"gettingLink": "Recupero link…",
+				"getOnboardingLink": "Ottieni link di onboarding",
+				"enableInWhatsAppManager": "Abilita in WhatsApp Manager",
+				"marketingSendMode": "Modalità di invio marketing",
+				"notOnboardedTitle": "MM API non ancora attivata",
+				"notOnboardedDescription": "I Termini di Servizio Meta per la MM API non sono stati firmati per questo WABA. Abilita la MM API in WhatsApp Manager prima di selezionare questa modalità, altrimenti i messaggi potrebbero non essere inviati.",
 				"activitySharing": {
-					"title": "Share message read events with Meta",
-					"description": "When enabled, Meta receives read receipts for MM API messages. Disable to opt out."
+					"title": "Condividi eventi di lettura con Meta",
+					"description": "Quando abilitato, Meta riceve conferme di lettura per i messaggi MM API. Disattiva per non partecipare."
 				},
 				"limits": {
-					"title": "Marketing Message Limits",
-					"frequencyCap": "Meta enforces a per-user 24-hour marketing message frequency cap. Each user can receive a limited number of marketing messages per day across all businesses — if the cap is reached, your message will not be delivered to that contact.",
-					"optOut": "Contacts can opt out of your marketing messages at any time via WhatsApp. Switchbord handles opt-out signals automatically through the <code>user_preferences</code> webhook and will suppress future sends to opted-out contacts.",
-					"readRate": "If your campaign read rate drops significantly, Meta may reduce your marketing send quota. Monitor read rates in Campaign Analytics.",
-					"docs": "Meta Docs: Marketing message limits"
+					"title": "Limiti messaggi di marketing",
+					"frequencyCap": "Meta impone un limite giornaliero di messaggi di marketing per utente. Ogni utente può ricevere un numero limitato di messaggi di marketing al giorno da tutte le aziende — se il limite viene raggiunto, il tuo messaggio non verrà recapitato a quel contatto.",
+					"optOut": "I contatti possono rinunciare ai tuoi messaggi di marketing in qualsiasi momento tramite WhatsApp. Switchbord gestisce automaticamente i segnali di opt-out tramite il Webhook <code>user_preferences</code> e sopprimerà gli invii futuri ai contatti che hanno rinunciato.",
+					"readRate": "Se il tasso di lettura della tua campagna cala significativamente, Meta potrebbe ridurre la tua quota di invio marketing. Monitora i tassi di lettura in Analisi Campagne.",
+					"docs": "Documentazione Meta: Limiti messaggi di marketing"
 				},
-				"saving": "Saving…",
-				"saved": "MM API settings saved.",
-				"unableToSave": "Unable to save ({errorCode}).",
-				"failedToGetOnboardingLink": "Failed to get onboarding link",
-				"save": "Save MM API settings",
+				"saving": "Salvataggio…",
+				"saved": "Impostazioni MM API salvate.",
+				"unableToSave": "Impossibile salvare ({errorCode}).",
+				"failedToGetOnboardingLink": "Impossibile ottenere il link di onboarding",
+				"save": "Salva impostazioni MM API",
 				"statuses": {
-					"onboarded": "Onboarded",
-					"eligible": "Eligible — action required",
-					"notStarted": "Not started"
+					"onboarded": "Attivato",
+					"eligible": "Idoneo — azione richiesta",
+					"notStarted": "Non iniziato"
 				},
 				"modes": {
 					"cloud_api": {
-						"label": "Cloud API (default)",
-						"subtitle": "Standard marketing template send via WhatsApp Cloud API."
+						"label": "Cloud API (predefinita)",
+						"subtitle": "Invio standard di template marketing tramite WhatsApp Cloud API."
 					},
 					"mm_api": {
-						"label": "MM API (with fallback)",
-						"subtitle": "Use MM API for marketing sends; fall back to Cloud API if not onboarded."
+						"label": "MM API (con fallback)",
+						"subtitle": "Usa MM API per gli invii marketing; fallback su Cloud API se non attivato."
 					},
 					"mm_api_strict": {
-						"label": "MM API strict",
-						"subtitle": "Use MM API only — sends fail if the WABA is not onboarded."
+						"label": "Solo MM API",
+						"subtitle": "Usa solo MM API — gli invii non vanno a buon fine se il WABA non è attivato."
 					}
 				}
 			}
 		},
 		"admin": {
-			"saving": "Saving…",
+			"saving": "Salvataggio…",
 			"errors": {
-				"workspaceSlugTaken": "This workspace slug is already in use. Choose a different slug.",
-				"slugInvalid": "Slug must use lowercase letters, numbers, and hyphens only.",
-				"fallback": "Something went wrong."
+				"workspaceSlugTaken": "Questo slug del workspace è già in uso. Scegli uno slug diverso.",
+				"slugInvalid": "Lo slug deve contenere solo lettere minuscole, numeri e trattini.",
+				"fallback": "Si è verificato un errore."
 			},
 			"success": {
-				"workspace": "Workspace profile updated. Refreshing navigation…",
-				"integrations": "Integration inventory updated.",
-				"channel": "Channel settings updated.",
-				"customerData": "Customer-data policy updated.",
-				"billing": "Billing settings updated."
+				"workspace": "Profilo workspace aggiornato. Aggiornamento navigazione…",
+				"integrations": "Inventario integrazioni aggiornato.",
+				"channel": "Impostazioni canale aggiornate.",
+				"customerData": "Policy sui dati cliente aggiornata.",
+				"billing": "Impostazioni di fatturazione aggiornate."
 			},
 			"summary": {
 				"workspace": "Workspace",
-				"channel": "Channel",
-				"customerData": "Customer data",
+				"channel": "Canale",
+				"customerData": "Dati cliente",
 				"slug": "Slug: {slug}",
-				"locale": "Locale: {locale}",
-				"timezone": "Timezone: {timezone}",
-				"phone": "Phone: {phone}",
-				"whatsAppPhoneId": "WhatsApp phone ID: {id}",
-				"wabaId": "WhatsApp Business Account ID: {id}",
-				"providerApi": "Provider API: {version}",
-				"status": "Status: {status}",
-				"exportCadence": "Export cadence: {cadence}",
-				"piiAccess": "PII access: {access}",
-				"csvExports": "CSV exports:"
+				"locale": "Lingua: {locale}",
+				"timezone": "Fuso orario: {timezone}",
+				"phone": "Telefono: {phone}",
+				"whatsAppPhoneId": "ID telefono WhatsApp: {id}",
+				"wabaId": "ID account WhatsApp Business: {id}",
+				"providerApi": "API del provider: {version}",
+				"status": "Stato: {status}",
+				"exportCadence": "Frequenza di esportazione: {cadence}",
+				"piiAccess": "Accesso PII: {access}",
+				"csvExports": "Esportazioni CSV:"
 			},
 			"status": {
-				"active": "active",
-				"inactive": "inactive",
-				"enabled": "enabled",
-				"disabled": "disabled"
+				"active": "attivo",
+				"inactive": "inattivo",
+				"enabled": "abilitato",
+				"disabled": "disabilitato"
 			},
 			"tabs": {
-				"general": "General",
-				"customerData": "Customer data",
-				"billing": "Billing",
+				"general": "Generale",
+				"customerData": "Dati cliente",
+				"billing": "Fatturazione",
 				"provider": "Provider",
-				"developer": "Developer",
-				"apiKeys": "API keys",
-				"operations": "Operations",
-				"rollout": "Rollout",
-				"usage": "Usage",
-				"aiProviders": "AI Providers",
+				"developer": "Sviluppatore",
+				"apiKeys": "Chiavi API",
+				"operations": "Operazioni",
+				"rollout": "Rilascio",
+				"usage": "Utilizzo",
+				"aiProviders": "Provider IA",
 				"userManagement": "Gestione Utenti"
 			},
 			"workspaceProfile": {
-				"title": "Workspace profile",
-				"description": "Update the operator-facing identity for this workspace.",
-				"slugDescription": "Used by URLs and workspace identity.",
-				"localeDescription": "Use BCP-47 locale (for example en, en-GB, it-IT).",
-				"save": "Save workspace"
+				"title": "Profilo del workspace",
+				"description": "Aggiorna l'identità del workspace visibile agli operatori.",
+				"slugDescription": "Utilizzato negli URL e nell'identità del workspace.",
+				"localeDescription": "Usa il formato BCP-47 (ad esempio en, en-GB, it-IT).",
+				"save": "Salva workspace"
 			},
 			"workspaceLogo": {
-				"title": "Workspace logo",
-				"description": "Shown in the operator app and exported assets."
+				"title": "Logo del workspace",
+				"description": "Mostrato nell'app operatore e negli asset esportati."
 			},
 			"fields": {
-				"name": "Name",
+				"name": "Nome",
 				"slug": "Slug",
-				"locale": "Locale",
-				"timezone": "Timezone",
-				"displayName": "Display name",
-				"whatsAppPhoneId": "WhatsApp phone ID",
-				"wabaId": "WhatsApp Business Account ID",
-				"displayPhone": "Display phone",
+				"locale": "Lingua",
+				"timezone": "Fuso orario",
+				"displayName": "Nome visualizzato",
+				"whatsAppPhoneId": "ID telefono WhatsApp",
+				"wabaId": "ID account WhatsApp Business",
+				"displayPhone": "Numero visualizzato",
 				"provider": "Provider",
-				"channelActive": "Channel active"
+				"channelActive": "Canale attivo"
 			},
 			"channelControls": {
-				"title": "Channel controls",
-				"description": "Manage the active WhatsApp channel surfaced in the operator app.",
-				"warningTitle": "⚠️ Before saving credentials",
-				"warningIntro": "Your System User must be assigned to this WhatsApp Business Account in Meta Business Suite before validation will work:",
+				"title": "Controlli del canale",
+				"description": "Gestisci il canale WhatsApp attivo nell'app operatore.",
+				"warningTitle": "⚠️ Prima di salvare le credenziali",
+				"warningIntro": "Il tuo System User deve essere assegnato a questo account WhatsApp Business in Meta Business Suite prima che la validazione funzioni:",
 				"steps": {
-					"accounts": "Business Settings → Accounts → WhatsApp Accounts",
-					"assignedUsers": "Select your WABA → Settings → Assigned system users",
-					"fullControl": "Add your System User with <strong>Full control</strong>"
+					"accounts": "Impostazioni aziendali → Account → Account WhatsApp",
+					"assignedUsers": "Seleziona il tuo WABA → Impostazioni → Utenti di sistema assegnati",
+					"fullControl": "Aggiungi il tuo System User con <strong>Controllo completo</strong>"
 				},
-				"warningOutro": "Without this step, validation fails with error 190 even with a valid token.",
-				"phoneIdDescription": "The unique ID Meta assigns to this WhatsApp number. Find it in Meta Business Manager → Business Settings → WhatsApp Accounts → [your account] → Phone Numbers. NOT the display number (+1...).",
-				"wabaDescription": "15-digit numeric Account ID from: Meta Business Suite → Business Settings → Accounts → WhatsApp Accounts",
-				"activeDescription": "Inactive channels stay visible but should not be used for dispatch.",
-				"quality": "Quality {rating}",
-				"tier": "Tier {tier}",
-				"save": "Save channel mapping"
+				"warningOutro": "Senza questo passaggio, la validazione fallisce con errore 190 anche con un Token valido.",
+				"phoneIdDescription": "L'ID univoco che Meta assegna a questo numero WhatsApp. Trovalo in Meta Business Manager → Impostazioni aziendali → Account WhatsApp → [il tuo account] → Numeri di telefono. NON il numero visualizzato (+1…).",
+				"wabaDescription": "ID numerico a 15 cifre da: Meta Business Suite → Impostazioni aziendali → Account → Account WhatsApp",
+				"activeDescription": "I canali inattivi restano visibili ma non devono essere utilizzati per l'invio.",
+				"quality": "Qualità {rating}",
+				"tier": "Livello {tier}",
+				"save": "Salva configurazione canale"
 			}
 		}
 	},
@@ -626,10 +626,10 @@
 			"backToWebhookSetup": "Torna alla configurazione webhook"
 		},
 		"errors": {
-			"saveFailed": "save_failed",
-			"validateFailed": "validate_failed",
-			"phonesFailed": "phones_failed",
-			"phoneSaveFailed": "phone_save_failed",
+			"saveFailed": "salvataggio_fallito",
+			"validateFailed": "validazione_fallita",
+			"phonesFailed": "telefoni_falliti",
+			"phoneSaveFailed": "salvataggio_telefono_fallito",
 			"tokenTooShort": "Il token sembra troppo corto.",
 			"couldNotValidateToken": "Impossibile validare il token.",
 			"enterWabaId": "Inserisci il tuo WABA ID.",
@@ -658,7 +658,7 @@
 		"phone": {
 			"title": "Collega il tuo account WhatsApp",
 			"description": "Inserisci il WhatsApp Business Account (WABA) ID per caricare i tuoi numeri di telefono. Lo trovi in Meta Business Manager → Business Settings → Accounts → WhatsApp Accounts.",
-			"wabaIdLabel": "WABA ID",
+			"wabaIdLabel": "ID WABA",
 			"numericHint": "ID numerico, ad es. 123456789012345",
 			"whereLabel": "Dove trovo il WABA ID?",
 			"whereSteps": {
@@ -674,8 +674,8 @@
 		"webhook": {
 			"title": "Configura il webhook",
 			"description": "Incolla questi valori nella configurazione webhook di WhatsApp nel Meta App Dashboard, poi fai clic su Validate.",
-			"callbackUrl": "Callback URL",
-			"verifyToken": "Verify token",
+			"callbackUrl": "URL di callback",
+			"verifyToken": "Token di verifica",
 			"configurationGood": "La configurazione sembra corretta."
 		},
 		"recipient": {
@@ -769,7 +769,7 @@
 	},
 	"inbox": {
 		"page": {
-			"title": "Inbox",
+			"title": "Posta in arrivo",
 			"description": "Console operatore per conversazioni, azioni rapide, invii di template, note e contesto cliente.",
 			"operatorFallback": "Operatore",
 			"runtimeAction": "Runtime"
@@ -800,7 +800,15 @@
 			"assignedTo": "Assegnata a {name}",
 			"moreLabels": "+{count} altre",
 			"unreadCount": "{count} non lette",
-			"shortcutsHint": "Premi <kbd>?</kbd> per le scorciatoie"
+			"shortcutsHint": "Premi <kbd>?</kbd> per le scorciatoie",
+			"assigneeFilter": {
+				"all": "Tutti",
+				"mine": "I miei",
+				"selected": "{count} selezionati",
+				"searchPlaceholder": "Cerca operatori…",
+				"loading": "Caricamento operatori…",
+				"none": "Nessun operatore trovato"
+			}
 		},
 		"mobile": {
 			"sections": {
@@ -843,7 +851,7 @@
 					"title": "Seleziona una conversazione",
 					"description": "Scegli una conversazione per vedere il contesto cliente."
 				},
-				"title": "Contact"
+				"title": "Contatto"
 			}
 		},
 		"messageSearch": {
@@ -857,11 +865,11 @@
 			"searching": "Ricerca…",
 			"resultCount": "{formattedCount} risultati",
 			"noResults": "Nessun risultato",
-			"inbound": "Inbound",
-			"outbound": "Outbound",
+			"inbound": "In entrata",
+			"outbound": "In uscita",
 			"matchCount": "{formattedCount} corrispondenze",
 			"noMessagesFound": "Nessun messaggio trovato",
-			"noPhoneMatch": "No matches for that number"
+			"noPhoneMatch": "Nessuna corrispondenza per quel numero"
 		},
 		"workspace": {
 			"operatorFallback": "Operatore",
@@ -943,8 +951,8 @@
 				"description": "Scegli una conversazione dall’elenco o inizia un nuovo messaggio."
 			},
 			"notifications": {
-				"enableDesktop": "Enable desktop notifications",
-				"blocked": "Notifications blocked in browser settings"
+				"enableDesktop": "Abilita notifiche desktop",
+				"blocked": "Notifiche bloccate nelle impostazioni del browser"
 			}
 		},
 		"assign": {
@@ -1034,21 +1042,21 @@
 			"empty": "Ancora nessuna risposta salvata"
 		},
 		"emojiPicker": {
-			"title": "Insert emoji",
-			"searchPlaceholder": "Search emoji…",
-			"noResults": "No emoji match that search",
-			"categoriesLabel": "Emoji categories",
+			"title": "Inserisci emoji",
+			"searchPlaceholder": "Cerca emoji…",
+			"noResults": "Nessuna emoji trovata",
+			"categoriesLabel": "Categorie di emoji",
 			"categories": {
-				"recents": "Recently used",
-				"smileys": "Smileys & emotion",
-				"people": "People & body",
-				"animals": "Animals & nature",
-				"food": "Food & drink",
-				"activities": "Activities",
-				"travel": "Travel & places",
-				"objects": "Objects",
-				"symbols": "Symbols",
-				"flags": "Flags"
+				"recents": "Usate di recente",
+				"smileys": "Faccine ed emozioni",
+				"people": "Persone e corpo",
+				"animals": "Animali e natura",
+				"food": "Cibo e bevande",
+				"activities": "Attività",
+				"travel": "Viaggi e luoghi",
+				"objects": "Oggetti",
+				"symbols": "Simboli",
+				"flags": "Bandiere"
 			}
 		},
 		"labelPicker": {
