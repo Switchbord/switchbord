@@ -24,6 +24,15 @@ Normal feature/fix PRs after a release do not need to bump the version if they a
 
 Current mismatch to fix after this PR: only `v0.0.1` exists as a git tag, while `package.json` is `0.12.1`. Before alpha, back-mint missing tags for deliberate release points only if the referenced commits are known and stable; otherwise start strict matching at the next release train (`v0.13.0`) and document earlier sections as historical reconstruction.
 
+## v0.15.21 — 2026-05-03
+
+### Added
+- Comprehensive test suite for `browser-message-notifications.ts` — 31 test cases covering device record persistence, permission detection, native notification creation, and error resilience.
+- Server-synced notification preferences: `soundEnabled`, `soundVariant`, and `visualEnabled` now persist to the workspace member JSONB preferences column alongside `popupEnabled`. No database migration required.
+- Notification diagnostics panel in user settings — collapsible card showing browser permission status, device record state, local preferences, tab visibility, and a test sound button.
+- Sound alerts toggle, sound variant selector (pop/ding/soft), and visual badge toggle in the user settings Notifications card.
+- Notification stack handoff document at `planning/design/2026-05-03-notification-stack-handoff.md`.
+
 ## v0.15.20 — 2026-05-03
 
 Notification opt-in and inbox visual polish patch. This release makes Chrome desktop notification permission explicit in the inbox, records browser/device consent locally, and tightens the chat/sidebar visual treatment.

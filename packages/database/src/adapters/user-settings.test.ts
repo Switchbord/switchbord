@@ -158,11 +158,15 @@ describe("user settings adapter", () => {
 			preferences: {
 				inbox: {
 					assignedToMe: false,
+					assigneeIds: [],
 					campaignIds: [],
 					showArchived: false,
 				},
 				notifications: {
 					popupEnabled: true,
+					soundEnabled: true,
+					soundVariant: "ding",
+					visualEnabled: true,
 				},
 			},
 		});
@@ -290,11 +294,15 @@ describe("user settings adapter", () => {
 		expect(db.workspace_members[0]?.preferences).toEqual({
 			inbox: {
 				assignedToMe: false,
+				assigneeIds: [],
 				campaignIds: ["campaign-2"],
 				showArchived: false,
 			},
 			notifications: {
 				popupEnabled: true,
+				soundEnabled: true,
+				soundVariant: "ding",
+				visualEnabled: true,
 			},
 		});
 	});
