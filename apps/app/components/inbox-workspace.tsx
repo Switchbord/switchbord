@@ -7,6 +7,7 @@
 // banner rendered) and realtime subscription simply stays empty.
 
 import { createBrowserSupabaseClient } from "@repo/auth/client";
+import type { ConversationLabel } from "@repo/database";
 import { EmptyState } from "@repo/design-system/components/empty-state";
 import { Button } from "@repo/design-system/components/ui/button";
 import { ScrollArea } from "@repo/design-system/components/ui/scroll-area";
@@ -823,6 +824,9 @@ export const InboxWorkspace = ({
 	const [pendingDrafts, setPendingDrafts] = useState<readonly PendingDraft[]>(
 		[],
 	);
+	const [workspaceLabels, setWorkspaceLabels] = useState<
+		readonly ConversationLabel[]
+	>([]);
 	const [draftsEndpointMissing, setDraftsEndpointMissing] = useState(false);
 	const [draftActionError, setDraftActionError] = useState<string | null>(null);
 	const [shortcutsHelpOpen, setShortcutsHelpOpen] = useState(false);
@@ -858,6 +862,18 @@ export const InboxWorkspace = ({
 		setNotificationPermission(getBrowserMessageNotificationPermission());
 		setHasNotificationDeviceRecord(hasGrantedBrowserNotificationDeviceRecord());
 		setNotificationPermissionMounted(true);
+	}, []);
+
+	useEffect(() => {
+		void fetch("/api/labels", { cache: "no-store" })
+			.then(async (response) => {
+				if (!response.ok) return;
+				const payload = (await response.json()) as {
+					labels?: ConversationLabel[];
+				};
+				setWorkspaceLabels(payload.labels ?? []);
+			})
+			.catch(() => setWorkspaceLabels([]));
 	}, []);
 
 	useEffect(() => {
@@ -943,32 +959,57 @@ export const InboxWorkspace = ({
 		null,
 	);
 
-	const visibleConversations = useMemo(() => {
-		return localConversations.filter((conversation) => {
+	const visibleConversations = localConversations;
+	const appendConversationFilterParams = useCallback(
+		(
+			params: URLSearchParams,
+			options: { readonly includeArchived?: boolean } = {},
+		) => {
 			const assigneeIds = filters.assigneeIds ?? [];
-			const legacyAssignedToMeIds =
-				filters.assignedToMe && currentOperator?.id ? [currentOperator.id] : [];
 			const activeAssigneeIds = assigneeIds.length
 				? assigneeIds
-				: legacyAssignedToMeIds;
-			if (activeAssigneeIds.length > 0) {
-				const assigned =
-					conversation.assignees?.some((operator) =>
-						activeAssigneeIds.includes(operator.id),
-					) ||
-					(conversation.assignee?.id
-						? activeAssigneeIds.includes(conversation.assignee.id)
-						: false);
-				if (!assigned) return false;
+				: filters.assignedToMe && currentOperator?.id
+					? [currentOperator.id]
+					: [];
+			for (const assigneeId of activeAssigneeIds) {
+				params.append("assigneeId", assigneeId);
 			}
-			return true;
+			for (const labelId of filters.labelIds ?? []) {
+				params.append("labelId", labelId);
+			}
+			if (filters.showArchived && options.includeArchived) {
+				params.set("includeArchived", "1");
+			}
+		},
+		[
+			currentOperator?.id,
+			filters.assignedToMe,
+			filters.assigneeIds,
+			filters.labelIds,
+			filters.showArchived,
+		],
+	);
+
+	const serverFilterKey = useMemo(() => {
+		const assigneeIds = filters.assigneeIds ?? [];
+		const activeAssigneeIds = assigneeIds.length
+			? assigneeIds
+			: filters.assignedToMe && currentOperator?.id
+				? [currentOperator.id]
+				: [];
+		return JSON.stringify({
+			assigneeIds: [...activeAssigneeIds].sort(),
+			labelIds: [...(filters.labelIds ?? [])].sort(),
+			showArchived: filters.showArchived,
 		});
 	}, [
 		currentOperator?.id,
-		filters.assigneeIds,
 		filters.assignedToMe,
-		localConversations,
+		filters.assigneeIds,
+		filters.labelIds,
+		filters.showArchived,
 	]);
+	const lastServerFilterKeyRef = useRef(serverFilterKey);
 
 	const loadMoreConversations = useCallback(async () => {
 		if (isLoadingMore || !hasMoreConversations) return;
@@ -976,8 +1017,9 @@ export const InboxWorkspace = ({
 		try {
 			const params = new URLSearchParams({
 				limit: String(DEFAULT_INBOX_PAGE_SIZE),
-				offset: String(localConversations.length),
+				offset: String(visibleConversations.length),
 			});
+			appendConversationFilterParams(params, { includeArchived: true });
 			const response = await fetch(
 				`/api/inbox/conversations?${params.toString()}`,
 				{ cache: "no-store" },
@@ -992,7 +1034,12 @@ export const InboxWorkspace = ({
 		} finally {
 			setIsLoadingMore(false);
 		}
-	}, [hasMoreConversations, isLoadingMore, localConversations.length]);
+	}, [
+		appendConversationFilterParams,
+		hasMoreConversations,
+		isLoadingMore,
+		visibleConversations.length,
+	]);
 
 	// ── Keyboard shortcuts ────────────────────────────────────────────────
 
@@ -1275,6 +1322,9 @@ export const InboxWorkspace = ({
 					limit: String(DEFAULT_INBOX_PAGE_SIZE),
 					offset: "0",
 				});
+				if (uniqueConversationIds.length === 0) {
+					appendConversationFilterParams(params, { includeArchived: true });
+				}
 
 				if (uniqueConversationIds.length > 0) {
 					params.set("ids", uniqueConversationIds.join(","));
@@ -1352,9 +1402,10 @@ export const InboxWorkspace = ({
 						setSelectedId(selectedConversationIdRef.current);
 					}
 				} else {
-					setLocalConversations((current) =>
-						mergeConversations(current, refreshedConversations),
+					setHasMoreConversations(
+						refreshedConversations.length >= DEFAULT_INBOX_PAGE_SIZE,
 					);
+					setLocalConversations(refreshedConversations);
 				}
 			} catch {
 				// Ignore refresh failures; realtime follow-up events can recover state.
@@ -1368,8 +1419,16 @@ export const InboxWorkspace = ({
 				}
 			}
 		},
-		[],
+		[appendConversationFilterParams],
 	);
+
+	useEffect(() => {
+		if (lastServerFilterKeyRef.current === serverFilterKey) return;
+		lastServerFilterKeyRef.current = serverFilterKey;
+		void refreshConversations();
+		setHasMoreConversations(true);
+		setArchivedLoaded(false);
+	}, [refreshConversations, serverFilterKey]);
 
 	// When the Archive section is activated, load archived conversations into
 	// localConversations so filterConversations can split them client-side.
@@ -1383,6 +1442,7 @@ export const InboxWorkspace = ({
 					limit: "200",
 					offset: "0",
 				});
+				appendConversationFilterParams(params);
 				const res = await fetch(
 					`/api/inbox/conversations?${params.toString()}`,
 					{ cache: "no-store" },
@@ -1400,7 +1460,7 @@ export const InboxWorkspace = ({
 				// non-fatal; user can switch tab again to retry
 			}
 		},
-		[archivedLoaded],
+		[appendConversationFilterParams, archivedLoaded],
 	);
 
 	useEffect(() => {
@@ -2801,6 +2861,9 @@ export const InboxWorkspace = ({
 					onUnreadToggle={setUnreadOnly}
 					searchInputRef={searchInputRef}
 					currentOperatorId={currentOperator?.id}
+					workspaceLabels={workspaceLabels}
+					selectedLabelIds={filters.labelIds ?? []}
+					onLabelFilterChange={(labelIds) => setFilters({ labelIds })}
 					selectedCampaignIds={filters.campaignIds}
 					onToggleCampaign={toggleCampaignFilter}
 					assignedToMeOnly={filters.assignedToMe}

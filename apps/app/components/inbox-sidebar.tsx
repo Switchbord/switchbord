@@ -32,6 +32,7 @@ import {
 	MessageSquareIcon,
 	PanelLeftIcon,
 	SearchIcon,
+	TagIcon,
 	User,
 } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
@@ -170,6 +171,139 @@ const filterConversations = (
 	})();
 
 	return sortConversationsByInboxPriority(filtered);
+};
+
+const LabelFilterMenu = ({
+	labels,
+	selectedLabelIds,
+	onChange,
+}: {
+	readonly labels: readonly ConversationLabel[];
+	readonly selectedLabelIds: readonly string[];
+	onChange: (labelIds: readonly string[]) => void;
+}) => {
+	const t = useTranslations("inbox.sidebar.labelFilter");
+	const [isOpen, setIsOpen] = useState(false);
+	const [search, setSearch] = useState("");
+	const searchInputRef = useRef<HTMLInputElement>(null);
+
+	useEffect(() => {
+		if (!isOpen) return;
+		const handle = window.setTimeout(() => searchInputRef.current?.focus(), 50);
+		return () => window.clearTimeout(handle);
+	}, [isOpen]);
+
+	const filteredLabels = useMemo(() => {
+		const needle = search.trim().toLowerCase();
+		if (!needle) return labels;
+		return labels.filter((label) => label.name.toLowerCase().includes(needle));
+	}, [labels, search]);
+
+	const selectedSet = new Set(selectedLabelIds);
+	const allSelected = selectedLabelIds.length === 0;
+	const label = allSelected
+		? t("all")
+		: t("selected", { count: selectedLabelIds.length });
+
+	const selectAll = () => onChange([]);
+	const toggleLabel = (labelId: string) => {
+		const next = new Set(selectedLabelIds);
+		if (next.has(labelId)) {
+			next.delete(labelId);
+		} else {
+			next.add(labelId);
+		}
+		onChange([...next]);
+	};
+
+	return (
+		<Popover open={isOpen} onOpenChange={setIsOpen}>
+			<PopoverTrigger asChild>
+				<button
+					type="button"
+					className={cn(
+						"inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[10px] transition-colors",
+						allSelected
+							? "border-sidebar-border text-sidebar-foreground/60 hover:text-sidebar-foreground"
+							: "border-emerald-500/30 bg-emerald-50 text-emerald-700",
+					)}
+				>
+					<TagIcon className="size-3" />
+					{t("trigger", { label })}
+				</button>
+			</PopoverTrigger>
+			<PopoverContent className="w-72 p-0" align="start" sideOffset={8}>
+				<div className="border-b border-border p-2">
+					<div className="flex h-9 items-center gap-2 rounded-md border border-border bg-background px-2">
+						<SearchIcon className="size-3.5 text-muted-foreground" />
+						<input
+							ref={searchInputRef}
+							type="text"
+							value={search}
+							onChange={(event) => setSearch(event.target.value)}
+							placeholder={t("searchPlaceholder")}
+							className="flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
+						/>
+					</div>
+				</div>
+				<div className="p-1">
+					<button
+						type="button"
+						className={cn(
+							"relative flex min-h-10 w-full items-center gap-2 rounded-md px-2 py-2 text-left text-xs transition-colors hover:bg-accent",
+							allSelected &&
+								"bg-emerald-50 text-emerald-900 before:absolute before:left-0 before:top-1.5 before:bottom-1.5 before:w-[3px] before:rounded-r before:bg-emerald-500 hover:bg-emerald-50 dark:bg-emerald-500/10 dark:text-emerald-100",
+						)}
+						onClick={selectAll}
+					>
+						<span className="font-medium">{t("all")}</span>
+						{allSelected ? (
+							<CheckIcon className="ml-auto size-3.5 text-emerald-600" />
+						) : null}
+					</button>
+				</div>
+				<div className="border-t border-border" />
+				<ScrollArea
+					className={filteredLabels.length > 12 ? "h-80" : "max-h-80"}
+				>
+					<div className="p-1">
+						{filteredLabels.length === 0 ? (
+							<div className="px-2 py-3 text-xs text-muted-foreground">
+								{t("none")}
+							</div>
+						) : (
+							filteredLabels.map((item) => {
+								const selected = selectedSet.has(item.id);
+								return (
+									<button
+										key={item.id}
+										type="button"
+										className={cn(
+											"relative flex min-h-9 w-full items-center gap-2 rounded-md px-2 py-2 text-left text-xs transition-colors hover:bg-accent",
+											selected &&
+												"bg-emerald-50 text-emerald-900 before:absolute before:left-0 before:top-1.5 before:bottom-1.5 before:w-[3px] before:rounded-r before:bg-emerald-500 hover:bg-emerald-50 dark:bg-emerald-500/10 dark:text-emerald-100",
+										)}
+										onClick={() => toggleLabel(item.id)}
+									>
+										<span
+											className="size-2 rounded-full border border-border"
+											style={{ backgroundColor: item.color }}
+										/>
+										<span className="min-w-0 flex-1 truncate font-medium">
+											{item.name}
+										</span>
+										{selected ? (
+											<CheckIcon className="size-3.5 shrink-0 text-emerald-600" />
+										) : null}
+									</button>
+								);
+							})
+						)}
+					</div>
+				</ScrollArea>
+			</PopoverContent>
+		</Popover>
+	);
 };
 
 const AssigneeFilterMenu = ({
@@ -383,6 +517,9 @@ interface InnerSidebarProps {
 	searchInputRef?: React.RefObject<HTMLInputElement | null>;
 	onSearchSelectConversation?: (id: string) => void;
 	conversationLabelsMap?: Record<string, ConversationLabel[]>;
+	workspaceLabels: readonly ConversationLabel[];
+	selectedLabelIds: readonly string[];
+	onLabelFilterChange: (labelIds: readonly string[]) => void;
 	currentOperatorId?: string;
 	selectedCampaignIds: readonly string[];
 	onToggleCampaign: (campaignId: string) => void;
@@ -407,6 +544,9 @@ const InnerSidebar = ({
 	searchInputRef,
 	onSearchSelectConversation,
 	conversationLabelsMap,
+	workspaceLabels,
+	selectedLabelIds,
+	onLabelFilterChange,
 	currentOperatorId,
 	selectedCampaignIds,
 	onToggleCampaign,
@@ -473,8 +613,20 @@ const InnerSidebar = ({
 		activeSection,
 		currentOperatorId,
 	);
+	const selectedLabelSet = new Set(selectedLabelIds);
 	const filtered = sectionConversations.filter((c) => {
 		if (unreadOnly && c.unreadCount === 0) return false;
+		if (selectedLabelSet.size > 0) {
+			const labelIds = new Set([
+				...(conversationLabelsMap?.[c.id]?.map((label) => label.id) ?? []),
+				...c.tags.map((tag) => tag.id),
+			]);
+			if (
+				!Array.from(selectedLabelSet).every((labelId) => labelIds.has(labelId))
+			) {
+				return false;
+			}
+		}
 		const activeAssigneeIds = selectedAssigneeIds.length
 			? selectedAssigneeIds
 			: assignedToMeOnly && currentOperatorId
@@ -590,6 +742,11 @@ const InnerSidebar = ({
 									onAssigneeFilterChange(assigneeIds);
 								}}
 							/>
+							<LabelFilterMenu
+								labels={workspaceLabels}
+								selectedLabelIds={selectedLabelIds}
+								onChange={onLabelFilterChange}
+							/>
 							{campaignOptions.slice(0, 6).map((campaign) => {
 								const selected = selectedCampaignIds.includes(campaign.id);
 								return (
@@ -678,6 +835,9 @@ export interface InboxSidebarProps {
 	searchInputRef?: React.RefObject<HTMLInputElement | null>;
 	onSearchSelectConversation?: (id: string) => void;
 	conversationLabelsMap?: Record<string, ConversationLabel[]>;
+	workspaceLabels?: readonly ConversationLabel[];
+	selectedLabelIds?: readonly string[];
+	onLabelFilterChange?: (labelIds: readonly string[]) => void;
 	currentOperatorId?: string;
 	selectedCampaignIds?: readonly string[];
 	onToggleCampaign?: (campaignId: string) => void;
@@ -701,6 +861,9 @@ export const InboxSidebar = ({
 	searchInputRef,
 	onSearchSelectConversation,
 	conversationLabelsMap,
+	workspaceLabels = [],
+	selectedLabelIds = [],
+	onLabelFilterChange = () => undefined,
 	currentOperatorId,
 	selectedCampaignIds = [],
 	onToggleCampaign = () => undefined,
@@ -734,6 +897,9 @@ export const InboxSidebar = ({
 				searchInputRef={searchInputRef}
 				onSearchSelectConversation={onSearchSelectConversation}
 				conversationLabelsMap={conversationLabelsMap}
+				workspaceLabels={workspaceLabels}
+				selectedLabelIds={selectedLabelIds}
+				onLabelFilterChange={onLabelFilterChange}
 				currentOperatorId={currentOperatorId}
 				selectedCampaignIds={selectedCampaignIds}
 				onToggleCampaign={onToggleCampaign}

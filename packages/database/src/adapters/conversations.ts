@@ -516,6 +516,50 @@ export const fetchConversationLabelsByConversationIds = async (
 	return byConversation;
 };
 
+export const filterConversationIdsByAssignees = async (
+	admin: SupabaseClient<Database>,
+	workspaceId: string,
+	assigneeIds: readonly string[] | undefined,
+): Promise<string[]> => {
+	const userIds = uniqueNonEmpty(assigneeIds);
+	if (userIds.length === 0) return [];
+
+	const conversationIdsByAssignee = new Set<string>();
+	// biome-ignore lint/suspicious/noExplicitAny: conversation_assignees is pending generated types.
+	const assignmentResult = await (admin as any)
+		.from("conversation_assignees")
+		.select("conversation_id, user_id")
+		.eq("workspace_id", workspaceId)
+		.in("user_id", userIds);
+	if (assignmentResult.error) {
+		throw new Error(
+			`filter conversations by assignees: ${assignmentResult.error.message}`,
+		);
+	}
+	for (const row of (assignmentResult.data ?? []) as Array<{
+		conversation_id: string;
+		user_id: string;
+	}>) {
+		conversationIdsByAssignee.add(row.conversation_id);
+	}
+
+	const legacyResult = await admin
+		.from("conversations")
+		.select("id, assignee_user_id")
+		.eq("workspace_id", workspaceId)
+		.in("assignee_user_id", userIds);
+	if (legacyResult.error) {
+		throw new Error(
+			`filter legacy conversations by assignee: ${legacyResult.error.message}`,
+		);
+	}
+	for (const row of legacyResult.data ?? []) {
+		conversationIdsByAssignee.add(row.id);
+	}
+
+	return [...conversationIdsByAssignee];
+};
+
 export const filterConversationIdsByLabels = async (
 	admin: SupabaseClient<Database>,
 	workspaceId: string,
@@ -523,7 +567,28 @@ export const filterConversationIdsByLabels = async (
 ): Promise<string[]> => {
 	const directLabelIds = uniqueNonEmpty(filter.labelIds);
 	const labelNames = uniqueNonEmpty(filter.labelNames);
-	let labelIds = directLabelIds;
+	let labelIds: string[] = [];
+
+	if (directLabelIds.length > 0) {
+		// biome-ignore lint/suspicious/noExplicitAny: conversation_labels generated types may lag in deployments.
+		const directLabelResult = await (admin as any)
+			.from("conversation_labels")
+			.select("id")
+			.eq("workspace_id", workspaceId)
+			.in("id", directLabelIds);
+		if (directLabelResult.error) {
+			throw new Error(
+				`resolve direct conversation label filters: ${directLabelResult.error.message}`,
+			);
+		}
+		const resolvedDirectLabelIds = (
+			(directLabelResult.data ?? []) as Array<{ id: string }>
+		).map((row) => row.id);
+		if (resolvedDirectLabelIds.length < directLabelIds.length) {
+			return [];
+		}
+		labelIds = resolvedDirectLabelIds;
+	}
 
 	if (labelNames.length > 0) {
 		// biome-ignore lint/suspicious/noExplicitAny: conversation_labels generated types may lag in deployments.
@@ -602,6 +667,7 @@ export const buildQuickActions = (
 export type ListConversationsOptions = ConversationLabelFilter & {
 	readonly includeArchived?: boolean;
 	readonly archivedOnly?: boolean;
+	readonly assigneeIds?: readonly string[];
 };
 
 export const listConversationsFromSupabase = async (
@@ -633,16 +699,42 @@ export const listConversationsFromSupabase = async (
 	if (hasLabelFilter && labelFilteredConversationIds.length === 0) {
 		return [];
 	}
+	const assigneeIds = uniqueNonEmpty(options?.assigneeIds);
+	const hasAssigneeFilter = assigneeIds.length > 0;
+	const assigneeFilteredConversationIds = hasAssigneeFilter
+		? await filterConversationIdsByAssignees(
+				admin,
+				resolvedWorkspaceId,
+				assigneeIds,
+			)
+		: [];
+	if (hasAssigneeFilter && assigneeFilteredConversationIds.length === 0) {
+		return [];
+	}
+	const constrainedConversationIds = (() => {
+		if (hasLabelFilter && hasAssigneeFilter) {
+			const assigneeSet = new Set(assigneeFilteredConversationIds);
+			return labelFilteredConversationIds.filter((id) => assigneeSet.has(id));
+		}
+		if (hasLabelFilter) return labelFilteredConversationIds;
+		if (hasAssigneeFilter) return assigneeFilteredConversationIds;
+		return [];
+	})();
+	if (
+		(hasLabelFilter || hasAssigneeFilter) &&
+		constrainedConversationIds.length === 0
+	) {
+		return [];
+	}
 
 	// By default exclude archived; options override for archive drawer
 	let query = admin
 		.from("conversations")
 		.select("*")
 		.eq("workspace_id", resolvedWorkspaceId)
-		.order("last_message_at", { ascending: false })
-		.range(offset, offset + safeLimit - 1);
-	if (hasLabelFilter) {
-		query = query.in("id", labelFilteredConversationIds);
+		.order("last_message_at", { ascending: false });
+	if (constrainedConversationIds.length > 0) {
+		query = query.in("id", constrainedConversationIds);
 	}
 
 	const archiveQuery = asConversationArchiveQuery(query);
@@ -651,6 +743,7 @@ export const listConversationsFromSupabase = async (
 	} else if (!options?.includeArchived) {
 		query = archiveQuery.is("archived_at", null);
 	}
+	query = query.range(offset, offset + safeLimit - 1);
 	const conversationResult = await query;
 	const conversationRows = expectData(
 		conversationResult.data,

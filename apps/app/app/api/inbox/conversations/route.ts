@@ -3,6 +3,7 @@ import {
 	getConversationById,
 	listConversations,
 	listConversationsByLabels,
+	listConversationsFiltered,
 	markConversationRead,
 	startConversationForContact,
 } from "@repo/database";
@@ -12,6 +13,7 @@ import { resolveOperatorWorkspaceAccessForRequest } from "@/lib/operator-access"
 
 const MAX_INBOX_PAGE_SIZE = 500;
 const MAX_ID_FILTERS = 100;
+const MAX_FILTER_VALUES = 50;
 
 const startConversationSchema = z.object({
 	contactId: z.string().min(1).max(128),
@@ -57,8 +59,8 @@ const parseConversationIds = (raw: string | null): string[] => {
 const parseRepeatedStrings = (
 	params: URLSearchParams,
 	keys: readonly string[],
-) =>
-	Array.from(
+) => {
+	const values = Array.from(
 		new Set(
 			keys
 				.flatMap((key) => params.getAll(key))
@@ -67,6 +69,11 @@ const parseRepeatedStrings = (
 				.filter((value) => value.length > 0 && value.length <= 128),
 		),
 	);
+	if (values.length > MAX_FILTER_VALUES) {
+		throw new Error("invalid_filters");
+	}
+	return values;
+};
 
 const resolveInboxAccess = async (request: Request) => {
 	const authState = await auth();
@@ -97,6 +104,9 @@ const inboxErrorResponse = (error: unknown) => {
 	}
 	if (error instanceof Error && error.message === "invalid_ids") {
 		return NextResponse.json({ error: "invalid_ids" }, { status: 400 });
+	}
+	if (error instanceof Error && error.message === "invalid_filters") {
+		return NextResponse.json({ error: "invalid_filters" }, { status: 400 });
 	}
 	if (error instanceof Error && error.message === "contact_not_found") {
 		return NextResponse.json({ error: "contact_not_found" }, { status: 404 });
@@ -143,14 +153,27 @@ export const GET = async (request: Request) => {
 			"label",
 			"labels",
 		]);
+		const assigneeIds = parseRepeatedStrings(url.searchParams, [
+			"assigneeId",
+			"assigneeIds",
+			"userId",
+			"userIds",
+		]);
 
 		if (ids.length === 0) {
 			const options = {
 				includeArchived,
 				archivedOnly,
 			};
-			const conversations =
-				labelIds.length > 0 || labelNames.length > 0
+			const hasLabelFilter = labelIds.length > 0 || labelNames.length > 0;
+			const hasAssigneeFilter = assigneeIds.length > 0;
+			const conversations = hasAssigneeFilter
+				? await listConversationsFiltered(limit, offset, workspaceId, {
+						...options,
+						...(hasLabelFilter ? { labelIds, labelNames } : {}),
+						assigneeIds,
+					})
+				: hasLabelFilter
 					? await listConversationsByLabels(limit, offset, workspaceId, {
 							...options,
 							labelIds,
