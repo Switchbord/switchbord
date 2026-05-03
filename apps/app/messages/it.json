@@ -808,6 +808,13 @@
 				"searchPlaceholder": "Cerca operatori…",
 				"loading": "Caricamento operatori…",
 				"none": "Nessun operatore trovato"
+			},
+			"labelFilter": {
+				"trigger": "Etichette: {label}",
+				"all": "Tutte",
+				"selected": "{count} selezionate",
+				"searchPlaceholder": "Cerca etichette…",
+				"none": "Nessuna etichetta trovata"
 			}
 		},
 		"mobile": {

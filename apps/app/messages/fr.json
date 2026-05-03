@@ -800,7 +800,14 @@
 			"assignedTo": "Assigned to {name}",
 			"moreLabels": "+{count} more",
 			"unreadCount": "{count} unread",
-			"shortcutsHint": "Appuyez sur <kbd>?</kbd> pour les raccourcis"
+			"shortcutsHint": "Appuyez sur <kbd>?</kbd> pour les raccourcis",
+			"labelFilter": {
+				"trigger": "Étiquettes : {label}",
+				"all": "Toutes",
+				"selected": "{count} sélectionnées",
+				"searchPlaceholder": "Rechercher des étiquettes…",
+				"none": "Aucune étiquette trouvée"
+			}
 		},
 		"mobile": {
 			"sections": {

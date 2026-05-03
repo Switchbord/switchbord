@@ -1,5 +1,5 @@
 import type { Conversation } from "@repo/domain";
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import type { ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
@@ -281,6 +281,131 @@ describe("InboxSidebar", () => {
 		expect(assignedRow).toBeTruthy();
 		expect(assignedRow?.textContent).toContain("Assigned to Nadia, Amir");
 		expect(assignedRow?.textContent).not.toContain("inbox.sidebar.assignedTo");
+	});
+
+	it("filters visible conversation rows by selected label", () => {
+		renderWithIntl(
+			<InboxSidebar
+				conversations={[
+					makeConversation({
+						id: "urgent",
+						lastMessageAt: "2026-04-26T10:00:00Z",
+					}),
+					makeConversation({
+						id: "normal",
+						lastMessageAt: "2026-04-26T09:00:00Z",
+					}),
+				]}
+				conversationLabelsMap={{
+					urgent: [
+						{
+							id: "label-urgent",
+							workspace_id: "ws-1",
+							name: "Urgent",
+							color: "#dc2626",
+							created_at: "2026-04-26T00:00:00Z",
+						},
+					],
+				}}
+				workspaceLabels={[
+					{
+						id: "label-urgent",
+						workspace_id: "ws-1",
+						name: "Urgent",
+						color: "#dc2626",
+						created_at: "2026-04-26T00:00:00Z",
+					},
+				]}
+				onLabelFilterChange={() => {}}
+				selectedLabelIds={["label-urgent"]}
+				onSelect={() => {}}
+				onUnreadToggle={() => {}}
+				selectedId={null}
+				unreadOnly={false}
+			>
+				<div />
+			</InboxSidebar>,
+		);
+
+		expect(screen.getAllByText("Contact urgent").length).toBeGreaterThan(0);
+		expect(screen.queryByText("Contact normal")).toBeNull();
+	});
+
+	it("filters visible conversation rows by canonical tag ids when no labels map is passed", () => {
+		renderWithIntl(
+			<InboxSidebar
+				conversations={[
+					makeConversation({
+						id: "urgent",
+						lastMessageAt: "2026-04-26T10:00:00Z",
+						tags: [{ id: "label-urgent", label: "Urgent", tone: "neutral" }],
+					}),
+					makeConversation({
+						id: "normal",
+						lastMessageAt: "2026-04-26T09:00:00Z",
+					}),
+				]}
+				workspaceLabels={[
+					{
+						id: "label-urgent",
+						workspace_id: "ws-1",
+						name: "Urgent",
+						color: "#dc2626",
+						created_at: "2026-04-26T00:00:00Z",
+					},
+				]}
+				onLabelFilterChange={() => {}}
+				selectedLabelIds={["label-urgent"]}
+				onSelect={() => {}}
+				onUnreadToggle={() => {}}
+				selectedId={null}
+				unreadOnly={false}
+			>
+				<div />
+			</InboxSidebar>,
+		);
+
+		expect(screen.getAllByText("Contact urgent").length).toBeGreaterThan(0);
+		expect(screen.queryByText("Contact normal")).toBeNull();
+	});
+
+	it("lets operators pick labels from the sidebar filter", () => {
+		const onLabelFilterChange = vi.fn();
+		renderWithIntl(
+			<InboxSidebar
+				conversations={[
+					makeConversation({
+						id: "urgent",
+						lastMessageAt: "2026-04-26T10:00:00Z",
+					}),
+				]}
+				workspaceLabels={[
+					{
+						id: "label-urgent",
+						workspace_id: "ws-1",
+						name: "Urgent",
+						color: "#dc2626",
+						created_at: "2026-04-26T00:00:00Z",
+					},
+				]}
+				onLabelFilterChange={onLabelFilterChange}
+				onSelect={() => {}}
+				onUnreadToggle={() => {}}
+				selectedId={null}
+				unreadOnly={false}
+			>
+				<div />
+			</InboxSidebar>,
+		);
+
+		const labelFilterButtons = screen.getAllByRole("button", {
+			name: "Labels: All",
+		});
+		fireEvent.click(labelFilterButtons[labelFilterButtons.length - 1]);
+		const urgentButtons = screen.getAllByRole("button", { name: /Urgent/ });
+		fireEvent.click(urgentButtons[urgentButtons.length - 1]);
+
+		expect(onLabelFilterChange).toHaveBeenCalledWith(["label-urgent"]);
 	});
 
 	it("removes unread-only graphics when a selected thread becomes read", () => {

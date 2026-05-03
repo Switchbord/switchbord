@@ -800,7 +800,14 @@
 			"assignedTo": "Assigned to {name}",
 			"moreLabels": "+{count} more",
 			"unreadCount": "{count} unread",
-			"shortcutsHint": "Pressione <kbd>?</kbd> para atalhos"
+			"shortcutsHint": "Pressione <kbd>?</kbd> para atalhos",
+			"labelFilter": {
+				"trigger": "Etiquetas: {label}",
+				"all": "Todas",
+				"selected": "{count} selecionadas",
+				"searchPlaceholder": "Pesquisar etiquetas…",
+				"none": "Nenhuma etiqueta encontrada"
+			}
 		},
 		"mobile": {
 			"sections": {

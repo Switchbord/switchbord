@@ -120,6 +120,26 @@ const fullSchema = [
 ] as const;
 
 describe("user settings adapter", () => {
+	it("normalizes persisted inbox label filters", () => {
+		expect(
+			normalizeUserSettingsPreferences({
+				inbox: {
+					assignedToMe: true,
+					assigneeIds: [" operator-1 ", null, ""],
+					campaignIds: ["campaign-1"],
+					labelIds: [" label-urgent ", 42, "label-follow-up"],
+					showArchived: true,
+				},
+			}).inbox,
+		).toEqual({
+			assignedToMe: true,
+			assigneeIds: ["operator-1"],
+			campaignIds: ["campaign-1"],
+			labelIds: ["label-urgent", "label-follow-up"],
+			showArchived: true,
+		});
+	});
+
 	it("falls back to a scoped membership row and profile defaults when optional columns are missing", async () => {
 		const db: FakeDb = {
 			workspace_members: [
@@ -160,6 +180,7 @@ describe("user settings adapter", () => {
 					assignedToMe: false,
 					assigneeIds: [],
 					campaignIds: [],
+					labelIds: [],
 					showArchived: false,
 				},
 				notifications: {
@@ -209,6 +230,7 @@ describe("user settings adapter", () => {
 				inbox: {
 					assignedToMe: false,
 					campaignIds: [],
+					labelIds: [],
 					showArchived: false,
 				},
 			},
@@ -229,6 +251,7 @@ describe("user settings adapter", () => {
 						inbox: {
 							assignedToMe: true,
 							campaignIds: ["campaign-1"],
+							labelIds: ["label-urgent"],
 							showArchived: true,
 						},
 					},
@@ -256,6 +279,7 @@ describe("user settings adapter", () => {
 				inbox: {
 					assignedToMe: true,
 					campaignIds: ["campaign-1"],
+					labelIds: ["label-urgent"],
 					showArchived: true,
 				},
 			},
@@ -275,7 +299,11 @@ describe("user settings adapter", () => {
 					avatarUrl: null,
 					locale: "it",
 					preferences: normalizeUserSettingsPreferences({
-						inbox: { assignedToMe: false, campaignIds: ["campaign-2"] },
+						inbox: {
+							assignedToMe: false,
+							campaignIds: ["campaign-2"],
+							labelIds: ["label-follow-up"],
+						},
 					}),
 				},
 			),
@@ -287,6 +315,7 @@ describe("user settings adapter", () => {
 				inbox: {
 					assignedToMe: false,
 					campaignIds: ["campaign-2"],
+					labelIds: ["label-follow-up"],
 					showArchived: false,
 				},
 			},
@@ -296,6 +325,7 @@ describe("user settings adapter", () => {
 				assignedToMe: false,
 				assigneeIds: [],
 				campaignIds: ["campaign-2"],
+				labelIds: ["label-follow-up"],
 				showArchived: false,
 			},
 			notifications: {
@@ -345,6 +375,7 @@ describe("user settings adapter", () => {
 				inbox: {
 					assignedToMe: true,
 					campaignIds: [],
+					labelIds: [],
 					showArchived: true,
 				},
 			},

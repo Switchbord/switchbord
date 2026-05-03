@@ -800,7 +800,14 @@
 			"assignedTo": "Assigned to {name}",
 			"moreLabels": "+{count} more",
 			"unreadCount": "{count} unread",
-			"shortcutsHint": "按 <kbd>?</kbd> 查看快捷键"
+			"shortcutsHint": "按 <kbd>?</kbd> 查看快捷键",
+			"labelFilter": {
+				"trigger": "标签：{label}",
+				"all": "全部",
+				"selected": "已选 {count} 个",
+				"searchPlaceholder": "搜索标签…",
+				"none": "未找到标签"
+			}
 		},
 		"mobile": {
 			"sections": {
