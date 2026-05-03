@@ -159,7 +159,7 @@ export const MessageBubble = ({
 					isRunEnd ? "mb-3" : "mb-0.5",
 				)}
 			>
-				<div className="inline-flex items-center rounded-full bg-muted px-3 py-1 text-xs italic text-muted-foreground">
+				<div className="inline-flex items-center rounded-full bg-card px-3 py-1 text-xs italic text-muted-foreground shadow-[0_8px_18px_-16px_rgba(15,23,42,0.35)]">
 					{message.body}
 				</div>
 			</div>
@@ -178,7 +178,7 @@ export const MessageBubble = ({
 			>
 				<div
 					className={cn(
-						"flex w-fit max-w-[min(42rem,92%)] flex-col rounded-2xl border border-dashed border-muted-foreground/30 px-3.5 py-2.5 text-muted-foreground sm:max-w-[min(44rem,78%)]",
+						"flex w-fit max-w-[min(42rem,92%)] flex-col rounded-2xl border border-dashed border-muted-foreground/30 bg-card px-3.5 py-2.5 text-muted-foreground shadow-[0_8px_22px_-16px_rgba(15,23,42,0.35),0_2px_8px_-5px_rgba(15,23,42,0.16)] sm:max-w-[min(44rem,78%)]",
 						isOutbound ? "rounded-tr-md" : "rounded-tl-md",
 					)}
 				>
@@ -233,10 +233,10 @@ export const MessageBubble = ({
 			: "rounded-2xl rounded-l-md";
 
 	const backgroundClass = isDraft
-		? "border-dashed border-amber-400/60 bg-amber-50/50 dark:bg-amber-950/20"
+		? "border-dashed border-amber-400/70 bg-amber-50 text-amber-950 dark:bg-amber-950 dark:text-amber-50"
 		: isOutbound
-			? "border-primary/20 bg-primary/10 text-foreground dark:bg-primary/15"
-			: "border-border/70 bg-card text-foreground";
+			? "border-emerald-500/25 bg-emerald-100 text-foreground dark:bg-emerald-950 dark:text-emerald-50"
+			: "border-border/80 bg-card text-foreground dark:bg-card";
 
 	const textAfterMedia = message.media
 		? message.body && message.body !== message.media.caption
@@ -255,7 +255,7 @@ export const MessageBubble = ({
 			<div
 				data-message-bubble
 				className={cn(
-					"group relative flex w-fit max-w-[min(42rem,92%)] flex-col border px-3.5 py-2.5 shadow-sm sm:max-w-[min(44rem,78%)]",
+					"group relative flex w-fit max-w-[min(42rem,92%)] flex-col border px-3.5 py-2.5 shadow-[0_8px_22px_-16px_rgba(15,23,42,0.45),0_2px_8px_-5px_rgba(15,23,42,0.22)] sm:max-w-[min(44rem,78%)] dark:shadow-[0_8px_24px_-18px_rgba(0,0,0,0.65)]",
 					"break-words [overflow-wrap:anywhere]",
 					tailClass,
 					backgroundClass,

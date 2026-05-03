@@ -50,7 +50,7 @@ import {
 	ShieldCheckIcon,
 	SparklesIcon,
 	StickyNoteIcon,
-	VolumeIcon,
+	Volume1Icon,
 	VolumeXIcon,
 	XIcon,
 } from "lucide-react";
@@ -66,6 +66,12 @@ import {
 import { useConversationCacheEffect } from "@/components/inbox/use-conversation-cache-effect";
 import { useInboxNotifications } from "@/hooks/use-inbox-notifications";
 import { usePublishMargaretContext } from "@/hooks/use-publish-margaret-context";
+import {
+	type BrowserNotificationPermission,
+	getBrowserMessageNotificationPermission,
+	hasGrantedBrowserNotificationDeviceRecord,
+	requestBrowserMessageNotificationPermission,
+} from "@/lib/browser-message-notifications";
 import { formatDateTime } from "@/lib/format-date";
 import {
 	bridgeRealtimeBroadcastsToCache,
@@ -808,6 +814,12 @@ export const InboxWorkspace = ({
 	const [isRefreshingConversation, setIsRefreshingConversation] =
 		useState(false);
 	const [unreadOnly, setUnreadOnly] = useState(false);
+	const [notificationPermission, setNotificationPermission] =
+		useState<BrowserNotificationPermission>("unsupported");
+	const [hasNotificationDeviceRecord, setHasNotificationDeviceRecord] =
+		useState(false);
+	const [notificationPermissionMounted, setNotificationPermissionMounted] =
+		useState(false);
 	const [pendingDrafts, setPendingDrafts] = useState<readonly PendingDraft[]>(
 		[],
 	);
@@ -841,6 +853,12 @@ export const InboxWorkspace = ({
 	const searchInputRef = useRef<HTMLInputElement | null>(null);
 	const fileInputRef = useRef<HTMLInputElement | null>(null);
 	const messagesEndRef = useRef<HTMLDivElement | null>(null);
+
+	useEffect(() => {
+		setNotificationPermission(getBrowserMessageNotificationPermission());
+		setHasNotificationDeviceRecord(hasGrantedBrowserNotificationDeviceRecord());
+		setNotificationPermissionMounted(true);
+	}, []);
 
 	useEffect(() => {
 		void fetch("/api/user/settings", { cache: "no-store" })
@@ -927,16 +945,30 @@ export const InboxWorkspace = ({
 
 	const visibleConversations = useMemo(() => {
 		return localConversations.filter((conversation) => {
-			if (filters.assignedToMe && currentOperator?.id) {
+			const assigneeIds = filters.assigneeIds ?? [];
+			const legacyAssignedToMeIds =
+				filters.assignedToMe && currentOperator?.id ? [currentOperator.id] : [];
+			const activeAssigneeIds = assigneeIds.length
+				? assigneeIds
+				: legacyAssignedToMeIds;
+			if (activeAssigneeIds.length > 0) {
 				const assigned =
-					conversation.assignees?.some(
-						(operator) => operator.id === currentOperator.id,
-					) || conversation.assignee?.id === currentOperator.id;
+					conversation.assignees?.some((operator) =>
+						activeAssigneeIds.includes(operator.id),
+					) ||
+					(conversation.assignee?.id
+						? activeAssigneeIds.includes(conversation.assignee.id)
+						: false);
 				if (!assigned) return false;
 			}
 			return true;
 		});
-	}, [currentOperator?.id, filters, localConversations]);
+	}, [
+		currentOperator?.id,
+		filters.assigneeIds,
+		filters.assignedToMe,
+		localConversations,
+	]);
 
 	const loadMoreConversations = useCallback(async () => {
 		if (isLoadingMore || !hasMoreConversations) return;
@@ -2618,6 +2650,34 @@ export const InboxWorkspace = ({
 	);
 
 	// Stats bar rendered above the sidebar layout
+	const notificationPermissionPrompt =
+		notificationPermissionMounted && prefs.popupEnabled ? (
+			notificationPermission === "default" ||
+			(notificationPermission === "granted" && !hasNotificationDeviceRecord) ? (
+				<Button
+					size="sm"
+					variant="outline"
+					className="h-8 border-emerald-500/30 bg-emerald-50 text-xs text-emerald-700 hover:bg-emerald-100 hover:text-emerald-800 dark:bg-emerald-500/10 dark:text-emerald-300 dark:hover:bg-emerald-500/15"
+					onClick={() => {
+						void requestBrowserMessageNotificationPermission().then(
+							(permission) => {
+								setNotificationPermission(permission);
+								setHasNotificationDeviceRecord(
+									hasGrantedBrowserNotificationDeviceRecord(),
+								);
+							},
+						);
+					}}
+				>
+					{t("notifications.enableDesktop")}
+				</Button>
+			) : notificationPermission === "denied" ? (
+				<span className="rounded-full border border-amber-500/30 bg-amber-50 px-3 py-1.5 text-xs font-medium text-amber-700 dark:bg-amber-500/10 dark:text-amber-300">
+					{t("notifications.blocked")}
+				</span>
+			) : null
+		) : null;
+
 	const statsBar = (
 		<div className="flex w-full shrink-0 items-center gap-4 border-b border-border/70 bg-background/95 px-6 py-3 text-sm text-muted-foreground backdrop-blur supports-[backdrop-filter]:bg-background/80">
 			<div className="flex min-w-0 flex-wrap items-center gap-2">
@@ -2643,6 +2703,7 @@ export const InboxWorkspace = ({
 				) : null}
 			</div>
 			<div className="ml-auto flex items-center gap-2">
+				{notificationPermissionPrompt}
 				<Button size="sm" onClick={() => setNewConversationOpen(true)}>
 					<MessageSquarePlusIcon data-icon="inline-start" />
 					{t("newMessage")}
@@ -2662,7 +2723,7 @@ export const InboxWorkspace = ({
 					}
 				>
 					{prefs.soundEnabled ? (
-						<VolumeIcon className="size-4" />
+						<Volume1Icon className="size-4" />
 					) : (
 						<VolumeXIcon className="size-4" />
 					)}
@@ -2743,6 +2804,10 @@ export const InboxWorkspace = ({
 					selectedCampaignIds={filters.campaignIds}
 					onToggleCampaign={toggleCampaignFilter}
 					assignedToMeOnly={filters.assignedToMe}
+					selectedAssigneeIds={filters.assigneeIds ?? []}
+					onAssigneeFilterChange={(assigneeIds) =>
+						setFilters({ assignedToMe: false, assigneeIds })
+					}
 					onAssignedToMeToggle={(value) => setFilters({ assignedToMe: value })}
 					onLoadMore={hasMoreConversations ? loadMoreConversations : undefined}
 					isLoadingMore={isLoadingMore}

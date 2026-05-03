@@ -24,6 +24,16 @@ Normal feature/fix PRs after a release do not need to bump the version if they a
 
 Current mismatch to fix after this PR: only `v0.0.1` exists as a git tag, while `package.json` is `0.12.1`. Before alpha, back-mint missing tags for deliberate release points only if the referenced commits are known and stable; otherwise start strict matching at the next release train (`v0.13.0`) and document earlier sections as historical reconstruction.
 
+## v0.15.20 — 2026-05-03
+
+Notification opt-in and inbox visual polish patch. This release makes Chrome desktop notification permission explicit in the inbox, records browser/device consent locally, and tightens the chat/sidebar visual treatment.
+
+- **fix(notifications):** default notification preference remains on, but `/inbox` now prompts operators to enable browser notifications when the current browser/device has not recorded permission. Granted browser notifications are saved locally and required before native notifications fire.
+- **fix(notifications):** selected conversations only suppress notifications while the operator is actively viewing the inbox; hidden or unfocused tabs can still notify. Eligible foreground messages fall back to the in-app popup when system notifications are not appropriate.
+- **fix(settings):** user-settings notification card now follows the working `/settings/general` notification card structure so text and the switch lay out correctly.
+- **fix(inbox):** replaces the Mine pill with an assignment-style assignee filter menu, removes secondary email/UUID text from assignment menus, makes chat bubbles opaque, and adds restrained bubble/chat-pane depth shadows around the tiled background.
+- **fix(nav):** nudges the enlarged wordmark closer to the top edge, wires uploaded workspace logos into the workspace selector, and restyles the bottom user menu button/dropdown with an emerald hairline surround.
+
 ## v0.15.19 — 2026-05-03
 
 Inbox/auth/operator UX polish release train. This patch adds the 1024px chat-pane background tile, improves auth completion affordances, upgrades desktop notifications, and tightens inbox assignment/nav ergonomics.

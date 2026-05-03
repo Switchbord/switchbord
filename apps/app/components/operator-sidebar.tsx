@@ -219,7 +219,7 @@ function SidebarLogo() {
 	const isCollapsed = state === "collapsed";
 
 	return (
-		<Link href="/inbox" className="flex items-center gap-2 px-2 py-2">
+		<Link href="/inbox" className="flex items-center gap-2 px-2 pb-2 pt-0">
 			{isCollapsed ? (
 				<Image
 					src="/switchbord_icon_transparent.png"
@@ -234,7 +234,7 @@ function SidebarLogo() {
 					alt="Switchbord"
 					width={168}
 					height={48}
-					className="shrink-0 -translate-y-0.5"
+					className="shrink-0 -translate-y-4"
 				/>
 			)}
 		</Link>

@@ -1,8 +1,59 @@
 import type { MsnPopupNotification } from "./msn-popup-notifications";
 
+const DEVICE_RECORD_STORAGE_KEY = "switchbord.notificationDevice";
+
 export type BrowserNotificationPermission =
 	| NotificationPermission
 	| "unsupported";
+
+export interface BrowserNotificationDeviceRecord {
+	readonly permission: BrowserNotificationPermission;
+	readonly grantedAt?: string;
+	readonly deniedAt?: string;
+	readonly lastPromptedAt?: string;
+	readonly updatedAt: string;
+}
+
+export const loadBrowserNotificationDeviceRecord =
+	(): BrowserNotificationDeviceRecord | null => {
+		if (typeof window === "undefined") {
+			return null;
+		}
+		try {
+			const raw = window.localStorage.getItem(DEVICE_RECORD_STORAGE_KEY);
+			return raw ? (JSON.parse(raw) as BrowserNotificationDeviceRecord) : null;
+		} catch {
+			return null;
+		}
+	};
+
+export const saveBrowserNotificationDeviceRecord = (
+	permission: BrowserNotificationPermission,
+): BrowserNotificationDeviceRecord => {
+	const now = new Date().toISOString();
+	const previous = loadBrowserNotificationDeviceRecord();
+	const next: BrowserNotificationDeviceRecord = {
+		...previous,
+		permission,
+		grantedAt:
+			permission === "granted" ? (previous?.grantedAt ?? now) : undefined,
+		deniedAt: permission === "denied" ? now : previous?.deniedAt,
+		lastPromptedAt: now,
+		updatedAt: now,
+	};
+	try {
+		window.localStorage.setItem(
+			DEVICE_RECORD_STORAGE_KEY,
+			JSON.stringify(next),
+		);
+	} catch {
+		// Device-level notification state is best-effort only.
+	}
+	return next;
+};
+
+export const hasGrantedBrowserNotificationDeviceRecord = () =>
+	loadBrowserNotificationDeviceRecord()?.permission === "granted";
 
 export const getBrowserMessageNotificationPermission =
 	(): BrowserNotificationPermission => {
@@ -17,10 +68,12 @@ export const requestBrowserMessageNotificationPermission =
 		if (typeof window === "undefined" || !("Notification" in window)) {
 			return "unsupported";
 		}
-		if (window.Notification.permission !== "default") {
-			return window.Notification.permission;
-		}
-		return window.Notification.requestPermission();
+		const permission =
+			window.Notification.permission !== "default"
+				? window.Notification.permission
+				: await window.Notification.requestPermission();
+		saveBrowserNotificationDeviceRecord(permission);
+		return permission;
 	};
 
 export const showBrowserMessageNotification = (
@@ -29,7 +82,10 @@ export const showBrowserMessageNotification = (
 	if (typeof window === "undefined" || !("Notification" in window)) {
 		return false;
 	}
-	if (window.Notification.permission !== "granted") {
+	if (
+		window.Notification.permission !== "granted" ||
+		!hasGrantedBrowserNotificationDeviceRecord()
+	) {
 		return false;
 	}
 

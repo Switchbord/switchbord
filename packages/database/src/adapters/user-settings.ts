@@ -9,6 +9,7 @@ type SupabaseErrorLike = {
 
 export interface UserInboxPreferences {
 	readonly assignedToMe: boolean;
+	readonly assigneeIds: readonly string[];
 	readonly campaignIds: readonly string[];
 	readonly showArchived: boolean;
 }
@@ -48,6 +49,11 @@ const normalizeInboxPreferences = (value: unknown): UserInboxPreferences => {
 			: {};
 	return {
 		assignedToMe: raw.assignedToMe === true,
+		assigneeIds: Array.isArray(raw.assigneeIds)
+			? raw.assigneeIds
+					.map((id) => (typeof id === "string" ? id.trim() : ""))
+					.filter(Boolean)
+			: [],
 		campaignIds: Array.isArray(raw.campaignIds)
 			? raw.campaignIds
 					.map((id) => (typeof id === "string" ? id.trim() : ""))

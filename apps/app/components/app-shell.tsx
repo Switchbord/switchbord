@@ -38,6 +38,27 @@ import { OnboardingRecoveryAlert } from "./onboarding-recovery-alert";
 import { UserIdentify } from "./user-identify";
 import { WorkspaceNameBadge } from "./workspace-name-badge";
 
+const resolveWorkspaceLogoUrl = (
+	workspace: WorkspaceContext | null | undefined,
+) => {
+	const loose = workspace as
+		| (WorkspaceContext & {
+				readonly logoUrl?: string | null;
+				readonly logo_url?: string | null;
+				readonly logo_thumb_url?: string | null;
+				readonly metadata?: { readonly logoUrl?: string | null } | null;
+		  })
+		| null
+		| undefined;
+	return (
+		loose?.logoUrl ??
+		loose?.logo_url ??
+		loose?.logo_thumb_url ??
+		loose?.metadata?.logoUrl ??
+		null
+	);
+};
+
 const formatEnvironmentLabel = (environment: RuntimeStatus["environment"]) => {
 	switch (environment) {
 		case "production":
@@ -84,7 +105,7 @@ export const AppShell = async ({
 	let currentWorkspaceRole = "user";
 	let resolvedWorkspaceContext = workspaceContext ?? null;
 	let memberships: Array<{
-		workspace: { id: string; slug: string; name: string };
+		workspace: WorkspaceContext;
 		role: string;
 	}> = [];
 	let currentWorkspaceInfo: WorkspaceInfo | null = null;
@@ -119,16 +140,7 @@ export const AppShell = async ({
 		} catch {
 			currentUserDisplayName = authState.user?.email ?? "Operator";
 		}
-		memberships = (await getUserWorkspaces(authState.userId)).map(
-			(membership) => ({
-				workspace: {
-					id: membership.workspace.id,
-					slug: membership.workspace.slug,
-					name: membership.workspace.name,
-				},
-				role: membership.role,
-			}),
-		);
+		memberships = await getUserWorkspaces(authState.userId);
 
 		// Build WorkspaceInfo objects for the switcher
 		currentWorkspaceInfo = {
@@ -136,7 +148,7 @@ export const AppShell = async ({
 			slug: access.workspace.slug,
 			name: access.workspace.name,
 			role: currentWorkspaceRole,
-			logoUrl: null,
+			logoUrl: resolveWorkspaceLogoUrl(access.workspace),
 		};
 
 		workspaceInfoList = memberships.map((m) => ({
@@ -144,7 +156,7 @@ export const AppShell = async ({
 			slug: m.workspace.slug,
 			name: m.workspace.name,
 			role: m.role,
-			logoUrl: null,
+			logoUrl: resolveWorkspaceLogoUrl(m.workspace),
 		}));
 	}
 

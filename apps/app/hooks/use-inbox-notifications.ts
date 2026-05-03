@@ -92,22 +92,35 @@ export function useInboxNotifications(
 			notification?: MsnPopupNotification | null,
 			options?: { playSound?: boolean },
 		) => {
-			// Don't notify for the currently open conversation
-			if (conversationId && selectedIdRef.current === conversationId) {
+			const isVisibleAndFocused =
+				typeof document !== "undefined" &&
+				!document.hidden &&
+				document.hasFocus();
+
+			// Don't notify for the currently open conversation only when the
+			// operator is actively looking at the inbox. If the tab/window is
+			// hidden or unfocused, the selected thread still needs a notification.
+			if (
+				conversationId &&
+				selectedIdRef.current === conversationId &&
+				isVisibleAndFocused
+			) {
 				return;
 			}
 
 			const currentPrefs = prefsRef.current;
 			setUnreadCount((prev) => prev + 1);
 
-			const shouldShowPopup =
+			const shouldUseSystemNotification =
 				typeof document !== "undefined" &&
 				shouldDisplayMsnPopupNotification({
 					hasFocus: document.hasFocus(),
 					hidden: document.hidden,
 				});
-			if (currentPrefs.popupEnabled && notification && shouldShowPopup) {
-				const shownByBrowser = showBrowserMessageNotification(notification);
+			if (currentPrefs.popupEnabled && notification) {
+				const shownByBrowser = shouldUseSystemNotification
+					? showBrowserMessageNotification(notification)
+					: false;
 				if (!shownByBrowser) {
 					setPopupNotification(notification);
 				}

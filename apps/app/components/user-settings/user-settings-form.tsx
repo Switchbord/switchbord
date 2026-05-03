@@ -26,7 +26,7 @@ import {
 import { Switch } from "@repo/design-system/components/ui/switch";
 import type { Route } from "next";
 import Link from "next/link";
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import {
 	type BrowserNotificationPermission,
 	getBrowserMessageNotificationPermission,
@@ -46,12 +46,17 @@ export const UserSettingsForm = ({
 		initialProfile.preferences.notifications.popupEnabled,
 	);
 	const [notificationPermission, setNotificationPermission] =
-		useState<BrowserNotificationPermission>(() =>
-			getBrowserMessageNotificationPermission(),
-		);
+		useState<BrowserNotificationPermission>("unsupported");
+	const [notificationPermissionMounted, setNotificationPermissionMounted] =
+		useState(false);
 	const [status, setStatus] = useState<string | null>(null);
 	const [error, setError] = useState<string | null>(null);
 	const [isPending, startTransition] = useTransition();
+
+	useEffect(() => {
+		setNotificationPermission(getBrowserMessageNotificationPermission());
+		setNotificationPermissionMounted(true);
+	}, []);
 
 	const onSubmit = (event: React.FormEvent<HTMLFormElement>) => {
 		event.preventDefault();
@@ -179,43 +184,42 @@ export const UserSettingsForm = ({
 						Notifications
 					</CardTitle>
 					<CardDescription>
-						Control desktop message notifications while Switchbord is minimized
-						or in another tab.
+						Alert preferences for inbound messages.
 					</CardDescription>
 				</CardHeader>
 				<CardContent>
-					<Field className="flex flex-col gap-4 rounded-xl border border-border/70 p-4 sm:flex-row sm:items-start sm:justify-between">
-						<div className="space-y-1.5">
-							<FieldLabel htmlFor="popup-notifications">
-								Desktop message notifications
-							</FieldLabel>
-							<FieldDescription>
-								Show a system notification for new inbound messages only when
-								Switchbord is hidden or not focused. Unassigned conversations
-								and conversations assigned to you can notify; conversations
-								assigned to another operator stay quiet.
-							</FieldDescription>
-							{popupEnabled && notificationPermission === "denied" ? (
-								<FieldDescription className="text-amber-700 dark:text-amber-300">
-									Browser notifications are blocked. Allow notifications for
-									this site to receive system alerts.
-								</FieldDescription>
-							) : null}
+					<div className="flex flex-col gap-6">
+						<div className="flex items-center justify-between gap-6">
+							<div className="space-y-0.5">
+								<p className="text-sm font-medium">
+									Desktop message notifications
+								</p>
+								<p className="text-sm text-muted-foreground">
+									Show system notifications for eligible inbound messages.
+								</p>
+								{popupEnabled &&
+								notificationPermissionMounted &&
+								notificationPermission === "denied" ? (
+									<p className="text-sm text-amber-700 dark:text-amber-300">
+										Browser notifications are blocked. Allow notifications for
+										this site to receive system alerts.
+									</p>
+								) : null}
+							</div>
+							<Switch
+								id="popup-notifications"
+								checked={popupEnabled}
+								onCheckedChange={(checked) => {
+									setPopupEnabled(checked);
+									if (checked) {
+										void requestBrowserMessageNotificationPermission().then(
+											setNotificationPermission,
+										);
+									}
+								}}
+							/>
 						</div>
-						<Switch
-							id="popup-notifications"
-							checked={popupEnabled}
-							className="shrink-0"
-							onCheckedChange={(checked) => {
-								setPopupEnabled(checked);
-								if (checked) {
-									void requestBrowserMessageNotificationPermission().then(
-										setNotificationPermission,
-									);
-								}
-							}}
-						/>
-					</Field>
+					</div>
 				</CardContent>
 			</Card>
 

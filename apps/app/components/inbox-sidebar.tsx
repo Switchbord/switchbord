@@ -2,7 +2,18 @@
 
 import type { ConversationLabel } from "@repo/database";
 import { EmptyState } from "@repo/design-system/components/empty-state";
+import {
+	Avatar,
+	AvatarFallback,
+} from "@repo/design-system/components/ui/avatar";
+import { Badge } from "@repo/design-system/components/ui/badge";
 import { Kbd } from "@repo/design-system/components/ui/kbd";
+import {
+	Popover,
+	PopoverContent,
+	PopoverTrigger,
+} from "@repo/design-system/components/ui/popover";
+import { ScrollArea } from "@repo/design-system/components/ui/scroll-area";
 import {
 	SidebarContent,
 	SidebarGroup,
@@ -13,11 +24,14 @@ import type { Conversation, Message } from "@repo/domain";
 import {
 	ArchiveIcon,
 	CheckCheck,
+	CheckIcon,
 	Clock,
+	ContactRoundIcon,
 	Inbox,
 	MessageSquare,
 	MessageSquareIcon,
 	PanelLeftIcon,
+	SearchIcon,
 	User,
 } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
@@ -36,6 +50,15 @@ type Section = {
 	icon: typeof MessageSquare;
 	isActive?: boolean;
 };
+
+interface OperatorInfo {
+	readonly id: string;
+	readonly name: string;
+	readonly email: string;
+	readonly avatar: string | null;
+	readonly role: string;
+	readonly openConversationCount: number;
+}
 
 const sectionLabelKeys: Record<SectionId, string> = {
 	all: "sections.all",
@@ -149,6 +172,204 @@ const filterConversations = (
 	return sortConversationsByInboxPriority(filtered);
 };
 
+const AssigneeFilterMenu = ({
+	selectedAssigneeIds,
+	currentOperatorId,
+	onChange,
+}: {
+	readonly selectedAssigneeIds: readonly string[];
+	readonly currentOperatorId?: string;
+	onChange: (assigneeIds: readonly string[]) => void;
+}) => {
+	const t = useTranslations("inbox.sidebar.assigneeFilter");
+	const [operators, setOperators] = useState<OperatorInfo[]>([]);
+	const [isOpen, setIsOpen] = useState(false);
+	const [isLoading, setIsLoading] = useState(false);
+	const [search, setSearch] = useState("");
+	const searchInputRef = useRef<HTMLInputElement>(null);
+
+	useEffect(() => {
+		if (!isOpen || operators.length > 0) return;
+		setIsLoading(true);
+		void fetch("/api/workspaces/operators", { cache: "no-store" })
+			.then(async (response) => {
+				if (!response.ok) throw new Error(`fetch_failed_${response.status}`);
+				const payload = (await response.json()) as {
+					operators?: OperatorInfo[];
+				};
+				setOperators(payload.operators ?? []);
+			})
+			.catch(() => setOperators([]))
+			.finally(() => setIsLoading(false));
+	}, [isOpen, operators.length]);
+
+	useEffect(() => {
+		if (!isOpen) return;
+		const handle = window.setTimeout(() => searchInputRef.current?.focus(), 50);
+		return () => window.clearTimeout(handle);
+	}, [isOpen]);
+
+	const filteredOperators = useMemo(() => {
+		const needle = search.trim().toLowerCase();
+		if (!needle) return operators;
+		return operators.filter(
+			(operator) =>
+				operator.name.toLowerCase().includes(needle) ||
+				operator.email.toLowerCase().includes(needle),
+		);
+	}, [operators, search]);
+
+	const selectedSet = new Set(selectedAssigneeIds);
+	const allSelected =
+		selectedAssigneeIds.length === 0 ||
+		(operators.length > 0 &&
+			operators.every((operator) => selectedSet.has(operator.id)));
+	const mineSelected =
+		Boolean(currentOperatorId) &&
+		selectedAssigneeIds.length === 1 &&
+		selectedAssigneeIds[0] === currentOperatorId;
+	const label = allSelected
+		? t("all")
+		: mineSelected
+			? t("mine")
+			: t("selected", { count: selectedAssigneeIds.length });
+
+	const selectAll = () => onChange([]);
+	const selectMine = () => {
+		if (currentOperatorId) onChange([currentOperatorId]);
+	};
+	const toggleOperator = (operatorId: string) => {
+		const base = allSelected
+			? new Set(operators.map((operator) => operator.id))
+			: new Set(selectedAssigneeIds);
+		if (base.has(operatorId)) {
+			base.delete(operatorId);
+		} else {
+			base.add(operatorId);
+		}
+		const next = [...base];
+		onChange(next.length === operators.length || next.length === 0 ? [] : next);
+	};
+
+	return (
+		<Popover open={isOpen} onOpenChange={setIsOpen}>
+			<PopoverTrigger asChild>
+				<button
+					type="button"
+					className={cn(
+						"inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[10px] transition-colors",
+						allSelected
+							? "border-sidebar-border text-sidebar-foreground/60 hover:text-sidebar-foreground"
+							: "border-emerald-500/30 bg-emerald-50 text-emerald-700",
+					)}
+				>
+					<ContactRoundIcon className="size-3" />
+					{label}
+				</button>
+			</PopoverTrigger>
+			<PopoverContent className="w-80 p-0" align="start" sideOffset={8}>
+				<div className="border-b border-border p-2">
+					<div className="flex h-9 items-center gap-2 rounded-md border border-border bg-background px-2">
+						<SearchIcon className="size-3.5 text-muted-foreground" />
+						<input
+							ref={searchInputRef}
+							type="text"
+							value={search}
+							onChange={(event) => setSearch(event.target.value)}
+							placeholder={t("searchPlaceholder")}
+							className="flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
+						/>
+					</div>
+				</div>
+				<div className="p-1">
+					<button
+						type="button"
+						className={cn(
+							"relative flex min-h-10 w-full items-center gap-2 rounded-md px-2 py-2 text-left text-xs transition-colors hover:bg-accent",
+							allSelected &&
+								"bg-emerald-50 text-emerald-900 before:absolute before:left-0 before:top-1.5 before:bottom-1.5 before:w-[3px] before:rounded-r before:bg-emerald-500 hover:bg-emerald-50 dark:bg-emerald-500/10 dark:text-emerald-100",
+						)}
+						onClick={selectAll}
+					>
+						<span className="font-medium">{t("all")}</span>
+						{allSelected ? (
+							<CheckIcon className="ml-auto size-3.5 text-emerald-600" />
+						) : null}
+					</button>
+					<button
+						type="button"
+						className={cn(
+							"relative flex min-h-10 w-full items-center gap-2 rounded-md px-2 py-2 text-left text-xs transition-colors hover:bg-accent",
+							mineSelected &&
+								"bg-emerald-50 text-emerald-900 before:absolute before:left-0 before:top-1.5 before:bottom-1.5 before:w-[3px] before:rounded-r before:bg-emerald-500 hover:bg-emerald-50 dark:bg-emerald-500/10 dark:text-emerald-100",
+						)}
+						disabled={!currentOperatorId}
+						onClick={selectMine}
+					>
+						<span className="font-medium">{t("mine")}</span>
+						{mineSelected ? (
+							<CheckIcon className="ml-auto size-3.5 text-emerald-600" />
+						) : null}
+					</button>
+				</div>
+				<div className="border-t border-border" />
+				<ScrollArea
+					className={
+						filteredOperators.length > 15 ? "h-[33rem]" : "max-h-[33rem]"
+					}
+				>
+					<div className="p-1">
+						{isLoading ? (
+							<div className="px-2 py-3 text-xs text-muted-foreground">
+								{t("loading")}
+							</div>
+						) : filteredOperators.length === 0 ? (
+							<div className="px-2 py-3 text-xs text-muted-foreground">
+								{t("none")}
+							</div>
+						) : (
+							filteredOperators.map((operator) => {
+								const isSelected = allSelected || selectedSet.has(operator.id);
+								return (
+									<button
+										key={operator.id}
+										type="button"
+										className={cn(
+											"relative flex min-h-10 w-full items-center gap-2 rounded-md px-2 py-2 text-left text-xs transition-colors hover:bg-accent",
+											isSelected &&
+												"bg-emerald-50 text-emerald-900 before:absolute before:left-0 before:top-1.5 before:bottom-1.5 before:w-[3px] before:rounded-r before:bg-emerald-500 hover:bg-emerald-50 dark:bg-emerald-500/10 dark:text-emerald-100",
+										)}
+										onClick={() => toggleOperator(operator.id)}
+									>
+										<Avatar className="size-6">
+											<AvatarFallback className="text-[0.6rem]">
+												{operator.name.slice(0, 2).toUpperCase()}
+											</AvatarFallback>
+										</Avatar>
+										<span className="min-w-0 flex-1 truncate font-medium">
+											{operator.name}
+										</span>
+										{isSelected ? (
+											<CheckIcon className="size-3.5 shrink-0 text-emerald-600" />
+										) : (
+											<Badge
+												variant="secondary"
+												className="h-4 px-1.5 py-0 text-[0.6rem]"
+											>
+												{operator.openConversationCount}
+											</Badge>
+										)}
+									</button>
+								);
+							})
+						)}
+					</div>
+				</ScrollArea>
+			</PopoverContent>
+		</Popover>
+	);
+};
+
 // ── Inner dual-panel sidebar (uses useSidebar from parent provider) ────────
 
 interface InnerSidebarProps {
@@ -167,6 +388,8 @@ interface InnerSidebarProps {
 	onToggleCampaign: (campaignId: string) => void;
 	onAssignedToMeToggle: (value: boolean) => void;
 	assignedToMeOnly: boolean;
+	selectedAssigneeIds: readonly string[];
+	onAssigneeFilterChange: (assigneeIds: readonly string[]) => void;
 	open: boolean;
 	toggleSidebar: () => void;
 	onLoadMore?: () => void;
@@ -189,6 +412,8 @@ const InnerSidebar = ({
 	onToggleCampaign,
 	onAssignedToMeToggle,
 	assignedToMeOnly,
+	selectedAssigneeIds,
+	onAssigneeFilterChange,
 	open,
 	toggleSidebar,
 	onLoadMore = undefined,
@@ -250,10 +475,17 @@ const InnerSidebar = ({
 	);
 	const filtered = sectionConversations.filter((c) => {
 		if (unreadOnly && c.unreadCount === 0) return false;
-		if (assignedToMeOnly && currentOperatorId) {
+		const activeAssigneeIds = selectedAssigneeIds.length
+			? selectedAssigneeIds
+			: assignedToMeOnly && currentOperatorId
+				? [currentOperatorId]
+				: [];
+		if (activeAssigneeIds.length > 0) {
 			const assigned =
-				c.assignees?.some((operator) => operator.id === currentOperatorId) ||
-				c.assignee?.id === currentOperatorId;
+				c.assignees?.some((operator) =>
+					activeAssigneeIds.includes(operator.id),
+				) ||
+				(c.assignee?.id ? activeAssigneeIds.includes(c.assignee.id) : false);
 			if (!assigned) return false;
 		}
 		if (
@@ -350,18 +582,14 @@ const InnerSidebar = ({
 							</button>
 						</div>
 						<div className="mb-2 flex flex-wrap gap-1.5">
-							<button
-								type="button"
-								onClick={() => onAssignedToMeToggle(!assignedToMeOnly)}
-								className={cn(
-									"rounded-full border px-2 py-0.5 text-[10px] transition-colors",
-									assignedToMeOnly
-										? "border-emerald-500/30 bg-emerald-50 text-emerald-700"
-										: "border-sidebar-border text-sidebar-foreground/60 hover:text-sidebar-foreground",
-								)}
-							>
-								{t("mineFilter")}
-							</button>
+							<AssigneeFilterMenu
+								selectedAssigneeIds={selectedAssigneeIds}
+								currentOperatorId={currentOperatorId}
+								onChange={(assigneeIds) => {
+									onAssignedToMeToggle(false);
+									onAssigneeFilterChange(assigneeIds);
+								}}
+							/>
 							{campaignOptions.slice(0, 6).map((campaign) => {
 								const selected = selectedCampaignIds.includes(campaign.id);
 								return (
@@ -455,6 +683,8 @@ export interface InboxSidebarProps {
 	onToggleCampaign?: (campaignId: string) => void;
 	onAssignedToMeToggle?: (value: boolean) => void;
 	assignedToMeOnly?: boolean;
+	selectedAssigneeIds?: readonly string[];
+	onAssigneeFilterChange?: (assigneeIds: readonly string[]) => void;
 	onLoadMore?: () => void;
 	isLoadingMore?: boolean;
 	/** Called when the active section changes to/from "archived" */
@@ -476,6 +706,8 @@ export const InboxSidebar = ({
 	onToggleCampaign = () => undefined,
 	onAssignedToMeToggle = () => undefined,
 	assignedToMeOnly = false,
+	selectedAssigneeIds = [],
+	onAssigneeFilterChange = () => undefined,
 	onLoadMore = undefined,
 	isLoadingMore = false,
 	onShowArchivedChange = () => undefined,
@@ -507,6 +739,8 @@ export const InboxSidebar = ({
 				onToggleCampaign={onToggleCampaign}
 				onAssignedToMeToggle={onAssignedToMeToggle}
 				assignedToMeOnly={assignedToMeOnly}
+				selectedAssigneeIds={selectedAssigneeIds}
+				onAssigneeFilterChange={onAssigneeFilterChange}
 				open={open}
 				toggleSidebar={toggleSidebar}
 				onLoadMore={onLoadMore}

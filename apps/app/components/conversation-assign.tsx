@@ -220,7 +220,7 @@ export const ConversationAssign = ({
 										<button
 											key={operator.id}
 											type="button"
-											className={`relative flex min-h-11 w-full items-center gap-2 rounded-md px-2 py-2 text-left text-xs transition-colors hover:bg-accent ${
+											className={`relative flex min-h-10 w-full items-center gap-2 rounded-md px-2 py-2 text-left text-xs transition-colors hover:bg-accent ${
 												isCurrentAssignee
 													? "bg-emerald-50 text-emerald-900 before:absolute before:left-0 before:top-1.5 before:bottom-1.5 before:w-[3px] before:rounded-r before:bg-emerald-500 hover:bg-emerald-50 dark:bg-emerald-500/10 dark:text-emerald-100 dark:hover:bg-emerald-500/15"
 													: ""
@@ -236,9 +236,6 @@ export const ConversationAssign = ({
 											<div className="min-w-0 flex-1">
 												<div className="truncate font-medium">
 													{operator.name}
-												</div>
-												<div className="truncate text-[0.65rem] text-muted-foreground">
-													{operator.email}
 												</div>
 											</div>
 											{isCurrentAssignee ? (

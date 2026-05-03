@@ -99,7 +99,7 @@ export const UserButton = ({
 				<Button
 					variant="outline"
 					size="sm"
-					className="min-w-0 max-w-full justify-start rounded-full px-3 text-xs"
+					className="h-8 min-w-0 max-w-full justify-start rounded-md border-emerald-500/25 bg-sidebar/70 px-2.5 text-xs text-sidebar-foreground shadow-xs hover:border-emerald-500/40 hover:bg-emerald-50/60 dark:bg-sidebar/70 dark:hover:bg-emerald-500/10"
 					disabled={isPending}
 				>
 					<span className="truncate">
@@ -107,7 +107,11 @@ export const UserButton = ({
 					</span>
 				</Button>
 			</DropdownMenuTrigger>
-			<DropdownMenuContent align="end" side="top" className="w-64">
+			<DropdownMenuContent
+				align="end"
+				side="top"
+				className="w-64 border-emerald-500/25 shadow-md"
+			>
 				<DropdownMenuLabel className="space-y-0.5">
 					<div className="truncate text-sm">{displayName?.trim() || email}</div>
 					<div className="truncate text-xs font-normal text-muted-foreground">

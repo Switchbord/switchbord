@@ -523,7 +523,9 @@ export const getUserWorkspacesFromSupabase = async (
 > => {
 	const result = await admin
 		.from("workspace_members")
-		.select("role, created_at, workspaces(id, slug, name, locale, timezone)")
+		.select(
+			"role, created_at, workspaces(id, slug, name, locale, timezone, logo_url, logo_thumb_url, metadata)",
+		)
 		.eq("user_id", userId)
 		.order("created_at", { ascending: true });
 
