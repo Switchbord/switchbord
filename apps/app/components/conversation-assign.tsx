@@ -12,7 +12,12 @@ import {
 	PopoverTrigger,
 } from "@repo/design-system/components/ui/popover";
 import { ScrollArea } from "@repo/design-system/components/ui/scroll-area";
-import { ContactRoundIcon, SearchIcon, UserMinusIcon } from "lucide-react";
+import {
+	CheckIcon,
+	ContactRoundIcon,
+	SearchIcon,
+	UserMinusIcon,
+} from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
@@ -159,6 +164,9 @@ export const ConversationAssign = ({
 	const assignLabel = currentAssignees.length
 		? currentAssignees.map((operator) => operator.name).join(", ")
 		: t("unassigned");
+	const shouldShowSearch = operators.length > 15 || search.length > 0;
+	const operatorListHeightClass =
+		filteredOperators.length > 15 ? "h-[33rem]" : "max-h-[33rem]";
 
 	return (
 		<Popover open={isOpen} onOpenChange={setIsOpen}>
@@ -173,25 +181,26 @@ export const ConversationAssign = ({
 					{assignLabel}
 				</Button>
 			</PopoverTrigger>
-			<PopoverContent className="w-64 p-0" align="end">
+			<PopoverContent className="w-80 p-0" align="end" sideOffset={8}>
 				<div className="space-y-0">
-					{/* Search */}
-					<div className="border-b border-border p-2">
-						<div className="flex items-center gap-2 rounded-md border border-border bg-background px-2 py-1">
-							<SearchIcon className="size-3.5 text-muted-foreground" />
-							<input
-								ref={searchInputRef}
-								type="text"
-								value={search}
-								onChange={(e) => setSearch(e.target.value)}
-								placeholder={t("searchPlaceholder")}
-								className="flex-1 bg-transparent text-xs outline-none placeholder:text-muted-foreground"
-							/>
+					{shouldShowSearch ? (
+						<div className="border-b border-border p-2">
+							<div className="flex h-9 items-center gap-2 rounded-md border border-border bg-background px-2">
+								<SearchIcon className="size-3.5 text-muted-foreground" />
+								<input
+									ref={searchInputRef}
+									type="text"
+									value={search}
+									onChange={(e) => setSearch(e.target.value)}
+									placeholder={t("searchPlaceholder")}
+									className="flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
+								/>
+							</div>
 						</div>
-					</div>
+					) : null}
 
 					{/* Operator list */}
-					<ScrollArea className="max-h-60">
+					<ScrollArea className={operatorListHeightClass}>
 						<div className="p-1">
 							{isLoading ? (
 								<div className="px-2 py-3 text-xs text-muted-foreground">
@@ -211,10 +220,12 @@ export const ConversationAssign = ({
 										<button
 											key={operator.id}
 											type="button"
-											className={`flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs transition-colors hover:bg-accent ${
-												isCurrentAssignee ? "bg-accent/50" : ""
+											className={`relative flex min-h-11 w-full items-center gap-2 rounded-md px-2 py-2 text-left text-xs transition-colors hover:bg-accent ${
+												isCurrentAssignee
+													? "bg-emerald-50 text-emerald-900 before:absolute before:left-0 before:top-1.5 before:bottom-1.5 before:w-[3px] before:rounded-r before:bg-emerald-500 hover:bg-emerald-50 dark:bg-emerald-500/10 dark:text-emerald-100 dark:hover:bg-emerald-500/15"
+													: ""
 											}`}
-											disabled={isSubmitting || isCurrentAssignee}
+											disabled={isSubmitting}
 											onClick={() => void handleAssign(operator.id)}
 										>
 											<Avatar className="size-6">
@@ -222,17 +233,24 @@ export const ConversationAssign = ({
 													{operator.name.slice(0, 2).toUpperCase()}
 												</AvatarFallback>
 											</Avatar>
-											<div className="flex-1 min-w-0">
+											<div className="min-w-0 flex-1">
 												<div className="truncate font-medium">
 													{operator.name}
 												</div>
+												<div className="truncate text-[0.65rem] text-muted-foreground">
+													{operator.email}
+												</div>
 											</div>
-											<Badge
-												variant="secondary"
-												className="text-[0.6rem] px-1.5 py-0 h-4"
-											>
-												{operator.openConversationCount}
-											</Badge>
+											{isCurrentAssignee ? (
+												<CheckIcon className="size-3.5 shrink-0 text-emerald-600" />
+											) : (
+												<Badge
+													variant="secondary"
+													className="h-4 px-1.5 py-0 text-[0.6rem]"
+												>
+													{operator.openConversationCount}
+												</Badge>
+											)}
 										</button>
 									);
 								})

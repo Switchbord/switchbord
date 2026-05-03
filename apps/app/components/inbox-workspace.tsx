@@ -2957,7 +2957,7 @@ export const InboxWorkspace = ({
 									)}
 									<div className={INBOX_MESSAGES_SCROLL_REGION_CLASS}>
 										<ScrollArea className="h-full">
-											<div className="space-y-1 bg-[radial-gradient(circle_at_top,_hsl(var(--muted)/0.55),_transparent_34rem)] p-5">
+											<div className="space-y-1 p-5">
 												{(() => {
 													const groups = groupMessages(
 														selectedConversation.messages,

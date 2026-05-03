@@ -24,6 +24,17 @@ Normal feature/fix PRs after a release do not need to bump the version if they a
 
 Current mismatch to fix after this PR: only `v0.0.1` exists as a git tag, while `package.json` is `0.12.1`. Before alpha, back-mint missing tags for deliberate release points only if the referenced commits are known and stable; otherwise start strict matching at the next release train (`v0.13.0`) and document earlier sections as historical reconstruction.
 
+## v0.15.19 — 2026-05-03
+
+Inbox/auth/operator UX polish release train. This patch adds the 1024px chat-pane background tile, improves auth completion affordances, upgrades desktop notifications, and tightens inbox assignment/nav ergonomics.
+
+- **feat(inbox):** added `apps/app/public/images/inbox-bg-tile.v1.webp`, a 1024 × 1024 WebP tile encoded from `/root/switchbord_bg_gp.png` (~14 KB compressed), and applied it to desktop/mobile message panes in light mode while preserving the neutral dark-mode radial fallback.
+- **fix(auth):** added the Switchbord wordmark inside sign-in/sign-up cards and locked successful sign-up forms before redirecting to sign-in after one second.
+- **fix(notifications):** replaced “MSN-style” user-settings copy with desktop notification language, requests browser notification permission when enabled, and uses system notifications for off-window inbound messages with the in-app popup as fallback.
+- **fix(inbox):** expanded the assignment picker to fit up to 15 operators before scrolling, kept it searchable for larger teams, and highlighted assigned operators with an emerald rail/fill.
+- **fix(notes):** resolved internal note author UUIDs to workspace member display names when profile fields are available.
+- **fix(nav):** enlarged the sidebar wordmark by 20% and changed active nav rows from gray to the same emerald-tinted highlight language as internal settings menus while keeping the left emerald rail.
+
 ## v0.15.17 — 2026-05-02
 
 Inbox realtime pipeline consolidation. Eliminates the message-disappearance race between broadcast-applied messages and stale HTTP refresh responses.

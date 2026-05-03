@@ -207,8 +207,8 @@ const isSubItemActive = (
 	return isActivePath(pathname, href);
 };
 
-const ACTIVE_RAIL =
-	"relative before:absolute before:left-0 before:top-1.5 before:bottom-1.5 before:w-[2px] before:rounded-r before:bg-primary";
+const ACTIVE_NAV_ITEM =
+	"relative bg-emerald-50 text-emerald-800 hover:bg-emerald-50 hover:text-emerald-900 before:absolute before:left-0 before:top-1.5 before:bottom-1.5 before:w-[2px] before:rounded-r before:bg-primary dark:bg-emerald-500/10 dark:text-emerald-200 dark:hover:bg-emerald-500/15 dark:hover:text-emerald-100";
 
 // ---------------------------------------------------------------------------
 // Logo — shows wordmark when expanded, icon when collapsed
@@ -232,9 +232,9 @@ function SidebarLogo() {
 				<Image
 					src="/switchbord_wordmark_transparent.png"
 					alt="Switchbord"
-					width={140}
-					height={40}
-					className="shrink-0"
+					width={168}
+					height={48}
+					className="shrink-0 -translate-y-0.5"
 				/>
 			)}
 		</Link>
@@ -402,7 +402,7 @@ export const OperatorSidebar = ({
 											tooltip={t("sidebar.gettingStarted")}
 											className={cn(
 												isActivePath(pathname, "/settings/getting-started") &&
-													ACTIVE_RAIL,
+													ACTIVE_NAV_ITEM,
 											)}
 										>
 											<Link href={"/settings/getting-started" as Route}>
@@ -422,7 +422,7 @@ export const OperatorSidebar = ({
 														asChild
 														isActive={active}
 														tooltip={t(labelKey)}
-														className={cn(active && ACTIVE_RAIL)}
+														className={cn(active && ACTIVE_NAV_ITEM)}
 													>
 														<Link href={href as Route}>
 															<Icon />
@@ -453,7 +453,7 @@ export const OperatorSidebar = ({
 														<SidebarMenuButton
 															tooltip={t(labelKey)}
 															isActive={active}
-															className={cn(active && ACTIVE_RAIL)}
+															className={cn(active && ACTIVE_NAV_ITEM)}
 														>
 															<Icon />
 															<span>{t(labelKey)}</span>
@@ -494,7 +494,7 @@ export const OperatorSidebar = ({
 											tooltip={t("sidebar.insights")}
 											isActive={isActivePath(pathname, "/insights")}
 											className={cn(
-												isActivePath(pathname, "/insights") && ACTIVE_RAIL,
+												isActivePath(pathname, "/insights") && ACTIVE_NAV_ITEM,
 											)}
 										>
 											<Link href={"/insights" as Route}>
@@ -521,7 +521,7 @@ export const OperatorSidebar = ({
 													isActive={isActivePath(pathname, "/operations")}
 													className={cn(
 														isActivePath(pathname, "/operations") &&
-															ACTIVE_RAIL,
+															ACTIVE_NAV_ITEM,
 													)}
 												>
 													<ShieldEllipsisIcon />
@@ -567,7 +567,8 @@ export const OperatorSidebar = ({
 													tooltip={t("sidebar.settings")}
 													isActive={isActivePath(pathname, "/settings")}
 													className={cn(
-														isActivePath(pathname, "/settings") && ACTIVE_RAIL,
+														isActivePath(pathname, "/settings") &&
+															ACTIVE_NAV_ITEM,
 													)}
 												>
 													<Settings2Icon />

@@ -43,7 +43,19 @@ vi.mock("./workspace-switcher", () => ({
 }));
 
 vi.mock("next/image", () => ({
-	default: ({ alt }: { alt: string }) => <span>{alt}</span>,
+	default: ({
+		alt,
+		height,
+		width,
+	}: {
+		alt: string;
+		height?: number;
+		width?: number;
+	}) => (
+		<span data-height={height} data-testid={`brand-${alt}`} data-width={width}>
+			{alt}
+		</span>
+	),
 }));
 
 const workspace = {
@@ -77,6 +89,15 @@ afterEach(() => {
 });
 
 describe("OperatorSidebar", () => {
+	it("renders the expanded wordmark at the larger navbar size", () => {
+		pathnameRef.current = "/inbox";
+		renderSidebar();
+
+		const brand = screen.getByTestId("brand-Switchbord");
+		expect(brand.getAttribute("data-width")).toBe("168");
+		expect(brand.getAttribute("data-height")).toBe("48");
+	});
+
 	it("does not mark index submenu items active on sibling subroutes", () => {
 		pathnameRef.current = "/operations/usage";
 		renderSidebar();

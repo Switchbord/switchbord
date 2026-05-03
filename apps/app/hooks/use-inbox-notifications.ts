@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { showBrowserMessageNotification } from "@/lib/browser-message-notifications";
 import { startFaviconBadge, stopFaviconBadge } from "@/lib/favicon-badge";
 import type { MsnPopupNotification } from "@/lib/msn-popup-notifications";
 import {
@@ -106,7 +107,10 @@ export function useInboxNotifications(
 					hidden: document.hidden,
 				});
 			if (currentPrefs.popupEnabled && notification && shouldShowPopup) {
-				setPopupNotification(notification);
+				const shownByBrowser = showBrowserMessageNotification(notification);
+				if (!shownByBrowser) {
+					setPopupNotification(notification);
+				}
 			}
 
 			if (currentPrefs.soundEnabled && options?.playSound !== false) {

@@ -3,6 +3,27 @@
 /* ── BORD-118: 375px mobile utilities ────────────────────────────────────── */
 /* Ensure no horizontal overflow on small mobile viewports (iPhone SE, etc.) */
 @layer utilities {
+	.inbox-chat-bg {
+		background-color: var(--background);
+		background-image:
+			linear-gradient(
+				color-mix(in oklch, var(--background) 35%, transparent),
+				color-mix(in oklch, var(--background) 35%, transparent)
+			),
+			url("/images/inbox-bg-tile.v1.webp");
+		background-position: top center;
+		background-repeat: repeat;
+		background-size: 1024px 1024px;
+	}
+
+	.dark .inbox-chat-bg {
+		background-image: radial-gradient(
+			circle at top,
+			color-mix(in oklch, var(--muted) 55%, transparent),
+			transparent 34rem
+		);
+	}
+
 	/* Constrain the root layout to the viewport width */
 	.mobile-safe-container {
 		max-width: 100vw;
