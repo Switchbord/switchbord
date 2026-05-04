@@ -1,8 +1,8 @@
 import {
+	createMiddleware,
 	defaults,
 	type Options,
 	withVercelToolbar,
-	createMiddleware,
 } from "@nosecone/next";
 
 // ---------------------------------------------------------------------------

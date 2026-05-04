@@ -310,7 +310,9 @@ export const listContactIdsFromSupabase = async (
 export const normalizePhoneNumber = (phoneNumber: string): string => {
 	const trimmed = phoneNumber.trim();
 	// Ensure we have a + prefix for the parser
-	const withPlus = trimmed.startsWith("+") ? trimmed : `+${trimmed.replace(/\D+/g, "")}`;
+	const withPlus = trimmed.startsWith("+")
+		? trimmed
+		: `+${trimmed.replace(/\D+/g, "")}`;
 	try {
 		const parsed = parsePhoneNumber(withPlus);
 		if (parsed?.isValid()) {

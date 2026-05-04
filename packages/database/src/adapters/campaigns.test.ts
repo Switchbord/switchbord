@@ -4,6 +4,7 @@ import {
 	buildCampaignTemplateComponents,
 	dispatchCampaignInSupabase,
 	launchCampaignInSupabase,
+	listCampaignsFromSupabase,
 	mapCampaignRowToDomain,
 	materializeCampaignRecipientsInSupabase,
 	previewCampaignMaterializationInSupabase,
@@ -82,6 +83,7 @@ const createFakeAdmin = (seed: Partial<FakeDb>) => {
 		private filters: Array<(row: Row) => boolean> = [];
 		private orderBy: { column: string; ascending: boolean } | null = null;
 		private limitCount: number | null = null;
+		private offsetCount = 0;
 		private countMode: "exact" | null = null;
 		private head = false;
 
@@ -95,6 +97,12 @@ const createFakeAdmin = (seed: Partial<FakeDb>) => {
 
 		eq(column: string, value: unknown) {
 			this.filters.push((row) => row[column] === value);
+			return this;
+		}
+
+		range(from: number, to: number) {
+			this.limitCount = to - from + 1;
+			this.offsetCount = from;
 			return this;
 		}
 
@@ -234,8 +242,13 @@ const createFakeAdmin = (seed: Partial<FakeDb>) => {
 						: right.localeCompare(left);
 				});
 			}
-			if (this.limitCount !== null) {
-				rows = rows.slice(0, this.limitCount);
+			if (this.offsetCount > 0 || this.limitCount !== null) {
+				rows = rows.slice(
+					this.offsetCount,
+					this.limitCount === null
+						? undefined
+						: this.offsetCount + this.limitCount,
+				);
 			}
 			return rows;
 		}
@@ -474,8 +487,56 @@ describe("campaign adapters", () => {
 			audience: "Futura contacts",
 			status: "draft",
 			sendStartAt: "2026-04-28T10:00:00.000Z",
+			readCount: 0,
 			metadata,
 		});
+	});
+
+	it("counts campaign reads from campaign recipient WhatsApp read statuses", async () => {
+		const { admin } = createFakeAdmin({
+			campaigns: [campaignRow()],
+			templates: [baseTemplate],
+			campaign_recipients: [
+				...Array.from({ length: 1001 }, (_, index) => ({
+					...createRecipient(
+						`recipient-read-${index}`,
+						`contact-read-${index}`,
+					),
+					status: "read",
+				})),
+				createRecipient("recipient-queued", "contact-1"),
+				{
+					...createRecipient("recipient-sent", "contact-2"),
+					status: "sent",
+				},
+				{
+					...createRecipient("recipient-delivered", "contact-3"),
+					status: "delivered",
+				},
+				{
+					...createRecipient("recipient-failed", "contact-5"),
+					status: "failed",
+				},
+				{
+					...createRecipient("recipient-other-workspace", "contact-6"),
+					workspace_id: "ws-2",
+					status: "read",
+				},
+			],
+		});
+
+		await expect(
+			listCampaignsFromSupabase(admin as never, "ws-1"),
+		).resolves.toEqual([
+			expect.objectContaining({
+				id: "campaign-1",
+				queuedCount: 1,
+				sentCount: 1003,
+				deliveredCount: 1002,
+				readCount: 1001,
+				failedCount: 1,
+			}),
+		]);
 	});
 
 	it("dispatches approved templates with locale, body components, and campaign recipient identity", async () => {

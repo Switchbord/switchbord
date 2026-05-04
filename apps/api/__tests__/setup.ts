@@ -6,6 +6,7 @@ vi.mock("@repo/security", () => ({
 	secure: vi.fn().mockResolvedValue(undefined),
 	secureWebhook: vi.fn().mockResolvedValue(undefined),
 	securePublicApi: vi.fn().mockResolvedValue(undefined),
+	secureApiWithWorkspaceLimit: vi.fn().mockResolvedValue(undefined),
 }));
 
 // Mock @repo/database at module level so all tests get fake implementations

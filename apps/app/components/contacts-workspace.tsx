@@ -37,7 +37,10 @@ import {
 	FieldLabel,
 } from "@repo/design-system/components/ui/field";
 import { Input } from "@repo/design-system/components/ui/input";
-import { PhoneInput, formatPhoneInternational } from "@repo/design-system/components/ui/phone-input";
+import {
+	formatPhoneInternational,
+	PhoneInput,
+} from "@repo/design-system/components/ui/phone-input";
 import { Progress } from "@repo/design-system/components/ui/progress";
 import { Separator } from "@repo/design-system/components/ui/separator";
 import {
@@ -297,21 +300,19 @@ const ContactSheet = ({
 							)}
 						</Field>
 
-				<Field>
-					<FieldLabel htmlFor="contact-phone">Phone</FieldLabel>
-					<PhoneInput
-						id="contact-phone"
-						value={form.phoneE164}
-						onChange={(e164) =>
-							setForm((f) => ({ ...f, phoneE164: e164 }))
-						}
-						disabled={saving}
-					/>
-					<FieldDescription>
-						Select your country then enter the local number.
-					</FieldDescription>
-					{errors.phoneE164 && <FieldError>{errors.phoneE164}</FieldError>}
-				</Field>
+						<Field>
+							<FieldLabel htmlFor="contact-phone">Phone</FieldLabel>
+							<PhoneInput
+								id="contact-phone"
+								value={form.phoneE164}
+								onChange={(e164) => setForm((f) => ({ ...f, phoneE164: e164 }))}
+								disabled={saving}
+							/>
+							<FieldDescription>
+								Select your country then enter the local number.
+							</FieldDescription>
+							{errors.phoneE164 && <FieldError>{errors.phoneE164}</FieldError>}
+						</Field>
 
 						<Field>
 							<FieldLabel htmlFor="contact-tags">Tags (optional)</FieldLabel>
@@ -1513,9 +1514,9 @@ export const ContactsWorkspace = ({
 													<div className="flex items-center gap-3">
 														<div className="flex flex-col gap-1">
 															<div className="font-medium">{contact.name}</div>
-									<div className="text-xs text-muted-foreground">
-											{formatPhoneInternational(contact.phoneNumber)}
-										</div>
+															<div className="text-xs text-muted-foreground">
+																{formatPhoneInternational(contact.phoneNumber)}
+															</div>
 														</div>
 													</div>
 												</TableCell>
@@ -1633,8 +1634,10 @@ export const ContactsWorkspace = ({
 							<div className="flex flex-col gap-6">
 								<div className="grid gap-3 rounded-xl border border-border/70 bg-muted/20 p-4">
 									<div className="flex items-center gap-2 text-sm">
-								<PhoneIcon className="size-4 text-muted-foreground" />
-								<span>{formatPhoneInternational(selectedContact.phoneNumber)}</span>
+										<PhoneIcon className="size-4 text-muted-foreground" />
+										<span>
+											{formatPhoneInternational(selectedContact.phoneNumber)}
+										</span>
 									</div>
 									<div className="flex items-center gap-2 text-sm">
 										<MailIcon className="size-4 text-muted-foreground" />

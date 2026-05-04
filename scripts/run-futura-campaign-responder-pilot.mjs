@@ -75,12 +75,16 @@ const DEFAULT_SINCE_DAYS = 30;
 const errors = [];
 
 if (flag("--live") && flag("--dry-run")) {
-	console.error("ERROR: --dry-run and --live are mutually exclusive. Pass one or neither (default is dry-run).");
+	console.error(
+		"ERROR: --dry-run and --live are mutually exclusive. Pass one or neither (default is dry-run).",
+	);
 	process.exit(1);
 }
 
 if (!workspaceId) {
-	errors.push("--workspace-id <uuid> is required (no env fallback for multi-tenancy)");
+	errors.push(
+		"--workspace-id <uuid> is required (no env fallback for multi-tenancy)",
+	);
 }
 if (!campaignId) {
 	errors.push("--campaign-id <uuid> is required");
@@ -96,9 +100,7 @@ if (errors.length > 0) {
 	}
 	console.error("");
 	console.error("Usage:");
-	console.error(
-		"  node scripts/run-futura-campaign-responder-pilot.mjs \\",
-	);
+	console.error("  node scripts/run-futura-campaign-responder-pilot.mjs \\");
 	console.error("    --workspace-id <uuid> \\");
 	console.error("    --campaign-id <uuid> \\");
 	console.error("    [--since <ISO timestamp>] \\");
@@ -126,13 +128,16 @@ const sinceDate = sinceArg
 	: new Date(Date.now() - DEFAULT_SINCE_DAYS * 24 * 60 * 60 * 1000);
 
 if (Number.isNaN(sinceDate.getTime())) {
-	console.error(`ERROR: --since value is not a valid ISO timestamp: ${sinceArg}`);
+	console.error(
+		`ERROR: --since value is not a valid ISO timestamp: ${sinceArg}`,
+	);
 	process.exit(1);
 }
 
 const since = sinceDate.toISOString();
 
-const rawLimit = limitArg !== undefined ? Number.parseInt(limitArg, 10) : DEFAULT_LIMIT;
+const rawLimit =
+	limitArg !== undefined ? Number.parseInt(limitArg, 10) : DEFAULT_LIMIT;
 if (Number.isNaN(rawLimit) || rawLimit < 1) {
 	console.error(`ERROR: --limit must be a positive integer, got: ${limitArg}`);
 	process.exit(1);
@@ -145,13 +150,21 @@ const limit = Math.min(rawLimit, MAX_LIMIT);
 
 if (isLive) {
 	console.error("");
-	console.error("!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!");
-	console.error("!!  LIVE MODE — drafts WILL be created in message_drafts   !!");
+	console.error(
+		"!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!",
+	);
+	console.error(
+		"!!  LIVE MODE — drafts WILL be created in message_drafts   !!",
+	);
 	console.error("!!  workspace:", workspaceId);
 	console.error("!!  campaign: ", campaignId);
 	console.error("!!  limit:    ", limit);
-	console.error("!!  Ctrl-C now to abort.                                    !!");
-	console.error("!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!");
+	console.error(
+		"!!  Ctrl-C now to abort.                                    !!",
+	);
+	console.error(
+		"!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!",
+	);
 	console.error("");
 	// Give operator 3 seconds to abort
 	await new Promise((res) => setTimeout(res, 3000));
@@ -172,7 +185,10 @@ if (!process.env.NEXT_PUBLIC_SUPABASE_URL && !process.env.SUPABASE_URL) {
 			const eqIdx = line.indexOf("=");
 			if (eqIdx === -1) continue;
 			const key = line.slice(0, eqIdx).trim();
-			const val = line.slice(eqIdx + 1).trim().replace(/^["']|["']$/g, "");
+			const val = line
+				.slice(eqIdx + 1)
+				.trim()
+				.replace(/^["']|["']$/g, "");
 			if (key && !process.env[key]) {
 				process.env[key] = val;
 			}
@@ -206,23 +222,31 @@ if (isLive) {
 	if (modelProvider === "anthropic") {
 		apiKey = process.env.ANTHROPIC_API_KEY;
 		if (!apiKey) {
-			console.error("ERROR: ANTHROPIC_API_KEY is required for --live --model-provider anthropic");
+			console.error(
+				"ERROR: ANTHROPIC_API_KEY is required for --live --model-provider anthropic",
+			);
 			process.exit(1);
 		}
 	} else if (modelProvider === "openai") {
 		apiKey = process.env.OPENAI_API_KEY;
 		if (!apiKey) {
-			console.error("ERROR: OPENAI_API_KEY is required for --live --model-provider openai");
+			console.error(
+				"ERROR: OPENAI_API_KEY is required for --live --model-provider openai",
+			);
 			process.exit(1);
 		}
 	} else if (modelProvider === "openrouter") {
 		apiKey = process.env.OPENROUTER_API_KEY;
 		if (!apiKey) {
-			console.error("ERROR: OPENROUTER_API_KEY is required for --live --model-provider openrouter");
+			console.error(
+				"ERROR: OPENROUTER_API_KEY is required for --live --model-provider openrouter",
+			);
 			process.exit(1);
 		}
 	} else {
-		console.error(`ERROR: Unknown --model-provider: ${modelProvider}. Must be anthropic|openai|openrouter`);
+		console.error(
+			`ERROR: Unknown --model-provider: ${modelProvider}. Must be anthropic|openai|openrouter`,
+		);
 		process.exit(1);
 	}
 }
@@ -236,15 +260,9 @@ const databasePkgPath = resolve(root, "packages/database");
 const domainPkgPath = resolve(root, "packages/domain");
 const aiPkgPath = resolve(root, "packages/ai");
 
-const requireFromDatabase = createRequire(
-	`${databasePkgPath}/package.json`,
-);
-const requireFromDomain = createRequire(
-	`${domainPkgPath}/package.json`,
-);
-const requireFromAi = createRequire(
-	`${aiPkgPath}/package.json`,
-);
+const requireFromDatabase = createRequire(`${databasePkgPath}/package.json`);
+const requireFromDomain = createRequire(`${domainPkgPath}/package.json`);
+const requireFromAi = createRequire(`${aiPkgPath}/package.json`);
 
 // Dynamic imports via tsx (available at dev time via npx)
 // The packages expose TypeScript source, we use tsx to transpile on-the-fly.
@@ -255,9 +273,7 @@ process.env.NEXT_PUBLIC_SUPABASE_URL = supabaseUrl;
 process.env.SUPABASE_SERVICE_ROLE_KEY = serviceRoleKey;
 
 // We use tsx (available in root devDependencies) to import TS workspace packages.
-const tsxBin =
-	process.env.TSX_BIN ??
-	resolve(root, "node_modules/.bin/tsx");
+const tsxBin = process.env.TSX_BIN ?? resolve(root, "node_modules/.bin/tsx");
 
 // Instead of tsx (which might not be available at root), we dynamically import
 // using the workspace package's resolved paths via jiti or tsx. Since the
@@ -376,7 +392,9 @@ const beforeCount = await (async () => {
 // ---------------------------------------------------------------------------
 
 console.log("=== Futura Campaign Responder Pilot Runner ===");
-console.log(`Mode:      ${isDryRun ? "DRY-RUN (no drafts will be created)" : "LIVE"}`);
+console.log(
+	`Mode:      ${isDryRun ? "DRY-RUN (no drafts will be created)" : "LIVE"}`,
+);
 console.log(`Workspace: ${workspaceId}`);
 console.log(`Campaign:  ${campaignId}`);
 console.log(`Window:    ${since} to now`);
@@ -387,7 +405,9 @@ console.log("");
 
 const { data: rawMessages, error: msgError } = await admin
 	.from("messages")
-	.select("id, conversation_id, contact_id, direction, created_at, body, payload, status, workspace_id")
+	.select(
+		"id, conversation_id, contact_id, direction, created_at, body, payload, status, workspace_id",
+	)
 	.eq("workspace_id", workspaceId)
 	.eq("direction", "inbound")
 	.gte("created_at", since)
@@ -411,8 +431,12 @@ if (messages.length === 0) {
 // Load conversations + contacts for exclusion filters
 // ---------------------------------------------------------------------------
 
-const conversationIds = [...new Set(messages.map((m) => m.conversation_id).filter(Boolean))];
-const contactIds = [...new Set(messages.map((m) => m.contact_id).filter(Boolean))];
+const conversationIds = [
+	...new Set(messages.map((m) => m.conversation_id).filter(Boolean)),
+];
+const contactIds = [
+	...new Set(messages.map((m) => m.contact_id).filter(Boolean)),
+];
 
 const { data: conversations, error: convError } = await admin
 	.from("conversations")
@@ -436,12 +460,8 @@ if (contactError) {
 	process.exit(1);
 }
 
-const conversationMap = new Map(
-	(conversations ?? []).map((c) => [c.id, c]),
-);
-const contactMap = new Map(
-	(contacts ?? []).map((c) => [c.id, c]),
-);
+const conversationMap = new Map((conversations ?? []).map((c) => [c.id, c]));
+const contactMap = new Map((contacts ?? []).map((c) => [c.id, c]));
 
 // ---------------------------------------------------------------------------
 // Exclusion filter pass
@@ -513,7 +533,9 @@ for (const msg of eligible) {
 			});
 		} catch (ctxErr) {
 			stats.errors++;
-			errorDetails.push(`  msg ${msgId}: context resolution failed — ${ctxErr.message}`);
+			errorDetails.push(
+				`  msg ${msgId}: context resolution failed — ${ctxErr.message}`,
+			);
 			continue;
 		}
 
@@ -577,7 +599,10 @@ for (const msg of eligible) {
 		});
 
 		// Tally opt_out classifications
-		if (classifierResult.route === "opt_out" && classifierResult.resolved === true) {
+		if (
+			classifierResult.route === "opt_out" &&
+			classifierResult.resolved === true
+		) {
 			stats.opt_out_classified++;
 		}
 
@@ -587,10 +612,10 @@ for (const msg of eligible) {
 		if (isDryRun) {
 			console.log(
 				`  [DRY-RUN] msg=${msgId} ` +
-				`kind=${campaignContext.kind} ` +
-				`classifier.resolved=${classifierResult.resolved} ` +
-				`classifier.route=${classifierResult.route ?? "unresolved"} ` +
-				`classifier.intent=${classifierResult.intent ?? "-"}`,
+					`kind=${campaignContext.kind} ` +
+					`classifier.resolved=${classifierResult.resolved} ` +
+					`classifier.route=${classifierResult.route ?? "unresolved"} ` +
+					`classifier.intent=${classifierResult.intent ?? "-"}`,
 			);
 			// Simulate what would happen
 			if (
@@ -670,8 +695,7 @@ const outboundCreated = afterCountError
 	? "UNKNOWN (count query failed)"
 	: (afterCount ?? 0) - beforeCount;
 
-const invariantOk =
-	!afterCountError && Number(outboundCreated) === 0;
+const invariantOk = !afterCountError && Number(outboundCreated) === 0;
 
 // ---------------------------------------------------------------------------
 // Audit summary
@@ -687,13 +711,17 @@ console.log(`Sampled:              ${messages.length} messages`);
 console.log(
 	`Excluded:             ${totalExcluded} (needs_human=${excluded.needs_human}, unsubscribed=${excluded.unsubscribed}, not_opted_in=${excluded.not_opted_in})`,
 );
-console.log(`Context-skipped:      ${stats.context_skipped} (different campaign / unsolicited)`);
+console.log(
+	`Context-skipped:      ${stats.context_skipped} (different campaign / unsolicited)`,
+);
 console.log(`Eligible:             ${eligible.length}`);
 console.log("");
 console.log("Results:");
 console.log(`  created_draft:       ${stats.created_draft}`);
 console.log(`  duplicate_skipped:   ${stats.duplicate_skipped}`);
-console.log(`  skipped_no_draft:    ${stats.skipped_no_draft} (no_reply/opt_out/blocked)`);
+console.log(
+	`  skipped_no_draft:    ${stats.skipped_no_draft} (no_reply/opt_out/blocked)`,
+);
 console.log(`  opt_out_classified:  ${stats.opt_out_classified}`);
 console.log(`  errors:              ${stats.errors}`);
 console.log("");

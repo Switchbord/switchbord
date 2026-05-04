@@ -160,6 +160,7 @@ export interface Campaign {
 	readonly queuedCount?: number;
 	readonly sentCount: number;
 	readonly deliveredCount: number;
+	readonly readCount: number;
 	readonly failedCount: number;
 	readonly metadata?: CampaignMetadataV1;
 	readonly autoArchiveAfterHours?: number | null;
