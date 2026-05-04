@@ -57,3 +57,7 @@ export type {
 	ModelPricingRow,
 	RecordLlmUsageInput,
 } from "./src/observability";
+
+// BORD-565: Futura campaign responder AI executor (server-only)
+export { runFuturaResponderExecutor } from "./src/campaign-responder/futura-executor";
+export type { FuturaResponderExecutorInput } from "./src/campaign-responder/futura-executor";
