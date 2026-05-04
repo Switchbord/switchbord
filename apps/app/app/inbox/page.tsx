@@ -116,6 +116,7 @@ const InboxPage = async ({
 				runtimeStatus={runtimeStatus}
 				templates={templates}
 				workspaceId={access.workspace.id}
+				channels={settingsOverview.channels}
 				currentOperator={currentOperator}
 				initialConversationId={initialConversationId}
 				initialContactId={initialContactId}

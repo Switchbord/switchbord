@@ -16,9 +16,11 @@ type FakeDb = {
 	conversation_labels: Row[];
 	conversations: Row[];
 	messages: Row[];
+	phone_number_routing: Row[];
 	template_categories: Row[];
 	templates: Row[];
 	workspace_members: Row[];
+	workspaces: Row[];
 };
 
 const createFakeAdmin = (seed: Partial<FakeDb>) => {
@@ -31,9 +33,11 @@ const createFakeAdmin = (seed: Partial<FakeDb>) => {
 		conversation_labels: [],
 		conversations: [],
 		messages: [],
+		phone_number_routing: [],
 		template_categories: [],
 		templates: [],
 		workspace_members: [],
+		workspaces: [{ id: "ws-1", metadata: { activeChannelId: "channel-1" } }],
 		...seed,
 	};
 	let nextConversationId = 1;

@@ -79,11 +79,38 @@ describe("/api/inbox/conversations", () => {
 		expect(startConversationForContactMock).toHaveBeenCalledWith(
 			"ws-1",
 			"contact-1",
+			undefined,
 		);
 		await expect(response.json()).resolves.toEqual({
 			mode: "created",
 			conversation,
 		});
+	});
+
+	it("passes an explicit channel id when starting a conversation", async () => {
+		startConversationForContactMock.mockResolvedValue({
+			mode: "created",
+			conversation,
+		});
+		const { POST } = await import("./route");
+
+		const response = await POST(
+			new Request("http://localhost/api/inbox/conversations", {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({
+					contactId: "contact-1",
+					channelId: "channel-2",
+				}),
+			}),
+		);
+
+		expect(response.status).toBe(201);
+		expect(startConversationForContactMock).toHaveBeenCalledWith(
+			"ws-1",
+			"contact-1",
+			"channel-2",
+		);
 	});
 
 	it("returns 200 when a conversation already exists for the contact", async () => {
