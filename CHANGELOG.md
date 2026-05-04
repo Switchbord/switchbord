@@ -24,6 +24,12 @@ Normal feature/fix PRs after a release do not need to bump the version if they a
 
 Current mismatch to fix after this PR: only `v0.0.1` exists as a git tag, while `package.json` is `0.12.1`. Before alpha, back-mint missing tags for deliberate release points only if the referenced commits are known and stable; otherwise start strict matching at the next release train (`v0.13.0`) and document earlier sections as historical reconstruction.
 
+## v0.15.33 — 2026-05-04
+
+### Changed
+- Inbox draft review card now surfaces responder metadata: route badge (color-coded by type), intent chip, confidence %, qualification fields (destination, date window, party size), and handoff indicator.
+- Reject button now shows an optional reason input before confirming, with reject state cleared when switching conversations.
+
 ## v0.15.32 — 2026-05-04
 
 ### Fixed
