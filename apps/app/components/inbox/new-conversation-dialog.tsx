@@ -18,13 +18,12 @@ import {
 	FieldLabel,
 } from "@repo/design-system/components/ui/field";
 import { Input } from "@repo/design-system/components/ui/input";
+import { PhoneInput } from "@repo/design-system/components/ui/phone-input";
 import { Separator } from "@repo/design-system/components/ui/separator";
 import type { Contact, Conversation } from "@repo/domain";
 import { MessageSquarePlusIcon, PlusIcon, SearchIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useEffect, useMemo, useState } from "react";
-
-const E164_REGEX = /^\+[1-9]\d{1,14}$/;
 
 type ContactSearchResponse = {
 	contacts?: Contact[];
@@ -157,7 +156,7 @@ export const NewConversationDialog = ({
 			setError(t("errors.enterName"));
 			return;
 		}
-		if (!E164_REGEX.test(phone)) {
+		if (!phone) {
 			setError(t("errors.enterPhone"));
 			return;
 		}
@@ -273,18 +272,17 @@ export const NewConversationDialog = ({
 								disabled={busy}
 							/>
 						</Field>
-						<Field>
-							<FieldLabel htmlFor="new-message-contact-phone">
-								{t("phoneLabel")}
-							</FieldLabel>
-							<Input
-								id="new-message-contact-phone"
-								placeholder="+15551234567"
-								value={phoneE164}
-								onChange={(event) => setPhoneE164(event.target.value)}
-								disabled={busy}
-							/>
-						</Field>
+			<Field>
+					<FieldLabel htmlFor="new-message-contact-phone">
+						{t("phoneLabel")}
+					</FieldLabel>
+					<PhoneInput
+						id="new-message-contact-phone"
+						value={phoneE164}
+						onChange={(e164) => setPhoneE164(e164)}
+						disabled={busy}
+					/>
+				</Field>
 						{error ? <FieldError>{error}</FieldError> : null}
 					</FieldGroup>
 				</div>
