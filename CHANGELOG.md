@@ -24,6 +24,11 @@ Normal feature/fix PRs after a release do not need to bump the version if they a
 
 Current mismatch to fix after this PR: only `v0.0.1` exists as a git tag, while `package.json` is `0.12.1`. Before alpha, back-mint missing tags for deliberate release points only if the referenced commits are known and stable; otherwise start strict matching at the next release train (`v0.13.0`) and document earlier sections as historical reconstruction.
 
+## v0.15.35 — 2026-05-04
+
+### Fixed
+- Template dispatch now validates WABA/channel ownership for campaign, transactional, and internal template-send paths, preventing a template bound to one WABA from being sent through a different-WABA channel while preserving legacy unbound templates.
+
 ## v0.15.34 — 2026-05-04
 
 ### Changed
