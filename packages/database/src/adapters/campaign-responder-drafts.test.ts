@@ -664,6 +664,80 @@ describe("runCampaignResponderDraftInSupabase", () => {
 		expect(db.messages).toHaveLength(2);
 		expect(db.outbox_jobs).toEqual([]);
 	});
+
+	it("23505 race fallback: throws when 23505 fires but re-read also finds nothing", async () => {
+		// Simulate an edge case where the DB fires a 23505 unique constraint violation
+		// during insert, but the subsequent re-read to find the winning row returns null
+		// (e.g. the winning insert was immediately deleted). The adapter should throw
+		// rather than silently succeed or panic.
+		const db = createBaseDb();
+
+		// Craft an admin that: (a) returns 23505 on insert, (b) returns null on the
+		// idempotency_key select (as if the winning row was already gone).
+		let insertCallCount = 0;
+		const fakeThrowing = {
+			from: (table: string) => ({
+				select: () => fakeThrowing.from(table),
+				eq: () => fakeThrowing.from(table),
+				gte: () => fakeThrowing.from(table),
+				lte: () => fakeThrowing.from(table),
+				order: () => fakeThrowing.from(table),
+				limit: () => fakeThrowing.from(table),
+				is: () => fakeThrowing.from(table),
+				insert: () => {
+					insertCallCount += 1;
+					return {
+						select: () => ({
+							single: () =>
+								Promise.resolve({
+									data: null,
+									error: {
+										code: "23505",
+										message:
+											'duplicate key value violates unique constraint "idx_message_drafts_workspace_idempotency"',
+									},
+								}),
+						}),
+					};
+				},
+				update: () => fakeThrowing.from(table),
+				maybeSingle: () => {
+					// Simulate the context reads (messages, conversations, etc.) from the real DB,
+					// but return null on the idempotency_key re-read after 23505.
+					const rows = (db as Record<string, Row[]>)[table] ?? [];
+					// If this looks like an idempotency_key lookup (message_drafts with no other data),
+					// return null to simulate the winning row being gone.
+					if (table === "message_drafts") {
+						return Promise.resolve({ data: null, error: null });
+					}
+					return Promise.resolve({ data: rows[0] ?? null, error: null });
+				},
+				single: () => {
+					const rows = (db as Record<string, Row[]>)[table] ?? [];
+					return Promise.resolve({ data: rows[0] ?? null, error: null });
+				},
+				// biome-ignore lint/suspicious/noThenProperty: fake Supabase query builder used in test
+				then: (resolve: (v: unknown) => unknown) => {
+					const rows = (db as Record<string, Row[]>)[table] ?? [];
+					return Promise.resolve({ data: rows, error: null }).then(resolve);
+				},
+			}),
+		};
+
+		// The adapter must throw (not return duplicate_skipped) when the re-read returns null
+		await expect(
+			runCampaignResponderDraftInSupabase(fakeThrowing as never, {
+				workspaceId: "ws-1",
+				inboundMessageId: "inbound-1",
+				agentId: "agent-1",
+				agentVersion: "test-agent-v1",
+				executeResponder: async () => createResponderOutput(),
+			}),
+		).rejects.toThrow();
+
+		// Insert was attempted (the 23505 path was exercised)
+		expect(insertCallCount).toBeGreaterThan(0);
+	});
 });
 
 describe("claimAcceptDraftInSupabase", () => {
