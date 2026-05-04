@@ -24,20 +24,45 @@ const isSelfHosted = () => keys().SELF_HOSTED === "true";
 
 const toBuffer = (value: string) => Buffer.from(value, "utf8");
 
-// BORD-157: Extract phone_number_id from Meta webhook payload for workspace routing
-const extractPhoneNumberId = (payload: unknown): string | undefined => {
+type MetaWebhookChange = {
+	readonly field?: unknown;
+	readonly value?: {
+		readonly metadata?: { readonly phone_number_id?: string };
+	};
+};
+
+type MetaWebhookEntry = {
+	readonly id?: unknown;
+	readonly changes?: readonly MetaWebhookChange[];
+};
+
+const extractWebhookEntries = (
+	payload: unknown,
+): readonly MetaWebhookEntry[] => {
+	const entries = (payload as { readonly entry?: unknown })?.entry;
+	return Array.isArray(entries) ? (entries as MetaWebhookEntry[]) : [];
+};
+
+const uniqueStrings = (values: readonly (string | undefined)[]) =>
+	Array.from(
+		new Set(values.filter((value): value is string => Boolean(value))),
+	);
+
+// BORD-575: Extract a single phone_number_id only when the payload is
+// unambiguous. Meta can batch multiple entries/changes; using entry[0]/change[0]
+// for the whole delivery can verify/store an event under the wrong channel.
+const extractUnambiguousPhoneNumberId = (
+	payload: unknown,
+): string | undefined => {
 	try {
-		const entry = (
-			payload as {
-				entry?: Array<{
-					changes?: Array<{
-						value?: { metadata?: { phone_number_id?: string } };
-					}>;
-				}>;
-			}
-		)?.entry?.[0];
-		const change = entry?.changes?.[0];
-		return change?.value?.metadata?.phone_number_id ?? undefined;
+		const ids = uniqueStrings(
+			extractWebhookEntries(payload).flatMap((entry) =>
+				(entry.changes ?? []).map(
+					(change) => change.value?.metadata?.phone_number_id,
+				),
+			),
+		);
+		return ids.length === 1 ? ids[0] : undefined;
 	} catch {
 		return undefined;
 	}
@@ -55,9 +80,7 @@ const extractTemplateLifecycleWabaId = (
 	payload: unknown,
 ): string | undefined => {
 	try {
-		const entries = (payload as { entry?: Array<Record<string, unknown>> })
-			?.entry;
-		for (const entry of entries ?? []) {
+		for (const entry of extractWebhookEntries(payload)) {
 			const changes = Array.isArray(entry.changes) ? entry.changes : [];
 			const hasTemplateLifecycleChange = changes.some((change) => {
 				if (!change || typeof change !== "object" || Array.isArray(change)) {
@@ -190,7 +213,7 @@ export const ingestMetaWebhook = async (
 	let resolvedWabaId: string | undefined;
 	try {
 		const quickParse = JSON.parse(rawBody) as unknown;
-		const earlyPhoneNumberId = extractPhoneNumberId(quickParse);
+		const earlyPhoneNumberId = extractUnambiguousPhoneNumberId(quickParse);
 		resolvedWabaId = extractTemplateLifecycleWabaId(quickParse);
 		if (earlyPhoneNumberId) {
 			resolvedWorkspaceId =
@@ -314,7 +337,7 @@ export const ingestMetaWebhook = async (
 
 	const summary = summarizeWebhookEnvelope(payload.data);
 	// BORD-157: Extract phone_number_id for workspace routing
-	const phoneNumberId = extractPhoneNumberId(payload.data);
+	const phoneNumberId = extractUnambiguousPhoneNumberId(payload.data);
 	const wabaId = resolvedWabaId ?? extractTemplateLifecycleWabaId(payload.data);
 	const webhookEvent = await recordWebhookEvent({
 		source,

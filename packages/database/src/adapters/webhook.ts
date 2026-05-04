@@ -682,8 +682,10 @@ export const recordWebhookEventRowInSupabase = async (
 		}
 	}
 
-	// Last resort: single-workspace — use the only workspace that exists
-	if (!resolvedWorkspaceId) {
+	// Last resort is allowed only for explicit single-tenant self-hosted installs.
+	// Hosted/SaaS must fail closed instead of storing an unrouteable webhook on
+	// whichever workspace happens to be first.
+	if (!resolvedWorkspaceId && keys().SELF_HOSTED === "true") {
 		// biome-ignore lint/suspicious/noExplicitAny: Supabase dynamic query builder
 		const singleWorkspace = await (admin as any)
 			.from("workspaces")
