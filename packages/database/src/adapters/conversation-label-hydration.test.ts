@@ -168,4 +168,37 @@ describe("conversation label hydration", () => {
 			filterConversationIdsByAssignees(admin as never, "ws-1", ["operator-1"]),
 		).resolves.toEqual(["conv-additive", "conv-legacy"]);
 	});
+
+	it("finds conversations assigned through additive or legacy assignee fields", async () => {
+		const admin = createFakeAdmin({
+			conversation_assignees: [
+				{
+					workspace_id: "ws-1",
+					conversation_id: "conv-additive",
+					user_id: "operator-1",
+				},
+				{
+					workspace_id: "ws-2",
+					conversation_id: "conv-other-workspace",
+					user_id: "operator-1",
+				},
+			],
+			conversations: [
+				{
+					id: "conv-legacy",
+					workspace_id: "ws-1",
+					assignee_user_id: "operator-1",
+				},
+				{
+					id: "conv-unmatched",
+					workspace_id: "ws-1",
+					assignee_user_id: "operator-2",
+				},
+			],
+		});
+
+		await expect(
+			filterConversationIdsByAssignees(admin as never, "ws-1", ["operator-1"]),
+		).resolves.toEqual(["conv-additive", "conv-legacy"]);
+	});
 });

@@ -990,6 +990,27 @@ export const InboxWorkspace = ({
 		],
 	);
 
+	const serverFilterKey = useMemo(() => {
+		const assigneeIds = filters.assigneeIds ?? [];
+		const activeAssigneeIds = assigneeIds.length
+			? assigneeIds
+			: filters.assignedToMe && currentOperator?.id
+				? [currentOperator.id]
+				: [];
+		return JSON.stringify({
+			assigneeIds: [...activeAssigneeIds].sort(),
+			labelIds: [...(filters.labelIds ?? [])].sort(),
+			showArchived: filters.showArchived,
+		});
+	}, [
+		currentOperator?.id,
+		filters.assignedToMe,
+		filters.assigneeIds,
+		filters.labelIds,
+		filters.showArchived,
+	]);
+	const lastServerFilterKeyRef = useRef(serverFilterKey);
+
 	const loadMoreConversations = useCallback(async () => {
 		if (isLoadingMore || !hasMoreConversations) return;
 		setIsLoadingMore(true);
@@ -1400,6 +1421,14 @@ export const InboxWorkspace = ({
 		},
 		[appendConversationFilterParams],
 	);
+
+	useEffect(() => {
+		if (lastServerFilterKeyRef.current === serverFilterKey) return;
+		lastServerFilterKeyRef.current = serverFilterKey;
+		void refreshConversations();
+		setHasMoreConversations(true);
+		setArchivedLoaded(false);
+	}, [refreshConversations, serverFilterKey]);
 
 	// When the Archive section is activated, load archived conversations into
 	// localConversations so filterConversations can split them client-side.
