@@ -1469,6 +1469,12 @@ export const InboxWorkspace = ({
 		};
 	}, []);
 
+	useEffect(() => {
+		void refreshConversations();
+		setHasMoreConversations(true);
+		setArchivedLoaded(false);
+	}, [refreshConversations]);
+
 	// Reflect unread count in the browser tab title so operators who run
 	// Switchbord in a pinned tab can spot new inbound messages without
 	// switching windows. Resets to a plain label on unmount so other pages

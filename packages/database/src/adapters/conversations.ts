@@ -636,9 +636,22 @@ export const filterConversationIdsByLabels = async (
 		labelIdsByConversation.get(link.conversation_id)?.add(link.label_id);
 	}
 
-	return [...labelIdsByConversation.entries()]
+	const matchedConversationIds = [...labelIdsByConversation.entries()]
 		.filter(([, present]) => labelIds.every((labelId) => present.has(labelId)))
 		.map(([conversationId]) => conversationId);
+	if (matchedConversationIds.length === 0) return [];
+
+	const scopedConversationResult = await admin
+		.from("conversations")
+		.select("id")
+		.eq("workspace_id", workspaceId)
+		.in("id", matchedConversationIds);
+	if (scopedConversationResult.error) {
+		throw new Error(
+			`scope label-filtered conversations: ${scopedConversationResult.error.message}`,
+		);
+	}
+	return (scopedConversationResult.data ?? []).map((row) => row.id);
 };
 
 export const buildQuickActions = (

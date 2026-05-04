@@ -60,19 +60,18 @@ const parseRepeatedStrings = (
 	params: URLSearchParams,
 	keys: readonly string[],
 ) => {
-	const values = Array.from(
-		new Set(
-			keys
-				.flatMap((key) => params.getAll(key))
-				.flatMap((value) => value.split(","))
-				.map((value) => value.trim())
-				.filter((value) => value.length > 0 && value.length <= 128),
-		),
-	);
-	if (values.length > MAX_FILTER_VALUES) {
+	const rawValues = keys
+		.flatMap((key) => params.getAll(key))
+		.flatMap((value) => value.split(","))
+		.map((value) => value.trim())
+		.filter((value) => value.length > 0);
+	if (
+		rawValues.length > MAX_FILTER_VALUES ||
+		rawValues.some((value) => value.length > 128)
+	) {
 		throw new Error("invalid_filters");
 	}
-	return values;
+	return Array.from(new Set(rawValues));
 };
 
 const resolveInboxAccess = async (request: Request) => {

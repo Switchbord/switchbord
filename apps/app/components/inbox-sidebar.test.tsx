@@ -327,7 +327,45 @@ describe("InboxSidebar", () => {
 			</InboxSidebar>,
 		);
 
-		expect(screen.getByText("Contact urgent")).toBeTruthy();
+		expect(screen.getAllByText("Contact urgent").length).toBeGreaterThan(0);
+		expect(screen.queryByText("Contact normal")).toBeNull();
+	});
+
+	it("filters visible conversation rows by canonical tag ids when no labels map is passed", () => {
+		renderWithIntl(
+			<InboxSidebar
+				conversations={[
+					makeConversation({
+						id: "urgent",
+						lastMessageAt: "2026-04-26T10:00:00Z",
+						tags: [{ id: "label-urgent", label: "Urgent", tone: "neutral" }],
+					}),
+					makeConversation({
+						id: "normal",
+						lastMessageAt: "2026-04-26T09:00:00Z",
+					}),
+				]}
+				workspaceLabels={[
+					{
+						id: "label-urgent",
+						workspace_id: "ws-1",
+						name: "Urgent",
+						color: "#dc2626",
+						created_at: "2026-04-26T00:00:00Z",
+					},
+				]}
+				onLabelFilterChange={() => {}}
+				selectedLabelIds={["label-urgent"]}
+				onSelect={() => {}}
+				onUnreadToggle={() => {}}
+				selectedId={null}
+				unreadOnly={false}
+			>
+				<div />
+			</InboxSidebar>,
+		);
+
+		expect(screen.getAllByText("Contact urgent").length).toBeGreaterThan(0);
 		expect(screen.queryByText("Contact normal")).toBeNull();
 	});
 

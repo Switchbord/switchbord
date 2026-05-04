@@ -93,6 +93,7 @@ describe("conversation label hydration", () => {
 			conversation_label_links: [
 				{ conversation_id: "conv-1", label_id: "label-a" },
 			],
+			conversations: [{ id: "conv-1", workspace_id: "ws-1" }],
 		});
 
 		await expect(
@@ -113,7 +114,12 @@ describe("conversation label hydration", () => {
 				{ conversation_id: "conv-1", label_id: "label-a" },
 				{ conversation_id: "conv-1", label_id: "label-b" },
 				{ conversation_id: "conv-2", label_id: "label-a" },
-				{ conversation_id: "conv-3", label_id: "label-other" },
+				{ conversation_id: "conv-3", label_id: "label-a" },
+			],
+			conversations: [
+				{ id: "conv-1", workspace_id: "ws-1" },
+				{ id: "conv-2", workspace_id: "ws-1" },
+				{ id: "conv-3", workspace_id: "ws-2" },
 			],
 		});
 
@@ -122,6 +128,45 @@ describe("conversation label hydration", () => {
 				labelNames: ["Urgent", "Follow up"],
 			}),
 		).resolves.toEqual(["conv-1"]);
+
+		await expect(
+			filterConversationIdsByLabels(admin as never, "ws-1", {
+				labelIds: ["label-a"],
+			}),
+		).resolves.toEqual(["conv-1", "conv-2"]);
+	});
+
+	it("finds conversations assigned through additive or legacy assignee fields", async () => {
+		const admin = createFakeAdmin({
+			conversation_assignees: [
+				{
+					workspace_id: "ws-1",
+					conversation_id: "conv-additive",
+					user_id: "operator-1",
+				},
+				{
+					workspace_id: "ws-2",
+					conversation_id: "conv-other-workspace",
+					user_id: "operator-1",
+				},
+			],
+			conversations: [
+				{
+					id: "conv-legacy",
+					workspace_id: "ws-1",
+					assignee_user_id: "operator-1",
+				},
+				{
+					id: "conv-unmatched",
+					workspace_id: "ws-1",
+					assignee_user_id: "operator-2",
+				},
+			],
+		});
+
+		await expect(
+			filterConversationIdsByAssignees(admin as never, "ws-1", ["operator-1"]),
+		).resolves.toEqual(["conv-additive", "conv-legacy"]);
 	});
 
 	it("finds conversations assigned through additive or legacy assignee fields", async () => {
