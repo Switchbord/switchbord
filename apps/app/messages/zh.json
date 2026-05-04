@@ -1079,7 +1079,10 @@
 				"enterPhone": "请输入 E.164 格式的电话号码，例如 +155****4567。",
 				"duplicatePhone": "已存在使用此电话号码的联系人。请在上方搜索。",
 				"create": "无法创建此联系人。"
-			}
+			},
+			"channelLabel": "Send from",
+			"channelDescription": "Choose which active WhatsApp phone number opens this new thread.",
+			"defaultChannel": "Default"
 		},
 		"messageBubble": {
 			"draft": "草稿",

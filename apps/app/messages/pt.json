@@ -1079,7 +1079,10 @@
 				"enterPhone": "Digite o número no formato E.164, ex. +155****4567.",
 				"duplicatePhone": "Já existe um contato com este número. Pesquise acima.",
 				"create": "Não foi possível criar este contato."
-			}
+			},
+			"channelLabel": "Send from",
+			"channelDescription": "Choose which active WhatsApp phone number opens this new thread.",
+			"defaultChannel": "Default"
 		},
 		"messageBubble": {
 			"draft": "Rascunho",
