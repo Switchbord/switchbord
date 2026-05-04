@@ -311,7 +311,9 @@ export const executeOutboxJobInSupabase = async (
 		const journeyId =
 			typeof payload?.journeyId === "string" ? payload.journeyId : null;
 		const channelId =
-			typeof payload?.channelId === "string" ? payload.channelId : null;
+			typeof payload?.channelId === "string"
+				? payload.channelId
+				: job.channel_id;
 		const triggerContext =
 			payload?.triggerContext != null &&
 			typeof payload.triggerContext === "object" &&
@@ -846,6 +848,7 @@ export const executeOutboxJobInSupabase = async (
 			await queueOutboxJobInSupabase(
 				admin,
 				{
+					channelId: conversation.channel_id,
 					jobType: "message.dispatch",
 					priority: 80,
 					dedupeKey: `${conversationId}:${insertResult.data.id}`,

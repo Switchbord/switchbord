@@ -292,6 +292,7 @@ export const queueJourneyResumeForInboundReply = async (
 	await queueOutboxJobInSupabase(
 		admin,
 		{
+			channelId: input.channelId ?? wait.channel_id ?? null,
 			jobType: "journey.resume",
 			dedupeKey: `journey.resume:${wait.id}`,
 			payload: {

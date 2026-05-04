@@ -3282,6 +3282,7 @@ export const dispatchCampaignInSupabase = async (
 			await queueCampaignOutboxJobIdempotentlyInSupabase(
 				admin,
 				{
+					channelId: campaign.channel_id,
 					jobType: "message.dispatch",
 					priority: 40, // template priority
 					dedupeKey: CAMPAIGN_RECIPIENT_MESSAGE_DISPATCH_DEDUPE_KEY(

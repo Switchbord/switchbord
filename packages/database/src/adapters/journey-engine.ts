@@ -116,6 +116,11 @@ type JourneyRunRow = {
 	context: Record<string, unknown>;
 };
 
+const requireRunChannelId = (run: JourneyRunRow, nodeId: string): string => {
+	if (run.channel_id) return run.channel_id;
+	throw new Error(`journey_channel_required:${nodeId}`);
+};
+
 export type JourneyRunWaitSnapshot = {
 	id: string;
 	journey_run_id: string;
@@ -284,7 +289,7 @@ const executeLoop = async (
 					// Find or create conversation for this contact + channel
 					const conv = await findOrCreateConversation(admin, {
 						workspaceId: run.workspace_id,
-						channelId: run.channel_id ?? run.workspace_id,
+						channelId: requireRunChannelId(run, node.id),
 						contactId: run.contact_id,
 						timestamp: nowIso(),
 					});
@@ -311,7 +316,7 @@ const executeLoop = async (
 					const cfg = nodeData.config;
 					const conv = await findOrCreateConversation(admin, {
 						workspaceId: run.workspace_id,
-						channelId: run.channel_id ?? run.workspace_id,
+						channelId: requireRunChannelId(run, node.id),
 						contactId: run.contact_id,
 						timestamp: nowIso(),
 					});
@@ -334,7 +339,7 @@ const executeLoop = async (
 					const cfg = nodeData.config;
 					const conv = await findOrCreateConversation(admin, {
 						workspaceId: run.workspace_id,
-						channelId: run.channel_id ?? run.workspace_id,
+						channelId: requireRunChannelId(run, node.id),
 						contactId: run.contact_id,
 						timestamp: nowIso(),
 					});
@@ -490,7 +495,7 @@ const executeLoop = async (
 					const cfg = nodeData.config;
 					const conv = await findOrCreateConversation(admin, {
 						workspaceId: run.workspace_id,
-						channelId: run.channel_id ?? run.workspace_id,
+						channelId: requireRunChannelId(run, node.id),
 						contactId: run.contact_id,
 						timestamp: nowIso(),
 					});
