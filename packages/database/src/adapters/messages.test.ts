@@ -5,6 +5,7 @@ import {
 	applyProviderStatusUpdate,
 	failMessageDispatchInSupabase,
 	findOrCreateOutboundConversationInSupabase,
+	loadMessageDispatchContext,
 } from "./messages";
 
 type Row = Record<string, unknown>;
@@ -47,6 +48,7 @@ const createFakeAdmin = (seed: Partial<FakeDb>) => {
 		private filters: Array<(row: Row) => boolean> = [];
 		private orderBy: { column: string; ascending: boolean } | null = null;
 		private limitCount: number | null = null;
+		private rangeStart = 0;
 
 		constructor(private readonly table: keyof FakeDb) {}
 
@@ -56,6 +58,12 @@ const createFakeAdmin = (seed: Partial<FakeDb>) => {
 
 		eq(column: string, value: unknown) {
 			this.filters.push((row) => row[column] === value);
+			return this;
+		}
+
+		in(column: string, values: readonly unknown[]) {
+			const valueSet = new Set(values);
+			this.filters.push((row) => valueSet.has(row[column]));
 			return this;
 		}
 
@@ -70,6 +78,7 @@ const createFakeAdmin = (seed: Partial<FakeDb>) => {
 		}
 
 		range(start: number, end: number) {
+			this.rangeStart = start;
 			this.limitCount = Math.max(0, end - start + 1);
 			return this;
 		}
@@ -163,7 +172,7 @@ const createFakeAdmin = (seed: Partial<FakeDb>) => {
 				});
 			}
 			if (this.limitCount !== null) {
-				rows = rows.slice(0, this.limitCount);
+				rows = rows.slice(this.rangeStart, this.rangeStart + this.limitCount);
 			}
 			return rows;
 		}
@@ -311,20 +320,169 @@ const createContact = (overrides: Row = {}): Row => ({
 const createChannel = (overrides: Row = {}): Row => ({
 	id: "channel-1",
 	workspace_id: "ws-1",
+	provider: "meta_whatsapp_cloud",
+	channel_type: "production",
+	phone_number_id: "phone-channel-1",
+	phone_number_e164: "+155****0001",
+	waba_id: "waba-1",
 	is_active: true,
+	created_at: baseTimestamp,
+	updated_at: baseTimestamp,
 	...overrides,
 });
 
 const createTemplate = (overrides: Row = {}): Row => ({
 	id: "template-1",
 	workspace_id: "ws-1",
+	channel_id: "channel-1",
 	name: "approved_template",
 	locale: "it",
 	category: "utility",
 	status: "approved",
 	workspace_hidden: false,
+	components: [],
+	variables: [],
+	preview: "",
+	last_synced_at: baseTimestamp,
+	created_at: baseTimestamp,
 	updated_at: baseTimestamp,
 	...overrides,
+});
+
+const createConversation = (overrides: Row = {}): Row => ({
+	id: "conversation-1",
+	workspace_id: "ws-1",
+	channel_id: "channel-1",
+	contact_id: "contact-1",
+	status: "open",
+	service_window_state: "template_only",
+	service_window_closes_at: null,
+	last_message_at: baseTimestamp,
+	...overrides,
+});
+
+const createQueuedTemplateMessage = (overrides: Row = {}): Row => ({
+	id: "message-1",
+	workspace_id: "ws-1",
+	conversation_id: "conversation-1",
+	channel_id: "channel-1",
+	contact_id: "contact-1",
+	client_message_id: "client-message-1",
+	direction: "outbound",
+	status: "queued",
+	send_mode: "template",
+	author_label: "Operator",
+	body: "Template message",
+	template_name: "approved_template",
+	payload: { templateLocale: "it" },
+	created_at: baseTimestamp,
+	updated_at: baseTimestamp,
+	error_code: null,
+	provider_message_id: null,
+	...overrides,
+});
+
+describe("loadMessageDispatchContext", () => {
+	it("fails closed when the only matching template belongs to a different WABA", async () => {
+		const { admin } = createFakeAdmin({
+			channels: [
+				createChannel({ id: "channel-a", waba_id: "waba-a" }),
+				createChannel({
+					id: "channel-b",
+					waba_id: "waba-b",
+					phone_number_id: "phone-channel-b",
+				}),
+			],
+			contacts: [createContact()],
+			conversations: [createConversation({ channel_id: "channel-b" })],
+			messages: [
+				createQueuedTemplateMessage({
+					channel_id: "channel-b",
+					template_name: "shared_template",
+					payload: { templateLocale: "it" },
+				}),
+			],
+			templates: [
+				createTemplate({
+					id: "template-a",
+					channel_id: "channel-a",
+					name: "shared_template",
+					locale: "it",
+					updated_at: "2026-04-28T11:00:00.000Z",
+				}),
+			],
+		});
+		const job = {
+			id: "job-1",
+			workspace_id: "ws-1",
+			payload: { messageId: "message-1", templateLocale: "it" } as Json,
+		} as SupabaseRow<"outbox_jobs">;
+
+		await expect(
+			loadMessageDispatchContext(admin as never, job),
+		).rejects.toThrow(
+			"load template for dispatch shared_template: missing data",
+		);
+	});
+
+	it("allows a template scoped to another phone channel under the same WABA", async () => {
+		const { admin } = createFakeAdmin({
+			channels: [
+				createChannel({ id: "channel-a", waba_id: "waba-shared" }),
+				createChannel({
+					id: "channel-b",
+					waba_id: "waba-shared",
+					phone_number_id: "phone-channel-b",
+				}),
+			],
+			contacts: [createContact()],
+			conversations: [createConversation({ channel_id: "channel-b" })],
+			messages: [
+				createQueuedTemplateMessage({
+					channel_id: "channel-b",
+					template_name: "shared_template",
+					payload: { templateLocale: "it" },
+				}),
+			],
+			templates: [
+				createTemplate({
+					id: "template-a",
+					channel_id: "channel-a",
+					name: "shared_template",
+					locale: "it",
+				}),
+			],
+		});
+		const job = {
+			id: "job-1",
+			workspace_id: "ws-1",
+			payload: { messageId: "message-1", templateLocale: "it" } as Json,
+		} as SupabaseRow<"outbox_jobs">;
+
+		const context = await loadMessageDispatchContext(admin as never, job);
+
+		expect(context.channel.id).toBe("channel-b");
+		expect(context.template?.id).toBe("template-a");
+	});
+
+	it("fails closed when the selected channel has no WABA", async () => {
+		const { admin } = createFakeAdmin({
+			channels: [createChannel({ waba_id: "" })],
+			contacts: [createContact()],
+			conversations: [createConversation()],
+			messages: [createQueuedTemplateMessage()],
+			templates: [createTemplate()],
+		});
+		const job = {
+			id: "job-1",
+			workspace_id: "ws-1",
+			payload: { messageId: "message-1", templateLocale: "it" } as Json,
+		} as SupabaseRow<"outbox_jobs">;
+
+		await expect(
+			loadMessageDispatchContext(admin as never, job),
+		).rejects.toThrow("template_waba_required");
+	});
 });
 
 describe("findOrCreateOutboundConversationInSupabase", () => {

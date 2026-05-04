@@ -10,6 +10,7 @@
 import {
 	createAdminClient,
 	listTemplates,
+	readPrimaryChannel,
 	resolveWorkspaceSecret,
 } from "@repo/database";
 import { createMetaTemplate, deleteMetaTemplate } from "@repo/whatsapp";
@@ -17,30 +18,6 @@ import type { NextRequest } from "next/server";
 import { resolveDefaultWorkspaceId } from "@/lib/workspace-resolver";
 
 // ---------------------------------------------------------------------------
-// Helpers — resolve WABA ID and Meta access token for a workspace
-// ---------------------------------------------------------------------------
-
-/**
- * Attempt to resolve the WABA ID for a workspace.
- * Checks the `channels` table's waba_id column (the canonical source),
- * falling back gracefully if nothing is found.
- */
-const resolveWabaId = async (workspaceId: string): Promise<string | null> => {
-	try {
-		const admin = createAdminClient();
-		const result = await admin
-			.from("channels")
-			.select("waba_id")
-			.eq("workspace_id", workspaceId)
-			.order("created_at", { ascending: false })
-			.limit(1)
-			.maybeSingle();
-		return result.data?.waba_id ?? null;
-	} catch {
-		return null;
-	}
-};
-
 // workspaceId resolved via resolveDefaultWorkspaceId from @/lib/workspace-resolver
 
 // ---------------------------------------------------------------------------
@@ -132,15 +109,9 @@ export const POST = async (req: NextRequest) => {
 		);
 	}
 
-	// Resolve channel for channel_id FK
-	const channelResult = await admin
-		.from("channels")
-		.select("id, waba_id")
-		.eq("workspace_id", workspaceId)
-		.order("created_at", { ascending: false })
-		.limit(1)
-		.maybeSingle();
-	const channelId = channelResult.data?.id ?? null;
+	// Resolve canonical/default channel for channel_id FK and WABA scoping.
+	const channel = await readPrimaryChannel(admin, workspaceId);
+	const channelId = channel.id || null;
 
 	// ---------------------------------------------------------------------------
 	// 1. Insert into local DB first (status = pending_approval)
@@ -194,8 +165,7 @@ export const POST = async (req: NextRequest) => {
 	let metaWarning: string | undefined;
 
 	try {
-		const wabaId =
-			channelResult.data?.waba_id ?? (await resolveWabaId(workspaceId));
+		const wabaId = channel.wabaId;
 
 		if (!wabaId) {
 			metaWarning =
@@ -280,10 +250,10 @@ export const DELETE = async (req: NextRequest) => {
 
 	const admin = createAdminClient();
 
-	// Fetch the template row to get name and workspace
+	// Fetch the template row to get name, workspace, and owning channel/WABA.
 	const fetchResult = await admin
 		.from("templates")
-		.select("id, name, workspace_id, meta_template_id")
+		.select("id, name, workspace_id, channel_id, meta_template_id")
 		.eq("id", templateId)
 		.maybeSingle();
 
@@ -302,6 +272,7 @@ export const DELETE = async (req: NextRequest) => {
 		id: string;
 		name: string;
 		workspace_id: string;
+		channel_id: string | null;
 		meta_template_id: string | null;
 	};
 
@@ -311,11 +282,25 @@ export const DELETE = async (req: NextRequest) => {
 	let metaWarning: string | undefined;
 
 	try {
-		const wabaId = await resolveWabaId(template.workspace_id);
+		let wabaId: string | null = null;
+		if (template.channel_id) {
+			const templateChannelResult = await admin
+				.from("channels")
+				.select("id, waba_id")
+				.eq("id", template.channel_id)
+				.eq("workspace_id", template.workspace_id)
+				.maybeSingle();
+			if (templateChannelResult.error) {
+				throw new Error(
+					`Failed to fetch template channel: ${templateChannelResult.error.message}`,
+				);
+			}
+			wabaId = templateChannelResult.data?.waba_id ?? null;
+		}
 
 		if (!wabaId) {
 			metaWarning =
-				"[BORD-290] Skipping Meta template deletion: no WABA ID found. Deleting from local DB only.";
+				"[BORD-290] Skipping Meta template deletion: no WABA ID found for the template channel. Deleting from local DB only.";
 			console.warn(metaWarning);
 		} else {
 			const accessToken = await resolveWorkspaceSecret(

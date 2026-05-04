@@ -31,6 +31,7 @@ import {
 	resolveEffectiveProviderApiVersion,
 	toJson,
 } from "./shared";
+import { loadTemplateForChannelWaba } from "./template-waba-scope";
 import { fetchTemplatesForWorkspace } from "./templates";
 import { ensureDefaultChannel, resolveWorkspaceContext } from "./workspaces";
 
@@ -1406,26 +1407,13 @@ export const loadMessageDispatchContext = async (
 				? payload.templateLocale
 				: undefined;
 
-		const templateQuery = admin
-			.from("templates")
-			.select("*")
-			.eq("workspace_id", job.workspace_id)
-			.eq("name", message.template_name);
-
-		if (templateLocale) {
-			templateQuery.eq("locale", templateLocale);
-		}
-
-		const templateResult = await templateQuery
-			.order("updated_at", { ascending: false })
-			.limit(1)
-			.maybeSingle();
-
-		template = expectData(
-			templateResult.data,
-			templateResult.error,
-			`load template for dispatch ${message.template_name}`,
-		);
+		template = await loadTemplateForChannelWaba(admin, {
+			workspaceId: job.workspace_id,
+			selectedChannel: channel,
+			name: message.template_name,
+			locale: templateLocale,
+			notFoundMessage: `load template for dispatch ${message.template_name}: missing data`,
+		});
 	}
 
 	return {
