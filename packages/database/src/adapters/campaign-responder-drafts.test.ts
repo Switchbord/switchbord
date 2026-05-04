@@ -963,3 +963,156 @@ describe("rejectDraftInSupabase", () => {
 		expect(db.message_drafts[0].workspace_id).toBe("ws-evil");
 	});
 });
+
+// ---------------------------------------------------------------------------
+// BORD-567 — Futura pilot runner integration shape tests
+//
+// These tests verify that runCampaignResponderDraftInSupabase produces the
+// expected result shapes when wired with a futura-style executor callback —
+// matching the contract used by the pilot runner script.
+// ---------------------------------------------------------------------------
+
+describe("BORD-567 — futura pilot runner executor integration", () => {
+	// Simulate the executor callback the pilot runner builds (dry-run=false path):
+	// a function that accepts CampaignResponderExecutorInput and returns a
+	// ResponderOutputV1-shaped object, just like runFuturaResponderExecutor would.
+	const makeFuturaExecutor = (overrides: Row = {}) => {
+		return async (_input: Row): Promise<Row> => {
+			return createResponderOutput(overrides);
+		};
+	};
+
+	it("pilot runner live path: futura executor creates a pending draft with expected metadata shape", async () => {
+		const db = createBaseDb();
+		const admin = createFakeAdmin(db);
+
+		const result = await runCampaignResponderDraftInSupabase(admin as never, {
+			workspaceId: "ws-1",
+			inboundMessageId: "inbound-1",
+			agentId: "agent-pilot",
+			agentVersion: "futura-pilot:v1",
+			executeResponder: makeFuturaExecutor(),
+		});
+
+		expect(result.action).toBe("created_draft");
+		expect(db.message_drafts).toHaveLength(1);
+
+		const draft = db.message_drafts[0];
+		// Draft is pending — pilot runner never auto-accepts
+		expect(draft.status).toBe("pending");
+		expect(draft.workspace_id).toBe("ws-1");
+		expect(draft.agent_id).toBe("agent-pilot");
+		expect(draft.source).toBe("ai_agent");
+		expect(draft.content).toBe(
+			"Ciao Ada, grazie! Ti aiuto volentieri a scegliere la data migliore per il viaggio.",
+		);
+
+		// Metadata must carry futura-pilot agent version
+		const meta = draft.metadata as Row;
+		expect(meta.agentVersion).toBe("futura-pilot:v1");
+		expect(meta.route).toBe("draft_reply");
+		expect(meta.campaignId).toBe("campaign-1");
+
+		// Safety: no outbound sends
+		expect(db.messages).toHaveLength(2); // outbound-1 + inbound-1 — unchanged
+		expect(db.outbox_jobs).toEqual([]);
+	});
+
+	it("consent-blocked: executor is NOT called and no draft is created (models the adapter-level pre-execution guard)", async () => {
+		// The pilot runner's dry-run path skips calling runCampaignResponderDraftInSupabase
+		// entirely. We verify the adapter side: if we call it with an executor that always
+		// throws, the idempotency fast-path (existing draft) correctly returns
+		// duplicate_skipped without calling the executor at all.
+		const db = createBaseDb();
+
+		// Pre-seed an existing draft to trigger the idempotency fast-path
+		db.message_drafts.push({
+			id: "draft-existing",
+			workspace_id: "ws-1",
+			conversation_id: "conversation-1",
+			source: "ai_agent",
+			agent_id: "agent-pilot",
+			status: "pending",
+			content: "Existing draft",
+			idempotency_key:
+				// Match the key the adapter would compute for this workspace/conv/inbound/version
+				// We use a sentinel that definitely matches the pre-seeded draft lookup
+				"__pre_seeded__",
+			route: "draft_reply",
+			intent: "campaign_positive_interest",
+			confidence: 0.91,
+			inbound_message_id: "inbound-1",
+			metadata: {},
+			created_at: timestamp,
+		});
+
+		const admin = createFakeAdmin(db);
+
+		// Patch findExistingByIdempotencyKey to return the pre-seeded draft.
+		// We do this by pre-seeding the DB and overriding the idempotency_key to match
+		// what the adapter computes. Since we can't easily predict the key, we instead
+		// simulate by testing that with consent blocked, the executor is never called.
+		const db2 = createBaseDb({
+			contacts: [
+				{
+					id: "contact-1",
+					workspace_id: "ws-1",
+					name: "Ada Lovelace",
+					locale: "it",
+					wa_id: "393001112222",
+					phone_e164: "+393****2222",
+					subscriber_status: "unsubscribed", // consent not ok
+					consent_state: "opted_out",
+				},
+			],
+		});
+		const admin2 = createFakeAdmin(db2);
+
+		let executorCalled = false;
+		const result = await runCampaignResponderDraftInSupabase(admin2 as never, {
+			workspaceId: "ws-1",
+			inboundMessageId: "inbound-1",
+			agentId: "agent-pilot",
+			agentVersion: "futura-pilot:v1",
+			executeResponder: async () => {
+				executorCalled = true;
+				return createResponderOutput();
+			},
+		});
+
+		// Consent block fires before executor call — no draft created, executor not called
+		expect(executorCalled).toBe(false);
+		expect(result.action).toBe("skipped_no_draft");
+		expect(db2.message_drafts).toEqual([]);
+		expect(db2.outbox_jobs).toEqual([]);
+	});
+
+	it("pilot runner rerun: duplicate idempotency key produces duplicate_skipped without a second draft", async () => {
+		const db = createBaseDb();
+		const admin = createFakeAdmin(db);
+
+		// First run
+		const first = await runCampaignResponderDraftInSupabase(admin as never, {
+			workspaceId: "ws-1",
+			inboundMessageId: "inbound-1",
+			agentId: "agent-pilot",
+			agentVersion: "futura-pilot:v1",
+			executeResponder: makeFuturaExecutor(),
+		});
+		expect(first.action).toBe("created_draft");
+		expect(db.message_drafts).toHaveLength(1);
+
+		// Second run — same parameters, same inbound message
+		const second = await runCampaignResponderDraftInSupabase(admin as never, {
+			workspaceId: "ws-1",
+			inboundMessageId: "inbound-1",
+			agentId: "agent-pilot",
+			agentVersion: "futura-pilot:v1",
+			executeResponder: makeFuturaExecutor(),
+		});
+		expect(second.action).toBe("duplicate_skipped");
+		// Still only one draft row — idempotency preserved
+		expect(db.message_drafts).toHaveLength(1);
+		expect(db.outbox_jobs).toEqual([]);
+	});
+});

@@ -24,6 +24,11 @@ Normal feature/fix PRs after a release do not need to bump the version if they a
 
 Current mismatch to fix after this PR: only `v0.0.1` exists as a git tag, while `package.json` is `0.12.1`. Before alpha, back-mint missing tags for deliberate release points only if the referenced commits are known and stable; otherwise start strict matching at the next release train (`v0.13.0`) and document earlier sections as historical reconstruction.
 
+## v0.15.31 — 2026-05-04
+
+### Added
+- Manual Futura campaign responder pilot runner script (`scripts/run-futura-campaign-responder-pilot.mjs`): dry-run by default, orchestrates classifier → AI executor → draft finalizer, workspace-scoped exclusion filters, outbound-message invariant check, and audit summary. Operator runbook at `planning/operations/2026-05-04-futura-draft-responder-pilot.md`.
+
 ## v0.15.30 — 2026-05-04
 
 ### Added
