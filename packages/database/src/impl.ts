@@ -3,6 +3,7 @@ import type {
 	AuditLogEntry,
 	BillingSettings,
 	Campaign,
+	ChannelSettingsSummary,
 	Contact,
 	Conversation,
 	CustomerDataSettings,
@@ -62,8 +63,10 @@ import {
 	createDraftOutboundMessageInSupabase,
 	createInboundWebhookConfigInSupabase,
 	createTemplateInSupabase,
+	createWorkspaceChannel,
 	createWorkspaceInSupabase,
 	createWorkspaceInviteInSupabase,
+	deactivateWorkspaceChannel,
 	deleteApiKeyFromSupabase,
 	deleteContactInSupabase,
 	deleteInboundWebhookConfigFromSupabase,
@@ -107,6 +110,7 @@ import {
 	listTemplatesFromSupabase,
 	listWebhookDeliveriesFromSupabase,
 	listWebhookRejectionsFromSupabase,
+	listWorkspaceChannels,
 	listWorkspaceMembersInSupabase,
 	markConversationReadInSupabase,
 	markConversationUnreadInSupabase,
@@ -129,6 +133,7 @@ import {
 	revokeApiKeyInSupabase,
 	revokeWorkspaceInviteInSupabase,
 	scheduleCampaignInSupabase,
+	setDefaultWorkspaceChannel,
 	startConversationForContactInSupabase,
 	syncContactInSupabase,
 	syncTemplatesFromMetaInSupabase,
@@ -142,6 +147,7 @@ import {
 	updateDeveloperIntegrationsInSupabase,
 	updateInboundWebhookConfigInSupabase,
 	updateTemplateOrganizationInSupabase,
+	updateWorkspaceChannel,
 	updateWorkspaceMemberRoleInSupabase,
 	updateWorkspaceProfileInSupabase,
 	upsertWorkspaceSecretsInSupabase,
@@ -1145,6 +1151,46 @@ export const updateChannelSettings = async (input: {
 }): Promise<SettingsOverview> => {
 	return updateChannelSettingsInSupabase(createAdminClient(), input);
 };
+
+export const listChannels = async (
+	workspaceId: string,
+): Promise<readonly ChannelSettingsSummary[]> =>
+	listWorkspaceChannels(createAdminClient(), workspaceId);
+
+export const createChannel = async (input: {
+	readonly workspaceId: string;
+	readonly displayName: string;
+	readonly phoneNumberId: string;
+	readonly wabaId: string;
+	readonly phoneNumberE164: string;
+	readonly channelType?: "test" | "production";
+	readonly isActive?: boolean;
+}): Promise<ChannelSettingsSummary> =>
+	createWorkspaceChannel(createAdminClient(), input);
+
+export const updateChannel = async (input: {
+	readonly workspaceId: string;
+	readonly channelId: string;
+	readonly displayName?: string;
+	readonly phoneNumberId?: string;
+	readonly wabaId?: string;
+	readonly phoneNumberE164?: string;
+	readonly channelType?: "test" | "production";
+	readonly isActive?: boolean;
+}): Promise<ChannelSettingsSummary> =>
+	updateWorkspaceChannel(createAdminClient(), input);
+
+export const deactivateChannel = async (input: {
+	readonly workspaceId: string;
+	readonly channelId: string;
+}): Promise<ChannelSettingsSummary> =>
+	deactivateWorkspaceChannel(createAdminClient(), input);
+
+export const setDefaultChannel = async (input: {
+	readonly workspaceId: string;
+	readonly channelId: string;
+}): Promise<ChannelSettingsSummary> =>
+	setDefaultWorkspaceChannel(createAdminClient(), input);
 
 export const updateCustomerDataSettings = async (
 	input: CustomerDataSettings & { readonly workspaceId: string },
