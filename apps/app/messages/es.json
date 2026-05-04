@@ -492,6 +492,68 @@
 						"subtitle": "Use MM API only — sends fail if the WABA is not onboarded."
 					}
 				}
+			},
+			"inventory": {
+				"title": "WhatsApp phone numbers",
+				"activeCount": "{active}/{total} active",
+				"description": "Manage the phone numbers connected to this workspace's WhatsApp Business Account. Multiple numbers on the same WABA can be added manually now; import from WABA follows in BORD-580.",
+				"empty": "No WhatsApp phone numbers are configured yet. Add the first phone number from your WABA to start routing messages.",
+				"unnamed": "Unnamed channel",
+				"notSet": "Not set",
+				"notReported": "Not reported",
+				"actions": {
+					"refresh": "Refresh",
+					"addPhoneNumber": "Add phone number",
+					"setDefault": "Set default",
+					"activate": "Activate",
+					"deactivate": "Deactivate",
+					"cancel": "Cancel"
+				},
+				"badges": {
+					"default": "Default",
+					"active": "Active",
+					"inactive": "Inactive",
+					"test": "Test",
+					"production": "Production"
+				},
+				"fields": {
+					"displayPhone": "Display phone",
+					"phoneNumberId": "Phone number ID",
+					"wabaId": "WABA ID",
+					"quality": "Quality",
+					"throughput": "Throughput"
+				},
+				"status": {
+					"refreshing": "Refreshing phone numbers…",
+					"refreshed": "Phone number inventory refreshed.",
+					"refreshFailed": "Unable to refresh inventory ({error}).",
+					"adding": "Adding phone number…",
+					"added": "Phone number added to this WhatsApp Business Account.",
+					"addFailed": "Unable to add phone number ({error}).",
+					"updatingDefault": "Updating default phone number…",
+					"defaultUpdated": "Default phone number updated.",
+					"defaultFailed": "Unable to set default ({error}).",
+					"activating": "Activating phone number…",
+					"activated": "Phone number activated.",
+					"activateFailed": "Unable to activate phone number ({error}).",
+					"deactivating": "Deactivating phone number…",
+					"deactivated": "Phone number deactivated.",
+					"deactivateFailed": "Unable to deactivate phone number ({error})."
+				},
+				"dialog": {
+					"title": "Add WhatsApp phone number",
+					"description": "Add another phone number from the same WhatsApp Business Account. Full multi-WABA import is planned separately.",
+					"displayName": "Display name",
+					"displayNamePlaceholder": "Support WhatsApp",
+					"displayPhone": "Display phone",
+					"displayPhonePlaceholder": "+155****4567",
+					"phoneNumberId": "WhatsApp phone ID",
+					"phoneNumberIdPlaceholder": "1035860172949802",
+					"wabaId": "WhatsApp Business Account ID",
+					"wabaIdPlaceholder": "987654321098765",
+					"channelType": "Channel type",
+					"activeDescription": "Active numbers can be selected as the default sender."
+				}
 			}
 		},
 		"admin": {
