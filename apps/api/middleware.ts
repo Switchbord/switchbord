@@ -76,6 +76,18 @@ export const middleware = async (request: NextRequest) => {
 	const apiKey = process.env.INTERNAL_API_KEY;
 
 	if (!apiKey) {
+		// BORD-582: hard-fail in non-dev to prevent insecure bypass
+		const isLocalDev =
+			process.env.NODE_ENV === "development" ||
+			process.env.VERCEL_ENV === "development";
+
+		if (!isLocalDev) {
+			return NextResponse.json(
+				{ error: "service_misconfigured" },
+				{ status: 503 },
+			);
+		}
+
 		console.warn(
 			"[middleware] INTERNAL_API_KEY is not set - allowing request through (dev mode)",
 		);
