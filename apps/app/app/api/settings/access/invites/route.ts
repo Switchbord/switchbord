@@ -1,4 +1,6 @@
 import { createWorkspaceInvite } from "@repo/database";
+import { log } from "@repo/observability/log";
+import { validateEmailDryRun } from "@repo/security";
 import { NextResponse } from "next/server";
 import { requireAccessManagementAccess } from "@/lib/settings-auth";
 import { workspaceInviteCreateSchema } from "@/lib/settings-schemas";
@@ -7,6 +9,23 @@ export const POST = async (request: Request) => {
 	try {
 		const { userId, workspaceId } = await requireAccessManagementAccess();
 		const payload = workspaceInviteCreateSchema.parse(await request.json());
+
+		// BORD-588: Run Arcjet validateEmail in DRY_RUN mode to gather
+		// baseline telemetry on disposable / invalid / no-MX-record
+		// addresses before deciding whether to promote to LIVE enforcement.
+		// Wrapped in try/catch as belt-and-suspenders: DRY_RUN is strictly
+		// telemetry and MUST NEVER affect the invite happy path.
+		try {
+			await validateEmailDryRun(request, payload.email);
+		} catch (validateEmailError) {
+			log.warn("arcjet.validateEmail.dryRun.error", {
+				error:
+					validateEmailError instanceof Error
+						? validateEmailError.message
+						: String(validateEmailError),
+			});
+		}
+
 		const overview = await createWorkspaceInvite({
 			actorUserId: userId,
 			email: payload.email,
