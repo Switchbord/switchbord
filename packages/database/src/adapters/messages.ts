@@ -20,6 +20,7 @@ import {
 } from "../status-reconciliation";
 import { readWorkspaceSecret } from "../vault-store";
 import { reconcileCampaignRecipientStatusInSupabase } from "./campaigns";
+import { WORKSPACE_CHANNEL_ROUTING_CONFLICT_ERROR } from "./channels";
 import { normalizePhoneNumber } from "./contacts";
 import {
 	addHours,
@@ -711,18 +712,20 @@ export const ensureChannelForSignal = async (
 	}
 
 	const env = keys();
+	const phoneNumberE164 = normalizePhoneNumber(
+		input.displayPhoneNumber ??
+			env.DEFAULT_CHANNEL_PHONE_E164 ??
+			"+100****0000",
+	);
+	const wabaId = input.wabaId ?? env.DEFAULT_CHANNEL_WABA_ID;
 	const result = await admin
 		.from("channels")
 		.upsert(
 			{
 				workspace_id: workspaceId,
-				waba_id: input.wabaId ?? env.DEFAULT_CHANNEL_WABA_ID,
+				waba_id: wabaId,
 				phone_number_id: input.phoneNumberId,
-				phone_number_e164: normalizePhoneNumber(
-					input.displayPhoneNumber ??
-						env.DEFAULT_CHANNEL_PHONE_E164 ??
-						"+100****0000",
-				),
+				phone_number_e164: phoneNumberE164,
 				display_name:
 					input.displayPhoneNumber ?? env.DEFAULT_CHANNEL_DISPLAY_NAME,
 				is_active: true,
@@ -732,7 +735,48 @@ export const ensureChannelForSignal = async (
 		.select("id")
 		.single();
 
-	return expectData(result.data, result.error, "ensure signal channel").id;
+	const channelId = expectData(
+		result.data,
+		result.error,
+		"ensure signal channel",
+	).id;
+	if (/^\d+$/.test(input.phoneNumberId)) {
+		// Do not let inbound webhook discovery steal a globally routed phone number.
+		// biome-ignore lint/suspicious/noExplicitAny: phone_number_routing may lag generated types
+		const existingRouting = await (admin as any)
+			.from("phone_number_routing")
+			.select("workspace_id, channel_id")
+			.eq("phone_number_id", input.phoneNumberId)
+			.eq("is_active", true)
+			.maybeSingle();
+		if (existingRouting.error) {
+			throw new Error(`read signal routing: ${existingRouting.error.message}`);
+		}
+		if (
+			existingRouting.data &&
+			(existingRouting.data.workspace_id !== workspaceId ||
+				existingRouting.data.channel_id !== channelId)
+		) {
+			throw new Error(WORKSPACE_CHANNEL_ROUTING_CONFLICT_ERROR);
+		}
+		// biome-ignore lint/suspicious/noExplicitAny: phone_number_routing may lag generated types
+		const routing = await (admin as any).from("phone_number_routing").upsert(
+			{
+				phone_number_id: input.phoneNumberId,
+				workspace_id: workspaceId,
+				channel_id: channelId,
+				waba_id: wabaId,
+				display_phone_number: phoneNumberE164,
+				is_active: true,
+			},
+			{ onConflict: "phone_number_id" },
+		);
+		if (routing.error) {
+			throw new Error(`sync signal routing: ${routing.error.message}`);
+		}
+	}
+
+	return channelId;
 };
 
 export const findOrCreateConversation = async (

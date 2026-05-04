@@ -8,6 +8,7 @@ import {
 	WORKSPACE_CHANNEL_NOT_FOUND_ERROR,
 	WORKSPACE_CHANNEL_ROUTING_CONFLICT_ERROR,
 } from "./channels";
+import { ensureChannelForSignal } from "./messages";
 
 type Row = Record<string, unknown>;
 
@@ -437,6 +438,30 @@ describe("workspace channel routing sync", () => {
 					channel_id: "ch-1",
 					workspace_id: "ws-1",
 					is_active: false,
+				}),
+			]),
+		);
+	});
+
+	it("syncs routing when inbound webhook discovery ensures a numeric signal channel", async () => {
+		const db = createDb();
+
+		await expect(
+			ensureChannelForSignal(createFakeAdmin(db) as never, "ws-1", {
+				phoneNumberId: "444",
+				displayPhoneNumber: "+444",
+				wabaId: "waba-4",
+			}),
+		).resolves.toBe("channels-1");
+
+		expect(db.phone_number_routing).toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({
+					phone_number_id: "444",
+					workspace_id: "ws-1",
+					channel_id: "channels-1",
+					waba_id: "waba-4",
+					is_active: true,
 				}),
 			]),
 		);

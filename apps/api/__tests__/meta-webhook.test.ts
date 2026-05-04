@@ -1,5 +1,8 @@
 import { createHmac } from "node:crypto";
-import { recordWebhookEvent } from "@repo/database";
+import {
+	recordWebhookEvent,
+	resolveWorkspaceByPhoneNumberId,
+} from "@repo/database";
 import { afterEach, expect, test, vi } from "vitest";
 import { POST } from "../app/webhooks/meta/route";
 
@@ -107,6 +110,49 @@ test("routes template lifecycle webhooks by WABA id", async () => {
 	expect(response.status).toBe(200);
 	expect(vi.mocked(recordWebhookEvent).mock.calls.at(-1)?.[0]).toMatchObject({
 		wabaId: "waba-template-1",
+	});
+});
+
+test("does not pre-resolve a batched multi-phone webhook to the first phone number", async () => {
+	process.env.WEBHOOK_SIGNATURE_SECRET = "***";
+	vi.mocked(resolveWorkspaceByPhoneNumberId).mockClear();
+	vi.mocked(recordWebhookEvent).mockClear();
+	const batchedBody = JSON.stringify({
+		object: "whatsapp_business_account",
+		entry: [
+			{
+				id: "waba-1",
+				changes: [
+					{
+						field: "messages",
+						value: { metadata: { phone_number_id: "111" }, messages: [] },
+					},
+					{
+						field: "messages",
+						value: { metadata: { phone_number_id: "222" }, messages: [] },
+					},
+				],
+			},
+		],
+	});
+	const signature = `sha256=${createHmac("sha256", process.env.WEBHOOK_SIGNATURE_SECRET).update(batchedBody).digest("hex")}`;
+
+	const response = await POST(
+		new Request("http://localhost/webhooks/meta", {
+			method: "POST",
+			headers: {
+				"content-type": "application/json",
+				"x-hub-signature-256": signature,
+			},
+			body: batchedBody,
+		}),
+	);
+
+	expect(response.status).toBe(200);
+	expect(vi.mocked(resolveWorkspaceByPhoneNumberId)).not.toHaveBeenCalled();
+	expect(vi.mocked(recordWebhookEvent)).toHaveBeenCalledTimes(1);
+	expect(vi.mocked(recordWebhookEvent).mock.calls[0]?.[0]).toMatchObject({
+		phoneNumberId: undefined,
 	});
 });
 
