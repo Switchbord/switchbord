@@ -788,6 +788,9 @@ export const InboxWorkspace = ({
 		warmAudio,
 	} = useInboxNotifications(selectedId || null);
 	const selectedConversationIdRef = useRef(selectedId);
+	// Tracks the previously selected conversation id so we can fire
+	// mark-read when the operator moves away from a conversation.
+	const prevSelectedIdRef = useRef<string>(selectedId);
 	const {
 		getDraft,
 		setDraft: storeDraft,
@@ -867,6 +870,35 @@ export const InboxWorkspace = ({
 	const searchInputRef = useRef<HTMLInputElement | null>(null);
 	const fileInputRef = useRef<HTMLInputElement | null>(null);
 	const messagesEndRef = useRef<HTMLDivElement | null>(null);
+
+	// Mark the conversation the operator just left as read.
+	// This fires AFTER selectedId has already changed so the operator is
+	// on the new conversation — safe to update the previous one without
+	// risking a filter-induced disappearance of the active conversation.
+	useEffect(() => {
+		const prev = prevSelectedIdRef.current;
+		prevSelectedIdRef.current = selectedId;
+		if (!prev || prev === selectedId) return;
+		// Fire-and-forget: mark the conversation we just left as read.
+		void fetch(
+			`/api/inbox/conversations?ids=${prev}&markReadId=${prev}&envelopeOnly=1`,
+			{ cache: "no-store" },
+		)
+			.then(async (res) => {
+				if (!res.ok) return;
+				const payload = (await res.json()) as {
+					conversations?: Conversation[];
+				};
+				const updated = payload.conversations?.[0];
+				if (!updated || !isMountedRef.current) return;
+				setLocalConversations((current) =>
+					mergeConversations(current, [updated]),
+				);
+			})
+			.catch(() => {
+				// Non-fatal — worst case conversation stays unread in local state.
+			});
+	}, [selectedId]);
 
 	useEffect(() => {
 		setNotificationPermission(getBrowserMessageNotificationPermission());
@@ -1340,12 +1372,9 @@ export const InboxWorkspace = ({
 					params.set("ids", uniqueConversationIds.join(","));
 					params.set("envelopeOnly", "1");
 				}
-				if (
-					selectedConversationIdRef.current &&
-					uniqueConversationIds.includes(selectedConversationIdRef.current)
-				) {
-					params.set("markReadId", selectedConversationIdRef.current);
-				}
+				// markReadId intentionally removed from targeted refreshes.
+				// Mark-read is now deferred until the operator leaves the
+				// conversation (see the prevSelectedIdRef useEffect below).
 
 				const response = await fetch(
 					`/api/inbox/conversations?${params.toString()}`,
