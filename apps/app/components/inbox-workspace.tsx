@@ -1408,7 +1408,31 @@ export const InboxWorkspace = ({
 					setHasMoreConversations(
 						refreshedConversations.length >= DEFAULT_INBOX_PAGE_SIZE,
 					);
-					setLocalConversations(refreshedConversations);
+					// Broad refresh (no specific conversation IDs): replace the list
+					// ordering/membership from the server but preserve message histories
+					// for any conversation the user has already loaded. Using a plain
+					// setLocalConversations(refreshedConversations) here would collapse
+					// any open thread to only the server's latest-page slice whenever a
+					// realtime trigger or filter change fires — the "messages disappear
+					// after a few seconds" regression (BORD-564 era, introduced in #1039).
+					setLocalConversations((current) => {
+						if (current.length === 0) {
+							// Initial load — no history to preserve.
+							return refreshedConversations;
+						}
+						const historyById = new Map(current.map((c) => [c.id, c.messages]));
+						return refreshedConversations.map((c) => {
+							const cachedMessages = historyById.get(c.id);
+							if (
+								!cachedMessages ||
+								cachedMessages.length <= c.messages.length
+							) {
+								return c;
+							}
+							// Preserve the richer cached history — never regress.
+							return { ...c, messages: cachedMessages };
+						});
+					});
 				}
 			} catch {
 				// Ignore refresh failures; realtime follow-up events can recover state.
