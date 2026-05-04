@@ -42,6 +42,14 @@ export const workspaceChannelUpdateSchema = z
 		message: "channel_update_empty",
 	});
 
+export const metaPhoneNumberImportSchema = z.object({
+	phoneNumberId: z.string().trim().min(3).max(64),
+	wabaId: z.string().trim().min(3).max(64).optional(),
+	displayName: z.string().trim().min(2).max(80).optional(),
+	channelType: z.enum(["test", "production"]).optional(),
+	isActive: z.boolean().optional(),
+});
+
 export const customerDataSettingsSchema = z.object({
 	retentionWindowDays: z.number().int().min(30).max(3650),
 	exportCadence: z.enum(["daily", "weekly", "monthly"]),

@@ -207,6 +207,15 @@ export {
 	upsertInboundMessage,
 	writeAuditLogInSupabase,
 } from "./adapters/messages";
+export type {
+	WorkspaceMetaPhoneNumberImportResult,
+	WorkspaceMetaPhoneNumberListItem,
+	WorkspaceMetaPhoneNumberListResult,
+} from "./adapters/meta-phone-numbers";
+export {
+	importWorkspaceMetaPhoneNumber,
+	listWorkspaceMetaPhoneNumbers,
+} from "./adapters/meta-phone-numbers";
 // ─── Outbox ───
 export {
 	claimNextOutboxJobFromSupabase,

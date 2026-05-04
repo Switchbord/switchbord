@@ -33,6 +33,10 @@ import {
 	markCampaignSent as markCampaignSentRaw,
 } from "./adapters/campaign-scheduler";
 import {
+	importWorkspaceMetaPhoneNumber,
+	listWorkspaceMetaPhoneNumbers,
+} from "./adapters/meta-phone-numbers";
+import {
 	sendTransactionalTemplateInSupabase,
 	type TransactionalTemplateSendInput,
 	type TransactionalTemplateSendResult,
@@ -1161,6 +1165,20 @@ export const listChannels = async (
 export const listWhatsappProviderAccountsForWorkspace = async (
 	workspaceId: string,
 ) => listWhatsappProviderAccounts(createAdminClient(), workspaceId);
+
+export const listMetaPhoneNumbersForWorkspace = async (input: {
+	readonly workspaceId: string;
+	readonly wabaId?: string;
+}) => listWorkspaceMetaPhoneNumbers(createAdminClient(), input);
+
+export const importMetaPhoneNumberForWorkspace = async (input: {
+	readonly workspaceId: string;
+	readonly phoneNumberId: string;
+	readonly wabaId?: string;
+	readonly displayName?: string;
+	readonly channelType?: "test" | "production";
+	readonly isActive?: boolean;
+}) => importWorkspaceMetaPhoneNumber(createAdminClient(), input);
 
 export const createChannel = async (input: {
 	readonly workspaceId: string;
