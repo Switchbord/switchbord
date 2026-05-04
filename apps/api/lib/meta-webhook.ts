@@ -195,10 +195,15 @@ export const ingestMetaWebhook = async (
 	request: Request,
 	source = "meta",
 	workspaceId?: string,
+	options?: { rawBody?: string },
 ) => {
 	const requestId = randomUUID();
 	const traceId = randomUUID(); // BORD-207: correlation ID for the entire pipeline
-	const rawBody = await request.text();
+	// BORD-587: callers that also need to run Arcjet's sensitiveInfo rule read
+	// the body up front and pass it via `options.rawBody`. Falling back to
+	// `request.text()` keeps this function backwards-compatible with existing
+	// callers/tests that pass in a fresh Request.
+	const rawBody = options?.rawBody ?? (await request.text());
 	const signatureHeader =
 		request.headers.get("x-hub-signature-256") ??
 		request.headers.get("x-meta-signature");
