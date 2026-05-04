@@ -4,6 +4,7 @@ import arcjet, {
 	detectBot,
 	fixedWindow,
 	request,
+	sensitiveInfo,
 	shield,
 	slidingWindow,
 	tokenBucket,
@@ -71,11 +72,26 @@ export const secure = async (
  * Uses a fixed window of 100 requests per 60 seconds per IP.
  * Webhooks from Meta/WhatsApp arrive in bursts, so the limit is generous.
  *
+ * BORD-587: Also runs Arcjet's sensitiveInfo detection in DRY_RUN mode so we
+ * get telemetry on PII entities present in inbound webhook bodies without
+ * blocking legitimate traffic (e.g. WhatsApp payloads naturally contain
+ * customer phone numbers via `wa_id`).
+ *
+ * Because the sensitiveInfo rule needs to inspect the request body and Next.js
+ * request bodies can only be consumed once, callers that also need to read the
+ * body (e.g. for signature verification) MUST read it up front and pass it via
+ * `options.body`. Otherwise downstream `request.text()` calls throw
+ * "Body already read".
+ *
  * Usage in route handlers:
  *   import { secureWebhook } from "@repo/security";
- *   await secureWebhook(request);
+ *   const rawBody = await request.text();
+ *   await secureWebhook(request, { body: rawBody });
  */
-export const secureWebhook = async (sourceRequest: Request) => {
+export const secureWebhook = async (
+	sourceRequest: Request,
+	options?: { body?: string },
+) => {
 	if (!arcjetKey) {
 		return;
 	}
@@ -93,10 +109,28 @@ export const secureWebhook = async (sourceRequest: Request) => {
 				window: "60s",
 				max: 100,
 			}),
+			// BORD-587: DRY_RUN sensitive info detection. We want telemetry in
+			// the Arcjet dashboard on what PII flows through inbound webhooks,
+			// but DRY_RUN guarantees we never accidentally block legitimate
+			// WhatsApp payloads (which always carry customer phone numbers).
+			// `deny` lists the entities we want flagged; in DRY_RUN any matches
+			// are reported via `decision.results` with `state: "DRY_RUN"` and
+			// are never enforced.
+			sensitiveInfo({
+				mode: "DRY_RUN",
+				deny: ["PHONE_NUMBER", "EMAIL", "CREDIT_CARD_NUMBER", "IP_ADDRESS"],
+			}),
 		],
 	});
 
-	const decision = await aj.protect(sourceRequest);
+	// The sensitiveInfo rule needs access to the body. When a caller supplies
+	// `options.body`, pass it via `sensitiveInfoValue` so Arcjet does not try
+	// to consume the Request stream itself — which would fail later when the
+	// route handler calls `request.text()`.
+	const decision =
+		options?.body !== undefined
+			? await aj.protect(sourceRequest, { sensitiveInfoValue: options.body })
+			: await aj.protect(sourceRequest);
 
 	if (decision.isDenied()) {
 		log.warn("arcjet.denied", {
@@ -112,6 +146,24 @@ export const secureWebhook = async (sourceRequest: Request) => {
 			throw new Error("Webhook rate limit exceeded");
 		}
 		throw new Error("Webhook access denied");
+	}
+
+	// BORD-587: surface sensitiveInfo DRY_RUN findings as structured telemetry.
+	// In DRY_RUN mode the rule never causes `isDenied()` to be true, so we
+	// inspect per-rule results and log any matches. Only entity *types* are
+	// logged — never the values themselves — so logs stay PII-free.
+	for (const result of decision.results) {
+		if (!result.reason.isSensitiveInfo()) continue;
+		const denied = result.reason.denied ?? [];
+		const allowed = result.reason.allowed ?? [];
+		if (denied.length === 0 && allowed.length === 0) continue;
+		log.info("arcjet.sensitiveInfo.dryRun", {
+			decisionId: decision.id,
+			state: result.state,
+			deniedTypes: denied.map((entity) => entity.identifiedType),
+			allowedTypes: allowed.map((entity) => entity.identifiedType),
+			path: sourceRequest?.url,
+		});
 	}
 };
 

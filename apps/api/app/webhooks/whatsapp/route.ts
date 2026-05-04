@@ -19,13 +19,17 @@ export const GET = async (request: Request) =>
 	verifyMetaWebhookChallenge(request);
 
 export const POST = async (request: Request) => {
+	// BORD-587: read body once and pass it through secureWebhook (for Arcjet's
+	// sensitiveInfo rule) and ingestMetaWebhook (for signature verification)
+	// to avoid "Body already read" errors.
+	const rawBody = await request.text();
 	try {
-		await secureWebhook(request);
+		await secureWebhook(request, { body: rawBody });
 	} catch (error) {
 		const message =
 			error instanceof Error ? error.message : "Webhook access denied";
 		return NextResponse.json({ error: message }, { status: 429 });
 	}
 	const workspaceId = new URL(request.url).searchParams.get("w") ?? undefined;
-	return ingestMetaWebhook(request, "whatsapp", workspaceId);
+	return ingestMetaWebhook(request, "whatsapp", workspaceId, { rawBody });
 };
