@@ -13,6 +13,10 @@
 		"./flows": {
 			"types": "./flows.ts",
 			"default": "./flows.ts"
+		},
+		"./phone-numbers": {
+			"types": "./phone-numbers.ts",
+			"default": "./phone-numbers.ts"
 		}
 	},
 	"scripts": {

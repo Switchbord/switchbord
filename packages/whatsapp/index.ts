@@ -33,6 +33,32 @@ export {
 	extensionForMimeType,
 	MetaMediaDownloadError,
 } from "./media";
+// ---------------------------------------------------------------------------
+// WhatsApp phone number onboarding/import helpers (BORD-580)
+// ---------------------------------------------------------------------------
+export type {
+	MetaPhoneNumberCapAwareness,
+	MetaPhoneNumberCapLimits,
+	MetaPhoneNumberCapSource,
+	MetaPhoneNumberCodeRequestInput,
+	MetaPhoneNumberCodeVerifyInput,
+	MetaPhoneNumberOperationResult,
+	MetaPhoneNumberRegisterInput,
+	MetaWabaPhoneNumber,
+	MetaWabaPhoneNumberAddInput,
+	MetaWabaPhoneNumberAddResult,
+	MetaWabaPhoneNumberListResponse,
+} from "./phone-numbers";
+export {
+	addWabaPhoneNumber,
+	extractPhoneNumberCapLimits,
+	listWabaPhoneNumbers,
+	MetaPhoneNumberApiError,
+	registerPhoneNumberForCloudApi,
+	requestPhoneNumberVerificationCode,
+	resolvePhoneNumberCapAwareness,
+	verifyPhoneNumberCode,
+} from "./phone-numbers";
 // WhatsApp text renderer — mini-markdown + variable substitution (BORD-2xx)
 export type {
 	OrderableButton,
