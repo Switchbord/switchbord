@@ -966,6 +966,9 @@ importers:
       '@nosecone/next':
         specifier: 1.4.0
         version: 1.4.0(next@16.2.4(@opentelemetry/api@1.9.1)(react-dom@19.2.5(react@19.2.5))(react@19.2.5))
+      '@repo/observability':
+        specifier: workspace:*
+        version: link:../observability
       '@t3-oss/env-nextjs':
         specifier: ^0.13.11
         version: 0.13.11(arktype@2.2.0)(typescript@6.0.3)(valibot@1.2.0(typescript@6.0.3))(zod@4.3.6)
