@@ -1,5 +1,5 @@
 import type { JourneyGraph } from "@repo/domain";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { resumeJourneyRun, startJourneyRun } from "./journey-engine";
 
 type TableName =
@@ -1268,7 +1268,7 @@ describe("journey handoff node (BORD-467)", () => {
 				note: "VIP customer",
 				priority: "high",
 				target: "agent",
-				targetId: "agent-456",
+				id: "agent-456",
 			},
 		});
 	});
@@ -1360,5 +1360,64 @@ describe("journey handoff node (BORD-467)", () => {
 
 		expect(result.status).toBe("completed");
 		expect(state.conversations[0].needs_human).toBe(true);
+	});
+
+	it("logs a warning and skips conversation update when channel_id is null", async () => {
+		// When a journey run has no channel_id (e.g. triggered by a server-side event),
+		// the handoff node must not silently produce a split-brain state (metadata
+		// persisted but needs_human not set). It should warn and persist metadata only.
+		const { admin, state } = buildAdmin({
+			contacts: [
+				{
+					id: "contact-1",
+					workspace_id: "workspace-1",
+					subscriber_status: "subscribed",
+					consent_state: "opted_in",
+				},
+			],
+			conversations: [
+				{
+					id: "conv-1",
+					workspace_id: "workspace-1",
+					channel_id: "channel-1",
+					contact_id: "contact-1",
+					needs_human: false,
+					unread_count: 0,
+					last_message_at: "2026-01-01T00:00:00.000Z",
+				},
+			],
+			journey_versions: [
+				{
+					journey_id: "journey-1",
+					version_number: 1,
+					graph: makeHandoffGraph({ needsHuman: true }),
+				},
+			],
+		});
+
+		const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+		// Start with channelId omitted — produces a run with channel_id = null
+		const result = await startJourneyRun(admin as never, {
+			workspaceId: "workspace-1",
+			journeyId: "journey-1",
+			contactId: "contact-1",
+			channelId: "", // empty maps to null in the engine
+			triggerContext: {},
+		});
+
+		expect(result.status).toBe("completed");
+		// Conversation must NOT have needs_human set (channel_id was null)
+		expect(state.conversations[0].needs_human).toBe(false);
+		// Warning must have been emitted
+		expect(warnSpy).toHaveBeenCalledWith(
+			expect.stringContaining("run.channel_id is null"),
+		);
+		// Handoff metadata IS still persisted to context
+		expect(state.journey_runs[0].context).toMatchObject({
+			handoff: expect.objectContaining({ target: "team" }),
+		});
+
+		warnSpy.mockRestore();
 	});
 });

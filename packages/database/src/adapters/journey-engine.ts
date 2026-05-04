@@ -562,34 +562,45 @@ const executeLoop = async (
 					const cfg = nodeData.config;
 
 					if (cfg.needsHuman) {
-						// Find the conversation for this contact + channel in this workspace.
-						// We use a select+update pattern scoped to workspaceId + contactId + channelId
-						// so we never touch conversations outside this run's workspace.
-						// biome-ignore lint/suspicious/noExplicitAny: needs_human present in generated types but query builder type-lag
-						const convResult = await (admin as any)
-							.from("conversations")
-							.select("id")
-							.eq("workspace_id", run.workspace_id)
-							.eq("contact_id", run.contact_id)
-							.eq("channel_id", run.channel_id ?? run.workspace_id)
-							.order("last_message_at", { ascending: false })
-							.limit(1)
-							.maybeSingle();
-
-						if (convResult.data?.id) {
+						// Guard: channel_id is required to locate the correct conversation.
+						// Using workspace_id as a fallback would silently fail to match any
+						// real conversation — we must surface this rather than skip silently.
+						if (!run.channel_id) {
+							console.warn(
+								`[journey-engine] handoff node ${node.id}: run.channel_id is null, cannot locate conversation to set needs_human. Handoff metadata will be persisted but conversation flag will not be set. Run: ${run.id}`,
+							);
+						} else {
+							// Find the conversation for this contact + channel in this workspace.
+							// Double-scoped: select by workspace + contact + channel, then
+							// update by id + workspace so no cross-workspace mutation is possible.
 							// biome-ignore lint/suspicious/noExplicitAny: needs_human present in generated types but query builder type-lag
-							await (admin as any)
+							const convResult = await (admin as any)
 								.from("conversations")
-								.update({ needs_human: true })
-								.eq("id", convResult.data.id)
-								.eq("workspace_id", run.workspace_id);
+								.select("id")
+								.eq("workspace_id", run.workspace_id)
+								.eq("contact_id", run.contact_id)
+								.eq("channel_id", run.channel_id)
+								.order("last_message_at", { ascending: false })
+								.limit(1)
+								.maybeSingle();
+
+							if (convResult.data?.id) {
+								// biome-ignore lint/suspicious/noExplicitAny: needs_human present in generated types but query builder type-lag
+								await (admin as any)
+									.from("conversations")
+									.update({ needs_human: true })
+									.eq("id", convResult.data.id)
+									.eq("workspace_id", run.workspace_id);
+							}
 						}
 
 						// Merge handoff metadata into journey_runs.context so operators and
 						// downstream steps can read note / priority / target without a new column.
+						// Use the schema field name "id" for the target identifier to stay
+						// consistent with HandoffConfig (journey-nodes.ts handoffConfigSchema).
 						const handoffMeta: Record<string, unknown> = {
 							target: cfg.target,
-							targetId: cfg.id,
+							id: cfg.id,
 							priority: cfg.priority,
 						};
 						if (cfg.note) {
