@@ -1,0 +1,12 @@
+---
+version: v0.15.30
+date: 2026-05-04
+title: Campaign read metrics from WhatsApp read receipts
+summary: Campaign performance read rates now reflect outbound WhatsApp provider read receipts instead of inbound replies.
+---
+
+## Fixed
+
+- Campaign Performance now calculates read rate from outbound campaign/template messages whose WhatsApp provider status is `read`.
+- Inbound customer replies no longer inflate the campaign read-rate column.
+- The Campaign Performance tab copy now labels this metric as WhatsApp provider read rate rather than response rate.

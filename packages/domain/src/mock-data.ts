@@ -522,6 +522,7 @@ export const mockCampaigns: readonly Campaign[] = [
 		messageTemplate: "cart_recovery_v2",
 		sentCount: 812,
 		deliveredCount: 786,
+		readCount: 342,
 		failedCount: 7,
 	},
 	{
@@ -533,6 +534,7 @@ export const mockCampaigns: readonly Campaign[] = [
 		messageTemplate: "review_request_v1",
 		sentCount: 0,
 		deliveredCount: 0,
+		readCount: 0,
 		failedCount: 0,
 	},
 ];

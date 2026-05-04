@@ -172,12 +172,12 @@ export const computeTemplatePerformance = (
 };
 
 /**
- * Compute campaign performance metrics from campaigns and conversations.
- * Uses campaign sent/delivered counts plus message data for response rates.
+ * Compute campaign performance metrics from campaign-scoped delivery counters.
+ * Read rate uses the campaign recipient count whose WhatsApp provider status is
+ * `read`; inbound contact replies and conversation previews are not proxies.
  */
 export const computeCampaignPerformance = (
 	campaigns: readonly Campaign[],
-	conversations: readonly Conversation[],
 ): readonly CampaignPerformanceRow[] => {
 	return campaigns
 		.map((campaign) => {
@@ -186,31 +186,9 @@ export const computeCampaignPerformance = (
 					? (campaign.deliveredCount / campaign.sentCount) * 100
 					: 0;
 
-			// Approximate response rate: find conversations where the campaign template
-			// was used and the contact replied (inbound message after outbound)
-			const campaignConvos = conversations.filter((conv) =>
-				conv.messages.some(
-					(m) =>
-						m.direction === "outbound" &&
-						m.templateName === campaign.messageTemplate,
-				),
-			);
-
-			const respondedConvos = campaignConvos.filter((conv) => {
-				const outboundIndex = conv.messages.findIndex(
-					(m) =>
-						m.direction === "outbound" &&
-						m.templateName === campaign.messageTemplate,
-				);
-				if (outboundIndex === -1) return false;
-				return conv.messages.some(
-					(m, i) => m.direction === "inbound" && i > outboundIndex,
-				);
-			});
-
-			const responseRate =
-				campaignConvos.length > 0
-					? (respondedConvos.length / campaignConvos.length) * 100
+			const readRate =
+				campaign.sentCount > 0
+					? (campaign.readCount / campaign.sentCount) * 100
 					: 0;
 
 			return {
@@ -219,7 +197,7 @@ export const computeCampaignPerformance = (
 				status: campaign.status,
 				messagesSent: campaign.sentCount,
 				deliveryRate: Math.round(deliveryRate * 10) / 10,
-				responseRate: Math.round(responseRate * 10) / 10,
+				readRate: Math.round(readRate * 10) / 10,
 			};
 		})
 		.sort((a, b) => b.messagesSent - a.messagesSent);

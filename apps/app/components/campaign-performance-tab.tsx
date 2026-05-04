@@ -28,7 +28,7 @@ export interface CampaignPerformanceRow {
 	readonly status: CampaignStatus;
 	readonly messagesSent: number;
 	readonly deliveryRate: number;
-	readonly responseRate: number;
+	readonly readRate: number;
 }
 
 const campaignStatusVariant = (status: CampaignStatus) => {
@@ -54,10 +54,9 @@ export const CampaignPerformanceTab = ({
 		const totalSent = data.reduce((s, r) => s + r.messagesSent, 0);
 		const avgDelivery =
 			data.reduce((s, r) => s + r.deliveryRate, 0) / data.length;
-		const avgResponse =
-			data.reduce((s, r) => s + r.responseRate, 0) / data.length;
+		const avgRead = data.reduce((s, r) => s + r.readRate, 0) / data.length;
 		const runningCount = data.filter((r) => r.status === "running").length;
-		return { totalSent, avgDelivery, avgResponse, runningCount };
+		return { totalSent, avgDelivery, avgRead, runningCount };
 	}, [data]);
 
 	if (data.length === 0) {
@@ -98,13 +97,13 @@ export const CampaignPerformanceTab = ({
 					</Card>
 					<Card className="border-border/70">
 						<CardHeader className="gap-2">
-							<CardDescription>Avg response rate</CardDescription>
+							<CardDescription>Avg read rate</CardDescription>
 							<CardTitle className="text-2xl font-semibold tracking-tight">
-								{Math.round(summary.avgResponse)}%
+								{Math.round(summary.avgRead)}%
 							</CardTitle>
 						</CardHeader>
 						<CardContent className="flex flex-col gap-2">
-							<Progress value={summary.avgResponse} />
+							<Progress value={summary.avgRead} />
 						</CardContent>
 					</Card>
 					<Card className="border-border/70">
@@ -125,7 +124,8 @@ export const CampaignPerformanceTab = ({
 				<CardHeader className="gap-4">
 					<CardTitle>Campaign breakdown</CardTitle>
 					<CardDescription>
-						Sent volume, delivery, and response rates per campaign.
+						Sent volume, delivery, and WhatsApp provider read rates per
+						campaign.
 					</CardDescription>
 				</CardHeader>
 				<CardContent>
@@ -136,7 +136,7 @@ export const CampaignPerformanceTab = ({
 								<TableHead>Status</TableHead>
 								<TableHead className="text-right">Messages Sent</TableHead>
 								<TableHead className="text-right">Delivery Rate</TableHead>
-								<TableHead className="text-right">Response Rate</TableHead>
+								<TableHead className="text-right">Read Rate</TableHead>
 							</TableRow>
 						</TableHeader>
 						<TableBody>
@@ -163,9 +163,9 @@ export const CampaignPerformanceTab = ({
 									</TableCell>
 									<TableCell className="text-right">
 										<div className="flex items-center justify-end gap-2">
-											<Progress className="w-16" value={row.responseRate} />
+											<Progress className="w-16" value={row.readRate} />
 											<span className="tabular-nums text-sm">
-												{Math.round(row.responseRate)}%
+												{Math.round(row.readRate)}%
 											</span>
 										</div>
 									</TableCell>

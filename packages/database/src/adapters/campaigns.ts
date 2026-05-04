@@ -317,6 +317,7 @@ export const mapCampaignRowToDomain = (
 		readonly deliveredCount?: number;
 		readonly failedCount?: number;
 		readonly queuedCount?: number;
+		readonly readCount?: number;
 		readonly messageTemplate?: string;
 		readonly sentCount?: number;
 	} = {},
@@ -330,10 +331,111 @@ export const mapCampaignRowToDomain = (
 	queuedCount: options.queuedCount,
 	sentCount: options.sentCount ?? 0,
 	deliveredCount: options.deliveredCount ?? 0,
+	readCount: options.readCount ?? 0,
 	failedCount: options.failedCount ?? 0,
 	metadata: parseCampaignMetadata(campaign.metadata),
 	autoArchiveAfterHours: campaign.auto_archive_after_hours ?? null,
 });
+
+type CampaignDeliveryCounts = {
+	readonly queued: number;
+	readonly sent: number;
+	readonly delivered: number;
+	readonly read: number;
+	readonly failed: number;
+};
+
+type CampaignRecipientStatusRow = Pick<
+	Row<"campaign_recipients">,
+	"campaign_id" | "status"
+>;
+
+const emptyCampaignDeliveryCounts = (): CampaignDeliveryCounts => ({
+	queued: 0,
+	sent: 0,
+	delivered: 0,
+	read: 0,
+	failed: 0,
+});
+
+const accumulateCampaignDeliveryStatus = (
+	current: CampaignDeliveryCounts,
+	status: Row<"campaign_recipients">["status"],
+): CampaignDeliveryCounts => ({
+	queued: current.queued + (status === "queued" ? 1 : 0),
+	sent:
+		current.sent +
+		(status === "accepted" ||
+		status === "sent" ||
+		status === "delivered" ||
+		status === "read"
+			? 1
+			: 0),
+	delivered:
+		current.delivered + (status === "delivered" || status === "read" ? 1 : 0),
+	read: current.read + (status === "read" ? 1 : 0),
+	failed: current.failed + (status === "failed" ? 1 : 0),
+});
+
+const addCampaignRecipientStatusToMap = (
+	stats: Map<string, CampaignDeliveryCounts>,
+	recipient: CampaignRecipientStatusRow,
+) => {
+	stats.set(
+		recipient.campaign_id,
+		accumulateCampaignDeliveryStatus(
+			stats.get(recipient.campaign_id) ?? emptyCampaignDeliveryCounts(),
+			recipient.status,
+		),
+	);
+};
+
+const CAMPAIGN_RECIPIENT_STATS_PAGE_SIZE = 1000;
+
+const fetchCampaignRecipientStats = async (
+	admin: SupabaseClient<Database>,
+	workspaceId: string,
+	campaignIds: readonly string[],
+): Promise<Map<string, CampaignDeliveryCounts>> => {
+	const stats = new Map<string, CampaignDeliveryCounts>();
+	if (campaignIds.length === 0) return stats;
+
+	let offset = 0;
+	while (true) {
+		const recipientsResult = await admin
+			.from("campaign_recipients")
+			.select("campaign_id, status")
+			.eq("workspace_id", workspaceId)
+			.in("campaign_id", campaignIds)
+			.order("id", { ascending: true })
+			.range(offset, offset + CAMPAIGN_RECIPIENT_STATS_PAGE_SIZE - 1);
+		const recipients = expectData(
+			recipientsResult.data,
+			recipientsResult.error,
+			"fetch campaign recipients",
+		);
+
+		for (const recipient of recipients) {
+			addCampaignRecipientStatusToMap(stats, recipient);
+		}
+
+		if (recipients.length < CAMPAIGN_RECIPIENT_STATS_PAGE_SIZE) break;
+		offset += CAMPAIGN_RECIPIENT_STATS_PAGE_SIZE;
+	}
+
+	return stats;
+};
+
+const fetchSingleCampaignRecipientStats = async (
+	admin: SupabaseClient<Database>,
+	workspaceId: string,
+	campaignId: string,
+): Promise<CampaignDeliveryCounts> => {
+	const stats = await fetchCampaignRecipientStats(admin, workspaceId, [
+		campaignId,
+	]);
+	return stats.get(campaignId) ?? emptyCampaignDeliveryCounts();
+};
 
 type CampaignRecipientStatus = Row<"campaign_recipients">["status"];
 
@@ -1890,63 +1992,14 @@ export const listCampaignsFromSupabase = async (
 	}
 
 	const campaignIds = campaignRows.map((campaign) => campaign.id);
-	const recipientsResult =
-		campaignIds.length > 0
-			? await admin
-					.from("campaign_recipients")
-					.select("campaign_id, status")
-					.eq("workspace_id", resolvedWorkspaceId)
-					.in("campaign_id", campaignIds)
-			: { data: [], error: null };
-	const recipients = expectData(
-		recipientsResult.data,
-		recipientsResult.error,
-		"fetch campaign recipients",
+	const stats = await fetchCampaignRecipientStats(
+		admin,
+		resolvedWorkspaceId,
+		campaignIds,
 	);
-	const stats = new Map<
-		string,
-		{ queued: number; sent: number; delivered: number; failed: number }
-	>();
-
-	for (const recipient of recipients) {
-		const current = stats.get(recipient.campaign_id) ?? {
-			queued: 0,
-			sent: 0,
-			delivered: 0,
-			failed: 0,
-		};
-
-		if (recipient.status === "queued") {
-			current.queued += 1;
-		}
-
-		if (
-			recipient.status === "accepted" ||
-			recipient.status === "sent" ||
-			recipient.status === "delivered" ||
-			recipient.status === "read"
-		) {
-			current.sent += 1;
-		}
-
-		if (recipient.status === "delivered" || recipient.status === "read") {
-			current.delivered += 1;
-		}
-
-		if (recipient.status === "failed") {
-			current.failed += 1;
-		}
-
-		stats.set(recipient.campaign_id, current);
-	}
 
 	return campaignRows.map((campaign) => {
-		const counts = stats.get(campaign.id) ?? {
-			queued: 0,
-			sent: 0,
-			delivered: 0,
-			failed: 0,
-		};
+		const counts = stats.get(campaign.id) ?? emptyCampaignDeliveryCounts();
 
 		return mapCampaignRowToDomain(campaign, {
 			messageTemplate:
@@ -1956,6 +2009,7 @@ export const listCampaignsFromSupabase = async (
 			queuedCount: counts.queued,
 			sentCount: counts.sent,
 			deliveredCount: counts.delivered,
+			readCount: counts.read,
 			failedCount: counts.failed,
 		});
 	});
@@ -1986,42 +2040,19 @@ export const getCampaignByIdFromSupabase = async (
 			})()
 		: "Unmapped template";
 
-	const recipientsResult = await admin
-		.from("campaign_recipients")
-		.select("status")
-		.eq("campaign_id", campaignId)
-		.eq("workspace_id", workspaceId);
-	const recipients = recipientsResult.data ?? [];
-	let sentCount = 0;
-	let queuedCount = 0;
-	let deliveredCount = 0;
-	let failedCount = 0;
-	for (const r of recipients) {
-		if (r.status === "queued") {
-			queuedCount += 1;
-		}
-		if (
-			r.status === "accepted" ||
-			r.status === "sent" ||
-			r.status === "delivered" ||
-			r.status === "read"
-		) {
-			sentCount += 1;
-		}
-		if (r.status === "delivered" || r.status === "read") {
-			deliveredCount += 1;
-		}
-		if (r.status === "failed") {
-			failedCount += 1;
-		}
-	}
+	const counts = await fetchSingleCampaignRecipientStats(
+		admin,
+		workspaceId,
+		campaignId,
+	);
 
 	return mapCampaignRowToDomain(data, {
 		messageTemplate: templateName,
-		queuedCount,
-		sentCount,
-		deliveredCount,
-		failedCount,
+		queuedCount: counts.queued,
+		sentCount: counts.sent,
+		deliveredCount: counts.delivered,
+		readCount: counts.read,
+		failedCount: counts.failed,
 	});
 };
 
