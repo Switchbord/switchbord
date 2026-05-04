@@ -1018,7 +1018,7 @@ describe("BORD-567 — futura pilot runner executor integration", () => {
 		expect(db.outbox_jobs).toEqual([]);
 	});
 
-	it("pilot runner dry-run invariant: executor is never called in dry-run simulation (no drafts created)", async () => {
+	it("consent-blocked: executor is NOT called and no draft is created (models the adapter-level pre-execution guard)", async () => {
 		// The pilot runner's dry-run path skips calling runCampaignResponderDraftInSupabase
 		// entirely. We verify the adapter side: if we call it with an executor that always
 		// throws, the idempotency fast-path (existing draft) correctly returns

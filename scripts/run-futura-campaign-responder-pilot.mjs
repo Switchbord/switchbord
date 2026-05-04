@@ -74,6 +74,11 @@ const DEFAULT_SINCE_DAYS = 30;
 
 const errors = [];
 
+if (flag("--live") && flag("--dry-run")) {
+	console.error("ERROR: --dry-run and --live are mutually exclusive. Pass one or neither (default is dry-run).");
+	process.exit(1);
+}
+
 if (!workspaceId) {
 	errors.push("--workspace-id <uuid> is required (no env fallback for multi-tenancy)");
 }
@@ -349,10 +354,8 @@ const admin = createAdminClient();
 // Helper: query with workspace scoping
 // ---------------------------------------------------------------------------
 
-async function dbQuery(table, builder) {
-	const q = admin.from(table).select("*").eq("workspace_id", workspaceId);
-	return builder(q);
-}
+// Note: all queries below apply .eq("workspace_id", workspaceId) directly
+// to ensure scoping is explicit and visible at each call site.
 
 // ---------------------------------------------------------------------------
 // Baseline outbound message count (invariant check)
