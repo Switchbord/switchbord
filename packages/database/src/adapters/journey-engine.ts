@@ -557,7 +557,60 @@ const executeLoop = async (
 				}
 
 				case "handoff": {
-					// Handoff: advance immediately (real handoff requires agent routing)
+					// BORD-467: Real handoff — set needs_human on the conversation and
+					// persist handoff metadata in journey_runs.context. No LLM call is made.
+					const cfg = nodeData.config;
+
+					if (cfg.needsHuman) {
+						// Find the conversation for this contact + channel in this workspace.
+						// We use a select+update pattern scoped to workspaceId + contactId + channelId
+						// so we never touch conversations outside this run's workspace.
+						// biome-ignore lint/suspicious/noExplicitAny: needs_human present in generated types but query builder type-lag
+						const convResult = await (admin as any)
+							.from("conversations")
+							.select("id")
+							.eq("workspace_id", run.workspace_id)
+							.eq("contact_id", run.contact_id)
+							.eq("channel_id", run.channel_id ?? run.workspace_id)
+							.order("last_message_at", { ascending: false })
+							.limit(1)
+							.maybeSingle();
+
+						if (convResult.data?.id) {
+							// biome-ignore lint/suspicious/noExplicitAny: needs_human present in generated types but query builder type-lag
+							await (admin as any)
+								.from("conversations")
+								.update({ needs_human: true })
+								.eq("id", convResult.data.id)
+								.eq("workspace_id", run.workspace_id);
+						}
+
+						// Merge handoff metadata into journey_runs.context so operators and
+						// downstream steps can read note / priority / target without a new column.
+						const handoffMeta: Record<string, unknown> = {
+							target: cfg.target,
+							targetId: cfg.id,
+							priority: cfg.priority,
+						};
+						if (cfg.note) {
+							handoffMeta.note = cfg.note;
+						}
+						const mergedContext = {
+							...currentContext,
+							handoff: handoffMeta,
+						};
+						// Persist the merged context immediately so it survives if the loop
+						// exits on the next node or falls off the end of the graph.
+						// biome-ignore lint/suspicious/noExplicitAny: dynamic admin query
+						await (admin as any)
+							.from("journey_runs")
+							.update({ context: mergedContext, updated_at: nowIso() })
+							.eq("id", run.id)
+							.eq("workspace_id", run.workspace_id);
+						// Reflect in the live context so subsequent nodes see the update.
+						Object.assign(currentContext, mergedContext);
+					}
+
 					currentNodeId = getNextNodeId(graph, node.id);
 					break;
 				}
