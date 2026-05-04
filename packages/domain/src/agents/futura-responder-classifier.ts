@@ -80,7 +80,7 @@ function toTitleCase(str: string): string {
  * alternation tries them first.
  */
 const OPT_OUT_TEXT_RE =
-	/\b(non\s+contattarmi|non\s+contattare|cancellami|rimuovimi|fermati|blocca|stop)\b/i;
+	/\b(non\s+contattarmi|non\s+contattare|cancellami|rimuovimi|stop)\b/i;
 
 // ---------------------------------------------------------------------------
 // Rule 2 — "Sì, idee" (high intent ideas)
@@ -248,7 +248,7 @@ export function classifyFuturaReply(
 		};
 	}
 
-	if (payload === "btn_stop" || /opt_out|unsubscribe/.test(payload)) {
+	if (payload === "btn_stop" || /^(opt_out|unsubscribe)$/.test(payload)) {
 		return {
 			resolved: true,
 			route: "opt_out",

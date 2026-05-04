@@ -56,8 +56,9 @@ describe("Rule 1: opt-out", () => {
 		expect(text("Stop").intent).toBe("opt_out_stop");
 	});
 
-	it('"BLOCCA" → opt_out_stop', () => {
-		expect(text("BLOCCA").intent).toBe("opt_out_stop");
+	it('"BLOCCA" alone does NOT trigger opt-out (booking verb — false positive risk)', () => {
+		// "blocca" by itself means "hold/book" in Italian travel context — must not opt-out
+		expect(text("BLOCCA").route).not.toBe("opt_out");
 	});
 
 	it('"NON CONTATTARE" → opt_out_stop', () => {
@@ -79,8 +80,9 @@ describe("Rule 1: opt-out", () => {
 		expect(text("RIMUOVIMI").intent).toBe("opt_out_stop");
 	});
 
-	it('"FERMATI" → opt_out_stop', () => {
-		expect(text("FERMATI").intent).toBe("opt_out_stop");
+	it('"FERMATI" alone does NOT trigger opt-out (conversational pause — false positive risk)', () => {
+		// "fermati" means "hold on / wait" in Italian — must not opt-out casual speech
+		expect(text("FERMATI").route).not.toBe("opt_out");
 	});
 
 	it("phrase containing STOP word → opt_out_stop", () => {
@@ -95,14 +97,37 @@ describe("Rule 1: opt-out", () => {
 		expect(result.confidence).toBe(1.0);
 	});
 
-	it('buttonPayload contains "opt_out" → opt_out_button', () => {
-		const result = btn("btn_opt_out_campaign");
+	it('buttonPayload is exactly "opt_out" → opt_out_button', () => {
+		const result = btn("opt_out");
 		expect(result.intent).toBe("opt_out_button");
 	});
 
-	it('buttonPayload contains "unsubscribe" → opt_out_button', () => {
-		const result = btn("unsubscribe_all");
+	it('buttonPayload is exactly "unsubscribe" → opt_out_button', () => {
+		const result = btn("unsubscribe");
 		expect(result.intent).toBe("opt_out_button");
+	});
+
+	it("buttonPayload substring containing opt_out does NOT trigger opt-out (false positive guard)", () => {
+		// "no_opt_out_needed" contains "opt_out" but is not an exact match
+		const result = btn("no_opt_out_needed");
+		expect(result.route).not.toBe("opt_out");
+	});
+
+	it("buttonPayload substring containing unsubscribe does NOT trigger opt-out (false positive guard)", () => {
+		const result = btn("newsletter_unsubscribe_promo");
+		expect(result.route).not.toBe("opt_out");
+	});
+
+	it('"blocca quella data" is NOT an opt-out (blocca = booking verb)', () => {
+		// "blocca" means "hold/book" in travel context — must not silence a lead
+		const result = text("blocca quella data per me");
+		expect(result.route).not.toBe("opt_out");
+	});
+
+	it('"fermati un attimo" is NOT an opt-out (fermati = conversational pause)', () => {
+		// "fermati" used mid-conversation means "hold on a sec" not unsubscribe
+		const result = text("fermati un attimo, ci penso");
+		expect(result.route).not.toBe("opt_out");
 	});
 
 	it("isOptedOut takes priority over text content", () => {
