@@ -671,62 +671,47 @@ describe("runCampaignResponderDraftInSupabase", () => {
 		// (e.g. the winning insert was immediately deleted). The adapter should throw
 		// rather than silently succeed or panic.
 		const db = createBaseDb();
+		const admin = createFakeAdmin(db);
 
-		// Craft an admin that: (a) returns 23505 on insert, (b) returns null on the
-		// idempotency_key select (as if the winning row was already gone).
-		let insertCallCount = 0;
-		const fakeThrowing = {
-			from: (table: string) => ({
-				select: () => fakeThrowing.from(table),
-				eq: () => fakeThrowing.from(table),
-				gte: () => fakeThrowing.from(table),
-				lte: () => fakeThrowing.from(table),
-				order: () => fakeThrowing.from(table),
-				limit: () => fakeThrowing.from(table),
-				is: () => fakeThrowing.from(table),
-				insert: () => {
-					insertCallCount += 1;
-					return {
-						select: () => ({
-							single: () =>
-								Promise.resolve({
-									data: null,
-									error: {
-										code: "23505",
-										message:
-											'duplicate key value violates unique constraint "idx_message_drafts_workspace_idempotency"',
-									},
-								}),
-						}),
-					};
-				},
-				update: () => fakeThrowing.from(table),
-				maybeSingle: () => {
-					// Simulate the context reads (messages, conversations, etc.) from the real DB,
-					// but return null on the idempotency_key re-read after 23505.
-					const rows = (db as Record<string, Row[]>)[table] ?? [];
-					// If this looks like an idempotency_key lookup (message_drafts with no other data),
-					// return null to simulate the winning row being gone.
-					if (table === "message_drafts") {
-						return Promise.resolve({ data: null, error: null });
+		// Patch the admin to intercept the insert on message_drafts and return 23505,
+		// without actually writing to the DB (simulates a concurrent winner that then
+		// deleted the row before our re-read).
+		const originalFrom = admin.from.bind(admin);
+		let insertIntercepted = false;
+		// biome-ignore lint/suspicious/noExplicitAny: test-only monkey-patch
+		(admin as any).from = (table: string) => {
+			const query = originalFrom(table);
+			if (table === "message_drafts" && !insertIntercepted) {
+				const originalInsert = query.insert.bind(query);
+				// biome-ignore lint/suspicious/noExplicitAny: test-only monkey-patch
+				(query as any).insert = (row: unknown) => {
+					if (!insertIntercepted) {
+						insertIntercepted = true;
+						// Return 23505 without writing to DB (simulates lost-race scenario)
+						return {
+							select: () => ({
+								single: () =>
+									Promise.resolve({
+										data: null,
+										error: {
+											code: "23505",
+											message:
+												'duplicate key value violates unique constraint "idx_message_drafts_workspace_idempotency"',
+										},
+									}),
+							}),
+						};
 					}
-					return Promise.resolve({ data: rows[0] ?? null, error: null });
-				},
-				single: () => {
-					const rows = (db as Record<string, Row[]>)[table] ?? [];
-					return Promise.resolve({ data: rows[0] ?? null, error: null });
-				},
-				// biome-ignore lint/suspicious/noThenProperty: fake Supabase query builder used in test
-				then: (resolve: (v: unknown) => unknown) => {
-					const rows = (db as Record<string, Row[]>)[table] ?? [];
-					return Promise.resolve({ data: rows, error: null }).then(resolve);
-				},
-			}),
+					return originalInsert(row);
+				};
+			}
+			return query;
 		};
 
-		// The adapter must throw (not return duplicate_skipped) when the re-read returns null
+		// The adapter must throw because: 23505 on insert → re-read via
+		// findExistingByIdempotencyKey → nothing found (DB has no draft) → throw
 		await expect(
-			runCampaignResponderDraftInSupabase(fakeThrowing as never, {
+			runCampaignResponderDraftInSupabase(admin as never, {
 				workspaceId: "ws-1",
 				inboundMessageId: "inbound-1",
 				agentId: "agent-1",
@@ -735,8 +720,10 @@ describe("runCampaignResponderDraftInSupabase", () => {
 			}),
 		).rejects.toThrow();
 
-		// Insert was attempted (the 23505 path was exercised)
-		expect(insertCallCount).toBeGreaterThan(0);
+		// Intercepted the insert (the 23505 path was exercised)
+		expect(insertIntercepted).toBe(true);
+		// No draft should have been written to the DB
+		expect(db.message_drafts).toHaveLength(0);
 	});
 });
 
