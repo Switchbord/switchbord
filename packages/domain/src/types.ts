@@ -312,6 +312,7 @@ export interface OperatorAccessState {
 export interface ChannelSettingsSummary {
 	readonly id: string;
 	readonly provider: "meta_whatsapp_cloud";
+	readonly providerAccountId?: string;
 	readonly channelType: "test" | "production";
 	readonly displayName: string;
 	readonly phoneNumberId: string;
@@ -358,6 +359,21 @@ export interface DeveloperEndpoint {
 export type CredentialSource = "environment" | "vault" | "missing";
 export type CredentialValidationStatus = "unknown" | "valid" | "invalid";
 export type CredentialManager = "platform" | "workspace";
+
+export interface WhatsappProviderAccount {
+	readonly id: string;
+	readonly workspaceId: string;
+	readonly provider: "meta_whatsapp_cloud";
+	readonly wabaId: string;
+	readonly displayName?: string;
+	readonly credentialSecretKind?: "meta-access-token";
+	readonly isDefault: boolean;
+	readonly isActive: boolean;
+	readonly metadata: Record<string, unknown>;
+	readonly createdAt?: string;
+	readonly updatedAt?: string;
+}
+
 export type WorkspaceSecretKind =
 	| "meta-access-token"
 	| "webhook-signing-secret"
@@ -430,6 +446,7 @@ export interface SettingsOverview {
 	readonly workspace: WorkspaceContext;
 	readonly channel: ChannelSettingsSummary;
 	readonly channels?: readonly ChannelSettingsSummary[];
+	readonly providerAccounts?: readonly WhatsappProviderAccount[];
 	readonly customerData: CustomerDataSettings;
 	readonly billing: BillingSettings;
 	readonly developer: DeveloperSettings;

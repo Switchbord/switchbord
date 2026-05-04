@@ -217,6 +217,15 @@ export {
 	type OutboxBacklogSnapshot,
 	rateLimitOutboxJobInSupabase,
 } from "./adapters/outbox";
+export {
+	ensureWhatsappProviderAccountForChannel,
+	ensureWhatsappProviderAccountForWaba,
+	listWhatsappProviderAccounts,
+	type ResolvedWhatsappProviderAccount,
+	resolveWhatsappProviderAccountForChannel,
+	WHATSAPP_PROVIDER,
+	WHATSAPP_PROVIDER_ACCOUNT_CREDENTIAL_KIND,
+} from "./adapters/provider-accounts";
 // BORD-90: Audience segmentation
 export {
 	buildSegmentQuery,

@@ -110,6 +110,7 @@ import {
 	listTemplatesFromSupabase,
 	listWebhookDeliveriesFromSupabase,
 	listWebhookRejectionsFromSupabase,
+	listWhatsappProviderAccounts,
 	listWorkspaceChannels,
 	listWorkspaceMembersInSupabase,
 	markConversationReadInSupabase,
@@ -1156,6 +1157,10 @@ export const listChannels = async (
 	workspaceId: string,
 ): Promise<readonly ChannelSettingsSummary[]> =>
 	listWorkspaceChannels(createAdminClient(), workspaceId);
+
+export const listWhatsappProviderAccountsForWorkspace = async (
+	workspaceId: string,
+) => listWhatsappProviderAccounts(createAdminClient(), workspaceId);
 
 export const createChannel = async (input: {
 	readonly workspaceId: string;
