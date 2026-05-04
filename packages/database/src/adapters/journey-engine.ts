@@ -557,7 +557,71 @@ const executeLoop = async (
 				}
 
 				case "handoff": {
-					// Handoff: advance immediately (real handoff requires agent routing)
+					// BORD-467: Real handoff — set needs_human on the conversation and
+					// persist handoff metadata in journey_runs.context. No LLM call is made.
+					const cfg = nodeData.config;
+
+					if (cfg.needsHuman) {
+						// Guard: channel_id is required to locate the correct conversation.
+						// Using workspace_id as a fallback would silently fail to match any
+						// real conversation — we must surface this rather than skip silently.
+						if (!run.channel_id) {
+							console.warn(
+								`[journey-engine] handoff node ${node.id}: run.channel_id is null, cannot locate conversation to set needs_human. Handoff metadata will be persisted but conversation flag will not be set. Run: ${run.id}`,
+							);
+						} else {
+							// Find the conversation for this contact + channel in this workspace.
+							// Double-scoped: select by workspace + contact + channel, then
+							// update by id + workspace so no cross-workspace mutation is possible.
+							// biome-ignore lint/suspicious/noExplicitAny: needs_human present in generated types but query builder type-lag
+							const convResult = await (admin as any)
+								.from("conversations")
+								.select("id")
+								.eq("workspace_id", run.workspace_id)
+								.eq("contact_id", run.contact_id)
+								.eq("channel_id", run.channel_id)
+								.order("last_message_at", { ascending: false })
+								.limit(1)
+								.maybeSingle();
+
+							if (convResult.data?.id) {
+								// biome-ignore lint/suspicious/noExplicitAny: needs_human present in generated types but query builder type-lag
+								await (admin as any)
+									.from("conversations")
+									.update({ needs_human: true })
+									.eq("id", convResult.data.id)
+									.eq("workspace_id", run.workspace_id);
+							}
+						}
+
+						// Merge handoff metadata into journey_runs.context so operators and
+						// downstream steps can read note / priority / target without a new column.
+						// Use the schema field name "id" for the target identifier to stay
+						// consistent with HandoffConfig (journey-nodes.ts handoffConfigSchema).
+						const handoffMeta: Record<string, unknown> = {
+							target: cfg.target,
+							id: cfg.id,
+							priority: cfg.priority,
+						};
+						if (cfg.note) {
+							handoffMeta.note = cfg.note;
+						}
+						const mergedContext = {
+							...currentContext,
+							handoff: handoffMeta,
+						};
+						// Persist the merged context immediately so it survives if the loop
+						// exits on the next node or falls off the end of the graph.
+						// biome-ignore lint/suspicious/noExplicitAny: dynamic admin query
+						await (admin as any)
+							.from("journey_runs")
+							.update({ context: mergedContext, updated_at: nowIso() })
+							.eq("id", run.id)
+							.eq("workspace_id", run.workspace_id);
+						// Reflect in the live context so subsequent nodes see the update.
+						Object.assign(currentContext, mergedContext);
+					}
+
 					currentNodeId = getNextNodeId(graph, node.id);
 					break;
 				}

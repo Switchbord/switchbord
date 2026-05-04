@@ -51,8 +51,7 @@ export type CampaignResponderPolicyDecisions = {
 	readonly routeAllowsDraft: boolean;
 	readonly replyDraftCreated: boolean;
 	readonly blockedBy: readonly string[];
-	readonly idempotency: "read_before_insert";
-	readonly idempotencyLimitation: string;
+	readonly idempotency: "unique_index";
 };
 
 export type CampaignResponderDraftMetadata = {
@@ -92,15 +91,43 @@ export type CampaignResponderDraftRunResult = {
 	readonly blockedBy?: readonly string[];
 };
 
-type ExistingDraftRow = {
-	readonly id: string;
-	readonly metadata: Json | null;
+// ── Accept/reject helpers ─────────────────────────────────────────────────────
+
+export type ClaimAcceptDraftInput = {
+	readonly workspaceId: string;
+	readonly conversationId: string;
+	readonly draftId: string;
+	readonly userId: string;
 };
 
-const asRecord = (value: unknown): Record<string, unknown> | null =>
-	value && typeof value === "object" && !Array.isArray(value)
-		? (value as Record<string, unknown>)
-		: null;
+export type ClaimAcceptDraftResult =
+	| {
+			readonly action: "claimed";
+			readonly draftId: string;
+			readonly content: string;
+	  }
+	| { readonly action: "already_accepted"; readonly draftId: string }
+	| { readonly action: "not_pending" }
+	| { readonly action: "not_found" };
+
+export type RejectDraftInput = {
+	readonly workspaceId: string;
+	readonly conversationId: string;
+	readonly draftId: string;
+	readonly userId: string;
+	readonly reason?: string;
+};
+
+export type RejectDraftResult =
+	| { readonly action: "rejected"; readonly draftId: string }
+	| { readonly action: "not_found_or_not_pending" };
+
+// ── Internal types ────────────────────────────────────────────────────────────
+
+type ExistingDraftRow = {
+	readonly id: string;
+	readonly idempotency_key?: string | null;
+};
 
 const createIdempotencyKey = (input: {
 	readonly workspaceId: string;
@@ -116,53 +143,33 @@ const createIdempotencyKey = (input: {
 		input.agentVersion,
 	].join(":");
 
-const metadataHasIdempotencyKey = (
-	metadata: Json | null,
-	idempotencyKey: string,
-): boolean => {
-	const record = asRecord(metadata);
-	return record?.idempotencyKey === idempotencyKey;
-};
-
-const findExistingCampaignResponderDraft = async (
+const findExistingByIdempotencyKey = async (
 	admin: SupabaseClient<Database>,
 	input: {
 		readonly workspaceId: string;
-		readonly conversationId: string;
 		readonly idempotencyKey: string;
 	},
 ): Promise<ExistingDraftRow | null> => {
-	// Read-before-insert idempotency because the current schema has no stable
-	// unique constraint over message_drafts metadata. This is deterministic for
-	// serial/retried jobs, but a DB constraint should be added before concurrent
-	// campaign responder fan-out is enabled globally.
-	const pageSize = 200;
-	let offset = 0;
-	while (true) {
-		const result = await admin
-			.from("message_drafts")
-			.select("id, metadata")
-			.eq("workspace_id", input.workspaceId)
-			.eq("conversation_id", input.conversationId)
-			.eq("source", "ai_agent")
-			.order("proposed_at", { ascending: false })
-			.range(offset, offset + pageSize - 1);
+	// biome-ignore lint/suspicious/noExplicitAny: new columns pending type regeneration
+	const result = await (admin as any)
+		.from("message_drafts")
+		.select("id, idempotency_key")
+		.eq("workspace_id", input.workspaceId)
+		.eq("idempotency_key", input.idempotencyKey)
+		.maybeSingle();
 
-		if (result.error) {
-			throw new Error(
-				`campaign responder draft: read existing drafts: ${result.error.message}`,
-			);
-		}
-
-		const rows = (result.data ?? []) as ExistingDraftRow[];
-		const existing = rows.find((row) =>
-			metadataHasIdempotencyKey(row.metadata, input.idempotencyKey),
+	if (result.error) {
+		throw new Error(
+			`campaign responder draft: read existing draft by idempotency key: ${result.error.message}`,
 		);
-		if (existing) return existing;
-		if (rows.length < pageSize) return null;
-		offset += pageSize;
 	}
+	return (result.data as ExistingDraftRow | null) ?? null;
 };
+
+const isUniqueConstraintViolation = (error: {
+	code?: string;
+	message?: string;
+}): boolean => error.code === "23505";
 
 const getPreExecutionBlocks = (
 	context: CampaignResponderContextResult,
@@ -199,9 +206,7 @@ const buildPolicyDecisions = (input: {
 		routeAllowsDraft,
 		replyDraftCreated: input.replyDraftCreated,
 		blockedBy,
-		idempotency: "read_before_insert",
-		idempotencyLimitation:
-			"message_drafts currently has no unique constraint for campaign responder idempotency; this helper performs a workspace/conversation scoped read-before-insert.",
+		idempotency: "unique_index",
 	};
 };
 
@@ -356,9 +361,9 @@ export const runCampaignResponderDraftInSupabase = async (
 		agentVersion,
 	});
 
-	const existing = await findExistingCampaignResponderDraft(admin, {
+	// Fast-path: check for existing draft via the new first-class idempotency_key column
+	const existing = await findExistingByIdempotencyKey(admin, {
 		workspaceId: input.workspaceId,
-		conversationId: campaignContext.inbound.conversationId,
 		idempotencyKey,
 	});
 	if (existing) {
@@ -428,7 +433,13 @@ export const runCampaignResponderDraftInSupabase = async (
 		};
 	}
 
-	const insertPayload: TablesInsert<"message_drafts"> = {
+	// Resolve handoff_reason for first-class column
+	const handoffReason =
+		output.handoff.required && output.handoff.reason !== "none"
+			? output.handoff.reason
+			: null;
+
+	const baseInsertPayload: TablesInsert<"message_drafts"> = {
 		workspace_id: input.workspaceId,
 		conversation_id: campaignContext.inbound.conversationId,
 		source: "ai_agent",
@@ -438,13 +449,39 @@ export const runCampaignResponderDraftInSupabase = async (
 		metadata: metadata as unknown as Json,
 	};
 
-	const insertResult = await admin
+	// biome-ignore lint/suspicious/noExplicitAny: new columns pending type regeneration
+	const insertResult = await (admin as any)
 		.from("message_drafts")
-		.insert(insertPayload)
+		.insert({
+			...baseInsertPayload,
+			// First-class columns for DB-level idempotency and observability
+			idempotency_key: idempotencyKey,
+			inbound_message_id: input.inboundMessageId,
+			route: output.route,
+			intent: output.intent,
+			confidence: output.confidence,
+			handoff_reason: handoffReason,
+		})
 		.select("id")
 		.single();
 
 	if (insertResult.error) {
+		// Handle DB-level unique constraint violation (concurrent duplicate insert)
+		if (isUniqueConstraintViolation(insertResult.error)) {
+			// Another concurrent runner already inserted — fetch and return the existing row
+			const raceExisting = await findExistingByIdempotencyKey(admin, {
+				workspaceId: input.workspaceId,
+				idempotencyKey,
+			});
+			if (raceExisting) {
+				return {
+					action: "duplicate_skipped",
+					draftId: raceExisting.id,
+					idempotencyKey,
+					executionId,
+				};
+			}
+		}
 		throw new Error(
 			`campaign responder draft: insert message draft: ${insertResult.error.message}`,
 		);
@@ -459,4 +496,134 @@ export const runCampaignResponderDraftInSupabase = async (
 		route: output.route,
 		metadata,
 	};
+};
+
+// ── claimAcceptDraftInSupabase ────────────────────────────────────────────────
+// Claim-safe accept: reads current status first; if already accepted, returns
+// already_accepted without creating a duplicate outbound message.
+
+export const claimAcceptDraftInSupabase = async (
+	admin: SupabaseClient<Database>,
+	input: ClaimAcceptDraftInput,
+): Promise<ClaimAcceptDraftResult> => {
+	// biome-ignore lint/suspicious/noExplicitAny: new columns pending type regeneration
+	const draftResult = await (admin as any)
+		.from("message_drafts")
+		.select(
+			"id, conversation_id, workspace_id, content, status, accepted_by, reviewed_by",
+		)
+		.eq("id", input.draftId)
+		.eq("workspace_id", input.workspaceId)
+		.eq("conversation_id", input.conversationId)
+		.maybeSingle();
+
+	if (draftResult.error) {
+		throw new Error(
+			`claim accept draft: load draft: ${draftResult.error.message}`,
+		);
+	}
+
+	const draft = draftResult.data as {
+		id: string;
+		content: string;
+		status: string;
+		accepted_by: string | null;
+		reviewed_by: string | null;
+	} | null;
+
+	if (!draft) {
+		return { action: "not_found" };
+	}
+
+	if (draft.status === "accepted") {
+		// Already accepted — idempotent return, no duplicate message
+		return { action: "already_accepted", draftId: draft.id };
+	}
+
+	if (draft.status !== "pending") {
+		return { action: "not_pending" };
+	}
+
+	const acceptedAt = new Date().toISOString();
+	// biome-ignore lint/suspicious/noExplicitAny: new columns pending type regeneration
+	const updateResult = await (admin as any)
+		.from("message_drafts")
+		.update({
+			status: "accepted",
+			accepted_by: input.userId,
+			accepted_at: acceptedAt,
+			reviewed_by: input.userId,
+		})
+		.eq("id", input.draftId)
+		.eq("workspace_id", input.workspaceId)
+		.eq("status", "pending")
+		.select("id, content")
+		.maybeSingle();
+
+	if (updateResult.error) {
+		throw new Error(
+			`claim accept draft: update draft: ${updateResult.error.message}`,
+		);
+	}
+
+	if (!updateResult.data) {
+		// Lost race to another concurrent accept — re-read to detect already_accepted
+		// biome-ignore lint/suspicious/noExplicitAny: new columns pending type regeneration
+		const reRead = await (admin as any)
+			.from("message_drafts")
+			.select("id, status")
+			.eq("id", input.draftId)
+			.eq("workspace_id", input.workspaceId)
+			.maybeSingle();
+
+		if (reRead.data?.status === "accepted") {
+			return { action: "already_accepted", draftId: input.draftId };
+		}
+		return { action: "not_pending" };
+	}
+
+	return {
+		action: "claimed",
+		draftId: updateResult.data.id as string,
+		content: draft.content,
+	};
+};
+
+// ── rejectDraftInSupabase ─────────────────────────────────────────────────────
+// Reject: writes reviewed_by, rejected_at, rejected_reason on the pending draft.
+// Only transitions pending -> rejected; already-rejected drafts return not_found_or_not_pending.
+
+export const rejectDraftInSupabase = async (
+	admin: SupabaseClient<Database>,
+	input: RejectDraftInput,
+): Promise<RejectDraftResult> => {
+	const rejectedAt = new Date().toISOString();
+
+	// biome-ignore lint/suspicious/noExplicitAny: new columns pending type regeneration
+	const updateResult = await (admin as any)
+		.from("message_drafts")
+		.update({
+			status: "rejected",
+			reviewed_by: input.userId,
+			rejected_at: rejectedAt,
+			rejected_reason: input.reason ?? null,
+		})
+		.eq("id", input.draftId)
+		.eq("workspace_id", input.workspaceId)
+		.eq("conversation_id", input.conversationId)
+		.eq("status", "pending")
+		.select("id")
+		.maybeSingle();
+
+	if (updateResult.error) {
+		throw new Error(
+			`reject draft: update draft: ${updateResult.error.message}`,
+		);
+	}
+
+	if (!updateResult.data) {
+		return { action: "not_found_or_not_pending" };
+	}
+
+	return { action: "rejected", draftId: updateResult.data.id as string };
 };
