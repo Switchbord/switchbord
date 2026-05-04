@@ -1,5 +1,9 @@
 import { auth } from "@repo/auth/server";
-import { appendOutboundMessage, createAdminClient } from "@repo/database";
+import {
+	appendOutboundMessage,
+	claimAcceptDraftInSupabase,
+	createAdminClient,
+} from "@repo/database";
 import { NextResponse } from "next/server";
 import { resolveOperatorWorkspaceAccessForRequest } from "@/lib/operator-access";
 
@@ -73,63 +77,110 @@ export const POST = async (_request: Request, context: RouteContext) => {
 
 		const admin = createAdminClient();
 
-		// biome-ignore lint/suspicious/noExplicitAny: message_drafts not in generated types yet
-		const draftResult = await (admin as any)
-			.from("message_drafts")
-			.select("id, conversation_id, workspace_id, content, status")
-			.eq("id", normalizedDraftId)
-			.eq("workspace_id", workspaceId)
-			.eq("conversation_id", normalizedConversationId)
-			.maybeSingle();
+		// Claim-safe accept: atomically check pending status and transition.
+		// Returns already_accepted if another concurrent call already accepted this draft,
+		// preventing duplicate outbound messages.
+		const claimResult = await claimAcceptDraftInSupabase(admin, {
+			workspaceId,
+			conversationId: normalizedConversationId,
+			draftId: normalizedDraftId,
+			userId,
+		});
 
-		if (draftResult.error) {
-			throw new Error(`load draft: ${draftResult.error.message}`);
-		}
-
-		const draft = draftResult.data;
-		if (!draft) {
+		if (claimResult.action === "not_found") {
 			return NextResponse.json({ error: "draft_not_found" }, { status: 404 });
 		}
 
-		if (draft.status !== "pending") {
+		if (claimResult.action === "already_accepted") {
+			// Idempotent — draft was already accepted; return 200 without creating a new message.
 			return NextResponse.json(
-				{ error: "draft_not_pending", status: draft.status },
-				{ status: 409 },
+				{ ok: true, alreadyAccepted: true, draftId: claimResult.draftId },
+				{ status: 200 },
 			);
 		}
 
-		const message = await appendOutboundMessage(
-			normalizedConversationId,
-			{
-				body: draft.content,
-				sendMode: "freeform",
-				authorLabel,
-				createdBy: userId,
-			},
-			workspaceId,
-		);
+		if (claimResult.action === "not_pending") {
+			return NextResponse.json({ error: "draft_not_pending" }, { status: 409 });
+		}
+
+		// claimResult.action === "claimed" — send the outbound message.
+		//
+		// KNOWN GAP: accept (mark status='accepted') and dispatch (appendOutboundMessage)
+		// are two separate DB operations with no shared transaction. If dispatch fails
+		// after the claim succeeds, the draft is stuck in 'accepted' with no message
+		// dispatched. We mitigate this by attempting a rollback to 'pending' on failure
+		// so the operator can retry. If the rollback also fails, we log a critical error
+		// with the draftId so it can be recovered via DB admin.
+		let message: { id: string } | null | undefined;
+		try {
+			message = await appendOutboundMessage(
+				normalizedConversationId,
+				{
+					body: claimResult.content,
+					sendMode: "freeform",
+					authorLabel,
+					createdBy: userId,
+				},
+				workspaceId,
+			);
+		} catch (dispatchError) {
+			// Attempt rollback: reset the draft back to pending so the operator can retry.
+			try {
+				// biome-ignore lint/suspicious/noExplicitAny: new columns pending type regeneration
+				await (admin as any)
+					.from("message_drafts")
+					.update({
+						status: "pending",
+						accepted_by: null,
+						accepted_at: null,
+						reviewed_by: null,
+					})
+					.eq("id", normalizedDraftId)
+					.eq("workspace_id", workspaceId)
+					.eq("status", "accepted");
+			} catch (rollbackError) {
+				// Rollback failed — draft is stuck accepted with no dispatch. Log critical.
+				console.error(
+					"[drafts-accept] CRITICAL: dispatch failed AND rollback failed — draft stuck accepted without message dispatch",
+					{
+						draftId: normalizedDraftId,
+						workspaceId,
+						dispatchError,
+						rollbackError,
+					},
+				);
+			}
+			throw dispatchError;
+		}
 
 		if (!message) {
+			// Conversation not found — attempt rollback of accept claim.
+			try {
+				// biome-ignore lint/suspicious/noExplicitAny: new columns pending type regeneration
+				await (admin as any)
+					.from("message_drafts")
+					.update({
+						status: "pending",
+						accepted_by: null,
+						accepted_at: null,
+						reviewed_by: null,
+					})
+					.eq("id", normalizedDraftId)
+					.eq("workspace_id", workspaceId)
+					.eq("status", "accepted");
+			} catch {
+				console.error(
+					"[drafts-accept] CRITICAL: conversation not found AND rollback failed",
+					{
+						draftId: normalizedDraftId,
+						workspaceId,
+					},
+				);
+			}
 			return NextResponse.json(
 				{ error: "conversation_not_found" },
 				{ status: 404 },
 			);
-		}
-
-		const acceptedAt = new Date().toISOString();
-		// biome-ignore lint/suspicious/noExplicitAny: message_drafts not in generated types yet
-		const update = await (admin as any)
-			.from("message_drafts")
-			.update({
-				status: "accepted",
-				accepted_by: userId,
-				accepted_at: acceptedAt,
-			})
-			.eq("id", normalizedDraftId)
-			.eq("workspace_id", workspaceId);
-
-		if (update.error) {
-			throw new Error(`accept draft: ${update.error.message}`);
 		}
 
 		return NextResponse.json({ messageId: message.id }, { status: 201 });

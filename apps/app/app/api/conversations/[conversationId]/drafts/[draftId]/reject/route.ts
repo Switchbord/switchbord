@@ -1,5 +1,5 @@
 import { auth } from "@repo/auth/server";
-import { createAdminClient } from "@repo/database";
+import { createAdminClient, rejectDraftInSupabase } from "@repo/database";
 import { NextResponse } from "next/server";
 import { resolveOperatorWorkspaceAccessForRequest } from "@/lib/operator-access";
 
@@ -37,7 +37,9 @@ const validateId = (value: string, label: string) => {
 	return normalized;
 };
 
-export const POST = async (_request: Request, context: RouteContext) => {
+const MAX_REASON_LENGTH = 1000;
+
+export const POST = async (request: Request, context: RouteContext) => {
 	try {
 		const { userId, workspaceId } = await resolveInboxAccess();
 		const { conversationId, draftId } = await context.params;
@@ -47,32 +49,33 @@ export const POST = async (_request: Request, context: RouteContext) => {
 		);
 		const normalizedDraftId = validateId(draftId, "draft_id");
 
-		const admin = createAdminClient();
-
-		const acceptedAt = new Date().toISOString();
-		// biome-ignore lint/suspicious/noExplicitAny: message_drafts not in generated types yet
-		const update = await (admin as any)
-			.from("message_drafts")
-			.update({
-				status: "rejected",
-				accepted_by: userId,
-				accepted_at: acceptedAt,
-			})
-			.eq("id", normalizedDraftId)
-			.eq("workspace_id", workspaceId)
-			.eq("conversation_id", normalizedConversationId)
-			.eq("status", "pending")
-			.select("id")
-			.maybeSingle();
-
-		if (update.error) {
-			throw new Error(`reject draft: ${update.error.message}`);
+		// Parse optional rejection reason from request body
+		let reason: string | undefined;
+		try {
+			const body = await request.json();
+			if (typeof body?.reason === "string" && body.reason.trim()) {
+				reason = body.reason.trim().slice(0, MAX_REASON_LENGTH);
+			}
+		} catch {
+			// No body or invalid JSON — reason stays undefined
 		}
 
-		if (!update.data) {
+		const admin = createAdminClient();
+
+		// Use the canonical adapter — keeps all reject logic in one place and
+		// ensures future fixes to rejectDraftInSupabase are reflected here.
+		const result = await rejectDraftInSupabase(admin, {
+			workspaceId,
+			conversationId: normalizedConversationId,
+			draftId: normalizedDraftId,
+			userId,
+			reason,
+		});
+
+		if (result.action === "not_found_or_not_pending") {
 			return NextResponse.json(
 				{ error: "draft_not_found_or_not_pending" },
-				{ status: 404 },
+				{ status: 409 },
 			);
 		}
 

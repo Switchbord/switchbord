@@ -28,10 +28,16 @@ export type {
 	CampaignResponderExecutor,
 	CampaignResponderExecutorInput,
 	CampaignResponderPolicyDecisions,
+	ClaimAcceptDraftInput,
+	ClaimAcceptDraftResult,
+	RejectDraftInput,
+	RejectDraftResult,
 } from "./adapters/campaign-responder-drafts";
 export {
 	CAMPAIGN_RESPONDER_DRAFT_FINALIZER_VERSION,
+	claimAcceptDraftInSupabase,
 	DEFAULT_CAMPAIGN_RESPONDER_AGENT_VERSION,
+	rejectDraftInSupabase,
 	runCampaignResponderDraftInSupabase,
 } from "./adapters/campaign-responder-drafts";
 // BORD-353: Contact CSV import processor (used by outbox dispatcher + route handlers).

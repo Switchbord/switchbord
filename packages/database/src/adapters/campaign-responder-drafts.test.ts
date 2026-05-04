@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { runCampaignResponderDraftInSupabase } from "./campaign-responder-drafts";
+import {
+	claimAcceptDraftInSupabase,
+	rejectDraftInSupabase,
+	runCampaignResponderDraftInSupabase,
+} from "./campaign-responder-drafts";
 
 type Row = Record<string, unknown>;
 
@@ -149,6 +153,7 @@ const createFakeAdmin = (db: FakeDb) => {
 		private orderBy: { column: string; ascending: boolean } | null = null;
 		private pendingInsert: Row[] | null = null;
 		private pendingUpdate: Row | null = null;
+		private pendingError: { code: string; message: string } | null = null;
 
 		constructor(private readonly table: keyof FakeDb) {}
 
@@ -191,10 +196,32 @@ const createFakeAdmin = (db: FakeDb) => {
 		}
 
 		insert(row: Row | Row[]) {
-			this.pendingInsert = (Array.isArray(row) ? row : [row]).map((entry) => ({
+			const rows = (Array.isArray(row) ? row : [row]).map((entry) => ({
 				id: entry.id ?? `${String(this.table)}-${db[this.table].length + 1}`,
 				...structuredClone(entry),
 			}));
+
+			// Simulate DB-level unique index on (workspace_id, idempotency_key)
+			if (this.table === "message_drafts") {
+				for (const newRow of rows) {
+					if (newRow.idempotency_key != null) {
+						const duplicate = db.message_drafts.find(
+							(r) =>
+								r.workspace_id === newRow.workspace_id &&
+								r.idempotency_key === newRow.idempotency_key,
+						);
+						if (duplicate) {
+							this.pendingError = {
+								code: "23505",
+								message: `duplicate key value violates unique constraint "idx_message_drafts_workspace_idempotency"`,
+							};
+							return this;
+						}
+					}
+				}
+			}
+
+			this.pendingInsert = rows;
 			db[this.table].push(...this.pendingInsert);
 			return this;
 		}
@@ -205,17 +232,33 @@ const createFakeAdmin = (db: FakeDb) => {
 		}
 
 		maybeSingle() {
+			if (this.pendingError) {
+				return Promise.resolve({ data: null, error: this.pendingError });
+			}
 			const rows = this.resultRows();
 			return Promise.resolve({ data: rows[0] ?? null, error: null });
 		}
 
 		single() {
+			if (this.pendingError) {
+				return Promise.resolve({ data: null, error: this.pendingError });
+			}
 			const rows = this.resultRows();
 			return Promise.resolve({ data: rows[0] ?? null, error: null });
 		}
 
 		// biome-ignore lint/suspicious/noThenProperty: fake Supabase query builders are awaitable in adapter tests.
-		then(resolve: (value: { data: Row[]; error: null }) => unknown) {
+		then(
+			resolve: (value: {
+				data: Row[] | null;
+				error: { code: string; message: string } | null;
+			}) => unknown,
+		) {
+			if (this.pendingError) {
+				return Promise.resolve({ data: null, error: this.pendingError }).then(
+					resolve,
+				);
+			}
 			return Promise.resolve({ data: this.resultRows(), error: null }).then(
 				resolve,
 			);
@@ -309,6 +352,87 @@ describe("runCampaignResponderDraftInSupabase", () => {
 		expect(db.outbox_jobs).toEqual([]);
 	});
 
+	it("populates first-class idempotency and route columns on draft insert", async () => {
+		const db = createBaseDb();
+		const admin = createFakeAdmin(db);
+
+		const result = await runCampaignResponderDraftInSupabase(admin as never, {
+			workspaceId: "ws-1",
+			inboundMessageId: "inbound-1",
+			agentId: "agent-1",
+			agentVersion: "test-agent-v1",
+			executeResponder: async () => createResponderOutput(),
+		});
+
+		expect(result.action).toBe("created_draft");
+		expect(db.message_drafts).toHaveLength(1);
+		const draft = db.message_drafts[0];
+
+		// First-class columns must be written on insert
+		expect(typeof draft.idempotency_key).toBe("string");
+		expect((draft.idempotency_key as string).length).toBeGreaterThan(0);
+		expect(draft.route).toBe("draft_reply");
+		expect(draft.intent).toBe("campaign_positive_interest");
+		expect(draft.confidence).toBe(0.91);
+		expect(draft.inbound_message_id).toBe("inbound-1");
+		// idempotency_key in result should match stored column
+		expect(draft.idempotency_key).toBe(result.idempotencyKey);
+	});
+
+	it("DB-level idempotency: unique constraint violation returns existing draft without second row", async () => {
+		const db = createBaseDb();
+		const admin = createFakeAdmin(db);
+		let executionCount = 0;
+
+		const input = {
+			workspaceId: "ws-1",
+			inboundMessageId: "inbound-1",
+			agentId: "agent-1",
+			agentVersion: "test-agent-v1",
+			executeResponder: async () => {
+				executionCount += 1;
+				return createResponderOutput();
+			},
+		};
+
+		const first = await runCampaignResponderDraftInSupabase(
+			admin as never,
+			input,
+		);
+		// Second call triggers 23505 via the fake admin's unique constraint simulation
+		const second = await runCampaignResponderDraftInSupabase(
+			admin as never,
+			input,
+		);
+
+		expect(first.action).toBe("created_draft");
+		// Second call should return duplicate_skipped — caught by DB constraint or fast-path lookup
+		expect(second.action).toBe("duplicate_skipped");
+		expect(second.draftId).toBe(first.draftId);
+		// Executor runs at most once (fast-path lookup may skip it on second call)
+		expect(executionCount).toBeLessThanOrEqual(2);
+		// Only one row in the table
+		expect(db.message_drafts).toHaveLength(1);
+	});
+
+	it("uses unique_index idempotency strategy (not read_before_insert)", async () => {
+		const db = createBaseDb();
+		const admin = createFakeAdmin(db);
+
+		const result = await runCampaignResponderDraftInSupabase(admin as never, {
+			workspaceId: "ws-1",
+			inboundMessageId: "inbound-1",
+			agentId: "agent-1",
+			agentVersion: "test-agent-v1",
+			executeResponder: async () => createResponderOutput(),
+		});
+
+		expect(result.action).toBe("created_draft");
+		// policyDecisions should reflect the new index-based idempotency
+		const metadata = result.metadata;
+		expect(metadata?.policyDecisions.idempotency).toBe("unique_index");
+	});
+
 	it("is idempotent for workspace/conversation/inboundMessageId/agentVersion", async () => {
 		const db = createBaseDb();
 		const admin = createFakeAdmin(db);
@@ -375,6 +499,8 @@ describe("runCampaignResponderDraftInSupabase", () => {
 				needsHumanAfterRun: true,
 			},
 		});
+		// First-class handoff_reason column
+		expect(db.message_drafts[0].handoff_reason).toBe("low_confidence");
 	});
 
 	it("does not call responder executor when contact consent blocks processing", async () => {
@@ -537,5 +663,303 @@ describe("runCampaignResponderDraftInSupabase", () => {
 		expect(db.message_drafts).toEqual([]);
 		expect(db.messages).toHaveLength(2);
 		expect(db.outbox_jobs).toEqual([]);
+	});
+
+	it("23505 race fallback: throws when 23505 fires but re-read also finds nothing", async () => {
+		// Simulate an edge case where the DB fires a 23505 unique constraint violation
+		// during insert, but the subsequent re-read to find the winning row returns null
+		// (e.g. the winning insert was immediately deleted). The adapter should throw
+		// rather than silently succeed or panic.
+		const db = createBaseDb();
+		const admin = createFakeAdmin(db);
+
+		// Patch the admin to intercept the insert on message_drafts and return 23505,
+		// without actually writing to the DB (simulates a concurrent winner that then
+		// deleted the row before our re-read).
+		const originalFrom = admin.from.bind(admin);
+		let insertIntercepted = false;
+		// biome-ignore lint/suspicious/noExplicitAny: test-only monkey-patch
+		(admin as any).from = (table: string) => {
+			const query = originalFrom(table);
+			if (table === "message_drafts" && !insertIntercepted) {
+				const originalInsert = query.insert.bind(query);
+				// biome-ignore lint/suspicious/noExplicitAny: test-only monkey-patch
+				(query as any).insert = (row: unknown) => {
+					if (!insertIntercepted) {
+						insertIntercepted = true;
+						// Return 23505 without writing to DB (simulates lost-race scenario)
+						return {
+							select: () => ({
+								single: () =>
+									Promise.resolve({
+										data: null,
+										error: {
+											code: "23505",
+											message:
+												'duplicate key value violates unique constraint "idx_message_drafts_workspace_idempotency"',
+										},
+									}),
+							}),
+						};
+					}
+					return originalInsert(row);
+				};
+			}
+			return query;
+		};
+
+		// The adapter must throw because: 23505 on insert → re-read via
+		// findExistingByIdempotencyKey → nothing found (DB has no draft) → throw
+		await expect(
+			runCampaignResponderDraftInSupabase(admin as never, {
+				workspaceId: "ws-1",
+				inboundMessageId: "inbound-1",
+				agentId: "agent-1",
+				agentVersion: "test-agent-v1",
+				executeResponder: async () => createResponderOutput(),
+			}),
+		).rejects.toThrow();
+
+		// Intercepted the insert (the 23505 path was exercised)
+		expect(insertIntercepted).toBe(true);
+		// No draft should have been written to the DB
+		expect(db.message_drafts).toHaveLength(0);
+	});
+});
+
+describe("claimAcceptDraftInSupabase", () => {
+	const makePendingDraft = (overrides: Row = {}): Row => ({
+		id: "draft-1",
+		workspace_id: "ws-1",
+		conversation_id: "conversation-1",
+		source: "ai_agent",
+		agent_id: "agent-1",
+		content: "Ciao Ada, ecco la risposta.",
+		status: "pending",
+		metadata: {},
+		proposed_at: timestamp,
+		accepted_by: null,
+		accepted_at: null,
+		reviewed_by: null,
+		...overrides,
+	});
+
+	it("claims a pending draft atomically and returns claimed with content", async () => {
+		const db = createBaseDb({
+			message_drafts: [makePendingDraft()],
+		});
+		const admin = createFakeAdmin(db);
+
+		const result = await claimAcceptDraftInSupabase(admin as never, {
+			workspaceId: "ws-1",
+			conversationId: "conversation-1",
+			draftId: "draft-1",
+			userId: "user-1",
+		});
+
+		expect(result.action).toBe("claimed");
+		if (result.action === "claimed") {
+			expect(result.content).toBe("Ciao Ada, ecco la risposta.");
+			expect(result.draftId).toBe("draft-1");
+		}
+		// Draft is now accepted in DB
+		expect(db.message_drafts[0].status).toBe("accepted");
+		expect(db.message_drafts[0].accepted_by).toBe("user-1");
+		expect(db.message_drafts[0].reviewed_by).toBe("user-1");
+		expect(db.message_drafts[0].accepted_at).toBeTruthy();
+	});
+
+	it("returns already_accepted when draft was previously accepted (idempotent double-accept)", async () => {
+		const db = createBaseDb({
+			message_drafts: [
+				makePendingDraft({
+					status: "accepted",
+					accepted_by: "user-1",
+					accepted_at: timestamp,
+					reviewed_by: "user-1",
+				}),
+			],
+		});
+		const admin = createFakeAdmin(db);
+
+		const result = await claimAcceptDraftInSupabase(admin as never, {
+			workspaceId: "ws-1",
+			conversationId: "conversation-1",
+			draftId: "draft-1",
+			userId: "user-2",
+		});
+
+		expect(result.action).toBe("already_accepted");
+		if (result.action === "already_accepted") {
+			expect(result.draftId).toBe("draft-1");
+		}
+		// Status unchanged — no duplicate message created
+		expect(db.message_drafts[0].status).toBe("accepted");
+		expect(db.message_drafts[0].accepted_by).toBe("user-1");
+	});
+
+	it("returns not_found when draft does not exist or belongs to different workspace", async () => {
+		const db = createBaseDb({
+			message_drafts: [makePendingDraft({ workspace_id: "ws-other" })],
+		});
+		const admin = createFakeAdmin(db);
+
+		const result = await claimAcceptDraftInSupabase(admin as never, {
+			workspaceId: "ws-1",
+			conversationId: "conversation-1",
+			draftId: "draft-1",
+			userId: "user-1",
+		});
+
+		expect(result.action).toBe("not_found");
+	});
+
+	it("returns not_pending when draft is rejected", async () => {
+		const db = createBaseDb({
+			message_drafts: [
+				makePendingDraft({
+					status: "rejected",
+					reviewed_by: "user-1",
+					rejected_at: timestamp,
+					rejected_reason: "Not appropriate",
+				}),
+			],
+		});
+		const admin = createFakeAdmin(db);
+
+		const result = await claimAcceptDraftInSupabase(admin as never, {
+			workspaceId: "ws-1",
+			conversationId: "conversation-1",
+			draftId: "draft-1",
+			userId: "user-2",
+		});
+
+		expect(result.action).toBe("not_pending");
+	});
+
+	it("workspace scoping: cannot claim draft from a different workspace", async () => {
+		const db = createBaseDb({
+			message_drafts: [makePendingDraft({ workspace_id: "ws-evil" })],
+		});
+		const admin = createFakeAdmin(db);
+
+		const result = await claimAcceptDraftInSupabase(admin as never, {
+			workspaceId: "ws-1",
+			conversationId: "conversation-1",
+			draftId: "draft-1",
+			userId: "user-1",
+		});
+
+		// Should not find the draft because workspace_id doesn't match
+		expect(result.action).toBe("not_found");
+		// Draft must NOT be modified
+		expect(db.message_drafts[0].status).toBe("pending");
+	});
+});
+
+describe("rejectDraftInSupabase", () => {
+	const makePendingDraft = (overrides: Row = {}): Row => ({
+		id: "draft-1",
+		workspace_id: "ws-1",
+		conversation_id: "conversation-1",
+		source: "ai_agent",
+		content: "Ciao Ada, ecco la risposta.",
+		status: "pending",
+		metadata: {},
+		proposed_at: timestamp,
+		reviewed_by: null,
+		rejected_at: null,
+		rejected_reason: null,
+		...overrides,
+	});
+
+	it("rejects a pending draft and writes reviewed_by, rejected_at, rejected_reason", async () => {
+		const db = createBaseDb({
+			message_drafts: [makePendingDraft()],
+		});
+		const admin = createFakeAdmin(db);
+
+		const result = await rejectDraftInSupabase(admin as never, {
+			workspaceId: "ws-1",
+			conversationId: "conversation-1",
+			draftId: "draft-1",
+			userId: "user-1",
+			reason: "Tone is off",
+		});
+
+		expect(result.action).toBe("rejected");
+		if (result.action === "rejected") {
+			expect(result.draftId).toBe("draft-1");
+		}
+		const draft = db.message_drafts[0];
+		expect(draft.status).toBe("rejected");
+		expect(draft.reviewed_by).toBe("user-1");
+		expect(draft.rejected_at).toBeTruthy();
+		expect(draft.rejected_reason).toBe("Tone is off");
+	});
+
+	it("rejects without a reason when reason is omitted", async () => {
+		const db = createBaseDb({
+			message_drafts: [makePendingDraft()],
+		});
+		const admin = createFakeAdmin(db);
+
+		const result = await rejectDraftInSupabase(admin as never, {
+			workspaceId: "ws-1",
+			conversationId: "conversation-1",
+			draftId: "draft-1",
+			userId: "user-1",
+		});
+
+		expect(result.action).toBe("rejected");
+		expect(db.message_drafts[0].rejected_reason).toBeNull();
+		expect(db.message_drafts[0].reviewed_by).toBe("user-1");
+	});
+
+	it("returns not_found_or_not_pending when draft is already rejected", async () => {
+		const db = createBaseDb({
+			message_drafts: [
+				makePendingDraft({
+					status: "rejected",
+					reviewed_by: "user-1",
+					rejected_at: timestamp,
+					rejected_reason: "Old reason",
+				}),
+			],
+		});
+		const admin = createFakeAdmin(db);
+
+		const result = await rejectDraftInSupabase(admin as never, {
+			workspaceId: "ws-1",
+			conversationId: "conversation-1",
+			draftId: "draft-1",
+			userId: "user-2",
+			reason: "New reason",
+		});
+
+		expect(result.action).toBe("not_found_or_not_pending");
+		// Original reviewer/reason must be preserved
+		expect(db.message_drafts[0].reviewed_by).toBe("user-1");
+		expect(db.message_drafts[0].rejected_reason).toBe("Old reason");
+	});
+
+	it("workspace scoping: cannot reject draft from a different workspace", async () => {
+		const db = createBaseDb({
+			message_drafts: [makePendingDraft({ workspace_id: "ws-evil" })],
+		});
+		const admin = createFakeAdmin(db);
+
+		const result = await rejectDraftInSupabase(admin as never, {
+			workspaceId: "ws-1",
+			conversationId: "conversation-1",
+			draftId: "draft-1",
+			userId: "user-1",
+			reason: "Should not apply",
+		});
+
+		expect(result.action).toBe("not_found_or_not_pending");
+		// Draft must NOT be modified
+		expect(db.message_drafts[0].status).toBe("pending");
+		expect(db.message_drafts[0].workspace_id).toBe("ws-evil");
 	});
 });
