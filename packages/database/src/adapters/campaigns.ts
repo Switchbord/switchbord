@@ -2532,6 +2532,61 @@ const countClaimedCampaignRecipientsWithoutMessage = async (
 	return count ?? 0;
 };
 
+const TEMPLATE_WABA_MISMATCH_ERROR_CODE = "template_waba_mismatch";
+
+class CampaignDispatchRecipientError extends Error {
+	constructor(
+		readonly code: string,
+		message: string,
+	) {
+		super(message);
+		this.name = "CampaignDispatchRecipientError";
+	}
+}
+
+const resolveCampaignTemplateChannelOwnershipError = async (
+	admin: SupabaseClient<Database>,
+	campaign: Pick<Row<"campaigns">, "channel_id" | "id" | "workspace_id">,
+	template: Pick<Row<"templates">, "channel_id" | "id"> | null | undefined,
+): Promise<string | undefined> => {
+	if (!template?.channel_id) {
+		return undefined;
+	}
+
+	const channelIds = Array.from(
+		new Set([campaign.channel_id, template.channel_id]),
+	);
+	const { data: channels, error: channelsError } = await admin
+		.from("channels")
+		.select("id, waba_id")
+		.eq("workspace_id", campaign.workspace_id)
+		.in("id", channelIds);
+	if (channelsError) {
+		throw new Error(
+			`dispatchCampaign: validate template WABA ownership: ${channelsError.message}`,
+		);
+	}
+
+	const channelById = new Map(
+		(channels ?? []).map((channel) => [channel.id, channel]),
+	);
+	const campaignChannel = channelById.get(campaign.channel_id);
+	if (!campaignChannel) {
+		return `template WABA ownership could not be validated: campaign channel ${campaign.channel_id} was not found in workspace ${campaign.workspace_id}`;
+	}
+
+	const templateChannel = channelById.get(template.channel_id);
+	if (!templateChannel) {
+		return `template WABA ownership could not be validated: template ${template.id} is bound to channel ${template.channel_id}, which was not found in workspace ${campaign.workspace_id}`;
+	}
+
+	if (templateChannel.waba_id !== campaignChannel.waba_id) {
+		return `template ${template.id} belongs to WABA ${templateChannel.waba_id} via channel ${template.channel_id}, but campaign ${campaign.id} uses channel ${campaign.channel_id} on WABA ${campaignChannel.waba_id}`;
+	}
+
+	return undefined;
+};
+
 const claimQueuedCampaignRecipientsForDispatch = async (
 	admin: SupabaseClient<Database>,
 	campaign: Pick<Row<"campaigns">, "id" | "workspace_id">,
@@ -3072,10 +3127,11 @@ export const dispatchCampaignInSupabase = async (
 	let templateName: string | null = templateBinding?.templateName ?? null;
 	let templateLocale: string | undefined = templateBinding?.locale;
 	let templatePreview: string | null | undefined;
+	let templateOwnershipError: string | undefined;
 	if (campaign.template_id) {
 		const { data: tmpl, error: templateError } = await admin
 			.from("templates")
-			.select("name, locale, preview")
+			.select("id, name, locale, preview, channel_id")
 			.eq("id", campaign.template_id)
 			.eq("workspace_id", campaign.workspace_id)
 			.maybeSingle();
@@ -3084,6 +3140,11 @@ export const dispatchCampaignInSupabase = async (
 				`dispatchCampaign: load template ${campaign.template_id}: ${templateError.message}`,
 			);
 		}
+		templateOwnershipError = await resolveCampaignTemplateChannelOwnershipError(
+			admin,
+			campaign,
+			tmpl,
+		);
 		templateName = templateName ?? tmpl?.name ?? null;
 		templateLocale = templateLocale ?? tmpl?.locale ?? undefined;
 		templatePreview = tmpl?.preview;
@@ -3175,6 +3236,13 @@ export const dispatchCampaignInSupabase = async (
 			continue;
 		}
 		try {
+			if (templateOwnershipError) {
+				throw new CampaignDispatchRecipientError(
+					TEMPLATE_WABA_MISMATCH_ERROR_CODE,
+					templateOwnershipError,
+				);
+			}
+
 			const templateComponents = buildCampaignTemplateComponents(
 				templateBinding?.variables ?? [],
 				contact,
@@ -3337,6 +3405,8 @@ export const dispatchCampaignInSupabase = async (
 		} catch (err) {
 			const errorMessage =
 				err instanceof Error ? err.message : "Unknown dispatch error";
+			const errorCode =
+				err instanceof CampaignDispatchRecipientError ? err.code : undefined;
 			console.error(
 				`[dispatchCampaign] failed for recipient ${recipient.id}: ${errorMessage}`,
 			);
@@ -3346,6 +3416,7 @@ export const dispatchCampaignInSupabase = async (
 				.from("campaign_recipients")
 				.update({
 					status: "failed",
+					...(errorCode ? { error_code: errorCode } : {}),
 					error_message: errorMessage,
 					attempt_count: recipient.attempt_count + 1,
 					last_attempt_at: timestamp,

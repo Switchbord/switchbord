@@ -379,6 +379,21 @@ const createRecipient = (id: string, contactId: string): Row => ({
 	created_at: timestamp,
 });
 
+const channelRow = (id: string, wabaId: string, overrides: Row = {}): Row => ({
+	id,
+	workspace_id: "ws-1",
+	channel_type: "whatsapp",
+	provider: "meta",
+	phone_number_id: `${id}-phone-number`,
+	phone_number_e164: "+393****4567",
+	waba_id: wabaId,
+	is_active: true,
+	metadata: {},
+	created_at: timestamp,
+	updated_at: timestamp,
+	...overrides,
+});
+
 const createContact = (
 	id: string,
 	name: string | null,
@@ -608,6 +623,79 @@ describe("campaign adapters", () => {
 				campaignRecipientId: "recipient-1",
 			},
 		});
+	});
+
+	it("does not dispatch when campaign channel WABA does not own the template", async () => {
+		const { admin, db } = createFakeAdmin({
+			campaigns: [{ ...baseCampaign, channel_id: "channel-waba-b" }],
+			channels: [
+				channelRow("channel-waba-a", "waba-a"),
+				channelRow("channel-waba-b", "waba-b"),
+			],
+			templates: [{ ...baseTemplate, channel_id: "channel-waba-a" }],
+			contacts: [createContact("contact-1", "Maria Rossi")],
+			campaign_recipients: [createRecipient("recipient-1", "contact-1")],
+		});
+
+		await expect(
+			dispatchCampaignInSupabase(admin as never, "campaign-1", "ws-1"),
+		).resolves.toMatchObject({
+			dispatched: 0,
+			failed: 1,
+			skipped: 0,
+			total: 1,
+		});
+
+		expect(db.messages).toHaveLength(0);
+		expect(db.outbox_jobs).toHaveLength(0);
+		expect(db.conversations).toHaveLength(0);
+		expect(db.campaign_recipients[0]).toMatchObject({
+			status: "failed",
+			error_code: "template_waba_mismatch",
+			error_message: expect.stringContaining("WABA"),
+		});
+	});
+
+	it("dispatches when the campaign channel WABA owns the template", async () => {
+		const { admin, db } = createFakeAdmin({
+			campaigns: [{ ...baseCampaign, channel_id: "channel-waba-a" }],
+			channels: [channelRow("channel-waba-a", "waba-a")],
+			templates: [{ ...baseTemplate, channel_id: "channel-waba-a" }],
+			contacts: [createContact("contact-1", "Maria Rossi")],
+			campaign_recipients: [createRecipient("recipient-1", "contact-1")],
+		});
+
+		await expect(
+			dispatchCampaignInSupabase(admin as never, "campaign-1", "ws-1"),
+		).resolves.toMatchObject({
+			dispatched: 1,
+			failed: 0,
+			skipped: 0,
+			total: 1,
+		});
+		expect(db.messages).toHaveLength(1);
+		expect(db.outbox_jobs).toHaveLength(1);
+	});
+
+	it("dispatches legacy templates without channel ownership metadata", async () => {
+		const { admin, db } = createFakeAdmin({
+			campaigns: [{ ...baseCampaign, channel_id: "channel-waba-a" }],
+			channels: [channelRow("channel-waba-a", "waba-a")],
+			templates: [{ ...baseTemplate, channel_id: null }],
+			contacts: [createContact("contact-1", "Maria Rossi")],
+			campaign_recipients: [createRecipient("recipient-1", "contact-1")],
+		});
+
+		await expect(
+			dispatchCampaignInSupabase(admin as never, "campaign-1", "ws-1"),
+		).resolves.toMatchObject({
+			dispatched: 1,
+			failed: 0,
+			skipped: 0,
+			total: 1,
+		});
+		expect(db.messages).toHaveLength(1);
+		expect(db.outbox_jobs).toHaveLength(1);
 	});
 
 	it("dispatches image-header templates with campaign runtime components and staged first names", async () => {
