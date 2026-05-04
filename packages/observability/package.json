@@ -11,6 +11,7 @@
 		"./instrumentation": "./instrumentation.ts",
 		"./next-config": "./next-config.ts",
 		"./keys": "./keys.ts",
+		"./log": "./log.ts",
 		".": "./src/index.ts"
 	},
 	"scripts": {
