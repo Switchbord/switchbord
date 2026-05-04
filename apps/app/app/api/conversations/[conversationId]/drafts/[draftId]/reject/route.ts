@@ -37,7 +37,7 @@ const validateId = (value: string, label: string) => {
 	return normalized;
 };
 
-export const POST = async (_request: Request, context: RouteContext) => {
+export const POST = async (request: Request, context: RouteContext) => {
 	try {
 		const { userId, workspaceId } = await resolveInboxAccess();
 		const { conversationId, draftId } = await context.params;
@@ -47,16 +47,28 @@ export const POST = async (_request: Request, context: RouteContext) => {
 		);
 		const normalizedDraftId = validateId(draftId, "draft_id");
 
-		const admin = createAdminClient();
+		// Parse optional rejection reason from request body
+		let reason: string | undefined;
+		try {
+			const body = await request.json();
+			if (typeof body?.reason === "string" && body.reason.trim()) {
+				reason = body.reason.trim();
+			}
+		} catch {
+			// No body or invalid JSON — reason stays undefined
+		}
 
-		const acceptedAt = new Date().toISOString();
-		// biome-ignore lint/suspicious/noExplicitAny: message_drafts not in generated types yet
+		const admin = createAdminClient();
+		const rejectedAt = new Date().toISOString();
+
+		// biome-ignore lint/suspicious/noExplicitAny: new columns pending type regeneration
 		const update = await (admin as any)
 			.from("message_drafts")
 			.update({
 				status: "rejected",
-				accepted_by: userId,
-				accepted_at: acceptedAt,
+				reviewed_by: userId,
+				rejected_at: rejectedAt,
+				rejected_reason: reason ?? null,
 			})
 			.eq("id", normalizedDraftId)
 			.eq("workspace_id", workspaceId)

@@ -1,5 +1,9 @@
 import { auth } from "@repo/auth/server";
-import { appendOutboundMessage, createAdminClient } from "@repo/database";
+import {
+	appendOutboundMessage,
+	claimAcceptDraftInSupabase,
+	createAdminClient,
+} from "@repo/database";
 import { NextResponse } from "next/server";
 import { resolveOperatorWorkspaceAccessForRequest } from "@/lib/operator-access";
 
@@ -73,35 +77,37 @@ export const POST = async (_request: Request, context: RouteContext) => {
 
 		const admin = createAdminClient();
 
-		// biome-ignore lint/suspicious/noExplicitAny: message_drafts not in generated types yet
-		const draftResult = await (admin as any)
-			.from("message_drafts")
-			.select("id, conversation_id, workspace_id, content, status")
-			.eq("id", normalizedDraftId)
-			.eq("workspace_id", workspaceId)
-			.eq("conversation_id", normalizedConversationId)
-			.maybeSingle();
+		// Claim-safe accept: atomically check pending status and transition.
+		// Returns already_accepted if another concurrent call already accepted this draft,
+		// preventing duplicate outbound messages.
+		const claimResult = await claimAcceptDraftInSupabase(admin, {
+			workspaceId,
+			conversationId: normalizedConversationId,
+			draftId: normalizedDraftId,
+			userId,
+		});
 
-		if (draftResult.error) {
-			throw new Error(`load draft: ${draftResult.error.message}`);
-		}
-
-		const draft = draftResult.data;
-		if (!draft) {
+		if (claimResult.action === "not_found") {
 			return NextResponse.json({ error: "draft_not_found" }, { status: 404 });
 		}
 
-		if (draft.status !== "pending") {
+		if (claimResult.action === "already_accepted") {
+			// Idempotent — draft was already accepted; return 200 without creating a new message.
 			return NextResponse.json(
-				{ error: "draft_not_pending", status: draft.status },
-				{ status: 409 },
+				{ ok: true, alreadyAccepted: true, draftId: claimResult.draftId },
+				{ status: 200 },
 			);
 		}
 
+		if (claimResult.action === "not_pending") {
+			return NextResponse.json({ error: "draft_not_pending" }, { status: 409 });
+		}
+
+		// claimResult.action === "claimed" — send the outbound message
 		const message = await appendOutboundMessage(
 			normalizedConversationId,
 			{
-				body: draft.content,
+				body: claimResult.content,
 				sendMode: "freeform",
 				authorLabel,
 				createdBy: userId,
@@ -114,22 +120,6 @@ export const POST = async (_request: Request, context: RouteContext) => {
 				{ error: "conversation_not_found" },
 				{ status: 404 },
 			);
-		}
-
-		const acceptedAt = new Date().toISOString();
-		// biome-ignore lint/suspicious/noExplicitAny: message_drafts not in generated types yet
-		const update = await (admin as any)
-			.from("message_drafts")
-			.update({
-				status: "accepted",
-				accepted_by: userId,
-				accepted_at: acceptedAt,
-			})
-			.eq("id", normalizedDraftId)
-			.eq("workspace_id", workspaceId);
-
-		if (update.error) {
-			throw new Error(`accept draft: ${update.error.message}`);
 		}
 
 		return NextResponse.json({ messageId: message.id }, { status: 201 });
