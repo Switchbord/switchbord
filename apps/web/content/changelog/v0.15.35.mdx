@@ -1,0 +1,12 @@
+---
+version: v0.15.35
+date: 2026-05-04
+title: Template WABA ownership validation
+summary: Template-send paths now validate that selected channels belong to the WABA that owns the template.
+---
+
+## Fixed
+
+- Campaign dispatch validates the actual metadata-selected template against the campaign channel before creating message or outbox side effects.
+- Transactional and internal template-send paths now use shared WABA/channel ownership checks.
+- Legacy templates without channel ownership metadata remain compatible for existing single-WABA workspaces.
