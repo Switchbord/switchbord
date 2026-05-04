@@ -8,6 +8,7 @@ import arcjet, {
 	shield,
 	slidingWindow,
 	tokenBucket,
+	validateEmail,
 } from "@arcjet/next";
 import { log } from "@repo/observability/log";
 import { keys } from "./keys";
@@ -269,5 +270,71 @@ export const secureApiWithWorkspaceLimit = async (
 		});
 
 		throw new Error("Workspace API rate limit exceeded");
+	}
+};
+
+/**
+ * BORD-588: Validate an email address in DRY_RUN mode.
+ *
+ * Detects disposable / invalid / no-MX-record addresses and logs matches
+ * via @repo/observability, but NEVER blocks. Gathers baseline telemetry
+ * before any enforcement decision is made about promoting to LIVE.
+ *
+ * Gracefully degrades when ARCJET_KEY is not set.
+ *
+ * Notes:
+ *   - `FREE` is deliberately NOT in the deny list. Gmail/Yahoo/Outlook are
+ *     our primary audience (SMB workspace invites), and blocking them would
+ *     be a self-inflicted wound.
+ *   - The email value itself is not logged. Only the categorisation
+ *     (`emailTypes`) is emitted — the raw address is already persisted by
+ *     `createWorkspaceInvite`, so duplicating it here would just spread PII
+ *     across log sinks.
+ *
+ * Usage in route handlers:
+ *   import { validateEmailDryRun } from "@repo/security";
+ *   try {
+ *     await validateEmailDryRun(request, email);
+ *   } catch {
+ *     // DRY_RUN is telemetry only — never let failures affect the caller.
+ *   }
+ */
+export const validateEmailDryRun = async (
+	sourceRequest: Request,
+	email: string,
+) => {
+	if (!arcjetKey) {
+		return;
+	}
+
+	const aj = arcjet({
+		key: arcjetKey,
+		characteristics: ["ip.src"],
+		rules: [
+			validateEmail({
+				mode: "DRY_RUN",
+				// Explicitly do NOT include "FREE" — that would flag Gmail /
+				// Yahoo / Outlook, which covers the majority of legitimate
+				// SMB users invited to a workspace.
+				deny: ["DISPOSABLE", "INVALID", "NO_MX_RECORDS"],
+			}),
+		],
+	});
+
+	const decision = await aj.protect(sourceRequest, { email });
+
+	// In DRY_RUN the rule never causes `isDenied()` to be true, so we walk
+	// per-rule results (mirrors the BORD-587 sensitiveInfo pattern above).
+	for (const result of decision.results) {
+		if (!result.reason.isEmail()) continue;
+		const emailTypes = result.reason.emailTypes ?? [];
+		if (emailTypes.length === 0) continue;
+		log.info("arcjet.validateEmail.dryRun", {
+			decisionId: decision.id,
+			state: result.state,
+			emailTypes,
+			path: sourceRequest?.url,
+			// NB: the email value itself is intentionally not logged.
+		});
 	}
 };
