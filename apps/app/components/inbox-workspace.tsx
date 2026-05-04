@@ -2505,6 +2505,10 @@ export const InboxWorkspace = ({
 
 	// Fetch drafts on conversation selection.
 	useEffect(() => {
+		// Clear reject UI state when switching conversations — prevents stale
+		// rejectingDraftId from re-opening the textarea on re-selection.
+		setRejectingDraftId(null);
+		setRejectReason("");
 		if (!selectedConversation?.id) {
 			setPendingDrafts([]);
 			return;
