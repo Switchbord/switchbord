@@ -8,6 +8,7 @@ import arcjet, {
 	slidingWindow,
 	tokenBucket,
 } from "@arcjet/next";
+import { log } from "@repo/observability/log";
 import { keys } from "./keys";
 
 const arcjetKey = keys().ARCJET_KEY;
@@ -44,6 +45,15 @@ export const secure = async (
 	const decision = await aj.protect(req);
 
 	if (decision.isDenied()) {
+		log.warn("arcjet.denied", {
+			rule: decision.reason,
+			decisionId: decision.id,
+			ip:
+				sourceRequest?.headers?.get("x-forwarded-for") ??
+				sourceRequest?.headers?.get("cf-connecting-ip"),
+			path: sourceRequest?.url,
+		});
+
 		if (decision.reason.isBot()) {
 			throw new Error("No bots allowed");
 		}
@@ -89,6 +99,15 @@ export const secureWebhook = async (sourceRequest: Request) => {
 	const decision = await aj.protect(sourceRequest);
 
 	if (decision.isDenied()) {
+		log.warn("arcjet.denied", {
+			rule: decision.reason,
+			decisionId: decision.id,
+			ip:
+				sourceRequest?.headers?.get("x-forwarded-for") ??
+				sourceRequest?.headers?.get("cf-connecting-ip"),
+			path: sourceRequest?.url,
+		});
+
 		if (decision.reason.isRateLimit()) {
 			throw new Error("Webhook rate limit exceeded");
 		}
@@ -134,6 +153,15 @@ export const securePublicApi = async (sourceRequest: Request) => {
 	const decision = await aj.protect(sourceRequest);
 
 	if (decision.isDenied()) {
+		log.warn("arcjet.denied", {
+			rule: decision.reason,
+			decisionId: decision.id,
+			ip:
+				sourceRequest?.headers?.get("x-forwarded-for") ??
+				sourceRequest?.headers?.get("cf-connecting-ip"),
+			path: sourceRequest?.url,
+		});
+
 		if (decision.reason.isBot()) {
 			throw new Error("Bot access denied");
 		}
@@ -179,6 +207,15 @@ export const secureApiWithWorkspaceLimit = async (
 	});
 
 	if (decision.isDenied()) {
+		log.warn("arcjet.denied", {
+			rule: decision.reason,
+			decisionId: decision.id,
+			ip:
+				sourceRequest?.headers?.get("x-forwarded-for") ??
+				sourceRequest?.headers?.get("cf-connecting-ip"),
+			path: sourceRequest?.url,
+		});
+
 		throw new Error("Workspace API rate limit exceeded");
 	}
 };

@@ -1,6 +1,6 @@
 {
 	"name": "@repo/security",
-	"version": "0.0.1",
+	"version": "0.0.2",
 	"private": true,
 	"type": "module",
 	"scripts": {
@@ -10,6 +10,7 @@
 	"dependencies": {
 		"@arcjet/next": "1.4.0",
 		"@nosecone/next": "1.4.0",
+		"@repo/observability": "workspace:*",
 		"@t3-oss/env-nextjs": "^0.13.11",
 		"zod": "^4.3.6"
 	},

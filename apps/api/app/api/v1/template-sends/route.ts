@@ -3,7 +3,7 @@ import {
 	TransactionalTemplateSendError,
 	validateApiKey,
 } from "@repo/database";
-import { securePublicApi } from "@repo/security";
+import { secureApiWithWorkspaceLimit, securePublicApi } from "@repo/security";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
@@ -122,23 +122,38 @@ export const POST = async (request: Request) => {
 		return NextResponse.json({ error: message }, { status: 429 });
 	}
 
+	const token = extractBearerToken(request);
+	if (!token) {
+		return NextResponse.json(
+			{ error: "missing_authorization" },
+			{ status: 401 },
+		);
+	}
+
+	let caller: Awaited<ReturnType<typeof validateApiKey>>;
 	try {
-		const token = extractBearerToken(request);
-		if (!token) {
-			return NextResponse.json(
-				{ error: "missing_authorization" },
-				{ status: 401 },
-			);
-		}
+		caller = await validateApiKey(token);
+	} catch {
+		return NextResponse.json({ error: "internal_error" }, { status: 500 });
+	}
+	if (!caller || caller.scope !== "data_write") {
+		return NextResponse.json(
+			{ error: "invalid_or_insufficient_key" },
+			{ status: 403 },
+		);
+	}
 
-		const caller = await validateApiKey(token);
-		if (!caller || caller.scope !== "data_write") {
-			return NextResponse.json(
-				{ error: "invalid_or_insufficient_key" },
-				{ status: 403 },
-			);
-		}
+	try {
+		await secureApiWithWorkspaceLimit(request, caller.workspaceId, {
+			requestsPerMinute: 20,
+		});
+	} catch (error) {
+		const message =
+			error instanceof Error ? error.message : "Workspace rate limit exceeded";
+		return NextResponse.json({ error: message }, { status: 429 });
+	}
 
+	try {
 		let body: unknown;
 		try {
 			body = await request.json();

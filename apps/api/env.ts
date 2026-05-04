@@ -10,6 +10,7 @@ export const env = createEnv({
 		WEBHOOK_SIGNATURE_SECRET: z.string().optional(),
 		META_WEBHOOK_VERIFY_TOKEN: z.string().optional(),
 		WHATSAPP_META_ACCESS_TOKEN: z.string().optional(),
+		// optional for CI/test envs; hard-fail enforced in middleware.ts (BORD-582)
 		INTERNAL_API_KEY: z.string().optional(),
 		SELF_HOSTED: z.enum(["true", "false"]).default("false"),
 		RESEND_WEBHOOK_SECRET: z.string().optional(),
