@@ -24,6 +24,13 @@ Normal feature/fix PRs after a release do not need to bump the version if they a
 
 Current mismatch to fix after this PR: only `v0.0.1` exists as a git tag, while `package.json` is `0.12.1`. Before alpha, back-mint missing tags for deliberate release points only if the referenced commits are known and stable; otherwise start strict matching at the next release train (`v0.13.0`) and document earlier sections as historical reconstruction.
 
+## v0.15.27 — 2026-05-04
+
+### Changed
+- Hardened campaign responder draft idempotency with a DB-level unique index on `(workspace_id, idempotency_key)`, replacing the previous metadata-scan approach. Concurrent responder runs for the same inbound message can no longer create duplicate drafts.
+- Draft accept is now claim-safe: the status check and transition are atomic, preventing duplicate outbound messages from concurrent operator clicks. Dispatch failures attempt a rollback to keep the draft retryable.
+- Draft reject is now canonical: writes `reviewed_by`, `rejected_at`, and `rejected_reason` through a dedicated adapter used consistently by both the API route and future automation.
+
 ## v0.15.26 — 2026-05-03
 
 ### Added
