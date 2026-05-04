@@ -117,6 +117,10 @@ export const campaignLaunchSafetySchema = z.object({
 	requireOptOutFooter: z.boolean().optional(),
 });
 
+export const campaignLaunchConversationLabelsSchema = z
+	.array(z.string().trim().min(1).max(80))
+	.max(10);
+
 export const campaignMaterializationMetadataSchema = z.object({
 	materializedCount: z.number().int().nonnegative(),
 	skippedOptOutCount: z.number().int().nonnegative(),
@@ -130,6 +134,7 @@ export const campaignMetadataV1Schema = z.object({
 	templateBinding: campaignTemplateBindingSchema.optional(),
 	responseRoutes: campaignResponseRoutesSchema.optional(),
 	launchSafety: campaignLaunchSafetySchema.optional(),
+	launchConversationLabels: campaignLaunchConversationLabelsSchema.optional(),
 	materialization: campaignMaterializationMetadataSchema.optional(),
 });
 

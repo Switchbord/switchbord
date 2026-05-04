@@ -23,6 +23,8 @@ type FakeDb = {
 	templates: Row[];
 	contact_tag_links: Row[];
 	tags: Row[];
+	conversation_labels: Row[];
+	conversation_label_links: Row[];
 };
 
 const metadata = {
@@ -69,6 +71,8 @@ const createFakeAdmin = (seed: Partial<FakeDb>) => {
 		templates: [],
 		contact_tag_links: [],
 		tags: [],
+		conversation_labels: [],
+		conversation_label_links: [],
 		...seed,
 	};
 	const idCounters: Record<string, number> = {};
@@ -171,14 +175,28 @@ const createFakeAdmin = (seed: Partial<FakeDb>) => {
 		) {
 			const inserted: Row[] = [];
 			for (const row of Array.isArray(rows) ? rows : [rows]) {
-				const duplicate =
-					options?.onConflict === "campaign_id,contact_id"
-						? db.campaign_recipients.some(
-								(existing) =>
-									existing.campaign_id === row.campaign_id &&
-									existing.contact_id === row.contact_id,
-							)
-						: false;
+				let duplicate = false;
+				if (options?.onConflict === "campaign_id,contact_id") {
+					duplicate = db.campaign_recipients.some(
+						(existing) =>
+							existing.campaign_id === row.campaign_id &&
+							existing.contact_id === row.contact_id,
+					);
+				}
+				if (options?.onConflict === "workspace_id,name") {
+					duplicate = db.conversation_labels.some(
+						(existing) =>
+							existing.workspace_id === row.workspace_id &&
+							existing.name === row.name,
+					);
+				}
+				if (options?.onConflict === "conversation_id,label_id") {
+					duplicate = db.conversation_label_links.some(
+						(existing) =>
+							existing.conversation_id === row.conversation_id &&
+							existing.label_id === row.label_id,
+					);
+				}
 				if (duplicate && options?.ignoreDuplicates) continue;
 				const insertedRow = {
 					id: row.id ?? nextId(String(this.table)),
@@ -624,6 +642,103 @@ describe("campaign adapters", () => {
 			templateName: "futura_v10_inspiration_photos_b",
 			templateComponents: expectedComponents,
 		});
+	});
+
+	it("links launch conversation labels to new and existing conversations during dispatch", async () => {
+		const { admin, db } = createFakeAdmin({
+			campaigns: [
+				{
+					...baseCampaign,
+					metadata: {
+						templateBinding: {
+							templateName: "green_garden_lm_giugnio_a",
+							locale: "it",
+						},
+						launchConversationLabels: ["campaign", "GG_LM_a", "campaign"],
+					},
+				},
+			],
+			templates: [baseTemplate],
+			contacts: [
+				createContact("contact-1", "Maria Rossi"),
+				createContact("contact-2", "Giulia Verdi"),
+			],
+			conversations: [
+				{
+					id: "existing-conversation-1",
+					workspace_id: "ws-1",
+					channel_id: "channel-1",
+					contact_id: "contact-1",
+					last_message_at: "2026-04-26T10:00:00.000Z",
+				},
+			],
+			conversation_labels: [
+				{
+					id: "label-campaign",
+					workspace_id: "ws-1",
+					name: "campaign",
+					color: "#6366f1",
+				},
+			],
+			conversation_label_links: [
+				{
+					conversation_id: "existing-conversation-1",
+					label_id: "label-campaign",
+				},
+			],
+			campaign_recipients: [
+				createRecipient("recipient-1", "contact-1"),
+				createRecipient("recipient-2", "contact-2"),
+			],
+		});
+
+		await expect(
+			dispatchCampaignInSupabase(admin as never, "campaign-1", "ws-1"),
+		).resolves.toMatchObject({ dispatched: 2, failed: 0 });
+
+		const createdConversationId = db.conversations.find(
+			(conversation) => conversation.contact_id === "contact-2",
+		)?.id;
+		expect(createdConversationId).toEqual(expect.any(String));
+		expect(db.conversation_labels).toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({
+					id: "label-campaign",
+					workspace_id: "ws-1",
+					name: "campaign",
+				}),
+				expect.objectContaining({
+					workspace_id: "ws-1",
+					name: "GG_LM_a",
+					color: "#6366f1",
+				}),
+			]),
+		);
+		const slugLabelId = db.conversation_labels.find(
+			(label) => label.name === "GG_LM_a",
+		)?.id;
+		expect(slugLabelId).toEqual(expect.any(String));
+		expect(db.conversation_label_links).toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({
+					conversation_id: "existing-conversation-1",
+					label_id: "label-campaign",
+				}),
+				expect.objectContaining({
+					conversation_id: "existing-conversation-1",
+					label_id: slugLabelId,
+				}),
+				expect.objectContaining({
+					conversation_id: createdConversationId,
+					label_id: "label-campaign",
+				}),
+				expect.objectContaining({
+					conversation_id: createdConversationId,
+					label_id: slugLabelId,
+				}),
+			]),
+		);
+		expect(db.conversation_label_links).toHaveLength(4);
 	});
 
 	it("uses full contact name variables and falls back for unnamed contacts", async () => {

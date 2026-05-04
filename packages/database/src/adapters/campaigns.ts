@@ -74,6 +74,11 @@ type CampaignTemplateBindingForDispatch = {
 	readonly sourceFirstNameColumn?: string;
 };
 
+type CampaignLaunchConversationLabel = {
+	readonly id: string;
+	readonly name: string;
+};
+
 type CampaignLaunchPreflightResult = {
 	readonly queuedRecipientCount: number;
 	readonly dispatchScheduledAt?: string;
@@ -129,6 +134,21 @@ const nonEmptyString = (value: unknown): string | undefined => {
 	}
 	const trimmed = value.trim();
 	return trimmed.length > 0 ? trimmed : undefined;
+};
+
+const extractLaunchConversationLabelNames = (
+	metadata: Json,
+): readonly string[] => {
+	const parsed = parseCampaignMetadata(metadata);
+	const rawLabels = parsed?.launchConversationLabels;
+	if (!Array.isArray(rawLabels)) return [];
+
+	const names = new Set<string>();
+	for (const raw of rawLabels) {
+		const label = nonEmptyString(raw);
+		if (label) names.add(label);
+	}
+	return Array.from(names);
 };
 
 const parseRuntimeTemplateComponents = (
@@ -1014,15 +1034,11 @@ const linkConversationLabelForCampaignRoute = async (
 	return true;
 };
 
-const ensureConversationLabelForCampaignRoute = async (
+const ensureConversationLabelForCampaign = async (
 	admin: SupabaseClient<Database>,
 	workspaceId: string,
-	conversationId: string | null | undefined,
-	contactId: string,
 	name: string,
-	auditEntityId?: string | null,
-): Promise<string | null> => {
-	if (!conversationId) return null;
+): Promise<CampaignLaunchConversationLabel | null> => {
 	const normalizedName = nonEmptyString(name);
 	if (!normalizedName) return null;
 
@@ -1039,7 +1055,50 @@ const ensureConversationLabelForCampaignRoute = async (
 	);
 	if (upsertResult.error) {
 		throw new Error(
-			`ensure campaign response conversation label ${normalizedName}: ${upsertResult.error.message}`,
+			`ensure campaign conversation label ${normalizedName}: ${upsertResult.error.message}`,
+		);
+	}
+
+	// biome-ignore lint/suspicious/noExplicitAny: conversation_labels generated types may lag in deployments.
+	const labelResult = await (admin as any)
+		.from("conversation_labels")
+		.select("id, name")
+		.eq("workspace_id", workspaceId)
+		.eq("name", normalizedName)
+		.maybeSingle();
+	if (labelResult.error) {
+		throw new Error(
+			`load campaign conversation label ${normalizedName}: ${labelResult.error.message}`,
+		);
+	}
+	const labelId =
+		typeof labelResult.data?.id === "string" ? labelResult.data.id : null;
+	const labelName = nonEmptyString(labelResult.data?.name) ?? normalizedName;
+	return labelId ? { id: labelId, name: labelName } : null;
+};
+
+const linkConversationLabelForCampaignDispatch = async (
+	admin: SupabaseClient<Database>,
+	input: {
+		readonly workspaceId: string;
+		readonly conversationId: string;
+		readonly labelId: string;
+	},
+): Promise<void> => {
+	const conversationResult = await admin
+		.from("conversations")
+		.select("id")
+		.eq("workspace_id", input.workspaceId)
+		.eq("id", input.conversationId)
+		.maybeSingle();
+	if (conversationResult.error) {
+		throw new Error(
+			`load campaign dispatch conversation ${input.conversationId}: ${conversationResult.error.message}`,
+		);
+	}
+	if (!conversationResult.data) {
+		throw new Error(
+			`campaign dispatch conversation ${input.conversationId} not found in workspace ${input.workspaceId}`,
 		);
 	}
 
@@ -1047,25 +1106,57 @@ const ensureConversationLabelForCampaignRoute = async (
 	const labelResult = await (admin as any)
 		.from("conversation_labels")
 		.select("id")
-		.eq("workspace_id", workspaceId)
-		.eq("name", normalizedName)
+		.eq("workspace_id", input.workspaceId)
+		.eq("id", input.labelId)
 		.maybeSingle();
 	if (labelResult.error) {
 		throw new Error(
-			`load campaign response conversation label ${normalizedName}: ${labelResult.error.message}`,
+			`load campaign dispatch conversation label ${input.labelId}: ${labelResult.error.message}`,
 		);
 	}
-	const labelId =
-		typeof labelResult.data?.id === "string" ? labelResult.data.id : null;
-	if (!labelId) return null;
+	if (!labelResult.data) {
+		throw new Error(
+			`campaign dispatch conversation label ${input.labelId} not found in workspace ${input.workspaceId}`,
+		);
+	}
+
+	// biome-ignore lint/suspicious/noExplicitAny: conversation_label_links generated types may lag in deployments.
+	const linkResult = await (admin as any)
+		.from("conversation_label_links")
+		.upsert(
+			[{ conversation_id: input.conversationId, label_id: input.labelId }],
+			{ onConflict: "conversation_id,label_id", ignoreDuplicates: true },
+		);
+	if (linkResult.error) {
+		throw new Error(
+			`link campaign dispatch conversation label ${input.labelId}: ${linkResult.error.message}`,
+		);
+	}
+};
+
+const ensureConversationLabelForCampaignRoute = async (
+	admin: SupabaseClient<Database>,
+	workspaceId: string,
+	conversationId: string | null | undefined,
+	contactId: string,
+	name: string,
+	auditEntityId?: string | null,
+): Promise<string | null> => {
+	if (!conversationId) return null;
+	const label = await ensureConversationLabelForCampaign(
+		admin,
+		workspaceId,
+		name,
+	);
+	if (!label) return null;
 	const linked = await linkConversationLabelForCampaignRoute(admin, {
 		workspaceId,
 		conversationId,
 		contactId,
-		labelId,
+		labelId: label.id,
 		auditEntityId,
 	});
-	return linked ? labelId : null;
+	return linked ? label.id : null;
 };
 
 const updateCampaignResponseConversation = async (
@@ -3058,6 +3149,18 @@ export const dispatchCampaignInSupabase = async (
 		templatePreview = tmpl?.preview;
 	}
 
+	const launchConversationLabels = (
+		await Promise.all(
+			extractLaunchConversationLabelNames(campaign.metadata).map((labelName) =>
+				ensureConversationLabelForCampaign(
+					admin,
+					campaign.workspace_id,
+					labelName,
+				),
+			),
+		)
+	).filter((label): label is CampaignLaunchConversationLabel => label !== null);
+
 	// 3. Atomically claim a bounded batch of queued recipients before side
 	// effects. The claim helper intentionally uses a guarded queued->accepted
 	// update with workspace/campaign/id filters so concurrent workers cannot both
@@ -3209,6 +3312,14 @@ export const dispatchCampaignInSupabase = async (
 					);
 				}
 				conversationId = newConv.id;
+			}
+
+			for (const label of launchConversationLabels) {
+				await linkConversationLabelForCampaignDispatch(admin, {
+					workspaceId: campaign.workspace_id,
+					conversationId,
+					labelId: label.id,
+				});
 			}
 
 			// Insert message record

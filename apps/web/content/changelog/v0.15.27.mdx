@@ -1,0 +1,15 @@
+---
+version: v0.15.27
+date: 2026-05-04
+title: Campaign launch conversation labels
+summary: Campaign dispatch can now apply canonical inbox labels as soon as campaign conversations are created or reused.
+---
+
+## Added
+
+- Campaign metadata now supports `launchConversationLabels`, allowing campaign dispatch to label every started conversation immediately with canonical inbox labels.
+- Dispatch-time label linking uses `conversation_labels` and `conversation_label_links`, not contact tags or legacy `conversations.tags`, so `/inbox` filters work from campaign launch.
+
+## Fixed
+
+- Campaign creation now preserves `launchConversationLabels` in persisted metadata instead of silently dropping the field.

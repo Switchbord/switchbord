@@ -29,6 +29,7 @@ export const POST = async (request: Request) => {
 			templateBinding: payload.templateBinding,
 			responseRoutes: payload.responseRoutes,
 			launchSafety: payload.launchSafety,
+			launchConversationLabels: payload.launchConversationLabels,
 		});
 		const hasMetadata = Object.values(metadata).some(
 			(value) => value !== undefined,
