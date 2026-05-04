@@ -4,8 +4,13 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { keys } from "../../keys";
 import type { Database, Json, Row } from "../../types";
 import { readWorkspaceSecret } from "../vault-store";
+import { readPrimaryChannel } from "./channels";
 import { insertAuditLog } from "./messages";
 import { expectData, nowIso } from "./shared";
+import {
+	loadChannelWabaId,
+	selectTemplatesForWaba,
+} from "./template-waba-scope";
 import { resolveWorkspaceContext } from "./workspaces";
 
 // ─── TEMPLATES domain ───
@@ -108,10 +113,21 @@ export const createTemplateInSupabase = async (
 		readonly ctaText?: string;
 	},
 ): Promise<Template> => {
-	const { workspaceId: resolvedWorkspaceId, channelId } =
-		await resolveWorkspaceContext(admin, {
+	const { workspaceId: resolvedWorkspaceId } = await resolveWorkspaceContext(
+		admin,
+		{
 			workspaceId: input.workspaceId,
-		});
+		},
+	);
+	const channel = await readPrimaryChannel(admin, resolvedWorkspaceId);
+	if (!channel.id) {
+		throw new Error("template_waba_required");
+	}
+	await loadChannelWabaId(admin, {
+		workspaceId: resolvedWorkspaceId,
+		channelId: channel.id,
+	});
+	const channelId = channel.id;
 
 	// Build WhatsApp-compatible components array
 	const components: {
@@ -344,22 +360,14 @@ export const syncTemplatesFromMetaInSupabase = async (
 	admin: SupabaseClient<Database>,
 	workspaceId: string,
 ): Promise<TemplateSyncSummary> => {
-	const { workspaceId: _resolvedWorkspaceId, channelId } =
-		await resolveWorkspaceContext(admin, {
-			workspaceId,
-		});
-
-	// Read WABA ID from the channel
-	const channelResult = await admin
-		.from("channels")
-		.select("waba_id")
-		.eq("id", channelId)
-		.maybeSingle();
-	if (channelResult.error) {
-		throw new Error(`read channel waba_id: ${channelResult.error.message}`);
-	}
-	const wabaId = channelResult.data?.waba_id;
-	if (!wabaId) {
+	const { workspaceId: resolvedWorkspaceId } = await resolveWorkspaceContext(
+		admin,
+		{ workspaceId },
+	);
+	const channel = await readPrimaryChannel(admin, resolvedWorkspaceId);
+	const channelId = channel.id;
+	const wabaId = channel.wabaId;
+	if (!channelId || !wabaId) {
 		throw new Error(
 			"Cannot sync templates: no WABA ID found on channel. Configure the channel first.",
 		);
@@ -367,7 +375,7 @@ export const syncTemplatesFromMetaInSupabase = async (
 
 	// Read Meta access token from vault
 	const accessToken = await readWorkspaceSecret({
-		workspaceId,
+		workspaceId: resolvedWorkspaceId,
 		kind: "meta-access-token",
 		fallbackValue: keys().WHATSAPP_META_ACCESS_TOKEN,
 	});
@@ -381,16 +389,15 @@ export const syncTemplatesFromMetaInSupabase = async (
 		accessToken,
 	});
 
-	// Get existing templates for comparison
-	const existingResult = await admin
-		.from("templates")
-		.select("id, name, locale, status, meta_template_id")
-		.eq("workspace_id", workspaceId);
-	if (existingResult.error) {
-		throw new Error(`read existing templates: ${existingResult.error.message}`);
-	}
-	const existingMap = new Map<string, (typeof existingResult.data)[0]>();
-	for (const row of existingResult.data ?? []) {
+	// Get existing templates for comparison, scoped to the selected channel's
+	// WABA. Same workspace/name/locale rows attached to a different WABA must not
+	// be updated by this sync.
+	const existingRows = await selectTemplatesForWaba(admin, {
+		workspaceId: resolvedWorkspaceId,
+		wabaId,
+	});
+	const existingMap = new Map<string, (typeof existingRows)[0]>();
+	for (const row of existingRows) {
 		existingMap.set(`${row.name}:${row.locale}`, row);
 	}
 
@@ -442,7 +449,7 @@ export const syncTemplatesFromMetaInSupabase = async (
 			}
 		} else {
 			const insertResult = await admin.from("templates").insert({
-				workspace_id: workspaceId,
+				workspace_id: resolvedWorkspaceId,
 				channel_id: channelId,
 				name: metaTemplate.name,
 				locale: metaTemplate.language,
@@ -464,7 +471,7 @@ export const syncTemplatesFromMetaInSupabase = async (
 	}
 
 	await insertAuditLog(admin, {
-		workspaceId,
+		workspaceId: resolvedWorkspaceId,
 		actorType: "system",
 		action: "templates.synced",
 		entityType: "template",

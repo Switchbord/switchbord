@@ -14,6 +14,7 @@ import {
 	mapContactRow,
 	nowIso,
 } from "./shared";
+import { loadTemplateForChannelWaba } from "./template-waba-scope";
 import { resolveWorkspaceContext } from "./workspaces";
 
 type JsonRecord = Record<string, Json | undefined>;
@@ -328,38 +329,6 @@ const validateTemplateForTransactionalSend = (template: Row<"templates">) => {
 	}
 };
 
-const loadTemplate = async (
-	admin: SupabaseClient<Database>,
-	input: {
-		readonly workspaceId: string;
-		readonly name: string;
-		readonly locale?: string;
-	},
-): Promise<Row<"templates">> => {
-	let query = admin
-		.from("templates")
-		.select("*")
-		.eq("workspace_id", input.workspaceId)
-		.eq("name", input.name);
-
-	if (input.locale) {
-		query = query.eq("locale", input.locale);
-	}
-
-	const result = await query
-		.order("updated_at", { ascending: false })
-		.limit(1)
-		.maybeSingle();
-
-	if (result.error) {
-		throw new Error(`load transactional template: ${result.error.message}`);
-	}
-	if (!result.data) {
-		throw publicError("template_not_found", "Template not found", 404);
-	}
-	return result.data;
-};
-
 const resolveActiveChannel = async (
 	admin: SupabaseClient<Database>,
 	workspaceId: string,
@@ -567,15 +536,6 @@ export const sendTransactionalTemplateInSupabase = async (
 	});
 	const idempotencyKey = input.clientMessageId ?? input.idempotencyKey;
 	const variableInput = input.components ?? input.variables;
-	const template = await loadTemplate(admin, {
-		workspaceId,
-		name: input.templateName,
-		locale: input.templateLocale,
-	});
-	validateTemplateForTransactionalSend(template);
-	const templateComponents =
-		compileTransactionalTemplateComponents(variableInput);
-	validateButtonVariablesForTemplate(template, templateComponents);
 
 	if (idempotencyKey) {
 		const existing = await findExistingMessage(admin, {
@@ -611,6 +571,26 @@ export const sendTransactionalTemplateInSupabase = async (
 		workspaceId,
 		input.channelId,
 	);
+	let template: Row<"templates">;
+	try {
+		template = await loadTemplateForChannelWaba(admin, {
+			workspaceId,
+			selectedChannel: channel,
+			name: input.templateName,
+			locale: input.templateLocale,
+			notFoundMessage: "template_not_found",
+		});
+	} catch (error) {
+		if (error instanceof Error && error.message === "template_not_found") {
+			throw publicError("template_not_found", "Template not found", 404);
+		}
+		throw error;
+	}
+	validateTemplateForTransactionalSend(template);
+	const templateComponents =
+		compileTransactionalTemplateComponents(variableInput);
+	validateButtonVariablesForTemplate(template, templateComponents);
+
 	const contact = await findOrCreateTransactionalContact(
 		admin,
 		workspaceId,

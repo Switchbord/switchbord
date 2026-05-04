@@ -262,3 +262,4 @@ export {
 	updateDailyRollupCosts,
 } from "./pricing";
 export { executeDailyRollup } from "./rollup";
+export { readPrimaryChannel } from "./supabase-adapter";
