@@ -8,6 +8,16 @@
 import { Badge } from "@repo/design-system/components/ui/badge";
 import { Button } from "@repo/design-system/components/ui/button";
 import {
+	Dialog,
+	DialogContent,
+	DialogDescription,
+	DialogFooter,
+	DialogHeader,
+	DialogTitle,
+} from "@repo/design-system/components/ui/dialog";
+import { Input } from "@repo/design-system/components/ui/input";
+import { Label } from "@repo/design-system/components/ui/label";
+import {
 	Select,
 	SelectContent,
 	SelectItem,
@@ -16,6 +26,7 @@ import {
 } from "@repo/design-system/components/ui/select";
 import { Switch } from "@repo/design-system/components/ui/switch";
 import type {
+	ChannelSettingsSummary,
 	CredentialValidationDetails,
 	SettingsOverview,
 	WorkspaceSecretKind,
@@ -27,13 +38,20 @@ import {
 	ExternalLinkIcon,
 	InfoIcon,
 	Loader2Icon,
+	PlusIcon,
 	RefreshCwIcon,
 	TriangleAlertIcon,
 } from "lucide-react";
 import type { Route } from "next";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
-import { useCallback, useEffect, useState, useTransition } from "react";
+import {
+	type FormEvent,
+	useCallback,
+	useEffect,
+	useState,
+	useTransition,
+} from "react";
 import { formatDate } from "@/lib/format-date";
 import { ClickToChatGenerator } from "./click-to-chat-generator";
 import { ConfigField } from "./config-field";
@@ -188,6 +206,53 @@ const qualityColor = (rating: string | undefined): string => {
 		return "text-amber-600 dark:text-amber-400";
 	if (normalized.includes("red")) return "text-red-600 dark:text-red-400";
 	return "text-muted-foreground";
+};
+
+const formatOptionalValue = (
+	value: string | undefined | null,
+	fallback: string,
+): string => {
+	if (!value || isPlaceholder(value)) return fallback;
+	return value;
+};
+
+const syncChannelsIntoOverview = (
+	overview: SettingsOverview,
+	channels: readonly ChannelSettingsSummary[],
+): SettingsOverview => {
+	const nextDefault = channels.find((item) => item.isDefault) ?? channels[0];
+	return {
+		...overview,
+		channel: nextDefault ?? overview.channel,
+		channels,
+	};
+};
+
+type ChannelInventoryRequestBody = {
+	readonly channel?: ChannelSettingsSummary;
+	readonly channels?: readonly ChannelSettingsSummary[];
+	readonly error?: string;
+};
+
+const readChannelInventoryResponse = async (
+	response: Response,
+): Promise<ChannelInventoryRequestBody> => {
+	const body = (await response
+		.json()
+		.catch(() => ({}))) as ChannelInventoryRequestBody;
+	if (!response.ok) {
+		throw new Error(body.error ?? "channel_inventory_request_failed");
+	}
+	return body;
+};
+
+const EMPTY_ADD_CHANNEL_FORM = {
+	displayName: "",
+	phoneNumberId: "",
+	wabaId: "",
+	phoneNumberE164: "",
+	channelType: "production" as "test" | "production",
+	isActive: true,
 };
 
 // ── Friendly error messages ────────────────────────────────────────────────
@@ -491,6 +556,10 @@ export const SettingsChannelSection = () => {
 	// ── Computed masking for channel fields ───────────────────────────────
 
 	const channel = overview.channel;
+	const channels =
+		overview.channels && overview.channels.length > 0
+			? overview.channels
+			: [overview.channel];
 	const phoneNumberIdIsReal = !isPlaceholder(channel.phoneNumberId);
 	const wabaIdIsReal = !isPlaceholder(channel.wabaId);
 
@@ -517,6 +586,8 @@ export const SettingsChannelSection = () => {
 				{t("header.gettingStarted")}
 			</Link>
 
+			<ChannelInventorySection channels={channels} setOverview={setOverview} />
+
 			{/* ── Channel identity section ──────────────────────────────────────── */}
 			<section className="rounded-lg border border-border/70 p-4 md:p-6 space-y-8">
 				<h2 className="text-base font-semibold tracking-tight">
@@ -542,7 +613,7 @@ export const SettingsChannelSection = () => {
 						phoneNumberIdIsReal ? maskId(channel.phoneNumberId) : undefined
 					}
 					isConfigured={phoneNumberIdIsReal}
-					placeholder="1035860172949802"
+					placeholder={t("dialog.phoneNumberIdPlaceholder")}
 					externalUrl="https://business.facebook.com/wa/manage/phone-numbers/"
 					findSteps={[
 						t("identity.phoneNumberId.findSteps.openBusiness"),
@@ -561,7 +632,7 @@ export const SettingsChannelSection = () => {
 					value={wabaIdIsReal ? channel.wabaId : ""}
 					maskedValue={wabaIdIsReal ? maskId(channel.wabaId) : undefined}
 					isConfigured={wabaIdIsReal}
-					placeholder="987654321098765"
+					placeholder={t("dialog.wabaIdPlaceholder")}
 					externalUrl="https://business.facebook.com/settings/whatsapp-business-accounts/"
 					findSteps={[
 						t("identity.wabaId.findSteps.openSettings"),
@@ -928,6 +999,521 @@ export const SettingsChannelSection = () => {
 				</div>
 			</section>
 		</div>
+	);
+};
+
+// ── Channel inventory section component ───────────────────────────────────
+
+const ChannelInventorySection = ({
+	channels,
+	setOverview,
+}: {
+	readonly channels: readonly ChannelSettingsSummary[];
+	readonly setOverview: (
+		overview:
+			| SettingsOverview
+			| ((current: SettingsOverview) => SettingsOverview),
+	) => void;
+}) => {
+	const t = useTranslations("settings.channel.inventory");
+	const [dialogOpen, setDialogOpen] = useState(false);
+	const [addForm, setAddForm] = useState(EMPTY_ADD_CHANNEL_FORM);
+	const [inventoryState, setInventoryState] = useState<{
+		kind: "idle" | "saving" | "saved" | "error";
+		message?: string;
+	}>({ kind: "idle" });
+	const [busyChannelId, setBusyChannelId] = useState<string | null>(null);
+
+	const applyChannels = useCallback(
+		(nextChannels: readonly ChannelSettingsSummary[]) => {
+			setOverview((current) => syncChannelsIntoOverview(current, nextChannels));
+		},
+		[setOverview],
+	);
+
+	const updateAddForm = useCallback(
+		(field: keyof typeof EMPTY_ADD_CHANNEL_FORM, value: string | boolean) => {
+			setAddForm((current) => ({ ...current, [field]: value }));
+		},
+		[],
+	);
+
+	const handleRefresh = useCallback(async () => {
+		setInventoryState({ kind: "saving", message: t("status.refreshing") });
+		try {
+			const body = await readChannelInventoryResponse(
+				await fetch("/api/settings/channels", { cache: "no-store" }),
+			);
+			applyChannels(body.channels ?? []);
+			setInventoryState({
+				kind: "saved",
+				message: t("status.refreshed"),
+			});
+		} catch (error) {
+			setInventoryState({
+				kind: "error",
+				message: t("status.refreshFailed", {
+					error: error instanceof Error ? error.message : "unknown",
+				}),
+			});
+		}
+	}, [applyChannels]);
+
+	const handleAddChannel = useCallback(
+		async (event: FormEvent<HTMLFormElement>) => {
+			event.preventDefault();
+			setInventoryState({ kind: "saving", message: t("status.adding") });
+			try {
+				const body = await readChannelInventoryResponse(
+					await fetch("/api/settings/channels", {
+						method: "POST",
+						headers: { "Content-Type": "application/json" },
+						body: JSON.stringify(addForm),
+					}),
+				);
+				applyChannels(body.channels ?? (body.channel ? [body.channel] : []));
+				setAddForm(EMPTY_ADD_CHANNEL_FORM);
+				setDialogOpen(false);
+				setInventoryState({
+					kind: "saved",
+					message: t("status.added"),
+				});
+			} catch (error) {
+				setInventoryState({
+					kind: "error",
+					message: t("status.addFailed", {
+						error: error instanceof Error ? error.message : "unknown",
+					}),
+				});
+			}
+		},
+		[addForm, applyChannels],
+	);
+
+	const handleSetDefault = useCallback(
+		async (channelId: string) => {
+			setBusyChannelId(channelId);
+			setInventoryState({
+				kind: "saving",
+				message: t("status.updatingDefault"),
+			});
+			try {
+				const body = await readChannelInventoryResponse(
+					await fetch(`/api/settings/channels/${channelId}/default`, {
+						method: "POST",
+					}),
+				);
+				applyChannels(body.channels ?? []);
+				setInventoryState({
+					kind: "saved",
+					message: t("status.defaultUpdated"),
+				});
+			} catch (error) {
+				setInventoryState({
+					kind: "error",
+					message: t("status.defaultFailed", {
+						error: error instanceof Error ? error.message : "unknown",
+					}),
+				});
+			} finally {
+				setBusyChannelId(null);
+			}
+		},
+		[applyChannels],
+	);
+
+	const handleActivate = useCallback(
+		async (channelId: string) => {
+			setBusyChannelId(channelId);
+			setInventoryState({
+				kind: "saving",
+				message: t("status.activating"),
+			});
+			try {
+				const body = await readChannelInventoryResponse(
+					await fetch(`/api/settings/channels/${channelId}`, {
+						method: "PATCH",
+						headers: { "Content-Type": "application/json" },
+						body: JSON.stringify({ isActive: true }),
+					}),
+				);
+				applyChannels(body.channels ?? []);
+				setInventoryState({
+					kind: "saved",
+					message: t("status.activated"),
+				});
+			} catch (error) {
+				setInventoryState({
+					kind: "error",
+					message: t("status.activateFailed", {
+						error: error instanceof Error ? error.message : "unknown",
+					}),
+				});
+			} finally {
+				setBusyChannelId(null);
+			}
+		},
+		[applyChannels],
+	);
+
+	const handleDeactivate = useCallback(
+		async (channelId: string) => {
+			setBusyChannelId(channelId);
+			setInventoryState({
+				kind: "saving",
+				message: t("status.deactivating"),
+			});
+			try {
+				const body = await readChannelInventoryResponse(
+					await fetch(`/api/settings/channels/${channelId}`, {
+						method: "DELETE",
+					}),
+				);
+				applyChannels(body.channels ?? []);
+				setInventoryState({
+					kind: "saved",
+					message: t("status.deactivated"),
+				});
+			} catch (error) {
+				setInventoryState({
+					kind: "error",
+					message: t("status.deactivateFailed", {
+						error: error instanceof Error ? error.message : "unknown",
+					}),
+				});
+			} finally {
+				setBusyChannelId(null);
+			}
+		},
+		[applyChannels],
+	);
+
+	const saving = inventoryState.kind === "saving";
+	const activeCount = channels.filter((item) => item.isActive).length;
+
+	return (
+		<section className="rounded-lg border border-border/70 p-4 md:p-6 space-y-6">
+			<div className="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
+				<div className="space-y-1">
+					<div className="flex flex-wrap items-center gap-2">
+						<h2 className="text-base font-semibold tracking-tight">
+							{t("title")}
+						</h2>
+						<Badge variant="outline" className="text-muted-foreground">
+							{t("activeCount", {
+								active: activeCount,
+								total: channels.length,
+							})}
+						</Badge>
+					</div>
+					<p className="text-sm text-muted-foreground">{t("description")}</p>
+				</div>
+				<div className="flex flex-col gap-2 sm:flex-row">
+					<Button
+						type="button"
+						variant="outline"
+						size="sm"
+						onClick={() => void handleRefresh()}
+						disabled={saving}
+						className="w-full sm:w-auto"
+					>
+						{saving ? (
+							<Loader2Icon className="size-3.5 animate-spin" />
+						) : (
+							<RefreshCwIcon className="size-3.5" />
+						)}
+						{t("actions.refresh")}
+					</Button>
+					<Button
+						type="button"
+						size="sm"
+						onClick={() => setDialogOpen(true)}
+						disabled={saving}
+						className="w-full sm:w-auto"
+					>
+						<PlusIcon className="size-3.5" />
+						{t("actions.addPhoneNumber")}
+					</Button>
+				</div>
+			</div>
+
+			<div className="space-y-3">
+				{channels.length === 0 ? (
+					<div className="rounded-lg border border-dashed border-border/70 p-6 text-sm text-muted-foreground">
+						{t("empty")}
+					</div>
+				) : (
+					channels.map((item) => {
+						const operationBusy = busyChannelId === item.id || saving;
+						return (
+							<div
+								key={item.id}
+								className="rounded-lg border border-border/70 p-4 space-y-4"
+							>
+								<div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
+									<div className="min-w-0 space-y-2">
+										<div className="flex flex-wrap items-center gap-2">
+											<h3 className="text-sm font-semibold break-words">
+												{item.displayName || t("unnamed")}
+											</h3>
+											{item.isDefault ? (
+												<Badge
+													variant="outline"
+													className="bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/30 dark:text-emerald-400 dark:border-emerald-800"
+												>
+													{t("badges.default")}
+												</Badge>
+											) : null}
+											<Badge
+												variant="outline"
+												className={
+													item.isActive
+														? "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/30 dark:text-emerald-400 dark:border-emerald-800"
+														: "text-muted-foreground"
+												}
+											>
+												{item.isActive
+													? t("badges.active")
+													: t("badges.inactive")}
+											</Badge>
+											<Badge
+												variant="outline"
+												className="text-muted-foreground"
+											>
+												{item.channelType === "test"
+													? t("badges.test")
+													: t("badges.production")}
+											</Badge>
+										</div>
+										<div className="grid gap-3 text-xs sm:grid-cols-2 xl:grid-cols-3">
+											<div className="space-y-1">
+												<p className="text-muted-foreground">
+													{t("fields.displayPhone")}
+												</p>
+												<p className="font-medium break-all">
+													{formatOptionalValue(
+														item.phoneNumberE164,
+														t("notSet"),
+													)}
+												</p>
+											</div>
+											<div className="space-y-1">
+												<p className="text-muted-foreground">
+													{t("fields.phoneNumberId")}
+												</p>
+												<code className="font-mono break-all">
+													{formatOptionalValue(item.phoneNumberId, t("notSet"))}
+												</code>
+											</div>
+											<div className="space-y-1">
+												<p className="text-muted-foreground">
+													{t("fields.wabaId")}
+												</p>
+												<code className="font-mono break-all">
+													{formatOptionalValue(item.wabaId, t("notSet"))}
+												</code>
+											</div>
+											<div className="space-y-1">
+												<p className="text-muted-foreground">
+													{t("fields.quality")}
+												</p>
+												<p className={qualityColor(item.qualityRating)}>
+													{item.qualityRating
+														? `${qualityStars(item.qualityRating)} ${item.qualityRating}`
+														: t("notReported")}
+												</p>
+											</div>
+											<div className="space-y-1">
+												<p className="text-muted-foreground">
+													{t("fields.throughput")}
+												</p>
+												<p>{item.throughputTier ?? t("notReported")}</p>
+											</div>
+										</div>
+									</div>
+
+									<div className="flex flex-col gap-2 sm:flex-row lg:flex-col xl:flex-row">
+										<Button
+											type="button"
+											variant="outline"
+											size="sm"
+											disabled={
+												operationBusy || item.isDefault || !item.isActive
+											}
+											onClick={() => void handleSetDefault(item.id)}
+											className="w-full sm:w-auto"
+										>
+											{busyChannelId === item.id &&
+											inventoryState.message?.includes("default") ? (
+												<Loader2Icon className="size-3.5 animate-spin" />
+											) : null}
+											{t("actions.setDefault")}
+										</Button>
+										<Button
+											type="button"
+											variant="outline"
+											size="sm"
+											disabled={operationBusy || item.isDefault}
+											onClick={() =>
+												item.isActive
+													? void handleDeactivate(item.id)
+													: void handleActivate(item.id)
+											}
+											className="w-full sm:w-auto"
+										>
+											{busyChannelId === item.id &&
+											(inventoryState.message?.includes("Deactivating") ||
+												inventoryState.message?.includes("Activating")) ? (
+												<Loader2Icon className="size-3.5 animate-spin" />
+											) : null}
+											{item.isActive
+												? t("actions.deactivate")
+												: t("actions.activate")}
+										</Button>
+									</div>
+								</div>
+							</div>
+						);
+					})
+				)}
+			</div>
+
+			{inventoryState.message ? (
+				<p
+					className={`text-xs ${
+						inventoryState.kind === "error"
+							? "text-destructive"
+							: inventoryState.kind === "saved"
+								? "text-emerald-600 dark:text-emerald-400"
+								: "text-muted-foreground"
+					}`}
+				>
+					{inventoryState.message}
+				</p>
+			) : null}
+
+			<Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
+				<DialogContent className="sm:max-w-lg">
+					<form onSubmit={handleAddChannel} className="space-y-5">
+						<DialogHeader>
+							<DialogTitle>{t("dialog.title")}</DialogTitle>
+							<DialogDescription>{t("dialog.description")}</DialogDescription>
+						</DialogHeader>
+
+						<div className="grid gap-4">
+							<div className="space-y-2">
+								<Label htmlFor="add-channel-display-name">
+									{t("dialog.displayName")}
+								</Label>
+								<Input
+									id="add-channel-display-name"
+									value={addForm.displayName}
+									onChange={(event) =>
+										updateAddForm("displayName", event.target.value)
+									}
+									placeholder={t("dialog.displayNamePlaceholder")}
+									required
+								/>
+							</div>
+							<div className="space-y-2">
+								<Label htmlFor="add-channel-phone-e164">
+									{t("dialog.displayPhone")}
+								</Label>
+								<Input
+									id="add-channel-phone-e164"
+									value={addForm.phoneNumberE164}
+									onChange={(event) =>
+										updateAddForm("phoneNumberE164", event.target.value)
+									}
+									placeholder="+15551234567"
+									required
+								/>
+							</div>
+							<div className="space-y-2">
+								<Label htmlFor="add-channel-phone-id">
+									{t("dialog.phoneNumberId")}
+								</Label>
+								<Input
+									id="add-channel-phone-id"
+									value={addForm.phoneNumberId}
+									onChange={(event) =>
+										updateAddForm("phoneNumberId", event.target.value)
+									}
+									placeholder={t("dialog.phoneNumberIdPlaceholder")}
+									required
+								/>
+							</div>
+							<div className="space-y-2">
+								<Label htmlFor="add-channel-waba-id">
+									{t("dialog.wabaId")}
+								</Label>
+								<Input
+									id="add-channel-waba-id"
+									value={addForm.wabaId}
+									onChange={(event) =>
+										updateAddForm("wabaId", event.target.value)
+									}
+									placeholder={t("dialog.wabaIdPlaceholder")}
+									required
+								/>
+							</div>
+							<div className="space-y-2">
+								<Label htmlFor="add-channel-type">
+									{t("dialog.channelType")}
+								</Label>
+								<Select
+									value={addForm.channelType}
+									onValueChange={(value) =>
+										updateAddForm("channelType", value as "test" | "production")
+									}
+								>
+									<SelectTrigger id="add-channel-type">
+										<SelectValue />
+									</SelectTrigger>
+									<SelectContent>
+										<SelectItem value="production">
+											{t("badges.production")}
+										</SelectItem>
+										<SelectItem value="test">{t("badges.test")}</SelectItem>
+									</SelectContent>
+								</Select>
+							</div>
+							<div className="flex items-center justify-between rounded-lg border border-border/70 p-3">
+								<div className="space-y-1">
+									<Label htmlFor="add-channel-active">
+										{t("badges.active")}
+									</Label>
+									<p className="text-xs text-muted-foreground">
+										{t("dialog.activeDescription")}
+									</p>
+								</div>
+								<Switch
+									id="add-channel-active"
+									checked={addForm.isActive}
+									onCheckedChange={(value) => updateAddForm("isActive", value)}
+								/>
+							</div>
+						</div>
+
+						<DialogFooter>
+							<Button
+								type="button"
+								variant="outline"
+								onClick={() => setDialogOpen(false)}
+							>
+								{t("actions.cancel")}
+							</Button>
+							<Button type="submit" disabled={saving}>
+								{saving ? (
+									<Loader2Icon className="size-3.5 animate-spin" />
+								) : null}
+								{t("actions.addPhoneNumber")}
+							</Button>
+						</DialogFooter>
+					</form>
+				</DialogContent>
+			</Dialog>
+		</section>
 	);
 };
 
