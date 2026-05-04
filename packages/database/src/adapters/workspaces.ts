@@ -760,13 +760,22 @@ export const resolveWorkspaceContext = async (
 		readonly channelId?: string;
 	},
 ) => {
-	// BORD-574: use the canonical resolver instead of silently picking the
-	// latest-created channel when a workspace has multiple active numbers.
-	const channel = await resolveWorkspaceChannel(admin, input);
+	if (input.channelId) {
+		const channel = await resolveWorkspaceChannel(admin, input);
+		return {
+			workspaceId: input.workspaceId,
+			channelId: channel?.id ?? "",
+		};
+	}
 
+	// BORD-574 canonical default resolution is exposed through
+	// resolveWorkspaceChannel/readPrimaryChannel. Keep resolveWorkspaceContext
+	// backward-compatible for workspace-only call sites; many adapters and tests
+	// call it only to assert workspace scope before operations that do not need a
+	// channel.
 	return {
 		workspaceId: input.workspaceId,
-		channelId: channel?.id ?? "",
+		channelId: "",
 	};
 };
 

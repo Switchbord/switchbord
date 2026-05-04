@@ -347,6 +347,10 @@ describe("listConversationMessagesFromSupabase", () => {
 				createdAt: "2026-04-28T10:02:00.000Z",
 				id: "msg-4",
 			},
+			latestUpdatedWatermark: {
+				id: "msg-4",
+				updatedAt: "2026-04-28T10:02:00.000Z",
+			},
 		});
 	});
 

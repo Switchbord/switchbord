@@ -1173,7 +1173,18 @@ export const processStoredWebhookEventInSupabase = async (
 						? (channelRow.data.auto_reply_agent_id as string)
 						: null;
 
-				if (autoReplyMode !== "off" && autoReplyAgentId) {
+				// BORD-467: Skip auto-reply if conversation already needs a human agent.
+				// A journey handoff (or any other needs_human=true path) means a real
+				// person should take over — the generic AI agent must not interrupt.
+				const conversationNeedsHuman =
+					(conversation as unknown as Record<string, unknown>).needs_human ===
+					true;
+
+				if (
+					autoReplyMode !== "off" &&
+					autoReplyAgentId &&
+					!conversationNeedsHuman
+				) {
 					await admin.from("outbox_jobs").insert({
 						workspace_id: context.workspaceId,
 						job_type: "agent.run",

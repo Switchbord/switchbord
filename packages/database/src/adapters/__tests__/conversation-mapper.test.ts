@@ -33,6 +33,8 @@ describe("readConversationActionColumns", () => {
 			pinnedAt: null,
 			mutedUntil: null,
 			closedAt: null,
+			archivedAt: null,
+			campaignId: null,
 		});
 	});
 
@@ -48,6 +50,8 @@ describe("readConversationActionColumns", () => {
 			pinnedAt: "2026-04-22T17:00:00Z",
 			mutedUntil: "infinity",
 			closedAt: "2026-04-22T10:00:00Z",
+			archivedAt: null,
+			campaignId: null,
 		});
 	});
 

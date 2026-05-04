@@ -14,6 +14,7 @@
 		"build": "tsc --noEmit --emitDeclarationOnly false",
 		"clean": "git clean -xdf .cache .turbo dist node_modules",
 		"generate:types": "supabase gen types typescript --local --schema public --workdir ../.. > src/types.generated.ts",
+		"test": "vitest run",
 		"typecheck": "tsc --noEmit --emitDeclarationOnly false"
 	},
 	"dependencies": {
@@ -32,6 +33,7 @@
 		"@types/pg": "^8.15.6",
 		"dotenv": "^17.4.2",
 		"ts-morph": "^28.0.0",
-		"typescript": "^6.0.3"
+		"typescript": "^6.0.3",
+		"vitest": "^4.1.5"
 	}
 }

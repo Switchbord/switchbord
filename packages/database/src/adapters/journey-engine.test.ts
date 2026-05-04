@@ -1,5 +1,5 @@
 import type { JourneyGraph } from "@repo/domain";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { resumeJourneyRun, startJourneyRun } from "./journey-engine";
 
 type TableName =
@@ -152,10 +152,12 @@ class QueryBuilder {
 						error: value.error,
 					}),
 				),
-			operation: Promise.resolve(apply()).then(() => ({
-				data: null,
-				error: null,
-			})),
+			operation: Promise.resolve(null)
+				.then(() => apply())
+				.then(() => ({
+					data: null,
+					error: null,
+				})),
 		};
 		return result;
 	}
@@ -1008,5 +1010,414 @@ describe("journey wait resume", () => {
 
 		expect(result.status).toBe("completed");
 		expect(state.contacts[0].tags).toEqual(["fallback"]);
+	});
+});
+
+// ── BORD-467: handoff node ─────────────────────────────────────────────────
+
+const makeHandoffGraph = (
+	handoffConfig: Record<string, unknown> = {},
+	nextNodeId?: string,
+): JourneyGraph => {
+	const nodes: JourneyGraph["nodes"] = [
+		{
+			id: "trigger",
+			type: "trigger",
+			position: { x: 0, y: 0 },
+			data: {
+				type: "trigger",
+				label: "Trigger",
+				config: { event: "contact.created" },
+			},
+		},
+		{
+			id: "handoff_node",
+			type: "handoff",
+			position: { x: 0, y: 100 },
+			data: {
+				type: "handoff",
+				label: "Handoff",
+				config: {
+					target: "team",
+					id: "team-support",
+					priority: "high",
+					needsHuman: true,
+					note: "Needs urgent attention",
+					...handoffConfig,
+				},
+			},
+		},
+	];
+
+	if (nextNodeId) {
+		nodes.push({
+			id: nextNodeId,
+			type: "end",
+			position: { x: 0, y: 200 },
+			data: {
+				type: "end",
+				label: "End",
+				config: { reason: "completed" },
+			},
+		});
+	}
+
+	return {
+		nodes,
+		edges: [
+			{ id: "e1", source: "trigger", target: "handoff_node" },
+			...(nextNodeId
+				? [{ id: "e2", source: "handoff_node", target: nextNodeId }]
+				: []),
+		],
+	};
+};
+
+describe("journey handoff node (BORD-467)", () => {
+	it("sets conversations.needs_human = true when needsHuman is true", async () => {
+		const { admin, state } = buildAdmin({
+			contacts: [
+				{
+					id: "contact-1",
+					workspace_id: "workspace-1",
+					subscriber_status: "subscribed",
+					consent_state: "opted_in",
+				},
+			],
+			conversations: [
+				{
+					id: "conversation-1",
+					workspace_id: "workspace-1",
+					channel_id: "channel-1",
+					contact_id: "contact-1",
+					needs_human: false,
+					unread_count: 0,
+					last_message_at: "2026-01-01T00:00:00.000Z",
+				},
+			],
+			journey_versions: [
+				{
+					journey_id: "journey-1",
+					version_number: 1,
+					graph: makeHandoffGraph({ needsHuman: true }),
+				},
+			],
+		});
+
+		const result = await startJourneyRun(admin as never, {
+			workspaceId: "workspace-1",
+			journeyId: "journey-1",
+			contactId: "contact-1",
+			channelId: "channel-1",
+			triggerContext: {},
+		});
+
+		expect(result.status).toBe("completed");
+		expect(state.conversations[0].needs_human).toBe(true);
+	});
+
+	it("does NOT set needs_human when needsHuman is false", async () => {
+		const { admin, state } = buildAdmin({
+			contacts: [
+				{
+					id: "contact-1",
+					workspace_id: "workspace-1",
+					subscriber_status: "subscribed",
+					consent_state: "opted_in",
+				},
+			],
+			conversations: [
+				{
+					id: "conversation-1",
+					workspace_id: "workspace-1",
+					channel_id: "channel-1",
+					contact_id: "contact-1",
+					needs_human: false,
+					unread_count: 0,
+					last_message_at: "2026-01-01T00:00:00.000Z",
+				},
+			],
+			journey_versions: [
+				{
+					journey_id: "journey-1",
+					version_number: 1,
+					graph: makeHandoffGraph({ needsHuman: false }),
+				},
+			],
+		});
+
+		const result = await startJourneyRun(admin as never, {
+			workspaceId: "workspace-1",
+			journeyId: "journey-1",
+			contactId: "contact-1",
+			channelId: "channel-1",
+			triggerContext: {},
+		});
+
+		expect(result.status).toBe("completed");
+		// needs_human must remain false — no update when needsHuman=false
+		expect(state.conversations[0].needs_human).toBe(false);
+	});
+
+	it("only updates the conversation scoped to the correct workspaceId and conversationId", async () => {
+		const { admin, state } = buildAdmin({
+			contacts: [
+				{
+					id: "contact-1",
+					workspace_id: "workspace-1",
+					subscriber_status: "subscribed",
+					consent_state: "opted_in",
+				},
+				{
+					id: "contact-2",
+					workspace_id: "workspace-2",
+					subscriber_status: "subscribed",
+					consent_state: "opted_in",
+				},
+			],
+			conversations: [
+				{
+					id: "conversation-1",
+					workspace_id: "workspace-1",
+					channel_id: "channel-1",
+					contact_id: "contact-1",
+					needs_human: false,
+					unread_count: 0,
+					last_message_at: "2026-01-01T00:00:00.000Z",
+				},
+				{
+					id: "conversation-2",
+					workspace_id: "workspace-2",
+					channel_id: "channel-2",
+					contact_id: "contact-2",
+					needs_human: false,
+					unread_count: 0,
+					last_message_at: "2026-01-01T00:00:00.000Z",
+				},
+			],
+			journey_versions: [
+				{
+					journey_id: "journey-1",
+					version_number: 1,
+					graph: makeHandoffGraph({ needsHuman: true }),
+				},
+			],
+		});
+
+		await startJourneyRun(admin as never, {
+			workspaceId: "workspace-1",
+			journeyId: "journey-1",
+			contactId: "contact-1",
+			channelId: "channel-1",
+			triggerContext: {},
+		});
+
+		// Only workspace-1 conversation must change
+		expect(state.conversations[0].needs_human).toBe(true);
+		// workspace-2 conversation must be untouched
+		expect(state.conversations[1].needs_human).toBe(false);
+	});
+
+	it("stores handoff note, priority and target in journey_runs.context", async () => {
+		const { admin, state } = buildAdmin({
+			contacts: [
+				{
+					id: "contact-1",
+					workspace_id: "workspace-1",
+					subscriber_status: "subscribed",
+					consent_state: "opted_in",
+				},
+			],
+			conversations: [
+				{
+					id: "conversation-1",
+					workspace_id: "workspace-1",
+					channel_id: "channel-1",
+					contact_id: "contact-1",
+					needs_human: false,
+					unread_count: 0,
+					last_message_at: "2026-01-01T00:00:00.000Z",
+				},
+			],
+			journey_versions: [
+				{
+					journey_id: "journey-1",
+					version_number: 1,
+					graph: makeHandoffGraph({
+						needsHuman: true,
+						note: "VIP customer",
+						priority: "high",
+						target: "agent",
+						id: "agent-456",
+					}),
+				},
+			],
+		});
+
+		const result = await startJourneyRun(admin as never, {
+			workspaceId: "workspace-1",
+			journeyId: "journey-1",
+			contactId: "contact-1",
+			channelId: "channel-1",
+			triggerContext: {},
+		});
+
+		expect(result.status).toBe("completed");
+		expect(state.journey_runs[0].context).toMatchObject({
+			handoff: {
+				note: "VIP customer",
+				priority: "high",
+				target: "agent",
+				id: "agent-456",
+			},
+		});
+	});
+
+	it("continues to next node after handoff", async () => {
+		const { admin, state } = buildAdmin({
+			contacts: [
+				{
+					id: "contact-1",
+					workspace_id: "workspace-1",
+					subscriber_status: "subscribed",
+					consent_state: "opted_in",
+				},
+			],
+			conversations: [
+				{
+					id: "conversation-1",
+					workspace_id: "workspace-1",
+					channel_id: "channel-1",
+					contact_id: "contact-1",
+					needs_human: false,
+					unread_count: 0,
+					last_message_at: "2026-01-01T00:00:00.000Z",
+				},
+			],
+			journey_versions: [
+				{
+					journey_id: "journey-1",
+					version_number: 1,
+					graph: makeHandoffGraph({ needsHuman: true }, "end_node"),
+				},
+			],
+		});
+
+		const result = await startJourneyRun(admin as never, {
+			workspaceId: "workspace-1",
+			journeyId: "journey-1",
+			contactId: "contact-1",
+			channelId: "channel-1",
+			triggerContext: {},
+		});
+
+		expect(result.status).toBe("completed");
+		// Journey reached the 'end' node after handoff
+		expect(state.journey_runs[0]).toMatchObject({
+			status: "completed",
+			current_node_id: "end_node",
+		});
+	});
+
+	it("completes journey when handoff is the last node (no outgoing edge)", async () => {
+		const { admin, state } = buildAdmin({
+			contacts: [
+				{
+					id: "contact-1",
+					workspace_id: "workspace-1",
+					subscriber_status: "subscribed",
+					consent_state: "opted_in",
+				},
+			],
+			conversations: [
+				{
+					id: "conversation-1",
+					workspace_id: "workspace-1",
+					channel_id: "channel-1",
+					contact_id: "contact-1",
+					needs_human: false,
+					unread_count: 0,
+					last_message_at: "2026-01-01T00:00:00.000Z",
+				},
+			],
+			journey_versions: [
+				{
+					journey_id: "journey-1",
+					version_number: 1,
+					// No next node — handoff is terminal
+					graph: makeHandoffGraph({ needsHuman: true }),
+				},
+			],
+		});
+
+		const result = await startJourneyRun(admin as never, {
+			workspaceId: "workspace-1",
+			journeyId: "journey-1",
+			contactId: "contact-1",
+			channelId: "channel-1",
+			triggerContext: {},
+		});
+
+		expect(result.status).toBe("completed");
+		expect(state.conversations[0].needs_human).toBe(true);
+	});
+
+	it("logs a warning and skips conversation update when channel_id is null", async () => {
+		// When a journey run has no channel_id (e.g. triggered by a server-side event),
+		// the handoff node must not silently produce a split-brain state (metadata
+		// persisted but needs_human not set). It should warn and persist metadata only.
+		const { admin, state } = buildAdmin({
+			contacts: [
+				{
+					id: "contact-1",
+					workspace_id: "workspace-1",
+					subscriber_status: "subscribed",
+					consent_state: "opted_in",
+				},
+			],
+			conversations: [
+				{
+					id: "conv-1",
+					workspace_id: "workspace-1",
+					channel_id: "channel-1",
+					contact_id: "contact-1",
+					needs_human: false,
+					unread_count: 0,
+					last_message_at: "2026-01-01T00:00:00.000Z",
+				},
+			],
+			journey_versions: [
+				{
+					journey_id: "journey-1",
+					version_number: 1,
+					graph: makeHandoffGraph({ needsHuman: true }),
+				},
+			],
+		});
+
+		const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+		// Start with channelId omitted — produces a run with channel_id = null
+		const result = await startJourneyRun(admin as never, {
+			workspaceId: "workspace-1",
+			journeyId: "journey-1",
+			contactId: "contact-1",
+			channelId: "", // empty maps to null in the engine
+			triggerContext: {},
+		});
+
+		expect(result.status).toBe("completed");
+		// Conversation must NOT have needs_human set (channel_id was null)
+		expect(state.conversations[0].needs_human).toBe(false);
+		// Warning must have been emitted
+		expect(warnSpy).toHaveBeenCalledWith(
+			expect.stringContaining("run.channel_id is null"),
+		);
+		// Handoff metadata IS still persisted to context
+		expect(state.journey_runs[0].context).toMatchObject({
+			handoff: expect.objectContaining({ target: "team" }),
+		});
+
+		warnSpy.mockRestore();
 	});
 });
