@@ -31,6 +31,511 @@ import { resolveWorkspaceContext } from "./workspaces";
 // NOTE: getSettingsOverviewFromSupabase is imported lazily at call-site to
 // avoid a circular module-level dependency (workspaces → channels → workspaces).
 
+export const WORKSPACE_CHANNEL_AMBIGUOUS_ERROR = "workspace_channel_ambiguous";
+export const WORKSPACE_CHANNEL_NOT_FOUND_ERROR = "workspace_channel_not_found";
+export const WORKSPACE_CHANNEL_ROUTING_CONFLICT_ERROR =
+	"workspace_channel_routing_conflict";
+
+const CHANNEL_SELECT =
+	"id, provider, channel_type, display_name, phone_number_id, waba_id, phone_number_e164, quality_rating, throughput_tier, is_active, created_at, updated_at, marketing_send_mode, mm_api_tos_signed, mm_api_tos_signed_at, mm_api_message_activity_sharing";
+
+type WorkspaceChannelRow = {
+	readonly id: string;
+	readonly provider: string;
+	readonly channel_type: string;
+	readonly display_name: string | null;
+	readonly phone_number_id: string;
+	readonly waba_id: string;
+	readonly phone_number_e164: string;
+	readonly quality_rating: string | null;
+	readonly throughput_tier: string | null;
+	readonly is_active: boolean;
+	readonly created_at?: string | null;
+	readonly updated_at?: string | null;
+	readonly [key: string]: unknown;
+};
+
+export type WorkspaceChannelInput = {
+	readonly displayName: string;
+	readonly phoneNumberId: string;
+	readonly wabaId: string;
+	readonly phoneNumberE164: string;
+	readonly channelType?: "test" | "production";
+	readonly isActive?: boolean;
+};
+
+export type WorkspaceChannelUpdateInput = Partial<WorkspaceChannelInput> & {
+	readonly isActive?: boolean;
+};
+
+const isNumericPhoneNumberId = (value: string | null | undefined) =>
+	Boolean(value && /^\d+$/.test(value));
+
+const readWorkspaceActiveChannelId = async (
+	admin: SupabaseClient<Database>,
+	workspaceId: string,
+	workspaceMetadata?: Json,
+): Promise<string | null> => {
+	const extractActiveChannelId = (metadata: Json | undefined | null) => {
+		const metadataRecord =
+			metadata && typeof metadata === "object"
+				? extractPayloadRecord(metadata)
+				: null;
+		return typeof metadataRecord?.activeChannelId === "string"
+			? metadataRecord.activeChannelId
+			: null;
+	};
+
+	const providedActiveChannelId = extractActiveChannelId(workspaceMetadata);
+	if (providedActiveChannelId) return providedActiveChannelId;
+
+	const workspace = await admin
+		.from("workspaces")
+		.select("metadata")
+		.eq("id", workspaceId)
+		.maybeSingle();
+
+	if (workspace.error) {
+		throw new Error(`read workspace metadata: ${workspace.error.message}`);
+	}
+
+	return extractActiveChannelId(workspace.data?.metadata ?? null);
+};
+
+const mapWorkspaceChannel = (
+	channel: WorkspaceChannelRow,
+	activeChannelId: string | null,
+): ChannelSettingsSummary => ({
+	id: channel.id,
+	provider: channel.provider as "meta_whatsapp_cloud",
+	channelType: channel.channel_type === "test" ? "test" : "production",
+	displayName: channel.display_name ?? "Unnamed channel",
+	phoneNumberId: channel.phone_number_id,
+	wabaId: channel.waba_id,
+	phoneNumberE164: channel.phone_number_e164,
+	qualityRating: channel.quality_rating ?? undefined,
+	throughputTier: channel.throughput_tier ?? undefined,
+	isActive: channel.is_active,
+	isDefault: Boolean(activeChannelId && channel.id === activeChannelId),
+	createdAt:
+		typeof channel.created_at === "string" ? channel.created_at : undefined,
+	updatedAt:
+		typeof channel.updated_at === "string" ? channel.updated_at : undefined,
+	// BORD-369: MM API settings (columns may not be in generated types yet)
+	marketingSendMode:
+		(channel.marketing_send_mode as "cloud_api" | "mm_api" | "mm_api_strict") ??
+		"cloud_api",
+	mmApiTosSigned: Boolean(channel.mm_api_tos_signed),
+	mmApiTosSignedAt:
+		typeof channel.mm_api_tos_signed_at === "string"
+			? channel.mm_api_tos_signed_at
+			: null,
+	mmApiMessageActivitySharing:
+		channel.mm_api_message_activity_sharing !== false,
+});
+
+const compareWorkspaceChannels = (
+	left: ChannelSettingsSummary,
+	right: ChannelSettingsSummary,
+) => {
+	if (left.isDefault !== right.isDefault) return left.isDefault ? -1 : 1;
+	if (left.isActive !== right.isActive) return left.isActive ? -1 : 1;
+	return (right.createdAt ?? "").localeCompare(left.createdAt ?? "");
+};
+
+export const listWorkspaceChannels = async (
+	admin: SupabaseClient<Database>,
+	workspaceId: string,
+): Promise<readonly ChannelSettingsSummary[]> => {
+	const activeChannelId = await readWorkspaceActiveChannelId(
+		admin,
+		workspaceId,
+	);
+	// biome-ignore lint/suspicious/noExplicitAny: mm_api_* columns may lag generated types
+	const result = await (admin as any)
+		.from("channels")
+		.select(CHANNEL_SELECT)
+		.eq("workspace_id", workspaceId)
+		.order("created_at", { ascending: false });
+
+	if (result.error) {
+		throw new Error(`list workspace channels: ${result.error.message}`);
+	}
+
+	return ((result.data ?? []) as WorkspaceChannelRow[])
+		.map((channel) => mapWorkspaceChannel(channel, activeChannelId))
+		.sort(compareWorkspaceChannels);
+};
+
+export const resolveWorkspaceChannel = async (
+	admin: SupabaseClient<Database>,
+	input: { readonly workspaceId: string; readonly channelId?: string },
+): Promise<ChannelSettingsSummary | null> => {
+	const activeChannelId = await readWorkspaceActiveChannelId(
+		admin,
+		input.workspaceId,
+	);
+
+	if (input.channelId) {
+		// Explicit channel IDs must be scoped to the workspace and active.
+		// biome-ignore lint/suspicious/noExplicitAny: mm_api_* columns may lag generated types
+		const explicit = await (admin as any)
+			.from("channels")
+			.select(CHANNEL_SELECT)
+			.eq("id", input.channelId)
+			.eq("workspace_id", input.workspaceId)
+			.eq("is_active", true)
+			.maybeSingle();
+
+		if (explicit.error) {
+			throw new Error(`resolve explicit channel: ${explicit.error.message}`);
+		}
+
+		if (!explicit.data) {
+			throw new Error(WORKSPACE_CHANNEL_NOT_FOUND_ERROR);
+		}
+
+		return mapWorkspaceChannel(
+			explicit.data as WorkspaceChannelRow,
+			activeChannelId,
+		);
+	}
+
+	if (activeChannelId) {
+		// Workspace metadata default wins only if it still belongs to the workspace
+		// and is active. Otherwise we fall through to the canonical active set.
+		// biome-ignore lint/suspicious/noExplicitAny: mm_api_* columns may lag generated types
+		const defaultChannel = await (admin as any)
+			.from("channels")
+			.select(CHANNEL_SELECT)
+			.eq("id", activeChannelId)
+			.eq("workspace_id", input.workspaceId)
+			.eq("is_active", true)
+			.maybeSingle();
+
+		if (defaultChannel.error) {
+			throw new Error(
+				`resolve default channel: ${defaultChannel.error.message}`,
+			);
+		}
+
+		if (defaultChannel.data) {
+			return mapWorkspaceChannel(
+				defaultChannel.data as WorkspaceChannelRow,
+				activeChannelId,
+			);
+		}
+	}
+
+	// biome-ignore lint/suspicious/noExplicitAny: mm_api_* columns may lag generated types
+	const active = await (admin as any)
+		.from("channels")
+		.select(CHANNEL_SELECT)
+		.eq("workspace_id", input.workspaceId)
+		.eq("is_active", true)
+		.order("created_at", { ascending: false });
+
+	if (active.error) {
+		throw new Error(`resolve active channel: ${active.error.message}`);
+	}
+
+	const activeChannels = (active.data ?? []) as WorkspaceChannelRow[];
+	if (activeChannels.length === 0) return null;
+	if (activeChannels.length === 1) {
+		return mapWorkspaceChannel(activeChannels[0], activeChannelId);
+	}
+
+	throw new Error(WORKSPACE_CHANNEL_AMBIGUOUS_ERROR);
+};
+
+const readWorkspaceChannelRow = async (
+	admin: SupabaseClient<Database>,
+	input: { readonly workspaceId: string; readonly channelId: string },
+): Promise<WorkspaceChannelRow> => {
+	// biome-ignore lint/suspicious/noExplicitAny: mm_api_* columns may lag generated types
+	const result = await (admin as any)
+		.from("channels")
+		.select(CHANNEL_SELECT)
+		.eq("id", input.channelId)
+		.eq("workspace_id", input.workspaceId)
+		.maybeSingle();
+
+	if (result.error) {
+		throw new Error(`read workspace channel: ${result.error.message}`);
+	}
+	if (!result.data) {
+		throw new Error(WORKSPACE_CHANNEL_NOT_FOUND_ERROR);
+	}
+
+	return result.data as WorkspaceChannelRow;
+};
+
+const assertPhoneNumberRoutingAvailable = async (
+	admin: SupabaseClient<Database>,
+	input: {
+		readonly workspaceId: string;
+		readonly channelId?: string;
+		readonly phoneNumberId: string;
+	},
+) => {
+	if (!isNumericPhoneNumberId(input.phoneNumberId)) return;
+
+	// `phone_number_routing.phone_number_id` is globally unique. Do not silently
+	// steal a phone number from another workspace/channel via upsert.
+	// biome-ignore lint/suspicious/noExplicitAny: phone_number_routing may lag generated types
+	const existingRouting = await (admin as any)
+		.from("phone_number_routing")
+		.select("workspace_id, channel_id")
+		.eq("phone_number_id", input.phoneNumberId)
+		.eq("is_active", true)
+		.maybeSingle();
+	if (existingRouting.error) {
+		throw new Error(
+			`read phone number routing: ${existingRouting.error.message}`,
+		);
+	}
+	if (
+		existingRouting.data &&
+		(existingRouting.data.workspace_id !== input.workspaceId ||
+			(input.channelId && existingRouting.data.channel_id !== input.channelId))
+	) {
+		throw new Error(WORKSPACE_CHANNEL_ROUTING_CONFLICT_ERROR);
+	}
+};
+
+const upsertPhoneNumberRouting = async (
+	admin: SupabaseClient<Database>,
+	input: {
+		readonly workspaceId: string;
+		readonly channelId: string;
+		readonly phoneNumberId: string;
+		readonly wabaId: string;
+		readonly phoneNumberE164: string;
+		readonly isActive: boolean;
+	},
+) => {
+	if (!isNumericPhoneNumberId(input.phoneNumberId)) return;
+
+	// biome-ignore lint/suspicious/noExplicitAny: phone_number_routing may lag generated types
+	const routing = await (admin as any).from("phone_number_routing").upsert(
+		{
+			phone_number_id: input.phoneNumberId,
+			workspace_id: input.workspaceId,
+			channel_id: input.channelId,
+			waba_id: input.wabaId,
+			display_phone_number: input.phoneNumberE164,
+			is_active: input.isActive,
+		},
+		{ onConflict: "phone_number_id" },
+	);
+
+	if (routing.error) {
+		throw new Error(`sync phone number routing: ${routing.error.message}`);
+	}
+};
+
+const deactivatePhoneNumberRouting = async (
+	admin: SupabaseClient<Database>,
+	input: {
+		readonly workspaceId: string;
+		readonly channelId: string;
+		readonly phoneNumberId: string;
+	},
+) => {
+	if (!isNumericPhoneNumberId(input.phoneNumberId)) return;
+	// biome-ignore lint/suspicious/noExplicitAny: phone_number_routing may lag generated types
+	const deactivateOld = await (admin as any)
+		.from("phone_number_routing")
+		.update({ is_active: false })
+		.eq("phone_number_id", input.phoneNumberId)
+		.eq("workspace_id", input.workspaceId)
+		.eq("channel_id", input.channelId);
+	if (deactivateOld.error) {
+		throw new Error(`deactivate old routing: ${deactivateOld.error.message}`);
+	}
+};
+
+export const createWorkspaceChannel = async (
+	admin: SupabaseClient<Database>,
+	input: { readonly workspaceId: string } & WorkspaceChannelInput,
+): Promise<ChannelSettingsSummary> => {
+	await assertPhoneNumberRoutingAvailable(admin, {
+		workspaceId: input.workspaceId,
+		phoneNumberId: input.phoneNumberId,
+	});
+
+	// biome-ignore lint/suspicious/noExplicitAny: channel_type may lag generated types
+	const insert = await (admin as any)
+		.from("channels")
+		.insert({
+			workspace_id: input.workspaceId,
+			provider: "meta_whatsapp_cloud",
+			channel_type: input.channelType ?? "production",
+			display_name: input.displayName,
+			phone_number_id: input.phoneNumberId,
+			waba_id: input.wabaId,
+			phone_number_e164: input.phoneNumberE164,
+			is_active: input.isActive ?? true,
+		})
+		.select("id")
+		.single();
+
+	const channelId = expectData(
+		insert.data,
+		insert.error,
+		"create workspace channel",
+	).id;
+	await upsertPhoneNumberRouting(admin, {
+		workspaceId: input.workspaceId,
+		channelId,
+		phoneNumberId: input.phoneNumberId,
+		wabaId: input.wabaId,
+		phoneNumberE164: input.phoneNumberE164,
+		isActive: input.isActive ?? true,
+	});
+
+	return readWorkspaceChannelRow(admin, {
+		workspaceId: input.workspaceId,
+		channelId,
+	}).then((channel) => mapWorkspaceChannel(channel, null));
+};
+
+export const updateWorkspaceChannel = async (
+	admin: SupabaseClient<Database>,
+	input: {
+		readonly workspaceId: string;
+		readonly channelId: string;
+	} & WorkspaceChannelUpdateInput,
+): Promise<ChannelSettingsSummary> => {
+	const existing = await readWorkspaceChannelRow(admin, input);
+	const nextPhoneNumberId = input.phoneNumberId ?? existing.phone_number_id;
+	const nextWabaId = input.wabaId ?? existing.waba_id;
+	const nextPhoneNumberE164 =
+		input.phoneNumberE164 ?? existing.phone_number_e164;
+	const nextIsActive = input.isActive ?? existing.is_active;
+
+	await assertPhoneNumberRoutingAvailable(admin, {
+		workspaceId: input.workspaceId,
+		channelId: input.channelId,
+		phoneNumberId: nextPhoneNumberId,
+	});
+
+	const updatePayload: {
+		display_name?: string;
+		phone_number_id?: string;
+		waba_id?: string;
+		phone_number_e164?: string;
+		channel_type?: "test" | "production";
+		is_active?: boolean;
+	} = {
+		...(input.displayName !== undefined
+			? { display_name: input.displayName }
+			: {}),
+		...(input.phoneNumberId !== undefined
+			? { phone_number_id: input.phoneNumberId }
+			: {}),
+		...(input.wabaId !== undefined ? { waba_id: input.wabaId } : {}),
+		...(input.phoneNumberE164 !== undefined
+			? { phone_number_e164: input.phoneNumberE164 }
+			: {}),
+		...(input.channelType !== undefined
+			? { channel_type: input.channelType }
+			: {}),
+		...(input.isActive !== undefined ? { is_active: input.isActive } : {}),
+	};
+
+	// biome-ignore lint/suspicious/noExplicitAny: channel_type may lag generated types
+	const update = await (admin as any)
+		.from("channels")
+		.update(updatePayload)
+		.eq("id", input.channelId)
+		.eq("workspace_id", input.workspaceId);
+
+	if (update.error) {
+		throw new Error(`update workspace channel: ${update.error.message}`);
+	}
+
+	await upsertPhoneNumberRouting(admin, {
+		workspaceId: input.workspaceId,
+		channelId: input.channelId,
+		phoneNumberId: nextPhoneNumberId,
+		wabaId: nextWabaId,
+		phoneNumberE164: nextPhoneNumberE164,
+		isActive: nextIsActive,
+	});
+	if (
+		existing.phone_number_id !== nextPhoneNumberId &&
+		isNumericPhoneNumberId(existing.phone_number_id)
+	) {
+		await deactivatePhoneNumberRouting(admin, {
+			workspaceId: input.workspaceId,
+			channelId: input.channelId,
+			phoneNumberId: existing.phone_number_id,
+		});
+	}
+
+	const activeChannelId = await readWorkspaceActiveChannelId(
+		admin,
+		input.workspaceId,
+	);
+	return readWorkspaceChannelRow(admin, input).then((channel) =>
+		mapWorkspaceChannel(channel, activeChannelId),
+	);
+};
+
+export const deactivateWorkspaceChannel = async (
+	admin: SupabaseClient<Database>,
+	input: { readonly workspaceId: string; readonly channelId: string },
+): Promise<ChannelSettingsSummary> => {
+	const existing = await readWorkspaceChannelRow(admin, input);
+	const channel = await updateWorkspaceChannel(admin, {
+		...input,
+		isActive: false,
+	});
+	await deactivatePhoneNumberRouting(admin, {
+		workspaceId: input.workspaceId,
+		channelId: input.channelId,
+		phoneNumberId: existing.phone_number_id,
+	});
+	return channel;
+};
+
+export const setDefaultWorkspaceChannel = async (
+	admin: SupabaseClient<Database>,
+	input: { readonly workspaceId: string; readonly channelId: string },
+): Promise<ChannelSettingsSummary> => {
+	const channel = await readWorkspaceChannelRow(admin, input);
+	if (!channel.is_active) {
+		throw new Error(WORKSPACE_CHANNEL_NOT_FOUND_ERROR);
+	}
+
+	const workspace = await admin
+		.from("workspaces")
+		.select("id, metadata")
+		.eq("id", input.workspaceId)
+		.single();
+	if (workspace.error) {
+		throw new Error(
+			`read workspace for default channel: ${workspace.error.message}`,
+		);
+	}
+
+	const metadataUpdate = await admin
+		.from("workspaces")
+		.update({
+			metadata: mergeChannelMetadata(workspace.data.metadata, {
+				activeChannelId: input.channelId,
+			}),
+		})
+		.eq("id", input.workspaceId);
+
+	if (metadataUpdate.error) {
+		throw new Error(`set default channel: ${metadataUpdate.error.message}`);
+	}
+
+	return mapWorkspaceChannel(channel, input.channelId);
+};
+
 export const workspaceSecretDescriptors: ReadonlyArray<{
 	readonly fallbackEnvKey:
 		| "META_WEBHOOK_VERIFY_TOKEN"
@@ -196,90 +701,14 @@ export const readPrimaryChannel = async (
 	workspaceId: string,
 	workspaceMetadata?: Json,
 ): Promise<ChannelSettingsSummary> => {
-	const metadataRecord =
-		workspaceMetadata && typeof workspaceMetadata === "object"
-			? extractPayloadRecord(workspaceMetadata)
-			: null;
-	const activeChannelId =
-		typeof metadataRecord?.activeChannelId === "string"
-			? metadataRecord.activeChannelId
-			: null;
+	const activeChannelId = await readWorkspaceActiveChannelId(
+		admin,
+		workspaceId,
+		workspaceMetadata,
+	);
+	const channel = await resolveWorkspaceChannel(admin, { workspaceId });
 
-	const mapChannel = (channel: {
-		readonly id: string;
-		readonly provider: string;
-		readonly channel_type: string;
-		readonly display_name: string | null;
-		readonly phone_number_id: string;
-		readonly waba_id: string;
-		readonly phone_number_e164: string;
-		readonly quality_rating: string | null;
-		readonly throughput_tier: string | null;
-		readonly is_active: boolean;
-		readonly [key: string]: unknown;
-	}): ChannelSettingsSummary => ({
-		id: channel.id,
-		provider: channel.provider as "meta_whatsapp_cloud",
-		channelType: channel.channel_type === "test" ? "test" : "production",
-		displayName: channel.display_name ?? "Unnamed channel",
-		phoneNumberId: channel.phone_number_id,
-		wabaId: channel.waba_id,
-		phoneNumberE164: channel.phone_number_e164,
-		qualityRating: channel.quality_rating ?? undefined,
-		throughputTier: channel.throughput_tier ?? undefined,
-		isActive: channel.is_active,
-		// BORD-369: MM API settings (columns may not be in generated types yet)
-		marketingSendMode:
-			(channel.marketing_send_mode as
-				| "cloud_api"
-				| "mm_api"
-				| "mm_api_strict") ?? "cloud_api",
-		mmApiTosSigned: Boolean(channel.mm_api_tos_signed),
-		mmApiTosSignedAt:
-			typeof channel.mm_api_tos_signed_at === "string"
-				? channel.mm_api_tos_signed_at
-				: null,
-		mmApiMessageActivitySharing:
-			channel.mm_api_message_activity_sharing !== false,
-	});
-
-	const MM_API_SELECT =
-		"id, provider, channel_type, display_name, phone_number_id, waba_id, phone_number_e164, quality_rating, throughput_tier, is_active, marketing_send_mode, mm_api_tos_signed, mm_api_tos_signed_at, mm_api_message_activity_sharing";
-
-	if (activeChannelId) {
-		// biome-ignore lint/suspicious/noExplicitAny: mm_api_* columns not yet in generated types
-		const activeResult = await (admin as any)
-			.from("channels")
-			.select(MM_API_SELECT)
-			.eq("id", activeChannelId)
-			.eq("workspace_id", workspaceId)
-			.maybeSingle();
-
-		if (activeResult.error) {
-			throw new Error(`read active channel: ${activeResult.error.message}`);
-		}
-
-		if (activeResult.data) {
-			return mapChannel(activeResult.data);
-		}
-	}
-
-	// biome-ignore lint/suspicious/noExplicitAny: mm_api_* columns not yet in generated types
-	const latestResult = await (admin as any)
-		.from("channels")
-		.select(MM_API_SELECT)
-		.eq("workspace_id", workspaceId)
-		.order("created_at", { ascending: false })
-		.limit(1)
-		.maybeSingle();
-
-	if (latestResult.error) {
-		throw new Error(`read latest channel: ${latestResult.error.message}`);
-	}
-
-	if (latestResult.data) {
-		return mapChannel(latestResult.data);
-	}
+	if (channel) return channel;
 
 	// No channel configured yet — return a zero-state placeholder.
 	// Do NOT call ensureDefaultChannel here; inserting a placeholder row
@@ -294,6 +723,7 @@ export const readPrimaryChannel = async (
 		wabaId: "",
 		phoneNumberE164: "",
 		isActive: false,
+		isDefault: Boolean(activeChannelId),
 		marketingSendMode: "cloud_api",
 		mmApiTosSigned: false,
 		mmApiTosSignedAt: null,

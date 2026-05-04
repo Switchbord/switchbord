@@ -14,8 +14,10 @@ import type { Database, Json } from "../../types";
 import {
 	// biome-ignore lint/correctness/noUnusedImports: re-exported below for backward-compat
 	ensureDefaultChannel,
+	listWorkspaceChannels,
 	readPrimaryChannel,
 	resolvePlatformCredentialStatuses,
+	resolveWorkspaceChannel,
 	resolveWorkspaceCredentialStatuses,
 } from "./channels";
 import {
@@ -40,13 +42,19 @@ import {
 // Re-export from domain modules for backward compatibility
 export {
 	buildCredentialStatus,
+	createWorkspaceChannel,
+	deactivateWorkspaceChannel,
 	ensureDefaultChannel,
+	listWorkspaceChannels,
 	readPrimaryChannel,
 	readPrimaryChannelIdentifiers,
 	resolvePlatformCredentialStatuses,
+	resolveWorkspaceChannel,
 	resolveWorkspaceCredentialStatuses,
 	resolveWorkspaceSecretInSupabase,
+	setDefaultWorkspaceChannel,
 	updateChannelSettingsInSupabase,
+	updateWorkspaceChannel,
 	upsertWorkspaceSecretsInSupabase,
 	validateWorkspaceSecretsInSupabase,
 	workspaceSecretDescriptors,
@@ -721,8 +729,9 @@ export const getSettingsOverviewFromSupabase = async (
 		locale: workspace.locale,
 		timezone: workspace.timezone,
 	};
-	const [channel, metadata, access] = await Promise.all([
+	const [channel, channels, metadata, access] = await Promise.all([
 		readPrimaryChannel(admin, workspace.id, workspace.metadata),
+		listWorkspaceChannels(admin, workspace.id),
 		readSettingsMetadata(workspaceContext, workspace.metadata),
 		getWorkspaceAccessSettingsFromSupabase(admin, workspace.id),
 	]);
@@ -735,6 +744,7 @@ export const getSettingsOverviewFromSupabase = async (
 	return {
 		workspace: workspaceContext,
 		channel,
+		channels,
 		customerData: metadata.customerData,
 		billing: metadata.billing,
 		developer: metadata.developer,
@@ -750,25 +760,13 @@ export const resolveWorkspaceContext = async (
 		readonly channelId?: string;
 	},
 ) => {
-	// If an explicit channelId was provided, use it directly.
-	// Otherwise resolve the latest channel — do NOT call ensureDefaultChannel,
-	// which would insert a placeholder row and cause unique constraint violations
-	// once the workspace has a real channel configured.
-	let channelId = input.channelId;
-	if (!channelId) {
-		const latest = await admin
-			.from("channels")
-			.select("id")
-			.eq("workspace_id", input.workspaceId)
-			.order("created_at", { ascending: false })
-			.limit(1)
-			.maybeSingle();
-		channelId = latest.data?.id ?? "";
-	}
+	// BORD-574: use the canonical resolver instead of silently picking the
+	// latest-created channel when a workspace has multiple active numbers.
+	const channel = await resolveWorkspaceChannel(admin, input);
 
 	return {
 		workspaceId: input.workspaceId,
-		channelId,
+		channelId: channel?.id ?? "",
 	};
 };
 

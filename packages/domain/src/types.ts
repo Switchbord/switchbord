@@ -319,6 +319,9 @@ export interface ChannelSettingsSummary {
 	readonly qualityRating?: string;
 	readonly throughputTier?: string;
 	readonly isActive: boolean;
+	readonly isDefault?: boolean;
+	readonly createdAt?: string;
+	readonly updatedAt?: string;
 	// BORD-369: MM API settings
 	readonly marketingSendMode: "cloud_api" | "mm_api" | "mm_api_strict";
 	readonly mmApiTosSigned: boolean;
@@ -425,6 +428,7 @@ export interface OnboardingStatus {
 export interface SettingsOverview {
 	readonly workspace: WorkspaceContext;
 	readonly channel: ChannelSettingsSummary;
+	readonly channels?: readonly ChannelSettingsSummary[];
 	readonly customerData: CustomerDataSettings;
 	readonly billing: BillingSettings;
 	readonly developer: DeveloperSettings;

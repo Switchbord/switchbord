@@ -20,6 +20,28 @@ export const channelSettingsSchema = z.object({
 	phoneNumberE164: z.string().trim().min(3).max(32).optional(),
 });
 
+export const workspaceChannelCreateSchema = z.object({
+	displayName: z.string().trim().min(2).max(80),
+	phoneNumberId: z.string().trim().min(3).max(64),
+	wabaId: z.string().trim().min(3).max(64),
+	phoneNumberE164: z.string().trim().min(3).max(32),
+	channelType: z.enum(["test", "production"]).optional(),
+	isActive: z.boolean().optional(),
+});
+
+export const workspaceChannelUpdateSchema = z
+	.object({
+		displayName: z.string().trim().min(2).max(80).optional(),
+		phoneNumberId: z.string().trim().min(3).max(64).optional(),
+		wabaId: z.string().trim().min(3).max(64).optional(),
+		phoneNumberE164: z.string().trim().min(3).max(32).optional(),
+		channelType: z.enum(["test", "production"]).optional(),
+		isActive: z.boolean().optional(),
+	})
+	.refine((value) => Object.keys(value).length > 0, {
+		message: "channel_update_empty",
+	});
+
 export const customerDataSettingsSchema = z.object({
 	retentionWindowDays: z.number().int().min(30).max(3650),
 	exportCadence: z.enum(["daily", "weekly", "monthly"]),

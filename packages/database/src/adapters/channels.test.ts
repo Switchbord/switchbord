@@ -1,0 +1,467 @@
+import { describe, expect, it } from "vitest";
+import {
+	deactivateWorkspaceChannel,
+	listWorkspaceChannels,
+	resolveWorkspaceChannel,
+	updateWorkspaceChannel,
+	WORKSPACE_CHANNEL_AMBIGUOUS_ERROR,
+	WORKSPACE_CHANNEL_NOT_FOUND_ERROR,
+	WORKSPACE_CHANNEL_ROUTING_CONFLICT_ERROR,
+} from "./channels";
+
+type Row = Record<string, unknown>;
+
+type FakeDb = {
+	audit_logs: Row[];
+	channels: Row[];
+	phone_number_routing: Row[];
+	workspaces: Row[];
+};
+
+const createChannel = (overrides: Partial<Row>): Row => ({
+	id: "ch-1",
+	workspace_id: "ws-1",
+	provider: "meta_whatsapp_cloud",
+	channel_type: "production",
+	display_name: "Main channel",
+	phone_number_id: "111",
+	waba_id: "waba-1",
+	phone_number_e164: "+111",
+	quality_rating: null,
+	throughput_tier: null,
+	is_active: true,
+	metadata: {},
+	created_at: "2026-01-01T00:00:00.000Z",
+	updated_at: "2026-01-01T00:00:00.000Z",
+	...overrides,
+});
+
+const parseSelectColumns = (clause: string) =>
+	clause
+		.split(",")
+		.map((column) => column.trim())
+		.filter(Boolean);
+
+const createFakeAdmin = (db: FakeDb) => {
+	class Query {
+		private readonly filters: Array<(row: Row) => boolean> = [];
+		private readonly orderings: Array<{
+			readonly column: string;
+			readonly ascending: boolean;
+		}> = [];
+		private selectedColumns: readonly string[] | null = null;
+		private limitCount: number | null = null;
+		private pendingInsert: Row | null = null;
+		private pendingUpdate: Row | null = null;
+		private pendingUpsert: {
+			readonly payload: Row;
+			readonly conflictKey: string;
+		} | null = null;
+
+		constructor(private readonly table: keyof FakeDb) {}
+
+		select(clause = "*") {
+			if (clause !== "*") {
+				this.selectedColumns = parseSelectColumns(clause);
+			}
+			return this;
+		}
+
+		eq(column: string, value: unknown) {
+			this.filters.push((row) => row[column] === value);
+			return this;
+		}
+
+		order(column: string, options?: { readonly ascending?: boolean }) {
+			this.orderings.push({
+				column,
+				ascending: options?.ascending ?? true,
+			});
+			return this;
+		}
+
+		limit(count: number) {
+			this.limitCount = count;
+			return this;
+		}
+
+		insert(payload: Row) {
+			this.pendingInsert = { ...payload };
+			return this;
+		}
+
+		update(payload: Row) {
+			this.pendingUpdate = { ...payload };
+			return this;
+		}
+
+		upsert(payload: Row, options?: { readonly onConflict?: string }) {
+			this.pendingUpsert = {
+				payload: { ...payload },
+				conflictKey: options?.onConflict ?? "id",
+			};
+			return this;
+		}
+
+		maybeSingle() {
+			const rows = this.executeRows();
+			return Promise.resolve({ data: rows[0] ?? null, error: null });
+		}
+
+		single() {
+			const rows = this.executeRows();
+			return Promise.resolve({ data: rows[0] ?? null, error: null });
+		}
+
+		// biome-ignore lint/suspicious/noThenProperty: Supabase query builders are thenable; tests model that contract.
+		then<TResult1 = { data: Row[]; error: null }, TResult2 = never>(
+			onfulfilled?:
+				| ((value: {
+						data: Row[];
+						error: null;
+				  }) => TResult1 | PromiseLike<TResult1>)
+				| null,
+			onrejected?:
+				| ((reason: unknown) => TResult2 | PromiseLike<TResult2>)
+				| null,
+		) {
+			return Promise.resolve({ data: this.executeRows(), error: null }).then(
+				onfulfilled,
+				onrejected,
+			);
+		}
+
+		private executeRows() {
+			if (this.pendingInsert) {
+				const row = {
+					id: `${this.table}-${db[this.table].length + 1}`,
+					created_at: "2026-01-02T00:00:00.000Z",
+					updated_at: "2026-01-02T00:00:00.000Z",
+					...this.pendingInsert,
+				};
+				db[this.table].push(row);
+				this.pendingInsert = null;
+				return this.project([row]);
+			}
+
+			if (this.pendingUpsert) {
+				const conflictColumn = this.pendingUpsert.conflictKey
+					.split(",")[0]
+					?.trim();
+				const existing = db[this.table].find(
+					(row) =>
+						conflictColumn &&
+						row[conflictColumn] === this.pendingUpsert?.payload[conflictColumn],
+				);
+				const row = existing ?? {
+					id: `${this.table}-${db[this.table].length + 1}`,
+					created_at: "2026-01-02T00:00:00.000Z",
+					updated_at: "2026-01-02T00:00:00.000Z",
+				};
+				Object.assign(row, this.pendingUpsert.payload);
+				if (!existing) {
+					db[this.table].push(row);
+				}
+				this.pendingUpsert = null;
+				return this.project([row]);
+			}
+
+			let rows = db[this.table].filter((row) =>
+				this.filters.every((filter) => filter(row)),
+			);
+
+			if (this.pendingUpdate) {
+				for (const row of rows) {
+					Object.assign(row, this.pendingUpdate, {
+						updated_at: "2026-01-03T00:00:00.000Z",
+					});
+				}
+				this.pendingUpdate = null;
+			}
+
+			for (const ordering of this.orderings) {
+				rows = [...rows].sort((left, right) => {
+					const leftValue = left[ordering.column];
+					const rightValue = right[ordering.column];
+					if (leftValue === rightValue) return 0;
+					const direction = ordering.ascending ? 1 : -1;
+					return leftValue > rightValue ? direction : -direction;
+				});
+			}
+
+			if (this.limitCount !== null) {
+				rows = rows.slice(0, this.limitCount);
+			}
+
+			return this.project(rows);
+		}
+
+		private project(rows: readonly Row[]) {
+			if (!this.selectedColumns) {
+				return rows.map((row) => ({ ...row }));
+			}
+			return rows.map((row) =>
+				Object.fromEntries(
+					this.selectedColumns?.map((column) => [column, row[column]]) ?? [],
+				),
+			);
+		}
+	}
+
+	return {
+		from(table: keyof FakeDb) {
+			return new Query(table);
+		},
+	};
+};
+
+const createDb = (overrides: Partial<FakeDb> = {}): FakeDb => ({
+	audit_logs: [],
+	channels: [],
+	phone_number_routing: [],
+	workspaces: [{ id: "ws-1", metadata: {} }],
+	...overrides,
+});
+
+describe("workspace channel resolver", () => {
+	it("resolves an explicit active channel scoped to the workspace", async () => {
+		const db = createDb({
+			workspaces: [{ id: "ws-1", metadata: { activeChannelId: "ch-default" } }],
+			channels: [
+				createChannel({ id: "ch-explicit", workspace_id: "ws-1" }),
+				createChannel({ id: "ch-foreign", workspace_id: "ws-2" }),
+			],
+		});
+
+		await expect(
+			resolveWorkspaceChannel(createFakeAdmin(db) as never, {
+				workspaceId: "ws-1",
+				channelId: "ch-explicit",
+			}),
+		).resolves.toMatchObject({ id: "ch-explicit", isActive: true });
+	});
+
+	it("rejects an explicit channel from another workspace", async () => {
+		const db = createDb({
+			channels: [createChannel({ id: "ch-foreign", workspace_id: "ws-2" })],
+		});
+
+		await expect(
+			resolveWorkspaceChannel(createFakeAdmin(db) as never, {
+				workspaceId: "ws-1",
+				channelId: "ch-foreign",
+			}),
+		).rejects.toThrow(WORKSPACE_CHANNEL_NOT_FOUND_ERROR);
+	});
+
+	it("uses the active metadata default before considering single-active fallback", async () => {
+		const db = createDb({
+			workspaces: [{ id: "ws-1", metadata: { activeChannelId: "ch-default" } }],
+			channels: [
+				createChannel({
+					id: "ch-default",
+					workspace_id: "ws-1",
+					created_at: "2026-01-01T00:00:00.000Z",
+				}),
+				createChannel({
+					id: "ch-newer",
+					workspace_id: "ws-1",
+					created_at: "2026-01-02T00:00:00.000Z",
+				}),
+			],
+		});
+
+		await expect(
+			resolveWorkspaceChannel(createFakeAdmin(db) as never, {
+				workspaceId: "ws-1",
+			}),
+		).resolves.toMatchObject({ id: "ch-default", isDefault: true });
+	});
+
+	it("falls back to the only active channel when metadata default is inactive", async () => {
+		const db = createDb({
+			workspaces: [{ id: "ws-1", metadata: { activeChannelId: "ch-default" } }],
+			channels: [
+				createChannel({
+					id: "ch-default",
+					workspace_id: "ws-1",
+					is_active: false,
+				}),
+				createChannel({
+					id: "ch-only-active",
+					workspace_id: "ws-1",
+					is_active: true,
+				}),
+			],
+		});
+
+		await expect(
+			resolveWorkspaceChannel(createFakeAdmin(db) as never, {
+				workspaceId: "ws-1",
+			}),
+		).resolves.toMatchObject({ id: "ch-only-active", isDefault: false });
+	});
+
+	it("returns null when a workspace has no active channel", async () => {
+		const db = createDb({
+			channels: [createChannel({ id: "ch-inactive", is_active: false })],
+		});
+
+		await expect(
+			resolveWorkspaceChannel(createFakeAdmin(db) as never, {
+				workspaceId: "ws-1",
+			}),
+		).resolves.toBeNull();
+	});
+
+	it("fails instead of silently picking latest when active channels are ambiguous", async () => {
+		const db = createDb({
+			channels: [
+				createChannel({ id: "ch-a", workspace_id: "ws-1" }),
+				createChannel({ id: "ch-b", workspace_id: "ws-1" }),
+			],
+		});
+
+		await expect(
+			resolveWorkspaceChannel(createFakeAdmin(db) as never, {
+				workspaceId: "ws-1",
+			}),
+		).rejects.toThrow(WORKSPACE_CHANNEL_AMBIGUOUS_ERROR);
+	});
+
+	it("lists workspace channels default-first, active before inactive, then newest", async () => {
+		const db = createDb({
+			workspaces: [{ id: "ws-1", metadata: { activeChannelId: "ch-default" } }],
+			channels: [
+				createChannel({
+					id: "ch-inactive",
+					workspace_id: "ws-1",
+					is_active: false,
+					created_at: "2026-01-04T00:00:00.000Z",
+				}),
+				createChannel({
+					id: "ch-active-new",
+					workspace_id: "ws-1",
+					created_at: "2026-01-03T00:00:00.000Z",
+				}),
+				createChannel({
+					id: "ch-default",
+					workspace_id: "ws-1",
+					created_at: "2026-01-01T00:00:00.000Z",
+				}),
+				createChannel({
+					id: "ch-foreign",
+					workspace_id: "ws-2",
+					created_at: "2026-01-05T00:00:00.000Z",
+				}),
+			],
+		});
+
+		await expect(
+			listWorkspaceChannels(createFakeAdmin(db) as never, "ws-1"),
+		).resolves.toMatchObject([
+			{ id: "ch-default", isDefault: true },
+			{ id: "ch-active-new", isDefault: false },
+			{ id: "ch-inactive", isDefault: false },
+		]);
+	});
+});
+
+describe("workspace channel routing sync", () => {
+	it("deactivates old numeric routing on phone number update and deactivation", async () => {
+		const db = createDb({
+			channels: [createChannel({ id: "ch-1", phone_number_id: "111" })],
+			phone_number_routing: [
+				{
+					id: "route-1",
+					phone_number_id: "111",
+					workspace_id: "ws-1",
+					channel_id: "ch-1",
+					is_active: true,
+					waba_id: "waba-1",
+					display_phone_number: "+111",
+				},
+				{
+					id: "route-2",
+					phone_number_id: "222",
+					workspace_id: "ws-1",
+					channel_id: "ch-1",
+					is_active: false,
+					waba_id: "waba-1",
+					display_phone_number: "+222-old",
+				},
+			],
+		});
+		const admin = createFakeAdmin(db) as never;
+
+		await expect(
+			updateWorkspaceChannel(admin, {
+				workspaceId: "ws-1",
+				channelId: "ch-1",
+				displayName: "Updated channel",
+				phoneNumberId: "222",
+				phoneNumberE164: "+222",
+				wabaId: "waba-2",
+				isActive: true,
+			}),
+		).resolves.toMatchObject({ id: "ch-1", phoneNumberId: "222" });
+
+		expect(db.phone_number_routing).toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({
+					phone_number_id: "111",
+					channel_id: "ch-1",
+					workspace_id: "ws-1",
+					is_active: false,
+				}),
+				expect.objectContaining({
+					phone_number_id: "222",
+					channel_id: "ch-1",
+					workspace_id: "ws-1",
+					is_active: true,
+				}),
+			]),
+		);
+
+		await expect(
+			deactivateWorkspaceChannel(admin, {
+				workspaceId: "ws-1",
+				channelId: "ch-1",
+			}),
+		).resolves.toMatchObject({ id: "ch-1", isActive: false });
+
+		expect(db.phone_number_routing).toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({
+					phone_number_id: "222",
+					channel_id: "ch-1",
+					workspace_id: "ws-1",
+					is_active: false,
+				}),
+			]),
+		);
+	});
+
+	it("rejects an active routing claim owned by another workspace", async () => {
+		const db = createDb({
+			channels: [createChannel({ id: "ch-1", phone_number_id: "111" })],
+			phone_number_routing: [
+				{
+					id: "route-foreign",
+					phone_number_id: "333",
+					workspace_id: "ws-2",
+					channel_id: "foreign-channel",
+					is_active: true,
+				},
+			],
+		});
+
+		await expect(
+			updateWorkspaceChannel(createFakeAdmin(db) as never, {
+				workspaceId: "ws-1",
+				channelId: "ch-1",
+				phoneNumberId: "333",
+			}),
+		).rejects.toThrow(WORKSPACE_CHANNEL_ROUTING_CONFLICT_ERROR);
+	});
+});
