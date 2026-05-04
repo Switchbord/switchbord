@@ -67,6 +67,7 @@ const parseCampaignMetadata = (
 const DEFAULT_TEMPLATE_VARIABLE_FALLBACK = "cliente";
 
 type CampaignTemplateBindingForDispatch = {
+	readonly templateId?: string;
 	readonly templateName?: string;
 	readonly locale?: string;
 	readonly variables: readonly CampaignTemplateVariable[];
@@ -201,6 +202,7 @@ const extractTemplateBindingForDispatch = (
 		: [];
 
 	return {
+		templateId: nonEmptyString(rawBinding.templateId),
 		templateName: nonEmptyString(rawBinding.templateName),
 		locale: nonEmptyString(rawBinding.locale),
 		variables,
@@ -2534,6 +2536,11 @@ const countClaimedCampaignRecipientsWithoutMessage = async (
 
 const TEMPLATE_WABA_MISMATCH_ERROR_CODE = "template_waba_mismatch";
 
+type CampaignDispatchTemplateRow = Pick<
+	Row<"templates">,
+	"channel_id" | "id" | "locale" | "name" | "preview"
+>;
+
 class CampaignDispatchRecipientError extends Error {
 	constructor(
 		readonly code: string,
@@ -2585,6 +2592,49 @@ const resolveCampaignTemplateChannelOwnershipError = async (
 	}
 
 	return undefined;
+};
+
+const resolveCampaignDispatchTemplate = async (
+	admin: SupabaseClient<Database>,
+	campaign: Pick<Row<"campaigns">, "template_id" | "workspace_id">,
+	templateBinding: CampaignTemplateBindingForDispatch | undefined,
+): Promise<CampaignDispatchTemplateRow | null> => {
+	const boundTemplateId = templateBinding?.templateId ?? campaign.template_id;
+	if (boundTemplateId) {
+		const { data: template, error: templateError } = await admin
+			.from("templates")
+			.select("id, name, locale, preview, channel_id")
+			.eq("id", boundTemplateId)
+			.eq("workspace_id", campaign.workspace_id)
+			.maybeSingle();
+		if (templateError) {
+			throw new Error(
+				`dispatchCampaign: load template ${boundTemplateId}: ${templateError.message}`,
+			);
+		}
+		return template;
+	}
+
+	if (!templateBinding?.templateName) {
+		return null;
+	}
+
+	let query = admin
+		.from("templates")
+		.select("id, name, locale, preview, channel_id")
+		.eq("workspace_id", campaign.workspace_id)
+		.eq("name", templateBinding.templateName);
+	if (templateBinding.locale) {
+		query = query.eq("locale", templateBinding.locale);
+	}
+	const { data: templates, error: templateError } = await query;
+	if (templateError) {
+		throw new Error(
+			`dispatchCampaign: load template binding ${templateBinding.templateName}: ${templateError.message}`,
+		);
+	}
+
+	return templates?.[0] ?? null;
 };
 
 const claimQueuedCampaignRecipientsForDispatch = async (
@@ -3124,31 +3174,22 @@ export const dispatchCampaignInSupabase = async (
 	// 2. Resolve template send binding. Metadata binding is authoritative for
 	// Futura campaign templates; persisted template_id remains the legacy fallback.
 	const templateBinding = extractTemplateBindingForDispatch(campaign.metadata);
-	let templateName: string | null = templateBinding?.templateName ?? null;
-	let templateLocale: string | undefined = templateBinding?.locale;
-	let templatePreview: string | null | undefined;
-	let templateOwnershipError: string | undefined;
-	if (campaign.template_id) {
-		const { data: tmpl, error: templateError } = await admin
-			.from("templates")
-			.select("id, name, locale, preview, channel_id")
-			.eq("id", campaign.template_id)
-			.eq("workspace_id", campaign.workspace_id)
-			.maybeSingle();
-		if (templateError) {
-			throw new Error(
-				`dispatchCampaign: load template ${campaign.template_id}: ${templateError.message}`,
-			);
-		}
-		templateOwnershipError = await resolveCampaignTemplateChannelOwnershipError(
+	const dispatchTemplate = await resolveCampaignDispatchTemplate(
+		admin,
+		campaign,
+		templateBinding,
+	);
+	const templateOwnershipError =
+		await resolveCampaignTemplateChannelOwnershipError(
 			admin,
 			campaign,
-			tmpl,
+			dispatchTemplate,
 		);
-		templateName = templateName ?? tmpl?.name ?? null;
-		templateLocale = templateLocale ?? tmpl?.locale ?? undefined;
-		templatePreview = tmpl?.preview;
-	}
+	const templateName =
+		templateBinding?.templateName ?? dispatchTemplate?.name ?? null;
+	const templateLocale =
+		templateBinding?.locale ?? dispatchTemplate?.locale ?? undefined;
+	const templatePreview = dispatchTemplate?.preview;
 
 	// 3. Atomically claim a bounded batch of queued recipients before side
 	// effects. The claim helper intentionally uses a guarded queued->accepted
