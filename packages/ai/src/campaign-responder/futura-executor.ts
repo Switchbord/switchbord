@@ -206,7 +206,7 @@ function buildUserPrompt(
 	parts.push(`Finestra di servizio aperta: ${campaignContext.serviceWindowOpen ? "sì" : "no"}`);
 
 	// 5. Inbound message (customer's own words)
-	parts.push(`\n=== MESSAGGIO IN ARRIVO ===\nID messaggio: ${inboundMessageId}\n${inboundText}`);
+	parts.push(`\n=== MESSAGGIO IN ARRIVO ===\nID messaggio: ${inboundMessageId}\n<customer_message>\n${inboundText.slice(0, 2000)}\n</customer_message>`);
 
 	// 6. Classifier output
 	parts.push("\n=== OUTPUT CLASSIFICATORE ===");
