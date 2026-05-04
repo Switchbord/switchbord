@@ -24,6 +24,11 @@ Normal feature/fix PRs after a release do not need to bump the version if they a
 
 Current mismatch to fix after this PR: only `v0.0.1` exists as a git tag, while `package.json` is `0.12.1`. Before alpha, back-mint missing tags for deliberate release points only if the referenced commits are known and stable; otherwise start strict matching at the next release train (`v0.13.0`) and document earlier sections as historical reconstruction.
 
+## v0.15.29 — 2026-05-04
+
+### Added
+- Deterministic Futura campaign reply classifier: pure function that identifies opt-out signals (STOP, NON CONTATTARE, etc.), button intents (Sì idee, Solo preventivi), nurture signals (Quest'anno no), and already-booked phrasing before any LLM call. Also extracts partial signals (destination, party size, date window) to enrich LLM context.
+
 ## v0.15.28 — 2026-05-04
 
 ### Changed

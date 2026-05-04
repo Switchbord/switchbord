@@ -1,4 +1,5 @@
 export * from "./agent-tools";
+export * from "./agents";
 export * from "./agents/responder";
 export * from "./campaigns";
 export * from "./env";
