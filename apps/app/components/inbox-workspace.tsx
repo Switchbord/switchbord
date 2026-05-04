@@ -169,6 +169,11 @@ interface PendingDraft {
 	readonly proposed_at: string;
 	readonly status: "pending" | "accepted" | "rejected";
 	readonly metadata?: Record<string, unknown> | null;
+	// First-class columns added by BORD-564:
+	readonly route?: string | null;
+	readonly intent?: string | null;
+	readonly confidence?: number | null;
+	readonly handoff_reason?: string | null;
 }
 
 const formatCurrency = (value: number) =>
@@ -832,6 +837,8 @@ export const InboxWorkspace = ({
 	>([]);
 	const [draftsEndpointMissing, setDraftsEndpointMissing] = useState(false);
 	const [draftActionError, setDraftActionError] = useState<string | null>(null);
+	const [rejectingDraftId, setRejectingDraftId] = useState<string | null>(null);
+	const [rejectReason, setRejectReason] = useState<string>("");
 	const [shortcutsHelpOpen, setShortcutsHelpOpen] = useState(false);
 	const [savedViewFilters, setSavedViewFilters] = useState<SavedViewFilters>(
 		{},
@@ -2700,15 +2707,25 @@ export const InboxWorkspace = ({
 	);
 
 	const rejectPendingDraft = useCallback(
-		async (draft: PendingDraft) => {
+		async (draft: PendingDraft, reason?: string) => {
 			const cid = selectedConversationIdRef.current;
 			if (!cid) return;
 			setDraftActionError(null);
+			setRejectingDraftId(null);
+			setRejectReason("");
 			setPendingDrafts((current) => current.filter((d) => d.id !== draft.id));
 			try {
 				const response = await fetch(
 					`/api/conversations/${cid}/drafts/${draft.id}/reject`,
-					{ method: "POST" },
+					{
+						method: "POST",
+						...(reason?.trim()
+							? {
+									headers: { "Content-Type": "application/json" },
+									body: JSON.stringify({ reason: reason.trim() }),
+								}
+							: {}),
+					},
 				);
 				if (!response.ok) {
 					throw new Error(`reject_failed_${response.status}`);
@@ -3225,59 +3242,248 @@ export const InboxWorkspace = ({
 									</div>
 									{pendingDrafts.length > 0 ? (
 										<div className="flex-none px-4 pb-0 pt-3 space-y-2">
-											{pendingDrafts.map((draft) => (
-												<div
-													key={draft.id}
-													className="rounded-lg border border-l-4 border-emerald-400/60 bg-emerald-50/60 dark:border-emerald-700 dark:bg-emerald-950/20 p-3 space-y-2"
-												>
-													<div className="flex items-center gap-2 text-xs font-medium text-emerald-800 dark:text-emerald-300">
-														<SparklesIcon className="size-3.5" />
-														<span>{t("drafts.aiDraft")}</span>
-														<span className="font-normal text-emerald-700/70 dark:text-emerald-400/70">
-															{t("drafts.proposed", {
-																time: formatDateTime(draft.proposed_at),
-															})}
-														</span>
-													</div>
-													<div className="whitespace-pre-wrap text-sm leading-6 text-foreground">
-														{draft.content}
-													</div>
-													{draftActionError ? (
-														<div className="text-xs text-destructive">
-															{draftActionError}
+											{pendingDrafts.map((draft) => {
+												// Resolve metadata fields — prefer first-class columns, fall back to jsonb
+												const meta = draft.metadata as
+													| Record<string, unknown>
+													| null
+													| undefined;
+												const route =
+													draft.route ??
+													(typeof meta?.route === "string" ? meta.route : null);
+												const intent =
+													draft.intent ??
+													(typeof meta?.intent === "string"
+														? meta.intent
+														: null);
+												const confidence =
+													draft.confidence ??
+													(typeof meta?.confidence === "number"
+														? meta.confidence
+														: null);
+												const qualification = meta?.qualification as
+													| Record<string, unknown>
+													| undefined;
+												const handoff = meta?.handoff as
+													| Record<string, unknown>
+													| undefined;
+												const handoffRequired =
+													draft.handoff_reason != null ||
+													handoff?.required === true;
+												const handoffNote =
+													draft.handoff_reason ??
+													(typeof handoff?.reason === "string"
+														? handoff.reason
+														: null);
+												const destination =
+													typeof qualification?.destination === "string"
+														? qualification.destination
+														: null;
+												const dateWindow =
+													typeof qualification?.dateWindow === "string"
+														? qualification.dateWindow
+														: null;
+												const partySize =
+													typeof qualification?.partySize === "number"
+														? qualification.partySize
+														: null;
+												const hasMetadata =
+													route != null ||
+													intent != null ||
+													confidence != null ||
+													destination != null ||
+													dateWindow != null ||
+													partySize != null ||
+													handoffRequired;
+												const isRejecting = rejectingDraftId === draft.id;
+
+												const routeBadge = route
+													? (() => {
+															if (route === "draft_reply")
+																return (
+																	<span className="inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-medium bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300">
+																		{t("drafts.route_draft_reply")}
+																	</span>
+																);
+															if (route === "human_review")
+																return (
+																	<span className="inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-medium bg-yellow-100 text-yellow-800 dark:bg-yellow-900/40 dark:text-yellow-300">
+																		{t("drafts.route_human_review")}
+																	</span>
+																);
+															if (route === "no_reply")
+																return (
+																	<span className="inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-medium bg-muted text-muted-foreground">
+																		{t("drafts.route_no_reply")}
+																	</span>
+																);
+															if (route === "opt_out")
+																return (
+																	<span className="inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-medium bg-red-100 text-red-800 dark:bg-red-900/40 dark:text-red-300">
+																		{t("drafts.route_opt_out")}
+																	</span>
+																);
+															return (
+																<span className="inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-medium bg-muted text-muted-foreground">
+																	{route}
+																</span>
+															);
+														})()
+													: null;
+
+												return (
+													<div
+														key={draft.id}
+														className="rounded-lg border border-l-4 border-emerald-400/60 bg-emerald-50/60 dark:border-emerald-700 dark:bg-emerald-950/20 p-3 space-y-2"
+													>
+														<div className="flex items-center gap-2 text-xs font-medium text-emerald-800 dark:text-emerald-300">
+															<SparklesIcon className="size-3.5" />
+															<span>{t("drafts.aiDraft")}</span>
+															<span className="font-normal text-emerald-700/70 dark:text-emerald-400/70">
+																{t("drafts.proposed", {
+																	time: formatDateTime(draft.proposed_at),
+																})}
+															</span>
 														</div>
-													) : null}
-													<div className="flex flex-wrap items-center gap-2 pt-1">
-														<Button
-															size="sm"
-															variant="default"
-															className="gap-1"
-															onClick={() => void acceptPendingDraft(draft)}
-														>
-															<CheckIcon className="size-3" />
-															{t("drafts.acceptAndSend")}
-														</Button>
-														<Button
-															size="sm"
-															variant="outline"
-															className="gap-1"
-															onClick={() => editPendingDraft(draft)}
-														>
-															<PencilIcon className="size-3" />
-															{t("drafts.edit")}
-														</Button>
-														<Button
-															size="sm"
-															variant="ghost"
-															className="gap-1 text-muted-foreground"
-															onClick={() => void rejectPendingDraft(draft)}
-														>
-															<XIcon className="size-3" />
-															{t("drafts.reject")}
-														</Button>
+														{hasMetadata ? (
+															<div className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
+																{routeBadge}
+																{intent != null ? (
+																	<span className="font-mono bg-muted/60 rounded px-1.5 py-0.5 text-[10px]">
+																		{intent}
+																	</span>
+																) : null}
+																{confidence != null ? (
+																	<span className="text-muted-foreground">
+																		{t("drafts.confidence", {
+																			pct: Math.round(confidence * 100),
+																		})}
+																	</span>
+																) : null}
+																{destination != null ? (
+																	<span>
+																		{"📍"} {destination}
+																	</span>
+																) : null}
+																{dateWindow != null ? (
+																	<span>
+																		{"📅"} {dateWindow}
+																	</span>
+																) : null}
+																{partySize != null ? (
+																	<span>
+																		{"👥"} {partySize}
+																	</span>
+																) : null}
+																{handoffRequired ? (
+																	<span className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-medium bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300">
+																		{t("drafts.handoffNeeded")}
+																		{handoffNote ? `: ${handoffNote}` : ""}
+																	</span>
+																) : null}
+															</div>
+														) : null}
+														<div className="whitespace-pre-wrap text-sm leading-6 text-foreground">
+															{draft.content}
+														</div>
+														{isRejecting ? (
+															<div className="space-y-2 pt-1">
+																<textarea
+																	className="w-full rounded border border-input bg-background px-2 py-1.5 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring resize-none"
+																	rows={2}
+																	placeholder={t("drafts.rejectReason")}
+																	value={rejectReason}
+																	onChange={(e) =>
+																		setRejectReason(e.target.value)
+																	}
+																	onKeyDown={(e) => {
+																		if (e.key === "Enter" && !e.shiftKey) {
+																			e.preventDefault();
+																			void rejectPendingDraft(
+																				draft,
+																				rejectReason,
+																			);
+																		}
+																		if (e.key === "Escape") {
+																			setRejectingDraftId(null);
+																			setRejectReason("");
+																		}
+																	}}
+																/>
+																<div className="flex items-center gap-2">
+																	<Button
+																		size="sm"
+																		variant="destructive"
+																		className="gap-1"
+																		onClick={() =>
+																			void rejectPendingDraft(
+																				draft,
+																				rejectReason,
+																			)
+																		}
+																	>
+																		<XIcon className="size-3" />
+																		{t("drafts.confirmReject")}
+																	</Button>
+																	<Button
+																		size="sm"
+																		variant="ghost"
+																		className="gap-1 text-muted-foreground"
+																		onClick={() => {
+																			setRejectingDraftId(null);
+																			setRejectReason("");
+																		}}
+																	>
+																		{t("drafts.cancelReject")}
+																	</Button>
+																</div>
+															</div>
+														) : (
+															<>
+																{draftActionError ? (
+																	<div className="text-xs text-destructive">
+																		{draftActionError}
+																	</div>
+																) : null}
+																<div className="flex flex-wrap items-center gap-2 pt-1">
+																	<Button
+																		size="sm"
+																		variant="default"
+																		className="gap-1"
+																		onClick={() =>
+																			void acceptPendingDraft(draft)
+																		}
+																	>
+																		<CheckIcon className="size-3" />
+																		{t("drafts.acceptAndSend")}
+																	</Button>
+																	<Button
+																		size="sm"
+																		variant="outline"
+																		className="gap-1"
+																		onClick={() => editPendingDraft(draft)}
+																	>
+																		<PencilIcon className="size-3" />
+																		{t("drafts.edit")}
+																	</Button>
+																	<Button
+																		size="sm"
+																		variant="ghost"
+																		className="gap-1 text-muted-foreground"
+																		onClick={() => {
+																			setRejectingDraftId(draft.id);
+																			setRejectReason("");
+																		}}
+																	>
+																		<XIcon className="size-3" />
+																		{t("drafts.rejectWithReason")}
+																	</Button>
+																</div>
+															</>
+														)}
 													</div>
-												</div>
-											))}
+												);
+											})}
 										</div>
 									) : null}
 									<div className={INBOX_COMPOSER_CLASS}>
