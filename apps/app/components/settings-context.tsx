@@ -8,7 +8,11 @@ interface SettingsContextValue {
 	currentRole: WorkspaceMemberRole | null;
 	currentUserId: string | null;
 	runtimeProviderApiVersion: string;
-	setOverview: (overview: SettingsOverview) => void;
+	setOverview: (
+		overview:
+			| SettingsOverview
+			| ((current: SettingsOverview) => SettingsOverview),
+	) => void;
 }
 
 const SettingsContext = createContext<SettingsContextValue | null>(null);
@@ -24,9 +28,16 @@ export const SettingsOverviewProvider = ({
 }) => {
 	const [overview, setOverviewState] = useState(initialOverview);
 
-	const setOverview = useCallback((next: SettingsOverview) => {
-		setOverviewState(next);
-	}, []);
+	const setOverview = useCallback(
+		(
+			next:
+				| SettingsOverview
+				| ((current: SettingsOverview) => SettingsOverview),
+		) => {
+			setOverviewState(next);
+		},
+		[],
+	);
 
 	return (
 		<SettingsContext.Provider

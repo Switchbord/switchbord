@@ -1463,11 +1463,13 @@ export const markConversationUnread = async (
 export const startConversationForContact = async (
 	workspaceId: string,
 	contactId: string,
+	channelId?: string,
 ): Promise<{ mode: "created" | "existing"; conversation: Conversation }> => {
 	return startConversationForContactInSupabase(
 		createAdminClient(),
 		workspaceId,
 		contactId,
+		channelId,
 	);
 };
 

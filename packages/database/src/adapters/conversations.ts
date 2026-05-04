@@ -8,6 +8,7 @@ import type {
 } from "@repo/domain";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Row } from "../../types";
+import { resolveWorkspaceChannel } from "./channels";
 import { fetchContactsByIds } from "./contacts";
 import { countRows, expectData, extractPayloadRecord } from "./shared";
 import { fetchTemplatesForWorkspace } from "./templates";
@@ -1221,12 +1222,12 @@ export const startConversationForContactInSupabase = async (
 	admin: SupabaseClient<Database>,
 	workspaceId: string,
 	contactId: string,
+	channelId?: string,
 ): Promise<{ mode: "created" | "existing"; conversation: Conversation }> => {
 	const { workspaceId: resolvedWorkspaceId } = await resolveWorkspaceContext(
 		admin,
 		{ workspaceId },
 	);
-
 	const contactResult = await admin
 		.from("contacts")
 		.select("id")
@@ -1242,6 +1243,14 @@ export const startConversationForContactInSupabase = async (
 		throw new Error("contact_not_found");
 	}
 
+	const resolvedChannel = await resolveWorkspaceChannel(admin, {
+		workspaceId: resolvedWorkspaceId,
+		channelId,
+	});
+	if (!resolvedChannel) {
+		throw new Error("channel_not_found");
+	}
+
 	// NOTE: The check-then-insert below is intentionally non-atomic. Multiple
 	// conversations per contact are a supported product model (e.g. re-opening
 	// an old thread), so a unique(workspace_id, contact_id) constraint would be
@@ -1254,6 +1263,7 @@ export const startConversationForContactInSupabase = async (
 		.select("*")
 		.eq("workspace_id", resolvedWorkspaceId)
 		.eq("contact_id", contactId)
+		.eq("channel_id", resolvedChannel.id)
 		.order("last_message_at", { ascending: false })
 		.limit(1)
 		.maybeSingle();
@@ -1269,29 +1279,12 @@ export const startConversationForContactInSupabase = async (
 		};
 	}
 
-	const channelResult = await admin
-		.from("channels")
-		.select("id")
-		.eq("workspace_id", resolvedWorkspaceId)
-		.eq("is_active", true)
-		.order("created_at", { ascending: false })
-		.limit(1)
-		.maybeSingle();
-	if (channelResult.error) {
-		throw new Error(
-			`start conversation channel: ${channelResult.error.message}`,
-		);
-	}
-	if (!channelResult.data) {
-		throw new Error("channel_not_found");
-	}
-
 	const now = new Date().toISOString();
 	const insertResult = await admin
 		.from("conversations")
 		.insert({
 			workspace_id: resolvedWorkspaceId,
-			channel_id: channelResult.data.id,
+			channel_id: resolvedChannel.id,
 			contact_id: contactId,
 			subject: "",
 			queue: "general",

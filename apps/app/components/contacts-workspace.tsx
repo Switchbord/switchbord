@@ -37,6 +37,10 @@ import {
 	FieldLabel,
 } from "@repo/design-system/components/ui/field";
 import { Input } from "@repo/design-system/components/ui/input";
+import {
+	formatPhoneInternational,
+	PhoneInput,
+} from "@repo/design-system/components/ui/phone-input";
 import { Progress } from "@repo/design-system/components/ui/progress";
 import { Separator } from "@repo/design-system/components/ui/separator";
 import {
@@ -106,8 +110,6 @@ type ContactFormData = {
 };
 
 type SheetMode = "add" | "edit";
-
-const E164_REGEX = /^\+[1-9]\d{1,14}$/;
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -208,8 +210,6 @@ const ContactSheet = ({
 			next.displayName = "Display name is required.";
 		if (!form.phoneE164.trim()) {
 			next.phoneE164 = "Phone number is required.";
-		} else if (!E164_REGEX.test(form.phoneE164.trim())) {
-			next.phoneE164 = "Phone must be in E.164 format (e.g. +155****4567).";
 		}
 		setErrors(next);
 		return Object.keys(next).length === 0;
@@ -301,18 +301,15 @@ const ContactSheet = ({
 						</Field>
 
 						<Field>
-							<FieldLabel htmlFor="contact-phone">Phone (E.164)</FieldLabel>
-							<Input
+							<FieldLabel htmlFor="contact-phone">Phone</FieldLabel>
+							<PhoneInput
 								id="contact-phone"
-								placeholder="+155****4567"
 								value={form.phoneE164}
-								onChange={(e) =>
-									setForm((f) => ({ ...f, phoneE164: e.target.value }))
-								}
+								onChange={(e164) => setForm((f) => ({ ...f, phoneE164: e164 }))}
 								disabled={saving}
 							/>
 							<FieldDescription>
-								Must start with + and country code, digits only after.
+								Select your country then enter the local number.
 							</FieldDescription>
 							{errors.phoneE164 && <FieldError>{errors.phoneE164}</FieldError>}
 						</Field>
@@ -1518,7 +1515,7 @@ export const ContactsWorkspace = ({
 														<div className="flex flex-col gap-1">
 															<div className="font-medium">{contact.name}</div>
 															<div className="text-xs text-muted-foreground">
-																{contact.phoneNumber}
+																{formatPhoneInternational(contact.phoneNumber)}
 															</div>
 														</div>
 													</div>
@@ -1638,7 +1635,9 @@ export const ContactsWorkspace = ({
 								<div className="grid gap-3 rounded-xl border border-border/70 bg-muted/20 p-4">
 									<div className="flex items-center gap-2 text-sm">
 										<PhoneIcon className="size-4 text-muted-foreground" />
-										<span>{selectedContact.phoneNumber}</span>
+										<span>
+											{formatPhoneInternational(selectedContact.phoneNumber)}
+										</span>
 									</div>
 									<div className="flex items-center gap-2 text-sm">
 										<MailIcon className="size-4 text-muted-foreground" />

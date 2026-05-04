@@ -18,13 +18,16 @@ import {
 	FieldLabel,
 } from "@repo/design-system/components/ui/field";
 import { Input } from "@repo/design-system/components/ui/input";
+import { PhoneInput } from "@repo/design-system/components/ui/phone-input";
 import { Separator } from "@repo/design-system/components/ui/separator";
-import type { Contact, Conversation } from "@repo/domain";
+import type {
+	ChannelSettingsSummary,
+	Contact,
+	Conversation,
+} from "@repo/domain";
 import { MessageSquarePlusIcon, PlusIcon, SearchIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useEffect, useMemo, useState } from "react";
-
-const E164_REGEX = /^\+[1-9]\d{1,14}$/;
 
 type ContactSearchResponse = {
 	contacts?: Contact[];
@@ -46,6 +49,7 @@ type NewConversationDialogProps = {
 	open: boolean;
 	onOpenChange: (open: boolean) => void;
 	onConversationReady: (conversation: Conversation) => void;
+	channels?: readonly ChannelSettingsSummary[];
 };
 
 const formatContactLine = (contact: Contact) =>
@@ -55,12 +59,21 @@ export const NewConversationDialog = ({
 	open,
 	onOpenChange,
 	onConversationReady,
+	channels = [],
 }: NewConversationDialogProps) => {
 	const t = useTranslations("inbox.newConversation");
 	const [query, setQuery] = useState("");
 	const [contacts, setContacts] = useState<Contact[]>([]);
 	const [isSearching, setIsSearching] = useState(false);
 	const [selectedContactId, setSelectedContactId] = useState("");
+	const activeChannels = useMemo(
+		() => channels.filter((channel) => channel.isActive),
+		[channels],
+	);
+	const defaultChannelId =
+		activeChannels.find((channel) => channel.isDefault)?.id ??
+		(activeChannels.length === 1 ? activeChannels[0]?.id : "");
+	const [selectedChannelId, setSelectedChannelId] = useState(defaultChannelId);
 	const [displayName, setDisplayName] = useState("");
 	const [phoneE164, setPhoneE164] = useState("");
 	const [isCreatingContact, setIsCreatingContact] = useState(false);
@@ -71,6 +84,12 @@ export const NewConversationDialog = ({
 		() => contacts.find((contact) => contact.id === selectedContactId) ?? null,
 		[contacts, selectedContactId],
 	);
+
+	useEffect(() => {
+		if (open) {
+			setSelectedChannelId(defaultChannelId);
+		}
+	}, [defaultChannelId, open]);
 
 	useEffect(() => {
 		if (!open) {
@@ -129,7 +148,10 @@ export const NewConversationDialog = ({
 			const response = await fetch("/api/inbox/conversations", {
 				method: "POST",
 				headers: { "Content-Type": "application/json" },
-				body: JSON.stringify({ contactId }),
+				body: JSON.stringify({
+					contactId,
+					...(selectedChannelId ? { channelId: selectedChannelId } : {}),
+				}),
 			});
 			const body = (await response
 				.json()
@@ -157,7 +179,7 @@ export const NewConversationDialog = ({
 			setError(t("errors.enterName"));
 			return;
 		}
-		if (!E164_REGEX.test(phone)) {
+		if (!phone) {
 			setError(t("errors.enterPhone"));
 			return;
 		}
@@ -258,6 +280,41 @@ export const NewConversationDialog = ({
 						)}
 					</div>
 
+					{activeChannels.length > 1 ? (
+						<FieldGroup>
+							<Field>
+								<FieldLabel>{t("channelLabel")}</FieldLabel>
+								<div className="grid gap-2">
+									{activeChannels.map((channel) => {
+										const selected = channel.id === selectedChannelId;
+										return (
+											<button
+												key={channel.id}
+												type="button"
+												className="flex items-center justify-between gap-3 rounded-lg border border-border/70 px-3 py-2 text-left text-sm hover:bg-muted/50 data-[selected=true]:border-emerald-500/40 data-[selected=true]:bg-emerald-50 dark:data-[selected=true]:bg-emerald-950/30"
+												data-selected={selected}
+												onClick={() => setSelectedChannelId(channel.id)}
+											>
+												<span className="min-w-0">
+													<span className="block truncate font-medium">
+														{channel.displayName}
+													</span>
+													<span className="block truncate text-xs text-muted-foreground">
+														{channel.phoneNumberE164 || channel.phoneNumberId}
+													</span>
+												</span>
+												{channel.isDefault ? (
+													<Badge variant="outline">{t("defaultChannel")}</Badge>
+												) : null}
+											</button>
+										);
+									})}
+								</div>
+								<FieldDescription>{t("channelDescription")}</FieldDescription>
+							</Field>
+						</FieldGroup>
+					) : null}
+
 					<Separator />
 
 					<FieldGroup>
@@ -277,11 +334,10 @@ export const NewConversationDialog = ({
 							<FieldLabel htmlFor="new-message-contact-phone">
 								{t("phoneLabel")}
 							</FieldLabel>
-							<Input
+							<PhoneInput
 								id="new-message-contact-phone"
-								placeholder="+15551234567"
 								value={phoneE164}
-								onChange={(event) => setPhoneE164(event.target.value)}
+								onChange={(e164) => setPhoneE164(e164)}
 								disabled={busy}
 							/>
 						</Field>

@@ -1,5 +1,6 @@
 import type { Contact, Tag } from "@repo/domain";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { parsePhoneNumber } from "libphonenumber-js";
 import type { Database, Row, TablesUpdate } from "../../types";
 import { insertAuditLog } from "./messages";
 import { expectData, mapContactRow, mapTagRow } from "./shared";
@@ -306,13 +307,22 @@ export const listContactIdsFromSupabase = async (
 	return (result.data ?? []).map((r) => r.id);
 };
 
-export const normalizePhoneNumber = (phoneNumber: string) => {
+export const normalizePhoneNumber = (phoneNumber: string): string => {
 	const trimmed = phoneNumber.trim();
-	if (trimmed.startsWith("+")) {
-		return trimmed;
+	// Ensure we have a + prefix for the parser
+	const withPlus = trimmed.startsWith("+")
+		? trimmed
+		: `+${trimmed.replace(/\D+/g, "")}`;
+	try {
+		const parsed = parsePhoneNumber(withPlus);
+		if (parsed?.isValid()) {
+			return parsed.format("E.164");
+		}
+	} catch {
+		// fall through to legacy approach
 	}
-
-	return `+${trimmed.replace(/\D+/g, "")}`;
+	// Legacy fallback: strip non-digits and prepend +
+	return withPlus;
 };
 
 export const upsertInboundContact = async (

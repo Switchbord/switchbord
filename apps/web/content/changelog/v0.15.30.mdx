@@ -1,12 +1,14 @@
 ---
 version: v0.15.30
 date: 2026-05-04
-title: Campaign read metrics from WhatsApp read receipts
-summary: Campaign performance read rates now reflect outbound WhatsApp provider read receipts instead of inbound replies.
+title: Futura campaign responder AI executor
+summary: LLM execution layer for Futura campaign replies — schema-validated, draft-only, opt-out short-circuit.
 ---
 
-## Fixed
+Adds the AI executor that powers the Futura campaign responder pilot.
 
-- Campaign Performance now calculates read rate from outbound campaign/template messages whose WhatsApp provider status is `read`.
-- Inbound customer replies no longer inflate the campaign read-rate column.
-- The Campaign Performance tab copy now labels this metric as WhatsApp provider read rate rather than response rate.
+- Produces strict `ResponderOutputV1` output using the Vercel AI SDK with Zod schema validation.
+- Short-circuits the model call when the deterministic classifier already resolved opt-out with confidence 1.0.
+- Falls back to `human_review` if model output is unparseable — never throws.
+- Italian-language system and user prompts with GB Viaggi/Futura tone guidance.
+- No DB writes, no auto-send, no MCP tool exposure.

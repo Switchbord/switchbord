@@ -26,6 +26,7 @@ import { Textarea } from "@repo/design-system/components/ui/textarea";
 import { ConversationStatusBadge } from "@repo/design-system/components/whatsapp/conversation-status-badge";
 import { ServiceWindowBadge } from "@repo/design-system/components/whatsapp/service-window-badge";
 import type {
+	ChannelSettingsSummary,
 	Conversation,
 	ConversationStatus,
 	DeliveryStatus,
@@ -747,6 +748,7 @@ export const InboxWorkspace = ({
 	templates,
 	runtimeStatus,
 	workspaceId,
+	channels = [],
 	currentOperator,
 	initialConversationId,
 	initialContactId,
@@ -756,6 +758,7 @@ export const InboxWorkspace = ({
 	templates: Template[];
 	runtimeStatus: RuntimeStatus;
 	workspaceId?: string;
+	channels?: readonly ChannelSettingsSummary[];
 	currentOperator?: { id: string; name: string };
 	initialConversationId?: string;
 	initialContactId?: string;
@@ -2812,6 +2815,7 @@ export const InboxWorkspace = ({
 			open={newConversationOpen}
 			onOpenChange={setNewConversationOpen}
 			onConversationReady={handleConversationReady}
+			channels={channels}
 		/>
 	);
 

@@ -17,6 +17,7 @@ const MAX_FILTER_VALUES = 50;
 
 const startConversationSchema = z.object({
 	contactId: z.string().min(1).max(128),
+	channelId: z.string().min(1).max(128).optional(),
 });
 
 const parseBoundedInteger = (
@@ -217,6 +218,7 @@ export const POST = async (request: Request) => {
 		const result = await startConversationForContact(
 			workspaceId,
 			payload.contactId,
+			payload.channelId,
 		);
 		return NextResponse.json(result, {
 			status: result.mode === "created" ? 201 : 200,
