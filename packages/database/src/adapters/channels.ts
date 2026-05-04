@@ -20,6 +20,7 @@ import {
 	updateWorkspaceSecretValidation,
 } from "../vault-store";
 import { writeAuditLogInSupabase } from "./messages";
+import { ensureWhatsappProviderAccountForChannel } from "./provider-accounts";
 import {
 	expectData,
 	extractPayloadRecord,
@@ -37,11 +38,12 @@ export const WORKSPACE_CHANNEL_ROUTING_CONFLICT_ERROR =
 	"workspace_channel_routing_conflict";
 
 const CHANNEL_SELECT =
-	"id, provider, channel_type, display_name, phone_number_id, waba_id, phone_number_e164, quality_rating, throughput_tier, is_active, created_at, updated_at, marketing_send_mode, mm_api_tos_signed, mm_api_tos_signed_at, mm_api_message_activity_sharing";
+	"id, provider, provider_account_id, channel_type, display_name, phone_number_id, waba_id, phone_number_e164, quality_rating, throughput_tier, is_active, created_at, updated_at, marketing_send_mode, mm_api_tos_signed, mm_api_tos_signed_at, mm_api_message_activity_sharing";
 
 type WorkspaceChannelRow = {
 	readonly id: string;
 	readonly provider: string;
+	readonly provider_account_id?: string | null;
 	readonly channel_type: string;
 	readonly display_name: string | null;
 	readonly phone_number_id: string;
@@ -108,6 +110,7 @@ const mapWorkspaceChannel = (
 ): ChannelSettingsSummary => ({
 	id: channel.id,
 	provider: channel.provider as "meta_whatsapp_cloud",
+	providerAccountId: channel.provider_account_id ?? undefined,
 	channelType: channel.channel_type === "test" ? "test" : "production",
 	displayName: channel.display_name ?? "Unnamed channel",
 	phoneNumberId: channel.phone_number_id,
@@ -385,6 +388,12 @@ export const createWorkspaceChannel = async (
 		insert.error,
 		"create workspace channel",
 	).id;
+	await ensureWhatsappProviderAccountForChannel(admin, {
+		workspaceId: input.workspaceId,
+		channelId,
+		wabaId: input.wabaId,
+		displayName: input.displayName,
+	});
 	await upsertPhoneNumberRouting(admin, {
 		workspaceId: input.workspaceId,
 		channelId,
@@ -419,6 +428,12 @@ export const updateWorkspaceChannel = async (
 		channelId: input.channelId,
 		phoneNumberId: nextPhoneNumberId,
 	});
+	const providerAccount = await ensureWhatsappProviderAccountForChannel(admin, {
+		workspaceId: input.workspaceId,
+		channelId: input.channelId,
+		wabaId: nextWabaId,
+		displayName: input.displayName ?? existing.display_name,
+	});
 
 	const updatePayload: {
 		display_name?: string;
@@ -427,6 +442,7 @@ export const updateWorkspaceChannel = async (
 		phone_number_e164?: string;
 		channel_type?: "test" | "production";
 		is_active?: boolean;
+		provider_account_id?: string | null;
 	} = {
 		...(input.displayName !== undefined
 			? { display_name: input.displayName }
@@ -442,6 +458,7 @@ export const updateWorkspaceChannel = async (
 			? { channel_type: input.channelType }
 			: {}),
 		...(input.isActive !== undefined ? { is_active: input.isActive } : {}),
+		provider_account_id: providerAccount.id,
 	};
 
 	// biome-ignore lint/suspicious/noExplicitAny: channel_type may lag generated types

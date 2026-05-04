@@ -373,6 +373,20 @@ export const mockWorkspaceAccessSettings: WorkspaceAccessSettings = {
 export const mockSettingsOverview: SettingsOverview = {
 	workspace: mockWorkspaceContext,
 	channel: mockChannelSettings,
+	channels: [mockChannelSettings],
+	providerAccounts: [
+		{
+			id: "provider-account-default",
+			workspaceId: mockWorkspaceContext.id,
+			provider: "meta_whatsapp_cloud",
+			wabaId: mockChannelSettings.wabaId,
+			displayName: mockChannelSettings.displayName,
+			credentialSecretKind: "meta-access-token",
+			isDefault: true,
+			isActive: true,
+			metadata: {},
+		},
+	],
 	customerData: mockCustomerDataSettings,
 	billing: mockBillingSettings,
 	developer: mockDeveloperSettings,

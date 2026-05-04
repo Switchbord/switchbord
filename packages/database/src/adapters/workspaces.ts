@@ -26,6 +26,7 @@ import {
 	upsertWorkspaceMembership,
 } from "./members";
 import { insertAuditLog } from "./messages";
+import { listWhatsappProviderAccounts } from "./provider-accounts";
 import {
 	extractPayloadRecord,
 	parseBoolean,
@@ -729,12 +730,14 @@ export const getSettingsOverviewFromSupabase = async (
 		locale: workspace.locale,
 		timezone: workspace.timezone,
 	};
-	const [channel, channels, metadata, access] = await Promise.all([
-		readPrimaryChannel(admin, workspace.id, workspace.metadata),
-		listWorkspaceChannels(admin, workspace.id),
-		readSettingsMetadata(workspaceContext, workspace.metadata),
-		getWorkspaceAccessSettingsFromSupabase(admin, workspace.id),
-	]);
+	const [channel, channels, providerAccounts, metadata, access] =
+		await Promise.all([
+			readPrimaryChannel(admin, workspace.id, workspace.metadata),
+			listWorkspaceChannels(admin, workspace.id),
+			listWhatsappProviderAccounts(admin, workspace.id),
+			readSettingsMetadata(workspaceContext, workspace.metadata),
+			getWorkspaceAccessSettingsFromSupabase(admin, workspace.id),
+		]);
 	const onboarding = resolveOnboardingStatus({
 		channel,
 		credentials: metadata.developer.credentials,
@@ -745,6 +748,7 @@ export const getSettingsOverviewFromSupabase = async (
 		workspace: workspaceContext,
 		channel,
 		channels,
+		providerAccounts,
 		customerData: metadata.customerData,
 		billing: metadata.billing,
 		developer: metadata.developer,

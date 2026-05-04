@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+	createWorkspaceChannel,
 	deactivateWorkspaceChannel,
 	listWorkspaceChannels,
 	resolveWorkspaceChannel,
@@ -16,6 +17,7 @@ type FakeDb = {
 	audit_logs: Row[];
 	channels: Row[];
 	phone_number_routing: Row[];
+	whatsapp_provider_accounts: Row[];
 	workspaces: Row[];
 };
 
@@ -23,6 +25,7 @@ const createChannel = (overrides: Partial<Row>): Row => ({
 	id: "ch-1",
 	workspace_id: "ws-1",
 	provider: "meta_whatsapp_cloud",
+	provider_account_id: null,
 	channel_type: "production",
 	display_name: "Main channel",
 	phone_number_id: "111",
@@ -104,6 +107,12 @@ const createFakeAdmin = (db: FakeDb) => {
 			return this;
 		}
 
+		in(column: string, values: readonly unknown[]) {
+			const valueSet = new Set(values);
+			this.filters.push((row) => valueSet.has(row[column]));
+			return this;
+		}
+
 		maybeSingle() {
 			const rows = this.executeRows();
 			return Promise.resolve({ data: rows[0] ?? null, error: null });
@@ -146,13 +155,14 @@ const createFakeAdmin = (db: FakeDb) => {
 			}
 
 			if (this.pendingUpsert) {
-				const conflictColumn = this.pendingUpsert.conflictKey
-					.split(",")[0]
-					?.trim();
-				const existing = db[this.table].find(
-					(row) =>
-						conflictColumn &&
-						row[conflictColumn] === this.pendingUpsert?.payload[conflictColumn],
+				const conflictColumns = this.pendingUpsert.conflictKey
+					.split(",")
+					.map((column) => column.trim())
+					.filter(Boolean);
+				const existing = db[this.table].find((row) =>
+					conflictColumns.every(
+						(column) => row[column] === this.pendingUpsert?.payload[column],
+					),
 				);
 				const row = existing ?? {
 					id: `${this.table}-${db[this.table].length + 1}`,
@@ -220,6 +230,7 @@ const createDb = (overrides: Partial<FakeDb> = {}): FakeDb => ({
 	audit_logs: [],
 	channels: [],
 	phone_number_routing: [],
+	whatsapp_provider_accounts: [],
 	workspaces: [{ id: "ws-1", metadata: {} }],
 	...overrides,
 });
@@ -365,6 +376,116 @@ describe("workspace channel resolver", () => {
 			{ id: "ch-active-new", isDefault: false },
 			{ id: "ch-inactive", isDefault: false },
 		]);
+	});
+});
+
+describe("workspace channel provider account foundation", () => {
+	it("links channels from the same WABA to one provider account", async () => {
+		const db = createDb();
+		const admin = createFakeAdmin(db) as never;
+
+		await expect(
+			createWorkspaceChannel(admin, {
+				workspaceId: "ws-1",
+				displayName: "Sales phone",
+				phoneNumberId: "111",
+				phoneNumberE164: "+111",
+				wabaId: "waba-shared",
+			}),
+		).resolves.toMatchObject({
+			providerAccountId: "whatsapp_provider_accounts-1",
+		});
+		await expect(
+			createWorkspaceChannel(admin, {
+				workspaceId: "ws-1",
+				displayName: "Support phone",
+				phoneNumberId: "222",
+				phoneNumberE164: "+222",
+				wabaId: "waba-shared",
+			}),
+		).resolves.toMatchObject({
+			providerAccountId: "whatsapp_provider_accounts-1",
+		});
+
+		expect(db.whatsapp_provider_accounts).toHaveLength(1);
+		expect(db.whatsapp_provider_accounts[0]).toMatchObject({
+			workspace_id: "ws-1",
+			provider: "meta_whatsapp_cloud",
+			waba_id: "waba-shared",
+			credential_secret_kind: "meta-access-token",
+			is_default: true,
+			is_active: true,
+		});
+		expect(db.channels).toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({
+					phone_number_id: "111",
+					provider_account_id: "whatsapp_provider_accounts-1",
+				}),
+				expect.objectContaining({
+					phone_number_id: "222",
+					provider_account_id: "whatsapp_provider_accounts-1",
+				}),
+			]),
+		);
+	});
+
+	it("links a changed WABA to a distinct provider account", async () => {
+		const db = createDb({
+			channels: [
+				createChannel({
+					id: "ch-1",
+					phone_number_id: "111",
+					waba_id: "waba-a",
+					provider_account_id: "provider-account-a",
+				}),
+			],
+			whatsapp_provider_accounts: [
+				{
+					id: "provider-account-a",
+					workspace_id: "ws-1",
+					provider: "meta_whatsapp_cloud",
+					waba_id: "waba-a",
+					display_name: "Existing WABA",
+					credential_secret_kind: "meta-access-token",
+					is_default: true,
+					is_active: true,
+					metadata: {},
+					created_at: "2026-01-01T00:00:00.000Z",
+					updated_at: "2026-01-01T00:00:00.000Z",
+				},
+			],
+		});
+
+		await expect(
+			updateWorkspaceChannel(createFakeAdmin(db) as never, {
+				workspaceId: "ws-1",
+				channelId: "ch-1",
+				wabaId: "waba-b",
+			}),
+		).resolves.toMatchObject({
+			id: "ch-1",
+			providerAccountId: "whatsapp_provider_accounts-2",
+			wabaId: "waba-b",
+		});
+
+		expect(db.whatsapp_provider_accounts).toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({
+					id: "provider-account-a",
+					waba_id: "waba-a",
+					is_default: true,
+				}),
+				expect.objectContaining({
+					id: "whatsapp_provider_accounts-2",
+					waba_id: "waba-b",
+					is_default: false,
+				}),
+			]),
+		);
+		expect(db.channels[0]).toMatchObject({
+			provider_account_id: "whatsapp_provider_accounts-2",
+		});
 	});
 });
 
