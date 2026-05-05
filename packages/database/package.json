@@ -18,12 +18,14 @@
 		"typecheck": "tsc --noEmit --emitDeclarationOnly false"
 	},
 	"dependencies": {
+		"@openrouter/sdk": "^0.12.26",
 		"@repo/domain": "workspace:*",
 		"@repo/email": "workspace:*",
 		"@repo/storage": "workspace:*",
 		"@repo/whatsapp": "workspace:*",
 		"@supabase/supabase-js": "^2.104.1",
 		"@t3-oss/env-nextjs": "^0.13.11",
+		"groq-sdk": "^1.1.2",
 		"libphonenumber-js": "^1.12.42",
 		"pg": "^8.16.3",
 		"zod": "^4.3.6"
