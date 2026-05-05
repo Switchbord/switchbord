@@ -54,17 +54,15 @@ describe("POST /api/welcome/send-test", () => {
 			workspaceId: "ws-1",
 			userId: "u-1",
 		});
+		const query = {
+			select: vi.fn(() => query),
+			eq: vi.fn(() => query),
+			limit: vi.fn(() => query),
+			maybeSingle: vi.fn(async () => ({ data: { id: "ch-1" } })),
+			insert: vi.fn(async () => ({ error: null })),
+		};
 		createAdminClientMock.mockReturnValue({
-			from: () => ({
-				select: () => ({
-					eq: () => ({
-						limit: () => ({
-							maybeSingle: async () => ({ data: { id: "ch-1" } }),
-						}),
-					}),
-				}),
-				insert: async () => ({ error: null }),
-			}),
+			from: vi.fn(() => query),
 		});
 		const response = await POST(
 			new Request("http://localhost/api/welcome/send-test", {
