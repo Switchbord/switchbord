@@ -33,6 +33,7 @@ import {
 	CONVERSATION_CREATED,
 	CONVERSATION_UPDATED,
 	CONVERSATION_UPDATED_DB,
+	MESSAGE_CLASSIFIED,
 	MESSAGE_NEW,
 	MESSAGE_RECEIVED,
 	MESSAGE_STATUS_UPDATED,
@@ -170,7 +171,9 @@ export function subscribeToWorkspace(
 					} else if (
 						(event === "MESSAGE_UPDATED" ||
 							event === MESSAGE_UPDATED ||
-							event === MESSAGE_STATUS_UPDATED) &&
+							event === MESSAGE_STATUS_UPDATED ||
+							event === MESSAGE_CLASSIFIED ||
+							event === "message_classified") &&
 						callbacks.onMessageUpdated
 					) {
 						callbacks.onMessageUpdated(payload as Record<string, unknown>);

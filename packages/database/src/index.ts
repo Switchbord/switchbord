@@ -263,3 +263,8 @@ export {
 } from "./pricing";
 export { executeDailyRollup } from "./rollup";
 export { readPrimaryChannel } from "./supabase-adapter";
+export { transcribeAudioMessage } from "./adapters/audio-transcription";
+export type {
+	TranscribeAudioInput,
+	TranscriptionResult,
+} from "./adapters/audio-transcription";
