@@ -826,6 +826,7 @@ export const InboxWorkspace = ({
 	const [isRefreshingConversation, setIsRefreshingConversation] =
 		useState(false);
 	const [unreadOnly, setUnreadOnly] = useState(false);
+	const [unrespondedOnly, setUnrespondedOnly] = useState(false);
 	const [notificationPermission, setNotificationPermission] =
 		useState<BrowserNotificationPermission>("unsupported");
 	const [hasNotificationDeviceRecord, setHasNotificationDeviceRecord] =
@@ -2943,6 +2944,8 @@ export const InboxWorkspace = ({
 					}}
 					unreadOnly={unreadOnly}
 					onUnreadToggle={setUnreadOnly}
+					unrespondedOnly={unrespondedOnly}
+					onUnrespondedToggle={setUnrespondedOnly}
 					searchInputRef={searchInputRef}
 					currentOperatorId={currentOperator?.id}
 					workspaceLabels={workspaceLabels}

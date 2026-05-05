@@ -73,6 +73,7 @@ import { mobileConversationThreadRowClassName } from "./inbox/thread-row-styles"
 import { TypingIndicator } from "./inbox/typing-indicator";
 import { useOperatorTyping } from "./inbox/use-operator-typing";
 import { resolveComposerKeyAction, useSendMode } from "./inbox/use-send-mode";
+import { getLatestConversationMessage } from "./inbox-sidebar";
 
 // ── Types ─────────────────────────────────────────────────────────────
 
@@ -139,12 +140,16 @@ const ConversationListPane = ({
 	onSelect,
 	unreadOnly,
 	onUnreadToggle,
+	unrespondedOnly,
+	onUnrespondedToggle,
 }: {
 	conversations: Conversation[];
 	selectedId: string | null;
 	onSelect: (id: string) => void;
 	unreadOnly: boolean;
 	onUnreadToggle: (v: boolean) => void;
+	unrespondedOnly: boolean;
+	onUnrespondedToggle: (v: boolean) => void;
 }) => {
 	const t = useTranslations("inbox.mobile");
 	const [activeSection, setActiveSection] = useState<SectionId>("all");
@@ -156,6 +161,10 @@ const ConversationListPane = ({
 	);
 	const filtered = sectionConversations.filter((c) => {
 		if (unreadOnly && c.unreadCount === 0) return false;
+		if (unrespondedOnly) {
+			const lastMsg = getLatestConversationMessage(c);
+			if (lastMsg?.direction !== "inbound") return false;
+		}
 		if (!query) return true;
 		const target = [c.contact.name, c.subject, c.queue, c.contact.phoneNumber]
 			.join(" ")
@@ -189,7 +198,11 @@ const ConversationListPane = ({
 				})}
 				<button
 					type="button"
-					onClick={() => onUnreadToggle(!unreadOnly)}
+					onClick={() => {
+						const next = !unreadOnly;
+						onUnreadToggle(next);
+						if (next && unrespondedOnly) onUnrespondedToggle(false);
+					}}
 					className={cn(
 						"ml-auto rounded-full px-2 py-1 text-[10px] font-medium transition-colors whitespace-nowrap",
 						unreadOnly
@@ -198,6 +211,22 @@ const ConversationListPane = ({
 					)}
 				>
 					{t("unread")}
+				</button>
+				<button
+					type="button"
+					onClick={() => {
+						const next = !unrespondedOnly;
+						onUnrespondedToggle(next);
+						if (next && unreadOnly) onUnreadToggle(false);
+					}}
+					className={cn(
+						"rounded-full px-2 py-1 text-[10px] font-medium transition-colors whitespace-nowrap",
+						unrespondedOnly
+							? "bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-950/30 dark:text-emerald-400 dark:border-emerald-800"
+							: "text-muted-foreground hover:text-foreground",
+					)}
+				>
+					{t("unresponded")}
 				</button>
 			</div>
 
@@ -1103,6 +1132,7 @@ export const InboxMobileLayout = ({
 	const [selectedTemplateId, setSelectedTemplateId] =
 		useState<string>(NO_TEMPLATE_VALUE);
 	const [unreadOnly, setUnreadOnly] = useState(false);
+	const [unrespondedOnly, setUnrespondedOnly] = useState(false);
 	const [localMessagesByConversation, setLocalMessagesByConversation] =
 		useState<Record<string, readonly Message[]>>({});
 
@@ -1223,6 +1253,8 @@ export const InboxMobileLayout = ({
 					onSelect={handleSelect}
 					unreadOnly={unreadOnly}
 					onUnreadToggle={setUnreadOnly}
+					unrespondedOnly={unrespondedOnly}
+					onUnrespondedToggle={setUnrespondedOnly}
 				/>
 			</div>
 

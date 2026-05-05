@@ -850,6 +850,9 @@
 			"showingUnreadOnly": "Showing unread only",
 			"showUnreadOnly": "Show unread only",
 			"unread": "Unread",
+			"showingUnrespondedOnly": "Showing unresponded only",
+			"showUnrespondedOnly": "Show unresponded only",
+			"unresponded": "Unresponded",
 			"mineFilter": "Mine",
 			"titleFallback": "Conversas",
 			"empty": {
@@ -880,6 +883,7 @@
 				"archived": "Arquivo"
 			},
 			"unread": "Unread",
+			"unresponded": "Unresponded",
 			"searchPlaceholder": "Search conversations",
 			"empty": {
 				"title": "Nenhuma conversa",
