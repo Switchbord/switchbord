@@ -2,6 +2,7 @@ import "./load-env";
 import { createAdminClient } from "@repo/database";
 import { createLogger } from "@repo/observability";
 import { runAutoArchiveSweep } from "./jobs/auto-archive-sweep";
+import { runStaleOutboxLeaseSweep } from "./jobs/stale-lease-sweep";
 import { processScheduledCampaigns } from "./processors/campaign-scheduler";
 import { runWorkerCycle, startWorker } from "./worker";
 
@@ -9,9 +10,15 @@ const logger = createLogger("worker-index");
 
 const CAMPAIGN_SCHEDULER_INTERVAL_MS = 60_000; // 60 seconds
 const AUTO_ARCHIVE_SWEEP_INTERVAL_MS = 15 * 60_000; // 15 minutes
+// BORD-617: any job stuck in 'running' for >10 min has lost its worker; check
+// every 5 min so a crashed worker's jobs are back in flight within ~15 min worst
+// case (10-min lease + 5-min sweep cadence).
+const STALE_LEASE_SWEEP_INTERVAL_MS = 5 * 60_000;
+const STALE_LEASE_MAX_AGE_MINUTES = 10;
 
 let schedulerInterval: ReturnType<typeof setInterval> | null = null;
 let autoArchiveInterval: ReturnType<typeof setInterval> | null = null;
+let staleLeaseInterval: ReturnType<typeof setInterval> | null = null;
 let workerHandle: ReturnType<typeof startWorker> | null = null;
 
 const startCampaignScheduler = () => {
@@ -100,6 +107,12 @@ const gracefulShutdown = (signal: string) => {
 		logger.info("Auto-archive sweep stopped");
 	}
 
+	if (staleLeaseInterval !== null) {
+		clearInterval(staleLeaseInterval);
+		staleLeaseInterval = null;
+		logger.info("Stale outbox-lease sweep stopped");
+	}
+
 	if (workerHandle !== null) {
 		workerHandle.stop();
 		workerHandle = null;
@@ -136,6 +149,25 @@ autoArchiveInterval = setInterval(() => {
 }, AUTO_ARCHIVE_SWEEP_INTERVAL_MS);
 logger.info("Auto-archive sweep started", {
 	intervalMs: AUTO_ARCHIVE_SWEEP_INTERVAL_MS,
+});
+
+// BORD-617: Start the stale outbox-lease sweep (every 5 minutes). Releases
+// jobs whose worker died mid-execution so they don't sit in 'running' forever.
+void runStaleOutboxLeaseSweep(adminForSweep, {
+	maxAgeMinutes: STALE_LEASE_MAX_AGE_MINUTES,
+}).catch((err) => {
+	logger.error("Initial stale outbox-lease sweep failed", { err });
+});
+staleLeaseInterval = setInterval(() => {
+	void runStaleOutboxLeaseSweep(adminForSweep, {
+		maxAgeMinutes: STALE_LEASE_MAX_AGE_MINUTES,
+	}).catch((err) => {
+		logger.error("Stale outbox-lease sweep tick failed", { err });
+	});
+}, STALE_LEASE_SWEEP_INTERVAL_MS);
+logger.info("Stale outbox-lease sweep started", {
+	intervalMs: STALE_LEASE_SWEEP_INTERVAL_MS,
+	maxAgeMinutes: STALE_LEASE_MAX_AGE_MINUTES,
 });
 
 // Graceful shutdown handlers
