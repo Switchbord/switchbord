@@ -192,6 +192,7 @@ export const POST = async (_request: Request, { params }: Params) => {
 				.from("channels")
 				.select("waba_id")
 				.eq("id", row.channel_id)
+				.eq("provider", "meta_whatsapp_cloud")
 				.maybeSingle();
 			wabaId = channel.data?.waba_id ?? null;
 		}
@@ -201,6 +202,7 @@ export const POST = async (_request: Request, { params }: Params) => {
 				.from("channels")
 				.select("waba_id")
 				.eq("workspace_id", session.workspaceId)
+				.eq("provider", "meta_whatsapp_cloud")
 				.limit(1)
 				.maybeSingle();
 			wabaId = fallback.data?.waba_id ?? null;

@@ -379,7 +379,7 @@ export const mockSettingsOverview: SettingsOverview = {
 			id: "provider-account-default",
 			workspaceId: mockWorkspaceContext.id,
 			provider: "meta_whatsapp_cloud",
-			wabaId: mockChannelSettings.wabaId,
+			wabaId: mockChannelSettings.wabaId ?? "",
 			displayName: mockChannelSettings.displayName,
 			credentialSecretKind: "meta-access-token",
 			isDefault: true,

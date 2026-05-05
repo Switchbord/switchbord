@@ -63,6 +63,7 @@ export const POST = async (request: Request) => {
 			.from("channels")
 			.select("id")
 			.eq("workspace_id", session.workspaceId)
+			.eq("provider", "meta_whatsapp_cloud")
 			.limit(1)
 			.maybeSingle();
 		const channelId: string | null = channelRes.data?.id ?? null;

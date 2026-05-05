@@ -236,7 +236,8 @@ export const resolveOnboardingStatus = (input: {
 			label: "Channel identity",
 			description: "A WhatsApp number is attached to this workspace.",
 			complete: Boolean(
-				input.channel.phoneNumberE164.trim() &&
+				input.channel.provider === "meta_whatsapp_cloud" &&
+					input.channel.phoneNumberE164?.trim() &&
 					input.channel.displayName.trim(),
 			),
 			actionLabel: "Review general settings",

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+	createWebsiteWidgetChannel,
 	createWorkspaceChannel,
 	deactivateWorkspaceChannel,
 	listWorkspaceChannels,
@@ -17,6 +18,7 @@ type FakeDb = {
 	audit_logs: Row[];
 	channels: Row[];
 	phone_number_routing: Row[];
+	website_widget_channels: Row[];
 	whatsapp_provider_accounts: Row[];
 	workspaces: Row[];
 };
@@ -230,6 +232,7 @@ const createDb = (overrides: Partial<FakeDb> = {}): FakeDb => ({
 	audit_logs: [],
 	channels: [],
 	phone_number_routing: [],
+	website_widget_channels: [],
 	whatsapp_provider_accounts: [],
 	workspaces: [{ id: "ws-1", metadata: {} }],
 	...overrides,
@@ -290,7 +293,7 @@ describe("workspace channel resolver", () => {
 		).resolves.toMatchObject({ id: "ch-default", isDefault: true });
 	});
 
-	it("falls back to the only active channel when metadata default is inactive", async () => {
+	it("falls back to the only active WhatsApp channel when metadata default is inactive", async () => {
 		const db = createDb({
 			workspaces: [{ id: "ws-1", metadata: { activeChannelId: "ch-default" } }],
 			channels: [
@@ -298,6 +301,15 @@ describe("workspace channel resolver", () => {
 					id: "ch-default",
 					workspace_id: "ws-1",
 					is_active: false,
+				}),
+				createChannel({
+					id: "ch-widget",
+					workspace_id: "ws-1",
+					provider: "website_widget",
+					phone_number_id: null,
+					phone_number_e164: null,
+					waba_id: null,
+					is_active: true,
 				}),
 				createChannel({
 					id: "ch-only-active",
@@ -341,7 +353,7 @@ describe("workspace channel resolver", () => {
 		).rejects.toThrow(WORKSPACE_CHANNEL_AMBIGUOUS_ERROR);
 	});
 
-	it("lists workspace channels default-first, active before inactive, then newest", async () => {
+	it("lists WhatsApp workspace channels default-first, active before inactive, then newest", async () => {
 		const db = createDb({
 			workspaces: [{ id: "ws-1", metadata: { activeChannelId: "ch-default" } }],
 			channels: [
@@ -350,6 +362,15 @@ describe("workspace channel resolver", () => {
 					workspace_id: "ws-1",
 					is_active: false,
 					created_at: "2026-01-04T00:00:00.000Z",
+				}),
+				createChannel({
+					id: "ch-widget",
+					workspace_id: "ws-1",
+					provider: "website_widget",
+					phone_number_id: null,
+					phone_number_e164: null,
+					waba_id: null,
+					created_at: "2026-01-05T00:00:00.000Z",
 				}),
 				createChannel({
 					id: "ch-active-new",
@@ -376,6 +397,59 @@ describe("workspace channel resolver", () => {
 			{ id: "ch-active-new", isDefault: false },
 			{ id: "ch-inactive", isDefault: false },
 		]);
+	});
+});
+
+describe("website widget channel foundation", () => {
+	it("creates a website widget channel without WhatsApp identifiers or routing", async () => {
+		const db = createDb();
+		const admin = createFakeAdmin(db) as never;
+
+		await expect(
+			createWebsiteWidgetChannel(admin, {
+				workspaceId: "ws-1",
+				displayName: "Website chat",
+				slug: "switchbord-support",
+				allowedOrigins: ["https://switchbord.ai"],
+				theme: { accent: "#111827" },
+				settings: { welcomeMessage: "How can we help?" },
+			}),
+		).resolves.toMatchObject({
+			provider: "website_widget",
+			displayName: "Website chat",
+			phoneNumberId: "",
+			wabaId: "",
+			phoneNumberE164: "",
+			websiteWidget: {
+				slug: "switchbord-support",
+				allowedOrigins: ["https://switchbord.ai"],
+				isEnabled: true,
+			},
+		});
+
+		expect(db.channels).toHaveLength(1);
+		expect(db.channels[0]).toMatchObject({
+			provider: "website_widget",
+			display_name: "Website chat",
+			phone_number_id: null,
+			phone_number_e164: null,
+			waba_id: null,
+			provider_account_id: null,
+		});
+		expect(db.website_widget_channels).toEqual([
+			expect.objectContaining({
+				workspace_id: "ws-1",
+				channel_id: db.channels[0]?.id,
+				provider: "website_widget",
+				slug: "switchbord-support",
+				is_enabled: true,
+				allowed_origins: ["https://switchbord.ai"],
+				theme: { accent: "#111827" },
+				settings: { welcomeMessage: "How can we help?" },
+			}),
+		]);
+		expect(db.whatsapp_provider_accounts).toHaveLength(0);
+		expect(db.phone_number_routing).toHaveLength(0);
 	});
 });
 

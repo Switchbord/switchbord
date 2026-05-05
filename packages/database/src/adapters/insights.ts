@@ -551,8 +551,8 @@ export const getOperationsSnapshotFromSupabase = async (
 			channelResolved: true,
 			channelId: channel.id,
 			channelDisplayName: channel.displayName,
-			channelPhoneNumberId: channel.phoneNumberId,
-			channelWabaId: channel.wabaId,
+			channelPhoneNumberId: channel.phoneNumberId ?? undefined,
+			channelWabaId: channel.wabaId ?? undefined,
 			channelIsActive: channel.isActive,
 		},
 	};

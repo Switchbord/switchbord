@@ -309,9 +309,19 @@ export interface OperatorAccessState {
 	readonly nextStep: string;
 }
 
+export type ChannelProvider = "meta_whatsapp_cloud" | "website_widget";
+
+export interface WebsiteWidgetChannelSummary {
+	readonly slug: string;
+	readonly isEnabled: boolean;
+	readonly allowedOrigins: readonly string[];
+	readonly theme: Record<string, unknown>;
+	readonly settings: Record<string, unknown>;
+}
+
 export interface ChannelSettingsSummary {
 	readonly id: string;
-	readonly provider: "meta_whatsapp_cloud";
+	readonly provider: ChannelProvider;
 	readonly providerAccountId?: string;
 	readonly channelType: "test" | "production";
 	readonly displayName: string;
@@ -324,6 +334,7 @@ export interface ChannelSettingsSummary {
 	readonly isDefault?: boolean;
 	readonly createdAt?: string;
 	readonly updatedAt?: string;
+	readonly websiteWidget?: WebsiteWidgetChannelSummary;
 	// BORD-369: MM API settings
 	readonly marketingSendMode: "cloud_api" | "mm_api" | "mm_api_strict";
 	readonly mmApiTosSigned: boolean;

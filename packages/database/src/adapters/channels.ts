@@ -1,4 +1,6 @@
+import crypto from "node:crypto";
 import type {
+	ChannelProvider,
 	ChannelSettingsSummary,
 	CredentialSource,
 	CredentialStatus,
@@ -25,6 +27,7 @@ import {
 	expectData,
 	extractPayloadRecord,
 	resolveEffectiveProviderApiVersion,
+	toJson,
 } from "./shared";
 import { resolveWorkspaceContext } from "./workspaces";
 
@@ -46,15 +49,23 @@ type WorkspaceChannelRow = {
 	readonly provider_account_id?: string | null;
 	readonly channel_type: string;
 	readonly display_name: string | null;
-	readonly phone_number_id: string;
-	readonly waba_id: string;
-	readonly phone_number_e164: string;
+	readonly phone_number_id: string | null;
+	readonly waba_id: string | null;
+	readonly phone_number_e164: string | null;
 	readonly quality_rating: string | null;
 	readonly throughput_tier: string | null;
 	readonly is_active: boolean;
 	readonly created_at?: string | null;
 	readonly updated_at?: string | null;
 	readonly [key: string]: unknown;
+};
+
+type WebsiteWidgetChannelRow = {
+	readonly slug: string;
+	readonly is_enabled: boolean;
+	readonly allowed_origins: readonly string[] | null;
+	readonly theme: Json | null;
+	readonly settings: Json | null;
 };
 
 export type WorkspaceChannelInput = {
@@ -68,6 +79,16 @@ export type WorkspaceChannelInput = {
 
 export type WorkspaceChannelUpdateInput = Partial<WorkspaceChannelInput> & {
 	readonly isActive?: boolean;
+};
+
+export type WebsiteWidgetChannelInput = {
+	readonly workspaceId: string;
+	readonly displayName: string;
+	readonly slug: string;
+	readonly allowedOrigins?: readonly string[];
+	readonly isEnabled?: boolean;
+	readonly theme?: Record<string, unknown>;
+	readonly settings?: Record<string, unknown>;
 };
 
 const isNumericPhoneNumberId = (value: string | null | undefined) =>
@@ -104,18 +125,27 @@ const readWorkspaceActiveChannelId = async (
 	return extractActiveChannelId(workspace.data?.metadata ?? null);
 };
 
+const toRecord = (value: Json | null | undefined): Record<string, unknown> =>
+	value && typeof value === "object" && !Array.isArray(value)
+		? (value as Record<string, unknown>)
+		: {};
+
 const mapWorkspaceChannel = (
 	channel: WorkspaceChannelRow,
 	activeChannelId: string | null,
+	websiteWidget?: WebsiteWidgetChannelRow | null,
 ): ChannelSettingsSummary => ({
 	id: channel.id,
-	provider: channel.provider as "meta_whatsapp_cloud",
+	provider:
+		channel.provider === "website_widget"
+			? "website_widget"
+			: "meta_whatsapp_cloud",
 	providerAccountId: channel.provider_account_id ?? undefined,
 	channelType: channel.channel_type === "test" ? "test" : "production",
 	displayName: channel.display_name ?? "Unnamed channel",
-	phoneNumberId: channel.phone_number_id,
-	wabaId: channel.waba_id,
-	phoneNumberE164: channel.phone_number_e164,
+	phoneNumberId: channel.phone_number_id ?? "",
+	wabaId: channel.waba_id ?? "",
+	phoneNumberE164: channel.phone_number_e164 ?? "",
 	qualityRating: channel.quality_rating ?? undefined,
 	throughputTier: channel.throughput_tier ?? undefined,
 	isActive: channel.is_active,
@@ -124,6 +154,15 @@ const mapWorkspaceChannel = (
 		typeof channel.created_at === "string" ? channel.created_at : undefined,
 	updatedAt:
 		typeof channel.updated_at === "string" ? channel.updated_at : undefined,
+	websiteWidget: websiteWidget
+		? {
+				slug: websiteWidget.slug,
+				isEnabled: websiteWidget.is_enabled,
+				allowedOrigins: websiteWidget.allowed_origins ?? [],
+				theme: toRecord(websiteWidget.theme),
+				settings: toRecord(websiteWidget.settings),
+			}
+		: undefined,
 	// BORD-369: MM API settings (columns may not be in generated types yet)
 	marketingSendMode:
 		(channel.marketing_send_mode as "cloud_api" | "mm_api" | "mm_api_strict") ??
@@ -166,6 +205,7 @@ export const listWorkspaceChannels = async (
 	}
 
 	return ((result.data ?? []) as WorkspaceChannelRow[])
+		.filter((channel) => channel.provider !== "website_widget")
 		.map((channel) => mapWorkspaceChannel(channel, activeChannelId))
 		.sort(compareWorkspaceChannels);
 };
@@ -223,10 +263,13 @@ export const resolveWorkspaceChannel = async (
 		}
 
 		if (defaultChannel.data) {
-			return mapWorkspaceChannel(
-				defaultChannel.data as WorkspaceChannelRow,
-				activeChannelId,
-			);
+			const defaultChannelRow = defaultChannel.data as WorkspaceChannelRow;
+			if (defaultChannelRow.provider === "meta_whatsapp_cloud") {
+				return mapWorkspaceChannel(defaultChannelRow, activeChannelId);
+			}
+			if (input.channelId) {
+				return mapWorkspaceChannel(defaultChannelRow, activeChannelId);
+			}
 		}
 	}
 
@@ -242,7 +285,9 @@ export const resolveWorkspaceChannel = async (
 		throw new Error(`resolve active channel: ${active.error.message}`);
 	}
 
-	const activeChannels = (active.data ?? []) as WorkspaceChannelRow[];
+	const activeChannels = ((active.data ?? []) as WorkspaceChannelRow[]).filter(
+		(channel) => channel.provider !== "website_widget",
+	);
 	if (activeChannels.length === 0) return null;
 	if (activeChannels.length === 1) {
 		return mapWorkspaceChannel(activeChannels[0], activeChannelId);
@@ -358,6 +403,65 @@ const deactivatePhoneNumberRouting = async (
 	}
 };
 
+export const createWebsiteWidgetChannel = async (
+	admin: SupabaseClient<Database>,
+	input: WebsiteWidgetChannelInput,
+): Promise<ChannelSettingsSummary> => {
+	const channelId = `${crypto.randomUUID()}`;
+	// biome-ignore lint/suspicious/noExplicitAny: nullable provider fields may lag generated types.
+	const insert = await (admin as any)
+		.from("channels")
+		.insert({
+			id: channelId,
+			workspace_id: input.workspaceId,
+			provider: "website_widget" satisfies ChannelProvider,
+			channel_type: "production",
+			display_name: input.displayName,
+			phone_number_id: null,
+			waba_id: null,
+			phone_number_e164: null,
+			provider_account_id: null,
+			is_active: true,
+		})
+		.select("id")
+		.single();
+	expectData(insert.data, insert.error, "create website widget channel");
+
+	// biome-ignore lint/suspicious/noExplicitAny: website_widget_channels is intentionally introduced before generated types refresh.
+	const widgetInsert = await (admin as any)
+		.from("website_widget_channels")
+		.insert({
+			workspace_id: input.workspaceId,
+			channel_id: channelId,
+			provider: "website_widget",
+			slug: input.slug,
+			is_enabled: input.isEnabled ?? true,
+			allowed_origins: [...(input.allowedOrigins ?? [])],
+			theme: toJson(input.theme ?? {}),
+			settings: toJson(input.settings ?? {}),
+		})
+		.select("slug, is_enabled, allowed_origins, theme, settings")
+		.single();
+	if (widgetInsert.error) {
+		// Avoid leaving an active orphan channel if slug/config insertion fails.
+		// biome-ignore lint/suspicious/noExplicitAny: nullable provider fields may lag generated types.
+		await (admin as any)
+			.from("channels")
+			.update({ is_active: false })
+			.eq("id", channelId)
+			.eq("workspace_id", input.workspaceId);
+		throw new Error(
+			`create website widget channel config: ${widgetInsert.error.message}`,
+		);
+	}
+	const websiteWidget = widgetInsert.data as WebsiteWidgetChannelRow;
+	const channel = await readWorkspaceChannelRow(admin, {
+		workspaceId: input.workspaceId,
+		channelId,
+	});
+	return mapWorkspaceChannel(channel, null, websiteWidget);
+};
+
 export const createWorkspaceChannel = async (
 	admin: SupabaseClient<Database>,
 	input: { readonly workspaceId: string } & WorkspaceChannelInput,
@@ -417,10 +521,16 @@ export const updateWorkspaceChannel = async (
 	} & WorkspaceChannelUpdateInput,
 ): Promise<ChannelSettingsSummary> => {
 	const existing = await readWorkspaceChannelRow(admin, input);
+	if (existing.provider !== "meta_whatsapp_cloud") {
+		throw new Error(WORKSPACE_CHANNEL_NOT_FOUND_ERROR);
+	}
 	const nextPhoneNumberId = input.phoneNumberId ?? existing.phone_number_id;
 	const nextWabaId = input.wabaId ?? existing.waba_id;
 	const nextPhoneNumberE164 =
 		input.phoneNumberE164 ?? existing.phone_number_e164;
+	if (!nextPhoneNumberId || !nextWabaId || !nextPhoneNumberE164) {
+		throw new Error(WORKSPACE_CHANNEL_NOT_FOUND_ERROR);
+	}
 	const nextIsActive = input.isActive ?? existing.is_active;
 
 	await assertPhoneNumberRoutingAvailable(admin, {
@@ -481,6 +591,7 @@ export const updateWorkspaceChannel = async (
 		isActive: nextIsActive,
 	});
 	if (
+		existing.phone_number_id &&
 		existing.phone_number_id !== nextPhoneNumberId &&
 		isNumericPhoneNumberId(existing.phone_number_id)
 	) {
@@ -505,6 +616,27 @@ export const deactivateWorkspaceChannel = async (
 	input: { readonly workspaceId: string; readonly channelId: string },
 ): Promise<ChannelSettingsSummary> => {
 	const existing = await readWorkspaceChannelRow(admin, input);
+	if (existing.provider !== "meta_whatsapp_cloud") {
+		// biome-ignore lint/suspicious/noExplicitAny: nullable provider fields may lag generated types.
+		const update = await (admin as any)
+			.from("channels")
+			.update({ is_active: false })
+			.eq("id", input.channelId)
+			.eq("workspace_id", input.workspaceId);
+		if (update.error) {
+			throw new Error(`deactivate workspace channel: ${update.error.message}`);
+		}
+		const activeChannelId = await readWorkspaceActiveChannelId(
+			admin,
+			input.workspaceId,
+		);
+		return readWorkspaceChannelRow(admin, input).then((channel) =>
+			mapWorkspaceChannel(channel, activeChannelId),
+		);
+	}
+	if (!existing.phone_number_id) {
+		throw new Error(WORKSPACE_CHANNEL_NOT_FOUND_ERROR);
+	}
 	const channel = await updateWorkspaceChannel(admin, {
 		...input,
 		isActive: false,
@@ -819,16 +951,29 @@ export const updateChannelSettingsInSupabase = async (
 			? metadataRecord.activeChannelId
 			: null;
 
-	let targetChannelId: string;
+	let targetChannelId: string | null = null;
 
 	if (activeChannelId) {
-		targetChannelId = activeChannelId;
-	} else {
-		// No active channel set yet — find the latest channel or create a default
+		const activeChannel = await admin
+			.from("channels")
+			.select("id")
+			.eq("id", activeChannelId)
+			.eq("workspace_id", workspaceId)
+			.eq("provider", "meta_whatsapp_cloud")
+			.maybeSingle();
+		if (activeChannel.error) {
+			throw new Error(`resolve active channel: ${activeChannel.error.message}`);
+		}
+		targetChannelId = activeChannel.data?.id ?? null;
+	}
+
+	if (!targetChannelId) {
+		// No active WhatsApp channel set yet — find the latest WhatsApp channel or create one.
 		const latestChannel = await admin
 			.from("channels")
 			.select("id")
 			.eq("workspace_id", workspaceId)
+			.eq("provider", "meta_whatsapp_cloud")
 			.order("created_at", { ascending: false })
 			.limit(1)
 			.maybeSingle();
@@ -840,7 +985,7 @@ export const updateChannelSettingsInSupabase = async (
 		if (latestChannel.data) {
 			targetChannelId = latestChannel.data.id;
 		} else {
-			// No channel row at all — insert one directly with the real credentials
+			// No WhatsApp channel row at all — insert one directly with the real credentials
 			// the caller is providing. Using ensureDefaultChannel here risks a
 			// unique constraint violation on (workspace_id, phone_number_e164) if
 			// the placeholder e164 "+100****0000" is already used by another row.
@@ -848,6 +993,7 @@ export const updateChannelSettingsInSupabase = async (
 				.from("channels")
 				.insert({
 					workspace_id: workspaceId,
+					provider: "meta_whatsapp_cloud",
 					waba_id: input.wabaId,
 					phone_number_id: input.phoneNumberId,
 					phone_number_e164: input.phoneNumberE164?.trim() || "+10000000000",
@@ -1011,15 +1157,29 @@ export const readPrimaryChannelIdentifiers = async (
 			? metadataRecord.activeChannelId
 			: null;
 
-	let targetId: string | null;
+	let targetId: string | null = null;
 	if (activeChannelId) {
-		targetId = activeChannelId;
-	} else {
-		// Fall back to latest channel; create default only if none exists
+		const active = await admin
+			.from("channels")
+			.select("id")
+			.eq("id", activeChannelId)
+			.eq("workspace_id", workspaceId)
+			.eq("provider", "meta_whatsapp_cloud")
+			.maybeSingle();
+		if (active.error) {
+			throw new Error(`resolve active channel: ${active.error.message}`);
+		}
+		targetId = active.data?.id ?? null;
+	}
+
+	if (!targetId) {
+		// Fall back to latest WhatsApp channel; do not let website widgets provide
+		// Meta identifiers for credential validation.
 		const latest = await admin
 			.from("channels")
 			.select("id")
 			.eq("workspace_id", workspaceId)
+			.eq("provider", "meta_whatsapp_cloud")
 			.order("created_at", { ascending: false })
 			.limit(1)
 			.maybeSingle();
@@ -1032,8 +1192,8 @@ export const readPrimaryChannelIdentifiers = async (
 	}
 
 	if (!targetId) {
-		// No channel configured — return empty identifiers rather than creating
-		// a placeholder row that causes unique constraint violations later.
+		// No WhatsApp channel configured — return empty identifiers rather than
+		// creating a placeholder row that causes unique constraint violations later.
 		return { phone_number_id: "", waba_id: "" };
 	}
 
@@ -1042,6 +1202,7 @@ export const readPrimaryChannelIdentifiers = async (
 		.select("phone_number_id, waba_id")
 		.eq("id", targetId)
 		.eq("workspace_id", workspaceId)
+		.eq("provider", "meta_whatsapp_cloud")
 		.single();
 
 	return expectData(result.data, result.error, "read channel identifiers");

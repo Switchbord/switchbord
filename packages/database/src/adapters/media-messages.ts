@@ -25,6 +25,7 @@ const resolveWorkspaceChannel = async (
 		.from("channels")
 		.select("id, phone_number_id, is_active")
 		.eq("workspace_id", workspaceId)
+		.eq("provider", "meta_whatsapp_cloud")
 		.eq("is_active", true)
 		.order("created_at", { ascending: true })
 		.limit(1)

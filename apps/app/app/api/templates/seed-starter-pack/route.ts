@@ -119,6 +119,7 @@ export const POST = async () => {
 			.from("channels")
 			.select("id, waba_id")
 			.eq("workspace_id", session.workspaceId)
+			.eq("provider", "meta_whatsapp_cloud")
 			.limit(1)
 			.maybeSingle();
 

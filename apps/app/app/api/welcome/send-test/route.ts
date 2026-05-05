@@ -44,6 +44,14 @@ export const POST = async (request: Request) => {
 							c: string,
 							v: string,
 						) => {
+							eq: (
+								c: string,
+								v: string,
+							) => {
+								limit: (n: number) => {
+									maybeSingle: () => Promise<{ data: { id: string } | null }>;
+								};
+							};
 							limit: (n: number) => {
 								maybeSingle: () => Promise<{ data: { id: string } | null }>;
 							};
@@ -60,6 +68,7 @@ export const POST = async (request: Request) => {
 				.from("channels")
 				.select("id")
 				.eq("workspace_id", workspaceId)
+				.eq("provider", "meta_whatsapp_cloud")
 				.limit(1)
 				.maybeSingle();
 
@@ -79,6 +88,21 @@ export const POST = async (request: Request) => {
 						c: string,
 						v: string,
 					) => {
+						eq: (
+							c: string,
+							v: string,
+						) => {
+							limit: (n: number) => {
+								maybeSingle: () => Promise<{
+									data: {
+										id: string;
+										phone_number_id: string;
+										waba_id: string;
+									} | null;
+									error: { message: string } | null;
+								}>;
+							};
+						};
 						limit: (n: number) => {
 							maybeSingle: () => Promise<{
 								data: {
@@ -97,6 +121,7 @@ export const POST = async (request: Request) => {
 			.from("channels")
 			.select("id, phone_number_id, waba_id")
 			.eq("workspace_id", workspaceId)
+			.eq("provider", "meta_whatsapp_cloud")
 			.limit(1)
 			.maybeSingle();
 

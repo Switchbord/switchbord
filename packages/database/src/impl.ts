@@ -67,6 +67,7 @@ import {
 	createDraftOutboundMessageInSupabase,
 	createInboundWebhookConfigInSupabase,
 	createTemplateInSupabase,
+	createWebsiteWidgetChannel,
 	createWorkspaceChannel,
 	createWorkspaceInSupabase,
 	createWorkspaceInviteInSupabase,
@@ -588,6 +589,7 @@ export const createCampaign = async (input: {
 			.from("channels")
 			.select("id")
 			.eq("workspace_id", workspaceId)
+			.eq("provider", "meta_whatsapp_cloud")
 			.order("created_at", { ascending: true })
 			.limit(1)
 			.maybeSingle();
@@ -1191,6 +1193,17 @@ export const createChannel = async (input: {
 }): Promise<ChannelSettingsSummary> =>
 	createWorkspaceChannel(createAdminClient(), input);
 
+export const createWebsiteWidgetChannelForWorkspace = async (input: {
+	readonly workspaceId: string;
+	readonly displayName: string;
+	readonly slug: string;
+	readonly allowedOrigins?: readonly string[];
+	readonly isEnabled?: boolean;
+	readonly theme?: Record<string, unknown>;
+	readonly settings?: Record<string, unknown>;
+}): Promise<ChannelSettingsSummary> =>
+	createWebsiteWidgetChannel(createAdminClient(), input);
+
 export const updateChannel = async (input: {
 	readonly workspaceId: string;
 	readonly channelId: string;
@@ -1313,6 +1326,7 @@ export const resolveWorkspaceByPhoneNumberId = async (
 			.from("channels")
 			.select("workspace_id")
 			.eq("phone_number_id", phoneNumberId)
+			.eq("provider", "meta_whatsapp_cloud")
 			.eq("is_active", true)
 			.order("created_at", { ascending: false })
 			.maybeSingle();
@@ -1332,6 +1346,7 @@ export const resolveWorkspaceByWabaId = async (
 			.from("channels")
 			.select("workspace_id")
 			.eq("waba_id", wabaId)
+			.eq("provider", "meta_whatsapp_cloud")
 			.eq("is_active", true);
 		const workspaceIds: string[] = [
 			...new Set<string>(

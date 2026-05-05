@@ -49,6 +49,7 @@ export {
 // ─── Channels (extracted from workspaces) ───
 export {
 	buildCredentialStatus,
+	createWebsiteWidgetChannel,
 	createWorkspaceChannel,
 	deactivateWorkspaceChannel,
 	ensureDefaultChannel,
