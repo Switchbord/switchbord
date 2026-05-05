@@ -2,7 +2,7 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
-## [0.15.39] — 2026-05-05
+## v0.15.39 — 2026-05-05
 
 ### Fixed
 
@@ -15,7 +15,7 @@ All notable repository-level releases are tracked here. Dates are derived from t
 - **Outbox lease sweeper** (BORD-617) — `release_stuck_outbox_jobs(p_max_age interval)` SQL function + `apps/worker/src/jobs/stale-lease-sweep.ts` (every 5 min, 10-min lease threshold). When a worker crashes mid-job the row no longer sits in `status='running'` forever; it returns to `pending` (or `failed` on exhausted retries) within ~15 min worst case.
 - **Outbox priority constants** (BORD-616) — `packages/database/src/outbox-priorities.ts` exported as `OUTBOX_PRIORITY` from `@repo/database`. `OPERATOR_DISPATCH` is now equal to `WEBHOOK_INGEST` (both at 10) so a backlogged webhook queue can no longer starve operator outbound sends. `TEMPLATE_DISPATCH` (campaigns) stays at 40, behind real-time tiers.
 
-## [0.15.38] — 2026-05-05
+## v0.15.38 — 2026-05-05
 
 ### Added
 
