@@ -1,10 +1,19 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { APP_PACKAGE_VERSION, getAppVersionTag } from "@/lib/app-version";
-import { GET } from "./route";
+
+vi.mock("@repo/database", () => ({
+	createAdminClient: () => ({
+		from: () => ({
+			upsert: vi.fn().mockResolvedValue({ data: null, error: null }),
+		}),
+	}),
+}));
+
+const { GET } = await import("./route");
 
 describe("GET /api/version", () => {
 	it("returns the current app version with no-store cache headers", async () => {
-		const response = GET();
+		const response = await GET();
 		const payload = await response.json();
 
 		expect(payload).toEqual({
