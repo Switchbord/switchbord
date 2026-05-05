@@ -14,6 +14,7 @@ import type { Database, Json, Row } from "../../types";
 // BORD-realtime: Broadcast event helpers for real-time UI updates
 import { broadcastEvent } from "../broadcast";
 import { MESSAGE_STATUS_UPDATED } from "../broadcast-events";
+import { OUTBOX_PRIORITY } from "../outbox-priorities";
 import {
 	type MessageStatus,
 	shouldProgressStatus,
@@ -518,7 +519,10 @@ export const appendOutboundMessageInSupabase = async (
 		{
 			jobType: "message.dispatch",
 			channelId: conversation.channel_id,
-			priority: input.sendMode === "template" ? 40 : 80,
+			priority:
+				input.sendMode === "template"
+					? OUTBOX_PRIORITY.TEMPLATE_DISPATCH
+					: OUTBOX_PRIORITY.OPERATOR_DISPATCH,
 			dedupeKey: `${conversationId}:${message.id}`,
 			payload: {
 				body: input.body,

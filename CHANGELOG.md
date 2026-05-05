@@ -2,12 +2,25 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
-## [0.15.38] — 2026-05-05
+## v0.15.39 — 2026-05-05
+
+### Fixed
+
+- **Production-blocking outage** (2026-05-05 12:53–13:50 UTC): the Railway worker crashed at boot when the v0.15.38 STT runtime release added `import { downloadFile } from "@repo/storage"` as a top-level static import. Root cause was a missing `"type": "module"` declaration in `packages/storage/package.json` — Node's ESM loader treated the package as CJS and rejected the named import. 31 outbound operator messages sat in `queued` for ~50 minutes before the bad commit was reverted. This release re-lands the STT runtime with the storage package fix applied.
+
+### Added
+
+- `"type": "module"` to `packages/storage/package.json` so Node's ESM loader exposes named exports correctly. Belt-and-braces: also declared `@repo/storage` as a workspace dependency of `apps/worker` and `apps/api` so the resolver finds it directly even if a future change adds another static import.
+- **Worker boot smoke test** (`apps/worker/src/__tests__/boot.test.ts`) — spawns `tsx` in a subprocess (the same loader Railway uses, not vitest's Vite resolver) and asserts `import("@repo/database")` succeeds end-to-end. Catches the regression class that caused this outage.
+- **Outbox lease sweeper** (BORD-617) — `release_stuck_outbox_jobs(p_max_age interval)` SQL function + `apps/worker/src/jobs/stale-lease-sweep.ts` (every 5 min, 10-min lease threshold). When a worker crashes mid-job the row no longer sits in `status='running'` forever; it returns to `pending` (or `failed` on exhausted retries) within ~15 min worst case.
+- **Outbox priority constants** (BORD-616) — `packages/database/src/outbox-priorities.ts` exported as `OUTBOX_PRIORITY` from `@repo/database`. `OPERATOR_DISPATCH` is now equal to `WEBHOOK_INGEST` (both at 10) so a backlogged webhook queue can no longer starve operator outbound sends. `TEMPLATE_DISPATCH` (campaigns) stays at 40, behind real-time tiers.
+
+## v0.15.38 — 2026-05-05
 
 ### Added
 
 - **Groq STT settings page** — new dedicated `/settings/integrations/ai/groq` page with API credential card (vault-stored) and full Speech-to-Text configuration pane: transcription provider/model selection, default locale hint, post-processing LLM correction toggle with model picker, editable system prompt with Default/Clear/Save actions.
-- **Audio transcription runtime** — two-pass inbound WhatsApp voice message transcription: pass 1 via Groq Whisper or OpenRouter STT (`openai/whisper-large-v3-turbo`), pass 2 via LLM correction (default `~google/gemini-flash-latest` via OpenRouter family tag). Replaces `[audio message]` placeholder with real transcript in inbox.
+- **Audio transcription runtime** — two-pass inbound WhatsApp voice message transcription: pass 1 via Groq Whisper or OpenRouter STT (`openai/whisper-large-v3-turbo`), pass 2 via LLM correction (default `~google/gemini-flash-latest` via OpenRouter family tag). Replaces `[audio message]` placeholder with real transcript in inbox. **Note:** this release was rolled back in production due to a worker boot crash; functionality re-shipped in v0.15.39 with the underlying ESM/storage-package fix.
 - **Batch re-transcription** — "Re-transcribe existing messages" button in STT settings with cost estimation card and background processing (caps at 2000 messages per run, idempotent).
 - `groq-api-key` added to WorkspaceSecretKind and Supabase Vault.
 - `workspaces.stt_config` jsonb column for per-workspace STT configuration.
@@ -21,6 +34,13 @@ All notable repository-level releases are tracked here. Dates are derived from t
 
 - Default post-processing model set to `~google/gemini-flash-latest` (OpenRouter family tag — auto-updates to newest Gemini Flash).
 - Worker build marker bumped for Railway redeploy.
+
+## v0.15.36 — 2026-05-05
+
+### Changed
+- Inbox now receives deploy notifications in real time: a `public.app_releases` row is upserted from `/api/version` on the first request after a new build, and every authenticated client subscribes via Supabase Realtime (`postgres_changes` INSERT). Operators see a "new version available" toast with **Refresh now** / **Later** actions within seconds of a release.
+- If **Later** is chosen, a persistent banner re-prompts the user 30 minutes after dismissal. An independent idle-fallback auto-reloads the tab after 10 minutes of no mouse/keyboard activity so stragglers with pinned-but-untouched tabs don't run an outdated bundle indefinitely. The reload remains deferred while the user is focused in an editable element (input/textarea/contenteditable).
+- The 5-minute polling loop becomes a 10-minute fallback now that realtime is the primary signal.
 
 ## Versioning policy proposal — 2026-04-28
 
@@ -43,13 +63,6 @@ Release invariants:
 Normal feature/fix PRs after a release do not need to bump the version if they are not intended as a release train. They do need docs/changelog updates when behavior changes, and the next release train will collect those notes.
 
 Current mismatch to fix after this PR: only `v0.0.1` exists as a git tag, while `package.json` is `0.12.1`. Before alpha, back-mint missing tags for deliberate release points only if the referenced commits are known and stable; otherwise start strict matching at the next release train (`v0.13.0`) and document earlier sections as historical reconstruction.
-
-## v0.15.36 — 2026-05-05
-
-### Changed
-- Inbox now receives deploy notifications in real time: a `public.app_releases` row is upserted from `/api/version` on the first request after a new build, and every authenticated client subscribes via Supabase Realtime (`postgres_changes` INSERT). Operators see a "new version available" toast with **Refresh now** / **Later** actions within seconds of a release.
-- If **Later** is chosen, a persistent banner re-prompts the user 30 minutes after dismissal. An independent idle-fallback auto-reloads the tab after 10 minutes of no mouse/keyboard activity so stragglers with pinned-but-untouched tabs don't run an outdated bundle indefinitely. The reload remains deferred while the user is focused in an editable element (input/textarea/contenteditable).
-- The 5-minute polling loop becomes a 10-minute fallback now that realtime is the primary signal.
 
 ## v0.15.35 — 2026-05-04
 

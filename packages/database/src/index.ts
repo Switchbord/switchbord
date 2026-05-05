@@ -1,5 +1,10 @@
 export { sendInviteEmail } from "@repo/email";
 export type {
+	TranscribeAudioInput,
+	TranscriptionResult,
+} from "./adapters/audio-transcription";
+export { transcribeAudioMessage } from "./adapters/audio-transcription";
+export type {
 	CampaignComparisonRow as CampaignComparisonRowV2,
 	CampaignComparisonSortKey,
 	CampaignTimeSeriesPoint,
@@ -252,6 +257,7 @@ export {
 } from "./impl";
 export * from "./insights";
 export * from "./messaging-events";
+export { OUTBOX_PRIORITY, type OutboxPriority } from "./outbox-priorities";
 export {
 	type CostBreakdown,
 	calculateCost,
