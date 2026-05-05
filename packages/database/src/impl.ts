@@ -91,6 +91,7 @@ import {
 	getUsageStatsFromSupabase,
 	getUserWorkspacesFromSupabase,
 	getWebhookEventByIdFromSupabase,
+	getWebsiteWidgetChannelBySlug,
 	getWorkspaceAccessSettingsFromSupabase,
 	getWorkspaceContextFromSupabase,
 	getWorkspaceInviteByToken,
@@ -115,6 +116,7 @@ import {
 	listTemplatesFromSupabase,
 	listWebhookDeliveriesFromSupabase,
 	listWebhookRejectionsFromSupabase,
+	listWebsiteWidgetChannels,
 	listWhatsappProviderAccounts,
 	listWorkspaceChannels,
 	listWorkspaceMembersInSupabase,
@@ -140,6 +142,7 @@ import {
 	revokeWorkspaceInviteInSupabase,
 	scheduleCampaignInSupabase,
 	setDefaultWorkspaceChannel,
+	setWebsiteWidgetChannelEnabled,
 	startConversationForContactInSupabase,
 	syncContactInSupabase,
 	syncTemplatesFromMetaInSupabase,
@@ -153,6 +156,7 @@ import {
 	updateDeveloperIntegrationsInSupabase,
 	updateInboundWebhookConfigInSupabase,
 	updateTemplateOrganizationInSupabase,
+	updateWebsiteWidgetChannel,
 	updateWorkspaceChannel,
 	updateWorkspaceMemberRoleInSupabase,
 	updateWorkspaceProfileInSupabase,
@@ -1201,8 +1205,40 @@ export const createWebsiteWidgetChannelForWorkspace = async (input: {
 	readonly isEnabled?: boolean;
 	readonly theme?: Record<string, unknown>;
 	readonly settings?: Record<string, unknown>;
+	readonly forms?: Record<string, unknown>;
 }): Promise<ChannelSettingsSummary> =>
 	createWebsiteWidgetChannel(createAdminClient(), input);
+
+export const listWebsiteWidgetChannelsForWorkspace = async (
+	workspaceId: string,
+): Promise<readonly ChannelSettingsSummary[]> =>
+	listWebsiteWidgetChannels(createAdminClient(), workspaceId);
+
+export const getWebsiteWidgetChannelBySlugForWorkspace = async (
+	workspaceId: string,
+	slug: string,
+): Promise<ChannelSettingsSummary | null> =>
+	getWebsiteWidgetChannelBySlug(createAdminClient(), slug, workspaceId);
+
+export const updateWebsiteWidgetChannelForWorkspace = async (input: {
+	readonly workspaceId: string;
+	readonly channelId: string;
+	readonly displayName?: string;
+	readonly slug?: string;
+	readonly allowedOrigins?: readonly string[];
+	readonly isEnabled?: boolean;
+	readonly theme?: Record<string, unknown>;
+	readonly settings?: Record<string, unknown>;
+	readonly forms?: Record<string, unknown>;
+}): Promise<ChannelSettingsSummary> =>
+	updateWebsiteWidgetChannel(createAdminClient(), input);
+
+export const setWebsiteWidgetEnabledForWorkspace = async (input: {
+	readonly workspaceId: string;
+	readonly channelId: string;
+	readonly isEnabled: boolean;
+}): Promise<ChannelSettingsSummary> =>
+	setWebsiteWidgetChannelEnabled(createAdminClient(), input);
 
 export const updateChannel = async (input: {
 	readonly workspaceId: string;

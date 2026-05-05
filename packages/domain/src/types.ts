@@ -312,11 +312,16 @@ export interface OperatorAccessState {
 export type ChannelProvider = "meta_whatsapp_cloud" | "website_widget";
 
 export interface WebsiteWidgetChannelSummary {
+	readonly id?: string;
+	readonly channelId?: string;
 	readonly slug: string;
 	readonly isEnabled: boolean;
 	readonly allowedOrigins: readonly string[];
 	readonly theme: Record<string, unknown>;
 	readonly settings: Record<string, unknown>;
+	readonly forms?: Record<string, unknown>;
+	readonly createdAt?: string;
+	readonly updatedAt?: string;
 }
 
 export interface ChannelSettingsSummary {

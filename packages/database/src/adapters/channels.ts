@@ -61,11 +61,17 @@ type WorkspaceChannelRow = {
 };
 
 type WebsiteWidgetChannelRow = {
+	readonly id?: string | null;
+	readonly workspace_id?: string;
+	readonly channel_id?: string;
 	readonly slug: string;
 	readonly is_enabled: boolean;
 	readonly allowed_origins: readonly string[] | null;
 	readonly theme: Json | null;
 	readonly settings: Json | null;
+	readonly forms?: Json | null;
+	readonly created_at?: string | null;
+	readonly updated_at?: string | null;
 };
 
 export type WorkspaceChannelInput = {
@@ -89,6 +95,19 @@ export type WebsiteWidgetChannelInput = {
 	readonly isEnabled?: boolean;
 	readonly theme?: Record<string, unknown>;
 	readonly settings?: Record<string, unknown>;
+	readonly forms?: Record<string, unknown>;
+};
+
+export type WebsiteWidgetChannelUpdateInput = {
+	readonly workspaceId: string;
+	readonly channelId: string;
+	readonly displayName?: string;
+	readonly slug?: string;
+	readonly allowedOrigins?: readonly string[];
+	readonly isEnabled?: boolean;
+	readonly theme?: Record<string, unknown>;
+	readonly settings?: Record<string, unknown>;
+	readonly forms?: Record<string, unknown>;
 };
 
 const isNumericPhoneNumberId = (value: string | null | undefined) =>
@@ -156,11 +175,22 @@ const mapWorkspaceChannel = (
 		typeof channel.updated_at === "string" ? channel.updated_at : undefined,
 	websiteWidget: websiteWidget
 		? {
+				id: websiteWidget.id ?? undefined,
+				channelId: websiteWidget.channel_id ?? channel.id,
 				slug: websiteWidget.slug,
 				isEnabled: websiteWidget.is_enabled,
 				allowedOrigins: websiteWidget.allowed_origins ?? [],
 				theme: toRecord(websiteWidget.theme),
 				settings: toRecord(websiteWidget.settings),
+				forms: toRecord(websiteWidget.forms),
+				createdAt:
+					typeof websiteWidget.created_at === "string"
+						? websiteWidget.created_at
+						: undefined,
+				updatedAt:
+					typeof websiteWidget.updated_at === "string"
+						? websiteWidget.updated_at
+						: undefined,
 			}
 		: undefined,
 	// BORD-369: MM API settings (columns may not be in generated types yet)
@@ -439,8 +469,11 @@ export const createWebsiteWidgetChannel = async (
 			allowed_origins: [...(input.allowedOrigins ?? [])],
 			theme: toJson(input.theme ?? {}),
 			settings: toJson(input.settings ?? {}),
+			forms: toJson(input.forms ?? {}),
 		})
-		.select("slug, is_enabled, allowed_origins, theme, settings")
+		.select(
+			"id, channel_id, slug, is_enabled, allowed_origins, theme, settings, forms, created_at, updated_at",
+		)
 		.single();
 	if (widgetInsert.error) {
 		// Avoid leaving an active orphan channel if slug/config insertion fails.
@@ -461,6 +494,177 @@ export const createWebsiteWidgetChannel = async (
 	});
 	return mapWorkspaceChannel(channel, null, websiteWidget);
 };
+
+const readWebsiteWidgetChannelConfig = async (
+	admin: SupabaseClient<Database>,
+	input: { readonly workspaceId: string; readonly channelId: string },
+): Promise<WebsiteWidgetChannelRow | null> => {
+	// biome-ignore lint/suspicious/noExplicitAny: website_widget_channels is intentionally introduced before generated types refresh.
+	const result = await (admin as any)
+		.from("website_widget_channels")
+		.select(
+			"id, channel_id, slug, is_enabled, allowed_origins, theme, settings, forms, created_at, updated_at",
+		)
+		.eq("workspace_id", input.workspaceId)
+		.eq("channel_id", input.channelId)
+		.maybeSingle();
+	if (result.error) {
+		throw new Error(`read website widget channel: ${result.error.message}`);
+	}
+	return (result.data as WebsiteWidgetChannelRow | null) ?? null;
+};
+
+export const getWebsiteWidgetChannelBySlug = async (
+	admin: SupabaseClient<Database>,
+	slug: string,
+	workspaceId?: string,
+): Promise<ChannelSettingsSummary | null> => {
+	// biome-ignore lint/suspicious/noExplicitAny: website_widget_channels is intentionally introduced before generated types refresh.
+	let query = (admin as any)
+		.from("website_widget_channels")
+		.select(
+			"id, workspace_id, channel_id, slug, is_enabled, allowed_origins, theme, settings, forms, created_at, updated_at",
+		)
+		.eq("slug", slug);
+	if (workspaceId) {
+		query = query.eq("workspace_id", workspaceId);
+	}
+	const widget = await query.maybeSingle();
+	if (widget.error) {
+		throw new Error(`read website widget by slug: ${widget.error.message}`);
+	}
+	if (!widget.data) return null;
+	const config = widget.data as WebsiteWidgetChannelRow;
+	const channel = await readWorkspaceChannelRow(admin, {
+		workspaceId: config.workspace_id ?? "",
+		channelId: config.channel_id ?? "",
+	});
+	if (channel.provider !== "website_widget") return null;
+	return mapWorkspaceChannel(channel, null, config);
+};
+
+export const listWebsiteWidgetChannels = async (
+	admin: SupabaseClient<Database>,
+	workspaceId: string,
+): Promise<readonly ChannelSettingsSummary[]> => {
+	// biome-ignore lint/suspicious/noExplicitAny: website_widget_channels is intentionally introduced before generated types refresh.
+	const widgets = await (admin as any)
+		.from("website_widget_channels")
+		.select(
+			"id, channel_id, slug, is_enabled, allowed_origins, theme, settings, forms, created_at, updated_at",
+		)
+		.eq("workspace_id", workspaceId)
+		.order("created_at", { ascending: false });
+	if (widgets.error) {
+		throw new Error(`list website widget channels: ${widgets.error.message}`);
+	}
+	const configs = (widgets.data ?? []) as WebsiteWidgetChannelRow[];
+	if (configs.length === 0) return [];
+	const channelIds = configs
+		.map((config) => config.channel_id)
+		.filter((id): id is string => typeof id === "string" && id.length > 0);
+	if (channelIds.length === 0) return [];
+	// biome-ignore lint/suspicious/noExplicitAny: nullable provider fields may lag generated types.
+	const channels = await (admin as any)
+		.from("channels")
+		.select(CHANNEL_SELECT)
+		.eq("workspace_id", workspaceId)
+		.eq("provider", "website_widget")
+		.in("id", channelIds)
+		.order("created_at", { ascending: false });
+	if (channels.error) {
+		throw new Error(
+			`list website widget channel rows: ${channels.error.message}`,
+		);
+	}
+	const configByChannelId = new Map(
+		configs.map((config) => [config.channel_id, config] as const),
+	);
+	return ((channels.data ?? []) as WorkspaceChannelRow[]).map((channel) =>
+		mapWorkspaceChannel(channel, null, configByChannelId.get(channel.id)),
+	);
+};
+
+export const updateWebsiteWidgetChannel = async (
+	admin: SupabaseClient<Database>,
+	input: WebsiteWidgetChannelUpdateInput,
+): Promise<ChannelSettingsSummary> => {
+	const existing = await readWorkspaceChannelRow(admin, {
+		workspaceId: input.workspaceId,
+		channelId: input.channelId,
+	});
+	if (existing.provider !== "website_widget") {
+		throw new Error(WORKSPACE_CHANNEL_NOT_FOUND_ERROR);
+	}
+	const configPatch = {
+		...(input.slug !== undefined ? { slug: input.slug } : {}),
+		...(input.isEnabled !== undefined ? { is_enabled: input.isEnabled } : {}),
+		...(input.allowedOrigins !== undefined
+			? { allowed_origins: [...input.allowedOrigins] }
+			: {}),
+		...(input.theme !== undefined ? { theme: toJson(input.theme) } : {}),
+		...(input.settings !== undefined
+			? { settings: toJson(input.settings) }
+			: {}),
+		...(input.forms !== undefined ? { forms: toJson(input.forms) } : {}),
+	} satisfies Record<string, unknown>;
+	let websiteWidget = await readWebsiteWidgetChannelConfig(admin, {
+		workspaceId: input.workspaceId,
+		channelId: input.channelId,
+	});
+	if (Object.keys(configPatch).length > 0) {
+		// Update config first so a slug/config validation failure cannot leave a
+		// partially renamed parent channel row.
+		// biome-ignore lint/suspicious/noExplicitAny: website_widget_channels is intentionally introduced before generated types refresh.
+		const update = await (admin as any)
+			.from("website_widget_channels")
+			.update(configPatch)
+			.eq("workspace_id", input.workspaceId)
+			.eq("channel_id", input.channelId)
+			.select(
+				"id, channel_id, slug, is_enabled, allowed_origins, theme, settings, forms, created_at, updated_at",
+			)
+			.single();
+		websiteWidget = expectData(
+			update.data,
+			update.error,
+			"update website widget channel config",
+		) as WebsiteWidgetChannelRow;
+	}
+	if (input.displayName !== undefined) {
+		// biome-ignore lint/suspicious/noExplicitAny: nullable provider fields may lag generated types.
+		const channelUpdate = await (admin as any)
+			.from("channels")
+			.update({ display_name: input.displayName })
+			.eq("id", input.channelId)
+			.eq("workspace_id", input.workspaceId)
+			.eq("provider", "website_widget");
+		if (channelUpdate.error) {
+			throw new Error(
+				`update website widget channel: ${channelUpdate.error.message}`,
+			);
+		}
+	}
+	const channel = await readWorkspaceChannelRow(admin, {
+		workspaceId: input.workspaceId,
+		channelId: input.channelId,
+	});
+	return mapWorkspaceChannel(channel, null, websiteWidget);
+};
+
+export const setWebsiteWidgetChannelEnabled = async (
+	admin: SupabaseClient<Database>,
+	input: {
+		readonly workspaceId: string;
+		readonly channelId: string;
+		readonly isEnabled: boolean;
+	},
+): Promise<ChannelSettingsSummary> =>
+	updateWebsiteWidgetChannel(admin, {
+		workspaceId: input.workspaceId,
+		channelId: input.channelId,
+		isEnabled: input.isEnabled,
+	});
 
 export const createWorkspaceChannel = async (
 	admin: SupabaseClient<Database>,

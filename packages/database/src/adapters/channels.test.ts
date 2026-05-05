@@ -3,8 +3,12 @@ import {
 	createWebsiteWidgetChannel,
 	createWorkspaceChannel,
 	deactivateWorkspaceChannel,
+	getWebsiteWidgetChannelBySlug,
+	listWebsiteWidgetChannels,
 	listWorkspaceChannels,
 	resolveWorkspaceChannel,
+	setWebsiteWidgetChannelEnabled,
+	updateWebsiteWidgetChannel,
 	updateWorkspaceChannel,
 	WORKSPACE_CHANNEL_AMBIGUOUS_ERROR,
 	WORKSPACE_CHANNEL_NOT_FOUND_ERROR,
@@ -222,11 +226,14 @@ const createFakeAdmin = (db: FakeDb) => {
 	}
 
 	return {
+		db,
 		from(table: keyof FakeDb) {
 			return new Query(table);
 		},
 	};
 };
+
+const asAdmin = (db: FakeDb) => createFakeAdmin(db) as never;
 
 const createDb = (overrides: Partial<FakeDb> = {}): FakeDb => ({
 	audit_logs: [],
@@ -413,6 +420,7 @@ describe("website widget channel foundation", () => {
 				allowedOrigins: ["https://switchbord.ai"],
 				theme: { accent: "#111827" },
 				settings: { welcomeMessage: "How can we help?" },
+				forms: { prechat: { enabled: false } },
 			}),
 		).resolves.toMatchObject({
 			provider: "website_widget",
@@ -424,6 +432,7 @@ describe("website widget channel foundation", () => {
 				slug: "switchbord-support",
 				allowedOrigins: ["https://switchbord.ai"],
 				isEnabled: true,
+				forms: { prechat: { enabled: false } },
 			},
 		});
 
@@ -446,10 +455,112 @@ describe("website widget channel foundation", () => {
 				allowed_origins: ["https://switchbord.ai"],
 				theme: { accent: "#111827" },
 				settings: { welcomeMessage: "How can we help?" },
+				forms: { prechat: { enabled: false } },
 			}),
 		]);
 		expect(db.whatsapp_provider_accounts).toHaveLength(0);
 		expect(db.phone_number_routing).toHaveLength(0);
+	});
+
+	it("lists, reads, updates, and disables widget channels with workspace scope", async () => {
+		const db = createDb();
+		const admin = asAdmin(db);
+
+		const created = await createWebsiteWidgetChannel(admin, {
+			workspaceId: "ws-1",
+			displayName: "Website chat",
+			slug: "switchbord-support",
+			allowedOrigins: ["https://switchbord.ai"],
+		});
+		const channelId = created.id;
+
+		await expect(
+			listWebsiteWidgetChannels(admin, "ws-1"),
+		).resolves.toMatchObject([
+			{
+				id: channelId,
+				provider: "website_widget",
+				displayName: "Website chat",
+				websiteWidget: { slug: "switchbord-support" },
+			},
+		]);
+		await expect(
+			getWebsiteWidgetChannelBySlug(admin, "switchbord-support"),
+		).resolves.toMatchObject({
+			id: channelId,
+			provider: "website_widget",
+			websiteWidget: { slug: "switchbord-support" },
+		});
+
+		await expect(
+			updateWebsiteWidgetChannel(admin, {
+				workspaceId: "ws-1",
+				channelId,
+				displayName: "Support widget",
+				slug: "support-widget",
+				allowedOrigins: ["https://switchbord.ai", "https://app.switchbord.ai"],
+				theme: { accent: "#ec4899" },
+				settings: { welcomeMessage: "Need help?" },
+				forms: { prechat: { enabled: true } },
+			}),
+		).resolves.toMatchObject({
+			displayName: "Support widget",
+			websiteWidget: {
+				slug: "support-widget",
+				allowedOrigins: ["https://switchbord.ai", "https://app.switchbord.ai"],
+				theme: { accent: "#ec4899" },
+				settings: { welcomeMessage: "Need help?" },
+				forms: { prechat: { enabled: true } },
+			},
+		});
+
+		await expect(
+			setWebsiteWidgetChannelEnabled(admin, {
+				workspaceId: "ws-1",
+				channelId,
+				isEnabled: false,
+			}),
+		).resolves.toMatchObject({
+			websiteWidget: { isEnabled: false },
+		});
+		expect(db.channels[0]).toMatchObject({ display_name: "Support widget" });
+		expect(db.website_widget_channels[0]).toMatchObject({
+			slug: "support-widget",
+			is_enabled: false,
+		});
+	});
+
+	it("does not resolve widget slugs from another workspace", async () => {
+		const db = createDb({
+			channels: [
+				createChannel({
+					id: "foreign-widget",
+					workspace_id: "ws-2",
+					provider: "website_widget",
+					phone_number_id: null,
+					phone_number_e164: null,
+					waba_id: null,
+				}),
+			],
+			website_widget_channels: [
+				{
+					id: "widget-foreign",
+					workspace_id: "ws-1",
+					channel_id: "foreign-widget",
+					provider: "website_widget",
+					slug: "bad-cross-tenant",
+					is_enabled: true,
+					allowed_origins: [],
+					theme: {},
+					settings: {},
+					forms: {},
+				},
+			],
+		});
+
+		await expect(
+			getWebsiteWidgetChannelBySlug(asAdmin(db), "bad-cross-tenant"),
+		).rejects.toThrow(WORKSPACE_CHANNEL_NOT_FOUND_ERROR);
 	});
 });
 
