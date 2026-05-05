@@ -383,7 +383,8 @@ export type WorkspaceSecretKind =
 	| "anthropic-api-key"
 	| "openrouter-api-key"
 	// Voice / conversational AI (BORD-322)
-	| "elevenlabs-api-key";
+	| "elevenlabs-api-key"
+	| "groq-api-key";
 
 export type CredentialValidationDetails = {
 	readonly endpoint?: string;

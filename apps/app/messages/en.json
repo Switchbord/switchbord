@@ -240,6 +240,7 @@
 				"messaging": "Messaging",
 				"aiProviders": "AI providers",
 				"voiceElevenLabs": "Voice (ElevenLabs)",
+				"groq": "Groq",
 				"data": "Data",
 				"webhooksApi": "Webhooks & API",
 				"developers": "Developers",

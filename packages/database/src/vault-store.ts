@@ -49,6 +49,7 @@ const workspaceSecretNames: Record<WorkspaceSecretKind, string> = {
 	"anthropic-api-key": "Anthropic API key",
 	"openrouter-api-key": "OpenRouter API key",
 	"elevenlabs-api-key": "ElevenLabs API key",
+	"groq-api-key": "Groq API key",
 };
 
 // ── Supabase RPC availability ──────────────────────────────────────────────

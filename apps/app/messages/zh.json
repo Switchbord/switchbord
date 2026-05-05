@@ -239,6 +239,7 @@
 				"messaging": "消息",
 				"aiProviders": "AI 提供商",
 				"voiceElevenLabs": "语音 (ElevenLabs)",
+				"groq": "Groq",
 				"data": "数据",
 				"webhooksApi": "Webhooks & API",
 				"developers": "开发者",

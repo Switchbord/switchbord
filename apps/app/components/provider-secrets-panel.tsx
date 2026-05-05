@@ -161,6 +161,7 @@ export const ProviderSecretsPanel = ({
 		"anthropic-api-key": "",
 		"openrouter-api-key": "",
 		"elevenlabs-api-key": "",
+		"groq-api-key": "",
 	});
 
 	// Per-credential save state
@@ -174,6 +175,7 @@ export const ProviderSecretsPanel = ({
 		"anthropic-api-key": initialCredState,
 		"openrouter-api-key": initialCredState,
 		"elevenlabs-api-key": initialCredState,
+		"groq-api-key": initialCredState,
 	});
 
 	const [validationState, setValidationState] = useState<ValidationState>({

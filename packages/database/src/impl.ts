@@ -1249,7 +1249,8 @@ export const updateWorkspaceSecrets = async (input: {
 			| "openai-api-key"
 			| "anthropic-api-key"
 			| "openrouter-api-key"
-			| "elevenlabs-api-key";
+			| "elevenlabs-api-key"
+			| "groq-api-key";
 		readonly value: string;
 	}>;
 }): Promise<SettingsOverview> => {

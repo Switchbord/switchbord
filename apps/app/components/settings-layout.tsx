@@ -11,6 +11,7 @@ import {
 	GlobeIcon,
 	InboxIcon,
 	MessageSquareIcon,
+	MicIcon,
 	PlugZapIcon,
 	SettingsIcon,
 	UsersIcon,
@@ -119,6 +120,12 @@ const NAV_GROUPS: readonly SettingsNavGroup[] = [
 				contactCenterHidden: true,
 			},
 			{
+				labelKey: "items.groq",
+				href: "/settings/integrations/ai/groq" as Route,
+				icon: <MicIcon className="size-4" />,
+				contactCenterHidden: true,
+			},
+			{
 				labelKey: "items.data",
 				href: "/settings/customer-data" as Route,
 				icon: <DatabaseIcon className="size-4" />,
@@ -178,7 +185,8 @@ const isActivePath = (href: string, pathname: string): boolean => {
 	if (
 		href === "/settings/integrations/ai/providers" &&
 		pathname.startsWith("/settings/integrations/ai") &&
-		!pathname.startsWith("/settings/integrations/ai/elevenlabs")
+		!pathname.startsWith("/settings/integrations/ai/elevenlabs") &&
+		!pathname.startsWith("/settings/integrations/ai/groq")
 	)
 		return true;
 	// Special: /settings/channel redirects to whatsapp
