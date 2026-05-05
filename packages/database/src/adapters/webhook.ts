@@ -871,6 +871,19 @@ export const processStoredWebhookEventInSupabase = async (
 			);
 		}
 
+		// BORD-342: download Meta-hosted media and re-host in our bucket.
+		// Best-effort — `resolveInboundMedia` returns null for non-media
+		// types and never throws. Extracted to a variable so the audio
+		// transcription job can reference mediaS3Key below.
+		const resolvedMedia =
+			(await resolveInboundMedia(
+				context.workspaceId,
+				message.providerMessageId,
+				message.type,
+				message.raw,
+				message.media,
+			)) ?? undefined;
+
 		const persistedMessage = await upsertInboundMessage(admin, {
 			workspaceId: context.workspaceId,
 			conversationId: conversation.id,
@@ -885,17 +898,7 @@ export const processStoredWebhookEventInSupabase = async (
 			buttonId: message.buttonId,
 			buttonTitle: message.buttonTitle,
 			replyKind: message.replyKind,
-			// BORD-342: download Meta-hosted media and re-host in our bucket.
-			// Best-effort — `resolveInboundMedia` returns null for non-media
-			// types and never throws.
-			media:
-				(await resolveInboundMedia(
-					context.workspaceId,
-					message.providerMessageId,
-					message.type,
-					message.raw,
-					message.media,
-				)) ?? undefined,
+			media: resolvedMedia,
 		});
 		await insertMessageEvent(admin, {
 			workspaceId: context.workspaceId,
@@ -941,6 +944,31 @@ export const processStoredWebhookEventInSupabase = async (
 			message.body ?? "",
 			context.workspaceId,
 		);
+
+		// BORD-XXX: Queue audio transcription job (best-effort, idempotent)
+		if (message.type === "audio" && resolvedMedia?.mediaS3Key) {
+			try {
+				await queueOutboxJobInSupabase(
+					admin,
+					{
+						jobType: "audio.transcribe",
+						priority: 15, // after real-time message dispatch (priority 80) but before batch (150)
+						dedupeKey: `audio.transcribe:${persistedMessage.id}`,
+						payload: {
+							messageId: persistedMessage.id,
+							conversationId: conversation.id,
+							mediaS3Key: resolvedMedia.mediaS3Key,
+							mediaMimeType: resolvedMedia.mediaMimeType ?? null,
+						} as Json,
+					},
+					context.workspaceId,
+				);
+			} catch (transcribeQueueErr) {
+				console.warn(
+					`[processStoredWebhookEvent] audio transcription queue failed for message ${persistedMessage.id}: ${String(transcribeQueueErr)}`,
+				);
+			}
+		}
 
 		const inboundButtonId =
 			message.buttonId ?? extractInboundButtonId(message.type, message.raw);

@@ -1,5 +1,10 @@
 export { sendInviteEmail } from "@repo/email";
 export type {
+	TranscribeAudioInput,
+	TranscriptionResult,
+} from "./adapters/audio-transcription";
+export { transcribeAudioMessage } from "./adapters/audio-transcription";
+export type {
 	CampaignComparisonRow as CampaignComparisonRowV2,
 	CampaignComparisonSortKey,
 	CampaignTimeSeriesPoint,
