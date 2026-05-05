@@ -512,6 +512,8 @@ interface InnerSidebarProps {
 	onSelect: (id: string) => void;
 	unreadOnly: boolean;
 	onUnreadToggle: (v: boolean) => void;
+	unrespondedOnly: boolean;
+	onUnrespondedToggle: (v: boolean) => void;
 	activeSection: string;
 	onSectionChange: (id: string) => void;
 	searchInputRef?: React.RefObject<HTMLInputElement | null>;
@@ -539,6 +541,8 @@ const InnerSidebar = ({
 	onSelect,
 	unreadOnly,
 	onUnreadToggle,
+	unrespondedOnly,
+	onUnrespondedToggle,
 	activeSection,
 	onSectionChange,
 	searchInputRef,
@@ -616,6 +620,10 @@ const InnerSidebar = ({
 	const selectedLabelSet = new Set(selectedLabelIds);
 	const filtered = sectionConversations.filter((c) => {
 		if (unreadOnly && c.unreadCount === 0) return false;
+		if (unrespondedOnly) {
+			const lastMsg = getLatestConversationMessage(c);
+			if (lastMsg?.direction !== "inbound") return false;
+		}
 		if (selectedLabelSet.size > 0) {
 			const labelIds = new Set([
 				...(conversationLabelsMap?.[c.id]?.map((label) => label.id) ?? []),
@@ -717,21 +725,48 @@ const InnerSidebar = ({
 										"titleFallback",
 								)}
 							</span>
-							<button
-								type="button"
-								onClick={() => onUnreadToggle(!unreadOnly)}
-								className={cn(
-									"rounded px-1.5 py-0.5 text-[10px] font-medium transition-colors",
-									unreadOnly
-										? "bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-950/30 dark:text-emerald-400 dark:border-emerald-800"
-										: "text-sidebar-foreground/50 hover:text-sidebar-foreground",
-								)}
-								title={
-									unreadOnly ? t("showingUnreadOnly") : t("showUnreadOnly")
-								}
-							>
-								{t("unread")}
-							</button>
+							<div className="flex items-center gap-1">
+								<button
+									type="button"
+									onClick={() => {
+										const next = !unreadOnly;
+										onUnreadToggle(next);
+										if (next && unrespondedOnly) onUnrespondedToggle(false);
+									}}
+									className={cn(
+										"rounded px-1.5 py-0.5 text-[10px] font-medium transition-colors",
+										unreadOnly
+											? "bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-950/30 dark:text-emerald-400 dark:border-emerald-800"
+											: "text-sidebar-foreground/50 hover:text-sidebar-foreground",
+									)}
+									title={
+										unreadOnly ? t("showingUnreadOnly") : t("showUnreadOnly")
+									}
+								>
+									{t("unread")}
+								</button>
+								<button
+									type="button"
+									onClick={() => {
+										const next = !unrespondedOnly;
+										onUnrespondedToggle(next);
+										if (next && unreadOnly) onUnreadToggle(false);
+									}}
+									className={cn(
+										"rounded px-1.5 py-0.5 text-[10px] font-medium transition-colors",
+										unrespondedOnly
+											? "bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-950/30 dark:text-emerald-400 dark:border-emerald-800"
+											: "text-sidebar-foreground/50 hover:text-sidebar-foreground",
+									)}
+									title={
+										unrespondedOnly
+											? t("showingUnrespondedOnly")
+											: t("showUnrespondedOnly")
+									}
+								>
+									{t("unresponded")}
+								</button>
+							</div>
 						</div>
 						<div className="mb-2 flex flex-wrap gap-1.5">
 							<AssigneeFilterMenu
@@ -832,6 +867,8 @@ export interface InboxSidebarProps {
 	onSelect: (id: string) => void;
 	unreadOnly: boolean;
 	onUnreadToggle: (v: boolean) => void;
+	unrespondedOnly: boolean;
+	onUnrespondedToggle: (v: boolean) => void;
 	searchInputRef?: React.RefObject<HTMLInputElement | null>;
 	onSearchSelectConversation?: (id: string) => void;
 	conversationLabelsMap?: Record<string, ConversationLabel[]>;
@@ -858,6 +895,8 @@ export const InboxSidebar = ({
 	onSelect,
 	unreadOnly,
 	onUnreadToggle,
+	unrespondedOnly,
+	onUnrespondedToggle,
 	searchInputRef,
 	onSearchSelectConversation,
 	conversationLabelsMap,
@@ -892,6 +931,8 @@ export const InboxSidebar = ({
 				onSelect={onSelect}
 				unreadOnly={unreadOnly}
 				onUnreadToggle={onUnreadToggle}
+				unrespondedOnly={unrespondedOnly}
+				onUnrespondedToggle={onUnrespondedToggle}
 				activeSection={activeSection}
 				onSectionChange={handleSectionChange}
 				searchInputRef={searchInputRef}

@@ -850,6 +850,9 @@
 			"showingUnreadOnly": "Solo non lette attivo",
 			"showUnreadOnly": "Mostra solo non lette",
 			"unread": "Non lette",
+			"showingUnrespondedOnly": "Solo senza risposta attivo",
+			"showUnrespondedOnly": "Mostra solo senza risposta",
+			"unresponded": "Senza risposta",
 			"mineFilter": "Mie",
 			"titleFallback": "Conversazioni",
 			"empty": {
@@ -888,6 +891,7 @@
 				"archived": "Archivio"
 			},
 			"unread": "Non lette",
+			"unresponded": "Senza risposta",
 			"searchPlaceholder": "Cerca conversazioni",
 			"empty": {
 				"title": "Nessuna conversazione",

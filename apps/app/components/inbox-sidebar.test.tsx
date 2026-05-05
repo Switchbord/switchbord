@@ -81,8 +81,10 @@ describe("InboxSidebar", () => {
 				]}
 				onSelect={() => {}}
 				onUnreadToggle={() => {}}
+				onUnrespondedToggle={() => {}}
 				selectedId={null}
 				unreadOnly={false}
+				unrespondedOnly={false}
 			>
 				<div />
 			</InboxSidebar>,
@@ -133,8 +135,10 @@ describe("InboxSidebar", () => {
 				]}
 				onSelect={() => {}}
 				onUnreadToggle={() => {}}
+				onUnrespondedToggle={() => {}}
 				selectedId={null}
 				unreadOnly={false}
+				unrespondedOnly={false}
 			>
 				<div />
 			</InboxSidebar>,
@@ -177,8 +181,10 @@ describe("InboxSidebar", () => {
 				]}
 				onSelect={() => {}}
 				onUnreadToggle={() => {}}
+				onUnrespondedToggle={() => {}}
 				selectedId={null}
 				unreadOnly={false}
+				unrespondedOnly={false}
 			>
 				<div />
 			</InboxSidebar>,
@@ -217,8 +223,10 @@ describe("InboxSidebar", () => {
 				]}
 				onSelect={() => {}}
 				onUnreadToggle={() => {}}
+				onUnrespondedToggle={() => {}}
 				selectedId={null}
 				unreadOnly={false}
+				unrespondedOnly={false}
 			>
 				<div />
 			</InboxSidebar>,
@@ -267,8 +275,10 @@ describe("InboxSidebar", () => {
 				]}
 				onSelect={() => {}}
 				onUnreadToggle={() => {}}
+				onUnrespondedToggle={() => {}}
 				selectedId={null}
 				unreadOnly={false}
+				unrespondedOnly={false}
 			>
 				<div />
 			</InboxSidebar>,
@@ -320,8 +330,10 @@ describe("InboxSidebar", () => {
 				selectedLabelIds={["label-urgent"]}
 				onSelect={() => {}}
 				onUnreadToggle={() => {}}
+				onUnrespondedToggle={() => {}}
 				selectedId={null}
 				unreadOnly={false}
+				unrespondedOnly={false}
 			>
 				<div />
 			</InboxSidebar>,
@@ -358,8 +370,10 @@ describe("InboxSidebar", () => {
 				selectedLabelIds={["label-urgent"]}
 				onSelect={() => {}}
 				onUnreadToggle={() => {}}
+				onUnrespondedToggle={() => {}}
 				selectedId={null}
 				unreadOnly={false}
+				unrespondedOnly={false}
 			>
 				<div />
 			</InboxSidebar>,
@@ -391,8 +405,10 @@ describe("InboxSidebar", () => {
 				onLabelFilterChange={onLabelFilterChange}
 				onSelect={() => {}}
 				onUnreadToggle={() => {}}
+				onUnrespondedToggle={() => {}}
 				selectedId={null}
 				unreadOnly={false}
+				unrespondedOnly={false}
 			>
 				<div />
 			</InboxSidebar>,
@@ -420,8 +436,10 @@ describe("InboxSidebar", () => {
 				]}
 				onSelect={() => {}}
 				onUnreadToggle={() => {}}
+				onUnrespondedToggle={() => {}}
 				selectedId="selected"
 				unreadOnly={false}
+				unrespondedOnly={false}
 			>
 				<div />
 			</InboxSidebar>,
@@ -451,8 +469,10 @@ describe("InboxSidebar", () => {
 					]}
 					onSelect={() => {}}
 					onUnreadToggle={() => {}}
+					onUnrespondedToggle={() => {}}
 					selectedId="selected"
 					unreadOnly={false}
+					unrespondedOnly={false}
 				>
 					<div />
 				</InboxSidebar>
@@ -473,5 +493,74 @@ describe("InboxSidebar", () => {
 		expect(
 			within(readSelectedRow as HTMLElement).queryByLabelText(/unread$/),
 		).toBeNull();
+	});
+
+	it("filters out conversations where the last message is outbound when unrespondedOnly is on", () => {
+		renderWithIntl(
+			<InboxSidebar
+				conversations={[
+					makeConversation({
+						id: "awaiting-reply",
+						lastMessageAt: "2026-04-26T10:00:00Z",
+						messages: [
+							{
+								id: "m-awaiting-1",
+								direction: "outbound",
+								deliveryStatus: "delivered",
+								authorLabel: "Agent",
+								body: "Earlier agent reply",
+								createdAt: "2026-04-26T09:00:00Z",
+							},
+							{
+								id: "m-awaiting-2",
+								direction: "inbound",
+								deliveryStatus: "delivered",
+								authorLabel: "Customer",
+								body: "Thanks, one more question",
+								createdAt: "2026-04-26T10:00:00Z",
+							},
+						],
+					}),
+					makeConversation({
+						id: "already-answered",
+						lastMessageAt: "2026-04-26T11:00:00Z",
+						messages: [
+							{
+								id: "m-answered-1",
+								direction: "inbound",
+								deliveryStatus: "delivered",
+								authorLabel: "Customer",
+								body: "Hi",
+								createdAt: "2026-04-26T10:30:00Z",
+							},
+							{
+								id: "m-answered-2",
+								direction: "outbound",
+								deliveryStatus: "delivered",
+								authorLabel: "Agent",
+								body: "Hello, how can we help?",
+								createdAt: "2026-04-26T11:00:00Z",
+							},
+						],
+					}),
+				]}
+				onSelect={() => {}}
+				onUnreadToggle={() => {}}
+				onUnrespondedToggle={() => {}}
+				selectedId={null}
+				unreadOnly={false}
+				unrespondedOnly={true}
+			>
+				<div />
+			</InboxSidebar>,
+		);
+
+		const rows = screen.getAllByRole("button");
+		expect(
+			rows.some((row) => row.textContent?.includes("Contact awaiting-reply")),
+		).toBe(true);
+		expect(
+			rows.some((row) => row.textContent?.includes("Contact already-answered")),
+		).toBe(false);
 	});
 });
