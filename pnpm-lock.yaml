@@ -65,6 +65,9 @@ importers:
       '@repo/security':
         specifier: workspace:*
         version: link:../../packages/security
+      '@repo/storage':
+        specifier: workspace:*
+        version: link:../../packages/storage
       '@repo/whatsapp':
         specifier: workspace:*
         version: link:../../packages/whatsapp
@@ -489,6 +492,9 @@ importers:
       '@repo/observability':
         specifier: workspace:*
         version: link:../../packages/observability
+      '@repo/storage':
+        specifier: workspace:*
+        version: link:../../packages/storage
       '@repo/whatsapp':
         specifier: workspace:*
         version: link:../../packages/whatsapp
