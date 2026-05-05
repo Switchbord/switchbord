@@ -17,6 +17,7 @@ import {
 	MESSAGE_STATUS_UPDATED,
 } from "../broadcast-events";
 import { classifyAndTagMessage } from "../classifier";
+import { OUTBOX_PRIORITY } from "../outbox-priorities";
 import { readWorkspaceSecret } from "../vault-store";
 import { executeCampaignResponseRouteInSupabase } from "./campaigns";
 import { recordConsentEventInSupabase } from "./consent";
@@ -952,7 +953,7 @@ export const processStoredWebhookEventInSupabase = async (
 					admin,
 					{
 						jobType: "audio.transcribe",
-						priority: 15, // after real-time message dispatch (priority 80) but before batch (150)
+						priority: 15, // best-effort enrichment — runs after real-time webhook/operator traffic (priority 10) but before template batches (40)
 						dedupeKey: `audio.transcribe:${persistedMessage.id}`,
 						payload: {
 							messageId: persistedMessage.id,
@@ -1672,7 +1673,7 @@ export const replayWebhookDeliveryInSupabase = async (
 		{
 			jobType: "webhook.replay",
 			dedupeKey: `replay:${webhookDeliveryId}:${row.attempt_count}`,
-			priority: 10,
+			priority: OUTBOX_PRIORITY.WEBHOOK_REPLAY,
 			payload: {
 				webhookDeliveryId,
 			},

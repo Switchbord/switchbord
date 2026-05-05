@@ -257,6 +257,7 @@ export {
 } from "./impl";
 export * from "./insights";
 export * from "./messaging-events";
+export { OUTBOX_PRIORITY, type OutboxPriority } from "./outbox-priorities";
 export {
 	type CostBreakdown,
 	calculateCost,

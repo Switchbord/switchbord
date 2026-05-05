@@ -5,6 +5,7 @@ import {
 	timingSafeEqual,
 } from "node:crypto";
 import {
+	OUTBOX_PRIORITY,
 	queueOutboxJob,
 	recordWebhookEvent,
 	resolveWorkspaceByPhoneNumberId,
@@ -388,7 +389,7 @@ export const ingestMetaWebhook = async (
 	const outboxJob = await queueOutboxJob({
 		jobType: "process_webhook_event",
 		dedupeKey: `webhook:${webhookEvent.id}`,
-		priority: 10,
+		priority: OUTBOX_PRIORITY.WEBHOOK_INGEST,
 		// Use the workspace_id that was resolved and stored on the webhook_event row.
 		// This handles the case where ?w= was absent and workspace was resolved via
 		// the channels/single-workspace fallback inside recordWebhookEventRowInSupabase.

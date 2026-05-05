@@ -18,6 +18,7 @@ import type {
 	TablesInsert,
 	TablesUpdate,
 } from "../../types";
+import { OUTBOX_PRIORITY } from "../outbox-priorities";
 import type { MessageStatus } from "../status-reconciliation";
 import { shouldProgressStatus } from "../status-reconciliation";
 import { recordConsentEventInSupabase } from "./consent";
@@ -3393,7 +3394,7 @@ export const dispatchCampaignInSupabase = async (
 				{
 					channelId: campaign.channel_id,
 					jobType: "message.dispatch",
-					priority: 40, // template priority
+					priority: OUTBOX_PRIORITY.TEMPLATE_DISPATCH,
 					dedupeKey: CAMPAIGN_RECIPIENT_MESSAGE_DISPATCH_DEDUPE_KEY(
 						recipient.id,
 					),

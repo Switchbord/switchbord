@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { OutboxJob } from "@repo/domain";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Json, TablesInsert, TablesUpdate } from "../../types";
+import { OUTBOX_PRIORITY } from "../outbox-priorities";
 import { readWorkspaceSecret } from "../vault-store";
 
 // Dynamic import path for @repo/ai — avoids circular dep at typecheck time.
@@ -851,7 +852,7 @@ export const executeOutboxJobInSupabase = async (
 				{
 					channelId: conversation.channel_id,
 					jobType: "message.dispatch",
-					priority: 80,
+					priority: OUTBOX_PRIORITY.OPERATOR_DISPATCH,
 					dedupeKey: `${conversationId}:${insertResult.data.id}`,
 					payload: {
 						body: resultText as string,
