@@ -7,13 +7,14 @@
  * Never throws. On any failure returns null so the message row is preserved.
  * On success, updates messages.body (corrected transcript) and messages.transcript (metadata).
  */
+
+import { downloadFile } from "@repo/storage";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import Groq, { toFile as groqToFile } from "groq-sdk";
-import type { Database } from "../types.generated";
-import { readWorkspaceSecret } from "../vault-store";
-import { downloadFile } from "@repo/storage";
 import { broadcastEvent } from "../broadcast";
 import { MESSAGE_CLASSIFIED } from "../broadcast-events";
+import type { Database } from "../types.generated";
+import { readWorkspaceSecret } from "../vault-store";
 
 const GROQ_MAX_BYTES = 25 * 1024 * 1024; // 25 MB
 

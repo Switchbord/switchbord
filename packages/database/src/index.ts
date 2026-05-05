@@ -1,5 +1,10 @@
 export { sendInviteEmail } from "@repo/email";
 export type {
+	TranscribeAudioInput,
+	TranscriptionResult,
+} from "./adapters/audio-transcription";
+export { transcribeAudioMessage } from "./adapters/audio-transcription";
+export type {
 	CampaignComparisonRow as CampaignComparisonRowV2,
 	CampaignComparisonSortKey,
 	CampaignTimeSeriesPoint,
@@ -263,8 +268,3 @@ export {
 } from "./pricing";
 export { executeDailyRollup } from "./rollup";
 export { readPrimaryChannel } from "./supabase-adapter";
-export { transcribeAudioMessage } from "./adapters/audio-transcription";
-export type {
-	TranscribeAudioInput,
-	TranscriptionResult,
-} from "./adapters/audio-transcription";
