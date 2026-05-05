@@ -652,9 +652,6 @@ importers:
 
   packages/database:
     dependencies:
-      '@openrouter/sdk':
-        specifier: ^0.12.26
-        version: 0.12.26
       '@repo/domain':
         specifier: workspace:*
         version: link:../domain
@@ -673,9 +670,6 @@ importers:
       '@t3-oss/env-nextjs':
         specifier: ^0.13.11
         version: 0.13.11(arktype@2.2.0)(typescript@6.0.3)(valibot@1.2.0(typescript@6.0.3))(zod@4.3.6)
-      groq-sdk:
-        specifier: ^1.1.2
-        version: 1.1.2
       libphonenumber-js:
         specifier: ^1.12.42
         version: 1.12.42
@@ -3385,9 +3379,6 @@ packages:
     peerDependencies:
       ai: ^6.0.0
       zod: ^3.25.0 || ^4.0.0
-
-  '@openrouter/sdk@0.12.26':
-    resolution: {integrity: sha512-mENdlVld+XSQ7VeoV0erugpvLoFgDDftWD0AmfTQZx42S/LSBIq/3agjhwrAwNbyeT+1o2aTc5MZBnHHlukwXA==}
 
   '@opentelemetry/api-logs@0.207.0':
     resolution: {integrity: sha512-lAb0jQRVyleQQGiuuvCOTDVspc14nx6XJjP4FspJ1sNARo3Regq4ZZbrc3rN4b1TYSuUCvgH+UXUPug4SLOqEQ==}
@@ -8561,10 +8552,6 @@ packages:
 
   graceful-fs@4.2.11:
     resolution: {integrity: sha512-RbJ5/jmFcNNCcDV5o9eTnBLJ/HszWV0P73bc+Ff4nS/rJj+YaS6IGyiOL0VoBYX+l1Wrl3k63h/KrH+nhJ0XvQ==}
-
-  groq-sdk@1.1.2:
-    resolution: {integrity: sha512-CZO0XUQQDhn43ri1+lZHxZKpb+bGutgTvFmCJtooexiitGmPqhm1hntOT3nCoaq07e+OpeokVnfUs0i/oQuUaQ==}
-    hasBin: true
 
   gzip-size@6.0.0:
     resolution: {integrity: sha512-ax7ZYomf6jqPTQ4+XCpUGyXKHk5WweS+e05MBO4/y3WJ5RkmPXNKvX+bx1behVILVwr6JSQvZAku021CHPXG3Q==}
@@ -15320,10 +15307,6 @@ snapshots:
       ai: 6.0.168(zod@4.3.6)
       zod: 4.3.6
 
-  '@openrouter/sdk@0.12.26':
-    dependencies:
-      zod: 4.3.6
-
   '@opentelemetry/api-logs@0.207.0':
     dependencies:
       '@opentelemetry/api': 1.9.1
@@ -21128,8 +21111,6 @@ snapshots:
       responselike: 3.0.0
 
   graceful-fs@4.2.11: {}
-
-  groq-sdk@1.1.2: {}
 
   gzip-size@6.0.0:
     dependencies:

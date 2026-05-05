@@ -64,20 +64,6 @@ const STT_PROVIDERS: ReadonlyArray<{
 			{ id: "whisper-large-v3", label: "Whisper Large v3 (most accurate)" },
 		],
 	},
-	{
-		id: "openrouter",
-		label: "OpenRouter (Whisper)",
-		models: [
-			{
-				id: "openai/whisper-large-v3-turbo",
-				label: "Whisper Large v3 Turbo via OpenRouter",
-			},
-			{
-				id: "openai/whisper-large-v3",
-				label: "Whisper Large v3 via OpenRouter",
-			},
-		],
-	},
 ];
 
 // Post-processing LLM providers and their available models
@@ -115,10 +101,6 @@ const POST_PROCESSING_PROVIDERS: ReadonlyArray<{
 		id: "openrouter",
 		label: "OpenRouter",
 		models: [
-			{
-				id: "~google/gemini-flash-latest",
-				label: "Gemini Flash (latest, recommended)",
-			},
 			{ id: "openai/gpt-4o-mini", label: "GPT-4o Mini via OpenRouter" },
 			{
 				id: "anthropic/claude-haiku-3-5",
@@ -189,8 +171,8 @@ const DEFAULT_CONFIG: SttConfig = {
 	stt_model: "whisper-large-v3-turbo",
 	default_locale: null,
 	post_processing_enabled: false,
-	post_processing_provider: "openrouter",
-	post_processing_model: "~google/gemini-flash-latest",
+	post_processing_provider: null,
+	post_processing_model: null,
 	system_prompt: DEFAULT_STT_SYSTEM_PROMPT,
 };
 
@@ -220,22 +202,6 @@ export const GroqPanel = () => {
 	// System prompt edit buffer (separate from config so Save is explicit)
 	const [promptDraft, setPromptDraft] = useState(DEFAULT_STT_SYSTEM_PROMPT);
 	const [promptDirty, setPromptDirty] = useState(false);
-
-	// Batch re-transcription state
-	const [batchConfirm, setBatchConfirm] = useState(false);
-	const [batchState, setBatchState] = useState<{
-		loading: boolean;
-		submitting: boolean;
-		count: number | null;
-		queued: number | null;
-		error: string | null;
-	}>({
-		loading: false,
-		submitting: false,
-		count: null,
-		queued: null,
-		error: null,
-	});
 
 	const load = useCallback(async () => {
 		try {
@@ -384,10 +350,10 @@ export const GroqPanel = () => {
 			post_processing_enabled: val,
 			// Reset model when disabling
 			post_processing_provider: val
-				? (c.post_processing_provider ?? "openrouter")
+				? (c.post_processing_provider ?? "openai")
 				: null,
 			post_processing_model: val
-				? (c.post_processing_model ?? "~google/gemini-flash-latest")
+				? (c.post_processing_model ?? "gpt-4o-mini")
 				: null,
 		}));
 	};
@@ -408,59 +374,6 @@ export const GroqPanel = () => {
 			stt_provider: provider,
 			stt_model: prov?.models[0]?.id ?? c.stt_model,
 		}));
-	};
-
-	const handleBatchEstimate = async () => {
-		setBatchState((s) => ({ ...s, loading: true, error: null }));
-		try {
-			const res = await fetch("/api/settings/stt/batch-retranscribe");
-			const body = (await res.json()) as { count?: number; error?: string };
-			if (!res.ok) {
-				setBatchState((s) => ({
-					...s,
-					loading: false,
-					error: body.error ?? "Failed to estimate",
-				}));
-				return;
-			}
-			setBatchState((s) => ({ ...s, loading: false, count: body.count ?? 0 }));
-			setBatchConfirm(true);
-		} catch {
-			setBatchState((s) => ({
-				...s,
-				loading: false,
-				error: "Network error — retry",
-			}));
-		}
-	};
-
-	const handleBatchConfirmSubmit = async () => {
-		setBatchState((s) => ({ ...s, submitting: true, error: null }));
-		try {
-			const res = await fetch("/api/settings/stt/batch-retranscribe", {
-				method: "POST",
-			});
-			const body = (await res.json()) as { queued?: number; error?: string };
-			if (!res.ok) {
-				setBatchState((s) => ({
-					...s,
-					submitting: false,
-					error: body.error ?? "Failed to queue",
-				}));
-				return;
-			}
-			setBatchState((s) => ({
-				...s,
-				submitting: false,
-				queued: body.queued ?? 0,
-			}));
-		} catch {
-			setBatchState((s) => ({
-				...s,
-				submitting: false,
-				error: "Network error — retry",
-			}));
-		}
 	};
 
 	if (loading) {
@@ -735,17 +648,8 @@ export const GroqPanel = () => {
 									</Field>
 
 									<Field>
-										<FieldLabel
-											htmlFor="pp-model"
-											className="text-xs flex items-center gap-1"
-										>
+										<FieldLabel htmlFor="pp-model" className="text-xs">
 											Inference model
-											<FieldInfoTooltip>
-												Models prefixed with ~ are OpenRouter family tags — they
-												always resolve to the newest model in that family so
-												your transcription quality improves automatically as new
-												models release.
-											</FieldInfoTooltip>
 										</FieldLabel>
 										<Select
 											value={
@@ -867,88 +771,6 @@ export const GroqPanel = () => {
 								>
 									{sttSave.saving ? "Saving…" : "Save settings"}
 								</Button>
-							</div>
-
-							<Separator />
-							<div className="space-y-3">
-								<div className="space-y-0.5">
-									<Label className="text-sm font-medium flex items-center gap-1.5">
-										Re-transcribe existing messages
-										<FieldInfoTooltip>
-											Queues transcription jobs for all audio messages in this
-											workspace that have not yet been transcribed. Uses your
-											current STT settings. Each message costs approximately
-											$0.001–$0.003.
-										</FieldInfoTooltip>
-									</Label>
-									<p className="text-xs text-muted-foreground">
-										Useful after first enabling transcription or changing STT
-										settings.
-									</p>
-								</div>
-								{!batchConfirm ? (
-									<Button
-										size="sm"
-										type="button"
-										variant="outline"
-										disabled={batchState.loading || !cred.configured}
-										onClick={() => void handleBatchEstimate()}
-									>
-										<RotateCcwIcon className="size-3" />
-										{batchState.loading
-											? "Estimating…"
-											: "Re-transcribe audio messages"}
-									</Button>
-								) : (
-									<div className="rounded-lg border border-amber-200 bg-amber-50 p-3 space-y-2 dark:border-amber-800 dark:bg-amber-950/30">
-										<p className="text-sm font-medium text-amber-900 dark:text-amber-200">
-											Confirm batch re-transcription
-										</p>
-										<p className="text-xs text-amber-800 dark:text-amber-300">
-											{batchState.count} audio message
-											{batchState.count !== 1 ? "s" : ""} found without
-											transcripts. Estimated cost:{" "}
-											<strong>
-												${((batchState.count ?? 0) * 0.002).toFixed(3)}
-											</strong>{" "}
-											at ~$0.002/message. This runs in the background and may
-											take several minutes.
-										</p>
-										<div className="flex gap-2">
-											<Button
-												size="sm"
-												type="button"
-												variant="secondary"
-												disabled={batchState.submitting}
-												onClick={() => void handleBatchConfirmSubmit()}
-											>
-												{batchState.submitting
-													? "Queuing…"
-													: `Transcribe ${batchState.count} message${batchState.count !== 1 ? "s" : ""}`}
-											</Button>
-											<Button
-												size="sm"
-												type="button"
-												variant="ghost"
-												onClick={() => setBatchConfirm(false)}
-											>
-												Cancel
-											</Button>
-										</div>
-										{batchState.queued !== null && (
-											<p className="text-xs text-emerald-600 dark:text-emerald-400 flex items-center gap-1">
-												<CheckCircle2Icon className="size-3" />
-												{batchState.queued} jobs queued. Transcription running
-												in the background.
-											</p>
-										)}
-										{batchState.error && (
-											<p className="text-xs text-destructive">
-												{batchState.error}
-											</p>
-										)}
-									</div>
-								)}
 							</div>
 						</>
 					)}

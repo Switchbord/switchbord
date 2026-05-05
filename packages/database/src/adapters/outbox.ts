@@ -7,7 +7,6 @@ import { readWorkspaceSecret } from "../vault-store";
 // Dynamic import path for @repo/ai — avoids circular dep at typecheck time.
 const _AI_MODULE = "@repo/ai";
 
-import { transcribeAudioMessage } from "./audio-transcription";
 import { dispatchCampaignInSupabase } from "./campaigns";
 import { processContactImportJob } from "./contact-imports";
 import { resumeJourneyRun, startJourneyRun } from "./journey-engine";
@@ -954,35 +953,6 @@ export const executeOutboxJobInSupabase = async (
 		return {
 			jobType: job.job_type,
 			summary: `contacts import ${importId}: processed=${result.processed} ok=${result.successful} failed=${result.failed} (${result.status})`,
-		};
-	}
-
-	if (job.job_type === "audio.transcribe") {
-		const messageId =
-			typeof payload?.messageId === "string" ? payload.messageId : null;
-		const mediaS3Key =
-			typeof payload?.mediaS3Key === "string" ? payload.mediaS3Key : null;
-		const mediaMimeType =
-			typeof payload?.mediaMimeType === "string" ? payload.mediaMimeType : null;
-		const conversationId =
-			typeof payload?.conversationId === "string" ? payload.conversationId : "";
-		if (!messageId || !mediaS3Key) {
-			throw new Error(
-				`audio.transcribe job ${jobId} missing messageId or mediaS3Key`,
-			);
-		}
-		const result = await transcribeAudioMessage(admin, {
-			workspaceId: job.workspace_id,
-			messageId,
-			conversationId,
-			mediaS3Key,
-			mediaMimeType,
-		});
-		return {
-			jobType: job.job_type,
-			summary: result
-				? `transcribed message ${messageId} lang=${result.language ?? "?"} provider=${result.providerPass1} pass2=${result.providerPass2 ?? "none"}`
-				: `transcription skipped for ${messageId} (no key or STT disabled)`,
 		};
 	}
 

@@ -32,8 +32,8 @@ const DEFAULT_STT_CONFIG: SttConfig = {
 	stt_model: "whisper-large-v3-turbo",
 	default_locale: null,
 	post_processing_enabled: false,
-	post_processing_provider: "openrouter",
-	post_processing_model: "~google/gemini-flash-latest",
+	post_processing_provider: null,
+	post_processing_model: null,
 	system_prompt: DEFAULT_STT_SYSTEM_PROMPT,
 };
 
