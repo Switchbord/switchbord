@@ -217,6 +217,14 @@ vi.mock("@repo/database", () => {
 			jobType: "process_webhook_event",
 			summary: `executed ${jobId}`,
 		})),
+		// BORD-616: tests that import OUTBOX_PRIORITY from "@repo/database"
+		// (e.g. apps/api/lib/meta-webhook.ts) need it available on the mock.
+		OUTBOX_PRIORITY: {
+			WEBHOOK_INGEST: 10,
+			WEBHOOK_REPLAY: 10,
+			OPERATOR_DISPATCH: 10,
+			TEMPLATE_DISPATCH: 40,
+		},
 		listAuditLogEntries: vi.fn().mockResolvedValue([mockAuditEntry()]),
 		getOperationsSnapshot: vi.fn().mockResolvedValue({
 			webhookQueueDepth: 0,
