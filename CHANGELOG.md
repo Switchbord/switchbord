@@ -24,6 +24,13 @@ Normal feature/fix PRs after a release do not need to bump the version if they a
 
 Current mismatch to fix after this PR: only `v0.0.1` exists as a git tag, while `package.json` is `0.12.1`. Before alpha, back-mint missing tags for deliberate release points only if the referenced commits are known and stable; otherwise start strict matching at the next release train (`v0.13.0`) and document earlier sections as historical reconstruction.
 
+## v0.15.36 — 2026-05-05
+
+### Changed
+- Inbox now receives deploy notifications in real time: a `public.app_releases` row is upserted from `/api/version` on the first request after a new build, and every authenticated client subscribes via Supabase Realtime (`postgres_changes` INSERT). Operators see a "new version available" toast with **Refresh now** / **Later** actions within seconds of a release.
+- If **Later** is chosen, a persistent banner re-prompts the user 30 minutes after dismissal. An independent idle-fallback auto-reloads the tab after 10 minutes of no mouse/keyboard activity so stragglers with pinned-but-untouched tabs don't run an outdated bundle indefinitely. The reload remains deferred while the user is focused in an editable element (input/textarea/contenteditable).
+- The 5-minute polling loop becomes a 10-minute fallback now that realtime is the primary signal.
+
 ## v0.15.35 — 2026-05-04
 
 ### Fixed
