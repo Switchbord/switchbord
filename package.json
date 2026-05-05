@@ -1,101 +1,101 @@
 {
-	"name": "switchbord",
-	"version": "0.15.36",
-	"private": true,
-	"description": "An open-source Whatsapp operations platform.",
-	"license": "MIT",
-	"homepage": "https://github.com/GBVAI/switchbord",
-	"bugs": {
-		"url": "https://github.com/GBVAI/switchbord/issues"
-	},
-	"repository": {
-		"type": "git",
-		"url": "https://github.com/GBVAI/switchbord.git"
-	},
-	"keywords": [
-		"whatsapp",
-		"supabase",
-		"nextjs",
-		"monorepo",
-		"operations",
-		"webhooks"
-	],
-	"type": "module",
-	"packageManager": "pnpm@10.31.0",
-	"engines": {
-		"node": ">=20.0.0"
-	},
-	"scripts": {
-		"build": "turbo build",
-		"build:tracked": "node ./scripts/track-task.mjs build",
-		"database:generate": "pnpm --filter @repo/database generate:types",
-		"dev": "turbo dev",
-		"lint": "biome check .",
-		"docs:lint": "pnpm --filter docs lint",
-		"docs:build": "pnpm --filter docs build",
-		"format": "biome format --write .",
-		"typecheck": "turbo typecheck",
-		"typecheck:tracked": "node ./scripts/track-task.mjs typecheck",
-		"test": "turbo test",
-		"check": "pnpm lint && pnpm docs:lint && pnpm typecheck && pnpm test && pnpm build",
-		"analyze": "turbo analyze",
-		"audit:dead-links": "node scripts/audit-dead-links.mjs",
-		"audit:dead-flags": "node scripts/audit-dead-flags.mjs",
-		"audit:all": "pnpm audit:dead-links && pnpm audit:dead-flags",
-		"boundaries": "turbo boundaries",
-		"bump-deps": "pnpm dlx npm-check-updates --deep -u && pnpm install",
-		"bump-ui": "pnpm dlx shadcn@latest add --all --overwrite -c packages/design-system",
-		"clean": "git clean -xdf node_modules",
-		"linear:sync": "node ./scripts/linear-sync.mjs",
-		"linear:sync:apply": "node ./scripts/linear-sync.mjs --apply",
-		"linear:sync:apply:with-updates": "node ./scripts/linear-sync.mjs --apply --seed-project-updates",
-		"release:tag": "pnpm release:hygiene && node ./scripts/tag-release.mjs",
-		"release:tag:push": "pnpm release:hygiene && node ./scripts/tag-release.mjs --push",
-		"worktree:new": "node ./scripts/create-worktree.mjs",
-		"release:hygiene": "node ./scripts/release-hygiene.mjs",
-		"audit:i18n": "node scripts/audit-i18n-messages.mjs && node scripts/audit-hardcoded-i18n.mjs"
-	},
-	"devDependencies": {
-		"@biomejs/biome": "2.4.13",
-		"@repo/typescript-config": "workspace:*",
-		"@turbo/gen": "^2.9.6",
-		"@types/node": "^25.6.0",
-		"tsx": "^4.21.0",
-		"turbo": "^2.9.6",
-		"typescript": "^6.0.3",
-		"vitest": "^4.1.5",
-		"yaml": "^2.8.3"
-	},
-	"pnpm": {
-		"onlyBuiltDependencies": [
-			"@fingerprint/react",
-			"@parcel/watcher",
-			"@sentry/cli",
-			"@swc/core",
-			"bufferutil",
-			"core-js",
-			"core-js-pure",
-			"esbuild",
-			"protobufjs",
-			"sharp"
-		]
-	},
-	"workspaces": [
-		"apps/app",
-		"apps/api",
-		"apps/docs",
-		"apps/storybook",
-		"apps/web",
-		"apps/worker",
-		"packages/auth",
-		"packages/database",
-		"packages/design-system",
-		"packages/domain",
-		"packages/feature-flags",
-		"packages/next-config",
-		"packages/observability",
-		"packages/security",
-		"packages/typescript-config",
-		"packages/whatsapp"
-	]
+  "name": "switchbord",
+  "version": "0.15.38",
+  "private": true,
+  "description": "An open-source Whatsapp operations platform.",
+  "license": "MIT",
+  "homepage": "https://github.com/GBVAI/switchbord",
+  "bugs": {
+    "url": "https://github.com/GBVAI/switchbord/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/GBVAI/switchbord.git"
+  },
+  "keywords": [
+    "whatsapp",
+    "supabase",
+    "nextjs",
+    "monorepo",
+    "operations",
+    "webhooks"
+  ],
+  "type": "module",
+  "packageManager": "pnpm@10.31.0",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "build": "turbo build",
+    "build:tracked": "node ./scripts/track-task.mjs build",
+    "database:generate": "pnpm --filter @repo/database generate:types",
+    "dev": "turbo dev",
+    "lint": "biome check .",
+    "docs:lint": "pnpm --filter docs lint",
+    "docs:build": "pnpm --filter docs build",
+    "format": "biome format --write .",
+    "typecheck": "turbo typecheck",
+    "typecheck:tracked": "node ./scripts/track-task.mjs typecheck",
+    "test": "turbo test",
+    "check": "pnpm lint && pnpm docs:lint && pnpm typecheck && pnpm test && pnpm build",
+    "analyze": "turbo analyze",
+    "audit:dead-links": "node scripts/audit-dead-links.mjs",
+    "audit:dead-flags": "node scripts/audit-dead-flags.mjs",
+    "audit:all": "pnpm audit:dead-links && pnpm audit:dead-flags",
+    "boundaries": "turbo boundaries",
+    "bump-deps": "pnpm dlx npm-check-updates --deep -u && pnpm install",
+    "bump-ui": "pnpm dlx shadcn@latest add --all --overwrite -c packages/design-system",
+    "clean": "git clean -xdf node_modules",
+    "linear:sync": "node ./scripts/linear-sync.mjs",
+    "linear:sync:apply": "node ./scripts/linear-sync.mjs --apply",
+    "linear:sync:apply:with-updates": "node ./scripts/linear-sync.mjs --apply --seed-project-updates",
+    "release:tag": "pnpm release:hygiene && node ./scripts/tag-release.mjs",
+    "release:tag:push": "pnpm release:hygiene && node ./scripts/tag-release.mjs --push",
+    "worktree:new": "node ./scripts/create-worktree.mjs",
+    "release:hygiene": "node ./scripts/release-hygiene.mjs",
+    "audit:i18n": "node scripts/audit-i18n-messages.mjs && node scripts/audit-hardcoded-i18n.mjs"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.4.13",
+    "@repo/typescript-config": "workspace:*",
+    "@turbo/gen": "^2.9.6",
+    "@types/node": "^25.6.0",
+    "tsx": "^4.21.0",
+    "turbo": "^2.9.6",
+    "typescript": "^6.0.3",
+    "vitest": "^4.1.5",
+    "yaml": "^2.8.3"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "@fingerprint/react",
+      "@parcel/watcher",
+      "@sentry/cli",
+      "@swc/core",
+      "bufferutil",
+      "core-js",
+      "core-js-pure",
+      "esbuild",
+      "protobufjs",
+      "sharp"
+    ]
+  },
+  "workspaces": [
+    "apps/app",
+    "apps/api",
+    "apps/docs",
+    "apps/storybook",
+    "apps/web",
+    "apps/worker",
+    "packages/auth",
+    "packages/database",
+    "packages/design-system",
+    "packages/domain",
+    "packages/feature-flags",
+    "packages/next-config",
+    "packages/observability",
+    "packages/security",
+    "packages/typescript-config",
+    "packages/whatsapp"
+  ]
 }

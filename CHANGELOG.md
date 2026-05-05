@@ -2,6 +2,26 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## [0.15.38] — 2026-05-05
+
+### Added
+
+- **Groq STT settings page** — new dedicated `/settings/integrations/ai/groq` page with API credential card (vault-stored) and full Speech-to-Text configuration pane: transcription provider/model selection, default locale hint, post-processing LLM correction toggle with model picker, editable system prompt with Default/Clear/Save actions.
+- **Audio transcription runtime** — two-pass inbound WhatsApp voice message transcription: pass 1 via Groq Whisper or OpenRouter STT (`openai/whisper-large-v3-turbo`), pass 2 via LLM correction (default `~google/gemini-flash-latest` via OpenRouter family tag). Replaces `[audio message]` placeholder with real transcript in inbox.
+- **Batch re-transcription** — "Re-transcribe existing messages" button in STT settings with cost estimation card and background processing (caps at 2000 messages per run, idempotent).
+- `groq-api-key` added to WorkspaceSecretKind and Supabase Vault.
+- `workspaces.stt_config` jsonb column for per-workspace STT configuration.
+- `messages.transcript` jsonb column for transcription metadata (raw, corrected, language, models used).
+- `audio.transcribe` outbox job type with automatic queueing on inbound audio webhooks.
+- OpenRouter STT provider option alongside Groq native.
+- `MESSAGE_CLASSIFIED` broadcast event now routed through `onMessageUpdated` in realtime subscriptions for live inbox updates after transcription.
+- Settings sidebar: Groq entry with MicIcon, below ElevenLabs.
+
+### Changed
+
+- Default post-processing model set to `~google/gemini-flash-latest` (OpenRouter family tag — auto-updates to newest Gemini Flash).
+- Worker build marker bumped for Railway redeploy.
+
 ## Versioning policy proposal — 2026-04-28
 
 Until alpha, Switchbord should use deliberate **release-train semver** rather than one minor version per PR:
