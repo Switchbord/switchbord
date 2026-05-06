@@ -7,9 +7,15 @@
  * Safety: caps at 2000 messages per request. Idempotent — uses dedupeKey so
  * re-running the same batch won't double-process.
  */
+import { createHash } from "node:crypto";
 import { createAdminClient, queueOutboxJob } from "@repo/database";
 import { NextResponse } from "next/server";
 import { requireAiProviderConfigAccess } from "@/lib/settings-auth";
+import {
+	DEFAULT_STT_CONFIG,
+	normalizeSttConfig,
+	type SttConfig,
+} from "@/lib/stt-settings";
 
 const MAX_BATCH = 2000;
 
@@ -18,6 +24,30 @@ type AudioMessage = {
 	conversation_id: string;
 	media_s3_key: string | null;
 	media_mime_type: string | null;
+};
+
+const loadSttConfig = async (workspaceId: string) => {
+	const admin = createAdminClient();
+	// biome-ignore lint/suspicious/noExplicitAny: stt_config pending generated-types refresh
+	const { data } = await (admin as any)
+		.from("workspaces")
+		.select("stt_config")
+		.eq("id", workspaceId)
+		.single();
+	return normalizeSttConfig(data?.stt_config ?? DEFAULT_STT_CONFIG);
+};
+
+const configFingerprint = (config: SttConfig) => {
+	const stage2 = config.post_processing_enabled
+		? `${config.post_processing_provider ?? "none"}:${config.post_processing_model ?? "none"}:${config.post_processing_reasoning}:${createHash("sha256").update(config.system_prompt).digest("hex").slice(0, 16)}`
+		: "stage2-off";
+	return [
+		"v2",
+		config.stt_provider,
+		config.stt_model,
+		config.default_locale ?? "auto",
+		stage2,
+	].join(":");
 };
 
 const fetchUntranscribedAudio = async (
@@ -59,17 +89,25 @@ export const GET = async () => {
 export const POST = async () => {
 	try {
 		const { workspaceId } = await requireAiProviderConfigAccess();
-		const messages = await fetchUntranscribedAudio(workspaceId);
+		const [messages, sttConfig] = await Promise.all([
+			fetchUntranscribedAudio(workspaceId),
+			loadSttConfig(workspaceId),
+		]);
+
+		if (!sttConfig.enabled) {
+			return NextResponse.json({ error: "stt_disabled" }, { status: 409 });
+		}
 
 		let queued = 0;
+		const fingerprint = configFingerprint(sttConfig);
 		for (const msg of messages) {
 			if (!msg.media_s3_key) continue;
 			try {
 				await queueOutboxJob({
 					workspaceId,
 					jobType: "audio.transcribe",
-					priority: 150, // intentionally lower urgency than message dispatch (ORDER BY priority ASC)
-					dedupeKey: `audio.transcribe:${msg.id}`,
+					priority: 150, // background tier: lower urgency than operator dispatch (ORDER BY priority ASC)
+					dedupeKey: `audio.transcribe:${msg.id}:${fingerprint}`,
 					payload: {
 						messageId: msg.id,
 						conversationId: msg.conversation_id,

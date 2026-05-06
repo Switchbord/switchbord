@@ -7,11 +7,12 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireAiProviderConfigAccess } from "@/lib/settings-auth";
 
-type LlmProviderId = "openai" | "anthropic" | "openrouter";
+type LlmProviderId = "openai" | "anthropic" | "openrouter" | "groq";
 type LlmProviderSecretKind =
 	| "openai-api-key"
 	| "anthropic-api-key"
-	| "openrouter-api-key";
+	| "openrouter-api-key"
+	| "groq-api-key";
 
 type LlmProviderStatus = {
 	readonly id: LlmProviderId;
@@ -49,7 +50,7 @@ type SettingsOverviewWithCredentials = {
 };
 
 const providerSaveSchema = z.object({
-	provider: z.enum(["openai", "anthropic", "openrouter"]),
+	provider: z.enum(["openai", "anthropic", "openrouter", "groq"]),
 	apiKey: z.string().trim().min(6).max(4096),
 	workflowModel: z.string().trim().min(1).max(256).optional(),
 	conversationModel: z.string().trim().min(1).max(256).optional(),
@@ -63,6 +64,7 @@ const PROVIDER_DEFS: ReadonlyArray<{
 	{ id: "openai", label: "OpenAI", secretKind: "openai-api-key" },
 	{ id: "anthropic", label: "Anthropic", secretKind: "anthropic-api-key" },
 	{ id: "openrouter", label: "OpenRouter", secretKind: "openrouter-api-key" },
+	{ id: "groq", label: "Groq", secretKind: "groq-api-key" },
 ];
 
 const findProviderDef = (provider: LlmProviderId) => {

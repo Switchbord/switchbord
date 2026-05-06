@@ -1,7 +1,5 @@
-import { GroqPanel } from "@/components/groq-panel";
-import { requireAiProviderConfigAccess } from "@/lib/settings-auth";
+import { redirect } from "next/navigation";
 
-export default async function SettingsGroqPage() {
-	await requireAiProviderConfigAccess();
-	return <GroqPanel />;
+export default function SettingsGroqPage() {
+	redirect("/settings/integrations/ai/providers#speech-to-text");
 }

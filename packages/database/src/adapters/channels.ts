@@ -899,7 +899,8 @@ export const workspaceSecretDescriptors: ReadonlyArray<{
 		| "WHATSAPP_META_ACCESS_TOKEN"
 		| "OPENAI_API_KEY"
 		| "ANTHROPIC_API_KEY"
-		| "OPENROUTER_API_KEY";
+		| "OPENROUTER_API_KEY"
+		| "GROQ_API_KEY";
 	readonly id: WorkspaceSecretKind;
 	readonly label: string;
 	readonly description: string;
@@ -939,6 +940,12 @@ export const workspaceSecretDescriptors: ReadonlyArray<{
 		label: "OpenRouter API key",
 		description: "Workspace-scoped API key for OpenRouter models.",
 		fallbackEnvKey: "OPENROUTER_API_KEY",
+	},
+	{
+		id: "groq-api-key",
+		label: "Groq API key",
+		description: "Workspace-scoped API key for Groq STT and inference.",
+		fallbackEnvKey: "GROQ_API_KEY",
 	},
 ] as const;
 
