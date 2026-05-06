@@ -14,14 +14,16 @@ const CORS_ALLOWED_ORIGINS = new Set([
 
 const CORS_ALLOWED_METHODS = "GET, POST, DELETE, OPTIONS";
 const CORS_ALLOWED_HEADERS =
-	"Content-Type, Authorization, X-API-Key, X-Workspace-Id, X-Actor-Id, X-Switchbord-Signature, Idempotency-Key, X-Idempotency-Key";
+	"Content-Type, Authorization, X-API-Key, X-Workspace-Id, X-Actor-Id, X-Switchbord-Workspace-Id, X-Switchbord-Signature, Idempotency-Key, X-Idempotency-Key";
 const CORS_MAX_AGE = "86400";
-
 const applyCorsHeaders = (
 	response: NextResponse,
 	origin: string | null,
+	options: { readonly allowDynamicOrigin?: boolean } = {},
 ): NextResponse => {
-	const allowed = origin && CORS_ALLOWED_ORIGINS.has(origin);
+	const allowed =
+		origin &&
+		(CORS_ALLOWED_ORIGINS.has(origin) || options.allowDynamicOrigin === true);
 	if (allowed) {
 		response.headers.set("Access-Control-Allow-Origin", origin);
 		response.headers.set("Vary", "Origin");
@@ -57,7 +59,9 @@ export const middleware = async (request: NextRequest) => {
 		for (const [key, value] of securityResponse.headers.entries()) {
 			preflightResponse.headers.set(key, value);
 		}
-		return applyCorsHeaders(preflightResponse, origin);
+		return applyCorsHeaders(preflightResponse, origin, {
+			allowDynamicOrigin: pathname.startsWith("/api/v1/widgets/"),
+		});
 	}
 
 	const isProtected = PROTECTED_PREFIXES.some((prefix) =>
@@ -97,7 +101,9 @@ export const middleware = async (request: NextRequest) => {
 		}
 		// Apply CORS for /api/v1 routes even in dev mode
 		if (pathname.startsWith("/api/v1")) {
-			return applyCorsHeaders(response, origin);
+			return applyCorsHeaders(response, origin, {
+				allowDynamicOrigin: pathname.startsWith("/api/v1/widgets/"),
+			});
 		}
 		return response;
 	}
@@ -117,7 +123,9 @@ export const middleware = async (request: NextRequest) => {
 		for (const [key, value] of securityResponse.headers.entries()) {
 			response.headers.set(key, value);
 		}
-		return applyCorsHeaders(response, origin);
+		return applyCorsHeaders(response, origin, {
+			allowDynamicOrigin: pathname.startsWith("/api/v1/widgets/"),
+		});
 	}
 
 	if (!providedKey || providedKey !== apiKey) {

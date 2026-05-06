@@ -314,6 +314,7 @@ export type ChannelProvider = "meta_whatsapp_cloud" | "website_widget";
 export interface WebsiteWidgetChannelSummary {
 	readonly id?: string;
 	readonly channelId?: string;
+	readonly workspaceId?: string;
 	readonly slug: string;
 	readonly isEnabled: boolean;
 	readonly allowedOrigins: readonly string[];

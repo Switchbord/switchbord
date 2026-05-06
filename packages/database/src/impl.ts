@@ -42,6 +42,14 @@ import {
 	type TransactionalTemplateSendResult,
 } from "./adapters/transactional-template-sends";
 import {
+	appendWebsiteWidgetVisitorMessageInSupabase,
+	createWebsiteWidgetSessionInSupabase,
+	listWebsiteWidgetMessagesInSupabase,
+	type WebsiteWidgetInboundMessage,
+	type WebsiteWidgetSessionEnvelope,
+	type WebsiteWidgetTranscriptMessage,
+} from "./adapters/website-widget-public";
+import {
 	getWhatsappFlowByIdInSupabase,
 	listWhatsappFlowsInSupabase,
 	type RecordWhatsappFlowEventInput,
@@ -1220,6 +1228,11 @@ export const getWebsiteWidgetChannelBySlugForWorkspace = async (
 ): Promise<ChannelSettingsSummary | null> =>
 	getWebsiteWidgetChannelBySlug(createAdminClient(), slug, workspaceId);
 
+export const getWebsiteWidgetChannelPublicBySlug = async (
+	slug: string,
+): Promise<ChannelSettingsSummary | null> =>
+	getWebsiteWidgetChannelBySlug(createAdminClient(), slug);
+
 export const updateWebsiteWidgetChannelForWorkspace = async (input: {
 	readonly workspaceId: string;
 	readonly channelId: string;
@@ -1239,6 +1252,46 @@ export const setWebsiteWidgetEnabledForWorkspace = async (input: {
 	readonly isEnabled: boolean;
 }): Promise<ChannelSettingsSummary> =>
 	setWebsiteWidgetChannelEnabled(createAdminClient(), input);
+
+export type {
+	WebsiteWidgetInboundMessage,
+	WebsiteWidgetSessionEnvelope,
+	WebsiteWidgetTranscriptMessage,
+};
+
+export const createWebsiteWidgetSessionForWorkspace = async (input: {
+	readonly workspaceId: string;
+	readonly channelId: string;
+	readonly externalVisitorId?: string;
+	readonly displayName?: string;
+	readonly email?: string;
+	readonly pageUrl?: string;
+	readonly referrer?: string;
+	readonly origin?: string | null;
+	readonly userAgent?: string | null;
+	readonly metadata?: Record<string, unknown>;
+}): Promise<WebsiteWidgetSessionEnvelope> =>
+	createWebsiteWidgetSessionInSupabase(createAdminClient(), input);
+
+export const appendWebsiteWidgetVisitorMessageForWorkspace = async (input: {
+	readonly workspaceId: string;
+	readonly channelId: string;
+	readonly sessionId: string;
+	readonly sessionToken: string;
+	readonly text: string;
+	readonly clientMessageId?: string;
+}): Promise<WebsiteWidgetInboundMessage | null> =>
+	appendWebsiteWidgetVisitorMessageInSupabase(createAdminClient(), input);
+
+export const listWebsiteWidgetMessagesForWorkspace = async (input: {
+	readonly workspaceId: string;
+	readonly channelId: string;
+	readonly sessionId: string;
+	readonly sessionToken: string;
+	readonly limit?: number;
+	readonly after?: string;
+}): Promise<WebsiteWidgetTranscriptMessage[] | null> =>
+	listWebsiteWidgetMessagesInSupabase(createAdminClient(), input);
 
 export const updateChannel = async (input: {
 	readonly workspaceId: string;

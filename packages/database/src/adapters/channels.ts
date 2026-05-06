@@ -45,6 +45,7 @@ const CHANNEL_SELECT =
 
 type WorkspaceChannelRow = {
 	readonly id: string;
+	readonly workspace_id?: string | null;
 	readonly provider: string;
 	readonly provider_account_id?: string | null;
 	readonly channel_type: string;
@@ -62,7 +63,7 @@ type WorkspaceChannelRow = {
 
 type WebsiteWidgetChannelRow = {
 	readonly id?: string | null;
-	readonly workspace_id?: string;
+	readonly workspace_id?: string | null;
 	readonly channel_id?: string;
 	readonly slug: string;
 	readonly is_enabled: boolean;
@@ -177,6 +178,8 @@ const mapWorkspaceChannel = (
 		? {
 				id: websiteWidget.id ?? undefined,
 				channelId: websiteWidget.channel_id ?? channel.id,
+				workspaceId:
+					websiteWidget.workspace_id ?? channel.workspace_id ?? undefined,
 				slug: websiteWidget.slug,
 				isEnabled: websiteWidget.is_enabled,
 				allowedOrigins: websiteWidget.allowed_origins ?? [],

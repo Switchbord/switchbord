@@ -169,6 +169,15 @@ vi.mock("@repo/database", () => {
 		]),
 		listWebhookEvents: vi.fn().mockResolvedValue([mockWebhookDelivery()]),
 		validateApiKey: vi.fn().mockResolvedValue(null),
+		getWebsiteWidgetChannelBySlugForWorkspace: vi.fn().mockResolvedValue(null),
+		getWebsiteWidgetChannelPublicBySlug: vi.fn().mockResolvedValue(null),
+		createWebsiteWidgetSessionForWorkspace: vi
+			.fn()
+			.mockRejectedValue(new Error("not implemented in test")),
+		appendWebsiteWidgetVisitorMessageForWorkspace: vi
+			.fn()
+			.mockRejectedValue(new Error("not implemented in test")),
+		listWebsiteWidgetMessagesForWorkspace: vi.fn().mockResolvedValue([]),
 		processInboundWebhook: vi.fn().mockResolvedValue(null),
 		signInboundWebhookPayload: vi.fn(),
 		createApiKey: vi.fn().mockResolvedValue({}),
