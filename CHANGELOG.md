@@ -2,6 +2,10 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## Unreleased
+
+- **fix(campaigns):** wire workspace image header asset through broadcast composer and campaign create route so IMAGE-header templates render the header in both the inbox outbound bubble and the recipient's WhatsApp. Matches the inbox send path (PR #850 / #853). BORD-622.
+
 ## v0.15.39 — 2026-05-05
 
 ### Fixed

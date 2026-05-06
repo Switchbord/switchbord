@@ -40,6 +40,8 @@ import { useCallback, useId, useMemo, useState } from "react";
 
 import { AudiencePreview } from "./audience-preview";
 import { SegmentBuilder } from "./segment-builder";
+import { TemplateHeaderMediaAssetPicker } from "./template-header-media-asset-picker";
+import { templateRequiresImageHeader } from "./template-image-header";
 
 interface BroadcastComposerProps {
 	/** Available templates for the broadcast */
@@ -119,6 +121,9 @@ export const BroadcastComposer = ({
 	const [selectedTemplateId, setSelectedTemplateId] = useState<string>("");
 	const [selectedTagLabels, setSelectedTagLabels] = useState<string[]>([]);
 	const [maxRecipients, setMaxRecipients] = useState(DEFAULT_MAX_RECIPIENTS);
+	const [headerImageUrl, setHeaderImageUrl] = useState<string | undefined>(
+		undefined,
+	);
 
 	// BORD-90: Audience segmentation state
 	const [segment, setSegment] = useState<SegmentDefinition>({
@@ -189,11 +194,29 @@ export const BroadcastComposer = ({
 		return { filters: [], logic: "and" };
 	}, [segment, selectedTagIds, selectedTagLabels]);
 
+	const selectedTemplate = useMemo(
+		() => templates.find((t) => t.id === selectedTemplateId),
+		[templates, selectedTemplateId],
+	);
+	const requiresImageHeader = useMemo(
+		() =>
+			selectedTemplate ? templateRequiresImageHeader(selectedTemplate) : false,
+		[selectedTemplate],
+	);
+
 	const canCreateDraft = useMemo(() => {
 		if (draftCampaign) return false;
 		if (!name.trim() || !selectedTemplateId) return false;
+		if (requiresImageHeader && !headerImageUrl) return false;
 		return maxRecipients > 0;
-	}, [draftCampaign, name, selectedTemplateId, maxRecipients]);
+	}, [
+		draftCampaign,
+		name,
+		selectedTemplateId,
+		maxRecipients,
+		requiresImageHeader,
+		headerImageUrl,
+	]);
 
 	const canLaunch =
 		Boolean(preview) &&
@@ -210,6 +233,7 @@ export const BroadcastComposer = ({
 		setSelectedTagLabels([]);
 		setSegment({ filters: [], logic: "and" });
 		setMaxRecipients(DEFAULT_MAX_RECIPIENTS);
+		setHeaderImageUrl(undefined);
 		setDraftCampaign(null);
 		setMaterialization(null);
 		setPreview(null);
@@ -224,9 +248,6 @@ export const BroadcastComposer = ({
 		setError(null);
 
 		try {
-			const selectedTemplate = templates.find(
-				(template) => template.id === selectedTemplateId,
-			);
 			const metadata: CampaignMetadataV1 = {
 				audienceDefinition,
 				templateBinding: {
@@ -241,6 +262,18 @@ export const BroadcastComposer = ({
 							fallback: "cliente",
 						},
 					],
+					...(headerImageUrl
+						? {
+								runtimeComponents: [
+									{
+										type: "header",
+										parameters: [
+											{ type: "image", image: { link: headerImageUrl } },
+										],
+									},
+								],
+							}
+						: {}),
 				},
 				responseRoutes: FUTURA_RESPONSE_ROUTES,
 				launchSafety: {
@@ -280,10 +313,11 @@ export const BroadcastComposer = ({
 		audienceDefinition,
 		audienceName,
 		canCreateDraft,
+		headerImageUrl,
 		maxRecipients,
 		name,
+		selectedTemplate,
 		selectedTemplateId,
-		templates,
 	]);
 
 	const materializeDraft = useCallback(async () => {
@@ -431,7 +465,13 @@ export const BroadcastComposer = ({
 							<Select
 								disabled={Boolean(draftCampaign)}
 								value={selectedTemplateId}
-								onValueChange={setSelectedTemplateId}
+								onValueChange={(next) => {
+									setSelectedTemplateId(next);
+									// Reset any previously picked header image when the
+									// selected template changes — avoids carrying a stale
+									// asset across templates with different header shapes.
+									setHeaderImageUrl(undefined);
+								}}
 							>
 								<SelectTrigger id={templateId}>
 									<SelectValue placeholder="Select a template" />
@@ -446,6 +486,21 @@ export const BroadcastComposer = ({
 							</Select>
 						)}
 					</div>
+
+					{requiresImageHeader ? (
+						<div className="flex flex-col gap-2">
+							<Label>Template header image</Label>
+							<TemplateHeaderMediaAssetPicker
+								disabled={Boolean(draftCampaign)}
+								value={headerImageUrl}
+								onChange={setHeaderImageUrl}
+							/>
+							<p className="text-xs text-muted-foreground">
+								This template uses an image header. Pick a workspace image (JPEG
+								or PNG) to send with every campaign message.
+							</p>
+						</div>
+					) : null}
 
 					{/* Audience tags */}
 					<div className="flex flex-col gap-2">
