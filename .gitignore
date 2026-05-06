@@ -286,3 +286,8 @@ packages/database/generated
 **/.env.tmp
 **/.env.prod.real
 **/.env.prod.local
+
+# Agent scratch space — design docs, handoffs, session notes
+# These are written by delegated subagents / human operators during work;
+# not meant to ship as tracked artefacts.
+/planning/
