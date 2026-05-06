@@ -114,6 +114,56 @@ describe("POST /api/settings/llm-providers", () => {
 		});
 	});
 
+	it("persists a Groq API key through the shared provider endpoint", async () => {
+		requireSettingsAccessMock.mockResolvedValue({
+			userId: "user-1",
+			workspaceId: "ws-1",
+		});
+		updateWorkspaceSecretsMock.mockResolvedValue({
+			workspace: { id: "ws-1" },
+			developer: {
+				credentials: [
+					{
+						id: "groq-api-key",
+						configured: true,
+						maskedValue: "••••groq",
+						validationStatus: "unknown",
+					},
+				],
+			},
+		});
+
+		const response = await POST(
+			new Request("http://localhost/api/settings/llm-providers", {
+				method: "POST",
+				headers: {
+					"Content-Type": "application/json",
+				},
+				body: JSON.stringify({
+					provider: "groq",
+					apiKey: "gsk_test_key",
+				}),
+			}),
+		);
+
+		expect(updateWorkspaceSecretsMock).toHaveBeenCalledWith({
+			actorUserId: "user-1",
+			workspaceId: "ws-1",
+			secrets: [{ kind: "groq-api-key", value: "gsk_test_key" }],
+		});
+		expect(response.status).toBe(200);
+		expect(await response.json()).toMatchObject({
+			success: true,
+			provider: {
+				id: "groq",
+				label: "Groq",
+				configured: true,
+				maskedKey: "••••groq",
+				validationStatus: "unknown",
+			},
+		});
+	});
+
 	it("returns invalid_payload when request body does not pass validation", async () => {
 		requireSettingsAccessMock.mockResolvedValue({
 			userId: "user-1",

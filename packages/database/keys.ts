@@ -10,6 +10,10 @@ export interface DatabaseKeys {
 	readonly SUPABASE_SERVICE_ROLE_KEY?: string;
 	readonly SUPABASE_DB_URL?: string;
 	readonly SELF_HOSTED?: string;
+	readonly OPENAI_API_KEY?: string;
+	readonly ANTHROPIC_API_KEY?: string;
+	readonly OPENROUTER_API_KEY?: string;
+	readonly GROQ_API_KEY?: string;
 	readonly NEXT_PUBLIC_SUPABASE_URL: string;
 	readonly NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY?: string;
 	readonly NEXT_PUBLIC_SUPABASE_ANON_KEY?: string;
@@ -36,6 +40,10 @@ export const keys = (): DatabaseKeys => ({
 	SUPABASE_SERVICE_ROLE_KEY: process.env.SUPABASE_SERVICE_ROLE_KEY?.trim(),
 	SUPABASE_DB_URL: process.env.SUPABASE_DB_URL?.trim(),
 	SELF_HOSTED: process.env.SELF_HOSTED,
+	OPENAI_API_KEY: process.env.OPENAI_API_KEY?.trim(),
+	ANTHROPIC_API_KEY: process.env.ANTHROPIC_API_KEY?.trim(),
+	OPENROUTER_API_KEY: process.env.OPENROUTER_API_KEY?.trim(),
+	GROQ_API_KEY: process.env.GROQ_API_KEY?.trim(),
 	NEXT_PUBLIC_SUPABASE_URL: (
 		process.env.NEXT_PUBLIC_SUPABASE_URL ?? defaultSupabaseUrl
 	).trim(),

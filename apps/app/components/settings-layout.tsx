@@ -11,7 +11,6 @@ import {
 	GlobeIcon,
 	InboxIcon,
 	MessageSquareIcon,
-	MicIcon,
 	PlugZapIcon,
 	SettingsIcon,
 	UsersIcon,
@@ -126,12 +125,6 @@ const NAV_GROUPS: readonly SettingsNavGroup[] = [
 				contactCenterHidden: true,
 			},
 			{
-				labelKey: "items.groq",
-				href: "/settings/integrations/ai/groq" as Route,
-				icon: <MicIcon className="size-4" />,
-				contactCenterHidden: true,
-			},
-			{
 				labelKey: "items.data",
 				href: "/settings/customer-data" as Route,
 				icon: <DatabaseIcon className="size-4" />,
@@ -178,15 +171,13 @@ const isActivePath = (href: string, pathname: string): boolean => {
 	// Prefix match for nested routes (e.g. /settings/integrations/channels/whatsapp
 	// should highlight "WhatsApp" even for deeper paths)
 	if (pathname.startsWith(`${href}/`)) return true;
-	// Special: /settings/integrations/ai/{providers|openai|anthropic|openrouter}
-	// all highlight the single "AI providers" nav item, but
-	// /settings/integrations/ai/elevenlabs has its own nav entry, so exclude
-	// it here.
+	// Special: /settings/integrations/ai/{providers|openai|anthropic|openrouter|groq}
+	// highlight the single "AI providers" nav item. ElevenLabs has its own nav
+	// entry because it configures voice agents rather than text/STT providers.
 	if (
 		href === "/settings/integrations/ai/providers" &&
 		pathname.startsWith("/settings/integrations/ai") &&
-		!pathname.startsWith("/settings/integrations/ai/elevenlabs") &&
-		!pathname.startsWith("/settings/integrations/ai/groq")
+		!pathname.startsWith("/settings/integrations/ai/elevenlabs")
 	)
 		return true;
 	// Special: /settings/channel redirects to whatsapp

@@ -42,8 +42,9 @@ import {
 	WifiIcon,
 } from "lucide-react";
 import { useCallback, useEffect, useState, useTransition } from "react";
+import { SttSettingsPanel } from "./stt-settings-panel";
 
-type LlmProviderId = "openai" | "anthropic" | "openrouter";
+type LlmProviderId = "openai" | "anthropic" | "openrouter" | "groq";
 
 type LlmProviderStatus = {
 	readonly id: LlmProviderId;
@@ -130,6 +131,16 @@ const providerDefs: ReadonlyArray<{
 		description: "Access 300+ models via a single API key. Pay per token.",
 		tooltip:
 			"Your OpenRouter API key from openrouter.ai/keys. Provides access to 200+ models through a single key.",
+	},
+	{
+		id: "groq",
+		label: "Groq",
+		secretKind: "groq-api-key",
+		placeholder: "gsk_...",
+		colorClass: "text-rose-600 dark:text-rose-400",
+		description: "Fast Whisper STT and low-latency correction models.",
+		tooltip:
+			"Your Groq API key from console.groq.com/keys. Used for Groq-hosted Whisper transcription and optional correction models.",
 	},
 ];
 
@@ -219,6 +230,7 @@ export const LlmProvidersPanel = () => {
 		openai: "",
 		anthropic: "",
 		openrouter: "",
+		groq: "",
 	});
 
 	// Per-provider save states
@@ -228,6 +240,7 @@ export const LlmProvidersPanel = () => {
 		openai: initialSaveState,
 		anthropic: initialSaveState,
 		openrouter: initialSaveState,
+		groq: initialSaveState,
 	});
 
 	// Model selections (global — not per-provider)
@@ -579,7 +592,7 @@ export const LlmProvidersPanel = () => {
 			</section>
 
 			{/* Provider cards */}
-			<div className="grid gap-4 md:grid-cols-3">
+			<div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
 				{loading
 					? providerDefs.map((def) => <SkeletonSettingsCard key={def.id} />)
 					: providerDefs.map((def) => {
@@ -678,6 +691,8 @@ export const LlmProvidersPanel = () => {
 							);
 						})}
 			</div>
+
+			<SttSettingsPanel />
 
 			{/* Self-hosted providers: Ollama + vLLM */}
 			<div className="grid gap-4 md:grid-cols-2">

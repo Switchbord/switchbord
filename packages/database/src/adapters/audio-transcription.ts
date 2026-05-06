@@ -11,6 +11,7 @@
 import { downloadFile } from "@repo/storage";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import Groq, { toFile as groqToFile } from "groq-sdk";
+import { keys } from "../../keys";
 import { broadcastEvent } from "../broadcast";
 import { MESSAGE_CLASSIFIED } from "../broadcast-events";
 import type { Database } from "../types.generated";
@@ -39,14 +40,19 @@ export interface TranscriptionResult {
 	readonly transcribedAt: string;
 }
 
+type SttProviderId = "groq" | "openai" | "openrouter";
+type Stage2ProviderId = "openrouter" | "openai" | "anthropic" | "groq";
+type ThinkingLevel = "auto" | "off" | "fast" | "balanced" | "deep";
+
 interface SttConfig {
 	readonly enabled: boolean;
-	readonly stt_provider: string;
+	readonly stt_provider: SttProviderId;
 	readonly stt_model: string;
 	readonly default_locale: string | null;
 	readonly post_processing_enabled: boolean;
-	readonly post_processing_provider: string | null;
+	readonly post_processing_provider: Stage2ProviderId | null;
 	readonly post_processing_model: string | null;
+	readonly post_processing_reasoning: ThinkingLevel;
 	readonly system_prompt: string;
 }
 
@@ -76,9 +82,143 @@ const readSttConfig = async (
 		.single();
 
 	if (error || !data?.stt_config) return null;
-	const cfg = data.stt_config as Record<string, unknown>;
-	if (!cfg.enabled) return null;
-	return cfg as unknown as SttConfig;
+	return normalizeSttConfig(data.stt_config);
+};
+
+const isSttProviderId = (value: unknown): value is SttProviderId =>
+	value === "groq" || value === "openai" || value === "openrouter";
+
+const isStage2ProviderId = (value: unknown): value is Stage2ProviderId =>
+	value === "openrouter" ||
+	value === "openai" ||
+	value === "anthropic" ||
+	value === "groq";
+
+const isThinkingLevel = (value: unknown): value is ThinkingLevel =>
+	value === "auto" ||
+	value === "off" ||
+	value === "fast" ||
+	value === "balanced" ||
+	value === "deep";
+
+const normalizeSttConfig = (input: unknown): SttConfig | null => {
+	const record =
+		input && typeof input === "object" && !Array.isArray(input)
+			? (input as Record<string, unknown>)
+			: null;
+	if (!record || record.enabled !== true) return null;
+
+	const provider = isSttProviderId(record.stt_provider)
+		? record.stt_provider
+		: "openrouter";
+	const model =
+		typeof record.stt_model === "string" && record.stt_model.trim()
+			? record.stt_model
+			: provider === "groq"
+				? "whisper-large-v3-turbo"
+				: provider === "openai"
+					? "whisper-1"
+					: "openai/whisper-1";
+	const stage2Provider = isStage2ProviderId(record.post_processing_provider)
+		? record.post_processing_provider
+		: "openrouter";
+
+	return {
+		enabled: true,
+		stt_provider: provider,
+		stt_model: model,
+		default_locale:
+			typeof record.default_locale === "string" && record.default_locale.trim()
+				? record.default_locale
+				: null,
+		post_processing_enabled: record.post_processing_enabled === true,
+		post_processing_provider: stage2Provider,
+		post_processing_model:
+			typeof record.post_processing_model === "string" &&
+			record.post_processing_model.trim()
+				? record.post_processing_model
+				: "~google/gemini-flash-latest",
+		post_processing_reasoning: isThinkingLevel(record.post_processing_reasoning)
+			? record.post_processing_reasoning
+			: "auto",
+		system_prompt:
+			typeof record.system_prompt === "string" && record.system_prompt.trim()
+				? record.system_prompt
+				: DEFAULT_SYSTEM_PROMPT,
+	};
+};
+
+const fallbackForSttProvider = (provider: SttProviderId) => {
+	const env = keys();
+	if (provider === "groq") return env.GROQ_API_KEY;
+	if (provider === "openai") return env.OPENAI_API_KEY;
+	return env.OPENROUTER_API_KEY;
+};
+
+const fallbackForStage2Provider = (provider: Stage2ProviderId) => {
+	const env = keys();
+	if (provider === "groq") return env.GROQ_API_KEY;
+	if (provider === "openai") return env.OPENAI_API_KEY;
+	if (provider === "anthropic") return env.ANTHROPIC_API_KEY;
+	return env.OPENROUTER_API_KEY;
+};
+
+const secretKindForSttProvider = (provider: SttProviderId) => {
+	if (provider === "groq") return "groq-api-key" as const;
+	if (provider === "openai") return "openai-api-key" as const;
+	return "openrouter-api-key" as const;
+};
+
+const secretKindForStage2Provider = (provider: Stage2ProviderId) => {
+	if (provider === "groq") return "groq-api-key" as const;
+	if (provider === "openai") return "openai-api-key" as const;
+	if (provider === "anthropic") return "anthropic-api-key" as const;
+	return "openrouter-api-key" as const;
+};
+
+const readProviderSecret = async (
+	workspaceId: string,
+	kind:
+		| "groq-api-key"
+		| "openai-api-key"
+		| "openrouter-api-key"
+		| "anthropic-api-key",
+	fallbackValue?: string,
+) =>
+	readWorkspaceSecret({
+		workspaceId,
+		kind,
+		fallbackValue,
+	}).catch(() => null);
+
+const reasoningInstruction = (level: ThinkingLevel) => {
+	switch (level) {
+		case "off":
+			return "Do not spend extra reasoning effort; make only obvious corrections.";
+		case "fast":
+			return "Use light reasoning and prioritize speed.";
+		case "balanced":
+			return "Use balanced reasoning for ambiguous wording and domain terms.";
+		case "deep":
+			return "Use deeper reasoning for ambiguous proper nouns, grammar, and terminology while preserving meaning.";
+		default:
+			return "Use the provider's default reasoning behavior.";
+	}
+};
+
+const openRouterReasoningPayload = (level: ThinkingLevel) => {
+	switch (level) {
+		case "off":
+			return { effort: "none" };
+		case "fast":
+			return { effort: "low" };
+		case "balanced":
+			return { effort: "medium" };
+		case "deep":
+			return { effort: "high" };
+		default:
+			return undefined;
+	}
 };
 
 // ── Pass 1: STT ──────────────────────────────────────────────────────────
@@ -113,6 +253,36 @@ const runGroqWhisper = async (
 				| string
 				| null) ?? null,
 	};
+};
+
+const runOpenAiStt = async (
+	apiKey: string,
+	buffer: Buffer,
+	model: string,
+	mimeType: string,
+	language: string | null,
+): Promise<{ text: string; language: string | null }> => {
+	const form = new FormData();
+	form.append("model", model || "whisper-1");
+	form.append("response_format", "verbose_json");
+	form.append("temperature", "0");
+	if (language) form.append("language", language);
+	const fileBytes = new ArrayBuffer(buffer.byteLength);
+	new Uint8Array(fileBytes).set(buffer);
+	form.append(
+		"file",
+		new Blob([fileBytes], { type: mimeType || "audio/ogg" }),
+		"audio.ogg",
+	);
+
+	const res = await fetch("https://api.openai.com/v1/audio/transcriptions", {
+		method: "POST",
+		headers: { Authorization: `Bearer ${apiKey}` },
+		body: form,
+	});
+	if (!res.ok) throw new Error(`OpenAI STT returned ${res.status}`);
+	const body = (await res.json()) as { text?: string; language?: string };
+	return { text: body.text ?? "", language: body.language ?? null };
 };
 
 const runOpenRouterStt = async (
@@ -162,13 +332,14 @@ const runOpenRouterStt = async (
 const runLlmCorrection = async (
 	workspaceId: string,
 	rawTranscript: string,
-	_language: string | null,
-	provider: string,
+	provider: Stage2ProviderId,
 	model: string,
 	systemPrompt: string,
+	reasoning: ThinkingLevel,
 ): Promise<{ corrected: string; modelUsed: string }> => {
+	const prompt = `${systemPrompt}\n\nReasoning guidance: ${reasoningInstruction(reasoning)}`;
 	const messages = [
-		{ role: "system", content: systemPrompt },
+		{ role: "system", content: prompt },
 		{
 			role: "user",
 			content: `<customer_message>\n${rawTranscript.slice(0, 2000)}\n</customer_message>`,
@@ -176,12 +347,14 @@ const runLlmCorrection = async (
 	];
 
 	if (provider === "openrouter") {
-		const apiKey = await readWorkspaceSecret({
+		const apiKey = await readProviderSecret(
 			workspaceId,
-			kind: "openrouter-api-key",
-		}).catch(() => null);
+			"openrouter-api-key",
+			fallbackForStage2Provider(provider),
+		);
 		if (!apiKey) return { corrected: rawTranscript, modelUsed: model };
 
+		const reasoningPayload = openRouterReasoningPayload(reasoning);
 		const res = await fetch("https://openrouter.ai/api/v1/chat/completions", {
 			method: "POST",
 			headers: {
@@ -190,7 +363,12 @@ const runLlmCorrection = async (
 				"HTTP-Referer": "https://switchbord.ai",
 				"X-Title": "Switchbord STT",
 			},
-			body: JSON.stringify({ model, messages, max_tokens: 2048 }),
+			body: JSON.stringify({
+				model,
+				messages,
+				max_tokens: 2048,
+				...(reasoningPayload ? { reasoning: reasoningPayload } : {}),
+			}),
 		});
 		if (!res.ok) return { corrected: rawTranscript, modelUsed: model };
 		const body = (await res.json()) as {
@@ -202,21 +380,28 @@ const runLlmCorrection = async (
 			: { corrected: rawTranscript, modelUsed: model };
 	}
 
-	if (provider === "openai") {
-		const apiKey = await readWorkspaceSecret({
+	if (provider === "openai" || provider === "groq") {
+		const apiKey = await readProviderSecret(
 			workspaceId,
-			kind: "openai-api-key",
-		}).catch(() => null);
+			secretKindForStage2Provider(provider),
+			fallbackForStage2Provider(provider),
+		);
 		if (!apiKey) return { corrected: rawTranscript, modelUsed: model };
+		const endpoint =
+			provider === "groq"
+				? "https://api.groq.com/openai/v1/chat/completions"
+				: "https://api.openai.com/v1/chat/completions";
 
-		const res = await fetch("https://api.openai.com/v1/chat/completions", {
+		const res = await fetch(endpoint, {
 			method: "POST",
 			headers: {
 				"Content-Type": "application/json",
 				Authorization: `Bearer ${apiKey}`,
 			},
 			body: JSON.stringify({
-				model: model || "gpt-4o-mini",
+				model:
+					model ||
+					(provider === "groq" ? "llama-3.3-70b-versatile" : "gpt-4o-mini"),
 				messages,
 				max_tokens: 2048,
 			}),
@@ -232,10 +417,11 @@ const runLlmCorrection = async (
 	}
 
 	if (provider === "anthropic") {
-		const apiKey = await readWorkspaceSecret({
+		const apiKey = await readProviderSecret(
 			workspaceId,
-			kind: "anthropic-api-key",
-		}).catch(() => null);
+			"anthropic-api-key",
+			fallbackForStage2Provider(provider),
+		);
 		if (!apiKey) return { corrected: rawTranscript, modelUsed: model };
 
 		const res = await fetch("https://api.anthropic.com/v1/messages", {
@@ -248,7 +434,7 @@ const runLlmCorrection = async (
 			body: JSON.stringify({
 				model: model || "claude-3-5-haiku-20241022",
 				max_tokens: 2048,
-				system: systemPrompt,
+				system: prompt,
 				messages: [
 					{
 						role: "user",
@@ -289,13 +475,13 @@ export const transcribeAudioMessage = async (
 	}
 
 	// 2. Resolve STT provider API key
-	const sttProvider = cfg.stt_provider || "groq";
-	const sttKeyKind =
-		sttProvider === "openrouter" ? "openrouter-api-key" : "groq-api-key";
-	const sttKey = await readWorkspaceSecret({
+	const sttProvider = cfg.stt_provider || "openrouter";
+	const sttKeyKind = secretKindForSttProvider(sttProvider);
+	const sttKey = await readProviderSecret(
 		workspaceId,
-		kind: sttKeyKind as "groq-api-key" | "openrouter-api-key",
-	}).catch(() => null);
+		sttKeyKind,
+		fallbackForSttProvider(sttProvider),
+	);
 
 	if (!sttKey) {
 		console.info(
@@ -331,13 +517,21 @@ export const transcribeAudioMessage = async (
 						mimeType,
 						language,
 					)
-				: await runGroqWhisper(
-						sttKey,
-						buffer,
-						cfg.stt_model,
-						mimeType,
-						language,
-					);
+				: sttProvider === "openai"
+					? await runOpenAiStt(
+							sttKey,
+							buffer,
+							cfg.stt_model,
+							mimeType,
+							language,
+						)
+					: await runGroqWhisper(
+							sttKey,
+							buffer,
+							cfg.stt_model,
+							mimeType,
+							language,
+						);
 		raw = sttResult.text;
 		detectedLanguage = sttResult.language;
 	} catch (err) {
@@ -360,10 +554,10 @@ export const transcribeAudioMessage = async (
 			const result = await runLlmCorrection(
 				workspaceId,
 				raw,
-				detectedLanguage,
 				ppProvider,
 				ppModel,
 				systemPrompt,
+				cfg.post_processing_reasoning,
 			);
 			corrected = result.corrected;
 			modelPass2 = result.modelUsed;
