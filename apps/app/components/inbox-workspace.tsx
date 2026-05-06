@@ -152,7 +152,7 @@ import { resolveComposerKeyAction, useSendMode } from "./inbox/use-send-mode";
 import { InboxMobileLayout } from "./inbox-mobile-layout";
 import { InboxSidebar } from "./inbox-sidebar";
 import { LabelPicker } from "./label-picker";
-import { ReplyPicker } from "./reply-picker";
+import { ReplyPicker, type SavedReplyContext } from "./reply-picker";
 import { SavedViewsMenu } from "./saved-views-menu";
 import { ShortcutHelp } from "./shortcut-help";
 import { SLAIndicator } from "./sla-indicator";
@@ -1204,6 +1204,29 @@ export const InboxWorkspace = ({
 	);
 	const isWebsiteWidgetConversation =
 		selectedConversation?.channel.provider === "website_widget";
+	const savedReplyContext = useMemo<SavedReplyContext>(
+		() => ({
+			contact: selectedConversation
+				? {
+						firstName:
+							selectedConversation.contact.name.split(/\s+/)[0] ?? null,
+						name: selectedConversation.contact.name,
+						email: selectedConversation.contact.email ?? null,
+						phone: selectedConversation.contact.phoneNumber,
+					}
+				: undefined,
+			agent: {
+				firstName: currentOperator?.name.split(/\s+/)[0] ?? null,
+				name: currentOperator?.name ?? null,
+			},
+		}),
+		[
+			currentOperator?.name,
+			selectedConversation?.contact.email,
+			selectedConversation?.contact.name,
+			selectedConversation?.contact.phoneNumber,
+		],
+	);
 
 	const handleMarkUnread = useCallback(() => {
 		// 1. Optimistically update the selected conversation's unreadCount to 1
@@ -3669,6 +3692,7 @@ export const InboxWorkspace = ({
 														<ReplyPicker
 															workspaceId={workspaceId}
 															onSelect={insertSavedReply}
+															context={savedReplyContext}
 														/>
 													)}
 													{!isWebsiteWidgetConversation ? (

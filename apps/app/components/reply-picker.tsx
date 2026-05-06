@@ -10,6 +10,15 @@ import { ScrollArea } from "@repo/design-system/components/ui/scroll-area";
 import { MessageSquareQuoteIcon, SearchIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+	DEFAULT_TRAVEL_SLASH_SHORTCUTS,
+	filterSlashShortcuts,
+	mergeDefaultSlashShortcuts,
+	normalizeShortcutToken,
+	renderSlashShortcutBody,
+	type SlashShortcut,
+	type SlashShortcutContext,
+} from "./slash-shortcuts";
 
 interface SavedReply {
 	id: string;
@@ -18,83 +27,107 @@ interface SavedReply {
 	shortcut: string | null;
 }
 
+export type SavedReplyContext = SlashShortcutContext;
+
 interface ReplyPickerProps {
 	workspaceId: string;
 	onSelect: (body: string) => void;
+	context?: SavedReplyContext;
 }
 
-export const ReplyPicker = ({ workspaceId, onSelect }: ReplyPickerProps) => {
+const toSlashShortcut = (reply: SavedReply): SlashShortcut => ({
+	id: reply.id,
+	name: reply.name,
+	body: reply.body,
+	shortcut: reply.shortcut,
+	source: "workspace",
+});
+
+export const ReplyPicker = ({
+	workspaceId,
+	onSelect,
+	context,
+}: ReplyPickerProps) => {
 	const t = useTranslations("inbox.replyPicker");
-	const [open, setOpen] = useState(false);
-	const [replies, setReplies] = useState<readonly SavedReply[]>([]);
+	const [buttonOpen, setButtonOpen] = useState(false);
+	const [shortcuts, setShortcuts] = useState<readonly SlashShortcut[]>(
+		DEFAULT_TRAVEL_SLASH_SHORTCUTS,
+	);
 	const [query, setQuery] = useState("");
 	const [highlightIndex, setHighlightIndex] = useState(0);
 	const searchRef = useRef<HTMLInputElement>(null);
 	const listRef = useRef<HTMLDivElement>(null);
 
-	// Fetch saved replies
 	useEffect(() => {
 		if (!workspaceId) return;
 		const fetchReplies = async () => {
 			try {
-				const url = query.trim()
-					? `/api/saved-replies?q=${encodeURIComponent(query.trim())}`
-					: "/api/saved-replies";
-				const res = await fetch(url);
+				const res = await fetch("/api/saved-replies");
 				if (!res.ok) return;
 				const data = (await res.json()) as { replies?: SavedReply[] };
-				setReplies(data.replies ?? []);
+				setShortcuts(
+					mergeDefaultSlashShortcuts((data.replies ?? []).map(toSlashShortcut)),
+				);
 				setHighlightIndex(0);
 			} catch {
-				// Silently ignore — picker is non-critical
+				// Silently ignore — picker is non-critical.
 			}
 		};
 		void fetchReplies();
-	}, [workspaceId, query]);
+	}, [workspaceId]);
 
-	// Focus search input when popover opens
 	useEffect(() => {
-		if (open) {
-			// Small delay for popover animation
+		if (buttonOpen) {
 			const timer = setTimeout(() => searchRef.current?.focus(), 50);
 			return () => clearTimeout(timer);
 		}
-	}, [open]);
+	}, [buttonOpen]);
 
-	const filteredReplies = useMemo(() => replies, [replies]);
+	const filteredShortcuts = useMemo(
+		() => filterSlashShortcuts(shortcuts, normalizeShortcutToken(query)),
+		[query, shortcuts],
+	);
 
 	const handleSelect = useCallback(
-		(reply: SavedReply) => {
-			onSelect(reply.body);
-			setOpen(false);
+		(shortcut: SlashShortcut) => {
+			onSelect(renderSlashShortcutBody(shortcut.body, context));
+			setButtonOpen(false);
 			setQuery("");
 		},
-		[onSelect],
+		[context, onSelect],
 	);
 
 	const handleKeyDown = useCallback(
 		(e: React.KeyboardEvent) => {
+			if (filteredShortcuts.length === 0 && e.key !== "Escape") return;
 			if (e.key === "ArrowDown") {
 				e.preventDefault();
 				setHighlightIndex((prev) =>
-					Math.min(prev + 1, filteredReplies.length - 1),
+					Math.min(prev + 1, filteredShortcuts.length - 1),
 				);
 			} else if (e.key === "ArrowUp") {
 				e.preventDefault();
 				setHighlightIndex((prev) => Math.max(prev - 1, 0));
-			} else if (e.key === "Enter" && filteredReplies.length > 0) {
+			} else if (e.key === "Enter" || e.key === "Tab") {
 				e.preventDefault();
-				handleSelect(filteredReplies[highlightIndex]);
+				handleSelect(filteredShortcuts[highlightIndex] ?? filteredShortcuts[0]);
 			} else if (e.key === "Escape") {
 				e.preventDefault();
-				setOpen(false);
+				setButtonOpen(false);
 				setQuery("");
 			}
 		},
-		[filteredReplies, highlightIndex, handleSelect],
+		[filteredShortcuts, highlightIndex, handleSelect],
 	);
 
-	// Scroll highlighted item into view
+	useEffect(() => {
+		setHighlightIndex((current) =>
+			filteredShortcuts.length === 0
+				? 0
+				: Math.min(current, filteredShortcuts.length - 1),
+		);
+	}, [filteredShortcuts.length]);
+
 	useEffect(() => {
 		if (listRef.current) {
 			const highlighted = listRef.current.querySelector(
@@ -104,11 +137,56 @@ export const ReplyPicker = ({ workspaceId, onSelect }: ReplyPickerProps) => {
 		}
 	}, [highlightIndex]);
 
+	const menu = (
+		<div
+			className="w-96 max-w-[min(28rem,calc(100vw-2rem))] overflow-hidden rounded-lg border border-border bg-popover text-popover-foreground shadow-md"
+			role="listbox"
+		>
+			<ScrollArea className="max-h-72">
+				<div ref={listRef}>
+					{filteredShortcuts.length === 0 ? (
+						<div className="px-3 py-6 text-center text-sm text-muted-foreground">
+							No shortcuts found
+						</div>
+					) : (
+						filteredShortcuts.map((shortcut, index) => (
+							<button
+								key={shortcut.id}
+								type="button"
+								role="option"
+								aria-selected={index === highlightIndex}
+								data-highlighted={index === highlightIndex}
+								className={`w-full px-3 py-2.5 text-left transition-colors ${
+									index === highlightIndex ? "bg-accent" : "hover:bg-accent/50"
+								}`}
+								onClick={() => handleSelect(shortcut)}
+								onMouseEnter={() => setHighlightIndex(index)}
+							>
+								<div className="flex items-baseline gap-3">
+									<span className="font-mono text-sm font-semibold text-foreground">
+										/
+										{normalizeShortcutToken(shortcut.shortcut ?? shortcut.name)}
+									</span>
+									<span className="line-clamp-1 text-xs text-muted-foreground">
+										{renderSlashShortcutBody(shortcut.body, context)}
+									</span>
+								</div>
+							</button>
+						))
+					)}
+				</div>
+			</ScrollArea>
+			<div className="border-t border-border/60 bg-muted/40 px-3 py-1 text-[10px] text-muted-foreground">
+				↑↓ navigate · Enter/Tab inserts · Esc closes · does not send
+			</div>
+		</div>
+	);
+
 	return (
 		<Popover
-			open={open}
+			open={buttonOpen}
 			onOpenChange={(next) => {
-				setOpen(next);
+				setButtonOpen(next);
 				if (!next) setQuery("");
 			}}
 		>
@@ -123,10 +201,10 @@ export const ReplyPicker = ({ workspaceId, onSelect }: ReplyPickerProps) => {
 					<span className="sr-only">{t("savedReplies")}</span>
 				</Button>
 			</PopoverTrigger>
-			<PopoverContent className="w-80 p-0" align="start" side="top">
+			<PopoverContent className="w-auto p-0" align="start" side="top">
 				<div className="space-y-0">
 					<div className="flex items-center gap-2 border-b px-3 py-2">
-						<SearchIcon className="size-4 text-muted-foreground shrink-0" />
+						<SearchIcon className="size-4 shrink-0 text-muted-foreground" />
 						<input
 							ref={searchRef}
 							type="text"
@@ -137,44 +215,7 @@ export const ReplyPicker = ({ workspaceId, onSelect }: ReplyPickerProps) => {
 							className="flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
 						/>
 					</div>
-					<ScrollArea className="max-h-[280px]">
-						<div ref={listRef}>
-							{filteredReplies.length === 0 ? (
-								<div className="px-3 py-6 text-center text-sm text-muted-foreground">
-									{query ? t("noMatching") : t("empty")}
-								</div>
-							) : (
-								filteredReplies.map((reply, index) => (
-									<button
-										key={reply.id}
-										type="button"
-										data-highlighted={index === highlightIndex}
-										className={`w-full text-left px-3 py-2.5 transition-colors ${
-											index === highlightIndex
-												? "bg-accent text-accent-foreground"
-												: "hover:bg-accent/50"
-										}`}
-										onClick={() => handleSelect(reply)}
-										onMouseEnter={() => setHighlightIndex(index)}
-									>
-										<div className="flex items-center gap-2">
-											<span className="text-sm font-medium truncate">
-												{reply.name}
-											</span>
-											{reply.shortcut && (
-												<code className="rounded bg-muted px-1 py-0.5 text-[10px] font-mono text-muted-foreground">
-													{reply.shortcut}
-												</code>
-											)}
-										</div>
-										<p className="text-xs text-muted-foreground line-clamp-1 mt-0.5">
-											{reply.body}
-										</p>
-									</button>
-								))
-							)}
-						</div>
-					</ScrollArea>
+					{menu}
 				</div>
 			</PopoverContent>
 		</Popover>
