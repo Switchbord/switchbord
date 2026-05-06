@@ -140,7 +140,6 @@ const runOpenRouterStt = async (
 	const format = formatMap[mimeType] ?? "ogg";
 	const base64Audio = buffer.toString("base64");
 
-	// biome-ignore lint/suspicious/noExplicitAny: @openrouter/sdk CreateAudioTranscriptionsRequest type is incomplete
 	const result = await openrouter.stt.createTranscription({
 		model: model || "openai/whisper-large-v3-turbo",
 		inputAudio: {
@@ -148,6 +147,7 @@ const runOpenRouterStt = async (
 			format: format as "ogg" | "mp3" | "mp4" | "aac" | "amr" | "wav" | "webm",
 		},
 		...(language ? { language } : {}),
+		// biome-ignore lint/suspicious/noExplicitAny: @openrouter/sdk CreateAudioTranscriptionsRequest type is incomplete — language is a valid runtime field
 	} as any);
 
 	return {
@@ -162,7 +162,7 @@ const runOpenRouterStt = async (
 const runLlmCorrection = async (
 	workspaceId: string,
 	rawTranscript: string,
-	language: string | null,
+	_language: string | null,
 	provider: string,
 	model: string,
 	systemPrompt: string,
