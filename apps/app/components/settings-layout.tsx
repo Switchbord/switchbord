@@ -86,6 +86,12 @@ const NAV_GROUPS: readonly SettingsNavGroup[] = [
 				icon: <MessageSquareIcon className="size-4" />,
 				contactCenterHidden: true,
 			},
+			{
+				labelKey: "items.websiteWidget",
+				href: "/settings/integrations/channels/website-widget" as Route,
+				icon: <GlobeIcon className="size-4" />,
+				contactCenterHidden: true,
+			},
 		],
 	},
 	{
@@ -172,12 +178,6 @@ const isActivePath = (href: string, pathname: string): boolean => {
 	// Prefix match for nested routes (e.g. /settings/integrations/channels/whatsapp
 	// should highlight "WhatsApp" even for deeper paths)
 	if (pathname.startsWith(`${href}/`)) return true;
-	// Special: /settings/integrations/channels should highlight WhatsApp
-	if (
-		href === "/settings/integrations/channels/whatsapp" &&
-		pathname === "/settings/integrations/channels"
-	)
-		return true;
 	// Special: /settings/integrations/ai/{providers|openai|anthropic|openrouter}
 	// all highlight the single "AI providers" nav item, but
 	// /settings/integrations/ai/elevenlabs has its own nav entry, so exclude

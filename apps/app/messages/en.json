@@ -245,7 +245,8 @@
 				"webhooksApi": "Webhooks & API",
 				"developers": "Developers",
 				"billing": "Billing",
-				"workspaces": "Workspaces"
+				"workspaces": "Workspaces",
+				"websiteWidget": "Website widget"
 			}
 		},
 		"general": {
@@ -646,6 +647,108 @@
 				"quality": "Quality {rating}",
 				"tier": "Tier {tier}",
 				"save": "Save channel mapping"
+			}
+		},
+		"channelsIndex": {
+			"title": "Channels",
+			"description": "Manage the places customers can start conversations with your team.",
+			"whatsapp": {
+				"name": "WhatsApp Business",
+				"description": "Connect and manage your WhatsApp Business API channel.",
+				"status": "Configured"
+			},
+			"websiteWidget": {
+				"name": "Website widget",
+				"description": "Deploy a Switchbord chat widget on customer websites with a slug, allowed domains, direct chat URL, and embed snippet.",
+				"statusNotConfigured": "Not configured",
+				"statusConfigured": "{enabled}/{count} enabled"
+			}
+		},
+		"websiteWidget": {
+			"header": {
+				"badge": "Website widget channel",
+				"title": "Website widget",
+				"description": "Create a first-party chat widget for your site. The snippet loads from the API host and opens conversations directly in the Switchbord inbox."
+			},
+			"inventory": {
+				"title": "Widgets",
+				"description": "Each widget has a public slug and its own allowed origins.",
+				"empty": "No website widgets yet. Create one to generate an install snippet."
+			},
+			"editor": {
+				"titleCreate": "Create widget",
+				"titleEdit": "Widget settings",
+				"description": "Manage the public slug, allowed domains, launcher copy, and safe appearance settings."
+			},
+			"fields": {
+				"displayName": {
+					"label": "Internal name",
+					"description": "Shown to operators in settings and inbox channel metadata."
+				},
+				"slug": {
+					"label": "Public slug",
+					"description": "Used in /widgets/{slug}/embed.js and /chat/{slug}. Slugs are globally unique."
+				},
+				"enabled": {
+					"label": "Widget enabled",
+					"description": "Disabled widgets return not found from public config, embed, session, and message routes."
+				},
+				"allowedOrigins": {
+					"label": "Allowed domains",
+					"description": "One origin per line. Use full origins like https://example.com. Paths are normalized away; wildcards are rejected."
+				},
+				"title": {
+					"label": "Widget title"
+				},
+				"accentColor": {
+					"label": "Accent color"
+				},
+				"welcomeMessage": {
+					"label": "Welcome message"
+				}
+			},
+			"embed": {
+				"title": "Install snippet",
+				"description": "Paste this script before the closing body tag on each allowed website.",
+				"urls": "Public URLs"
+			},
+			"diagnostics": {
+				"title": "Install diagnostics",
+				"description": "Passive checks for the current configuration. Script detection will become active once events are added.",
+				"enabled": "Public endpoint",
+				"enabledOk": "Widget is enabled and public routes can load it.",
+				"enabledWarn": "Widget is disabled; public routes will return not found.",
+				"origins": "Allowed origins",
+				"originsOk": "At least one deploy-site origin is configured.",
+				"originsWarn": "No origins are configured. Public widget routes currently allow any origin for this widget.",
+				"slug": "Slug format",
+				"slugOk": "Slug is long enough and will be normalized before save.",
+				"slugWarn": "Choose a slug with at least 3 characters.",
+				"snippet": "Snippet generated",
+				"snippetOk": "A stable embed snippet and direct chat URL are ready.",
+				"snippetWarn": "Save the widget once to finalize the slug and snippet."
+			},
+			"security": {
+				"title": "Public-surface guardrails",
+				"description": "Widget settings are public configuration only. Do not put secrets, workspace IDs, or private operator data in widget copy, theme, or forms."
+			},
+			"actions": {
+				"newWidget": "New widget",
+				"save": "Save widget",
+				"create": "Create widget",
+				"saved": "Saved",
+				"copied": "Copied",
+				"copySnippet": "Copy snippet",
+				"openDirectChat": "Open direct chat"
+			},
+			"errors": {
+				"fallback": "Something went wrong.",
+				"invalid_payload": "Check the widget fields and try again.",
+				"origin_invalid": "Allowed domains must be HTTPS origins, except localhost for local testing. Wildcards are not allowed.",
+				"widget_slug_taken": "This slug is already in use. Choose another one.",
+				"widget_not_found": "Widget not found for this workspace.",
+				"unauthenticated": "Sign in before managing widgets.",
+				"forbidden": "You do not have permission to manage channels."
 			}
 		}
 	},

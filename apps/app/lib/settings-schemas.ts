@@ -42,6 +42,108 @@ export const workspaceChannelUpdateSchema = z
 		message: "channel_update_empty",
 	});
 
+const WEBSITE_WIDGET_SLUG_REGEX = /^[a-z0-9](?:[a-z0-9-]{1,62}[a-z0-9])?$/;
+const HEX_COLOR_REGEX = /^#[0-9a-fA-F]{6}$/;
+
+export const normalizeWebsiteWidgetSlug = (value: string): string =>
+	value
+		.trim()
+		.toLowerCase()
+		.replace(/[_\s]+/g, "-")
+		.replace(/[^a-z0-9-]/g, "")
+		.replace(/-+/g, "-");
+
+const isLocalhostOrigin = (url: URL) =>
+	url.hostname === "localhost" ||
+	url.hostname === "127.0.0.1" ||
+	url.hostname === "::1";
+
+const normalizeWebsiteWidgetOrigin = (value: string): string => {
+	const raw = value.trim();
+	if (!raw || raw === "*" || raw.includes("*")) {
+		throw new Error("origin_invalid");
+	}
+	let url: URL;
+	try {
+		url = new URL(raw);
+	} catch {
+		throw new Error("origin_invalid");
+	}
+	if (
+		url.protocol !== "https:" &&
+		!(url.protocol === "http:" && isLocalhostOrigin(url))
+	) {
+		throw new Error("origin_invalid");
+	}
+	return url.origin;
+};
+
+export const normalizeWebsiteWidgetAllowedOrigins = (
+	values: readonly string[] | undefined,
+): readonly string[] => {
+	const normalized = values
+		?.map((value) => normalizeWebsiteWidgetOrigin(value))
+		.filter((value, index, all) => all.indexOf(value) === index);
+	return normalized ?? [];
+};
+
+const websiteWidgetSlugSchema = z
+	.string()
+	.trim()
+	.min(3)
+	.max(64)
+	.transform(normalizeWebsiteWidgetSlug)
+	.refine((value) => WEBSITE_WIDGET_SLUG_REGEX.test(value), {
+		message: "slug_invalid",
+	});
+
+const websiteWidgetAllowedOriginsSchema = z
+	.array(z.string().trim().min(1).max(512))
+	.max(20)
+	.transform((values) => normalizeWebsiteWidgetAllowedOrigins(values));
+
+const websiteWidgetThemeSchema = z
+	.object({
+		accentColor: z
+			.string()
+			.trim()
+			.regex(HEX_COLOR_REGEX, "accent_color_invalid")
+			.default("#059669"),
+		position: z.enum(["left", "right"]).default("right"),
+	})
+	.partial()
+	.transform((value) => ({
+		accentColor: value.accentColor ?? "#059669",
+		position: value.position ?? "right",
+	}));
+
+const websiteWidgetSettingsSchema = z.object({
+	title: z.string().trim().min(2).max(80).optional(),
+	welcomeMessage: z.string().trim().min(1).max(240).optional(),
+});
+
+export const websiteWidgetCreateSchema = z.object({
+	displayName: z.string().trim().min(2).max(80),
+	slug: websiteWidgetSlugSchema,
+	isEnabled: z.boolean().optional(),
+	allowedOrigins: websiteWidgetAllowedOriginsSchema.optional().default([]),
+	theme: websiteWidgetThemeSchema.optional(),
+	settings: websiteWidgetSettingsSchema.optional(),
+});
+
+export const websiteWidgetUpdateSchema = z
+	.object({
+		displayName: z.string().trim().min(2).max(80).optional(),
+		slug: websiteWidgetSlugSchema.optional(),
+		isEnabled: z.boolean().optional(),
+		allowedOrigins: websiteWidgetAllowedOriginsSchema.optional(),
+		theme: websiteWidgetThemeSchema.optional(),
+		settings: websiteWidgetSettingsSchema.optional(),
+	})
+	.refine((value) => Object.keys(value).length > 0, {
+		message: "widget_update_empty",
+	});
+
 export const metaPhoneNumberImportSchema = z.object({
 	phoneNumberId: z.string().trim().min(3).max(64),
 	wabaId: z.string().trim().min(3).max(64).optional(),
