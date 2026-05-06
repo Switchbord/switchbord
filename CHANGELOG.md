@@ -2,6 +2,14 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.15.41 — 2026-05-06
+
+- Consolidate Groq API-key management into the shared AI Providers settings page.
+- Add a Speech-to-Text settings card with STT provider/model, language, Stage 2 correction, reasoning, prompt, activation, and audio backfill controls.
+- Redirect the legacy `/settings/integrations/ai/groq` route to the consolidated provider page.
+- Extend transcription settings to support OpenRouter, OpenAI, and Groq STT providers plus OpenRouter/OpenAI/Anthropic/Groq Stage 2 correction.
+- Harden STT backfill dedupe with a config fingerprint and keep runtime provider-secret reads workspace-scoped.
+
 ## v0.15.40 — 2026-05-06
 
 - **fix(campaigns):** wire workspace image header asset through broadcast composer and campaign create route so IMAGE-header templates render the header in both the inbox outbound bubble and the recipient's WhatsApp. Matches the inbox send path (PR #850 / #853). BORD-622.
