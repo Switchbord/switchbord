@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const requireSettingsAccessMock = vi.hoisted(() => vi.fn());
 const createCampaignMock = vi.hoisted(() => vi.fn());
+const verifyWorkspaceImageHeaderLinksMock = vi.hoisted(() => vi.fn());
 
 vi.mock("@/lib/settings-auth", () => ({
 	requireSettingsAccess: requireSettingsAccessMock,
@@ -9,6 +10,10 @@ vi.mock("@/lib/settings-auth", () => ({
 
 vi.mock("@repo/database", () => ({
 	createCampaign: createCampaignMock,
+}));
+
+vi.mock("@/lib/template-image-header-verification", () => ({
+	verifyWorkspaceImageHeaderLinks: verifyWorkspaceImageHeaderLinksMock,
 }));
 
 import { POST } from "./route";
@@ -64,11 +69,13 @@ describe("POST /api/campaigns", () => {
 	beforeEach(() => {
 		requireSettingsAccessMock.mockReset();
 		createCampaignMock.mockReset();
+		verifyWorkspaceImageHeaderLinksMock.mockReset();
 		requireSettingsAccessMock.mockResolvedValue({
 			workspaceId: "ws-1",
 			userId: "user-1",
 		});
 		createCampaignMock.mockResolvedValue({ id: "campaign-1" });
+		verifyWorkspaceImageHeaderLinksMock.mockResolvedValue(undefined);
 	});
 
 	it("passes through v1 metadata fields into campaign metadata", async () => {
@@ -164,6 +171,131 @@ describe("POST /api/campaigns", () => {
 		);
 
 		expect(response.status).toBe(400);
+		expect(createCampaignMock).not.toHaveBeenCalled();
+	});
+
+	// BORD-622: image-header verification on campaign create
+	it("does not invoke header verification when no runtimeComponents are present", async () => {
+		const response = await POST(
+			request({
+				name: "No header campaign",
+				templateId: "template-1",
+				...v1Metadata,
+			}),
+		);
+
+		expect(response.status).toBe(201);
+		expect(verifyWorkspaceImageHeaderLinksMock).toHaveBeenCalledWith({
+			workspaceId: "ws-1",
+			components: undefined,
+		});
+		expect(createCampaignMock).toHaveBeenCalled();
+	});
+
+	it("forwards runtimeComponents to the workspace asset verifier and persists them on success", async () => {
+		const runtimeComponents = [
+			{
+				type: "header",
+				parameters: [
+					{
+						type: "image",
+						image: {
+							link: "https://example.supabase.co/storage/v1/object/public/workspace-assets/ws-1/hero.png",
+						},
+					},
+				],
+			},
+		];
+		const response = await POST(
+			request({
+				name: "Image header campaign",
+				templateId: "template-image",
+				...v1Metadata,
+				templateBinding: {
+					...v1Metadata.templateBinding,
+					runtimeComponents,
+				},
+			}),
+		);
+
+		expect(response.status).toBe(201);
+		expect(verifyWorkspaceImageHeaderLinksMock).toHaveBeenCalledWith({
+			workspaceId: "ws-1",
+			components: runtimeComponents,
+		});
+		const call = createCampaignMock.mock.calls[0]?.[0] as {
+			metadata?: { templateBinding?: { runtimeComponents?: unknown } };
+		};
+		expect(call?.metadata?.templateBinding?.runtimeComponents).toEqual(
+			runtimeComponents,
+		);
+	});
+
+	it("returns 400 image_header_asset_not_found when the link is unknown", async () => {
+		verifyWorkspaceImageHeaderLinksMock.mockRejectedValueOnce(
+			new Error("image_header_asset_not_found"),
+		);
+		const response = await POST(
+			request({
+				name: "Bad header campaign",
+				templateId: "template-image",
+				...v1Metadata,
+				templateBinding: {
+					...v1Metadata.templateBinding,
+					runtimeComponents: [
+						{
+							type: "header",
+							parameters: [
+								{
+									type: "image",
+									image: { link: "https://evil.example/x.png" },
+								},
+							],
+						},
+					],
+				},
+			}),
+		);
+
+		expect(response.status).toBe(400);
+		const body = (await response.json()) as { error: string; hint?: string };
+		expect(body.error).toBe("image_header_asset_not_found");
+		expect(body.hint).toMatch(/asset library/i);
+		expect(createCampaignMock).not.toHaveBeenCalled();
+	});
+
+	it("returns 400 unsupported_image_header_mime when the asset is not JPEG or PNG", async () => {
+		verifyWorkspaceImageHeaderLinksMock.mockRejectedValueOnce(
+			new Error("unsupported_image_header_mime"),
+		);
+		const response = await POST(
+			request({
+				name: "GIF header campaign",
+				templateId: "template-image",
+				...v1Metadata,
+				templateBinding: {
+					...v1Metadata.templateBinding,
+					runtimeComponents: [
+						{
+							type: "header",
+							parameters: [
+								{
+									type: "image",
+									image: {
+										link: "https://example.supabase.co/storage/v1/object/public/workspace-assets/ws-1/hero.gif",
+									},
+								},
+							],
+						},
+					],
+				},
+			}),
+		);
+
+		expect(response.status).toBe(400);
+		const body = (await response.json()) as { error: string; hint?: string };
+		expect(body.error).toBe("unsupported_image_header_mime");
+		expect(body.hint).toMatch(/JPEG or PNG/);
 		expect(createCampaignMock).not.toHaveBeenCalled();
 	});
 });

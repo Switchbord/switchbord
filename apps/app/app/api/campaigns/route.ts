@@ -1,8 +1,10 @@
 import { createCampaign } from "@repo/database";
 import { campaignMetadataV1Schema } from "@repo/domain";
+import type { TemplateComponent } from "@repo/whatsapp";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireSettingsAccess } from "@/lib/settings-auth";
+import { verifyWorkspaceImageHeaderLinks } from "@/lib/template-image-header-verification";
 
 const createCampaignSchema = z
 	.object({
@@ -23,6 +25,17 @@ export const POST = async (request: Request) => {
 		const { workspaceId } = await requireSettingsAccess();
 		const raw = await request.json().catch(() => ({}));
 		const payload = createCampaignSchema.parse(raw);
+
+		// BORD-622: campaign-sent IMAGE-header templates must reference a
+		// workspace-owned asset (workspace-assets / workspace-attachments) with a
+		// JPEG/PNG MIME — same gate the inbox send route applies.
+		const runtimeComponents = payload.templateBinding?.runtimeComponents as
+			| readonly TemplateComponent[]
+			| undefined;
+		await verifyWorkspaceImageHeaderLinks({
+			workspaceId,
+			components: runtimeComponents,
+		});
 
 		const metadata = campaignMetadataV1Schema.parse({
 			audienceDefinition: payload.audienceDefinition,
@@ -54,6 +67,30 @@ export const POST = async (request: Request) => {
 		if (error instanceof z.ZodError) {
 			return NextResponse.json(
 				{ error: "validation_error", issues: error.issues },
+				{ status: 400 },
+			);
+		}
+		if (
+			error instanceof Error &&
+			error.message === "image_header_asset_not_found"
+		) {
+			return NextResponse.json(
+				{
+					error: "image_header_asset_not_found",
+					hint: "Choose an image from this workspace's asset library before launching the campaign.",
+				},
+				{ status: 400 },
+			);
+		}
+		if (
+			error instanceof Error &&
+			error.message === "unsupported_image_header_mime"
+		) {
+			return NextResponse.json(
+				{
+					error: "unsupported_image_header_mime",
+					hint: "WhatsApp template header images must be JPEG or PNG.",
+				},
 				{ status: 400 },
 			);
 		}
