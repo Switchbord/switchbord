@@ -7,6 +7,9 @@ import {
 	POST as postWidgetMessage,
 } from "../app/api/v1/widgets/[slug]/messages/route";
 import { POST as postWidgetSession } from "../app/api/v1/widgets/[slug]/sessions/route";
+import { GET as getDirectChat } from "../app/chat/[slug]/route";
+import { GET as getWidgetEmbed } from "../app/widgets/[slug]/embed.js/route";
+import { GET as getWidgetFrame } from "../app/widgets/[slug]/frame/route";
 import { middleware } from "../middleware";
 
 const db = await import("@repo/database");
@@ -207,6 +210,26 @@ describe("website widget public API", () => {
 		expect(response.status).toBe(403);
 	});
 
+	it("does not trust a spoofed widget-origin header from cross-origin callers", async () => {
+		const response = await postWidgetSession(
+			publicRequest(
+				"https://api.switchbord.ai/api/v1/widgets/switchbord-support/sessions",
+				{
+					method: "POST",
+					headers: {
+						origin: "https://evil.example",
+						"x-switchbord-widget-origin": "https://switchbord.ai",
+					},
+					body: JSON.stringify({ pageUrl: "https://evil.example" }),
+				},
+			),
+			params,
+		);
+
+		expect(response.status).toBe(403);
+		expect(db.createWebsiteWidgetSessionForWorkspace).not.toHaveBeenCalled();
+	});
+
 	it("creates a persisted visitor session envelope", async () => {
 		const response = await postWidgetSession(
 			request(
@@ -318,5 +341,71 @@ describe("website widget public API", () => {
 				sessionToken: "wws_test_token_1234567890",
 			}),
 		);
+	});
+
+	it("serves an async embed loader with stable SDK commands and iframe isolation", async () => {
+		const response = await getWidgetEmbed(
+			publicRequest(
+				"https://api.switchbord.ai/widgets/switchbord-support/embed.js",
+				{
+					headers: { origin: "https://switchbord.ai" },
+				},
+			),
+			params,
+		);
+
+		expect(response.status).toBe(200);
+		expect(response.headers.get("content-type")).toContain("text/javascript");
+		expect(response.headers.get("cache-control")).toContain("max-age=300");
+		const script = await response.text();
+		expect(script).toContain("SwitchbordWidget");
+		expect(script).toContain("switchbord-widget-iframe-switchbord-support");
+		expect(script).toContain("/widgets/switchbord-support/frame");
+		expect(script).toContain("open:open");
+		expect(script).toContain("on:function");
+		expect(script).toContain("postMessage");
+	});
+
+	it("serves an iframe runtime that can create sessions, send messages, and poll transcript", async () => {
+		const response = await getWidgetFrame(
+			publicRequest(
+				"https://api.switchbord.ai/widgets/switchbord-support/frame?embed=1",
+				{
+					headers: { referer: "https://switchbord.ai/pricing" },
+				},
+			),
+			params,
+		);
+
+		expect(response.status).toBe(200);
+		expect(response.headers.get("content-type")).toContain("text/html");
+		const html = await response.text();
+		expect(html).toContain("Switchbord support");
+		expect(html).toContain("apiBase+'/sessions'");
+		expect(html).toContain("x-switchbord-widget-origin");
+		expect(html).toContain("https://switchbord.ai");
+		expect(html).toContain("apiBase+'/messages'");
+		expect(html).toContain("setInterval(loadMessages, 3000)");
+		expect(html).toContain("parent.postMessage");
+		expect(html).toContain("switchbord-widget-frame");
+		expect(html).not.toContain("<script src=");
+	});
+
+	it("serves a direct chat page without iframe chrome", async () => {
+		const response = await getDirectChat(
+			publicRequest("https://api.switchbord.ai/chat/switchbord-support"),
+			params,
+		);
+
+		expect(response.status).toBe(200);
+		const html = await response.text();
+		expect(html).toContain("Switchbord support");
+		expect(html).toContain("How can we help?");
+		expect(html).toContain("apiBase+'/sessions'");
+		expect(html).toContain("x-switchbord-direct-chat");
+		expect(response.headers.get("content-security-policy")).toContain(
+			"frame-ancestors 'none'",
+		);
+		expect(html).not.toContain("switchbord-widget-launcher");
 	});
 });

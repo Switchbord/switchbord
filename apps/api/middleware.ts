@@ -1,7 +1,7 @@
 import { noseconeOptions, securityMiddleware } from "@repo/security/proxy";
 import { type NextRequest, NextResponse } from "next/server";
 
-const PROTECTED_PREFIXES = ["/internal/", "/api/"];
+const PROTECTED_PREFIXES = ["/internal/", "/api/", "/widgets/"];
 
 const securityHeaders = securityMiddleware(noseconeOptions);
 
@@ -14,7 +14,7 @@ const CORS_ALLOWED_ORIGINS = new Set([
 
 const CORS_ALLOWED_METHODS = "GET, POST, DELETE, OPTIONS";
 const CORS_ALLOWED_HEADERS =
-	"Content-Type, Authorization, X-API-Key, X-Workspace-Id, X-Actor-Id, X-Switchbord-Workspace-Id, X-Switchbord-Signature, Idempotency-Key, X-Idempotency-Key";
+	"Content-Type, Authorization, X-API-Key, X-Workspace-Id, X-Actor-Id, X-Switchbord-Workspace-Id, X-Switchbord-Signature, X-Switchbord-Widget-Origin, X-Switchbord-Direct-Chat, Idempotency-Key, X-Idempotency-Key";
 const CORS_MAX_AGE = "86400";
 const applyCorsHeaders = (
 	response: NextResponse,
@@ -53,14 +53,19 @@ export const middleware = async (request: NextRequest) => {
 	const { pathname } = request.nextUrl;
 	const origin = request.headers.get("origin");
 
-	// BORD-161: Handle CORS preflight requests for /api/v1/* routes
-	if (request.method === "OPTIONS" && pathname.startsWith("/api/v1")) {
+	// BORD-161/BORD-599: Handle CORS preflight requests for public API and widget surfaces.
+	if (
+		request.method === "OPTIONS" &&
+		(pathname.startsWith("/api/v1") || pathname.startsWith("/widgets/"))
+	) {
 		const preflightResponse = new NextResponse(null, { status: 204 });
 		for (const [key, value] of securityResponse.headers.entries()) {
 			preflightResponse.headers.set(key, value);
 		}
 		return applyCorsHeaders(preflightResponse, origin, {
-			allowDynamicOrigin: pathname.startsWith("/api/v1/widgets/"),
+			allowDynamicOrigin:
+				pathname.startsWith("/api/v1/widgets/") ||
+				pathname.startsWith("/widgets/"),
 		});
 	}
 
@@ -100,9 +105,11 @@ export const middleware = async (request: NextRequest) => {
 			response.headers.set(key, value);
 		}
 		// Apply CORS for /api/v1 routes even in dev mode
-		if (pathname.startsWith("/api/v1")) {
+		if (pathname.startsWith("/api/v1") || pathname.startsWith("/widgets/")) {
 			return applyCorsHeaders(response, origin, {
-				allowDynamicOrigin: pathname.startsWith("/api/v1/widgets/"),
+				allowDynamicOrigin:
+					pathname.startsWith("/api/v1/widgets/") ||
+					pathname.startsWith("/widgets/"),
 			});
 		}
 		return response;
@@ -117,14 +124,16 @@ export const middleware = async (request: NextRequest) => {
 
 	const providedKey = bearerToken ?? xApiKey;
 
-	// /api/v1/* routes use their own API key auth — don't require INTERNAL_API_KEY
-	if (pathname.startsWith("/api/v1")) {
+	// /api/v1/* and /widgets/* routes use their own route-level authorization.
+	if (pathname.startsWith("/api/v1") || pathname.startsWith("/widgets/")) {
 		const response = NextResponse.next();
 		for (const [key, value] of securityResponse.headers.entries()) {
 			response.headers.set(key, value);
 		}
 		return applyCorsHeaders(response, origin, {
-			allowDynamicOrigin: pathname.startsWith("/api/v1/widgets/"),
+			allowDynamicOrigin:
+				pathname.startsWith("/api/v1/widgets/") ||
+				pathname.startsWith("/widgets/"),
 		});
 	}
 

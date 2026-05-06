@@ -22,18 +22,53 @@ export const normalizeOrigin = (value: string | null): string | null => {
 	}
 };
 
+export const resolveRequestOrigin = (request: Request): string | null => {
+	const apiOrigin = new URL(request.url).origin;
+	const rawOrigin = request.headers.get("origin");
+	const transportOrigin = normalizeOrigin(rawOrigin);
+	const assertedWidgetOrigin = normalizeOrigin(
+		request.headers.get("x-switchbord-widget-origin"),
+	);
+	if (
+		assertedWidgetOrigin &&
+		(rawOrigin === null || transportOrigin === apiOrigin)
+	) {
+		return assertedWidgetOrigin;
+	}
+	return transportOrigin ?? normalizeOrigin(request.headers.get("referer"));
+};
+
+const isDirectChatRequest = (request: Request, slug: string) => {
+	if (request.headers.get("x-switchbord-direct-chat") !== "1") return false;
+	const apiUrl = new URL(request.url);
+	const rawOrigin = request.headers.get("origin");
+	const transportOrigin = normalizeOrigin(rawOrigin);
+	if (rawOrigin !== null && transportOrigin !== apiUrl.origin) return false;
+	try {
+		const referer = new URL(request.headers.get("referer") ?? "");
+		return (
+			referer.origin === apiUrl.origin &&
+			referer.pathname === `/chat/${encodeURIComponent(slug)}`
+		);
+	} catch {
+		return false;
+	}
+};
+
 export const isOriginAllowed = (
 	allowedOrigins: readonly string[],
 	requestOrigin: string | null,
+	options: { readonly allowMissingOrigin?: boolean } = {},
 ) => {
 	if (allowedOrigins.length === 0) return true;
-	if (!requestOrigin) return false;
+	if (!requestOrigin) return options.allowMissingOrigin === true;
 	return allowedOrigins.includes(requestOrigin);
 };
 
 export const loadPublicWidget = async (
 	request: Request,
 	slug: string,
+	options: { readonly allowMissingOrigin?: boolean } = {},
 ): Promise<
 	| {
 			ok: true;
@@ -97,8 +132,14 @@ export const loadPublicWidget = async (
 		};
 	}
 
-	const origin = normalizeOrigin(request.headers.get("origin"));
-	if (!isOriginAllowed(widget.websiteWidget.allowedOrigins, origin)) {
+	const origin = resolveRequestOrigin(request);
+	const directChatRequest = isDirectChatRequest(request, slug);
+	if (
+		!directChatRequest &&
+		!isOriginAllowed(widget.websiteWidget.allowedOrigins, origin, {
+			allowMissingOrigin: options.allowMissingOrigin === true,
+		})
+	) {
 		return {
 			ok: false,
 			response: widgetJson({ error: "origin_not_allowed" }, { status: 403 }),
