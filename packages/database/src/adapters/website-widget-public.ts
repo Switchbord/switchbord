@@ -70,6 +70,7 @@ type MessageRow = {
 	readonly status: string;
 	readonly body: string;
 	readonly payload: Json;
+	readonly author_label: string | null;
 	readonly created_at: string;
 	readonly updated_at: string;
 };
@@ -488,7 +489,8 @@ const mapWebsiteWidgetTranscriptMessage = (
 		direction: row.direction === "system" ? "internal" : row.direction,
 		text: row.body,
 		status: row.status,
-		authorLabel: getString(payload?.authorLabel) ?? null,
+		authorLabel:
+			getString(payload?.authorLabel) ?? getString(row.author_label) ?? null,
 		createdAt: row.created_at,
 	};
 };

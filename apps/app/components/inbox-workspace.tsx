@@ -1202,6 +1202,8 @@ export const InboxWorkspace = ({
 			),
 		[localConversations, visibleConversations, selectedId],
 	);
+	const isWebsiteWidgetConversation =
+		selectedConversation?.channel.provider === "website_widget";
 
 	const handleMarkUnread = useCallback(() => {
 		// 1. Optimistically update the selected conversation's unreadCount to 1
@@ -2059,6 +2061,11 @@ export const InboxWorkspace = ({
 						)
 					: undefined;
 
+			if (mode === "template" && isWebsiteWidgetConversation) {
+				setSendError("Templates are WhatsApp-only for now.");
+				return;
+			}
+
 			if (mode === "template" && !selectedTemplate) {
 				setSendError(t("errors.selectTemplateBeforeSending"));
 				return;
@@ -2077,7 +2084,14 @@ export const InboxWorkspace = ({
 			});
 			clearDraft(selectedConversationId);
 		},
-		[draft, inboxTemplates, queueDraftSend, selectedTemplateId, clearDraft],
+		[
+			draft,
+			inboxTemplates,
+			isWebsiteWidgetConversation,
+			queueDraftSend,
+			selectedTemplateId,
+			clearDraft,
+		],
 	);
 
 	// ── Send template with filled variables ───────────────────────────────────
@@ -2100,6 +2114,11 @@ export const InboxWorkspace = ({
 					? inboxTemplates.find((t) => t.id === selectedTemplateId)
 					: undefined;
 
+			if (isWebsiteWidgetConversation) {
+				setSendError("Templates are WhatsApp-only for now.");
+				return;
+			}
+
 			if (!selectedTemplate) {
 				setSendError(t("errors.selectTemplateBeforeSending"));
 				return;
@@ -2120,13 +2139,23 @@ export const InboxWorkspace = ({
 			});
 			clearDraft(selectedConversationId);
 		},
-		[selectedTemplateId, inboxTemplates, queueDraftSend, clearDraft],
+		[
+			selectedTemplateId,
+			inboxTemplates,
+			isWebsiteWidgetConversation,
+			queueDraftSend,
+			clearDraft,
+		],
 	);
 
 	// ── Send attachment (media message) ─────────────────────────────────────
 	const sendAttachment = useCallback(async () => {
 		const selectedConversationId = selectedConversationIdRef.current;
 		if (!selectedConversationId || !attachedFile || isUploading) {
+			return;
+		}
+		if (isWebsiteWidgetConversation) {
+			setSendError("Attachments are WhatsApp-only for now.");
 			return;
 		}
 
@@ -2254,6 +2283,7 @@ export const InboxWorkspace = ({
 		attachedFile,
 		draft,
 		isUploading,
+		isWebsiteWidgetConversation,
 		clearDraft,
 		refreshConversations,
 		currentOperator?.name,
@@ -2270,6 +2300,10 @@ export const InboxWorkspace = ({
 		async (files: readonly File[]) => {
 			const cid = selectedConversationIdRef.current;
 			if (!cid || files.length === 0 || isUploading) return;
+			if (isWebsiteWidgetConversation) {
+				setSendError("Attachments are WhatsApp-only for now.");
+				return;
+			}
 
 			setSendError(null);
 			setIsUploading(true);
@@ -2391,7 +2425,13 @@ export const InboxWorkspace = ({
 				setIsRefreshingConversation(false);
 			}
 		},
-		[draft, isUploading, clearDraft, refreshConversations],
+		[
+			draft,
+			isUploading,
+			isWebsiteWidgetConversation,
+			clearDraft,
+			refreshConversations,
+		],
 	);
 
 	const approveDraft = useCallback(
@@ -2974,13 +3014,19 @@ export const InboxWorkspace = ({
 									role="region"
 									aria-label={t("conversationRegionLabel")}
 									onDragEnter={(e) => {
-										if (e.dataTransfer?.types?.includes("Files")) {
+										if (
+											!isWebsiteWidgetConversation &&
+											e.dataTransfer?.types?.includes("Files")
+										) {
 											e.preventDefault();
 											setIsDragOver(true);
 										}
 									}}
 									onDragOver={(e) => {
-										if (e.dataTransfer?.types?.includes("Files")) {
+										if (
+											!isWebsiteWidgetConversation &&
+											e.dataTransfer?.types?.includes("Files")
+										) {
 											e.preventDefault();
 										}
 									}}
@@ -3000,6 +3046,14 @@ export const InboxWorkspace = ({
 											!e.dataTransfer?.files ||
 											e.dataTransfer.files.length === 0
 										) {
+											return;
+										}
+										if (isWebsiteWidgetConversation) {
+											e.preventDefault();
+											setIsDragOver(false);
+											setAttachmentWarning(
+												"Attachments are WhatsApp-only for now.",
+											);
 											return;
 										}
 										e.preventDefault();
@@ -3046,9 +3100,11 @@ export const InboxWorkspace = ({
 														<ConversationStatusBadge
 															status={selectedConversation.status}
 														/>
-														<ServiceWindowBadge
-															state={selectedConversation.serviceWindowState}
-														/>
+														{!isWebsiteWidgetConversation ? (
+															<ServiceWindowBadge
+																state={selectedConversation.serviceWindowState}
+															/>
+														) : null}
 														<SLAIndicator
 															slaDeadline={selectedConversation.slaDeadline}
 															slaBreached={selectedConversation.slaBreached}
@@ -3560,23 +3616,27 @@ export const InboxWorkspace = ({
 												{visibleSendErrors.statusError}
 											</div>
 										) : null}
-										{/* Hidden file input for attachment uploads */}
-										<input
-											id="inbox-attachment-upload"
-											name="inbox-attachment-upload"
-											ref={fileInputRef}
-											type="file"
-											accept="image/jpeg,image/png,image/webp,image/gif,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,video/mp4"
-											className="hidden"
-											onChange={(e) => {
-												const file = e.target.files?.[0] ?? null;
-												setAttachedFile(file);
-												// Reset so the same file can be reselected
-												e.target.value = "";
-											}}
-										/>
+										{!isWebsiteWidgetConversation ? (
+											<>
+												{/* Hidden file input for attachment uploads */}
+												<input
+													id="inbox-attachment-upload"
+													name="inbox-attachment-upload"
+													ref={fileInputRef}
+													type="file"
+													accept="image/jpeg,image/png,image/webp,image/gif,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,video/mp4"
+													className="hidden"
+													onChange={(e) => {
+														const file = e.target.files?.[0] ?? null;
+														setAttachedFile(file);
+														// Reset so the same file can be reselected
+														e.target.value = "";
+													}}
+												/>
+											</>
+										) : null}
 										{/* Attachment preview badge */}
-										{attachedFile ? (
+										{!isWebsiteWidgetConversation && attachedFile ? (
 											<div className="flex items-center gap-2 rounded-md border bg-background px-3 py-2 text-sm">
 												{attachedFile.type.startsWith("image/") ? (
 													<ImageIcon className="size-4 shrink-0 text-muted-foreground" />
@@ -3611,17 +3671,21 @@ export const InboxWorkspace = ({
 															onSelect={insertSavedReply}
 														/>
 													)}
-													{/* Paperclip attachment button */}
-													<Button
-														variant="ghost"
-														size="icon"
-														type="button"
-														className="size-7 shrink-0 text-muted-foreground hover:text-foreground"
-														title={t("attachments.attachTitle")}
-														onClick={() => fileInputRef.current?.click()}
-													>
-														<PaperclipIcon className="size-4" />
-													</Button>
+													{!isWebsiteWidgetConversation ? (
+														<>
+															{/* Paperclip attachment button */}
+															<Button
+																variant="ghost"
+																size="icon"
+																type="button"
+																className="size-7 shrink-0 text-muted-foreground hover:text-foreground"
+																title={t("attachments.attachTitle")}
+																onClick={() => fileInputRef.current?.click()}
+															>
+																<PaperclipIcon className="size-4" />
+															</Button>
+														</>
+													) : null}
 													{/* Emoji picker — WhatsApp-style 8 categories + recents + search. */}
 													<EmojiPicker onSelect={insertEmoji} />
 												</div>
@@ -3664,6 +3728,7 @@ export const InboxWorkspace = ({
 														if (!items) return;
 														const files = extractFilesFromClipboard(items);
 														if (files.length === 0) return;
+														if (isWebsiteWidgetConversation) return;
 														const gated = gateAttachmentFiles(
 															files,
 															attachedFile ? 1 : 0,
@@ -3723,49 +3788,51 @@ export const InboxWorkspace = ({
 												</div>
 											</div>
 											<div className="space-y-3">
-												<Select
-													onValueChange={setSelectedTemplateId}
-													value={selectedTemplateId}
-												>
-													<SelectTrigger className="w-full bg-background">
-														<SelectValue
-															placeholder={t("composer.noTemplate")}
-														/>
-													</SelectTrigger>
-													<SelectContent className="max-h-[420px]">
-														<SelectItem value={NO_TEMPLATE_VALUE}>
-															{t("composer.noTemplate")}
-														</SelectItem>
-														{inboxTemplateGroups.length > 0 ? (
-															<SelectSeparator />
-														) : null}
-														{inboxTemplateGroups.map((group) => (
-															<SelectGroup key={group.category}>
-																<SelectLabel>
-																	{TEMPLATE_CATEGORY_LABELS[group.category]}
-																</SelectLabel>
-																{group.templates.map((template) => (
-																	<SelectItem
-																		key={template.id}
-																		value={template.id}
-																	>
-																		<span className="flex min-w-0 flex-col py-0.5">
-																			<span className="truncate font-medium">
-																				{getTemplateDisplayName(template)}
+												{!isWebsiteWidgetConversation ? (
+													<Select
+														onValueChange={setSelectedTemplateId}
+														value={selectedTemplateId}
+													>
+														<SelectTrigger className="w-full bg-background">
+															<SelectValue
+																placeholder={t("composer.noTemplate")}
+															/>
+														</SelectTrigger>
+														<SelectContent className="max-h-[420px]">
+															<SelectItem value={NO_TEMPLATE_VALUE}>
+																{t("composer.noTemplate")}
+															</SelectItem>
+															{inboxTemplateGroups.length > 0 ? (
+																<SelectSeparator />
+															) : null}
+															{inboxTemplateGroups.map((group) => (
+																<SelectGroup key={group.category}>
+																	<SelectLabel>
+																		{TEMPLATE_CATEGORY_LABELS[group.category]}
+																	</SelectLabel>
+																	{group.templates.map((template) => (
+																		<SelectItem
+																			key={template.id}
+																			value={template.id}
+																		>
+																			<span className="flex min-w-0 flex-col py-0.5">
+																				<span className="truncate font-medium">
+																					{getTemplateDisplayName(template)}
+																				</span>
+																				<span className="truncate text-xs text-muted-foreground">
+																					{TEMPLATE_LOCALE_LABELS[
+																						template.locale
+																					] ?? template.locale}{" "}
+																					· {template.name}
+																				</span>
 																			</span>
-																			<span className="truncate text-xs text-muted-foreground">
-																				{TEMPLATE_LOCALE_LABELS[
-																					template.locale
-																				] ?? template.locale}{" "}
-																				· {template.name}
-																			</span>
-																		</span>
-																	</SelectItem>
-																))}
-															</SelectGroup>
-														))}
-													</SelectContent>
-												</Select>
+																		</SelectItem>
+																	))}
+																</SelectGroup>
+															))}
+														</SelectContent>
+													</Select>
+												) : null}
 												<div className="grid grid-cols-2 gap-2">
 													{attachedFile ? (
 														<Button
@@ -3790,17 +3857,19 @@ export const InboxWorkspace = ({
 																<SendIcon className="size-4" />
 																{t("composer.freeform")}
 															</Button>
-															<Button
-																className="gap-2"
-																disabled={
-																	selectedTemplateId === NO_TEMPLATE_VALUE
-																}
-																onClick={() => setTemplateDialogOpen(true)}
-																type="button"
-															>
-																<ShieldCheckIcon className="size-4" />
-																{t("composer.template")}
-															</Button>
+															{!isWebsiteWidgetConversation ? (
+																<Button
+																	className="gap-2"
+																	disabled={
+																		selectedTemplateId === NO_TEMPLATE_VALUE
+																	}
+																	onClick={() => setTemplateDialogOpen(true)}
+																	type="button"
+																>
+																	<ShieldCheckIcon className="size-4" />
+																	{t("composer.template")}
+																</Button>
+															) : null}
 														</>
 													)}
 												</div>
@@ -3954,7 +4023,8 @@ export const InboxWorkspace = ({
 				</InboxSidebar>
 			</div>
 			{/* Template variables dialog */}
-			{selectedTemplateId !== NO_TEMPLATE_VALUE &&
+			{!isWebsiteWidgetConversation &&
+				selectedTemplateId !== NO_TEMPLATE_VALUE &&
 				inboxTemplates.find((t) => t.id === selectedTemplateId) && (
 					<TemplateVariablesDialog
 						open={templateDialogOpen}

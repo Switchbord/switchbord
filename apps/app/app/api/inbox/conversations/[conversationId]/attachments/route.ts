@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { auth } from "@repo/auth/server";
+import { createAdminClient } from "@repo/database";
 import {
 	isAllowedType,
 	isImageType,
@@ -82,6 +83,43 @@ export const POST = async (request: Request, context: RouteContext) => {
 		if (!normalizedConversationId || normalizedConversationId.length > 128) {
 			return NextResponse.json(
 				{ error: "invalid_conversation_id" },
+				{ status: 400 },
+			);
+		}
+
+		const admin = createAdminClient();
+		const conversationResult = await admin
+			.from("conversations")
+			.select("id, channel_id")
+			.eq("id", normalizedConversationId)
+			.eq("workspace_id", access.workspace.id)
+			.maybeSingle();
+		if (conversationResult.error) {
+			throw new Error(
+				`load conversation for attachment upload: ${conversationResult.error.message}`,
+			);
+		}
+		if (!conversationResult.data) {
+			return NextResponse.json(
+				{ error: "conversation_not_found" },
+				{ status: 404 },
+			);
+		}
+
+		const channelResult = await admin
+			.from("channels")
+			.select("id, provider")
+			.eq("id", conversationResult.data.channel_id)
+			.eq("workspace_id", access.workspace.id)
+			.maybeSingle();
+		if (channelResult.error) {
+			throw new Error(
+				`load channel for attachment upload: ${channelResult.error.message}`,
+			);
+		}
+		if (channelResult.data?.provider === "website_widget") {
+			return NextResponse.json(
+				{ error: "unsupported_channel_provider" },
 				{ status: 400 },
 			);
 		}

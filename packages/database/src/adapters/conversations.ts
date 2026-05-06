@@ -1,4 +1,5 @@
 import type {
+	ChannelProvider,
 	Conversation,
 	ConversationCampaignSummary,
 	Message,
@@ -15,6 +16,52 @@ import { fetchTemplatesForWorkspace } from "./templates";
 import { resolveWorkspaceContext } from "./workspaces";
 
 // ─── CONVERSATIONS domain ───
+
+const normalizeChannelProvider = (value: unknown): ChannelProvider =>
+	value === "website_widget" ? "website_widget" : "meta_whatsapp_cloud";
+
+type ConversationChannelSummaryRow = {
+	readonly id: string;
+	readonly provider: ChannelProvider;
+	readonly display_name?: string | null;
+};
+
+const mapConversationChannelSummary = (
+	channel: ConversationChannelSummaryRow | null | undefined,
+	channelId: string,
+): Conversation["channel"] => ({
+	id: channel?.id ?? channelId,
+	provider: normalizeChannelProvider(channel?.provider),
+	...(channel?.display_name ? { displayName: channel.display_name } : {}),
+});
+
+const fetchConversationChannelsByIds = async (
+	admin: SupabaseClient<Database>,
+	workspaceId: string,
+	channelIds: readonly string[],
+): Promise<Map<string, ConversationChannelSummaryRow>> => {
+	const uniqueIds = [...new Set(channelIds.filter(Boolean))];
+	const channels = new Map<string, ConversationChannelSummaryRow>();
+	if (uniqueIds.length === 0) return channels;
+	const result = await admin
+		.from("channels")
+		.select("id, provider, display_name")
+		.eq("workspace_id", workspaceId)
+		.in("id", uniqueIds);
+	if (result.error) {
+		throw new Error(`fetch conversation channels: ${result.error.message}`);
+	}
+	for (const row of (result.data ?? []) as Array<Record<string, unknown>>) {
+		const id = String(row.id);
+		channels.set(id, {
+			id,
+			provider: normalizeChannelProvider(row.provider),
+			display_name:
+				typeof row.display_name === "string" ? row.display_name : null,
+		});
+	}
+	return channels;
+};
 
 export type MessageDeltaCursor = {
 	readonly createdAt: string;
@@ -55,12 +102,16 @@ export const mapMessageDirection = (
 
 export const mapConversationStatus = (
 	row: Row<"conversations">,
+	provider: ChannelProvider = "meta_whatsapp_cloud",
 ): Conversation["status"] => {
 	if (row.status === "resolved" || row.status === "archived") {
 		return "resolved";
 	}
 
-	if (row.service_window_state === "template_only") {
+	if (
+		provider === "meta_whatsapp_cloud" &&
+		row.service_window_state === "template_only"
+	) {
 		return "needs_template";
 	}
 
@@ -658,8 +709,12 @@ export const filterConversationIdsByLabels = async (
 export const buildQuickActions = (
 	conversation: Row<"conversations">,
 	templates: readonly Template[],
+	provider: ChannelProvider = "meta_whatsapp_cloud",
 ): Conversation["quickActions"] => {
-	if (conversation.service_window_state === "template_only") {
+	if (
+		provider === "meta_whatsapp_cloud" &&
+		conversation.service_window_state === "template_only"
+	) {
 		const template = templates[0];
 		return template
 			? [
@@ -838,6 +893,11 @@ export const listConversationsFromSupabase = async (
 		resolvedWorkspaceId,
 		conversationIds,
 	);
+	const channelsById = await fetchConversationChannelsByIds(
+		admin,
+		resolvedWorkspaceId,
+		conversationRows.map((conversation) => conversation.channel_id),
+	);
 
 	const campaignIds = [
 		...new Set(
@@ -879,13 +939,18 @@ export const listConversationsFromSupabase = async (
 		const actionColumns = readConversationActionColumns(conversation);
 		const assignees = assigneesByConversation.get(conversation.id) ?? [];
 		const assignee = assignees[0];
+		const channel = mapConversationChannelSummary(
+			channelsById.get(conversation.channel_id),
+			conversation.channel_id,
+		);
 
 		return {
 			id: conversation.id,
 			contact,
+			channel,
 			subject: conversation.subject,
 			assignmentStatus: assignees.length > 0 ? "assigned" : "unassigned",
-			status: mapConversationStatus(conversation),
+			status: mapConversationStatus(conversation, channel.provider),
 			assignee,
 			assignees,
 			queue: conversation.queue,
@@ -902,7 +967,11 @@ export const listConversationsFromSupabase = async (
 			draftError: undefined,
 			tags,
 			notes: [],
-			quickActions: buildQuickActions(conversation, templates),
+			quickActions: buildQuickActions(
+				conversation,
+				templates,
+				channel.provider,
+			),
 			messages: messagesByConversation.get(conversation.id) ?? [],
 			pinnedAt: actionColumns.pinnedAt,
 			mutedUntil: actionColumns.mutedUntil,
@@ -1057,6 +1126,7 @@ const hydrateConversationRow = async (
 		templates,
 		messageResult,
 		labelsByConversation,
+		channelsById,
 	] = await Promise.all([
 		fetchAssigneesForConversationRows(admin, conversation.workspace_id, [
 			conversation,
@@ -1071,6 +1141,9 @@ const hydrateConversationRow = async (
 			.order("created_at", { ascending: true }),
 		fetchConversationLabelsByConversationIds(admin, conversation.workspace_id, [
 			conversation.id,
+		]),
+		fetchConversationChannelsByIds(admin, conversation.workspace_id, [
+			conversation.channel_id,
 		]),
 	]);
 
@@ -1094,13 +1167,18 @@ const hydrateConversationRow = async (
 	);
 
 	const actionColumns = readConversationActionColumns(conversation);
+	const channel = mapConversationChannelSummary(
+		channelsById.get(conversation.channel_id),
+		conversation.channel_id,
+	);
 
 	return {
 		id: conversation.id,
 		contact,
+		channel,
 		subject: conversation.subject,
 		assignmentStatus: assignees.length > 0 ? "assigned" : "unassigned",
-		status: mapConversationStatus(conversation),
+		status: mapConversationStatus(conversation, channel.provider),
 		assignee,
 		assignees,
 		queue: conversation.queue,
@@ -1114,7 +1192,7 @@ const hydrateConversationRow = async (
 		draftError: undefined,
 		tags,
 		notes: [],
-		quickActions: buildQuickActions(conversation, templates),
+		quickActions: buildQuickActions(conversation, templates, channel.provider),
 		messages: messageRows.map(mapMessageRow),
 		pinnedAt: actionColumns.pinnedAt,
 		mutedUntil: actionColumns.mutedUntil,

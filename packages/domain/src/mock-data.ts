@@ -398,6 +398,7 @@ export const mockConversations: readonly Conversation[] = [
 	{
 		id: "conv-ava",
 		contact: mockContacts[0],
+		channel: { id: "channel-1", provider: "meta_whatsapp_cloud" },
 		subject: "Invoice follow-up",
 		assignmentStatus: "assigned",
 		status: "open",
@@ -446,6 +447,7 @@ export const mockConversations: readonly Conversation[] = [
 	{
 		id: "conv-rey",
 		contact: mockContacts[1],
+		channel: { id: "channel-1", provider: "meta_whatsapp_cloud" },
 		subject: "Checkout support",
 		assignmentStatus: "assigned",
 		status: "pending",
@@ -493,6 +495,7 @@ export const mockConversations: readonly Conversation[] = [
 	{
 		id: "conv-lina",
 		contact: mockContacts[2],
+		channel: { id: "channel-1", provider: "meta_whatsapp_cloud" },
 		subject: "Compliance suppression",
 		assignmentStatus: "unassigned",
 		status: "resolved",

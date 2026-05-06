@@ -180,9 +180,16 @@ export interface ConversationCampaignSummary {
 	readonly name: string;
 }
 
+export interface ConversationChannelSummary {
+	readonly id: string;
+	readonly provider: ChannelProvider;
+	readonly displayName?: string;
+}
+
 export interface Conversation {
 	readonly id: string;
 	readonly contact: Contact;
+	readonly channel: ConversationChannelSummary;
 	readonly subject: string;
 	readonly assignmentStatus: AssignmentStatus;
 	readonly status: ConversationStatus;

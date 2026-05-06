@@ -14,6 +14,7 @@ const makeConversation = (
 	const { id, lastMessageAt, ...rest } = overrides;
 	return {
 		id,
+		channel: { id: "channel-1", provider: "meta_whatsapp_cloud" },
 		contact: {
 			id: `contact-${id}`,
 			externalReferenceId: `external-${id}`,

@@ -507,6 +507,8 @@ const ConversationDetailPane = ({
 	const [warnOverLimit, setWarnOverLimit] = useState(false);
 	const fileInputRef = useRef<HTMLInputElement | null>(null);
 	const { mode: sendMode, toggle: toggleSendMode } = useSendMode();
+	const isWebsiteWidgetConversation =
+		conversation.channel.provider === "website_widget";
 	const { typers, notifyTyping } = useOperatorTyping({
 		conversationId: conversation.id,
 		self: currentOperator,
@@ -523,6 +525,10 @@ const ConversationDetailPane = ({
 
 	const addFiles = useCallback(
 		(files: readonly File[]) => {
+			if (isWebsiteWidgetConversation) {
+				setSendError("Attachments are WhatsApp-only for now.");
+				return;
+			}
 			const gated = gateAttachmentFiles(files, attachments.length);
 			setWarnOverLimit(gated.rejected.length > 0);
 			if (gated.accepted.length === 0) return;
@@ -538,7 +544,7 @@ const ConversationDetailPane = ({
 				})),
 			]);
 		},
-		[attachments.length],
+		[attachments.length, isWebsiteWidgetConversation],
 	);
 
 	const removeAttachment = useCallback((id: string) => {
@@ -660,6 +666,10 @@ const ConversationDetailPane = ({
 			if (!trimmed && attachments.length === 0) return;
 
 			if (mode === "template") {
+				if (isWebsiteWidgetConversation) {
+					setSendError("Templates are WhatsApp-only for now.");
+					return;
+				}
 				// Template mode has no attachment support yet; match desktop.
 				if (selectedTemplateId === NO_TEMPLATE_VALUE) {
 					setSendError("Select a template before sending.");
@@ -691,6 +701,11 @@ const ConversationDetailPane = ({
 					payload: { body: trimmed, sendMode: "freeform", clientMessageId: "" },
 				});
 				onDraftChange("");
+				return;
+			}
+
+			if (isWebsiteWidgetConversation) {
+				setSendError("Attachments are WhatsApp-only for now.");
 				return;
 			}
 
@@ -758,12 +773,17 @@ const ConversationDetailPane = ({
 			onDraftChange,
 			onTemplateChange,
 			onSent,
+			isWebsiteWidgetConversation,
 			queueTextSend,
 		],
 	);
 
 	const retryAttachment = useCallback(
 		async (id: string) => {
+			if (isWebsiteWidgetConversation) {
+				setSendError("Attachments are WhatsApp-only for now.");
+				return;
+			}
 			const att = attachments.find((a) => a.id === id);
 			if (!att) return;
 			setAttachmentStatus((prev) => ({ ...prev, [id]: "uploading" }));
@@ -781,7 +801,13 @@ const ConversationDetailPane = ({
 				);
 			}
 		},
-		[attachments, conversation.id, removeAttachment, onSent],
+		[
+			attachments,
+			conversation.id,
+			isWebsiteWidgetConversation,
+			removeAttachment,
+			onSent,
+		],
 	);
 
 	const visibleSendErrors = getVisiblePendingSendErrors({
@@ -880,41 +906,47 @@ const ConversationDetailPane = ({
 						{visibleSendErrors.statusError}
 					</div>
 				) : null}
-				<input
-					id="inbox-mobile-attachment-upload"
-					name="inbox-mobile-attachment-upload"
-					ref={fileInputRef}
-					type="file"
-					multiple
-					accept="image/jpeg,image/png,image/webp,image/gif,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,video/mp4"
-					className="hidden"
-					onChange={(e) => {
-						const picked = Array.from(e.target.files ?? []);
-						if (picked.length > 0) addFiles(picked);
-						e.target.value = "";
-					}}
-				/>
-				<AttachmentStrip
-					attachments={attachments}
-					onRemove={removeAttachment}
-					onRetry={retryAttachment}
-					disabled={false}
-					warnOverLimit={warnOverLimit}
-					statusById={attachmentStatus}
-					className="mb-2"
-				/>
+				{!isWebsiteWidgetConversation ? (
+					<>
+						<input
+							id="inbox-mobile-attachment-upload"
+							name="inbox-mobile-attachment-upload"
+							ref={fileInputRef}
+							type="file"
+							multiple
+							accept="image/jpeg,image/png,image/webp,image/gif,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,video/mp4"
+							className="hidden"
+							onChange={(e) => {
+								const picked = Array.from(e.target.files ?? []);
+								if (picked.length > 0) addFiles(picked);
+								e.target.value = "";
+							}}
+						/>
+						<AttachmentStrip
+							attachments={attachments}
+							onRemove={removeAttachment}
+							onRetry={retryAttachment}
+							disabled={false}
+							warnOverLimit={warnOverLimit}
+							statusById={attachmentStatus}
+							className="mb-2"
+						/>
+					</>
+				) : null}
 				<div className="flex items-start gap-2">
-					<Button
-						variant="ghost"
-						size="icon"
-						type="button"
-						className="size-8 shrink-0 text-muted-foreground hover:text-foreground"
-						title={t("attach")}
-						aria-label={t("attach")}
-						onClick={() => fileInputRef.current?.click()}
-					>
-						<PaperclipIcon className="size-4" />
-					</Button>
+					{!isWebsiteWidgetConversation ? (
+						<Button
+							variant="ghost"
+							size="icon"
+							type="button"
+							className="size-8 shrink-0 text-muted-foreground hover:text-foreground"
+							title={t("attach")}
+							aria-label={t("attach")}
+							onClick={() => fileInputRef.current?.click()}
+						>
+							<PaperclipIcon className="size-4" />
+						</Button>
+					) : null}
 					<EmojiPicker
 						className="size-8"
 						onSelect={(emoji) => onDraftChange(draft + emoji)}
@@ -949,6 +981,7 @@ const ConversationDetailPane = ({
 							if (!items) return;
 							const files = extractFilesFromClipboard(items);
 							if (files.length === 0) return;
+							if (isWebsiteWidgetConversation) return;
 							e.preventDefault();
 							addFiles(files);
 						}}
@@ -963,23 +996,30 @@ const ConversationDetailPane = ({
 					/>
 				</div>
 				<div className="mt-2 flex items-center gap-2">
-					<SendModeHint mode={sendMode} onToggle={toggleSendMode} />
+					{!isWebsiteWidgetConversation ? (
+						<SendModeHint mode={sendMode} onToggle={toggleSendMode} />
+					) : null}
 					<div className="ml-auto flex items-center gap-2">
-						<Select onValueChange={onTemplateChange} value={selectedTemplateId}>
-							<SelectTrigger className="h-8 w-[130px] bg-background text-xs">
-								<SelectValue placeholder={t("noTemplate")} />
-							</SelectTrigger>
-							<SelectContent>
-								<SelectItem value={NO_TEMPLATE_VALUE}>
-									{t("noTemplate")}
-								</SelectItem>
-								{templates.map((template) => (
-									<SelectItem key={template.id} value={template.id}>
-										{template.name} · {template.locale}
+						{!isWebsiteWidgetConversation ? (
+							<Select
+								onValueChange={onTemplateChange}
+								value={selectedTemplateId}
+							>
+								<SelectTrigger className="h-8 w-[130px] bg-background text-xs">
+									<SelectValue placeholder={t("noTemplate")} />
+								</SelectTrigger>
+								<SelectContent>
+									<SelectItem value={NO_TEMPLATE_VALUE}>
+										{t("noTemplate")}
 									</SelectItem>
-								))}
-							</SelectContent>
-						</Select>
+									{templates.map((template) => (
+										<SelectItem key={template.id} value={template.id}>
+											{template.name} · {template.locale}
+										</SelectItem>
+									))}
+								</SelectContent>
+							</Select>
+						) : null}
 						<Button
 							size="sm"
 							variant="outline"
@@ -989,15 +1029,17 @@ const ConversationDetailPane = ({
 							<SendIcon className="size-3.5" />
 							{t("send")}
 						</Button>
-						<Button
-							size="sm"
-							disabled={selectedTemplateId === NO_TEMPLATE_VALUE}
-							onClick={() => void handleSend("template")}
-							className="gap-1"
-						>
-							<ShieldCheckIcon className="size-3.5" />
-							{t("template")}
-						</Button>
+						{!isWebsiteWidgetConversation ? (
+							<Button
+								size="sm"
+								disabled={selectedTemplateId === NO_TEMPLATE_VALUE}
+								onClick={() => void handleSend("template")}
+								className="gap-1"
+							>
+								<ShieldCheckIcon className="size-3.5" />
+								{t("template")}
+							</Button>
+						) : null}
 					</div>
 				</div>
 			</div>

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { AuditLogEntry, Message } from "@repo/domain";
+import type { AuditLogEntry, ChannelProvider, Message } from "@repo/domain";
 import {
 	buildMetaSendPayload,
 	MetaMarketingMessageError,
@@ -188,6 +188,51 @@ export const queueOutboxJobInSupabase = async (
 	return mapOutboxRow(row);
 };
 
+const normalizeChannelProvider = (value: unknown): ChannelProvider =>
+	value === "website_widget" ? "website_widget" : "meta_whatsapp_cloud";
+
+const loadOutboundConversationChannel = async (
+	admin: SupabaseClient<Database>,
+	conversation: Row<"conversations">,
+) => {
+	const channelResult = await admin
+		.from("channels")
+		.select("id, workspace_id, provider, display_name, is_active")
+		.eq("id", conversation.channel_id)
+		.eq("workspace_id", conversation.workspace_id)
+		.maybeSingle();
+	if (channelResult.error) {
+		throw new Error(
+			`load channel for outbound message ${conversation.channel_id}: ${channelResult.error.message}`,
+		);
+	}
+	if (!channelResult.data) {
+		return {
+			id: conversation.channel_id,
+			workspace_id: conversation.workspace_id,
+			provider: "meta_whatsapp_cloud" as const,
+			display_name: null,
+			is_active: true,
+		};
+	}
+	return {
+		...channelResult.data,
+		provider: normalizeChannelProvider(
+			(channelResult.data as { provider?: unknown }).provider,
+		),
+	};
+};
+
+const assertWebsiteWidgetSendMode = (
+	sendMode: Message["sendMode"] | undefined,
+) => {
+	if (sendMode && sendMode !== "freeform") {
+		throw new Error(
+			`unsupported_channel_provider: ${sendMode} sends are WhatsApp-only`,
+		);
+	}
+};
+
 export const appendOutboundMessageInSupabase = async (
 	admin: SupabaseClient<Database>,
 	conversationId: string,
@@ -250,6 +295,11 @@ export const appendOutboundMessageInSupabase = async (
 	if (!conversation) {
 		return null;
 	}
+	const channel = await loadOutboundConversationChannel(admin, conversation);
+	const channelProvider = channel.provider;
+	if (channelProvider === "website_widget") {
+		assertWebsiteWidgetSendMode(input.sendMode);
+	}
 
 	// BORD-46: Send eligibility check (opt-out + service window)
 	// BORD-193: also pull consent_state from contacts for explicit opt-out gate.
@@ -267,7 +317,7 @@ export const appendOutboundMessageInSupabase = async (
 	}
 
 	const contactRow = contactResult.data;
-	if (contactRow) {
+	if (contactRow && channelProvider === "meta_whatsapp_cloud") {
 		const consentStateRaw: string | null | undefined = contactRow.consent_state;
 		const consentState =
 			consentStateRaw === "opted_in" ||
@@ -294,6 +344,7 @@ export const appendOutboundMessageInSupabase = async (
 	// before reaching this lower-level enqueue helper, so they bypass the inbox
 	// picker-only locale/visibility rules here.
 	if (
+		channelProvider === "meta_whatsapp_cloud" &&
 		input.sendMode === "template" &&
 		input.templateName &&
 		!input.skipOperatorTemplatePickerValidation
@@ -380,6 +431,9 @@ export const appendOutboundMessageInSupabase = async (
 	}
 
 	const createdAt = nowIso();
+	const outboundStatus =
+		channelProvider === "website_widget" ? "sent" : "queued";
+	const authorLabel = input.authorLabel ?? "Operator";
 	// biome-ignore lint/suspicious/noExplicitAny: created_by pending generated types refresh
 	const insertResult = await (admin as any)
 		.from("messages")
@@ -390,9 +444,9 @@ export const appendOutboundMessageInSupabase = async (
 			contact_id: conversation.contact_id,
 			client_message_id: clientMessageId,
 			direction: "outbound",
-			status: "queued",
+			status: outboundStatus,
 			send_mode: input.sendMode ?? "freeform",
-			author_label: input.authorLabel ?? "Operator",
+			author_label: authorLabel,
 			created_by: input.createdBy ?? null,
 			body: input.body,
 			template_name: input.templateName ?? null,
@@ -411,6 +465,13 @@ export const appendOutboundMessageInSupabase = async (
 				body: input.body,
 				sendMode: input.sendMode,
 				templateName: input.templateName,
+				...(channelProvider === "website_widget"
+					? {
+							provider: "website_widget",
+							source: "website_widget",
+							authorLabel,
+						}
+					: {}),
 				...(input.templateLocale
 					? { templateLocale: input.templateLocale }
 					: {}),
@@ -514,67 +575,80 @@ export const appendOutboundMessageInSupabase = async (
 		);
 	}
 
-	await queueOutboxJobInSupabase(
-		admin,
-		{
-			jobType: "message.dispatch",
-			channelId: conversation.channel_id,
-			priority:
-				input.sendMode === "template"
-					? OUTBOX_PRIORITY.TEMPLATE_DISPATCH
-					: OUTBOX_PRIORITY.OPERATOR_DISPATCH,
-			dedupeKey: `${conversationId}:${message.id}`,
-			payload: {
-				body: input.body,
-				conversationId,
-				messageId: message.id,
-				sendMode: input.sendMode,
-				templateName: input.templateName,
-				...(input.templateLocale
-					? { templateLocale: input.templateLocale }
-					: {}),
-				...(input.templateComponents
-					? { templateComponents: input.templateComponents }
-					: {}),
-				...(input.sendMode === "interactive"
-					? {
-							interactiveType: input.interactiveType,
-							interactiveBody: input.interactiveBody,
-							...(input.interactiveButtons
-								? { interactiveButtons: input.interactiveButtons }
-								: {}),
-							...(input.interactiveListSections
-								? { interactiveListSections: input.interactiveListSections }
-								: {}),
-							...(input.interactiveListButtonLabel
-								? {
-										interactiveListButtonLabel:
-											input.interactiveListButtonLabel,
-									}
-								: {}),
-							...(input.flowId ? { flowId: input.flowId } : {}),
-							...(input.flowToken ? { flowToken: input.flowToken } : {}),
-							...(input.flowCta ? { flowCta: input.flowCta } : {}),
-							...(input.flowAction ? { flowAction: input.flowAction } : {}),
-							...(input.flowActionPayload
-								? { flowActionPayload: input.flowActionPayload }
-								: {}),
-						}
-					: {}),
-			} as unknown as Json,
-		},
-		conversation.workspace_id,
-	);
+	if (channelProvider === "meta_whatsapp_cloud") {
+		await queueOutboxJobInSupabase(
+			admin,
+			{
+				jobType: "message.dispatch",
+				channelId: conversation.channel_id,
+				priority:
+					input.sendMode === "template"
+						? OUTBOX_PRIORITY.TEMPLATE_DISPATCH
+						: OUTBOX_PRIORITY.OPERATOR_DISPATCH,
+				dedupeKey: `${conversationId}:${message.id}`,
+				payload: {
+					body: input.body,
+					conversationId,
+					messageId: message.id,
+					sendMode: input.sendMode,
+					templateName: input.templateName,
+					...(input.templateLocale
+						? { templateLocale: input.templateLocale }
+						: {}),
+					...(input.templateComponents
+						? { templateComponents: input.templateComponents }
+						: {}),
+					...(input.sendMode === "interactive"
+						? {
+								interactiveType: input.interactiveType,
+								interactiveBody: input.interactiveBody,
+								...(input.interactiveButtons
+									? { interactiveButtons: input.interactiveButtons }
+									: {}),
+								...(input.interactiveListSections
+									? { interactiveListSections: input.interactiveListSections }
+									: {}),
+								...(input.interactiveListButtonLabel
+									? {
+											interactiveListButtonLabel:
+												input.interactiveListButtonLabel,
+										}
+									: {}),
+								...(input.flowId ? { flowId: input.flowId } : {}),
+								...(input.flowToken ? { flowToken: input.flowToken } : {}),
+								...(input.flowCta ? { flowCta: input.flowCta } : {}),
+								...(input.flowAction ? { flowAction: input.flowAction } : {}),
+								...(input.flowActionPayload
+									? { flowActionPayload: input.flowActionPayload }
+									: {}),
+							}
+						: {}),
+					...(input.mediaUrl
+						? {
+								mediaUrl: input.mediaUrl,
+								mediaType: input.mediaType,
+								mediaCaption: input.mediaCaption,
+								mediaFilename: input.mediaFilename,
+							}
+						: {}),
+				} as unknown as Json,
+				traceId: undefined,
+			},
+			conversation.workspace_id,
+		);
+	}
+
 	await insertAuditLog(admin, {
 		workspaceId: conversation.workspace_id,
 		actorType: "operator",
-		action: "message.queued",
+		action:
+			channelProvider === "website_widget" ? "message.sent" : "message.queued",
 		entityType: "message",
 		entityId: message.id,
 		summary:
-			input.sendMode === "template"
-				? `Queued template send in conversation ${conversationId}.`
-				: `Queued freeform reply in conversation ${conversationId}.`,
+			channelProvider === "website_widget"
+				? `Persisted website widget outbound message ${message.id}.`
+				: `Queued outbound message ${message.id} for dispatch.`,
 	});
 
 	return mapMessageRow(message);
@@ -1434,7 +1508,6 @@ export const dispatchMessageViaMetaInSupabase = async (
 	job: Row<"outbox_jobs">,
 ) => {
 	const { parseMetaSendResponse } = await import("@repo/whatsapp");
-	const env = keys();
 	// Use job.workspace_id for multi-tenant isolation — never use env-var workspace (BORD-152)
 	if (!job.workspace_id) {
 		await failMessageDispatchInSupabase(admin, job, "missing_workspace_id");
@@ -1452,6 +1525,23 @@ export const dispatchMessageViaMetaInSupabase = async (
 		await failMessageDispatchInSupabase(admin, job, "workspace_not_found");
 		return;
 	}
+	const { message, conversation, contact, channel, template } =
+		await loadMessageDispatchContext(admin, job);
+	const channelProvider = normalizeChannelProvider(
+		(channel as { provider?: unknown }).provider,
+	);
+	if (channelProvider !== "meta_whatsapp_cloud") {
+		await failMessageDispatchInSupabase(
+			admin,
+			job,
+			"unsupported_channel_provider",
+		);
+		throw new Error(
+			"message.dispatch is only supported for Meta WhatsApp channels",
+		);
+	}
+
+	const env = keys();
 	const accessToken = await readWorkspaceSecret({
 		workspaceId: workspace.id,
 		kind: "meta-access-token",
@@ -1461,9 +1551,6 @@ export const dispatchMessageViaMetaInSupabase = async (
 		await failMessageDispatchInSupabase(admin, job, "meta_credentials_missing");
 		throw new Error("Meta access token is not configured");
 	}
-
-	const { message, conversation, contact, channel, template } =
-		await loadMessageDispatchContext(admin, job);
 
 	if (!channel.is_active) {
 		await failMessageDispatchInSupabase(admin, job, "channel_inactive");

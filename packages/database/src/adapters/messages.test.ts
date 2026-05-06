@@ -1039,7 +1039,7 @@ describe("appendOutboundMessageInSupabase", () => {
 		expect(db.messages).toHaveLength(1);
 	});
 
-	it("creates a new message when no client message id is provided", async () => {
+	it("creates a new WhatsApp message and queues Meta dispatch when no client message id is provided", async () => {
 		const { admin, db } = createFakeAdmin({
 			channels: [createChannel()],
 			contacts: [createContact()],
@@ -1067,9 +1067,113 @@ describe("appendOutboundMessageInSupabase", () => {
 		expect(result?.body).toBe("New reply");
 		expect(db.messages).toHaveLength(1);
 		expect(db.messages[0].client_message_id).toEqual(expect.any(String));
+		expect(db.messages[0].status).toBe("queued");
+		expect(db.outbox_jobs).toEqual([
+			expect.objectContaining({ job_type: "message.dispatch" }),
+		]);
 		expect(
 			db.audit_logs.some((entry) => entry.action === "message.queued"),
 		).toBe(true);
+	});
+
+	it("persists website widget freeform replies without Meta dispatch", async () => {
+		const { admin, db } = createFakeAdmin({
+			channels: [
+				createChannel({
+					id: "widget-channel-1",
+					provider: "website_widget",
+					phone_number_id: null,
+					phone_number_e164: null,
+					waba_id: null,
+				}),
+			],
+			contacts: [
+				createContact({
+					phone_e164: "widget:visitor-1",
+					wa_id: null,
+				}),
+			],
+			conversations: [
+				createConversation({
+					channel_id: "widget-channel-1",
+					service_window_state: "template_only",
+				}),
+			],
+		});
+
+		const result = await appendOutboundMessageInSupabase(
+			admin as never,
+			"conversation-1",
+			{
+				body: "Hello from support",
+				sendMode: "freeform",
+				clientMessageId: "operator-widget-1",
+				authorLabel: "Nadia Operator",
+				createdBy: "user-1",
+			},
+			"ws-1",
+		);
+
+		expect(result).toMatchObject({
+			body: "Hello from support",
+			deliveryStatus: "sent",
+			sendMode: "freeform",
+			authorLabel: "Nadia Operator",
+		});
+		expect(db.messages).toEqual([
+			expect.objectContaining({
+				channel_id: "widget-channel-1",
+				status: "sent",
+				send_mode: "freeform",
+				author_label: "Nadia Operator",
+				created_by: "user-1",
+				payload: expect.objectContaining({
+					body: "Hello from support",
+					provider: "website_widget",
+					source: "website_widget",
+					authorLabel: "Nadia Operator",
+				}),
+			}),
+		]);
+		expect(db.outbox_jobs).toHaveLength(0);
+		expect(db.conversations[0].last_message_at).not.toBe(baseTimestamp);
+		expect(db.contacts[0].last_outbound_at).toEqual(expect.any(String));
+		expect(db.audit_logs.some((entry) => entry.action === "message.sent")).toBe(
+			true,
+		);
+	});
+
+	it("rejects WhatsApp-only template replies for website widget conversations", async () => {
+		const { admin, db } = createFakeAdmin({
+			channels: [
+				createChannel({
+					id: "widget-channel-1",
+					provider: "website_widget",
+					phone_number_id: null,
+					phone_number_e164: null,
+					waba_id: null,
+				}),
+			],
+			contacts: [
+				createContact({ phone_e164: "widget:visitor-1", wa_id: null }),
+			],
+			conversations: [createConversation({ channel_id: "widget-channel-1" })],
+		});
+
+		await expect(
+			appendOutboundMessageInSupabase(
+				admin as never,
+				"conversation-1",
+				{
+					body: "Template",
+					sendMode: "template",
+					templateName: "approved_template",
+				},
+				"ws-1",
+			),
+		).rejects.toThrow("unsupported_channel_provider");
+		expect(db.messages).toHaveLength(0);
+		expect(db.outbox_jobs).toHaveLength(0);
 	});
 
 	it("persists outbound media columns and attribution", async () => {

@@ -86,14 +86,54 @@ export const PATCH = async (request: Request, context: RouteContext) => {
 			return NextResponse.json({ error: "message_not_draft" }, { status: 409 });
 		}
 
+		const conversationResult = await admin
+			.from("conversations")
+			.select("id, channel_id")
+			.eq("id", conversationId)
+			.eq("workspace_id", workspaceId)
+			.maybeSingle();
+		if (conversationResult.error) {
+			throw new Error(
+				`Failed to load conversation for draft approval: ${conversationResult.error.message}`,
+			);
+		}
+		if (!conversationResult.data) {
+			return NextResponse.json(
+				{ error: "conversation_not_found" },
+				{ status: 404 },
+			);
+		}
+		const channelResult = await admin
+			.from("channels")
+			.select("id, provider")
+			.eq("id", conversationResult.data.channel_id)
+			.eq("workspace_id", workspaceId)
+			.maybeSingle();
+		if (channelResult.error) {
+			throw new Error(
+				`Failed to load channel for draft approval: ${channelResult.error.message}`,
+			);
+		}
+		const isWebsiteWidget = channelResult.data?.provider === "website_widget";
+		if (
+			isWebsiteWidget &&
+			message.send_mode &&
+			message.send_mode !== "freeform"
+		) {
+			return NextResponse.json(
+				{ error: "unsupported_channel_provider" },
+				{ status: 400 },
+			);
+		}
+
 		// If body was provided, update the message body first
 		const updatedBody = payload.data.body ?? message.body;
+		const nextStatus = isWebsiteWidget ? "sent" : "queued";
 
-		// Update: set status to 'queued' and optionally update body
 		const updateResult = await admin
 			.from("messages")
 			.update({
-				status: "queued",
+				status: nextStatus,
 				body: updatedBody,
 			})
 			.eq("id", messageId)
@@ -105,24 +145,26 @@ export const PATCH = async (request: Request, context: RouteContext) => {
 			throw new Error(`Failed to approve draft: ${updateResult.error.message}`);
 		}
 
-		// Queue dispatch outbox job directly
-		await admin.from("outbox_jobs").insert({
-			workspace_id: message.workspace_id,
-			job_type: "message.dispatch",
-			status: "pending",
-			priority: 80,
-			scheduled_at: new Date().toISOString(),
-			attempt_count: 0,
-			max_attempts: 10,
-			dedupe_key: `${conversationId}:${messageId}`,
-			payload: {
-				body: updatedBody,
-				conversationId,
-				messageId,
-				sendMode: message.send_mode ?? "freeform",
-				templateName: message.template_name,
-			},
-		});
+		if (!isWebsiteWidget) {
+			// Queue dispatch outbox job directly for WhatsApp channels only.
+			await admin.from("outbox_jobs").insert({
+				workspace_id: message.workspace_id,
+				job_type: "message.dispatch",
+				status: "pending",
+				priority: 80,
+				scheduled_at: new Date().toISOString(),
+				attempt_count: 0,
+				max_attempts: 10,
+				dedupe_key: `${conversationId}:${messageId}`,
+				payload: {
+					body: updatedBody,
+					conversationId,
+					messageId,
+					sendMode: message.send_mode ?? "freeform",
+					templateName: message.template_name,
+				},
+			});
+		}
 
 		analytics?.capture({
 			distinctId: "operator",
