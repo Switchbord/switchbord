@@ -4,6 +4,7 @@ import { loadPublicWidget, widgetJson } from "../shared";
 
 const sessionSchema = z.object({
 	visitorId: z.string().trim().min(1).max(128).optional(),
+	anonymousId: z.string().trim().min(1).max(160).optional(),
 	name: z.string().trim().min(1).max(160).optional(),
 	email: z.string().trim().email().max(320).optional(),
 	pageUrl: z.string().url().max(2048).optional(),
@@ -30,6 +31,7 @@ export const POST = async (
 			workspaceId: loaded.workspaceId,
 			channelId: loaded.widget.id,
 			externalVisitorId: parsed.data.visitorId,
+			anonymousId: parsed.data.anonymousId,
 			displayName: parsed.data.name,
 			email: parsed.data.email,
 			pageUrl: parsed.data.pageUrl,

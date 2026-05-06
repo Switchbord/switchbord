@@ -45,9 +45,13 @@ import {
 	appendWebsiteWidgetVisitorMessageInSupabase,
 	createWebsiteWidgetSessionInSupabase,
 	listWebsiteWidgetMessagesInSupabase,
+	readWebsiteWidgetSessionByTokenInSupabase,
+	updateWebsiteWidgetVisitorIdentityInSupabase,
+	type WebsiteWidgetIdentityResult,
 	type WebsiteWidgetInboundMessage,
 	type WebsiteWidgetSessionEnvelope,
 	type WebsiteWidgetTranscriptMessage,
+	type WebsiteWidgetVerifiedIdentity,
 } from "./adapters/website-widget-public";
 import {
 	getWhatsappFlowByIdInSupabase,
@@ -1214,6 +1218,11 @@ export const createWebsiteWidgetChannelForWorkspace = async (input: {
 	readonly theme?: Record<string, unknown>;
 	readonly settings?: Record<string, unknown>;
 	readonly forms?: Record<string, unknown>;
+	readonly identityMode?: "off" | "signed_hmac" | "signed_jwt";
+	readonly identityRequired?: boolean;
+	readonly identityIssuer?: string;
+	readonly identityAudience?: string;
+	readonly identityTokenTtlSeconds?: number;
 }): Promise<ChannelSettingsSummary> =>
 	createWebsiteWidgetChannel(createAdminClient(), input);
 
@@ -1243,6 +1252,11 @@ export const updateWebsiteWidgetChannelForWorkspace = async (input: {
 	readonly theme?: Record<string, unknown>;
 	readonly settings?: Record<string, unknown>;
 	readonly forms?: Record<string, unknown>;
+	readonly identityMode?: "off" | "signed_hmac" | "signed_jwt";
+	readonly identityRequired?: boolean;
+	readonly identityIssuer?: string;
+	readonly identityAudience?: string;
+	readonly identityTokenTtlSeconds?: number;
 }): Promise<ChannelSettingsSummary> =>
 	updateWebsiteWidgetChannel(createAdminClient(), input);
 
@@ -1254,15 +1268,18 @@ export const setWebsiteWidgetEnabledForWorkspace = async (input: {
 	setWebsiteWidgetChannelEnabled(createAdminClient(), input);
 
 export type {
+	WebsiteWidgetIdentityResult,
 	WebsiteWidgetInboundMessage,
 	WebsiteWidgetSessionEnvelope,
 	WebsiteWidgetTranscriptMessage,
+	WebsiteWidgetVerifiedIdentity,
 };
 
 export const createWebsiteWidgetSessionForWorkspace = async (input: {
 	readonly workspaceId: string;
 	readonly channelId: string;
 	readonly externalVisitorId?: string;
+	readonly anonymousId?: string;
 	readonly displayName?: string;
 	readonly email?: string;
 	readonly pageUrl?: string;
@@ -1272,6 +1289,20 @@ export const createWebsiteWidgetSessionForWorkspace = async (input: {
 	readonly metadata?: Record<string, unknown>;
 }): Promise<WebsiteWidgetSessionEnvelope> =>
 	createWebsiteWidgetSessionInSupabase(createAdminClient(), input);
+
+export const updateWebsiteWidgetVisitorIdentityForWorkspace = async (input: {
+	readonly workspaceId: string;
+	readonly channelId: string;
+	readonly sessionId: string;
+	readonly sessionToken: string;
+	readonly action: "setVisitor" | "setAttributes" | "login" | "logout";
+	readonly anonymousId?: string;
+	readonly displayName?: string;
+	readonly email?: string;
+	readonly attributes?: Record<string, unknown>;
+	readonly verifiedIdentity?: WebsiteWidgetVerifiedIdentity;
+}): Promise<WebsiteWidgetIdentityResult | null> =>
+	updateWebsiteWidgetVisitorIdentityInSupabase(createAdminClient(), input);
 
 export const appendWebsiteWidgetVisitorMessageForWorkspace = async (input: {
 	readonly workspaceId: string;
@@ -1292,6 +1323,13 @@ export const listWebsiteWidgetMessagesForWorkspace = async (input: {
 	readonly after?: string;
 }): Promise<WebsiteWidgetTranscriptMessage[] | null> =>
 	listWebsiteWidgetMessagesInSupabase(createAdminClient(), input);
+
+export const readWebsiteWidgetSessionByTokenForWorkspace = async (input: {
+	readonly workspaceId: string;
+	readonly channelId: string;
+	readonly sessionId: string;
+	readonly sessionToken: string;
+}) => readWebsiteWidgetSessionByTokenInSupabase(createAdminClient(), input);
 
 export const updateChannel = async (input: {
 	readonly workspaceId: string;
@@ -1352,7 +1390,8 @@ export const updateWorkspaceSecrets = async (input: {
 			| "anthropic-api-key"
 			| "openrouter-api-key"
 			| "elevenlabs-api-key"
-			| "groq-api-key";
+			| "groq-api-key"
+			| "widget-identity-secret";
 		readonly value: string;
 	}>;
 }): Promise<SettingsOverview> => {
@@ -1366,7 +1405,11 @@ export const validateWorkspaceSecrets = async (
 };
 
 export const resolveWorkspaceSecret = async (
-	kind: "meta-access-token" | "meta-verify-token" | "webhook-signing-secret",
+	kind:
+		| "meta-access-token"
+		| "meta-verify-token"
+		| "webhook-signing-secret"
+		| "widget-identity-secret",
 	workspaceId: string,
 ): Promise<string | undefined> => {
 	return resolveWorkspaceSecretInSupabase(createAdminClient(), {
@@ -1377,7 +1420,9 @@ export const resolveWorkspaceSecret = async (
 				? keys().WHATSAPP_META_ACCESS_TOKEN
 				: kind === "webhook-signing-secret"
 					? process.env.WEBHOOK_SIGNATURE_SECRET
-					: process.env.META_WEBHOOK_VERIFY_TOKEN,
+					: kind === "meta-verify-token"
+						? process.env.META_WEBHOOK_VERIFY_TOKEN
+						: undefined,
 	});
 };
 

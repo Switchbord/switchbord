@@ -1,16 +1,34 @@
 import {
 	appendWebsiteWidgetVisitorMessageForWorkspace,
 	listWebsiteWidgetMessagesForWorkspace,
+	readWebsiteWidgetSessionByTokenForWorkspace,
 } from "@repo/database";
 import { z } from "zod";
 import { loadPublicWidget, widgetJson } from "../shared";
 
 const messageSchema = z.object({
 	sessionId: z.string().trim().uuid(),
-	sessionToken: z.string().trim().min(20).max(256),
 	text: z.string().trim().min(1).max(4000),
 	clientMessageId: z.string().trim().min(1).max(128).optional(),
 });
+
+const readSessionToken = (request: Request) => {
+	const auth = request.headers.get("authorization");
+	if (auth?.toLowerCase().startsWith("bearer ")) {
+		return auth.slice("bearer ".length).trim();
+	}
+	return request.headers.get("x-switchbord-session-token")?.trim() || null;
+};
+
+const verifyIdentityRequiredSession = async (input: {
+	readonly workspaceId: string;
+	readonly channelId: string;
+	readonly sessionId: string;
+	readonly sessionToken: string;
+}) => {
+	const session = await readWebsiteWidgetSessionByTokenForWorkspace(input);
+	return session?.identity_state === "verified";
+};
 
 export const POST = async (
 	request: Request,
@@ -19,11 +37,26 @@ export const POST = async (
 	const { slug } = await params;
 	const loaded = await loadPublicWidget(request, slug);
 	if (!loaded.ok) return loaded.response;
-
 	const body = await request.json().catch(() => ({}));
 	const parsed = messageSchema.safeParse(body);
 	if (!parsed.success) {
 		return widgetJson({ error: "invalid_body" }, { status: 400 });
+	}
+
+	const sessionToken = readSessionToken(request);
+	if (!sessionToken) {
+		return widgetJson({ error: "session_required" }, { status: 400 });
+	}
+	if (
+		loaded.widget.websiteWidget?.identityRequired === true &&
+		!(await verifyIdentityRequiredSession({
+			workspaceId: loaded.workspaceId,
+			channelId: loaded.widget.id,
+			sessionId: parsed.data.sessionId,
+			sessionToken,
+		}))
+	) {
+		return widgetJson({ error: "identity_required" }, { status: 403 });
 	}
 
 	try {
@@ -31,7 +64,7 @@ export const POST = async (
 			workspaceId: loaded.workspaceId,
 			channelId: loaded.widget.id,
 			sessionId: parsed.data.sessionId,
-			sessionToken: parsed.data.sessionToken,
+			sessionToken,
 			text: parsed.data.text,
 			clientMessageId: parsed.data.clientMessageId,
 		});
@@ -51,12 +84,22 @@ export const GET = async (
 	const { slug } = await params;
 	const loaded = await loadPublicWidget(request, slug);
 	if (!loaded.ok) return loaded.response;
-
 	const searchParams = new URL(request.url).searchParams;
 	const sessionId = searchParams.get("sessionId");
-	const sessionToken = searchParams.get("sessionToken");
+	const sessionToken = readSessionToken(request);
 	if (!sessionId || !sessionToken) {
 		return widgetJson({ error: "session_required" }, { status: 400 });
+	}
+	if (
+		loaded.widget.websiteWidget?.identityRequired === true &&
+		!(await verifyIdentityRequiredSession({
+			workspaceId: loaded.workspaceId,
+			channelId: loaded.widget.id,
+			sessionId,
+			sessionToken,
+		}))
+	) {
+		return widgetJson({ error: "identity_required" }, { status: 403 });
 	}
 
 	try {

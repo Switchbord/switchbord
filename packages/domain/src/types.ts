@@ -328,6 +328,11 @@ export interface WebsiteWidgetChannelSummary {
 	readonly theme: Record<string, unknown>;
 	readonly settings: Record<string, unknown>;
 	readonly forms?: Record<string, unknown>;
+	readonly identityMode?: "off" | "signed_hmac" | "signed_jwt";
+	readonly identityRequired?: boolean;
+	readonly identityIssuer?: string;
+	readonly identityAudience?: string;
+	readonly identityTokenTtlSeconds?: number;
 	readonly createdAt?: string;
 	readonly updatedAt?: string;
 }
@@ -408,7 +413,9 @@ export type WorkspaceSecretKind =
 	| "openrouter-api-key"
 	// Voice / conversational AI (BORD-322)
 	| "elevenlabs-api-key"
-	| "groq-api-key";
+	| "groq-api-key"
+	// Website widget verified identity (BORD-602)
+	| "widget-identity-secret";
 
 export type CredentialValidationDetails = {
 	readonly endpoint?: string;

@@ -71,6 +71,11 @@ type WebsiteWidgetChannelRow = {
 	readonly theme: Json | null;
 	readonly settings: Json | null;
 	readonly forms?: Json | null;
+	readonly identity_mode?: string | null;
+	readonly identity_required?: boolean | null;
+	readonly identity_issuer?: string | null;
+	readonly identity_audience?: string | null;
+	readonly identity_token_ttl_seconds?: number | null;
 	readonly created_at?: string | null;
 	readonly updated_at?: string | null;
 };
@@ -97,6 +102,11 @@ export type WebsiteWidgetChannelInput = {
 	readonly theme?: Record<string, unknown>;
 	readonly settings?: Record<string, unknown>;
 	readonly forms?: Record<string, unknown>;
+	readonly identityMode?: "off" | "signed_hmac" | "signed_jwt";
+	readonly identityRequired?: boolean;
+	readonly identityIssuer?: string;
+	readonly identityAudience?: string;
+	readonly identityTokenTtlSeconds?: number;
 };
 
 export type WebsiteWidgetChannelUpdateInput = {
@@ -109,6 +119,11 @@ export type WebsiteWidgetChannelUpdateInput = {
 	readonly theme?: Record<string, unknown>;
 	readonly settings?: Record<string, unknown>;
 	readonly forms?: Record<string, unknown>;
+	readonly identityMode?: "off" | "signed_hmac" | "signed_jwt";
+	readonly identityRequired?: boolean;
+	readonly identityIssuer?: string;
+	readonly identityAudience?: string;
+	readonly identityTokenTtlSeconds?: number;
 };
 
 const isNumericPhoneNumberId = (value: string | null | undefined) =>
@@ -186,6 +201,16 @@ const mapWorkspaceChannel = (
 				theme: toRecord(websiteWidget.theme),
 				settings: toRecord(websiteWidget.settings),
 				forms: toRecord(websiteWidget.forms),
+				identityMode:
+					websiteWidget.identity_mode === "signed_hmac" ||
+					websiteWidget.identity_mode === "signed_jwt"
+						? websiteWidget.identity_mode
+						: "off",
+				identityRequired: websiteWidget.identity_required === true,
+				identityIssuer: websiteWidget.identity_issuer ?? undefined,
+				identityAudience: websiteWidget.identity_audience ?? undefined,
+				identityTokenTtlSeconds:
+					websiteWidget.identity_token_ttl_seconds ?? undefined,
 				createdAt:
 					typeof websiteWidget.created_at === "string"
 						? websiteWidget.created_at
@@ -473,9 +498,14 @@ export const createWebsiteWidgetChannel = async (
 			theme: toJson(input.theme ?? {}),
 			settings: toJson(input.settings ?? {}),
 			forms: toJson(input.forms ?? {}),
+			identity_mode: input.identityMode ?? "off",
+			identity_required: input.identityRequired ?? false,
+			identity_issuer: input.identityIssuer ?? null,
+			identity_audience: input.identityAudience ?? null,
+			identity_token_ttl_seconds: input.identityTokenTtlSeconds ?? 900,
 		})
 		.select(
-			"id, channel_id, slug, is_enabled, allowed_origins, theme, settings, forms, created_at, updated_at",
+			"id, channel_id, slug, is_enabled, allowed_origins, theme, settings, forms, identity_mode, identity_required, identity_issuer, identity_audience, identity_token_ttl_seconds, created_at, updated_at",
 		)
 		.single();
 	if (widgetInsert.error) {
@@ -506,7 +536,7 @@ const readWebsiteWidgetChannelConfig = async (
 	const result = await (admin as any)
 		.from("website_widget_channels")
 		.select(
-			"id, channel_id, slug, is_enabled, allowed_origins, theme, settings, forms, created_at, updated_at",
+			"id, channel_id, slug, is_enabled, allowed_origins, theme, settings, forms, identity_mode, identity_required, identity_issuer, identity_audience, identity_token_ttl_seconds, created_at, updated_at",
 		)
 		.eq("workspace_id", input.workspaceId)
 		.eq("channel_id", input.channelId)
@@ -526,7 +556,7 @@ export const getWebsiteWidgetChannelBySlug = async (
 	let query = (admin as any)
 		.from("website_widget_channels")
 		.select(
-			"id, workspace_id, channel_id, slug, is_enabled, allowed_origins, theme, settings, forms, created_at, updated_at",
+			"id, workspace_id, channel_id, slug, is_enabled, allowed_origins, theme, settings, forms, identity_mode, identity_required, identity_issuer, identity_audience, identity_token_ttl_seconds, created_at, updated_at",
 		)
 		.eq("slug", slug);
 	if (workspaceId) {
@@ -554,7 +584,7 @@ export const listWebsiteWidgetChannels = async (
 	const widgets = await (admin as any)
 		.from("website_widget_channels")
 		.select(
-			"id, channel_id, slug, is_enabled, allowed_origins, theme, settings, forms, created_at, updated_at",
+			"id, channel_id, slug, is_enabled, allowed_origins, theme, settings, forms, identity_mode, identity_required, identity_issuer, identity_audience, identity_token_ttl_seconds, created_at, updated_at",
 		)
 		.eq("workspace_id", workspaceId)
 		.order("created_at", { ascending: false });
@@ -610,6 +640,21 @@ export const updateWebsiteWidgetChannel = async (
 			? { settings: toJson(input.settings) }
 			: {}),
 		...(input.forms !== undefined ? { forms: toJson(input.forms) } : {}),
+		...(input.identityMode !== undefined
+			? { identity_mode: input.identityMode }
+			: {}),
+		...(input.identityRequired !== undefined
+			? { identity_required: input.identityRequired }
+			: {}),
+		...(input.identityIssuer !== undefined
+			? { identity_issuer: input.identityIssuer }
+			: {}),
+		...(input.identityAudience !== undefined
+			? { identity_audience: input.identityAudience }
+			: {}),
+		...(input.identityTokenTtlSeconds !== undefined
+			? { identity_token_ttl_seconds: input.identityTokenTtlSeconds }
+			: {}),
 	} satisfies Record<string, unknown>;
 	let websiteWidget = await readWebsiteWidgetChannelConfig(admin, {
 		workspaceId: input.workspaceId,
@@ -625,7 +670,7 @@ export const updateWebsiteWidgetChannel = async (
 			.eq("workspace_id", input.workspaceId)
 			.eq("channel_id", input.channelId)
 			.select(
-				"id, channel_id, slug, is_enabled, allowed_origins, theme, settings, forms, created_at, updated_at",
+				"id, channel_id, slug, is_enabled, allowed_origins, theme, settings, forms, identity_mode, identity_required, identity_issuer, identity_audience, identity_token_ttl_seconds, created_at, updated_at",
 			)
 			.single();
 		websiteWidget = expectData(

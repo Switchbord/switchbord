@@ -2,6 +2,7 @@ import { secureApiWithWorkspaceLimit, securePublicApi } from "@repo/security";
 import { NextRequest } from "next/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { GET as getWidgetConfig } from "../app/api/v1/widgets/[slug]/config/route";
+import { POST as postWidgetIdentity } from "../app/api/v1/widgets/[slug]/identity/route";
 import {
 	GET as getWidgetMessages,
 	POST as postWidgetMessage,
@@ -34,6 +35,8 @@ const widget = {
 		theme: { accent: "#111827" },
 		settings: { welcomeMessage: "How can we help?" },
 		forms: { prechat: { enabled: false } },
+		identityMode: "signed_hmac" as const,
+		identityTokenTtlSeconds: 900,
 	},
 };
 
@@ -75,7 +78,25 @@ describe("website widget public API", () => {
 			conversationId: "conversation-1",
 			channelId: "channel-widget-1",
 			startedAt: "2026-05-05T23:30:00.000Z",
+			identityState: "anonymous",
 		});
+		vi.mocked(
+			db.updateWebsiteWidgetVisitorIdentityForWorkspace,
+		).mockResolvedValue({
+			session: {
+				sessionId: "11111111-1111-4111-8111-111111111111",
+				sessionToken: "wws_test_token_1234567890",
+				visitorId: "visitor-row-verified",
+				contactId: "contact-verified",
+				conversationId: "conversation-verified",
+				channelId: "channel-widget-1",
+				startedAt: "2026-05-05T23:30:00.000Z",
+				identityState: "verified",
+				verifiedExternalId: "customer-123",
+			},
+			messages: [],
+		});
+		vi.mocked(db.readWorkspaceSecret).mockResolvedValue("widget-secret-123456");
 		vi.mocked(
 			db.appendWebsiteWidgetVisitorMessageForWorkspace,
 		).mockResolvedValue({
@@ -230,6 +251,58 @@ describe("website widget public API", () => {
 		expect(db.createWebsiteWidgetSessionForWorkspace).not.toHaveBeenCalled();
 	});
 
+	it("requires signed identity before anonymous message routes when configured", async () => {
+		vi.mocked(db.getWebsiteWidgetChannelBySlugForWorkspace).mockResolvedValue({
+			...widget,
+			websiteWidget: {
+				...widget.websiteWidget,
+				identityMode: "signed_hmac",
+				identityRequired: true,
+			},
+		});
+		const sessionResponse = await postWidgetSession(
+			request(
+				"https://api.switchbord.ai/api/v1/widgets/switchbord-support/sessions",
+				{
+					method: "POST",
+					headers: {
+						"x-switchbord-workspace-id": "ws-1",
+						origin: "https://switchbord.ai",
+					},
+					body: JSON.stringify({ anonymousId: "anon-1" }),
+				},
+			),
+			params,
+		);
+		const messageResponse = await postWidgetMessage(
+			request(
+				"https://api.switchbord.ai/api/v1/widgets/switchbord-support/messages",
+				{
+					method: "POST",
+					headers: {
+						"x-switchbord-workspace-id": "ws-1",
+						origin: "https://switchbord.ai",
+						"x-switchbord-session-token": "wws_test_token_1234567890",
+					},
+					body: JSON.stringify({
+						sessionId: "11111111-1111-4111-8111-111111111111",
+						text: "Hello",
+					}),
+				},
+			),
+			params,
+		);
+
+		expect(sessionResponse.status).toBe(200);
+		expect(messageResponse.status).toBe(403);
+		expect(db.createWebsiteWidgetSessionForWorkspace).toHaveBeenCalledWith(
+			expect.objectContaining({ anonymousId: "anon-1" }),
+		);
+		expect(
+			db.appendWebsiteWidgetVisitorMessageForWorkspace,
+		).not.toHaveBeenCalled();
+	});
+
 	it("creates a persisted visitor session envelope", async () => {
 		const response = await postWidgetSession(
 			request(
@@ -272,7 +345,135 @@ describe("website widget public API", () => {
 		);
 	});
 
-	it("persists a visitor message with the opaque session token", async () => {
+	it("accepts unsigned visitor attributes without marking them verified", async () => {
+		const response = await postWidgetIdentity(
+			request(
+				"https://api.switchbord.ai/api/v1/widgets/switchbord-support/identity",
+				{
+					method: "POST",
+					headers: {
+						"x-switchbord-workspace-id": "ws-1",
+						origin: "https://switchbord.ai",
+						authorization: "Bearer wws_test_token_1234567890",
+					},
+					body: JSON.stringify({
+						action: "setVisitor",
+						sessionId: "11111111-1111-4111-8111-111111111111",
+						visitor: {
+							anonymousId: "anon-1",
+							name: "Unsigned Ada",
+							email: "unsigned@example.com",
+						},
+						attributes: { plan: "free" },
+					}),
+				},
+			),
+			params,
+		);
+
+		expect(response.status).toBe(200);
+		expect(
+			db.updateWebsiteWidgetVisitorIdentityForWorkspace,
+		).toHaveBeenCalledWith(
+			expect.objectContaining({
+				action: "setVisitor",
+				anonymousId: "anon-1",
+				displayName: "Unsigned Ada",
+				email: "unsigned@example.com",
+				verifiedIdentity: undefined,
+			}),
+		);
+	});
+
+	it("verifies signed widget login before updating visitor identity", async () => {
+		const { createHmac } = await import("node:crypto");
+		const header = Buffer.from(
+			JSON.stringify({ alg: "HS256", typ: "JWT" }),
+		).toString("base64url");
+		const payload = Buffer.from(
+			JSON.stringify({
+				sub: "customer-123",
+				email: "ada@example.com",
+				name: "Ada Lovelace",
+				aud: "switchbord-support",
+				workspace_id: "ws-1",
+				channel_id: "channel-widget-1",
+				iat: Math.floor(Date.now() / 1000),
+				exp: Math.floor(Date.now() / 1000) + 300,
+			}),
+		).toString("base64url");
+		const signature = createHmac("sha256", "widget-secret-123456")
+			.update(`${header}.${payload}`)
+			.digest("base64url");
+
+		const response = await postWidgetIdentity(
+			request(
+				"https://api.switchbord.ai/api/v1/widgets/switchbord-support/identity",
+				{
+					method: "POST",
+					headers: {
+						"x-switchbord-workspace-id": "ws-1",
+						origin: "https://switchbord.ai",
+						"x-switchbord-session-token": "wws_test_token_1234567890",
+					},
+					body: JSON.stringify({
+						action: "login",
+						sessionId: "11111111-1111-4111-8111-111111111111",
+						token: `${header}.${payload}.${signature}`,
+					}),
+				},
+			),
+			params,
+		);
+
+		expect(response.status).toBe(200);
+		expect(db.readWorkspaceSecret).toHaveBeenCalledWith({
+			workspaceId: "ws-1",
+			kind: "widget-identity-secret",
+		});
+		expect(
+			db.updateWebsiteWidgetVisitorIdentityForWorkspace,
+		).toHaveBeenCalledWith(
+			expect.objectContaining({
+				action: "login",
+				verifiedIdentity: expect.objectContaining({
+					externalId: "customer-123",
+					email: "ada@example.com",
+					name: "Ada Lovelace",
+				}),
+			}),
+		);
+	});
+
+	it("rejects invalid signed widget login before touching visitor identity", async () => {
+		vi.mocked(db.updateWebsiteWidgetVisitorIdentityForWorkspace).mockClear();
+		const response = await postWidgetIdentity(
+			request(
+				"https://api.switchbord.ai/api/v1/widgets/switchbord-support/identity",
+				{
+					method: "POST",
+					headers: {
+						"x-switchbord-workspace-id": "ws-1",
+						origin: "https://switchbord.ai",
+						authorization: "Bearer wws_test_token_1234567890",
+					},
+					body: JSON.stringify({
+						action: "login",
+						sessionId: "11111111-1111-4111-8111-111111111111",
+						token: "bad.token.value.with-enough-length",
+					}),
+				},
+			),
+			params,
+		);
+
+		expect(response.status).toBe(401);
+		expect(
+			db.updateWebsiteWidgetVisitorIdentityForWorkspace,
+		).not.toHaveBeenCalled();
+	});
+
+	it("persists a visitor message with the opaque session token header", async () => {
 		const response = await postWidgetMessage(
 			request(
 				"https://api.switchbord.ai/api/v1/widgets/switchbord-support/messages",
@@ -281,10 +482,10 @@ describe("website widget public API", () => {
 					headers: {
 						"x-switchbord-workspace-id": "ws-1",
 						origin: "https://switchbord.ai",
+						"x-switchbord-session-token": "wws_test_token_1234567890",
 					},
 					body: JSON.stringify({
 						sessionId: "11111111-1111-4111-8111-111111111111",
-						sessionToken: "wws_test_token_1234567890",
 						text: "Hello",
 						clientMessageId: "client-1",
 					}),
@@ -312,14 +513,59 @@ describe("website widget public API", () => {
 		});
 	});
 
-	it("lists visitor transcript messages with the opaque session token", async () => {
-		const response = await getWidgetMessages(
+	it("rejects message session tokens outside headers", async () => {
+		vi.mocked(db.appendWebsiteWidgetVisitorMessageForWorkspace).mockClear();
+		vi.mocked(db.listWebsiteWidgetMessagesForWorkspace).mockClear();
+		const postResponse = await postWidgetMessage(
+			request(
+				"https://api.switchbord.ai/api/v1/widgets/switchbord-support/messages",
+				{
+					method: "POST",
+					headers: {
+						"x-switchbord-workspace-id": "ws-1",
+						origin: "https://switchbord.ai",
+					},
+					body: JSON.stringify({
+						sessionId: "11111111-1111-4111-8111-111111111111",
+						sessionToken: "wws_test_token_1234567890",
+						text: "Hello",
+					}),
+				},
+			),
+			params,
+		);
+		const getResponse = await getWidgetMessages(
 			request(
 				"https://api.switchbord.ai/api/v1/widgets/switchbord-support/messages?sessionId=11111111-1111-4111-8111-111111111111&sessionToken=wws_test_token_1234567890",
 				{
 					headers: {
 						"x-switchbord-workspace-id": "ws-1",
 						origin: "https://switchbord.ai",
+					},
+				},
+			),
+			params,
+		);
+
+		expect(postResponse.status).toBe(400);
+		expect(await postResponse.json()).toEqual({ error: "session_required" });
+		expect(getResponse.status).toBe(400);
+		expect(await getResponse.json()).toEqual({ error: "session_required" });
+		expect(
+			db.appendWebsiteWidgetVisitorMessageForWorkspace,
+		).not.toHaveBeenCalled();
+		expect(db.listWebsiteWidgetMessagesForWorkspace).not.toHaveBeenCalled();
+	});
+
+	it("lists visitor transcript messages with the opaque session token", async () => {
+		const response = await getWidgetMessages(
+			request(
+				"https://api.switchbord.ai/api/v1/widgets/switchbord-support/messages?sessionId=11111111-1111-4111-8111-111111111111",
+				{
+					headers: {
+						"x-switchbord-workspace-id": "ws-1",
+						origin: "https://switchbord.ai",
+						"x-switchbord-session-token": "wws_test_token_1234567890",
 					},
 				},
 			),
@@ -363,6 +609,10 @@ describe("website widget public API", () => {
 		expect(script).toContain("/widgets/switchbord-support/frame");
 		expect(script).toContain("open:open");
 		expect(script).toContain("on:function");
+		expect(script).toContain("setVisitor");
+		expect(script).toContain("setAttributes");
+		expect(script).toContain("login");
+		expect(script).toContain("logout");
 		expect(script).toContain("postMessage");
 	});
 
@@ -385,8 +635,18 @@ describe("website widget public API", () => {
 		expect(html).toContain("x-switchbord-widget-origin");
 		expect(html).toContain("https://switchbord.ai");
 		expect(html).toContain("apiBase+'/messages'");
+		expect(html).toContain("apiBase+'/identity'");
+		expect(html).toContain("x-switchbord-session-token");
+		expect(html).not.toContain("sessionToken='+encodeURIComponent");
 		expect(html).toContain("setInterval(loadMessages, 3000)");
-		expect(html).toContain("parent.postMessage");
+		expect(html).toContain('var embedOrigin="https://switchbord.ai"');
+		expect(html).toContain(
+			"var targetOrigin=embedOrigin||(directChat?window.location.origin:'')",
+		);
+		expect(html).toContain(
+			"parent.postMessage({source:'switchbord-widget-frame',type:type,payload:payload||{}},targetOrigin)",
+		);
+		expect(html).not.toMatch(/parent\.postMessage\([\s\S]*?,\s*['"]\*['"]\)/);
 		expect(html).toContain("switchbord-widget-frame");
 		expect(html).not.toContain("<script src=");
 	});

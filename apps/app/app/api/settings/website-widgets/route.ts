@@ -62,6 +62,11 @@ export const POST = async (request: Request) => {
 				welcomeMessage:
 					payload.settings?.welcomeMessage ?? "Hi — how can we help?",
 			},
+			identityMode: payload.identityMode,
+			identityRequired: payload.identityRequired,
+			identityIssuer: payload.identityIssuer,
+			identityAudience: payload.identityAudience,
+			identityTokenTtlSeconds: payload.identityTokenTtlSeconds,
 		});
 		const widgets = await listWebsiteWidgetChannelsForWorkspace(workspaceId);
 		return NextResponse.json({ widget, widgets }, { status: 201 });

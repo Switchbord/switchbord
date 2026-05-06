@@ -50,6 +50,7 @@ const workspaceSecretNames: Record<WorkspaceSecretKind, string> = {
 	"openrouter-api-key": "OpenRouter API key",
 	"elevenlabs-api-key": "ElevenLabs API key",
 	"groq-api-key": "Groq API key",
+	"widget-identity-secret": "Website widget identity signing secret",
 };
 
 // ── Supabase RPC availability ──────────────────────────────────────────────

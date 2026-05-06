@@ -149,7 +149,18 @@ vi.mock("@repo/database", () => {
 		updateDeveloperIntegrations: vi.fn().mockResolvedValue({}),
 		updateWorkspaceSecrets: vi.fn().mockResolvedValue({}),
 		validateWorkspaceSecrets: vi.fn().mockResolvedValue({}),
+		readWorkspaceSecret: vi
+			.fn()
+			.mockImplementation(async ({ kind }: { kind: string }) => {
+				if (kind === "widget-identity-secret") return "widget-secret-123456";
+				if (kind === "webhook-signing-secret")
+					return process.env.WEBHOOK_SIGNATURE_SECRET;
+				if (kind === "meta-verify-token")
+					return process.env.META_WEBHOOK_VERIFY_TOKEN;
+				return process.env.WHATSAPP_META_ACCESS_TOKEN;
+			}),
 		resolveWorkspaceSecret: vi.fn().mockImplementation(async (kind: string) => {
+			if (kind === "widget-identity-secret") return "widget-secret-123456";
 			if (kind === "webhook-signing-secret") {
 				return process.env.WEBHOOK_SIGNATURE_SECRET;
 			}
@@ -174,9 +185,21 @@ vi.mock("@repo/database", () => {
 		createWebsiteWidgetSessionForWorkspace: vi
 			.fn()
 			.mockRejectedValue(new Error("not implemented in test")),
+		updateWebsiteWidgetVisitorIdentityForWorkspace: vi
+			.fn()
+			.mockRejectedValue(new Error("not implemented in test")),
 		appendWebsiteWidgetVisitorMessageForWorkspace: vi
 			.fn()
 			.mockRejectedValue(new Error("not implemented in test")),
+		readWebsiteWidgetSessionByTokenForWorkspace: vi.fn().mockResolvedValue({
+			id: "11111111-1111-4111-8111-111111111111",
+			workspace_id: "ws-1",
+			channel_id: "channel-widget-1",
+			visitor_id: "visitor-row-1",
+			conversation_id: "conversation-1",
+			contact_id: "contact-1",
+			identity_state: "anonymous",
+		}),
 		listWebsiteWidgetMessagesForWorkspace: vi.fn().mockResolvedValue([]),
 		processInboundWebhook: vi.fn().mockResolvedValue(null),
 		signInboundWebhookPayload: vi.fn(),

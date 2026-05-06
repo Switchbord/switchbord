@@ -122,6 +122,14 @@ const websiteWidgetSettingsSchema = z.object({
 	welcomeMessage: z.string().trim().min(1).max(240).optional(),
 });
 
+const websiteWidgetIdentitySchema = z.object({
+	identityMode: z.enum(["off", "signed_hmac", "signed_jwt"]).optional(),
+	identityRequired: z.boolean().optional(),
+	identityIssuer: z.string().trim().min(1).max(160).optional(),
+	identityAudience: z.string().trim().min(1).max(160).optional(),
+	identityTokenTtlSeconds: z.number().int().min(60).max(86_400).optional(),
+});
+
 export const websiteWidgetCreateSchema = z.object({
 	displayName: z.string().trim().min(2).max(80),
 	slug: websiteWidgetSlugSchema,
@@ -129,6 +137,7 @@ export const websiteWidgetCreateSchema = z.object({
 	allowedOrigins: websiteWidgetAllowedOriginsSchema.optional().default([]),
 	theme: websiteWidgetThemeSchema.optional(),
 	settings: websiteWidgetSettingsSchema.optional(),
+	...websiteWidgetIdentitySchema.shape,
 });
 
 export const websiteWidgetUpdateSchema = z
@@ -139,6 +148,7 @@ export const websiteWidgetUpdateSchema = z
 		allowedOrigins: websiteWidgetAllowedOriginsSchema.optional(),
 		theme: websiteWidgetThemeSchema.optional(),
 		settings: websiteWidgetSettingsSchema.optional(),
+		...websiteWidgetIdentitySchema.shape,
 	})
 	.refine((value) => Object.keys(value).length > 0, {
 		message: "widget_update_empty",
@@ -187,6 +197,7 @@ export const workspaceSecretKindSchema = z.enum([
 	"meta-access-token",
 	"webhook-signing-secret",
 	"meta-verify-token",
+	"widget-identity-secret",
 ]);
 
 export const workspaceSecretUpdateSchema = z.object({

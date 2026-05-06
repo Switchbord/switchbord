@@ -31,10 +31,10 @@ export const GET = async (
   var ready=false;
   var hidden=false;
   var openState=false;
-  var listeners={ready:[],open:[],close:[],message:[],error:[]};
+  var listeners={ready:[],open:[],close:[],message:[],error:[],identity:[]};
   var queued=Array.isArray(window[namespace]&&window[namespace].q)?window[namespace].q.slice():[];
   function emit(name,payload){(listeners[name]||[]).forEach(function(fn){try{fn(payload);}catch(_){}});}
-  function send(type,payload){var frame=document.getElementById(iframeId);if(frame&&frame.contentWindow){frame.contentWindow.postMessage({source:'switchbord-widget',type:type,payload:payload||{}},'*');}}
+  function send(type,payload){var frame=document.getElementById(iframeId);if(frame&&frame.contentWindow){frame.contentWindow.postMessage({source:'switchbord-widget',type:type,payload:payload||{}},new URL(frameUrl).origin);}}
   function setVisible(next){hidden=!next;var frame=document.getElementById(iframeId);var launcher=document.getElementById(launcherId);if(frame){frame.style.display=next?'block':'none';}if(launcher){launcher.style.display=next?'flex':'none';}}
   function open(){openState=true;var frame=document.getElementById(iframeId);if(frame){frame.style.width='380px';frame.style.height='640px';frame.style.opacity='1';}send('open');emit('open');}
   function close(){openState=false;var frame=document.getElementById(iframeId);if(frame){frame.style.width='0';frame.style.height='0';frame.style.opacity='0';}send('close');emit('close');}
@@ -57,9 +57,9 @@ export const GET = async (
     document.body.appendChild(frame);
     document.body.appendChild(launcher);
   }
-  var api={open:open,close:close,toggle:toggle,show:function(){setVisible(true);},hide:function(){setVisible(false);},on:function(name,fn){if(listeners[name]&&typeof fn==='function'){listeners[name].push(fn);}return api;},send:function(text){send('send',{text:text});return api;},q:[]};
+  var api={open:open,close:close,toggle:toggle,show:function(){setVisible(true);},hide:function(){setVisible(false);},on:function(name,fn){if(listeners[name]&&typeof fn==='function'){listeners[name].push(fn);}return api;},send:function(text){send('send',{text:text});return api;},setVisitor:function(visitor){send('identity',{action:'setVisitor',visitor:visitor||{}});return api;},setAttributes:function(attributes){send('identity',{action:'setAttributes',attributes:attributes||{}});return api;},login:function(token,attributes){send('identity',{action:'login',token:token,attributes:attributes||{}});return api;},logout:function(){send('identity',{action:'logout'});return api;},q:[]};
   window[namespace]=api;
-  window.addEventListener('message',function(event){if(!event.data||event.data.source!=='switchbord-widget-frame'){return;}if(event.data.type==='ready'){ready=true;emit('ready',event.data.payload||{});}if(event.data.type==='message'){emit('message',event.data.payload||{});}if(event.data.type==='error'){emit('error',event.data.payload||{});}});
+  window.addEventListener('message',function(event){if(event.origin!==new URL(frameUrl).origin||!event.data||event.data.source!=='switchbord-widget-frame'){return;}if(event.data.type==='ready'){ready=true;emit('ready',event.data.payload||{});}if(event.data.type==='message'){emit('message',event.data.payload||{});}if(event.data.type==='identity'){emit('identity',event.data.payload||{});}if(event.data.type==='error'){emit('error',event.data.payload||{});}});
   function boot(){ensure();queued.forEach(function(call){var fn=api[call[0]];if(typeof fn==='function'){fn.apply(api,call.slice(1));}});}
   if(document.readyState==='loading'){document.addEventListener('DOMContentLoaded',boot,{once:true});}else{boot();}
 })();`;

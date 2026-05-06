@@ -84,6 +84,16 @@ const secretDefinitions: ReadonlyArray<{
 		tooltip:
 			"A token you create (or generate here) that must exactly match the Verify Token field when configuring your webhook URL in Meta App Dashboard.",
 	},
+	{
+		id: "widget-identity-secret",
+		label: "Widget identity signing secret",
+		helper:
+			"Shared with your website backend to sign logged-in visitor identity tokens for the website widget.",
+		placeholder: "Generate or paste a high-entropy secret",
+		canGenerate: true,
+		tooltip:
+			"Use this secret only on your server. The browser widget never receives it; it verifies HS256 identity tokens through Switchbord public APIs.",
+	},
 ] as const;
 
 const validationVariant = (status: string) => {
@@ -162,6 +172,7 @@ export const ProviderSecretsPanel = ({
 		"openrouter-api-key": "",
 		"elevenlabs-api-key": "",
 		"groq-api-key": "",
+		"widget-identity-secret": "",
 	});
 
 	// Per-credential save state
@@ -176,6 +187,7 @@ export const ProviderSecretsPanel = ({
 		"openrouter-api-key": initialCredState,
 		"elevenlabs-api-key": initialCredState,
 		"groq-api-key": initialCredState,
+		"widget-identity-secret": initialCredState,
 	});
 
 	const [validationState, setValidationState] = useState<ValidationState>({

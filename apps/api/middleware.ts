@@ -14,7 +14,7 @@ const CORS_ALLOWED_ORIGINS = new Set([
 
 const CORS_ALLOWED_METHODS = "GET, POST, DELETE, OPTIONS";
 const CORS_ALLOWED_HEADERS =
-	"Content-Type, Authorization, X-API-Key, X-Workspace-Id, X-Actor-Id, X-Switchbord-Workspace-Id, X-Switchbord-Signature, X-Switchbord-Widget-Origin, X-Switchbord-Direct-Chat, Idempotency-Key, X-Idempotency-Key";
+	"Content-Type, Authorization, X-API-Key, X-Workspace-Id, X-Actor-Id, X-Switchbord-Workspace-Id, X-Switchbord-Signature, X-Switchbord-Widget-Origin, X-Switchbord-Direct-Chat, X-Switchbord-Session-Token, Idempotency-Key, X-Idempotency-Key";
 const CORS_MAX_AGE = "86400";
 const applyCorsHeaders = (
 	response: NextResponse,

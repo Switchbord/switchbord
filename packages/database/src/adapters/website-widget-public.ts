@@ -30,6 +30,19 @@ type WebsiteWidgetVisitorRow = {
 	readonly workspace_id: string;
 	readonly channel_id: string;
 	readonly external_visitor_id: string | null;
+	readonly anonymous_id?: string | null;
+	readonly verified_external_id?: string | null;
+	readonly identity_state?: "anonymous" | "claimed" | "verified";
+	readonly identity_verified_at?: string | null;
+	readonly identity_last_seen_at?: string | null;
+	readonly verified_email?: string | null;
+	readonly verified_phone_e164?: string | null;
+	readonly verified_name?: string | null;
+	readonly verified_locale?: string | null;
+	readonly verified_avatar_url?: string | null;
+	readonly verified_custom_fields?: Json;
+	readonly attributes?: Json;
+	readonly contact_id?: string | null;
 	readonly display_name: string | null;
 	readonly email: string | null;
 	readonly metadata: Json;
@@ -56,6 +69,8 @@ type WebsiteWidgetSessionRow = {
 
 type WebsiteWidgetSessionContext = WebsiteWidgetSessionRow & {
 	readonly contact_id: string;
+	readonly identity_state?: "anonymous" | "claimed" | "verified";
+	readonly verified_external_id?: string | null;
 };
 
 type MessageRow = {
@@ -83,6 +98,23 @@ export type WebsiteWidgetSessionEnvelope = {
 	readonly conversationId: string;
 	readonly channelId: string;
 	readonly startedAt: string;
+	readonly identityState?: "anonymous" | "claimed" | "verified";
+	readonly verifiedExternalId?: string;
+};
+
+export type WebsiteWidgetVerifiedIdentity = {
+	readonly externalId: string;
+	readonly email?: string;
+	readonly phone?: string;
+	readonly name?: string;
+	readonly locale?: string;
+	readonly avatarUrl?: string;
+	readonly customFields?: Record<string, unknown>;
+};
+
+export type WebsiteWidgetIdentityResult = {
+	readonly session: WebsiteWidgetSessionEnvelope;
+	readonly messages: readonly WebsiteWidgetTranscriptMessage[];
 };
 
 export type WebsiteWidgetInboundMessage = {
@@ -116,6 +148,7 @@ export const createWebsiteWidgetSessionInSupabase = async (
 		readonly workspaceId: string;
 		readonly channelId: string;
 		readonly externalVisitorId?: string;
+		readonly anonymousId?: string;
 		readonly displayName?: string;
 		readonly email?: string;
 		readonly pageUrl?: string;
@@ -126,16 +159,32 @@ export const createWebsiteWidgetSessionInSupabase = async (
 	},
 ): Promise<WebsiteWidgetSessionEnvelope> => {
 	const now = nowIso();
+	const anonymousId = getString(input.anonymousId ?? null);
 	const externalVisitorId = getString(input.externalVisitorId ?? null);
-	const existingVisitor = externalVisitorId
-		? await (admin as any)
-				.from("website_widget_visitors")
-				.select("*")
-				.eq("workspace_id", input.workspaceId)
-				.eq("channel_id", input.channelId)
-				.eq("external_visitor_id", externalVisitorId)
-				.maybeSingle()
-		: { data: null, error: null };
+	let existingVisitor: {
+		data: WebsiteWidgetVisitorRow | null;
+		error: Error | null;
+	} = {
+		data: null,
+		error: null,
+	};
+	if (anonymousId) {
+		existingVisitor = (await (admin as unknown as any)
+			.from("website_widget_visitors")
+			.select("*")
+			.eq("workspace_id", input.workspaceId)
+			.eq("channel_id", input.channelId)
+			.eq("anonymous_id", anonymousId)
+			.maybeSingle()) as typeof existingVisitor;
+	} else if (externalVisitorId) {
+		existingVisitor = (await (admin as unknown as any)
+			.from("website_widget_visitors")
+			.select("*")
+			.eq("workspace_id", input.workspaceId)
+			.eq("channel_id", input.channelId)
+			.eq("external_visitor_id", externalVisitorId)
+			.maybeSingle()) as typeof existingVisitor;
+	}
 
 	if (existingVisitor.error) {
 		throw new Error(
@@ -146,12 +195,29 @@ export const createWebsiteWidgetSessionInSupabase = async (
 	const visitorRow = existingVisitor.data
 		? expectData(
 				(
-					await (admin as any)
+					await (admin as unknown as any)
 						.from("website_widget_visitors")
 						.update({
+							anonymous_id:
+								anonymousId ?? existingVisitor.data.anonymous_id ?? null,
+							external_visitor_id:
+								externalVisitorId ??
+								existingVisitor.data.external_visitor_id ??
+								null,
 							display_name:
-								input.displayName ?? existingVisitor.data.display_name ?? null,
-							email: input.email ?? existingVisitor.data.email ?? null,
+								existingVisitor.data.identity_state === "verified"
+									? existingVisitor.data.display_name
+									: (input.displayName ??
+										existingVisitor.data.display_name ??
+										null),
+							email:
+								existingVisitor.data.identity_state === "verified"
+									? existingVisitor.data.email
+									: (input.email ?? existingVisitor.data.email ?? null),
+							attributes: {
+								...normalizeMetadata(existingVisitor.data.attributes),
+								...(input.metadata ?? {}),
+							},
 							metadata: {
 								...normalizeMetadata(existingVisitor.data.metadata),
 								...(input.metadata ?? {}),
@@ -168,16 +234,19 @@ export const createWebsiteWidgetSessionInSupabase = async (
 			)
 		: expectData(
 				(
-					await (admin as any)
+					await (admin as unknown as any)
 						.from("website_widget_visitors")
 						.insert({
 							workspace_id: input.workspaceId,
 							channel_id: input.channelId,
 							provider: "website_widget",
 							external_visitor_id: externalVisitorId,
+							anonymous_id: anonymousId,
+							identity_state: "anonymous",
 							display_name: input.displayName ?? null,
 							email: input.email ?? null,
 							metadata: input.metadata ?? {},
+							attributes: input.metadata ?? {},
 							last_seen_at: now,
 						})
 						.select("*")
@@ -187,70 +256,23 @@ export const createWebsiteWidgetSessionInSupabase = async (
 				"create website widget visitor",
 			);
 
-	const contactPhone = buildWidgetContactPhone(input.channelId, visitorRow.id);
-	const contactResult = await admin
-		.from("contacts")
-		.upsert(
-			{
-				workspace_id: input.workspaceId,
-				external_reference_id: `website_widget:${visitorRow.id}`,
-				phone_e164: contactPhone,
-				name: input.displayName ?? visitorRow.display_name ?? "Website visitor",
-				email: input.email ?? visitorRow.email ?? null,
-				locale: "en-US",
-				subscriber_status: "subscribed",
-				metadata: {
-					source: "website_widget",
-					websiteWidgetVisitorId: visitorRow.id,
-					websiteWidgetChannelId: input.channelId,
-				},
-				updated_at: now,
-			},
-			{ onConflict: "workspace_id,external_reference_id" },
-		)
-		.select("id")
-		.single();
-	const contact = expectData(
-		contactResult.data,
-		contactResult.error,
-		"upsert widget contact",
-	);
-
-	const conversationResult = await admin
-		.from("conversations")
-		.insert({
-			workspace_id: input.workspaceId,
-			channel_id: input.channelId,
-			contact_id: contact.id,
-			subject: "Website chat",
-			queue: "general",
-			status: "open",
-			unread_count: 0,
-			tags: [],
-			service_window_state: "open",
-			last_message_at: now,
-			metadata: {
-				source: "website_widget",
-				websiteWidgetVisitorId: visitorRow.id,
-			},
-		})
-		.select("id")
-		.single();
-	const conversation = expectData(
-		conversationResult.data,
-		conversationResult.error,
-		"create widget conversation",
-	);
+	const { contactId, conversationId } =
+		await ensureWidgetContactAndConversation(admin, {
+			workspaceId: input.workspaceId,
+			channelId: input.channelId,
+			visitor: visitorRow,
+			now,
+		});
 
 	const sessionToken = createSessionToken();
-	const sessionResult = await (admin as any)
+	const sessionResult = await (admin as unknown as any)
 		.from("website_widget_sessions")
 		.insert({
 			workspace_id: input.workspaceId,
 			channel_id: input.channelId,
 			provider: "website_widget",
 			visitor_id: visitorRow.id,
-			conversation_id: conversation.id,
+			conversation_id: conversationId,
 			session_token_hash: hashWebsiteWidgetSessionToken(sessionToken),
 			page_url: input.pageUrl ?? null,
 			referrer: input.referrer ?? null,
@@ -271,11 +293,240 @@ export const createWebsiteWidgetSessionInSupabase = async (
 		sessionId: session.id,
 		sessionToken,
 		visitorId: visitorRow.id,
-		contactId: contact.id,
-		conversationId: conversation.id,
+		contactId,
+		conversationId,
 		channelId: input.channelId,
 		startedAt: session.started_at,
+		identityState: visitorRow.identity_state ?? "anonymous",
+		verifiedExternalId: visitorRow.verified_external_id ?? undefined,
 	};
+};
+
+const ensureWidgetContactAndConversation = async (
+	admin: SupabaseClient<Database>,
+	input: {
+		readonly workspaceId: string;
+		readonly channelId: string;
+		readonly visitor: WebsiteWidgetVisitorRow;
+		readonly now: string;
+	},
+): Promise<{ readonly contactId: string; readonly conversationId: string }> => {
+	const visitor = input.visitor;
+	const verifiedName = getString(visitor.verified_name);
+	const verifiedEmail = getString(visitor.verified_email);
+	const verifiedLocale = getString(visitor.verified_locale) ?? "en-US";
+	const contactPhone = buildWidgetContactPhone(input.channelId, visitor.id);
+	const customFields = normalizeMetadata(visitor.verified_custom_fields);
+	// biome-ignore lint/suspicious/noExplicitAny: custom_fields may lag generated Supabase types.
+	const contactResult = await (admin as unknown as any)
+		.from("contacts")
+		.upsert(
+			{
+				workspace_id: input.workspaceId,
+				external_reference_id: `website_widget:${visitor.id}`,
+				phone_e164: contactPhone,
+				name: verifiedName ?? visitor.display_name ?? "Website visitor",
+				email: verifiedEmail ?? visitor.email ?? null,
+				locale: verifiedLocale,
+				subscriber_status: "subscribed",
+				metadata: {
+					source: "website_widget",
+					websiteWidgetVisitorId: visitor.id,
+					websiteWidgetChannelId: input.channelId,
+					verifiedExternalId: visitor.verified_external_id ?? undefined,
+					verifiedPhoneE164: visitor.verified_phone_e164 ?? undefined,
+					avatarUrl: visitor.verified_avatar_url ?? undefined,
+				},
+				custom_fields: customFields,
+				updated_at: input.now,
+			},
+			{ onConflict: "workspace_id,external_reference_id" },
+		)
+		.select("id")
+		.single();
+	const contact = expectData(
+		contactResult.data,
+		contactResult.error,
+		"upsert widget contact",
+	);
+
+	if (visitor.contact_id !== contact.id) {
+		await (admin as unknown as any)
+			.from("website_widget_visitors")
+			.update({ contact_id: contact.id })
+			.eq("workspace_id", input.workspaceId)
+			.eq("id", visitor.id);
+	}
+
+	await proposeWidgetContactMergeSuggestions(admin, {
+		workspaceId: input.workspaceId,
+		sourceContactId: contact.id,
+		verifiedEmail,
+		verifiedPhone: getString(visitor.verified_phone_e164),
+		verifiedExternalId: getString(visitor.verified_external_id),
+	});
+
+	const existingConversation = await admin
+		.from("conversations")
+		.select("id")
+		.eq("workspace_id", input.workspaceId)
+		.eq("channel_id", input.channelId)
+		.eq("contact_id", contact.id)
+		.neq("status", "resolved")
+		.order("last_message_at", { ascending: false })
+		.limit(1)
+		.maybeSingle();
+	if (existingConversation.error) {
+		throw new Error(
+			`load widget conversation for visitor: ${existingConversation.error.message}`,
+		);
+	}
+	if (existingConversation.data?.id) {
+		return {
+			contactId: contact.id,
+			conversationId: existingConversation.data.id,
+		};
+	}
+
+	const conversationResult = await admin
+		.from("conversations")
+		.insert({
+			workspace_id: input.workspaceId,
+			channel_id: input.channelId,
+			contact_id: contact.id,
+			subject: "Website chat",
+			queue: "general",
+			status: "open",
+			unread_count: 0,
+			tags: [],
+			service_window_state: "open",
+			last_message_at: input.now,
+			metadata: {
+				source: "website_widget",
+				websiteWidgetVisitorId: visitor.id,
+				verifiedExternalId: visitor.verified_external_id ?? undefined,
+			},
+		})
+		.select("id")
+		.single();
+	const conversation = expectData(
+		conversationResult.data,
+		conversationResult.error,
+		"create widget conversation",
+	);
+	return { contactId: contact.id, conversationId: conversation.id };
+};
+
+const proposeWidgetContactMergeSuggestions = async (
+	admin: SupabaseClient<Database>,
+	input: {
+		readonly workspaceId: string;
+		readonly sourceContactId: string;
+		readonly verifiedEmail: string | null;
+		readonly verifiedPhone: string | null;
+		readonly verifiedExternalId: string | null;
+	},
+) => {
+	const candidates: Array<{
+		readonly targetContactId: string;
+		readonly reason:
+			| "email"
+			| "phone"
+			| "external_reference_id"
+			| "widget_verified_external_id";
+		readonly evidence: Record<string, unknown>;
+	}> = [];
+	if (input.verifiedEmail) {
+		const result = await admin
+			.from("contacts")
+			.select("id, email")
+			.eq("workspace_id", input.workspaceId)
+			.ilike("email", input.verifiedEmail)
+			.limit(5);
+		if (result.error)
+			throw new Error(`find contacts by email: ${result.error.message}`);
+		for (const row of result.data ?? []) {
+			if (row.id !== input.sourceContactId) {
+				candidates.push({
+					targetContactId: row.id,
+					reason: "email",
+					evidence: { email: input.verifiedEmail },
+				});
+			}
+		}
+	}
+	if (input.verifiedPhone) {
+		const result = await admin
+			.from("contacts")
+			.select("id, phone_e164")
+			.eq("workspace_id", input.workspaceId)
+			.eq("phone_e164", input.verifiedPhone)
+			.limit(5);
+		if (result.error)
+			throw new Error(`find contacts by phone: ${result.error.message}`);
+		for (const row of result.data ?? []) {
+			if (row.id !== input.sourceContactId) {
+				candidates.push({
+					targetContactId: row.id,
+					reason: "phone",
+					evidence: { phone: input.verifiedPhone },
+				});
+			}
+		}
+	}
+	if (input.verifiedExternalId) {
+		const result = await admin
+			.from("contacts")
+			.select("id, external_reference_id")
+			.eq("workspace_id", input.workspaceId)
+			.eq("external_reference_id", input.verifiedExternalId)
+			.limit(5);
+		if (result.error) {
+			throw new Error(
+				`find contacts by external reference: ${result.error.message}`,
+			);
+		}
+		for (const row of result.data ?? []) {
+			if (row.id !== input.sourceContactId) {
+				candidates.push({
+					targetContactId: row.id,
+					reason: "external_reference_id",
+					evidence: { externalReferenceId: input.verifiedExternalId },
+				});
+			}
+		}
+	}
+	const seen = new Set<string>();
+	for (const candidate of candidates) {
+		const key = `${candidate.targetContactId}:${candidate.reason}`;
+		if (seen.has(key)) continue;
+		seen.add(key);
+		const existing = await (admin as unknown as any)
+			.from("contact_merge_suggestions")
+			.select("id")
+			.eq("workspace_id", input.workspaceId)
+			.eq("source_contact_id", input.sourceContactId)
+			.eq("target_contact_id", candidate.targetContactId)
+			.eq("reason", candidate.reason)
+			.eq("status", "pending")
+			.maybeSingle();
+		if (existing.error) {
+			throw new Error(
+				`load contact merge suggestion: ${existing.error.message}`,
+			);
+		}
+		if (existing.data) continue;
+		await (admin as unknown as any).from("contact_merge_suggestions").insert({
+			workspace_id: input.workspaceId,
+			source_contact_id: input.sourceContactId,
+			target_contact_id: candidate.targetContactId,
+			source: "website_widget_identity",
+			reason: candidate.reason,
+			confidence: 0.9,
+			evidence: candidate.evidence,
+			status: "pending",
+		});
+	}
 };
 
 export const readWebsiteWidgetSessionByTokenInSupabase = async (
@@ -287,7 +538,7 @@ export const readWebsiteWidgetSessionByTokenInSupabase = async (
 		readonly sessionToken: string;
 	},
 ): Promise<WebsiteWidgetSessionContext | null> => {
-	const result = await (admin as any)
+	const result = await (admin as unknown as any)
 		.from("website_widget_sessions")
 		.select("*")
 		.eq("workspace_id", input.workspaceId)
@@ -316,9 +567,244 @@ export const readWebsiteWidgetSessionByTokenInSupabase = async (
 	}
 	if (!conversationResult.data) return null;
 
+	const visitorResult = await (admin as unknown as any)
+		.from("website_widget_visitors")
+		.select("identity_state, verified_external_id")
+		.eq("workspace_id", input.workspaceId)
+		.eq("channel_id", input.channelId)
+		.eq("id", session.visitor_id)
+		.maybeSingle();
+	if (visitorResult.error) {
+		throw new Error(
+			`load website widget visitor for session: ${visitorResult.error.message}`,
+		);
+	}
+	const visitor = visitorResult.data as WebsiteWidgetVisitorRow | null;
+
 	return {
 		...session,
 		contact_id: conversationResult.data.contact_id,
+		identity_state: visitor?.identity_state ?? "anonymous",
+		verified_external_id: visitor?.verified_external_id ?? null,
+	};
+};
+
+const sessionEnvelopeFromContext = (
+	session: WebsiteWidgetSessionContext,
+	sessionToken: string,
+): WebsiteWidgetSessionEnvelope => ({
+	sessionId: session.id,
+	sessionToken,
+	visitorId: session.visitor_id,
+	contactId: session.contact_id,
+	conversationId: session.conversation_id ?? "",
+	channelId: session.channel_id,
+	startedAt: session.started_at,
+});
+
+export const updateWebsiteWidgetVisitorIdentityInSupabase = async (
+	admin: SupabaseClient<Database>,
+	input: {
+		readonly workspaceId: string;
+		readonly channelId: string;
+		readonly sessionId: string;
+		readonly sessionToken: string;
+		readonly action: "setVisitor" | "setAttributes" | "login" | "logout";
+		readonly anonymousId?: string;
+		readonly displayName?: string;
+		readonly email?: string;
+		readonly attributes?: Record<string, unknown>;
+		readonly verifiedIdentity?: WebsiteWidgetVerifiedIdentity;
+	},
+): Promise<WebsiteWidgetIdentityResult | null> => {
+	const session = await readWebsiteWidgetSessionByTokenInSupabase(admin, input);
+	if (!session?.conversation_id) return null;
+	const now = nowIso();
+
+	if (input.action === "logout") {
+		await (admin as unknown as any)
+			.from("website_widget_sessions")
+			.update({ closed_at: now, last_seen_at: now })
+			.eq("workspace_id", input.workspaceId)
+			.eq("id", session.id);
+		const anonymousSession = await createWebsiteWidgetSessionInSupabase(admin, {
+			workspaceId: input.workspaceId,
+			channelId: input.channelId,
+			anonymousId: input.anonymousId,
+			metadata: input.attributes,
+		});
+		const messages = await listWebsiteWidgetMessagesInSupabase(admin, {
+			workspaceId: input.workspaceId,
+			channelId: input.channelId,
+			sessionId: anonymousSession.sessionId,
+			sessionToken: anonymousSession.sessionToken,
+		});
+		return { session: anonymousSession, messages: messages ?? [] };
+	}
+
+	const visitorResult = await (admin as unknown as any)
+		.from("website_widget_visitors")
+		.select("*")
+		.eq("workspace_id", input.workspaceId)
+		.eq("channel_id", input.channelId)
+		.eq("id", session.visitor_id)
+		.maybeSingle();
+	if (visitorResult.error) {
+		throw new Error(
+			`load website widget visitor identity: ${visitorResult.error.message}`,
+		);
+	}
+	const currentVisitor = visitorResult.data as WebsiteWidgetVisitorRow | null;
+	if (!currentVisitor) return null;
+
+	let visitor = currentVisitor;
+	if (input.action === "login" && input.verifiedIdentity) {
+		const existingVerified = await (admin as unknown as any)
+			.from("website_widget_visitors")
+			.select("*")
+			.eq("workspace_id", input.workspaceId)
+			.eq("channel_id", input.channelId)
+			.eq("verified_external_id", input.verifiedIdentity.externalId)
+			.maybeSingle();
+		if (existingVerified.error) {
+			throw new Error(
+				`load verified widget visitor: ${existingVerified.error.message}`,
+			);
+		}
+		const targetVisitor =
+			(existingVerified.data as WebsiteWidgetVisitorRow | null) ??
+			currentVisitor;
+		const mergedAttributes = {
+			...normalizeMetadata(targetVisitor.attributes),
+			...normalizeMetadata(input.attributes),
+		};
+		const anonymousAlreadyOwned =
+			input.anonymousId &&
+			targetVisitor.id !== currentVisitor.id &&
+			currentVisitor.anonymous_id === input.anonymousId;
+		const update = await (admin as unknown as any)
+			.from("website_widget_visitors")
+			.update({
+				anonymous_id: anonymousAlreadyOwned
+					? (targetVisitor.anonymous_id ?? null)
+					: (input.anonymousId ?? targetVisitor.anonymous_id ?? null),
+				external_visitor_id:
+					targetVisitor.external_visitor_id ??
+					(anonymousAlreadyOwned ? null : input.anonymousId) ??
+					null,
+				verified_external_id: input.verifiedIdentity.externalId,
+				identity_state: "verified",
+				identity_verified_at: targetVisitor.identity_verified_at ?? now,
+				identity_last_seen_at: now,
+				verified_email:
+					input.verifiedIdentity.email ?? targetVisitor.verified_email ?? null,
+				verified_phone_e164:
+					input.verifiedIdentity.phone ??
+					targetVisitor.verified_phone_e164 ??
+					null,
+				verified_name:
+					input.verifiedIdentity.name ?? targetVisitor.verified_name ?? null,
+				verified_locale:
+					input.verifiedIdentity.locale ??
+					targetVisitor.verified_locale ??
+					null,
+				verified_avatar_url:
+					input.verifiedIdentity.avatarUrl ??
+					targetVisitor.verified_avatar_url ??
+					null,
+				verified_custom_fields: {
+					...normalizeMetadata(targetVisitor.verified_custom_fields),
+					...(input.verifiedIdentity.customFields ?? {}),
+				},
+				attributes: mergedAttributes,
+				metadata: {
+					...normalizeMetadata(targetVisitor.metadata),
+					...mergedAttributes,
+				},
+				display_name:
+					input.verifiedIdentity.name ?? targetVisitor.display_name ?? null,
+				email: input.verifiedIdentity.email ?? targetVisitor.email ?? null,
+				last_seen_at: now,
+			})
+			.eq("workspace_id", input.workspaceId)
+			.eq("id", targetVisitor.id)
+			.select("*")
+			.single();
+		visitor = expectData(
+			update.data as WebsiteWidgetVisitorRow | null,
+			update.error,
+			"update verified website widget visitor",
+		);
+	} else {
+		const patch: Record<string, unknown> = {
+			anonymous_id: input.anonymousId ?? currentVisitor.anonymous_id ?? null,
+			attributes: {
+				...normalizeMetadata(currentVisitor.attributes),
+				...normalizeMetadata(input.attributes),
+			},
+			metadata: {
+				...normalizeMetadata(currentVisitor.metadata),
+				...normalizeMetadata(input.attributes),
+			},
+			last_seen_at: now,
+		};
+		if (currentVisitor.identity_state !== "verified") {
+			patch.display_name =
+				input.displayName ?? currentVisitor.display_name ?? null;
+			patch.email = input.email ?? currentVisitor.email ?? null;
+			patch.identity_state =
+				input.action === "setVisitor"
+					? "claimed"
+					: (currentVisitor.identity_state ?? "anonymous");
+		}
+		const update = await (admin as unknown as any)
+			.from("website_widget_visitors")
+			.update(patch)
+			.eq("workspace_id", input.workspaceId)
+			.eq("id", currentVisitor.id)
+			.select("*")
+			.single();
+		visitor = expectData(
+			update.data as WebsiteWidgetVisitorRow | null,
+			update.error,
+			"update website widget visitor attributes",
+		);
+	}
+
+	const ensured = await ensureWidgetContactAndConversation(admin, {
+		workspaceId: input.workspaceId,
+		channelId: input.channelId,
+		visitor,
+		now,
+	});
+	await (admin as unknown as any)
+		.from("website_widget_sessions")
+		.update({
+			visitor_id: visitor.id,
+			conversation_id: ensured.conversationId,
+			last_seen_at: now,
+		})
+		.eq("workspace_id", input.workspaceId)
+		.eq("id", session.id);
+	const refreshedSession = {
+		...session,
+		visitor_id: visitor.id,
+		contact_id: ensured.contactId,
+		conversation_id: ensured.conversationId,
+	};
+	const messages = await listWebsiteWidgetMessagesInSupabase(admin, {
+		workspaceId: input.workspaceId,
+		channelId: input.channelId,
+		sessionId: refreshedSession.id,
+		sessionToken: input.sessionToken,
+	});
+	return {
+		session: {
+			...sessionEnvelopeFromContext(refreshedSession, input.sessionToken),
+			identityState: visitor.identity_state ?? "anonymous",
+			verifiedExternalId: visitor.verified_external_id ?? undefined,
+		},
+		messages: messages ?? [],
 	};
 };
 
@@ -399,7 +885,7 @@ export const appendWebsiteWidgetVisitorMessageInSupabase = async (
 			})
 			.eq("workspace_id", input.workspaceId)
 			.eq("id", session.conversation_id),
-		(admin as any)
+		(admin as unknown as any)
 			.from("website_widget_sessions")
 			.update({ last_seen_at: now })
 			.eq("workspace_id", input.workspaceId)
