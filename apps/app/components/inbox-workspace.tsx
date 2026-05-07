@@ -152,10 +152,19 @@ import { resolveComposerKeyAction, useSendMode } from "./inbox/use-send-mode";
 import { InboxMobileLayout } from "./inbox-mobile-layout";
 import { InboxSidebar } from "./inbox-sidebar";
 import { LabelPicker } from "./label-picker";
-import { ReplyPicker } from "./reply-picker";
+import { ReplyPicker, type SavedReplyContext } from "./reply-picker";
 import { SavedViewsMenu } from "./saved-views-menu";
 import { ShortcutHelp } from "./shortcut-help";
 import { SLAIndicator } from "./sla-indicator";
+import {
+	DEFAULT_TRAVEL_SLASH_SHORTCUTS,
+	filterSlashShortcuts,
+	getSlashShortcutQuery,
+	renderSlashShortcutBody,
+	resolveSlashShortcutKeyAction,
+	type SlashShortcut,
+	shouldOpenSlashShortcutMenu,
+} from "./slash-shortcuts";
 import { TemplateVariablesDialog } from "./template-variables-dialog";
 
 // ── AI draft types (from message_drafts table) ─────────────────────────────
@@ -808,6 +817,10 @@ export const InboxWorkspace = ({
 	};
 	const [selectedTemplateId, setSelectedTemplateId] =
 		useState<string>(NO_TEMPLATE_VALUE);
+	const [slashShortcuts, setSlashShortcuts] = useState<
+		readonly SlashShortcut[]
+	>(DEFAULT_TRAVEL_SLASH_SHORTCUTS);
+	const [slashActiveIndex, setSlashActiveIndex] = useState(0);
 	const [localConversations, setLocalConversations] =
 		useState(initialConversations);
 	const [hasMoreConversations, setHasMoreConversations] = useState(
@@ -1204,6 +1217,45 @@ export const InboxWorkspace = ({
 	);
 	const isWebsiteWidgetConversation =
 		selectedConversation?.channel.provider === "website_widget";
+	const savedReplyContext = useMemo<SavedReplyContext>(
+		() => ({
+			contact: selectedConversation
+				? {
+						firstName:
+							selectedConversation.contact.name.split(/\s+/)[0] ?? null,
+						name: selectedConversation.contact.name,
+						email: selectedConversation.contact.email ?? null,
+						phone: selectedConversation.contact.phoneNumber,
+					}
+				: undefined,
+			agent: {
+				firstName: currentOperator?.name.split(/\s+/)[0] ?? null,
+				name: currentOperator?.name ?? null,
+			},
+		}),
+		[
+			currentOperator?.name,
+			selectedConversation?.contact.email,
+			selectedConversation?.contact.name,
+			selectedConversation?.contact.phoneNumber,
+		],
+	);
+	const slashMenuOpen = shouldOpenSlashShortcutMenu(draft);
+	const filteredSlashShortcuts = useMemo(
+		() =>
+			slashMenuOpen
+				? filterSlashShortcuts(slashShortcuts, getSlashShortcutQuery(draft))
+				: [],
+		[draft, slashMenuOpen, slashShortcuts],
+	);
+
+	useEffect(() => {
+		setSlashActiveIndex((current) =>
+			filteredSlashShortcuts.length === 0
+				? 0
+				: Math.min(current, filteredSlashShortcuts.length - 1),
+		);
+	}, [filteredSlashShortcuts.length]);
 
 	const handleMarkUnread = useCallback(() => {
 		// 1. Optimistically update the selected conversation's unreadCount to 1
@@ -2500,6 +2552,19 @@ export const InboxWorkspace = ({
 		[getDraft, storeDraft],
 	);
 
+	const replaceDraftWithSlashShortcut = useCallback(
+		(text: string) => {
+			const cid = selectedConversationIdRef.current;
+			if (!cid) return;
+			storeDraft(cid, text);
+			requestAnimationFrame(() => {
+				composeRef.current?.focus();
+				composeRef.current?.setSelectionRange(text.length, text.length);
+			});
+		},
+		[storeDraft],
+	);
+
 	// Insert an emoji at the current textarea cursor position (or append if
 	// the textarea isn't focused). Falls back to plain append on the off
 	// chance that the ref lost the selection range.
@@ -2925,6 +2990,52 @@ export const InboxWorkspace = ({
 			</div>
 		</div>
 	);
+	const slashShortcutPopover = slashMenuOpen ? (
+		<div
+			className="absolute bottom-full left-0 z-50 mb-2 w-96 max-w-[min(28rem,calc(100vw-2rem))] overflow-hidden rounded-lg border border-border bg-popover text-popover-foreground shadow-md"
+			role="listbox"
+			aria-label="Slash shortcuts"
+		>
+			<div className="max-h-72 overflow-y-auto py-1">
+				{filteredSlashShortcuts.length === 0 ? (
+					<div className="px-3 py-6 text-center text-sm text-muted-foreground">
+						No shortcuts found
+					</div>
+				) : (
+					filteredSlashShortcuts.map((shortcut, index) => (
+						<button
+							key={shortcut.id}
+							type="button"
+							role="option"
+							aria-selected={index === slashActiveIndex}
+							className={`w-full px-3 py-2.5 text-left transition-colors ${
+								index === slashActiveIndex ? "bg-accent" : "hover:bg-accent/50"
+							}`}
+							onClick={() => {
+								replaceDraftWithSlashShortcut(
+									renderSlashShortcutBody(shortcut.body, savedReplyContext),
+								);
+							}}
+							onMouseEnter={() => setSlashActiveIndex(index)}
+						>
+							<div className="flex items-baseline gap-3">
+								<span className="font-mono text-sm font-semibold text-foreground">
+									/{shortcut.shortcut?.replace(/^\/+/, "") ?? shortcut.name}
+								</span>
+								<span className="line-clamp-1 text-xs text-muted-foreground">
+									{renderSlashShortcutBody(shortcut.body, savedReplyContext)}
+								</span>
+							</div>
+						</button>
+					))
+				)}
+			</div>
+			<div className="border-t border-border/60 bg-muted/40 px-3 py-1 text-[10px] text-muted-foreground">
+				↑↓ navigate · Enter/Tab inserts · Esc closes · does not send
+			</div>
+		</div>
+	) : null;
+
 	const newConversationDialog = (
 		<NewConversationDialog
 			open={newConversationOpen}
@@ -3664,13 +3775,16 @@ export const InboxWorkspace = ({
 										) : null}
 										<div className="grid gap-3 md:grid-cols-[1fr_220px]">
 											<div className="space-y-1.5">
-												<div className="flex items-center gap-1">
+												<div className="relative flex items-center gap-1">
 													{workspaceId && (
 														<ReplyPicker
 															workspaceId={workspaceId}
 															onSelect={insertSavedReply}
+															onShortcutsChange={setSlashShortcuts}
+															context={savedReplyContext}
 														/>
 													)}
+													{slashShortcutPopover}
 													{!isWebsiteWidgetConversation ? (
 														<>
 															{/* Paperclip attachment button */}
@@ -3700,6 +3814,33 @@ export const InboxWorkspace = ({
 														notifyTyping();
 													}}
 													onKeyDown={(e) => {
+														if (slashMenuOpen) {
+															const slashAction = resolveSlashShortcutKeyAction(
+																{
+																	activeIndex: slashActiveIndex,
+																	key: e.key,
+																	shortcuts: filteredSlashShortcuts,
+																},
+															);
+															if (slashAction) {
+																e.preventDefault();
+																e.stopPropagation();
+																e.nativeEvent.stopImmediatePropagation();
+																if (slashAction.type === "highlight") {
+																	setSlashActiveIndex(slashAction.index);
+																} else if (slashAction.type === "select") {
+																	replaceDraftWithSlashShortcut(
+																		renderSlashShortcutBody(
+																			slashAction.shortcut.body,
+																			savedReplyContext,
+																		),
+																	);
+																} else if (slashAction.type === "dismiss") {
+																	setDraft("");
+																}
+																return;
+															}
+														}
 														const action = resolveComposerKeyAction(
 															{
 																key: e.key,
