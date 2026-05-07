@@ -31,6 +31,7 @@ export type SavedReplyContext = SlashShortcutContext;
 
 interface ReplyPickerProps {
 	workspaceId: string;
+	onShortcutsChange?: (shortcuts: readonly SlashShortcut[]) => void;
 	onSelect: (body: string) => void;
 	context?: SavedReplyContext;
 }
@@ -45,6 +46,7 @@ const toSlashShortcut = (reply: SavedReply): SlashShortcut => ({
 
 export const ReplyPicker = ({
 	workspaceId,
+	onShortcutsChange,
 	onSelect,
 	context,
 }: ReplyPickerProps) => {
@@ -65,16 +67,18 @@ export const ReplyPicker = ({
 				const res = await fetch("/api/saved-replies");
 				if (!res.ok) return;
 				const data = (await res.json()) as { replies?: SavedReply[] };
-				setShortcuts(
-					mergeDefaultSlashShortcuts((data.replies ?? []).map(toSlashShortcut)),
+				const mergedShortcuts = mergeDefaultSlashShortcuts(
+					(data.replies ?? []).map(toSlashShortcut),
 				);
+				setShortcuts(mergedShortcuts);
+				onShortcutsChange?.(mergedShortcuts);
 				setHighlightIndex(0);
 			} catch {
 				// Silently ignore — picker is non-critical.
 			}
 		};
 		void fetchReplies();
-	}, [workspaceId]);
+	}, [onShortcutsChange, workspaceId]);
 
 	useEffect(() => {
 		if (buttonOpen) {

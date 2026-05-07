@@ -125,6 +125,40 @@ export const filterSlashShortcuts = (
 	});
 };
 
+export type SlashShortcutKeyAction =
+	| { readonly type: "dismiss" }
+	| { readonly type: "highlight"; readonly index: number }
+	| { readonly type: "noop" }
+	| { readonly type: "select"; readonly shortcut: SlashShortcut };
+
+export const resolveSlashShortcutKeyAction = ({
+	activeIndex,
+	key,
+	shortcuts,
+}: {
+	readonly activeIndex: number;
+	readonly key: string;
+	readonly shortcuts: readonly SlashShortcut[];
+}): SlashShortcutKeyAction | null => {
+	if (key === "Escape") return { type: "dismiss" };
+	if (key === "ArrowDown") {
+		if (shortcuts.length === 0) return { type: "noop" };
+		return { type: "highlight", index: (activeIndex + 1) % shortcuts.length };
+	}
+	if (key === "ArrowUp") {
+		if (shortcuts.length === 0) return { type: "noop" };
+		return {
+			type: "highlight",
+			index: (activeIndex - 1 + shortcuts.length) % shortcuts.length,
+		};
+	}
+	if (key === "Enter" || key === "Tab") {
+		const shortcut = shortcuts[activeIndex] ?? shortcuts[0];
+		return shortcut ? { type: "select", shortcut } : { type: "noop" };
+	}
+	return null;
+};
+
 const firstToken = (value: string | null | undefined) =>
 	String(value ?? "")
 		.trim()
