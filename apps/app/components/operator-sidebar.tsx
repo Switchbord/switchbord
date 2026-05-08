@@ -249,11 +249,11 @@ function SidebarLogo({
 				)}
 			</Link>
 			<div className="group-data-[collapsible=icon]:hidden flex shrink-0 items-center gap-1.5">
-				<span className="rounded-full border border-emerald-400/25 bg-emerald-400/10 px-2 py-0.5 text-[10px] font-medium uppercase tracking-[0.16em] text-emerald-100">
+				<span className="rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-medium uppercase tracking-[0.16em] text-emerald-700">
 					Beta
 				</span>
 				{environmentLabel !== "Production" ? (
-					<span className="rounded-full border border-white/10 bg-white/[0.04] px-1.5 py-0.5 text-[10px] font-medium text-sidebar-foreground/55">
+					<span className="rounded-full border border-sidebar-border bg-background/70 px-1.5 py-0.5 text-[10px] font-medium text-sidebar-foreground/60">
 						{environmentLabel}
 					</span>
 				) : null}

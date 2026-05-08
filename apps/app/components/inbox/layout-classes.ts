@@ -3,7 +3,7 @@
 // and the JSX stays readable.
 
 export const INBOX_VIEWPORT_SHELL_CLASS =
-	"flex h-[calc(100dvh-3.5rem)] min-h-0 w-full flex-col overflow-hidden";
+	"flex min-h-0 w-full flex-1 flex-col overflow-hidden";
 
 export const INBOX_WORKSPACE_BODY_CLASS = "flex min-h-0 flex-1 overflow-hidden";
 

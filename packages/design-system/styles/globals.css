@@ -39,14 +39,14 @@
   --motion-easing-standard: cubic-bezier(0.2, 0, 0.38, 0.9);
   --motion-easing-entrance: cubic-bezier(0, 0, 0.38, 0.9);
   --motion-easing-exit: cubic-bezier(0.2, 0, 1, 0.9);
-  --sidebar: oklch(0.205 0.012 190); /* matte beta rail */
-  --sidebar-foreground: oklch(0.86 0.015 180);
-  --sidebar-primary: oklch(0.686 0.134 163.601);
-  --sidebar-primary-foreground: oklch(0.145 0 0);
-  --sidebar-accent: oklch(0.255 0.018 190);
-  --sidebar-accent-foreground: oklch(0.97 0.006 180);
-  --sidebar-border: oklch(0.305 0.02 190);
-  --sidebar-ring: oklch(0.686 0.134 163.601);
+  --sidebar: oklch(0.952 0.005 180); /* sidebar-08 style light rail */
+  --sidebar-foreground: oklch(0.22 0.012 190);
+  --sidebar-primary: oklch(0.602 0.165 158.744);
+  --sidebar-primary-foreground: oklch(0.985 0 0);
+  --sidebar-accent: oklch(0.985 0.003 180);
+  --sidebar-accent-foreground: oklch(0.18 0.01 190);
+  --sidebar-border: oklch(0.86 0.008 190);
+  --sidebar-ring: oklch(0.602 0.165 158.744);
 
   --font-weight-bold: 700;
 }
@@ -264,40 +264,52 @@
 /* Public beta shell polish -------------------------------------------------- */
 @layer utilities {
   .public-beta-shell {
-    background:
-      radial-gradient(circle at 18% 0%, color-mix(in oklch, var(--primary) 10%, transparent) 0, transparent 28rem),
-      linear-gradient(135deg, color-mix(in oklch, var(--background) 92%, white), var(--background));
+    height: 100dvh;
+    min-height: 100dvh;
+    overflow: hidden;
+    background: linear-gradient(
+      135deg,
+      color-mix(in oklch, var(--sidebar) 72%, white),
+      var(--background)
+    );
   }
 
   .dark .public-beta-shell {
-    background:
-      radial-gradient(circle at 16% 0%, color-mix(in oklch, var(--primary) 16%, transparent) 0, transparent 30rem),
-      linear-gradient(135deg, oklch(0.11 0.006 210), var(--background));
+    background: linear-gradient(135deg, oklch(0.11 0.006 210), var(--background));
   }
 
   .public-beta-inset {
-    border: 1px solid color-mix(in oklch, var(--border) 82%, transparent);
-    box-shadow: 0 18px 48px color-mix(in oklch, var(--foreground) 9%, transparent);
+    min-height: 0;
+    overflow: hidden;
+    border: 1px solid color-mix(in oklch, var(--border) 88%, transparent);
+    background: var(--card);
+    box-shadow: 0 16px 36px color-mix(in oklch, var(--foreground) 7%, transparent);
+  }
+
+  @media (width >= 48rem) {
+    .public-beta-inset {
+      height: calc(100dvh - 1rem);
+      max-height: calc(100dvh - 1rem);
+    }
   }
 
   .operator-sidebar-shell [data-sidebar='sidebar'] {
-    border: 1px solid color-mix(in oklch, var(--sidebar-border) 78%, transparent);
-    border-radius: calc(var(--radius-xl) + 0.25rem);
-    box-shadow:
-      inset 0 1px 0 color-mix(in oklch, white 7%, transparent),
-      0 20px 48px color-mix(in oklch, black 18%, transparent);
-    overflow: hidden;
+    overflow: visible;
+    border-right: 1px solid color-mix(in oklch, var(--sidebar-border) 82%, transparent);
+    border-radius: 0;
+    background: var(--sidebar);
+    box-shadow: none;
   }
 
   .operator-sidebar-active {
     position: relative;
-    background: color-mix(in oklch, var(--primary) 16%, transparent);
+    background: color-mix(in oklch, var(--primary) 9%, white);
     color: var(--sidebar-accent-foreground);
-    box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--primary) 18%, transparent);
+    box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--primary) 15%, transparent);
   }
 
   .operator-sidebar-active:hover {
-    background: color-mix(in oklch, var(--primary) 20%, transparent);
+    background: color-mix(in oklch, var(--primary) 13%, white);
     color: var(--sidebar-accent-foreground);
   }
 
@@ -309,26 +321,23 @@
     width: 2px;
     border-radius: 999px;
     background: var(--primary);
-    box-shadow: 0 0 12px color-mix(in oklch, var(--primary) 55%, transparent);
     content: '';
   }
 
   .operator-sidebar-search {
-    border-color: color-mix(in oklch, var(--sidebar-border) 72%, transparent);
-    background: color-mix(in oklch, white 5%, transparent);
+    border-color: color-mix(in oklch, var(--sidebar-border) 82%, transparent);
+    background: color-mix(in oklch, var(--card) 68%, var(--sidebar));
     color: var(--sidebar-foreground);
-    box-shadow: inset 0 1px 0 color-mix(in oklch, white 4%, transparent);
+    box-shadow: none;
   }
 
   .operator-sidebar-search::placeholder {
-    color: color-mix(in oklch, var(--sidebar-foreground) 56%, transparent);
+    color: color-mix(in oklch, var(--sidebar-foreground) 54%, transparent);
   }
 
   .operator-sidebar-assistant {
-    border: 1px solid color-mix(in oklch, var(--primary) 24%, transparent);
-    background:
-      radial-gradient(circle at 15% 15%, color-mix(in oklch, var(--primary) 22%, transparent), transparent 62%),
-      color-mix(in oklch, white 4%, transparent);
-    box-shadow: inset 0 1px 0 color-mix(in oklch, white 7%, transparent);
+    border: 1px solid color-mix(in oklch, var(--primary) 20%, transparent);
+    background: color-mix(in oklch, var(--primary) 7%, var(--sidebar));
+    box-shadow: none;
   }
 }
