@@ -123,11 +123,11 @@ export const searchMessages = async (
 // ─── searchConversationsByContact ───────────────────────────────────────────
 
 /**
- * Find conversations whose contact matches `query` either by saved name
- * (contacts.name) or canonical phone number (contacts.phone_e164).
+ * Find conversations whose contact matches `query` by saved contact fields.
  *
- * - "phoneish" queries (digits-heavy) match against phone_e164 ILIKE %digits%.
- * - Otherwise matches against name ILIKE %query%.
+ * - "phoneish" queries (digits-heavy) match against contacts.phone_e164.
+ * - Otherwise matches against contacts.name, and (for email-like queries)
+ *   contacts.email.
  * - Workspace-scoped on every query, hard-caps contacts at 200.
  * - Returns up to N conversations per matched contact (newest first).
  */
@@ -142,42 +142,85 @@ export const searchConversationsByContact = async (
 		return { results: [], total: 0 };
 	}
 
-	const phoneish = isPhoneishQuery(trimmed);
+	const shouldSearchEmail = trimmed.includes("@");
+	const phoneish = !shouldSearchEmail && isPhoneishQuery(trimmed);
 
 	// 1) Find matching contacts in this workspace.
-	const contactsQuery = admin
-		.from("contacts")
-		.select("id, name, phone_e164")
-		.eq("workspace_id", workspaceId)
-		.limit(CONTACT_HARD_CAP);
+	// Phoneish query → phone_e164.
+	// Text query → name, and (when query looks like an email) email too.
+	const contactRowsByNameOrPhone = phoneish
+		? await admin
+				.from("contacts")
+				.select("id, name, phone_e164, email")
+				.eq("workspace_id", workspaceId)
+				.ilike("phone_e164", `%${escapeIlike(digitsOnly(trimmed))}%`)
+				.limit(CONTACT_HARD_CAP)
+		: await admin
+				.from("contacts")
+				.select("id, name, phone_e164, email")
+				.eq("workspace_id", workspaceId)
+				.ilike("name", `%${escapeIlike(trimmed)}%`)
+				.limit(CONTACT_HARD_CAP);
 
-	if (phoneish) {
-		const digits = digitsOnly(trimmed);
-		contactsQuery.ilike("phone_e164", `%${escapeIlike(digits)}%`);
-	} else {
-		contactsQuery.ilike("name", `%${escapeIlike(trimmed)}%`);
-	}
-
-	const { data: contactRows, error: contactsError } = await contactsQuery;
-	if (contactsError) {
+	if (contactRowsByNameOrPhone.error) {
 		throw new Error(
-			`search conversations by contact - fetch contacts: ${contactsError.message}`,
+			`search conversations by contact - fetch contacts: ${contactRowsByNameOrPhone.error.message}`,
 		);
 	}
 
-	if (!contactRows || contactRows.length === 0) {
-		return { results: [], total: 0 };
+	const contactRowsByEmail = shouldSearchEmail
+		? await admin
+				.from("contacts")
+				.select("id, name, phone_e164, email")
+				.eq("workspace_id", workspaceId)
+				.ilike("email", `%${escapeIlike(trimmed)}%`)
+				.limit(CONTACT_HARD_CAP)
+		: { data: [], error: null };
+
+	if (contactRowsByEmail.error) {
+		throw new Error(
+			`search conversations by contact - fetch contacts by email: ${contactRowsByEmail.error.message}`,
+		);
 	}
 
 	const contactById = new Map<
 		string,
-		{ name: string | null; phone_e164: string }
+		{ name: string | null; phone_e164: string; email: string | null }
 	>();
-	for (const row of contactRows) {
+	const matchedFieldByContactId = new Map<string, string>();
+
+	for (const row of contactRowsByNameOrPhone.data ?? []) {
+		if (contactById.size >= CONTACT_HARD_CAP && !contactById.has(row.id)) {
+			continue;
+		}
 		contactById.set(row.id, {
 			name: row.name,
 			phone_e164: row.phone_e164,
+			email: row.email,
 		});
+		matchedFieldByContactId.set(
+			row.id,
+			phoneish ? row.phone_e164 : (row.name ?? row.phone_e164),
+		);
+	}
+
+	for (const row of contactRowsByEmail.data ?? []) {
+		if (contactById.size >= CONTACT_HARD_CAP && !contactById.has(row.id)) {
+			continue;
+		}
+		contactById.set(row.id, {
+			name: row.name,
+			phone_e164: row.phone_e164,
+			email: row.email,
+		});
+		matchedFieldByContactId.set(
+			row.id,
+			row.email ?? row.name ?? row.phone_e164,
+		);
+	}
+
+	if (contactById.size === 0) {
+		return { results: [], total: 0 };
 	}
 
 	// 2) Find conversations belonging to those contacts in this workspace.
@@ -213,9 +256,13 @@ export const searchConversationsByContact = async (
 		if (!contact) continue;
 		seen.add(conv.id);
 		const displayName = contact.name ?? contact.phone_e164;
-		const matchedField = phoneish
-			? contact.phone_e164
-			: (contact.name ?? contact.phone_e164);
+		const matchedField =
+			matchedFieldByContactId.get(conv.contact_id) ??
+			(phoneish
+				? contact.phone_e164
+				: shouldSearchEmail
+					? (contact.email ?? contact.name ?? contact.phone_e164)
+					: (contact.name ?? contact.phone_e164));
 		results.push({
 			conversationId: conv.id,
 			contactName: displayName,

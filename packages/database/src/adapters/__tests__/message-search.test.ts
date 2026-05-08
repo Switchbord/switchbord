@@ -248,13 +248,15 @@ describe("searchConversationsByContact", () => {
 					id: "c-1",
 					workspace_id: "ws-1",
 					name: "Alice Anderson",
-					phone_e164: "+15551234567",
+					phone_e164: "+155****4567",
+					email: "alice@example.com",
 				},
 				{
 					id: "c-2",
 					workspace_id: "ws-1",
 					name: "Bob",
-					phone_e164: "+15559999999",
+					phone_e164: "+155****9999",
+					email: "bob@example.com",
 				},
 			],
 			conversations: [
@@ -284,6 +286,121 @@ describe("searchConversationsByContact", () => {
 		expect(results).toHaveLength(1);
 		expect(results[0].conversationId).toBe("conv-1");
 		expect(results[0].topMatch).toBe("Alice Anderson");
+	});
+
+	it("matches by contact email address", async () => {
+		const { admin } = createFakeAdmin({
+			contacts: [
+				{
+					id: "c-1",
+					workspace_id: "ws-1",
+					name: "Alice Anderson",
+					phone_e164: "+155****4567",
+					email: "alice@example.com",
+				},
+				{
+					id: "c-2",
+					workspace_id: "ws-1",
+					name: "Bob",
+					phone_e164: "+155****9999",
+					email: "bob@example.com",
+				},
+			],
+			conversations: [
+				{
+					id: "conv-1",
+					workspace_id: "ws-1",
+					contact_id: "c-1",
+					last_message_at: "2026-05-01T00:00:00Z",
+					archived_at: null,
+				},
+				{
+					id: "conv-bob",
+					workspace_id: "ws-1",
+					contact_id: "c-2",
+					last_message_at: "2026-05-01T00:00:00Z",
+					archived_at: null,
+				},
+			],
+		});
+
+		const { results, total } = await searchConversationsByContact(
+			admin,
+			"ws-1",
+			"alice@example.com",
+		);
+
+		expect(total).toBe(1);
+		expect(results).toHaveLength(1);
+		expect(results[0].conversationId).toBe("conv-1");
+		expect(results[0].topMatch).toBe("alice@example.com");
+		expect(results[0].contactName).toBe("Alice Anderson");
+	});
+
+	it("keeps topMatch on name when an @ query matched name but not email", async () => {
+		const { admin } = createFakeAdmin({
+			contacts: [
+				{
+					id: "c-1",
+					workspace_id: "ws-1",
+					name: "Alice @ HQ",
+					phone_e164: "+155****4567",
+					email: "alice@example.com",
+				},
+			],
+			conversations: [
+				{
+					id: "conv-1",
+					workspace_id: "ws-1",
+					contact_id: "c-1",
+					last_message_at: "2026-05-01T00:00:00Z",
+					archived_at: null,
+				},
+			],
+		});
+
+		const { results } = await searchConversationsByContact(
+			admin,
+			"ws-1",
+			"alice @ hq",
+		);
+
+		expect(results).toHaveLength(1);
+		expect(results[0].conversationId).toBe("conv-1");
+		expect(results[0].topMatch).toBe("Alice @ HQ");
+	});
+
+	it("prefers email matching over phoneish detection for digit-heavy emails", async () => {
+		const { admin } = createFakeAdmin({
+			contacts: [
+				{
+					id: "c-1",
+					workspace_id: "ws-1",
+					name: "Alice",
+					phone_e164: "+155****4567",
+					email: "123456@a.co",
+				},
+			],
+			conversations: [
+				{
+					id: "conv-1",
+					workspace_id: "ws-1",
+					contact_id: "c-1",
+					last_message_at: "2026-05-01T00:00:00Z",
+					archived_at: null,
+				},
+			],
+		});
+
+		const { results } = await searchConversationsByContact(
+			admin,
+			"ws-1",
+			"123456@a.co",
+		);
+
+		expect(results).toHaveLength(1);
+		expect(results[0].conversationId).toBe("conv-1");
+		expect(results[0].topMatch).toBe("123456@a.co");
 	});
 
 	it("excludes archived conversations", async () => {

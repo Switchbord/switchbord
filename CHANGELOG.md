@@ -2,6 +2,11 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.15.44 — 2026-05-08
+
+- **feat(inbox-search):** conversation search in `/inbox` now matches contacts by email address in addition to contact name and phone number. Email-like queries auto-route to conversation search so operators can jump directly to the right thread.
+- **test(inbox-search):** add database adapter coverage for email matches and UI coverage for email-query auto-routing/no-result helper behavior.
+
 ## v0.15.43 — 2026-05-08
 
 - **fix(observability):** Remove deprecated `disableLogger` option from `withSentryConfig`. The replacement (`webpack.treeshake.removeDebugLogging`) is not supported with Turbopack, which this project uses — Turbopack handles dead-code elimination natively. Eliminates the double build warning added in `@sentry/nextjs` v10.
