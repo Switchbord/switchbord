@@ -1,6 +1,8 @@
 import { cn } from "@repo/design-system/lib/utils";
 
-const unreadThreadHighlight = "bg-emerald-50/50 dark:bg-emerald-500/10";
+const readThreadSurface = "bg-card/85 hover:bg-card";
+const unreadThreadHighlight =
+	"bg-emerald-50/75 hover:bg-emerald-50 dark:bg-emerald-500/10";
 
 export const desktopConversationThreadRowClassName = ({
 	hasUnread,
@@ -10,11 +12,13 @@ export const desktopConversationThreadRowClassName = ({
 	isSelected: boolean;
 }) =>
 	cn(
-		"group flex h-16 w-full items-center gap-3 rounded-none border-l-2 px-3 text-left transition-colors hover:bg-sidebar-accent/60",
+		"group flex h-16 w-full items-center gap-3 rounded-none border-l-2 px-3 text-left transition-colors",
 		hasUnread
 			? `border-l-emerald-500 ${unreadThreadHighlight}`
-			: "border-l-transparent",
-		isSelected && !hasUnread ? "bg-sidebar-accent" : undefined,
+			: `border-l-transparent ${readThreadSurface}`,
+		isSelected && !hasUnread
+			? "bg-card shadow-[inset_0_0_0_1px_var(--border)]"
+			: undefined,
 	);
 
 export const mobileConversationThreadRowClassName = ({

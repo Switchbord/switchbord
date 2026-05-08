@@ -1,5 +1,5 @@
 import { SidebarProvider } from "@repo/design-system/components/ui/sidebar";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, render, screen } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import messages from "../messages/en.json";
@@ -89,13 +89,13 @@ afterEach(() => {
 });
 
 describe("OperatorSidebar", () => {
-	it("renders the expanded wordmark at the larger navbar size", () => {
+	it("renders the expanded wordmark 15 percent larger", () => {
 		pathnameRef.current = "/inbox";
 		renderSidebar();
 
 		const brand = screen.getByTestId("brand-Switchbord");
-		expect(brand.getAttribute("data-width")).toBe("168");
-		expect(brand.getAttribute("data-height")).toBe("48");
+		expect(brand.getAttribute("data-width")).toBe("193");
+		expect(brand.getAttribute("data-height")).toBe("55");
 	});
 
 	it("does not mark index submenu items active on sibling subroutes", () => {
@@ -106,15 +106,11 @@ describe("OperatorSidebar", () => {
 		expect(subButton("Usage")?.getAttribute("data-active")).toBe("true");
 	});
 
-	it("filters navigation items and shows matching child routes", () => {
+	it("keeps command palette search as the only nav search affordance", () => {
 		pathnameRef.current = "/inbox";
 		renderSidebar();
 
-		fireEvent.change(screen.getByPlaceholderText("Search navigation…"), {
-			target: { value: "usage" },
-		});
-
-		expect(screen.getByRole("link", { name: "Usage" })).toBeDefined();
-		expect(screen.queryByRole("link", { name: "Inbox" })).toBeNull();
+		expect(screen.queryByPlaceholderText("Search navigation…")).toBeNull();
+		expect(screen.getByRole("button", { name: /Search/i })).toBeDefined();
 	});
 });
