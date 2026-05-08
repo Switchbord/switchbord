@@ -467,7 +467,7 @@ export const SttSettingsPanel = () => {
 												ensureValidStage2Model(
 													config.post_processing_provider,
 													config.post_processing_model,
-												) ?? ""
+												) ?? undefined
 											}
 											onValueChange={(value) =>
 												updateConfig({ post_processing_model: value })

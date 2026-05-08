@@ -2,11 +2,22 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.15.44 — 2026-05-08
+
+- **fix(inbox):** Switch conversation activity labels from compact relative time to a calendar date once the latest interaction is older than 24 hours.
+- **fix(inbox):** Make assignment and assignee-filter menus cached-first for snappier opens while keeping server refreshes authoritative.
+- **fix(inbox):** Harden operator roster caching so stale cached operators cannot be assigned, 401/403 roster refreshes clear local roster data, live roster labels are sanitized, and assignment writes validate workspace membership server-side.
+
+## v0.15.43 — 2026-05-08
+
+- **fix(observability):** Remove deprecated `disableLogger` option from `withSentryConfig`. The replacement (`webpack.treeshake.removeDebugLogging`) is not supported with Turbopack, which this project uses — Turbopack handles dead-code elimination natively. Eliminates the double build warning added in `@sentry/nextjs` v10.
+
 ## v0.15.42 — 2026-05-08
 
-- In `/inbox`, conversation rows now switch from compact relative time to a calendar date once the latest interaction is older than 24 hours.
-- Make assignment and assignee-filter menus cached-first for snappier opens while keeping server refreshes authoritative.
-- Harden operator roster caching so stale cached operators cannot be assigned, 401/403 roster refreshes clear local roster data, and assignment writes validate workspace membership server-side.
+- **fix(csp):** Add explicit `script-src-elem` directive to allowlist PostHog, Fingerprint, Sentry, and Meta Pixel scripts in Chromium v147+ which treats `script-src` and `script-src-elem` as separate directives. Also add explicit Supabase project WSS URL alongside the wildcard to fix Supabase Realtime connections on affected clients. Fixes 2,630+ Sentry CSP violation events. BORD-625.
+- **fix(stt):** Pass `undefined` instead of `""` to the Stage 2 model `<Select>` when no model is resolved, preventing a Radix UI crash (`A <Select.Item /> must have a value prop that is not an empty string`) on the AI Providers settings page. BORD-629.
+- **fix(mobile):** Wrap `MobileBottomBar` in a class error boundary (`MobileBottomBarIntlBoundary`) that catches `MissingNextIntlClientProviderError` and renders a degraded icon-only nav instead of crashing. Fixes a 31-event burst caused by the component temporarily landing outside the intl provider tree (release 46121570). BORD-630.
+- **fix(inbox):** Add `mounted` state guard to `InboxWorkspace` so `useIsMobile()` returns `false` on first client paint (matching SSR), preventing React hydration mismatches and downstream `removeChild` DOM crashes. Add `apps/app/app/inbox/error.tsx` error boundary so any future server component crashes degrade gracefully with a retry prompt. BORD-626, BORD-627, BORD-628.
 
 ## v0.15.41 — 2026-05-06
 
