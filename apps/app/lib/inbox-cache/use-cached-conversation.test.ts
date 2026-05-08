@@ -123,6 +123,8 @@ describe("useCachedConversation", () => {
 		const slowStore: InboxCacheStore = {
 			upsertConversations: real.upsertConversations.bind(real),
 			upsertMessages: real.upsertMessages.bind(real),
+			replaceOperators: real.replaceOperators.bind(real),
+			upsertOperators: real.upsertOperators.bind(real),
 			upsertSyncState: real.upsertSyncState.bind(real),
 			upsertMetadata: real.upsertMetadata.bind(real),
 			getConversationMessages: (scope) =>
@@ -134,6 +136,7 @@ describe("useCachedConversation", () => {
 				}),
 			getMessages: real.getMessages.bind(real),
 			getConversations: real.getConversations.bind(real),
+			getOperators: real.getOperators.bind(real),
 			getMessagesPage: real.getMessagesPage.bind(real),
 			deleteMessages: real.deleteMessages.bind(real),
 			deleteConversations: real.deleteConversations.bind(real),
@@ -247,6 +250,8 @@ describe("useCachedConversation", () => {
 		const throwingStore: InboxCacheStore = {
 			upsertConversations: real.upsertConversations.bind(real),
 			upsertMessages: real.upsertMessages.bind(real),
+			replaceOperators: real.replaceOperators.bind(real),
+			upsertOperators: real.upsertOperators.bind(real),
 			upsertSyncState: real.upsertSyncState.bind(real),
 			upsertMetadata: real.upsertMetadata.bind(real),
 			getConversationMessages: vi
@@ -254,6 +259,7 @@ describe("useCachedConversation", () => {
 				.mockRejectedValue(new Error("boom: dexie unavailable")),
 			getMessages: real.getMessages.bind(real),
 			getConversations: real.getConversations.bind(real),
+			getOperators: real.getOperators.bind(real),
 			getMessagesPage: real.getMessagesPage.bind(real),
 			deleteMessages: real.deleteMessages.bind(real),
 			deleteConversations: real.deleteConversations.bind(real),

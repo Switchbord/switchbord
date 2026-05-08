@@ -24,6 +24,29 @@ export const assignConversation = async (
 		operatorId: string;
 	},
 ): Promise<void> => {
+	// Server authority: a cached browser roster must never be able to assign an
+	// out-of-workspace user. Validate the target operator against the current
+	// workspace membership before mutating either assignment table. The current
+	// workspace_members schema has no status column, so row existence scoped by
+	// workspace_id + user_id is the authoritative membership check.
+	// biome-ignore lint/suspicious/noExplicitAny: profile columns are pending generated types
+	const memberResult = await (admin as any)
+		.from("workspace_members")
+		.select("user_id")
+		.eq("workspace_id", input.workspaceId)
+		.eq("user_id", input.operatorId)
+		.maybeSingle();
+	if (memberResult.error) {
+		throw new Error(
+			`assign conversation ${input.conversationId}: ${memberResult.error.message}`,
+		);
+	}
+	if (!memberResult.data) {
+		throw new Error(
+			`assign conversation ${input.conversationId}: operator_not_workspace_member`,
+		);
+	}
+
 	// Keep the legacy single-assignee column populated for old call sites and
 	// prove the conversation belongs to this workspace before inserting the
 	// additive assignment row.

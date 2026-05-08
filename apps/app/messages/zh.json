@@ -976,6 +976,15 @@
 				"selected": "已选 {count} 个",
 				"searchPlaceholder": "搜索标签…",
 				"none": "未找到标签"
+			},
+			"assigneeFilter": {
+				"all": "All",
+				"mine": "Mine",
+				"selected": "{count} selected",
+				"searchPlaceholder": "Search operators…",
+				"loading": "Loading operators…",
+				"none": "No operators found",
+				"refreshing": "Refreshing operators…"
 			}
 		},
 		"mobile": {
@@ -1140,7 +1149,9 @@
 			"loading": "正在加载操作员…",
 			"noMatching": "没有匹配的操作员",
 			"noneFound": "未找到操作员",
-			"unassign": "取消分配"
+			"unassign": "取消分配",
+			"refreshing": "Refreshing operators…",
+			"assignedFallback": "Assigned operator"
 		},
 		"notes": {
 			"title": "内部备注",

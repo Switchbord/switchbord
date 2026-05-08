@@ -976,7 +976,8 @@
 				"selected": "{count} selezionati",
 				"searchPlaceholder": "Cerca operatori…",
 				"loading": "Caricamento operatori…",
-				"none": "Nessun operatore trovato"
+				"none": "Nessun operatore trovato",
+				"refreshing": "Refreshing operators…"
 			},
 			"labelFilter": {
 				"trigger": "Etichette: {label}",
@@ -1148,7 +1149,9 @@
 			"loading": "Caricamento operatori…",
 			"noMatching": "Nessun operatore corrispondente",
 			"noneFound": "Nessun operatore trovato",
-			"unassign": "Rimuovi assegnazione"
+			"unassign": "Rimuovi assegnazione",
+			"refreshing": "Refreshing operators…",
+			"assignedFallback": "Assigned operator"
 		},
 		"notes": {
 			"title": "Note interne",

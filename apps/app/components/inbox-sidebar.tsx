@@ -37,7 +37,10 @@ import {
 } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { CachedOperatorInfo } from "@/lib/inbox-cache";
+import { sanitizeOperatorInfo } from "@/lib/inbox-cache";
 import { sortConversationsByInboxPriority } from "./inbox/conversation-actions-menu";
+import { useOperatorCache } from "./inbox/operator-cache-context";
 import { ConversationListRow } from "./inbox-conversation-list-row";
 import { MessageSearch } from "./message-search";
 
@@ -52,14 +55,7 @@ type Section = {
 	isActive?: boolean;
 };
 
-interface OperatorInfo {
-	readonly id: string;
-	readonly name: string;
-	readonly email: string;
-	readonly avatar: string | null;
-	readonly role: string;
-	readonly openConversationCount: number;
-}
+type OperatorInfo = Omit<CachedOperatorInfo, "cachedAt">;
 
 const sectionLabelKeys: Record<SectionId, string> = {
 	all: "sections.all",
@@ -309,33 +305,82 @@ const LabelFilterMenu = ({
 const AssigneeFilterMenu = ({
 	selectedAssigneeIds,
 	currentOperatorId,
+	workspaceId,
 	onChange,
 }: {
 	readonly selectedAssigneeIds: readonly string[];
 	readonly currentOperatorId?: string;
+	readonly workspaceId?: string | null;
 	onChange: (assigneeIds: readonly string[]) => void;
 }) => {
 	const t = useTranslations("inbox.sidebar.assigneeFilter");
+	const operatorCache = useOperatorCache({
+		workspaceId: workspaceId ?? null,
+		cacheOwnerId: currentOperatorId ?? null,
+	});
 	const [operators, setOperators] = useState<OperatorInfo[]>([]);
+	const [authoritativeOperatorIds, setAuthoritativeOperatorIds] = useState<
+		ReadonlySet<string>
+	>(() => new Set());
 	const [isOpen, setIsOpen] = useState(false);
-	const [isLoading, setIsLoading] = useState(false);
+	const [isRefreshingOperators, setIsRefreshingOperators] = useState(false);
 	const [search, setSearch] = useState("");
 	const searchInputRef = useRef<HTMLInputElement>(null);
 
 	useEffect(() => {
-		if (!isOpen || operators.length > 0) return;
-		setIsLoading(true);
-		void fetch("/api/workspaces/operators", { cache: "no-store" })
-			.then(async (response) => {
+		if (!isOpen) return;
+		let cancelled = false;
+
+		const fetchOperators = async () => {
+			setIsRefreshingOperators(true);
+			setAuthoritativeOperatorIds(new Set());
+			try {
+				const cached = await operatorCache
+					?.readCachedOperators()
+					.catch(() => []);
+				if (!cancelled) {
+					setOperators(cached ?? []);
+				}
+
+				const response = await fetch("/api/workspaces/operators", {
+					cache: "no-store",
+				});
+				if (response.status === 401 || response.status === 403) {
+					await operatorCache.clearCachedOperators();
+					if (!cancelled) {
+						setOperators([]);
+						setAuthoritativeOperatorIds(new Set());
+					}
+					return;
+				}
 				if (!response.ok) throw new Error(`fetch_failed_${response.status}`);
 				const payload = (await response.json()) as {
 					operators?: OperatorInfo[];
 				};
-				setOperators(payload.operators ?? []);
-			})
-			.catch(() => setOperators([]))
-			.finally(() => setIsLoading(false));
-	}, [isOpen, operators.length]);
+				const nextOperators = (payload.operators ?? []).map((operator) =>
+					sanitizeOperatorInfo(operator),
+				);
+				if (!cancelled) {
+					setOperators(nextOperators);
+					setAuthoritativeOperatorIds(
+						new Set(nextOperators.map((operator) => operator.id)),
+					);
+				}
+				await operatorCache.replaceCachedOperators(nextOperators);
+			} catch {
+				// Preserve historical operators while the background refresh retries.
+			} finally {
+				if (!cancelled) {
+					setIsRefreshingOperators(false);
+				}
+			}
+		};
+
+		void fetchOperators();
+		return () => {
+			cancelled = true;
+		};
+	}, [isOpen, operatorCache]);
 
 	useEffect(() => {
 		if (!isOpen) return;
@@ -354,6 +399,7 @@ const AssigneeFilterMenu = ({
 	}, [operators, search]);
 
 	const selectedSet = new Set(selectedAssigneeIds);
+	const canFilterByOperators = authoritativeOperatorIds.size > 0;
 	const allSelected =
 		selectedAssigneeIds.length === 0 ||
 		(operators.length > 0 &&
@@ -373,16 +419,26 @@ const AssigneeFilterMenu = ({
 		if (currentOperatorId) onChange([currentOperatorId]);
 	};
 	const toggleOperator = (operatorId: string) => {
+		if (!authoritativeOperatorIds.has(operatorId)) return;
+		const authoritativeOperatorList = operators.filter((operator) =>
+			authoritativeOperatorIds.has(operator.id),
+		);
 		const base = allSelected
-			? new Set(operators.map((operator) => operator.id))
-			: new Set(selectedAssigneeIds);
+			? new Set(authoritativeOperatorList.map((operator) => operator.id))
+			: new Set(
+					selectedAssigneeIds.filter((id) => authoritativeOperatorIds.has(id)),
+				);
 		if (base.has(operatorId)) {
 			base.delete(operatorId);
 		} else {
 			base.add(operatorId);
 		}
 		const next = [...base];
-		onChange(next.length === operators.length || next.length === 0 ? [] : next);
+		onChange(
+			next.length === authoritativeOperatorList.length || next.length === 0
+				? []
+				: next,
+		);
 	};
 
 	return (
@@ -453,7 +509,7 @@ const AssigneeFilterMenu = ({
 					}
 				>
 					<div className="p-1">
-						{isLoading ? (
+						{filteredOperators.length === 0 && isRefreshingOperators ? (
 							<div className="px-2 py-3 text-xs text-muted-foreground">
 								{t("loading")}
 							</div>
@@ -463,7 +519,12 @@ const AssigneeFilterMenu = ({
 							</div>
 						) : (
 							filteredOperators.map((operator) => {
-								const isSelected = allSelected || selectedSet.has(operator.id);
+								const isAuthoritative = authoritativeOperatorIds.has(
+									operator.id,
+								);
+								const isSelected =
+									isAuthoritative &&
+									(allSelected || selectedSet.has(operator.id));
 								return (
 									<button
 										key={operator.id}
@@ -473,6 +534,7 @@ const AssigneeFilterMenu = ({
 											isSelected &&
 												"bg-emerald-50 text-emerald-900 before:absolute before:left-0 before:top-1.5 before:bottom-1.5 before:w-[3px] before:rounded-r before:bg-emerald-500 hover:bg-emerald-50 dark:bg-emerald-500/10 dark:text-emerald-100",
 										)}
+										disabled={!canFilterByOperators || !isAuthoritative}
 										onClick={() => toggleOperator(operator.id)}
 									>
 										<Avatar className="size-6">
@@ -499,6 +561,14 @@ const AssigneeFilterMenu = ({
 						)}
 					</div>
 				</ScrollArea>
+				{isRefreshingOperators && filteredOperators.length > 0 ? (
+					<div className="flex items-center justify-center gap-1 border-t border-border px-2 py-1.5 text-[10px] text-muted-foreground">
+						<span className="size-1 rounded-full bg-current animate-bounce [animation-delay:-0.2s]" />
+						<span className="size-1 rounded-full bg-current animate-bounce [animation-delay:-0.1s]" />
+						<span className="size-1 rounded-full bg-current animate-bounce" />
+						<span className="sr-only">{t("refreshing")}</span>
+					</div>
+				) : null}
 			</PopoverContent>
 		</Popover>
 	);
@@ -523,6 +593,7 @@ interface InnerSidebarProps {
 	selectedLabelIds: readonly string[];
 	onLabelFilterChange: (labelIds: readonly string[]) => void;
 	currentOperatorId?: string;
+	workspaceId?: string | null;
 	selectedCampaignIds: readonly string[];
 	onToggleCampaign: (campaignId: string) => void;
 	onAssignedToMeToggle: (value: boolean) => void;
@@ -552,6 +623,7 @@ const InnerSidebar = ({
 	selectedLabelIds,
 	onLabelFilterChange,
 	currentOperatorId,
+	workspaceId,
 	selectedCampaignIds,
 	onToggleCampaign,
 	onAssignedToMeToggle,
@@ -772,6 +844,7 @@ const InnerSidebar = ({
 							<AssigneeFilterMenu
 								selectedAssigneeIds={selectedAssigneeIds}
 								currentOperatorId={currentOperatorId}
+								workspaceId={workspaceId}
 								onChange={(assigneeIds) => {
 									onAssignedToMeToggle(false);
 									onAssigneeFilterChange(assigneeIds);
@@ -876,6 +949,7 @@ export interface InboxSidebarProps {
 	selectedLabelIds?: readonly string[];
 	onLabelFilterChange?: (labelIds: readonly string[]) => void;
 	currentOperatorId?: string;
+	workspaceId?: string | null;
 	selectedCampaignIds?: readonly string[];
 	onToggleCampaign?: (campaignId: string) => void;
 	onAssignedToMeToggle?: (value: boolean) => void;
@@ -904,6 +978,7 @@ export const InboxSidebar = ({
 	selectedLabelIds = [],
 	onLabelFilterChange = () => undefined,
 	currentOperatorId,
+	workspaceId,
 	selectedCampaignIds = [],
 	onToggleCampaign = () => undefined,
 	onAssignedToMeToggle = () => undefined,
@@ -942,6 +1017,7 @@ export const InboxSidebar = ({
 				selectedLabelIds={selectedLabelIds}
 				onLabelFilterChange={onLabelFilterChange}
 				currentOperatorId={currentOperatorId}
+				workspaceId={workspaceId}
 				selectedCampaignIds={selectedCampaignIds}
 				onToggleCampaign={onToggleCampaign}
 				onAssignedToMeToggle={onAssignedToMeToggle}

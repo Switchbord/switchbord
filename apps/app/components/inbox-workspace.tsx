@@ -3099,6 +3099,7 @@ export const InboxWorkspace = ({
 					onUnrespondedToggle={setUnrespondedOnly}
 					searchInputRef={searchInputRef}
 					currentOperatorId={currentOperator?.id}
+					workspaceId={workspaceId}
 					workspaceLabels={workspaceLabels}
 					selectedLabelIds={filters.labelIds ?? []}
 					onLabelFilterChange={(labelIds) => setFilters({ labelIds })}
@@ -3238,6 +3239,8 @@ export const InboxWorkspace = ({
 											<div className="flex flex-wrap items-center gap-2">
 												<ConversationAssign
 													conversationId={selectedConversation.id}
+													workspaceId={workspaceId}
+													currentOperatorId={currentOperator?.id}
 													currentAssigneeId={
 														selectedConversation.assignee?.id ?? null
 													}

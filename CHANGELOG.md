@@ -2,6 +2,12 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.15.42 — 2026-05-08
+
+- In `/inbox`, conversation rows now switch from compact relative time to a calendar date once the latest interaction is older than 24 hours.
+- Make assignment and assignee-filter menus cached-first for snappier opens while keeping server refreshes authoritative.
+- Harden operator roster caching so stale cached operators cannot be assigned, 401/403 roster refreshes clear local roster data, and assignment writes validate workspace membership server-side.
+
 ## v0.15.41 — 2026-05-06
 
 - Consolidate Groq API-key management into the shared AI Providers settings page.

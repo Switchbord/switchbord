@@ -1,11 +1,11 @@
 "use client";
 
 import type { ConversationLabel } from "@repo/database";
-import { RelativeTime } from "@repo/design-system/components/ui/relative-time";
 import { cn } from "@repo/design-system/lib/utils";
 import type { Conversation } from "@repo/domain";
 import { BellOff } from "lucide-react";
-import { memo, useMemo } from "react";
+import { memo, useEffect, useMemo, useState } from "react";
+import { formatInboxActivityTimestamp } from "@/lib/inbox-activity-time";
 import { isMutedAt } from "./inbox/conversation-actions-menu";
 import { desktopConversationThreadRowClassName } from "./inbox/thread-row-styles";
 import { resolveConversationPreview } from "./inbox-sidebar";
@@ -24,6 +24,36 @@ export interface ConversationListRowProps {
 	readonly unreadCountLabel: (input: { count: string }) => string;
 	readonly onSelect: (id: string) => void;
 }
+
+const InboxActivityTime = ({
+	value,
+	locale,
+	className,
+}: {
+	readonly value: string;
+	readonly locale: string;
+	readonly className?: string;
+}) => {
+	const [mounted, setMounted] = useState(false);
+	const [, forceTick] = useState(0);
+
+	useEffect(() => {
+		setMounted(true);
+		const interval = window.setInterval(() => forceTick((n) => n + 1), 60_000);
+		return () => window.clearInterval(interval);
+	}, []);
+
+	return (
+		<time
+			className={cn("tabular-nums", className)}
+			dateTime={value}
+			title="Last message activity"
+			suppressHydrationWarning
+		>
+			{mounted ? formatInboxActivityTimestamp(value, { locale }) : ""}
+		</time>
+	);
+};
 
 const ConversationListRowComponent = ({
 	conversation,
@@ -122,9 +152,9 @@ const ConversationListRowComponent = ({
 				) : null}
 			</div>
 			<div className="flex shrink-0 flex-col items-end gap-1">
-				<RelativeTime
+				<InboxActivityTime
 					value={conversation.lastMessageAt}
-					title="Last message activity"
+					locale={locale}
 					className="text-xs text-sidebar-foreground/45"
 				/>
 				<SLAIndicator

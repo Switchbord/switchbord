@@ -6,6 +6,7 @@ import type {
 	InboxCacheConversationRecord,
 	InboxCacheMessageRecord,
 	InboxCacheMetadataRecord,
+	InboxCacheOperatorRecord,
 	InboxCacheScope,
 	InboxCacheStore,
 	InboxCacheStoreSnapshot,
@@ -43,6 +44,12 @@ const wrapStore = (ready: Promise<InboxCacheStore>): InboxCacheStore => ({
 		ready.then((store) => store.upsertConversations(records)),
 	upsertMessages: (records: readonly InboxCacheMessageRecord[]) =>
 		ready.then((store) => store.upsertMessages(records)),
+	replaceOperators: (
+		scope: InboxCacheScope,
+		records: readonly InboxCacheOperatorRecord[],
+	) => ready.then((store) => store.replaceOperators(scope, records)),
+	upsertOperators: (records: readonly InboxCacheOperatorRecord[]) =>
+		ready.then((store) => store.upsertOperators(records)),
 	upsertSyncState: (record: InboxCacheSyncStateRecord) =>
 		ready.then((store) => store.upsertSyncState(record)),
 	upsertMetadata: (record: InboxCacheMetadataRecord) =>
@@ -53,6 +60,8 @@ const wrapStore = (ready: Promise<InboxCacheStore>): InboxCacheStore => ({
 		ready.then((store) => store.getMessages(scope)),
 	getConversations: (scope: InboxCacheScope) =>
 		ready.then((store) => store.getConversations(scope)),
+	getOperators: (scope: InboxCacheScope) =>
+		ready.then((store) => store.getOperators(scope)),
 	getMessagesPage: (
 		input: GetMessagesPageInput,
 	): Promise<GetMessagesPageResult> =>

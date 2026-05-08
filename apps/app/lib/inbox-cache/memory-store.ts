@@ -5,6 +5,7 @@ import type {
 	InboxCacheConversationRecord,
 	InboxCacheMessageRecord,
 	InboxCacheMetadataRecord,
+	InboxCacheOperatorRecord,
 	InboxCacheScope,
 	InboxCacheStore,
 	InboxCacheStoreSnapshot,
@@ -17,6 +18,7 @@ export class MemoryInboxCacheStore implements InboxCacheStore {
 	readonly messages = new Map<string, InboxCacheMessageRecord>();
 	readonly syncStates = new Map<string, InboxCacheSyncStateRecord>();
 	readonly metadata = new Map<string, InboxCacheMetadataRecord>();
+	readonly operators = new Map<string, InboxCacheOperatorRecord>();
 
 	async upsertConversations(
 		records: readonly InboxCacheConversationRecord[],
@@ -44,6 +46,29 @@ export class MemoryInboxCacheStore implements InboxCacheStore {
 				}
 			}
 			this.messages.set(record.key, record);
+		}
+	}
+
+	async replaceOperators(
+		{ workspaceId, cacheOwnerId }: InboxCacheScope,
+		records: readonly InboxCacheOperatorRecord[],
+	): Promise<void> {
+		for (const [key, record] of this.operators) {
+			if (
+				record.workspaceId === workspaceId &&
+				record.cacheOwnerId === cacheOwnerId
+			) {
+				this.operators.delete(key);
+			}
+		}
+		await this.upsertOperators(records);
+	}
+
+	async upsertOperators(
+		records: readonly InboxCacheOperatorRecord[],
+	): Promise<void> {
+		for (const record of records) {
+			this.operators.set(record.key, record);
 		}
 	}
 
@@ -84,6 +109,17 @@ export class MemoryInboxCacheStore implements InboxCacheStore {
 		cacheOwnerId,
 	}: InboxCacheScope): Promise<InboxCacheConversationRecord[]> {
 		return Array.from(this.conversations.values()).filter(
+			(record) =>
+				record.workspaceId === workspaceId &&
+				record.cacheOwnerId === cacheOwnerId,
+		);
+	}
+
+	async getOperators({
+		workspaceId,
+		cacheOwnerId,
+	}: InboxCacheScope): Promise<InboxCacheOperatorRecord[]> {
+		return Array.from(this.operators.values()).filter(
 			(record) =>
 				record.workspaceId === workspaceId &&
 				record.cacheOwnerId === cacheOwnerId,
@@ -176,6 +212,14 @@ export class MemoryInboxCacheStore implements InboxCacheStore {
 				this.metadata.delete(key);
 			}
 		}
+		for (const [key, record] of this.operators) {
+			if (
+				record.workspaceId === workspaceId &&
+				record.cacheOwnerId === cacheOwnerId
+			) {
+				this.operators.delete(key);
+			}
+		}
 	}
 
 	async getSnapshot(): Promise<InboxCacheStoreSnapshot> {
@@ -184,6 +228,7 @@ export class MemoryInboxCacheStore implements InboxCacheStore {
 			messages: Array.from(this.messages.values()),
 			syncStates: Array.from(this.syncStates.values()),
 			metadata: Array.from(this.metadata.values()),
+			operators: Array.from(this.operators.values()),
 		};
 	}
 }
