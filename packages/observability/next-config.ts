@@ -9,9 +9,6 @@ export const withSentry = (config: NextConfig): NextConfig => {
 		// Upload a larger set of source maps for prettier stack traces (increases build time)
 		widenClientFileUpload: true,
 
-		// Automatically tree-shake Sentry logger statements to reduce bundle size
-		disableLogger: true,
-
 		// Auth token for source map uploads (reads SENTRY_AUTH_TOKEN from env)
 		authToken: process.env.SENTRY_AUTH_TOKEN,
 
