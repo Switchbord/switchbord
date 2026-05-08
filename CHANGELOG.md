@@ -4,6 +4,7 @@ All notable repository-level releases are tracked here. Dates are derived from t
 
 ## v0.15.43 — 2026-05-08
 
+- **fix(observability):** Remove deprecated `disableLogger` option from `withSentryConfig`. The replacement (`webpack.treeshake.removeDebugLogging`) is not supported with Turbopack, which this project uses — Turbopack handles dead-code elimination natively. Eliminates the double build warning added in `@sentry/nextjs` v10.
 - **feat(support):** fade the in-app “Talk to us” success card out over 1 second and auto-close the dialog at the 1-second mark after successful submission.
 - **fix(support):** harden support intake routing with richer request metadata capture, resilient Linear + backup-email channel status reporting, and an optional requester-copy email toggle.
 - **test(support):** add targeted support dialog timing/fade tests and API route coverage for auth, validation, and fallback behavior.
