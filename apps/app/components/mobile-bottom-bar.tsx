@@ -119,12 +119,18 @@ class MobileBottomBarIntlBoundary extends Component<
 		this.state = { hasError: false };
 	}
 
-	static getDerivedStateFromError(): IntlBoundaryState {
-		return { hasError: true };
+	static getDerivedStateFromError(error: Error): IntlBoundaryState {
+		// Only catch the specific next-intl provider-missing error.
+		// All other errors should propagate to parent boundaries — return
+		// hasError: false so render() falls through to re-throw behaviour.
+		const isIntlError = error.message?.includes("NextIntlClientProvider");
+		return { hasError: isIntlError };
 	}
 
 	override componentDidCatch(error: Error) {
-		// Only suppress the specific next-intl provider-missing error; re-throw everything else.
+		// Re-throw non-intl errors so they propagate to parent error boundaries.
+		// getDerivedStateFromError already set hasError: false for these, but
+		// componentDidCatch is needed to actually surface them upstream.
 		if (!error.message?.includes("NextIntlClientProvider")) {
 			throw error;
 		}

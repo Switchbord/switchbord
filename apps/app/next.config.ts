@@ -38,7 +38,7 @@ const securityHeaders = [
 		key: "Content-Security-Policy",
 		value: [
 			"default-src 'self'",
-			"script-src 'self' 'unsafe-inline' 'unsafe-eval' https://eu-assets.i.posthog.com https://fpnpmcdn.net https://fpjscdn.net https://browser.sentry-cdn.com https://js.sentry-cdn.com",
+			"script-src 'self' 'unsafe-inline' 'unsafe-eval' https://eu-assets.i.posthog.com https://fpnpmcdn.net https://fpjscdn.net https://browser.sentry-cdn.com https://js.sentry-cdn.com https://connect.facebook.net",
 			"script-src-elem 'self' 'unsafe-inline' https://eu-assets.i.posthog.com https://fpnpmcdn.net https://fpjscdn.net https://browser.sentry-cdn.com https://js.sentry-cdn.com https://connect.facebook.net",
 			"style-src 'self' 'unsafe-inline'",
 			"img-src 'self' data: blob: https:",
