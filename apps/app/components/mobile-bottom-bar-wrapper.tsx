@@ -1,12 +1,12 @@
 "use client";
 
 import { usePathname } from "next/navigation";
-import { MobileBottomBar } from "@/components/mobile-bottom-bar";
+import { MobileBottomBarSafe } from "@/components/mobile-bottom-bar";
 
 /**
  * Renders the mobile bottom tab bar on authenticated pages.
  * Placed in the root layout so it's always available on mobile.
- * The bar auto-hides on screens ≥ 768px via CSS (md:hidden).
+ * The bar auto-hides on screens >= 768px via CSS (md:hidden).
  */
 export const MobileBottomBarWrapper = () => {
 	const pathname = usePathname();
@@ -16,5 +16,5 @@ export const MobileBottomBarWrapper = () => {
 		return null;
 	}
 
-	return <MobileBottomBar />;
+	return <MobileBottomBarSafe />;
 };
