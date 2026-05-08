@@ -2,6 +2,10 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.15.44 — 2026-05-08
+
+- **feat(app):** polish the public-beta shell with an inset dark navigation rail, misted main surface, refined operator search, beta/environment pills, and a full-width avatar account menu.
+
 ## v0.15.43 — 2026-05-08
 
 - **fix(observability):** Remove deprecated `disableLogger` option from `withSentryConfig`. The replacement (`webpack.treeshake.removeDebugLogging`) is not supported with Turbopack, which this project uses — Turbopack handles dead-code elimination natively. Eliminates the double build warning added in `@sentry/nextjs` v10.
