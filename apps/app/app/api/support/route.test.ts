@@ -83,39 +83,41 @@ describe("POST /api/support", () => {
 	});
 
 	it("creates a Linear issue and sends backup + requester-copy emails", async () => {
-		const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-			void init;
-			const url = toUrl(input);
-			if (url === "https://api.linear.app/graphql") {
-				return new Response(
-					JSON.stringify({
-						data: {
-							issueCreate: {
-								success: true,
-								issue: {
-									id: "linear-issue-1",
-									url: "https://linear.app/switchbord/issue/BORD-999/test",
+		const fetchMock = vi.fn(
+			async (input: RequestInfo | URL, init?: RequestInit) => {
+				void init;
+				const url = toUrl(input);
+				if (url === "https://api.linear.app/graphql") {
+					return new Response(
+						JSON.stringify({
+							data: {
+								issueCreate: {
+									success: true,
+									issue: {
+										id: "linear-issue-1",
+										url: "https://linear.app/switchbord/issue/BORD-999/test",
+									},
 								},
 							},
+						}),
+						{
+							status: 200,
+							headers: { "Content-Type": "application/json" },
 						},
-					}),
-					{
-						status: 200,
-						headers: { "Content-Type": "application/json" },
-					},
-				);
-			}
-			if (url === "https://api.resend.com/emails") {
-				return new Response(
-					JSON.stringify({ id: `re_${fetchMock.mock.calls.length}` }),
-					{
-						status: 200,
-						headers: { "Content-Type": "application/json" },
-					},
-				);
-			}
-			throw new Error(`Unexpected fetch URL: ${url}`);
-		});
+					);
+				}
+				if (url === "https://api.resend.com/emails") {
+					return new Response(
+						JSON.stringify({ id: `re_${fetchMock.mock.calls.length}` }),
+						{
+							status: 200,
+							headers: { "Content-Type": "application/json" },
+						},
+					);
+				}
+				throw new Error(`Unexpected fetch URL: ${url}`);
+			},
+		);
 		globalThis.fetch = fetchMock as typeof fetch;
 
 		const { POST } = await import("./route");
@@ -200,17 +202,19 @@ describe("POST /api/support", () => {
 	it("accepts intake when LINEAR_API_KEY is missing and still sends backup email", async () => {
 		vi.stubEnv("LINEAR_API_KEY", "");
 
-		const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-			void init;
-			const url = toUrl(input);
-			if (url === "https://api.resend.com/emails") {
-				return new Response(JSON.stringify({ id: "re_backup_only" }), {
-					status: 200,
-					headers: { "Content-Type": "application/json" },
-				});
-			}
-			throw new Error(`Unexpected fetch URL: ${url}`);
-		});
+		const fetchMock = vi.fn(
+			async (input: RequestInfo | URL, init?: RequestInit) => {
+				void init;
+				const url = toUrl(input);
+				if (url === "https://api.resend.com/emails") {
+					return new Response(JSON.stringify({ id: "re_backup_only" }), {
+						status: 200,
+						headers: { "Content-Type": "application/json" },
+					});
+				}
+				throw new Error(`Unexpected fetch URL: ${url}`);
+			},
+		);
 		globalThis.fetch = fetchMock as typeof fetch;
 
 		const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
@@ -255,20 +259,22 @@ describe("POST /api/support", () => {
 	});
 
 	it("returns 502 when both Linear and backup email delivery fail", async () => {
-		const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-			void init;
-			const url = toUrl(input);
-			if (url === "https://api.linear.app/graphql") {
-				return new Response("linear failure", { status: 500 });
-			}
-			if (url === "https://api.resend.com/emails") {
-				return new Response(JSON.stringify({ message: "resend failed" }), {
-					status: 500,
-					headers: { "Content-Type": "application/json" },
-				});
-			}
-			throw new Error(`Unexpected fetch URL: ${url}`);
-		});
+		const fetchMock = vi.fn(
+			async (input: RequestInfo | URL, init?: RequestInit) => {
+				void init;
+				const url = toUrl(input);
+				if (url === "https://api.linear.app/graphql") {
+					return new Response("linear failure", { status: 500 });
+				}
+				if (url === "https://api.resend.com/emails") {
+					return new Response(JSON.stringify({ message: "resend failed" }), {
+						status: 500,
+						headers: { "Content-Type": "application/json" },
+					});
+				}
+				throw new Error(`Unexpected fetch URL: ${url}`);
+			},
+		);
 		globalThis.fetch = fetchMock as typeof fetch;
 
 		const { POST } = await import("./route");
@@ -295,33 +301,35 @@ describe("POST /api/support", () => {
 	});
 
 	it("uses caller-resolved workspace slug in metadata even if payload slug is spoofed", async () => {
-		const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-			void init;
-			const url = toUrl(input);
-			if (url === "https://api.linear.app/graphql") {
-				return new Response(
-					JSON.stringify({
-						data: {
-							issueCreate: {
-								success: true,
-								issue: {
-									id: "linear-issue-2",
-									url: "https://linear.app/switchbord/issue/BORD-1000/test",
+		const fetchMock = vi.fn(
+			async (input: RequestInfo | URL, init?: RequestInit) => {
+				void init;
+				const url = toUrl(input);
+				if (url === "https://api.linear.app/graphql") {
+					return new Response(
+						JSON.stringify({
+							data: {
+								issueCreate: {
+									success: true,
+									issue: {
+										id: "linear-issue-2",
+										url: "https://linear.app/switchbord/issue/BORD-1000/test",
+									},
 								},
 							},
-						},
-					}),
-					{ status: 200, headers: { "Content-Type": "application/json" } },
-				);
-			}
-			if (url === "https://api.resend.com/emails") {
-				return new Response(JSON.stringify({ id: "re_metadata" }), {
-					status: 200,
-					headers: { "Content-Type": "application/json" },
-				});
-			}
-			throw new Error(`Unexpected fetch URL: ${url}`);
-		});
+						}),
+						{ status: 200, headers: { "Content-Type": "application/json" } },
+					);
+				}
+				if (url === "https://api.resend.com/emails") {
+					return new Response(JSON.stringify({ id: "re_metadata" }), {
+						status: 200,
+						headers: { "Content-Type": "application/json" },
+					});
+				}
+				throw new Error(`Unexpected fetch URL: ${url}`);
+			},
+		);
 		globalThis.fetch = fetchMock as typeof fetch;
 
 		const { POST } = await import("./route");
@@ -354,33 +362,35 @@ describe("POST /api/support", () => {
 			new Error("no_workspace_access"),
 		);
 
-		const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-			void init;
-			const url = toUrl(input);
-			if (url === "https://api.linear.app/graphql") {
-				return new Response(
-					JSON.stringify({
-						data: {
-							issueCreate: {
-								success: true,
-								issue: {
-									id: "linear-issue-3",
-									url: "https://linear.app/switchbord/issue/BORD-1001/test",
+		const fetchMock = vi.fn(
+			async (input: RequestInfo | URL, init?: RequestInit) => {
+				void init;
+				const url = toUrl(input);
+				if (url === "https://api.linear.app/graphql") {
+					return new Response(
+						JSON.stringify({
+							data: {
+								issueCreate: {
+									success: true,
+									issue: {
+										id: "linear-issue-3",
+										url: "https://linear.app/switchbord/issue/BORD-1001/test",
+									},
 								},
 							},
-						},
-					}),
-					{ status: 200, headers: { "Content-Type": "application/json" } },
-				);
-			}
-			if (url === "https://api.resend.com/emails") {
-				return new Response(JSON.stringify({ id: "re_unknown_workspace" }), {
-					status: 200,
-					headers: { "Content-Type": "application/json" },
-				});
-			}
-			throw new Error(`Unexpected fetch URL: ${url}`);
-		});
+						}),
+						{ status: 200, headers: { "Content-Type": "application/json" } },
+					);
+				}
+				if (url === "https://api.resend.com/emails") {
+					return new Response(JSON.stringify({ id: "re_unknown_workspace" }), {
+						status: 200,
+						headers: { "Content-Type": "application/json" },
+					});
+				}
+				throw new Error(`Unexpected fetch URL: ${url}`);
+			},
+		);
 		globalThis.fetch = fetchMock as typeof fetch;
 
 		const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});

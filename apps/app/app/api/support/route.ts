@@ -270,14 +270,8 @@ export const POST = async (request: Request): Promise<NextResponse> => {
 		);
 	}
 
-	const {
-		subject,
-		message,
-		type,
-		workspaceSlug,
-		sendCopyToRequester,
-		clientContext,
-	} = parsed.data;
+	const { subject, message, type, sendCopyToRequester, clientContext } =
+		parsed.data;
 	const userEmail = authState.user?.email ?? "unknown";
 	const callerWorkspace = await resolveCallerWorkspace(authState.userId).catch(
 		() => null,
