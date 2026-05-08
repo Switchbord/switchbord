@@ -2,6 +2,10 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.15.45 — 2026-05-08
+
+- **fix(app):** soften the public-beta shell toward the shadcn sidebar-08 pattern with a light, non-card menu rail, rounded floating content pane, and flex-contained inbox scrolling so the browser page no longer drifts while the composer stays anchored.
+
 ## v0.15.44 — 2026-05-08
 
 - **feat(app):** polish the public-beta shell with an inset dark navigation rail, misted main surface, refined operator search, beta/environment pills, and a full-width avatar account menu.

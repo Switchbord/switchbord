@@ -18,12 +18,13 @@ const expectClasses = (className: string, classes: readonly string[]) => {
 };
 
 describe("inbox layout scroll containment classes", () => {
-	it("locks the desktop inbox to the viewport so the browser page does not scroll", () => {
+	it("lets the app shell own viewport height so only inbox panes scroll", () => {
 		expectClasses(INBOX_VIEWPORT_SHELL_CLASS, [
-			"h-[calc(100dvh-3.5rem)]",
+			"flex-1",
 			"min-h-0",
 			"overflow-hidden",
 		]);
+		expect(INBOX_VIEWPORT_SHELL_CLASS).not.toContain("100dvh");
 		expectClasses(INBOX_WORKSPACE_BODY_CLASS, [
 			"min-h-0",
 			"flex-1",

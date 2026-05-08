@@ -125,11 +125,11 @@ export const UserButton = ({
 				{appearance === "sidebar" ? (
 					<button
 						type="button"
-						className="flex min-h-12 w-full items-center gap-2 rounded-xl border border-white/10 bg-white/[0.035] px-2.5 py-2 text-left text-sidebar-foreground shadow-[inset_0_1px_0_rgba(255,255,255,0.05)] outline-none transition-colors hover:border-emerald-300/25 hover:bg-white/[0.06] focus-visible:ring-2 focus-visible:ring-sidebar-ring disabled:pointer-events-none disabled:opacity-60 group-data-[collapsible=icon]:size-8 group-data-[collapsible=icon]:min-h-8 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:rounded-lg group-data-[collapsible=icon]:p-0"
+						className="flex min-h-12 w-full items-center gap-2 rounded-lg border border-sidebar-border/70 bg-background/65 px-2.5 py-2 text-left text-sidebar-foreground outline-none transition-colors hover:border-emerald-300/45 hover:bg-sidebar-accent focus-visible:ring-2 focus-visible:ring-sidebar-ring disabled:pointer-events-none disabled:opacity-60 group-data-[collapsible=icon]:size-8 group-data-[collapsible=icon]:min-h-8 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:p-0"
 						disabled={isPending}
 					>
-						<Avatar className="size-8 rounded-lg border border-white/10 bg-emerald-400/10 text-emerald-50 group-data-[collapsible=icon]:size-7">
-							<AvatarFallback className="rounded-lg bg-emerald-400/15 text-[11px] font-semibold text-emerald-50">
+						<Avatar className="size-8 rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-700 group-data-[collapsible=icon]:size-7">
+							<AvatarFallback className="rounded-lg bg-emerald-50 text-[11px] font-semibold text-emerald-700">
 								{initials}
 							</AvatarFallback>
 						</Avatar>

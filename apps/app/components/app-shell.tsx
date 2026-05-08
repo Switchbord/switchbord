@@ -251,12 +251,12 @@ export const AppShell = async ({
 								{children}
 							</div>
 						) : (
-							<>
+							<div className="min-h-0 flex-1 overflow-y-auto">
 								<OnboardingRecoveryAlert />
-								<div className="mx-auto flex w-full max-w-[1600px] flex-col gap-6 px-4 md:px-6 py-6">
+								<div className="mx-auto flex w-full max-w-[1600px] flex-col gap-6 px-4 py-6 md:px-6">
 									{children}
 								</div>
-							</>
+							</div>
 						)}
 					</SidebarInset>
 					<CommandPalette />
