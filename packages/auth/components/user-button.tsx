@@ -1,5 +1,9 @@
 "use client";
 
+import {
+	Avatar,
+	AvatarFallback,
+} from "@repo/design-system/components/ui/avatar";
 import { Button } from "@repo/design-system/components/ui/button";
 import {
 	DropdownMenu,
@@ -33,15 +37,31 @@ const defaultLabels: UserButtonLabels = {
 	logOut: "Log out",
 };
 
+const getInitials = (value: string) => {
+	const parts = value.trim().split(/\s+/).filter(Boolean);
+	const source =
+		parts.length > 1 ? `${parts[0]} ${parts[parts.length - 1]}` : value;
+	return (
+		source
+			.split(/[\s@._-]+/)
+			.filter(Boolean)
+			.slice(0, 2)
+			.map((part) => part[0]?.toUpperCase())
+			.join("") || "OP"
+	);
+};
+
 export const UserButton = ({
 	displayName,
 	email: initialEmail,
 	labels = defaultLabels,
 	onBeforeSignOut,
+	appearance = "compact",
 }: {
 	displayName?: string;
 	email?: string | null;
 	labels?: UserButtonLabels;
+	appearance?: "compact" | "sidebar";
 	/** Called synchronously before supabase.auth.signOut() — use to reset analytics identity. */
 	onBeforeSignOut?: () => void;
 }) => {
@@ -66,11 +86,17 @@ export const UserButton = ({
 		});
 	}, [initialEmail, labels.operatorFallback]);
 
-	const label = useMemo(() => {
+	const accountName = useMemo(() => {
+		const name = displayName?.trim();
+		if (name) return name;
+		return email;
+	}, [displayName, email]);
+	const compactLabel = useMemo(() => {
 		const name = displayName?.trim();
 		if (name) return name.split(/\s+/)[0];
 		return email;
 	}, [displayName, email]);
+	const initials = getInitials(accountName);
 
 	const handleSignOut = () => {
 		startTransition(() => {
@@ -96,26 +122,58 @@ export const UserButton = ({
 	return (
 		<DropdownMenu>
 			<DropdownMenuTrigger asChild>
-				<Button
-					variant="outline"
-					size="sm"
-					className="h-8 min-w-0 max-w-full justify-start rounded-md border-emerald-500/25 bg-sidebar/70 px-2.5 text-xs text-sidebar-foreground shadow-xs hover:border-emerald-500/40 hover:bg-emerald-50/60 dark:bg-sidebar/70 dark:hover:bg-emerald-500/10"
-					disabled={isPending}
-				>
-					<span className="truncate">
-						{isPending ? labels.signingOut : label}
-					</span>
-				</Button>
+				{appearance === "sidebar" ? (
+					<button
+						type="button"
+						className="flex min-h-12 w-full items-center gap-2 rounded-xl border border-white/10 bg-white/[0.035] px-2.5 py-2 text-left text-sidebar-foreground shadow-[inset_0_1px_0_rgba(255,255,255,0.05)] outline-none transition-colors hover:border-emerald-300/25 hover:bg-white/[0.06] focus-visible:ring-2 focus-visible:ring-sidebar-ring disabled:pointer-events-none disabled:opacity-60 group-data-[collapsible=icon]:size-8 group-data-[collapsible=icon]:min-h-8 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:rounded-lg group-data-[collapsible=icon]:p-0"
+						disabled={isPending}
+					>
+						<Avatar className="size-8 rounded-lg border border-white/10 bg-emerald-400/10 text-emerald-50 group-data-[collapsible=icon]:size-7">
+							<AvatarFallback className="rounded-lg bg-emerald-400/15 text-[11px] font-semibold text-emerald-50">
+								{initials}
+							</AvatarFallback>
+						</Avatar>
+						<span className="group-data-[collapsible=icon]:hidden grid min-w-0 flex-1 gap-0.5">
+							<span className="truncate text-sm font-medium leading-none">
+								{isPending ? labels.signingOut : accountName}
+							</span>
+							<span className="truncate text-xs leading-none text-sidebar-foreground/55">
+								{email}
+							</span>
+						</span>
+						<span className="group-data-[collapsible=icon]:hidden text-sidebar-foreground/45">
+							⌄
+						</span>
+					</button>
+				) : (
+					<Button
+						variant="outline"
+						size="sm"
+						className="h-8 min-w-0 max-w-full justify-start rounded-md border-emerald-500/25 bg-sidebar/70 px-2.5 text-xs text-sidebar-foreground shadow-xs hover:border-emerald-500/40 hover:bg-emerald-50/60 dark:bg-sidebar/70 dark:hover:bg-emerald-500/10"
+						disabled={isPending}
+					>
+						<span className="truncate">
+							{isPending ? labels.signingOut : compactLabel}
+						</span>
+					</Button>
+				)}
 			</DropdownMenuTrigger>
 			<DropdownMenuContent
 				align="end"
 				side="top"
 				className="w-64 border-emerald-500/25 shadow-md"
 			>
-				<DropdownMenuLabel className="space-y-0.5">
-					<div className="truncate text-sm">{displayName?.trim() || email}</div>
-					<div className="truncate text-xs font-normal text-muted-foreground">
-						{email}
+				<DropdownMenuLabel className="flex items-center gap-2 p-2 font-normal">
+					<Avatar className="size-9 rounded-lg">
+						<AvatarFallback className="rounded-lg text-xs font-semibold">
+							{initials}
+						</AvatarFallback>
+					</Avatar>
+					<div className="grid min-w-0 flex-1 gap-0.5">
+						<div className="truncate text-sm font-medium">{accountName}</div>
+						<div className="truncate text-xs text-muted-foreground">
+							{email}
+						</div>
 					</div>
 				</DropdownMenuLabel>
 				<DropdownMenuSeparator />

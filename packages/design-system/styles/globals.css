@@ -7,11 +7,11 @@
 @custom-variant dark (&:is(.dark *));
 
 :root {
-  --background: oklch(0.985 0 0); /* Mist/Slate base for light */
+  --background: oklch(0.976 0.004 180); /* public-beta mist */
   --foreground: oklch(0.145 0 0);
-  --card: oklch(1 0 0);
+  --card: oklch(0.995 0.002 180);
   --card-foreground: oklch(0.145 0 0);
-  --popover: oklch(1 0 0);
+  --popover: oklch(0.995 0.002 180);
   --popover-foreground: oklch(0.145 0 0);
   --primary: oklch(0.602 0.165 158.744); /* emerald-600 */
   --primary-foreground: oklch(0.985 0 0);
@@ -39,14 +39,14 @@
   --motion-easing-standard: cubic-bezier(0.2, 0, 0.38, 0.9);
   --motion-easing-entrance: cubic-bezier(0, 0, 0.38, 0.9);
   --motion-easing-exit: cubic-bezier(0.2, 0, 1, 0.9);
-  --sidebar: oklch(0.985 0 0); /* near white */
-  --sidebar-foreground: oklch(0.145 0 0); /* near black text */
-  --sidebar-primary: oklch(0.205 0 0);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.97 0 0); /* very light hover */
-  --sidebar-accent-foreground: oklch(0.205 0 0);
-  --sidebar-border: oklch(0.922 0 0); /* light border */
-  --sidebar-ring: oklch(0.708 0 0);
+  --sidebar: oklch(0.205 0.012 190); /* matte beta rail */
+  --sidebar-foreground: oklch(0.86 0.015 180);
+  --sidebar-primary: oklch(0.686 0.134 163.601);
+  --sidebar-primary-foreground: oklch(0.145 0 0);
+  --sidebar-accent: oklch(0.255 0.018 190);
+  --sidebar-accent-foreground: oklch(0.97 0.006 180);
+  --sidebar-border: oklch(0.305 0.02 190);
+  --sidebar-ring: oklch(0.686 0.134 163.601);
 
   --font-weight-bold: 700;
 }
@@ -258,4 +258,77 @@
   width: 2px;
   border-radius: 2px;
   background: var(--primary);
+}
+
+
+/* Public beta shell polish -------------------------------------------------- */
+@layer utilities {
+  .public-beta-shell {
+    background:
+      radial-gradient(circle at 18% 0%, color-mix(in oklch, var(--primary) 10%, transparent) 0, transparent 28rem),
+      linear-gradient(135deg, color-mix(in oklch, var(--background) 92%, white), var(--background));
+  }
+
+  .dark .public-beta-shell {
+    background:
+      radial-gradient(circle at 16% 0%, color-mix(in oklch, var(--primary) 16%, transparent) 0, transparent 30rem),
+      linear-gradient(135deg, oklch(0.11 0.006 210), var(--background));
+  }
+
+  .public-beta-inset {
+    border: 1px solid color-mix(in oklch, var(--border) 82%, transparent);
+    box-shadow: 0 18px 48px color-mix(in oklch, var(--foreground) 9%, transparent);
+  }
+
+  .operator-sidebar-shell [data-sidebar='sidebar'] {
+    border: 1px solid color-mix(in oklch, var(--sidebar-border) 78%, transparent);
+    border-radius: calc(var(--radius-xl) + 0.25rem);
+    box-shadow:
+      inset 0 1px 0 color-mix(in oklch, white 7%, transparent),
+      0 20px 48px color-mix(in oklch, black 18%, transparent);
+    overflow: hidden;
+  }
+
+  .operator-sidebar-active {
+    position: relative;
+    background: color-mix(in oklch, var(--primary) 16%, transparent);
+    color: var(--sidebar-accent-foreground);
+    box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--primary) 18%, transparent);
+  }
+
+  .operator-sidebar-active:hover {
+    background: color-mix(in oklch, var(--primary) 20%, transparent);
+    color: var(--sidebar-accent-foreground);
+  }
+
+  .operator-sidebar-active::before {
+    position: absolute;
+    top: 0.375rem;
+    bottom: 0.375rem;
+    left: 0;
+    width: 2px;
+    border-radius: 999px;
+    background: var(--primary);
+    box-shadow: 0 0 12px color-mix(in oklch, var(--primary) 55%, transparent);
+    content: '';
+  }
+
+  .operator-sidebar-search {
+    border-color: color-mix(in oklch, var(--sidebar-border) 72%, transparent);
+    background: color-mix(in oklch, white 5%, transparent);
+    color: var(--sidebar-foreground);
+    box-shadow: inset 0 1px 0 color-mix(in oklch, white 4%, transparent);
+  }
+
+  .operator-sidebar-search::placeholder {
+    color: color-mix(in oklch, var(--sidebar-foreground) 56%, transparent);
+  }
+
+  .operator-sidebar-assistant {
+    border: 1px solid color-mix(in oklch, var(--primary) 24%, transparent);
+    background:
+      radial-gradient(circle at 15% 15%, color-mix(in oklch, var(--primary) 22%, transparent), transparent 62%),
+      color-mix(in oklch, white 4%, transparent);
+    box-shadow: inset 0 1px 0 color-mix(in oklch, white 7%, transparent);
+  }
 }
