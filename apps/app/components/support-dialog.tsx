@@ -1,6 +1,7 @@
 "use client";
 
 import { Button } from "@repo/design-system/components/ui/button";
+import { Checkbox } from "@repo/design-system/components/ui/checkbox";
 import {
 	Dialog,
 	DialogContent,
@@ -21,7 +22,8 @@ import {
 import { Textarea } from "@repo/design-system/components/ui/textarea";
 import { LifeBuoy, Loader2 } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { version as appVersion } from "../../../package.json";
 
 type SupportType = "bug" | "feature_request" | "question";
 
@@ -29,26 +31,46 @@ interface SupportDialogProps {
 	readonly open: boolean;
 	readonly onOpenChange: (open: boolean) => void;
 	readonly workspaceSlug: string;
+	readonly buildVersion?: string;
 }
 
 export function SupportDialog({
 	open,
 	onOpenChange,
 	workspaceSlug,
+	buildVersion,
 }: SupportDialogProps) {
 	const [subject, setSubject] = useState("");
 	const [message, setMessage] = useState("");
 	const [type, setType] = useState<SupportType>("question");
+	const [sendCopyToRequester, setSendCopyToRequester] = useState(false);
 	const [isSubmitting, setIsSubmitting] = useState(false);
 	const [isSuccess, setIsSuccess] = useState(false);
+	const [isSuccessFading, setIsSuccessFading] = useState(false);
+	const closeTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+	const fadeTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 	const t = useTranslations();
 
+	const clearPendingTimeouts = () => {
+		if (fadeTimeoutRef.current) {
+			clearTimeout(fadeTimeoutRef.current);
+			fadeTimeoutRef.current = null;
+		}
+		if (closeTimeoutRef.current) {
+			clearTimeout(closeTimeoutRef.current);
+			closeTimeoutRef.current = null;
+		}
+	};
+
 	const resetForm = () => {
+		clearPendingTimeouts();
 		setSubject("");
 		setMessage("");
 		setType("question");
+		setSendCopyToRequester(false);
 		setIsSubmitting(false);
 		setIsSuccess(false);
+		setIsSuccessFading(false);
 	};
 
 	const handleOpenChange = (nextOpen: boolean) => {
@@ -57,6 +79,15 @@ export function SupportDialog({
 		}
 		onOpenChange(nextOpen);
 	};
+
+	useEffect(() => {
+		if (!open) {
+			clearPendingTimeouts();
+		}
+		return () => {
+			clearPendingTimeouts();
+		};
+	}, [open]);
 
 	const handleSubmit = async (e: React.FormEvent) => {
 		e.preventDefault();
@@ -72,6 +103,34 @@ export function SupportDialog({
 					message: message.trim(),
 					type,
 					workspaceSlug,
+					sendCopyToRequester,
+					clientContext: {
+						currentPath:
+							typeof window !== "undefined"
+								? window.location.pathname
+								: undefined,
+						currentHash:
+							typeof window !== "undefined" ? window.location.hash : undefined,
+						pageTitle:
+							typeof document !== "undefined" ? document.title : undefined,
+						appVersion,
+						buildVersion,
+						locale:
+							typeof navigator !== "undefined" ? navigator.language : undefined,
+						timezone:
+							typeof Intl !== "undefined"
+								? Intl.DateTimeFormat().resolvedOptions().timeZone
+								: undefined,
+						viewport:
+							typeof window !== "undefined"
+								? `${window.innerWidth}x${window.innerHeight}`
+								: undefined,
+						submittedAt: new Date().toISOString(),
+						userAgent:
+							typeof navigator !== "undefined"
+								? navigator.userAgent
+								: undefined,
+					},
 				}),
 			});
 
@@ -79,8 +138,15 @@ export function SupportDialog({
 				throw new Error("Failed to submit support request");
 			}
 
+			clearPendingTimeouts();
 			setIsSuccess(true);
-			setTimeout(() => handleOpenChange(false), 1500);
+			setIsSuccessFading(false);
+			fadeTimeoutRef.current = setTimeout(() => {
+				setIsSuccessFading(true);
+			}, 0);
+			closeTimeoutRef.current = setTimeout(() => {
+				handleOpenChange(false);
+			}, 1000);
 		} catch (error) {
 			console.error("[support-dialog] Failed to submit:", error);
 		} finally {
@@ -100,7 +166,11 @@ export function SupportDialog({
 				</DialogHeader>
 
 				{isSuccess ? (
-					<div className="flex flex-col items-center gap-2 py-6 text-center">
+					<div
+						className={`flex flex-col items-center gap-2 py-6 text-center transition-opacity duration-1000 ease-out ${
+							isSuccessFading ? "opacity-0" : "opacity-100"
+						}`}
+					>
 						<div className="flex size-12 items-center justify-center rounded-full bg-emerald-500/10">
 							<LifeBuoy className="size-6 text-emerald-500" />
 						</div>
@@ -153,6 +223,24 @@ export function SupportDialog({
 								rows={4}
 								required
 							/>
+						</div>
+
+						<div className="flex items-start gap-2 rounded-md border border-border/70 bg-muted/20 px-3 py-2">
+							<Checkbox
+								id="support-send-copy"
+								checked={sendCopyToRequester}
+								onCheckedChange={(value) =>
+									setSendCopyToRequester(Boolean(value))
+								}
+							/>
+							<div className="grid gap-0.5">
+								<Label htmlFor="support-send-copy" className="text-sm">
+									{t("support.sendCopyToInbox")}
+								</Label>
+								<p className="text-xs text-muted-foreground">
+									{t("support.sendCopyDescription")}
+								</p>
+							</div>
 						</div>
 
 						<DialogFooter>

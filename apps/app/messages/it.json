@@ -93,6 +93,8 @@
 		"cancel": "Annulla",
 		"sending": "Invio in corso…",
 		"sendToTeam": "Invia al team",
+		"sendCopyToInbox": "Send me a copy of this ticket",
+		"sendCopyDescription": "We'll email a copy of the support ticket details to your inbox.",
 		"messageSent": "Messaggio inviato!",
 		"followUpSoon": "Ti risponderemo presto."
 	},
