@@ -206,7 +206,7 @@ export const AppShell = async ({
 		: (breadcrumbs ?? [{ label: title }]);
 
 	return (
-		<SidebarProvider defaultOpen>
+		<SidebarProvider className="public-beta-shell" defaultOpen>
 			<CommandPaletteProvider>
 				{authState.userId ? (
 					<UserIdentify
@@ -226,8 +226,8 @@ export const AppShell = async ({
 					userEmail={authState.user?.email ?? null}
 					buildVersion={resolvedRuntimeStatus.buildVersion}
 				>
-					<SidebarInset>
-						<header className="sticky top-0 z-20 flex h-14 items-center gap-3 border-b bg-background/90 px-4 backdrop-blur">
+					<SidebarInset className="public-beta-inset">
+						<header className="sticky top-0 z-20 flex h-14 items-center gap-3 border-b border-border/70 bg-card/85 px-4 backdrop-blur-xl supports-[backdrop-filter]:bg-card/70">
 							<SidebarTrigger />
 							<Separator className="h-4" orientation="vertical" />
 							<WorkspaceNameBadge

@@ -207,37 +207,58 @@ const isSubItemActive = (
 	return isActivePath(pathname, href);
 };
 
-const ACTIVE_NAV_ITEM =
-	"relative bg-emerald-50 text-emerald-800 hover:bg-emerald-50 hover:text-emerald-900 before:absolute before:left-0 before:top-1.5 before:bottom-1.5 before:w-[2px] before:rounded-r before:bg-primary dark:bg-emerald-500/10 dark:text-emerald-200 dark:hover:bg-emerald-500/15 dark:hover:text-emerald-100";
+const ACTIVE_NAV_ITEM = "operator-sidebar-active";
 
 // ---------------------------------------------------------------------------
 // Logo — shows wordmark when expanded, icon when collapsed
 // ---------------------------------------------------------------------------
 
-function SidebarLogo() {
+function SidebarLogo({
+	environmentLabel,
+}: {
+	readonly environmentLabel: string;
+}) {
 	const { state } = useSidebar();
 	const isCollapsed = state === "collapsed";
 
 	return (
-		<Link href="/inbox" className="flex items-center gap-2 px-2 pb-2 pt-0">
-			{isCollapsed ? (
-				<Image
-					src="/switchbord_icon_transparent.png"
-					alt="Switchbord"
-					width={24}
-					height={24}
-					className="shrink-0"
-				/>
-			) : (
-				<Image
-					src="/switchbord_wordmark_transparent.png"
-					alt="Switchbord"
-					width={168}
-					height={48}
-					className="shrink-0 -translate-y-4"
-				/>
-			)}
-		</Link>
+		<div className="flex min-h-10 items-center gap-2 px-2">
+			<Link
+				href="/inbox"
+				className={cn(
+					"flex min-w-0 items-center rounded-lg outline-none transition-opacity hover:opacity-90 focus-visible:ring-2 focus-visible:ring-sidebar-ring",
+					isCollapsed ? "justify-center" : "flex-1",
+				)}
+			>
+				{isCollapsed ? (
+					<Image
+						src="/switchbord_icon_transparent.png"
+						alt="Switchbord"
+						width={28}
+						height={28}
+						className="shrink-0"
+					/>
+				) : (
+					<Image
+						src="/switchbord_wordmark_transparent.png"
+						alt="Switchbord"
+						width={168}
+						height={48}
+						className="h-8 w-auto shrink-0 object-contain"
+					/>
+				)}
+			</Link>
+			<div className="group-data-[collapsible=icon]:hidden flex shrink-0 items-center gap-1.5">
+				<span className="rounded-full border border-emerald-400/25 bg-emerald-400/10 px-2 py-0.5 text-[10px] font-medium uppercase tracking-[0.16em] text-emerald-100">
+					Beta
+				</span>
+				{environmentLabel !== "Production" ? (
+					<span className="rounded-full border border-white/10 bg-white/[0.04] px-1.5 py-0.5 text-[10px] font-medium text-sidebar-foreground/55">
+						{environmentLabel}
+					</span>
+				) : null}
+			</div>
+		</div>
 	);
 }
 
@@ -246,7 +267,7 @@ function SidebarLogo() {
 // ---------------------------------------------------------------------------
 
 export const OperatorSidebar = ({
-	environmentLabel: _environmentLabel,
+	environmentLabel,
 
 	currentWorkspace,
 	workspaces = [],
@@ -364,26 +385,37 @@ export const OperatorSidebar = ({
 		showSettingsItem;
 
 	return (
-		<Sidebar collapsible="icon">
-			<SidebarHeader className="px-2 py-3">
-				<SidebarLogo />
+		<Sidebar
+			className="operator-sidebar-shell"
+			collapsible="icon"
+			variant="inset"
+		>
+			<SidebarHeader className="gap-3 px-2 py-3">
+				<SidebarLogo environmentLabel={environmentLabel} />
 				<WorkspaceSwitcher
 					currentWorkspace={currentWorkspace}
 					workspaces={workspaces}
 				/>
 			</SidebarHeader>
 
-			<SidebarContent>
-				<SidebarGroup>
+			<SidebarContent className="px-1 pb-2">
+				<SidebarGroup className="group-data-[collapsible=icon]:hidden">
 					<SidebarGroupContent>
-						<SidebarInput
-							id="operator-sidebar-search"
-							name="operator-sidebar-search"
-							value={sidebarSearchQuery}
-							onChange={(event) => setSidebarSearchQuery(event.target.value)}
-							placeholder={t("sidebar.searchNavigation")}
-							className="h-8"
-						/>
+						<div className="relative">
+							<SearchIcon className="-translate-y-1/2 pointer-events-none absolute left-2.5 top-1/2 size-3.5 text-sidebar-foreground/45" />
+							<SidebarInput
+								id="operator-sidebar-search"
+								name="operator-sidebar-search"
+								value={sidebarSearchQuery}
+								onChange={(event) => setSidebarSearchQuery(event.target.value)}
+								placeholder={t("sidebar.searchNavigation")}
+								className="operator-sidebar-search h-9 pl-8 pr-12"
+							/>
+							<KbdGroup className="-translate-y-1/2 pointer-events-none absolute right-2 top-1/2 opacity-70">
+								<Kbd>⌘</Kbd>
+								<Kbd>K</Kbd>
+							</KbdGroup>
+						</div>
 					</SidebarGroupContent>
 				</SidebarGroup>
 				{/* Main nav items (flat) */}
@@ -634,12 +666,13 @@ export const OperatorSidebar = ({
 
 			<SidebarSeparator />
 
-			<SidebarFooter>
+			<SidebarFooter className="gap-3 px-3 pb-3 pt-2">
 				<SidebarMenu>
 					{onMargaretOpen && (
 						<SidebarMenuItem>
 							<SidebarMenuButton
 								type="button"
+								className="operator-sidebar-assistant"
 								onClick={onMargaretOpen}
 								tooltip={`${t("sidebar.margaret")} — AI Assistant`}
 							>
@@ -686,24 +719,23 @@ export const OperatorSidebar = ({
 						</SidebarMenuButton>
 					</SidebarMenuItem>
 					<SidebarMenuItem>
-						<div className="flex w-full items-center px-2 py-1.5">
-							<UserButton
-								displayName={userDisplayName}
-								email={userEmail}
-								onBeforeSignOut={resetPostHogUser}
-								labels={{
-									operatorFallback: t("auth.userButton.operatorFallback"),
-									signingOut: t("auth.userButton.signingOut"),
-									userSettings: t("auth.userButton.userSettings"),
-									language: t("auth.userButton.language"),
-									changePassword: t("auth.userButton.changePassword"),
-									logOut: t("auth.userButton.logOut"),
-								}}
-							/>
-						</div>
+						<UserButton
+							appearance="sidebar"
+							displayName={userDisplayName}
+							email={userEmail}
+							onBeforeSignOut={resetPostHogUser}
+							labels={{
+								operatorFallback: t("auth.userButton.operatorFallback"),
+								signingOut: t("auth.userButton.signingOut"),
+								userSettings: t("auth.userButton.userSettings"),
+								language: t("auth.userButton.language"),
+								changePassword: t("auth.userButton.changePassword"),
+								logOut: t("auth.userButton.logOut"),
+							}}
+						/>
 					</SidebarMenuItem>
 					<SidebarMenuItem>
-						<div className="group-data-[collapsible=icon]:hidden flex flex-col gap-0.5 px-2 pb-1 text-[10px] text-sidebar-foreground/40 font-mono leading-tight">
+						<div className="group-data-[collapsible=icon]:hidden flex flex-col gap-0.5 px-2 pb-1 text-[10px] text-sidebar-foreground/35 font-mono leading-tight">
 							<span>
 								v{appVersion}
 								{buildVersion ? ` · ${buildVersion.slice(0, 12)}` : ""}
