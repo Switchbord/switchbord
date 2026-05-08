@@ -106,7 +106,7 @@ describe("InboxSidebar", () => {
 		);
 		expect(newerRow?.getAttribute("data-unread")).toBe("true");
 		expect(newerRow?.className).toContain("border-l-emerald-500");
-		expect(newerRow?.className).toContain("bg-emerald-50/50");
+		expect(newerRow?.className).toContain("bg-emerald-50/75");
 		expect(screen.getByLabelText("3 unread")).toBeTruthy();
 	});
 
@@ -453,7 +453,7 @@ describe("InboxSidebar", () => {
 		expect(unreadSelectedRow?.getAttribute("data-selected")).toBe("true");
 		expect(unreadSelectedRow?.getAttribute("data-unread")).toBe("true");
 		expect(unreadSelectedRow?.className).toContain("border-l-emerald-500");
-		expect(unreadSelectedRow?.className).toContain("bg-emerald-50/50");
+		expect(unreadSelectedRow?.className).toContain("bg-emerald-50/75");
 		expect(
 			within(unreadSelectedRow as HTMLElement).getByLabelText("3 unread"),
 		).toBeTruthy();
@@ -487,10 +487,10 @@ describe("InboxSidebar", () => {
 		expect(readSelectedRow).toBeTruthy();
 		expect(readSelectedRow?.getAttribute("data-selected")).toBe("true");
 		expect(readSelectedRow?.getAttribute("data-unread")).toBeNull();
-		expect(readSelectedRow?.className).toContain("bg-sidebar-accent");
+		expect(readSelectedRow?.className).toContain("bg-card");
 		expect(readSelectedRow?.className).toContain("border-l-transparent");
 		expect(readSelectedRow?.className).not.toContain("border-l-emerald-500");
-		expect(readSelectedRow?.className).not.toContain("bg-emerald-50/50");
+		expect(readSelectedRow?.className).not.toContain("bg-emerald-50/75");
 		expect(
 			within(readSelectedRow as HTMLElement).queryByLabelText(/unread$/),
 		).toBeNull();

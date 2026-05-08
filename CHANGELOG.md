@@ -2,6 +2,10 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.15.46 — 2026-05-08
+
+- **fix(app):** remove the duplicate top navigation search, enlarge the Switchbord wordmark by 15%, and brighten read inbox rows so unread threads stand out clearly.
+
 ## v0.15.45 — 2026-05-08
 
 - **fix(app):** soften the public-beta shell toward the shadcn sidebar-08 pattern with a light, non-card menu rail, rounded floating content pane, and flex-contained inbox scrolling so the browser page no longer drifts while the composer stays anchored.
