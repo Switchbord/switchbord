@@ -778,7 +778,19 @@ export const InboxWorkspace = ({
 	initialContactId?: string;
 	shouldStartContactConversation?: boolean;
 }) => {
-	const isMobile = useIsMobile();
+	// BORD-626 / BORD-628: useIsMobile() returns false during SSR and resolves
+	// to the real value only after the first useEffect fires on the client.
+	// If we branch the JSX tree on isMobile before hydration completes, React
+	// compares the server-rendered desktop DOM against a mobile tree and throws
+	// a hydration mismatch (BORD-626) which in turn causes removeChild crashes
+	// (BORD-628). Fix: treat isMobile as false until the component has mounted
+	// so the first client paint always matches the SSR output.
+	const isMobileRaw = useIsMobile();
+	const [mounted, setMounted] = useState(false);
+	useEffect(() => {
+		setMounted(true);
+	}, []);
+	const isMobile = mounted && isMobileRaw;
 	const t = useTranslations("inbox.workspace");
 	const [selectedId, setSelectedId] = useState(
 		initialConversationId &&
