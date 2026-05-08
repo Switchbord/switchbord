@@ -2,6 +2,10 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.15.43 — 2026-05-08
+
+- **fix(observability):** Remove deprecated `disableLogger` option from `withSentryConfig`. The replacement (`webpack.treeshake.removeDebugLogging`) is not supported with Turbopack, which this project uses — Turbopack handles dead-code elimination natively. Eliminates the double build warning added in `@sentry/nextjs` v10.
+
 ## v0.15.42 — 2026-05-08
 
 - **fix(csp):** Add explicit `script-src-elem` directive to allowlist PostHog, Fingerprint, Sentry, and Meta Pixel scripts in Chromium v147+ which treats `script-src` and `script-src-elem` as separate directives. Also add explicit Supabase project WSS URL alongside the wildcard to fix Supabase Realtime connections on affected clients. Fixes 2,630+ Sentry CSP violation events. BORD-625.
