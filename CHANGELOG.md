@@ -2,6 +2,13 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.15.42 — 2026-05-08
+
+- **fix(csp):** Add explicit `script-src-elem` directive to allowlist PostHog, Fingerprint, Sentry, and Meta Pixel scripts in Chromium v147+ which treats `script-src` and `script-src-elem` as separate directives. Also add explicit Supabase project WSS URL alongside the wildcard to fix Supabase Realtime connections on affected clients. Fixes 2,630+ Sentry CSP violation events. BORD-625.
+- **fix(stt):** Pass `undefined` instead of `""` to the Stage 2 model `<Select>` when no model is resolved, preventing a Radix UI crash (`A <Select.Item /> must have a value prop that is not an empty string`) on the AI Providers settings page. BORD-629.
+- **fix(mobile):** Wrap `MobileBottomBar` in a class error boundary (`MobileBottomBarIntlBoundary`) that catches `MissingNextIntlClientProviderError` and renders a degraded icon-only nav instead of crashing. Fixes a 31-event burst caused by the component temporarily landing outside the intl provider tree (release 46121570). BORD-630.
+- **fix(inbox):** Add `mounted` state guard to `InboxWorkspace` so `useIsMobile()` returns `false` on first client paint (matching SSR), preventing React hydration mismatches and downstream `removeChild` DOM crashes. Add `apps/app/app/inbox/error.tsx` error boundary so any future server component crashes degrade gracefully with a retry prompt. BORD-626, BORD-627, BORD-628.
+
 ## v0.15.41 — 2026-05-06
 
 - Consolidate Groq API-key management into the shared AI Providers settings page.
