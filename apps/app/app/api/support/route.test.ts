@@ -83,7 +83,8 @@ describe("POST /api/support", () => {
 	});
 
 	it("creates a Linear issue and sends backup + requester-copy emails", async () => {
-		const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+		const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+			void init;
 			const url = toUrl(input);
 			if (url === "https://api.linear.app/graphql") {
 				return new Response(
@@ -199,7 +200,8 @@ describe("POST /api/support", () => {
 	it("accepts intake when LINEAR_API_KEY is missing and still sends backup email", async () => {
 		vi.stubEnv("LINEAR_API_KEY", "");
 
-		const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+		const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+			void init;
 			const url = toUrl(input);
 			if (url === "https://api.resend.com/emails") {
 				return new Response(JSON.stringify({ id: "re_backup_only" }), {
@@ -253,7 +255,8 @@ describe("POST /api/support", () => {
 	});
 
 	it("returns 502 when both Linear and backup email delivery fail", async () => {
-		const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+		const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+			void init;
 			const url = toUrl(input);
 			if (url === "https://api.linear.app/graphql") {
 				return new Response("linear failure", { status: 500 });
@@ -292,7 +295,8 @@ describe("POST /api/support", () => {
 	});
 
 	it("uses caller-resolved workspace slug in metadata even if payload slug is spoofed", async () => {
-		const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+		const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+			void init;
 			const url = toUrl(input);
 			if (url === "https://api.linear.app/graphql") {
 				return new Response(
@@ -350,7 +354,8 @@ describe("POST /api/support", () => {
 			new Error("no_workspace_access"),
 		);
 
-		const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+		const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+			void init;
 			const url = toUrl(input);
 			if (url === "https://api.linear.app/graphql") {
 				return new Response(
