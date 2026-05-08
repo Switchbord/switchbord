@@ -1,7 +1,7 @@
 "use client";
 
 import { usePathname } from "next/navigation";
-import { MobileBottomBar } from "@/components/mobile-bottom-bar";
+import { MobileBottomBarSafe } from "@/components/mobile-bottom-bar";
 
 /**
  * Renders the mobile bottom tab bar on authenticated pages.
@@ -16,5 +16,5 @@ export const MobileBottomBarWrapper = () => {
 		return null;
 	}
 
-	return <MobileBottomBar />;
+	return <MobileBottomBarSafe />;
 };

@@ -45,4 +45,31 @@ describe("SttSettingsPanel", () => {
 		);
 		expect(within(card).getAllByText("Italian (it)").length).toBeGreaterThan(0);
 	});
+
+	it("renders without crashing when post_processing_provider is null (BORD-629)", async () => {
+		vi.stubGlobal(
+			"fetch",
+			vi.fn().mockResolvedValue(
+				jsonResponse({
+					config: {
+						enabled: true,
+						stt_provider: "openai",
+						stt_model: "gpt-4o-mini-transcribe",
+						default_locale: "en",
+						post_processing_enabled: false,
+						post_processing_provider: null,
+						post_processing_model: null,
+						post_processing_reasoning: null,
+						system_prompt: null,
+					},
+				}),
+			),
+		);
+
+		// This must not throw "A <Select.Item /> must have a value prop that is not an empty string"
+		render(<SttSettingsPanel />);
+
+		const card = await screen.findByTestId("stt-settings-card");
+		expect(within(card).getByText("Speech-to-Text")).toBeTruthy();
+	});
 });

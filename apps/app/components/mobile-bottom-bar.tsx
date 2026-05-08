@@ -12,7 +12,7 @@ import type { Route } from "next";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useTranslations } from "next-intl";
-import type { ReactNode } from "react";
+import { Component, type ReactNode } from "react";
 
 interface TabItem {
 	href: Route;
@@ -99,3 +99,68 @@ export const MobileBottomBar = ({
 		</nav>
 	);
 };
+
+// ---------------------------------------------------------------------------
+// Error boundary — guards against the MissingNextIntlClientProviderError that
+// occurred during release 46121570fa5eb40a (BORD-630).  If next-intl context
+// is absent the bar is silently omitted rather than crashing the whole page.
+// ---------------------------------------------------------------------------
+
+interface IntlBoundaryState {
+	hasError: boolean;
+}
+
+class MobileBottomBarIntlBoundary extends Component<
+	{ children: ReactNode },
+	IntlBoundaryState
+> {
+	constructor(props: { children: ReactNode }) {
+		super(props);
+		this.state = { hasError: false };
+	}
+
+	static getDerivedStateFromError(): IntlBoundaryState {
+		return { hasError: true };
+	}
+
+	override componentDidCatch(error: Error) {
+		// Only suppress the specific next-intl provider-missing error; re-throw everything else.
+		if (!error.message?.includes("NextIntlClientProvider")) {
+			throw error;
+		}
+	}
+
+	override render() {
+		if (this.state.hasError) {
+			// Render a bare icon-only nav so mobile users can still navigate.
+			return (
+				<nav
+					className="fixed inset-x-0 bottom-0 z-50 flex md:hidden h-14 items-center justify-around border-t border-border bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/80"
+					aria-label="Navigation"
+				>
+					{tabs.map((tab) => (
+						<Link
+							key={tab.href}
+							href={tab.href}
+							role="tab"
+							className="relative flex flex-col items-center gap-0.5 px-2 py-1 text-[10px] font-medium text-muted-foreground transition-colors hover:text-foreground"
+						>
+							<div className="relative">{tab.icon}</div>
+						</Link>
+					))}
+				</nav>
+			);
+		}
+		return this.props.children;
+	}
+}
+
+/**
+ * MobileBottomBar wrapped in an error boundary that silently catches
+ * MissingNextIntlClientProviderError (BORD-630).
+ */
+export const MobileBottomBarSafe = (props: MobileBottomBarProps) => (
+	<MobileBottomBarIntlBoundary>
+		<MobileBottomBar {...props} />
+	</MobileBottomBarIntlBoundary>
+);
