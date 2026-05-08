@@ -40,4 +40,30 @@ describe("broadcastEvent", () => {
 		});
 		expect(removeChannelMock).toHaveBeenCalledWith(channel);
 	});
+
+	it("logs but does not throw when realtime publish fails", async () => {
+		const error = new Error("realtime unavailable");
+		const httpSend = vi.fn().mockRejectedValue(error);
+		const channel = { httpSend };
+		const consoleError = vi
+			.spyOn(console, "error")
+			.mockImplementation(() => undefined);
+		channelMock.mockReturnValue(channel);
+
+		try {
+			await expect(
+				broadcastEvent("workspace-123", MESSAGE_RECEIVED, {
+					conversationId: "conversation-123",
+				}),
+			).resolves.toBeUndefined();
+
+			expect(consoleError).toHaveBeenCalledWith(
+				"[broadcast] Failed to publish message_received to workspace channel:",
+				error,
+			);
+			expect(removeChannelMock).not.toHaveBeenCalled();
+		} finally {
+			consoleError.mockRestore();
+		}
+	});
 });

@@ -1,13 +1,18 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { MESSAGE_RECEIVED, MESSAGE_STATUS_UPDATED } from "./broadcast-events";
 import { executeOutboxJobInSupabase } from "./supabase-adapter";
 import type { Database } from "./types";
 
 const broadcastEventMock = vi.hoisted(() => vi.fn());
+const classifyAndTagMessageMock = vi.hoisted(() => vi.fn());
 
 vi.mock("./broadcast", () => ({
 	broadcastEvent: broadcastEventMock,
+}));
+
+vi.mock("./classifier", () => ({
+	classifyAndTagMessage: classifyAndTagMessageMock,
 }));
 
 type FakeRow = Record<string, unknown>;
@@ -818,8 +823,14 @@ const buildFakeAdmin = () => {
 };
 
 describe("executeOutboxJobInSupabase scoped webhook broadcasts", () => {
+	beforeEach(() => {
+		broadcastEventMock.mockReset();
+		broadcastEventMock.mockResolvedValue(undefined);
+		classifyAndTagMessageMock.mockReset();
+		classifyAndTagMessageMock.mockResolvedValue(undefined);
+	});
+
 	it("broadcasts per-message inbound and status payloads with client-safe fields", async () => {
-		broadcastEventMock.mockClear();
 		const { admin } = buildScopedBroadcastFakeAdmin();
 
 		await executeOutboxJobInSupabase(admin as never, "job-1");
@@ -860,6 +871,12 @@ describe("executeOutboxJobInSupabase scoped webhook broadcasts", () => {
 		);
 		expect(inboundCall?.[2]).not.toHaveProperty("processedMessages");
 		expect(statusCall?.[2]).not.toHaveProperty("processedStatuses");
+
+		expect(classifyAndTagMessageMock).toHaveBeenCalledWith(
+			"messages-2",
+			"hello",
+			"ws-1",
+		);
 	});
 });
 
