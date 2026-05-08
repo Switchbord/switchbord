@@ -1,7 +1,18 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Database } from "../../../types";
 import { processStoredWebhookEventInSupabase } from "../webhook";
+
+const broadcastEventMock = vi.hoisted(() => vi.fn());
+const classifyAndTagMessageMock = vi.hoisted(() => vi.fn());
+
+vi.mock("../../broadcast", () => ({
+	broadcastEvent: broadcastEventMock,
+}));
+
+vi.mock("../../classifier", () => ({
+	classifyAndTagMessage: classifyAndTagMessageMock,
+}));
 
 type Row = Record<string, unknown>;
 
@@ -312,6 +323,13 @@ const buildFakeAdmin = (message: Row, seed: Partial<Store> = {}) => {
 };
 
 describe("processStoredWebhookEventInSupabase — button replies and consent safety", () => {
+	beforeEach(() => {
+		broadcastEventMock.mockReset();
+		broadcastEventMock.mockResolvedValue(undefined);
+		classifyAndTagMessageMock.mockReset();
+		classifyAndTagMessageMock.mockResolvedValue(undefined);
+	});
+
 	it("does not record a free-text STOP opt-out for a template quick reply and queues normalized buttonId", async () => {
 		const { admin, store } = buildFakeAdmin({
 			type: "button",
