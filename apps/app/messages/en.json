@@ -976,6 +976,7 @@
 				"selected": "{count} selected",
 				"searchPlaceholder": "Search operators…",
 				"loading": "Loading operators…",
+				"refreshing": "Refreshing operators…",
 				"none": "No operators found"
 			},
 			"labelFilter": {
@@ -1185,8 +1186,10 @@
 		},
 		"assign": {
 			"unassigned": "Unassigned",
+			"assignedFallback": "Assigned operator",
 			"searchPlaceholder": "Search operators…",
 			"loading": "Loading operators…",
+			"refreshing": "Refreshing operators…",
 			"noMatching": "No matching operators",
 			"noneFound": "No operators found",
 			"unassign": "Unassign"

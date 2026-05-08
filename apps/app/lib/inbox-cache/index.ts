@@ -45,6 +45,14 @@ export {
 	setLatestUpdatedWatermark,
 	upsertMessages,
 } from "./messages";
+export type { CachedOperatorInfo } from "./operators";
+export {
+	clearCachedOperators,
+	getCachedOperators,
+	replaceCachedOperators,
+	sanitizeOperatorInfo,
+	upsertCachedOperators,
+} from "./operators";
 export type { InboxCacheEventName } from "./posthog";
 export { captureCacheClearEvent, captureCacheEvent } from "./posthog";
 export { clearWorkspaceCache, pruneWorkspaceCache } from "./prune";
@@ -55,6 +63,7 @@ export type {
 	InboxCacheConversationRecord,
 	InboxCacheMessageRecord,
 	InboxCacheMetadataRecord,
+	InboxCacheOperatorRecord,
 	InboxCacheScope,
 	InboxCacheStore,
 	InboxCacheStoreSnapshot,

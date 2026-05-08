@@ -997,7 +997,8 @@
 				"selected": "{count} selected",
 				"searchPlaceholder": "Search operators…",
 				"loading": "Loading operators…",
-				"none": "No operators found"
+				"none": "No operators found",
+				"refreshing": "Refreshing operators…"
 			},
 			"groupsOnly": "Gruppen",
 			"showingGroupsOnly": "Nur Gruppen werden angezeigt",
@@ -1189,7 +1190,9 @@
 			"loading": "Operatoren werden geladen…",
 			"noMatching": "Keine passenden Operatoren",
 			"noneFound": "Keine Operatoren gefunden",
-			"unassign": "Zuweisung entfernen"
+			"unassign": "Zuweisung entfernen",
+			"refreshing": "Refreshing operators…",
+			"assignedFallback": "Assigned operator"
 		},
 		"notes": {
 			"title": "Interne Notizen",

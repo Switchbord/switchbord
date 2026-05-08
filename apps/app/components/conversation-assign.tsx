@@ -20,22 +20,20 @@ import {
 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { CachedOperatorInfo } from "@/lib/inbox-cache";
+import { sanitizeOperatorInfo } from "@/lib/inbox-cache";
+import { useOperatorCache } from "./inbox/operator-cache-context";
 
 // ── Types ──────────────────────────────────────────────────────────────
 
-interface OperatorInfo {
-	readonly id: string;
-	readonly name: string;
-	readonly email: string;
-	readonly avatar: string | null;
-	readonly role: string;
-	readonly openConversationCount: number;
-}
+type OperatorInfo = Omit<CachedOperatorInfo, "cachedAt">;
 
 interface ConversationAssignProps {
 	readonly conversationId: string;
 	readonly currentAssigneeId: string | null;
 	readonly currentAssigneeIds?: readonly string[];
+	readonly workspaceId?: string | null;
+	readonly currentOperatorId?: string | null;
 	readonly onAssignChange?: (operatorId: string | null) => void;
 }
 
@@ -45,41 +43,84 @@ export const ConversationAssign = ({
 	conversationId,
 	currentAssigneeId,
 	currentAssigneeIds,
+	workspaceId,
+	currentOperatorId,
 	onAssignChange,
 }: ConversationAssignProps) => {
 	const t = useTranslations("inbox.assign");
+	const operatorCache = useOperatorCache({
+		workspaceId: workspaceId ?? null,
+		cacheOwnerId: currentOperatorId ?? null,
+	});
 	const [operators, setOperators] = useState<OperatorInfo[]>([]);
-	const [isLoading, setIsLoading] = useState(true);
+	const [authoritativeOperatorIds, setAuthoritativeOperatorIds] = useState<
+		ReadonlySet<string>
+	>(() => new Set());
+	const [isRefreshingOperators, setIsRefreshingOperators] = useState(false);
 	const [isOpen, setIsOpen] = useState(false);
 	const [search, setSearch] = useState("");
 	const [isSubmitting, setIsSubmitting] = useState(false);
 	const searchInputRef = useRef<HTMLInputElement>(null);
 
-	// Fetch operators when popover opens
+	// Cached-first operators: show the historical list immediately, then refresh
+	// from the authoritative workspace route in the background every time the
+	// assignment menu opens.
 	useEffect(() => {
 		if (!isOpen) return;
+		let cancelled = false;
 
 		const fetchOperators = async () => {
+			setIsRefreshingOperators(true);
+			setAuthoritativeOperatorIds(new Set());
 			try {
+				const cached = await operatorCache
+					?.readCachedOperators()
+					.catch(() => []);
+				if (!cancelled) {
+					setOperators(cached ?? []);
+				}
+
 				const response = await fetch("/api/workspaces/operators", {
 					cache: "no-store",
 				});
+				if (response.status === 401 || response.status === 403) {
+					await operatorCache.clearCachedOperators();
+					if (!cancelled) {
+						setOperators([]);
+						setAuthoritativeOperatorIds(new Set());
+					}
+					return;
+				}
 				if (!response.ok) {
 					throw new Error(`fetch_failed_${response.status}`);
 				}
 				const payload = (await response.json()) as {
 					operators?: OperatorInfo[];
 				};
-				setOperators(payload.operators ?? []);
+				const nextOperators = (payload.operators ?? []).map((operator) =>
+					sanitizeOperatorInfo(operator),
+				);
+				if (!cancelled) {
+					setOperators(nextOperators);
+					setAuthoritativeOperatorIds(
+						new Set(nextOperators.map((operator) => operator.id)),
+					);
+				}
+				await operatorCache.replaceCachedOperators(nextOperators);
 			} catch {
-				// Silently ignore; will retry on next open
+				// Keep the cached list visible; retry next open.
 			} finally {
-				setIsLoading(false);
+				if (!cancelled) {
+					setIsRefreshingOperators(false);
+				}
 			}
 		};
 
 		void fetchOperators();
-	}, [isOpen]);
+		return () => {
+			cancelled = true;
+		};
+	}, [isOpen, operatorCache]);
 
 	// Focus search input when popover opens
 	useEffect(() => {
@@ -105,6 +146,7 @@ export const ConversationAssign = ({
 	const handleAssign = useCallback(
 		async (operatorId: string | null) => {
 			if (isSubmitting) return;
+			if (operatorId && !authoritativeOperatorIds.has(operatorId)) return;
 			setIsSubmitting(true);
 
 			try {
@@ -133,7 +175,7 @@ export const ConversationAssign = ({
 				setIsSubmitting(false);
 			}
 		},
-		[conversationId, isSubmitting, onAssignChange],
+		[conversationId, authoritativeOperatorIds, isSubmitting, onAssignChange],
 	);
 
 	const handleUnassign = useCallback(() => {
@@ -151,14 +193,14 @@ export const ConversationAssign = ({
 				(id) =>
 					operators.find((op) => op.id === id) ?? {
 						id,
-						name: id.slice(0, 8),
-						email: id,
+						name: t("assignedFallback"),
+						email: "",
 						avatar: null,
 						role: "user",
 						openConversationCount: 0,
 					},
 			),
-		[operators, selectedAssigneeIds],
+		[operators, selectedAssigneeIds, t],
 	);
 
 	const assignLabel = currentAssignees.length
@@ -167,6 +209,7 @@ export const ConversationAssign = ({
 	const shouldShowSearch = operators.length > 15 || search.length > 0;
 	const operatorListHeightClass =
 		filteredOperators.length > 15 ? "h-[33rem]" : "max-h-[33rem]";
+	const canAssignOperators = authoritativeOperatorIds.size > 0;
 
 	return (
 		<Popover open={isOpen} onOpenChange={setIsOpen}>
@@ -202,7 +245,7 @@ export const ConversationAssign = ({
 					{/* Operator list */}
 					<ScrollArea className={operatorListHeightClass}>
 						<div className="p-1">
-							{isLoading ? (
+							{filteredOperators.length === 0 && isRefreshingOperators ? (
 								<div className="px-2 py-3 text-xs text-muted-foreground">
 									{t("loading")}
 								</div>
@@ -215,6 +258,9 @@ export const ConversationAssign = ({
 									const isCurrentAssignee = selectedAssigneeIds.includes(
 										operator.id,
 									);
+									const canAssignOperator =
+										canAssignOperators &&
+										authoritativeOperatorIds.has(operator.id);
 
 									return (
 										<button
@@ -225,8 +271,10 @@ export const ConversationAssign = ({
 													? "bg-emerald-50 text-emerald-900 before:absolute before:left-0 before:top-1.5 before:bottom-1.5 before:w-[3px] before:rounded-r before:bg-emerald-500 hover:bg-emerald-50 dark:bg-emerald-500/10 dark:text-emerald-100 dark:hover:bg-emerald-500/15"
 													: ""
 											}`}
-											disabled={isSubmitting}
-											onClick={() => void handleAssign(operator.id)}
+											disabled={isSubmitting || !canAssignOperator}
+											onClick={() => {
+												if (canAssignOperator) void handleAssign(operator.id);
+											}}
 										>
 											<Avatar className="size-6">
 												<AvatarFallback className="text-[0.6rem]">
@@ -254,6 +302,14 @@ export const ConversationAssign = ({
 							)}
 						</div>
 					</ScrollArea>
+					{isRefreshingOperators && filteredOperators.length > 0 ? (
+						<div className="flex items-center justify-center gap-1 border-t border-border px-2 py-1.5 text-[10px] text-muted-foreground">
+							<span className="size-1 rounded-full bg-current animate-bounce [animation-delay:-0.2s]" />
+							<span className="size-1 rounded-full bg-current animate-bounce [animation-delay:-0.1s]" />
+							<span className="size-1 rounded-full bg-current animate-bounce" />
+							<span className="sr-only">{t("refreshing")}</span>
+						</div>
+					) : null}
 
 					{/* Unassign option */}
 					{selectedAssigneeIds.length > 0 && (

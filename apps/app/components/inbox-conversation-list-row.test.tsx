@@ -70,6 +70,7 @@ const makeConversation = (
 const baseProps = {
 	isSelected: false,
 	labels: undefined,
+	locale: "en",
 	mutedLabel: "Muted",
 	mutedIndefinitelyLabel: "Muted indefinitely",
 	metaAdLabel: "From Meta ad",

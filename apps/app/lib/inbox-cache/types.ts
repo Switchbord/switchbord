@@ -74,11 +74,24 @@ export interface LatestMessageWatermark {
 	readonly messageId: string;
 }
 
+export interface InboxCacheOperatorRecord extends InboxCacheScope {
+	readonly key: string;
+	readonly scopeKey: string;
+	readonly operatorId: string;
+	readonly name: string;
+	readonly email: string;
+	readonly avatar: string | null;
+	readonly role: string;
+	readonly openConversationCount: number;
+	readonly cachedAt: string;
+}
+
 export interface InboxCacheStoreSnapshot {
 	readonly conversations: readonly InboxCacheConversationRecord[];
 	readonly messages: readonly InboxCacheMessageRecord[];
 	readonly syncStates: readonly InboxCacheSyncStateRecord[];
 	readonly metadata: readonly InboxCacheMetadataRecord[];
+	readonly operators?: readonly InboxCacheOperatorRecord[];
 }
 
 export interface InboxCacheStore {
@@ -86,6 +99,11 @@ export interface InboxCacheStore {
 		records: readonly InboxCacheConversationRecord[],
 	): Promise<void>;
 	upsertMessages(records: readonly InboxCacheMessageRecord[]): Promise<void>;
+	replaceOperators(
+		scope: InboxCacheScope,
+		records: readonly InboxCacheOperatorRecord[],
+	): Promise<void>;
+	upsertOperators(records: readonly InboxCacheOperatorRecord[]): Promise<void>;
 	upsertSyncState(record: InboxCacheSyncStateRecord): Promise<void>;
 	upsertMetadata(record: InboxCacheMetadataRecord): Promise<void>;
 	getConversationMessages(
@@ -95,6 +113,7 @@ export interface InboxCacheStore {
 	getConversations(
 		scope: InboxCacheScope,
 	): Promise<InboxCacheConversationRecord[]>;
+	getOperators(scope: InboxCacheScope): Promise<InboxCacheOperatorRecord[]>;
 	getMessagesPage(input: GetMessagesPageInput): Promise<GetMessagesPageResult>;
 	deleteMessages(keys: readonly string[]): Promise<number>;
 	deleteConversations(keys: readonly string[]): Promise<number>;
