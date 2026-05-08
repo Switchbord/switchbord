@@ -717,6 +717,7 @@ export const OperatorSidebar = ({
 				open={isSupportOpen}
 				onOpenChange={setIsSupportOpen}
 				workspaceSlug={currentWorkspace.slug}
+				buildVersion={buildVersion}
 			/>
 		</Sidebar>
 	);

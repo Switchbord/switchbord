@@ -93,6 +93,8 @@
 		"cancel": "Cancel",
 		"sending": "Sending…",
 		"sendToTeam": "Send to team",
+		"sendCopyToInbox": "Send me a copy of this ticket",
+		"sendCopyDescription": "We'll email a copy of the support ticket details to your inbox.",
 		"messageSent": "Message sent!",
 		"followUpSoon": "We'll follow up soon."
 	},
