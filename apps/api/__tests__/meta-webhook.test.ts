@@ -1,5 +1,6 @@
 import { createHmac } from "node:crypto";
 import {
+	queueOutboxJob,
 	recordWebhookEvent,
 	resolveWorkspaceByPhoneNumberId,
 } from "@repo/database";
@@ -186,4 +187,28 @@ test("accepts valid webhook payloads and reports ingestion counts", async () => 
 		outboxJobId: expect.any(String),
 		requestId: expect.any(String),
 	});
+});
+
+test("keeps campaign responder draft bridge default-off during webhook ingestion", async () => {
+	process.env.WEBHOOK_SIGNATURE_SECRET = "super-secret";
+	vi.mocked(queueOutboxJob).mockClear();
+	const signature = `sha256=${createHmac("sha256", process.env.WEBHOOK_SIGNATURE_SECRET).update(rawBody).digest("hex")}`;
+
+	const response = await POST(
+		new Request("http://localhost/webhooks/meta?w=ws-test", {
+			method: "POST",
+			headers: {
+				"content-type": "application/json",
+				"x-hub-signature-256": signature,
+			},
+			body: rawBody,
+		}),
+	);
+
+	expect(response.status).toBe(200);
+	const queuedJobTypes = vi
+		.mocked(queueOutboxJob)
+		.mock.calls.map(([input]) => input.jobType);
+	expect(queuedJobTypes).toContain("process_webhook_event");
+	expect(queuedJobTypes).not.toContain("campaign.responder.draft");
 });

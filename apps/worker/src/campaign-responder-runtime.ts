@@ -1,0 +1,179 @@
+import {
+	type createAdminClient,
+	readWorkspaceSecret,
+	runCampaignResponderDraftInSupabase,
+} from "@repo/database";
+import {
+	classifyFuturaReply,
+	type FuturaClassifierResult,
+	type OutboxJob,
+} from "@repo/domain";
+
+const AI_MODULE = "@repo/ai";
+
+type AdminClient = ReturnType<typeof createAdminClient>;
+
+type CampaignResponderDraftJobPayload = {
+	readonly inboundMessageId?: string | null;
+	readonly campaignId?: string | null;
+	readonly campaignRecipientId?: string | null;
+	readonly agentId?: string | null;
+	readonly agentVersion?: string | null;
+	readonly modelProvider?: "anthropic" | "openai" | "openrouter" | null;
+	readonly modelId?: string | null;
+	readonly enabled?: boolean;
+};
+
+export const parseCampaignResponderDraftJobPayload = (
+	payload: unknown,
+): CampaignResponderDraftJobPayload => {
+	const record =
+		payload && typeof payload === "object" && !Array.isArray(payload)
+			? (payload as Record<string, unknown>)
+			: {};
+	const modelProvider =
+		record.modelProvider === "anthropic" ||
+		record.modelProvider === "openai" ||
+		record.modelProvider === "openrouter"
+			? record.modelProvider
+			: null;
+	return {
+		inboundMessageId:
+			typeof record.inboundMessageId === "string"
+				? record.inboundMessageId
+				: null,
+		campaignId:
+			typeof record.campaignId === "string" ? record.campaignId : null,
+		campaignRecipientId:
+			typeof record.campaignRecipientId === "string"
+				? record.campaignRecipientId
+				: null,
+		agentId: typeof record.agentId === "string" ? record.agentId : null,
+		agentVersion:
+			typeof record.agentVersion === "string" ? record.agentVersion : null,
+		modelProvider,
+		modelId: typeof record.modelId === "string" ? record.modelId : null,
+		enabled: record.enabled === true,
+	};
+};
+
+const secretKindForProvider = (
+	provider: "anthropic" | "openai" | "openrouter",
+): "anthropic-api-key" | "openai-api-key" | "openrouter-api-key" => {
+	if (provider === "openai") return "openai-api-key";
+	if (provider === "openrouter") return "openrouter-api-key";
+	return "anthropic-api-key";
+};
+
+export const runCampaignResponderDraftJob = async (input: {
+	readonly admin: AdminClient;
+	readonly job: OutboxJob;
+	readonly payload: CampaignResponderDraftJobPayload;
+}): Promise<{ readonly jobType: string; readonly summary: string }> => {
+	const { admin, job, payload } = input;
+
+	if (payload.enabled !== true) {
+		return {
+			jobType: job.jobType,
+			summary: `campaign.responder.draft disabled for job ${job.id}`,
+		};
+	}
+
+	if (!payload.inboundMessageId) {
+		throw new Error(
+			`campaign.responder.draft job ${job.id} missing inboundMessageId`,
+		);
+	}
+	if (!payload.campaignId || !payload.campaignRecipientId) {
+		throw new Error(
+			`campaign.responder.draft job ${job.id} missing campaign attribution`,
+		);
+	}
+
+	const modelProvider = payload.modelProvider ?? "anthropic";
+	const modelId = payload.modelId ?? "claude-3-5-haiku-20241022";
+
+	const result = await runCampaignResponderDraftInSupabase(admin, {
+		workspaceId: job.workspaceId,
+		inboundMessageId: payload.inboundMessageId,
+		agentId: payload.agentId ?? null,
+		agentVersion: payload.agentVersion ?? undefined,
+		executeResponder: async (executorInput) => {
+			const campaignContext = executorInput.campaignContext;
+			const contextRecord = campaignContext as {
+				readonly campaign?: { readonly id?: string } | null;
+				readonly campaignRecipient?: { readonly id?: string } | null;
+				readonly inbound?: {
+					readonly body?: string;
+					readonly buttonId?: string | null;
+				};
+				readonly contact?: { readonly subscriberStatus?: string | null } | null;
+			};
+			if (
+				payload.campaignId &&
+				contextRecord.campaign?.id !== payload.campaignId
+			) {
+				throw new Error(
+					`campaign.responder.draft job ${job.id}: campaign mismatch`,
+				);
+			}
+			if (
+				payload.campaignRecipientId &&
+				contextRecord.campaignRecipient?.id !== payload.campaignRecipientId
+			) {
+				throw new Error(
+					`campaign.responder.draft job ${job.id}: campaign recipient mismatch`,
+				);
+			}
+			const apiKey = await readWorkspaceSecret({
+				workspaceId: job.workspaceId,
+				kind: secretKindForProvider(modelProvider),
+				fallbackValue:
+					process.env[
+						secretKindForProvider(modelProvider)
+							.toUpperCase()
+							.replaceAll("-", "_") as keyof NodeJS.ProcessEnv
+					],
+			});
+
+			if (!apiKey) {
+				throw new Error(
+					`campaign.responder.draft job ${job.id}: no API key found for provider ${modelProvider}`,
+				);
+			}
+
+			const { runFuturaResponderExecutor } = (await import(AI_MODULE)) as {
+				readonly runFuturaResponderExecutor: (input: {
+					readonly campaignContext: unknown;
+					readonly classifierResult: FuturaClassifierResult;
+					readonly inboundText: string;
+					readonly inboundMessageId: string;
+					readonly model: {
+						readonly provider: typeof modelProvider;
+						readonly modelId: string;
+						readonly apiKey: string;
+					};
+				}) => Promise<unknown>;
+			};
+
+			const inboundText = contextRecord.inbound?.body ?? "";
+			const classifierResult = classifyFuturaReply({
+				replyText: inboundText,
+				buttonPayload: contextRecord.inbound?.buttonId ?? null,
+				isOptedOut: contextRecord.contact?.subscriberStatus === "unsubscribed",
+			});
+			return runFuturaResponderExecutor({
+				campaignContext,
+				classifierResult,
+				inboundText,
+				inboundMessageId: payload.inboundMessageId as string,
+				model: { provider: modelProvider, modelId, apiKey },
+			});
+		},
+	});
+
+	return {
+		jobType: job.jobType,
+		summary: `campaign.responder.draft ${result.action} inbound=${payload.inboundMessageId} draft=${result.draftId ?? "none"}`,
+	};
+};

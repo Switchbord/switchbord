@@ -5,7 +5,9 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 const nowIso = () => new Date().toISOString();
 
-const mockOutboxJob = (overrides: Record<string, unknown> = {}) => ({
+const mockOutboxJob = (
+	overrides: Record<string, unknown> = {},
+): Record<string, unknown> => ({
 	id: randomUUID(),
 	workspaceId: "workspace-1",
 	jobType: "process_webhook_event",
@@ -27,6 +29,11 @@ const mockFailOutboxJob = vi.fn();
 const mockRateLimitOutboxJob = vi.fn();
 const mockGetOutboxBacklogSnapshot = vi.fn();
 const mockListOutboxJobs = vi.fn();
+const mockCreateAdminClient = vi.fn();
+const mockRunCampaignResponderDraftJob = vi.hoisted(() => vi.fn());
+const mockParseCampaignResponderDraftJobPayload = vi.hoisted(() =>
+	vi.fn((payload) => payload),
+);
 
 const createMockLogger = (): Logger => ({
 	debug: vi.fn(),
@@ -35,9 +42,16 @@ const createMockLogger = (): Logger => ({
 	warn: vi.fn(),
 });
 
+vi.mock("./campaign-responder-runtime", () => ({
+	parseCampaignResponderDraftJobPayload:
+		mockParseCampaignResponderDraftJobPayload,
+	runCampaignResponderDraftJob: mockRunCampaignResponderDraftJob,
+}));
+
 // Mock @repo/database so tests don't need a real Supabase connection
 vi.mock("@repo/database", () => ({
 	claimNextOutboxJob: mockClaimNextOutboxJob,
+	createAdminClient: mockCreateAdminClient,
 	completeOutboxJob: mockCompleteOutboxJob,
 	executeOutboxJob: mockExecuteOutboxJob,
 	failOutboxJob: mockFailOutboxJob,
@@ -61,6 +75,13 @@ describe("worker cycle", () => {
 			pendingCount: 0,
 		});
 		mockListOutboxJobs.mockReset();
+		mockCreateAdminClient.mockReset();
+		mockCreateAdminClient.mockReturnValue({ from: vi.fn() });
+		mockRunCampaignResponderDraftJob.mockReset();
+		mockParseCampaignResponderDraftJobPayload.mockClear();
+		mockParseCampaignResponderDraftJobPayload.mockImplementation(
+			(payload) => payload,
+		);
 	});
 
 	afterEach(() => {
@@ -100,6 +121,49 @@ describe("worker cycle", () => {
 		expect(mockClaimNextOutboxJob).toHaveBeenCalled();
 		expect(mockExecuteOutboxJob).toHaveBeenCalled();
 		expect(mockCompleteOutboxJob).toHaveBeenCalled();
+	});
+
+	test("routes campaign.responder.draft jobs to the worker campaign responder runtime", async () => {
+		const pendingJob = mockOutboxJob({
+			id: "campaign-responder-job-1",
+			jobType: "campaign.responder.draft",
+			payload: { enabled: true, inboundMessageId: "inbound-1" },
+		});
+		mockClaimNextOutboxJob.mockResolvedValueOnce({
+			...pendingJob,
+			status: "running",
+			startedAt: nowIso(),
+			attemptCount: 1,
+		});
+		mockRunCampaignResponderDraftJob.mockResolvedValueOnce({
+			jobType: "campaign.responder.draft",
+			summary: "created campaign responder draft",
+		});
+		mockCompleteOutboxJob.mockResolvedValueOnce({
+			...pendingJob,
+			status: "completed",
+			finishedAt: nowIso(),
+		});
+
+		const { runWorkerCycle } = await import("./worker");
+		await runWorkerCycle();
+
+		expect(mockExecuteOutboxJob).not.toHaveBeenCalled();
+		expect(mockParseCampaignResponderDraftJobPayload).toHaveBeenCalledWith(
+			pendingJob.payload,
+		);
+		expect(mockRunCampaignResponderDraftJob).toHaveBeenCalledWith(
+			expect.objectContaining({
+				job: expect.objectContaining({
+					id: "campaign-responder-job-1",
+					jobType: "campaign.responder.draft",
+				}),
+				payload: pendingJob.payload,
+			}),
+		);
+		expect(mockCompleteOutboxJob).toHaveBeenCalledWith(
+			"campaign-responder-job-1",
+		);
 	});
 
 	test("logs queue and scheduled latency with safe job metadata when claiming a job", async () => {

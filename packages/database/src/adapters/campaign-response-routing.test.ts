@@ -812,6 +812,96 @@ describe("executeCampaignResponseRouteInSupabase", () => {
 		});
 	});
 
+	it("does not queue campaign responder draft bridge when route metadata keeps responder automation disabled", async () => {
+		const db = createBaseDb({
+			campaigns: [
+				{
+					id: "campaign-1",
+					workspace_id: "ws-1",
+					channel_id: "channel-1",
+					metadata: {
+						...metadata,
+						responderAutomation: { enabled: false },
+					},
+				},
+			],
+		});
+
+		await expect(executeRoute(db, "futura_not_booked")).resolves.toMatchObject({
+			handled: true,
+			buttonId: "futura_not_booked",
+		});
+		expect(db.outbox_jobs).toEqual(
+			expect.not.arrayContaining([
+				expect.objectContaining({ job_type: "campaign.responder.draft" }),
+			]),
+		);
+	});
+
+	it("queues one default-off campaign.responder.draft job when campaign responder automation is explicitly enabled", async () => {
+		const db = createBaseDb({
+			campaigns: [
+				{
+					id: "campaign-1",
+					workspace_id: "ws-1",
+					channel_id: "channel-1",
+					metadata: {
+						...metadata,
+						responderAutomation: {
+							enabled: true,
+							agentId: "agent-1",
+							agentVersion: "futura-pilot:v1",
+							modelProvider: "anthropic",
+							modelId: "claude-3-5-haiku-20241022",
+						},
+					},
+				},
+			],
+		});
+
+		await expect(executeRoute(db, "futura_not_booked")).resolves.toMatchObject({
+			handled: true,
+			buttonId: "futura_not_booked",
+		});
+		expect(
+			db.outbox_jobs.filter(
+				(job) => job.job_type === "campaign.responder.draft",
+			),
+		).toEqual([
+			expect.objectContaining({
+				workspace_id: "ws-1",
+				job_type: "campaign.responder.draft",
+				dedupe_key:
+					"campaign.responder.draft:campaign-1:recipient-1:inbound-1:futura-pilot:v1",
+				payload: expect.objectContaining({
+					enabled: true,
+					inboundMessageId: "inbound-1",
+					agentId: "agent-1",
+					agentVersion: "futura-pilot:v1",
+					campaignId: "campaign-1",
+					campaignRecipientId: "recipient-1",
+					modelProvider: "anthropic",
+					modelId: "claude-3-5-haiku-20241022",
+				}),
+			}),
+		]);
+		expect(db.outbox_jobs).toEqual(
+			expect.not.arrayContaining([
+				expect.objectContaining({ job_type: "message.dispatch" }),
+			]),
+		);
+
+		await expect(executeRoute(db, "futura_not_booked")).resolves.toMatchObject({
+			handled: true,
+			duplicate: true,
+		});
+		expect(
+			db.outbox_jobs.filter(
+				(job) => job.job_type === "campaign.responder.draft",
+			),
+		).toHaveLength(1);
+	});
+
 	it("safely no-ops unknown buttons and unknown campaign source without side effects", async () => {
 		const unknownButtonDb = createBaseDb();
 		await expect(

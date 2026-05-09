@@ -11,6 +11,10 @@ import {
 import { JobQueue, parseWorkerEnv, type WorkerEnv } from "@repo/domain";
 import { createLogger } from "@repo/observability";
 import {
+	parseCampaignResponderDraftJobPayload,
+	runCampaignResponderDraftJob,
+} from "./campaign-responder-runtime";
+import {
 	parseResponseAiAgentJobPayload,
 	runResponseAiAgentJob,
 } from "./response-ai-runtime";
@@ -19,7 +23,7 @@ import {
 // packages (packages/database, packages/whatsapp, etc.) change code the
 // worker depends on. Railway watches packages/**, but keeping this marker
 // visible in startup logs makes it easy to prove which worker build is live.
-const WORKER_BUILD_MARKER = "bord-flow-bubble-response-ai-runtime" as const;
+const WORKER_BUILD_MARKER = "bord-response-ai-campaign-draft-bridge" as const;
 
 type SafeOutboxJobMetrics = {
 	readonly jobId: string;
@@ -145,14 +149,22 @@ export const runWorkerCycle = async (
 
 	try {
 		logger.info("Processing outbox job", jobMetrics);
-		const result =
-			job.jobType === "agent.run"
-				? await runResponseAiAgentJob({
-						admin: createAdminClient(),
-						job,
-						payload: parseResponseAiAgentJobPayload(job.payload),
-					})
-				: await executeOutboxJob(job.id);
+		let result: { readonly jobType: string; readonly summary: string } | null;
+		if (job.jobType === "agent.run") {
+			result = await runResponseAiAgentJob({
+				admin: createAdminClient(),
+				job,
+				payload: parseResponseAiAgentJobPayload(job.payload),
+			});
+		} else if (job.jobType === "campaign.responder.draft") {
+			result = await runCampaignResponderDraftJob({
+				admin: createAdminClient(),
+				job,
+				payload: parseCampaignResponderDraftJobPayload(job.payload),
+			});
+		} else {
+			result = await executeOutboxJob(job.id);
+		}
 		const executionDurationMs = safeDurationMs(
 			executionStartedAt,
 			new Date().toISOString(),
