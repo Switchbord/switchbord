@@ -523,6 +523,7 @@ export interface OutboxJob {
 	readonly dedupeKey?: string;
 	readonly lastError?: string;
 	readonly payloadSummary: string;
+	readonly payload?: unknown;
 }
 
 export interface AuditLogEntry {

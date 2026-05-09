@@ -201,6 +201,7 @@ export const mapOutboxRow = (row: Row<"outbox_jobs">): OutboxJob => ({
 	dedupeKey: row.dedupe_key ?? undefined,
 	lastError: row.last_error ?? undefined,
 	payloadSummary: summarizeJobPayload(row.payload),
+	payload: row.payload,
 });
 
 export const mapAuditRow = (row: Row<"audit_logs">): AuditLogEntry => {

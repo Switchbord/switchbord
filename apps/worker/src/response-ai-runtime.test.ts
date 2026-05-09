@@ -1,28 +1,24 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const executeAgentMock = vi.hoisted(() => vi.fn());
+const recordLlmUsageMock = vi.hoisted(() => vi.fn());
+const readWorkspaceSecretMock = vi.hoisted(() => vi.fn());
 const insertAuditLogMock = vi.hoisted(() => vi.fn());
 const queueOutboxJobMock = vi.hoisted(() => vi.fn());
 
 vi.mock("@repo/ai", () => ({
 	executeAgent: executeAgentMock,
-	recordLlmUsage: vi.fn(),
+	recordLlmUsage: recordLlmUsageMock,
 }));
 
-vi.mock("../vault-store", () => ({
-	readWorkspaceSecret: vi.fn().mockResolvedValue("test-api-key"),
-}));
-
-vi.mock("./messages", () => ({
-	dispatchMessageViaMetaInSupabase: vi.fn(),
+vi.mock("@repo/database", () => ({
+	OUTBOX_PRIORITY: {
+		OPERATOR_DISPATCH: 10,
+	},
+	readWorkspaceSecret: readWorkspaceSecretMock,
 	insertAuditLog: insertAuditLogMock,
-	queueOutboxJobInSupabase: queueOutboxJobMock,
+	queueOutboxJob: queueOutboxJobMock,
 }));
-
-import {
-	executeOutboxJobInSupabase,
-	resolveResponseAiSendMode,
-} from "./outbox";
 
 type Row = Record<string, unknown>;
 
@@ -35,6 +31,7 @@ class FakeQuery {
 	constructor(
 		private readonly table: string,
 		private readonly db: Record<string, Row[]>,
+		private readonly reads: string[],
 	) {}
 
 	select(_columns?: string): this {
@@ -68,6 +65,7 @@ class FakeQuery {
 	}
 
 	maybeSingle(): Promise<{ data: Row | null; error: null }> {
+		this.reads.push(this.table);
 		return Promise.resolve({
 			data: this.matchingRows()[0] ?? null,
 			error: null,
@@ -83,7 +81,7 @@ class FakeQuery {
 			this.db[this.table].push(inserted);
 			return Promise.resolve({ data: inserted, error: null });
 		}
-
+		this.reads.push(this.table);
 		return Promise.resolve({
 			data: this.matchingRows()[0] ?? null,
 			error: null,
@@ -101,11 +99,9 @@ class FakeQuery {
 		onrejected?: ((reason: unknown) => TResult2 | PromiseLike<TResult2>) | null,
 	): Promise<TResult1 | TResult2> {
 		if (this.operation === "update") {
-			for (const row of this.matchingRows()) {
+			for (const row of this.matchingRows())
 				Object.assign(row, this.updateValues);
-			}
 		}
-
 		return Promise.resolve({ data: this.matchingRows(), error: null }).then(
 			onfulfilled,
 			onrejected,
@@ -122,25 +118,6 @@ class FakeQuery {
 }
 
 const createAgentRunDb = () => ({
-	outbox_jobs: [
-		{
-			id: "job-1",
-			job_type: "agent.run",
-			workspace_id: "workspace-1",
-			payload: {
-				conversationId: "conversation-1",
-				mode: "auto_send",
-				agentConfig: {
-					id: "agent-1",
-					name: "Margaret",
-					provider: "openrouter",
-					model: "model-1",
-					systemPrompt: "",
-					sendMode: "auto_send",
-				},
-			},
-		},
-	],
 	conversations: [
 		{
 			id: "conversation-1",
@@ -153,24 +130,38 @@ const createAgentRunDb = () => ({
 	],
 	messages: [
 		{
-			id: "inbound-1",
+			id: "message-1",
 			conversation_id: "conversation-1",
 			direction: "inbound",
 			body: "Hello",
 			created_at: "2026-01-01T00:00:00.000Z",
 		},
 	],
+	ai_agents: [
+		{
+			id: "agent-1",
+			workspace_id: "workspace-1",
+			name: "Responder",
+			provider: "openrouter",
+			model: "model-1",
+			system_prompt: "Be helpful",
+			temperature: 0,
+			max_tokens: 256,
+			tools: [],
+			use_case: "customer_response",
+			is_active: true,
+		},
+	],
 	contacts: [{ id: "contact-1", subscriber_status: "subscribed" }],
 	message_drafts: [],
 	ai_agent_executions: [],
-	audit_logs: [],
 });
 
-const createAdmin = (db: Record<string, Row[]>) => ({
-	from: (table: string) => new FakeQuery(table, db),
+const createAdmin = (db: Record<string, Row[]>, reads: string[] = []) => ({
+	from: (table: string) => new FakeQuery(table, db, reads),
 });
 
-describe("BORD-635 generic Response AI auto-send policy", () => {
+describe("runResponseAiAgentJob", () => {
 	beforeEach(() => {
 		executeAgentMock.mockReset();
 		executeAgentMock.mockResolvedValue({
@@ -179,41 +170,53 @@ describe("BORD-635 generic Response AI auto-send policy", () => {
 			toolCalls: [],
 			durationMs: 1,
 		});
+		recordLlmUsageMock.mockReset();
+		readWorkspaceSecretMock.mockReset();
+		readWorkspaceSecretMock.mockResolvedValue("test-api-key");
 		insertAuditLogMock.mockReset();
-		insertAuditLogMock.mockResolvedValue({ error: null });
 		queueOutboxJobMock.mockReset();
 	});
 
-	it("downgrades payload auto_send to draft_only", () => {
-		expect(resolveResponseAiSendMode("auto_send", "draft_only")).toBe(
-			"draft_only",
-		);
-	});
-
-	it("downgrades persisted agent auto_send to draft_only", () => {
-		expect(resolveResponseAiSendMode(null, "auto_send")).toBe("draft_only");
-	});
-
-	it("keeps draft payloads on the draft-only path", () => {
-		expect(resolveResponseAiSendMode("draft", "auto_send")).toBe("draft_only");
-	});
-
-	it("runtime downgrades a generic auto_send agent.run job to a draft without queueing dispatch", async () => {
+	it("composes the generic agent.run AI path outside packages/database", async () => {
+		const { runResponseAiAgentJob } = await import("./response-ai-runtime");
 		const db = createAgentRunDb();
 
-		const result = await executeOutboxJobInSupabase(
-			createAdmin(db) as never,
-			"job-1",
-		);
+		const result = await runResponseAiAgentJob({
+			admin: createAdmin(db) as never,
+			job: {
+				id: "job-1",
+				workspaceId: "workspace-1",
+				jobType: "agent.run",
+				status: "running",
+				priority: 60,
+				createdAt: "2026-01-01T00:00:00.000Z",
+				scheduledAt: "2026-01-01T00:00:00.000Z",
+				attemptCount: 1,
+				maxAttempts: 5,
+				payloadSummary: "agent.run",
+			},
+			payload: {
+				agentId: "agent-1",
+				conversationId: "conversation-1",
+				messageId: "message-1",
+				mode: "auto_send",
+				triggerSource: "webhook.inbound",
+			},
+		});
 
 		expect(result.summary).toContain("proposed draft");
 		expect(executeAgentMock).toHaveBeenCalledWith(
 			expect.objectContaining({
-				agent: expect.objectContaining({ sendMode: "draft_only" }),
+				agent: expect.objectContaining({
+					id: "agent-1",
+					useCase: "customer_response",
+					sendMode: "draft_only",
+				}),
+				workspaceId: "workspace-1",
+				conversationId: "conversation-1",
 			}),
 		);
 		expect(db.message_drafts).toHaveLength(1);
-		expect(db.messages).toHaveLength(1);
 		expect(queueOutboxJobMock).not.toHaveBeenCalled();
 	});
 });

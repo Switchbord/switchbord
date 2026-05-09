@@ -11,6 +11,7 @@
 		"typecheck": "tsc --noEmit"
 	},
 	"dependencies": {
+		"@repo/ai": "workspace:*",
 		"@repo/database": "workspace:*",
 		"@repo/domain": "workspace:*",
 		"@repo/observability": "workspace:*",
