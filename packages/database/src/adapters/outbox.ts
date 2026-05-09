@@ -8,6 +8,18 @@ import { readWorkspaceSecret } from "../vault-store";
 // Dynamic import path for @repo/ai — avoids circular dep at typecheck time.
 const _AI_MODULE = "@repo/ai";
 
+export const resolveResponseAiSendMode = (
+	payloadMode: "auto_send" | "draft" | null,
+	agentSendMode: unknown,
+): "auto_send" | "draft_only" => {
+	// Generic Response AI auto-send is blocked until a full policy gate exists.
+	// Treat both explicit payload auto_send and persisted agent auto_send as
+	// draft-only so legacy channel rows cannot send autonomously.
+	void payloadMode;
+	void agentSendMode;
+	return "draft_only";
+};
+
 import { transcribeAudioMessage } from "./audio-transcription";
 import { dispatchCampaignInSupabase } from "./campaigns";
 import { processContactImportJob } from "./contact-imports";
@@ -474,18 +486,19 @@ export const executeOutboxJobInSupabase = async (
 			);
 		}
 
-		// Load conversation to get workspace context
+		// Load conversation only inside the job workspace before touching tenant data.
 		const convResult = await admin
 			.from("conversations")
 			.select(
 				"id, workspace_id, channel_id, contact_id, service_window_state, service_window_closes_at",
 			)
 			.eq("id", conversationId)
+			.eq("workspace_id", job.workspace_id)
 			.maybeSingle();
 
 		if (convResult.error || !convResult.data) {
 			throw new Error(
-				`agent.run job ${jobId}: conversation not found — ${convResult.error?.message ?? "missing"}`,
+				`agent.run job ${jobId}: conversation ${conversationId} not found in workspace ${job.workspace_id} — ${convResult.error?.message ?? "missing"}`,
 			);
 		}
 
@@ -578,14 +591,10 @@ export const executeOutboxJobInSupabase = async (
 				: 0.7;
 		const maxTokens =
 			typeof agentConfig.maxTokens === "number" ? agentConfig.maxTokens : 1024;
-		const sendMode =
-			payloadMode === "auto_send"
-				? "auto_send"
-				: payloadMode === "draft"
-					? "draft_only"
-					: agentConfig.sendMode === "auto_send"
-						? "auto_send"
-						: "draft_only";
+		const sendMode = resolveResponseAiSendMode(
+			payloadMode,
+			agentConfig.sendMode,
+		);
 
 		// Resolve the API key for the agent's provider
 		const secretKind =

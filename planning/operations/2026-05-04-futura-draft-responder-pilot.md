@@ -158,7 +158,7 @@ from message_drafts
 where workspace_id = '<workspace-uuid>'
   and source = 'ai_agent'
   and (metadata->>'agentVersion') = 'futura-pilot:v1'
-  and created_at >= '2026-05-04T00:00:00Z'
+  and proposed_at >= '2026-05-04T00:00:00Z'
 group by status, route, agent_version
 order by count desc;
 
@@ -172,12 +172,12 @@ select
   (metadata->>'intent') as intent,
   (metadata->>'confidence')::float as confidence,
   (metadata->>'campaignId') as campaign_id,
-  created_at
+  proposed_at
 from message_drafts
 where workspace_id = '<workspace-uuid>'
   and source = 'ai_agent'
   and (metadata->>'agentVersion') = 'futura-pilot:v1'
-order by created_at desc
+order by proposed_at desc
 limit 50;
 
 -- Verify no outbound messages were created (safety invariant)
@@ -239,13 +239,13 @@ Ctrl-C at any point. The script is not transactional end-to-end, so some
 drafts may already be written. Check the DB:
 
 ```sql
-select id, conversation_id, status, created_at
+select id, conversation_id, status, proposed_at
 from message_drafts
 where workspace_id = '<workspace-uuid>'
   and source = 'ai_agent'
   and (metadata->>'agentVersion') = 'futura-pilot:v1'
-  and created_at >= now() - interval '10 minutes'
-order by created_at desc;
+  and proposed_at >= now() - interval '10 minutes'
+order by proposed_at desc;
 ```
 
 Reject any drafts you do not want sent. They will stay pending until an

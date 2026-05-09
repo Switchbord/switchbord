@@ -5,7 +5,7 @@ Updated by every PR that opens or closes a phase-relevant issue. Source of
 truth for "where are we?" — beats Linear ticket status because Linear is
 edited from design docs, not from the merged code.
 
-Last refreshed: 2026-05-02 (v0.15.10 / apps/app v0.15.9)
+Last refreshed: 2026-05-09 (BORD-647 Response AI truth pass)
 
 ## Release train
 
@@ -16,6 +16,24 @@ The auto-release bot opens chore(release) PRs on its own — **don't bump
 the version manually unless you intend to fight a rebase**. If you must
 land a CHANGELOG entry, write it under the most recent `## v0.15.x`
 section; the bot will roll the next minor when it next runs.
+
+## Agentic responders / Response AI
+
+Current rollout truth (BORD-647): Response AI is not a production
+auto-responder surface yet.
+
+| Surface | Reality | Production posture |
+|---------|---------|--------------------|
+| Generic inbound `agent.run` | Scaffold only. It can enqueue and create operator-reviewed drafts, but the architecture review found it lacks the hard guarantees needed for broad production use. | **Not production-safe**; keep disabled except for constrained engineering validation. |
+| Futura campaign responder | Manual draft pilot only. Operators run the pilot script deliberately; rows land in `message_drafts` for human review. | **Pilot-only/manual-only**; no scheduler or global enablement. |
+| Production campaign responder automation | Needs a default-off `campaign.responder.draft` bridge before any automated draft creation path is considered production-ready. | **Blocked** until that bridge exists, remains default-off, and has rollout/ops controls. |
+| Auto-send | Sending without human review is not part of the current shipped responder path. | **Blocked** pending explicit policy, idempotency, eval gates, and tool-boundary guarantees. |
+
+Do not treat Linear status or historical changelog language as proof that
+Response AI is production-ready. The safe shipped posture is draft-only,
+human-reviewed, and for the Futura flow manual-pilot only; preserve that
+constraint in runbooks and release notes until the default-off automation
+bridge and safety gates land.
 
 ## BORD-508 epic — Inbox local cache, delta sync, virtualized history
 
