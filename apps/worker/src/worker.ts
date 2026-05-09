@@ -2,6 +2,7 @@ import "./load-env";
 import {
 	claimNextOutboxJob,
 	completeOutboxJob,
+	createAdminClient,
 	executeOutboxJob,
 	failOutboxJob,
 	getOutboxBacklogSnapshot,
@@ -9,12 +10,16 @@ import {
 } from "@repo/database";
 import { JobQueue, parseWorkerEnv, type WorkerEnv } from "@repo/domain";
 import { createLogger } from "@repo/observability";
+import {
+	parseResponseAiAgentJobPayload,
+	runResponseAiAgentJob,
+} from "./response-ai-runtime";
 
 // Worker build marker — bumped to force Railway redeploy when shared
 // packages (packages/database, packages/whatsapp, etc.) change code the
 // worker depends on. Railway watches packages/**, but keeping this marker
 // visible in startup logs makes it easy to prove which worker build is live.
-const WORKER_BUILD_MARKER = "bord-inbox-flow-response-bubble" as const;
+const WORKER_BUILD_MARKER = "bord-flow-bubble-response-ai-runtime" as const;
 
 type SafeOutboxJobMetrics = {
 	readonly jobId: string;
@@ -140,7 +145,14 @@ export const runWorkerCycle = async (
 
 	try {
 		logger.info("Processing outbox job", jobMetrics);
-		const result = await executeOutboxJob(job.id);
+		const result =
+			job.jobType === "agent.run"
+				? await runResponseAiAgentJob({
+						admin: createAdminClient(),
+						job,
+						payload: parseResponseAiAgentJobPayload(job.payload),
+					})
+				: await executeOutboxJob(job.id);
 		const executionDurationMs = safeDurationMs(
 			executionStartedAt,
 			new Date().toISOString(),
