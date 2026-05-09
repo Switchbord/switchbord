@@ -4,7 +4,7 @@ All notable repository-level releases are tracked here. Dates are derived from t
 
 ## v0.15.49 — 2026-05-09
 
-- **fix(response-ai):** hard-disable generic Response AI auto-send by default: the settings API rejects `auto_send`, the operator UI no longer offers it, and the worker downgrades legacy `auto_send` rows to draft-only unless the explicit experiment flag is enabled.
+- **fix(response-ai):** hard-disable generic Response AI auto-send by default: the settings API rejects `auto_send`, the operator UI no longer offers it, and the worker downgrades legacy `auto_send` rows to draft-only while the full policy gate remains blocked.
 - **fix(database):** scope `agent.run` conversation lookup by `job.workspace_id` so malformed outbox jobs fail closed before reading tenant messages, agent configs, contacts, provider secrets, or invoking the model.
 - **docs(response-ai):** add the Response AI rollout truth table to `STATUS.md` and fix the Futura pilot runbook to query `message_drafts.proposed_at` instead of a non-existent `created_at` column.
 
