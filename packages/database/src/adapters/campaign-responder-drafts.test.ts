@@ -1046,8 +1046,6 @@ describe("BORD-567 — futura pilot runner executor integration", () => {
 			created_at: timestamp,
 		});
 
-		const admin = createFakeAdmin(db);
-
 		// Patch findExistingByIdempotencyKey to return the pre-seeded draft.
 		// We do this by pre-seeding the DB and overriding the idempotency_key to match
 		// what the adapter computes. Since we can't easily predict the key, we instead

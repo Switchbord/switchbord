@@ -1165,6 +1165,9 @@ export const upsertInboundMessage = async (
 			body: input.body,
 			payload: {
 				...input.raw,
+				...(input.replyKind === "interactive_flow"
+					? { flowResponse: undefined }
+					: {}),
 				...replyPayload,
 				messageType: input.type,
 				webhookTimestamp: input.timestamp,

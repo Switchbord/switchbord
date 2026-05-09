@@ -199,6 +199,38 @@ describe("mapMessageRow", () => {
 		expect(message.meta?.flowResponse).toBeUndefined();
 	});
 
+	it("removes Flow transport fields and re-redacts copied legacy metadata", () => {
+		const message = mapMessageRow(
+			makeRow({
+				body: "Sent",
+				payload: {
+					replyKind: "interactive_flow",
+					flowResponseRedacted: {
+						party: "2 adulti e 1 bimbo di 7 anni",
+						flow_token: "secret-flow-token",
+						screen: "FORM",
+						phone: "+390000000000",
+						nested: {
+							email: "customer@example.com",
+							screen_id: "screen-id",
+						},
+					},
+				},
+			}),
+		);
+
+		expect(message.meta?.flowResponseRedacted).toEqual({
+			party: "2 adulti e 1 bimbo di 7 anni",
+			phone: "[redacted]",
+			nested: {
+				email: "[redacted]",
+			},
+		});
+		expect(JSON.stringify(message.meta?.flowResponseRedacted)).not.toContain(
+			"secret-flow-token",
+		);
+	});
+
 	it("derives outbound image attachment media from queued payload media fields", () => {
 		const message = mapMessageRow(
 			makeRow({

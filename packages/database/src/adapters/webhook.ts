@@ -23,6 +23,7 @@ import { executeCampaignResponseRouteInSupabase } from "./campaigns";
 import { recordConsentEventInSupabase } from "./consent";
 import { upsertInboundContact } from "./contacts";
 import { readConversationActionColumns } from "./conversations";
+import { redactFlowResponseForStorage } from "./flow-response-redaction";
 import type { JourneyRunWaitSnapshot } from "./journey-engine";
 // BORD-311: journey engine — imported lazily via inline require to avoid circular deps at module load
 // The functions are invoked below after inbound message processing.
@@ -178,29 +179,6 @@ const asConversationArchiveMutationClient = (
 	admin: SupabaseClient<Database>,
 ): ConversationArchiveMutationClient =>
 	admin as unknown as ConversationArchiveMutationClient;
-
-const FLOW_RESPONSE_REDACTED_KEYS = new Set([
-	"name",
-	"first_name",
-	"last_name",
-	"full_name",
-	"email",
-	"phone",
-	"mobile",
-	"address",
-]);
-
-const redactFlowResponse = (
-	value: Record<string, unknown> | null | undefined,
-): Record<string, unknown> | null => {
-	if (!value) return null;
-	return Object.fromEntries(
-		Object.entries(value).map(([key, entry]) => [
-			key,
-			FLOW_RESPONSE_REDACTED_KEYS.has(key.toLowerCase()) ? "[redacted]" : entry,
-		]),
-	);
-};
 
 const extractMetaFlowIdFromFlowReply = (
 	raw: Record<string, unknown>,
@@ -889,7 +867,7 @@ export const processStoredWebhookEventInSupabase = async (
 			message.replyKind === "interactive_flow"
 				? message.flowResponseParseError !== undefined
 					? { parseError: message.flowResponseParseError }
-					: redactFlowResponse(message.flowResponse)
+					: redactFlowResponseForStorage(message.flowResponse)
 				: undefined;
 		const persistedMessage = await upsertInboundMessage(admin, {
 			workspaceId: context.workspaceId,

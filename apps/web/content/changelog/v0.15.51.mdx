@@ -1,0 +1,12 @@
+---
+version: v0.15.51
+date: 2026-05-09
+title: Safer Flow response bubble backfill
+summary: WhatsApp Flow response bubbles now use centralized redaction and QA completions created before deploy can render in the inbox.
+---
+
+## Fixed
+
+- Backfilled recent WhatsApp Flow completions so the temporary inbox Flow-response bubble can render for QA submissions created before the v0.15.50 deploy.
+- Centralized Flow-response redaction before operator rendering, recursively stripping Flow transport fields and redacting sensitive keys.
+- Kept raw Flow responses confined to server-side canonical storage while inbox/domain message payloads use redacted metadata only.

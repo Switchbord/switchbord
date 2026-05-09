@@ -2,6 +2,10 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.15.51 — 2026-05-09
+
+- **fix(inbox):** backfill recent WhatsApp Flow completions into inbox message payloads, strip Flow transport fields from operator-visible metadata, and centralize recursive redaction before rendering Flow-response bubbles.
+
 ## v0.15.50 — 2026-05-09
 
 - **feat(inbox):** render completed WhatsApp Flow submissions as temporary structured Flow-response bubbles in the inbox, gated by `NEXT_PUBLIC_INBOX_FLOW_RESPONSE_BUBBLE_ENABLED=false` for rollback, while preserving the original inbound Meta reply row.

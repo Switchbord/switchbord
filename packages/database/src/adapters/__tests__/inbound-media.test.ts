@@ -127,6 +127,48 @@ describe("upsertInboundMessage — BORD-342 inbound media", () => {
 		});
 	});
 
+	it("persists redacted Flow response metadata and no raw Flow response", async () => {
+		const { admin, store } = buildFake();
+
+		await upsertInboundMessage(admin, {
+			workspaceId: "ws-1",
+			conversationId: "conv-1",
+			channelId: "ch-1",
+			contactId: "contact-1",
+			providerMessageId: "wamid.FLOW",
+			body: "Sent",
+			profileName: "Ada",
+			timestamp: new Date().toISOString(),
+			raw: {
+				type: "interactive",
+				interactive: {
+					type: "nfm_reply",
+				},
+				flowResponse: {
+					phone: "+390000000000",
+				},
+			},
+			type: "interactive",
+			replyKind: "interactive_flow",
+			flowResponseRedacted: {
+				party: "2 adulti e 1 bimbo",
+				phone: "[redacted]",
+			},
+		});
+
+		expect(store.messages).toHaveLength(1);
+		expect(store.messages[0]?.payload).toMatchObject({
+			replyKind: "interactive_flow",
+			flowResponseRedacted: {
+				party: "2 adulti e 1 bimbo",
+				phone: "[redacted]",
+			},
+		});
+		expect(
+			(store.messages[0]?.payload as Record<string, unknown>).flowResponse,
+		).toBeUndefined();
+	});
+
 	it("persists media_* columns when media info is provided", async () => {
 		const { admin, store } = buildFake();
 

@@ -11,6 +11,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Row } from "../../types";
 import { resolveWorkspaceChannel } from "./channels";
 import { fetchContactsByIds } from "./contacts";
+import { sanitizeFlowResponseForInbox } from "./flow-response-redaction";
 import { countRows, expectData, extractPayloadRecord } from "./shared";
 import { fetchTemplatesForWorkspace } from "./templates";
 import { resolveWorkspaceContext } from "./workspaces";
@@ -452,12 +453,9 @@ export const mapMessageRow = (row: Row<"messages">): Message => {
 		}
 	}
 
-	const flowResponseRedacted =
-		payload?.flowResponseRedacted &&
-		typeof payload.flowResponseRedacted === "object" &&
-		!Array.isArray(payload.flowResponseRedacted)
-			? (payload.flowResponseRedacted as Record<string, unknown>)
-			: undefined;
+	const flowResponseRedacted = sanitizeFlowResponseForInbox(
+		payload?.flowResponseRedacted,
+	);
 
 	return {
 		id: row.id,
