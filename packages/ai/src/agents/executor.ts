@@ -81,7 +81,9 @@ async function assembleTools(
 		// MCP tools: connect to MCP server — future
 	}
 
-	// Always include core tools for customer_response agents
+	// Add core read-only tools for non-responder agent use cases. Customer-facing
+	// responders bypass this helper entirely until a vetted responder tool gateway
+	// exists.
 	if (!tools.searchConversations) {
 		tools.searchConversations = allTools.searchConversations;
 	}
@@ -176,11 +178,15 @@ export async function executeAgent(
 
 		const messages = rawMessages;
 
-		// 4. Assemble tools (BORD-236: with RBAC + workspace scoping)
-		const tools = await assembleTools(
-			context.agent.tools || [],
-			context.workspaceId,
-		);
+		// 4. Assemble tools (BORD-236: with RBAC + workspace scoping).
+		// Customer-facing responders must not inherit Margaret's actorless
+		// system-context tool surface. Until BORD-472 ships a vetted responder
+		// tool gateway with an explicit runtime role/allowlist, responder agents
+		// run with no tools.
+		const tools =
+			context.agent.useCase === "customer_response"
+				? {}
+				: await assembleTools(context.agent.tools || [], context.workspaceId);
 
 		// 5. Execute
 		const toolCalls: AgentToolCall[] = [];
