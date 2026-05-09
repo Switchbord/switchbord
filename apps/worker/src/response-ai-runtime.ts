@@ -6,6 +6,7 @@ import {
 	readWorkspaceSecret,
 } from "@repo/database";
 import type { OutboxJob } from "@repo/domain";
+import { persistFreeTextOptOutBeforeResponseAi } from "./response-ai-opt-out-policy";
 
 const AI_MODULE = "@repo/ai";
 
@@ -91,6 +92,10 @@ export const runResponseAiAgentJob = async (input: {
 		);
 	}
 
+	if (!payloadMessageId) {
+		throw new Error(`agent.run job ${job.id} missing inbound messageId`);
+	}
+
 	const convResult = await admin
 		.from("conversations")
 		.select(
@@ -146,9 +151,75 @@ export const runResponseAiAgentJob = async (input: {
 		throw new Error(`agent.run job ${job.id}: unable to resolve agent config`);
 	}
 
+	const inboundResult = await admin
+		.from("messages")
+		.select("id, workspace_id, conversation_id, direction, body, created_at")
+		.eq("id", payloadMessageId)
+		.eq("workspace_id", conversation.workspace_id)
+		.eq("conversation_id", conversationId)
+		.eq("direction", "inbound")
+		.maybeSingle();
+
+	if (inboundResult.error || !inboundResult.data) {
+		throw new Error(
+			`agent.run job ${job.id}: inbound message ${payloadMessageId} not found in conversation ${conversationId} workspace ${conversation.workspace_id}`,
+		);
+	}
+
+	const contactResult = await admin
+		.from("contacts")
+		.select("id, subscriber_status, consent_state")
+		.eq("id", conversation.contact_id)
+		.eq("workspace_id", conversation.workspace_id)
+		.maybeSingle();
+	if (contactResult.error) {
+		throw new Error(
+			`agent.run job ${job.id}: failed to load contact consent — ${contactResult.error.message}`,
+		);
+	}
+	const contactRow = contactResult.data;
+	const preRunSubscriberStatus = String(contactRow?.subscriber_status ?? "");
+	const preRunConsentState = String(contactRow?.consent_state ?? "");
+	if (
+		preRunSubscriberStatus === "unsubscribed" ||
+		preRunConsentState === "opted_out"
+	) {
+		return {
+			jobType: job.jobType,
+			summary: `agent.run skipped: contact ${conversation.contact_id ?? "unknown"} opted out`,
+		};
+	}
+
+	const optOut = await persistFreeTextOptOutBeforeResponseAi({
+		admin,
+		workspaceId: conversation.workspace_id,
+		contactId:
+			typeof conversation.contact_id === "string"
+				? conversation.contact_id
+				: null,
+		channelId:
+			typeof conversation.channel_id === "string"
+				? conversation.channel_id
+				: null,
+		conversationId,
+		inboundMessageId: inboundResult.data.id,
+		body:
+			typeof inboundResult.data.body === "string"
+				? inboundResult.data.body
+				: null,
+		reason: "agent_run_keyword_opt_out",
+	});
+	if (optOut.optedOut) {
+		return {
+			jobType: job.jobType,
+			summary: `agent.run skipped: persisted opt-out for inbound ${inboundResult.data.id}`,
+		};
+	}
+
 	const msgsResult = await admin
 		.from("messages")
 		.select("id, direction, body, created_at")
+		.eq("workspace_id", conversation.workspace_id)
 		.eq("conversation_id", conversationId)
 		.order("created_at", { ascending: false })
 		.limit(20);
@@ -157,7 +228,8 @@ export const runResponseAiAgentJob = async (input: {
 		throw new Error(`Failed to load messages: ${msgsResult.error.message}`);
 	}
 
-	const conversationMessages = (msgsResult.data ?? []).reverse().map((m) => ({
+	const orderedMessages = (msgsResult.data ?? []).reverse();
+	const conversationMessages = orderedMessages.map((m) => ({
 		id: m.id,
 		role: (m.direction === "outbound" || m.direction === "system"
 			? "assistant"
@@ -367,13 +439,9 @@ export const runResponseAiAgentJob = async (input: {
 	const heuristicHandoff = handoffKeywords.some((k) => textLower.includes(k));
 	const needsHandoff = handoff || heuristicHandoff;
 
-	const contactResult = await admin
-		.from("contacts")
-		.select("id, subscriber_status")
-		.eq("id", conversation.contact_id)
-		.maybeSingle();
-	const contactRow = contactResult.data;
-	const optedOut = contactRow?.subscriber_status === "unsubscribed";
+	const optedOut =
+		preRunSubscriberStatus === "unsubscribed" ||
+		preRunConsentState === "opted_out";
 	const withinWindow = conversation.service_window_state === "open";
 	const confidenceOk = confidence === undefined || confidence >= 0.5;
 	const canAutoSend =
@@ -392,7 +460,8 @@ export const runResponseAiAgentJob = async (input: {
 		await admin
 			.from("conversations")
 			.update({ needs_human: true })
-			.eq("id", conversationId);
+			.eq("id", conversationId)
+			.eq("workspace_id", conversation.workspace_id);
 	}
 
 	if (canAutoSend) {
@@ -430,7 +499,8 @@ export const runResponseAiAgentJob = async (input: {
 		await admin
 			.from("conversations")
 			.update({ last_message_at: createdAt })
-			.eq("id", conversationId);
+			.eq("id", conversationId)
+			.eq("workspace_id", conversation.workspace_id);
 
 		await queueOutboxJob({
 			workspaceId: job.workspaceId,
