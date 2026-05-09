@@ -1,5 +1,6 @@
 import { auth } from "@repo/auth/server";
 import {
+	getConversationById,
 	getRuntimeStatus,
 	getSettingsOverview,
 	listConversations,
@@ -17,6 +18,17 @@ export const generateMetadata = async (): Promise<Metadata> => {
 	const t = await getTranslations("inbox.page");
 
 	return { title: t("title") };
+};
+
+const UUID_PATTERN =
+	/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+const parseConversationParam = (value: unknown) => {
+	if (typeof value !== "string") {
+		return undefined;
+	}
+	const normalized = value.trim();
+	return UUID_PATTERN.test(normalized) ? normalized : undefined;
 };
 
 const InboxPage = async ({
@@ -52,22 +64,37 @@ const InboxPage = async ({
 	}
 
 	const params = (await searchParams) ?? {};
-	const initialConversationId =
-		typeof params.conversation === "string" ? params.conversation : undefined;
+	const initialConversationId = parseConversationParam(params.conversation);
 	const initialContactId =
 		typeof params.contact === "string" ? params.contact : undefined;
 	const shouldStartContactConversation = params.start === "1";
 
-	const [conversations, templates, runtimeStatus, settingsOverview] =
-		await Promise.all([
-			listConversations(250, 0, access.workspace.id),
-			listTemplates(200, 0, access.workspace.id),
-			getRuntimeStatus(access.workspace.id),
-			// SECURITY (BORD-152): pass the resolved caller workspace id —
-			// never call getSettingsOverview with no argument. The adapter
-			// no longer has an env-based fallback.
-			getSettingsOverview(access.workspace.id),
-		]);
+	const [
+		conversationPage,
+		deepLinkedConversation,
+		templates,
+		runtimeStatus,
+		settingsOverview,
+	] = await Promise.all([
+		listConversations(250, 0, access.workspace.id),
+		initialConversationId
+			? getConversationById(initialConversationId, access.workspace.id)
+			: Promise.resolve(null),
+		listTemplates(200, 0, access.workspace.id),
+		getRuntimeStatus(access.workspace.id),
+		// SECURITY (BORD-152): pass the resolved caller workspace id —
+		// never call getSettingsOverview with no argument. The adapter
+		// no longer has an env-based fallback.
+		getSettingsOverview(access.workspace.id),
+	]);
+	const conversations = deepLinkedConversation
+		? [
+				deepLinkedConversation,
+				...conversationPage.filter(
+					(conversation) => conversation.id !== deepLinkedConversation.id,
+				),
+			]
+		: conversationPage;
 
 	if (
 		shouldShowGettingStartedFlow({

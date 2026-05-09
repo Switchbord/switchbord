@@ -978,6 +978,14 @@
 				"selected": "已选 {count} 个",
 				"searchPlaceholder": "搜索标签…",
 				"none": "未找到标签"
+			},
+			"assigneeFilter": {
+				"all": "All",
+				"mine": "Mine",
+				"selected": "{count} selected",
+				"searchPlaceholder": "Search operators…",
+				"loading": "Loading operators…",
+				"none": "No operators found"
 			}
 		},
 		"mobile": {
@@ -1174,7 +1182,10 @@
 			"muteUntilUnmute": "直到我取消静音",
 			"archiveConversation": "归档会话",
 			"unarchiveConversation": "取消归档会话",
-			"markAsUnread": "标记为未读"
+			"markAsUnread": "标记为未读",
+			"copyConversationLink": "Copy conversation link",
+			"copyConversationLinkSuccess": "Conversation link copied",
+			"copyConversationLinkError": "Unable to copy conversation link"
 		},
 		"newConversation": {
 			"title": "新消息",
