@@ -474,18 +474,19 @@ export const executeOutboxJobInSupabase = async (
 			);
 		}
 
-		// Load conversation to get workspace context
+		// Load conversation only inside the job workspace before touching tenant data.
 		const convResult = await admin
 			.from("conversations")
 			.select(
 				"id, workspace_id, channel_id, contact_id, service_window_state, service_window_closes_at",
 			)
 			.eq("id", conversationId)
+			.eq("workspace_id", job.workspace_id)
 			.maybeSingle();
 
 		if (convResult.error || !convResult.data) {
 			throw new Error(
-				`agent.run job ${jobId}: conversation not found — ${convResult.error?.message ?? "missing"}`,
+				`agent.run job ${jobId}: conversation ${conversationId} not found in workspace ${job.workspace_id} — ${convResult.error?.message ?? "missing"}`,
 			);
 		}
 
