@@ -5,6 +5,7 @@ const classifyFuturaReplyMock = vi.hoisted(() => vi.fn());
 const readWorkspaceSecretMock = vi.hoisted(() => vi.fn());
 const runCampaignResponderDraftInSupabaseMock = vi.hoisted(() => vi.fn());
 const queueOutboxJobMock = vi.hoisted(() => vi.fn());
+const persistResponseAiOptOutInSupabaseMock = vi.hoisted(() => vi.fn());
 
 vi.mock("@repo/ai", () => ({
 	runFuturaResponderExecutor: runFuturaResponderExecutorMock,
@@ -18,6 +19,7 @@ vi.mock("@repo/database", () => ({
 	readWorkspaceSecret: readWorkspaceSecretMock,
 	runCampaignResponderDraftInSupabase: runCampaignResponderDraftInSupabaseMock,
 	queueOutboxJob: queueOutboxJobMock,
+	persistResponseAiOptOutInSupabase: persistResponseAiOptOutInSupabaseMock,
 }));
 
 describe("runCampaignResponderDraftJob", () => {
@@ -27,6 +29,11 @@ describe("runCampaignResponderDraftJob", () => {
 		readWorkspaceSecretMock.mockReset();
 		runCampaignResponderDraftInSupabaseMock.mockReset();
 		queueOutboxJobMock.mockReset();
+		persistResponseAiOptOutInSupabaseMock.mockReset();
+		persistResponseAiOptOutInSupabaseMock.mockResolvedValue({
+			persisted: true,
+			contactId: "contact-1",
+		});
 	});
 
 	it("is disabled by default before resolving secrets, calling AI, or writing drafts", async () => {
@@ -167,6 +174,96 @@ describe("runCampaignResponderDraftJob", () => {
 				agentId: "agent-1",
 			}),
 		);
+		expect(queueOutboxJobMock).not.toHaveBeenCalled();
+	});
+
+	it("persists classifier-resolved free-text opt-outs before secrets or AI", async () => {
+		classifyFuturaReplyMock.mockReturnValueOnce({
+			resolved: true,
+			route: "opt_out",
+			intent: "opt_out_stop",
+			confidence: 1,
+		});
+		runCampaignResponderDraftInSupabaseMock.mockImplementationOnce(
+			async (_admin, input) => {
+				const output = await input.executeResponder({
+					campaignContext: {
+						campaign: { id: "campaign-1" },
+						campaignRecipient: { id: "recipient-1" },
+						inbound: {
+							id: "inbound-1",
+							providerMessageId: "wamid.inbound-1",
+							body: "Cancellami per favore",
+							buttonId: null,
+							channelId: "channel-1",
+							conversationId: "conversation-1",
+							contactId: "contact-1",
+						},
+						contact: { subscriberStatus: "subscribed" },
+					},
+				});
+				expect(output).toMatchObject({
+					route: "opt_out",
+					intent: "opt_out_stop",
+				});
+				return {
+					action: "skipped_no_draft",
+					draftId: null,
+					idempotencyKey: "key-optout",
+					executionId: "execution-optout",
+					route: "opt_out",
+					blockedBy: ["route_opt_out", "missing_reply_draft"],
+				};
+			},
+		);
+		const {
+			parseCampaignResponderDraftJobPayload,
+			runCampaignResponderDraftJob,
+		} = await import("./campaign-responder-runtime");
+
+		const result = await runCampaignResponderDraftJob({
+			admin: { from: vi.fn() } as never,
+			job: {
+				id: "job-optout",
+				workspaceId: "workspace-1",
+				jobType: "campaign.responder.draft",
+				status: "running",
+				priority: 25,
+				createdAt: "2026-01-01T00:00:00.000Z",
+				scheduledAt: "2026-01-01T00:00:00.000Z",
+				attemptCount: 1,
+				maxAttempts: 5,
+				payloadSummary: "campaign.responder.draft",
+			},
+			payload: parseCampaignResponderDraftJobPayload({
+				enabled: true,
+				inboundMessageId: "inbound-1",
+				campaignId: "campaign-1",
+				campaignRecipientId: "recipient-1",
+			}),
+		});
+
+		expect(result.summary).toContain("skipped_no_draft");
+		expect(classifyFuturaReplyMock).toHaveBeenCalledWith({
+			replyText: "Cancellami per favore",
+			buttonPayload: null,
+			isOptedOut: false,
+		});
+		expect(persistResponseAiOptOutInSupabaseMock).toHaveBeenCalledWith(
+			expect.anything(),
+			expect.objectContaining({
+				workspaceId: "workspace-1",
+				contactId: "contact-1",
+				channelId: "channel-1",
+				conversationId: "conversation-1",
+				inboundMessageId: "inbound-1",
+				providerMessageId: "wamid.inbound-1",
+				reason: "futura_classifier_opt_out",
+				rawText: "Cancellami per favore",
+			}),
+		);
+		expect(readWorkspaceSecretMock).not.toHaveBeenCalled();
+		expect(runFuturaResponderExecutorMock).not.toHaveBeenCalled();
 		expect(queueOutboxJobMock).not.toHaveBeenCalled();
 	});
 

@@ -8,6 +8,7 @@ import {
 	type FuturaClassifierResult,
 	type OutboxJob,
 } from "@repo/domain";
+import { persistFreeTextOptOutBeforeResponseAi } from "./response-ai-opt-out-policy";
 
 const AI_MODULE = "@repo/ai";
 
@@ -104,8 +105,13 @@ export const runCampaignResponderDraftJob = async (input: {
 				readonly campaign?: { readonly id?: string } | null;
 				readonly campaignRecipient?: { readonly id?: string } | null;
 				readonly inbound?: {
+					readonly id?: string;
+					readonly providerMessageId?: string | null;
 					readonly body?: string;
 					readonly buttonId?: string | null;
+					readonly channelId?: string | null;
+					readonly conversationId?: string;
+					readonly contactId?: string;
 				};
 				readonly contact?: { readonly subscriberStatus?: string | null } | null;
 			};
@@ -125,6 +131,49 @@ export const runCampaignResponderDraftJob = async (input: {
 					`campaign.responder.draft job ${job.id}: campaign recipient mismatch`,
 				);
 			}
+			const inboundText = contextRecord.inbound?.body ?? "";
+			const classifierResult = classifyFuturaReply({
+				replyText: inboundText,
+				buttonPayload: contextRecord.inbound?.buttonId ?? null,
+				isOptedOut: contextRecord.contact?.subscriberStatus === "unsubscribed",
+			});
+			const classifierDetectedFreeTextOptOut =
+				classifierResult.resolved === true &&
+				classifierResult.route === "opt_out" &&
+				classifierResult.intent !== "already_opted_out" &&
+				classifierResult.intent !== "opt_out_button";
+			const optOut = await persistFreeTextOptOutBeforeResponseAi({
+				admin,
+				workspaceId: job.workspaceId,
+				contactId: contextRecord.inbound?.contactId ?? null,
+				channelId: contextRecord.inbound?.channelId ?? null,
+				conversationId: contextRecord.inbound?.conversationId ?? null,
+				inboundMessageId: contextRecord.inbound?.id ?? payload.inboundMessageId,
+				providerMessageId: contextRecord.inbound?.providerMessageId ?? null,
+				body: inboundText,
+				reason: "futura_classifier_opt_out",
+				detectedOptOut: classifierDetectedFreeTextOptOut,
+			});
+			if (optOut.optedOut || classifierResult.route === "opt_out") {
+				return {
+					version: "responder_output_v1",
+					route: "opt_out",
+					intent: classifierResult.intent ?? "free_text_opt_out_persisted",
+					confidence: classifierResult.confidence ?? 1,
+					qualification: classifierResult.qualification ?? {
+						status: "unqualified",
+						interestLevel: "none",
+						bookingStatus: "unknown",
+						requestedFollowUp: false,
+						reasons: [
+							optOut.optedOut ? "opt_out_persisted" : "opt_out_classified",
+						],
+					},
+					handoff: { required: true, reason: "opt_out" },
+					evidenceRefs: [{ type: "message", id: payload.inboundMessageId }],
+				};
+			}
+
 			const apiKey = await readWorkspaceSecret({
 				workspaceId: job.workspaceId,
 				kind: secretKindForProvider(modelProvider),
@@ -156,12 +205,6 @@ export const runCampaignResponderDraftJob = async (input: {
 				}) => Promise<unknown>;
 			};
 
-			const inboundText = contextRecord.inbound?.body ?? "";
-			const classifierResult = classifyFuturaReply({
-				replyText: inboundText,
-				buttonPayload: contextRecord.inbound?.buttonId ?? null,
-				isOptedOut: contextRecord.contact?.subscriberStatus === "unsubscribed",
-			});
 			return runFuturaResponderExecutor({
 				campaignContext,
 				classifierResult,

@@ -113,6 +113,11 @@ export {
 	getMessagingFunnel,
 	getMessagingTrend,
 } from "./adapters/observability";
+export type {
+	PersistResponseAiOptOutInput,
+	PersistResponseAiOptOutResult,
+} from "./adapters/response-ai-opt-outs";
+export { persistResponseAiOptOutInSupabase } from "./adapters/response-ai-opt-outs";
 export {
 	executeRetentionSweep,
 	type RetentionSweepResult,

@@ -5,6 +5,7 @@ const recordLlmUsageMock = vi.hoisted(() => vi.fn());
 const readWorkspaceSecretMock = vi.hoisted(() => vi.fn());
 const insertAuditLogMock = vi.hoisted(() => vi.fn());
 const queueOutboxJobMock = vi.hoisted(() => vi.fn());
+const persistResponseAiOptOutInSupabaseMock = vi.hoisted(() => vi.fn());
 
 vi.mock("@repo/ai", () => ({
 	executeAgent: executeAgentMock,
@@ -18,6 +19,7 @@ vi.mock("@repo/database", () => ({
 	readWorkspaceSecret: readWorkspaceSecretMock,
 	insertAuditLog: insertAuditLogMock,
 	queueOutboxJob: queueOutboxJobMock,
+	persistResponseAiOptOutInSupabase: persistResponseAiOptOutInSupabaseMock,
 }));
 
 type Row = Record<string, unknown>;
@@ -102,6 +104,18 @@ class FakeQuery {
 			for (const row of this.matchingRows())
 				Object.assign(row, this.updateValues);
 		}
+		if (this.operation === "insert") {
+			this.db[this.table] ??= [];
+			const inserted = this.insertRows.map((row, index) => ({
+				id: row.id ?? `${this.table}-${this.db[this.table].length + index + 1}`,
+				...row,
+			}));
+			this.db[this.table].push(...inserted);
+			return Promise.resolve({ data: inserted, error: null }).then(
+				onfulfilled,
+				onrejected,
+			);
+		}
 		return Promise.resolve({ data: this.matchingRows(), error: null }).then(
 			onfulfilled,
 			onrejected,
@@ -131,6 +145,7 @@ const createAgentRunDb = () => ({
 	messages: [
 		{
 			id: "message-1",
+			workspace_id: "workspace-1",
 			conversation_id: "conversation-1",
 			direction: "inbound",
 			body: "Hello",
@@ -152,9 +167,17 @@ const createAgentRunDb = () => ({
 			is_active: true,
 		},
 	],
-	contacts: [{ id: "contact-1", subscriber_status: "subscribed" }],
+	contacts: [
+		{
+			id: "contact-1",
+			workspace_id: "workspace-1",
+			subscriber_status: "subscribed",
+			consent_state: "opted_in",
+		},
+	],
 	message_drafts: [],
 	ai_agent_executions: [],
+	consent_events: [],
 });
 
 const createAdmin = (db: Record<string, Row[]>, reads: string[] = []) => ({
@@ -175,6 +198,11 @@ describe("runResponseAiAgentJob", () => {
 		readWorkspaceSecretMock.mockResolvedValue("test-api-key");
 		insertAuditLogMock.mockReset();
 		queueOutboxJobMock.mockReset();
+		persistResponseAiOptOutInSupabaseMock.mockReset();
+		persistResponseAiOptOutInSupabaseMock.mockResolvedValue({
+			persisted: true,
+			contactId: "contact-1",
+		});
 	});
 
 	it("composes the generic agent.run AI path outside packages/database", async () => {
@@ -217,6 +245,126 @@ describe("runResponseAiAgentJob", () => {
 			}),
 		);
 		expect(db.message_drafts).toHaveLength(1);
+		expect(queueOutboxJobMock).not.toHaveBeenCalled();
+	});
+
+	it("skips before secrets or AI when contact is already opted out", async () => {
+		const { runResponseAiAgentJob } = await import("./response-ai-runtime");
+		const db = createAgentRunDb();
+		db.contacts[0].subscriber_status = "unsubscribed";
+		db.contacts[0].consent_state = "opted_out";
+
+		const result = await runResponseAiAgentJob({
+			admin: createAdmin(db) as never,
+			job: {
+				id: "job-already-opted-out",
+				workspaceId: "workspace-1",
+				jobType: "agent.run",
+				status: "running",
+				priority: 60,
+				createdAt: "2026-01-01T00:00:00.000Z",
+				scheduledAt: "2026-01-01T00:00:00.000Z",
+				attemptCount: 1,
+				maxAttempts: 5,
+				payloadSummary: "agent.run",
+			},
+			payload: {
+				agentId: "agent-1",
+				conversationId: "conversation-1",
+				messageId: "message-1",
+				mode: "auto_send",
+				triggerSource: "webhook.inbound",
+			},
+		});
+
+		expect(result.summary).toContain("opted out");
+		expect(persistResponseAiOptOutInSupabaseMock).not.toHaveBeenCalled();
+		expect(readWorkspaceSecretMock).not.toHaveBeenCalled();
+		expect(executeAgentMock).not.toHaveBeenCalled();
+		expect(db.message_drafts).toHaveLength(0);
+		expect(queueOutboxJobMock).not.toHaveBeenCalled();
+	});
+
+	it("fails closed before secrets or AI when payload messageId is not an inbound message in the scoped workspace", async () => {
+		const { runResponseAiAgentJob } = await import("./response-ai-runtime");
+		const db = createAgentRunDb();
+		db.messages[0].direction = "outbound";
+
+		await expect(
+			runResponseAiAgentJob({
+				admin: createAdmin(db) as never,
+				job: {
+					id: "job-bad-message",
+					workspaceId: "workspace-1",
+					jobType: "agent.run",
+					status: "running",
+					priority: 60,
+					createdAt: "2026-01-01T00:00:00.000Z",
+					scheduledAt: "2026-01-01T00:00:00.000Z",
+					attemptCount: 1,
+					maxAttempts: 5,
+					payloadSummary: "agent.run",
+				},
+				payload: {
+					agentId: "agent-1",
+					conversationId: "conversation-1",
+					messageId: "message-1",
+					mode: "auto_send",
+					triggerSource: "webhook.inbound",
+				},
+			}),
+		).rejects.toThrow("inbound message message-1 not found");
+
+		expect(readWorkspaceSecretMock).not.toHaveBeenCalled();
+		expect(executeAgentMock).not.toHaveBeenCalled();
+		expect(db.message_drafts).toHaveLength(0);
+		expect(queueOutboxJobMock).not.toHaveBeenCalled();
+	});
+
+	it("persists STOP opt-outs before generic agent.run resolves secrets, calls AI, or drafts", async () => {
+		const { runResponseAiAgentJob } = await import("./response-ai-runtime");
+		const db = createAgentRunDb();
+		db.messages[0].body = "STOP";
+
+		const result = await runResponseAiAgentJob({
+			admin: createAdmin(db) as never,
+			job: {
+				id: "job-optout",
+				workspaceId: "workspace-1",
+				jobType: "agent.run",
+				status: "running",
+				priority: 60,
+				createdAt: "2026-01-01T00:00:00.000Z",
+				scheduledAt: "2026-01-01T00:00:00.000Z",
+				attemptCount: 1,
+				maxAttempts: 5,
+				payloadSummary: "agent.run",
+			},
+			payload: {
+				agentId: "agent-1",
+				conversationId: "conversation-1",
+				messageId: "message-1",
+				mode: "auto_send",
+				triggerSource: "webhook.inbound",
+			},
+		});
+
+		expect(result.summary).toContain("persisted opt-out");
+		expect(persistResponseAiOptOutInSupabaseMock).toHaveBeenCalledWith(
+			expect.anything(),
+			expect.objectContaining({
+				workspaceId: "workspace-1",
+				contactId: "contact-1",
+				channelId: "channel-1",
+				conversationId: "conversation-1",
+				inboundMessageId: "message-1",
+				reason: "agent_run_keyword_opt_out",
+				rawText: "STOP",
+			}),
+		);
+		expect(readWorkspaceSecretMock).not.toHaveBeenCalled();
+		expect(executeAgentMock).not.toHaveBeenCalled();
+		expect(db.message_drafts).toHaveLength(0);
 		expect(queueOutboxJobMock).not.toHaveBeenCalled();
 	});
 });
