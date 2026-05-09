@@ -1636,6 +1636,58 @@ const fallbackCampaignRouteActions = (
 	return [];
 };
 
+const DEFAULT_BUTTON_TITLE_ROUTE_FALLBACKS: Record<string, string> = {
+	"Sì, idee": "V10_SEND_IDEAS",
+	"Sì, 2 idee": "FUT14_SEND_2_IDEAS",
+	"Solo preventivo": "futura_quote_only",
+	"Solo preventivi": "futura_quote_only",
+	"Vedi proposte": "FUT15_SHOW_OPTIONS",
+	"Parla con Elisa": "FUT15_CALL_ELISA",
+	"Stop promozioni": "marketing_opt_out",
+	"Non contattatemi": "marketing_opt_out",
+	"Non contattarmi più": "marketing_opt_out",
+	STOP: "marketing_opt_out",
+};
+
+const resolveDefaultButtonTitleFallback = (
+	buttonId: string,
+	buttonTitle?: string | null,
+): string => {
+	if (isFuturaCampaignResponseButtonId(buttonId)) return buttonId;
+	for (const candidate of [buttonId, buttonTitle]) {
+		const normalizedCandidate = nonEmptyString(candidate);
+		if (!normalizedCandidate) continue;
+		const mapped = DEFAULT_BUTTON_TITLE_ROUTE_FALLBACKS[normalizedCandidate];
+		if (mapped) return mapped;
+	}
+	return buttonId;
+};
+
+const resolveCampaignButtonTitleFallback = (
+	campaign: Row<"campaigns">,
+	buttonId: string,
+	buttonTitle?: string | null,
+): string => {
+	if (isFuturaCampaignResponseButtonId(buttonId)) return buttonId;
+	const metadata = asRecord(campaign.metadata);
+	const fallbackMap = asRecord(
+		asRecord(metadata?.responseRouteFallbacks)?.buttonTitleToRouteId,
+	);
+	for (const candidate of [buttonId, buttonTitle]) {
+		const normalizedCandidate = nonEmptyString(candidate);
+		if (!normalizedCandidate) continue;
+		const mapped = nonEmptyString(fallbackMap?.[normalizedCandidate]);
+		if (mapped) return mapped;
+	}
+	return resolveDefaultButtonTitleFallback(buttonId, buttonTitle);
+};
+
+const campaignFlowAutomationEnabled = (campaign: Row<"campaigns">): boolean => {
+	const metadata = asRecord(campaign.metadata);
+	const flowAutomation = asRecord(metadata?.flowAutomation);
+	return flowAutomation?.enabled !== false;
+};
+
 const resolveRouteForButton = (
 	campaign: Row<"campaigns">,
 	buttonId: string,
@@ -1674,8 +1726,18 @@ export const executeCampaignResponseRouteInSupabase = async (
 	workspaceId: string,
 	input: CampaignRouteInput,
 ): Promise<CampaignResponseRouteResult> => {
-	const buttonId = nonEmptyString(input.buttonId);
-	if (!buttonId) return { handled: false, reason: "unknown_button" };
+	const rawButtonId = nonEmptyString(input.buttonId);
+	if (!rawButtonId) return { handled: false, reason: "unknown_button" };
+
+	const source = await resolveCampaignRouteSource(admin, workspaceId, input);
+	const buttonId = source
+		? resolveCampaignButtonTitleFallback(
+				source.campaign,
+				rawButtonId,
+				input.buttonTitle,
+			)
+		: resolveDefaultButtonTitleFallback(rawButtonId, input.buttonTitle);
+
 	if (!isFuturaCampaignResponseButtonId(buttonId)) {
 		await insertAuditLog(admin, {
 			workspaceId,
@@ -1688,7 +1750,6 @@ export const executeCampaignResponseRouteInSupabase = async (
 		return { handled: false, reason: "unknown_button", buttonId };
 	}
 
-	const source = await resolveCampaignRouteSource(admin, workspaceId, input);
 	if (!source) {
 		if (buttonId === "marketing_opt_out") {
 			await recordCampaignButtonOptOut(admin, {
@@ -1855,14 +1916,16 @@ export const executeCampaignResponseRouteInSupabase = async (
 
 	const configuredActions =
 		buttonId === "marketing_opt_out"
-			? route.actions.filter((action) => action.type === "record_opt_out")
-			: [...route.actions];
-	if (buttonId === "marketing_opt_out" && configuredActions.length === 0) {
-		configuredActions.push({
-			type: "record_opt_out",
-			reason: "marketing_button",
-		});
-	}
+			? [
+					route.actions.find((action) => action.type === "record_opt_out") ?? {
+						type: "record_opt_out",
+						reason: "marketing_button",
+					},
+					...route.actions.filter((action) => action.type === "start_journey"),
+				]
+			: campaignFlowAutomationEnabled(source.campaign)
+				? [...route.actions]
+				: route.actions.filter((action) => action.type !== "start_journey");
 	const hasConfiguredTagAction = configuredActions.some(
 		(action) => action.type === "tag_contact",
 	);

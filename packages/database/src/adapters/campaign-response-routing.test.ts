@@ -492,7 +492,7 @@ describe("executeCampaignResponseRouteInSupabase", () => {
 		});
 	});
 
-	it("records marketing opt-out and does not start a journey when opt-out route is configured with start_journey", async () => {
+	it("records marketing opt-out and can start the opt-out acknowledgement journey when configured", async () => {
 		const db = createBaseDb({
 			campaigns: [
 				{
@@ -503,7 +503,10 @@ describe("executeCampaignResponseRouteInSupabase", () => {
 						responseRoutes: {
 							marketing_opt_out: {
 								label: "Non contattatemi",
-								actions: [{ type: "start_journey", journeyId: "journey-1" }],
+								actions: [
+									{ type: "record_opt_out", reason: "marketing_button" },
+									{ type: "start_journey", journeyId: "journey-1" },
+								],
 							},
 						},
 					},
@@ -513,10 +516,15 @@ describe("executeCampaignResponseRouteInSupabase", () => {
 
 		await expect(executeRoute(db, "marketing_opt_out")).resolves.toMatchObject({
 			handled: true,
-			actions: ["consent_opt_out"],
+			actions: ["consent_opt_out", "journey_queued"],
 		});
 		expect(db.consent_events).toHaveLength(1);
-		expect(db.outbox_jobs).toHaveLength(0);
+		expect(db.outbox_jobs).toEqual([
+			expect.objectContaining({
+				job_type: "journey_trigger",
+				payload: expect.objectContaining({ journeyId: "journey-1" }),
+			}),
+		]);
 		expect(db.contacts[0]).toMatchObject({
 			subscriber_status: "unsubscribed",
 			consent_state: "opted_out",
@@ -686,6 +694,121 @@ describe("executeCampaignResponseRouteInSupabase", () => {
 				inboundMessageId: "inbound-1",
 				routeActionStatus: "succeeded",
 			},
+		});
+	});
+
+	it("keeps canonical raw opt-out button ids authoritative over mismatched visible titles", async () => {
+		const db = createBaseDb({
+			campaigns: [
+				{
+					id: "campaign-1",
+					workspace_id: "ws-1",
+					channel_id: "channel-1",
+					metadata: {
+						responseRouteFallbacks: {
+							buttonTitleToRouteId: {
+								"Sì, 2 idee": "FUT14_SEND_2_IDEAS",
+							},
+						},
+						responseRoutes: {
+							marketing_opt_out: {
+								label: "Stop promozioni",
+								actions: [
+									{ type: "record_opt_out", reason: "marketing_button" },
+								],
+							},
+							FUT14_SEND_2_IDEAS: {
+								label: "Sì, 2 idee",
+								actions: [
+									{
+										type: "start_journey",
+										journeyKey: "quote_qualification_futura_v1",
+									},
+								],
+							},
+						},
+					},
+				},
+			],
+		});
+
+		await expect(
+			executeRoute(db, "marketing_opt_out", { buttonTitle: "Sì, 2 idee" }),
+		).resolves.toMatchObject({
+			handled: true,
+			buttonId: "marketing_opt_out",
+			actions: ["consent_opt_out"],
+		});
+		expect(db.outbox_jobs).toHaveLength(0);
+		expect(db.contacts[0]).toMatchObject({
+			subscriber_status: "unsubscribed",
+			consent_state: "opted_out",
+		});
+	});
+
+	it("maps visible button-title fallback to canonical route ids before routing", async () => {
+		const db = createBaseDb({
+			campaigns: [
+				{
+					id: "campaign-1",
+					workspace_id: "ws-1",
+					channel_id: "channel-1",
+					metadata: {
+						responseRouteFallbacks: {
+							buttonTitleToRouteId: {
+								"Sì, 2 idee": "FUT14_SEND_2_IDEAS",
+							},
+						},
+						responseRoutes: {
+							FUT14_SEND_2_IDEAS: {
+								label: "Sì, 2 idee",
+								actions: [
+									{ type: "tag_contact", tagLabel: "futura_interested" },
+									{
+										type: "start_journey",
+										journeyKey: "quote_qualification_futura_v1",
+									},
+								],
+							},
+						},
+					},
+				},
+			],
+			journeys: [
+				{
+					id: "journey-flow",
+					workspace_id: "ws-1",
+					name: "Quote qualification",
+					status: "active",
+					definition: { key: "quote_qualification_futura_v1" },
+				},
+			],
+			journey_versions: [
+				{
+					id: "journey-version-flow",
+					journey_id: "journey-flow",
+					version_number: 1,
+					graph: {},
+				},
+			],
+		});
+
+		await expect(
+			executeRoute(db, "Sì, 2 idee", { buttonTitle: "Sì, 2 idee" }),
+		).resolves.toMatchObject({
+			handled: true,
+			buttonId: "FUT14_SEND_2_IDEAS",
+			actions: ["tagged", "journey_queued"],
+		});
+		expect(db.outbox_jobs[0]).toMatchObject({
+			job_type: "journey_trigger",
+			payload: expect.objectContaining({ journeyId: "journey-flow" }),
+		});
+		expect(db.campaign_recipients[0]?.metadata).toMatchObject({
+			response: expect.objectContaining({
+				buttonId: "FUT14_SEND_2_IDEAS",
+				buttonTitle: "Sì, 2 idee",
+			}),
 		});
 	});
 

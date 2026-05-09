@@ -78,6 +78,54 @@ describe("campaign v1 metadata contracts", () => {
 		).toThrow();
 	});
 
+	it("accepts new Futura Flow route ids used by v14/v15 templates", () => {
+		expect(
+			campaignResponseRoutesSchema.parse({
+				FUT14_SEND_2_IDEAS: {
+					label: "Sì, 2 idee",
+					actions: [
+						{ type: "tag_contact", tagLabel: "futura_interested" },
+						{
+							type: "start_journey",
+							journeyKey: "quote_qualification_futura_v1",
+						},
+					],
+				},
+				futura_quote_only: {
+					label: "Solo preventivo",
+					actions: [
+						{ type: "tag_contact", tagLabel: "futura_quote_only" },
+						{
+							type: "start_journey",
+							journeyKey: "quote_qualification_futura_v1",
+						},
+					],
+				},
+				FUT15_SHOW_OPTIONS: {
+					label: "Vedi proposte",
+					actions: [
+						{
+							type: "start_journey",
+							journeyKey: "quote_qualification_futura_v1",
+						},
+					],
+				},
+				FUT15_CALL_ELISA: {
+					label: "Parla con Elisa",
+					actions: [
+						{ type: "tag_contact", tagLabel: "futura_call_requested" },
+						{ type: "open_conversation", queue: "sales" },
+					],
+				},
+			}),
+		).toMatchObject({
+			FUT14_SEND_2_IDEAS: { label: "Sì, 2 idee" },
+			futura_quote_only: { label: "Solo preventivo" },
+			FUT15_SHOW_OPTIONS: { label: "Vedi proposte" },
+			FUT15_CALL_ELISA: { label: "Parla con Elisa" },
+		});
+	});
+
 	it("rejects unsupported response route action types", () => {
 		expect(() =>
 			campaignResponseRoutesSchema.parse({

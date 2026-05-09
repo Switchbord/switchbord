@@ -14,6 +14,10 @@ export const FUTURA_CAMPAIGN_RESPONSE_BUTTON_IDS = [
 	"V8_CALL_ME",
 	"V10_SEND_IDEAS",
 	"V11_CHECK_BONUS",
+	"FUT14_SEND_2_IDEAS",
+	"futura_quote_only",
+	"FUT15_SHOW_OPTIONS",
+	"FUT15_CALL_ELISA",
 ] as const;
 
 export const campaignAudienceDefinitionSchema = z
