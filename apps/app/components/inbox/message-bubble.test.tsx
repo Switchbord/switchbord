@@ -4,7 +4,7 @@ import { NextIntlClientProvider } from "next-intl";
 import type { ReactNode } from "react";
 import { describe, expect, it } from "vitest";
 import messages from "../../messages/en.json";
-import { MessageBubble } from "./message-bubble";
+import { FlowResponseBubble, MessageBubble } from "./message-bubble";
 
 const renderWithIntl = (children: ReactNode) =>
 	render(
@@ -115,5 +115,43 @@ describe("MessageBubble", () => {
 			"https://cdn.example.com/inbound-photo.jpg",
 		);
 		expect(screen.getByText("Opening day photo")).toBeTruthy();
+	});
+
+	it("renders a structured Flow response bubble for completed WhatsApp Flow replies", () => {
+		renderWithIntl(
+			<FlowResponseBubble
+				message={baseMessage({
+					body: "Sent",
+					meta: {
+						replyKind: "interactive_flow",
+						flowResponseRedacted: {
+							party: "2 adulti e 1 bimbo di 7 anni",
+							dates: "12-19 luglio",
+							destinations: ["Puglia", "Basilicata"],
+							preferences: {
+								meal_plan: "All inclusive",
+								budget: "1000 euro",
+							},
+							flow_token: "hidden-token",
+						},
+					},
+				})}
+				isRunStart
+				isRunEnd
+			/>,
+		);
+
+		expect(screen.getByText("Flow completato")).toBeTruthy();
+		expect(screen.getByText("Gruppo")).toBeTruthy();
+		expect(screen.getByText("2 adulti e 1 bimbo di 7 anni")).toBeTruthy();
+		expect(screen.getByText("Date")).toBeTruthy();
+		expect(screen.getByText("12-19 luglio")).toBeTruthy();
+		expect(screen.getByText("Destinazioni")).toBeTruthy();
+		expect(screen.getByText("Puglia, Basilicata")).toBeTruthy();
+		expect(screen.getByText("Preferenze")).toBeTruthy();
+		expect(
+			screen.getByText("Trattamento: All inclusive · Budget: 1000 euro"),
+		).toBeTruthy();
+		expect(screen.queryByText("hidden-token")).toBeNull();
 	});
 });

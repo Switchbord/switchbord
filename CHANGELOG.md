@@ -2,6 +2,10 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.15.50 — 2026-05-09
+
+- **feat(inbox):** render completed WhatsApp Flow submissions as temporary structured Flow-response bubbles in the inbox, gated by `NEXT_PUBLIC_INBOX_FLOW_RESPONSE_BUBBLE_ENABLED=false` for rollback, while preserving the original inbound Meta reply row.
+
 ## v0.15.49 — 2026-05-09
 
 - **fix(response-ai):** hard-disable generic Response AI auto-send by default: the settings API rejects `auto_send`, the operator UI no longer offers it, and the worker downgrades legacy `auto_send` rows to draft-only while the full policy gate remains blocked.

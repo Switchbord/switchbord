@@ -92,6 +92,9 @@ export interface Message {
 		readonly mediaType?: string;
 		readonly clientMessageId?: string;
 		readonly client_message_id?: string;
+		readonly replyKind?: string;
+		readonly flowResponseRedacted?: Record<string, unknown>;
+		readonly flowResponseParseError?: string;
 	};
 	// BORD-342: inbound media (image/video/audio/document/sticker).
 	readonly media?: {

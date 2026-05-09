@@ -170,6 +170,35 @@ const createMessageRow = (overrides: Record<string, unknown> = {}) =>
 	});
 
 describe("mapMessageRow", () => {
+	it("exposes redacted WhatsApp Flow response metadata for temporary inbox rendering", () => {
+		const message = mapMessageRow(
+			makeRow({
+				body: "Sent",
+				payload: {
+					messageType: "interactive",
+					replyKind: "interactive_flow",
+					flowResponseRedacted: {
+						party: "2 adulti e 1 bimbo di 7 anni",
+						dates: "12-19 luglio",
+						destinations: "Puglia o Basilicata",
+						preferences: "All inclusive, budget 1000 euro",
+					},
+				},
+			}),
+		);
+
+		expect(message.meta).toMatchObject({
+			replyKind: "interactive_flow",
+			flowResponseRedacted: {
+				party: "2 adulti e 1 bimbo di 7 anni",
+				dates: "12-19 luglio",
+				destinations: "Puglia o Basilicata",
+				preferences: "All inclusive, budget 1000 euro",
+			},
+		});
+		expect(message.meta?.flowResponse).toBeUndefined();
+	});
+
 	it("derives outbound image attachment media from queued payload media fields", () => {
 		const message = mapMessageRow(
 			makeRow({

@@ -57,7 +57,11 @@ import {
 	INBOX_MOBILE_MESSAGE_SCROLL_CLASS,
 } from "./inbox/layout-classes";
 import { collectLightboxMedia, groupMessages } from "./inbox/media-grouping";
-import { MessageBubble, sameRun } from "./inbox/message-bubble";
+import {
+	FlowResponseBubble,
+	MessageBubble,
+	sameRun,
+} from "./inbox/message-bubble";
 import { MediaGrid } from "./inbox/message-media";
 import { PresenceIndicator } from "./inbox/presence-indicator";
 import { SendModeHint } from "./inbox/send-mode-hint";
@@ -318,8 +322,10 @@ const ConversationListPane = ({
 
 const MobileMessageList = ({
 	conversation,
+	flowResponseBubbleEnabled,
 }: {
 	conversation: Conversation;
+	flowResponseBubbleEnabled: boolean;
 }) => {
 	const [lightboxMessageId, setLightboxMessageId] = useState<string | null>(
 		null,
@@ -363,21 +369,29 @@ const MobileMessageList = ({
 				const isRunStart = !prev || !sameRun(prev, msg);
 				const isRunEnd = !next || !sameRun(msg, next);
 				return (
-					<MessageBubble
-						key={msg.id}
-						message={msg}
-						isRunStart={isRunStart}
-						isRunEnd={isRunEnd}
-						onOpenLightbox={
-							msg.media?.url &&
-							(msg.media.type === "image" ||
-								msg.media.type === "sticker" ||
-								msg.media.type === "video" ||
-								msg.media.type === "audio")
-								? () => setLightboxMessageId(msg.id)
-								: undefined
-						}
-					/>
+					<div key={msg.id} className="space-y-1">
+						<MessageBubble
+							message={msg}
+							isRunStart={isRunStart}
+							isRunEnd={isRunEnd}
+							onOpenLightbox={
+								msg.media?.url &&
+								(msg.media.type === "image" ||
+									msg.media.type === "sticker" ||
+									msg.media.type === "video" ||
+									msg.media.type === "audio")
+									? () => setLightboxMessageId(msg.id)
+									: undefined
+							}
+						/>
+						{flowResponseBubbleEnabled ? (
+							<FlowResponseBubble
+								message={msg}
+								isRunStart={false}
+								isRunEnd={isRunEnd}
+							/>
+						) : null}
+					</div>
 				);
 			})}
 			<ImageLightbox
@@ -469,6 +483,7 @@ const ConversationDetailPane = ({
 	onOptimisticMessage,
 	onAcceptedMessage,
 	onFailedMessage,
+	flowResponseBubbleEnabled,
 }: {
 	conversation: Conversation;
 	draft: string;
@@ -491,6 +506,7 @@ const ConversationDetailPane = ({
 		serverMessage: Message,
 	) => void;
 	onFailedMessage: (conversationId: string, localMessageId: string) => void;
+	flowResponseBubbleEnabled: boolean;
 }) => {
 	const t = useTranslations("inbox.mobile.detail");
 	const [pendingSends, setPendingSends] = useState<
@@ -865,7 +881,10 @@ const ConversationDetailPane = ({
 			{/* Messages */}
 			<div className={INBOX_MOBILE_MESSAGE_SCROLL_CLASS}>
 				<div className="space-y-1 p-3">
-					<MobileMessageList conversation={conversation} />
+					<MobileMessageList
+						conversation={conversation}
+						flowResponseBubbleEnabled={flowResponseBubbleEnabled}
+					/>
 				</div>
 			</div>
 
@@ -1162,10 +1181,12 @@ export const InboxMobileLayout = ({
 	conversations,
 	templates,
 	currentOperator,
+	flowResponseBubbleEnabled = true,
 }: {
 	conversations: Conversation[];
 	templates: Template[];
 	currentOperator?: { id: string; name: string } | null;
+	flowResponseBubbleEnabled?: boolean;
 }) => {
 	const t = useTranslations("inbox.mobile");
 	const [selectedId, setSelectedId] = useState(conversations[0]?.id ?? "");
@@ -1326,6 +1347,7 @@ export const InboxMobileLayout = ({
 						onAcceptedMessage={handleAcceptedMessage}
 						onFailedMessage={handleFailedMessage}
 						onOptimisticMessage={handleOptimisticMessage}
+						flowResponseBubbleEnabled={flowResponseBubbleEnabled}
 					/>
 				) : (
 					<EmptyState

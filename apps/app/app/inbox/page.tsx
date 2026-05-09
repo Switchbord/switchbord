@@ -11,6 +11,7 @@ import { redirect } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import { AppShell } from "@/components/app-shell";
 import { InboxWorkspace } from "@/components/inbox-workspace";
+import { isInboxFlowResponseBubbleEnabled } from "@/lib/inbox-flow-response-flags";
 import { shouldShowGettingStartedFlow } from "@/lib/onboarding-access";
 import { resolveOperatorWorkspaceAccessForRequest } from "@/lib/operator-access";
 
@@ -130,6 +131,7 @@ const InboxPage = async ({
 		id: authState.userId,
 		name: metaName ?? emailLocalPart ?? t("operatorFallback"),
 	};
+	const flowResponseBubbleEnabled = isInboxFlowResponseBubbleEnabled();
 
 	return (
 		<AppShell
@@ -148,6 +150,7 @@ const InboxPage = async ({
 				initialConversationId={initialConversationId}
 				initialContactId={initialContactId}
 				shouldStartContactConversation={shouldStartContactConversation}
+				flowResponseBubbleEnabled={flowResponseBubbleEnabled}
 			/>
 		</AppShell>
 	);

@@ -885,6 +885,12 @@ export const processStoredWebhookEventInSupabase = async (
 				message.media,
 			)) ?? undefined;
 
+		const flowResponseRedacted =
+			message.replyKind === "interactive_flow"
+				? message.flowResponseParseError !== undefined
+					? { parseError: message.flowResponseParseError }
+					: redactFlowResponse(message.flowResponse)
+				: undefined;
 		const persistedMessage = await upsertInboundMessage(admin, {
 			workspaceId: context.workspaceId,
 			conversationId: conversation.id,
@@ -899,6 +905,14 @@ export const processStoredWebhookEventInSupabase = async (
 			buttonId: message.buttonId,
 			buttonTitle: message.buttonTitle,
 			replyKind: message.replyKind,
+			...(message.replyKind === "interactive_flow"
+				? {
+						flowResponseRedacted,
+						...(message.flowResponseParseError
+							? { flowResponseParseError: message.flowResponseParseError }
+							: {}),
+					}
+				: {}),
 			media: resolvedMedia,
 		});
 		await insertMessageEvent(admin, {
@@ -912,10 +926,6 @@ export const processStoredWebhookEventInSupabase = async (
 		if (message.replyKind === "interactive_flow") {
 			try {
 				const metaFlowId = extractMetaFlowIdFromFlowReply(message.raw);
-				const responseRedacted =
-					message.flowResponseParseError !== undefined
-						? { parseError: message.flowResponseParseError }
-						: redactFlowResponse(message.flowResponse);
 				await recordWhatsappFlowEventInSupabase(admin, {
 					workspaceId: context.workspaceId,
 					metaFlowId,
@@ -925,7 +935,7 @@ export const processStoredWebhookEventInSupabase = async (
 					eventType: "flow.completed",
 					eventKey: `flow.completed:${message.providerMessageId}`,
 					flowToken: message.flowToken ?? null,
-					responseRedacted,
+					responseRedacted: flowResponseRedacted,
 					...(message.flowResponse !== undefined
 						? { responseJson: message.flowResponse }
 						: {}),

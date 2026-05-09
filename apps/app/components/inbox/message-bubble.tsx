@@ -24,6 +24,7 @@ import { cn } from "@repo/design-system/lib/utils";
 import type { Message } from "@repo/domain";
 import {
 	CheckCheckIcon,
+	CheckCircle2Icon,
 	CheckIcon,
 	ClockIcon,
 	PencilIcon,
@@ -33,6 +34,7 @@ import {
 import { useTranslations } from "next-intl";
 import type { ReactNode } from "react";
 import { useEffect, useState } from "react";
+import { getFlowResponseEntries } from "@/lib/inbox-flow-response";
 import { MessageMedia } from "./message-media";
 
 // --- Status ticks --------------------------------------------------------
@@ -116,6 +118,55 @@ const formatTime = (iso: string): string => {
 		hour: "2-digit",
 		minute: "2-digit",
 	});
+};
+
+export const FlowResponseBubble = ({
+	message,
+	isRunStart,
+	isRunEnd,
+}: Pick<MessageBubbleProps, "isRunEnd" | "isRunStart" | "message">) => {
+	const entries = getFlowResponseEntries(message);
+	if (entries.length === 0) return null;
+
+	return (
+		<div
+			className={cn("flex w-full justify-start", isRunEnd ? "mb-3" : "mb-0.5")}
+		>
+			<div
+				data-flow-response-bubble
+				className={cn(
+					"flex w-fit max-w-[min(42rem,92%)] flex-col gap-2 rounded-2xl border border-emerald-500/20 bg-emerald-50/80 px-3.5 py-2.5 text-emerald-950 shadow-[0_8px_22px_-16px_rgba(15,23,42,0.45),0_2px_8px_-5px_rgba(15,23,42,0.22)] sm:max-w-[min(44rem,78%)]",
+					"dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-50",
+					isRunStart ? "rounded-tl-md" : "rounded-l-md",
+				)}
+			>
+				<div className="flex items-center gap-2 text-xs font-semibold text-emerald-700 dark:text-emerald-300">
+					<CheckCircle2Icon className="size-4" />
+					<span>Flow completato</span>
+				</div>
+				<div className="grid gap-1.5">
+					{entries.map((entry) => (
+						<div
+							key={entry.key}
+							className="rounded-lg border border-emerald-500/15 bg-background/70 px-2.5 py-1.5 dark:bg-background/30"
+						>
+							<div className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+								{entry.label}
+							</div>
+							<div className="mt-0.5 whitespace-pre-wrap break-words text-sm leading-5 [overflow-wrap:anywhere]">
+								{entry.value}
+							</div>
+						</div>
+					))}
+				</div>
+				{isRunEnd ? (
+					<div className="mt-0.5 flex items-center gap-1 text-[10px] text-muted-foreground">
+						<Timestamp iso={message.createdAt} />
+					</div>
+				) : null}
+			</div>
+		</div>
+	);
 };
 
 // --- Bubble -------------------------------------------------------------

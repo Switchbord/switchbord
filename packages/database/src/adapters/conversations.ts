@@ -452,6 +452,13 @@ export const mapMessageRow = (row: Row<"messages">): Message => {
 		}
 	}
 
+	const flowResponseRedacted =
+		payload?.flowResponseRedacted &&
+		typeof payload.flowResponseRedacted === "object" &&
+		!Array.isArray(payload.flowResponseRedacted)
+			? (payload.flowResponseRedacted as Record<string, unknown>)
+			: undefined;
+
 	return {
 		id: row.id,
 		direction: mapMessageDirection(row.direction),
@@ -472,6 +479,13 @@ export const mapMessageRow = (row: Row<"messages">): Message => {
 				typeof payload?.mediaType === "string" ? payload.mediaType : undefined,
 			clientMessageId: row.client_message_id ?? undefined,
 			client_message_id: row.client_message_id ?? undefined,
+			replyKind:
+				typeof payload?.replyKind === "string" ? payload.replyKind : undefined,
+			flowResponseRedacted,
+			flowResponseParseError:
+				typeof payload?.flowResponseParseError === "string"
+					? payload.flowResponseParseError
+					: undefined,
 		},
 		media,
 	};

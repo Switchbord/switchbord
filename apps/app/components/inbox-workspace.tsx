@@ -124,7 +124,11 @@ import {
 	INBOX_WORKSPACE_BODY_CLASS,
 } from "./inbox/layout-classes";
 import { collectLightboxMedia, groupMessages } from "./inbox/media-grouping";
-import { MessageBubble, sameRun } from "./inbox/message-bubble";
+import {
+	FlowResponseBubble,
+	MessageBubble,
+	sameRun,
+} from "./inbox/message-bubble";
 import { MediaGrid } from "./inbox/message-media";
 import { MsnPopupNotificationCard } from "./inbox/msn-popup-notification";
 import { NewConversationDialog } from "./inbox/new-conversation-dialog";
@@ -767,6 +771,7 @@ export const InboxWorkspace = ({
 	initialConversationId,
 	initialContactId,
 	shouldStartContactConversation = false,
+	flowResponseBubbleEnabled = true,
 }: {
 	initialConversations: Conversation[];
 	templates: Template[];
@@ -777,6 +782,7 @@ export const InboxWorkspace = ({
 	initialConversationId?: string;
 	initialContactId?: string;
 	shouldStartContactConversation?: boolean;
+	flowResponseBubbleEnabled?: boolean;
 }) => {
 	// BORD-626 / BORD-628: useIsMobile() returns false during SSR and resolves
 	// to the real value only after the first useEffect fires on the client.
@@ -3076,6 +3082,7 @@ export const InboxWorkspace = ({
 						conversations={visibleConversations}
 						templates={templates}
 						currentOperator={currentOperator ?? null}
+						flowResponseBubbleEnabled={flowResponseBubbleEnabled}
 					/>
 				</div>
 				{newConversationDialog}
@@ -3412,27 +3419,36 @@ export const InboxWorkspace = ({
 																const isRunEnd =
 																	!next || !sameRun(message, next);
 																return (
-																	<MessageBubble
-																		key={message.id}
-																		message={message}
-																		isRunStart={isRunStart}
-																		isRunEnd={isRunEnd}
-																		onOpenLightbox={
-																			message.media?.url &&
-																			(message.media.type === "image" ||
-																				message.media.type === "sticker" ||
-																				message.media.type === "video" ||
-																				message.media.type === "audio")
-																				? () => setLightboxMessageId(message.id)
-																				: undefined
-																		}
-																		onApproveDraft={(id) =>
-																			void approveDraft(id)
-																		}
-																		onDismissDraft={(id) =>
-																			void dismissDraft(id)
-																		}
-																	/>
+																	<div key={message.id} className="space-y-1">
+																		<MessageBubble
+																			message={message}
+																			isRunStart={isRunStart}
+																			isRunEnd={isRunEnd}
+																			onOpenLightbox={
+																				message.media?.url &&
+																				(message.media.type === "image" ||
+																					message.media.type === "sticker" ||
+																					message.media.type === "video" ||
+																					message.media.type === "audio")
+																					? () =>
+																							setLightboxMessageId(message.id)
+																					: undefined
+																			}
+																			onApproveDraft={(id) =>
+																				void approveDraft(id)
+																			}
+																			onDismissDraft={(id) =>
+																				void dismissDraft(id)
+																			}
+																		/>
+																		{flowResponseBubbleEnabled ? (
+																			<FlowResponseBubble
+																				message={message}
+																				isRunStart={false}
+																				isRunEnd={isRunEnd}
+																			/>
+																		) : null}
+																	</div>
 																);
 															})}
 															<ImageLightbox

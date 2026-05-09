@@ -1065,6 +1065,8 @@ export const upsertInboundMessage = async (
 		readonly buttonId?: string;
 		readonly buttonTitle?: string;
 		readonly replyKind?: string;
+		readonly flowResponseRedacted?: Record<string, unknown> | null;
+		readonly flowResponseParseError?: string;
 		// BORD-342: inbound media columns (all optional — best-effort).
 		readonly media?: {
 			readonly mediaType?: string;
@@ -1140,6 +1142,12 @@ export const upsertInboundMessage = async (
 		...(input.buttonId ? { buttonId: input.buttonId } : {}),
 		...(input.buttonTitle ? { buttonTitle: input.buttonTitle } : {}),
 		...(input.replyKind ? { replyKind: input.replyKind } : {}),
+		...(input.flowResponseRedacted !== undefined
+			? { flowResponseRedacted: input.flowResponseRedacted }
+			: {}),
+		...(input.flowResponseParseError
+			? { flowResponseParseError: input.flowResponseParseError }
+			: {}),
 	};
 
 	const insertResult = await admin
