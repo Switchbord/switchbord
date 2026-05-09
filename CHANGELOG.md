@@ -2,6 +2,10 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.15.47 — 2026-05-09
+
+- **feat(app):** add an inbox conversation handoff link in the conversation actions menu so operators can copy `/inbox?conversation=…` and share it with authenticated teammates in the same workspace; shared links hydrate older conversations outside the first inbox page without exposing contact or message content in the URL.
+
 ## v0.15.46 — 2026-05-08
 
 - **fix(app):** remove the duplicate top navigation search, enlarge the Switchbord wordmark by 15%, and brighten read inbox rows so unread threads stand out clearly.

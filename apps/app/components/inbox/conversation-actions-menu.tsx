@@ -16,12 +16,14 @@ import {
 import {
 	ArchiveIcon,
 	BellOffIcon,
+	LinkIcon,
 	MailIcon,
 	MoreHorizontalIcon,
 	PinIcon,
 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useCallback, useState } from "react";
+import { buildConversationHandoffUrl } from "@/lib/inbox-conversation-links";
 
 export interface ConversationActionsState {
 	readonly pinned: boolean;
@@ -67,6 +69,9 @@ export const ConversationActionsMenu = ({
 	const t = useTranslations("inbox.actions");
 	const [busy, setBusy] = useState(false);
 	const [err, setErr] = useState<string | null>(null);
+	const [copyStatus, setCopyStatus] = useState<"copied" | "failed" | null>(
+		null,
+	);
 
 	const run = useCallback(
 		async (
@@ -128,6 +133,22 @@ export const ConversationActionsMenu = ({
 		onMarkUnread?.();
 	}, [run, state, onMarkUnread]);
 
+	const copyConversationLink = useCallback(async () => {
+		setCopyStatus(null);
+		try {
+			const origin = window.location.origin;
+			const link = buildConversationHandoffUrl(conversationId, origin);
+			if (!navigator.clipboard?.writeText) {
+				throw new Error("clipboard_unavailable");
+			}
+			await navigator.clipboard.writeText(link);
+			setCopyStatus("copied");
+			window.setTimeout(() => setCopyStatus(null), 2000);
+		} catch {
+			setCopyStatus("failed");
+		}
+	}, [conversationId]);
+
 	return (
 		<>
 			<DropdownMenu>
@@ -143,6 +164,11 @@ export const ConversationActionsMenu = ({
 					</Button>
 				</DropdownMenuTrigger>
 				<DropdownMenuContent align="end" className="w-52">
+					<DropdownMenuItem onSelect={copyConversationLink}>
+						<LinkIcon className="size-4" />
+						{t("copyConversationLink")}
+					</DropdownMenuItem>
+					<DropdownMenuSeparator />
 					<DropdownMenuItem onSelect={togglePin}>
 						<PinIcon className="size-4" />
 						{state.pinned ? t("unpinConversation") : t("pinConversation")}
@@ -188,6 +214,20 @@ export const ConversationActionsMenu = ({
 					</DropdownMenuItem>
 				</DropdownMenuContent>
 			</DropdownMenu>
+			{copyStatus ? (
+				<span
+					className={
+						copyStatus === "copied"
+							? "text-xs text-muted-foreground"
+							: "text-xs text-destructive"
+					}
+					role="status"
+				>
+					{copyStatus === "copied"
+						? t("copyConversationLinkSuccess")
+						: t("copyConversationLinkError")}
+				</span>
+			) : null}
 			{err ? (
 				<span className="text-xs text-destructive" role="alert">
 					{err}

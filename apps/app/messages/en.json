@@ -1182,7 +1182,10 @@
 			"muteUntilUnmute": "Until I unmute",
 			"archiveConversation": "Archive conversation",
 			"unarchiveConversation": "Unarchive conversation",
-			"markAsUnread": "Mark as unread"
+			"markAsUnread": "Mark as unread",
+			"copyConversationLink": "Copy conversation link",
+			"copyConversationLinkSuccess": "Conversation link copied",
+			"copyConversationLinkError": "Unable to copy conversation link"
 		},
 		"newConversation": {
 			"title": "New message",

@@ -1,0 +1,15 @@
+---
+version: v0.15.47
+date: 2026-05-09
+title: Conversation handoff links
+summary: Operators can copy a direct inbox conversation link from the actions menu and share it with teammates in the same workspace.
+---
+
+## Added
+
+- Inbox conversation actions now include **Copy conversation link**, producing a direct `/inbox?conversation=…` URL for quick teammate handoff.
+- Shared links rely on normal Switchbord authentication and workspace membership; the URL contains only the opaque conversation id, never message text, contact details, or tokens.
+
+## Changed
+
+- The inbox page now hydrates a deep-linked conversation by id before rendering, so links to older threads outside the first inbox page still open to the intended conversation when the recipient has access.

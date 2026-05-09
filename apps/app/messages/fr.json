@@ -978,6 +978,14 @@
 				"selected": "{count} sélectionnées",
 				"searchPlaceholder": "Rechercher des étiquettes…",
 				"none": "Aucune étiquette trouvée"
+			},
+			"assigneeFilter": {
+				"all": "All",
+				"mine": "Mine",
+				"selected": "{count} selected",
+				"searchPlaceholder": "Search operators…",
+				"loading": "Loading operators…",
+				"none": "No operators found"
 			}
 		},
 		"mobile": {
@@ -1174,7 +1182,10 @@
 			"muteUntilUnmute": "Jusqu’à réactivation",
 			"archiveConversation": "Archiver la conversation",
 			"unarchiveConversation": "Désarchiver la conversation",
-			"markAsUnread": "Marquer comme non lu"
+			"markAsUnread": "Marquer comme non lu",
+			"copyConversationLink": "Copy conversation link",
+			"copyConversationLinkSuccess": "Conversation link copied",
+			"copyConversationLinkError": "Unable to copy conversation link"
 		},
 		"newConversation": {
 			"title": "Nouveau message",
