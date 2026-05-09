@@ -614,6 +614,7 @@ type CampaignRouteActionOutcome =
 	| "contact_attribute_set"
 	| "journey_queued"
 	| "journey_unsupported"
+	| "responder_draft_queued"
 	| "tagged";
 
 export type CampaignResponseRouteResult =
@@ -1688,6 +1689,75 @@ const campaignFlowAutomationEnabled = (campaign: Row<"campaigns">): boolean => {
 	return flowAutomation?.enabled !== false;
 };
 
+const campaignResponderAutomationConfig = (campaign: Row<"campaigns">) => {
+	const metadata = asRecord(campaign.metadata);
+	const responderAutomation = asRecord(metadata?.responderAutomation);
+	const modelProvider = nonEmptyString(responderAutomation?.modelProvider);
+	return {
+		enabled: responderAutomation?.enabled === true,
+		agentId: nonEmptyString(responderAutomation?.agentId) ?? null,
+		agentVersion:
+			nonEmptyString(responderAutomation?.agentVersion) ?? "futura-pilot:v1",
+		modelProvider:
+			modelProvider === "anthropic" ||
+			modelProvider === "openai" ||
+			modelProvider === "openrouter"
+				? modelProvider
+				: null,
+		modelId: nonEmptyString(responderAutomation?.modelId) ?? null,
+	};
+};
+
+const CAMPAIGN_RESPONDER_DRAFT_DEDUPE_KEY = (input: {
+	readonly campaignId: string;
+	readonly campaignRecipientId: string;
+	readonly inboundMessageId: string;
+	readonly agentVersion: string;
+}): string =>
+	`campaign.responder.draft:${input.campaignId}:${input.campaignRecipientId}:${input.inboundMessageId}:${input.agentVersion}`;
+
+const queueCampaignResponderDraftBridge = async (
+	admin: SupabaseClient<Database>,
+	input: {
+		readonly workspaceId: string;
+		readonly channelId?: string | null;
+		readonly campaign: Row<"campaigns">;
+		readonly campaignRecipientId: string;
+		readonly inboundMessageId: string;
+	},
+): Promise<boolean> => {
+	const config = campaignResponderAutomationConfig(input.campaign);
+	if (!config.enabled) return false;
+
+	await queueCampaignOutboxJobIdempotentlyInSupabase(
+		admin,
+		{
+			channelId: input.channelId ?? null,
+			jobType: "campaign.responder.draft",
+			priority: 25,
+			maxAttempts: 5,
+			dedupeKey: CAMPAIGN_RESPONDER_DRAFT_DEDUPE_KEY({
+				campaignId: input.campaign.id,
+				campaignRecipientId: input.campaignRecipientId,
+				inboundMessageId: input.inboundMessageId,
+				agentVersion: config.agentVersion,
+			}),
+			payload: {
+				enabled: true,
+				inboundMessageId: input.inboundMessageId,
+				campaignId: input.campaign.id,
+				campaignRecipientId: input.campaignRecipientId,
+				agentId: config.agentId,
+				agentVersion: config.agentVersion,
+				modelProvider: config.modelProvider,
+				modelId: config.modelId,
+			} as unknown as Json,
+		},
+		input.workspaceId,
+	);
+	return true;
+};
+
 const resolveRouteForButton = (
 	campaign: Row<"campaigns">,
 	buttonId: string,
@@ -1983,6 +2053,19 @@ export const executeCampaignResponseRouteInSupabase = async (
 		});
 		throw error;
 	}
+
+	const campaignResponderDraftQueued =
+		buttonId !== "marketing_opt_out" &&
+		(await queueCampaignResponderDraftBridge(admin, {
+			workspaceId,
+			channelId: input.channelId,
+			campaign: source.campaign,
+			campaignRecipientId: source.recipient.id,
+			inboundMessageId: input.inboundMessageId,
+		}));
+	if (campaignResponderDraftQueued)
+		actionOutcomes.push("responder_draft_queued");
+
 	await markCampaignRecipientRouteActionStatus(admin, {
 		workspaceId,
 		campaignId: source.campaign.id,
