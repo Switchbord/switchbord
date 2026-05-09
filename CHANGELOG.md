@@ -2,6 +2,10 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.15.48 — 2026-05-09
+
+- **feat(campaigns):** route Futura campaign button replies into the quote-qualification WhatsApp Flow only after a positive customer tap, add visible-title fallbacks for the latest Futura buttons, preserve canonical opt-out safety, and add a per-campaign Flow automation kill switch.
+
 ## v0.15.47 — 2026-05-09
 
 - **feat(app):** add an inbox conversation handoff link in the conversation actions menu so operators can copy `/inbox?conversation=…` and share it with authenticated teammates in the same workspace; shared links hydrate older conversations outside the first inbox page without exposing contact or message content in the URL.

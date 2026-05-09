@@ -1,0 +1,17 @@
+---
+version: v0.15.48
+date: 2026-05-09
+title: Futura qualification Flow routing
+summary: Futura campaign replies can now route positive WhatsApp button taps into a qualification Flow, with visible-title fallbacks and a per-campaign kill switch.
+---
+
+## Added
+
+- Futura campaign response routing now supports the latest qualification buttons: `Sì, 2 idee`, `Solo preventivo`, `Vedi proposte`, and `Parla con Elisa`.
+- Visible WhatsApp button titles can be mapped to canonical route ids before routing, while canonical raw button ids remain authoritative for safety.
+- Campaign metadata can disable Flow automation with `flowAutomation.enabled = false`, skipping `start_journey` actions on non-opt-out routes while preserving tags, labels, and conversation opening.
+- Opt-out routes can record suppression and queue the opt-out acknowledgement journey in the same response path.
+
+## Fixed
+
+- Prevents qualification Flows from being blasted immediately after marketing templates; positive customer replies now trigger the Flow inside the 24-hour service window instead.
