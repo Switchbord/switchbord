@@ -53,6 +53,12 @@ export const POST = async (request: Request) => {
 					{ status: 400 },
 				);
 			}
+			if (value === "auto_send") {
+				return NextResponse.json(
+					{ error: "auto_reply_auto_send_disabled" },
+					{ status: 400 },
+				);
+			}
 			merged.autoReplyMode = value;
 		} else if (field === "autoReplyAgentId") {
 			if (value !== null && typeof value !== "string") {

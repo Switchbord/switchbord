@@ -63,6 +63,7 @@ import { useSettingsOverview } from "./settings-context";
 // ── Auto-reply types ────────────────────────────────────────────────────────
 
 type AutoReplyMode = "off" | "draft" | "auto_send";
+type SelectableAutoReplyMode = Exclude<AutoReplyMode, "auto_send">;
 
 interface AiAgentSummary {
 	readonly id: string;
@@ -70,15 +71,9 @@ interface AiAgentSummary {
 }
 
 const AUTO_REPLY_MODES: ReadonlyArray<{
-	readonly value: AutoReplyMode;
-	readonly labelKey:
-		| "modes.off.label"
-		| "modes.draft.label"
-		| "modes.auto_send.label";
-	readonly subtitleKey:
-		| "modes.off.subtitle"
-		| "modes.draft.subtitle"
-		| "modes.auto_send.subtitle";
+	readonly value: SelectableAutoReplyMode;
+	readonly labelKey: "modes.off.label" | "modes.draft.label";
+	readonly subtitleKey: "modes.off.subtitle" | "modes.draft.subtitle";
 }> = [
 	{
 		value: "off",
@@ -90,16 +85,11 @@ const AUTO_REPLY_MODES: ReadonlyArray<{
 		labelKey: "modes.draft.label",
 		subtitleKey: "modes.draft.subtitle",
 	},
-	{
-		value: "auto_send",
-		labelKey: "modes.auto_send.label",
-		subtitleKey: "modes.auto_send.subtitle",
-	},
 ] as const;
 
 const AUTO_REPLY_MODE_KEY_BY_VALUE = Object.fromEntries(
 	AUTO_REPLY_MODES.map((mode) => [mode.value, mode]),
-) as Record<AutoReplyMode, (typeof AUTO_REPLY_MODES)[number]>;
+) as Record<SelectableAutoReplyMode, (typeof AUTO_REPLY_MODES)[number]>;
 
 const NO_AGENT_VALUE = "__none__";
 
@@ -1538,10 +1528,17 @@ const AutoReplySection = ({
 		readonly autoReplyMode?: AutoReplyMode;
 		readonly autoReplyAgentId?: string | null;
 	};
+	// Existing `auto_send` rows are treated as draft-only by the worker while
+	// the safety policy is blocked. Surface them as `draft` instead of `off` so
+	// operators do not see a misleading disabled state while drafts may still be
+	// generated.
+	const initialMode: SelectableAutoReplyMode =
+		channelLoose.autoReplyMode === "draft" ||
+		channelLoose.autoReplyMode === "auto_send"
+			? "draft"
+			: "off";
 
-	const [mode, setMode] = useState<AutoReplyMode>(
-		channelLoose.autoReplyMode ?? "off",
-	);
+	const [mode, setMode] = useState<SelectableAutoReplyMode>(initialMode);
 	const [agentId, setAgentId] = useState<string>(
 		channelLoose.autoReplyAgentId ?? NO_AGENT_VALUE,
 	);
@@ -1632,7 +1629,10 @@ const AutoReplySection = ({
 				>
 					{t("replyMode")}
 				</label>
-				<Select value={mode} onValueChange={(v) => setMode(v as AutoReplyMode)}>
+				<Select
+					value={mode}
+					onValueChange={(v) => setMode(v as SelectableAutoReplyMode)}
+				>
 					<SelectTrigger id="auto-reply-mode" className="w-full md:w-80">
 						<SelectValue />
 					</SelectTrigger>
