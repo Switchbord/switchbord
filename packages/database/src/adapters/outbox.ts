@@ -8,27 +8,6 @@ import { readWorkspaceSecret } from "../vault-store";
 // Dynamic import path for @repo/ai — avoids circular dep at typecheck time.
 const _AI_MODULE = "@repo/ai";
 
-const RESPONSE_AI_AUTO_SEND_EXPERIMENT_ENV =
-	"RESPONSE_AI_AUTO_SEND_EXPERIMENT_ENABLED";
-
-export const isResponseAiAutoSendExperimentEnabled = (): boolean =>
-	process.env[RESPONSE_AI_AUTO_SEND_EXPERIMENT_ENV] === "true";
-
-export const resolveResponseAiSendMode = (
-	payloadMode: "auto_send" | "draft" | null,
-	agentSendMode: unknown,
-): "auto_send" | "draft_only" => {
-	const requestedAutoSend =
-		payloadMode === "auto_send" ||
-		(payloadMode === null && agentSendMode === "auto_send");
-
-	if (!requestedAutoSend) {
-		return "draft_only";
-	}
-
-	return isResponseAiAutoSendExperimentEnabled() ? "auto_send" : "draft_only";
-};
-
 import { transcribeAudioMessage } from "./audio-transcription";
 import { dispatchCampaignInSupabase } from "./campaigns";
 import { processContactImportJob } from "./contact-imports";
@@ -600,10 +579,14 @@ export const executeOutboxJobInSupabase = async (
 				: 0.7;
 		const maxTokens =
 			typeof agentConfig.maxTokens === "number" ? agentConfig.maxTokens : 1024;
-		const sendMode = resolveResponseAiSendMode(
-			payloadMode,
-			agentConfig.sendMode,
-		);
+		const sendMode =
+			payloadMode === "auto_send"
+				? "auto_send"
+				: payloadMode === "draft"
+					? "draft_only"
+					: agentConfig.sendMode === "auto_send"
+						? "auto_send"
+						: "draft_only";
 
 		// Resolve the API key for the agent's provider
 		const secretKind =
