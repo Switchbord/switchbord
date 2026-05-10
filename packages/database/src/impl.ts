@@ -840,7 +840,11 @@ export const listConversations = async (
 	limit = 50,
 	offset = 0,
 	workspaceId: string,
-	options?: { includeArchived?: boolean; archivedOnly?: boolean },
+	options?: {
+		includeArchived?: boolean;
+		archivedOnly?: boolean;
+		groupsOnly?: boolean;
+	},
 ): Promise<Conversation[]> => {
 	return listConversationsFromSupabase(
 		createAdminClient(),
@@ -861,6 +865,7 @@ export const listConversationsFiltered = async (
 		readonly assigneeIds?: readonly string[];
 		readonly includeArchived?: boolean;
 		readonly archivedOnly?: boolean;
+		readonly groupsOnly?: boolean;
 	},
 ): Promise<Conversation[]> => {
 	return listConversationsFromSupabase(
@@ -881,6 +886,7 @@ export const listConversationsByLabels = async (
 		readonly labelNames?: readonly string[];
 		readonly includeArchived?: boolean;
 		readonly archivedOnly?: boolean;
+		readonly groupsOnly?: boolean;
 	},
 ): Promise<Conversation[]> => {
 	return listConversationsByLabelsFromSupabase(

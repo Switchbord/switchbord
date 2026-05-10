@@ -67,6 +67,7 @@ const CONVERSATION_RAW_FIELDS = [
 	"closedAt",
 	"archivedAt",
 	"updatedAt",
+	"isGroup",
 ] as const;
 
 const pickConversationFields = (
@@ -87,6 +88,14 @@ const pickConversationFields = (
 	const campaign = pickObjectFields(conversation.campaign, ["id", "name"]);
 	if (campaign) {
 		raw.campaign = campaign;
+	}
+	const group = pickObjectFields(conversation.group, [
+		"id",
+		"name",
+		"participantCount",
+	]);
+	if (group) {
+		raw.group = group;
 	}
 	const tags = sanitizeJsonField(conversation.tags);
 	if (Array.isArray(tags)) {

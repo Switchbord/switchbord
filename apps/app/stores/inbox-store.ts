@@ -7,6 +7,7 @@ export interface InboxFilters {
 	readonly assigneeIds: readonly string[];
 	readonly campaignIds: readonly string[];
 	readonly labelIds: readonly string[];
+	readonly groupsOnly: boolean;
 	readonly showArchived: boolean;
 }
 
@@ -36,6 +37,7 @@ export const useInboxStore = create<InboxStore>()(
 				assigneeIds: [],
 				campaignIds: [],
 				labelIds: [],
+				groupsOnly: false,
 				showArchived: false,
 			},
 

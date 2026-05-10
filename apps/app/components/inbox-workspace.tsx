@@ -301,6 +301,10 @@ const conversationRowFieldsEqual = (a: Conversation, b: Conversation) => {
 		a.mutedUntil !== b.mutedUntil ||
 		a.subject !== b.subject ||
 		a.serviceWindowState !== b.serviceWindowState ||
+		a.isGroup !== b.isGroup ||
+		a.group?.id !== b.group?.id ||
+		a.group?.name !== b.group?.name ||
+		a.group?.participantCount !== b.group?.participantCount ||
 		a.slaDeadline !== b.slaDeadline ||
 		a.slaBreached !== b.slaBreached ||
 		a.slaFirstResponseAt !== b.slaFirstResponseAt
@@ -858,6 +862,11 @@ export const InboxWorkspace = ({
 		useState(false);
 	const [unreadOnly, setUnreadOnly] = useState(false);
 	const [unrespondedOnly, setUnrespondedOnly] = useState(false);
+	const groupsOnly = filters.groupsOnly;
+	const setGroupsOnly = useCallback(
+		(value: boolean) => setFilters({ groupsOnly: value }),
+		[setFilters],
+	);
 	const [notificationPermission, setNotificationPermission] =
 		useState<BrowserNotificationPermission>("unsupported");
 	const [hasNotificationDeviceRecord, setHasNotificationDeviceRecord] =
@@ -1054,11 +1063,15 @@ export const InboxWorkspace = ({
 			if (filters.showArchived && options.includeArchived) {
 				params.set("includeArchived", "1");
 			}
+			if (filters.groupsOnly) {
+				params.set("groupsOnly", "1");
+			}
 		},
 		[
 			currentOperator?.id,
 			filters.assignedToMe,
 			filters.assigneeIds,
+			filters.groupsOnly,
 			filters.labelIds,
 			filters.showArchived,
 		],
@@ -1073,6 +1086,7 @@ export const InboxWorkspace = ({
 				: [];
 		return JSON.stringify({
 			assigneeIds: [...activeAssigneeIds].sort(),
+			groupsOnly: filters.groupsOnly,
 			labelIds: [...(filters.labelIds ?? [])].sort(),
 			showArchived: filters.showArchived,
 		});
@@ -1080,6 +1094,7 @@ export const InboxWorkspace = ({
 		currentOperator?.id,
 		filters.assignedToMe,
 		filters.assigneeIds,
+		filters.groupsOnly,
 		filters.labelIds,
 		filters.showArchived,
 	]);
@@ -3116,6 +3131,8 @@ export const InboxWorkspace = ({
 					onUnreadToggle={setUnreadOnly}
 					unrespondedOnly={unrespondedOnly}
 					onUnrespondedToggle={setUnrespondedOnly}
+					groupsOnly={groupsOnly}
+					onGroupsToggle={setGroupsOnly}
 					searchInputRef={searchInputRef}
 					currentOperatorId={currentOperator?.id}
 					workspaceLabels={workspaceLabels}
