@@ -221,6 +221,22 @@ export {
 	importWorkspaceMetaPhoneNumber,
 	listWorkspaceMetaPhoneNumbers,
 } from "./adapters/meta-phone-numbers";
+export type {
+	MetaUsageCampaignRow,
+	MetaUsageCategory,
+	MetaUsageCategoryRow,
+	MetaUsageCountryRow,
+	MetaUsageOverview,
+	MetaUsageSeriesPoint,
+	MetaUsageTotals,
+	MetaUsageWindow,
+} from "./adapters/observability-meta-usage";
+export {
+	calculateEstimatedMetaCost,
+	getMetaUsageByCampaign,
+	getMetaUsageOverview,
+	META_USAGE_CATEGORY_RATES_USD,
+} from "./adapters/observability-meta-usage";
 // ─── Outbox ───
 export {
 	claimNextOutboxJobFromSupabase,

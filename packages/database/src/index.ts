@@ -114,6 +114,22 @@ export {
 	getMessagingTrend,
 } from "./adapters/observability";
 export type {
+	MetaUsageCampaignRow,
+	MetaUsageCategory,
+	MetaUsageCategoryRow,
+	MetaUsageCountryRow,
+	MetaUsageOverview,
+	MetaUsageSeriesPoint,
+	MetaUsageTotals,
+	MetaUsageWindow,
+} from "./adapters/observability-meta-usage";
+export {
+	calculateEstimatedMetaCost,
+	getMetaUsageByCampaign,
+	getMetaUsageOverview,
+	META_USAGE_CATEGORY_RATES_USD,
+} from "./adapters/observability-meta-usage";
+export type {
 	ResponseAiDraftRunInput,
 	ResponseAiDraftRunResult,
 } from "./adapters/response-ai-drafts";
@@ -239,6 +255,8 @@ export {
 	getConversationLabelsInWorkspace,
 	getDueScheduledCampaigns,
 	getInviteByToken,
+	getMetaUsage,
+	getMetaUsageCampaigns,
 	getOperatorCurrentWorkload,
 	getUserSettingsProfile,
 	getWhatsappFlowById,

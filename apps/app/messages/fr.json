@@ -254,7 +254,8 @@
 				"billing": "Facturation",
 				"workspaces": "Espaces de travail",
 				"userManagement": "Gestion des utilisateurs",
-				"websiteWidget": "Website widget"
+				"websiteWidget": "Website widget",
+				"usage": "Utilisation"
 			}
 		},
 		"general": {

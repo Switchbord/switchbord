@@ -280,12 +280,21 @@ import {
 	getCampaignComparison as getCampaignComparisonV2Raw,
 	getCampaignTimeSeries as getCampaignTimeSeriesRaw,
 } from "./adapters/campaign-comparison";
+import {
+	getMetaUsageByCampaign as getMetaUsageByCampaignRaw,
+	getMetaUsageOverview as getMetaUsageOverviewRaw,
+} from "./adapters/observability-meta-usage";
 
 export type {
 	CampaignComparisonRow as CampaignComparisonRowV2,
 	CampaignComparisonSortKey,
 	CampaignTimeSeriesPoint,
 } from "./adapters/campaign-comparison";
+export type {
+	MetaUsageCampaignRow,
+	MetaUsageOverview,
+	MetaUsageWindow,
+} from "./adapters/observability-meta-usage";
 
 // BORD-134: Conversation routing — manual assign, reassign, unassign
 import {
@@ -964,6 +973,20 @@ export const getUsageStats = async (
 ): Promise<UsageStats> => {
 	return getUsageStatsFromSupabase(createAdminClient(), workspaceId);
 };
+
+export const getMetaUsage = async (
+	workspaceId: string,
+	options?: {
+		readonly window?: import("./adapters/observability-meta-usage").MetaUsageWindow;
+	},
+) => getMetaUsageOverviewRaw(createAdminClient(), workspaceId, options);
+
+export const getMetaUsageCampaigns = async (
+	workspaceId: string,
+	options?: {
+		readonly window?: import("./adapters/observability-meta-usage").MetaUsageWindow;
+	},
+) => getMetaUsageByCampaignRaw(createAdminClient(), workspaceId, options);
 
 export const getWorkspaceRole = async (
 	userId: string,
