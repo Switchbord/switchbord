@@ -35,6 +35,12 @@ export type SignUpLabels = {
 	title: string;
 	description: string;
 	emailLabel: string;
+	firstNameLabel: string;
+	firstNamePlaceholder: string;
+	lastNameLabel: string;
+	lastNamePlaceholder: string;
+	nameDescription: string;
+	nameRequiredError: string;
 	passwordLabel: string;
 	passwordDescription: string;
 	signUpFailedTitle: string;
@@ -52,6 +58,13 @@ const defaultLabels: SignUpLabels = {
 	description:
 		"Create your account. If you arrived from an invite, we will send you back to it after email verification.",
 	emailLabel: "Email",
+	firstNameLabel: "First name",
+	firstNamePlaceholder: "Ada",
+	lastNameLabel: "Last name",
+	lastNamePlaceholder: "Lovelace",
+	nameDescription:
+		"Your teammates will see this name in assignments and audit history.",
+	nameRequiredError: "First and last name are required for team invites.",
 	passwordLabel: "Password",
 	passwordDescription:
 		"Use at least eight characters for local and staged operator accounts.",
@@ -74,7 +87,10 @@ export const SignUp = ({
 	const searchParams = useSearchParams();
 	const nextPath = sanitizeNextPath(searchParams.get("next"));
 	const initialEmail = searchParams.get("email")?.trim() ?? "";
+	const isInviteSignUp = nextPath.startsWith("/invite/");
 	const [email, setEmail] = useState(initialEmail);
+	const [firstName, setFirstName] = useState("");
+	const [lastName, setLastName] = useState("");
 	const [password, setPassword] = useState("");
 	const [error, setError] = useState<string | null>(null);
 	const [success, setSuccess] = useState<string | null>(null);
@@ -103,6 +119,13 @@ export const SignUp = ({
 		setError(null);
 		setSuccess(null);
 
+		const normalizedFirstName = firstName.trim();
+		const normalizedLastName = lastName.trim();
+		if (isInviteSignUp && (!normalizedFirstName || !normalizedLastName)) {
+			setError(labels.nameRequiredError);
+			return;
+		}
+
 		startTransition(() => {
 			const supabase = createBrowserSupabaseClient();
 
@@ -121,6 +144,15 @@ export const SignUp = ({
 					email,
 					password,
 					options: {
+						data: isInviteSignUp
+							? {
+									first_name: normalizedFirstName,
+									full_name: [normalizedFirstName, normalizedLastName]
+										.filter(Boolean)
+										.join(" "),
+									last_name: normalizedLastName,
+								}
+							: undefined,
 						emailRedirectTo,
 					},
 				})
@@ -164,6 +196,41 @@ export const SignUp = ({
 								value={email}
 							/>
 						</Field>
+						{isInviteSignUp ? (
+							<div className="grid gap-4 sm:grid-cols-2">
+								<Field>
+									<FieldLabel htmlFor="first-name">
+										{labels.firstNameLabel}
+									</FieldLabel>
+									<Input
+										autoComplete="given-name"
+										disabled={isComplete}
+										id="first-name"
+										onChange={(event) => setFirstName(event.target.value)}
+										placeholder={labels.firstNamePlaceholder}
+										type="text"
+										value={firstName}
+									/>
+								</Field>
+								<Field>
+									<FieldLabel htmlFor="last-name">
+										{labels.lastNameLabel}
+									</FieldLabel>
+									<Input
+										autoComplete="family-name"
+										disabled={isComplete}
+										id="last-name"
+										onChange={(event) => setLastName(event.target.value)}
+										placeholder={labels.lastNamePlaceholder}
+										type="text"
+										value={lastName}
+									/>
+								</Field>
+								<p className="text-xs text-muted-foreground sm:col-span-2">
+									{labels.nameDescription}
+								</p>
+							</div>
+						) : null}
 						<Field>
 							<FieldLabel htmlFor="password">{labels.passwordLabel}</FieldLabel>
 							<Input

@@ -56,6 +56,7 @@ export const resolveOperatorWorkspaceAccessForRequest = async (input: {
 	readonly email?: string | null;
 	readonly emailConfirmed?: boolean;
 	readonly request?: Request;
+	readonly userMetadata?: Record<string, unknown> | null;
 }) => {
 	const { request, ...accessInput } = input;
 	const preferredWorkspaceId = request

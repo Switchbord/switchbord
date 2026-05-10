@@ -89,6 +89,7 @@ The auto-trigger agent (BORD-192) extends Margaret AI to draft replies automatic
 - **Agent run trigger** — when an inbound message arrives and the workspace has an auto-trigger agent configured, `agent.run` is invoked automatically by the worker.
 - **Draft accept / reject API** — `POST /api/v1/contacts/:id/drafts/:draftId/accept` and `POST /api/v1/contacts/:id/drafts/:draftId/reject` let operators approve or discard AI-generated drafts.
 - **Draft banner in inbox** — a prominent banner in the conversation view alerts operators when a draft is pending, with one-click accept/reject actions.
+- **Worker-side Draft Finalizer** — Generic `agent.run` responses require structured completion formats (`responder_output_v1`) to govern duplicates, idempotency, and opt-outs. This loop enforces restrictions (such as disabling tool access during customer-response scenarios) completely off the database.
 
 ## Asset Storage
 

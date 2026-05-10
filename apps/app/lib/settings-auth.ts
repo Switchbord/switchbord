@@ -32,6 +32,7 @@ const requireAuthorizedRole = async (
 		userId: authState.userId,
 		email: authState.user?.email,
 		emailConfirmed: Boolean(authState.user?.email_confirmed_at),
+		userMetadata: authState.user?.user_metadata as Record<string, unknown>,
 	});
 
 	if (access.status !== "active" || !access.workspace?.id) {

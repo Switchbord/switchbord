@@ -31,6 +31,7 @@ export const POST = async (request: Request) => {
 			token: body.token,
 			userId: authState.userId,
 			email,
+			metadata: authState.user?.user_metadata as Record<string, unknown> | null,
 		});
 
 		if (!acceptedRole) {

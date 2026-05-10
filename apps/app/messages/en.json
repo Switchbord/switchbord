@@ -150,7 +150,13 @@
 			"submitting": "Creating account...",
 			"submit": "Sign up",
 			"alreadyHaveAccount": "Already have an account?",
-			"signIn": "Sign in"
+			"signIn": "Sign in",
+			"firstNameLabel": "First name",
+			"firstNamePlaceholder": "Ada",
+			"lastNameLabel": "Last name",
+			"lastNamePlaceholder": "Lovelace",
+			"nameDescription": "Your teammates will see this name in assignments and audit history.",
+			"nameRequiredError": "First and last name are required for team invites."
 		},
 		"forgotPassword": {
 			"eyebrow": "Account recovery",

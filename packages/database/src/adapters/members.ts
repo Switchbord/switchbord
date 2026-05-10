@@ -14,6 +14,47 @@ import { normalizeEmail } from "./workspaces";
 
 // ─── MEMBERS domain ───
 
+const normalizeProfileText = (value: unknown) =>
+	typeof value === "string" ? value.trim() : "";
+
+const extractNamePartsFromMetadata = (
+	metadata: Record<string, unknown> | null | undefined,
+) => {
+	const firstName = normalizeProfileText(
+		metadata?.first_name ?? metadata?.firstName,
+	);
+	const lastName = normalizeProfileText(
+		metadata?.last_name ?? metadata?.lastName,
+	);
+	return { firstName, lastName };
+};
+
+export const applyWorkspaceMemberProfileFromMetadata = async (
+	admin: SupabaseClient<Database>,
+	input: {
+		readonly workspaceId: string;
+		readonly userId: string;
+		readonly metadata?: Record<string, unknown> | null;
+	},
+): Promise<void> => {
+	const { firstName, lastName } = extractNamePartsFromMetadata(input.metadata);
+	if (!firstName && !lastName) return;
+
+	// biome-ignore lint/suspicious/noExplicitAny: first_name/last_name columns were added by migration and generated types can lag.
+	const result = await (admin as any)
+		.from("workspace_members")
+		.update({
+			...(firstName ? { first_name: firstName } : {}),
+			...(lastName ? { last_name: lastName } : {}),
+		})
+		.eq("workspace_id", input.workspaceId)
+		.eq("user_id", input.userId);
+
+	if (result.error) {
+		throw new Error(`update workspace member profile: ${result.error.message}`);
+	}
+};
+
 export const _readWorkspaceMembership = async (
 	admin: SupabaseClient<Database>,
 	input: {
@@ -640,6 +681,7 @@ export const acceptMatchingInviteInSupabase = async (
 		readonly workspaceId: string;
 		readonly userId: string;
 		readonly email: string;
+		readonly metadata?: Record<string, unknown> | null;
 	},
 ): Promise<WorkspaceMemberRole | null> => {
 	const inviteResult = await admin
@@ -695,6 +737,12 @@ export const acceptMatchingInviteInSupabase = async (
 	if (!acceptedRole) {
 		return null;
 	}
+
+	await applyWorkspaceMemberProfileFromMetadata(admin, {
+		metadata: input.metadata,
+		userId: input.userId,
+		workspaceId: input.workspaceId,
+	});
 
 	await insertAuditLog(admin, {
 		workspaceId: input.workspaceId,
@@ -785,6 +833,7 @@ export const acceptWorkspaceInviteByToken = async (
 		readonly token: string;
 		readonly userId: string;
 		readonly email: string;
+		readonly metadata?: Record<string, unknown> | null;
 	},
 ): Promise<WorkspaceMemberRole | null> => {
 	// Fetch the invite by ID (token)
@@ -843,6 +892,12 @@ export const acceptWorkspaceInviteByToken = async (
 			})
 			.eq("id", invite.id);
 
+		await applyWorkspaceMemberProfileFromMetadata(admin, {
+			metadata: input.metadata,
+			userId: input.userId,
+			workspaceId: invite.workspace_id,
+		});
+
 		return existingMember.data.role as WorkspaceMemberRole;
 	}
 
@@ -864,6 +919,12 @@ export const acceptWorkspaceInviteByToken = async (
 	if (!acceptedRole) {
 		return null;
 	}
+
+	await applyWorkspaceMemberProfileFromMetadata(admin, {
+		metadata: input.metadata,
+		userId: input.userId,
+		workspaceId: invite.workspace_id,
+	});
 
 	await insertAuditLog(admin, {
 		workspaceId: invite.workspace_id,

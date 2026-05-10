@@ -150,7 +150,13 @@
 			"submitting": "Creazione account...",
 			"submit": "Registrati",
 			"alreadyHaveAccount": "Hai già un account?",
-			"signIn": "Accedi"
+			"signIn": "Accedi",
+			"firstNameLabel": "Nome",
+			"firstNamePlaceholder": "Ada",
+			"lastNameLabel": "Cognome",
+			"lastNamePlaceholder": "Lovelace",
+			"nameDescription": "I tuoi colleghi vedranno questo nome nelle assegnazioni e nella cronologia audit.",
+			"nameRequiredError": "Nome e cognome sono obbligatori per gli inviti del team."
 		},
 		"forgotPassword": {
 			"eyebrow": "Recupero account",
