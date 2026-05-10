@@ -98,15 +98,28 @@ export type ClaimAcceptDraftInput = {
 	readonly conversationId: string;
 	readonly draftId: string;
 	readonly userId: string;
+	readonly authorLabel?: string;
 };
 
 export type ClaimAcceptDraftResult =
 	| {
-			readonly action: "claimed";
+			readonly action: "claimed" | "accepted";
 			readonly draftId: string;
-			readonly content: string;
+			readonly content?: string;
+			readonly messageId: string;
+			readonly outboxJobId: string;
 	  }
-	| { readonly action: "already_accepted"; readonly draftId: string }
+	| {
+			readonly action: "already_accepted";
+			readonly draftId: string;
+			readonly messageId: string;
+			readonly outboxJobId: string;
+	  }
+	| {
+			readonly action: "send_blocked";
+			readonly draftId: string;
+			readonly reason: string;
+	  }
 	| { readonly action: "not_pending" }
 	| { readonly action: "not_found" };
 
@@ -498,96 +511,66 @@ export const runCampaignResponderDraftInSupabase = async (
 	};
 };
 
-// ── claimAcceptDraftInSupabase ────────────────────────────────────────────────
-// Claim-safe accept: reads current status first; if already accepted, returns
-// already_accepted without creating a duplicate outbound message.
+// ── acceptDraftForDispatchInSupabase ─────────────────────────────────────────
 
-export const claimAcceptDraftInSupabase = async (
+const parseAcceptDraftRpcResult = (raw: unknown): ClaimAcceptDraftResult => {
+	const row = raw as Record<string, unknown> | null;
+	const action = typeof row?.action === "string" ? row.action : null;
+	const draftId = typeof row?.draft_id === "string" ? row.draft_id : undefined;
+	if (!action) {
+		throw new Error("accept draft rpc: missing action");
+	}
+	if (action === "forbidden") return { action: "not_found" };
+	if (action === "not_found") return { action: "not_found" };
+	if (action === "not_pending") return { action: "not_pending" };
+	if (!draftId) {
+		throw new Error(`accept draft rpc: ${action} result missing draft_id`);
+	}
+	if (action === "send_blocked") {
+		return {
+			action: "send_blocked",
+			draftId,
+			reason: typeof row?.reason === "string" ? row.reason : "send_blocked",
+		};
+	}
+	if (action === "accepted" || action === "already_accepted") {
+		const messageId =
+			typeof row?.message_id === "string" ? row.message_id : null;
+		const outboxJobId =
+			typeof row?.outbox_job_id === "string" ? row.outbox_job_id : null;
+		if (!messageId) {
+			throw new Error(`accept draft rpc: ${action} result missing message_id`);
+		}
+		return {
+			action,
+			draftId,
+			messageId,
+			outboxJobId: outboxJobId ?? "",
+		};
+	}
+	throw new Error(`accept draft rpc: unsupported action ${action}`);
+};
+
+export const acceptDraftForDispatchInSupabase = async (
 	admin: SupabaseClient<Database>,
 	input: ClaimAcceptDraftInput,
 ): Promise<ClaimAcceptDraftResult> => {
-	// biome-ignore lint/suspicious/noExplicitAny: new columns pending type regeneration
-	const draftResult = await (admin as any)
-		.from("message_drafts")
-		.select(
-			"id, conversation_id, workspace_id, content, status, accepted_by, reviewed_by",
-		)
-		.eq("id", input.draftId)
-		.eq("workspace_id", input.workspaceId)
-		.eq("conversation_id", input.conversationId)
-		.maybeSingle();
-
-	if (draftResult.error) {
-		throw new Error(
-			`claim accept draft: load draft: ${draftResult.error.message}`,
-		);
+	// biome-ignore lint/suspicious/noExplicitAny: new RPC pending generated Supabase types refresh
+	const result = await (admin as any).rpc("accept_message_draft_for_dispatch", {
+		p_workspace_id: input.workspaceId,
+		p_conversation_id: input.conversationId,
+		p_draft_id: input.draftId,
+		p_user_id: input.userId,
+		p_author_label: input.authorLabel ?? "Operator",
+	});
+	if (result.error) {
+		throw new Error(`accept draft rpc: ${result.error.message}`);
 	}
-
-	const draft = draftResult.data as {
-		id: string;
-		content: string;
-		status: string;
-		accepted_by: string | null;
-		reviewed_by: string | null;
-	} | null;
-
-	if (!draft) {
-		return { action: "not_found" };
-	}
-
-	if (draft.status === "accepted") {
-		// Already accepted — idempotent return, no duplicate message
-		return { action: "already_accepted", draftId: draft.id };
-	}
-
-	if (draft.status !== "pending") {
-		return { action: "not_pending" };
-	}
-
-	const acceptedAt = new Date().toISOString();
-	// biome-ignore lint/suspicious/noExplicitAny: new columns pending type regeneration
-	const updateResult = await (admin as any)
-		.from("message_drafts")
-		.update({
-			status: "accepted",
-			accepted_by: input.userId,
-			accepted_at: acceptedAt,
-			reviewed_by: input.userId,
-		})
-		.eq("id", input.draftId)
-		.eq("workspace_id", input.workspaceId)
-		.eq("status", "pending")
-		.select("id, content")
-		.maybeSingle();
-
-	if (updateResult.error) {
-		throw new Error(
-			`claim accept draft: update draft: ${updateResult.error.message}`,
-		);
-	}
-
-	if (!updateResult.data) {
-		// Lost race to another concurrent accept — re-read to detect already_accepted
-		// biome-ignore lint/suspicious/noExplicitAny: new columns pending type regeneration
-		const reRead = await (admin as any)
-			.from("message_drafts")
-			.select("id, status")
-			.eq("id", input.draftId)
-			.eq("workspace_id", input.workspaceId)
-			.maybeSingle();
-
-		if (reRead.data?.status === "accepted") {
-			return { action: "already_accepted", draftId: input.draftId };
-		}
-		return { action: "not_pending" };
-	}
-
-	return {
-		action: "claimed",
-		draftId: updateResult.data.id as string,
-		content: draft.content,
-	};
+	return parseAcceptDraftRpcResult(result.data);
 };
+
+// Backward-compatible export name for existing app route imports.
+export const claimAcceptDraftInSupabase = acceptDraftForDispatchInSupabase;
 
 // ── rejectDraftInSupabase ─────────────────────────────────────────────────────
 // Reject: writes reviewed_by, rejected_at, rejected_reason on the pending draft.

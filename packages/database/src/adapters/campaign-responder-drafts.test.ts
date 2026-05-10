@@ -1,6 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
-	claimAcceptDraftInSupabase,
+	acceptDraftForDispatchInSupabase,
 	rejectDraftInSupabase,
 	runCampaignResponderDraftInSupabase,
 } from "./campaign-responder-drafts";
@@ -727,62 +727,54 @@ describe("runCampaignResponderDraftInSupabase", () => {
 	});
 });
 
-describe("claimAcceptDraftInSupabase", () => {
-	const makePendingDraft = (overrides: Row = {}): Row => ({
-		id: "draft-1",
-		workspace_id: "ws-1",
-		conversation_id: "conversation-1",
-		source: "ai_agent",
-		agent_id: "agent-1",
-		content: "Ciao Ada, ecco la risposta.",
-		status: "pending",
-		metadata: {},
-		proposed_at: timestamp,
-		accepted_by: null,
-		accepted_at: null,
-		reviewed_by: null,
-		...overrides,
-	});
-
-	it("claims a pending draft atomically and returns claimed with content", async () => {
-		const db = createBaseDb({
-			message_drafts: [makePendingDraft()],
+describe("acceptDraftForDispatchInSupabase", () => {
+	it("maps atomic RPC accepted result without appending in the route", async () => {
+		const rpc = vi.fn().mockResolvedValue({
+			data: {
+				action: "accepted",
+				draft_id: "draft-1",
+				message_id: "message-1",
+				outbox_job_id: "job-1",
+			},
+			error: null,
 		});
-		const admin = createFakeAdmin(db);
+		const admin = { rpc };
 
-		const result = await claimAcceptDraftInSupabase(admin as never, {
+		const result = await acceptDraftForDispatchInSupabase(admin as never, {
 			workspaceId: "ws-1",
 			conversationId: "conversation-1",
 			draftId: "draft-1",
 			userId: "user-1",
+			authorLabel: "Ada Lovelace",
 		});
 
-		expect(result.action).toBe("claimed");
-		if (result.action === "claimed") {
-			expect(result.content).toBe("Ciao Ada, ecco la risposta.");
-			expect(result.draftId).toBe("draft-1");
-		}
-		// Draft is now accepted in DB
-		expect(db.message_drafts[0].status).toBe("accepted");
-		expect(db.message_drafts[0].accepted_by).toBe("user-1");
-		expect(db.message_drafts[0].reviewed_by).toBe("user-1");
-		expect(db.message_drafts[0].accepted_at).toBeTruthy();
+		expect(result).toEqual({
+			action: "accepted",
+			draftId: "draft-1",
+			messageId: "message-1",
+			outboxJobId: "job-1",
+		});
+		expect(rpc).toHaveBeenCalledWith("accept_message_draft_for_dispatch", {
+			p_workspace_id: "ws-1",
+			p_conversation_id: "conversation-1",
+			p_draft_id: "draft-1",
+			p_user_id: "user-1",
+			p_author_label: "Ada Lovelace",
+		});
 	});
 
-	it("returns already_accepted when draft was previously accepted (idempotent double-accept)", async () => {
-		const db = createBaseDb({
-			message_drafts: [
-				makePendingDraft({
-					status: "accepted",
-					accepted_by: "user-1",
-					accepted_at: timestamp,
-					reviewed_by: "user-1",
-				}),
-			],
+	it("maps idempotent already_accepted RPC result with existing message id", async () => {
+		const rpc = vi.fn().mockResolvedValue({
+			data: {
+				action: "already_accepted",
+				draft_id: "draft-1",
+				message_id: "message-1",
+				outbox_job_id: "job-1",
+			},
+			error: null,
 		});
-		const admin = createFakeAdmin(db);
 
-		const result = await claimAcceptDraftInSupabase(admin as never, {
+		const result = await acceptDraftForDispatchInSupabase({ rpc } as never, {
 			workspaceId: "ws-1",
 			conversationId: "conversation-1",
 			draftId: "draft-1",
@@ -791,69 +783,33 @@ describe("claimAcceptDraftInSupabase", () => {
 
 		expect(result.action).toBe("already_accepted");
 		if (result.action === "already_accepted") {
-			expect(result.draftId).toBe("draft-1");
+			expect(result.messageId).toBe("message-1");
+			expect(result.outboxJobId).toBe("job-1");
 		}
-		// Status unchanged — no duplicate message created
-		expect(db.message_drafts[0].status).toBe("accepted");
-		expect(db.message_drafts[0].accepted_by).toBe("user-1");
 	});
 
-	it("returns not_found when draft does not exist or belongs to different workspace", async () => {
-		const db = createBaseDb({
-			message_drafts: [makePendingDraft({ workspace_id: "ws-other" })],
+	it("maps fail-closed RPC statuses without creating app-side messages", async () => {
+		const rpc = vi.fn().mockResolvedValue({
+			data: {
+				action: "send_blocked",
+				draft_id: "draft-1",
+				reason: "send_eligibility_failed: opted_out",
+			},
+			error: null,
 		});
-		const admin = createFakeAdmin(db);
 
-		const result = await claimAcceptDraftInSupabase(admin as never, {
+		const result = await acceptDraftForDispatchInSupabase({ rpc } as never, {
 			workspaceId: "ws-1",
 			conversationId: "conversation-1",
 			draftId: "draft-1",
 			userId: "user-1",
 		});
 
-		expect(result.action).toBe("not_found");
-	});
-
-	it("returns not_pending when draft is rejected", async () => {
-		const db = createBaseDb({
-			message_drafts: [
-				makePendingDraft({
-					status: "rejected",
-					reviewed_by: "user-1",
-					rejected_at: timestamp,
-					rejected_reason: "Not appropriate",
-				}),
-			],
-		});
-		const admin = createFakeAdmin(db);
-
-		const result = await claimAcceptDraftInSupabase(admin as never, {
-			workspaceId: "ws-1",
-			conversationId: "conversation-1",
+		expect(result).toEqual({
+			action: "send_blocked",
 			draftId: "draft-1",
-			userId: "user-2",
+			reason: "send_eligibility_failed: opted_out",
 		});
-
-		expect(result.action).toBe("not_pending");
-	});
-
-	it("workspace scoping: cannot claim draft from a different workspace", async () => {
-		const db = createBaseDb({
-			message_drafts: [makePendingDraft({ workspace_id: "ws-evil" })],
-		});
-		const admin = createFakeAdmin(db);
-
-		const result = await claimAcceptDraftInSupabase(admin as never, {
-			workspaceId: "ws-1",
-			conversationId: "conversation-1",
-			draftId: "draft-1",
-			userId: "user-1",
-		});
-
-		// Should not find the draft because workspace_id doesn't match
-		expect(result.action).toBe("not_found");
-		// Draft must NOT be modified
-		expect(db.message_drafts[0].status).toBe("pending");
 	});
 });
 

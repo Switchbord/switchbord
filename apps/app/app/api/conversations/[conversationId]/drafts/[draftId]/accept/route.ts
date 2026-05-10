@@ -1,9 +1,5 @@
 import { auth } from "@repo/auth/server";
-import {
-	appendOutboundMessage,
-	claimAcceptDraftInSupabase,
-	createAdminClient,
-} from "@repo/database";
+import { claimAcceptDraftInSupabase, createAdminClient } from "@repo/database";
 import { NextResponse } from "next/server";
 import { resolveOperatorWorkspaceAccessForRequest } from "@/lib/operator-access";
 
@@ -85,6 +81,7 @@ export const POST = async (_request: Request, context: RouteContext) => {
 			conversationId: normalizedConversationId,
 			draftId: normalizedDraftId,
 			userId,
+			authorLabel,
 		});
 
 		if (claimResult.action === "not_found") {
@@ -94,8 +91,20 @@ export const POST = async (_request: Request, context: RouteContext) => {
 		if (claimResult.action === "already_accepted") {
 			// Idempotent — draft was already accepted; return 200 without creating a new message.
 			return NextResponse.json(
-				{ ok: true, alreadyAccepted: true, draftId: claimResult.draftId },
+				{
+					ok: true,
+					alreadyAccepted: true,
+					draftId: claimResult.draftId,
+					messageId: claimResult.messageId,
+				},
 				{ status: 200 },
+			);
+		}
+
+		if (claimResult.action === "send_blocked") {
+			return NextResponse.json(
+				{ error: "draft_send_blocked", detail: claimResult.reason },
+				{ status: 409 },
 			);
 		}
 
@@ -103,87 +112,13 @@ export const POST = async (_request: Request, context: RouteContext) => {
 			return NextResponse.json({ error: "draft_not_pending" }, { status: 409 });
 		}
 
-		// claimResult.action === "claimed" — send the outbound message.
-		//
-		// KNOWN GAP: accept (mark status='accepted') and dispatch (appendOutboundMessage)
-		// are two separate DB operations with no shared transaction. If dispatch fails
-		// after the claim succeeds, the draft is stuck in 'accepted' with no message
-		// dispatched. We mitigate this by attempting a rollback to 'pending' on failure
-		// so the operator can retry. If the rollback also fails, we log a critical error
-		// with the draftId so it can be recovered via DB admin.
-		let message: { id: string } | null | undefined;
-		try {
-			message = await appendOutboundMessage(
-				normalizedConversationId,
-				{
-					body: claimResult.content,
-					sendMode: "freeform",
-					authorLabel,
-					createdBy: userId,
-				},
-				workspaceId,
-			);
-		} catch (dispatchError) {
-			// Attempt rollback: reset the draft back to pending so the operator can retry.
-			try {
-				// biome-ignore lint/suspicious/noExplicitAny: new columns pending type regeneration
-				await (admin as any)
-					.from("message_drafts")
-					.update({
-						status: "pending",
-						accepted_by: null,
-						accepted_at: null,
-						reviewed_by: null,
-					})
-					.eq("id", normalizedDraftId)
-					.eq("workspace_id", workspaceId)
-					.eq("status", "accepted");
-			} catch (rollbackError) {
-				// Rollback failed — draft is stuck accepted with no dispatch. Log critical.
-				console.error(
-					"[drafts-accept] CRITICAL: dispatch failed AND rollback failed — draft stuck accepted without message dispatch",
-					{
-						draftId: normalizedDraftId,
-						workspaceId,
-						dispatchError,
-						rollbackError,
-					},
-				);
-			}
-			throw dispatchError;
-		}
-
-		if (!message) {
-			// Conversation not found — attempt rollback of accept claim.
-			try {
-				// biome-ignore lint/suspicious/noExplicitAny: new columns pending type regeneration
-				await (admin as any)
-					.from("message_drafts")
-					.update({
-						status: "pending",
-						accepted_by: null,
-						accepted_at: null,
-						reviewed_by: null,
-					})
-					.eq("id", normalizedDraftId)
-					.eq("workspace_id", workspaceId)
-					.eq("status", "accepted");
-			} catch {
-				console.error(
-					"[drafts-accept] CRITICAL: conversation not found AND rollback failed",
-					{
-						draftId: normalizedDraftId,
-						workspaceId,
-					},
-				);
-			}
-			return NextResponse.json(
-				{ error: "conversation_not_found" },
-				{ status: 404 },
-			);
-		}
-
-		return NextResponse.json({ messageId: message.id }, { status: 201 });
+		// claimResult.action === "accepted" — the database RPC owns the entire
+		// transaction: draft transition, outbound message insert, outbox enqueue,
+		// and audit metadata. The route must not append/queue anything itself.
+		return NextResponse.json(
+			{ messageId: claimResult.messageId },
+			{ status: 201 },
+		);
 	} catch (error) {
 		if (error instanceof Error && error.message === "unauthenticated") {
 			return NextResponse.json({ error: "unauthenticated" }, { status: 401 });
