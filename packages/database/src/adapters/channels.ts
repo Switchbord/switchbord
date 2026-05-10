@@ -41,7 +41,7 @@ export const WORKSPACE_CHANNEL_ROUTING_CONFLICT_ERROR =
 	"workspace_channel_routing_conflict";
 
 const CHANNEL_SELECT =
-	"id, provider, provider_account_id, channel_type, display_name, phone_number_id, waba_id, phone_number_e164, quality_rating, throughput_tier, is_active, created_at, updated_at, marketing_send_mode, mm_api_tos_signed, mm_api_tos_signed_at, mm_api_message_activity_sharing";
+	"id, provider, provider_account_id, channel_type, display_name, phone_number_id, waba_id, phone_number_e164, quality_rating, throughput_tier, is_active, created_at, updated_at, auto_reply_mode, auto_reply_agent_id, marketing_send_mode, mm_api_tos_signed, mm_api_tos_signed_at, mm_api_message_activity_sharing";
 
 type WorkspaceChannelRow = {
 	readonly id: string;
@@ -58,6 +58,8 @@ type WorkspaceChannelRow = {
 	readonly is_active: boolean;
 	readonly created_at?: string | null;
 	readonly updated_at?: string | null;
+	readonly auto_reply_mode?: string | null;
+	readonly auto_reply_agent_id?: string | null;
 	readonly [key: string]: unknown;
 };
 
@@ -189,6 +191,15 @@ const mapWorkspaceChannel = (
 		typeof channel.created_at === "string" ? channel.created_at : undefined,
 	updatedAt:
 		typeof channel.updated_at === "string" ? channel.updated_at : undefined,
+	autoReplyMode:
+		channel.auto_reply_mode === "draft" ||
+		channel.auto_reply_mode === "auto_send"
+			? channel.auto_reply_mode
+			: "off",
+	autoReplyAgentId:
+		typeof channel.auto_reply_agent_id === "string"
+			? channel.auto_reply_agent_id
+			: null,
 	websiteWidget: websiteWidget
 		? {
 				id: websiteWidget.id ?? undefined,
@@ -1255,9 +1266,15 @@ export const updateChannelSettingsInSupabase = async (
 					provider: "meta_whatsapp_cloud",
 					waba_id: input.wabaId,
 					phone_number_id: input.phoneNumberId,
-					phone_number_e164: input.phoneNumberE164?.trim() || "+10000000000",
+					phone_number_e164: input.phoneNumberE164?.trim() || "+100****0000",
 					display_name: input.displayName,
 					is_active: input.isActive,
+					...(input.autoReplyMode !== undefined
+						? { auto_reply_mode: input.autoReplyMode }
+						: {}),
+					...(input.autoReplyAgentId !== undefined
+						? { auto_reply_agent_id: input.autoReplyAgentId }
+						: {}),
 				})
 				.select("id")
 				.single();
