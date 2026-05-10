@@ -1,4 +1,8 @@
-import { getSettingsOverview, updateChannelSettings } from "@repo/database";
+import {
+	createAdminClient,
+	getSettingsOverview,
+	updateChannelSettings,
+} from "@repo/database";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireChannelConfigAccess } from "@/lib/settings-auth";
@@ -25,6 +29,7 @@ export const POST = async (request: Request) => {
 	try {
 		const { workspaceId } = await requireChannelConfigAccess();
 		const { field, value } = fieldSchema.parse(await request.json());
+		const admin = createAdminClient();
 
 		// Read current settings, merge the changed field, then save all
 		const current = await getSettingsOverview(workspaceId);
@@ -44,6 +49,8 @@ export const POST = async (request: Request) => {
 			wabaId: current.channel.wabaId,
 			phoneNumberE164: current.channel.phoneNumberE164,
 			workspaceId,
+			autoReplyMode: current.channel.autoReplyMode,
+			autoReplyAgentId: current.channel.autoReplyAgentId,
 		};
 
 		if (field === "autoReplyMode") {
@@ -67,8 +74,28 @@ export const POST = async (request: Request) => {
 					{ status: 400 },
 				);
 			}
-			merged.autoReplyAgentId =
+			const nextAgentId =
 				typeof value === "string" && value.length === 0 ? null : value;
+			if (typeof nextAgentId === "string") {
+				const agent = await admin
+					.from("ai_agents")
+					.select("id, is_active")
+					.eq("workspace_id", workspaceId)
+					.eq("id", nextAgentId)
+					.maybeSingle();
+				if (agent.error) {
+					throw new Error(
+						`auto_reply_agent_lookup_failed: ${agent.error.message}`,
+					);
+				}
+				if (!agent.data || agent.data.is_active === false) {
+					return NextResponse.json(
+						{ error: "auto_reply_agent_not_found" },
+						{ status: 400 },
+					);
+				}
+			}
+			merged.autoReplyAgentId = nextAgentId;
 		} else {
 			(merged as Record<string, unknown>)[field] = value;
 		}

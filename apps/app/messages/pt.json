@@ -431,7 +431,7 @@
 				"noAgentSelectedDescription": "Auto-reply mode is set to <mode></mode> but no agent is assigned. Select an agent or set mode to Off.",
 				"saving": "Saving…",
 				"saved": "Auto-reply settings saved.",
-				"backendUnavailable": "Auto-reply backend not available yet — requires PR #307.",
+				"backendUnavailable": "Unable to save auto-reply settings. Please retry or contact support if this continues.",
 				"unableToSave": "Unable to save ({errorCode}).",
 				"save": "Save auto-reply settings",
 				"modes": {

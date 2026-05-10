@@ -1,10 +1,5 @@
 "use client";
 
-// NOTE: Auto-reply controls in this file require backend from PR #307
-// (feat/bord-192-agent-inbound) — channel-field route accepts
-// `autoReplyMode` + `autoReplyAgentId`. Until that PR is merged to main,
-// saves fall back gracefully (HTTP 400 surfaces as a user-friendly error).
-
 import { Badge } from "@repo/design-system/components/ui/badge";
 import { Button } from "@repo/design-system/components/ui/button";
 import {
@@ -1555,7 +1550,7 @@ const AutoReplySection = ({
 		let cancelled = false;
 		const run = async () => {
 			try {
-				const response = await fetch("/api/ai-agents", { cache: "no-store" });
+				const response = await fetch("/api/agents", { cache: "no-store" });
 				if (response.status === 404) {
 					if (!cancelled) {
 						setAgentsEndpointMissing(true);

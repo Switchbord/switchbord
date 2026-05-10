@@ -8,6 +8,7 @@ import {
 	listWorkspaceChannels,
 	resolveWorkspaceChannel,
 	setWebsiteWidgetChannelEnabled,
+	updateChannelSettingsInSupabase,
 	updateWebsiteWidgetChannel,
 	updateWorkspaceChannel,
 	WORKSPACE_CHANNEL_AMBIGUOUS_ERROR,
@@ -20,7 +21,10 @@ type Row = Record<string, unknown>;
 
 type FakeDb = {
 	audit_logs: Row[];
+	ai_privacy_settings: Row[];
 	channels: Row[];
+	workspace_members: Row[];
+	workspace_invites: Row[];
 	phone_number_routing: Row[];
 	website_widget_channels: Row[];
 	whatsapp_provider_accounts: Row[];
@@ -148,6 +152,9 @@ const createFakeAdmin = (db: FakeDb) => {
 		}
 
 		private executeRows() {
+			if (!(this.table in db)) {
+				throw new Error(`missing fake table: ${String(this.table)}`);
+			}
 			if (this.pendingInsert) {
 				const row = {
 					id: `${this.table}-${db[this.table].length + 1}`,
@@ -237,7 +244,10 @@ const asAdmin = (db: FakeDb) => createFakeAdmin(db) as never;
 
 const createDb = (overrides: Partial<FakeDb> = {}): FakeDb => ({
 	audit_logs: [],
+	ai_privacy_settings: [],
 	channels: [],
+	workspace_members: [],
+	workspace_invites: [],
 	phone_number_routing: [],
 	website_widget_channels: [],
 	whatsapp_provider_accounts: [],
@@ -404,6 +414,62 @@ describe("workspace channel resolver", () => {
 			{ id: "ch-active-new", isDefault: false },
 			{ id: "ch-inactive", isDefault: false },
 		]);
+	});
+
+	it("round-trips auto-reply mode and agent id through channel settings reads", async () => {
+		const db = createDb({
+			workspaces: [{ id: "ws-1", metadata: { activeChannelId: "ch-default" } }],
+			channels: [
+				createChannel({
+					id: "ch-default",
+					workspace_id: "ws-1",
+					auto_reply_mode: "draft",
+					auto_reply_agent_id: "agent-1",
+				}),
+			],
+		});
+
+		await expect(
+			listWorkspaceChannels(createFakeAdmin(db) as never, "ws-1"),
+		).resolves.toMatchObject([
+			{
+				id: "ch-default",
+				autoReplyMode: "draft",
+				autoReplyAgentId: "agent-1",
+			},
+		]);
+	});
+
+	it("persists auto-reply settings on first channel creation", async () => {
+		const db = createDb({
+			workspaces: [
+				{
+					id: "ws-1",
+					slug: "switchbord",
+					name: "Switchbord",
+					locale: "en",
+					timezone: "UTC",
+					metadata: {},
+				},
+			],
+			channels: [],
+		});
+
+		await updateChannelSettingsInSupabase(createFakeAdmin(db) as never, {
+			workspaceId: "ws-1",
+			displayName: "Main channel",
+			isActive: true,
+			phoneNumberId: "111",
+			wabaId: "waba-1",
+			phoneNumberE164: "+111",
+			autoReplyMode: "draft",
+			autoReplyAgentId: "agent-1",
+		});
+
+		expect(db.channels[0]).toMatchObject({
+			auto_reply_mode: "draft",
+			auto_reply_agent_id: "agent-1",
+		});
 	});
 });
 

@@ -356,6 +356,8 @@ export interface ChannelSettingsSummary {
 	readonly createdAt?: string;
 	readonly updatedAt?: string;
 	readonly websiteWidget?: WebsiteWidgetChannelSummary;
+	readonly autoReplyMode?: "off" | "draft" | "auto_send";
+	readonly autoReplyAgentId?: string | null;
 	// BORD-369: MM API settings
 	readonly marketingSendMode: "cloud_api" | "mm_api" | "mm_api_strict";
 	readonly mmApiTosSigned: boolean;

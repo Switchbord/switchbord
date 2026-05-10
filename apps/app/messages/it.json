@@ -431,7 +431,7 @@
 				"noAgentSelectedDescription": "La modalità risposta automatica è impostata su <mode></mode> ma nessun agente è assegnato. Seleziona un agente o imposta la modalità su Off.",
 				"saving": "Salvataggio…",
 				"saved": "Impostazioni risposta automatica salvate.",
-				"backendUnavailable": "Backend risposta automatica non ancora disponibile — richiede PR #307.",
+				"backendUnavailable": "Unable to save auto-reply settings. Please retry or contact support if this continues.",
 				"unableToSave": "Impossibile salvare ({errorCode}).",
 				"save": "Salva impostazioni risposta automatica",
 				"modes": {
