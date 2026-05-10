@@ -993,7 +993,10 @@
 				"searchPlaceholder": "Search operators…",
 				"loading": "Loading operators…",
 				"none": "No operators found"
-			}
+			},
+			"groupsOnly": "Gruppen",
+			"showingGroupsOnly": "Nur Gruppen werden angezeigt",
+			"showGroupsOnly": "Nur Gruppenkonversationen anzeigen"
 		},
 		"mobile": {
 			"sections": {

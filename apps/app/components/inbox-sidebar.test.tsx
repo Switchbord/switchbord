@@ -66,6 +66,42 @@ const makeConversation = (
 };
 
 describe("InboxSidebar", () => {
+	it("filters the sidebar down to group conversations", () => {
+		renderWithIntl(
+			<InboxSidebar
+				conversations={[
+					makeConversation({
+						id: "direct",
+						lastMessageAt: "2026-04-26T09:00:00Z",
+					}),
+					makeConversation({
+						id: "group",
+						isGroup: true,
+						group: {
+							id: "120363-team",
+							name: "Internal team",
+							participantCount: 6,
+						},
+						lastMessageAt: "2026-04-26T10:00:00Z",
+					}),
+				]}
+				onSelect={() => {}}
+				onUnreadToggle={() => {}}
+				onUnrespondedToggle={() => {}}
+				groupsOnly
+				onGroupsToggle={() => {}}
+				selectedId={null}
+				unreadOnly={false}
+				unrespondedOnly={false}
+			>
+				<div />
+			</InboxSidebar>,
+		);
+
+		expect(screen.getByText("Contact group")).toBeTruthy();
+		expect(screen.queryByText("Contact direct")).toBeNull();
+	});
+
 	it("renders the most recent conversation first and highlights unread threads", () => {
 		renderWithIntl(
 			<InboxSidebar

@@ -34,6 +34,7 @@ import {
 	SearchIcon,
 	TagIcon,
 	User,
+	UsersRoundIcon,
 } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -514,6 +515,8 @@ interface InnerSidebarProps {
 	onUnreadToggle: (v: boolean) => void;
 	unrespondedOnly: boolean;
 	onUnrespondedToggle: (v: boolean) => void;
+	groupsOnly: boolean;
+	onGroupsToggle: (v: boolean) => void;
 	activeSection: string;
 	onSectionChange: (id: string) => void;
 	searchInputRef?: React.RefObject<HTMLInputElement | null>;
@@ -543,6 +546,8 @@ const InnerSidebar = ({
 	onUnreadToggle,
 	unrespondedOnly,
 	onUnrespondedToggle,
+	groupsOnly,
+	onGroupsToggle,
 	activeSection,
 	onSectionChange,
 	searchInputRef,
@@ -624,6 +629,7 @@ const InnerSidebar = ({
 			const lastMsg = getLatestConversationMessage(c);
 			if (lastMsg?.direction !== "inbound") return false;
 		}
+		if (groupsOnly && !c.isGroup) return false;
 		if (selectedLabelSet.size > 0) {
 			const labelIds = new Set([
 				...(conversationLabelsMap?.[c.id]?.map((label) => label.id) ?? []),
@@ -655,7 +661,14 @@ const InnerSidebar = ({
 			return false;
 		}
 		if (!query) return true;
-		const target = [c.contact.name, c.subject, c.queue, c.contact.phoneNumber]
+		const target = [
+			c.contact.name,
+			c.subject,
+			c.queue,
+			c.contact.phoneNumber,
+			c.group?.name,
+			c.group?.id,
+		]
 			.join(" ")
 			.toLowerCase();
 		return target.includes(query.toLowerCase());
@@ -744,6 +757,22 @@ const InnerSidebar = ({
 									}
 								>
 									{t("unread")}
+								</button>
+								<button
+									type="button"
+									onClick={() => onGroupsToggle(!groupsOnly)}
+									className={cn(
+										"inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-medium transition-colors",
+										groupsOnly
+											? "bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-950/30 dark:text-emerald-400 dark:border-emerald-800"
+											: "text-sidebar-foreground/50 hover:text-sidebar-foreground",
+									)}
+									title={
+										groupsOnly ? t("showingGroupsOnly") : t("showGroupsOnly")
+									}
+								>
+									<UsersRoundIcon className="size-3" />
+									{t("groupsOnly")}
 								</button>
 								<button
 									type="button"
@@ -869,6 +898,8 @@ export interface InboxSidebarProps {
 	onUnreadToggle: (v: boolean) => void;
 	unrespondedOnly: boolean;
 	onUnrespondedToggle: (v: boolean) => void;
+	groupsOnly?: boolean;
+	onGroupsToggle?: (v: boolean) => void;
 	searchInputRef?: React.RefObject<HTMLInputElement | null>;
 	onSearchSelectConversation?: (id: string) => void;
 	conversationLabelsMap?: Record<string, ConversationLabel[]>;
@@ -897,6 +928,8 @@ export const InboxSidebar = ({
 	onUnreadToggle,
 	unrespondedOnly,
 	onUnrespondedToggle,
+	groupsOnly = false,
+	onGroupsToggle = () => undefined,
 	searchInputRef,
 	onSearchSelectConversation,
 	conversationLabelsMap,
@@ -933,6 +966,8 @@ export const InboxSidebar = ({
 				onUnreadToggle={onUnreadToggle}
 				unrespondedOnly={unrespondedOnly}
 				onUnrespondedToggle={onUnrespondedToggle}
+				groupsOnly={groupsOnly}
+				onGroupsToggle={onGroupsToggle}
 				activeSection={activeSection}
 				onSectionChange={handleSectionChange}
 				searchInputRef={searchInputRef}

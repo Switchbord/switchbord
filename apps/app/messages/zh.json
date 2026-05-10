@@ -993,7 +993,10 @@
 				"searchPlaceholder": "Search operators…",
 				"loading": "Loading operators…",
 				"none": "No operators found"
-			}
+			},
+			"groupsOnly": "群组",
+			"showingGroupsOnly": "仅显示群组",
+			"showGroupsOnly": "仅显示群组会话"
 		},
 		"mobile": {
 			"sections": {

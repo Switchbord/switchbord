@@ -153,6 +153,55 @@ const asConversationArchiveQuery = (
 	query: ReturnType<SupabaseClient<Database>["from"]>,
 ): ConversationArchiveQuery => query as unknown as ConversationArchiveQuery;
 
+const groupMetadataRecord = (
+	row: Row<"conversations">,
+): Record<string, unknown> => extractPayloadRecord(row.metadata) ?? {};
+
+export const isGroupConversationRow = (row: Row<"conversations">): boolean => {
+	const loose = row as unknown as {
+		is_group?: boolean;
+		conversation_type?: string;
+		chat_type?: string;
+	};
+	const metadata = groupMetadataRecord(row);
+	const type =
+		loose.conversation_type ??
+		loose.chat_type ??
+		metadata.conversationType ??
+		metadata.chatType ??
+		metadata.type;
+	return (
+		loose.is_group === true || metadata.isGroup === true || type === "group"
+	);
+};
+
+const numberOrUndefined = (value: unknown): number | undefined =>
+	typeof value === "number" && Number.isFinite(value) ? value : undefined;
+
+const stringOrUndefined = (value: unknown): string | undefined =>
+	typeof value === "string" && value.trim().length > 0
+		? value.trim()
+		: undefined;
+
+export const mapGroupConversationSummary = (
+	row: Row<"conversations">,
+): Conversation["group"] => {
+	if (!isGroupConversationRow(row)) return null;
+	const metadata = groupMetadataRecord(row);
+	return {
+		id: stringOrUndefined(
+			metadata.groupId ?? metadata.group_id ?? metadata.waGroupId,
+		),
+		name: stringOrUndefined(
+			metadata.groupName ?? metadata.group_name ?? row.subject,
+		),
+		participantCount: numberOrUndefined(
+			metadata.participantCount ?? metadata.participant_count,
+		),
+		inviteLink: stringOrUndefined(metadata.inviteLink ?? metadata.invite_link),
+	};
+};
+
 export const readConversationActionColumns = (
 	row: Row<"conversations">,
 ): {
@@ -749,6 +798,7 @@ export type ListConversationsOptions = ConversationLabelFilter & {
 	readonly includeArchived?: boolean;
 	readonly archivedOnly?: boolean;
 	readonly assigneeIds?: readonly string[];
+	readonly groupsOnly?: boolean;
 };
 
 export const listConversationsFromSupabase = async (
@@ -823,6 +873,14 @@ export const listConversationsFromSupabase = async (
 		query = archiveQuery.not("archived_at", "is", null);
 	} else if (!options?.includeArchived) {
 		query = archiveQuery.is("archived_at", null);
+	}
+	if (options?.groupsOnly) {
+		// Group support is intentionally metadata-backed first so we can import
+		// Meta Groups API conversations before generated types include a
+		// first-class conversation_type column.
+		query = query.or(
+			"metadata->>chatType.eq.group,metadata->>conversationType.eq.group,metadata->>type.eq.group,metadata->>isGroup.eq.true",
+		);
 	}
 	query = query.range(offset, offset + safeLimit - 1);
 	const conversationResult = await query;
@@ -974,6 +1032,8 @@ export const listConversationsFromSupabase = async (
 						name: "Campaign",
 					})
 				: null,
+			isGroup: isGroupConversationRow(conversation),
+			group: mapGroupConversationSummary(conversation),
 			serviceWindowClosesAt: resolveServiceWindowClosesAt(conversation),
 			serviceWindowState: conversation.service_window_state,
 			draftError: undefined,
@@ -1199,6 +1259,8 @@ const hydrateConversationRow = async (
 		campaign: actionColumns.campaignId
 			? { id: actionColumns.campaignId, name: "Campaign" }
 			: null,
+		isGroup: isGroupConversationRow(conversation),
+		group: mapGroupConversationSummary(conversation),
 		serviceWindowClosesAt: resolveServiceWindowClosesAt(conversation),
 		serviceWindowState: conversation.service_window_state,
 		draftError: undefined,

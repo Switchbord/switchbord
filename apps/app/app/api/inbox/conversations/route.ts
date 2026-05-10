@@ -145,6 +145,7 @@ export const GET = async (request: Request) => {
 		const markReadId = url.searchParams.get("markReadId")?.trim();
 		const includeArchived = url.searchParams.get("includeArchived") === "1";
 		const archivedOnly = url.searchParams.get("archivedOnly") === "1";
+		const groupsOnly = url.searchParams.get("groupsOnly") === "1";
 		const labelIds = parseRepeatedStrings(url.searchParams, [
 			"labelId",
 			"labelIds",
@@ -164,6 +165,7 @@ export const GET = async (request: Request) => {
 			const options = {
 				includeArchived,
 				archivedOnly,
+				...(groupsOnly ? { groupsOnly } : {}),
 			};
 			const hasLabelFilter = labelIds.length > 0 || labelNames.length > 0;
 			const hasAssigneeFilter = assigneeIds.length > 0;

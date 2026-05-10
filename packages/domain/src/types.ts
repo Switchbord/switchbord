@@ -189,6 +189,13 @@ export interface ConversationChannelSummary {
 	readonly displayName?: string;
 }
 
+export interface ConversationGroupSummary {
+	readonly id?: string;
+	readonly name?: string;
+	readonly participantCount?: number;
+	readonly inviteLink?: string;
+}
+
 export interface Conversation {
 	readonly id: string;
 	readonly contact: Contact;
@@ -202,6 +209,8 @@ export interface Conversation {
 	readonly unreadCount: number;
 	readonly lastMessageAt: string;
 	readonly campaign?: ConversationCampaignSummary | null;
+	readonly isGroup?: boolean;
+	readonly group?: ConversationGroupSummary | null;
 	readonly serviceWindowClosesAt: string;
 	readonly serviceWindowState: "open" | "template_only";
 	readonly draftError?: string;
