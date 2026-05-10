@@ -1001,7 +1001,8 @@
 			"shortcutsHint": "Press <kbd>?</kbd> for shortcuts",
 			"groupsOnly": "Groups",
 			"showingGroupsOnly": "Showing groups only",
-			"showGroupsOnly": "Show group conversations only"
+			"showGroupsOnly": "Show group conversations only",
+			"groupParticipantCount": "{count, plural, one {# participant} other {# participants}}"
 		},
 		"mobile": {
 			"sections": {
@@ -1146,7 +1147,8 @@
 			},
 			"detail": {
 				"contact": "Contact",
-				"notes": "Notes"
+				"notes": "Notes",
+				"group": "Group"
 			},
 			"review": {
 				"request": "Review",
@@ -1170,6 +1172,15 @@
 			"empty": {
 				"title": "Select a conversation",
 				"description": "Choose a conversation from the list or start a new message."
+			},
+			"groups": {
+				"badge": "Group",
+				"fallbackName": "Group conversation",
+				"id": "Group ID",
+				"inviteHidden": "Invite link hidden until group management is enabled.",
+				"noId": "No group ID",
+				"participantCount": "{count, plural, one {# participant} other {# participants}}",
+				"profile": "Group profile"
 			}
 		},
 		"assign": {

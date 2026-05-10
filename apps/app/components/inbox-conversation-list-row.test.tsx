@@ -77,6 +77,8 @@ const baseProps = {
 	unreadCountLabel: ({ count }: { count: string }) => `${count} unread`,
 	showMoreLabelsLabel: ({ count }: { count: string }) =>
 		`Show ${count} more conversation labels`,
+	groupParticipantCountLabel: ({ count }: { count: number }) =>
+		`${count} participants`,
 	onSelect: () => {},
 };
 

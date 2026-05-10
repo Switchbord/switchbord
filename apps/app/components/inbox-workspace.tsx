@@ -60,6 +60,7 @@ import {
 	ShieldCheckIcon,
 	SparklesIcon,
 	StickyNoteIcon,
+	UsersRoundIcon,
 	Volume1Icon,
 	VolumeXIcon,
 	XIcon,
@@ -224,6 +225,38 @@ type ConversationSelectionSnapshot = {
 	readonly id: string;
 };
 
+type ConversationGroupFilterSnapshot = ConversationSelectionSnapshot & {
+	readonly isGroup?: boolean;
+};
+
+export const getInboxVisibleConversations = <
+	TConversation extends ConversationGroupFilterSnapshot,
+>(
+	conversations: readonly TConversation[],
+	filters: { readonly groupsOnly?: boolean },
+): TConversation[] => {
+	if (!filters.groupsOnly) return [...conversations];
+	return conversations.filter((conversation) => conversation.isGroup === true);
+};
+
+export const resolveSelectedConversationAfterFilterChange = <
+	TConversation extends ConversationSelectionSnapshot,
+>({
+	selectedId,
+	visibleConversations,
+}: {
+	readonly selectedId: string;
+	readonly visibleConversations: readonly TConversation[];
+}): string => {
+	if (!selectedId) return selectedId;
+	if (
+		visibleConversations.some((conversation) => conversation.id === selectedId)
+	) {
+		return selectedId;
+	}
+	return visibleConversations[0]?.id ?? "";
+};
+
 export const deriveInboxTitleUnreadCount = (
 	conversations: readonly ConversationUnreadSnapshot[],
 ): number =>
@@ -240,8 +273,16 @@ export const resolveInboxSelectedConversation = <
 	allConversations: readonly TConversation[],
 	visibleConversations: readonly TConversation[],
 	selectedId: string,
+	options: { readonly requireVisible?: boolean } = {},
 ): TConversation | null => {
 	if (!selectedId) return null;
+	if (options.requireVisible) {
+		return (
+			visibleConversations.find(
+				(conversation) => conversation.id === selectedId,
+			) ?? null
+		);
+	}
 	return (
 		allConversations.find((conversation) => conversation.id === selectedId) ??
 		visibleConversations.find(
@@ -849,6 +890,7 @@ export const InboxWorkspace = ({
 		warmAudio,
 	} = useInboxNotifications(selectedId || null);
 	const selectedConversationIdRef = useRef(selectedId);
+	const searchSelectedConversationIdRef = useRef<string | null>(null);
 	// Tracks the previously selected conversation id so we can fire
 	// mark-read when the operator moves away from a conversation.
 	const prevSelectedIdRef = useRef<string>(selectedId);
@@ -1079,7 +1121,24 @@ export const InboxWorkspace = ({
 		null,
 	);
 
-	const visibleConversations = localConversations;
+	const visibleConversations = useMemo(
+		() => getInboxVisibleConversations(localConversations, { groupsOnly }),
+		[localConversations, groupsOnly],
+	);
+
+	useEffect(() => {
+		if (!groupsOnly) return;
+		if (searchSelectedConversationIdRef.current === selectedId) return;
+		const nextSelectedId = resolveSelectedConversationAfterFilterChange({
+			selectedId,
+			visibleConversations,
+		});
+		if (nextSelectedId !== selectedId) {
+			searchSelectedConversationIdRef.current = null;
+			selectedConversationIdRef.current = nextSelectedId;
+			setSelectedId(nextSelectedId);
+		}
+	}, [groupsOnly, selectedId, visibleConversations]);
 	const appendConversationFilterParams = useCallback(
 		(
 			params: URLSearchParams,
@@ -1169,6 +1228,12 @@ export const InboxWorkspace = ({
 
 	// ── Keyboard shortcuts ────────────────────────────────────────────────
 
+	const selectConversation = useCallback((conversationId: string) => {
+		searchSelectedConversationIdRef.current = null;
+		selectedConversationIdRef.current = conversationId;
+		setSelectedId(conversationId);
+	}, []);
+
 	const navigateDown = useCallback(() => {
 		const currentIndex = visibleConversations.findIndex(
 			(c) => c.id === selectedId,
@@ -1178,9 +1243,9 @@ export const InboxWorkspace = ({
 			visibleConversations.length - 1,
 		);
 		if (nextIndex >= 0 && nextIndex !== currentIndex) {
-			setSelectedId(visibleConversations[nextIndex].id);
+			selectConversation(visibleConversations[nextIndex].id);
 		}
-	}, [visibleConversations, selectedId]);
+	}, [selectConversation, visibleConversations, selectedId]);
 
 	const navigateUp = useCallback(() => {
 		const currentIndex = visibleConversations.findIndex(
@@ -1188,9 +1253,9 @@ export const InboxWorkspace = ({
 		);
 		const prevIndex = Math.max(currentIndex - 1, 0);
 		if (prevIndex !== currentIndex) {
-			setSelectedId(visibleConversations[prevIndex].id);
+			selectConversation(visibleConversations[prevIndex].id);
 		}
-	}, [visibleConversations, selectedId]);
+	}, [selectConversation, visibleConversations, selectedId]);
 
 	const openSelected = useCallback(() => {
 		// Selected conversation is already displayed; this is a no-op
@@ -1251,7 +1316,7 @@ export const InboxWorkspace = ({
 			if (shortcutsHelpOpen) {
 				setShortcutsHelpOpen(false);
 			} else {
-				setSelectedId("");
+				selectConversation("");
 			}
 		},
 		onArchive: archiveConversation,
@@ -1265,16 +1330,18 @@ export const InboxWorkspace = ({
 		setSavedViewFilters(filters);
 	}, []);
 
-	const handleConversationReady = useCallback((conversation: Conversation) => {
-		setLocalConversations((current) =>
-			mergeConversations(current, [conversation]),
-		);
-		setSelectedId(conversation.id);
-		selectedConversationIdRef.current = conversation.id;
-		setDetailTab("contact");
-		setNewConversationOpen(false);
-		composeRef.current?.focus();
-	}, []);
+	const handleConversationReady = useCallback(
+		(conversation: Conversation) => {
+			setLocalConversations((current) =>
+				mergeConversations(current, [conversation]),
+			);
+			selectConversation(conversation.id);
+			setDetailTab("contact");
+			setNewConversationOpen(false);
+			composeRef.current?.focus();
+		},
+		[selectConversation],
+	);
 
 	const selectedConversation = useMemo(
 		() =>
@@ -1282,8 +1349,13 @@ export const InboxWorkspace = ({
 				localConversations,
 				visibleConversations,
 				selectedId,
+				{
+					requireVisible:
+						groupsOnly &&
+						searchSelectedConversationIdRef.current !== selectedId,
+				},
 			),
-		[localConversations, visibleConversations, selectedId],
+		[groupsOnly, localConversations, visibleConversations, selectedId],
 	);
 	const isWebsiteWidgetConversation =
 		selectedConversation?.channel.provider === "website_widget";
@@ -1298,17 +1370,38 @@ export const InboxWorkspace = ({
 			) ||
 				selectedConversation.assignee?.id === currentOperator.id),
 	);
+	const isGroupConversation = selectedConversation?.isGroup === true;
+	const selectedConversationTitle = selectedConversation
+		? isGroupConversation
+			? (selectedConversation.group?.name ??
+				selectedConversation.subject ??
+				t("groups.fallbackName"))
+			: selectedConversation.contact.name
+		: "";
+	const selectedConversationSubtitle = selectedConversation
+		? isGroupConversation
+			? [
+					selectedConversation.group?.id ?? t("groups.noId"),
+					t("groups.participantCount", {
+						count: selectedConversation.group?.participantCount ?? 0,
+					}),
+				]
+					.filter(Boolean)
+					.join(" · ")
+			: `${selectedConversation.subject} · ${selectedConversation.contact.phoneNumber}`
+		: "";
 	const savedReplyContext = useMemo<SavedReplyContext>(
 		() => ({
-			contact: selectedConversation
-				? {
-						firstName:
-							selectedConversation.contact.name.split(/\s+/)[0] ?? null,
-						name: selectedConversation.contact.name,
-						email: selectedConversation.contact.email ?? null,
-						phone: selectedConversation.contact.phoneNumber,
-					}
-				: undefined,
+			contact:
+				selectedConversation && !selectedConversation.isGroup
+					? {
+							firstName:
+								selectedConversation.contact.name.split(/\s+/)[0] ?? null,
+							name: selectedConversation.contact.name,
+							email: selectedConversation.contact.email ?? null,
+							phone: selectedConversation.contact.phoneNumber,
+						}
+					: undefined,
 			agent: {
 				firstName: currentOperator?.name.split(/\s+/)[0] ?? null,
 				name: currentOperator?.name ?? null,
@@ -1319,6 +1412,8 @@ export const InboxWorkspace = ({
 			selectedConversation?.contact.email,
 			selectedConversation?.contact.name,
 			selectedConversation?.contact.phoneNumber,
+			selectedConversation?.id,
+			selectedConversation?.isGroup,
 		],
 	);
 	const slashMenuOpen = shouldOpenSlashShortcutMenu(draft);
@@ -1348,8 +1443,8 @@ export const InboxWorkspace = ({
 		);
 		// 2. Deselect the conversation (close the right pane) so the operator
 		//    returns to the sidebar list where the newly-unread thread bubbles to top.
-		setSelectedId("");
-	}, [selectedConversation?.id]);
+		selectConversation("");
+	}, [selectConversation, selectedConversation?.id]);
 
 	const localConversationsRef = useRef(localConversations);
 	const setClampedInboxSidebarWidth = useCallback((width: number) => {
@@ -1489,12 +1584,19 @@ export const InboxWorkspace = ({
 			? {
 					kind: "conversation",
 					conversationId: selectedConversation.id,
-					contact: {
-						id: selectedConversation.contact.id,
-						name: selectedConversation.contact.name || null,
-						phone: selectedConversation.contact.phoneNumber,
-						status: selectedConversation.contact.subscriberStatus,
-					},
+					contact: isGroupConversation
+						? {
+								id: selectedConversation.group?.id ?? selectedConversation.id,
+								name: selectedConversationTitle,
+								phone: selectedConversation.group?.id ?? "group",
+								status: "group",
+							}
+						: {
+								id: selectedConversation.contact.id,
+								name: selectedConversation.contact.name || null,
+								phone: selectedConversation.contact.phoneNumber,
+								status: selectedConversation.contact.subscriberStatus,
+							},
 					assigneeName: selectedConversation.assignee?.name ?? null,
 					messagesPreview: selectedConversation.messages.slice(-6).map((m) => ({
 						role:
@@ -3392,8 +3494,9 @@ export const InboxWorkspace = ({
 				<InboxSidebar
 					conversations={visibleConversations}
 					selectedId={selectedId}
-					onSelect={setSelectedId}
+					onSelect={selectConversation}
 					onSearchSelectConversation={(conversationId) => {
+						searchSelectedConversationIdRef.current = conversationId;
 						selectedConversationIdRef.current = conversationId;
 						setSelectedId(conversationId);
 						void refreshConversations([conversationId]);
@@ -3528,12 +3631,19 @@ export const InboxWorkspace = ({
 												<div className="space-y-2">
 													<div className="flex flex-wrap items-center gap-2">
 														<div className="text-lg font-semibold tracking-tight">
-															{selectedConversation.contact.name}
+															{selectedConversationTitle}
 														</div>
 														<ConversationStatusBadge
 															status={selectedConversation.status}
 														/>
-														{!isWebsiteWidgetConversation ? (
+														{isGroupConversation ? (
+															<span className="inline-flex items-center gap-1 rounded-full border border-border/70 px-2 py-0.5 text-xs text-muted-foreground">
+																<UsersRoundIcon className="size-3" />
+																{t("groups.badge")}
+															</span>
+														) : null}
+														{!isWebsiteWidgetConversation &&
+														!isGroupConversation ? (
 															<ServiceWindowBadge
 																state={selectedConversation.serviceWindowState}
 															/>
@@ -3548,13 +3658,16 @@ export const InboxWorkspace = ({
 														/>
 													</div>
 													<p className="text-sm text-muted-foreground">
-														{selectedConversation.subject} ·{" "}
-														{selectedConversation.contact.phoneNumber}
+														{selectedConversationSubtitle}
 													</p>
 													{/* BORD-347: presence indicator */}
-													<PresenceIndicator
-														lastSeenAt={selectedConversation.contact.lastSeenAt}
-													/>
+													{!isGroupConversation ? (
+														<PresenceIndicator
+															lastSeenAt={
+																selectedConversation.contact.lastSeenAt
+															}
+														/>
+													) : null}
 												</div>
 											</div>
 											<div className="flex flex-wrap items-center gap-2">
@@ -4399,8 +4512,14 @@ export const InboxWorkspace = ({
 												className="gap-1.5"
 												onClick={() => setDetailTab("contact")}
 											>
-												<ContactRoundIcon className="size-3.5" />
-												{t("detail.contact")}
+												{isGroupConversation ? (
+													<UsersRoundIcon className="size-3.5" />
+												) : (
+													<ContactRoundIcon className="size-3.5" />
+												)}
+												{isGroupConversation
+													? t("detail.group")
+													: t("detail.contact")}
 											</Button>
 											<Button
 												variant={detailTab === "notes" ? "secondary" : "ghost"}
@@ -4424,33 +4543,70 @@ export const InboxWorkspace = ({
 												<div className="space-y-6 p-4">
 													<section className="space-y-2">
 														<div className="text-sm font-medium">
-															{t("contact.profile")}
+															{isGroupConversation
+																? t("groups.profile")
+																: t("contact.profile")}
 														</div>
-														<ContactAvatarEditor
-															contactId={selectedConversation.contact.id}
-															name={selectedConversation.contact.name}
-															waId={selectedConversation.contact.waId}
-															phoneE164={
-																selectedConversation.contact.phoneNumber
-															}
-															avatarUrl={selectedConversation.contact.avatarUrl}
-														/>
-														<div className="text-sm text-muted-foreground">
-															{selectedConversation.contact.name}
-														</div>
-														<div className="text-sm text-muted-foreground">
-															{selectedConversation.contact.phoneNumber}
-														</div>
-														<div className="text-sm text-muted-foreground">
-															{selectedConversation.contact.email ??
-																t("contact.noEmail")}
-														</div>
-														<div className="text-sm text-muted-foreground">
-															{t("contact.subscriberStatus", {
-																status:
-																	selectedConversation.contact.subscriberStatus,
-															})}
-														</div>
+														{isGroupConversation ? (
+															<div className="space-y-3 rounded-xl border border-border/70 p-4">
+																<div className="flex items-center gap-3">
+																	<div className="flex size-10 items-center justify-center rounded-lg bg-emerald-50 text-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-300">
+																		<UsersRoundIcon className="size-5" />
+																	</div>
+																	<div className="min-w-0">
+																		<div className="truncate text-sm font-medium">
+																			{selectedConversationTitle}
+																		</div>
+																		<div className="text-xs text-muted-foreground">
+																			{t("groups.participantCount", {
+																				count:
+																					selectedConversation.group
+																						?.participantCount ?? 0,
+																			})}
+																		</div>
+																	</div>
+																</div>
+																<div className="space-y-1 text-sm text-muted-foreground">
+																	<div>
+																		{t("groups.id")}:{" "}
+																		{selectedConversation.group?.id ??
+																			t("groups.noId")}
+																	</div>
+																	<div>{t("groups.inviteHidden")}</div>
+																</div>
+															</div>
+														) : (
+															<>
+																<ContactAvatarEditor
+																	contactId={selectedConversation.contact.id}
+																	name={selectedConversation.contact.name}
+																	waId={selectedConversation.contact.waId}
+																	phoneE164={
+																		selectedConversation.contact.phoneNumber
+																	}
+																	avatarUrl={
+																		selectedConversation.contact.avatarUrl
+																	}
+																/>
+																<div className="text-sm text-muted-foreground">
+																	{selectedConversation.contact.name}
+																</div>
+																<div className="text-sm text-muted-foreground">
+																	{selectedConversation.contact.phoneNumber}
+																</div>
+																<div className="text-sm text-muted-foreground">
+																	{selectedConversation.contact.email ??
+																		t("contact.noEmail")}
+																</div>
+																<div className="text-sm text-muted-foreground">
+																	{t("contact.subscriberStatus", {
+																		status:
+																			selectedConversation.contact
+																				.subscriberStatus,
+																	})}
+																</div>
+															</>
+														)}
 													</section>
 													<Separator />
 													<section className="grid grid-cols-2 gap-3">

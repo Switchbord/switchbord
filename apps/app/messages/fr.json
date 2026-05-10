@@ -1001,7 +1001,8 @@
 			},
 			"groupsOnly": "Groupes",
 			"showingGroupsOnly": "Groupes uniquement affichés",
-			"showGroupsOnly": "Afficher seulement les conversations de groupe"
+			"showGroupsOnly": "Afficher seulement les conversations de groupe",
+			"groupParticipantCount": "{count, plural, one {# participant} other {# participants}}"
 		},
 		"mobile": {
 			"sections": {
@@ -1141,7 +1142,8 @@
 			},
 			"detail": {
 				"contact": "Contact",
-				"notes": "Notes"
+				"notes": "Notes",
+				"group": "Group"
 			},
 			"review": {
 				"request": "Review",
@@ -1170,7 +1172,16 @@
 				"enableDesktop": "Enable desktop notifications",
 				"blocked": "Notifications blocked in browser settings"
 			},
-			"resizeConversationList": "Redimensionner la liste des conversations"
+			"resizeConversationList": "Redimensionner la liste des conversations",
+			"groups": {
+				"badge": "Group",
+				"fallbackName": "Group conversation",
+				"id": "Group ID",
+				"inviteHidden": "Invite link hidden until group management is enabled.",
+				"noId": "No group ID",
+				"participantCount": "{count, plural, one {# participant} other {# participants}}",
+				"profile": "Group profile"
+			}
 		},
 		"assign": {
 			"unassigned": "Non assignée",

@@ -9,7 +9,7 @@ import {
 import { RelativeTime } from "@repo/design-system/components/ui/relative-time";
 import { cn } from "@repo/design-system/lib/utils";
 import type { Conversation } from "@repo/domain";
-import { BellOff } from "lucide-react";
+import { BellOff, UsersRoundIcon } from "lucide-react";
 import Image from "next/image";
 import { memo, useMemo } from "react";
 import { isMutedAt } from "./inbox/conversation-actions-menu";
@@ -28,6 +28,7 @@ export interface ConversationListRowProps {
 	readonly assignedToLabel: (input: { name: string }) => string;
 	readonly unreadCountLabel: (input: { count: string }) => string;
 	readonly showMoreLabelsLabel: (input: { count: string }) => string;
+	readonly groupParticipantCountLabel: (input: { count: number }) => string;
 	readonly onSelect: (id: string) => void;
 }
 
@@ -126,6 +127,7 @@ const ConversationListRowComponent = ({
 	assignedToLabel,
 	unreadCountLabel,
 	showMoreLabelsLabel,
+	groupParticipantCountLabel,
 	onSelect,
 }: ConversationListRowProps) => {
 	const numberFormatter = useMemo(() => new Intl.NumberFormat(), []);
@@ -151,6 +153,10 @@ const ConversationListRowComponent = ({
 	const { visibleLabels, overflowLabels } =
 		resolveConversationRowLabelOverflow(rowLabels);
 	const hasRowLabels = rowLabels.length > 0;
+	const displayName = conversation.isGroup
+		? (conversation.group?.name ?? conversation.subject ?? "Group conversation")
+		: conversation.contact.name;
+	const groupParticipantCount = conversation.group?.participantCount;
 
 	return (
 		<div
@@ -182,7 +188,7 @@ const ConversationListRowComponent = ({
 								: "text-sidebar-foreground/80",
 						)}
 					>
-						{conversation.contact.name}
+						{displayName}
 					</span>
 					{hasMetaAttribution ? (
 						<span
@@ -202,6 +208,16 @@ const ConversationListRowComponent = ({
 							<span aria-hidden="true">Meta</span>
 						</span>
 					) : null}
+					{conversation.isGroup ? (
+						<span
+							className="shrink-0 text-sidebar-foreground/55"
+							title={conversation.group?.id ?? displayName}
+							aria-label={displayName}
+							role="img"
+						>
+							<UsersRoundIcon className="size-3" />
+						</span>
+					) : null}
 					{muted ? (
 						<span
 							className="shrink-0 text-sidebar-foreground/55"
@@ -213,6 +229,11 @@ const ConversationListRowComponent = ({
 						</span>
 					) : null}
 				</div>
+				{conversation.isGroup && groupParticipantCount != null ? (
+					<span className="line-clamp-1 truncate text-[10px] text-sidebar-foreground/45">
+						{groupParticipantCountLabel({ count: groupParticipantCount })}
+					</span>
+				) : null}
 				<span
 					className={cn(
 						"line-clamp-1 truncate text-xs text-sidebar-foreground/55",
@@ -343,6 +364,7 @@ const propsEqual = (
 	prev.assignedToLabel === next.assignedToLabel &&
 	prev.unreadCountLabel === next.unreadCountLabel &&
 	prev.showMoreLabelsLabel === next.showMoreLabelsLabel &&
+	prev.groupParticipantCountLabel === next.groupParticipantCountLabel &&
 	prev.onSelect === next.onSelect &&
 	labelsArrayShallowEqual(prev.labels, next.labels);
 
