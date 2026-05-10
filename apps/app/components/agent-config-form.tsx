@@ -1,8 +1,16 @@
 "use client";
 
+import { Badge } from "@repo/design-system/components/ui/badge";
 import { Button } from "@repo/design-system/components/ui/button";
 import { Input } from "@repo/design-system/components/ui/input";
 import { Label } from "@repo/design-system/components/ui/label";
+import {
+	Select,
+	SelectContent,
+	SelectItem,
+	SelectTrigger,
+	SelectValue,
+} from "@repo/design-system/components/ui/select";
 import { Slider } from "@repo/design-system/components/ui/slider";
 import { Switch } from "@repo/design-system/components/ui/switch";
 import { Textarea } from "@repo/design-system/components/ui/textarea";
@@ -12,6 +20,11 @@ import type { Route } from "next";
 import { useRouter } from "next/navigation";
 import { useCallback, useState } from "react";
 import { ModelCombobox } from "@/components/model-combobox";
+import type { ResponseAgentSettings } from "@/lib/response-agent-activation";
+import {
+	DEFAULT_GB_AGENT_HEALTH_PATH,
+	DEFAULT_RESPONSE_AGENT_SETTINGS,
+} from "@/lib/response-agent-activation";
 
 export type AgentFormState = {
 	name: string;
@@ -24,6 +37,8 @@ export type AgentFormState = {
 	implementer_enabled: boolean;
 	enabled_tools: string[];
 	mcp_servers: McpServerConfig[];
+	metadata: Record<string, unknown>;
+	response_agent: ResponseAgentSettings;
 };
 
 export const EMPTY_AGENT: AgentFormState = {
@@ -37,6 +52,8 @@ export const EMPTY_AGENT: AgentFormState = {
 	implementer_enabled: false,
 	enabled_tools: [],
 	mcp_servers: [],
+	metadata: {},
+	response_agent: DEFAULT_RESPONSE_AGENT_SETTINGS,
 };
 
 /**
@@ -55,14 +72,26 @@ export const AgentConfigForm = ({
 	const [isSaving, setIsSaving] = useState(false);
 	const [isDeleting, setIsDeleting] = useState(false);
 
+	const buildPayload = useCallback(
+		() => ({
+			...form,
+			metadata: {
+				...form.metadata,
+				responseAgent: form.response_agent,
+			},
+		}),
+		[form],
+	);
+
 	const handleSave = useCallback(async () => {
 		setIsSaving(true);
 		try {
+			const payload = buildPayload();
 			if (agentId) {
 				const res = await fetch(`/api/agents/${agentId}`, {
 					method: "PATCH",
 					headers: { "Content-Type": "application/json" },
-					body: JSON.stringify(form),
+					body: JSON.stringify(payload),
 				});
 				if (!res.ok) {
 					const body = await res.json().catch(() => null);
@@ -75,7 +104,7 @@ export const AgentConfigForm = ({
 				const res = await fetch("/api/agents", {
 					method: "POST",
 					headers: { "Content-Type": "application/json" },
-					body: JSON.stringify(form),
+					body: JSON.stringify(payload),
 				});
 				if (!res.ok) {
 					const body = await res.json().catch(() => null);
@@ -92,7 +121,7 @@ export const AgentConfigForm = ({
 		} finally {
 			setIsSaving(false);
 		}
-	}, [agentId, form, router]);
+	}, [agentId, buildPayload, router]);
 
 	const handleDelete = useCallback(async () => {
 		if (!agentId) return;
@@ -205,6 +234,136 @@ export const AgentConfigForm = ({
 						}))
 					}
 				/>
+			</div>
+
+			{/* Response automation */}
+			<div className="rounded-xl border border-border/70 p-4">
+				<div className="flex items-start justify-between gap-4">
+					<div>
+						<div className="text-sm font-medium">Reply drafting</div>
+						<p className="mt-1 text-xs text-muted-foreground">
+							Configure where this agent drafts customer replies. Switchbord
+							owns consent, campaign attribution, message drafts, and human
+							review.
+						</p>
+					</div>
+					<Badge
+						variant="secondary"
+						className="border border-emerald-500/20 bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300"
+					>
+						Draft-only
+					</Badge>
+				</div>
+				<div className="mt-4 grid gap-4 md:grid-cols-2">
+					<div className="space-y-2">
+						<Label htmlFor="response-agent-mode">Default activation</Label>
+						<Select
+							value={form.response_agent.mode}
+							onValueChange={(value) => {
+								const mode = value as ResponseAgentSettings["mode"];
+								setForm((f) => ({
+									...f,
+									response_agent: {
+										...f.response_agent,
+										mode,
+										campaignResponderEnabled: mode === "campaign_replies",
+										afterHoursEnabled: mode === "after_hours",
+										draftOnly: true,
+									},
+								}));
+							}}
+						>
+							<SelectTrigger id="response-agent-mode" className="w-full">
+								<SelectValue placeholder="Choose activation" />
+							</SelectTrigger>
+							<SelectContent>
+								<SelectItem value="off">Off</SelectItem>
+								<SelectItem value="draft_only">Manual draft assist</SelectItem>
+								<SelectItem value="campaign_replies">
+									Outbound campaign replies
+								</SelectItem>
+								<SelectItem value="after_hours">
+									After-hours responder
+								</SelectItem>
+							</SelectContent>
+						</Select>
+						<p className="text-xs text-muted-foreground">
+							All modes create drafts for human review. Auto-send remains
+							disabled.
+						</p>
+					</div>
+					<div className="space-y-2">
+						<Label htmlFor="response-agent-runtime">Drafting runtime</Label>
+						<Select
+							value={form.response_agent.runtimeKind}
+							onValueChange={(value) =>
+								setForm((f) => ({
+									...f,
+									response_agent: {
+										...f.response_agent,
+										runtimeKind: value as ResponseAgentSettings["runtimeKind"],
+										draftOnly: true,
+									},
+								}))
+							}
+						>
+							<SelectTrigger id="response-agent-runtime" className="w-full">
+								<SelectValue placeholder="Choose runtime" />
+							</SelectTrigger>
+							<SelectContent>
+								<SelectItem value="internal">Switchbord internal</SelectItem>
+								<SelectItem value="external_gb_agent">
+									External GB agent
+								</SelectItem>
+							</SelectContent>
+						</Select>
+					</div>
+				</div>
+				{form.response_agent.runtimeKind === "external_gb_agent" ? (
+					<div className="mt-4 grid gap-4 md:grid-cols-[2fr_1fr]">
+						<div className="space-y-2">
+							<Label htmlFor="response-agent-endpoint">External endpoint</Label>
+							<Input
+								id="response-agent-endpoint"
+								placeholder="https://gb-customer-agent-production.up.railway.app"
+								type="url"
+								value={form.response_agent.endpointUrl}
+								onChange={(event) =>
+									setForm((f) => ({
+										...f,
+										response_agent: {
+											...f.response_agent,
+											endpointUrl: event.target.value,
+											draftOnly: true,
+										},
+									}))
+								}
+							/>
+							<p className="text-xs text-muted-foreground">
+								Store only the base URL here. Bearer tokens belong in workspace
+								secrets.
+							</p>
+						</div>
+						<div className="space-y-2">
+							<Label htmlFor="response-agent-health">Health path</Label>
+							<Input
+								id="response-agent-health"
+								value={form.response_agent.healthPath}
+								onChange={(event) =>
+									setForm((f) => ({
+										...f,
+										response_agent: {
+											...f.response_agent,
+											healthPath:
+												event.target.value || DEFAULT_GB_AGENT_HEALTH_PATH,
+											draftOnly: true,
+										},
+									}))
+								}
+							/>
+						</div>
+					</div>
+				) : null}
 			</div>
 
 			{/* Active toggle */}

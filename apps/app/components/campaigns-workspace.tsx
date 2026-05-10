@@ -15,9 +15,17 @@ import {
 	CardHeader,
 	CardTitle,
 } from "@repo/design-system/components/ui/card";
+import { Checkbox } from "@repo/design-system/components/ui/checkbox";
 import { Input } from "@repo/design-system/components/ui/input";
 import { Label } from "@repo/design-system/components/ui/label";
 import { Progress } from "@repo/design-system/components/ui/progress";
+import {
+	Select,
+	SelectContent,
+	SelectItem,
+	SelectTrigger,
+	SelectValue,
+} from "@repo/design-system/components/ui/select";
 import { Separator } from "@repo/design-system/components/ui/separator";
 import {
 	Table,
@@ -29,6 +37,7 @@ import {
 } from "@repo/design-system/components/ui/table";
 import type {
 	Campaign,
+	CampaignResponderAutomation,
 	Tag,
 	Template,
 	WorkspaceMemberRole,
@@ -41,7 +50,13 @@ import {
 	SirenIcon,
 	XIcon,
 } from "lucide-react";
-import { useCallback, useDeferredValue, useMemo, useState } from "react";
+import {
+	useCallback,
+	useDeferredValue,
+	useEffect,
+	useMemo,
+	useState,
+} from "react";
 import { FilterTabs } from "@/components/ui/filter-tabs";
 import { PageHeader } from "@/components/ui/page-header";
 import { usePublishMargaretContext } from "@/hooks/use-publish-margaret-context";
@@ -714,6 +729,12 @@ export const CampaignsWorkspace = ({
 
 							<Separator />
 
+							<CampaignResponderAutomationSettings
+								campaign={selectedCampaign}
+							/>
+
+							<Separator />
+
 							<div className="flex flex-col gap-3 text-sm text-muted-foreground">
 								<div className="flex items-start gap-2">
 									<SendHorizontalIcon className="mt-0.5 size-4 text-foreground" />
@@ -963,6 +984,16 @@ function CampaignLaunchAction({
 	);
 }
 
+const DEFAULT_CAMPAIGN_RESPONDER_AUTOMATION: CampaignResponderAutomation = {
+	enabled: false,
+	agentVersion: "futura-pilot:v1",
+	modelProvider: "anthropic",
+	modelId: "claude-3-5-haiku-20241022",
+	runtimeKind: "internal",
+	mode: "campaign_replies",
+	draftOnly: true,
+};
+
 // ── Campaign Auto-Archive Settings ───────────────────────────────────────────
 
 function CampaignAutoArchiveSettings({ campaign }: { campaign: Campaign }) {
@@ -1045,6 +1076,215 @@ function CampaignAutoArchiveSettings({ campaign }: { campaign: Campaign }) {
 						Setting saved.
 					</p>
 				) : null}
+			</div>
+		</div>
+	);
+}
+
+// ── Campaign Responder Automation Settings ──────────────────────────────────
+
+function CampaignResponderAutomationSettings({
+	campaign,
+}: {
+	campaign: Campaign;
+}) {
+	const current = campaign.metadata?.responderAutomation;
+	const configFromCampaign = useMemo<CampaignResponderAutomation>(
+		() => ({
+			...DEFAULT_CAMPAIGN_RESPONDER_AUTOMATION,
+			...current,
+			enabled: current?.enabled === true,
+			draftOnly: true,
+		}),
+		[current],
+	);
+	const [config, setConfig] =
+		useState<CampaignResponderAutomation>(configFromCampaign);
+	const [saving, setSaving] = useState(false);
+	const [saveError, setSaveError] = useState<string | null>(null);
+	const [saveSuccess, setSaveSuccess] = useState(false);
+	const enabled = config.enabled === true;
+
+	useEffect(() => {
+		setConfig(configFromCampaign);
+		setSaveError(null);
+		setSaveSuccess(false);
+	}, [campaign.id, configFromCampaign]);
+
+	const handleSave = async () => {
+		setSaving(true);
+		setSaveError(null);
+		setSaveSuccess(false);
+		try {
+			const res = await fetch(`/api/campaigns/${campaign.id}`, {
+				method: "PATCH",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({
+					responderAutomation: {
+						...config,
+						draftOnly: true,
+					},
+				}),
+			});
+			if (!res.ok) {
+				const body = await res.json().catch(() => ({}));
+				setSaveError(
+					(body as { detail?: string }).detail ??
+						"Failed to save responder automation.",
+				);
+			} else {
+				setSaveSuccess(true);
+				setTimeout(() => setSaveSuccess(false), 3000);
+			}
+		} catch {
+			setSaveError("Network error. Please try again.");
+		} finally {
+			setSaving(false);
+		}
+	};
+
+	return (
+		<div className="flex flex-col gap-3">
+			<div className="text-xs uppercase tracking-[0.28em] text-muted-foreground font-medium">
+				Responder automation
+			</div>
+			<div className="rounded-xl border border-border/70 p-4">
+				<div className="flex items-start justify-between gap-3">
+					<div className="flex flex-col gap-1">
+						<div className="text-sm font-medium">Outbound reply drafts</div>
+						<p className="text-xs text-muted-foreground">
+							When enabled, first replies to this campaign can queue a
+							draft-only responder job. Switchbord keeps attribution, consent,
+							opt-out, and human review boundaries.
+						</p>
+					</div>
+					<Badge
+						variant={enabled ? "secondary" : "outline"}
+						className={
+							enabled
+								? "border border-emerald-500/20 bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300"
+								: undefined
+						}
+					>
+						{enabled ? "Drafts on" : "Off"}
+					</Badge>
+				</div>
+				<div className="mt-4 space-y-3">
+					<div className="flex items-start gap-3 text-sm">
+						<Checkbox
+							checked={enabled}
+							className="mt-1"
+							id={`campaign-responder-enabled-${campaign.id}`}
+							onCheckedChange={(checked) =>
+								setConfig((value) => ({
+									...value,
+									enabled: checked === true,
+									draftOnly: true,
+								}))
+							}
+						/>
+						<Label
+							className="flex flex-col gap-1 text-sm font-normal"
+							htmlFor={`campaign-responder-enabled-${campaign.id}`}
+						>
+							<span className="font-medium">
+								Enable reply drafts for this campaign
+							</span>
+							<span className="text-xs text-muted-foreground">
+								Does not auto-send WhatsApp messages.
+							</span>
+						</Label>
+					</div>
+					<div className="grid gap-3 md:grid-cols-2">
+						<div className="space-y-1.5">
+							<Label htmlFor={`campaign-responder-agent-${campaign.id}`}>
+								Agent ID
+							</Label>
+							<Input
+								id={`campaign-responder-agent-${campaign.id}`}
+								placeholder="agent UUID"
+								value={config.agentId ?? ""}
+								onChange={(event) =>
+									setConfig((value) => ({
+										...value,
+										agentId: event.target.value || null,
+										draftOnly: true,
+									}))
+								}
+							/>
+						</div>
+						<div className="space-y-1.5">
+							<Label htmlFor={`campaign-responder-runtime-${campaign.id}`}>
+								Runtime
+							</Label>
+							<Select
+								value={config.runtimeKind ?? "internal"}
+								onValueChange={(value) =>
+									setConfig((currentValue) => ({
+										...currentValue,
+										runtimeKind:
+											value as CampaignResponderAutomation["runtimeKind"],
+										draftOnly: true,
+									}))
+								}
+							>
+								<SelectTrigger
+									id={`campaign-responder-runtime-${campaign.id}`}
+									className="w-full"
+								>
+									<SelectValue placeholder="Choose runtime" />
+								</SelectTrigger>
+								<SelectContent>
+									<SelectItem value="internal">Switchbord internal</SelectItem>
+									<SelectItem value="external_gb_agent">
+										External GB agent
+									</SelectItem>
+								</SelectContent>
+							</Select>
+						</div>
+					</div>
+					{config.runtimeKind === "external_gb_agent" ? (
+						<div className="space-y-1.5">
+							<Label htmlFor={`campaign-responder-endpoint-${campaign.id}`}>
+								External endpoint
+							</Label>
+							<Input
+								id={`campaign-responder-endpoint-${campaign.id}`}
+								placeholder="https://gb-customer-agent-production.up.railway.app"
+								type="url"
+								value={config.endpointUrl ?? ""}
+								onChange={(event) =>
+									setConfig((value) => ({
+										...value,
+										endpointUrl: event.target.value || undefined,
+										draftOnly: true,
+									}))
+								}
+							/>
+							<p className="text-xs text-muted-foreground">
+								Leave blank to use the selected agent's endpoint.
+							</p>
+						</div>
+					) : null}
+					<div className="flex items-center gap-2">
+						<Button
+							onClick={handleSave}
+							disabled={saving}
+							size="sm"
+							variant="outline"
+						>
+							{saving ? "Saving…" : "Save responder"}
+						</Button>
+						{saveSuccess ? (
+							<span className="text-xs text-green-600 dark:text-green-400">
+								Saved.
+							</span>
+						) : null}
+					</div>
+					{saveError ? (
+						<p className="text-xs text-destructive">{saveError}</p>
+					) : null}
+				</div>
 			</div>
 		</div>
 	);

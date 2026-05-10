@@ -50,6 +50,17 @@ const futuraMetadata = {
 		requireOptOutFooter: true,
 		requireRenderedBodySanityCheck: true,
 	},
+	responderAutomation: {
+		enabled: true,
+		agentId: "agent-1",
+		agentVersion: "futura-pilot:v1",
+		modelProvider: "anthropic",
+		modelId: "claude-3-5-haiku-20241022",
+		runtimeKind: "external_gb_agent",
+		endpointUrl: "https://gb-customer-agent.example",
+		mode: "campaign_replies",
+		draftOnly: true,
+	},
 } as const;
 
 describe("campaign v1 metadata contracts", () => {
