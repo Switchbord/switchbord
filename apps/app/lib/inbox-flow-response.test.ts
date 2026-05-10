@@ -48,19 +48,24 @@ describe("inbox Flow response helpers", () => {
 		expect(getFlowResponseEntries(message)).toEqual([
 			{
 				key: "party",
-				label: "Gruppo",
+				label: "In quanti siete?",
 				value: "2 adulti e 1 bimbo di 7 anni",
 			},
-			{ key: "dates", label: "Date", value: "12-19 luglio" },
+			{
+				key: "dates",
+				label: "Quando vorrebbe partire?",
+				value: "12-19 luglio",
+			},
 			{
 				key: "destinations",
-				label: "Destinazioni",
+				label: "Dove vorrebbe andare?",
 				value: "Puglia, Basilicata",
 			},
 			{
 				key: "preferences",
-				label: "Preferenze",
-				value: "Trattamento: All inclusive · Budget: 1000 euro",
+				label: "Preferenze importanti",
+				value:
+					"Che trattamento preferisce?: All inclusive · Budget indicativo: 1000 euro",
 			},
 		]);
 		expect(shouldRenderFlowResponseBubble(message)).toBe(true);

@@ -80,4 +80,31 @@ describe("executeAgent responder tool boundary", () => {
 			expect.objectContaining({ tools: {} }),
 		);
 	});
+
+	it("adds casual Italian WhatsApp tone guidance to customer-response prompts", async () => {
+		await executeAgent({
+			agent: baseAgent({
+				systemPrompt: "Rispondi per un tour operator italiano.",
+			}),
+			workspaceId: "workspace-1",
+			conversationId: "conversation-1",
+			messages: [
+				{
+					id: "message-1",
+					role: "user",
+					content: "Vorrei due idee per agosto",
+					createdAt: "2026-01-01T00:00:00.000Z",
+				},
+			],
+			apiKey: "test-api-key",
+		});
+
+		const callArgs = generateTextMock.mock.calls.at(-1)?.[0] as {
+			system?: string;
+		};
+		expect(callArgs.system).toContain("Italian WhatsApp tone");
+		expect(callArgs.system).toContain("warm, casual, concise, and natural");
+		expect(callArgs.system).toContain("Prefer \"tu\"");
+		expect(callArgs.system).toContain("Gentile cliente");
+	});
 });

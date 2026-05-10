@@ -7,6 +7,11 @@ All notable repository-level releases are tracked here. Dates are derived from t
 - **feat(billing):** wire Stripe Billing foundations with a payments workspace package, Checkout and Customer Portal routes, signed Stripe webhook sync, billing metadata indexes, and a public-beta billing settings page for corporate identity, tax, address, and invoice references.
 - **feat(auth):** collect first and last names during invite-based sign-up and persist them onto workspace memberships when invites are accepted.
 
+## v0.15.52 — 2026-05-10
+
+- **fix(inbox):** render WhatsApp Flow submissions as an orange `Flow Response` card with question/answer rows, hydrate missing redacted responses from canonical Flow events when older message payloads only show `Sent`, and add a supporting Flow-event message index.
+- **fix(response-ai):** tighten customer-response prompts toward casual Italian WhatsApp copy so SwitchBot drafts sound warmer, shorter, and less wooden.
+
 ## v0.15.51 — 2026-05-09
 
 - **fix(inbox):** backfill recent WhatsApp Flow completions into inbox message payloads, strip Flow transport fields from operator-visible metadata, and centralize recursive redaction before rendering Flow-response bubbles.

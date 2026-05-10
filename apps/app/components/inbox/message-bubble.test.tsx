@@ -141,16 +141,20 @@ describe("MessageBubble", () => {
 			/>,
 		);
 
-		expect(screen.getByText("Flow completato")).toBeTruthy();
-		expect(screen.getByText("Gruppo")).toBeTruthy();
+		expect(screen.getByText("Flow Response")).toBeTruthy();
+		expect(screen.getAllByText("Domanda")).toHaveLength(4);
+		expect(screen.getAllByText("Risposta")).toHaveLength(4);
+		expect(screen.getByText("In quanti siete?")).toBeTruthy();
 		expect(screen.getByText("2 adulti e 1 bimbo di 7 anni")).toBeTruthy();
-		expect(screen.getByText("Date")).toBeTruthy();
+		expect(screen.getByText("Quando vorrebbe partire?")).toBeTruthy();
 		expect(screen.getByText("12-19 luglio")).toBeTruthy();
-		expect(screen.getByText("Destinazioni")).toBeTruthy();
+		expect(screen.getByText("Dove vorrebbe andare?")).toBeTruthy();
 		expect(screen.getByText("Puglia, Basilicata")).toBeTruthy();
-		expect(screen.getByText("Preferenze")).toBeTruthy();
+		expect(screen.getByText("Preferenze importanti")).toBeTruthy();
 		expect(
-			screen.getByText("Trattamento: All inclusive · Budget: 1000 euro"),
+			screen.getByText(
+				"Che trattamento preferisce?: All inclusive · Budget indicativo: 1000 euro",
+			),
 		).toBeTruthy();
 		expect(screen.queryByText("hidden-token")).toBeNull();
 	});

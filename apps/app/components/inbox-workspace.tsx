@@ -346,6 +346,11 @@ const conversationRowFieldsEqual = (a: Conversation, b: Conversation) => {
 			message.meta?.mediaType === next.meta?.mediaType &&
 			message.meta?.clientMessageId === next.meta?.clientMessageId &&
 			message.meta?.client_message_id === next.meta?.client_message_id &&
+			message.meta?.replyKind === next.meta?.replyKind &&
+			message.meta?.flowResponseParseError ===
+				next.meta?.flowResponseParseError &&
+			JSON.stringify(message.meta?.flowResponseRedacted ?? null) ===
+				JSON.stringify(next.meta?.flowResponseRedacted ?? null) &&
 			message.media?.type === next.media?.type &&
 			message.media?.url === next.media?.url &&
 			message.media?.s3Key === next.media?.s3Key &&

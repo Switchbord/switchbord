@@ -364,10 +364,14 @@ describe("runFuturaResponderExecutor", () => {
 		expect(mockGenerateObject).toHaveBeenCalledOnce();
 		const callArgs = mockGenerateObject.mock.calls[0]?.[0] as {
 			prompt: string;
+			system: string;
 		};
 		expect(callArgs.prompt).toContain("Grecia");
 		expect(callArgs.prompt).toContain("Luglio");
 		expect(callArgs.prompt).toContain("4");
+		expect(callArgs.prompt).toContain("italiano casuale da WhatsApp");
+		expect(callArgs.prompt).toContain("non legnoso");
+		expect(callArgs.prompt).toContain("Gentile cliente");
 	});
 
 	// Bonus: generateObject fallback to generateText + JSON parse

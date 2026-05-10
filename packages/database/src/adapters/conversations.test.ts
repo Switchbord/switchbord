@@ -11,6 +11,7 @@ type FakeDb = {
 	channels: FakeRow[];
 	conversations: FakeRow[];
 	messages: FakeRow[];
+	whatsapp_flow_events: FakeRow[];
 };
 
 const makeRow = (overrides: Record<string, unknown> = {}) =>
@@ -34,6 +35,7 @@ const createFakeAdmin = (seed: Partial<FakeDb>) => {
 		channels: [],
 		conversations: [],
 		messages: [],
+		whatsapp_flow_events: [],
 		...seed,
 	};
 	const calls: Array<{
@@ -84,6 +86,11 @@ const createFakeAdmin = (seed: Partial<FakeDb>) => {
 			return this;
 		}
 
+		in(column: string, values: readonly unknown[]) {
+			this.filters.push({ column: `__in:${column}`, value: [...values] });
+			return this;
+		}
+
 		order(column: string, options: { ascending?: boolean } = {}) {
 			this.orderBy.push({ column, ascending: options.ascending ?? true });
 			return this;
@@ -107,6 +114,10 @@ const createFakeAdmin = (seed: Partial<FakeDb>) => {
 		private rows() {
 			let rows = db[this.table].filter((row) =>
 				this.filters.every((filter) => {
+					if (filter.column.startsWith("__in:")) {
+						const column = filter.column.slice("__in:".length);
+						return (filter.value as readonly unknown[]).includes(row[column]);
+					}
 					if (filter.column === "__cursor") {
 						const cursor = filter.value as {
 							readonly createdAt: string;
@@ -360,6 +371,12 @@ describe("listConversationMessagesFromSupabase", () => {
 			],
 			messages: [
 				createMessageRow({
+					id: "msg-flow",
+					created_at: "2026-04-28T09:59:00.000Z",
+					body: "Sent",
+					payload: { replyKind: "interactive_flow" },
+				}),
+				createMessageRow({
 					id: "msg-1",
 					created_at: "2026-04-28T10:00:00.000Z",
 					body: "one",
@@ -385,6 +402,24 @@ describe("listConversationMessagesFromSupabase", () => {
 					created_at: "2026-04-28T10:03:00.000Z",
 					body: "cross workspace",
 				}),
+			],
+			whatsapp_flow_events: [
+				{
+					workspace_id: "ws-1",
+					event_type: "flow.completed",
+					message_id: "msg-flow",
+					response_redacted: {
+						party: "2 adulti e 1 bimbo",
+						period: "prima settimana di luglio",
+						phone: "[redacted]",
+					},
+				},
+				{
+					workspace_id: "ws-2",
+					event_type: "flow.completed",
+					message_id: "msg-flow",
+					response_redacted: { party: "cross workspace" },
+				},
 			],
 		});
 
@@ -453,7 +488,29 @@ describe("listConversationMessagesFromSupabase", () => {
 			"msg-1",
 			"msg-2",
 		]);
-		expect(page?.pageInfo.hasMoreBefore).toBe(false);
+		expect(page?.pageInfo.hasMoreBefore).toBe(true);
+	});
+
+	it("hydrates missing Flow response metadata from canonical flow events", async () => {
+		const { admin } = seed();
+
+		const page = await listConversationMessagesFromSupabase(admin, {
+			workspaceId: "ws-1",
+			conversationId: "conv-1",
+			limit: 10,
+		});
+
+		const flowMessage = page?.messages.find(
+			(message) => message.id === "msg-flow",
+		);
+		expect(flowMessage?.meta?.flowResponseRedacted).toEqual({
+			party: "2 adulti e 1 bimbo",
+			period: "prima settimana di luglio",
+			phone: "[redacted]",
+		});
+		expect(
+			JSON.stringify(flowMessage?.meta?.flowResponseRedacted),
+		).not.toContain("cross workspace");
 	});
 
 	it("requires both workspace_id and conversation_id filters on message reads", async () => {
