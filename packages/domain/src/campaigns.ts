@@ -138,7 +138,7 @@ export const campaignResponderAutomationSchema = z.object({
 		.nullable()
 		.optional(),
 	modelId: z.string().min(1).nullable().optional(),
-	runtimeKind: z.enum(["internal", "external_gb_agent"]).optional(),
+	runtimeKind: z.enum(["internal", "external_switchbot"]).optional(),
 	endpointUrl: z.string().url().optional(),
 	mode: z.enum(["draft_only", "campaign_replies", "after_hours"]).optional(),
 	draftOnly: z.literal(true),

@@ -892,21 +892,21 @@ function CampaignResponderAutomationSettings({
 								</SelectTrigger>
 								<SelectContent>
 									<SelectItem value="internal">Switchbord internal</SelectItem>
-									<SelectItem value="external_gb_agent">
-										External GB agent
+									<SelectItem value="external_switchbot">
+										External SwitchBot
 									</SelectItem>
 								</SelectContent>
 							</Select>
 						</div>
 					</div>
-					{config.runtimeKind === "external_gb_agent" ? (
+					{config.runtimeKind === "external_switchbot" ? (
 						<div className="space-y-1.5">
 							<Label htmlFor={`campaign-responder-endpoint-${campaign.id}`}>
 								External endpoint
 							</Label>
 							<Input
 								id={`campaign-responder-endpoint-${campaign.id}`}
-								placeholder="https://gb-customer-agent-production.up.railway.app"
+								placeholder="https://your-switchbot.example.com"
 								type="url"
 								value={config.endpointUrl ?? ""}
 								onChange={(event) =>

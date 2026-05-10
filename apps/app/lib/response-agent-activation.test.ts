@@ -16,14 +16,14 @@ describe("response agent activation settings", () => {
 	it("normalizes external gb-agent endpoint configuration", () => {
 		expect(
 			normalizeResponseAgentSettings({
-				runtimeKind: "external_gb_agent",
-				endpointUrl: " https://gb-customer-agent.example ",
+				runtimeKind: "external_switchbot",
+				endpointUrl: " https://switchbot.example.com ",
 				healthPath: "api/readyz",
 				mode: "campaign_replies",
 			}),
 		).toMatchObject({
-			runtimeKind: "external_gb_agent",
-			endpointUrl: "https://gb-customer-agent.example",
+			runtimeKind: "external_switchbot",
+			endpointUrl: "https://switchbot.example.com",
 			healthPath: "/api/readyz",
 			mode: "campaign_replies",
 			campaignResponderEnabled: true,
@@ -36,8 +36,8 @@ describe("response agent activation settings", () => {
 			{ name: "Support", metadata: { existing: true } },
 			{
 				...DEFAULT_RESPONSE_AGENT_SETTINGS,
-				runtimeKind: "external_gb_agent",
-				endpointUrl: "https://gb-customer-agent.example",
+				runtimeKind: "external_switchbot",
+				endpointUrl: "https://switchbot.example.com",
 				mode: "after_hours",
 				afterHoursEnabled: true,
 			},
@@ -47,8 +47,8 @@ describe("response agent activation settings", () => {
 		expect(
 			responseAgentSettingsFromAgent({ metadata: payload.metadata }),
 		).toMatchObject({
-			runtimeKind: "external_gb_agent",
-			endpointUrl: "https://gb-customer-agent.example",
+			runtimeKind: "external_switchbot",
+			endpointUrl: "https://switchbot.example.com",
 			mode: "after_hours",
 			afterHoursEnabled: true,
 			draftOnly: true,

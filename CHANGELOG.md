@@ -4,7 +4,7 @@ All notable repository-level releases are tracked here. Dates are derived from t
 
 ## v0.15.52 — 2026-05-10
 
-- **feat(response-ai):** add draft-only response-agent activation metadata for Switchbord agents, including an external GB agent runtime option with protected metadata persistence.
+- **feat(response-ai):** add draft-only response-agent activation metadata for Switchbord agents, including an external SwitchBot runtime option with protected metadata persistence.
 - **feat(campaigns):** add campaign-level responder automation settings so campaign replies can opt into draft generation while preserving consent, attribution, and human review boundaries.
 - **test(response-ai):** add schema, migration, and regression coverage for agent metadata and campaign responder metadata merging.
 
