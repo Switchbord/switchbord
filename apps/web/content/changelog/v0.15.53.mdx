@@ -1,0 +1,18 @@
+---
+version: v0.15.53
+date: 2026-05-10
+title: Meta usage monitoring and group conversation foundations
+summary: Settings now exposes Meta WhatsApp usage and estimated delivered-template costs, and the inbox adds the first Groups-only conversation filter for internal team group testing.
+---
+
+## Added
+
+- Added `/settings/usage` with Meta WhatsApp usage and estimated cost monitoring across 7-day, 30-day, and month-to-date windows.
+- Added delivered-template cost estimates, daily spend/volume charts, category breakdowns, free-traffic counts, read rate, and per-campaign attribution.
+- Added a metadata-backed WhatsApp Groups foundation with group summaries, a Groups-only inbox filter, and a Supabase index for group conversation discovery.
+- Added Stripe Billing setup foundations and invite sign-up first/last-name capture to the release narrative.
+
+## Notes
+
+- Meta usage totals are operational estimates, not invoice settlement. Meta billing exports remain the source of truth.
+- Groups support is a foundation layer for visibility and filtering. Full group lifecycle management, participant management, and group-specific send constraints remain follow-up work.
