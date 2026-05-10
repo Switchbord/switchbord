@@ -22,6 +22,7 @@ import {
 } from "./channels";
 import {
 	acceptMatchingInviteInSupabase,
+	applyWorkspaceMemberProfileFromMetadata,
 	getWorkspaceAccessSettingsFromSupabase,
 	upsertWorkspaceMembership,
 } from "./members";
@@ -102,12 +103,29 @@ export const defaultCustomerDataSettings = (
 export const defaultBillingSettings = (
 	workspace: Pick<WorkspaceContext, "slug" | "name">,
 ): BillingSettings => ({
-	planName: "Internal migration",
+	planName: "Beta",
 	billingEmail: `finance@${workspace.slug}.local`,
 	billingInterval: "monthly",
 	invoiceReference: workspace.slug.toUpperCase(),
 	purchaseOrderNumber: "",
 	taxId: "",
+	businessName: workspace.name,
+	taxCode: "",
+	addressLine1: "",
+	addressLine2: "",
+	city: "",
+	region: "",
+	postalCode: "",
+	country: "",
+	stripeCustomerId: "",
+	stripeSubscriptionId: "",
+	stripeSubscriptionStatus: "not_started",
+	stripePriceId: "",
+	stripeCurrentPeriodEnd: "",
+	lastInvoiceUrl: "",
+	lastInvoicePdfUrl: "",
+	lastInvoiceStatus: "",
+	billingPortalEnabled: false,
 });
 
 export const defaultDeveloperIntegrations =
@@ -378,6 +396,74 @@ export const readSettingsMetadata = async (
 				typeof billingRecord.taxId === "string"
 					? billingRecord.taxId
 					: defaultBilling.taxId,
+			businessName: parseString(
+				billingRecord.businessName,
+				defaultBilling.businessName,
+			),
+			taxCode:
+				typeof billingRecord.taxCode === "string"
+					? billingRecord.taxCode
+					: defaultBilling.taxCode,
+			addressLine1:
+				typeof billingRecord.addressLine1 === "string"
+					? billingRecord.addressLine1
+					: defaultBilling.addressLine1,
+			addressLine2:
+				typeof billingRecord.addressLine2 === "string"
+					? billingRecord.addressLine2
+					: defaultBilling.addressLine2,
+			city:
+				typeof billingRecord.city === "string"
+					? billingRecord.city
+					: defaultBilling.city,
+			region:
+				typeof billingRecord.region === "string"
+					? billingRecord.region
+					: defaultBilling.region,
+			postalCode:
+				typeof billingRecord.postalCode === "string"
+					? billingRecord.postalCode
+					: defaultBilling.postalCode,
+			country:
+				typeof billingRecord.country === "string"
+					? billingRecord.country
+					: defaultBilling.country,
+			stripeCustomerId:
+				typeof billingRecord.stripeCustomerId === "string"
+					? billingRecord.stripeCustomerId
+					: defaultBilling.stripeCustomerId,
+			stripeSubscriptionId:
+				typeof billingRecord.stripeSubscriptionId === "string"
+					? billingRecord.stripeSubscriptionId
+					: defaultBilling.stripeSubscriptionId,
+			stripeSubscriptionStatus:
+				typeof billingRecord.stripeSubscriptionStatus === "string"
+					? billingRecord.stripeSubscriptionStatus
+					: defaultBilling.stripeSubscriptionStatus,
+			stripePriceId:
+				typeof billingRecord.stripePriceId === "string"
+					? billingRecord.stripePriceId
+					: defaultBilling.stripePriceId,
+			stripeCurrentPeriodEnd:
+				typeof billingRecord.stripeCurrentPeriodEnd === "string"
+					? billingRecord.stripeCurrentPeriodEnd
+					: defaultBilling.stripeCurrentPeriodEnd,
+			lastInvoiceUrl:
+				typeof billingRecord.lastInvoiceUrl === "string"
+					? billingRecord.lastInvoiceUrl
+					: defaultBilling.lastInvoiceUrl,
+			lastInvoicePdfUrl:
+				typeof billingRecord.lastInvoicePdfUrl === "string"
+					? billingRecord.lastInvoicePdfUrl
+					: defaultBilling.lastInvoicePdfUrl,
+			lastInvoiceStatus:
+				typeof billingRecord.lastInvoiceStatus === "string"
+					? billingRecord.lastInvoiceStatus
+					: defaultBilling.lastInvoiceStatus,
+			billingPortalEnabled: parseBoolean(
+				billingRecord.billingPortalEnabled,
+				defaultBilling.billingPortalEnabled,
+			),
 		},
 		developer: {
 			endpoints: resolveDeveloperEndpoints(workspace.id),
@@ -416,17 +502,23 @@ export const readSettingsMetadata = async (
 
 export const mergeWorkspaceMetadata = (
 	existingMetadata: Json,
-	update: Partial<Pick<SettingsOverview, "billing" | "customerData">> & {
+	update: {
+		readonly billing?: Partial<BillingSettings>;
+		readonly customerData?: SettingsOverview["customerData"];
 		readonly integrations?: readonly IntegrationInstall[];
 		readonly activeChannelId?: string;
 	},
 ): Json => {
 	const metadataRecord = extractPayloadRecord(existingMetadata) ?? {};
+	const existingBilling =
+		extractPayloadRecord((metadataRecord.billing as Json) ?? null) ?? {};
 
 	return toJson({
 		...metadataRecord,
 		...(update.customerData ? { customerData: update.customerData } : {}),
-		...(update.billing ? { billing: update.billing } : {}),
+		...(update.billing
+			? { billing: { ...existingBilling, ...update.billing } }
+			: {}),
 		...(update.integrations ? { integrations: update.integrations } : {}),
 		...(update.activeChannelId
 			? { activeChannelId: update.activeChannelId }
@@ -603,6 +695,7 @@ export const resolveOperatorAccessInSupabase = async (
 		readonly email?: string | null;
 		readonly emailConfirmed?: boolean;
 		readonly preferredWorkspaceId?: string | null;
+		readonly userMetadata?: Record<string, unknown> | null;
 	},
 ): Promise<OperatorAccessState> => {
 	// 1. Check existing workspace memberships
@@ -658,6 +751,11 @@ export const resolveOperatorAccessInSupabase = async (
 			});
 
 			if (invitedRole) {
+				await applyWorkspaceMemberProfileFromMetadata(admin, {
+					metadata: input.userMetadata,
+					userId: input.userId,
+					workspaceId: invite.workspace_id,
+				});
 				const inviteWorkspace =
 					invite.workspaces as unknown as WorkspaceContext;
 				return {
@@ -896,6 +994,39 @@ export const updateBillingSettingsInSupabase = async (
 
 	if (update.error) {
 		throw new Error(`update billing settings: ${update.error.message}`);
+	}
+
+	return getSettingsOverviewFromSupabase(admin, workspace.id);
+};
+
+export const patchBillingSettingsInSupabase = async (
+	admin: SupabaseClient<Database>,
+	input: {
+		readonly workspaceId: string;
+		readonly billing: Partial<BillingSettings>;
+	},
+): Promise<SettingsOverview> => {
+	const workspace = await admin
+		.from("workspaces")
+		.select("id, slug, name, locale, timezone, metadata")
+		.eq("id", input.workspaceId)
+		.single()
+		.then((r) => {
+			if (r.error) throw new Error(`read workspace by id: ${r.error.message}`);
+			// biome-ignore lint/style/noNonNullAssertion: justified non-null assertion
+			return r.data!;
+		});
+	const update = await admin
+		.from("workspaces")
+		.update({
+			metadata: mergeWorkspaceMetadata(workspace.metadata, {
+				billing: input.billing,
+			}),
+		})
+		.eq("id", workspace.id);
+
+	if (update.error) {
+		throw new Error(`patch billing settings: ${update.error.message}`);
 	}
 
 	return getSettingsOverviewFromSupabase(admin, workspace.id);

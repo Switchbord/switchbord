@@ -169,6 +169,23 @@ export const mockBillingSettings: BillingSettings = {
 	invoiceReference: "GB-WAP-INT",
 	purchaseOrderNumber: "PO-CHARLES-BCP",
 	taxId: "GB-INT-001",
+	businessName: "GB Passenger Support Ltd",
+	taxCode: "GB-INT-001",
+	addressLine1: "1 Passenger Way",
+	addressLine2: "",
+	city: "London",
+	region: "",
+	postalCode: "SW1A 1AA",
+	country: "GB",
+	stripeCustomerId: "",
+	stripeSubscriptionId: "",
+	stripeSubscriptionStatus: "not_started",
+	stripePriceId: "",
+	stripeCurrentPeriodEnd: "",
+	lastInvoiceUrl: "",
+	lastInvoicePdfUrl: "",
+	lastInvoiceStatus: "",
+	billingPortalEnabled: false,
 };
 
 export const mockDeveloperSettings: DeveloperSettings = {

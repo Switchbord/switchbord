@@ -187,6 +187,7 @@ export const GET = async (request: NextRequest) => {
 						userId,
 						email: session.user.email,
 						emailConfirmed: Boolean(session.user.email_confirmed_at),
+						userMetadata: session.user.user_metadata as Record<string, unknown>,
 					});
 					redirectPath = resolvePostAuthRedirect(access, next);
 				} catch (err) {

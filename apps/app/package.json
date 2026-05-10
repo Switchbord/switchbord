@@ -25,6 +25,7 @@
 		"@repo/feature-flags": "workspace:*",
 		"@repo/next-config": "workspace:*",
 		"@repo/observability": "workspace:*",
+		"@repo/payments": "workspace:*",
 		"@repo/realtime": "workspace:*",
 		"@repo/security": "workspace:*",
 		"@repo/storage": "workspace:*",

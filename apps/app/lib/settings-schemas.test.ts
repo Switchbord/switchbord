@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+	billingSettingsSchema,
 	normalizeWebsiteWidgetAllowedOrigins,
 	websiteWidgetCreateSchema,
 	websiteWidgetUpdateSchema,
@@ -43,5 +44,26 @@ describe("website widget settings schemas", () => {
 		expect(() =>
 			websiteWidgetUpdateSchema.parse({ slug: "--bad--" }),
 		).toThrow();
+	});
+});
+
+describe("billing settings schema", () => {
+	it("defaults Stripe-managed fields while preserving corporate profile fields", () => {
+		const parsed = billingSettingsSchema.parse({
+			addressLine1: "1 Market St",
+			billingEmail: "finance@example.com",
+			billingInterval: "monthly",
+			businessName: "Example Ltd",
+			city: "San Francisco",
+			country: "us",
+			invoiceReference: "EXAMPLE",
+			planName: "Beta",
+			purchaseOrderNumber: "",
+			taxId: "US123",
+		});
+
+		expect(parsed.country).toBe("US");
+		expect(parsed.stripeCustomerId).toBe("");
+		expect(parsed.billingPortalEnabled).toBe(false);
 	});
 });

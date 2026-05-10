@@ -94,6 +94,7 @@
 		"packages/feature-flags",
 		"packages/next-config",
 		"packages/observability",
+		"packages/payments",
 		"packages/security",
 		"packages/typescript-config",
 		"packages/whatsapp"

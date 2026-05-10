@@ -13,6 +13,7 @@ packages:
   - "packages/feature-flags"
   - "packages/next-config"
   - "packages/observability"
+  - "packages/payments"
   - "packages/security"
   - "packages/seo"
   - "packages/typescript-config"

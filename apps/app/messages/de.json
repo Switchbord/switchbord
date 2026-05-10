@@ -150,7 +150,13 @@
 			"submitting": "Konto wird erstellt...",
 			"submit": "Registrieren",
 			"alreadyHaveAccount": "Hast du bereits ein Konto?",
-			"signIn": "Anmelden"
+			"signIn": "Anmelden",
+			"firstNameLabel": "Vorname",
+			"firstNamePlaceholder": "Ada",
+			"lastNameLabel": "Nachname",
+			"lastNamePlaceholder": "Lovelace",
+			"nameDescription": "Teammitglieder sehen diesen Namen in Zuweisungen und im Audit-Verlauf.",
+			"nameRequiredError": "Vor- und Nachname sind für Team-Einladungen erforderlich."
 		},
 		"forgotPassword": {
 			"eyebrow": "Kontowiederherstellung",
