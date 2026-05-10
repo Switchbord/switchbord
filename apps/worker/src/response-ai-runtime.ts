@@ -1,4 +1,8 @@
-import { type createAdminClient, readWorkspaceSecret } from "@repo/database";
+import {
+	type createAdminClient,
+	readWorkspaceSecret,
+	runResponseAiDraftFinalizerInSupabase,
+} from "@repo/database";
 import type { OutboxJob } from "@repo/domain";
 import { persistFreeTextOptOutBeforeResponseAi } from "./response-ai-opt-out-policy";
 import { coerceGenericAgentResultToResponderOutput } from "./response-ai-structured-output";
@@ -420,28 +424,7 @@ export const runResponseAiAgentJob = async (input: {
 		conversationId,
 		inboundMessageId: payloadMessageId,
 	});
-	const resultText = responderOutput.replyDraft ?? "";
-	const handoff = responderOutput.handoff.required;
-	const confidence = responderOutput.confidence;
-	const handoffKeywords = [
-		"[handoff]",
-		"[human]",
-		"need a human",
-		"transferring to a human",
-	];
-	const textLower = resultText.toLowerCase();
-	const heuristicHandoff = handoffKeywords.some((k) => textLower.includes(k));
-	const needsHandoff = handoff || heuristicHandoff;
-
-	const optedOut =
-		preRunSubscriberStatus === "unsubscribed" ||
-		preRunConsentState === "opted_out";
-	const withinWindow = conversation.service_window_state === "open";
-	const confidenceOk = confidence === undefined || confidence >= 0.5;
-	let summary: string;
-	let auditAction: string;
-	let auditEntityId: string | null = null;
-
+	const needsHandoff = responderOutput.handoff.required;
 	if (needsHandoff) {
 		await admin
 			.from("conversations")
@@ -449,59 +432,31 @@ export const runResponseAiAgentJob = async (input: {
 			.eq("id", conversationId)
 			.eq("workspace_id", conversation.workspace_id);
 	}
-
-	const draftReason =
-		responderOutput.route === "no_reply" || responderOutput.route === "opt_out"
-			? `route_${responderOutput.route}`
-			: needsHandoff
-				? "handoff"
-				: optedOut
-					? "opted_out"
-					: !withinWindow
-						? "service_window_closed"
-						: !confidenceOk
-							? "low_confidence"
-							: "draft_mode";
-	if (responderOutput.route !== "draft_reply" || !responderOutput.replyDraft) {
-		auditEntityId = conversationId;
-		auditAction = "agent_no_draft";
-		summary = `Agent ${agentName} produced no draft for conversation ${conversationId} (reason=${draftReason})`;
-	} else {
-		// biome-ignore lint/suspicious/noExplicitAny: message_drafts generated types lag first-class responder columns
-		const draftInsert = await (admin as any)
-			.from("message_drafts")
-			.insert({
-				workspace_id: conversation.workspace_id,
-				conversation_id: conversationId,
-				source: "ai_agent",
-				agent_id: typeof agentConfig.id === "string" ? agentConfig.id : null,
-				content: responderOutput.replyDraft,
-				status: "pending",
-				metadata: {
-					reason: draftReason,
-					triggerSource,
-					inboundMessageId: payloadMessageId,
-					confidence,
-					handoff: needsHandoff,
-					responderOutput,
-					originalMode:
-						payload.mode ?? (sendMode === "auto_send" ? "auto_send" : "draft"),
-				} as never,
-			})
-			.select("id")
-			.single();
-
-		if (draftInsert.error) {
-			throw new Error(
-				`agent.run: failed to insert draft — ${draftInsert.error.message}`,
-			);
-		}
-
-		auditEntityId =
-			typeof draftInsert.data?.id === "string" ? draftInsert.data.id : null;
-		auditAction = "agent_draft_created";
-		summary = `Agent ${agentName} proposed draft for conversation ${conversationId} (reason=${draftReason})`;
-	}
+	const finalizerResult = await runResponseAiDraftFinalizerInSupabase(admin, {
+		workspaceId: conversation.workspace_id,
+		conversationId,
+		inboundMessageId: payloadMessageId,
+		agentId: typeof agentConfig.id === "string" ? agentConfig.id : null,
+		agentVersion:
+			typeof agentConfig.version === "string" ? agentConfig.version : undefined,
+		triggerSource,
+		originalMode:
+			payload.mode ?? (sendMode === "auto_send" ? "auto_send" : "draft"),
+		responderOutput,
+	});
+	const auditEntityId = finalizerResult.draftId ?? conversationId;
+	const auditAction =
+		finalizerResult.action === "created_draft"
+			? "agent_draft_created"
+			: finalizerResult.action === "duplicate_skipped"
+				? "agent_draft_duplicate"
+				: "agent_no_draft";
+	const summary =
+		finalizerResult.action === "created_draft"
+			? `Agent ${agentName} proposed draft for conversation ${conversationId} (reason=route_${finalizerResult.route ?? "unknown"})`
+			: finalizerResult.action === "duplicate_skipped"
+				? `Agent ${agentName} skipped duplicate draft for conversation ${conversationId}`
+				: `Agent ${agentName} produced no draft for conversation ${conversationId} (reason=${finalizerResult.blockedBy?.[0] ?? "no_draft"})`;
 
 	await insertResponseAiAuditLog(admin, {
 		workspaceId: conversation.workspace_id,

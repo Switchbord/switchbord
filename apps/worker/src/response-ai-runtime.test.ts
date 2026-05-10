@@ -6,6 +6,7 @@ const readWorkspaceSecretMock = vi.hoisted(() => vi.fn());
 const insertAuditLogMock = vi.hoisted(() => vi.fn());
 const queueOutboxJobMock = vi.hoisted(() => vi.fn());
 const persistResponseAiOptOutInSupabaseMock = vi.hoisted(() => vi.fn());
+const runResponseAiDraftFinalizerInSupabaseMock = vi.hoisted(() => vi.fn());
 
 vi.mock("@repo/ai", () => ({
 	executeAgent: executeAgentMock,
@@ -20,6 +21,8 @@ vi.mock("@repo/database", () => ({
 	insertAuditLog: insertAuditLogMock,
 	queueOutboxJob: queueOutboxJobMock,
 	persistResponseAiOptOutInSupabase: persistResponseAiOptOutInSupabaseMock,
+	runResponseAiDraftFinalizerInSupabase:
+		runResponseAiDraftFinalizerInSupabaseMock,
 }));
 
 type Row = Record<string, unknown>;
@@ -218,6 +221,13 @@ describe("runResponseAiAgentJob", () => {
 			persisted: true,
 			contactId: "contact-1",
 		});
+		runResponseAiDraftFinalizerInSupabaseMock.mockReset();
+		runResponseAiDraftFinalizerInSupabaseMock.mockResolvedValue({
+			action: "created_draft",
+			draftId: "draft-1",
+			idempotencyKey: "key-1",
+			route: "draft_reply",
+		});
 	});
 
 	it("composes the generic agent.run AI path outside packages/database", async () => {
@@ -259,17 +269,20 @@ describe("runResponseAiAgentJob", () => {
 				conversationId: "conversation-1",
 			}),
 		);
-		expect(db.message_drafts).toHaveLength(1);
-		expect(db.message_drafts[0]).toMatchObject({
-			content: "Draft response",
-			metadata: expect.objectContaining({
+		expect(runResponseAiDraftFinalizerInSupabaseMock).toHaveBeenCalledWith(
+			expect.anything(),
+			expect.objectContaining({
+				workspaceId: "workspace-1",
+				conversationId: "conversation-1",
+				inboundMessageId: "message-1",
+				agentId: "agent-1",
 				responderOutput: expect.objectContaining({
 					version: "responder_output_v1",
 					route: "draft_reply",
 					replyDraft: "Draft response",
 				}),
 			}),
-		});
+		);
 		expect(queueOutboxJobMock).not.toHaveBeenCalled();
 	});
 
@@ -295,6 +308,14 @@ describe("runResponseAiAgentJob", () => {
 			usage: { promptTokens: 1, completionTokens: 1, totalTokens: 2 },
 			toolCalls: [],
 			durationMs: 1,
+		});
+
+		runResponseAiDraftFinalizerInSupabaseMock.mockResolvedValueOnce({
+			action: "skipped_no_draft",
+			draftId: null,
+			idempotencyKey: "key-no-reply",
+			route: "no_reply",
+			blockedBy: ["route_no_reply"],
 		});
 
 		const result = await runResponseAiAgentJob({

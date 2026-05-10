@@ -114,6 +114,15 @@ export {
 	getMessagingTrend,
 } from "./adapters/observability";
 export type {
+	ResponseAiDraftRunInput,
+	ResponseAiDraftRunResult,
+} from "./adapters/response-ai-drafts";
+export {
+	DEFAULT_RESPONSE_AI_AGENT_VERSION,
+	RESPONSE_AI_DRAFT_FINALIZER_VERSION,
+	runResponseAiDraftFinalizerInSupabase,
+} from "./adapters/response-ai-drafts";
+export type {
 	PersistResponseAiOptOutInput,
 	PersistResponseAiOptOutResult,
 } from "./adapters/response-ai-opt-outs";
