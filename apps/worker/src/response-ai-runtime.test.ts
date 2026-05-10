@@ -188,7 +188,22 @@ describe("runResponseAiAgentJob", () => {
 	beforeEach(() => {
 		executeAgentMock.mockReset();
 		executeAgentMock.mockResolvedValue({
-			text: "Draft response",
+			text: JSON.stringify({
+				version: "responder_output_v1",
+				route: "draft_reply",
+				intent: "generic_reply",
+				confidence: 0.7,
+				replyDraft: "Draft response",
+				qualification: {
+					status: "unknown",
+					interestLevel: "unknown",
+					bookingStatus: "unknown",
+					requestedFollowUp: false,
+					reasons: ["generic response"],
+				},
+				handoff: { required: false, reason: "none" },
+				evidenceRefs: [{ type: "message", id: "message-1" }],
+			}),
 			usage: { promptTokens: 1, completionTokens: 1, totalTokens: 2 },
 			toolCalls: [],
 			durationMs: 1,
@@ -245,6 +260,121 @@ describe("runResponseAiAgentJob", () => {
 			}),
 		);
 		expect(db.message_drafts).toHaveLength(1);
+		expect(db.message_drafts[0]).toMatchObject({
+			content: "Draft response",
+			metadata: expect.objectContaining({
+				responderOutput: expect.objectContaining({
+					version: "responder_output_v1",
+					route: "draft_reply",
+					replyDraft: "Draft response",
+				}),
+			}),
+		});
+		expect(queueOutboxJobMock).not.toHaveBeenCalled();
+	});
+
+	it("skips draft creation for structured no_reply output", async () => {
+		const { runResponseAiAgentJob } = await import("./response-ai-runtime");
+		const db = createAgentRunDb();
+		executeAgentMock.mockResolvedValueOnce({
+			text: JSON.stringify({
+				version: "responder_output_v1",
+				route: "no_reply",
+				intent: "customer_acknowledged",
+				confidence: 0.86,
+				qualification: {
+					status: "unknown",
+					interestLevel: "none",
+					bookingStatus: "unknown",
+					requestedFollowUp: false,
+					reasons: ["customer acknowledgement does not need a reply"],
+				},
+				handoff: { required: false, reason: "none" },
+				evidenceRefs: [{ type: "message", id: "message-1" }],
+			}),
+			usage: { promptTokens: 1, completionTokens: 1, totalTokens: 2 },
+			toolCalls: [],
+			durationMs: 1,
+		});
+
+		const result = await runResponseAiAgentJob({
+			admin: createAdmin(db) as never,
+			job: {
+				id: "job-no-reply",
+				workspaceId: "workspace-1",
+				jobType: "agent.run",
+				status: "running",
+				priority: 60,
+				createdAt: "2026-01-01T00:00:00.000Z",
+				scheduledAt: "2026-01-01T00:00:00.000Z",
+				attemptCount: 1,
+				maxAttempts: 5,
+				payloadSummary: "agent.run",
+			},
+			payload: {
+				agentId: "agent-1",
+				conversationId: "conversation-1",
+				messageId: "message-1",
+				mode: "draft",
+				triggerSource: "webhook.inbound",
+			},
+		});
+
+		expect(result.summary).toContain("produced no draft");
+		expect(db.message_drafts).toHaveLength(0);
+		expect(queueOutboxJobMock).not.toHaveBeenCalled();
+	});
+
+	it("fails closed for malformed structured output instead of creating a draft", async () => {
+		const { runResponseAiAgentJob } = await import("./response-ai-runtime");
+		const db = createAgentRunDb();
+		executeAgentMock.mockResolvedValueOnce({
+			text: JSON.stringify({
+				version: "responder_output_v1",
+				route: "auto_send_whatsapp",
+				intent: "send_now",
+				confidence: 1,
+				replyDraft: "Send this now",
+				qualification: {
+					status: "unknown",
+					interestLevel: "unknown",
+					bookingStatus: "unknown",
+					requestedFollowUp: false,
+					reasons: ["bad route"],
+				},
+				handoff: { required: false, reason: "none" },
+				evidenceRefs: [{ type: "message", id: "message-1" }],
+			}),
+			usage: { promptTokens: 1, completionTokens: 1, totalTokens: 2 },
+			toolCalls: [],
+			durationMs: 1,
+		});
+
+		await expect(
+			runResponseAiAgentJob({
+				admin: createAdmin(db) as never,
+				job: {
+					id: "job-malformed",
+					workspaceId: "workspace-1",
+					jobType: "agent.run",
+					status: "running",
+					priority: 60,
+					createdAt: "2026-01-01T00:00:00.000Z",
+					scheduledAt: "2026-01-01T00:00:00.000Z",
+					attemptCount: 1,
+					maxAttempts: 5,
+					payloadSummary: "agent.run",
+				},
+				payload: {
+					agentId: "agent-1",
+					conversationId: "conversation-1",
+					messageId: "message-1",
+					mode: "draft",
+					triggerSource: "webhook.inbound",
+				},
+			}),
+		).rejects.toThrow("invalid generic responder structured output");
+		expect(db.message_drafts).toHaveLength(0);
 		expect(queueOutboxJobMock).not.toHaveBeenCalled();
 	});
 

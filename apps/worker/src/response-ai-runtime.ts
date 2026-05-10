@@ -1,12 +1,7 @@
-import { randomUUID } from "node:crypto";
-import {
-	type createAdminClient,
-	OUTBOX_PRIORITY,
-	queueOutboxJob,
-	readWorkspaceSecret,
-} from "@repo/database";
+import { type createAdminClient, readWorkspaceSecret } from "@repo/database";
 import type { OutboxJob } from "@repo/domain";
 import { persistFreeTextOptOutBeforeResponseAi } from "./response-ai-opt-out-policy";
+import { coerceGenericAgentResultToResponderOutput } from "./response-ai-structured-output";
 
 const AI_MODULE = "@repo/ai";
 
@@ -420,15 +415,14 @@ export const runResponseAiAgentJob = async (input: {
 	});
 
 	const resultRecord = result as unknown as Record<string, unknown>;
-	const resultText =
-		typeof resultRecord.text === "string"
-			? resultRecord.text
-			: String(resultRecord.text ?? "");
-	const handoff = resultRecord.handoff === true;
-	const confidence =
-		typeof resultRecord.confidence === "number"
-			? resultRecord.confidence
-			: undefined;
+	const responderOutput = coerceGenericAgentResultToResponderOutput({
+		result: resultRecord,
+		conversationId,
+		inboundMessageId: payloadMessageId,
+	});
+	const resultText = responderOutput.replyDraft ?? "";
+	const handoff = responderOutput.handoff.required;
+	const confidence = responderOutput.confidence;
 	const handoffKeywords = [
 		"[handoff]",
 		"[human]",
@@ -444,14 +438,6 @@ export const runResponseAiAgentJob = async (input: {
 		preRunConsentState === "opted_out";
 	const withinWindow = conversation.service_window_state === "open";
 	const confidenceOk = confidence === undefined || confidence >= 0.5;
-	const canAutoSend =
-		sendMode === "auto_send" &&
-		!needsHandoff &&
-		confidenceOk &&
-		!optedOut &&
-		withinWindow;
-
-	const createdAt = new Date().toISOString();
 	let summary: string;
 	let auditAction: string;
 	let auditEntityId: string | null = null;
@@ -464,71 +450,23 @@ export const runResponseAiAgentJob = async (input: {
 			.eq("workspace_id", conversation.workspace_id);
 	}
 
-	if (canAutoSend) {
-		const insertResult = await admin
-			.from("messages")
-			.insert({
-				workspace_id: conversation.workspace_id,
-				conversation_id: conversationId,
-				channel_id: conversation.channel_id,
-				contact_id: conversation.contact_id,
-				client_message_id: randomUUID(),
-				direction: "outbound",
-				status: "queued",
-				send_mode: "freeform",
-				author_label: agentName,
-				body: resultText,
-				payload: {
-					body: resultText,
-					sendMode: "freeform",
-					agentId: agentConfig.id,
-					agentName,
-					triggerSource,
-					autoReplyMode: payload.mode ?? sendMode,
-				} as never,
-			})
-			.select("id")
-			.single();
-
-		if (insertResult.error) {
-			throw new Error(
-				`agent.run: failed to insert message — ${insertResult.error.message}`,
-			);
-		}
-
-		await admin
-			.from("conversations")
-			.update({ last_message_at: createdAt })
-			.eq("id", conversationId)
-			.eq("workspace_id", conversation.workspace_id);
-
-		await queueOutboxJob({
-			workspaceId: job.workspaceId,
-			jobType: "message.dispatch",
-			priority: OUTBOX_PRIORITY.OPERATOR_DISPATCH,
-			dedupeKey: `${conversationId}:${insertResult.data.id}`,
-			payload: {
-				body: resultText,
-				conversationId,
-				messageId: insertResult.data.id,
-				sendMode: "freeform",
-			} as never,
-		});
-
-		auditEntityId = insertResult.data.id;
-		auditAction = "agent_executed";
-		summary = `Agent ${agentName} auto-sent reply for conversation ${conversationId}`;
+	const draftReason =
+		responderOutput.route === "no_reply" || responderOutput.route === "opt_out"
+			? `route_${responderOutput.route}`
+			: needsHandoff
+				? "handoff"
+				: optedOut
+					? "opted_out"
+					: !withinWindow
+						? "service_window_closed"
+						: !confidenceOk
+							? "low_confidence"
+							: "draft_mode";
+	if (responderOutput.route !== "draft_reply" || !responderOutput.replyDraft) {
+		auditEntityId = conversationId;
+		auditAction = "agent_no_draft";
+		summary = `Agent ${agentName} produced no draft for conversation ${conversationId} (reason=${draftReason})`;
 	} else {
-		const draftReason = needsHandoff
-			? "handoff"
-			: optedOut
-				? "opted_out"
-				: !withinWindow
-					? "service_window_closed"
-					: !confidenceOk
-						? "low_confidence"
-						: "draft_mode";
-
 		// biome-ignore lint/suspicious/noExplicitAny: message_drafts generated types lag first-class responder columns
 		const draftInsert = await (admin as any)
 			.from("message_drafts")
@@ -537,7 +475,7 @@ export const runResponseAiAgentJob = async (input: {
 				conversation_id: conversationId,
 				source: "ai_agent",
 				agent_id: typeof agentConfig.id === "string" ? agentConfig.id : null,
-				content: result.text,
+				content: responderOutput.replyDraft,
 				status: "pending",
 				metadata: {
 					reason: draftReason,
@@ -545,6 +483,7 @@ export const runResponseAiAgentJob = async (input: {
 					inboundMessageId: payloadMessageId,
 					confidence,
 					handoff: needsHandoff,
+					responderOutput,
 					originalMode:
 						payload.mode ?? (sendMode === "auto_send" ? "auto_send" : "draft"),
 				} as never,
@@ -568,7 +507,7 @@ export const runResponseAiAgentJob = async (input: {
 		workspaceId: conversation.workspace_id,
 		actorType: "system",
 		action: auditAction,
-		entityType: canAutoSend ? "message" : "message_draft",
+		entityType: "message_draft",
 		entityId: auditEntityId ?? conversationId,
 		summary,
 	});
