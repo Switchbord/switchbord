@@ -24,8 +24,8 @@ import { cn } from "@repo/design-system/lib/utils";
 import type { Message } from "@repo/domain";
 import {
 	CheckCheckIcon,
-	CheckCircle2Icon,
 	CheckIcon,
+	ClipboardListIcon,
 	ClockIcon,
 	PencilIcon,
 	TriangleAlertIcon,
@@ -135,25 +135,31 @@ export const FlowResponseBubble = ({
 			<div
 				data-flow-response-bubble
 				className={cn(
-					"flex w-fit max-w-[min(42rem,92%)] flex-col gap-2 rounded-2xl border border-emerald-500/20 bg-emerald-50/80 px-3.5 py-2.5 text-emerald-950 shadow-[0_8px_22px_-16px_rgba(15,23,42,0.45),0_2px_8px_-5px_rgba(15,23,42,0.22)] sm:max-w-[min(44rem,78%)]",
-					"dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-50",
+					"flex w-fit max-w-[min(42rem,92%)] flex-col gap-2 rounded-2xl border border-orange-300/70 bg-orange-50 px-3.5 py-2.5 text-orange-950 shadow-[0_8px_22px_-16px_rgba(15,23,42,0.45),0_2px_8px_-5px_rgba(15,23,42,0.22)] sm:max-w-[min(44rem,78%)]",
+					"dark:border-orange-500/35 dark:bg-orange-500/12 dark:text-orange-50",
 					isRunStart ? "rounded-tl-md" : "rounded-l-md",
 				)}
 			>
-				<div className="flex items-center gap-2 text-xs font-semibold text-emerald-700 dark:text-emerald-300">
-					<CheckCircle2Icon className="size-4" />
-					<span>Flow completato</span>
+				<div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-orange-700 dark:text-orange-300">
+					<ClipboardListIcon className="size-4" />
+					<span>Flow Response</span>
 				</div>
 				<div className="grid gap-1.5">
 					{entries.map((entry) => (
 						<div
 							key={entry.key}
-							className="rounded-lg border border-emerald-500/15 bg-background/70 px-2.5 py-1.5 dark:bg-background/30"
+							className="rounded-lg border border-orange-200 bg-background/80 px-2.5 py-1.5 dark:border-orange-500/25 dark:bg-background/30"
 						>
-							<div className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+							<div className="text-[10px] font-semibold uppercase tracking-wide text-orange-700 dark:text-orange-300">
+								Domanda
+							</div>
+							<div className="text-sm font-medium leading-5 text-foreground">
 								{entry.label}
 							</div>
-							<div className="mt-0.5 whitespace-pre-wrap break-words text-sm leading-5 [overflow-wrap:anywhere]">
+							<div className="mt-1 text-[10px] font-semibold uppercase tracking-wide text-orange-700 dark:text-orange-300">
+								Risposta
+							</div>
+							<div className="mt-0.5 whitespace-pre-wrap break-words text-sm leading-5 text-foreground [overflow-wrap:anywhere]">
 								{entry.value}
 							</div>
 						</div>

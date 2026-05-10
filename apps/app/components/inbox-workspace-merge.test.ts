@@ -249,6 +249,51 @@ describe("realtime message materialization", () => {
 		expect(result[0].unreadCount).toBe(2);
 	});
 
+	it("preserves Flow response metadata hydration for an existing message", () => {
+		const current = makeConversation({
+			id: "thread",
+			lastMessageAt: "2026-05-02T12:02:00Z",
+			messages: [
+				{
+					id: "m-flow",
+					direction: "inbound",
+					deliveryStatus: "delivered",
+					authorLabel: "Customer",
+					body: "Sent",
+					createdAt: "2026-05-02T12:02:00Z",
+					meta: { replyKind: "interactive_flow" },
+				},
+			],
+		});
+		const incoming = makeConversation({
+			id: "thread",
+			lastMessageAt: "2026-05-02T12:02:00Z",
+			messages: [
+				{
+					id: "m-flow",
+					direction: "inbound",
+					deliveryStatus: "delivered",
+					authorLabel: "Customer",
+					body: "Sent",
+					createdAt: "2026-05-02T12:02:00Z",
+					meta: {
+						replyKind: "interactive_flow",
+						flowResponseRedacted: { party: "2 adulti" },
+					},
+				},
+			],
+		});
+
+		const result = mergeConversations([current], [incoming]);
+		const [merged] = result;
+
+		expect(result).not.toBe(current);
+		expect(merged).not.toBe(current);
+		expect(merged.messages[0].meta?.flowResponseRedacted).toEqual({
+			party: "2 adulti",
+		});
+	});
+
 	it("preserves updates to non-last message rendered fields", () => {
 		const current = makeConversation({
 			id: "thread",

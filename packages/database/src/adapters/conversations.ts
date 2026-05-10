@@ -97,6 +97,8 @@ export type ListConversationMessagesInput = {
 	readonly updatedAfter?: MessageUpdatedAtCursor;
 };
 
+type FlowEventResponseByMessageId = Map<string, Record<string, unknown>>;
+
 export const mapMessageDirection = (
 	direction: Row<"messages">["direction"],
 ): Message["direction"] => (direction === "system" ? "internal" : direction);
@@ -331,7 +333,10 @@ const fetchAssigneesForConversationRows = async (
 	return assigneesByConversation;
 };
 
-export const mapMessageRow = (row: Row<"messages">): Message => {
+export const mapMessageRow = (
+	row: Row<"messages">,
+	flowEventResponses?: FlowEventResponseByMessageId,
+): Message => {
 	const payload = extractPayloadRecord(row.payload);
 	const sendMode =
 		row.send_mode === "freeform" ||
@@ -502,9 +507,9 @@ export const mapMessageRow = (row: Row<"messages">): Message => {
 		}
 	}
 
-	const flowResponseRedacted = sanitizeFlowResponseForInbox(
-		payload?.flowResponseRedacted,
-	);
+	const flowResponseRedacted =
+		sanitizeFlowResponseForInbox(payload?.flowResponseRedacted) ??
+		flowEventResponses?.get(row.id);
 
 	return {
 		id: row.id,
@@ -794,6 +799,64 @@ export const buildQuickActions = (
 	return [];
 };
 
+const isMessageMissingFlowResponseMetadata = (row: Row<"messages">) => {
+	const payload = extractPayloadRecord(row.payload);
+	return (
+		typeof payload?.replyKind === "string" &&
+		payload.replyKind === "interactive_flow" &&
+		sanitizeFlowResponseForInbox(payload.flowResponseRedacted) === undefined
+	);
+};
+
+const getMissingFlowResponseMessageIds = (
+	messageRows: readonly Row<"messages">[],
+): string[] =>
+	messageRows.filter(isMessageMissingFlowResponseMetadata).map((row) => row.id);
+
+const fetchFlowEventResponsesForMessageIds = async (
+	admin: SupabaseClient<Database>,
+	workspaceId: string,
+	messageIds: readonly string[],
+): Promise<FlowEventResponseByMessageId> => {
+	const uniqueMessageIds = [...new Set(messageIds)];
+	const responsesByMessageId: FlowEventResponseByMessageId = new Map();
+	if (uniqueMessageIds.length === 0) return responsesByMessageId;
+
+	// biome-ignore lint/suspicious/noExplicitAny: whatsapp_flow_events generated types can lag migrations.
+	const result = await (admin as any)
+		.from("whatsapp_flow_events")
+		.select("message_id, response_redacted")
+		.eq("workspace_id", workspaceId)
+		.eq("event_type", "flow.completed")
+		.in("message_id", uniqueMessageIds)
+		.order("created_at", { ascending: false });
+	if (result.error) {
+		throw new Error(`fetch flow response events: ${result.error.message}`);
+	}
+
+	for (const event of (result.data ?? []) as Array<Record<string, unknown>>) {
+		const messageId = event.message_id;
+		if (typeof messageId !== "string" || responsesByMessageId.has(messageId)) {
+			continue;
+		}
+		const response = sanitizeFlowResponseForInbox(event.response_redacted);
+		if (response) responsesByMessageId.set(messageId, response);
+	}
+
+	return responsesByMessageId;
+};
+
+const fetchFlowEventResponsesForMessageRows = async (
+	admin: SupabaseClient<Database>,
+	workspaceId: string,
+	messageRows: readonly Row<"messages">[],
+): Promise<FlowEventResponseByMessageId> =>
+	fetchFlowEventResponsesForMessageIds(
+		admin,
+		workspaceId,
+		getMissingFlowResponseMessageIds(messageRows),
+	);
+
 export type ListConversationsOptions = ConversationLabelFilter & {
 	readonly includeArchived?: boolean;
 	readonly archivedOnly?: boolean;
@@ -920,6 +983,8 @@ export const listConversationsFromSupabase = async (
 	// query at LIST_PREVIEW_MESSAGES_PER_CONVERSATION = 1 row.
 	const LIST_PREVIEW_MESSAGES_PER_CONVERSATION = 1;
 	const messagesByConversation = new Map<string, Message[]>();
+	const missingFlowResponseMessageRows: Row<"messages">[] = [];
+	const previewRowsByConversation = new Map<string, Row<"messages">[]>();
 
 	if (conversationIds.length > 0) {
 		// Batch in groups of 20 to avoid overwhelming the DB connection pool.
@@ -942,11 +1007,26 @@ export const listConversationsFromSupabase = async (
 				const result = results[j];
 				if (result && !result.error && result.data) {
 					// Reverse to restore chronological (ASC) order for rendering.
-					const rows = [...result.data].reverse();
-					messagesByConversation.set(cid, rows.map(mapMessageRow));
+					const rows = [...result.data].reverse() as Row<"messages">[];
+					previewRowsByConversation.set(cid, rows);
+					missingFlowResponseMessageRows.push(
+						...rows.filter(isMessageMissingFlowResponseMetadata),
+					);
 				}
 			}
 		}
+	}
+
+	const previewFlowEventResponses = await fetchFlowEventResponsesForMessageRows(
+		admin,
+		resolvedWorkspaceId,
+		missingFlowResponseMessageRows,
+	);
+	for (const [cid, rows] of previewRowsByConversation) {
+		messagesByConversation.set(
+			cid,
+			rows.map((row) => mapMessageRow(row, previewFlowEventResponses)),
+		);
 	}
 
 	// Fetch workspace member info for assignees. The new additive assignment
@@ -1144,6 +1224,11 @@ export const listConversationMessagesFromSupabase = async (
 		messageResult.data,
 		messageResult.error,
 		"list conversation messages",
+	) as Row<"messages">[];
+	const flowEventResponses = await fetchFlowEventResponsesForMessageRows(
+		admin,
+		resolvedWorkspaceId,
+		rows,
 	);
 	const hasMoreBefore =
 		input.after || input.updatedAfter ? false : rows.length > limit;
@@ -1169,7 +1254,9 @@ export const listConversationMessagesFromSupabase = async (
 			);
 
 	return {
-		messages: ascendingRows.map(mapMessageRow),
+		messages: ascendingRows.map((row) =>
+			mapMessageRow(row, flowEventResponses),
+		),
 		pageInfo: {
 			hasMoreBefore,
 			latestWatermark: latestRow
@@ -1225,6 +1312,11 @@ const hydrateConversationRow = async (
 		messageResult.data,
 		messageResult.error,
 		"get messages for conversation",
+	) as Row<"messages">[];
+	const flowEventResponses = await fetchFlowEventResponsesForMessageRows(
+		admin,
+		conversation.workspace_id,
+		messageRows,
 	);
 
 	const contact = contactsById.get(conversation.contact_id);
@@ -1267,7 +1359,7 @@ const hydrateConversationRow = async (
 		tags,
 		notes: [],
 		quickActions: buildQuickActions(conversation, templates, channel.provider),
-		messages: messageRows.map(mapMessageRow),
+		messages: messageRows.map((row) => mapMessageRow(row, flowEventResponses)),
 		pinnedAt: actionColumns.pinnedAt,
 		mutedUntil: actionColumns.mutedUntil,
 		closedAt: actionColumns.closedAt,

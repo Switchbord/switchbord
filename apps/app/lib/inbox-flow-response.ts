@@ -31,6 +31,33 @@ const FIELD_LABELS: Record<string, string> = {
 	flow_token: "Flow token",
 };
 
+const FLOW_QUESTION_LABELS: Record<string, string> = {
+	adult_count: "Quanti adulti?",
+	adults: "Quanti adulti?",
+	arrival_date: "Data di arrivo",
+	budget: "Budget indicativo",
+	budget_total: "Budget indicativo",
+	callback: "Vuole essere richiamato?",
+	date: "Quando vorrebbe partire?",
+	dates: "Quando vorrebbe partire?",
+	child_ages: "Età dei bambini",
+	children: "Bambini",
+	children_ages: "Età dei bambini",
+	departure_date: "Data di partenza",
+	destination: "Dove vorrebbe andare?",
+	destinations: "Dove vorrebbe andare?",
+	dietary_needs: "Esigenze alimentari",
+	email: "Email",
+	meal_plan: "Che trattamento preferisce?",
+	notes: "Note del cliente",
+	party: "In quanti siete?",
+	people: "In quanti siete?",
+	period: "Quando vorrebbe partire?",
+	phone: "Telefono",
+	preferences: "Preferenze importanti",
+	room_type: "Tipo di camera",
+};
+
 const HIDDEN_KEYS = new Set([
 	"flow_token",
 	"flowToken",
@@ -38,6 +65,8 @@ const HIDDEN_KEYS = new Set([
 	"screen_id",
 	"screenId",
 ]);
+
+const normalizeKey = (key: string) => key.replace(/[_-]+/g, "").toLowerCase();
 
 const humanizeKey = (key: string) => {
 	const mapped = FIELD_LABELS[key];
@@ -47,6 +76,13 @@ const humanizeKey = (key: string) => {
 		.replace(/([a-z0-9])([A-Z])/g, "$1 $2")
 		.trim()
 		.replace(/^./, (char) => char.toUpperCase());
+};
+
+const questionForKey = (key: string) => {
+	const mapped =
+		FLOW_QUESTION_LABELS[key] ?? FLOW_QUESTION_LABELS[normalizeKey(key)];
+	if (mapped) return mapped;
+	return humanizeKey(key);
 };
 
 const stringifyFlowValue = (value: unknown): string | null => {
@@ -68,7 +104,7 @@ const stringifyFlowValue = (value: unknown): string | null => {
 		const entries = Object.entries(value as Record<string, unknown>)
 			.map(([key, entry]) => {
 				const text = stringifyFlowValue(entry);
-				return text ? `${humanizeKey(key)}: ${text}` : null;
+				return text ? `${questionForKey(key)}: ${text}` : null;
 			})
 			.filter((entry): entry is string => Boolean(entry));
 		return entries.length > 0 ? entries.join(" · ") : null;
@@ -91,7 +127,7 @@ export const getFlowResponseEntries = (
 	return Object.entries(response).flatMap(([key, value]) => {
 		if (HIDDEN_KEYS.has(key)) return [];
 		const text = stringifyFlowValue(value);
-		return text ? [{ key, label: humanizeKey(key), value: text }] : [];
+		return text ? [{ key, label: questionForKey(key), value: text }] : [];
 	});
 };
 

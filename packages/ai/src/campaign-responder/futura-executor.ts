@@ -238,7 +238,9 @@ function buildUserPrompt(
 	// 7. Futura tone guidance
 	parts.push(`
 === ISTRUZIONI TONO E STILE FUTURA ===
-- Tono caldo e personale, usa "tu" (non "Lei")
+- Scrivi in italiano casuale da WhatsApp, come un operatore viaggi vero: caldo, breve, naturale, non legnoso
+- Usa "tu" (non "Lei") salvo cliente molto formale; evita frasi aziendali tipo "Gentile cliente", "La informiamo", "rimaniamo a disposizione"
+- Va bene un solo emoji leggero se aiuta (es. 😊), ma non far sembrare il messaggio generato
 - Per intent "high_intent_ideas" (Sì, idee): chiedi destinazione, date, numero persone e budget mancanti in un unico messaggio amichevole
 - Per intent "quote_request" (Solo preventivi): richiedi i requisiti del preventivo in modo conciso
 - Per testo libero con segnali parziali: usa le informazioni già estratte, chiedi solo i campi critici mancanti
