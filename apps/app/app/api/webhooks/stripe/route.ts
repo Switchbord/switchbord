@@ -20,6 +20,13 @@ const handledEvents = new Set([
 	"invoice.payment_failed",
 ]);
 
+const webhookErrorStatus = (error: unknown) =>
+	error instanceof Error &&
+	(error.message === "stripe_not_configured" ||
+		error.message === "stripe_webhook_not_configured")
+		? 503
+		: 400;
+
 const getMetadataWorkspaceId = (
 	metadata: Stripe.Metadata | null | undefined,
 ) => {
@@ -69,40 +76,56 @@ const findWorkspaceIdByCustomer = async (customerId: string | null) => {
 	return typeof result.data?.id === "string" ? result.data.id : null;
 };
 
-const recordWebhookEvent = async (
-	event: Stripe.Event,
-	workspaceId: string | null,
-) => {
+const claimWebhookEvent = async (event: Stripe.Event) => {
 	const admin = createAdminClient();
 	// biome-ignore lint/suspicious/noExplicitAny: stripe_webhook_events was added by a new migration; generated types lag.
 	const result = await (admin as any).from("stripe_webhook_events").insert({
 		event_id: event.id,
 		event_type: event.type,
-		workspace_id: workspaceId,
 	});
-	if (result.error?.code === "23505") {
-		return false;
-	}
+	if (result.error?.code === "23505") return false;
 	if (result.error) {
-		throw new Error(`record Stripe webhook event: ${result.error.message}`);
+		throw new Error(`claim Stripe webhook event: ${result.error.message}`);
 	}
 	return true;
 };
 
-const readRecordedWebhookEventWorkspace = async (eventId: string) => {
+const readRecordedWebhookEvent = async (eventId: string) => {
 	const admin = createAdminClient();
 	// biome-ignore lint/suspicious/noExplicitAny: stripe_webhook_events was added by a new migration; generated types lag.
 	const result = await (admin as any)
 		.from("stripe_webhook_events")
-		.select("workspace_id")
+		.select("workspace_id, processed_at")
 		.eq("event_id", eventId)
 		.maybeSingle();
 	if (result.error) {
 		throw new Error(`read Stripe webhook event: ${result.error.message}`);
 	}
-	return typeof result.data?.workspace_id === "string"
-		? result.data.workspace_id
-		: null;
+	return {
+		processed: typeof result.data?.processed_at === "string",
+		workspaceId:
+			typeof result.data?.workspace_id === "string"
+				? result.data.workspace_id
+				: null,
+	};
+};
+
+const completeWebhookEvent = async (
+	eventId: string,
+	workspaceId: string | null,
+) => {
+	const admin = createAdminClient();
+	// biome-ignore lint/suspicious/noExplicitAny: stripe_webhook_events was added by a new migration; generated types lag.
+	const result = await (admin as any)
+		.from("stripe_webhook_events")
+		.update({
+			processed_at: new Date().toISOString(),
+			workspace_id: workspaceId,
+		})
+		.eq("event_id", eventId);
+	if (result.error) {
+		throw new Error(`complete Stripe webhook event: ${result.error.message}`);
+	}
 };
 
 const syncSubscription = async (subscription: Stripe.Subscription) => {
@@ -225,7 +248,7 @@ export const POST = async (request: Request) => {
 				error:
 					error instanceof Error ? error.message : "stripe_webhook_invalid",
 			},
-			{ status: 400 },
+			{ status: webhookErrorStatus(error) },
 		);
 	}
 
@@ -234,17 +257,17 @@ export const POST = async (request: Request) => {
 	}
 
 	try {
-		const workspaceId = await dispatchStripeEvent(event);
-		const shouldProcess = await recordWebhookEvent(event, workspaceId);
+		const shouldProcess = await claimWebhookEvent(event);
 		if (!shouldProcess) {
-			const recordedWorkspaceId = await readRecordedWebhookEventWorkspace(
-				event.id,
-			);
-			if (!recordedWorkspaceId && workspaceId) {
-				await dispatchStripeEvent(event);
-			}
-			return NextResponse.json({ duplicate: true, received: true });
+			const recorded = await readRecordedWebhookEvent(event.id);
+			return NextResponse.json({
+				duplicate: true,
+				received: true,
+				workspaceId: recorded.workspaceId,
+			});
 		}
+		const workspaceId = await dispatchStripeEvent(event);
+		await completeWebhookEvent(event.id, workspaceId);
 		return NextResponse.json({ received: true, workspaceId });
 	} catch (error) {
 		return NextResponse.json(

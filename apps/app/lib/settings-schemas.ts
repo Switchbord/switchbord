@@ -194,15 +194,6 @@ export const billingSettingsSchema = z.object({
 		.transform((value) => value.toUpperCase())
 		.optional()
 		.default(""),
-	stripeCustomerId: optionalTrimmedString(80),
-	stripeSubscriptionId: optionalTrimmedString(80),
-	stripeSubscriptionStatus: optionalTrimmedString(40),
-	stripePriceId: optionalTrimmedString(80),
-	stripeCurrentPeriodEnd: optionalTrimmedString(40),
-	lastInvoiceUrl: optionalTrimmedString(500),
-	lastInvoicePdfUrl: optionalTrimmedString(500),
-	lastInvoiceStatus: optionalTrimmedString(40),
-	billingPortalEnabled: z.boolean().optional().default(false),
 });
 
 export const integrationInstallSchema = z.object({

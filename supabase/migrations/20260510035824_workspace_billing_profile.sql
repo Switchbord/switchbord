@@ -23,7 +23,8 @@ create table if not exists public.stripe_webhook_events (
   event_id text primary key,
   event_type text not null,
   workspace_id uuid references public.workspaces(id) on delete set null,
-  processed_at timestamptz not null default timezone('utc', now())
+  processing_started_at timestamptz not null default timezone('utc', now()),
+  processed_at timestamptz
 );
 
 alter table public.stripe_webhook_events enable row level security;

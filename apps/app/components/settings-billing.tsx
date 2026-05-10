@@ -90,6 +90,7 @@ export const SettingsBillingSection = () => {
 	const [stripeStatus, setStripeStatus] = useState<RedirectState>({
 		kind: "idle",
 	});
+	const stripeActionLoading = stripeStatus.kind === "loading";
 	const [, startTransition] = useTransition();
 
 	const handleBillingSubmit = (event: FormEvent<HTMLFormElement>) => {
@@ -211,6 +212,7 @@ export const SettingsBillingSection = () => {
 				<CardContent className="space-y-4">
 					<div className="flex flex-col gap-3 sm:flex-row">
 						<Button
+							disabled={stripeActionLoading}
 							onClick={() =>
 								void redirectToStripe(
 									"/api/settings/billing/checkout",
@@ -223,6 +225,7 @@ export const SettingsBillingSection = () => {
 							subscription
 						</Button>
 						<Button
+							disabled={stripeActionLoading}
 							onClick={() =>
 								void redirectToStripe(
 									"/api/settings/billing/portal",

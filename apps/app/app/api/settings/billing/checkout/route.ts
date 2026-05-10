@@ -28,6 +28,7 @@ const errorStatus = (error: unknown) => {
 export const POST = async () => {
 	try {
 		const { workspaceId } = await requireBillingAccess();
+		const priceId = getDefaultPriceId();
 		const overview = await getSettingsOverview(workspaceId);
 		const customer = await ensureStripeCustomer({
 			billing: toStripeBillingProfile(overview.billing),
@@ -35,7 +36,6 @@ export const POST = async () => {
 			workspaceId,
 			workspaceName: overview.workspace.name,
 		});
-		const priceId = getDefaultPriceId();
 		const billing = billingPatchFromOverview(overview, {
 			billingPortalEnabled: true,
 			stripeCustomerId: customer.id,

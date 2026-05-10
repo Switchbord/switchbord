@@ -63,7 +63,7 @@ describe("billing settings schema", () => {
 		});
 
 		expect(parsed.country).toBe("US");
-		expect(parsed.stripeCustomerId).toBe("");
-		expect(parsed.billingPortalEnabled).toBe(false);
+		expect("stripeCustomerId" in parsed).toBe(false);
+		expect("billingPortalEnabled" in parsed).toBe(false);
 	});
 });
