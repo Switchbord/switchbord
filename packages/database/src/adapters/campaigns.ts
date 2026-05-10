@@ -2242,12 +2242,48 @@ export const updateCampaignSettingsInSupabase = async (
 		readonly workspaceId: string;
 		readonly campaignId: string;
 		readonly autoArchiveAfterHours?: number | null;
+		readonly responderAutomation?:
+			| CampaignMetadataV1["responderAutomation"]
+			| null;
 	},
 ): Promise<Campaign> => {
+	const existing = await admin
+		.from("campaigns")
+		.select("metadata")
+		.eq("id", input.campaignId)
+		.eq("workspace_id", input.workspaceId)
+		.maybeSingle();
+	if (existing.error) {
+		throw new Error(
+			`updateCampaignSettings: load metadata: ${existing.error.message}`,
+		);
+	}
+	if (!existing.data)
+		throw new Error("updateCampaignSettings: campaign not found");
+
+	const updatePayload: Record<string, unknown> = {};
+	if (input.autoArchiveAfterHours !== undefined) {
+		updatePayload.auto_archive_after_hours = input.autoArchiveAfterHours;
+	}
+	if (input.responderAutomation !== undefined) {
+		const metadata = {
+			...asJsonRecord(existing.data.metadata),
+			...(input.responderAutomation === null
+				? { responderAutomation: undefined }
+				: {
+						responderAutomation: input.responderAutomation as unknown as Json,
+					}),
+		};
+		if (input.responderAutomation === null) {
+			delete metadata.responderAutomation;
+		}
+		updatePayload.metadata = metadata;
+	}
+
 	// biome-ignore lint/suspicious/noExplicitAny: auto_archive_after_hours not yet in generated types
 	const { data, error } = await (admin as any)
 		.from("campaigns")
-		.update({ auto_archive_after_hours: input.autoArchiveAfterHours ?? null })
+		.update(updatePayload)
 		.eq("id", input.campaignId)
 		.eq("workspace_id", input.workspaceId)
 		.select("*")

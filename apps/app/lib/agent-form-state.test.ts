@@ -14,6 +14,7 @@ const baseAgent: AgentRow = {
 	implementer_enabled: false,
 	enabled_tools: [],
 	mcp_servers: [],
+	metadata: null,
 	created_at: "2026-04-29T00:00:00.000Z",
 	updated_at: "2026-04-29T00:00:00.000Z",
 };
@@ -31,6 +32,16 @@ describe("agentToFormState", () => {
 			implementer_enabled: false,
 			enabled_tools: [],
 			mcp_servers: [],
+			metadata: {},
+			response_agent: {
+				runtimeKind: "internal",
+				endpointUrl: "",
+				healthPath: "/api/healthz",
+				mode: "off",
+				campaignResponderEnabled: false,
+				afterHoursEnabled: false,
+				draftOnly: true,
+			},
 		});
 	});
 });

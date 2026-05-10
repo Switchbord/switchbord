@@ -13,7 +13,7 @@ export const loadAgent = async (agentId: string): Promise<AgentRow | null> => {
 	const { data, error } = await admin
 		.from("ai_agents")
 		.select(
-			"id, name, description, system_prompt, model, temperature, max_tokens, is_active, implementer_enabled, enabled_tools, mcp_servers, created_at, updated_at",
+			"id, name, description, system_prompt, model, temperature, max_tokens, is_active, implementer_enabled, enabled_tools, mcp_servers, metadata, created_at, updated_at",
 		)
 		.eq("workspace_id", workspaceId)
 		.eq("id", agentId)

@@ -640,6 +640,11 @@ export const updateCampaignSettings = async (input: {
 	readonly workspaceId: string;
 	readonly campaignId: string;
 	readonly autoArchiveAfterHours?: number | null;
+	readonly responderAutomation?: Campaign["metadata"] extends infer M
+		? M extends { responderAutomation?: infer R }
+			? R | null
+			: never
+		: never;
 }): Promise<Campaign> => {
 	const admin = createAdminClient();
 	const campaign = await updateCampaignSettingsInSupabase(admin, input);

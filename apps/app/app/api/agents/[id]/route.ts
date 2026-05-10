@@ -1,6 +1,10 @@
 import { createAdminClient } from "@repo/database";
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import {
+	isResponseAgentRecord,
+	normalizeResponseAgentSettings,
+} from "@/lib/response-agent-activation";
 import { requireSettingsAccess } from "@/lib/settings-auth";
 
 const updateAgentSchema = z.object({
@@ -12,6 +16,7 @@ const updateAgentSchema = z.object({
 	max_tokens: z.number().int().min(1).max(128000).optional(),
 	is_active: z.boolean().optional(),
 	implementer_enabled: z.boolean().optional(),
+	metadata: z.record(z.string(), z.unknown()).optional(),
 	enabled_tools: z.array(z.string()).optional(),
 	mcp_servers: z
 		.array(
@@ -52,7 +57,7 @@ const errorResponse = (error: unknown) => {
 };
 
 const SELECT_FIELDS =
-	"id, name, description, system_prompt, model, temperature, max_tokens, is_active, implementer_enabled, enabled_tools, mcp_servers, created_at, updated_at";
+	"id, name, description, system_prompt, model, temperature, max_tokens, is_active, implementer_enabled, enabled_tools, mcp_servers, metadata, created_at, updated_at";
 
 /**
  * PATCH /api/agents/[id]
@@ -86,6 +91,29 @@ export const PATCH = async (
 			updatePayload.is_active = payload.is_active;
 		if (payload.implementer_enabled !== undefined)
 			updatePayload.implementer_enabled = payload.implementer_enabled;
+		if (payload.metadata !== undefined) {
+			const existing = await admin
+				.from("ai_agents")
+				.select("metadata")
+				.eq("workspace_id", workspaceId)
+				.eq("id", id)
+				.maybeSingle();
+			if (existing.error) throw new Error(existing.error.message);
+			if (!existing.data) throw new Error("agent_not_found");
+			const currentMetadata = isResponseAgentRecord(existing.data.metadata)
+				? existing.data.metadata
+				: {};
+			const nextMetadata = { ...payload.metadata };
+			if ("responseAgent" in nextMetadata) {
+				nextMetadata.responseAgent = normalizeResponseAgentSettings(
+					nextMetadata.responseAgent,
+				);
+			}
+			updatePayload.metadata = {
+				...currentMetadata,
+				...nextMetadata,
+			};
+		}
 		if (payload.enabled_tools !== undefined)
 			updatePayload.enabled_tools = payload.enabled_tools;
 		if (payload.mcp_servers !== undefined)

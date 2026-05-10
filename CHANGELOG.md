@@ -2,6 +2,12 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.15.52 — 2026-05-10
+
+- **feat(response-ai):** add draft-only response-agent activation metadata for Switchbord agents, including an external GB agent runtime option with protected metadata persistence.
+- **feat(campaigns):** add campaign-level responder automation settings so campaign replies can opt into draft generation while preserving consent, attribution, and human review boundaries.
+- **test(response-ai):** add schema, migration, and regression coverage for agent metadata and campaign responder metadata merging.
+
 ## v0.15.51 — 2026-05-09
 
 - **fix(inbox):** backfill recent WhatsApp Flow completions into inbox message payloads, strip Flow transport fields from operator-visible metadata, and centralize recursive redaction before rendering Flow-response bubbles.
