@@ -2,8 +2,10 @@ import type { Conversation } from "@repo/domain";
 import { describe, expect, it, vi } from "vitest";
 
 import {
+	getInboxVisibleConversations,
 	notifyForInboundMessageRecord,
 	resolveInboxSelectedConversation,
+	resolveSelectedConversationAfterFilterChange,
 } from "./inbox-workspace";
 
 const buildConversation = (
@@ -64,6 +66,34 @@ describe("resolveInboxSelectedConversation", () => {
 				"search-result-thread",
 			),
 		).toBe(searchResultThread);
+	});
+
+	it("keeps an explicitly search-selected direct thread open when Groups-only is otherwise active", () => {
+		const directThread = { id: "direct-thread", isGroup: false };
+		const groupThread = { id: "group-thread", isGroup: true };
+
+		expect(
+			resolveInboxSelectedConversation(
+				[directThread, groupThread],
+				[groupThread],
+				"direct-thread",
+				{ requireVisible: false },
+			),
+		).toBe(directThread);
+	});
+
+	it("clears an explicitly selected direct thread when Groups-only hides it", () => {
+		const directThread = { id: "direct-thread", isGroup: false };
+		const groupThread = { id: "group-thread", isGroup: true };
+
+		expect(
+			resolveInboxSelectedConversation(
+				[directThread, groupThread],
+				[groupThread],
+				"direct-thread",
+				{ requireVisible: true },
+			),
+		).toBeNull();
 	});
 
 	it("does not fall back to the first visible thread for a selected id that has not loaded yet", () => {
@@ -263,5 +293,41 @@ describe("notifyForInboundMessageRecord", () => {
 
 		expect(fetcher).not.toHaveBeenCalled();
 		expect(onInboundMessage).toHaveBeenCalledTimes(1);
+	});
+});
+
+describe("getInboxVisibleConversations", () => {
+	it("returns only group conversations while preserving source order", () => {
+		const direct = buildConversation({ id: "direct", isGroup: false });
+		const groupA = buildConversation({ id: "group-a", isGroup: true });
+		const groupB = buildConversation({ id: "group-b", isGroup: true });
+
+		expect(
+			getInboxVisibleConversations([direct, groupA, groupB], {
+				groupsOnly: true,
+			}).map((conversation) => conversation.id),
+		).toEqual(["group-a", "group-b"]);
+	});
+});
+
+describe("resolveSelectedConversationAfterFilterChange", () => {
+	it("reselects the first visible group when Groups-only excludes the selected direct thread", () => {
+		expect(
+			resolveSelectedConversationAfterFilterChange({
+				selectedId: "direct",
+				visibleConversations: [
+					buildConversation({ id: "group", isGroup: true }),
+				],
+			}),
+		).toBe("group");
+	});
+
+	it("clears selection when no group remains visible", () => {
+		expect(
+			resolveSelectedConversationAfterFilterChange({
+				selectedId: "direct",
+				visibleConversations: [],
+			}),
+		).toBe("");
 	});
 });

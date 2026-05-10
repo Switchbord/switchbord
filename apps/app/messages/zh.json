@@ -996,7 +996,8 @@
 			},
 			"groupsOnly": "群组",
 			"showingGroupsOnly": "仅显示群组",
-			"showGroupsOnly": "仅显示群组会话"
+			"showGroupsOnly": "仅显示群组会话",
+			"groupParticipantCount": "{count, plural, one {# participant} other {# participants}}"
 		},
 		"mobile": {
 			"sections": {
@@ -1136,7 +1137,8 @@
 			},
 			"detail": {
 				"contact": "联系人",
-				"notes": "备注"
+				"notes": "备注",
+				"group": "Group"
 			},
 			"contact": {
 				"profile": "资料",
@@ -1152,6 +1154,15 @@
 			"notifications": {
 				"enableDesktop": "Enable desktop notifications",
 				"blocked": "Notifications blocked in browser settings"
+			},
+			"groups": {
+				"badge": "Group",
+				"fallbackName": "Group conversation",
+				"id": "Group ID",
+				"inviteHidden": "Invite link hidden until group management is enabled.",
+				"noId": "No group ID",
+				"participantCount": "{count, plural, one {# participant} other {# participants}}",
+				"profile": "Group profile"
 			}
 		},
 		"assign": {

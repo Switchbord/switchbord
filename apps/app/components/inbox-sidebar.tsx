@@ -586,6 +586,10 @@ const InnerSidebar = ({
 		({ count }: { count: string }) => t("unreadCount", { count }),
 		[t],
 	);
+	const groupParticipantCountLabel = useCallback(
+		({ count }: { count: number }) => t("groupParticipantCount", { count }),
+		[t],
+	);
 	const [query, _setQuery] = useState("");
 
 	const sentinelRef = useRef<HTMLDivElement>(null);
@@ -871,6 +875,7 @@ const InnerSidebar = ({
 									assignedToLabel={assignedToLabel}
 									moreLabelsLabel={moreLabelsLabel}
 									unreadCountLabel={unreadCountLabel}
+									groupParticipantCountLabel={groupParticipantCountLabel}
 									onSelect={onSelect}
 								/>
 							))}

@@ -4,7 +4,7 @@ import type { ConversationLabel } from "@repo/database";
 import { RelativeTime } from "@repo/design-system/components/ui/relative-time";
 import { cn } from "@repo/design-system/lib/utils";
 import type { Conversation } from "@repo/domain";
-import { BellOff } from "lucide-react";
+import { BellOff, UsersRoundIcon } from "lucide-react";
 import { memo, useMemo } from "react";
 import { isMutedAt } from "./inbox/conversation-actions-menu";
 import { desktopConversationThreadRowClassName } from "./inbox/thread-row-styles";
@@ -22,6 +22,7 @@ export interface ConversationListRowProps {
 	readonly assignedToLabel: (input: { name: string }) => string;
 	readonly moreLabelsLabel: (input: { count: string }) => string;
 	readonly unreadCountLabel: (input: { count: string }) => string;
+	readonly groupParticipantCountLabel: (input: { count: number }) => string;
 	readonly onSelect: (id: string) => void;
 }
 
@@ -35,6 +36,7 @@ const ConversationListRowComponent = ({
 	assignedToLabel,
 	moreLabelsLabel,
 	unreadCountLabel,
+	groupParticipantCountLabel,
 	onSelect,
 }: ConversationListRowProps) => {
 	const numberFormatter = useMemo(
@@ -52,6 +54,10 @@ const ConversationListRowComponent = ({
 			: mutedLabel
 		: undefined;
 	const visibleLabels = labels?.slice(0, 3) ?? [];
+	const displayName = conversation.isGroup
+		? (conversation.group?.name ?? conversation.subject ?? "Group conversation")
+		: conversation.contact.name;
+	const groupParticipantCount = conversation.group?.participantCount;
 	const overflowCount = labels && labels.length > 3 ? labels.length - 3 : 0;
 
 	return (
@@ -76,8 +82,18 @@ const ConversationListRowComponent = ({
 								: "text-sidebar-foreground/80",
 						)}
 					>
-						{conversation.contact.name}
+						{displayName}
 					</span>
+					{conversation.isGroup ? (
+						<span
+							className="shrink-0 text-sidebar-foreground/55"
+							title={conversation.group?.id ?? displayName}
+							aria-label={displayName}
+							role="img"
+						>
+							<UsersRoundIcon className="size-3" />
+						</span>
+					) : null}
 					{muted ? (
 						<span
 							className="shrink-0 text-sidebar-foreground/55"
@@ -89,6 +105,11 @@ const ConversationListRowComponent = ({
 						</span>
 					) : null}
 				</div>
+				{conversation.isGroup && groupParticipantCount != null ? (
+					<span className="line-clamp-1 truncate text-[10px] text-sidebar-foreground/45">
+						{groupParticipantCountLabel({ count: groupParticipantCount })}
+					</span>
+				) : null}
 				<span
 					className={cn(
 						"line-clamp-1 truncate text-xs text-sidebar-foreground/55",
@@ -178,6 +199,7 @@ const propsEqual = (
 	prev.assignedToLabel === next.assignedToLabel &&
 	prev.moreLabelsLabel === next.moreLabelsLabel &&
 	prev.unreadCountLabel === next.unreadCountLabel &&
+	prev.groupParticipantCountLabel === next.groupParticipantCountLabel &&
 	prev.onSelect === next.onSelect &&
 	labelsArrayShallowEqual(prev.labels, next.labels);
 

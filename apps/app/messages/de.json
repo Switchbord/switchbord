@@ -996,7 +996,8 @@
 			},
 			"groupsOnly": "Gruppen",
 			"showingGroupsOnly": "Nur Gruppen werden angezeigt",
-			"showGroupsOnly": "Nur Gruppenkonversationen anzeigen"
+			"showGroupsOnly": "Nur Gruppenkonversationen anzeigen",
+			"groupParticipantCount": "{count, plural, one {# participant} other {# participants}}"
 		},
 		"mobile": {
 			"sections": {
@@ -1136,7 +1137,8 @@
 			},
 			"detail": {
 				"contact": "Kontakt",
-				"notes": "Notizen"
+				"notes": "Notizen",
+				"group": "Group"
 			},
 			"contact": {
 				"profile": "Profil",
@@ -1152,6 +1154,15 @@
 			"notifications": {
 				"enableDesktop": "Enable desktop notifications",
 				"blocked": "Notifications blocked in browser settings"
+			},
+			"groups": {
+				"badge": "Group",
+				"fallbackName": "Group conversation",
+				"id": "Group ID",
+				"inviteHidden": "Invite link hidden until group management is enabled.",
+				"noId": "No group ID",
+				"participantCount": "{count, plural, one {# participant} other {# participants}}",
+				"profile": "Group profile"
 			}
 		},
 		"assign": {

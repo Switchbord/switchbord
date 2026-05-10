@@ -72,6 +72,8 @@ const baseProps = {
 	assignedToLabel: ({ name }: { name: string }) => `Assigned to ${name}`,
 	moreLabelsLabel: ({ count }: { count: string }) => `+${count} more`,
 	unreadCountLabel: ({ count }: { count: string }) => `${count} unread`,
+	groupParticipantCountLabel: ({ count }: { count: number }) =>
+		`${count} participants`,
 	onSelect: () => {},
 };
 
