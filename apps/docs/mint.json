@@ -72,6 +72,7 @@
         "whatsapp/visual-builder",
         "whatsapp/journey-editor",
         "whatsapp/marketing-messages-api",
+        "whatsapp/groups",
         "whatsapp/carousel-templates",
         "whatsapp/template-rules"
       ]
@@ -80,6 +81,7 @@
       "group": "Operations",
       "pages": [
         "operations/broadcasts",
+        "operations/meta-usage-cost-monitor",
         "operations/webhooks",
         "operations/meta-credential-setup",
         "operations/vault-configuration",

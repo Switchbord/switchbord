@@ -8,7 +8,7 @@ WhatsApp operations platform for teams — inbox, campaigns, journeys, and AI-as
 
 Switchbord is a self-hostable, multi-tenant WhatsApp operations platform. It gives operator teams a production-ready inbox, broadcast engine, journey automation, and REST API — built on the Meta WhatsApp Business Cloud API and Supabase.
 
-The current version (v0.12.1) introduces the Graphical Journey Editor, Audience Segments, and the Public REST API v1.
+The current version (v0.15.53) adds Meta WhatsApp usage/cost monitoring, a WhatsApp Groups inbox foundation, Stripe Billing setup, and continued Flow/Response AI hardening.
 
 ---
 
@@ -19,9 +19,9 @@ The current version (v0.12.1) introduces the Graphical Journey Editor, Audience 
 
 ## Features
 
-- **Operator inbox** — dual-sidebar conversation management with real-time updates via Supabase Realtime
-- **Broadcast engine** — audience-scoped campaigns with real-time delivery progress
-- **Journey automation** — event-triggered workflows with delay nodes, branch logic, and audit trails
+- **Operator inbox** — dual-sidebar conversation management with real-time updates, assignment/filtering, Flow response cards, and a Groups-only view via Supabase Realtime
+- **Broadcast engine** — audience-scoped campaigns with real-time delivery progress, per-campaign attribution, and Meta delivered-template usage/cost monitoring
+- **Journey automation** — event-triggered workflows with delay nodes, branch logic, audit trails, and WhatsApp Flow response rendering
 - **Template management** — build, submit, and sync WhatsApp message templates from the UI
 - **AI assistant (Margaret)** — LLM-powered reply drafting with PII pseudonymization before any prompt reaches an AI provider
 - **Multi-tenancy** — fully isolated workspaces with four RBAC roles: owner, admin, developer, operator
@@ -30,6 +30,8 @@ The current version (v0.12.1) introduces the Graphical Journey Editor, Audience 
 - **Compliance controls** — GDPR data rights endpoints, audit logging, suppression tables, PII redaction
 - **LLM provider management** — per-workspace config for OpenAI, Anthropic, OpenRouter, Ollama, and vLLM; API keys stored in Supabase Vault
 - **Segment builder** — contact audience filtering for targeted campaigns
+- **WhatsApp Groups foundation** — metadata-backed group conversation summaries and inbox filtering for OBA-enabled Groups API pilots
+- **Billing operations** — Stripe Billing setup, customer portal routing, and workspace billing profile metadata
 
 ---
 

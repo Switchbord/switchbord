@@ -4,8 +4,13 @@ All notable repository-level releases are tracked here. Dates are derived from t
 
 ## Unreleased
 
+## v0.15.53 — 2026-05-10
+
+- **feat(settings):** add `/settings/usage` with Meta WhatsApp usage and delivered-template cost monitoring, including 7-day, 30-day, and month-to-date windows, daily spend/volume charts, category breakdowns, read rate, free-traffic counts, and per-campaign attribution.
+- **feat(inbox):** add a metadata-backed WhatsApp Groups foundation with group conversation summaries, a Groups-only inbox filter button, server-side `groupsOnly` filtering, and a Supabase metadata index for group conversation discovery.
 - **feat(billing):** wire Stripe Billing foundations with a payments workspace package, Checkout and Customer Portal routes, signed Stripe webhook sync, billing metadata indexes, and a public-beta billing settings page for corporate identity, tax, address, and invoice references.
 - **feat(auth):** collect first and last names during invite-based sign-up and persist them onto workspace memberships when invites are accepted.
+- **docs:** document Meta usage monitoring, WhatsApp Groups foundations, updated inbox filtering, and known follow-ups for full Groups API lifecycle support.
 
 ## v0.15.52 — 2026-05-10
 
