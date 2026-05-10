@@ -20,7 +20,7 @@
               "quickstart",
               "environment",
               "i18n",
-              "getting-started/meta-credentials",
+    "getting-started/meta-credentials",
               "getting-started/first-template",
               "getting-started/configure-marketing"
             ]

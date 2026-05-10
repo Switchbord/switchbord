@@ -17,6 +17,16 @@
       "to": "#14b8a6"
     }
   },
+  "translations": [
+    {
+      "language": "en",
+      "code": "en"
+    },
+    {
+      "language": "it",
+      "code": "it"
+    }
+  ],
   "topbarLinks": [
     {
       "name": "Repository",
@@ -36,7 +46,7 @@
   "navigation": [
     {
       "group": "Get Started",
-      "pages": ["introduction", "quickstart", "environment"]
+      "pages": ["introduction", "quickstart", "environment", "i18n"]
     },
     {
       "group": "Contributing",

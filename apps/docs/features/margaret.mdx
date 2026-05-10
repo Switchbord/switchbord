@@ -169,6 +169,16 @@ If you use ElevenLabs for voice agents, Margaret can help you keep their knowled
 
 Margaret can search a per-workspace knowledge base: FAQ entries with title, body, and tags. Seeded during setup; operators add entries in Settings → AI. The assistant uses these to ground answers in your organization's actual policies. Margaret's own [workspace memory](#workspace-memory) entries share the same table, tagged `memory`.
 
+## Worker-Side Auto-Responder Runtime
+
+Switchbord's generic AI executor (`agent.run`) is processed autonomously on the outbox worker (`apps/worker`) rather than running synchronously within the database layer. 
+
+Auto-responder runtime limits:
+- **Customer Responder Restraints**: AI drafts triggered directly by end customers have **Tool access disabled** as an operational security policy to bound against uncontrolled backend execution.
+- **Opt-out interception**: Opt-out events (`STOP` or unstructured opt-out messages) are registered securely by the database adapter *before* AI prompt construction; this will passively suppress draft generation for customers who have opted out.
+- **Structured Draft Finalizer**: Auto-responder generation requires structured model finalization (`responder_output_v1`) to govern output deduplication, idempotency, and no-dispatch signals effectively before staging the payload in the outbox DB.
+- **Campaign Draft Bridge**: Responses to WhatsApp auto-templates (such as marketing and campaign blasts) can be integrated via the Campaign Bridge loop, which generates draft contexts specific to the original campaign broadcast rather than generic support dialogue.
+
 ## Limitations
 
 - Margaret's cross-thread memory is opt-in via `writeWorkspaceMemory` — she doesn't yet *automatically* remember everything you discussed in a previous thread. Full auto-condensation is on the roadmap.

@@ -1,0 +1,17 @@
+---
+title: "Margaret AI"
+description: "Margaret aiuta a gestire le conversazioni WhatsApp e a redigere risposte in bozza su Switchbord. Si integra sui ticket e sui workflow dell'Inbox."
+---
+
+# Margaret AI
+
+Margaret è l'assistente AI per Operatori. Fornisce supporto contestuale in-app e permette la redazione automatica o su-richiesta di risposte in bozza per il cliente e riassunti di conversazioni. Tutte le draft create dai Modelli AI utilizzano un modulo di anonimizzazione dei dati (PII) prima della generazione di LLM.
+
+## Responder Policy & Auto-Responder AI
+
+Nelle versioni più recenti, la logica di `agent.run` e **Draft Finalizer** agisce in maniera strutturata sul modulo Worker (Railway). Nessuna azione al cliente è diretta senza conferma. L'Auto-Trigger AI analizza i messaggi in ingresso e:
+
+1. Modera / blocca l'azione se il cliente ha indicato parole chiave per disattivare automatismi (`STOP` / eventi "Opt-out").
+2. Richiede all'operatore un blocco di output strutturato (`responder_output_v1`).
+3. Limita intenzionalmente l'uso libero di "Tool" durante il run (Customer Responder Mode) per scopi di sicurezza e isolamento tenant-workspace.
+4. Bridge sulle Campagne (Campaign Responder Draft Bridge) disponibile su richieste di re-ingaggio.
