@@ -248,7 +248,8 @@
 				"developers": "Developers",
 				"billing": "Billing",
 				"workspaces": "Workspaces",
-				"websiteWidget": "Website widget"
+				"websiteWidget": "Website widget",
+				"usage": "Usage"
 			}
 		},
 		"general": {

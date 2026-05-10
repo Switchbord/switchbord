@@ -248,7 +248,8 @@
 				"billing": "账单",
 				"workspaces": "工作区",
 				"userManagement": "用户管理",
-				"websiteWidget": "Website widget"
+				"websiteWidget": "Website widget",
+				"usage": "用量"
 			}
 		},
 		"general": {

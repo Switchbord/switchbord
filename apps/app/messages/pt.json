@@ -248,7 +248,8 @@
 				"billing": "Faturamento",
 				"workspaces": "Workspaces",
 				"userManagement": "Gestão de Utilizadores",
-				"websiteWidget": "Website widget"
+				"websiteWidget": "Website widget",
+				"usage": "Utilização"
 			}
 		},
 		"general": {
