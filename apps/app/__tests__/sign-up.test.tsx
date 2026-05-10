@@ -45,6 +45,14 @@ vi.mock("next-intl/server", () => ({
 			"auth.signUp.description":
 				"Create your account. If you arrived from an invite, we will send you back to it after email verification.",
 			"auth.signUp.emailLabel": "Email",
+			"auth.signUp.firstNameLabel": "First name",
+			"auth.signUp.firstNamePlaceholder": "Ada",
+			"auth.signUp.lastNameLabel": "Last name",
+			"auth.signUp.lastNamePlaceholder": "Lovelace",
+			"auth.signUp.nameDescription":
+				"Your teammates will see this name in assignments and audit history.",
+			"auth.signUp.nameRequiredError":
+				"First and last name are required for team invites.",
 			"auth.signUp.passwordLabel": "Password",
 			"auth.signUp.passwordDescription":
 				"Use at least eight characters for local and staged operator accounts.",
@@ -69,6 +77,8 @@ test("Sign Up Page", async () => {
 	expect(screen.getByRole("heading", { name: "Sign up" })).toBeDefined();
 	expect(screen.getByRole("button", { name: "Sign up" })).toBeDefined();
 	expect(screen.getByRole("link", { name: "Sign in" })).toBeDefined();
+	expect(screen.queryByLabelText("First name")).toBeNull();
+	expect(screen.queryByLabelText("Last name")).toBeNull();
 });
 
 test("Sign Up Page pre-fills invite email and preserves invite return path", async () => {
@@ -81,12 +91,35 @@ test("Sign Up Page pre-fills invite email and preserves invite return path", asy
 
 	const emailInput = screen.getByLabelText("Email") as HTMLInputElement;
 	expect(emailInput.value).toBe("operator@example.com");
+	expect(screen.getByLabelText("First name")).toBeDefined();
+	expect(screen.getByLabelText("Last name")).toBeDefined();
 	const signInLink = screen.getByRole("link", {
 		name: "Sign in",
 	}) as HTMLAnchorElement;
 	expect(signInLink.getAttribute("href")).toBe(
 		"/sign-in?next=%2Finvite%2Finvite-123",
 	);
+});
+
+test("Sign Up Page requires first and last name for invite sign-up", async () => {
+	mockedSearchParams = new URLSearchParams({
+		email: "operator@example.com",
+		next: "/invite/invite-123",
+	});
+
+	render(await Page());
+
+	fireEvent.change(screen.getByLabelText("Password"), {
+		target: { value: "correct-horse" },
+	});
+	fireEvent.click(screen.getByRole("button", { name: "Sign up" }));
+
+	expect(
+		await screen.findByText(
+			"First and last name are required for team invites.",
+		),
+	).toBeDefined();
+	expect(signUpMock).not.toHaveBeenCalled();
 });
 
 test("Sign Up Page locks the form after success and redirects to sign in", async () => {
@@ -102,7 +135,17 @@ test("Sign Up Page locks the form after success and redirects to sign in", async
 	render(await Page());
 
 	const emailInput = screen.getByLabelText("Email") as HTMLInputElement;
+	const firstNameInput = screen.getByLabelText(
+		"First name",
+	) as HTMLInputElement;
+	const lastNameInput = screen.getByLabelText("Last name") as HTMLInputElement;
 	const passwordInput = screen.getByLabelText("Password") as HTMLInputElement;
+	fireEvent.change(firstNameInput, {
+		target: { value: "Ada" },
+	});
+	fireEvent.change(lastNameInput, {
+		target: { value: "Lovelace" },
+	});
 	fireEvent.change(passwordInput, {
 		target: { value: "correct-horse" },
 	});
@@ -114,12 +157,19 @@ test("Sign Up Page locks the form after success and redirects to sign in", async
 		email: "operator@example.com",
 		password: "correct-horse",
 		options: {
+			data: {
+				first_name: "Ada",
+				full_name: "Ada Lovelace",
+				last_name: "Lovelace",
+			},
 			emailRedirectTo:
 				"http://localhost:3000/auth/callback?next=%2Finvite%2Finvite-123",
 		},
 	});
 	expect(await screen.findAllByText("Account created")).toHaveLength(2);
 	expect(emailInput.disabled).toBe(true);
+	expect(firstNameInput.disabled).toBe(true);
+	expect(lastNameInput.disabled).toBe(true);
 	expect(passwordInput.disabled).toBe(true);
 	expect(screen.getByRole("button", { name: "Account created" })).toBeDefined();
 	expect(

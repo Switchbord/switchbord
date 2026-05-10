@@ -150,7 +150,13 @@
 			"submitting": "Creando cuenta...",
 			"submit": "Registrarse",
 			"alreadyHaveAccount": "¿Ya tienes una cuenta?",
-			"signIn": "Iniciar sesión"
+			"signIn": "Iniciar sesión",
+			"firstNameLabel": "Nombre",
+			"firstNamePlaceholder": "Ada",
+			"lastNameLabel": "Apellidos",
+			"lastNamePlaceholder": "Lovelace",
+			"nameDescription": "Tus compañeros verán este nombre en asignaciones e historial de auditoría.",
+			"nameRequiredError": "El nombre y los apellidos son obligatorios para invitaciones de equipo."
 		},
 		"forgotPassword": {
 			"eyebrow": "Recuperación de cuenta",

@@ -150,7 +150,13 @@
 			"submitting": "Criando conta...",
 			"submit": "Cadastrar",
 			"alreadyHaveAccount": "Já tem uma conta?",
-			"signIn": "Entrar"
+			"signIn": "Entrar",
+			"firstNameLabel": "Nome",
+			"firstNamePlaceholder": "Ada",
+			"lastNameLabel": "Sobrenome",
+			"lastNamePlaceholder": "Lovelace",
+			"nameDescription": "Sua equipe verá este nome em atribuições e no histórico de auditoria.",
+			"nameRequiredError": "Nome e sobrenome são obrigatórios para convites de equipe."
 		},
 		"forgotPassword": {
 			"eyebrow": "Recuperação de conta",

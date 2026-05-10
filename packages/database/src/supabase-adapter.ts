@@ -333,6 +333,7 @@ export {
 	listUserWorkspaces,
 	mergeWorkspaceMetadata,
 	normalizeEmail,
+	patchBillingSettingsInSupabase,
 	readSettingsMetadata,
 	resolveCallerWorkspaceFromSupabase,
 	resolveDeveloperEndpoints,

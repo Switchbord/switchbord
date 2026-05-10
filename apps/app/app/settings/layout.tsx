@@ -28,6 +28,7 @@ export default async function SettingsLayoutRoute({
 		userId: authState.userId,
 		email: authState.user?.email,
 		emailConfirmed: Boolean(authState.user?.email_confirmed_at),
+		userMetadata: authState.user?.user_metadata as Record<string, unknown>,
 	});
 	if (access.status === "no_workspace") {
 		redirect("/create-workspace" as never);

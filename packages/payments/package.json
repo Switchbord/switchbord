@@ -2,12 +2,18 @@
 	"name": "@repo/payments",
 	"version": "0.0.1",
 	"private": true,
+	"type": "module",
+	"main": "./index.ts",
+	"types": "./index.ts",
+	"exports": {
+		".": "./index.ts",
+		"./keys": "./keys.ts"
+	},
 	"scripts": {
 		"clean": "git clean -xdf .cache .turbo dist node_modules",
 		"typecheck": "tsc --noEmit"
 	},
 	"dependencies": {
-		"@stripe/agent-toolkit": "^0.9.0",
 		"@t3-oss/env-nextjs": "^0.13.10",
 		"server-only": "^0.0.1",
 		"stripe": "^20.4.1",

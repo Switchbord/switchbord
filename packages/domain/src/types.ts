@@ -380,6 +380,23 @@ export interface BillingSettings {
 	readonly invoiceReference: string;
 	readonly purchaseOrderNumber: string;
 	readonly taxId: string;
+	readonly businessName: string;
+	readonly taxCode: string;
+	readonly addressLine1: string;
+	readonly addressLine2: string;
+	readonly city: string;
+	readonly region: string;
+	readonly postalCode: string;
+	readonly country: string;
+	readonly stripeCustomerId: string;
+	readonly stripeSubscriptionId: string;
+	readonly stripeSubscriptionStatus: string;
+	readonly stripePriceId: string;
+	readonly stripeCurrentPeriodEnd: string;
+	readonly lastInvoiceUrl: string;
+	readonly lastInvoicePdfUrl: string;
+	readonly lastInvoiceStatus: string;
+	readonly billingPortalEnabled: boolean;
 }
 
 export interface DeveloperEndpoint {

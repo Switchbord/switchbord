@@ -135,6 +135,7 @@ import {
 	markConversationReadInSupabase,
 	markConversationUnreadInSupabase,
 	materializeCampaignRecipientsInSupabase,
+	patchBillingSettingsInSupabase,
 	pauseCampaignInSupabase,
 	previewCampaignMaterializationInSupabase,
 	processInboundWebhookInSupabase,
@@ -934,6 +935,7 @@ export const resolveOperatorWorkspaceAccess = async (input: {
 	readonly email?: string | null;
 	readonly emailConfirmed?: boolean;
 	readonly preferredWorkspaceId?: string | null;
+	readonly userMetadata?: Record<string, unknown> | null;
 }): Promise<OperatorAccessState> => {
 	return resolveOperatorAccessInSupabase(createAdminClient(), input);
 };
@@ -1065,6 +1067,7 @@ export const acceptWorkspaceInviteByTokenRaw = async (input: {
 	readonly token: string;
 	readonly userId: string;
 	readonly email: string;
+	readonly metadata?: Record<string, unknown> | null;
 }): Promise<WorkspaceMemberRole | null> => {
 	return acceptWorkspaceInviteByToken(createAdminClient(), input);
 };
@@ -1122,6 +1125,7 @@ export const acceptInviteByToken = async (input: {
 	readonly token: string;
 	readonly userId: string;
 	readonly email: string;
+	readonly metadata?: Record<string, unknown> | null;
 }): Promise<WorkspaceMemberRole | null> => {
 	return acceptWorkspaceInviteByToken(createAdminClient(), input);
 };
@@ -1365,6 +1369,13 @@ export const updateBillingSettings = async (
 	input: BillingSettings & { readonly workspaceId: string },
 ): Promise<SettingsOverview> => {
 	return updateBillingSettingsInSupabase(createAdminClient(), input);
+};
+
+export const patchBillingSettings = async (input: {
+	readonly workspaceId: string;
+	readonly billing: Partial<BillingSettings>;
+}): Promise<SettingsOverview> => {
+	return patchBillingSettingsInSupabase(createAdminClient(), input);
 };
 
 export const updateDeveloperIntegrations = async (

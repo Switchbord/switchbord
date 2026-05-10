@@ -150,7 +150,13 @@
 			"submitting": "正在创建账号...",
 			"submit": "注册",
 			"alreadyHaveAccount": "已有账号？",
-			"signIn": "登录"
+			"signIn": "登录",
+			"firstNameLabel": "名字",
+			"firstNamePlaceholder": "Ada",
+			"lastNameLabel": "姓氏",
+			"lastNamePlaceholder": "Lovelace",
+			"nameDescription": "你的团队成员会在分配和审计历史中看到此姓名。",
+			"nameRequiredError": "团队邀请需要填写名字和姓氏。"
 		},
 		"forgotPassword": {
 			"eyebrow": "账号恢复",

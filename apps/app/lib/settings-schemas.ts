@@ -170,13 +170,30 @@ export const customerDataSettingsSchema = z.object({
 	allowCsvExports: z.boolean(),
 });
 
+const optionalTrimmedString = (maxLength: number) =>
+	z.string().trim().max(maxLength).optional().default("");
+
 export const billingSettingsSchema = z.object({
 	planName: z.string().trim().min(2).max(80),
 	billingEmail: z.email(),
 	billingInterval: z.enum(["monthly", "annual"]),
 	invoiceReference: z.string().trim().min(2).max(40),
 	purchaseOrderNumber: z.string().trim().max(40),
-	taxId: z.string().trim().max(40),
+	taxId: z.string().trim().max(64),
+	businessName: z.string().trim().min(2).max(160),
+	taxCode: optionalTrimmedString(64),
+	addressLine1: optionalTrimmedString(160),
+	addressLine2: optionalTrimmedString(160),
+	city: optionalTrimmedString(80),
+	region: optionalTrimmedString(80),
+	postalCode: optionalTrimmedString(32),
+	country: z
+		.string()
+		.trim()
+		.max(2)
+		.transform((value) => value.toUpperCase())
+		.optional()
+		.default(""),
 });
 
 export const integrationInstallSchema = z.object({
