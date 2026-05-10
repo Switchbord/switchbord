@@ -5,7 +5,7 @@ export type AgentAutomationMode =
 	| "draft_only"
 	| "after_hours"
 	| "campaign_replies";
-export type AgentRuntimeKind = "internal" | "external_gb_agent";
+export type AgentRuntimeKind = "internal" | "external_switchbot";
 
 export type ResponseAgentSettings = {
 	readonly runtimeKind: AgentRuntimeKind;
@@ -42,7 +42,7 @@ const normalizeMode = (value: unknown): AgentAutomationMode =>
 		: "off";
 
 const normalizeRuntimeKind = (value: unknown): AgentRuntimeKind =>
-	value === "external_gb_agent" ? "external_gb_agent" : "internal";
+	value === "external_switchbot" ? "external_switchbot" : "internal";
 
 const normalizePath = (value: unknown): string => {
 	if (typeof value !== "string") return DEFAULT_GB_AGENT_HEALTH_PATH;

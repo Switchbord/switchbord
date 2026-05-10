@@ -312,20 +312,20 @@ export const AgentConfigForm = ({
 							</SelectTrigger>
 							<SelectContent>
 								<SelectItem value="internal">Switchbord internal</SelectItem>
-								<SelectItem value="external_gb_agent">
-									External GB agent
+								<SelectItem value="external_switchbot">
+									External SwitchBot
 								</SelectItem>
 							</SelectContent>
 						</Select>
 					</div>
 				</div>
-				{form.response_agent.runtimeKind === "external_gb_agent" ? (
+				{form.response_agent.runtimeKind === "external_switchbot" ? (
 					<div className="mt-4 grid gap-4 md:grid-cols-[2fr_1fr]">
 						<div className="space-y-2">
 							<Label htmlFor="response-agent-endpoint">External endpoint</Label>
 							<Input
 								id="response-agent-endpoint"
-								placeholder="https://gb-customer-agent-production.up.railway.app"
+								placeholder="https://your-switchbot.example.com"
 								type="url"
 								value={form.response_agent.endpointUrl}
 								onChange={(event) =>

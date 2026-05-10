@@ -49,13 +49,12 @@ describe("POST /api/agents", () => {
 				method: "POST",
 				headers: { "Content-Type": "application/json" },
 				body: JSON.stringify({
-					name: "GB responder",
+					name: "SwitchBot",
 					system_prompt: "Draft customer replies only.",
 					metadata: {
 						responseAgent: {
-							runtimeKind: "external_gb_agent",
-							endpointUrl:
-								"https://gb-customer-agent-production.up.railway.app",
+							runtimeKind: "external_switchbot",
+							endpointUrl: "https://your-switchbot.example.com",
 							healthPath: "/api/readyz",
 							mode: "campaign_replies",
 							campaignResponderEnabled: true,
@@ -72,8 +71,8 @@ describe("POST /api/agents", () => {
 			workspace_id: "workspace-1",
 			metadata: {
 				responseAgent: {
-					runtimeKind: "external_gb_agent",
-					endpointUrl: "https://gb-customer-agent-production.up.railway.app",
+					runtimeKind: "external_switchbot",
+					endpointUrl: "https://your-switchbot.example.com",
 					mode: "campaign_replies",
 					draftOnly: true,
 				},

@@ -98,8 +98,8 @@ describe("updateCampaignSettingsInSupabase", () => {
 				agentVersion: "futura-pilot:v1",
 				modelProvider: "anthropic",
 				modelId: "claude-3-5-haiku-20241022",
-				runtimeKind: "external_gb_agent",
-				endpointUrl: "https://gb-customer-agent.example",
+				runtimeKind: "external_switchbot",
+				endpointUrl: "https://switchbot.example.com",
 				mode: "campaign_replies",
 				draftOnly: true,
 			},
@@ -111,7 +111,7 @@ describe("updateCampaignSettingsInSupabase", () => {
 			responderAutomation: {
 				enabled: true,
 				agentId: "agent-1",
-				runtimeKind: "external_gb_agent",
+				runtimeKind: "external_switchbot",
 				draftOnly: true,
 			},
 		});
