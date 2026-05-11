@@ -263,6 +263,9 @@ const ConversationListPane = ({
 						conversation.messages[conversation.messages.length - 1];
 					const preview = lastMsg?.body ?? conversation.subject;
 					const hasUnread = conversation.unreadCount > 0;
+					const hasReview = Boolean(
+						conversation.review && !conversation.review.closedAt,
+					);
 					const muted = isMutedAt(conversation.mutedUntil);
 
 					return (
@@ -271,6 +274,7 @@ const ConversationListPane = ({
 							type="button"
 							onClick={() => onSelect(conversation.id)}
 							className={mobileConversationThreadRowClassName({
+								hasReview,
 								hasUnread,
 								isSelected,
 							})}

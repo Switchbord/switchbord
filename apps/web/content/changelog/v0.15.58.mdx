@@ -2,15 +2,15 @@
 title: v0.15.58
 version: v0.15.58
 date: 2026-05-11
-summary: Campaign opt-out replies now preserve the friendly acknowledgement before archiving, and campaign launches can require rendered-body sanity checks.
+summary: Inbox conversations can be flagged for review, highlighted in purple, and closed by assigned operators with a required internal note.
 ---
 
-## What's fixed
+## What's new
 
-- STOP / opt-out replies no longer auto-archive a conversation before the friendly acknowledgement can be queued or sent.
-- Added a journey `archive_conversation` node so opt-out acknowledgement journeys can explicitly send the acknowledgement and then archive in order.
-- Campaign metadata can now require a rendered-body sanity check before launch, preventing malformed preview bodies with leftover template braces.
+- Added a purple Review button in the inbox conversation header that applies the persistent Review conversation tag.
+- Active review requests now highlight conversation rows in purple while preserving the Review tag after closure.
+- Assigned operators can close a review from the conversation header and must add a short note before the active highlight is cleared.
 
-## Notes
+## Data model
 
-This release follows the Porto Rhoca SWITCH5 campaign QA incident where a customer-visible acknowledgement path was bypassed by generic STOP auto-archive behavior.
+- Added `conversation_review_requests` to track who requested review, who closed it, closure timestamps, and the internal note linked to the close action.

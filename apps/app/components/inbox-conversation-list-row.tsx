@@ -48,6 +48,9 @@ const ConversationListRowComponent = ({
 	const previewAlignmentClass =
 		preview.direction === "outbound" ? "text-right" : "text-left";
 	const hasUnread = conversation.unreadCount > 0;
+	const hasActiveReview = Boolean(
+		conversation.review && !conversation.review.closedAt,
+	);
 	const muted = isMutedAt(conversation.mutedUntil);
 	const mutedTitle = conversation.mutedUntil
 		? conversation.mutedUntil === "infinity"
@@ -55,8 +58,19 @@ const ConversationListRowComponent = ({
 			: mutedLabel
 		: undefined;
 	const hasMetaAttribution = conversation.attribution?.sourceType === "ad";
-	const visibleLabels = labels?.slice(0, 3) ?? [];
-	const overflowCount = labels && labels.length > 3 ? labels.length - 3 : 0;
+	const resolvedLabels =
+		labels && labels.length > 0
+			? labels
+			: conversation.tags.map((tag) => ({
+					id: tag.id,
+					workspace_id: "",
+					name: tag.label,
+					color: tag.label.toLowerCase() === "review" ? "#7c3aed" : "#6366f1",
+					created_at: conversation.lastMessageAt,
+				}));
+	const visibleLabels = resolvedLabels.slice(0, 3);
+	const overflowCount =
+		resolvedLabels.length > 3 ? resolvedLabels.length - 3 : 0;
 
 	return (
 		<button
@@ -64,8 +78,10 @@ const ConversationListRowComponent = ({
 			type="button"
 			onClick={() => onSelect(conversation.id)}
 			data-selected={isSelected}
+			data-review={hasActiveReview ? "true" : undefined}
 			data-unread={hasUnread ? "true" : undefined}
 			className={desktopConversationThreadRowClassName({
+				hasReview: hasActiveReview,
 				hasUnread,
 				isSelected,
 			})}
@@ -193,6 +209,8 @@ const propsEqual = (
 	next: ConversationListRowProps,
 ) =>
 	prev.conversation === next.conversation &&
+	prev.conversation.review?.id === next.conversation.review?.id &&
+	prev.conversation.review?.closedAt === next.conversation.review?.closedAt &&
 	prev.isSelected === next.isSelected &&
 	prev.locale === next.locale &&
 	prev.mutedLabel === next.mutedLabel &&
