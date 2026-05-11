@@ -308,7 +308,39 @@ const META_FIELDS = [
 	"mediaType",
 	"clientMessageId",
 	"client_message_id",
+	"replyKind",
+	"flowResponseRedacted",
+	"flowResponseParseError",
 ] as const;
+
+const FLOW_RESPONSE_HIDDEN_KEYS = new Set([
+	"flow_token",
+	"flowToken",
+	"screen",
+	"screen_id",
+	"screenId",
+]);
+
+const sanitizeFlowResponseForCache = (value: unknown): unknown => {
+	if (Array.isArray(value)) {
+		const entries = value
+			.map((entry) => sanitizeFlowResponseForCache(entry))
+			.filter((entry) => entry !== undefined);
+		return entries.length > 0 ? entries : undefined;
+	}
+	if (!isRecord(value)) {
+		return sanitizeJsonField(value);
+	}
+	const sanitized: SerializableRecord = {};
+	for (const [key, entry] of Object.entries(value)) {
+		if (FLOW_RESPONSE_HIDDEN_KEYS.has(key)) continue;
+		const jsonValue = sanitizeFlowResponseForCache(entry);
+		if (jsonValue !== undefined) {
+			sanitized[key] = jsonValue as SerializableRecord[string];
+		}
+	}
+	return Object.keys(sanitized).length > 0 ? sanitized : undefined;
+};
 
 const pickMessageFields = (
 	message: Record<string, unknown>,
@@ -348,9 +380,12 @@ const sanitizeMeta = (value: unknown): SerializableRecord | undefined => {
 
 	const meta: SerializableRecord = {};
 	for (const field of META_FIELDS) {
-		const jsonValue = sanitizeJsonField(value[field]);
+		const jsonValue =
+			field === "flowResponseRedacted"
+				? sanitizeFlowResponseForCache(value[field])
+				: sanitizeJsonField(value[field]);
 		if (jsonValue !== undefined) {
-			meta[field] = jsonValue;
+			meta[field] = jsonValue as SerializableRecord[string];
 		}
 	}
 	return Object.keys(meta).length > 0 ? meta : undefined;
