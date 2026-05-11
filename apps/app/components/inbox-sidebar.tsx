@@ -574,6 +574,7 @@ const InnerSidebar = ({
 	// don't see new prop identities on every parent render.
 	const mutedLabel = t("muted");
 	const mutedIndefinitelyLabel = t("mutedIndefinitely");
+	const metaAdLabel = t("metaAdLabel");
 	const assignedToLabel = useCallback(
 		({ name }: { name: string }) => t("assignedTo", { name }),
 		[t],
@@ -868,6 +869,7 @@ const InnerSidebar = ({
 									locale={locale}
 									mutedLabel={mutedLabel}
 									mutedIndefinitelyLabel={mutedIndefinitelyLabel}
+									metaAdLabel={metaAdLabel}
 									assignedToLabel={assignedToLabel}
 									moreLabelsLabel={moreLabelsLabel}
 									unreadCountLabel={unreadCountLabel}

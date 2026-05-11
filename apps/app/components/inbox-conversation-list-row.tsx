@@ -4,7 +4,8 @@ import type { ConversationLabel } from "@repo/database";
 import { RelativeTime } from "@repo/design-system/components/ui/relative-time";
 import { cn } from "@repo/design-system/lib/utils";
 import type { Conversation } from "@repo/domain";
-import { BellOff, MousePointerClickIcon } from "lucide-react";
+import { BellOff } from "lucide-react";
+import Image from "next/image";
 import { memo, useMemo } from "react";
 import { isMutedAt } from "./inbox/conversation-actions-menu";
 import { desktopConversationThreadRowClassName } from "./inbox/thread-row-styles";
@@ -19,6 +20,7 @@ export interface ConversationListRowProps {
 	readonly locale: string;
 	readonly mutedLabel: string;
 	readonly mutedIndefinitelyLabel: string;
+	readonly metaAdLabel: string;
 	readonly assignedToLabel: (input: { name: string }) => string;
 	readonly moreLabelsLabel: (input: { count: string }) => string;
 	readonly unreadCountLabel: (input: { count: string }) => string;
@@ -32,6 +34,7 @@ const ConversationListRowComponent = ({
 	locale,
 	mutedLabel,
 	mutedIndefinitelyLabel,
+	metaAdLabel,
 	assignedToLabel,
 	moreLabelsLabel,
 	unreadCountLabel,
@@ -81,11 +84,20 @@ const ConversationListRowComponent = ({
 					</span>
 					{hasMetaAttribution ? (
 						<span
+							aria-label={metaAdLabel}
 							className="inline-flex shrink-0 items-center gap-1 rounded-full border border-blue-500/20 bg-blue-50 px-1.5 py-0 text-[10px] font-medium text-blue-700 dark:bg-blue-500/10 dark:text-blue-300"
-							title="From Meta ad"
+							role="img"
+							title={metaAdLabel}
 						>
-							<MousePointerClickIcon className="size-3" />
-							Meta
+							<Image
+								alt=""
+								aria-hidden="true"
+								className="size-3"
+								height={12}
+								src="/brand/meta.svg"
+								width={12}
+							/>
+							<span aria-hidden="true">Meta</span>
 						</span>
 					) : null}
 					{muted ? (
@@ -185,6 +197,7 @@ const propsEqual = (
 	prev.locale === next.locale &&
 	prev.mutedLabel === next.mutedLabel &&
 	prev.mutedIndefinitelyLabel === next.mutedIndefinitelyLabel &&
+	prev.metaAdLabel === next.metaAdLabel &&
 	prev.assignedToLabel === next.assignedToLabel &&
 	prev.moreLabelsLabel === next.moreLabelsLabel &&
 	prev.unreadCountLabel === next.unreadCountLabel &&

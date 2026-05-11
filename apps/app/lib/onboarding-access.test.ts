@@ -62,14 +62,14 @@ describe("onboarding access", () => {
 		).toBe(false);
 	});
 
-	it("still shows getting started to admins until onboarding is complete", () => {
+	it("does not trap admins in setup when workspace channels are already established", () => {
 		expect(
 			shouldShowGettingStartedFlow({
 				role: "admin",
 				onboardingComplete: false,
 				checklist: establishedChecklist,
 			}),
-		).toBe(true);
+		).toBe(false);
 	});
 
 	it("does not show getting started once onboarding is complete", () => {

@@ -1,6 +1,8 @@
 import { auth } from "@repo/auth/server";
 import { getRuntimeStatus, getSettingsOverview } from "@repo/database";
+import { Button } from "@repo/design-system/components/ui/button";
 import type { Route } from "next";
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import { AppShell } from "@/components/app-shell";
@@ -53,6 +55,11 @@ const GettingStartedPage = async () => {
 				{ label: t("breadcrumbs.settings"), href: "/settings" as Route },
 				{ label: t("breadcrumbs.current") },
 			]}
+			actions={
+				<Button asChild variant="outline">
+					<Link href={"/inbox" as Route}>{t("actions.goToInbox")}</Link>
+				</Button>
+			}
 			description={t("description")}
 			runtimeStatus={runtimeStatus}
 			title={t("title")}

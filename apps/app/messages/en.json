@@ -940,6 +940,9 @@
 		"breadcrumbs": {
 			"settings": "Settings",
 			"current": "Getting started"
+		},
+		"actions": {
+			"goToInbox": "Go to inbox"
 		}
 	},
 	"inbox": {
@@ -990,6 +993,7 @@
 			},
 			"muted": "Muted",
 			"mutedIndefinitely": "Muted indefinitely",
+			"metaAdLabel": "From Meta ad",
 			"assignedTo": "Assigned to {name}",
 			"moreLabels": "+{count} more",
 			"unreadCount": "{count} unread",

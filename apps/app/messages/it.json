@@ -940,6 +940,9 @@
 		"breadcrumbs": {
 			"settings": "Impostazioni",
 			"current": "Primi passi"
+		},
+		"actions": {
+			"goToInbox": "Vai alla inbox"
 		}
 	},
 	"inbox": {
@@ -975,6 +978,7 @@
 			},
 			"muted": "Silenz.,",
 			"mutedIndefinitely": "Silenz. a tempo indeterminato",
+			"metaAdLabel": "From Meta ad",
 			"assignedTo": "Assegnata a {name}",
 			"moreLabels": "+{count} altre",
 			"unreadCount": "{count} non lette",

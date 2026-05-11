@@ -69,6 +69,7 @@ const baseProps = {
 	locale: "en",
 	mutedLabel: "Muted",
 	mutedIndefinitelyLabel: "Muted indefinitely",
+	metaAdLabel: "From Meta ad",
 	assignedToLabel: ({ name }: { name: string }) => `Assigned to ${name}`,
 	moreLabelsLabel: ({ count }: { count: string }) => `+${count} more`,
 	unreadCountLabel: ({ count }: { count: string }) => `${count} unread`,
@@ -91,7 +92,7 @@ describe("ConversationListRow activity timestamp", () => {
 		);
 	});
 
-	it("shows a Meta ad source indicator for CTWA-attributed conversations", () => {
+	it("shows an accessible Meta logo source indicator for CTWA-attributed conversations", () => {
 		const conversation = makeConversation({
 			id: "meta-ad",
 			lastMessageAt: "2026-05-01T10:00:00Z",
@@ -102,11 +103,13 @@ describe("ConversationListRow activity timestamp", () => {
 			},
 		});
 
-		const { getByText } = renderWithIntl(
+		const { getByLabelText } = renderWithIntl(
 			<ConversationListRow {...baseProps} conversation={conversation} />,
 		);
 
-		expect(getByText("Meta")).toBeTruthy();
+		const indicator = getByLabelText("From Meta ad");
+		expect(indicator).toBeTruthy();
+		expect(indicator.querySelector('img[src="/brand/meta.svg"]')).toBeTruthy();
 	});
 });
 
