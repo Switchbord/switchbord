@@ -137,6 +137,7 @@ export const completeOutboxJobInSupabase = async (
 			last_error: null,
 		})
 		.eq("id", jobId)
+		.eq("status", "running")
 		.select("*")
 		.maybeSingle();
 
@@ -168,6 +169,7 @@ export const failOutboxJobInSupabase = async (
 		.from("outbox_jobs")
 		.update(updatePayload)
 		.eq("id", jobId)
+		.eq("status", "running")
 		.select("*")
 		.maybeSingle();
 
@@ -183,12 +185,15 @@ export const rateLimitOutboxJobInSupabase = async (
 	jobId: string,
 	retryAfterIso: string,
 ): Promise<OutboxJob | null> => {
-	// Step 1: read the current attempts value
+	// Step 1: read the current attempts value only while the worker still owns
+	// the lease. A STOP AI cancellation can flip running -> cancelled while the
+	// worker is handling a provider error; do not resurrect cancelled rows.
 	// biome-ignore lint/suspicious/noExplicitAny: Supabase dynamic query builder
 	const readResult = await (admin as any)
 		.from("outbox_jobs")
 		.select("attempts")
 		.eq("id", jobId)
+		.eq("status", "running")
 		.maybeSingle();
 
 	const currentAttempts: number =
@@ -196,7 +201,7 @@ export const rateLimitOutboxJobInSupabase = async (
 			? readResult.data.attempts
 			: 0;
 
-	// Step 2: write rate_limited status + incremented attempts
+	// Step 2: write rate_limited status + incremented attempts.
 	// biome-ignore lint/suspicious/noExplicitAny: Supabase dynamic query builder
 	const updateResult = await (admin as any)
 		.from("outbox_jobs")
@@ -206,6 +211,7 @@ export const rateLimitOutboxJobInSupabase = async (
 			attempts: currentAttempts + 1,
 		})
 		.eq("id", jobId)
+		.eq("status", "running")
 		.select("*")
 		.maybeSingle();
 
@@ -214,6 +220,22 @@ export const rateLimitOutboxJobInSupabase = async (
 	}
 
 	return updateResult.data ? mapOutboxRow(updateResult.data) : null;
+};
+
+const isOutboxJobCancelled = async (
+	admin: SupabaseClient<Database>,
+	input: { readonly jobId: string; readonly workspaceId: string },
+): Promise<boolean> => {
+	const result = await admin
+		.from("outbox_jobs")
+		.select("id, status")
+		.eq("id", input.jobId)
+		.eq("workspace_id", input.workspaceId)
+		.maybeSingle();
+	if (result.error) {
+		throw new Error(`read outbox cancellation state: ${result.error.message}`);
+	}
+	return result.data?.status === "cancelled";
 };
 
 export const executeOutboxJobInSupabase = async (
@@ -236,6 +258,13 @@ export const executeOutboxJobInSupabase = async (
 	const job = jobResult.data;
 	if (!job) {
 		throw new Error(`outbox job ${jobId} not found`);
+	}
+
+	if (job.status !== "running") {
+		return {
+			jobType: job.job_type,
+			summary: `skipped outbox job ${jobId}: status ${job.status}`,
+		};
 	}
 
 	const payload = extractPayloadRecord(job.payload);
@@ -328,6 +357,11 @@ export const executeOutboxJobInSupabase = async (
 			contactId,
 			channelId: channelId ?? "",
 			triggerContext,
+			isCancelled: () =>
+				isOutboxJobCancelled(admin, {
+					jobId,
+					workspaceId: job.workspace_id,
+				}),
 		});
 		return {
 			jobType: job.job_type,
@@ -371,6 +405,11 @@ export const executeOutboxJobInSupabase = async (
 			journeyRunWaitId,
 			workspaceId: job.workspace_id,
 			wait,
+			isCancelled: () =>
+				isOutboxJobCancelled(admin, {
+					jobId,
+					workspaceId: job.workspace_id,
+				}),
 			inboundPayload: {
 				buttonId,
 				text,

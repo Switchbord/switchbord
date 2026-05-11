@@ -9,6 +9,17 @@
 import { createBrowserSupabaseClient } from "@repo/auth/client";
 import type { ConversationLabel } from "@repo/database";
 import { EmptyState } from "@repo/design-system/components/empty-state";
+import {
+	AlertDialog,
+	AlertDialogAction,
+	AlertDialogCancel,
+	AlertDialogContent,
+	AlertDialogDescription,
+	AlertDialogFooter,
+	AlertDialogHeader,
+	AlertDialogTitle,
+	AlertDialogTrigger,
+} from "@repo/design-system/components/ui/alert-dialog";
 import { Button } from "@repo/design-system/components/ui/button";
 import {
 	Dialog,
@@ -33,6 +44,7 @@ import { Separator } from "@repo/design-system/components/ui/separator";
 import { Textarea } from "@repo/design-system/components/ui/textarea";
 import { ConversationStatusBadge } from "@repo/design-system/components/whatsapp/conversation-status-badge";
 import { ServiceWindowBadge } from "@repo/design-system/components/whatsapp/service-window-badge";
+import { cn } from "@repo/design-system/lib/utils";
 import type {
 	ChannelSettingsSummary,
 	Conversation,
@@ -54,6 +66,7 @@ import {
 	KeyboardIcon,
 	MessageSquareIcon,
 	MessageSquarePlusIcon,
+	OctagonAlertIcon,
 	PaperclipIcon,
 	PencilIcon,
 	SendIcon,
@@ -101,6 +114,7 @@ import {
 } from "@/lib/msn-popup-notifications";
 import { syncNotificationPrefsFromUserSettings } from "@/lib/notification-prefs";
 import type { SavedViewFilters } from "@/lib/saved-views";
+import { formatStopAiResult } from "@/lib/stop-ai";
 import {
 	getTemplateDisplayName,
 	groupTemplatesByCategory,
@@ -937,6 +951,10 @@ export const InboxWorkspace = ({
 		null,
 	);
 	const [sendError, setSendError] = useState<string | null>(null);
+	const [stopAiStatus, setStopAiStatus] = useState<{
+		kind: "idle" | "stopping" | "stopped" | "error";
+		message?: string;
+	}>({ kind: "idle" });
 	const [isRefreshingConversation, setIsRefreshingConversation] =
 		useState(false);
 	const [unreadOnly, setUnreadOnly] = useState(false);
@@ -1904,6 +1922,39 @@ export const InboxWorkspace = ({
 
 	// When the Archive section is activated, load archived conversations into
 	// localConversations so filterConversations can split them client-side.
+	const stopAiResponses = useCallback(async () => {
+		if (stopAiStatus.kind === "stopping") return;
+		setStopAiStatus({ kind: "stopping" });
+		try {
+			const response = await fetch("/api/ai/stop", {
+				method: "POST",
+				cache: "no-store",
+			});
+			const payload = (await response.json().catch(() => null)) as
+				| Parameters<typeof formatStopAiResult>[0]
+				| { error?: string }
+				| null;
+			if (!response.ok || !payload || !("ok" in payload)) {
+				setStopAiStatus({
+					kind: "error",
+					message: "Unable to stop AI responses.",
+				});
+				return;
+			}
+			const message = formatStopAiResult(payload);
+			setStopAiStatus({ kind: "stopped", message });
+			void refreshConversations();
+		} catch (error) {
+			setStopAiStatus({
+				kind: "error",
+				message:
+					error instanceof Error
+						? error.message
+						: "Unable to stop AI responses.",
+			});
+		}
+	}, [refreshConversations, stopAiStatus.kind]);
+
 	const [archivedLoaded, setArchivedLoaded] = useState(false);
 	const handleShowArchivedChange = useCallback(
 		async (showArchived: boolean) => {
@@ -3305,7 +3356,54 @@ export const InboxWorkspace = ({
 					</span>
 				) : null}
 			</div>
-			<div className="ml-auto flex items-center gap-2">
+			<div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+				{stopAiStatus.message ? (
+					<span
+						className={cn(
+							"max-w-sm rounded-full border px-3 py-1.5 text-xs font-medium",
+							stopAiStatus.kind === "error"
+								? "border-destructive/30 bg-destructive/10 text-destructive"
+								: "border-amber-500/30 bg-amber-50 text-amber-700 dark:bg-amber-500/10 dark:text-amber-300",
+						)}
+					>
+						{stopAiStatus.message}
+					</span>
+				) : null}
+				<AlertDialog>
+					<AlertDialogTrigger asChild>
+						<Button
+							size="sm"
+							variant="destructive"
+							className="h-9 px-5 font-bold tracking-wide"
+							disabled={stopAiStatus.kind === "stopping"}
+						>
+							<OctagonAlertIcon data-icon="inline-start" />
+							{stopAiStatus.kind === "stopping" ? "STOPPING AI" : "STOP AI"}
+						</Button>
+					</AlertDialogTrigger>
+					<AlertDialogContent>
+						<AlertDialogHeader>
+							<AlertDialogTitle>
+								Disabilita tutta l'automazione AI
+							</AlertDialogTitle>
+							<AlertDialogDescription>
+								Questa azione disattiva immediatamente l'auto-reply AI per tutti
+								i canali del workspace. È un'operazione distruttiva e a livello
+								di workspace: per riattivare l'AI dovrai abilitare manualmente
+								l'auto-reply su ciascun canale.
+							</AlertDialogDescription>
+						</AlertDialogHeader>
+						<AlertDialogFooter>
+							<AlertDialogCancel>Annulla</AlertDialogCancel>
+							<AlertDialogAction
+								onClick={() => void stopAiResponses()}
+								className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+							>
+								Sì, ferma l'AI
+							</AlertDialogAction>
+						</AlertDialogFooter>
+					</AlertDialogContent>
+				</AlertDialog>
 				{notificationPermissionPrompt}
 				<Button size="sm" onClick={() => setNewConversationOpen(true)}>
 					<MessageSquarePlusIcon data-icon="inline-start" />
@@ -3408,7 +3506,54 @@ export const InboxWorkspace = ({
 					onDismiss={dismissPopupNotification}
 				/>
 				<div className="flex h-full w-full flex-col pb-14">
-					<div className="flex items-center justify-end border-b border-border/70 bg-background px-4 py-2">
+					<div className="flex flex-wrap items-center justify-end gap-2 border-b border-border/70 bg-background px-4 py-2">
+						{stopAiStatus.message ? (
+							<span
+								className={cn(
+									"rounded-full border px-3 py-1.5 text-xs font-medium",
+									stopAiStatus.kind === "error"
+										? "border-destructive/30 bg-destructive/10 text-destructive"
+										: "border-amber-500/30 bg-amber-50 text-amber-700 dark:bg-amber-500/10 dark:text-amber-300",
+								)}
+							>
+								{stopAiStatus.message}
+							</span>
+						) : null}
+						<AlertDialog>
+							<AlertDialogTrigger asChild>
+								<Button
+									size="sm"
+									variant="destructive"
+									className="font-bold tracking-wide"
+									disabled={stopAiStatus.kind === "stopping"}
+								>
+									<OctagonAlertIcon data-icon="inline-start" />
+									{stopAiStatus.kind === "stopping" ? "STOPPING AI" : "STOP AI"}
+								</Button>
+							</AlertDialogTrigger>
+							<AlertDialogContent>
+								<AlertDialogHeader>
+									<AlertDialogTitle>
+										Disabilita tutta l'automazione AI
+									</AlertDialogTitle>
+									<AlertDialogDescription>
+										Questa azione disattiva immediatamente l'auto-reply AI per
+										tutti i canali del workspace. È un'operazione distruttiva e
+										a livello di workspace: per riattivare l'AI dovrai abilitare
+										manualmente l'auto-reply su ciascun canale.
+									</AlertDialogDescription>
+								</AlertDialogHeader>
+								<AlertDialogFooter>
+									<AlertDialogCancel>Annulla</AlertDialogCancel>
+									<AlertDialogAction
+										onClick={() => void stopAiResponses()}
+										className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+									>
+										Sì, ferma l'AI
+									</AlertDialogAction>
+								</AlertDialogFooter>
+							</AlertDialogContent>
+						</AlertDialog>
 						<Button size="sm" onClick={() => setNewConversationOpen(true)}>
 							<MessageSquarePlusIcon data-icon="inline-start" />
 							{t("newMessage")}

@@ -232,12 +232,17 @@ const resolveButtonRouteTarget = (
 	return directTarget ?? null;
 };
 
+type JourneyCancellationGuard = () => Promise<boolean>;
+
+const defaultCancellationGuard: JourneyCancellationGuard = async () => false;
+
 const executeLoop = async (
 	admin: SupabaseClient<Database>,
 	run: JourneyRunRow,
 	startNodeId: string,
 	graph: JourneyGraph,
-): Promise<"completed" | "waiting" | "failed"> => {
+	isCancelled: JourneyCancellationGuard = defaultCancellationGuard,
+): Promise<"completed" | "waiting" | "failed" | "cancelled"> => {
 	let currentNodeId: string | null = startNodeId;
 	// biome-ignore lint/suspicious/noExplicitAny: runtime context mutated across nodes
 	const currentContext = { ...(run.context as any) };
@@ -246,6 +251,15 @@ const executeLoop = async (
 	let steps = 0;
 
 	while (currentNodeId && steps < MAX_STEPS) {
+		if (await isCancelled()) {
+			// biome-ignore lint/suspicious/noExplicitAny: dynamic admin query
+			await (admin as any)
+				.from("journey_runs")
+				.update({ status: "cancelled", updated_at: nowIso() })
+				.eq("id", run.id)
+				.eq("workspace_id", run.workspace_id);
+			return "cancelled";
+		}
 		steps++;
 		const node = graph.nodes.find((n: JourneyNode) => n.id === currentNodeId) as
 			| JourneyNode
@@ -278,6 +292,17 @@ const executeLoop = async (
 		try {
 			const nodeData = node.data;
 
+			const abortIfCancelled = async () => {
+				if (!(await isCancelled())) return false;
+				// biome-ignore lint/suspicious/noExplicitAny: dynamic admin query
+				await (admin as any)
+					.from("journey_runs")
+					.update({ status: "cancelled", updated_at: nowIso() })
+					.eq("id", run.id)
+					.eq("workspace_id", run.workspace_id);
+				return true;
+			};
+
 			switch (nodeData.type) {
 				case "trigger": {
 					currentNodeId = getNextNodeId(graph, node.id);
@@ -286,6 +311,7 @@ const executeLoop = async (
 
 				case "send_interactive": {
 					const cfg = nodeData.config;
+					if (await abortIfCancelled()) return "cancelled";
 					// Find or create conversation for this contact + channel
 					const conv = await findOrCreateConversation(admin, {
 						workspaceId: run.workspace_id,
@@ -294,6 +320,7 @@ const executeLoop = async (
 						timestamp: nowIso(),
 					});
 
+					if (await abortIfCancelled()) return "cancelled";
 					await appendOutboundMessageInSupabase(
 						admin,
 						conv.id,
@@ -314,6 +341,7 @@ const executeLoop = async (
 
 				case "send_text": {
 					const cfg = nodeData.config;
+					if (await abortIfCancelled()) return "cancelled";
 					const conv = await findOrCreateConversation(admin, {
 						workspaceId: run.workspace_id,
 						channelId: requireRunChannelId(run, node.id),
@@ -321,6 +349,7 @@ const executeLoop = async (
 						timestamp: nowIso(),
 					});
 
+					if (await abortIfCancelled()) return "cancelled";
 					await appendOutboundMessageInSupabase(
 						admin,
 						conv.id,
@@ -338,6 +367,7 @@ const executeLoop = async (
 
 				case "send_url_button": {
 					const cfg = nodeData.config;
+					if (await abortIfCancelled()) return "cancelled";
 					const conv = await findOrCreateConversation(admin, {
 						workspaceId: run.workspace_id,
 						channelId: requireRunChannelId(run, node.id),
@@ -345,6 +375,7 @@ const executeLoop = async (
 						timestamp: nowIso(),
 					});
 
+					if (await abortIfCancelled()) return "cancelled";
 					await appendOutboundMessageInSupabase(
 						admin,
 						conv.id,
@@ -494,12 +525,14 @@ const executeLoop = async (
 				case "send_template": {
 					// Template dispatch: use appendOutboundMessageInSupabase
 					const cfg = nodeData.config;
+					if (await abortIfCancelled()) return "cancelled";
 					const conv = await findOrCreateConversation(admin, {
 						workspaceId: run.workspace_id,
 						channelId: requireRunChannelId(run, node.id),
 						contactId: run.contact_id,
 						timestamp: nowIso(),
 					});
+					if (await abortIfCancelled()) return "cancelled";
 					await appendOutboundMessageInSupabase(
 						admin,
 						conv.id,
@@ -516,6 +549,7 @@ const executeLoop = async (
 
 				case "send_flow": {
 					const cfg = nodeData.config;
+					if (await abortIfCancelled()) return "cancelled";
 					if (!run.channel_id) {
 						throw new Error("journey_flow_channel_required");
 					}
@@ -538,6 +572,7 @@ const executeLoop = async (
 					const flowToken = resolveFlowTokenForNode(run.id, node.id, cfg);
 					const screen = cfg.startScreenId ?? resolvedFlow.firstScreenId;
 
+					if (await abortIfCancelled()) return "cancelled";
 					await appendOutboundMessageInSupabase(
 						admin,
 						conv.id,
@@ -728,8 +763,12 @@ export const startJourneyRun = async (
 		contactId: string;
 		channelId: string;
 		triggerContext: Record<string, unknown>;
+		isCancelled?: JourneyCancellationGuard;
 	},
-): Promise<{ runId: string; status: "completed" | "waiting" | "failed" }> => {
+): Promise<{
+	runId: string;
+	status: "completed" | "waiting" | "failed" | "cancelled";
+}> => {
 	// Load the latest published journey version
 	// biome-ignore lint/suspicious/noExplicitAny: journey_versions graph column is jsonb
 	const versionResult = await (admin as any)
@@ -796,7 +835,13 @@ export const startJourneyRun = async (
 		context: input.triggerContext ?? {},
 	};
 
-	const status = await executeLoop(admin, run, triggerNode.id, graph);
+	const status = await executeLoop(
+		admin,
+		run,
+		triggerNode.id,
+		graph,
+		input.isCancelled,
+	);
 	return { runId, status };
 };
 
@@ -810,6 +855,7 @@ export const resumeJourneyRun = async (
 		journeyRunWaitId: string;
 		workspaceId: string;
 		wait?: JourneyRunWaitSnapshot | null;
+		isCancelled?: JourneyCancellationGuard;
 		inboundPayload: {
 			replyType?: "button" | "text" | "flow" | string | null;
 			buttonId?: string | null;
@@ -821,7 +867,7 @@ export const resumeJourneyRun = async (
 			campaignRecipientId?: string | null;
 		};
 	},
-): Promise<{ status: "completed" | "waiting" | "failed" }> => {
+): Promise<{ status: "completed" | "waiting" | "failed" | "cancelled" }> => {
 	// Prefer the live row when present, but allow webhook/outbox to pass a complete
 	// snapshot so a safely claimed/deleted wait can still resume reliably.
 	// biome-ignore lint/suspicious/noExplicitAny: journey_run_waits not in generated types
@@ -940,7 +986,13 @@ export const resumeJourneyRun = async (
 	const resumeNodeId =
 		resolveButtonRouteTarget(graph, wait.wait_node_id, normalizedButtonId) ??
 		wait.resume_node_id;
-	const status = await executeLoop(admin, run, resumeNodeId, graph);
+	const status = await executeLoop(
+		admin,
+		run,
+		resumeNodeId,
+		graph,
+		input.isCancelled,
+	);
 
 	if (status === "completed" || status === "waiting") {
 		// Delete only after successful resume. If the webhook already claimed the row
