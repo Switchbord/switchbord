@@ -8,6 +8,7 @@ import {
 type Row = Record<string, unknown>;
 
 type FakeDb = {
+	responder_runs: Row[];
 	campaigns: Row[];
 	campaign_recipients: Row[];
 	contacts: Row[];
@@ -44,6 +45,7 @@ const createResponderOutput = (overrides: Row = {}) => ({
 });
 
 const createBaseDb = (overrides: Partial<FakeDb> = {}): FakeDb => ({
+	responder_runs: [],
 	campaigns: [
 		{
 			id: "campaign-1",
@@ -202,10 +204,10 @@ const createFakeAdmin = (db: FakeDb) => {
 			}));
 
 			// Simulate DB-level unique index on (workspace_id, idempotency_key)
-			if (this.table === "message_drafts") {
+			if (this.table === "message_drafts" || this.table === "responder_runs") {
 				for (const newRow of rows) {
 					if (newRow.idempotency_key != null) {
-						const duplicate = db.message_drafts.find(
+						const duplicate = db[this.table].find(
 							(r) =>
 								r.workspace_id === newRow.workspace_id &&
 								r.idempotency_key === newRow.idempotency_key,
@@ -972,6 +974,18 @@ describe("BORD-567 — futura pilot runner executor integration", () => {
 		// Safety: no outbound sends
 		expect(db.messages).toHaveLength(2); // outbound-1 + inbound-1 — unchanged
 		expect(db.outbox_jobs).toEqual([]);
+		expect(db.responder_runs).toHaveLength(1);
+		expect(db.responder_runs[0]).toMatchObject({
+			workspace_id: "ws-1",
+			conversation_id: "conversation-1",
+			inbound_message_id: "inbound-1",
+			draft_id: draft.id,
+			responder_type: "campaign",
+			finalizer_action: "created_draft",
+			review_outcome: "pending",
+			route: "draft_reply",
+			intent: "campaign_positive_interest",
+		});
 	});
 
 	it("consent-blocked: executor is NOT called and no draft is created (models the adapter-level pre-execution guard)", async () => {
