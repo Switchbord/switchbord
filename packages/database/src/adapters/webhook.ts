@@ -22,6 +22,10 @@ import { readWorkspaceSecret } from "../vault-store";
 import { executeCampaignResponseRouteInSupabase } from "./campaigns";
 import { recordConsentEventInSupabase } from "./consent";
 import { upsertInboundContact } from "./contacts";
+import {
+	addLabelToConversation,
+	getOrCreateConversationLabel,
+} from "./conversation-labels";
 import { readConversationActionColumns } from "./conversations";
 import { redactFlowResponseForStorage } from "./flow-response-redaction";
 import type { JourneyRunWaitSnapshot } from "./journey-engine";
@@ -291,6 +295,71 @@ export const queueJourneyResumeForInboundReply = async (
 	);
 
 	return true;
+};
+
+const safeSha256Hex = async (
+	value: string | undefined,
+): Promise<string | null> => {
+	if (!value) return null;
+	const { createHash } = await import("node:crypto");
+	return createHash("sha256").update(value).digest("hex");
+};
+
+const recordCtwaAttributionInSupabase = async (
+	admin: SupabaseClient<Database>,
+	input: {
+		readonly workspaceId: string;
+		readonly conversationId: string;
+		readonly contactId: string;
+		readonly messageId: string;
+		readonly firstSeenAt: string;
+		readonly referral: NonNullable<
+			import("@repo/whatsapp").NormalizedWebhookMessage["referral"]
+		>;
+	},
+) => {
+	const body = input.referral.body;
+	const adBodyPreview = body ? body.slice(0, 500) : null;
+	const adBodyHash = await safeSha256Hex(body);
+	// biome-ignore lint/suspicious/noExplicitAny: conversation_attributions generated types lag migration.
+	const result = await (admin as any).from("conversation_attributions").upsert(
+		[
+			{
+				workspace_id: input.workspaceId,
+				conversation_id: input.conversationId,
+				contact_id: input.contactId,
+				first_message_id: input.messageId,
+				provider: "meta_whatsapp_cloud",
+				source_type: input.referral.sourceType ?? null,
+				source_id: input.referral.sourceId ?? null,
+				source_url: input.referral.sourceUrl ?? null,
+				headline: input.referral.headline ?? null,
+				media_type: input.referral.mediaType ?? null,
+				ad_body_hash: adBodyHash,
+				ad_body_preview: adBodyPreview,
+				image_url: input.referral.imageUrl ?? null,
+				welcome_message_text: input.referral.welcomeMessageText ?? null,
+				url_params: input.referral.urlParams as Json,
+				utm_source: input.referral.utm.source ?? null,
+				utm_medium: input.referral.utm.medium ?? null,
+				utm_campaign: input.referral.utm.campaign ?? null,
+				utm_content: input.referral.utm.content ?? null,
+				utm_term: input.referral.utm.term ?? null,
+				fbclid: input.referral.fbclid ?? null,
+				raw_referral: input.referral.raw as Json,
+				first_seen_at: input.firstSeenAt,
+				last_seen_at: input.firstSeenAt,
+				updated_at: new Date().toISOString(),
+			},
+		],
+		{
+			onConflict:
+				"workspace_id,conversation_id,provider,source_id,first_message_id",
+		},
+	);
+	if (result.error) {
+		throw new Error(`record ctwa attribution: ${result.error.message}`);
+	}
 };
 
 // ---------------------------------------------------------------------------
@@ -892,6 +961,7 @@ export const processStoredWebhookEventInSupabase = async (
 					}
 				: {}),
 			media: resolvedMedia,
+			referral: message.referral,
 		});
 		await insertMessageEvent(admin, {
 			workspaceId: context.workspaceId,
@@ -900,6 +970,41 @@ export const processStoredWebhookEventInSupabase = async (
 			providerEventId: `${webhookEventId}:message:${message.providerMessageId}`,
 			payload: message.raw as Json,
 		});
+
+		if (message.referral?.sourceType === "ad") {
+			try {
+				await recordCtwaAttributionInSupabase(admin, {
+					workspaceId: context.workspaceId,
+					conversationId: conversation.id,
+					contactId: contact.id,
+					messageId: persistedMessage.id,
+					firstSeenAt: message.timestamp,
+					referral: message.referral,
+				});
+			} catch (attributionError) {
+				console.warn(
+					`[processStoredWebhookEvent] CTWA attribution failed for message ${persistedMessage.id}: ${attributionError instanceof Error ? attributionError.message : String(attributionError)}`,
+				);
+			}
+			try {
+				const label = await getOrCreateConversationLabel(
+					admin,
+					context.workspaceId,
+					"meta",
+					"#1877F2",
+				);
+				await addLabelToConversation(
+					admin,
+					context.workspaceId,
+					conversation.id,
+					label.id,
+				);
+			} catch (labelError) {
+				console.warn(
+					`[processStoredWebhookEvent] CTWA meta label failed for conversation ${conversation.id}: ${labelError instanceof Error ? labelError.message : String(labelError)}`,
+				);
+			}
+		}
 
 		if (message.replyKind === "interactive_flow") {
 			try {

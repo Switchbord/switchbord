@@ -640,6 +640,60 @@ describe("extractMetaWebhookSignals", () => {
 		],
 	});
 
+	it("normalizes CTWA referral payloads and future URL params", () => {
+		const signals = extractMetaWebhookSignals(
+			envelopeWithMessage({
+				type: "text",
+				text: { body: "Info" },
+				referral: {
+					source_type: "ad",
+					source_id: "120244827755120050",
+					source_url:
+						"https://example.com/landing?utm_source=meta&utm_medium=paid&utm_campaign=summer&fbclid=fb-1&ad_id=ad-1&campaign_id=camp-1",
+					headline: "api.whatsapp.com",
+					body: "Ad body",
+					media_type: "image",
+					image_url: "https://example.com/ad.jpg",
+					welcome_message: { text: "Ciao!" },
+				},
+			}),
+		);
+
+		expect(signals.messages[0].referral).toMatchObject({
+			sourceType: "ad",
+			sourceId: "120244827755120050",
+			headline: "api.whatsapp.com",
+			body: "Ad body",
+			mediaType: "image",
+			imageUrl: "https://example.com/ad.jpg",
+			welcomeMessageText: "Ciao!",
+			utm: {
+				source: "meta",
+				medium: "paid",
+				campaign: "summer",
+			},
+			fbclid: "fb-1",
+			adId: "ad-1",
+			campaignId: "camp-1",
+		});
+	});
+
+	it("does not throw on malformed CTWA referral source URLs", () => {
+		const signals = extractMetaWebhookSignals(
+			envelopeWithMessage({
+				type: "text",
+				text: { body: "Info" },
+				referral: {
+					source_type: "ad",
+					source_id: "source-1",
+					source_url: "not a url %%%",
+				},
+			}),
+		);
+
+		expect(signals.messages[0].referral?.urlParams).toEqual({});
+	});
+
 	it("normalizes template quick reply button payload and keeps a useful body", () => {
 		const signals = extractMetaWebhookSignals(
 			envelopeWithMessage({

@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { AuditLogEntry, ChannelProvider, Message } from "@repo/domain";
+import type { NormalizedWebhookReferral } from "@repo/whatsapp";
 import {
 	buildMetaSendPayload,
 	MetaMarketingMessageError,
@@ -1067,6 +1068,7 @@ export const upsertInboundMessage = async (
 		readonly replyKind?: string;
 		readonly flowResponseRedacted?: Record<string, unknown> | null;
 		readonly flowResponseParseError?: string;
+		readonly referral?: NormalizedWebhookReferral;
 		// BORD-342: inbound media columns (all optional — best-effort).
 		readonly media?: {
 			readonly mediaType?: string;
@@ -1080,6 +1082,28 @@ export const upsertInboundMessage = async (
 		};
 	},
 ) => {
+	const referralPayload = input.referral
+		? {
+				ctwaReferral: {
+					provider: "meta_whatsapp_cloud",
+					sourceType: input.referral.sourceType,
+					sourceId: input.referral.sourceId,
+					sourceUrl: input.referral.sourceUrl,
+					headline: input.referral.headline,
+					body: input.referral.body,
+					mediaType: input.referral.mediaType,
+					imageUrl: input.referral.imageUrl,
+					welcomeMessageText: input.referral.welcomeMessageText,
+					urlParams: input.referral.urlParams,
+					utm: input.referral.utm,
+					fbclid: input.referral.fbclid,
+					adId: input.referral.adId,
+					campaignId: input.referral.campaignId,
+					firstSeenAt: input.timestamp,
+				},
+			}
+		: {};
+
 	const existingResult = await admin
 		.from("messages")
 		.select("*")
@@ -1119,6 +1143,17 @@ export const upsertInboundMessage = async (
 				.update(mediaBackfill)
 				.eq("id", existing.id)
 				.eq("workspace_id", input.workspaceId);
+		}
+		if (input.referral) {
+			const existingPayload = extractPayloadRecord(existing.payload) ?? {};
+			if (!("ctwaReferral" in existingPayload)) {
+				// biome-ignore lint/suspicious/noExplicitAny: payload JSONB update on generated type.
+				await (admin as any)
+					.from("messages")
+					.update({ payload: { ...existingPayload, ...referralPayload } })
+					.eq("id", existing.id)
+					.eq("workspace_id", input.workspaceId);
+			}
 		}
 		return existing;
 	}
@@ -1165,6 +1200,7 @@ export const upsertInboundMessage = async (
 			body: input.body,
 			payload: {
 				...input.raw,
+				...referralPayload,
 				...(input.replyKind === "interactive_flow"
 					? { flowResponse: undefined }
 					: {}),

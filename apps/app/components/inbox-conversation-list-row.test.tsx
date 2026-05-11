@@ -90,6 +90,24 @@ describe("ConversationListRow activity timestamp", () => {
 			"Last message activity",
 		);
 	});
+
+	it("shows a Meta ad source indicator for CTWA-attributed conversations", () => {
+		const conversation = makeConversation({
+			id: "meta-ad",
+			lastMessageAt: "2026-05-01T10:00:00Z",
+			attribution: {
+				provider: "meta_whatsapp_cloud",
+				sourceType: "ad",
+				sourceId: "120244827755120050",
+			},
+		});
+
+		const { getByText } = renderWithIntl(
+			<ConversationListRow {...baseProps} conversation={conversation} />,
+		);
+
+		expect(getByText("Meta")).toBeTruthy();
+	});
 });
 
 describe("ConversationListRow memoization (BORD-522)", () => {

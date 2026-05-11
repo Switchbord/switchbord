@@ -384,6 +384,29 @@ export interface NormalizedWebhookMessageMedia {
 	readonly filename?: string;
 }
 
+export interface NormalizedWebhookReferral {
+	readonly sourceType?: string;
+	readonly sourceId?: string;
+	readonly sourceUrl?: string;
+	readonly headline?: string;
+	readonly body?: string;
+	readonly mediaType?: string;
+	readonly imageUrl?: string;
+	readonly welcomeMessageText?: string;
+	readonly urlParams: Record<string, string>;
+	readonly utm: {
+		readonly source?: string;
+		readonly medium?: string;
+		readonly campaign?: string;
+		readonly content?: string;
+		readonly term?: string;
+	};
+	readonly fbclid?: string;
+	readonly adId?: string;
+	readonly campaignId?: string;
+	readonly raw: Record<string, unknown>;
+}
+
 export type NormalizedWebhookReplyKind =
 	| "interactive_button"
 	| "interactive_list"
@@ -408,6 +431,7 @@ export interface NormalizedWebhookMessage {
 	readonly flowResponseParseError?: string;
 	readonly mediaId?: string;
 	readonly media?: NormalizedWebhookMessageMedia;
+	readonly referral?: NormalizedWebhookReferral;
 	readonly raw: Record<string, unknown>;
 }
 
@@ -878,6 +902,54 @@ const getMessageMedia = (
 	};
 };
 
+const normalizeReferralUrlParams = (sourceUrl: string | undefined) => {
+	const params: Record<string, string> = {};
+	if (!sourceUrl) return params;
+	try {
+		const parsed = new URL(sourceUrl);
+		for (const [key, value] of parsed.searchParams.entries()) {
+			const normalizedKey = key.trim().toLowerCase();
+			if (!normalizedKey || normalizedKey in params) continue;
+			params[normalizedKey] = value;
+		}
+	} catch {
+		return params;
+	}
+	return params;
+};
+
+export const normalizeWebhookReferral = (
+	value: unknown,
+): NormalizedWebhookReferral | undefined => {
+	const referral = asRecord(value);
+	if (!referral) return undefined;
+	const welcomeMessage = asRecord(referral.welcome_message);
+	const sourceUrl = asString(referral.source_url);
+	const urlParams = normalizeReferralUrlParams(sourceUrl);
+	return {
+		sourceType: asString(referral.source_type),
+		sourceId: asString(referral.source_id),
+		sourceUrl,
+		headline: asString(referral.headline),
+		body: asString(referral.body),
+		mediaType: asString(referral.media_type),
+		imageUrl: asString(referral.image_url),
+		welcomeMessageText: asString(welcomeMessage?.text),
+		urlParams,
+		utm: {
+			source: urlParams.utm_source,
+			medium: urlParams.utm_medium,
+			campaign: urlParams.utm_campaign,
+			content: urlParams.utm_content,
+			term: urlParams.utm_term,
+		},
+		fbclid: urlParams.fbclid,
+		adId: urlParams.ad_id,
+		campaignId: urlParams.campaign_id,
+		raw: referral,
+	};
+};
+
 const extractAccountAlertRecords = (
 	value: Record<string, unknown> | null,
 ): Record<string, unknown>[] => {
@@ -1251,6 +1323,7 @@ export const extractMetaWebhookSignals = (
 				const contactProfile = asRecord(asRecord(matchingContact)?.profile);
 
 				const media = getMessageMedia(message);
+				const referral = normalizeWebhookReferral(message.referral);
 				const replyMetadata = getMessageReplyMetadata(message);
 				messages.push({
 					providerMessageId,
@@ -1270,6 +1343,7 @@ export const extractMetaWebhookSignals = (
 					flowResponseParseError: replyMetadata?.flowResponseParseError,
 					mediaId: media?.id,
 					media,
+					referral,
 					raw: message,
 				});
 			}

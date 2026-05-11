@@ -4,6 +4,11 @@ All notable repository-level releases are tracked here. Dates are derived from t
 
 ## Unreleased
 
+## v0.15.54 — 2026-05-11
+
+- **feat(analytics):** normalize Meta click-to-WhatsApp referral payloads on inbound messages, persist first-touch conversation attribution, auto-label ad-originated conversations with `meta`, and add a Meta Ads insights tab with source-level leads, conversations, contacts, and reply metrics.
+- **feat(inbox):** show a compact Meta ad indicator on attributed conversation rows while preserving canonical conversation labels for filtering.
+
 ## v0.15.53 — 2026-05-10
 
 - **feat(settings):** add `/settings/usage` with Meta WhatsApp usage and delivered-template cost monitoring, including 7-day, 30-day, and month-to-date windows, daily spend/volume charts, category breakdowns, read rate, free-traffic counts, and per-campaign attribution.

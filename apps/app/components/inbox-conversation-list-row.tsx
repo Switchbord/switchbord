@@ -4,7 +4,7 @@ import type { ConversationLabel } from "@repo/database";
 import { RelativeTime } from "@repo/design-system/components/ui/relative-time";
 import { cn } from "@repo/design-system/lib/utils";
 import type { Conversation } from "@repo/domain";
-import { BellOff } from "lucide-react";
+import { BellOff, MousePointerClickIcon } from "lucide-react";
 import { memo, useMemo } from "react";
 import { isMutedAt } from "./inbox/conversation-actions-menu";
 import { desktopConversationThreadRowClassName } from "./inbox/thread-row-styles";
@@ -51,6 +51,7 @@ const ConversationListRowComponent = ({
 			? mutedIndefinitelyLabel
 			: mutedLabel
 		: undefined;
+	const hasMetaAttribution = conversation.attribution?.sourceType === "ad";
 	const visibleLabels = labels?.slice(0, 3) ?? [];
 	const overflowCount = labels && labels.length > 3 ? labels.length - 3 : 0;
 
@@ -78,6 +79,15 @@ const ConversationListRowComponent = ({
 					>
 						{conversation.contact.name}
 					</span>
+					{hasMetaAttribution ? (
+						<span
+							className="inline-flex shrink-0 items-center gap-1 rounded-full border border-blue-500/20 bg-blue-50 px-1.5 py-0 text-[10px] font-medium text-blue-700 dark:bg-blue-500/10 dark:text-blue-300"
+							title="From Meta ad"
+						>
+							<MousePointerClickIcon className="size-3" />
+							Meta
+						</span>
+					) : null}
 					{muted ? (
 						<span
 							className="shrink-0 text-sidebar-foreground/55"

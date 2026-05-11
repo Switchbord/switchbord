@@ -71,6 +71,47 @@ export const createLabel = async (
 	return mapLabelRow(row);
 };
 
+export const getOrCreateConversationLabel = async (
+	admin: SupabaseClient<Database>,
+	workspaceId: string,
+	name: string,
+	color: string,
+): Promise<ConversationLabel> => {
+	const normalizedName = name.trim();
+	if (!normalizedName) {
+		throw new Error("label name required");
+	}
+	// biome-ignore lint/suspicious/noExplicitAny: Supabase dynamic query builder
+	const existingResult = await (admin as any)
+		.from("conversation_labels")
+		.select("id, workspace_id, name, color, created_at")
+		.eq("workspace_id", workspaceId)
+		.eq("name", normalizedName)
+		.maybeSingle();
+	if (existingResult.error) {
+		throw new Error(`get label: ${existingResult.error.message}`);
+	}
+	if (existingResult.data) {
+		return mapLabelRow(existingResult.data as Record<string, unknown>);
+	}
+	try {
+		return await createLabel(admin, workspaceId, normalizedName, color);
+	} catch (error) {
+		// Race-safe fallback: another worker may have created the fixed label.
+		// biome-ignore lint/suspicious/noExplicitAny: Supabase dynamic query builder
+		const racedResult = await (admin as any)
+			.from("conversation_labels")
+			.select("id, workspace_id, name, color, created_at")
+			.eq("workspace_id", workspaceId)
+			.eq("name", normalizedName)
+			.maybeSingle();
+		if (!racedResult.error && racedResult.data) {
+			return mapLabelRow(racedResult.data as Record<string, unknown>);
+		}
+		throw error;
+	}
+};
+
 /**
  * Deletes a label from a workspace. Cascade will remove label links.
  */

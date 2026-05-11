@@ -204,6 +204,58 @@ export const mapGroupConversationSummary = (
 	};
 };
 
+const normalizeCtwaReferralForConversation = (
+	payload: Record<string, unknown> | null,
+): Record<string, unknown> | null => {
+	if (payload?.ctwaReferral && typeof payload.ctwaReferral === "object") {
+		return payload.ctwaReferral as Record<string, unknown>;
+	}
+	if (payload?.referral && typeof payload.referral === "object") {
+		const raw = payload.referral as Record<string, unknown>;
+		return {
+			sourceType:
+				typeof raw.source_type === "string" ? raw.source_type : undefined,
+			sourceId: typeof raw.source_id === "string" ? raw.source_id : undefined,
+			sourceUrl:
+				typeof raw.source_url === "string" ? raw.source_url : undefined,
+			headline: typeof raw.headline === "string" ? raw.headline : undefined,
+			mediaType:
+				typeof raw.media_type === "string" ? raw.media_type : undefined,
+		};
+	}
+	return null;
+};
+
+const readCtwaAttributionFromMessages = (
+	rows: readonly Row<"messages">[] | undefined,
+): Conversation["attribution"] => {
+	const referralRow = rows?.find((row) =>
+		normalizeCtwaReferralForConversation(extractPayloadRecord(row.payload)),
+	);
+	if (!referralRow) return null;
+	const referral = normalizeCtwaReferralForConversation(
+		extractPayloadRecord(referralRow.payload),
+	);
+	if (!referral) return null;
+	return {
+		provider: "meta_whatsapp_cloud",
+		sourceType:
+			typeof referral.sourceType === "string" ? referral.sourceType : undefined,
+		sourceId:
+			typeof referral.sourceId === "string" ? referral.sourceId : undefined,
+		sourceUrl:
+			typeof referral.sourceUrl === "string" ? referral.sourceUrl : undefined,
+		headline:
+			typeof referral.headline === "string" ? referral.headline : undefined,
+		mediaType:
+			typeof referral.mediaType === "string" ? referral.mediaType : undefined,
+		firstSeenAt:
+			typeof referral.firstSeenAt === "string"
+				? referral.firstSeenAt
+				: referralRow.created_at,
+	};
+};
+
 export const readConversationActionColumns = (
 	row: Row<"conversations">,
 ): {
@@ -1038,6 +1090,29 @@ export const listConversationsFromSupabase = async (
 		conversationRows,
 	);
 
+	// Also fetch the first CTWA referral message per listed conversation so the
+	// conversation list can expose first-touch ad attribution without hydrating
+	// entire threads.
+	const referralRowsByConversation = new Map<string, Row<"messages">[]>();
+	if (conversationIds.length > 0) {
+		const referralRowsResult = await admin
+			.from("messages")
+			.select("*")
+			.eq("workspace_id", resolvedWorkspaceId)
+			.eq("direction", "inbound")
+			.in("conversation_id", conversationIds)
+			.order("created_at", { ascending: true })
+			.limit(1000);
+		if (!referralRowsResult.error && referralRowsResult.data) {
+			for (const row of referralRowsResult.data as Row<"messages">[]) {
+				referralRowsByConversation.set(row.conversation_id, [
+					...(referralRowsByConversation.get(row.conversation_id) ?? []),
+					row,
+				]);
+			}
+		}
+	}
+
 	const labelsByConversation = await fetchConversationLabelsByConversationIds(
 		admin,
 		resolvedWorkspaceId,
@@ -1112,6 +1187,9 @@ export const listConversationsFromSupabase = async (
 						name: "Campaign",
 					})
 				: null,
+			attribution: readCtwaAttributionFromMessages(
+				referralRowsByConversation.get(conversation.id),
+			),
 			isGroup: isGroupConversationRow(conversation),
 			group: mapGroupConversationSummary(conversation),
 			serviceWindowClosesAt: resolveServiceWindowClosesAt(conversation),

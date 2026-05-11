@@ -75,6 +75,8 @@ export {
 	type OperatorWithLoad,
 	unassignConversation,
 } from "./adapters/conversation-routing";
+export type { CtwaAttributionRow } from "./adapters/ctwa-attribution";
+export { getCtwaAttributionBySource } from "./adapters/ctwa-attribution";
 export type {
 	InboundWebhookConfig,
 	InboundWebhookConfigCreateResult,
