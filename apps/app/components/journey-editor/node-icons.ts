@@ -4,6 +4,7 @@ import { cn } from "@repo/design-system/lib/utils";
 import type { JOURNEY_NODE_META, JourneyNodeType } from "@repo/domain";
 import type { LucideIcon } from "lucide-react";
 import {
+	ArchiveIcon,
 	BotIcon,
 	ClockIcon,
 	ExternalLinkIcon,
@@ -33,6 +34,7 @@ export const NODE_ICONS: Record<JourneyNodeType, LucideIcon> = {
 	tag: TagIcon,
 	set_attribute: UserCog2Icon,
 	handoff: HandIcon,
+	archive_conversation: ArchiveIcon,
 	end: FlagIcon,
 };
 
