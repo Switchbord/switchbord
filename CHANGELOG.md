@@ -4,6 +4,10 @@ All notable repository-level releases are tracked here. Dates are derived from t
 
 ## Unreleased
 
+## v0.15.55 — 2026-05-11
+
+- **fix(onboarding):** let established workspaces bypass the getting-started gate even when the historical `welcome_completed` event is missing, and add a visible “Go to inbox” escape action on `/settings/getting-started`.
+
 ## v0.15.54 — 2026-05-11
 
 - **feat(analytics):** normalize Meta click-to-WhatsApp referral payloads on inbound messages, persist first-touch conversation attribution, auto-label ad-originated conversations with `meta`, and add a Meta Ads insights tab with source-level leads, conversations, contacts, and reply metrics.

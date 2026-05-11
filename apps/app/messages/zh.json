@@ -940,6 +940,9 @@
 		"breadcrumbs": {
 			"settings": "设置",
 			"current": "入门"
+		},
+		"actions": {
+			"goToInbox": "前往收件箱"
 		}
 	},
 	"inbox": {
