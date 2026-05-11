@@ -1,11 +1,11 @@
 import type { OutboxJob } from "@repo/domain";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { Database, Json, TablesInsert, TablesUpdate } from "../../types";
+import type { Database, TablesInsert, TablesUpdate } from "../../types";
 import { transcribeAudioMessage } from "./audio-transcription";
 import { dispatchCampaignInSupabase } from "./campaigns";
 import { processContactImportJob } from "./contact-imports";
 import { resumeJourneyRun, startJourneyRun } from "./journey-engine";
-import { dispatchMessageViaMetaInSupabase, insertAuditLog } from "./messages";
+import { dispatchMessageViaMetaInSupabase } from "./messages";
 import { extractPayloadRecord, mapOutboxRow, nowIso } from "./shared";
 import { syncTemplatesFromMetaInSupabase } from "./templates";
 import { processStoredWebhookEventInSupabase } from "./webhook";

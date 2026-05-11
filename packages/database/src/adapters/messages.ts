@@ -326,7 +326,11 @@ export const appendOutboundMessageInSupabase = async (
 		input.sendMode !== "template" &&
 		input.allowUnsubscribedTransactionalAck === true;
 	const contactRow = contactResult.data;
-	if (contactRow && channelProvider === "meta_whatsapp_cloud" && !allowUnsubscribedTransactionalAck) {
+	if (
+		contactRow &&
+		channelProvider === "meta_whatsapp_cloud" &&
+		!allowUnsubscribedTransactionalAck
+	) {
 		const consentStateRaw: string | null | undefined = contactRow.consent_state;
 		const consentState =
 			consentStateRaw === "opted_in" ||
@@ -1645,7 +1649,10 @@ export const dispatchMessageViaMetaInSupabase = async (
 		message.send_mode !== "template" &&
 		messagePayload.allowUnsubscribedTransactionalAck === true;
 
-	if (contact.subscriber_status === "unsubscribed" && !allowUnsubscribedTransactionalAck) {
+	if (
+		contact.subscriber_status === "unsubscribed" &&
+		!allowUnsubscribedTransactionalAck
+	) {
 		await failMessageDispatchInSupabase(admin, job, "contact_unsubscribed");
 		throw new Error(`contact ${contact.id} is unsubscribed`);
 	}

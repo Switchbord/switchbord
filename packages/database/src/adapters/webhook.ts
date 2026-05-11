@@ -1209,7 +1209,9 @@ export const processStoredWebhookEventInSupabase = async (
 							`[webhook] delaying STOP auto-archive for conversation ${conversation.id}: no recent acknowledgement message found`,
 						);
 					} else {
-						const archiveUpdate = await asConversationArchiveMutationClient(admin)
+						const archiveUpdate = await asConversationArchiveMutationClient(
+							admin,
+						)
 							.from("conversations")
 							.update({ archived_at: new Date().toISOString() })
 							.eq("id", conversation.id)
