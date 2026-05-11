@@ -765,16 +765,31 @@ export const mapProviderMessageStatus = (
 	}
 };
 
+const resolveConversationExpirationMs = (
+	conversationExpiration?: string,
+): number | null => {
+	if (!conversationExpiration) {
+		return null;
+	}
+
+	const numericExpiration = Number(conversationExpiration);
+	if (Number.isFinite(numericExpiration)) {
+		return numericExpiration * 1000;
+	}
+
+	const parsedExpiration = Date.parse(conversationExpiration);
+	return Number.isFinite(parsedExpiration) ? parsedExpiration : null;
+};
+
 export const resolveServiceWindowState = (
 	conversationExpiration?: string,
 ): Row<"conversations">["service_window_state"] => {
-	if (!conversationExpiration) {
+	const expirationMs = resolveConversationExpirationMs(conversationExpiration);
+	if (expirationMs === null) {
 		return "open";
 	}
 
-	return Date.parse(conversationExpiration) > Date.now()
-		? "open"
-		: "template_only";
+	return expirationMs > Date.now() ? "open" : "template_only";
 };
 
 export const ensureChannelForSignal = async (
@@ -1342,23 +1357,28 @@ export const applyProviderStatusUpdate = async (
 	});
 
 	if (input.conversationExpiration) {
-		const conversationUpdate = await admin
-			.from("conversations")
-			.update({
-				service_window_state: resolveServiceWindowState(
-					input.conversationExpiration,
-				),
-				service_window_closes_at: new Date(
-					Number(input.conversationExpiration) * 1000,
-				).toISOString(),
-			})
-			.eq("id", updatedMessage.conversation_id)
-			.eq("workspace_id", workspaceId);
+		const conversationExpirationMs = resolveConversationExpirationMs(
+			input.conversationExpiration,
+		);
+		if (conversationExpirationMs !== null) {
+			const conversationUpdate = await admin
+				.from("conversations")
+				.update({
+					service_window_state: resolveServiceWindowState(
+						input.conversationExpiration,
+					),
+					service_window_closes_at: new Date(
+						conversationExpirationMs,
+					).toISOString(),
+				})
+				.eq("id", updatedMessage.conversation_id)
+				.eq("workspace_id", workspaceId);
 
-		if (conversationUpdate.error) {
-			throw new Error(
-				`update conversation service window: ${conversationUpdate.error.message}`,
-			);
+			if (conversationUpdate.error) {
+				throw new Error(
+					`update conversation service window: ${conversationUpdate.error.message}`,
+				);
+			}
 		}
 	}
 
