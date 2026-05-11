@@ -12,6 +12,7 @@ type FakeDb = {
 	contact_tag_links: Row[];
 	channels: Row[];
 	conversation_assignees: Row[];
+	conversation_attributions: Row[];
 	conversation_label_links: Row[];
 	conversation_labels: Row[];
 	conversations: Row[];
@@ -29,6 +30,7 @@ const createFakeAdmin = (seed: Partial<FakeDb>) => {
 		contact_tag_links: [],
 		channels: [],
 		conversation_assignees: [],
+		conversation_attributions: [],
 		conversation_label_links: [],
 		conversation_labels: [],
 		conversations: [],
