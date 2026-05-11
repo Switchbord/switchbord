@@ -48,6 +48,7 @@ const futuraMetadata = {
 		requireDryRun: true,
 		maxRecipients: 500,
 		requireOptOutFooter: true,
+		requireRenderedBodySanityCheck: true,
 	},
 } as const;
 
@@ -124,6 +125,17 @@ describe("campaign v1 metadata contracts", () => {
 			FUT15_SHOW_OPTIONS: { label: "Vedi proposte" },
 			FUT15_CALL_ELISA: { label: "Parla con Elisa" },
 		});
+	});
+
+	it("accepts rendered body sanity check launch safety flag", () => {
+		expect(
+			campaignMetadataV1Schema.parse({
+				...futuraMetadata,
+				launchSafety: {
+					requireRenderedBodySanityCheck: true,
+				},
+			}).launchSafety,
+		).toEqual({ requireRenderedBodySanityCheck: true });
 	});
 
 	it("rejects unsupported response route action types", () => {

@@ -383,6 +383,36 @@ const createQueuedTemplateMessage = (overrides: Row = {}): Row => ({
 	...overrides,
 });
 
+describe("appendOutboundMessageInSupabase unsubscribe acknowledgements", () => {
+	it("persists the transactional opt-out acknowledgement override in message payload", async () => {
+		const { admin, db } = createFakeAdmin({
+			channels: [createChannel()],
+			contacts: [
+				createContact({
+					subscriber_status: "unsubscribed",
+					consent_state: "opted_out",
+				}),
+			],
+			conversations: [createConversation()],
+		});
+
+		await appendOutboundMessageInSupabase(
+			admin as never,
+			"conversation-1",
+			{
+				body: "Nessun problema, grazie per averci avvisato.",
+				sendMode: "freeform",
+				allowUnsubscribedTransactionalAck: true,
+			},
+			"ws-1",
+		);
+
+		expect(db.messages[0]?.payload).toMatchObject({
+			allowUnsubscribedTransactionalAck: true,
+		});
+	});
+});
+
 describe("resolveServiceWindowState", () => {
 	it("keeps Meta status conversation expirations in seconds open while in the future", () => {
 		const expiresAtSeconds = Math.floor(Date.now() / 1000) + 24 * 60 * 60;

@@ -270,6 +270,11 @@ export const appendOutboundMessageInSupabase = async (
 		readonly createdBy?: string;
 		/** Trusted system path: caller already validated template status/category/components. */
 		readonly skipOperatorTemplatePickerValidation?: boolean;
+		/**
+		 * Trusted system path for opt-out acknowledgements. Allows one final
+		 * freeform acknowledgement after a contact has been marked unsubscribed.
+		 */
+		readonly allowUnsubscribedTransactionalAck?: boolean;
 	},
 	workspaceId: string,
 ): Promise<Message | null> => {
@@ -317,8 +322,11 @@ export const appendOutboundMessageInSupabase = async (
 		);
 	}
 
+	const allowUnsubscribedTransactionalAck =
+		input.sendMode !== "template" &&
+		input.allowUnsubscribedTransactionalAck === true;
 	const contactRow = contactResult.data;
-	if (contactRow && channelProvider === "meta_whatsapp_cloud") {
+	if (contactRow && channelProvider === "meta_whatsapp_cloud" && !allowUnsubscribedTransactionalAck) {
 		const consentStateRaw: string | null | undefined = contactRow.consent_state;
 		const consentState =
 			consentStateRaw === "opted_in" ||
@@ -478,6 +486,9 @@ export const appendOutboundMessageInSupabase = async (
 					: {}),
 				...(input.templateComponents
 					? { templateComponents: input.templateComponents }
+					: {}),
+				...(input.allowUnsubscribedTransactionalAck
+					? { allowUnsubscribedTransactionalAck: true }
 					: {}),
 				...(input.mediaUrl
 					? {
@@ -1624,7 +1635,17 @@ export const dispatchMessageViaMetaInSupabase = async (
 		throw new Error(`channel ${channel.id} is inactive`);
 	}
 
-	if (contact.subscriber_status === "unsubscribed") {
+	const messagePayload =
+		typeof message.payload === "object" &&
+		message.payload !== null &&
+		!Array.isArray(message.payload)
+			? (message.payload as Record<string, unknown>)
+			: {};
+	const allowUnsubscribedTransactionalAck =
+		message.send_mode !== "template" &&
+		messagePayload.allowUnsubscribedTransactionalAck === true;
+
+	if (contact.subscriber_status === "unsubscribed" && !allowUnsubscribedTransactionalAck) {
 		await failMessageDispatchInSupabase(admin, job, "contact_unsubscribed");
 		throw new Error(`contact ${contact.id} is unsubscribed`);
 	}
@@ -1654,12 +1675,6 @@ export const dispatchMessageViaMetaInSupabase = async (
 	}
 
 	const recipient = contact.wa_id ?? contact.phone_e164;
-	const messagePayload =
-		typeof message.payload === "object" &&
-		message.payload !== null &&
-		!Array.isArray(message.payload)
-			? (message.payload as Record<string, unknown>)
-			: {};
 
 	const resolvedSendMode =
 		message.send_mode === "template"

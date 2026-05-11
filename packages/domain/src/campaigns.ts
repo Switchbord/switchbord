@@ -119,6 +119,13 @@ export const campaignLaunchSafetySchema = z.object({
 	requireDryRun: z.boolean().optional(),
 	maxRecipients: z.number().int().positive().optional(),
 	requireOptOutFooter: z.boolean().optional(),
+	/**
+	 * Blocks staged/launchable campaign rows unless a rendered-body preview has
+	 * been checked for leftover WhatsApp variable syntax / brace artifacts.
+	 * This catches local-script render bugs such as `Ciao Maria}` before a
+	 * customer message is queued.
+	 */
+	requireRenderedBodySanityCheck: z.boolean().optional(),
 });
 
 export const campaignMaterializationMetadataSchema = z.object({
