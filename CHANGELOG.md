@@ -4,6 +4,10 @@ All notable repository-level releases are tracked here. Dates are derived from t
 
 ## Unreleased
 
+## v0.15.64 — 2026-05-11
+
+- **fix(inbox):** the orange CTWA ad attribution card no longer disappears when the operator switches conversations and the auto mark-read refresh comes back. `hydrateConversationRow` (used by `markConversationRead`, `markConversationUnread`, `getConversationById`, and `startConversationForContact`) now fetches and merges the `conversation_attributions` row alongside messages/labels/contacts so the single-conversation refresh payload matches the listConversations payload. The orange card is now sticky across read/unread cycles.
+
 ## v0.15.62 — 2026-05-11
 
 - **security(ctwa):** stop sending the workspace Meta access token in the Graph URL query string — every Graph call from the CTWA enrichment adapter now uses `Authorization: Bearer …` like the rest of the codebase, so tokens no longer leak into Sentry breadcrumbs / proxy access logs.

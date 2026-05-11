@@ -265,6 +265,15 @@ const readCtwaAttributionFromMessages = (
 	};
 };
 
+/**
+ * BORD-405: Columns we project from `conversation_attributions` whenever we
+ * hydrate a Conversation summary. Defined once here so the listConversations
+ * path and the single-conversation hydrator can never drift — drift is
+ * exactly what caused the orange card to disappear after mark-read in v0.15.62.
+ */
+const ATTRIBUTION_ENRICHMENT_COLUMNS =
+	"conversation_id, source_type, source_id, source_url, headline, media_type, ad_body_preview, image_url, welcome_message_text, enrichment_status, enrichment_attempted_at, enrichment_error, meta_ad_id, meta_ad_name, meta_adset_id, meta_adset_name, meta_campaign_id, meta_campaign_name, creative_id, creative_name, utm_source, utm_medium, utm_campaign, utm_content, utm_term, fbclid, first_seen_at" as const;
+
 interface AttributionEnrichmentRow {
 	readonly conversation_id: string;
 	readonly source_type: string | null;
@@ -1234,9 +1243,7 @@ export const listConversationsFromSupabase = async (
 		// biome-ignore lint/suspicious/noExplicitAny: conversation_attributions generated types lag migration.
 		const attributionResult = await (admin as any)
 			.from("conversation_attributions")
-			.select(
-				"conversation_id, source_type, source_id, source_url, headline, media_type, ad_body_preview, image_url, welcome_message_text, enrichment_status, enrichment_attempted_at, enrichment_error, meta_ad_id, meta_ad_name, meta_adset_id, meta_adset_name, meta_campaign_id, meta_campaign_name, creative_id, creative_name, utm_source, utm_medium, utm_campaign, utm_content, utm_term, fbclid, first_seen_at",
-			)
+			.select(ATTRIBUTION_ENRICHMENT_COLUMNS)
 			.eq("workspace_id", resolvedWorkspaceId)
 			.in("conversation_id", conversationIds)
 			.order("first_seen_at", { ascending: false });
@@ -1516,6 +1523,7 @@ const hydrateConversationRow = async (
 		labelsByConversation,
 		activeReviewsByConversation,
 		channelsById,
+		attributionEnrichmentRow,
 	] = await Promise.all([
 		fetchAssigneesForConversationRows(admin, conversation.workspace_id, [
 			conversation,
@@ -1539,6 +1547,16 @@ const hydrateConversationRow = async (
 		fetchConversationChannelsByIds(admin, conversation.workspace_id, [
 			conversation.channel_id,
 		]),
+		// BORD-405: single-conversation hydrators (markRead, markUnread,
+		// getConversationById, startConversationForContact) MUST also return
+		// the merged attribution payload, otherwise the operator's local
+		// state loses the orange CTWA card the moment they switch chats and
+		// the mark-read refresh comes back without it.
+		fetchAttributionEnrichmentForConversation(
+			admin,
+			conversation.workspace_id,
+			conversation.id,
+		),
 	]);
 
 	const assignees = assigneesByConversation.get(conversation.id) ?? [];
@@ -1602,7 +1620,44 @@ const hydrateConversationRow = async (
 		mutedUntil: actionColumns.mutedUntil,
 		closedAt: actionColumns.closedAt,
 		archivedAt: actionColumns.archivedAt,
+		attribution: mergeEnrichedAttribution(
+			readCtwaAttributionFromMessages(messageRows),
+			attributionEnrichmentRow,
+		),
 	};
+};
+
+/**
+ * BORD-405 BORD-1224 fix: fetch the latest CTWA attribution row for a single
+ * conversation. Used by hydrateConversationRow so that the post-mark-read
+ * (and any other single-conversation refresh) keeps the orange CTWA info card
+ * in sync with the listConversations payload.
+ */
+const fetchAttributionEnrichmentForConversation = async (
+	admin: SupabaseClient<Database>,
+	workspaceId: string,
+	conversationId: string,
+): Promise<AttributionEnrichmentRow | undefined> => {
+	// biome-ignore lint/suspicious/noExplicitAny: conversation_attributions generated types lag migration.
+	const result = await (admin as any)
+		.from("conversation_attributions")
+		.select(ATTRIBUTION_ENRICHMENT_COLUMNS)
+		.eq("workspace_id", workspaceId)
+		.eq("conversation_id", conversationId)
+		.order("first_seen_at", { ascending: false })
+		.limit(1)
+		.maybeSingle();
+	if (result.error) {
+		// Mirror the listConversations 'we only annotate, never fail' policy
+		// but leave a breadcrumb so a future RLS / column regression doesn't
+		// silently re-introduce the disappearing-card bug.
+		console.warn(
+			`[ctwa-attribution] fetchAttributionEnrichmentForConversation conv=${conversationId}: ${result.error.message ?? "unknown error"}`,
+		);
+		return undefined;
+	}
+	if (!result.data) return undefined;
+	return result.data as AttributionEnrichmentRow;
 };
 
 export const markConversationReadInSupabase = async (
