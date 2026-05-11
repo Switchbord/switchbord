@@ -981,6 +981,7 @@
 			"metaAdLabel": "From Meta ad",
 			"assignedTo": "Assigned to {name}",
 			"moreLabels": "+{count} more",
+			"showMoreLabels": "{count} weitere Konversationslabels anzeigen",
 			"unreadCount": "{count} unread",
 			"shortcutsHint": "Drücke <kbd>?</kbd> für Tastenkürzel",
 			"labelFilter": {
@@ -1168,7 +1169,8 @@
 			"notifications": {
 				"enableDesktop": "Enable desktop notifications",
 				"blocked": "Notifications blocked in browser settings"
-			}
+			},
+			"resizeConversationList": "Konversationsliste skalieren"
 		},
 		"assign": {
 			"unassigned": "Nicht zugewiesen",

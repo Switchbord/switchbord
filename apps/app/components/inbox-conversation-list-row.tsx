@@ -1,6 +1,11 @@
 "use client";
 
 import type { ConversationLabel } from "@repo/database";
+import {
+	Popover,
+	PopoverContent,
+	PopoverTrigger,
+} from "@repo/design-system/components/ui/popover";
 import { RelativeTime } from "@repo/design-system/components/ui/relative-time";
 import { cn } from "@repo/design-system/lib/utils";
 import type { Conversation } from "@repo/domain";
@@ -22,6 +27,7 @@ export interface ConversationListRowProps {
 	readonly metaAdLabel: string;
 	readonly assignedToLabel: (input: { name: string }) => string;
 	readonly unreadCountLabel: (input: { count: string }) => string;
+	readonly showMoreLabelsLabel: (input: { count: string }) => string;
 	readonly onSelect: (id: string) => void;
 }
 
@@ -100,8 +106,15 @@ export const resolveConversationRowMacroLabels = ({
 		macros.push(metaLabel);
 	}
 
-	return macros.slice(0, 2);
+	return macros;
 };
+
+export const resolveConversationRowLabelOverflow = (
+	labels: readonly ConversationLabel[],
+) => ({
+	visibleLabels: labels.slice(0, 1),
+	overflowLabels: labels.slice(1),
+});
 
 const ConversationListRowComponent = ({
 	conversation,
@@ -112,6 +125,7 @@ const ConversationListRowComponent = ({
 	metaAdLabel,
 	assignedToLabel,
 	unreadCountLabel,
+	showMoreLabelsLabel,
 	onSelect,
 }: ConversationListRowProps) => {
 	const numberFormatter = useMemo(() => new Intl.NumberFormat(), []);
@@ -129,27 +143,36 @@ const ConversationListRowComponent = ({
 			: mutedLabel
 		: undefined;
 	const hasMetaAttribution = conversation.attribution?.sourceType === "ad";
-	const visibleLabels = resolveConversationRowMacroLabels({
+	const rowLabels = resolveConversationRowMacroLabels({
 		conversation,
 		hasMetaAttribution,
 		labels,
 	});
+	const { visibleLabels, overflowLabels } =
+		resolveConversationRowLabelOverflow(rowLabels);
+	const hasRowLabels = rowLabels.length > 0;
 
 	return (
-		<button
+		<div
 			key={conversation.id}
-			type="button"
-			onClick={() => onSelect(conversation.id)}
+			data-testid="conversation-row"
 			data-selected={isSelected}
 			data-review={hasActiveReview ? "true" : undefined}
 			data-unread={hasUnread ? "true" : undefined}
 			className={desktopConversationThreadRowClassName({
+				hasLabels: hasRowLabels,
 				hasReview: hasActiveReview,
 				hasUnread,
 				isSelected,
 			})}
 		>
-			<div className="flex min-w-0 flex-1 flex-col gap-0.5">
+			<button
+				type="button"
+				aria-label={`Open conversation with ${conversation.contact.name}`}
+				className="absolute inset-0 z-0 cursor-pointer rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+				onClick={() => onSelect(conversation.id)}
+			/>
+			<div className="pointer-events-none relative z-10 flex min-w-0 flex-1 flex-col gap-0.5">
 				<div className="flex min-w-0 items-center gap-1.5">
 					<span
 						className={cn(
@@ -208,14 +231,53 @@ const ConversationListRowComponent = ({
 					</span>
 				) : null}
 				{visibleLabels.length > 0 ? (
-					<div className="mt-0.5 flex flex-nowrap gap-1 overflow-hidden">
+					<div className="mt-1 flex flex-nowrap items-center gap-1 overflow-hidden">
 						{visibleLabels.map((label) => (
 							<LabelBadge key={label.id} label={label} size="sm" />
 						))}
+						{overflowLabels.length > 0 ? (
+							<span className="pointer-events-auto">
+								<Popover>
+									<PopoverTrigger asChild>
+										<button
+											type="button"
+											onClick={(event) => event.stopPropagation()}
+											onKeyDown={(event) => {
+												if (event.key === "Enter" || event.key === " ") {
+													event.stopPropagation();
+												}
+											}}
+											className="inline-flex h-4 shrink-0 cursor-pointer items-center rounded-full border border-border/70 bg-background/80 px-1.5 text-[10px] font-semibold leading-none text-muted-foreground shadow-sm transition-colors hover:border-primary/40 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+											aria-label={showMoreLabelsLabel({
+												count: numberFormatter.format(overflowLabels.length),
+											})}
+											title={showMoreLabelsLabel({
+												count: numberFormatter.format(overflowLabels.length),
+											})}
+										>
+											…
+										</button>
+									</PopoverTrigger>
+									<PopoverContent
+										align="start"
+										side="right"
+										sideOffset={8}
+										className="z-50 w-56 border-border/70 p-2 shadow-lg"
+										onClick={(event) => event.stopPropagation()}
+									>
+										<div className="flex flex-wrap gap-1.5">
+											{rowLabels.map((label) => (
+												<LabelBadge key={label.id} label={label} size="sm" />
+											))}
+										</div>
+									</PopoverContent>
+								</Popover>
+							</span>
+						) : null}
 					</div>
 				) : null}
 			</div>
-			<div className="flex shrink-0 flex-col items-end gap-1">
+			<div className="pointer-events-none relative z-10 flex shrink-0 flex-col items-end gap-1">
 				<RelativeTime
 					value={conversation.lastMessageAt}
 					title="Last message activity"
@@ -239,7 +301,7 @@ const ConversationListRowComponent = ({
 					<span className="size-1.5" aria-hidden="true" />
 				)}
 			</div>
-		</button>
+		</div>
 	);
 };
 
@@ -280,6 +342,7 @@ const propsEqual = (
 	prev.metaAdLabel === next.metaAdLabel &&
 	prev.assignedToLabel === next.assignedToLabel &&
 	prev.unreadCountLabel === next.unreadCountLabel &&
+	prev.showMoreLabelsLabel === next.showMoreLabelsLabel &&
 	prev.onSelect === next.onSelect &&
 	labelsArrayShallowEqual(prev.labels, next.labels);
 

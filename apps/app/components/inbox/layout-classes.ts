@@ -7,6 +7,9 @@ export const INBOX_VIEWPORT_SHELL_CLASS =
 
 export const INBOX_WORKSPACE_BODY_CLASS = "flex min-h-0 flex-1 overflow-hidden";
 
+export const INBOX_PANE_RESIZER_CLASS =
+	"group relative hidden w-2 shrink-0 cursor-col-resize items-center justify-center bg-border/20 transition-colors hover:bg-border/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:flex";
+
 export const INBOX_THREAD_COLUMN_CLASS =
 	"relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden border-r border-border/70 bg-background shadow-[inset_18px_0_30px_-34px_rgba(15,23,42,0.45),inset_-18px_0_30px_-34px_rgba(15,23,42,0.45)]";
 

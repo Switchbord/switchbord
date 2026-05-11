@@ -6,6 +6,7 @@ import {
 	INBOX_MESSAGES_SCROLL_REGION_CLASS,
 	INBOX_MOBILE_COMPOSER_CLASS,
 	INBOX_MOBILE_MESSAGE_SCROLL_CLASS,
+	INBOX_PANE_RESIZER_CLASS,
 	INBOX_THREAD_COLUMN_CLASS,
 	INBOX_VIEWPORT_SHELL_CLASS,
 	INBOX_WORKSPACE_BODY_CLASS,
@@ -29,6 +30,15 @@ describe("inbox layout scroll containment classes", () => {
 			"min-h-0",
 			"flex-1",
 			"overflow-hidden",
+		]);
+	});
+
+	it("exposes a visible draggable pane separator", () => {
+		expectClasses(INBOX_PANE_RESIZER_CLASS, [
+			"w-2",
+			"cursor-col-resize",
+			"bg-border/20",
+			"hover:bg-border/50",
 		]);
 	});
 

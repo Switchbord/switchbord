@@ -128,6 +128,7 @@ import {
 	INBOX_CONTACT_PANE_CLASS,
 	INBOX_CONTACT_SCROLL_REGION_CLASS,
 	INBOX_MESSAGES_SCROLL_REGION_CLASS,
+	INBOX_PANE_RESIZER_CLASS,
 	INBOX_THREAD_COLUMN_CLASS,
 	INBOX_VIEWPORT_SHELL_CLASS,
 	INBOX_WORKSPACE_BODY_CLASS,
@@ -829,6 +830,7 @@ export const InboxWorkspace = ({
 		setMounted(true);
 	}, []);
 	const isMobile = mounted && isMobileRaw;
+	const [inboxSidebarWidth, setInboxSidebarWidth] = useState(340);
 	const t = useTranslations("inbox.workspace");
 	const [selectedId, setSelectedId] = useState(
 		initialConversationId &&
@@ -1350,6 +1352,50 @@ export const InboxWorkspace = ({
 	}, [selectedConversation?.id]);
 
 	const localConversationsRef = useRef(localConversations);
+	const setClampedInboxSidebarWidth = useCallback((width: number) => {
+		setInboxSidebarWidth(Math.min(440, Math.max(300, width)));
+	}, []);
+	const startPaneResize = useCallback(
+		(event: React.PointerEvent<HTMLButtonElement>) => {
+			if (isMobile) return;
+			event.preventDefault();
+			const startX = event.clientX;
+			const startWidth = inboxSidebarWidth;
+			const handlePointerMove = (moveEvent: PointerEvent) => {
+				setClampedInboxSidebarWidth(startWidth + moveEvent.clientX - startX);
+			};
+			const stopResize = () => {
+				window.removeEventListener("pointermove", handlePointerMove);
+				window.removeEventListener("pointerup", stopResize);
+				window.removeEventListener("pointercancel", stopResize);
+			};
+			window.addEventListener("pointermove", handlePointerMove);
+			window.addEventListener("pointerup", stopResize, { once: true });
+			window.addEventListener("pointercancel", stopResize, { once: true });
+		},
+		[inboxSidebarWidth, isMobile, setClampedInboxSidebarWidth],
+	);
+	const handlePaneResizeKeyDown = useCallback(
+		(event: React.KeyboardEvent<HTMLButtonElement>) => {
+			if (event.key === "ArrowLeft") {
+				event.preventDefault();
+				setClampedInboxSidebarWidth(inboxSidebarWidth - 16);
+			}
+			if (event.key === "ArrowRight") {
+				event.preventDefault();
+				setClampedInboxSidebarWidth(inboxSidebarWidth + 16);
+			}
+			if (event.key === "Home") {
+				event.preventDefault();
+				setClampedInboxSidebarWidth(300);
+			}
+			if (event.key === "End") {
+				event.preventDefault();
+				setClampedInboxSidebarWidth(440);
+			}
+		},
+		[inboxSidebarWidth, setClampedInboxSidebarWidth],
+	);
 	const currentOperatorIdRef = useRef(currentOperator?.id ?? null);
 
 	useEffect(() => {
@@ -3332,7 +3378,12 @@ export const InboxWorkspace = ({
 					</DialogFooter>
 				</DialogContent>
 			</Dialog>
-			<div className={INBOX_VIEWPORT_SHELL_CLASS}>
+			<div
+				className={INBOX_VIEWPORT_SHELL_CLASS}
+				style={{
+					["--inbox-sidebar-width" as string]: `${inboxSidebarWidth}px`,
+				}}
+			>
 				{statsBar}
 				<ShortcutHelp
 					open={shortcutsHelpOpen}
@@ -3371,6 +3422,21 @@ export const InboxWorkspace = ({
 					onShowArchivedChange={(v) => void handleShowArchivedChange(v)}
 				>
 					<div className={INBOX_WORKSPACE_BODY_CLASS}>
+						{/* biome-ignore lint/a11y/useSemanticElements: WAI-ARIA resizable splitters use separator semantics with keyboard resizing. */}
+						<button
+							type="button"
+							role="separator"
+							aria-orientation="vertical"
+							aria-label={t("resizeConversationList")}
+							aria-valuemin={300}
+							aria-valuemax={440}
+							aria-valuenow={inboxSidebarWidth}
+							className={INBOX_PANE_RESIZER_CLASS}
+							onPointerDown={startPaneResize}
+							onKeyDown={handlePaneResizeKeyDown}
+						>
+							<span className="h-10 w-1 rounded-full bg-border/80 transition-colors group-hover:bg-foreground/30" />
+						</button>
 						{/* Conversation detail + contact drawer */}
 						{selectedConversation ? (
 							<div className="flex flex-1 overflow-hidden min-w-0">

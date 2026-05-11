@@ -8,16 +8,19 @@ const reviewThreadHighlight =
 	"bg-violet-50/75 hover:bg-violet-50 dark:bg-violet-500/10";
 
 export const desktopConversationThreadRowClassName = ({
+	hasLabels,
 	hasReview,
 	hasUnread,
 	isSelected,
 }: {
+	hasLabels?: boolean;
 	hasReview?: boolean;
 	hasUnread: boolean;
 	isSelected: boolean;
 }) =>
 	cn(
-		"group flex h-16 w-full items-center gap-3 rounded-none border-l-2 px-3 text-left transition-colors",
+		"group relative flex w-full items-center gap-3 rounded-sm border-l-2 px-3 text-left transition-colors",
+		hasLabels ? "min-h-[4.875rem] py-2.5" : "min-h-16 py-2",
 		hasUnread
 			? `border-l-emerald-500 ${unreadThreadHighlight}`
 			: hasReview

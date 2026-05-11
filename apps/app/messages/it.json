@@ -981,6 +981,7 @@
 			"metaAdLabel": "From Meta ad",
 			"assignedTo": "Assegnata a {name}",
 			"moreLabels": "+{count} altre",
+			"showMoreLabels": "Mostra altre {count} etichette della conversazione",
 			"unreadCount": "{count} non lette",
 			"shortcutsHint": "Premi <kbd>?</kbd> per le scorciatoie",
 			"assigneeFilter": {
@@ -1168,7 +1169,8 @@
 			"notifications": {
 				"enableDesktop": "Abilita notifiche desktop",
 				"blocked": "Notifiche bloccate nelle impostazioni del browser"
-			}
+			},
+			"resizeConversationList": "Ridimensiona l’elenco conversazioni"
 		},
 		"assign": {
 			"unassigned": "Non assegnata",
