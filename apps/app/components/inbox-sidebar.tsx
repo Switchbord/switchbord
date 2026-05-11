@@ -582,6 +582,10 @@ const InnerSidebar = ({
 		({ count }: { count: string }) => t("unreadCount", { count }),
 		[t],
 	);
+	const showMoreLabelsLabel = useCallback(
+		({ count }: { count: string }) => t("showMoreLabels", { count }),
+		[t],
+	);
 	const [query, _setQuery] = useState("");
 
 	const sentinelRef = useRef<HTMLDivElement>(null);
@@ -675,7 +679,7 @@ const InnerSidebar = ({
 			data-slot="inbox-sidebar"
 			className={cn(
 				"flex h-full shrink-0 flex-row overflow-hidden border-r border-sidebar-border bg-sidebar transition-[width] duration-200 ease-linear",
-				open ? "w-[340px]" : "w-12",
+				open ? "w-[var(--inbox-sidebar-width,340px)]" : "w-12",
 			)}
 		>
 			{/* Left narrow icon-nav */}
@@ -845,7 +849,7 @@ const InnerSidebar = ({
 
 					{/* Conversation list */}
 					<SidebarGroup className="flex-1 min-h-0 overflow-hidden !p-0">
-						<SidebarGroupContent className="h-full overflow-y-auto">
+						<SidebarGroupContent className="h-full overflow-y-auto bg-sidebar px-[3px] py-[3px]">
 							{filtered.length === 0 ? (
 								<EmptyState
 									icon={MessageSquareIcon}
@@ -856,18 +860,20 @@ const InnerSidebar = ({
 								/>
 							) : null}
 							{filtered.map((conversation) => (
-								<ConversationListRow
-									key={conversation.id}
-									conversation={conversation}
-									isSelected={conversation.id === selectedId}
-									labels={conversationLabelsMap?.[conversation.id]}
-									mutedLabel={mutedLabel}
-									mutedIndefinitelyLabel={mutedIndefinitelyLabel}
-									metaAdLabel={metaAdLabel}
-									assignedToLabel={assignedToLabel}
-									unreadCountLabel={unreadCountLabel}
-									onSelect={onSelect}
-								/>
+								<div key={conversation.id} className="mb-[3px] last:mb-0">
+									<ConversationListRow
+										conversation={conversation}
+										isSelected={conversation.id === selectedId}
+										labels={conversationLabelsMap?.[conversation.id]}
+										mutedLabel={mutedLabel}
+										mutedIndefinitelyLabel={mutedIndefinitelyLabel}
+										metaAdLabel={metaAdLabel}
+										assignedToLabel={assignedToLabel}
+										unreadCountLabel={unreadCountLabel}
+										showMoreLabelsLabel={showMoreLabelsLabel}
+										onSelect={onSelect}
+									/>
+								</div>
 							))}
 							<div ref={sentinelRef} className="h-1" aria-hidden="true" />
 							{isLoadingMore && (

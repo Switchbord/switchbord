@@ -996,6 +996,7 @@
 			"metaAdLabel": "From Meta ad",
 			"assignedTo": "Assigned to {name}",
 			"moreLabels": "+{count} more",
+			"showMoreLabels": "Show {count} more conversation labels",
 			"unreadCount": "{count} unread",
 			"shortcutsHint": "Press <kbd>?</kbd> for shortcuts",
 			"groupsOnly": "Groups",
@@ -1067,6 +1068,7 @@
 		"workspace": {
 			"operatorFallback": "Operator",
 			"newMessage": "New message",
+			"resizeConversationList": "Resize conversation list",
 			"conversationRegionLabel": "Conversation",
 			"archive": {
 				"tab": "Archive",

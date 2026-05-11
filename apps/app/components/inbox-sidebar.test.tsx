@@ -127,7 +127,7 @@ describe("InboxSidebar", () => {
 			</InboxSidebar>,
 		);
 
-		const rows = screen.getAllByRole("button");
+		const rows = screen.getAllByTestId("conversation-row");
 		const newerRow = rows.find((row) =>
 			row.textContent?.includes("Contact newer"),
 		);
@@ -143,6 +143,7 @@ describe("InboxSidebar", () => {
 		expect(newerRow?.getAttribute("data-unread")).toBe("true");
 		expect(newerRow?.className).toContain("border-l-emerald-500");
 		expect(newerRow?.className).toContain("bg-emerald-50/75");
+		expect(newerRow?.parentElement?.className).toContain("mb-[3px]");
 		expect(screen.getByLabelText("3 unread")).toBeTruthy();
 	});
 
@@ -182,7 +183,7 @@ describe("InboxSidebar", () => {
 		);
 
 		const mediaRow = screen
-			.getAllByRole("button")
+			.getAllByTestId("conversation-row")
 			.find((row) => row.textContent?.includes("Contact media"));
 
 		expect(mediaRow).toBeTruthy();
@@ -228,7 +229,7 @@ describe("InboxSidebar", () => {
 		);
 
 		const latestRow = screen
-			.getAllByRole("button")
+			.getAllByTestId("conversation-row")
 			.find((row) => row.textContent?.includes("Contact latest"));
 
 		expect(latestRow?.textContent).toContain("Newest timestamp");
@@ -270,10 +271,10 @@ describe("InboxSidebar", () => {
 		);
 
 		const outboundRow = screen
-			.getAllByRole("button")
+			.getAllByTestId("conversation-row")
 			.find((row) => row.textContent?.includes("Contact outbound"));
 		const inboundRow = screen
-			.getAllByRole("button")
+			.getAllByTestId("conversation-row")
 			.find((row) => row.textContent?.includes("Contact inbound"));
 		const outboundPreview = within(outboundRow as HTMLElement).getByText(
 			/Outbound preview/,
@@ -322,7 +323,7 @@ describe("InboxSidebar", () => {
 		);
 
 		const assignedRow = screen
-			.getAllByRole("button")
+			.getAllByTestId("conversation-row")
 			.find((row) => row.textContent?.includes("Contact assigned"));
 
 		expect(assignedRow).toBeTruthy();
@@ -483,7 +484,7 @@ describe("InboxSidebar", () => {
 		);
 
 		const unreadSelectedRow = screen
-			.getAllByRole("button")
+			.getAllByTestId("conversation-row")
 			.find((row) => row.textContent?.includes("Contact selected"));
 		expect(unreadSelectedRow).toBeTruthy();
 		expect(unreadSelectedRow?.getAttribute("data-selected")).toBe("true");
@@ -517,7 +518,7 @@ describe("InboxSidebar", () => {
 		);
 
 		const readSelectedRow = screen
-			.getAllByRole("button")
+			.getAllByTestId("conversation-row")
 			.find((row) => row.textContent?.includes("Contact selected"));
 
 		expect(readSelectedRow).toBeTruthy();
@@ -592,7 +593,7 @@ describe("InboxSidebar", () => {
 			</InboxSidebar>,
 		);
 
-		const rows = screen.getAllByRole("button");
+		const rows = screen.getAllByTestId("conversation-row");
 		expect(
 			rows.some((row) => row.textContent?.includes("Contact awaiting-reply")),
 		).toBe(true);

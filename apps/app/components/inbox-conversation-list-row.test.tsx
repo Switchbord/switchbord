@@ -6,6 +6,7 @@ import { describe, expect, it, vi } from "vitest";
 import messages from "../messages/en.json";
 import {
 	ConversationListRow,
+	resolveConversationRowLabelOverflow,
 	resolveConversationRowMacroLabels,
 } from "./inbox-conversation-list-row";
 
@@ -74,6 +75,8 @@ const baseProps = {
 	metaAdLabel: "From Meta ad",
 	assignedToLabel: ({ name }: { name: string }) => `Assigned to ${name}`,
 	unreadCountLabel: ({ count }: { count: string }) => `${count} unread`,
+	showMoreLabelsLabel: ({ count }: { count: string }) =>
+		`Show ${count} more conversation labels`,
 	onSelect: () => {},
 };
 
@@ -165,7 +168,7 @@ describe("ConversationListRow memoization (BORD-522)", () => {
 			<ConversationListRow {...baseProps} conversation={original} />,
 		);
 		const before = container
-			.querySelector("button")
+			.querySelector('[data-testid="conversation-row"]')
 			?.getAttribute("data-unread");
 		expect(before).toBeFalsy();
 
@@ -175,7 +178,7 @@ describe("ConversationListRow memoization (BORD-522)", () => {
 			</NextIntlClientProvider>,
 		);
 		const after = container
-			.querySelector("button")
+			.querySelector('[data-testid="conversation-row"]')
 			?.getAttribute("data-unread");
 		expect(after).toBe("true");
 	});
@@ -207,6 +210,52 @@ describe("ConversationListRow macro labels", () => {
 		});
 
 		expect(macros.map((label) => label.name)).toEqual(["Review", "Campaign"]);
+	});
+
+	it("keeps one row label visible and collapses extra macro labels behind an overflow pill", () => {
+		const labels = [
+			{
+				id: "review",
+				workspace_id: "workspace-1",
+				name: "Review",
+				color: "#7c3aed",
+				created_at: "2026-05-01T10:00:00Z",
+			},
+			{
+				id: "campaign",
+				workspace_id: "workspace-1",
+				name: "Campaign",
+				color: "#2563eb",
+				created_at: "2026-05-01T10:00:00Z",
+			},
+		];
+
+		const { visibleLabels, overflowLabels } =
+			resolveConversationRowLabelOverflow(labels);
+
+		expect(visibleLabels.map((label) => label.name)).toEqual(["Review"]);
+		expect(overflowLabels.map((label) => label.name)).toEqual(["Campaign"]);
+	});
+
+	it("renders an overflow pill instead of crowding multiple row labels", () => {
+		const conversation = makeConversation({
+			id: "overflow",
+			lastMessageAt: "2026-05-01T10:00:00Z",
+			review: {
+				id: "review-1",
+				assignedBy: "operator-1",
+				assignedAt: "2026-05-01T10:00:00Z",
+			},
+			campaign: { id: "campaign-1", name: "Campaign" },
+		});
+
+		const { getByText, queryByText } = renderWithIntl(
+			<ConversationListRow {...baseProps} conversation={conversation} />,
+		);
+
+		expect(getByText("Review")).toBeTruthy();
+		expect(getByText("…")).toBeTruthy();
+		expect(queryByText("Campaign")).toBeNull();
 	});
 
 	it("uses the Meta logo indicator as the meta macro and hides micro tags from the row", () => {

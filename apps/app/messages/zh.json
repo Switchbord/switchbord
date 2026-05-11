@@ -981,6 +981,7 @@
 			"metaAdLabel": "From Meta ad",
 			"assignedTo": "Assigned to {name}",
 			"moreLabels": "+{count} more",
+			"showMoreLabels": "显示另外 {count} 个会话标签",
 			"unreadCount": "{count} unread",
 			"shortcutsHint": "按 <kbd>?</kbd> 查看快捷键",
 			"labelFilter": {
@@ -1168,7 +1169,8 @@
 			"notifications": {
 				"enableDesktop": "Enable desktop notifications",
 				"blocked": "Notifications blocked in browser settings"
-			}
+			},
+			"resizeConversationList": "调整会话列表大小"
 		},
 		"assign": {
 			"unassigned": "未分配",
