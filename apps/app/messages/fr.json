@@ -940,6 +940,9 @@
 		"breadcrumbs": {
 			"settings": "Paramètres",
 			"current": "Démarrage"
+		},
+		"actions": {
+			"goToInbox": "Aller à la boîte de réception"
 		}
 	},
 	"inbox": {

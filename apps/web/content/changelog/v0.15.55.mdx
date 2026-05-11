@@ -1,0 +1,15 @@
+---
+title: v0.15.55
+version: v0.15.55
+date: 2026-05-11
+summary: Established WhatsApp workspaces can get back to the inbox even when historical onboarding completion state is stale.
+---
+
+## What's fixed
+
+- Established WhatsApp workspaces now bypass the getting-started gate once channel identity, channel IDs, Meta access token, webhook signing secret, and Meta verify token are configured.
+- Added a visible “Go to inbox” action on `/settings/getting-started` so operators have an explicit escape hatch while reviewing or repairing onboarding state.
+
+## Notes
+
+This prevents token rotations or missing legacy `welcome_completed` events from trapping already-live workspaces on the onboarding screen.

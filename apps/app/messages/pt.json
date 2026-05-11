@@ -940,6 +940,9 @@
 		"breadcrumbs": {
 			"settings": "Configurações",
 			"current": "Primeiros passos"
+		},
+		"actions": {
+			"goToInbox": "Ir para a caixa de entrada"
 		}
 	},
 	"inbox": {

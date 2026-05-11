@@ -1,5 +1,4 @@
 import type { SettingsOverview, WorkspaceMemberRole } from "@repo/domain";
-import { isContactCenterRole } from "@/lib/workspace-role-access";
 
 type OnboardingChecklist = SettingsOverview["onboarding"]["checklist"];
 
@@ -28,8 +27,8 @@ export const shouldShowGettingStartedFlow = (input: {
 		return false;
 	}
 
-	if (isContactCenterRole(input.role)) {
-		return !hasEstablishedWorkspaceChannels(input.checklist);
+	if (hasEstablishedWorkspaceChannels(input.checklist)) {
+		return false;
 	}
 
 	return true;
