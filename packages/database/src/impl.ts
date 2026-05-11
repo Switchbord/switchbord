@@ -280,6 +280,7 @@ import {
 	getCampaignComparison as getCampaignComparisonV2Raw,
 	getCampaignTimeSeries as getCampaignTimeSeriesRaw,
 } from "./adapters/campaign-comparison";
+import { getCtwaAttributionBySource as getCtwaAttributionBySourceRaw } from "./adapters/ctwa-attribution";
 import {
 	getMetaUsageByCampaign as getMetaUsageByCampaignRaw,
 	getMetaUsageOverview as getMetaUsageOverviewRaw,
@@ -290,6 +291,7 @@ export type {
 	CampaignComparisonSortKey,
 	CampaignTimeSeriesPoint,
 } from "./adapters/campaign-comparison";
+export type { CtwaAttributionRow } from "./adapters/ctwa-attribution";
 export type {
 	MetaUsageCampaignRow,
 	MetaUsageOverview,
@@ -993,6 +995,9 @@ export const getMetaUsageCampaigns = async (
 		readonly window?: import("./adapters/observability-meta-usage").MetaUsageWindow;
 	},
 ) => getMetaUsageByCampaignRaw(createAdminClient(), workspaceId, options);
+
+export const getCtwaAttribution = async (workspaceId: string, sinceDays = 30) =>
+	getCtwaAttributionBySourceRaw(createAdminClient(), workspaceId, sinceDays);
 
 export const getWorkspaceRole = async (
 	userId: string,

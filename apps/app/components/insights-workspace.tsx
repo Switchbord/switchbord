@@ -8,6 +8,7 @@
  */
 
 import type {
+	CtwaAttributionRow,
 	LlmSpendByModelRow,
 	LlmSpendBySourceRow,
 	MessagingFunnel,
@@ -20,6 +21,7 @@ import {
 	CardHeader,
 	CardTitle,
 } from "@repo/design-system/components/ui/card";
+import { MousePointerClickIcon } from "lucide-react";
 import { useState } from "react";
 import {
 	Bar,
@@ -35,9 +37,10 @@ import {
 import { FilterTabs } from "@/components/ui/filter-tabs";
 import { PageHeader } from "@/components/ui/page-header";
 
-type TabValue = "overview" | "messaging" | "ai-spend";
+type TabValue = "overview" | "messaging" | "ctwa" | "ai-spend";
 
 export interface InsightsWorkspaceProps {
+	readonly ctwa30d: readonly CtwaAttributionRow[];
 	readonly spendByModel7d: readonly LlmSpendByModelRow[];
 	readonly spendBySource7d: readonly LlmSpendBySourceRow[];
 	readonly funnel7d: MessagingFunnel;
@@ -77,6 +80,7 @@ const MetricTile = ({
 );
 
 export function InsightsWorkspace({
+	ctwa30d,
 	spendByModel7d,
 	spendBySource7d,
 	funnel7d,
@@ -89,6 +93,18 @@ export function InsightsWorkspace({
 	// "calls" isn't directly tracked in rollups; show aggregated tokens / 1k as a
 	// rough proxy hint, and leave precise call count to a later iteration.
 	const deliveryRate7d = pctFmt(funnel7d.delivered, funnel7d.sent);
+	const ctwaLeads30d = ctwa30d.reduce(
+		(sum, row) => sum + row.inboundMessages,
+		0,
+	);
+	const ctwaConversations30d = ctwa30d.reduce(
+		(sum, row) => sum + row.conversations,
+		0,
+	);
+	const ctwaOperatorReplies30d = ctwa30d.reduce(
+		(sum, row) => sum + row.operatorReplies,
+		0,
+	);
 
 	return (
 		<div className="flex flex-col gap-6">
@@ -103,6 +119,7 @@ export function InsightsWorkspace({
 				options={[
 					{ label: "Overview", value: "overview" },
 					{ label: "Messaging", value: "messaging" },
+					{ label: "Meta ads", value: "ctwa" },
 					{ label: "AI spend", value: "ai-spend" },
 				]}
 				ariaLabel="Insights view"
@@ -110,6 +127,8 @@ export function InsightsWorkspace({
 
 			{tab === "overview" ? (
 				<OverviewTab
+					ctwaConversations30d={ctwaConversations30d}
+					ctwaLeads30d={ctwaLeads30d}
 					funnel7d={funnel7d}
 					totalLlmCost7d={totalLlmCost7d}
 					totalLlmTokens7d={totalLlmCalls7d}
@@ -119,6 +138,14 @@ export function InsightsWorkspace({
 			) : null}
 			{tab === "messaging" ? (
 				<MessagingTab funnel7d={funnel7d} trend14d={trend14d} />
+			) : null}
+			{tab === "ctwa" ? (
+				<CtwaTab
+					ctwa30d={ctwa30d}
+					ctwaOperatorReplies30d={ctwaOperatorReplies30d}
+					ctwaConversations30d={ctwaConversations30d}
+					ctwaLeads30d={ctwaLeads30d}
+				/>
 			) : null}
 			{tab === "ai-spend" ? (
 				<AiSpendTab
@@ -131,12 +158,16 @@ export function InsightsWorkspace({
 }
 
 function OverviewTab({
+	ctwaConversations30d,
+	ctwaLeads30d,
 	funnel7d,
 	totalLlmCost7d,
 	totalLlmTokens7d,
 	deliveryRate7d,
 	trend14d,
 }: {
+	ctwaConversations30d: number;
+	ctwaLeads30d: number;
 	funnel7d: MessagingFunnel;
 	totalLlmCost7d: number;
 	totalLlmTokens7d: number;
@@ -156,6 +187,11 @@ function OverviewTab({
 					value={numberFmt(totalLlmTokens7d)}
 				/>
 				<MetricTile label="LLM cost (7d)" value={usdFmt(totalLlmCost7d)} />
+				<MetricTile
+					label="Meta ad leads (30d)"
+					value={numberFmt(ctwaLeads30d)}
+					hint={`${numberFmt(ctwaConversations30d)} conversations`}
+				/>
 			</div>
 
 			<Card className="border-border/70">
@@ -206,6 +242,114 @@ function MessagingTab({
 				</CardHeader>
 				<CardContent>
 					<MessagingTrendChart data={trend14d} />
+				</CardContent>
+			</Card>
+		</div>
+	);
+}
+
+function CtwaTab({
+	ctwa30d,
+	ctwaConversations30d,
+	ctwaLeads30d,
+	ctwaOperatorReplies30d,
+}: {
+	ctwa30d: readonly CtwaAttributionRow[];
+	ctwaConversations30d: number;
+	ctwaLeads30d: number;
+	ctwaOperatorReplies30d: number;
+}) {
+	return (
+		<div className="flex flex-col gap-6">
+			<div className="grid gap-4 sm:grid-cols-3">
+				<MetricTile
+					label="Meta ad leads (30d)"
+					value={numberFmt(ctwaLeads30d)}
+				/>
+				<MetricTile
+					label="Conversations started"
+					value={numberFmt(ctwaConversations30d)}
+				/>
+				<MetricTile
+					label="Operator replies"
+					value={numberFmt(ctwaOperatorReplies30d)}
+					hint={pctFmt(ctwaOperatorReplies30d, ctwaConversations30d)}
+				/>
+			</div>
+
+			<Card className="border-border/70">
+				<CardHeader>
+					<div className="flex items-center gap-2">
+						<span className="inline-flex size-8 items-center justify-center rounded-lg border border-blue-500/20 bg-blue-50 text-blue-700 dark:bg-blue-500/10 dark:text-blue-300">
+							<MousePointerClickIcon className="size-4" />
+						</span>
+						<div>
+							<CardTitle className="text-base">
+								Click-to-WhatsApp sources
+							</CardTitle>
+							<CardDescription>
+								First-touch attribution from Meta referral payloads. Campaign
+								and ad names populate after Marketing API access is linked.
+							</CardDescription>
+						</div>
+					</div>
+				</CardHeader>
+				<CardContent>
+					{ctwa30d.length === 0 ? (
+						<p className="text-sm text-muted-foreground">
+							No Meta ad referrals were captured in this window.
+						</p>
+					) : (
+						<div className="overflow-hidden rounded-lg border border-border/70">
+							<table className="w-full text-sm">
+								<thead className="bg-muted/50 text-xs text-muted-foreground">
+									<tr>
+										<th className="px-3 py-2 text-left font-medium">Source</th>
+										<th className="px-3 py-2 text-right font-medium">Leads</th>
+										<th className="px-3 py-2 text-right font-medium">
+											Conversations
+										</th>
+										<th className="px-3 py-2 text-right font-medium">
+											Contacts
+										</th>
+										<th className="px-3 py-2 text-right font-medium">
+											Replies
+										</th>
+										<th className="px-3 py-2 text-left font-medium">
+											First seen
+										</th>
+									</tr>
+								</thead>
+								<tbody className="divide-y divide-border/70">
+									{ctwa30d.map((row) => (
+										<tr key={`${row.sourceType}:${row.sourceId}`}>
+											<td className="px-3 py-2">
+												<div className="font-mono text-xs">{row.sourceId}</div>
+												<div className="mt-0.5 text-xs text-muted-foreground">
+													{row.sourceUrl ?? row.headline ?? row.sourceType}
+												</div>
+											</td>
+											<td className="px-3 py-2 text-right tabular-nums">
+												{numberFmt(row.inboundMessages)}
+											</td>
+											<td className="px-3 py-2 text-right tabular-nums">
+												{numberFmt(row.conversations)}
+											</td>
+											<td className="px-3 py-2 text-right tabular-nums">
+												{numberFmt(row.contacts)}
+											</td>
+											<td className="px-3 py-2 text-right tabular-nums">
+												{numberFmt(row.operatorReplies)}
+											</td>
+											<td className="px-3 py-2 text-xs text-muted-foreground">
+												{row.firstSeenAt.slice(0, 10)}
+											</td>
+										</tr>
+									))}
+								</tbody>
+							</table>
+						</div>
+					)}
 				</CardContent>
 			</Card>
 		</div>

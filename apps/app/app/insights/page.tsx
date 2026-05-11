@@ -12,6 +12,7 @@
 
 import {
 	createAdminClient,
+	getCtwaAttribution,
 	getLlmSpendByModel,
 	getLlmSpendBySource,
 	getMessagingFunnel,
@@ -27,12 +28,13 @@ export default async function InsightsPage() {
 	const admin = createAdminClient();
 
 	// Fire all rollups in parallel. 7d for the top-line tiles, 14d for trend.
-	const [spendByModel7d, spendBySource7d, funnel7d, trend14d] =
+	const [spendByModel7d, spendBySource7d, funnel7d, trend14d, ctwa30d] =
 		await Promise.all([
 			getLlmSpendByModel(admin, workspaceId, 7),
 			getLlmSpendBySource(admin, workspaceId, 7),
 			getMessagingFunnel(admin, workspaceId, 7),
 			getMessagingTrend(admin, workspaceId, 14),
+			getCtwaAttribution(workspaceId, 30),
 		]);
 
 	return (
@@ -42,6 +44,7 @@ export default async function InsightsPage() {
 			title="Insights"
 		>
 			<InsightsWorkspace
+				ctwa30d={ctwa30d}
 				funnel7d={funnel7d}
 				spendByModel7d={spendByModel7d}
 				spendBySource7d={spendBySource7d}

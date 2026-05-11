@@ -196,6 +196,16 @@ export interface ConversationGroupSummary {
 	readonly inviteLink?: string;
 }
 
+export interface ConversationAttributionSummary {
+	readonly provider: "meta_whatsapp_cloud";
+	readonly sourceType?: string;
+	readonly sourceId?: string;
+	readonly sourceUrl?: string;
+	readonly headline?: string;
+	readonly mediaType?: string;
+	readonly firstSeenAt?: string;
+}
+
 export interface Conversation {
 	readonly id: string;
 	readonly contact: Contact;
@@ -209,6 +219,7 @@ export interface Conversation {
 	readonly unreadCount: number;
 	readonly lastMessageAt: string;
 	readonly campaign?: ConversationCampaignSummary | null;
+	readonly attribution?: ConversationAttributionSummary | null;
 	readonly isGroup?: boolean;
 	readonly group?: ConversationGroupSummary | null;
 	readonly serviceWindowClosesAt: string;
