@@ -23,7 +23,7 @@ import {
 // packages (packages/database, packages/whatsapp, etc.) change code the
 // worker depends on. Railway watches packages/**, but keeping this marker
 // visible in startup logs makes it easy to prove which worker build is live.
-const WORKER_BUILD_MARKER = "bord-flow-response-card-tone-v01552" as const;
+const WORKER_BUILD_MARKER = "bord-inbox-stop-ai-kill-switch-v01554" as const;
 
 type SafeOutboxJobMetrics = {
 	readonly jobId: string;
@@ -169,12 +169,23 @@ export const runWorkerCycle = async (
 			executionStartedAt,
 			new Date().toISOString(),
 		);
+		const completedJob = await completeOutboxJob(job.id);
+		if (!completedJob) {
+			logger.warn(
+				"Outbox job completion skipped because job was no longer running",
+				{
+					...jobMetrics,
+					executionDurationMs,
+					summary: result?.summary,
+				},
+			);
+			return;
+		}
 		logger.info("Completed outbox job execution", {
 			...jobMetrics,
 			executionDurationMs,
 			summary: result?.summary,
 		});
-		await completeOutboxJob(job.id);
 	} catch (error) {
 		const executionDurationMs = safeDurationMs(
 			executionStartedAt,

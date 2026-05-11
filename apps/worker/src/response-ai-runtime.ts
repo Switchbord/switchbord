@@ -11,6 +11,42 @@ const AI_MODULE = "@repo/ai";
 
 type AdminClient = ReturnType<typeof createAdminClient>;
 
+const isOutboxJobCancelled = async (
+	admin: AdminClient,
+	job: OutboxJob,
+): Promise<boolean> => {
+	const result = await admin
+		.from("outbox_jobs")
+		.select("id, status")
+		.eq("id", job.id)
+		.eq("workspace_id", job.workspaceId)
+		.maybeSingle();
+	if (result.error) {
+		throw new Error(`read outbox cancellation state: ${result.error.message}`);
+	}
+	return result.data?.status === "cancelled";
+};
+
+const rejectDraftIfJobCancelled = async (
+	admin: AdminClient,
+	job: OutboxJob,
+	draftId: string | null | undefined,
+): Promise<boolean> => {
+	if (!draftId || !(await isOutboxJobCancelled(admin, job))) return false;
+	const result = await admin
+		.from("message_drafts")
+		.update({ status: "rejected" })
+		.eq("id", draftId)
+		.eq("workspace_id", job.workspaceId)
+		.eq("status", "pending");
+	if (result.error) {
+		throw new Error(
+			`reject cancelled response ai draft: ${result.error.message}`,
+		);
+	}
+	return true;
+};
+
 const insertResponseAiAuditLog = async (
 	admin: AdminClient,
 	entry: {
@@ -418,6 +454,13 @@ export const runResponseAiAgentJob = async (input: {
 		},
 	});
 
+	if (await isOutboxJobCancelled(admin, job)) {
+		return {
+			jobType: job.jobType,
+			summary: `agent.run cancelled after model execution for job ${job.id}`,
+		};
+	}
+
 	const resultRecord = result as unknown as Record<string, unknown>;
 	const responderOutput = coerceGenericAgentResultToResponderOutput({
 		result: resultRecord,
@@ -444,6 +487,12 @@ export const runResponseAiAgentJob = async (input: {
 			payload.mode ?? (sendMode === "auto_send" ? "auto_send" : "draft"),
 		responderOutput,
 	});
+	if (await rejectDraftIfJobCancelled(admin, job, finalizerResult.draftId)) {
+		return {
+			jobType: job.jobType,
+			summary: `agent.run cancelled after draft finalization for job ${job.id}`,
+		};
+	}
 	const auditEntityId = finalizerResult.draftId ?? conversationId;
 	const auditAction =
 		finalizerResult.action === "created_draft"

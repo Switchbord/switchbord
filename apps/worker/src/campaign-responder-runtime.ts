@@ -14,6 +14,42 @@ const AI_MODULE = "@repo/ai";
 
 type AdminClient = ReturnType<typeof createAdminClient>;
 
+const isOutboxJobCancelled = async (
+	admin: AdminClient,
+	job: OutboxJob,
+): Promise<boolean> => {
+	const result = await admin
+		.from("outbox_jobs")
+		.select("id, status")
+		.eq("id", job.id)
+		.eq("workspace_id", job.workspaceId)
+		.maybeSingle();
+	if (result.error) {
+		throw new Error(`read outbox cancellation state: ${result.error.message}`);
+	}
+	return result.data?.status === "cancelled";
+};
+
+const rejectDraftIfJobCancelled = async (
+	admin: AdminClient,
+	job: OutboxJob,
+	draftId: string | null | undefined,
+): Promise<boolean> => {
+	if (!draftId || !(await isOutboxJobCancelled(admin, job))) return false;
+	const result = await admin
+		.from("message_drafts")
+		.update({ status: "rejected" })
+		.eq("id", draftId)
+		.eq("workspace_id", job.workspaceId)
+		.eq("status", "pending");
+	if (result.error) {
+		throw new Error(
+			`reject cancelled campaign responder draft: ${result.error.message}`,
+		);
+	}
+	return true;
+};
+
 type CampaignResponderDraftJobPayload = {
 	readonly inboundMessageId?: string | null;
 	readonly campaignId?: string | null;
@@ -99,6 +135,7 @@ export const runCampaignResponderDraftJob = async (input: {
 		inboundMessageId: payload.inboundMessageId,
 		agentId: payload.agentId ?? null,
 		agentVersion: payload.agentVersion ?? undefined,
+		executionId: job.id,
 		executeResponder: async (executorInput) => {
 			const campaignContext = executorInput.campaignContext;
 			const contextRecord = campaignContext as {
@@ -205,15 +242,28 @@ export const runCampaignResponderDraftJob = async (input: {
 				}) => Promise<unknown>;
 			};
 
-			return runFuturaResponderExecutor({
+			const output = await runFuturaResponderExecutor({
 				campaignContext,
 				classifierResult,
 				inboundText,
 				inboundMessageId: payload.inboundMessageId as string,
 				model: { provider: modelProvider, modelId, apiKey },
 			});
+			if (await isOutboxJobCancelled(admin, job)) {
+				throw new Error(
+					`campaign.responder.draft job ${job.id} cancelled after model execution`,
+				);
+			}
+			return output;
 		},
 	});
+
+	if (await rejectDraftIfJobCancelled(admin, job, result.draftId)) {
+		return {
+			jobType: job.jobType,
+			summary: `campaign.responder.draft cancelled after draft finalization for job ${job.id}`,
+		};
+	}
 
 	return {
 		jobType: job.jobType,

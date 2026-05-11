@@ -230,11 +230,18 @@ describe("worker cycle", () => {
 				summary: "executed completed-job-1",
 			};
 		});
-		mockCompleteOutboxJob.mockResolvedValueOnce(null);
+		mockCompleteOutboxJob.mockResolvedValueOnce(
+			mockOutboxJob({
+				id: "completed-job-1",
+				workspaceId: "workspace-complete",
+				status: "completed",
+			}),
+		);
 
 		const { runWorkerCycle } = await import("./worker");
 		await runWorkerCycle(undefined, logger);
 
+		expect(mockCompleteOutboxJob).toHaveBeenCalledWith("completed-job-1");
 		expect(logger.info).toHaveBeenCalledWith(
 			"Completed outbox job execution",
 			expect.objectContaining({
@@ -244,6 +251,34 @@ describe("worker cycle", () => {
 				scheduledDelayMs: 3000,
 				workspaceId: "workspace-complete",
 			}),
+		);
+	});
+
+	test("does not log completion when a running job was cancelled before completion update", async () => {
+		const logger = createMockLogger();
+		mockClaimNextOutboxJob.mockResolvedValueOnce(
+			mockOutboxJob({
+				id: "cancelled-before-complete-job",
+				status: "running",
+				startedAt: nowIso(),
+			}),
+		);
+		mockExecuteOutboxJob.mockResolvedValueOnce({
+			jobType: "process_webhook_event",
+			summary: "side effect already returned",
+		});
+		mockCompleteOutboxJob.mockResolvedValueOnce(null);
+
+		const { runWorkerCycle } = await import("./worker");
+		await runWorkerCycle(undefined, logger);
+
+		expect(logger.warn).toHaveBeenCalledWith(
+			"Outbox job completion skipped because job was no longer running",
+			expect.objectContaining({ jobId: "cancelled-before-complete-job" }),
+		);
+		expect(logger.info).not.toHaveBeenCalledWith(
+			"Completed outbox job execution",
+			expect.anything(),
 		);
 	});
 

@@ -135,6 +135,13 @@ class FakeQuery {
 }
 
 const createAgentRunDb = () => ({
+	outbox_jobs: [
+		{
+			id: "job-1",
+			workspace_id: "workspace-1",
+			status: "running",
+		},
+	],
 	conversations: [
 		{
 			id: "conversation-1",
@@ -284,6 +291,41 @@ describe("runResponseAiAgentJob", () => {
 			}),
 		);
 		expect(queueOutboxJobMock).not.toHaveBeenCalled();
+	});
+
+	it("does not finalize a draft when agent.run is cancelled after model execution", async () => {
+		const { runResponseAiAgentJob } = await import("./response-ai-runtime");
+		const db = createAgentRunDb();
+		db.outbox_jobs[0].status = "cancelled";
+
+		const result = await runResponseAiAgentJob({
+			admin: createAdmin(db) as never,
+			job: {
+				id: "job-1",
+				workspaceId: "workspace-1",
+				jobType: "agent.run",
+				status: "running",
+				priority: 60,
+				createdAt: "2026-01-01T00:00:00.000Z",
+				scheduledAt: "2026-01-01T00:00:00.000Z",
+				attemptCount: 1,
+				maxAttempts: 5,
+				payloadSummary: "agent.run",
+			},
+			payload: {
+				agentId: "agent-1",
+				conversationId: "conversation-1",
+				messageId: "message-1",
+				mode: "draft",
+				triggerSource: "webhook.inbound",
+			},
+		});
+
+		expect(result.summary).toContain("cancelled after model execution");
+		expect(executeAgentMock).toHaveBeenCalled();
+		expect(runResponseAiDraftFinalizerInSupabaseMock).not.toHaveBeenCalled();
+		expect(insertAuditLogMock).not.toHaveBeenCalled();
+		expect(db.message_drafts).toHaveLength(0);
 	});
 
 	it("skips draft creation for structured no_reply output", async () => {

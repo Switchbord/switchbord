@@ -4,6 +4,10 @@ All notable repository-level releases are tracked here. Dates are derived from t
 
 ## Unreleased
 
+## v0.15.54 — 2026-05-10
+
+- **feat(inbox):** add an emergency `STOP AI` kill switch at the top of `/inbox` that turns channel auto-reply off, disables campaign Flow/responder automation, cancels active AI/journey jobs, rejects pending drafts, marks conversations for human review, and records an audit log.
+
 ## v0.15.53 — 2026-05-10
 
 - **feat(settings):** add `/settings/usage` with Meta WhatsApp usage and delivered-template cost monitoring, including 7-day, 30-day, and month-to-date windows, daily spend/volume charts, category breakdowns, read rate, free-traffic counts, and per-campaign attribution.
