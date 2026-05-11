@@ -1,10 +1,13 @@
 import type { Conversation } from "@repo/domain";
-import { render } from "@testing-library/react";
+import { cleanup, render } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import type { ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
 import messages from "../messages/en.json";
-import { ConversationListRow } from "./inbox-conversation-list-row";
+import {
+	ConversationListRow,
+	resolveConversationRowMacroLabels,
+} from "./inbox-conversation-list-row";
 
 vi.mock("@repo/design-system/components/ui/relative-time", () => ({
 	RelativeTime: ({ value, title }: { value: string; title?: string }) => (
@@ -66,12 +69,10 @@ const makeConversation = (
 const baseProps = {
 	isSelected: false,
 	labels: undefined,
-	locale: "en",
 	mutedLabel: "Muted",
 	mutedIndefinitelyLabel: "Muted indefinitely",
 	metaAdLabel: "From Meta ad",
 	assignedToLabel: ({ name }: { name: string }) => `Assigned to ${name}`,
-	moreLabelsLabel: ({ count }: { count: string }) => `+${count} more`,
 	unreadCountLabel: ({ count }: { count: string }) => `${count} unread`,
 	onSelect: () => {},
 };
@@ -177,5 +178,59 @@ describe("ConversationListRow memoization (BORD-522)", () => {
 			.querySelector("button")
 			?.getAttribute("data-unread");
 		expect(after).toBe("true");
+	});
+});
+
+describe("ConversationListRow macro labels", () => {
+	it("shows only macro labels in the crowded conversation row", () => {
+		const conversation = makeConversation({
+			id: "macro",
+			lastMessageAt: "2026-05-01T10:00:00Z",
+			review: {
+				id: "review-1",
+				assignedBy: "operator-1",
+				assignedAt: "2026-05-01T10:00:00Z",
+			},
+			campaign: { id: "campaign-1", name: "Switch5 spring promo" },
+			tags: [
+				{ id: "pr2", label: "PR2", tone: "neutral" },
+				{ id: "switch5", label: "switch5", tone: "neutral" },
+				{ id: "flow", label: "flow:quote-qualification-v1", tone: "neutral" },
+				{ id: "review", label: "Review", tone: "neutral" },
+			],
+		});
+
+		const macros = resolveConversationRowMacroLabels({
+			conversation,
+			hasMetaAttribution: false,
+			labels: undefined,
+		});
+
+		expect(macros.map((label) => label.name)).toEqual(["Review", "Campaign"]);
+	});
+
+	it("uses the Meta logo indicator as the meta macro and hides micro tags from the row", () => {
+		cleanup();
+		const conversation = makeConversation({
+			id: "meta-macro",
+			lastMessageAt: "2026-05-01T10:00:00Z",
+			attribution: {
+				provider: "meta_whatsapp_cloud",
+				sourceType: "ad",
+				sourceId: "120244827755120050",
+			},
+			tags: [
+				{ id: "meta", label: "meta", tone: "neutral" },
+				{ id: "q2", label: "q2", tone: "neutral" },
+			],
+		});
+
+		const { queryByText, getByLabelText } = renderWithIntl(
+			<ConversationListRow {...baseProps} conversation={conversation} />,
+		);
+
+		expect(getByLabelText("From Meta ad")).toBeTruthy();
+		expect(queryByText("q2")).toBeNull();
+		expect(queryByText("meta")).toBeNull();
 	});
 });

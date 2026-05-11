@@ -739,3 +739,39 @@ describe("selected conversation refresh guard", () => {
 		).toBe(false);
 	});
 });
+
+describe("mergeConversations macro label identity", () => {
+	it("updates the row identity when campaign macro context changes", () => {
+		const current = makeConversation({
+			id: "macro-thread",
+			lastMessageAt: "2026-05-02T12:00:00Z",
+		});
+		const incoming = makeConversation({
+			id: "macro-thread",
+			lastMessageAt: "2026-05-02T12:00:00Z",
+			campaign: { id: "campaign-1", name: "Campaign" },
+		});
+
+		const [merged] = mergeConversations([current], [incoming]);
+
+		expect(merged).not.toBe(current);
+		expect(merged.campaign?.id).toBe("campaign-1");
+	});
+
+	it("updates the row identity when canonical label tags change", () => {
+		const current = makeConversation({
+			id: "tag-thread",
+			lastMessageAt: "2026-05-02T12:00:00Z",
+		});
+		const incoming = makeConversation({
+			id: "tag-thread",
+			lastMessageAt: "2026-05-02T12:00:00Z",
+			tags: [{ id: "review", label: "Review", tone: "neutral" }],
+		});
+
+		const [merged] = mergeConversations([current], [incoming]);
+
+		expect(merged).not.toBe(current);
+		expect(merged.tags.map((tag) => tag.label)).toEqual(["Review"]);
+	});
+});

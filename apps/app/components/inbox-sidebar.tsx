@@ -36,7 +36,7 @@ import {
 	User,
 	UsersRoundIcon,
 } from "lucide-react";
-import { useLocale, useTranslations } from "next-intl";
+import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { sortConversationsByInboxPriority } from "./inbox/conversation-actions-menu";
 import { ConversationListRow } from "./inbox-conversation-list-row";
@@ -569,7 +569,6 @@ const InnerSidebar = ({
 	isLoadingMore = false,
 }: InnerSidebarProps) => {
 	const t = useTranslations("inbox.sidebar");
-	const locale = useLocale();
 	// BORD-522: stable translator-bound closures so memoized list rows
 	// don't see new prop identities on every parent render.
 	const mutedLabel = t("muted");
@@ -577,10 +576,6 @@ const InnerSidebar = ({
 	const metaAdLabel = t("metaAdLabel");
 	const assignedToLabel = useCallback(
 		({ name }: { name: string }) => t("assignedTo", { name }),
-		[t],
-	);
-	const moreLabelsLabel = useCallback(
-		({ count }: { count: string }) => t("moreLabels", { count }),
 		[t],
 	);
 	const unreadCountLabel = useCallback(
@@ -866,12 +861,10 @@ const InnerSidebar = ({
 									conversation={conversation}
 									isSelected={conversation.id === selectedId}
 									labels={conversationLabelsMap?.[conversation.id]}
-									locale={locale}
 									mutedLabel={mutedLabel}
 									mutedIndefinitelyLabel={mutedIndefinitelyLabel}
 									metaAdLabel={metaAdLabel}
 									assignedToLabel={assignedToLabel}
-									moreLabelsLabel={moreLabelsLabel}
 									unreadCountLabel={unreadCountLabel}
 									onSelect={onSelect}
 								/>
