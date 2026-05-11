@@ -18,17 +18,17 @@
 		"typecheck": "tsc --noEmit --emitDeclarationOnly false"
 	},
 	"dependencies": {
-		"@openrouter/sdk": "^0.12.26",
+		"@openrouter/sdk": "^0.12.35",
 		"@repo/domain": "workspace:*",
 		"@repo/email": "workspace:*",
 		"@repo/storage": "workspace:*",
 		"@repo/whatsapp": "workspace:*",
-		"@supabase/supabase-js": "^2.104.1",
+		"@supabase/supabase-js": "^2.105.4",
 		"@t3-oss/env-nextjs": "^0.13.11",
 		"groq-sdk": "^1.1.2",
-		"libphonenumber-js": "^1.12.42",
+		"libphonenumber-js": "^1.13.0",
 		"pg": "^8.16.3",
-		"zod": "^4.3.6"
+		"zod": "^4.4.3"
 	},
 	"devDependencies": {
 		"@repo/typescript-config": "workspace:*",
