@@ -58,6 +58,15 @@ export {
 	listContactIdsFromSupabase,
 } from "./adapters/contacts";
 export type { ConversationLabel } from "./adapters/conversation-labels";
+export {
+	CONVERSATION_REVIEW_LABEL_COLOR,
+	CONVERSATION_REVIEW_LABEL_NAME,
+	closeConversationReview,
+	fetchActiveReviewRequestsByConversationIds,
+	getConversationReviewAssignedUserIds,
+	requestConversationReview,
+	type ConversationReviewRequest,
+} from "./adapters/conversation-review";
 // BORD-119: Internal conversation notes
 export {
 	type ConversationNoteRow,

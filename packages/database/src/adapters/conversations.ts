@@ -12,6 +12,10 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Row } from "../../types";
 import { resolveWorkspaceChannel } from "./channels";
 import { fetchContactsByIds } from "./contacts";
+import {
+	type ConversationReviewRequest,
+	fetchActiveReviewRequestsByConversationIds,
+} from "./conversation-review";
 import { sanitizeFlowResponseForInbox } from "./flow-response-redaction";
 import { countRows, expectData, extractPayloadRecord } from "./shared";
 import { fetchTemplatesForWorkspace } from "./templates";
@@ -639,6 +643,20 @@ export type ConversationLabelFilter = {
 	readonly labelNames?: readonly string[];
 };
 
+const mapConversationReviewState = (
+	review: ConversationReviewRequest | null | undefined,
+): Conversation["review"] =>
+	review
+		? {
+				id: review.id,
+				assignedBy: review.assigned_by,
+				assignedAt: review.assigned_at,
+				closedBy: review.closed_by,
+				closedAt: review.closed_at,
+				noteId: review.note_id,
+			}
+		: null;
+
 const uniqueNonEmpty = (values: readonly string[] | undefined): string[] =>
 	Array.from(
 		new Set((values ?? []).map((value) => value.trim()).filter(Boolean)),
@@ -1130,10 +1148,19 @@ export const listConversationsFromSupabase = async (
 		}
 	}
 
-	const labelsByConversation = await fetchConversationLabelsByConversationIds(
-		admin,
-		resolvedWorkspaceId,
-		conversationIds,
+	const [labelsByConversation, activeReviewsByConversation] = await Promise.all(
+		[
+			fetchConversationLabelsByConversationIds(
+				admin,
+				resolvedWorkspaceId,
+				conversationIds,
+			),
+			fetchActiveReviewRequestsByConversationIds(
+				admin,
+				resolvedWorkspaceId,
+				conversationIds,
+			),
+		],
 	);
 	const channelsById = await fetchConversationChannelsByIds(
 		admin,
@@ -1206,6 +1233,9 @@ export const listConversationsFromSupabase = async (
 				: null,
 			attribution: readCtwaAttributionFromMessages(
 				referralRowsByConversation.get(conversation.id),
+			),
+			review: mapConversationReviewState(
+				activeReviewsByConversation.get(conversation.id),
 			),
 			isGroup: isGroupConversationRow(conversation),
 			group: mapGroupConversationSummary(conversation),
@@ -1380,6 +1410,7 @@ const hydrateConversationRow = async (
 		templates,
 		messageResult,
 		labelsByConversation,
+		activeReviewsByConversation,
 		channelsById,
 	] = await Promise.all([
 		fetchAssigneesForConversationRows(admin, conversation.workspace_id, [
@@ -1396,6 +1427,11 @@ const hydrateConversationRow = async (
 		fetchConversationLabelsByConversationIds(admin, conversation.workspace_id, [
 			conversation.id,
 		]),
+		fetchActiveReviewRequestsByConversationIds(
+			admin,
+			conversation.workspace_id,
+			[conversation.id],
+		),
 		fetchConversationChannelsByIds(admin, conversation.workspace_id, [
 			conversation.channel_id,
 		]),
@@ -1446,6 +1482,9 @@ const hydrateConversationRow = async (
 		campaign: actionColumns.campaignId
 			? { id: actionColumns.campaignId, name: "Campaign" }
 			: null,
+		review: mapConversationReviewState(
+			activeReviewsByConversation.get(conversation.id),
+		),
 		isGroup: isGroupConversationRow(conversation),
 		group: mapGroupConversationSummary(conversation),
 		serviceWindowClosesAt: resolveServiceWindowClosesAt(conversation),

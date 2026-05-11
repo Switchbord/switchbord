@@ -1,0 +1,16 @@
+---
+title: v0.15.58
+version: v0.15.58
+date: 2026-05-11
+summary: Inbox conversations can be flagged for review, highlighted in purple, and closed by assigned operators with a required internal note.
+---
+
+## What's new
+
+- Added a purple Review button in the inbox conversation header that applies the persistent Review conversation tag.
+- Active review requests now highlight conversation rows in purple while preserving the Review tag after closure.
+- Assigned operators can close a review from the conversation header and must add a short note before the active highlight is cleared.
+
+## Data model
+
+- Added `conversation_review_requests` to track who requested review, who closed it, closure timestamps, and the internal note linked to the close action.

@@ -10,6 +10,14 @@ import { createBrowserSupabaseClient } from "@repo/auth/client";
 import type { ConversationLabel } from "@repo/database";
 import { EmptyState } from "@repo/design-system/components/empty-state";
 import { Button } from "@repo/design-system/components/ui/button";
+import {
+	Dialog,
+	DialogContent,
+	DialogDescription,
+	DialogFooter,
+	DialogHeader,
+	DialogTitle,
+} from "@repo/design-system/components/ui/dialog";
 import { ScrollArea } from "@repo/design-system/components/ui/scroll-area";
 import {
 	Select,
@@ -307,7 +315,11 @@ const conversationRowFieldsEqual = (a: Conversation, b: Conversation) => {
 		a.group?.participantCount !== b.group?.participantCount ||
 		a.slaDeadline !== b.slaDeadline ||
 		a.slaBreached !== b.slaBreached ||
-		a.slaFirstResponseAt !== b.slaFirstResponseAt
+		a.slaFirstResponseAt !== b.slaFirstResponseAt ||
+		a.review?.id !== b.review?.id ||
+		a.review?.assignedAt !== b.review?.assignedAt ||
+		a.review?.closedAt !== b.review?.closedAt ||
+		a.review?.noteId !== b.review?.noteId
 	) {
 		return false;
 	}
@@ -862,6 +874,13 @@ export const InboxWorkspace = ({
 	);
 	const [newConversationOpen, setNewConversationOpen] = useState(false);
 	const [templateDialogOpen, setTemplateDialogOpen] = useState(false);
+	const [reviewCloseDialogOpen, setReviewCloseDialogOpen] = useState(false);
+	const [reviewCloseNote, setReviewCloseNote] = useState("");
+	const [isReviewActionSubmitting, setIsReviewActionSubmitting] =
+		useState(false);
+	const [reviewActionError, setReviewActionError] = useState<string | null>(
+		null,
+	);
 	const [sendError, setSendError] = useState<string | null>(null);
 	const [isRefreshingConversation, setIsRefreshingConversation] =
 		useState(false);
@@ -1255,6 +1274,17 @@ export const InboxWorkspace = ({
 	);
 	const isWebsiteWidgetConversation =
 		selectedConversation?.channel.provider === "website_widget";
+	const selectedConversationHasActiveReview = Boolean(
+		selectedConversation?.review && !selectedConversation.review.closedAt,
+	);
+	const selectedConversationAssignedToCurrentOperator = Boolean(
+		currentOperator?.id &&
+			selectedConversation &&
+			(selectedConversation.assignees?.some(
+				(operator) => operator.id === currentOperator.id,
+			) ||
+				selectedConversation.assignee?.id === currentOperator.id),
+	);
 	const savedReplyContext = useMemo<SavedReplyContext>(
 		() => ({
 			contact: selectedConversation
@@ -1577,6 +1607,133 @@ export const InboxWorkspace = ({
 		},
 		[appendConversationFilterParams],
 	);
+
+	const handleRequestReview = useCallback(async () => {
+		if (!selectedConversation || isReviewActionSubmitting) return;
+		setIsReviewActionSubmitting(true);
+		setReviewActionError(null);
+		try {
+			const response = await fetch(
+				`/api/conversations/${selectedConversation.id}/review`,
+				{ method: "POST" },
+			);
+			if (!response.ok) throw new Error(`request_review_${response.status}`);
+			const payload = (await response.json()) as {
+				label?: ConversationLabel;
+				review?: {
+					id: string;
+					assigned_by: string;
+					assigned_at: string;
+					closed_by: string | null;
+					closed_at: string | null;
+					note_id: string | null;
+				};
+			};
+			setLocalConversations((prev) =>
+				prev.map((conversation) =>
+					conversation.id === selectedConversation.id && payload.review
+						? {
+								...conversation,
+								review: {
+									id: payload.review.id,
+									assignedBy: payload.review.assigned_by,
+									assignedAt: payload.review.assigned_at,
+									closedBy: payload.review.closed_by,
+									closedAt: payload.review.closed_at,
+									noteId: payload.review.note_id,
+								},
+								tags: conversation.tags.some(
+									(tag) => tag.label.toLowerCase() === "review",
+								)
+									? conversation.tags
+									: [
+											...conversation.tags,
+											{
+												id: payload.label?.id ?? `review:${conversation.id}`,
+												label: "Review",
+												tone: "neutral",
+											},
+										],
+							}
+						: conversation,
+				),
+			);
+			if (payload.label) {
+				setWorkspaceLabels((labels) =>
+					labels.some((label) => label.id === payload.label?.id)
+						? labels
+						: [...labels, payload.label as ConversationLabel],
+				);
+			}
+			void refreshConversations([selectedConversation.id]);
+		} catch {
+			setReviewActionError(t("review.requestFailed"));
+		} finally {
+			setIsReviewActionSubmitting(false);
+		}
+	}, [isReviewActionSubmitting, refreshConversations, selectedConversation, t]);
+
+	const handleCloseReview = useCallback(async () => {
+		if (!selectedConversation || isReviewActionSubmitting) return;
+		const note = reviewCloseNote.trim();
+		if (!note) {
+			setReviewActionError(t("review.noteRequired"));
+			return;
+		}
+		setIsReviewActionSubmitting(true);
+		setReviewActionError(null);
+		try {
+			const response = await fetch(
+				`/api/conversations/${selectedConversation.id}/review`,
+				{
+					method: "PATCH",
+					headers: { "Content-Type": "application/json" },
+					body: JSON.stringify({ note }),
+				},
+			);
+			if (!response.ok) throw new Error(`close_review_${response.status}`);
+			const payload = (await response.json()) as {
+				note?: {
+					id: string;
+					author_name?: string;
+					created_at: string;
+					body: string;
+				};
+			};
+			setReviewCloseDialogOpen(false);
+			setReviewCloseNote("");
+			setLocalConversations((prev) =>
+				prev.map((conversation) => {
+					if (conversation.id !== selectedConversation.id) return conversation;
+					const note = payload.note
+						? {
+								id: payload.note.id,
+								authorName: payload.note.author_name ?? "Operator",
+								createdAt: payload.note.created_at,
+								body: payload.note.body,
+							}
+						: null;
+					return {
+						...conversation,
+						review: null,
+						notes: note ? [...conversation.notes, note] : conversation.notes,
+					};
+				}),
+			);
+			setDetailTab("notes");
+			void refreshConversations([selectedConversation.id]);
+		} catch {
+			setReviewActionError(t("review.closeFailed"));
+		} finally {
+			setIsReviewActionSubmitting(false);
+		}
+	}, [
+		isReviewActionSubmitting,
+		refreshConversations,
+		reviewCloseNote,
+		selectedConversation,
+		t,
+	]);
 
 	useEffect(() => {
 		if (lastServerFilterKeyRef.current === serverFilterKey) return;
@@ -3117,6 +3274,53 @@ export const InboxWorkspace = ({
 				notification={popupNotification}
 				onDismiss={dismissPopupNotification}
 			/>
+			<Dialog
+				open={reviewCloseDialogOpen}
+				onOpenChange={setReviewCloseDialogOpen}
+			>
+				<DialogContent>
+					<DialogHeader>
+						<DialogTitle>{t("review.closeTitle")}</DialogTitle>
+						<DialogDescription>
+							{t("review.closeDescription")}
+						</DialogDescription>
+					</DialogHeader>
+					<Textarea
+						id="conversation-review-close-note"
+						name="conversation-review-close-note"
+						className="min-h-28 resize-none"
+						placeholder={t("review.notePlaceholder")}
+						value={reviewCloseNote}
+						onChange={(event) => {
+							setReviewCloseNote(event.target.value);
+							setReviewActionError(null);
+						}}
+					/>
+					{reviewActionError ? (
+						<p className="text-sm text-destructive">{reviewActionError}</p>
+					) : null}
+					<DialogFooter>
+						<Button
+							type="button"
+							variant="outline"
+							onClick={() => setReviewCloseDialogOpen(false)}
+						>
+							{t("review.cancel")}
+						</Button>
+						<Button
+							type="button"
+							disabled={
+								isReviewActionSubmitting || reviewCloseNote.trim().length === 0
+							}
+							onClick={() => void handleCloseReview()}
+						>
+							{isReviewActionSubmitting
+								? t("review.closing")
+								: t("review.close")}
+						</Button>
+					</DialogFooter>
+				</DialogContent>
+			</Dialog>
 			<div className={INBOX_VIEWPORT_SHELL_CLASS}>
 				{statsBar}
 				<ShortcutHelp
@@ -3299,6 +3503,36 @@ export const InboxWorkspace = ({
 														]);
 													}}
 												/>
+												<Button
+													className="gap-1.5 border-violet-500/30 bg-violet-600 text-white hover:bg-violet-700 dark:border-violet-400/40"
+													disabled={
+														isReviewActionSubmitting ||
+														selectedConversationHasActiveReview
+													}
+													onClick={() => void handleRequestReview()}
+													size="sm"
+													type="button"
+												>
+													<StickyNoteIcon className="size-3.5" />
+													{t("review.request")}
+												</Button>
+												{selectedConversationHasActiveReview &&
+												selectedConversationAssignedToCurrentOperator ? (
+													<Button
+														className="gap-1.5 border-violet-500/30 text-violet-700 hover:bg-violet-50 dark:text-violet-300 dark:hover:bg-violet-500/10"
+														disabled={isReviewActionSubmitting}
+														onClick={() => {
+															setReviewActionError(null);
+															setReviewCloseDialogOpen(true);
+														}}
+														size="sm"
+														type="button"
+														variant="outline"
+													>
+														<CheckIcon className="size-3.5" />
+														{t("review.close")}
+													</Button>
+												) : null}
 												{selectedConversation.quickActions.map((action) => (
 													<Button key={action.id} size="sm" variant="outline">
 														{action.label}

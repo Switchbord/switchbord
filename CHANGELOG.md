@@ -4,6 +4,10 @@ All notable repository-level releases are tracked here. Dates are derived from t
 
 ## Unreleased
 
+## v0.15.58 — 2026-05-11
+
+- **feat(inbox):** add conversation review requests with a purple Review button/tag/highlight, assigned-operator close review flow, close-note capture into internal notes, and a Supabase audit table tracking who opened/closed each review.
+
 ## v0.15.57 — 2026-05-11
 
 - **fix(whatsapp):** derive effective WhatsApp service-window openness from a future `service_window_closes_at` even when the stored enum is stale, so CTWA/ad-originated conversations like Mariella Scianni no longer show Template Required while freeform replies remain allowed.
