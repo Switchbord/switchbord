@@ -86,6 +86,11 @@ export {
 } from "./adapters/conversation-routing";
 export type { CtwaAttributionRow } from "./adapters/ctwa-attribution";
 export { getCtwaAttributionBySource } from "./adapters/ctwa-attribution";
+export {
+	enrichCtwaAttributionInSupabase,
+	findCtwaAttributionForConversation,
+	queueCtwaAttributionEnrichmentJob,
+} from "./adapters/ctwa-attribution-enrichment";
 export type {
 	InboundWebhookConfig,
 	InboundWebhookConfigCreateResult,

@@ -119,6 +119,7 @@ import {
 } from "./inbox/attachment-adapter";
 import { runBatchSend } from "./inbox/batch-send";
 import { ConversationActionsMenu } from "./inbox/conversation-actions-menu";
+import { CtwaAttributionCard } from "./inbox/ctwa-attribution-card";
 import { DropZoneOverlay } from "./inbox/drop-zone-overlay";
 import { EmojiPicker } from "./inbox/emoji-picker";
 import { ImageLightbox } from "./inbox/image-lightbox";
@@ -3625,6 +3626,13 @@ export const InboxWorkspace = ({
 									<div className={INBOX_MESSAGES_SCROLL_REGION_CLASS}>
 										<ScrollArea className="h-full">
 											<div className="space-y-1 p-5">
+												{selectedConversation.attribution?.sourceType ===
+												"ad" ? (
+													<CtwaAttributionCard
+														attribution={selectedConversation.attribution}
+														conversationId={selectedConversation.id}
+													/>
+												) : null}
 												{(() => {
 													const groups = groupMessages(
 														selectedConversation.messages,

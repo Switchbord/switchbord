@@ -265,6 +265,81 @@ const readCtwaAttributionFromMessages = (
 	};
 };
 
+interface AttributionEnrichmentRow {
+	readonly conversation_id: string;
+	readonly source_type: string | null;
+	readonly source_id: string | null;
+	readonly source_url: string | null;
+	readonly headline: string | null;
+	readonly media_type: string | null;
+	readonly ad_body_preview: string | null;
+	readonly image_url: string | null;
+	readonly welcome_message_text: string | null;
+	readonly enrichment_status:
+		| "pending"
+		| "enriched"
+		| "failed"
+		| "unavailable"
+		| null;
+	readonly enrichment_attempted_at: string | null;
+	readonly enrichment_error: string | null;
+	readonly meta_ad_id: string | null;
+	readonly meta_ad_name: string | null;
+	readonly meta_adset_id: string | null;
+	readonly meta_adset_name: string | null;
+	readonly meta_campaign_id: string | null;
+	readonly meta_campaign_name: string | null;
+	readonly creative_id: string | null;
+	readonly creative_name: string | null;
+	readonly utm_source: string | null;
+	readonly utm_medium: string | null;
+	readonly utm_campaign: string | null;
+	readonly utm_content: string | null;
+	readonly utm_term: string | null;
+	readonly fbclid: string | null;
+	readonly first_seen_at: string | null;
+}
+
+const mergeEnrichedAttribution = (
+	base: NonNullable<Conversation["attribution"]> | null | undefined,
+	enriched: AttributionEnrichmentRow | undefined,
+): Conversation["attribution"] => {
+	if (!base && !enriched) return null;
+	const baseSafe: NonNullable<Conversation["attribution"]> = base ?? {
+		provider: "meta_whatsapp_cloud",
+	};
+	if (!enriched) return baseSafe;
+	return {
+		...baseSafe,
+		sourceType: baseSafe.sourceType ?? enriched.source_type ?? undefined,
+		sourceId: baseSafe.sourceId ?? enriched.source_id ?? undefined,
+		sourceUrl: baseSafe.sourceUrl ?? enriched.source_url ?? undefined,
+		headline: baseSafe.headline ?? enriched.headline ?? undefined,
+		mediaType: baseSafe.mediaType ?? enriched.media_type ?? undefined,
+		firstSeenAt: baseSafe.firstSeenAt ?? enriched.first_seen_at ?? undefined,
+		adBodyPreview: enriched.ad_body_preview,
+		imageUrl: enriched.image_url,
+		welcomeMessageText: enriched.welcome_message_text,
+		enrichmentStatus: enriched.enrichment_status ?? undefined,
+		enrichmentAttemptedAt: enriched.enrichment_attempted_at,
+		enrichmentError: enriched.enrichment_error,
+		metaAdId: enriched.meta_ad_id,
+		metaAdName: enriched.meta_ad_name,
+		metaAdsetId: enriched.meta_adset_id,
+		metaAdsetName: enriched.meta_adset_name,
+		metaCampaignId: enriched.meta_campaign_id,
+		metaCampaignName: enriched.meta_campaign_name,
+		creativeId: enriched.creative_id,
+		creativeName: enriched.creative_name,
+		utmSource: enriched.utm_source,
+		utmMedium: enriched.utm_medium,
+		utmCampaign: enriched.utm_campaign,
+		utmContent: enriched.utm_content,
+		utmTerm: enriched.utm_term,
+		fbclid: enriched.fbclid,
+	};
+};
+
 export const readConversationActionColumns = (
 	row: Row<"conversations">,
 ): {
@@ -1148,6 +1223,32 @@ export const listConversationsFromSupabase = async (
 		}
 	}
 
+	// BORD-405: pull enriched Meta Ads metadata for each conversation. Falls
+	// back gracefully when the table or columns are missing (early-staging
+	// environments) — we only annotate, never fail the list query.
+	const attributionEnrichmentByConversation = new Map<
+		string,
+		AttributionEnrichmentRow
+	>();
+	if (conversationIds.length > 0) {
+		// biome-ignore lint/suspicious/noExplicitAny: conversation_attributions generated types lag migration.
+		const attributionResult = await (admin as any)
+			.from("conversation_attributions")
+			.select(
+				"conversation_id, source_type, source_id, source_url, headline, media_type, ad_body_preview, image_url, welcome_message_text, enrichment_status, enrichment_attempted_at, enrichment_error, meta_ad_id, meta_ad_name, meta_adset_id, meta_adset_name, meta_campaign_id, meta_campaign_name, creative_id, creative_name, utm_source, utm_medium, utm_campaign, utm_content, utm_term, fbclid, first_seen_at",
+			)
+			.eq("workspace_id", resolvedWorkspaceId)
+			.in("conversation_id", conversationIds)
+			.order("first_seen_at", { ascending: false });
+		if (!attributionResult.error && Array.isArray(attributionResult.data)) {
+			for (const row of attributionResult.data as AttributionEnrichmentRow[]) {
+				if (!attributionEnrichmentByConversation.has(row.conversation_id)) {
+					attributionEnrichmentByConversation.set(row.conversation_id, row);
+				}
+			}
+		}
+	}
+
 	const [labelsByConversation, activeReviewsByConversation] = await Promise.all(
 		[
 			fetchConversationLabelsByConversationIds(
@@ -1231,8 +1332,11 @@ export const listConversationsFromSupabase = async (
 						name: "Campaign",
 					})
 				: null,
-			attribution: readCtwaAttributionFromMessages(
-				referralRowsByConversation.get(conversation.id),
+			attribution: mergeEnrichedAttribution(
+				readCtwaAttributionFromMessages(
+					referralRowsByConversation.get(conversation.id),
+				),
+				attributionEnrichmentByConversation.get(conversation.id),
 			),
 			review: mapConversationReviewState(
 				activeReviewsByConversation.get(conversation.id),

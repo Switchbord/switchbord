@@ -472,6 +472,27 @@ export const executeOutboxJobInSupabase = async (
 		};
 	}
 
+	if (job.job_type === "ctwa.attribution.enrich") {
+		const attributionId =
+			typeof payload?.attributionId === "string" ? payload.attributionId : null;
+		if (!attributionId) {
+			throw new Error(
+				`ctwa.attribution.enrich job ${jobId} missing attributionId`,
+			);
+		}
+		const { enrichCtwaAttributionInSupabase } = await import(
+			"./ctwa-attribution-enrichment"
+		);
+		const result = await enrichCtwaAttributionInSupabase(admin, {
+			attributionId,
+			workspaceId: job.workspace_id,
+		});
+		return {
+			jobType: job.job_type,
+			summary: `${result.enrichmentStatus}: ${result.summary}`,
+		};
+	}
+
 	if (job.job_type === "audio.transcribe") {
 		const messageId =
 			typeof payload?.messageId === "string" ? payload.messageId : null;

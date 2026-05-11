@@ -204,6 +204,33 @@ export interface ConversationAttributionSummary {
 	readonly headline?: string;
 	readonly mediaType?: string;
 	readonly firstSeenAt?: string;
+	/** Cleaned, operator-readable copy of the ad body (preview, ≤500 chars). */
+	readonly adBodyPreview?: string | null;
+	/** Optional thumbnail/preview image URL captured from the referral. */
+	readonly imageUrl?: string | null;
+	/** CTWA welcome message text, if Meta sent one with the referral. */
+	readonly welcomeMessageText?: string | null;
+	/**
+	 * BORD-405: Meta Marketing API enrichment fields. Populated by the
+	 * `ctwa.attribution.enrich` worker; null until the first successful run.
+	 */
+	readonly enrichmentStatus?: "pending" | "enriched" | "failed" | "unavailable";
+	readonly enrichmentAttemptedAt?: string | null;
+	readonly enrichmentError?: string | null;
+	readonly metaAdId?: string | null;
+	readonly metaAdName?: string | null;
+	readonly metaAdsetId?: string | null;
+	readonly metaAdsetName?: string | null;
+	readonly metaCampaignId?: string | null;
+	readonly metaCampaignName?: string | null;
+	readonly creativeId?: string | null;
+	readonly creativeName?: string | null;
+	readonly utmSource?: string | null;
+	readonly utmMedium?: string | null;
+	readonly utmCampaign?: string | null;
+	readonly utmContent?: string | null;
+	readonly utmTerm?: string | null;
+	readonly fbclid?: string | null;
 }
 
 export interface ConversationReviewState {

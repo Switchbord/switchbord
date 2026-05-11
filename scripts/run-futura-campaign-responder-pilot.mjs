@@ -260,9 +260,9 @@ const databasePkgPath = resolve(root, "packages/database");
 const domainPkgPath = resolve(root, "packages/domain");
 const aiPkgPath = resolve(root, "packages/ai");
 
-const requireFromDatabase = createRequire(`${databasePkgPath}/package.json`);
-const requireFromDomain = createRequire(`${domainPkgPath}/package.json`);
-const requireFromAi = createRequire(`${aiPkgPath}/package.json`);
+const _requireFromDatabase = createRequire(`${databasePkgPath}/package.json`);
+const _requireFromDomain = createRequire(`${domainPkgPath}/package.json`);
+const _requireFromAi = createRequire(`${aiPkgPath}/package.json`);
 
 // Dynamic imports via tsx (available at dev time via npx)
 // The packages expose TypeScript source, we use tsx to transpile on-the-fly.
@@ -273,7 +273,7 @@ process.env.NEXT_PUBLIC_SUPABASE_URL = supabaseUrl;
 process.env.SUPABASE_SERVICE_ROLE_KEY = serviceRoleKey;
 
 // We use tsx (available in root devDependencies) to import TS workspace packages.
-const tsxBin = process.env.TSX_BIN ?? resolve(root, "node_modules/.bin/tsx");
+const _tsxBin = process.env.TSX_BIN ?? resolve(root, "node_modules/.bin/tsx");
 
 // Instead of tsx (which might not be available at root), we dynamically import
 // using the workspace package's resolved paths via jiti or tsx. Since the
