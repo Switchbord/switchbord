@@ -67,6 +67,15 @@ export {
 	getConversationNotes,
 	updateConversationNote,
 } from "./adapters/conversation-notes";
+export {
+	CONVERSATION_REVIEW_LABEL_COLOR,
+	CONVERSATION_REVIEW_LABEL_NAME,
+	type ConversationReviewRequest,
+	closeConversationReview,
+	fetchActiveReviewRequestsByConversationIds,
+	getConversationReviewAssignedUserIds,
+	requestConversationReview,
+} from "./adapters/conversation-review";
 // BORD-134: Conversation routing — manual assign, reassign, unassign
 export {
 	assignConversation,

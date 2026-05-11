@@ -206,6 +206,15 @@ export interface ConversationAttributionSummary {
 	readonly firstSeenAt?: string;
 }
 
+export interface ConversationReviewState {
+	readonly id: string;
+	readonly assignedBy: string;
+	readonly assignedAt: string;
+	readonly closedBy?: string | null;
+	readonly closedAt?: string | null;
+	readonly noteId?: string | null;
+}
+
 export interface Conversation {
 	readonly id: string;
 	readonly contact: Contact;
@@ -220,6 +229,7 @@ export interface Conversation {
 	readonly lastMessageAt: string;
 	readonly campaign?: ConversationCampaignSummary | null;
 	readonly attribution?: ConversationAttributionSummary | null;
+	readonly review?: ConversationReviewState | null;
 	readonly isGroup?: boolean;
 	readonly group?: ConversationGroupSummary | null;
 	readonly serviceWindowClosesAt: string;
