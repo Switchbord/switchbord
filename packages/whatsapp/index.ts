@@ -80,6 +80,7 @@ export type {
 export {
 	checkOptOut,
 	checkServiceWindow,
+	isServiceWindowOpen,
 	validateSendEligibility,
 } from "./send-eligibility";
 // Outbound marketing messages send — MM API (BORD-352)

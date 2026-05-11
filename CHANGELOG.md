@@ -4,6 +4,11 @@ All notable repository-level releases are tracked here. Dates are derived from t
 
 ## Unreleased
 
+## v0.15.57 — 2026-05-11
+
+- **fix(whatsapp):** derive effective WhatsApp service-window openness from a future `service_window_closes_at` even when the stored enum is stale, so CTWA/ad-originated conversations like Mariella Scianni no longer show Template Required while freeform replies remain allowed.
+- **fix(worker):** bump the Railway worker build marker for the service-window hardening rollout.
+
 ## v0.15.56 — 2026-05-11
 
 - **fix(whatsapp):** preserve Meta click-to-WhatsApp inbound service-window eligibility by parsing Meta status `conversation.expiration_timestamp` values as Unix seconds before updating conversations, preventing fresh ad-originated inbound threads from being marked template-only while their freeform reply window is still open.

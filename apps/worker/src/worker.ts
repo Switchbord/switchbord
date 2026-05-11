@@ -23,7 +23,7 @@ import {
 // packages (packages/database, packages/whatsapp, etc.) change code the
 // worker depends on. Railway watches packages/**, but keeping this marker
 // visible in startup logs makes it easy to prove which worker build is live.
-const WORKER_BUILD_MARKER = "ctwa-service-window-expiration-v01555" as const;
+const WORKER_BUILD_MARKER = "ctwa-effective-service-window-v01557" as const;
 
 type SafeOutboxJobMetrics = {
 	readonly jobId: string;

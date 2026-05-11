@@ -58,21 +58,38 @@ export const checkOptOut = (
  * Check whether the 24-hour WhatsApp service window is still open.
  * Only relevant for freeform sends — templates may be sent at any time.
  */
+const parseServiceWindowClosesAt = (value: string): Date | null => {
+	const closesAt = new Date(value);
+	return Number.isFinite(closesAt.getTime()) ? closesAt : null;
+};
+
+export const isServiceWindowOpen = (
+	serviceWindowState: EligibilityInput["serviceWindowState"],
+	serviceWindowClosesAt: string | null,
+	now: Date = new Date(),
+): boolean => {
+	if (serviceWindowClosesAt) {
+		const closesAt = parseServiceWindowClosesAt(serviceWindowClosesAt);
+		if (closesAt) {
+			return now < closesAt;
+		}
+	}
+
+	return serviceWindowState === "open";
+};
+
 export const checkServiceWindow = (
 	serviceWindowState: EligibilityInput["serviceWindowState"],
 	serviceWindowClosesAt: string | null,
 	now: Date = new Date(),
 ): EligibilityResult => {
-	if (serviceWindowState === "template_only") {
-		return {
-			eligible: false,
-			reason: "service_window_closed: conversation is in template-only mode",
-		};
+	if (isServiceWindowOpen(serviceWindowState, serviceWindowClosesAt, now)) {
+		return { eligible: true };
 	}
 
 	if (serviceWindowClosesAt) {
-		const closesAt = new Date(serviceWindowClosesAt);
-		if (now >= closesAt) {
+		const closesAt = parseServiceWindowClosesAt(serviceWindowClosesAt);
+		if (closesAt && now >= closesAt) {
 			return {
 				eligible: false,
 				reason: `service_window_expired: window closed at ${serviceWindowClosesAt}`,
@@ -80,7 +97,10 @@ export const checkServiceWindow = (
 		}
 	}
 
-	return { eligible: true };
+	return {
+		eligible: false,
+		reason: "service_window_closed: conversation is in template-only mode",
+	};
 };
 
 /**

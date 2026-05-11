@@ -1,0 +1,16 @@
+---
+title: v0.15.57
+version: v0.15.57
+date: 2026-05-11
+summary: WhatsApp service-window badges and send eligibility honor future close timestamps even when the stored state is stale.
+---
+
+## What's fixed
+
+- Conversations with a future `service_window_closes_at` are treated as open/freeform-allowed even if an older status webhook left `service_window_state` as `template_only`.
+- The inbox status badge and outbound send eligibility now use the same effective service-window decision.
+- Bumped the worker build marker so Railway rolls out the shared package changes.
+
+## Notes
+
+This is a follow-up to v0.15.56 and covers existing CTWA/referral-conversion conversations where Meta status events had already left a stale `template_only` enum alongside a valid future close timestamp.

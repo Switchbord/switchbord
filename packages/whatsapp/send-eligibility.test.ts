@@ -51,12 +51,21 @@ describe("checkServiceWindow", () => {
 		expect(result).toEqual({ eligible: true });
 	});
 
-	it("rejects when state is template_only", () => {
+	it("rejects when state is template_only and no future close timestamp exists", () => {
 		const result = checkServiceWindow("template_only", null, now);
 		expect(result.eligible).toBe(false);
 		if (!result.eligible) {
 			expect(result.reason).toContain("template-only");
 		}
+	});
+
+	it("allows when state is stale template_only but close timestamp is still future", () => {
+		const result = checkServiceWindow(
+			"template_only",
+			"2026-04-09T18:00:00Z",
+			now,
+		);
+		expect(result).toEqual({ eligible: true });
 	});
 
 	it("rejects when service window has expired", () => {
@@ -109,7 +118,7 @@ describe("validateSendEligibility", () => {
 		}
 	});
 
-	it("freeform in template_only state: ineligible", () => {
+	it("freeform in template_only state with no future close timestamp: ineligible", () => {
 		const result = validateSendEligibility({
 			subscriberStatus: "subscribed",
 			serviceWindowState: "template_only",
@@ -121,6 +130,17 @@ describe("validateSendEligibility", () => {
 		if (!result.eligible) {
 			expect(result.reason).toContain("template-only");
 		}
+	});
+
+	it("freeform in stale template_only state with a future close timestamp: eligible", () => {
+		const result = validateSendEligibility({
+			subscriberStatus: "subscribed",
+			serviceWindowState: "template_only",
+			serviceWindowClosesAt: "2026-04-09T18:00:00Z",
+			sendMode: "freeform",
+			now,
+		});
+		expect(result).toEqual({ eligible: true });
 	});
 
 	it("template to unsubscribed contact: ineligible", () => {
