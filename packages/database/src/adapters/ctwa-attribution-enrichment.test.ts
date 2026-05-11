@@ -241,6 +241,116 @@ describe("enrichCtwaAttributionInSupabase", () => {
 		expect(result.enrichmentStatus).toBe("skipped");
 		expect(fetchMock).not.toHaveBeenCalled();
 	});
+
+	it("sends the meta access token via Authorization: Bearer header, never in the URL", async () => {
+		const { admin } = buildFakeAdmin({ attributions: [{ ...baseAttrib }] });
+		fetchMock.mockResolvedValueOnce({
+			ok: true,
+			status: 200,
+			text: async () => JSON.stringify({ id: "ad-1", name: "n" }),
+		});
+
+		await enrichCtwaAttributionInSupabase(admin as never, {
+			attributionId: "attrib-1",
+			workspaceId: "ws-1",
+		});
+
+		const [calledUrl, calledOptions] = fetchMock.mock.calls[0];
+		expect(String(calledUrl)).not.toContain("access_token");
+		expect(String(calledUrl)).toMatch(/^https:\/\/graph\.facebook\.com\//);
+		expect(calledOptions?.headers).toMatchObject({
+			Authorization: "Bearer test-meta-token",
+		});
+	});
+
+	it("treats Meta error code 803 (alias not found) as unavailable, not failed", async () => {
+		const { admin, store } = buildFakeAdmin({
+			attributions: [{ ...baseAttrib }],
+		});
+		fetchMock.mockResolvedValueOnce({
+			ok: false,
+			status: 400,
+			text: async () =>
+				JSON.stringify({
+					error: { code: 803, message: "Some of the aliases…" },
+				}),
+		});
+
+		const result = await enrichCtwaAttributionInSupabase(admin as never, {
+			attributionId: "attrib-1",
+			workspaceId: "ws-1",
+		});
+		expect(result.enrichmentStatus).toBe("unavailable");
+		expect(store.conversation_attributions[0].enrichment_status).toBe(
+			"unavailable",
+		);
+	});
+
+	it("ignores stray '\"code\":100' substrings inside unrelated JSON fields", async () => {
+		const { admin, store } = buildFakeAdmin({
+			attributions: [{ ...baseAttrib }],
+		});
+		// A failure body that contains a literal `\"code\":100` substring inside
+		// a different field (a fake error_subcode trace id, for instance) but
+		// where error.code is actually 500. The numeric parser should NOT
+		// treat this as ad_not_resolvable.
+		fetchMock.mockResolvedValueOnce({
+			ok: false,
+			status: 500,
+			text: async () =>
+				JSON.stringify({
+					error: {
+						code: 1,
+						trace_id: 'foo "code":100 bar',
+						message: "transient",
+					},
+				}),
+		});
+
+		const result = await enrichCtwaAttributionInSupabase(admin as never, {
+			attributionId: "attrib-1",
+			workspaceId: "ws-1",
+		});
+		expect(result.enrichmentStatus).toBe("failed");
+		expect(store.conversation_attributions[0].enrichment_status).toBe("failed");
+	});
+
+	it("treats HTTP 404 from Graph as unavailable", async () => {
+		const { admin, store } = buildFakeAdmin({
+			attributions: [{ ...baseAttrib }],
+		});
+		fetchMock.mockResolvedValueOnce({
+			ok: false,
+			status: 404,
+			text: async () => "Not Found",
+		});
+
+		const result = await enrichCtwaAttributionInSupabase(admin as never, {
+			attributionId: "attrib-1",
+			workspaceId: "ws-1",
+		});
+		expect(result.enrichmentStatus).toBe("unavailable");
+		expect(store.conversation_attributions[0].enrichment_status).toBe(
+			"unavailable",
+		);
+	});
+
+	it("returns 'skipped' when the attribution row belongs to another workspace", async () => {
+		// The row exists in the DB but our caller asks with the wrong workspaceId
+		// — the workspace_id eq filter inside the adapter must drop it before
+		// any Graph call happens, so we never leak data across tenants.
+		const { admin } = buildFakeAdmin({
+			attributions: [{ ...baseAttrib, workspace_id: "ws-2" }],
+		});
+
+		const result = await enrichCtwaAttributionInSupabase(admin as never, {
+			attributionId: "attrib-1",
+			workspaceId: "ws-1",
+		});
+		expect(result.enrichmentStatus).toBe("skipped");
+		expect(result.summary).toContain("not found");
+		expect(fetchMock).not.toHaveBeenCalled();
+	});
 });
 
 describe("queueCtwaAttributionEnrichmentJob", () => {

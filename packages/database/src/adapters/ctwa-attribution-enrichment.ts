@@ -14,12 +14,18 @@ import { readWorkspaceSecret } from "../vault-store";
  * `meta-access-token`, then writes the result back so the operator info card
  * in the chat pane can render it.
  *
- * The adapter never throws on transient Graph errors — it sets
- * `enrichment_status='failed'` (with the error text in `last_error_message`)
- * so the worker doesn't endlessly retry while the operator can see why the
- * card stayed unenriched.
+ * Failure semantics (terminal — no auto-retry by the outbox dispatcher):
+ *   - `enriched`     — Graph returned the ad and we wrote everything back.
+ *   - `unavailable`  — Meta says the ad doesn't exist (deleted/archived);
+ *                     retrying won't help, operator can hit Refresh manually
+ *                     once they investigate the ad in Meta Ads Manager.
+ *   - `failed`       — anything else (HTTP 5xx, auth error, network, parse).
+ *                     The operator's "Aggiorna da Meta" button re-runs us
+ *                     inline; we do NOT throw so the worker doesn't retry-
+ *                     storm the Graph API on a token outage.
+ *   - `skipped`      — attribution row not found, or source_type !== 'ad'.
  *
- * It deliberately uses a plain object cast for `conversation_attributions`
+ * It deliberately uses `as any` casts for `conversation_attributions`
  * because the generated Supabase types still lag the migration that added
  * the table.
  */
@@ -69,6 +75,44 @@ interface MetaCampaignResponse {
 	readonly buying_type?: string;
 }
 
+/**
+ * Meta Graph error subset we care about. Codes per
+ * https://developers.facebook.com/docs/graph-api/guides/error-handling/.
+ *  - 100 = Invalid parameter / object id (typically a deleted/archived ad).
+ *  - 803 = Some of the aliases you requested do not exist.
+ *  - 190 = OAuth token invalid/expired.
+ */
+interface MetaErrorBody {
+	readonly error?: {
+		readonly code?: number;
+		readonly type?: string;
+		readonly message?: string;
+		readonly error_subcode?: number;
+	};
+}
+
+const META_AD_NOT_RESOLVABLE_CODES = new Set<number>([100, 803]);
+
+const tryParseMetaError = (body: string): MetaErrorBody | null => {
+	if (!body) return null;
+	try {
+		return JSON.parse(body) as MetaErrorBody;
+	} catch {
+		return null;
+	}
+};
+
+const isAdNotResolvable = (status: number, body: string): boolean => {
+	// HTTP 404 from Meta means the object id isn't routable at all.
+	if (status === 404) return true;
+	const parsed = tryParseMetaError(body);
+	const code = parsed?.error?.code;
+	if (typeof code === "number" && META_AD_NOT_RESOLVABLE_CODES.has(code)) {
+		return true;
+	}
+	return false;
+};
+
 const fetchGraph = async <T>(
 	path: string,
 	fields: string,
@@ -76,12 +120,17 @@ const fetchGraph = async <T>(
 ): Promise<
 	{ ok: true; data: T } | { ok: false; status: number; body: string }
 > => {
+	// SECURITY: keep the access token in the Authorization header — never in
+	// the URL — so it doesn't leak into Sentry breadcrumbs / proxy access logs
+	// (BORD-405 review fix). Matches every other Meta Graph call in the repo.
 	const url = `${GRAPH_BASE}/${META_API_VERSION_DEFAULT}/${path}?fields=${encodeURIComponent(
 		fields,
-	)}&access_token=${encodeURIComponent(accessToken)}`;
+	)}`;
 	let response: Response;
 	try {
-		response = await fetch(url);
+		response = await fetch(url, {
+			headers: { Authorization: `Bearer ${accessToken}` },
+		});
 	} catch (error) {
 		return {
 			ok: false,
@@ -128,7 +177,7 @@ export const enrichCtwaAttributionInSupabase = async (
 		return {
 			attributionId: input.attributionId,
 			enrichmentStatus: "skipped",
-			summary: `attribution ${input.attributionId} not found`,
+			summary: `attribution ${input.attributionId} not found in workspace ${input.workspaceId}`,
 		};
 	}
 	if (row.source_type !== "ad" || !row.source_id) {
@@ -140,13 +189,26 @@ export const enrichCtwaAttributionInSupabase = async (
 	}
 
 	const env = keys();
+	// In production we don't accept a process-env Meta token as a tenant
+	// fallback — every workspace must register its own `meta-access-token` in
+	// Vault. The fallback survives outside production so dev/staging boots
+	// keep working without per-workspace Vault rows.
+	const fallbackValue =
+		process.env.NODE_ENV === "production"
+			? undefined
+			: env.WHATSAPP_META_ACCESS_TOKEN;
 	const accessToken = await readWorkspaceSecret({
 		workspaceId: row.workspace_id,
 		kind: "meta-access-token",
-		fallbackValue: env.WHATSAPP_META_ACCESS_TOKEN,
+		fallbackValue,
 	});
 	if (!accessToken?.trim()) {
-		await persistFailure(admin, row.id, "missing_meta_access_token");
+		await persistFailure(
+			admin,
+			row.workspace_id,
+			row.id,
+			"missing_meta_access_token",
+		);
 		return {
 			attributionId: row.id,
 			enrichmentStatus: "failed",
@@ -161,23 +223,17 @@ export const enrichCtwaAttributionInSupabase = async (
 	);
 	if (!adResult.ok) {
 		const errorText = `graph_${adResult.status}:${adResult.body.slice(0, 200)}`;
-		// 100 = invalid id (deleted or wrong type), 803 = unsupported request,
-		// 190 = invalid token. Mark as `unavailable` only when the ad really
-		// doesn't exist; everything else stays `failed` so we can re-queue.
-		const stillResolvable =
-			adResult.status >= 500 ||
-			(adResult.status >= 400 &&
-				adResult.status !== 404 &&
-				!adResult.body.includes('"code":100'));
+		const adGone = isAdNotResolvable(adResult.status, adResult.body);
 		await persistFailure(
 			admin,
+			row.workspace_id,
 			row.id,
-			stillResolvable ? errorText : "ad_not_resolvable",
-			stillResolvable ? "failed" : "unavailable",
+			adGone ? "ad_not_resolvable" : errorText,
+			adGone ? "unavailable" : "failed",
 		);
 		return {
 			attributionId: row.id,
-			enrichmentStatus: stillResolvable ? "failed" : "unavailable",
+			enrichmentStatus: adGone ? "unavailable" : "failed",
 			summary: `ad ${row.source_id}: ${errorText}`,
 		};
 	}
@@ -236,6 +292,7 @@ export const enrichCtwaAttributionInSupabase = async (
 
 const persistFailure = async (
 	admin: SupabaseClient<Database>,
+	workspaceId: string,
 	attributionId: string,
 	error: string,
 	status: "failed" | "unavailable" = "failed",
@@ -249,6 +306,7 @@ const persistFailure = async (
 			enrichment_error: error.slice(0, 500),
 			updated_at: new Date().toISOString(),
 		})
+		.eq("workspace_id", workspaceId)
 		.eq("id", attributionId);
 	if (result.error) {
 		console.warn(
