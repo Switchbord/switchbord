@@ -322,44 +322,49 @@ const recordCtwaAttributionInSupabase = async (
 	const adBodyPreview = body ? body.slice(0, 500) : null;
 	const adBodyHash = await safeSha256Hex(body);
 	// biome-ignore lint/suspicious/noExplicitAny: conversation_attributions generated types lag migration.
-	const result = await (admin as any).from("conversation_attributions").upsert(
-		[
+	const result = await (admin as any)
+		.from("conversation_attributions")
+		.upsert(
+			[
+				{
+					workspace_id: input.workspaceId,
+					conversation_id: input.conversationId,
+					contact_id: input.contactId,
+					first_message_id: input.messageId,
+					provider: "meta_whatsapp_cloud",
+					source_type: input.referral.sourceType ?? null,
+					source_id: input.referral.sourceId ?? null,
+					source_url: input.referral.sourceUrl ?? null,
+					headline: input.referral.headline ?? null,
+					media_type: input.referral.mediaType ?? null,
+					ad_body_hash: adBodyHash,
+					ad_body_preview: adBodyPreview,
+					image_url: input.referral.imageUrl ?? null,
+					welcome_message_text: input.referral.welcomeMessageText ?? null,
+					url_params: input.referral.urlParams as Json,
+					utm_source: input.referral.utm.source ?? null,
+					utm_medium: input.referral.utm.medium ?? null,
+					utm_campaign: input.referral.utm.campaign ?? null,
+					utm_content: input.referral.utm.content ?? null,
+					utm_term: input.referral.utm.term ?? null,
+					fbclid: input.referral.fbclid ?? null,
+					raw_referral: input.referral.raw as Json,
+					first_seen_at: input.firstSeenAt,
+					last_seen_at: input.firstSeenAt,
+					updated_at: new Date().toISOString(),
+				},
+			],
 			{
-				workspace_id: input.workspaceId,
-				conversation_id: input.conversationId,
-				contact_id: input.contactId,
-				first_message_id: input.messageId,
-				provider: "meta_whatsapp_cloud",
-				source_type: input.referral.sourceType ?? null,
-				source_id: input.referral.sourceId ?? null,
-				source_url: input.referral.sourceUrl ?? null,
-				headline: input.referral.headline ?? null,
-				media_type: input.referral.mediaType ?? null,
-				ad_body_hash: adBodyHash,
-				ad_body_preview: adBodyPreview,
-				image_url: input.referral.imageUrl ?? null,
-				welcome_message_text: input.referral.welcomeMessageText ?? null,
-				url_params: input.referral.urlParams as Json,
-				utm_source: input.referral.utm.source ?? null,
-				utm_medium: input.referral.utm.medium ?? null,
-				utm_campaign: input.referral.utm.campaign ?? null,
-				utm_content: input.referral.utm.content ?? null,
-				utm_term: input.referral.utm.term ?? null,
-				fbclid: input.referral.fbclid ?? null,
-				raw_referral: input.referral.raw as Json,
-				first_seen_at: input.firstSeenAt,
-				last_seen_at: input.firstSeenAt,
-				updated_at: new Date().toISOString(),
+				onConflict:
+					"workspace_id,conversation_id,provider,source_id,first_message_id",
 			},
-		],
-		{
-			onConflict:
-				"workspace_id,conversation_id,provider,source_id,first_message_id",
-		},
-	);
+		)
+		.select("id")
+		.maybeSingle();
 	if (result.error) {
 		throw new Error(`record ctwa attribution: ${result.error.message}`);
 	}
+	return (result.data?.id as string | undefined) ?? null;
 };
 
 // ---------------------------------------------------------------------------
@@ -972,8 +977,9 @@ export const processStoredWebhookEventInSupabase = async (
 		});
 
 		if (message.referral?.sourceType === "ad") {
+			let attributionId: string | null = null;
 			try {
-				await recordCtwaAttributionInSupabase(admin, {
+				attributionId = await recordCtwaAttributionInSupabase(admin, {
 					workspaceId: context.workspaceId,
 					conversationId: conversation.id,
 					contactId: contact.id,
@@ -1003,6 +1009,24 @@ export const processStoredWebhookEventInSupabase = async (
 				console.warn(
 					`[processStoredWebhookEvent] CTWA meta label failed for conversation ${conversation.id}: ${labelError instanceof Error ? labelError.message : String(labelError)}`,
 				);
+			}
+			if (attributionId) {
+				try {
+					const { queueCtwaAttributionEnrichmentJob } = await import(
+						"./ctwa-attribution-enrichment"
+					);
+					await queueCtwaAttributionEnrichmentJob(admin, {
+						workspaceId: context.workspaceId,
+						attributionId,
+						conversationId: conversation.id,
+						sourceId: message.referral.sourceId ?? null,
+						reason: "ctwa-inbound",
+					});
+				} catch (queueError) {
+					console.warn(
+						`[processStoredWebhookEvent] CTWA enrichment queue failed for attribution ${attributionId}: ${queueError instanceof Error ? queueError.message : String(queueError)}`,
+					);
+				}
 			}
 		}
 

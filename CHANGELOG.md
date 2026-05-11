@@ -4,6 +4,12 @@ All notable repository-level releases are tracked here. Dates are derived from t
 
 ## Unreleased
 
+## v0.15.60 — 2026-05-11
+
+- **fix(inbox):** harden click-to-WhatsApp ad attribution: backfill the `meta` conversation label on every CTWA-attributed conversation, queue a `ctwa.attribution.enrich` outbox job on every CTWA inbound, and persist Meta Marketing API enrichment (campaign/adset/ad/creative names) on the conversation attribution row.
+- **feat(inbox):** add an operator-only orange Meta-ad info card above the chat pane showing the original ad copy, image preview, campaign/adset/ad/creative names, UTM parameters, and a "Refresh from Meta" action. Customers never see this card.
+- **fix(worker):** bump the Railway worker build marker so the new `ctwa.attribution.enrich` outbox handler is deployed with this release.
+
 ## v0.15.59 — 2026-05-11
 
 - **fix(campaigns):** prevent STOP/opt-out replies from being archived before the friendly acknowledgement can be sent, add a journey `archive_conversation` node so opt-out acknowledgement journeys can send then archive in order, and add rendered-body sanity metadata for campaign launches.
