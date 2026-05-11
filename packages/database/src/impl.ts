@@ -426,6 +426,7 @@ import {
 	createLabel as createLabelRaw,
 	deleteLabel as deleteLabelRaw,
 	getConversationLabels as getConversationLabelsRaw,
+	getOrCreateConversationLabel as getOrCreateConversationLabelRaw,
 	getWorkspaceLabels as getWorkspaceLabelsRaw,
 	removeLabelFromConversation as removeLabelFromConversationRaw,
 } from "./adapters/conversation-labels";
@@ -451,6 +452,19 @@ export const deleteWorkspaceLabel = async (
 	labelId: string,
 ): Promise<void> => {
 	return deleteLabelRaw(createAdminClient(), workspaceId, labelId);
+};
+
+export const getOrCreateWorkspaceLabel = async (
+	workspaceId: string,
+	name: string,
+	color: string,
+): Promise<ConversationLabel> => {
+	return getOrCreateConversationLabelRaw(
+		createAdminClient(),
+		workspaceId,
+		name,
+		color,
+	);
 };
 
 export const addLabelToConversationInWorkspace = async (

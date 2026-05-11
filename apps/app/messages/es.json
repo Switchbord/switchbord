@@ -1142,6 +1142,18 @@
 				"contact": "Contacto",
 				"notes": "Notas"
 			},
+			"review": {
+				"request": "Review",
+				"close": "Close review",
+				"closeTitle": "Close review",
+				"closeDescription": "Add a short note for the client bio before removing the active review highlight.",
+				"notePlaceholder": "What did you review?",
+				"cancel": "Cancel",
+				"closing": "Closing…",
+				"noteRequired": "Add a review note before closing.",
+				"requestFailed": "Unable to request review.",
+				"closeFailed": "Unable to close review."
+			},
 			"contact": {
 				"profile": "Perfil",
 				"noEmail": "Sin correo",
