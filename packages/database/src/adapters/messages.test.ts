@@ -6,6 +6,7 @@ import {
 	failMessageDispatchInSupabase,
 	findOrCreateOutboundConversationInSupabase,
 	loadMessageDispatchContext,
+	resolveServiceWindowState,
 } from "./messages";
 
 type Row = Record<string, unknown>;
@@ -382,6 +383,22 @@ const createQueuedTemplateMessage = (overrides: Row = {}): Row => ({
 	...overrides,
 });
 
+describe("resolveServiceWindowState", () => {
+	it("keeps Meta status conversation expirations in seconds open while in the future", () => {
+		const expiresAtSeconds = Math.floor(Date.now() / 1000) + 24 * 60 * 60;
+
+		expect(resolveServiceWindowState(String(expiresAtSeconds))).toBe("open");
+	});
+
+	it("keeps ISO conversation expirations open while in the future", () => {
+		const expiresAtIso = new Date(
+			Date.now() + 24 * 60 * 60 * 1000,
+		).toISOString();
+
+		expect(resolveServiceWindowState(expiresAtIso)).toBe("open");
+	});
+});
+
 describe("loadMessageDispatchContext", () => {
 	it("fails closed when the only matching template belongs to a different WABA", async () => {
 		const { admin } = createFakeAdmin({
@@ -633,6 +650,40 @@ describe("message provider status reconciliation", () => {
 			delivered_at: deliveredAt,
 			read_at: null,
 			failed_at: null,
+		});
+	});
+
+	it("keeps conversations open when Meta status sends a future Unix-second expiration", async () => {
+		const deliveredAt = "2026-04-28T10:05:00.000Z";
+		const expirationSeconds = Math.floor(Date.now() / 1000) + 24 * 60 * 60;
+		const { admin, db } = createFakeAdmin({
+			messages: [createCampaignMessage()],
+			campaign_recipients: [createCampaignRecipient()],
+			conversations: [
+				createConversation({
+					service_window_state: "template_only",
+					service_window_closes_at: null,
+				}),
+			],
+		});
+
+		await applyProviderStatusUpdate(admin as never, "ws-1", {
+			providerMessageId: "wamid.campaign.1",
+			status: "delivered",
+			timestamp: deliveredAt,
+			conversationExpiration: String(expirationSeconds),
+			raw: {
+				id: "wamid.campaign.1",
+				status: "delivered",
+				conversation: { expiration_timestamp: String(expirationSeconds) },
+			},
+		});
+
+		expect(db.conversations[0]).toMatchObject({
+			service_window_state: "open",
+			service_window_closes_at: new Date(
+				expirationSeconds * 1000,
+			).toISOString(),
 		});
 	});
 

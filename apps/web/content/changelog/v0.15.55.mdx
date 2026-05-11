@@ -1,0 +1,16 @@
+---
+title: v0.15.55
+version: v0.15.55
+date: 2026-05-11
+summary: Meta ad-to-WhatsApp inbound conversations keep their freeform reply window.
+---
+
+## What's fixed
+
+- Fixed the service-window update path for Meta click-to-WhatsApp conversations so Meta status webhooks parse `conversation.expiration_timestamp` as Unix seconds.
+- Prevents fresh inbound ad conversations from incorrectly showing `Template Required` / `Template Only` while WhatsApp still allows freeform replies.
+- Bumped the worker build marker so Railway rolls out the shared database adapter fix.
+
+## Notes
+
+Existing affected conversations can be corrected by subsequent inbound messages or a targeted data repair; new status updates will no longer collapse a future expiration into template-only state.

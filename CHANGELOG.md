@@ -4,6 +4,11 @@ All notable repository-level releases are tracked here. Dates are derived from t
 
 ## Unreleased
 
+## v0.15.55 — 2026-05-11
+
+- **fix(whatsapp):** preserve Meta click-to-WhatsApp inbound service-window eligibility by parsing Meta status `conversation.expiration_timestamp` values as Unix seconds before updating conversations, preventing fresh ad-originated inbound threads from being marked template-only while their freeform reply window is still open.
+- **fix(worker):** bump the Railway worker build marker so the shared database adapter fix is deployed with webhook/status processing.
+
 ## v0.15.54 — 2026-05-11
 
 - **feat(analytics):** normalize Meta click-to-WhatsApp referral payloads on inbound messages, persist first-touch conversation attribution, auto-label ad-originated conversations with `meta`, and add a Meta Ads insights tab with source-level leads, conversations, contacts, and reply metrics.
