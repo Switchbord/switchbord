@@ -327,6 +327,7 @@ const executeLoop = async (
 						{
 							body: String(resolveTemplateValue(cfg.body, currentContext)),
 							sendMode: "freeform",
+							allowUnsubscribedTransactionalAck: true,
 						},
 						run.workspace_id,
 					);
@@ -557,6 +558,36 @@ const executeLoop = async (
 						run.workspace_id,
 					);
 
+					currentNodeId = getNextNodeId(graph, node.id);
+					break;
+				}
+
+				case "archive_conversation": {
+					if (!run.channel_id) {
+						console.warn(
+							`[journey-engine] archive_conversation node ${node.id}: run.channel_id is null, cannot locate conversation. Run: ${run.id}`,
+						);
+					} else {
+						// biome-ignore lint/suspicious/noExplicitAny: archive columns are pending generated types
+						const convResult = await (admin as any)
+							.from("conversations")
+							.select("id")
+							.eq("workspace_id", run.workspace_id)
+							.eq("contact_id", run.contact_id)
+							.eq("channel_id", run.channel_id)
+							.order("last_message_at", { ascending: false })
+							.limit(1)
+							.maybeSingle();
+
+						if (convResult.data?.id) {
+							// biome-ignore lint/suspicious/noExplicitAny: archive columns are pending generated types
+							await (admin as any)
+								.from("conversations")
+								.update({ archived_at: nowIso(), updated_at: nowIso() })
+								.eq("id", convResult.data.id)
+								.eq("workspace_id", run.workspace_id);
+						}
+					}
 					currentNodeId = getNextNodeId(graph, node.id);
 					break;
 				}

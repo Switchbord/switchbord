@@ -189,6 +189,9 @@ const buildFakeAdmin = (message: Row, seed: Partial<Store> = {}) => {
 			if (value && typeof value === "object" && "__isNull" in value) {
 				return row[column] == null;
 			}
+			if (value && typeof value === "object" && "__ilike" in value) {
+				return (value.__ilike as RegExp).test(String(row[column] ?? ""));
+			}
 			return row[column] === value;
 		};
 		const match = (row: Row) =>
@@ -200,6 +203,10 @@ const buildFakeAdmin = (message: Row, seed: Partial<Store> = {}) => {
 				if (column.endsWith("__gt")) {
 					const actualColumn = column.slice(0, -4);
 					return String(row[actualColumn] ?? "") > String(value ?? "");
+				}
+				if (column.endsWith("__gte")) {
+					const actualColumn = column.slice(0, -5);
+					return String(row[actualColumn] ?? "") >= String(value ?? "");
 				}
 				return matchesFilter(row, column, value);
 			});
@@ -233,6 +240,15 @@ const buildFakeAdmin = (message: Row, seed: Partial<Store> = {}) => {
 
 		const api = {
 			select: vi.fn(() => api),
+			ilike: vi.fn((column: string, pattern: string) => {
+				const matcher = new RegExp(`^${pattern.replace(/%/g, ".*")}$`, "i");
+				state.filters.push([column, { __ilike: matcher }]);
+				return api;
+			}),
+			gte: vi.fn((column: string, value: unknown) => {
+				state.filters.push([`${column}__gte`, value]);
+				return api;
+			}),
 			is: vi.fn((column: string, value: unknown) => {
 				state.filters.push([
 					column,
@@ -482,5 +498,33 @@ describe("processStoredWebhookEventInSupabase — button replies and consent saf
 			}),
 		]);
 		expect(store.contacts[0]?.subscriber_status).toBe("unsubscribed");
+		expect(store.conversations[0]?.archived_at).toBeNull();
+	});
+
+	it("archives free-text STOP only when the friendly acknowledgement was already queued", async () => {
+		const { admin, store } = buildFakeAdmin(
+			{
+				type: "text",
+				text: { body: "STOP" },
+			},
+			{
+				messages: [
+					{
+						id: "ack-1",
+						workspace_id: "ws-1",
+						conversation_id: "conv-1",
+						contact_id: "contact-1",
+						direction: "outbound",
+						body: "Nessun problema, grazie per averci avvisato. Se più avanti vorrete valutare qualche proposta, siamo qui.",
+						created_at: new Date().toISOString(),
+					},
+				],
+			},
+		);
+
+		await processStoredWebhookEventInSupabase(admin, "wh-1");
+
+		expect(store.contacts[0]?.subscriber_status).toBe("unsubscribed");
+		expect(store.conversations[0]?.archived_at).toEqual(expect.any(String));
 	});
 });

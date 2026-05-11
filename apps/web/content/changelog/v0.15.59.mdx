@@ -1,0 +1,16 @@
+---
+title: v0.15.59
+version: v0.15.59
+date: 2026-05-11
+summary: Campaign opt-out replies now preserve the friendly acknowledgement before archiving, and campaign launches can require rendered-body sanity checks.
+---
+
+## What's fixed
+
+- STOP / opt-out replies no longer auto-archive a conversation before the friendly acknowledgement can be queued or sent.
+- Added a journey `archive_conversation` node so opt-out acknowledgement journeys can explicitly send the acknowledgement and then archive in order.
+- Campaign metadata can now require a rendered-body sanity check before launch, preventing malformed preview bodies with leftover template braces.
+
+## Notes
+
+This release follows the Porto Rhoca SWITCH5 campaign QA incident where a customer-visible acknowledgement path was bypassed by generic STOP auto-archive behavior.

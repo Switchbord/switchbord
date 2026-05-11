@@ -1184,21 +1184,45 @@ export const processStoredWebhookEventInSupabase = async (
 					summary: `Contact ${contact.id} sent consent keyword "${message.body.trim()}" (${consentKeyword}).`,
 				});
 
-				// Auto-archive the conversation when a contact opts out via STOP.
-				// The conversation is moved to Archive so operators don't need to manually close it.
-				// Non-fatal: log errors but don't throw.
+				// Auto-archive on STOP only if an acknowledgement path exists.
+				// Campaign-originated STOP replies may need to queue the friendly
+				// acknowledgement journey first; archiving immediately can hide a warm
+				// customer before the promised "Nessun problema..." message is sent.
 				if (consentKeyword === "stop") {
-					const archiveUpdate = await asConversationArchiveMutationClient(admin)
-						.from("conversations")
-						.update({ archived_at: new Date().toISOString() })
-						.eq("id", conversation.id)
+					const recentAck = await admin
+						.from("messages")
+						.select("id")
 						.eq("workspace_id", context.workspaceId)
-						.is("archived_at", null);
-					if (archiveUpdate.error) {
-						console.error(
-							`[webhook] failed to auto-archive on opt-out for conversation ${conversation.id}:`,
-							archiveUpdate.error.message,
+						.eq("conversation_id", conversation.id)
+						.eq("direction", "outbound")
+						.ilike("body", "Nessun problema,%")
+						.gte(
+							"created_at",
+							new Date(Date.now() - 5 * 60 * 1000).toISOString(),
+						)
+						.order("created_at", { ascending: false })
+						.limit(1)
+						.maybeSingle();
+					const recentAckQueued = Boolean(recentAck.data?.id);
+					if (!recentAckQueued) {
+						console.warn(
+							`[webhook] delaying STOP auto-archive for conversation ${conversation.id}: no recent acknowledgement message found`,
 						);
+					} else {
+						const archiveUpdate = await asConversationArchiveMutationClient(
+							admin,
+						)
+							.from("conversations")
+							.update({ archived_at: new Date().toISOString() })
+							.eq("id", conversation.id)
+							.eq("workspace_id", context.workspaceId)
+							.is("archived_at", null);
+						if (archiveUpdate.error) {
+							console.error(
+								`[webhook] failed to auto-archive on opt-out for conversation ${conversation.id}:`,
+								archiveUpdate.error.message,
+							);
+						}
 					}
 				}
 			}

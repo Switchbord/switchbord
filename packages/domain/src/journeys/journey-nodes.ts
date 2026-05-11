@@ -128,6 +128,15 @@ export const handoffConfigSchema = z.object({
 	needsHuman: z.boolean().default(true),
 });
 
+// ── Archive conversation ───────────────────────────────────────────────────
+export const archiveConversationConfigSchema = z.object({
+	reason: z.string().default("journey_completed"),
+});
+
+export type ArchiveConversationConfig = z.infer<
+	typeof archiveConversationConfigSchema
+>;
+
 export type HandoffConfig = z.infer<typeof handoffConfigSchema>;
 
 // ── End ────────────────────────────────────────────────────────────────────
@@ -207,6 +216,7 @@ export const journeyNodeTypeSchema = z.enum([
 	"tag",
 	"set_attribute",
 	"handoff",
+	"archive_conversation",
 	"end",
 ]);
 
@@ -273,6 +283,11 @@ export const journeyNodeDataSchema = z.discriminatedUnion("type", [
 		type: z.literal("handoff"),
 		label: z.string().default("Handoff"),
 		config: handoffConfigSchema,
+	}),
+	z.object({
+		type: z.literal("archive_conversation"),
+		label: z.string().default("Archive conversation"),
+		config: archiveConversationConfigSchema,
 	}),
 	z.object({
 		type: z.literal("end"),
@@ -409,6 +424,12 @@ export const JOURNEY_NODE_META: Record<JourneyNodeType, JourneyNodeMeta> = {
 		description: "Assign to a teammate or team queue.",
 		accent: "orange",
 	},
+	archive_conversation: {
+		type: "archive_conversation",
+		label: "Archive conversation",
+		description: "Move the conversation to archive after prior steps finish.",
+		accent: "neutral",
+	},
 	end: {
 		type: "end",
 		label: "End",
@@ -450,5 +471,6 @@ export const DEFAULT_NODE_CONFIG: {
 	tag: { op: "add", tags: [] },
 	set_attribute: { key: "", value: "" },
 	handoff: { target: "team", id: "", priority: "normal", needsHuman: true },
+	archive_conversation: { reason: "journey_completed" },
 	end: { reason: "completed" },
 };

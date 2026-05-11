@@ -4,6 +4,11 @@ All notable repository-level releases are tracked here. Dates are derived from t
 
 ## Unreleased
 
+## v0.15.59 — 2026-05-11
+
+- **fix(campaigns):** prevent STOP/opt-out replies from being archived before the friendly acknowledgement can be sent, add a journey `archive_conversation` node so opt-out acknowledgement journeys can send then archive in order, and add rendered-body sanity metadata for campaign launches.
+- **fix(worker):** bump the Railway worker build marker for the campaign opt-out acknowledgement and archive sequencing rollout.
+
 ## v0.15.58 — 2026-05-11
 
 - **feat(inbox):** add conversation review requests with a purple Review button/tag/highlight, assigned-operator close review flow, close-note capture into internal notes, and a Supabase audit table tracking who opened/closed each review.

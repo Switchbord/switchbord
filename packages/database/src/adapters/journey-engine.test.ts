@@ -1073,6 +1073,87 @@ const makeHandoffGraph = (
 	};
 };
 
+describe("journey archive_conversation node", () => {
+	it("archives the latest scoped conversation after earlier journey steps", async () => {
+		const { admin, state } = buildAdmin({
+			contacts: [
+				{
+					id: "contact-1",
+					workspace_id: "workspace-1",
+					subscriber_status: "subscribed",
+					consent_state: "opted_in",
+				},
+			],
+			conversations: [
+				{
+					id: "conversation-1",
+					workspace_id: "workspace-1",
+					channel_id: "channel-1",
+					contact_id: "contact-1",
+					archived_at: null,
+					unread_count: 0,
+					last_message_at: "2026-01-01T00:00:00.000Z",
+				},
+			],
+			journey_versions: [
+				{
+					journey_id: "journey-1",
+					version_number: 1,
+					graph: {
+						nodes: [
+							{
+								id: "trigger",
+								type: "trigger",
+								position: { x: 0, y: 0 },
+								data: {
+									type: "trigger",
+									label: "Trigger",
+									config: { event: "campaign_response" },
+								},
+							},
+							{
+								id: "archive",
+								type: "archive_conversation",
+								position: { x: 0, y: 100 },
+								data: {
+									type: "archive_conversation",
+									label: "Archive",
+									config: { reason: "ack_sent" },
+								},
+							},
+							{
+								id: "end",
+								type: "end",
+								position: { x: 0, y: 200 },
+								data: {
+									type: "end",
+									label: "End",
+									config: { reason: "completed" },
+								},
+							},
+						],
+						edges: [
+							{ id: "e1", source: "trigger", target: "archive" },
+							{ id: "e2", source: "archive", target: "end" },
+						],
+					},
+				},
+			],
+		});
+
+		const result = await startJourneyRun(admin as never, {
+			workspaceId: "workspace-1",
+			journeyId: "journey-1",
+			contactId: "contact-1",
+			channelId: "channel-1",
+			triggerContext: {},
+		});
+
+		expect(result.status).toBe("completed");
+		expect(state.conversations[0].archived_at).toEqual(expect.any(String));
+	});
+});
+
 describe("journey handoff node (BORD-467)", () => {
 	it("sets conversations.needs_human = true when needsHuman is true", async () => {
 		const { admin, state } = buildAdmin({
