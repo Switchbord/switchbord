@@ -7,6 +7,7 @@ import type {
 	Tag,
 	Template,
 } from "@repo/domain";
+import { isServiceWindowOpen } from "@repo/whatsapp";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Row } from "../../types";
 import { resolveWorkspaceChannel } from "./channels";
@@ -117,7 +118,7 @@ export const mapConversationStatus = (
 
 	if (
 		provider === "meta_whatsapp_cloud" &&
-		row.service_window_state === "template_only"
+		!isServiceWindowOpen(row.service_window_state, row.service_window_closes_at)
 	) {
 		return "needs_template";
 	}
@@ -841,7 +842,10 @@ export const buildQuickActions = (
 ): Conversation["quickActions"] => {
 	if (
 		provider === "meta_whatsapp_cloud" &&
-		conversation.service_window_state === "template_only"
+		!isServiceWindowOpen(
+			conversation.service_window_state,
+			conversation.service_window_closes_at,
+		)
 	) {
 		const template = templates[0];
 		return template

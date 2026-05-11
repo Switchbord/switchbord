@@ -3,7 +3,10 @@
 // exposes the BORD-347 last_seen_at column.
 
 import { describe, expect, it } from "vitest";
-import { readConversationActionColumns } from "../conversations";
+import {
+	mapConversationStatus,
+	readConversationActionColumns,
+} from "../conversations";
 import { mapContactRow } from "../shared";
 
 // Minimal fixture builder — use loose cast since we are intentionally
@@ -25,6 +28,34 @@ const buildRow = (overrides: Record<string, unknown> = {}) =>
 		...overrides,
 		// biome-ignore lint/suspicious/noExplicitAny: test fixture bypasses generated Row typing
 	}) as any;
+
+describe("mapConversationStatus", () => {
+	it("treats stale template_only rows as open when the close timestamp is still future", () => {
+		const result = mapConversationStatus(
+			buildRow({
+				service_window_state: "template_only",
+				service_window_closes_at: new Date(
+					Date.now() + 24 * 60 * 60 * 1000,
+				).toISOString(),
+			}),
+			"meta_whatsapp_cloud",
+		);
+
+		expect(result).toBe("open");
+	});
+
+	it("keeps template_only when no future close timestamp exists", () => {
+		const result = mapConversationStatus(
+			buildRow({
+				service_window_state: "template_only",
+				service_window_closes_at: null,
+			}),
+			"meta_whatsapp_cloud",
+		);
+
+		expect(result).toBe("needs_template");
+	});
+});
 
 describe("readConversationActionColumns", () => {
 	it("returns all nulls when the underlying row has no columns set", () => {
