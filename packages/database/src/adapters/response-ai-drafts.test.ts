@@ -3,7 +3,7 @@ import { runResponseAiDraftFinalizerInSupabase } from "./response-ai-drafts";
 
 type Row = Record<string, unknown>;
 
-type FakeDb = { message_drafts: Row[] };
+type FakeDb = { message_drafts: Row[]; responder_runs: Row[] };
 
 const validOutput = {
 	version: "responder_output_v1",
@@ -42,7 +42,7 @@ const createFakeAdmin = (db: FakeDb) => {
 			return this;
 		}
 		insert(row: Row) {
-			const duplicate = db.message_drafts.find(
+			const duplicate = db[this.table].find(
 				(existing) =>
 					existing.workspace_id === row.workspace_id &&
 					existing.idempotency_key === row.idempotency_key,
@@ -70,10 +70,12 @@ const createFakeAdmin = (db: FakeDb) => {
 		single() {
 			if (this.pendingInsert) {
 				const row = {
-					id: this.pendingInsert.id ?? `draft-${db.message_drafts.length + 1}`,
+					id:
+						this.pendingInsert.id ??
+						`${String(this.table)}-${db[this.table].length + 1}`,
 					...this.pendingInsert,
 				};
-				db.message_drafts.push(row);
+				db[this.table].push(row);
 				this.pendingInsert = null;
 				return Promise.resolve({ data: this.project([row])[0], error: null });
 			}
@@ -99,7 +101,7 @@ const createFakeAdmin = (db: FakeDb) => {
 
 describe("runResponseAiDraftFinalizerInSupabase", () => {
 	it("creates a first-class idempotent generic Response AI draft", async () => {
-		const db: FakeDb = { message_drafts: [] };
+		const db: FakeDb = { message_drafts: [], responder_runs: [] };
 		const result = await runResponseAiDraftFinalizerInSupabase(
 			createFakeAdmin(db) as never,
 			{
@@ -136,10 +138,23 @@ describe("runResponseAiDraftFinalizerInSupabase", () => {
 			responderOutput: { route: "draft_reply" },
 			policyDecisions: { draftOnly: true, externalSendQueued: false },
 		});
+		expect(db.responder_runs).toHaveLength(1);
+		expect(db.responder_runs[0]).toMatchObject({
+			workspace_id: "ws-1",
+			conversation_id: "conversation-1",
+			inbound_message_id: "message-1",
+			draft_id: result.draftId,
+			responder_type: "response_ai",
+			finalizer_action: "created_draft",
+			review_outcome: "pending",
+			agent_execution_id: "execution-1",
+			route: "draft_reply",
+			intent: "generic_reply",
+		});
 	});
 
 	it("is idempotent for duplicate generic Response AI draft runs", async () => {
-		const db: FakeDb = { message_drafts: [] };
+		const db: FakeDb = { message_drafts: [], responder_runs: [] };
 		const admin = createFakeAdmin(db) as never;
 		const input = {
 			workspaceId: "ws-1",
@@ -160,7 +175,7 @@ describe("runResponseAiDraftFinalizerInSupabase", () => {
 	});
 
 	it("skips non-draft routes without inserting message_drafts", async () => {
-		const db: FakeDb = { message_drafts: [] };
+		const db: FakeDb = { message_drafts: [], responder_runs: [] };
 		const noReply = {
 			...validOutput,
 			route: "no_reply",
@@ -182,5 +197,13 @@ describe("runResponseAiDraftFinalizerInSupabase", () => {
 		expect(result.action).toBe("skipped_no_draft");
 		expect(result.blockedBy).toContain("route_no_reply");
 		expect(db.message_drafts).toEqual([]);
+		expect(db.responder_runs).toHaveLength(1);
+		expect(db.responder_runs[0]).toMatchObject({
+			responder_type: "response_ai",
+			finalizer_action: "skipped_no_draft",
+			review_outcome: "not_reviewable",
+			route: "no_reply",
+			blocked_reasons: ["route_no_reply", "missing_reply_draft"],
+		});
 	});
 });

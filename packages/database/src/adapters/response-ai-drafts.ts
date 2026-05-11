@@ -5,6 +5,7 @@ import {
 } from "@repo/domain";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Json, TablesInsert } from "../../types";
+import { recordResponderRunProposalInSupabase } from "./responder-runs";
 
 export const RESPONSE_AI_DRAFT_FINALIZER_VERSION =
 	"response_ai_draft_finalizer_v1" as const;
@@ -21,6 +22,14 @@ export type ResponseAiDraftRunInput = {
 	readonly triggerSource?: string | null;
 	readonly originalMode?: string | null;
 	readonly responderOutput: unknown;
+	readonly provider?: string | null;
+	readonly model?: string | null;
+	readonly configFingerprint?: string | null;
+	readonly latencyMs?: number | null;
+	readonly inputTokens?: number;
+	readonly outputTokens?: number;
+	readonly totalTokens?: number;
+	readonly costUsdMicros?: number;
 };
 
 export type ResponseAiDraftRunResult = {
@@ -120,6 +129,61 @@ const buildMetadata = (input: {
 	},
 });
 
+const recordResponseAiRun = async (
+	admin: SupabaseClient<Database>,
+	input: ResponseAiDraftRunInput,
+	args: {
+		readonly idempotencyKey: string;
+		readonly agentVersion: string;
+		readonly output: ResponderOutputV1;
+		readonly draftId: string | null;
+		readonly finalizerAction:
+			| "created_draft"
+			| "duplicate_skipped"
+			| "skipped_no_draft";
+		readonly blockedBy: readonly string[];
+	},
+) => {
+	await recordResponderRunProposalInSupabase(admin, {
+		workspaceId: input.workspaceId,
+		conversationId: input.conversationId,
+		inboundMessageId: input.inboundMessageId,
+		idempotencyKey: args.idempotencyKey,
+		responderType: "response_ai",
+		finalizerVersion: RESPONSE_AI_DRAFT_FINALIZER_VERSION,
+		responderOutputVersion: RESPONDER_OUTPUT_V1_VERSION,
+		agentId: input.agentId ?? null,
+		agentExecutionId: input.executionId ?? null,
+		draftId: args.draftId,
+		agentVersion: args.agentVersion,
+		triggerSource: input.triggerSource ?? null,
+		finalizerAction: args.finalizerAction,
+		route: args.output.route,
+		intent: args.output.intent,
+		confidence: args.output.confidence,
+		provider: input.provider ?? null,
+		model: input.model ?? null,
+		configFingerprint: input.configFingerprint ?? null,
+		qualification: args.output.qualification,
+		attribution: { kind: "generic", inboundMessageId: input.inboundMessageId },
+		policyDecisions: {
+			draftOnly: true,
+			externalSendQueued: false,
+			blockedBy: args.blockedBy,
+		},
+		blockedReasons: args.blockedBy,
+		handoffRequired: args.output.handoff.required,
+		handoffReason:
+			args.output.handoff.reason === "none" ? null : args.output.handoff.reason,
+		latencyMs: input.latencyMs ?? null,
+		inputTokens: input.inputTokens,
+		outputTokens: input.outputTokens,
+		totalTokens: input.totalTokens,
+		costUsdMicros: input.costUsdMicros,
+		metadata: { responderOutput: args.output },
+	});
+};
+
 export const runResponseAiDraftFinalizerInSupabase = async (
 	admin: SupabaseClient<Database>,
 	input: ResponseAiDraftRunInput,
@@ -139,6 +203,14 @@ export const runResponseAiDraftFinalizerInSupabase = async (
 		idempotencyKey,
 	});
 	if (existing) {
+		await recordResponseAiRun(admin, input, {
+			idempotencyKey,
+			agentVersion,
+			output,
+			draftId: existing.id,
+			finalizerAction: "duplicate_skipped",
+			blockedBy: [],
+		});
 		return {
 			action: "duplicate_skipped",
 			draftId: existing.id,
@@ -163,6 +235,14 @@ export const runResponseAiDraftFinalizerInSupabase = async (
 	});
 
 	if (output.route !== "draft_reply" || !output.replyDraft) {
+		await recordResponseAiRun(admin, input, {
+			idempotencyKey,
+			agentVersion,
+			output,
+			draftId: null,
+			finalizerAction: "skipped_no_draft",
+			blockedBy,
+		});
 		return {
 			action: "skipped_no_draft",
 			draftId: null,
@@ -222,9 +302,19 @@ export const runResponseAiDraftFinalizerInSupabase = async (
 		);
 	}
 
+	const draftId = insertResult.data?.id ?? null;
+	await recordResponseAiRun(admin, input, {
+		idempotencyKey,
+		agentVersion,
+		output,
+		draftId,
+		finalizerAction: "created_draft",
+		blockedBy,
+	});
+
 	return {
 		action: "created_draft",
-		draftId: insertResult.data?.id ?? null,
+		draftId,
 		idempotencyKey,
 		route: output.route,
 	};

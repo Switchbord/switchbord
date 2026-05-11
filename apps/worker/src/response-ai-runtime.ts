@@ -296,6 +296,7 @@ export const runResponseAiAgentJob = async (input: {
 		) => Promise<void>;
 	};
 
+	const capturedExecutionId: string | null = null;
 	const result = await executeAgent({
 		agent: {
 			id: agentIdStr,
@@ -432,6 +433,7 @@ export const runResponseAiAgentJob = async (input: {
 			.eq("id", conversationId)
 			.eq("workspace_id", conversation.workspace_id);
 	}
+	const usage = resultRecord.usage as Record<string, number> | undefined;
 	const finalizerResult = await runResponseAiDraftFinalizerInSupabase(admin, {
 		workspaceId: conversation.workspace_id,
 		conversationId,
@@ -439,9 +441,20 @@ export const runResponseAiAgentJob = async (input: {
 		agentId: typeof agentConfig.id === "string" ? agentConfig.id : null,
 		agentVersion:
 			typeof agentConfig.version === "string" ? agentConfig.version : undefined,
+		executionId: capturedExecutionId,
 		triggerSource,
 		originalMode:
 			payload.mode ?? (sendMode === "auto_send" ? "auto_send" : "draft"),
+		provider: typeof provider === "string" ? provider : null,
+		model: typeof model === "string" ? `${provider}/${model}` : null,
+		configFingerprint: `${provider}:${model}:${temperature}:${maxTokens}`,
+		latencyMs:
+			typeof resultRecord.durationMs === "number"
+				? resultRecord.durationMs
+				: null,
+		inputTokens: usage?.promptTokens,
+		outputTokens: usage?.completionTokens,
+		totalTokens: usage?.totalTokens,
 		responderOutput,
 	});
 	const auditEntityId = finalizerResult.draftId ?? conversationId;

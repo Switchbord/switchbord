@@ -99,6 +99,9 @@ export const runCampaignResponderDraftJob = async (input: {
 		inboundMessageId: payload.inboundMessageId,
 		agentId: payload.agentId ?? null,
 		agentVersion: payload.agentVersion ?? undefined,
+		provider: modelProvider,
+		model: modelId,
+		configFingerprint: `${modelProvider}:${modelId}:${payload.agentVersion ?? "default"}`,
 		executeResponder: async (executorInput) => {
 			const campaignContext = executorInput.campaignContext;
 			const contextRecord = campaignContext as {

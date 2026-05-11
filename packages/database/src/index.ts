@@ -129,6 +129,15 @@ export {
 	getMetaUsageOverview,
 	META_USAGE_CATEGORY_RATES_USD,
 } from "./adapters/observability-meta-usage";
+export { syncResponderRunFromDraftReviewInSupabase } from "./adapters/responder-run-sync";
+export type {
+	RecordResponderRunProposalResult,
+	ResponderReviewMetrics,
+} from "./adapters/responder-runs";
+export {
+	getResponderReviewMetricsInSupabase,
+	recordResponderRunProposalInSupabase,
+} from "./adapters/responder-runs";
 export type {
 	ResponseAiDraftRunInput,
 	ResponseAiDraftRunResult,
