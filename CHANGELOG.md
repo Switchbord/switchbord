@@ -4,6 +4,14 @@ All notable repository-level releases are tracked here. Dates are derived from t
 
 ## Unreleased
 
+## v0.15.62 — 2026-05-11
+
+- **security(ctwa):** stop sending the workspace Meta access token in the Graph URL query string — every Graph call from the CTWA enrichment adapter now uses `Authorization: Bearer …` like the rest of the codebase, so tokens no longer leak into Sentry breadcrumbs / proxy access logs.
+- **fix(ctwa):** classify Meta Graph errors by parsed `error.code` (codes `100` and `803` plus HTTP `404` are the only `unavailable` cases; everything else stays `failed`) instead of a brittle substring match, and require `meta-access-token` from Vault in production (drop the env-var fallback per BORD-152).
+- **security(inbox):** validate CTWA referral image URLs against a Meta CDN allowlist (`fbcdn.net` / `cdninstagram.com` / `fbsbx.com`) at write time AND render time, so a spoofed referral payload can't ship an arbitrary URL to operators' browsers.
+- **fix(inbox):** scope the `persistFailure` update on `conversation_attributions` by `workspace_id` as well as `id` (defense in depth for the admin-client write path).
+- **fix(inbox):** the operator-only ad info card now uses `router.refresh()` instead of `window.location.reload()` after refreshing from Meta, so operators don't lose their scroll position or in-progress message draft.
+
 ## v0.15.60 — 2026-05-11
 
 - **fix(inbox):** harden click-to-WhatsApp ad attribution: backfill the `meta` conversation label on every CTWA-attributed conversation, queue a `ctwa.attribution.enrich` outbox job on every CTWA inbound, and persist Meta Marketing API enrichment (campaign/adset/ad/creative names) on the conversation attribution row.

@@ -305,6 +305,26 @@ const safeSha256Hex = async (
 	return createHash("sha256").update(value).digest("hex");
 };
 
+/**
+ * BORD-405 review fix: validate the referral image URL against Meta's CDN
+ * hostnames before persisting it. The CTWA referral payload is operator-
+ * controlled by Meta (we trust their HMAC), but a future payload format
+ * change or a spoofed/malicious webhook delivery could embed an arbitrary
+ * URL that operators' browsers then GET (tracking pixels, fingerprinting,
+ * referer leakage). Drop anything that isn't a Meta/Facebook CDN host.
+ */
+const META_CDN_HOST_RE =
+	/^https:\/\/(?:[a-z0-9-]+\.)*(?:fbcdn\.net|cdninstagram\.com|fbsbx\.com)(?:\/|$)/i;
+/** @internal Exported for unit tests; allowlist guard for CTWA referral images. */
+export const safeMetaImageUrl = (
+	value: string | null | undefined,
+): string | null => {
+	if (!value || typeof value !== "string") return null;
+	const trimmed = value.trim();
+	if (!trimmed) return null;
+	return META_CDN_HOST_RE.test(trimmed) ? trimmed : null;
+};
+
 const recordCtwaAttributionInSupabase = async (
 	admin: SupabaseClient<Database>,
 	input: {
@@ -339,7 +359,7 @@ const recordCtwaAttributionInSupabase = async (
 					media_type: input.referral.mediaType ?? null,
 					ad_body_hash: adBodyHash,
 					ad_body_preview: adBodyPreview,
-					image_url: input.referral.imageUrl ?? null,
+					image_url: safeMetaImageUrl(input.referral.imageUrl),
 					welcome_message_text: input.referral.welcomeMessageText ?? null,
 					url_params: input.referral.urlParams as Json,
 					utm_source: input.referral.utm.source ?? null,

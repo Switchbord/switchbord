@@ -17,12 +17,27 @@ import {
 	RefreshCwIcon,
 } from "lucide-react";
 import Image from "next/image";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 interface CtwaAttributionCardProps {
 	readonly attribution: ConversationAttributionSummary;
 	readonly conversationId: string;
 }
+
+/**
+ * Defense-in-depth (BORD-405 review): the webhook adapter already drops
+ * non-Meta-CDN image URLs before persisting, but render-time guard means a
+ * historic row predating that fix still won't issue a request to a bad host.
+ */
+const META_CDN_HOST_RE =
+	/^https:\/\/(?:[a-z0-9-]+\.)*(?:fbcdn\.net|cdninstagram\.com|fbsbx\.com)(?:\/|$)/i;
+const safeImageSrc = (value: string | null | undefined): string | null => {
+	if (!value || typeof value !== "string") return null;
+	const trimmed = value.trim();
+	if (!trimmed) return null;
+	return META_CDN_HOST_RE.test(trimmed) ? trimmed : null;
+};
 
 const Field = ({
 	label,
@@ -92,15 +107,18 @@ export const CtwaAttributionCard = ({
 	attribution,
 	conversationId,
 }: CtwaAttributionCardProps) => {
+	const router = useRouter();
 	const [expanded, setExpanded] = useState(false);
 	const [refreshing, setRefreshing] = useState(false);
 	const [refreshError, setRefreshError] = useState<string | null>(null);
+	const [refreshedAt, setRefreshedAt] = useState<string | null>(null);
 	const status = formatStatus(attribution.enrichmentStatus);
 	const headlineLabel =
 		attribution.metaCampaignName ??
 		attribution.metaAdName ??
 		attribution.headline ??
 		"Annuncio Meta";
+	const safeImage = safeImageSrc(attribution.imageUrl);
 
 	const refreshEndpoint = `/api/conversations/${conversationId}/attribution/refresh`;
 	const handleRefresh = async () => {
@@ -115,9 +133,13 @@ export const CtwaAttributionCard = ({
 				setRefreshError(body.error ?? `HTTP ${response.status}`);
 				return;
 			}
-			// The list page hydrates conversation attribution on next fetch — give the
-			// operator visual confirmation, then reload only this conversation.
-			window.location.reload();
+			// Re-fetch the server-rendered conversation list so the merged
+			// `attribution` payload picks up the new enrichment without losing
+			// the operator's scroll position, draft message, or unrelated UI
+			// state. The Next.js App Router will re-run all RSC fetches that
+			// the inbox page subscribes to.
+			router.refresh();
+			setRefreshedAt(new Date().toISOString());
 		} catch (error) {
 			setRefreshError(error instanceof Error ? error.message : String(error));
 		} finally {
@@ -167,10 +189,10 @@ export const CtwaAttributionCard = ({
 						</p>
 					) : null}
 				</div>
-				{attribution.imageUrl ? (
+				{safeImage ? (
 					<div className="hidden sm:block shrink-0">
 						<Image
-							src={attribution.imageUrl}
+							src={safeImage}
 							alt=""
 							width={64}
 							height={64}
@@ -232,6 +254,10 @@ export const CtwaAttributionCard = ({
 					{refreshError ? (
 						<span className="ml-2 text-xs text-red-700 dark:text-red-300">
 							Errore aggiornamento: {refreshError}
+						</span>
+					) : refreshedAt ? (
+						<span className="ml-2 text-xs text-green-700 dark:text-green-300">
+							Aggiornato {new Date(refreshedAt).toLocaleTimeString("it-IT")}
 						</span>
 					) : null}
 					<CollapsibleContent>
