@@ -97,7 +97,11 @@ export type ListConversationMessagesInput = {
 	readonly updatedAfter?: MessageUpdatedAtCursor;
 };
 
-type FlowEventResponseByMessageId = Map<string, Record<string, unknown>>;
+type FlowEventResponse = {
+	readonly response: Record<string, unknown>;
+	readonly isLegacyPayloadFallback: boolean;
+};
+type FlowEventResponseByMessageId = Map<string, FlowEventResponse>;
 
 export const mapMessageDirection = (
 	direction: Row<"messages">["direction"],
@@ -559,9 +563,16 @@ export const mapMessageRow = (
 		}
 	}
 
+	const flowResponseEvent = flowEventResponses?.get(row.id);
 	const flowResponseRedacted =
 		sanitizeFlowResponseForInbox(payload?.flowResponseRedacted) ??
-		flowEventResponses?.get(row.id);
+		flowResponseEvent?.response;
+	const replyKind =
+		typeof payload?.replyKind === "string"
+			? payload.replyKind
+			: flowResponseEvent?.isLegacyPayloadFallback
+				? "interactive_flow"
+				: undefined;
 
 	return {
 		id: row.id,
@@ -583,8 +594,7 @@ export const mapMessageRow = (
 				typeof payload?.mediaType === "string" ? payload.mediaType : undefined,
 			clientMessageId: row.client_message_id ?? undefined,
 			client_message_id: row.client_message_id ?? undefined,
-			replyKind:
-				typeof payload?.replyKind === "string" ? payload.replyKind : undefined,
+			replyKind,
 			flowResponseRedacted,
 			flowResponseParseError:
 				typeof payload?.flowResponseParseError === "string"
@@ -853,11 +863,9 @@ export const buildQuickActions = (
 
 const isMessageMissingFlowResponseMetadata = (row: Row<"messages">) => {
 	const payload = extractPayloadRecord(row.payload);
-	return (
-		typeof payload?.replyKind === "string" &&
-		payload.replyKind === "interactive_flow" &&
-		sanitizeFlowResponseForInbox(payload.flowResponseRedacted) === undefined
-	);
+	const hasPayloadFlowResponse =
+		sanitizeFlowResponseForInbox(payload?.flowResponseRedacted) !== undefined;
+	return !hasPayloadFlowResponse && row.body === "Sent";
 };
 
 const getMissingFlowResponseMessageIds = (
@@ -892,7 +900,12 @@ const fetchFlowEventResponsesForMessageIds = async (
 			continue;
 		}
 		const response = sanitizeFlowResponseForInbox(event.response_redacted);
-		if (response) responsesByMessageId.set(messageId, response);
+		if (response) {
+			responsesByMessageId.set(messageId, {
+				response,
+				isLegacyPayloadFallback: true,
+			});
+		}
 	}
 
 	return responsesByMessageId;

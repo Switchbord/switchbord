@@ -377,6 +377,12 @@ describe("listConversationMessagesFromSupabase", () => {
 					payload: { replyKind: "interactive_flow" },
 				}),
 				createMessageRow({
+					id: "msg-legacy-flow",
+					created_at: "2026-04-28T09:59:30.000Z",
+					body: "Sent",
+					payload: {},
+				}),
+				createMessageRow({
 					id: "msg-1",
 					created_at: "2026-04-28T10:00:00.000Z",
 					body: "one",
@@ -419,6 +425,15 @@ describe("listConversationMessagesFromSupabase", () => {
 					event_type: "flow.completed",
 					message_id: "msg-flow",
 					response_redacted: { party: "cross workspace" },
+				},
+				{
+					workspace_id: "ws-1",
+					event_type: "flow.completed",
+					message_id: "msg-legacy-flow",
+					response_redacted: {
+						party: "legacy 2 adulti",
+						period: "legacy luglio",
+					},
 				},
 			],
 		});
@@ -511,6 +526,27 @@ describe("listConversationMessagesFromSupabase", () => {
 		expect(
 			JSON.stringify(flowMessage?.meta?.flowResponseRedacted),
 		).not.toContain("cross workspace");
+	});
+
+	it("hydrates legacy Flow responses from flow events when message payload lacks replyKind", async () => {
+		const { admin } = seed();
+
+		const page = await listConversationMessagesFromSupabase(admin, {
+			workspaceId: "ws-1",
+			conversationId: "conv-1",
+			limit: 10,
+		});
+
+		const legacyFlow = page.messages.find(
+			(message) => message.id === "msg-legacy-flow",
+		);
+		expect(legacyFlow?.meta).toMatchObject({
+			replyKind: "interactive_flow",
+			flowResponseRedacted: {
+				party: "legacy 2 adulti",
+				period: "legacy luglio",
+			},
+		});
 	});
 
 	it("requires both workspace_id and conversation_id filters on message reads", async () => {

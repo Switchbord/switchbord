@@ -210,6 +210,44 @@ describe("inbox local cache primitives", () => {
 		});
 	});
 
+	it("preserves Flow response metadata for cached chat rendering", async () => {
+		const store = createMemoryInboxCacheStore();
+		const scope = {
+			store,
+			workspaceId: "workspace-a",
+			cacheOwnerId: "owner-a",
+			conversationId: "conversation-1",
+		};
+
+		await upsertMessages({
+			...scope,
+			messages: [
+				message({
+					body: "Sent",
+					meta: {
+						replyKind: "interactive_flow",
+						flowResponseRedacted: {
+							party: "2 adulti e 1 bimbo",
+							flow_token: "secret-token",
+							nested: { email: "customer@example.com" },
+						},
+					},
+				}),
+			],
+		});
+
+		const [cached] = await getConversationMessagesFromCache(scope);
+
+		expect(cached?.raw.meta).toEqual({
+			replyKind: "interactive_flow",
+			flowResponseRedacted: {
+				party: "2 adulti e 1 bimbo",
+				nested: { email: "customer@example.com" },
+			},
+		});
+		expect(JSON.stringify(cached?.raw.meta)).not.toContain("secret-token");
+	});
+
 	it("returns conversation messages sorted by createdAt and id", async () => {
 		const store = createMemoryInboxCacheStore();
 		await upsertMessages({
