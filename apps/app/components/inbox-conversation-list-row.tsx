@@ -17,33 +17,104 @@ export interface ConversationListRowProps {
 	readonly conversation: Conversation;
 	readonly isSelected: boolean;
 	readonly labels: readonly ConversationLabel[] | undefined;
-	readonly locale: string;
 	readonly mutedLabel: string;
 	readonly mutedIndefinitelyLabel: string;
 	readonly metaAdLabel: string;
 	readonly assignedToLabel: (input: { name: string }) => string;
-	readonly moreLabelsLabel: (input: { count: string }) => string;
 	readonly unreadCountLabel: (input: { count: string }) => string;
 	readonly onSelect: (id: string) => void;
 }
+
+const labelFromTag = (
+	conversation: Conversation,
+	tag: Conversation["tags"][number],
+): ConversationLabel => ({
+	id: tag.id,
+	workspace_id: "",
+	name: tag.label,
+	color: tag.label.toLowerCase() === "review" ? "#7c3aed" : "#6366f1",
+	created_at: conversation.lastMessageAt,
+});
+
+const makeMacroLabel = (
+	id: string,
+	name: string,
+	color: string,
+	conversation: Conversation,
+): ConversationLabel => ({
+	id,
+	workspace_id: "",
+	name,
+	color,
+	created_at: conversation.lastMessageAt,
+});
+
+const findLabelByName = (labels: readonly ConversationLabel[], name: string) =>
+	labels.find((label) => label.name.trim().toLowerCase() === name);
+
+export const resolveConversationRowMacroLabels = ({
+	conversation,
+	hasMetaAttribution,
+	labels,
+}: {
+	readonly conversation: Conversation;
+	readonly hasMetaAttribution: boolean;
+	readonly labels: readonly ConversationLabel[] | undefined;
+}): ConversationLabel[] => {
+	const availableLabels =
+		labels && labels.length > 0
+			? labels
+			: conversation.tags.map((tag) => labelFromTag(conversation, tag));
+	const macros: ConversationLabel[] = [];
+	const reviewLabel = findLabelByName(availableLabels, "review");
+	const hasActiveReview = Boolean(
+		conversation.review && !conversation.review.closedAt,
+	);
+	if (hasActiveReview || reviewLabel) {
+		macros.push(
+			reviewLabel ??
+				makeMacroLabel(
+					`macro:review:${conversation.id}`,
+					"Review",
+					"#7c3aed",
+					conversation,
+				),
+		);
+	}
+
+	const campaignLabel = findLabelByName(availableLabels, "campaign");
+	if (conversation.campaign || campaignLabel) {
+		macros.push(
+			campaignLabel ??
+				makeMacroLabel(
+					`macro:campaign:${conversation.campaign?.id ?? conversation.id}`,
+					"Campaign",
+					"#2563eb",
+					conversation,
+				),
+		);
+	}
+
+	const metaLabel = findLabelByName(availableLabels, "meta");
+	if (!hasMetaAttribution && metaLabel) {
+		macros.push(metaLabel);
+	}
+
+	return macros.slice(0, 2);
+};
 
 const ConversationListRowComponent = ({
 	conversation,
 	isSelected,
 	labels,
-	locale,
 	mutedLabel,
 	mutedIndefinitelyLabel,
 	metaAdLabel,
 	assignedToLabel,
-	moreLabelsLabel,
 	unreadCountLabel,
 	onSelect,
 }: ConversationListRowProps) => {
-	const numberFormatter = useMemo(
-		() => new Intl.NumberFormat(locale),
-		[locale],
-	);
+	const numberFormatter = useMemo(() => new Intl.NumberFormat(), []);
 	const preview = resolveConversationPreview(conversation);
 	const previewAlignmentClass =
 		preview.direction === "outbound" ? "text-right" : "text-left";
@@ -58,19 +129,11 @@ const ConversationListRowComponent = ({
 			: mutedLabel
 		: undefined;
 	const hasMetaAttribution = conversation.attribution?.sourceType === "ad";
-	const resolvedLabels =
-		labels && labels.length > 0
-			? labels
-			: conversation.tags.map((tag) => ({
-					id: tag.id,
-					workspace_id: "",
-					name: tag.label,
-					color: tag.label.toLowerCase() === "review" ? "#7c3aed" : "#6366f1",
-					created_at: conversation.lastMessageAt,
-				}));
-	const visibleLabels = resolvedLabels.slice(0, 3);
-	const overflowCount =
-		resolvedLabels.length > 3 ? resolvedLabels.length - 3 : 0;
+	const visibleLabels = resolveConversationRowMacroLabels({
+		conversation,
+		hasMetaAttribution,
+		labels,
+	});
 
 	return (
 		<button
@@ -145,17 +208,10 @@ const ConversationListRowComponent = ({
 					</span>
 				) : null}
 				{visibleLabels.length > 0 ? (
-					<div className="flex flex-wrap gap-1 mt-0.5">
+					<div className="mt-0.5 flex flex-nowrap gap-1 overflow-hidden">
 						{visibleLabels.map((label) => (
 							<LabelBadge key={label.id} label={label} size="sm" />
 						))}
-						{overflowCount > 0 ? (
-							<span className="text-[10px] text-muted-foreground">
-								{moreLabelsLabel({
-									count: numberFormatter.format(overflowCount),
-								})}
-							</span>
-						) : null}
 					</div>
 				) : null}
 			</div>
@@ -211,13 +267,18 @@ const propsEqual = (
 	prev.conversation === next.conversation &&
 	prev.conversation.review?.id === next.conversation.review?.id &&
 	prev.conversation.review?.closedAt === next.conversation.review?.closedAt &&
+	prev.conversation.campaign?.id === next.conversation.campaign?.id &&
+	prev.conversation.attribution?.sourceType ===
+		next.conversation.attribution?.sourceType &&
+	prev.conversation.tags.map((tag) => tag.id).join("|") ===
+		next.conversation.tags.map((tag) => tag.id).join("|") &&
+	prev.conversation.tags.map((tag) => tag.label).join("|") ===
+		next.conversation.tags.map((tag) => tag.label).join("|") &&
 	prev.isSelected === next.isSelected &&
-	prev.locale === next.locale &&
 	prev.mutedLabel === next.mutedLabel &&
 	prev.mutedIndefinitelyLabel === next.mutedIndefinitelyLabel &&
 	prev.metaAdLabel === next.metaAdLabel &&
 	prev.assignedToLabel === next.assignedToLabel &&
-	prev.moreLabelsLabel === next.moreLabelsLabel &&
 	prev.unreadCountLabel === next.unreadCountLabel &&
 	prev.onSelect === next.onSelect &&
 	labelsArrayShallowEqual(prev.labels, next.labels);

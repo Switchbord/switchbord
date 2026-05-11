@@ -319,7 +319,11 @@ const conversationRowFieldsEqual = (a: Conversation, b: Conversation) => {
 		a.review?.id !== b.review?.id ||
 		a.review?.assignedAt !== b.review?.assignedAt ||
 		a.review?.closedAt !== b.review?.closedAt ||
-		a.review?.noteId !== b.review?.noteId
+		a.review?.noteId !== b.review?.noteId ||
+		a.campaign?.id !== b.campaign?.id ||
+		a.campaign?.name !== b.campaign?.name ||
+		a.attribution?.sourceType !== b.attribution?.sourceType ||
+		a.attribution?.sourceId !== b.attribution?.sourceId
 	) {
 		return false;
 	}
@@ -341,6 +345,12 @@ const conversationRowFieldsEqual = (a: Conversation, b: Conversation) => {
 	const bAssigneeNames =
 		b.assignees?.map((operator) => operator.name).join("|") ?? "";
 	if (aAssigneeNames !== bAssigneeNames) return false;
+	const aTagIds = a.tags.map((tag) => tag.id).join("|");
+	const bTagIds = b.tags.map((tag) => tag.id).join("|");
+	if (aTagIds !== bTagIds) return false;
+	const aTagLabels = a.tags.map((tag) => tag.label).join("|");
+	const bTagLabels = b.tags.map((tag) => tag.label).join("|");
+	if (aTagLabels !== bTagLabels) return false;
 	const aMessageIds = a.messages.map((message) => message.id).join("|");
 	const bMessageIds = b.messages.map((message) => message.id).join("|");
 	if (aMessageIds !== bMessageIds) return false;

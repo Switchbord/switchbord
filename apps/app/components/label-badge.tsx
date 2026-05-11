@@ -17,7 +17,7 @@ export const LabelBadge = ({ label, size = "default" }: LabelBadgeProps) => {
 
 	return (
 		<span
-			className={`inline-flex items-center gap-1 rounded-full border border-border/50 font-medium ${sizeClasses}`}
+			className={`inline-flex max-w-full shrink-0 items-center gap-1 truncate rounded-full border border-border/50 font-medium ${sizeClasses}`}
 			style={{
 				backgroundColor: `${label.color}15`,
 				color: label.color,
