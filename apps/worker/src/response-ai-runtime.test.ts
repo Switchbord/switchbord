@@ -283,6 +283,12 @@ describe("runResponseAiAgentJob", () => {
 				conversationId: "conversation-1",
 				inboundMessageId: "message-1",
 				agentId: "agent-1",
+				executionId: null,
+				provider: "openrouter",
+				model: "openrouter/model-1",
+				inputTokens: 1,
+				outputTokens: 1,
+				totalTokens: 2,
 				responderOutput: expect.objectContaining({
 					version: "responder_output_v1",
 					route: "draft_reply",

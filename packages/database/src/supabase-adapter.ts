@@ -150,7 +150,6 @@ export {
 	verifyInboundWebhookSignature,
 } from "./adapters/inbound-webhooks";
 export type { UsageStats } from "./adapters/insights";
-// ─── Insights ───
 export {
 	getOperationsSnapshotFromSupabase,
 	getRuntimeStatusFromSupabase,
@@ -256,6 +255,16 @@ export {
 	WHATSAPP_PROVIDER,
 	WHATSAPP_PROVIDER_ACCOUNT_CREDENTIAL_KIND,
 } from "./adapters/provider-accounts";
+// ─── Insights ───
+export { syncResponderRunFromDraftReviewInSupabase } from "./adapters/responder-run-sync";
+export type {
+	RecordResponderRunProposalResult,
+	ResponderReviewMetrics,
+} from "./adapters/responder-runs";
+export {
+	getResponderReviewMetricsInSupabase,
+	recordResponderRunProposalInSupabase,
+} from "./adapters/responder-runs";
 // BORD-90: Audience segmentation
 export {
 	buildSegmentQuery,

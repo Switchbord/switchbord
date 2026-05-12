@@ -10,6 +10,8 @@ import {
 	type CampaignResponderContextResult,
 	resolveCampaignResponderContextInSupabase,
 } from "./campaign-responder-context";
+import { syncResponderRunFromDraftReviewInSupabase } from "./responder-run-sync";
+import { recordResponderRunProposalInSupabase } from "./responder-runs";
 
 export const CAMPAIGN_RESPONDER_DRAFT_FINALIZER_VERSION =
 	"campaign_responder_draft_finalizer_v1" as const;
@@ -38,6 +40,14 @@ export type CampaignResponderDraftRunInput = {
 	readonly executionId?: string;
 	readonly campaignContext?: CampaignResponderContextResult;
 	readonly executeResponder: CampaignResponderExecutor;
+	readonly provider?: string | null;
+	readonly model?: string | null;
+	readonly configFingerprint?: string | null;
+	readonly latencyMs?: number | null;
+	readonly inputTokens?: number;
+	readonly outputTokens?: number;
+	readonly totalTokens?: number;
+	readonly costUsdMicros?: number;
 };
 
 export type CampaignResponderPolicyDecisions = {
@@ -327,6 +337,64 @@ const shouldCreateReplyDraft = (input: {
 	return typeof input.output.replyDraft === "string";
 };
 
+const recordCampaignResponderRun = async (
+	admin: SupabaseClient<Database>,
+	input: CampaignResponderDraftRunInput,
+	args: {
+		readonly idempotencyKey: string;
+		readonly executionId: string;
+		readonly agentVersion: string;
+		readonly output: ResponderOutputV1;
+		readonly context: CampaignResponderContextResult;
+		readonly draftId: string | null;
+		readonly finalizerAction:
+			| "created_draft"
+			| "duplicate_skipped"
+			| "skipped_no_draft";
+		readonly policyDecisions: CampaignResponderPolicyDecisions;
+	},
+) => {
+	await recordResponderRunProposalInSupabase(admin, {
+		workspaceId: input.workspaceId,
+		conversationId: args.context.inbound.conversationId,
+		inboundMessageId: input.inboundMessageId,
+		idempotencyKey: args.idempotencyKey,
+		responderType: "campaign",
+		finalizerVersion: CAMPAIGN_RESPONDER_DRAFT_FINALIZER_VERSION,
+		responderOutputVersion: RESPONDER_OUTPUT_V1_VERSION,
+		agentId: input.agentId ?? null,
+		draftId: args.draftId,
+		agentVersion: args.agentVersion,
+		finalizerAction: args.finalizerAction,
+		route: args.output.route,
+		intent: args.output.intent,
+		confidence: args.output.confidence,
+		provider: input.provider ?? null,
+		model: input.model ?? null,
+		configFingerprint: input.configFingerprint ?? null,
+		qualification: args.output.qualification,
+		attribution: buildMetadata({
+			context: args.context,
+			output: args.output,
+			idempotencyKey: args.idempotencyKey,
+			executionId: args.executionId,
+			agentVersion: args.agentVersion,
+			policyDecisions: args.policyDecisions,
+		}).attribution,
+		policyDecisions: args.policyDecisions,
+		blockedReasons: args.policyDecisions.blockedBy,
+		handoffRequired: args.policyDecisions.handoffRequired,
+		handoffReason:
+			args.output.handoff.reason === "none" ? null : args.output.handoff.reason,
+		latencyMs: input.latencyMs ?? null,
+		inputTokens: input.inputTokens,
+		outputTokens: input.outputTokens,
+		totalTokens: input.totalTokens,
+		costUsdMicros: input.costUsdMicros,
+		metadata: { executionId: args.executionId, responderOutput: args.output },
+	});
+};
+
 export const runCampaignResponderDraftInSupabase = async (
 	admin: SupabaseClient<Database>,
 	input: CampaignResponderDraftRunInput,
@@ -435,6 +503,16 @@ export const runCampaignResponderDraftInSupabase = async (
 	}
 
 	if (!createDraft) {
+		await recordCampaignResponderRun(admin, input, {
+			idempotencyKey,
+			executionId,
+			agentVersion,
+			output,
+			context: campaignContext,
+			draftId: null,
+			finalizerAction: "skipped_no_draft",
+			policyDecisions,
+		});
 		return {
 			action: "skipped_no_draft",
 			draftId: null,
@@ -501,6 +579,16 @@ export const runCampaignResponderDraftInSupabase = async (
 	}
 
 	const draftId = insertResult.data?.id ?? null;
+	await recordCampaignResponderRun(admin, input, {
+		idempotencyKey,
+		executionId,
+		agentVersion,
+		output,
+		context: campaignContext,
+		draftId,
+		finalizerAction: "created_draft",
+		policyDecisions,
+	});
 	return {
 		action: "created_draft",
 		draftId,
@@ -607,6 +695,11 @@ export const rejectDraftInSupabase = async (
 	if (!updateResult.data) {
 		return { action: "not_found_or_not_pending" };
 	}
+
+	await syncResponderRunFromDraftReviewInSupabase(admin, {
+		workspaceId: input.workspaceId,
+		draftId: updateResult.data.id as string,
+	});
 
 	return { action: "rejected", draftId: updateResult.data.id as string };
 };
