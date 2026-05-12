@@ -169,12 +169,23 @@ export const runWorkerCycle = async (
 			executionStartedAt,
 			new Date().toISOString(),
 		);
+		const completedJob = await completeOutboxJob(job.id);
+		if (!completedJob) {
+			logger.warn(
+				"Outbox job completion skipped because job was no longer running",
+				{
+					...jobMetrics,
+					executionDurationMs,
+					summary: result?.summary,
+				},
+			);
+			return;
+		}
 		logger.info("Completed outbox job execution", {
 			...jobMetrics,
 			executionDurationMs,
 			summary: result?.summary,
 		});
-		await completeOutboxJob(job.id);
 	} catch (error) {
 		const executionDurationMs = safeDurationMs(
 			executionStartedAt,

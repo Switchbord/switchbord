@@ -1,5 +1,38 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+type AdminRow = Record<string, unknown>;
+
+const createOutboxAwareAdmin = (
+	status: "running" | "cancelled" = "running",
+) => {
+	const state = { status } as { status: "running" | "cancelled" };
+	const admin = {
+		setStatus: (next: "running" | "cancelled") => {
+			state.status = next;
+		},
+		from: (table: string) => {
+			const query = {
+				select: vi.fn(() => query),
+				update: vi.fn(() => query),
+				eq: vi.fn(() => query),
+				maybeSingle: vi.fn(async () => ({
+					data:
+						table === "outbox_jobs"
+							? ({ id: "job-2", status: state.status } satisfies AdminRow)
+							: null,
+					error: null,
+				})),
+				// biome-ignore lint/suspicious/noThenProperty: fake Supabase update builders are awaitable in worker tests.
+				then: vi.fn((resolve) =>
+					Promise.resolve({ data: [], error: null }).then(resolve),
+				),
+			};
+			return query;
+		},
+	};
+	return admin;
+};
+
 const runFuturaResponderExecutorMock = vi.hoisted(() => vi.fn());
 const classifyFuturaReplyMock = vi.hoisted(() => vi.fn());
 const readWorkspaceSecretMock = vi.hoisted(() => vi.fn());
@@ -43,7 +76,7 @@ describe("runCampaignResponderDraftJob", () => {
 		} = await import("./campaign-responder-runtime");
 
 		const result = await runCampaignResponderDraftJob({
-			admin: { from: vi.fn() } as never,
+			admin: createOutboxAwareAdmin() as never,
 			job: {
 				id: "job-1",
 				workspaceId: "workspace-1",
@@ -68,7 +101,7 @@ describe("runCampaignResponderDraftJob", () => {
 		expect(queueOutboxJobMock).not.toHaveBeenCalled();
 	});
 	it("runs the enabled bridge through classifier, AI executor, and DB finalizer without queueing dispatch", async () => {
-		readWorkspaceSecretMock.mockResolvedValueOnce("test-api-key");
+		readWorkspaceSecretMock.mockResolvedValueOnce("test-key");
 		classifyFuturaReplyMock.mockReturnValueOnce({
 			resolved: false,
 			intent: "high_intent_ideas",
@@ -120,7 +153,7 @@ describe("runCampaignResponderDraftJob", () => {
 		} = await import("./campaign-responder-runtime");
 
 		const result = await runCampaignResponderDraftJob({
-			admin: { from: vi.fn() } as never,
+			admin: createOutboxAwareAdmin() as never,
 			job: {
 				id: "job-2",
 				workspaceId: "workspace-1",
@@ -162,7 +195,7 @@ describe("runCampaignResponderDraftJob", () => {
 				inboundText: "Sì, idee",
 				model: expect.objectContaining({
 					provider: "anthropic",
-					apiKey: "test-api-key",
+					apiKey: "test-key",
 				}),
 			}),
 		);
@@ -175,6 +208,121 @@ describe("runCampaignResponderDraftJob", () => {
 			}),
 		);
 		expect(queueOutboxJobMock).not.toHaveBeenCalled();
+	});
+
+	it("throws before DB draft finalization when a campaign responder job is cancelled after model execution", async () => {
+		readWorkspaceSecretMock.mockResolvedValueOnce("test-key");
+		classifyFuturaReplyMock.mockReturnValueOnce({
+			resolved: false,
+			intent: "high_intent_ideas",
+		});
+		const admin = createOutboxAwareAdmin();
+		runFuturaResponderExecutorMock.mockImplementationOnce(async () => {
+			admin.setStatus("cancelled");
+			return {
+				version: "responder_output_v1",
+				route: "draft_reply",
+				intent: "high_intent_ideas",
+				confidence: 0.92,
+				replyDraft: "Certo, ti preparo due idee.",
+				qualification: {
+					status: "qualified",
+					interestLevel: "high",
+					bookingStatus: "unknown",
+					requestedFollowUp: true,
+					reasons: [],
+				},
+				handoff: { required: false, reason: "none" },
+				evidenceRefs: [{ type: "message", id: "inbound-1" }],
+			};
+		});
+		runCampaignResponderDraftInSupabaseMock.mockImplementationOnce(
+			async (_admin, input) => {
+				await input.executeResponder({
+					campaignContext: {
+						campaign: { id: "campaign-1" },
+						campaignRecipient: { id: "recipient-1" },
+						inbound: {
+							id: "inbound-1",
+							body: "Sì, idee",
+							buttonId: "FUT14_SEND_2_IDEAS",
+							conversationId: "conversation-1",
+						},
+						contact: { subscriberStatus: "subscribed" },
+					},
+				});
+				throw new Error("finalizer should not continue after cancellation");
+			},
+		);
+		const {
+			parseCampaignResponderDraftJobPayload,
+			runCampaignResponderDraftJob,
+		} = await import("./campaign-responder-runtime");
+
+		await expect(
+			runCampaignResponderDraftJob({
+				admin: admin as never,
+				job: {
+					id: "job-2",
+					workspaceId: "workspace-1",
+					jobType: "campaign.responder.draft",
+					status: "running",
+					priority: 25,
+					createdAt: "2026-01-01T00:00:00.000Z",
+					scheduledAt: "2026-01-01T00:00:00.000Z",
+					attemptCount: 1,
+					maxAttempts: 5,
+					payloadSummary: "campaign.responder.draft",
+				},
+				payload: parseCampaignResponderDraftJobPayload({
+					enabled: true,
+					inboundMessageId: "inbound-1",
+					campaignId: "campaign-1",
+					campaignRecipientId: "recipient-1",
+					agentId: "agent-1",
+					modelProvider: "anthropic",
+					modelId: "claude-3-5-haiku-20241022",
+				}),
+			}),
+		).rejects.toThrow("cancelled after model execution");
+		expect(runFuturaResponderExecutorMock).toHaveBeenCalled();
+	});
+
+	it("skips model execution when a campaign responder job is cancelled before model call", async () => {
+		const {
+			parseCampaignResponderDraftJobPayload,
+			runCampaignResponderDraftJob,
+		} = await import("./campaign-responder-runtime");
+
+		const result = await runCampaignResponderDraftJob({
+			admin: createOutboxAwareAdmin("cancelled") as never,
+			job: {
+				id: "job-2",
+				workspaceId: "workspace-1",
+				jobType: "campaign.responder.draft",
+				status: "running",
+				priority: 25,
+				createdAt: "2026-01-01T00:00:00.000Z",
+				scheduledAt: "2026-01-01T00:00:00.000Z",
+				attemptCount: 1,
+				maxAttempts: 5,
+				payloadSummary: "campaign.responder.draft",
+			},
+			payload: parseCampaignResponderDraftJobPayload({
+				enabled: true,
+				inboundMessageId: "inbound-1",
+				campaignId: "campaign-1",
+				campaignRecipientId: "recipient-1",
+				agentId: "agent-1",
+				modelProvider: "anthropic",
+				modelId: "claude-3-5-haiku-20241022",
+			}),
+		});
+
+		expect(result.summary).toContain("cancelled before model call");
+		expect(readWorkspaceSecretMock).not.toHaveBeenCalled();
+		expect(runFuturaResponderExecutorMock).not.toHaveBeenCalled();
+		expect(runCampaignResponderDraftInSupabaseMock).not.toHaveBeenCalled();
 	});
 
 	it("persists classifier-resolved free-text opt-outs before secrets or AI", async () => {
@@ -222,7 +370,7 @@ describe("runCampaignResponderDraftJob", () => {
 		} = await import("./campaign-responder-runtime");
 
 		const result = await runCampaignResponderDraftJob({
-			admin: { from: vi.fn() } as never,
+			admin: createOutboxAwareAdmin() as never,
 			job: {
 				id: "job-optout",
 				workspaceId: "workspace-1",
@@ -281,7 +429,7 @@ describe("runCampaignResponderDraftJob", () => {
 		} = await import("./campaign-responder-runtime");
 
 		const result = await runCampaignResponderDraftJob({
-			admin: { from: vi.fn() } as never,
+			admin: createOutboxAwareAdmin() as never,
 			job: {
 				id: "job-skip",
 				workspaceId: "workspace-1",
@@ -334,7 +482,7 @@ describe("runCampaignResponderDraftJob", () => {
 
 		await expect(
 			runCampaignResponderDraftJob({
-				admin: { from: vi.fn() } as never,
+				admin: createOutboxAwareAdmin() as never,
 				job: {
 					id: "job-mismatch",
 					workspaceId: "workspace-1",
@@ -367,7 +515,7 @@ describe("runCampaignResponderDraftJob", () => {
 
 		await expect(
 			runCampaignResponderDraftJob({
-				admin: { from: vi.fn() } as never,
+				admin: createOutboxAwareAdmin() as never,
 				job: {
 					id: "job-missing-attribution",
 					workspaceId: "workspace-1",
@@ -400,7 +548,7 @@ describe("runCampaignResponderDraftJob", () => {
 
 		await expect(
 			runCampaignResponderDraftJob({
-				admin: { from: vi.fn() } as never,
+				admin: createOutboxAwareAdmin() as never,
 				job: {
 					id: "job-missing-inbound",
 					workspaceId: "workspace-1",
