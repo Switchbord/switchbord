@@ -4,6 +4,14 @@ All notable repository-level releases are tracked here. Dates are derived from t
 
 ## Unreleased
 
+## v0.15.68 — 2026-05-12
+
+- **fix(inbox):** make conversation assignment UI in `/inbox` feel instant with optimistic additive multi-assignee updates backed by local zustand pending state, so operator clicks no longer wait on assignment round-trips before labels and selected assignees update.
+- **fix(inbox):** keep operator roster selection non-blocking by showing cached assignees immediately, refreshing authoritative roster data in the background, and preserving inline assignment interactions while refresh runs.
+- **fix(inbox):** add in-flight coalescing for redundant rapid same-operator assignment clicks, preventing duplicate PATCH requests while keeping queued additive intent intact.
+- **fix(inbox):** add inline assignment feedback for saving/error states with rollback messaging so operators get clear status without popover jank.
+- **test(inbox):** expand `conversation-assign` coverage for optimistic queue behavior, coalescing, inline feedback, name fallback wiring, roster sanitization, and forbidden-cache clear handling.
+
 ## v0.15.67 — 2026-05-12
 
 - **fix(app):** keep `/inbox` loading on older mobile Safari/iOS WebViews by falling back to legacy `MediaQueryList.addListener` when `addEventListener` is unavailable, and avoid crashing entirely when `matchMedia` is missing.

@@ -9,6 +9,7 @@ import { NextIntlClientProvider } from "next-intl";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CachedOperatorInfo } from "@/lib/inbox-cache";
+import { useInboxStore } from "@/stores";
 import messages from "../messages/en.json";
 import { ConversationAssign } from "./conversation-assign";
 
@@ -48,6 +49,29 @@ const renderWithIntl = (children: ReactNode) =>
 		</NextIntlClientProvider>,
 	);
 
+const createDeferred = <T,>() => {
+	let resolvePromise: ((value: T | PromiseLike<T>) => void) | null = null;
+	let rejectPromise: ((reason?: unknown) => void) | null = null;
+	const promise = new Promise<T>((resolve, reject) => {
+		resolvePromise = resolve;
+		rejectPromise = reject;
+	});
+	return {
+		promise,
+		resolve: (value: T | PromiseLike<T>) => {
+			if (!resolvePromise) {
+				throw new Error("deferred_uninitialized");
+			}
+			resolvePromise(value);
+		},
+		reject: (reason?: unknown) => {
+			if (!rejectPromise) {
+				throw new Error("deferred_uninitialized");
+			}
+			rejectPromise(reason);
+		},
+	};
+};
 describe("ConversationAssign cached operator menu", () => {
 	beforeEach(() => {
 		cleanup();
@@ -57,42 +81,311 @@ describe("ConversationAssign cached operator menu", () => {
 		mockedOperatorCache.readCachedOperators.mockClear();
 		mockedOperatorCache.clearCachedOperators.mockClear();
 		mockedOperatorCache.replaceCachedOperators.mockClear();
+		useInboxStore.setState({ pendingAssignments: {} });
 	});
 
 	afterEach(() => {
 		cleanup();
 	});
 
-	it("shows cached operators immediately but blocks stale assignment clicks until refresh confirms them", async () => {
-		cacheState.cached = [cachedOperator("stale-operator", "Stale Operator")];
-		const assignFetch = vi.fn();
+	it("allows cached assignment clicks immediately before authoritative roster refresh completes", async () => {
+		cacheState.cached = [
+			cachedOperator("operator-1", "First Operator"),
+			cachedOperator("operator-2", "Second Operator"),
+		];
 		let resolveRoster: (response: Response) => void = () => undefined;
-		global.fetch = vi.fn((input: RequestInfo | URL) => {
+		const assignCalls: string[] = [];
+		global.fetch = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
 			const url = String(input);
 			if (url === "/api/workspaces/operators") {
 				return new Promise<Response>((resolve) => {
 					resolveRoster = resolve;
 				});
 			}
-			assignFetch(input);
+			if (url.includes("/api/conversations/conv-1/assign")) {
+				const body =
+					typeof init?.body === "string" ? JSON.parse(init.body) : {};
+				assignCalls.push(body.operatorId ?? "unassign");
+				return Promise.resolve(Response.json({ success: true }));
+			}
 			return Promise.resolve(Response.json({ success: true }));
 		}) as unknown as typeof fetch;
 
 		renderWithIntl(
-			<ConversationAssign conversationId="conv-1" currentAssigneeId={null} />,
+			<ConversationAssign
+				conversationId="conv-1"
+				currentAssigneeId={null}
+				currentAssignees={[]}
+			/>,
 		);
 
 		fireEvent.click(screen.getByRole("button", { name: "Unassigned" }));
-		const staleButton = await screen.findByRole("button", {
-			name: /Stale Operator/,
+		const firstButton = await screen.findByRole("button", {
+			name: /First Operator/,
 		});
-		expect((staleButton as HTMLButtonElement).disabled).toBe(true);
-		fireEvent.click(staleButton);
+		expect((firstButton as HTMLButtonElement).disabled).toBe(false);
+		fireEvent.click(firstButton);
 
-		expect(assignFetch).not.toHaveBeenCalled();
+		expect(screen.getByRole("button", { name: /First Operator/ })).toBeTruthy();
+		await waitFor(() => expect(assignCalls).toEqual(["operator-1"]));
 
-		resolveRoster(Response.json({ operators: [] }));
+		resolveRoster(
+			Response.json({
+				operators: [cachedOperator("operator-1", "First Operator")],
+			}),
+		);
 		await waitFor(() => expect(cacheState.replaceCalls).toBe(1));
+	});
+
+	it("keeps additive optimistic label and sends additive queued assignments", async () => {
+		cacheState.cached = [
+			cachedOperator("operator-1", "First Operator"),
+			cachedOperator("operator-2", "Second Operator"),
+		];
+		const assignCalls: string[] = [];
+		const firstAssignDeferred = createDeferred<Response>();
+		let firstAssignPending = true;
+		global.fetch = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+			const url = String(input);
+			if (url === "/api/workspaces/operators") {
+				return Promise.resolve(
+					Response.json({
+						operators: [
+							cachedOperator("operator-1", "First Operator"),
+							cachedOperator("operator-2", "Second Operator"),
+						],
+					}),
+				);
+			}
+			if (url.includes("/api/conversations/conv-1/assign")) {
+				const body =
+					typeof init?.body === "string" ? JSON.parse(init.body) : {};
+				assignCalls.push(body.operatorId ?? "unassign");
+				if (body.operatorId === "operator-1" && firstAssignPending) {
+					firstAssignPending = false;
+					return firstAssignDeferred.promise;
+				}
+				return Promise.resolve(Response.json({ success: true }));
+			}
+			return Promise.resolve(Response.json({ success: true }));
+		}) as unknown as typeof fetch;
+
+		renderWithIntl(
+			<ConversationAssign
+				conversationId="conv-1"
+				currentAssigneeId={null}
+				currentAssignees={[]}
+			/>,
+		);
+
+		fireEvent.click(screen.getByRole("button", { name: "Unassigned" }));
+		const firstOperator = await screen.findByRole("button", {
+			name: /First Operator/,
+		});
+
+		fireEvent.click(firstOperator);
+		expect(screen.getByRole("button", { name: /First Operator/ })).toBeTruthy();
+
+		fireEvent.click(screen.getByRole("button", { name: /First Operator/ }));
+		const secondOperatorAfterReopen = await screen.findByRole("button", {
+			name: /Second Operator/,
+		});
+		fireEvent.click(secondOperatorAfterReopen);
+
+		expect(
+			screen.getByRole("button", { name: /First Operator, Second Operator/ }),
+		).toBeTruthy();
+		expect(assignCalls).toEqual(["operator-1"]);
+
+		firstAssignDeferred.resolve(Response.json({ success: true }));
+		await waitFor(() =>
+			expect(assignCalls).toEqual(["operator-1", "operator-2"]),
+		);
+		expect(
+			useInboxStore.getState().pendingAssignments["conv-1"],
+		).toBeUndefined();
+	});
+
+	it("coalesces redundant rapid same-operator clicks while assignment is in flight", async () => {
+		cacheState.cached = [cachedOperator("operator-1", "First Operator")];
+		const assignCalls: string[] = [];
+		const firstAssignDeferred = createDeferred<Response>();
+		let firstAssignPending = true;
+		global.fetch = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+			const url = String(input);
+			if (url === "/api/workspaces/operators") {
+				return Promise.resolve(
+					Response.json({
+						operators: [cachedOperator("operator-1", "First Operator")],
+					}),
+				);
+			}
+			if (url.includes("/api/conversations/conv-1/assign")) {
+				const body =
+					typeof init?.body === "string" ? JSON.parse(init.body) : {};
+				assignCalls.push(body.operatorId ?? "unassign");
+				if (firstAssignPending) {
+					firstAssignPending = false;
+					return firstAssignDeferred.promise;
+				}
+				return Promise.resolve(Response.json({ success: true }));
+			}
+			return Promise.resolve(Response.json({ success: true }));
+		}) as unknown as typeof fetch;
+
+		renderWithIntl(
+			<ConversationAssign
+				conversationId="conv-1"
+				currentAssigneeId={null}
+				currentAssignees={[]}
+			/>,
+		);
+
+		fireEvent.click(screen.getByRole("button", { name: "Unassigned" }));
+		const firstOperator = await screen.findByRole("button", {
+			name: /First Operator/,
+		});
+		fireEvent.click(firstOperator);
+
+		fireEvent.click(screen.getByRole("button", { name: /First Operator/ }));
+		const firstOperatorButtons = await screen.findAllByRole("button", {
+			name: /First Operator/,
+		});
+		const repeatedOperatorButton =
+			firstOperatorButtons[firstOperatorButtons.length - 1];
+		expect(repeatedOperatorButton).toBeTruthy();
+		if (!repeatedOperatorButton) {
+			throw new Error("missing_repeated_operator_button");
+		}
+		fireEvent.click(repeatedOperatorButton);
+
+		expect(assignCalls).toEqual(["operator-1"]);
+
+		firstAssignDeferred.resolve(Response.json({ success: true }));
+		await waitFor(() =>
+			expect(
+				useInboxStore.getState().pendingAssignments["conv-1"],
+			).toBeUndefined(),
+		);
+		expect(assignCalls).toEqual(["operator-1"]);
+	});
+
+	it("shows inline status/error feedback and clears error on retry", async () => {
+		cacheState.cached = [cachedOperator("operator-1", "First Operator")];
+		const assignCalls: string[] = [];
+		const firstAssignDeferred = createDeferred<Response>();
+		const secondAssignDeferred = createDeferred<Response>();
+		let assignRequestCount = 0;
+		global.fetch = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+			const url = String(input);
+			if (url === "/api/workspaces/operators") {
+				return Promise.resolve(
+					Response.json({
+						operators: [cachedOperator("operator-1", "First Operator")],
+					}),
+				);
+			}
+			if (url.includes("/api/conversations/conv-1/assign")) {
+				const body =
+					typeof init?.body === "string" ? JSON.parse(init.body) : {};
+				assignCalls.push(body.operatorId ?? "unassign");
+				assignRequestCount += 1;
+				if (assignRequestCount === 1) {
+					return firstAssignDeferred.promise;
+				}
+				if (assignRequestCount === 2) {
+					return secondAssignDeferred.promise;
+				}
+				return Promise.resolve(Response.json({ success: true }));
+			}
+			return Promise.resolve(Response.json({ success: true }));
+		}) as unknown as typeof fetch;
+
+		renderWithIntl(
+			<ConversationAssign
+				conversationId="conv-1"
+				currentAssigneeId={null}
+				currentAssignees={[]}
+			/>,
+		);
+
+		fireEvent.click(screen.getByRole("button", { name: "Unassigned" }));
+		const firstOperator = await screen.findByRole("button", {
+			name: /First Operator/,
+		});
+		fireEvent.click(firstOperator);
+
+		fireEvent.click(screen.getByRole("button", { name: /First Operator/ }));
+		expect(await screen.findByText("Saving…")).toBeTruthy();
+
+		firstAssignDeferred.resolve(
+			Response.json({ error: "assignment_failed" }, { status: 500 }),
+		);
+		await waitFor(() => expect(screen.getByText(/Sync failed:/)).toBeTruthy());
+		expect(screen.getByText(/HTTP 500/)).toBeTruthy();
+
+		const retryButtons = screen.getAllByRole("button", {
+			name: /First Operator/,
+		});
+		const retryOperatorButton = retryButtons[retryButtons.length - 1];
+		expect(retryOperatorButton).toBeTruthy();
+		if (!retryOperatorButton) {
+			throw new Error("missing_retry_operator_button");
+		}
+		fireEvent.click(retryOperatorButton);
+		fireEvent.click(screen.getByRole("button", { name: /First Operator/ }));
+		await waitFor(() => expect(screen.queryByText(/Sync failed:/)).toBeNull());
+		expect(screen.getByText("Saving…")).toBeTruthy();
+
+		secondAssignDeferred.resolve(Response.json({ success: true }));
+		await waitFor(() =>
+			expect(
+				useInboxStore.getState().pendingAssignments["conv-1"],
+			).toBeUndefined(),
+		);
+		await waitFor(() => expect(screen.queryByText("Saving…")).toBeNull());
+		expect(assignCalls).toEqual(["operator-1", "operator-1"]);
+	});
+
+	it("uses assignee names passed from conversation payload before roster fetch", () => {
+		global.fetch = vi.fn((input: RequestInfo | URL) => {
+			const url = String(input);
+			if (url === "/api/workspaces/operators") {
+				return new Promise<Response>(() => {
+					// never resolve; ensures no roster hydration path is needed for label
+				});
+			}
+			return Promise.resolve(Response.json({ success: true }));
+		}) as unknown as typeof fetch;
+
+		renderWithIntl(
+			<ConversationAssign
+				conversationId="conv-1"
+				currentAssigneeId="operator-1"
+				currentAssigneeIds={["operator-1", "operator-2"]}
+				currentAssignees={[
+					{
+						id: "operator-1",
+						name: "Alice",
+						email: "alice@example.com",
+						avatar: undefined,
+						role: "agent",
+					},
+					{
+						id: "operator-2",
+						name: "Bob",
+						email: "bob@example.com",
+						avatar: undefined,
+						role: "agent",
+					},
+				]}
+			/>,
+		);
+
+		expect(screen.getByRole("button", { name: /Alice, Bob/ })).toBeTruthy();
+		expect(
+			screen.queryByRole("button", { name: /Assigned operator/ }),
+		).toBeNull();
 	});
 
 	it("sanitizes uuid-like authoritative names before rendering or caching", async () => {

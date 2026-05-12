@@ -1375,6 +1375,29 @@ export const InboxWorkspace = ({
 			),
 		[groupsOnly, localConversations, visibleConversations, selectedId],
 	);
+	const selectedConversationAssigneeIds = useMemo(
+		() =>
+			selectedConversation?.assignees?.map((operator) => operator.id) ??
+			(selectedConversation?.assignee?.id
+				? [selectedConversation.assignee.id]
+				: []),
+		[selectedConversation],
+	);
+	const selectedConversationAssigneesForAssign = useMemo(() => {
+		if (!selectedConversation) return [];
+		const names =
+			selectedConversation.assignees
+				?.map((operator) => operator.name?.trim())
+				.filter((name): name is string => Boolean(name)) ?? [];
+		const fallbackSingleName = selectedConversation.assignee?.name?.trim();
+		return selectedConversationAssigneeIds.map((assigneeId, index) => ({
+			id: assigneeId,
+			name: names[index] ?? fallbackSingleName ?? t("operatorFallback"),
+			email: "",
+			avatar: undefined,
+			role: "agent" as const,
+		}));
+	}, [selectedConversation, selectedConversationAssigneeIds, t]);
 	const isWebsiteWidgetConversation =
 		selectedConversation?.channel.provider === "website_widget";
 	const selectedConversationHasActiveReview = Boolean(
@@ -3824,10 +3847,41 @@ export const InboxWorkspace = ({
 													currentAssigneeId={
 														selectedConversation.assignee?.id ?? null
 													}
-													currentAssigneeIds={selectedConversation.assignees?.map(
-														(operator) => operator.id,
-													)}
-													onAssignChange={() => {
+													currentAssigneeIds={selectedConversationAssigneeIds}
+													currentAssignees={
+														selectedConversationAssigneesForAssign
+													}
+													onAssignChange={(nextAssignment) => {
+														setLocalConversations((current) =>
+															current.map((conversation) => {
+																if (
+																	conversation.id !== selectedConversation.id
+																) {
+																	return conversation;
+																}
+																const nextAssignees =
+																	nextAssignment.assigneeIds.map(
+																		(assigneeId, index) => ({
+																			id: assigneeId,
+																			name:
+																				nextAssignment.assigneeNames[index] ??
+																				t("operatorFallback"),
+																			email: "",
+																			avatar: undefined,
+																			role: "agent" as const,
+																		}),
+																	);
+																return {
+																	...conversation,
+																	assignmentStatus:
+																		nextAssignees.length > 0
+																			? "assigned"
+																			: "unassigned",
+																	assignee: nextAssignees[0],
+																	assignees: nextAssignees,
+																};
+															}),
+														);
 														void refreshConversations([
 															selectedConversation.id,
 														]);

@@ -11,11 +11,20 @@ export interface InboxFilters {
 	readonly showArchived: boolean;
 }
 
+export interface PendingInboxAssignment {
+	readonly assigneeIds: readonly string[];
+	readonly assigneeNames: readonly string[];
+	readonly status: "pending" | "error";
+	readonly queuedAt: number;
+	readonly error?: string;
+}
+
 interface InboxStore {
 	// Draft per conversation — persists across conversation switches
 	drafts: Record<string, string>; // conversationId → draft text
 	selectedTemplateIds: Record<string, string>; // conversationId → templateId
 	filters: InboxFilters;
+	pendingAssignments: Record<string, PendingInboxAssignment>;
 
 	setDraft: (conversationId: string, text: string) => void;
 	clearDraft: (conversationId: string) => void;
@@ -25,6 +34,11 @@ interface InboxStore {
 	clearSelectedTemplate: (conversationId: string) => void;
 	setFilters: (filters: Partial<InboxFilters>) => void;
 	toggleCampaignFilter: (campaignId: string) => void;
+	setPendingAssignment: (
+		conversationId: string,
+		assignment: Omit<PendingInboxAssignment, "queuedAt">,
+	) => void;
+	clearPendingAssignment: (conversationId: string) => void;
 }
 
 export const useInboxStore = create<InboxStore>()(
@@ -40,6 +54,7 @@ export const useInboxStore = create<InboxStore>()(
 				groupsOnly: false,
 				showArchived: false,
 			},
+			pendingAssignments: {},
 
 			setDraft: (conversationId, text) =>
 				set((state) => ({
@@ -83,6 +98,21 @@ export const useInboxStore = create<InboxStore>()(
 							campaignIds: [...existing],
 						},
 					};
+				}),
+			setPendingAssignment: (conversationId, assignment) =>
+				set((state) => ({
+					pendingAssignments: {
+						...state.pendingAssignments,
+						[conversationId]: {
+							...assignment,
+							queuedAt: Date.now(),
+						},
+					},
+				})),
+			clearPendingAssignment: (conversationId) =>
+				set((state) => {
+					const { [conversationId]: _, ...rest } = state.pendingAssignments;
+					return { pendingAssignments: rest };
 				}),
 		}),
 		{
