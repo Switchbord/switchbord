@@ -98,8 +98,37 @@ describe("InboxSidebar", () => {
 			</InboxSidebar>,
 		);
 
-		expect(screen.getByText("Contact group")).toBeTruthy();
+		expect(screen.getByText("Internal team")).toBeTruthy();
+		expect(screen.getByText("6 participants")).toBeTruthy();
+		expect(screen.queryByText("Contact group")).toBeNull();
 		expect(screen.queryByText("Contact direct")).toBeNull();
+	});
+
+	it("falls back to a generic group row title instead of contact placeholder", () => {
+		renderWithIntl(
+			<InboxSidebar
+				conversations={[
+					makeConversation({
+						id: "nameless-group",
+						isGroup: true,
+						group: { id: "120363-empty", participantCount: 2 },
+						subject: "",
+						lastMessageAt: "2026-04-26T10:00:00Z",
+					}),
+				]}
+				onSelect={() => {}}
+				onUnreadToggle={() => {}}
+				onUnrespondedToggle={() => {}}
+				selectedId={null}
+				unreadOnly={false}
+				unrespondedOnly={false}
+			>
+				<div />
+			</InboxSidebar>,
+		);
+
+		expect(screen.queryByText("Contact nameless-group")).toBeNull();
+		expect(screen.getByText("2 participants")).toBeTruthy();
 	});
 
 	it("renders the most recent conversation first and highlights unread threads", () => {

@@ -1001,7 +1001,8 @@
 			},
 			"groupsOnly": "群组",
 			"showingGroupsOnly": "仅显示群组",
-			"showGroupsOnly": "仅显示群组会话"
+			"showGroupsOnly": "仅显示群组会话",
+			"groupParticipantCount": "{count, plural, one {# participant} other {# participants}}"
 		},
 		"mobile": {
 			"sections": {
@@ -1141,7 +1142,8 @@
 			},
 			"detail": {
 				"contact": "联系人",
-				"notes": "备注"
+				"notes": "备注",
+				"group": "Group"
 			},
 			"review": {
 				"request": "Review",
@@ -1170,7 +1172,16 @@
 				"enableDesktop": "Enable desktop notifications",
 				"blocked": "Notifications blocked in browser settings"
 			},
-			"resizeConversationList": "调整会话列表大小"
+			"resizeConversationList": "调整会话列表大小",
+			"groups": {
+				"badge": "Group",
+				"fallbackName": "Group conversation",
+				"id": "Group ID",
+				"inviteHidden": "Invite link hidden until group management is enabled.",
+				"noId": "No group ID",
+				"participantCount": "{count, plural, one {# participant} other {# participants}}",
+				"profile": "Group profile"
+			}
 		},
 		"assign": {
 			"unassigned": "未分配",
