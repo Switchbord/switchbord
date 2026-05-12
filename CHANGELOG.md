@@ -4,6 +4,10 @@ All notable repository-level releases are tracked here. Dates are derived from t
 
 ## Unreleased
 
+## v0.15.67 — 2026-05-12
+
+- **fix(app):** keep `/inbox` loading on older mobile Safari/iOS WebViews by falling back to legacy `MediaQueryList.addListener` when `addEventListener` is unavailable, and avoid crashing entirely when `matchMedia` is missing.
+
 ## v0.15.66 — 2026-05-11
 
 - **fix(inbox):** tighten the CTWA attribution hot path. `readCtwaAttributionFromMessages` now enforces `direction === "inbound"` inside its predicate so the listConversations path (which pre-filters to inbound) and the single-conversation hydrator (which receives the full thread) cannot diverge. Also gate `fetchAttributionEnrichmentForConversation` on a cheap in-memory referral check so non-CTWA conversations skip the extra Supabase round-trip on every mark-read / chat switch.
