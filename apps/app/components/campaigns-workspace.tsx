@@ -97,6 +97,19 @@ const getLaunchableQueuedRecipientCount = (
 	return typeof count === "number" && count > 0 ? count : null;
 };
 
+export const isPartiallySentDraftCampaign = (campaign: Campaign): boolean =>
+	campaign.status === "draft" &&
+	[
+		campaign.sentCount,
+		campaign.deliveredCount,
+		campaign.readCount,
+		campaign.failedCount,
+	].some((count) => count > 0);
+
+const PARTIAL_SEND_DRAFT_WARNING_TITLE = "Partial send detected";
+const PARTIAL_SEND_DRAFT_WARNING_DESCRIPTION =
+	"This draft already has sent outcomes and needs reconciliation before it can be launched again.";
+
 export const CampaignsWorkspace = ({
 	initialCampaigns,
 	templates,
@@ -188,6 +201,11 @@ export const CampaignsWorkspace = ({
 	};
 
 	const handleStartCampaign = useCallback(async (campaign: Campaign) => {
+		if (isPartiallySentDraftCampaign(campaign)) {
+			setStartError(PARTIAL_SEND_DRAFT_WARNING_DESCRIPTION);
+			return;
+		}
+
 		const acknowledgedRecipientCount =
 			getLaunchableQueuedRecipientCount(campaign);
 		if (!acknowledgedRecipientCount) {
@@ -361,58 +379,76 @@ export const CampaignsWorkspace = ({
 										</TableRow>
 									</TableHeader>
 									<TableBody>
-										{filteredCampaigns.map((campaign) => (
-											<TableRow
-												className="cursor-pointer"
-												data-state={
-													selectedCampaign?.id === campaign.id
-														? "selected"
-														: undefined
-												}
-												key={campaign.id}
-												onClick={() => setSelectedId(campaign.id)}
-											>
-												<TableCell>
-													<div className="flex flex-col gap-1">
-														<div className="font-medium">{campaign.name}</div>
-														<div className="text-xs text-muted-foreground">
-															{formatDateTime_campaigns(campaign.sendStartAt)}
+										{filteredCampaigns.map((campaign) => {
+											const partialSendDraft =
+												isPartiallySentDraftCampaign(campaign);
+											return (
+												<TableRow
+													className="cursor-pointer"
+													data-state={
+														selectedCampaign?.id === campaign.id
+															? "selected"
+															: undefined
+													}
+													key={campaign.id}
+													onClick={() => setSelectedId(campaign.id)}
+												>
+													<TableCell>
+														<div className="flex flex-col gap-1">
+															<div className="font-medium">{campaign.name}</div>
+															<div className="text-xs text-muted-foreground">
+																{formatDateTime_campaigns(campaign.sendStartAt)}
+															</div>
 														</div>
-													</div>
-												</TableCell>
-												<TableCell>
-													<Badge
-														variant={campaignStatusVariant(campaign.status)}
-													>
-														{campaign.status}
-													</Badge>
-												</TableCell>
-												<TableCell>{campaign.audience}</TableCell>
-												<TableCell>{campaign.messageTemplate}</TableCell>
-												<TableCell>{campaign.sentCount}</TableCell>
-												<TableCell>{campaign.deliveredCount}</TableCell>
-												<TableCell className="text-right">
-													{canLaunchCampaigns &&
-													campaign.status === "draft" &&
-													getLaunchableQueuedRecipientCount(campaign) ? (
-														<Button
-															disabled={startingCampaignId === campaign.id}
-															onClick={(event) => {
-																event.stopPropagation();
-																handleStartCampaign(campaign);
-															}}
-															size="sm"
-															variant="default"
-														>
-															<SendHorizontalIcon className="mr-1.5 size-3.5" />
-															{startingCampaignId === campaign.id
-																? "Starting…"
-																: "Start"}
-														</Button>
-													) : null}
-												</TableCell>
-											</TableRow>
-										))}
+													</TableCell>
+													<TableCell>
+														<div className="flex flex-col gap-1">
+															<Badge
+																variant={
+																	partialSendDraft
+																		? "destructive"
+																		: campaignStatusVariant(campaign.status)
+																}
+															>
+																{partialSendDraft
+																	? PARTIAL_SEND_DRAFT_WARNING_TITLE
+																	: campaign.status}
+															</Badge>
+															{partialSendDraft ? (
+																<span className="text-xs text-muted-foreground">
+																	Needs reconciliation before launch.
+																</span>
+															) : null}
+														</div>
+													</TableCell>
+													<TableCell>{campaign.audience}</TableCell>
+													<TableCell>{campaign.messageTemplate}</TableCell>
+													<TableCell>{campaign.sentCount}</TableCell>
+													<TableCell>{campaign.deliveredCount}</TableCell>
+													<TableCell className="text-right">
+														{canLaunchCampaigns &&
+														campaign.status === "draft" &&
+														!partialSendDraft &&
+														getLaunchableQueuedRecipientCount(campaign) ? (
+															<Button
+																disabled={startingCampaignId === campaign.id}
+																onClick={(event) => {
+																	event.stopPropagation();
+																	handleStartCampaign(campaign);
+																}}
+																size="sm"
+																variant="default"
+															>
+																<SendHorizontalIcon className="mr-1.5 size-3.5" />
+																{startingCampaignId === campaign.id
+																	? "Starting…"
+																	: "Start"}
+															</Button>
+														) : null}
+													</TableCell>
+												</TableRow>
+											);
+										})}
 									</TableBody>
 								</Table>
 							)}
@@ -431,8 +467,16 @@ export const CampaignsWorkspace = ({
 							</CardTitle>
 						</div>
 						{selectedCampaign ? (
-							<Badge variant={campaignStatusVariant(selectedCampaign.status)}>
-								{selectedCampaign.status}
+							<Badge
+								variant={
+									isPartiallySentDraftCampaign(selectedCampaign)
+										? "destructive"
+										: campaignStatusVariant(selectedCampaign.status)
+								}
+							>
+								{isPartiallySentDraftCampaign(selectedCampaign)
+									? PARTIAL_SEND_DRAFT_WARNING_TITLE
+									: selectedCampaign.status}
 							</Badge>
 						) : null}
 					</div>
@@ -440,6 +484,16 @@ export const CampaignsWorkspace = ({
 				<CardContent>
 					{selectedCampaign ? (
 						<div className="flex flex-col gap-6">
+							{isPartiallySentDraftCampaign(selectedCampaign) ? (
+								<Alert variant="destructive">
+									<AlertTriangleIcon className="size-4" />
+									<AlertTitle>{PARTIAL_SEND_DRAFT_WARNING_TITLE}</AlertTitle>
+									<AlertDescription>
+										{PARTIAL_SEND_DRAFT_WARNING_DESCRIPTION}
+									</AlertDescription>
+								</Alert>
+							) : null}
+
 							<div className="grid gap-3 sm:grid-cols-2">
 								<div className="rounded-xl border border-border/70 p-4">
 									<div className="text-xs uppercase tracking-[0.28em] text-muted-foreground">
@@ -580,7 +634,9 @@ function CampaignLaunchAction({
 	starting: boolean;
 }) {
 	const queuedCount = getLaunchableQueuedRecipientCount(campaign);
-	const launchable = campaign.status === "draft" && queuedCount !== null;
+	const partialSendDraft = isPartiallySentDraftCampaign(campaign);
+	const launchable =
+		campaign.status === "draft" && queuedCount !== null && !partialSendDraft;
 
 	return (
 		<div className="flex flex-col gap-3">
@@ -609,6 +665,11 @@ function CampaignLaunchAction({
 						{starting ? "Starting…" : "Start campaign"}
 					</Button>
 				</div>
+				{partialSendDraft ? (
+					<p className="mt-3 text-xs text-destructive">
+						{PARTIAL_SEND_DRAFT_WARNING_DESCRIPTION}
+					</p>
+				) : null}
 				{campaign.status !== "draft" ? (
 					<p className="mt-3 text-xs text-muted-foreground">
 						Only draft staged campaigns can be started from this control.
