@@ -235,11 +235,20 @@ const normalizeCtwaReferralForConversation = (
 	return null;
 };
 
-const readCtwaAttributionFromMessages = (
+/** @internal Exported for unit tests; extracts CTWA attribution from inbound-only message rows. */
+export const readCtwaAttributionFromMessages = (
 	rows: readonly Row<"messages">[] | undefined,
 ): Conversation["attribution"] => {
-	const referralRow = rows?.find((row) =>
-		normalizeCtwaReferralForConversation(extractPayloadRecord(row.payload)),
+	// BORD-405 v0.15.66 hardening: enforce inbound-only inside the predicate
+	// so the list path (which pre-filters to inbound) and the single-conversation
+	// hydrator (which receives the full thread) cannot diverge. CTWA referrals
+	// only ever ride on inbound messages — an outbound row that ever started
+	// carrying a referral-shaped field (echo metadata, future templating)
+	// would otherwise be picked up here and mis-attribute the conversation.
+	const referralRow = rows?.find(
+		(row) =>
+			row.direction === "inbound" &&
+			normalizeCtwaReferralForConversation(extractPayloadRecord(row.payload)),
 	);
 	if (!referralRow) return null;
 	const referral = normalizeCtwaReferralForConversation(
@@ -1513,7 +1522,7 @@ const hydrateConversationRow = async (
 	admin: SupabaseClient<Database>,
 	conversation: Row<"conversations">,
 ): Promise<Conversation> => {
-	// All four fetches are independent — run them in parallel to cut
+	// All seven fetches are independent — run them in parallel to cut
 	// hydrateConversationRow from ~4 sequential round-trips to 1.
 	const [
 		assigneesByConversation,
@@ -1523,7 +1532,6 @@ const hydrateConversationRow = async (
 		labelsByConversation,
 		activeReviewsByConversation,
 		channelsById,
-		attributionEnrichmentRow,
 	] = await Promise.all([
 		fetchAssigneesForConversationRows(admin, conversation.workspace_id, [
 			conversation,
@@ -1547,16 +1555,6 @@ const hydrateConversationRow = async (
 		fetchConversationChannelsByIds(admin, conversation.workspace_id, [
 			conversation.channel_id,
 		]),
-		// BORD-405: single-conversation hydrators (markRead, markUnread,
-		// getConversationById, startConversationForContact) MUST also return
-		// the merged attribution payload, otherwise the operator's local
-		// state loses the orange CTWA card the moment they switch chats and
-		// the mark-read refresh comes back without it.
-		fetchAttributionEnrichmentForConversation(
-			admin,
-			conversation.workspace_id,
-			conversation.id,
-		),
 	]);
 
 	const assignees = assigneesByConversation.get(conversation.id) ?? [];
@@ -1566,6 +1564,23 @@ const hydrateConversationRow = async (
 		messageResult.error,
 		"get messages for conversation",
 	) as Row<"messages">[];
+
+	// BORD-405 v0.15.66: only hit conversation_attributions when the message
+	// thread actually contains a CTWA referral. Most conversations are not
+	// CTWA-attributed; gating on the cheap in-memory referral check skips the
+	// extra Supabase round-trip on the hot mark-read path for those, while
+	// still keeping the orange card sticky for conversations that ARE CTWA-
+	// attributed (the bug we fixed in v0.15.64).
+	const messageDerivedAttribution =
+		readCtwaAttributionFromMessages(messageRows);
+	const attributionEnrichmentRow = messageDerivedAttribution
+		? await fetchAttributionEnrichmentForConversation(
+				admin,
+				conversation.workspace_id,
+				conversation.id,
+			)
+		: undefined;
+
 	const flowEventResponses = await fetchFlowEventResponsesForMessageRows(
 		admin,
 		conversation.workspace_id,
@@ -1621,7 +1636,7 @@ const hydrateConversationRow = async (
 		closedAt: actionColumns.closedAt,
 		archivedAt: actionColumns.archivedAt,
 		attribution: mergeEnrichedAttribution(
-			readCtwaAttributionFromMessages(messageRows),
+			messageDerivedAttribution,
 			attributionEnrichmentRow,
 		),
 	};
