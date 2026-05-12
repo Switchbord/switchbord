@@ -1,0 +1,15 @@
+---
+title: v0.15.66
+version: v0.15.66
+date: 2026-05-11
+summary: Tighten the CTWA attribution hot path — inbound-only enforcement and cheap gating for non-CTWA conversations.
+---
+
+## What's improved
+
+- `readCtwaAttributionFromMessages` now enforces `direction === "inbound"` inside its predicate so the listConversations path (which pre-filters to inbound) and the single-conversation hydrator (which receives the full thread) cannot diverge. CTWA referrals only ever ride on inbound messages — an outbound row that ever started carrying a referral-shaped field (echo metadata, future templating) is now ignored at every call site.
+- `fetchAttributionEnrichmentForConversation` is now gated on a cheap in-memory referral check inside `hydrateConversationRow`. Non-CTWA conversations (the vast majority) skip the extra Supabase round-trip on every mark-read / chat switch. CTWA conversations still get the full attribution merge end to end.
+
+## Notes
+
+Pure performance + invariant tightening pass. No behavior change for users — the operator-only orange Meta-ad info card still pops up exactly when it should and stays sticky across read/unread cycles.

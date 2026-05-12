@@ -4,6 +4,10 @@ All notable repository-level releases are tracked here. Dates are derived from t
 
 ## Unreleased
 
+## v0.15.66 — 2026-05-11
+
+- **fix(inbox):** tighten the CTWA attribution hot path. `readCtwaAttributionFromMessages` now enforces `direction === "inbound"` inside its predicate so the listConversations path (which pre-filters to inbound) and the single-conversation hydrator (which receives the full thread) cannot diverge. Also gate `fetchAttributionEnrichmentForConversation` on a cheap in-memory referral check so non-CTWA conversations skip the extra Supabase round-trip on every mark-read / chat switch.
+
 ## v0.15.64 — 2026-05-11
 
 - **fix(inbox):** the orange CTWA ad attribution card no longer disappears when the operator switches conversations and the auto mark-read refresh comes back. `hydrateConversationRow` (used by `markConversationRead`, `markConversationUnread`, `getConversationById`, and `startConversationForContact`) now fetches and merges the `conversation_attributions` row alongside messages/labels/contacts so the single-conversation refresh payload matches the listConversations payload. The orange card is now sticky across read/unread cycles.
