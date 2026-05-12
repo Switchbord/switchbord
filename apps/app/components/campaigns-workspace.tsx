@@ -106,6 +106,146 @@ export const isPartiallySentDraftCampaign = (campaign: Campaign): boolean =>
 		campaign.failedCount,
 	].some((count) => count > 0);
 
+type CampaignAudienceSummary = {
+	kindLabel: string;
+	label: string;
+	tagLabels: string[];
+	tagIds: string[];
+	materializationStats: string[];
+	segmentLogic?: string;
+	segmentFilterCount?: number;
+	segmentFields: string[];
+	segmentFilters: string[];
+};
+
+type TemplateVariableSummary = {
+	label: string;
+	source: string;
+	fallback?: string;
+	value?: string;
+};
+
+type CampaignTemplateBindingSummary = {
+	templateName: string;
+	locale?: string;
+	variables: TemplateVariableSummary[];
+	hasRuntimeHeaderImage: boolean;
+	responseRouteCount: number;
+	responseActionCount: number;
+	responseRouteLabels: string[];
+};
+
+const formatSegmentFilterValue = (value: string | string[]) =>
+	Array.isArray(value) ? value.join(", ") : value;
+
+const hasRuntimeHeaderImage = (
+	runtimeComponents: Record<string, unknown>[] | undefined,
+): boolean =>
+	Array.isArray(runtimeComponents) &&
+	runtimeComponents.some((component) => {
+		const type = String(component.type ?? "").toLowerCase();
+		const parameters = component.parameters;
+		return (
+			type === "header" &&
+			Array.isArray(parameters) &&
+			parameters.some(
+				(parameter) =>
+					typeof parameter === "object" &&
+					parameter !== null &&
+					("image" in parameter ||
+						String(
+							(parameter as Record<string, unknown>).type ?? "",
+						).toLowerCase() === "image"),
+			)
+		);
+	});
+
+export const summarizeCampaignAudience = (
+	campaign: Campaign,
+): CampaignAudienceSummary => {
+	const definition = campaign.metadata?.audienceDefinition;
+	const materialization = campaign.metadata?.materialization;
+	const materializationStats = materialization
+		? [
+				`${materialization.materializedCount} materialized`,
+				`${materialization.skippedOptOutCount} opt-out skipped`,
+				`${materialization.duplicateCount} duplicates skipped`,
+				...(typeof materialization.invalidCount === "number"
+					? [`${materialization.invalidCount} invalid skipped`]
+					: []),
+			]
+		: [];
+
+	if (definition?.kind === "tags") {
+		return {
+			kindLabel: "Tag audience",
+			label: campaign.audience,
+			tagLabels: definition.tagLabels ?? [],
+			tagIds: definition.tagIds ?? [],
+			materializationStats,
+			segmentFields: [],
+			segmentFilters: [],
+		};
+	}
+
+	if (definition?.kind === "segment") {
+		const filters = definition.segment?.filters ?? [];
+		return {
+			kindLabel: "Segment audience",
+			label: campaign.audience,
+			tagLabels: [],
+			tagIds: [],
+			materializationStats,
+			segmentLogic: definition.segment?.logic.toUpperCase(),
+			segmentFilterCount: filters.length,
+			segmentFields: Array.from(new Set(filters.map((filter) => filter.field))),
+			segmentFilters: filters.map(
+				(filter) =>
+					`${filter.field} ${filter.operator} ${formatSegmentFilterValue(filter.value)}`,
+			),
+		};
+	}
+
+	return {
+		kindLabel:
+			definition?.kind === "all" ? "All contacts audience" : "Audience",
+		label: campaign.audience,
+		tagLabels: [],
+		tagIds: [],
+		materializationStats,
+		segmentFields: [],
+		segmentFilters: [],
+	};
+};
+
+export const summarizeCampaignTemplateBinding = (
+	campaign: Campaign,
+): CampaignTemplateBindingSummary => {
+	const binding = campaign.metadata?.templateBinding;
+	const responseRoutes = Object.values(
+		campaign.metadata?.responseRoutes ?? {},
+	).filter((route): route is NonNullable<typeof route> => Boolean(route));
+
+	return {
+		templateName: binding?.templateName ?? campaign.messageTemplate,
+		locale: binding?.locale,
+		variables:
+			binding?.variables.map((variable) => ({
+				label: `${variable.component === "body" ? "Body" : variable.component} variable ${variable.index + 1}`,
+				source: variable.source,
+				fallback: variable.fallback,
+				value: variable.value,
+			})) ?? [],
+		hasRuntimeHeaderImage: hasRuntimeHeaderImage(binding?.runtimeComponents),
+		responseRouteCount: responseRoutes.length,
+		responseActionCount: responseRoutes.reduce(
+			(total, route) => total + route.actions.length,
+			0,
+		),
+		responseRouteLabels: responseRoutes.map((route) => route.label),
+	};
+};
+
 const PARTIAL_SEND_DRAFT_WARNING_TITLE = "Partial send detected";
 const PARTIAL_SEND_DRAFT_WARNING_DESCRIPTION =
 	"This draft already has sent outcomes and needs reconciliation before it can be launched again.";
@@ -494,24 +634,7 @@ export const CampaignsWorkspace = ({
 								</Alert>
 							) : null}
 
-							<div className="grid gap-3 sm:grid-cols-2">
-								<div className="rounded-xl border border-border/70 p-4">
-									<div className="text-xs uppercase tracking-[0.28em] text-muted-foreground">
-										Audience
-									</div>
-									<div className="mt-2 text-base font-semibold">
-										{selectedCampaign.audience}
-									</div>
-								</div>
-								<div className="rounded-xl border border-border/70 p-4">
-									<div className="text-xs uppercase tracking-[0.28em] text-muted-foreground">
-										Template
-									</div>
-									<div className="mt-2 text-base font-semibold">
-										{selectedCampaign.messageTemplate}
-									</div>
-								</div>
-							</div>
+							<CampaignPreviewDrilldowns campaign={selectedCampaign} />
 
 							<div className="flex flex-col gap-4">
 								<div className="flex items-center justify-between gap-3 text-sm">
@@ -621,6 +744,166 @@ export const CampaignsWorkspace = ({
 		</div>
 	);
 };
+
+// ── Campaign Preview Drilldowns ──────────────────────────────────────────────
+
+function CampaignPreviewDrilldowns({ campaign }: { campaign: Campaign }) {
+	const [expandedPanel, setExpandedPanel] = useState<
+		"audience" | "template" | null
+	>(null);
+	const audience = summarizeCampaignAudience(campaign);
+	const template = summarizeCampaignTemplateBinding(campaign);
+
+	return (
+		<div className="grid gap-3 sm:grid-cols-2">
+			<div className="rounded-xl border border-border/70 p-4">
+				<button
+					type="button"
+					aria-expanded={expandedPanel === "audience"}
+					className="flex w-full items-start justify-between gap-3 text-left"
+					onClick={() =>
+						setExpandedPanel((current) =>
+							current === "audience" ? null : "audience",
+						)
+					}
+				>
+					<span>
+						<span className="block text-xs uppercase tracking-[0.28em] text-muted-foreground">
+							Audience
+						</span>
+						<span className="mt-2 block text-base font-semibold">
+							{audience.label}
+						</span>
+					</span>
+					<span className="text-xs font-medium text-primary">
+						{expandedPanel === "audience" ? "Hide" : "Audience drilldown"}
+					</span>
+				</button>
+				{expandedPanel === "audience" ? (
+					<div className="mt-4 flex flex-col gap-3 text-sm">
+						<Badge variant="outline" className="w-fit">
+							{audience.kindLabel}
+						</Badge>
+						{audience.tagLabels.length > 0 ? (
+							<div className="flex flex-wrap gap-2">
+								{audience.tagLabels.map((label) => (
+									<Badge key={label} variant="secondary">
+										{label}
+									</Badge>
+								))}
+							</div>
+						) : null}
+						{audience.tagIds.length > 0 ? (
+							<div className="flex flex-col gap-1 text-xs text-muted-foreground">
+								<div className="font-medium text-foreground">Tag IDs</div>
+								{audience.tagIds.map((tagId) => (
+									<div key={tagId}>{tagId}</div>
+								))}
+							</div>
+						) : null}
+						{audience.segmentLogic ? (
+							<div className="flex flex-col gap-1 text-xs text-muted-foreground">
+								<div>Logic: {audience.segmentLogic}</div>
+								<div>Filters: {audience.segmentFilterCount}</div>
+								{audience.segmentFields.length > 0 ? (
+									<div>Fields: {audience.segmentFields.join(", ")}</div>
+								) : null}
+								{audience.segmentFilters.map((filter) => (
+									<div key={filter}>{filter}</div>
+								))}
+							</div>
+						) : null}
+						{audience.materializationStats.length > 0 ? (
+							<div className="grid gap-2 text-xs text-muted-foreground">
+								{audience.materializationStats.map((stat) => (
+									<div key={stat}>{stat}</div>
+								))}
+							</div>
+						) : null}
+					</div>
+				) : null}
+			</div>
+			<div className="rounded-xl border border-border/70 p-4">
+				<button
+					type="button"
+					aria-expanded={expandedPanel === "template"}
+					className="flex w-full items-start justify-between gap-3 text-left"
+					onClick={() =>
+						setExpandedPanel((current) =>
+							current === "template" ? null : "template",
+						)
+					}
+				>
+					<span>
+						<span className="block text-xs uppercase tracking-[0.28em] text-muted-foreground">
+							Template
+						</span>
+						<span className="mt-2 block text-base font-semibold">
+							{template.templateName}
+						</span>
+					</span>
+					<span className="text-xs font-medium text-primary">
+						{expandedPanel === "template" ? "Hide" : "Template drilldown"}
+					</span>
+				</button>
+				{expandedPanel === "template" ? (
+					<div className="mt-4 flex flex-col gap-3 text-sm">
+						{template.locale ? (
+							<div className="text-xs text-muted-foreground">
+								Locale: {template.locale}
+							</div>
+						) : null}
+						{template.variables.length > 0 ? (
+							<div className="flex flex-col gap-2">
+								{template.variables.map((variable) => (
+									<div
+										key={`${variable.label}-${variable.source}`}
+										className="rounded-lg border border-border/60 p-3"
+									>
+										<div className="font-medium">{variable.label}</div>
+										<div className="text-xs text-muted-foreground">
+											Source: {variable.source}
+										</div>
+										{variable.fallback ? (
+											<div className="text-xs text-muted-foreground">
+												Fallback: {variable.fallback}
+											</div>
+										) : null}
+										{variable.value ? (
+											<div className="text-xs text-muted-foreground">
+												Value: {variable.value}
+											</div>
+										) : null}
+									</div>
+								))}
+							</div>
+						) : null}
+						{template.hasRuntimeHeaderImage ? (
+							<Badge variant="outline" className="w-fit">
+								Runtime header image configured
+							</Badge>
+						) : null}
+						{template.responseRouteCount > 0 ? (
+							<div className="flex flex-col gap-2 text-xs text-muted-foreground">
+								<div>
+									Response routes: {template.responseRouteCount} labels /{" "}
+									{template.responseActionCount} actions
+								</div>
+								<div className="flex flex-wrap gap-2">
+									{template.responseRouteLabels.map((label) => (
+										<Badge key={label} variant="secondary">
+											{label}
+										</Badge>
+									))}
+								</div>
+							</div>
+						) : null}
+					</div>
+				) : null}
+			</div>
+		</div>
+	);
+}
 
 // ── Campaign Launch Action ───────────────────────────────────────────────────
 
