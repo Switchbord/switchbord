@@ -6,6 +6,7 @@ import type {
 	InboxCacheConversationRecord,
 	InboxCacheMessageRecord,
 	InboxCacheMetadataRecord,
+	InboxCacheOperatorRecord,
 	InboxCacheScope,
 	InboxCacheStore,
 	InboxCacheStoreSnapshot,
@@ -14,7 +15,7 @@ import type {
 import { INBOX_CACHE_SCHEMA_VERSION } from "./types";
 
 export const INBOX_CACHE_DB_NAME = "switchbord-inbox-cache";
-export const INBOX_CACHE_DB_VERSION = 1;
+export const INBOX_CACHE_DB_VERSION = 2;
 const DEFAULT_SYNC_STREAM = "default";
 
 export interface InboxCacheClearEventPayload {
@@ -54,6 +55,8 @@ type DexieSyncStateRow = InboxCacheSyncStateRecord & {
 	stream: string;
 };
 
+type DexieOperatorRow = InboxCacheOperatorRecord;
+
 type DexieMetadataRow = InboxCacheMetadataRecord & {
 	kind: string;
 	lastAccessedAt: string;
@@ -63,10 +66,48 @@ class InboxCacheDexie extends Dexie {
 	conversations!: Table<DexieConversationRow, [string, string, string]>;
 	messages!: Table<DexieMessageRow, [string, string, string, string]>;
 	sync_state!: Table<DexieSyncStateRow, [string, string, string, string]>;
+	operators!: Table<DexieOperatorRow, [string, string, string]>;
 	cache_metadata!: Table<DexieMetadataRow, [string, string, string]>;
 
 	constructor(dbName: string) {
 		super(dbName);
+		this.version(1).stores({
+			conversations: [
+				"&[cacheOwnerId+workspaceId+conversationId]",
+				"[cacheOwnerId+workspaceId+lastMessageAt]",
+				"[cacheOwnerId+workspaceId+status+lastMessageAt]",
+				"[cacheOwnerId+workspaceId+assignmentStatus+lastMessageAt]",
+				"[cacheOwnerId+workspaceId+archivedAt+lastMessageAt]",
+				"[cacheOwnerId+workspaceId+updatedAt]",
+				"scopeKey",
+				"key",
+			].join(", "),
+			messages: [
+				"&[cacheOwnerId+workspaceId+conversationId+id]",
+				"[cacheOwnerId+workspaceId+conversationId+createdAt+id]",
+				"[cacheOwnerId+workspaceId+conversationId+clientMessageId]",
+				"[cacheOwnerId+workspaceId+conversationId+providerMessageId]",
+				"[cacheOwnerId+workspaceId+conversationId+deliveryStatus+createdAt]",
+				"[cacheOwnerId+workspaceId+conversationId+updatedAt]",
+				"[cacheOwnerId+workspaceId+updatedAt]",
+				"scopeKey",
+				"key",
+			].join(", "),
+			sync_state: [
+				"&[cacheOwnerId+workspaceId+conversationId+stream]",
+				"[cacheOwnerId+workspaceId+stream]",
+				"[cacheOwnerId+workspaceId+lastSyncedAt]",
+				"scopeKey",
+				"key",
+			].join(", "),
+			cache_metadata: [
+				"&[cacheOwnerId+workspaceId+kind]",
+				"[cacheOwnerId+workspaceId+schemaVersion]",
+				"[cacheOwnerId+lastAccessedAt]",
+				"scopeKey",
+				"key",
+			].join(", "),
+		});
 		this.version(INBOX_CACHE_DB_VERSION).stores({
 			conversations: [
 				"&[cacheOwnerId+workspaceId+conversationId]",
@@ -93,6 +134,12 @@ class InboxCacheDexie extends Dexie {
 				"&[cacheOwnerId+workspaceId+conversationId+stream]",
 				"[cacheOwnerId+workspaceId+stream]",
 				"[cacheOwnerId+workspaceId+lastSyncedAt]",
+				"scopeKey",
+				"key",
+			].join(", "),
+			operators: [
+				"&[cacheOwnerId+workspaceId+operatorId]",
+				"[cacheOwnerId+workspaceId+name]",
 				"scopeKey",
 				"key",
 			].join(", "),
@@ -158,6 +205,30 @@ export class DexieInboxCacheStore implements InboxCacheStore {
 					.delete();
 			}
 			await this.db.messages.bulkPut(rows);
+		});
+	}
+
+	async replaceOperators(
+		scope: InboxCacheScope,
+		records: readonly InboxCacheOperatorRecord[],
+	): Promise<void> {
+		await this.ensureReady(scope);
+		const targetScopeKey = scopeKeyOf(scope);
+		await this.db.transaction("rw", this.db.operators, async () => {
+			await this.db.operators.where("scopeKey").equals(targetScopeKey).delete();
+			if (records.length > 0) {
+				await this.db.operators.bulkPut(records);
+			}
+		});
+	}
+
+	async upsertOperators(
+		records: readonly InboxCacheOperatorRecord[],
+	): Promise<void> {
+		if (records.length === 0) return;
+		await this.ensureReady(records[0]);
+		await this.db.transaction("rw", this.db.operators, async () => {
+			await this.db.operators.bulkPut(records);
 		});
 	}
 
@@ -269,6 +340,21 @@ export class DexieInboxCacheStore implements InboxCacheStore {
 			.toArray();
 	}
 
+	async getOperators(
+		scope: InboxCacheScope,
+	): Promise<InboxCacheOperatorRecord[]> {
+		await this.ensureReady(scope);
+		return this.db.operators
+			.where("[cacheOwnerId+workspaceId+name]")
+			.between(
+				[scope.cacheOwnerId, scope.workspaceId, ""],
+				[scope.cacheOwnerId, scope.workspaceId, "\uffff"],
+				true,
+				true,
+			)
+			.toArray();
+	}
+
 	async deleteMessages(keys: readonly string[]): Promise<number> {
 		if (keys.length === 0) return 0;
 		return this.db.transaction("rw", this.db.messages, async () =>
@@ -311,6 +397,7 @@ export class DexieInboxCacheStore implements InboxCacheStore {
 				this.db.conversations,
 				this.db.messages,
 				this.db.sync_state,
+				this.db.operators,
 				this.db.cache_metadata,
 			],
 			async () => {
@@ -321,6 +408,7 @@ export class DexieInboxCacheStore implements InboxCacheStore {
 						.delete(),
 					this.db.messages.where("scopeKey").equals(targetScopeKey).delete(),
 					this.db.sync_state.where("scopeKey").equals(targetScopeKey).delete(),
+					this.db.operators.where("scopeKey").equals(targetScopeKey).delete(),
 					this.db.cache_metadata
 						.where("scopeKey")
 						.equals(targetScopeKey)
@@ -331,17 +419,20 @@ export class DexieInboxCacheStore implements InboxCacheStore {
 	}
 
 	async getSnapshot(): Promise<InboxCacheStoreSnapshot> {
-		const [conversations, messages, syncStates, metadata] = await Promise.all([
-			this.db.conversations.toArray(),
-			this.db.messages.toArray(),
-			this.db.sync_state.toArray(),
-			this.db.cache_metadata.toArray(),
-		]);
+		const [conversations, messages, syncStates, metadata, operators] =
+			await Promise.all([
+				this.db.conversations.toArray(),
+				this.db.messages.toArray(),
+				this.db.sync_state.toArray(),
+				this.db.cache_metadata.toArray(),
+				this.db.operators.toArray(),
+			]);
 		return {
 			conversations: conversations.map(stripConversationRow),
 			messages: messages.map(stripMessageRow),
 			syncStates: syncStates.map(stripSyncStateRow),
 			metadata: metadata.map(stripMetadataRow),
+			operators,
 		};
 	}
 
