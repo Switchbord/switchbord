@@ -12,6 +12,7 @@ import {
 	PopoverTrigger,
 } from "@repo/design-system/components/ui/popover";
 import { ScrollArea } from "@repo/design-system/components/ui/scroll-area";
+import type { Operator } from "@repo/domain";
 import {
 	CheckIcon,
 	ContactRoundIcon,
@@ -22,9 +23,8 @@ import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { CachedOperatorInfo } from "@/lib/inbox-cache";
 import { sanitizeOperatorInfo } from "@/lib/inbox-cache";
+import { useInboxStore } from "@/stores";
 import { useOperatorCache } from "./inbox/operator-cache-context";
-
-// ── Types ──────────────────────────────────────────────────────────────
 
 type OperatorInfo = Omit<CachedOperatorInfo, "cachedAt">;
 
@@ -32,26 +32,57 @@ interface ConversationAssignProps {
 	readonly conversationId: string;
 	readonly currentAssigneeId: string | null;
 	readonly currentAssigneeIds?: readonly string[];
+	readonly currentAssignees?: readonly Operator[];
 	readonly workspaceId?: string | null;
 	readonly currentOperatorId?: string | null;
-	readonly onAssignChange?: (operatorId: string | null) => void;
+	readonly onAssignChange?: (input: {
+		readonly assigneeIds: readonly string[];
+		readonly assigneeNames: readonly string[];
+	}) => Promise<void> | void;
 }
 
-// ── Component ──────────────────────────────────────────────────────────
+const dedupeIds = (ids: readonly string[]) =>
+	Array.from(new Set(ids.filter(Boolean)));
+
+const ASSIGNMENT_PENDING_LABEL = "Saving…";
+const ASSIGNMENT_ERROR_LABEL = "Sync failed";
+const ASSIGNMENT_ERROR_INLINE_MESSAGE =
+	"Couldn't save assignment. Showing last saved assignees.";
+
+const areIdsEqual = (left: readonly string[], right: readonly string[]) =>
+	left.length === right.length &&
+	left.every((id, index) => id === right[index]);
+
+const formatAssignmentError = (error: string | undefined) => {
+	if (!error || error === "assignment_failed") {
+		return "Couldn't update assignment. Try again.";
+	}
+	if (error.startsWith("assign_failed_")) {
+		const status = Number.parseInt(error.slice("assign_failed_".length), 10);
+		if (Number.isFinite(status)) {
+			return `Couldn't update assignment (HTTP ${status}). Try again.`;
+		}
+	}
+	return "Couldn't update assignment. Try again.";
+};
 
 export const ConversationAssign = ({
 	conversationId,
 	currentAssigneeId,
 	currentAssigneeIds,
+	currentAssignees,
 	workspaceId,
 	currentOperatorId,
 	onAssignChange,
 }: ConversationAssignProps) => {
 	const t = useTranslations("inbox.assign");
+	const { pendingAssignments, setPendingAssignment, clearPendingAssignment } =
+		useInboxStore();
 	const operatorCache = useOperatorCache({
 		workspaceId: workspaceId ?? null,
 		cacheOwnerId: currentOperatorId ?? null,
 	});
+
 	const [operators, setOperators] = useState<OperatorInfo[]>([]);
 	const [authoritativeOperatorIds, setAuthoritativeOperatorIds] = useState<
 		ReadonlySet<string>
@@ -62,22 +93,259 @@ export const ConversationAssign = ({
 	const [isSubmitting, setIsSubmitting] = useState(false);
 	const searchInputRef = useRef<HTMLInputElement>(null);
 
-	// Cached-first operators: show the historical list immediately, then refresh
-	// from the authoritative workspace route in the background every time the
-	// assignment menu opens.
+	const pendingAssignment = pendingAssignments[conversationId] ?? null;
+	const rosterByIdRef = useRef<ReadonlyMap<string, OperatorInfo>>(new Map());
+	const pendingIdsRef = useRef<readonly string[] | null>(null);
+	const processingRef = useRef(false);
+	const queuedActionsRef = useRef<Array<string | null>>([]);
+	const previousCommittedIdsRef = useRef<readonly string[]>([]);
+	const previousCommittedNamesRef = useRef<readonly string[]>([]);
+	const latestAssignChangeHandlerRef = useRef(onAssignChange);
+	const lastQueuedAssigneeIdsRef = useRef<readonly string[] | null>(null);
+	const [inlineAssignmentFeedback, setInlineAssignmentFeedback] = useState<{
+		readonly tone: "status" | "error";
+		readonly message: string;
+	} | null>(null);
+
+	useEffect(() => {
+		latestAssignChangeHandlerRef.current = onAssignChange;
+	}, [onAssignChange]);
+
+	useEffect(() => {
+		rosterByIdRef.current = new Map(
+			operators.map((operator) => [operator.id, operator]),
+		);
+	}, [operators]);
+
+	const resolveAssigneeNames = useCallback(
+		(assigneeIds: readonly string[]) => {
+			const byId = rosterByIdRef.current;
+			return assigneeIds.map(
+				(assigneeId) =>
+					byId.get(assigneeId)?.name ??
+					currentAssignees?.find((operator) => operator.id === assigneeId)
+						?.name ??
+					t("assignedFallback"),
+			);
+		},
+		[currentAssignees, t],
+	);
+
+	const committedAssigneeIds = useMemo(
+		() =>
+			dedupeIds(
+				currentAssigneeIds?.length
+					? currentAssigneeIds
+					: currentAssigneeId
+						? [currentAssigneeId]
+						: [],
+			),
+		[currentAssigneeId, currentAssigneeIds],
+	);
+
+	const committedAssigneeNames = useMemo(() => {
+		if (!committedAssigneeIds.length) return [];
+		const namesFromConversation = committedAssigneeIds
+			.map(
+				(assigneeId) =>
+					currentAssignees?.find((operator) => operator.id === assigneeId)
+						?.name,
+			)
+			.filter((name): name is string => Boolean(name));
+		if (namesFromConversation.length === committedAssigneeIds.length) {
+			return namesFromConversation;
+		}
+		return resolveAssigneeNames(committedAssigneeIds);
+	}, [committedAssigneeIds, currentAssignees, resolveAssigneeNames]);
+
+	useEffect(() => {
+		if (pendingAssignment?.status === "pending") return;
+		previousCommittedIdsRef.current = committedAssigneeIds;
+		previousCommittedNamesRef.current = committedAssigneeNames;
+	}, [committedAssigneeIds, committedAssigneeNames, pendingAssignment?.status]);
+
+	const displayAssigneeIds =
+		pendingAssignment?.status === "pending"
+			? pendingAssignment.assigneeIds
+			: committedAssigneeIds;
+	const displayAssigneeNames =
+		pendingAssignment?.status === "pending"
+			? pendingAssignment.assigneeNames
+			: committedAssigneeNames;
+
+	const applyOptimisticAssignment = useCallback(
+		(
+			nextAssigneeIds: readonly string[],
+			nextAssigneeNames: readonly string[],
+		) => {
+			pendingIdsRef.current = nextAssigneeIds;
+			setInlineAssignmentFeedback({
+				tone: "status",
+				message: ASSIGNMENT_PENDING_LABEL,
+			});
+			setPendingAssignment(conversationId, {
+				assigneeIds: nextAssigneeIds,
+				assigneeNames: nextAssigneeNames,
+				status: "pending",
+			});
+			void latestAssignChangeHandlerRef.current?.({
+				assigneeIds: nextAssigneeIds,
+				assigneeNames: nextAssigneeNames,
+			});
+		},
+		[conversationId, setPendingAssignment],
+	);
+
+	const rollbackToCommittedAssignment = useCallback(
+		(error: unknown) => {
+			const rollbackIds = previousCommittedIdsRef.current;
+			const rollbackNames = previousCommittedNamesRef.current;
+			const normalizedError =
+				error instanceof Error ? error.message : "assignment_failed";
+			pendingIdsRef.current = null;
+			lastQueuedAssigneeIdsRef.current = rollbackIds;
+			setPendingAssignment(conversationId, {
+				assigneeIds: rollbackIds,
+				assigneeNames: rollbackNames,
+				status: "error",
+				error: normalizedError,
+			});
+			setInlineAssignmentFeedback({
+				tone: "error",
+				message:
+					ASSIGNMENT_ERROR_LABEL +
+					": " +
+					ASSIGNMENT_ERROR_INLINE_MESSAGE +
+					" " +
+					formatAssignmentError(normalizedError),
+			});
+			void latestAssignChangeHandlerRef.current?.({
+				assigneeIds: rollbackIds,
+				assigneeNames: rollbackNames,
+			});
+		},
+		[conversationId, setPendingAssignment],
+	);
+
+	const runAssignmentQueue = useCallback(
+		async (initialOperatorId: string | null) => {
+			processingRef.current = true;
+			setIsSubmitting(true);
+			let operatorId: string | null = initialOperatorId;
+
+			while (true) {
+				const idsBeforeRequest =
+					pendingIdsRef.current ?? previousCommittedIdsRef.current;
+				try {
+					const response = await fetch(
+						`/api/conversations/${conversationId}/assign`,
+						{
+							method: "PATCH",
+							headers: { "Content-Type": "application/json" },
+							body: JSON.stringify(
+								operatorId
+									? { intent: "assign", operatorId }
+									: { intent: "unassign" },
+							),
+						},
+					);
+
+					if (!response.ok) {
+						throw new Error(`assign_failed_${response.status}`);
+					}
+
+					const committedIds = operatorId
+						? dedupeIds([...idsBeforeRequest, operatorId])
+						: [];
+					const committedNames = committedIds.length
+						? resolveAssigneeNames(committedIds)
+						: [];
+					pendingIdsRef.current = null;
+					lastQueuedAssigneeIdsRef.current = committedIds;
+					previousCommittedIdsRef.current = committedIds;
+					previousCommittedNamesRef.current = committedNames;
+					clearPendingAssignment(conversationId);
+					setInlineAssignmentFeedback(null);
+				} catch (error) {
+					console.error("Assignment error:", error);
+					rollbackToCommittedAssignment(error);
+				}
+
+				const queuedNext = queuedActionsRef.current.shift();
+				if (queuedNext === undefined) break;
+				operatorId = queuedNext;
+			}
+
+			processingRef.current = false;
+			setIsSubmitting(false);
+		},
+		[
+			clearPendingAssignment,
+			conversationId,
+			resolveAssigneeNames,
+			rollbackToCommittedAssignment,
+		],
+	);
+
+	const queueAssignment = useCallback(
+		(operatorId: string | null) => {
+			const baselineIds = pendingIdsRef.current ?? displayAssigneeIds;
+			const nextAssigneeIds = operatorId
+				? dedupeIds([...baselineIds, operatorId])
+				: [];
+
+			if (processingRef.current && areIdsEqual(nextAssigneeIds, baselineIds)) {
+				setIsOpen(false);
+				return;
+			}
+
+			if (
+				processingRef.current &&
+				lastQueuedAssigneeIdsRef.current &&
+				areIdsEqual(nextAssigneeIds, lastQueuedAssigneeIdsRef.current)
+			) {
+				setIsOpen(false);
+				return;
+			}
+
+			const nextAssigneeNames = nextAssigneeIds.length
+				? resolveAssigneeNames(nextAssigneeIds)
+				: [];
+
+			applyOptimisticAssignment(nextAssigneeIds, nextAssigneeNames);
+			lastQueuedAssigneeIdsRef.current = nextAssigneeIds;
+			setIsOpen(false);
+
+			if (processingRef.current) {
+				queuedActionsRef.current.push(operatorId);
+				return;
+			}
+			void runAssignmentQueue(operatorId);
+		},
+		[
+			applyOptimisticAssignment,
+			displayAssigneeIds,
+			resolveAssigneeNames,
+			runAssignmentQueue,
+		],
+	);
+
+	const handleUnassign = useCallback(() => {
+		queueAssignment(null);
+	}, [queueAssignment]);
+
 	useEffect(() => {
 		if (!isOpen) return;
 		let cancelled = false;
 
 		const fetchOperators = async () => {
 			setIsRefreshingOperators(true);
-			setAuthoritativeOperatorIds(new Set());
 			try {
 				const cached = await operatorCache
 					?.readCachedOperators()
 					.catch(() => []);
-				if (!cancelled) {
-					setOperators(cached ?? []);
+				if (!cancelled && cached?.length) {
+					setOperators(cached);
 				}
 
 				const response = await fetch("/api/workspaces/operators", {
@@ -94,6 +362,7 @@ export const ConversationAssign = ({
 				if (!response.ok) {
 					throw new Error(`fetch_failed_${response.status}`);
 				}
+
 				const payload = (await response.json()) as {
 					operators?: OperatorInfo[];
 				};
@@ -108,7 +377,7 @@ export const ConversationAssign = ({
 				}
 				await operatorCache.replaceCachedOperators(nextOperators);
 			} catch {
-				// Keep the cached list visible; retry next open.
+				// Keep existing roster visible and retry on next open.
 			} finally {
 				if (!cancelled) {
 					setIsRefreshingOperators(false);
@@ -122,104 +391,35 @@ export const ConversationAssign = ({
 		};
 	}, [isOpen, operatorCache]);
 
-	// Focus search input when popover opens
 	useEffect(() => {
-		if (isOpen) {
-			const timer = setTimeout(() => {
-				searchInputRef.current?.focus();
-			}, 50);
-			return () => clearTimeout(timer);
-		}
+		if (!isOpen) return;
+		const timer = window.setTimeout(() => searchInputRef.current?.focus(), 50);
+		return () => window.clearTimeout(timer);
 	}, [isOpen]);
 
-	// Filter operators by search
 	const filteredOperators = useMemo(() => {
 		if (!search.trim()) return operators;
-		const lower = search.toLowerCase();
+		const needle = search.toLowerCase();
 		return operators.filter(
-			(op) =>
-				op.name.toLowerCase().includes(lower) ||
-				op.email.toLowerCase().includes(lower),
+			(operator) =>
+				operator.name.toLowerCase().includes(needle) ||
+				operator.email.toLowerCase().includes(needle),
 		);
 	}, [operators, search]);
 
-	const handleAssign = useCallback(
-		async (operatorId: string | null) => {
-			if (isSubmitting) return;
-			if (operatorId && !authoritativeOperatorIds.has(operatorId)) return;
-			setIsSubmitting(true);
-
-			try {
-				const response = await fetch(
-					`/api/conversations/${conversationId}/assign`,
-					{
-						method: "PATCH",
-						headers: { "Content-Type": "application/json" },
-						body: JSON.stringify(
-							operatorId
-								? { intent: "assign", operatorId }
-								: { intent: "unassign" },
-						),
-					},
-				);
-
-				if (!response.ok) {
-					throw new Error(`assign_failed_${response.status}`);
-				}
-
-				onAssignChange?.(operatorId);
-				setIsOpen(false);
-			} catch (error) {
-				console.error("Assignment error:", error);
-			} finally {
-				setIsSubmitting(false);
-			}
-		},
-		[conversationId, authoritativeOperatorIds, isSubmitting, onAssignChange],
-	);
-
-	const handleUnassign = useCallback(() => {
-		void handleAssign(null);
-	}, [handleAssign]);
-
-	const selectedAssigneeIds = currentAssigneeIds?.length
-		? currentAssigneeIds
-		: currentAssigneeId
-			? [currentAssigneeId]
-			: [];
-	const currentAssignees = useMemo(
-		() =>
-			selectedAssigneeIds.map(
-				(id) =>
-					operators.find((op) => op.id === id) ?? {
-						id,
-						name: t("assignedFallback"),
-						email: "",
-						avatar: null,
-						role: "user",
-						openConversationCount: 0,
-					},
-			),
-		[operators, selectedAssigneeIds, t],
-	);
-
-	const assignLabel = currentAssignees.length
-		? currentAssignees.map((operator) => operator.name).join(", ")
+	const assignLabel = displayAssigneeNames.length
+		? displayAssigneeNames.join(", ")
 		: t("unassigned");
 	const shouldShowSearch = operators.length > 15 || search.length > 0;
 	const operatorListHeightClass =
 		filteredOperators.length > 15 ? "h-[33rem]" : "max-h-[33rem]";
-	const canAssignOperators = authoritativeOperatorIds.size > 0;
+	const enforceAuthoritativeRoster = authoritativeOperatorIds.size > 0;
+	const inlineFeedback = inlineAssignmentFeedback;
 
 	return (
 		<Popover open={isOpen} onOpenChange={setIsOpen}>
 			<PopoverTrigger asChild>
-				<Button
-					variant="outline"
-					size="sm"
-					className="gap-2 text-xs"
-					disabled={isSubmitting}
-				>
+				<Button variant="outline" size="sm" className="gap-2 text-xs">
 					<ContactRoundIcon className="size-3.5" />
 					{assignLabel}
 				</Button>
@@ -234,7 +434,7 @@ export const ConversationAssign = ({
 									ref={searchInputRef}
 									type="text"
 									value={search}
-									onChange={(e) => setSearch(e.target.value)}
+									onChange={(event) => setSearch(event.target.value)}
 									placeholder={t("searchPlaceholder")}
 									className="flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
 								/>
@@ -242,7 +442,6 @@ export const ConversationAssign = ({
 						</div>
 					) : null}
 
-					{/* Operator list */}
 					<ScrollArea className={operatorListHeightClass}>
 						<div className="p-1">
 							{filteredOperators.length === 0 && isRefreshingOperators ? (
@@ -255,12 +454,12 @@ export const ConversationAssign = ({
 								</div>
 							) : (
 								filteredOperators.map((operator) => {
-									const isCurrentAssignee = selectedAssigneeIds.includes(
+									const isCurrentAssignee = displayAssigneeIds.includes(
 										operator.id,
 									);
-									const canAssignOperator =
-										canAssignOperators &&
-										authoritativeOperatorIds.has(operator.id);
+									const canAssignOperator = enforceAuthoritativeRoster
+										? authoritativeOperatorIds.has(operator.id)
+										: true;
 
 									return (
 										<button
@@ -268,12 +467,12 @@ export const ConversationAssign = ({
 											type="button"
 											className={`relative flex min-h-10 w-full items-center gap-2 rounded-md px-2 py-2 text-left text-xs transition-colors hover:bg-accent ${
 												isCurrentAssignee
-													? "bg-emerald-50 text-emerald-900 before:absolute before:left-0 before:top-1.5 before:bottom-1.5 before:w-[3px] before:rounded-r before:bg-emerald-500 hover:bg-emerald-50 dark:bg-emerald-500/10 dark:text-emerald-100 dark:hover:bg-emerald-500/15"
+													? "bg-emerald-50 text-emerald-900 before:absolute before:left-0 before:bottom-1.5 before:top-1.5 before:w-[3px] before:rounded-r before:bg-emerald-500 hover:bg-emerald-50 dark:bg-emerald-500/10 dark:text-emerald-100 dark:hover:bg-emerald-500/15"
 													: ""
 											}`}
-											disabled={isSubmitting || !canAssignOperator}
+											disabled={!canAssignOperator}
 											onClick={() => {
-												if (canAssignOperator) void handleAssign(operator.id);
+												if (canAssignOperator) queueAssignment(operator.id);
 											}}
 										>
 											<Avatar className="size-6">
@@ -302,29 +501,46 @@ export const ConversationAssign = ({
 							)}
 						</div>
 					</ScrollArea>
+
 					{isRefreshingOperators && filteredOperators.length > 0 ? (
 						<div className="flex items-center justify-center gap-1 border-t border-border px-2 py-1.5 text-[10px] text-muted-foreground">
-							<span className="size-1 rounded-full bg-current animate-bounce [animation-delay:-0.2s]" />
-							<span className="size-1 rounded-full bg-current animate-bounce [animation-delay:-0.1s]" />
-							<span className="size-1 rounded-full bg-current animate-bounce" />
+							<span className="size-1 animate-bounce rounded-full bg-current [animation-delay:-0.2s]" />
+							<span className="size-1 animate-bounce rounded-full bg-current [animation-delay:-0.1s]" />
+							<span className="size-1 animate-bounce rounded-full bg-current" />
 							<span className="sr-only">{t("refreshing")}</span>
 						</div>
 					) : null}
 
-					{/* Unassign option */}
-					{selectedAssigneeIds.length > 0 && (
+					{displayAssigneeIds.length > 0 ? (
 						<div className="border-t border-border p-1">
 							<button
 								type="button"
 								className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-								disabled={isSubmitting}
 								onClick={handleUnassign}
 							>
 								<UserMinusIcon className="size-3.5" />
 								{t("unassign")}
 							</button>
 						</div>
-					)}
+					) : null}
+
+					{inlineFeedback ? (
+						<div
+							className={`border-t px-2 py-1.5 text-[10px] ${
+								inlineFeedback.tone === "error"
+									? "border-red-200/60 text-red-700 dark:border-red-500/30 dark:text-red-300"
+									: "border-border text-muted-foreground"
+							}`}
+						>
+							{inlineFeedback.message}
+						</div>
+					) : null}
+
+					{isSubmitting ? (
+						<div className="sr-only" aria-live="polite">
+							{t("refreshing")}
+						</div>
+					) : null}
 				</div>
 			</PopoverContent>
 		</Popover>
