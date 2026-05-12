@@ -1,0 +1,26 @@
+{
+	"expo": {
+		"name": "Switchbord Mobile",
+		"slug": "switchbord-mobile",
+		"version": "0.1.0",
+		"orientation": "portrait",
+		"userInterfaceStyle": "automatic",
+		"scheme": "switchbord",
+		"assetBundlePatterns": ["**/*"],
+		"ios": {
+			"supportsTablet": true,
+			"bundleIdentifier": "net.switchbord.mobile"
+		},
+		"android": {
+			"package": "net.switchbord.mobile"
+		},
+		"web": {
+			"bundler": "metro"
+		},
+		"extra": {
+			"switchbord": {
+				"publicSupabaseUrl": ""
+			}
+		}
+	}
+}
