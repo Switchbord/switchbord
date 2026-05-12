@@ -39,6 +39,19 @@ const isPhoneishQuery = (value: string): boolean => {
 	return digits.length / trimmed.length >= 0.5;
 };
 
+const isEmailishQuery = (value: string): boolean => {
+	const trimmed = value.trim();
+	if (!trimmed) return false;
+	if (!trimmed.includes("@")) return false;
+	// Lightweight operator-intent heuristic for inbox search. We keep the
+	// front-end check loose (mirroring the backend's `trimmed.includes("@")`
+	// gate in message-search.ts) so internal/intranet email-like queries
+	// (`alice@localhost`, `bob@intranet`) auto-route the same way as
+	// fully-qualified ones. Require non-empty local AND domain segments to
+	// avoid auto-routing typos like `@`, `foo@`, or `@bar`.
+	return /^[^\s@]+@[^\s@]+$/.test(trimmed);
+};
+
 // ─── Highlight matching terms ──────────────────────────────────────────────
 
 const highlightMatches = (text: string, query: string): React.ReactNode => {
@@ -208,10 +221,12 @@ export const MessageSearch = ({
 			return;
 		}
 
-		// Auto-route phoneish queries to the conversations (contact) search
-		// unless the operator already manually picked a type.
+		// Auto-route phone-like or email-like queries to conversations
+		// (contact field search) unless the operator manually picked a type.
 		const effectiveType: SearchType =
-			!userPickedType && isPhoneishQuery(query) ? "conversations" : searchType;
+			!userPickedType && (isPhoneishQuery(query) || isEmailishQuery(query))
+				? "conversations"
+				: searchType;
 		if (effectiveType !== searchType) {
 			setSearchType(effectiveType);
 			// Let the next effect tick handle the search with the new type.
@@ -402,7 +417,7 @@ export const MessageSearch = ({
 						<div className="flex flex-col items-center gap-1 px-3 py-4 text-sidebar-foreground/40">
 							<MessageSquareIcon className="size-4" />
 							<span className="text-xs">{t("noMessagesFound")}</span>
-							{isPhoneishQuery(query) && (
+							{(isPhoneishQuery(query) || isEmailishQuery(query)) && (
 								<span className="text-[10px]">{t("noPhoneMatch")}</span>
 							)}
 						</div>
