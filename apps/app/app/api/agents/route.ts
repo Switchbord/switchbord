@@ -1,6 +1,7 @@
 import { createAdminClient } from "@repo/database";
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { normalizeResponseAgentSettings } from "@/lib/response-agent-activation";
 import { requireSettingsAccess } from "@/lib/settings-auth";
 
 const createAgentSchema = z.object({
@@ -12,6 +13,7 @@ const createAgentSchema = z.object({
 	max_tokens: z.number().int().min(1).max(128000).optional(),
 	is_active: z.boolean().optional(),
 	implementer_enabled: z.boolean().optional(),
+	metadata: z.record(z.string(), z.unknown()).optional(),
 	enabled_tools: z.array(z.string()).optional(),
 	mcp_servers: z
 		.array(
@@ -60,7 +62,7 @@ export const GET = async () => {
 		const { data, error } = await admin
 			.from("ai_agents")
 			.select(
-				"id, name, description, system_prompt, model, temperature, max_tokens, is_active, implementer_enabled, enabled_tools, mcp_servers, created_at, updated_at",
+				"id, name, description, system_prompt, model, temperature, max_tokens, is_active, implementer_enabled, enabled_tools, mcp_servers, metadata, created_at, updated_at",
 			)
 			.eq("workspace_id", workspaceId)
 			.order("created_at", { ascending: true });
@@ -87,6 +89,13 @@ export const POST = async (request: Request) => {
 		const payload = createAgentSchema.parse(raw);
 		const admin = createAdminClient();
 
+		const metadata = { ...(payload.metadata ?? {}) };
+		if ("responseAgent" in metadata) {
+			metadata.responseAgent = normalizeResponseAgentSettings(
+				metadata.responseAgent,
+			);
+		}
+
 		const insertPayload: Record<string, unknown> = {
 			workspace_id: workspaceId,
 			name: payload.name,
@@ -99,6 +108,7 @@ export const POST = async (request: Request) => {
 			implementer_enabled: payload.implementer_enabled ?? false,
 			enabled_tools: payload.enabled_tools ?? [],
 			mcp_servers: payload.mcp_servers ?? [],
+			metadata,
 		};
 
 		const { data, error } = await admin
@@ -106,7 +116,7 @@ export const POST = async (request: Request) => {
 			// biome-ignore lint/suspicious/noExplicitAny: column not yet in generated types
 			.insert(insertPayload as any)
 			.select(
-				"id, name, description, system_prompt, model, temperature, max_tokens, is_active, implementer_enabled, enabled_tools, mcp_servers, created_at, updated_at",
+				"id, name, description, system_prompt, model, temperature, max_tokens, is_active, implementer_enabled, enabled_tools, mcp_servers, metadata, created_at, updated_at",
 			)
 			.single();
 

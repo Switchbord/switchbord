@@ -173,6 +173,7 @@ export type Database = {
 					is_active: boolean;
 					max_tokens: number;
 					mcp_servers: Json;
+					metadata: Json;
 					model: string;
 					name: string;
 					provider: string;
@@ -192,6 +193,7 @@ export type Database = {
 					is_active?: boolean;
 					max_tokens?: number;
 					mcp_servers?: Json;
+					metadata?: Json;
 					model?: string;
 					name: string;
 					provider?: string;
@@ -211,6 +213,7 @@ export type Database = {
 					is_active?: boolean;
 					max_tokens?: number;
 					mcp_servers?: Json;
+					metadata?: Json;
 					model?: string;
 					name?: string;
 					provider?: string;

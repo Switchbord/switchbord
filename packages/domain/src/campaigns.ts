@@ -136,12 +136,28 @@ export const campaignMaterializationMetadataSchema = z.object({
 	materializedAt: z.string().datetime({ offset: true }),
 });
 
+export const campaignResponderAutomationSchema = z.object({
+	enabled: z.boolean(),
+	agentId: z.string().min(1).nullable().optional(),
+	agentVersion: z.string().min(1).optional(),
+	modelProvider: z
+		.enum(["anthropic", "openai", "openrouter"])
+		.nullable()
+		.optional(),
+	modelId: z.string().min(1).nullable().optional(),
+	runtimeKind: z.enum(["internal", "external_switchbot"]).optional(),
+	endpointUrl: z.string().url().optional(),
+	mode: z.enum(["draft_only", "campaign_replies", "after_hours"]).optional(),
+	draftOnly: z.literal(true),
+});
+
 export const campaignMetadataV1Schema = z.object({
 	audienceDefinition: campaignAudienceDefinitionSchema.optional(),
 	templateBinding: campaignTemplateBindingSchema.optional(),
 	responseRoutes: campaignResponseRoutesSchema.optional(),
 	launchSafety: campaignLaunchSafetySchema.optional(),
 	materialization: campaignMaterializationMetadataSchema.optional(),
+	responderAutomation: campaignResponderAutomationSchema.optional(),
 });
 
 export type CampaignAudienceDefinition = z.infer<
@@ -163,5 +179,8 @@ export type CampaignResponseRoutes = z.infer<
 export type CampaignLaunchSafety = z.infer<typeof campaignLaunchSafetySchema>;
 export type CampaignMaterializationMetadata = z.infer<
 	typeof campaignMaterializationMetadataSchema
+>;
+export type CampaignResponderAutomation = z.infer<
+	typeof campaignResponderAutomationSchema
 >;
 export type CampaignMetadataV1 = z.infer<typeof campaignMetadataV1Schema>;

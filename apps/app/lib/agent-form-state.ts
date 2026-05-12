@@ -1,5 +1,9 @@
 import type { AgentRow } from "@/app/agents/page";
 import type { AgentFormState } from "@/components/agent-config-form";
+import {
+	metadataRecordFromAgent,
+	responseAgentSettingsFromAgent,
+} from "./response-agent-activation";
 
 export const agentToFormState = (agent: AgentRow): AgentFormState => ({
 	name: agent.name,
@@ -12,4 +16,6 @@ export const agentToFormState = (agent: AgentRow): AgentFormState => ({
 	implementer_enabled: agent.implementer_enabled ?? false,
 	enabled_tools: agent.enabled_tools ?? [],
 	mcp_servers: agent.mcp_servers ?? [],
+	metadata: metadataRecordFromAgent(agent),
+	response_agent: responseAgentSettingsFromAgent(agent),
 });
