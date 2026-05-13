@@ -4,6 +4,13 @@ All notable repository-level releases are tracked here. Dates are derived from t
 
 ## Unreleased
 
+## v0.16.01 — 2026-05-12
+
+- **feat(mobile):** add the first native Switchbord mobile skeleton under `apps/mobile`, wired as an Expo/React Native app for both Android and iOS with a pnpm-safe local entrypoint, platform identifiers, and workspace registration.
+- **feat(mobile):** scaffold the operator mobile MVP flow with React Native primitives for boot/auth, workspace selection, inbox list, conversation thread, and settings diagnostics without importing web-only design-system or database/server modules.
+- **security(mobile):** add mobile public-config diagnostics that only accept `EXPO_PUBLIC_SUPABASE_URL` and explicitly reject API-key, service-role, and bundled workspace-id inputs so the native bundle is ready for the later Supabase JWT/BFF path.
+- **test(mobile):** add Vitest coverage for route transitions, runtime workspace/conversation state, and secret-free mobile configuration; Android and iOS Expo export smoke tests now verify the skeleton bundles on both platforms.
+
 ## v0.15.68 — 2026-05-12
 
 - **fix(inbox):** make conversation assignment UI in `/inbox` feel instant with optimistic additive multi-assignee updates backed by local zustand pending state, so operator clicks no longer wait on assignment round-trips before labels and selected assignees update.
