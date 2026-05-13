@@ -194,6 +194,11 @@ export const useConversationCacheEffect = (
 				// Re-read after upsert so the renderer sees the merged set
 				// (existing cached + new delta + status mutations) without
 				// us having to merge in JS.
+				// Fallback: if the IndexedDB re-read returns nothing (quota
+				// error, schema mismatch, or private-mode eviction), apply the
+				// freshly-fetched messages directly so the thread is never left
+				// stuck on the single SSR preview bubble.
+				let appliedFromCache = false;
 				try {
 					const merged = (
 						await getConversationMessagesFromCache({ store, ...scope })
@@ -202,9 +207,15 @@ export const useConversationCacheEffect = (
 					);
 					if (isCurrent() && merged.length > 0) {
 						applyRef.current(scope.conversationId, merged);
+						appliedFromCache = true;
 					}
 				} catch {
-					// Defensive: leave the optimistic state from the cache hit.
+					// Defensive: fall through to the network-result fallback below.
+				}
+				if (!appliedFromCache && isCurrent()) {
+					// IndexedDB re-read returned nothing — apply the network
+					// fetch result directly so operators always see history.
+					applyRef.current(scope.conversationId, result.newMessages);
 				}
 			}
 			return result;

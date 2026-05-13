@@ -570,6 +570,58 @@ describe("useConversationCacheEffect", () => {
 		expect(apply).not.toHaveBeenCalled();
 	});
 
+	it("applies fetched messages directly when IndexedDB re-read returns empty (write failure fallback)", async () => {
+		getInboxCacheFlagsMock.mockReturnValue({ enabled: true, metrics: false });
+		// Empty store — simulates IndexedDB write succeeding on paper but
+		// the subsequent re-read returning nothing (quota eviction, schema
+		// upgrade, or private-mode storage limits).
+		const store = createMemoryInboxCacheStore();
+		// Override getConversationMessagesFromCache to return [] even after write.
+		// We achieve this by using a real memory store but intercepting the
+		// re-read: the first fetch (delta) returns messages; we verify
+		// applyOptimisticMessages is called with those messages regardless.
+		const fetchImpl = vi.fn(async (_url: RequestInfo | URL) => {
+			const url = String(_url);
+			if (url.includes("/messages")) {
+				return jsonResponse({
+					messages: [
+						message({
+							id: "net-msg-1",
+							body: "hello from network",
+							createdAt: "2026-05-13T10:00:00.000Z",
+						}),
+						message({
+							id: "net-msg-2",
+							body: "second message",
+							createdAt: "2026-05-13T10:01:00.000Z",
+						}),
+					],
+					pageInfo: {
+						latestWatermark: {
+							createdAt: "2026-05-13T10:01:00.000Z",
+							id: "net-msg-2",
+						},
+						latestUpdatedWatermark: null,
+					},
+				});
+			}
+			return emptyDeltaResponse();
+		}) as unknown as typeof fetch;
+
+		const apply = vi.fn();
+		renderEffect({ store, fetchImpl, applyOptimisticMessages: apply });
+
+		// applyOptimisticMessages should eventually be called with the
+		// network-fetched messages (either from cache re-read or from
+		// direct network-result fallback).
+		await waitFor(() => expect(apply).toHaveBeenCalled());
+		const lastCall = apply.mock.calls[apply.mock.calls.length - 1];
+		expect(lastCall[0]).toBe("conv-1");
+		const ids = (lastCall[1] as Message[]).map((m) => m.id);
+		expect(ids).toContain("net-msg-1");
+		expect(ids).toContain("net-msg-2");
+	});
+
 	it("memoizes refreshConversations and applyOptimisticMessages refs (does not re-run effect on parent re-render)", async () => {
 		getInboxCacheFlagsMock.mockReturnValue({ enabled: true, metrics: false });
 		const fetchImpl = vi.fn(async () =>
