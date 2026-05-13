@@ -1192,7 +1192,19 @@
 			"refreshing": "Refreshing operators…",
 			"noMatching": "No matching operators",
 			"noneFound": "No operators found",
-			"unassign": "Unassign"
+			"unassign": "Unassign all",
+			"removeOne": "Remove",
+			"undo": "Undo",
+			"status": {
+				"saving": "Saving…",
+				"saved": "Saved",
+				"failed": "Failed",
+				"syncFailedMessage": "Sync failed: couldn't save assignment. Showing last saved assignees. {error}"
+			},
+			"errors": {
+				"updateFailed": "Couldn't update assignment. Try again.",
+				"updateFailedStatus": "Couldn't update assignment (HTTP {status}). Try again."
+			}
 		},
 		"notes": {
 			"title": "Internal Notes",
