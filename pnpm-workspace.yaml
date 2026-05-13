@@ -2,6 +2,7 @@ packages:
   - "apps/app"
   - "apps/api"
   - "apps/docs"
+  - "apps/mobile"
   - "apps/storybook"
   - "apps/worker"
   - "apps/web"

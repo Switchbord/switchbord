@@ -84,6 +84,7 @@
 		"apps/app",
 		"apps/api",
 		"apps/docs",
+		"apps/mobile",
 		"apps/storybook",
 		"apps/web",
 		"apps/worker",

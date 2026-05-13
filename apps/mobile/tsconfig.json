@@ -1,0 +1,23 @@
+{
+	"extends": "@repo/typescript-config/react-library.json",
+	"compilerOptions": {
+		"allowJs": true,
+		"baseUrl": ".",
+		"ignoreDeprecations": "6.0",
+		"jsx": "react-native",
+		"module": "ESNext",
+		"moduleResolution": "Bundler",
+		"noEmit": true,
+		"paths": {
+			"@/*": ["src/*"]
+		},
+		"types": ["vitest/globals"]
+	},
+	"include": [
+		"App.tsx",
+		"index.js",
+		"src/**/*.ts",
+		"src/**/*.tsx",
+		"vitest.config.ts"
+	]
+}
