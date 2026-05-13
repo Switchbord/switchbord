@@ -28,6 +28,19 @@ import { useOperatorCache } from "./inbox/operator-cache-context";
 
 type OperatorInfo = Omit<CachedOperatorInfo, "cachedAt">;
 
+type AssignmentMutation =
+	| {
+			type: "assign";
+			operatorId: string;
+	  }
+	| {
+			type: "remove_assignee";
+			operatorId: string;
+	  }
+	| {
+			type: "unassign";
+	  };
+
 interface ConversationAssignProps {
 	readonly conversationId: string;
 	readonly currentAssigneeId: string | null;
@@ -66,6 +79,80 @@ const formatAssignmentError = (error: string | undefined) => {
 	return "Couldn't update assignment. Try again.";
 };
 
+const applyMutationToIds = (
+	currentIds: readonly string[],
+	mutation: AssignmentMutation,
+): readonly string[] => {
+	switch (mutation.type) {
+		case "assign":
+			return dedupeIds([...currentIds, mutation.operatorId]);
+		case "remove_assignee":
+			return currentIds.filter(
+				(assigneeId) => assigneeId !== mutation.operatorId,
+			);
+		case "unassign":
+			return [];
+		default:
+			return currentIds;
+	}
+};
+
+const mutationToRequestBody = (mutation: AssignmentMutation) => {
+	switch (mutation.type) {
+		case "assign":
+			return { intent: "assign", operatorId: mutation.operatorId };
+		case "remove_assignee":
+			return { intent: "remove_assignee", operatorId: mutation.operatorId };
+		case "unassign":
+			return { intent: "unassign" };
+		default:
+			return { intent: "unassign" };
+	}
+};
+
+const sortOperatorsForDisplay = (operators: readonly OperatorInfo[]) =>
+	[...operators].sort((left, right) => {
+		const byName = left.name.localeCompare(right.name, undefined, {
+			sensitivity: "base",
+		});
+		if (byName !== 0) {
+			return byName;
+		}
+		return left.id.localeCompare(right.id);
+	});
+
+const mergeOperatorsStable = (
+	current: readonly OperatorInfo[],
+	incoming: readonly OperatorInfo[],
+): OperatorInfo[] => {
+	const incomingById = new Map(
+		incoming.map((operator) => [operator.id, operator] as const),
+	);
+	const preservedOrder: OperatorInfo[] = [];
+	for (const existingOperator of current) {
+		const nextOperator = incomingById.get(existingOperator.id);
+		if (!nextOperator) {
+			continue;
+		}
+		preservedOrder.push(nextOperator);
+		incomingById.delete(existingOperator.id);
+	}
+	const appendedOperators = sortOperatorsForDisplay([...incomingById.values()]);
+	return preservedOrder.length > 0
+		? [...preservedOrder, ...appendedOperators]
+		: appendedOperators;
+};
+
+const normalizeOperatorList = (
+	operators: readonly OperatorInfo[],
+): OperatorInfo[] => {
+	const uniqueById = new Map<string, OperatorInfo>();
+	for (const operator of operators) {
+		uniqueById.set(operator.id, operator);
+	}
+	return sortOperatorsForDisplay([...uniqueById.values()]);
+};
+
 export const ConversationAssign = ({
 	conversationId,
 	currentAssigneeId,
@@ -91,13 +178,18 @@ export const ConversationAssign = ({
 	const [isOpen, setIsOpen] = useState(false);
 	const [search, setSearch] = useState("");
 	const [isSubmitting, setIsSubmitting] = useState(false);
+	const [saveIndicator, setSaveIndicator] = useState<
+		"idle" | "saving" | "saved" | "error"
+	>("idle");
 	const searchInputRef = useRef<HTMLInputElement>(null);
+	const popoverContentRef = useRef<HTMLDivElement | null>(null);
 
 	const pendingAssignment = pendingAssignments[conversationId] ?? null;
+	const operatorsRef = useRef<OperatorInfo[]>([]);
 	const rosterByIdRef = useRef<ReadonlyMap<string, OperatorInfo>>(new Map());
 	const pendingIdsRef = useRef<readonly string[] | null>(null);
 	const processingRef = useRef(false);
-	const queuedActionsRef = useRef<Array<string | null>>([]);
+	const queuedMutationsRef = useRef<AssignmentMutation[]>([]);
 	const previousCommittedIdsRef = useRef<readonly string[]>([]);
 	const previousCommittedNamesRef = useRef<readonly string[]>([]);
 	const latestAssignChangeHandlerRef = useRef(onAssignChange);
@@ -106,12 +198,83 @@ export const ConversationAssign = ({
 		readonly tone: "status" | "error";
 		readonly message: string;
 	} | null>(null);
+	const savedIndicatorTimerRef = useRef<number | null>(null);
+	const autoCloseTimerRef = useRef<number | null>(null);
+	const autoCloseArmedRef = useRef(false);
+	const pointerPositionRef = useRef<{ x: number; y: number } | null>(null);
+
+	const clearSavedIndicatorTimer = useCallback(() => {
+		if (savedIndicatorTimerRef.current !== null) {
+			window.clearTimeout(savedIndicatorTimerRef.current);
+			savedIndicatorTimerRef.current = null;
+		}
+	}, []);
+
+	const clearAutoCloseTimer = useCallback(() => {
+		if (autoCloseTimerRef.current !== null) {
+			window.clearTimeout(autoCloseTimerRef.current);
+			autoCloseTimerRef.current = null;
+		}
+	}, []);
+
+	const isPointerOutsideMenuThreshold = useCallback(() => {
+		const point = pointerPositionRef.current;
+		const rect = popoverContentRef.current?.getBoundingClientRect();
+		if (!point || !rect) {
+			return false;
+		}
+		return (
+			point.x < rect.left - 10 ||
+			point.x > rect.right + 10 ||
+			point.y < rect.top - 10 ||
+			point.y > rect.bottom + 10
+		);
+	}, []);
+
+	const closePopover = useCallback(() => {
+		autoCloseArmedRef.current = false;
+		clearAutoCloseTimer();
+		setSearch("");
+		setIsOpen(false);
+	}, [clearAutoCloseTimer]);
+
+	const maybeAutoClose = useCallback(() => {
+		if (!autoCloseArmedRef.current) {
+			return;
+		}
+		if (!isPointerOutsideMenuThreshold()) {
+			return;
+		}
+		closePopover();
+	}, [closePopover, isPointerOutsideMenuThreshold]);
+
+	const scheduleAutoClose = useCallback(() => {
+		if (!isOpen) {
+			return;
+		}
+		clearAutoCloseTimer();
+		autoCloseArmedRef.current = false;
+		autoCloseTimerRef.current = window.setTimeout(() => {
+			autoCloseArmedRef.current = true;
+			maybeAutoClose();
+		}, 1000);
+	}, [clearAutoCloseTimer, isOpen, maybeAutoClose]);
+
+	const showSavedIndicator = useCallback(() => {
+		clearSavedIndicatorTimer();
+		setSaveIndicator("saved");
+		savedIndicatorTimerRef.current = window.setTimeout(() => {
+			setSaveIndicator("idle");
+			savedIndicatorTimerRef.current = null;
+		}, 1200);
+	}, [clearSavedIndicatorTimer]);
 
 	useEffect(() => {
 		latestAssignChangeHandlerRef.current = onAssignChange;
 	}, [onAssignChange]);
 
 	useEffect(() => {
+		operatorsRef.current = operators;
 		rosterByIdRef.current = new Map(
 			operators.map((operator) => [operator.id, operator]),
 		);
@@ -179,6 +342,8 @@ export const ConversationAssign = ({
 			nextAssigneeNames: readonly string[],
 		) => {
 			pendingIdsRef.current = nextAssigneeIds;
+			clearSavedIndicatorTimer();
+			setSaveIndicator("saving");
 			setInlineAssignmentFeedback({
 				tone: "status",
 				message: ASSIGNMENT_PENDING_LABEL,
@@ -193,7 +358,7 @@ export const ConversationAssign = ({
 				assigneeNames: nextAssigneeNames,
 			});
 		},
-		[conversationId, setPendingAssignment],
+		[clearSavedIndicatorTimer, conversationId, setPendingAssignment],
 	);
 
 	const rollbackToCommittedAssignment = useCallback(
@@ -202,6 +367,8 @@ export const ConversationAssign = ({
 			const rollbackNames = previousCommittedNamesRef.current;
 			const normalizedError =
 				error instanceof Error ? error.message : "assignment_failed";
+			clearSavedIndicatorTimer();
+			setSaveIndicator("error");
 			pendingIdsRef.current = null;
 			lastQueuedAssigneeIdsRef.current = rollbackIds;
 			setPendingAssignment(conversationId, {
@@ -224,56 +391,55 @@ export const ConversationAssign = ({
 				assigneeNames: rollbackNames,
 			});
 		},
-		[conversationId, setPendingAssignment],
+		[clearSavedIndicatorTimer, conversationId, setPendingAssignment],
 	);
 
 	const runAssignmentQueue = useCallback(
-		async (initialOperatorId: string | null) => {
+		async (initialMutation: AssignmentMutation) => {
 			processingRef.current = true;
 			setIsSubmitting(true);
-			let operatorId: string | null = initialOperatorId;
+			let mutation: AssignmentMutation | null = initialMutation;
 
-			while (true) {
-				const idsBeforeRequest =
-					pendingIdsRef.current ?? previousCommittedIdsRef.current;
+			while (mutation) {
 				try {
 					const response = await fetch(
-						`/api/conversations/${conversationId}/assign`,
+						`/api/conversations/${encodeURIComponent(conversationId)}/assign`,
 						{
 							method: "PATCH",
 							headers: { "Content-Type": "application/json" },
-							body: JSON.stringify(
-								operatorId
-									? { intent: "assign", operatorId }
-									: { intent: "unassign" },
-							),
+							body: JSON.stringify(mutationToRequestBody(mutation)),
 						},
 					);
-
 					if (!response.ok) {
 						throw new Error(`assign_failed_${response.status}`);
 					}
 
-					const committedIds = operatorId
-						? dedupeIds([...idsBeforeRequest, operatorId])
-						: [];
+					const committedIds = applyMutationToIds(
+						previousCommittedIdsRef.current,
+						mutation,
+					);
 					const committedNames = committedIds.length
 						? resolveAssigneeNames(committedIds)
 						: [];
-					pendingIdsRef.current = null;
-					lastQueuedAssigneeIdsRef.current = committedIds;
 					previousCommittedIdsRef.current = committedIds;
 					previousCommittedNamesRef.current = committedNames;
-					clearPendingAssignment(conversationId);
-					setInlineAssignmentFeedback(null);
+					lastQueuedAssigneeIdsRef.current = committedIds;
+
+					const hasQueuedMutations = queuedMutationsRef.current.length > 0;
+					if (!hasQueuedMutations) {
+						pendingIdsRef.current = null;
+						clearPendingAssignment(conversationId);
+						setInlineAssignmentFeedback(null);
+						showSavedIndicator();
+					}
 				} catch (error) {
 					console.error("Assignment error:", error);
+					queuedMutationsRef.current = [];
 					rollbackToCommittedAssignment(error);
+					break;
 				}
 
-				const queuedNext = queuedActionsRef.current.shift();
-				if (queuedNext === undefined) break;
-				operatorId = queuedNext;
+				mutation = queuedMutationsRef.current.shift() ?? null;
 			}
 
 			processingRef.current = false;
@@ -284,68 +450,91 @@ export const ConversationAssign = ({
 			conversationId,
 			resolveAssigneeNames,
 			rollbackToCommittedAssignment,
+			showSavedIndicator,
 		],
 	);
 
-	const queueAssignment = useCallback(
-		(operatorId: string | null) => {
+	const queueMutation = useCallback(
+		(mutation: AssignmentMutation) => {
 			const baselineIds = pendingIdsRef.current ?? displayAssigneeIds;
-			const nextAssigneeIds = operatorId
-				? dedupeIds([...baselineIds, operatorId])
-				: [];
+			const nextAssigneeIds = applyMutationToIds(baselineIds, mutation);
 
-			if (processingRef.current && areIdsEqual(nextAssigneeIds, baselineIds)) {
-				setIsOpen(false);
+			if (areIdsEqual(nextAssigneeIds, baselineIds)) {
+				scheduleAutoClose();
 				return;
 			}
-
 			if (
 				processingRef.current &&
 				lastQueuedAssigneeIdsRef.current &&
 				areIdsEqual(nextAssigneeIds, lastQueuedAssigneeIdsRef.current)
 			) {
-				setIsOpen(false);
+				scheduleAutoClose();
 				return;
 			}
 
 			const nextAssigneeNames = nextAssigneeIds.length
 				? resolveAssigneeNames(nextAssigneeIds)
 				: [];
-
 			applyOptimisticAssignment(nextAssigneeIds, nextAssigneeNames);
 			lastQueuedAssigneeIdsRef.current = nextAssigneeIds;
-			setIsOpen(false);
+			scheduleAutoClose();
 
 			if (processingRef.current) {
-				queuedActionsRef.current.push(operatorId);
+				queuedMutationsRef.current.push(mutation);
 				return;
 			}
-			void runAssignmentQueue(operatorId);
+			void runAssignmentQueue(mutation);
 		},
 		[
 			applyOptimisticAssignment,
 			displayAssigneeIds,
 			resolveAssigneeNames,
 			runAssignmentQueue,
+			scheduleAutoClose,
 		],
 	);
 
+	const handleOperatorRowClick = useCallback(
+		(operatorId: string, isCurrentAssignee: boolean) => {
+			if (isCurrentAssignee) {
+				if (displayAssigneeIds.length <= 1) {
+					queueMutation({ type: "unassign" });
+					return;
+				}
+				queueMutation({ type: "remove_assignee", operatorId });
+				return;
+			}
+			queueMutation({ type: "assign", operatorId });
+		},
+		[displayAssigneeIds.length, queueMutation],
+	);
+
 	const handleUnassign = useCallback(() => {
-		queueAssignment(null);
-	}, [queueAssignment]);
+		queueMutation({ type: "unassign" });
+	}, [queueMutation]);
 
 	useEffect(() => {
-		if (!isOpen) return;
+		if (!isOpen) {
+			return;
+		}
 		let cancelled = false;
 
 		const fetchOperators = async () => {
 			setIsRefreshingOperators(true);
+			let visibleOperators = operatorsRef.current;
 			try {
 				const cached = await operatorCache
 					?.readCachedOperators()
 					.catch(() => []);
-				if (!cancelled && cached?.length) {
-					setOperators(cached);
+				const cachedOperators = normalizeOperatorList(
+					(cached ?? []).map((operator) => sanitizeOperatorInfo(operator)),
+				);
+				if (!cancelled && cachedOperators.length > 0) {
+					visibleOperators = mergeOperatorsStable(
+						visibleOperators,
+						cachedOperators,
+					);
+					setOperators(visibleOperators);
 				}
 
 				const response = await fetch("/api/workspaces/operators", {
@@ -366,18 +555,25 @@ export const ConversationAssign = ({
 				const payload = (await response.json()) as {
 					operators?: OperatorInfo[];
 				};
-				const nextOperators = (payload.operators ?? []).map((operator) =>
-					sanitizeOperatorInfo(operator),
+				const authoritativeOperators = normalizeOperatorList(
+					(payload.operators ?? []).map((operator) =>
+						sanitizeOperatorInfo(operator),
+					),
 				);
+				const stableOperators = mergeOperatorsStable(
+					visibleOperators,
+					authoritativeOperators,
+				);
+				visibleOperators = stableOperators;
 				if (!cancelled) {
-					setOperators(nextOperators);
+					setOperators(stableOperators);
 					setAuthoritativeOperatorIds(
-						new Set(nextOperators.map((operator) => operator.id)),
+						new Set(authoritativeOperators.map((operator) => operator.id)),
 					);
 				}
-				await operatorCache.replaceCachedOperators(nextOperators);
+				await operatorCache.replaceCachedOperators(stableOperators);
 			} catch {
-				// Keep existing roster visible and retry on next open.
+				// Keep visible operators stable and retry on next open.
 			} finally {
 				if (!cancelled) {
 					setIsRefreshingOperators(false);
@@ -396,6 +592,39 @@ export const ConversationAssign = ({
 		const timer = window.setTimeout(() => searchInputRef.current?.focus(), 50);
 		return () => window.clearTimeout(timer);
 	}, [isOpen]);
+
+	useEffect(() => {
+		if (isOpen) {
+			return;
+		}
+		autoCloseArmedRef.current = false;
+		clearAutoCloseTimer();
+	}, [clearAutoCloseTimer, isOpen]);
+
+	useEffect(() => {
+		if (!isOpen) {
+			return;
+		}
+		const handlePointerMove = (event: PointerEvent) => {
+			pointerPositionRef.current = {
+				x: event.clientX,
+				y: event.clientY,
+			};
+			maybeAutoClose();
+		};
+		document.addEventListener("pointermove", handlePointerMove, true);
+		return () => {
+			document.removeEventListener("pointermove", handlePointerMove, true);
+		};
+	}, [isOpen, maybeAutoClose]);
+
+	useEffect(
+		() => () => {
+			clearSavedIndicatorTimer();
+			clearAutoCloseTimer();
+		},
+		[clearAutoCloseTimer, clearSavedIndicatorTimer],
+	);
 
 	const filteredOperators = useMemo(() => {
 		if (!search.trim()) return operators;
@@ -417,14 +646,39 @@ export const ConversationAssign = ({
 	const inlineFeedback = inlineAssignmentFeedback;
 
 	return (
-		<Popover open={isOpen} onOpenChange={setIsOpen}>
+		<Popover
+			open={isOpen}
+			onOpenChange={(nextOpen) => {
+				if (!nextOpen) {
+					closePopover();
+					return;
+				}
+				setIsOpen(true);
+			}}
+		>
 			<PopoverTrigger asChild>
 				<Button variant="outline" size="sm" className="gap-2 text-xs">
 					<ContactRoundIcon className="size-3.5" />
 					{assignLabel}
 				</Button>
 			</PopoverTrigger>
-			<PopoverContent className="w-80 p-0" align="end" sideOffset={8}>
+			<PopoverContent
+				ref={popoverContentRef}
+				className="relative w-80 p-0"
+				align="end"
+				sideOffset={8}
+				onWheel={() => {
+					scheduleAutoClose();
+				}}
+			>
+				{saveIndicator === "saved" ? (
+					<div
+						data-testid="assignment-saved-indicator"
+						className="pointer-events-none absolute right-2 top-2 z-10 rounded-full border border-emerald-200 bg-emerald-50 p-1 text-emerald-700 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-300"
+					>
+						<CheckIcon className="size-3" />
+					</div>
+				) : null}
 				<div className="space-y-0">
 					{shouldShowSearch ? (
 						<div className="border-b border-border p-2">
@@ -460,6 +714,7 @@ export const ConversationAssign = ({
 									const canAssignOperator = enforceAuthoritativeRoster
 										? authoritativeOperatorIds.has(operator.id)
 										: true;
+									const canInteract = isCurrentAssignee || canAssignOperator;
 
 									return (
 										<button
@@ -467,12 +722,15 @@ export const ConversationAssign = ({
 											type="button"
 											className={`relative flex min-h-10 w-full items-center gap-2 rounded-md px-2 py-2 text-left text-xs transition-colors hover:bg-accent ${
 												isCurrentAssignee
-													? "bg-emerald-50 text-emerald-900 before:absolute before:left-0 before:bottom-1.5 before:top-1.5 before:w-[3px] before:rounded-r before:bg-emerald-500 hover:bg-emerald-50 dark:bg-emerald-500/10 dark:text-emerald-100 dark:hover:bg-emerald-500/15"
+													? "bg-emerald-50 text-emerald-900 before:absolute before:bottom-1.5 before:left-0 before:top-1.5 before:w-[3px] before:rounded-r before:bg-emerald-500 hover:bg-emerald-50 dark:bg-emerald-500/10 dark:text-emerald-100 dark:hover:bg-emerald-500/15"
 													: ""
 											}`}
-											disabled={!canAssignOperator}
+											disabled={!canInteract}
 											onClick={() => {
-												if (canAssignOperator) queueAssignment(operator.id);
+												if (!canInteract) {
+													return;
+												}
+												handleOperatorRowClick(operator.id, isCurrentAssignee);
 											}}
 										>
 											<Avatar className="size-6">

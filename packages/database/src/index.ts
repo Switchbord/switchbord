@@ -301,6 +301,7 @@ export {
 	materializeCampaignRecipients,
 	previewCampaignMaterialization,
 	recordWhatsappFlowEvent,
+	removeConversationAssigneeFromOperator,
 	removeLabelFromConversationInWorkspace,
 	replayWebhookEvent,
 	resendWorkspaceInvite,
