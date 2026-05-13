@@ -145,7 +145,7 @@ describe("ConversationAssign cached operator menu", () => {
 		await waitFor(() => expect(cacheState.replaceCalls).toBe(1));
 	});
 
-	it("keeps additive optimistic label and sends queued assign + remove-assignee mutations", async () => {
+	it("coalesces queued additive clicks to the latest target assignee set", async () => {
 		cacheState.cached = [
 			cachedOperator("operator-1", "First Operator"),
 			cachedOperator("operator-2", "Second Operator"),
@@ -253,7 +253,7 @@ describe("ConversationAssign cached operator menu", () => {
 			useInboxStore.getState().pendingAssignments["conv-1"],
 		).toBeUndefined();
 	});
-	it("coalesces rapid assign-then-unassign-then-assign clicks while request is in flight", async () => {
+	it("coalesces rapid assign-then-unassign-then-assign clicks to no redundant requests", async () => {
 		cacheState.cached = [cachedOperator("operator-1", "First Operator")];
 		const assignCalls: Array<{ intent?: string; operatorId?: string }> = [];
 		const firstAssignDeferred = createDeferred<Response>();
@@ -332,8 +332,6 @@ describe("ConversationAssign cached operator menu", () => {
 		await waitFor(() =>
 			expect(assignCalls).toEqual([
 				{ intent: "assign", operatorId: "operator-1" },
-				{ intent: "unassign", operatorId: undefined },
-				{ intent: "assign", operatorId: "operator-1" },
 			]),
 		);
 		await waitFor(() =>
@@ -392,12 +390,13 @@ describe("ConversationAssign cached operator menu", () => {
 			throw new Error("missing_first_operator_row");
 		}
 		fireEvent.click(firstOperator);
-		expect(await screen.findByText("Saving…")).toBeTruthy();
+		expect((await screen.findAllByText("Saving…")).length).toBeGreaterThan(0);
 
 		firstAssignDeferred.resolve(
 			Response.json({ error: "assignment_failed" }, { status: 500 }),
 		);
 		await waitFor(() => expect(screen.getByText(/Sync failed:/)).toBeTruthy());
+		expect(screen.getAllByText("Failed").length).toBeGreaterThan(0);
 		expect(screen.getByText(/HTTP 500/)).toBeTruthy();
 
 		const retryButtons = screen.getAllByRole("button", {
@@ -410,7 +409,7 @@ describe("ConversationAssign cached operator menu", () => {
 		}
 		fireEvent.click(retryOperatorButton);
 		await waitFor(() => expect(screen.queryByText(/Sync failed:/)).toBeNull());
-		expect(screen.getByText("Saving…")).toBeTruthy();
+		expect(screen.getAllByText("Saving…").length).toBeGreaterThan(0);
 
 		secondAssignDeferred.resolve(Response.json({ success: true }));
 		await waitFor(() =>
@@ -423,6 +422,94 @@ describe("ConversationAssign cached operator menu", () => {
 			{ intent: "assign", operatorId: "operator-1" },
 			{ intent: "assign", operatorId: "operator-1" },
 		]);
+	});
+
+	it("keeps undo visible after a destructive assignment save and applies it", async () => {
+		cacheState.cached = [
+			cachedOperator("operator-1", "First Operator"),
+			cachedOperator("operator-2", "Second Operator"),
+		];
+		const assignCalls: Array<{ intent?: string; operatorId?: string }> = [];
+		global.fetch = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+			const url = String(input);
+			if (url === "/api/workspaces/operators") {
+				return Promise.resolve(Response.json({ operators: cacheState.cached }));
+			}
+			if (url.includes("/api/conversations/conv-1/assign")) {
+				const body =
+					typeof init?.body === "string" ? JSON.parse(init.body) : {};
+				assignCalls.push({ intent: body.intent, operatorId: body.operatorId });
+				return Promise.resolve(Response.json({ success: true }));
+			}
+			return Promise.resolve(Response.json({ success: true }));
+		}) as unknown as typeof fetch;
+
+		const assignees = [
+			{
+				id: "operator-1",
+				name: "First Operator",
+				email: "first@example.com",
+				avatar: undefined,
+				role: "agent" as const,
+			},
+			{
+				id: "operator-2",
+				name: "Second Operator",
+				email: "second@example.com",
+				avatar: undefined,
+				role: "agent" as const,
+			},
+		];
+		const { rerender } = renderWithIntl(
+			<ConversationAssign
+				conversationId="conv-1"
+				currentAssigneeId="operator-1"
+				currentAssigneeIds={["operator-1", "operator-2"]}
+				currentAssignees={assignees}
+			/>,
+		);
+
+		fireEvent.click(
+			screen.getByRole("button", { name: /First Operator, Second Operator/ }),
+		);
+		await waitFor(() =>
+			expect(screen.getAllByText("Remove").length).toBeGreaterThan(0),
+		);
+		const removeRows = await screen.findAllByRole("button", {
+			name: /First Operator/,
+		});
+		const removeFirstRow = removeRows.find((row) =>
+			(row.textContent ?? "").includes("Remove"),
+		);
+		expect(removeFirstRow).toBeTruthy();
+		if (!removeFirstRow) {
+			throw new Error("missing_remove_first_row");
+		}
+		fireEvent.click(removeFirstRow);
+
+		await waitFor(() =>
+			expect(assignCalls).toEqual([
+				{ intent: "remove_assignee", operatorId: "operator-1" },
+			]),
+		);
+		rerender(
+			<NextIntlClientProvider locale="en" messages={messages}>
+				<ConversationAssign
+					conversationId="conv-1"
+					currentAssigneeId="operator-2"
+					currentAssigneeIds={["operator-2"]}
+					currentAssignees={assignees}
+				/>
+			</NextIntlClientProvider>,
+		);
+		await waitFor(() => expect(screen.getByText("Undo")).toBeTruthy());
+		fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+		await waitFor(() =>
+			expect(assignCalls).toEqual([
+				{ intent: "remove_assignee", operatorId: "operator-1" },
+				{ intent: "assign", operatorId: "operator-1" },
+			]),
+		);
 	});
 
 	it("uses assignee names passed from conversation payload before roster fetch", () => {
@@ -505,7 +592,7 @@ describe("ConversationAssign cached operator menu", () => {
 		);
 	});
 
-	it("shows saved tick after successful assignment", async () => {
+	it("shows saved feedback on the trigger after successful assignment", async () => {
 		cacheState.cached = [cachedOperator("operator-1", "First Operator")];
 		global.fetch = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
 			const url = String(input);
@@ -543,6 +630,7 @@ describe("ConversationAssign cached operator menu", () => {
 		await waitFor(() =>
 			expect(screen.queryByTestId("assignment-saved-indicator")).toBeTruthy(),
 		);
+		expect(screen.getAllByText("Saved").length).toBeGreaterThan(0);
 	});
 
 	it("keeps menu open after click and closes after pointer leaves threshold post-debounce", async () => {
@@ -577,10 +665,10 @@ describe("ConversationAssign cached operator menu", () => {
 		}
 		fireEvent.click(optionRow);
 
-		expect(screen.queryByText("Unassign")).toBeTruthy();
+		expect(screen.queryByText("Unassign all")).toBeTruthy();
 		await new Promise((resolve) => window.setTimeout(resolve, 1050));
 		fireEvent.pointerMove(document, { clientX: 9999, clientY: 9999 });
-		await waitFor(() => expect(screen.queryByText("Unassign")).toBeNull());
+		await waitFor(() => expect(screen.queryByText("Unassign all")).toBeNull());
 	}, 10000);
 
 	it("keeps menu open while pointer remains within threshold after debounce", async () => {
@@ -626,7 +714,7 @@ describe("ConversationAssign cached operator menu", () => {
 		fireEvent.click(optionRow);
 		await new Promise((resolve) => window.setTimeout(resolve, 1050));
 		fireEvent.pointerMove(document, { clientX: 0, clientY: 0 });
-		expect(screen.queryByText("Unassign")).toBeTruthy();
+		expect(screen.queryByText("Unassign all")).toBeTruthy();
 		if (pendingOperatorRequest) {
 			await pendingOperatorRequest;
 		}
@@ -674,9 +762,9 @@ describe("ConversationAssign cached operator menu", () => {
 
 		await new Promise((resolve) => window.setTimeout(resolve, 1050));
 		fireEvent.pointerMove(document, { clientX: 9999, clientY: 9999 });
-		await waitFor(() => expect(screen.queryByText("Unassign")).toBeNull());
+		await waitFor(() => expect(screen.queryByText("Unassign all")).toBeNull());
 
-		fireEvent.click(screen.getByRole("button", { name: "Unassigned" }));
+		fireEvent.click(screen.getByRole("button", { name: /Unassigned/ }));
 		const reopenedSearch =
 			await screen.findByPlaceholderText("Search operators…");
 		expect((reopenedSearch as HTMLInputElement).value).toBe("");

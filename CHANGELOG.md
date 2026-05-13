@@ -4,6 +4,14 @@ All notable repository-level releases are tracked here. Dates are derived from t
 
 ## Unreleased
 
+## v0.16.03 — 2026-05-13
+
+- **fix(inbox):** move assignment dropdown save/error copy into the `inbox.assign` message namespace so new operator-facing status text is i18n-backed by English fallbacks instead of hardcoded component strings.
+- **fix(inbox):** keep assignment save confidence visible on the trigger after the popover closes with persistent Saved/Failed badges and aria-live status.
+- **fix(inbox):** make selected-assignee removal explicit with per-row remove affordances and an undo action after destructive assignment changes.
+- **perf(inbox):** coalesce queued assignment changes to the latest target assignee set while a request is in flight, reducing redundant PATCH chatter during rapid clicks.
+- **chore(linear):** add a self-contained Linear filing script for the follow-up transactional assignment persistence ticket.
+
 ## v0.16.02 — 2026-05-13
 
 - **fix(inbox):** remove assignment dropdown reshuffle by preserving a stable operator ordering across cached and authoritative roster refreshes, so options no longer jump after the menu first opens.

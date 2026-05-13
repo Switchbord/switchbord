@@ -57,26 +57,33 @@ interface ConversationAssignProps {
 const dedupeIds = (ids: readonly string[]) =>
 	Array.from(new Set(ids.filter(Boolean)));
 
-const ASSIGNMENT_PENDING_LABEL = "Saving…";
-const ASSIGNMENT_ERROR_LABEL = "Sync failed";
-const ASSIGNMENT_ERROR_INLINE_MESSAGE =
-	"Couldn't save assignment. Showing last saved assignees.";
-
 const areIdsEqual = (left: readonly string[], right: readonly string[]) =>
 	left.length === right.length &&
 	left.every((id, index) => id === right[index]);
 
-const formatAssignmentError = (error: string | undefined) => {
-	if (!error || error === "assignment_failed") {
-		return "Couldn't update assignment. Try again.";
+const buildMutationsBetweenStates = (
+	fromIds: readonly string[],
+	targetIds: readonly string[],
+): AssignmentMutation[] => {
+	if (areIdsEqual(fromIds, targetIds)) {
+		return [];
 	}
-	if (error.startsWith("assign_failed_")) {
-		const status = Number.parseInt(error.slice("assign_failed_".length), 10);
-		if (Number.isFinite(status)) {
-			return `Couldn't update assignment (HTTP ${status}). Try again.`;
+	if (targetIds.length === 0) {
+		return [{ type: "unassign" }];
+	}
+
+	const mutations: AssignmentMutation[] = [];
+	for (const targetId of targetIds) {
+		if (!fromIds.includes(targetId)) {
+			mutations.push({ type: "assign", operatorId: targetId });
 		}
 	}
-	return "Couldn't update assignment. Try again.";
+	for (const fromId of fromIds) {
+		if (!targetIds.includes(fromId)) {
+			mutations.push({ type: "remove_assignee", operatorId: fromId });
+		}
+	}
+	return mutations;
 };
 
 const applyMutationToIds = (
@@ -189,7 +196,7 @@ export const ConversationAssign = ({
 	const rosterByIdRef = useRef<ReadonlyMap<string, OperatorInfo>>(new Map());
 	const pendingIdsRef = useRef<readonly string[] | null>(null);
 	const processingRef = useRef(false);
-	const queuedMutationsRef = useRef<AssignmentMutation[]>([]);
+	const queuedTargetIdsRef = useRef<readonly string[] | null>(null);
 	const previousCommittedIdsRef = useRef<readonly string[]>([]);
 	const previousCommittedNamesRef = useRef<readonly string[]>([]);
 	const latestAssignChangeHandlerRef = useRef(onAssignChange);
@@ -198,6 +205,15 @@ export const ConversationAssign = ({
 		readonly tone: "status" | "error";
 		readonly message: string;
 	} | null>(null);
+	const [undoAssignment, setUndoAssignment] = useState<{
+		readonly assigneeIds: readonly string[];
+		readonly assigneeNames: readonly string[];
+	} | null>(null);
+	const undoAssignmentRef = useRef<{
+		readonly assigneeIds: readonly string[];
+		readonly assigneeNames: readonly string[];
+	} | null>(null);
+	const [triggerLiveMessage, setTriggerLiveMessage] = useState("");
 	const savedIndicatorTimerRef = useRef<number | null>(null);
 	const autoCloseTimerRef = useRef<number | null>(null);
 	const autoCloseArmedRef = useRef(false);
@@ -260,14 +276,35 @@ export const ConversationAssign = ({
 		}, 1000);
 	}, [clearAutoCloseTimer, isOpen, maybeAutoClose]);
 
+	const formatAssignmentError = useCallback(
+		(error: string | undefined) => {
+			if (!error || error === "assignment_failed") {
+				return t("errors.updateFailed");
+			}
+			if (error.startsWith("assign_failed_")) {
+				const status = Number.parseInt(
+					error.slice("assign_failed_".length),
+					10,
+				);
+				if (Number.isFinite(status)) {
+					return t("errors.updateFailedStatus", { status });
+				}
+			}
+			return t("errors.updateFailed");
+		},
+		[t],
+	);
+
 	const showSavedIndicator = useCallback(() => {
 		clearSavedIndicatorTimer();
 		setSaveIndicator("saved");
+		setTriggerLiveMessage(t("status.saved"));
 		savedIndicatorTimerRef.current = window.setTimeout(() => {
 			setSaveIndicator("idle");
+			setTriggerLiveMessage("");
 			savedIndicatorTimerRef.current = null;
-		}, 1200);
-	}, [clearSavedIndicatorTimer]);
+		}, 2500);
+	}, [clearSavedIndicatorTimer, t]);
 
 	useEffect(() => {
 		latestAssignChangeHandlerRef.current = onAssignChange;
@@ -344,9 +381,10 @@ export const ConversationAssign = ({
 			pendingIdsRef.current = nextAssigneeIds;
 			clearSavedIndicatorTimer();
 			setSaveIndicator("saving");
+			setTriggerLiveMessage(t("status.saving"));
 			setInlineAssignmentFeedback({
 				tone: "status",
-				message: ASSIGNMENT_PENDING_LABEL,
+				message: t("status.saving"),
 			});
 			setPendingAssignment(conversationId, {
 				assigneeIds: nextAssigneeIds,
@@ -358,7 +396,7 @@ export const ConversationAssign = ({
 				assigneeNames: nextAssigneeNames,
 			});
 		},
-		[clearSavedIndicatorTimer, conversationId, setPendingAssignment],
+		[clearSavedIndicatorTimer, conversationId, setPendingAssignment, t],
 	);
 
 	const rollbackToCommittedAssignment = useCallback(
@@ -369,6 +407,9 @@ export const ConversationAssign = ({
 				error instanceof Error ? error.message : "assignment_failed";
 			clearSavedIndicatorTimer();
 			setSaveIndicator("error");
+			setTriggerLiveMessage(t("status.failed"));
+			undoAssignmentRef.current = null;
+			setUndoAssignment(null);
 			pendingIdsRef.current = null;
 			lastQueuedAssigneeIdsRef.current = rollbackIds;
 			setPendingAssignment(conversationId, {
@@ -379,67 +420,93 @@ export const ConversationAssign = ({
 			});
 			setInlineAssignmentFeedback({
 				tone: "error",
-				message:
-					ASSIGNMENT_ERROR_LABEL +
-					": " +
-					ASSIGNMENT_ERROR_INLINE_MESSAGE +
-					" " +
-					formatAssignmentError(normalizedError),
+				message: t("status.syncFailedMessage", {
+					error: formatAssignmentError(normalizedError),
+				}),
 			});
 			void latestAssignChangeHandlerRef.current?.({
 				assigneeIds: rollbackIds,
 				assigneeNames: rollbackNames,
 			});
 		},
-		[clearSavedIndicatorTimer, conversationId, setPendingAssignment],
+		[
+			clearSavedIndicatorTimer,
+			conversationId,
+			formatAssignmentError,
+			setPendingAssignment,
+			t,
+		],
 	);
 
 	const runAssignmentQueue = useCallback(
-		async (initialMutation: AssignmentMutation) => {
+		async (initialMutations: readonly AssignmentMutation[]) => {
 			processingRef.current = true;
 			setIsSubmitting(true);
-			let mutation: AssignmentMutation | null = initialMutation;
+			let mutations: AssignmentMutation[] = [...initialMutations];
 
-			while (mutation) {
+			while (mutations.length > 0) {
 				try {
-					const response = await fetch(
-						`/api/conversations/${encodeURIComponent(conversationId)}/assign`,
-						{
-							method: "PATCH",
-							headers: { "Content-Type": "application/json" },
-							body: JSON.stringify(mutationToRequestBody(mutation)),
-						},
-					);
-					if (!response.ok) {
-						throw new Error(`assign_failed_${response.status}`);
+					let committedIds = previousCommittedIdsRef.current;
+					let committedNames = previousCommittedNamesRef.current;
+					for (const mutation of mutations) {
+						const response = await fetch(
+							`/api/conversations/${encodeURIComponent(conversationId)}/assign`,
+							{
+								method: "PATCH",
+								headers: { "Content-Type": "application/json" },
+								body: JSON.stringify(mutationToRequestBody(mutation)),
+							},
+						);
+						if (!response.ok) {
+							throw new Error(`assign_failed_${response.status}`);
+						}
+
+						committedIds = applyMutationToIds(committedIds, mutation);
+						committedNames = committedIds.length
+							? resolveAssigneeNames(committedIds)
+							: [];
 					}
 
-					const committedIds = applyMutationToIds(
-						previousCommittedIdsRef.current,
-						mutation,
-					);
-					const committedNames = committedIds.length
-						? resolveAssigneeNames(committedIds)
-						: [];
 					previousCommittedIdsRef.current = committedIds;
 					previousCommittedNamesRef.current = committedNames;
 					lastQueuedAssigneeIdsRef.current = committedIds;
 
-					const hasQueuedMutations = queuedMutationsRef.current.length > 0;
-					if (!hasQueuedMutations) {
-						pendingIdsRef.current = null;
-						clearPendingAssignment(conversationId);
-						setInlineAssignmentFeedback(null);
-						showSavedIndicator();
+					const queuedTargetIds = queuedTargetIdsRef.current;
+					if (queuedTargetIds) {
+						mutations = buildMutationsBetweenStates(
+							committedIds,
+							queuedTargetIds,
+						);
+						queuedTargetIdsRef.current = null;
+						if (mutations.length === 0) {
+							pendingIdsRef.current = null;
+							clearPendingAssignment(conversationId);
+							setInlineAssignmentFeedback(
+								undoAssignmentRef.current
+									? { tone: "status", message: t("status.saved") }
+									: null,
+							);
+							showSavedIndicator();
+							break;
+						}
+						continue;
 					}
+
+					pendingIdsRef.current = null;
+					clearPendingAssignment(conversationId);
+					setInlineAssignmentFeedback(
+						undoAssignmentRef.current
+							? { tone: "status", message: t("status.saved") }
+							: null,
+					);
+					showSavedIndicator();
+					break;
 				} catch (error) {
 					console.error("Assignment error:", error);
-					queuedMutationsRef.current = [];
+					queuedTargetIdsRef.current = null;
 					rollbackToCommittedAssignment(error);
 					break;
 				}
-
-				mutation = queuedMutationsRef.current.shift() ?? null;
 			}
 
 			processingRef.current = false;
@@ -451,6 +518,7 @@ export const ConversationAssign = ({
 			resolveAssigneeNames,
 			rollbackToCommittedAssignment,
 			showSavedIndicator,
+			t,
 		],
 	);
 
@@ -475,15 +543,27 @@ export const ConversationAssign = ({
 			const nextAssigneeNames = nextAssigneeIds.length
 				? resolveAssigneeNames(nextAssigneeIds)
 				: [];
+			const wasRemoval = nextAssigneeIds.length < baselineIds.length;
+			const previousAssigneeNames = baselineIds.length
+				? resolveAssigneeNames(baselineIds)
+				: [];
 			applyOptimisticAssignment(nextAssigneeIds, nextAssigneeNames);
+			const nextUndoAssignment = wasRemoval
+				? {
+						assigneeIds: baselineIds,
+						assigneeNames: previousAssigneeNames,
+					}
+				: null;
+			undoAssignmentRef.current = nextUndoAssignment;
+			setUndoAssignment(nextUndoAssignment);
 			lastQueuedAssigneeIdsRef.current = nextAssigneeIds;
 			scheduleAutoClose();
 
 			if (processingRef.current) {
-				queuedMutationsRef.current.push(mutation);
+				queuedTargetIdsRef.current = nextAssigneeIds;
 				return;
 			}
-			void runAssignmentQueue(mutation);
+			void runAssignmentQueue([mutation]);
 		},
 		[
 			applyOptimisticAssignment,
@@ -512,6 +592,36 @@ export const ConversationAssign = ({
 	const handleUnassign = useCallback(() => {
 		queueMutation({ type: "unassign" });
 	}, [queueMutation]);
+
+	const handleUndoAssignment = useCallback(() => {
+		if (!undoAssignment) {
+			return;
+		}
+		const targetIds = undoAssignment.assigneeIds;
+		const baselineIds = pendingIdsRef.current ?? displayAssigneeIds;
+		const mutations = buildMutationsBetweenStates(baselineIds, targetIds);
+		if (mutations.length === 0) {
+			undoAssignmentRef.current = null;
+			setUndoAssignment(null);
+			return;
+		}
+		applyOptimisticAssignment(targetIds, undoAssignment.assigneeNames);
+		undoAssignmentRef.current = null;
+		setUndoAssignment(null);
+		lastQueuedAssigneeIdsRef.current = targetIds;
+		scheduleAutoClose();
+		if (processingRef.current) {
+			queuedTargetIdsRef.current = targetIds;
+			return;
+		}
+		void runAssignmentQueue(mutations);
+	}, [
+		applyOptimisticAssignment,
+		displayAssigneeIds,
+		runAssignmentQueue,
+		scheduleAutoClose,
+		undoAssignment,
+	]);
 
 	useEffect(() => {
 		if (!isOpen) {
@@ -644,6 +754,23 @@ export const ConversationAssign = ({
 		filteredOperators.length > 15 ? "h-[33rem]" : "max-h-[33rem]";
 	const enforceAuthoritativeRoster = authoritativeOperatorIds.size > 0;
 	const inlineFeedback = inlineAssignmentFeedback;
+	const triggerStatusLabel =
+		saveIndicator === "saving"
+			? t("status.saving")
+			: saveIndicator === "saved"
+				? t("status.saved")
+				: saveIndicator === "error"
+					? t("status.failed")
+					: null;
+	const triggerAriaLabel = triggerStatusLabel
+		? `${assignLabel} — ${triggerStatusLabel}`
+		: assignLabel;
+	const triggerStatusTone =
+		saveIndicator === "error"
+			? "error"
+			: saveIndicator === "saved"
+				? "saved"
+				: "status";
 
 	return (
 		<Popover
@@ -657,9 +784,29 @@ export const ConversationAssign = ({
 			}}
 		>
 			<PopoverTrigger asChild>
-				<Button variant="outline" size="sm" className="gap-2 text-xs">
+				<Button
+					variant="outline"
+					size="sm"
+					className="gap-2 text-xs"
+					aria-label={triggerAriaLabel}
+				>
 					<ContactRoundIcon className="size-3.5" />
-					{assignLabel}
+					<span>{assignLabel}</span>
+					{triggerStatusLabel ? (
+						<span
+							role="status"
+							aria-live="polite"
+							className={`ml-1 rounded-full border px-1.5 py-0.5 text-[10px] ${
+								triggerStatusTone === "error"
+									? "border-red-200 bg-red-50 text-red-700 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-300"
+									: triggerStatusTone === "saved"
+										? "border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-300"
+										: "border-border bg-muted text-muted-foreground"
+							}`}
+						>
+							{triggerStatusLabel}
+						</span>
+					) : null}
 				</Button>
 			</PopoverTrigger>
 			<PopoverContent
@@ -744,7 +891,10 @@ export const ConversationAssign = ({
 												</div>
 											</div>
 											{isCurrentAssignee ? (
-												<CheckIcon className="size-3.5 shrink-0 text-emerald-600" />
+												<span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-[0.6rem] text-emerald-700 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-300">
+													<UserMinusIcon className="size-3" />
+													{t("removeOne")}
+												</span>
 											) : (
 												<Badge
 													variant="secondary"
@@ -790,17 +940,31 @@ export const ConversationAssign = ({
 									: "border-border text-muted-foreground"
 							}`}
 						>
-							{inlineFeedback.message}
+							<div className="flex items-center justify-between gap-2">
+								<span>{inlineFeedback.message}</span>
+								{undoAssignment ? (
+									<button
+										type="button"
+										className="rounded-sm text-[10px] font-medium text-foreground underline-offset-2 hover:underline"
+										onClick={handleUndoAssignment}
+									>
+										{t("undo")}
+									</button>
+								) : null}
+							</div>
 						</div>
 					) : null}
 
 					{isSubmitting ? (
 						<div className="sr-only" aria-live="polite">
-							{t("refreshing")}
+							{t("status.saving")}
 						</div>
 					) : null}
 				</div>
 			</PopoverContent>
+			<div className="sr-only" aria-live="polite">
+				{triggerLiveMessage}
+			</div>
 		</Popover>
 	);
 };
