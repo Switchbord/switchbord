@@ -3,6 +3,7 @@ import {
 	assignConversationToOperator,
 	broadcastEvent,
 	CONVERSATION_UPDATED,
+	removeConversationAssigneeFromOperator,
 	unassignConversationFromOperator,
 } from "@repo/database";
 import { NextResponse } from "next/server";
@@ -12,19 +13,36 @@ import { resolveOperatorWorkspaceAccessForRequest } from "@/lib/operator-access"
 const assignSchema = z
 	.object({
 		operatorId: z.string().uuid().optional(),
-		intent: z.enum(["assign", "unassign"]).optional(),
+		intent: z.enum(["assign", "unassign", "remove_assignee"]).optional(),
 	})
 	.refine(
-		(payload) => payload.intent !== "assign" || Boolean(payload.operatorId),
+		(payload) =>
+			payload.intent !== "assign" ||
+			(typeof payload.operatorId === "string" && payload.operatorId.length > 0),
 		{
 			message: "operatorId is required when assigning a conversation",
 			path: ["operatorId"],
 		},
 	)
-	.refine((payload) => payload.intent !== "unassign" || !payload.operatorId, {
-		message: "operatorId must be omitted when unassigning a conversation",
-		path: ["operatorId"],
-	});
+	.refine(
+		(payload) =>
+			payload.intent !== "remove_assignee" ||
+			(typeof payload.operatorId === "string" && payload.operatorId.length > 0),
+		{
+			message: "operatorId is required when removing a conversation assignee",
+			path: ["operatorId"],
+		},
+	)
+	.refine(
+		(payload) =>
+			payload.intent !== "unassign" ||
+			payload.operatorId === undefined ||
+			payload.operatorId === null,
+		{
+			message: "operatorId must be omitted when unassigning a conversation",
+			path: ["operatorId"],
+		},
+	);
 
 const resolveInboxAccess = async () => {
 	const authState = await auth();
@@ -84,32 +102,44 @@ export const PATCH = async (request: Request, context: RouteContext) => {
 			);
 		}
 		const { intent, operatorId } = parsed.data;
-		const isExplicitUnassign = intent === "unassign";
+		const normalizedOperatorId =
+			typeof operatorId === "string" ? operatorId.trim() : "";
+		if (
+			operatorId &&
+			(!normalizedOperatorId || normalizedOperatorId.length > 128)
+		) {
+			return NextResponse.json(
+				{ error: "invalid_operator_id" },
+				{ status: 400 },
+			);
+		}
 
-		if (isExplicitUnassign) {
+		let action: "assigned" | "unassigned" | "assignee_removed";
+		if (intent === "unassign") {
 			await unassignConversationFromOperator(
 				workspaceId,
 				normalizedConversationId,
 			);
-		} else if (operatorId) {
-			const normalizedOperatorId = operatorId.trim();
-			if (!normalizedOperatorId || normalizedOperatorId.length > 128) {
-				return NextResponse.json(
-					{ error: "invalid_operator_id" },
-					{ status: 400 },
-				);
-			}
-
+			action = "unassigned";
+		} else if (intent === "remove_assignee" && normalizedOperatorId) {
+			await removeConversationAssigneeFromOperator(
+				workspaceId,
+				normalizedConversationId,
+				normalizedOperatorId,
+			);
+			action = "assignee_removed";
+		} else if (normalizedOperatorId) {
 			await assignConversationToOperator(
 				workspaceId,
 				normalizedConversationId,
 				normalizedOperatorId,
 			);
+			action = "assigned";
 		} else {
 			return NextResponse.json(
 				{
 					error: "explicit_assignment_intent_required",
-					hint: "Send operatorId to assign or intent=unassign to unassign.",
+					hint: "Send operatorId to assign, intent=remove_assignee with operatorId, or intent=unassign.",
 				},
 				{ status: 400 },
 			);
@@ -118,7 +148,7 @@ export const PATCH = async (request: Request, context: RouteContext) => {
 		// BORD-203: Notify realtime subscribers that the conversation changed.
 		void broadcastEvent(workspaceId, CONVERSATION_UPDATED, {
 			conversationId: normalizedConversationId,
-			action: isExplicitUnassign ? "unassigned" : "assigned",
+			action,
 		});
 
 		return NextResponse.json({ success: true });
@@ -131,6 +161,21 @@ export const PATCH = async (request: Request, context: RouteContext) => {
 		}
 		if (error instanceof Error && error.message === "invalid_id") {
 			return NextResponse.json({ error: "invalid_id" }, { status: 400 });
+		}
+		if (
+			error instanceof Error &&
+			error.message.includes("operator_not_workspace_member")
+		) {
+			return NextResponse.json(
+				{ error: "operator_not_workspace_member" },
+				{ status: 400 },
+			);
+		}
+		if (error instanceof Error && error.message.includes(": not found")) {
+			return NextResponse.json(
+				{ error: "conversation_not_found" },
+				{ status: 404 },
+			);
 		}
 		console.error("[conversation-assign] Error:", error);
 		return NextResponse.json({ error: "assignment_failed" }, { status: 500 });

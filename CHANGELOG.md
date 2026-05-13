@@ -4,6 +4,15 @@ All notable repository-level releases are tracked here. Dates are derived from t
 
 ## Unreleased
 
+## v0.16.02 — 2026-05-13
+
+- **fix(inbox):** remove assignment dropdown reshuffle by preserving a stable operator ordering across cached and authoritative roster refreshes, so options no longer jump after the menu first opens.
+- **feat(inbox):** support explicit per-assignee toggling in the assignment menu with additive multi-assignee semantics, including `remove_assignee` intent wiring from UI → API → database adapter.
+- **fix(inbox):** make assignment interactions feel instant and reliable with optimistic queueing, saved-state checkmark feedback, and delayed auto-close that only dismisses after pointer exits a 10px threshold.
+- **fix(inbox):** normalize assignment error handling so expected domain failures map to clear 4xx responses (`operator_not_workspace_member`, `conversation_not_found`) instead of generic 500s.
+- **fix(inbox):** align operator workload/open-conversation counting to active inbox states (`open`, `waiting`) and exclude archived rows for consistent assignment load indicators.
+- **test(inbox):** expand route, adapter, and component coverage for remove-assignee intent, auto-close/search-reset behavior, optimistic coalescing, and stable-order refresh regressions.
+
 ## v0.16.01 — 2026-05-12
 
 - **feat(mobile):** add the first native Switchbord mobile skeleton under `apps/mobile`, wired as an Expo/React Native app for both Android and iOS with a pnpm-safe local entrypoint, platform identifiers, and workspace registration.

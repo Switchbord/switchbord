@@ -305,6 +305,7 @@ import {
 	getOperatorWorkload as getOperatorWorkloadRaw,
 	getWorkspaceOperators as getWorkspaceOperatorsRaw,
 	type OperatorWithLoad,
+	removeConversationAssignee as removeConversationAssigneeRaw,
 	unassignConversation as unassignConversationRaw,
 } from "./adapters/conversation-routing";
 import {
@@ -400,6 +401,18 @@ export const unassignConversationFromOperator = async (
 	return unassignConversationRaw(createAdminClient(), {
 		workspaceId,
 		conversationId,
+	});
+};
+
+export const removeConversationAssigneeFromOperator = async (
+	workspaceId: string,
+	conversationId: string,
+	operatorId: string,
+): Promise<void> => {
+	return removeConversationAssigneeRaw(createAdminClient(), {
+		workspaceId,
+		conversationId,
+		operatorId,
 	});
 };
 

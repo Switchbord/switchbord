@@ -135,6 +135,107 @@ export const unassignConversation = async (
 };
 
 /**
+ * Removes a single operator from a conversation's additive assignee set while
+ * preserving the legacy assignee_user_id compatibility column.
+ */
+export const removeConversationAssignee = async (
+	admin: SupabaseClient<Database>,
+	input: {
+		workspaceId: string;
+		conversationId: string;
+		operatorId: string;
+	},
+): Promise<void> => {
+	const conversationResult = await admin
+		.from("conversations")
+		.select("id, assignee_user_id")
+		.eq("id", input.conversationId)
+		.eq("workspace_id", input.workspaceId)
+		.maybeSingle();
+	if (conversationResult.error) {
+		throw new Error(
+			`remove assignee conversation ${input.conversationId}: ${conversationResult.error.message}`,
+		);
+	}
+	if (!conversationResult.data) {
+		throw new Error(
+			`remove assignee conversation ${input.conversationId}: not found`,
+		);
+	}
+
+	// biome-ignore lint/suspicious/noExplicitAny: conversation_assignees is pending generated types
+	const deleteResult = await (admin as any)
+		.from("conversation_assignees")
+		.delete()
+		.eq("workspace_id", input.workspaceId)
+		.eq("conversation_id", input.conversationId)
+		.eq("user_id", input.operatorId);
+	if (deleteResult.error) {
+		throw new Error(
+			`remove assignee conversation ${input.conversationId}: ${deleteResult.error.message}`,
+		);
+	}
+
+	// biome-ignore lint/suspicious/noExplicitAny: conversation_assignees is pending generated types
+	const remainingResult = await (admin as any)
+		.from("conversation_assignees")
+		.select("user_id, assigned_at")
+		.eq("workspace_id", input.workspaceId)
+		.eq("conversation_id", input.conversationId)
+		.order("assigned_at", { ascending: false });
+	if (remainingResult.error) {
+		throw new Error(
+			`remove assignee conversation ${input.conversationId}: ${remainingResult.error.message}`,
+		);
+	}
+
+	const remainingAssigneeIds = (remainingResult.data ?? [])
+		.map((row: { user_id?: unknown }) =>
+			typeof row.user_id === "string" ? row.user_id : null,
+		)
+		.filter(
+			(userId: string | null): userId is string =>
+				typeof userId === "string" && userId.length > 0,
+		);
+
+	const currentLegacyAssignee =
+		typeof conversationResult.data.assignee_user_id === "string"
+			? conversationResult.data.assignee_user_id
+			: null;
+	const nextLegacyAssignee = remainingAssigneeIds.includes(
+		currentLegacyAssignee ?? "",
+	)
+		? currentLegacyAssignee
+		: (remainingAssigneeIds[0] ?? null);
+
+	if (nextLegacyAssignee === currentLegacyAssignee) {
+		return;
+	}
+
+	const updateResult = await admin
+		.from("conversations")
+		.update({
+			assignee_user_id: nextLegacyAssignee,
+			updated_at: nowIso(),
+			// biome-ignore lint/suspicious/noExplicitAny: Supabase Realtime channel options type mismatch
+		} as any)
+		.eq("id", input.conversationId)
+		.eq("workspace_id", input.workspaceId)
+		.select("id")
+		.maybeSingle();
+	if (updateResult.error) {
+		throw new Error(
+			`remove assignee conversation ${input.conversationId}: ${updateResult.error.message}`,
+		);
+	}
+	if (!updateResult.data) {
+		throw new Error(
+			`remove assignee conversation ${input.conversationId}: not found`,
+		);
+	}
+};
+
+/**
  * Lists all operators (workspace members) in a workspace with their current
  * open conversation load (count of conversations where they are the assignee
  * and the status is not resolved/closed).
@@ -173,7 +274,7 @@ export const getWorkspaceOperators = async (
 		.from("conversations")
 		.select("assignee_user_id")
 		.eq("workspace_id", workspaceId)
-		.neq("status", "resolved")
+		.in("status", ["open", "waiting"])
 		.is("archived_at", null)
 		.in("assignee_user_id", memberIds);
 
@@ -323,7 +424,8 @@ export const getOperatorWorkload = async (
 		.select("id", { count: "exact", head: true })
 		.eq("workspace_id", input.workspaceId)
 		.eq("assignee_user_id", input.operatorId)
-		.neq("status", "resolved");
+		.in("status", ["open", "waiting"])
+		.is("archived_at", null);
 
 	if (result.error) {
 		throw new Error(`get operator workload: ${result.error.message}`);
