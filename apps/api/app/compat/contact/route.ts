@@ -1,4 +1,8 @@
 import { handleContactCompatibility } from "@/lib/compat-contact";
+import {
+	rejectUnauthorizedLegacyCompatRequest,
+	validateLegacyCompatSecret,
+} from "@/lib/legacy-compat-auth";
 import { resolveDefaultWorkspaceId } from "@/lib/workspace-resolver";
 
 // Simple in-memory rate limiter: max 100 requests per minute per IP
@@ -32,6 +36,10 @@ const getClientIp = (request: Request): string => {
 };
 
 export const POST = async (request: Request) => {
+	if (!validateLegacyCompatSecret(request)) {
+		return rejectUnauthorizedLegacyCompatRequest();
+	}
+
 	const ip = getClientIp(request);
 	if (!checkRateLimit(ip)) {
 		return Response.json({ error: "rate_limit_exceeded" }, { status: 429 });

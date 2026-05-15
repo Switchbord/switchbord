@@ -4,6 +4,12 @@ All notable repository-level releases are tracked here. Dates are derived from t
 
 ## Unreleased
 
+## v0.16.05 — 2026-05-15
+
+- **security(api):** require `x-switchbord-compat-secret` on legacy compatibility contact and journey-trigger routes before any default-workspace lookup or tenant write can occur.
+- **security(api):** let the explicitly route-authenticated legacy compatibility paths pass through middleware security headers to their route-level auth instead of relying on the shared internal API key.
+- **test(api):** extend compatibility route coverage for missing compatibility secret rejection while preserving the legacy happy-path contracts for signed callers.
+
 ## v0.16.04 — 2026-05-15
 
 - **security(public):** add an enforced OSS gitleaks workflow on pull requests and main pushes so public-repo secret scanning no longer depends on an optional disabled workflow.
