@@ -8,10 +8,10 @@
 // ---------------------------------------------------------------------------
 
 import { describe, expect, it } from "vitest";
-import futuraRepeatGuestV2 from "../../planning/futura/templates/futura_repeat_guest_check_it.v2.json" with {
+import futuraRepeatGuestV2 from "./src/__fixtures__/futura_repeat_guest_check_it.v2.json" with {
 	type: "json",
 };
-import futuraV11BonusExample from "../../planning/futura/templates/futura_v11_bonus_example.it.json" with {
+import futuraV11BonusExample from "./src/__fixtures__/futura_v11_bonus_example.it.json" with {
 	type: "json",
 };
 import { STARTER_TEMPLATES } from "./starter-templates";

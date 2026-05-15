@@ -385,7 +385,7 @@ Recommended repository layout:
     PLATFORM_ARCHITECTURE.md
     WEBHOOK_SPEC.md
     INTERNAL_API_SPEC.md
-  planning/
+  private planning material/
     linear/
       BACKLOG.yaml
       OPERATING_MODEL.md
@@ -845,7 +845,7 @@ The repo must always contain:
 - `docs/WEBHOOK_SPEC.md`
 - `docs/INTERNAL_API_SPEC.md`
 - `docs/CHARLES_FEATURE_MATRIX.md`
-- `planning/linear/README.md`
+- the Linear workspace
 
 Each feature PR must update docs if it changes runtime behavior, public interfaces, storage, or operational assumptions.
 
@@ -979,7 +979,7 @@ Must include:
 
 - `README.md`
 - `docs/CICD.md`
-- `planning/linear/README.md`
+- the Linear workspace
 - branch protection checklist
 
 Tests:
@@ -1480,7 +1480,7 @@ Scope:
 
 Output:
 
-- updated hardening issues in `planning/linear/BACKLOG.yaml` and synced Linear entries
+- updated hardening issues in Linear issues and synced Linear entries
 
 ### PR-034: Performance and Capacity Validation
 

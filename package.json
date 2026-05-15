@@ -1,6 +1,6 @@
 {
 	"name": "switchbord",
-	"version": "0.16.05",
+	"version": "0.16.06",
 	"private": true,
 	"description": "An open-source Whatsapp operations platform.",
 	"license": "MIT",
@@ -46,9 +46,6 @@
 		"bump-deps": "pnpm dlx npm-check-updates --deep -u && pnpm install",
 		"bump-ui": "pnpm dlx shadcn@latest add --all --overwrite -c packages/design-system",
 		"clean": "git clean -xdf node_modules",
-		"linear:sync": "node ./scripts/linear-sync.mjs",
-		"linear:sync:apply": "node ./scripts/linear-sync.mjs --apply",
-		"linear:sync:apply:with-updates": "node ./scripts/linear-sync.mjs --apply --seed-project-updates",
 		"release:tag": "pnpm release:hygiene && node ./scripts/tag-release.mjs",
 		"release:tag:push": "pnpm release:hygiene && node ./scripts/tag-release.mjs --push",
 		"worktree:new": "node ./scripts/create-worktree.mjs",

@@ -73,4 +73,4 @@ Repository helpers:
 
 - Mintlify documentation is the canonical narrative; keep `apps/docs` pages wired to `docs/*.md`.
 - Every change that touches runtime behavior must update at least one durable technical doc (`docs/PLATFORM_ARCHITECTURE.md`, `docs/WEBHOOK_SPEC.md`, `docs/INTERNAL_API_SPEC.md`, etc.).
-- Execution follow-ups and hardening findings belong in `planning/linear/BACKLOG.yaml` and synced Linear issues, not in one-off planning notes under `docs/`.
+- Execution follow-ups and hardening findings belong in Linear issues and synced Linear issues, not in one-off planning notes under `docs/`.

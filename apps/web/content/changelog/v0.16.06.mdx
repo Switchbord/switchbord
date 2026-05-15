@@ -1,0 +1,18 @@
+---
+title: v0.16.06
+version: v0.16.06
+date: 2026-05-15
+summary: Remove tracked planning scratch artifacts and private planning-dependent helper scripts from the public repository.
+---
+
+## What's improved
+
+- The tracked `planning/` scratch tree is removed from the public repository so campaign runbooks, internal research notes, template submission logs, and customer/partner-specific planning artifacts do not ship with the open-source codebase.
+- Helper scripts that depended on private `planning/` artifacts were removed with the scratch tree.
+- `.gitignore` already keeps future `planning/` scratch work untracked.
+
+## Verification
+
+- `pnpm release:hygiene`
+- `pnpm lint`
+- `gitleaks detect --source . --no-git --redact --verbose`

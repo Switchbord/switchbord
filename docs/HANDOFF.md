@@ -95,7 +95,7 @@ Env vars: WEBHOOK_SIGNATURE_SECRET, META_WEBHOOK_VERIFY_TOKEN, WHATSAPP_META_ACC
 INTERNAL_API_KEY.
 
 **Planning artifacts**
-planning/linear/ contains BACKLOG.yaml, project brief, and operating model. FU_SCORE file
+Linear  contains BACKLOG.yaml, project brief, and operating model. FU_SCORE file
 documents Andreessen-style startup scoring rubric applied to this project.
 
 ### SCAFFOLDED / INCOMPLETE

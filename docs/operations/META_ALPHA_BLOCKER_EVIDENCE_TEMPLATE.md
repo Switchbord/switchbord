@@ -3,13 +3,13 @@
 Use this template to capture execution evidence for Meta alpha blockers before moving issues to Done.
 
 Primary source context:
-- `planning/evaluations/2026-04-17-meta-surface-audit.md`
+- `Linear/public-launch audit notes`
 
 Operator usage:
-1. Copy this template into a dated execution note (example: `planning/progress/YYYY-MM-DD-meta-alpha-blockers.md`).
+1. Copy this template into a dated execution note (example: `a private execution note`).
 2. Fill every placeholder.
 3. Attach screenshots/log snippets and add links in the tables.
-4. Post a concise Linear comment using `planning/linear/META_ALPHA_BLOCKER_LINEAR_COMMENT_TEMPLATE.md`.
+4. Post a concise Linear comment using `Linear META_ALPHA_BLOCKER_LINEAR_COMMENT_TEMPLATE.md`.
 
 ---
 

@@ -34,7 +34,7 @@ Start with:
 
 - `README.md`
 - `apps/docs/contributing/architecture.mdx`
-- `planning/linear/README.md`
+- the Linear workspace
 
 ### 2. Prefer one owner per concern
 
