@@ -50,10 +50,7 @@ describe("validateWhatsappFlowJson", () => {
 	it("accepts the Futura starter Flow JSON", () => {
 		const flow = JSON.parse(
 			readFileSync(
-				join(
-					process.cwd(),
-					"../../planning/flows/futura_quote_interest.flow.json",
-				),
+				join(process.cwd(), "src/__fixtures__/futura_quote_interest.flow.json"),
 				"utf8",
 			),
 		) as unknown;

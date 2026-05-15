@@ -1,6 +1,6 @@
 ---
 name: gb-linear-execution
-description: Use when working in switchbord on roadmap organization, issue slicing, milestones, or Linear sync. Keeps planning work anchored to planning/linear and the current GB team in Linear instead of creating parallel planning docs.
+description: Use when working in switchbord on roadmap organization, issue slicing, milestones, or Linear sync. Keeps planning work anchored to Linear and the current GB team in Linear instead of creating parallel planning docs.
 ---
 
 # GB Linear Execution
@@ -15,20 +15,20 @@ Use this skill when a task touches:
 
 ## First reads
 
-- `planning/linear/README.md`
-- `planning/linear/OPERATING_MODEL.md`
-- `planning/linear/PROJECT_BRIEF.md`
-- `planning/linear/BACKLOG.yaml`
-- `planning/linear/ISSUE_TEMPLATES.md`
+- the Linear workspace
+- the Linear workspace
+- the Linear workspace
+- Linear issues
+- Linear issue templates
 - `apps/docs/operations/linear-planning.mdx`
 
 ## Core rules
 
-- treat `planning/linear/*` as the canonical planning pack
+- treat Linear as the canonical planning pack
 - treat long-form docs in `docs/` as source material, not the day-to-day execution surface
 - do not create new roadmap docs if the change belongs in an initiative, project, milestone, issue, or project document
 - prefer outcome-based projects and PR-sized issues
-- keep planning changes syncable through `pnpm linear:sync`
+- keep planning changes in Linear instead of repo-tracked scratch docs
 - treat project `Overview` documents as the default Linear doc surface; do not spray placeholder updates into every project
 - before starting a substantial coding slice, identify the active Linear issue and move it to `In Progress` if it is the current execution focus
 - after landing code, mark clearly completed issues `Done`, move partial follow-ons to `In Progress` or `Backlog`, and collapse obvious duplicates instead of leaving stale parallel issues
@@ -45,26 +45,26 @@ Use this skill when a task touches:
 
 - current workspace organization: `gb-wap`
 - current execution team: `GB`
-- initiatives, projects, milestones, project `Overview` documents, labels, and seed issues are imported from `planning/linear/BACKLOG.yaml`
+- initiatives, projects, milestones, project `Overview` documents, labels, and seed issues are imported from Linear issues
 
 ## Commands
 
 Preview the next sync:
 
 ```bash
-pnpm linear:sync
+Linear issue/project workflows
 ```
 
 Apply the sync:
 
 ```bash
-pnpm linear:sync:apply
+Linear issue/project workflows:apply
 ```
 
 Apply the sync and seed one initial project update when a project has none:
 
 ```bash
-pnpm linear:sync:apply:with-updates
+Linear issue/project workflows:apply:with-updates
 ```
 
 ## Practical guidance
@@ -75,5 +75,5 @@ pnpm linear:sync:apply:with-updates
 - only tighten skill enforcement after the planning pack reflects the real workspace shape
 - treat a discovery as substantial when it blocks the current slice, forces cross-surface follow-up, reveals parity drift, or requires an architectural decision outside the current PR
 - prefer updating an existing Linear issue when the discovery is already in scope; otherwise create a new issue in the relevant project or triage lane
-- when reviewing Linear health, compare live issue and project state against the implemented repo state, not just `planning/linear/BACKLOG.yaml`
+- when reviewing Linear health, compare live issue and project state against the implemented repo state, not just Linear issues
 - when auth or access-control work lands, prefer one closed issue for the shipped behavior plus one clearly-scoped follow-up issue over leaving a broad access item half-open

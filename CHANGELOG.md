@@ -4,6 +4,11 @@ All notable repository-level releases are tracked here. Dates are derived from t
 
 ## Unreleased
 
+## v0.16.06 — 2026-05-15
+
+- **security(public):** remove the tracked `planning/` scratch tree from the public repository so campaign runbooks, internal research notes, template submission logs, and customer/partner-specific planning artifacts no longer ship with the open-source codebase.
+- **chore(public):** remove repo scripts that depended on private `planning/` artifacts, including the Linear seed sync script and Futura flow seeding helper.
+
 ## v0.16.05 — 2026-05-15
 
 - **security(api):** require `x-switchbord-compat-secret` on legacy compatibility contact and journey-trigger routes before any default-workspace lookup or tenant write can occur.
@@ -263,7 +268,7 @@ Current mismatch to fix after this PR: only `v0.0.1` exists as a git tag, while 
 ## v0.15.31 — 2026-05-04
 
 ### Added
-- Manual Futura campaign responder pilot runner script (`scripts/run-futura-campaign-responder-pilot.mjs`): dry-run by default, orchestrates classifier → AI executor → draft finalizer, workspace-scoped exclusion filters, outbound-message invariant check, and audit summary. Operator runbook at `planning/operations/2026-05-04-futura-draft-responder-pilot.md`.
+- Manual Futura campaign responder pilot runner script (`scripts/run-futura-campaign-responder-pilot.mjs`): dry-run by default, orchestrates classifier → AI executor → draft finalizer, workspace-scoped exclusion filters, outbound-message invariant check, and audit summary. Operator runbook at `the private Futura draft responder pilot runbook`.
 
 ## v0.15.30 — 2026-05-04
 
@@ -310,7 +315,7 @@ Current mismatch to fix after this PR: only `v0.0.1` exists as a git tag, while 
 - Server-synced notification preferences: `soundEnabled`, `soundVariant`, and `visualEnabled` now persist to the workspace member JSONB preferences column alongside `popupEnabled`. No database migration required.
 - Notification diagnostics panel in user settings — collapsible card showing browser permission status, device record state, local preferences, tab visibility, and a test sound button.
 - Sound alerts toggle, sound variant selector (pop/ding/soft), and visual badge toggle in the user settings Notifications card.
-- Notification stack handoff document at `planning/design/2026-05-03-notification-stack-handoff.md`.
+- Notification stack handoff document at the notification stack handoff.
 
 ## v0.15.20 — 2026-05-03
 

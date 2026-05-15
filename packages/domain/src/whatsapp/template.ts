@@ -1,7 +1,7 @@
 /**
  * WhatsApp Template Builder — domain types.
  *
- * Source of truth: planning/design/2026-04-17-whatsapp-template-flow-research.md §1
+ * Source of truth: Meta message_templates payload conventions. Historical planning notes are not shipped in the public repo.
  * Graph API baseline: v25.0. These types mirror Meta's message_templates payload.
  *
  * NB: the Switchbord DB `Template` row uses a smaller legacy shape (lowercase

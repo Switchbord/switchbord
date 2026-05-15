@@ -12,10 +12,7 @@ type FuturaJourneyPlan = {
 
 const plan = JSON.parse(
 	readFileSync(
-		join(
-			process.cwd(),
-			"../../planning/campaigns/futura-flow-followup-journey.json",
-		),
+		join(process.cwd(), "src/__fixtures__/futura-flow-followup-journey.json"),
 		"utf8",
 	),
 ) as FuturaJourneyPlan;
