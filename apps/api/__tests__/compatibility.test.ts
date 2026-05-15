@@ -14,6 +14,17 @@ const journeyParams = Promise.resolve({
 
 const emarsysWebhookUrl =
 	"http://localhost/api/v0/webhooks/incoming/emarsys/custom_external_event?w=ws-test";
+const legacyJourneyUrl =
+	"http://localhost/webhooks/v0/rest-trigger/organization/org-1/flow/flow-1/trigger?w=ws-test";
+const legacyContactUrl = "http://localhost/api/v1beta/contact";
+
+const compatHeaders = (secret = "test-secret") => {
+	vi.stubEnv("SWITCHBORD_LEGACY_COMPAT_SECRET", "test-secret");
+	return {
+		"content-type": "application/json",
+		"x-switchbord-compat-secret": secret,
+	};
+};
 
 const emarsysHeaders = (secret = "test-secret") => {
 	vi.stubEnv("EMARSYS_WEBHOOK_SECRET", "test-secret");
@@ -33,7 +44,7 @@ afterEach(() => {
 
 test("legacy contact endpoint preserves the charles-style contract", async () => {
 	const response = await putLegacyContact(
-		new Request("http://localhost/api/v1beta/contact", {
+		new Request(legacyContactUrl, {
 			body: JSON.stringify({
 				external_reference_id: "contact-42",
 				phone_number: "+155****0111",
@@ -42,9 +53,7 @@ test("legacy contact endpoint preserves the charles-style contract", async () =>
 				},
 				source_type: "crm",
 			}),
-			headers: {
-				"content-type": "application/json",
-			},
+			headers: compatHeaders(),
 			method: "PUT",
 		}),
 	);
@@ -64,19 +73,14 @@ test("legacy contact endpoint preserves the charles-style contract", async () =>
 
 test("legacy journey endpoint queues a trigger job with a charles-style response", async () => {
 	const response = await postLegacyJourneyTrigger(
-		new Request(
-			"http://localhost/webhooks/v0/rest-trigger/organization/org-1/flow/flow-1/trigger?w=ws-test",
-			{
-				body: JSON.stringify({
-					first_name: "Max",
-					phone_number: "491573758431",
-				}),
-				headers: {
-					"content-type": "application/json",
-				},
-				method: "POST",
-			},
-		),
+		new Request(legacyJourneyUrl, {
+			body: JSON.stringify({
+				first_name: "Max",
+				phone_number: "491573758431",
+			}),
+			headers: compatHeaders(),
+			method: "POST",
+		}),
 		{ params: journeyParams },
 	);
 	const payload = (await response.json()) as {
@@ -129,19 +133,50 @@ test("emarsys webhook endpoint accepts custom events and queues processing", asy
 	expect(payload.requestId).toBeTruthy();
 });
 
+test("legacy contact endpoint returns 401 without compat secret", async () => {
+	const response = await putLegacyContact(
+		new Request(legacyContactUrl, {
+			body: JSON.stringify({
+				phone_number: "+155****0111",
+			}),
+			headers: {
+				"content-type": "application/json",
+			},
+			method: "PUT",
+		}),
+	);
+
+	expect(response.status).toBe(401);
+});
+
+test("legacy journey endpoint returns 401 without compat secret", async () => {
+	const response = await postLegacyJourneyTrigger(
+		new Request(legacyJourneyUrl, {
+			body: JSON.stringify({
+				phone_number: "491573758431",
+			}),
+			headers: {
+				"content-type": "application/json",
+			},
+			method: "POST",
+		}),
+		{ params: journeyParams },
+	);
+
+	expect(response.status).toBe(401);
+});
+
 // ---------------------------------------------------------------------------
 // Contact endpoint — negative / edge cases
 // ---------------------------------------------------------------------------
 
 test("legacy contact endpoint returns 400 when phone_number is missing", async () => {
 	const response = await putLegacyContact(
-		new Request("http://localhost/api/v1beta/contact", {
+		new Request(legacyContactUrl, {
 			body: JSON.stringify({
 				external_reference_id: "contact-42",
 			}),
-			headers: {
-				"content-type": "application/json",
-			},
+			headers: compatHeaders(),
 			method: "PUT",
 		}),
 	);
@@ -157,11 +192,9 @@ test("legacy contact endpoint returns 400 when phone_number is missing", async (
 
 test("legacy contact endpoint returns 400 for empty body", async () => {
 	const response = await putLegacyContact(
-		new Request("http://localhost/api/v1beta/contact", {
+		new Request(legacyContactUrl, {
 			body: "{}",
-			headers: {
-				"content-type": "application/json",
-			},
+			headers: compatHeaders(),
 			method: "PUT",
 		}),
 	);
@@ -175,13 +208,11 @@ test("legacy contact endpoint returns 400 for empty body", async () => {
 
 test("legacy contact endpoint returns 400 for empty phone_number", async () => {
 	const response = await putLegacyContact(
-		new Request("http://localhost/api/v1beta/contact", {
+		new Request(legacyContactUrl, {
 			body: JSON.stringify({
 				phone_number: "",
 			}),
-			headers: {
-				"content-type": "application/json",
-			},
+			headers: compatHeaders(),
 			method: "PUT",
 		}),
 	);
@@ -195,18 +226,13 @@ test("legacy contact endpoint returns 400 for empty phone_number", async () => {
 
 test("legacy journey endpoint returns 400 when phone_number is missing", async () => {
 	const response = await postLegacyJourneyTrigger(
-		new Request(
-			"http://localhost/webhooks/v0/rest-trigger/organization/org-1/flow/flow-1/trigger?w=ws-test",
-			{
-				body: JSON.stringify({
-					first_name: "Max",
-				}),
-				headers: {
-					"content-type": "application/json",
-				},
-				method: "POST",
-			},
-		),
+		new Request(legacyJourneyUrl, {
+			body: JSON.stringify({
+				first_name: "Max",
+			}),
+			headers: compatHeaders(),
+			method: "POST",
+		}),
 		{ params: journeyParams },
 	);
 
@@ -221,16 +247,11 @@ test("legacy journey endpoint returns 400 when phone_number is missing", async (
 
 test("legacy journey endpoint returns 400 for empty body", async () => {
 	const response = await postLegacyJourneyTrigger(
-		new Request(
-			"http://localhost/webhooks/v0/rest-trigger/organization/org-1/flow/flow-1/trigger?w=ws-test",
-			{
-				body: "{}",
-				headers: {
-					"content-type": "application/json",
-				},
-				method: "POST",
-			},
-		),
+		new Request(legacyJourneyUrl, {
+			body: "{}",
+			headers: compatHeaders(),
+			method: "POST",
+		}),
 		{ params: journeyParams },
 	);
 

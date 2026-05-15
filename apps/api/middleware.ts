@@ -18,6 +18,10 @@ const CORS_ALLOWED_HEADERS =
 const CORS_MAX_AGE = "86400";
 const ROUTE_AUTHENTICATED_PREFIXES = [
 	"/api/v0/webhooks/incoming/emarsys/custom_external_event",
+	"/api/v1beta/contact",
+	"/compat/contact",
+	"/compat/journey-trigger",
+	"/webhooks/v0/rest-trigger",
 ];
 const applyCorsHeaders = (
 	response: NextResponse,
