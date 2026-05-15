@@ -1,0 +1,17 @@
+title = "Switchbord gitleaks configuration"
+
+[allowlist]
+description = "Repository-wide false positives for tests, public client keys, and non-secret workflow identifiers. Historical leaked env files must still be purged separately."
+regexTarget = "match"
+regexes = [
+  '''(?i)idempotency[-_]?key''',
+  '''(?i)journeyKey''',
+  '''(?i)flow_key''',
+  '''NEXT_PUBLIC_[A-Z0-9_]*KEY''',
+  '''sentry_key''',
+  '''key:\s*"test-[^"]+"''',
+]
+paths = [
+  '''(^|/)__tests__/''',
+  '''\.test\.tsx?$''',
+]

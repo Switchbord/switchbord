@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
 import {
 	queueOutboxJob,
 	recordWebhookEvent,
@@ -69,16 +69,25 @@ const emarsysEventSchema = z
 		"event_name must not contain whitespace.",
 	);
 
+const digestSecret = (value: string) =>
+	createHash("sha256").update(value).digest();
+
 const validateEmarsysSecret = (request: Request) => {
 	const configuredSecret = process.env.EMARSYS_WEBHOOK_SECRET;
 
 	if (!configuredSecret) {
-		return true;
+		return false;
 	}
 
-	const url = new URL(request.url);
+	const providedSecret = request.headers.get("x-emarsys-webhook-secret");
+	if (!providedSecret) {
+		return false;
+	}
 
-	return url.searchParams.get("secret") === configuredSecret;
+	return timingSafeEqual(
+		digestSecret(providedSecret),
+		digestSecret(configuredSecret),
+	);
 };
 
 export const handleEmarsysWebhook = async (

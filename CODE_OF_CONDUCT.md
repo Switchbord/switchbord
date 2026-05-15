@@ -32,7 +32,7 @@ They may remove, edit, or reject contributions and participation that violate th
 
 If you experience or witness unacceptable behavior, report it privately to:
 
-- security@gbvai.dev
+- security@switchbord.ai
 
 If the issue is not security-related, include enough context for maintainers to investigate and respond fairly.
 

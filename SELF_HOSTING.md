@@ -17,7 +17,7 @@ For the hosted cloud offering see app.switchbord.ai.
 ## 1. Clone and install
 
 ```bash
-git clone https://github.com/GBVAI/switchbord.git
+git clone https://github.com/Switchbord/switchbord.git
 cd switchbord
 pnpm install
 ```

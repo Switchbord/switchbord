@@ -4,6 +4,14 @@ All notable repository-level releases are tracked here. Dates are derived from t
 
 ## Unreleased
 
+## v0.16.04 — 2026-05-15
+
+- **security(public):** add an enforced OSS gitleaks workflow on pull requests and main pushes so public-repo secret scanning no longer depends on an optional disabled workflow.
+- **security(api):** require Emarsys compatibility webhooks to present `x-emarsys-webhook-secret`, fail closed when the server secret is missing, and reject query-string secrets.
+- **security(api):** compare the shared internal API key using hashed constant-time comparison in middleware instead of raw string equality.
+- **security(meta):** stop putting the workspace Meta access token in the settings validation Graph URL; the route now sends it in the `Authorization` header.
+- **chore(public):** update public repository and security-contact links from GBVAI to Switchbord and upgrade Next.js to 16.2.6 across the workspace.
+
 ## v0.16.03 — 2026-05-13
 
 - **fix(inbox):** move assignment dropdown save/error copy into the `inbox.assign` message namespace so new operator-facing status text is i18n-backed by English fallbacks instead of hardcoded component strings.

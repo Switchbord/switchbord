@@ -16,6 +16,9 @@ const CORS_ALLOWED_METHODS = "GET, POST, DELETE, OPTIONS";
 const CORS_ALLOWED_HEADERS =
 	"Content-Type, Authorization, X-API-Key, X-Workspace-Id, X-Actor-Id, X-Switchbord-Workspace-Id, X-Switchbord-Signature, X-Switchbord-Widget-Origin, X-Switchbord-Direct-Chat, X-Switchbord-Session-Token, Idempotency-Key, X-Idempotency-Key";
 const CORS_MAX_AGE = "86400";
+const ROUTE_AUTHENTICATED_PREFIXES = [
+	"/api/v0/webhooks/incoming/emarsys/custom_external_event",
+];
 const applyCorsHeaders = (
 	response: NextResponse,
 	origin: string | null,
@@ -32,6 +35,32 @@ const applyCorsHeaders = (
 	response.headers.set("Access-Control-Allow-Headers", CORS_ALLOWED_HEADERS);
 	response.headers.set("Access-Control-Max-Age", CORS_MAX_AGE);
 	return response;
+};
+
+const hashApiKey = async (value: string) => {
+	const encoded = new TextEncoder().encode(value);
+	return new Uint8Array(await crypto.subtle.digest("SHA-256", encoded));
+};
+
+const hasValidInternalApiKey = async (
+	providedKey: string | null,
+	expectedKey: string,
+) => {
+	if (!providedKey) {
+		return false;
+	}
+
+	const [providedHash, expectedHash] = await Promise.all([
+		hashApiKey(providedKey),
+		hashApiKey(expectedKey),
+	]);
+
+	let difference = providedHash.length ^ expectedHash.length;
+	for (let index = 0; index < expectedHash.length; index += 1) {
+		difference |= providedHash[index] ^ expectedHash[index];
+	}
+
+	return difference === 0;
 };
 
 /**
@@ -124,8 +153,13 @@ export const middleware = async (request: NextRequest) => {
 
 	const providedKey = bearerToken ?? xApiKey;
 
-	// /api/v1/* and /widgets/* routes use their own route-level authorization.
-	if (pathname.startsWith("/api/v1") || pathname.startsWith("/widgets/")) {
+	// /api/v1/*, /widgets/*, and explicitly listed compatibility webhook routes
+	// use route-level authorization instead of the shared internal API key.
+	if (
+		pathname.startsWith("/api/v1") ||
+		pathname.startsWith("/widgets/") ||
+		ROUTE_AUTHENTICATED_PREFIXES.some((prefix) => pathname.startsWith(prefix))
+	) {
 		const response = NextResponse.next();
 		for (const [key, value] of securityResponse.headers.entries()) {
 			response.headers.set(key, value);
@@ -137,7 +171,7 @@ export const middleware = async (request: NextRequest) => {
 		});
 	}
 
-	if (!providedKey || providedKey !== apiKey) {
+	if (!(await hasValidInternalApiKey(providedKey, apiKey))) {
 		return NextResponse.json({ error: "unauthorized" }, { status: 401 });
 	}
 
