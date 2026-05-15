@@ -8,7 +8,7 @@ WhatsApp operations platform for teams — inbox, campaigns, journeys, and AI-as
 
 Switchbord is a self-hostable, multi-tenant WhatsApp operations platform. It gives operator teams a production-ready inbox, broadcast engine, journey automation, and REST API — built on the Meta WhatsApp Business Cloud API and Supabase.
 
-The current version (v0.15.53) adds Meta WhatsApp usage/cost monitoring, a WhatsApp Groups inbox foundation, Stripe Billing setup, and continued Flow/Response AI hardening.
+The current version (v0.16.04) hardens the public launch path with enforced secret scanning, fail-closed compatibility webhook auth, safer Meta token handling, and a Next.js advisory patch.
 
 ---
 
@@ -62,7 +62,7 @@ The current version (v0.15.53) adds Meta WhatsApp usage/cost monitoring, a Whats
 ### 1. Clone and install
 
 ```bash
-git clone https://github.com/GBVAI/switchbord.git
+git clone https://github.com/Switchbord/switchbord.git
 cd switchbord
 pnpm install
 ```

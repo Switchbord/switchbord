@@ -6,7 +6,7 @@ Please do not open public GitHub issues for suspected security vulnerabilities.
 
 Instead, report vulnerabilities privately to:
 
-- security@gbvai.dev
+- security@switchbord.ai
 
 If you do not receive an acknowledgement within 3 business days, follow up through the primary project contact channel you already have with GBVAI.
 

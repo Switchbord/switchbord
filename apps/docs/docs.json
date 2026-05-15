@@ -139,7 +139,7 @@
     "links": [
       {
         "label": "Repository",
-        "href": "https://github.com/GBVAI/switchbord"
+        "href": "https://github.com/Switchbord/switchbord"
       }
     ],
     "primary": {
@@ -150,7 +150,7 @@
   },
   "footer": {
     "socials": {
-      "github": "https://github.com/GBVAI/switchbord"
+      "github": "https://github.com/Switchbord/switchbord"
     }
   }
 }

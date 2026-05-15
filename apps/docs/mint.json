@@ -20,7 +20,7 @@
   "topbarLinks": [
     {
       "name": "Repository",
-      "url": "https://github.com/GBVAI/switchbord"
+      "url": "https://github.com/Switchbord/switchbord"
     }
   ],
   "topbarCtaButton": {
@@ -147,6 +147,6 @@
     }
   ],
   "footerSocials": {
-    "github": "https://github.com/GBVAI/switchbord"
+    "github": "https://github.com/Switchbord/switchbord"
   }
 }

@@ -53,8 +53,11 @@ export const GET = async (request: Request) => {
 
 		const apiVersion = resolveProviderApiVersion();
 		const fieldsParam = fields ?? "marketing_messages_onboarding_status";
-		const metaUrl = `https://graph.facebook.com/${apiVersion}/${encodeURIComponent(wabaId)}?fields=${fieldsParam}&access_token=${accessToken}`;
-		const res = await fetch(metaUrl, { cache: "no-store" });
+		const metaUrl = `https://graph.facebook.com/${apiVersion}/${encodeURIComponent(wabaId)}?fields=${encodeURIComponent(fieldsParam)}`;
+		const res = await fetch(metaUrl, {
+			cache: "no-store",
+			headers: { Authorization: `Bearer ${accessToken}` },
+		});
 		if (!res.ok) {
 			const err = await res.json().catch(() => ({}));
 			return NextResponse.json(

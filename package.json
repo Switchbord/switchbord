@@ -1,16 +1,16 @@
 {
 	"name": "switchbord",
-	"version": "0.16.03",
+	"version": "0.16.04",
 	"private": true,
 	"description": "An open-source Whatsapp operations platform.",
 	"license": "MIT",
-	"homepage": "https://github.com/GBVAI/switchbord",
+	"homepage": "https://github.com/Switchbord/switchbord",
 	"bugs": {
-		"url": "https://github.com/GBVAI/switchbord/issues"
+		"url": "https://github.com/Switchbord/switchbord/issues"
 	},
 	"repository": {
 		"type": "git",
-		"url": "https://github.com/GBVAI/switchbord.git"
+		"url": "https://github.com/Switchbord/switchbord.git"
 	},
 	"keywords": [
 		"whatsapp",

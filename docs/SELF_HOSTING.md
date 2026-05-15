@@ -22,7 +22,7 @@ using Docker Compose. The setup includes all four services:
 ### 1. Clone the repo
 
 ```bash
-git clone https://github.com/GBVAI/switchbord.git
+git clone https://github.com/Switchbord/switchbord.git
 cd switchbord
 ```
 
