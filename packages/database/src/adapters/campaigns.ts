@@ -1648,6 +1648,11 @@ const DEFAULT_BUTTON_TITLE_ROUTE_FALLBACKS: Record<string, string> = {
 	"Non contattatemi": "marketing_opt_out",
 	"Non contattarmi più": "marketing_opt_out",
 	STOP: "marketing_opt_out",
+	// estate5 / switch5 / porto-rhoca button display-text payloads
+	"Non quest'anno": "not_this_year",
+	"Sì, aggiorna preventivo": "positive_quote_request",
+	"Sì, mandami 2-3 opzioni": "positive_quote_request",
+	"Mandami più info": "positive_quote_request",
 };
 
 const resolveDefaultButtonTitleFallback = (

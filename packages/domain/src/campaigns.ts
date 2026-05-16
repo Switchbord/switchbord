@@ -18,6 +18,14 @@ export const FUTURA_CAMPAIGN_RESPONSE_BUTTON_IDS = [
 	"futura_quote_only",
 	"FUT15_SHOW_OPTIONS",
 	"FUT15_CALL_ELISA",
+	// Quick-reply button payloads used in estate5 / switch5 / porto-rhoca / repeat-resort templates.
+	// Meta sets button payload = button text when no explicit payload is configured.
+	"Non quest'anno",
+	"Non contattatemi",
+	"Sì, aggiorna preventivo",
+	"Sì, mandami 2-3 opzioni",
+	"Mandami più info",
+	"STOP",
 ] as const;
 
 export const campaignAudienceDefinitionSchema = z
