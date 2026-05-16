@@ -10,6 +10,7 @@ import type {
 import { isServiceWindowOpen } from "@repo/whatsapp";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Row } from "../../types";
+import { fetchClientContextsForConversationRows } from "./campaign-client-context";
 import { resolveWorkspaceChannel } from "./channels";
 import { fetchContactsByIds } from "./contacts";
 import {
@@ -1357,6 +1358,7 @@ export const listConversationsFromSupabase = async (
 			review: mapConversationReviewState(
 				activeReviewsByConversation.get(conversation.id),
 			),
+			clientContext: null,
 			isGroup: isGroupConversationRow(conversation),
 			group: mapGroupConversationSummary(conversation),
 			serviceWindowClosesAt: resolveServiceWindowClosesAt(conversation),
@@ -1531,6 +1533,7 @@ const hydrateConversationRow = async (
 		messageResult,
 		labelsByConversation,
 		activeReviewsByConversation,
+		clientContextsByConversation,
 		channelsById,
 	] = await Promise.all([
 		fetchAssigneesForConversationRows(admin, conversation.workspace_id, [
@@ -1552,6 +1555,9 @@ const hydrateConversationRow = async (
 			conversation.workspace_id,
 			[conversation.id],
 		),
+		fetchClientContextsForConversationRows(admin, conversation.workspace_id, [
+			conversation,
+		]),
 		fetchConversationChannelsByIds(admin, conversation.workspace_id, [
 			conversation.channel_id,
 		]),
@@ -1622,6 +1628,7 @@ const hydrateConversationRow = async (
 		review: mapConversationReviewState(
 			activeReviewsByConversation.get(conversation.id),
 		),
+		clientContext: clientContextsByConversation.get(conversation.id) ?? null,
 		isGroup: isGroupConversationRow(conversation),
 		group: mapGroupConversationSummary(conversation),
 		serviceWindowClosesAt: resolveServiceWindowClosesAt(conversation),
