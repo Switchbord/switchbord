@@ -315,10 +315,16 @@ describe("inbox local cache primitives", () => {
 					contact: {
 						id: "contact-1",
 						name: "Customer",
-						phoneNumber: "+15551234567",
+						phoneNumber: "+155****4567",
 						email: "customer@example.com",
 						notes: "sensitive note",
 						externalReferenceId: "crm-1",
+					},
+					clientContext: {
+						travioPraticaId: "1066600",
+						travioUrl: "https://new.travio.it/pratiche/detail/1066600",
+						family: { childrenAges: [7, 11] },
+						grossPriceCents: 428000,
 					},
 					notes: [{ body: "internal note" }],
 					draftError: "raw error",
@@ -332,11 +338,12 @@ describe("inbox local cache primitives", () => {
 		expect(raw?.contact).toEqual({
 			id: "contact-1",
 			name: "Customer",
-			phoneNumber: "+15551234567",
+			phoneNumber: "+155****4567",
 		});
 		expect(raw).not.toHaveProperty("notes");
 		expect(raw).not.toHaveProperty("draftError");
 		expect(raw).not.toHaveProperty("subject");
+		expect(raw).not.toHaveProperty("clientContext");
 		expect(raw?.contact).not.toHaveProperty("email");
 		expect(raw?.contact).not.toHaveProperty("notes");
 		expect(raw?.contact).not.toHaveProperty("externalReferenceId");

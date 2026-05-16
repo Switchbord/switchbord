@@ -1302,6 +1302,25 @@
 			"loading": "Cargando etiquetas…",
 			"empty": "Aún no hay etiquetas",
 			"create": "Crear “{name}”"
+		},
+		"campaignContext": {
+			"title": "Contexto de campaña",
+			"openPratica": "Abrir expediente {id}",
+			"praticaLabel": "Expediente {id}",
+			"resort": "Resort",
+			"targetDates": "Fechas objetivo",
+			"grossPriceQuoted": "Precio bruto cotizado",
+			"family": "Familia",
+			"familyAdult_one": "{count} adulto",
+			"familyAdult_other": "{count} adultos",
+			"familyChildrenWithAges_one": "{count} niño: {ages} años",
+			"familyChildrenWithAges_other": "{count} niños: {ages} años",
+			"familyChildren_one": "{count} niño",
+			"familyChildren_other": "{count} niños",
+			"lastReservations": "Últimas reservas",
+			"fallbackReservation": "Reserva Travio",
+			"sourceLabel": "Origen {source}",
+			"snapshotLabel": "snapshot {date}"
 		}
 	}
 }

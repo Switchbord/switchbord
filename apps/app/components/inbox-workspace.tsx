@@ -133,6 +133,7 @@ import {
 	gateAttachmentFiles,
 } from "./inbox/attachment-adapter";
 import { runBatchSend } from "./inbox/batch-send";
+import { CampaignClientContextCard } from "./inbox/campaign-client-context-card";
 import { ConversationActionsMenu } from "./inbox/conversation-actions-menu";
 import { CtwaAttributionCard } from "./inbox/ctwa-attribution-card";
 import { DropZoneOverlay } from "./inbox/drop-zone-overlay";
@@ -380,7 +381,10 @@ const conversationRowFieldsEqual = (a: Conversation, b: Conversation) => {
 		a.campaign?.id !== b.campaign?.id ||
 		a.campaign?.name !== b.campaign?.name ||
 		a.attribution?.sourceType !== b.attribution?.sourceType ||
-		a.attribution?.sourceId !== b.attribution?.sourceId
+		a.attribution?.sourceId !== b.attribution?.sourceId ||
+		a.clientContext?.campaignRecipientId !==
+			b.clientContext?.campaignRecipientId ||
+		a.clientContext?.snapshotAt !== b.clientContext?.snapshotAt
 	) {
 		return false;
 	}
@@ -494,9 +498,22 @@ export const mergeConversations = (
 			rawMerged.length >= conversation.messages.length
 				? rawMerged
 				: conversation.messages;
+		// Preserve hydrated-only fields that the list path leaves undefined.
+		// listConversations intentionally omits clientContext (see
+		// conversations.ts mapping) to avoid persisting PII in the inbox
+		// cache and so the reducer can distinguish a list refresh
+		// (clientContext === undefined → keep what we had) from an
+		// authoritative direct-hydration null (server-side snapshot deleted
+		// or never existed → clear the bio card). Mirror the messages-safety
+		// guard above.
+		const clientContext =
+			next.clientContext === undefined
+				? conversation.clientContext
+				: next.clientContext;
 		const candidate: Conversation = {
 			...next,
 			messages,
+			clientContext,
 		};
 		// BORD-522: keep the existing object reference when the merged row is
 		// structurally equal to the prior one. List-row components memoized
@@ -4810,6 +4827,15 @@ export const InboxWorkspace = ({
 															</>
 														)}
 													</section>
+													{!isGroupConversation &&
+													selectedConversation.clientContext ? (
+														<>
+															<Separator />
+															<CampaignClientContextCard
+																context={selectedConversation.clientContext}
+															/>
+														</>
+													) : null}
 													<Separator />
 													<section className="grid grid-cols-2 gap-3">
 														<div className="rounded-lg border border-border/70 p-3">

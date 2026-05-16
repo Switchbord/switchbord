@@ -775,3 +775,98 @@ describe("mergeConversations macro label identity", () => {
 		expect(merged.tags.map((tag) => tag.label)).toEqual(["Review"]);
 	});
 });
+
+describe("mergeConversations preserves hydrated clientContext on list refresh", () => {
+	const hydratedContext = {
+		campaignId: "campaign-1",
+		campaignRecipientId: "recipient-1",
+		contactId: "contact-1",
+		provider: "travio" as const,
+		travioPraticaId: "1066600",
+		travioUrl: "https://new.travio.it/pratiche/detail/1066600",
+		resortName: "Futura Club Itaca Nausicaa",
+		targetStartDate: "2026-07-12",
+		targetEndDate: "2026-07-19",
+		grossPriceCents: 428000,
+		currency: "EUR",
+		family: { adults: 2, childrenCount: 2, childrenAges: [7, 11] },
+		lastReservations: [],
+		source: "csv_import",
+		snapshotAt: "2026-05-16T09:00:00.000Z",
+	};
+
+	it("keeps hydrated clientContext when incoming list payload omits the field (undefined)", () => {
+		const current = makeConversation({
+			id: "ctx-thread",
+			lastMessageAt: "2026-05-02T12:00:00Z",
+			clientContext: hydratedContext,
+		});
+		// Simulate the list-path payload by omitting clientContext entirely.
+		const incomingList = makeConversation({
+			id: "ctx-thread",
+			lastMessageAt: "2026-05-02T13:00:00Z",
+		});
+
+		const [merged] = mergeConversations([current], [incomingList]);
+
+		expect(merged.clientContext).toEqual(hydratedContext);
+		expect(merged.lastMessageAt).toBe("2026-05-02T13:00:00Z");
+	});
+
+	it("clears clientContext when direct hydration returns an explicit null (authoritative server-side delete)", () => {
+		const current = makeConversation({
+			id: "ctx-thread",
+			lastMessageAt: "2026-05-02T12:00:00Z",
+			clientContext: hydratedContext,
+		});
+		const incomingDirectHydration = makeConversation({
+			id: "ctx-thread",
+			lastMessageAt: "2026-05-02T13:00:00Z",
+			clientContext: null,
+		});
+
+		const [merged] = mergeConversations([current], [incomingDirectHydration]);
+
+		expect(merged.clientContext).toBeNull();
+	});
+
+	it("accepts fresh clientContext from a direct hydration payload", () => {
+		const current = makeConversation({
+			id: "ctx-thread",
+			lastMessageAt: "2026-05-02T12:00:00Z",
+			clientContext: hydratedContext,
+		});
+		const refreshedContext = {
+			...hydratedContext,
+			snapshotAt: "2026-05-16T12:00:00.000Z",
+			resortName: "Futura Club Cilento",
+		};
+		const incomingHydrated = makeConversation({
+			id: "ctx-thread",
+			lastMessageAt: "2026-05-02T13:00:00Z",
+			clientContext: refreshedContext,
+		});
+
+		const [merged] = mergeConversations([current], [incomingHydrated]);
+
+		expect(merged.clientContext).toEqual(refreshedContext);
+	});
+
+	it("does not invent clientContext when current is null and incoming list omits it", () => {
+		const current = makeConversation({
+			id: "ctx-thread",
+			lastMessageAt: "2026-05-02T12:00:00Z",
+			clientContext: null,
+		});
+		// List-path payload omits the field entirely.
+		const incoming = makeConversation({
+			id: "ctx-thread",
+			lastMessageAt: "2026-05-02T12:00:00Z",
+		});
+
+		const [merged] = mergeConversations([current], [incoming]);
+
+		// Preserved current null — no fake clientContext was introduced.
+		expect(merged.clientContext).toBeNull();
+	});
+});
