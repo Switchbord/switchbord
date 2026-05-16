@@ -41,6 +41,151 @@ type WorkspaceSecretBinding = {
 
 let pool: Pool | null = null;
 
+// ── In-process TTL cache for readWorkspaceSecret (BORD-693) ────────────────
+// Hot worker paths (message.dispatch, agent.run, campaign.responder.draft)
+// repeatedly call readWorkspaceSecret with identical (workspaceId, kind).
+// Each call is a Supabase RPC round-trip; caching shaves ~5-10ms per call
+// and protects Supabase from concurrency-multiplied pressure.
+//
+// Cache is keyed by `${workspaceId}::${kind}` so cross-tenant leakage is
+// structurally impossible. Errors are NEVER cached. Negative entries
+// (allowMissing fallbacks, self-hosted-no-supabase fallbacks) use a much
+// shorter TTL so rotation/configuration changes still propagate quickly.
+//
+// Secret rotation invalidates explicitly via storeWorkspaceSecret's post-commit
+// hook (see below) and via the exported invalidate* helpers for callers that
+// know they have rotated a secret out-of-band.
+
+type CachedSecret = {
+	readonly value: string | undefined;
+	readonly expiresAt: number;
+	readonly isMiss: boolean;
+};
+
+const vaultSecretCache = new Map<string, CachedSecret>();
+
+const cacheKey = (workspaceId: string, kind: WorkspaceSecretKind) =>
+	`${workspaceId}::${kind}`;
+
+const parsePositiveFinite = (raw: string | undefined, fallback: number) => {
+	if (raw === undefined || raw === "") {
+		return fallback;
+	}
+	const parsed = Number(raw);
+	if (!Number.isFinite(parsed) || parsed < 0) {
+		return fallback;
+	}
+	return parsed;
+};
+
+const getPositiveTtlMs = () =>
+	parsePositiveFinite(process.env.VAULT_SECRET_CACHE_TTL_MS, 60_000);
+
+const getNegativeTtlMs = () =>
+	parsePositiveFinite(process.env.VAULT_SECRET_CACHE_NEG_TTL_MS, 5_000);
+
+// Module-mutable clock so tests can advance time deterministically without
+// touching real timers or Date.now globally.
+let clock: () => number = () => Date.now();
+
+const cacheStats = {
+	hits: 0,
+	misses: 0,
+	negativeHits: 0,
+	invalidations: 0,
+};
+
+const getCachedSecret = (
+	workspaceId: string,
+	kind: WorkspaceSecretKind,
+): CachedSecret | undefined => {
+	const entry = vaultSecretCache.get(cacheKey(workspaceId, kind));
+	if (!entry) {
+		return undefined;
+	}
+	if (entry.expiresAt <= clock()) {
+		vaultSecretCache.delete(cacheKey(workspaceId, kind));
+		return undefined;
+	}
+	return entry;
+};
+
+const setCachedSecret = (
+	workspaceId: string,
+	kind: WorkspaceSecretKind,
+	value: string | undefined,
+	isMiss: boolean,
+): void => {
+	const ttl = isMiss ? getNegativeTtlMs() : getPositiveTtlMs();
+	// TTL=0 disables the cache entirely. Returning early also guarantees we
+	// never grow the Map under that configuration.
+	if (ttl <= 0) {
+		return;
+	}
+	vaultSecretCache.set(cacheKey(workspaceId, kind), {
+		value,
+		expiresAt: clock() + ttl,
+		isMiss,
+	});
+};
+
+/**
+ * Remove a single (workspaceId, kind) entry from the cache.
+ *
+ * Called automatically by storeWorkspaceSecret after a successful commit;
+ * also exported for callers that rotate secrets out-of-band (e.g. external
+ * provider revokes) and need the next read to hit the vault.
+ */
+export const invalidateWorkspaceSecret = (
+	workspaceId: string,
+	kind: WorkspaceSecretKind,
+): void => {
+	if (vaultSecretCache.delete(cacheKey(workspaceId, kind))) {
+		cacheStats.invalidations += 1;
+	}
+};
+
+/**
+ * Remove every cached secret for a workspace. Useful when a workspace is
+ * suspended / deleted or when bulk-rotating credentials.
+ */
+export const invalidateAllWorkspaceSecrets = (workspaceId: string): void => {
+	const prefix = `${workspaceId}::`;
+	for (const key of vaultSecretCache.keys()) {
+		if (key.startsWith(prefix)) {
+			vaultSecretCache.delete(key);
+			cacheStats.invalidations += 1;
+		}
+	}
+};
+
+/**
+ * Read-only view of the vault secret cache counters. Intended for lightweight
+ * observability (e.g. `/healthz` introspection); do NOT use to gate behavior.
+ */
+export const getVaultSecretCacheStats = () => ({
+	hits: cacheStats.hits,
+	misses: cacheStats.misses,
+	negativeHits: cacheStats.negativeHits,
+	invalidations: cacheStats.invalidations,
+	size: vaultSecretCache.size,
+});
+
+// ── Test seam (internal; underscore-prefixed) ──────────────────────────────
+export const _resetVaultSecretCache = (): void => {
+	vaultSecretCache.clear();
+	cacheStats.hits = 0;
+	cacheStats.misses = 0;
+	cacheStats.negativeHits = 0;
+	cacheStats.invalidations = 0;
+};
+
+export const _getVaultSecretCacheSize = (): number => vaultSecretCache.size;
+
+export const _setVaultSecretCacheClock = (fn: () => number): void => {
+	clock = fn;
+};
+
 const workspaceSecretNames: Record<WorkspaceSecretKind, string> = {
 	"meta-access-token": "Meta access token",
 	"meta-verify-token": "Meta verify token",
@@ -285,6 +430,10 @@ export const storeWorkspaceSecret = async (input: {
 		}
 
 		await client.query("commit");
+		// BORD-693: drop any cached value for this (workspaceId, kind) so
+		// the next reader hits the vault and observes the rotated secret.
+		// Runs AFTER commit so a failed write never poisons the cache.
+		invalidateWorkspaceSecret(input.workspaceId, input.kind);
 	} catch (error) {
 		await client.query("rollback");
 		throw error;
@@ -314,12 +463,27 @@ export const readWorkspaceSecret = async (input: {
 	 */
 	readonly allowMissing?: boolean;
 }): Promise<string | undefined> => {
+	const cached = getCachedSecret(input.workspaceId, input.kind);
+	if (cached) {
+		if (cached.isMiss) {
+			cacheStats.negativeHits += 1;
+		} else {
+			cacheStats.hits += 1;
+		}
+		return cached.value;
+	}
+	cacheStats.misses += 1;
+
 	if (!hasSupabaseConfig()) {
 		if (isSelfHosted()) {
-			return input.fallbackValue?.trim() ?? undefined;
+			const value = input.fallbackValue?.trim() ?? undefined;
+			setCachedSecret(input.workspaceId, input.kind, value, true);
+			return value;
 		}
 		if (input.allowMissing) {
-			return input.fallbackValue?.trim() ?? undefined;
+			const value = input.fallbackValue?.trim() ?? undefined;
+			setCachedSecret(input.workspaceId, input.kind, value, true);
+			return value;
 		}
 		throw new Error(
 			`vault_unavailable: Cannot resolve workspace secret "${input.kind}" ` +
@@ -348,14 +512,19 @@ export const readWorkspaceSecret = async (input: {
 
 		const vaultSecret = (data as string | null | undefined)?.trim();
 		if (vaultSecret) {
+			setCachedSecret(input.workspaceId, input.kind, vaultSecret, false);
 			return vaultSecret;
 		}
 
 		if (isSelfHosted()) {
-			return input.fallbackValue?.trim() ?? undefined;
+			const value = input.fallbackValue?.trim() ?? undefined;
+			setCachedSecret(input.workspaceId, input.kind, value, true);
+			return value;
 		}
 		if (input.allowMissing) {
-			return input.fallbackValue?.trim() ?? undefined;
+			const value = input.fallbackValue?.trim() ?? undefined;
+			setCachedSecret(input.workspaceId, input.kind, value, true);
+			return value;
 		}
 		throw new Error(
 			`vault_secret_missing: No vault entry for "${input.kind}" in workspace ${input.workspaceId}. ` +
@@ -367,15 +536,24 @@ export const readWorkspaceSecret = async (input: {
 				input.allowMissing &&
 				error.message.startsWith("vault_secret_missing")
 			) {
-				return input.fallbackValue?.trim() ?? undefined;
+				const value = input.fallbackValue?.trim() ?? undefined;
+				setCachedSecret(input.workspaceId, input.kind, value, true);
+				return value;
 			}
+			// Errors are intentionally NOT cached — every failed read must
+			// re-attempt so the next call sees a fresh result after the
+			// underlying issue (RPC outage, missing secret) is fixed.
 			throw error;
 		}
 		if (isSelfHosted()) {
-			return input.fallbackValue?.trim() ?? undefined;
+			const value = input.fallbackValue?.trim() ?? undefined;
+			setCachedSecret(input.workspaceId, input.kind, value, true);
+			return value;
 		}
 		if (input.allowMissing) {
-			return input.fallbackValue?.trim() ?? undefined;
+			const value = input.fallbackValue?.trim() ?? undefined;
+			setCachedSecret(input.workspaceId, input.kind, value, true);
+			return value;
 		}
 		throw new Error(
 			`vault_read_error: Failed to read "${input.kind}" from vault for workspace ${input.workspaceId}. ` +
