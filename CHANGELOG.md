@@ -4,6 +4,18 @@ All notable repository-level releases are tracked here. Dates are derived from t
 
 ## Unreleased
 
+## v0.16.06 — 2026-05-16
+
+- **feat(inbox):** surface campaign-specific Travio client context in the inbox bio pane — resort name, target dates, gross price quoted, family (adults + children count and ages), last reservations, and a host-validated clickable pratica link to Travio. Operator-only PII surface; product-approved for authorized operators.
+- **feat(database):** add the `campaign_recipient_client_contexts` table with workspace-scoped RLS (SELECT-only for `authenticated`), strict check constraints (`currency = upper(currency) AND ~ '^[A-Z]{3}$'`, `travio_pratica_id ~ '^[0-9]{1,32}$'`, length caps on `resort_name`/`source`/`source_import_id`, dates ordering, `last_reservations` array length ≤ 20), and unique indexes on `(workspace_id, campaign_recipient_id)` and `(workspace_id, campaign_id, contact_id)`.
+- **feat(domain):** add `ClientFamilyContext`, `ClientReservationSnapshot`, and `ConversationClientContext` types; extend `Conversation` with `clientContext`.
+- **security(inbox):** keep the inbox IndexedDB cache free of campaign PII by omitting `clientContext` on the list path; hydrate it only on direct conversation fetch and mark-read.
+- **security(inbox):** distinguish list-refresh nulls from authoritative direct-hydration nulls in `mergeConversations` so server-side snapshot deletions immediately clear the bio card instead of leaving stale PII visible to operators.
+- **security(inbox):** validate Travio operator links against an allow-listed origin (`https://new.travio.it`) and a strict `/pratiche/detail/\d+` path, rejecting embedded credentials, ports, query strings, and hash components.
+- **chore(inbox):** add the `inbox.campaignContext` next-intl namespace and translate the new card copy into `en`, `it`, `fr`, `de`, `es`, `pt`, `zh`.
+- **chore(inbox):** lock campaign date rendering to `Europe/Rome` so the same trip dates render identically for any operator regardless of browser timezone, and hide epoch-equivalent snapshot timestamps.
+- **test(inbox):** add 8 card tests (URL bypass attempts, currency edge, family pluralization, snapshot epoch fallback, no-URL fallback), 4 adapter tests (cross-workspace recipient filter, malformed-input clamps, non-Travio-provider skip), and 5 merge-reducer tests (list-refresh preservation, authoritative-null clearing).
+
 ## v0.16.05 — 2026-05-15
 
 - **security(api):** require `x-switchbord-compat-secret` on legacy compatibility contact and journey-trigger routes before any default-workspace lookup or tenant write can occur.
