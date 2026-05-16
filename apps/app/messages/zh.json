@@ -1304,22 +1304,10 @@
 			"create": "创建“{name}”"
 		},
 		"campaignContext": {
-			"title": "营销活动上下文",
-			"openPratica": "打开订单 {id}",
+			"title": "Travio 订单",
+			"open": "打开",
 			"praticaLabel": "订单 {id}",
-			"resort": "度假村",
-			"targetDates": "目标日期",
-			"grossPriceQuoted": "报价总额",
-			"family": "家庭成员",
-			"familyAdult_one": "{count} 名成人",
-			"familyAdult_other": "{count} 名成人",
-			"familyChildrenWithAges_one": "{count} 名儿童：{ages} 岁",
-			"familyChildrenWithAges_other": "{count} 名儿童：{ages} 岁",
-			"familyChildren_one": "{count} 名儿童",
-			"familyChildren_other": "{count} 名儿童",
-			"lastReservations": "近期预订",
-			"fallbackReservation": "Travio 预订",
-			"sourceLabel": "来源 {source}",
+			"sourceLabel": "来源 identity resolution",
 			"snapshotLabel": "快照 {date}"
 		}
 	}

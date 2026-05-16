@@ -782,16 +782,13 @@ describe("mergeConversations preserves hydrated clientContext on list refresh", 
 		campaignRecipientId: "recipient-1",
 		contactId: "contact-1",
 		provider: "travio" as const,
-		travioPraticaId: "1066600",
-		travioUrl: "https://new.travio.it/pratiche/detail/1066600",
-		resortName: "Futura Club Itaca Nausicaa",
-		targetStartDate: "2026-07-12",
-		targetEndDate: "2026-07-19",
-		grossPriceCents: 428000,
-		currency: "EUR",
-		family: { adults: 2, childrenCount: 2, childrenAges: [7, 11] },
-		lastReservations: [],
-		source: "csv_import",
+		practices: [
+			{
+				travioPraticaId: "1066600",
+				travioUrl: "https://new.travio.it/pratiche/detail/1066600",
+			},
+		],
+		source: "identity_resolution" as const,
 		snapshotAt: "2026-05-16T09:00:00.000Z",
 	};
 
@@ -839,7 +836,13 @@ describe("mergeConversations preserves hydrated clientContext on list refresh", 
 		const refreshedContext = {
 			...hydratedContext,
 			snapshotAt: "2026-05-16T12:00:00.000Z",
-			resortName: "Futura Club Cilento",
+			practices: [
+				...hydratedContext.practices,
+				{
+					travioPraticaId: "1066601",
+					travioUrl: "https://new.travio.it/pratiche/detail/1066601",
+				},
+			],
 		};
 		const incomingHydrated = makeConversation({
 			id: "ctx-thread",

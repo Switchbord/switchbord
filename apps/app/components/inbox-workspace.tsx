@@ -877,6 +877,7 @@ export const InboxWorkspace = ({
 	initialContactId,
 	shouldStartContactConversation = false,
 	flowResponseBubbleEnabled = true,
+	gbTravioClientContextEnabled = false,
 }: {
 	initialConversations: Conversation[];
 	templates: Template[];
@@ -888,6 +889,7 @@ export const InboxWorkspace = ({
 	initialContactId?: string;
 	shouldStartContactConversation?: boolean;
 	flowResponseBubbleEnabled?: boolean;
+	gbTravioClientContextEnabled?: boolean;
 }) => {
 	// BORD-626 / BORD-628: useIsMobile() returns false during SSR and resolves
 	// to the real value only after the first useEffect fires on the client.
@@ -4827,7 +4829,8 @@ export const InboxWorkspace = ({
 															</>
 														)}
 													</section>
-													{!isGroupConversation &&
+													{gbTravioClientContextEnabled &&
+													!isGroupConversation &&
 													selectedConversation.clientContext ? (
 														<>
 															<Separator />

@@ -20,13 +20,7 @@ type CampaignRecipientClientContextRow = {
 	readonly contact_id: string;
 	readonly provider?: string | null;
 	readonly travio_pratica_id?: string | null;
-	readonly resort_name?: string | null;
-	readonly target_start_date?: string | null;
-	readonly target_end_date?: string | null;
-	readonly gross_price_cents?: number | null;
-	readonly currency?: string | null;
-	readonly family?: unknown;
-	readonly last_reservations?: unknown;
+	readonly travio_pratica_ids?: unknown;
 	readonly source?: string | null;
 	readonly source_import_id?: string | null;
 	readonly snapshot_at?: string | null;
@@ -45,102 +39,52 @@ const nonEmptyString = (value: unknown): string | null => {
 	return trimmed.length > 0 ? trimmed : null;
 };
 
-const finiteNonNegativeNumber = (value: unknown): number | null =>
-	typeof value === "number" && Number.isFinite(value) && value >= 0
-		? value
-		: null;
-
 const asRecord = (value: unknown): Record<string, unknown> =>
 	value && typeof value === "object" && !Array.isArray(value)
 		? (value as Record<string, unknown>)
 		: {};
 
-const normalizeCurrency = (value: unknown): string => {
-	const candidate = nonEmptyString(value)?.toUpperCase();
-	return candidate && /^[A-Z]{3}$/.test(candidate) ? candidate : "EUR";
+const travioUrlFromPraticaId = (praticaId: string): string =>
+	`${TRAVIO_DETAIL_ORIGIN}${TRAVIO_DETAIL_PATH_PREFIX}${praticaId}`;
+
+const isMissingContextTableError = (error: {
+	code?: string;
+	message?: string;
+}) => {
+	const message = (error.message ?? "").toLowerCase();
+	return (
+		error.code === "42P01" ||
+		error.code === "PGRST205" ||
+		(message.includes("campaign_recipient_client_contexts") &&
+			(message.includes("does not exist") || message.includes("schema cache")))
+	);
 };
 
-const normalizeChildrenAges = (value: unknown): number[] => {
-	if (!Array.isArray(value)) return [];
-	return value
-		.map((age) =>
-			typeof age === "number" && Number.isFinite(age)
-				? Math.trunc(age)
-				: typeof age === "string" && /^\d{1,2}$/.test(age.trim())
-					? Number.parseInt(age.trim(), 10)
-					: null,
-		)
-		.filter((age): age is number => age !== null && age >= 0 && age <= 17)
-		.slice(0, 20);
-};
-
-const normalizeFamily = (
+const normalizePracticeId = (
 	value: unknown,
-): ConversationClientContext["family"] => {
+): ConversationClientContext["practices"][number] | null => {
 	const raw = asRecord(value);
-	const adults = finiteNonNegativeNumber(raw.adults);
-	const rawChildrenAges =
-		raw.childrenAges ?? raw.children_ages ?? raw.childAges ?? raw.child_ages;
-	const childrenAges = normalizeChildrenAges(rawChildrenAges);
-	const rawChildrenCount =
-		finiteNonNegativeNumber(raw.childrenCount) ??
-		finiteNonNegativeNumber(raw.children_count) ??
-		finiteNonNegativeNumber(raw.kidsQuantity) ??
-		finiteNonNegativeNumber(raw.kids_quantity);
-	const childrenCount =
-		rawChildrenCount !== null
-			? Math.min(Math.trunc(rawChildrenCount), 50)
-			: childrenAges.length;
-	return {
-		...(adults !== null ? { adults: Math.min(Math.trunc(adults), 50) } : {}),
-		childrenCount,
-		childrenAges,
-	};
-};
-
-const travioUrlFromPraticaId = (value: unknown): string | null => {
-	const praticaId = nonEmptyString(value);
-	if (!praticaId || !/^\d+$/.test(praticaId)) return null;
-	return `${TRAVIO_DETAIL_ORIGIN}${TRAVIO_DETAIL_PATH_PREFIX}${praticaId}`;
-};
-
-const normalizeReservation = (
-	value: unknown,
-): ConversationClientContext["lastReservations"][number] | null => {
-	const raw = asRecord(value);
-	const praticaId =
+	const praticaIdRaw =
+		nonEmptyString(value) ??
 		nonEmptyString(raw.travioPraticaId) ??
 		nonEmptyString(raw.travio_pratica_id) ??
 		nonEmptyString(raw.praticaId) ??
 		nonEmptyString(raw.pratica_id);
-	const resortName =
-		nonEmptyString(raw.resortName) ?? nonEmptyString(raw.resort_name);
-	const startDate =
-		nonEmptyString(raw.startDate) ?? nonEmptyString(raw.start_date);
-	const endDate = nonEmptyString(raw.endDate) ?? nonEmptyString(raw.end_date);
-	const grossPriceCents =
-		finiteNonNegativeNumber(raw.grossPriceCents) ??
-		finiteNonNegativeNumber(raw.gross_price_cents);
-	if (!praticaId && !resortName && !startDate && !endDate) return null;
+	const praticaId =
+		praticaIdRaw && /^[0-9]{1,32}$/.test(praticaIdRaw) ? praticaIdRaw : null;
+	if (!praticaId) return null;
 	return {
-		...(praticaId ? { travioPraticaId: praticaId } : {}),
-		...(praticaId ? { travioUrl: travioUrlFromPraticaId(praticaId) } : {}),
-		...(resortName ? { resortName } : {}),
-		...(startDate ? { startDate } : {}),
-		...(endDate ? { endDate } : {}),
-		...(grossPriceCents !== null
-			? { grossPriceCents: Math.trunc(grossPriceCents) }
-			: {}),
-		currency: normalizeCurrency(raw.currency),
+		travioPraticaId: praticaId,
+		travioUrl: travioUrlFromPraticaId(praticaId),
 	};
 };
 
-const normalizeReservations = (
+const normalizePracticeIds = (
 	value: unknown,
-): ConversationClientContext["lastReservations"] => {
+): ConversationClientContext["practices"] => {
 	if (!Array.isArray(value)) return [];
-	return value.map(normalizeReservation).filter(Boolean).slice(0, 3) as Array<
-		ConversationClientContext["lastReservations"][number]
+	return value.map(normalizePracticeId).filter(Boolean).slice(0, 10) as Array<
+		ConversationClientContext["practices"][number]
 	>;
 };
 
@@ -153,29 +97,31 @@ const mapClientContextRow = (
 		travioPraticaIdRaw && /^[0-9]{1,32}$/.test(travioPraticaIdRaw)
 			? travioPraticaIdRaw
 			: null;
-	const grossPriceCents = finiteNonNegativeNumber(row.gross_price_cents);
+	const practices = [
+		...(travioPraticaId
+			? [
+					{
+						travioPraticaId,
+						travioUrl: travioUrlFromPraticaId(travioPraticaId),
+					},
+				]
+			: []),
+		...normalizePracticeIds(row.travio_pratica_ids),
+	].filter(
+		(practice, index, all) =>
+			practice.travioUrl &&
+			all.findIndex(
+				(candidate) => candidate.travioPraticaId === practice.travioPraticaId,
+			) === index,
+	);
+	if (practices.length === 0) return null;
 	return {
 		campaignId: row.campaign_id,
 		campaignRecipientId: row.campaign_recipient_id,
 		contactId: row.contact_id,
 		provider: "travio",
-		...(travioPraticaId ? { travioPraticaId } : {}),
-		...(travioPraticaId
-			? { travioUrl: travioUrlFromPraticaId(travioPraticaId) }
-			: {}),
-		...(row.resort_name ? { resortName: row.resort_name } : {}),
-		...(row.target_start_date
-			? { targetStartDate: row.target_start_date }
-			: {}),
-		...(row.target_end_date ? { targetEndDate: row.target_end_date } : {}),
-		...(grossPriceCents !== null
-			? { grossPriceCents: Math.trunc(grossPriceCents) }
-			: {}),
-		currency: normalizeCurrency(row.currency),
-		family: normalizeFamily(row.family),
-		lastReservations: normalizeReservations(row.last_reservations),
-		source: nonEmptyString(row.source) ?? "csv_import",
-		...(row.source_import_id ? { sourceImportId: row.source_import_id } : {}),
+		practices,
+		source: "identity_resolution",
 		snapshotAt: nonEmptyString(row.snapshot_at) ?? new Date().toISOString(),
 	};
 };
@@ -229,22 +175,35 @@ export const fetchClientContextsForConversationRows = async (
 	const contextResult = await (admin as any)
 		.from("campaign_recipient_client_contexts")
 		.select(
-			"id, workspace_id, campaign_id, campaign_recipient_id, contact_id, provider, travio_pratica_id, resort_name, target_start_date, target_end_date, gross_price_cents, currency, family, last_reservations, source, source_import_id, snapshot_at",
+			"id, workspace_id, campaign_id, campaign_recipient_id, contact_id, provider, travio_pratica_id, travio_pratica_ids, snapshot_at",
 		)
 		.eq("workspace_id", workspaceId)
 		.in("campaign_recipient_id", recipientIds);
 	if (contextResult.error) {
+		if (isMissingContextTableError(contextResult.error)) return new Map();
 		throw new Error(
 			`fetch campaign recipient client contexts: ${contextResult.error.message}`,
 		);
 	}
 
+	const recipientById = new Map(
+		recipients.map((recipient) => [recipient.id, recipient] as const),
+	);
 	const contextByRecipientId = new Map<
 		string,
 		NonNullable<Conversation["clientContext"]>
 	>();
 	for (const row of (contextResult.data ??
 		[]) as CampaignRecipientClientContextRow[]) {
+		const recipient = recipientById.get(row.campaign_recipient_id);
+		if (
+			!recipient ||
+			row.workspace_id !== workspaceId ||
+			row.campaign_id !== recipient.campaign_id ||
+			row.contact_id !== recipient.contact_id
+		) {
+			continue;
+		}
 		const mapped = mapClientContextRow(row);
 		if (mapped) contextByRecipientId.set(row.campaign_recipient_id, mapped);
 	}

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const authMock = vi.hoisted(() => vi.fn());
 const resolveAccessMock = vi.hoisted(() => vi.fn());
@@ -30,6 +30,8 @@ const activeAccess = {
 	status: "active",
 	workspace: { id: "ws-1" },
 };
+const originalGbTravioWorkspaceIds =
+	process.env.GB_TRAVIO_CLIENT_CONTEXT_WORKSPACE_IDS;
 
 const conversation = {
 	id: "conv-1",
@@ -37,7 +39,31 @@ const conversation = {
 	messages: [],
 };
 
+const clientContext = {
+	campaignId: "campaign-1",
+	campaignRecipientId: "recipient-1",
+	contactId: "contact-1",
+	provider: "travio",
+	practices: [
+		{
+			travioPraticaId: "1066600",
+			travioUrl: "https://new.travio.it/pratiche/detail/1066600",
+		},
+	],
+	source: "identity_resolution",
+	snapshotAt: "2026-05-16T09:00:00.000Z",
+};
+
 describe("/api/inbox/conversations", () => {
+	afterEach(() => {
+		if (originalGbTravioWorkspaceIds === undefined) {
+			delete process.env.GB_TRAVIO_CLIENT_CONTEXT_WORKSPACE_IDS;
+		} else {
+			process.env.GB_TRAVIO_CLIENT_CONTEXT_WORKSPACE_IDS =
+				originalGbTravioWorkspaceIds;
+		}
+	});
+
 	beforeEach(() => {
 		authMock.mockReset();
 		resolveAccessMock.mockReset();
@@ -47,6 +73,7 @@ describe("/api/inbox/conversations", () => {
 		listConversationsFilteredMock.mockReset();
 		markConversationReadMock.mockReset();
 		startConversationForContactMock.mockReset();
+		process.env.GB_TRAVIO_CLIENT_CONTEXT_WORKSPACE_IDS = "ws-1";
 		authMock.mockResolvedValue({
 			userId: "user-1",
 			user: { email: "operator@example.com", email_confirmed_at: "now" },
@@ -213,6 +240,7 @@ describe("/api/inbox/conversations", () => {
 			...conversation,
 			id: "older-search-hit",
 			unreadCount: 0,
+			clientContext,
 		});
 		const { GET } = await import("./route");
 
@@ -229,8 +257,33 @@ describe("/api/inbox/conversations", () => {
 			"ws-1",
 		);
 		await expect(response.json()).resolves.toMatchObject({
-			conversations: [{ id: "older-search-hit" }],
+			conversations: [{ id: "older-search-hit", clientContext }],
 		});
+	});
+
+	it("strips sensitive client context from envelope-only refreshes", async () => {
+		getConversationByIdMock.mockResolvedValue({
+			...conversation,
+			id: "older-search-hit",
+			unreadCount: 0,
+			clientContext,
+			messages: [{ id: "preview-1" }, { id: "preview-2" }],
+		});
+		const { GET } = await import("./route");
+
+		const response = await GET(
+			new Request(
+				"http://localhost/api/inbox/conversations?ids=older-search-hit&envelopeOnly=1",
+			),
+		);
+
+		expect(response.status).toBe(200);
+		const payload = (await response.json()) as {
+			conversations: Array<{ clientContext?: unknown; messages: unknown[] }>;
+		};
+		expect(payload.conversations).toHaveLength(1);
+		expect(payload.conversations[0]).not.toHaveProperty("clientContext");
+		expect(payload.conversations[0]?.messages).toEqual([{ id: "preview-2" }]);
 	});
 
 	it("loads filtered selected conversations by id so refreshes are not capped to the first page", async () => {

@@ -113,27 +113,7 @@ describe("campaign recipient client context hydration", () => {
 					contact_id: "contact-1",
 					provider: "travio",
 					travio_pratica_id: "1066600",
-					resort_name: "Futura Club Itaca Nausicaa",
-					target_start_date: "2026-07-12",
-					target_end_date: "2026-07-19",
-					gross_price_cents: 428000,
-					currency: "EUR",
-					family: {
-						adults: 2,
-						childrenAges: [7, 11],
-						ignoredDob: "2015-01-01",
-					},
-					last_reservations: [
-						{
-							travioPraticaId: "1066500",
-							resortName: "Futura Club Baia",
-							startDate: "2025-07-10",
-							endDate: "2025-07-17",
-							grossPriceCents: 390000,
-							currency: "EUR",
-						},
-					],
-					source: "csv_import",
+					travio_pratica_ids: ["1066500"],
 					source_import_id: "import-1",
 					snapshot_at: "2026-05-16T09:00:00.000Z",
 				},
@@ -145,10 +125,7 @@ describe("campaign recipient client context hydration", () => {
 					contact_id: "contact-1",
 					provider: "travio",
 					travio_pratica_id: "9999999",
-					currency: "EUR",
-					family: {},
-					last_reservations: [],
-					source: "csv_import",
+					travio_pratica_ids: [],
 					snapshot_at: "2026-05-16T09:00:00.000Z",
 				},
 			],
@@ -166,24 +143,19 @@ describe("campaign recipient client context hydration", () => {
 			campaignRecipientId: "recipient-1",
 			contactId: "contact-1",
 			provider: "travio",
-			travioPraticaId: "1066600",
-			travioUrl: "https://new.travio.it/pratiche/detail/1066600",
-			resortName: "Futura Club Itaca Nausicaa",
-			targetStartDate: "2026-07-12",
-			targetEndDate: "2026-07-19",
-			grossPriceCents: 428000,
-			currency: "EUR",
-			family: { adults: 2, childrenAges: [7, 11], childrenCount: 2 },
-			source: "csv_import",
-			sourceImportId: "import-1",
+			source: "identity_resolution",
 			snapshotAt: "2026-05-16T09:00:00.000Z",
+			practices: [
+				{
+					travioPraticaId: "1066600",
+					travioUrl: "https://new.travio.it/pratiche/detail/1066600",
+				},
+				{
+					travioPraticaId: "1066500",
+					travioUrl: "https://new.travio.it/pratiche/detail/1066500",
+				},
+			],
 		});
-		expect(context?.lastReservations[0]).toMatchObject({
-			travioPraticaId: "1066500",
-			travioUrl: "https://new.travio.it/pratiche/detail/1066500",
-			resortName: "Futura Club Baia",
-		});
-		expect(JSON.stringify(context)).not.toContain("ignoredDob");
 		expect(calls).toContainEqual({
 			table: "campaign_recipients",
 			filters: expect.arrayContaining([
@@ -220,7 +192,7 @@ describe("campaign recipient client context hydration", () => {
 		expect(calls).toEqual([]);
 	});
 
-	it("normalizes malformed input: lowercase currency, abusive children list, non-numeric pratica id, oversized adults, ignored kids_quantity alias", async () => {
+	it("drops malformed practice ids but keeps valid historical ids from the identity list", async () => {
 		const { admin } = createFakeAdmin({
 			campaign_recipients: [
 				{
@@ -239,18 +211,7 @@ describe("campaign recipient client context hydration", () => {
 					contact_id: "contact-2",
 					provider: "travio",
 					travio_pratica_id: "abc-123-not-numeric",
-					resort_name: "Resort 2",
-					target_start_date: "2026-07-01",
-					target_end_date: "2026-07-08",
-					gross_price_cents: 100000,
-					currency: "eur",
-					family: {
-						adults: 99999,
-						kids_quantity: 3,
-						childrenAges: Array.from({ length: 200 }, (_, i) => i),
-					},
-					last_reservations: [],
-					source: "csv_import",
+					travio_pratica_ids: ["1066501", "not-valid"],
 					snapshot_at: "",
 				},
 			],
@@ -269,23 +230,54 @@ describe("campaign recipient client context hydration", () => {
 		);
 
 		const context = contexts.get("conv-2");
-		expect(context).toBeDefined();
-		// Bad travio_pratica_id is dropped and so is the derived URL
-		expect(context?.travioPraticaId).toBeUndefined();
-		expect(context?.travioUrl).toBeUndefined();
-		// Currency normalized uppercase
-		expect(context?.currency).toBe("EUR");
-		// Adults clamped to 50
-		expect(context?.family.adults).toBe(50);
-		// kids_quantity alias respected; childrenAges clamped to 0–17 and capped at 20 entries
-		expect(context?.family.childrenCount).toBe(3);
-		expect(context?.family.childrenAges.length).toBeLessThanOrEqual(20);
-		expect(
-			context?.family.childrenAges.every((age) => age >= 0 && age <= 17),
-		).toBe(true);
-		// Empty snapshot_at falls back to a present-day ISO string (year >= 2000)
+		expect(context?.practices).toEqual([
+			{
+				travioPraticaId: "1066501",
+				travioUrl: "https://new.travio.it/pratiche/detail/1066501",
+			},
+		]);
 		const year = new Date(context?.snapshotAt ?? "").getUTCFullYear();
 		expect(year).toBeGreaterThanOrEqual(2000);
+	});
+
+	it("skips context rows whose campaign/contact do not match the recipient", async () => {
+		const { admin } = createFakeAdmin({
+			campaign_recipients: [
+				{
+					id: "recipient-4",
+					workspace_id: "ws-1",
+					campaign_id: "campaign-4",
+					contact_id: "contact-4",
+				},
+			],
+			campaign_recipient_client_contexts: [
+				{
+					id: "context-4",
+					workspace_id: "ws-1",
+					campaign_id: "campaign-other",
+					campaign_recipient_id: "recipient-4",
+					contact_id: "contact-other",
+					provider: "travio",
+					travio_pratica_id: "1066604",
+					travio_pratica_ids: [],
+					snapshot_at: "2026-05-16T09:00:00.000Z",
+				},
+			],
+		});
+
+		const contexts = await fetchClientContextsForConversationRows(
+			admin,
+			"ws-1",
+			[
+				conversationRow({
+					id: "conv-4",
+					contact_id: "contact-4",
+					campaign_id: "campaign-4",
+				}),
+			],
+		);
+
+		expect(contexts.size).toBe(0);
 	});
 
 	it("skips non-Travio providers entirely", async () => {
@@ -306,10 +298,7 @@ describe("campaign recipient client context hydration", () => {
 					campaign_recipient_id: "recipient-3",
 					contact_id: "contact-3",
 					provider: "unknown_provider",
-					currency: "EUR",
-					family: {},
-					last_reservations: [],
-					source: "csv_import",
+					travio_pratica_ids: [],
 					snapshot_at: "2026-05-16T09:00:00.000Z",
 				},
 			],

@@ -1,6 +1,7 @@
 import { auth } from "@repo/auth/server";
 import { getConversationById, markConversationRead } from "@repo/database";
 import { NextResponse } from "next/server";
+import { stripClientContextUnlessEnabled } from "@/lib/gb-travio-client-context";
 import { resolveOperatorWorkspaceAccessForRequest } from "@/lib/operator-access";
 
 const resolveInboxAccess = async () => {
@@ -54,7 +55,12 @@ export const GET = async (_request: Request, context: RouteContext) => {
 		}
 
 		if (conversation.unreadCount === 0) {
-			return NextResponse.json({ conversation });
+			return NextResponse.json({
+				conversation: stripClientContextUnlessEnabled(
+					conversation,
+					workspaceId,
+				),
+			});
 		}
 
 		const responseConversation = await markConversationRead(
@@ -68,7 +74,12 @@ export const GET = async (_request: Request, context: RouteContext) => {
 			);
 		}
 
-		return NextResponse.json({ conversation: responseConversation });
+		return NextResponse.json({
+			conversation: stripClientContextUnlessEnabled(
+				responseConversation,
+				workspaceId,
+			),
+		});
 	} catch (error) {
 		if (error instanceof Error && error.message === "unauthenticated") {
 			return NextResponse.json({ error: "unauthenticated" }, { status: 401 });

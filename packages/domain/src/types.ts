@@ -242,38 +242,18 @@ export interface ConversationReviewState {
 	readonly noteId?: string | null;
 }
 
-export interface ClientFamilyContext {
-	readonly adults?: number | null;
-	readonly childrenCount?: number | null;
-	readonly childrenAges: readonly number[];
-}
-
-export interface ClientReservationSnapshot {
-	readonly travioPraticaId?: string | null;
-	readonly travioUrl?: string | null;
-	readonly resortName?: string | null;
-	readonly startDate?: string | null;
-	readonly endDate?: string | null;
-	readonly grossPriceCents?: number | null;
-	readonly currency: string;
+export interface TravioPracticeLink {
+	readonly travioPraticaId: string;
+	readonly travioUrl: string;
 }
 
 export interface ConversationClientContext {
+	readonly provider: "travio";
 	readonly campaignId: string;
 	readonly campaignRecipientId: string;
 	readonly contactId: string;
-	readonly provider: "travio";
-	readonly travioPraticaId?: string | null;
-	readonly travioUrl?: string | null;
-	readonly resortName?: string | null;
-	readonly targetStartDate?: string | null;
-	readonly targetEndDate?: string | null;
-	readonly grossPriceCents?: number | null;
-	readonly currency: string;
-	readonly family: ClientFamilyContext;
-	readonly lastReservations: readonly ClientReservationSnapshot[];
-	readonly source: string;
-	readonly sourceImportId?: string | null;
+	readonly practices: readonly TravioPracticeLink[];
+	readonly source: "identity_resolution";
 	readonly snapshotAt: string;
 }
 
