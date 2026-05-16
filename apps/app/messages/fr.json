@@ -1304,22 +1304,10 @@
 			"create": "Créer « {name} »"
 		},
 		"campaignContext": {
-			"title": "Contexte campagne",
-			"openPratica": "Ouvrir dossier {id}",
+			"title": "Dossiers Travio",
+			"open": "Ouvrir",
 			"praticaLabel": "Dossier {id}",
-			"resort": "Resort",
-			"targetDates": "Dates cibles",
-			"grossPriceQuoted": "Prix brut proposé",
-			"family": "Famille",
-			"familyAdult_one": "{count} adulte",
-			"familyAdult_other": "{count} adultes",
-			"familyChildrenWithAges_one": "{count} enfant : {ages} ans",
-			"familyChildrenWithAges_other": "{count} enfants : {ages} ans",
-			"familyChildren_one": "{count} enfant",
-			"familyChildren_other": "{count} enfants",
-			"lastReservations": "Dernières réservations",
-			"fallbackReservation": "Réservation Travio",
-			"sourceLabel": "Source {source}",
+			"sourceLabel": "Source identity resolution",
 			"snapshotLabel": "snapshot {date}"
 		}
 	}

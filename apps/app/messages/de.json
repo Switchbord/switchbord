@@ -1304,22 +1304,10 @@
 			"create": "„{name}“ erstellen"
 		},
 		"campaignContext": {
-			"title": "Kampagnenkontext",
-			"openPratica": "Vorgang {id} öffnen",
+			"title": "Travio-Vorgänge",
+			"open": "Öffnen",
 			"praticaLabel": "Vorgang {id}",
-			"resort": "Resort",
-			"targetDates": "Zieldaten",
-			"grossPriceQuoted": "Bruttoangebotspreis",
-			"family": "Familie",
-			"familyAdult_one": "{count} Erwachsener",
-			"familyAdult_other": "{count} Erwachsene",
-			"familyChildrenWithAges_one": "{count} Kind: {ages} J.",
-			"familyChildrenWithAges_other": "{count} Kinder: {ages} J.",
-			"familyChildren_one": "{count} Kind",
-			"familyChildren_other": "{count} Kinder",
-			"lastReservations": "Letzte Buchungen",
-			"fallbackReservation": "Travio-Buchung",
-			"sourceLabel": "Quelle {source}",
+			"sourceLabel": "Quelle identity resolution",
 			"snapshotLabel": "Snapshot {date}"
 		}
 	}

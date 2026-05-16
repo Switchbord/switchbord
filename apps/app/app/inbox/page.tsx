@@ -11,6 +11,10 @@ import { redirect } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import { AppShell } from "@/components/app-shell";
 import { InboxWorkspace } from "@/components/inbox-workspace";
+import {
+	isGbTravioClientContextEnabled,
+	stripClientContextUnlessEnabled,
+} from "@/lib/gb-travio-client-context";
 import { isInboxFlowResponseBubbleEnabled } from "@/lib/inbox-flow-response-flags";
 import { shouldShowGettingStartedFlow } from "@/lib/onboarding-access";
 import { resolveOperatorWorkspaceAccessForRequest } from "@/lib/operator-access";
@@ -88,9 +92,15 @@ const InboxPage = async ({
 		// no longer has an env-based fallback.
 		getSettingsOverview(access.workspace.id),
 	]);
+	const gbTravioClientContextEnabled = isGbTravioClientContextEnabled(
+		access.workspace.id,
+	);
 	const conversations = deepLinkedConversation
 		? [
-				deepLinkedConversation,
+				stripClientContextUnlessEnabled(
+					deepLinkedConversation,
+					access.workspace.id,
+				),
 				...conversationPage.filter(
 					(conversation) => conversation.id !== deepLinkedConversation.id,
 				),
@@ -151,6 +161,7 @@ const InboxPage = async ({
 				initialContactId={initialContactId}
 				shouldStartContactConversation={shouldStartContactConversation}
 				flowResponseBubbleEnabled={flowResponseBubbleEnabled}
+				gbTravioClientContextEnabled={gbTravioClientContextEnabled}
 			/>
 		</AppShell>
 	);

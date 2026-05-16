@@ -1,0 +1,25 @@
+---
+title: v0.16.07
+version: v0.16.07
+date: 2026-05-16
+summary: Harden the GB/Travio inbox context rollout to practice-ID links only, behind a server-side GB workspace gate.
+---
+
+## What's changed
+
+- The inbox campaign context card is now a narrow GB-only Travio practice-link card: it displays only numeric Travio practice IDs with host-validated links to `https://new.travio.it/pratiche/detail/<id>`.
+- Broad Travio/family/resort/price/reservation snapshots are no longer exposed in the card. The follow-up slice will wire identity resolution into the same ID-only contract.
+
+## Privacy & security
+
+- Raw `campaign_recipient_client_contexts` rows are no longer directly selectable by authenticated clients; app routes expose only sanitized server DTOs.
+- Composite workspace-scoped foreign keys prevent malformed imports from attaching one workspace/contact/campaign's context to another.
+- Envelope-only inbox refreshes always strip `clientContext`, preserving the metadata-only refresh contract and keeping IndexedDB/list cache payloads free of Travio context.
+- The card is gated server-side to the known GB workspaces via `GB_TRAVIO_CLIENT_CONTEXT_*`.
+
+## Verification
+
+- `pnpm --filter @repo/database typecheck`
+- `pnpm --filter app typecheck`
+- targeted route/adapter/card tests
+- adversarial review

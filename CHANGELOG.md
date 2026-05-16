@@ -4,6 +4,13 @@ All notable repository-level releases are tracked here. Dates are derived from t
 
 ## Unreleased
 
+## v0.16.07 — 2026-05-16
+
+- **security(inbox):** narrow the GB/Travio inbox context surface to practice IDs and host-validated Travio links only; family, price, resort, target-date, and reservation detail fields are no longer exposed through the operator card.
+- **security(data):** revoke authenticated direct SELECT access from the raw `campaign_recipient_client_contexts` table and add composite workspace-scoped foreign keys so imported context rows cannot cross tenant boundaries.
+- **security(inbox):** gate the Travio practice-link context server-side to known GB workspaces via `GB_TRAVIO_CLIENT_CONTEXT_*`, strip `clientContext` from envelope-only refreshes, and keep list payloads/cache free of Travio context.
+- **test(inbox):** add route, adapter, and card coverage for envelope stripping, workspace/contact/campaign mismatch rejection, and unsafe Travio link filtering.
+
 ## v0.16.06 — 2026-05-16
 
 - **feat(inbox):** surface campaign-specific Travio client context in the inbox bio pane — resort name, target dates, gross price quoted, family (adults + children count and ages), last reservations, and a host-validated clickable pratica link to Travio. Operator-only PII surface; product-approved for authorized operators.

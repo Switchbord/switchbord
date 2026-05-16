@@ -9,6 +9,7 @@ import {
 } from "@repo/database";
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { stripClientContextUnlessEnabled } from "@/lib/gb-travio-client-context";
 import { resolveOperatorWorkspaceAccessForRequest } from "@/lib/operator-access";
 
 const MAX_INBOX_PAGE_SIZE = 500;
@@ -198,13 +199,21 @@ export const GET = async (request: Request) => {
 			(conversation) => conversation !== null,
 		);
 
+		const conversations = filteredConversations.map((conversation) =>
+			stripClientContextUnlessEnabled(conversation, workspaceId),
+		);
+
 		return NextResponse.json({
 			conversations: envelopeOnly
-				? filteredConversations.map((conversation) => ({
+				? conversations.map((conversation) => ({
 						...conversation,
+						// SECURITY: envelope refreshes are metadata-only and must not
+						// carry GB/Travio customer context. The selected-conversation
+						// detail route owns that sensitive hydration path.
+						clientContext: undefined,
 						messages: conversation.messages.slice(-1),
 					}))
-				: filteredConversations,
+				: conversations,
 		});
 	} catch (error) {
 		return inboxErrorResponse(error);
