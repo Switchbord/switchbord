@@ -41,6 +41,371 @@ type WorkspaceSecretBinding = {
 
 let pool: Pool | null = null;
 
+// ── In-process TTL cache for readWorkspaceSecret (BORD-693) ────────────────
+// Hot worker paths (message.dispatch, agent.run, campaign.responder.draft)
+// repeatedly call readWorkspaceSecret with identical (workspaceId, kind).
+// Each call is a Supabase RPC round-trip; caching shaves ~5-10ms per call
+// and protects Supabase from concurrency-multiplied pressure.
+//
+// Cache is structured as a nested Map<workspaceId, Map<kind, CachedSecret>>
+// so cross-tenant leakage is structurally impossible and there is no
+// delimiter invariant to defend. Errors are NEVER cached. Negative entries
+// (allowMissing fallbacks, self-hosted-no-supabase fallbacks) use a much
+// shorter TTL so rotation/configuration changes still propagate quickly.
+//
+// Concurrency model:
+//   - Singleflight: an in-flight Promise is shared across all concurrent
+//     readers for the same key (eliminates RPC thundering herd on cold cache).
+//   - Generation counter: invalidateWorkspaceSecret bumps a per-key counter
+//     BEFORE deleting the cache entry. Readers capture the generation at
+//     the start of the miss path; if it changes mid-RPC, the post-RPC
+//     setCachedSecret call is skipped so the caller still gets the value
+//     they fetched but no stale entry is written.
+//
+// Size & TTL bounds (defensive against operator misconfig):
+//   - VAULT_SECRET_CACHE_TTL_MS: 60_000ms default, clamped to 600_000ms max.
+//   - VAULT_SECRET_CACHE_NEG_TTL_MS: 5_000ms default, clamped to 60_000ms max.
+//   - VAULT_SECRET_CACHE_MAX_ENTRIES: 10_000 default; oldest entry evicted
+//     on overflow (Map preserves insertion order).
+//
+// Secret rotation invalidates explicitly via storeWorkspaceSecret's post-commit
+// hook (see below) and via the exported invalidate* helpers for callers that
+// know they have rotated a secret out-of-band.
+
+type CachedSecret = {
+	readonly value: string | undefined;
+	readonly expiresAt: number;
+	readonly isMiss: boolean;
+};
+
+// Nested map keyed by (workspaceId, kind). Eliminates the delimiter
+// invariant that a flat string-key cache would impose.
+const vaultSecretCache = new Map<
+	string,
+	Map<WorkspaceSecretKind, CachedSecret>
+>();
+const cacheGenerations = new Map<string, Map<WorkspaceSecretKind, number>>();
+const inFlightReads = new Map<
+	string,
+	Map<WorkspaceSecretKind, Promise<string | undefined>>
+>();
+
+// ── Generic nested-map helpers ─────────────────────────────────────────────
+const nestedGet = <V>(
+	outer: Map<string, Map<WorkspaceSecretKind, V>>,
+	workspaceId: string,
+	kind: WorkspaceSecretKind,
+): V | undefined => outer.get(workspaceId)?.get(kind);
+
+const nestedSet = <V>(
+	outer: Map<string, Map<WorkspaceSecretKind, V>>,
+	workspaceId: string,
+	kind: WorkspaceSecretKind,
+	value: V,
+): void => {
+	let inner = outer.get(workspaceId);
+	if (!inner) {
+		inner = new Map<WorkspaceSecretKind, V>();
+		outer.set(workspaceId, inner);
+	}
+	inner.set(kind, value);
+};
+
+const nestedDelete = <V>(
+	outer: Map<string, Map<WorkspaceSecretKind, V>>,
+	workspaceId: string,
+	kind: WorkspaceSecretKind,
+): boolean => {
+	const inner = outer.get(workspaceId);
+	if (!inner) {
+		return false;
+	}
+	const had = inner.delete(kind);
+	if (inner.size === 0) {
+		outer.delete(workspaceId);
+	}
+	return had;
+};
+
+const countNestedEntries = <V>(
+	outer: Map<string, Map<WorkspaceSecretKind, V>>,
+): number => {
+	let total = 0;
+	for (const inner of outer.values()) {
+		total += inner.size;
+	}
+	return total;
+};
+
+const firstNestedKey = <V>(
+	outer: Map<string, Map<WorkspaceSecretKind, V>>,
+): { workspaceId: string; kind: WorkspaceSecretKind } | undefined => {
+	for (const [workspaceId, inner] of outer) {
+		const firstKind = inner.keys().next();
+		if (!firstKind.done) {
+			return { workspaceId, kind: firstKind.value };
+		}
+	}
+	return undefined;
+};
+
+// ── TTL / size config (resolved once, mutable via test seam) ───────────────
+const POSITIVE_TTL_DEFAULT_MS = 60_000;
+const POSITIVE_TTL_MAX_MS = 600_000;
+const NEGATIVE_TTL_DEFAULT_MS = 5_000;
+const NEGATIVE_TTL_MAX_MS = 60_000;
+const MAX_ENTRIES_DEFAULT = 10_000;
+
+const parsePositiveFinite = (raw: string | undefined, fallback: number) => {
+	if (raw === undefined || raw === "") {
+		return fallback;
+	}
+	const parsed = Number(raw);
+	if (!Number.isFinite(parsed) || parsed < 0) {
+		return fallback;
+	}
+	return parsed;
+};
+
+const clampTtl = (requested: number, max: number, label: string): number => {
+	if (requested > max) {
+		console.warn(
+			`[vault-store] ${label} (${requested}ms) exceeds ceiling (${max}ms); clamping. ` +
+				`Adjust the env var to a value at or below the ceiling to silence this warning.`,
+		);
+		return max;
+	}
+	return requested;
+};
+
+const resolveTtlConfigFromEnv = (): {
+	positive: number;
+	negative: number;
+	maxEntries: number;
+} => {
+	const positiveRaw = parsePositiveFinite(
+		process.env.VAULT_SECRET_CACHE_TTL_MS,
+		POSITIVE_TTL_DEFAULT_MS,
+	);
+	const negativeRaw = parsePositiveFinite(
+		process.env.VAULT_SECRET_CACHE_NEG_TTL_MS,
+		NEGATIVE_TTL_DEFAULT_MS,
+	);
+	const maxEntriesRaw = parsePositiveFinite(
+		process.env.VAULT_SECRET_CACHE_MAX_ENTRIES,
+		MAX_ENTRIES_DEFAULT,
+	);
+	return {
+		positive: clampTtl(
+			positiveRaw,
+			POSITIVE_TTL_MAX_MS,
+			"VAULT_SECRET_CACHE_TTL_MS",
+		),
+		negative: clampTtl(
+			negativeRaw,
+			NEGATIVE_TTL_MAX_MS,
+			"VAULT_SECRET_CACHE_NEG_TTL_MS",
+		),
+		maxEntries: Math.max(1, Math.floor(maxEntriesRaw)),
+	};
+};
+
+let resolvedConfig = resolveTtlConfigFromEnv();
+
+// Module-mutable clock so tests can advance time deterministically without
+// touching real timers or Date.now globally.
+let clock: () => number = () => Date.now();
+
+const cacheStats = {
+	hits: 0,
+	misses: 0,
+	negativeHits: 0,
+	invalidations: 0,
+	evictions: 0,
+};
+
+const getCachedSecret = (
+	workspaceId: string,
+	kind: WorkspaceSecretKind,
+): CachedSecret | undefined => {
+	const entry = nestedGet(vaultSecretCache, workspaceId, kind);
+	if (!entry) {
+		return undefined;
+	}
+	if (entry.expiresAt <= clock()) {
+		nestedDelete(vaultSecretCache, workspaceId, kind);
+		return undefined;
+	}
+	return entry;
+};
+
+const getCacheGeneration = (
+	workspaceId: string,
+	kind: WorkspaceSecretKind,
+): number => nestedGet(cacheGenerations, workspaceId, kind) ?? 0;
+
+const bumpCacheGeneration = (
+	workspaceId: string,
+	kind: WorkspaceSecretKind,
+): void => {
+	const current = getCacheGeneration(workspaceId, kind);
+	nestedSet(cacheGenerations, workspaceId, kind, current + 1);
+};
+
+// Low-level primitive: always writes (subject to TTL=0 short-circuit and
+// the size cap). Use maybeSetCachedSecret from miss paths so the generation
+// guard is enforced.
+const setCachedSecret = (
+	workspaceId: string,
+	kind: WorkspaceSecretKind,
+	value: string | undefined,
+	isMiss: boolean,
+): void => {
+	const ttl = isMiss ? resolvedConfig.negative : resolvedConfig.positive;
+	// TTL=0 disables the cache entirely. Returning early also guarantees we
+	// never grow the Map under that configuration.
+	if (ttl <= 0) {
+		return;
+	}
+	// Enforce soft size ceiling: when we'd grow past the cap, evict the
+	// oldest entry. Map preserves insertion order so the first key is the
+	// oldest. We only evict if the entry we're about to add doesn't already
+	// exist (in which case the count won't grow).
+	const isReplacement = vaultSecretCache.get(workspaceId)?.has(kind) ?? false;
+	if (
+		!isReplacement &&
+		countNestedEntries(vaultSecretCache) >= resolvedConfig.maxEntries
+	) {
+		const oldest = firstNestedKey(vaultSecretCache);
+		if (oldest) {
+			nestedDelete(vaultSecretCache, oldest.workspaceId, oldest.kind);
+			cacheStats.evictions += 1;
+		}
+	}
+	nestedSet(vaultSecretCache, workspaceId, kind, {
+		value,
+		expiresAt: clock() + ttl,
+		isMiss,
+	});
+};
+
+// Generation-aware setter: writes only if the captured generation still
+// matches the current generation. Used from readWorkspaceSecret's miss
+// paths so a concurrent invalidate cannot poison the cache with stale data.
+const maybeSetCachedSecret = (
+	workspaceId: string,
+	kind: WorkspaceSecretKind,
+	value: string | undefined,
+	isMiss: boolean,
+	capturedGeneration: number,
+): void => {
+	if (getCacheGeneration(workspaceId, kind) !== capturedGeneration) {
+		return;
+	}
+	setCachedSecret(workspaceId, kind, value, isMiss);
+};
+
+/**
+ * Remove a single (workspaceId, kind) entry from the cache.
+ *
+ * Called automatically by storeWorkspaceSecret after a successful commit;
+ * also exported for callers that rotate secrets out-of-band (e.g. external
+ * provider revokes) and need the next read to hit the vault.
+ *
+ * Bumps the per-key generation BEFORE deleting so an in-flight reader that
+ * captured the prior generation will skip its post-RPC setCachedSecret call,
+ * preventing a stale-value cache poison.
+ */
+export const invalidateWorkspaceSecret = (
+	workspaceId: string,
+	kind: WorkspaceSecretKind,
+): void => {
+	bumpCacheGeneration(workspaceId, kind);
+	if (nestedDelete(vaultSecretCache, workspaceId, kind)) {
+		cacheStats.invalidations += 1;
+	}
+};
+
+/**
+ * Remove every cached secret for a workspace. Useful when a workspace is
+ * suspended / deleted or when bulk-rotating credentials.
+ */
+export const invalidateAllWorkspaceSecrets = (workspaceId: string): void => {
+	const inner = vaultSecretCache.get(workspaceId);
+	if (inner) {
+		// Bump every known kind's generation before deleting so any in-flight
+		// readers across all kinds for this workspace skip their stale set.
+		for (const kind of inner.keys()) {
+			bumpCacheGeneration(workspaceId, kind);
+		}
+		cacheStats.invalidations += inner.size;
+		vaultSecretCache.delete(workspaceId);
+	}
+	// Also bump generations for any kind that has an in-flight read but no
+	// cache entry yet (i.e. cold-cache reader in the singleflight slot).
+	const pending = inFlightReads.get(workspaceId);
+	if (pending) {
+		for (const kind of pending.keys()) {
+			bumpCacheGeneration(workspaceId, kind);
+		}
+	}
+};
+
+/**
+ * Read-only view of the vault secret cache counters. Intended for lightweight
+ * observability (e.g. `/healthz` introspection); do NOT use to gate behavior.
+ */
+export const getVaultSecretCacheStats = () => ({
+	hits: cacheStats.hits,
+	misses: cacheStats.misses,
+	negativeHits: cacheStats.negativeHits,
+	invalidations: cacheStats.invalidations,
+	evictions: cacheStats.evictions,
+	size: countNestedEntries(vaultSecretCache),
+});
+
+// ── Test seam (internal; underscore-prefixed) ──────────────────────────────
+export const _resetVaultSecretCache = (): void => {
+	vaultSecretCache.clear();
+	cacheGenerations.clear();
+	inFlightReads.clear();
+	cacheStats.hits = 0;
+	cacheStats.misses = 0;
+	cacheStats.negativeHits = 0;
+	cacheStats.invalidations = 0;
+	cacheStats.evictions = 0;
+};
+
+export const _getVaultSecretCacheSize = (): number =>
+	countNestedEntries(vaultSecretCache);
+
+export const _setVaultSecretCacheClock = (fn: () => number): void => {
+	clock = fn;
+};
+
+/**
+ * Override the resolved TTLs. Applies the same clamp + warn behaviour as
+ * the env-var-based resolution so tests can assert clamp warns fire.
+ */
+export const _setVaultSecretCacheTtls = (
+	positive: number,
+	negative: number,
+): void => {
+	resolvedConfig = {
+		positive: clampTtl(positive, POSITIVE_TTL_MAX_MS, "positive TTL"),
+		negative: clampTtl(negative, NEGATIVE_TTL_MAX_MS, "negative TTL"),
+		maxEntries: resolvedConfig.maxEntries,
+	};
+};
+
+export const _setVaultSecretCacheMaxEntries = (n: number): void => {
+	resolvedConfig = {
+		positive: resolvedConfig.positive,
+		negative: resolvedConfig.negative,
+		maxEntries: Math.max(1, Math.floor(n)),
+	};
+};
+
 const workspaceSecretNames: Record<WorkspaceSecretKind, string> = {
 	"meta-access-token": "Meta access token",
 	"meta-verify-token": "Meta verify token",
@@ -200,6 +565,7 @@ export const storeWorkspaceSecret = async (input: {
 		throw new Error("secret_value_required");
 	}
 
+	let committed = false;
 	try {
 		await client.query("begin");
 
@@ -285,11 +651,20 @@ export const storeWorkspaceSecret = async (input: {
 		}
 
 		await client.query("commit");
+		committed = true;
 	} catch (error) {
 		await client.query("rollback");
 		throw error;
 	} finally {
 		client.release();
+	}
+	// BORD-693: drop any cached value for this (workspaceId, kind) so the next
+	// reader hits the vault and observes the rotated secret. Runs AFTER the
+	// pg client has been released and only when the transaction committed, so
+	// a synchronous invalidate throw (impossible today, but defensive) can
+	// never roll back an already-committed write.
+	if (committed) {
+		invalidateWorkspaceSecret(input.workspaceId, input.kind);
 	}
 };
 
@@ -314,12 +689,75 @@ export const readWorkspaceSecret = async (input: {
 	 */
 	readonly allowMissing?: boolean;
 }): Promise<string | undefined> => {
+	const cached = getCachedSecret(input.workspaceId, input.kind);
+	if (cached) {
+		if (cached.isMiss) {
+			cacheStats.negativeHits += 1;
+		} else {
+			cacheStats.hits += 1;
+		}
+		return cached.value;
+	}
+	cacheStats.misses += 1;
+
+	// Singleflight: if another caller is already resolving this exact key,
+	// piggyback on their in-flight promise instead of issuing a duplicate RPC.
+	const existingInFlight = nestedGet(
+		inFlightReads,
+		input.workspaceId,
+		input.kind,
+	);
+	if (existingInFlight) {
+		return existingInFlight;
+	}
+
+	// Capture the cache generation BEFORE issuing any RPC / fallback. If
+	// invalidateWorkspaceSecret bumps the generation while we're in flight,
+	// maybeSetCachedSecret will detect the mismatch and skip the cache write
+	// so the caller still receives the freshly-fetched value but no stale
+	// entry is left behind for the next reader.
+	const capturedGeneration = getCacheGeneration(input.workspaceId, input.kind);
+
+	const inFlight = doReadWorkspaceSecret(input, capturedGeneration).finally(
+		() => {
+			nestedDelete(inFlightReads, input.workspaceId, input.kind);
+		},
+	);
+	nestedSet(inFlightReads, input.workspaceId, input.kind, inFlight);
+	return inFlight;
+};
+
+const doReadWorkspaceSecret = async (
+	input: {
+		readonly workspaceId: string;
+		readonly kind: WorkspaceSecretKind;
+		readonly fallbackValue?: string;
+		readonly allowMissing?: boolean;
+	},
+	capturedGeneration: number,
+): Promise<string | undefined> => {
 	if (!hasSupabaseConfig()) {
 		if (isSelfHosted()) {
-			return input.fallbackValue?.trim() ?? undefined;
+			const value = input.fallbackValue?.trim() ?? undefined;
+			maybeSetCachedSecret(
+				input.workspaceId,
+				input.kind,
+				value,
+				true,
+				capturedGeneration,
+			);
+			return value;
 		}
 		if (input.allowMissing) {
-			return input.fallbackValue?.trim() ?? undefined;
+			const value = input.fallbackValue?.trim() ?? undefined;
+			maybeSetCachedSecret(
+				input.workspaceId,
+				input.kind,
+				value,
+				true,
+				capturedGeneration,
+			);
+			return value;
 		}
 		throw new Error(
 			`vault_unavailable: Cannot resolve workspace secret "${input.kind}" ` +
@@ -343,19 +781,46 @@ export const readWorkspaceSecret = async (input: {
 		});
 
 		if (error) {
-			throw new Error(`rpc_error: ${error.message}`);
+			// BORD-693 follow-up: the `vault_` prefix is what the outer catch
+			// uses to decide whether to surface vs. fall through to the
+			// allowMissing / isSelfHosted fallbacks. Use vault_rpc_error so
+			// transient RPC failures are NEVER silently cached as "missing".
+			throw new Error(`vault_rpc_error: ${error.message}`);
 		}
 
 		const vaultSecret = (data as string | null | undefined)?.trim();
 		if (vaultSecret) {
+			maybeSetCachedSecret(
+				input.workspaceId,
+				input.kind,
+				vaultSecret,
+				false,
+				capturedGeneration,
+			);
 			return vaultSecret;
 		}
 
 		if (isSelfHosted()) {
-			return input.fallbackValue?.trim() ?? undefined;
+			const value = input.fallbackValue?.trim() ?? undefined;
+			maybeSetCachedSecret(
+				input.workspaceId,
+				input.kind,
+				value,
+				true,
+				capturedGeneration,
+			);
+			return value;
 		}
 		if (input.allowMissing) {
-			return input.fallbackValue?.trim() ?? undefined;
+			const value = input.fallbackValue?.trim() ?? undefined;
+			maybeSetCachedSecret(
+				input.workspaceId,
+				input.kind,
+				value,
+				true,
+				capturedGeneration,
+			);
+			return value;
 		}
 		throw new Error(
 			`vault_secret_missing: No vault entry for "${input.kind}" in workspace ${input.workspaceId}. ` +
@@ -367,15 +832,42 @@ export const readWorkspaceSecret = async (input: {
 				input.allowMissing &&
 				error.message.startsWith("vault_secret_missing")
 			) {
-				return input.fallbackValue?.trim() ?? undefined;
+				const value = input.fallbackValue?.trim() ?? undefined;
+				maybeSetCachedSecret(
+					input.workspaceId,
+					input.kind,
+					value,
+					true,
+					capturedGeneration,
+				);
+				return value;
 			}
+			// Errors are intentionally NOT cached — every failed read must
+			// re-attempt so the next call sees a fresh result after the
+			// underlying issue (RPC outage, missing secret) is fixed.
 			throw error;
 		}
 		if (isSelfHosted()) {
-			return input.fallbackValue?.trim() ?? undefined;
+			const value = input.fallbackValue?.trim() ?? undefined;
+			maybeSetCachedSecret(
+				input.workspaceId,
+				input.kind,
+				value,
+				true,
+				capturedGeneration,
+			);
+			return value;
 		}
 		if (input.allowMissing) {
-			return input.fallbackValue?.trim() ?? undefined;
+			const value = input.fallbackValue?.trim() ?? undefined;
+			maybeSetCachedSecret(
+				input.workspaceId,
+				input.kind,
+				value,
+				true,
+				capturedGeneration,
+			);
+			return value;
 		}
 		throw new Error(
 			`vault_read_error: Failed to read "${input.kind}" from vault for workspace ${input.workspaceId}. ` +
