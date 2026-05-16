@@ -1358,7 +1358,12 @@ export const listConversationsFromSupabase = async (
 			review: mapConversationReviewState(
 				activeReviewsByConversation.get(conversation.id),
 			),
-			clientContext: null,
+			// clientContext intentionally omitted on the list path so the inbox
+			// cache does not persist PII (kids ages, prices) and the merge
+			// reducer can distinguish a list refresh from an authoritative
+			// direct-hydration null (which clears the bio card on server-side
+			// snapshot deletion). The card is hydrated only by
+			// getConversationByIdFromSupabase / markConversationReadInSupabase.
 			isGroup: isGroupConversationRow(conversation),
 			group: mapGroupConversationSummary(conversation),
 			serviceWindowClosesAt: resolveServiceWindowClosesAt(conversation),

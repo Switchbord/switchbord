@@ -21,11 +21,21 @@ create table if not exists public.campaign_recipient_client_contexts (
   created_at timestamptz not null default timezone('utc', now()),
   updated_at timestamptz not null default timezone('utc', now()),
   constraint campaign_recipient_client_contexts_currency_check
-    check (currency ~ '^[A-Z]{3}$'),
+    check (currency = upper(currency) and currency ~ '^[A-Z]{3}$'),
+  constraint campaign_recipient_client_contexts_travio_pratica_id_check
+    check (travio_pratica_id is null or travio_pratica_id ~ '^[0-9]{1,32}$'),
+  constraint campaign_recipient_client_contexts_resort_name_length_check
+    check (resort_name is null or char_length(resort_name) <= 200),
+  constraint campaign_recipient_client_contexts_source_length_check
+    check (char_length(source) <= 64),
+  constraint campaign_recipient_client_contexts_source_import_id_length_check
+    check (source_import_id is null or char_length(source_import_id) <= 128),
   constraint campaign_recipient_client_contexts_family_object_check
     check (jsonb_typeof(family) = 'object'),
   constraint campaign_recipient_client_contexts_last_reservations_array_check
     check (jsonb_typeof(last_reservations) = 'array'),
+  constraint campaign_recipient_client_contexts_last_reservations_size_check
+    check (jsonb_array_length(last_reservations) <= 20),
   constraint campaign_recipient_client_contexts_dates_check
     check (target_start_date is null or target_end_date is null or target_end_date >= target_start_date)
 );

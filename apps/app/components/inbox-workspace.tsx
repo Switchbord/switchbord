@@ -498,9 +498,22 @@ export const mergeConversations = (
 			rawMerged.length >= conversation.messages.length
 				? rawMerged
 				: conversation.messages;
+		// Preserve hydrated-only fields that the list path leaves undefined.
+		// listConversations intentionally omits clientContext (see
+		// conversations.ts mapping) to avoid persisting PII in the inbox
+		// cache and so the reducer can distinguish a list refresh
+		// (clientContext === undefined → keep what we had) from an
+		// authoritative direct-hydration null (server-side snapshot deleted
+		// or never existed → clear the bio card). Mirror the messages-safety
+		// guard above.
+		const clientContext =
+			next.clientContext === undefined
+				? conversation.clientContext
+				: next.clientContext;
 		const candidate: Conversation = {
 			...next,
 			messages,
+			clientContext,
 		};
 		// BORD-522: keep the existing object reference when the merged row is
 		// structurally equal to the prior one. List-row components memoized

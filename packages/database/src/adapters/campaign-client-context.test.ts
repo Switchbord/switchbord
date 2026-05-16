@@ -219,4 +219,114 @@ describe("campaign recipient client context hydration", () => {
 		expect(contexts.size).toBe(0);
 		expect(calls).toEqual([]);
 	});
+
+	it("normalizes malformed input: lowercase currency, abusive children list, non-numeric pratica id, oversized adults, ignored kids_quantity alias", async () => {
+		const { admin } = createFakeAdmin({
+			campaign_recipients: [
+				{
+					id: "recipient-2",
+					workspace_id: "ws-1",
+					campaign_id: "campaign-2",
+					contact_id: "contact-2",
+				},
+			],
+			campaign_recipient_client_contexts: [
+				{
+					id: "context-2",
+					workspace_id: "ws-1",
+					campaign_id: "campaign-2",
+					campaign_recipient_id: "recipient-2",
+					contact_id: "contact-2",
+					provider: "travio",
+					travio_pratica_id: "abc-123-not-numeric",
+					resort_name: "Resort 2",
+					target_start_date: "2026-07-01",
+					target_end_date: "2026-07-08",
+					gross_price_cents: 100000,
+					currency: "eur",
+					family: {
+						adults: 99999,
+						kids_quantity: 3,
+						childrenAges: Array.from({ length: 200 }, (_, i) => i),
+					},
+					last_reservations: [],
+					source: "csv_import",
+					snapshot_at: "",
+				},
+			],
+		});
+
+		const contexts = await fetchClientContextsForConversationRows(
+			admin,
+			"ws-1",
+			[
+				conversationRow({
+					id: "conv-2",
+					contact_id: "contact-2",
+					campaign_id: "campaign-2",
+				}),
+			],
+		);
+
+		const context = contexts.get("conv-2");
+		expect(context).toBeDefined();
+		// Bad travio_pratica_id is dropped and so is the derived URL
+		expect(context?.travioPraticaId).toBeUndefined();
+		expect(context?.travioUrl).toBeUndefined();
+		// Currency normalized uppercase
+		expect(context?.currency).toBe("EUR");
+		// Adults clamped to 50
+		expect(context?.family.adults).toBe(50);
+		// kids_quantity alias respected; childrenAges clamped to 0–17 and capped at 20 entries
+		expect(context?.family.childrenCount).toBe(3);
+		expect(context?.family.childrenAges.length).toBeLessThanOrEqual(20);
+		expect(
+			context?.family.childrenAges.every((age) => age >= 0 && age <= 17),
+		).toBe(true);
+		// Empty snapshot_at falls back to a present-day ISO string (year >= 2000)
+		const year = new Date(context?.snapshotAt ?? "").getUTCFullYear();
+		expect(year).toBeGreaterThanOrEqual(2000);
+	});
+
+	it("skips non-Travio providers entirely", async () => {
+		const { admin } = createFakeAdmin({
+			campaign_recipients: [
+				{
+					id: "recipient-3",
+					workspace_id: "ws-1",
+					campaign_id: "campaign-3",
+					contact_id: "contact-3",
+				},
+			],
+			campaign_recipient_client_contexts: [
+				{
+					id: "context-3",
+					workspace_id: "ws-1",
+					campaign_id: "campaign-3",
+					campaign_recipient_id: "recipient-3",
+					contact_id: "contact-3",
+					provider: "unknown_provider",
+					currency: "EUR",
+					family: {},
+					last_reservations: [],
+					source: "csv_import",
+					snapshot_at: "2026-05-16T09:00:00.000Z",
+				},
+			],
+		});
+
+		const contexts = await fetchClientContextsForConversationRows(
+			admin,
+			"ws-1",
+			[
+				conversationRow({
+					id: "conv-3",
+					contact_id: "contact-3",
+					campaign_id: "campaign-3",
+				}),
+			],
+		);
+
+		expect(contexts.size).toBe(0);
+	});
 });

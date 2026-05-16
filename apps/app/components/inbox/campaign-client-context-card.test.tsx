@@ -1,7 +1,21 @@
 import type { ConversationClientContext } from "@repo/domain";
 import { cleanup, render, screen } from "@testing-library/react";
+import { NextIntlClientProvider } from "next-intl";
+import type { ReactNode } from "react";
 import { afterEach, describe, expect, it } from "vitest";
+import messagesIt from "../../messages/it.json";
 import { CampaignClientContextCard } from "./campaign-client-context-card";
+
+const renderWithIntl = (children: ReactNode, locale = "it") =>
+	render(
+		<NextIntlClientProvider
+			locale={locale}
+			messages={messagesIt}
+			timeZone="Europe/Rome"
+		>
+			{children}
+		</NextIntlClientProvider>,
+	);
 
 const buildContext = (
 	overrides: Partial<ConversationClientContext> = {},
@@ -45,11 +59,11 @@ afterEach(() => cleanup());
 
 describe("CampaignClientContextCard", () => {
 	it("renders the campaign Travio context with a safe operator link", () => {
-		render(<CampaignClientContextCard context={buildContext()} />);
+		renderWithIntl(<CampaignClientContextCard context={buildContext()} />);
 
 		expect(screen.getByText("Contesto campagna")).toBeDefined();
 		expect(screen.getByText("Futura Club Itaca Nausicaa")).toBeDefined();
-		expect(screen.getByText("12 lug 2026 - 19 lug 2026")).toBeDefined();
+		expect(screen.getByText(/12 lug 2026.*19 lug 2026/)).toBeDefined();
 		expect(screen.getByText(/4280,00\s*€/)).toBeDefined();
 		expect(screen.getByText("2 adulti · 2 bambini: 7, 11 anni")).toBeDefined();
 		const link = screen.getByRole("link", { name: /Apri pratica 1066600/i });
@@ -61,7 +75,7 @@ describe("CampaignClientContextCard", () => {
 	});
 
 	it("rejects non-Travio operator links at render time", () => {
-		render(
+		renderWithIntl(
 			<CampaignClientContextCard
 				context={buildContext({
 					travioUrl: "https://evil.example/pratiche/detail/1066600",
@@ -71,5 +85,72 @@ describe("CampaignClientContextCard", () => {
 
 		expect(screen.queryByRole("link", { name: /Apri pratica/i })).toBeNull();
 		expect(screen.getByText("Pratica 1066600")).toBeDefined();
+	});
+
+	it("rejects Travio URLs with embedded credentials, query, or hash", () => {
+		for (const hostile of [
+			"https://user:pass@new.travio.it/pratiche/detail/1066600",
+			"https://new.travio.it/pratiche/detail/1066600?redirect=https://evil",
+			"https://new.travio.it/pratiche/detail/1066600#javascript:alert(1)",
+			"https://new.travio.it/pratiche/detail/abc",
+			"https://new.travio.it.evil.example/pratiche/detail/1066600",
+			"javascript:alert(1)",
+		]) {
+			cleanup();
+			renderWithIntl(
+				<CampaignClientContextCard
+					context={buildContext({ travioUrl: hostile })}
+				/>,
+			);
+			expect(screen.queryByRole("link", { name: /Apri pratica/i })).toBeNull();
+		}
+	});
+
+	it("falls back to plain pratica id when no URL is provided", () => {
+		renderWithIntl(
+			<CampaignClientContextCard context={buildContext({ travioUrl: null })} />,
+		);
+		expect(screen.queryByRole("link", { name: /Apri pratica/i })).toBeNull();
+		expect(screen.getByText("Pratica 1066600")).toBeDefined();
+	});
+
+	it("hides snapshot footer when snapshotAt is missing or epoch-equivalent", () => {
+		renderWithIntl(
+			<CampaignClientContextCard
+				context={buildContext({ snapshotAt: "1970-01-01T00:00:00.000Z" })}
+			/>,
+		);
+		expect(screen.queryByText(/snapshot/i)).toBeNull();
+		// Source line still rendered.
+		expect(screen.getByText(/Fonte csv_import/)).toBeDefined();
+	});
+
+	it("hides money when currency is malformed", () => {
+		renderWithIntl(
+			<CampaignClientContextCard context={buildContext({ currency: "€" })} />,
+		);
+		expect(screen.queryByText("Prezzo lordo quotato")).toBeNull();
+	});
+
+	it("renders only adults when children data is absent", () => {
+		renderWithIntl(
+			<CampaignClientContextCard
+				context={buildContext({
+					family: { adults: 1, childrenCount: 0, childrenAges: [] },
+				})}
+			/>,
+		);
+		expect(screen.getByText("1 adulto")).toBeDefined();
+	});
+
+	it("renders pluralized child label without explicit ages", () => {
+		renderWithIntl(
+			<CampaignClientContextCard
+				context={buildContext({
+					family: { adults: 2, childrenCount: 1, childrenAges: [] },
+				})}
+			/>,
+		);
+		expect(screen.getByText("2 adulti · 1 bambino")).toBeDefined();
 	});
 });

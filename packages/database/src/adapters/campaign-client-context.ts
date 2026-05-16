@@ -70,7 +70,8 @@ const normalizeChildrenAges = (value: unknown): number[] => {
 					? Number.parseInt(age.trim(), 10)
 					: null,
 		)
-		.filter((age): age is number => age !== null && age >= 0 && age <= 17);
+		.filter((age): age is number => age !== null && age >= 0 && age <= 17)
+		.slice(0, 20);
 };
 
 const normalizeFamily = (
@@ -88,10 +89,10 @@ const normalizeFamily = (
 		finiteNonNegativeNumber(raw.kids_quantity);
 	const childrenCount =
 		rawChildrenCount !== null
-			? Math.trunc(rawChildrenCount)
+			? Math.min(Math.trunc(rawChildrenCount), 50)
 			: childrenAges.length;
 	return {
-		...(adults !== null ? { adults: Math.trunc(adults) } : {}),
+		...(adults !== null ? { adults: Math.min(Math.trunc(adults), 50) } : {}),
 		childrenCount,
 		childrenAges,
 	};
@@ -147,7 +148,11 @@ const mapClientContextRow = (
 	row: CampaignRecipientClientContextRow,
 ): ConversationClientContext | null => {
 	if (row.provider && row.provider !== "travio") return null;
-	const travioPraticaId = nonEmptyString(row.travio_pratica_id);
+	const travioPraticaIdRaw = nonEmptyString(row.travio_pratica_id);
+	const travioPraticaId =
+		travioPraticaIdRaw && /^[0-9]{1,32}$/.test(travioPraticaIdRaw)
+			? travioPraticaIdRaw
+			: null;
 	const grossPriceCents = finiteNonNegativeNumber(row.gross_price_cents);
 	return {
 		campaignId: row.campaign_id,
@@ -171,7 +176,7 @@ const mapClientContextRow = (
 		lastReservations: normalizeReservations(row.last_reservations),
 		source: nonEmptyString(row.source) ?? "csv_import",
 		...(row.source_import_id ? { sourceImportId: row.source_import_id } : {}),
-		snapshotAt: row.snapshot_at ?? new Date(0).toISOString(),
+		snapshotAt: nonEmptyString(row.snapshot_at) ?? new Date().toISOString(),
 	};
 };
 

@@ -1314,6 +1314,25 @@
 			"loading": "Loading labels…",
 			"empty": "No labels yet",
 			"create": "Create “{name}”"
+		},
+		"campaignContext": {
+			"title": "Campaign context",
+			"openPratica": "Open pratica {id}",
+			"praticaLabel": "Pratica {id}",
+			"resort": "Resort",
+			"targetDates": "Target dates",
+			"grossPriceQuoted": "Gross price quoted",
+			"family": "Family",
+			"familyAdult_one": "{count} adult",
+			"familyAdult_other": "{count} adults",
+			"familyChildrenWithAges_one": "{count} child: {ages} yr",
+			"familyChildrenWithAges_other": "{count} children: {ages} yrs",
+			"familyChildren_one": "{count} child",
+			"familyChildren_other": "{count} children",
+			"lastReservations": "Recent reservations",
+			"fallbackReservation": "Travio reservation",
+			"sourceLabel": "Source {source}",
+			"snapshotLabel": "snapshot {date}"
 		}
 	}
 }

@@ -12,6 +12,7 @@ import {
 	HotelIcon,
 	ReceiptTextIcon,
 } from "lucide-react";
+import { useLocale, useTranslations } from "next-intl";
 
 const TRAVIO_DETAIL_ORIGIN = "https://new.travio.it";
 const TRAVIO_DETAIL_PATH_RE = /^\/pratiche\/detail\/\d+$/;
@@ -20,6 +21,11 @@ const isSafeTravioUrl = (value: string | null | undefined): value is string => {
 	if (!value) return false;
 	try {
 		const url = new URL(value);
+		// Reject embedded credentials, ports, search, hash — only the literal
+		// origin + numeric detail path is allowed.
+		if (url.username || url.password) return false;
+		if (url.port && url.port !== "") return false;
+		if (url.search || url.hash) return false;
 		return (
 			url.origin === TRAVIO_DETAIL_ORIGIN &&
 			TRAVIO_DETAIL_PATH_RE.test(url.pathname)
@@ -29,50 +35,95 @@ const isSafeTravioUrl = (value: string | null | undefined): value is string => {
 	}
 };
 
-const formatDate = (value: string | null | undefined) => {
+const formatDate = (value: string | null | undefined, locale: string) => {
 	if (!value) return null;
 	const [year, month, day] = value.split("-").map(Number);
 	if (!year || !month || !day) return value;
-	return new Intl.DateTimeFormat("it-IT", {
+	return new Intl.DateTimeFormat(locale, {
 		day: "numeric",
 		month: "short",
 		year: "numeric",
-	}).format(new Date(Date.UTC(year, month - 1, day)));
+		timeZone: "Europe/Rome",
+	}).format(new Date(Date.UTC(year, month - 1, day, 12, 0, 0)));
 };
 
 const formatDateRange = (
 	start: string | null | undefined,
 	end: string | null | undefined,
+	locale: string,
 ) => {
-	const formattedStart = formatDate(start);
-	const formattedEnd = formatDate(end);
+	const formattedStart = formatDate(start, locale);
+	const formattedEnd = formatDate(end, locale);
 	if (formattedStart && formattedEnd)
-		return `${formattedStart} - ${formattedEnd}`;
+		return `${formattedStart} – ${formattedEnd}`;
 	return formattedStart ?? formattedEnd ?? null;
 };
 
-const formatMoney = (cents: number | null | undefined, currency: string) => {
+const formatMoney = (
+	cents: number | null | undefined,
+	currency: string,
+	locale: string,
+) => {
 	if (typeof cents !== "number" || !Number.isFinite(cents)) return null;
-	return new Intl.NumberFormat("it-IT", {
-		style: "currency",
-		currency,
-	}).format(cents / 100);
+	const upperCurrency = currency.toUpperCase();
+	if (!/^[A-Z]{3}$/.test(upperCurrency)) return null;
+	try {
+		return new Intl.NumberFormat(locale, {
+			style: "currency",
+			currency: upperCurrency,
+		}).format(cents / 100);
+	} catch {
+		return null;
+	}
 };
 
-const familyLabel = (context: ConversationClientContext) => {
+const formatSnapshotDate = (
+	value: string | null | undefined,
+	locale: string,
+) => {
+	if (!value) return null;
+	const date = new Date(value);
+	if (Number.isNaN(date.getTime())) return null;
+	// Guard against falsy epoch-ish payloads ('0', '', invalid dates that parse
+	// to 1970 on certain runtimes) — anything before 2000 is treated as missing.
+	if (date.getUTCFullYear() < 2000) return null;
+	return new Intl.DateTimeFormat(locale, {
+		day: "numeric",
+		month: "short",
+		year: "numeric",
+		timeZone: "Europe/Rome",
+	}).format(date);
+};
+
+const familyLabel = (
+	context: ConversationClientContext,
+	t: ReturnType<typeof useTranslations>,
+) => {
 	const { childrenAges, childrenCount, adults } = context.family;
 	const parts: string[] = [];
 	if (typeof adults === "number" && adults > 0) {
-		parts.push(`${adults} adult${adults === 1 ? "o" : "i"}`);
+		parts.push(
+			adults === 1
+				? t("familyAdult_one", { count: adults })
+				: t("familyAdult_other", { count: adults }),
+		);
 	}
 	if (childrenAges.length > 0) {
+		const ages = childrenAges.join(", ");
 		parts.push(
-			`${childrenAges.length} bambin${childrenAges.length === 1 ? "o" : "i"}: ${childrenAges.join(
-				", ",
-			)} anni`,
+			childrenAges.length === 1
+				? t("familyChildrenWithAges_one", { count: childrenAges.length, ages })
+				: t("familyChildrenWithAges_other", {
+						count: childrenAges.length,
+						ages,
+					}),
 		);
 	} else if (childrenCount && childrenCount > 0) {
-		parts.push(`${childrenCount} bambin${childrenCount === 1 ? "o" : "i"}`);
+		parts.push(
+			childrenCount === 1
+				? t("familyChildren_one", { count: childrenCount })
+				: t("familyChildren_other", { count: childrenCount }),
+		);
 	}
 	return parts.length > 0 ? parts.join(" · ") : null;
 };
@@ -104,11 +155,23 @@ const Fact = ({
 
 const ReservationRow = ({
 	reservation,
+	locale,
+	t,
 }: {
 	readonly reservation: ClientReservationSnapshot;
+	readonly locale: string;
+	readonly t: ReturnType<typeof useTranslations>;
 }) => {
-	const dates = formatDateRange(reservation.startDate, reservation.endDate);
-	const price = formatMoney(reservation.grossPriceCents, reservation.currency);
+	const dates = formatDateRange(
+		reservation.startDate,
+		reservation.endDate,
+		locale,
+	);
+	const price = formatMoney(
+		reservation.grossPriceCents,
+		reservation.currency,
+		locale,
+	);
 	const safeUrl = isSafeTravioUrl(reservation.travioUrl)
 		? reservation.travioUrl
 		: null;
@@ -117,7 +180,7 @@ const ReservationRow = ({
 			<div className="flex items-start justify-between gap-2">
 				<div className="min-w-0">
 					<div className="truncate font-medium">
-						{reservation.resortName ?? "Prenotazione Travio"}
+						{reservation.resortName ?? t("fallbackReservation")}
 					</div>
 					<div className="mt-1 text-xs text-muted-foreground">
 						{[dates, price].filter(Boolean).join(" · ")}
@@ -144,18 +207,25 @@ export const CampaignClientContextCard = ({
 }: {
 	readonly context: ConversationClientContext;
 }) => {
+	const t = useTranslations("inbox.campaignContext");
+	const locale = useLocale();
 	const safeTravioUrl = isSafeTravioUrl(context.travioUrl)
 		? context.travioUrl
 		: null;
-	const dates = formatDateRange(context.targetStartDate, context.targetEndDate);
-	const price = formatMoney(context.grossPriceCents, context.currency);
-	const family = familyLabel(context);
+	const dates = formatDateRange(
+		context.targetStartDate,
+		context.targetEndDate,
+		locale,
+	);
+	const price = formatMoney(context.grossPriceCents, context.currency, locale);
+	const family = familyLabel(context, t);
+	const snapshotDate = formatSnapshotDate(context.snapshotAt, locale);
 	return (
 		<section className="space-y-3">
 			<div className="flex items-center justify-between gap-3">
 				<div className="flex items-center gap-2 text-sm font-medium">
 					<ReceiptTextIcon className="size-4 text-emerald-700 dark:text-emerald-300" />
-					Contesto campagna
+					{t("title")}
 				</div>
 				{safeTravioUrl && context.travioPraticaId ? (
 					<a
@@ -165,28 +235,28 @@ export const CampaignClientContextCard = ({
 						className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
 					>
 						<ExternalLinkIcon className="size-3.5" aria-hidden />
-						Apri pratica {context.travioPraticaId}
+						{t("openPratica", { id: context.travioPraticaId })}
 					</a>
 				) : context.travioPraticaId ? (
 					<span className="text-xs text-muted-foreground">
-						Pratica {context.travioPraticaId}
+						{t("praticaLabel", { id: context.travioPraticaId })}
 					</span>
 				) : null}
 			</div>
 			<div className="grid grid-cols-1 gap-3">
-				<Fact label="Resort" value={context.resortName} icon={HotelIcon} />
-				<Fact label="Date target" value={dates} icon={CalendarDaysIcon} />
+				<Fact label={t("resort")} value={context.resortName} icon={HotelIcon} />
+				<Fact label={t("targetDates")} value={dates} icon={CalendarDaysIcon} />
 				<Fact
-					label="Prezzo lordo quotato"
+					label={t("grossPriceQuoted")}
 					value={price}
 					icon={ReceiptTextIcon}
 				/>
-				<Fact label="Famiglia" value={family} icon={BabyIcon} />
+				<Fact label={t("family")} value={family} icon={BabyIcon} />
 			</div>
 			{context.lastReservations.length > 0 ? (
 				<div className="space-y-2">
 					<div className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-						Ultime prenotazioni
+						{t("lastReservations")}
 					</div>
 					<div className="space-y-2">
 						{context.lastReservations.map((reservation) => {
@@ -202,6 +272,8 @@ export const CampaignClientContextCard = ({
 								<ReservationRow
 									key={key || reservation.travioUrl || "reservation"}
 									reservation={reservation}
+									locale={locale}
+									t={t}
 								/>
 							);
 						})}
@@ -209,10 +281,8 @@ export const CampaignClientContextCard = ({
 				</div>
 			) : null}
 			<div className="text-[11px] text-muted-foreground">
-				Fonte {context.source}
-				{context.snapshotAt
-					? ` · snapshot ${new Date(context.snapshotAt).toLocaleDateString("it-IT")}`
-					: ""}
+				{t("sourceLabel", { source: context.source })}
+				{snapshotDate ? ` · ${t("snapshotLabel", { date: snapshotDate })}` : ""}
 			</div>
 		</section>
 	);

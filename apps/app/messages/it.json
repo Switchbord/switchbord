@@ -1302,6 +1302,25 @@
 			"loading": "Caricamento etichette…",
 			"empty": "Ancora nessuna etichetta",
 			"create": "Crea “{name}”"
+		},
+		"campaignContext": {
+			"title": "Contesto campagna",
+			"openPratica": "Apri pratica {id}",
+			"praticaLabel": "Pratica {id}",
+			"resort": "Resort",
+			"targetDates": "Date target",
+			"grossPriceQuoted": "Prezzo lordo quotato",
+			"family": "Famiglia",
+			"familyAdult_one": "{count} adulto",
+			"familyAdult_other": "{count} adulti",
+			"familyChildrenWithAges_one": "{count} bambino: {ages} anni",
+			"familyChildrenWithAges_other": "{count} bambini: {ages} anni",
+			"familyChildren_one": "{count} bambino",
+			"familyChildren_other": "{count} bambini",
+			"lastReservations": "Ultime prenotazioni",
+			"fallbackReservation": "Prenotazione Travio",
+			"sourceLabel": "Fonte {source}",
+			"snapshotLabel": "snapshot {date}"
 		}
 	}
 }
