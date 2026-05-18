@@ -4,6 +4,12 @@ All notable repository-level releases are tracked here. Dates are derived from t
 
 ## Unreleased
 
+## v0.16.10 — 2026-05-18
+
+- **docs(db):** add the BORD-714 RLS and tenant policy audit, classifying all 70 live public tables by tenant-scoping model, policy shape, risk verdict, and follow-up issue.
+- **security(db):** document that live Supabase has RLS enabled on 70/70 public base tables and 109 public RLS policies, plus the high-risk tables that still require negative tenant-access tests.
+- **chore(db):** correct the BORD-713 baseline policy-count summary from 241 to 109 after replacing TSV line counting with a JSON-safe live `pg_policies` re-query.
+
 ## v0.16.09 — 2026-05-18
 
 - **docs(db):** add the BORD-713 live Supabase discovery baseline under `docs/ops/db-hardening`, including table sizes, live index inventory, RLS enablement/policies, triggers, functions, enum types, unused-index snapshot, and next-slice readiness notes.
