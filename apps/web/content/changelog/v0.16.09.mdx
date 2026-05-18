@@ -1,0 +1,16 @@
+---
+title: v0.16.09
+version: v0.16.09
+date: 2026-05-18
+summary: Add the live Supabase DB hardening discovery baseline.
+---
+
+## What's new
+
+- Added the BORD-713 live Supabase discovery baseline under `docs/ops/db-hardening`.
+- The baseline captures live table sizes, index inventory, RLS enablement and policies, triggers, public functions/RPCs, enum types, unused-index snapshot, and follow-up readiness notes for the DB hardening sweep.
+
+## Security and operations
+
+- Confirms live Supabase currently has 70 public base tables, 288 public indexes, 70/70 public tables with RLS enabled, 241 RLS policies, 28 triggers, 62 public functions/RPCs, and 15 public enum types.
+- Documents the live-vs-dump drift from `campaign_recipient_client_contexts` and keeps follow-up schema-hardening slices grounded in live DB truth before migrations are proposed.

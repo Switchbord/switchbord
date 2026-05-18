@@ -1,0 +1,64 @@
+proname	arguments	result
+accept_message_draft_for_dispatch	p_workspace_id uuid, p_conversation_id uuid, p_draft_id uuid, p_user_id uuid, p_author_label text DEFAULT 'Operator'::text	jsonb
+accept_workspace_invite	target_invite_id uuid, target_user_id uuid	member_role
+apply_consent_event		trigger
+citext	character	citext
+citext	boolean	citext
+citext	inet	citext
+citext_cmp	citext, citext	integer
+citext_eq	citext, citext	boolean
+citext_ge	citext, citext	boolean
+citext_gt	citext, citext	boolean
+citext_hash	citext	integer
+citext_hash_extended	citext, bigint	bigint
+citext_larger	citext, citext	citext
+citext_le	citext, citext	boolean
+citext_lt	citext, citext	boolean
+citext_ne	citext, citext	boolean
+citext_pattern_cmp	citext, citext	integer
+citext_pattern_ge	citext, citext	boolean
+citext_pattern_gt	citext, citext	boolean
+citext_pattern_le	citext, citext	boolean
+citext_pattern_lt	citext, citext	boolean
+citext_smaller	citext, citext	citext
+citextin	cstring	citext
+citextout	citext	cstring
+citextrecv	internal	citext
+citextsend	citext	bytea
+claim_next_outbox_job	p_workspace_id uuid DEFAULT NULL::uuid	SETOF outbox_jobs
+custom_jwt_claims	event jsonb	jsonb
+handle_updated_at		trigger
+increment_usage_stat	p_workspace_id uuid, p_period date, p_metric text, p_increment bigint DEFAULT 1	void
+max	citext	citext
+messages_search_vector_update		trigger
+min	citext	citext
+regexp_match	citext, citext	text[]
+regexp_match	citext, citext, text	text[]
+regexp_matches	citext, citext	SETOF text[]
+regexp_matches	citext, citext, text	SETOF text[]
+regexp_replace	citext, citext, text	text
+regexp_replace	citext, citext, text, text	text
+regexp_split_to_array	citext, citext, text	text[]
+regexp_split_to_array	citext, citext	text[]
+regexp_split_to_table	citext, citext, text	SETOF text
+regexp_split_to_table	citext, citext	SETOF text
+release_stuck_outbox_jobs	p_max_age interval DEFAULT '00:10:00'::interval	TABLE(released_count integer, failed_count integer)
+replace	citext, citext, citext	text
+rls_auto_enable		event_trigger
+sb_read_workspace_secret	p_workspace_id uuid, p_secret_kind text	text
+sb_resolve_workspace_by_verify_token	p_verify_token text	uuid
+split_part	citext, citext, integer	text
+strpos	citext, citext	integer
+sync_responder_run_outbox_from_job		trigger
+sync_responder_run_review_from_draft		trigger
+texticlike	citext, citext	boolean
+texticlike	citext, text	boolean
+texticnlike	citext, text	boolean
+texticnlike	citext, citext	boolean
+texticregexeq	citext, citext	boolean
+texticregexeq	citext, text	boolean
+texticregexne	citext, citext	boolean
+texticregexne	citext, text	boolean
+translate	citext, citext, text	text
+update_ai_agent_executions_updated_at		trigger
+(62 rows)

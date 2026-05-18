@@ -1,0 +1,17 @@
+typname	values
+api_key_scope	{management,data_read,data_write,webhook}
+campaign_status	{draft,scheduled,running,paused,completed,cancelled,failed,archived}
+conversation_status	{open,waiting,resolved,archived}
+journey_status	{draft,active,paused,archived,published}
+member_role	{owner,admin,agent,analyst,developer,viewer,billing,user}
+message_direction	{inbound,outbound,system}
+message_status	{draft,queued,accepted,sent,delivered,read,failed}
+opt_in_status	{subscribed,unsubscribed,pending}
+outbox_job_status	{pending,running,completed,failed,cancelled,rate_limited}
+service_window_state	{open,template_only}
+tag_tone	{neutral,success,warning,danger,accent}
+template_category	{marketing,utility,authentication}
+template_status	{draft,pending_approval,approved,rejected,paused,disabled}
+webhook_direction	{inbound,outbound}
+webhook_processing_status	{received,validated,queued,processed,failed,dead_letter}
+(15 rows)
