@@ -16,7 +16,7 @@ Mutation posture: **read-only**. All commands executed were `SELECT` catalog/sta
 - Public indexes discovered live: **288**
 - Public tables with RLS enabled: **70**
 - Public tables with RLS disabled: **0**
-- Public RLS policies discovered: **241**
+- Public RLS policies discovered: **109**
 - Public triggers discovered: **28**
 - Public functions/RPCs discovered: **62**
 - Public enum types discovered: **15**
@@ -27,6 +27,10 @@ Raw TSV snapshots are in `planning/db-hardening/artifacts/*.tsv`; machine-readab
 ### Live-vs-dump drift note
 
 The corrected `/root/swbdb.sql` dump had 69 public tables, while live Supabase currently has 70. The extra live table is `campaign_recipient_client_contexts`, which was created/applied after the dump. This is expected drift and is relevant to later discovery/migration-history work.
+
+### Policy-count correction
+
+The first version of this baseline overstated the RLS policy count as 241 because multiline `pg_policies.qual` expressions made the raw TSV line count look like policy rows. A JSON-safe re-query during BORD-714 confirmed the correct live count is **109 public RLS policies** across **64 tables**. The detailed policy audit lives in `2026-05-18-rls-audit.md`.
 
 ## Live table inventory
 
