@@ -1,0 +1,12 @@
+table_name	column_name	data_type	is_nullable	column_default
+broadcast_outbox	status	text	NO	'pending'::text
+channels	phone_number_e164	text	YES
+contacts	email	text	YES
+contacts	phone_e164	text	NO
+phone_number_routing	display_phone_number	text	YES
+webhook_events	workspace_id	uuid	YES
+website_widget_visitors	email	text	YES
+website_widget_visitors	verified_email	text	YES
+website_widget_visitors	verified_phone_e164	text	YES
+workspace_invites	email	text	NO
+(10 rows)

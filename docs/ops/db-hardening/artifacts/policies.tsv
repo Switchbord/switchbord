@@ -1,0 +1,243 @@
+schemaname	tablename	policyname	permissive	roles	cmd	qual	with_check
+public	account_alerts	account_alerts workspace access	PERMISSIVE	{authenticated}	ALL	app.has_workspace_access(workspace_id)	app.has_workspace_access(workspace_id)
+public	agent_ab_tests	Workspace members can manage ab tests	PERMISSIVE	{public}	ALL	(workspace_id IN ( SELECT workspace_members.workspace_id
+   FROM workspace_members
+  WHERE (workspace_members.user_id = auth.uid())))
+public	agent_evaluations	Workspace members can insert evaluations	PERMISSIVE	{public}	INSERT		(workspace_id IN ( SELECT workspace_members.workspace_id
+   FROM workspace_members
+  WHERE (workspace_members.user_id = auth.uid())))
+public	agent_evaluations	Workspace members can read evaluations	PERMISSIVE	{public}	SELECT	(workspace_id IN ( SELECT workspace_members.workspace_id
+   FROM workspace_members
+  WHERE (workspace_members.user_id = auth.uid())))
+public	ai_agent_executions	workspace members can view agent executions	PERMISSIVE	{public}	SELECT	(workspace_id IN ( SELECT workspace_members.workspace_id
+   FROM workspace_members
+  WHERE (workspace_members.user_id = auth.uid())))
+public	ai_agents	workspace members can view agents	PERMISSIVE	{public}	SELECT	(workspace_id IN ( SELECT workspace_members.workspace_id
+   FROM workspace_members
+  WHERE (workspace_members.user_id = auth.uid())))
+public	ai_agents	workspace owners can manage agents	PERMISSIVE	{public}	ALL	(workspace_id IN ( SELECT workspace_members.workspace_id
+   FROM workspace_members
+  WHERE ((workspace_members.user_id = auth.uid()) AND (workspace_members.role = ANY (ARRAY['owner'::member_role, 'admin'::member_role])))))
+public	ai_thread_messages	users can manage messages in their threads	PERMISSIVE	{public}	ALL	(thread_id IN ( SELECT ai_threads.id
+   FROM ai_threads
+  WHERE (ai_threads.user_id = auth.uid())))
+public	ai_threads	users can manage their own threads	PERMISSIVE	{public}	ALL	(user_id = auth.uid())
+public	api_keys	api key management	PERMISSIVE	{authenticated}	ALL	app.has_workspace_role(workspace_id, ARRAY['owner'::member_role, 'admin'::member_role])	app.has_workspace_role(workspace_id, ARRAY['owner'::member_role, 'admin'::member_role])
+public	api_keys	api key read access	PERMISSIVE	{authenticated}	SELECT	app.has_workspace_access(workspace_id)
+public	app_releases	app_releases readable by authenticated users	PERMISSIVE	{authenticated}	SELECT	true
+public	asset_files	workspace admins can delete assets	PERMISSIVE	{public}	DELETE	app.has_workspace_access(workspace_id)
+public	asset_files	workspace members can insert assets	PERMISSIVE	{public}	INSERT		app.has_workspace_access(workspace_id)
+public	asset_files	workspace members can read assets	PERMISSIVE	{public}	SELECT	app.has_workspace_access(workspace_id)
+public	audit_logs	Service role can insert audit logs	PERMISSIVE	{public}	INSERT		true
+public	audit_logs	Service role can manage audit logs	PERMISSIVE	{public}	ALL	true	true
+public	audit_logs	Workspace members can read audit logs	PERMISSIVE	{public}	SELECT	(workspace_id IN ( SELECT wm.workspace_id
+   FROM workspace_members wm
+  WHERE (wm.user_id = auth.uid())))
+public	campaign_mm_metrics	service role full access	PERMISSIVE	{service_role}	ALL	true	true
+public	campaign_recipients	campaign_recipients workspace access	PERMISSIVE	{authenticated}	ALL	app.has_workspace_access(workspace_id)	app.has_workspace_access(workspace_id)
+public	campaigns	campaigns workspace access	PERMISSIVE	{authenticated}	ALL	app.has_workspace_access(workspace_id)	app.has_workspace_access(workspace_id)
+public	channels	channels workspace access	PERMISSIVE	{authenticated}	ALL	app.has_workspace_access(workspace_id)	app.has_workspace_access(workspace_id)
+public	consent_events	Service role can manage consent events	PERMISSIVE	{public}	ALL	true	true
+public	consent_events	Workspace member can select consent events	PERMISSIVE	{public}	SELECT	(workspace_id IN ( SELECT wm.workspace_id
+   FROM workspace_members wm
+  WHERE (wm.user_id = auth.uid())))
+public	contact_field_definitions	Workspace members can delete contact field definitions	PERMISSIVE	{public}	DELETE	(workspace_id IN ( SELECT workspace_members.workspace_id
+   FROM workspace_members
+  WHERE (workspace_members.user_id = auth.uid())))
+public	contact_field_definitions	Workspace members can insert contact field definitions	PERMISSIVE	{public}	INSERT		(workspace_id IN ( SELECT workspace_members.workspace_id
+   FROM workspace_members
+  WHERE (workspace_members.user_id = auth.uid())))
+public	contact_field_definitions	Workspace members can read contact field definitions	PERMISSIVE	{public}	SELECT	(workspace_id IN ( SELECT workspace_members.workspace_id
+   FROM workspace_members
+  WHERE (workspace_members.user_id = auth.uid())))
+public	contact_field_definitions	Workspace members can update contact field definitions	PERMISSIVE	{public}	UPDATE	(workspace_id IN ( SELECT workspace_members.workspace_id
+   FROM workspace_members
+  WHERE (workspace_members.user_id = auth.uid())))	(workspace_id IN ( SELECT workspace_members.workspace_id
+   FROM workspace_members
+  WHERE (workspace_members.user_id = auth.uid())))
+public	contact_import_jobs	Workspace members can insert contact import jobs	PERMISSIVE	{public}	INSERT		(workspace_id IN ( SELECT workspace_members.workspace_id
+   FROM workspace_members
+  WHERE (workspace_members.user_id = auth.uid())))
+public	contact_import_jobs	Workspace members can read contact import jobs	PERMISSIVE	{public}	SELECT	(workspace_id IN ( SELECT workspace_members.workspace_id
+   FROM workspace_members
+  WHERE (workspace_members.user_id = auth.uid())))
+public	contact_import_jobs	Workspace members can update contact import jobs	PERMISSIVE	{public}	UPDATE	(workspace_id IN ( SELECT workspace_members.workspace_id
+   FROM workspace_members
+  WHERE (workspace_members.user_id = auth.uid())))	(workspace_id IN ( SELECT workspace_members.workspace_id
+   FROM workspace_members
+  WHERE (workspace_members.user_id = auth.uid())))
+public	contact_merge_suggestions	contact_merge_suggestions_workspace_access	PERMISSIVE	{public}	ALL	app.has_workspace_access(workspace_id)	app.has_workspace_access(workspace_id)
+public	contact_notes	contact_notes_insert	PERMISSIVE	{public}	INSERT		(EXISTS ( SELECT 1
+   FROM workspace_members wm
+  WHERE ((wm.workspace_id = contact_notes.workspace_id) AND (wm.user_id = auth.uid()))))
+public	contact_notes	contact_notes_select	PERMISSIVE	{public}	SELECT	(EXISTS ( SELECT 1
+   FROM workspace_members wm
+  WHERE ((wm.workspace_id = contact_notes.workspace_id) AND (wm.user_id = auth.uid()))))
+public	contact_tag_links	contact_tag_links workspace access	PERMISSIVE	{authenticated}	ALL	(EXISTS ( SELECT 1
+   FROM contacts c
+  WHERE ((c.id = contact_tag_links.contact_id) AND app.has_workspace_access(c.workspace_id))))	(EXISTS ( SELECT 1
+   FROM contacts c
+  WHERE ((c.id = contact_tag_links.contact_id) AND app.has_workspace_access(c.workspace_id))))
+public	contacts	contacts workspace access	PERMISSIVE	{authenticated}	ALL	app.has_workspace_access(workspace_id)	app.has_workspace_access(workspace_id)
+public	conversation_assignees	conversation assignees workspace access	PERMISSIVE	{public}	ALL	app.has_workspace_access(workspace_id)	app.has_workspace_access(workspace_id)
+public	conversation_attributions	conversation_attributions_workspace_access	PERMISSIVE	{public}	ALL	app.has_workspace_access(workspace_id)	app.has_workspace_access(workspace_id)
+public	conversation_label_links	Workspace members can delete conversation label links	PERMISSIVE	{public}	DELETE	(conversation_id IN ( SELECT c.id
+   FROM conversations c
+  WHERE (c.workspace_id IN ( SELECT workspace_members.workspace_id
+           FROM workspace_members
+          WHERE (workspace_members.user_id = auth.uid())))))
+public	conversation_label_links	Workspace members can insert conversation label links	PERMISSIVE	{public}	INSERT		((conversation_id IN ( SELECT c.id
+   FROM conversations c
+  WHERE (c.workspace_id IN ( SELECT workspace_members.workspace_id
+           FROM workspace_members
+          WHERE (workspace_members.user_id = auth.uid()))))) AND (label_id IN ( SELECT l.id
+   FROM conversation_labels l
+  WHERE (l.workspace_id IN ( SELECT workspace_members.workspace_id
+           FROM workspace_members
+          WHERE (workspace_members.user_id = auth.uid()))))))
+public	conversation_label_links	Workspace members can read conversation label links	PERMISSIVE	{public}	SELECT	(conversation_id IN ( SELECT c.id
+   FROM conversations c
+  WHERE (c.workspace_id IN ( SELECT workspace_members.workspace_id
+           FROM workspace_members
+          WHERE (workspace_members.user_id = auth.uid())))))
+public	conversation_labels	Workspace members can delete conversation labels	PERMISSIVE	{public}	DELETE	(workspace_id IN ( SELECT workspace_members.workspace_id
+   FROM workspace_members
+  WHERE (workspace_members.user_id = auth.uid())))
+public	conversation_labels	Workspace members can insert conversation labels	PERMISSIVE	{public}	INSERT		(workspace_id IN ( SELECT workspace_members.workspace_id
+   FROM workspace_members
+  WHERE (workspace_members.user_id = auth.uid())))
+public	conversation_labels	Workspace members can read conversation labels	PERMISSIVE	{public}	SELECT	(workspace_id IN ( SELECT workspace_members.workspace_id
+   FROM workspace_members
+  WHERE (workspace_members.user_id = auth.uid())))
+public	conversation_labels	Workspace members can update conversation labels	PERMISSIVE	{public}	UPDATE	(workspace_id IN ( SELECT workspace_members.workspace_id
+   FROM workspace_members
+  WHERE (workspace_members.user_id = auth.uid())))	(workspace_id IN ( SELECT workspace_members.workspace_id
+   FROM workspace_members
+  WHERE (workspace_members.user_id = auth.uid())))
+public	conversation_notes	Note authors can delete their own notes	PERMISSIVE	{public}	DELETE	(author_id = auth.uid())
+public	conversation_notes	Note authors can update their own notes	PERMISSIVE	{public}	UPDATE	((author_id = auth.uid()) AND (deleted_at IS NULL))	(author_id = auth.uid())
+public	conversation_notes	Workspace members can insert conversation notes	PERMISSIVE	{public}	INSERT		(workspace_id IN ( SELECT workspace_members.workspace_id
+   FROM workspace_members
+  WHERE (workspace_members.user_id = auth.uid())))
+public	conversation_notes	Workspace members can read conversation notes	PERMISSIVE	{public}	SELECT	((workspace_id IN ( SELECT workspace_members.workspace_id
+   FROM workspace_members
+  WHERE (workspace_members.user_id = auth.uid()))) AND (deleted_at IS NULL))
+public	conversation_review_requests	conversation review requests workspace read	PERMISSIVE	{public}	SELECT	app.has_workspace_access(workspace_id)
+public	conversations	conversations workspace access	PERMISSIVE	{authenticated}	ALL	app.has_workspace_access(workspace_id)	app.has_workspace_access(workspace_id)
+public	inbound_webhook_configs	inbound webhook config management	PERMISSIVE	{authenticated}	ALL	app.has_workspace_role(workspace_id, ARRAY['owner'::member_role, 'admin'::member_role])	app.has_workspace_role(workspace_id, ARRAY['owner'::member_role, 'admin'::member_role])
+public	inbound_webhook_configs	inbound webhook config read access	PERMISSIVE	{authenticated}	SELECT	app.has_workspace_access(workspace_id)
+public	inbound_webhook_runs	inbound webhook run management	PERMISSIVE	{authenticated}	ALL	app.has_workspace_role(workspace_id, ARRAY['owner'::member_role, 'admin'::member_role])	app.has_workspace_role(workspace_id, ARRAY['owner'::member_role, 'admin'::member_role])
+public	inbound_webhook_runs	inbound webhook run read access	PERMISSIVE	{authenticated}	SELECT	app.has_workspace_access(workspace_id)
+public	journey_run_waits	journey_run_waits_workspace_insert	PERMISSIVE	{authenticated}	INSERT		app.has_workspace_access(workspace_id)
+public	journey_run_waits	journey_run_waits_workspace_select	PERMISSIVE	{authenticated}	SELECT	app.has_workspace_access(workspace_id)
+public	journey_runs	journey_runs_workspace_insert	PERMISSIVE	{public}	INSERT		(workspace_id IN ( SELECT workspace_members.workspace_id
+   FROM workspace_members
+  WHERE (workspace_members.user_id = auth.uid())))
+public	journey_runs	journey_runs_workspace_select	PERMISSIVE	{public}	SELECT	(workspace_id IN ( SELECT workspace_members.workspace_id
+   FROM workspace_members
+  WHERE (workspace_members.user_id = auth.uid())))
+public	journey_versions	journey_versions_workspace_insert	PERMISSIVE	{public}	INSERT		(EXISTS ( SELECT 1
+   FROM (journeys j
+     JOIN workspace_members wm ON ((wm.workspace_id = j.workspace_id)))
+  WHERE ((j.id = journey_versions.journey_id) AND (wm.user_id = auth.uid()))))
+public	journey_versions	journey_versions_workspace_select	PERMISSIVE	{public}	SELECT	(EXISTS ( SELECT 1
+   FROM (journeys j
+     JOIN workspace_members wm ON ((wm.workspace_id = j.workspace_id)))
+  WHERE ((j.id = journey_versions.journey_id) AND (wm.user_id = auth.uid()))))
+public	journeys	journeys workspace access	PERMISSIVE	{authenticated}	ALL	app.has_workspace_access(workspace_id)	app.has_workspace_access(workspace_id)
+public	llm_model_pricing	Service role can insert model pricing	PERMISSIVE	{service_role}	INSERT		true
+public	llm_model_pricing	Workspace members can read model pricing	PERMISSIVE	{authenticated}	SELECT	true
+public	llm_provider_configs	workspace members can view llm configs	PERMISSIVE	{public}	SELECT	(workspace_id IN ( SELECT workspace_members.workspace_id
+   FROM workspace_members
+  WHERE (workspace_members.user_id = auth.uid())))
+public	llm_provider_configs	workspace owners can manage llm configs	PERMISSIVE	{public}	ALL	(workspace_id IN ( SELECT workspace_members.workspace_id
+   FROM workspace_members
+  WHERE ((workspace_members.user_id = auth.uid()) AND (workspace_members.role = ANY (ARRAY['owner'::member_role, 'admin'::member_role])))))
+public	llm_usage_events	Service role can insert usage events	PERMISSIVE	{service_role}	INSERT		true
+public	llm_usage_events	Workspace members can read their own usage events	PERMISSIVE	{authenticated}	SELECT	(workspace_id IN ( SELECT ws.id
+   FROM (workspaces ws
+     JOIN workspace_members wm ON ((wm.workspace_id = ws.id)))
+  WHERE (wm.user_id = auth.uid())))
+public	message_click_events	workspace_isolation	PERMISSIVE	{public}	ALL	(workspace_id IN ( SELECT workspace_members.workspace_id
+   FROM workspace_members
+  WHERE (workspace_members.user_id = auth.uid())))
+public	message_drafts	workspace members can manage message drafts	PERMISSIVE	{public}	ALL	(workspace_id IN ( SELECT workspace_members.workspace_id
+   FROM workspace_members
+  WHERE (workspace_members.user_id = auth.uid())))	(workspace_id IN ( SELECT workspace_members.workspace_id
+   FROM workspace_members
+  WHERE (workspace_members.user_id = auth.uid())))
+public	message_drafts	workspace members can view message drafts	PERMISSIVE	{public}	SELECT	(workspace_id IN ( SELECT workspace_members.workspace_id
+   FROM workspace_members
+  WHERE (workspace_members.user_id = auth.uid())))
+public	message_events	message_events workspace access	PERMISSIVE	{authenticated}	ALL	app.has_workspace_access(workspace_id)	app.has_workspace_access(workspace_id)
+public	messages	messages workspace access	PERMISSIVE	{authenticated}	ALL	app.has_workspace_access(workspace_id)	app.has_workspace_access(workspace_id)
+public	messaging_events	Service role can insert messaging events	PERMISSIVE	{service_role}	INSERT		true
+public	messaging_events	Service role can update messaging events	PERMISSIVE	{service_role}	UPDATE	true	true
+public	messaging_events	Workspace members can read messaging events	PERMISSIVE	{authenticated}	SELECT	(workspace_id IN ( SELECT ws.id
+   FROM (workspaces ws
+     JOIN workspace_members wm ON ((wm.workspace_id = ws.id)))
+  WHERE (wm.user_id = auth.uid())))
+public	onboarding_events	onboarding_events workspace access	PERMISSIVE	{authenticated}	ALL	app.has_workspace_access(workspace_id)	app.has_workspace_access(workspace_id)
+public	outbox_jobs	outbox_jobs workspace access	PERMISSIVE	{authenticated}	ALL	app.has_workspace_access(workspace_id)	app.has_workspace_access(workspace_id)
+public	phone_number_routing	workspace members can read routing	PERMISSIVE	{public}	SELECT	app.has_workspace_access(workspace_id)
+public	responder_runs	service role can insert responder runs	PERMISSIVE	{service_role}	INSERT		true
+public	responder_runs	service role can update responder runs	PERMISSIVE	{service_role}	UPDATE	true	true
+public	saved_replies	Workspace members can delete saved replies	PERMISSIVE	{public}	DELETE	(workspace_id IN ( SELECT workspace_members.workspace_id
+   FROM workspace_members
+  WHERE (workspace_members.user_id = auth.uid())))
+public	saved_replies	Workspace members can insert saved replies	PERMISSIVE	{public}	INSERT		(workspace_id IN ( SELECT workspace_members.workspace_id
+   FROM workspace_members
+  WHERE (workspace_members.user_id = auth.uid())))
+public	saved_replies	Workspace members can read saved replies	PERMISSIVE	{public}	SELECT	(workspace_id IN ( SELECT workspace_members.workspace_id
+   FROM workspace_members
+  WHERE (workspace_members.user_id = auth.uid())))
+public	saved_replies	Workspace members can update saved replies	PERMISSIVE	{public}	UPDATE	(workspace_id IN ( SELECT workspace_members.workspace_id
+   FROM workspace_members
+  WHERE (workspace_members.user_id = auth.uid())))	(workspace_id IN ( SELECT workspace_members.workspace_id
+   FROM workspace_members
+  WHERE (workspace_members.user_id = auth.uid())))
+public	sla_policies	Workspace members can delete SLA policies	PERMISSIVE	{public}	DELETE	(workspace_id IN ( SELECT workspace_members.workspace_id
+   FROM workspace_members
+  WHERE (workspace_members.user_id = auth.uid())))
+public	sla_policies	Workspace members can insert SLA policies	PERMISSIVE	{public}	INSERT		(workspace_id IN ( SELECT workspace_members.workspace_id
+   FROM workspace_members
+  WHERE (workspace_members.user_id = auth.uid())))
+public	sla_policies	Workspace members can read SLA policies	PERMISSIVE	{public}	SELECT	(workspace_id IN ( SELECT workspace_members.workspace_id
+   FROM workspace_members
+  WHERE (workspace_members.user_id = auth.uid())))
+public	sla_policies	Workspace members can update SLA policies	PERMISSIVE	{public}	UPDATE	(workspace_id IN ( SELECT workspace_members.workspace_id
+   FROM workspace_members
+  WHERE (workspace_members.user_id = auth.uid())))	(workspace_id IN ( SELECT workspace_members.workspace_id
+   FROM workspace_members
+  WHERE (workspace_members.user_id = auth.uid())))
+public	tags	tags workspace access	PERMISSIVE	{authenticated}	ALL	app.has_workspace_access(workspace_id)	app.has_workspace_access(workspace_id)
+public	templates	templates workspace access	PERMISSIVE	{authenticated}	ALL	app.has_workspace_access(workspace_id)	app.has_workspace_access(workspace_id)
+public	usage_stats	Service role can manage usage stats	PERMISSIVE	{public}	ALL	true	true
+public	usage_stats	Workspace members can read usage stats	PERMISSIVE	{public}	SELECT	(workspace_id IN ( SELECT wm.workspace_id
+   FROM workspace_members wm
+  WHERE (wm.user_id = auth.uid())))
+public	webhook_domain_events	webhook_domain_events workspace access	PERMISSIVE	{public}	SELECT	(EXISTS ( SELECT 1
+   FROM workspace_members wm
+  WHERE ((wm.workspace_id = webhook_domain_events.workspace_id) AND (wm.user_id = auth.uid()))))
+public	webhook_events	webhook_events workspace access	PERMISSIVE	{authenticated}	ALL	((workspace_id IS NOT NULL) AND app.has_workspace_access(workspace_id))	((workspace_id IS NOT NULL) AND app.has_workspace_access(workspace_id))
+public	website_widget_channels	website widget channels workspace access	PERMISSIVE	{authenticated}	ALL	app.has_workspace_access(workspace_id)	app.has_workspace_access(workspace_id)
+public	website_widget_sessions	workspace members can manage website widget sessions	PERMISSIVE	{authenticated}	ALL	app.has_workspace_access(workspace_id)	app.has_workspace_access(workspace_id)
+public	website_widget_visitors	workspace members can manage website widget visitors	PERMISSIVE	{authenticated}	ALL	app.has_workspace_access(workspace_id)	app.has_workspace_access(workspace_id)
+public	whatsapp_flow_events	whatsapp_flow_events workspace access	PERMISSIVE	{authenticated}	ALL	app.has_workspace_access(workspace_id)	app.has_workspace_access(workspace_id)
+public	whatsapp_flows	whatsapp_flows workspace access	PERMISSIVE	{authenticated}	ALL	app.has_workspace_access(workspace_id)	app.has_workspace_access(workspace_id)
+public	whatsapp_provider_accounts	whatsapp_provider_accounts workspace access	PERMISSIVE	{authenticated}	ALL	app.has_workspace_access(workspace_id)	app.has_workspace_access(workspace_id)
+public	workspace_invites	workspace invite access	PERMISSIVE	{authenticated}	SELECT	app.has_workspace_access(workspace_id)
+public	workspace_invites	workspace invite management	PERMISSIVE	{authenticated}	ALL	app.has_workspace_role(workspace_id, ARRAY['owner'::member_role, 'admin'::member_role])	app.has_workspace_role(workspace_id, ARRAY['owner'::member_role, 'admin'::member_role])
+public	workspace_knowledge_entries	workspace_knowledge_entries_select	PERMISSIVE	{public}	SELECT	(EXISTS ( SELECT 1
+   FROM workspace_members wm
+  WHERE ((wm.workspace_id = workspace_knowledge_entries.workspace_id) AND (wm.user_id = auth.uid()))))
+public	workspace_knowledge_entries	workspace_knowledge_entries_write	PERMISSIVE	{public}	ALL	(EXISTS ( SELECT 1
+   FROM workspace_members wm
+  WHERE ((wm.workspace_id = workspace_knowledge_entries.workspace_id) AND (wm.user_id = auth.uid()) AND (wm.role = ANY (ARRAY['owner'::member_role, 'admin'::member_role])))))	(EXISTS ( SELECT 1
+   FROM workspace_members wm
+  WHERE ((wm.workspace_id = workspace_knowledge_entries.workspace_id) AND (wm.user_id = auth.uid()) AND (wm.role = ANY (ARRAY['owner'::member_role, 'admin'::member_role])))))
+public	workspace_members	workspace members can read workspace_members	PERMISSIVE	{authenticated}	SELECT	app.has_workspace_access(workspace_id)
+public	workspace_members	workspace owners and admins can manage workspace_members	PERMISSIVE	{authenticated}	ALL	app.has_workspace_role(workspace_id, ARRAY['owner'::member_role, 'admin'::member_role])	app.has_workspace_role(workspace_id, ARRAY['owner'::member_role, 'admin'::member_role])
+public	workspaces	workspace members can read workspaces	PERMISSIVE	{authenticated}	SELECT	app.has_workspace_access(id)
+public	workspaces	workspace owners and admins can update workspaces	PERMISSIVE	{authenticated}	UPDATE	app.has_workspace_role(id, ARRAY['owner'::member_role, 'admin'::member_role])	app.has_workspace_role(id, ARRAY['owner'::member_role, 'admin'::member_role])
+(109 rows)

@@ -1,0 +1,106 @@
+table_name	constraint_name	constraint_type	check_clause
+broadcast_outbox	2200_35742_1_not_null	CHECK	id IS NOT NULL
+broadcast_outbox	2200_35742_2_not_null	CHECK	workspace_id IS NOT NULL
+broadcast_outbox	2200_35742_3_not_null	CHECK	campaign_id IS NOT NULL
+broadcast_outbox	2200_35742_4_not_null	CHECK	contact_id IS NOT NULL
+broadcast_outbox	2200_35742_5_not_null	CHECK	phone_number IS NOT NULL
+broadcast_outbox	2200_35742_6_not_null	CHECK	status IS NOT NULL
+broadcast_outbox	2200_35742_9_not_null	CHECK	created_at IS NOT NULL
+broadcast_outbox	broadcast_outbox_pkey	PRIMARY KEY
+channels	2200_18950_10_not_null	CHECK	is_active IS NOT NULL
+channels	2200_18950_11_not_null	CHECK	metadata IS NOT NULL
+channels	2200_18950_12_not_null	CHECK	created_at IS NOT NULL
+channels	2200_18950_13_not_null	CHECK	updated_at IS NOT NULL
+channels	2200_18950_14_not_null	CHECK	channel_type IS NOT NULL
+channels	2200_18950_15_not_null	CHECK	auto_reply_mode IS NOT NULL
+channels	2200_18950_17_not_null	CHECK	mm_api_enabled IS NOT NULL
+channels	2200_18950_19_not_null	CHECK	mm_api_tos_signed IS NOT NULL
+channels	2200_18950_1_not_null	CHECK	id IS NOT NULL
+channels	2200_18950_21_not_null	CHECK	marketing_send_mode IS NOT NULL
+channels	2200_18950_22_not_null	CHECK	mm_api_message_activity_sharing IS NOT NULL
+channels	2200_18950_2_not_null	CHECK	workspace_id IS NOT NULL
+channels	2200_18950_3_not_null	CHECK	provider IS NOT NULL
+channels	channels_auto_reply_mode_check	CHECK	(auto_reply_mode = ANY (ARRAY['off'::text, 'draft'::text, 'auto_send'::text]))
+channels	channels_channel_type_check	CHECK	(channel_type = ANY (ARRAY['test'::text, 'production'::text]))
+channels	channels_marketing_send_mode_check	CHECK	(marketing_send_mode = ANY (ARRAY['cloud_api'::text, 'mm_api'::text, 'mm_api_strict'::text]))
+channels	channels_provider_check	CHECK	(provider = ANY (ARRAY['meta_whatsapp_cloud'::text, 'website_widget'::text]))
+channels	channels_provider_required_identity_check	CHECK	(((provider = 'meta_whatsapp_cloud'::text) AND (NULLIF(btrim(COALESCE(waba_id, ''::text)), ''::text) IS NOT NULL) AND (NULLIF(btrim(COALESCE(phone_number_id, ''::text)), ''::text) IS NOT NULL) AND (NULLIF(btrim(COALESCE(phone_number_e164, ''::text)), ''::text) IS NOT NULL)) OR ((provider = 'website_widget'::text) AND (waba_id IS NULL) AND (phone_number_id IS NULL) AND (phone_number_e164 IS NULL)))
+channels	channels_auto_reply_agent_id_fkey	FOREIGN KEY
+channels	channels_provider_account_id_fkey	FOREIGN KEY
+channels	channels_workspace_id_fkey	FOREIGN KEY
+channels	channels_pkey	PRIMARY KEY
+channels	channels_workspace_id_phone_number_e164_key	UNIQUE
+channels	channels_workspace_id_phone_number_id_key	UNIQUE
+contacts	2200_18990_10_not_null	CHECK	total_orders IS NOT NULL
+contacts	2200_18990_11_not_null	CHECK	lifetime_value_cents IS NOT NULL
+contacts	2200_18990_14_not_null	CHECK	metadata IS NOT NULL
+contacts	2200_18990_15_not_null	CHECK	created_at IS NOT NULL
+contacts	2200_18990_16_not_null	CHECK	updated_at IS NOT NULL
+contacts	2200_18990_1_not_null	CHECK	id IS NOT NULL
+contacts	2200_18990_20_not_null	CHECK	consent_state IS NOT NULL
+contacts	2200_18990_2_not_null	CHECK	workspace_id IS NOT NULL
+contacts	2200_18990_4_not_null	CHECK	phone_e164 IS NOT NULL
+contacts	2200_18990_8_not_null	CHECK	locale IS NOT NULL
+contacts	2200_18990_9_not_null	CHECK	subscriber_status IS NOT NULL
+contacts	contacts_consent_state_check	CHECK	(consent_state = ANY (ARRAY['unknown'::text, 'opted_in'::text, 'opted_out'::text]))
+contacts	contacts_lifetime_value_cents_check	CHECK	(lifetime_value_cents >= 0)
+contacts	contacts_total_orders_check	CHECK	(total_orders >= 0)
+contacts	contacts_workspace_id_fkey	FOREIGN KEY
+contacts	contacts_pkey	PRIMARY KEY
+contacts	contacts_workspace_id_external_reference_id_key	UNIQUE
+contacts	contacts_workspace_id_phone_e164_key	UNIQUE
+phone_number_routing	2200_32984_1_not_null	CHECK	id IS NOT NULL
+phone_number_routing	2200_32984_2_not_null	CHECK	phone_number_id IS NOT NULL
+phone_number_routing	2200_32984_3_not_null	CHECK	workspace_id IS NOT NULL
+phone_number_routing	2200_32984_4_not_null	CHECK	channel_id IS NOT NULL
+phone_number_routing	2200_32984_7_not_null	CHECK	is_active IS NOT NULL
+phone_number_routing	2200_32984_8_not_null	CHECK	created_at IS NOT NULL
+phone_number_routing	2200_32984_9_not_null	CHECK	updated_at IS NOT NULL
+phone_number_routing	phone_number_routing_channel_id_fkey	FOREIGN KEY
+phone_number_routing	phone_number_routing_workspace_id_fkey	FOREIGN KEY
+phone_number_routing	phone_number_routing_pkey	PRIMARY KEY
+phone_number_routing	phone_number_routing_phone_number_id_key	UNIQUE
+webhook_events	2200_19258_10_not_null	CHECK	signature_valid IS NOT NULL
+webhook_events	2200_19258_11_not_null	CHECK	request_headers IS NOT NULL
+webhook_events	2200_19258_13_not_null	CHECK	payload IS NOT NULL
+webhook_events	2200_19258_14_not_null	CHECK	processing_status IS NOT NULL
+webhook_events	2200_19258_15_not_null	CHECK	attempt_count IS NOT NULL
+webhook_events	2200_19258_17_not_null	CHECK	received_at IS NOT NULL
+webhook_events	2200_19258_1_not_null	CHECK	id IS NOT NULL
+webhook_events	2200_19258_4_not_null	CHECK	direction IS NOT NULL
+webhook_events	2200_19258_5_not_null	CHECK	source IS NOT NULL
+webhook_events	webhook_events_attempt_count_check	CHECK	(attempt_count >= 0)
+webhook_events	webhook_events_channel_id_fkey	FOREIGN KEY
+webhook_events	webhook_events_workspace_id_fkey	FOREIGN KEY
+webhook_events	webhook_events_pkey	PRIMARY KEY
+webhook_events	webhook_events_dedupe_key_key	UNIQUE
+webhook_events	webhook_events_source_delivery_id_key	UNIQUE
+website_widget_visitors	2200_57379_10_not_null	CHECK	last_seen_at IS NOT NULL
+website_widget_visitors	2200_57379_13_not_null	CHECK	identity_state IS NOT NULL
+website_widget_visitors	2200_57379_1_not_null	CHECK	id IS NOT NULL
+website_widget_visitors	2200_57379_21_not_null	CHECK	verified_custom_fields IS NOT NULL
+website_widget_visitors	2200_57379_22_not_null	CHECK	attributes IS NOT NULL
+website_widget_visitors	2200_57379_2_not_null	CHECK	workspace_id IS NOT NULL
+website_widget_visitors	2200_57379_3_not_null	CHECK	channel_id IS NOT NULL
+website_widget_visitors	2200_57379_4_not_null	CHECK	provider IS NOT NULL
+website_widget_visitors	2200_57379_8_not_null	CHECK	metadata IS NOT NULL
+website_widget_visitors	2200_57379_9_not_null	CHECK	first_seen_at IS NOT NULL
+website_widget_visitors	website_widget_visitors_external_id_not_blank	CHECK	((external_visitor_id IS NULL) OR (NULLIF(btrim(external_visitor_id), ''::text) IS NOT NULL))
+website_widget_visitors	website_widget_visitors_identity_state_check	CHECK	(identity_state = ANY (ARRAY['anonymous'::text, 'claimed'::text, 'verified'::text]))
+website_widget_visitors	website_widget_visitors_provider_check	CHECK	(provider = 'website_widget'::text)
+website_widget_visitors	website_widget_visitors_channel_provider_fkey	FOREIGN KEY
+website_widget_visitors	website_widget_visitors_contact_id_fkey	FOREIGN KEY
+website_widget_visitors	website_widget_visitors_workspace_id_fkey	FOREIGN KEY
+website_widget_visitors	website_widget_visitors_pkey	PRIMARY KEY
+workspace_invites	2200_20541_11_not_null	CHECK	created_at IS NOT NULL
+workspace_invites	2200_20541_12_not_null	CHECK	updated_at IS NOT NULL
+workspace_invites	2200_20541_1_not_null	CHECK	id IS NOT NULL
+workspace_invites	2200_20541_2_not_null	CHECK	workspace_id IS NOT NULL
+workspace_invites	2200_20541_3_not_null	CHECK	email IS NOT NULL
+workspace_invites	2200_20541_4_not_null	CHECK	role IS NOT NULL
+workspace_invites	2200_20541_5_not_null	CHECK	status IS NOT NULL
+workspace_invites	workspace_invites_email_status_check	CHECK	(email_status = ANY (ARRAY['queued'::text, 'send_failed'::text, 'sent'::text, 'delivered'::text, 'delivery_delayed'::text, 'bounced'::text, 'complained'::text]))
+workspace_invites	workspace_invites_status_check	CHECK	(status = ANY (ARRAY['pending'::text, 'accepted'::text, 'revoked'::text, 'expired'::text]))
+workspace_invites	workspace_invites_workspace_id_fkey	FOREIGN KEY
+workspace_invites	workspace_invites_pkey	PRIMARY KEY
+(104 rows)
