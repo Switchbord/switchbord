@@ -13,7 +13,7 @@
 		"typecheck": "tsc --noEmit"
 	},
 	"dependencies": {
-		"@supabase/supabase-js": "^2.104.1"
+		"@supabase/supabase-js": "^2.105.4"
 	},
 	"devDependencies": {
 		"@repo/typescript-config": "workspace:*",
