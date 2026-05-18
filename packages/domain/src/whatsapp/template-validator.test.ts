@@ -52,6 +52,38 @@ describe("waTemplateSchema", () => {
 		expect(r.success).toBe(false);
 	});
 
+	it("explains when a media header is missing its Meta upload handle", () => {
+		const r = waTemplateSchema.safeParse(
+			makeTemplate({
+				components: [
+					{
+						type: "HEADER",
+						format: "IMAGE",
+						example: {
+							header_url: ["https://cdn.example.com/Futura1.jpeg"],
+							header_handle: [""],
+						},
+					},
+					{ type: "BODY", text: "Hello" },
+				],
+			}),
+		);
+
+		expect(r.success).toBe(false);
+		if (!r.success) {
+			expect(r.error.issues[0]?.message).toBe(
+				"Header media sample is missing its Meta upload handle. Upload the sample media to Meta before submitting.",
+			);
+			expect(r.error.issues[0]?.path).toEqual([
+				"components",
+				0,
+				"example",
+				"header_handle",
+				0,
+			]);
+		}
+	});
+
 	it("rejects body starting with variable", () => {
 		const r = waTemplateSchema.safeParse(
 			makeTemplate({
