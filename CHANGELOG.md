@@ -4,6 +4,12 @@ All notable repository-level releases are tracked here. Dates are derived from t
 
 ## Unreleased
 
+## v0.16.23 — 2026-05-19
+
+- **fix(app):** keep the Vercel proxy/middleware off unprotected API routes so Supabase auth network stalls cannot time out every route before handlers run.
+- **test(app):** add proxy regression coverage proving unprotected API routes bypass `updateSession` while protected app and sign-in routes still run auth redirect logic.
+- **ops(app):** restore API/app liveness after `MIDDLEWARE_INVOCATION_TIMEOUT` 504s caused by auth checks running globally through the proxy matcher.
+
 ## v0.16.22 — 2026-05-19
 
 - **chore(release):** move the gb-agent enqueue release marker to a fresh patch slot so the next release tag can point at the merged main commit after v0.16.21 was created on the pre-merge branch commit.
