@@ -4,6 +4,12 @@ All notable repository-level releases are tracked here. Dates are derived from t
 
 ## Unreleased
 
+## v0.16.15 — 2026-05-19
+
+- **feat(integrations):** add the gb-agent connector settings API for workspace-scoped endpoint configuration, Vault-backed bearer token storage, and safe test-connection checks.
+- **security(integrations):** reject credential-bearing endpoint URLs, block localhost/private/reserved connector test targets before bearer tokens are sent, pin test fetches to vetted resolved IPs with manual redirects, and keep provider responses redacted.
+- **test(integrations):** cover auth failure no-write behavior, token redaction, endpoint validation, existing integration preservation, and SSRF guardrails for the gb-agent connector setup route.
+
 ## v0.16.14 — 2026-05-19
 
 - **feat(database):** persist external connector draft-run responses into the existing `message_drafts` and `responder_runs` review surfaces, so gb-agent can produce operator-reviewed drafts without new tables or direct WhatsApp side effects.
