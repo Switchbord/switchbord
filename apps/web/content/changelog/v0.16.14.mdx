@@ -1,16 +1,12 @@
 ---
 title: v0.16.14
-version: v0.16.14
 date: 2026-05-19
-summary: Add validated phone and email format constraints for clean DB fields.
+version: v0.16.14
+summary: Persists draft-only connector run outcomes for external agents such as gb-agent.
 ---
 
 ## What's new
 
-- Added database CHECK constraints for clean high-risk phone/email fields on channels, website widget visitors, workspace invites, and broadcast outbox rows.
-
-## Security and operations
-
-- The migration uses `NOT VALID` followed by `VALIDATE CONSTRAINT` so invalid historical data fails clearly during rollout.
-- A live redacted preflight found historical dirty rows in `contacts.phone_e164` and `contacts.email`; those contact fields are intentionally deferred until a separate cleanup decision is approved.
-- No phone numbers or email addresses are stored in the committed preflight artifact.
+- Persisted external connector draft-run responses into the existing `message_drafts` and `responder_runs` operator-review surfaces, avoiding new tables while keeping WhatsApp sends human-approved.
+- Hardened connector run recording by validating response `connectorId`/`runId` against the trusted caller input before any write, keeping external run IDs out of internal UUID/FK fields, and deduping through `responder_runs` first.
+- Added database adapter regression coverage for idempotent draft creation, non-draft outcomes, no-draft replay safety, route/body mismatches, and invalid `agent_execution_id` UUID usage.
