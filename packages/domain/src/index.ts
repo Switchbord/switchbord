@@ -3,6 +3,7 @@ export * from "./agents";
 export * from "./agents/responder";
 export * from "./campaigns";
 export * from "./env";
+export * from "./gb-agent";
 export * from "./implementer";
 export * from "./integrations";
 export * from "./interactive";
