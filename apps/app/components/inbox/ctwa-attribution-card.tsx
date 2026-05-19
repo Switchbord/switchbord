@@ -82,9 +82,14 @@ const Field = ({
 	);
 };
 
-const formatStatus = (
-	status: ConversationAttributionSummary["enrichmentStatus"],
-) => {
+const isAdReferral = (attribution: ConversationAttributionSummary) =>
+	attribution.sourceType === "ad";
+
+const formatStatus = (attribution: ConversationAttributionSummary) => {
+	if (!isAdReferral(attribution)) {
+		return { label: "organico/post", tone: "muted" } as const;
+	}
+	const status = attribution.enrichmentStatus;
 	if (!status || status === "pending")
 		return { label: "in coda", tone: "muted" } as const;
 	if (status === "enriched")
@@ -112,12 +117,15 @@ export const CtwaAttributionCard = ({
 	const [refreshing, setRefreshing] = useState(false);
 	const [refreshError, setRefreshError] = useState<string | null>(null);
 	const [refreshedAt, setRefreshedAt] = useState<string | null>(null);
-	const status = formatStatus(attribution.enrichmentStatus);
+	const isAd = isAdReferral(attribution);
+	const status = formatStatus(attribution);
+	const sourceLabel = isAd ? "Annuncio Meta" : "Post Meta";
 	const headlineLabel =
-		attribution.metaCampaignName ??
-		attribution.metaAdName ??
+		(isAd
+			? (attribution.metaCampaignName ?? attribution.metaAdName)
+			: attribution.headline) ??
 		attribution.headline ??
-		"Annuncio Meta";
+		sourceLabel;
 	const safeImage = safeImageSrc(attribution.imageUrl);
 
 	const refreshEndpoint = `/api/conversations/${conversationId}/attribution/refresh`;
@@ -165,7 +173,7 @@ export const CtwaAttributionCard = ({
 				/>
 				<div className="flex-1 min-w-0">
 					<div className="flex flex-wrap items-center gap-2">
-						<span className="font-semibold">Annuncio Meta</span>
+						<span className="font-semibold">{sourceLabel}</span>
 						<Badge
 							variant="outline"
 							className={cn(
@@ -228,18 +236,20 @@ export const CtwaAttributionCard = ({
 							)}
 						</Button>
 					</CollapsibleTrigger>
-					<Button
-						variant="ghost"
-						size="sm"
-						onClick={handleRefresh}
-						disabled={refreshing}
-						className="ml-1 h-7 px-2 text-xs text-orange-800 hover:bg-orange-100 dark:text-orange-200 dark:hover:bg-orange-900"
-					>
-						<RefreshCwIcon
-							className={cn("h-3.5 w-3.5", refreshing && "animate-spin")}
-						/>
-						{refreshing ? "Aggiornamento..." : "Aggiorna da Meta"}
-					</Button>
+					{isAd ? (
+						<Button
+							variant="ghost"
+							size="sm"
+							onClick={handleRefresh}
+							disabled={refreshing}
+							className="ml-1 h-7 px-2 text-xs text-orange-800 hover:bg-orange-100 dark:text-orange-200 dark:hover:bg-orange-900"
+						>
+							<RefreshCwIcon
+								className={cn("h-3.5 w-3.5", refreshing && "animate-spin")}
+							/>
+							{refreshing ? "Aggiornamento..." : "Aggiorna da Meta"}
+						</Button>
+					) : null}
 					{attribution.sourceUrl ? (
 						<a
 							href={attribution.sourceUrl}
@@ -248,7 +258,7 @@ export const CtwaAttributionCard = ({
 							className="inline-flex h-7 items-center gap-1 px-2 text-xs text-orange-800 hover:underline dark:text-orange-200"
 						>
 							<ExternalLinkIcon className="h-3.5 w-3.5" />
-							Apri link annuncio
+							{isAd ? "Apri link annuncio" : "Apri link post"}
 						</a>
 					) : null}
 					{refreshError ? (
@@ -283,6 +293,12 @@ export const CtwaAttributionCard = ({
 								}
 							/>
 							<Field label="Headline" value={attribution.headline} />
+							<Field label="Tipo sorgente" value={attribution.sourceType} />
+							<Field
+								label="Source URL"
+								value={attribution.sourceUrl}
+								href={attribution.sourceUrl}
+							/>
 							<Field
 								label="Welcome message"
 								value={attribution.welcomeMessageText}

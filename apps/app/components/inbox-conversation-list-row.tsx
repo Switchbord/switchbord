@@ -60,6 +60,9 @@ const makeMacroLabel = (
 const findLabelByName = (labels: readonly ConversationLabel[], name: string) =>
 	labels.find((label) => label.name.trim().toLowerCase() === name);
 
+const isMetaAttributionSource = (sourceType: string | undefined) =>
+	sourceType === "ad" || sourceType === "post";
+
 export const resolveConversationRowMacroLabels = ({
 	conversation,
 	hasMetaAttribution,
@@ -176,7 +179,9 @@ const ConversationListRowComponent = ({
 			? mutedIndefinitelyLabel
 			: mutedLabel
 		: undefined;
-	const hasMetaAttribution = conversation.attribution?.sourceType === "ad";
+	const hasMetaAttribution = isMetaAttributionSource(
+		conversation.attribution?.sourceType,
+	);
 	const rowLabels = resolveConversationRowMacroLabels({
 		conversation,
 		hasMetaAttribution,

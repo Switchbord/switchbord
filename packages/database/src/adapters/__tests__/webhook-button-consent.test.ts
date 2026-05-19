@@ -24,6 +24,9 @@ interface Store {
 	messages: Row[];
 	webhook_events: Row[];
 	message_events: Row[];
+	conversation_attributions: Row[];
+	conversation_label_links: Row[];
+	conversation_labels: Row[];
 	consent_events: Row[];
 	audit_logs: Row[];
 	outbox_jobs: Row[];
@@ -149,6 +152,9 @@ const buildFakeAdmin = (message: Row, seed: Partial<Store> = {}) => {
 			},
 		],
 		message_events: [],
+		conversation_attributions: [],
+		conversation_label_links: [],
+		conversation_labels: [],
 		consent_events: [],
 		audit_logs: [],
 		outbox_jobs: [],
@@ -277,7 +283,15 @@ const buildFakeAdmin = (message: Row, seed: Partial<Store> = {}) => {
 			limit: vi.fn(() => api),
 			insert: vi.fn((value: unknown) => {
 				state.pendingInsert = value as Row;
-				return api;
+				const inserted = insertRow();
+				if (!inserted) return api;
+				return {
+					data: [inserted],
+					error: null,
+					select: vi.fn(() => ({
+						single: vi.fn(async () => ({ data: inserted, error: null })),
+					})),
+				};
 			}),
 			upsert: vi.fn((value: unknown, options?: { onConflict?: string }) => {
 				const values = Array.isArray(value) ? (value as Row[]) : [value as Row];
@@ -344,6 +358,55 @@ describe("processStoredWebhookEventInSupabase — button replies and consent saf
 		broadcastEventMock.mockResolvedValue(undefined);
 		classifyAndTagMessageMock.mockReset();
 		classifyAndTagMessageMock.mockResolvedValue(undefined);
+	});
+
+	it("records and labels inbound Meta post referrals without queuing ad enrichment", async () => {
+		const { admin, store } = buildFakeAdmin({
+			type: "text",
+			text: { body: "Ciao! Posso ricevere più informazioni in merito?" },
+			referral: {
+				source_type: "post",
+				source_id: "1395529439267406",
+				source_url: "https://fb.me/1Yz1XV030z",
+				headline: "Richiedi informazioni",
+				media_type: "image",
+				image_url: "https://scontent.xx.fbcdn.net/v/t45.1600-4/post.jpg",
+			},
+		});
+
+		await processStoredWebhookEventInSupabase(admin, "wh-1");
+
+		expect(store.conversation_attributions).toEqual([
+			expect.objectContaining({
+				workspace_id: "ws-1",
+				conversation_id: "conv-1",
+				contact_id: "contact-1",
+				source_type: "post",
+				source_id: "1395529439267406",
+				source_url: "https://fb.me/1Yz1XV030z",
+				headline: "Richiedi informazioni",
+				enrichment_status: "unavailable",
+				enrichment_error: "source_type_not_ad",
+			}),
+		]);
+		expect(store.conversation_labels).toEqual([
+			expect.objectContaining({
+				workspace_id: "ws-1",
+				name: "meta",
+				color: "#1877F2",
+			}),
+		]);
+		expect(store.conversation_label_links).toEqual([
+			expect.objectContaining({
+				conversation_id: "conv-1",
+				label_id: store.conversation_labels[0]?.id,
+			}),
+		]);
+		expect(
+			store.outbox_jobs.some(
+				(job) => job.job_type === "ctwa.attribution.enrich",
+			),
+		).toBe(false);
 	});
 
 	it("does not record a free-text STOP opt-out for a template quick reply and queues normalized buttonId", async () => {

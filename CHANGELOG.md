@@ -11,6 +11,9 @@ All notable repository-level releases are tracked here. Dates are derived from t
 - **test(app):** 15 mapper tests (null on non-connector drafts, kind resolution, JSON handoff-packet parse + clamp, https/userinfo URL filtering, proposedActions filter, evidence cap, throw-safety on malformed metadata) and 11 component tests (subtitle/badges, conditional packet sections, review-only chips, evidence truncation, dismiss callback, no Accept/Send button, no customer-visible body, flag-OFF asserts Variant B is absent, flag-ON asserts it renders).
 - **docs:** new `apps/docs/platform/gb-agent-connector.mdx` describing the connector at a high level, the two card variants, the dry-run boundary (no autosend, no CRM writes, no queue/unread mutations from the connector, all effects are manual operator actions), and the Settings/Vault flow. Runbook gains a gb-agent connector triage section; Mintlify nav updated.
 - **ops:** additive slice — no database migrations, no API contract changes (`connector_draft_run_response_v1` untouched), no new realtime channels, no mobile layout changes.
+- **fix(inbox):** treat Meta/Facebook `source_type=post` WhatsApp referrals as first-touch Meta attribution so the conversation row shows the Meta indicator and the operator-only orange context card renders the post headline/source URL instead of looking like an untagged chat.
+- **data(db):** backfill inbound ad/post referral messages into `conversation_attributions`, attach the `meta` conversation label, and mark post rows as `unavailable/source_type_not_ad` so the worker never tries Marketing API ad enrichment for post ids.
+- **test(database, app):** cover post referral ingestion/labeling, inbound attribution extraction, row Meta indicator rendering, and the post-specific orange card state with no ad-refresh action.
 
 ## v0.16.25 — 2026-05-19
 

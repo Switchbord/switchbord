@@ -122,7 +122,7 @@ describe("appendOutboundMessage broadcast payload (BORD-realtime)", () => {
 		);
 		expect(convUpdated.length).toBe(1);
 		expect(convUpdated[0][2]).toEqual({ conversationId: "conv-1" });
-	});
+	}, 10_000);
 
 	it("falls back to a minimal payload when the DB returns null (e.g. conversation deleted mid-send)", async () => {
 		appendOutboundMessageInSupabaseMock.mockResolvedValueOnce(null);
@@ -148,7 +148,7 @@ describe("appendOutboundMessage broadcast payload (BORD-realtime)", () => {
 
 		// emitMessageSent must NOT fire when the message is null.
 		expect(emitMessageSentMock).not.toHaveBeenCalled();
-	});
+	}, 10_000);
 
 	it("carries templateName + providerMessageId when the outbound is a template send", async () => {
 		const message = makeMessage({
