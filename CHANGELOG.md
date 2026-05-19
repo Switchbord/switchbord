@@ -4,6 +4,12 @@ All notable repository-level releases are tracked here. Dates are derived from t
 
 ## Unreleased
 
+## v0.16.27 — 2026-05-19
+
+- **security(db):** denormalize `workspace_id` onto `conversation_label_links`, backfill it from parent conversations, and enforce direct workspace plus composite parent-match foreign keys so conversation-label links cannot cross tenant boundaries.
+- **security(db):** add a trigger that derives or rejects `workspace_id` on future conversation-label link writes, and add workspace-leading indexes for conversation and label lookups.
+- **docs(db):** add the BORD-732 live preflight showing 17292 existing links, zero missing parents, and zero cross-workspace parent pairs before enforcement.
+
 ## v0.16.26 — 2026-05-19
 
 - **feat(integrations):** render a review-only handoff preview card for gb-agent connector drafts whose route is `human_review`. The new `apps/app/lib/connector-draft-preview.ts` pure mapper normalizes `message_drafts.metadata` (already populated by the connector worker — no API or schema changes) into a render-ready shape, dropping side-effect-only fields, non-https/userinfo evidence URLs, and any connector-secret-sensitive fields. The new `GbAgentHandoffPreviewCard` component (amber accent, no Accept/Send, no side-effect buttons, no customer-visible body) surfaces the handoff packet, review-only proposed actions, and capped evidence references inside the existing pending-draft container.
