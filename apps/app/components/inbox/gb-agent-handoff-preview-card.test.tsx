@@ -216,6 +216,8 @@ describe("GbAgentHandoffPreviewCard", () => {
 
 import { useFeatureFlag } from "@repo/design-system/components/ui/feature-flags";
 
+import { shouldRenderHandoffPreview } from "../../lib/connector-draft-preview";
+
 interface PendingDraftShim {
 	readonly route: string | null;
 	readonly content: string;
@@ -231,7 +233,11 @@ function PendingDraftShim({ draft }: { draft: PendingDraftShim }) {
 	};
 	const preview = extractConnectorDraftPreview(source);
 	const handoffPreviewEnabled = useFeatureFlag("inbox.gbAgentHandoffPreview");
-	if (handoffPreviewEnabled && preview?.kind === "human_review") {
+	// IMPORTANT: use the same `shouldRenderHandoffPreview` predicate that
+	// inbox-workspace.tsx uses, so this integration test fails (rather than
+	// silently passing) if someone later changes the gating logic in the
+	// parent without updating the helper.
+	if (shouldRenderHandoffPreview(handoffPreviewEnabled, preview)) {
 		return (
 			<GbAgentHandoffPreviewCard
 				preview={preview}

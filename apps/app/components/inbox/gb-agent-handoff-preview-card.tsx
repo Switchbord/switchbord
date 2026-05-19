@@ -73,15 +73,23 @@ export function GbAgentHandoffPreviewCard({
 						{connectorId}
 					</span>
 				) : null}
-				{handoffPreview?.handoffType ? (
-					<span className="font-mono bg-muted/60 rounded px-1.5 py-0.5 text-[10px] text-muted-foreground">
-						{handoffPreview.handoffType}
-					</span>
-				) : null}
+				{/*
+				  The handoff type is shown inside the packet section below as a
+				  labeled <dt>/<dd> row. We deliberately omit the mono badge here
+				  to avoid duplicating the value in the same card.
+				*/}
 			</div>
 
 			{handoffPreview ? (
 				<dl className="space-y-2 text-xs text-foreground">
+					{handoffPreview.handoffType ? (
+						<div className="flex flex-wrap gap-x-2">
+							<dt className="font-medium text-muted-foreground">
+								{t("gbAgentHandoffType")}
+							</dt>
+							<dd className="font-mono">{handoffPreview.handoffType}</dd>
+						</div>
+					) : null}
 					{handoffPreview.recommendedQueue ? (
 						<div className="flex flex-wrap gap-x-2">
 							<dt className="font-medium text-muted-foreground">

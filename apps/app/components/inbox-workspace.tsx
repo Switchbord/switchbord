@@ -97,7 +97,10 @@ import {
 	hasGrantedBrowserNotificationDeviceRecord,
 	requestBrowserMessageNotificationPermission,
 } from "@/lib/browser-message-notifications";
-import { extractConnectorDraftPreview } from "@/lib/connector-draft-preview";
+import {
+	extractConnectorDraftPreview,
+	shouldRenderHandoffPreview,
+} from "@/lib/connector-draft-preview";
 import { formatDateTime } from "@/lib/format-date";
 import {
 	bridgeRealtimeBroadcastsToCache,
@@ -4212,11 +4215,17 @@ export const InboxWorkspace = ({
 												// renders with the thin "Human review" badge for human_review
 												// drafts, preserving today's behavior exactly. The mapper is a
 												// pure function and runs unconditionally.
+												//
+												// The gating predicate lives in `shouldRenderHandoffPreview` so
+												// this branch and the flag-off integration test cannot drift.
+												// If you change the gating logic here, update the helper instead.
 												const connectorPreview =
 													extractConnectorDraftPreview(draft);
 												if (
-													handoffPreviewEnabled &&
-													connectorPreview?.kind === "human_review"
+													shouldRenderHandoffPreview(
+														handoffPreviewEnabled,
+														connectorPreview,
+													)
 												) {
 													return (
 														<GbAgentHandoffPreviewCard

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
 	type ConnectorDraftSource,
 	extractConnectorDraftPreview,
+	shouldRenderHandoffPreview,
 } from "./connector-draft-preview";
 
 const baseConnectorMetadata = (overrides: Record<string, unknown> = {}) => ({
@@ -280,5 +281,41 @@ describe("extractConnectorDraftPreview", () => {
 		expect(serialized).not.toContain("SECRET");
 		expect(serialized).not.toContain("sensitive-run-id");
 		expect(serialized).not.toContain("internal/agent");
+	});
+});
+
+describe("shouldRenderHandoffPreview", () => {
+	const humanReviewPreview = extractConnectorDraftPreview({
+		source: "ai_agent",
+		route: "human_review",
+		metadata: { connector: { id: "gb-customer-agent" } },
+	});
+	const draftReplyPreview = extractConnectorDraftPreview({
+		source: "ai_agent",
+		route: "draft_reply",
+		metadata: { connector: { id: "gb-customer-agent" } },
+	});
+
+	it("returns false when the flag is OFF, regardless of the preview", () => {
+		expect(shouldRenderHandoffPreview(false, humanReviewPreview)).toBe(false);
+		expect(shouldRenderHandoffPreview(false, draftReplyPreview)).toBe(false);
+		expect(shouldRenderHandoffPreview(false, null)).toBe(false);
+	});
+
+	it("returns false when the flag is ON but the preview is not human_review", () => {
+		expect(shouldRenderHandoffPreview(true, draftReplyPreview)).toBe(false);
+		expect(shouldRenderHandoffPreview(true, null)).toBe(false);
+	});
+
+	it("returns true only when the flag is ON and the preview is human_review", () => {
+		expect(shouldRenderHandoffPreview(true, humanReviewPreview)).toBe(true);
+	});
+
+	it("treats non-true flag values as OFF (strict identity)", () => {
+		// Deliberately probe runtime behavior with a non-boolean shape.
+		const truthy: unknown = 1;
+		expect(
+			shouldRenderHandoffPreview(truthy as boolean, humanReviewPreview),
+		).toBe(false);
 	});
 });

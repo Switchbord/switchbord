@@ -20,6 +20,24 @@
 
 export type ConnectorDraftPreviewKind = "draft_reply" | "human_review";
 
+/**
+ * Single source of truth for the Variant B render decision.
+ *
+ * Used by both `inbox-workspace.tsx` (the real parent) and the flag-off
+ * integration test in `gb-agent-handoff-preview-card.test.tsx` so the two
+ * cannot drift. If you ever change the gating predicate, update this function
+ * and both call sites will follow.
+ *
+ * Returns true iff the inbox should render `GbAgentHandoffPreviewCard` for
+ * the given draft. The mapper itself is unconditional — only the render branch
+ * is gated.
+ */
+export const shouldRenderHandoffPreview = (
+	flagEnabled: boolean,
+	preview: ConnectorDraftPreview | null,
+): preview is ConnectorDraftPreview & { readonly kind: "human_review" } =>
+	flagEnabled === true && preview?.kind === "human_review";
+
 export interface HandoffPreviewPacket {
 	readonly handoffType?: string;
 	readonly recommendedQueue?: string;
