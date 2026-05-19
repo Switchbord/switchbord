@@ -1894,7 +1894,10 @@ export const createDraftOutboundMessage = async (
 	if (message) {
 		// BORD-realtime: thick draft payload — same shape as appendOutboundMessage
 		// above so client buildMessageFromRealtimeRecord can render the draft
-		// bubble immediately for cross-operator visibility.
+		// bubble immediately for cross-operator visibility. Keep full key parity
+		// (including clientMessageId, templateName, providerMessageId) so the
+		// client can dedupe an optimistic local entry against the broadcast
+		// even on the draft path.
 		void broadcastEvent(workspaceId, MESSAGE_RECEIVED, {
 			conversationId,
 			messageId: message.id,
@@ -1908,6 +1911,14 @@ export const createDraftOutboundMessage = async (
 			status: message.deliveryStatus,
 			sendMode: message.sendMode,
 			send_mode: message.sendMode,
+			templateName: message.templateName,
+			template_name: message.templateName,
+			providerMessageId: message.providerMessageId,
+			provider_message_id: message.providerMessageId,
+			clientMessageId:
+				message.meta?.clientMessageId ?? message.meta?.client_message_id,
+			client_message_id:
+				message.meta?.client_message_id ?? message.meta?.clientMessageId,
 		});
 		void broadcastEvent(workspaceId, CONVERSATION_UPDATED, { conversationId });
 	}

@@ -43,7 +43,6 @@ vi.mock("./supabase-adapter", async () => {
 	return {
 		...actual,
 		appendOutboundMessageInSupabase: appendOutboundMessageInSupabaseMock,
-		createDraftOutboundMessageInSupabaseMock,
 		createDraftOutboundMessageInSupabase:
 			createDraftOutboundMessageInSupabaseMock,
 	};
@@ -212,6 +211,10 @@ describe("createDraftOutboundMessage broadcast payload (BORD-realtime)", () => {
 			body: message.body,
 			createdAt: message.createdAt,
 			authorLabel: message.authorLabel,
+			// Full parity with appendOutboundMessage so the client can dedupe an
+			// optimistic local entry against a draft broadcast.
+			clientMessageId: message.meta?.clientMessageId,
+			client_message_id: message.meta?.clientMessageId,
 		});
 	});
 });
