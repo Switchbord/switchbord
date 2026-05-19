@@ -4,6 +4,12 @@ All notable repository-level releases are tracked here. Dates are derived from t
 
 ## Unreleased
 
+## v0.16.14 — 2026-05-19
+
+- **security(db):** add validated format CHECK constraints for clean high-risk phone/email columns on `channels`, `website_widget_visitors`, `workspace_invites`, and `broadcast_outbox`.
+- **docs(db):** add the BORD-716 live preflight artifact with redacted dirty-row evidence, confirming that `contacts.phone_e164` and `contacts.email` require a separate cleanup decision before constraints can be enforced.
+- **chore(release):** bump Switchbord to v0.16.14 for the phone/email constraint hardening slice.
+
 ## v0.16.13 — 2026-05-18
 
 - **security(db):** enforce `public.webhook_events.workspace_id` as `NOT NULL` after live preflight confirmed zero unresolved webhook event rows, closing the only nullable tenant key found in the DB hardening sweep.
