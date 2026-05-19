@@ -143,6 +143,7 @@ import { ConversationActionsMenu } from "./inbox/conversation-actions-menu";
 import { CtwaAttributionCard } from "./inbox/ctwa-attribution-card";
 import { DropZoneOverlay } from "./inbox/drop-zone-overlay";
 import { EmojiPicker } from "./inbox/emoji-picker";
+import { GbAgentDraftRunAction } from "./inbox/gb-agent-draft-run-action";
 import { GbAgentHandoffPreviewCard } from "./inbox/gb-agent-handoff-preview-card";
 import { ImageLightbox } from "./inbox/image-lightbox";
 import {
@@ -3919,6 +3920,14 @@ export const InboxWorkspace = ({
 														void refreshConversations([
 															selectedConversation.id,
 														]);
+													}}
+												/>
+												<GbAgentDraftRunAction
+													conversationId={selectedConversation.id}
+													messages={selectedConversation.messages}
+													pendingDraftCount={pendingDrafts.length}
+													onQueued={() => {
+														void fetchPendingDrafts(selectedConversation.id);
 													}}
 												/>
 												<Button

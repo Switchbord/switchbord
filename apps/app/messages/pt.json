@@ -1136,7 +1136,14 @@
 					"unableToAccept": "Não foi possível aceitar o rascunho.",
 					"unableToRejectWithReason": "Não foi possível rejeitar o rascunho ({reason}).",
 					"unableToReject": "Não foi possível rejeitar o rascunho."
-				}
+				},
+				"gbAgentDraftAction": "GB draft",
+				"gbAgentDraftQueueing": "Queueing…",
+				"gbAgentDraftQueued": "GB agent draft queued",
+				"gbAgentDraftAlreadyQueued": "GB agent draft already queued",
+				"gbAgentDraftNoInbound": "No inbound message",
+				"gbAgentDraftPending": "Draft pending",
+				"gbAgentDraftQueueFailed": "Unable to queue GB agent draft"
 			},
 			"attachments": {
 				"droppedFileTooLarge": "Um arquivo solto era grande demais.",

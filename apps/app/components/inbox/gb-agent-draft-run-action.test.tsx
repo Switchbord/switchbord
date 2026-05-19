@@ -1,0 +1,171 @@
+import type { Message } from "@repo/domain";
+import {
+	cleanup,
+	fireEvent,
+	render,
+	screen,
+	waitFor,
+} from "@testing-library/react";
+import { NextIntlClientProvider } from "next-intl";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import messages from "../../messages/en.json";
+import {
+	GbAgentDraftRunAction,
+	getLatestInboundMessageId,
+} from "./gb-agent-draft-run-action";
+
+const message = (overrides: Partial<Message> & { id: string }): Message => {
+	const { id, ...rest } = overrides;
+	return {
+		id,
+		direction: "inbound",
+		deliveryStatus: "delivered",
+		authorLabel: "Customer",
+		body: "Vorrei un preventivo",
+		createdAt: "2026-05-19T10:00:00.000Z",
+		...rest,
+	};
+};
+
+const renderWithIntl = (ui: React.ReactNode) =>
+	render(
+		<NextIntlClientProvider locale="en" messages={messages}>
+			{ui}
+		</NextIntlClientProvider>,
+	);
+
+describe("getLatestInboundMessageId", () => {
+	it("returns the newest inbound message even when the latest thread row is outbound", () => {
+		expect(
+			getLatestInboundMessageId([
+				message({
+					id: "inbound-old",
+					createdAt: "2026-05-19T09:00:00.000Z",
+				}),
+				message({
+					id: "outbound-newer",
+					direction: "outbound",
+					createdAt: "2026-05-19T10:00:00.000Z",
+				}),
+				message({
+					id: "inbound-new",
+					createdAt: "2026-05-19T09:30:00.000Z",
+				}),
+			]),
+		).toBe("inbound-new");
+	});
+
+	it("ignores outbound and internal messages", () => {
+		expect(
+			getLatestInboundMessageId([
+				message({ id: "out", direction: "outbound" }),
+				message({ id: "internal", direction: "internal" }),
+			]),
+		).toBeNull();
+	});
+});
+
+describe("GbAgentDraftRunAction", () => {
+	beforeEach(() => {
+		cleanup();
+		vi.unstubAllGlobals();
+	});
+
+	it("posts the latest inbound message id and reports queued state", async () => {
+		const fetchMock = vi.fn().mockResolvedValue({
+			ok: true,
+			status: 201,
+			json: async () => ({ ok: true, jobId: "job-1" }),
+		});
+		vi.stubGlobal("fetch", fetchMock);
+		const onQueued = vi.fn();
+
+		renderWithIntl(
+			<GbAgentDraftRunAction
+				conversationId="conv-1"
+				messages={[
+					message({ id: "inbound-1" }),
+					message({
+						id: "outbound-1",
+						direction: "outbound",
+						createdAt: "2026-05-19T10:10:00.000Z",
+					}),
+				]}
+				onQueued={onQueued}
+			/>,
+		);
+
+		fireEvent.click(screen.getByRole("button", { name: "GB draft" }));
+
+		await waitFor(() => expect(onQueued).toHaveBeenCalledWith("job-1"));
+		expect(fetchMock).toHaveBeenCalledWith(
+			"/api/inbox/conversations/conv-1/connector-drafts/gb-agent",
+			expect.objectContaining({
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({ inboundMessageId: "inbound-1" }),
+			}),
+		);
+		expect(screen.getByText("GB agent draft queued")).toBeTruthy();
+		expect(
+			screen.getByRole("button", { name: "GB draft" }).hasAttribute("disabled"),
+		).toBe(true);
+	});
+
+	it("treats duplicate queue responses as a soft queued state", async () => {
+		vi.stubGlobal(
+			"fetch",
+			vi.fn().mockResolvedValue({
+				ok: false,
+				status: 409,
+				json: async () => ({ error: "connector_draft_run_already_queued" }),
+			}),
+		);
+
+		renderWithIntl(
+			<GbAgentDraftRunAction
+				conversationId="conv-1"
+				messages={[message({ id: "inbound-1" })]}
+			/>,
+		);
+
+		fireEvent.click(screen.getByRole("button", { name: "GB draft" }));
+
+		await screen.findByText("GB agent draft already queued");
+		expect(
+			screen.getByRole("button", { name: "GB draft" }).hasAttribute("disabled"),
+		).toBe(true);
+	});
+
+	it("disables the trigger when no inbound message is available", () => {
+		renderWithIntl(
+			<GbAgentDraftRunAction
+				conversationId="conv-1"
+				messages={[message({ id: "out", direction: "outbound" })]}
+			/>,
+		);
+
+		expect(
+			screen
+				.getByRole("button", { name: "No inbound message" })
+				.hasAttribute("disabled"),
+		).toBe(true);
+	});
+
+	it("does not trigger while a pending draft is already visible", () => {
+		const fetchMock = vi.fn();
+		vi.stubGlobal("fetch", fetchMock);
+		renderWithIntl(
+			<GbAgentDraftRunAction
+				conversationId="conv-1"
+				messages={[message({ id: "inbound-1" })]}
+				pendingDraftCount={1}
+			/>,
+		);
+
+		const button = screen.getByRole("button", { name: "Draft pending" });
+		expect(button.hasAttribute("disabled")).toBe(true);
+		fireEvent.click(button);
+		expect(fetchMock).not.toHaveBeenCalled();
+	});
+});

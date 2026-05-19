@@ -1136,7 +1136,14 @@
 					"unableToAccept": "Impossibile accettare la bozza.",
 					"unableToRejectWithReason": "Impossibile rifiutare la bozza ({reason}).",
 					"unableToReject": "Impossibile rifiutare la bozza."
-				}
+				},
+				"gbAgentDraftAction": "GB draft",
+				"gbAgentDraftQueueing": "Queueing…",
+				"gbAgentDraftQueued": "GB agent draft queued",
+				"gbAgentDraftAlreadyQueued": "GB agent draft already queued",
+				"gbAgentDraftNoInbound": "No inbound message",
+				"gbAgentDraftPending": "Draft pending",
+				"gbAgentDraftQueueFailed": "Unable to queue GB agent draft"
 			},
 			"attachments": {
 				"droppedFileTooLarge": "Un file trascinato era troppo grande.",
