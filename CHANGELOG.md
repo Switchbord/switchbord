@@ -4,6 +4,12 @@ All notable repository-level releases are tracked here. Dates are derived from t
 
 ## Unreleased
 
+## v0.16.11 — 2026-05-18
+
+- **fix(inbox):** keep selected-thread history loading independent from the Dexie/cache kill switch, so `NEXT_PUBLIC_INBOX_REALTIME_MODE=broadcast` or legacy cache disablement no longer leaves preview-only chats stuck on one bubble.
+- **test(inbox):** add regression coverage for cache-disabled selected-thread network loading, rapid selection stale-result cancellation, and a true empty post-write IndexedDB re-read fallback.
+- **ops(inbox):** emit no-PII telemetry for cache-disabled direct network apply and empty cache re-read fallback paths.
+
 ## v0.16.10 — 2026-05-18
 
 - **docs(db):** add the BORD-714 RLS and tenant policy audit, classifying all 70 live public tables by tenant-scoping model, policy shape, risk verdict, and follow-up issue.
