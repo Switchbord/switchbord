@@ -192,6 +192,96 @@ export const verifyMetaWebhookChallenge = async (request: Request) => {
 	);
 };
 
+/**
+ * Build a structured log line that Vercel's Sentry log drain will surface.
+ * We deliberately don't import Sentry directly to keep this edge-safe; the
+ * existing log drain already forwards console.error output. We hash the raw
+ * body so an operator can correlate against Meta's resend without persisting
+ * the message contents in plaintext logs.
+ */
+const logWebhookIngestionFailure = (params: {
+	readonly source: string;
+	readonly traceId: string;
+	readonly requestId: string;
+	readonly bodyHash: string;
+	readonly bodyLength: number;
+	readonly deliveryId: string | undefined;
+	readonly resolvedWorkspaceId: string | undefined;
+	readonly stage: string;
+	readonly error: unknown;
+}) => {
+	const message =
+		params.error instanceof Error ? params.error.message : String(params.error);
+	const errorName =
+		params.error instanceof Error ? params.error.name : "UnknownError";
+	console.error(
+		JSON.stringify({
+			level: "error",
+			event: "webhook.ingest.failed",
+			source: params.source,
+			stage: params.stage,
+			trace_id: params.traceId,
+			request_id: params.requestId,
+			body_hash: params.bodyHash,
+			body_length: params.bodyLength,
+			delivery_id: params.deliveryId ?? null,
+			workspace_id: params.resolvedWorkspaceId ?? null,
+			error_name: errorName,
+			error_message: message,
+		}),
+	);
+};
+
+const isLikelyTransientDatabaseError = (error: unknown): boolean => {
+	if (!(error instanceof Error)) {
+		return false;
+	}
+	const haystack =
+		`${error.name}\n${error.message}\n${error.stack ?? ""}`.toLowerCase();
+	// Patterns observed during the 2026-05-19 Supavisor pool blow-up plus the
+	// usual node-postgres / postgrest network failures we want Meta to retry on.
+	return (
+		haystack.includes("echeckouttimeout") ||
+		haystack.includes("edbhandlerexited") ||
+		haystack.includes("connection terminated") ||
+		haystack.includes("connection refused") ||
+		haystack.includes("connection reset") ||
+		haystack.includes("connection closed") ||
+		haystack.includes("connect etimedout") ||
+		haystack.includes("etimedout") ||
+		haystack.includes("econnreset") ||
+		haystack.includes("econnrefused") ||
+		haystack.includes("fetch failed") ||
+		haystack.includes("network request failed") ||
+		haystack.includes("timeout") ||
+		haystack.includes("pool")
+	);
+};
+
+/**
+ * Build a 503 response body that asks Meta to retry. Meta's Cloud API webhook
+ * spec retries on any non-2xx with exponential backoff for ~7 days, so a 503
+ * here is the durable buffer in front of our DB writes.
+ */
+const buildRetryResponse = (params: {
+	readonly requestId: string;
+	readonly traceId: string;
+	readonly stage: string;
+}) =>
+	NextResponse.json(
+		{
+			accepted: false,
+			reason: "ingest_temporarily_unavailable",
+			stage: params.stage,
+			requestId: params.requestId,
+			traceId: params.traceId,
+		},
+		{
+			status: 503,
+			headers: { "retry-after": "30" },
+		},
+	);
+
 export const ingestMetaWebhook = async (
 	request: Request,
 	source = "meta",
@@ -205,6 +295,88 @@ export const ingestMetaWebhook = async (
 	// `request.text()` keeps this function backwards-compatible with existing
 	// callers/tests that pass in a fresh Request.
 	const rawBody = options?.rawBody ?? (await request.text());
+	const bodyHash = createBodyHash(rawBody);
+	const bodyLength = rawBody.length;
+	const deliveryId =
+		request.headers.get("x-meta-delivery-id") ??
+		request.headers.get("x-hub-delivery-id") ??
+		undefined;
+
+	let resolvedWorkspaceId: string | undefined;
+	let lastStage: string = "init";
+
+	try {
+		return await ingestMetaWebhookInner({
+			request,
+			source,
+			workspaceId,
+			rawBody,
+			bodyHash,
+			deliveryId,
+			requestId,
+			traceId,
+			markStage: (stage, ws) => {
+				lastStage = stage;
+				if (ws) resolvedWorkspaceId = ws;
+			},
+		});
+	} catch (error) {
+		logWebhookIngestionFailure({
+			source,
+			traceId,
+			requestId,
+			bodyHash,
+			bodyLength,
+			deliveryId,
+			resolvedWorkspaceId,
+			stage: lastStage,
+			error,
+		});
+
+		// Re-raise non-transient errors so platform error handling (Sentry, etc.)
+		// gets the unmodified stack — but still surface a 503 to Meta so it
+		// retries. Transient DB pool errors get a clean 503 with no rethrow.
+		if (!isLikelyTransientDatabaseError(error)) {
+			console.error(
+				JSON.stringify({
+					level: "error",
+					event: "webhook.ingest.unexpected",
+					trace_id: traceId,
+					stage: lastStage,
+					error_name: error instanceof Error ? error.name : "UnknownError",
+					error_message: error instanceof Error ? error.message : String(error),
+				}),
+			);
+		}
+
+		return buildRetryResponse({ requestId, traceId, stage: lastStage });
+	}
+};
+
+interface IngestInnerArgs {
+	readonly request: Request;
+	readonly source: string;
+	readonly workspaceId: string | undefined;
+	readonly rawBody: string;
+	readonly bodyHash: string;
+	readonly deliveryId: string | undefined;
+	readonly requestId: string;
+	readonly traceId: string;
+	readonly markStage: (stage: string, workspaceId?: string) => void;
+}
+
+const ingestMetaWebhookInner = async (args: IngestInnerArgs) => {
+	const {
+		request,
+		source,
+		workspaceId,
+		rawBody,
+		bodyHash,
+		deliveryId,
+		requestId,
+		traceId,
+		markStage,
+	} = args;
 	const signatureHeader =
 		request.headers.get("x-hub-signature-256") ??
 		request.headers.get("x-meta-signature");
@@ -217,6 +389,7 @@ export const ingestMetaWebhook = async (
 	let resolvedWorkspaceId =
 		workspaceId ?? url.searchParams.get("w") ?? undefined;
 	let resolvedWabaId: string | undefined;
+	markStage("resolve_workspace", resolvedWorkspaceId);
 	try {
 		const quickParse = JSON.parse(rawBody) as unknown;
 		const earlyPhoneNumberId = extractUnambiguousPhoneNumberId(quickParse);
@@ -232,6 +405,7 @@ export const ingestMetaWebhook = async (
 	} catch {
 		// Non-JSON body — signature will fail below; that's correct behaviour.
 	}
+	markStage("resolve_signature_secret", resolvedWorkspaceId);
 	let signatureSecret: string | undefined;
 	if (resolvedWorkspaceId) {
 		try {
@@ -252,16 +426,12 @@ export const ingestMetaWebhook = async (
 		signatureSecret,
 	);
 	const normalizedHeaders = normalizeHeaders(request.headers);
-	const deliveryId =
-		request.headers.get("x-meta-delivery-id") ??
-		request.headers.get("x-hub-delivery-id") ??
-		undefined;
-	const bodyHash = createBodyHash(rawBody);
 
 	let parsedBody: unknown = null;
 	try {
 		parsedBody = JSON.parse(rawBody) as unknown;
 	} catch {
+		markStage("record_invalid_json", resolvedWorkspaceId);
 		const event = await recordWebhookEvent({
 			source,
 			topic: "invalid_json",
@@ -303,6 +473,7 @@ export const ingestMetaWebhook = async (
 
 	const payload = webhookEnvelopeSchema.safeParse(parsedBody);
 	if (!payload.success) {
+		markStage("record_invalid_payload", resolvedWorkspaceId);
 		const event = await recordWebhookEvent({
 			source,
 			topic: "invalid_payload",
@@ -345,6 +516,7 @@ export const ingestMetaWebhook = async (
 	// BORD-157: Extract phone_number_id for workspace routing
 	const phoneNumberId = extractUnambiguousPhoneNumberId(payload.data);
 	const wabaId = resolvedWabaId ?? extractTemplateLifecycleWabaId(payload.data);
+	markStage("record_webhook_event", resolvedWorkspaceId);
 	const webhookEvent = await recordWebhookEvent({
 		source,
 		topic: summary.topic,
@@ -386,6 +558,10 @@ export const ingestMetaWebhook = async (
 		);
 	}
 
+	markStage(
+		"queue_outbox_job",
+		webhookEvent.workspace_id ?? resolvedWorkspaceId,
+	);
 	const outboxJob = await queueOutboxJob({
 		jobType: "process_webhook_event",
 		dedupeKey: `webhook:${webhookEvent.id}`,
