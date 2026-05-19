@@ -4,6 +4,7 @@ export * from "./agents/responder";
 export * from "./campaigns";
 export * from "./env";
 export * from "./implementer";
+export * from "./integrations";
 export * from "./interactive";
 export * from "./journeys";
 export * from "./media";
