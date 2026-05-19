@@ -413,6 +413,7 @@ describe("worker cycle", () => {
 			NODE_ENV: "production",
 			WORKER_OUTBOX_OBSERVABILITY_INTERVAL_MS: 60_000,
 			WORKER_POLL_INTERVAL_MS: 1000,
+			WORKER_DISPATCH_CONCURRENCY: 1,
 		} satisfies WorkerEnv;
 		await runWorkerCycle(undefined, logger, env);
 
@@ -437,6 +438,7 @@ describe("worker cycle", () => {
 			NODE_ENV: "production",
 			WORKER_OUTBOX_OBSERVABILITY_INTERVAL_MS: 60_000,
 			WORKER_POLL_INTERVAL_MS: 1000,
+			WORKER_DISPATCH_CONCURRENCY: 1,
 		} satisfies WorkerEnv;
 
 		vi.setSystemTime(new Date("2026-04-30T10:00:00.000Z"));
@@ -470,7 +472,72 @@ describe("worker cycle", () => {
 				nodeEnv: "production",
 				outboxObservabilityIntervalMs: 30_000,
 				pollIntervalMs: 2500,
+				dispatchConcurrency: 1,
 			},
 		});
+	});
+
+	test("startWorker spawns N parallel dispatch loops when WORKER_DISPATCH_CONCURRENCY > 1", async () => {
+		vi.useFakeTimers();
+		const logSpy = vi.spyOn(console, "log").mockImplementation(() => undefined);
+
+		mockClaimNextOutboxJob.mockResolvedValue(null); // No work available — every loop returns quickly.
+
+		const { startWorker } = await import("./worker");
+		const worker = startWorker({
+			NODE_ENV: "production",
+			WORKER_OUTBOX_OBSERVABILITY_INTERVAL_MS: "60000",
+			WORKER_POLL_INTERVAL_MS: "100",
+			WORKER_DISPATCH_CONCURRENCY: "4",
+		});
+
+		// Advance past the staggered initial delays (100ms + i*25ms for i in 0..3)
+		// plus one extra poll interval so each loop has executed at least one cycle.
+		await vi.advanceTimersByTimeAsync(300);
+		worker.stop();
+
+		const startupLine = logSpy.mock.calls
+			.map(([line]) => String(line))
+			.find((line) => line.includes('"message":"Worker starting"'));
+		expect(JSON.parse(startupLine ?? "{}")).toMatchObject({
+			payload: { dispatchConcurrency: 4 },
+		});
+
+		// 4 loops × at least 1 claim each in the 300ms window.
+		expect(mockClaimNextOutboxJob.mock.calls.length).toBeGreaterThanOrEqual(4);
+	});
+
+	test("startWorker continues dispatching after a worker cycle throws", async () => {
+		vi.useFakeTimers();
+		const errSpy = vi
+			.spyOn(console, "error")
+			.mockImplementation(() => undefined);
+
+		// First call throws synchronously (claim error); subsequent calls return null.
+		mockClaimNextOutboxJob.mockReset();
+		mockClaimNextOutboxJob
+			.mockRejectedValueOnce(new Error("transient claim error"))
+			.mockResolvedValue(null);
+
+		const { startWorker } = await import("./worker");
+		const worker = startWorker({
+			NODE_ENV: "production",
+			WORKER_OUTBOX_OBSERVABILITY_INTERVAL_MS: "60000",
+			WORKER_POLL_INTERVAL_MS: "50",
+			WORKER_DISPATCH_CONCURRENCY: "1",
+		});
+
+		await vi.advanceTimersByTimeAsync(250);
+		worker.stop();
+
+		// We expect at least the throwing call + 1 follow-up call (the loop survived
+		// the throw and went around again).
+		expect(mockClaimNextOutboxJob.mock.calls.length).toBeGreaterThanOrEqual(2);
+
+		// Loop-level error was logged but not re-thrown.
+		const errorLine = errSpy.mock.calls
+			.map(([line]) => String(line))
+			.find((line) => line.includes("Worker cycle threw"));
+		expect(errorLine).toBeDefined();
 	});
 });

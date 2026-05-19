@@ -4,11 +4,31 @@ All notable repository-level releases are tracked here. Dates are derived from t
 
 ## Unreleased
 
-## v0.16.23 — 2026-05-19
+## v0.16.26 — 2026-05-19
 
 - **feat(integrations):** add a desktop inbox action that queues draft-only gb-agent connector runs from the latest inbound message in the selected conversation.
 - **security(integrations):** keep the operator trigger manual and review-only, POST only the inbound message id, disable when another draft is pending, and avoid exposing the action in mobile until pending-draft review is available there.
 - **test(integrations):** cover latest-inbound selection, no-inbound/pending-draft disablement, duplicate queued soft-success, and the exact same-origin request body.
+
+## v0.16.25 — 2026-05-19
+
+- **feat(worker):** add `WORKER_DISPATCH_CONCURRENCY` env (default 1, range 1-64) and spawn N independent polling loops in `startWorker`. The DB-side `claim_next_outbox_job` already uses `SELECT FOR UPDATE SKIP LOCKED` so concurrent loops are race-safe. Default keeps current behaviour; tune higher (4-8) on Railway for faster backlog drain after a worker crash or pool incident. Loop-level error swallow plus 25 ms × loopId stagger keeps logs readable and prevents a thrown cycle from silently killing a loop.
+- **fix(realtime):** thicken the outbound `MESSAGE_RECEIVED` broadcast payload emitted by `appendOutboundMessage` and `createDraftOutboundMessage` so a second operator viewing the same conversation can render the message optimistically without waiting for the debounced HTTP refresh. Payload now mirrors the inbound shape (camelCase + snake_case parity) and includes `direction`, `body`, `createdAt`, `authorLabel`, `sendMode`, `templateName`, `providerMessageId`, `clientMessageId`. Cross-operator visibility drops from ~500-700 ms to ~50 ms (broadcast latency only) — closes the window for two operators to start composing the same reply.
+- **test(database, app):** add producer-side contract tests for the thick outbound payload, consumer-side contract tests asserting `buildMessageFromRealtimeRecord` reconstructs a non-null `Message` from the produced shape (covers freeform, draft, template, and null-message fallback), and two new worker tests covering parallel dispatch and loop-survives-throw.
+- **ops:** continuation of the 2026-05-19 reliability sweep. Companion to v0.16.23 (proxy matcher) and v0.16.24 (auth proxy hard timeout + webhook fail-fast). After v0.16.25, the operator inbox should no longer surface double-answers driven by realtime lag, and a worker backlog after a pool blip drains in roughly 1/N of the previous time when `WORKER_DISPATCH_CONCURRENCY` is raised.
+
+## v0.16.24 — 2026-05-19
+
+- **fix(auth):** wrap `supabase.auth.getUser()` in the `@repo/auth` edge proxy with a configurable hard timeout (default 2000ms, `AUTH_PROXY_GETUSER_TIMEOUT_MS` env knob, clamped 250-8000ms) so a stalled GoTrue or Supavisor pool can no longer cascade into Vercel `MIDDLEWARE_INVOCATION_TIMEOUT` 504s for every authenticated request. On timeout/error, requests are treated as unauthenticated (existing semantics) and the response is stamped with `x-auth-degraded: 1` + `x-auth-degraded-reason: timeout|error` for log-drain observability.
+- **fix(webhooks):** make `apps/api/webhooks/meta` and `apps/api/webhooks/whatsapp` fail fast with HTTP 503 + `retry-after: 30` on transient DB errors (`ECHECKOUTTIMEOUT`, connection terminated/refused/reset, `fetch failed`, generic timeout/pool keywords). Meta Cloud API retries any non-2xx with exponential backoff for ~7 days, so this turns Meta's redelivery queue into a durable buffer in front of Postgres. Logs a structured `webhook.ingest.failed` event (trace id, body sha256 hash, stage, error name/message, no PII) plus a `webhook.ingest.unexpected` line for non-transient errors so Sentry alerting can distinguish bugs from infra incidents.
+- **test(app, api):** add 4 vitest cases per surface covering happy path, hard timeout, error-throw, and timeout clamping for the auth proxy; ECHECKOUTTIMEOUT, generic connection error, happy path, and non-transient bug for the meta-webhook fail-fast path.
+- **ops:** complementary defense-in-depth fixes for the 2026-05-19 12:57-13:47 UTC Supavisor pool incident; hardens both the operator-app middleware path (which was 504-ing logged-in operators) and the inbound webhook ingestion path (which was silently dropping ~50 minutes of Meta deliveries).
+
+## v0.16.23 — 2026-05-19
+
+- **fix(app):** keep the Vercel proxy/middleware off unprotected API routes so Supabase auth network stalls cannot time out every route before handlers run.
+- **test(app):** add proxy regression coverage proving unprotected API routes bypass `updateSession` while protected app and sign-in routes still run auth redirect logic.
+- **ops(app):** restore API/app liveness after `MIDDLEWARE_INVOCATION_TIMEOUT` 504s caused by auth checks running globally through the proxy matcher.
 
 ## v0.16.22 — 2026-05-19
 

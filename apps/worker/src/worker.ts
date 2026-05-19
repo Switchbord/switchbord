@@ -27,7 +27,7 @@ import {
 // packages (packages/database, packages/whatsapp, etc.) change code the
 // worker depends on. Railway watches packages/**, but keeping this marker
 // visible in startup logs makes it easy to prove which worker build is live.
-const WORKER_BUILD_MARKER = "gb-agent-draft-run-caller-v01616" as const;
+const WORKER_BUILD_MARKER = "dispatch-concurrency-v01625" as const;
 
 type SafeOutboxJobMetrics = {
 	readonly jobId: string;
@@ -268,41 +268,63 @@ export const startWorker = (
 	const env = parseWorkerEnv(envOverride);
 	const queue = new JobQueue();
 	const logger = createLogger("worker");
+	const concurrency = Math.max(1, env.WORKER_DISPATCH_CONCURRENCY);
 	logger.info("Worker starting", {
 		buildMarker: WORKER_BUILD_MARKER,
 		entrypoint: "apps/worker/src/index.ts",
 		nodeEnv: env.NODE_ENV,
 		outboxObservabilityIntervalMs: env.WORKER_OUTBOX_OBSERVABILITY_INTERVAL_MS,
 		pollIntervalMs: env.WORKER_POLL_INTERVAL_MS,
+		dispatchConcurrency: concurrency,
 	});
 	let stopped = false;
-	let currentTimeout: ReturnType<typeof setTimeout> | null = null;
+	const timeouts = new Set<ReturnType<typeof setTimeout>>();
 
-	const scheduleNextCycle = async () => {
+	const scheduleNextCycle = async (loopId: number) => {
 		if (stopped) {
 			return;
 		}
 
-		await runWorkerCycle(undefined, logger, env);
+		try {
+			await runWorkerCycle(undefined, logger, env);
+		} catch (error) {
+			// runWorkerCycle is meant to swallow per-job errors via failOutboxJob,
+			// but a thrown error here would silently kill the loop. Log + continue.
+			logger.error("Worker cycle threw — continuing loop", {
+				err: error,
+				loopId,
+			});
+		}
 
 		if (!stopped) {
-			currentTimeout = setTimeout(() => {
-				void scheduleNextCycle();
+			const handle = setTimeout(() => {
+				timeouts.delete(handle);
+				void scheduleNextCycle(loopId);
 			}, env.WORKER_POLL_INTERVAL_MS);
+			timeouts.add(handle);
 		}
 	};
 
-	currentTimeout = setTimeout(() => {
-		void scheduleNextCycle();
-	}, env.WORKER_POLL_INTERVAL_MS);
+	for (let loopId = 0; loopId < concurrency; loopId++) {
+		// Stagger the initial start by a few ms so N parallel loops don't all
+		// hit claim_next_outbox_job in the same tick. The DB function uses
+		// SKIP LOCKED so contention is harmless, but staggering reduces the
+		// chance that all loops fail-fast on the same transient DB error.
+		const initialDelay = env.WORKER_POLL_INTERVAL_MS + loopId * 25;
+		const handle = setTimeout(() => {
+			timeouts.delete(handle);
+			void scheduleNextCycle(loopId);
+		}, initialDelay);
+		timeouts.add(handle);
+	}
 
 	return {
 		stop: () => {
 			stopped = true;
-			if (currentTimeout !== null) {
-				clearTimeout(currentTimeout);
-				currentTimeout = null;
+			for (const handle of timeouts) {
+				clearTimeout(handle);
 			}
+			timeouts.clear();
 		},
 		queue,
 		env,

@@ -1817,12 +1817,50 @@ export const appendOutboundMessage = async (
 		input,
 		workspaceId,
 	);
-	void broadcastEvent(workspaceId, MESSAGE_RECEIVED, {
-		conversationId,
-		messageId: message?.id,
-		clientMessageId: message?.meta?.clientMessageId,
-		client_message_id: message?.meta?.client_message_id,
-	});
+	// BORD-realtime: emit a "thick" outbound payload so other operators viewing
+	// the same conversation can render the message optimistically without
+	// waiting for the debounced HTTP refresh (~500-700ms typical). The client's
+	// buildMessageFromRealtimeRecord rejects records without `direction`, so
+	// the previous minimal payload silently no-op'd on every cross-operator
+	// outbound — which is exactly the gap that lets two operators
+	// double-answer the same customer.
+	//
+	// Schema mirrors buildScopedInboundMessagePayload in adapters/webhook.ts:
+	// same key names, same camelCase/snake_case parity (client accepts both),
+	// just direction="outbound" and an added sendMode/templateName so the
+	// composer-vs-template-vs-media bubble renders correctly.
+	if (message) {
+		void broadcastEvent(workspaceId, MESSAGE_RECEIVED, {
+			conversationId,
+			messageId: message.id,
+			id: message.id,
+			direction: "outbound" as const,
+			body: message.body,
+			createdAt: message.createdAt,
+			created_at: message.createdAt,
+			authorLabel: message.authorLabel,
+			author_label: message.authorLabel,
+			status: message.deliveryStatus,
+			sendMode: message.sendMode,
+			send_mode: message.sendMode,
+			templateName: message.templateName,
+			template_name: message.templateName,
+			providerMessageId: message.providerMessageId,
+			provider_message_id: message.providerMessageId,
+			clientMessageId:
+				message.meta?.clientMessageId ?? message.meta?.client_message_id,
+			client_message_id:
+				message.meta?.client_message_id ?? message.meta?.clientMessageId,
+		});
+	} else {
+		// Preserve historical fall-through: if the DB returned no row (e.g. the
+		// conversation was deleted between auth check and insert), still broadcast
+		// the conversation-level hint so the inbox list refreshes.
+		void broadcastEvent(workspaceId, MESSAGE_RECEIVED, {
+			conversationId,
+			messageId: null,
+		});
+	}
 	void broadcastEvent(workspaceId, CONVERSATION_UPDATED, { conversationId });
 	// BORD-220: Emit message.sent event
 	if (message) {
@@ -1854,9 +1892,33 @@ export const createDraftOutboundMessage = async (
 		workspaceId,
 	);
 	if (message) {
+		// BORD-realtime: thick draft payload — same shape as appendOutboundMessage
+		// above so client buildMessageFromRealtimeRecord can render the draft
+		// bubble immediately for cross-operator visibility. Keep full key parity
+		// (including clientMessageId, templateName, providerMessageId) so the
+		// client can dedupe an optimistic local entry against the broadcast
+		// even on the draft path.
 		void broadcastEvent(workspaceId, MESSAGE_RECEIVED, {
 			conversationId,
 			messageId: message.id,
+			id: message.id,
+			direction: "outbound" as const,
+			body: message.body,
+			createdAt: message.createdAt,
+			created_at: message.createdAt,
+			authorLabel: message.authorLabel,
+			author_label: message.authorLabel,
+			status: message.deliveryStatus,
+			sendMode: message.sendMode,
+			send_mode: message.sendMode,
+			templateName: message.templateName,
+			template_name: message.templateName,
+			providerMessageId: message.providerMessageId,
+			provider_message_id: message.providerMessageId,
+			clientMessageId:
+				message.meta?.clientMessageId ?? message.meta?.client_message_id,
+			client_message_id:
+				message.meta?.client_message_id ?? message.meta?.clientMessageId,
 		});
 		void broadcastEvent(workspaceId, CONVERSATION_UPDATED, { conversationId });
 	}

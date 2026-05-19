@@ -49,6 +49,10 @@ const protectedPrefixes = [
 	"/setup",
 	"/welcome",
 	"/settings",
+	"/agents",
+	"/insights",
+	"/utilities",
+	"/user",
 	"/pending-access",
 	"/create-workspace",
 ] as const;
@@ -57,8 +61,15 @@ const publicPrefixes = ["/sign-in", "/sign-up"] as const;
 
 const matchesPrefix = (pathname: string, prefixes: readonly string[]) =>
 	prefixes.some((prefix) =>
-		prefix === "/" ? pathname === "/" : pathname.startsWith(prefix),
+		prefix === "/"
+			? pathname === "/"
+			: pathname === prefix || pathname.startsWith(`${prefix}/`),
 	);
+
+const FORWARDED_AUTH_HEADERS = [
+	"x-auth-degraded",
+	"x-auth-degraded-reason",
+] as const;
 
 const withAuthCookies = (
 	request: NextRequest,
@@ -71,17 +82,42 @@ const withAuthCookies = (
 		redirectResponse.cookies.set(cookie);
 	}
 
+	// Forward observability headers (e.g. degraded-auth markers) so a redirect
+	// path is still visible in edge / log sinks.
+	for (const headerName of FORWARDED_AUTH_HEADERS) {
+		const headerValue = baseResponse.headers.get(headerName);
+		if (headerValue !== null) {
+			redirectResponse.headers.set(headerName, headerValue);
+		}
+	}
+
 	return applyLocaleToResponse(request, redirectResponse);
 };
 
 const proxy = async (request: NextRequest) => {
+	const securityResponse = await Promise.resolve(securityHeaders());
+	const pathname = request.nextUrl.pathname;
+	const isProtectedPath = matchesPrefix(pathname, protectedPrefixes);
+	const isPublicPath = matchesPrefix(pathname, publicPrefixes);
+
+	if (!isProtectedPath && !isPublicPath) {
+		const response = NextResponse.next({ request });
+		return applyLocaleToResponse(
+			request,
+			mergeProxyResponses(
+				response as unknown as Parameters<typeof mergeProxyResponses>[0],
+				securityResponse as unknown as Parameters<
+					typeof mergeProxyResponses
+				>[1],
+			) as unknown as NextResponse,
+		);
+	}
+
 	const { response: authResponse, userId } = await updateSession(
 		request as unknown as Parameters<typeof updateSession>[0],
 	);
-	const securityResponse = await Promise.resolve(securityHeaders());
-	const pathname = request.nextUrl.pathname;
 
-	if (!userId && matchesPrefix(pathname, protectedPrefixes)) {
+	if (!userId && isProtectedPath) {
 		const signInUrl = request.nextUrl.clone();
 		signInUrl.pathname = "/sign-in";
 		signInUrl.searchParams.set("next", pathname);
@@ -95,7 +131,7 @@ const proxy = async (request: NextRequest) => {
 		) as unknown as NextResponse;
 	}
 
-	if (userId && matchesPrefix(pathname, publicPrefixes)) {
+	if (userId && isPublicPath) {
 		const inboxUrl = request.nextUrl.clone();
 		inboxUrl.pathname = "/";
 		inboxUrl.searchParams.delete("next");
