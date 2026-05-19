@@ -1,0 +1,11 @@
+---
+title: v0.16.23
+date: 2026-05-19
+version: v0.16.23
+summary: Prevents app proxy auth checks from timing out unprotected API routes.
+---
+
+## What's fixed
+
+- Kept the app proxy/middleware from calling Supabase auth on unprotected API routes, preventing route-wide `MIDDLEWARE_INVOCATION_TIMEOUT` 504s when auth/network calls stall before API handlers run.
+- Added proxy regression tests proving unprotected API routes bypass `updateSession` while protected app routes and sign-in redirects still use auth.
