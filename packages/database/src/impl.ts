@@ -7,6 +7,9 @@ import type {
 	Contact,
 	Conversation,
 	CustomerDataSettings,
+	GbAgentAccessDecision,
+	GbAgentWorkspaceSettings,
+	GbAgentWorkspaceSettingsUpdate,
 	IntegrationInstall,
 	Journey,
 	Message,
@@ -309,6 +312,11 @@ import {
 	unassignConversation as unassignConversationRaw,
 } from "./adapters/conversation-routing";
 import {
+	getGbAgentAccessDecisionFromSupabase,
+	getGbAgentWorkspaceSettingsFromSupabase,
+	updateGbAgentWorkspaceSettingsInSupabase,
+} from "./adapters/gb-agent-settings";
+import {
 	getUserSettingsProfileFromSupabase,
 	normalizeUserSettingsPreferences,
 	type UserSettingsProfile,
@@ -331,6 +339,23 @@ import {
 import type { ConsentEventRecord, ConsentStateValue } from "./supabase-adapter";
 
 export type { OperatorWithLoad, UserSettingsProfile };
+
+export const getGbAgentWorkspaceSettings = async (
+	workspaceId: string,
+): Promise<GbAgentWorkspaceSettings> =>
+	getGbAgentWorkspaceSettingsFromSupabase(createAdminClient(), workspaceId);
+
+export const updateGbAgentWorkspaceSettings = async (
+	input: GbAgentWorkspaceSettingsUpdate,
+): Promise<GbAgentWorkspaceSettings> =>
+	updateGbAgentWorkspaceSettingsInSupabase(createAdminClient(), input);
+
+export const getGbAgentAccessDecision = async (input: {
+	workspaceId: string;
+	userId: string;
+	mode: unknown;
+}): Promise<GbAgentAccessDecision> =>
+	getGbAgentAccessDecisionFromSupabase(createAdminClient(), input);
 
 export const getUserSettingsProfile = async (input: {
 	workspaceId: string;

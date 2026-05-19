@@ -4,6 +4,13 @@ All notable repository-level releases are tracked here. Dates are derived from t
 
 ## Unreleased
 
+## v0.16.29 — 2026-05-19
+
+- **feat(database):** add GB-Agent workspace settings and per-user allowlist tables with workspace-scoped SELECT RLS, service-route-only writes, mode toggles, access mode, and composite workspace-member foreign keys.
+- **feat(domain):** export GB-Agent settings/access domain contracts and defaults for the foundation API.
+- **feat(database):** add Supabase adapters and admin-client wrappers to read defaults, update settings with same-workspace allowlist validation, and resolve per-user access decisions for draft reply, draft-with-me, and human-review preview modes.
+- **test(database):** cover missing-row defaults, settings/allowlist reads, allowlist replacement and clearing, invalid member rejection, disabled workspace/mode denials, all-members and allowlist decisions, invalid mode normalization, and cross-workspace isolation.
+
 ## v0.16.28 — 2026-05-19
 
 - **feat(integrations):** add a desktop inbox action that queues a draft-only gb-agent connector run from the selected conversation. The action selects the latest inbound message and POSTs only `{ inboundMessageId }` to the existing same-origin enqueue route; it does not send workspace IDs, endpoint URLs, bearer tokens, composer text, or message bodies from the browser.

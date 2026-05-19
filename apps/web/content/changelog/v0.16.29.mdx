@@ -1,0 +1,16 @@
+---
+title: v0.16.29
+date: 2026-05-19
+version: v0.16.29
+summary: Adds the GB-Agent workspace settings and per-user access foundation without enabling the settings UI yet.
+---
+
+## What's new
+
+- **GB-Agent access schema**: new workspace settings and per-user allowlist tables store the workspace enabled toggle, per-mode toggles, all-members vs allowlist access mode, and audit pointers to workspace members.
+- **Server-side foundation API**: domain contracts plus database adapters and admin-client wrappers can read defaults, persist workspace settings, validate allowlisted users against same-workspace membership, and answer access decisions for `draft_reply`, `draft_with_me`, and `human_review_preview`.
+- **Security boundary**: authenticated users can read settings only for workspaces they can access; writes are intentionally service-route-only. No connector endpoint, token, streaming, composer, or settings UI changes are included in this release.
+
+## Why
+
+This is the first foundation slice for real Settings → Integrations → GB-Agent gates. It establishes the database and server-side access-decision primitives before UI wiring or runtime enforcement is layered on top.

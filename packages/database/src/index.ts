@@ -100,6 +100,13 @@ export {
 	findCtwaAttributionForConversation,
 	queueCtwaAttributionEnrichmentJob,
 } from "./adapters/ctwa-attribution-enrichment";
+export {
+	getDefaultGbAgentWorkspaceSettings,
+	getGbAgentAccessDecisionFromSupabase,
+	getGbAgentWorkspaceSettingsFromSupabase,
+	normalizeGbAgentMode,
+	updateGbAgentWorkspaceSettingsInSupabase,
+} from "./adapters/gb-agent-settings";
 export type {
 	InboundWebhookConfig,
 	InboundWebhookConfigCreateResult,
