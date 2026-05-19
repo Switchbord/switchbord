@@ -708,7 +708,13 @@ export const resolveOperatorAccessInSupabase = async (
 						membership.workspace.id === input.preferredWorkspaceId,
 				)
 			: undefined;
-		const selected = preferredMembership ?? memberships[0];
+		// When the browser has no workspace cookie, default to the most recent
+		// membership. Older seed/demo memberships can carry stale setup data and
+		// crash root/login redirects before operators can choose the real workspace.
+		const selected =
+			preferredMembership ??
+			memberships[memberships.length - 1] ??
+			memberships[0];
 		return {
 			status: "active",
 			workspace: selected.workspace,
