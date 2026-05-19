@@ -4,11 +4,17 @@ All notable repository-level releases are tracked here. Dates are derived from t
 
 ## Unreleased
 
-## v0.16.17 — 2026-05-19
+## v0.16.18 — 2026-05-19
 
 - **feat(worker):** add the `connector.draft_run` worker runtime for calling draft-only external agents such as gb-agent and persisting validated responses through the connector draft-run finalizer.
 - **security(integrations):** require trusted connector endpoint hosts, keep bearer tokens in workspace Vault, reject raw phone context before secret reads, restrict allowed connector actions to draft/human-review paths, and reject connector/run identity mismatches before persistence.
 - **test(integrations):** add worker routing and connector caller coverage for redacted request bodies, missing-token failures, host mismatch rejection, raw-phone rejection, run-id mismatch rejection, and draft-only worker dispatch.
+
+## v0.16.17 — 2026-05-19
+
+- **security(db):** add a validated finite-value CHECK constraint for `public.broadcast_outbox.status`, limiting broadcast queue rows to `pending`, `sent`, or `failed`.
+- **docs(db):** add the BORD-717 live preflight artifact showing zero `broadcast_outbox` rows and zero invalid status values before enforcement.
+- **chore(release):** bump Switchbord to v0.16.17 for the broadcast outbox status hardening slice.
 
 ## v0.16.16 — 2026-05-19
 

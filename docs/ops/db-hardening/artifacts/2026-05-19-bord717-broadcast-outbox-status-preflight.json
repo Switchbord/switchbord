@@ -1,0 +1,134 @@
+{
+  "generated_at": "2026-05-19T08:19:39Z",
+  "source": "live Supabase read-only preflight",
+  "table": "public.broadcast_outbox",
+  "allowed_statuses": [
+    "pending",
+    "sent",
+    "failed"
+  ],
+  "counts": {
+    "total_rows": 0,
+    "pending_rows": 0,
+    "sent_rows": 0,
+    "failed_rows": 0,
+    "bad_status_rows": 0
+  },
+  "status_values": [],
+  "bad_status_check": {
+    "bad_rows": 0
+  },
+  "constraints": [
+    {
+      "constraint_name": "2200_35742_1_not_null",
+      "constraint_type": "CHECK",
+      "check_clause": "id IS NOT NULL"
+    },
+    {
+      "constraint_name": "2200_35742_2_not_null",
+      "constraint_type": "CHECK",
+      "check_clause": "workspace_id IS NOT NULL"
+    },
+    {
+      "constraint_name": "2200_35742_3_not_null",
+      "constraint_type": "CHECK",
+      "check_clause": "campaign_id IS NOT NULL"
+    },
+    {
+      "constraint_name": "2200_35742_4_not_null",
+      "constraint_type": "CHECK",
+      "check_clause": "contact_id IS NOT NULL"
+    },
+    {
+      "constraint_name": "2200_35742_5_not_null",
+      "constraint_type": "CHECK",
+      "check_clause": "phone_number IS NOT NULL"
+    },
+    {
+      "constraint_name": "2200_35742_6_not_null",
+      "constraint_type": "CHECK",
+      "check_clause": "status IS NOT NULL"
+    },
+    {
+      "constraint_name": "2200_35742_9_not_null",
+      "constraint_type": "CHECK",
+      "check_clause": "created_at IS NOT NULL"
+    },
+    {
+      "constraint_name": "broadcast_outbox_phone_number_e164_format",
+      "constraint_type": "CHECK",
+      "check_clause": "(phone_number ~ '^\\+[1-9]\\d{1,14}$'::text)"
+    },
+    {
+      "constraint_name": "broadcast_outbox_pkey",
+      "constraint_type": "PRIMARY KEY",
+      "check_clause": null
+    }
+  ],
+  "columns": [
+    {
+      "column_name": "id",
+      "data_type": "uuid",
+      "is_nullable": "NO",
+      "column_default": "gen_random_uuid()"
+    },
+    {
+      "column_name": "workspace_id",
+      "data_type": "uuid",
+      "is_nullable": "NO",
+      "column_default": null
+    },
+    {
+      "column_name": "campaign_id",
+      "data_type": "uuid",
+      "is_nullable": "NO",
+      "column_default": null
+    },
+    {
+      "column_name": "contact_id",
+      "data_type": "uuid",
+      "is_nullable": "NO",
+      "column_default": null
+    },
+    {
+      "column_name": "phone_number",
+      "data_type": "text",
+      "is_nullable": "NO",
+      "column_default": null
+    },
+    {
+      "column_name": "status",
+      "data_type": "text",
+      "is_nullable": "NO",
+      "column_default": "'pending'::text"
+    },
+    {
+      "column_name": "error_message",
+      "data_type": "text",
+      "is_nullable": "YES",
+      "column_default": null
+    },
+    {
+      "column_name": "sent_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "YES",
+      "column_default": null
+    },
+    {
+      "column_name": "created_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "NO",
+      "column_default": "now()"
+    }
+  ],
+  "indexes": [
+    {
+      "indexname": "broadcast_outbox_pkey",
+      "indexdef": "CREATE UNIQUE INDEX broadcast_outbox_pkey ON public.broadcast_outbox USING btree (id)"
+    },
+    {
+      "indexname": "idx_broadcast_outbox_ws_status_campaign",
+      "indexdef": "CREATE INDEX idx_broadcast_outbox_ws_status_campaign ON public.broadcast_outbox USING btree (workspace_id, status, campaign_id)"
+    }
+  ]
+}
