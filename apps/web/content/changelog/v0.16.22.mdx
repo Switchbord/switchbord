@@ -1,0 +1,16 @@
+---
+title: v0.16.22
+date: 2026-05-19
+version: v0.16.22
+summary: Moves the gb-agent enqueue release marker onto a fresh post-merge patch version.
+---
+
+## What's new
+
+- Bumped the repository package version to v0.16.22 after the gb-agent enqueue trigger landed on main.
+- Preserved the v0.16.21 feature changelog and added this patch as the canonical post-merge release marker.
+
+## Operations
+
+- This patch exists because the v0.16.21 tag was created on the feature-branch merge-sync commit before the PR squash merge landed on main.
+- The next release tag should be created from the merged v0.16.22 commit on `main`.

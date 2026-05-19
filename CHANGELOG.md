@@ -4,6 +4,11 @@ All notable repository-level releases are tracked here. Dates are derived from t
 
 ## Unreleased
 
+## v0.16.22 — 2026-05-19
+
+- **chore(release):** move the gb-agent enqueue release marker to a fresh patch slot so the next release tag can point at the merged main commit after v0.16.21 was created on the pre-merge branch commit.
+- **docs(release):** preserve v0.16.21 as the feature changelog while making v0.16.22 the canonical post-merge package version.
+
 ## v0.16.21 — 2026-05-19
 
 - **feat(integrations):** add an authenticated inbox route that queues draft-only `connector.draft_run` jobs for the configured gb-agent connector from trusted conversation context.
