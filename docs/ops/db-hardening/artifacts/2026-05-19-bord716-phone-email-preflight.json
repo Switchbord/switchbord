@@ -1,0 +1,659 @@
+{
+  "generated_at": "2026-05-19T06:36:12Z",
+  "source": "live Supabase via read-only catalog/count queries",
+  "patterns": {
+    "phone_e164": "^\\+[1-9]\\d{1,14}$",
+    "email_basic": "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$"
+  },
+  "counts": {
+    "contacts_phone_e164": 5,
+    "channels_phone_number_e164": 0,
+    "website_widget_visitors_verified_phone_e164": 0,
+    "broadcast_outbox_phone_number": 0,
+    "contacts_email": 148,
+    "workspace_invites_email": 0,
+    "website_widget_visitors_verified_email": 0,
+    "website_widget_visitors_email": 0
+  },
+  "constraints": [
+    {
+      "table_name": "broadcast_outbox",
+      "constraint_name": "2200_35742_1_not_null",
+      "constraint_type": "CHECK",
+      "check_clause": "id IS NOT NULL"
+    },
+    {
+      "table_name": "broadcast_outbox",
+      "constraint_name": "2200_35742_2_not_null",
+      "constraint_type": "CHECK",
+      "check_clause": "workspace_id IS NOT NULL"
+    },
+    {
+      "table_name": "broadcast_outbox",
+      "constraint_name": "2200_35742_3_not_null",
+      "constraint_type": "CHECK",
+      "check_clause": "campaign_id IS NOT NULL"
+    },
+    {
+      "table_name": "broadcast_outbox",
+      "constraint_name": "2200_35742_4_not_null",
+      "constraint_type": "CHECK",
+      "check_clause": "contact_id IS NOT NULL"
+    },
+    {
+      "table_name": "broadcast_outbox",
+      "constraint_name": "2200_35742_5_not_null",
+      "constraint_type": "CHECK",
+      "check_clause": "phone_number IS NOT NULL"
+    },
+    {
+      "table_name": "broadcast_outbox",
+      "constraint_name": "2200_35742_6_not_null",
+      "constraint_type": "CHECK",
+      "check_clause": "status IS NOT NULL"
+    },
+    {
+      "table_name": "broadcast_outbox",
+      "constraint_name": "2200_35742_9_not_null",
+      "constraint_type": "CHECK",
+      "check_clause": "created_at IS NOT NULL"
+    },
+    {
+      "table_name": "broadcast_outbox",
+      "constraint_name": "broadcast_outbox_pkey",
+      "constraint_type": "PRIMARY KEY",
+      "check_clause": null
+    },
+    {
+      "table_name": "channels",
+      "constraint_name": "2200_18950_10_not_null",
+      "constraint_type": "CHECK",
+      "check_clause": "is_active IS NOT NULL"
+    },
+    {
+      "table_name": "channels",
+      "constraint_name": "2200_18950_11_not_null",
+      "constraint_type": "CHECK",
+      "check_clause": "metadata IS NOT NULL"
+    },
+    {
+      "table_name": "channels",
+      "constraint_name": "2200_18950_12_not_null",
+      "constraint_type": "CHECK",
+      "check_clause": "created_at IS NOT NULL"
+    },
+    {
+      "table_name": "channels",
+      "constraint_name": "2200_18950_13_not_null",
+      "constraint_type": "CHECK",
+      "check_clause": "updated_at IS NOT NULL"
+    },
+    {
+      "table_name": "channels",
+      "constraint_name": "2200_18950_14_not_null",
+      "constraint_type": "CHECK",
+      "check_clause": "channel_type IS NOT NULL"
+    },
+    {
+      "table_name": "channels",
+      "constraint_name": "2200_18950_15_not_null",
+      "constraint_type": "CHECK",
+      "check_clause": "auto_reply_mode IS NOT NULL"
+    },
+    {
+      "table_name": "channels",
+      "constraint_name": "2200_18950_17_not_null",
+      "constraint_type": "CHECK",
+      "check_clause": "mm_api_enabled IS NOT NULL"
+    },
+    {
+      "table_name": "channels",
+      "constraint_name": "2200_18950_19_not_null",
+      "constraint_type": "CHECK",
+      "check_clause": "mm_api_tos_signed IS NOT NULL"
+    },
+    {
+      "table_name": "channels",
+      "constraint_name": "2200_18950_1_not_null",
+      "constraint_type": "CHECK",
+      "check_clause": "id IS NOT NULL"
+    },
+    {
+      "table_name": "channels",
+      "constraint_name": "2200_18950_21_not_null",
+      "constraint_type": "CHECK",
+      "check_clause": "marketing_send_mode IS NOT NULL"
+    },
+    {
+      "table_name": "channels",
+      "constraint_name": "2200_18950_22_not_null",
+      "constraint_type": "CHECK",
+      "check_clause": "mm_api_message_activity_sharing IS NOT NULL"
+    },
+    {
+      "table_name": "channels",
+      "constraint_name": "2200_18950_2_not_null",
+      "constraint_type": "CHECK",
+      "check_clause": "workspace_id IS NOT NULL"
+    },
+    {
+      "table_name": "channels",
+      "constraint_name": "2200_18950_3_not_null",
+      "constraint_type": "CHECK",
+      "check_clause": "provider IS NOT NULL"
+    },
+    {
+      "table_name": "channels",
+      "constraint_name": "channels_auto_reply_mode_check",
+      "constraint_type": "CHECK",
+      "check_clause": "(auto_reply_mode = ANY (ARRAY['off'::text, 'draft'::text, 'auto_send'::text]))"
+    },
+    {
+      "table_name": "channels",
+      "constraint_name": "channels_channel_type_check",
+      "constraint_type": "CHECK",
+      "check_clause": "(channel_type = ANY (ARRAY['test'::text, 'production'::text]))"
+    },
+    {
+      "table_name": "channels",
+      "constraint_name": "channels_marketing_send_mode_check",
+      "constraint_type": "CHECK",
+      "check_clause": "(marketing_send_mode = ANY (ARRAY['cloud_api'::text, 'mm_api'::text, 'mm_api_strict'::text]))"
+    },
+    {
+      "table_name": "channels",
+      "constraint_name": "channels_provider_check",
+      "constraint_type": "CHECK",
+      "check_clause": "(provider = ANY (ARRAY['meta_whatsapp_cloud'::text, 'website_widget'::text]))"
+    },
+    {
+      "table_name": "channels",
+      "constraint_name": "channels_provider_required_identity_check",
+      "constraint_type": "CHECK",
+      "check_clause": "(((provider = 'meta_whatsapp_cloud'::text) AND (NULLIF(btrim(COALESCE(waba_id, ''::text)), ''::text) IS NOT NULL) AND (NULLIF(btrim(COALESCE(phone_number_id, ''::text)), ''::text) IS NOT NULL) AND (NULLIF(btrim(COALESCE(phone_number_e164, ''::text)), ''::text) IS NOT NULL)) OR ((provider = 'website_widget'::text) AND (waba_id IS NULL) AND (phone_number_id IS NULL) AND (phone_number_e164 IS NULL)))"
+    },
+    {
+      "table_name": "channels",
+      "constraint_name": "channels_auto_reply_agent_id_fkey",
+      "constraint_type": "FOREIGN KEY",
+      "check_clause": null
+    },
+    {
+      "table_name": "channels",
+      "constraint_name": "channels_provider_account_id_fkey",
+      "constraint_type": "FOREIGN KEY",
+      "check_clause": null
+    },
+    {
+      "table_name": "channels",
+      "constraint_name": "channels_workspace_id_fkey",
+      "constraint_type": "FOREIGN KEY",
+      "check_clause": null
+    },
+    {
+      "table_name": "channels",
+      "constraint_name": "channels_pkey",
+      "constraint_type": "PRIMARY KEY",
+      "check_clause": null
+    },
+    {
+      "table_name": "channels",
+      "constraint_name": "channels_workspace_id_phone_number_e164_key",
+      "constraint_type": "UNIQUE",
+      "check_clause": null
+    },
+    {
+      "table_name": "channels",
+      "constraint_name": "channels_workspace_id_phone_number_id_key",
+      "constraint_type": "UNIQUE",
+      "check_clause": null
+    },
+    {
+      "table_name": "contacts",
+      "constraint_name": "2200_18990_10_not_null",
+      "constraint_type": "CHECK",
+      "check_clause": "total_orders IS NOT NULL"
+    },
+    {
+      "table_name": "contacts",
+      "constraint_name": "2200_18990_11_not_null",
+      "constraint_type": "CHECK",
+      "check_clause": "lifetime_value_cents IS NOT NULL"
+    },
+    {
+      "table_name": "contacts",
+      "constraint_name": "2200_18990_14_not_null",
+      "constraint_type": "CHECK",
+      "check_clause": "metadata IS NOT NULL"
+    },
+    {
+      "table_name": "contacts",
+      "constraint_name": "2200_18990_15_not_null",
+      "constraint_type": "CHECK",
+      "check_clause": "created_at IS NOT NULL"
+    },
+    {
+      "table_name": "contacts",
+      "constraint_name": "2200_18990_16_not_null",
+      "constraint_type": "CHECK",
+      "check_clause": "updated_at IS NOT NULL"
+    },
+    {
+      "table_name": "contacts",
+      "constraint_name": "2200_18990_1_not_null",
+      "constraint_type": "CHECK",
+      "check_clause": "id IS NOT NULL"
+    },
+    {
+      "table_name": "contacts",
+      "constraint_name": "2200_18990_20_not_null",
+      "constraint_type": "CHECK",
+      "check_clause": "consent_state IS NOT NULL"
+    },
+    {
+      "table_name": "contacts",
+      "constraint_name": "2200_18990_2_not_null",
+      "constraint_type": "CHECK",
+      "check_clause": "workspace_id IS NOT NULL"
+    },
+    {
+      "table_name": "contacts",
+      "constraint_name": "2200_18990_4_not_null",
+      "constraint_type": "CHECK",
+      "check_clause": "phone_e164 IS NOT NULL"
+    },
+    {
+      "table_name": "contacts",
+      "constraint_name": "2200_18990_8_not_null",
+      "constraint_type": "CHECK",
+      "check_clause": "locale IS NOT NULL"
+    },
+    {
+      "table_name": "contacts",
+      "constraint_name": "2200_18990_9_not_null",
+      "constraint_type": "CHECK",
+      "check_clause": "subscriber_status IS NOT NULL"
+    },
+    {
+      "table_name": "contacts",
+      "constraint_name": "contacts_consent_state_check",
+      "constraint_type": "CHECK",
+      "check_clause": "(consent_state = ANY (ARRAY['unknown'::text, 'opted_in'::text, 'opted_out'::text]))"
+    },
+    {
+      "table_name": "contacts",
+      "constraint_name": "contacts_lifetime_value_cents_check",
+      "constraint_type": "CHECK",
+      "check_clause": "(lifetime_value_cents >= 0)"
+    },
+    {
+      "table_name": "contacts",
+      "constraint_name": "contacts_total_orders_check",
+      "constraint_type": "CHECK",
+      "check_clause": "(total_orders >= 0)"
+    },
+    {
+      "table_name": "contacts",
+      "constraint_name": "contacts_workspace_id_fkey",
+      "constraint_type": "FOREIGN KEY",
+      "check_clause": null
+    },
+    {
+      "table_name": "contacts",
+      "constraint_name": "contacts_pkey",
+      "constraint_type": "PRIMARY KEY",
+      "check_clause": null
+    },
+    {
+      "table_name": "contacts",
+      "constraint_name": "contacts_workspace_id_external_reference_id_key",
+      "constraint_type": "UNIQUE",
+      "check_clause": null
+    },
+    {
+      "table_name": "contacts",
+      "constraint_name": "contacts_workspace_id_phone_e164_key",
+      "constraint_type": "UNIQUE",
+      "check_clause": null
+    },
+    {
+      "table_name": "phone_number_routing",
+      "constraint_name": "2200_32984_1_not_null",
+      "constraint_type": "CHECK",
+      "check_clause": "id IS NOT NULL"
+    },
+    {
+      "table_name": "phone_number_routing",
+      "constraint_name": "2200_32984_2_not_null",
+      "constraint_type": "CHECK",
+      "check_clause": "phone_number_id IS NOT NULL"
+    },
+    {
+      "table_name": "phone_number_routing",
+      "constraint_name": "2200_32984_3_not_null",
+      "constraint_type": "CHECK",
+      "check_clause": "workspace_id IS NOT NULL"
+    },
+    {
+      "table_name": "phone_number_routing",
+      "constraint_name": "2200_32984_4_not_null",
+      "constraint_type": "CHECK",
+      "check_clause": "channel_id IS NOT NULL"
+    },
+    {
+      "table_name": "phone_number_routing",
+      "constraint_name": "2200_32984_7_not_null",
+      "constraint_type": "CHECK",
+      "check_clause": "is_active IS NOT NULL"
+    },
+    {
+      "table_name": "phone_number_routing",
+      "constraint_name": "2200_32984_8_not_null",
+      "constraint_type": "CHECK",
+      "check_clause": "created_at IS NOT NULL"
+    },
+    {
+      "table_name": "phone_number_routing",
+      "constraint_name": "2200_32984_9_not_null",
+      "constraint_type": "CHECK",
+      "check_clause": "updated_at IS NOT NULL"
+    },
+    {
+      "table_name": "phone_number_routing",
+      "constraint_name": "phone_number_routing_channel_id_fkey",
+      "constraint_type": "FOREIGN KEY",
+      "check_clause": null
+    },
+    {
+      "table_name": "phone_number_routing",
+      "constraint_name": "phone_number_routing_workspace_id_fkey",
+      "constraint_type": "FOREIGN KEY",
+      "check_clause": null
+    },
+    {
+      "table_name": "phone_number_routing",
+      "constraint_name": "phone_number_routing_pkey",
+      "constraint_type": "PRIMARY KEY",
+      "check_clause": null
+    },
+    {
+      "table_name": "phone_number_routing",
+      "constraint_name": "phone_number_routing_phone_number_id_key",
+      "constraint_type": "UNIQUE",
+      "check_clause": null
+    },
+    {
+      "table_name": "website_widget_visitors",
+      "constraint_name": "2200_57379_10_not_null",
+      "constraint_type": "CHECK",
+      "check_clause": "last_seen_at IS NOT NULL"
+    },
+    {
+      "table_name": "website_widget_visitors",
+      "constraint_name": "2200_57379_13_not_null",
+      "constraint_type": "CHECK",
+      "check_clause": "identity_state IS NOT NULL"
+    },
+    {
+      "table_name": "website_widget_visitors",
+      "constraint_name": "2200_57379_1_not_null",
+      "constraint_type": "CHECK",
+      "check_clause": "id IS NOT NULL"
+    },
+    {
+      "table_name": "website_widget_visitors",
+      "constraint_name": "2200_57379_21_not_null",
+      "constraint_type": "CHECK",
+      "check_clause": "verified_custom_fields IS NOT NULL"
+    },
+    {
+      "table_name": "website_widget_visitors",
+      "constraint_name": "2200_57379_22_not_null",
+      "constraint_type": "CHECK",
+      "check_clause": "attributes IS NOT NULL"
+    },
+    {
+      "table_name": "website_widget_visitors",
+      "constraint_name": "2200_57379_2_not_null",
+      "constraint_type": "CHECK",
+      "check_clause": "workspace_id IS NOT NULL"
+    },
+    {
+      "table_name": "website_widget_visitors",
+      "constraint_name": "2200_57379_3_not_null",
+      "constraint_type": "CHECK",
+      "check_clause": "channel_id IS NOT NULL"
+    },
+    {
+      "table_name": "website_widget_visitors",
+      "constraint_name": "2200_57379_4_not_null",
+      "constraint_type": "CHECK",
+      "check_clause": "provider IS NOT NULL"
+    },
+    {
+      "table_name": "website_widget_visitors",
+      "constraint_name": "2200_57379_8_not_null",
+      "constraint_type": "CHECK",
+      "check_clause": "metadata IS NOT NULL"
+    },
+    {
+      "table_name": "website_widget_visitors",
+      "constraint_name": "2200_57379_9_not_null",
+      "constraint_type": "CHECK",
+      "check_clause": "first_seen_at IS NOT NULL"
+    },
+    {
+      "table_name": "website_widget_visitors",
+      "constraint_name": "website_widget_visitors_external_id_not_blank",
+      "constraint_type": "CHECK",
+      "check_clause": "((external_visitor_id IS NULL) OR (NULLIF(btrim(external_visitor_id), ''::text) IS NOT NULL))"
+    },
+    {
+      "table_name": "website_widget_visitors",
+      "constraint_name": "website_widget_visitors_identity_state_check",
+      "constraint_type": "CHECK",
+      "check_clause": "(identity_state = ANY (ARRAY['anonymous'::text, 'claimed'::text, 'verified'::text]))"
+    },
+    {
+      "table_name": "website_widget_visitors",
+      "constraint_name": "website_widget_visitors_provider_check",
+      "constraint_type": "CHECK",
+      "check_clause": "(provider = 'website_widget'::text)"
+    },
+    {
+      "table_name": "website_widget_visitors",
+      "constraint_name": "website_widget_visitors_channel_provider_fkey",
+      "constraint_type": "FOREIGN KEY",
+      "check_clause": null
+    },
+    {
+      "table_name": "website_widget_visitors",
+      "constraint_name": "website_widget_visitors_contact_id_fkey",
+      "constraint_type": "FOREIGN KEY",
+      "check_clause": null
+    },
+    {
+      "table_name": "website_widget_visitors",
+      "constraint_name": "website_widget_visitors_workspace_id_fkey",
+      "constraint_type": "FOREIGN KEY",
+      "check_clause": null
+    },
+    {
+      "table_name": "website_widget_visitors",
+      "constraint_name": "website_widget_visitors_pkey",
+      "constraint_type": "PRIMARY KEY",
+      "check_clause": null
+    },
+    {
+      "table_name": "workspace_invites",
+      "constraint_name": "2200_20541_11_not_null",
+      "constraint_type": "CHECK",
+      "check_clause": "created_at IS NOT NULL"
+    },
+    {
+      "table_name": "workspace_invites",
+      "constraint_name": "2200_20541_12_not_null",
+      "constraint_type": "CHECK",
+      "check_clause": "updated_at IS NOT NULL"
+    },
+    {
+      "table_name": "workspace_invites",
+      "constraint_name": "2200_20541_1_not_null",
+      "constraint_type": "CHECK",
+      "check_clause": "id IS NOT NULL"
+    },
+    {
+      "table_name": "workspace_invites",
+      "constraint_name": "2200_20541_2_not_null",
+      "constraint_type": "CHECK",
+      "check_clause": "workspace_id IS NOT NULL"
+    },
+    {
+      "table_name": "workspace_invites",
+      "constraint_name": "2200_20541_3_not_null",
+      "constraint_type": "CHECK",
+      "check_clause": "email IS NOT NULL"
+    },
+    {
+      "table_name": "workspace_invites",
+      "constraint_name": "2200_20541_4_not_null",
+      "constraint_type": "CHECK",
+      "check_clause": "role IS NOT NULL"
+    },
+    {
+      "table_name": "workspace_invites",
+      "constraint_name": "2200_20541_5_not_null",
+      "constraint_type": "CHECK",
+      "check_clause": "status IS NOT NULL"
+    },
+    {
+      "table_name": "workspace_invites",
+      "constraint_name": "workspace_invites_email_status_check",
+      "constraint_type": "CHECK",
+      "check_clause": "(email_status = ANY (ARRAY['queued'::text, 'send_failed'::text, 'sent'::text, 'delivered'::text, 'delivery_delayed'::text, 'bounced'::text, 'complained'::text]))"
+    },
+    {
+      "table_name": "workspace_invites",
+      "constraint_name": "workspace_invites_status_check",
+      "constraint_type": "CHECK",
+      "check_clause": "(status = ANY (ARRAY['pending'::text, 'accepted'::text, 'revoked'::text, 'expired'::text]))"
+    },
+    {
+      "table_name": "workspace_invites",
+      "constraint_name": "workspace_invites_workspace_id_fkey",
+      "constraint_type": "FOREIGN KEY",
+      "check_clause": null
+    },
+    {
+      "table_name": "workspace_invites",
+      "constraint_name": "workspace_invites_pkey",
+      "constraint_type": "PRIMARY KEY",
+      "check_clause": null
+    }
+  ],
+  "columns": [
+    {
+      "table_name": "broadcast_outbox",
+      "column_name": "phone_number",
+      "data_type": "text",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "channels",
+      "column_name": "phone_number_e164",
+      "data_type": "text",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "contacts",
+      "column_name": "email",
+      "data_type": "text",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "contacts",
+      "column_name": "phone_e164",
+      "data_type": "text",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "phone_number_routing",
+      "column_name": "display_phone_number",
+      "data_type": "text",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "website_widget_visitors",
+      "column_name": "email",
+      "data_type": "text",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "website_widget_visitors",
+      "column_name": "verified_email",
+      "data_type": "text",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "website_widget_visitors",
+      "column_name": "verified_phone_e164",
+      "data_type": "text",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "workspace_invites",
+      "column_name": "email",
+      "data_type": "text",
+      "is_nullable": "NO"
+    }
+  ],
+  "row_counts": [
+    {
+      "table_name": "broadcast_outbox",
+      "rows": 0
+    },
+    {
+      "table_name": "channels",
+      "rows": 7
+    },
+    {
+      "table_name": "contacts",
+      "rows": 28209
+    },
+    {
+      "table_name": "phone_number_routing",
+      "rows": 2
+    },
+    {
+      "table_name": "website_widget_visitors",
+      "rows": 0
+    },
+    {
+      "table_name": "workspace_invites",
+      "rows": 18
+    }
+  ],
+  "aggregate_classifications": {
+    "contacts_email_invalid_shape": {
+      "total_bad": 148,
+      "blank_after_trim": 11,
+      "valid_after_trim": 63,
+      "valid_after_remove_all_space": 100,
+      "missing_at_after_trim": 36,
+      "contains_whitespace": 101,
+      "min_len": 0,
+      "max_len": 33
+    },
+    "contacts_phone_e164_invalid_shape": {
+      "total_bad": 5,
+      "blank_after_trim": 0,
+      "missing_plus": 0,
+      "non_digit_after_plus": 0,
+      "too_long_e164_chars": 5,
+      "min_len": 17,
+      "max_len": 19,
+      "min_digits": 16,
+      "max_digits": 18
+    }
+  }
+}

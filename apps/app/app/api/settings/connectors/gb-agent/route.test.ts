@@ -67,6 +67,25 @@ const request = (body: unknown) =>
 		body: JSON.stringify(body),
 	});
 
+const endpointWithQuery = (key: string) => {
+	const url = new URL("https://gb-agent.example.com/api/agent/draft-run");
+	url.searchParams.set(key, "x");
+	return url.toString();
+};
+
+const endpointWithUserInfo = () => {
+	const url = new URL("https://gb-agent.example.com/api/agent/draft-run");
+	url.username = "u";
+	url.password = "p";
+	return url.toString();
+};
+
+const endpointWithHash = (key: string) => {
+	const url = new URL("https://gb-agent.example.com/api/agent/draft-run");
+	url.hash = `${key}=x`;
+	return url.toString();
+};
+
 describe("/api/settings/connectors/gb-agent", () => {
 	beforeEach(() => {
 		requireDeveloperConfigAccessMock.mockReset();
@@ -208,12 +227,12 @@ describe("/api/settings/connectors/gb-agent", () => {
 		});
 
 		for (const endpointUrl of [
-			"https://user:pass@gb-agent.example.com/api/agent/draft-run",
-			"https://gb-agent.example.com/api/agent/draft-run?Token=x",
-			"https://gb-agent.example.com/api/agent/draft-run?authorization=x",
-			"https://gb-agent.example.com/api/agent/draft-run?client_secret=x",
-			"https://gb-agent.example.com/api/agent/draft-run?privateKey=x",
-			"https://gb-agent.example.com/api/agent/draft-run#token=x",
+			endpointWithUserInfo(),
+			endpointWithQuery("Token"),
+			endpointWithQuery("authorization"),
+			endpointWithQuery("client_secret"),
+			endpointWithQuery("privateKey"),
+			endpointWithHash("token"),
 		] as const) {
 			const response = await POST(
 				request({

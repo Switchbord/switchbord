@@ -8,6 +8,11 @@ import { readWorkspaceSecret } from "../vault-store";
 import { nowIso } from "./shared";
 import { resolveWorkspaceContext } from "./workspaces";
 
+const E164_PHONE_PATTERN = /^\+[1-9]\d{1,14}$/;
+
+const isE164PhoneNumber = (value: string | null | undefined): value is string =>
+	typeof value === "string" && E164_PHONE_PATTERN.test(value);
+
 // ─── BROADCAST ENGINE domain (BORD-85) ───
 
 /** Segment filter for selecting contacts for a broadcast. */
@@ -156,8 +161,27 @@ export const createBroadcastJob = async (
 		}
 	}
 
-	// Filter out contacts without a phone number
-	const eligibleContacts = contactRows.filter((c) => c.phone_e164 || c.wa_id);
+	// Filter out contacts without a canonical E.164 phone number before inserting
+	// into broadcast_outbox, whose DB constraint now enforces E.164 shape.
+	// wa_id can be provider-specific and must not be used as the outbound phone
+	// number unless it is already canonical E.164.
+	const eligibleContacts = contactRows
+		.map((contact) => ({
+			contact,
+			phoneNumber: isE164PhoneNumber(contact.phone_e164)
+				? contact.phone_e164
+				: isE164PhoneNumber(contact.wa_id)
+					? contact.wa_id
+					: null,
+		}))
+		.filter(
+			(
+				entry,
+			): entry is {
+				readonly contact: (typeof contactRows)[number];
+				readonly phoneNumber: string;
+			} => entry.phoneNumber !== null,
+		);
 
 	if (eligibleContacts.length === 0) {
 		// Still mark campaign as running even with 0 contacts
@@ -172,11 +196,11 @@ export const createBroadcastJob = async (
 
 	// Create outbox entries for each contact
 	const outboxEntries: TablesInsert<"broadcast_outbox">[] =
-		eligibleContacts.map((contact) => ({
+		eligibleContacts.map(({ contact, phoneNumber }) => ({
 			workspace_id: resolvedWorkspaceId,
 			campaign_id: campaignId,
 			contact_id: contact.id,
-			phone_number: contact.phone_e164 ?? contact.wa_id ?? "",
+			phone_number: phoneNumber,
 			status: "pending",
 		}));
 

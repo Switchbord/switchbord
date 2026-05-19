@@ -2,16 +2,15 @@
 title: v0.16.15
 date: 2026-05-19
 version: v0.16.15
-summary: Adds workspace-scoped gb-agent connector settings and safe test connection support.
+summary: Add validated phone and email format constraints for clean DB fields.
 ---
 
 ## What's new
 
-- Added the gb-agent connector settings API for workspace-scoped endpoint configuration and Vault-backed bearer token storage.
-- Added safe test-connection checks for draft-only external agent connectors without granting WhatsApp send, opt-out, tag, label, or journey side effects.
+- Added database CHECK constraints for clean high-risk phone/email fields on channels, website widget visitors, workspace invites, and broadcast outbox rows.
 
 ## Security and operations
 
-- Rejects credential-bearing connector endpoint URLs and query credentials before persistence.
-- Blocks localhost, private, link-local, reserved, and documentation IP targets before sending bearer tokens, pins test fetches to the vetted resolved IP, and disables automatic redirects.
-- Returns only safe connector status and test metadata; raw provider payloads and bearer tokens are never returned.
+- The migration uses `NOT VALID` followed by `VALIDATE CONSTRAINT` so invalid historical data fails clearly during rollout.
+- A live aggregate-only preflight found historical dirty rows in `contacts.phone_e164` and `contacts.email`; those contact fields are intentionally deferred until a separate cleanup decision is approved.
+- No phone numbers or email addresses are stored in the committed preflight artifact.
