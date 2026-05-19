@@ -4,6 +4,12 @@ All notable repository-level releases are tracked here. Dates are derived from t
 
 ## Unreleased
 
+## v0.16.13 — 2026-05-18
+
+- **security(db):** enforce `public.webhook_events.workspace_id` as `NOT NULL` after live preflight confirmed zero unresolved webhook event rows, closing the only nullable tenant key found in the DB hardening sweep.
+- **security(webhooks):** add a fail-closed migration guard so environments with unresolved webhook rows abort before the tenant-boundary invariant is tightened.
+- **docs(db):** document that unresolved raw webhooks must be rejected or staged outside the tenant-scoped `webhook_events` table.
+
 ## v0.16.12 — 2026-05-19
 
 - **feat(integrations):** add generic connector manifest and draft-run domain contracts for external agents such as gb-agent without hardcoding GB/Travio behavior into Switchbord core.
