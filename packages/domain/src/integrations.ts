@@ -1,0 +1,441 @@
+import { z } from "zod";
+
+export const CONNECTOR_MANIFEST_V1_VERSION = "connector_manifest_v1" as const;
+export const CONNECTOR_DRAFT_RUN_REQUEST_V1_VERSION =
+	"connector_draft_run_request_v1" as const;
+export const CONNECTOR_DRAFT_RUN_RESPONSE_V1_VERSION =
+	"connector_draft_run_response_v1" as const;
+
+const stableIdMessage =
+	"id must be a stable lowercase identifier, not free-form instructions";
+
+export const connectorIdSchema = z
+	.string()
+	.trim()
+	.min(1)
+	.max(80)
+	.regex(/^[a-z][a-z0-9_.:-]*$/, { message: stableIdMessage });
+
+export const connectorActionIdSchema = z
+	.string()
+	.trim()
+	.min(1)
+	.max(120)
+	.regex(/^[a-z][a-z0-9_.:-]*$/, { message: stableIdMessage });
+
+export const connectorEventIdSchema = connectorActionIdSchema;
+export const connectorCapabilityIdSchema = connectorActionIdSchema;
+
+const jsonSchemaLikeSchema: z.ZodType<Record<string, unknown>> = z
+	.record(z.string(), z.unknown())
+	.refine((value) => value.type !== undefined, {
+		message: "schema must include a type field",
+	});
+
+export const connectorKindSchema = z.enum([
+	"external_agent",
+	"crm",
+	"service_desk",
+	"esp",
+	"webhook",
+	"custom",
+]);
+
+export const connectorCapabilityTypeSchema = z.enum([
+	"draft_run",
+	"knowledge_lookup",
+	"tool_call",
+	"customer_message_send",
+	"contact_sync",
+	"ticket_create",
+	"audience_sync",
+	"webhook_trigger",
+]);
+
+const connectorCapabilitySchema = z
+	.object({
+		id: connectorCapabilityIdSchema,
+		label: z.string().trim().min(1).max(120),
+		type: connectorCapabilityTypeSchema,
+		description: z.string().trim().min(1).max(1000).optional(),
+		draftOnly: z.boolean(),
+		requiresHumanApproval: z.boolean(),
+	})
+	.strict();
+
+const connectorActionSchema = z
+	.object({
+		id: connectorActionIdSchema,
+		label: z.string().trim().min(1).max(120),
+		capabilityId: connectorCapabilityIdSchema,
+		description: z.string().trim().min(1).max(1000).optional(),
+		draftOnly: z.boolean(),
+		requiresHumanApproval: z.boolean(),
+		inputSchema: jsonSchemaLikeSchema,
+		outputSchema: jsonSchemaLikeSchema.optional(),
+	})
+	.strict();
+
+const connectorEventSchema = z
+	.object({
+		id: connectorEventIdSchema,
+		label: z.string().trim().min(1).max(120),
+		direction: z.enum(["inbound", "outbound"]),
+		description: z.string().trim().min(1).max(1000).optional(),
+		payloadSchema: jsonSchemaLikeSchema.optional(),
+	})
+	.strict();
+
+const connectorAuthSchema = z.discriminatedUnion("type", [
+	z
+		.object({
+			type: z.literal("none"),
+		})
+		.strict(),
+	z
+		.object({
+			type: z.literal("bearer_token"),
+			secretKind: z.string().trim().min(1).max(120),
+		})
+		.strict(),
+	z
+		.object({
+			type: z.literal("api_key"),
+			secretKind: z.string().trim().min(1).max(120),
+			headerName: z.string().trim().min(1).max(120),
+		})
+		.strict(),
+	z
+		.object({
+			type: z.literal("hmac"),
+			secretKind: z.string().trim().min(1).max(120),
+			signatureHeader: z.string().trim().min(1).max(120),
+		})
+		.strict(),
+]);
+
+const connectorEndpointsSchema = z
+	.object({
+		draftRunUrl: z.string().url().optional(),
+		manifestUrl: z.string().url().optional(),
+		testConnectionUrl: z.string().url().optional(),
+		webhookUrl: z.string().url().optional(),
+	})
+	.strict();
+
+const externalAgentAllowedCapabilityTypes = new Set(["draft_run"]);
+
+const unsafeExternalAgentSchemaFields = new Set([
+	"rawpayload",
+	"rawproviderpayload",
+	"providerpayload",
+	"phonee164",
+	"phonenumber",
+	"e164",
+	"autosend",
+	"sendnow",
+	"sendmessage",
+	"startjourney",
+	"consentmutation",
+	"optoutmutation",
+]);
+
+const canonicalizeExternalAgentSchemaKey = (key: string) =>
+	key.toLowerCase().replace(/[^a-z0-9]/g, "");
+
+const collectUnsafeExternalAgentSchemaFields = (
+	value: unknown,
+	path: string[] = [],
+): string[] => {
+	if (value === null || typeof value !== "object") {
+		return [];
+	}
+
+	return Object.entries(value as Record<string, unknown>).flatMap(
+		([key, child]) => {
+			const currentPath = [...path, key];
+			const unsafe = unsafeExternalAgentSchemaFields.has(
+				canonicalizeExternalAgentSchemaKey(key),
+			)
+				? [currentPath.join(".")]
+				: [];
+			return [
+				...unsafe,
+				...collectUnsafeExternalAgentSchemaFields(child, currentPath),
+			];
+		},
+	);
+};
+
+export const connectorManifestV1Schema = z
+	.object({
+		version: z.literal(CONNECTOR_MANIFEST_V1_VERSION),
+		id: connectorIdSchema,
+		name: z.string().trim().min(1).max(120),
+		kind: connectorKindSchema,
+		description: z.string().trim().min(1).max(1000).optional(),
+		capabilities: z.array(connectorCapabilitySchema).min(1).max(50),
+		actions: z.array(connectorActionSchema).max(100),
+		events: z.array(connectorEventSchema).max(100),
+		auth: connectorAuthSchema,
+		endpoints: connectorEndpointsSchema.optional(),
+	})
+	.strict()
+	.superRefine((value, ctx) => {
+		const seenCapabilities = new Set<string>();
+		for (const [index, capability] of value.capabilities.entries()) {
+			if (seenCapabilities.has(capability.id)) {
+				ctx.addIssue({
+					code: "custom",
+					message: `duplicate capability id ${capability.id}`,
+					path: ["capabilities", index, "id"],
+				});
+			}
+			seenCapabilities.add(capability.id);
+		}
+
+		const seenActions = new Set<string>();
+		for (const [index, action] of value.actions.entries()) {
+			if (seenActions.has(action.id)) {
+				ctx.addIssue({
+					code: "custom",
+					message: `duplicate action id ${action.id}`,
+					path: ["actions", index, "id"],
+				});
+			}
+			seenActions.add(action.id);
+		}
+
+		const seenEvents = new Set<string>();
+		for (const [index, event] of value.events.entries()) {
+			if (seenEvents.has(event.id)) {
+				ctx.addIssue({
+					code: "custom",
+					message: `duplicate event id ${event.id}`,
+					path: ["events", index, "id"],
+				});
+			}
+			seenEvents.add(event.id);
+		}
+
+		const capabilityIds = new Set(value.capabilities.map(({ id }) => id));
+		for (const [index, action] of value.actions.entries()) {
+			if (!capabilityIds.has(action.capabilityId)) {
+				ctx.addIssue({
+					code: "custom",
+					message: `action ${action.id} references unknown capability ${action.capabilityId}`,
+					path: ["actions", index, "capabilityId"],
+				});
+			}
+		}
+
+		if (value.kind !== "external_agent") {
+			return;
+		}
+
+		for (const [index, capability] of value.capabilities.entries()) {
+			if (
+				!capability.draftOnly ||
+				!capability.requiresHumanApproval ||
+				!externalAgentAllowedCapabilityTypes.has(capability.type)
+			) {
+				ctx.addIssue({
+					code: "custom",
+					message:
+						"External agent connectors must be draft-only and human-approved; Switchbord owns customer-visible side effects",
+					path: ["capabilities", index],
+				});
+			}
+		}
+
+		for (const [index, action] of value.actions.entries()) {
+			if (!action.draftOnly || !action.requiresHumanApproval) {
+				ctx.addIssue({
+					code: "custom",
+					message:
+						"External agent connector actions must be draft-only and human-approved",
+					path: ["actions", index],
+				});
+			}
+
+			const unsafeFields = collectUnsafeExternalAgentSchemaFields({
+				inputSchema: action.inputSchema,
+				outputSchema: action.outputSchema,
+			});
+			for (const unsafeField of unsafeFields) {
+				ctx.addIssue({
+					code: "custom",
+					message: `unsafe external-agent schema field ${unsafeField}`,
+					path: ["actions", index],
+				});
+			}
+		}
+
+		for (const [index, event] of value.events.entries()) {
+			const unsafeFields = collectUnsafeExternalAgentSchemaFields({
+				payloadSchema: event.payloadSchema,
+			});
+			for (const unsafeField of unsafeFields) {
+				ctx.addIssue({
+					code: "custom",
+					message: `unsafe external-agent schema field ${unsafeField}`,
+					path: ["events", index, "payloadSchema"],
+				});
+			}
+		}
+	});
+
+const connectorChannelSchema = z
+	.object({
+		provider: z.enum(["whatsapp", "email", "sms", "web", "unknown"]),
+		id: z.string().trim().min(1).max(200).optional(),
+	})
+	.strict();
+
+const connectorConversationContextSchema = z
+	.object({
+		id: z.string().trim().min(1).max(200),
+		channel: connectorChannelSchema,
+		locale: z.string().trim().min(2).max(20).optional(),
+		labelIds: z.array(z.string().trim().min(1).max(200)).max(50).optional(),
+	})
+	.strict();
+
+const connectorContactContextSchema = z
+	.object({
+		id: z.string().trim().min(1).max(200),
+		displayName: z.string().trim().min(1).max(200).optional(),
+		phoneE164Redacted: z
+			.string()
+			.trim()
+			.min(5)
+			.max(32)
+			.refine((value) => /[*•xX]/.test(value), {
+				message: "phoneE164Redacted must be masked",
+			})
+			.refine((value) => value.replace(/\D/g, "").length <= 6, {
+				message: "phoneE164Redacted must not expose raw phone digits",
+			})
+			.optional(),
+		locale: z.string().trim().min(2).max(20).optional(),
+	})
+	.strict();
+
+const connectorMessageContextSchema = z
+	.object({
+		id: z.string().trim().min(1).max(200),
+		direction: z.enum(["inbound", "outbound", "internal"]),
+		body: z.string().max(4096),
+		createdAt: z.string().datetime(),
+		templateName: z.string().trim().min(1).max(200).optional(),
+		mediaSummary: z.string().trim().min(1).max(1000).optional(),
+	})
+	.strict();
+
+const connectorAllowedActionSchema = z.enum([
+	"draft_reply",
+	"human_review",
+	"tag_conversation",
+	"tag_contact",
+	"open_conversation",
+	"start_journey_review_only",
+]);
+
+export const connectorDraftRunRequestV1Schema = z
+	.object({
+		version: z.literal(CONNECTOR_DRAFT_RUN_REQUEST_V1_VERSION),
+		connectorId: connectorIdSchema,
+		actionId: connectorActionIdSchema,
+		workspaceId: z.string().trim().min(1).max(200),
+		conversation: connectorConversationContextSchema,
+		contact: connectorContactContextSchema.optional(),
+		messages: z.array(connectorMessageContextSchema).min(1).max(50),
+		context: z
+			.object({
+				campaignId: z.string().trim().min(1).max(200).optional(),
+				campaignRecipientId: z.string().trim().min(1).max(200).optional(),
+				allowedActions: z.array(connectorAllowedActionSchema).min(1).max(20),
+				operatorInstructions: z.string().trim().min(1).max(2000).optional(),
+			})
+			.strict(),
+	})
+	.strict();
+
+const connectorDraftSchema = z
+	.object({
+		body: z.string().trim().min(1).max(4096),
+		language: z.string().trim().min(2).max(20).optional(),
+		safeToAutoSend: z.literal(false, {
+			error: "safeToAutoSend must be false for connector drafts",
+		}),
+		requiresHumanApproval: z.literal(true),
+	})
+	.strict();
+
+const connectorEvidenceSchema = z
+	.object({
+		type: z.enum([
+			"message",
+			"conversation",
+			"contact",
+			"campaign",
+			"campaign_recipient",
+			"connector",
+			"knowledge_base",
+			"external_reference",
+		]),
+		id: z.string().trim().min(1).max(200),
+		quote: z.string().trim().min(1).max(1000).optional(),
+		url: z.string().url().optional(),
+	})
+	.strict();
+
+const connectorProposedActionSchema = z
+	.object({
+		type: connectorAllowedActionSchema,
+		label: z.string().trim().min(1).max(120).optional(),
+		tagLabel: z.string().trim().min(1).max(120).optional(),
+		journeyKey: z.string().trim().min(1).max(120).optional(),
+		requiresHumanApproval: z.literal(true),
+	})
+	.strict();
+
+export const connectorDraftRunResponseV1Schema = z
+	.object({
+		version: z.literal(CONNECTOR_DRAFT_RUN_RESPONSE_V1_VERSION),
+		connectorId: connectorIdSchema,
+		runId: z.string().trim().min(1).max(200),
+		status: z.enum(["draft_created", "human_review", "no_reply", "error"]),
+		draft: connectorDraftSchema.optional(),
+		evidence: z.array(connectorEvidenceSchema).min(1).max(50),
+		proposedActions: z.array(connectorProposedActionSchema).max(20).optional(),
+		error: z.string().trim().min(1).max(1000).optional(),
+	})
+	.strict()
+	.superRefine((value, ctx) => {
+		if (value.status === "draft_created" && value.draft === undefined) {
+			ctx.addIssue({
+				code: "custom",
+				message: "draft_created responses require a draft",
+				path: ["draft"],
+			});
+		}
+
+		if (value.status === "error" && value.error === undefined) {
+			ctx.addIssue({
+				code: "custom",
+				message: "error responses require an error message",
+				path: ["error"],
+			});
+		}
+	});
+
+export type ConnectorId = z.infer<typeof connectorIdSchema>;
+export type ConnectorActionId = z.infer<typeof connectorActionIdSchema>;
+export type ConnectorManifestV1 = z.infer<typeof connectorManifestV1Schema>;
+export type ConnectorDraftRunRequestV1 = z.infer<
+	typeof connectorDraftRunRequestV1Schema
+>;
+export type ConnectorDraftRunResponseV1 = z.infer<
+	typeof connectorDraftRunResponseV1Schema
+>;

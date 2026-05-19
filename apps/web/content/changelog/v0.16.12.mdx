@@ -1,0 +1,12 @@
+---
+title: v0.16.12
+date: 2026-05-19
+version: v0.16.12
+summary: Adds the first generic connector contract layer for draft-only external agents such as gb-agent.
+---
+
+## What's new
+
+- Added generic connector manifest and draft-run domain contracts for external agents such as gb-agent, keeping GB/Travio behavior outside Switchbord core.
+- Enforced the draft-only side-effect boundary: external agents can only expose human-approved `draft_run` capabilities, unsafe raw/autosend schema fields are rejected, duplicate manifest IDs fail validation, and generated drafts must cite evidence with `safeToAutoSend=false`.
+- Added domain-level regression coverage for connector manifests, redacted contact context, unsafe action/event payload schemas, duplicate IDs, and evidence-backed draft responses.
