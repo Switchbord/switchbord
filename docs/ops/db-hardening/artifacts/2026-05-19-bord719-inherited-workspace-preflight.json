@@ -1,0 +1,604 @@
+{
+  "generated_at": "2026-05-19T09:54:10Z",
+  "source": "live Supabase read-only preflight",
+  "targets": [
+    "ai_thread_messages",
+    "campaign_mm_metrics",
+    "contact_tag_links",
+    "conversation_label_links",
+    "journey_versions"
+  ],
+  "tables": {
+    "ai_thread_messages": {
+      "rows": 6,
+      "has_workspace_id": false,
+      "missing_parent": 0,
+      "mismatches": 0,
+      "distinct_parent_workspaces": 1
+    },
+    "campaign_mm_metrics": {
+      "rows": 0,
+      "has_workspace_id": false,
+      "missing_parent": 0,
+      "mismatches": 0,
+      "distinct_parent_workspaces": 0
+    },
+    "contact_tag_links": {
+      "rows": 112977,
+      "has_workspace_id": false,
+      "missing_parent": 0,
+      "mismatches": 0,
+      "distinct_parent_workspaces": 1
+    },
+    "conversation_label_links": {
+      "rows": 17269,
+      "has_workspace_id": false,
+      "missing_parent": 0,
+      "mismatches": 0,
+      "distinct_parent_workspaces": 1
+    },
+    "journey_versions": {
+      "rows": 3,
+      "has_workspace_id": false,
+      "missing_parent": 0,
+      "mismatches": 0,
+      "distinct_parent_workspaces": 1
+    }
+  },
+  "columns": [
+    {
+      "table_name": "ai_thread_messages",
+      "column_name": "id",
+      "data_type": "uuid",
+      "is_nullable": "NO",
+      "column_default": "gen_random_uuid()"
+    },
+    {
+      "table_name": "ai_thread_messages",
+      "column_name": "thread_id",
+      "data_type": "uuid",
+      "is_nullable": "NO",
+      "column_default": null
+    },
+    {
+      "table_name": "ai_thread_messages",
+      "column_name": "role",
+      "data_type": "text",
+      "is_nullable": "NO",
+      "column_default": null
+    },
+    {
+      "table_name": "ai_thread_messages",
+      "column_name": "content",
+      "data_type": "text",
+      "is_nullable": "NO",
+      "column_default": null
+    },
+    {
+      "table_name": "ai_thread_messages",
+      "column_name": "tool_name",
+      "data_type": "text",
+      "is_nullable": "YES",
+      "column_default": null
+    },
+    {
+      "table_name": "ai_thread_messages",
+      "column_name": "tool_call_id",
+      "data_type": "text",
+      "is_nullable": "YES",
+      "column_default": null
+    },
+    {
+      "table_name": "ai_thread_messages",
+      "column_name": "input_tokens",
+      "data_type": "integer",
+      "is_nullable": "YES",
+      "column_default": null
+    },
+    {
+      "table_name": "ai_thread_messages",
+      "column_name": "output_tokens",
+      "data_type": "integer",
+      "is_nullable": "YES",
+      "column_default": null
+    },
+    {
+      "table_name": "ai_thread_messages",
+      "column_name": "created_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "NO",
+      "column_default": "timezone('utc'::text, now())"
+    },
+    {
+      "table_name": "ai_thread_messages",
+      "column_name": "reasoning_details",
+      "data_type": "jsonb",
+      "is_nullable": "YES",
+      "column_default": null
+    },
+    {
+      "table_name": "campaign_mm_metrics",
+      "column_name": "id",
+      "data_type": "uuid",
+      "is_nullable": "NO",
+      "column_default": "gen_random_uuid()"
+    },
+    {
+      "table_name": "campaign_mm_metrics",
+      "column_name": "campaign_id",
+      "data_type": "uuid",
+      "is_nullable": "NO",
+      "column_default": null
+    },
+    {
+      "table_name": "campaign_mm_metrics",
+      "column_name": "date",
+      "data_type": "date",
+      "is_nullable": "NO",
+      "column_default": null
+    },
+    {
+      "table_name": "campaign_mm_metrics",
+      "column_name": "sent",
+      "data_type": "integer",
+      "is_nullable": "NO",
+      "column_default": "0"
+    },
+    {
+      "table_name": "campaign_mm_metrics",
+      "column_name": "delivered",
+      "data_type": "integer",
+      "is_nullable": "NO",
+      "column_default": "0"
+    },
+    {
+      "table_name": "campaign_mm_metrics",
+      "column_name": "read_count",
+      "data_type": "integer",
+      "is_nullable": "NO",
+      "column_default": "0"
+    },
+    {
+      "table_name": "campaign_mm_metrics",
+      "column_name": "clicked",
+      "data_type": "integer",
+      "is_nullable": "NO",
+      "column_default": "0"
+    },
+    {
+      "table_name": "campaign_mm_metrics",
+      "column_name": "synced_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "NO",
+      "column_default": "now()"
+    },
+    {
+      "table_name": "contact_tag_links",
+      "column_name": "contact_id",
+      "data_type": "uuid",
+      "is_nullable": "NO",
+      "column_default": null
+    },
+    {
+      "table_name": "contact_tag_links",
+      "column_name": "tag_id",
+      "data_type": "uuid",
+      "is_nullable": "NO",
+      "column_default": null
+    },
+    {
+      "table_name": "contact_tag_links",
+      "column_name": "created_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "NO",
+      "column_default": "timezone('utc'::text, now())"
+    },
+    {
+      "table_name": "conversation_label_links",
+      "column_name": "conversation_id",
+      "data_type": "uuid",
+      "is_nullable": "NO",
+      "column_default": null
+    },
+    {
+      "table_name": "conversation_label_links",
+      "column_name": "label_id",
+      "data_type": "uuid",
+      "is_nullable": "NO",
+      "column_default": null
+    },
+    {
+      "table_name": "journey_versions",
+      "column_name": "id",
+      "data_type": "uuid",
+      "is_nullable": "NO",
+      "column_default": "gen_random_uuid()"
+    },
+    {
+      "table_name": "journey_versions",
+      "column_name": "journey_id",
+      "data_type": "uuid",
+      "is_nullable": "NO",
+      "column_default": null
+    },
+    {
+      "table_name": "journey_versions",
+      "column_name": "version_number",
+      "data_type": "integer",
+      "is_nullable": "NO",
+      "column_default": null
+    },
+    {
+      "table_name": "journey_versions",
+      "column_name": "graph",
+      "data_type": "jsonb",
+      "is_nullable": "NO",
+      "column_default": null
+    },
+    {
+      "table_name": "journey_versions",
+      "column_name": "created_by",
+      "data_type": "uuid",
+      "is_nullable": "YES",
+      "column_default": null
+    },
+    {
+      "table_name": "journey_versions",
+      "column_name": "created_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "NO",
+      "column_default": "timezone('utc'::text, now())"
+    }
+  ],
+  "constraints": [
+    {
+      "table_name": "ai_thread_messages",
+      "constraint_name": "2200_32919_1_not_null",
+      "constraint_type": "CHECK",
+      "check_clause": "id IS NOT NULL"
+    },
+    {
+      "table_name": "ai_thread_messages",
+      "constraint_name": "2200_32919_2_not_null",
+      "constraint_type": "CHECK",
+      "check_clause": "thread_id IS NOT NULL"
+    },
+    {
+      "table_name": "ai_thread_messages",
+      "constraint_name": "2200_32919_3_not_null",
+      "constraint_type": "CHECK",
+      "check_clause": "role IS NOT NULL"
+    },
+    {
+      "table_name": "ai_thread_messages",
+      "constraint_name": "2200_32919_4_not_null",
+      "constraint_type": "CHECK",
+      "check_clause": "content IS NOT NULL"
+    },
+    {
+      "table_name": "ai_thread_messages",
+      "constraint_name": "2200_32919_9_not_null",
+      "constraint_type": "CHECK",
+      "check_clause": "created_at IS NOT NULL"
+    },
+    {
+      "table_name": "ai_thread_messages",
+      "constraint_name": "ai_thread_messages_role_check",
+      "constraint_type": "CHECK",
+      "check_clause": "(role = ANY (ARRAY['user'::text, 'assistant'::text, 'tool'::text]))"
+    },
+    {
+      "table_name": "ai_thread_messages",
+      "constraint_name": "ai_thread_messages_thread_id_fkey",
+      "constraint_type": "FOREIGN KEY",
+      "check_clause": null
+    },
+    {
+      "table_name": "ai_thread_messages",
+      "constraint_name": "ai_thread_messages_pkey",
+      "constraint_type": "PRIMARY KEY",
+      "check_clause": null
+    },
+    {
+      "table_name": "campaign_mm_metrics",
+      "constraint_name": "2200_36870_1_not_null",
+      "constraint_type": "CHECK",
+      "check_clause": "id IS NOT NULL"
+    },
+    {
+      "table_name": "campaign_mm_metrics",
+      "constraint_name": "2200_36870_2_not_null",
+      "constraint_type": "CHECK",
+      "check_clause": "campaign_id IS NOT NULL"
+    },
+    {
+      "table_name": "campaign_mm_metrics",
+      "constraint_name": "2200_36870_3_not_null",
+      "constraint_type": "CHECK",
+      "check_clause": "date IS NOT NULL"
+    },
+    {
+      "table_name": "campaign_mm_metrics",
+      "constraint_name": "2200_36870_4_not_null",
+      "constraint_type": "CHECK",
+      "check_clause": "sent IS NOT NULL"
+    },
+    {
+      "table_name": "campaign_mm_metrics",
+      "constraint_name": "2200_36870_5_not_null",
+      "constraint_type": "CHECK",
+      "check_clause": "delivered IS NOT NULL"
+    },
+    {
+      "table_name": "campaign_mm_metrics",
+      "constraint_name": "2200_36870_6_not_null",
+      "constraint_type": "CHECK",
+      "check_clause": "read_count IS NOT NULL"
+    },
+    {
+      "table_name": "campaign_mm_metrics",
+      "constraint_name": "2200_36870_7_not_null",
+      "constraint_type": "CHECK",
+      "check_clause": "clicked IS NOT NULL"
+    },
+    {
+      "table_name": "campaign_mm_metrics",
+      "constraint_name": "2200_36870_8_not_null",
+      "constraint_type": "CHECK",
+      "check_clause": "synced_at IS NOT NULL"
+    },
+    {
+      "table_name": "campaign_mm_metrics",
+      "constraint_name": "campaign_mm_metrics_campaign_id_fkey",
+      "constraint_type": "FOREIGN KEY",
+      "check_clause": null
+    },
+    {
+      "table_name": "campaign_mm_metrics",
+      "constraint_name": "campaign_mm_metrics_pkey",
+      "constraint_type": "PRIMARY KEY",
+      "check_clause": null
+    },
+    {
+      "table_name": "contact_tag_links",
+      "constraint_name": "2200_19016_1_not_null",
+      "constraint_type": "CHECK",
+      "check_clause": "contact_id IS NOT NULL"
+    },
+    {
+      "table_name": "contact_tag_links",
+      "constraint_name": "2200_19016_2_not_null",
+      "constraint_type": "CHECK",
+      "check_clause": "tag_id IS NOT NULL"
+    },
+    {
+      "table_name": "contact_tag_links",
+      "constraint_name": "2200_19016_3_not_null",
+      "constraint_type": "CHECK",
+      "check_clause": "created_at IS NOT NULL"
+    },
+    {
+      "table_name": "contact_tag_links",
+      "constraint_name": "contact_tag_links_contact_id_fkey",
+      "constraint_type": "FOREIGN KEY",
+      "check_clause": null
+    },
+    {
+      "table_name": "contact_tag_links",
+      "constraint_name": "contact_tag_links_tag_id_fkey",
+      "constraint_type": "FOREIGN KEY",
+      "check_clause": null
+    },
+    {
+      "table_name": "contact_tag_links",
+      "constraint_name": "contact_tag_links_pkey",
+      "constraint_type": "PRIMARY KEY",
+      "check_clause": null
+    },
+    {
+      "table_name": "conversation_label_links",
+      "constraint_name": "2200_35852_1_not_null",
+      "constraint_type": "CHECK",
+      "check_clause": "conversation_id IS NOT NULL"
+    },
+    {
+      "table_name": "conversation_label_links",
+      "constraint_name": "2200_35852_2_not_null",
+      "constraint_type": "CHECK",
+      "check_clause": "label_id IS NOT NULL"
+    },
+    {
+      "table_name": "conversation_label_links",
+      "constraint_name": "conversation_label_links_conversation_id_fkey",
+      "constraint_type": "FOREIGN KEY",
+      "check_clause": null
+    },
+    {
+      "table_name": "conversation_label_links",
+      "constraint_name": "conversation_label_links_label_id_fkey",
+      "constraint_type": "FOREIGN KEY",
+      "check_clause": null
+    },
+    {
+      "table_name": "conversation_label_links",
+      "constraint_name": "conversation_label_links_pkey",
+      "constraint_type": "PRIMARY KEY",
+      "check_clause": null
+    },
+    {
+      "table_name": "journey_versions",
+      "constraint_name": "2200_35441_1_not_null",
+      "constraint_type": "CHECK",
+      "check_clause": "id IS NOT NULL"
+    },
+    {
+      "table_name": "journey_versions",
+      "constraint_name": "2200_35441_2_not_null",
+      "constraint_type": "CHECK",
+      "check_clause": "journey_id IS NOT NULL"
+    },
+    {
+      "table_name": "journey_versions",
+      "constraint_name": "2200_35441_3_not_null",
+      "constraint_type": "CHECK",
+      "check_clause": "version_number IS NOT NULL"
+    },
+    {
+      "table_name": "journey_versions",
+      "constraint_name": "2200_35441_4_not_null",
+      "constraint_type": "CHECK",
+      "check_clause": "graph IS NOT NULL"
+    },
+    {
+      "table_name": "journey_versions",
+      "constraint_name": "2200_35441_6_not_null",
+      "constraint_type": "CHECK",
+      "check_clause": "created_at IS NOT NULL"
+    },
+    {
+      "table_name": "journey_versions",
+      "constraint_name": "journey_versions_version_number_check",
+      "constraint_type": "CHECK",
+      "check_clause": "(version_number > 0)"
+    },
+    {
+      "table_name": "journey_versions",
+      "constraint_name": "journey_versions_created_by_fkey",
+      "constraint_type": "FOREIGN KEY",
+      "check_clause": null
+    },
+    {
+      "table_name": "journey_versions",
+      "constraint_name": "journey_versions_journey_id_fkey",
+      "constraint_type": "FOREIGN KEY",
+      "check_clause": null
+    },
+    {
+      "table_name": "journey_versions",
+      "constraint_name": "journey_versions_pkey",
+      "constraint_type": "PRIMARY KEY",
+      "check_clause": null
+    },
+    {
+      "table_name": "journey_versions",
+      "constraint_name": "journey_versions_journey_id_version_number_key",
+      "constraint_type": "UNIQUE",
+      "check_clause": null
+    }
+  ],
+  "indexes": [
+    {
+      "tablename": "ai_thread_messages",
+      "indexname": "ai_thread_messages_pkey",
+      "indexdef": "CREATE UNIQUE INDEX ai_thread_messages_pkey ON public.ai_thread_messages USING btree (id)"
+    },
+    {
+      "tablename": "campaign_mm_metrics",
+      "indexname": "campaign_mm_metrics_campaign_id_idx",
+      "indexdef": "CREATE INDEX campaign_mm_metrics_campaign_id_idx ON public.campaign_mm_metrics USING btree (campaign_id)"
+    },
+    {
+      "tablename": "campaign_mm_metrics",
+      "indexname": "campaign_mm_metrics_pkey",
+      "indexdef": "CREATE UNIQUE INDEX campaign_mm_metrics_pkey ON public.campaign_mm_metrics USING btree (campaign_id, date)"
+    },
+    {
+      "tablename": "contact_tag_links",
+      "indexname": "contact_tag_links_pkey",
+      "indexdef": "CREATE UNIQUE INDEX contact_tag_links_pkey ON public.contact_tag_links USING btree (contact_id, tag_id)"
+    },
+    {
+      "tablename": "contact_tag_links",
+      "indexname": "idx_contact_tag_links_tag",
+      "indexdef": "CREATE INDEX idx_contact_tag_links_tag ON public.contact_tag_links USING btree (tag_id)"
+    },
+    {
+      "tablename": "conversation_label_links",
+      "indexname": "conversation_label_links_conversation_id_idx",
+      "indexdef": "CREATE INDEX conversation_label_links_conversation_id_idx ON public.conversation_label_links USING btree (conversation_id)"
+    },
+    {
+      "tablename": "conversation_label_links",
+      "indexname": "conversation_label_links_label_id_idx",
+      "indexdef": "CREATE INDEX conversation_label_links_label_id_idx ON public.conversation_label_links USING btree (label_id)"
+    },
+    {
+      "tablename": "conversation_label_links",
+      "indexname": "conversation_label_links_pkey",
+      "indexdef": "CREATE UNIQUE INDEX conversation_label_links_pkey ON public.conversation_label_links USING btree (conversation_id, label_id)"
+    },
+    {
+      "tablename": "journey_versions",
+      "indexname": "journey_versions_journey_id_idx",
+      "indexdef": "CREATE INDEX journey_versions_journey_id_idx ON public.journey_versions USING btree (journey_id, version_number DESC)"
+    },
+    {
+      "tablename": "journey_versions",
+      "indexname": "journey_versions_journey_id_version_number_key",
+      "indexdef": "CREATE UNIQUE INDEX journey_versions_journey_id_version_number_key ON public.journey_versions USING btree (journey_id, version_number)"
+    },
+    {
+      "tablename": "journey_versions",
+      "indexname": "journey_versions_pkey",
+      "indexdef": "CREATE UNIQUE INDEX journey_versions_pkey ON public.journey_versions USING btree (id)"
+    }
+  ],
+  "policies": [
+    {
+      "tablename": "ai_thread_messages",
+      "policyname": "users can manage messages in their threads",
+      "cmd": "ALL",
+      "qual": "(thread_id IN ( SELECT ai_threads.id\n   FROM ai_threads\n  WHERE (ai_threads.user_id = auth.uid())))",
+      "with_check": null
+    },
+    {
+      "tablename": "campaign_mm_metrics",
+      "policyname": "service role full access",
+      "cmd": "ALL",
+      "qual": "true",
+      "with_check": "true"
+    },
+    {
+      "tablename": "contact_tag_links",
+      "policyname": "contact_tag_links workspace access",
+      "cmd": "ALL",
+      "qual": "(EXISTS ( SELECT 1\n   FROM contacts c\n  WHERE ((c.id = contact_tag_links.contact_id) AND app.has_workspace_access(c.workspace_id))))",
+      "with_check": "(EXISTS ( SELECT 1\n   FROM contacts c\n  WHERE ((c.id = contact_tag_links.contact_id) AND app.has_workspace_access(c.workspace_id))))"
+    },
+    {
+      "tablename": "conversation_label_links",
+      "policyname": "Workspace members can delete conversation label links",
+      "cmd": "DELETE",
+      "qual": "(conversation_id IN ( SELECT c.id\n   FROM conversations c\n  WHERE (c.workspace_id IN ( SELECT workspace_members.workspace_id\n           FROM workspace_members\n          WHERE (workspace_members.user_id = auth.uid())))))",
+      "with_check": null
+    },
+    {
+      "tablename": "conversation_label_links",
+      "policyname": "Workspace members can insert conversation label links",
+      "cmd": "INSERT",
+      "qual": null,
+      "with_check": "((conversation_id IN ( SELECT c.id\n   FROM conversations c\n  WHERE (c.workspace_id IN ( SELECT workspace_members.workspace_id\n           FROM workspace_members\n          WHERE (workspace_members.user_id = auth.uid()))))) AND (label_id IN ( SELECT l.id\n   FROM conversation_labels l\n  WHERE (l.workspace_id IN ( SELECT workspace_members.workspace_id\n           FROM workspace_members\n          WHERE (workspace_members.user_id = auth.uid()))))))"
+    },
+    {
+      "tablename": "conversation_label_links",
+      "policyname": "Workspace members can read conversation label links",
+      "cmd": "SELECT",
+      "qual": "(conversation_id IN ( SELECT c.id\n   FROM conversations c\n  WHERE (c.workspace_id IN ( SELECT workspace_members.workspace_id\n           FROM workspace_members\n          WHERE (workspace_members.user_id = auth.uid())))))",
+      "with_check": null
+    },
+    {
+      "tablename": "journey_versions",
+      "policyname": "journey_versions_workspace_insert",
+      "cmd": "INSERT",
+      "qual": null,
+      "with_check": "(EXISTS ( SELECT 1\n   FROM (journeys j\n     JOIN workspace_members wm ON ((wm.workspace_id = j.workspace_id)))\n  WHERE ((j.id = journey_versions.journey_id) AND (wm.user_id = auth.uid()))))"
+    },
+    {
+      "tablename": "journey_versions",
+      "policyname": "journey_versions_workspace_select",
+      "cmd": "SELECT",
+      "qual": "(EXISTS ( SELECT 1\n   FROM (journeys j\n     JOIN workspace_members wm ON ((wm.workspace_id = j.workspace_id)))\n  WHERE ((j.id = journey_versions.journey_id) AND (wm.user_id = auth.uid()))))",
+      "with_check": null
+    }
+  ]
+}

@@ -4,6 +4,12 @@ All notable repository-level releases are tracked here. Dates are derived from t
 
 ## Unreleased
 
+## v0.16.20 — 2026-05-19
+
+- **security(db):** denormalize `workspace_id` onto `campaign_mm_metrics` with parent-campaign validation, direct workspace indexing, and a trigger that derives or rejects tenant scope on future writes.
+- **docs(db):** add the BORD-719 inherited-workspace preflight showing target table row counts, parent integrity, and first-slice selection rationale.
+- **chore(release):** bump Switchbord to v0.16.20 for the first inherited-table workspace hardening slice.
+
 ## v0.16.19 — 2026-05-19
 
 - **perf(db):** add targeted hot-path indexes for tenant-scoped message timelines, channel-scoped webhook timelines, and responder-run conversation history.
