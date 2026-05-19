@@ -52,6 +52,7 @@ const draftRunRequest = {
 	version: "connector_draft_run_request_v1",
 	connectorId: "gb-customer-agent",
 	actionId: "draft.run",
+	runId: "gb-run-1",
 	workspaceId: "workspace-1",
 	conversation: {
 		id: "conversation-1",

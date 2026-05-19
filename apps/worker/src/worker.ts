@@ -15,6 +15,10 @@ import {
 	runCampaignResponderDraftJob,
 } from "./campaign-responder-runtime";
 import {
+	parseConnectorDraftRunJobPayload,
+	runConnectorDraftRunJob,
+} from "./connector-draft-run-runtime";
+import {
 	parseResponseAiAgentJobPayload,
 	runResponseAiAgentJob,
 } from "./response-ai-runtime";
@@ -23,7 +27,7 @@ import {
 // packages (packages/database, packages/whatsapp, etc.) change code the
 // worker depends on. Railway watches packages/**, but keeping this marker
 // visible in startup logs makes it easy to prove which worker build is live.
-const WORKER_BUILD_MARKER = "gb-travio-context-harden-v01607" as const;
+const WORKER_BUILD_MARKER = "gb-agent-draft-run-caller-v01616" as const;
 
 type SafeOutboxJobMetrics = {
 	readonly jobId: string;
@@ -161,6 +165,12 @@ export const runWorkerCycle = async (
 				admin: createAdminClient(),
 				job,
 				payload: parseCampaignResponderDraftJobPayload(job.payload),
+			});
+		} else if (job.jobType === "connector.draft_run") {
+			result = await runConnectorDraftRunJob({
+				admin: createAdminClient(),
+				job,
+				payload: parseConnectorDraftRunJobPayload(job.payload),
 			});
 		} else {
 			result = await executeOutboxJob(job.id);
