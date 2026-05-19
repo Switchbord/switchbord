@@ -59,6 +59,9 @@ export const namedParamSchema = z.object({
 	example: z.string().min(1),
 });
 
+const HEADER_MEDIA_HANDLE_REQUIRED_MESSAGE =
+	"Header media sample is missing its Meta upload handle. Upload the sample media to Meta before submitting.";
+
 // ---------------------------------------------------------------------------
 // Variable analysis helpers
 // ---------------------------------------------------------------------------
@@ -136,7 +139,9 @@ const headerMediaSchema = z.object({
 	type: z.literal("HEADER"),
 	format: z.enum(["IMAGE", "VIDEO", "DOCUMENT"]),
 	example: z.object({
-		header_handle: z.tuple([z.string().min(1)]),
+		header_handle: z.tuple([
+			z.string().min(1, HEADER_MEDIA_HANDLE_REQUIRED_MESSAGE),
+		]),
 		header_url: z.tuple([z.string().url()]).optional(),
 	}),
 });
