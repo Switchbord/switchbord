@@ -60,6 +60,11 @@ const matchesPrefix = (pathname: string, prefixes: readonly string[]) =>
 		prefix === "/" ? pathname === "/" : pathname.startsWith(prefix),
 	);
 
+const FORWARDED_AUTH_HEADERS = [
+	"x-auth-degraded",
+	"x-auth-degraded-reason",
+] as const;
+
 const withAuthCookies = (
 	request: NextRequest,
 	baseResponse: AnyNextResponse,
@@ -69,6 +74,15 @@ const withAuthCookies = (
 
 	for (const cookie of baseResponse.cookies.getAll()) {
 		redirectResponse.cookies.set(cookie);
+	}
+
+	// Forward observability headers (e.g. degraded-auth markers) so a redirect
+	// path is still visible in edge / log sinks.
+	for (const headerName of FORWARDED_AUTH_HEADERS) {
+		const headerValue = baseResponse.headers.get(headerName);
+		if (headerValue !== null) {
+			redirectResponse.headers.set(headerName, headerValue);
+		}
 	}
 
 	return applyLocaleToResponse(request, redirectResponse);
