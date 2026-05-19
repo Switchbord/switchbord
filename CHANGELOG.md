@@ -4,6 +4,12 @@ All notable repository-level releases are tracked here. Dates are derived from t
 
 ## Unreleased
 
+## v0.16.12 — 2026-05-19
+
+- **feat(integrations):** add generic connector manifest and draft-run domain contracts for external agents such as gb-agent without hardcoding GB/Travio behavior into Switchbord core.
+- **security(integrations):** enforce the draft-only connector boundary: external agents can only expose human-approved `draft_run` capabilities, unsafe raw/autosend schema fields are rejected, duplicate manifest IDs fail validation, and draft responses require evidence with `safeToAutoSend=false`.
+- **test(integrations):** add connector contract coverage for side-effect blocking, redacted contact context, unsafe manifest schema fields, duplicate IDs, and evidence-backed draft responses.
+
 ## v0.16.11 — 2026-05-18
 
 - **fix(inbox):** keep selected-thread history loading independent from the Dexie/cache kill switch, so `NEXT_PUBLIC_INBOX_REALTIME_MODE=broadcast` or legacy cache disablement no longer leaves preview-only chats stuck on one bubble.
