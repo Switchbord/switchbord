@@ -214,6 +214,7 @@ export const workspaceSecretKindSchema = z.enum([
 	"meta-access-token",
 	"webhook-signing-secret",
 	"meta-verify-token",
+	"gb-agent-tool-surface-token",
 	"widget-identity-secret",
 ]);
 

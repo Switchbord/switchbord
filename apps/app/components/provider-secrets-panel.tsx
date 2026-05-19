@@ -172,6 +172,7 @@ export const ProviderSecretsPanel = ({
 		"openrouter-api-key": "",
 		"elevenlabs-api-key": "",
 		"groq-api-key": "",
+		"gb-agent-tool-surface-token": "",
 		"widget-identity-secret": "",
 	});
 
@@ -187,6 +188,7 @@ export const ProviderSecretsPanel = ({
 		"openrouter-api-key": initialCredState,
 		"elevenlabs-api-key": initialCredState,
 		"groq-api-key": initialCredState,
+		"gb-agent-tool-surface-token": initialCredState,
 		"widget-identity-secret": initialCredState,
 	});
 

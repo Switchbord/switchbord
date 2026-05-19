@@ -4,6 +4,12 @@ All notable repository-level releases are tracked here. Dates are derived from t
 
 ## Unreleased
 
+## v0.16.16 — 2026-05-19
+
+- **feat(integrations):** add the gb-agent connector settings API for workspace-scoped endpoint configuration, Vault-backed bearer token storage, and safe test-connection checks.
+- **security(integrations):** reject credential-bearing endpoint URLs, block localhost/private/reserved connector test targets before bearer tokens are sent, pin test fetches to vetted resolved IPs with manual redirects, and keep provider responses redacted.
+- **test(integrations):** cover auth failure no-write behavior, token redaction, endpoint validation, existing integration preservation, and SSRF guardrails for the gb-agent connector setup route.
+
 ## v0.16.15 — 2026-05-19
 
 - **security(db):** add validated format CHECK constraints for clean high-risk phone/email columns on `channels`, `website_widget_visitors`, `workspace_invites`, and `broadcast_outbox`.

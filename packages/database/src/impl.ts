@@ -1468,6 +1468,7 @@ export const updateWorkspaceSecrets = async (input: {
 			| "openrouter-api-key"
 			| "elevenlabs-api-key"
 			| "groq-api-key"
+			| "gb-agent-tool-surface-token"
 			| "widget-identity-secret";
 		readonly value: string;
 	}>;
