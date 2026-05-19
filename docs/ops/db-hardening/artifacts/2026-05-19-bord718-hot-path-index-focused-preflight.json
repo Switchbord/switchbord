@@ -1,0 +1,75 @@
+{
+  "generated_at": "2026-05-19T09:13:30Z",
+  "message_timeline_sample": {
+    "workspace_id": "[UUID_REDACTED]",
+    "conversation_id": "[UUID_REDACTED]",
+    "rows": 201
+  },
+  "message_timeline_literal_explain_before": [
+    {
+      "Plan": {
+        "Node Type": "Limit",
+        "Parallel Aware": false,
+        "Async Capable": false,
+        "Startup Cost": 0.29,
+        "Total Cost": 56.02,
+        "Plan Rows": 50,
+        "Plan Width": 24,
+        "Plans": [
+          {
+            "Node Type": "Index Scan",
+            "Parent Relationship": "Outer",
+            "Parallel Aware": false,
+            "Async Capable": false,
+            "Scan Direction": "Forward",
+            "Index Name": "idx_messages_conversation_created",
+            "Relation Name": "messages",
+            "Alias": "messages",
+            "Startup Cost": 0.29,
+            "Total Cost": 231.03,
+            "Plan Rows": 207,
+            "Plan Width": 24,
+            "Index Cond": "(conversation_id = '[UUID_REDACTED]'::uuid)",
+            "Filter": "(workspace_id = '[UUID_REDACTED]'::uuid)"
+          }
+        ]
+      }
+    }
+  ],
+  "webhook_channel_sample": {
+    "workspace_id": "[UUID_REDACTED]",
+    "channel_id": "[UUID_REDACTED]",
+    "rows": 83956
+  },
+  "webhook_channel_literal_explain_before": [
+    {
+      "Plan": {
+        "Node Type": "Limit",
+        "Parallel Aware": false,
+        "Async Capable": false,
+        "Startup Cost": 0.42,
+        "Total Cost": 16.11,
+        "Plan Rows": 50,
+        "Plan Width": 24,
+        "Plans": [
+          {
+            "Node Type": "Index Scan",
+            "Parent Relationship": "Outer",
+            "Parallel Aware": false,
+            "Async Capable": false,
+            "Scan Direction": "Forward",
+            "Index Name": "idx_webhook_events_workspace_received",
+            "Relation Name": "webhook_events",
+            "Alias": "webhook_events",
+            "Startup Cost": 0.42,
+            "Total Cost": 26231.83,
+            "Plan Rows": 83595,
+            "Plan Width": 24,
+            "Index Cond": "(workspace_id = '[UUID_REDACTED]'::uuid)",
+            "Filter": "(channel_id = '[UUID_REDACTED]'::uuid)"
+          }
+        ]
+      }
+    }
+  ]
+}
