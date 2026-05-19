@@ -4,6 +4,12 @@ All notable repository-level releases are tracked here. Dates are derived from t
 
 ## Unreleased
 
+## v0.16.28 — 2026-05-19
+
+- **feat(integrations):** add a desktop inbox action that queues a draft-only gb-agent connector run from the selected conversation. The action selects the latest inbound message and POSTs only `{ inboundMessageId }` to the existing same-origin enqueue route; it does not send workspace IDs, endpoint URLs, bearer tokens, composer text, or message bodies from the browser.
+- **safety:** keep the action manual and draft-only. Disable it when no inbound message exists, when a draft is already pending, while queueing, and after queued/already-queued states; treat duplicate 409s as a soft already-queued state.
+- **test(app):** cover latest-inbound selection, disabled states, queue success, duplicate already-queued handling, and queue failure rendering.
+
 ## v0.16.27 — 2026-05-19
 
 - **security(db):** denormalize `workspace_id` onto `conversation_label_links`, backfill it from parent conversations, and enforce direct workspace plus composite parent-match foreign keys so conversation-label links cannot cross tenant boundaries.

@@ -1136,7 +1136,14 @@
 					"unableToAccept": "Entwurf konnte nicht akzeptiert werden.",
 					"unableToRejectWithReason": "Entwurf konnte nicht abgelehnt werden ({reason}).",
 					"unableToReject": "Entwurf konnte nicht abgelehnt werden."
-				}
+				},
+				"gbAgentDraftAction": "GB draft",
+				"gbAgentDraftQueueing": "Queueing…",
+				"gbAgentDraftQueued": "GB agent draft queued",
+				"gbAgentDraftAlreadyQueued": "GB agent draft already queued",
+				"gbAgentDraftNoInbound": "No inbound message",
+				"gbAgentDraftPending": "Draft pending",
+				"gbAgentDraftQueueFailed": "Unable to queue GB agent draft"
 			},
 			"attachments": {
 				"droppedFileTooLarge": "Eine abgelegte Datei war zu groß.",

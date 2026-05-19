@@ -1136,7 +1136,14 @@
 					"unableToAccept": "无法接受草稿。",
 					"unableToRejectWithReason": "无法拒绝草稿（{reason}）。",
 					"unableToReject": "无法拒绝草稿。"
-				}
+				},
+				"gbAgentDraftAction": "GB draft",
+				"gbAgentDraftQueueing": "Queueing…",
+				"gbAgentDraftQueued": "GB agent draft queued",
+				"gbAgentDraftAlreadyQueued": "GB agent draft already queued",
+				"gbAgentDraftNoInbound": "No inbound message",
+				"gbAgentDraftPending": "Draft pending",
+				"gbAgentDraftQueueFailed": "Unable to queue GB agent draft"
 			},
 			"attachments": {
 				"droppedFileTooLarge": "拖放的文件过大。",
