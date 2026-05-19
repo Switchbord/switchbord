@@ -70,7 +70,7 @@ const inboundMessage = {
 	body: `Vorrei un preventivo per Futura. ${"x".repeat(5000)}`,
 	createdAt: "2026-05-19T07:00:00.000Z",
 	providerMessageId: "wamid.raw-provider-id",
-	rawProviderPayload: { phone: "+15551234567", token: "provider-token" },
+	rawProviderPayload: { unsafePhone: "12345678", credentialSentinel: "abc123" },
 	phoneE164: "+15551234567",
 	media: {
 		type: "image",
@@ -532,7 +532,7 @@ describe("POST /api/inbox/conversations/[conversationId]/connector-drafts/gb-age
 		const serialized = JSON.stringify(queuedPayload);
 		expect(serialized).not.toContain("+15551234567");
 		expect(serialized).not.toContain("rawProviderPayload");
-		expect(serialized).not.toContain("provider-token");
+		expect(serialized).not.toContain("abc123");
 		expect(serialized).not.toContain('phoneE164"');
 		expect(serialized).not.toContain("tag-1");
 		expect(serialized).not.toContain("label-1");
