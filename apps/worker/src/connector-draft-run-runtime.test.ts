@@ -1,0 +1,246 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const readWorkspaceSecretMock = vi.hoisted(() => vi.fn());
+const recordConnectorDraftRunInSupabaseMock = vi.hoisted(() => vi.fn());
+
+vi.mock("@repo/database", () => ({
+	readWorkspaceSecret: readWorkspaceSecretMock,
+	recordConnectorDraftRunInSupabase: recordConnectorDraftRunInSupabaseMock,
+}));
+
+import {
+	parseConnectorDraftRunJobPayload,
+	runConnectorDraftRunJob,
+} from "./connector-draft-run-runtime";
+
+const admin = { from: vi.fn() } as never;
+
+const job = {
+	id: "job-1",
+	workspaceId: "workspace-1",
+	jobType: "connector.draft_run",
+	status: "running",
+	priority: 50,
+	createdAt: "2026-05-19T07:00:00.000Z",
+	scheduledAt: "2026-05-19T07:00:00.000Z",
+	startedAt: "2026-05-19T07:00:01.000Z",
+	attemptCount: 1,
+	maxAttempts: 3,
+	payloadSummary: "connector.draft_run",
+	payload: {},
+} as const;
+
+const payload = {
+	enabled: true,
+	connectorId: "gb-customer-agent",
+	connectorRunId: "gb-run-1",
+	actionId: "draft.run",
+	endpointUrl: "https://gb-agent.example.com/api/agent/draft-run",
+	expectedEndpointHost: "gb-agent.example.com",
+	conversationId: "conversation-1",
+	inboundMessageId: "inbound-1",
+	contact: {
+		id: "contact-1",
+		displayName: "Maria",
+		phoneE164Redacted: "+39••••1234",
+	},
+	messages: [
+		{
+			id: "inbound-1",
+			direction: "inbound",
+			body: "Vorrei un preventivo per Futura",
+			createdAt: "2026-05-19T07:00:00.000Z",
+		},
+	],
+	context: {
+		campaignId: "campaign-1",
+		campaignRecipientId: "recipient-1",
+		allowedActions: ["draft_reply", "human_review"],
+	},
+} as const;
+
+describe("connector draft-run runtime", () => {
+	beforeEach(() => {
+		readWorkspaceSecretMock.mockReset();
+		recordConnectorDraftRunInSupabaseMock.mockReset();
+		vi.unstubAllGlobals();
+	});
+
+	it("parses only the trusted connector draft-run job payload shape", () => {
+		expect(
+			parseConnectorDraftRunJobPayload({
+				...payload,
+				context: {
+					...payload.context,
+					allowedActions: [
+						"draft_reply",
+						"human_review",
+						"start_journey_review_only",
+					],
+				},
+				rawProviderPayload: { unsafeRawPhone: "12345678" },
+				sendNow: true,
+			}),
+		).toEqual(payload);
+	});
+
+	it("calls gb-agent with schema-validated redacted context and persists the validated response", async () => {
+		readWorkspaceSecretMock.mockResolvedValue("connector-token");
+		const connectorResponse = {
+			version: "connector_draft_run_response_v1",
+			connectorId: "gb-customer-agent",
+			runId: "gb-run-1",
+			status: "draft_created",
+			draft: {
+				body: "Ciao Maria, ti preparo subito un preventivo.",
+				language: "it",
+				safeToAutoSend: false,
+				requiresHumanApproval: true,
+			},
+			evidence: [{ type: "message", id: "inbound-1" }],
+			proposedActions: [{ type: "draft_reply", requiresHumanApproval: true }],
+		};
+		const fetchMock = vi.fn().mockResolvedValue({
+			ok: true,
+			status: 200,
+			json: async () => connectorResponse,
+		});
+		vi.stubGlobal("fetch", fetchMock);
+		recordConnectorDraftRunInSupabaseMock.mockResolvedValue({
+			action: "created_draft",
+			draftId: "draft-1",
+			idempotencyKey: "idem-1",
+			route: "draft_reply",
+		});
+
+		const result = await runConnectorDraftRunJob({ admin, job, payload });
+
+		expect(readWorkspaceSecretMock).toHaveBeenCalledWith({
+			workspaceId: "workspace-1",
+			kind: "gb-agent-tool-surface-token",
+		});
+		expect(fetchMock).toHaveBeenCalledWith(
+			"https://gb-agent.example.com/api/agent/draft-run",
+			expect.objectContaining({
+				method: "POST",
+				redirect: "error",
+				headers: expect.objectContaining({
+					Authorization: "Bearer connector-token",
+					"Content-Type": "application/json",
+				}),
+			}),
+		);
+		const sentBody = JSON.parse(fetchMock.mock.calls[0][1].body);
+		expect(sentBody).toMatchObject({
+			version: "connector_draft_run_request_v1",
+			connectorId: "gb-customer-agent",
+			actionId: "draft.run",
+			runId: "gb-run-1",
+			workspaceId: "workspace-1",
+			conversation: {
+				id: "conversation-1",
+				channel: { provider: "whatsapp" },
+			},
+			contact: {
+				id: "contact-1",
+				displayName: "Maria",
+				phoneE164Redacted: "+39••••1234",
+			},
+		});
+		expect(JSON.stringify(sentBody)).not.toContain("12345678");
+		expect(JSON.stringify(sentBody)).not.toContain("rawProviderPayload");
+		expect(recordConnectorDraftRunInSupabaseMock).toHaveBeenCalledWith(admin, {
+			workspaceId: "workspace-1",
+			conversationId: "conversation-1",
+			inboundMessageId: "inbound-1",
+			connectorId: "gb-customer-agent",
+			connectorRunId: "gb-run-1",
+			connectorVersion: "connector:draft-run:v1",
+			latencyMs: expect.any(Number),
+			response: connectorResponse,
+		});
+		expect(result.summary).toBe(
+			"connector.draft_run created_draft connector=gb-customer-agent inbound=inbound-1 draft=draft-1",
+		);
+	});
+
+	it("rejects missing trusted host and host mismatches before reading the token", async () => {
+		const fetchMock = vi.fn();
+		vi.stubGlobal("fetch", fetchMock);
+
+		await expect(
+			runConnectorDraftRunJob({
+				admin,
+				job,
+				payload: { ...payload, expectedEndpointHost: "" },
+			}),
+		).rejects.toThrow(/trusted endpoint host/);
+		await expect(
+			runConnectorDraftRunJob({
+				admin,
+				job,
+				payload: {
+					...payload,
+					endpointUrl: "https://attacker.example.com/api/agent/draft-run",
+				},
+			}),
+		).rejects.toThrow(/endpoint host mismatch/);
+		expect(readWorkspaceSecretMock).not.toHaveBeenCalled();
+		expect(fetchMock).not.toHaveBeenCalled();
+	});
+
+	it("rejects unmasked phone context before reading the token", async () => {
+		await expect(
+			runConnectorDraftRunJob({
+				admin,
+				job,
+				payload: {
+					...payload,
+					contact: { ...payload.contact, phoneE164Redacted: "12345678" },
+				},
+			}),
+		).rejects.toThrow(/raw phone/);
+		expect(readWorkspaceSecretMock).not.toHaveBeenCalled();
+	});
+
+	it("throws before fetch or persistence when the connector token is missing", async () => {
+		readWorkspaceSecretMock.mockResolvedValue(undefined);
+		const fetchMock = vi.fn();
+		vi.stubGlobal("fetch", fetchMock);
+
+		await expect(
+			runConnectorDraftRunJob({ admin, job, payload }),
+		).rejects.toThrow(/missing connector token/);
+		expect(fetchMock).not.toHaveBeenCalled();
+		expect(recordConnectorDraftRunInSupabaseMock).not.toHaveBeenCalled();
+	});
+
+	it("rejects connector responses whose connector/run identity does not match", async () => {
+		for (const responsePatch of [
+			{ connectorId: "other-agent", runId: "gb-run-1" },
+			{ connectorId: "gb-customer-agent", runId: "other-run" },
+		] as const) {
+			readWorkspaceSecretMock.mockReset();
+			recordConnectorDraftRunInSupabaseMock.mockReset();
+			readWorkspaceSecretMock.mockResolvedValue("connector-token");
+			vi.stubGlobal(
+				"fetch",
+				vi.fn().mockResolvedValue({
+					ok: true,
+					status: 200,
+					json: async () => ({
+						version: "connector_draft_run_response_v1",
+						status: "no_reply",
+						evidence: [{ type: "message", id: "inbound-1" }],
+						...responsePatch,
+					}),
+				}),
+			);
+
+			await expect(
+				runConnectorDraftRunJob({ admin, job, payload }),
+			).rejects.toThrow(/mismatch/);
+			expect(recordConnectorDraftRunInSupabaseMock).not.toHaveBeenCalled();
+		}
+	});
+});

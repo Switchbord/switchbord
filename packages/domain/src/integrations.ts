@@ -346,6 +346,7 @@ export const connectorDraftRunRequestV1Schema = z
 		version: z.literal(CONNECTOR_DRAFT_RUN_REQUEST_V1_VERSION),
 		connectorId: connectorIdSchema,
 		actionId: connectorActionIdSchema,
+		runId: z.string().trim().min(1).max(200),
 		workspaceId: z.string().trim().min(1).max(200),
 		conversation: connectorConversationContextSchema,
 		contact: connectorContactContextSchema.optional(),

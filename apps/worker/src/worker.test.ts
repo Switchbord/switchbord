@@ -34,6 +34,10 @@ const mockRunCampaignResponderDraftJob = vi.hoisted(() => vi.fn());
 const mockParseCampaignResponderDraftJobPayload = vi.hoisted(() =>
 	vi.fn((payload) => payload),
 );
+const mockRunConnectorDraftRunJob = vi.hoisted(() => vi.fn());
+const mockParseConnectorDraftRunJobPayload = vi.hoisted(() =>
+	vi.fn((payload) => payload),
+);
 
 const createMockLogger = (): Logger => ({
 	debug: vi.fn(),
@@ -46,6 +50,11 @@ vi.mock("./campaign-responder-runtime", () => ({
 	parseCampaignResponderDraftJobPayload:
 		mockParseCampaignResponderDraftJobPayload,
 	runCampaignResponderDraftJob: mockRunCampaignResponderDraftJob,
+}));
+
+vi.mock("./connector-draft-run-runtime", () => ({
+	parseConnectorDraftRunJobPayload: mockParseConnectorDraftRunJobPayload,
+	runConnectorDraftRunJob: mockRunConnectorDraftRunJob,
 }));
 
 // Mock @repo/database so tests don't need a real Supabase connection
@@ -80,6 +89,11 @@ describe("worker cycle", () => {
 		mockRunCampaignResponderDraftJob.mockReset();
 		mockParseCampaignResponderDraftJobPayload.mockClear();
 		mockParseCampaignResponderDraftJobPayload.mockImplementation(
+			(payload) => payload,
+		);
+		mockRunConnectorDraftRunJob.mockReset();
+		mockParseConnectorDraftRunJobPayload.mockClear();
+		mockParseConnectorDraftRunJobPayload.mockImplementation(
 			(payload) => payload,
 		);
 	});
@@ -163,6 +177,49 @@ describe("worker cycle", () => {
 		);
 		expect(mockCompleteOutboxJob).toHaveBeenCalledWith(
 			"campaign-responder-job-1",
+		);
+	});
+
+	test("routes connector.draft_run jobs to the connector draft-run runtime", async () => {
+		const pendingJob = mockOutboxJob({
+			id: "connector-draft-run-job-1",
+			jobType: "connector.draft_run",
+			payload: { enabled: true, connectorId: "gb-customer-agent" },
+		});
+		mockClaimNextOutboxJob.mockResolvedValueOnce({
+			...pendingJob,
+			status: "running",
+			startedAt: nowIso(),
+			attemptCount: 1,
+		});
+		mockRunConnectorDraftRunJob.mockResolvedValueOnce({
+			jobType: "connector.draft_run",
+			summary: "created connector draft",
+		});
+		mockCompleteOutboxJob.mockResolvedValueOnce({
+			...pendingJob,
+			status: "completed",
+			finishedAt: nowIso(),
+		});
+
+		const { runWorkerCycle } = await import("./worker");
+		await runWorkerCycle();
+
+		expect(mockExecuteOutboxJob).not.toHaveBeenCalled();
+		expect(mockParseConnectorDraftRunJobPayload).toHaveBeenCalledWith(
+			pendingJob.payload,
+		);
+		expect(mockRunConnectorDraftRunJob).toHaveBeenCalledWith(
+			expect.objectContaining({
+				job: expect.objectContaining({
+					id: "connector-draft-run-job-1",
+					jobType: "connector.draft_run",
+				}),
+				payload: pendingJob.payload,
+			}),
+		);
+		expect(mockCompleteOutboxJob).toHaveBeenCalledWith(
+			"connector-draft-run-job-1",
 		);
 	});
 
