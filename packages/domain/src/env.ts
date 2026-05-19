@@ -33,6 +33,21 @@ const workerSchema = commonSchema.extend({
 		.number()
 		.min(1)
 		.default(60_000),
+	// In-process dispatch concurrency. Each loop runs an independent
+	// claim/execute/poll cycle. The DB-side claim_next_outbox_job uses
+	// SELECT FOR UPDATE SKIP LOCKED so concurrent loops are race-safe.
+	//
+	// Default 1 preserves the historical sequential behaviour. Production
+	// values of 4-8 cut campaign-burst drain time roughly proportionally;
+	// the upper bound is constrained by Supabase pool capacity (each
+	// concurrent loop holds 1-2 connections during job execution) and Meta
+	// per-channel send rate limits.
+	WORKER_DISPATCH_CONCURRENCY: z.coerce
+		.number()
+		.int()
+		.min(1)
+		.max(64)
+		.default(1),
 });
 
 export type ControlPlaneEnv = z.infer<typeof controlPlaneSchema>;
