@@ -4,6 +4,12 @@ All notable repository-level releases are tracked here. Dates are derived from t
 
 ## Unreleased
 
+## v0.16.17 — 2026-05-19
+
+- **security(db):** add a validated finite-value CHECK constraint for `public.broadcast_outbox.status`, limiting broadcast queue rows to `pending`, `sent`, or `failed`.
+- **docs(db):** add the BORD-717 live preflight artifact showing zero `broadcast_outbox` rows and zero invalid status values before enforcement.
+- **chore(release):** bump Switchbord to v0.16.17 for the broadcast outbox status hardening slice.
+
 ## v0.16.16 — 2026-05-19
 
 - **feat(integrations):** add the gb-agent connector settings API for workspace-scoped endpoint configuration, Vault-backed bearer token storage, and safe test-connection checks.
