@@ -685,7 +685,159 @@ describe("scoped realtime broadcast payloads", () => {
 	});
 });
 
-describe("selected conversation refresh guard", () => {
+describe("BORD-realtime broadcast contract: outbound thick payload", () => {
+	// These tests are the consumer-side contract for the payload shape that
+	// packages/database/src/impl.ts:appendOutboundMessage / createDraftOutbound-
+	// Message emits on the MESSAGE_RECEIVED workspace broadcast channel. If you
+	// change the producer payload, change these tests. They exist so that a
+	// renamed key on the producer (e.g. dropping `direction`) cannot silently
+	// regress the cross-operator "see the message immediately" path that prevents
+	// double-answering customers.
+
+	it("appendOutboundMessage thick payload yields a non-null Message that can render in the UI", () => {
+		const conversation = makeConversation({
+			id: "conv-thick",
+			lastMessageAt: "2026-05-19T16:00:00Z",
+		});
+		// Mirror the EXACT shape emitted by impl.ts:appendOutboundMessage.
+		const broadcastPayload = {
+			conversationId: "conv-thick",
+			messageId: "msg-thick-1",
+			id: "msg-thick-1",
+			direction: "outbound",
+			body: "Ciao, eccoci a te!",
+			createdAt: "2026-05-19T16:00:00.000Z",
+			created_at: "2026-05-19T16:00:00.000Z",
+			authorLabel: "Maria",
+			author_label: "Maria",
+			status: "queued",
+			sendMode: "freeform",
+			send_mode: "freeform",
+			templateName: undefined,
+			template_name: undefined,
+			providerMessageId: undefined,
+			provider_message_id: undefined,
+			clientMessageId: "client-abc-123",
+			client_message_id: "client-abc-123",
+		};
+
+		const message = buildMessageFromRealtimeRecord(
+			broadcastPayload,
+			conversation,
+		);
+
+		// Without `direction`, this is the function that returns null and the
+		// optimistic UI silently no-ops — which was the original double-answer
+		// bug. Assert the full reconstructed Message so a future regression
+		// (e.g. renaming `direction` to `dir`) is caught immediately.
+		expect(message).not.toBeNull();
+		expect(message).toMatchObject({
+			id: "msg-thick-1",
+			direction: "outbound",
+			deliveryStatus: "queued",
+			sendMode: "freeform",
+			authorLabel: "Maria",
+			body: "Ciao, eccoci a te!",
+			createdAt: "2026-05-19T16:00:00.000Z",
+		});
+		expect(message?.meta?.clientMessageId).toBe("client-abc-123");
+	});
+
+	it("createDraftOutboundMessage thick payload also yields a non-null Message", () => {
+		const conversation = makeConversation({
+			id: "conv-draft",
+			lastMessageAt: "2026-05-19T16:01:00Z",
+		});
+		const broadcastPayload = {
+			conversationId: "conv-draft",
+			messageId: "msg-draft-1",
+			id: "msg-draft-1",
+			direction: "outbound",
+			body: "Draft preview",
+			createdAt: "2026-05-19T16:01:00.000Z",
+			created_at: "2026-05-19T16:01:00.000Z",
+			authorLabel: "Maria",
+			author_label: "Maria",
+			status: "queued",
+			sendMode: "freeform",
+			send_mode: "freeform",
+			templateName: undefined,
+			template_name: undefined,
+			providerMessageId: undefined,
+			provider_message_id: undefined,
+			clientMessageId: "client-draft-1",
+			client_message_id: "client-draft-1",
+		};
+
+		const message = buildMessageFromRealtimeRecord(
+			broadcastPayload,
+			conversation,
+		);
+
+		expect(message).not.toBeNull();
+		expect(message?.direction).toBe("outbound");
+		expect(message?.body).toBe("Draft preview");
+	});
+
+	it("template-send thick payload preserves templateName for template-bubble rendering", () => {
+		const conversation = makeConversation({
+			id: "conv-tpl",
+			lastMessageAt: "2026-05-19T16:02:00Z",
+		});
+		const broadcastPayload = {
+			conversationId: "conv-tpl",
+			messageId: "msg-tpl-1",
+			id: "msg-tpl-1",
+			direction: "outbound",
+			body: "",
+			createdAt: "2026-05-19T16:02:00.000Z",
+			created_at: "2026-05-19T16:02:00.000Z",
+			authorLabel: "Maria",
+			author_label: "Maria",
+			status: "queued",
+			sendMode: "template",
+			send_mode: "template",
+			templateName: "gbv_estate5_loyalty_a_v1",
+			template_name: "gbv_estate5_loyalty_a_v1",
+		};
+
+		const message = buildMessageFromRealtimeRecord(
+			broadcastPayload,
+			conversation,
+		);
+
+		expect(message).not.toBeNull();
+		expect(message?.sendMode).toBe("template");
+		expect(message?.templateName).toBe("gbv_estate5_loyalty_a_v1");
+	});
+
+	it("null-message fallback payload (messageId: null) safely returns null without throwing", () => {
+		// This mirrors the impl.ts:appendOutboundMessage else-branch where the
+		// underlying DB returned no row (e.g. conversation deleted mid-send).
+		const conversation = makeConversation({
+			id: "conv-null",
+			lastMessageAt: "2026-05-19T16:03:00Z",
+		});
+		const broadcastPayload = {
+			conversationId: "conv-null",
+			messageId: null,
+		};
+
+		// Should NOT throw; should return null (no id → no usable message).
+		expect(() =>
+			buildMessageFromRealtimeRecord(
+				broadcastPayload as Parameters<
+					typeof buildMessageFromRealtimeRecord
+				>[0],
+				conversation,
+			),
+		).not.toThrow();
+		const message = buildMessageFromRealtimeRecord(
+			broadcastPayload as Parameters<typeof buildMessageFromRealtimeRecord>[0],
+			conversation,
+		);
+		expect(message).toBeNull();
+	});
 	it("refreshes freshly SSR-loaded selected conversations that only contain the list preview", () => {
 		const conversation = makeConversation({
 			id: "daniela",
