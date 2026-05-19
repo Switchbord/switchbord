@@ -1,0 +1,291 @@
+import { describe, expect, it } from "vitest";
+import { recordConnectorDraftRunInSupabase } from "./connector-draft-runs";
+
+type Row = Record<string, unknown>;
+type FakeDb = { message_drafts: Row[]; responder_runs: Row[] };
+
+const UUID_RE =
+	/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+const validResponse = {
+	version: "connector_draft_run_response_v1",
+	connectorId: "gb-customer-agent",
+	runId: "gb-run-1",
+	status: "draft_created",
+	draft: {
+		body: "Certo Maria, preparo una proposta per luglio in Calabria.",
+		language: "it",
+		safeToAutoSend: false,
+		requiresHumanApproval: true,
+	},
+	evidence: [
+		{
+			type: "message",
+			id: "message-1",
+			quote: "preventivo per luglio in Calabria",
+		},
+	],
+	proposedActions: [
+		{
+			type: "tag_conversation",
+			label: "needs-quote",
+			requiresHumanApproval: true,
+		},
+	],
+} as const;
+
+const createFakeAdmin = (db: FakeDb) => {
+	class Query {
+		private filters: Array<(row: Row) => boolean> = [];
+		private pendingInsert: Row | null = null;
+		private selectedColumns: readonly string[] | null = null;
+		constructor(private readonly table: keyof FakeDb) {}
+		select(clause = "*") {
+			if (clause !== "*") {
+				this.selectedColumns = clause
+					.split(",")
+					.map((column) => column.trim())
+					.filter(Boolean);
+			}
+			return this;
+		}
+		eq(column: string, value: unknown) {
+			this.filters.push((row) => row[column] === value);
+			return this;
+		}
+		insert(row: Row) {
+			if (
+				this.table === "responder_runs" &&
+				typeof row.agent_execution_id === "string" &&
+				!UUID_RE.test(row.agent_execution_id)
+			) {
+				return {
+					select: () => ({
+						single: () =>
+							Promise.resolve({
+								data: null,
+								error: { code: "22P02", message: "invalid uuid" },
+							}),
+					}),
+				};
+			}
+
+			const duplicate = db[this.table].find(
+				(existing) =>
+					existing.workspace_id === row.workspace_id &&
+					existing.idempotency_key === row.idempotency_key,
+			);
+			if (duplicate) {
+				return {
+					select: () => ({
+						single: () =>
+							Promise.resolve({
+								data: null,
+								error: { code: "23505", message: "duplicate" },
+							}),
+					}),
+				};
+			}
+			this.pendingInsert = row;
+			return this;
+		}
+		maybeSingle() {
+			return Promise.resolve({
+				data: this.project(this.rows())[0] ?? null,
+				error: null,
+			});
+		}
+		single() {
+			if (this.pendingInsert) {
+				const row = {
+					id:
+						this.pendingInsert.id ??
+						`${String(this.table)}-${db[this.table].length + 1}`,
+					...this.pendingInsert,
+				};
+				db[this.table].push(row);
+				this.pendingInsert = null;
+				return Promise.resolve({ data: this.project([row])[0], error: null });
+			}
+			return Promise.resolve({
+				data: this.project(this.rows())[0] ?? null,
+				error: null,
+			});
+		}
+		private rows() {
+			return db[this.table].filter((row) => this.filters.every((f) => f(row)));
+		}
+		private project(rows: readonly Row[]) {
+			if (!this.selectedColumns) return rows.map((row) => ({ ...row }));
+			return rows.map((row) =>
+				Object.fromEntries(
+					this.selectedColumns?.map((column) => [column, row[column]]) ?? [],
+				),
+			);
+		}
+	}
+	return { from: (table: keyof FakeDb) => new Query(table) };
+};
+
+describe("recordConnectorDraftRunInSupabase", () => {
+	it("persists a gb-agent connector draft without queuing external side effects", async () => {
+		const db: FakeDb = { message_drafts: [], responder_runs: [] };
+		const result = await recordConnectorDraftRunInSupabase(
+			createFakeAdmin(db) as never,
+			{
+				workspaceId: "ws-1",
+				conversationId: "conversation-1",
+				inboundMessageId: "message-1",
+				connectorId: "gb-customer-agent",
+				connectorRunId: "gb-run-1",
+				connectorVersion: "draft-run:v1",
+				response: validResponse,
+				latencyMs: 1200,
+			},
+		);
+
+		expect(result.action).toBe("created_draft");
+		expect(db.message_drafts).toHaveLength(1);
+		expect(db.message_drafts[0]).toMatchObject({
+			workspace_id: "ws-1",
+			conversation_id: "conversation-1",
+			source: "ai_agent",
+			content: "Certo Maria, preparo una proposta per luglio in Calabria.",
+			status: "pending",
+			inbound_message_id: "message-1",
+			agent_execution_id: null,
+			route: "draft_reply",
+			intent: "connector.gb-customer-agent.draft_created",
+			handoff_reason: null,
+		});
+		expect(db.message_drafts[0].idempotency_key).toBe(result.idempotencyKey);
+		expect(db.message_drafts[0].metadata).toMatchObject({
+			finalizerVersion: "connector_draft_run_finalizer_v1",
+			connector: {
+				id: "gb-customer-agent",
+				runId: "gb-run-1",
+			},
+			policyDecisions: {
+				draftOnly: true,
+				externalSendQueued: false,
+			},
+			evidence: [{ type: "message", id: "message-1" }],
+		});
+		expect(db.responder_runs).toHaveLength(1);
+		expect(db.responder_runs[0]).toMatchObject({
+			workspace_id: "ws-1",
+			conversation_id: "conversation-1",
+			inbound_message_id: "message-1",
+			agent_execution_id: null,
+			draft_id: result.draftId,
+			responder_type: "response_ai",
+			finalizer_action: "created_draft",
+			review_outcome: "pending",
+			route: "draft_reply",
+			intent: "connector.gb-customer-agent.draft_created",
+			blocked_reasons: [],
+		});
+	});
+
+	it("deduplicates connector draft runs by workspace, connector, conversation, message, and run id", async () => {
+		const db: FakeDb = { message_drafts: [], responder_runs: [] };
+		const admin = createFakeAdmin(db) as never;
+		const input = {
+			workspaceId: "ws-1",
+			conversationId: "conversation-1",
+			inboundMessageId: "message-1",
+			connectorId: "gb-customer-agent",
+			connectorRunId: "gb-run-1",
+			response: validResponse,
+		};
+
+		const first = await recordConnectorDraftRunInSupabase(admin, input);
+		const second = await recordConnectorDraftRunInSupabase(admin, input);
+
+		expect(first.action).toBe("created_draft");
+		expect(second.action).toBe("duplicate_skipped");
+		expect(second.draftId).toBe(first.draftId);
+		expect(db.message_drafts).toHaveLength(1);
+	});
+
+	it("records non-draft connector outcomes without inserting message_drafts", async () => {
+		const db: FakeDb = { message_drafts: [], responder_runs: [] };
+		const response = {
+			...validResponse,
+			runId: "gb-run-2",
+			status: "human_review",
+			draft: undefined,
+		} as const;
+
+		const result = await recordConnectorDraftRunInSupabase(
+			createFakeAdmin(db) as never,
+			{
+				workspaceId: "ws-1",
+				conversationId: "conversation-1",
+				inboundMessageId: "message-1",
+				connectorId: "gb-customer-agent",
+				connectorRunId: "gb-run-2",
+				response,
+			},
+		);
+
+		expect(result.action).toBe("skipped_no_draft");
+		expect(result.blockedBy).toContain("status_human_review");
+		expect(db.message_drafts).toEqual([]);
+		expect(db.responder_runs).toHaveLength(1);
+		expect(db.responder_runs[0]).toMatchObject({
+			finalizer_action: "skipped_no_draft",
+			review_outcome: "not_reviewable",
+			route: "human_review",
+			blocked_reasons: ["status_human_review", "missing_draft"],
+		});
+	});
+
+	it("does not create a draft when a later replay changes a recorded no-draft run", async () => {
+		const db: FakeDb = { message_drafts: [], responder_runs: [] };
+		const admin = createFakeAdmin(db) as never;
+		const noDraftResponse = {
+			...validResponse,
+			runId: "gb-run-3",
+			status: "human_review",
+			draft: undefined,
+		} as const;
+		const input = {
+			workspaceId: "ws-1",
+			conversationId: "conversation-1",
+			inboundMessageId: "message-1",
+			connectorId: "gb-customer-agent",
+			connectorRunId: "gb-run-3",
+			response: noDraftResponse,
+		};
+
+		const first = await recordConnectorDraftRunInSupabase(admin, input);
+		const second = await recordConnectorDraftRunInSupabase(admin, {
+			...input,
+			response: { ...validResponse, runId: "gb-run-3" },
+		});
+
+		expect(first.action).toBe("skipped_no_draft");
+		expect(second.action).toBe("duplicate_skipped");
+		expect(second.draftId).toBeNull();
+		expect(second.blockedBy).toEqual(["status_human_review", "missing_draft"]);
+		expect(db.message_drafts).toEqual([]);
+		expect(db.responder_runs).toHaveLength(1);
+	});
+
+	it("rejects response connector/run mismatches before writing", async () => {
+		const db: FakeDb = { message_drafts: [], responder_runs: [] };
+		await expect(
+			recordConnectorDraftRunInSupabase(createFakeAdmin(db) as never, {
+				workspaceId: "ws-1",
+				conversationId: "conversation-1",
+				inboundMessageId: "message-1",
+				connectorId: "gb-customer-agent",
+				connectorRunId: "gb-run-expected",
+				response: validResponse,
+			}),
+		).rejects.toThrow(/response runId gb-run-1 does not match input/);
+		expect(db.message_drafts).toEqual([]);
+		expect(db.responder_runs).toEqual([]);
+	});
+});
