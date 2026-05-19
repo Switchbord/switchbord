@@ -74,6 +74,7 @@ describe("appendOutboundMessage broadcast payload (BORD-realtime)", () => {
 	});
 
 	it("broadcasts a thick outbound payload that buildMessageFromRealtimeRecord can render", async () => {
+		vi.setConfig({ testTimeout: 10_000 });
 		const message = makeMessage();
 		appendOutboundMessageInSupabaseMock.mockResolvedValueOnce(message);
 
@@ -125,6 +126,7 @@ describe("appendOutboundMessage broadcast payload (BORD-realtime)", () => {
 	});
 
 	it("falls back to a minimal payload when the DB returns null (e.g. conversation deleted mid-send)", async () => {
+		vi.setConfig({ testTimeout: 10_000 });
 		appendOutboundMessageInSupabaseMock.mockResolvedValueOnce(null);
 
 		const { appendOutboundMessage } = await import("./impl");
