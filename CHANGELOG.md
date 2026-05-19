@@ -4,6 +4,13 @@ All notable repository-level releases are tracked here. Dates are derived from t
 
 ## Unreleased
 
+## v0.16.24 — 2026-05-19
+
+- **fix(auth):** wrap `supabase.auth.getUser()` in the `@repo/auth` edge proxy with a configurable hard timeout (default 2000ms, `AUTH_PROXY_GETUSER_TIMEOUT_MS` env knob, clamped 250-8000ms) so a stalled GoTrue or Supavisor pool can no longer cascade into Vercel `MIDDLEWARE_INVOCATION_TIMEOUT` 504s for every authenticated request. On timeout/error, requests are treated as unauthenticated (existing semantics) and the response is stamped with `x-auth-degraded: 1` + `x-auth-degraded-reason: timeout|error` for log-drain observability.
+- **fix(webhooks):** make `apps/api/webhooks/meta` and `apps/api/webhooks/whatsapp` fail fast with HTTP 503 + `retry-after: 30` on transient DB errors (`ECHECKOUTTIMEOUT`, connection terminated/refused/reset, `fetch failed`, generic timeout/pool keywords). Meta Cloud API retries any non-2xx with exponential backoff for ~7 days, so this turns Meta's redelivery queue into a durable buffer in front of Postgres. Logs a structured `webhook.ingest.failed` event (trace id, body sha256 hash, stage, error name/message, no PII) plus a `webhook.ingest.unexpected` line for non-transient errors so Sentry alerting can distinguish bugs from infra incidents.
+- **test(app, api):** add 4 vitest cases per surface covering happy path, hard timeout, error-throw, and timeout clamping for the auth proxy; ECHECKOUTTIMEOUT, generic connection error, happy path, and non-transient bug for the meta-webhook fail-fast path.
+- **ops:** complementary defense-in-depth fixes for the 2026-05-19 12:57-13:47 UTC Supavisor pool incident; hardens both the operator-app middleware path (which was 504-ing logged-in operators) and the inbound webhook ingestion path (which was silently dropping ~50 minutes of Meta deliveries).
+
 ## v0.16.23 — 2026-05-19
 
 - **fix(app):** keep the Vercel proxy/middleware off unprotected API routes so Supabase auth network stalls cannot time out every route before handlers run.
