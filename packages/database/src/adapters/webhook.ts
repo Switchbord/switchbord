@@ -305,6 +305,10 @@ const safeSha256Hex = async (
 	return createHash("sha256").update(value).digest("hex");
 };
 
+const isMetaReferralAttributionSource = (
+	sourceType: string | null | undefined,
+): sourceType is "ad" | "post" => sourceType === "ad" || sourceType === "post";
+
 /**
  * BORD-405 review fix: validate the referral image URL against Meta's CDN
  * hostnames before persisting it. The CTWA referral payload is operator-
@@ -996,7 +1000,7 @@ export const processStoredWebhookEventInSupabase = async (
 			payload: message.raw as Json,
 		});
 
-		if (message.referral?.sourceType === "ad") {
+		if (isMetaReferralAttributionSource(message.referral?.sourceType)) {
 			let attributionId: string | null = null;
 			try {
 				attributionId = await recordCtwaAttributionInSupabase(admin, {
@@ -1007,6 +1011,23 @@ export const processStoredWebhookEventInSupabase = async (
 					firstSeenAt: message.timestamp,
 					referral: message.referral,
 				});
+				if (message.referral.sourceType !== "ad" && attributionId) {
+					// Meta post referrals are first-touch attribution for the same
+					// operator UI, but their source_id is not a Marketing API ad id.
+					// Mark them terminal so the inbox card does not show a stuck
+					// enrichment queue and the worker never calls Graph for a post id.
+					// biome-ignore lint/suspicious/noExplicitAny: conversation_attributions generated types lag migration.
+					await (admin as any)
+						.from("conversation_attributions")
+						.update({
+							enrichment_status: "unavailable",
+							enrichment_attempted_at: new Date().toISOString(),
+							enrichment_error: "source_type_not_ad",
+							updated_at: new Date().toISOString(),
+						})
+						.eq("workspace_id", context.workspaceId)
+						.eq("id", attributionId);
+				}
 			} catch (attributionError) {
 				console.warn(
 					`[processStoredWebhookEvent] CTWA attribution failed for message ${persistedMessage.id}: ${attributionError instanceof Error ? attributionError.message : String(attributionError)}`,
@@ -1030,7 +1051,7 @@ export const processStoredWebhookEventInSupabase = async (
 					`[processStoredWebhookEvent] CTWA meta label failed for conversation ${conversation.id}: ${labelError instanceof Error ? labelError.message : String(labelError)}`,
 				);
 			}
-			if (attributionId) {
+			if (attributionId && message.referral.sourceType === "ad") {
 				try {
 					const { queueCtwaAttributionEnrichmentJob } = await import(
 						"./ctwa-attribution-enrichment"

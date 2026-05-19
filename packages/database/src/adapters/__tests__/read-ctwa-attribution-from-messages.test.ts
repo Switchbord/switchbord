@@ -63,6 +63,30 @@ describe("readCtwaAttributionFromMessages (inbound-only enforcement)", () => {
 		expect(result?.sourceId).toBe("120244827022360050");
 	});
 
+	it("returns inbound Meta post referrals for the same operator card path", () => {
+		const inboundPostReferral = {
+			...inboundReferralRow,
+			payload: {
+				referral: {
+					source_type: "post",
+					source_id: "1395529439267406",
+					source_url: "https://fb.me/1Yz1XV030z",
+					headline: "Richiedi informazioni",
+					media_type: "image",
+				},
+			},
+		};
+		const result = readCtwaAttributionFromMessages([
+			inboundPostReferral,
+		] as never);
+		expect(result).toMatchObject({
+			sourceType: "post",
+			sourceId: "1395529439267406",
+			sourceUrl: "https://fb.me/1Yz1XV030z",
+			headline: "Richiedi informazioni",
+		});
+	});
+
 	it("returns null on an empty list, undefined, and inbound-only rows without a referral", () => {
 		expect(readCtwaAttributionFromMessages([] as never)).toBeNull();
 		expect(readCtwaAttributionFromMessages(undefined)).toBeNull();

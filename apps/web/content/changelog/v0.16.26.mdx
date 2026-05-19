@@ -1,0 +1,24 @@
+---
+title: "v0.16.26 — Meta post referral attribution"
+version: "v0.16.26"
+date: "2026-05-19"
+summary: "Switchbord now treats Meta/Facebook post referrals like CTWA first-touch context in the inbox, with the same operator-only Meta indicator and attribution card used for ads."
+---
+
+## What shipped
+
+- Meta/Facebook `source_type=post` WhatsApp referrals now create first-touch conversation attribution rows.
+- The inbox conversation row now shows the Meta indicator for attributed Meta posts, not just Marketing API ads.
+- The operator-only orange attribution card now renders post referrals as "Post Meta", keeps the original headline/source URL/image context, and hides the ad-enrichment refresh action for non-ad sources.
+- A data migration backfills existing inbound ad/post referral messages into `conversation_attributions` and links the `meta` conversation label.
+
+## Privacy and safety notes
+
+- Post referral `source_id` values are not treated as Marketing API ad IDs, so the worker does not call Meta Graph ad endpoints for posts.
+- Existing Meta CDN image allow-listing remains in place for referral previews.
+- Backfill queries remain workspace-scoped through existing message and conversation attribution rows.
+
+## Verification
+
+- `pnpm --filter @repo/database exec vitest run src/adapters/__tests__/webhook-button-consent.test.ts src/adapters/__tests__/read-ctwa-attribution-from-messages.test.ts src/adapters/ctwa-attribution-enrichment.test.ts`
+- `pnpm --filter app exec vitest run components/inbox-conversation-list-row.test.tsx components/inbox/ctwa-attribution-card.test.tsx`

@@ -1,5 +1,5 @@
 import type { ConversationAttributionSummary } from "@repo/domain";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import {
 	afterEach,
 	beforeAll,
@@ -42,15 +42,20 @@ const buildAttribution = (
 	firstSeenAt: "2026-05-11T19:06:21.000Z",
 	adBodyPreview: "Promo body preview",
 	imageUrl: null,
-	enrichmentStatus: "enriched",
+	enrichmentStatus:
+		overrides.sourceType === "post" ? "unavailable" : "enriched",
 	enrichmentAttemptedAt: "2026-05-11T19:10:00.000Z",
 	enrichmentError: null,
 	metaAdId: "120244827755120050",
-	metaAdName: "puglia_misti_interazioni",
+	metaAdName:
+		overrides.sourceType === "post" ? null : "puglia_misti_interazioni",
 	metaAdsetId: "120244551790030050",
 	metaAdsetName: "villaggi whatsapp nuovo numero",
 	metaCampaignId: "120243692014060050",
-	metaCampaignName: "GB Viaggi Contatti whatsapp aprile 2026",
+	metaCampaignName:
+		overrides.sourceType === "post"
+			? null
+			: "GB Viaggi Contatti whatsapp aprile 2026",
 	creativeId: "824309757420775",
 	creativeName: "creative name",
 	utmSource: null,
@@ -79,7 +84,7 @@ describe("CtwaAttributionCard", () => {
 		expect(screen.getByText("arricchito")).toBeDefined();
 	});
 
-	it("shows 'in coda' badge while enrichment is pending", () => {
+	it("shows 'in coda' badge while ad enrichment is pending", () => {
 		render(
 			<CtwaAttributionCard
 				attribution={buildAttribution({
@@ -91,6 +96,31 @@ describe("CtwaAttributionCard", () => {
 			/>,
 		);
 		expect(screen.getByText("in coda")).toBeDefined();
+	});
+
+	it("renders Meta post referrals with a source label and no enrichment refresh button", () => {
+		cleanup();
+		render(
+			<CtwaAttributionCard
+				attribution={buildAttribution({
+					sourceType: "post",
+					sourceId: "1395529439267406",
+					sourceUrl: "https://fb.me/1Yz1XV030z",
+					headline: "Richiedi informazioni",
+					enrichmentStatus: "unavailable",
+					metaCampaignName: null,
+					metaAdName: null,
+					adBodyPreview: null,
+				})}
+				conversationId="conv-1"
+			/>,
+		);
+
+		expect(screen.getByText("Post Meta")).toBeDefined();
+		expect(screen.getByText("Richiedi informazioni")).toBeDefined();
+		expect(screen.getByText("organico/post")).toBeDefined();
+		expect(screen.queryByText("Aggiorna da Meta")).toBeNull();
+		expect(screen.getByText("Apri link post")).toBeDefined();
 	});
 
 	it("expands to show campaign/adset/ad/creative breakdown", () => {
@@ -109,6 +139,33 @@ describe("CtwaAttributionCard", () => {
 		expect(screen.getByText("villaggi whatsapp nuovo numero")).toBeDefined();
 		expect(screen.getByText("puglia_misti_interazioni")).toBeDefined();
 		expect(screen.getByText("creative name")).toBeDefined();
+	});
+
+	it("shows source type and source URL details when expanded", () => {
+		cleanup();
+		const { container } = render(
+			<CtwaAttributionCard
+				attribution={buildAttribution({
+					sourceType: "post",
+					sourceId: "1395529439267406",
+					sourceUrl: "https://fb.me/1Yz1XV030z",
+					headline: "Richiedi informazioni",
+					enrichmentStatus: "unavailable",
+					metaCampaignName: null,
+					metaAdName: null,
+					adBodyPreview: null,
+				})}
+				conversationId="conv-1"
+			/>,
+		);
+		const detailsButton = Array.from(container.querySelectorAll("button")).find(
+			(b) => /Mostra dettagli/.test(b.textContent ?? ""),
+		);
+		expect(detailsButton).toBeDefined();
+		fireEvent.click(detailsButton as HTMLElement);
+		expect(screen.getByText("Tipo sorgente")).toBeDefined();
+		expect(screen.getByText("post")).toBeDefined();
+		expect(screen.getByText("https://fb.me/1Yz1XV030z")).toBeDefined();
 	});
 
 	it("calls the refresh endpoint when the operator clicks the refresh button", async () => {

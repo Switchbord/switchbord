@@ -4,6 +4,12 @@ All notable repository-level releases are tracked here. Dates are derived from t
 
 ## Unreleased
 
+## v0.16.26 — 2026-05-19
+
+- **fix(inbox):** treat Meta/Facebook `source_type=post` WhatsApp referrals as first-touch Meta attribution so the conversation row shows the Meta indicator and the operator-only orange context card renders the post headline/source URL instead of looking like an untagged chat.
+- **data(db):** backfill inbound ad/post referral messages into `conversation_attributions`, attach the `meta` conversation label, and mark post rows as `unavailable/source_type_not_ad` so the worker never tries Marketing API ad enrichment for post ids.
+- **test(database, app):** cover post referral ingestion/labeling, inbound attribution extraction, row Meta indicator rendering, and the post-specific orange card state with no ad-refresh action.
+
 ## v0.16.25 — 2026-05-19
 
 - **feat(worker):** add `WORKER_DISPATCH_CONCURRENCY` env (default 1, range 1-64) and spawn N independent polling loops in `startWorker`. The DB-side `claim_next_outbox_job` already uses `SELECT FOR UPDATE SKIP LOCKED` so concurrent loops are race-safe. Default keeps current behaviour; tune higher (4-8) on Railway for faster backlog drain after a worker crash or pool incident. Loop-level error swallow plus 25 ms × loopId stagger keeps logs readable and prevents a thrown cycle from silently killing a loop.

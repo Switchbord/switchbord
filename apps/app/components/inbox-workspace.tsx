@@ -4026,8 +4026,8 @@ export const InboxWorkspace = ({
 									<div className={INBOX_MESSAGES_SCROLL_REGION_CLASS}>
 										<ScrollArea className="h-full">
 											<div className="space-y-1 p-5">
-												{selectedConversation.attribution?.sourceType ===
-												"ad" ? (
+												{selectedConversation.attribution?.provider ===
+												"meta_whatsapp_cloud" ? (
 													<CtwaAttributionCard
 														attribution={selectedConversation.attribution}
 														conversationId={selectedConversation.id}

@@ -99,13 +99,17 @@ describe("ConversationListRow activity timestamp", () => {
 		);
 	});
 
-	it("shows an accessible Meta logo source indicator for CTWA-attributed conversations", () => {
+	it.each([
+		"ad",
+		"post",
+	])("shows an accessible Meta logo source indicator for Meta %s referrals", (sourceType) => {
+		cleanup();
 		const conversation = makeConversation({
-			id: "meta-ad",
+			id: `meta-${sourceType}`,
 			lastMessageAt: "2026-05-01T10:00:00Z",
 			attribution: {
 				provider: "meta_whatsapp_cloud",
-				sourceType: "ad",
+				sourceType,
 				sourceId: "120244827755120050",
 			},
 		});
