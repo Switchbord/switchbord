@@ -4,6 +4,12 @@ All notable repository-level releases are tracked here. Dates are derived from t
 
 ## Unreleased
 
+## v0.16.11 — 2026-05-18
+
+- **security(db):** enforce `public.webhook_events.workspace_id` as `NOT NULL` after live preflight confirmed zero unresolved webhook event rows, closing the only nullable tenant key found in the DB hardening sweep.
+- **security(webhooks):** add a fail-closed migration guard so environments with unresolved webhook rows abort before the tenant-boundary invariant is tightened.
+- **docs(db):** document that unresolved raw webhooks must be rejected or staged outside the tenant-scoped `webhook_events` table.
+
 ## v0.16.10 — 2026-05-18
 
 - **docs(db):** add the BORD-714 RLS and tenant policy audit, classifying all 70 live public tables by tenant-scoping model, policy shape, risk verdict, and follow-up issue.
