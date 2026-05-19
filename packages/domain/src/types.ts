@@ -509,6 +509,8 @@ export type WorkspaceSecretKind =
 	// Voice / conversational AI (BORD-322)
 	| "elevenlabs-api-key"
 	| "groq-api-key"
+	// External agent connectors
+	| "gb-agent-tool-surface-token"
 	// Website widget verified identity (BORD-602)
 	| "widget-identity-secret";
 

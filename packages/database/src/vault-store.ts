@@ -415,6 +415,7 @@ const workspaceSecretNames: Record<WorkspaceSecretKind, string> = {
 	"openrouter-api-key": "OpenRouter API key",
 	"elevenlabs-api-key": "ElevenLabs API key",
 	"groq-api-key": "Groq API key",
+	"gb-agent-tool-surface-token": "GB agent tool surface token",
 	"widget-identity-secret": "Website widget identity signing secret",
 };
 

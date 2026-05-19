@@ -949,7 +949,7 @@ export const setDefaultWorkspaceChannel = async (
 };
 
 export const workspaceSecretDescriptors: ReadonlyArray<{
-	readonly fallbackEnvKey:
+	readonly fallbackEnvKey?:
 		| "META_WEBHOOK_VERIFY_TOKEN"
 		| "WEBHOOK_SIGNATURE_SECRET"
 		| "WHATSAPP_META_ACCESS_TOKEN"
@@ -1002,6 +1002,12 @@ export const workspaceSecretDescriptors: ReadonlyArray<{
 		label: "Groq API key",
 		description: "Workspace-scoped API key for Groq STT and inference.",
 		fallbackEnvKey: "GROQ_API_KEY",
+	},
+	{
+		id: "gb-agent-tool-surface-token",
+		label: "GB agent connector token",
+		description:
+			"Workspace-scoped bearer token for the draft-only GB agent connector.",
 	},
 ] as const;
 
@@ -1087,9 +1093,10 @@ export const resolveWorkspaceCredentialStatuses = async (
 		// global process env var for per-workspace customer credentials
 		// would leak one tenant's token to another. See BORD-152.
 		const allowEnvFallback = process.env.NODE_ENV !== "production";
-		const fallbackValue = allowEnvFallback
-			? process.env[descriptor.fallbackEnvKey]?.trim()
-			: undefined;
+		const fallbackValue =
+			allowEnvFallback && descriptor.fallbackEnvKey
+				? process.env[descriptor.fallbackEnvKey]?.trim()
+				: undefined;
 		const source: CredentialSource = binding
 			? "vault"
 			: fallbackValue
