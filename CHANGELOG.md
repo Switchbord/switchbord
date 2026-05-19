@@ -4,6 +4,12 @@ All notable repository-level releases are tracked here. Dates are derived from t
 
 ## Unreleased
 
+## v0.16.21 — 2026-05-19
+
+- **feat(integrations):** add an authenticated inbox route that queues draft-only `connector.draft_run` jobs for the configured gb-agent connector from trusted conversation context.
+- **security(integrations):** derive workspace scope from operator access, reject unsafe configured connector endpoints before queueing, omit raw phone/provider/media/token fields from job payloads, and keep WhatsApp sends, opt-outs, tags, labels, journeys, and status mutations out of the trigger path.
+- **test(integrations):** cover no-write auth/config/error paths, inbound-message validation, endpoint hardening including IPv6/DNS special ranges, redacted payload construction, deterministic dedupe, and duplicate queue handling.
+
 ## v0.16.20 — 2026-05-19
 
 - **security(db):** denormalize `workspace_id` onto `campaign_mm_metrics` with parent-campaign validation, direct workspace indexing, and a trigger that derives or rejects tenant scope on future writes.
