@@ -106,6 +106,7 @@
         "platform/onboarding",
         "platform/connect-whatsapp",
         "platform/webhook-setup",
+        "platform/gb-agent-connector",
         "platform/customization-and-builder",
         "platform/feature-matrix",
         "like-for-like",
