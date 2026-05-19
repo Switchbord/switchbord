@@ -201,7 +201,10 @@
     "pagamento",
     "ricevuta",
     "ricevuto",
-    "allegata"
+    "allegata",
+    "GBCA",
+    "autosend",
+    "healthcheck"
   ],
   "ignorePaths": [
     "node_modules",

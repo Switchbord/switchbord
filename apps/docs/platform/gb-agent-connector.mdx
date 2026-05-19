@@ -1,0 +1,92 @@
+---
+title: gb-agent Connector
+description: How the gb-agent customer-agent connector surfaces drafts and human-review handoffs in the Switchbord inbox, and the dry-run boundary that keeps it safe.
+---
+
+The **gb-agent connector** is a Switchbord integration that lets an external customer-agent service (GBCA) propose replies for inbound conversations. The connector posts a structured response into Switchbord, the worker persists it on the message draft row, and the inbox renders it as a card the operator can accept, edit, dismiss, or review — depending on the agent's verdict.
+
+This page is operator-facing. It explains what the connector does, how the inbox surfaces it, and — most importantly — what the connector **cannot** do.
+
+## Two card variants
+
+Every connector response carries a `route` field. The inbox renders one of two card variants based on that route.
+
+### `draft_reply` — proposed message
+
+The agent is confident enough to suggest a ready-to-send reply. The operator sees the existing AI-draft card:
+
+- Header: ✨ AI draft · proposed *time*
+- Metadata badges: route, intent, confidence, optional destination/dateWindow/partySize
+- Body: the proposed message text
+- Actions: **Accept & send**, **Edit**, **Reject**
+
+This card is unchanged from earlier Switchbord releases.
+
+### `human_review` — handoff preview
+
+The agent does not have enough confidence (or the policy disallows autosend) and is handing the conversation back to a human. The operator sees the new amber handoff preview card:
+
+- Header: 🧭 Agent handoff preview · proposed *time*
+- Badges: route (Human review), connector (gb-customer-agent), optional handoff type
+- Sections (each only shown when populated):
+  - **Handoff packet** — type, recommended queue, open tasks, required verification, dry-run boundary
+  - **Proposed review actions** — review-only chips (no click handlers, no side effects); each labelled "Review-only"
+  - **Evidence references** — up to 5 visible, https-only links, mono-style IDs for non-link evidence
+- Actions: **Dismiss** only (no Accept/Send, no create-operator-task, no queue-assignment button)
+
+The card is read-only by design. Everything the operator does next happens through the standard Switchbord inbox controls — assign queue, change status, send a manual reply, escalate. The connector never performs any of those actions on the operator's behalf.
+
+## Feature flag
+
+The handoff preview card is gated by the `inbox.gbAgentHandoffPreview` feature flag.
+
+- **Default**: OFF in all workspaces.
+- **Enable per-deployment**: set the env var `NEXT_PUBLIC_FLAG_INBOX_GB_AGENT_HANDOFF_PREVIEW=1` on the Vercel `apps/app` project. Flag flips next deploy.
+- **When OFF**: drafts with `route === "human_review"` continue to render the thin "Human review" badge inside the existing draft card. Nothing else changes.
+- **When ON**: Variant B renders for those drafts.
+
+See [Operations → Feature Flags](/operations/feature-flags) for the broader flag catalogue.
+
+## The dry-run boundary
+
+The gb-agent connector is restricted to **proposing** — never **acting**. This is enforced in three layers (UI, worker, and the response schema itself) and is the contract you can rely on:
+
+| The connector **cannot** | What happens instead |
+| --- | --- |
+| Send a customer-visible message | Operator must click Accept & send (draft_reply) or compose manually (human_review) |
+| Write to CRM / contact records | The connector response is read-only metadata; no write paths exist |
+| Assign a conversation to a queue | The operator assigns manually via the existing queue UI |
+| Mark a conversation read/unread | The operator changes status via the existing inbox controls |
+| Create operator tasks | No task-creation surface is exposed; future work tracked separately |
+| Open external URLs automatically | Evidence URLs are https-only with no `target="_blank"` on non-https sources |
+| Expose its endpoint, runId, or tool-surface token | The UI mapper strips all secret-sensitive fields before rendering |
+
+All effects are manual operator actions inside Switchbord. If you ever see the inbox act on its own as a result of a connector response, that is a bug — please file it.
+
+## Configuring the connector
+
+Operator setup is done in **Settings → Integrations → gb-agent**. (When this surface ships in full, in-product help will cover the steps in detail; this page is the current source of truth.)
+
+Required configuration:
+
+1. **Endpoint URL** — where Switchbord posts the inbound message for the connector to evaluate. Must be https.
+2. **Tool-surface token** — stored as a workspace secret in Supabase Vault, never returned in any API response. Rotate via the Vault UI.
+3. **Test connection** — the Settings page provides a "Test connection" button that does a dry POST and surfaces the connector's healthcheck response.
+
+## Triage states
+
+When the inbox trigger is disabled, the badge tells you why:
+
+| State | Meaning | What to do |
+| --- | --- | --- |
+| "Endpoint not configured" | No URL or token stored | Configure in Settings → Integrations |
+| "Endpoint unsafe" | The configured URL is not https or contains userinfo/query/fragment | Replace with a clean https URL |
+| "Draft already queued" | A pending draft from the connector exists | Resolve the existing draft first (Accept, Edit, or Reject) |
+| "No inbound message" | No inbound message is available to evaluate | Wait for the next customer message |
+
+## See also
+
+- [Operations → Runbook](/operations/runbook) — gb-agent triage block
+- [Operations → Feature Flags](/operations/feature-flags) — flag catalogue
+- [Security → Vault Architecture](/security/vault-architecture) — workspace secrets
+- [Platform → Data Model](/platform/data-model) — `message_drafts` and `responder_runs` shape

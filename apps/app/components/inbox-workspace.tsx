@@ -29,6 +29,7 @@ import {
 	DialogHeader,
 	DialogTitle,
 } from "@repo/design-system/components/ui/dialog";
+import { useFeatureFlag } from "@repo/design-system/components/ui/feature-flags";
 import { ScrollArea } from "@repo/design-system/components/ui/scroll-area";
 import {
 	Select,
@@ -96,6 +97,10 @@ import {
 	hasGrantedBrowserNotificationDeviceRecord,
 	requestBrowserMessageNotificationPermission,
 } from "@/lib/browser-message-notifications";
+import {
+	extractConnectorDraftPreview,
+	shouldRenderHandoffPreview,
+} from "@/lib/connector-draft-preview";
 import { formatDateTime } from "@/lib/format-date";
 import {
 	bridgeRealtimeBroadcastsToCache,
@@ -138,6 +143,7 @@ import { ConversationActionsMenu } from "./inbox/conversation-actions-menu";
 import { CtwaAttributionCard } from "./inbox/ctwa-attribution-card";
 import { DropZoneOverlay } from "./inbox/drop-zone-overlay";
 import { EmojiPicker } from "./inbox/emoji-picker";
+import { GbAgentHandoffPreviewCard } from "./inbox/gb-agent-handoff-preview-card";
 import { ImageLightbox } from "./inbox/image-lightbox";
 import {
 	INBOX_COMPOSER_CLASS,
@@ -906,6 +912,7 @@ export const InboxWorkspace = ({
 	const isMobile = mounted && isMobileRaw;
 	const [inboxSidebarWidth, setInboxSidebarWidth] = useState(340);
 	const t = useTranslations("inbox.workspace");
+	const handoffPreviewEnabled = useFeatureFlag("inbox.gbAgentHandoffPreview");
 	const [selectedId, setSelectedId] = useState(
 		initialConversationId &&
 			initialConversations.some(
@@ -4201,6 +4208,36 @@ export const InboxWorkspace = ({
 													partySize != null ||
 													handoffRequired;
 												const isRejecting = rejectingDraftId === draft.id;
+
+												// Variant B — gb-agent connector human_review handoff preview.
+												// Feature-flagged so we can flip it OFF without a revert. When the
+												// flag is OFF (default), the existing draft card below still
+												// renders with the thin "Human review" badge for human_review
+												// drafts, preserving today's behavior exactly. The mapper is a
+												// pure function and runs unconditionally.
+												//
+												// The gating predicate lives in `shouldRenderHandoffPreview` so
+												// this branch and the flag-off integration test cannot drift.
+												// If you change the gating logic here, update the helper instead.
+												const connectorPreview =
+													extractConnectorDraftPreview(draft);
+												if (
+													shouldRenderHandoffPreview(
+														handoffPreviewEnabled,
+														connectorPreview,
+													)
+												) {
+													return (
+														<GbAgentHandoffPreviewCard
+															key={draft.id}
+															preview={connectorPreview}
+															proposedAtLabel={t("drafts.proposed", {
+																time: formatDateTime(draft.proposed_at),
+															})}
+															onDismiss={() => setRejectingDraftId(draft.id)}
+														/>
+													);
+												}
 
 												const routeBadge = route
 													? (() => {

@@ -1116,6 +1116,21 @@
 				"route_opt_out": "Opt-out",
 				"handoffNeeded": "Handoff needed",
 				"confidence": "{pct}% confidence",
+				"gbAgentHandoffTitle": "🧭 Agent handoff preview",
+				"gbAgentHandoffSubtitle": "Human review",
+				"gbAgentHandoffConnectorLabel": "gb-customer-agent",
+				"gbAgentHandoffType": "Handoff type",
+				"gbAgentHandoffRecommendedQueue": "Recommended queue",
+				"gbAgentHandoffOpenTasks": "Open tasks",
+				"gbAgentHandoffRequiredVerification": "Required verification",
+				"gbAgentHandoffDryRunBoundary": "Dry-run boundary",
+				"gbAgentHandoffProposedActions": "Proposed review actions",
+				"gbAgentHandoffProposedActionsReviewOnly": "Review-only",
+				"gbAgentHandoffEvidence": "Evidence",
+				"gbAgentHandoffEvidenceConnectorLabel": "Connector evidence: {id}",
+				"gbAgentHandoffEvidenceMore": "+{count} more",
+				"gbAgentHandoffAgentNote": "Agent note",
+				"gbAgentHandoffDismiss": "Dismiss",
 				"errors": {
 					"unableToAcceptWithReason": "无法接受草稿（{reason}）。",
 					"unableToAccept": "无法接受草稿。",
@@ -1192,7 +1207,19 @@
 			"noneFound": "未找到操作员",
 			"unassign": "取消分配",
 			"refreshing": "Refreshing operators…",
-			"assignedFallback": "Assigned operator"
+			"assignedFallback": "Assigned operator",
+			"removeOne": "Remove",
+			"undo": "Undo",
+			"status": {
+				"saving": "Saving…",
+				"saved": "Saved",
+				"failed": "Failed",
+				"syncFailedMessage": "Sync failed: couldn't save assignment. Showing last saved assignees. {error}"
+			},
+			"errors": {
+				"updateFailed": "Couldn't update assignment. Try again.",
+				"updateFailedStatus": "Couldn't update assignment (HTTP {status}). Try again."
+			}
 		},
 		"notes": {
 			"title": "内部备注",
