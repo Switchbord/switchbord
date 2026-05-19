@@ -4,11 +4,23 @@ All notable repository-level releases are tracked here. Dates are derived from t
 
 ## Unreleased
 
-## v0.16.11 — 2026-05-18
+## v0.16.13 — 2026-05-18
 
 - **security(db):** enforce `public.webhook_events.workspace_id` as `NOT NULL` after live preflight confirmed zero unresolved webhook event rows, closing the only nullable tenant key found in the DB hardening sweep.
 - **security(webhooks):** add a fail-closed migration guard so environments with unresolved webhook rows abort before the tenant-boundary invariant is tightened.
 - **docs(db):** document that unresolved raw webhooks must be rejected or staged outside the tenant-scoped `webhook_events` table.
+
+## v0.16.12 — 2026-05-19
+
+- **feat(integrations):** add generic connector manifest and draft-run domain contracts for external agents such as gb-agent without hardcoding GB/Travio behavior into Switchbord core.
+- **security(integrations):** enforce the draft-only connector boundary: external agents can only expose human-approved `draft_run` capabilities, unsafe raw/autosend schema fields are rejected, duplicate manifest IDs fail validation, and draft responses require evidence with `safeToAutoSend=false`.
+- **test(integrations):** add connector contract coverage for side-effect blocking, redacted contact context, unsafe manifest schema fields, duplicate IDs, and evidence-backed draft responses.
+
+## v0.16.11 — 2026-05-18
+
+- **fix(inbox):** keep selected-thread history loading independent from the Dexie/cache kill switch, so `NEXT_PUBLIC_INBOX_REALTIME_MODE=broadcast` or legacy cache disablement no longer leaves preview-only chats stuck on one bubble.
+- **test(inbox):** add regression coverage for cache-disabled selected-thread network loading, rapid selection stale-result cancellation, and a true empty post-write IndexedDB re-read fallback.
+- **ops(inbox):** emit no-PII telemetry for cache-disabled direct network apply and empty cache re-read fallback paths.
 
 ## v0.16.10 — 2026-05-18
 

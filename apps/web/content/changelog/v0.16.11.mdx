@@ -2,15 +2,13 @@
 title: v0.16.11
 version: v0.16.11
 date: 2026-05-18
-summary: Enforce tenant resolution for stored webhook events.
+summary: Keep selected inbox thread history loading independent from the cache kill switch.
 ---
 
 ## What's new
+- Selected inbox conversations now fetch their recent message history even when Dexie/IndexedDB cache persistence is disabled.
+- Cache-disabled, preview-only chats no longer rely on an envelope-only refresh that can contain only the latest message.
 
-- Enforced `public.webhook_events.workspace_id` as `NOT NULL` after a live preflight confirmed there are no unresolved webhook event rows.
-
-## Security and operations
-
-- This closes the only nullable tenant key identified in the DB hardening sweep.
-- The migration fails closed if any environment still contains unresolved webhook events.
-- Stored webhook events must now always be tenant-resolved; unresolved raw webhooks should be rejected or staged outside the tenant-scoped table.
+## Reliability
+- Adds regression coverage for cache-disabled selected-thread loading, stale rapid-selection responses, and empty post-write IndexedDB re-read fallback.
+- Adds no-PII telemetry for direct network apply and cache re-read fallback paths so future one-bubble reports are easier to classify.

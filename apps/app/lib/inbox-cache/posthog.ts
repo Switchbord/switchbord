@@ -14,7 +14,9 @@ export type InboxCacheEventName =
 	| "inbox_cache_miss"
 	| "inbox_cache_write_ms"
 	| "inbox_cache_clear"
-	| "inbox_cache_divergence";
+	| "inbox_cache_divergence"
+	| "inbox_thread_cache_read_empty_after_write"
+	| "inbox_thread_direct_network_apply";
 
 interface PostHogLike {
 	capture: (event: string, properties?: Record<string, unknown>) => void;
