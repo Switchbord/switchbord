@@ -1121,6 +1121,13 @@
 				"route_opt_out": "Opt-out",
 				"handoffNeeded": "Handoff needed",
 				"confidence": "{pct}% confidence",
+				"gbAgentDraftAction": "GB draft",
+				"gbAgentDraftQueueing": "Queueing…",
+				"gbAgentDraftQueued": "GB agent draft queued",
+				"gbAgentDraftAlreadyQueued": "GB agent draft already queued",
+				"gbAgentDraftNoInbound": "No inbound message",
+				"gbAgentDraftPending": "Draft pending",
+				"gbAgentDraftQueueFailed": "Unable to queue GB agent draft",
 				"errors": {
 					"unableToAcceptWithReason": "Unable to accept draft ({reason}).",
 					"unableToAccept": "Unable to accept draft.",

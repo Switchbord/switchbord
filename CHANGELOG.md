@@ -4,6 +4,12 @@ All notable repository-level releases are tracked here. Dates are derived from t
 
 ## Unreleased
 
+## v0.16.23 — 2026-05-19
+
+- **feat(integrations):** add a desktop inbox action that queues draft-only gb-agent connector runs from the latest inbound message in the selected conversation.
+- **security(integrations):** keep the operator trigger manual and review-only, POST only the inbound message id, disable when another draft is pending, and avoid exposing the action in mobile until pending-draft review is available there.
+- **test(integrations):** cover latest-inbound selection, no-inbound/pending-draft disablement, duplicate queued soft-success, and the exact same-origin request body.
+
 ## v0.16.22 — 2026-05-19
 
 - **chore(release):** move the gb-agent enqueue release marker to a fresh patch slot so the next release tag can point at the merged main commit after v0.16.21 was created on the pre-merge branch commit.

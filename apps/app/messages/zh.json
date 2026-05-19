@@ -1116,6 +1116,13 @@
 				"route_opt_out": "Opt-out",
 				"handoffNeeded": "Handoff needed",
 				"confidence": "{pct}% confidence",
+				"gbAgentDraftAction": "GB draft",
+				"gbAgentDraftQueueing": "Queueing…",
+				"gbAgentDraftQueued": "GB agent draft queued",
+				"gbAgentDraftAlreadyQueued": "GB agent draft already queued",
+				"gbAgentDraftNoInbound": "No inbound message",
+				"gbAgentDraftPending": "Draft pending",
+				"gbAgentDraftQueueFailed": "Unable to queue GB agent draft",
 				"errors": {
 					"unableToAcceptWithReason": "无法接受草稿（{reason}）。",
 					"unableToAccept": "无法接受草稿。",
@@ -1192,7 +1199,19 @@
 			"noneFound": "未找到操作员",
 			"unassign": "取消分配",
 			"refreshing": "Refreshing operators…",
-			"assignedFallback": "Assigned operator"
+			"assignedFallback": "Assigned operator",
+			"removeOne": "Remove {name}",
+			"undo": "Undo",
+			"status": {
+				"saving": "Saving assignment…",
+				"saved": "Assignment saved.",
+				"failed": "Assignment update failed.",
+				"syncFailedMessage": "Assignment saved, but refresh failed."
+			},
+			"errors": {
+				"updateFailed": "Unable to update assignment.",
+				"updateFailedStatus": "Unable to update assignment ({status})."
+			}
 		},
 		"notes": {
 			"title": "内部备注",

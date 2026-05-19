@@ -1,0 +1,19 @@
+---
+title: v0.16.23
+date: 2026-05-19
+version: v0.16.23
+summary: Adds a desktop inbox action for queuing draft-only gb-agent connector runs.
+---
+
+## What's new
+
+- Added a restrained desktop inbox action that queues a gb-agent draft run for the selected conversation.
+- The action uses the latest inbound message in the hydrated thread and lets the existing connector worker create the draft/human-review artifact.
+- Duplicate queued runs are treated as a soft queued state so operators do not see a hard error when a run already exists.
+
+## Security and operations
+
+- The UI trigger only sends the inbound message id to the same-origin Switchbord route.
+- It never sends workspace ids, connector endpoints, bearer tokens, composer text, or customer-visible messages.
+- The action is disabled when no inbound message is available or another pending draft is already visible.
+- Mobile is intentionally excluded from this first pass because mobile does not yet surface pending draft review cards.
