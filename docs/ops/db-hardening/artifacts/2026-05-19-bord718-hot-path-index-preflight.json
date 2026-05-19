@@ -1,0 +1,1801 @@
+{
+  "generated_at": "2026-05-19T09:12:00Z",
+  "source": "live Supabase read-only index preflight",
+  "candidate_indexes": [
+    {
+      "name": "outbox_jobs_pending_due_priority_idx",
+      "table": "outbox_jobs",
+      "columns": [
+        "priority",
+        "scheduled_at",
+        "id"
+      ],
+      "predicate": "status = 'pending'"
+    },
+    {
+      "name": "messages_workspace_conversation_time_idx",
+      "table": "messages",
+      "columns": [
+        "workspace_id",
+        "conversation_id",
+        "created_at"
+      ],
+      "order": "created_at DESC"
+    },
+    {
+      "name": "conversations_workspace_status_last_message_idx",
+      "table": "conversations",
+      "columns": [
+        "workspace_id",
+        "status",
+        "last_message_at"
+      ],
+      "order": "last_message_at DESC"
+    },
+    {
+      "name": "webhook_events_workspace_channel_time_idx",
+      "table": "webhook_events",
+      "columns": [
+        "workspace_id",
+        "channel_id",
+        "received_at"
+      ],
+      "order": "received_at DESC"
+    },
+    {
+      "name": "responder_runs_workspace_conversation_time_idx",
+      "table": "responder_runs",
+      "columns": [
+        "workspace_id",
+        "conversation_id",
+        "created_at"
+      ],
+      "order": "created_at DESC"
+    },
+    {
+      "name": "message_drafts_workspace_status_time_idx",
+      "table": "message_drafts",
+      "columns": [
+        "workspace_id",
+        "status",
+        "created_at"
+      ],
+      "order": "created_at DESC"
+    }
+  ],
+  "inventory": {
+    "indexes": [
+      {
+        "schemaname": "public",
+        "tablename": "conversations",
+        "indexname": "conversations_campaign_unresponded_idx",
+        "indexdef": "CREATE INDEX conversations_campaign_unresponded_idx ON public.conversations USING btree (campaign_id, last_message_at DESC) WHERE ((archived_at IS NULL) AND (campaign_id IS NOT NULL))"
+      },
+      {
+        "schemaname": "public",
+        "tablename": "conversations",
+        "indexname": "conversations_closed_idx",
+        "indexdef": "CREATE INDEX conversations_closed_idx ON public.conversations USING btree (workspace_id, closed_at) WHERE (closed_at IS NOT NULL)"
+      },
+      {
+        "schemaname": "public",
+        "tablename": "conversations",
+        "indexname": "conversations_pinned_idx",
+        "indexdef": "CREATE INDEX conversations_pinned_idx ON public.conversations USING btree (workspace_id, pinned_at DESC) WHERE (pinned_at IS NOT NULL)"
+      },
+      {
+        "schemaname": "public",
+        "tablename": "conversations",
+        "indexname": "conversations_pkey",
+        "indexdef": "CREATE UNIQUE INDEX conversations_pkey ON public.conversations USING btree (id)"
+      },
+      {
+        "schemaname": "public",
+        "tablename": "conversations",
+        "indexname": "conversations_sla_breached_idx",
+        "indexdef": "CREATE INDEX conversations_sla_breached_idx ON public.conversations USING btree (workspace_id, sla_breached) WHERE (sla_breached = true)"
+      },
+      {
+        "schemaname": "public",
+        "tablename": "conversations",
+        "indexname": "conversations_sla_deadline_idx",
+        "indexdef": "CREATE INDEX conversations_sla_deadline_idx ON public.conversations USING btree (workspace_id, sla_deadline) WHERE ((sla_deadline IS NOT NULL) AND (sla_breached = false))"
+      },
+      {
+        "schemaname": "public",
+        "tablename": "conversations",
+        "indexname": "conversations_workspace_archived_idx",
+        "indexdef": "CREATE INDEX conversations_workspace_archived_idx ON public.conversations USING btree (workspace_id, archived_at, last_message_at DESC)"
+      },
+      {
+        "schemaname": "public",
+        "tablename": "conversations",
+        "indexname": "conversations_workspace_campaign_idx",
+        "indexdef": "CREATE INDEX conversations_workspace_campaign_idx ON public.conversations USING btree (workspace_id, campaign_id, last_message_at DESC) WHERE (campaign_id IS NOT NULL)"
+      },
+      {
+        "schemaname": "public",
+        "tablename": "conversations",
+        "indexname": "conversations_workspace_id_id_unique",
+        "indexdef": "CREATE UNIQUE INDEX conversations_workspace_id_id_unique ON public.conversations USING btree (workspace_id, id)"
+      },
+      {
+        "schemaname": "public",
+        "tablename": "conversations",
+        "indexname": "idx_conversations_assignee",
+        "indexdef": "CREATE INDEX idx_conversations_assignee ON public.conversations USING btree (workspace_id, assignee_user_id)"
+      },
+      {
+        "schemaname": "public",
+        "tablename": "conversations",
+        "indexname": "idx_conversations_created_at",
+        "indexdef": "CREATE INDEX idx_conversations_created_at ON public.conversations USING btree (created_at)"
+      },
+      {
+        "schemaname": "public",
+        "tablename": "conversations",
+        "indexname": "idx_conversations_last_message",
+        "indexdef": "CREATE INDEX idx_conversations_last_message ON public.conversations USING btree (workspace_id, last_message_at DESC)"
+      },
+      {
+        "schemaname": "public",
+        "tablename": "conversations",
+        "indexname": "idx_conversations_workspace_status",
+        "indexdef": "CREATE INDEX idx_conversations_workspace_status ON public.conversations USING btree (workspace_id, status)"
+      },
+      {
+        "schemaname": "public",
+        "tablename": "message_drafts",
+        "indexname": "idx_message_drafts_conversation_status",
+        "indexdef": "CREATE INDEX idx_message_drafts_conversation_status ON public.message_drafts USING btree (conversation_id, status, proposed_at DESC)"
+      },
+      {
+        "schemaname": "public",
+        "tablename": "message_drafts",
+        "indexname": "idx_message_drafts_workspace_created",
+        "indexdef": "CREATE INDEX idx_message_drafts_workspace_created ON public.message_drafts USING btree (workspace_id, proposed_at DESC)"
+      },
+      {
+        "schemaname": "public",
+        "tablename": "message_drafts",
+        "indexname": "idx_message_drafts_workspace_idempotency",
+        "indexdef": "CREATE UNIQUE INDEX idx_message_drafts_workspace_idempotency ON public.message_drafts USING btree (workspace_id, idempotency_key) WHERE (idempotency_key IS NOT NULL)"
+      },
+      {
+        "schemaname": "public",
+        "tablename": "message_drafts",
+        "indexname": "idx_message_drafts_workspace_inbound",
+        "indexdef": "CREATE INDEX idx_message_drafts_workspace_inbound ON public.message_drafts USING btree (workspace_id, inbound_message_id)"
+      },
+      {
+        "schemaname": "public",
+        "tablename": "message_drafts",
+        "indexname": "message_drafts_pkey",
+        "indexdef": "CREATE UNIQUE INDEX message_drafts_pkey ON public.message_drafts USING btree (id)"
+      },
+      {
+        "schemaname": "public",
+        "tablename": "messages",
+        "indexname": "idx_messages_conversation_created",
+        "indexdef": "CREATE INDEX idx_messages_conversation_created ON public.messages USING btree (conversation_id, created_at DESC)"
+      },
+      {
+        "schemaname": "public",
+        "tablename": "messages",
+        "indexname": "idx_messages_created_at",
+        "indexdef": "CREATE INDEX idx_messages_created_at ON public.messages USING btree (workspace_id, created_at)"
+      },
+      {
+        "schemaname": "public",
+        "tablename": "messages",
+        "indexname": "idx_messages_created_by",
+        "indexdef": "CREATE INDEX idx_messages_created_by ON public.messages USING btree (workspace_id, created_by) WHERE (created_by IS NOT NULL)"
+      },
+      {
+        "schemaname": "public",
+        "tablename": "messages",
+        "indexname": "idx_messages_search_vector",
+        "indexdef": "CREATE INDEX idx_messages_search_vector ON public.messages USING gin (search_vector)"
+      },
+      {
+        "schemaname": "public",
+        "tablename": "messages",
+        "indexname": "idx_messages_trace_id",
+        "indexdef": "CREATE INDEX idx_messages_trace_id ON public.messages USING btree (trace_id) WHERE (trace_id IS NOT NULL)"
+      },
+      {
+        "schemaname": "public",
+        "tablename": "messages",
+        "indexname": "idx_messages_workspace_status",
+        "indexdef": "CREATE INDEX idx_messages_workspace_status ON public.messages USING btree (workspace_id, status, created_at DESC)"
+      },
+      {
+        "schemaname": "public",
+        "tablename": "messages",
+        "indexname": "messages_media_sha256_idx",
+        "indexdef": "CREATE INDEX messages_media_sha256_idx ON public.messages USING btree (workspace_id, media_sha256) WHERE (media_sha256 IS NOT NULL)"
+      },
+      {
+        "schemaname": "public",
+        "tablename": "messages",
+        "indexname": "messages_pkey",
+        "indexdef": "CREATE UNIQUE INDEX messages_pkey ON public.messages USING btree (id)"
+      },
+      {
+        "schemaname": "public",
+        "tablename": "messages",
+        "indexname": "messages_widget_client_message_key",
+        "indexdef": "CREATE UNIQUE INDEX messages_widget_client_message_key ON public.messages USING btree (workspace_id, conversation_id, channel_id, client_message_id) WHERE ((client_message_id IS NOT NULL) AND (provider_message_id ~~ 'website_widget:%'::text))"
+      },
+      {
+        "schemaname": "public",
+        "tablename": "messages",
+        "indexname": "messages_workspace_id_client_message_id_key",
+        "indexdef": "CREATE UNIQUE INDEX messages_workspace_id_client_message_id_key ON public.messages USING btree (workspace_id, client_message_id)"
+      },
+      {
+        "schemaname": "public",
+        "tablename": "messages",
+        "indexname": "messages_workspace_id_provider_message_id_key",
+        "indexdef": "CREATE UNIQUE INDEX messages_workspace_id_provider_message_id_key ON public.messages USING btree (workspace_id, provider_message_id)"
+      },
+      {
+        "schemaname": "public",
+        "tablename": "outbox_jobs",
+        "indexname": "idx_outbox_jobs_channel_id",
+        "indexdef": "CREATE INDEX idx_outbox_jobs_channel_id ON public.outbox_jobs USING btree (channel_id) WHERE (channel_id IS NOT NULL)"
+      },
+      {
+        "schemaname": "public",
+        "tablename": "outbox_jobs",
+        "indexname": "idx_outbox_jobs_retry_after",
+        "indexdef": "CREATE INDEX idx_outbox_jobs_retry_after ON public.outbox_jobs USING btree (retry_after) WHERE (retry_after IS NOT NULL)"
+      },
+      {
+        "schemaname": "public",
+        "tablename": "outbox_jobs",
+        "indexname": "idx_outbox_jobs_status_schedule",
+        "indexdef": "CREATE INDEX idx_outbox_jobs_status_schedule ON public.outbox_jobs USING btree (status, scheduled_at, priority)"
+      },
+      {
+        "schemaname": "public",
+        "tablename": "outbox_jobs",
+        "indexname": "idx_outbox_jobs_trace_id",
+        "indexdef": "CREATE INDEX idx_outbox_jobs_trace_id ON public.outbox_jobs USING btree (trace_id) WHERE (trace_id IS NOT NULL)"
+      },
+      {
+        "schemaname": "public",
+        "tablename": "outbox_jobs",
+        "indexname": "outbox_jobs_pkey",
+        "indexdef": "CREATE UNIQUE INDEX outbox_jobs_pkey ON public.outbox_jobs USING btree (id)"
+      },
+      {
+        "schemaname": "public",
+        "tablename": "outbox_jobs",
+        "indexname": "outbox_jobs_workspace_id_dedupe_key_key",
+        "indexdef": "CREATE UNIQUE INDEX outbox_jobs_workspace_id_dedupe_key_key ON public.outbox_jobs USING btree (workspace_id, dedupe_key)"
+      },
+      {
+        "schemaname": "public",
+        "tablename": "responder_runs",
+        "indexname": "idx_responder_runs_agent_execution",
+        "indexdef": "CREATE INDEX idx_responder_runs_agent_execution ON public.responder_runs USING btree (agent_execution_id) WHERE (agent_execution_id IS NOT NULL)"
+      },
+      {
+        "schemaname": "public",
+        "tablename": "responder_runs",
+        "indexname": "idx_responder_runs_blocked_reasons_gin",
+        "indexdef": "CREATE INDEX idx_responder_runs_blocked_reasons_gin ON public.responder_runs USING gin (blocked_reasons)"
+      },
+      {
+        "schemaname": "public",
+        "tablename": "responder_runs",
+        "indexname": "idx_responder_runs_safety_reasons_gin",
+        "indexdef": "CREATE INDEX idx_responder_runs_safety_reasons_gin ON public.responder_runs USING gin (safety_reasons)"
+      },
+      {
+        "schemaname": "public",
+        "tablename": "responder_runs",
+        "indexname": "idx_responder_runs_workspace_draft_unique",
+        "indexdef": "CREATE UNIQUE INDEX idx_responder_runs_workspace_draft_unique ON public.responder_runs USING btree (workspace_id, draft_id) WHERE (draft_id IS NOT NULL)"
+      },
+      {
+        "schemaname": "public",
+        "tablename": "responder_runs",
+        "indexname": "idx_responder_runs_workspace_inbound",
+        "indexdef": "CREATE INDEX idx_responder_runs_workspace_inbound ON public.responder_runs USING btree (workspace_id, inbound_message_id)"
+      },
+      {
+        "schemaname": "public",
+        "tablename": "responder_runs",
+        "indexname": "idx_responder_runs_workspace_outbound",
+        "indexdef": "CREATE INDEX idx_responder_runs_workspace_outbound ON public.responder_runs USING btree (workspace_id, outbound_message_id) WHERE (outbound_message_id IS NOT NULL)"
+      },
+      {
+        "schemaname": "public",
+        "tablename": "responder_runs",
+        "indexname": "idx_responder_runs_workspace_review",
+        "indexdef": "CREATE INDEX idx_responder_runs_workspace_review ON public.responder_runs USING btree (workspace_id, review_outcome, reviewed_at DESC)"
+      },
+      {
+        "schemaname": "public",
+        "tablename": "responder_runs",
+        "indexname": "idx_responder_runs_workspace_route",
+        "indexdef": "CREATE INDEX idx_responder_runs_workspace_route ON public.responder_runs USING btree (workspace_id, route, started_at DESC) WHERE (route IS NOT NULL)"
+      },
+      {
+        "schemaname": "public",
+        "tablename": "responder_runs",
+        "indexname": "idx_responder_runs_workspace_started",
+        "indexdef": "CREATE INDEX idx_responder_runs_workspace_started ON public.responder_runs USING btree (workspace_id, started_at DESC)"
+      },
+      {
+        "schemaname": "public",
+        "tablename": "responder_runs",
+        "indexname": "responder_runs_pkey",
+        "indexdef": "CREATE UNIQUE INDEX responder_runs_pkey ON public.responder_runs USING btree (id)"
+      },
+      {
+        "schemaname": "public",
+        "tablename": "responder_runs",
+        "indexname": "responder_runs_workspace_id_idempotency_key_key",
+        "indexdef": "CREATE UNIQUE INDEX responder_runs_workspace_id_idempotency_key_key ON public.responder_runs USING btree (workspace_id, idempotency_key)"
+      },
+      {
+        "schemaname": "public",
+        "tablename": "webhook_events",
+        "indexname": "idx_webhook_events_payload_gin",
+        "indexdef": "CREATE INDEX idx_webhook_events_payload_gin ON public.webhook_events USING gin (payload)"
+      },
+      {
+        "schemaname": "public",
+        "tablename": "webhook_events",
+        "indexname": "idx_webhook_events_status_received",
+        "indexdef": "CREATE INDEX idx_webhook_events_status_received ON public.webhook_events USING btree (processing_status, received_at)"
+      },
+      {
+        "schemaname": "public",
+        "tablename": "webhook_events",
+        "indexname": "idx_webhook_events_trace_id",
+        "indexdef": "CREATE INDEX idx_webhook_events_trace_id ON public.webhook_events USING btree (trace_id) WHERE (trace_id IS NOT NULL)"
+      },
+      {
+        "schemaname": "public",
+        "tablename": "webhook_events",
+        "indexname": "idx_webhook_events_workspace_received",
+        "indexdef": "CREATE INDEX idx_webhook_events_workspace_received ON public.webhook_events USING btree (workspace_id, received_at DESC)"
+      },
+      {
+        "schemaname": "public",
+        "tablename": "webhook_events",
+        "indexname": "webhook_events_dedupe_key_key",
+        "indexdef": "CREATE UNIQUE INDEX webhook_events_dedupe_key_key ON public.webhook_events USING btree (dedupe_key)"
+      },
+      {
+        "schemaname": "public",
+        "tablename": "webhook_events",
+        "indexname": "webhook_events_pkey",
+        "indexdef": "CREATE UNIQUE INDEX webhook_events_pkey ON public.webhook_events USING btree (id)"
+      },
+      {
+        "schemaname": "public",
+        "tablename": "webhook_events",
+        "indexname": "webhook_events_source_delivery_id_key",
+        "indexdef": "CREATE UNIQUE INDEX webhook_events_source_delivery_id_key ON public.webhook_events USING btree (source, delivery_id)"
+      }
+    ],
+    "sizes": [
+      {
+        "relname": "conversations",
+        "n_live_tup": 13254,
+        "n_dead_tup": 2340,
+        "total_bytes": 8495104,
+        "total_size": "8296 kB"
+      },
+      {
+        "relname": "message_drafts",
+        "n_live_tup": 0,
+        "n_dead_tup": 0,
+        "total_bytes": 49152,
+        "total_size": "48 kB"
+      },
+      {
+        "relname": "messages",
+        "n_live_tup": 42467,
+        "n_dead_tup": 7925,
+        "total_bytes": 106577920,
+        "total_size": "102 MB"
+      },
+      {
+        "relname": "outbox_jobs",
+        "n_live_tup": 113549,
+        "n_dead_tup": 19423,
+        "total_bytes": 97378304,
+        "total_size": "93 MB"
+      },
+      {
+        "relname": "responder_runs",
+        "n_live_tup": 0,
+        "n_dead_tup": 0,
+        "total_bytes": 114688,
+        "total_size": "112 kB"
+      },
+      {
+        "relname": "webhook_events",
+        "n_live_tup": 84188,
+        "n_dead_tup": 4147,
+        "total_bytes": 689168384,
+        "total_size": "657 MB"
+      }
+    ],
+    "columns": [
+      {
+        "table_name": "conversations",
+        "column_name": "id",
+        "data_type": "uuid",
+        "is_nullable": "NO"
+      },
+      {
+        "table_name": "conversations",
+        "column_name": "workspace_id",
+        "data_type": "uuid",
+        "is_nullable": "NO"
+      },
+      {
+        "table_name": "conversations",
+        "column_name": "channel_id",
+        "data_type": "uuid",
+        "is_nullable": "NO"
+      },
+      {
+        "table_name": "conversations",
+        "column_name": "contact_id",
+        "data_type": "uuid",
+        "is_nullable": "NO"
+      },
+      {
+        "table_name": "conversations",
+        "column_name": "subject",
+        "data_type": "text",
+        "is_nullable": "NO"
+      },
+      {
+        "table_name": "conversations",
+        "column_name": "queue",
+        "data_type": "text",
+        "is_nullable": "NO"
+      },
+      {
+        "table_name": "conversations",
+        "column_name": "status",
+        "data_type": "USER-DEFINED",
+        "is_nullable": "NO"
+      },
+      {
+        "table_name": "conversations",
+        "column_name": "assignee_user_id",
+        "data_type": "uuid",
+        "is_nullable": "YES"
+      },
+      {
+        "table_name": "conversations",
+        "column_name": "unread_count",
+        "data_type": "integer",
+        "is_nullable": "NO"
+      },
+      {
+        "table_name": "conversations",
+        "column_name": "tags",
+        "data_type": "ARRAY",
+        "is_nullable": "NO"
+      },
+      {
+        "table_name": "conversations",
+        "column_name": "service_window_state",
+        "data_type": "USER-DEFINED",
+        "is_nullable": "NO"
+      },
+      {
+        "table_name": "conversations",
+        "column_name": "service_window_closes_at",
+        "data_type": "timestamp with time zone",
+        "is_nullable": "YES"
+      },
+      {
+        "table_name": "conversations",
+        "column_name": "last_message_at",
+        "data_type": "timestamp with time zone",
+        "is_nullable": "NO"
+      },
+      {
+        "table_name": "conversations",
+        "column_name": "metadata",
+        "data_type": "jsonb",
+        "is_nullable": "NO"
+      },
+      {
+        "table_name": "conversations",
+        "column_name": "created_at",
+        "data_type": "timestamp with time zone",
+        "is_nullable": "NO"
+      },
+      {
+        "table_name": "conversations",
+        "column_name": "updated_at",
+        "data_type": "timestamp with time zone",
+        "is_nullable": "NO"
+      },
+      {
+        "table_name": "conversations",
+        "column_name": "needs_human",
+        "data_type": "boolean",
+        "is_nullable": "NO"
+      },
+      {
+        "table_name": "conversations",
+        "column_name": "sla_policy_id",
+        "data_type": "uuid",
+        "is_nullable": "YES"
+      },
+      {
+        "table_name": "conversations",
+        "column_name": "sla_first_response_at",
+        "data_type": "timestamp with time zone",
+        "is_nullable": "YES"
+      },
+      {
+        "table_name": "conversations",
+        "column_name": "sla_breached",
+        "data_type": "boolean",
+        "is_nullable": "NO"
+      },
+      {
+        "table_name": "conversations",
+        "column_name": "sla_deadline",
+        "data_type": "timestamp with time zone",
+        "is_nullable": "YES"
+      },
+      {
+        "table_name": "conversations",
+        "column_name": "pinned_at",
+        "data_type": "timestamp with time zone",
+        "is_nullable": "YES"
+      },
+      {
+        "table_name": "conversations",
+        "column_name": "muted_until",
+        "data_type": "timestamp with time zone",
+        "is_nullable": "YES"
+      },
+      {
+        "table_name": "conversations",
+        "column_name": "closed_at",
+        "data_type": "timestamp with time zone",
+        "is_nullable": "YES"
+      },
+      {
+        "table_name": "conversations",
+        "column_name": "archived_at",
+        "data_type": "timestamp with time zone",
+        "is_nullable": "YES"
+      },
+      {
+        "table_name": "conversations",
+        "column_name": "campaign_id",
+        "data_type": "uuid",
+        "is_nullable": "YES"
+      },
+      {
+        "table_name": "message_drafts",
+        "column_name": "id",
+        "data_type": "uuid",
+        "is_nullable": "NO"
+      },
+      {
+        "table_name": "message_drafts",
+        "column_name": "workspace_id",
+        "data_type": "uuid",
+        "is_nullable": "NO"
+      },
+      {
+        "table_name": "message_drafts",
+        "column_name": "conversation_id",
+        "data_type": "uuid",
+        "is_nullable": "NO"
+      },
+      {
+        "table_name": "message_drafts",
+        "column_name": "source",
+        "data_type": "text",
+        "is_nullable": "NO"
+      },
+      {
+        "table_name": "message_drafts",
+        "column_name": "agent_id",
+        "data_type": "uuid",
+        "is_nullable": "YES"
+      },
+      {
+        "table_name": "message_drafts",
+        "column_name": "content",
+        "data_type": "text",
+        "is_nullable": "NO"
+      },
+      {
+        "table_name": "message_drafts",
+        "column_name": "proposed_at",
+        "data_type": "timestamp with time zone",
+        "is_nullable": "NO"
+      },
+      {
+        "table_name": "message_drafts",
+        "column_name": "accepted_by",
+        "data_type": "uuid",
+        "is_nullable": "YES"
+      },
+      {
+        "table_name": "message_drafts",
+        "column_name": "accepted_at",
+        "data_type": "timestamp with time zone",
+        "is_nullable": "YES"
+      },
+      {
+        "table_name": "message_drafts",
+        "column_name": "status",
+        "data_type": "text",
+        "is_nullable": "NO"
+      },
+      {
+        "table_name": "message_drafts",
+        "column_name": "metadata",
+        "data_type": "jsonb",
+        "is_nullable": "NO"
+      },
+      {
+        "table_name": "message_drafts",
+        "column_name": "inbound_message_id",
+        "data_type": "uuid",
+        "is_nullable": "YES"
+      },
+      {
+        "table_name": "message_drafts",
+        "column_name": "agent_execution_id",
+        "data_type": "uuid",
+        "is_nullable": "YES"
+      },
+      {
+        "table_name": "message_drafts",
+        "column_name": "idempotency_key",
+        "data_type": "text",
+        "is_nullable": "YES"
+      },
+      {
+        "table_name": "message_drafts",
+        "column_name": "route",
+        "data_type": "text",
+        "is_nullable": "YES"
+      },
+      {
+        "table_name": "message_drafts",
+        "column_name": "intent",
+        "data_type": "text",
+        "is_nullable": "YES"
+      },
+      {
+        "table_name": "message_drafts",
+        "column_name": "confidence",
+        "data_type": "numeric",
+        "is_nullable": "YES"
+      },
+      {
+        "table_name": "message_drafts",
+        "column_name": "handoff_reason",
+        "data_type": "text",
+        "is_nullable": "YES"
+      },
+      {
+        "table_name": "message_drafts",
+        "column_name": "reviewed_by",
+        "data_type": "uuid",
+        "is_nullable": "YES"
+      },
+      {
+        "table_name": "message_drafts",
+        "column_name": "rejected_at",
+        "data_type": "timestamp with time zone",
+        "is_nullable": "YES"
+      },
+      {
+        "table_name": "message_drafts",
+        "column_name": "rejected_reason",
+        "data_type": "text",
+        "is_nullable": "YES"
+      },
+      {
+        "table_name": "message_drafts",
+        "column_name": "expires_at",
+        "data_type": "timestamp with time zone",
+        "is_nullable": "YES"
+      },
+      {
+        "table_name": "messages",
+        "column_name": "id",
+        "data_type": "uuid",
+        "is_nullable": "NO"
+      },
+      {
+        "table_name": "messages",
+        "column_name": "workspace_id",
+        "data_type": "uuid",
+        "is_nullable": "NO"
+      },
+      {
+        "table_name": "messages",
+        "column_name": "conversation_id",
+        "data_type": "uuid",
+        "is_nullable": "NO"
+      },
+      {
+        "table_name": "messages",
+        "column_name": "channel_id",
+        "data_type": "uuid",
+        "is_nullable": "NO"
+      },
+      {
+        "table_name": "messages",
+        "column_name": "contact_id",
+        "data_type": "uuid",
+        "is_nullable": "NO"
+      },
+      {
+        "table_name": "messages",
+        "column_name": "provider_message_id",
+        "data_type": "text",
+        "is_nullable": "YES"
+      },
+      {
+        "table_name": "messages",
+        "column_name": "client_message_id",
+        "data_type": "text",
+        "is_nullable": "YES"
+      },
+      {
+        "table_name": "messages",
+        "column_name": "direction",
+        "data_type": "USER-DEFINED",
+        "is_nullable": "NO"
+      },
+      {
+        "table_name": "messages",
+        "column_name": "status",
+        "data_type": "USER-DEFINED",
+        "is_nullable": "NO"
+      },
+      {
+        "table_name": "messages",
+        "column_name": "send_mode",
+        "data_type": "text",
+        "is_nullable": "NO"
+      },
+      {
+        "table_name": "messages",
+        "column_name": "author_label",
+        "data_type": "text",
+        "is_nullable": "NO"
+      },
+      {
+        "table_name": "messages",
+        "column_name": "body",
+        "data_type": "text",
+        "is_nullable": "NO"
+      },
+      {
+        "table_name": "messages",
+        "column_name": "template_name",
+        "data_type": "text",
+        "is_nullable": "YES"
+      },
+      {
+        "table_name": "messages",
+        "column_name": "payload",
+        "data_type": "jsonb",
+        "is_nullable": "NO"
+      },
+      {
+        "table_name": "messages",
+        "column_name": "error_code",
+        "data_type": "text",
+        "is_nullable": "YES"
+      },
+      {
+        "table_name": "messages",
+        "column_name": "created_at",
+        "data_type": "timestamp with time zone",
+        "is_nullable": "NO"
+      },
+      {
+        "table_name": "messages",
+        "column_name": "updated_at",
+        "data_type": "timestamp with time zone",
+        "is_nullable": "NO"
+      },
+      {
+        "table_name": "messages",
+        "column_name": "trace_id",
+        "data_type": "uuid",
+        "is_nullable": "YES"
+      },
+      {
+        "table_name": "messages",
+        "column_name": "search_vector",
+        "data_type": "tsvector",
+        "is_nullable": "YES"
+      },
+      {
+        "table_name": "messages",
+        "column_name": "media_type",
+        "data_type": "text",
+        "is_nullable": "YES"
+      },
+      {
+        "table_name": "messages",
+        "column_name": "media_url",
+        "data_type": "text",
+        "is_nullable": "YES"
+      },
+      {
+        "table_name": "messages",
+        "column_name": "media_s3_key",
+        "data_type": "text",
+        "is_nullable": "YES"
+      },
+      {
+        "table_name": "messages",
+        "column_name": "media_mime_type",
+        "data_type": "text",
+        "is_nullable": "YES"
+      },
+      {
+        "table_name": "messages",
+        "column_name": "media_sha256",
+        "data_type": "text",
+        "is_nullable": "YES"
+      },
+      {
+        "table_name": "messages",
+        "column_name": "media_caption",
+        "data_type": "text",
+        "is_nullable": "YES"
+      },
+      {
+        "table_name": "messages",
+        "column_name": "media_filename",
+        "data_type": "text",
+        "is_nullable": "YES"
+      },
+      {
+        "table_name": "messages",
+        "column_name": "media_size_bytes",
+        "data_type": "integer",
+        "is_nullable": "YES"
+      },
+      {
+        "table_name": "messages",
+        "column_name": "mm_ad_id",
+        "data_type": "text",
+        "is_nullable": "YES"
+      },
+      {
+        "table_name": "messages",
+        "column_name": "created_by",
+        "data_type": "uuid",
+        "is_nullable": "YES"
+      },
+      {
+        "table_name": "messages",
+        "column_name": "transcript",
+        "data_type": "jsonb",
+        "is_nullable": "YES"
+      },
+      {
+        "table_name": "outbox_jobs",
+        "column_name": "id",
+        "data_type": "uuid",
+        "is_nullable": "NO"
+      },
+      {
+        "table_name": "outbox_jobs",
+        "column_name": "workspace_id",
+        "data_type": "uuid",
+        "is_nullable": "NO"
+      },
+      {
+        "table_name": "outbox_jobs",
+        "column_name": "job_type",
+        "data_type": "text",
+        "is_nullable": "NO"
+      },
+      {
+        "table_name": "outbox_jobs",
+        "column_name": "status",
+        "data_type": "USER-DEFINED",
+        "is_nullable": "NO"
+      },
+      {
+        "table_name": "outbox_jobs",
+        "column_name": "priority",
+        "data_type": "smallint",
+        "is_nullable": "NO"
+      },
+      {
+        "table_name": "outbox_jobs",
+        "column_name": "scheduled_at",
+        "data_type": "timestamp with time zone",
+        "is_nullable": "NO"
+      },
+      {
+        "table_name": "outbox_jobs",
+        "column_name": "started_at",
+        "data_type": "timestamp with time zone",
+        "is_nullable": "YES"
+      },
+      {
+        "table_name": "outbox_jobs",
+        "column_name": "finished_at",
+        "data_type": "timestamp with time zone",
+        "is_nullable": "YES"
+      },
+      {
+        "table_name": "outbox_jobs",
+        "column_name": "attempt_count",
+        "data_type": "integer",
+        "is_nullable": "NO"
+      },
+      {
+        "table_name": "outbox_jobs",
+        "column_name": "max_attempts",
+        "data_type": "integer",
+        "is_nullable": "NO"
+      },
+      {
+        "table_name": "outbox_jobs",
+        "column_name": "dedupe_key",
+        "data_type": "text",
+        "is_nullable": "YES"
+      },
+      {
+        "table_name": "outbox_jobs",
+        "column_name": "payload",
+        "data_type": "jsonb",
+        "is_nullable": "NO"
+      },
+      {
+        "table_name": "outbox_jobs",
+        "column_name": "result",
+        "data_type": "jsonb",
+        "is_nullable": "NO"
+      },
+      {
+        "table_name": "outbox_jobs",
+        "column_name": "last_error",
+        "data_type": "text",
+        "is_nullable": "YES"
+      },
+      {
+        "table_name": "outbox_jobs",
+        "column_name": "created_at",
+        "data_type": "timestamp with time zone",
+        "is_nullable": "NO"
+      },
+      {
+        "table_name": "outbox_jobs",
+        "column_name": "updated_at",
+        "data_type": "timestamp with time zone",
+        "is_nullable": "NO"
+      },
+      {
+        "table_name": "outbox_jobs",
+        "column_name": "channel_id",
+        "data_type": "uuid",
+        "is_nullable": "YES"
+      },
+      {
+        "table_name": "outbox_jobs",
+        "column_name": "retry_after",
+        "data_type": "timestamp with time zone",
+        "is_nullable": "YES"
+      },
+      {
+        "table_name": "outbox_jobs",
+        "column_name": "attempts",
+        "data_type": "integer",
+        "is_nullable": "NO"
+      },
+      {
+        "table_name": "outbox_jobs",
+        "column_name": "trace_id",
+        "data_type": "uuid",
+        "is_nullable": "YES"
+      },
+      {
+        "table_name": "responder_runs",
+        "column_name": "id",
+        "data_type": "uuid",
+        "is_nullable": "NO"
+      },
+      {
+        "table_name": "responder_runs",
+        "column_name": "workspace_id",
+        "data_type": "uuid",
+        "is_nullable": "NO"
+      },
+      {
+        "table_name": "responder_runs",
+        "column_name": "conversation_id",
+        "data_type": "uuid",
+        "is_nullable": "NO"
+      },
+      {
+        "table_name": "responder_runs",
+        "column_name": "inbound_message_id",
+        "data_type": "uuid",
+        "is_nullable": "NO"
+      },
+      {
+        "table_name": "responder_runs",
+        "column_name": "agent_id",
+        "data_type": "uuid",
+        "is_nullable": "YES"
+      },
+      {
+        "table_name": "responder_runs",
+        "column_name": "agent_execution_id",
+        "data_type": "uuid",
+        "is_nullable": "YES"
+      },
+      {
+        "table_name": "responder_runs",
+        "column_name": "draft_id",
+        "data_type": "uuid",
+        "is_nullable": "YES"
+      },
+      {
+        "table_name": "responder_runs",
+        "column_name": "outbound_message_id",
+        "data_type": "uuid",
+        "is_nullable": "YES"
+      },
+      {
+        "table_name": "responder_runs",
+        "column_name": "outbox_job_id",
+        "data_type": "uuid",
+        "is_nullable": "YES"
+      },
+      {
+        "table_name": "responder_runs",
+        "column_name": "idempotency_key",
+        "data_type": "text",
+        "is_nullable": "NO"
+      },
+      {
+        "table_name": "responder_runs",
+        "column_name": "responder_type",
+        "data_type": "text",
+        "is_nullable": "NO"
+      },
+      {
+        "table_name": "responder_runs",
+        "column_name": "trigger_source",
+        "data_type": "text",
+        "is_nullable": "YES"
+      },
+      {
+        "table_name": "responder_runs",
+        "column_name": "finalizer_version",
+        "data_type": "text",
+        "is_nullable": "NO"
+      },
+      {
+        "table_name": "responder_runs",
+        "column_name": "responder_output_version",
+        "data_type": "text",
+        "is_nullable": "YES"
+      },
+      {
+        "table_name": "responder_runs",
+        "column_name": "agent_version",
+        "data_type": "text",
+        "is_nullable": "YES"
+      },
+      {
+        "table_name": "responder_runs",
+        "column_name": "provider",
+        "data_type": "text",
+        "is_nullable": "YES"
+      },
+      {
+        "table_name": "responder_runs",
+        "column_name": "model",
+        "data_type": "text",
+        "is_nullable": "YES"
+      },
+      {
+        "table_name": "responder_runs",
+        "column_name": "config_fingerprint",
+        "data_type": "text",
+        "is_nullable": "YES"
+      },
+      {
+        "table_name": "responder_runs",
+        "column_name": "config_snapshot",
+        "data_type": "jsonb",
+        "is_nullable": "NO"
+      },
+      {
+        "table_name": "responder_runs",
+        "column_name": "run_status",
+        "data_type": "text",
+        "is_nullable": "NO"
+      },
+      {
+        "table_name": "responder_runs",
+        "column_name": "finalizer_action",
+        "data_type": "text",
+        "is_nullable": "NO"
+      },
+      {
+        "table_name": "responder_runs",
+        "column_name": "route",
+        "data_type": "text",
+        "is_nullable": "YES"
+      },
+      {
+        "table_name": "responder_runs",
+        "column_name": "intent",
+        "data_type": "text",
+        "is_nullable": "YES"
+      },
+      {
+        "table_name": "responder_runs",
+        "column_name": "confidence",
+        "data_type": "numeric",
+        "is_nullable": "YES"
+      },
+      {
+        "table_name": "responder_runs",
+        "column_name": "qualification",
+        "data_type": "jsonb",
+        "is_nullable": "NO"
+      },
+      {
+        "table_name": "responder_runs",
+        "column_name": "attribution",
+        "data_type": "jsonb",
+        "is_nullable": "NO"
+      },
+      {
+        "table_name": "responder_runs",
+        "column_name": "policy_decisions",
+        "data_type": "jsonb",
+        "is_nullable": "NO"
+      },
+      {
+        "table_name": "responder_runs",
+        "column_name": "blocked_reasons",
+        "data_type": "ARRAY",
+        "is_nullable": "NO"
+      },
+      {
+        "table_name": "responder_runs",
+        "column_name": "handoff_required",
+        "data_type": "boolean",
+        "is_nullable": "NO"
+      },
+      {
+        "table_name": "responder_runs",
+        "column_name": "handoff_reason",
+        "data_type": "text",
+        "is_nullable": "YES"
+      },
+      {
+        "table_name": "responder_runs",
+        "column_name": "safety_reasons",
+        "data_type": "ARRAY",
+        "is_nullable": "NO"
+      },
+      {
+        "table_name": "responder_runs",
+        "column_name": "input_tokens",
+        "data_type": "integer",
+        "is_nullable": "NO"
+      },
+      {
+        "table_name": "responder_runs",
+        "column_name": "output_tokens",
+        "data_type": "integer",
+        "is_nullable": "NO"
+      },
+      {
+        "table_name": "responder_runs",
+        "column_name": "total_tokens",
+        "data_type": "integer",
+        "is_nullable": "NO"
+      },
+      {
+        "table_name": "responder_runs",
+        "column_name": "cost_usd_micros",
+        "data_type": "bigint",
+        "is_nullable": "NO"
+      },
+      {
+        "table_name": "responder_runs",
+        "column_name": "latency_ms",
+        "data_type": "integer",
+        "is_nullable": "YES"
+      },
+      {
+        "table_name": "responder_runs",
+        "column_name": "review_outcome",
+        "data_type": "text",
+        "is_nullable": "NO"
+      },
+      {
+        "table_name": "responder_runs",
+        "column_name": "reviewed_by",
+        "data_type": "uuid",
+        "is_nullable": "YES"
+      },
+      {
+        "table_name": "responder_runs",
+        "column_name": "reviewed_at",
+        "data_type": "timestamp with time zone",
+        "is_nullable": "YES"
+      },
+      {
+        "table_name": "responder_runs",
+        "column_name": "accepted_at",
+        "data_type": "timestamp with time zone",
+        "is_nullable": "YES"
+      },
+      {
+        "table_name": "responder_runs",
+        "column_name": "rejected_reason",
+        "data_type": "text",
+        "is_nullable": "YES"
+      },
+      {
+        "table_name": "responder_runs",
+        "column_name": "edited",
+        "data_type": "boolean",
+        "is_nullable": "NO"
+      },
+      {
+        "table_name": "responder_runs",
+        "column_name": "edit_distance",
+        "data_type": "integer",
+        "is_nullable": "YES"
+      },
+      {
+        "table_name": "responder_runs",
+        "column_name": "edit_distance_ratio",
+        "data_type": "numeric",
+        "is_nullable": "YES"
+      },
+      {
+        "table_name": "responder_runs",
+        "column_name": "draft_content_sha256",
+        "data_type": "text",
+        "is_nullable": "YES"
+      },
+      {
+        "table_name": "responder_runs",
+        "column_name": "accepted_content_sha256",
+        "data_type": "text",
+        "is_nullable": "YES"
+      },
+      {
+        "table_name": "responder_runs",
+        "column_name": "draft_content_chars",
+        "data_type": "integer",
+        "is_nullable": "YES"
+      },
+      {
+        "table_name": "responder_runs",
+        "column_name": "accepted_content_chars",
+        "data_type": "integer",
+        "is_nullable": "YES"
+      },
+      {
+        "table_name": "responder_runs",
+        "column_name": "error_type",
+        "data_type": "text",
+        "is_nullable": "YES"
+      },
+      {
+        "table_name": "responder_runs",
+        "column_name": "error_message",
+        "data_type": "text",
+        "is_nullable": "YES"
+      },
+      {
+        "table_name": "responder_runs",
+        "column_name": "metadata",
+        "data_type": "jsonb",
+        "is_nullable": "NO"
+      },
+      {
+        "table_name": "responder_runs",
+        "column_name": "started_at",
+        "data_type": "timestamp with time zone",
+        "is_nullable": "NO"
+      },
+      {
+        "table_name": "responder_runs",
+        "column_name": "completed_at",
+        "data_type": "timestamp with time zone",
+        "is_nullable": "YES"
+      },
+      {
+        "table_name": "responder_runs",
+        "column_name": "created_at",
+        "data_type": "timestamp with time zone",
+        "is_nullable": "NO"
+      },
+      {
+        "table_name": "responder_runs",
+        "column_name": "updated_at",
+        "data_type": "timestamp with time zone",
+        "is_nullable": "NO"
+      },
+      {
+        "table_name": "webhook_events",
+        "column_name": "id",
+        "data_type": "uuid",
+        "is_nullable": "NO"
+      },
+      {
+        "table_name": "webhook_events",
+        "column_name": "workspace_id",
+        "data_type": "uuid",
+        "is_nullable": "NO"
+      },
+      {
+        "table_name": "webhook_events",
+        "column_name": "channel_id",
+        "data_type": "uuid",
+        "is_nullable": "YES"
+      },
+      {
+        "table_name": "webhook_events",
+        "column_name": "direction",
+        "data_type": "USER-DEFINED",
+        "is_nullable": "NO"
+      },
+      {
+        "table_name": "webhook_events",
+        "column_name": "source",
+        "data_type": "text",
+        "is_nullable": "NO"
+      },
+      {
+        "table_name": "webhook_events",
+        "column_name": "topic",
+        "data_type": "text",
+        "is_nullable": "YES"
+      },
+      {
+        "table_name": "webhook_events",
+        "column_name": "delivery_id",
+        "data_type": "text",
+        "is_nullable": "YES"
+      },
+      {
+        "table_name": "webhook_events",
+        "column_name": "dedupe_key",
+        "data_type": "text",
+        "is_nullable": "YES"
+      },
+      {
+        "table_name": "webhook_events",
+        "column_name": "signature_header",
+        "data_type": "text",
+        "is_nullable": "YES"
+      },
+      {
+        "table_name": "webhook_events",
+        "column_name": "signature_valid",
+        "data_type": "boolean",
+        "is_nullable": "NO"
+      },
+      {
+        "table_name": "webhook_events",
+        "column_name": "request_headers",
+        "data_type": "jsonb",
+        "is_nullable": "NO"
+      },
+      {
+        "table_name": "webhook_events",
+        "column_name": "raw_body",
+        "data_type": "text",
+        "is_nullable": "YES"
+      },
+      {
+        "table_name": "webhook_events",
+        "column_name": "payload",
+        "data_type": "jsonb",
+        "is_nullable": "NO"
+      },
+      {
+        "table_name": "webhook_events",
+        "column_name": "processing_status",
+        "data_type": "USER-DEFINED",
+        "is_nullable": "NO"
+      },
+      {
+        "table_name": "webhook_events",
+        "column_name": "attempt_count",
+        "data_type": "integer",
+        "is_nullable": "NO"
+      },
+      {
+        "table_name": "webhook_events",
+        "column_name": "last_error",
+        "data_type": "text",
+        "is_nullable": "YES"
+      },
+      {
+        "table_name": "webhook_events",
+        "column_name": "received_at",
+        "data_type": "timestamp with time zone",
+        "is_nullable": "NO"
+      },
+      {
+        "table_name": "webhook_events",
+        "column_name": "processed_at",
+        "data_type": "timestamp with time zone",
+        "is_nullable": "YES"
+      },
+      {
+        "table_name": "webhook_events",
+        "column_name": "dead_letter_at",
+        "data_type": "timestamp with time zone",
+        "is_nullable": "YES"
+      },
+      {
+        "table_name": "webhook_events",
+        "column_name": "trace_id",
+        "data_type": "uuid",
+        "is_nullable": "YES"
+      }
+    ],
+    "counts": [
+      {
+        "table_name": "conversations",
+        "rows": 13254
+      },
+      {
+        "table_name": "message_drafts",
+        "rows": 0
+      },
+      {
+        "table_name": "messages",
+        "rows": 42467
+      },
+      {
+        "table_name": "outbox_jobs",
+        "rows": 113549
+      },
+      {
+        "table_name": "responder_runs",
+        "rows": 0
+      },
+      {
+        "table_name": "webhook_events",
+        "rows": 84188
+      }
+    ],
+    "outbox_status": [
+      {
+        "status": "completed",
+        "rows": 108874
+      },
+      {
+        "status": "cancelled",
+        "rows": 3534
+      },
+      {
+        "status": "failed",
+        "rows": 1141
+      }
+    ],
+    "message_drafts_status": [],
+    "responder_runs_recent": [
+      {
+        "rows_with_conversation": 0
+      }
+    ]
+  },
+  "candidate_assessment": {
+    "outbox_jobs_pending_due_priority_idx": {
+      "exact_name_exists": false,
+      "related_indexes": [
+        {
+          "indexname": "idx_outbox_jobs_status_schedule",
+          "indexdef": "CREATE INDEX idx_outbox_jobs_status_schedule ON public.outbox_jobs USING btree (status, scheduled_at, priority)",
+          "matched_columns": 3,
+          "predicate_match": false
+        }
+      ],
+      "related_count": 1
+    },
+    "messages_workspace_conversation_time_idx": {
+      "exact_name_exists": false,
+      "related_indexes": [
+        {
+          "indexname": "idx_messages_conversation_created",
+          "indexdef": "CREATE INDEX idx_messages_conversation_created ON public.messages USING btree (conversation_id, created_at DESC)",
+          "matched_columns": 2,
+          "predicate_match": true
+        },
+        {
+          "indexname": "idx_messages_created_at",
+          "indexdef": "CREATE INDEX idx_messages_created_at ON public.messages USING btree (workspace_id, created_at)",
+          "matched_columns": 2,
+          "predicate_match": true
+        },
+        {
+          "indexname": "idx_messages_workspace_status",
+          "indexdef": "CREATE INDEX idx_messages_workspace_status ON public.messages USING btree (workspace_id, status, created_at DESC)",
+          "matched_columns": 2,
+          "predicate_match": true
+        },
+        {
+          "indexname": "messages_widget_client_message_key",
+          "indexdef": "CREATE UNIQUE INDEX messages_widget_client_message_key ON public.messages USING btree (workspace_id, conversation_id, channel_id, client_message_id) WHERE ((client_message_id IS NOT NULL) AND (provider_message_id ~~ 'website_widget:%'::text))",
+          "matched_columns": 2,
+          "predicate_match": true
+        }
+      ],
+      "related_count": 4
+    },
+    "conversations_workspace_status_last_message_idx": {
+      "exact_name_exists": false,
+      "related_indexes": [
+        {
+          "indexname": "conversations_workspace_archived_idx",
+          "indexdef": "CREATE INDEX conversations_workspace_archived_idx ON public.conversations USING btree (workspace_id, archived_at, last_message_at DESC)",
+          "matched_columns": 2,
+          "predicate_match": true
+        },
+        {
+          "indexname": "conversations_workspace_campaign_idx",
+          "indexdef": "CREATE INDEX conversations_workspace_campaign_idx ON public.conversations USING btree (workspace_id, campaign_id, last_message_at DESC) WHERE (campaign_id IS NOT NULL)",
+          "matched_columns": 2,
+          "predicate_match": true
+        },
+        {
+          "indexname": "idx_conversations_last_message",
+          "indexdef": "CREATE INDEX idx_conversations_last_message ON public.conversations USING btree (workspace_id, last_message_at DESC)",
+          "matched_columns": 2,
+          "predicate_match": true
+        },
+        {
+          "indexname": "idx_conversations_workspace_status",
+          "indexdef": "CREATE INDEX idx_conversations_workspace_status ON public.conversations USING btree (workspace_id, status)",
+          "matched_columns": 2,
+          "predicate_match": true
+        }
+      ],
+      "related_count": 4
+    },
+    "webhook_events_workspace_channel_time_idx": {
+      "exact_name_exists": false,
+      "related_indexes": [
+        {
+          "indexname": "idx_webhook_events_workspace_received",
+          "indexdef": "CREATE INDEX idx_webhook_events_workspace_received ON public.webhook_events USING btree (workspace_id, received_at DESC)",
+          "matched_columns": 2,
+          "predicate_match": true
+        }
+      ],
+      "related_count": 1
+    },
+    "responder_runs_workspace_conversation_time_idx": {
+      "exact_name_exists": false,
+      "related_indexes": [],
+      "related_count": 0
+    },
+    "message_drafts_workspace_status_time_idx": {
+      "exact_name_exists": false,
+      "related_indexes": [],
+      "related_count": 0
+    }
+  },
+  "explain_before": {
+    "outbox_claim_like": [
+      {
+        "Plan": {
+          "Node Type": "Limit",
+          "Parallel Aware": false,
+          "Async Capable": false,
+          "Startup Cost": 2.65,
+          "Total Cost": 2.65,
+          "Plan Rows": 1,
+          "Plan Width": 26,
+          "Plans": [
+            {
+              "Node Type": "Sort",
+              "Parent Relationship": "Outer",
+              "Parallel Aware": false,
+              "Async Capable": false,
+              "Startup Cost": 2.65,
+              "Total Cost": 2.65,
+              "Plan Rows": 1,
+              "Plan Width": 26,
+              "Sort Key": [
+                "priority",
+                "scheduled_at"
+              ],
+              "Plans": [
+                {
+                  "Node Type": "Index Scan",
+                  "Parent Relationship": "Outer",
+                  "Parallel Aware": false,
+                  "Async Capable": false,
+                  "Scan Direction": "Forward",
+                  "Index Name": "idx_outbox_jobs_status_schedule",
+                  "Relation Name": "outbox_jobs",
+                  "Alias": "outbox_jobs",
+                  "Startup Cost": 0.42,
+                  "Total Cost": 2.64,
+                  "Plan Rows": 1,
+                  "Plan Width": 26,
+                  "Index Cond": "((status = 'pending'::outbox_job_status) AND (scheduled_at <= now()))"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "message_timeline_like": [
+      {
+        "Plan": {
+          "Node Type": "Limit",
+          "Parallel Aware": false,
+          "Async Capable": false,
+          "Startup Cost": 0.63,
+          "Total Cost": 6.21,
+          "Plan Rows": 1,
+          "Plan Width": 24,
+          "Plans": [
+            {
+              "Node Type": "Limit",
+              "Parent Relationship": "InitPlan",
+              "Subplan Name": "InitPlan 1",
+              "Parallel Aware": false,
+              "Async Capable": false,
+              "Startup Cost": 0.0,
+              "Total Cost": 0.17,
+              "Plan Rows": 1,
+              "Plan Width": 16,
+              "Plans": [
+                {
+                  "Node Type": "Seq Scan",
+                  "Parent Relationship": "Outer",
+                  "Parallel Aware": false,
+                  "Async Capable": false,
+                  "Relation Name": "messages",
+                  "Alias": "messages_1",
+                  "Startup Cost": 0.0,
+                  "Total Cost": 7037.18,
+                  "Plan Rows": 41918,
+                  "Plan Width": 16
+                }
+              ]
+            },
+            {
+              "Node Type": "Limit",
+              "Parent Relationship": "InitPlan",
+              "Subplan Name": "InitPlan 2",
+              "Parallel Aware": false,
+              "Async Capable": false,
+              "Startup Cost": 0.0,
+              "Total Cost": 0.17,
+              "Plan Rows": 1,
+              "Plan Width": 16,
+              "Plans": [
+                {
+                  "Node Type": "Seq Scan",
+                  "Parent Relationship": "Outer",
+                  "Parallel Aware": false,
+                  "Async Capable": false,
+                  "Relation Name": "messages",
+                  "Alias": "messages_2",
+                  "Startup Cost": 0.0,
+                  "Total Cost": 7037.18,
+                  "Plan Rows": 41918,
+                  "Plan Width": 16
+                }
+              ]
+            },
+            {
+              "Node Type": "Index Scan",
+              "Parent Relationship": "Outer",
+              "Parallel Aware": false,
+              "Async Capable": false,
+              "Scan Direction": "Forward",
+              "Index Name": "idx_messages_conversation_created",
+              "Relation Name": "messages",
+              "Alias": "messages",
+              "Startup Cost": 0.29,
+              "Total Cost": 5.87,
+              "Plan Rows": 1,
+              "Plan Width": 24,
+              "Index Cond": "(conversation_id = (InitPlan 2).col1)",
+              "Filter": "(workspace_id = (InitPlan 1).col1)"
+            }
+          ]
+        }
+      }
+    ],
+    "webhook_timeline_like": [
+      {
+        "Plan": {
+          "Node Type": "Limit",
+          "Parallel Aware": false,
+          "Async Capable": false,
+          "Startup Cost": 0.7,
+          "Total Cost": 27.6,
+          "Plan Rows": 50,
+          "Plan Width": 24,
+          "Plans": [
+            {
+              "Node Type": "Limit",
+              "Parent Relationship": "InitPlan",
+              "Subplan Name": "InitPlan 1",
+              "Parallel Aware": false,
+              "Async Capable": false,
+              "Startup Cost": 0.0,
+              "Total Cost": 0.28,
+              "Plan Rows": 1,
+              "Plan Width": 16,
+              "Plans": [
+                {
+                  "Node Type": "Seq Scan",
+                  "Parent Relationship": "Outer",
+                  "Parallel Aware": false,
+                  "Async Capable": false,
+                  "Relation Name": "webhook_events",
+                  "Alias": "webhook_events_1",
+                  "Startup Cost": 0.0,
+                  "Total Cost": 23473.04,
+                  "Plan Rows": 84104,
+                  "Plan Width": 16
+                }
+              ]
+            },
+            {
+              "Node Type": "Index Scan",
+              "Parent Relationship": "Outer",
+              "Parallel Aware": false,
+              "Async Capable": false,
+              "Scan Direction": "Forward",
+              "Index Name": "idx_webhook_events_workspace_received",
+              "Relation Name": "webhook_events",
+              "Alias": "webhook_events",
+              "Startup Cost": 0.42,
+              "Total Cost": 9052.0,
+              "Plan Rows": 16821,
+              "Plan Width": 24,
+              "Index Cond": "(workspace_id = (InitPlan 1).col1)"
+            }
+          ]
+        }
+      }
+    ],
+    "message_drafts_review_like": {
+      "error": "column \"created_at\" does not exist\nLINE 3: select id, created_at\n                   ^\nHINT:  Perhaps you meant to reference the column \"message_drafts.accepted_at\".\n"
+    }
+  }
+}

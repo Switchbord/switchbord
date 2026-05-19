@@ -4,6 +4,12 @@ All notable repository-level releases are tracked here. Dates are derived from t
 
 ## Unreleased
 
+## v0.16.19 — 2026-05-19
+
+- **perf(db):** add targeted hot-path indexes for tenant-scoped message timelines, channel-scoped webhook timelines, and responder-run conversation history.
+- **docs(db):** add the BORD-718 live index preflight with row counts, candidate-index decisions, and EXPLAIN evidence for worker claim, message timeline, and webhook timeline paths.
+- **chore(release):** bump Switchbord to v0.16.19 for the first hot-path index hardening slice.
+
 ## v0.16.18 — 2026-05-19
 
 - **feat(worker):** add the `connector.draft_run` worker runtime for calling draft-only external agents such as gb-agent and persisting validated responses through the connector draft-run finalizer.
