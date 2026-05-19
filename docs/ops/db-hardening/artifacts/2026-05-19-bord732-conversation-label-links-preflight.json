@@ -1,0 +1,131 @@
+{
+  "generated_at": "2026-05-19T20:12:41Z",
+  "linear_issue": "BORD-732",
+  "target_table": "public.conversation_label_links",
+  "source": "live production Supabase catalog/aggregate queries; no row-level PII samples",
+  "base_commit": "03d31487124df0eeaecd9db0878d681d503d14a7",
+  "repo_version": "0.16.26",
+  "metrics": {
+    "total_rows": 17292,
+    "missing_conversation_rows": 0,
+    "missing_label_rows": 0,
+    "cross_workspace_parent_rows": 0,
+    "distinct_parent_workspaces": 1,
+    "workspace_column_count": 0
+  },
+  "columns": [
+    {
+      "column_name": "conversation_id",
+      "data_type": "uuid",
+      "is_nullable": "NO",
+      "column_default": null
+    },
+    {
+      "column_name": "label_id",
+      "data_type": "uuid",
+      "is_nullable": "NO",
+      "column_default": null
+    }
+  ],
+  "constraints": [
+    {
+      "constraint_name": "2200_35852_1_not_null",
+      "constraint_type": "CHECK",
+      "check_clause": "conversation_id IS NOT NULL",
+      "definition": null
+    },
+    {
+      "constraint_name": "2200_35852_2_not_null",
+      "constraint_type": "CHECK",
+      "check_clause": "label_id IS NOT NULL",
+      "definition": null
+    },
+    {
+      "constraint_name": "conversation_label_links_conversation_id_fkey",
+      "constraint_type": "FOREIGN KEY",
+      "check_clause": null,
+      "definition": "FOREIGN KEY (conversation_id) REFERENCES conversations(id) ON DELETE CASCADE"
+    },
+    {
+      "constraint_name": "conversation_label_links_label_id_fkey",
+      "constraint_type": "FOREIGN KEY",
+      "check_clause": null,
+      "definition": "FOREIGN KEY (label_id) REFERENCES conversation_labels(id) ON DELETE CASCADE"
+    },
+    {
+      "constraint_name": "conversation_label_links_pkey",
+      "constraint_type": "PRIMARY KEY",
+      "check_clause": null,
+      "definition": "PRIMARY KEY (conversation_id, label_id)"
+    }
+  ],
+  "indexes": [
+    {
+      "indexname": "conversation_label_links_conversation_id_idx",
+      "indexdef": "CREATE INDEX conversation_label_links_conversation_id_idx ON public.conversation_label_links USING btree (conversation_id)"
+    },
+    {
+      "indexname": "conversation_label_links_label_id_idx",
+      "indexdef": "CREATE INDEX conversation_label_links_label_id_idx ON public.conversation_label_links USING btree (label_id)"
+    },
+    {
+      "indexname": "conversation_label_links_pkey",
+      "indexdef": "CREATE UNIQUE INDEX conversation_label_links_pkey ON public.conversation_label_links USING btree (conversation_id, label_id)"
+    }
+  ],
+  "policies": [
+    {
+      "policyname": "Workspace members can delete conversation label links",
+      "cmd": "DELETE",
+      "qual": "(conversation_id IN ( SELECT c.id\n   FROM conversations c\n  WHERE (c.workspace_id IN ( SELECT workspace_members.workspace_id\n           FROM workspace_members\n          WHERE (workspace_members.user_id = auth.uid())))))",
+      "with_check": null
+    },
+    {
+      "policyname": "Workspace members can insert conversation label links",
+      "cmd": "INSERT",
+      "qual": null,
+      "with_check": "((conversation_id IN ( SELECT c.id\n   FROM conversations c\n  WHERE (c.workspace_id IN ( SELECT workspace_members.workspace_id\n           FROM workspace_members\n          WHERE (workspace_members.user_id = auth.uid()))))) AND (label_id IN ( SELECT l.id\n   FROM conversation_labels l\n  WHERE (l.workspace_id IN ( SELECT workspace_members.workspace_id\n           FROM workspace_members\n          WHERE (workspace_members.user_id = auth.uid()))))))"
+    },
+    {
+      "policyname": "Workspace members can read conversation label links",
+      "cmd": "SELECT",
+      "qual": "(conversation_id IN ( SELECT c.id\n   FROM conversations c\n  WHERE (c.workspace_id IN ( SELECT workspace_members.workspace_id\n           FROM workspace_members\n          WHERE (workspace_members.user_id = auth.uid())))))",
+      "with_check": null
+    }
+  ],
+  "triggers": [],
+  "parent_composite_indexes": [
+    {
+      "schemaname": "public",
+      "tablename": "conversations",
+      "indexname": "conversations_workspace_id_id_unique",
+      "indexdef": "CREATE UNIQUE INDEX conversations_workspace_id_id_unique ON public.conversations USING btree (workspace_id, id)"
+    }
+  ],
+  "parent_columns": [
+    {
+      "table_name": "conversation_labels",
+      "column_name": "id",
+      "data_type": "uuid",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "conversation_labels",
+      "column_name": "workspace_id",
+      "data_type": "uuid",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "conversations",
+      "column_name": "id",
+      "data_type": "uuid",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "conversations",
+      "column_name": "workspace_id",
+      "data_type": "uuid",
+      "is_nullable": "NO"
+    }
+  ]
+}
