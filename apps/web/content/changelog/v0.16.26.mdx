@@ -1,0 +1,25 @@
+---
+title: v0.16.26
+date: 2026-05-19
+version: v0.16.26
+summary: gb-agent connector human_review drafts now render a review-only handoff preview card in the inbox, gated behind a feature flag.
+---
+
+## What's new
+
+- **gb-agent handoff preview**: drafts whose route is `human_review` now surface their connector evidence and proposed-review actions in a restrained amber card in the existing pending-draft area. No Accept/Send button, no side-effect buttons, no customer-visible body — review-only by construction.
+- **Feature flag**: rendering is gated by `inbox.gbAgentHandoffPreview` (default OFF, env override `NEXT_PUBLIC_FLAG_INBOX_GB_AGENT_HANDOFF_PREVIEW=1`). When OFF, the existing thin "Human review" badge behavior is preserved exactly.
+- **Pure mapper**: `apps/app/lib/connector-draft-preview.ts` normalizes `message_drafts.metadata` into a render-ready preview shape. Drops side-effect-only fields, non-https/userinfo evidence URLs, and any connector-secret-sensitive fields. Throw-safe on malformed metadata.
+- **Docs**: new `/platform/gb-agent-connector` page documents the connector at a high level, the two card variants, and the dry-run boundary that guarantees no autosend, no CRM writes, and no queue/unread mutations from the connector itself.
+
+## Why
+
+The connector worker already persists GBCA `connector_draft_run_response_v1` payloads into `message_drafts.metadata` and `responder_runs.metadata`. For `draft_reply` runs the operator gets the existing AI draft card. For `human_review` runs there is no sendable body, only evidence and proposed actions — and until now the inbox showed a thin "Human review" badge with no preview content. This slice gives the operator something to look at without introducing any side-effect buttons or autosend paths.
+
+## Out of scope
+
+- No API contract changes (`connector_draft_run_response_v1` untouched).
+- No database migrations or schema changes.
+- No new realtime channels (reuses the existing `message_drafts` subscription).
+- No mobile inbox layout changes.
+- No per-action buttons (mark unread, assign queue, create operator task) — those would be live effects and ownership is still being coordinated.

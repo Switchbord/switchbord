@@ -4,6 +4,14 @@ All notable repository-level releases are tracked here. Dates are derived from t
 
 ## Unreleased
 
+## v0.16.26 — 2026-05-19
+
+- **feat(integrations):** render a review-only handoff preview card for gb-agent connector drafts whose route is `human_review`. The new `apps/app/lib/connector-draft-preview.ts` pure mapper normalizes `message_drafts.metadata` (already populated by the connector worker — no API or schema changes) into a render-ready shape, dropping side-effect-only fields, non-https/userinfo evidence URLs, and any connector-secret-sensitive fields. The new `GbAgentHandoffPreviewCard` component (amber accent, no Accept/Send, no side-effect buttons, no customer-visible body) surfaces the handoff packet, review-only proposed actions, and capped evidence references inside the existing pending-draft container.
+- **feat(feature-flags):** add the `inbox.gbAgentHandoffPreview` flag (default OFF, env override `NEXT_PUBLIC_FLAG_INBOX_GB_AGENT_HANDOFF_PREVIEW=1`) and a typed `useFeatureFlag(key)` helper. Variant B renders only when the flag is ON; the existing thin "Human review" badge is preserved exactly when OFF. Flippable per-deployment without code changes.
+- **test(app):** 15 mapper tests (null on non-connector drafts, kind resolution, JSON handoff-packet parse + clamp, https/userinfo URL filtering, proposedActions filter, evidence cap, throw-safety on malformed metadata) and 11 component tests (subtitle/badges, conditional packet sections, review-only chips, evidence truncation, dismiss callback, no Accept/Send button, no customer-visible body, flag-OFF asserts Variant B is absent, flag-ON asserts it renders).
+- **docs:** new `apps/docs/platform/gb-agent-connector.mdx` describing the connector at a high level, the two card variants, the dry-run boundary (no autosend, no CRM writes, no queue/unread mutations from the connector, all effects are manual operator actions), and the Settings/Vault flow. Runbook gains a gb-agent connector triage section; Mintlify nav updated.
+- **ops:** additive slice — no database migrations, no API contract changes (`connector_draft_run_response_v1` untouched), no new realtime channels, no mobile layout changes.
+
 ## v0.16.25 — 2026-05-19
 
 - **feat(worker):** add `WORKER_DISPATCH_CONCURRENCY` env (default 1, range 1-64) and spawn N independent polling loops in `startWorker`. The DB-side `claim_next_outbox_job` already uses `SELECT FOR UPDATE SKIP LOCKED` so concurrent loops are race-safe. Default keeps current behaviour; tune higher (4-8) on Railway for faster backlog drain after a worker crash or pool incident. Loop-level error swallow plus 25 ms × loopId stagger keeps logs readable and prevents a thrown cycle from silently killing a loop.
