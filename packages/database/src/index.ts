@@ -45,6 +45,15 @@ export {
 	rejectDraftInSupabase,
 	runCampaignResponderDraftInSupabase,
 } from "./adapters/campaign-responder-drafts";
+export type {
+	ConnectorDraftRunRecordInput,
+	ConnectorDraftRunRecordResult,
+} from "./adapters/connector-draft-runs";
+export {
+	CONNECTOR_DRAFT_RUN_FINALIZER_VERSION,
+	DEFAULT_CONNECTOR_DRAFT_RUN_VERSION,
+	recordConnectorDraftRunInSupabase,
+} from "./adapters/connector-draft-runs";
 // BORD-353: Contact CSV import processor (used by outbox dispatcher + route handlers).
 export {
 	CONTACT_IMPORTS_DEFAULT_BUCKET,
