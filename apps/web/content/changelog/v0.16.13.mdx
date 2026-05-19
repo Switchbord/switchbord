@@ -1,12 +1,16 @@
 ---
 title: v0.16.13
-date: 2026-05-19
 version: v0.16.13
-summary: Persists draft-only connector run outcomes for external agents such as gb-agent.
+date: 2026-05-18
+summary: Enforce tenant resolution for stored webhook events.
 ---
 
 ## What's new
 
-- Persisted external connector draft-run responses into the existing `message_drafts` and `responder_runs` operator-review surfaces, avoiding new tables while keeping WhatsApp sends human-approved.
-- Hardened connector run recording by validating response `connectorId`/`runId` against the trusted caller input before any write, keeping external run IDs out of internal UUID/FK fields, and deduping through `responder_runs` first.
-- Added database adapter regression coverage for idempotent draft creation, non-draft outcomes, no-draft replay safety, route/body mismatches, and invalid `agent_execution_id` UUID usage.
+- Enforced `public.webhook_events.workspace_id` as `NOT NULL` after a live preflight confirmed there are no unresolved webhook event rows.
+
+## Security and operations
+
+- This closes the only nullable tenant key identified in the DB hardening sweep.
+- The migration fails closed if any environment still contains unresolved webhook events.
+- Stored webhook events must now always be tenant-resolved; unresolved raw webhooks should be rejected or staged outside the tenant-scoped table.
