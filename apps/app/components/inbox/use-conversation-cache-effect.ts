@@ -1,15 +1,11 @@
 "use client";
 
-// BORD-512 Phase 3: when the operator changes the selected
-// conversation, prime the message thread from the local cache (if the
-// flag is on) and reconcile against the network in the background.
-//
-// Both behaviours are gated:
-//   - inboxLocalCacheEnabled         → serve from cache
-//   - inboxLocalCacheMetricsEnabled  → shadow-mode harness + PostHog events
-//
-// Production reads default both to OFF, so this hook is a strict
-// no-op-with-pass-through to refreshConversations until enabled.
+// BORD-512/BORD-513 + P0 thread-history hardening: when the operator
+// changes the selected conversation, keep the envelope refresh path alive,
+// optionally seed/persist through Dexie, and always preserve a direct
+// selected-thread network history path. Cache flags may disable IndexedDB
+// persistence/metrics; they must not disable `/messages` loading for the
+// selected thread.
 
 import type { Message } from "@repo/domain";
 import { useEffect, useMemo, useRef } from "react";
@@ -28,6 +24,22 @@ import type { InboxCacheStore } from "@/lib/inbox-cache/types";
 import { _internals as cachedConversationInternals } from "@/lib/inbox-cache/use-cached-conversation";
 
 const DIVERGENCE_THROTTLE_MS = 60_000;
+const DEFAULT_THREAD_HISTORY_LIMIT = 200;
+
+type MessageHistoryPayload = {
+	readonly messages?: readonly Message[];
+	readonly pageInfo?: {
+		readonly hasMoreBefore?: boolean;
+		readonly latestWatermark?: {
+			readonly createdAt: string;
+			readonly id: string;
+		} | null;
+		readonly latestUpdatedWatermark?: {
+			readonly updatedAt: string;
+			readonly id: string;
+		} | null;
+	};
+};
 
 export interface UseConversationCacheEffectInput {
 	readonly workspaceId: string | null | undefined;
@@ -56,6 +68,31 @@ const nowMs = () =>
 	typeof performance !== "undefined" && typeof performance.now === "function"
 		? performance.now()
 		: Date.now();
+
+const fetchSelectedThreadMessages = async ({
+	conversationId,
+	fetchImpl,
+}: {
+	readonly conversationId: string;
+	readonly fetchImpl?: typeof fetch;
+}): Promise<readonly Message[]> => {
+	const url = `/api/inbox/conversations/${encodeURIComponent(
+		conversationId,
+	)}/messages?limit=${DEFAULT_THREAD_HISTORY_LIMIT}`;
+	let response: Response;
+	try {
+		response = await (fetchImpl ?? fetch)(url, { cache: "no-store" });
+	} catch {
+		return [];
+	}
+	if (!response.ok) return [];
+	try {
+		const payload = (await response.json()) as MessageHistoryPayload;
+		return payload.messages ?? [];
+	} catch {
+		return [];
+	}
+};
 
 export const useConversationCacheEffect = (
 	input: UseConversationCacheEffectInput,
@@ -116,10 +153,6 @@ export const useConversationCacheEffect = (
 		void isIndexedDBAvailable;
 
 		const flags = getInboxCacheFlags();
-		if (!flags.enabled && !flags.metrics) {
-			// Production default: nothing to do.
-			return;
-		}
 
 		const tokenSlot = requestTokenRef.current;
 		const nextToken = tokenSlot.token + 1;
@@ -131,6 +164,7 @@ export const useConversationCacheEffect = (
 		const scope = { workspaceId, cacheOwnerId, conversationId };
 
 		const runCachePath = async (): Promise<readonly Message[] | null> => {
+			if (!flags.enabled && !flags.metrics) return [];
 			const startedAt = nowMs();
 			let cachedRecords: Awaited<
 				ReturnType<typeof getConversationMessagesFromCache>
@@ -213,6 +247,12 @@ export const useConversationCacheEffect = (
 					// Defensive: fall through to the network-result fallback below.
 				}
 				if (!appliedFromCache && isCurrent()) {
+					captureCacheEvent("inbox_thread_cache_read_empty_after_write", {
+						workspace_id: scope.workspaceId,
+						message_count_bucket: messagesPropertyBucket(
+							result.newMessages.length,
+						),
+					});
 					// IndexedDB re-read returned nothing — apply the network
 					// fetch result directly so operators always see history.
 					applyRef.current(scope.conversationId, result.newMessages);
@@ -262,6 +302,21 @@ export const useConversationCacheEffect = (
 		void (async () => {
 			const cachedMessages = await runCachePath();
 			if (!isCurrent()) return;
+
+			if (!flags.enabled && !flags.metrics) {
+				const messages = await fetchSelectedThreadMessages({
+					conversationId: scope.conversationId,
+					fetchImpl,
+				});
+				if (!isCurrent() || messages.length === 0) return;
+				applyRef.current(scope.conversationId, messages);
+				captureCacheEvent("inbox_thread_direct_network_apply", {
+					workspace_id: scope.workspaceId,
+					reason: "cache_disabled",
+					message_count_bucket: messagesPropertyBucket(messages.length),
+				});
+				return;
+			}
 
 			// BORD-513: run delta first so newly-arrived messages land in
 			// the cache, then run status-reconcile so already-cached rows

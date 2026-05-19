@@ -9,7 +9,10 @@ import type { Message } from "@repo/domain";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { createMemoryInboxCacheStore } from "@/lib/inbox-cache/memory-store";
+import {
+	createMemoryInboxCacheStore,
+	MemoryInboxCacheStore,
+} from "@/lib/inbox-cache/memory-store";
 import { upsertMessages } from "@/lib/inbox-cache/messages";
 import type { InboxCacheStore } from "@/lib/inbox-cache/types";
 
@@ -132,18 +135,103 @@ describe("useConversationCacheEffect", () => {
 		expect(refresh).toHaveBeenCalledWith(["conv-1"]);
 	});
 
-	it("no-op cache path when both flags are off (production default before PR #998)", async () => {
+	it("cache disabled: still fetches selected-thread history and applies network messages", async () => {
 		getInboxCacheFlagsMock.mockReturnValue({ enabled: false, metrics: false });
-		const fetchImpl = vi.fn(async () =>
-			emptyDeltaResponse(),
+		const fetchImpl = vi.fn(async (url: RequestInfo | URL) => {
+			expect(String(url)).toContain(
+				"/api/inbox/conversations/conv-1/messages?limit=200",
+			);
+			return jsonResponse({
+				messages: [
+					message({
+						id: "server-1",
+						body: "from server 1",
+						createdAt: "2026-05-18T10:00:00.000Z",
+					}),
+					message({
+						id: "server-2",
+						body: "from server 2",
+						createdAt: "2026-05-18T10:01:00.000Z",
+					}),
+				],
+				pageInfo: {
+					latestWatermark: {
+						createdAt: "2026-05-18T10:01:00.000Z",
+						id: "server-2",
+					},
+					latestUpdatedWatermark: null,
+				},
+			});
+		}) as unknown as typeof fetch;
+		const apply = vi.fn();
+
+		renderEffect({ fetchImpl, applyOptimisticMessages: apply });
+
+		await waitFor(() => expect(apply).toHaveBeenCalled());
+		expect(fetchImpl).toHaveBeenCalledTimes(1);
+		expect(apply.mock.calls.at(-1)?.[0]).toBe("conv-1");
+		expect(apply.mock.calls.at(-1)?.[1].map((m: Message) => m.id)).toEqual([
+			"server-1",
+			"server-2",
+		]);
+		expect(captureMock).toHaveBeenCalledWith(
+			"inbox_thread_direct_network_apply",
+			expect.objectContaining({
+				reason: "cache_disabled",
+				workspace_id: "ws-1",
+			}),
+		);
+		const directApplyPayload = captureMock.mock.calls.find(
+			(call) => call[0] === "inbox_thread_direct_network_apply",
+		)?.[1] as Record<string, unknown>;
+		expect(directApplyPayload).toEqual({
+			message_count_bucket: "1-10",
+			reason: "cache_disabled",
+			workspace_id: "ws-1",
+		});
+	});
+
+	it("cache disabled: ignores stale network history after conversation switches", async () => {
+		getInboxCacheFlagsMock.mockReturnValue({ enabled: false, metrics: false });
+		const pending: Array<(value: Response) => void> = [];
+		const fetchImpl = vi.fn(
+			() => new Promise<Response>((resolve) => pending.push(resolve)),
 		) as unknown as typeof fetch;
 		const apply = vi.fn();
-		renderEffect({ fetchImpl, applyOptimisticMessages: apply });
-		// Give the microtask queue plenty of time.
-		await new Promise((r) => setTimeout(r, 25));
-		expect(fetchImpl).not.toHaveBeenCalled();
-		expect(apply).not.toHaveBeenCalled();
-		expect(captureMock).not.toHaveBeenCalled();
+
+		const { rerender } = renderHook(
+			(props: { conversationId: string }) =>
+				useConversationCacheEffect({
+					workspaceId: SCOPE.workspaceId,
+					cacheOwnerId: SCOPE.cacheOwnerId,
+					conversationId: props.conversationId,
+					refreshConversations: vi.fn(),
+					applyOptimisticMessages: apply,
+					store: createMemoryInboxCacheStore(),
+					fetchImpl,
+				}),
+			{ initialProps: { conversationId: "conv-A" } },
+		);
+
+		await waitFor(() => expect(fetchImpl).toHaveBeenCalledTimes(1));
+		rerender({ conversationId: "conv-B" });
+		await waitFor(() => expect(fetchImpl).toHaveBeenCalledTimes(2));
+
+		await act(async () => {
+			pending[0]?.(
+				jsonResponse({
+					messages: [message({ id: "stale-A", body: "STALE" })],
+					pageInfo: { latestWatermark: null, latestUpdatedWatermark: null },
+				}),
+			);
+			await Promise.resolve();
+			await Promise.resolve();
+		});
+
+		expect(apply).not.toHaveBeenCalledWith(
+			"conv-A",
+			expect.arrayContaining([expect.objectContaining({ id: "stale-A" })]),
+		);
 	});
 
 	it("cache hit: applies cached messages via applyOptimisticMessages and emits inbox_cache_hit", async () => {
@@ -572,14 +660,12 @@ describe("useConversationCacheEffect", () => {
 
 	it("applies fetched messages directly when IndexedDB re-read returns empty (write failure fallback)", async () => {
 		getInboxCacheFlagsMock.mockReturnValue({ enabled: true, metrics: false });
-		// Empty store — simulates IndexedDB write succeeding on paper but
-		// the subsequent re-read returning nothing (quota eviction, schema
-		// upgrade, or private-mode storage limits).
-		const store = createMemoryInboxCacheStore();
-		// Override getConversationMessagesFromCache to return [] even after write.
-		// We achieve this by using a real memory store but intercepting the
-		// re-read: the first fetch (delta) returns messages; we verify
-		// applyOptimisticMessages is called with those messages regardless.
+		class EmptyReadAfterWriteStore extends MemoryInboxCacheStore {
+			override async getConversationMessages() {
+				return [];
+			}
+		}
+		const store = new EmptyReadAfterWriteStore();
 		const fetchImpl = vi.fn(async (_url: RequestInfo | URL) => {
 			const url = String(_url);
 			if (url.includes("/messages")) {
@@ -611,15 +697,22 @@ describe("useConversationCacheEffect", () => {
 		const apply = vi.fn();
 		renderEffect({ store, fetchImpl, applyOptimisticMessages: apply });
 
-		// applyOptimisticMessages should eventually be called with the
-		// network-fetched messages (either from cache re-read or from
-		// direct network-result fallback).
 		await waitFor(() => expect(apply).toHaveBeenCalled());
 		const lastCall = apply.mock.calls[apply.mock.calls.length - 1];
 		expect(lastCall[0]).toBe("conv-1");
 		const ids = (lastCall[1] as Message[]).map((m) => m.id);
-		expect(ids).toContain("net-msg-1");
-		expect(ids).toContain("net-msg-2");
+		expect(ids).toEqual(["net-msg-1", "net-msg-2"]);
+		expect(captureMock).toHaveBeenCalledWith(
+			"inbox_thread_cache_read_empty_after_write",
+			expect.objectContaining({ workspace_id: "ws-1" }),
+		);
+		const emptyReadPayload = captureMock.mock.calls.find(
+			(call) => call[0] === "inbox_thread_cache_read_empty_after_write",
+		)?.[1] as Record<string, unknown>;
+		expect(emptyReadPayload).toEqual({
+			message_count_bucket: "1-10",
+			workspace_id: "ws-1",
+		});
 	});
 
 	it("memoizes refreshConversations and applyOptimisticMessages refs (does not re-run effect on parent re-render)", async () => {
