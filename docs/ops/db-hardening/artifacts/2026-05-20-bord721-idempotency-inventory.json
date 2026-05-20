@@ -1,0 +1,126 @@
+{
+  "issue": "BORD-721",
+  "captured_at_utc": "2026-05-20T12:40:00Z",
+  "scope_tables": [
+    "webhook_events",
+    "account_alerts",
+    "outbox_jobs",
+    "broadcast_outbox",
+    "message_drafts",
+    "responder_runs",
+    "inbound_webhook_runs",
+    "journey_runs",
+    "journey_run_waits",
+    "campaign_recipients",
+    "campaign_recipient_client_contexts",
+    "message_events",
+    "message_click_events",
+    "messaging_events"
+  ],
+  "canonical_convention": {
+    "internal": "idempotency_key",
+    "provider": ["provider_event_id", "provider_message_id", "provider_delivery_id"],
+    "legacy_to_deprecate": "dedupe_key"
+  },
+  "critical_retry_paths": [
+    {
+      "table": "webhook_events",
+      "column": "dedupe_key",
+      "writer_path": "packages/database/src/adapters/webhook.ts:recordWebhookEventRowInSupabase",
+      "retry_source": "Meta webhook retry + internal replay",
+      "uniqueness": "UNIQUE (dedupe_key)"
+    },
+    {
+      "table": "webhook_events",
+      "column": "(source, delivery_id)",
+      "writer_path": "packages/database/src/adapters/webhook.ts",
+      "retry_source": "Provider delivery replay",
+      "uniqueness": "UNIQUE (source, delivery_id)"
+    },
+    {
+      "table": "outbox_jobs",
+      "column": "dedupe_key",
+      "writer_path": "packages/database/src/adapters/messages.ts:queueOutboxJob",
+      "retry_source": "worker retry / webhook enqueue retry",
+      "uniqueness": "UNIQUE (workspace_id, dedupe_key)"
+    },
+    {
+      "table": "account_alerts",
+      "column": "dedupe_key",
+      "writer_path": "packages/database/src/adapters/webhook.ts:upsertAccountAlertInSupabase",
+      "retry_source": "Meta account_alert replay",
+      "uniqueness": "UNIQUE (workspace_id, dedupe_key)"
+    },
+    {
+      "table": "message_drafts",
+      "column": "idempotency_key",
+      "writer_path": "packages/database/src/adapters/campaign-responder-drafts.ts + connector/response-ai draft adapters",
+      "retry_source": "AI draft finalizer re-run",
+      "uniqueness": "UNIQUE INDEX idx_message_drafts_workspace_idempotency (workspace_id, idempotency_key) WHERE idempotency_key IS NOT NULL"
+    },
+    {
+      "table": "responder_runs",
+      "column": "idempotency_key",
+      "writer_path": "packages/database/src/adapters/responder-runs.ts",
+      "retry_source": "responder orchestration retry",
+      "uniqueness": "UNIQUE (workspace_id, idempotency_key)"
+    },
+    {
+      "table": "inbound_webhook_runs",
+      "column": "idempotency_key",
+      "writer_path": "packages/database/src/adapters/inbound-webhooks.ts",
+      "retry_source": "inbound webhook replay",
+      "uniqueness": "UNIQUE INDEX idx_inbound_webhook_runs_config_idempotency (config_id, idempotency_key) WHERE idempotency_key IS NOT NULL AND signature_valid = true"
+    },
+    {
+      "table": "message_events",
+      "column": "provider_event_id",
+      "writer_path": "packages/database/src/adapters/messages.ts:upsertMessageEventInSupabase",
+      "retry_source": "provider status event replay",
+      "uniqueness": "UNIQUE (workspace_id, provider_event_id)"
+    }
+  ],
+  "live_aggregate_preflight": {
+    "webhook_events": {
+      "rows": 95320,
+      "dedupe_null": 2,
+      "dedupe_duplicates": 0,
+      "source_delivery_duplicates": 0
+    },
+    "account_alerts": {
+      "rows": 0,
+      "dedupe_null": 0,
+      "workspace_dedupe_duplicates": 0
+    },
+    "outbox_jobs": {
+      "rows": 128039,
+      "dedupe_null": 6,
+      "workspace_dedupe_duplicates": 0
+    },
+    "message_drafts": {
+      "rows": 0,
+      "idempotency_null": 0,
+      "workspace_idempotency_duplicates": 0
+    },
+    "responder_runs": {
+      "rows": 0,
+      "idempotency_null": 0,
+      "workspace_idempotency_duplicates": 0
+    },
+    "inbound_webhook_runs": {
+      "rows": 0,
+      "idempotency_null": 0,
+      "config_idempotency_duplicates_signature_valid": 0
+    }
+  },
+  "gaps_identified": [
+    "Legacy naming remains mixed between dedupe_key and idempotency_key",
+    "webhook_events/outbox_jobs/account_alerts still expose dedupe_key and are consumed by error-string constraint-name matching",
+    "Cannot safely rename legacy unique constraints in this slice without code changes to duplicate-key detectors"
+  ],
+  "implementation_notes": [
+    "Migration 20260530000000 is additive DDL + trigger setup and enforces fail-fast lock/statement timeouts.",
+    "Migration 20260530000000 deliberately avoids wide backfill updates on hot tables.",
+    "Migration 20260530000001 is non-transactional and uses CREATE INDEX CONCURRENTLY for helper idempotency_key indexes."
+  ]
+}

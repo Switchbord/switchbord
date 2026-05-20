@@ -4,6 +4,10 @@ All notable repository-level releases are tracked here. Dates are derived from t
 
 ## Unreleased
 
+## v0.16.34 — 2026-05-20
+
+- **db:** BORD-721 adds additive `idempotency_key` compatibility columns/triggers for `webhook_events`, `outbox_jobs`, and `account_alerts` while preserving legacy `dedupe_key` constraints and runtime duplicate detection behavior.
+
 ## v0.16.33 — 2026-05-20
 
 - **fix(api):** treat duplicate `process_webhook_event` outbox dedupe conflicts during Meta webhook redelivery as idempotent success instead of returning HTTP 503. This stops already-recorded GB webhooks from retry-storming when the matching outbox job already exists.
