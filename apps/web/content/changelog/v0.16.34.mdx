@@ -1,0 +1,16 @@
+---
+title: v0.16.34
+date: 2026-05-20
+version: v0.16.34
+summary: BORD-721 introduces additive idempotency_key compatibility for legacy dedupe-key tables.
+---
+
+## Database hardening
+
+- Added additive compatibility `idempotency_key` columns on legacy dedupe surfaces:
+  - `webhook_events`
+  - `outbox_jobs`
+  - `account_alerts`
+- Added sync triggers that keep `dedupe_key` and `idempotency_key` aligned and fail closed on mismatch.
+- Preserved existing unique constraints and names to avoid runtime duplicate-detection regressions in webhook/outbox paths.
+

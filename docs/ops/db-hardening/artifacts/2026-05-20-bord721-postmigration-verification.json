@@ -1,0 +1,9 @@
+{
+  "webhook_events_null_mismatch": 0,
+  "outbox_jobs_null_mismatch": 0,
+  "account_alerts_null_mismatch": 0,
+  "trigger_webhook_exists": true,
+  "trigger_outbox_exists": true,
+  "trigger_alerts_exists": true,
+  "captured_at": "2026-05-20T12:12:00Z"
+}
