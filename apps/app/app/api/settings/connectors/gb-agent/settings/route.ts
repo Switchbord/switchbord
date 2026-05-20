@@ -1,0 +1,162 @@
+import {
+	getGbAgentWorkspaceSettings,
+	getSettingsOverview,
+	updateGbAgentWorkspaceSettings,
+} from "@repo/database";
+import type { WorkspaceMemberRole } from "@repo/domain";
+import { NextResponse } from "next/server";
+import { z } from "zod";
+import { requireDeveloperConfigAccess } from "@/lib/settings-auth";
+
+export const runtime = "nodejs";
+
+const MAX_ALLOWED_USER_IDS = 200;
+const ACCESS_MODES = ["all_members", "allowlist"] as const;
+
+const userIdSchema = z.string().trim().min(1).max(128);
+
+const settingsPatchSchema = z
+	.object({
+		enabled: z.boolean(),
+		draftReplyEnabled: z.boolean(),
+		draftWithMeEnabled: z.boolean(),
+		humanReviewPreviewEnabled: z.boolean(),
+		accessMode: z.enum(ACCESS_MODES),
+		allowedUserIds: z.array(userIdSchema).max(MAX_ALLOWED_USER_IDS),
+	})
+	.strict();
+
+type SafeGbAgentSettings = {
+	readonly enabled: boolean;
+	readonly draftReplyEnabled: boolean;
+	readonly draftWithMeEnabled: boolean;
+	readonly humanReviewPreviewEnabled: boolean;
+	readonly accessMode: (typeof ACCESS_MODES)[number];
+	readonly allowedUserIds: readonly string[];
+};
+
+type EligibleGbAgentMember = {
+	readonly userId: string;
+	readonly email: string;
+	readonly displayName: string;
+	readonly role: WorkspaceMemberRole;
+};
+
+type SettingsOverviewWithMembers = {
+	readonly access?: {
+		readonly members?: readonly EligibleGbAgentMember[];
+	};
+};
+
+const toSafeSettings = (
+	settings: SafeGbAgentSettings,
+): SafeGbAgentSettings => ({
+	enabled: settings.enabled,
+	draftReplyEnabled: settings.draftReplyEnabled,
+	draftWithMeEnabled: settings.draftWithMeEnabled,
+	humanReviewPreviewEnabled: settings.humanReviewPreviewEnabled,
+	accessMode: settings.accessMode,
+	allowedUserIds: settings.allowedUserIds,
+});
+
+const toEligibleMembers = (
+	overview: SettingsOverviewWithMembers,
+): readonly EligibleGbAgentMember[] =>
+	[...(overview.access?.members ?? [])]
+		.map((member) => ({
+			userId: member.userId,
+			email: member.email,
+			displayName: member.displayName,
+			role: member.role,
+		}))
+		.sort((left, right) =>
+			(left.displayName || left.email).localeCompare(
+				right.displayName || right.email,
+			),
+		);
+
+const uniqueUserIds = (ids: readonly string[]) =>
+	Array.from(new Set(ids.map((id) => id.trim()).filter(Boolean)));
+
+const parseJson = async (request: Request) => {
+	try {
+		return await request.json();
+	} catch {
+		throw new Error("invalid_payload");
+	}
+};
+
+const loadSettingsPayload = async (workspaceId: string) => {
+	const [settings, overview] = await Promise.all([
+		getGbAgentWorkspaceSettings(workspaceId),
+		getSettingsOverview(workspaceId) as Promise<SettingsOverviewWithMembers>,
+	]);
+
+	return {
+		settings: toSafeSettings(settings),
+		members: toEligibleMembers(overview),
+	};
+};
+
+const errorResponse = (error: unknown) => {
+	if (error instanceof Error && error.message === "unauthenticated") {
+		return NextResponse.json({ error: "unauthenticated" }, { status: 401 });
+	}
+	if (error instanceof Error && error.message === "forbidden") {
+		return NextResponse.json({ error: "forbidden" }, { status: 403 });
+	}
+	if (
+		(error instanceof Error && error.message === "invalid_payload") ||
+		error instanceof z.ZodError
+	) {
+		return NextResponse.json({ error: "invalid_payload" }, { status: 400 });
+	}
+	return NextResponse.json(
+		{ error: "gb_agent_settings_update_failed" },
+		{ status: 400 },
+	);
+};
+
+export const GET = async () => {
+	try {
+		const { workspaceId } = await requireDeveloperConfigAccess();
+		return NextResponse.json(await loadSettingsPayload(workspaceId));
+	} catch (error) {
+		return errorResponse(error);
+	}
+};
+
+export const PATCH = async (request: Request) => {
+	try {
+		const { userId, workspaceId } = await requireDeveloperConfigAccess();
+		const payload = settingsPatchSchema.parse(await parseJson(request));
+		const overview = (await getSettingsOverview(
+			workspaceId,
+		)) as SettingsOverviewWithMembers;
+		const members = toEligibleMembers(overview);
+		const memberIds = new Set(members.map((member) => member.userId));
+		const allowedUserIds =
+			payload.accessMode === "allowlist"
+				? uniqueUserIds(payload.allowedUserIds)
+				: [];
+		const invalidUserIds = allowedUserIds.filter((id) => !memberIds.has(id));
+		if (invalidUserIds.length > 0) {
+			throw new Error("invalid_payload");
+		}
+
+		const settings = await updateGbAgentWorkspaceSettings({
+			workspaceId,
+			updatedBy: userId,
+			enabled: payload.enabled,
+			draftReplyEnabled: payload.draftReplyEnabled,
+			draftWithMeEnabled: payload.draftWithMeEnabled,
+			humanReviewPreviewEnabled: payload.humanReviewPreviewEnabled,
+			accessMode: payload.accessMode,
+			allowedUserIds,
+		});
+
+		return NextResponse.json({ settings: toSafeSettings(settings), members });
+	} catch (error) {
+		return errorResponse(error);
+	}
+};
