@@ -1,0 +1,16 @@
+---
+title: v0.16.31
+date: 2026-05-20
+version: v0.16.31
+summary: BORD-720 hardens canonical Meta phone-number identity routing with Option B constraints and sync guards.
+---
+
+## What's new
+
+- **Canonical source enforced**: `public.phone_number_routing` is now the canonical ownership/routing map for Meta `phone_number_id` values (`phone_number_id -> workspace_id + channel_id`).
+- **Consistency hardening**: new DB constraints and trigger guards prevent active routing rows from drifting away from their referenced Meta channel/workspace identity.
+- **Compatibility preserved**: `channels.phone_number_id` remains the current outbound send field, but is explicitly treated as compatibility state while canonical ownership lives in routing.
+
+## Notes
+
+This slice is intentionally low-risk: no outbound dispatch path rewrite and no column removals. It tightens invariants and codifies the Option B decision so webhook routing and channel identity can converge safely.

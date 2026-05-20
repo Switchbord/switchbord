@@ -4,6 +4,12 @@ All notable repository-level releases are tracked here. Dates are derived from t
 
 ## Unreleased
 
+## v0.16.31 — 2026-05-20
+
+- **security(db):** designate `public.phone_number_routing` as the canonical Meta phone-number identity/routing source (BORD-720 Option B), and enforce numeric `phone_number_id` format plus single-active-routing-per-channel invariants.
+- **security(db):** add bidirectional consistency guards and sync triggers between `channels` and `phone_number_routing` so active routing ownership cannot drift across workspace/channel boundaries.
+- **docs(db):** add BORD-720 preflight artifacts documenting live aggregate drift, decision rationale, and compatibility scope.
+
 ## v0.16.30 — 2026-05-20
 
 - **feat(app):** add the Settings → Integrations → GB-Agent page for configuring the existing connector endpoint/token, safe token status, workspace availability, mode toggles, and all-members vs explicit allowlist access.
