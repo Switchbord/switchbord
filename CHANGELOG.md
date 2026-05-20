@@ -2,7 +2,10 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
-## Unreleased
+## v0.16.35 — 2026-05-20
+
+- **feat(billing):** BORD-742-746 wire Stripe billing foundations — `@repo/payments` package with customer/checkout/portal/webhook helpers, `stripe_webhook_events` idempotency ledger, billing metadata indexes, corporate billing settings UI with subscription status, Checkout and Customer Portal flows, and server-side RBAC (owner/billing roles only).
+- **feat(auth):** collect first and last name from invited users at sign-up; persist onto `workspace_members` on invite acceptance.
 
 ## v0.16.34 — 2026-05-20
 
