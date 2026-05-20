@@ -1,0 +1,76 @@
+{
+  "issue": "BORD-722",
+  "captured_at_utc": "2026-05-20T12:22:00Z",
+  "tables": [
+    "analytics_daily_message_volume",
+    "analytics_daily_agent_usage",
+    "analytics_daily_token_spend",
+    "llm_usage_events",
+    "llm_model_pricing",
+    "messaging_events",
+    "message_events",
+    "message_click_events",
+    "usage_stats",
+    "responder_runs"
+  ],
+  "row_counts": {
+    "analytics_daily_message_volume": 0,
+    "analytics_daily_agent_usage": 0,
+    "analytics_daily_token_spend": 0,
+    "llm_usage_events": 8,
+    "message_events": 154794,
+    "message_click_events": 0,
+    "messaging_events": 14326
+  },
+  "daily_rollup_duplicate_groups": {
+    "analytics_daily_message_volume_workspace_date": 0,
+    "analytics_daily_agent_usage_workspace_date_agent": 0,
+    "analytics_daily_token_spend_workspace_date_model": 0
+  },
+  "existing_uniqueness_indexes": {
+    "analytics_daily_message_volume": ["idx_admv_workspace_date"],
+    "analytics_daily_agent_usage": ["idx_adau_workspace_date_agent"],
+    "analytics_daily_token_spend": ["idx_adts_workspace_date_model"],
+    "message_events": ["message_events_workspace_id_provider_event_id_key"],
+    "usage_stats": ["usage_stats_workspace_id_period_metric_key"]
+  },
+  "existing_performance_indexes": {
+    "llm_usage_events": [
+      "idx_llm_usage_events_workspace_created",
+      "idx_llm_usage_events_workspace_occurred",
+      "idx_llm_usage_events_workspace_model",
+      "idx_llm_usage_events_workspace_source",
+      "llm_usage_ws_time_idx",
+      "llm_usage_ws_model_idx",
+      "llm_usage_ws_source_idx"
+    ],
+    "message_events": ["idx_message_events_message"],
+    "message_click_events": ["message_click_events_message_idx", "message_click_events_workspace_idx"],
+    "messaging_events": ["idx_messaging_events_workspace_occurred", "idx_messaging_events_workspace_event_type", "idx_messaging_events_workspace_direction"]
+  },
+  "cost_consistency_snapshot": {
+    "llm_usage_events_cost_usd_micros_sum": 0,
+    "analytics_daily_token_spend_estimated_cost_sum": 0,
+    "responder_runs_cost_usd_micros_sum": 0,
+    "llm_usage_events_has_cost_usd_numeric": true,
+    "llm_usage_events_has_cost_usd_micros_integer": true,
+    "responder_runs_cost_usd_micros_type": "bigint",
+    "analytics_daily_token_spend_estimated_cost_type": "numeric"
+  },
+  "findings": [
+    "Rollup uniqueness already enforced by existing unique indexes with canonical workspace/date keys.",
+    "llm_usage_events already has workspace-leading time indexes; no missing coverage detected.",
+    "message_events lacked an explicit workspace+time index for dashboard/event timeline scans by workspace.",
+    "message_click_events lacked workspace+occurred_at and message+occurred_at hot-path indexes.",
+    "No duplicate debt was found that would block unique index creation."
+  ],
+  "planned_migration": {
+    "version": "20260530000002",
+    "file": "supabase/migrations/20260530000002_message_events_click_hot_indexes.sql",
+    "indexes": [
+      "message_events_workspace_created_idx",
+      "message_click_events_workspace_occurred_idx",
+      "message_click_events_message_occurred_idx"
+    ]
+  }
+}

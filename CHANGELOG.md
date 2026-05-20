@@ -2,6 +2,11 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.16.36 — 2026-05-20
+
+- **perf(db):** BORD-722 adds concurrent hot-path indexes for event timelines: `message_events (workspace_id, created_at DESC)`, `message_click_events (workspace_id, occurred_at DESC)`, and `message_click_events (message_id, occurred_at DESC)`.
+- **docs(db):** attach live inventory for analytics/LLM/event index coverage and duplicate checks; confirm rollup uniqueness constraints are already in place.
+
 ## v0.16.35 — 2026-05-20
 
 - **feat(billing):** BORD-742-746 wire Stripe billing foundations — `@repo/payments` package with customer/checkout/portal/webhook helpers, `stripe_webhook_events` idempotency ledger, billing metadata indexes, corporate billing settings UI with subscription status, Checkout and Customer Portal flows, and server-side RBAC (owner/billing roles only).
