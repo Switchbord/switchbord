@@ -4,6 +4,7 @@ import { isIP } from "node:net";
 import { auth } from "@repo/auth/server";
 import {
 	getConversationById,
+	getGbAgentAccessDecision,
 	getSettingsOverview,
 	queueOutboxJob,
 } from "@repo/database";
@@ -19,7 +20,13 @@ const CONNECTOR_DRAFT_RUN_JOB_TYPE = "connector.draft_run" as const;
 const CONNECTOR_DRAFT_RUN_ACTION_ID = "draft.run" as const;
 const CONNECTOR_DRAFT_RUN_PRIORITY = 50;
 const CONNECTOR_DRAFT_RUN_MAX_ATTEMPTS = 3;
-const ALLOWED_ACTIONS = ["draft_reply", "human_review"] as const;
+const GB_AGENT_DRAFT_MODE = "draft_reply" as const;
+const MODE_ALLOWED_ACTIONS: Record<
+	typeof GB_AGENT_DRAFT_MODE,
+	["draft_reply"]
+> = {
+	draft_reply: ["draft_reply"],
+};
 const MAX_IDENTIFIER_LENGTH = 200;
 const MAX_MESSAGE_BODY_LENGTH = 4096;
 const MAX_OPERATOR_INSTRUCTIONS_LENGTH = 2000;
@@ -27,6 +34,10 @@ const MAX_OPERATOR_INSTRUCTIONS_LENGTH = 2000;
 const triggerBodySchema = z
 	.object({
 		inboundMessageId: z.string().trim().min(1).max(MAX_IDENTIFIER_LENGTH),
+		mode: z
+			.literal(GB_AGENT_DRAFT_MODE)
+			.optional()
+			.default(GB_AGENT_DRAFT_MODE),
 		operatorInstructions: z
 			.string()
 			.trim()
@@ -83,9 +94,10 @@ type ConnectorDraftRunPayload = {
 	context: {
 		campaignId?: string;
 		campaignRecipientId?: string;
-		allowedActions: ["draft_reply", "human_review"];
+		allowedActions: ["draft_reply"];
 		operatorInstructions?: string;
 	};
+	mode: typeof GB_AGENT_DRAFT_MODE;
 };
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -134,7 +146,7 @@ const resolveInboxAccess = async (request: Request) => {
 		throw new Error("forbidden");
 	}
 
-	return { workspaceId: access.workspace.id };
+	return { userId: authState.userId, workspaceId: access.workspace.id };
 };
 
 const normalizeIpHost = (host: string) =>
@@ -386,9 +398,15 @@ const buildPayload = (input: {
 	readonly inboundMessage: Message;
 	readonly endpointUrl: URL;
 	readonly operatorInstructions?: string;
+	readonly mode: typeof GB_AGENT_DRAFT_MODE;
 }): ConnectorDraftRunPayload => {
-	const { conversation, inboundMessage, endpointUrl, operatorInstructions } =
-		input;
+	const {
+		conversation,
+		inboundMessage,
+		endpointUrl,
+		operatorInstructions,
+		mode,
+	} = input;
 	const clientContext = isRecord(conversation.clientContext)
 		? conversation.clientContext
 		: undefined;
@@ -419,9 +437,10 @@ const buildPayload = (input: {
 		context: {
 			...(campaignId ? { campaignId } : {}),
 			...(campaignRecipientId ? { campaignRecipientId } : {}),
-			allowedActions: [...ALLOWED_ACTIONS],
+			allowedActions: MODE_ALLOWED_ACTIONS[mode],
 			...(operatorInstructions ? { operatorInstructions } : {}),
 		},
+		mode,
 	};
 };
 
@@ -438,7 +457,7 @@ const isDuplicateQueueError = (error: unknown) => {
 
 export const POST = async (request: Request, context: RouteContext) => {
 	try {
-		const { workspaceId } = await resolveInboxAccess(request);
+		const { userId, workspaceId } = await resolveInboxAccess(request);
 		const { conversationId } = await context.params;
 		const normalizedConversationId = validateIdentifier(
 			conversationId,
@@ -448,6 +467,18 @@ export const POST = async (request: Request, context: RouteContext) => {
 
 		if (!body.success) {
 			return NextResponse.json({ error: "invalid_payload" }, { status: 400 });
+		}
+
+		const accessDecision = await getGbAgentAccessDecision({
+			workspaceId,
+			userId,
+			mode: body.data.mode,
+		});
+		if (!accessDecision.allowed) {
+			return NextResponse.json(
+				{ error: "gb_agent_access_denied", reason: accessDecision.reason },
+				{ status: 403 },
+			);
 		}
 
 		const integration = await getConfiguredGbAgentIntegration(workspaceId);
@@ -504,6 +535,7 @@ export const POST = async (request: Request, context: RouteContext) => {
 					normalizedConversationId,
 					body.data.inboundMessageId,
 					GB_AGENT_CONNECTOR_ID,
+					body.data.mode,
 				]),
 			)
 			.digest("hex")}`;
@@ -517,6 +549,7 @@ export const POST = async (request: Request, context: RouteContext) => {
 				conversation,
 				inboundMessage,
 				endpointUrl,
+				mode: body.data.mode,
 				operatorInstructions: body.data.operatorInstructions,
 			}),
 		});
@@ -528,6 +561,7 @@ export const POST = async (request: Request, context: RouteContext) => {
 				connectorId: GB_AGENT_CONNECTOR_ID,
 				conversationId: normalizedConversationId,
 				inboundMessageId: body.data.inboundMessageId,
+				mode: body.data.mode,
 			},
 			{ status: 201 },
 		);

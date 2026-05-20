@@ -1,0 +1,17 @@
+---
+title: v0.16.31
+date: 2026-05-20
+version: v0.16.31
+summary: Enforces GB-Agent workspace/mode/user access gates in the inbox trigger and draft review paths.
+---
+
+## What's new
+
+- **Inbox access gate**: the manual GB-Agent trigger now checks the authenticated operator's `draft_reply` access before connector lookup or queueing.
+- **Access endpoint**: `/api/inbox/gb-agent/access` returns safe per-mode allow/deny state for the current operator so the inbox can hide GB-Agent UI when unavailable.
+- **Server-side draft protection**: GB-Agent connector drafts are filtered from the pending-drafts API for operators without matching mode access, and accept/reject routes gate GB-Agent drafts before transition.
+- **Draft-only narrowing**: the current fast-path trigger sends `mode: "draft_reply"`, includes that mode in the dedupe key, and only allows `draft_reply` in the connector job payload.
+
+## Why
+
+v0.16.29 added the database foundation and v0.16.30 added the admin settings panel. This release wires those settings into the inbox path so workspace toggles, mode flags, and allowlists begin controlling the actual GB-Agent surfaces.

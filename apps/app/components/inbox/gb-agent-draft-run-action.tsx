@@ -41,13 +41,41 @@ export const GbAgentDraftRunAction = ({
 }) => {
 	const t = useTranslations("inbox.workspace.drafts");
 	const [status, setStatus] = useState<RequestStatus>("idle");
+	const [accessAllowed, setAccessAllowed] = useState<boolean | null>(null);
 	const latestInboundMessageId = useMemo(
 		() => getLatestInboundMessageId(messages),
 		[messages],
 	);
 	useEffect(() => {
+		let cancelled = false;
+		setAccessAllowed(null);
+		void fetch("/api/inbox/gb-agent/access")
+			.then(async (response) => {
+				if (!response.ok) return false;
+				const body = (await response.json().catch(() => ({}))) as {
+					readonly modes?: {
+						readonly draft_reply?: { readonly allowed?: boolean };
+					};
+				};
+				return body.modes?.draft_reply?.allowed === true;
+			})
+			.then((allowed) => {
+				if (!cancelled) setAccessAllowed(allowed);
+			})
+			.catch(() => {
+				if (!cancelled) setAccessAllowed(false);
+			});
+		return () => {
+			cancelled = true;
+		};
+	}, [conversationId]);
+
+	useEffect(() => {
 		setStatus("idle");
 	}, [conversationId, latestInboundMessageId, pendingDraftCount]);
+
+	if (accessAllowed !== true) return null;
+
 	const disabled =
 		status === "queueing" ||
 		status === "queued" ||
@@ -72,7 +100,10 @@ export const GbAgentDraftRunAction = ({
 				{
 					method: "POST",
 					headers: { "Content-Type": "application/json" },
-					body: JSON.stringify({ inboundMessageId: latestInboundMessageId }),
+					body: JSON.stringify({
+						inboundMessageId: latestInboundMessageId,
+						mode: "draft_reply",
+					}),
 				},
 			);
 			const body = (await response.json().catch(() => ({}))) as {
