@@ -1,0 +1,87 @@
+{
+  "issue": "BORD-720",
+  "generated_at_utc": "2026-05-20T02:08:38Z",
+  "decision": "Option B",
+  "canonical_source": "public.phone_number_routing for Meta phone_number_id -> workspace/channel routing ownership",
+  "compatibility_source": "public.channels retains provider metadata and current outbound send phone_number_id",
+  "live_summary": {
+    "meta_channels_total": 7,
+    "meta_channels_numeric_phone_id": 6,
+    "routing_total": 2,
+    "routing_active": 2,
+    "channels_missing_routing": 5,
+    "routing_missing_channel": 0,
+    "routing_phone_id_mismatch_vs_channel": 1,
+    "cross_workspace_same_phone_in_channels": 1,
+    "cross_workspace_same_phone_in_routing": 0,
+    "routing_non_numeric_phone_ids": 0,
+    "routing_null_workspace": 0,
+    "routing_null_channel": 0,
+    "routing_duplicate_active_channel": 1,
+    "routing_total_before": 2,
+    "routing_active_before": 2,
+    "active_unique_channel_violations_before": 1,
+    "format_violations_before": 0,
+    "active_phone_channel_mismatch_before": 1,
+    "active_workspace_channel_mismatch_before": 0,
+    "ambiguous_phone_ids_in_channels_before": 1,
+    "rehearsal_after": {
+      "routing_total_after": 4,
+      "routing_active_after": 3,
+      "active_unique_channel_violations_after": 0,
+      "format_violations_after": 0,
+      "active_phone_channel_mismatch_after": 0,
+      "active_workspace_channel_mismatch_after": 0
+    }
+  },
+  "code_evidence_line_refs": {
+    "impl_routing_first": {
+      "path": "packages/database/src/impl.ts",
+      "line": 1542
+    },
+    "impl_fallback_channels": {
+      "path": "packages/database/src/impl.ts",
+      "line": 1560
+    },
+    "webhook_routing_query": {
+      "path": "packages/database/src/adapters/webhook.ts",
+      "line": 728
+    },
+    "webhook_fallback_channels": {
+      "path": "packages/database/src/adapters/webhook.ts",
+      "line": 739
+    },
+    "msg_dispatch_channel_id": {
+      "path": "packages/database/src/adapters/messages.ts",
+      "line": 1538
+    },
+    "msg_dispatch_endpoint": {
+      "path": "packages/database/src/adapters/messages.ts",
+      "line": 1982
+    },
+    "channels_assert_routing": {
+      "path": "packages/database/src/adapters/channels.ts",
+      "line": 390
+    },
+    "channels_upsert_routing": {
+      "path": "packages/database/src/adapters/channels.ts",
+      "line": 423
+    },
+    "channels_sync_comment": {
+      "path": "packages/database/src/adapters/channels.ts",
+      "line": 1354
+    },
+    "migration_bord157_create": {
+      "path": "supabase/migrations/20260415030000_phone_number_routing.sql",
+      "line": 4
+    }
+  },
+  "notes": [
+    "Webhook ingress workspace resolution already queries phone_number_routing first, then channels fallback.",
+    "Outbound dispatch resolves channel by message.channel_id and uses that channel.phone_number_id; no routing-table lookup on send path.",
+    "Current live drift indicates channels->routing backfill/sync gaps and one phone_id mismatch for a routed channel.",
+    "cross_workspace_same_phone_in_channels > 0 means channels alone cannot safely identify webhook ownership in multi-tenant setups.",
+    "Rehearsal in BEGIN/ROLLBACK confirms migration resolves active duplicate-channel routing and active phone/channel mismatch while preserving ambiguous channel phone IDs for follow-up cleanup."
+  ],
+  "privacy": "Aggregate counts only; no raw phone numbers or UUIDs persisted."
+}
