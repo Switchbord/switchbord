@@ -4,6 +4,13 @@ All notable repository-level releases are tracked here. Dates are derived from t
 
 ## Unreleased
 
+## v0.16.31 — 2026-05-20
+
+- **feat(inbox):** enforce GB-Agent access gates in the inbox trigger path. The manual trigger now checks the authenticated operator's `draft_reply` access before connector lookup or queueing, includes the requested mode in the dedupe key/payload, and narrows connector allowed actions to `draft_reply` for the current fast path.
+- **feat(inbox):** add a lightweight `/api/inbox/gb-agent/access` endpoint so the inbox can hide GB-Agent UI when the connector is not configured or the operator lacks mode access.
+- **security:** filter GB-Agent connector drafts from the pending-drafts API for operators without matching mode access, and gate accept/reject on GB-Agent drafts server-side before the draft transition RPC runs.
+- **test(app):** cover access denied before queueing, access endpoint mode decisions, and trigger hiding when draft-reply access is denied.
+
 ## v0.16.30 — 2026-05-20
 
 - **feat(app):** add the Settings → Integrations → GB-Agent page for configuring the existing connector endpoint/token, safe token status, workspace availability, mode toggles, and all-members vs explicit allowlist access.

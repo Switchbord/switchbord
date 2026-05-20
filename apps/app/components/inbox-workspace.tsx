@@ -913,7 +913,13 @@ export const InboxWorkspace = ({
 	const isMobile = mounted && isMobileRaw;
 	const [inboxSidebarWidth, setInboxSidebarWidth] = useState(340);
 	const t = useTranslations("inbox.workspace");
-	const handoffPreviewEnabled = useFeatureFlag("inbox.gbAgentHandoffPreview");
+	const handoffPreviewFeatureFlagEnabled = useFeatureFlag(
+		"inbox.gbAgentHandoffPreview",
+	);
+	const [
+		gbAgentHumanReviewPreviewAllowed,
+		setGbAgentHumanReviewPreviewAllowed,
+	] = useState(false);
 	const [selectedId, setSelectedId] = useState(
 		initialConversationId &&
 			initialConversations.some(
@@ -922,6 +928,30 @@ export const InboxWorkspace = ({
 			? initialConversationId
 			: (initialConversations[0]?.id ?? ""),
 	);
+
+	useEffect(() => {
+		let cancelled = false;
+		setGbAgentHumanReviewPreviewAllowed(false);
+		void fetch("/api/inbox/gb-agent/access")
+			.then(async (response) => {
+				if (!response.ok) return false;
+				const body = (await response.json().catch(() => ({}))) as {
+					readonly modes?: {
+						readonly human_review_preview?: { readonly allowed?: boolean };
+					};
+				};
+				return body.modes?.human_review_preview?.allowed === true;
+			})
+			.then((allowed) => {
+				if (!cancelled) setGbAgentHumanReviewPreviewAllowed(allowed);
+			})
+			.catch(() => {
+				if (!cancelled) setGbAgentHumanReviewPreviewAllowed(false);
+			});
+		return () => {
+			cancelled = true;
+		};
+	}, []);
 	const {
 		dismissPopupNotification,
 		onInboundMessage,
@@ -4232,7 +4262,8 @@ export const InboxWorkspace = ({
 													extractConnectorDraftPreview(draft);
 												if (
 													shouldRenderHandoffPreview(
-														handoffPreviewEnabled,
+														handoffPreviewFeatureFlagEnabled &&
+															gbAgentHumanReviewPreviewAllowed,
 														connectorPreview,
 													)
 												) {
