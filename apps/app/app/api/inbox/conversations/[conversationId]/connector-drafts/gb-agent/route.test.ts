@@ -4,6 +4,7 @@ const dnsLookupMock = vi.hoisted(() => vi.fn());
 const authMock = vi.hoisted(() => vi.fn());
 const resolveAccessMock = vi.hoisted(() => vi.fn());
 const getSettingsOverviewMock = vi.hoisted(() => vi.fn());
+const getGbAgentAccessDecisionMock = vi.hoisted(() => vi.fn());
 const getConversationByIdMock = vi.hoisted(() => vi.fn());
 const queueOutboxJobMock = vi.hoisted(() => vi.fn());
 const appendOutboundMessageMock = vi.hoisted(() => vi.fn());
@@ -28,6 +29,7 @@ vi.mock("@/lib/operator-access", () => ({
 vi.mock("@repo/database", () => ({
 	appendOutboundMessage: appendOutboundMessageMock,
 	getConversationById: getConversationByIdMock,
+	getGbAgentAccessDecision: getGbAgentAccessDecisionMock,
 	getSettingsOverview: getSettingsOverviewMock,
 	markConversationRead: markConversationReadMock,
 	queueOutboxJob: queueOutboxJobMock,
@@ -157,6 +159,7 @@ describe("POST /api/inbox/conversations/[conversationId]/connector-drafts/gb-age
 		authMock.mockReset();
 		resolveAccessMock.mockReset();
 		getSettingsOverviewMock.mockReset();
+		getGbAgentAccessDecisionMock.mockReset();
 		getConversationByIdMock.mockReset();
 		queueOutboxJobMock.mockReset();
 		appendOutboundMessageMock.mockReset();
@@ -175,6 +178,11 @@ describe("POST /api/inbox/conversations/[conversationId]/connector-drafts/gb-age
 		});
 		resolveAccessMock.mockResolvedValue(activeAccess);
 		getSettingsOverviewMock.mockResolvedValue(configuredOverview);
+		getGbAgentAccessDecisionMock.mockResolvedValue({
+			allowed: true,
+			reason: null,
+			mode: "draft_reply",
+		});
 		getConversationByIdMock.mockResolvedValue(conversation);
 		queueOutboxJobMock.mockResolvedValue({ id: "job-1" });
 	});
@@ -193,6 +201,7 @@ describe("POST /api/inbox/conversations/[conversationId]/connector-drafts/gb-age
 		});
 		expect(resolveAccessMock).not.toHaveBeenCalled();
 		expect(getSettingsOverviewMock).not.toHaveBeenCalled();
+		expect(getGbAgentAccessDecisionMock).not.toHaveBeenCalled();
 		expect(getConversationByIdMock).not.toHaveBeenCalled();
 		assertNoWrites();
 	});
@@ -211,6 +220,7 @@ describe("POST /api/inbox/conversations/[conversationId]/connector-drafts/gb-age
 		expect(response.status).toBe(403);
 		await expect(response.json()).resolves.toEqual({ error: "forbidden" });
 		expect(getSettingsOverviewMock).not.toHaveBeenCalled();
+		expect(getGbAgentAccessDecisionMock).not.toHaveBeenCalled();
 		expect(getConversationByIdMock).not.toHaveBeenCalled();
 		assertNoWrites();
 	});
@@ -245,6 +255,34 @@ describe("POST /api/inbox/conversations/[conversationId]/connector-drafts/gb-age
 		for (const response of invalidResponses) {
 			expect(response.status).toBe(400);
 		}
+		expect(getSettingsOverviewMock).not.toHaveBeenCalled();
+		expect(getGbAgentAccessDecisionMock).not.toHaveBeenCalled();
+		expect(getConversationByIdMock).not.toHaveBeenCalled();
+		assertNoWrites();
+	});
+
+	it("rejects operators without GB-Agent draft-reply mode access before connector lookup", async () => {
+		getGbAgentAccessDecisionMock.mockResolvedValueOnce({
+			allowed: false,
+			reason: "not_allowlisted",
+			mode: "draft_reply",
+		});
+
+		const response = await POST(
+			request({ inboundMessageId: "msg-inbound-1" }),
+			routeContext(),
+		);
+
+		expect(response.status).toBe(403);
+		await expect(response.json()).resolves.toEqual({
+			error: "gb_agent_access_denied",
+			reason: "not_allowlisted",
+		});
+		expect(getGbAgentAccessDecisionMock).toHaveBeenCalledWith({
+			workspaceId: "ws-authenticated",
+			userId: "user-1",
+			mode: "draft_reply",
+		});
 		expect(getSettingsOverviewMock).not.toHaveBeenCalled();
 		expect(getConversationByIdMock).not.toHaveBeenCalled();
 		assertNoWrites();
@@ -471,6 +509,7 @@ describe("POST /api/inbox/conversations/[conversationId]/connector-drafts/gb-age
 			connectorId: "gb-customer-agent",
 			conversationId: "conv-1",
 			inboundMessageId: "msg-inbound-1",
+			mode: "draft_reply",
 		});
 		expect(resolveAccessMock).toHaveBeenCalledWith({
 			userId: "user-1",
@@ -478,6 +517,11 @@ describe("POST /api/inbox/conversations/[conversationId]/connector-drafts/gb-age
 			emailConfirmed: true,
 			request: expect.any(Request),
 			userMetadata: { first_name: "Nadia", last_name: "Operator" },
+		});
+		expect(getGbAgentAccessDecisionMock).toHaveBeenCalledWith({
+			workspaceId: "ws-authenticated",
+			userId: "user-1",
+			mode: "draft_reply",
 		});
 		expect(getSettingsOverviewMock).toHaveBeenCalledWith("ws-authenticated");
 		expect(getConversationByIdMock).toHaveBeenCalledWith(
@@ -511,9 +555,10 @@ describe("POST /api/inbox/conversations/[conversationId]/connector-drafts/gb-age
 				context: {
 					campaignId: "campaign-context-1",
 					campaignRecipientId: "recipient-1",
-					allowedActions: ["draft_reply", "human_review"],
+					allowedActions: ["draft_reply"],
 					operatorInstructions: "Please answer in Italian.",
 				},
+				mode: "draft_reply",
 			}),
 		});
 		const queuedPayload = queueOutboxJobMock.mock.calls[0][0].payload;
@@ -525,10 +570,7 @@ describe("POST /api/inbox/conversations/[conversationId]/connector-drafts/gb-age
 			}),
 		]);
 		expect(queuedPayload.messages[0].body.length).toBeLessThanOrEqual(4096);
-		expect(queuedPayload.context.allowedActions).toEqual([
-			"draft_reply",
-			"human_review",
-		]);
+		expect(queuedPayload.context.allowedActions).toEqual(["draft_reply"]);
 		const serialized = JSON.stringify(queuedPayload);
 		expect(serialized).not.toContain("+15551234567");
 		expect(serialized).not.toContain("rawProviderPayload");

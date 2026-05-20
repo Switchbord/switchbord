@@ -1,6 +1,10 @@
 import { auth } from "@repo/auth/server";
-import { createAdminClient } from "@repo/database";
+import { createAdminClient, getGbAgentAccessDecision } from "@repo/database";
 import { NextResponse } from "next/server";
+import {
+	type GbAgentDraftGateRecord,
+	resolveGbAgentDraftGateMode,
+} from "@/lib/gb-agent-draft-gates";
 import { resolveOperatorWorkspaceAccessForRequest } from "@/lib/operator-access";
 
 const resolveInboxAccess = async () => {
@@ -28,6 +32,43 @@ interface RouteContext {
 	}>;
 }
 
+type DraftRecord = GbAgentDraftGateRecord;
+
+const filterGbAgentDraftsForAccess = async (
+	drafts: readonly DraftRecord[],
+	input: { readonly workspaceId: string; readonly userId: string },
+) => {
+	const needsDraftReply = drafts.some(
+		(draft) => resolveGbAgentDraftGateMode(draft) === "draft_reply",
+	);
+	const needsHumanReview = drafts.some(
+		(draft) => resolveGbAgentDraftGateMode(draft) === "human_review_preview",
+	);
+	const [draftReplyDecision, humanReviewDecision] = await Promise.all([
+		needsDraftReply
+			? getGbAgentAccessDecision({
+					workspaceId: input.workspaceId,
+					userId: input.userId,
+					mode: "draft_reply",
+				})
+			: Promise.resolve(null),
+		needsHumanReview
+			? getGbAgentAccessDecision({
+					workspaceId: input.workspaceId,
+					userId: input.userId,
+					mode: "human_review_preview",
+				})
+			: Promise.resolve(null),
+	]);
+	return drafts.filter((draft) => {
+		const mode = resolveGbAgentDraftGateMode(draft);
+		if (!mode) return true;
+		return mode === "human_review_preview"
+			? humanReviewDecision?.allowed === true
+			: draftReplyDecision?.allowed === true;
+	});
+};
+
 const validateConversationId = (conversationId: string) => {
 	const normalized = conversationId.trim();
 	if (!normalized || normalized.length > 128) {
@@ -38,7 +79,7 @@ const validateConversationId = (conversationId: string) => {
 
 export const GET = async (_request: Request, context: RouteContext) => {
 	try {
-		const { workspaceId } = await resolveInboxAccess();
+		const { userId, workspaceId } = await resolveInboxAccess();
 		const { conversationId } = await context.params;
 		const normalizedConversationId = validateConversationId(conversationId);
 
@@ -58,7 +99,11 @@ export const GET = async (_request: Request, context: RouteContext) => {
 			throw new Error(`list message drafts: ${result.error.message}`);
 		}
 
-		return NextResponse.json({ drafts: result.data ?? [] });
+		const drafts = await filterGbAgentDraftsForAccess(
+			(result.data ?? []) as DraftRecord[],
+			{ workspaceId, userId },
+		);
+		return NextResponse.json({ drafts });
 	} catch (error) {
 		if (error instanceof Error && error.message === "unauthenticated") {
 			return NextResponse.json({ error: "unauthenticated" }, { status: 401 });

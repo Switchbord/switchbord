@@ -4,11 +4,18 @@ All notable repository-level releases are tracked here. Dates are derived from t
 
 ## Unreleased
 
-## v0.16.31 — 2026-05-20
+## v0.16.32 — 2026-05-20
 
 - **security(db):** designate `public.phone_number_routing` as the canonical Meta phone-number identity/routing source (BORD-720 Option B), and enforce numeric `phone_number_id` format plus single-active-routing-per-channel invariants.
 - **security(db):** add bidirectional consistency guards and sync triggers between `channels` and `phone_number_routing` so active routing ownership cannot drift across workspace/channel boundaries.
-- **docs(db):** add BORD-720 preflight artifacts documenting live aggregate drift, decision rationale, and compatibility scope.
+- **docs(db):** add BORD-720 preflight artifacts documenting live aggregate drift, decision rationale, and transactional rehearsal outcomes.
+
+## v0.16.31 — 2026-05-20
+
+- **feat(inbox):** enforce GB-Agent access gates in the inbox trigger path. The manual trigger now checks the authenticated operator's `draft_reply` access before connector lookup or queueing, includes the requested mode in the dedupe key/payload, and narrows connector allowed actions to `draft_reply` for the current fast path.
+- **feat(inbox):** add a lightweight `/api/inbox/gb-agent/access` endpoint so the inbox can hide GB-Agent UI when the connector is not configured or the operator lacks mode access.
+- **security:** filter GB-Agent connector drafts from the pending-drafts API for operators without matching mode access, and gate accept/reject on GB-Agent drafts server-side before the draft transition RPC runs.
+- **test(app):** cover access denied before queueing, access endpoint mode decisions, and trigger hiding when draft-reply access is denied.
 
 ## v0.16.30 — 2026-05-20
 
