@@ -4,6 +4,11 @@ All notable repository-level releases are tracked here. Dates are derived from t
 
 ## Unreleased
 
+## v0.16.33 — 2026-05-20
+
+- **fix(api):** treat duplicate `process_webhook_event` outbox dedupe conflicts during Meta webhook redelivery as idempotent success instead of returning HTTP 503. This stops already-recorded GB webhooks from retry-storming when the matching outbox job already exists.
+- **test(api):** add regression coverage for the `outbox_jobs_workspace_id_dedupe_key_key` duplicate path so webhook retries continue returning 200 while preserving the original webhook event.
+
 ## v0.16.32 — 2026-05-20
 
 - **security(db):** designate `public.phone_number_routing` as the canonical Meta phone-number identity/routing source (BORD-720 Option B), and enforce numeric `phone_number_id` format plus single-active-routing-per-channel invariants.

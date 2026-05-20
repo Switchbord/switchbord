@@ -232,12 +232,13 @@ const logWebhookIngestionFailure = (params: {
 	);
 };
 
+const errorHaystack = (error: unknown) =>
+	error instanceof Error
+		? `${error.name}\n${error.message}\n${error.stack ?? ""}`.toLowerCase()
+		: String(error).toLowerCase();
+
 const isLikelyTransientDatabaseError = (error: unknown): boolean => {
-	if (!(error instanceof Error)) {
-		return false;
-	}
-	const haystack =
-		`${error.name}\n${error.message}\n${error.stack ?? ""}`.toLowerCase();
+	const haystack = errorHaystack(error);
 	// Patterns observed during the 2026-05-19 Supavisor pool blow-up plus the
 	// usual node-postgres / postgrest network failures we want Meta to retry on.
 	return (
@@ -256,6 +257,11 @@ const isLikelyTransientDatabaseError = (error: unknown): boolean => {
 		haystack.includes("timeout") ||
 		haystack.includes("pool")
 	);
+};
+
+const isDuplicateWebhookOutboxJobError = (error: unknown): boolean => {
+	const haystack = errorHaystack(error);
+	return haystack.includes("outbox_jobs_workspace_id_dedupe_key_key");
 };
 
 /**
@@ -562,22 +568,43 @@ const ingestMetaWebhookInner = async (args: IngestInnerArgs) => {
 		"queue_outbox_job",
 		webhookEvent.workspace_id ?? resolvedWorkspaceId,
 	);
-	const outboxJob = await queueOutboxJob({
-		jobType: "process_webhook_event",
-		dedupeKey: `webhook:${webhookEvent.id}`,
-		priority: OUTBOX_PRIORITY.WEBHOOK_INGEST,
-		// Use the workspace_id that was resolved and stored on the webhook_event row.
-		// This handles the case where ?w= was absent and workspace was resolved via
-		// the channels/single-workspace fallback inside recordWebhookEventRowInSupabase.
-		workspaceId: webhookEvent.workspace_id,
-		traceId, // BORD-207: propagate trace_id to outbox
-		payload: toJson({
-			webhookEventId: webhookEvent.id,
-			topic: summary.topic,
-			messageCount: summary.messageCount,
-			statusCount: summary.statusCount,
-		}),
-	});
+	const webhookOutboxDedupeKey = `webhook:${webhookEvent.id}`;
+	let outboxJobId: string | undefined;
+	try {
+		const outboxJob = await queueOutboxJob({
+			jobType: "process_webhook_event",
+			dedupeKey: webhookOutboxDedupeKey,
+			priority: OUTBOX_PRIORITY.WEBHOOK_INGEST,
+			// Use the workspace_id that was resolved and stored on the webhook_event row.
+			// This handles the case where ?w= was absent and workspace was resolved via
+			// the channels/single-workspace fallback inside recordWebhookEventRowInSupabase.
+			workspaceId: webhookEvent.workspace_id,
+			traceId, // BORD-207: propagate trace_id to outbox
+			payload: toJson({
+				webhookEventId: webhookEvent.id,
+				topic: summary.topic,
+				messageCount: summary.messageCount,
+				statusCount: summary.statusCount,
+			}),
+		});
+		outboxJobId = outboxJob.id;
+	} catch (error) {
+		if (!isDuplicateWebhookOutboxJobError(error)) {
+			throw error;
+		}
+		// Meta retries may re-enter after recordWebhookEvent returned an existing row
+		// whose process_webhook_event job is already queued or completed. Treat the
+		// unique dedupe-key conflict as idempotent success so Meta stops retrying
+		// and we do not turn a healthy duplicate into a production 503.
+		console.log(
+			JSON.stringify({
+				trace_id: traceId,
+				event: "webhook.outbox_duplicate",
+				webhookEventId: webhookEvent.id,
+				dedupeKey: webhookOutboxDedupeKey,
+			}),
+		);
+	}
 
 	return NextResponse.json({
 		accepted: true,
@@ -585,7 +612,7 @@ const ingestMetaWebhookInner = async (args: IngestInnerArgs) => {
 		traceId, // BORD-207: return trace_id to caller
 		signatureValid,
 		webhookEventId: webhookEvent.id,
-		outboxJobId: outboxJob.id,
+		outboxJobId,
 		summary,
 	});
 };
