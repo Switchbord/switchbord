@@ -255,7 +255,8 @@
 				"workspaces": "工作区",
 				"userManagement": "用户管理",
 				"websiteWidget": "Website widget",
-				"usage": "用量"
+				"usage": "用量",
+				"gbAgent": "GB-Agent"
 			}
 		},
 		"general": {
@@ -758,6 +759,83 @@
 				"widget_not_found": "Widget not found for this workspace.",
 				"unauthenticated": "Sign in before managing widgets.",
 				"forbidden": "You do not have permission to manage channels."
+			}
+		},
+		"gbAgent": {
+			"title": "GB-Agent",
+			"description": "Configure the draft-only external GB-Agent connector and choose who can use it in this workspace.",
+			"errors": {
+				"loadFailed": "Failed to load GB-Agent settings.",
+				"loadFailedWithError": "Failed to load GB-Agent settings ({error}).",
+				"saveFailed": "Unable to save ({error})."
+			},
+			"connector": {
+				"title": "GB-Agent connector",
+				"description": "Stores the HTTPS endpoint and bearer token used by server-side connector draft runs. Tokens are never displayed after saving.",
+				"enabledLabel": "Connector enabled",
+				"enabledDescription": "Allow Switchbord to call this connector when a permitted operator starts a GB-Agent draft run.",
+				"endpointLabel": "Endpoint URL",
+				"endpointDescription": "Must be an HTTPS URL without embedded credentials or secret query parameters.",
+				"tokenLabel": "Bearer token",
+				"tokenPlaceholder": "Paste bearer token",
+				"tokenPlaceholderConfigured": "Token already configured — leave blank to keep it",
+				"tokenDescription": "Stored in the workspace secret store. Leave blank to keep the existing token.",
+				"testLabel": "Test connection on save",
+				"testDescription": "Performs a safe GET request with the configured bearer token after saving.",
+				"testSucceeded": "Connection test succeeded ({count} capabilities reported).",
+				"testFailed": "Connection test failed (HTTP {status}, {error}).",
+				"saved": "Connector saved.",
+				"saving": "Saving…",
+				"save": "Save connector",
+				"tokenConfigured": "Token configured",
+				"tokenMissing": "Token missing",
+				"status": {
+					"configured": "Configured",
+					"attention": "Needs attention",
+					"planned": "Not configured"
+				}
+			},
+			"settings": {
+				"title": "Workspace availability",
+				"description": "These controls store availability and access settings only. Inbox route enforcement follows in a later PR.",
+				"workspaceEnabledLabel": "Enable GB-Agent in this workspace",
+				"workspaceEnabledDescription": "When disabled, future GB-Agent gates should deny all modes for this workspace.",
+				"saved": "GB-Agent settings saved.",
+				"saving": "Saving…",
+				"save": "Save settings"
+			},
+			"modes": {
+				"title": "Modes",
+				"description": "Choose which GB-Agent interaction modes are available once inbox gating is wired.",
+				"draftReply": {
+					"title": "Draft reply",
+					"description": "Generate a draft reply for an operator to review before sending."
+				},
+				"draftWithMe": {
+					"title": "Draft with me streaming (future)",
+					"description": "Store the future collaborative streaming draft mode flag. No inbox UI mode is enabled in this PR."
+				},
+				"humanReview": {
+					"title": "Human-review preview",
+					"description": "Allow review-only handoff previews for connector-produced recommendations."
+				}
+			},
+			"access": {
+				"title": "Access",
+				"description": "Choose the stored eligibility policy for GB-Agent. Inbox enforcement follows in the next gate PR.",
+				"allMembersLabel": "All workspace members",
+				"allMembersDescription": "Every current workspace member will be eligible once inbox gates are wired, subject to workspace and mode toggles.",
+				"allowlistLabel": "Explicit allowlist",
+				"allowlistDescription": "Only checked workspace members will be eligible once inbox gates are wired.",
+				"allowMember": "Allow {name}",
+				"noMembers": "No workspace members are available."
+			},
+			"roles": {
+				"owner": "Owner",
+				"admin": "Admin",
+				"billing": "Billing",
+				"user": "User",
+				"member": "Member"
 			}
 		}
 	},

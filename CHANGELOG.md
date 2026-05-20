@@ -4,6 +4,13 @@ All notable repository-level releases are tracked here. Dates are derived from t
 
 ## Unreleased
 
+## v0.16.30 — 2026-05-20
+
+- **feat(app):** add the Settings → Integrations → GB-Agent page for configuring the existing connector endpoint/token, safe token status, workspace availability, mode toggles, and all-members vs explicit allowlist access.
+- **feat(api):** add `/api/settings/connectors/gb-agent/settings` with owner/admin developer-config auth, strict payload validation, safe settings/member responses, workspace-scoped actor updates, allowlist size caps, and member validation.
+- **test(app):** cover GB-Agent settings API auth/default/update/rejection paths and the allowlist UI save payload.
+- **chore(release):** bump app/root package versions to v0.16.30 and add release notes for the settings UI/API slice. Runtime inbox gating remains intentionally out of scope for PR3.
+
 ## v0.16.29 — 2026-05-19
 
 - **feat(database):** add GB-Agent workspace settings and per-user allowlist tables with workspace-scoped SELECT RLS, service-route-only writes, mode toggles, access mode, and composite workspace-member foreign keys.

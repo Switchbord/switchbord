@@ -1,0 +1,587 @@
+"use client";
+
+import { Badge } from "@repo/design-system/components/ui/badge";
+import { Button } from "@repo/design-system/components/ui/button";
+import {
+	Card,
+	CardContent,
+	CardDescription,
+	CardFooter,
+	CardHeader,
+	CardTitle,
+} from "@repo/design-system/components/ui/card";
+import { Checkbox } from "@repo/design-system/components/ui/checkbox";
+import {
+	Field,
+	FieldDescription,
+	FieldGroup,
+	FieldLabel,
+} from "@repo/design-system/components/ui/field";
+import { Input } from "@repo/design-system/components/ui/input";
+import {
+	RadioGroup,
+	RadioGroupItem,
+} from "@repo/design-system/components/ui/radio-group";
+import { SecretInput } from "@repo/design-system/components/ui/secret-input";
+import { Switch } from "@repo/design-system/components/ui/switch";
+import type { WorkspaceMemberRole } from "@repo/domain";
+import {
+	BotIcon,
+	CheckCircle2Icon,
+	Loader2Icon,
+	TestTubeIcon,
+} from "lucide-react";
+import { useTranslations } from "next-intl";
+import {
+	useCallback,
+	useEffect,
+	useMemo,
+	useState,
+	useTransition,
+} from "react";
+
+type ConnectorStatus = {
+	readonly id: string;
+	readonly name: string;
+	readonly enabled: boolean;
+	readonly status: "configured" | "attention" | "planned";
+	readonly endpointUrl: string;
+	readonly notes: string;
+	readonly tokenConfigured: boolean;
+	readonly maskedToken?: string;
+	readonly validationStatus: "unknown" | "valid" | "invalid";
+};
+
+type GbAgentAccessMode = "all_members" | "allowlist";
+
+type GbAgentSettings = {
+	readonly enabled: boolean;
+	readonly draftReplyEnabled: boolean;
+	readonly draftWithMeEnabled: boolean;
+	readonly humanReviewPreviewEnabled: boolean;
+	readonly accessMode: GbAgentAccessMode;
+	readonly allowedUserIds: readonly string[];
+};
+
+type EligibleMember = {
+	readonly userId: string;
+	readonly email: string;
+	readonly displayName: string;
+	readonly role: WorkspaceMemberRole;
+};
+
+type ConnectorResponse = {
+	readonly connector?: ConnectorStatus;
+	readonly test?: {
+		readonly ok: boolean;
+		readonly status: number;
+		readonly capabilitiesCount?: number;
+		readonly error?: string;
+	};
+	readonly error?: string;
+};
+
+type SettingsResponse = {
+	readonly settings?: GbAgentSettings;
+	readonly members?: readonly EligibleMember[];
+	readonly error?: string;
+};
+
+const emptySettings: GbAgentSettings = {
+	enabled: false,
+	draftReplyEnabled: true,
+	draftWithMeEnabled: false,
+	humanReviewPreviewEnabled: false,
+	accessMode: "all_members",
+	allowedUserIds: [],
+};
+
+const emptyConnector: ConnectorStatus = {
+	id: "gb-customer-agent",
+	name: "GB customer agent",
+	enabled: false,
+	status: "planned",
+	endpointUrl: "",
+	notes: "Draft-only external agent connector",
+	tokenConfigured: false,
+	validationStatus: "unknown",
+};
+
+const settingsEndpoint = "/api/settings/connectors/gb-agent/settings";
+const connectorEndpoint = "/api/settings/connectors/gb-agent";
+
+const parseResponse = async <T,>(response: Response): Promise<T> => {
+	const body = (await response.json()) as T & { error?: string };
+	if (!response.ok) {
+		throw new Error(body.error ?? "request_failed");
+	}
+	return body;
+};
+
+export const GbAgentSettingsPanel = () => {
+	const t = useTranslations("settings.gbAgent");
+	const [connector, setConnector] = useState<ConnectorStatus>(emptyConnector);
+	const [settings, setSettings] = useState<GbAgentSettings>(emptySettings);
+	const [members, setMembers] = useState<readonly EligibleMember[]>([]);
+	const [endpointUrl, setEndpointUrl] = useState("");
+	const [bearerToken, setBearerToken] = useState("");
+	const [connectorEnabled, setConnectorEnabled] = useState(false);
+	const [loadError, setLoadError] = useState<string | null>(null);
+	const [connectorMessage, setConnectorMessage] = useState<string | null>(null);
+	const [settingsMessage, setSettingsMessage] = useState<string | null>(null);
+	const [loading, setLoading] = useState(true);
+	const [testConnection, setTestConnection] = useState(false);
+	const [connectorPending, startConnectorTransition] = useTransition();
+	const [settingsPending, startSettingsTransition] = useTransition();
+
+	const load = useCallback(() => {
+		setLoading(true);
+		setLoadError(null);
+		void Promise.all([
+			fetch(connectorEndpoint).then((response) =>
+				parseResponse<ConnectorResponse>(response),
+			),
+			fetch(settingsEndpoint).then((response) =>
+				parseResponse<SettingsResponse>(response),
+			),
+		])
+			.then(([connectorBody, settingsBody]) => {
+				const nextConnector = connectorBody.connector ?? emptyConnector;
+				const nextSettings = settingsBody.settings ?? emptySettings;
+				setConnector(nextConnector);
+				setConnectorEnabled(nextConnector.enabled);
+				setEndpointUrl(nextConnector.endpointUrl);
+				setSettings(nextSettings);
+				setMembers(settingsBody.members ?? []);
+			})
+			.catch((error) => {
+				setLoadError(
+					error instanceof Error ? error.message : t("errors.loadFailed"),
+				);
+			})
+			.finally(() => setLoading(false));
+	}, [t]);
+
+	useEffect(() => {
+		load();
+	}, [load]);
+
+	const selectedUserIds = useMemo(
+		() => new Set(settings.allowedUserIds),
+		[settings.allowedUserIds],
+	);
+
+	const updateSettings = (patch: Partial<GbAgentSettings>) => {
+		setSettings((current) => ({ ...current, ...patch }));
+		setSettingsMessage(null);
+	};
+
+	const toggleAllowedUser = (userId: string, checked: boolean) => {
+		const next = new Set(settings.allowedUserIds);
+		if (checked) {
+			next.add(userId);
+		} else {
+			next.delete(userId);
+		}
+		updateSettings({ allowedUserIds: Array.from(next).sort() });
+	};
+
+	const saveConnector = () => {
+		setConnectorMessage(null);
+		startConnectorTransition(() => {
+			void fetch(connectorEndpoint, {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({
+					enabled: connectorEnabled,
+					endpointUrl,
+					...(bearerToken.trim() ? { bearerToken: bearerToken.trim() } : {}),
+					testConnection,
+				}),
+			})
+				.then((response) => parseResponse<ConnectorResponse>(response))
+				.then((body) => {
+					if (body.connector) {
+						setConnector(body.connector);
+						setConnectorEnabled(body.connector.enabled);
+						setEndpointUrl(body.connector.endpointUrl);
+					}
+					setBearerToken("");
+					if (body.test) {
+						setConnectorMessage(
+							body.test.ok
+								? t("connector.testSucceeded", {
+										count: body.test.capabilitiesCount ?? 0,
+									})
+								: t("connector.testFailed", {
+										status: body.test.status,
+										error: body.test.error ?? "connection_failed",
+									}),
+						);
+					} else {
+						setConnectorMessage(t("connector.saved"));
+					}
+				})
+				.catch((error) => {
+					setConnectorMessage(
+						t("errors.saveFailed", {
+							error: error instanceof Error ? error.message : "request_failed",
+						}),
+					);
+				});
+		});
+	};
+
+	const saveSettings = () => {
+		setSettingsMessage(null);
+		startSettingsTransition(() => {
+			void fetch(settingsEndpoint, {
+				method: "PATCH",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({
+					enabled: settings.enabled,
+					draftReplyEnabled: settings.draftReplyEnabled,
+					draftWithMeEnabled: settings.draftWithMeEnabled,
+					humanReviewPreviewEnabled: settings.humanReviewPreviewEnabled,
+					accessMode: settings.accessMode,
+					allowedUserIds:
+						settings.accessMode === "allowlist" ? settings.allowedUserIds : [],
+				}),
+			})
+				.then((response) => parseResponse<SettingsResponse>(response))
+				.then((body) => {
+					if (body.settings) setSettings(body.settings);
+					if (body.members) setMembers(body.members);
+					setSettingsMessage(t("settings.saved"));
+				})
+				.catch((error) => {
+					setSettingsMessage(
+						t("errors.saveFailed", {
+							error: error instanceof Error ? error.message : "request_failed",
+						}),
+					);
+				});
+		});
+	};
+
+	return (
+		<div className="flex max-w-3xl flex-col gap-6">
+			<div className="space-y-2">
+				<div className="flex items-center gap-2">
+					<BotIcon className="size-5 text-emerald-600" />
+					<h2 className="font-semibold text-2xl tracking-tight">
+						{t("title")}
+					</h2>
+				</div>
+				<p className="text-muted-foreground text-sm">{t("description")}</p>
+			</div>
+
+			{loadError ? (
+				<div className="rounded-lg border border-destructive/40 bg-destructive/5 px-3 py-2 text-destructive text-sm">
+					{t("errors.loadFailedWithError", { error: loadError })}
+				</div>
+			) : null}
+
+			<Card className="border-border/70">
+				<CardHeader>
+					<div className="flex items-start justify-between gap-3">
+						<div>
+							<CardTitle>{t("connector.title")}</CardTitle>
+							<CardDescription>{t("connector.description")}</CardDescription>
+						</div>
+						<div className="flex flex-wrap justify-end gap-2">
+							<Badge
+								variant={
+									connector.status === "configured" ? "default" : "outline"
+								}
+							>
+								{t(`connector.status.${connector.status}`)}
+							</Badge>
+							<Badge
+								variant={connector.tokenConfigured ? "default" : "outline"}
+							>
+								{connector.tokenConfigured
+									? t("connector.tokenConfigured")
+									: t("connector.tokenMissing")}
+							</Badge>
+						</div>
+					</div>
+				</CardHeader>
+				<CardContent>
+					<FieldGroup>
+						<div className="flex items-center justify-between gap-4 rounded-lg border border-border/70 px-3 py-3">
+							<div className="space-y-1">
+								<FieldLabel htmlFor="gb-agent-connector-enabled">
+									{t("connector.enabledLabel")}
+								</FieldLabel>
+								<FieldDescription>
+									{t("connector.enabledDescription")}
+								</FieldDescription>
+							</div>
+							<Switch
+								checked={connectorEnabled}
+								disabled={loading || connectorPending}
+								id="gb-agent-connector-enabled"
+								onCheckedChange={setConnectorEnabled}
+							/>
+						</div>
+						<Field>
+							<FieldLabel htmlFor="gb-agent-endpoint-url">
+								{t("connector.endpointLabel")}
+							</FieldLabel>
+							<Input
+								disabled={loading || connectorPending}
+								id="gb-agent-endpoint-url"
+								onChange={(event) => setEndpointUrl(event.target.value)}
+								placeholder="https://agent.example.com/api/agent/draft-run"
+								value={endpointUrl}
+							/>
+							<FieldDescription>
+								{t("connector.endpointDescription")}
+							</FieldDescription>
+						</Field>
+						<Field>
+							<FieldLabel htmlFor="gb-agent-bearer-token">
+								{t("connector.tokenLabel")}
+							</FieldLabel>
+							<SecretInput
+								disabled={loading || connectorPending}
+								id="gb-agent-bearer-token"
+								onChange={setBearerToken}
+								placeholder={
+									connector.maskedToken ??
+									(connector.tokenConfigured
+										? t("connector.tokenPlaceholderConfigured")
+										: t("connector.tokenPlaceholder"))
+								}
+								value={bearerToken}
+							/>
+							<FieldDescription>
+								{t("connector.tokenDescription")}
+							</FieldDescription>
+						</Field>
+						<div className="flex items-start gap-3 rounded-lg border border-border/70 px-3 py-3 text-sm">
+							<Checkbox
+								checked={testConnection}
+								disabled={loading || connectorPending}
+								id="gb-agent-test-connection"
+								onCheckedChange={(checked) =>
+									setTestConnection(checked === true)
+								}
+							/>
+							<span className="space-y-1">
+								<label
+									className="flex items-center gap-2 font-medium"
+									htmlFor="gb-agent-test-connection"
+								>
+									<TestTubeIcon className="size-4" />
+									{t("connector.testLabel")}
+								</label>
+								<span className="block text-muted-foreground text-xs">
+									{t("connector.testDescription")}
+								</span>
+							</span>
+						</div>
+					</FieldGroup>
+					{connectorMessage ? (
+						<p className="mt-3 text-muted-foreground text-sm">
+							{connectorMessage}
+						</p>
+					) : null}
+				</CardContent>
+				<CardFooter>
+					<Button
+						disabled={loading || connectorPending || !endpointUrl}
+						onClick={saveConnector}
+					>
+						{connectorPending ? (
+							<Loader2Icon className="size-4 animate-spin" />
+						) : (
+							<CheckCircle2Icon className="size-4" />
+						)}
+						{connectorPending ? t("connector.saving") : t("connector.save")}
+					</Button>
+				</CardFooter>
+			</Card>
+
+			<Card className="border-border/70">
+				<CardHeader>
+					<CardTitle>{t("settings.title")}</CardTitle>
+					<CardDescription>{t("settings.description")}</CardDescription>
+				</CardHeader>
+				<CardContent className="space-y-5">
+					<div className="flex items-center justify-between gap-4 rounded-lg border border-border/70 px-3 py-3">
+						<div className="space-y-1">
+							<FieldLabel htmlFor="gb-agent-workspace-enabled">
+								{t("settings.workspaceEnabledLabel")}
+							</FieldLabel>
+							<FieldDescription>
+								{t("settings.workspaceEnabledDescription")}
+							</FieldDescription>
+						</div>
+						<Switch
+							checked={settings.enabled}
+							disabled={loading || settingsPending}
+							id="gb-agent-workspace-enabled"
+							onCheckedChange={(enabled) => updateSettings({ enabled })}
+						/>
+					</div>
+
+					<section className="space-y-3">
+						<div>
+							<h3 className="font-medium text-sm">{t("modes.title")}</h3>
+							<p className="text-muted-foreground text-sm">
+								{t("modes.description")}
+							</p>
+						</div>
+						{[
+							{
+								id: "gb-agent-draft-reply",
+								key: "draftReplyEnabled" as const,
+								title: t("modes.draftReply.title"),
+								description: t("modes.draftReply.description"),
+							},
+							{
+								id: "gb-agent-draft-with-me",
+								key: "draftWithMeEnabled" as const,
+								title: t("modes.draftWithMe.title"),
+								description: t("modes.draftWithMe.description"),
+							},
+							{
+								id: "gb-agent-human-review",
+								key: "humanReviewPreviewEnabled" as const,
+								title: t("modes.humanReview.title"),
+								description: t("modes.humanReview.description"),
+							},
+						].map((mode) => (
+							<div
+								className="flex items-center justify-between gap-4 rounded-lg border border-border/70 px-3 py-3"
+								key={mode.id}
+							>
+								<div className="space-y-1">
+									<FieldLabel htmlFor={mode.id}>{mode.title}</FieldLabel>
+									<FieldDescription>{mode.description}</FieldDescription>
+								</div>
+								<Switch
+									checked={settings[mode.key]}
+									disabled={loading || settingsPending}
+									id={mode.id}
+									onCheckedChange={(checked) =>
+										updateSettings({ [mode.key]: checked })
+									}
+								/>
+							</div>
+						))}
+					</section>
+
+					<section className="space-y-3">
+						<div>
+							<h3 className="font-medium text-sm">{t("access.title")}</h3>
+							<p className="text-muted-foreground text-sm">
+								{t("access.description")}
+							</p>
+						</div>
+						<RadioGroup
+							className="gap-2"
+							onValueChange={(value) =>
+								updateSettings({ accessMode: value as GbAgentAccessMode })
+							}
+							value={settings.accessMode}
+						>
+							<div className="flex items-start gap-3 rounded-lg border border-border/70 px-3 py-3">
+								<RadioGroupItem
+									disabled={loading || settingsPending}
+									id="gb-agent-access-all-members"
+									value="all_members"
+								/>
+								<span className="space-y-1">
+									<label
+										className="block font-medium text-sm"
+										htmlFor="gb-agent-access-all-members"
+									>
+										{t("access.allMembersLabel")}
+									</label>
+									<span className="block text-muted-foreground text-xs">
+										{t("access.allMembersDescription")}
+									</span>
+								</span>
+							</div>
+							<div className="flex items-start gap-3 rounded-lg border border-border/70 px-3 py-3">
+								<RadioGroupItem
+									disabled={loading || settingsPending}
+									id="gb-agent-access-allowlist"
+									value="allowlist"
+								/>
+								<span className="space-y-1">
+									<label
+										className="block font-medium text-sm"
+										htmlFor="gb-agent-access-allowlist"
+									>
+										{t("access.allowlistLabel")}
+									</label>
+									<span className="block text-muted-foreground text-xs">
+										{t("access.allowlistDescription")}
+									</span>
+								</span>
+							</div>
+						</RadioGroup>
+
+						{settings.accessMode === "allowlist" ? (
+							<div className="space-y-2 rounded-lg border border-border/70 p-3">
+								{members.length > 0 ? (
+									members.map((member) => (
+										<div
+											className="flex items-start gap-3 rounded-md px-2 py-2 hover:bg-muted/50"
+											key={member.userId}
+										>
+											<Checkbox
+												aria-label={t("access.allowMember", {
+													name: member.displayName || member.email,
+												})}
+												checked={selectedUserIds.has(member.userId)}
+												disabled={loading || settingsPending}
+												id={`gb-agent-allow-${member.userId}`}
+												onCheckedChange={(checked) =>
+													toggleAllowedUser(member.userId, checked === true)
+												}
+											/>
+											<span className="min-w-0 flex-1">
+												<label
+													className="block truncate font-medium text-sm"
+													htmlFor={`gb-agent-allow-${member.userId}`}
+												>
+													{member.displayName || member.email}
+												</label>
+												<span className="block truncate text-muted-foreground text-xs">
+													{member.email} · {t(`roles.${member.role}`)}
+												</span>
+											</span>
+										</div>
+									))
+								) : (
+									<p className="text-muted-foreground text-sm">
+										{t("access.noMembers")}
+									</p>
+								)}
+							</div>
+						) : null}
+					</section>
+
+					{settingsMessage ? (
+						<p className="text-muted-foreground text-sm">{settingsMessage}</p>
+					) : null}
+				</CardContent>
+				<CardFooter>
+					<Button disabled={loading || settingsPending} onClick={saveSettings}>
+						{settingsPending ? (
+							<Loader2Icon className="size-4 animate-spin" />
+						) : (
+							<CheckCircle2Icon className="size-4" />
+						)}
+						{settingsPending ? t("settings.saving") : t("settings.save")}
+					</Button>
+				</CardFooter>
+			</Card>
+		</div>
+	);
+};

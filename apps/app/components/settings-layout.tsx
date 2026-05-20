@@ -54,6 +54,11 @@ const ACCESS_MANAGEMENT_ROLES: ReadonlySet<WorkspaceMemberRole> = new Set([
 	"admin",
 ]);
 
+const DEVELOPER_CONFIG_ROLES: ReadonlySet<WorkspaceMemberRole> = new Set([
+	"owner",
+	"admin",
+]);
+
 const BILLING_ROLES: ReadonlySet<WorkspaceMemberRole> = new Set([
 	"owner",
 	"billing",
@@ -138,6 +143,13 @@ const NAV_GROUPS: readonly SettingsNavGroup[] = [
 				contactCenterHidden: true,
 			},
 			{
+				labelKey: "items.gbAgent",
+				href: "/settings/integrations/gb-agent" as Route,
+				icon: <BotIcon className="size-4" />,
+				requiredRole: DEVELOPER_CONFIG_ROLES,
+				contactCenterHidden: true,
+			},
+			{
 				labelKey: "items.webhooksApi",
 				href: "/settings/integrations/webhooks" as Route,
 				icon: <PlugZapIcon className="size-4" />,
@@ -195,6 +207,13 @@ const isActivePath = (href: string, pathname: string): boolean => {
 		return true;
 	return false;
 };
+
+export const getVisibleSettingsNavItemsForRole = (
+	role: WorkspaceMemberRole | null,
+) =>
+	NAV_GROUPS.flatMap((group) =>
+		group.items.filter((item) => canAccess(role, item)),
+	);
 
 // ── Mobile navigation ────────────────────────────────────────────────────
 
