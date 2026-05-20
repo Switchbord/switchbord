@@ -212,3 +212,101 @@ test("keeps campaign responder draft bridge default-off during webhook ingestion
 	expect(queuedJobTypes).toContain("process_webhook_event");
 	expect(queuedJobTypes).not.toContain("campaign.responder.draft");
 });
+
+test("treats duplicate process_webhook_event outbox job as idempotent webhook success", async () => {
+	const testSecret = ["super", "secret"].join("-");
+	process.env.WEBHOOK_SIGNATURE_SECRET = testSecret;
+	vi.mocked(recordWebhookEvent).mockClear();
+	vi.mocked(queueOutboxJob).mockClear();
+	vi.mocked(recordWebhookEvent).mockResolvedValueOnce({
+		id: "webhook-existing",
+		source: "meta",
+		topic: "messages",
+		signatureValid: true,
+		receivedAt: new Date().toISOString(),
+		workspace_id: "ws-test",
+		payload: {},
+	} as never);
+	vi.mocked(queueOutboxJob).mockRejectedValueOnce(
+		new Error(
+			'insert outbox job: duplicate key value violates unique constraint "outbox_jobs_workspace_id_dedupe_key_key"',
+		),
+	);
+	const logSpy = vi.spyOn(console, "log").mockImplementation(() => {});
+	try {
+		const signature = `sha256=${createHmac("sha256", process.env.WEBHOOK_SIGNATURE_SECRET).update(rawBody).digest("hex")}`;
+
+		const response = await POST(
+			new Request("http://localhost/webhooks/meta?w=ws-test", {
+				method: "POST",
+				headers: {
+					"content-type": "application/json",
+					"x-hub-signature-256": signature,
+				},
+				body: rawBody,
+			}),
+		);
+
+		expect(response.status).toBe(200);
+		expect(await response.json()).toMatchObject({
+			accepted: true,
+			webhookEventId: "webhook-existing",
+			signatureValid: true,
+		});
+		expect(vi.mocked(queueOutboxJob).mock.calls[0]?.[0]).toMatchObject({
+			jobType: "process_webhook_event",
+			dedupeKey: "webhook:webhook-existing",
+		});
+		expect(
+			logSpy.mock.calls.some((call) =>
+				String(call[0]).includes('"event":"webhook.outbox_duplicate"'),
+			),
+		).toBe(true);
+	} finally {
+		logSpy.mockRestore();
+	}
+});
+
+test("keeps unrelated outbox unique conflicts retryable", async () => {
+	const testSecret = ["super", "secret"].join("-");
+	process.env.WEBHOOK_SIGNATURE_SECRET = testSecret;
+	vi.mocked(recordWebhookEvent).mockClear();
+	vi.mocked(queueOutboxJob).mockClear();
+	vi.mocked(recordWebhookEvent).mockResolvedValueOnce({
+		id: "webhook-existing",
+		source: "meta",
+		topic: "messages",
+		signatureValid: true,
+		receivedAt: new Date().toISOString(),
+		workspace_id: "ws-test",
+		payload: {},
+	} as never);
+	vi.mocked(queueOutboxJob).mockRejectedValueOnce(
+		new Error(
+			'insert outbox job: duplicate key value violates unique constraint "some_other_unique_constraint" SQLSTATE 23505',
+		),
+	);
+	const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+	try {
+		const signature = `sha256=${createHmac("sha256", process.env.WEBHOOK_SIGNATURE_SECRET).update(rawBody).digest("hex")}`;
+		const response = await POST(
+			new Request("http://localhost/webhooks/meta?w=ws-test", {
+				method: "POST",
+				headers: {
+					"content-type": "application/json",
+					"x-hub-signature-256": signature,
+				},
+				body: rawBody,
+			}),
+		);
+
+		expect(response.status).toBe(503);
+		expect(await response.json()).toMatchObject({
+			accepted: false,
+			reason: "ingest_temporarily_unavailable",
+			stage: "queue_outbox_job",
+		});
+	} finally {
+		errSpy.mockRestore();
+	}
+});
