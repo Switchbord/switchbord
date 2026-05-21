@@ -1,5 +1,9 @@
 "use client";
 
+import {
+	Alert,
+	AlertDescription,
+} from "@repo/design-system/components/ui/alert";
 import { Badge } from "@repo/design-system/components/ui/badge";
 import { Button } from "@repo/design-system/components/ui/button";
 import {
@@ -25,16 +29,96 @@ import {
 	SelectValue,
 } from "@repo/design-system/components/ui/select";
 import type { BillingSettings, SettingsOverview } from "@repo/domain";
-import { ExternalLinkIcon, FileTextIcon, ShieldCheckIcon } from "lucide-react";
+import {
+	ExternalLinkIcon,
+	FileTextIcon,
+	ShieldCheckIcon,
+	XIcon,
+} from "lucide-react";
+import type { Route } from "next";
+import { useRouter, useSearchParams } from "next/navigation";
 import {
 	type Dispatch,
 	type FormEvent,
 	type SetStateAction,
+	useEffect,
 	useState,
 	useTransition,
 } from "react";
 import { subscriptionStatusLabel } from "@/lib/stripe-billing";
 import { useSettingsOverview } from "./settings-context";
+
+type StripeParam = "checkout_success" | "checkout_cancelled" | "portal_return";
+
+type BannerConfig = {
+	readonly message: string;
+	readonly className: string;
+};
+
+const BANNER_CONFIG: Record<StripeParam, BannerConfig> = {
+	checkout_success: {
+		message:
+			"Subscription activated — your workspace is now on the Beta plan. Invoices will appear below.",
+		className:
+			"border-emerald-500/40 bg-emerald-50 text-emerald-900 dark:bg-emerald-950/30 dark:text-emerald-200",
+	},
+	checkout_cancelled: {
+		message: "Checkout was cancelled. Your subscription has not changed.",
+		className:
+			"border-yellow-500/40 bg-yellow-50 text-yellow-900 dark:bg-yellow-950/30 dark:text-yellow-200",
+	},
+	portal_return: {
+		message:
+			"You've returned from the billing portal. Changes may take a moment to appear.",
+		className: "border-border/70 bg-muted/40 text-muted-foreground",
+	},
+};
+
+const isStripeParam = (value: string | null): value is StripeParam =>
+	value === "checkout_success" ||
+	value === "checkout_cancelled" ||
+	value === "portal_return";
+
+const StripeReturnBanner = () => {
+	const searchParams = useSearchParams();
+	const router = useRouter();
+	// Capture the initial param in state so it survives the URL-cleanup re-render.
+	// router.replace() updates searchParams (validParam → null) before the user
+	// can read or dismiss the banner — freezing the initial value prevents that.
+	const [frozenParam] = useState<StripeParam | null>(() => {
+		const value = searchParams.get("stripe");
+		return isStripeParam(value) ? value : null;
+	});
+	const [dismissed, setDismissed] = useState(false);
+
+	useEffect(() => {
+		if (!frozenParam) return;
+		const url = new URL(window.location.href);
+		url.searchParams.delete("stripe");
+		url.searchParams.delete("session_id");
+		router.replace((url.pathname + (url.search || "")) as Route);
+	}, [frozenParam, router]);
+
+	if (!frozenParam || dismissed) return null;
+
+	const config = BANNER_CONFIG[frozenParam];
+
+	return (
+		<Alert className={config.className}>
+			<AlertDescription className="flex items-center justify-between gap-3 text-current">
+				<span>{config.message}</span>
+				<button
+					aria-label="Dismiss"
+					className="shrink-0 opacity-70 hover:opacity-100 transition-opacity"
+					onClick={() => setDismissed(true)}
+					type="button"
+				>
+					<XIcon className="size-4" />
+				</button>
+			</AlertDescription>
+		</Alert>
+	);
+};
 
 type SaveState = {
 	readonly kind: "idle" | "saving" | "saved" | "error";
@@ -133,6 +217,7 @@ export const SettingsBillingSection = () => {
 
 	return (
 		<div className="mx-auto w-full max-w-5xl space-y-6">
+			<StripeReturnBanner />
 			<Card className="border-border/70">
 				<CardHeader>
 					<div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
@@ -268,7 +353,6 @@ export const SettingsBillingSection = () => {
 												event.target.value,
 											)
 										}
-										required
 										value={billingForm.businessName}
 									/>
 								</Field>
@@ -283,7 +367,6 @@ export const SettingsBillingSection = () => {
 												event.target.value,
 											)
 										}
-										required
 										type="email"
 										value={billingForm.billingEmail}
 									/>
@@ -402,7 +485,6 @@ export const SettingsBillingSection = () => {
 												event.target.value,
 											)
 										}
-										required
 										value={billingForm.invoiceReference}
 									/>
 								</Field>

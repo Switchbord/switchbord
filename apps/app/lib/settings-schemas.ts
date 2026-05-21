@@ -174,13 +174,20 @@ const optionalTrimmedString = (maxLength: number) =>
 	z.string().trim().max(maxLength).optional().default("");
 
 export const billingSettingsSchema = z.object({
-	planName: z.string().trim().min(2).max(80),
-	billingEmail: z.email(),
-	billingInterval: z.enum(["monthly", "annual"]),
-	invoiceReference: z.string().trim().min(2).max(40),
+	planName: z.string().trim().max(80).optional().default(""),
+	billingEmail: z
+		.string()
+		.trim()
+		.max(254)
+		.email()
+		.or(z.literal(""))
+		.optional()
+		.default(""),
+	billingInterval: z.enum(["monthly", "annual"]).optional().default("monthly"),
+	invoiceReference: z.string().trim().max(40).optional().default(""),
 	purchaseOrderNumber: z.string().trim().max(40),
 	taxId: z.string().trim().max(64),
-	businessName: z.string().trim().min(2).max(160),
+	businessName: z.string().trim().max(160).optional().default(""),
 	taxCode: optionalTrimmedString(64),
 	addressLine1: optionalTrimmedString(160),
 	addressLine2: optionalTrimmedString(160),

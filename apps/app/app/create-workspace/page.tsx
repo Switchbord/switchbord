@@ -61,7 +61,7 @@ const CreateWorkspacePage = async () => {
 						{t("description")}
 					</p>
 				</div>
-				<CreateWorkspaceForm redirectTo="/inbox" labels={labels} />
+				<CreateWorkspaceForm redirectTo="/settings/billing" labels={labels} />
 			</div>
 		</div>
 	);

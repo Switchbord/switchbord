@@ -27,7 +27,7 @@ import {
 // packages (packages/database, packages/whatsapp, etc.) change code the
 // worker depends on. Railway watches packages/**, but keeping this marker
 // visible in startup logs makes it easy to prove which worker build is live.
-const WORKER_BUILD_MARKER = "meta-webhook-workspace-hint-v01635" as const;
+const WORKER_BUILD_MARKER = "meta-webhook-workspace-hint-v01639" as const;
 
 type SafeOutboxJobMetrics = {
 	readonly jobId: string;

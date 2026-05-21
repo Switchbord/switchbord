@@ -66,4 +66,17 @@ describe("billing settings schema", () => {
 		expect("stripeCustomerId" in parsed).toBe(false);
 		expect("billingPortalEnabled" in parsed).toBe(false);
 	});
+
+	it("accepts empty strings for optional fields (fresh workspace defaults)", () => {
+		const parsed = billingSettingsSchema.parse({
+			purchaseOrderNumber: "",
+			taxId: "",
+		});
+
+		expect(parsed.planName).toBe("");
+		expect(parsed.billingEmail).toBe("");
+		expect(parsed.billingInterval).toBe("monthly");
+		expect(parsed.invoiceReference).toBe("");
+		expect(parsed.businessName).toBe("");
+	});
 });

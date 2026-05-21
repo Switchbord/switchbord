@@ -2,11 +2,17 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
-## v0.16.38 — 2026-05-20
+## v0.16.39 — 2026-05-21
 
 - **fix(api):** pass the Meta webhook callback workspace hint (`?w=`) into durable webhook-event recording so production phone payloads can still route to the intended workspace when canonical `phone_number_routing` is temporarily inactive or stale.
 - **fix(database):** let webhook recording fill the channel from the active Meta channel matching the hinted workspace and phone id even when the canonical routing row did not supply a channel.
 - **test(api, database):** cover callback workspace hint propagation and stale-routing channel fallback for Meta webhook ingestion.
+
+## v0.16.38 — 2026-05-21
+
+- **feat(billing):** add Stripe return banners for checkout success/cancel and portal return states, preserving the banner while cleaning the `stripe` query param from the billing settings URL.
+- **feat(onboarding):** send newly created workspaces to Settings → Billing instead of `/inbox` so owners can complete subscription setup immediately.
+- **fix(settings):** make fresh-workspace billing profile fields optional with defaults so empty corporate billing metadata can be saved before procurement details are available.
 
 ## v0.16.37 — 2026-05-20
 
