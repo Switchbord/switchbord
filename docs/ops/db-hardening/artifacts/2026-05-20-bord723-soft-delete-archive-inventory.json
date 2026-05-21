@@ -1,0 +1,59 @@
+{
+  "issue": "BORD-723",
+  "captured_at_utc": "2026-05-20T20:05:00Z",
+  "objective": "Standardize soft-delete and archive semantics across Switchbord tables.",
+  "live_findings": {
+    "soft_delete_columns": [
+      { "table": "contacts", "column": "deleted_at", "meaning": "GDPR erasure/soft delete lifecycle" },
+      { "table": "conversation_notes", "column": "deleted_at", "meaning": "operator note soft-delete marker" }
+    ],
+    "archive_columns": [
+      { "table": "conversations", "column": "archived_at", "meaning": "inbox visibility/archive state" },
+      { "table": "conversations", "column": "closed_at", "meaning": "legacy paired close/archive marker; app code sets/clears it with archived_at in close/archive and unarchive/reopen flows" }
+    ],
+    "completion_columns_not_soft_delete": [
+      "contact_import_jobs.completed_at",
+      "conversation_review_requests.closed_at",
+      "journey_runs.completed_at",
+      "onboarding_events.completed_at",
+      "responder_runs.completed_at",
+      "website_widget_sessions.closed_at"
+    ],
+    "status_archive_enums": [
+      "campaigns.status includes archived",
+      "conversations.status includes archived",
+      "journeys.status includes archived"
+    ],
+    "live_counts": {
+      "contacts_total": 28337,
+      "contacts_deleted_at_not_null": 0,
+      "conversations_total": 13381,
+      "conversations_archived_at_not_null": 767,
+      "conversations_status_archived": 0,
+      "campaigns_total": 143,
+      "campaigns_status_archived": 0,
+      "journeys_total": 3,
+      "journeys_status_archived": 0
+    },
+    "indexes": [
+      "idx_contacts_deleted_at ON contacts(workspace_id, deleted_at) WHERE deleted_at IS NOT NULL",
+      "conversations_workspace_archived_idx ON conversations(workspace_id, archived_at, last_message_at DESC)",
+      "conversation_review_requests_one_open_idx WHERE closed_at IS NULL",
+      "conversation_review_requests_workspace_closed_idx WHERE closed_at IS NOT NULL",
+      "conversation_review_requests_workspace_open_idx WHERE closed_at IS NULL"
+    ]
+  },
+  "canonical_semantics": {
+    "deleted_at": "Soft-delete/anonymization lifecycle. Row is logically removed from normal product views and may have PII redacted; use for GDPR erasure or user-visible deletion. Queries should exclude deleted_at IS NOT NULL by default unless explicitly auditing/restoring.",
+    "archived_at": "Visibility/archive marker. Row remains active business history and can be restored/unarchived or reactivated by new inbound activity. Use for inbox/history hiding, not erasure.",
+    "closed_at_completed_at": "Workflow terminal timestamps by default. Exception: conversations.closed_at is legacy-paired with conversations.archived_at in current app archive/reopen flows and must be treated as compatibility state until reconciled.",
+    "status_archived": "Legacy enum state for domain objects; prefer timestamp-backed archive semantics for new archive flows when restore/query timing matters. Existing enum values remain for compatibility."
+  },
+  "migration_decision": "No production DDL in this slice. This is a P2 standardization/documentation slice. Core archive/delete surfaces have partial or workspace-scoped index support, but conversation_notes.deleted_at lacks a dedicated deleted_at partial index; because live scale/query pressure is not established here, this remains a documented follow-up rather than an immediate DDL change.",
+  "recommended_followups": [
+    "Decide whether conversations.status='archived' should be deprecated in favor of archived_at-only semantics or synchronized by trigger.",
+    "Audit application queries for contacts/conversation_notes to ensure deleted_at IS NULL is consistently applied on product views.",
+    "If conversation_notes deleted-row volume or audit/restore queries grow, add a dedicated partial index on (workspace_id, deleted_at) WHERE deleted_at IS NOT NULL.",
+    "For future product surfaces, require explicit lifecycle choice: deleted_at for erasure/soft delete, archived_at for reversible hiding, closed_at/completed_at for workflow terminal state."
+  ]
+}
