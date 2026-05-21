@@ -1,0 +1,13 @@
+---
+title: v0.16.38
+date: 2026-05-21
+version: v0.16.38
+summary: Improves billing setup UX with Stripe return banners and fresh-workspace defaults.
+---
+
+## Billing UX polish
+
+- Show contextual banners when an owner returns from Stripe Checkout or the Customer Portal.
+- Clean the `stripe` query parameter from Settings → Billing after preserving the banner state.
+- Redirect newly created workspaces to Settings → Billing so owners can complete subscription setup immediately.
+- Allow billing profile saves with empty optional corporate/procurement fields on fresh workspaces.

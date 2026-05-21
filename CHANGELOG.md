@@ -2,6 +2,12 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.16.38 — 2026-05-21
+
+- **feat(billing):** add Stripe return banners for checkout success/cancel and portal return states, preserving the banner while cleaning the `stripe` query param from the billing settings URL.
+- **feat(onboarding):** send newly created workspaces to Settings → Billing instead of `/inbox` so owners can complete subscription setup immediately.
+- **fix(settings):** make fresh-workspace billing profile fields optional with defaults so empty corporate billing metadata can be saved before procurement details are available.
+
 ## v0.16.37 — 2026-05-20
 
 - **docs(db):** BORD-723 standardizes lifecycle semantics for `deleted_at`, `archived_at`, `closed_at`, `completed_at`, and legacy `status='archived'` usage, with live inventory evidence for current soft-delete/archive columns and indexes.
