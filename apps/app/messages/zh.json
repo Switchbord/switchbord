@@ -1381,6 +1381,15 @@
 				"sent": "已发送",
 				"delivered": "已送达",
 				"read": "已读"
+			},
+			"deleted": "Message deleted",
+			"actions": {
+				"ariaLabel": "Message actions",
+				"reply": "Reply",
+				"copy": "Copy",
+				"react": "React",
+				"forward": "Forward",
+				"deleteForMe": "Delete for me"
 			}
 		},
 		"replyPicker": {

@@ -672,6 +672,18 @@ export const mapMessageRow = (
 			: flowResponseEvent?.isLegacyPayloadFallback
 				? "interactive_flow"
 				: undefined;
+	const deletedAt =
+		typeof payload?.deletedAt === "string" ? payload.deletedAt : undefined;
+	const deletedBy =
+		typeof payload?.deletedBy === "string" ? payload.deletedBy : undefined;
+	const reactionTargetProviderMessageId =
+		typeof payload?.reactionTargetProviderMessageId === "string"
+			? payload.reactionTargetProviderMessageId
+			: undefined;
+	const reactionEmoji =
+		typeof payload?.reactionEmoji === "string"
+			? payload.reactionEmoji
+			: undefined;
 
 	return {
 		id: row.id,
@@ -699,6 +711,10 @@ export const mapMessageRow = (
 				typeof payload?.flowResponseParseError === "string"
 					? payload.flowResponseParseError
 					: undefined,
+			deletedAt,
+			deletedBy,
+			reactionTargetProviderMessageId,
+			reactionEmoji,
 		},
 		media,
 	};

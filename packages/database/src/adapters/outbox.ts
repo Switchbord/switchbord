@@ -1,6 +1,6 @@
 import type { OutboxJob } from "@repo/domain";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { Database, TablesInsert, TablesUpdate } from "../../types";
+import type { Database, Row, TablesInsert, TablesUpdate } from "../../types";
 import { transcribeAudioMessage } from "./audio-transcription";
 import { dispatchCampaignInSupabase } from "./campaigns";
 import { processContactImportJob } from "./contact-imports";
@@ -308,6 +308,20 @@ export const executeOutboxJobInSupabase = async (
 		return {
 			jobType: job.job_type,
 			summary: `replayed ${result.processedMessages} messages, ${result.processedStatuses} statuses, and ${result.processedAccountAlerts} account alerts`,
+		};
+	}
+
+	if (job.job_type === "message.reaction.dispatch") {
+		const result = await dispatchMessageViaMetaInSupabase(admin, {
+			...job,
+			job_type: "message.dispatch",
+		} as Row<"outbox_jobs">);
+		if (!result) {
+			return { jobType: job.job_type, summary: "reaction dispatch failed" };
+		}
+		return {
+			jobType: job.job_type,
+			summary: `dispatched reaction message ${result.message.id} as ${result.providerMessageId} (${result.providerStatus})`,
 		};
 	}
 

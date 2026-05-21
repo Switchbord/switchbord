@@ -6,7 +6,9 @@ import {
 	failMessageDispatchInSupabase,
 	findOrCreateOutboundConversationInSupabase,
 	loadMessageDispatchContext,
+	recordInboundReactionInSupabase,
 	resolveServiceWindowState,
+	softDeleteMessageInSupabase,
 } from "./messages";
 
 type Row = Record<string, unknown>;
@@ -383,7 +385,121 @@ const createQueuedTemplateMessage = (overrides: Row = {}): Row => ({
 	...overrides,
 });
 
+describe("softDeleteMessageInSupabase", () => {
+	it("marks a message deleted without removing the database row", async () => {
+		const { admin, db } = createFakeAdmin({
+			messages: [
+				createCampaignMessage({
+					id: "message-soft-delete-1",
+					conversation_id: "conversation-1",
+					payload: { body: "Keep row" },
+				}),
+			],
+		});
+
+		const result = await softDeleteMessageInSupabase(admin as never, {
+			workspaceId: "ws-1",
+			conversationId: "conversation-1",
+			messageId: "message-soft-delete-1",
+			deletedBy: "user-1",
+			deletedAt: "2026-04-28T10:10:00.000Z",
+		});
+
+		expect(db.messages).toHaveLength(1);
+		expect(db.messages[0]).toMatchObject({
+			id: "message-soft-delete-1",
+			payload: {
+				body: "Keep row",
+				deletedAt: "2026-04-28T10:10:00.000Z",
+				deletedBy: "user-1",
+			},
+		});
+		expect(result).toMatchObject({
+			id: "message-soft-delete-1",
+			meta: {
+				deletedAt: "2026-04-28T10:10:00.000Z",
+				deletedBy: "user-1",
+			},
+		});
+	});
+});
+
 describe("appendOutboundMessageInSupabase unsubscribe acknowledgements", () => {
+	it("queues outbound reaction dispatch against the referenced provider message id", async () => {
+		const { admin, db } = createFakeAdmin({
+			channels: [createChannel()],
+			contacts: [createContact()],
+			conversations: [createConversation({ service_window_state: "open" })],
+			messages: [
+				createCampaignMessage({
+					id: "target-message",
+					provider_message_id: "wamid.target.1",
+					conversation_id: "conversation-1",
+				}),
+			],
+		});
+
+		const result = await appendOutboundMessageInSupabase(
+			admin as never,
+			"conversation-1",
+			{
+				body: "👍",
+				sendMode: "reaction",
+				reactionTargetMessageId: "target-message",
+			},
+			"ws-1",
+		);
+
+		expect(result?.sendMode).toBeUndefined();
+		expect(db.messages).toHaveLength(2);
+		expect(db.messages[1]).toMatchObject({
+			send_mode: "reaction",
+			body: "👍",
+			payload: {
+				reactionTargetMessageId: "target-message",
+				reactionTargetProviderMessageId: "wamid.target.1",
+				reactionEmoji: "👍",
+			},
+		});
+		expect(db.outbox_jobs[0]).toMatchObject({
+			job_type: "message.reaction.dispatch",
+			payload: {
+				reactionTargetMessageId: "target-message",
+				reactionTargetProviderMessageId: "wamid.target.1",
+				reactionEmoji: "👍",
+			},
+		});
+	});
+
+	it("rejects outbound reactions when a supplied provider target does not match the scoped message", async () => {
+		const { admin } = createFakeAdmin({
+			channels: [createChannel()],
+			contacts: [createContact()],
+			conversations: [createConversation({ service_window_state: "open" })],
+			messages: [
+				createCampaignMessage({
+					id: "target-message",
+					provider_message_id: "wamid.target.1",
+					conversation_id: "conversation-1",
+				}),
+			],
+		});
+
+		await expect(
+			appendOutboundMessageInSupabase(
+				admin as never,
+				"conversation-1",
+				{
+					body: "👍",
+					sendMode: "reaction",
+					reactionTargetMessageId: "target-message",
+					reactionTargetProviderMessageId: "wamid.attacker",
+				},
+				"ws-1",
+			),
+		).rejects.toThrow("reaction_target_provider_message_id_mismatch");
+	});
+
 	it("persists the transactional opt-out acknowledgement override in message payload", async () => {
 		const { admin, db } = createFakeAdmin({
 			channels: [createChannel()],
@@ -848,6 +964,43 @@ describe("message provider status reconciliation", () => {
 			error_message: "template_not_approved",
 		});
 		expect(db.campaign_recipients[0]?.failed_at).toEqual(expect.any(String));
+	});
+
+	it("records inbound reaction events against the referenced provider message", async () => {
+		const { admin, db } = createFakeAdmin({
+			messages: [
+				createCampaignMessage({
+					id: "target-message",
+					provider_message_id: "wamid.target.1",
+				}),
+			],
+		});
+
+		await recordInboundReactionInSupabase(admin as never, {
+			workspaceId: "ws-1",
+			reactionProviderMessageId: "wamid.reaction.1",
+			targetProviderMessageId: "wamid.target.1",
+			emoji: "👍",
+			timestamp: "2026-04-28T10:05:00.000Z",
+			raw: {
+				type: "reaction",
+				reaction: { message_id: "wamid.target.1", emoji: "👍" },
+			},
+		});
+
+		expect(db.message_events).toHaveLength(1);
+		expect(db.message_events[0]).toMatchObject({
+			workspace_id: "ws-1",
+			message_id: "target-message",
+			event_type: "provider.reaction",
+			provider_event_id: "wamid.reaction.1:reaction:wamid.target.1",
+			payload: {
+				reactionProviderMessageId: "wamid.reaction.1",
+				targetProviderMessageId: "wamid.target.1",
+				emoji: "👍",
+				removed: false,
+			},
+		});
 	});
 
 	it("scopes message dispatch failure updates to the outbox job workspace", async () => {

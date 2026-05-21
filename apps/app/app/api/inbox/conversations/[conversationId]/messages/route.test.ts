@@ -134,7 +134,6 @@ describe("GET inbox conversation messages", () => {
 		});
 		listConversationMessagesMock.mockResolvedValue(messagePage);
 	});
-
 	it("requires active operator workspace access and scopes reads to that workspace", async () => {
 		const response = await GET(
 			new Request("http://localhost/api/inbox/conversations/conv-1/messages"),
@@ -156,7 +155,6 @@ describe("GET inbox conversation messages", () => {
 		);
 		await expect(response.json()).resolves.toEqual(messagePage);
 	});
-
 	it("bounds requested limits to the server maximum", async () => {
 		const response = await GET(
 			new Request(
@@ -174,7 +172,6 @@ describe("GET inbox conversation messages", () => {
 			},
 		);
 	});
-
 	it("passes after-watermark cursors for delta sync", async () => {
 		const response = await GET(
 			new Request(
@@ -196,7 +193,6 @@ describe("GET inbox conversation messages", () => {
 			},
 		);
 	});
-
 	it("passes before-cursors for older history pagination", async () => {
 		const response = await GET(
 			new Request(
@@ -218,7 +214,6 @@ describe("GET inbox conversation messages", () => {
 			},
 		);
 	});
-
 	it("passes updated-after cursor for status-mutation reconciliation (BORD-513)", async () => {
 		const response = await GET(
 			new Request(
@@ -240,7 +235,6 @@ describe("GET inbox conversation messages", () => {
 			},
 		);
 	});
-
 	it("rejects updatedAfter without updatedAfterId (must be paired)", async () => {
 		const response = await GET(
 			new Request(
@@ -255,7 +249,6 @@ describe("GET inbox conversation messages", () => {
 		});
 		expect(listConversationMessagesMock).not.toHaveBeenCalled();
 	});
-
 	it("rejects updatedAfter combined with after cursor (mutually exclusive)", async () => {
 		const response = await GET(
 			new Request(
@@ -270,7 +263,6 @@ describe("GET inbox conversation messages", () => {
 		});
 		expect(listConversationMessagesMock).not.toHaveBeenCalled();
 	});
-
 	it("rejects invalid cursor combinations before reading messages", async () => {
 		const response = await GET(
 			new Request(
@@ -285,7 +277,6 @@ describe("GET inbox conversation messages", () => {
 		});
 		expect(listConversationMessagesMock).not.toHaveBeenCalled();
 	});
-
 	it("returns not found when the scoped adapter cannot find the conversation", async () => {
 		listConversationMessagesMock.mockResolvedValue(null);
 		const response = await GET(
@@ -317,7 +308,34 @@ describe("POST inbox conversation messages", () => {
 		autoAssignConversationOnReplyMock.mockResolvedValue(true);
 		mockAssetLookup(["assets/ws-1/Futura1-abcdef123456-asset-1.jpeg"]);
 	});
+	it("accepts reaction sends with an explicit target message id", async () => {
+		const response = await POST(
+			new Request("http://localhost/api/inbox/conversations/conv-1/messages", {
+				method: "POST",
+				headers: { "content-type": "application/json" },
+				body: JSON.stringify({
+					body: "👍",
+					sendMode: "reaction",
+					clientMessageId: "reaction-client-1",
+					reactionTargetMessageId: "11111111-1111-4111-8111-111111111111",
+				}),
+			}),
+			{ params: Promise.resolve({ conversationId: "conv-1" }) },
+		);
 
+		expect(response.status).toBe(201);
+		expect(appendOutboundMessageMock).toHaveBeenCalledWith(
+			"conv-1",
+			expect.objectContaining({
+				body: "👍",
+				sendMode: "reaction",
+				clientMessageId: "reaction-client-1",
+				reactionTargetMessageId: "11111111-1111-4111-8111-111111111111",
+				authorLabel: "Nadia Operator",
+			}),
+			"ws-1",
+		);
+	});
 	it("accepts image header template components from workspace image assets", async () => {
 		const response = await POST(
 			new Request("http://localhost/api/inbox/conversations/conv-1/messages", {
@@ -368,7 +386,6 @@ describe("POST inbox conversation messages", () => {
 		);
 		expect(markConversationReadMock).toHaveBeenCalledWith("conv-1", "ws-1");
 	});
-
 	it("accepts legacy workspace attachment image headers recorded as jpeg asset files", async () => {
 		mockAssetLookup([
 			{
@@ -421,7 +438,6 @@ describe("POST inbox conversation messages", () => {
 			"ws-1",
 		);
 	});
-
 	it("rejects WebP image header links before enqueueing to avoid async Meta 131053 failures", async () => {
 		mockAssetLookup([
 			{
@@ -461,7 +477,6 @@ describe("POST inbox conversation messages", () => {
 		});
 		expect(appendOutboundMessageMock).not.toHaveBeenCalled();
 	});
-
 	it("rejects malformed image header template components", async () => {
 		const response = await POST(
 			new Request("http://localhost/api/inbox/conversations/conv-1/messages", {
@@ -486,7 +501,6 @@ describe("POST inbox conversation messages", () => {
 		expect(response.status).toBe(400);
 		expect(appendOutboundMessageMock).not.toHaveBeenCalled();
 	});
-
 	it("rejects image header links that are not current workspace image assets", async () => {
 		mockAssetLookup([]);
 		const response = await POST(
@@ -520,7 +534,6 @@ describe("POST inbox conversation messages", () => {
 		});
 		expect(appendOutboundMessageMock).not.toHaveBeenCalled();
 	});
-
 	it("rejects send-time image header media IDs because workspace ownership cannot be verified", async () => {
 		const response = await POST(
 			new Request("http://localhost/api/inbox/conversations/conv-1/messages", {
@@ -553,7 +566,6 @@ describe("POST inbox conversation messages", () => {
 		});
 		expect(appendOutboundMessageMock).not.toHaveBeenCalled();
 	});
-
 	it("rejects spoofed image header links that reuse a valid storage key on another host", async () => {
 		const response = await POST(
 			new Request("http://localhost/api/inbox/conversations/conv-1/messages", {
@@ -588,7 +600,6 @@ describe("POST inbox conversation messages", () => {
 		});
 		expect(appendOutboundMessageMock).not.toHaveBeenCalled();
 	});
-
 	it("passes media caption and operator attribution for media sends", async () => {
 		const response = await POST(
 			new Request("http://localhost/api/inbox/conversations/conv-1/messages", {
@@ -618,7 +629,6 @@ describe("POST inbox conversation messages", () => {
 			"ws-1",
 		);
 	});
-
 	it("auto-assigns the replying operator when the conversation is unassigned", async () => {
 		const response = await POST(
 			new Request("http://localhost/api/inbox/conversations/conv-1/messages", {
@@ -636,7 +646,6 @@ describe("POST inbox conversation messages", () => {
 			"user-1",
 		);
 	});
-
 	it("still calls auto-assign even when it would be a no-op (already assigned)", async () => {
 		// Simulate the DB returning false — conversation already had an assignee.
 		autoAssignConversationOnReplyMock.mockResolvedValue(false);
@@ -654,7 +663,6 @@ describe("POST inbox conversation messages", () => {
 		expect(response.status).toBe(201);
 		expect(autoAssignConversationOnReplyMock).toHaveBeenCalledTimes(1);
 	});
-
 	it("does not fail the send when mark-read reconciliation throws after append", async () => {
 		markConversationReadMock.mockRejectedValue(
 			new Error("read receipt write failed"),
@@ -673,7 +681,6 @@ describe("POST inbox conversation messages", () => {
 		expect(appendOutboundMessageMock).toHaveBeenCalled();
 		expect(markConversationReadMock).toHaveBeenCalledWith("conv-1", "ws-1");
 	});
-
 	it("does not fail the send when auto-assign throws (fire-and-forget error handling)", async () => {
 		autoAssignConversationOnReplyMock.mockRejectedValue(
 			new Error("db connection error"),

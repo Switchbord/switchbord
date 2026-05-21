@@ -31,6 +31,36 @@ describe("buildMetaSendPayload", () => {
 		});
 	});
 
+	it("builds a reaction payload that references the target WhatsApp message id", () => {
+		const payload = buildMetaSendPayload({
+			to: "+155****4567",
+			body: "👍",
+			sendMode: "reaction",
+			reactionTargetProviderMessageId: "wamid.target.1",
+		});
+
+		expect(payload).toEqual({
+			messaging_product: "whatsapp",
+			recipient_type: "individual",
+			to: "+155****4567",
+			type: "reaction",
+			reaction: {
+				message_id: "wamid.target.1",
+				emoji: "👍",
+			},
+		});
+	});
+
+	it("throws when a reaction send is missing the target WhatsApp message id", () => {
+		expect(() =>
+			buildMetaSendPayload({
+				to: "+155****4567",
+				body: "👍",
+				sendMode: "reaction",
+			}),
+		).toThrowError("reaction_target_message_id_required");
+	});
+
 	it("builds a template payload and normalizes the language code", () => {
 		const payload = buildMetaSendPayload({
 			to: "+15551234567",
@@ -711,6 +741,48 @@ describe("extractMetaWebhookSignals", () => {
 			buttonId: "futura_not_booked",
 			buttonTitle: "Non ancora",
 			replyKind: "template_button",
+		});
+	});
+
+	it("normalizes reaction message context IDs and emoji", () => {
+		const signals = extractMetaWebhookSignals(
+			envelopeWithMessage({
+				id: "wamid.reaction.1",
+				type: "reaction",
+				reaction: {
+					message_id: "wamid.outbound.42",
+					emoji: "👍",
+				},
+			}),
+		);
+
+		expect(signals.messages[0]).toMatchObject({
+			type: "reaction",
+			body: "[reaction] 👍",
+			reaction: {
+				emoji: "👍",
+				targetProviderMessageId: "wamid.outbound.42",
+				removed: false,
+			},
+		});
+	});
+
+	it("normalizes reaction removals as removed reactions", () => {
+		const signals = extractMetaWebhookSignals(
+			envelopeWithMessage({
+				id: "wamid.reaction.remove.1",
+				type: "reaction",
+				reaction: {
+					message_id: "wamid.outbound.42",
+					emoji: "",
+				},
+			}),
+		);
+
+		expect(signals.messages[0]?.reaction).toMatchObject({
+			emoji: "",
+			targetProviderMessageId: "wamid.outbound.42",
+			removed: true,
 		});
 	});
 

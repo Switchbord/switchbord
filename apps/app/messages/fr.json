@@ -1381,6 +1381,15 @@
 				"sent": "Envoyé",
 				"delivered": "Distribué",
 				"read": "Lu"
+			},
+			"deleted": "Message deleted",
+			"actions": {
+				"ariaLabel": "Message actions",
+				"reply": "Reply",
+				"copy": "Copy",
+				"react": "React",
+				"forward": "Forward",
+				"deleteForMe": "Delete for me"
 			}
 		},
 		"replyPicker": {

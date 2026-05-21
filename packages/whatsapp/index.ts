@@ -414,6 +414,12 @@ export type NormalizedWebhookReplyKind =
 	| "interactive_flow"
 	| "template_button";
 
+export interface NormalizedWebhookReaction {
+	readonly emoji?: string;
+	readonly targetProviderMessageId?: string;
+	readonly removed: boolean;
+}
+
 export interface NormalizedWebhookMessage {
 	readonly providerMessageId: string;
 	readonly phoneNumberId?: string;
@@ -432,6 +438,7 @@ export interface NormalizedWebhookMessage {
 	readonly flowResponseParseError?: string;
 	readonly mediaId?: string;
 	readonly media?: NormalizedWebhookMessageMedia;
+	readonly reaction?: NormalizedWebhookReaction;
 	readonly referral?: NormalizedWebhookReferral;
 	readonly raw: Record<string, unknown>;
 }
@@ -477,6 +484,17 @@ export interface MetaTextSendPayload {
 	readonly text: {
 		readonly preview_url: boolean;
 		readonly body: string;
+	};
+}
+
+export interface MetaReactionSendPayload {
+	readonly messaging_product: "whatsapp";
+	readonly recipient_type: "individual";
+	readonly to: string;
+	readonly type: "reaction";
+	readonly reaction: {
+		readonly message_id: string;
+		readonly emoji: string;
 	};
 }
 
@@ -630,6 +648,7 @@ export interface MetaFlowInteractivePayload {
 
 export type MetaSendPayload =
 	| MetaTextSendPayload
+	| MetaReactionSendPayload
 	| MetaTemplateSendPayload
 	| MetaMediaSendPayload
 	| MetaInteractiveSendPayload
@@ -797,6 +816,24 @@ const getMessageReplyMetadata = (
 	}
 
 	return undefined;
+};
+
+const getMessageReaction = (
+	message: Record<string, unknown>,
+): NormalizedWebhookReaction | undefined => {
+	if (asString(message.type) !== "reaction") {
+		return undefined;
+	}
+	const reaction = asRecord(message.reaction);
+	if (!reaction) {
+		return { removed: false };
+	}
+	const emoji = typeof reaction.emoji === "string" ? reaction.emoji : undefined;
+	return {
+		emoji,
+		targetProviderMessageId: asString(reaction.message_id),
+		removed: emoji === "",
+	};
 };
 
 const getMessageBody = (message: Record<string, unknown>): string => {
@@ -1004,8 +1041,14 @@ export const normalizeMetaTemplateLanguage = (language: string) =>
 export const buildMetaSendPayload = (input: {
 	readonly to: string;
 	readonly body: string;
-	readonly sendMode: "freeform" | "template" | "media" | "interactive";
+	readonly sendMode:
+		| "freeform"
+		| "template"
+		| "media"
+		| "interactive"
+		| "reaction";
 	readonly templateName?: string;
+	readonly reactionTargetProviderMessageId?: string;
 	readonly templateLanguage?: string;
 	readonly previewUrl?: boolean;
 	readonly templateComponents?: readonly TemplateComponent[];
@@ -1032,6 +1075,23 @@ export const buildMetaSendPayload = (input: {
 	readonly ltoExpirationTimeMs?: number;
 }): MetaSendPayload => {
 	const to = normalizeMetaRecipient(input.to);
+
+	if (input.sendMode === "reaction") {
+		const targetMessageId = input.reactionTargetProviderMessageId?.trim();
+		if (!targetMessageId) {
+			throw new Error("reaction_target_message_id_required");
+		}
+		return {
+			messaging_product: "whatsapp",
+			recipient_type: "individual",
+			to,
+			type: "reaction",
+			reaction: {
+				message_id: targetMessageId,
+				emoji: input.body,
+			},
+		};
+	}
 
 	if (input.sendMode === "template") {
 		if (!input.templateName) {
@@ -1324,6 +1384,7 @@ export const extractMetaWebhookSignals = (
 				const contactProfile = asRecord(asRecord(matchingContact)?.profile);
 
 				const media = getMessageMedia(message);
+				const reaction = getMessageReaction(message);
 				const referral = normalizeWebhookReferral(message.referral);
 				const replyMetadata = getMessageReplyMetadata(message);
 				messages.push({
@@ -1344,6 +1405,7 @@ export const extractMetaWebhookSignals = (
 					flowResponseParseError: replyMetadata?.flowResponseParseError,
 					mediaId: media?.id,
 					media,
+					reaction,
 					referral,
 					raw: message,
 				});

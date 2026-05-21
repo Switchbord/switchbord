@@ -7,7 +7,7 @@
 
 import { analytics } from "@repo/analytics/server";
 import { auth } from "@repo/auth/server";
-import { createAdminClient } from "@repo/database";
+import { createAdminClient, softDeleteMessageInSupabase } from "@repo/database";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { resolveOperatorWorkspaceAccessForRequest } from "@/lib/operator-access";
@@ -28,7 +28,7 @@ const resolveInboxAccess = async () => {
 		throw new Error("forbidden");
 	}
 
-	return { workspaceId: access.workspace.id };
+	return { userId: authState.userId, workspaceId: access.workspace.id };
 };
 
 interface RouteContext {
@@ -69,7 +69,7 @@ export const PATCH = async (request: Request, context: RouteContext) => {
 		const msgResult = await admin
 			.from("messages")
 			.select(
-				"id, status, body, conversation_id, workspace_id, channel_id, contact_id, send_mode, template_name",
+				"id, status, body, conversation_id, workspace_id, channel_id, contact_id, send_mode, template_name, payload",
 			)
 			.eq("id", messageId)
 			.eq("conversation_id", conversationId)
@@ -84,6 +84,13 @@ export const PATCH = async (request: Request, context: RouteContext) => {
 
 		if (message.status !== "draft") {
 			return NextResponse.json({ error: "message_not_draft" }, { status: 409 });
+		}
+		const messagePayload =
+			message.payload && typeof message.payload === "object"
+				? (message.payload as Record<string, unknown>)
+				: null;
+		if (typeof messagePayload?.deletedAt === "string") {
+			return NextResponse.json({ error: "message_deleted" }, { status: 409 });
 		}
 
 		const conversationResult = await admin
@@ -191,47 +198,27 @@ export const PATCH = async (request: Request, context: RouteContext) => {
  */
 export const DELETE = async (_request: Request, context: RouteContext) => {
 	try {
-		const { workspaceId } = await resolveInboxAccess();
+		const { userId, workspaceId } = await resolveInboxAccess();
 		const { conversationId, messageId } = await context.params;
+		const message = await softDeleteMessageInSupabase(createAdminClient(), {
+			workspaceId,
+			conversationId,
+			messageId,
+			deletedBy: userId,
+		});
 
-		const admin = createAdminClient();
-
-		// Verify message is a draft before deleting
-		const msgResult = await admin
-			.from("messages")
-			.select("id, status")
-			.eq("id", messageId)
-			.eq("conversation_id", conversationId)
-			.eq("workspace_id", workspaceId)
-			.maybeSingle();
-
-		if (msgResult.error || !msgResult.data) {
+		if (!message) {
 			return NextResponse.json({ error: "message_not_found" }, { status: 404 });
 		}
 
-		if (msgResult.data.status !== "draft") {
-			return NextResponse.json({ error: "message_not_draft" }, { status: 409 });
-		}
-
-		// Delete the draft message
-		const deleteResult = await admin
-			.from("messages")
-			.delete()
-			.eq("id", messageId)
-			.eq("workspace_id", workspaceId);
-
-		if (deleteResult.error) {
-			throw new Error(`Failed to dismiss draft: ${deleteResult.error.message}`);
-		}
-
 		analytics?.capture({
-			distinctId: "operator",
-			event: "draft_dismissed",
+			distinctId: userId,
+			event: "message_soft_deleted",
 			properties: { conversationId, messageId },
 		});
 		await analytics?.shutdown();
 
-		return NextResponse.json({ dismissed: true }, { status: 200 });
+		return NextResponse.json({ deleted: true, message }, { status: 200 });
 	} catch (error) {
 		if (error instanceof Error && error.message === "unauthenticated") {
 			return NextResponse.json({ error: "unauthenticated" }, { status: 401 });
@@ -239,7 +226,7 @@ export const DELETE = async (_request: Request, context: RouteContext) => {
 		if (error instanceof Error && error.message === "forbidden") {
 			return NextResponse.json({ error: "forbidden" }, { status: 403 });
 		}
-		console.error("[draft-dismiss] Error:", error);
-		return NextResponse.json({ error: "dismiss_failed" }, { status: 500 });
+		console.error("[message-soft-delete] Error:", error);
+		return NextResponse.json({ error: "soft_delete_failed" }, { status: 500 });
 	}
 };

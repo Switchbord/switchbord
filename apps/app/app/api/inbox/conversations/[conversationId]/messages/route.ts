@@ -11,7 +11,13 @@ import { z } from "zod";
 import { resolveOperatorWorkspaceAccessForRequest } from "@/lib/operator-access";
 import { verifyWorkspaceImageHeaderLinks } from "@/lib/template-image-header-verification";
 
-const sendModeSchema = z.enum(["freeform", "template", "interactive", "media"]);
+const sendModeSchema = z.enum([
+	"freeform",
+	"template",
+	"interactive",
+	"media",
+	"reaction",
+]);
 const DEFAULT_MESSAGE_LIMIT = 50;
 const MAX_MESSAGE_LIMIT = 200;
 
@@ -142,6 +148,14 @@ const sendMessageSchema = z
 		mediaType: z.enum(["image", "video", "document", "audio"]).optional(),
 		mediaCaption: z.string().trim().max(1024).optional(),
 		mediaFilename: z.string().trim().max(256).optional(),
+		reactionTargetMessageId: z.string().trim().uuid().optional(),
+		reactionTargetProviderMessageId: z
+			.string()
+			.trim()
+			.min(1)
+			.max(256)
+			.optional(),
+		reactionEmoji: z.string().trim().max(32).optional(),
 	})
 	.superRefine((value, context) => {
 		if (value.sendMode !== "media" && (!value.body || value.body.length < 1)) {
@@ -180,6 +194,30 @@ const sendMessageSchema = z
 					path: ["mediaType"],
 				});
 			}
+		}
+		if (value.sendMode === "reaction") {
+			if (
+				!value.reactionTargetMessageId &&
+				!value.reactionTargetProviderMessageId
+			) {
+				context.addIssue({
+					code: z.ZodIssueCode.custom,
+					message: "reaction target is required when sendMode is reaction",
+					path: ["reactionTargetMessageId"],
+				});
+			}
+		}
+		if (
+			value.sendMode !== "reaction" &&
+			(value.reactionTargetMessageId ||
+				value.reactionTargetProviderMessageId ||
+				value.reactionEmoji)
+		) {
+			context.addIssue({
+				code: z.ZodIssueCode.custom,
+				message: "reaction fields are only allowed when sendMode is reaction",
+				path: ["reactionTargetMessageId"],
+			});
 		}
 		if (value.sendMode !== "media" && (value.mediaUrl || value.mediaType)) {
 			context.addIssue({
@@ -387,6 +425,10 @@ export const POST = async (request: Request, context: RouteContext) => {
 				mediaType: payload.data.mediaType,
 				mediaCaption: payload.data.mediaCaption,
 				mediaFilename: payload.data.mediaFilename,
+				reactionTargetMessageId: payload.data.reactionTargetMessageId,
+				reactionTargetProviderMessageId:
+					payload.data.reactionTargetProviderMessageId,
+				reactionEmoji: payload.data.reactionEmoji,
 				authorLabel,
 				createdBy: userId,
 			},

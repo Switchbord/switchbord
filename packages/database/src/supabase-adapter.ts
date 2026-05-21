@@ -208,6 +208,7 @@ export {
 	mergeMessagePayload,
 	queueOutboxJobInSupabase,
 	resolveServiceWindowState,
+	softDeleteMessageInSupabase,
 	upsertInboundMessage,
 	writeAuditLogInSupabase,
 } from "./adapters/messages";

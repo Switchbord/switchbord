@@ -972,6 +972,8 @@ export const InboxWorkspace = ({
 		filters,
 		setFilters,
 		toggleCampaignFilter,
+		softDeletedMessageIds,
+		softDeleteMessage,
 	} = useInboxStore();
 	const draft = selectedConversationIdRef.current
 		? getDraft(selectedConversationIdRef.current)
@@ -980,6 +982,108 @@ export const InboxWorkspace = ({
 		const cid = selectedConversationIdRef.current;
 		if (cid) storeDraft(cid, text);
 	};
+	const withLocalMessageMetadata = useCallback(
+		(message: Message): Message => {
+			const deletedAt = softDeletedMessageIds[message.id];
+			return deletedAt
+				? { ...message, meta: { ...message.meta, deletedAt } }
+				: message;
+		},
+		[softDeletedMessageIds],
+	);
+	const handleCopyMessage = useCallback(async (message: Message) => {
+		if (!message.body.trim() || !navigator.clipboard?.writeText) return;
+		await navigator.clipboard.writeText(message.body).catch(() => undefined);
+	}, []);
+	const handleReplyToMessage = useCallback(
+		(message: Message) => {
+			const cid = selectedConversationIdRef.current;
+			if (!cid) return;
+			const preview = message.body.trim();
+			storeDraft(
+				cid,
+				preview
+					? `> ${preview}
+
+`
+					: "> ",
+			);
+		},
+		[storeDraft],
+	);
+	const handleForwardMessage = useCallback(
+		(message: Message) => {
+			const cid = selectedConversationIdRef.current;
+			if (!cid) return;
+			storeDraft(cid, message.body);
+		},
+		[storeDraft],
+	);
+	const handleReactToMessage = useCallback(
+		(message: Message) => {
+			const cid = selectedConversationIdRef.current;
+			if (!cid) return;
+			const reactionEmoji = "👍";
+			const localMessageId = createLocalMessageId();
+			const optimisticReaction = buildOptimisticMessage({
+				body: reactionEmoji,
+				sendMode: "freeform",
+				authorLabel: currentOperator?.name ?? "Operator",
+				localMessageId,
+			});
+			setLocalConversations((current) =>
+				current.map((conversation) =>
+					conversation.id === cid
+						? {
+								...conversation,
+								messages: [
+									...conversation.messages,
+									{
+										...optimisticReaction,
+										meta: {
+											...optimisticReaction.meta,
+											reactionEmoji,
+											reactionTargetMessageId: message.id,
+											reactionTargetProviderMessageId:
+												message.providerMessageId,
+											reactionTargetPreview: message.body,
+										},
+									},
+								],
+							}
+						: conversation,
+				),
+			);
+			void fetch(
+				`/api/inbox/conversations/${encodeURIComponent(cid)}/messages`,
+				{
+					method: "POST",
+					headers: { "Content-Type": "application/json" },
+					body: JSON.stringify({
+						body: reactionEmoji,
+						sendMode: "reaction",
+						clientMessageId: localMessageId,
+						reactionTargetMessageId: message.id,
+						reactionTargetProviderMessageId: message.providerMessageId,
+						reactionEmoji,
+					}),
+				},
+			).catch(() => undefined);
+		},
+		[currentOperator?.name],
+	);
+	const handleSoftDeleteMessage = useCallback(
+		(message: Message) => {
+			const cid = selectedConversationIdRef.current;
+			softDeleteMessage(message.id);
+			if (!cid) return;
+			void fetch(
+				`/api/inbox/conversations/${encodeURIComponent(cid)}/messages/${encodeURIComponent(message.id)}`,
+				{ method: "DELETE" },
+			).catch(() => undefined);
+		},
+		[softDeleteMessage],
+	);
 	const [selectedTemplateId, setSelectedTemplateId] =
 		useState<string>(NO_TEMPLATE_VALUE);
 	const [slashShortcuts, setSlashShortcuts] = useState<
@@ -3005,11 +3109,11 @@ export const InboxWorkspace = ({
 					`/api/inbox/conversations/${cid}/messages/${messageId}`,
 					{ method: "DELETE" },
 				);
-				if (!res.ok) throw new Error("Dismiss failed");
+				if (!res.ok) throw new Error("Delete failed");
 				setIsRefreshingConversation(true);
 				await refreshConversations([cid]);
 			} catch (err) {
-				console.error("Draft dismiss error:", err);
+				console.error("Message delete error:", err);
 			} finally {
 				setIsRefreshingConversation(false);
 			}
@@ -4080,11 +4184,11 @@ export const InboxWorkspace = ({
 													/>
 												) : null}
 												{(() => {
-													const groups = groupMessages(
-														selectedConversation.messages,
+													const flat = selectedConversation.messages.map(
+														withLocalMessageMetadata,
 													);
+													const groups = groupMessages(flat);
 													// Flat message list (for run boundaries + lightbox indexing).
-													const flat = selectedConversation.messages;
 													const lightboxItems = collectLightboxMedia(flat);
 													const lightboxIndex = lightboxMessageId
 														? lightboxItems.findIndex(
@@ -4112,6 +4216,11 @@ export const InboxWorkspace = ({
 																			onDismissDraft={(id) =>
 																				void dismissDraft(id)
 																			}
+																			onReply={handleReplyToMessage}
+																			onCopy={handleCopyMessage}
+																			onReact={handleReactToMessage}
+																			onForward={handleForwardMessage}
+																			onSoftDelete={handleSoftDeleteMessage}
 																			mediaOverride={
 																				<MediaGrid
 																					messages={group.messages}
@@ -4160,6 +4269,11 @@ export const InboxWorkspace = ({
 																			onDismissDraft={(id) =>
 																				void dismissDraft(id)
 																			}
+																			onReply={handleReplyToMessage}
+																			onCopy={handleCopyMessage}
+																			onReact={handleReactToMessage}
+																			onForward={handleForwardMessage}
+																			onSoftDelete={handleSoftDeleteMessage}
 																		/>
 																		{flowResponseBubbleEnabled ? (
 																			<FlowResponseBubble

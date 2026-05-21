@@ -95,6 +95,10 @@ export interface Message {
 		readonly replyKind?: string;
 		readonly flowResponseRedacted?: Record<string, unknown>;
 		readonly flowResponseParseError?: string;
+		readonly deletedAt?: string;
+		readonly deletedBy?: string;
+		readonly reactionTargetProviderMessageId?: string;
+		readonly reactionEmoji?: string;
 	};
 	// BORD-342: inbound media (image/video/audio/document/sticker).
 	readonly media?: {

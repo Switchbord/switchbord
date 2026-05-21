@@ -1769,8 +1769,11 @@ export const getInboxSummary = async (
 
 export interface AppendOutboundMessageInput {
 	readonly body: string;
-	readonly sendMode: Message["sendMode"];
+	readonly sendMode: Message["sendMode"] | "reaction";
 	readonly clientMessageId?: string;
+	readonly reactionTargetMessageId?: string;
+	readonly reactionTargetProviderMessageId?: string;
+	readonly reactionEmoji?: string;
 	readonly templateName?: string;
 	readonly templateLocale?: string;
 	readonly templateComponents?: readonly import("@repo/whatsapp").TemplateComponent[];
@@ -1876,6 +1879,17 @@ export const appendOutboundMessage = async (
 				message.meta?.clientMessageId ?? message.meta?.client_message_id,
 			client_message_id:
 				message.meta?.client_message_id ?? message.meta?.clientMessageId,
+			mediaType: message.media?.type,
+			media_type: message.media?.type,
+			mediaUrl: message.media?.url,
+			media_url: message.media?.url,
+			mediaCaption: message.media?.caption,
+			media_caption: message.media?.caption,
+			mediaFilename: message.media?.filename,
+			media_filename: message.media?.filename,
+			reactionTargetProviderMessageId:
+				message.meta?.reactionTargetProviderMessageId,
+			reactionEmoji: message.meta?.reactionEmoji,
 		});
 	} else {
 		// Preserve historical fall-through: if the DB returned no row (e.g. the

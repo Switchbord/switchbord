@@ -1,8 +1,14 @@
 import type { Message } from "@repo/domain";
-import { render, screen, within } from "@testing-library/react";
+import {
+	cleanup,
+	fireEvent,
+	render,
+	screen,
+	within,
+} from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import type { ReactNode } from "react";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import messages from "../../messages/en.json";
 import { FlowResponseBubble, MessageBubble } from "./message-bubble";
 
@@ -12,6 +18,8 @@ const renderWithIntl = (children: ReactNode) =>
 			{children}
 		</NextIntlClientProvider>,
 	);
+
+afterEach(() => cleanup());
 
 const baseMessage = (overrides: Partial<Message> = {}): Message => ({
 	id: "msg-1",
@@ -52,7 +60,6 @@ describe("MessageBubble", () => {
 		expect(body?.className).toContain("break-words");
 		expect(body?.className).toContain("[overflow-wrap:anywhere]");
 	});
-
 	it("shows authorLabel on inbound run-start bubbles", () => {
 		renderWithIntl(
 			<MessageBubble
@@ -63,7 +70,6 @@ describe("MessageBubble", () => {
 		);
 		expect(screen.getByText("Alice")).toBeTruthy();
 	});
-
 	it("shows authorLabel on outbound run-start bubbles for agent attribution", () => {
 		renderWithIntl(
 			<MessageBubble
@@ -78,7 +84,6 @@ describe("MessageBubble", () => {
 		);
 		expect(screen.getByText("Bob (Agent)")).toBeTruthy();
 	});
-
 	it("does not show authorLabel on outbound mid-run bubbles", () => {
 		const { container } = renderWithIntl(
 			<MessageBubble
@@ -93,7 +98,6 @@ describe("MessageBubble", () => {
 		);
 		expect(within(container).queryByText("Bob (Agent)")).toBeNull();
 	});
-
 	it("renders image media and caption text together for inbound image messages", () => {
 		renderWithIntl(
 			<MessageBubble
@@ -117,6 +121,56 @@ describe("MessageBubble", () => {
 		expect(screen.getByText("Opening day photo")).toBeTruthy();
 	});
 
+	it("opens the message action menu and triggers copy/react/forward/delete actions", async () => {
+		const actions: string[] = [];
+		renderWithIntl(
+			<MessageBubble
+				message={baseMessage({ id: "msg-actions", body: "Copy me" })}
+				isRunStart
+				isRunEnd
+				onReply={() => actions.push("reply")}
+				onCopy={() => actions.push("copy")}
+				onReact={() => actions.push("react")}
+				onForward={() => actions.push("forward")}
+				onSoftDelete={() => actions.push("delete")}
+			/>,
+		);
+
+		const trigger = screen.getByRole("button", { name: "Message actions" });
+		fireEvent.pointerDown(trigger);
+		fireEvent.click(await screen.findByRole("menuitem", { name: "Copy" }));
+		expect(actions).toContain("copy");
+
+		fireEvent.pointerDown(trigger);
+		fireEvent.click(await screen.findByRole("menuitem", { name: "React" }));
+		expect(actions).toContain("react");
+
+		fireEvent.pointerDown(trigger);
+		fireEvent.click(await screen.findByRole("menuitem", { name: "Forward" }));
+		expect(actions).toContain("forward");
+
+		fireEvent.pointerDown(trigger);
+		fireEvent.click(
+			await screen.findByRole("menuitem", { name: "Delete for me" }),
+		);
+		expect(actions).toContain("delete");
+	});
+	it("renders soft-deleted messages as local placeholders", () => {
+		const { container } = renderWithIntl(
+			<MessageBubble
+				message={baseMessage({
+					body: "Hidden text",
+					meta: { deletedAt: "2026-04-28T10:05:00.000Z" },
+				})}
+				isRunStart
+				isRunEnd
+			/>,
+		);
+
+		expect(screen.getByText("Message deleted"));
+		expect(screen.queryByText("Hidden text")).toBeNull();
+		expect(container.querySelector("[data-message-deleted]")).toBeTruthy();
+	});
 	it("renders a structured Flow response bubble for completed WhatsApp Flow replies", () => {
 		renderWithIntl(
 			<FlowResponseBubble
