@@ -1647,7 +1647,7 @@ const DEFAULT_BUTTON_TITLE_ROUTE_FALLBACKS: Record<string, string> = {
 	"Sì, aggiorna preventivo": "positive_quote_request",
 	"Sì, mandami 2-3 opzioni": "positive_quote_request",
 	"Invia aggiornamento": "positive_quote_request",
-	"Chiamami": "positive_call_request",
+	Chiamami: "positive_call_request",
 	"Non quest'anno": "not_this_year",
 	"Stop promozioni": "marketing_opt_out",
 	"Non contattatemi": "marketing_opt_out",
