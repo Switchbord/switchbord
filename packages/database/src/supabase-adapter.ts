@@ -190,7 +190,6 @@ export {
 	upsertWorkspaceMembership,
 } from "./adapters/members";
 export type { AuditLogWriteEntry } from "./adapters/messages";
-// ─── Messages ───
 export {
 	appendOutboundMessageInSupabase,
 	applyProviderStatusUpdate,
@@ -246,6 +245,9 @@ export {
 	type OutboxBacklogSnapshot,
 	rateLimitOutboxJobInSupabase,
 } from "./adapters/outbox";
+export type { OutboxDoctorSnapshot } from "./adapters/outbox-doctor";
+// ─── Messages ───
+export { getOutboxDoctorSnapshotInSupabase } from "./adapters/outbox-doctor";
 export {
 	ensureWhatsappProviderAccountForChannel,
 	ensureWhatsappProviderAccountForWaba,

@@ -154,6 +154,8 @@ export {
 	getMetaUsageOverview,
 	META_USAGE_CATEGORY_RATES_USD,
 } from "./adapters/observability-meta-usage";
+export type { OutboxDoctorSnapshot } from "./adapters/outbox-doctor";
+export { getOutboxDoctorSnapshotInSupabase } from "./adapters/outbox-doctor";
 export { syncResponderRunFromDraftReviewInSupabase } from "./adapters/responder-run-sync";
 export type {
 	RecordResponderRunProposalResult,
