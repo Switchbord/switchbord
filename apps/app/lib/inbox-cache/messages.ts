@@ -311,6 +311,10 @@ const META_FIELDS = [
 	"replyKind",
 	"flowResponseRedacted",
 	"flowResponseParseError",
+	"deletedAt",
+	"deletedBy",
+	"reactionTargetProviderMessageId",
+	"reactionEmoji",
 ] as const;
 
 const FLOW_RESPONSE_HIDDEN_KEYS = new Set([

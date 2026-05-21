@@ -40,6 +40,7 @@ import {
 	insertAuditLog,
 	insertMessageEvent,
 	queueOutboxJobInSupabase,
+	recordInboundReactionInSupabase,
 	upsertInboundMessage,
 } from "./messages";
 import {
@@ -146,6 +147,14 @@ type ScopedInboundMessageBroadcastPayload = {
 	readonly createdAt: string;
 	readonly authorLabel: string;
 	readonly status: string;
+	readonly mediaType?: string | null;
+	readonly mediaUrl?: string | null;
+	readonly mediaMimeType?: string | null;
+	readonly mediaCaption?: string | null;
+	readonly mediaFilename?: string | null;
+	readonly mediaSizeBytes?: number | null;
+	readonly reactionTargetProviderMessageId?: string | null;
+	readonly reactionEmoji?: string | null;
 };
 
 type ScopedStatusBroadcastPayload = AppliedProviderStatusUpdate & {
@@ -157,6 +166,14 @@ const buildScopedInboundMessagePayload = (
 	message: Row<"messages">,
 ): ScopedInboundMessageBroadcastPayload => {
 	const providerMessageId = message.provider_message_id;
+	const rawMessage = message as Row<"messages"> & Record<string, unknown>;
+	const payload = extractPayloadRecord(message.payload) ?? {};
+	const reaction =
+		payload.reaction &&
+		typeof payload.reaction === "object" &&
+		!Array.isArray(payload.reaction)
+			? (payload.reaction as Record<string, unknown>)
+			: null;
 	return {
 		webhookEventId,
 		conversationId: message.conversation_id,
@@ -168,6 +185,31 @@ const buildScopedInboundMessagePayload = (
 		createdAt: message.created_at,
 		authorLabel: message.author_label,
 		status: message.status,
+		mediaType:
+			typeof rawMessage.media_type === "string" ? rawMessage.media_type : null,
+		mediaUrl:
+			typeof rawMessage.media_url === "string" ? rawMessage.media_url : null,
+		mediaMimeType:
+			typeof rawMessage.media_mime_type === "string"
+				? rawMessage.media_mime_type
+				: null,
+		mediaCaption:
+			typeof rawMessage.media_caption === "string"
+				? rawMessage.media_caption
+				: null,
+		mediaFilename:
+			typeof rawMessage.media_filename === "string"
+				? rawMessage.media_filename
+				: null,
+		mediaSizeBytes:
+			typeof rawMessage.media_size_bytes === "number"
+				? rawMessage.media_size_bytes
+				: null,
+		reactionTargetProviderMessageId:
+			typeof reaction?.targetProviderMessageId === "string"
+				? reaction.targetProviderMessageId
+				: null,
+		reactionEmoji: typeof reaction?.emoji === "string" ? reaction.emoji : null,
 	};
 };
 
@@ -980,6 +1022,7 @@ export const processStoredWebhookEventInSupabase = async (
 			type: message.type,
 			buttonId: message.buttonId,
 			buttonTitle: message.buttonTitle,
+			reaction: message.reaction,
 			replyKind: message.replyKind,
 			...(message.replyKind === "interactive_flow"
 				? {
@@ -999,6 +1042,23 @@ export const processStoredWebhookEventInSupabase = async (
 			providerEventId: `${webhookEventId}:message:${message.providerMessageId}`,
 			payload: message.raw as Json,
 		});
+
+		if (message.reaction?.targetProviderMessageId) {
+			try {
+				await recordInboundReactionInSupabase(admin, {
+					workspaceId: context.workspaceId,
+					reactionProviderMessageId: message.providerMessageId,
+					targetProviderMessageId: message.reaction.targetProviderMessageId,
+					emoji: message.reaction.emoji,
+					timestamp: message.timestamp,
+					raw: message.raw,
+				});
+			} catch (reactionError) {
+				console.warn(
+					`[processStoredWebhookEvent] reaction linkage failed for message ${persistedMessage.id}: ${reactionError instanceof Error ? reactionError.message : String(reactionError)}`,
+				);
+			}
+		}
 
 		if (isMetaReferralAttributionSource(message.referral?.sourceType)) {
 			let attributionId: string | null = null;

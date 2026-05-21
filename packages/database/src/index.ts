@@ -131,6 +131,11 @@ export {
 	searchConversationsByContact,
 	searchMessages,
 } from "./adapters/message-search";
+export {
+	appendOutboundMessageInSupabase,
+	softDeleteMessageInSupabase,
+} from "./adapters/messages";
+
 export type {
 	CampaignMmMetrics,
 	LlmSpendByModelRow,

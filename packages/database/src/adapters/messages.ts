@@ -1,6 +1,9 @@
 import { randomUUID } from "node:crypto";
 import type { AuditLogEntry, ChannelProvider, Message } from "@repo/domain";
-import type { NormalizedWebhookReferral } from "@repo/whatsapp";
+import type {
+	NormalizedWebhookReaction,
+	NormalizedWebhookReferral,
+} from "@repo/whatsapp";
 import {
 	buildMetaSendPayload,
 	MetaMarketingMessageError,
@@ -225,7 +228,7 @@ const loadOutboundConversationChannel = async (
 };
 
 const assertWebsiteWidgetSendMode = (
-	sendMode: Message["sendMode"] | undefined,
+	sendMode: Message["sendMode"] | "reaction" | undefined,
 ) => {
 	if (sendMode && sendMode !== "freeform") {
 		throw new Error(
@@ -239,8 +242,11 @@ export const appendOutboundMessageInSupabase = async (
 	conversationId: string,
 	input: {
 		readonly body: string;
-		readonly sendMode: Message["sendMode"];
+		readonly sendMode: Message["sendMode"] | "reaction";
 		readonly clientMessageId?: string;
+		readonly reactionTargetMessageId?: string;
+		readonly reactionTargetProviderMessageId?: string;
+		readonly reactionEmoji?: string;
 		readonly templateName?: string;
 		readonly templateLocale?: string;
 		readonly templateComponents?: readonly import("@repo/whatsapp").TemplateComponent[];
@@ -342,7 +348,10 @@ export const appendOutboundMessageInSupabase = async (
 			subscriberStatus: mapSubscriberStatus(contactRow.subscriber_status),
 			serviceWindowState: conversation.service_window_state,
 			serviceWindowClosesAt: conversation.service_window_closes_at,
-			sendMode: input.sendMode ?? "freeform",
+			sendMode:
+				input.sendMode === "reaction"
+					? "freeform"
+					: (input.sendMode ?? "freeform"),
 			consentState,
 		});
 		if (!eligibility.eligible) {
@@ -421,6 +430,33 @@ export const appendOutboundMessageInSupabase = async (
 		}
 	}
 
+	let reactionTargetProviderMessageId = input.reactionTargetProviderMessageId;
+	if (input.sendMode === "reaction") {
+		if (!input.reactionTargetMessageId) {
+			throw new Error("reaction_target_message_required");
+		}
+		const targetResult = await admin
+			.from("messages")
+			.select("id, provider_message_id")
+			.eq("id", input.reactionTargetMessageId)
+			.eq("workspace_id", conversation.workspace_id)
+			.eq("conversation_id", conversation.id)
+			.maybeSingle();
+		if (targetResult.error) {
+			throw new Error(`load reaction target: ${targetResult.error.message}`);
+		}
+		if (!targetResult.data?.provider_message_id) {
+			throw new Error("reaction_target_provider_message_id_missing");
+		}
+		if (
+			reactionTargetProviderMessageId &&
+			reactionTargetProviderMessageId !== targetResult.data.provider_message_id
+		) {
+			throw new Error("reaction_target_provider_message_id_mismatch");
+		}
+		reactionTargetProviderMessageId = targetResult.data.provider_message_id;
+	}
+
 	const clientMessageId = input.clientMessageId ?? randomUUID();
 	const { mapMessageRow } = await import("./conversations");
 	if (input.clientMessageId) {
@@ -478,6 +514,13 @@ export const appendOutboundMessageInSupabase = async (
 				body: input.body,
 				sendMode: input.sendMode,
 				templateName: input.templateName,
+				...(input.sendMode === "reaction"
+					? {
+							reactionTargetMessageId: input.reactionTargetMessageId,
+							reactionTargetProviderMessageId,
+							reactionEmoji: input.reactionEmoji ?? input.body,
+						}
+					: {}),
 				...(channelProvider === "website_widget"
 					? {
 							provider: "website_widget",
@@ -595,19 +638,32 @@ export const appendOutboundMessageInSupabase = async (
 		await queueOutboxJobInSupabase(
 			admin,
 			{
-				jobType: "message.dispatch",
+				jobType:
+					input.sendMode === "reaction"
+						? "message.reaction.dispatch"
+						: "message.dispatch",
 				channelId: conversation.channel_id,
 				priority:
 					input.sendMode === "template"
 						? OUTBOX_PRIORITY.TEMPLATE_DISPATCH
 						: OUTBOX_PRIORITY.OPERATOR_DISPATCH,
-				dedupeKey: `${conversationId}:${message.id}`,
+				dedupeKey:
+					input.sendMode === "reaction"
+						? `${conversationId}:${message.id}:reaction:${reactionTargetProviderMessageId}`
+						: `${conversationId}:${message.id}`,
 				payload: {
 					body: input.body,
 					conversationId,
 					messageId: message.id,
 					sendMode: input.sendMode,
 					templateName: input.templateName,
+					...(input.sendMode === "reaction"
+						? {
+								reactionTargetMessageId: input.reactionTargetMessageId,
+								reactionTargetProviderMessageId,
+								reactionEmoji: input.reactionEmoji ?? input.body,
+							}
+						: {}),
 					...(input.templateLocale
 						? { templateLocale: input.templateLocale }
 						: {}),
@@ -1080,6 +1136,59 @@ export const insertMessageEvent = async (
 	}
 };
 
+export interface InboundReactionInput {
+	readonly workspaceId: string;
+	readonly reactionProviderMessageId: string;
+	readonly targetProviderMessageId: string;
+	readonly emoji?: string;
+	readonly timestamp: string;
+	readonly raw: Record<string, unknown>;
+}
+
+export const buildInboundReactionPayload = (
+	input: InboundReactionInput,
+): Json => ({
+	reactionProviderMessageId: input.reactionProviderMessageId,
+	targetProviderMessageId: input.targetProviderMessageId,
+	emoji: input.emoji ?? null,
+	removed: input.emoji === "",
+	timestamp: input.timestamp,
+	raw: input.raw as Json,
+});
+
+export const recordInboundReactionInSupabase = async (
+	admin: SupabaseClient<Database>,
+	input: InboundReactionInput,
+): Promise<false | { readonly messageId: string }> => {
+	const targetResult = await admin
+		.from("messages")
+		.select("id")
+		.eq("workspace_id", input.workspaceId)
+		.eq("provider_message_id", input.targetProviderMessageId)
+		.maybeSingle();
+
+	if (targetResult.error) {
+		throw new Error(
+			`load reaction target ${input.targetProviderMessageId}: ${targetResult.error.message}`,
+		);
+	}
+
+	if (!targetResult.data) {
+		return false;
+	}
+
+	const payload = buildInboundReactionPayload(input);
+	await insertMessageEvent(admin, {
+		workspaceId: input.workspaceId,
+		messageId: targetResult.data.id,
+		eventType: "provider.reaction",
+		providerEventId: `${input.reactionProviderMessageId}:reaction:${input.targetProviderMessageId}`,
+		payload,
+	});
+
+	return { messageId: targetResult.data.id };
+};
+
 export const upsertInboundMessage = async (
 	admin: SupabaseClient<Database>,
 	input: {
@@ -1100,6 +1209,7 @@ export const upsertInboundMessage = async (
 		readonly flowResponseParseError?: string;
 		readonly referral?: NormalizedWebhookReferral;
 		// BORD-342: inbound media columns (all optional — best-effort).
+		readonly reaction?: NormalizedWebhookReaction;
 		readonly media?: {
 			readonly mediaType?: string;
 			readonly mediaUrl?: string | null;
@@ -1130,6 +1240,15 @@ export const upsertInboundMessage = async (
 					adId: input.referral.adId,
 					campaignId: input.referral.campaignId,
 					firstSeenAt: input.timestamp,
+				},
+			}
+		: {};
+	const reactionPayload = input.reaction
+		? {
+				reaction: {
+					emoji: input.reaction.emoji,
+					targetProviderMessageId: input.reaction.targetProviderMessageId,
+					removed: input.reaction.removed,
 				},
 			}
 		: {};
@@ -1230,6 +1349,7 @@ export const upsertInboundMessage = async (
 			body: input.body,
 			payload: {
 				...input.raw,
+				...reactionPayload,
 				...referralPayload,
 				...(input.replyKind === "interactive_flow"
 					? { flowResponse: undefined }
@@ -1495,6 +1615,69 @@ export const mergeMessagePayload = (
 	...patch,
 });
 
+export const softDeleteMessageInSupabase = async (
+	admin: SupabaseClient<Database>,
+	input: {
+		readonly workspaceId: string;
+		readonly conversationId: string;
+		readonly messageId: string;
+		readonly deletedBy: string;
+		readonly deletedAt?: string;
+	},
+): Promise<Message | null> => {
+	const existingResult = await admin
+		.from("messages")
+		.select("*")
+		.eq("workspace_id", input.workspaceId)
+		.eq("conversation_id", input.conversationId)
+		.eq("id", input.messageId)
+		.maybeSingle();
+
+	if (existingResult.error) {
+		throw new Error(
+			`load message for soft delete: ${existingResult.error.message}`,
+		);
+	}
+	if (!existingResult.data) {
+		return null;
+	}
+
+	const deletedAt = input.deletedAt ?? nowIso();
+	const payload = mergeMessagePayload(existingResult.data.payload, {
+		deletedAt,
+		deletedBy: input.deletedBy,
+	});
+	const updateResult = await admin
+		.from("messages")
+		.update({
+			payload,
+			updated_at: deletedAt,
+		})
+		.eq("workspace_id", input.workspaceId)
+		.eq("conversation_id", input.conversationId)
+		.eq("id", input.messageId)
+		.select("*")
+		.single();
+
+	const updated = expectData(
+		updateResult.data,
+		updateResult.error,
+		"soft delete message",
+	);
+	const { mapMessageRow } = await import("./conversations");
+	await insertMessageEvent(admin, {
+		workspaceId: input.workspaceId,
+		messageId: input.messageId,
+		eventType: "message.soft_deleted",
+		providerEventId: `${input.messageId}:soft_deleted:${deletedAt}`,
+		payload: {
+			deletedAt,
+			deletedBy: input.deletedBy,
+		} as Json,
+	});
+	return mapMessageRow(updated);
+};
+
 export const loadMessageDispatchContext = async (
 	admin: SupabaseClient<Database>,
 	job: Row<"outbox_jobs">,
@@ -1690,17 +1873,28 @@ export const dispatchMessageViaMetaInSupabase = async (
 				? ("media" as const)
 				: message.send_mode === "interactive"
 					? ("interactive" as const)
-					: ("freeform" as const);
+					: message.send_mode === "reaction"
+						? ("reaction" as const)
+						: ("freeform" as const);
 
 	const payload = buildMetaSendPayload({
 		to: recipient,
-		body: message.body,
+		body:
+			resolvedSendMode === "reaction" &&
+			typeof messagePayload.reactionEmoji === "string"
+				? messagePayload.reactionEmoji
+				: message.body,
 		sendMode: resolvedSendMode,
 		templateName: template?.name ?? message.template_name ?? undefined,
 		templateLanguage: template?.locale,
 		templateComponents: Array.isArray(messagePayload.templateComponents)
 			? (messagePayload.templateComponents as import("@repo/whatsapp").TemplateComponent[])
 			: undefined,
+		reactionTargetProviderMessageId:
+			resolvedSendMode === "reaction" &&
+			typeof messagePayload.reactionTargetProviderMessageId === "string"
+				? messagePayload.reactionTargetProviderMessageId
+				: undefined,
 		...(resolvedSendMode === "media"
 			? {
 					mediaUrl:

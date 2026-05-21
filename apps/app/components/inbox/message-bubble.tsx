@@ -20,14 +20,27 @@
 // ---------------------------------------------------------------------------
 
 import { Button } from "@repo/design-system/components/ui/button";
+import {
+	DropdownMenu,
+	DropdownMenuContent,
+	DropdownMenuItem,
+	DropdownMenuSeparator,
+	DropdownMenuTrigger,
+} from "@repo/design-system/components/ui/dropdown-menu";
 import { cn } from "@repo/design-system/lib/utils";
 import type { Message } from "@repo/domain";
 import {
 	CheckCheckIcon,
 	CheckIcon,
+	ChevronDownIcon,
+	ClipboardIcon,
 	ClipboardListIcon,
 	ClockIcon,
+	CornerUpLeftIcon,
+	ForwardIcon,
 	PencilIcon,
+	SmilePlusIcon,
+	Trash2Icon,
 	TriangleAlertIcon,
 	XIcon,
 } from "lucide-react";
@@ -186,6 +199,11 @@ export interface MessageBubbleProps {
 	readonly onOpenLightbox?: () => void;
 	readonly onApproveDraft?: (messageId: string) => void;
 	readonly onDismissDraft?: (messageId: string) => void;
+	readonly onReply?: (message: Message) => void;
+	readonly onCopy?: (message: Message) => void;
+	readonly onReact?: (message: Message) => void;
+	readonly onForward?: (message: Message) => void;
+	readonly onSoftDelete?: (message: Message) => void;
 	/** Custom children override — used by the multi-image grid path. */
 	readonly mediaOverride?: ReactNode;
 }
@@ -197,6 +215,11 @@ export const MessageBubble = ({
 	onOpenLightbox,
 	onApproveDraft,
 	onDismissDraft,
+	onReply,
+	onCopy,
+	onReact,
+	onForward,
+	onSoftDelete,
 	mediaOverride,
 }: MessageBubbleProps) => {
 	const t = useTranslations("inbox.messageBubble");
@@ -206,6 +229,40 @@ export const MessageBubble = ({
 	const messageType = message.meta?.mediaType;
 	const isUnsupported = messageType === "unsupported";
 	const isSystem = messageType === "system";
+	const isDeleted = typeof message.meta?.deletedAt === "string";
+	const showActions = Boolean(
+		!isDraft &&
+			!isDeleted &&
+			(onReply || onCopy || onReact || onForward || onSoftDelete),
+	);
+
+	if (isDeleted) {
+		return (
+			<div
+				className={cn(
+					"flex w-full",
+					isOutbound ? "justify-end" : "justify-start",
+					isRunEnd ? "mb-3" : "mb-0.5",
+				)}
+			>
+				<div
+					data-message-deleted
+					className={cn(
+						"flex w-fit max-w-[min(32rem,88%)] items-center gap-2 rounded-2xl border border-dashed border-border/80 bg-card/70 px-3.5 py-2 text-sm italic text-muted-foreground shadow-sm",
+						isOutbound ? "rounded-tr-md" : "rounded-tl-md",
+					)}
+				>
+					<Trash2Icon className="size-3.5" aria-hidden="true" />
+					<span>{t("deleted")}</span>
+					{isRunEnd ? (
+						<span className="text-[10px] not-italic text-muted-foreground/70">
+							<Timestamp iso={message.createdAt} />
+						</span>
+					) : null}
+				</div>
+			</div>
+		);
+	}
 
 	// System messages render as a centered grey chip (WhatsApp-style inline notification).
 	if (isSystem) {
@@ -318,6 +375,69 @@ export const MessageBubble = ({
 					backgroundClass,
 				)}
 			>
+				{showActions ? (
+					<div
+						className={cn(
+							"absolute top-1 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100",
+							isOutbound ? "left-1" : "right-1",
+						)}
+					>
+						<DropdownMenu>
+							<DropdownMenuTrigger asChild>
+								<Button
+									variant="ghost"
+									size="icon"
+									className="size-6 bg-background/80 text-muted-foreground shadow-sm hover:text-foreground"
+									aria-label={t("actions.ariaLabel")}
+								>
+									<ChevronDownIcon className="size-3.5" />
+								</Button>
+							</DropdownMenuTrigger>
+							<DropdownMenuContent
+								align={isOutbound ? "start" : "end"}
+								className="w-44"
+							>
+								{onReply ? (
+									<DropdownMenuItem onSelect={() => onReply(message)}>
+										<CornerUpLeftIcon className="size-4" />
+										{t("actions.reply")}
+									</DropdownMenuItem>
+								) : null}
+								{onCopy ? (
+									<DropdownMenuItem onSelect={() => onCopy(message)}>
+										<ClipboardIcon className="size-4" />
+										{t("actions.copy")}
+									</DropdownMenuItem>
+								) : null}
+								{onReact ? (
+									<DropdownMenuItem onSelect={() => onReact(message)}>
+										<SmilePlusIcon className="size-4" />
+										{t("actions.react")}
+									</DropdownMenuItem>
+								) : null}
+								{onForward ? (
+									<DropdownMenuItem onSelect={() => onForward(message)}>
+										<ForwardIcon className="size-4" />
+										{t("actions.forward")}
+									</DropdownMenuItem>
+								) : null}
+								{onSoftDelete ? (
+									<>
+										<DropdownMenuSeparator />
+										<DropdownMenuItem
+											variant="destructive"
+											onSelect={() => onSoftDelete(message)}
+										>
+											<Trash2Icon className="size-4" />
+											{t("actions.deleteForMe")}
+										</DropdownMenuItem>
+									</>
+								) : null}
+							</DropdownMenuContent>
+						</DropdownMenu>
+					</div>
+				) : null}
+
 				{/* Author label — shown for the first in a run (muted, small).
 				     Outbound: visible only to operators (agent attribution). */}
 				{isRunStart ? (

@@ -24,6 +24,7 @@ interface InboxStore {
 	drafts: Record<string, string>; // conversationId → draft text
 	selectedTemplateIds: Record<string, string>; // conversationId → templateId
 	filters: InboxFilters;
+	softDeletedMessageIds: Record<string, string>; // messageId → deletedAt
 	pendingAssignments: Record<string, PendingInboxAssignment>;
 
 	setDraft: (conversationId: string, text: string) => void;
@@ -34,6 +35,8 @@ interface InboxStore {
 	clearSelectedTemplate: (conversationId: string) => void;
 	setFilters: (filters: Partial<InboxFilters>) => void;
 	toggleCampaignFilter: (campaignId: string) => void;
+	softDeleteMessage: (messageId: string, deletedAt?: string) => void;
+	restoreSoftDeletedMessage: (messageId: string) => void;
 	setPendingAssignment: (
 		conversationId: string,
 		assignment: Omit<PendingInboxAssignment, "queuedAt">,
@@ -54,6 +57,7 @@ export const useInboxStore = create<InboxStore>()(
 				groupsOnly: false,
 				showArchived: false,
 			},
+			softDeletedMessageIds: {},
 			pendingAssignments: {},
 
 			setDraft: (conversationId, text) =>
@@ -99,6 +103,18 @@ export const useInboxStore = create<InboxStore>()(
 						},
 					};
 				}),
+			softDeleteMessage: (messageId, deletedAt) =>
+				set((state) => ({
+					softDeletedMessageIds: {
+						...state.softDeletedMessageIds,
+						[messageId]: deletedAt ?? new Date().toISOString(),
+					},
+				})),
+			restoreSoftDeletedMessage: (messageId) =>
+				set((state) => {
+					const { [messageId]: _, ...rest } = state.softDeletedMessageIds;
+					return { softDeletedMessageIds: rest };
+				}),
 			setPendingAssignment: (conversationId, assignment) =>
 				set((state) => ({
 					pendingAssignments: {
@@ -122,6 +138,7 @@ export const useInboxStore = create<InboxStore>()(
 				drafts: state.drafts,
 				selectedTemplateIds: state.selectedTemplateIds,
 				filters: state.filters,
+				softDeletedMessageIds: state.softDeletedMessageIds,
 			}),
 		},
 	),
