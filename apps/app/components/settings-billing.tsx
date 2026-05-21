@@ -95,6 +95,7 @@ const StripeReturnBanner = () => {
 		if (!frozenParam) return;
 		const url = new URL(window.location.href);
 		url.searchParams.delete("stripe");
+		url.searchParams.delete("session_id");
 		router.replace((url.pathname + (url.search || "")) as Route);
 	}, [frozenParam, router]);
 

@@ -40,7 +40,7 @@ export const POST = async () => {
 		const session = await createBillingPortalSession({
 			configurationId: getBillingPortalConfigurationId(),
 			customerId: customer.id,
-			returnUrl: `${resolveAppUrl().replace(/\/$/, "")}/settings/billing`,
+			returnUrl: `${resolveAppUrl().replace(/\/$/, "")}/settings/billing?stripe=portal_return`,
 		});
 
 		return NextResponse.json({ url: session.url });
