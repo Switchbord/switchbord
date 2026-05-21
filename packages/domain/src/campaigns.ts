@@ -18,6 +18,9 @@ export const FUTURA_CAMPAIGN_RESPONSE_BUTTON_IDS = [
 	"futura_quote_only",
 	"FUT15_SHOW_OPTIONS",
 	"FUT15_CALL_ELISA",
+	"positive_quote_request",
+	"positive_call_request",
+	"not_this_year",
 ] as const;
 
 export const campaignAudienceDefinitionSchema = z
