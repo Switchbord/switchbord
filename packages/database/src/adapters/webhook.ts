@@ -736,22 +736,22 @@ export const recordWebhookEventRowInSupabase = async (
 		}
 	}
 
-	// Fallback: if still no workspaceId, try to match by phone_number_id in channels table
-	// (phone_number_routing may not be populated for single-workspace setups)
-	// If we have a workspaceId hint (from ?w= param), filter by it to avoid cross-tenant collision
-	// when multiple workspaces share the same phone_number_id.
-	if (!resolvedWorkspaceId && input.phoneNumberId) {
+	// Fallback: match by phone_number_id in channels table when canonical
+	// phone_number_routing is not populated or has a stale inactive row. If a
+	// workspaceId hint is present (from ?w=), filter by it to avoid cross-tenant
+	// collisions when legacy workspaces still share the same phone_number_id.
+	if (input.phoneNumberId && (!resolvedWorkspaceId || !resolvedChannelId)) {
 		// biome-ignore lint/suspicious/noExplicitAny: Supabase dynamic query builder
 		let channelQuery = (admin as any)
 			.from("channels")
 			.select("workspace_id, id")
 			.eq("phone_number_id", input.phoneNumberId)
 			.eq("is_active", true);
-		// Prefer the workspace that matches the hint if provided
+		// Prefer the workspace that matches the hint if provided.
 		if (input.workspaceId) {
 			channelQuery = channelQuery.eq("workspace_id", input.workspaceId);
 		}
-		// Order by most recently created to prefer newly configured channels over legacy ones
+		// Order by most recently created to prefer newly configured channels over legacy ones.
 		channelQuery = channelQuery.order("created_at", { ascending: false });
 		const channelMatch = await channelQuery.maybeSingle();
 		if (channelMatch.data) {

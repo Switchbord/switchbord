@@ -524,6 +524,7 @@ const ingestMetaWebhookInner = async (args: IngestInnerArgs) => {
 	const wabaId = resolvedWabaId ?? extractTemplateLifecycleWabaId(payload.data);
 	markStage("record_webhook_event", resolvedWorkspaceId);
 	const webhookEvent = await recordWebhookEvent({
+		workspaceId: resolvedWorkspaceId,
 		source,
 		topic: summary.topic,
 		deliveryId,
