@@ -1,0 +1,16 @@
+---
+title: v0.16.35
+date: 2026-05-20
+version: v0.16.35
+summary: Hardens Meta webhook routing when canonical phone routing is temporarily inactive.
+---
+
+## What changed
+
+- Meta webhook ingestion now passes the callback workspace hint (`?w=`) into durable webhook-event recording.
+- Webhook recording can fill the channel from the active Meta channel matching the hinted workspace and phone id when canonical phone routing is temporarily inactive or stale.
+- Regression tests cover both the API handoff and database routing fallback.
+
+## Why it matters
+
+GB production webhooks should keep resolving to the GB workspace/channel even if a canonical routing hardening slice temporarily deactivates the `phone_number_routing` row. The explicit callback workspace hint is trusted because it comes from Switchbord's configured Meta callback URL, not from the webhook body.

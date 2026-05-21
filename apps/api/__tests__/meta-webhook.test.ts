@@ -187,6 +187,35 @@ test("accepts valid webhook payloads and reports ingestion counts", async () => 
 		outboxJobId: expect.any(String),
 		requestId: expect.any(String),
 	});
+	expect(vi.mocked(recordWebhookEvent).mock.calls.at(-1)?.[0]).toMatchObject({
+		workspaceId: "ws-test",
+		phoneNumberId: "12345",
+	});
+});
+
+test("passes callback workspace hint to webhook event recording when phone routing is stale", async () => {
+	const testSecret = ["super", "secret"].join("-");
+	process.env.WEBHOOK_SIGNATURE_SECRET = testSecret;
+	vi.mocked(recordWebhookEvent).mockClear();
+	vi.mocked(resolveWorkspaceByPhoneNumberId).mockResolvedValueOnce(undefined);
+	const signature = `sha256=${createHmac("sha256", process.env.WEBHOOK_SIGNATURE_SECRET).update(rawBody).digest("hex")}`;
+
+	const response = await POST(
+		new Request("http://localhost/webhooks/meta?w=gb-workspace", {
+			method: "POST",
+			headers: {
+				"content-type": "application/json",
+				"x-hub-signature-256": signature,
+			},
+			body: rawBody,
+		}),
+	);
+
+	expect(response.status).toBe(200);
+	expect(vi.mocked(recordWebhookEvent).mock.calls.at(-1)?.[0]).toMatchObject({
+		workspaceId: "gb-workspace",
+		phoneNumberId: "12345",
+	});
 });
 
 test("keeps campaign responder draft bridge default-off during webhook ingestion", async () => {

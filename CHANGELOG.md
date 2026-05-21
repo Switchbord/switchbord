@@ -4,6 +4,12 @@ All notable repository-level releases are tracked here. Dates are derived from t
 
 ## Unreleased
 
+## v0.16.35 — 2026-05-20
+
+- **fix(api):** pass the Meta webhook callback workspace hint (`?w=`) into durable webhook-event recording so production phone payloads can still route to the intended workspace when canonical `phone_number_routing` is temporarily inactive or stale.
+- **fix(database):** let webhook recording fill the channel from the active Meta channel matching the hinted workspace and phone id even when the canonical routing row did not supply a channel.
+- **test(api, database):** cover callback workspace hint propagation and stale-routing channel fallback for Meta webhook ingestion.
+
 ## v0.16.34 — 2026-05-20
 
 - **db:** BORD-721 adds additive `idempotency_key` compatibility columns/triggers for `webhook_events`, `outbox_jobs`, and `account_alerts` while preserving legacy `dedupe_key` constraints and runtime duplicate detection behavior.
