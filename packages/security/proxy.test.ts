@@ -15,7 +15,7 @@ function getDirectives() {
 }
 
 describe("securityMiddleware report-only CSP", () => {
-	it("allows Supabase realtime websocket connections", () => {
+	it("does not report allowed Supabase realtime websocket connections", () => {
 		const { connectSrc } = getDirectives();
 		expect(connectSrc).toEqual(
 			expect.arrayContaining(["'self'", "https:", "wss://*.supabase.co"]),
@@ -59,8 +59,6 @@ describe("securityMiddleware report-only CSP", () => {
 
 	it("allows blob: web workers (PostHog and Fingerprint)", () => {
 		const { workerSrc } = getDirectives();
-		expect(workerSrc).toEqual(
-			expect.arrayContaining(["'self'", "blob:"]),
-		);
+		expect(workerSrc).toEqual(expect.arrayContaining(["'self'", "blob:"]));
 	});
 });
