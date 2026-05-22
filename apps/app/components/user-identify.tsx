@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
+import { setUser } from "@repo/observability";
 import { identifyPostHogUser } from "@/lib/posthog";
 import { useFingerprintIdentify } from "@/lib/use-fingerprint-identify";
 
@@ -11,12 +12,13 @@ interface UserIdentifyProps {
 }
 
 /**
- * Invisible component that performs PostHog + Fingerprint user identification.
+ * Invisible component that performs PostHog + Fingerprint + Sentry user identification.
  *
  * Mount once inside any authenticated layout that has access to userId.
  * It ties the Supabase userId to the PostHog Person profile and enriches it
  * with the stable Fingerprint visitorId so pre-login and post-login events
- * are linked in the PostHog UI.
+ * are linked in the PostHog UI. It also sets the Sentry user context so all
+ * captured errors are attributed to the correct operator.
  *
  * Renders nothing — purely a side-effect component.
  */
@@ -36,6 +38,16 @@ export const UserIdentify = ({
 			...(workspaceId ? { workspace_id: workspaceId } : {}),
 		});
 	}, [userId, email, workspaceId]);
+
+	// Sentry user context: attach userId (and optionally email) to all
+	// subsequent error events so issues can be correlated to operators.
+	useEffect(() => {
+		setUser({ id: userId, ...(email ? { email } : {}) });
+		return () => {
+			// Clear user context on unmount (sign-out / route to unauthenticated page).
+			setUser(null);
+		};
+	}, [userId, email]);
 
 	return null;
 };

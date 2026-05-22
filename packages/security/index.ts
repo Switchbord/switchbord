@@ -10,7 +10,9 @@ import arcjet, {
 	tokenBucket,
 	validateEmail,
 } from "@arcjet/next";
-import { log } from "@repo/observability/log";
+import { createLogger } from "@repo/observability";
+
+const log = createLogger("security");
 import { keys } from "./keys";
 
 const arcjetKey = keys().ARCJET_KEY;

@@ -48,13 +48,25 @@ const write = (
 	console.log(line);
 };
 
+/**
+ * Structured JSON logger. Each call emits a single-line JSON object that is
+ * picked up by Vercel log drain → Sentry Logs.
+ *
+ * Usage:
+ *   import { log } from "@repo/observability/log";
+ *   log.warn("arcjet.denied", { ip, rule });
+ *
+ * The `service` field defaults to "app". To use a different service tag, use
+ * createLogger() from "@repo/observability" instead:
+ *   const logger = createLogger("campaign-scheduler");
+ */
 export const log = {
 	debug: (message: string, payload?: LogPayload) =>
-		write("debug", "security", message, payload),
+		write("debug", "app", message, payload),
 	info: (message: string, payload?: LogPayload) =>
-		write("info", "security", message, payload),
+		write("info", "app", message, payload),
 	warn: (message: string, payload?: LogPayload) =>
-		write("warn", "security", message, payload),
+		write("warn", "app", message, payload),
 	error: (message: string, payload?: LogPayload) =>
-		write("error", "security", message, payload),
+		write("error", "app", message, payload),
 };
