@@ -16,12 +16,17 @@ export interface NotificationPrefs {
 	popupEnabled: boolean;
 }
 
-const DEFAULTS: NotificationPrefs = {
+// Exported so callers can use it as the SSR-safe initial useState value before
+// the localStorage read fires in useEffect (avoids hydration mismatch on /inbox).
+export const DEFAULT_NOTIFICATION_PREFS: NotificationPrefs = {
 	soundEnabled: true,
 	soundVariant: "ding",
 	visualEnabled: true,
 	popupEnabled: true,
 };
+
+/** @deprecated Use DEFAULT_NOTIFICATION_PREFS directly */
+const DEFAULTS = DEFAULT_NOTIFICATION_PREFS;
 
 export function loadNotificationPrefs(): NotificationPrefs {
 	try {

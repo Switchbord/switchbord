@@ -5,6 +5,7 @@ import { showBrowserMessageNotification } from "@/lib/browser-message-notificati
 import { startFaviconBadge, stopFaviconBadge } from "@/lib/favicon-badge";
 import type { MsnPopupNotification } from "@/lib/msn-popup-notifications";
 import {
+	DEFAULT_NOTIFICATION_PREFS,
 	loadNotificationPrefs,
 	type NotificationPrefs,
 	saveNotificationPrefs,
@@ -44,9 +45,20 @@ export function useInboxNotifications(
 	selectedConversationId: string | null,
 ): InboxNotificationState {
 	const [unreadCount, setUnreadCount] = useState(0);
+	// BORD-749: initialize with DEFAULT_NOTIFICATION_PREFS (SSR-safe) so server
+	// and client first-paint agree on the pref values. Reading from localStorage
+	// directly in the useState initializer runs during SSR (where localStorage is
+	// undefined), falls through to DEFAULTS, but the client then reads the stored
+	// value — producing a hydration mismatch when the operator has changed any pref
+	// (e.g. muted sound). Pattern mirrors useSendMode (BORD-348).
 	const [prefs, setPrefsState] = useState<NotificationPrefs>(
-		loadNotificationPrefs,
+		DEFAULT_NOTIFICATION_PREFS,
 	);
+
+	// Load stored prefs from localStorage after mount (deferred to avoid SSR mismatch).
+	useEffect(() => {
+		setPrefsState(loadNotificationPrefs());
+	}, []);
 	const [popupNotification, setPopupNotification] =
 		useState<MsnPopupNotification | null>(null);
 

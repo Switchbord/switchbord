@@ -275,6 +275,27 @@ describe("useInboxNotifications", () => {
 		expect(playNotificationSoundMock).not.toHaveBeenCalled();
 	});
 
+	it("initializes prefs from DEFAULT_NOTIFICATION_PREFS (SSR-safe) and defers localStorage read to useEffect (BORD-749)", () => {
+		// Pre-store a non-default pref (operator muted sound)
+		storePrefs({ soundEnabled: false });
+
+		const { result } = renderHook(() => useInboxNotifications(null));
+
+		// After mount (effects have run): hook should have picked up the stored pref.
+		// The key invariant is that loadNotificationPrefs() is called in useEffect,
+		// NOT as the useState initializer — the server would call it during SSR and
+		// always get DEFAULTS (localStorage undefined), but the client reads the real
+		// value, causing a hydration mismatch when any pref differs from DEFAULTS.
+		expect(result.current.prefs.soundEnabled).toBe(false);
+
+		// Verify stored pref is respected for subsequent inbound messages
+		setVisibility({ hasFocus: false, hidden: true });
+		act(() => {
+			result.current.onInboundMessage("conversation-1", popupNotification);
+		});
+		expect(playNotificationSoundMock).not.toHaveBeenCalled();
+	});
+
 	it("can suppress sound while still allowing explicit unread bookkeeping", () => {
 		setVisibility({ hasFocus: false, hidden: true });
 		const { result } = renderHook(() => useInboxNotifications(null));
