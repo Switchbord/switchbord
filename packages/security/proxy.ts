@@ -18,13 +18,39 @@ const SENTRY_CSP_REPORT_URI =
 // observe violations in Sentry without blocking anything. Directives can be
 // tightened per-app over time once the violation reports are understood.
 // ---------------------------------------------------------------------------
+// Third-party script domains required by PostHog, Fingerprint, Sentry, and
+// Meta Pixel. These must appear in both scriptSrc and scriptSrcElem so that
+// the report-only policy accurately reflects the enforcement policy in
+// apps/app/lib/app-csp.ts (Chrome 148+ treats the two directives
+// independently — scriptSrc is no longer a fallback for <script> elements
+// when scriptSrcElem is present).
+const THIRD_PARTY_SCRIPT_DOMAINS = [
+	"https://eu-assets.i.posthog.com",
+	"https://fpnpmcdn.net",
+	"https://fpjscdn.net",
+	"https://browser.sentry-cdn.com",
+	"https://js.sentry-cdn.com",
+	"https://connect.facebook.net",
+] as const;
+
 export const noseconeOptions: Options = {
 	...defaults,
 	contentSecurityPolicy: {
 		directives: {
-			// Permissive defaults — tighten per-app over time
 			defaultSrc: ["'self'"],
-			scriptSrc: ["'self'", "'unsafe-inline'", "'unsafe-eval'"],
+			scriptSrc: [
+				"'self'",
+				"'unsafe-inline'",
+				"'unsafe-eval'",
+				...THIRD_PARTY_SCRIPT_DOMAINS,
+			],
+			// scriptSrcElem is enforced independently from scriptSrc in Chrome 148+.
+			// Does NOT need 'unsafe-eval' (only required for JS eval, not <script> tags).
+			scriptSrcElem: [
+				"'self'",
+				"'unsafe-inline'",
+				...THIRD_PARTY_SCRIPT_DOMAINS,
+			],
 			styleSrc: ["'self'", "'unsafe-inline'"],
 			imgSrc: ["'self'", "data:", "blob:", "https:"],
 			fontSrc: ["'self'", "data:"],
@@ -35,6 +61,8 @@ export const noseconeOptions: Options = {
 				"wss://jazlpcbhkjtsbxeevesq.supabase.co",
 			],
 			mediaSrc: ["'self'", "blob:", "https:"],
+			// Required for PostHog and Fingerprint web workers loaded from blob: URLs.
+			workerSrc: ["'self'", "blob:"],
 			objectSrc: ["'none'"],
 			frameAncestors: ["'none'"],
 			reportUri: [SENTRY_CSP_REPORT_URI],
