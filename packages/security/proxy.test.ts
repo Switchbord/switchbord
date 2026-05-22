@@ -40,7 +40,7 @@ describe("securityMiddleware report-only CSP", () => {
 		expect(scriptSrcElem).not.toContain("'unsafe-eval'");
 	});
 
-	it("includes scriptSrc with the same third-party domains as scriptSrcElem", () => {
+	it("keeps script sources limited to named third-party domains", () => {
 		const { scriptSrc, scriptSrcElem } = getDirectives();
 		const thirdParty = [
 			"https://eu-assets.i.posthog.com",
@@ -54,6 +54,16 @@ describe("securityMiddleware report-only CSP", () => {
 		for (const domain of thirdParty) {
 			expect(scriptSrc).toContain(domain);
 			expect(scriptSrcElem).toContain(domain);
+		}
+
+		for (const directive of [scriptSrc, scriptSrcElem]) {
+			expect(directive).not.toContain("https:");
+			expect(directive).not.toContain("http:");
+			expect(directive).not.toContain("*");
+			expect(directive).not.toContain("blob:");
+			expect(directive).not.toEqual(
+				expect.arrayContaining([expect.stringContaining("*."), "*"]),
+			);
 		}
 	});
 
