@@ -28,7 +28,12 @@ export const noseconeOptions: Options = {
 			styleSrc: ["'self'", "'unsafe-inline'"],
 			imgSrc: ["'self'", "data:", "blob:", "https:"],
 			fontSrc: ["'self'", "data:"],
-			connectSrc: ["'self'", "https:"],
+			connectSrc: [
+				"'self'",
+				"https:",
+				"wss://*.supabase.co",
+				"wss://jazlpcbhkjtsbxeevesq.supabase.co",
+			],
 			mediaSrc: ["'self'", "blob:", "https:"],
 			objectSrc: ["'none'"],
 			frameAncestors: ["'none'"],

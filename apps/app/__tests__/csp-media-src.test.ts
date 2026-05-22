@@ -1,14 +1,10 @@
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { buildAppContentSecurityPolicy } from "@/lib/app-csp";
 
 describe("app CSP media-src", () => {
 	it("allows browser audio/video players to load HTTPS inbox media", () => {
-		const nextConfig = readFileSync(
-			join(process.cwd(), "next.config.ts"),
-			"utf8",
-		);
+		const csp = buildAppContentSecurityPolicy("frame-src 'self'");
 
-		expect(nextConfig).toContain("\"media-src 'self' blob: https:\"");
+		expect(csp).toContain("media-src 'self' blob: https:");
 	});
 });
