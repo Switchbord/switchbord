@@ -1,0 +1,12 @@
+---
+title: v0.16.39
+date: 2026-05-22
+version: v0.16.39
+summary: Reduces CSP report-only noise by aligning Nosecone with the app enforcement policy.
+---
+
+## CSP report-only cleanup
+
+- Align the Nosecone `Content-Security-Policy-Report-Only` script directives with the enforced app CSP for PostHog, Fingerprint, Sentry, and Meta Pixel.
+- Allow Supabase realtime websocket and blob-worker sources in the report-only policy so Sentry reports actionable violations instead of known-good browser behavior.
+- Add regression coverage for Chrome `script-src-elem` behavior, script-source parity, Supabase realtime, and worker sources.

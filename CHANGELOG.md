@@ -2,6 +2,11 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.16.39 — 2026-05-22
+
+- **fix(security):** align the Nosecone report-only CSP with the app enforcement policy for PostHog, Fingerprint, Sentry, Meta Pixel, Supabase realtime websockets, and blob workers so Sentry stops receiving false-positive report-only violations while the enforced policy remains unchanged.
+- **test(security):** add report-only CSP regression coverage for `script-src-elem`, script-source parity, Supabase realtime, and blob worker sources.
+
 ## v0.16.38 — 2026-05-21
 
 - **feat(billing):** add Stripe return banners for checkout success/cancel and portal return states, preserving the banner while cleaning the `stripe` query param from the billing settings URL.
