@@ -11,11 +11,17 @@ import type {
 	InboxCacheStore,
 	InboxCacheStoreSnapshot,
 	InboxCacheSyncStateRecord,
+	LatestMessageWatermark,
 } from "./types";
 import { INBOX_CACHE_SCHEMA_VERSION } from "./types";
 
 export const INBOX_CACHE_DB_NAME = "switchbord-inbox-cache";
-export const INBOX_CACHE_DB_VERSION = 2;
+// BORD-512: v3 prunes compound indexes that have no live readers (audit
+// from the 2026-05-22 Dexie inbox-cache code-trace review). The transition
+// is stores-only, so Dexie does an in-place index rebuild on existing
+// rows; `cache_metadata` rows survive, so `INBOX_CACHE_SCHEMA_VERSION`
+// MUST NOT be bumped (that would trigger a workspace wipe).
+export const INBOX_CACHE_DB_VERSION = 3;
 const DEFAULT_SYNC_STREAM = "default";
 
 export interface InboxCacheClearEventPayload {
@@ -108,7 +114,7 @@ class InboxCacheDexie extends Dexie {
 				"key",
 			].join(", "),
 		});
-		this.version(INBOX_CACHE_DB_VERSION).stores({
+		this.version(2).stores({
 			conversations: [
 				"&[cacheOwnerId+workspaceId+conversationId]",
 				"[cacheOwnerId+workspaceId+lastMessageAt]",
@@ -147,6 +153,53 @@ class InboxCacheDexie extends Dexie {
 				"&[cacheOwnerId+workspaceId+kind]",
 				"[cacheOwnerId+workspaceId+schemaVersion]",
 				"[cacheOwnerId+lastAccessedAt]",
+				"scopeKey",
+				"key",
+			].join(", "),
+		});
+		// BORD-512 (v3): prune compound indexes with no live readers.
+		// Dropped (vs v2):
+		//   conversations: [cacheOwnerId+workspaceId+status+lastMessageAt],
+		//                  [cacheOwnerId+workspaceId+assignmentStatus+lastMessageAt],
+		//                  [cacheOwnerId+workspaceId+archivedAt+lastMessageAt],
+		//                  [cacheOwnerId+workspaceId+updatedAt]
+		//   messages:      [cacheOwnerId+workspaceId+conversationId+providerMessageId],
+		//                  [cacheOwnerId+workspaceId+conversationId+deliveryStatus+createdAt],
+		//                  [cacheOwnerId+workspaceId+conversationId+updatedAt]
+		//   sync_state:    [cacheOwnerId+workspaceId+stream],
+		//                  [cacheOwnerId+workspaceId+lastSyncedAt]
+		//   cache_metadata:[cacheOwnerId+workspaceId+schemaVersion],
+		//                  [cacheOwnerId+lastAccessedAt]
+		// This is a stores-only Dexie upgrade — no .upgrade() callback,
+		// no row mutation, no INBOX_CACHE_SCHEMA_VERSION bump.
+		this.version(INBOX_CACHE_DB_VERSION).stores({
+			conversations: [
+				"&[cacheOwnerId+workspaceId+conversationId]",
+				"[cacheOwnerId+workspaceId+lastMessageAt]",
+				"scopeKey",
+				"key",
+			].join(", "),
+			messages: [
+				"&[cacheOwnerId+workspaceId+conversationId+id]",
+				"[cacheOwnerId+workspaceId+conversationId+createdAt+id]",
+				"[cacheOwnerId+workspaceId+conversationId+clientMessageId]",
+				"[cacheOwnerId+workspaceId+updatedAt]",
+				"scopeKey",
+				"key",
+			].join(", "),
+			sync_state: [
+				"&[cacheOwnerId+workspaceId+conversationId+stream]",
+				"scopeKey",
+				"key",
+			].join(", "),
+			operators: [
+				"&[cacheOwnerId+workspaceId+operatorId]",
+				"[cacheOwnerId+workspaceId+name]",
+				"scopeKey",
+				"key",
+			].join(", "),
+			cache_metadata: [
+				"&[cacheOwnerId+workspaceId+kind]",
 				"scopeKey",
 				"key",
 			].join(", "),
@@ -251,11 +304,123 @@ export class DexieInboxCacheStore implements InboxCacheStore {
 	async getConversationMessages(
 		scope: ConversationScope,
 	): Promise<InboxCacheMessageRecord[]> {
-		const result = await this.getMessagesPage({
-			...scope,
-			limit: Number.MAX_SAFE_INTEGER,
-		});
-		return [...result.messages];
+		await this.ensureReady(scope);
+		const { workspaceId, cacheOwnerId, conversationId } = scope;
+		// BORD-512: direct compound-index scan; skips the getMessagesPage
+		// hasMore/limit arithmetic that the renderer hot path doesn't need.
+		const rows = await this.db.messages
+			.where("[cacheOwnerId+workspaceId+conversationId+createdAt+id]")
+			.between(
+				[cacheOwnerId, workspaceId, conversationId, "", ""],
+				[cacheOwnerId, workspaceId, conversationId, "\uffff", "\uffff"],
+				true,
+				true,
+			)
+			.toArray();
+		return rows;
+	}
+
+	async getLatestMessageWatermark(
+		scope: ConversationScope,
+	): Promise<LatestMessageWatermark | null> {
+		await this.ensureReady(scope);
+		const { workspaceId, cacheOwnerId, conversationId } = scope;
+		// BORD-512: descending range scan, take the first row. O(1) against
+		// the compound (createdAt, id) index.
+		const row = await this.db.messages
+			.where("[cacheOwnerId+workspaceId+conversationId+createdAt+id]")
+			.between(
+				[cacheOwnerId, workspaceId, conversationId, "", ""],
+				[cacheOwnerId, workspaceId, conversationId, "\uffff", "\uffff"],
+				true,
+				true,
+			)
+			.reverse()
+			.first();
+		if (!row) return null;
+		return { createdAt: row.createdAt, messageId: row.messageId };
+	}
+
+	async getSyncStateByConversation(
+		scope: ConversationScope,
+	): Promise<InboxCacheSyncStateRecord | null> {
+		await this.ensureReady(scope);
+		const row = await this.db.sync_state.get([
+			scope.cacheOwnerId,
+			scope.workspaceId,
+			scope.conversationId,
+			DEFAULT_SYNC_STREAM,
+		]);
+		return row ? stripSyncStateRow(row) : null;
+	}
+
+	async mergeSyncState(
+		scope: ConversationScope,
+		partial: Partial<
+			Pick<
+				InboxCacheSyncStateRecord,
+				| "latestMessageCreatedAt"
+				| "latestMessageId"
+				| "latestMessageUpdatedAt"
+				| "latestMessageUpdatedId"
+				| "latestConversationUpdatedAt"
+			>
+		>,
+	): Promise<InboxCacheSyncStateRecord> {
+		await this.ensureReady(scope);
+		const { workspaceId, cacheOwnerId, conversationId } = scope;
+		const keyValue = conversationKeyOf(scope);
+		const scopeKeyValue = scopeKeyOf(scope);
+		const lastSyncedAt = this.now();
+		// BORD-513: read-modify-write inside a single rw transaction so two
+		// concurrent watermark writers cannot clobber each other.
+		const next = await this.db.transaction(
+			"rw",
+			this.db.sync_state,
+			async () => {
+				const existing = await this.db.sync_state.get([
+					cacheOwnerId,
+					workspaceId,
+					conversationId,
+					DEFAULT_SYNC_STREAM,
+				]);
+				const merged: InboxCacheSyncStateRecord = {
+					key: keyValue,
+					scopeKey: scopeKeyValue,
+					conversationKey: keyValue,
+					workspaceId,
+					cacheOwnerId,
+					conversationId,
+					...(existing?.latestMessageCreatedAt !== undefined
+						? { latestMessageCreatedAt: existing.latestMessageCreatedAt }
+						: {}),
+					...(existing?.latestMessageId !== undefined
+						? { latestMessageId: existing.latestMessageId }
+						: {}),
+					...(existing?.latestMessageUpdatedAt !== undefined
+						? { latestMessageUpdatedAt: existing.latestMessageUpdatedAt }
+						: {}),
+					...(existing?.latestMessageUpdatedId !== undefined
+						? { latestMessageUpdatedId: existing.latestMessageUpdatedId }
+						: {}),
+					...(existing?.latestConversationUpdatedAt !== undefined
+						? {
+								latestConversationUpdatedAt:
+									existing.latestConversationUpdatedAt,
+							}
+						: {}),
+					...stripUndefined(partial),
+					lastSyncedAt,
+				};
+				const row: DexieSyncStateRow = {
+					...merged,
+					stream: DEFAULT_SYNC_STREAM,
+				};
+				await this.db.sync_state.put(row);
+				return merged;
+			},
+		);
+		return next;
 	}
 
 	async getMessagesPage(
@@ -507,6 +672,17 @@ export class DexieInboxCacheStore implements InboxCacheStore {
 
 const scopeKeyOf = (scope: InboxCacheScope) =>
 	`${scope.workspaceId}\u001f${scope.cacheOwnerId}`;
+
+const conversationKeyOf = (scope: ConversationScope) =>
+	`${scope.workspaceId}\u001f${scope.cacheOwnerId}\u001f${scope.conversationId}`;
+
+const stripUndefined = <T extends Record<string, unknown>>(value: T): T => {
+	const next = {} as Record<string, unknown>;
+	for (const [key, raw] of Object.entries(value)) {
+		if (raw !== undefined) next[key] = raw;
+	}
+	return next as T;
+};
 
 const toMessageRow = (record: InboxCacheMessageRecord): DexieMessageRow => {
 	const raw = (record.raw ?? {}) as Record<string, unknown>;

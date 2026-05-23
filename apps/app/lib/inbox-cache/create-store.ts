@@ -11,6 +11,7 @@ import type {
 	InboxCacheStore,
 	InboxCacheStoreSnapshot,
 	InboxCacheSyncStateRecord,
+	LatestMessageWatermark,
 } from "./types";
 
 export const isIndexedDBAvailable = () =>
@@ -66,6 +67,16 @@ const wrapStore = (ready: Promise<InboxCacheStore>): InboxCacheStore => ({
 		input: GetMessagesPageInput,
 	): Promise<GetMessagesPageResult> =>
 		ready.then((store) => store.getMessagesPage(input)),
+	getLatestMessageWatermark: (
+		scope: ConversationScope,
+	): Promise<LatestMessageWatermark | null> =>
+		ready.then((store) => store.getLatestMessageWatermark(scope)),
+	getSyncStateByConversation: (scope: ConversationScope) =>
+		ready.then((store) => store.getSyncStateByConversation(scope)),
+	mergeSyncState: (
+		scope: ConversationScope,
+		partial: Parameters<InboxCacheStore["mergeSyncState"]>[1],
+	) => ready.then((store) => store.mergeSyncState(scope, partial)),
 	deleteMessages: (keys: readonly string[]) =>
 		ready.then((store) => store.deleteMessages(keys)),
 	deleteConversations: (keys: readonly string[]) =>

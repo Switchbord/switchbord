@@ -1,3 +1,4 @@
+import { conversationKey, scopeKey } from "./keys";
 import type {
 	ConversationScope,
 	GetMessagesPageInput,
@@ -10,6 +11,7 @@ import type {
 	InboxCacheStore,
 	InboxCacheStoreSnapshot,
 	InboxCacheSyncStateRecord,
+	LatestMessageWatermark,
 	MessagePageCursor,
 } from "./types";
 
@@ -164,6 +166,114 @@ export class MemoryInboxCacheStore implements InboxCacheStore {
 		};
 	}
 
+	async getLatestMessageWatermark({
+		workspaceId,
+		cacheOwnerId,
+		conversationId,
+	}: ConversationScope): Promise<LatestMessageWatermark | null> {
+		let latest: InboxCacheMessageRecord | null = null;
+		for (const record of this.messages.values()) {
+			if (
+				record.workspaceId !== workspaceId ||
+				record.cacheOwnerId !== cacheOwnerId ||
+				record.conversationId !== conversationId
+			) {
+				continue;
+			}
+			if (!latest) {
+				latest = record;
+				continue;
+			}
+			const cmp = record.createdAt.localeCompare(latest.createdAt);
+			if (
+				cmp > 0 ||
+				(cmp === 0 && record.messageId.localeCompare(latest.messageId) > 0)
+			) {
+				latest = record;
+			}
+		}
+		if (!latest) return null;
+		return { createdAt: latest.createdAt, messageId: latest.messageId };
+	}
+
+	async getSyncStateByConversation({
+		workspaceId,
+		cacheOwnerId,
+		conversationId,
+	}: ConversationScope): Promise<InboxCacheSyncStateRecord | null> {
+		for (const record of this.syncStates.values()) {
+			if (
+				record.workspaceId === workspaceId &&
+				record.cacheOwnerId === cacheOwnerId &&
+				record.conversationId === conversationId
+			) {
+				return record;
+			}
+		}
+		return null;
+	}
+
+	async mergeSyncState(
+		scope: ConversationScope,
+		partial: Partial<
+			Pick<
+				InboxCacheSyncStateRecord,
+				| "latestMessageCreatedAt"
+				| "latestMessageId"
+				| "latestMessageUpdatedAt"
+				| "latestMessageUpdatedId"
+				| "latestConversationUpdatedAt"
+			>
+		>,
+	): Promise<InboxCacheSyncStateRecord> {
+		// BORD-513: synchronous critical section. JS is single-threaded so
+		// concurrent callers cannot interleave any code between the read and
+		// the write here — we deliberately do not `await` anything inside.
+		const { workspaceId, cacheOwnerId, conversationId } = scope;
+		const keyValue = conversationKey(scope);
+		const scopeKeyValue = scopeKey(scope);
+		let existing: InboxCacheSyncStateRecord | null = null;
+		for (const record of this.syncStates.values()) {
+			if (
+				record.workspaceId === workspaceId &&
+				record.cacheOwnerId === cacheOwnerId &&
+				record.conversationId === conversationId
+			) {
+				existing = record;
+				break;
+			}
+		}
+		const next: InboxCacheSyncStateRecord = {
+			key: keyValue,
+			scopeKey: scopeKeyValue,
+			conversationKey: keyValue,
+			workspaceId,
+			cacheOwnerId,
+			conversationId,
+			...(existing?.latestMessageCreatedAt !== undefined
+				? { latestMessageCreatedAt: existing.latestMessageCreatedAt }
+				: {}),
+			...(existing?.latestMessageId !== undefined
+				? { latestMessageId: existing.latestMessageId }
+				: {}),
+			...(existing?.latestMessageUpdatedAt !== undefined
+				? { latestMessageUpdatedAt: existing.latestMessageUpdatedAt }
+				: {}),
+			...(existing?.latestMessageUpdatedId !== undefined
+				? { latestMessageUpdatedId: existing.latestMessageUpdatedId }
+				: {}),
+			...(existing?.latestConversationUpdatedAt !== undefined
+				? {
+						latestConversationUpdatedAt: existing.latestConversationUpdatedAt,
+					}
+				: {}),
+			...stripUndefined(partial),
+			lastSyncedAt: new Date().toISOString(),
+		};
+		this.syncStates.set(next.key, next);
+		return next;
+	}
+
 	async deleteMessages(keys: readonly string[]): Promise<number> {
 		return deleteKeys(this.messages, keys);
 	}
@@ -246,6 +356,14 @@ const deleteKeys = <Value>(
 		}
 	}
 	return deleted;
+};
+
+const stripUndefined = <T extends Record<string, unknown>>(value: T): T => {
+	const next = {} as Record<string, unknown>;
+	for (const [key, raw] of Object.entries(value)) {
+		if (raw !== undefined) next[key] = raw;
+	}
+	return next as T;
 };
 
 const cursorAfter = (
