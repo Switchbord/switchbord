@@ -8,6 +8,7 @@ import type {
 	PruneWorkspaceCacheInput,
 	PruneWorkspaceCacheResult,
 } from "./types";
+import { INBOX_CACHE_VERSION } from "./types";
 
 const DEFAULT_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
 const DEFAULT_MAX_MESSAGES_PER_CONVERSATION = 500;
@@ -95,7 +96,11 @@ export const pruneWorkspaceCache = async ({
 		scopeKey: scopeKey(scope),
 		workspaceId,
 		cacheOwnerId,
-		schemaVersion: 1,
+		// BORD-512/BORD-513 P1: cache_metadata.schemaVersion is now pure
+		// observability tied to the Dexie version. Use the canonical
+		// constant so the post-prune row doesn't silently rewrite the
+		// version field to a stale literal.
+		schemaVersion: INBOX_CACHE_VERSION,
 		createdAt: now,
 		lastPrunedAt: now,
 	});

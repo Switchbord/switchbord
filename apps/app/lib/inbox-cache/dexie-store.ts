@@ -36,6 +36,10 @@ export interface InboxCacheClearEventPayload {
 	readonly clear_reason: "schema_bump" | "manual" | "quota" | "version_error";
 	readonly previous_schema_version: number;
 	readonly next_schema_version: number;
+	// Optional Dexie error class name when `clear_reason === "version_error"`.
+	// Lets ops alarm by failure class (VersionError vs OpenFailedError vs
+	// QuotaExceededError) without hand-parsing the message.
+	readonly error_name?: string;
 }
 
 export interface DexieInboxCacheStoreOptions {
@@ -603,23 +607,41 @@ export class DexieInboxCacheStore implements InboxCacheStore {
 		const key = `${scope.cacheOwnerId}\u001f${scope.workspaceId}`;
 		const existing = this.readyGates.get(key);
 		if (existing) return existing;
-		const gate = this.recordAccess(scope).catch(async (error) => {
-			// On failure, drop the gate so a later call can retry.
-			this.readyGates.delete(key);
-			// BORD-512/BORD-513 P1: if Dexie itself failed to open
-			// (VersionError, blocked, schema corruption), recover by
-			// dropping the database and re-creating it. This is the
-			// ONLY clear path that survives — homegrown
-			// schemaVersion-comparator clears have been retired.
-			if (isLikelyDexieOpenError(error)) {
-				await this.recoverFromOpenFailure(scope, error);
-				// Retry recordAccess against the fresh database. If
-				// THIS also fails, surface the error to callers so
-				// they can fall back (memory store / direct fetch).
-				return this.recordAccess(scope);
+		// BORD-512/BORD-513 P1: if a recovery is in flight (from any
+		// scope), every new ensureReady call MUST wait for it to finish
+		// before touching `this.db`. Otherwise scopeB can race scopeA's
+		// recovery and write to a half-deleted database.
+		const gate = (async () => {
+			if (this.recoveryPromise) {
+				try {
+					await this.recoveryPromise;
+				} catch {
+					// Swallow recovery errors here; a subsequent
+					// recordAccess() will re-discover the failure
+					// and trigger its own recovery if needed.
+				}
 			}
-			throw error;
-		});
+			try {
+				await this.recordAccess(scope);
+			} catch (error) {
+				// On failure, drop the gate so a later call can retry.
+				this.readyGates.delete(key);
+				// BORD-512/BORD-513 P1: if Dexie itself failed to open
+				// (VersionError, blocked, schema corruption), recover by
+				// dropping the database and re-creating it. This is the
+				// ONLY clear path that survives — homegrown
+				// schemaVersion-comparator clears have been retired.
+				if (isLikelyDexieOpenError(error)) {
+					await this.recoverFromOpenFailure(scope, error);
+					// Retry recordAccess against the fresh database. If
+					// THIS also fails, surface the error to callers so
+					// they can fall back (memory store / direct fetch).
+					await this.recordAccess(scope);
+					return;
+				}
+				throw error;
+			}
+		})();
 		this.readyGates.set(key, gate);
 		return gate;
 	}
@@ -653,11 +675,22 @@ export class DexieInboxCacheStore implements InboxCacheStore {
 
 	private async recoverFromOpenFailure(
 		scope: InboxCacheScope,
-		_error: unknown,
+		error: unknown,
 	): Promise<void> {
-		void _error;
-		if (!this.recoveryPromise) {
-			this.recoveryPromise = (async () => {
+		// BORD-512/BORD-513 P1: a single recovery may be in flight at a
+		// time. If one is already running, await it and return — the
+		// caller will retry recordAccess against the fresh db.
+		if (this.recoveryPromise) return this.recoveryPromise;
+		// Capture error metadata BEFORE await so the clear event reflects
+		// the failure that triggered THIS recovery, not a later one.
+		const errorName =
+			error &&
+			typeof error === "object" &&
+			typeof (error as { name?: unknown }).name === "string"
+				? ((error as { name: string }).name as string)
+				: undefined;
+		this.recoveryPromise = (async () => {
+			try {
 				try {
 					await this.db.delete();
 				} catch {
@@ -665,6 +698,12 @@ export class DexieInboxCacheStore implements InboxCacheStore {
 					// likely fail too — but we should not throw from
 					// recovery itself.
 				}
+				// Drop ALL ready gates: their promises closed over the
+				// pre-recovery `this.db` reference and any subsequent
+				// access against them would race the swap. Forcing every
+				// scope to re-run ensureReady against the new db is the
+				// safe path.
+				this.readyGates.clear();
 				this.db = new InboxCacheDexie(this.dbName);
 				if (this.onClearEvent) {
 					const cacheOwnerIdHash = await this.hashCacheOwnerId(
@@ -676,10 +715,17 @@ export class DexieInboxCacheStore implements InboxCacheStore {
 						clear_reason: "version_error",
 						previous_schema_version: 0,
 						next_schema_version: INBOX_CACHE_VERSION,
+						...(errorName ? { error_name: errorName } : {}),
 					});
 				}
-			})();
-		}
+			} finally {
+				// IMPORTANT: clear the promise reference so a LATER
+				// open failure in the tab's lifetime triggers a fresh
+				// recovery. Without this, a second VersionError would
+				// silently see the resolved promise and skip recovery.
+				this.recoveryPromise = null;
+			}
+		})();
 		return this.recoveryPromise;
 	}
 }

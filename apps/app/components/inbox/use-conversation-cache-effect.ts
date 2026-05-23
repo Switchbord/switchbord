@@ -162,12 +162,19 @@ export const useConversationCacheEffect = (
 		const activeScope = currentScopeRef.current;
 		if (!activeScope || !store) return;
 		if (typeof window === "undefined") return;
-		// Reuse the same request token pattern: only apply if the
-		// current selection token still matches the conversation we
-		// were called against. This lets a focus event during cold
-		// start race the initial selection sync without clobbering it.
-		const expectedId = activeScope.conversationId;
+		// BORD-512/BORD-513 P1: capture the request token at call time
+		// and short-circuit BEFORE issuing the network request if the
+		// user already navigated to a different conversation between
+		// the focus/online event and this microtask. The post-await
+		// guard alone is dead code because syncConversationMessages
+		// writes directly to the cache — by the time we check the
+		// token, the side effects have already landed.
+		const expectedConversationId = activeScope.conversationId;
 		const tokenAtCall = requestTokenRef.current.token;
+		const tokenIdAtCall = requestTokenRef.current.id;
+		if (tokenIdAtCall !== null && tokenIdAtCall !== expectedConversationId) {
+			return;
+		}
 		try {
 			await syncConversationMessages({
 				...activeScope,
@@ -180,10 +187,15 @@ export const useConversationCacheEffect = (
 			// surface to the renderer.
 			return;
 		}
-		// If the user switched conversations while we were
-		// reconciling, just drop the result.
+		// Post-await invariant check — cheap and helps catch stale
+		// follow-on work that we may add later.
 		const tokenNow = requestTokenRef.current;
-		if (tokenNow.id !== expectedId || tokenNow.token !== tokenAtCall) return;
+		if (
+			tokenNow.id !== null &&
+			(tokenNow.id !== expectedConversationId || tokenNow.token !== tokenAtCall)
+		) {
+			return;
+		}
 	}, [store, fetchImpl]);
 
 	useEffect(() => {
