@@ -5,7 +5,7 @@
 
 import type { Message } from "@repo/domain";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { createDefaultInboxCacheStore } from "./create-store";
+import { getInboxCacheStore } from "./create-store";
 import { getConversationMessagesFromCache } from "./messages";
 import type {
 	InboxCacheMessageRecord,
@@ -74,7 +74,7 @@ export const useCachedConversation = (
 ): UseCachedConversationResult => {
 	const { workspaceId, cacheOwnerId, conversationId, enabled = true } = options;
 	const store = useMemo(
-		() => options.store ?? createDefaultInboxCacheStore(),
+		() => options.store ?? getInboxCacheStore(),
 		[options.store],
 	);
 	const requestRef = useRef(0);

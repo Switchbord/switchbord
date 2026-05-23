@@ -1,4 +1,4 @@
-import { createDefaultInboxCacheStore } from "./create-store";
+import { getInboxCacheStore } from "./create-store";
 import { conversationKey, messageKey, scopeKey } from "./keys";
 import { toJsonValue } from "./serialization";
 import type {
@@ -12,7 +12,7 @@ import type {
 } from "./types";
 
 export const upsertMessages = async ({
-	store = createDefaultInboxCacheStore(),
+	store = getInboxCacheStore(),
 	workspaceId,
 	cacheOwnerId,
 	conversationId,
@@ -62,7 +62,7 @@ export const upsertMessages = async ({
 };
 
 export const getConversationMessagesFromCache = async ({
-	store = createDefaultInboxCacheStore(),
+	store = getInboxCacheStore(),
 	workspaceId,
 	cacheOwnerId,
 	conversationId,
@@ -76,7 +76,7 @@ export const getConversationMessagesFromCache = async ({
 };
 
 export const getLatestMessageWatermark = async ({
-	store = createDefaultInboxCacheStore(),
+	store = getInboxCacheStore(),
 	workspaceId,
 	cacheOwnerId,
 	conversationId,
@@ -106,7 +106,7 @@ export interface LatestUpdatedMessageWatermark {
 }
 
 export const getLatestUpdatedWatermark = async ({
-	store = createDefaultInboxCacheStore(),
+	store = getInboxCacheStore(),
 	workspaceId,
 	cacheOwnerId,
 	conversationId,
@@ -134,7 +134,7 @@ export interface SetLatestUpdatedWatermarkInput
 }
 
 export const setLatestUpdatedWatermark = async ({
-	store = createDefaultInboxCacheStore(),
+	store = getInboxCacheStore(),
 	workspaceId,
 	cacheOwnerId,
 	conversationId,

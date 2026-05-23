@@ -1,4 +1,4 @@
-import { createDefaultInboxCacheStore } from "./create-store";
+import { getInboxCacheStore } from "./create-store";
 import { conversationKey, scopeKey } from "./keys";
 import { sortMessages } from "./messages";
 import type {
@@ -14,7 +14,7 @@ const DEFAULT_MAX_MESSAGES_PER_CONVERSATION = 500;
 const DEFAULT_MAX_CONVERSATIONS = 250;
 
 export const clearWorkspaceCache = async ({
-	store = createDefaultInboxCacheStore(),
+	store = getInboxCacheStore(),
 	workspaceId,
 	cacheOwnerId,
 }: ClearWorkspaceCacheInput): Promise<void> => {
@@ -22,7 +22,7 @@ export const clearWorkspaceCache = async ({
 };
 
 export const pruneWorkspaceCache = async ({
-	store = createDefaultInboxCacheStore(),
+	store = getInboxCacheStore(),
 	workspaceId,
 	cacheOwnerId,
 	now = new Date().toISOString(),

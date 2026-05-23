@@ -715,6 +715,160 @@ describe("useConversationCacheEffect", () => {
 		});
 	});
 
+	// BORD-512/BORD-513 P1: selection-effect freshness gate. If
+	// sync_state.lastSyncedAt is within SELECTION_FRESHNESS_MS (5s)
+	// we skip the delta + status-reconcile passes and treat the
+	// cached set as authoritative.
+	it("skips delta+reconcile when sync_state.lastSyncedAt is recent", async () => {
+		getInboxCacheFlagsMock.mockReturnValue({ enabled: true, metrics: false });
+		const store = createMemoryInboxCacheStore();
+		await upsertMessages({
+			store,
+			...SCOPE,
+			messages: [
+				message({
+					id: "cached-1",
+					createdAt: "2026-04-30T09:59:00.000Z",
+				}),
+			],
+		});
+		// Seed sync_state with both a fresh lastSyncedAt and a
+		// latestMessageUpdatedAt watermark — the P1 freshness gate
+		// requires the reconcile cursor to be set, not just any row.
+		await store.mergeSyncState(SCOPE, {
+			latestMessageCreatedAt: "2026-04-30T09:59:00.000Z",
+			latestMessageId: "cached-1",
+			latestMessageUpdatedAt: "2026-04-30T09:59:00.000Z",
+			latestMessageUpdatedId: "cached-1",
+		});
+		const fetchImpl = vi.fn(async () =>
+			emptyDeltaResponse(),
+		) as unknown as typeof fetch;
+		const apply = vi.fn();
+		renderEffect({ store, fetchImpl, applyOptimisticMessages: apply });
+		// Let the cache-hit + freshness probe complete.
+		await waitFor(() => expect(apply).toHaveBeenCalled());
+		// Give any errant network passes a chance to fire.
+		await new Promise((r) => setTimeout(r, 30));
+		const messageFetches = (
+			fetchImpl as unknown as ReturnType<typeof vi.fn>
+		).mock.calls.filter((call) =>
+			String(call[0]).includes("/api/inbox/conversations/"),
+		);
+		expect(messageFetches).toHaveLength(0);
+		expect(captureMock).toHaveBeenCalledWith(
+			"inbox_cache_selection_fresh_skip",
+			expect.objectContaining({ workspace_id: "ws-1" }),
+		);
+	});
+
+	it("runs both passes when sync_state.lastSyncedAt is stale", async () => {
+		getInboxCacheFlagsMock.mockReturnValue({ enabled: true, metrics: false });
+		const store = createMemoryInboxCacheStore();
+		await upsertMessages({
+			store,
+			...SCOPE,
+			messages: [
+				message({
+					id: "cached-1",
+					createdAt: "2026-04-30T09:59:00.000Z",
+				}),
+			],
+		});
+		// Seed sync_state, then forcibly age it past the 5s gate.
+		await store.mergeSyncState(SCOPE, {
+			latestMessageCreatedAt: "2026-04-30T09:59:00.000Z",
+			latestMessageId: "cached-1",
+		});
+		// Overwrite lastSyncedAt to a stale timestamp.
+		const stale = new Date(Date.now() - 60_000).toISOString();
+		// memory store exposes upsertSyncState which fully replaces the row;
+		// use mergeSyncState then patch the underlying record via
+		// upsertSyncState to flip lastSyncedAt.
+		const existing = await store.getSyncStateByConversation(SCOPE);
+		if (!existing) throw new Error("sync_state seed missing");
+		await store.upsertSyncState({
+			...existing,
+			lastSyncedAt: stale,
+		});
+		const fetchImpl = vi.fn(async () =>
+			emptyDeltaResponse(),
+		) as unknown as typeof fetch;
+		renderEffect({ store, fetchImpl });
+		await waitFor(() => {
+			const messageFetches = (
+				fetchImpl as unknown as ReturnType<typeof vi.fn>
+			).mock.calls.filter((call) =>
+				String(call[0]).includes("/api/inbox/conversations/"),
+			);
+			expect(messageFetches.length).toBeGreaterThanOrEqual(2);
+		});
+	});
+
+	it("runs a single reconcile on focus event even when fresh", async () => {
+		getInboxCacheFlagsMock.mockReturnValue({ enabled: true, metrics: false });
+		const store = createMemoryInboxCacheStore();
+		await upsertMessages({
+			store,
+			...SCOPE,
+			messages: [
+				message({
+					id: "cached-1",
+					createdAt: "2026-04-30T09:59:00.000Z",
+				}),
+			],
+		});
+		// Seed fresh sync_state so the selection path skips its own
+		// network passes. The P1 freshness gate requires both
+		// lastSyncedAt and latestMessageUpdatedAt (the reconcile cursor)
+		// to be set — see the gate's rationale comment.
+		await store.mergeSyncState(SCOPE, {
+			latestMessageCreatedAt: "2026-04-30T09:59:00.000Z",
+			latestMessageId: "cached-1",
+			latestMessageUpdatedAt: "2026-04-30T09:59:00.000Z",
+			latestMessageUpdatedId: "cached-1",
+		});
+		const fetchImpl = vi.fn(async () =>
+			emptyDeltaResponse(),
+		) as unknown as typeof fetch;
+		renderEffect({ store, fetchImpl });
+		// Wait for the freshness-skip event so we know the initial
+		// selection has settled before firing focus.
+		await waitFor(() =>
+			expect(captureMock).toHaveBeenCalledWith(
+				"inbox_cache_selection_fresh_skip",
+				expect.objectContaining({ workspace_id: "ws-1" }),
+			),
+		);
+		const beforeFocus = (
+			fetchImpl as unknown as ReturnType<typeof vi.fn>
+		).mock.calls.filter((call) =>
+			String(call[0]).includes("/api/inbox/conversations/"),
+		).length;
+		// Dispatch a focus event — the top-level useEffect listener
+		// should force a single reconcile pass.
+		await act(async () => {
+			window.dispatchEvent(new Event("focus"));
+			await Promise.resolve();
+		});
+		await waitFor(() => {
+			const after = (
+				fetchImpl as unknown as ReturnType<typeof vi.fn>
+			).mock.calls.filter((call) =>
+				String(call[0]).includes("/api/inbox/conversations/"),
+			).length;
+			expect(after).toBeGreaterThanOrEqual(beforeFocus + 1);
+		});
+		// Exactly one extra /messages call should have fired (the
+		// reconcile pass with updatedAfter). Allow either an
+		// updatedAfter call or — if the watermark wasn't set yet —
+		// the bare reconcile URL.
+		const calls = (fetchImpl as unknown as ReturnType<typeof vi.fn>).mock.calls
+			.map((call) => String(call[0]))
+			.filter((url) => url.includes("/api/inbox/conversations/"));
+		expect(calls.length).toBe(beforeFocus + 1);
+	});
+
 	it("memoizes refreshConversations and applyOptimisticMessages refs (does not re-run effect on parent re-render)", async () => {
 		getInboxCacheFlagsMock.mockReturnValue({ enabled: true, metrics: false });
 		const fetchImpl = vi.fn(async () =>

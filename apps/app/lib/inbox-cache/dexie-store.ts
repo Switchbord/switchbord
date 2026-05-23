@@ -13,28 +13,33 @@ import type {
 	InboxCacheSyncStateRecord,
 	LatestMessageWatermark,
 } from "./types";
-import { INBOX_CACHE_SCHEMA_VERSION } from "./types";
+import { INBOX_CACHE_VERSION } from "./types";
 
 export const INBOX_CACHE_DB_NAME = "switchbord-inbox-cache";
-// BORD-512: v3 prunes compound indexes that have no live readers (audit
-// from the 2026-05-22 Dexie inbox-cache code-trace review). The transition
-// is stores-only, so Dexie does an in-place index rebuild on existing
-// rows; `cache_metadata` rows survive, so `INBOX_CACHE_SCHEMA_VERSION`
-// MUST NOT be bumped (that would trigger a workspace wipe).
-export const INBOX_CACHE_DB_VERSION = 3;
+// BORD-512/BORD-513 P1: single Dexie-owned schema version. The Dexie
+// version chain (v1 → v2 → v3) handles in-place index rebuilds; bumping
+// INBOX_CACHE_VERSION adds the next entry to the chain. The previous
+// homegrown clear-on-bump comparator (INBOX_CACHE_SCHEMA_VERSION) is
+// retired — clears now only fire on a real Dexie open failure.
+// Re-exported from `./types` for backwards compatibility with the index
+// barrel.
+export { INBOX_CACHE_VERSION } from "./types";
+
 const DEFAULT_SYNC_STREAM = "default";
 
 export interface InboxCacheClearEventPayload {
 	readonly workspace_id: string;
 	readonly cache_owner_id_hash: string;
-	readonly clear_reason: "schema_bump" | "manual" | "quota";
+	// `schema_bump` is vestigial: kept for backwards compat with the
+	// PostHog event schema; emitted clears now use `version_error` when
+	// the Dexie open path itself fails (VersionError / blocked / etc.).
+	readonly clear_reason: "schema_bump" | "manual" | "quota" | "version_error";
 	readonly previous_schema_version: number;
 	readonly next_schema_version: number;
 }
 
 export interface DexieInboxCacheStoreOptions {
 	readonly dbName?: string;
-	readonly schemaVersion?: number;
 	readonly onClearEvent?: (payload: InboxCacheClearEventPayload) => void;
 	readonly hashCacheOwnerId?: (cacheOwnerId: string) => Promise<string>;
 	readonly now?: () => string;
@@ -157,7 +162,7 @@ class InboxCacheDexie extends Dexie {
 				"key",
 			].join(", "),
 		});
-		// BORD-512 (v3): prune compound indexes with no live readers.
+		// BORD-512/BORD-513 P1 (v3): prune compound indexes with no live readers.
 		// Dropped (vs v2):
 		//   conversations: [cacheOwnerId+workspaceId+status+lastMessageAt],
 		//                  [cacheOwnerId+workspaceId+assignmentStatus+lastMessageAt],
@@ -171,8 +176,8 @@ class InboxCacheDexie extends Dexie {
 		//   cache_metadata:[cacheOwnerId+workspaceId+schemaVersion],
 		//                  [cacheOwnerId+lastAccessedAt]
 		// This is a stores-only Dexie upgrade — no .upgrade() callback,
-		// no row mutation, no INBOX_CACHE_SCHEMA_VERSION bump.
-		this.version(INBOX_CACHE_DB_VERSION).stores({
+		// no row mutation. Driven entirely by Dexie's version chain.
+		this.version(INBOX_CACHE_VERSION).stores({
 			conversations: [
 				"&[cacheOwnerId+workspaceId+conversationId]",
 				"[cacheOwnerId+workspaceId+lastMessageAt]",
@@ -208,8 +213,8 @@ class InboxCacheDexie extends Dexie {
 }
 
 export class DexieInboxCacheStore implements InboxCacheStore {
-	private readonly db: InboxCacheDexie;
-	private readonly schemaVersion: number;
+	private db: InboxCacheDexie;
+	private readonly dbName: string;
 	private readonly onClearEvent?: (
 		payload: InboxCacheClearEventPayload,
 	) => void;
@@ -217,10 +222,13 @@ export class DexieInboxCacheStore implements InboxCacheStore {
 	private readonly now: () => string;
 	// One ready gate per (cacheOwnerId, workspaceId) scope.
 	private readonly readyGates = new Map<string, Promise<void>>();
+	// Cached promise for the open-failure recovery path so a single
+	// VersionError doesn't trigger N parallel db.delete() races.
+	private recoveryPromise: Promise<void> | null = null;
 
 	constructor(options: DexieInboxCacheStoreOptions = {}) {
-		this.db = new InboxCacheDexie(options.dbName ?? INBOX_CACHE_DB_NAME);
-		this.schemaVersion = options.schemaVersion ?? INBOX_CACHE_SCHEMA_VERSION;
+		this.dbName = options.dbName ?? INBOX_CACHE_DB_NAME;
+		this.db = new InboxCacheDexie(this.dbName);
 		this.onClearEvent = options.onClearEvent;
 		this.hashCacheOwnerId = options.hashCacheOwnerId ?? defaultHashCacheOwnerId;
 		this.now = options.now ?? (() => new Date().toISOString());
@@ -595,70 +603,108 @@ export class DexieInboxCacheStore implements InboxCacheStore {
 		const key = `${scope.cacheOwnerId}\u001f${scope.workspaceId}`;
 		const existing = this.readyGates.get(key);
 		if (existing) return existing;
-		const gate = this.runSchemaBumpCheck(scope).catch((error) => {
+		const gate = this.recordAccess(scope).catch(async (error) => {
 			// On failure, drop the gate so a later call can retry.
 			this.readyGates.delete(key);
+			// BORD-512/BORD-513 P1: if Dexie itself failed to open
+			// (VersionError, blocked, schema corruption), recover by
+			// dropping the database and re-creating it. This is the
+			// ONLY clear path that survives — homegrown
+			// schemaVersion-comparator clears have been retired.
+			if (isLikelyDexieOpenError(error)) {
+				await this.recoverFromOpenFailure(scope, error);
+				// Retry recordAccess against the fresh database. If
+				// THIS also fails, surface the error to callers so
+				// they can fall back (memory store / direct fetch).
+				return this.recordAccess(scope);
+			}
 			throw error;
 		});
 		this.readyGates.set(key, gate);
 		return gate;
 	}
 
-	private async runSchemaBumpCheck(scope: InboxCacheScope): Promise<void> {
+	// BORD-512/BORD-513 P1: recordAccess is a pure observability touch.
+	// It NEVER clears workspace data. The previous clear-on-bump
+	// comparator (`runSchemaBumpCheck`) is retired — clears now flow
+	// exclusively through recoverFromOpenFailure on real Dexie errors.
+	private async recordAccess(scope: InboxCacheScope): Promise<void> {
 		const { cacheOwnerId, workspaceId } = scope;
+		const now = this.now();
 		const existing = await this.db.cache_metadata.get([
 			cacheOwnerId,
 			workspaceId,
 			"database",
 		]);
-		const now = this.now();
-
-		if (!existing) {
-			await this.db.cache_metadata.put({
-				key: `${workspaceId}\u001f${cacheOwnerId}\u001fdatabase`,
-				scopeKey: scopeKeyOf(scope),
-				workspaceId,
-				cacheOwnerId,
-				kind: "database",
-				schemaVersion: this.schemaVersion,
+		const row: DexieMetadataRow = {
+			...(existing ?? {
 				createdAt: now,
-				lastAccessedAt: now,
-			});
-			return;
-		}
-
-		if (existing.schemaVersion === this.schemaVersion) {
-			await this.db.cache_metadata.put({
-				...existing,
-				lastAccessedAt: now,
-			});
-			return;
-		}
-
-		const previousSchemaVersion = existing.schemaVersion;
-		await this.clearWorkspaceInternal(scope);
-		await this.db.cache_metadata.put({
+			}),
 			key: `${workspaceId}\u001f${cacheOwnerId}\u001fdatabase`,
 			scopeKey: scopeKeyOf(scope),
 			workspaceId,
 			cacheOwnerId,
 			kind: "database",
-			schemaVersion: this.schemaVersion,
-			createdAt: now,
+			schemaVersion: INBOX_CACHE_VERSION,
 			lastAccessedAt: now,
-		});
-		if (this.onClearEvent) {
-			const cacheOwnerIdHash = await this.hashCacheOwnerId(cacheOwnerId);
-			this.onClearEvent({
-				workspace_id: workspaceId,
-				cache_owner_id_hash: cacheOwnerIdHash,
-				clear_reason: "schema_bump",
-				previous_schema_version: previousSchemaVersion,
-				next_schema_version: this.schemaVersion,
-			});
+		};
+		await this.db.cache_metadata.put(row);
+	}
+
+	private async recoverFromOpenFailure(
+		scope: InboxCacheScope,
+		_error: unknown,
+	): Promise<void> {
+		void _error;
+		if (!this.recoveryPromise) {
+			this.recoveryPromise = (async () => {
+				try {
+					await this.db.delete();
+				} catch {
+					// Best-effort: if delete fails the next open() will
+					// likely fail too — but we should not throw from
+					// recovery itself.
+				}
+				this.db = new InboxCacheDexie(this.dbName);
+				if (this.onClearEvent) {
+					const cacheOwnerIdHash = await this.hashCacheOwnerId(
+						scope.cacheOwnerId,
+					);
+					this.onClearEvent({
+						workspace_id: scope.workspaceId,
+						cache_owner_id_hash: cacheOwnerIdHash,
+						clear_reason: "version_error",
+						previous_schema_version: 0,
+						next_schema_version: INBOX_CACHE_VERSION,
+					});
+				}
+			})();
 		}
+		return this.recoveryPromise;
 	}
 }
+
+// BORD-512/BORD-513 P1: best-effort matcher for the open-failure
+// recovery path. Dexie surfaces `VersionError`, `SchemaError`,
+// `OpenFailedError`, and friends — we recover from all of them by
+// deleting and recreating the database. Non-open errors (e.g. a
+// runtime query against a corrupted row) fall through as before.
+const isLikelyDexieOpenError = (error: unknown): boolean => {
+	if (!error || typeof error !== "object") return false;
+	const name =
+		(error as { name?: unknown }).name &&
+		typeof (error as { name?: unknown }).name === "string"
+			? ((error as { name: string }).name as string)
+			: "";
+	return (
+		name === "VersionError" ||
+		name === "SchemaError" ||
+		name === "OpenFailedError" ||
+		name === "UpgradeError" ||
+		name === "InvalidStateError" ||
+		name === "DatabaseClosedError"
+	);
+};
 
 const scopeKeyOf = (scope: InboxCacheScope) =>
 	`${scope.workspaceId}\u001f${scope.cacheOwnerId}`;

@@ -18,9 +18,13 @@ export {
 	syncConversationMessages,
 } from "./conversation-sync";
 export { upsertConversations } from "./conversations";
+export type { InboxCacheStoreMode } from "./create-store";
 export {
 	createDefaultInboxCacheStore,
+	getInboxCacheStore,
+	getInboxCacheStoreMode,
 	isIndexedDBAvailable,
+	resetInboxCacheStoreForTests,
 } from "./create-store";
 export type {
 	DexieInboxCacheStoreOptions,
@@ -72,6 +76,7 @@ export type {
 	MessagePageCursor,
 	PruneWorkspaceCacheResult,
 } from "./types";
+export { INBOX_CACHE_VERSION } from "./types";
 export type {
 	UseCachedConversationOptions,
 	UseCachedConversationResult,

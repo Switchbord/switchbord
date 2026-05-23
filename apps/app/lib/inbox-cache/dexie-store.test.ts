@@ -197,15 +197,26 @@ describe("DexieInboxCacheStore", () => {
 		expect(thirdPage.hasMore).toBe(false);
 	});
 
-	it("wipes per-scope data and emits an inbox_cache_clear event on schema bump", async () => {
+	// BORD-512/BORD-513 P1: the homegrown clear-on-bump comparator has
+	// been retired. Reopening a store at the same Dexie version chain
+	// must NEVER wipe data — this is the safety guard that protects
+	// existing users from data loss on tab restart.
+	it("does not wipe data when reopening at the same Dexie version", async () => {
 		const dbName = uniqueDbName();
-		const v1 = new DexieInboxCacheStore({ dbName, schemaVersion: 1 });
-		await v1.upsertMessages([
+		const events: InboxCacheClearEventPayload[] = [];
+		const first = new DexieInboxCacheStore({
+			dbName,
+			onClearEvent: (payload) => {
+				events.push(payload);
+			},
+			hashCacheOwnerId: async (id) => `hash:${id}`,
+		});
+		await first.upsertMessages([
 			buildMessage({ id: "msg-1", createdAt: "2026-04-29T13:00:00.000Z" }),
 		]);
 		expect(
 			(
-				await v1.getConversationMessages({
+				await first.getConversationMessages({
 					workspaceId: WORKSPACE_A,
 					cacheOwnerId: OWNER_A,
 					conversationId: CONVERSATION_1,
@@ -213,41 +224,36 @@ describe("DexieInboxCacheStore", () => {
 			).length,
 		).toBe(1);
 
-		const events: InboxCacheClearEventPayload[] = [];
-		const v2 = new DexieInboxCacheStore({
+		const second = new DexieInboxCacheStore({
 			dbName,
-			schemaVersion: 2,
 			onClearEvent: (payload) => {
 				events.push(payload);
 			},
 			hashCacheOwnerId: async (id) => `hash:${id}`,
 		});
-
-		const messages = await v2.getConversationMessages({
+		const messages = await second.getConversationMessages({
 			workspaceId: WORKSPACE_A,
 			cacheOwnerId: OWNER_A,
 			conversationId: CONVERSATION_1,
 		});
-		expect(messages).toEqual([]);
+		expect(messages.map((m) => m.messageId)).toEqual(["msg-1"]);
 
-		const snapshot = await v2.getSnapshot();
-		const databaseRow = snapshot.metadata.find(
-			(row) =>
-				row.workspaceId === WORKSPACE_A &&
-				row.cacheOwnerId === OWNER_A &&
-				row.schemaVersion === 2,
-		);
-		expect(databaseRow).toBeDefined();
-
-		expect(events).toHaveLength(1);
-		expect(events[0]).toMatchObject({
-			workspace_id: WORKSPACE_A,
-			cache_owner_id_hash: `hash:${OWNER_A}`,
-			clear_reason: "schema_bump",
-			previous_schema_version: 1,
-			next_schema_version: 2,
-		});
+		// recordAccess upserts the cache_metadata row with the current
+		// Dexie version; no clear event should ever fire on a same-
+		// version reopen.
+		expect(events).toEqual([]);
 	});
+
+	// BORD-512/BORD-513 P1: the open-failure recovery path
+	// (Dexie.VersionError → db.delete() → fresh open + version_error
+	// clear event) is exercised in real Chromium only. fake-indexeddb
+	// does not produce a faithful VersionError stream when the
+	// version chain is monotonic, so simulating it here would require
+	// invasive Dexie internals mocking. Tracked for manual QA.
+	// @todo BORD-512: integration test in a real browser harness.
+	it.todo(
+		"recovers from a Dexie open failure by wiping the DB and firing onClearEvent",
+	);
 
 	it("reconciles a canonical message into a single row by clientMessageId", async () => {
 		await store.upsertMessages([
@@ -440,25 +446,23 @@ describe("DexieInboxCacheStore", () => {
 	});
 
 	// BORD-512 P0: stores-only Dexie v3 upgrade must NOT touch metadata
-	// rows — only INBOX_CACHE_SCHEMA_VERSION mismatch wipes data.
-	it("preserves cache_metadata rows across a store reopen at the same schemaVersion", async () => {
+	// rows. P1 retires `schemaVersion` as an option but the cache_metadata
+	// row still carries the field for observability.
+	it("preserves cache_metadata rows across a store reopen at the same Dexie version", async () => {
 		const dbName = uniqueDbName();
-		const first = new DexieInboxCacheStore({ dbName, schemaVersion: 2 });
+		const first = new DexieInboxCacheStore({ dbName });
 		await first.upsertMessages([
 			buildMessage({ id: "msg-1", createdAt: "2026-05-03T10:00:00.000Z" }),
 		]);
 
-		const second = new DexieInboxCacheStore({ dbName, schemaVersion: 2 });
+		const second = new DexieInboxCacheStore({ dbName });
 		const snapshot = await second.getSnapshot();
 		// Metadata row from the first instance must survive — no clear
-		// should have fired because the schemaVersion is unchanged. This
-		// is the guard that the Dexie v3 stores-only upgrade is safe.
+		// should have fired because the Dexie version is unchanged.
 		expect(
 			snapshot.metadata.some(
 				(row) =>
-					row.workspaceId === WORKSPACE_A &&
-					row.cacheOwnerId === OWNER_A &&
-					row.schemaVersion === 2,
+					row.workspaceId === WORKSPACE_A && row.cacheOwnerId === OWNER_A,
 			),
 		).toBe(true);
 		// And the message row should still be readable through the v3 indexes.

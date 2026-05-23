@@ -104,8 +104,8 @@ import {
 import { formatDateTime } from "@/lib/format-date";
 import {
 	bridgeRealtimeBroadcastsToCache,
-	createDefaultInboxCacheStore,
 	getInboxCacheFlags,
+	getInboxCacheStore,
 	isIndexedDBAvailable,
 	type RealtimeCacheBridge,
 } from "@/lib/inbox-cache";
@@ -2368,7 +2368,7 @@ export const InboxWorkspace = ({
 		const flags = getInboxCacheFlags();
 		if (!flags.enabled && !flags.metrics) return undefined;
 		try {
-			const store = createDefaultInboxCacheStore();
+			const store = getInboxCacheStore();
 			realtimeCacheBridgeRef.current = bridgeRealtimeBroadcastsToCache({
 				workspaceId,
 				cacheOwnerId: currentOperator.id,
