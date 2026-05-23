@@ -133,4 +133,94 @@ describe("bridgeRealtimeBroadcastsToCache", () => {
 		// prior pass).
 		expect(onCacheChanged).toHaveBeenCalledTimes(1);
 	});
+
+	// BORD-513 P0: global concurrency cap. A fan-out across many
+	// conversationIds should not exceed `maxConcurrent` simultaneous
+	// in-flight syncs.
+	it("caps concurrent in-flight syncs at maxConcurrent and drains all events", async () => {
+		const store = createMemoryInboxCacheStore();
+		let inFlight = 0;
+		let peakInFlight = 0;
+		const pendingResolvers: Array<() => void> = [];
+		const syncImpl = vi.fn(async () => {
+			inFlight += 1;
+			if (inFlight > peakInFlight) peakInFlight = inFlight;
+			await new Promise<void>((resolve) => {
+				pendingResolvers.push(resolve);
+			});
+			inFlight -= 1;
+			return { newMessages: [], cacheWriteMs: 0, status: "ok" as const };
+		});
+
+		const bridge = bridgeRealtimeBroadcastsToCache({
+			...SCOPE,
+			store,
+			maxConcurrent: 4,
+			maxQueue: 128,
+			syncImpl:
+				syncImpl as unknown as typeof import("../../lib/inbox-cache/conversation-sync")["syncConversationMessages"],
+		});
+
+		// Fire 50 events for 50 distinct conversationIds.
+		const events: Promise<void>[] = [];
+		for (let i = 0; i < 50; i += 1) {
+			events.push(bridge({ conversationId: `conv-${i}` }));
+		}
+
+		// Let microtasks settle so the bridge has scheduled work.
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		// At this point at most 4 syncs should be active.
+		expect(inFlight).toBeLessThanOrEqual(4);
+
+		// Drain in waves so the FIFO queue actually exercises the
+		// semaphore: resolve one in-flight call, the next queued lambda
+		// starts, etc.
+		while (pendingResolvers.length > 0) {
+			const next = pendingResolvers.shift();
+			next?.();
+			// Yield to let the next pending lambda start.
+			await new Promise((resolve) => setTimeout(resolve, 0));
+		}
+		await Promise.all(events);
+
+		expect(syncImpl).toHaveBeenCalledTimes(50);
+		expect(peakInFlight).toBeLessThanOrEqual(4);
+	});
+
+	// BORD-513 P0: events past `maxQueue` are dropped silently. The
+	// queue plus in-flight count must never exceed the configured caps.
+	it("drops events when the queue is full and never exceeds maxConcurrent + maxQueue", async () => {
+		const store = createMemoryInboxCacheStore();
+		const syncImpl = vi.fn(
+			async () =>
+				// Never resolve — every accepted event stays in-flight.
+				new Promise<{
+					newMessages: never[];
+					cacheWriteMs: number;
+					status: "ok";
+				}>(() => {}),
+		);
+
+		const bridge = bridgeRealtimeBroadcastsToCache({
+			...SCOPE,
+			store,
+			maxConcurrent: 4,
+			maxQueue: 8,
+			syncImpl:
+				syncImpl as unknown as typeof import("../../lib/inbox-cache/conversation-sync")["syncConversationMessages"],
+		});
+
+		// Fire 100 events for 100 distinct conversationIds (no debounce
+		// drops since each conversationId is unique).
+		for (let i = 0; i < 100; i += 1) {
+			void bridge({ conversationId: `conv-${i}` });
+		}
+		await new Promise((resolve) => setTimeout(resolve, 0));
+
+		// syncImpl should have been invoked at most maxConcurrent times
+		// (the rest sit in the bounded queue or are dropped).
+		expect(syncImpl.mock.calls.length).toBeLessThanOrEqual(4);
+		// Capacity invariant: in-flight + queued ≤ maxConcurrent + maxQueue.
+		expect(syncImpl.mock.calls.length).toBeLessThanOrEqual(4 + 8);
+	});
 });

@@ -115,6 +115,33 @@ export interface InboxCacheStore {
 	): Promise<InboxCacheConversationRecord[]>;
 	getOperators(scope: InboxCacheScope): Promise<InboxCacheOperatorRecord[]>;
 	getMessagesPage(input: GetMessagesPageInput): Promise<GetMessagesPageResult>;
+	// BORD-512: O(1) descending range scan on the
+	// [cacheOwnerId+workspaceId+conversationId+createdAt+id] compound index.
+	// Replaces the previous full-conversation load + JS sort.
+	getLatestMessageWatermark(
+		scope: ConversationScope,
+	): Promise<LatestMessageWatermark | null>;
+	// BORD-513: read a single conversation's sync_state row directly
+	// instead of pulling the full store snapshot.
+	getSyncStateByConversation(
+		scope: ConversationScope,
+	): Promise<InboxCacheSyncStateRecord | null>;
+	// BORD-513: transactional read-modify-write for sync_state so two
+	// concurrent watermark writers (delta + status-reconcile) cannot
+	// clobber each other.
+	mergeSyncState(
+		scope: ConversationScope,
+		partial: Partial<
+			Pick<
+				InboxCacheSyncStateRecord,
+				| "latestMessageCreatedAt"
+				| "latestMessageId"
+				| "latestMessageUpdatedAt"
+				| "latestMessageUpdatedId"
+				| "latestConversationUpdatedAt"
+			>
+		>,
+	): Promise<InboxCacheSyncStateRecord>;
 	deleteMessages(keys: readonly string[]): Promise<number>;
 	deleteConversations(keys: readonly string[]): Promise<number>;
 	deleteSyncStates(keys: readonly string[]): Promise<number>;

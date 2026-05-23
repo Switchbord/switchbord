@@ -324,4 +324,149 @@ describe("DexieInboxCacheStore", () => {
 			ownerBPage.messages.every((message) => message.cacheOwnerId === OWNER_B),
 		).toBe(true);
 	});
+
+	// BORD-512 P0: indexed reverse-range watermark read.
+	it("getLatestMessageWatermark returns the max (createdAt, messageId) row via the compound index", async () => {
+		await store.upsertMessages([
+			buildMessage({ id: "msg-1", createdAt: "2026-04-29T10:00:00.000Z" }),
+			buildMessage({ id: "msg-2", createdAt: "2026-04-29T10:00:01.000Z" }),
+			buildMessage({ id: "msg-3", createdAt: "2026-04-29T10:00:01.000Z" }),
+			buildMessage({ id: "msg-0", createdAt: "2026-04-29T10:00:01.000Z" }),
+		]);
+
+		const watermark = await store.getLatestMessageWatermark({
+			workspaceId: WORKSPACE_A,
+			cacheOwnerId: OWNER_A,
+			conversationId: CONVERSATION_1,
+		});
+		// Latest createdAt has three tied rows; id tiebreak picks the
+		// lexicographically greatest messageId.
+		expect(watermark).toEqual({
+			createdAt: "2026-04-29T10:00:01.000Z",
+			messageId: "msg-3",
+		});
+	});
+
+	it("getLatestMessageWatermark returns null on an empty conversation", async () => {
+		const watermark = await store.getLatestMessageWatermark({
+			workspaceId: WORKSPACE_A,
+			cacheOwnerId: OWNER_A,
+			conversationId: "empty-convo",
+		});
+		expect(watermark).toBeNull();
+	});
+
+	it("getLatestMessageWatermark ignores rows in other conversations/scopes", async () => {
+		await store.upsertMessages([
+			buildMessage({
+				id: "owner-a-msg",
+				createdAt: "2026-04-29T10:00:00.000Z",
+				cacheOwnerId: OWNER_A,
+			}),
+			buildMessage({
+				id: "owner-b-msg",
+				// Later timestamp, but different owner — must NOT be selected.
+				createdAt: "2026-04-29T11:00:00.000Z",
+				cacheOwnerId: OWNER_B,
+			}),
+		]);
+		const watermark = await store.getLatestMessageWatermark({
+			workspaceId: WORKSPACE_A,
+			cacheOwnerId: OWNER_A,
+			conversationId: CONVERSATION_1,
+		});
+		expect(watermark).toEqual({
+			createdAt: "2026-04-29T10:00:00.000Z",
+			messageId: "owner-a-msg",
+		});
+	});
+
+	// BORD-513 P0: transactional mergeSyncState — concurrent writers
+	// with disjoint partials must both land on the final row.
+	it("mergeSyncState merges disjoint concurrent writers without losing fields", async () => {
+		const scope = {
+			workspaceId: WORKSPACE_A,
+			cacheOwnerId: OWNER_A,
+			conversationId: CONVERSATION_1,
+		};
+		await Promise.all([
+			store.mergeSyncState(scope, {
+				latestMessageCreatedAt: "2026-05-01T10:00:00.000Z",
+				latestMessageId: "delta-msg",
+			}),
+			store.mergeSyncState(scope, {
+				latestMessageUpdatedAt: "2026-05-01T10:00:05.000Z",
+				latestMessageUpdatedId: "reconcile-msg",
+			}),
+		]);
+
+		const row = await store.getSyncStateByConversation(scope);
+		expect(row).not.toBeNull();
+		expect(row).toMatchObject({
+			latestMessageCreatedAt: "2026-05-01T10:00:00.000Z",
+			latestMessageId: "delta-msg",
+			latestMessageUpdatedAt: "2026-05-01T10:00:05.000Z",
+			latestMessageUpdatedId: "reconcile-msg",
+		});
+	});
+
+	it("getSyncStateByConversation only returns the matching conversation's row", async () => {
+		const scopeA = {
+			workspaceId: WORKSPACE_A,
+			cacheOwnerId: OWNER_A,
+			conversationId: CONVERSATION_1,
+		};
+		const scopeB = { ...scopeA, conversationId: "conversation-2" };
+
+		await store.mergeSyncState(scopeA, {
+			latestMessageCreatedAt: "2026-05-02T00:00:00.000Z",
+			latestMessageId: "a-msg",
+		});
+		await store.mergeSyncState(scopeB, {
+			latestMessageCreatedAt: "2026-05-02T01:00:00.000Z",
+			latestMessageId: "b-msg",
+		});
+
+		const rowA = await store.getSyncStateByConversation(scopeA);
+		const rowB = await store.getSyncStateByConversation(scopeB);
+		expect(rowA?.latestMessageId).toBe("a-msg");
+		expect(rowB?.latestMessageId).toBe("b-msg");
+
+		const missing = await store.getSyncStateByConversation({
+			...scopeA,
+			conversationId: "no-such-conversation",
+		});
+		expect(missing).toBeNull();
+	});
+
+	// BORD-512 P0: stores-only Dexie v3 upgrade must NOT touch metadata
+	// rows — only INBOX_CACHE_SCHEMA_VERSION mismatch wipes data.
+	it("preserves cache_metadata rows across a store reopen at the same schemaVersion", async () => {
+		const dbName = uniqueDbName();
+		const first = new DexieInboxCacheStore({ dbName, schemaVersion: 2 });
+		await first.upsertMessages([
+			buildMessage({ id: "msg-1", createdAt: "2026-05-03T10:00:00.000Z" }),
+		]);
+
+		const second = new DexieInboxCacheStore({ dbName, schemaVersion: 2 });
+		const snapshot = await second.getSnapshot();
+		// Metadata row from the first instance must survive — no clear
+		// should have fired because the schemaVersion is unchanged. This
+		// is the guard that the Dexie v3 stores-only upgrade is safe.
+		expect(
+			snapshot.metadata.some(
+				(row) =>
+					row.workspaceId === WORKSPACE_A &&
+					row.cacheOwnerId === OWNER_A &&
+					row.schemaVersion === 2,
+			),
+		).toBe(true);
+		// And the message row should still be readable through the v3 indexes.
+		const messages = await second.getConversationMessages({
+			workspaceId: WORKSPACE_A,
+			cacheOwnerId: OWNER_A,
+			conversationId: CONVERSATION_1,
+		});
+		expect(messages.map((m) => m.messageId)).toEqual(["msg-1"]);
+	});
 });
