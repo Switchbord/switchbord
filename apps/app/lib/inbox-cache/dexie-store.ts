@@ -384,31 +384,21 @@ export class DexieInboxCacheStore implements InboxCacheStore {
 					conversationId,
 					DEFAULT_SYNC_STREAM,
 				]);
+				// Spread existing first so any future InboxCacheSyncStateRecord
+				// field is automatically preserved across merges. The
+				// explicit scope/key carries below re-pin tenancy invariants;
+				// the partial overlay applies last so explicit callers always
+				// win over stale state. `stream` is stripped from `existing`
+				// before merging so it never leaks into the public record.
+				const existingPublic = existing ? stripSyncStateRow(existing) : null;
 				const merged: InboxCacheSyncStateRecord = {
+					...(existingPublic ?? {}),
 					key: keyValue,
 					scopeKey: scopeKeyValue,
 					conversationKey: keyValue,
 					workspaceId,
 					cacheOwnerId,
 					conversationId,
-					...(existing?.latestMessageCreatedAt !== undefined
-						? { latestMessageCreatedAt: existing.latestMessageCreatedAt }
-						: {}),
-					...(existing?.latestMessageId !== undefined
-						? { latestMessageId: existing.latestMessageId }
-						: {}),
-					...(existing?.latestMessageUpdatedAt !== undefined
-						? { latestMessageUpdatedAt: existing.latestMessageUpdatedAt }
-						: {}),
-					...(existing?.latestMessageUpdatedId !== undefined
-						? { latestMessageUpdatedId: existing.latestMessageUpdatedId }
-						: {}),
-					...(existing?.latestConversationUpdatedAt !== undefined
-						? {
-								latestConversationUpdatedAt:
-									existing.latestConversationUpdatedAt,
-							}
-						: {}),
 					...stripUndefined(partial),
 					lastSyncedAt,
 				};

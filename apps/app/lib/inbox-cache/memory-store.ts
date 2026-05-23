@@ -243,30 +243,17 @@ export class MemoryInboxCacheStore implements InboxCacheStore {
 				break;
 			}
 		}
+		// Spread existing first so any future InboxCacheSyncStateRecord
+		// field survives merges automatically; scope/key carries re-pin
+		// tenancy invariants and the partial overlay applies last.
 		const next: InboxCacheSyncStateRecord = {
+			...(existing ?? {}),
 			key: keyValue,
 			scopeKey: scopeKeyValue,
 			conversationKey: keyValue,
 			workspaceId,
 			cacheOwnerId,
 			conversationId,
-			...(existing?.latestMessageCreatedAt !== undefined
-				? { latestMessageCreatedAt: existing.latestMessageCreatedAt }
-				: {}),
-			...(existing?.latestMessageId !== undefined
-				? { latestMessageId: existing.latestMessageId }
-				: {}),
-			...(existing?.latestMessageUpdatedAt !== undefined
-				? { latestMessageUpdatedAt: existing.latestMessageUpdatedAt }
-				: {}),
-			...(existing?.latestMessageUpdatedId !== undefined
-				? { latestMessageUpdatedId: existing.latestMessageUpdatedId }
-				: {}),
-			...(existing?.latestConversationUpdatedAt !== undefined
-				? {
-						latestConversationUpdatedAt: existing.latestConversationUpdatedAt,
-					}
-				: {}),
 			...stripUndefined(partial),
 			lastSyncedAt: new Date().toISOString(),
 		};
