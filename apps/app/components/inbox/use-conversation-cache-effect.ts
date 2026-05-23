@@ -8,13 +8,13 @@
 // selected thread.
 
 import type { Message } from "@repo/domain";
-import { useEffect, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 import {
 	hashMessagesForDivergence,
 	syncConversationMessages,
 } from "@/lib/inbox-cache/conversation-sync";
 import {
-	createDefaultInboxCacheStore,
+	getInboxCacheStore,
 	isIndexedDBAvailable,
 } from "@/lib/inbox-cache/create-store";
 import { getInboxCacheFlags } from "@/lib/inbox-cache/flags";
@@ -24,6 +24,12 @@ import type { InboxCacheStore } from "@/lib/inbox-cache/types";
 import { _internals as cachedConversationInternals } from "@/lib/inbox-cache/use-cached-conversation";
 
 const DIVERGENCE_THROTTLE_MS = 60_000;
+// BORD-512/BORD-513 P1: selection-effect freshness gate. If we last
+// synced this conversation within this window, skip the delta +
+// status-reconcile network passes and treat the cached set as
+// authoritative. Tab focus / online events always force a reconcile,
+// regardless of freshness.
+const SELECTION_FRESHNESS_MS = 5_000;
 const DEFAULT_THREAD_HISTORY_LIMIT = 200;
 
 type MessageHistoryPayload = {
@@ -119,7 +125,7 @@ export const useConversationCacheEffect = (
 	const store = useMemo<InboxCacheStore | null>(() => {
 		if (storeOverride) return storeOverride;
 		if (typeof window === "undefined") return null;
-		return createDefaultInboxCacheStore();
+		return getInboxCacheStore();
 	}, [storeOverride]);
 
 	const lastDivergenceAtRef = useRef<Map<string, number>>(new Map());
@@ -129,6 +135,81 @@ export const useConversationCacheEffect = (
 		id: null,
 		token: 0,
 	});
+
+	// BORD-512/BORD-513 P1: refs for the focus / online listeners so the
+	// listener identity stays stable for add/removeEventListener while
+	// the values they read (current conversation + scope) update on
+	// every selection. This avoids re-binding listeners on each render
+	// and avoids stale-closure races.
+	const currentScopeRef = useRef<{
+		workspaceId: string;
+		cacheOwnerId: string;
+		conversationId: string;
+	} | null>(null);
+	useEffect(() => {
+		if (workspaceId && cacheOwnerId && conversationId) {
+			currentScopeRef.current = {
+				workspaceId,
+				cacheOwnerId,
+				conversationId,
+			};
+		} else {
+			currentScopeRef.current = null;
+		}
+	}, [workspaceId, cacheOwnerId, conversationId]);
+
+	const forceReconcile = useCallback(async () => {
+		const activeScope = currentScopeRef.current;
+		if (!activeScope || !store) return;
+		if (typeof window === "undefined") return;
+		// BORD-512/BORD-513 P1: capture the request token at call time
+		// and short-circuit BEFORE issuing the network request if the
+		// user already navigated to a different conversation between
+		// the focus/online event and this microtask. The post-await
+		// guard alone is dead code because syncConversationMessages
+		// writes directly to the cache — by the time we check the
+		// token, the side effects have already landed.
+		const expectedConversationId = activeScope.conversationId;
+		const tokenAtCall = requestTokenRef.current.token;
+		const tokenIdAtCall = requestTokenRef.current.id;
+		if (tokenIdAtCall !== null && tokenIdAtCall !== expectedConversationId) {
+			return;
+		}
+		try {
+			await syncConversationMessages({
+				...activeScope,
+				store,
+				fetchImpl,
+				mode: "status-reconcile",
+			});
+		} catch {
+			// Defensive: focus-driven reconcile failures must not
+			// surface to the renderer.
+			return;
+		}
+		// Post-await invariant check — cheap and helps catch stale
+		// follow-on work that we may add later.
+		const tokenNow = requestTokenRef.current;
+		if (
+			tokenNow.id !== null &&
+			(tokenNow.id !== expectedConversationId || tokenNow.token !== tokenAtCall)
+		) {
+			return;
+		}
+	}, [store, fetchImpl]);
+
+	useEffect(() => {
+		if (typeof window === "undefined") return;
+		const handler = () => {
+			void forceReconcile();
+		};
+		window.addEventListener("focus", handler);
+		window.addEventListener("online", handler);
+		return () => {
+			window.removeEventListener("focus", handler);
+			window.removeEventListener("online", handler);
+		};
+	}, [forceReconcile]);
 
 	useEffect(() => {
 		if (!conversationId) {
@@ -318,41 +399,86 @@ export const useConversationCacheEffect = (
 				return;
 			}
 
+			// BORD-512/BORD-513 P1: selection-effect freshness gate.
+			// If sync_state has a `latestMessageUpdatedAt` watermark
+			// (set only after a successful status-reconcile pass) AND
+			// its `lastSyncedAt` is within SELECTION_FRESHNESS_MS, we
+			// treat the cached set as authoritative for this selection
+			// and skip both /messages network passes.
+			//
+			// Requiring `latestMessageUpdatedAt` (not just any sync_state
+			// row) prevents cache-only seeds — `upsertMessages` writes a
+			// `latestMessageCreatedAt` sync_state row as a side effect
+			// without ever talking to the network — from tripping the
+			// gate. The reconcile cursor is the right signal because it
+			// only advances after the server confirms we're up to date.
+			//
+			// First selection of a conversation has no sync_state row
+			// (null) and is therefore treated as stale, so users with
+			// a freshly-cleared cache still get data.
+			let skipSyncPasses = false;
+			try {
+				const existingSyncState = await store.getSyncStateByConversation(scope);
+				if (
+					existingSyncState?.lastSyncedAt &&
+					existingSyncState.latestMessageUpdatedAt
+				) {
+					const lastSyncedMs = Date.parse(existingSyncState.lastSyncedAt);
+					if (Number.isFinite(lastSyncedMs)) {
+						const ageMs = Date.now() - lastSyncedMs;
+						if (ageMs >= 0 && ageMs < SELECTION_FRESHNESS_MS) {
+							skipSyncPasses = true;
+							captureCacheEvent("inbox_cache_selection_fresh_skip", {
+								workspace_id: scope.workspaceId,
+								age_ms: Math.round(ageMs),
+							});
+						}
+					}
+				}
+			} catch {
+				// Defensive: if the freshness probe itself throws,
+				// fall through to the normal sync path.
+				skipSyncPasses = false;
+			}
+			if (!isCurrent()) return;
+
 			// BORD-513: run delta first so newly-arrived messages land in
 			// the cache, then run status-reconcile so already-cached rows
 			// pick up status mutations (sent → delivered → read → failed).
 			let syncResult: Awaited<ReturnType<typeof runSync>> | null = null;
-			try {
-				syncResult = await runSync(cachedMessages, "delta");
-			} catch {
-				syncResult = null;
-			}
-			if (!isCurrent()) return;
-
-			try {
-				const reconcileResult = await runSync(
-					cachedMessages,
-					"status-reconcile",
-				);
-				// The reconcile pass's newMessages are mutation rows the
-				// renderer should also see; runSync already re-read the
-				// cache and applied above, so this is for write metrics.
-				if (syncResult && reconcileResult.cacheWriteMs > 0) {
-					syncResult = {
-						...syncResult,
-						cacheWriteMs:
-							syncResult.cacheWriteMs + reconcileResult.cacheWriteMs,
-						newMessages: [
-							...syncResult.newMessages,
-							...reconcileResult.newMessages,
-						],
-					};
+			if (!skipSyncPasses) {
+				try {
+					syncResult = await runSync(cachedMessages, "delta");
+				} catch {
+					syncResult = null;
 				}
-			} catch {
-				// Defensive: status-reconcile failures must not break
-				// the selection effect or block shadow-mode below.
+				if (!isCurrent()) return;
+
+				try {
+					const reconcileResult = await runSync(
+						cachedMessages,
+						"status-reconcile",
+					);
+					// The reconcile pass's newMessages are mutation rows the
+					// renderer should also see; runSync already re-read the
+					// cache and applied above, so this is for write metrics.
+					if (syncResult && reconcileResult.cacheWriteMs > 0) {
+						syncResult = {
+							...syncResult,
+							cacheWriteMs:
+								syncResult.cacheWriteMs + reconcileResult.cacheWriteMs,
+							newMessages: [
+								...syncResult.newMessages,
+								...reconcileResult.newMessages,
+							],
+						};
+					}
+				} catch {
+					// Defensive: status-reconcile failures must not break
+					// the selection effect or block shadow-mode below.
+				}
+				if (!isCurrent()) return;
 			}
-			if (!isCurrent()) return;
 
 			// Shadow mode: metrics on, cache off — emit divergence on hash mismatch.
 			if (flags.metrics && !flags.enabled) {

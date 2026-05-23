@@ -11,6 +11,7 @@ const cacheState = vi.hoisted(() => ({
 
 vi.mock("@/lib/inbox-cache", () => ({
 	createDefaultInboxCacheStore: () => ({ kind: "store" }),
+	getInboxCacheStore: () => ({ kind: "store" }),
 	isIndexedDBAvailable: () => true,
 	getCachedOperators: vi.fn(() => Promise.resolve(cacheState.cached)),
 	replaceCachedOperators: vi.fn(({ operators }) => {

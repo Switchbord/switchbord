@@ -15,6 +15,7 @@ export type InboxCacheEventName =
 	| "inbox_cache_write_ms"
 	| "inbox_cache_clear"
 	| "inbox_cache_divergence"
+	| "inbox_cache_selection_fresh_skip"
 	| "inbox_thread_cache_read_empty_after_write"
 	| "inbox_thread_direct_network_apply";
 

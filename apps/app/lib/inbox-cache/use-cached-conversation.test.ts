@@ -45,6 +45,12 @@ vi.mock("./create-store", async () => {
 		await vi.importActual<typeof import("./create-store")>("./create-store");
 	return {
 		...actual,
+		// P1: useCachedConversation now resolves via getInboxCacheStore.
+		// Tests still cover that path through the same mock entry point.
+		getInboxCacheStore: (...args: unknown[]) => {
+			defaultStoreFactoryMock(...args);
+			return actual.createDefaultInboxCacheStore();
+		},
 		createDefaultInboxCacheStore: (...args: unknown[]) => {
 			defaultStoreFactoryMock(...args);
 			return actual.createDefaultInboxCacheStore();

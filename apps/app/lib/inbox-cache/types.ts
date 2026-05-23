@@ -1,4 +1,9 @@
-export const INBOX_CACHE_SCHEMA_VERSION = 1;
+// BORD-512/BORD-513 P1: a single Dexie-owned schema version. Replaces the
+// previous pair of INBOX_CACHE_DB_VERSION (Dexie version chain) and
+// INBOX_CACHE_SCHEMA_VERSION (homegrown clear-on-bump comparator). Bumping
+// this is enough to drive a Dexie upgrade; clears now flow exclusively
+// from Dexie open failures (see DexieInboxCacheStore version_error path).
+export const INBOX_CACHE_VERSION = 3;
 
 export type JsonPrimitive = string | number | boolean | null;
 export type JsonValue =

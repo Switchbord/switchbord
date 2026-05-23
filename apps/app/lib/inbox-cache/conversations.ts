@@ -1,4 +1,4 @@
-import { createDefaultInboxCacheStore } from "./create-store";
+import { getInboxCacheStore } from "./create-store";
 import { conversationKey, scopeKey } from "./keys";
 import { toJsonValue } from "./serialization";
 import type {
@@ -8,7 +8,7 @@ import type {
 } from "./types";
 
 export const upsertConversations = async ({
-	store = createDefaultInboxCacheStore(),
+	store = getInboxCacheStore(),
 	workspaceId,
 	cacheOwnerId,
 	conversations,

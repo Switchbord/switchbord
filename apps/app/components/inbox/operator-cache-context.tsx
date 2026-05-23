@@ -4,8 +4,8 @@ import { useCallback, useMemo, useRef } from "react";
 import type { CachedOperatorInfo } from "@/lib/inbox-cache";
 import {
 	clearCachedOperators,
-	createDefaultInboxCacheStore,
 	getCachedOperators,
+	getInboxCacheStore,
 	isIndexedDBAvailable,
 	replaceCachedOperators,
 } from "@/lib/inbox-cache";
@@ -33,12 +33,14 @@ export const useOperatorCache = ({
 	workspaceId,
 	cacheOwnerId,
 }: OperatorCacheScopeInput = {}): OperatorCacheContextValue => {
-	const storeRef = useRef<ReturnType<
-		typeof createDefaultInboxCacheStore
-	> | null>(null);
+	// BORD-512/BORD-513 P1: storeRef stays as a stable per-mount handle,
+	// but the underlying instance is now the tab-wide singleton from
+	// getInboxCacheStore() so we share state with every other inbox
+	// helper / hook / bridge.
+	const storeRef = useRef<ReturnType<typeof getInboxCacheStore> | null>(null);
 	const getStore = useCallback(() => {
 		if (!isIndexedDBAvailable()) return null;
-		storeRef.current ??= createDefaultInboxCacheStore();
+		storeRef.current ??= getInboxCacheStore();
 		return storeRef.current;
 	}, []);
 
