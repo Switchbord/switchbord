@@ -1,6 +1,7 @@
 import { getInboxCacheStore } from "./create-store";
 import { conversationKey, scopeKey } from "./keys";
 import { sortMessages } from "./messages";
+import { captureCacheClearEvent } from "./posthog";
 import type {
 	ClearWorkspaceCacheInput,
 	InboxCacheConversationRecord,
@@ -14,12 +15,62 @@ const DEFAULT_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
 const DEFAULT_MAX_MESSAGES_PER_CONVERSATION = 500;
 const DEFAULT_MAX_CONVERSATIONS = 250;
 
+// BORD-512 P2-B: deterministic SHA-256 hash of the cacheOwnerId for the
+// `inbox_cache_clear` event payload. Mirrors the hash used by
+// DexieInboxCacheStore.recoverFromOpenFailure so all clear-reason rows
+// in PostHog can be correlated to the same anonymous owner identifier.
+// Falls back to a length-tagged stub when SubtleCrypto isn't available
+// (older SSR shells, JSDOM without crypto).
+const hashCacheOwnerIdForEvent = async (
+	cacheOwnerId: string,
+): Promise<string> => {
+	if (
+		typeof globalThis === "undefined" ||
+		!globalThis.crypto ||
+		!globalThis.crypto.subtle
+	) {
+		return `nohash:${cacheOwnerId.length}`;
+	}
+	const encoder = new TextEncoder();
+	const digest = await globalThis.crypto.subtle.digest(
+		"SHA-256",
+		encoder.encode(cacheOwnerId),
+	);
+	const bytes = new Uint8Array(digest);
+	let hex = "";
+	for (let index = 0; index < bytes.length; index += 1) {
+		const byte = bytes[index];
+		if (byte === undefined) continue;
+		hex += byte.toString(16).padStart(2, "0");
+	}
+	return hex;
+};
+
 export const clearWorkspaceCache = async ({
 	store = getInboxCacheStore(),
 	workspaceId,
 	cacheOwnerId,
+	reason = "manual",
 }: ClearWorkspaceCacheInput): Promise<void> => {
 	await store.clearWorkspace({ workspaceId, cacheOwnerId });
+	// BORD-512 P2-B: explicit-clear path also emits inbox_cache_clear so
+	// ops can attribute wipes to lifecycle transitions (signed_out,
+	// user_switch, workspace_switch) and distinguish them from the
+	// version_error wipes coming out of DexieInboxCacheStore. The PostHog
+	// emit must not break the clear itself if SubtleCrypto / capture
+	// throws — wrap defensively.
+	try {
+		const cacheOwnerIdHash = await hashCacheOwnerIdForEvent(cacheOwnerId);
+		captureCacheClearEvent({
+			workspace_id: workspaceId,
+			cache_owner_id_hash: cacheOwnerIdHash,
+			clear_reason: reason,
+			previous_schema_version: INBOX_CACHE_VERSION,
+			next_schema_version: INBOX_CACHE_VERSION,
+		});
+	} catch {
+		// Defensive: telemetry must never affect the wipe outcome.
+	}
 };
 
 export const pruneWorkspaceCache = async ({

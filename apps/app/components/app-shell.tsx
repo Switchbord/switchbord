@@ -33,6 +33,7 @@ import type { WorkspaceInfo } from "@/lib/workspace-context";
 import { AppShellBreadcrumbs } from "./app-shell-breadcrumbs";
 import { CommandPalette } from "./command-palette";
 import { CommandPaletteProvider } from "./command-palette-provider";
+import { InboxCacheLifecycle } from "./inbox-cache-lifecycle";
 import { MargaretProvider } from "./margaret-provider";
 import { OnboardingRecoveryAlert } from "./onboarding-recovery-alert";
 import { UserIdentify } from "./user-identify";
@@ -212,6 +213,16 @@ export const AppShell = async ({
 					<UserIdentify
 						userId={authState.userId}
 						email={authState.user?.email ?? null}
+						workspaceId={currentWorkspaceId}
+					/>
+				) : null}
+				{authState.userId ? (
+					// BORD-512 P2-B: clear the inbox Dexie cache for the
+					// previous (workspaceId, userId) tuple on auth state
+					// transitions and workspace switches, plus a cold-mount
+					// best-effort prune pass.
+					<InboxCacheLifecycle
+						userId={authState.userId}
 						workspaceId={currentWorkspaceId}
 					/>
 				) : null}

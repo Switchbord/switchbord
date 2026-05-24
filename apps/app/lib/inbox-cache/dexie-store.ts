@@ -33,7 +33,18 @@ export interface InboxCacheClearEventPayload {
 	// `schema_bump` is vestigial: kept for backwards compat with the
 	// PostHog event schema; emitted clears now use `version_error` when
 	// the Dexie open path itself fails (VersionError / blocked / etc.).
-	readonly clear_reason: "schema_bump" | "manual" | "quota" | "version_error";
+	// BORD-512 P2-B: `signed_out`, `user_switch`, `workspace_switch`
+	// are emitted by the lifecycle hook (use-cache-lifecycle.ts) when
+	// the operator-app shell observes an auth or workspace transition
+	// and explicitly clears the previous scope's cache.
+	readonly clear_reason:
+		| "schema_bump"
+		| "manual"
+		| "quota"
+		| "version_error"
+		| "signed_out"
+		| "user_switch"
+		| "workspace_switch";
 	readonly previous_schema_version: number;
 	readonly next_schema_version: number;
 	// Optional Dexie error class name when `clear_reason === "version_error"`.

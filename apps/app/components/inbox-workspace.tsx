@@ -108,6 +108,7 @@ import {
 	captureBridgeLruEvict,
 	captureBridgeQueueDrop,
 	getInboxCacheFlags,
+	getInboxCacheLifecycleGeneration,
 	getInboxCacheStore,
 	isIndexedDBAvailable,
 	type RealtimeCacheBridge,
@@ -2355,6 +2356,8 @@ export const InboxWorkspace = ({
 		conversationId: selectedConversation?.id,
 		refreshConversations: cacheRefreshConversations,
 		applyOptimisticMessages,
+		// BORD-512 P2-B: fence async work against lifecycle clears.
+		getLifecycleGeneration: getInboxCacheLifecycleGeneration,
 	});
 
 	// BORD-513: realtime → cache bridge. Behind kill switches, default OFF.

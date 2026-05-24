@@ -91,6 +91,15 @@ export type {
 } from "./types";
 export { INBOX_CACHE_VERSION } from "./types";
 export type {
+	InboxCacheLifecycleApi,
+	UseInboxCacheLifecycleOptions,
+} from "./use-cache-lifecycle";
+export {
+	getInboxCacheLifecycleGeneration,
+	resetInboxCacheLifecycleGenerationForTests,
+	useInboxCacheLifecycle,
+} from "./use-cache-lifecycle";
+export type {
 	UseCachedConversationOptions,
 	UseCachedConversationResult,
 	UseCachedConversationStatus,
