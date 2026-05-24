@@ -36,6 +36,10 @@ import {
 	resolveEffectiveProviderApiVersion,
 	toJson,
 } from "./shared";
+import {
+	loadTemplateVersionForMessageDispatch,
+	resolveTemplateVersionForTemplateSend,
+} from "./template-send-attribution";
 import { loadTemplateForChannelWaba } from "./template-waba-scope";
 import { fetchTemplatesForWorkspace } from "./templates";
 import { ensureDefaultChannel, resolveWorkspaceContext } from "./workspaces";
@@ -480,11 +484,24 @@ export const appendOutboundMessageInSupabase = async (
 		}
 	}
 
+	const templateVersion =
+		channelProvider === "meta_whatsapp_cloud" &&
+		input.sendMode === "template" &&
+		input.templateName
+			? await resolveTemplateVersionForTemplateSend(admin, {
+					workspaceId: conversation.workspace_id,
+					selectedChannel: channel,
+					name: input.templateName,
+					locale: input.templateLocale,
+				})
+			: null;
+	const templateVersionId = templateVersion?.id ?? null;
+
 	const createdAt = nowIso();
 	const outboundStatus =
 		channelProvider === "website_widget" ? "sent" : "queued";
 	const authorLabel = input.authorLabel ?? "Operator";
-	// biome-ignore lint/suspicious/noExplicitAny: created_by pending generated types refresh
+	// biome-ignore lint/suspicious/noExplicitAny: created_by/template_version_id pending generated types refresh
 	const insertResult = await (admin as any)
 		.from("messages")
 		.insert({
@@ -500,6 +517,7 @@ export const appendOutboundMessageInSupabase = async (
 			created_by: input.createdBy ?? null,
 			body: input.body,
 			template_name: input.templateName ?? null,
+			template_version_id: templateVersionId,
 			// BORD-342: persist outbound media columns so mapMessageRow can
 			// build message.media and render thumbnails/captions immediately
 			// after the server row arrives.
@@ -532,6 +550,7 @@ export const appendOutboundMessageInSupabase = async (
 				...(input.templateLocale
 					? { templateLocale: input.templateLocale }
 					: {}),
+				...(templateVersionId ? { templateVersionId } : {}),
 				...(input.templateComponents
 					? { templateComponents: input.templateComponents }
 					: {}),
@@ -671,6 +690,7 @@ export const appendOutboundMessageInSupabase = async (
 					...(input.templateLocale
 						? { templateLocale: input.templateLocale }
 						: {}),
+					...(templateVersionId ? { templateVersionId } : {}),
 					...(input.templateComponents
 						? { templateComponents: input.templateComponents }
 						: {}),
@@ -1747,6 +1767,11 @@ export const loadMessageDispatchContext = async (
 	);
 
 	let template: Row<"templates"> | null = null;
+	let templateVersion:
+		| NonNullable<
+				Awaited<ReturnType<typeof loadTemplateVersionForMessageDispatch>>
+		  >["templateVersion"]
+		| null = null;
 	if (message.send_mode === "template") {
 		if (!message.template_name) {
 			throw new Error("template_name_required");
@@ -1756,14 +1781,37 @@ export const loadMessageDispatchContext = async (
 			typeof payload?.templateLocale === "string"
 				? payload.templateLocale
 				: undefined;
+		// biome-ignore lint/suspicious/noExplicitAny: template_version_id pending generated types refresh
+		const messageTemplateVersionId = (message as any).template_version_id;
+		const pinnedTemplateVersionId =
+			typeof messageTemplateVersionId === "string"
+				? messageTemplateVersionId
+				: typeof payload?.templateVersionId === "string"
+					? payload.templateVersionId
+					: undefined;
 
-		template = await loadTemplateForChannelWaba(admin, {
-			workspaceId: job.workspace_id,
-			selectedChannel: channel,
-			name: message.template_name,
-			locale: templateLocale,
-			notFoundMessage: `load template for dispatch ${message.template_name}: missing data`,
-		});
+		if (pinnedTemplateVersionId) {
+			const pinned = await loadTemplateVersionForMessageDispatch(admin, {
+				workspaceId: job.workspace_id,
+				templateVersionId: pinnedTemplateVersionId,
+				fallbackTemplateName: message.template_name,
+			});
+			if (!pinned) {
+				throw new Error(
+					`load template version for dispatch ${pinnedTemplateVersionId}: missing data`,
+				);
+			}
+			template = pinned.template;
+			templateVersion = pinned.templateVersion;
+		} else {
+			template = await loadTemplateForChannelWaba(admin, {
+				workspaceId: job.workspace_id,
+				selectedChannel: channel,
+				name: message.template_name,
+				locale: templateLocale,
+				notFoundMessage: `load template for dispatch ${message.template_name}: missing data`,
+			});
+		}
 	}
 
 	return {
@@ -1772,6 +1820,7 @@ export const loadMessageDispatchContext = async (
 		contact,
 		channel,
 		template,
+		templateVersion,
 	};
 };
 

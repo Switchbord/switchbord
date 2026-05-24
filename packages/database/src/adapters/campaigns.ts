@@ -25,6 +25,7 @@ import { recordConsentEventInSupabase } from "./consent";
 import { insertAuditLog, queueOutboxJobInSupabase } from "./messages";
 import { buildSegmentQuery } from "./segment-builder";
 import { expectData, extractPayloadRecord, nowIso } from "./shared";
+import { resolveTemplateVersionForTemplate } from "./template-send-attribution";
 import { resolveWorkspaceContext } from "./workspaces";
 
 // ─── CAMPAIGNS domain ───
@@ -2726,8 +2727,8 @@ const TEMPLATE_WABA_MISMATCH_ERROR_CODE = "template_waba_mismatch";
 
 type CampaignDispatchTemplateRow = Pick<
 	Row<"templates">,
-	"channel_id" | "id" | "locale" | "name" | "preview"
->;
+	"channel_id" | "id" | "locale" | "name" | "preview" | "workspace_id"
+> & { readonly current_version_id?: string | null };
 
 class CampaignDispatchRecipientError extends Error {
 	constructor(
@@ -2789,9 +2790,13 @@ const resolveCampaignDispatchTemplate = async (
 ): Promise<CampaignDispatchTemplateRow | null> => {
 	const boundTemplateId = templateBinding?.templateId ?? campaign.template_id;
 	if (boundTemplateId) {
-		const { data: template, error: templateError } = await admin
+		// BORD-760: current_version_id awaits generated Supabase types.
+		// biome-ignore lint/suspicious/noExplicitAny: current_version_id awaits generated Supabase types
+		const { data: template, error: templateError } = await (admin as any)
 			.from("templates")
-			.select("id, name, locale, preview, channel_id")
+			.select(
+				"id, workspace_id, name, locale, preview, channel_id, current_version_id",
+			)
 			.eq("id", boundTemplateId)
 			.eq("workspace_id", campaign.workspace_id)
 			.maybeSingle();
@@ -2800,16 +2805,20 @@ const resolveCampaignDispatchTemplate = async (
 				`dispatchCampaign: load template ${boundTemplateId}: ${templateError.message}`,
 			);
 		}
-		return template;
+		return (template as CampaignDispatchTemplateRow | null) ?? null;
 	}
 
 	if (!templateBinding?.templateName) {
 		return null;
 	}
 
-	let query = admin
+	// BORD-760: current_version_id awaits generated Supabase types.
+	// biome-ignore lint/suspicious/noExplicitAny: current_version_id awaits generated Supabase types
+	let query = (admin as any)
 		.from("templates")
-		.select("id, name, locale, preview, channel_id")
+		.select(
+			"id, workspace_id, name, locale, preview, channel_id, current_version_id",
+		)
 		.eq("workspace_id", campaign.workspace_id)
 		.eq("name", templateBinding.templateName);
 	if (templateBinding.locale) {
@@ -2822,7 +2831,7 @@ const resolveCampaignDispatchTemplate = async (
 		);
 	}
 
-	return templates?.[0] ?? null;
+	return (templates?.[0] as CampaignDispatchTemplateRow | undefined) ?? null;
 };
 
 const claimQueuedCampaignRecipientsForDispatch = async (
@@ -3378,6 +3387,13 @@ export const dispatchCampaignInSupabase = async (
 	const templateLocale =
 		templateBinding?.locale ?? dispatchTemplate?.locale ?? undefined;
 	const templatePreview = dispatchTemplate?.preview;
+	const templateVersion = dispatchTemplate
+		? await resolveTemplateVersionForTemplate(admin, {
+				workspaceId: campaign.workspace_id,
+				template: dispatchTemplate,
+			})
+		: null;
+	const templateVersionId = templateVersion?.id ?? null;
 
 	// 3. Atomically claim a bounded batch of queued recipients before side
 	// effects. The claim helper intentionally uses a guarded queued->accepted
@@ -3557,11 +3573,19 @@ export const dispatchCampaignInSupabase = async (
 					author_label: "Campaign",
 					body: messageBody,
 					template_name: templateName,
+					// BORD-760: template_version_id awaits generated Supabase types.
+					...(templateVersionId
+						? ({ template_version_id: templateVersionId } as Record<
+								string,
+								unknown
+							>)
+						: {}),
 					payload: {
 						body: messageBody,
 						sendMode: "template",
 						templateName,
 						...(templateLocale ? { templateLocale } : {}),
+						...(templateVersionId ? { templateVersionId } : {}),
 						...(templateComponents.length > 0 ? { templateComponents } : {}),
 						campaignId,
 						campaignRecipientId: recipient.id,
@@ -3592,6 +3616,7 @@ export const dispatchCampaignInSupabase = async (
 						sendMode: "template",
 						templateName,
 						...(templateLocale ? { templateLocale } : {}),
+						...(templateVersionId ? { templateVersionId } : {}),
 						...(templateComponents.length > 0 ? { templateComponents } : {}),
 						campaignId,
 						campaignRecipientId: recipient.id,
@@ -3618,6 +3643,13 @@ export const dispatchCampaignInSupabase = async (
 				.update({
 					status: "accepted",
 					message_id: message.id,
+					// BORD-760: template_version_id awaits generated Supabase types.
+					...(templateVersionId
+						? ({ template_version_id: templateVersionId } as Record<
+								string,
+								unknown
+							>)
+						: {}),
 					attempt_count: recipient.attempt_count + 1,
 					last_attempt_at: timestamp,
 				})
