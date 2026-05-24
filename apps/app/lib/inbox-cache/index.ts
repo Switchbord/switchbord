@@ -64,10 +64,12 @@ export {
 export type { InboxCacheEventName } from "./posthog";
 export {
 	captureBridgeDispatch,
+	captureBridgeLruEvict,
 	captureBridgeQueueDrop,
 	captureCacheClearEvent,
 	captureCacheEvent,
 	INBOX_CACHE_BRIDGE_DISPATCH_EVENT,
+	INBOX_CACHE_BRIDGE_LRU_EVICT_EVENT,
 	INBOX_CACHE_BRIDGE_QUEUE_DROP_EVENT,
 } from "./posthog";
 export { clearWorkspaceCache, pruneWorkspaceCache } from "./prune";

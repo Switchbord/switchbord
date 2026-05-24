@@ -275,6 +275,57 @@ describe("bridgeRealtimeBroadcastsToCache", () => {
 		expect(syncImpl.mock.calls.length).toBe(callsBefore2);
 	});
 
+	// BORD-512 P2-C-1: onMetric lru_evict fires when the LRU cap is exceeded.
+	// The metric carries the evicted conversationId and the post-eviction
+	// map size so ops can observe whether the cap is sized correctly.
+	it("fires onMetric lru_evict when LAST_DISPATCH_LRU_CAP is exceeded", async () => {
+		const store = createMemoryInboxCacheStore();
+		const syncImpl = vi.fn(async () => ({
+			newMessages: [],
+			cacheWriteMs: 0,
+			status: "ok" as const,
+		}));
+		let now = 0;
+		const evictions: Array<{ conversationId: string; mapSize: number }> = [];
+		const bridge = bridgeRealtimeBroadcastsToCache({
+			...SCOPE,
+			store,
+			nowMs: () => now,
+			maxConcurrent: 64,
+			maxQueue: 4096,
+			syncImpl:
+				syncImpl as unknown as typeof import("../../lib/inbox-cache/conversation-sync")["syncConversationMessages"],
+			onMetric: (metric) => {
+				if (metric.kind === "lru_evict") {
+					evictions.push({
+						conversationId: metric.conversationId,
+						mapSize: metric.mapSize,
+					});
+				}
+			},
+		});
+
+		// Push exactly 10 over the cap so we get 10 evictions, in insertion
+		// order (FIFO of the LRU recency map at the moment of overflow).
+		const overflow = 10;
+		const total = LAST_DISPATCH_LRU_CAP + overflow;
+		for (let i = 0; i < total; i += 1) {
+			now += 1000;
+			await bridge({ conversationId: `conv-${i}` });
+		}
+
+		expect(evictions).toHaveLength(overflow);
+		// First eviction must be conv-0 (oldest insertion at the moment the
+		// cap was first exceeded), with map size === cap immediately after.
+		expect(evictions[0]?.conversationId).toBe("conv-0");
+		expect(evictions[0]?.mapSize).toBe(LAST_DISPATCH_LRU_CAP);
+		// Last eviction must be conv-{overflow-1}.
+		expect(evictions[overflow - 1]?.conversationId).toBe(
+			`conv-${overflow - 1}`,
+		);
+		expect(evictions[overflow - 1]?.mapSize).toBe(LAST_DISPATCH_LRU_CAP);
+	});
+
 	// BORD-512 P2-C-1: onMetric fires on dispatch with the conversation id
 	// and a non-negative latency derived from nowMs().
 	it("fires onMetric dispatch with conversationId and latencyMs", async () => {

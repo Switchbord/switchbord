@@ -20,7 +20,8 @@ export type InboxCacheEventName =
 	| "inbox_thread_direct_network_apply"
 	// BORD-512 P2-C-1: bridge observability events.
 	| "inbox_cache_bridge_queue_drop"
-	| "inbox_cache_bridge_dispatch";
+	| "inbox_cache_bridge_dispatch"
+	| "inbox_cache_bridge_lru_evict";
 
 // BORD-512 P2-C-1: exported string constants so call sites can stay
 // in sync with the event name typedef without string-literal drift.
@@ -28,6 +29,8 @@ export const INBOX_CACHE_BRIDGE_QUEUE_DROP_EVENT =
 	"inbox_cache_bridge_queue_drop" as const;
 export const INBOX_CACHE_BRIDGE_DISPATCH_EVENT =
 	"inbox_cache_bridge_dispatch" as const;
+export const INBOX_CACHE_BRIDGE_LRU_EVICT_EVENT =
+	"inbox_cache_bridge_lru_evict" as const;
 
 export interface InboxCacheBridgeQueueDropProps {
 	readonly workspace_id: string;
@@ -40,6 +43,17 @@ export interface InboxCacheBridgeDispatchProps {
 	readonly workspace_id: string;
 	readonly conversation_id: string;
 	readonly latency_ms: number;
+}
+
+// BORD-512 P2-C-1: LRU eviction of an entry from the bridge's per-
+// conversation debounce map. Fires when the active conversation set
+// exceeds LAST_DISPATCH_LRU_CAP. Use the rate of this event to size
+// the cap: persistent eviction at a stable conversation count means
+// the cap is too small.
+export interface InboxCacheBridgeLruEvictProps {
+	readonly workspace_id: string;
+	readonly conversation_id: string;
+	readonly map_size: number;
 }
 
 interface PostHogLike {
@@ -98,6 +112,15 @@ export const captureBridgeDispatch = (
 ): void => {
 	captureCacheEvent(
 		INBOX_CACHE_BRIDGE_DISPATCH_EVENT,
+		props as unknown as Record<string, unknown>,
+	);
+};
+
+export const captureBridgeLruEvict = (
+	props: InboxCacheBridgeLruEvictProps,
+): void => {
+	captureCacheEvent(
+		INBOX_CACHE_BRIDGE_LRU_EVICT_EVENT,
 		props as unknown as Record<string, unknown>,
 	);
 };

@@ -52,6 +52,16 @@ export type RealtimeCacheBridgeMetric =
 			readonly kind: "dispatch";
 			readonly conversationId: string;
 			readonly latencyMs: number;
+	  }
+	| {
+			// BORD-512 P2-C-1: emitted when `lastDispatchAt` overflows the LRU
+			// cap and the oldest entry is evicted. Ops use this to size the
+			// cap: if the eviction rate is non-trivial against a steady
+			// conversation count, the cap is too low and conversations are
+			// losing their debounce window.
+			readonly kind: "lru_evict";
+			readonly conversationId: string;
+			readonly mapSize: number;
 	  };
 
 export interface BridgeRealtimeBroadcastsToCacheInput {
@@ -129,6 +139,20 @@ export const bridgeRealtimeBroadcastsToCache = (
 			const oldest = lastDispatchAt.keys().next().value;
 			if (oldest === undefined) break;
 			lastDispatchAt.delete(oldest);
+			// BORD-512 P2-C-1: emit eviction metric so ops can size the cap.
+			// `onMetric` failures are swallowed by the caller; we also guard
+			// here so a buggy sink can't break the bridge's hot path.
+			if (onMetric) {
+				try {
+					onMetric({
+						kind: "lru_evict",
+						conversationId: oldest,
+						mapSize: lastDispatchAt.size,
+					});
+				} catch {
+					// Defensive: telemetry never disrupts the bridge.
+				}
+			}
 		}
 	};
 

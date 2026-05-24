@@ -40,30 +40,25 @@ declare global {
 
 type RealtimeMode = "broadcast" | "cache" | "full";
 
-const MODE_ENV = "NEXT_PUBLIC_INBOX_REALTIME_MODE";
-const ENABLED_ENV = "NEXT_PUBLIC_INBOX_LOCAL_CACHE_ENABLED";
-const METRICS_ENV = "NEXT_PUBLIC_INBOX_LOCAL_CACHE_METRICS";
-const BRIDGE_ENABLED_ENV = "NEXT_PUBLIC_INBOX_BRIDGE_ENABLED";
+// NOTE: Next.js inlines `process.env.NEXT_PUBLIC_*` ONLY when accessed as a
+// static member expression. Dynamic indexing (`process.env[key]`) is NOT
+// statically analyzable and resolves to `undefined` in the client bundle.
+// We therefore read each flag with a literal property access here.
 
-// Read env var with default ON. We only opt out when the env is
-// explicitly "false" (case-insensitive). Missing / empty / any other
-// value is treated as ON, matching the rollout decision.
-const readEnvDefaultOn = (key: string): boolean => {
-	const value = process.env[key];
-	if (typeof value !== "string") return true;
-	return value.toLowerCase() !== "false";
+// Read with default ON: only `"false"` (case-insensitive) opts out.
+const readDefaultOn = (raw: string | undefined): boolean => {
+	if (typeof raw !== "string") return true;
+	return raw.toLowerCase() !== "false";
 };
 
-// BORD-512 P2-C-1: bridge defaults OFF. Only "true" (case-insensitive)
-// opts in. Anything else (missing, empty, "false", junk) → false.
-const readEnvDefaultOff = (key: string): boolean => {
-	const value = process.env[key];
-	if (typeof value !== "string") return false;
-	return value.toLowerCase() === "true";
+// Read with default OFF: only `"true"` (case-insensitive) opts in.
+const readDefaultOff = (raw: string | undefined): boolean => {
+	if (typeof raw !== "string") return false;
+	return raw.toLowerCase() === "true";
 };
 
 const resolveMode = (): RealtimeMode => {
-	const raw = process.env[MODE_ENV];
+	const raw = process.env.NEXT_PUBLIC_INBOX_REALTIME_MODE;
 	if (raw === "broadcast" || raw === "cache" || raw === "full") return raw;
 	return "cache";
 };
@@ -84,9 +79,17 @@ export const getInboxCacheFlags = (): InboxCacheFlags => {
 	const base = modeToFlags(resolveMode());
 
 	// Legacy per-flag overrides: explicit "false" still wins.
-	let enabled = readEnvDefaultOn(ENABLED_ENV) === false ? false : base.enabled;
-	let metrics = readEnvDefaultOn(METRICS_ENV) === false ? false : base.metrics;
-	let bridgeEnabled = readEnvDefaultOff(BRIDGE_ENABLED_ENV);
+	let enabled =
+		readDefaultOn(process.env.NEXT_PUBLIC_INBOX_LOCAL_CACHE_ENABLED) === false
+			? false
+			: base.enabled;
+	let metrics =
+		readDefaultOn(process.env.NEXT_PUBLIC_INBOX_LOCAL_CACHE_METRICS) === false
+			? false
+			: base.metrics;
+	let bridgeEnabled = readDefaultOff(
+		process.env.NEXT_PUBLIC_INBOX_BRIDGE_ENABLED,
+	);
 
 	if (typeof window !== "undefined" && window.__inboxLocalCache) {
 		const override = window.__inboxLocalCache;

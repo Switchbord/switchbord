@@ -105,6 +105,7 @@ import { formatDateTime } from "@/lib/format-date";
 import {
 	bridgeRealtimeBroadcastsToCache,
 	captureBridgeDispatch,
+	captureBridgeLruEvict,
 	captureBridgeQueueDrop,
 	getInboxCacheFlags,
 	getInboxCacheStore,
@@ -2386,20 +2387,30 @@ export const InboxWorkspace = ({
 				cacheOwnerId: boundOperatorId,
 				store,
 				onMetric: (metric) => {
-					if (metric.kind === "queue_drop") {
-						captureBridgeQueueDrop({
-							workspace_id: boundWorkspaceId,
-							conversation_id: metric.conversationId,
-							queue_depth: metric.queueDepth,
-							in_flight: metric.inFlight,
-						});
-						return;
+					switch (metric.kind) {
+						case "queue_drop":
+							captureBridgeQueueDrop({
+								workspace_id: boundWorkspaceId,
+								conversation_id: metric.conversationId,
+								queue_depth: metric.queueDepth,
+								in_flight: metric.inFlight,
+							});
+							return;
+						case "lru_evict":
+							captureBridgeLruEvict({
+								workspace_id: boundWorkspaceId,
+								conversation_id: metric.conversationId,
+								map_size: metric.mapSize,
+							});
+							return;
+						case "dispatch":
+							captureBridgeDispatch({
+								workspace_id: boundWorkspaceId,
+								conversation_id: metric.conversationId,
+								latency_ms: metric.latencyMs,
+							});
+							return;
 					}
-					captureBridgeDispatch({
-						workspace_id: boundWorkspaceId,
-						conversation_id: metric.conversationId,
-						latency_ms: metric.latencyMs,
-					});
 				},
 			});
 		} catch {
