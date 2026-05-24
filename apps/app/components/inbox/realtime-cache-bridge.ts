@@ -21,6 +21,11 @@
 //     queue (default 64) cap workspace-wide fan-out. Events beyond the
 //     queue cap are dropped silently — the next broadcast will pick up
 //     the missed state because syncConversationMessages is watermark-driven.
+//
+// BORD-512 P2-C-1: bounded LRU on `lastDispatchAt` (cap 512 conversations)
+// to keep the debounce map from growing without bound in long-lived tabs.
+// Host-supplied `onMetric` callback emits queue-drop and dispatch-latency
+// events for PostHog observability without coupling the bridge to PostHog.
 
 import {
 	type SyncConversationMessagesResult,
@@ -33,6 +38,32 @@ export interface RealtimeBroadcastEvent {
 	readonly messageId?: string;
 }
 
+// BORD-512 P2-C-1: structured metric callback fired by the bridge.
+// The host wires this to PostHog (or any sink) in inbox-workspace.tsx.
+// Errors thrown from the callback are swallowed defensively.
+export type RealtimeCacheBridgeMetric =
+	| {
+			readonly kind: "queue_drop";
+			readonly conversationId: string;
+			readonly queueDepth: number;
+			readonly inFlight: number;
+	  }
+	| {
+			readonly kind: "dispatch";
+			readonly conversationId: string;
+			readonly latencyMs: number;
+	  }
+	| {
+			// BORD-512 P2-C-1: emitted when `lastDispatchAt` overflows the LRU
+			// cap and the oldest entry is evicted. Ops use this to size the
+			// cap: if the eviction rate is non-trivial against a steady
+			// conversation count, the cap is too low and conversations are
+			// losing their debounce window.
+			readonly kind: "lru_evict";
+			readonly conversationId: string;
+			readonly mapSize: number;
+	  };
+
 export interface BridgeRealtimeBroadcastsToCacheInput {
 	readonly workspaceId: string;
 	readonly cacheOwnerId: string;
@@ -42,6 +73,8 @@ export interface BridgeRealtimeBroadcastsToCacheInput {
 		conversationId: string,
 		result: SyncConversationMessagesResult,
 	) => void;
+	// BORD-512 P2-C-1: observability hook fired on queue-drop and dispatch.
+	readonly onMetric?: (metric: RealtimeCacheBridgeMetric) => void;
 	// Tunable for tests; defaults to 250 ms.
 	readonly debounceMs?: number;
 	// Tunable for tests; defaults to Date.now.
@@ -63,6 +96,12 @@ const DEFAULT_DEBOUNCE_MS = 250;
 const DEFAULT_MAX_CONCURRENT = 4;
 const DEFAULT_MAX_QUEUE = 64;
 
+// BORD-512 P2-C-1: cap the per-conversation debounce map. We use a Map
+// which preserves insertion order, so evicting the oldest is a single
+// shift on the keys iterator. 512 covers typical operator sessions
+// without unbounded growth across a multi-day tab.
+export const LAST_DISPATCH_LRU_CAP = 512;
+
 export const bridgeRealtimeBroadcastsToCache = (
 	input: BridgeRealtimeBroadcastsToCacheInput,
 ): RealtimeCacheBridge => {
@@ -72,6 +111,7 @@ export const bridgeRealtimeBroadcastsToCache = (
 		store,
 		fetchImpl,
 		onCacheChanged,
+		onMetric,
 		debounceMs = DEFAULT_DEBOUNCE_MS,
 		nowMs = () => Date.now(),
 		maxConcurrent = DEFAULT_MAX_CONCURRENT,
@@ -82,7 +122,39 @@ export const bridgeRealtimeBroadcastsToCache = (
 	// In-memory dedupe keyed by conversationId. We only track the last
 	// dispatch time; a second event within `debounceMs` is dropped
 	// because the in-flight sync will pick up its mutation too.
+	//
+	// BORD-512 P2-C-1: bounded LRU. Map preserves insertion order; when
+	// size exceeds LAST_DISPATCH_LRU_CAP we delete the first key (oldest
+	// insertion). Hits also touch the entry so recently-active
+	// conversations stay warm.
 	const lastDispatchAt = new Map<string, number>();
+
+	const touchLastDispatch = (conversationId: string, when: number): void => {
+		// Delete + set to move to end (most-recently used). Cheap on Map.
+		if (lastDispatchAt.has(conversationId)) {
+			lastDispatchAt.delete(conversationId);
+		}
+		lastDispatchAt.set(conversationId, when);
+		while (lastDispatchAt.size > LAST_DISPATCH_LRU_CAP) {
+			const oldest = lastDispatchAt.keys().next().value;
+			if (oldest === undefined) break;
+			lastDispatchAt.delete(oldest);
+			// BORD-512 P2-C-1: emit eviction metric so ops can size the cap.
+			// `onMetric` failures are swallowed by the caller; we also guard
+			// here so a buggy sink can't break the bridge's hot path.
+			if (onMetric) {
+				try {
+					onMetric({
+						kind: "lru_evict",
+						conversationId: oldest,
+						mapSize: lastDispatchAt.size,
+					});
+				} catch {
+					// Defensive: telemetry never disrupts the bridge.
+				}
+			}
+		}
+	};
 
 	// BORD-513 P0: semaphore + FIFO queue. `inFlight` tracks active
 	// sync invocations; `pending` holds lambdas waiting to run. We do
@@ -91,6 +163,15 @@ export const bridgeRealtimeBroadcastsToCache = (
 	let inFlight = 0;
 	const pending: Array<() => void> = [];
 
+	const emitMetric = (metric: RealtimeCacheBridgeMetric): void => {
+		if (!onMetric) return;
+		try {
+			onMetric(metric);
+		} catch {
+			// Host callback failures are isolated from the bridge.
+		}
+	};
+
 	const drain = () => {
 		while (inFlight < maxConcurrent && pending.length > 0) {
 			const next = pending.shift();
@@ -98,12 +179,19 @@ export const bridgeRealtimeBroadcastsToCache = (
 		}
 	};
 
-	const runSync = async (conversationId: string): Promise<void> => {
+	const runSync = async (
+		conversationId: string,
+		startedAtMs: number,
+	): Promise<void> => {
 		// We don't currently have a /messages?ids= endpoint — the
 		// cheapest correct option is a "both" sync call, which runs
 		// the delta pass (picks up new rows) followed by the
 		// status-reconcile pass (picks up mutations on already-cached
 		// rows). The fetched payload is small thanks to the watermarks.
+		//
+		// NOTE (BORD-512 P2-C-1): payload-direct apply is intentionally
+		// deferred to a follow-up PR. This stage keeps the existing
+		// "both" sync behaviour and only adds observability + LRU.
 		let result: SyncConversationMessagesResult;
 		try {
 			result = await syncImpl({
@@ -117,8 +205,20 @@ export const bridgeRealtimeBroadcastsToCache = (
 		} catch {
 			// Defensive: the bridge MUST NOT propagate errors into the
 			// realtime listener — that would tear down the subscription.
+			// Still emit a dispatch metric so the latency tail is observable.
+			emitMetric({
+				kind: "dispatch",
+				conversationId,
+				latencyMs: Math.max(0, nowMs() - startedAtMs),
+			});
 			return;
 		}
+
+		emitMetric({
+			kind: "dispatch",
+			conversationId,
+			latencyMs: Math.max(0, nowMs() - startedAtMs),
+		});
 
 		try {
 			onCacheChanged?.(conversationId, result);
@@ -131,7 +231,8 @@ export const bridgeRealtimeBroadcastsToCache = (
 		new Promise<void>((resolve) => {
 			const start = () => {
 				inFlight += 1;
-				runSync(conversationId).finally(() => {
+				const startedAt = nowMs();
+				runSync(conversationId, startedAt).finally(() => {
 					inFlight -= 1;
 					drain();
 					resolve();
@@ -146,6 +247,12 @@ export const bridgeRealtimeBroadcastsToCache = (
 			if (pending.length >= maxQueue) {
 				// Drop: a later broadcast will re-trigger the sync, and the
 				// watermark cursor means we won't miss state.
+				emitMetric({
+					kind: "queue_drop",
+					conversationId,
+					queueDepth: pending.length,
+					inFlight,
+				});
 				resolve();
 				return;
 			}
@@ -159,9 +266,11 @@ export const bridgeRealtimeBroadcastsToCache = (
 		const now = nowMs();
 		const previous = lastDispatchAt.get(conversationId) ?? 0;
 		if (now - previous < debounceMs) {
+			// Still refresh recency so the LRU keeps active conversations.
+			touchLastDispatch(conversationId, previous);
 			return;
 		}
-		lastDispatchAt.set(conversationId, now);
+		touchLastDispatch(conversationId, now);
 		await schedule(conversationId);
 	};
 };

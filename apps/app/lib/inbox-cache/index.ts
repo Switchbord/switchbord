@@ -5,8 +5,12 @@ export type {
 	BridgeRealtimeBroadcastsToCacheInput,
 	RealtimeBroadcastEvent,
 	RealtimeCacheBridge,
+	RealtimeCacheBridgeMetric,
 } from "../../components/inbox/realtime-cache-bridge";
-export { bridgeRealtimeBroadcastsToCache } from "../../components/inbox/realtime-cache-bridge";
+export {
+	bridgeRealtimeBroadcastsToCache,
+	LAST_DISPATCH_LRU_CAP,
+} from "../../components/inbox/realtime-cache-bridge";
 export type {
 	SyncConversationMessagesInput,
 	SyncConversationMessagesMode,
@@ -58,7 +62,16 @@ export {
 	upsertCachedOperators,
 } from "./operators";
 export type { InboxCacheEventName } from "./posthog";
-export { captureCacheClearEvent, captureCacheEvent } from "./posthog";
+export {
+	captureBridgeDispatch,
+	captureBridgeLruEvict,
+	captureBridgeQueueDrop,
+	captureCacheClearEvent,
+	captureCacheEvent,
+	INBOX_CACHE_BRIDGE_DISPATCH_EVENT,
+	INBOX_CACHE_BRIDGE_LRU_EVICT_EVENT,
+	INBOX_CACHE_BRIDGE_QUEUE_DROP_EVENT,
+} from "./posthog";
 export { clearWorkspaceCache, pruneWorkspaceCache } from "./prune";
 export type {
 	ConversationScope,

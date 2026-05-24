@@ -17,7 +17,7 @@ import { upsertMessages } from "@/lib/inbox-cache/messages";
 import type { InboxCacheStore } from "@/lib/inbox-cache/types";
 
 const getInboxCacheFlagsMock = vi.hoisted(() =>
-	vi.fn(() => ({ enabled: true, metrics: false })),
+	vi.fn(() => ({ enabled: true, metrics: false, bridgeEnabled: false })),
 );
 
 vi.mock("@/lib/inbox-cache/flags", () => ({
@@ -118,7 +118,11 @@ describe("useConversationCacheEffect", () => {
 			{ capture: captureMock };
 		getInboxCacheFlagsMock.mockReset();
 		// Default for tests that don't override per-call.
-		getInboxCacheFlagsMock.mockReturnValue({ enabled: true, metrics: false });
+		getInboxCacheFlagsMock.mockReturnValue({
+			enabled: true,
+			metrics: false,
+			bridgeEnabled: false,
+		});
 	});
 
 	afterEach(() => {
@@ -128,7 +132,11 @@ describe("useConversationCacheEffect", () => {
 	});
 
 	it("calls refreshConversations with [conversationId] on selection (always, regardless of flags)", async () => {
-		getInboxCacheFlagsMock.mockReturnValue({ enabled: false, metrics: false });
+		getInboxCacheFlagsMock.mockReturnValue({
+			enabled: false,
+			metrics: false,
+			bridgeEnabled: false,
+		});
 		const refresh = vi.fn();
 		renderEffect({ refreshConversations: refresh });
 		await waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
@@ -136,7 +144,11 @@ describe("useConversationCacheEffect", () => {
 	});
 
 	it("cache disabled: still fetches selected-thread history and applies network messages", async () => {
-		getInboxCacheFlagsMock.mockReturnValue({ enabled: false, metrics: false });
+		getInboxCacheFlagsMock.mockReturnValue({
+			enabled: false,
+			metrics: false,
+			bridgeEnabled: false,
+		});
 		const fetchImpl = vi.fn(async (url: RequestInfo | URL) => {
 			expect(String(url)).toContain(
 				"/api/inbox/conversations/conv-1/messages?limit=200",
@@ -192,7 +204,11 @@ describe("useConversationCacheEffect", () => {
 	});
 
 	it("cache disabled: ignores stale network history after conversation switches", async () => {
-		getInboxCacheFlagsMock.mockReturnValue({ enabled: false, metrics: false });
+		getInboxCacheFlagsMock.mockReturnValue({
+			enabled: false,
+			metrics: false,
+			bridgeEnabled: false,
+		});
 		const pending: Array<(value: Response) => void> = [];
 		const fetchImpl = vi.fn(
 			() => new Promise<Response>((resolve) => pending.push(resolve)),
@@ -235,7 +251,11 @@ describe("useConversationCacheEffect", () => {
 	});
 
 	it("cache hit: applies cached messages via applyOptimisticMessages and emits inbox_cache_hit", async () => {
-		getInboxCacheFlagsMock.mockReturnValue({ enabled: true, metrics: false });
+		getInboxCacheFlagsMock.mockReturnValue({
+			enabled: true,
+			metrics: false,
+			bridgeEnabled: false,
+		});
 		const store = createMemoryInboxCacheStore();
 		await upsertMessages({
 			store,
@@ -268,7 +288,11 @@ describe("useConversationCacheEffect", () => {
 	});
 
 	it("cache miss: emits inbox_cache_miss with workspace_id", async () => {
-		getInboxCacheFlagsMock.mockReturnValue({ enabled: true, metrics: false });
+		getInboxCacheFlagsMock.mockReturnValue({
+			enabled: true,
+			metrics: false,
+			bridgeEnabled: false,
+		});
 		const fetchImpl = vi.fn(async () =>
 			emptyDeltaResponse(),
 		) as unknown as typeof fetch;
@@ -282,7 +306,11 @@ describe("useConversationCacheEffect", () => {
 	});
 
 	it("calls syncConversationMessages with mode='delta' first, then mode='status-reconcile'", async () => {
-		getInboxCacheFlagsMock.mockReturnValue({ enabled: true, metrics: false });
+		getInboxCacheFlagsMock.mockReturnValue({
+			enabled: true,
+			metrics: false,
+			bridgeEnabled: false,
+		});
 		const calls: string[] = [];
 		const fetchImpl = vi.fn(async (url: string) => {
 			calls.push(url);
@@ -301,7 +329,11 @@ describe("useConversationCacheEffect", () => {
 	});
 
 	it("emits inbox_cache_write_ms when sync writes new messages", async () => {
-		getInboxCacheFlagsMock.mockReturnValue({ enabled: true, metrics: false });
+		getInboxCacheFlagsMock.mockReturnValue({
+			enabled: true,
+			metrics: false,
+			bridgeEnabled: false,
+		});
 		let call = 0;
 		const fetchImpl = vi.fn(async () => {
 			call += 1;
@@ -334,7 +366,11 @@ describe("useConversationCacheEffect", () => {
 	});
 
 	it("re-reads cache and re-applies after delta if cache had hits and delta brought new messages", async () => {
-		getInboxCacheFlagsMock.mockReturnValue({ enabled: true, metrics: false });
+		getInboxCacheFlagsMock.mockReturnValue({
+			enabled: true,
+			metrics: false,
+			bridgeEnabled: false,
+		});
 		const store = createMemoryInboxCacheStore();
 		await upsertMessages({
 			store,
@@ -386,7 +422,11 @@ describe("useConversationCacheEffect", () => {
 	});
 
 	it("shadow mode (metrics on, enabled off): emits inbox_cache_divergence on hash mismatch", async () => {
-		getInboxCacheFlagsMock.mockReturnValue({ enabled: false, metrics: true });
+		getInboxCacheFlagsMock.mockReturnValue({
+			enabled: false,
+			metrics: true,
+			bridgeEnabled: false,
+		});
 		// One row in cache; network returns a *different* row → hashes
 		// must differ → divergence emitted.
 		const store = createMemoryInboxCacheStore();
@@ -424,7 +464,11 @@ describe("useConversationCacheEffect", () => {
 	});
 
 	it("shadow mode: throttles divergence emit to 1 per 60s per conversation", async () => {
-		getInboxCacheFlagsMock.mockReturnValue({ enabled: false, metrics: true });
+		getInboxCacheFlagsMock.mockReturnValue({
+			enabled: false,
+			metrics: true,
+			bridgeEnabled: false,
+		});
 		const buildStore = async () => {
 			const store = createMemoryInboxCacheStore();
 			await upsertMessages({
@@ -543,7 +587,11 @@ describe("useConversationCacheEffect", () => {
 	});
 
 	it("stale token: switching conversation mid-flight cancels writes from prior selection", async () => {
-		getInboxCacheFlagsMock.mockReturnValue({ enabled: true, metrics: false });
+		getInboxCacheFlagsMock.mockReturnValue({
+			enabled: true,
+			metrics: false,
+			bridgeEnabled: false,
+		});
 		const store = createMemoryInboxCacheStore();
 		await upsertMessages({
 			store,
@@ -640,7 +688,11 @@ describe("useConversationCacheEffect", () => {
 	});
 
 	it("no-op when conversationId is null", async () => {
-		getInboxCacheFlagsMock.mockReturnValue({ enabled: true, metrics: false });
+		getInboxCacheFlagsMock.mockReturnValue({
+			enabled: true,
+			metrics: false,
+			bridgeEnabled: false,
+		});
 		const refresh = vi.fn();
 		const fetchImpl = vi.fn(async () =>
 			emptyDeltaResponse(),
@@ -659,7 +711,11 @@ describe("useConversationCacheEffect", () => {
 	});
 
 	it("applies fetched messages directly when IndexedDB re-read returns empty (write failure fallback)", async () => {
-		getInboxCacheFlagsMock.mockReturnValue({ enabled: true, metrics: false });
+		getInboxCacheFlagsMock.mockReturnValue({
+			enabled: true,
+			metrics: false,
+			bridgeEnabled: false,
+		});
 		class EmptyReadAfterWriteStore extends MemoryInboxCacheStore {
 			override async getConversationMessages() {
 				return [];
@@ -720,7 +776,11 @@ describe("useConversationCacheEffect", () => {
 	// we skip the delta + status-reconcile passes and treat the
 	// cached set as authoritative.
 	it("skips delta+reconcile when sync_state.lastSyncedAt is recent", async () => {
-		getInboxCacheFlagsMock.mockReturnValue({ enabled: true, metrics: false });
+		getInboxCacheFlagsMock.mockReturnValue({
+			enabled: true,
+			metrics: false,
+			bridgeEnabled: false,
+		});
 		const store = createMemoryInboxCacheStore();
 		await upsertMessages({
 			store,
@@ -763,7 +823,11 @@ describe("useConversationCacheEffect", () => {
 	});
 
 	it("runs both passes when sync_state.lastSyncedAt is stale", async () => {
-		getInboxCacheFlagsMock.mockReturnValue({ enabled: true, metrics: false });
+		getInboxCacheFlagsMock.mockReturnValue({
+			enabled: true,
+			metrics: false,
+			bridgeEnabled: false,
+		});
 		const store = createMemoryInboxCacheStore();
 		await upsertMessages({
 			store,
@@ -806,7 +870,11 @@ describe("useConversationCacheEffect", () => {
 	});
 
 	it("runs a single reconcile on focus event even when fresh", async () => {
-		getInboxCacheFlagsMock.mockReturnValue({ enabled: true, metrics: false });
+		getInboxCacheFlagsMock.mockReturnValue({
+			enabled: true,
+			metrics: false,
+			bridgeEnabled: false,
+		});
 		const store = createMemoryInboxCacheStore();
 		await upsertMessages({
 			store,
@@ -870,7 +938,11 @@ describe("useConversationCacheEffect", () => {
 	});
 
 	it("memoizes refreshConversations and applyOptimisticMessages refs (does not re-run effect on parent re-render)", async () => {
-		getInboxCacheFlagsMock.mockReturnValue({ enabled: true, metrics: false });
+		getInboxCacheFlagsMock.mockReturnValue({
+			enabled: true,
+			metrics: false,
+			bridgeEnabled: false,
+		});
 		const fetchImpl = vi.fn(async () =>
 			emptyDeltaResponse(),
 		) as unknown as typeof fetch;
