@@ -216,16 +216,27 @@ export const AppShell = async ({
 						workspaceId={currentWorkspaceId}
 					/>
 				) : null}
-				{authState.userId ? (
-					// BORD-512 P2-B: clear the inbox Dexie cache for the
-					// previous (workspaceId, userId) tuple on auth state
-					// transitions and workspace switches, plus a cold-mount
-					// best-effort prune pass.
-					<InboxCacheLifecycle
-						userId={authState.userId}
-						workspaceId={currentWorkspaceId}
-					/>
-				) : null}
+				{/*
+					BORD-512 P2-B / BORD-785: clear the inbox Dexie cache for
+					the previous (workspaceId, userId) tuple on auth state
+					transitions and workspace switches, plus a cold-mount
+					best-effort prune pass.
+
+					Rendered UNCONDITIONALLY (not gated on authState.userId)
+					so the Supabase auth listener is attached for the full
+					AppShell lifetime. Removes a misleading conditional
+					that suggested the listener needed userId to be live;
+					it does not. The hook tolerates a null userId /
+					workspaceId tuple — the prop-driven effects bail
+					before doing anything; Effect 2 attaches the auth
+					listener as intended. Hardens against future
+					refactors that could leave the listener detached at
+					the moment SIGNED_OUT fires.
+				*/}
+				<InboxCacheLifecycle
+					userId={authState.userId}
+					workspaceId={currentWorkspaceId}
+				/>
 				<MargaretProvider
 					environmentLabel={environmentLabel}
 					// biome-ignore lint/style/noNonNullAssertion: justified non-null assertion
