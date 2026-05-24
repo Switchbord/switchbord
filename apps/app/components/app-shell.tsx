@@ -216,16 +216,26 @@ export const AppShell = async ({
 						workspaceId={currentWorkspaceId}
 					/>
 				) : null}
-				{authState.userId ? (
-					// BORD-512 P2-B: clear the inbox Dexie cache for the
-					// previous (workspaceId, userId) tuple on auth state
-					// transitions and workspace switches, plus a cold-mount
-					// best-effort prune pass.
-					<InboxCacheLifecycle
-						userId={authState.userId}
-						workspaceId={currentWorkspaceId}
-					/>
-				) : null}
+				{/*
+					BORD-512 P2-B / BORD-785: clear the inbox Dexie cache for
+					the previous (workspaceId, userId) tuple on auth state
+					transitions and workspace switches, plus a cold-mount
+					best-effort prune pass.
+
+					Rendered UNCONDITIONALLY (not gated on authState.userId)
+					so the Supabase auth listener is attached for the full
+					AppShell lifetime. If anyone refactors signOut() to call
+					router.push() BEFORE awaiting signOut() (a plausible
+					optimistic-navigation refactor), the AppShell would
+					unmount before SIGNED_OUT fires; mounting unconditionally
+					ensures the listener is alive to receive it. The hook
+					itself tolerates a null userId / workspaceId tuple — the
+					effects bail before doing anything.
+				*/}
+				<InboxCacheLifecycle
+					userId={authState.userId}
+					workspaceId={currentWorkspaceId}
+				/>
 				<MargaretProvider
 					environmentLabel={environmentLabel}
 					// biome-ignore lint/style/noNonNullAssertion: justified non-null assertion

@@ -475,4 +475,60 @@ describe("useInboxCacheLifecycle", () => {
 		expect(getInboxCacheLifecycleGeneration()).toBe(1);
 		expect(result.current.getLifecycleGeneration()).toBe(1);
 	});
+
+	// BORD-785: defense-in-depth — the lifecycle hook must attach its
+	// Supabase auth listener at mount time, NOT after userId/workspaceId
+	// resolve. This protects against future signOut() refactors that
+	// might call router.push() BEFORE awaiting signOut() — in which
+	// case the AppShell unmounts before SIGNED_OUT fires, and any
+	// userId-gated mount of <InboxCacheLifecycle> would never see the
+	// event. By mounting unconditionally, the listener is alive even
+	// while the initial tuple is (null, null) and a transition
+	// SIGNED_IN → SIGNED_OUT in that mount lifetime still fires
+	// clears correctly.
+	it("attaches auth listener even when initial userId is null (BORD-785)", async () => {
+		const { client, harness } = createScriptedAuthClient();
+		const { rerender } = renderHook(
+			(props: { userId: string | null; workspaceId: string | null }) =>
+				useInboxCacheLifecycle({
+					userId: props.userId,
+					workspaceId: props.workspaceId,
+					authClient: client,
+					clearImpl,
+					pruneImpl,
+					enablePruneOnMount: false,
+				}),
+			{
+				initialProps: {
+					userId: null,
+					workspaceId: null,
+				} as { userId: string | null; workspaceId: string | null },
+			},
+		);
+		// Listener should be attached even with the null initial tuple.
+		await act(async () => {
+			await Promise.resolve();
+		});
+		// Simulate the AppShell hydration completing — props update with
+		// the resolved tuple.
+		rerender({ userId: "user-1", workspaceId: "ws-1" });
+		await act(async () => {
+			await Promise.resolve();
+		});
+		expect(clearImpl).not.toHaveBeenCalled();
+		// Now SIGNED_OUT arrives. The listener was attached BEFORE the
+		// tuple resolved, so it's still alive and fires the clear.
+		await act(async () => {
+			harness.emit("SIGNED_OUT", null);
+			await Promise.resolve();
+		});
+		expect(clearImpl).toHaveBeenCalledTimes(1);
+		expect(clearImpl).toHaveBeenCalledWith(
+			expect.objectContaining({
+				workspaceId: "ws-1",
+				cacheOwnerId: "user-1",
+				reason: "signed_out",
+			}),
+		);
+	});
 });
