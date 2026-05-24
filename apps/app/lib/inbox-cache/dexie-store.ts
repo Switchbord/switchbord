@@ -580,12 +580,21 @@ export class DexieInboxCacheStore implements InboxCacheStore {
 	//
 	// Implementation note: Dexie's `where("cacheOwnerId").notEqual(...)`
 	// requires a standalone index on the field. The v3 schema only has
-	// compound indexes leading with `cacheOwnerId`, and a schema bump
-	// to add a standalone index would force a workspace-wipe on every
-	// existing user. We therefore use `toCollection().filter()` which
-	// is an O(N) table scan; that's fine for a rarely-run cleanup pass
-	// (cold mount + once-per-hour periodic). Production tables stay
-	// bounded by the existing pruneWorkspaceCache caps.
+	// compound indexes leading with `cacheOwnerId`. A v4 stores-only
+	// upgrade adding the standalone index would work (the v2→v3 pattern
+	// above is exactly that — no wipe, no `.upgrade()` callback). The
+	// reason we don't do it here is that even with the index,
+	// `.notEqual` still walks the cacheOwnerId index minus one bucket;
+	// for the rare-cleanup cadence (cold mount + once-per-hour periodic)
+	// the saved cost vs `toCollection().filter(...).delete()` is
+	// negligible. Production tables stay bounded by `pruneWorkspaceCache`
+	// caps (~125K message rows worst-case at 250 conversations × 500
+	// messages each); a primary-key cursor scan is ~200–500ms on a low-
+	// end laptop. Acceptable for best-effort, void-fired cleanup; the
+	// transaction's `rw` lock on these 5 tables will queue concurrent
+	// writes during the scan, so a follow-up to wrap in
+	// `requestIdleCallback` may be worth it if telemetry shows
+	// contention. See BORD-775 follow-up.
 	async pruneForeignOwners({
 		keepCacheOwnerId,
 	}: {

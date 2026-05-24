@@ -638,18 +638,70 @@ describe("useInboxCacheLifecycle", () => {
 		expect(pruneImpl).toHaveBeenCalledTimes(1);
 	});
 
+	// BORD-783 HIGH-3 fix (PR #1350 adversarial review): workspace switch
+	// must NOT re-fire pruneForeignOwners. The keepCacheOwnerId (userId)
+	// didn't change, so a redundant O(N) scan would be wasted. Effect 3b's
+	// guard is keyed on userId only, not workspaceId.
+	it("does not re-fire pruneForeignOwners on workspace switch within the same user (BORD-783)", async () => {
+		const { client } = createScriptedAuthClient();
+		const { rerender } = renderHook(
+			(props: { userId: string; workspaceId: string }) =>
+				useInboxCacheLifecycle({
+					userId: props.userId,
+					workspaceId: props.workspaceId,
+					authClient: client,
+					clearImpl,
+					pruneImpl,
+					pruneForeignOwnersImpl,
+					enablePruneOnMount: true,
+					enablePeriodicPrune: false,
+				}),
+			{ initialProps: { userId: "user-1", workspaceId: "ws-1" } },
+		);
+		await act(async () => {
+			await Promise.resolve();
+		});
+		// Cold-mount fires both prune passes once.
+		expect(pruneImpl).toHaveBeenCalledTimes(1);
+		expect(pruneForeignOwnersImpl).toHaveBeenCalledTimes(1);
+
+		// Workspace switch with same user.
+		rerender({ userId: "user-1", workspaceId: "ws-2" });
+		await act(async () => {
+			await Promise.resolve();
+		});
+		// pruneImpl re-fires for the new (workspaceId, userId) tuple.
+		expect(pruneImpl).toHaveBeenCalledTimes(2);
+		// CRITICAL: pruneForeignOwners does NOT re-fire — same operator,
+		// no new cross-owner residue to scan for.
+		expect(pruneForeignOwnersImpl).toHaveBeenCalledTimes(1);
+
+		// User switch (different operator): pruneForeignOwners DOES re-fire.
+		rerender({ userId: "user-2", workspaceId: "ws-2" });
+		await act(async () => {
+			await Promise.resolve();
+		});
+		expect(pruneForeignOwnersImpl).toHaveBeenCalledTimes(2);
+		expect(pruneForeignOwnersImpl).toHaveBeenLastCalledWith({
+			keepCacheOwnerId: "user-2",
+		});
+	});
+
 	// BORD-783 P2-D Part B: periodic re-prune fires both pruneWorkspaceCache
 	// AND pruneForeignOwners after the interval elapses. Uses an injected
 	// scheduler so the test can drive the interval deterministically without
 	// real wall-clock waits.
+	//
+	// Effect 4 (own-scope prune) and Effect 4b (foreign-owner prune) each
+	// register their own interval, so setInterval is called twice. The two
+	// ticks are captured separately so the test can fire them independently.
 	it("fires periodic re-prune after the interval (BORD-783)", async () => {
 		const { client } = createScriptedAuthClient();
-		// Capture the registered tick fn so the test can invoke it directly.
-		let registeredTick: (() => void) | null = null;
+		const registeredTicks: Array<() => void> = [];
 		const scheduler = {
-			setInterval: vi.fn((fn: () => void) => {
-				registeredTick = fn;
-				return 42;
+			setInterval: vi.fn((fn: () => void, _ms: number) => {
+				registeredTicks.push(fn);
+				return registeredTicks.length;
 			}),
 			clearInterval: vi.fn(),
 		};
@@ -670,17 +722,20 @@ describe("useInboxCacheLifecycle", () => {
 		await act(async () => {
 			await Promise.resolve();
 		});
-		expect(scheduler.setInterval).toHaveBeenCalledTimes(1);
-		expect(scheduler.setInterval).toHaveBeenCalledWith(
-			expect.any(Function),
-			1000,
-		);
+		// Two intervals registered: own-scope prune + foreign-owner prune.
+		expect(scheduler.setInterval).toHaveBeenCalledTimes(2);
+		expect(registeredTicks).toHaveLength(2);
+		// Both intervals use the same period.
+		expect(scheduler.setInterval.mock.calls[0]?.[1]).toBe(1000);
+		expect(scheduler.setInterval.mock.calls[1]?.[1]).toBe(1000);
+
 		// Cold-mount prune was disabled; nothing has run yet.
 		expect(pruneImpl).not.toHaveBeenCalled();
 		expect(pruneForeignOwnersImpl).not.toHaveBeenCalled();
 
-		// Trigger one tick — both prune passes should fire.
-		(registeredTick as unknown as () => void)();
+		// Trigger both ticks — each prune pass fires once.
+		registeredTicks[0]?.();
+		registeredTicks[1]?.();
 		await act(async () => {
 			await Promise.resolve();
 			await Promise.resolve();
@@ -691,9 +746,11 @@ describe("useInboxCacheLifecycle", () => {
 			keepCacheOwnerId: "user-1",
 		});
 
-		// Two more ticks — counts advance.
-		(registeredTick as unknown as () => void)();
-		(registeredTick as unknown as () => void)();
+		// Two more rounds of both ticks — counts advance.
+		registeredTicks[0]?.();
+		registeredTicks[1]?.();
+		registeredTicks[0]?.();
+		registeredTicks[1]?.();
 		await act(async () => {
 			await Promise.resolve();
 		});
@@ -701,10 +758,13 @@ describe("useInboxCacheLifecycle", () => {
 		expect(pruneForeignOwnersImpl).toHaveBeenCalledTimes(3);
 	});
 
-	// BORD-783 P2-D Part B: the periodic re-prune interval must be cleared
-	// on unmount AND on (workspaceId, userId) change so we don't keep
-	// pruning a stale scope after the operator switches workspaces.
-	it("clears the periodic re-prune interval on unmount and on tuple change (BORD-783)", async () => {
+	// BORD-783 P2-D Part B: the own-scope periodic interval (Effect 4) is
+	// recreated on workspace switch so we stop pruning a stale scope.
+	// The foreign-owner periodic interval (Effect 4b) is NOT recreated
+	// because workspace doesn't change the keepCacheOwnerId — avoiding
+	// redundant O(N) scans on every workspace toggle (HIGH-3 fix from
+	// PR #1350 adversarial review).
+	it("recreates own-scope periodic interval on workspace switch but preserves the foreign-owner interval (BORD-783)", async () => {
 		const { client } = createScriptedAuthClient();
 		const scheduler = {
 			setInterval: vi.fn(() => 99),
@@ -729,20 +789,24 @@ describe("useInboxCacheLifecycle", () => {
 		await act(async () => {
 			await Promise.resolve();
 		});
-		expect(scheduler.setInterval).toHaveBeenCalledTimes(1);
+		// Two intervals on initial mount: Effect 4 + Effect 4b.
+		expect(scheduler.setInterval).toHaveBeenCalledTimes(2);
 
-		// Workspace switch — the previous interval must be cleared and a
-		// new one registered.
+		// Workspace switch: Effect 4 tears down + re-registers because its
+		// deps include workspaceId. Effect 4b's deps DO NOT include
+		// workspaceId, so its interval survives the rerender.
 		rerender({ userId: "user-1", workspaceId: "ws-2" });
 		await act(async () => {
 			await Promise.resolve();
 		});
-		expect(scheduler.clearInterval).toHaveBeenCalledWith(99);
-		expect(scheduler.setInterval).toHaveBeenCalledTimes(2);
+		// One additional setInterval call (Effect 4 only).
+		expect(scheduler.setInterval).toHaveBeenCalledTimes(3);
+		// And one corresponding clearInterval (the old Effect 4 handle).
+		expect(scheduler.clearInterval).toHaveBeenCalledTimes(1);
 
-		// Unmount — the latest interval must also be cleared.
+		// Unmount: both remaining intervals are cleared.
 		unmount();
-		expect(scheduler.clearInterval).toHaveBeenCalledTimes(2);
+		expect(scheduler.clearInterval).toHaveBeenCalledTimes(3);
 	});
 
 	// BORD-783 P2-D Part B: when enablePeriodicPrune is false, the

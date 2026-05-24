@@ -360,19 +360,10 @@ export const useInboxCacheLifecycle = (
 		};
 	}, [authClient, clearImpl]);
 
-	// Effect 3: cold-mount best-effort prune. Runs once when we first
-	// observe a fully populated tuple. Failures are swallowed — prune is
-	// purely opportunistic.
-	//
-	// BORD-512 P2-D: this now runs TWO prune passes per cold mount:
-	//  1. `pruneWorkspaceCache` — TTL/overflow eviction for the
-	//     active operator's own scope (30-day TTL, 250 conversations,
-	//     500 messages per conversation).
-	//  2. `pruneForeignOwners` — delete on-disk data belonging to a
-	//     different `cacheOwnerId` (e.g. a previous operator who used
-	//     the same browser without signing out). Cross-owner residue
-	//     is a data-sovereignty concern; the cold-mount sweep is the
-	//     primary defense against it.
+	// Effect 3: cold-mount best-effort prune for the active operator's
+	// own scope. Runs once per (workspaceId, userId) tuple — TTL/overflow
+	// eviction (30-day TTL, 250 conversations, 500 messages per
+	// conversation). Failures are swallowed.
 	const prunedScopeRef = useRef<string | null>(null);
 	useEffect(() => {
 		if (!enablePruneOnMount) return;
@@ -380,9 +371,6 @@ export const useInboxCacheLifecycle = (
 		const tupleKey = `${workspaceId}:${userId}`;
 		if (prunedScopeRef.current === tupleKey) return;
 		prunedScopeRef.current = tupleKey;
-		// Snapshot the IDs so the async callbacks see a stable value
-		// even if userId/workspaceId change between scheduling and
-		// resolution.
 		const ownerId = userId;
 		const wsId = workspaceId;
 		void pruneImpl({
@@ -394,6 +382,21 @@ export const useInboxCacheLifecycle = (
 		}).catch(() => {
 			// Defensive: prune is best-effort. Don't block app start.
 		});
+	}, [userId, workspaceId, enablePruneOnMount, pruneImpl]);
+
+	// Effect 3b: BORD-512 P2-D cold-mount foreign-owner prune.
+	// Cross-owner residue is keyed by `keepCacheOwnerId` only — it
+	// makes no difference which workspace the operator is in. Keying
+	// this effect on userId only (not workspaceId) avoids redundant
+	// O(N) scans on every workspace switch within the same session.
+	// (Adversarial review HIGH-3 of PR #1350.)
+	const prunedForeignOwnerRef = useRef<string | null>(null);
+	useEffect(() => {
+		if (!enablePruneOnMount) return;
+		if (!userId) return;
+		if (prunedForeignOwnerRef.current === userId) return;
+		prunedForeignOwnerRef.current = userId;
+		const ownerId = userId;
 		void pruneForeignOwnersImpl({
 			keepCacheOwnerId: ownerId,
 		}).catch(() => {
@@ -401,21 +404,12 @@ export const useInboxCacheLifecycle = (
 			// is emitted inside the helper when rows are actually
 			// deleted, so a no-op invocation is silent.
 		});
-	}, [
-		userId,
-		workspaceId,
-		enablePruneOnMount,
-		pruneImpl,
-		pruneForeignOwnersImpl,
-	]);
+	}, [userId, enablePruneOnMount, pruneForeignOwnersImpl]);
 
-	// Effect 4: BORD-512 P2-D periodic re-prune for long-running tabs.
-	// `prunedScopeRef` is a one-shot guard tied to mount, so without
-	// this effect a tab kept open for weeks would only prune once.
-	// Schedules a re-run of both prune passes every
-	// `periodicPruneIntervalMs`. The interval handle is recreated when
-	// the active (userId, workspaceId) tuple changes so we don't keep
-	// pruning a stale scope.
+	// Effect 4: BORD-512 P2-D periodic re-prune of the active operator's
+	// own scope for long-running tabs. Workspace-aware: when the operator
+	// switches workspaces, the previous interval is torn down and a new
+	// one is set up for the new (workspaceId, userId).
 	useEffect(() => {
 		if (!enablePeriodicPrune) return;
 		if (!userId || !workspaceId) return;
@@ -431,6 +425,30 @@ export const useInboxCacheLifecycle = (
 			}).catch(() => {
 				// Defensive: best-effort.
 			});
+		};
+		const handle = scheduler.setInterval(tick, periodicPruneIntervalMs);
+		return () => {
+			scheduler.clearInterval(handle);
+		};
+	}, [
+		userId,
+		workspaceId,
+		enablePeriodicPrune,
+		periodicPruneIntervalMs,
+		pruneImpl,
+		scheduler,
+	]);
+
+	// Effect 4b: BORD-512 P2-D periodic foreign-owner re-prune. Same
+	// reasoning as Effect 3b — keyed on userId only so a workspace
+	// switch doesn't tear down and recreate the foreign-owner interval.
+	// Result: the foreign-owner scan runs at a stable 1-per-hour cadence
+	// regardless of how many workspace toggles happen in the session.
+	useEffect(() => {
+		if (!enablePeriodicPrune) return;
+		if (!userId) return;
+		const ownerId = userId;
+		const tick = () => {
 			void pruneForeignOwnersImpl({
 				keepCacheOwnerId: ownerId,
 			}).catch(() => {
@@ -443,10 +461,8 @@ export const useInboxCacheLifecycle = (
 		};
 	}, [
 		userId,
-		workspaceId,
 		enablePeriodicPrune,
 		periodicPruneIntervalMs,
-		pruneImpl,
 		pruneForeignOwnersImpl,
 		scheduler,
 	]);
