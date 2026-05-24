@@ -289,7 +289,16 @@ export const useConversationCacheEffect = (
 
 			if (flags.enabled) {
 				if (cachedMessages.length > 0) {
-					applyRef.current(scope.conversationId, cachedMessages);
+					// BORD-780 P2-A: when liveQuery is on, the thread pane
+					// reads from `useLiveConversationMessages` directly, so
+					// we skip the React-state apply entirely. This keeps
+					// `localConversations.messages` empty in the liveQuery
+					// world (the whole point of P2-A — drop the duplicate
+					// per-conversation message arrays from React state to
+					// reclaim heap).
+					if (!flags.liveQuery) {
+						applyRef.current(scope.conversationId, cachedMessages);
+					}
 					captureCacheEvent("inbox_cache_hit", {
 						workspace_id: scope.workspaceId,
 						message_count_bucket: messagesPropertyBucket(cachedMessages.length),
@@ -327,7 +336,8 @@ export const useConversationCacheEffect = (
 			if (
 				flags.enabled &&
 				result.newMessages.length > 0 &&
-				cachedMessages !== null
+				cachedMessages !== null &&
+				!flags.liveQuery
 			) {
 				// Re-read after upsert so the renderer sees the merged set
 				// (existing cached + new delta + status mutations) without
@@ -336,6 +346,16 @@ export const useConversationCacheEffect = (
 				// error, schema mismatch, or private-mode eviction), apply the
 				// freshly-fetched messages directly so the thread is never left
 				// stuck on the single SSR preview bubble.
+				//
+				// BORD-780 P2-A: when `flags.liveQuery` is on, the thread
+				// pane subscribes to the cache directly via
+				// `useLiveConversationMessages`. The Dexie write above
+				// (inside syncConversationMessages) automatically fires
+				// the liveQuery observable, which triggers a re-read in
+				// the consumer. This applyRef-based re-read becomes a
+				// no-op — the renderer would see the same merged set
+				// either way. Skipping it shaves one IDB read + one
+				// React state update per sync.
 				let appliedFromCache = false;
 				try {
 					const merged = (
@@ -366,6 +386,16 @@ export const useConversationCacheEffect = (
 		};
 
 		const runShadowMode = async (cachedMessages: readonly Message[]) => {
+			// BORD-780 P2-A note: shadow mode compares cache vs network
+			// to detect drift. Once liveQuery is the default and the
+			// React-state copy is dropped (Phase 2), the cache becomes
+			// the renderer's source of truth and "cache vs network"
+			// loses its load-bearing meaning. The current cache-disabled
+			// path retains usefulness during the rollout (operators on
+			// the broadcast-only mode still get divergence telemetry),
+			// so this is kept on as-is in Phase 1. Retirement is in
+			// scope for a follow-up ticket once liveQuery is the
+			// production default.
 			const lastFiredAt =
 				lastDivergenceAtRef.current.get(scope.conversationId) ?? 0;
 			if (Date.now() - lastFiredAt < DIVERGENCE_THROTTLE_MS) {

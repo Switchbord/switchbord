@@ -112,6 +112,7 @@ import {
 	getInboxCacheStore,
 	isIndexedDBAvailable,
 	type RealtimeCacheBridge,
+	useLiveConversationMessages,
 } from "@/lib/inbox-cache";
 import { useInboxShortcuts } from "@/lib/inbox-keyboard-shortcuts";
 import {
@@ -1548,6 +1549,32 @@ export const InboxWorkspace = ({
 				: []),
 		[selectedConversation],
 	);
+
+	// BORD-780 P2-A: thread pane subscribes directly to the Dexie cache
+	// via liveQuery (or memory-store notifier in tests). Behind the
+	// `liveQuery` kill switch — when OFF, falls back to
+	// `selectedConversation.messages` (the React-state copy maintained
+	// by setLocalConversations + applyOptimisticMessages). When ON, the
+	// hook supplies the message list and the selection-effect's
+	// re-read-after-write apply dance is gated out (see Task 8 in the
+	// P2-A plan / use-conversation-cache-effect.ts).
+	//
+	// Declared HERE (not later) because the hook output is consumed by
+	// `usePublishMargaretContext` immediately below — moving the
+	// derivation to the end of the body would create a TDZ error.
+	const inboxCacheFlags = getInboxCacheFlags();
+	const liveQueryEnabled = inboxCacheFlags.liveQuery;
+	const liveConversation = useLiveConversationMessages({
+		workspaceId,
+		cacheOwnerId: currentOperator?.id,
+		conversationId: selectedConversation?.id ?? null,
+		// Skip the subscription entirely when the flag is off — saves the
+		// initial query + the rAF coalesce wiring.
+		enabled: liveQueryEnabled && Boolean(selectedConversation),
+	});
+	const threadMessages: readonly Message[] = liveQueryEnabled
+		? liveConversation.messages
+		: (selectedConversation?.messages ?? []);
 	const selectedConversationAssigneesForAssign = useMemo(() => {
 		if (!selectedConversation) return [];
 		const names =
@@ -1804,7 +1831,7 @@ export const InboxWorkspace = ({
 								status: selectedConversation.contact.subscriberStatus,
 							},
 					assigneeName: selectedConversation.assignee?.name ?? null,
-					messagesPreview: selectedConversation.messages.slice(-6).map((m) => ({
+					messagesPreview: threadMessages.slice(-6).map((m) => ({
 						role:
 							m.direction === "inbound"
 								? ("inbound" as const)
@@ -1812,7 +1839,7 @@ export const InboxWorkspace = ({
 						text: m.body,
 						at: m.createdAt,
 					})),
-					messageCount: selectedConversation.messages.length,
+					messageCount: threadMessages.length,
 					subject: selectedConversation.subject || null,
 				}
 			: {
@@ -4100,7 +4127,7 @@ export const InboxWorkspace = ({
 												/>
 												<GbAgentDraftRunAction
 													conversationId={selectedConversation.id}
-													messages={selectedConversation.messages}
+													messages={threadMessages}
 													pendingDraftCount={pendingDrafts.length}
 													onQueued={() => {
 														void fetchPendingDrafts(selectedConversation.id);
@@ -4226,7 +4253,7 @@ export const InboxWorkspace = ({
 													/>
 												) : null}
 												{(() => {
-													const flat = selectedConversation.messages.map(
+													const flat = threadMessages.map(
 														withLocalMessageMetadata,
 													);
 													const groups = groupMessages(flat);
