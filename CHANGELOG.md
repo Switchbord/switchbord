@@ -2,6 +2,12 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.16.44 — 2026-05-24
+
+- **feat(database):** add DB-backed template version performance rollups grouped by workspace, template, template version, channel, campaign, and day.
+- **feat(app):** add the Templates → Performance page backed by pinned `template_version_id` rollups instead of template-name inference.
+- **analytics:** include send, delivered, read, failed, replied, and conversion-proxy counts plus same-day status/quality event context for immutable template versions.
+
 ## v0.16.43 — 2026-05-24
 
 - **feat(database):** attribute outbound WhatsApp template sends to immutable `template_version_id` at enqueue/materialization time for one-off, transactional API, and campaign sends.
