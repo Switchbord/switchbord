@@ -87,6 +87,26 @@ interface ExistingTemplateRow {
 	readonly name: string;
 	readonly locale: string;
 	readonly meta_template_id: string | null;
+	readonly current_version_id?: string | null;
+	readonly [key: string]: unknown;
+}
+
+interface TemplateEventInput {
+	readonly workspaceId: string;
+	readonly templateId: string;
+	readonly templateVersionId: string | null;
+	readonly webhookEventId: string;
+	readonly eventKey: string;
+	readonly field: TemplateWebhookField;
+	readonly metaTemplateId: string | null;
+	readonly previousValues: Record<string, unknown>;
+	readonly newValues: Record<string, unknown>;
+	readonly payload: Record<string, unknown>;
+	readonly summary: string;
+}
+
+interface ApplyTemplateUpdateEventInput extends TemplateEventInput {
+	readonly templatePatch: Record<string, unknown>;
 }
 
 // ─── Helpers ──────────────────────────────────────────────────────────────
@@ -152,7 +172,7 @@ const findExistingTemplate = async (
 		// biome-ignore lint/suspicious/noExplicitAny: Supabase dynamic query builder
 		const byMetaId = await (admin as any)
 			.from("templates")
-			.select("id, workspace_id, name, locale, meta_template_id")
+			.select("*")
 			.eq("workspace_id", workspaceId)
 			.eq("meta_template_id", locator.metaTemplateId)
 			.maybeSingle();
@@ -168,7 +188,7 @@ const findExistingTemplate = async (
 		// biome-ignore lint/suspicious/noExplicitAny: Supabase dynamic query builder
 		const byNameLocale = await (admin as any)
 			.from("templates")
-			.select("id, workspace_id, name, locale, meta_template_id")
+			.select("*")
 			.eq("workspace_id", workspaceId)
 			.eq("name", locator.name)
 			.eq("locale", locator.language)
@@ -204,6 +224,68 @@ const buildAuditAction = (
 	locator: TemplateLocator,
 ): string =>
 	`template.webhook.${field}:${locator.metaTemplateId ?? `${locator.name ?? ""}:${locator.language ?? ""}`}`;
+
+const buildEventKey = (
+	webhookEventId: string,
+	field: TemplateWebhookField,
+	locator: TemplateLocator,
+	templateId: string,
+): string =>
+	`${webhookEventId}:${field}:${templateId}:${locator.metaTemplateId ?? `${locator.name ?? ""}:${locator.language ?? ""}`}`;
+
+const TEMPLATE_EVENT_COLUMNS: Record<TemplateWebhookField, readonly string[]> =
+	{
+		message_template_status_update: [
+			"status",
+			"rejection_reason",
+			"rejection_reasons",
+			"quality_score",
+		],
+		message_template_quality_update: ["quality_score"],
+		message_template_components_update: ["components"],
+		template_category_update: ["category"],
+		template_correct_category_detection: [],
+	};
+
+const pickChangedValues = (
+	row: Record<string, unknown>,
+	columns: readonly string[],
+): Record<string, unknown> =>
+	Object.fromEntries(
+		columns
+			.filter((column) => row[column] !== undefined)
+			.map((column) => [column, row[column]]),
+	);
+
+const applyTemplateUpdateEvent = async (
+	admin: SupabaseClient<Database>,
+	input: ApplyTemplateUpdateEventInput,
+): Promise<{ readonly currentVersionId: string | null }> => {
+	// BORD-759: apply_template_update_event awaits generated Supabase types.
+	// biome-ignore lint/suspicious/noExplicitAny: apply_template_update_event awaits generated Supabase types
+	const result = await (admin as any).rpc("apply_template_update_event", {
+		p_workspace_id: input.workspaceId,
+		p_template_id: input.templateId,
+		p_template_patch: input.templatePatch as Json,
+		p_template_version_id: input.templateVersionId,
+		p_webhook_event_id: input.webhookEventId,
+		p_event_key: input.eventKey,
+		p_event_type: `template.webhook.${input.field}`,
+		p_source: "meta_webhook",
+		p_meta_template_id: input.metaTemplateId,
+		p_field: input.field,
+		p_previous_values: input.previousValues as Json,
+		p_new_values: input.newValues as Json,
+		p_payload: input.payload as Json,
+		p_drift_detected: false,
+		p_summary: input.summary,
+	});
+	if (result.error) {
+		throw new Error(`apply template update event: ${result.error.message}`);
+	}
+	const row = Array.isArray(result.data) ? result.data[0] : result.data;
+	return { currentVersionId: row?.current_version_id ?? null };
+};
 
 /**
  * Check whether we already wrote an audit entry for this exact
@@ -426,23 +508,39 @@ export const processTemplateFieldChangesInSupabase = async (
 			locator,
 		);
 		if (existing) {
-			// biome-ignore lint/suspicious/noExplicitAny: Supabase dynamic query builder
-			const updateResult = await (admin as any)
-				.from("templates")
-				.update({
-					...update,
-					...(locator.metaTemplateId && !existing.meta_template_id
-						? { meta_template_id: locator.metaTemplateId }
-						: {}),
-				})
-				.eq("id", existing.id);
-			if (updateResult.error) {
-				console.error(
-					`[BORD-297] ${change.field}: update failed for ${describeLocator(locator)}: ${updateResult.error.message}`,
-				);
-				skipped += 1;
-				continue;
-			}
+			const templatePatch = {
+				...update,
+				...(locator.metaTemplateId && !existing.meta_template_id
+					? { meta_template_id: locator.metaTemplateId }
+					: {}),
+			};
+			const trackedColumns = TEMPLATE_EVENT_COLUMNS[change.field];
+			const previousValues = pickChangedValues(existing, trackedColumns);
+			const patchedTemplate = {
+				...existing,
+				...templatePatch,
+			};
+			const newValues = pickChangedValues(patchedTemplate, trackedColumns);
+			await applyTemplateUpdateEvent(admin, {
+				workspaceId: input.workspaceId,
+				templateId: existing.id,
+				templatePatch,
+				templateVersionId: null,
+				webhookEventId: input.webhookEventId,
+				eventKey: buildEventKey(
+					input.webhookEventId,
+					change.field,
+					locator,
+					existing.id,
+				),
+				field: change.field,
+				metaTemplateId:
+					locator.metaTemplateId ?? patchedTemplate.meta_template_id ?? null,
+				previousValues,
+				newValues,
+				payload: change.value,
+				summary: `[${change.field}] ${describeLocator(locator)} ${summary}`,
+			});
 		} else {
 			// No local row — log and skip.  We don't want to blind-insert a
 			// template we haven't ever synced, because we don't have enough

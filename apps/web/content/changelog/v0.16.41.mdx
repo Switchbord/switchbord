@@ -1,0 +1,12 @@
+---
+title: v0.16.41
+date: 2026-05-24
+version: v0.16.41
+---
+
+Template lifecycle history and drift detection are now durable.
+
+- Preserves Meta status, quality, component, category, and correct-category-detection webhook events in `template_version_events`.
+- Records Meta sync drift against immutable template versions instead of relying on mutable template rows.
+- Applies template updates and event inserts transactionally so replay does not lose the original before-image.
+- Forces a worker rollout for the package-level processing changes.

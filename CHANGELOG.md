@@ -2,6 +2,12 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.16.41 — 2026-05-24
+
+- **feat(database):** preserve Meta template lifecycle and version events in durable `template_version_events` history, including status, quality, component, category, and correct-category-detection webhooks.
+- **fix(database):** make template webhook updates and Meta sync drift attribution transactional via `apply_template_update_event`, with same-workspace/template validation for version and webhook references.
+- **chore(worker):** bump the worker build marker so Railway rolls out the package-level template lifecycle processing changes.
+
 ## v0.16.40 — 2026-05-24
 
 - **feat(database):** BORD-758 adds an immutable `template_versions` foundation, `templates.current_version_id`, scoped version RLS, version immutability guards, current-version scope validation, and deterministic content hashes for versioned WhatsApp template history.

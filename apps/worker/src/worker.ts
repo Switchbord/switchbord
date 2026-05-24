@@ -27,7 +27,7 @@ import {
 // packages (packages/database, packages/whatsapp, etc.) change code the
 // worker depends on. Railway watches packages/**, but keeping this marker
 // visible in startup logs makes it easy to prove which worker build is live.
-const WORKER_BUILD_MARKER = "switchmay21-button-routes-v01626" as const;
+const WORKER_BUILD_MARKER = "bord759-template-version-events-v01627" as const;
 
 type SafeOutboxJobMetrics = {
 	readonly jobId: string;
