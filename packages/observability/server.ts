@@ -9,8 +9,12 @@ export const initializeSentry = (): void => {
 
 	Sentry.init({
 		dsn: SENTRY_DSN,
-		environment: process.env.NODE_ENV ?? "development",
-		tracesSampleRate: process.env.NODE_ENV === "production" ? 0.1 : 1.0,
+		environment:
+			process.env.VERCEL_ENV ?? process.env.NODE_ENV ?? "development",
+		tracesSampleRate:
+			(process.env.VERCEL_ENV ?? process.env.NODE_ENV) === "production"
+				? 0.1
+				: 1.0,
 		// Capture local variable values in each stack frame on server errors.
 		// Server-only — has no effect on client/edge runtimes.
 		includeLocalVariables: true,
