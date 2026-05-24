@@ -3,7 +3,7 @@
 **Date:** 2026-05-24 (updated from 2026-05-23 snapshot)
 **Baseline:** v0.16.39
 **Author:** Hermes Agent / Max Lenarciak
-**Status:** P0 + P1 + P2-B + P2-C-1 shipped to main. P2-A (liveQuery) deferred. P2-C-2 (bridge teardown, payload-direct apply) follow-ups filed.
+**Status:** P0 + P1 + P2-B + P2-C-1 shipped to main. P2-A (liveQuery) deferred. P2-C-2 (bridge teardown, payload-direct apply) follow-ups filed. Linear epic [BORD-775](https://linear.app/gbvai/issue/BORD-775) tracks all 10 children.
 
 ---
 
@@ -273,44 +273,28 @@ The original Stage 2 of P2-C: change the broadcast envelope shape to ship `{ con
 
 ---
 
-## 4. Linear filing (pending — API blocked)
+## 4. Linear epic (filed)
 
-The Linear API was unreachable at session time (controller AND subagent both denied). When access returns, file the following tree on team **BORD** (`dcf7ec57-f57f-474b-92bf-b583e9705ada`):
-
-### Parent epic
-
-**Title:** `Inbox Dexie cache hardening (P0 / P1 / P2)`
-**Priority:** 2 (High)
-**Description:**
-```
-Umbrella for the multi-phase hardening of `apps/app/lib/inbox-cache`,
-kicked off by a code-trace review on 2026-05-22 against v0.16.39.
-
-Phases:
-- P0 (shipped): PR #1335 — indexed watermark, transactional sync_state, bridge throttle, index prune
-- P1 (shipped): PR #1336 — unified Dexie version, singleton store, selection freshness gate, focus/online reconcile, recovery race fixes
-- P2 (open): Dexie liveQuery in thread pane, auth/workspace lifecycle clear, bridge wire-up + broadcast-direct apply
-
-Handoff doc: docs/plans/2026-05-23-inbox-cache-hardening-handoff.md
-```
+Filed on 2026-05-24 as **BORD-775 — Inbox Dexie cache hardening (P0 / P1 / P2)** on team BORD. Priority High, state In Progress. URL: <https://linear.app/gbvai/issue/BORD-775>.
 
 ### Children
 
-1. **`Inbox cache P0 hardening (PR #1335)`** — state `Done` (`bbb8623b-6133-4f1f-902e-7bd37d005425`). Priority 2. Reference commit `a266dc41`.
+| Ticket | Title | State | Priority |
+|---|---|---|---|
+| [BORD-776](https://linear.app/gbvai/issue/BORD-776) | Inbox cache P0 hardening (shipped) | Done | 2 |
+| [BORD-777](https://linear.app/gbvai/issue/BORD-777) | Inbox cache P1 hardening (shipped) | Done | 2 |
+| [BORD-778](https://linear.app/gbvai/issue/BORD-778) | Inbox cache P2-B: lifecycle hook on auth/workspace change (shipped) | Done | 3 |
+| [BORD-779](https://linear.app/gbvai/issue/BORD-779) | Inbox cache P2-C-1: bridge wire-up + LRU + observability (shipped) | Done | 3 |
+| [BORD-780](https://linear.app/gbvai/issue/BORD-780) | **Inbox cache P2-A: Dexie liveQuery in the thread pane** | Backlog | 3 |
+| [BORD-781](https://linear.app/gbvai/issue/BORD-781) | **Inbox cache P2-C-2: bridge dispose path + effect coupling + latency split + outcome field** | Backlog | 3 |
+| [BORD-782](https://linear.app/gbvai/issue/BORD-782) | Inbox cache P2-C-3: broadcast envelope payload-direct apply (Stage 2) | Backlog | 4 |
+| [BORD-783](https://linear.app/gbvai/issue/BORD-783) | **Inbox cache P2-D: cross-owner residue cleanup + long-session re-prune** | Backlog | 3 |
+| [BORD-784](https://linear.app/gbvai/issue/BORD-784) | Inbox cache P2-E: integration test for the lifecycle race | Backlog | 4 |
+| [BORD-785](https://linear.app/gbvai/issue/BORD-785) | Inbox cache P2-B-followup: always-mount InboxCacheLifecycle (defensive) | Backlog | 4 |
 
-2. **`Inbox cache P1: single Dexie-owned schema version`** — state `Done`. Priority 3. Reference commit `35c69a3c`.
+The epic was adversarially-reviewed before filing — review notes and the filing script live at `~/.hermes/profiles/sb2/work/inbox-cache-linear-filing/` for reference (priority bumps to P2-A/P2-C-2/P2-D from p=4 to p=3, AC sharpening on P2-A heap threshold, plus two scope additions found during review: P2-B-followup defensive-mount and P2-D Part B long-session re-prune).
 
-3. **`Inbox cache P1: singleton store per tab`** — state `Done`. Priority 3. Reference commit `35c69a3c`.
-
-4. **`Inbox cache P1: selection-effect freshness gate`** — state `Done`. Priority 3. Reference commit `35c69a3c`.
-
-5. **`Inbox cache P2: Dexie liveQuery in the thread pane`** — state `Backlog`. Priority 3. Description: copy §3.1 of this handoff.
-
-6. **`Inbox cache P2: lifecycle hook on auth/workspace change`** — state `Backlog`. Priority 4. Description: copy §3.2.
-
-7. **`Inbox cache P2: bridge applies broadcast payloads directly + queue-drop observability`** — state `Backlog`. Priority 4. Description: copy §3.3.
-
-GraphQL one-shot using the linear skill (parent first, capture UUID, then children with `parentId`). The `In Review` state UUID is `38f91c80-f38e-4f8d-bf20-70f65d7f5e22` and `Done` is `bbb8623b-6133-4f1f-902e-7bd37d005425` — both already in agent memory.
+**Note:** Linear does NOT auto-update parent state from child rollups. When all backlog children land, flip BORD-775 manually.
 
 ---
 
@@ -420,7 +404,7 @@ When resuming this work:
 
 1. Read this file first.
 2. Check `git log --oneline apps/app/lib/inbox-cache apps/app/components/inbox` for any drift since 2026-05-23.
-3. If filing the Linear epic now: §4 has the exact payload. Use the `linear` skill.
+3. The Linear epic is filed as **BORD-775** (§4 lists all 10 children with priorities and links).
 4. If picking up P2:
    - Decide on order. P2-B (lifecycle clear) is the smallest and lowest-risk — ship first.
    - P2-C (bridge wire-up) needs server-side coordination on the broadcast envelope shape. Talk to whoever owns `@repo/realtime` before locking the schema.
