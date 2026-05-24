@@ -23,6 +23,7 @@ type FakeDb = {
 	messages: Row[];
 	outbox_jobs: Row[];
 	templates: Row[];
+	template_versions: Row[];
 };
 
 const baseTimestamp = "2026-04-28T10:00:00.000Z";
@@ -38,6 +39,7 @@ const createFakeAdmin = (seed: Partial<FakeDb>) => {
 		messages: [],
 		outbox_jobs: [],
 		templates: [],
+		template_versions: [],
 		...seed,
 	};
 	const idCounters: Record<string, number> = {};
@@ -352,6 +354,29 @@ const createTemplate = (overrides: Row = {}): Row => ({
 	...overrides,
 });
 
+const createTemplateVersion = (overrides: Row = {}): Row => ({
+	id: "template-version-1",
+	workspace_id: "ws-1",
+	template_id: "template-1",
+	channel_id: "channel-1",
+	version_number: 1,
+	content_hash: "0123456789abcdef0123456789abcdef",
+	source: "meta",
+	components: [],
+	variables: [],
+	preview: "Versioned preview",
+	category: "utility",
+	locale: "it",
+	status: "approved",
+	meta_template_id: "meta-template-1",
+	source_metadata: {},
+	submitted_at: null,
+	approved_at: baseTimestamp,
+	created_at: baseTimestamp,
+	updated_at: baseTimestamp,
+	...overrides,
+});
+
 const createConversation = (overrides: Row = {}): Row => ({
 	id: "conversation-1",
 	workspace_id: "ws-1",
@@ -546,6 +571,63 @@ describe("resolveServiceWindowState", () => {
 });
 
 describe("loadMessageDispatchContext", () => {
+	it("uses the message-pinned template version instead of mutable current template state", async () => {
+		const { admin } = createFakeAdmin({
+			channels: [createChannel()],
+			contacts: [createContact()],
+			conversations: [createConversation()],
+			messages: [
+				createQueuedTemplateMessage({
+					template_version_id: "template-version-old",
+					payload: {
+						templateLocale: "it",
+						templateVersionId: "template-version-old",
+					},
+				}),
+			],
+			templates: [
+				createTemplate({
+					current_version_id: "template-version-new",
+					status: "paused",
+					locale: "en_US",
+				}),
+			],
+			template_versions: [
+				createTemplateVersion({
+					id: "template-version-old",
+					version_number: 1,
+					locale: "it",
+					status: "approved",
+					category: "utility",
+				}),
+				createTemplateVersion({
+					id: "template-version-new",
+					version_number: 2,
+					locale: "en_US",
+					status: "paused",
+					category: "marketing",
+				}),
+			],
+		});
+		const job = {
+			id: "job-1",
+			workspace_id: "ws-1",
+			payload: {
+				messageId: "message-1",
+				templateLocale: "it",
+				templateVersionId: "template-version-old",
+			} as Json,
+		} as SupabaseRow<"outbox_jobs">;
+
+		const context = await loadMessageDispatchContext(admin as never, job);
+
+		expect(context.message.template_version_id).toBe("template-version-old");
+		expect(context.templateVersion?.id).toBe("template-version-old");
+		expect(context.template?.status).toBe("approved");
+		expect(context.template?.locale).toBe("it");
+		expect(context.template?.category).toBe("utility");
+	});
+
 	it("fails closed when the only matching template belongs to a different WABA", async () => {
 		const { admin } = createFakeAdmin({
 			channels: [
@@ -1077,6 +1159,67 @@ describe("message provider status reconciliation", () => {
 });
 
 describe("appendOutboundMessageInSupabase", () => {
+	it("pins template sends to the immutable current template version at enqueue time", async () => {
+		const { admin, db } = createFakeAdmin({
+			channels: [createChannel()],
+			contacts: [createContact()],
+			conversations: [createConversation()],
+			templates: [
+				createTemplate({
+					current_version_id: "template-version-old",
+					name: "approved_template",
+					locale: "it",
+				}),
+			],
+			template_versions: [
+				createTemplateVersion({
+					id: "template-version-old",
+					version_number: 1,
+				}),
+				createTemplateVersion({
+					id: "template-version-new",
+					version_number: 2,
+					status: "approved",
+				}),
+			],
+		});
+
+		const result = await appendOutboundMessageInSupabase(
+			admin as never,
+			"conversation-1",
+			{
+				body: "Approved template",
+				sendMode: "template",
+				templateName: "approved_template",
+				templateLocale: "it",
+				clientMessageId: "template-send-1",
+			},
+			"ws-1",
+		);
+
+		expect(result?.templateName).toBe("approved_template");
+		expect(db.messages[0]).toMatchObject({
+			template_version_id: "template-version-old",
+			payload: expect.objectContaining({
+				templateVersionId: "template-version-old",
+			}),
+		});
+		expect(db.outbox_jobs[0]?.payload).toEqual(
+			expect.objectContaining({
+				templateVersionId: "template-version-old",
+			}),
+		);
+
+		db.templates[0].current_version_id = "template-version-new";
+		const context = await loadMessageDispatchContext(
+			admin as never,
+			db.outbox_jobs[0] as SupabaseRow<"outbox_jobs">,
+		);
+
+		expect(context.message.template_version_id).toBe("template-version-old");
+		expect(context.templateVersion?.id).toBe("template-version-old");
+	});
+
 	it("returns an existing outbound message for the same client message id", async () => {
 		const { admin, db } = createFakeAdmin({
 			channels: [createChannel()],

@@ -22,6 +22,7 @@ type FakeDb = {
 	outbox_jobs: Row[];
 	audit_logs: Row[];
 	templates: Row[];
+	template_versions: Row[];
 	contact_tag_links: Row[];
 	tags: Row[];
 };
@@ -68,6 +69,7 @@ const createFakeAdmin = (seed: Partial<FakeDb>) => {
 		outbox_jobs: [],
 		audit_logs: [],
 		templates: [],
+		template_versions: [],
 		contact_tag_links: [],
 		tags: [],
 		...seed,
@@ -355,9 +357,32 @@ const baseTemplate = {
 	components: [],
 	preview: "Ciao {{1}}, prenota il tuo viaggio.",
 	variables: [],
+	current_version_id: "template-version-1",
 	created_at: timestamp,
 	updated_at: timestamp,
 	last_synced_at: timestamp,
+};
+
+const baseTemplateVersion = {
+	id: "template-version-1",
+	workspace_id: "ws-1",
+	template_id: "template-1",
+	channel_id: "channel-1",
+	version_number: 1,
+	content_hash: "0123456789abcdef0123456789abcdef",
+	source: "meta",
+	components: [],
+	variables: [],
+	preview: "Ciao {{1}}, prenota il tuo viaggio.",
+	category: "marketing",
+	locale: "it_IT",
+	status: "approved",
+	meta_template_id: "meta-template-1",
+	source_metadata: {},
+	submitted_at: null,
+	approved_at: timestamp,
+	created_at: timestamp,
+	updated_at: timestamp,
 };
 
 const campaignRow = (overrides: Row = {}): Row => ({
@@ -771,6 +796,54 @@ describe("campaign adapters", () => {
 		});
 		expect(db.messages).toHaveLength(1);
 		expect(db.outbox_jobs).toHaveLength(1);
+	});
+
+	it("persists template version attribution on campaign messages, recipients, and outbox jobs", async () => {
+		const { admin, db } = createFakeAdmin({
+			campaigns: [{ ...baseCampaign, channel_id: "channel-1" }],
+			channels: [channelRow("channel-1", "waba-a")],
+			templates: [
+				{
+					...baseTemplate,
+					channel_id: "channel-1",
+					current_version_id: "template-version-old",
+				},
+			],
+			template_versions: [
+				{
+					...baseTemplateVersion,
+					id: "template-version-old",
+					version_number: 1,
+				},
+				{
+					...baseTemplateVersion,
+					id: "template-version-new",
+					version_number: 2,
+				},
+			],
+			contacts: [createContact("contact-1", "Maria Rossi")],
+			campaign_recipients: [createRecipient("recipient-1", "contact-1")],
+		});
+
+		await expect(
+			dispatchCampaignInSupabase(admin as never, "campaign-1", "ws-1"),
+		).resolves.toMatchObject({ dispatched: 1, failed: 0 });
+
+		expect(db.messages[0]).toMatchObject({
+			template_version_id: "template-version-old",
+			payload: expect.objectContaining({
+				templateVersionId: "template-version-old",
+			}),
+		});
+		expect(db.campaign_recipients[0]).toMatchObject({
+			template_version_id: "template-version-old",
+		});
+		expect(db.outbox_jobs[0]?.payload).toEqual(
+			expect.objectContaining({ templateVersionId: "template-version-old" }),
+		);
+
+		db.templates[0].current_version_id = "template-version-new";
+		expect(db.messages[0].template_version_id).toBe("template-version-old");
 	});
 
 	it("dispatches legacy templates without channel ownership metadata", async () => {

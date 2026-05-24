@@ -2,6 +2,12 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.16.43 — 2026-05-24
+
+- **feat(database):** attribute outbound WhatsApp template sends to immutable `template_version_id` at enqueue/materialization time for one-off, transactional API, and campaign sends.
+- **fix(worker):** dispatch now prefers the message-pinned template version instead of re-inferring from mutable `templates.current_version_id`, preserving historical send attribution after template drift.
+- **security(db):** add same-workspace validation triggers for message and campaign-recipient template version references.
+
 ## v0.16.42 — 2026-05-24
 
 - **feat(database):** preserve Meta template lifecycle and version events in durable `template_version_events` history, including status, quality, component, category, and correct-category-detection webhooks.
