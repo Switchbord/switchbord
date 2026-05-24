@@ -139,9 +139,9 @@ export const collectTemplateChanges = (
 };
 
 /**
- * Find the local `templates` row for a given locator.  Prefer matching by
- * `(workspace_id, meta_template_id)` when available; fall back to
- * `(workspace_id, name, locale)` which is the unique key on the table.
+ * Find the local `templates` row for a given locator. Prefer matching by
+ * `(workspace_id, meta_template_id)` when available; fall back to the first
+ * `(workspace_id, name, locale)` match for legacy payloads that omit a Meta ID.
  */
 const findExistingTemplate = async (
 	admin: SupabaseClient<Database>,
@@ -382,8 +382,8 @@ export interface ProcessTemplateChangesResult {
  * this returns `{ processed: 0, skipped: 0, fields: [] }` and does nothing.
  *
  * Idempotent on replay: audit entries are deduped by (workspace_id,
- * webhook_event_id, action); template updates are upserts keyed on the
- * unique `(workspace_id, name, locale)` index (or `meta_template_id`).
+ * webhook_event_id, action); template updates prefer `meta_template_id` and
+ * fall back to name+locale when older payloads omit the Meta ID.
  */
 export const processTemplateFieldChangesInSupabase = async (
 	admin: SupabaseClient<Database>,

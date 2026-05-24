@@ -2,6 +2,11 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.16.40 — 2026-05-24
+
+- **feat(database):** BORD-758 adds an immutable `template_versions` foundation, `templates.current_version_id`, scoped version RLS, version immutability guards, current-version scope validation, and deterministic content hashes for versioned WhatsApp template history.
+- **feat(templates):** create and Meta-sync template paths now create/reuse version records so future template performance analytics can attribute sends to exact template content.
+
 ## v0.16.39 — 2026-05-22
 
 - **fix(security):** align the Nosecone report-only CSP with the app enforcement policy for PostHog, Fingerprint, Sentry, Meta Pixel, Supabase realtime websockets, and blob workers so Sentry stops receiving false-positive report-only violations while the enforced policy remains unchanged.

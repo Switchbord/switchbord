@@ -1,5 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { syncTemplatesFromMetaInSupabase } from "./templates";
+import {
+	computeTemplateContentHash,
+	createTemplateInSupabase,
+	syncTemplatesFromMetaInSupabase,
+} from "./templates";
 
 const fetchMetaTemplatesMock = vi.hoisted(() => vi.fn());
 const readWorkspaceSecretMock = vi.hoisted(() => vi.fn());
@@ -22,6 +26,7 @@ type FakeRow = Record<string, unknown>;
 type FakeDb = {
 	channels: FakeRow[];
 	templates: FakeRow[];
+	template_versions: FakeRow[];
 	workspaces: FakeRow[];
 };
 
@@ -31,6 +36,7 @@ const createFakeAdmin = (seed: Partial<FakeDb>) => {
 	const db: FakeDb = {
 		channels: [],
 		templates: [],
+		template_versions: [],
 		workspaces: [],
 		...seed,
 	};
@@ -50,6 +56,14 @@ const createFakeAdmin = (seed: Partial<FakeDb>) => {
 
 		select(_clause = "*") {
 			return this;
+		}
+
+		maybeSingle() {
+			return Promise.resolve({ data: this.rows()[0] ?? null, error: null });
+		}
+
+		single() {
+			return Promise.resolve({ data: this.rows()[0] ?? null, error: null });
 		}
 
 		eq(column: string, value: unknown) {
@@ -87,14 +101,6 @@ const createFakeAdmin = (seed: Partial<FakeDb>) => {
 
 		update(patch: FakeRow) {
 			return new UpdateQuery(this.table, this.filters, patch);
-		}
-
-		maybeSingle() {
-			return Promise.resolve({ data: this.rows()[0] ?? null, error: null });
-		}
-
-		single() {
-			return Promise.resolve({ data: this.rows()[0] ?? null, error: null });
 		}
 
 		// biome-ignore lint/suspicious/noThenProperty: fake Supabase query builders are awaitable in adapter tests.
@@ -155,15 +161,39 @@ const createFakeAdmin = (seed: Partial<FakeDb>) => {
 			return this;
 		}
 
+		select(_clause = "*") {
+			return this;
+		}
+
+		maybeSingle() {
+			return Promise.resolve({
+				data: this.updatedRows()[0] ?? null,
+				error: null,
+			});
+		}
+
+		single() {
+			return Promise.resolve({
+				data: this.updatedRows()[0] ?? null,
+				error: null,
+			});
+		}
+
 		// biome-ignore lint/suspicious/noThenProperty: fake Supabase mutation builders are awaitable in adapter tests.
 		then(resolve: (value: { data: FakeRow[]; error: null }) => unknown) {
+			return Promise.resolve({ data: this.updatedRows(), error: null }).then(
+				resolve,
+			);
+		}
+
+		private updatedRows() {
 			const updated = db[this.table].filter((row) =>
 				this.filters.every((filter) => filter(row)),
 			);
 			for (const row of updated) {
 				Object.assign(row, this.patch);
 			}
-			return Promise.resolve({ data: updated, error: null }).then(resolve);
+			return updated;
 		}
 	}
 
@@ -235,6 +265,85 @@ beforeEach(() => {
 	readWorkspaceSecretMock.mockResolvedValue("meta-token");
 });
 
+describe("template version helpers", () => {
+	it("computes a stable hash that changes when components, preview, or variables differ", () => {
+		const base = {
+			metaTemplateId: null,
+			name: "order_update",
+			locale: "en_US",
+			category: "utility",
+			status: "draft",
+			components: [{ type: "BODY", text: "Hello {{1}}" }],
+			variables: ["{{1}}"],
+			preview: "Hello {{1}}",
+		} as const;
+
+		const baseHash = computeTemplateContentHash(base);
+
+		expect(baseHash).toMatch(/^[a-f0-9]{32}$/);
+		expect(computeTemplateContentHash(base)).toBe(baseHash);
+		expect(
+			computeTemplateContentHash({
+				...base,
+				components: [{ type: "BODY", text: "Hi {{1}}" }],
+			}),
+		).not.toBe(baseHash);
+		expect(
+			computeTemplateContentHash({ ...base, preview: "Different preview" }),
+		).not.toBe(baseHash);
+		expect(
+			computeTemplateContentHash({ ...base, variables: ["{{1}}", "{{2}}"] }),
+		).not.toBe(baseHash);
+	});
+});
+
+describe("createTemplateInSupabase", () => {
+	it("creates an initial immutable version and stores it as the current template version", async () => {
+		const { admin, db } = createFakeAdmin({
+			workspaces: [createWorkspace()],
+			channels: [createChannel()],
+		});
+
+		const template = await createTemplateInSupabase(admin as never, {
+			workspaceId: "ws-1",
+			name: "order_update",
+			category: "UTILITY",
+			bodyText: "Hello {{1}}",
+			headerText: "Order update",
+			footerText: "Thanks",
+		});
+
+		expect(db.template_versions).toHaveLength(1);
+		const version = db.template_versions[0];
+		expect(version).toMatchObject({
+			workspace_id: "ws-1",
+			template_id: template.id,
+			channel_id: "channel-b",
+			version_number: 1,
+			source: "switchbord",
+			category: "utility",
+			locale: "en_US",
+			status: "draft",
+			preview: "Hello {{1}}",
+			variables: ["{{1}}"],
+		});
+		expect(version.content_hash).toBe(
+			computeTemplateContentHash({
+				metaTemplateId: null,
+				name: "order_update",
+				locale: "en_US",
+				category: "utility",
+				status: "draft",
+				components: version.components,
+				variables: ["{{1}}"],
+				preview: "Hello {{1}}",
+			}),
+		);
+		expect(version.content_hash).toMatch(/^[a-f0-9]{32}$/);
+		expect(db.templates[0]?.current_version_id).toBe(version.id);
+	});
+});
+
 describe("syncTemplatesFromMetaInSupabase", () => {
 	it("does not update same-name templates scoped to a different WABA", async () => {
 		fetchMetaTemplatesMock.mockResolvedValue([createMetaTemplate()]);
@@ -268,6 +377,81 @@ describe("syncTemplatesFromMetaInSupabase", () => {
 		expect(fetchMetaTemplatesMock).toHaveBeenCalledWith({
 			accessToken: "meta-token",
 			wabaId: "waba-b",
+		});
+	});
+
+	it("reuses an existing template version for unchanged Meta syncs", async () => {
+		fetchMetaTemplatesMock.mockResolvedValue([createMetaTemplate()]);
+		const template = createTemplate({
+			id: "template-b",
+			channel_id: "channel-b",
+			meta_template_id: "meta-b",
+			components: [{ type: "BODY", text: "Ciao {{1}}" }],
+			variables: ["{{1}}"],
+			preview: "Ciao {{1}}",
+		});
+		const existingHash = computeTemplateContentHash({
+			metaTemplateId: "meta-b",
+			name: "shared_template",
+			locale: "it",
+			category: "utility",
+			status: "approved",
+			components: template.components,
+			variables: ["{{1}}"],
+			preview: "Ciao {{1}}",
+		});
+		template.current_version_id = "version-existing";
+		const { admin, db } = createFakeAdmin({
+			workspaces: [createWorkspace()],
+			channels: [createChannel()],
+			templates: [template],
+			template_versions: [
+				{
+					id: "version-existing",
+					workspace_id: "ws-1",
+					template_id: "template-b",
+					channel_id: "channel-b",
+					version_number: 1,
+					content_hash: existingHash,
+					source: "backfill",
+				},
+			],
+		});
+
+		const summary = await syncTemplatesFromMetaInSupabase(
+			admin as never,
+			"ws-1",
+		);
+
+		expect(summary).toEqual({ added: 0, updated: 0, unchanged: 1, total: 1 });
+		expect(db.template_versions).toHaveLength(1);
+		expect(db.templates[0]?.current_version_id).toBe("version-existing");
+	});
+
+	it("creates an immutable version for templates inserted from Meta sync", async () => {
+		fetchMetaTemplatesMock.mockResolvedValue([createMetaTemplate()]);
+		const { admin, db } = createFakeAdmin({
+			workspaces: [createWorkspace()],
+			channels: [createChannel()],
+		});
+
+		const summary = await syncTemplatesFromMetaInSupabase(
+			admin as never,
+			"ws-1",
+		);
+
+		expect(summary).toEqual({ added: 1, updated: 0, unchanged: 0, total: 1 });
+		expect(db.template_versions).toHaveLength(1);
+		expect(db.templates[0]?.current_version_id).toBe(
+			db.template_versions[0]?.id,
+		);
+		expect(db.template_versions[0]).toMatchObject({
+			workspace_id: "ws-1",
+			template_id: db.templates[0]?.id,
+			channel_id: "channel-b",
+			version_number: 1,
+			source: "meta",
+			meta_template_id: "meta-b",
 		});
 	});
 

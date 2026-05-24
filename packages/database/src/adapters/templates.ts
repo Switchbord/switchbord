@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import type { Template } from "@repo/domain";
 import { fetchMetaTemplates } from "@repo/whatsapp";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -98,6 +99,192 @@ export const listTemplatesFromSupabase = async (
 		safeLimit,
 		offset,
 	);
+};
+
+type TemplateVersionSource =
+	| "switchbord"
+	| "meta"
+	| "git"
+	| "import"
+	| "backfill";
+type TemplateVersionCategory = "marketing" | "utility" | "authentication";
+type TemplateVersionStatus =
+	| "draft"
+	| "pending_approval"
+	| "approved"
+	| "rejected"
+	| "paused"
+	| "disabled";
+
+export type TemplateVersionHashInput = {
+	readonly metaTemplateId?: string | null;
+	readonly name: string;
+	readonly locale: string;
+	readonly category: TemplateVersionCategory;
+	readonly status: TemplateVersionStatus;
+	readonly components: unknown;
+	readonly variables: readonly string[];
+	readonly preview: string;
+};
+
+type InitialTemplateVersionInput = TemplateVersionHashInput & {
+	readonly workspaceId: string;
+	readonly templateId: string;
+	readonly channelId?: string | null;
+	readonly source?: TemplateVersionSource;
+	readonly sourceMetadata?: Record<string, unknown>;
+};
+
+const normalizeForHash = (value: unknown): unknown => {
+	if (Array.isArray(value)) {
+		return value.map((entry) => normalizeForHash(entry));
+	}
+	if (value && typeof value === "object") {
+		return Object.fromEntries(
+			Object.entries(value as Record<string, unknown>)
+				.filter(([, entry]) => entry !== undefined)
+				.sort(([left], [right]) => left.localeCompare(right))
+				.map(([key, entry]) => [key, normalizeForHash(entry)]),
+		);
+	}
+	return value ?? null;
+};
+
+export const canonicalizeTemplateVersionInput = (
+	input: TemplateVersionHashInput,
+): string =>
+	[
+		input.metaTemplateId ?? "",
+		input.name,
+		input.locale,
+		input.category,
+		input.status,
+		JSON.stringify(normalizeForHash(input.components ?? [])),
+		[...input.variables].join(","),
+		input.preview,
+	].join("|");
+
+export const computeTemplateContentHash = (
+	input: TemplateVersionHashInput,
+): string =>
+	createHash("md5")
+		.update(canonicalizeTemplateVersionInput(input))
+		.digest("hex");
+
+export const createInitialTemplateVersionInSupabase = async (
+	admin: SupabaseClient<Database>,
+	input: InitialTemplateVersionInput,
+): Promise<{ readonly id: string; readonly content_hash: string }> => {
+	const templateResult = await admin
+		.from("templates")
+		.select("id")
+		.eq("id", input.templateId)
+		.eq("workspace_id", input.workspaceId)
+		.maybeSingle();
+
+	if (templateResult.error) {
+		throw new Error(
+			`validate template workspace ${input.templateId}: ${templateResult.error.message}`,
+		);
+	}
+	if (!templateResult.data) {
+		throw new Error("template_version_workspace_mismatch");
+	}
+
+	const contentHash = computeTemplateContentHash(input);
+	const now = nowIso();
+
+	// BORD-758: template_versions/current_version_id are new schema objects; cast
+	// until generated Supabase types are refreshed in a follow-up.
+	// biome-ignore lint/suspicious/noExplicitAny: template_versions awaits generated Supabase types
+	const existingVersionResult = await (admin as any)
+		.from("template_versions")
+		.select("id, content_hash")
+		.eq("workspace_id", input.workspaceId)
+		.eq("template_id", input.templateId)
+		.eq("content_hash", contentHash)
+		.maybeSingle();
+
+	if (existingVersionResult.error) {
+		throw new Error(
+			`load existing template version ${input.templateId}: ${existingVersionResult.error.message}`,
+		);
+	}
+
+	let version = existingVersionResult.data as {
+		readonly id: string;
+		readonly content_hash: string;
+	} | null;
+
+	if (!version) {
+		// BORD-758: template_versions awaits generated Supabase types.
+		// biome-ignore lint/suspicious/noExplicitAny: template_versions awaits generated Supabase types
+		const latestVersionResult = await (admin as any)
+			.from("template_versions")
+			.select("version_number")
+			.eq("template_id", input.templateId)
+			.order("version_number", { ascending: false })
+			.limit(1)
+			.maybeSingle();
+
+		if (latestVersionResult.error) {
+			throw new Error(
+				`load latest template version ${input.templateId}: ${latestVersionResult.error.message}`,
+			);
+		}
+
+		const nextVersionNumber =
+			Number(latestVersionResult.data?.version_number ?? 0) + 1;
+		// BORD-758: template_versions awaits generated Supabase types.
+		// biome-ignore lint/suspicious/noExplicitAny: template_versions awaits generated Supabase types
+		const versionResult = await (admin as any)
+			.from("template_versions")
+			.insert({
+				workspace_id: input.workspaceId,
+				template_id: input.templateId,
+				channel_id: input.channelId ?? null,
+				version_number: nextVersionNumber,
+				content_hash: contentHash,
+				source: input.source ?? "switchbord",
+				components: input.components as Json,
+				variables: [...input.variables],
+				preview: input.preview,
+				category: input.category,
+				locale: input.locale,
+				status: input.status,
+				meta_template_id: input.metaTemplateId ?? null,
+				source_metadata: (input.sourceMetadata ?? {}) as Json,
+				created_at: now,
+				updated_at: now,
+			})
+			.select("id, content_hash")
+			.single();
+
+		if (versionResult.error) {
+			throw new Error(
+				`create initial template version ${input.templateId}: ${versionResult.error.message}`,
+			);
+		}
+		version = versionResult.data as {
+			readonly id: string;
+			readonly content_hash: string;
+		};
+	}
+	// BORD-758: current_version_id awaits generated Supabase types.
+	// biome-ignore lint/suspicious/noExplicitAny: current_version_id awaits generated Supabase types
+	const updateResult = await (admin as any)
+		.from("templates")
+		.update({ current_version_id: version.id, updated_at: now })
+		.eq("id", input.templateId)
+		.eq("workspace_id", input.workspaceId);
+
+	if (updateResult.error) {
+		throw new Error(
+			`set current template version ${input.templateId}: ${updateResult.error.message}`,
+		);
+	}
+
+	return version;
 };
 
 export const createTemplateInSupabase = async (
@@ -215,7 +402,25 @@ export const createTemplateInSupabase = async (
 		);
 	}
 
-	return mapTemplateRow(insertResult.data);
+	const version = await createInitialTemplateVersionInSupabase(admin, {
+		workspaceId: resolvedWorkspaceId,
+		templateId: insertResult.data.id,
+		channelId,
+		name: insertResult.data.name,
+		locale: insertResult.data.locale,
+		category: insertResult.data.category,
+		status: insertResult.data.status,
+		components,
+		variables,
+		preview,
+		metaTemplateId: insertResult.data.meta_template_id,
+		source: "switchbord",
+	});
+
+	return mapTemplateRow({
+		...insertResult.data,
+		current_version_id: version.id,
+	} as TemplateRow);
 };
 
 export const mapMetaCategoryToLocal = (
@@ -411,23 +616,81 @@ export const syncTemplatesFromMetaInSupabase = async (
 		const existing = existingMap.get(key);
 		const category = mapMetaCategoryToLocal(metaTemplate.category);
 		const status = mapMetaStatusToLocal(metaTemplate.status);
-		const preview = extractPreviewFromComponents(
-			metaTemplate.components as unknown as readonly Record<string, unknown>[],
-		);
-		const variables = extractVariablesFromComponents(
-			metaTemplate.components as unknown as readonly Record<string, unknown>[],
-		);
+		const componentRecords =
+			metaTemplate.components as unknown as readonly Record<string, unknown>[];
+		const preview = extractPreviewFromComponents(componentRecords);
+		const variables = extractVariablesFromComponents(componentRecords);
 		const components = metaTemplate.components as unknown as Json;
 
 		if (existing) {
-			// Check if anything changed
+			const nextHash = computeTemplateContentHash({
+				metaTemplateId: metaTemplate.id,
+				name: existing.name,
+				locale: existing.locale,
+				category,
+				status,
+				components: componentRecords,
+				variables,
+				preview,
+			});
 			if (
 				existing.status === status &&
-				existing.meta_template_id === metaTemplate.id
+				existing.meta_template_id === metaTemplate.id &&
+				computeTemplateContentHash({
+					metaTemplateId: existing.meta_template_id,
+					name: existing.name,
+					locale: existing.locale,
+					category: existing.category,
+					status: existing.status,
+					components: existing.components,
+					variables: existing.variables,
+					preview: existing.preview,
+				}) === nextHash
 			) {
+				await createInitialTemplateVersionInSupabase(admin, {
+					workspaceId: resolvedWorkspaceId,
+					templateId: existing.id,
+					channelId: existing.channel_id,
+					name: existing.name,
+					locale: existing.locale,
+					category: existing.category,
+					status: existing.status,
+					components: existing.components,
+					variables: existing.variables,
+					preview: existing.preview,
+					metaTemplateId: existing.meta_template_id,
+					source: "meta",
+				});
 				unchanged++;
 			} else {
-				const updateResult = await admin
+				const nextTemplate = {
+					...existing,
+					category,
+					status,
+					preview,
+					variables,
+					components,
+					meta_template_id: metaTemplate.id,
+					last_synced_at: now,
+					updated_at: now,
+				};
+				await createInitialTemplateVersionInSupabase(admin, {
+					workspaceId: resolvedWorkspaceId,
+					templateId: nextTemplate.id,
+					channelId: nextTemplate.channel_id,
+					name: nextTemplate.name,
+					locale: nextTemplate.locale,
+					category: nextTemplate.category,
+					status: nextTemplate.status,
+					components: nextTemplate.components,
+					variables: nextTemplate.variables,
+					preview: nextTemplate.preview,
+					metaTemplateId: nextTemplate.meta_template_id,
+					source: "meta",
+				});
+				// BORD-758: current_version_id/version trigger columns await generated Supabase types.
+				// biome-ignore lint/suspicious/noExplicitAny: current_version_id awaits generated Supabase types
+				const updateResult = await (admin as any)
 					.from("templates")
 					.update({
 						category,
@@ -439,7 +702,8 @@ export const syncTemplatesFromMetaInSupabase = async (
 						last_synced_at: now,
 						updated_at: now,
 					})
-					.eq("id", existing.id);
+					.eq("id", existing.id)
+					.eq("workspace_id", resolvedWorkspaceId);
 				if (updateResult.error) {
 					throw new Error(
 						`update template ${existing.id}: ${updateResult.error.message}`,
@@ -448,24 +712,42 @@ export const syncTemplatesFromMetaInSupabase = async (
 				updated++;
 			}
 		} else {
-			const insertResult = await admin.from("templates").insert({
-				workspace_id: resolvedWorkspaceId,
-				channel_id: channelId,
-				name: metaTemplate.name,
-				locale: metaTemplate.language,
-				category,
-				status,
-				preview,
-				variables,
-				components,
-				meta_template_id: metaTemplate.id,
-				last_synced_at: now,
-			});
+			const insertResult = await admin
+				.from("templates")
+				.insert({
+					workspace_id: resolvedWorkspaceId,
+					channel_id: channelId,
+					name: metaTemplate.name,
+					locale: metaTemplate.language,
+					category,
+					status,
+					preview,
+					variables,
+					components,
+					meta_template_id: metaTemplate.id,
+					last_synced_at: now,
+				})
+				.select("*")
+				.single();
 			if (insertResult.error) {
 				throw new Error(
 					`insert template ${metaTemplate.name}: ${insertResult.error.message}`,
 				);
 			}
+			await createInitialTemplateVersionInSupabase(admin, {
+				workspaceId: resolvedWorkspaceId,
+				templateId: insertResult.data.id,
+				channelId: insertResult.data.channel_id,
+				name: insertResult.data.name,
+				locale: insertResult.data.locale,
+				category: insertResult.data.category,
+				status: insertResult.data.status,
+				components: insertResult.data.components,
+				variables: insertResult.data.variables,
+				preview: insertResult.data.preview,
+				metaTemplateId: insertResult.data.meta_template_id,
+				source: "meta",
+			});
 			added++;
 		}
 	}
