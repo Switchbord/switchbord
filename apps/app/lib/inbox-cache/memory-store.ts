@@ -13,6 +13,7 @@ import type {
 	InboxCacheSyncStateRecord,
 	LatestMessageWatermark,
 	MessagePageCursor,
+	PruneForeignOwnersStoreResult,
 } from "./types";
 
 export class MemoryInboxCacheStore implements InboxCacheStore {
@@ -317,6 +318,41 @@ export class MemoryInboxCacheStore implements InboxCacheStore {
 				this.operators.delete(key);
 			}
 		}
+	}
+
+	// BORD-512 P2-D: parity implementation for the in-memory store.
+	// Production traffic uses the Dexie store; this exists for tests
+	// and for the non-Dexie fallback path (private/incognito mode or
+	// when IndexedDB is unavailable).
+	async pruneForeignOwners({
+		keepCacheOwnerId,
+	}: {
+		keepCacheOwnerId: string;
+	}): Promise<PruneForeignOwnersStoreResult> {
+		const deletedFromMap = <T extends { readonly cacheOwnerId: string }>(
+			map: Map<string, T>,
+		): number => {
+			let count = 0;
+			for (const [key, record] of map) {
+				if (record.cacheOwnerId !== keepCacheOwnerId) {
+					map.delete(key);
+					count += 1;
+				}
+			}
+			return count;
+		};
+		const deletedConversations = deletedFromMap(this.conversations);
+		const deletedMessages = deletedFromMap(this.messages);
+		const deletedSyncStates = deletedFromMap(this.syncStates);
+		const deletedOperators = deletedFromMap(this.operators);
+		const deletedMetadata = deletedFromMap(this.metadata);
+		return {
+			deletedConversations,
+			deletedMessages,
+			deletedSyncStates,
+			deletedOperators,
+			deletedMetadata,
+		};
 	}
 
 	async getSnapshot(): Promise<InboxCacheStoreSnapshot> {

@@ -12,6 +12,7 @@ import type {
 	InboxCacheStoreSnapshot,
 	InboxCacheSyncStateRecord,
 	LatestMessageWatermark,
+	PruneForeignOwnersStoreResult,
 } from "./types";
 import { INBOX_CACHE_VERSION } from "./types";
 
@@ -37,6 +38,10 @@ export interface InboxCacheClearEventPayload {
 	// are emitted by the lifecycle hook (use-cache-lifecycle.ts) when
 	// the operator-app shell observes an auth or workspace transition
 	// and explicitly clears the previous scope's cache.
+	// BORD-512 P2-D: `foreign_owner_residue` is emitted by
+	// `pruneForeignOwners` (prune.ts) when the lifecycle hook's cold-
+	// mount / periodic-prune passes evict on-disk data belonging to a
+	// different `cacheOwnerId` than the currently-active operator.
 	readonly clear_reason:
 		| "schema_bump"
 		| "manual"
@@ -44,7 +49,8 @@ export interface InboxCacheClearEventPayload {
 		| "version_error"
 		| "signed_out"
 		| "user_switch"
-		| "workspace_switch";
+		| "workspace_switch"
+		| "foreign_owner_residue";
 	readonly previous_schema_version: number;
 	readonly next_schema_version: number;
 	// Optional Dexie error class name when `clear_reason === "version_error"`.
@@ -565,6 +571,91 @@ export class DexieInboxCacheStore implements InboxCacheStore {
 
 	async clearWorkspace(scope: InboxCacheScope): Promise<void> {
 		await this.clearWorkspaceInternal(scope);
+	}
+
+	// BORD-512 P2-D: cross-owner residue cleanup. Deletes every row
+	// in every table whose `cacheOwnerId` is NOT the currently-active
+	// operator. Runs transactionally so a partial failure doesn't
+	// leave the DB half-pruned.
+	//
+	// Implementation note: Dexie's `where("cacheOwnerId").notEqual(...)`
+	// requires a standalone index on the field. The v3 schema only has
+	// compound indexes leading with `cacheOwnerId`. A v4 stores-only
+	// upgrade adding the standalone index would work (the v2→v3 pattern
+	// above is exactly that — no wipe, no `.upgrade()` callback). The
+	// reason we don't do it here is that even with the index,
+	// `.notEqual` still walks the cacheOwnerId index minus one bucket;
+	// for the rare-cleanup cadence (cold mount + once-per-hour periodic)
+	// the saved cost vs `toCollection().filter(...).delete()` is
+	// negligible. Production tables stay bounded by `pruneWorkspaceCache`
+	// caps (~125K message rows worst-case at 250 conversations × 500
+	// messages each); a primary-key cursor scan is ~200–500ms on a low-
+	// end laptop. Acceptable for best-effort, void-fired cleanup; the
+	// transaction's `rw` lock on these 5 tables will queue concurrent
+	// writes during the scan, so a follow-up to wrap in
+	// `requestIdleCallback` may be worth it if telemetry shows
+	// contention. See BORD-775 follow-up.
+	async pruneForeignOwners({
+		keepCacheOwnerId,
+	}: {
+		keepCacheOwnerId: string;
+	}): Promise<PruneForeignOwnersStoreResult> {
+		// Use a synthetic scope to drive ensureReady's open-failure
+		// recovery path. The cross-owner operation is global, but
+		// ensureReady is keyed per scope; pinning to the keep operator
+		// gives us a stable key that won't collide with real scopes
+		// (workspaceId is empty which production scopes never have).
+		await this.ensureReady({
+			workspaceId: "",
+			cacheOwnerId: keepCacheOwnerId,
+		});
+		return this.db.transaction(
+			"rw",
+			[
+				this.db.conversations,
+				this.db.messages,
+				this.db.sync_state,
+				this.db.operators,
+				this.db.cache_metadata,
+			],
+			async () => {
+				const [
+					deletedConversations,
+					deletedMessages,
+					deletedSyncStates,
+					deletedOperators,
+					deletedMetadata,
+				] = await Promise.all([
+					this.db.conversations
+						.toCollection()
+						.filter((row) => row.cacheOwnerId !== keepCacheOwnerId)
+						.delete(),
+					this.db.messages
+						.toCollection()
+						.filter((row) => row.cacheOwnerId !== keepCacheOwnerId)
+						.delete(),
+					this.db.sync_state
+						.toCollection()
+						.filter((row) => row.cacheOwnerId !== keepCacheOwnerId)
+						.delete(),
+					this.db.operators
+						.toCollection()
+						.filter((row) => row.cacheOwnerId !== keepCacheOwnerId)
+						.delete(),
+					this.db.cache_metadata
+						.toCollection()
+						.filter((row) => row.cacheOwnerId !== keepCacheOwnerId)
+						.delete(),
+				]);
+				return {
+					deletedConversations,
+					deletedMessages,
+					deletedSyncStates,
+					deletedOperators,
+					deletedMetadata,
+				};
+			},
+		);
 	}
 
 	private async clearWorkspaceInternal(scope: InboxCacheScope): Promise<void> {

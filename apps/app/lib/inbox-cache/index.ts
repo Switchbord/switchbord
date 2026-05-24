@@ -72,7 +72,11 @@ export {
 	INBOX_CACHE_BRIDGE_LRU_EVICT_EVENT,
 	INBOX_CACHE_BRIDGE_QUEUE_DROP_EVENT,
 } from "./posthog";
-export { clearWorkspaceCache, pruneWorkspaceCache } from "./prune";
+export {
+	clearWorkspaceCache,
+	pruneForeignOwners,
+	pruneWorkspaceCache,
+} from "./prune";
 export type {
 	ConversationScope,
 	GetMessagesPageInput,
@@ -87,6 +91,9 @@ export type {
 	InboxCacheSyncStateRecord,
 	LatestMessageWatermark,
 	MessagePageCursor,
+	PruneForeignOwnersInput,
+	PruneForeignOwnersResult,
+	PruneForeignOwnersStoreResult,
 	PruneWorkspaceCacheResult,
 } from "./types";
 export { INBOX_CACHE_VERSION } from "./types";

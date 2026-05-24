@@ -588,4 +588,209 @@ describe("DexieInboxCacheStore", () => {
 		});
 		expect(messages.map((m) => m.messageId)).toEqual(["msg-1"]);
 	});
+
+	// BORD-783 P2-D Part A: pruneForeignOwners deletes all rows whose
+	// cacheOwnerId !== keepCacheOwnerId, leaves the keep owner untouched.
+	it("pruneForeignOwners deletes foreign-owner rows and preserves the keep owner (BORD-783)", async () => {
+		// Seed: two messages — one for OWNER_A (the keep operator),
+		// one for OWNER_B (foreign owner who left residue behind).
+		await store.upsertMessages([
+			buildMessage({
+				id: "owner-a-msg",
+				createdAt: "2026-04-29T10:00:00.000Z",
+				cacheOwnerId: OWNER_A,
+			}),
+			buildMessage({
+				id: "owner-b-msg",
+				createdAt: "2026-04-29T11:00:00.000Z",
+				cacheOwnerId: OWNER_B,
+			}),
+		]);
+
+		// Also seed a sync_state row for each owner so we can confirm
+		// the cross-owner delete extends to all tables.
+		await store.upsertSyncState({
+			scopeKey: scopeKey({
+				workspaceId: WORKSPACE_A,
+				cacheOwnerId: OWNER_A,
+			}),
+			key: conversationKey({
+				workspaceId: WORKSPACE_A,
+				cacheOwnerId: OWNER_A,
+				conversationId: CONVERSATION_1,
+			}),
+			conversationKey: conversationKey({
+				workspaceId: WORKSPACE_A,
+				cacheOwnerId: OWNER_A,
+				conversationId: CONVERSATION_1,
+			}),
+			workspaceId: WORKSPACE_A,
+			cacheOwnerId: OWNER_A,
+			conversationId: CONVERSATION_1,
+			lastSyncedAt: "2026-04-29T10:00:00.000Z",
+		});
+		await store.upsertSyncState({
+			scopeKey: scopeKey({
+				workspaceId: WORKSPACE_A,
+				cacheOwnerId: OWNER_B,
+			}),
+			key: conversationKey({
+				workspaceId: WORKSPACE_A,
+				cacheOwnerId: OWNER_B,
+				conversationId: CONVERSATION_1,
+			}),
+			conversationKey: conversationKey({
+				workspaceId: WORKSPACE_A,
+				cacheOwnerId: OWNER_B,
+				conversationId: CONVERSATION_1,
+			}),
+			workspaceId: WORKSPACE_A,
+			cacheOwnerId: OWNER_B,
+			conversationId: CONVERSATION_1,
+			lastSyncedAt: "2026-04-29T11:00:00.000Z",
+		});
+
+		const result = await (
+			store as unknown as {
+				pruneForeignOwners: (input: { keepCacheOwnerId: string }) => Promise<{
+					deletedMessages: number;
+					deletedSyncStates: number;
+				}>;
+			}
+		).pruneForeignOwners({ keepCacheOwnerId: OWNER_A });
+
+		// One message and one sync_state row deleted (the OWNER_B rows).
+		expect(result.deletedMessages).toBe(1);
+		expect(result.deletedSyncStates).toBe(1);
+
+		// OWNER_A's rows survive.
+		const keepMessages = await store.getMessages({
+			workspaceId: WORKSPACE_A,
+			cacheOwnerId: OWNER_A,
+		});
+		expect(keepMessages.map((m) => m.messageId)).toEqual(["owner-a-msg"]);
+
+		// OWNER_B's rows are gone.
+		const foreignMessages = await store.getMessages({
+			workspaceId: WORKSPACE_A,
+			cacheOwnerId: OWNER_B,
+		});
+		expect(foreignMessages).toEqual([]);
+	});
+
+	// BORD-783 P2-D Part A: pruneForeignOwners is a no-op when the
+	// store has no foreign-owner rows. Returns zero counts without
+	// touching the keep operator.
+	it("pruneForeignOwners returns zero counts when there is no foreign-owner residue (BORD-783)", async () => {
+		await store.upsertMessages([
+			buildMessage({
+				id: "owner-a-msg",
+				createdAt: "2026-04-29T10:00:00.000Z",
+				cacheOwnerId: OWNER_A,
+			}),
+		]);
+		const result = await (
+			store as unknown as {
+				pruneForeignOwners: (input: { keepCacheOwnerId: string }) => Promise<{
+					deletedMessages: number;
+					deletedSyncStates: number;
+					deletedConversations: number;
+					deletedOperators: number;
+					deletedMetadata: number;
+				}>;
+			}
+		).pruneForeignOwners({ keepCacheOwnerId: OWNER_A });
+		expect(result).toEqual({
+			deletedMessages: 0,
+			deletedSyncStates: 0,
+			deletedConversations: 0,
+			deletedOperators: 0,
+			deletedMetadata: 0,
+		});
+		// OWNER_A's rows untouched.
+		const keepMessages = await store.getMessages({
+			workspaceId: WORKSPACE_A,
+			cacheOwnerId: OWNER_A,
+		});
+		expect(keepMessages.map((m) => m.messageId)).toEqual(["owner-a-msg"]);
+	});
+
+	// BORD-783 MEDIUM-2 (PR #1350 adversarial review): multi-owner across
+	// distinct workspaces. The keep operator's rows in EITHER workspace
+	// survive. All foreign-owner rows in either workspace are deleted.
+	it("pruneForeignOwners spans workspaces and preserves the keep operator across them (BORD-783)", async () => {
+		const WORKSPACE_B = "workspace-b";
+		const OWNER_C = "owner-c";
+		// Seed:
+		//   OWNER_A × WORKSPACE_A — keep
+		//   OWNER_A × WORKSPACE_B — keep (operator in two workspaces)
+		//   OWNER_B × WORKSPACE_A — delete (foreign residue)
+		//   OWNER_C × WORKSPACE_B — delete (foreign residue)
+		await store.upsertMessages([
+			buildMessage({
+				id: "a-ws-a",
+				createdAt: "2026-04-29T10:00:00.000Z",
+				cacheOwnerId: OWNER_A,
+				workspaceId: WORKSPACE_A,
+			}),
+			buildMessage({
+				id: "a-ws-b",
+				createdAt: "2026-04-29T10:00:00.000Z",
+				cacheOwnerId: OWNER_A,
+				workspaceId: WORKSPACE_B,
+			}),
+			buildMessage({
+				id: "b-ws-a",
+				createdAt: "2026-04-29T11:00:00.000Z",
+				cacheOwnerId: OWNER_B,
+				workspaceId: WORKSPACE_A,
+			}),
+			buildMessage({
+				id: "c-ws-b",
+				createdAt: "2026-04-29T11:00:00.000Z",
+				cacheOwnerId: OWNER_C,
+				workspaceId: WORKSPACE_B,
+			}),
+		]);
+		const result = await (
+			store as unknown as {
+				pruneForeignOwners: (input: { keepCacheOwnerId: string }) => Promise<{
+					deletedMessages: number;
+					deletedSyncStates: number;
+					deletedConversations: number;
+					deletedOperators: number;
+					deletedMetadata: number;
+				}>;
+			}
+		).pruneForeignOwners({ keepCacheOwnerId: OWNER_A });
+
+		// Both foreign-owner messages deleted.
+		expect(result.deletedMessages).toBe(2);
+
+		// OWNER_A's rows in WORKSPACE_A survive.
+		const keepA = await store.getMessages({
+			workspaceId: WORKSPACE_A,
+			cacheOwnerId: OWNER_A,
+		});
+		expect(keepA.map((m) => m.messageId).sort()).toEqual(["a-ws-a"]);
+
+		// OWNER_A's rows in WORKSPACE_B also survive.
+		const keepB = await store.getMessages({
+			workspaceId: WORKSPACE_B,
+			cacheOwnerId: OWNER_A,
+		});
+		expect(keepB.map((m) => m.messageId).sort()).toEqual(["a-ws-b"]);
+
+		// Both foreign owners are gone.
+		const foreignB = await store.getMessages({
+			workspaceId: WORKSPACE_A,
+			cacheOwnerId: OWNER_B,
+		});
+		expect(foreignB).toEqual([]);
+		const foreignC = await store.getMessages({
+			workspaceId: WORKSPACE_B,
+			cacheOwnerId: OWNER_C,
+		});
+		expect(foreignC).toEqual([]);
+	});
 });
