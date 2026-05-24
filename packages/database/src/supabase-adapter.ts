@@ -280,6 +280,13 @@ export {
 	revokeApiKeyInSupabase,
 	validateApiKeyInSupabase,
 } from "./adapters/settings";
+export type {
+	TemplatePerformanceRow,
+	TemplateVersionPerformanceEvent,
+	TemplateVersionPerformanceRollup,
+	TemplateVersionPerformanceRollupOptions,
+} from "./adapters/template-version-performance";
+export { getTemplateVersionPerformanceRollupsFromSupabase } from "./adapters/template-version-performance";
 export type { TemplateSyncSummary } from "./adapters/templates";
 // ─── Templates ───
 export {

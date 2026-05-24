@@ -39,6 +39,7 @@ import {
 	importWorkspaceMetaPhoneNumber,
 	listWorkspaceMetaPhoneNumbers,
 } from "./adapters/meta-phone-numbers";
+import type { TemplateVersionPerformanceRollupOptions } from "./adapters/template-version-performance";
 import {
 	sendTransactionalTemplateInSupabase,
 	type TransactionalTemplateSendInput,
@@ -68,6 +69,7 @@ import {
 	validateWhatsappFlowInSupabase,
 } from "./adapters/whatsapp-flows";
 import { createAdminClient } from "./admin-client";
+import type { TemplatePerformanceRow } from "./supabase-adapter";
 import {
 	acceptWorkspaceInviteByToken,
 	appendOutboundMessageInSupabase,
@@ -103,6 +105,7 @@ import {
 	getOutboxBacklogSnapshotFromSupabase,
 	getRuntimeStatusFromSupabase,
 	getSettingsOverviewFromSupabase,
+	getTemplateVersionPerformanceRollupsFromSupabase,
 	getUsageStatsFromSupabase,
 	getUserWorkspacesFromSupabase,
 	getWebhookEventByIdFromSupabase,
@@ -626,6 +629,16 @@ export const listTemplates = async (
 	workspaceId: string,
 ): Promise<Template[]> =>
 	listTemplatesFromSupabase(createAdminClient(), limit, offset, workspaceId);
+
+export const getTemplateVersionPerformanceRollups = async (
+	workspaceId: string,
+	options: TemplateVersionPerformanceRollupOptions = {},
+): Promise<TemplatePerformanceRow[]> =>
+	getTemplateVersionPerformanceRollupsFromSupabase(
+		createAdminClient(),
+		workspaceId,
+		options,
+	);
 
 export const updateTemplateOrganization = async (
 	workspaceId: string,

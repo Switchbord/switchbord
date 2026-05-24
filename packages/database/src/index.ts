@@ -203,6 +203,13 @@ export {
 } from "./adapters/segment-preview";
 export type { SLAMetrics, SLAPolicy } from "./adapters/sla-tracking";
 export {
+	getTemplateVersionPerformanceRollupsFromSupabase,
+	type TemplatePerformanceRow,
+	type TemplateVersionPerformanceEvent,
+	type TemplateVersionPerformanceRollup,
+	type TemplateVersionPerformanceRollupOptions,
+} from "./adapters/template-version-performance";
+export {
 	compileTransactionalTemplateComponents,
 	TransactionalTemplateSendError,
 	type TransactionalTemplateSendInput,

@@ -3,6 +3,7 @@
 import { cn } from "@repo/design-system/lib/utils";
 import {
 	LayoutListIcon,
+	LineChartIcon,
 	ListOrderedIcon,
 	PlusIcon,
 	WandSparklesIcon,
@@ -22,6 +23,12 @@ const navItems = [
 		label: "Organize",
 		href: "/templates/organization",
 		icon: ListOrderedIcon,
+		exact: false,
+	},
+	{
+		label: "Performance",
+		href: "/templates/performance",
+		icon: LineChartIcon,
 		exact: false,
 	},
 	{
