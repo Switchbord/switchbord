@@ -198,6 +198,16 @@ export interface GetLatestMessageWatermarkInput extends ConversationScope {
 
 export interface ClearWorkspaceCacheInput extends InboxCacheScope {
 	readonly store?: InboxCacheStore;
+	// BORD-512 P2-B: surfaces the trigger (signed_out / user_switch /
+	// workspace_switch / manual) so the lifecycle hook and any other
+	// caller can emit an `inbox_cache_clear` event with an explanatory
+	// `clear_reason`. Defaults to "manual" — the original meaning when
+	// callers were limited to scheduled prune cycles.
+	readonly reason?:
+		| "signed_out"
+		| "user_switch"
+		| "workspace_switch"
+		| "manual";
 }
 
 export interface PruneWorkspaceCacheInput extends InboxCacheScope {
