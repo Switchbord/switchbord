@@ -1654,6 +1654,13 @@ const DEFAULT_BUTTON_TITLE_ROUTE_FALLBACKS: Record<string, string> = {
 	"Non contattatemi": "marketing_opt_out",
 	"Non contattarmi più": "marketing_opt_out",
 	STOP: "marketing_opt_out",
+	"Sì, mandami un aggiornamento": "positive_update",
+	"Sì, mandatemi proposte": "positive_proposals",
+	"Ho già prenotato": "already_booked",
+	"Non mi interessa": "marketing_opt_out",
+	"Invia offerte aggiornate": "positive_quote_request",
+	"Mandami più info": "positive_quote_request",
+	"Mandami le opzioni": "positive_quote_request",
 };
 
 const resolveDefaultButtonTitleFallback = (
