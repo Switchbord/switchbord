@@ -114,6 +114,7 @@ import {
 	getInboxCacheStore,
 	isIndexedDBAvailable,
 	type RealtimeCacheBridge,
+	useLiveConversationMessages,
 } from "@/lib/inbox-cache";
 import { useInboxShortcuts } from "@/lib/inbox-keyboard-shortcuts";
 import {
@@ -1552,11 +1553,38 @@ export const InboxWorkspace = ({
 			),
 		[groupsOnly, localConversations, visibleConversations, selectedId],
 	);
+
+	// BORD-780 P2-A: thread pane subscribes directly to the Dexie cache
+	// via liveQuery (or memory-store notifier in tests). Behind the
+	// `liveQuery` kill switch — when OFF, falls back to
+	// `selectedConversation.messages` (the React-state copy maintained
+	// by setLocalConversations + applyOptimisticMessages). When ON, the
+	// hook supplies the message list and the selection-effect's
+	// re-read-after-write apply dance is gated out (see Task 8 in the
+	// P2-A plan / use-conversation-cache-effect.ts).
+	//
+	// Declared BEFORE `selectedMessageRenderModel` and
+	// `usePublishMargaretContext` because both consume `threadMessages`
+	// — moving the derivation to the end of the body would create a
+	// TDZ error.
+	const inboxCacheFlags = getInboxCacheFlags();
+	const liveQueryEnabled = inboxCacheFlags.liveQuery;
+	const liveConversation = useLiveConversationMessages({
+		workspaceId,
+		cacheOwnerId: currentOperator?.id,
+		conversationId: selectedConversation?.id ?? null,
+		// Skip the subscription entirely when the flag is off — saves the
+		// initial query + the rAF coalesce wiring.
+		enabled: liveQueryEnabled && Boolean(selectedConversation),
+	});
+	const threadMessages: readonly Message[] = liveQueryEnabled
+		? liveConversation.messages
+		: (selectedConversation?.messages ?? []);
 	const selectedMessageRenderModel = useMemo(() => {
 		if (!selectedConversation) return null;
 		const startedAt = getInboxPerformanceNow();
 		const model = buildMessageRenderModel(
-			selectedConversation.messages.map(withLocalMessageMetadata),
+			threadMessages.map(withLocalMessageMetadata),
 			{
 				sameRun,
 				attributionCard:
@@ -1571,14 +1599,18 @@ export const InboxWorkspace = ({
 		captureInboxPerformance("inbox_render_model", {
 			phase: "selected_thread",
 			duration_ms: Math.round(getInboxPerformanceNow() - startedAt),
-			message_count_bucket: bucketInboxPerformanceCount(
-				selectedConversation.messages.length,
-			),
+			message_count_bucket: bucketInboxPerformanceCount(threadMessages.length),
 		});
 		return model;
 	}, [
 		selectedConversation?.id,
-		selectedConversation?.messages,
+		// BORD-780 P2-A: dep MUST be threadMessages, NOT
+		// selectedConversation?.messages. When liveQuery is ON,
+		// selectedConversation.messages is empty (or stale) — the live data
+		// flows through threadMessages. Forgetting this dep freezes the
+		// render model at initial render. Test suite cannot catch this;
+		// only React Profiler in dogfood can.
+		threadMessages,
 		selectedConversation?.attribution,
 		withLocalMessageMetadata,
 	]);
@@ -1846,7 +1878,7 @@ export const InboxWorkspace = ({
 								status: selectedConversation.contact.subscriberStatus,
 							},
 					assigneeName: selectedConversation.assignee?.name ?? null,
-					messagesPreview: selectedConversation.messages.slice(-6).map((m) => ({
+					messagesPreview: threadMessages.slice(-6).map((m) => ({
 						role:
 							m.direction === "inbound"
 								? ("inbound" as const)
@@ -1854,7 +1886,7 @@ export const InboxWorkspace = ({
 						text: m.body,
 						at: m.createdAt,
 					})),
-					messageCount: selectedConversation.messages.length,
+					messageCount: threadMessages.length,
 					subject: selectedConversation.subject || null,
 				}
 			: {
@@ -4158,7 +4190,7 @@ export const InboxWorkspace = ({
 												/>
 												<GbAgentDraftRunAction
 													conversationId={selectedConversation.id}
-													messages={selectedConversation.messages}
+													messages={threadMessages}
 													pendingDraftCount={pendingDrafts.length}
 													onQueued={() => {
 														void fetchPendingDrafts(selectedConversation.id);

@@ -17,7 +17,12 @@ import { upsertMessages } from "@/lib/inbox-cache/messages";
 import type { InboxCacheStore } from "@/lib/inbox-cache/types";
 
 const getInboxCacheFlagsMock = vi.hoisted(() =>
-	vi.fn(() => ({ enabled: true, metrics: false, bridgeEnabled: false })),
+	vi.fn(() => ({
+		enabled: true,
+		metrics: false,
+		bridgeEnabled: false,
+		liveQuery: false,
+	})),
 );
 
 vi.mock("@/lib/inbox-cache/flags", () => ({
@@ -124,6 +129,7 @@ describe("useConversationCacheEffect", () => {
 			enabled: true,
 			metrics: false,
 			bridgeEnabled: false,
+			liveQuery: false,
 		});
 	});
 
@@ -138,6 +144,7 @@ describe("useConversationCacheEffect", () => {
 			enabled: false,
 			metrics: false,
 			bridgeEnabled: false,
+			liveQuery: false,
 		});
 		const refresh = vi.fn();
 		renderEffect({ refreshConversations: refresh });
@@ -150,6 +157,7 @@ describe("useConversationCacheEffect", () => {
 			enabled: false,
 			metrics: false,
 			bridgeEnabled: false,
+			liveQuery: false,
 		});
 		const fetchImpl = vi.fn(async (url: RequestInfo | URL) => {
 			expect(String(url)).toContain(
@@ -210,6 +218,7 @@ describe("useConversationCacheEffect", () => {
 			enabled: false,
 			metrics: false,
 			bridgeEnabled: false,
+			liveQuery: false,
 		});
 		const pending: Array<(value: Response) => void> = [];
 		const fetchImpl = vi.fn(
@@ -257,6 +266,7 @@ describe("useConversationCacheEffect", () => {
 			enabled: true,
 			metrics: false,
 			bridgeEnabled: false,
+			liveQuery: false,
 		});
 		const store = createMemoryInboxCacheStore();
 		await upsertMessages({
@@ -294,6 +304,7 @@ describe("useConversationCacheEffect", () => {
 			enabled: true,
 			metrics: false,
 			bridgeEnabled: false,
+			liveQuery: false,
 		});
 		const fetchImpl = vi.fn(async () =>
 			emptyDeltaResponse(),
@@ -312,6 +323,7 @@ describe("useConversationCacheEffect", () => {
 			enabled: true,
 			metrics: false,
 			bridgeEnabled: false,
+			liveQuery: false,
 		});
 		const calls: string[] = [];
 		const fetchImpl = vi.fn(async (url: string) => {
@@ -335,6 +347,7 @@ describe("useConversationCacheEffect", () => {
 			enabled: true,
 			metrics: false,
 			bridgeEnabled: false,
+			liveQuery: false,
 		});
 		let call = 0;
 		const fetchImpl = vi.fn(async () => {
@@ -372,6 +385,7 @@ describe("useConversationCacheEffect", () => {
 			enabled: true,
 			metrics: false,
 			bridgeEnabled: false,
+			liveQuery: false,
 		});
 		const store = createMemoryInboxCacheStore();
 		await upsertMessages({
@@ -428,6 +442,7 @@ describe("useConversationCacheEffect", () => {
 			enabled: false,
 			metrics: true,
 			bridgeEnabled: false,
+			liveQuery: false,
 		});
 		// One row in cache; network returns a *different* row → hashes
 		// must differ → divergence emitted.
@@ -470,6 +485,7 @@ describe("useConversationCacheEffect", () => {
 			enabled: false,
 			metrics: true,
 			bridgeEnabled: false,
+			liveQuery: false,
 		});
 		const buildStore = async () => {
 			const store = createMemoryInboxCacheStore();
@@ -593,6 +609,7 @@ describe("useConversationCacheEffect", () => {
 			enabled: true,
 			metrics: false,
 			bridgeEnabled: false,
+			liveQuery: false,
 		});
 		const store = createMemoryInboxCacheStore();
 		await upsertMessages({
@@ -694,6 +711,7 @@ describe("useConversationCacheEffect", () => {
 			enabled: true,
 			metrics: false,
 			bridgeEnabled: false,
+			liveQuery: false,
 		});
 		const refresh = vi.fn();
 		const fetchImpl = vi.fn(async () =>
@@ -717,6 +735,7 @@ describe("useConversationCacheEffect", () => {
 			enabled: true,
 			metrics: false,
 			bridgeEnabled: false,
+			liveQuery: false,
 		});
 		class EmptyReadAfterWriteStore extends MemoryInboxCacheStore {
 			override async getConversationMessages() {
@@ -782,6 +801,7 @@ describe("useConversationCacheEffect", () => {
 			enabled: true,
 			metrics: false,
 			bridgeEnabled: false,
+			liveQuery: false,
 		});
 		const store = createMemoryInboxCacheStore();
 		await upsertMessages({
@@ -829,6 +849,7 @@ describe("useConversationCacheEffect", () => {
 			enabled: true,
 			metrics: false,
 			bridgeEnabled: false,
+			liveQuery: false,
 		});
 		const store = createMemoryInboxCacheStore();
 		await upsertMessages({
@@ -876,6 +897,7 @@ describe("useConversationCacheEffect", () => {
 			enabled: true,
 			metrics: false,
 			bridgeEnabled: false,
+			liveQuery: false,
 		});
 		const store = createMemoryInboxCacheStore();
 		await upsertMessages({
@@ -944,6 +966,7 @@ describe("useConversationCacheEffect", () => {
 			enabled: true,
 			metrics: false,
 			bridgeEnabled: false,
+			liveQuery: false,
 		});
 		const fetchImpl = vi.fn(async () =>
 			emptyDeltaResponse(),
@@ -1172,5 +1195,83 @@ describe("useConversationCacheEffect", () => {
 		// stayed at 0 throughout. Confirms the fence only suppresses
 		// when the counter ACTUALLY advances.
 		expect(applyOptimisticMessages.mock.calls.length).toBeGreaterThanOrEqual(2);
+	});
+
+	// BORD-780 P2-A: with `flags.liveQuery=true`, the selection effect
+	// does NOT call applyOptimisticMessages on the cache-hit OR
+	// post-sync re-read paths. The thread pane subscribes to the cache
+	// directly via useLiveConversationMessages, so the React-state
+	// apply becomes redundant. Skipping it keeps `localConversations
+	// .messages` empty in the liveQuery world — the whole point of the
+	// refactor.
+	it("does NOT call applyOptimisticMessages on cache-hit when flags.liveQuery=true (BORD-780)", async () => {
+		getInboxCacheFlagsMock.mockReturnValue({
+			enabled: true,
+			metrics: false,
+			bridgeEnabled: false,
+			liveQuery: true,
+		});
+		const store = createMemoryInboxCacheStore();
+		await upsertMessages({
+			store,
+			...SCOPE,
+			messages: [message({ id: "cached-1", body: "from cache" })],
+		});
+		const applyOptimisticMessages = vi.fn();
+		const fetchImpl = vi.fn(async () =>
+			emptyDeltaResponse(),
+		) as unknown as typeof fetch;
+
+		renderEffect({
+			store,
+			fetchImpl,
+			applyOptimisticMessages,
+		});
+
+		// Give the cache-hit path a generous window to (incorrectly)
+		// call applyOptimisticMessages.
+		await new Promise((r) => setTimeout(r, 100));
+		expect(applyOptimisticMessages).not.toHaveBeenCalled();
+	});
+
+	it("does NOT call applyOptimisticMessages on post-sync re-read when flags.liveQuery=true (BORD-780)", async () => {
+		getInboxCacheFlagsMock.mockReturnValue({
+			enabled: true,
+			metrics: false,
+			bridgeEnabled: false,
+			liveQuery: true,
+		});
+		const store = createMemoryInboxCacheStore();
+		// Seed the cache so cachedMessages !== null (the predicate that
+		// gates the re-read branch).
+		await upsertMessages({
+			store,
+			...SCOPE,
+			messages: [message({ id: "cached-1" })],
+		});
+		const applyOptimisticMessages = vi.fn();
+		const fetchImpl = vi.fn(async () =>
+			jsonResponse({
+				messages: [message({ id: "from-network", body: "new" })],
+				pageInfo: {
+					latestWatermark: "2026-05-01T10:00:00.000Z",
+					latestUpdatedWatermark: "2026-05-01T10:00:00.000Z",
+				},
+			}),
+		) as unknown as typeof fetch;
+
+		renderEffect({
+			store,
+			fetchImpl,
+			applyOptimisticMessages,
+		});
+
+		// Drain all post-await ticks.
+		for (let i = 0; i < 20; i += 1) {
+			await Promise.resolve();
+		}
+		await new Promise((r) => setTimeout(r, 100));
+
+		expect(applyOptimisticMessages).not.toHaveBeenCalled();
 	});
 });

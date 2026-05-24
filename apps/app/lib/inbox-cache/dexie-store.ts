@@ -1,10 +1,11 @@
-import Dexie, { type Table } from "dexie";
+import Dexie, { liveQuery, type Table } from "dexie";
 import type {
 	ConversationScope,
 	GetMessagesPageInput,
 	GetMessagesPageResult,
 	InboxCacheConversationRecord,
 	InboxCacheMessageRecord,
+	InboxCacheMessageSubscription,
 	InboxCacheMetadataRecord,
 	InboxCacheOperatorRecord,
 	InboxCacheScope,
@@ -13,6 +14,7 @@ import type {
 	InboxCacheSyncStateRecord,
 	LatestMessageWatermark,
 	PruneForeignOwnersStoreResult,
+	SubscribeToConversationMessagesInput,
 } from "./types";
 import { INBOX_CACHE_VERSION } from "./types";
 
@@ -381,6 +383,75 @@ export class DexieInboxCacheStore implements InboxCacheStore {
 			DEFAULT_SYNC_STREAM,
 		]);
 		return row ? stripSyncStateRow(row) : null;
+	}
+
+	// BORD-780 P2-A: per-conversation observable backed by Dexie's
+	// `liveQuery`. Strategy:
+	//   1. The observable's underlying query is a `count()` over the
+	//      indexed range `[cacheOwnerId+workspaceId+conversationId+...]`
+	//      so each emit ships a tiny number instead of a large message
+	//      array. Consumers re-read via `getConversationMessages(scope)`
+	//      which uses the same O(log N) compound index.
+	//   2. Dexie's observability middleware tracks which indexes the
+	//      query touched. Writes outside this range (different conv /
+	//      owner / workspace) do NOT trigger emits.
+	//   3. The observable fires once on subscribe (initial value), so the
+	//      hook caller never needs a "did I get an emit yet?" timer.
+	//   4. We don't await ensureReady() here — liveQuery internally
+	//      awaits Dexie's open promise. ensureReady's recovery path
+	//      runs on the consumer's first re-read, which is exactly what
+	//      we want: failed-open lets the consumer surface "miss" rather
+	//      than silently subscribing to a dead DB.
+	subscribeToConversationMessages({
+		workspaceId,
+		cacheOwnerId,
+		conversationId,
+		onChange,
+	}: SubscribeToConversationMessagesInput): InboxCacheMessageSubscription {
+		const observable = liveQuery(() =>
+			this.db.messages
+				.where("[cacheOwnerId+workspaceId+conversationId+createdAt+id]")
+				.between(
+					[
+						cacheOwnerId,
+						workspaceId,
+						conversationId,
+						Dexie.minKey,
+						Dexie.minKey,
+					],
+					[
+						cacheOwnerId,
+						workspaceId,
+						conversationId,
+						Dexie.maxKey,
+						Dexie.maxKey,
+					],
+				)
+				.count(),
+		);
+		const subscription = observable.subscribe({
+			next: () => {
+				try {
+					onChange();
+				} catch {
+					// Defensive: subscriber errors must not affect Dexie.
+				}
+			},
+			error: () => {
+				// liveQuery errors only on DB close / VersionError. Emit
+				// a final onChange so the consumer falls back to a
+				// one-shot read (which will exercise ensureReady's
+				// recovery path).
+				try {
+					onChange();
+				} catch {
+					// Defensive.
+				}
+			},
+		});
+		return {
+			unsubscribe: () => subscription.unsubscribe(),
+		};
 	}
 
 	async mergeSyncState(

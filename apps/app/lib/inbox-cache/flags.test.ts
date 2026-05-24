@@ -78,4 +78,25 @@ describe("getInboxCacheFlags", () => {
 		process.env.NEXT_PUBLIC_INBOX_BRIDGE_ENABLED = "false";
 		expect(getInboxCacheFlags().bridgeEnabled).toBe(false);
 	});
+
+	// BORD-780 P2-A: liveQuery gate defaults OFF; only opt-in via the env
+	// var or the runtime override flips it ON.
+	it("liveQuery defaults to false when env var unset (BORD-780)", () => {
+		delete process.env.NEXT_PUBLIC_INBOX_LIVE_QUERY;
+		expect(getInboxCacheFlags().liveQuery).toBe(false);
+	});
+
+	it("liveQuery flips ON when NEXT_PUBLIC_INBOX_LIVE_QUERY=true (BORD-780)", () => {
+		process.env.NEXT_PUBLIC_INBOX_LIVE_QUERY = "true";
+		expect(getInboxCacheFlags().liveQuery).toBe(true);
+	});
+
+	it("liveQuery stays OFF for non-true values (BORD-780)", () => {
+		process.env.NEXT_PUBLIC_INBOX_LIVE_QUERY = "yes";
+		expect(getInboxCacheFlags().liveQuery).toBe(false);
+		process.env.NEXT_PUBLIC_INBOX_LIVE_QUERY = "1";
+		expect(getInboxCacheFlags().liveQuery).toBe(false);
+		process.env.NEXT_PUBLIC_INBOX_LIVE_QUERY = "false";
+		expect(getInboxCacheFlags().liveQuery).toBe(false);
+	});
 });

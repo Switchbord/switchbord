@@ -89,12 +89,14 @@ export type {
 	InboxCacheStore,
 	InboxCacheStoreSnapshot,
 	InboxCacheSyncStateRecord,
+	InboxCacheMessageSubscription,
 	LatestMessageWatermark,
 	MessagePageCursor,
 	PruneForeignOwnersInput,
 	PruneForeignOwnersResult,
 	PruneForeignOwnersStoreResult,
 	PruneWorkspaceCacheResult,
+	SubscribeToConversationMessagesInput,
 } from "./types";
 export { INBOX_CACHE_VERSION } from "./types";
 export type {
@@ -112,3 +114,9 @@ export type {
 	UseCachedConversationStatus,
 } from "./use-cached-conversation";
 export { useCachedConversation } from "./use-cached-conversation";
+export type {
+	LiveConversationStatus,
+	UseLiveConversationMessagesOptions,
+	UseLiveConversationMessagesResult,
+} from "./use-live-conversation-messages";
+export { useLiveConversationMessages } from "./use-live-conversation-messages";
