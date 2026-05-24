@@ -1100,13 +1100,17 @@ describe("useConversationCacheEffect", () => {
 			);
 		}
 
-		// Drain the post-await microtasks AND give the second sync
-		// pass (status-reconcile) a chance to resolve too. The mock
-		// fetchImpl only resolves once because we captured the first
-		// resolver; subsequent calls will hang. That's fine — the
-		// hook's status-reconcile pass will hang in the test, but it
-		// doesn't matter for the assertion.
-		await new Promise((r) => setTimeout(r, 30));
+		// Drain post-await microtasks deterministically. Using a sequence
+		// of `await Promise.resolve()` ticks AND a longer setTimeout
+		// absorbs CI variance: a slow runner where the post-await chain
+		// (syncConversationMessages → upsertMessages → getConversation-
+		// MessagesFromCache) takes >30ms could otherwise produce a false
+		// negative. The 100ms fallback is generous; the microtask flush
+		// is the primary mechanism.
+		for (let i = 0; i < 20; i += 1) {
+			await Promise.resolve();
+		}
+		await new Promise((r) => setTimeout(r, 100));
 
 		// THE INVARIANT: applyOptimisticMessages was NOT called after
 		// the generation bump. If this assertion fails, the fence is
@@ -1154,13 +1158,19 @@ describe("useConversationCacheEffect", () => {
 		});
 
 		// Wait for both cache-hit AND post-sync paths to settle.
+		// >= 2 calls = cache-hit (1) + post-sync re-read (1+). Verified
+		// in adversarial-review mutation tests: this assertion fails if
+		// the post-sync apply at use-conversation-cache-effect.ts:347 is
+		// disabled, so it genuinely pins the post-sync path is reachable.
 		await waitFor(() => {
-			expect(applyOptimisticMessages.mock.calls.length).toBeGreaterThan(1);
+			expect(applyOptimisticMessages.mock.calls.length).toBeGreaterThanOrEqual(
+				2,
+			);
 		});
 
 		// At least one post-sync call landed because the generation
 		// stayed at 0 throughout. Confirms the fence only suppresses
 		// when the counter ACTUALLY advances.
-		expect(applyOptimisticMessages.mock.calls.length).toBeGreaterThan(1);
+		expect(applyOptimisticMessages.mock.calls.length).toBeGreaterThanOrEqual(2);
 	});
 });
