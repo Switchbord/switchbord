@@ -6,6 +6,9 @@ All notable repository-level releases are tracked here. Dates are derived from t
 
 - **feat(database):** BORD-758 adds an immutable `template_versions` foundation, `templates.current_version_id`, scoped version RLS, version immutability guards, current-version scope validation, and deterministic content hashes for versioned WhatsApp template history.
 - **feat(templates):** create and Meta-sync template paths now create/reuse version records so future template performance analytics can attribute sends to exact template content.
+- **fix(observability):** use `VERCEL_ENV` instead of `NODE_ENV` for Sentry environment tag and trace sample rate — preview-branch errors were tagged `production` in Sentry, inflating production issue counts (BORD-750).
+- **fix(observability):** wire Sentry `setUser()` in `UserIdentify` component so every Sentry error event carries `user.id` and `user.email` for authenticated operators; also exports `setUser`, `captureException`, `captureMessage`, and `parseError` via `@repo/observability/error` subpath (BORD-751).
+- **fix(observability):** enable Sentry Logs in all three runtimes (`enableLogs: true` + `consoleLoggingIntegration({ levels: ["warn","error"] })`); without this `console.warn`/`console.error` never reached Sentry Logs (BORD-752).
 
 ## v0.16.39 — 2026-05-22
 
