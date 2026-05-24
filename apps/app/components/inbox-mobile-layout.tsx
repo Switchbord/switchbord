@@ -53,10 +53,15 @@ import {
 import { EmojiPicker } from "./inbox/emoji-picker";
 import { ImageLightbox } from "./inbox/image-lightbox";
 import {
+	INBOX_MESSAGE_DATE_SEPARATOR_CLASS,
 	INBOX_MOBILE_COMPOSER_CLASS,
 	INBOX_MOBILE_MESSAGE_SCROLL_CLASS,
 } from "./inbox/layout-classes";
-import { collectLightboxMedia, groupMessages } from "./inbox/media-grouping";
+import {
+	addDateSeparators,
+	collectLightboxMedia,
+	groupMessages,
+} from "./inbox/media-grouping";
 import {
 	FlowResponseBubble,
 	MessageBubble,
@@ -338,6 +343,7 @@ const MobileMessageList = ({
 		() => groupMessages(conversation.messages),
 		[conversation.messages],
 	);
+	const renderItems = useMemo(() => addDateSeparators(groups), [groups]);
 	const lightboxItems = useMemo(
 		() => collectLightboxMedia(conversation.messages),
 		[conversation.messages],
@@ -348,8 +354,19 @@ const MobileMessageList = ({
 	const flat = conversation.messages;
 	return (
 		<>
-			{groups.map((group) => {
-				if (group.kind === "image-group") {
+			{renderItems.map((item) => {
+				if (item.kind === "date-separator") {
+					return (
+						<div
+							key={`date-${item.key}`}
+							className={INBOX_MESSAGE_DATE_SEPARATOR_CLASS}
+						>
+							{item.label}
+						</div>
+					);
+				}
+				if (item.kind === "group") {
+					const group = item.group;
 					const last = group.messages[group.messages.length - 1];
 					return (
 						<MessageBubble
@@ -366,7 +383,7 @@ const MobileMessageList = ({
 						/>
 					);
 				}
-				const msg = group.message;
+				const msg = item.message;
 				const idx = flat.findIndex((m) => m.id === msg.id);
 				const prev = idx > 0 ? flat[idx - 1] : null;
 				const next = idx >= 0 && idx < flat.length - 1 ? flat[idx + 1] : null;
@@ -634,10 +651,18 @@ const ConversationDetailPane = ({
 			readonly payload: PendingSendPayload;
 			readonly templateName?: string;
 		}) => {
+			const optimisticTemplateHeaderMedia =
+				payload.sendMode === "template" && payload.headerImageUrl
+					? {
+							type: "image" as const,
+							url: payload.headerImageUrl,
+						}
+					: undefined;
 			const optimisticMessage = buildOptimisticMessage({
 				body,
 				sendMode: payload.sendMode,
 				templateName,
+				media: optimisticTemplateHeaderMedia,
 			});
 			const payloadWithClientId: PendingSendPayload = {
 				...payload,
