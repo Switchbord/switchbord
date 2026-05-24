@@ -11,6 +11,12 @@ export const initializeSentry = (): void => {
 		dsn: SENTRY_DSN,
 		environment: process.env.NODE_ENV ?? "development",
 		tracesSampleRate: process.env.NODE_ENV === "production" ? 0.1 : 1.0,
+		enableLogs: true,
+		integrations: [
+			// Forward console.warn and console.error to Sentry Logs.
+			// Using ["warn", "error"] only — "log" is too noisy (next-intl, react-query).
+			Sentry.consoleLoggingIntegration({ levels: ["warn", "error"] }),
+		],
 		debug: false,
 	});
 };

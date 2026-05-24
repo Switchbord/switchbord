@@ -14,6 +14,12 @@ export const initializeSentry = (): void => {
 		// Capture local variable values in each stack frame on server errors.
 		// Server-only — has no effect on client/edge runtimes.
 		includeLocalVariables: true,
+		enableLogs: true,
+		integrations: [
+			// Forward console.warn and console.error to Sentry Logs.
+			// Using ["warn", "error"] only — "log" is too noisy (next-intl, react-query).
+			Sentry.consoleLoggingIntegration({ levels: ["warn", "error"] }),
+		],
 		debug: false,
 	});
 };
