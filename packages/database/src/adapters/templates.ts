@@ -107,6 +107,7 @@ type TemplateVersionSource =
 	| "git"
 	| "import"
 	| "backfill";
+type TemplateEventSource = "meta_webhook" | "meta_sync" | "switchbord";
 type TemplateVersionCategory = "marketing" | "utility" | "authentication";
 type TemplateVersionStatus =
 	| "draft"
@@ -133,6 +134,58 @@ type InitialTemplateVersionInput = TemplateVersionHashInput & {
 	readonly channelId?: string | null;
 	readonly source?: TemplateVersionSource;
 	readonly sourceMetadata?: Record<string, unknown>;
+	readonly setCurrentVersion?: boolean;
+};
+
+type TemplateEventInput = {
+	readonly workspaceId: string;
+	readonly templateId: string;
+	readonly templateVersionId: string | null;
+	readonly webhookEventId?: string | null;
+	readonly eventKey: string;
+	readonly eventType: string;
+	readonly source: TemplateEventSource;
+	readonly metaTemplateId?: string | null;
+	readonly field?: string | null;
+	readonly previousValues: Record<string, unknown>;
+	readonly newValues: Record<string, unknown>;
+	readonly payload?: Record<string, unknown>;
+	readonly driftDetected?: boolean;
+	readonly summary?: string | null;
+};
+
+type ApplyTemplateUpdateEventInput = TemplateEventInput & {
+	readonly templatePatch: Record<string, unknown>;
+};
+
+const applyTemplateUpdateEventInSupabase = async (
+	admin: SupabaseClient<Database>,
+	input: ApplyTemplateUpdateEventInput,
+): Promise<{ readonly currentVersionId: string | null }> => {
+	// BORD-759: apply_template_update_event awaits generated Supabase types.
+	// biome-ignore lint/suspicious/noExplicitAny: apply_template_update_event awaits generated Supabase types
+	const result = await (admin as any).rpc("apply_template_update_event", {
+		p_workspace_id: input.workspaceId,
+		p_template_id: input.templateId,
+		p_template_patch: input.templatePatch as Json,
+		p_template_version_id: input.templateVersionId,
+		p_webhook_event_id: input.webhookEventId ?? null,
+		p_event_key: input.eventKey,
+		p_event_type: input.eventType,
+		p_source: input.source,
+		p_meta_template_id: input.metaTemplateId ?? null,
+		p_field: input.field ?? null,
+		p_previous_values: input.previousValues as Json,
+		p_new_values: input.newValues as Json,
+		p_payload: (input.payload ?? {}) as Json,
+		p_drift_detected: input.driftDetected ?? false,
+		p_summary: input.summary ?? null,
+	});
+	if (result.error) {
+		throw new Error(`apply template update event: ${result.error.message}`);
+	}
+	const row = Array.isArray(result.data) ? result.data[0] : result.data;
+	return { currentVersionId: row?.current_version_id ?? null };
 };
 
 const normalizeForHash = (value: unknown): unknown => {
@@ -270,18 +323,20 @@ export const createInitialTemplateVersionInSupabase = async (
 			readonly content_hash: string;
 		};
 	}
-	// BORD-758: current_version_id awaits generated Supabase types.
-	// biome-ignore lint/suspicious/noExplicitAny: current_version_id awaits generated Supabase types
-	const updateResult = await (admin as any)
-		.from("templates")
-		.update({ current_version_id: version.id, updated_at: now })
-		.eq("id", input.templateId)
-		.eq("workspace_id", input.workspaceId);
+	if (input.setCurrentVersion ?? true) {
+		// BORD-758: current_version_id awaits generated Supabase types.
+		// biome-ignore lint/suspicious/noExplicitAny: current_version_id awaits generated Supabase types
+		const updateResult = await (admin as any)
+			.from("templates")
+			.update({ current_version_id: version.id, updated_at: now })
+			.eq("id", input.templateId)
+			.eq("workspace_id", input.workspaceId);
 
-	if (updateResult.error) {
-		throw new Error(
-			`set current template version ${input.templateId}: ${updateResult.error.message}`,
-		);
+		if (updateResult.error) {
+			throw new Error(
+				`set current template version ${input.templateId}: ${updateResult.error.message}`,
+			);
+		}
 	}
 
 	return version;
@@ -633,20 +688,17 @@ export const syncTemplatesFromMetaInSupabase = async (
 				variables,
 				preview,
 			});
-			if (
-				existing.status === status &&
-				existing.meta_template_id === metaTemplate.id &&
-				computeTemplateContentHash({
-					metaTemplateId: existing.meta_template_id,
-					name: existing.name,
-					locale: existing.locale,
-					category: existing.category,
-					status: existing.status,
-					components: existing.components,
-					variables: existing.variables,
-					preview: existing.preview,
-				}) === nextHash
-			) {
+			const existingHash = computeTemplateContentHash({
+				metaTemplateId: existing.meta_template_id,
+				name: existing.name,
+				locale: existing.locale,
+				category: existing.category,
+				status: existing.status,
+				components: existing.components,
+				variables: existing.variables,
+				preview: existing.preview,
+			});
+			if (existingHash === nextHash) {
 				await createInitialTemplateVersionInSupabase(admin, {
 					workspaceId: resolvedWorkspaceId,
 					templateId: existing.id,
@@ -674,7 +726,7 @@ export const syncTemplatesFromMetaInSupabase = async (
 					last_synced_at: now,
 					updated_at: now,
 				};
-				await createInitialTemplateVersionInSupabase(admin, {
+				const version = await createInitialTemplateVersionInSupabase(admin, {
 					workspaceId: resolvedWorkspaceId,
 					templateId: nextTemplate.id,
 					channelId: nextTemplate.channel_id,
@@ -687,28 +739,55 @@ export const syncTemplatesFromMetaInSupabase = async (
 					preview: nextTemplate.preview,
 					metaTemplateId: nextTemplate.meta_template_id,
 					source: "meta",
+					setCurrentVersion: false,
 				});
-				// BORD-758: current_version_id/version trigger columns await generated Supabase types.
-				// biome-ignore lint/suspicious/noExplicitAny: current_version_id awaits generated Supabase types
-				const updateResult = await (admin as any)
-					.from("templates")
-					.update({
+				await applyTemplateUpdateEventInSupabase(admin, {
+					workspaceId: resolvedWorkspaceId,
+					templateId: existing.id,
+					templatePatch: {
 						category,
 						status,
 						preview,
 						variables,
 						components,
 						meta_template_id: metaTemplate.id,
+						current_version_id: version.id,
 						last_synced_at: now,
 						updated_at: now,
-					})
-					.eq("id", existing.id)
-					.eq("workspace_id", resolvedWorkspaceId);
-				if (updateResult.error) {
-					throw new Error(
-						`update template ${existing.id}: ${updateResult.error.message}`,
-					);
-				}
+					},
+					templateVersionId: version.id,
+					eventKey: `meta_sync:${existing.id}:${version.content_hash}`,
+					eventType: "template.sync.drift_detected",
+					source: "meta_sync",
+					metaTemplateId: metaTemplate.id,
+					previousValues: {
+						category: existing.category,
+						status: existing.status,
+						components: existing.components,
+						variables: existing.variables,
+						preview: existing.preview,
+						meta_template_id: existing.meta_template_id,
+					},
+					newValues: {
+						category,
+						status,
+						components: componentRecords,
+						variables,
+						preview,
+						meta_template_id: metaTemplate.id,
+					},
+					payload: {
+						meta_template_id: metaTemplate.id,
+						name: metaTemplate.name,
+						language: metaTemplate.language,
+						category: metaTemplate.category,
+						status: metaTemplate.status,
+						content_hash: version.content_hash,
+						previous_content_hash: existingHash,
+					},
+					driftDetected: true,
+					summary: `Meta sync drift detected for template ${existing.name}/${existing.locale}`,
+				});
 				updated++;
 			}
 		} else {

@@ -2,6 +2,12 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.16.42 — 2026-05-24
+
+- **feat(database):** preserve Meta template lifecycle and version events in durable `template_version_events` history, including status, quality, component, category, and correct-category-detection webhooks.
+- **fix(database):** make template webhook updates and Meta sync drift attribution transactional via `apply_template_update_event`, with same-workspace/template validation for version and webhook references.
+- **chore(worker):** bump the worker build marker so Railway rolls out the package-level template lifecycle processing changes.
+
 ## v0.16.41 — 2026-05-24
 
 - **feat(inbox):** add sticky centered date separator pills in desktop and mobile chat threads so operators can scan older conversation history without changing the normal latest-at-bottom chat order.

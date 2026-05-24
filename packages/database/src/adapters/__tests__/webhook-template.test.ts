@@ -15,12 +15,21 @@ type Row = Record<string, unknown>;
 interface Store {
 	readonly templates: Row[];
 	readonly audit_logs: Row[];
+	readonly template_version_events: Row[];
 }
 
-const buildFake = (seedTemplates: Row[] = []) => {
+interface BuildFakeOptions {
+	readonly failTemplateVersionEventInsert?: boolean;
+}
+
+const buildFake = (
+	seedTemplates: Row[] = [],
+	options: BuildFakeOptions = {},
+) => {
 	const store: Store = {
 		templates: [...seedTemplates],
 		audit_logs: [],
+		template_version_events: [],
 	};
 
 	const fromTable = (table: keyof Store) => {
@@ -28,8 +37,6 @@ const buildFake = (seedTemplates: Row[] = []) => {
 		const state = {
 			filters: [] as Array<[string, unknown]>,
 			limitN: null as number | null,
-			pendingUpdate: null as Row | null,
-			pendingInsert: null as Row | null,
 		};
 
 		const match = (row: Row) =>
@@ -56,19 +63,60 @@ const buildFake = (seedTemplates: Row[] = []) => {
 				return { data: matching[0], error: null };
 			},
 			update: (patch: unknown) => {
-				state.pendingUpdate = patch as Row;
-				return {
+				let applied: Row[] | null = null;
+				const apply = () => {
+					if (applied) return applied;
+					applied = rows.filter(match);
+					for (const row of applied) {
+						Object.assign(row, patch as Row);
+					}
+					return applied;
+				};
+				const updateApi: Record<string, (...args: unknown[]) => unknown> = {
 					eq: (col: unknown, val: unknown) => {
 						state.filters.push([col as string, val]);
-						for (const row of rows.filter(match)) {
-							Object.assign(row, state.pendingUpdate);
-						}
-						return Promise.resolve({ error: null });
+						return updateApi;
 					},
+					select: () => updateApi,
+					maybeSingle: async () => ({ data: apply()[0] ?? null, error: null }),
+					single: async () => {
+						const updated = apply();
+						if (updated.length === 0)
+							return { data: null, error: { message: "no rows" } };
+						return { data: updated[0], error: null };
+					},
+					// biome-ignore lint/suspicious/noThenProperty: fake Supabase mutation builders are awaitable in adapter tests.
+					then: (resolve: unknown) =>
+						Promise.resolve({ data: apply(), error: null }).then(
+							resolve as (value: unknown) => unknown,
+						),
 				};
+				return updateApi;
 			},
 			insert: (value: unknown) => {
-				state.pendingInsert = value as Row;
+				const entry = value as Row;
+				if (
+					table === "template_version_events" &&
+					options.failTemplateVersionEventInsert
+				) {
+					return Promise.resolve({
+						data: null,
+						error: { code: "XX000", message: "forced event insert failure" },
+					});
+				}
+				if (
+					table === "template_version_events" &&
+					rows.some(
+						(row) =>
+							row.workspace_id === entry.workspace_id &&
+							row.event_key === entry.event_key,
+					)
+				) {
+					return Promise.resolve({
+						data: null,
+						error: { code: "23505", message: "duplicate event_key" },
+					});
+				}
 				rows.push({ id: rows.length + 1, ...(value as Row) });
 				return Promise.resolve({ error: null });
 			},
@@ -77,8 +125,71 @@ const buildFake = (seedTemplates: Row[] = []) => {
 		return api;
 	};
 
+	const applyTemplateUpdateEvent = async (args: Row) => {
+		if (options.failTemplateVersionEventInsert) {
+			return {
+				data: null,
+				error: { message: "forced event insert failure" },
+			};
+		}
+
+		const template = store.templates.find(
+			(row) =>
+				row.id === args.p_template_id &&
+				row.workspace_id === args.p_workspace_id,
+		);
+		if (!template) {
+			return { data: null, error: { message: "template not found" } };
+		}
+
+		Object.assign(template, args.p_template_patch as Row);
+		const templateVersionId =
+			args.p_template_version_id ?? template.current_version_id ?? null;
+		const eventKey = args.p_event_key;
+		const alreadyInserted = store.template_version_events.some(
+			(row) =>
+				row.workspace_id === args.p_workspace_id && row.event_key === eventKey,
+		);
+		if (!alreadyInserted) {
+			store.template_version_events.push({
+				id: store.template_version_events.length + 1,
+				workspace_id: args.p_workspace_id,
+				template_id: args.p_template_id,
+				template_version_id: templateVersionId,
+				webhook_event_id: args.p_webhook_event_id ?? null,
+				event_key: eventKey,
+				event_type: args.p_event_type,
+				source: args.p_source,
+				meta_template_id: args.p_meta_template_id ?? null,
+				field: args.p_field ?? null,
+				previous_values: args.p_previous_values ?? {},
+				new_values: args.p_new_values ?? {},
+				payload: args.p_payload ?? {},
+				drift_detected: args.p_drift_detected ?? false,
+				summary: args.p_summary ?? null,
+			});
+		}
+
+		return {
+			data: [
+				{
+					template_id: args.p_template_id,
+					current_version_id: template.current_version_id ?? null,
+					event_inserted: !alreadyInserted,
+				},
+			],
+			error: null,
+		};
+	};
+
 	const admin = {
 		from: (table: string) => fromTable(table as keyof Store),
+		rpc: (name: string, args: Row) => {
+			if (name === "apply_template_update_event") {
+				return applyTemplateUpdateEvent(args);
+			}
+			return Promise.resolve({ data: null, error: { message: "unknown rpc" } });
+		},
 	};
 
 	return { admin, store };
@@ -98,6 +209,7 @@ const seedTemplate = (extra: Partial<Row> = {}): Row => ({
 	status: "pending_approval",
 	category: "utility",
 	components: [],
+	current_version_id: "version-1",
 	...extra,
 });
 
@@ -147,6 +259,25 @@ describe("processTemplateFieldChangesInSupabase", () => {
 		expect(store.audit_logs[0]?.action).toBe(
 			"template.webhook.message_template_status_update:9999",
 		);
+		expect(store.template_version_events).toHaveLength(1);
+		expect(store.template_version_events[0]).toMatchObject({
+			workspace_id: WORKSPACE,
+			template_id: "tpl-1",
+			template_version_id: "version-1",
+			webhook_event_id: WEBHOOK_EVENT,
+			event_key: `${WEBHOOK_EVENT}:message_template_status_update:tpl-1:9999`,
+			event_type: "template.webhook.message_template_status_update",
+			source: "meta_webhook",
+			meta_template_id: "9999",
+			field: "message_template_status_update",
+			drift_detected: false,
+		});
+		expect(store.template_version_events[0]?.previous_values).toEqual({
+			status: "pending_approval",
+		});
+		expect(store.template_version_events[0]?.new_values).toEqual({
+			status: "approved",
+		});
 	});
 
 	it("message_template_status_update: REJECTED carries reason", async () => {
@@ -165,6 +296,29 @@ describe("processTemplateFieldChangesInSupabase", () => {
 		expect(store.templates[0]?.rejection_reason).toBe("INVALID_FORMAT");
 	});
 
+	it("does not mutate template content when transactional event append fails", async () => {
+		const { admin, store } = buildFake([seedTemplate()], {
+			failTemplateVersionEventInsert: true,
+		});
+		const payload = envelope("message_template_status_update", {
+			event: "APPROVED",
+			message_template_id: "9999",
+		});
+
+		await expect(
+			processTemplateFieldChangesInSupabase(admin as never, {
+				workspaceId: WORKSPACE,
+				webhookEventId: WEBHOOK_EVENT,
+				payload,
+			}),
+		).rejects.toThrow("apply template update event");
+
+		expect(store.templates[0]?.status).toBe("pending_approval");
+		expect(store.templates[0]?.current_version_id).toBe("version-1");
+		expect(store.template_version_events).toHaveLength(0);
+		expect(store.audit_logs).toHaveLength(0);
+	});
+
 	it("message_template_quality_update: records quality transition", async () => {
 		const { admin, store } = buildFake([seedTemplate()]);
 		const payload = envelope("message_template_quality_update", {
@@ -181,6 +335,23 @@ describe("processTemplateFieldChangesInSupabase", () => {
 		const q = store.templates[0]?.quality_score as Record<string, unknown>;
 		expect(q?.previous).toBe("GREEN");
 		expect(q?.current).toBe("YELLOW");
+		expect(store.template_version_events).toHaveLength(1);
+		expect(store.template_version_events[0]).toMatchObject({
+			event_type: "template.webhook.message_template_quality_update",
+			field: "message_template_quality_update",
+			source: "meta_webhook",
+			new_values: {
+				quality_score: {
+					previous: "GREEN",
+					current: "YELLOW",
+					raw: {
+						message_template_id: "9999",
+						previous_quality_score: "GREEN",
+						new_quality_score: "YELLOW",
+					},
+				},
+			},
+		});
 	});
 
 	it("message_template_components_update: rewrites components", async () => {
@@ -196,6 +367,14 @@ describe("processTemplateFieldChangesInSupabase", () => {
 			payload,
 		});
 		expect(store.templates[0]?.components).toEqual(newComponents);
+		expect(store.template_version_events).toHaveLength(1);
+		expect(store.template_version_events[0]).toMatchObject({
+			event_type: "template.webhook.message_template_components_update",
+			field: "message_template_components_update",
+			source: "meta_webhook",
+			previous_values: { components: [] },
+			new_values: { components: newComponents },
+		});
 	});
 
 	it("template_category_update: rewrites category via Meta→local mapping", async () => {
@@ -210,6 +389,14 @@ describe("processTemplateFieldChangesInSupabase", () => {
 			payload,
 		});
 		expect(store.templates[0]?.category).toBe("marketing");
+		expect(store.template_version_events).toHaveLength(1);
+		expect(store.template_version_events[0]).toMatchObject({
+			event_type: "template.webhook.template_category_update",
+			field: "template_category_update",
+			source: "meta_webhook",
+			previous_values: { category: "utility" },
+			new_values: { category: "marketing" },
+		});
 	});
 
 	it("template_correct_category_detection: records audit but does not mutate category", async () => {
@@ -229,6 +416,17 @@ describe("processTemplateFieldChangesInSupabase", () => {
 		expect(store.audit_logs[0]?.action).toContain(
 			"template_correct_category_detection",
 		);
+		expect(store.template_version_events).toHaveLength(1);
+		expect(store.template_version_events[0]).toMatchObject({
+			event_type: "template.webhook.template_correct_category_detection",
+			field: "template_correct_category_detection",
+			source: "meta_webhook",
+			previous_values: {},
+			new_values: {},
+			payload: {
+				correct_category: "MARKETING",
+			},
+		});
 	});
 
 	it("falls back to (name, language) when meta_template_id is absent", async () => {
@@ -281,6 +479,7 @@ describe("processTemplateFieldChangesInSupabase", () => {
 			payload,
 		});
 		expect(store.audit_logs).toHaveLength(1);
+		expect(store.template_version_events).toHaveLength(1);
 		expect(store.templates[0]?.status).toBe("approved");
 	});
 
