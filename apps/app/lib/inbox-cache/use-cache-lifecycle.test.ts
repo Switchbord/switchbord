@@ -12,7 +12,11 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { clearWorkspaceCache, pruneWorkspaceCache } from "./prune";
-import { useInboxCacheLifecycle } from "./use-cache-lifecycle";
+import {
+	getInboxCacheLifecycleGeneration,
+	resetInboxCacheLifecycleGenerationForTests,
+	useInboxCacheLifecycle,
+} from "./use-cache-lifecycle";
 
 type ClearImpl = typeof clearWorkspaceCache;
 type PruneImpl = typeof pruneWorkspaceCache;
@@ -77,6 +81,10 @@ describe("useInboxCacheLifecycle", () => {
 			deletedConversations: 0,
 			deletedSyncStates: 0,
 		}) as typeof pruneImpl;
+		// BORD-512 P2-B (review fix HIGH): the lifecycle generation
+		// is a module-level counter; reset it between tests so a
+		// clear in one case doesn't carry the count into the next.
+		resetInboxCacheLifecycleGenerationForTests();
 	});
 
 	it("does not clear on initial mount with a fully populated tuple", async () => {
@@ -351,5 +359,120 @@ describe("useInboxCacheLifecycle", () => {
 		});
 		unmount();
 		expect(unsubscribed[0]).toBe(true);
+	});
+
+	// BORD-512 P2-B (review fix MEDIUM-2): cross-tab sign-out propagates
+	// via Supabase as INITIAL_SESSION with session=null. Treat that as
+	// a SIGNED_OUT equivalent so the previous scope is cleared rather
+	// than waiting for the 30-day TTL prune.
+	it("clears on INITIAL_SESSION with null user (cross-tab sign-out)", async () => {
+		const { client, harness } = createScriptedAuthClient();
+		renderHook(() =>
+			useInboxCacheLifecycle({
+				userId: "user-1",
+				workspaceId: "ws-1",
+				authClient: client,
+				clearImpl,
+				pruneImpl,
+				enablePruneOnMount: false,
+			}),
+		);
+		await act(async () => {
+			await Promise.resolve();
+		});
+		await act(async () => {
+			harness.emit("INITIAL_SESSION", null);
+			await Promise.resolve();
+		});
+		expect(clearImpl).toHaveBeenCalledTimes(1);
+		expect(clearImpl).toHaveBeenCalledWith(
+			expect.objectContaining({
+				workspaceId: "ws-1",
+				cacheOwnerId: "user-1",
+				reason: "signed_out",
+			}),
+		);
+	});
+
+	// BORD-512 P2-B (review fix MEDIUM-1): on user-switch we must NOT
+	// pre-write a synthetic { props.workspaceId, nextUserId } tuple
+	// because props.workspaceId still belongs to the OLD user at this
+	// moment. Nulling previousScopeRef lets effect 1 record the new
+	// tuple cleanly on the next render — no fictional workspace_switch
+	// against an empty scope.
+	it("does not emit a fictional workspace_switch after user_switch", async () => {
+		const { client, harness } = createScriptedAuthClient();
+		const { rerender } = renderHook(
+			(props: { userId: string; workspaceId: string }) =>
+				useInboxCacheLifecycle({
+					userId: props.userId,
+					workspaceId: props.workspaceId,
+					authClient: client,
+					clearImpl,
+					pruneImpl,
+					enablePruneOnMount: false,
+				}),
+			{ initialProps: { userId: "user-1", workspaceId: "ws-1" } },
+		);
+		await act(async () => {
+			await Promise.resolve();
+		});
+		// User-switch event fires while workspace prop still belongs to user-1.
+		await act(async () => {
+			harness.emit("SIGNED_IN", { user: { id: "user-2" } });
+			await Promise.resolve();
+		});
+		expect(clearImpl).toHaveBeenCalledTimes(1);
+		expect(clearImpl).toHaveBeenLastCalledWith(
+			expect.objectContaining({
+				workspaceId: "ws-1",
+				cacheOwnerId: "user-1",
+				reason: "user_switch",
+			}),
+		);
+		// Now the RSC re-renders with user-2's actual workspace.
+		rerender({ userId: "user-2", workspaceId: "ws-2" });
+		await act(async () => {
+			await Promise.resolve();
+		});
+		// CRITICAL: no second clear with reason workspace_switch must
+		// have fired. The previousScopeRef was nulled, so effect 1
+		// just records { ws-2, user-2 } as the new baseline.
+		expect(clearImpl).toHaveBeenCalledTimes(1);
+		const reasons = clearImpl.mock.calls.map(
+			(call) => (call[0] as { reason?: string }).reason,
+		);
+		expect(reasons).not.toContain("workspace_switch");
+	});
+
+	// BORD-512 P2-B (review fix HIGH): the module-scope generation
+	// counter is the canonical signal consumers in other modules
+	// (e.g. useConversationCacheEffect) use to bail mid-flight when
+	// a lifecycle clear has fired. Confirm reads return the same
+	// value as the hook's per-instance API.
+	it("getInboxCacheLifecycleGeneration reads the module-scope counter", async () => {
+		const { client, harness } = createScriptedAuthClient();
+		const { result } = renderHook(() =>
+			useInboxCacheLifecycle({
+				userId: "user-1",
+				workspaceId: "ws-1",
+				authClient: client,
+				clearImpl,
+				pruneImpl,
+				enablePruneOnMount: false,
+			}),
+		);
+		await act(async () => {
+			await Promise.resolve();
+		});
+		expect(getInboxCacheLifecycleGeneration()).toBe(0);
+		expect(result.current.getLifecycleGeneration()).toBe(0);
+
+		await act(async () => {
+			harness.emit("SIGNED_OUT", null);
+			await Promise.resolve();
+		});
+		expect(getInboxCacheLifecycleGeneration()).toBe(1);
+		expect(result.current.getLifecycleGeneration()).toBe(1);
 	});
 });

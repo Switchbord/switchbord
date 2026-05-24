@@ -101,6 +101,34 @@ const DEFAULT_PRUNE_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
 const DEFAULT_PRUNE_MAX_CONVERSATIONS = 250;
 const DEFAULT_PRUNE_MAX_MESSAGES_PER_CONVERSATION = 500;
 
+// BORD-512 P2-B (review fix HIGH): module-scope generation counter.
+// Bumped each time the lifecycle hook fires a clear. Consumers in
+// other modules (e.g. `useConversationCacheEffect`) read it via
+// `getInboxCacheLifecycleGeneration` at the start of each async
+// chain and bail before applying results if the value has advanced.
+// A module-level counter is the simplest way to avoid prop-drilling
+// the hook return value through several layers of inbox components.
+let moduleGeneration = 0;
+
+/**
+ * BORD-512 P2-B: read the current lifecycle generation. Returns a
+ * monotonically increasing integer; the only guarantee callers should
+ * rely on is that the value changes whenever the lifecycle hook has
+ * fired a clear. Use to fence async work: capture at start, compare
+ * before applying results, bail if it advanced.
+ */
+export const getInboxCacheLifecycleGeneration = (): number => moduleGeneration;
+
+/**
+ * BORD-512 P2-B (review fix HIGH): test helper. Production code does
+ * NOT call this — the lifecycle hook owns the lifecycle generation.
+ * Tests reset between cases so a clear in one test doesn't poison
+ * the generation comparator in the next.
+ */
+export const resetInboxCacheLifecycleGenerationForTests = (): void => {
+	moduleGeneration = 0;
+};
+
 /**
  * BORD-512 P2-B: lifecycle clear + cold-mount prune. Mount once at the
  * operator app shell level (next to `UserIdentify`).
@@ -125,18 +153,22 @@ export const useInboxCacheLifecycle = (
 		userId: string;
 	} | null>(null);
 
-	// Latest props mirrored into a ref so the long-lived auth subscription
-	// closure always sees the freshest tuple without re-subscribing on
-	// every prop change.
-	const latestPropsRef = useRef<{
-		userId: string | null | undefined;
-		workspaceId: string | null | undefined;
-	}>({ userId, workspaceId });
-	latestPropsRef.current = { userId, workspaceId };
+	// BORD-512 P2-B (review fix MEDIUM-1): we no longer need to mirror
+	// props into the auth-listener closure. The fictional-scope write
+	// path that read props.workspaceId has been removed; the listener
+	// now only reads `previousScopeRef`, which is the canonical scope
+	// snapshot. Effect 1 still owns prop-driven transitions.
 
+	// BORD-512 P2-B: generation counter lives at module scope (rather
+	// than per-hook in a ref) so any other module can read it without
+	// having to receive the hook return value via prop drilling. Today
+	// `useConversationCacheEffect` reads it via `getInboxCacheLifecycleGeneration`
+	// at the start of each async chain and bails before applying
+	// results if the value has advanced.
 	const generationRef = useRef(0);
 	const bumpGeneration = () => {
 		generationRef.current += 1;
+		moduleGeneration += 1;
 	};
 
 	// Effect 1: workspace switch within the same user (or first-ever
@@ -196,11 +228,17 @@ export const useInboxCacheLifecycle = (
 		const attach = (client: AuthClientLike) => {
 			if (cancelled) return;
 			const listener = client.auth.onAuthStateChange((event, session) => {
-				const props = latestPropsRef.current;
 				const previous = previousScopeRef.current;
 				const nextUserId = session?.user?.id ?? null;
 
-				if (event === "SIGNED_OUT") {
+				// BORD-512 P2-B (review fix MEDIUM-2): treat ANY auth event
+				// that resolves to a null user as a sign-out equivalent.
+				// Supabase emits `INITIAL_SESSION` on listener attach with
+				// whatever the current session state is — including null
+				// when another tab signed out via BroadcastChannel between
+				// SSR and hydration. Without this branch, that scope would
+				// remain on disk until the 30-day TTL prune ran.
+				if (event === "SIGNED_OUT" || nextUserId === null) {
 					// Clear whichever scope we had cached for the previous
 					// identity. If no prior tuple was ever resolved (e.g.
 					// the user signed out before the shell finished
@@ -224,17 +262,22 @@ export const useInboxCacheLifecycle = (
 					// A `SIGNED_IN` with the same userId is a session
 					// refresh (Supabase emits this on every TOKEN_REFRESHED
 					// + INITIAL_SESSION with a stored session). No clear.
-					if (!nextUserId) return;
 					if (previous && previous.userId !== nextUserId) {
 						// Distinct user → clear the previous scope. Don't
 						// touch the new scope; it'll prime on next select.
+						//
+						// BORD-512 P2-B (review fix MEDIUM-1): do NOT
+						// pre-write a synthetic { props.workspaceId,
+						// nextUserId } tuple. props.workspaceId is still
+						// the OLD user's workspace at this point — the RSC
+						// has not re-rendered with the new user's resolved
+						// workspace yet. Writing it would cause effect 1
+						// to later interpret the next prop change as a
+						// fictional workspace_switch from an empty scope.
+						// Nulling the ref lets effect 1 record the
+						// new tuple cleanly on the next render.
 						const stalePrevious = previous;
-						previousScopeRef.current = props.workspaceId
-							? {
-									workspaceId: props.workspaceId,
-									userId: nextUserId,
-								}
-							: null;
+						previousScopeRef.current = null;
 						bumpGeneration();
 						void clearImpl({
 							workspaceId: stalePrevious.workspaceId,

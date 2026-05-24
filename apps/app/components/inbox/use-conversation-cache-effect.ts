@@ -60,6 +60,15 @@ export interface UseConversationCacheEffectInput {
 	) => void;
 	readonly store?: InboxCacheStore;
 	readonly fetchImpl?: typeof fetch;
+	// BORD-512 P2-B (review fix HIGH): optional lifecycle generation
+	// snapshot. Async work captures the value at start and bails before
+	// applying results if it has advanced — meaning the lifecycle hook
+	// fired a clear in the meantime and any post-await write would
+	// leak old-scope data into the just-cleared cache. Production
+	// passes `useInboxCacheLifecycle().getLifecycleGeneration` (the
+	// stable function reference); tests pass () => 0 or a controlled
+	// counter.
+	readonly getLifecycleGeneration?: () => number;
 }
 
 const messagesPropertyBucket = (count: number): string => {
@@ -111,6 +120,7 @@ export const useConversationCacheEffect = (
 		applyOptimisticMessages,
 		store: storeOverride,
 		fetchImpl,
+		getLifecycleGeneration,
 	} = input;
 
 	// Refs hold the latest callbacks so we don't re-run the effect on
@@ -238,9 +248,22 @@ export const useConversationCacheEffect = (
 		const tokenSlot = requestTokenRef.current;
 		const nextToken = tokenSlot.token + 1;
 		requestTokenRef.current = { id: conversationId, token: nextToken };
+		// BORD-512 P2-B (review fix HIGH): capture lifecycle generation at
+		// the start of the async chain. If the lifecycle hook fires a
+		// clear mid-flight, the generation advances and `isCurrent`
+		// returns false — preventing post-await writes from leaking
+		// old-scope data into the just-cleared cache. When no lifecycle
+		// hook is plumbed in (tests, headless contexts), the generation
+		// stays constant at 0 and this check is a no-op.
+		const startGeneration = getLifecycleGeneration
+			? getLifecycleGeneration()
+			: 0;
 		const isCurrent = () =>
 			requestTokenRef.current.id === conversationId &&
-			requestTokenRef.current.token === nextToken;
+			requestTokenRef.current.token === nextToken &&
+			(getLifecycleGeneration
+				? getLifecycleGeneration() === startGeneration
+				: true);
 
 		const scope = { workspaceId, cacheOwnerId, conversationId };
 
