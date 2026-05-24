@@ -92,6 +92,7 @@ describe("TemplateVariablesDialog", () => {
 
 		expect(onConfirm).toHaveBeenCalledWith(
 			expect.objectContaining({
+				headerImageUrl: "https://cdn.example.com/Futura1.jpeg",
 				templateComponents: [
 					{
 						type: "header",

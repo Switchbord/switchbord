@@ -58,20 +58,26 @@ const storageKeyCandidatesForImageHeaderLink = (link: string) => {
 export const verifyWorkspaceImageHeaderLinks = async ({
 	workspaceId,
 	components,
+	additionalLinks,
 }: {
 	readonly workspaceId: string;
 	readonly components: readonly TemplateComponent[] | undefined;
+	readonly additionalLinks?: readonly string[];
 }) => {
 	const { links, mediaIds } = imageHeaderReferencesFromComponents(components);
 	if (mediaIds.length > 0) {
 		throw new Error("image_header_asset_not_found");
 	}
-	if (links.length === 0) {
+	const linksToVerify = [...links, ...(additionalLinks ?? [])];
+	if (linksToVerify.length === 0) {
 		return;
 	}
 
 	const linkCandidates = new Map(
-		links.map((link) => [link, storageKeyCandidatesForImageHeaderLink(link)]),
+		linksToVerify.map((link) => [
+			link,
+			storageKeyCandidatesForImageHeaderLink(link),
+		]),
 	);
 	if (
 		[...linkCandidates.values()].some((candidates) => candidates.length === 0)

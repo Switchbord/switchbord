@@ -144,6 +144,7 @@ const sendMessageSchema = z
 				}),
 			)
 			.optional(),
+		headerImageUrl: z.string().url().optional(),
 		mediaUrl: z.string().url().optional(),
 		mediaType: z.enum(["image", "video", "document", "audio"]).optional(),
 		mediaCaption: z.string().trim().max(1024).optional(),
@@ -224,6 +225,13 @@ const sendMessageSchema = z
 				code: z.ZodIssueCode.custom,
 				message: "mediaUrl/mediaType are only allowed when sendMode is media",
 				path: ["mediaUrl"],
+			});
+		}
+		if (value.sendMode !== "template" && value.headerImageUrl) {
+			context.addIssue({
+				code: z.ZodIssueCode.custom,
+				message: "headerImageUrl is only allowed when sendMode is template",
+				path: ["headerImageUrl"],
 			});
 		}
 	});
@@ -405,6 +413,9 @@ export const POST = async (request: Request, context: RouteContext) => {
 			workspaceId,
 			components: payload.data
 				.templateComponents as unknown as import("@repo/whatsapp").TemplateComponent[],
+			additionalLinks: payload.data.headerImageUrl
+				? [payload.data.headerImageUrl]
+				: undefined,
 		});
 
 		const message = await appendOutboundMessage(
@@ -421,6 +432,7 @@ export const POST = async (request: Request, context: RouteContext) => {
 								.templateComponents as unknown as import("@repo/whatsapp").TemplateComponent[],
 						}
 					: {}),
+				headerImageUrl: payload.data.headerImageUrl,
 				mediaUrl: payload.data.mediaUrl,
 				mediaType: payload.data.mediaType,
 				mediaCaption: payload.data.mediaCaption,
