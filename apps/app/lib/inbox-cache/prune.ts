@@ -6,6 +6,8 @@ import type {
 	ClearWorkspaceCacheInput,
 	InboxCacheConversationRecord,
 	InboxCacheMessageRecord,
+	PruneForeignOwnersInput,
+	PruneForeignOwnersResult,
 	PruneWorkspaceCacheInput,
 	PruneWorkspaceCacheResult,
 } from "./types";
@@ -71,6 +73,70 @@ export const clearWorkspaceCache = async ({
 	} catch {
 		// Defensive: telemetry must never affect the wipe outcome.
 	}
+};
+
+// BORD-512 P2-D: cross-owner residue cleanup. Deletes every row in
+// every table whose `cacheOwnerId` is NOT `keepCacheOwnerId`. Used by
+// `useInboxCacheLifecycle` on cold mount and periodically during long-
+// running sessions to evict on-disk data belonging to a previous
+// operator on a shared browser.
+//
+// Telemetry: emits one `inbox_cache_clear` event with
+// `clear_reason: "foreign_owner_residue"` if any rows were actually
+// deleted. The `workspace_id` field is set to an empty string because
+// the operation spans all workspaces; downstream PostHog dashboards
+// should treat empty workspace_id on this specific reason as expected.
+//
+// Best-effort: telemetry failures are swallowed; the deletion itself
+// is the contract. If the store doesn't implement `pruneForeignOwners`
+// (legacy in-tree alternatives), returns `supportedByStore: false`
+// and a zero-result without throwing.
+export const pruneForeignOwners = async ({
+	store = getInboxCacheStore(),
+	keepCacheOwnerId,
+}: PruneForeignOwnersInput): Promise<PruneForeignOwnersResult> => {
+	if (typeof store.pruneForeignOwners !== "function") {
+		return {
+			supportedByStore: false,
+			deletedRows: 0,
+			deletedMessages: 0,
+			deletedConversations: 0,
+			deletedSyncStates: 0,
+			deletedOperators: 0,
+			deletedMetadata: 0,
+		};
+	}
+	const storeResult = await store.pruneForeignOwners({ keepCacheOwnerId });
+	const deletedRows =
+		storeResult.deletedMessages +
+		storeResult.deletedConversations +
+		storeResult.deletedSyncStates +
+		storeResult.deletedOperators +
+		storeResult.deletedMetadata;
+
+	if (deletedRows > 0) {
+		try {
+			const cacheOwnerIdHash = await hashCacheOwnerIdForEvent(keepCacheOwnerId);
+			captureCacheClearEvent({
+				// Cross-owner cleanup spans all workspaces. Downstream
+				// dashboards should treat empty workspace_id on this
+				// specific clear_reason as expected.
+				workspace_id: "",
+				cache_owner_id_hash: cacheOwnerIdHash,
+				clear_reason: "foreign_owner_residue",
+				previous_schema_version: INBOX_CACHE_VERSION,
+				next_schema_version: INBOX_CACHE_VERSION,
+			});
+		} catch {
+			// Defensive: telemetry must never affect the deletion outcome.
+		}
+	}
+
+	return {
+		supportedByStore: true,
+		deletedRows,
+		...storeResult,
+	};
 };
 
 export const pruneWorkspaceCache = async ({

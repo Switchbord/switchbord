@@ -28,7 +28,11 @@
 // liveQuery refactor) can adopt it without further plumbing.
 
 import { useEffect, useRef } from "react";
-import { clearWorkspaceCache, pruneWorkspaceCache } from "./prune";
+import {
+	clearWorkspaceCache,
+	pruneForeignOwners,
+	pruneWorkspaceCache,
+} from "./prune";
 
 interface AuthChangeListener {
 	readonly data: {
@@ -78,13 +82,48 @@ export interface UseInboxCacheLifecycleOptions {
 	 */
 	readonly clearImpl?: typeof clearWorkspaceCache;
 	readonly pruneImpl?: typeof pruneWorkspaceCache;
+	readonly pruneForeignOwnersImpl?: typeof pruneForeignOwners;
 	/**
 	 * When false, the cold-mount prune pass is skipped. Default: true.
 	 * Tests set this to false to keep the test surface tight unless the
 	 * specific test exercises prune.
 	 */
 	readonly enablePruneOnMount?: boolean;
+	/**
+	 * BORD-512 P2-D: when true (default), schedule periodic re-prune
+	 * passes every `periodicPruneIntervalMs` so long-running tabs
+	 * don't sit on stale prune coverage. Tests set this to false to
+	 * avoid `setInterval` leaks across cases.
+	 */
+	readonly enablePeriodicPrune?: boolean;
+	/**
+	 * BORD-512 P2-D: interval between periodic re-prune passes.
+	 * Defaults to 1 hour in production. Tests can shrink this to
+	 * milliseconds with a fake clock to assert the re-prune fires.
+	 */
+	readonly periodicPruneIntervalMs?: number;
+	/**
+	 * BORD-512 P2-D: scheduling seam. Production uses `setInterval`/
+	 * `clearInterval` from `globalThis`. Tests can inject a fake
+	 * scheduler (e.g. driven by `vi.useFakeTimers()`) to verify
+	 * timing without real wall-clock waits.
+	 */
+	readonly scheduler?: LifecycleScheduler;
 }
+
+// BORD-512 P2-D: scheduler seam. The default uses the standard
+// `setInterval`/`clearInterval` globals. Tests can inject a fake
+// driver to exercise the periodic re-prune deterministically.
+export interface LifecycleScheduler {
+	readonly setInterval: (fn: () => void, ms: number) => unknown;
+	readonly clearInterval: (handle: unknown) => void;
+}
+
+const defaultScheduler: LifecycleScheduler = {
+	setInterval: (fn, ms) => globalThis.setInterval(fn, ms),
+	clearInterval: (handle) =>
+		globalThis.clearInterval(handle as ReturnType<typeof setInterval>),
+};
 
 export interface InboxCacheLifecycleApi {
 	/**
@@ -100,6 +139,10 @@ export interface InboxCacheLifecycleApi {
 const DEFAULT_PRUNE_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
 const DEFAULT_PRUNE_MAX_CONVERSATIONS = 250;
 const DEFAULT_PRUNE_MAX_MESSAGES_PER_CONVERSATION = 500;
+// BORD-512 P2-D: re-prune cadence for long-running tabs. One hour is
+// conservative — prune is bounded by Dexie's index scans and shouldn't
+// cost more than tens of ms even on a workspace at the cap.
+const DEFAULT_PERIODIC_PRUNE_INTERVAL_MS = 60 * 60 * 1000;
 
 // BORD-512 P2-B (review fix HIGH): module-scope generation counter.
 // Bumped each time the lifecycle hook fires a clear. Consumers in
@@ -142,7 +185,11 @@ export const useInboxCacheLifecycle = (
 		authClient,
 		clearImpl = clearWorkspaceCache,
 		pruneImpl = pruneWorkspaceCache,
+		pruneForeignOwnersImpl = pruneForeignOwners,
 		enablePruneOnMount = true,
+		enablePeriodicPrune = true,
+		periodicPruneIntervalMs = DEFAULT_PERIODIC_PRUNE_INTERVAL_MS,
+		scheduler = defaultScheduler,
 	} = options;
 
 	// Tracks the (workspaceId, userId) tuple from the previous render so
@@ -316,6 +363,16 @@ export const useInboxCacheLifecycle = (
 	// Effect 3: cold-mount best-effort prune. Runs once when we first
 	// observe a fully populated tuple. Failures are swallowed — prune is
 	// purely opportunistic.
+	//
+	// BORD-512 P2-D: this now runs TWO prune passes per cold mount:
+	//  1. `pruneWorkspaceCache` — TTL/overflow eviction for the
+	//     active operator's own scope (30-day TTL, 250 conversations,
+	//     500 messages per conversation).
+	//  2. `pruneForeignOwners` — delete on-disk data belonging to a
+	//     different `cacheOwnerId` (e.g. a previous operator who used
+	//     the same browser without signing out). Cross-owner residue
+	//     is a data-sovereignty concern; the cold-mount sweep is the
+	//     primary defense against it.
 	const prunedScopeRef = useRef<string | null>(null);
 	useEffect(() => {
 		if (!enablePruneOnMount) return;
@@ -323,16 +380,76 @@ export const useInboxCacheLifecycle = (
 		const tupleKey = `${workspaceId}:${userId}`;
 		if (prunedScopeRef.current === tupleKey) return;
 		prunedScopeRef.current = tupleKey;
+		// Snapshot the IDs so the async callbacks see a stable value
+		// even if userId/workspaceId change between scheduling and
+		// resolution.
+		const ownerId = userId;
+		const wsId = workspaceId;
 		void pruneImpl({
-			workspaceId,
-			cacheOwnerId: userId,
+			workspaceId: wsId,
+			cacheOwnerId: ownerId,
 			maxAgeMs: DEFAULT_PRUNE_MAX_AGE_MS,
 			maxConversations: DEFAULT_PRUNE_MAX_CONVERSATIONS,
 			maxMessagesPerConversation: DEFAULT_PRUNE_MAX_MESSAGES_PER_CONVERSATION,
 		}).catch(() => {
 			// Defensive: prune is best-effort. Don't block app start.
 		});
-	}, [userId, workspaceId, enablePruneOnMount, pruneImpl]);
+		void pruneForeignOwnersImpl({
+			keepCacheOwnerId: ownerId,
+		}).catch(() => {
+			// Defensive: foreign-owner prune is best-effort. Telemetry
+			// is emitted inside the helper when rows are actually
+			// deleted, so a no-op invocation is silent.
+		});
+	}, [
+		userId,
+		workspaceId,
+		enablePruneOnMount,
+		pruneImpl,
+		pruneForeignOwnersImpl,
+	]);
+
+	// Effect 4: BORD-512 P2-D periodic re-prune for long-running tabs.
+	// `prunedScopeRef` is a one-shot guard tied to mount, so without
+	// this effect a tab kept open for weeks would only prune once.
+	// Schedules a re-run of both prune passes every
+	// `periodicPruneIntervalMs`. The interval handle is recreated when
+	// the active (userId, workspaceId) tuple changes so we don't keep
+	// pruning a stale scope.
+	useEffect(() => {
+		if (!enablePeriodicPrune) return;
+		if (!userId || !workspaceId) return;
+		const ownerId = userId;
+		const wsId = workspaceId;
+		const tick = () => {
+			void pruneImpl({
+				workspaceId: wsId,
+				cacheOwnerId: ownerId,
+				maxAgeMs: DEFAULT_PRUNE_MAX_AGE_MS,
+				maxConversations: DEFAULT_PRUNE_MAX_CONVERSATIONS,
+				maxMessagesPerConversation: DEFAULT_PRUNE_MAX_MESSAGES_PER_CONVERSATION,
+			}).catch(() => {
+				// Defensive: best-effort.
+			});
+			void pruneForeignOwnersImpl({
+				keepCacheOwnerId: ownerId,
+			}).catch(() => {
+				// Defensive: best-effort.
+			});
+		};
+		const handle = scheduler.setInterval(tick, periodicPruneIntervalMs);
+		return () => {
+			scheduler.clearInterval(handle);
+		};
+	}, [
+		userId,
+		workspaceId,
+		enablePeriodicPrune,
+		periodicPruneIntervalMs,
+		pruneImpl,
+		pruneForeignOwnersImpl,
+		scheduler,
+	]);
 
 	return {
 		getLifecycleGeneration: () => generationRef.current,

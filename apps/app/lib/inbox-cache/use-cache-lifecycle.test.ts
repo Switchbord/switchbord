@@ -11,7 +11,11 @@
 
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { clearWorkspaceCache, pruneWorkspaceCache } from "./prune";
+import type {
+	clearWorkspaceCache,
+	pruneForeignOwners,
+	pruneWorkspaceCache,
+} from "./prune";
 import {
 	getInboxCacheLifecycleGeneration,
 	resetInboxCacheLifecycleGenerationForTests,
@@ -20,6 +24,7 @@ import {
 
 type ClearImpl = typeof clearWorkspaceCache;
 type PruneImpl = typeof pruneWorkspaceCache;
+type PruneForeignOwnersImpl = typeof pruneForeignOwners;
 
 interface ScriptedListener {
 	emit: (
@@ -73,6 +78,7 @@ const createScriptedAuthClient = () => {
 describe("useInboxCacheLifecycle", () => {
 	let clearImpl: ReturnType<typeof vi.fn> & ClearImpl;
 	let pruneImpl: ReturnType<typeof vi.fn> & PruneImpl;
+	let pruneForeignOwnersImpl: ReturnType<typeof vi.fn> & PruneForeignOwnersImpl;
 
 	beforeEach(() => {
 		clearImpl = vi.fn().mockResolvedValue(undefined) as typeof clearImpl;
@@ -81,6 +87,15 @@ describe("useInboxCacheLifecycle", () => {
 			deletedConversations: 0,
 			deletedSyncStates: 0,
 		}) as typeof pruneImpl;
+		pruneForeignOwnersImpl = vi.fn().mockResolvedValue({
+			supportedByStore: true,
+			deletedRows: 0,
+			deletedMessages: 0,
+			deletedConversations: 0,
+			deletedSyncStates: 0,
+			deletedOperators: 0,
+			deletedMetadata: 0,
+		}) as typeof pruneForeignOwnersImpl;
 		// BORD-512 P2-B (review fix HIGH): the lifecycle generation
 		// is a module-level counter; reset it between tests so a
 		// clear in one case doesn't carry the count into the next.
@@ -567,5 +582,194 @@ describe("useInboxCacheLifecycle", () => {
 		});
 		// previousScopeRef was never populated, so nothing to clear.
 		expect(clearImpl).not.toHaveBeenCalled();
+	});
+
+	// BORD-783 P2-D Part A: cold-mount fires pruneForeignOwners alongside
+	// the existing pruneWorkspaceCache pass.
+	it("fires pruneForeignOwners on cold mount with the active operator's id (BORD-783)", async () => {
+		const { client } = createScriptedAuthClient();
+		renderHook(() =>
+			useInboxCacheLifecycle({
+				userId: "user-1",
+				workspaceId: "ws-1",
+				authClient: client,
+				clearImpl,
+				pruneImpl,
+				pruneForeignOwnersImpl,
+				enablePruneOnMount: true,
+				enablePeriodicPrune: false,
+			}),
+		);
+		await act(async () => {
+			await Promise.resolve();
+		});
+		expect(pruneImpl).toHaveBeenCalledTimes(1);
+		expect(pruneForeignOwnersImpl).toHaveBeenCalledTimes(1);
+		expect(pruneForeignOwnersImpl).toHaveBeenCalledWith({
+			keepCacheOwnerId: "user-1",
+		});
+	});
+
+	// BORD-783 P2-D Part A: pruneForeignOwners failure must NOT crash
+	// the lifecycle hook. Best-effort contract.
+	it("does not crash when pruneForeignOwners rejects (BORD-783)", async () => {
+		const { client } = createScriptedAuthClient();
+		pruneForeignOwnersImpl.mockRejectedValueOnce(
+			new Error("boom: cross-owner prune failed"),
+		);
+		renderHook(() =>
+			useInboxCacheLifecycle({
+				userId: "user-1",
+				workspaceId: "ws-1",
+				authClient: client,
+				clearImpl,
+				pruneImpl,
+				pruneForeignOwnersImpl,
+				enablePruneOnMount: true,
+				enablePeriodicPrune: false,
+			}),
+		);
+		await act(async () => {
+			await Promise.resolve();
+			await Promise.resolve();
+		});
+		expect(pruneForeignOwnersImpl).toHaveBeenCalledTimes(1);
+		// Hook stayed alive; pruneImpl still fired.
+		expect(pruneImpl).toHaveBeenCalledTimes(1);
+	});
+
+	// BORD-783 P2-D Part B: periodic re-prune fires both pruneWorkspaceCache
+	// AND pruneForeignOwners after the interval elapses. Uses an injected
+	// scheduler so the test can drive the interval deterministically without
+	// real wall-clock waits.
+	it("fires periodic re-prune after the interval (BORD-783)", async () => {
+		const { client } = createScriptedAuthClient();
+		// Capture the registered tick fn so the test can invoke it directly.
+		let registeredTick: (() => void) | null = null;
+		const scheduler = {
+			setInterval: vi.fn((fn: () => void) => {
+				registeredTick = fn;
+				return 42;
+			}),
+			clearInterval: vi.fn(),
+		};
+		renderHook(() =>
+			useInboxCacheLifecycle({
+				userId: "user-1",
+				workspaceId: "ws-1",
+				authClient: client,
+				clearImpl,
+				pruneImpl,
+				pruneForeignOwnersImpl,
+				enablePruneOnMount: false,
+				enablePeriodicPrune: true,
+				periodicPruneIntervalMs: 1000,
+				scheduler,
+			}),
+		);
+		await act(async () => {
+			await Promise.resolve();
+		});
+		expect(scheduler.setInterval).toHaveBeenCalledTimes(1);
+		expect(scheduler.setInterval).toHaveBeenCalledWith(
+			expect.any(Function),
+			1000,
+		);
+		// Cold-mount prune was disabled; nothing has run yet.
+		expect(pruneImpl).not.toHaveBeenCalled();
+		expect(pruneForeignOwnersImpl).not.toHaveBeenCalled();
+
+		// Trigger one tick — both prune passes should fire.
+		(registeredTick as unknown as () => void)();
+		await act(async () => {
+			await Promise.resolve();
+			await Promise.resolve();
+		});
+		expect(pruneImpl).toHaveBeenCalledTimes(1);
+		expect(pruneForeignOwnersImpl).toHaveBeenCalledTimes(1);
+		expect(pruneForeignOwnersImpl).toHaveBeenCalledWith({
+			keepCacheOwnerId: "user-1",
+		});
+
+		// Two more ticks — counts advance.
+		(registeredTick as unknown as () => void)();
+		(registeredTick as unknown as () => void)();
+		await act(async () => {
+			await Promise.resolve();
+		});
+		expect(pruneImpl).toHaveBeenCalledTimes(3);
+		expect(pruneForeignOwnersImpl).toHaveBeenCalledTimes(3);
+	});
+
+	// BORD-783 P2-D Part B: the periodic re-prune interval must be cleared
+	// on unmount AND on (workspaceId, userId) change so we don't keep
+	// pruning a stale scope after the operator switches workspaces.
+	it("clears the periodic re-prune interval on unmount and on tuple change (BORD-783)", async () => {
+		const { client } = createScriptedAuthClient();
+		const scheduler = {
+			setInterval: vi.fn(() => 99),
+			clearInterval: vi.fn(),
+		};
+		const { rerender, unmount } = renderHook(
+			(props: { userId: string; workspaceId: string }) =>
+				useInboxCacheLifecycle({
+					userId: props.userId,
+					workspaceId: props.workspaceId,
+					authClient: client,
+					clearImpl,
+					pruneImpl,
+					pruneForeignOwnersImpl,
+					enablePruneOnMount: false,
+					enablePeriodicPrune: true,
+					periodicPruneIntervalMs: 60_000,
+					scheduler,
+				}),
+			{ initialProps: { userId: "user-1", workspaceId: "ws-1" } },
+		);
+		await act(async () => {
+			await Promise.resolve();
+		});
+		expect(scheduler.setInterval).toHaveBeenCalledTimes(1);
+
+		// Workspace switch — the previous interval must be cleared and a
+		// new one registered.
+		rerender({ userId: "user-1", workspaceId: "ws-2" });
+		await act(async () => {
+			await Promise.resolve();
+		});
+		expect(scheduler.clearInterval).toHaveBeenCalledWith(99);
+		expect(scheduler.setInterval).toHaveBeenCalledTimes(2);
+
+		// Unmount — the latest interval must also be cleared.
+		unmount();
+		expect(scheduler.clearInterval).toHaveBeenCalledTimes(2);
+	});
+
+	// BORD-783 P2-D Part B: when enablePeriodicPrune is false, the
+	// scheduler is never touched. Lets tests opt out cleanly to avoid
+	// setInterval leaks between cases.
+	it("does not schedule periodic re-prune when enablePeriodicPrune is false (BORD-783)", async () => {
+		const { client } = createScriptedAuthClient();
+		const scheduler = {
+			setInterval: vi.fn(() => 1),
+			clearInterval: vi.fn(),
+		};
+		renderHook(() =>
+			useInboxCacheLifecycle({
+				userId: "user-1",
+				workspaceId: "ws-1",
+				authClient: client,
+				clearImpl,
+				pruneImpl,
+				pruneForeignOwnersImpl,
+				enablePruneOnMount: false,
+				enablePeriodicPrune: false,
+				scheduler,
+			}),
+		);
+		await act(async () => {
+			await Promise.resolve();
+		});
+		expect(scheduler.setInterval).not.toHaveBeenCalled();
 	});
 });

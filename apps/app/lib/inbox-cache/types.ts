@@ -151,7 +151,28 @@ export interface InboxCacheStore {
 	deleteConversations(keys: readonly string[]): Promise<number>;
 	deleteSyncStates(keys: readonly string[]): Promise<number>;
 	clearWorkspace(scope: InboxCacheScope): Promise<void>;
+	// BORD-512 P2-D: delete all rows across all tables where
+	// `cacheOwnerId` differs from the active operator. Operates
+	// transactionally and returns deletion counts so the caller
+	// can emit telemetry. See `pruneForeignOwners` in `prune.ts`
+	// for the top-level helper that wraps this in scope-validation
+	// plus PostHog event emission.
+	pruneForeignOwners?(input: {
+		readonly keepCacheOwnerId: string;
+	}): Promise<PruneForeignOwnersStoreResult>;
 	getSnapshot(): Promise<InboxCacheStoreSnapshot>;
+}
+
+// BORD-512 P2-D: per-table deletion counts returned by the store's
+// `pruneForeignOwners` implementation. The top-level wrapper in
+// `prune.ts` flattens these into a single `deletedRows` total for
+// PostHog while preserving the breakdown for tests.
+export interface PruneForeignOwnersStoreResult {
+	readonly deletedMessages: number;
+	readonly deletedConversations: number;
+	readonly deletedSyncStates: number;
+	readonly deletedOperators: number;
+	readonly deletedMetadata: number;
 }
 
 export interface MessagePageCursor {
@@ -222,4 +243,26 @@ export interface PruneWorkspaceCacheResult {
 	readonly deletedMessages: number;
 	readonly deletedConversations: number;
 	readonly deletedSyncStates: number;
+}
+
+// BORD-512 P2-D: top-level helper input. `keepCacheOwnerId` is the
+// active operator's id — everything else gets deleted.
+export interface PruneForeignOwnersInput {
+	readonly store?: InboxCacheStore;
+	readonly keepCacheOwnerId: string;
+}
+
+// BORD-512 P2-D: top-level helper result. Aggregates the per-table
+// store result + a single `deletedRows` total used for PostHog
+// telemetry. `supportedByStore` is false when the store is a legacy
+// instance that hasn't implemented `pruneForeignOwners` yet — the
+// caller can fall back to a no-op without throwing.
+export interface PruneForeignOwnersResult {
+	readonly supportedByStore: boolean;
+	readonly deletedRows: number;
+	readonly deletedMessages: number;
+	readonly deletedConversations: number;
+	readonly deletedSyncStates: number;
+	readonly deletedOperators: number;
+	readonly deletedMetadata: number;
 }
