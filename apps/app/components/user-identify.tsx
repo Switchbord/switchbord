@@ -1,6 +1,6 @@
 "use client";
 
-import { setUser } from "@repo/observability";
+import { setUser } from "@repo/observability/error";
 import { useEffect } from "react";
 import { identifyPostHogUser } from "@/lib/posthog";
 import { useFingerprintIdentify } from "@/lib/use-fingerprint-identify";
