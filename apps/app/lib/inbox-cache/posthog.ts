@@ -17,7 +17,30 @@ export type InboxCacheEventName =
 	| "inbox_cache_divergence"
 	| "inbox_cache_selection_fresh_skip"
 	| "inbox_thread_cache_read_empty_after_write"
-	| "inbox_thread_direct_network_apply";
+	| "inbox_thread_direct_network_apply"
+	// BORD-512 P2-C-1: bridge observability events.
+	| "inbox_cache_bridge_queue_drop"
+	| "inbox_cache_bridge_dispatch";
+
+// BORD-512 P2-C-1: exported string constants so call sites can stay
+// in sync with the event name typedef without string-literal drift.
+export const INBOX_CACHE_BRIDGE_QUEUE_DROP_EVENT =
+	"inbox_cache_bridge_queue_drop" as const;
+export const INBOX_CACHE_BRIDGE_DISPATCH_EVENT =
+	"inbox_cache_bridge_dispatch" as const;
+
+export interface InboxCacheBridgeQueueDropProps {
+	readonly workspace_id: string;
+	readonly conversation_id: string;
+	readonly queue_depth: number;
+	readonly in_flight: number;
+}
+
+export interface InboxCacheBridgeDispatchProps {
+	readonly workspace_id: string;
+	readonly conversation_id: string;
+	readonly latency_ms: number;
+}
 
 interface PostHogLike {
 	capture: (event: string, properties?: Record<string, unknown>) => void;
@@ -56,5 +79,25 @@ export const captureCacheClearEvent = (
 	captureCacheEvent(
 		"inbox_cache_clear",
 		payload as unknown as Record<string, unknown>,
+	);
+};
+
+// BORD-512 P2-C-1: typed helpers for bridge metrics. Keep the property
+// shape stable; downstream PostHog dashboards key off these names.
+export const captureBridgeQueueDrop = (
+	props: InboxCacheBridgeQueueDropProps,
+): void => {
+	captureCacheEvent(
+		INBOX_CACHE_BRIDGE_QUEUE_DROP_EVENT,
+		props as unknown as Record<string, unknown>,
+	);
+};
+
+export const captureBridgeDispatch = (
+	props: InboxCacheBridgeDispatchProps,
+): void => {
+	captureCacheEvent(
+		INBOX_CACHE_BRIDGE_DISPATCH_EVENT,
+		props as unknown as Record<string, unknown>,
 	);
 };

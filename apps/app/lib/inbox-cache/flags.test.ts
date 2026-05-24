@@ -14,9 +14,11 @@ describe("getInboxCacheFlags", () => {
 		delete process.env.NEXT_PUBLIC_INBOX_REALTIME_MODE;
 		delete process.env.NEXT_PUBLIC_INBOX_LOCAL_CACHE_ENABLED;
 		delete process.env.NEXT_PUBLIC_INBOX_LOCAL_CACHE_METRICS;
+		delete process.env.NEXT_PUBLIC_INBOX_BRIDGE_ENABLED;
 		const flags = getInboxCacheFlags();
 		expect(flags.enabled).toBe(true);
 		expect(flags.metrics).toBe(true);
+		expect(flags.bridgeEnabled).toBe(false);
 	});
 
 	it("respects broadcast mode", () => {
@@ -52,5 +54,28 @@ describe("getInboxCacheFlags", () => {
 		process.env.NEXT_PUBLIC_INBOX_LOCAL_CACHE_METRICS = "false";
 		const flags = getInboxCacheFlags();
 		expect(flags.metrics).toBe(false);
+	});
+
+	// BORD-512 P2-C-1: bridge gate defaults OFF; only opt-in via the env
+	// var or the runtime override flips it ON.
+	it("bridgeEnabled defaults to false when env var unset", () => {
+		delete process.env.NEXT_PUBLIC_INBOX_BRIDGE_ENABLED;
+		const flags = getInboxCacheFlags();
+		expect(flags.bridgeEnabled).toBe(false);
+	});
+
+	it("bridgeEnabled flips ON when NEXT_PUBLIC_INBOX_BRIDGE_ENABLED=true", () => {
+		process.env.NEXT_PUBLIC_INBOX_BRIDGE_ENABLED = "true";
+		const flags = getInboxCacheFlags();
+		expect(flags.bridgeEnabled).toBe(true);
+	});
+
+	it("bridgeEnabled stays OFF for non-true values", () => {
+		process.env.NEXT_PUBLIC_INBOX_BRIDGE_ENABLED = "yes";
+		expect(getInboxCacheFlags().bridgeEnabled).toBe(false);
+		process.env.NEXT_PUBLIC_INBOX_BRIDGE_ENABLED = "1";
+		expect(getInboxCacheFlags().bridgeEnabled).toBe(false);
+		process.env.NEXT_PUBLIC_INBOX_BRIDGE_ENABLED = "false";
+		expect(getInboxCacheFlags().bridgeEnabled).toBe(false);
 	});
 });

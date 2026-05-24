@@ -104,6 +104,8 @@ import {
 import { formatDateTime } from "@/lib/format-date";
 import {
 	bridgeRealtimeBroadcastsToCache,
+	captureBridgeDispatch,
+	captureBridgeQueueDrop,
 	getInboxCacheFlags,
 	getInboxCacheStore,
 	isIndexedDBAvailable,
@@ -2360,6 +2362,13 @@ export const InboxWorkspace = ({
 	// rows AND status mutations on already-cached rows. The bridge has
 	// its own 250 ms per-conversation debounce. The existing
 	// queueConversationRefresh path remains as the safety net.
+	//
+	// BORD-512 P2-C-1: bridge is now gated by BOTH the existing cache mode
+	// (`flags.enabled`) AND a dedicated `flags.bridgeEnabled` kill switch
+	// (NEXT_PUBLIC_INBOX_BRIDGE_ENABLED). The dedicated switch defaults
+	// OFF so we can flip it on per-environment without a code change.
+	// PostHog metrics for queue-drop and dispatch latency flow through
+	// the bridge's `onMetric` hook into the inbox-cache event sink.
 	const realtimeCacheBridgeRef = useRef<RealtimeCacheBridge | null>(null);
 	useEffect(() => {
 		if (!workspaceId || !currentOperator?.id) return undefined;
@@ -2367,12 +2376,31 @@ export const InboxWorkspace = ({
 		if (!isIndexedDBAvailable()) return undefined;
 		const flags = getInboxCacheFlags();
 		if (!flags.enabled && !flags.metrics) return undefined;
+		if (!flags.bridgeEnabled) return undefined;
 		try {
 			const store = getInboxCacheStore();
+			const boundWorkspaceId = workspaceId;
+			const boundOperatorId = currentOperator.id;
 			realtimeCacheBridgeRef.current = bridgeRealtimeBroadcastsToCache({
-				workspaceId,
-				cacheOwnerId: currentOperator.id,
+				workspaceId: boundWorkspaceId,
+				cacheOwnerId: boundOperatorId,
 				store,
+				onMetric: (metric) => {
+					if (metric.kind === "queue_drop") {
+						captureBridgeQueueDrop({
+							workspace_id: boundWorkspaceId,
+							conversation_id: metric.conversationId,
+							queue_depth: metric.queueDepth,
+							in_flight: metric.inFlight,
+						});
+						return;
+					}
+					captureBridgeDispatch({
+						workspace_id: boundWorkspaceId,
+						conversation_id: metric.conversationId,
+						latency_ms: metric.latencyMs,
+					});
+				},
 			});
 		} catch {
 			realtimeCacheBridgeRef.current = null;
