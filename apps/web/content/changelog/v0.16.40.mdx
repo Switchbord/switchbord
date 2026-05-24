@@ -1,0 +1,12 @@
+---
+title: v0.16.40
+date: 2026-05-24
+version: v0.16.40
+summary: Adds the immutable template version foundation for future WhatsApp template performance analytics.
+---
+
+## Template version foundation
+
+- Add immutable `template_versions` and `templates.current_version_id` so WhatsApp templates can be tracked as versioned assets instead of mutable rows only.
+- Add deterministic content hashing, version scope validation, and read-only RLS for version history.
+- Create or reuse template versions from manual template creation and Meta template sync paths, laying the groundwork for per-version performance analytics.

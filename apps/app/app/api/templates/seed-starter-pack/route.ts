@@ -227,27 +227,47 @@ export const POST = async () => {
 			//    captures both the intended definition and the rejection reason.
 			try {
 				// biome-ignore lint/suspicious/noExplicitAny: templates row loosely typed
-				const { error: upsertErr } = await (admin as any)
+				const existingTemplate = await (admin as any)
 					.from("templates")
-					.upsert(
-						{
-							workspace_id: session.workspaceId,
-							channel_id: channelId,
-							name: tpl.name,
-							locale: tpl.language,
-							category: categoryLower,
-							status: dbStatus,
-							variables,
-							preview,
-							components: tpl.components,
-							meta_template_id: metaTemplateId ?? null,
-							rejection_reason: dbRejectionReason,
-							rejection_details: dbRejectionDetails,
-							last_synced_at: now,
-							updated_at: now,
-						},
-						{ onConflict: "workspace_id,name,locale" },
-					);
+					.select("id")
+					.eq("workspace_id", session.workspaceId)
+					.eq("channel_id", channelId)
+					.eq("name", tpl.name)
+					.eq("locale", tpl.language)
+					.maybeSingle();
+				if (existingTemplate.error) {
+					results.push({
+						name: tpl.name,
+						language: tpl.language,
+						category: tpl.category,
+						status: "error",
+						error: `db_lookup_failed: ${existingTemplate.error.message}`,
+					});
+					continue;
+				}
+				const templatePayload = {
+					workspace_id: session.workspaceId,
+					channel_id: channelId,
+					name: tpl.name,
+					locale: tpl.language,
+					category: categoryLower,
+					status: dbStatus,
+					variables,
+					preview,
+					components: tpl.components,
+					meta_template_id: metaTemplateId ?? null,
+					rejection_reason: dbRejectionReason,
+					rejection_details: dbRejectionDetails,
+					last_synced_at: now,
+					updated_at: now,
+				};
+				const { error: upsertErr } = existingTemplate.data
+					? await (admin as any)
+							.from("templates")
+							.update(templatePayload)
+							.eq("id", existingTemplate.data.id)
+							.eq("workspace_id", session.workspaceId)
+					: await (admin as any).from("templates").insert(templatePayload);
 				if (upsertErr) {
 					results.push({
 						name: tpl.name,
