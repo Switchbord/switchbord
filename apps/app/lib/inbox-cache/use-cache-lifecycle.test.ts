@@ -67,7 +67,7 @@ const createScriptedAuthClient = () => {
 			for (let i = 0; i < unsubscribed.length; i += 1) unsubscribed[i] = true;
 		},
 	};
-	return { client, harness, unsubscribed };
+	return { client, harness, listeners, unsubscribed };
 };
 
 describe("useInboxCacheLifecycle", () => {
@@ -478,16 +478,14 @@ describe("useInboxCacheLifecycle", () => {
 
 	// BORD-785: defense-in-depth — the lifecycle hook must attach its
 	// Supabase auth listener at mount time, NOT after userId/workspaceId
-	// resolve. This protects against future signOut() refactors that
-	// might call router.push() BEFORE awaiting signOut() — in which
-	// case the AppShell unmounts before SIGNED_OUT fires, and any
-	// userId-gated mount of <InboxCacheLifecycle> would never see the
-	// event. By mounting unconditionally, the listener is alive even
-	// while the initial tuple is (null, null) and a transition
-	// SIGNED_IN → SIGNED_OUT in that mount lifetime still fires
-	// clears correctly.
-	it("attaches auth listener even when initial userId is null (BORD-785)", async () => {
-		const { client, harness } = createScriptedAuthClient();
+	// resolve. The actual production race the conditional-mount guarded
+	// against was narrow (AppShell unmounts entirely when /sign-in is
+	// reached, since /sign-in is in an unauthenticated layout group with
+	// no AppShell), but mounting unconditionally removes the misleading
+	// conditional and hardens against future refactors that could leave
+	// the listener detached at the moment SIGNED_OUT fires.
+	it("attaches auth listener exactly once at mount, even when initial userId is null (BORD-785)", async () => {
+		const { client, harness, listeners } = createScriptedAuthClient();
 		const { rerender } = renderHook(
 			(props: { userId: string | null; workspaceId: string | null }) =>
 				useInboxCacheLifecycle({
@@ -509,6 +507,11 @@ describe("useInboxCacheLifecycle", () => {
 		await act(async () => {
 			await Promise.resolve();
 		});
+		// Pin the attach-once-at-mount invariant — this is the actual
+		// BORD-785 contract. Without this assertion the test would pass
+		// even if a future refactor re-subscribed on every prop change.
+		expect(listeners).toHaveLength(1);
+
 		// Simulate the AppShell hydration completing — props update with
 		// the resolved tuple.
 		rerender({ userId: "user-1", workspaceId: "ws-1" });
@@ -516,6 +519,10 @@ describe("useInboxCacheLifecycle", () => {
 			await Promise.resolve();
 		});
 		expect(clearImpl).not.toHaveBeenCalled();
+		// The listener must still be the same one — no re-subscribe on
+		// the rerender.
+		expect(listeners).toHaveLength(1);
+
 		// Now SIGNED_OUT arrives. The listener was attached BEFORE the
 		// tuple resolved, so it's still alive and fires the clear.
 		await act(async () => {
@@ -530,5 +537,35 @@ describe("useInboxCacheLifecycle", () => {
 				reason: "signed_out",
 			}),
 		);
+	});
+
+	// BORD-785: symmetric race — SIGNED_OUT arriving during the
+	// null-tuple window (before any truthy tuple was ever observed)
+	// must be a no-op. The hook's `if (previous)` guard at the start
+	// of the SIGNED_OUT handler is what makes this safe; this test
+	// documents and locks in that contract.
+	it("SIGNED_OUT in the null-tuple window is a no-op (BORD-785)", async () => {
+		const { client, harness, listeners } = createScriptedAuthClient();
+		renderHook(() =>
+			useInboxCacheLifecycle({
+				userId: null,
+				workspaceId: null,
+				authClient: client,
+				clearImpl,
+				pruneImpl,
+				enablePruneOnMount: false,
+			}),
+		);
+		await act(async () => {
+			await Promise.resolve();
+		});
+		expect(listeners).toHaveLength(1);
+		// Fire SIGNED_OUT before any tuple resolved.
+		await act(async () => {
+			harness.emit("SIGNED_OUT", null);
+			await Promise.resolve();
+		});
+		// previousScopeRef was never populated, so nothing to clear.
+		expect(clearImpl).not.toHaveBeenCalled();
 	});
 });

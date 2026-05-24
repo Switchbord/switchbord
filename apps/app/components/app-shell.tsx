@@ -224,13 +224,14 @@ export const AppShell = async ({
 
 					Rendered UNCONDITIONALLY (not gated on authState.userId)
 					so the Supabase auth listener is attached for the full
-					AppShell lifetime. If anyone refactors signOut() to call
-					router.push() BEFORE awaiting signOut() (a plausible
-					optimistic-navigation refactor), the AppShell would
-					unmount before SIGNED_OUT fires; mounting unconditionally
-					ensures the listener is alive to receive it. The hook
-					itself tolerates a null userId / workspaceId tuple — the
-					effects bail before doing anything.
+					AppShell lifetime. Removes a misleading conditional
+					that suggested the listener needed userId to be live;
+					it does not. The hook tolerates a null userId /
+					workspaceId tuple — the prop-driven effects bail
+					before doing anything; Effect 2 attaches the auth
+					listener as intended. Hardens against future
+					refactors that could leave the listener detached at
+					the moment SIGNED_OUT fires.
 				*/}
 				<InboxCacheLifecycle
 					userId={authState.userId}
