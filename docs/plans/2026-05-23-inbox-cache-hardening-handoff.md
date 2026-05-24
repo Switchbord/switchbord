@@ -1,9 +1,9 @@
-# Inbox Dexie Cache Hardening — Handoff (post P0 + P1)
+# Inbox Dexie Cache Hardening — Handoff (post P0 + P1 + P2-B + P2-C-1)
 
-**Date:** 2026-05-23
+**Date:** 2026-05-24 (updated from 2026-05-23 snapshot)
 **Baseline:** v0.16.39
 **Author:** Hermes Agent / Max Lenarciak
-**Status:** P0 + P1 shipped to main. P2 scoped, not started. Linear filing blocked at session time.
+**Status:** P0 + P1 + P2-B + P2-C-1 shipped to main. P2-A (liveQuery) deferred. P2-C-2 (bridge teardown, payload-direct apply) follow-ups filed.
 
 ---
 
@@ -12,9 +12,14 @@
 | PR | Commit | Phase | Scope |
 |---|---|---|---|
 | #1335 | `a266dc41` | P0 | Indexed watermark; transactional `sync_state`; bridge throttle; Dexie index prune |
-| #1336 | `35c69a3c` | P1 | Single Dexie-owned version; singleton store; selection-effect freshness gate; focus/online forced reconcile; adversarial review fixes (recoveryPromise sticky-bug, cross-scope recovery race, forceReconcile dead-code guard, prune.ts schemaVersion literal) |
+| #1336 | `35c69a3c` | P1 | Single Dexie-owned version; singleton store; selection-effect freshness gate; focus/online forced reconcile; recovery race + sticky-promise fixes |
+| #1337 | `ad62f57c` | docs | Original handoff doc |
+| #1338 | `49d78dcf` | P2-C-1 | Bridge wire-up behind kill switch (default OFF); LRU on `lastDispatchAt` (cap 512) with `lru_evict` metric; static `process.env.NEXT_PUBLIC_*` access; queue-drop + dispatch PostHog events |
+| #1340 | `f28ef037` | P2-B | Cache lifecycle hook (`useInboxCacheLifecycle`); clear on signed_out, user_switch, workspace_switch, INITIAL_SESSION with null user (cross-tab); module-scope generation counter consumed by `useConversationCacheEffect` to fence async work against in-flight clears |
 
-Both PRs were adversarially reviewed by an independent subagent before merge. The P1 review surfaced two HIGH bugs in the new `recoverFromOpenFailure` path that were patched and re-merged before final landing.
+(PR #1339 was closed without merging — replaced by #1340 after force-push policy block.)
+
+All five PRs went through adversarial review by an independent subagent before merge. P1, P2-B, and P2-C-1 reviews surfaced HIGH bugs that were patched in follow-up commits before final landing.
 
 ---
 
@@ -136,9 +141,9 @@ The bridge is implemented and exported. **It is NOT yet wired into `inbox-worksp
 
 ## 3. P2 — outstanding work
 
-Three issues remain. They are larger than P1 and benefit from a written plan before implementation.
+P2-B and P2-C-1 are shipped. P2-A (Dexie liveQuery) is deferred — too large/risky for autonomous execution; needs a written plan first.
 
-### 3.1 P2-A: Dexie liveQuery in the thread pane
+### 3.1 P2-A: Dexie liveQuery in the thread pane (NOT STARTED)
 
 **Why it matters:** Today `localConversations` in `inbox-workspace.tsx` holds the full message list per conversation in React state. The cache is canonical for storage but advisory for the renderer, which is why every cache write goes through a re-read + `applyOptimisticMessages` dance. PR #1263 patched around the symptom (silent IDB re-read failure leaving threads at 1 SSR preview bubble). The root cause is the duplicated state.
 
@@ -168,7 +173,17 @@ Three issues remain. They are larger than P1 and benefit from a written plan bef
 
 ---
 
-### 3.2 P2-B: Cache lifecycle hook on auth / workspace change
+### 3.2 P2-B: Cache lifecycle hook on auth / workspace change (SHIPPED in #1340)
+
+Cleared the data-sovereignty hole where signing in as a different user on the same browser tab inherited the previous operator's threads under their `cacheOwnerId`.
+
+**What landed:**
+- `apps/app/lib/inbox-cache/use-cache-lifecycle.ts` — hook subscribed to Supabase `onAuthStateChange`, tracks resolved `(userId, workspaceId)` tuple.
+- `apps/app/components/inbox-cache-lifecycle.tsx` — client mount in `AppShell` next to `UserIdentify`.
+- Transition matrix: `SIGNED_OUT` and any null-user event → clear with `reason: signed_out`; `SIGNED_IN` with new userId → clear previous with `reason: user_switch`; workspace prop change within same user → clear previous workspace with `reason: workspace_switch`; same-user refresh → no-op.
+- Module-scope `moduleGeneration` counter (`getInboxCacheLifecycleGeneration()`) bumped on every clear and consumed by `useConversationCacheEffect.isCurrent()` so in-flight async work bails before writing post-clear state.
+- `clearWorkspaceCache` now emits `inbox_cache_clear` with the propagated `clear_reason`.
+- Cold-mount best-effort prune (30-day TTL / 250 conversations / 500 messages per conversation).
 
 **Why it matters:** `clearWorkspaceCache` exists but no code calls it on auth state change. Sign in as a different operator on the same browser → previous operator's cached threads remain in IDB under their `cacheOwnerId`. This is a data-sovereignty story (part of the Switchbord pitch).
 
@@ -199,7 +214,39 @@ Three issues remain. They are larger than P1 and benefit from a written plan bef
 
 ---
 
-### 3.3 P2-C: Bridge applies broadcast payloads directly + queue-drop observability + LRU on `lastDispatchAt`
+### 3.3 P2-C-1: Bridge wire-up + LRU + observability (SHIPPED in #1338)
+
+Wired `bridgeRealtimeBroadcastsToCache` into `inbox-workspace.tsx` behind a default-OFF kill switch.
+
+**What landed:**
+- `NEXT_PUBLIC_INBOX_BRIDGE_ENABLED` env var (defaults OFF). All `process.env.NEXT_PUBLIC_*` reads switched to static literal access so Next.js inlines them at build time.
+- LRU cap of 512 on `lastDispatchAt` with delete-then-insert recency semantics.
+- Three PostHog metric kinds via `onMetric`: `queue_drop` (with `queueDepth`, `inFlight`), `dispatch` (with `latencyMs`), `lru_evict` (with `mapSize`). Host-side capture via typed helpers in `posthog.ts`.
+
+### 3.4 P2-C-2: Bridge teardown + payload-direct apply (NOT STARTED — follow-up)
+
+Deferred findings from the P2-C-1 adversarial review:
+
+**3.4.1 Bridge dispose path.** `realtimeCacheBridgeRef.current = null` on cleanup does NOT drain in-flight syncs. On workspace switch or operator change, the OLD bridge's in-flight `syncImpl` calls continue and may write under stale `(workspaceId, cacheOwnerId)` to the singleton store. Fix: expose `dispose()` (or `AbortSignal`) that drains pending and threads abort into `fetchImpl`.
+
+**3.4.2 Bridge/channel effect coupling.** The bridge effect (`[workspaceId, currentOperator?.id]`) and the channel-subscription effect re-run independently. On rapid workspace switching there's a window where the bridge ref is null while the channel still fires events → first event after switch is silently dropped. Fix: memoize the bridge as a `useMemo` keyed on `(workspaceId, operatorId)` so it's stable at render time before the subscribing effect runs.
+
+**3.4.3 Dispatch metric measures sync time, not e2e.** `latencyMs` is captured inside `start()`, which only runs after the semaphore admits. Events queued in `pending` show 0ms queue wait. Fix: capture `enqueuedAt` at the top of the bridge invocation; include `queueWaitMs` + `syncMs` (or combined `e2eMs`) in the dispatch metric.
+
+**3.4.4 No outcome field on dispatch.** Success and error paths emit structurally identical dispatch metrics. Failure rate is invisible in PostHog. Fix: add `outcome: "ok" | "error"` to the dispatch metric kind.
+
+### 3.5 P2-C-3: Broadcast envelope ships affected rows (NOT STARTED — Stage 2)
+
+The original Stage 2 of P2-C: change the broadcast envelope shape to ship `{ conversationId, messageId?, message?: MessageRecord, conversation?: ConversationRecord }` and have the bridge apply payloads directly via `upsertMessage` / `upsertConversation` instead of triggering a fetch.
+
+**Files in scope:**
+- `apps/app/components/inbox/realtime-cache-bridge.ts` — change `runSync` to accept and apply broadcast payloads directly. Keep `syncConversationMessages` as fallback when payload missing.
+- Server-side broadcast producer (in `@repo/realtime` or wherever consumers fire from) — agree on envelope schema before this PR locks it in.
+- `payload_present: boolean` field on the dispatch metric (already hinted in `posthog.ts`).
+
+**Risk:** the LRU + queue throttle is currently the only debounce. Payload-direct apply changes write timing; revisit `dispatchToCacheBridge` ordering against the selection effect's delta sync (transactional `upsertMessages` handles dedupe, but the renderer order matters once P2-A's liveQuery is in place).
+
+**Effort:** 1-2 weeks once envelope schema is agreed.
 
 **Why it matters:** The bridge is plumbed but not wired. When wired with the current design, every broadcast triggers `syncConversationMessages('both')` — two HTTP requests per event. Worse: the P0 throttle drops events past `maxQueue` silently; under sustained load this can leave conversations stale until a manual reconcile.
 
