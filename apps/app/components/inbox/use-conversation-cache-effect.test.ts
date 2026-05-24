@@ -67,6 +67,7 @@ interface RenderInputOverrides {
 		conversationId: string,
 		messages: readonly Message[],
 	) => void;
+	getLifecycleGeneration?: () => number;
 }
 
 const renderEffect = (overrides: RenderInputOverrides = {}) => {
@@ -97,6 +98,7 @@ const renderEffect = (overrides: RenderInputOverrides = {}) => {
 					props.applyOptimisticMessages ?? applyOptimisticMessages,
 				store: props.store ?? store,
 				fetchImpl: props.fetchImpl ?? fetchImpl,
+				getLifecycleGeneration: props.getLifecycleGeneration,
 			}),
 		{ initialProps: overrides },
 	);
@@ -981,5 +983,184 @@ describe("useConversationCacheEffect", () => {
 		expect(
 			(fetchImpl as unknown as ReturnType<typeof vi.fn>).mock.calls.length,
 		).toBe(fetchCallsAfterFirst);
+	});
+
+	// BORD-784 P2-E: integration test for the lifecycle generation race.
+	//
+	// The freshness-probe race documented in `docs/plans/2026-05-23-
+	// inbox-cache-hardening-handoff.md` §3.2 is what motivated the
+	// generation counter introduced in P2-B (#1340). The unit tests
+	// in `use-cache-lifecycle.test.ts` confirm the counter increments
+	// correctly on each clear. This test exercises the OTHER side of
+	// the contract: that `useConversationCacheEffect.isCurrent()`
+	// actually consumes the counter and bails before applying any
+	// post-await results when the counter has advanced.
+	//
+	// Without the generation fence:
+	// - A selection effect starts a delta sync that takes 50ms.
+	// - Mid-flight, `clearWorkspaceCache` fires (auth change / workspace
+	//   switch / user switch).
+	// - The selection effect's post-await `applyOptimisticMessages`
+	//   call would write the old-scope result into the just-cleared
+	//   renderer state.
+	//
+	// With the fence (this PR validates):
+	// - `isCurrent()` captures the generation at the start of the
+	//   async chain.
+	// - When the counter advances mid-flight, `isCurrent()` returns
+	//   false on the post-await guard.
+	// - `applyOptimisticMessages` is NOT called with the stale
+	//   result, so the renderer state stays clean.
+	//
+	// NOTE on cache-write semantics: the cache write inside
+	// `syncConversationMessages` itself runs BEFORE the post-await
+	// `isCurrent()` check fires, so a fenced sync still upserts
+	// messages into the store. That's a separate, deeper race
+	// covered by BORD-783 (P2-D) and the bridge dispose work in
+	// BORD-781 (P2-C-2). This test exercises ONLY the renderer
+	// fence — what `useConversationCacheEffect.isCurrent()`
+	// actually protects today.
+	it("does not call applyOptimisticMessages after a mid-flight lifecycle generation bump (BORD-784)", async () => {
+		// Generation counter controlled by the test. We start at 0 and
+		// bump it to 1 after the sync starts but before it resolves.
+		let generation = 0;
+		const getLifecycleGeneration = vi.fn(() => generation);
+
+		const applyOptimisticMessages = vi.fn();
+
+		// Slow fetch — 50ms delay simulates a real network round-trip
+		// so we have a clear "mid-flight" window to advance the
+		// generation counter from outside the React tree.
+		let resolveFetch: ((value: Response) => void) | null = null;
+		const fetchImpl = vi.fn(
+			() =>
+				new Promise<Response>((resolve) => {
+					resolveFetch = resolve;
+				}),
+		) as unknown as typeof fetch;
+
+		const store = createMemoryInboxCacheStore();
+		// Seed the cache with one message so `applyOptimisticMessages`
+		// would be called from the cache-hit path AND from the
+		// post-sync re-read path. We want to confirm neither fires
+		// with stale-generation results.
+		await upsertMessages({
+			store,
+			workspaceId: SCOPE.workspaceId,
+			cacheOwnerId: SCOPE.cacheOwnerId,
+			conversationId: SCOPE.conversationId,
+			messages: [message({ id: "msg-cached", body: "from cache" })],
+		});
+
+		renderEffect({
+			fetchImpl,
+			store,
+			applyOptimisticMessages,
+			getLifecycleGeneration,
+		});
+
+		// Let the cache-hit path apply its synchronous result first.
+		// That path runs BEFORE the network sync's await, so its
+		// `applyOptimisticMessages` call happens against generation 0
+		// and is legitimately applied.
+		await waitFor(() => {
+			expect(applyOptimisticMessages).toHaveBeenCalled();
+		});
+		const callsAfterCacheHit = applyOptimisticMessages.mock.calls.length;
+		// Reset so we can isolate the post-sync application phase.
+		applyOptimisticMessages.mockClear();
+
+		// Sanity: getLifecycleGeneration was captured at the start of
+		// the async chain. The implementation may have read it during
+		// the cache-hit path AND/OR for the sync path — what matters
+		// is that the counter is still 0 here so isCurrent() would
+		// be true if the sync resolved right now.
+		expect(generation).toBe(0);
+
+		// Bump the lifecycle generation as if `clearWorkspaceCache`
+		// just fired from the lifecycle hook. The selection effect's
+		// in-flight delta sync is still pending.
+		generation = 1;
+
+		// Now resolve the network fetch. Without the fence, the
+		// post-await `applyOptimisticMessages` would fire. With the
+		// fence, `isCurrent()` returns false and the call is
+		// suppressed.
+		if (resolveFetch !== null) {
+			(resolveFetch as (value: Response) => void)(
+				jsonResponse({
+					messages: [
+						message({ id: "msg-new", body: "from network — should be fenced" }),
+					],
+					pageInfo: {
+						latestWatermark: "2026-05-01T10:00:00.000Z",
+						latestUpdatedWatermark: "2026-05-01T10:00:00.000Z",
+					},
+				}),
+			);
+		}
+
+		// Drain the post-await microtasks AND give the second sync
+		// pass (status-reconcile) a chance to resolve too. The mock
+		// fetchImpl only resolves once because we captured the first
+		// resolver; subsequent calls will hang. That's fine — the
+		// hook's status-reconcile pass will hang in the test, but it
+		// doesn't matter for the assertion.
+		await new Promise((r) => setTimeout(r, 30));
+
+		// THE INVARIANT: applyOptimisticMessages was NOT called after
+		// the generation bump. If this assertion fails, the fence is
+		// broken and stale-scope data is leaking into the renderer.
+		expect(applyOptimisticMessages).not.toHaveBeenCalled();
+
+		// Cache-hit phase applied N times before the bump; we cleared
+		// the mock and the post-sync phase added 0. Sanity check.
+		expect(callsAfterCacheHit).toBeGreaterThan(0);
+	});
+
+	// BORD-784 P2-E (negative control): with NO generation bump, the
+	// hook DOES call applyOptimisticMessages from the post-sync path.
+	// This pins the contract from the other direction — without the
+	// fence-trigger, behavior is unchanged.
+	it("does call applyOptimisticMessages after sync when lifecycle generation is stable (BORD-784 negative control)", async () => {
+		const generation = 0;
+		const getLifecycleGeneration = vi.fn(() => generation);
+		const applyOptimisticMessages = vi.fn();
+
+		const fetchImpl = vi.fn(async () =>
+			jsonResponse({
+				messages: [message({ id: "msg-new", body: "from network" })],
+				pageInfo: {
+					latestWatermark: "2026-05-01T10:00:00.000Z",
+					latestUpdatedWatermark: "2026-05-01T10:00:00.000Z",
+				},
+			}),
+		) as unknown as typeof fetch;
+
+		const store = createMemoryInboxCacheStore();
+		await upsertMessages({
+			store,
+			workspaceId: SCOPE.workspaceId,
+			cacheOwnerId: SCOPE.cacheOwnerId,
+			conversationId: SCOPE.conversationId,
+			messages: [message({ id: "msg-cached", body: "from cache" })],
+		});
+
+		renderEffect({
+			fetchImpl,
+			store,
+			applyOptimisticMessages,
+			getLifecycleGeneration,
+		});
+
+		// Wait for both cache-hit AND post-sync paths to settle.
+		await waitFor(() => {
+			expect(applyOptimisticMessages.mock.calls.length).toBeGreaterThan(1);
+		});
+
+		// At least one post-sync call landed because the generation
+		// stayed at 0 throughout. Confirms the fence only suppresses
+		// when the counter ACTUALLY advances.
+		expect(applyOptimisticMessages.mock.calls.length).toBeGreaterThan(1);
 	});
 });
