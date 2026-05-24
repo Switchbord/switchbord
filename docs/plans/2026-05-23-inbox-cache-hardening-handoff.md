@@ -1,9 +1,9 @@
-# Inbox Dexie Cache Hardening — Handoff (post P0 + P1 + P2-B + P2-C-1)
+# Inbox Dexie Cache Hardening — Handoff (post P0 + P1 + P2-B + P2-C-1 + P2-B-followup + P2-D + P2-E)
 
-**Date:** 2026-05-24 (updated from 2026-05-23 snapshot)
+**Date:** 2026-05-24 (third pass — autonomous PRs landed)
 **Baseline:** v0.16.39
 **Author:** Hermes Agent / Max Lenarciak
-**Status:** P0 + P1 + P2-B + P2-C-1 shipped to main. P2-A (liveQuery) deferred. P2-C-2 (bridge teardown, payload-direct apply) follow-ups filed. Linear epic [BORD-775](https://linear.app/gbvai/issue/BORD-775) tracks all 10 children.
+**Status:** Most of the inbox-cache hardening epic is now in main. Only P2-A (liveQuery), P2-C-2 (bridge dispose), and P2-C-3 (broadcast envelope) remain in the backlog. Linear epic [BORD-775](https://linear.app/gbvai/issue/BORD-775) tracks the remaining work.
 
 ---
 
@@ -16,10 +16,15 @@
 | #1337 | `ad62f57c` | docs | Original handoff doc |
 | #1338 | `49d78dcf` | P2-C-1 | Bridge wire-up behind kill switch (default OFF); LRU on `lastDispatchAt` (cap 512) with `lru_evict` metric; static `process.env.NEXT_PUBLIC_*` access; queue-drop + dispatch PostHog events |
 | #1340 | `f28ef037` | P2-B | Cache lifecycle hook (`useInboxCacheLifecycle`); clear on signed_out, user_switch, workspace_switch, INITIAL_SESSION with null user (cross-tab); module-scope generation counter consumed by `useConversationCacheEffect` to fence async work against in-flight clears |
+| #1346 | `59709358` | P2-B-followup | Always-mount `InboxCacheLifecycle` (defense-in-depth); pinned attach-once invariant + symmetric null-tuple-window race test |
+| #1348 | `d0995d0c` | P2-E | Integration test for the lifecycle generation race in `useConversationCacheEffect` (positive + negative control + CI-flake hardening) |
+| #1350 | `24976c9e` | P2-D | `pruneForeignOwners` cross-owner cleanup + periodic re-prune for long-running tabs. Split into Effect 3 + 3b + 4 + 4b so workspace switches don't re-fire the foreign-owner scan |
 
 (PR #1339 was closed without merging — replaced by #1340 after force-push policy block.)
 
-All five PRs went through adversarial review by an independent subagent before merge. P1, P2-B, and P2-C-1 reviews surfaced HIGH bugs that were patched in follow-up commits before final landing.
+All five PRs went through adversarial review by an independent subagent before merge. P1, P2-B, P2-C-1, P2-B-followup, P2-E, and P2-D reviews each surfaced HIGH bugs that were patched in follow-up commits before final landing.
+
+§4 below lists the filed Linear epic with current status. Three backlog children remain: BORD-780 (P2-A liveQuery), BORD-781 (P2-C-2 bridge dispose), BORD-782 (P2-C-3 broadcast envelope).
 
 ---
 
@@ -271,6 +276,34 @@ The original Stage 2 of P2-C: change the broadcast envelope shape to ship `{ con
 4. (Follow-up PR) Broadcast envelope ships affected rows; bridge applies directly without an extra fetch.
 5. Tests: broadcast envelope applied without extra fetch; queue-drop emits PostHog event with correct shape; LRU eviction emits counter.
 
+### 3.6 P2-B-followup: Always-mount InboxCacheLifecycle (SHIPPED in #1346)
+
+Defense-in-depth: dropped the `authState.userId ?` conditional around `<InboxCacheLifecycle>` in `AppShell`. The hook now mounts unconditionally so the Supabase auth listener is attached for the full AppShell lifetime. The hook tolerates a null tuple — prop-driven effects bail before doing anything; Effect 2 attaches the listener as intended. Hardens against future `signOut()` ordering refactors that could leave the listener detached when SIGNED_OUT fires.
+
+**Tests:** pinned "attach exactly once at mount" invariant via the `listeners` array; added symmetric null-tuple-window race test confirming SIGNED_OUT before any truthy tuple is a no-op.
+
+### 3.7 P2-E: Integration test for the lifecycle generation race (SHIPPED in #1348)
+
+Closed the test-coverage gap surfaced by the P2-B adversarial review. Two integration tests in `use-conversation-cache-effect.test.ts`:
+
+- **Positive case:** slow network sync mid-flight → generation bump → post-await `applyOptimisticMessages` is NOT called with the stale-scope result.
+- **Negative control:** stable generation → post-sync apply DOES fire.
+
+Mutation-verified by the adversarial review (removing the fence makes the positive case fail; disabling the post-sync apply makes the negative control fail).
+
+**Boundary documented in test comments:** the test only covers the renderer fence (`applyOptimisticMessages`). The deeper race where `syncConversationMessages` writes to the store BEFORE the post-await `isCurrent()` check fires is separate — covered indirectly by P2-D's cross-owner cleanup and P2-C-2's bridge dispose work.
+
+### 3.8 P2-D: Cross-owner residue cleanup + long-session re-prune (SHIPPED in #1350)
+
+Two prune-coverage gaps closed:
+
+- **Gap A (data-sovereignty):** new store method `pruneForeignOwners({ keepCacheOwnerId })` transactionally deletes every row across all 5 tables whose `cacheOwnerId` differs from the active operator. Used by the lifecycle hook on cold mount.
+- **Gap B (long sessions):** new Effect 4 + 4b schedule periodic re-prune every `periodicPruneIntervalMs` (default 1 hour). The own-scope and foreign-owner intervals are independent — workspace switches no longer redundantly re-fire the O(N) foreign-owner scan (adversarial review HIGH-3 fix).
+
+**Implementation choice:** `toCollection().filter().delete()` rather than `where("cacheOwnerId").notEqual(...)` because the v3 schema only has compound indexes leading with `cacheOwnerId` and `.notEqual` requires a standalone index. The v2→v3 stores-only upgrade pattern would allow adding one without a workspace wipe, but the savings vs filter scan are negligible at the rare-cleanup cadence. Production tables stay bounded by `pruneWorkspaceCache` caps.
+
+**New `clear_reason: "foreign_owner_residue"`** emitted only when rows are actually deleted; `workspace_id` is empty string because the operation spans all workspaces.
+
 ---
 
 ## 4. Linear epic (filed)
@@ -288,9 +321,11 @@ Filed on 2026-05-24 as **BORD-775 — Inbox Dexie cache hardening (P0 / P1 / P2)
 | [BORD-780](https://linear.app/gbvai/issue/BORD-780) | **Inbox cache P2-A: Dexie liveQuery in the thread pane** | Backlog | 3 |
 | [BORD-781](https://linear.app/gbvai/issue/BORD-781) | **Inbox cache P2-C-2: bridge dispose path + effect coupling + latency split + outcome field** | Backlog | 3 |
 | [BORD-782](https://linear.app/gbvai/issue/BORD-782) | Inbox cache P2-C-3: broadcast envelope payload-direct apply (Stage 2) | Backlog | 4 |
-| [BORD-783](https://linear.app/gbvai/issue/BORD-783) | **Inbox cache P2-D: cross-owner residue cleanup + long-session re-prune** | Backlog | 3 |
-| [BORD-784](https://linear.app/gbvai/issue/BORD-784) | Inbox cache P2-E: integration test for the lifecycle race | Backlog | 4 |
-| [BORD-785](https://linear.app/gbvai/issue/BORD-785) | Inbox cache P2-B-followup: always-mount InboxCacheLifecycle (defensive) | Backlog | 4 |
+| [BORD-783](https://linear.app/gbvai/issue/BORD-783) | Inbox cache P2-D: cross-owner residue cleanup + long-session re-prune | Done | 3 |
+| [BORD-784](https://linear.app/gbvai/issue/BORD-784) | Inbox cache P2-E: integration test for the lifecycle race | Done | 4 |
+| [BORD-785](https://linear.app/gbvai/issue/BORD-785) | Inbox cache P2-B-followup: always-mount InboxCacheLifecycle (defensive) | Done | 4 |
+
+**7 of 10 children Done.** Three remaining (BORD-780, BORD-781, BORD-782) are explicit follow-up tickets — too large or too cross-team for autonomous slicing in this session.
 
 The epic was adversarially-reviewed before filing — review notes and the filing script live at `~/.hermes/profiles/sb2/work/inbox-cache-linear-filing/` for reference (priority bumps to P2-A/P2-C-2/P2-D from p=4 to p=3, AC sharpening on P2-A heap threshold, plus two scope additions found during review: P2-B-followup defensive-mount and P2-D Part B long-session re-prune).
 
