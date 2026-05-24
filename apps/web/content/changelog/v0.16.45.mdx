@@ -1,0 +1,13 @@
+---
+title: v0.16.45
+date: 2026-05-24
+version: v0.16.45
+summary: Fixes blank outbound campaign bubbles for templates whose Meta body lives only in component JSON.
+---
+
+Campaign sends now render the same text operators expect in `/inbox` even when a synced Meta template has an empty preview field.
+
+- Falls back to the template definition's BODY component text when `templates.preview` is empty.
+- Keeps non-empty preview text as the preferred source, preserving existing personalized-template behavior.
+- Uses the same workspace-scoped template resolver for dispatch and materialization previews.
+- Adds regression coverage for blank-preview image-header campaigns and bumps the worker build marker for Railway rollout.

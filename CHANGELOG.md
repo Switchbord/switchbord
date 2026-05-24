@@ -2,6 +2,12 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.16.45 — 2026-05-24
+
+- **fix(campaigns):** render outbound campaign template bodies from the canonical Meta BODY component when `templates.preview` is empty, preventing blank `/inbox` bubbles for approved image-header cold-reactivation campaigns.
+- **fix(campaigns):** align campaign materialization previews with dispatch rendering so operator samples and queued messages use the same workspace-scoped template body fallback.
+- **chore(worker):** bump the worker build marker so Railway rolls out the package-level campaign dispatch fix.
+
 ## v0.16.44 — 2026-05-24
 
 - **feat(database):** add DB-backed template version performance rollups grouped by workspace, template, template version, channel, campaign, and day.

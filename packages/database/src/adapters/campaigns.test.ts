@@ -579,6 +579,53 @@ describe("campaign adapters", () => {
 		]);
 	});
 
+	it("renders body text from template components when template preview is empty", async () => {
+		const templateBody =
+			"Buongiorno, sono di GB Viaggi.\n\nCi eravamo sentiti per una vacanza estiva e volevamo capire se possiamo ancora aiutarla.\n\nVuole riceverle qui su WhatsApp?";
+		const { admin, db } = createFakeAdmin({
+			campaigns: [
+				{
+					...baseCampaign,
+					metadata: {
+						templateBinding: {
+							templateName: "gbv_switch_coldreactivate_formal_v1",
+							locale: "it",
+						},
+					},
+				},
+			],
+			templates: [
+				{
+					...baseTemplate,
+					name: "gbv_switch_coldreactivate_formal_v1",
+					locale: "it",
+					preview: "",
+					components: [
+						{ type: "HEADER", format: "IMAGE" },
+						{ type: "BODY", text: templateBody },
+						{
+							type: "BUTTONS",
+							buttons: [{ type: "QUICK_REPLY", text: "Non mi interessa" }],
+						},
+					],
+				},
+			],
+			contacts: [createContact("contact-1", "Manuela")],
+			campaign_recipients: [createRecipient("recipient-1", "contact-1")],
+		});
+
+		await expect(
+			dispatchCampaignInSupabase(admin as never, "campaign-1", "ws-1"),
+		).resolves.toMatchObject({ dispatched: 1, failed: 0 });
+
+		expect(db.messages[0]).toMatchObject({
+			body: templateBody,
+			template_name: "gbv_switch_coldreactivate_formal_v1",
+			payload: expect.objectContaining({ body: templateBody }),
+		});
+		expect(db.outbox_jobs[0]?.payload).toMatchObject({ body: templateBody });
+	});
+
 	it("dispatches approved templates with locale, body components, and campaign recipient identity", async () => {
 		const { admin, db } = createFakeAdmin({
 			campaigns: [
@@ -1085,6 +1132,47 @@ describe("campaign adapters", () => {
 			duplicateCount: 2,
 		});
 		expect(db.campaign_recipients).toHaveLength(2);
+	});
+
+	it("previews template component body text when template preview is empty", async () => {
+		const templateBody =
+			"Buongiorno, sono di GB Viaggi.\n\nCi eravamo sentiti per una vacanza estiva e volevamo capire se possiamo ancora aiutarla.";
+		const { admin } = createFakeAdmin({
+			campaigns: [
+				campaignRow({
+					metadata: {
+						...metadata,
+						templateBinding: {
+							templateName: "gbv_switch_coldreactivate_formal_v1",
+							locale: "it",
+						},
+					},
+				}),
+			],
+			templates: [
+				{
+					...baseTemplate,
+					name: "gbv_switch_coldreactivate_formal_v1",
+					locale: "it",
+					preview: "",
+					components: [
+						{ type: "HEADER", format: "IMAGE" },
+						{ type: "BODY", text: templateBody },
+					],
+				},
+			],
+			contacts: [contactRow("contact-1")],
+			tags: [{ id: "tag-futura", workspace_id: "ws-1", label: "Futura" }],
+			contact_tag_links: [{ contact_id: "contact-1", tag_id: "tag-futura" }],
+		});
+
+		await expect(
+			previewCampaignMaterializationInSupabase(admin, "campaign-1", "ws-1"),
+		).resolves.toMatchObject({
+			sampleRecipients: [
+				expect.objectContaining({ renderedBody: templateBody }),
+			],
+		});
 	});
 
 	it("previews materialized queued recipients after duplicate materialization", async () => {

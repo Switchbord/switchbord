@@ -292,11 +292,30 @@ export const buildCampaignTemplateComponents = (
 	return components;
 };
 
+const extractTemplateBodyTextFromComponents = (
+	components: Json,
+): string | undefined => {
+	if (!Array.isArray(components)) {
+		return undefined;
+	}
+	for (const component of components) {
+		const record = asRecord(component);
+		if (!record) continue;
+		const type = nonEmptyString(record.type)?.toLowerCase();
+		if (type !== "body") continue;
+		return nonEmptyString(record.text);
+	}
+	return undefined;
+};
+
 const renderCampaignTemplateBodyPreview = (
 	preview: string | null | undefined,
 	templateComponents: readonly TemplateComponent[],
+	definitionComponents?: Json,
 ): string => {
-	const templatePreview = nonEmptyString(preview);
+	const templatePreview =
+		nonEmptyString(preview) ??
+		extractTemplateBodyTextFromComponents(definitionComponents ?? null);
 	if (!templatePreview) {
 		return "";
 	}
@@ -2734,7 +2753,13 @@ const TEMPLATE_WABA_MISMATCH_ERROR_CODE = "template_waba_mismatch";
 
 type CampaignDispatchTemplateRow = Pick<
 	Row<"templates">,
-	"channel_id" | "id" | "locale" | "name" | "preview" | "workspace_id"
+	| "channel_id"
+	| "components"
+	| "id"
+	| "locale"
+	| "name"
+	| "preview"
+	| "workspace_id"
 > & { readonly current_version_id?: string | null };
 
 class CampaignDispatchRecipientError extends Error {
@@ -2802,7 +2827,7 @@ const resolveCampaignDispatchTemplate = async (
 		const { data: template, error: templateError } = await (admin as any)
 			.from("templates")
 			.select(
-				"id, workspace_id, name, locale, preview, channel_id, current_version_id",
+				"id, workspace_id, name, locale, preview, components, channel_id, current_version_id",
 			)
 			.eq("id", boundTemplateId)
 			.eq("workspace_id", campaign.workspace_id)
@@ -2824,7 +2849,7 @@ const resolveCampaignDispatchTemplate = async (
 	let query = (admin as any)
 		.from("templates")
 		.select(
-			"id, workspace_id, name, locale, preview, channel_id, current_version_id",
+			"id, workspace_id, name, locale, preview, components, channel_id, current_version_id",
 		)
 		.eq("workspace_id", campaign.workspace_id)
 		.eq("name", templateBinding.templateName);
@@ -3177,23 +3202,15 @@ export const previewCampaignMaterializationInSupabase = async (
 	const templateBinding = extractTemplateBindingForDispatch(campaign.metadata);
 	let templateName: string | null = templateBinding?.templateName ?? null;
 	let templateLocale: string | null = templateBinding?.locale ?? null;
-	let templatePreview: string | null | undefined;
-	if (campaign.template_id) {
-		const { data: tmpl, error: templateError } = await admin
-			.from("templates")
-			.select("name, locale, preview")
-			.eq("id", campaign.template_id)
-			.eq("workspace_id", workspaceId)
-			.maybeSingle();
-		if (templateError) {
-			throw new Error(
-				`previewCampaignMaterialization: load template ${campaign.template_id}: ${templateError.message}`,
-			);
-		}
-		templateName = templateName ?? tmpl?.name ?? null;
-		templateLocale = templateLocale ?? tmpl?.locale ?? null;
-		templatePreview = tmpl?.preview;
-	}
+	const previewTemplate = await resolveCampaignDispatchTemplate(
+		admin,
+		campaign,
+		templateBinding,
+	);
+	templateName = templateName ?? previewTemplate?.name ?? null;
+	templateLocale = templateLocale ?? previewTemplate?.locale ?? null;
+	const templatePreview = previewTemplate?.preview;
+	const templateDefinitionComponents = previewTemplate?.components;
 
 	const sampleLimit = Math.max(0, options.sampleLimit ?? 5);
 	const sampleRecipients = eligibleContacts
@@ -3217,6 +3234,7 @@ export const previewCampaignMaterializationInSupabase = async (
 				renderedBody: renderCampaignTemplateBodyPreview(
 					templatePreview,
 					templateComponents,
+					templateDefinitionComponents,
 				),
 			};
 		});
@@ -3506,6 +3524,7 @@ export const dispatchCampaignInSupabase = async (
 			const messageBody = renderCampaignTemplateBodyPreview(
 				templatePreview,
 				templateComponents,
+				dispatchTemplate?.components,
 			);
 
 			// Find or create conversation for this contact
