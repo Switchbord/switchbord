@@ -570,6 +570,30 @@ export const mapMessageRow = (
 				sizeBytes: undefined,
 			};
 		}
+		if (
+			media === undefined &&
+			row.direction === "outbound" &&
+			sendMode === "template"
+		) {
+			const headerImageUrl =
+				typeof p.headerImageUrl === "string"
+					? p.headerImageUrl
+					: typeof p.header_image_url === "string"
+						? p.header_image_url
+						: undefined;
+			if (headerImageUrl?.trim()) {
+				media = {
+					type: "image",
+					url: headerImageUrl,
+					s3Key: undefined,
+					mimeType: undefined,
+					sha256: undefined,
+					caption: undefined,
+					filename: undefined,
+					sizeBytes: undefined,
+				};
+			}
+		}
 		if (media === undefined && Array.isArray(p.templateComponents)) {
 			for (const component of p.templateComponents) {
 				if (
@@ -612,7 +636,7 @@ export const mapMessageRow = (
 						s3Key: undefined,
 						mimeType: undefined,
 						sha256: undefined,
-						caption: row.body || undefined,
+						caption: undefined,
 						filename: undefined,
 						sizeBytes: undefined,
 					};

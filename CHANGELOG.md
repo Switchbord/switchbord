@@ -2,6 +2,12 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.16.41 — 2026-05-24
+
+- **feat(inbox):** add sticky centered date separator pills in desktop and mobile chat threads so operators can scan older conversation history without changing the normal latest-at-bottom chat order.
+- **fix(inbox):** preserve and render image-header URLs for outbound WhatsApp template bubbles, including SWITCH5-style templates whose Meta send uses a runtime `image.id`, so operators can see the image that accompanied the customer send.
+- **test(inbox):** cover chronological date separators, image-run date boundaries, sticky separator class contracts, and template header image derivation from stored payloads.
+
 ## v0.16.40 — 2026-05-24
 
 - **feat(database):** BORD-758 adds an immutable `template_versions` foundation, `templates.current_version_id`, scoped version RLS, version immutability guards, current-version scope validation, and deterministic content hashes for versioned WhatsApp template history.

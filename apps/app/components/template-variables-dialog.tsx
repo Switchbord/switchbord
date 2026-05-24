@@ -30,6 +30,7 @@ export interface TemplateVariablesDialogProps {
 		body: string;
 		templateComponents: TemplateComponent[];
 		templateLocale: string;
+		headerImageUrl?: string;
 	}) => void;
 	readonly isSending: boolean;
 }
@@ -225,6 +226,7 @@ export function TemplateVariablesDialog({
 				...buttonComponents,
 			],
 			templateLocale: template.locale,
+			headerImageUrl: requiresImageHeader ? imageHeaderUrl : undefined,
 		});
 	}
 

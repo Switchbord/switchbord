@@ -250,6 +250,7 @@ export const appendOutboundMessageInSupabase = async (
 		readonly templateName?: string;
 		readonly templateLocale?: string;
 		readonly templateComponents?: readonly import("@repo/whatsapp").TemplateComponent[];
+		readonly headerImageUrl?: string;
 		readonly mediaUrl?: string;
 		readonly mediaType?: "image" | "video" | "document" | "audio";
 		readonly mediaCaption?: string;
@@ -534,6 +535,9 @@ export const appendOutboundMessageInSupabase = async (
 				...(input.templateComponents
 					? { templateComponents: input.templateComponents }
 					: {}),
+				...(input.headerImageUrl
+					? { headerImageUrl: input.headerImageUrl }
+					: {}),
 				...(input.allowUnsubscribedTransactionalAck
 					? { allowUnsubscribedTransactionalAck: true }
 					: {}),
@@ -669,6 +673,9 @@ export const appendOutboundMessageInSupabase = async (
 						: {}),
 					...(input.templateComponents
 						? { templateComponents: input.templateComponents }
+						: {}),
+					...(input.headerImageUrl
+						? { headerImageUrl: input.headerImageUrl }
 						: {}),
 					...(input.sendMode === "interactive"
 						? {

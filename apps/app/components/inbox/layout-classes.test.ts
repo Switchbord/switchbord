@@ -3,6 +3,7 @@ import {
 	INBOX_COMPOSER_CLASS,
 	INBOX_CONTACT_PANE_CLASS,
 	INBOX_CONTACT_SCROLL_REGION_CLASS,
+	INBOX_MESSAGE_DATE_SEPARATOR_CLASS,
 	INBOX_MESSAGES_SCROLL_REGION_CLASS,
 	INBOX_MOBILE_COMPOSER_CLASS,
 	INBOX_MOBILE_MESSAGE_SCROLL_CLASS,
@@ -50,6 +51,18 @@ describe("inbox layout scroll containment classes", () => {
 			"overflow-hidden",
 		]);
 		expectClasses(INBOX_COMPOSER_CLASS, ["sticky", "bottom-0", "flex-none"]);
+	});
+
+	it("keeps date separators centered and sticky within the message scroll area", () => {
+		expectClasses(INBOX_MESSAGE_DATE_SEPARATOR_CLASS, [
+			"sticky",
+			"top-3",
+			"z-20",
+			"justify-center",
+		]);
+		expect(INBOX_MESSAGE_DATE_SEPARATOR_CLASS).toContain("w-fit");
+		expect(INBOX_MESSAGE_DATE_SEPARATOR_CLASS).toContain("rounded-full");
+		expect(INBOX_MESSAGE_DATE_SEPARATOR_CLASS).toContain("border-border/70");
 	});
 
 	it("keeps the contact pane independent from message scrolling", () => {

@@ -1,6 +1,12 @@
 import type { Message } from "@repo/domain";
 import { describe, expect, it } from "vitest";
-import { collectLightboxMedia, groupMessages } from "./media-grouping";
+import {
+	addDateSeparators,
+	collectLightboxMedia,
+	formatMessageDateSeparator,
+	getMessageDateKey,
+	groupMessages,
+} from "./media-grouping";
 
 const base: Omit<Message, "id" | "createdAt" | "direction" | "media"> = {
 	deliveryStatus: "delivered",
@@ -113,6 +119,98 @@ describe("groupMessages", () => {
 			"single",
 			"image-group",
 		]);
+	});
+
+	it("does not group consecutive images across a date boundary", () => {
+		const msgs = [
+			makeImage("i1", "inbound", "2026-04-22T23:59:50Z"),
+			makeImage("i2", "inbound", "2026-04-23T00:00:10Z"),
+		];
+
+		const groups = groupMessages(msgs);
+
+		expect(groups.map((g) => g.kind)).toEqual(["single", "single"]);
+	});
+});
+
+describe("date separators", () => {
+	it("inserts a separator before the first message and each later day without changing message order", () => {
+		const msgs = [
+			makeText("may-2", "inbound", "2026-05-02T23:50:00Z", "oldest"),
+			makeText("may-4", "outbound", "2026-05-04T09:10:00Z", "middle"),
+			makeText("may-4b", "inbound", "2026-05-04T12:00:00Z", "same day"),
+			makeText("today", "inbound", "2026-05-24T08:30:00Z", "latest"),
+		];
+
+		const items = addDateSeparators(msgs, new Date("2026-05-24T12:00:00Z"));
+
+		expect(items.map((item) => item.kind)).toEqual([
+			"date-separator",
+			"message",
+			"date-separator",
+			"message",
+			"message",
+			"date-separator",
+			"message",
+		]);
+		expect(
+			items
+				.filter((item) => item.kind === "message")
+				.map((item) => item.message.id),
+		).toEqual(["may-2", "may-4", "may-4b", "today"]);
+		expect(
+			items
+				.filter((item) => item.kind === "date-separator")
+				.map((item) => item.label),
+		).toEqual(["May 2", "May 4", "Today"]);
+	});
+
+	it("keeps image runs grouped inside a single date section", () => {
+		const msgs = [
+			makeImage("i1", "inbound", "2026-05-04T10:00:00Z"),
+			makeImage("i2", "inbound", "2026-05-04T10:00:20Z"),
+			makeImage("i3", "inbound", "2026-05-05T10:00:00Z"),
+			makeImage("i4", "inbound", "2026-05-05T10:00:20Z"),
+		];
+
+		const items = addDateSeparators(
+			groupMessages(msgs),
+			new Date("2026-05-24T12:00:00Z"),
+		);
+
+		expect(items.map((item) => item.kind)).toEqual([
+			"date-separator",
+			"group",
+			"date-separator",
+			"group",
+		]);
+		expect(
+			items
+				.filter((item) => item.kind === "date-separator")
+				.map((item) => item.label),
+		).toEqual(["May 4", "May 5"]);
+	});
+
+	it("uses stable UTC day keys so separator boundaries do not vary by browser timezone", () => {
+		expect(getMessageDateKey("2026-05-04T23:30:00Z")).toBe("2026-05-04");
+		expect(getMessageDateKey("not-a-date")).toBe(null);
+	});
+
+	it("formats today, yesterday, same-year, and older date labels", () => {
+		const now = new Date("2026-05-24T12:00:00Z");
+
+		expect(formatMessageDateSeparator("2026-05-24T08:00:00Z", now)).toBe(
+			"Today",
+		);
+		expect(formatMessageDateSeparator("2026-05-23T23:00:00Z", now)).toBe(
+			"Yesterday",
+		);
+		expect(formatMessageDateSeparator("2026-05-04T09:00:00Z", now)).toBe(
+			"May 4",
+		);
+		expect(formatMessageDateSeparator("2025-12-31T09:00:00Z", now)).toBe(
+			"Dec 31, 2025",
+		);
 	});
 });
 

@@ -438,6 +438,69 @@ describe("POST inbox conversation messages", () => {
 			"ws-1",
 		);
 	});
+	it("accepts a separately captured headerImageUrl only when it is a current workspace image asset", async () => {
+		mockAssetLookup(["assets/ws-1/Futura1-abcdef123456-asset-1.jpeg"]);
+		const response = await POST(
+			new Request("http://localhost/api/inbox/conversations/conv-1/messages", {
+				method: "POST",
+				headers: { "content-type": "application/json" },
+				body: JSON.stringify({
+					body: "Ciao Maria",
+					sendMode: "template",
+					templateName: "futura_photo_prompt",
+					templateLocale: "it",
+					headerImageUrl: workspaceImageLink,
+					templateComponents: [
+						{
+							type: "header",
+							parameters: [
+								{ type: "image", image: { link: workspaceImageLink } },
+							],
+						},
+					],
+				}),
+			}),
+			{ params: Promise.resolve({ conversationId: "conv-1" }) },
+		);
+
+		expect(response.status).toBe(201);
+		expect(appendOutboundMessageMock).toHaveBeenCalledWith(
+			"conv-1",
+			expect.objectContaining({ headerImageUrl: workspaceImageLink }),
+			"ws-1",
+		);
+	});
+
+	it("rejects separately captured headerImageUrl values outside workspace assets", async () => {
+		mockAssetLookup([]);
+		const response = await POST(
+			new Request("http://localhost/api/inbox/conversations/conv-1/messages", {
+				method: "POST",
+				headers: { "content-type": "application/json" },
+				body: JSON.stringify({
+					body: "Ciao Maria",
+					sendMode: "template",
+					templateName: "futura_photo_prompt",
+					templateLocale: "it",
+					headerImageUrl: "https://external.example.com/image.jpeg",
+					templateComponents: [
+						{
+							type: "body",
+							parameters: [{ type: "text", text: "Maria" }],
+						},
+					],
+				}),
+			}),
+			{ params: Promise.resolve({ conversationId: "conv-1" }) },
+		);
+
+		expect(response.status).toBe(400);
+		expect(await response.json()).toMatchObject({
+			error: "image_header_asset_not_found",
+		});
+		expect(appendOutboundMessageMock).not.toHaveBeenCalled();
+	});
+
 	it("rejects WebP image header links before enqueueing to avoid async Meta 131053 failures", async () => {
 		mockAssetLookup([
 			{

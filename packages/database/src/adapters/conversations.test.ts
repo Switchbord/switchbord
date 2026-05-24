@@ -300,10 +300,59 @@ describe("mapMessageRow", () => {
 			s3Key: undefined,
 			mimeType: undefined,
 			sha256: undefined,
-			caption: "Ciao Maria",
+			caption: undefined,
 			filename: undefined,
 			sizeBytes: undefined,
 		});
+	});
+
+	it("derives outbound template image header media from campaign-captured headerImageUrl when Meta send used image id", () => {
+		const message = mapMessageRow(
+			makeRow({
+				direction: "outbound",
+				send_mode: "template",
+				template_name: "gbv_repeat_resort_switch5_c_v1",
+				body: "Ciao Maria, codice SWITCH5",
+				payload: {
+					metaMediaId: "1006022618587390",
+					headerImageUrl:
+						"https://cdn.example.com/workspace-attachments/switch5.png",
+					templateComponents: [
+						{
+							type: "header",
+							parameters: [
+								{
+									type: "image",
+									image: { id: "1006022618587390" },
+								},
+							],
+						},
+					],
+				},
+			}),
+		);
+
+		expect(message.media).toMatchObject({
+			type: "image",
+			url: "https://cdn.example.com/workspace-attachments/switch5.png",
+			caption: undefined,
+		});
+	});
+
+	it("does not derive renderable media from headerImageUrl on non-template messages", () => {
+		const message = mapMessageRow(
+			makeRow({
+				direction: "outbound",
+				send_mode: "freeform",
+				body: "Plain text",
+				payload: {
+					headerImageUrl:
+						"https://cdn.example.com/workspace-attachments/switch5.png",
+				},
+			}),
+		);
+
+		expect(message.media).toBeUndefined();
 	});
 
 	it("maps inbound media columns into renderable message media", () => {

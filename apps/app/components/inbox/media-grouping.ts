@@ -11,6 +11,54 @@ import type { Message } from "@repo/domain";
 
 export const IMAGE_GROUP_WINDOW_MS = 60_000;
 
+const pad = (n: number) => String(n).padStart(2, "0");
+
+export const getMessageDateKey = (
+	iso: string | null | undefined,
+): string | null => {
+	if (!iso) return null;
+	const date = new Date(iso);
+	if (Number.isNaN(date.getTime())) return null;
+	return `${date.getUTCFullYear()}-${pad(date.getUTCMonth() + 1)}-${pad(
+		date.getUTCDate(),
+	)}`;
+};
+
+const startOfUtcDayMs = (date: Date): number =>
+	Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate());
+
+const MONTH_LABELS = [
+	"Jan",
+	"Feb",
+	"Mar",
+	"Apr",
+	"May",
+	"Jun",
+	"Jul",
+	"Aug",
+	"Sep",
+	"Oct",
+	"Nov",
+	"Dec",
+] as const;
+
+export const formatMessageDateSeparator = (
+	iso: string | null | undefined,
+	now: Date = new Date(),
+): string => {
+	if (!iso) return "—";
+	const date = new Date(iso);
+	if (Number.isNaN(date.getTime())) return "—";
+	const dayDiff = Math.round(
+		(startOfUtcDayMs(now) - startOfUtcDayMs(date)) / 86_400_000,
+	);
+	if (dayDiff === 0) return "Today";
+	if (dayDiff === 1) return "Yesterday";
+	const label = `${MONTH_LABELS[date.getUTCMonth()]} ${date.getUTCDate()}`;
+	if (date.getUTCFullYear() === now.getUTCFullYear()) return label;
+	return `${label}, ${date.getUTCFullYear()}`;
+};
+
 /**
  * A group is either:
  *  - a single message (kind === "single"), or
@@ -24,6 +72,57 @@ export type MessageGroup =
 			readonly direction: Message["direction"];
 			readonly messages: readonly Message[];
 	  };
+
+export type MessageDateSeparatorItem = {
+	readonly kind: "date-separator";
+	readonly key: string;
+	readonly label: string;
+};
+
+export type MessageRenderItem =
+	| MessageDateSeparatorItem
+	| { readonly kind: "message"; readonly message: Message }
+	| {
+			readonly kind: "group";
+			readonly group: Extract<MessageGroup, { kind: "image-group" }>;
+	  };
+
+const firstMessageForItem = (item: Message | MessageGroup): Message => {
+	if ("createdAt" in item) return item;
+	if (item.kind === "single") return item.message;
+	return item.messages[0];
+};
+
+export const addDateSeparators = <T extends Message | MessageGroup>(
+	items: readonly T[],
+	now: Date = new Date(),
+): readonly MessageRenderItem[] => {
+	const out: MessageRenderItem[] = [];
+	let previousDateKey: string | null = null;
+
+	for (const item of items) {
+		const first = firstMessageForItem(item);
+		const dateKey = getMessageDateKey(first.createdAt);
+		if (dateKey && dateKey !== previousDateKey) {
+			out.push({
+				kind: "date-separator",
+				key: dateKey,
+				label: formatMessageDateSeparator(first.createdAt, now),
+			});
+			previousDateKey = dateKey;
+		}
+
+		if ("createdAt" in item) {
+			out.push({ kind: "message", message: item });
+		} else if (item.kind === "single") {
+			out.push({ kind: "message", message: item.message });
+		} else {
+			out.push({ kind: "group", group: item });
+		}
+	}
+
+	return out;
+};
 
 const isGroupableImage = (message: Message): boolean => {
 	// Captionless photo-style images group into a grid. Stickers are visually
@@ -85,7 +184,11 @@ export const groupMessages = (
 		}
 
 		const last = run[run.length - 1];
-		if (last.direction === msg.direction && withinWindow(last, msg)) {
+		if (
+			last.direction === msg.direction &&
+			getMessageDateKey(last.createdAt) === getMessageDateKey(msg.createdAt) &&
+			withinWindow(last, msg)
+		) {
 			run.push(msg);
 		} else {
 			flushRun();

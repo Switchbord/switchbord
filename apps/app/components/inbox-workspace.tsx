@@ -154,13 +154,18 @@ import {
 	INBOX_COMPOSER_CLASS,
 	INBOX_CONTACT_PANE_CLASS,
 	INBOX_CONTACT_SCROLL_REGION_CLASS,
+	INBOX_MESSAGE_DATE_SEPARATOR_CLASS,
 	INBOX_MESSAGES_SCROLL_REGION_CLASS,
 	INBOX_PANE_RESIZER_CLASS,
 	INBOX_THREAD_COLUMN_CLASS,
 	INBOX_VIEWPORT_SHELL_CLASS,
 	INBOX_WORKSPACE_BODY_CLASS,
 } from "./inbox/layout-classes";
-import { collectLightboxMedia, groupMessages } from "./inbox/media-grouping";
+import {
+	addDateSeparators,
+	collectLightboxMedia,
+	groupMessages,
+} from "./inbox/media-grouping";
 import {
 	FlowResponseBubble,
 	MessageBubble,
@@ -2672,11 +2677,19 @@ export const InboxWorkspace = ({
 			readonly payload: PendingSendPayload;
 			readonly templateName?: string;
 		}) => {
+			const optimisticTemplateHeaderMedia =
+				payload.sendMode === "template" && payload.headerImageUrl
+					? {
+							type: "image" as const,
+							url: payload.headerImageUrl,
+						}
+					: undefined;
 			const optimisticMessage = buildOptimisticMessage({
 				body,
 				sendMode: payload.sendMode,
 				templateName,
 				authorLabel: currentOperator?.name,
+				media: optimisticTemplateHeaderMedia,
 			});
 			const payloadWithClientId: PendingSendPayload = {
 				...payload,
@@ -2785,6 +2798,7 @@ export const InboxWorkspace = ({
 				body: string;
 				templateComponents: import("@repo/whatsapp").TemplateComponent[];
 				templateLocale?: string;
+				headerImageUrl?: string;
 			},
 		) => {
 			const selectedConversationId = selectedConversationIdRef.current;
@@ -2818,6 +2832,7 @@ export const InboxWorkspace = ({
 					templateName: selectedTemplate.name,
 					templateLocale: override.templateLocale,
 					templateComponents: override.templateComponents,
+					headerImageUrl: override.headerImageUrl,
 				},
 			});
 			clearDraft(selectedConversationId);
@@ -4230,6 +4245,7 @@ export const InboxWorkspace = ({
 														withLocalMessageMetadata,
 													);
 													const groups = groupMessages(flat);
+													const renderItems = addDateSeparators(groups);
 													// Flat message list (for run boundaries + lightbox indexing).
 													const lightboxItems = collectLightboxMedia(flat);
 													const lightboxIndex = lightboxMessageId
@@ -4239,8 +4255,21 @@ export const InboxWorkspace = ({
 														: -1;
 													return (
 														<>
-															{groups.map((group) => {
-																if (group.kind === "image-group") {
+															{renderItems.map((item) => {
+																if (item.kind === "date-separator") {
+																	return (
+																		<div
+																			key={`date-${item.key}`}
+																			className={
+																				INBOX_MESSAGE_DATE_SEPARATOR_CLASS
+																			}
+																		>
+																			{item.label}
+																		</div>
+																	);
+																}
+																if (item.kind === "group") {
+																	const group = item.group;
 																	// Render the run as a single outbound/inbound
 																	// bubble wrapping a media grid. Use the last
 																	// message in the run for status + timestamp.
@@ -4276,7 +4305,7 @@ export const InboxWorkspace = ({
 																		/>
 																	);
 																}
-																const message = group.message;
+																const message = item.message;
 																const idx = flat.findIndex(
 																	(m) => m.id === message.id,
 																);
@@ -5160,12 +5189,18 @@ export const InboxWorkspace = ({
 						onOpenChange={setTemplateDialogOpen}
 						// biome-ignore lint/style/noNonNullAssertion: guarded by find check above
 						template={inboxTemplates.find((t) => t.id === selectedTemplateId)!}
-						onConfirm={({ body, templateComponents, templateLocale }) => {
+						onConfirm={({
+							body,
+							templateComponents,
+							templateLocale,
+							headerImageUrl,
+						}) => {
 							setTemplateDialogOpen(false);
 							void sendDraftWithComponents("template", {
 								body,
 								templateComponents,
 								templateLocale,
+								headerImageUrl,
 							});
 						}}
 						isSending={false}
