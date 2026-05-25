@@ -37,6 +37,7 @@ import {
 } from "@repo/design-system/components/ui/table";
 import type {
 	Campaign,
+	CampaignButtonReplyAutomation,
 	CampaignResponderAutomation,
 	Tag,
 	Template,
@@ -729,6 +730,12 @@ export const CampaignsWorkspace = ({
 
 							<Separator />
 
+							<CampaignButtonReplyAutomationSettings
+								campaign={selectedCampaign}
+							/>
+
+							<Separator />
+
 							<CampaignResponderAutomationSettings
 								campaign={selectedCampaign}
 							/>
@@ -1076,6 +1083,135 @@ function CampaignAutoArchiveSettings({ campaign }: { campaign: Campaign }) {
 						Setting saved.
 					</p>
 				) : null}
+			</div>
+		</div>
+	);
+}
+
+// ── Campaign Button Reply Automation Settings ───────────────────────────────
+
+function CampaignButtonReplyAutomationSettings({
+	campaign,
+}: {
+	campaign: Campaign;
+}) {
+	const current = campaign.metadata?.buttonReplyAutomation;
+	const configFromCampaign = useMemo<CampaignButtonReplyAutomation>(
+		() => ({ enabled: current?.enabled === true }),
+		[current],
+	);
+	const [config, setConfig] =
+		useState<CampaignButtonReplyAutomation>(configFromCampaign);
+	const [saving, setSaving] = useState(false);
+	const [saveError, setSaveError] = useState<string | null>(null);
+	const [saveSuccess, setSaveSuccess] = useState(false);
+	const enabled = config.enabled === true;
+
+	useEffect(() => {
+		setConfig(configFromCampaign);
+		setSaveError(null);
+		setSaveSuccess(false);
+	}, [campaign.id, configFromCampaign]);
+
+	const handleSave = async () => {
+		setSaving(true);
+		setSaveError(null);
+		setSaveSuccess(false);
+		try {
+			const res = await fetch(`/api/campaigns/${campaign.id}`, {
+				method: "PATCH",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({
+					buttonReplyAutomation: { enabled },
+				}),
+			});
+			if (!res.ok) {
+				const body = await res.json().catch(() => ({}));
+				setSaveError(
+					(body as { detail?: string }).detail ??
+						"Failed to save button reply automation.",
+				);
+			} else {
+				setSaveSuccess(true);
+				setTimeout(() => setSaveSuccess(false), 3000);
+			}
+		} catch {
+			setSaveError("Network error. Please try again.");
+		} finally {
+			setSaving(false);
+		}
+	};
+
+	return (
+		<div className="flex flex-col gap-3">
+			<div className="text-xs uppercase tracking-[0.28em] text-muted-foreground font-medium">
+				Button reply automation
+			</div>
+			<div className="rounded-xl border border-border/70 p-4">
+				<div className="flex items-start justify-between gap-3">
+					<div className="flex flex-col gap-1">
+						<div className="text-sm font-medium">
+							Ack and archive negative replies
+						</div>
+						<p className="text-xs text-muted-foreground">
+							When enabled, configured campaign button routes can send a final
+							acknowledgement and archive the conversation after a negative
+							reply. Consent changes still run even when this is off.
+						</p>
+					</div>
+					<Badge
+						variant={enabled ? "secondary" : "outline"}
+						className={
+							enabled
+								? "border border-emerald-500/20 bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300"
+								: undefined
+						}
+					>
+						{enabled ? "Automation on" : "Off"}
+					</Badge>
+				</div>
+				<div className="mt-4 space-y-3">
+					<div className="flex items-start gap-3 text-sm">
+						<Checkbox
+							checked={enabled}
+							className="mt-1"
+							id={`campaign-button-reply-enabled-${campaign.id}`}
+							onCheckedChange={(checked) =>
+								setConfig({ enabled: checked === true })
+							}
+						/>
+						<Label
+							className="flex flex-col gap-1 text-sm font-normal"
+							htmlFor={`campaign-button-reply-enabled-${campaign.id}`}
+						>
+							<span className="font-medium">
+								Enable ack/archive automations for this campaign
+							</span>
+							<span className="text-xs text-muted-foreground">
+								Use this for negative buttons such as “Non contattatemi” or “Non
+								mi interessa”.
+							</span>
+						</Label>
+					</div>
+					<div className="flex items-center justify-end gap-2">
+						<Button
+							type="button"
+							variant="outline"
+							onClick={handleSave}
+							disabled={saving}
+						>
+							{saving ? "Saving…" : "Save"}
+						</Button>
+					</div>
+					{saveError ? (
+						<p className="text-xs text-destructive">{saveError}</p>
+					) : null}
+					{saveSuccess ? (
+						<p className="text-xs text-green-600 dark:text-green-400">
+							Setting saved.
+						</p>
+					) : null}
+				</div>
 			</div>
 		</div>
 	);

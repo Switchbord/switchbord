@@ -722,6 +722,11 @@ export const updateCampaignSettings = async (input: {
 			? R | null
 			: never
 		: never;
+	readonly buttonReplyAutomation?: Campaign["metadata"] extends infer M
+		? M extends { buttonReplyAutomation?: infer R }
+			? R | null
+			: never
+		: never;
 }): Promise<Campaign> => {
 	const admin = createAdminClient();
 	const campaign = await updateCampaignSettingsInSupabase(admin, input);

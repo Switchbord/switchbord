@@ -2,6 +2,12 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.16.46 — 2026-05-25
+
+- **feat(campaigns):** add a per-campaign Button reply automation toggle so negative WhatsApp button replies can send a final acknowledgement and archive the conversation.
+- **fix(campaigns):** keep opt-out consent mutations active while gating acknowledgement/archive side effects behind the campaign toggle.
+- **chore(worker):** bump the worker build marker so Railway rolls out the package-level campaign response-routing changes.
+
 ## v0.16.45 — 2026-05-24
 
 - **fix(campaigns):** render outbound campaign template bodies from the canonical Meta BODY component when `templates.preview` is empty, preventing blank `/inbox` bubbles for approved image-header cold-reactivation campaigns.
