@@ -1861,6 +1861,9 @@ const DEFAULT_BUTTON_TITLE_ROUTE_FALLBACKS: Record<string, string> = {
 	"Sì, sto cercando": "positive_searching",
 	"Solo per curiosità": "just_curious",
 	"Ho già risolto": "already_resolved",
+	"Magari più avanti": "think_later",
+	"Sono a posto, grazie": "already_resolved",
+	"Sì, cercami qualcosa": "positive_searching",
 };
 
 const resolveDefaultButtonTitleFallback = (
