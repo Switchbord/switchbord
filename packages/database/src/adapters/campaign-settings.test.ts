@@ -117,4 +117,44 @@ describe("updateCampaignSettingsInSupabase", () => {
 		});
 		expect(db.campaigns[0]?.auto_archive_after_hours).toBe(48);
 	});
+	it("merges button reply automation into campaign metadata without clobbering existing metadata", async () => {
+		const db: FakeDb = {
+			campaigns: [
+				{
+					id: "campaign-1",
+					workspace_id: "ws-1",
+					name: "Summer",
+					audience: "all",
+					status: "draft",
+					send_start_at: null,
+					auto_archive_after_hours: null,
+					metadata: {
+						launchSafety: { requireDryRun: true },
+						responseRoutes: {
+							marketing_opt_out: {
+								label: "Non contattatemi",
+								actions: [
+									{ type: "record_opt_out", reason: "marketing_button" },
+								],
+							},
+						},
+					},
+				},
+			],
+		};
+
+		await updateCampaignSettingsInSupabase(createFakeAdmin(db) as never, {
+			workspaceId: "ws-1",
+			campaignId: "campaign-1",
+			buttonReplyAutomation: { enabled: true },
+		});
+
+		expect(db.campaigns[0]?.metadata).toMatchObject({
+			launchSafety: { requireDryRun: true },
+			responseRoutes: {
+				marketing_opt_out: { label: "Non contattatemi" },
+			},
+			buttonReplyAutomation: { enabled: true },
+		});
+	});
 });

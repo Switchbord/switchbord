@@ -1,5 +1,8 @@
 import { updateCampaignSettings } from "@repo/database";
-import { campaignResponderAutomationSchema } from "@repo/domain";
+import {
+	campaignButtonReplyAutomationSchema,
+	campaignResponderAutomationSchema,
+} from "@repo/domain";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireSettingsAccess } from "@/lib/settings-auth";
@@ -7,6 +10,9 @@ import { requireSettingsAccess } from "@/lib/settings-auth";
 const patchCampaignSchema = z.object({
 	autoArchiveAfterHours: z.number().int().min(1).max(720).nullable().optional(),
 	responderAutomation: campaignResponderAutomationSchema.nullable().optional(),
+	buttonReplyAutomation: campaignButtonReplyAutomationSchema
+		.nullable()
+		.optional(),
 });
 
 /**
@@ -28,6 +34,7 @@ export const PATCH = async (
 			campaignId,
 			autoArchiveAfterHours: payload.autoArchiveAfterHours,
 			responderAutomation: payload.responderAutomation,
+			buttonReplyAutomation: payload.buttonReplyAutomation,
 		});
 
 		return NextResponse.json({ campaign }, { status: 200 });

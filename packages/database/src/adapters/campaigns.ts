@@ -22,7 +22,11 @@ import { OUTBOX_PRIORITY } from "../outbox-priorities";
 import type { MessageStatus } from "../status-reconciliation";
 import { shouldProgressStatus } from "../status-reconciliation";
 import { recordConsentEventInSupabase } from "./consent";
-import { insertAuditLog, queueOutboxJobInSupabase } from "./messages";
+import {
+	appendOutboundMessageInSupabase,
+	insertAuditLog,
+	queueOutboxJobInSupabase,
+} from "./messages";
 import { buildSegmentQuery } from "./segment-builder";
 import { expectData, extractPayloadRecord, nowIso } from "./shared";
 import { resolveTemplateVersionForTemplate } from "./template-send-attribution";
@@ -627,8 +631,10 @@ export const reconcileCampaignRecipientStatusInSupabase = async (
 // ---------------------------------------------------------------------------
 
 type CampaignRouteActionOutcome =
+	| "acknowledgement_queued"
 	| "audit"
 	| "consent_opt_out"
+	| "conversation_archived"
 	| "conversation_opened"
 	| "conversation_tagged"
 	| "contact_attribute_set"
@@ -1499,6 +1505,128 @@ const recordCampaignButtonOptOut = async (
 	}
 };
 
+const archiveCampaignResponseConversation = async (
+	admin: SupabaseClient<Database>,
+	input: {
+		readonly workspaceId: string;
+		readonly contactId: string;
+		readonly conversationId?: string | null;
+		readonly campaignId: string;
+		readonly campaignRecipientId: string;
+		readonly buttonId: string;
+		readonly buttonTitle?: string | null;
+		readonly inboundMessageId: string;
+		readonly reason?: string | null;
+	},
+): Promise<"audit" | "conversation_archived"> => {
+	if (!input.conversationId) return "audit";
+	const archivedAt = nowIso();
+	const conversationResult = await admin
+		.from("conversations")
+		.select("metadata")
+		.eq("workspace_id", input.workspaceId)
+		.eq("id", input.conversationId)
+		.eq("contact_id", input.contactId)
+		.maybeSingle();
+	if (conversationResult.error) {
+		throw new Error(
+			`load campaign response archive conversation ${input.conversationId}: ${conversationResult.error.message}`,
+		);
+	}
+	if (!conversationResult.data) return "audit";
+	const metadata = asRecord(conversationResult.data.metadata) ?? {};
+	const archiveMetadata = {
+		...metadata,
+		campaignResponseArchive: {
+			archivedAt,
+			buttonId: input.buttonId,
+			buttonTitle: input.buttonTitle ?? null,
+			campaignId: input.campaignId,
+			campaignRecipientId: input.campaignRecipientId,
+			inboundMessageId: input.inboundMessageId,
+			reason: input.reason ?? "campaign_button_reply",
+		},
+	};
+	// biome-ignore lint/suspicious/noExplicitAny: archive columns are pending generated types.
+	const updateResult = await (admin as any)
+		.from("conversations")
+		.update({
+			archived_at: archivedAt,
+			closed_at: archivedAt,
+			metadata: archiveMetadata as Json,
+			status: "resolved",
+			updated_at: archivedAt,
+		})
+		.eq("workspace_id", input.workspaceId)
+		.eq("id", input.conversationId)
+		.eq("contact_id", input.contactId);
+	if (updateResult.error) {
+		throw new Error(
+			`archive campaign response conversation ${input.conversationId}: ${updateResult.error.message}`,
+		);
+	}
+	return "conversation_archived";
+};
+
+const sendCampaignResponseAcknowledgement = async (
+	admin: SupabaseClient<Database>,
+	input: {
+		readonly workspaceId: string;
+		readonly conversationId?: string | null;
+		readonly campaignId: string;
+		readonly campaignRecipientId: string;
+		readonly buttonId: string;
+		readonly inboundMessageId: string;
+		readonly action: Extract<
+			CampaignResponseRouteAction,
+			{ readonly type: "send_acknowledgement" }
+		>;
+	},
+): Promise<"audit" | "acknowledgement_queued"> => {
+	if (!input.conversationId) return "audit";
+	const message = await appendOutboundMessageInSupabase(
+		admin,
+		input.conversationId,
+		{
+			body: input.action.body,
+			sendMode: "freeform",
+			authorLabel: "Switchbord",
+			allowUnsubscribedTransactionalAck: input.action.allowAfterOptOut === true,
+			clientMessageId: `campaign-response-ack:${input.campaignRecipientId}:${input.buttonId}:${input.inboundMessageId}`,
+		},
+		input.workspaceId,
+	);
+	if (!message) return "audit";
+
+	// Persist campaign-response context after the shared enqueue helper creates the
+	// message, so dispatch remains unchanged but audit/debug payloads can explain
+	// why the system sent this final acknowledgement.
+	// biome-ignore lint/suspicious/noExplicitAny: payload JSON merge is a trusted system path.
+	const updateResult = await (admin as any)
+		.from("messages")
+		.update({
+			payload: {
+				body: input.action.body,
+				sendMode: "freeform",
+				allowUnsubscribedTransactionalAck:
+					input.action.allowAfterOptOut === true,
+				campaignResponseAction: "send_acknowledgement",
+				campaignId: input.campaignId,
+				campaignRecipientId: input.campaignRecipientId,
+				buttonId: input.buttonId,
+				inboundMessageId: input.inboundMessageId,
+			} as Json,
+		})
+		.eq("workspace_id", input.workspaceId)
+		.eq("id", message.id);
+	if (updateResult.error) {
+		throw new Error(
+			`mark campaign response acknowledgement ${message.id}: ${updateResult.error.message}`,
+		);
+	}
+	return "acknowledgement_queued";
+};
+
 const applyCampaignResponseRouteAction = async (
 	admin: SupabaseClient<Database>,
 	input: {
@@ -1593,6 +1721,28 @@ const applyCampaignResponseRouteAction = async (
 			});
 			return "consent_opt_out";
 		}
+		case "send_acknowledgement":
+			return sendCampaignResponseAcknowledgement(admin, {
+				workspaceId: input.workspaceId,
+				conversationId: input.conversationId,
+				campaignId: input.campaignId,
+				campaignRecipientId: input.campaignRecipientId,
+				buttonId: input.buttonId,
+				inboundMessageId: input.inboundMessageId,
+				action: input.action,
+			});
+		case "archive_conversation":
+			return archiveCampaignResponseConversation(admin, {
+				workspaceId: input.workspaceId,
+				contactId: input.contactId,
+				conversationId: input.conversationId,
+				campaignId: input.campaignId,
+				campaignRecipientId: input.campaignRecipientId,
+				buttonId: input.buttonId,
+				buttonTitle: input.buttonTitle,
+				inboundMessageId: input.inboundMessageId,
+				reason: input.action.reason,
+			});
 		case "set_contact_attribute": {
 			const contactResult = await admin
 				.from("contacts")
@@ -1639,6 +1789,9 @@ const applyCampaignResponseRouteAction = async (
 	}
 };
 
+const DEFAULT_CAMPAIGN_NEGATIVE_ACK_BODY =
+	"Certo, non ti invieremo più promozioni. Grazie!";
+
 const fallbackCampaignRouteActions = (
 	buttonId: string,
 ): CampaignResponseRouteAction[] => {
@@ -1655,6 +1808,29 @@ const fallbackCampaignRouteActions = (
 		return [{ type: "record_opt_out", reason: "marketing_button" }];
 	}
 	return [];
+};
+
+const withDefaultMarketingOptOutAutomationActions = (
+	actions: readonly CampaignResponseRouteAction[],
+	automationEnabled: boolean,
+): CampaignResponseRouteAction[] => {
+	const next = [...actions];
+	if (!automationEnabled) return next;
+	if (next.some((action) => action.type === "start_journey")) return next;
+	if (!next.some((action) => action.type === "send_acknowledgement")) {
+		next.push({
+			type: "send_acknowledgement",
+			body: DEFAULT_CAMPAIGN_NEGATIVE_ACK_BODY,
+			allowAfterOptOut: true,
+		});
+	}
+	if (!next.some((action) => action.type === "archive_conversation")) {
+		next.push({
+			type: "archive_conversation",
+			reason: "marketing_opt_out_ack_sent",
+		});
+	}
+	return next;
 };
 
 const DEFAULT_BUTTON_TITLE_ROUTE_FALLBACKS: Record<string, string> = {
@@ -1724,6 +1900,14 @@ const campaignFlowAutomationEnabled = (campaign: Row<"campaigns">): boolean => {
 	const metadata = asRecord(campaign.metadata);
 	const flowAutomation = asRecord(metadata?.flowAutomation);
 	return flowAutomation?.enabled !== false;
+};
+
+const campaignButtonReplyAutomationEnabled = (
+	campaign: Row<"campaigns">,
+): boolean => {
+	const metadata = asRecord(campaign.metadata);
+	const buttonReplyAutomation = asRecord(metadata?.buttonReplyAutomation);
+	return buttonReplyAutomation?.enabled === true;
 };
 
 const campaignResponderAutomationConfig = (campaign: Row<"campaigns">) => {
@@ -2021,6 +2205,13 @@ export const executeCampaignResponseRouteInSupabase = async (
 		},
 	};
 
+	const automationEnabled = campaignButtonReplyAutomationEnabled(
+		source.campaign,
+	);
+	const automatedActionTypes = new Set<CampaignResponseRouteAction["type"]>([
+		"send_acknowledgement",
+		"archive_conversation",
+	]);
 	const configuredActions =
 		buttonId === "marketing_opt_out"
 			? [
@@ -2028,11 +2219,25 @@ export const executeCampaignResponseRouteInSupabase = async (
 						type: "record_opt_out",
 						reason: "marketing_button",
 					},
-					...route.actions.filter((action) => action.type === "start_journey"),
+					...withDefaultMarketingOptOutAutomationActions(
+						route.actions.filter((action) => {
+							if (action.type === "record_opt_out") return false;
+							if (action.type === "start_journey") return true;
+							return automationEnabled && automatedActionTypes.has(action.type);
+						}),
+						automationEnabled,
+					),
 				]
 			: campaignFlowAutomationEnabled(source.campaign)
-				? [...route.actions]
-				: route.actions.filter((action) => action.type !== "start_journey");
+				? route.actions.filter(
+						(action) =>
+							automationEnabled || !automatedActionTypes.has(action.type),
+					)
+				: route.actions.filter(
+						(action) =>
+							action.type !== "start_journey" &&
+							(automationEnabled || !automatedActionTypes.has(action.type)),
+					);
 	const hasConfiguredTagAction = configuredActions.some(
 		(action) => action.type === "tag_contact",
 	);
@@ -2282,6 +2487,9 @@ export const updateCampaignSettingsInSupabase = async (
 		readonly responderAutomation?:
 			| CampaignMetadataV1["responderAutomation"]
 			| null;
+		readonly buttonReplyAutomation?:
+			| CampaignMetadataV1["buttonReplyAutomation"]
+			| null;
 	},
 ): Promise<Campaign> => {
 	const existing = await admin
@@ -2302,17 +2510,31 @@ export const updateCampaignSettingsInSupabase = async (
 	if (input.autoArchiveAfterHours !== undefined) {
 		updatePayload.auto_archive_after_hours = input.autoArchiveAfterHours;
 	}
-	if (input.responderAutomation !== undefined) {
+	if (
+		input.responderAutomation !== undefined ||
+		input.buttonReplyAutomation !== undefined
+	) {
 		const metadata = {
 			...asJsonRecord(existing.data.metadata),
-			...(input.responderAutomation === null
-				? { responderAutomation: undefined }
+			...(input.responderAutomation === undefined ||
+			input.responderAutomation === null
+				? {}
 				: {
 						responderAutomation: input.responderAutomation as unknown as Json,
+					}),
+			...(input.buttonReplyAutomation === undefined ||
+			input.buttonReplyAutomation === null
+				? {}
+				: {
+						buttonReplyAutomation:
+							input.buttonReplyAutomation as unknown as Json,
 					}),
 		};
 		if (input.responderAutomation === null) {
 			delete metadata.responderAutomation;
+		}
+		if (input.buttonReplyAutomation === null) {
+			delete metadata.buttonReplyAutomation;
 		}
 		updatePayload.metadata = metadata;
 	}

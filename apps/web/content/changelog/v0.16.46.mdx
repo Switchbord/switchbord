@@ -1,0 +1,14 @@
+---
+title: v0.16.46
+date: 2026-05-25
+version: v0.16.46
+summary: Adds per-campaign automation for negative WhatsApp button replies.
+---
+
+Campaign operators can now opt a campaign into automatic handling for negative WhatsApp button replies.
+
+- Adds a campaign-level Button reply automation toggle in the campaign detail panel.
+- Lets configured button routes send a final acknowledgement and archive the related inbox conversation when the campaign toggle is on.
+- Keeps consent opt-out mutations active even when acknowledgement/archive automation is off.
+- Adds safe default acknowledgement/archive behavior for `marketing_opt_out` routes that do not already start an acknowledgement journey.
+- Bumps the worker build marker so Railway rolls out the campaign-routing package changes.

@@ -96,6 +96,15 @@ export const campaignResponseRouteActionSchema = z.discriminatedUnion("type", [
 		reason: z.string().min(1).optional(),
 	}),
 	z.object({
+		type: z.literal("send_acknowledgement"),
+		body: z.string().min(1).max(4096),
+		allowAfterOptOut: z.boolean().optional(),
+	}),
+	z.object({
+		type: z.literal("archive_conversation"),
+		reason: z.string().min(1).optional(),
+	}),
+	z.object({
 		type: z.literal("start_journey"),
 		journeyId: z.string().min(1).optional(),
 		journeyKey: z.string().min(1).optional(),
@@ -162,6 +171,10 @@ export const campaignResponderAutomationSchema = z.object({
 	draftOnly: z.literal(true),
 });
 
+export const campaignButtonReplyAutomationSchema = z.object({
+	enabled: z.boolean(),
+});
+
 export const campaignMetadataV1Schema = z.object({
 	audienceDefinition: campaignAudienceDefinitionSchema.optional(),
 	templateBinding: campaignTemplateBindingSchema.optional(),
@@ -169,6 +182,7 @@ export const campaignMetadataV1Schema = z.object({
 	launchSafety: campaignLaunchSafetySchema.optional(),
 	materialization: campaignMaterializationMetadataSchema.optional(),
 	responderAutomation: campaignResponderAutomationSchema.optional(),
+	buttonReplyAutomation: campaignButtonReplyAutomationSchema.optional(),
 });
 
 export type CampaignAudienceDefinition = z.infer<
@@ -193,5 +207,8 @@ export type CampaignMaterializationMetadata = z.infer<
 >;
 export type CampaignResponderAutomation = z.infer<
 	typeof campaignResponderAutomationSchema
+>;
+export type CampaignButtonReplyAutomation = z.infer<
+	typeof campaignButtonReplyAutomationSchema
 >;
 export type CampaignMetadataV1 = z.infer<typeof campaignMetadataV1Schema>;

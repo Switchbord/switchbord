@@ -955,6 +955,116 @@ describe("executeCampaignResponseRouteInSupabase", () => {
 		});
 	});
 
+	it("sends a configured acknowledgement and archives the conversation for negative button automation", async () => {
+		const db = createBaseDb({
+			campaigns: [
+				{
+					id: "campaign-1",
+					workspace_id: "ws-1",
+					channel_id: "channel-1",
+					metadata: {
+						responseRoutes: {
+							marketing_opt_out: {
+								label: "Non contattatemi",
+								actions: [
+									{ type: "record_opt_out", reason: "marketing_button" },
+									{
+										type: "send_acknowledgement",
+										body: "Perfetto, non ti invieremo altre promozioni. Grazie!",
+										allowAfterOptOut: true,
+									},
+									{
+										type: "archive_conversation",
+										reason: "negative_button_ack_sent",
+									},
+								],
+							},
+						},
+						buttonReplyAutomation: { enabled: true },
+					},
+				},
+			],
+		});
+
+		await expect(executeRoute(db, "marketing_opt_out")).resolves.toMatchObject({
+			handled: true,
+			actions: [
+				"consent_opt_out",
+				"acknowledgement_queued",
+				"conversation_archived",
+			],
+		});
+		expect(db.messages).toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({
+					direction: "outbound",
+					status: "queued",
+					send_mode: "freeform",
+					body: "Perfetto, non ti invieremo altre promozioni. Grazie!",
+					payload: expect.objectContaining({
+						allowUnsubscribedTransactionalAck: true,
+						campaignResponseAction: "send_acknowledgement",
+					}),
+				}),
+			]),
+		);
+		expect(
+			db.outbox_jobs.filter((job) => job.job_type === "message.dispatch"),
+		).toHaveLength(1);
+		expect(db.conversations[0]).toMatchObject({
+			archived_at: expect.any(String),
+			closed_at: expect.any(String),
+			metadata: expect.objectContaining({
+				campaignResponseArchive: expect.objectContaining({
+					reason: "negative_button_ack_sent",
+					buttonId: "marketing_opt_out",
+				}),
+			}),
+		});
+	});
+
+	it("does not run configured button reply automation actions when the campaign switch is off", async () => {
+		const db = createBaseDb({
+			campaigns: [
+				{
+					id: "campaign-1",
+					workspace_id: "ws-1",
+					channel_id: "channel-1",
+					metadata: {
+						responseRoutes: {
+							marketing_opt_out: {
+								label: "Non contattatemi",
+								actions: [
+									{ type: "record_opt_out", reason: "marketing_button" },
+									{
+										type: "send_acknowledgement",
+										body: "Ok, non ti scriviamo più.",
+									},
+									{ type: "archive_conversation" },
+									{
+										type: "start_journey",
+										journeyId: "journey-1",
+									},
+								],
+							},
+						},
+						buttonReplyAutomation: { enabled: false },
+					},
+				},
+			],
+		});
+
+		await expect(executeRoute(db, "marketing_opt_out")).resolves.toMatchObject({
+			handled: true,
+			actions: ["consent_opt_out", "journey_queued"],
+		});
+		expect(db.messages).toHaveLength(1);
+		expect(db.outbox_jobs).toEqual([
+			expect.objectContaining({ job_type: "journey_trigger" }),
+		]);
+		expect(db.conversations[0]?.archived_at).toBeUndefined();
+	});
+
 	it("does not link a configured tagId from another workspace", async () => {
 		const db = createBaseDb({
 			campaigns: [
