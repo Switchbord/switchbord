@@ -1680,6 +1680,11 @@ const DEFAULT_BUTTON_TITLE_ROUTE_FALLBACKS: Record<string, string> = {
 	"Invia offerte aggiornate": "positive_quote_request",
 	"Mandami più info": "positive_quote_request",
 	"Mandami le opzioni": "positive_quote_request",
+	"Sì, mandami le opzioni": "positive_options",
+	"Ci penso più avanti": "think_later",
+	"Sì, sto cercando": "positive_searching",
+	"Solo per curiosità": "just_curious",
+	"Ho già risolto": "already_resolved",
 };
 
 const resolveDefaultButtonTitleFallback = (

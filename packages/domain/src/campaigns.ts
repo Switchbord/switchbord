@@ -24,6 +24,11 @@ export const FUTURA_CAMPAIGN_RESPONSE_BUTTON_IDS = [
 	"positive_update",
 	"positive_proposals",
 	"already_booked",
+	"positive_options",
+	"positive_searching",
+	"think_later",
+	"just_curious",
+	"already_resolved",
 ] as const;
 
 export const campaignAudienceDefinitionSchema = z
