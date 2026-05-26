@@ -69,9 +69,9 @@ Operator setup is done in **Settings → Integrations → gb-agent**. (When this
 
 Required configuration:
 
-1. **Endpoint URL** — where Switchbord posts the inbound message for the connector to evaluate. Must be https.
+1. **Endpoint URL** — the full draft-run endpoint where Switchbord posts inbound-message context for evaluation. For GBCA production, use `https://gb-customer-agent-production.up.railway.app/api/agent/draft-run`, not just the service root. Must be https with no userinfo, query string, or fragment.
 2. **Tool-surface token** — stored as a workspace secret in Supabase Vault, never returned in any API response. Rotate via the Vault UI.
-3. **Test connection** — the Settings page provides a "Test connection" button that does a dry POST and surfaces the connector's healthcheck response.
+3. **Test connection** — the Settings page performs a safe authenticated `GET` to the configured endpoint and expects the connector to report a `draft_run` capability before showing success.
 
 ## Triage states
 

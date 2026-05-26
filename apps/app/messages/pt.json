@@ -775,7 +775,7 @@
 				"enabledLabel": "Connector enabled",
 				"enabledDescription": "Allow Switchbord to call this connector when a permitted operator starts a GB-Agent draft run.",
 				"endpointLabel": "Endpoint URL",
-				"endpointDescription": "Must be an HTTPS URL without embedded credentials or secret query parameters.",
+				"endpointDescription": "Must be the full HTTPS draft-run endpoint, for example https://gb-customer-agent-production.up.railway.app/api/agent/draft-run, without embedded credentials or query parameters.",
 				"tokenLabel": "Bearer token",
 				"tokenPlaceholder": "Paste bearer token",
 				"tokenPlaceholderConfigured": "Token already configured — leave blank to keep it",

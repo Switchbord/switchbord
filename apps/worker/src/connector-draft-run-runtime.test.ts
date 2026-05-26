@@ -2,6 +2,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const readWorkspaceSecretMock = vi.hoisted(() => vi.fn());
 const recordConnectorDraftRunInSupabaseMock = vi.hoisted(() => vi.fn());
+const dnsLookupMock = vi.hoisted(() => vi.fn());
+
+vi.mock("node:dns/promises", () => ({
+	default: { lookup: dnsLookupMock },
+	lookup: dnsLookupMock,
+}));
 
 vi.mock("@repo/database", () => ({
 	readWorkspaceSecret: readWorkspaceSecretMock,
@@ -63,6 +69,8 @@ describe("connector draft-run runtime", () => {
 	beforeEach(() => {
 		readWorkspaceSecretMock.mockReset();
 		recordConnectorDraftRunInSupabaseMock.mockReset();
+		dnsLookupMock.mockReset();
+		dnsLookupMock.mockResolvedValue([{ address: "93.184.216.34", family: 4 }]);
 		vi.unstubAllGlobals();
 	});
 
@@ -187,6 +195,41 @@ describe("connector draft-run runtime", () => {
 		).rejects.toThrow(/endpoint host mismatch/);
 		expect(readWorkspaceSecretMock).not.toHaveBeenCalled();
 		expect(fetchMock).not.toHaveBeenCalled();
+	});
+
+	it("rejects non-draft paths before reading the token", async () => {
+		await expect(
+			runConnectorDraftRunJob({
+				admin,
+				job,
+				payload: {
+					...payload,
+					endpointUrl: "https://gb-agent.example.com/api/healthz",
+				},
+			}),
+		).rejects.toThrow(/invalid endpointUrl/);
+		expect(readWorkspaceSecretMock).not.toHaveBeenCalled();
+	});
+
+	it("rejects private DNS results before reading the token", async () => {
+		for (const address of [
+			"10.0.0.10",
+			"64:ff9b::a00:1",
+			"2002:0a00:1::",
+			"100::1",
+			"2001::1",
+			"fec0::1",
+			"4000::1",
+			"3fff::1",
+		] as const) {
+			dnsLookupMock.mockResolvedValueOnce([
+				{ address, family: address.includes(":") ? 6 : 4 },
+			]);
+			await expect(
+				runConnectorDraftRunJob({ admin, job, payload }),
+			).rejects.toThrow(/unsafe endpoint/);
+		}
+		expect(readWorkspaceSecretMock).not.toHaveBeenCalled();
 	});
 
 	it("rejects unmasked phone context before reading the token", async () => {

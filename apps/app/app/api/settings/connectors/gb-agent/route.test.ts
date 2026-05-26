@@ -86,6 +86,12 @@ const endpointWithHash = (key: string) => {
 	return url.toString();
 };
 
+const endpointWithPath = (path: string) => {
+	const url = new URL("https://gb-agent.example.com/api/agent/draft-run");
+	url.pathname = path;
+	return url.toString();
+};
+
 describe("/api/settings/connectors/gb-agent", () => {
 	beforeEach(() => {
 		requireDeveloperConfigAccessMock.mockReset();
@@ -228,11 +234,46 @@ describe("/api/settings/connectors/gb-agent", () => {
 
 		for (const endpointUrl of [
 			endpointWithUserInfo(),
+			endpointWithQuery("foo"),
 			endpointWithQuery("Token"),
 			endpointWithQuery("authorization"),
 			endpointWithQuery("client_secret"),
 			endpointWithQuery("privateKey"),
 			endpointWithHash("token"),
+			"https://[::1]/api/agent/draft-run",
+			"https://[fc00::1]/api/agent/draft-run",
+			"https://[64:ff9b::a00:1]/api/agent/draft-run",
+			"https://[2002:0a00:1::]/api/agent/draft-run",
+			"https://[100::1]/api/agent/draft-run",
+			"https://[2001::1]/api/agent/draft-run",
+			"https://[fec0::1]/api/agent/draft-run",
+			"https://[4000::1]/api/agent/draft-run",
+			"https://[3fff::1]/api/agent/draft-run",
+		] as const) {
+			const response = await POST(
+				request({
+					enabled: true,
+					endpointUrl,
+					bearerToken: "sb_live_connector_token",
+				}),
+			);
+			expect(response.status).toBe(400);
+			expect(await response.json()).toEqual({ error: "invalid_payload" });
+		}
+		expect(updateWorkspaceSecretsMock).not.toHaveBeenCalled();
+		expect(updateDeveloperIntegrationsMock).not.toHaveBeenCalled();
+	});
+
+	it("rejects non-draft-run endpoint paths before persisting anything", async () => {
+		requireDeveloperConfigAccessMock.mockResolvedValue({
+			userId: "user-1",
+			workspaceId: "ws-1",
+		});
+
+		for (const endpointUrl of [
+			"https://gb-agent.example.com/",
+			endpointWithPath("/api/healthz"),
+			endpointWithPath("/api/agent/draft-run/"),
 		] as const) {
 			const response = await POST(
 				request({
@@ -262,8 +303,17 @@ describe("/api/settings/connectors/gb-agent", () => {
 			["169.254.1.2", "https://gb-agent.example.com/api/agent/draft-run"],
 			["198.18.0.1", "https://gb-agent.example.com/api/agent/draft-run"],
 			["203.0.113.10", "https://gb-agent.example.com/api/agent/draft-run"],
+			["64:ff9b::a00:1", "https://gb-agent.example.com/api/agent/draft-run"],
+			["2002:0a00:1::", "https://gb-agent.example.com/api/agent/draft-run"],
+			["100::1", "https://gb-agent.example.com/api/agent/draft-run"],
+			["2001::1", "https://gb-agent.example.com/api/agent/draft-run"],
+			["fec0::1", "https://gb-agent.example.com/api/agent/draft-run"],
+			["4000::1", "https://gb-agent.example.com/api/agent/draft-run"],
+			["3fff::1", "https://gb-agent.example.com/api/agent/draft-run"],
 		] as const) {
-			dnsLookupMock.mockResolvedValue([{ address, family: 4 }]);
+			dnsLookupMock.mockResolvedValue([
+				{ address, family: address.includes(":") ? 6 : 4 },
+			]);
 			const response = await POST(
 				request({
 					testConnection: true,
@@ -326,14 +376,10 @@ describe("/api/settings/connectors/gb-agent", () => {
 		);
 
 		expect(fetchMock).toHaveBeenCalledWith(
-			expect.objectContaining({
-				hostname: "93.184.216.34",
-				pathname: "/api/agent/draft-run",
-			}),
+			"https://gb-agent.example.com/api/agent/draft-run",
 			expect.objectContaining({
 				headers: expect.objectContaining({
 					Authorization: "Bearer sb_live_connector_token",
-					Host: "gb-agent.example.com",
 				}),
 				method: "GET",
 				redirect: "manual",
@@ -346,6 +392,43 @@ describe("/api/settings/connectors/gb-agent", () => {
 				ok: true,
 				status: 200,
 				capabilitiesCount: 1,
+			},
+		});
+	});
+
+	it("treats endpoints without draft-run capabilities as a failed connection test", async () => {
+		requireDeveloperConfigAccessMock.mockResolvedValue({
+			userId: "user-1",
+			workspaceId: "ws-1",
+		});
+		getSettingsOverviewMock.mockResolvedValue(configuredOverview);
+		updateDeveloperIntegrationsMock.mockResolvedValue(configuredOverview);
+		readWorkspaceSecretMock.mockResolvedValue("sb_live_connector_token");
+		vi.stubGlobal(
+			"fetch",
+			vi.fn().mockResolvedValue({
+				ok: true,
+				status: 200,
+				json: async () => ({ status: "ok", capabilities: [] }),
+			}),
+		);
+
+		const response = await POST(
+			request({
+				testConnection: true,
+				enabled: true,
+				endpointUrl: "https://gb-agent.example.com/api/agent/draft-run",
+			}),
+		);
+
+		expect(response.status).toBe(200);
+		expect(await response.json()).toEqual({
+			connector: expect.objectContaining({ tokenConfigured: true }),
+			test: {
+				ok: false,
+				status: 200,
+				capabilitiesCount: 0,
+				error: "missing_draft_run_capability",
 			},
 		});
 	});

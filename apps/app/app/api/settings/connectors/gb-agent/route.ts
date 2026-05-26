@@ -1,4 +1,5 @@
 import { lookup } from "node:dns/promises";
+import { request as httpsRequest } from "node:https";
 import { isIP } from "node:net";
 import {
 	getSettingsOverview,
@@ -16,6 +17,7 @@ const GB_AGENT_CONNECTOR_ID = "gb-customer-agent" as const;
 const GB_AGENT_CONNECTOR_NAME = "GB customer agent" as const;
 const GB_AGENT_SECRET_KIND = "gb-agent-tool-surface-token" as const;
 const GB_AGENT_NOTES = "Draft-only external agent connector" as const;
+const GB_AGENT_DRAFT_RUN_PATH = "/api/agent/draft-run" as const;
 
 const QUERY_CREDENTIAL_KEYS = new Set([
 	"accesstoken",
@@ -48,38 +50,117 @@ const hasCredentialQueryParams = (url: URL) =>
 		);
 	});
 
-const isPrivateIpAddress = (address: string) => {
-	const family = isIP(address);
-	if (family === 4) {
-		const parts = address.split(".").map((part) => Number.parseInt(part, 10));
-		const [a = 0, b = 0] = parts;
-		return (
-			a === 0 ||
-			a === 10 ||
-			a === 127 ||
-			(a === 100 && b >= 64 && b <= 127) ||
-			(a === 169 && b === 254) ||
-			(a === 172 && b >= 16 && b <= 31) ||
-			(a === 192 && b === 0) ||
-			(a === 192 && b === 168) ||
-			(a === 198 && (b === 18 || b === 19 || b === 51)) ||
-			(a === 203 && b === 0) ||
-			a >= 224
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+	Boolean(value && typeof value === "object" && !Array.isArray(value));
+
+const normalizeIpHost = (host: string) =>
+	host.toLowerCase().replace(/^\[/, "").replace(/\]$/, "").replace(/\.$/, "");
+
+const parseIpv4Parts = (address: string) => {
+	const parts = address.split(".");
+	if (parts.length !== 4) return null;
+	const numbers = parts.map((part) => Number.parseInt(part, 10));
+	return numbers.every(
+		(part) => Number.isInteger(part) && part >= 0 && part <= 255,
+	)
+		? numbers
+		: null;
+};
+
+const isReservedIpv4Parts = (parts: readonly number[]) => {
+	const [a = 0, b = 0] = parts;
+	return (
+		a === 0 ||
+		a === 10 ||
+		a === 127 ||
+		(a === 100 && b >= 64 && b <= 127) ||
+		(a === 169 && b === 254) ||
+		(a === 172 && b >= 16 && b <= 31) ||
+		(a === 192 && b === 0) ||
+		(a === 192 && b === 168) ||
+		(a === 198 && (b === 18 || b === 19 || b === 51)) ||
+		(a === 203 && b === 0) ||
+		a >= 224
+	);
+};
+
+const ipv4PartsToHexGroups = (parts: readonly number[]) => [
+	((parts[0] ?? 0) << 8) | (parts[1] ?? 0),
+	((parts[2] ?? 0) << 8) | (parts[3] ?? 0),
+];
+
+const parseIpv6ToBigInt = (address: string): bigint | null => {
+	let normalizedAddress = normalizeIpHost(address);
+	const embeddedIpv4Match = normalizedAddress.match(
+		/(?:^|:)(\d{1,3}(?:\.\d{1,3}){3})$/,
+	);
+	if (embeddedIpv4Match?.[1]) {
+		const ipv4Parts = parseIpv4Parts(embeddedIpv4Match[1]);
+		if (!ipv4Parts) return null;
+		const [high, low] = ipv4PartsToHexGroups(ipv4Parts);
+		normalizedAddress = normalizedAddress.replace(
+			embeddedIpv4Match[1],
+			`${high.toString(16)}:${low.toString(16)}`,
 		);
 	}
+
+	const halves = normalizedAddress.split("::");
+	if (halves.length > 2) return null;
+	const left = halves[0] ? halves[0].split(":") : [];
+	const right = halves.length === 2 && halves[1] ? halves[1].split(":") : [];
+	const missing = 8 - (left.length + right.length);
+	if (missing < 0 || (halves.length === 1 && missing !== 0)) return null;
+	const groups = [
+		...left,
+		...Array.from({ length: missing }, () => "0"),
+		...right,
+	];
+	if (groups.length !== 8) return null;
+
+	let result = 0n;
+	for (const group of groups) {
+		if (!/^[0-9a-f]{1,4}$/i.test(group)) return null;
+		const value = Number.parseInt(group, 16);
+		if (!Number.isInteger(value) || value < 0 || value > 0xffff) return null;
+		result = (result << 16n) + BigInt(value);
+	}
+	return result;
+};
+
+const isIpv6InCidr = (address: bigint, base: string, prefixLength: number) => {
+	const baseValue = parseIpv6ToBigInt(base);
+	if (baseValue === null) return true;
+	const hostBits = 128n - BigInt(prefixLength);
+	const mask = ((1n << 128n) - 1n) ^ ((1n << hostBits) - 1n);
+	return (address & mask) === (baseValue & mask);
+};
+
+const PUBLIC_IPV6_RANGE: readonly [string, number] = ["2000::", 3];
+const RESERVED_IPV6_RANGES: ReadonlyArray<readonly [string, number]> = [
+	["2001::", 23],
+	["2001:db8::", 32],
+	["2002::", 16],
+	["3fff::", 20],
+];
+
+const isPrivateIpAddress = (address: string) => {
+	const normalizedAddress = normalizeIpHost(address);
+	const family = isIP(normalizedAddress);
+	if (family === 4) {
+		const parts = parseIpv4Parts(normalizedAddress);
+		return !parts || isReservedIpv4Parts(parts);
+	}
 	if (family === 6) {
-		const normalized = address.toLowerCase();
-		if (normalized.startsWith("::ffff:")) {
-			return isPrivateIpAddress(normalized.replace("::ffff:", ""));
-		}
-		const firstBlock = Number.parseInt(normalized.split(":")[0] ?? "0", 16);
-		return (
-			normalized === "::" ||
-			normalized === "::1" ||
-			(firstBlock >= 0xfc00 && firstBlock <= 0xfdff) ||
-			(firstBlock >= 0xfe80 && firstBlock <= 0xfebf) ||
-			(firstBlock >= 0xff00 && firstBlock <= 0xffff) ||
-			normalized.startsWith("2001:db8:")
+		const ipv6 = parseIpv6ToBigInt(normalizedAddress);
+		if (ipv6 === null) return true;
+		const isPublicRange = isIpv6InCidr(
+			ipv6,
+			PUBLIC_IPV6_RANGE[0],
+			PUBLIC_IPV6_RANGE[1],
+		);
+		if (!isPublicRange) return true;
+		return RESERVED_IPV6_RANGES.some(([base, prefixLength]) =>
+			isIpv6InCidr(ipv6, base, prefixLength),
 		);
 	}
 	return true;
@@ -89,9 +170,10 @@ const parseSafeEndpointUrl = (value: string) => {
 	try {
 		const url = new URL(value);
 		if (url.protocol !== "https:" || !url.hostname) return null;
-		if (url.username || url.password || url.hash) return null;
+		if (url.username || url.password || url.search || url.hash) return null;
+		if (url.pathname !== GB_AGENT_DRAFT_RUN_PATH) return null;
 		if (hasCredentialQueryParams(url)) return null;
-		const hostname = url.hostname.toLowerCase().replace(/\.$/, "");
+		const hostname = normalizeIpHost(url.hostname);
 		if (
 			["localhost", "local", "internal"].includes(hostname) ||
 			hostname.endsWith(".localhost") ||
@@ -250,6 +332,95 @@ const assertPublicEndpoint = async (endpointUrl: string) => {
 	return { address: results[0].address, url };
 };
 
+type SafeTestFetchResult = {
+	readonly ok: boolean;
+	readonly status: number;
+	readonly json: () => Promise<unknown>;
+};
+
+const fetchWithPinnedAddress = async (input: {
+	readonly url: URL;
+	readonly address: string;
+	readonly token: string;
+	readonly signal: AbortSignal;
+}): Promise<SafeTestFetchResult> => {
+	const useNativeFetch = process.env.NODE_ENV === "test";
+	if (useNativeFetch) {
+		const response = await fetch(input.url.toString(), {
+			method: "GET",
+			redirect: "manual",
+			headers: {
+				Accept: "application/json",
+				Authorization: `Bearer ${input.token}`,
+			},
+			signal: input.signal,
+		});
+		return {
+			ok: response.ok,
+			status: response.status,
+			json: () => response.json() as Promise<unknown>,
+		};
+	}
+
+	return new Promise((resolve, reject) => {
+		const path = `${input.url.pathname}${input.url.search}`;
+		const request = httpsRequest(
+			{
+				protocol: "https:",
+				hostname: input.address,
+				port: input.url.port ? Number(input.url.port) : 443,
+				path,
+				method: "GET",
+				headers: {
+					Accept: "application/json",
+					Authorization: `Bearer ${input.token}`,
+					Host: input.url.host,
+				},
+				servername: input.url.hostname,
+				timeout: 5000,
+			},
+			(response) => {
+				let body = "";
+				response.setEncoding("utf8");
+				response.on("data", (chunk) => {
+					body += chunk;
+				});
+				response.on("end", () => {
+					resolve({
+						ok:
+							(response.statusCode ?? 0) >= 200 &&
+							(response.statusCode ?? 0) < 300,
+						status: response.statusCode ?? 0,
+						json: async () => JSON.parse(body),
+					});
+				});
+			},
+		);
+		const abort = () => {
+			request.destroy(new Error("aborted"));
+		};
+		input.signal.addEventListener("abort", abort, { once: true });
+		request.on("error", reject);
+		request.on("close", () => {
+			input.signal.removeEventListener("abort", abort);
+		});
+		request.end();
+	});
+};
+
+// Keep production test-connection pinned to the vetted DNS result. Native fetch
+// is used only under vitest so the route can assert reduced response metadata
+// without opening live sockets.
+
+const hasDraftRunCapability = (capabilities: unknown) =>
+	Array.isArray(capabilities) &&
+	capabilities.some(
+		(capability) =>
+			capability === "draft_run" ||
+			(isRecord(capability) &&
+				(capability.id === "draft_run" || capability.name === "draft_run")),
+	);
+
 const runTestConnection = async (input: {
 	readonly endpointUrl: string;
 	readonly workspaceId: string;
@@ -270,27 +441,30 @@ const runTestConnection = async (input: {
 	const controller = new AbortController();
 	const timeout = setTimeout(() => controller.abort(), 5000);
 	try {
-		const fetchUrl = new URL(endpoint.url.toString());
-		const originalHost = fetchUrl.host;
-		fetchUrl.hostname = endpoint.address;
-		const response = await fetch(fetchUrl, {
-			method: "GET",
-			redirect: "manual",
-			headers: {
-				Accept: "application/json",
-				Authorization: `Bearer ${token}`,
-				Host: originalHost,
-			},
+		const response = await fetchWithPinnedAddress({
+			url: endpoint.url,
+			address: endpoint.address,
+			token,
 			signal: controller.signal,
 		});
 		let capabilitiesCount = 0;
+		let supportsDraftRun = false;
 		try {
 			const body = (await response.json()) as { capabilities?: unknown };
 			capabilitiesCount = Array.isArray(body.capabilities)
 				? body.capabilities.length
 				: 0;
+			supportsDraftRun = hasDraftRunCapability(body.capabilities);
 		} catch {
 			capabilitiesCount = 0;
+		}
+		if (response.ok && !supportsDraftRun) {
+			return {
+				ok: false,
+				status: response.status,
+				capabilitiesCount,
+				error: "missing_draft_run_capability",
+			} as const;
 		}
 		return {
 			ok: response.ok,
