@@ -1167,7 +1167,8 @@
 				"threads": "conversas",
 				"queued": "na fila",
 				"webhookFailures": "falhas de webhook",
-				"refreshing": "Atualizando"
+				"refreshing": "Atualizando",
+				"syncCurrent": "Tempo real ativo"
 			},
 			"errors": {
 				"failedToSendMessage": "Falha ao enviar mensagem",

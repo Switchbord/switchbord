@@ -1167,7 +1167,8 @@
 				"threads": "会话",
 				"queued": "排队中",
 				"webhookFailures": "Webhook 失败",
-				"refreshing": "正在刷新"
+				"refreshing": "正在刷新",
+				"syncCurrent": "实时同步开启"
 			},
 			"errors": {
 				"failedToSendMessage": "消息发送失败",

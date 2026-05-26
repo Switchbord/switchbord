@@ -1167,7 +1167,8 @@
 				"threads": "fils",
 				"queued": "en file",
 				"webhookFailures": "échecs webhook",
-				"refreshing": "Actualisation"
+				"refreshing": "Actualisation",
+				"syncCurrent": "Temps réel actif"
 			},
 			"errors": {
 				"failedToSendMessage": "Échec de l’envoi du message",

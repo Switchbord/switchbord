@@ -159,10 +159,14 @@ const sendMessageSchema = z
 		reactionEmoji: z.string().trim().max(32).optional(),
 	})
 	.superRefine((value, context) => {
-		if (value.sendMode !== "media" && (!value.body || value.body.length < 1)) {
+		if (
+			value.sendMode !== "media" &&
+			value.sendMode !== "template" &&
+			(!value.body || value.body.length < 1)
+		) {
 			context.addIssue({
 				code: z.ZodIssueCode.custom,
-				message: "body is required for freeform and template sends",
+				message: "body is required for freeform sends",
 				path: ["body"],
 			});
 		}

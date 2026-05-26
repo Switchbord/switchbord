@@ -89,6 +89,7 @@ import {
 	useState,
 } from "react";
 import { useConversationCacheEffect } from "@/components/inbox/use-conversation-cache-effect";
+import { useInboxIdleRefresh } from "@/components/inbox/use-inbox-idle-refresh";
 import { useInboxNotifications } from "@/hooks/use-inbox-notifications";
 import { usePublishMargaretContext } from "@/hooks/use-publish-margaret-context";
 import {
@@ -2380,6 +2381,14 @@ export const InboxWorkspace = ({
 		// BORD-512 P2-B: fence async work against lifecycle clears.
 		getLifecycleGeneration: getInboxCacheLifecycleGeneration,
 	});
+	const getSelectedConversationIdForIdleRefresh = useCallback(
+		() => selectedConversationIdRef.current || null,
+		[],
+	);
+	useInboxIdleRefresh({
+		refreshConversations,
+		getSelectedConversationId: getSelectedConversationIdForIdleRefresh,
+	});
 
 	// BORD-513: realtime → cache bridge. Behind kill switches, default OFF.
 	// When enabled, the bridge funnels Broadcast events into a
@@ -3606,12 +3615,19 @@ export const InboxWorkspace = ({
 					</span>
 					<span>{t("stats.queued")}</span>
 				</div>
-				{isRefreshingConversation ? (
-					<span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/20 bg-emerald-50 px-3 py-1.5 text-xs font-medium text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300">
-						<span className="size-1.5 rounded-full bg-emerald-500" />
-						{t("stats.refreshing")}
-					</span>
-				) : null}
+				<span className="inline-flex items-center gap-1.5 rounded-full border border-border/70 bg-muted/30 px-3 py-1.5 text-xs font-medium text-muted-foreground">
+					<span
+						className={cn(
+							"size-1.5 rounded-full",
+							isRefreshingConversation
+								? "animate-pulse bg-emerald-500"
+								: "bg-emerald-500/80",
+						)}
+					/>
+					{isRefreshingConversation
+						? t("stats.refreshing")
+						: t("stats.syncCurrent")}
+				</span>
 			</div>
 			<div className="ml-auto flex flex-wrap items-center justify-end gap-2">
 				{stopAiStatus.message ? (

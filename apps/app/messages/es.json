@@ -1167,7 +1167,8 @@
 				"threads": "hilos",
 				"queued": "en cola",
 				"webhookFailures": "fallos de webhook",
-				"refreshing": "Actualizando"
+				"refreshing": "Actualizando",
+				"syncCurrent": "Realtime activo"
 			},
 			"errors": {
 				"failedToSendMessage": "No se pudo enviar el mensaje",

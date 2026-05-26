@@ -1167,7 +1167,8 @@
 				"threads": "Threads",
 				"queued": "in Warteschlange",
 				"webhookFailures": "Webhook-Fehler",
-				"refreshing": "Aktualisierung"
+				"refreshing": "Aktualisierung",
+				"syncCurrent": "Realtime aktiv"
 			},
 			"errors": {
 				"failedToSendMessage": "Nachricht konnte nicht gesendet werden",
