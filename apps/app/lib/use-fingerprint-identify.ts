@@ -17,6 +17,37 @@ import { posthog } from "@/lib/posthog";
 const FP_VISITOR_DATA_TIMEOUT_MS = 10_000;
 
 /**
+ * Maximum time we will wait for a browser idle slot before starting Fingerprint
+ * identification anyway. This keeps the network work off app/inbox first paint
+ * while avoiding a permanently skipped identify on very busy pages.
+ */
+const FP_IDENTIFY_IDLE_TIMEOUT_MS = 2_000;
+
+/**
+ * Schedules Fingerprint identification for a browser idle slot. Exported so the
+ * scheduling contract can be tested without depending on @fingerprint/react.
+ */
+export const scheduleFingerprintIdentify = (
+	identify: () => void,
+): (() => void) => {
+	if (typeof window === "undefined") return () => {};
+
+	if (typeof window.requestIdleCallback === "function") {
+		const handle = window.requestIdleCallback(identify, {
+			timeout: FP_IDENTIFY_IDLE_TIMEOUT_MS,
+		});
+		return () => {
+			window.cancelIdleCallback?.(handle);
+		};
+	}
+
+	const timeoutId = window.setTimeout(identify, FP_IDENTIFY_IDLE_TIMEOUT_MS);
+	return () => {
+		window.clearTimeout(timeoutId);
+	};
+};
+
+/**
  * Storage key for the device-local pseudo visitor id used as a fallback when
  * the Fingerprint Pro request errors (timeout, ad-blocker, regional firewall).
  *
@@ -141,19 +172,24 @@ export const useFingerprintIdentify = (userId?: string | null) => {
 		[userId],
 	);
 
-	// Manually drive the visitor-data fetch on mount so we bypass the
-	// library's hardcoded `console.error` in its `immediate: true` branch
-	// (fingerprint-react.mjs:194). The hook's internal `getData` callback
-	// still updates `{ data, isLoading, error }` state on both success and
-	// throw paths, so the effect below continues to fire normally.
+	// Manually drive the visitor-data fetch after the browser reaches an idle
+	// slot so Fingerprint network work does not compete with app/inbox first
+	// paint. This also bypasses the library's hardcoded `console.error` in its
+	// `immediate: true` branch (fingerprint-react.mjs:194). The hook's internal
+	// `getData` callback still updates `{ data, isLoading, error }` state on both
+	// success and throw paths, so the effect below continues to fire normally.
 	useEffect(() => {
 		let cancelled = false;
-		getData().catch((failure) => {
+		const cancelScheduledIdentify = scheduleFingerprintIdentify(() => {
 			if (cancelled) return;
-			applyPseudoFallback(failure);
+			getData().catch((failure) => {
+				if (cancelled) return;
+				applyPseudoFallback(failure);
+			});
 		});
 		return () => {
 			cancelled = true;
+			cancelScheduledIdentify();
 		};
 		// `getData` identity is stable across renders for a given options object
 		// (memoised inside @fingerprint/react). We deliberately depend only on

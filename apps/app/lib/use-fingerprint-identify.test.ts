@@ -1,4 +1,4 @@
-import { renderHook, waitFor } from "@testing-library/react";
+import { act, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const useVisitorDataMock = vi.hoisted(() => vi.fn());
@@ -16,7 +16,10 @@ vi.mock("@/lib/posthog", () => ({
 	},
 }));
 
-import { useFingerprintIdentify } from "./use-fingerprint-identify";
+import {
+	scheduleFingerprintIdentify,
+	useFingerprintIdentify,
+} from "./use-fingerprint-identify";
 
 const PSEUDO_KEY = "inbox_pseudo_visitor_id";
 
@@ -41,15 +44,28 @@ describe("useFingerprintIdentify", () => {
 	let errorSpy: ReturnType<typeof vi.spyOn>;
 
 	beforeEach(() => {
+		vi.useRealTimers();
 		useVisitorDataMock.mockReset();
 		posthogRegisterMock.mockReset();
 		posthogIdentifyMock.mockReset();
 		window.localStorage.clear();
+		Object.defineProperty(window, "requestIdleCallback", {
+			configurable: true,
+			value: (callback: IdleRequestCallback) => {
+				callback({ didTimeout: false, timeRemaining: () => 50 });
+				return 1;
+			},
+		});
+		Object.defineProperty(window, "cancelIdleCallback", {
+			configurable: true,
+			value: vi.fn(),
+		});
 		warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
 		errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
 	});
 
 	afterEach(() => {
+		vi.useRealTimers();
 		warnSpy.mockRestore();
 		errorSpy.mockRestore();
 	});
@@ -65,17 +81,151 @@ describe("useFingerprintIdentify", () => {
 		});
 	});
 
-	it("manually calls getData on mount (does not rely on immediate:true)", async () => {
+	it("schedules work for an idle callback", () => {
+		const identify = vi.fn();
+		const requestIdleCallbackMock = vi.fn(
+			(_callback: IdleRequestCallback) => 13,
+		);
+		const cancelIdleCallbackMock = vi.fn();
+		Object.defineProperty(window, "requestIdleCallback", {
+			configurable: true,
+			value: requestIdleCallbackMock,
+		});
+		Object.defineProperty(window, "cancelIdleCallback", {
+			configurable: true,
+			value: cancelIdleCallbackMock,
+		});
+
+		scheduleFingerprintIdentify(identify);
+
+		expect(identify).not.toHaveBeenCalled();
+		expect(requestIdleCallbackMock).toHaveBeenCalledWith(
+			expect.any(Function),
+			expect.objectContaining({ timeout: expect.any(Number) }),
+		);
+
+		const idleCallback = requestIdleCallbackMock.mock.calls[0]?.[0];
+		idleCallback?.({ didTimeout: false, timeRemaining: () => 50 });
+
+		expect(identify).toHaveBeenCalledTimes(1);
+	});
+
+	it("falls back to setTimeout when requestIdleCallback is unavailable", () => {
+		vi.useFakeTimers();
+		Object.defineProperty(window, "requestIdleCallback", {
+			configurable: true,
+			value: undefined,
+		});
+		Object.defineProperty(window, "cancelIdleCallback", {
+			configurable: true,
+			value: undefined,
+		});
+		const identify = vi.fn();
+
+		scheduleFingerprintIdentify(identify);
+
+		expect(identify).not.toHaveBeenCalled();
+		vi.runOnlyPendingTimers();
+
+		expect(identify).toHaveBeenCalledTimes(1);
+	});
+
+	it("cancels scheduled idle work", () => {
+		const identify = vi.fn();
+		const requestIdleCallbackMock = vi.fn(() => 21);
+		const cancelIdleCallbackMock = vi.fn();
+		Object.defineProperty(window, "requestIdleCallback", {
+			configurable: true,
+			value: requestIdleCallbackMock,
+		});
+		Object.defineProperty(window, "cancelIdleCallback", {
+			configurable: true,
+			value: cancelIdleCallbackMock,
+		});
+
+		const cancel = scheduleFingerprintIdentify(identify);
+		cancel();
+
+		expect(cancelIdleCallbackMock).toHaveBeenCalledWith(21);
+		expect(identify).not.toHaveBeenCalled();
+	});
+
+	it("cancels scheduled timeout fallback work", () => {
+		vi.useFakeTimers();
+		Object.defineProperty(window, "requestIdleCallback", {
+			configurable: true,
+			value: undefined,
+		});
+		Object.defineProperty(window, "cancelIdleCallback", {
+			configurable: true,
+			value: undefined,
+		});
+		const identify = vi.fn();
+
+		const cancel = scheduleFingerprintIdentify(identify);
+		cancel();
+		vi.runOnlyPendingTimers();
+
+		expect(identify).not.toHaveBeenCalled();
+	});
+
+	it("does not call getData until the scheduled idle callback runs", async () => {
 		const getData = vi.fn().mockResolvedValue(undefined);
+		let idleCallback: IdleRequestCallback | undefined;
+		Object.defineProperty(window, "requestIdleCallback", {
+			configurable: true,
+			value: vi.fn((callback: IdleRequestCallback) => {
+				idleCallback = callback;
+				return 31;
+			}),
+		});
+		Object.defineProperty(window, "cancelIdleCallback", {
+			configurable: true,
+			value: vi.fn(),
+		});
 		useVisitorDataMock.mockReturnValue(
 			makeHookReturn({ isLoading: true, getData }),
 		);
 
 		renderHook(() => useFingerprintIdentify("user-1"));
 
-		await waitFor(() => {
-			expect(getData).toHaveBeenCalledTimes(1);
+		expect(getData).not.toHaveBeenCalled();
+		await act(async () => {
+			idleCallback?.({ didTimeout: false, timeRemaining: () => 50 });
 		});
+
+		expect(getData).toHaveBeenCalledTimes(1);
+	});
+
+	it("ignores getData failure after unmount", async () => {
+		const timeoutError = Object.assign(new Error("Client timeout"), {
+			name: "FingerprintError",
+		});
+		const getData = vi.fn().mockRejectedValue(timeoutError);
+		let idleCallback: IdleRequestCallback | undefined;
+		Object.defineProperty(window, "requestIdleCallback", {
+			configurable: true,
+			value: vi.fn((callback: IdleRequestCallback) => {
+				idleCallback = callback;
+				return 32;
+			}),
+		});
+		Object.defineProperty(window, "cancelIdleCallback", {
+			configurable: true,
+			value: vi.fn(),
+		});
+		useVisitorDataMock.mockReturnValue(
+			makeHookReturn({ isLoading: true, getData }),
+		);
+
+		const { unmount } = renderHook(() => useFingerprintIdentify("user-1"));
+		unmount();
+		await act(async () => {
+			idleCallback?.({ didTimeout: false, timeRemaining: () => 50 });
+		});
+
+		expect(warnSpy).not.toHaveBeenCalled();
+		expect(posthogRegisterMock).not.toHaveBeenCalled();
 	});
 
 	it("does not log console.error from the library — only structured warn", async () => {

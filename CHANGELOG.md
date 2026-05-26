@@ -2,6 +2,12 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.16.48 — 2026-05-25
+
+- **perf(fingerprint):** schedule Fingerprint visitor-data collection in an idle browser slot so identification no longer competes with first paint or inbox interactions.
+- **fix(fingerprint):** preserve pseudo visitor fallback, PostHog enrichment, and cleanup behavior when scheduled identification is canceled after unmount.
+- **test(fingerprint):** cover idle scheduling, timeout fallback, cancellation, and post-unmount failure suppression.
+
 ## v0.16.47 — 2026-05-25
 
 - **perf(inbox):** precompute desktop and mobile message render models in linear time, eliminating per-row selected-thread run-boundary lookups that could block the main thread on long histories.
