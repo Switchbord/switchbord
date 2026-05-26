@@ -79,13 +79,28 @@ export type MessageDateSeparatorItem = {
 	readonly label: string;
 };
 
+export type MessageRenderMessageItem = {
+	readonly kind: "message";
+	readonly message: Message;
+	readonly isRunStart: boolean;
+	readonly isRunEnd: boolean;
+};
+
 export type MessageRenderItem =
 	| MessageDateSeparatorItem
-	| { readonly kind: "message"; readonly message: Message }
+	| MessageRenderMessageItem
 	| {
 			readonly kind: "group";
 			readonly group: Extract<MessageGroup, { kind: "image-group" }>;
 	  };
+
+export type MessageRenderModel = {
+	readonly items: readonly MessageRenderItem[];
+	readonly lightboxItems: readonly Message[];
+	readonly messageItemsById: ReadonlyMap<string, MessageRenderMessageItem>;
+};
+
+export type MessageRunBoundaryPredicate = (a: Message, b: Message) => boolean;
 
 const firstMessageForItem = (item: Message | MessageGroup): Message => {
 	if ("createdAt" in item) return item;
@@ -113,9 +128,19 @@ export const addDateSeparators = <T extends Message | MessageGroup>(
 		}
 
 		if ("createdAt" in item) {
-			out.push({ kind: "message", message: item });
+			out.push({
+				kind: "message",
+				message: item,
+				isRunStart: true,
+				isRunEnd: true,
+			});
 		} else if (item.kind === "single") {
-			out.push({ kind: "message", message: item.message });
+			out.push({
+				kind: "message",
+				message: item.message,
+				isRunStart: true,
+				isRunEnd: true,
+			});
 		} else {
 			out.push({ kind: "group", group: item });
 		}
@@ -217,3 +242,61 @@ export const collectLightboxMedia = (
 			m.media.type === "audio"
 		);
 	});
+
+const defaultSameRun: MessageRunBoundaryPredicate = (a, b) => {
+	if (a.direction !== b.direction) return false;
+	if (a.authorLabel !== b.authorLabel) return false;
+	const ta = new Date(a.createdAt).getTime();
+	const tb = new Date(b.createdAt).getTime();
+	if (Number.isNaN(ta) || Number.isNaN(tb)) return false;
+	return Math.abs(tb - ta) <= 5 * 60_000;
+};
+
+export const buildMessageRenderModel = (
+	messages: readonly Message[],
+	options: {
+		readonly now?: Date;
+		readonly sameRun?: MessageRunBoundaryPredicate;
+	} = {},
+): MessageRenderModel => {
+	const sameRun = options.sameRun ?? defaultSameRun;
+	const boundariesByMessage = new WeakMap<
+		Message,
+		Pick<MessageRenderMessageItem, "isRunEnd" | "isRunStart">
+	>();
+
+	for (let index = 0; index < messages.length; index += 1) {
+		const message = messages[index];
+		const prev = index > 0 ? messages[index - 1] : null;
+		const next = index < messages.length - 1 ? messages[index + 1] : null;
+		boundariesByMessage.set(message, {
+			isRunStart: !prev || !sameRun(prev, message),
+			isRunEnd: !next || !sameRun(message, next),
+		});
+	}
+
+	const items = addDateSeparators(groupMessages(messages), options.now).map(
+		(item): MessageRenderItem => {
+			if (item.kind !== "message") return item;
+			const boundaries = boundariesByMessage.get(item.message);
+			return {
+				kind: "message",
+				message: item.message,
+				isRunStart: boundaries?.isRunStart ?? true,
+				isRunEnd: boundaries?.isRunEnd ?? true,
+			};
+		},
+	);
+	const messageItemsById = new Map<string, MessageRenderMessageItem>();
+	for (const item of items) {
+		if (item.kind === "message") {
+			messageItemsById.set(item.message.id, item);
+		}
+	}
+
+	return {
+		items,
+		lightboxItems: collectLightboxMedia(messages),
+		messageItemsById,
+	};
+};

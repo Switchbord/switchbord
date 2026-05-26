@@ -1,0 +1,12 @@
+---
+title: v0.16.47
+date: 2026-05-25
+version: v0.16.47
+summary: Improves inbox responsiveness on long message threads.
+---
+
+## Inbox responsiveness
+
+- Precomputes desktop and mobile message render models in linear time, removing per-message selected-thread run-boundary lookups on long conversation histories.
+- Defers composer focus audio warm-up to idle work while preserving existing gesture warm-up for browser autoplay compatibility.
+- Adds regression coverage for run boundaries, media grouping, lightbox ordering, duplicate-id safety, and idle audio scheduling.
