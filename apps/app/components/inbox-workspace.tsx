@@ -141,6 +141,7 @@ import {
 	extractFilesFromClipboard,
 	gateAttachmentFiles,
 } from "./inbox/attachment-adapter";
+import { scheduleIdleAudioWarmup } from "./inbox/audio-warmup-scheduler";
 import { runBatchSend } from "./inbox/batch-send";
 import { CampaignClientContextCard } from "./inbox/campaign-client-context-card";
 import { ConversationActionsMenu } from "./inbox/conversation-actions-menu";
@@ -161,11 +162,7 @@ import {
 	INBOX_VIEWPORT_SHELL_CLASS,
 	INBOX_WORKSPACE_BODY_CLASS,
 } from "./inbox/layout-classes";
-import {
-	addDateSeparators,
-	collectLightboxMedia,
-	groupMessages,
-} from "./inbox/media-grouping";
+import { buildMessageRenderModel } from "./inbox/media-grouping";
 import {
 	FlowResponseBubble,
 	MessageBubble,
@@ -1545,6 +1542,20 @@ export const InboxWorkspace = ({
 			),
 		[groupsOnly, localConversations, visibleConversations, selectedId],
 	);
+	const selectedMessageRenderModel = useMemo(
+		() =>
+			selectedConversation
+				? buildMessageRenderModel(
+						selectedConversation.messages.map(withLocalMessageMetadata),
+						{ sameRun },
+					)
+				: null,
+		[
+			selectedConversation?.id,
+			selectedConversation?.messages,
+			withLocalMessageMetadata,
+		],
+	);
 	const selectedConversationAssigneeIds = useMemo(
 		() =>
 			selectedConversation?.assignees?.map((operator) => operator.id) ??
@@ -2255,6 +2266,11 @@ export const InboxWorkspace = ({
 			window.removeEventListener("keydown", warmOnGesture);
 		};
 	}, [warmAudio]);
+
+	const deferComposerAudioWarmup = useCallback(
+		() => scheduleIdleAudioWarmup(warmAudio),
+		[warmAudio],
+	);
 
 	useEffect(() => {
 		if (
@@ -4241,13 +4257,10 @@ export const InboxWorkspace = ({
 													/>
 												) : null}
 												{(() => {
-													const flat = selectedConversation.messages.map(
-														withLocalMessageMetadata,
-													);
-													const groups = groupMessages(flat);
-													const renderItems = addDateSeparators(groups);
-													// Flat message list (for run boundaries + lightbox indexing).
-													const lightboxItems = collectLightboxMedia(flat);
+													const renderModel = selectedMessageRenderModel;
+													if (!renderModel) return null;
+													const renderItems = renderModel.items;
+													const lightboxItems = renderModel.lightboxItems;
 													const lightboxIndex = lightboxMessageId
 														? lightboxItems.findIndex(
 																(m) => m.id === lightboxMessageId,
@@ -4306,18 +4319,7 @@ export const InboxWorkspace = ({
 																	);
 																}
 																const message = item.message;
-																const idx = flat.findIndex(
-																	(m) => m.id === message.id,
-																);
-																const prev = idx > 0 ? flat[idx - 1] : null;
-																const next =
-																	idx >= 0 && idx < flat.length - 1
-																		? flat[idx + 1]
-																		: null;
-																const isRunStart =
-																	!prev || !sameRun(prev, message);
-																const isRunEnd =
-																	!next || !sameRun(message, next);
+																const { isRunEnd, isRunStart } = item;
 																return (
 																	<div key={message.id} className="space-y-1">
 																		<MessageBubble
@@ -4771,7 +4773,7 @@ export const InboxWorkspace = ({
 													id="inbox-message-composer"
 													name="inbox-message-composer"
 													ref={composeRef}
-													onFocus={() => warmAudio()}
+													onFocus={deferComposerAudioWarmup}
 													onChange={(event) => {
 														setDraft(event.target.value);
 														// BORD-347: broadcast typing (debounced at 1.5s).

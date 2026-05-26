@@ -57,11 +57,7 @@ import {
 	INBOX_MOBILE_COMPOSER_CLASS,
 	INBOX_MOBILE_MESSAGE_SCROLL_CLASS,
 } from "./inbox/layout-classes";
-import {
-	addDateSeparators,
-	collectLightboxMedia,
-	groupMessages,
-} from "./inbox/media-grouping";
+import { buildMessageRenderModel } from "./inbox/media-grouping";
 import {
 	FlowResponseBubble,
 	MessageBubble,
@@ -339,19 +335,15 @@ const MobileMessageList = ({
 	const [lightboxMessageId, setLightboxMessageId] = useState<string | null>(
 		null,
 	);
-	const groups = useMemo(
-		() => groupMessages(conversation.messages),
+	const renderModel = useMemo(
+		() => buildMessageRenderModel(conversation.messages, { sameRun }),
 		[conversation.messages],
 	);
-	const renderItems = useMemo(() => addDateSeparators(groups), [groups]);
-	const lightboxItems = useMemo(
-		() => collectLightboxMedia(conversation.messages),
-		[conversation.messages],
-	);
+	const renderItems = renderModel.items;
+	const lightboxItems = renderModel.lightboxItems;
 	const lightboxIndex = lightboxMessageId
 		? lightboxItems.findIndex((m) => m.id === lightboxMessageId)
 		: -1;
-	const flat = conversation.messages;
 	return (
 		<>
 			{renderItems.map((item) => {
@@ -384,11 +376,7 @@ const MobileMessageList = ({
 					);
 				}
 				const msg = item.message;
-				const idx = flat.findIndex((m) => m.id === msg.id);
-				const prev = idx > 0 ? flat[idx - 1] : null;
-				const next = idx >= 0 && idx < flat.length - 1 ? flat[idx + 1] : null;
-				const isRunStart = !prev || !sameRun(prev, msg);
-				const isRunEnd = !next || !sameRun(msg, next);
+				const { isRunEnd, isRunStart } = item;
 				return (
 					<div key={msg.id} className="space-y-1">
 						<MessageBubble
