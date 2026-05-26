@@ -2,11 +2,11 @@
 title: v0.16.47
 date: 2026-05-25
 version: v0.16.47
-summary: Defers Fingerprint identification until browser idle.
+summary: Improves inbox responsiveness on long message threads.
 ---
 
-## Fingerprint scheduling
+## Inbox responsiveness
 
-- Schedules Fingerprint visitor-data collection in a browser idle slot so identification no longer competes with first paint or inbox interactions.
-- Preserves pseudo visitor fallback, PostHog enrichment, and `/api/fingerprint/identify` behavior once data is available.
-- Adds tests for idle scheduling, timeout fallback, cancellation, and post-unmount failure suppression.
+- Precomputes desktop and mobile message render models in linear time, removing per-message selected-thread run-boundary lookups on long conversation histories.
+- Defers composer focus audio warm-up to idle work while preserving existing gesture warm-up for browser autoplay compatibility.
+- Adds regression coverage for run boundaries, media grouping, lightbox ordering, duplicate-id safety, and idle audio scheduling.

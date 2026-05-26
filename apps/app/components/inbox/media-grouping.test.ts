@@ -2,6 +2,7 @@ import type { Message } from "@repo/domain";
 import { describe, expect, it } from "vitest";
 import {
 	addDateSeparators,
+	buildMessageRenderModel,
 	collectLightboxMedia,
 	formatMessageDateSeparator,
 	getMessageDateKey,
@@ -130,6 +131,90 @@ describe("groupMessages", () => {
 		const groups = groupMessages(msgs);
 
 		expect(groups.map((g) => g.kind)).toEqual(["single", "single"]);
+	});
+});
+
+describe("buildMessageRenderModel", () => {
+	it("computes message run boundaries once without requiring per-row index lookup", () => {
+		const messages = [
+			makeText("a", "inbound", "2026-04-22T10:00:00Z"),
+			makeText("b", "inbound", "2026-04-22T10:01:00Z"),
+			makeText("c", "inbound", "2026-04-22T10:08:00Z"),
+			makeText("d", "outbound", "2026-04-22T10:09:00Z"),
+			makeText("e", "outbound", "2026-04-22T10:10:00Z"),
+		];
+
+		const model = buildMessageRenderModel(messages, {
+			now: new Date("2026-04-22T12:00:00Z"),
+		});
+
+		expect(
+			model.items
+				.filter((item) => item.kind === "message")
+				.map((item) => [item.message.id, item.isRunStart, item.isRunEnd]),
+		).toEqual([
+			["a", true, false],
+			["b", false, true],
+			["c", true, true],
+			["d", true, false],
+			["e", false, true],
+		]);
+	});
+
+	it("preserves date separators, image groups, lightbox media, and lookup order", () => {
+		const messages = [
+			makeText("t1", "inbound", "2026-05-04T09:00:00Z"),
+			makeImage("i1", "inbound", "2026-05-04T10:00:00Z"),
+			makeImage("i2", "inbound", "2026-05-04T10:00:20Z"),
+			{
+				...base,
+				id: "v1",
+				direction: "outbound",
+				createdAt: "2026-05-05T11:00:00Z",
+				media: { type: "video", url: "https://example.com/v1.mp4" },
+			} as Message,
+			{
+				...base,
+				id: "v1",
+				direction: "outbound",
+				body: "duplicate provider retry",
+				createdAt: "2026-05-05T11:01:00Z",
+			} as Message,
+		];
+
+		const model = buildMessageRenderModel(messages, {
+			now: new Date("2026-05-24T12:00:00Z"),
+		});
+
+		expect(model.items.map((item) => item.kind)).toEqual([
+			"date-separator",
+			"message",
+			"group",
+			"date-separator",
+			"message",
+			"message",
+		]);
+		expect(
+			model.items
+				.filter((item) => item.kind === "date-separator")
+				.map((item) => item.label),
+		).toEqual(["May 4", "May 5"]);
+		expect(model.lightboxItems.map((message) => message.id)).toEqual([
+			"i1",
+			"i2",
+			"v1",
+		]);
+		expect(model.messageItemsById.get("t1")?.message.id).toBe("t1");
+		const v1Items = model.items.filter(
+			(
+				item,
+			): item is Extract<(typeof model.items)[number], { kind: "message" }> =>
+				item.kind === "message" && item.message.id === "v1",
+		);
+		expect(v1Items.map((item) => [item.isRunStart, item.isRunEnd])).toEqual([
+			[true, false],
+			[false, true],
+		]);
 	});
 });
 
