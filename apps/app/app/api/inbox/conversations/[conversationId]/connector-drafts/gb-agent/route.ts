@@ -267,6 +267,7 @@ const parseTrustedEndpointUrl = (value: string) => {
 		const url = new URL(value);
 		if (url.protocol !== "https:" || !url.hostname) return null;
 		if (url.username || url.password || url.search || url.hash) return null;
+		if (url.pathname !== "/api/agent/draft-run") return null;
 		const hostname = normalizeIpHost(url.hostname);
 		if (
 			["localhost", "local", "internal"].includes(hostname) ||

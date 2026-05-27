@@ -2,6 +2,12 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.16.49 — 2026-05-26
+
+- **fix(integrations):** repair GB-Agent connector test connections for Railway-hosted HTTPS services by preserving TLS SNI while still pinning the vetted DNS address before sending the workspace bearer token.
+- **security(integrations):** require the exact `/api/agent/draft-run` connector endpoint with no query string, fragment, or embedded credentials across settings, inbox enqueue, and worker dispatch paths; fail test connections that do not report the `draft_run` capability; and reject private/special DNS results before any connector bearer token is read or sent.
+- **docs(settings):** clarify that GB-Agent settings must store the full draft-run endpoint rather than the service root.
+
 ## v0.16.48 — 2026-05-25
 
 - **perf(fingerprint):** schedule Fingerprint visitor-data collection in an idle browser slot so identification no longer competes with first paint or inbox interactions.

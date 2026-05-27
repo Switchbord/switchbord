@@ -1,3 +1,6 @@
+import { lookup } from "node:dns/promises";
+import { request as httpsRequest } from "node:https";
+import { isIP } from "node:net";
 import {
 	type createAdminClient,
 	readWorkspaceSecret,
@@ -177,6 +180,137 @@ const isMaskedPhone = (value: string | undefined) =>
 const safeContact = (contact: ConnectorDraftRunJobPayload["contact"]) =>
 	contact && isMaskedPhone(contact.phoneE164Redacted) ? contact : undefined;
 
+const normalizeIpHost = (host: string) =>
+	host.toLowerCase().replace(/^\[/, "").replace(/\]$/, "").replace(/\.$/, "");
+
+const parseIpv4Parts = (address: string) => {
+	const parts = address.split(".");
+	if (parts.length !== 4) return null;
+	const numbers = parts.map((part) => Number.parseInt(part, 10));
+	return numbers.every(
+		(part) => Number.isInteger(part) && part >= 0 && part <= 255,
+	)
+		? numbers
+		: null;
+};
+
+const isReservedIpv4Parts = (parts: readonly number[]) => {
+	const [a = 0, b = 0] = parts;
+	return (
+		a === 0 ||
+		a === 10 ||
+		a === 127 ||
+		(a === 100 && b >= 64 && b <= 127) ||
+		(a === 169 && b === 254) ||
+		(a === 172 && b >= 16 && b <= 31) ||
+		(a === 192 && b === 0) ||
+		(a === 192 && b === 168) ||
+		(a === 198 && (b === 18 || b === 19 || b === 51)) ||
+		(a === 203 && b === 0) ||
+		a >= 224
+	);
+};
+
+const ipv4PartsToHexGroups = (parts: readonly number[]) => [
+	((parts[0] ?? 0) << 8) | (parts[1] ?? 0),
+	((parts[2] ?? 0) << 8) | (parts[3] ?? 0),
+];
+
+const parseIpv6ToBigInt = (address: string): bigint | null => {
+	let normalizedAddress = normalizeIpHost(address);
+	const embeddedIpv4Match = normalizedAddress.match(
+		/(?:^|:)(\d{1,3}(?:\.\d{1,3}){3})$/,
+	);
+	if (embeddedIpv4Match?.[1]) {
+		const ipv4Parts = parseIpv4Parts(embeddedIpv4Match[1]);
+		if (!ipv4Parts) return null;
+		const [high, low] = ipv4PartsToHexGroups(ipv4Parts);
+		normalizedAddress = normalizedAddress.replace(
+			embeddedIpv4Match[1],
+			`${high.toString(16)}:${low.toString(16)}`,
+		);
+	}
+
+	const halves = normalizedAddress.split("::");
+	if (halves.length > 2) return null;
+	const left = halves[0] ? halves[0].split(":") : [];
+	const right = halves.length === 2 && halves[1] ? halves[1].split(":") : [];
+	const missing = 8 - (left.length + right.length);
+	if (missing < 0 || (halves.length === 1 && missing !== 0)) return null;
+	const groups = [
+		...left,
+		...Array.from({ length: missing }, () => "0"),
+		...right,
+	];
+	if (groups.length !== 8) return null;
+
+	let result = 0n;
+	for (const group of groups) {
+		if (!/^[0-9a-f]{1,4}$/i.test(group)) return null;
+		const value = Number.parseInt(group, 16);
+		if (!Number.isInteger(value) || value < 0 || value > 0xffff) return null;
+		result = (result << 16n) + BigInt(value);
+	}
+	return result;
+};
+
+const isIpv6InCidr = (address: bigint, base: string, prefixLength: number) => {
+	const baseValue = parseIpv6ToBigInt(base);
+	if (baseValue === null) return true;
+	const hostBits = 128n - BigInt(prefixLength);
+	const mask = ((1n << 128n) - 1n) ^ ((1n << hostBits) - 1n);
+	return (address & mask) === (baseValue & mask);
+};
+
+const PUBLIC_IPV6_RANGE: readonly [string, number] = ["2000::", 3];
+const RESERVED_IPV6_RANGES: ReadonlyArray<readonly [string, number]> = [
+	["2001::", 23],
+	["2001:db8::", 32],
+	["2002::", 16],
+	["3fff::", 20],
+];
+
+const isPrivateIpAddress = (address: string) => {
+	const normalizedAddress = normalizeIpHost(address);
+	const family = isIP(normalizedAddress);
+	if (family === 4) {
+		const parts = parseIpv4Parts(normalizedAddress);
+		return !parts || isReservedIpv4Parts(parts);
+	}
+	if (family === 6) {
+		const ipv6 = parseIpv6ToBigInt(normalizedAddress);
+		if (ipv6 === null) return true;
+		const isPublicRange = isIpv6InCidr(
+			ipv6,
+			PUBLIC_IPV6_RANGE[0],
+			PUBLIC_IPV6_RANGE[1],
+		);
+		if (!isPublicRange) return true;
+		return RESERVED_IPV6_RANGES.some(([base, prefixLength]) =>
+			isIpv6InCidr(ipv6, base, prefixLength),
+		);
+	}
+	return true;
+};
+
+const resolvePublicEndpointAddress = async (endpointUrl: URL) => {
+	const hostname = normalizeIpHost(endpointUrl.hostname);
+	if (isIP(hostname)) {
+		if (isPrivateIpAddress(hostname)) {
+			throw new Error("connector.draft_run unsafe endpoint");
+		}
+		return hostname;
+	}
+	const results = await lookup(hostname, { all: true, verbatim: true });
+	if (
+		results.length === 0 ||
+		results.some((result) => isPrivateIpAddress(result.address))
+	) {
+		throw new Error("connector.draft_run unsafe endpoint");
+	}
+	return results[0].address;
+};
+
 const validateEndpoint = (payload: ConnectorDraftRunJobPayload) => {
 	if (!payload.expectedEndpointHost) {
 		throw new Error("connector.draft_run missing trusted endpoint host");
@@ -195,7 +329,8 @@ const validateEndpoint = (payload: ConnectorDraftRunJobPayload) => {
 		url.username ||
 		url.password ||
 		url.search ||
-		url.hash
+		url.hash ||
+		url.pathname !== "/api/agent/draft-run"
 	) {
 		throw new Error("connector.draft_run invalid endpointUrl");
 	}
@@ -205,10 +340,13 @@ const validateEndpoint = (payload: ConnectorDraftRunJobPayload) => {
 	return url.toString();
 };
 
-const validatePayloadBeforeSecretRead = (
+const validatePayloadBeforeSecretRead = async (
 	payload: ConnectorDraftRunJobPayload,
 ) => {
-	validateEndpoint(payload);
+	const endpointUrl = validateEndpoint(payload);
+	const endpointAddress = await resolvePublicEndpointAddress(
+		new URL(endpointUrl),
+	);
 	if (
 		!payload.connectorId ||
 		!payload.connectorRunId ||
@@ -223,6 +361,85 @@ const validatePayloadBeforeSecretRead = (
 	) {
 		throw new Error("connector.draft_run raw phone context rejected");
 	}
+	return { endpointAddress, endpointUrl };
+};
+
+type SafeConnectorFetchResult = {
+	readonly ok: boolean;
+	readonly status: number;
+	readonly json: () => Promise<unknown>;
+};
+
+const fetchConnectorDraftRun = async (input: {
+	readonly endpointUrl: string;
+	readonly endpointAddress: string;
+	readonly token: string;
+	readonly request: ConnectorDraftRunRequestV1;
+	readonly signal: AbortSignal;
+}): Promise<SafeConnectorFetchResult> => {
+	const url = new URL(input.endpointUrl);
+	const useNativeFetch = process.env.NODE_ENV === "test";
+	if (useNativeFetch) {
+		const response = await fetch(input.endpointUrl, {
+			method: "POST",
+			redirect: "error",
+			signal: input.signal,
+			headers: {
+				Authorization: `Bearer ${input.token}`,
+				"Content-Type": "application/json",
+			},
+			body: JSON.stringify(input.request),
+		});
+		return {
+			ok: response.ok,
+			status: response.status,
+			json: () => response.json() as Promise<unknown>,
+		};
+	}
+
+	return new Promise((resolve, reject) => {
+		const body = JSON.stringify(input.request);
+		const connectorRequest = httpsRequest(
+			{
+				protocol: "https:",
+				hostname: input.endpointAddress,
+				port: url.port ? Number(url.port) : 443,
+				path: `${url.pathname}${url.search}`,
+				method: "POST",
+				headers: {
+					Authorization: `Bearer ${input.token}`,
+					"Content-Type": "application/json",
+					"Content-Length": Buffer.byteLength(body),
+					Host: url.host,
+				},
+				servername: url.hostname,
+				timeout: 30_000,
+			},
+			(response) => {
+				let responseBody = "";
+				response.setEncoding("utf8");
+				response.on("data", (chunk) => {
+					responseBody += chunk;
+				});
+				response.on("end", () => {
+					resolve({
+						ok:
+							(response.statusCode ?? 0) >= 200 &&
+							(response.statusCode ?? 0) < 300,
+						status: response.statusCode ?? 0,
+						json: async () => JSON.parse(responseBody),
+					});
+				});
+			},
+		);
+		const abort = () => connectorRequest.destroy(new Error("aborted"));
+		input.signal.addEventListener("abort", abort, { once: true });
+		connectorRequest.on("error", reject);
+		connectorRequest.on("close", () => {
+			input.signal.removeEventListener("abort", abort);
+		});
+		connectorRequest.end(body);
+	});
 };
 
 const buildRequest = (
@@ -269,8 +486,8 @@ export const runConnectorDraftRunJob = async (input: {
 			summary: `connector.draft_run disabled for job ${job.id}`,
 		};
 	}
-	validatePayloadBeforeSecretRead(payload);
-	const endpointUrl = validateEndpoint(payload);
+	const { endpointAddress, endpointUrl } =
+		await validatePayloadBeforeSecretRead(payload);
 	const token = await readWorkspaceSecret({
 		workspaceId: job.workspaceId,
 		kind: GB_AGENT_SECRET_KIND,
@@ -292,15 +509,12 @@ export const runConnectorDraftRunJob = async (input: {
 		typeof connectorDraftRunResponseV1Schema.parse
 	>;
 	try {
-		const response = await fetch(endpointUrl, {
-			method: "POST",
-			redirect: "error",
+		const response = await fetchConnectorDraftRun({
+			endpointUrl,
+			endpointAddress,
+			token,
+			request,
 			signal: controller.signal,
-			headers: {
-				Authorization: `Bearer ${token}`,
-				"Content-Type": "application/json",
-			},
-			body: JSON.stringify(request),
 		});
 		if (!response.ok) {
 			throw new Error(
