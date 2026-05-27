@@ -144,7 +144,8 @@ const routeForResponse = (
 const persistableDraftRoute = (
 	response: ConnectorDraftRunResponseV1,
 ): "draft_reply" | "human_review" | null => {
-	if (response.status === "draft_created" && response.draft) return "draft_reply";
+	if (response.status === "draft_created" && response.draft)
+		return "draft_reply";
 	if (response.status === "human_review") return "human_review";
 	return null;
 };
@@ -162,7 +163,9 @@ const blockedReasonsForResponse = (response: ConnectorDraftRunResponseV1) => {
 	// without a body) keep `missing_draft` so consumers can still query for
 	// "this run did not produce a sendable draft".
 	const missingDraftReasons =
-		response.status === "human_review" || response.draft ? [] : ["missing_draft"];
+		response.status === "human_review" || response.draft
+			? []
+			: ["missing_draft"];
 	return [...statusReasons, ...missingDraftReasons] as const;
 };
 
