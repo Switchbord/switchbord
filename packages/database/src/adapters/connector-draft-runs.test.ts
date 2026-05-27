@@ -208,7 +208,7 @@ describe("recordConnectorDraftRunInSupabase", () => {
 		expect(db.message_drafts).toHaveLength(1);
 	});
 
-	it("records non-draft connector outcomes without inserting message_drafts", async () => {
+	it("persists a non-sendable message_drafts row for human_review outcomes", async () => {
 		const db: FakeDb = { message_drafts: [], responder_runs: [] };
 		const response = {
 			...validResponse,
@@ -229,15 +229,75 @@ describe("recordConnectorDraftRunInSupabase", () => {
 			},
 		);
 
+		expect(result.action).toBe("created_draft");
+		expect(result.route).toBe("human_review");
+		expect(result.draftId).toBeTruthy();
+		expect(result.blockedBy).toEqual(["status_human_review"]);
+		expect(db.message_drafts).toHaveLength(1);
+		expect(db.message_drafts[0]).toMatchObject({
+			workspace_id: "ws-1",
+			conversation_id: "conversation-1",
+			source: "ai_agent",
+			content: "[gb-agent:human_review] non-sendable handoff packet",
+			status: "pending",
+			route: "human_review",
+			intent: "connector.gb-customer-agent.human_review",
+			inbound_message_id: "message-1",
+		});
+		expect(db.message_drafts[0].metadata).toMatchObject({
+			finalizerVersion: "connector_draft_run_finalizer_v1",
+			status: "human_review",
+			connector: {
+				id: "gb-customer-agent",
+				runId: "gb-run-2",
+			},
+			policyDecisions: {
+				draftOnly: true,
+				externalSendQueued: false,
+				requiresHumanApproval: true,
+			},
+		});
+		expect(db.responder_runs).toHaveLength(1);
+		expect(db.responder_runs[0]).toMatchObject({
+			finalizer_action: "created_draft",
+			route: "human_review",
+			review_outcome: "pending",
+			draft_id: result.draftId,
+			blocked_reasons: ["status_human_review"],
+			handoff_required: true,
+			handoff_reason: "needs_human",
+		});
+	});
+
+	it("records non-draft connector outcomes without inserting message_drafts", async () => {
+		const db: FakeDb = { message_drafts: [], responder_runs: [] };
+		const response = {
+			...validResponse,
+			runId: "gb-run-2b",
+			status: "no_reply",
+			draft: undefined,
+		} as const;
+
+		const result = await recordConnectorDraftRunInSupabase(
+			createFakeAdmin(db) as never,
+			{
+				workspaceId: "ws-1",
+				conversationId: "conversation-1",
+				inboundMessageId: "message-1",
+				connectorId: "gb-customer-agent",
+				connectorRunId: "gb-run-2b",
+				response,
+			},
+		);
+
 		expect(result.action).toBe("skipped_no_draft");
-		expect(result.blockedBy).toContain("status_human_review");
+		expect(result.blockedBy).toContain("status_no_reply");
 		expect(db.message_drafts).toEqual([]);
 		expect(db.responder_runs).toHaveLength(1);
 		expect(db.responder_runs[0]).toMatchObject({
 			finalizer_action: "skipped_no_draft",
 			review_outcome: "not_reviewable",
-			route: "human_review",
-			blocked_reasons: ["status_human_review", "missing_draft"],
+			route: "no_reply",
 		});
 	});
 
@@ -247,7 +307,7 @@ describe("recordConnectorDraftRunInSupabase", () => {
 		const noDraftResponse = {
 			...validResponse,
 			runId: "gb-run-3",
-			status: "human_review",
+			status: "no_reply",
 			draft: undefined,
 		} as const;
 		const input = {
@@ -268,7 +328,7 @@ describe("recordConnectorDraftRunInSupabase", () => {
 		expect(first.action).toBe("skipped_no_draft");
 		expect(second.action).toBe("duplicate_skipped");
 		expect(second.draftId).toBeNull();
-		expect(second.blockedBy).toEqual(["status_human_review", "missing_draft"]);
+		expect(second.blockedBy).toEqual(["status_no_reply", "missing_draft"]);
 		expect(db.message_drafts).toEqual([]);
 		expect(db.responder_runs).toHaveLength(1);
 	});
