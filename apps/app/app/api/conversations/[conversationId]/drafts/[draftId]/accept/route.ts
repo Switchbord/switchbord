@@ -85,10 +85,10 @@ const assertGbAgentDraftAccess = async (
 		readonly draftId: string;
 		readonly userId: string;
 	},
-) => {
+): Promise<DraftGateRecord | null> => {
 	const draft = await loadDraftForGate(admin, input);
 	const mode = resolveGbAgentDraftGateMode(draft);
-	if (!mode) return;
+	if (!mode) return draft;
 	const decision = await getGbAgentAccessDecision({
 		workspaceId: input.workspaceId,
 		userId: input.userId,
@@ -97,6 +97,7 @@ const assertGbAgentDraftAccess = async (
 	if (!decision.allowed) {
 		throw new Error("gb_agent_access_denied");
 	}
+	return draft;
 };
 
 interface RouteContext {
@@ -125,12 +126,23 @@ export const POST = async (_request: Request, context: RouteContext) => {
 		const normalizedDraftId = validateId(draftId, "draft_id");
 
 		const admin = createAdminClient();
-		await assertGbAgentDraftAccess(admin, {
+		const draft = await assertGbAgentDraftAccess(admin, {
 			workspaceId,
 			conversationId: normalizedConversationId,
 			draftId: normalizedDraftId,
 			userId,
 		});
+
+		// Hard-block: human_review drafts are operator handoff packets, never
+		// sendable. This gate runs AFTER the access decision (so denied users
+		// still see 403 first) but BEFORE the claim RPC (so the DB never sees
+		// an attempt to transition a human_review row to accepted).
+		if (draft?.route === "human_review") {
+			return NextResponse.json(
+				{ error: "human_review_not_sendable" },
+				{ status: 409 },
+			);
+		}
 
 		// Claim-safe accept: atomically check pending status and transition.
 		// Returns already_accepted if another concurrent call already accepted this draft,
