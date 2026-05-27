@@ -112,4 +112,69 @@ describe("GET /api/conversations/[conversationId]/drafts", () => {
 			mode: "human_review_preview",
 		});
 	});
+
+	it("returns human_review GB-Agent drafts to operators with human_review_preview access", async () => {
+		createAdminClientMock.mockReturnValue(
+			createFakeAdmin([
+				{
+					id: "human-review-1",
+					route: "human_review",
+					metadata: {
+						connector: { id: "gb-customer-agent" },
+						status: "human_review",
+					},
+					content: "[gb-agent:human_review] non-sendable handoff packet",
+				},
+			]) as never,
+		);
+		getGbAgentAccessDecisionMock.mockResolvedValue({
+			workspaceId: "ws-1",
+			userId: "user-1",
+			mode: "human_review_preview",
+			allowed: true,
+			reason: null,
+			settings: {},
+		} as never);
+
+		const response = await GET(request, routeContext);
+
+		expect(response.status).toBe(200);
+		const body = (await response.json()) as { drafts: unknown[] };
+		expect(body.drafts).toHaveLength(1);
+		expect(getGbAgentAccessDecisionMock).toHaveBeenCalledWith({
+			workspaceId: "ws-1",
+			userId: "user-1",
+			mode: "human_review_preview",
+		});
+	});
+
+	it("hides human_review GB-Agent drafts from operators without human_review_preview access", async () => {
+		createAdminClientMock.mockReturnValue(
+			createFakeAdmin([
+				{
+					id: "human-review-2",
+					route: "human_review",
+					metadata: {
+						connector: { id: "gb-customer-agent" },
+						status: "human_review",
+					},
+					content: "[gb-agent:human_review] non-sendable handoff packet",
+				},
+			]) as never,
+		);
+		getGbAgentAccessDecisionMock.mockResolvedValue({
+			workspaceId: "ws-1",
+			userId: "user-1",
+			mode: "human_review_preview",
+			allowed: false,
+			reason: "mode_disabled",
+			settings: {},
+		} as never);
+
+		const response = await GET(request, routeContext);
+
+		expect(response.status).toBe(200);
+		const body = (await response.json()) as { drafts: unknown[] };
+		expect(body.drafts).toHaveLength(0);
+	});
 });
