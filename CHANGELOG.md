@@ -2,6 +2,12 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.16.50 — 2026-05-27
+
+- **fix(analytics):** stop rendering `<VercelAnalytics beforeSend={…}>` from the App Router server layout. Mount Vercel Analytics through a dedicated `"use client"` wrapper (`VercelAnalyticsWithRedaction`) so the redaction closure stays inside the client boundary. The previous shape passed a function prop across the RSC boundary from `apps/app/app/layout.tsx`, which Next.js cannot serialize — every authenticated render of v0.16.49 surfaced as "An error occurred in the Server Components render" (digest `3008093043`), bricking the inbox thread view so outbound bubbles and the composer no longer appeared.
+- **refactor(analytics):** extract the Supabase token / invite token / fragment redaction logic into a pure `strip-sensitive-data.ts` helper with no React or Next imports, so the URL-scrubbing rules can be exercised in node without jsdom.
+- **test(analytics):** add unit coverage for `stripSensitiveData` — clean URLs pass through, sensitive query params (`code`, `token`, `token_hash`, `access_token`, `refresh_token`, `invite_token`, `reset_token`, `key`, `secret`) are stripped, implicit-flow tokens in the URL fragment are dropped, opaque invite-path tokens are replaced with `/invite/[token]`, and malformed URLs are dropped entirely rather than forwarded.
+
 ## v0.16.49 — 2026-05-26
 
 - **fix(integrations):** repair GB-Agent connector test connections for Railway-hosted HTTPS services by preserving TLS SNI while still pinning the vetted DNS address before sending the workspace bearer token.
