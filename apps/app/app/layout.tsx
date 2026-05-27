@@ -1,3 +1,4 @@
+import { AnalyticsProvider } from "@repo/analytics/provider";
 import { DesignSystemProvider } from "@repo/design-system";
 import { fonts } from "@repo/design-system/lib/fonts";
 import { cookies } from "next/headers";
@@ -46,28 +47,30 @@ const RootLayout = async ({ children }: { children: ReactNode }) => {
 	return (
 		<html lang={locale} suppressHydrationWarning>
 			<body className={fonts}>
-				<VersionRefreshBoundary currentVersion={appVersionTag} />
-				<DesignSystemProvider
-					attribute="class"
-					defaultTheme="light"
-					enableSystem={false}
-				>
-					<I18nProvider locale={locale} messages={messages}>
-						<PostHogProvider>
-							<FingerprintProviderWrapper>
-								{children}
-							</FingerprintProviderWrapper>
-						</PostHogProvider>
-						{/*
-						 * MobileBottomBarWrapper uses useTranslations("sidebar") so it
-						 * MUST be rendered inside the NextIntlClientProvider context.
-						 * Keep it inside <I18nProvider> — moving it outside causes every
-						 * authenticated page render to throw the opaque
-						 * "Error { digest: '3839370421' }" 500 (BORD-post-0.12.2).
-						 */}
-						<MobileBottomBarWrapper />
-					</I18nProvider>
-				</DesignSystemProvider>
+				<AnalyticsProvider>
+					<VersionRefreshBoundary currentVersion={appVersionTag} />
+					<DesignSystemProvider
+						attribute="class"
+						defaultTheme="light"
+						enableSystem={false}
+					>
+						<I18nProvider locale={locale} messages={messages}>
+							<PostHogProvider>
+								<FingerprintProviderWrapper>
+									{children}
+								</FingerprintProviderWrapper>
+							</PostHogProvider>
+							{/*
+							 * MobileBottomBarWrapper uses useTranslations("sidebar") so it
+							 * MUST be rendered inside the NextIntlClientProvider context.
+							 * Keep it inside <I18nProvider> — moving it outside causes every
+							 * authenticated page render to throw the opaque
+							 * "Error { digest: '3839370421' }" 500 (BORD-post-0.12.2).
+							 */}
+							<MobileBottomBarWrapper />
+						</I18nProvider>
+					</DesignSystemProvider>
+				</AnalyticsProvider>
 			</body>
 		</html>
 	);
