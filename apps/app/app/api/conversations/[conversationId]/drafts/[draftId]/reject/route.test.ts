@@ -84,4 +84,28 @@ describe("reject GB-Agent draft access gate", () => {
 		});
 		expect(rejectDraftMock).not.toHaveBeenCalled();
 	});
+
+	it("allows rejecting human_review GB-Agent drafts (dismiss without send)", async () => {
+		getGbAgentAccessDecisionMock.mockResolvedValue({
+			allowed: true,
+			mode: "human_review_preview",
+		} as never);
+		rejectDraftMock.mockResolvedValue({
+			action: "rejected",
+			draftId: "draft-1",
+		} as never);
+
+		const response = await POST(
+			new Request("http://localhost", { method: "POST", body: "{}" }),
+			{
+				params: Promise.resolve({
+					conversationId: "conv-1",
+					draftId: "draft-1",
+				}),
+			},
+		);
+
+		expect(response.status).toBeLessThan(400);
+		expect(rejectDraftMock).toHaveBeenCalled();
+	});
 });
