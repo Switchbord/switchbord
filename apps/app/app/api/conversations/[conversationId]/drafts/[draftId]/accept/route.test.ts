@@ -78,4 +78,37 @@ describe("accept GB-Agent draft access gate", () => {
 		});
 		expect(claimAcceptDraftMock).not.toHaveBeenCalled();
 	});
+
+	it("blocks accept for human_review GB-Agent drafts even when access is allowed", async () => {
+		createAdminClientMock.mockReturnValue({
+			from: vi.fn(() => ({
+				select: vi.fn().mockReturnThis(),
+				eq: vi.fn().mockReturnThis(),
+				maybeSingle: vi.fn().mockResolvedValue({
+					data: {
+						route: "human_review",
+						metadata: {
+							connector: { id: "gb-customer-agent" },
+							status: "human_review",
+						},
+					},
+					error: null,
+				}),
+			})),
+		} as never);
+		getGbAgentAccessDecisionMock.mockResolvedValue({
+			allowed: true,
+			mode: "human_review_preview",
+		} as never);
+
+		const response = await POST(new Request("http://localhost"), {
+			params: Promise.resolve({ conversationId: "conv-1", draftId: "draft-1" }),
+		});
+
+		expect(response.status).toBe(409);
+		await expect(response.json()).resolves.toEqual({
+			error: "human_review_not_sendable",
+		});
+		expect(claimAcceptDraftMock).not.toHaveBeenCalled();
+	});
 });
