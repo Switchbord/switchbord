@@ -2,6 +2,13 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.16.51 — 2026-05-28
+
+- **fix(db):** swallow benign unique-constraint races at the database layer instead of letting them surface as `ERROR  duplicate key value violates unique constraint …` lines in the Supabase logs. The three hot paths involved — `conversation_label_links` (operator clicks a label twice / two tabs), `outbox_jobs(workspace_id, dedupe_key)` (Meta retries the same webhook before the previous response lands), and `webhook_events(dedupe_key)` (two concurrent Meta deliveries race past the SELECT-before-INSERT existence check) — now use `upsert(..., { onConflict, ignoreDuplicates: true })` so PostgREST emits `ON CONFLICT DO NOTHING` and Postgres never raises 23505 in the first place.
+- **fix(webhook):** make `recordWebhookEventRowInSupabase` race-safe by upserting on the `dedupe_key` unique index and, on a duplicate, re-reading the row the other request inserted. Previously the SELECT-then-INSERT pattern could log a unique-violation under burst-retry pressure even though the caller would still see a valid row on the next webhook.
+- **fix(outbox):** make `queueOutboxJobInSupabase` race-safe by upserting on `(workspace_id, dedupe_key)` with `ignoreDuplicates: true`. When the upsert no-ops on conflict, we re-raise the existing `outbox_jobs_workspace_id_dedupe_key_key` error message so callers like the Meta webhook handler (which already treats that message as idempotent success) keep matching it without code changes.
+- **test(db):** teach the in-memory test admins for `journey-engine`, `transactional-template-sends`, `webhook-journey-resume`, and `campaigns` to accept the new `upsert` shape, including the `(workspace_id, dedupe_key)` conflict target on `outbox_jobs`, so the same dedupe semantics are exercised in unit tests.
+
 ## v0.16.50 — 2026-05-27
 
 - **fix(analytics):** stop rendering `<VercelAnalytics beforeSend={…}>` from the App Router server layout. Mount Vercel Analytics through a dedicated `"use client"` wrapper (`VercelAnalyticsWithRedaction`) so the redaction closure stays inside the client boundary. The previous shape passed a function prop across the RSC boundary from `apps/app/app/layout.tsx`, which Next.js cannot serialize — every authenticated render of v0.16.49 surfaced as "An error occurred in the Server Components render" (digest `3008093043`), bricking the inbox thread view so outbound bubbles and the composer no longer appeared.

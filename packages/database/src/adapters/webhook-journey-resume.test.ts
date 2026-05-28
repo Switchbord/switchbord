@@ -69,18 +69,38 @@ const buildAdmin = (waits: WaitRow[]) => {
 					};
 				}
 				if (table === "outbox_jobs") {
+					const make = (row: OutboxJob) => {
+						const inserted = {
+							id: `job-${outboxJobs.length + 1}`,
+							...clone(row),
+						};
+						outboxJobs.push(inserted);
+						return inserted;
+					};
 					return {
 						insert: (row: OutboxJob) => {
-							const inserted = {
-								id: `job-${outboxJobs.length + 1}`,
-								...clone(row),
-							};
-							outboxJobs.push(inserted);
+							const inserted = make(row);
 							return {
 								select: (_columns = "*") => ({
 									single: () =>
 										Promise.resolve({ data: clone(inserted), error: null }),
 								}),
+							};
+						},
+						upsert: (
+							row: OutboxJob,
+							_options?: {
+								onConflict?: string;
+								ignoreDuplicates?: boolean;
+							},
+						) => {
+							const inserted = make(row);
+							return {
+								select: (_columns = "*") =>
+									Promise.resolve({
+										data: [clone(inserted)],
+										error: null,
+									}),
 							};
 						},
 					};

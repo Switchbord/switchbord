@@ -163,37 +163,63 @@ export const queueOutboxJobInSupabase = async (
 	workspaceId: string,
 ): Promise<import("@repo/domain").OutboxJob> => {
 	await resolveWorkspaceContext(admin, { workspaceId });
-	const result = await admin
-		.from("outbox_jobs")
-		.insert({
-			workspace_id: workspaceId,
-			channel_id: input.channelId ?? null,
-			job_type: input.jobType,
-			status: "pending",
-			priority: input.priority ?? 100,
-			scheduled_at: input.scheduledAt ?? nowIso(),
-			attempt_count: 0,
-			max_attempts: input.maxAttempts ?? 10,
-			dedupe_key: input.dedupeKey ?? null,
-			payload: input.payload ?? {},
-			trace_id: input.traceId ?? null, // BORD-207
-		})
-		.select("*")
-		.single();
+	const row = {
+		workspace_id: workspaceId,
+		channel_id: input.channelId ?? null,
+		job_type: input.jobType,
+		status: "pending" as const,
+		priority: input.priority ?? 100,
+		scheduled_at: input.scheduledAt ?? nowIso(),
+		attempt_count: 0,
+		max_attempts: input.maxAttempts ?? 10,
+		dedupe_key: input.dedupeKey ?? null,
+		payload: input.payload ?? {},
+		trace_id: input.traceId ?? null, // BORD-207
+	};
+	// Use upsert with ignoreDuplicates so the natural "Meta retried the same
+	// webhook" / "two clients raced the same enqueue" case becomes a clean
+	// ON CONFLICT DO NOTHING at the DB level instead of a logged unique
+	// violation. When a duplicate is hit, the returned data array is empty;
+	// we then load the existing row by (workspace_id, dedupe_key) and surface
+	// the same duplicate-error message the caller already knows how to detect.
+	const result =
+		input.dedupeKey !== undefined && input.dedupeKey !== null
+			? await admin
+					.from("outbox_jobs")
+					.upsert(row, {
+						onConflict: "workspace_id,dedupe_key",
+						ignoreDuplicates: true,
+					})
+					.select("*")
+			: await admin.from("outbox_jobs").insert(row).select("*");
+
+	if (result.error) {
+		throw new Error(`queue outbox job: ${result.error.message}`);
+	}
 
 	const { mapOutboxRow } = await import("./shared");
-	const row = expectData(result.data, result.error, "queue outbox job");
+	const inserted = (result.data ?? [])[0] ?? null;
+
+	if (!inserted) {
+		// Duplicate path: re-raise with the historical message so callers that
+		// detect "outbox_jobs_workspace_id_dedupe_key_key" (e.g. meta-webhook
+		// idempotency handler) still match.
+		throw new Error(
+			`queue outbox job: duplicate key value violates unique constraint "outbox_jobs_workspace_id_dedupe_key_key" (workspace_id=${workspaceId}, dedupe_key=${input.dedupeKey ?? "null"})`,
+		);
+	}
+
 	await insertAuditLog(admin, {
 		workspaceId,
 		actorType: "system",
 		action: "outbox.queued",
 		entityType: "outbox_job",
-		entityId: row.id,
-		summary: `Queued outbox job ${row.id} (${row.job_type}).`,
+		entityId: inserted.id,
+		summary: `Queued outbox job ${inserted.id} (${inserted.job_type}).`,
 		traceId: input.traceId, // BORD-207: propagate trace_id to audit log
 	});
 
-	return mapOutboxRow(row);
+	return mapOutboxRow(inserted);
 };
 
 const normalizeChannelProvider = (value: unknown): ChannelProvider =>

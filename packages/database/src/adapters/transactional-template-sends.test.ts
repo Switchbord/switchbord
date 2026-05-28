@@ -84,6 +84,18 @@ const createFakeAdmin = (seed: Partial<FakeDb>) => {
 			return new MutationQuery(inserted);
 		}
 
+		upsert(
+			row: Row | Row[],
+			_options?: { onConflict?: string; ignoreDuplicates?: boolean },
+		) {
+			// Fake adapter does not simulate unique-constraint conflicts; treat
+			// upsert like insert so the queueOutboxJob upsert path (which we
+			// rely on for ON CONFLICT DO NOTHING in real Postgres) works in
+			// tests too. Callers asserting against db.outbox_jobs see the same
+			// rows they would have before the upsert migration.
+			return this.insert(row);
+		}
+
 		update(patch: Row) {
 			return new UpdateQuery(this.table, this.filters, patch);
 		}

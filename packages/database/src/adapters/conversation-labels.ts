@@ -166,20 +166,26 @@ export const addLabelToConversation = async (
 		throw new Error("label not found in workspace");
 	}
 
+	// Use upsert with ignoreDuplicates so a repeat assignment is a no-op at the
+	// DB level (ON CONFLICT DO NOTHING) instead of raising a unique-violation
+	// the app then has to swallow. This keeps Postgres logs clean during the
+	// natural "click label twice / two tabs / retry" cases.
 	// biome-ignore lint/suspicious/noExplicitAny: Supabase dynamic query builder
-	const result = await (admin as any).from("conversation_label_links").insert({
-		conversation_id: conversationId,
-		label_id: labelId,
-	});
+	const result = await (admin as any)
+		.from("conversation_label_links")
+		.upsert(
+			{
+				conversation_id: conversationId,
+				label_id: labelId,
+			},
+			{
+				onConflict: "conversation_id,label_id",
+				ignoreDuplicates: true,
+			},
+		);
 
 	if (result.error) {
-		// Ignore unique constraint violation (already linked)
-		if (
-			!result.error.message.includes("duplicate") &&
-			!result.error.message.includes("unique")
-		) {
-			throw new Error(`add label to conversation: ${result.error.message}`);
-		}
+		throw new Error(`add label to conversation: ${result.error.message}`);
 	}
 };
 
