@@ -945,10 +945,17 @@ export const filterConversationIdsByLabels = async (
 	}
 
 	if (labelIds.length === 0) return [];
+	// Filter by workspace_id directly — conversation_label_links gained a workspace_id
+	// column (BORD-732 migration 20260527) with (workspace_id, label_id) and
+	// (workspace_id, conversation_id) indexes. This replaces the previous pattern of
+	// fetching all IDs for the label then re-scoping to the workspace via a second
+	// .in("id", matchedConversationIds) query on conversations — that second query had
+	// no size cap and caused PostgREST GET URL overflows for labels with 200+ conversations.
 	// biome-ignore lint/suspicious/noExplicitAny: conversation_label_links generated types may lag in deployments.
 	const linksResult = await (admin as any)
 		.from("conversation_label_links")
 		.select("conversation_id, label_id")
+		.eq("workspace_id", workspaceId)
 		.in("label_id", labelIds);
 	if (linksResult.error) {
 		throw new Error(
@@ -972,19 +979,9 @@ export const filterConversationIdsByLabels = async (
 	const matchedConversationIds = [...labelIdsByConversation.entries()]
 		.filter(([, present]) => labelIds.every((labelId) => present.has(labelId)))
 		.map(([conversationId]) => conversationId);
-	if (matchedConversationIds.length === 0) return [];
-
-	const scopedConversationResult = await admin
-		.from("conversations")
-		.select("id")
-		.eq("workspace_id", workspaceId)
-		.in("id", matchedConversationIds);
-	if (scopedConversationResult.error) {
-		throw new Error(
-			`scope label-filtered conversations: ${scopedConversationResult.error.message}`,
-		);
-	}
-	return (scopedConversationResult.data ?? []).map((row) => row.id);
+	// workspace_id filter above already scopes to this workspace — the separate
+	// scopedConversationResult verify step is no longer needed.
+	return matchedConversationIds;
 };
 
 export const buildQuickActions = (
@@ -1148,8 +1145,45 @@ export const listConversationsFromSupabase = async (
 		.select("*")
 		.eq("workspace_id", resolvedWorkspaceId)
 		.order("last_message_at", { ascending: false });
+	// Track whether pagination was handled inside the constrained-IDs pre-paginate step.
+	let paginationApplied = false;
 	if (constrainedConversationIds.length > 0) {
-		query = query.in("id", constrainedConversationIds);
+		// BORD-URL-CAP: PostgREST sends SELECT as a GET request; a large .in() array
+		// encodes to a URL that exceeds nginx's 8 KiB limit (~214 UUIDs max).
+		// Labels with many conversations trigger a 400 from Supabase without this guard.
+		//
+		// Pre-paginate: fetch a sorted+paginated slice of IDs (≤safeLimit) from the
+		// constrained set using a lightweight id-only SELECT with ORDER+RANGE applied,
+		// then do the full SELECT on only that small slice (≤safeLimit ≤ 500 IDs).
+		// The outer .range() is skipped because offset is already baked into the ID slice.
+		//
+		// The pre-paginate query itself caps at POSTGREST_IN_SAFE_SIZE to avoid the same
+		// URL overflow on its own .in() clause. Labels with more than POSTGREST_IN_SAFE_SIZE
+		// conversations will be served in pages up to that cap; a dedicated DB-function
+		// (planned) will remove this ceiling entirely.
+		const POSTGREST_IN_SAFE_SIZE = 200;
+		const cappedConstrainedIds = constrainedConversationIds.slice(
+			0,
+			POSTGREST_IN_SAFE_SIZE,
+		);
+		const paginatedIdResult = await admin
+			.from("conversations")
+			.select("id")
+			.eq("workspace_id", resolvedWorkspaceId)
+			.in("id", cappedConstrainedIds)
+			.order("last_message_at", { ascending: false })
+			.range(offset, offset + safeLimit - 1);
+		if (paginatedIdResult.error) {
+			throw new Error(
+				`paginate label-filtered conversations: ${paginatedIdResult.error.message}`,
+			);
+		}
+		const paginatedIds = (paginatedIdResult.data ?? []).map((r) => r.id);
+		if (paginatedIds.length === 0) {
+			return [];
+		}
+		query = query.in("id", paginatedIds);
+		paginationApplied = true;
 	}
 
 	const archiveQuery = asConversationArchiveQuery(query);
@@ -1166,7 +1200,7 @@ export const listConversationsFromSupabase = async (
 			"metadata->>chatType.eq.group,metadata->>conversationType.eq.group,metadata->>type.eq.group,metadata->>isGroup.eq.true",
 		);
 	}
-	query = query.range(offset, offset + safeLimit - 1);
+	query = paginationApplied ? query : query.range(offset, offset + safeLimit - 1);
 	const conversationResult = await query;
 	const conversationRows = expectData(
 		conversationResult.data,
