@@ -828,43 +828,68 @@ export const recordWebhookEventRowInSupabase = async (
 		workspaceId: resolvedWorkspaceId,
 		channelId: resolvedChannelId,
 	});
-	const insertResult = await admin
+	// Use upsert + ignoreDuplicates instead of insert to handle TOCTOU races.
+	// Meta redeliveries can arrive concurrently: two requests both pass the
+	// findExistingWebhookEvent SELECT (null), then both attempt INSERT — the
+	// second hits the unique(dedupe_key) constraint. With ignoreDuplicates:true
+	// the conflict is silently absorbed at the DB level and .data comes back null.
+	// We then re-fetch the winning row so both callers return the same event.
+	const upsertResult = await admin
 		.from("webhook_events")
-		.insert({
-			workspace_id: context.workspaceId,
-			channel_id: context.channelId ?? null,
-			direction: input.direction ?? "inbound",
-			source: input.source,
-			topic: input.topic ?? null,
-			delivery_id: input.deliveryId ?? null,
-			dedupe_key: input.dedupeKey ?? null,
-			signature_header: input.signatureHeader ?? null,
-			signature_valid: input.signatureValid ?? false,
-			request_headers: input.requestHeaders ?? {},
-			raw_body: input.rawBody ?? null,
-			payload: input.payload,
-			processing_status:
-				input.processingStatus ??
-				(input.signatureValid ? "processed" : "failed"),
-			attempt_count: input.attemptCount ?? 1,
-			last_error:
-				input.lastError ??
-				((input.signatureValid ?? false) ? null : "invalid_signature"),
-			processed_at:
-				input.processingStatus === "processed" ||
-				(!input.processingStatus && input.signatureValid)
-					? nowIso()
-					: null,
-			trace_id: input.traceId ?? null, // BORD-207: correlation ID
-		})
+		.upsert(
+			{
+				workspace_id: context.workspaceId,
+				channel_id: context.channelId ?? null,
+				direction: input.direction ?? "inbound",
+				source: input.source,
+				topic: input.topic ?? null,
+				delivery_id: input.deliveryId ?? null,
+				dedupe_key: input.dedupeKey ?? null,
+				signature_header: input.signatureHeader ?? null,
+				signature_valid: input.signatureValid ?? false,
+				request_headers: input.requestHeaders ?? {},
+				raw_body: input.rawBody ?? null,
+				payload: input.payload,
+				processing_status:
+					input.processingStatus ??
+					(input.signatureValid ? "processed" : "failed"),
+				attempt_count: input.attemptCount ?? 1,
+				last_error:
+					input.lastError ??
+					((input.signatureValid ?? false) ? null : "invalid_signature"),
+				processed_at:
+					input.processingStatus === "processed" ||
+					(!input.processingStatus && input.signatureValid)
+						? nowIso()
+						: null,
+				trace_id: input.traceId ?? null, // BORD-207: correlation ID
+			},
+			{ onConflict: "dedupe_key", ignoreDuplicates: true },
+		)
 		.select("*")
+		.maybeSingle();
+
+	if (upsertResult.error) {
+		throw new Error(`insert webhook event: ${upsertResult.error.message}`);
+	}
+
+	// data is null when the row was silently ignored (concurrent duplicate).
+	// Re-fetch the existing row so the caller gets a valid event either way.
+	if (upsertResult.data) {
+		return upsertResult.data;
+	}
+
+	if (!input.dedupeKey) {
+		throw new Error("insert webhook event: upsert returned no data without a dedupe_key");
+	}
+
+	const refetch = await admin
+		.from("webhook_events")
+		.select("*")
+		.eq("dedupe_key", input.dedupeKey)
 		.single();
 
-	return expectData(
-		insertResult.data,
-		insertResult.error,
-		"insert webhook event",
-	);
+	return expectData(refetch.data, refetch.error, "refetch webhook event after duplicate");
 };
 
 export const recordWebhookEventInSupabase = async (
