@@ -13,6 +13,15 @@ export const CONNECTOR_DRAFT_RUN_FINALIZER_VERSION =
 export const DEFAULT_CONNECTOR_DRAFT_RUN_VERSION =
 	"connector:draft-run:v1" as const;
 
+/**
+ * Deterministic non-customer-visible placeholder content for `route='human_review'`
+ * `message_drafts` rows. Operators see the structured handoff via the dedicated
+ * preview card; the sentinel is also useful for audit grep and as a
+ * defense-in-depth marker should anything attempt to send the row directly.
+ */
+export const HUMAN_REVIEW_PLACEHOLDER_CONTENT =
+	"[gb-agent:human_review] non-sendable handoff packet" as const;
+
 export type ConnectorDraftRunRecordInput = {
 	readonly workspaceId: string;
 	readonly conversationId: string;
@@ -122,18 +131,43 @@ const routeForResponse = (
 	return "no_reply";
 };
 
+/**
+ * Returns the route under which we will persist a `message_drafts` row, or
+ * `null` when the connector outcome should not produce a draft row at all.
+ *
+ * Both `draft_created` (with a body) and `human_review` produce a row. The
+ * `human_review` row is non-sendable (placeholder body, hard-blocked at the
+ * accept route) and exists purely to make the operator handoff visible in
+ * `/inbox`. `no_reply` and `draft_created` without a body keep the historical
+ * `skipped_no_draft` path.
+ */
+const persistableDraftRoute = (
+	response: ConnectorDraftRunResponseV1,
+): "draft_reply" | "human_review" | null => {
+	if (response.status === "draft_created" && response.draft)
+		return "draft_reply";
+	if (response.status === "human_review") return "human_review";
+	return null;
+};
+
 const intentForConnector = (
 	input: Pick<ConnectorDraftRunRecordInput, "connectorId">,
 	response: ConnectorDraftRunResponseV1,
 ) => `connector.${input.connectorId}.${response.status}`;
 
-const blockedReasonsForResponse = (response: ConnectorDraftRunResponseV1) =>
-	[
-		...(response.status === "draft_created"
+const blockedReasonsForResponse = (response: ConnectorDraftRunResponseV1) => {
+	const statusReasons =
+		response.status === "draft_created" ? [] : [`status_${response.status}`];
+	// `human_review` now persists a draft row, so `missing_draft` no longer
+	// applies to it. Other non-draft statuses (no_reply, or a draft_created
+	// without a body) keep `missing_draft` so consumers can still query for
+	// "this run did not produce a sendable draft".
+	const missingDraftReasons =
+		response.status === "human_review" || response.draft
 			? []
-			: [`status_${response.status}`]),
-		...(response.draft ? [] : ["missing_draft"]),
-	] as const;
+			: ["missing_draft"];
+	return [...statusReasons, ...missingDraftReasons] as const;
+};
 
 const buildMetadata = (input: {
 	readonly idempotencyKey: string;
@@ -292,7 +326,12 @@ export const recordConnectorDraftRunInSupabase = async (
 		blockedBy,
 	});
 
-	if (response.status !== "draft_created" || !response.draft) {
+	const persistRoute = persistableDraftRoute(response);
+
+	if (!persistRoute) {
+		// `no_reply`, or `draft_created` without a body. Record the responder
+		// run audit row and exit without manufacturing a customer-visible
+		// draft. This preserves the historical `skipped_no_draft` contract.
 		await recordConnectorResponderRun(admin, input, {
 			idempotencyKey,
 			connectorVersion,
@@ -310,12 +349,18 @@ export const recordConnectorDraftRunInSupabase = async (
 		};
 	}
 
+	const body =
+		persistRoute === "human_review"
+			? HUMAN_REVIEW_PLACEHOLDER_CONTENT
+			: // biome-ignore lint/style/noNonNullAssertion: persistableDraftRoute guarantees `response.draft` for `draft_reply`.
+				response.draft!.body;
+
 	const insertPayload: TablesInsert<"message_drafts"> = {
 		workspace_id: input.workspaceId,
 		conversation_id: input.conversationId,
 		source: "ai_agent",
 		agent_id: null,
-		content: response.draft.body,
+		content: body,
 		status: "pending",
 		metadata: metadata as unknown as Json,
 	};
@@ -328,7 +373,7 @@ export const recordConnectorDraftRunInSupabase = async (
 			idempotency_key: idempotencyKey,
 			inbound_message_id: input.inboundMessageId,
 			agent_execution_id: null,
-			route,
+			route: persistRoute,
 			intent: intentForConnector(input, response),
 			confidence: null,
 			handoff_reason: null,
@@ -366,5 +411,11 @@ export const recordConnectorDraftRunInSupabase = async (
 		blockedBy,
 	});
 
-	return { action: "created_draft", draftId, idempotencyKey, route };
+	return {
+		action: "created_draft",
+		draftId,
+		idempotencyKey,
+		route,
+		...(blockedBy.length ? { blockedBy } : {}),
+	};
 };
