@@ -88,6 +88,7 @@ import {
 	useRef,
 	useState,
 } from "react";
+import { Virtuoso, type VirtuosoHandle } from "react-virtuoso";
 import { useConversationCacheEffect } from "@/components/inbox/use-conversation-cache-effect";
 import { useInboxIdleRefresh } from "@/components/inbox/use-inbox-idle-refresh";
 import { useInboxNotifications } from "@/hooks/use-inbox-notifications";
@@ -151,7 +152,6 @@ import { scheduleIdleAudioWarmup } from "./inbox/audio-warmup-scheduler";
 import { runBatchSend } from "./inbox/batch-send";
 import { CampaignClientContextCard } from "./inbox/campaign-client-context-card";
 import { ConversationActionsMenu } from "./inbox/conversation-actions-menu";
-import { CtwaAttributionCard } from "./inbox/ctwa-attribution-card";
 import { DropZoneOverlay } from "./inbox/drop-zone-overlay";
 import { EmojiPicker } from "./inbox/emoji-picker";
 import { GbAgentDraftRunAction } from "./inbox/gb-agent-draft-run-action";
@@ -179,8 +179,8 @@ import { MsnPopupNotificationCard } from "./inbox/msn-popup-notification";
 import { NewConversationDialog } from "./inbox/new-conversation-dialog";
 import { PresenceIndicator } from "./inbox/presence-indicator";
 import {
-	findRadixViewport,
 	resolveMessagePaneScrollIntent,
+	resolveVirtualizedScrollCommand,
 } from "./inbox/scroll-helpers";
 import { SendModeHint } from "./inbox/send-mode-hint";
 import {
@@ -1180,7 +1180,7 @@ export const InboxWorkspace = ({
 	const composeRef = useRef<HTMLTextAreaElement | null>(null);
 	const searchInputRef = useRef<HTMLInputElement | null>(null);
 	const fileInputRef = useRef<HTMLInputElement | null>(null);
-	const messagesEndRef = useRef<HTMLDivElement | null>(null);
+	const messageVirtuosoRef = useRef<VirtuosoHandle | null>(null);
 
 	// Mark the conversation the operator just left as read.
 	// This fires AFTER selectedId has already changed so the operator is
@@ -3393,26 +3393,7 @@ export const InboxWorkspace = ({
 	const conversationScrollPositionsRef = useRef<Map<string, number>>(new Map());
 	const restoredConversationIdRef = useRef<string | null>(null);
 
-	useEffect(() => {
-		const el = messagesEndRef.current;
-		const conversationId = selectedConversation?.id ?? null;
-		const viewport = findRadixViewport(el);
-		if (!viewport || !conversationId) return;
-
-		const handleScroll = () => {
-			conversationScrollPositionsRef.current.set(
-				conversationId,
-				viewport.scrollTop,
-			);
-		};
-		viewport.addEventListener("scroll", handleScroll, { passive: true });
-		return () => viewport.removeEventListener("scroll", handleScroll);
-	}, [selectedConversation?.id]);
-
 	useLayoutEffect(() => {
-		const el = messagesEndRef.current;
-		if (!el) return;
-		const viewport = findRadixViewport(el);
 		const prevConvId = prevConversationIdRef.current;
 		const currConvId = selectedConversation?.id ?? null;
 		const messageCount = selectedConversation?.messages.length ?? 0;
@@ -3420,11 +3401,11 @@ export const InboxWorkspace = ({
 			messageCount > 0
 				? selectedConversation?.messages[messageCount - 1]
 				: undefined;
-		const rememberedScrollTop = currConvId
+		const rememberedIndex = currConvId
 			? conversationScrollPositionsRef.current.get(currConvId)
 			: undefined;
 		const hasRememberedScrollPosition =
-			typeof rememberedScrollTop === "number" &&
+			typeof rememberedIndex === "number" &&
 			restoredConversationIdRef.current !== currConvId;
 		const latestMessageDirection =
 			lastMessage?.direction === "inbound" ||
@@ -3438,32 +3419,22 @@ export const InboxWorkspace = ({
 			currentMessageCount: messageCount,
 			latestMessageDirection,
 			hasRememberedScrollPosition,
-			viewportMetrics: viewport
-				? {
-						scrollTop: viewport.scrollTop,
-						scrollHeight: viewport.scrollHeight,
-						clientHeight: viewport.clientHeight,
-					}
-				: null,
+			viewportMetrics: null,
 		});
-
-		if (
-			intent === "restore" &&
-			viewport &&
-			typeof rememberedScrollTop === "number"
-		) {
-			viewport.scrollTop = rememberedScrollTop;
-			restoredConversationIdRef.current = currConvId;
-		} else if (intent === "bottom") {
-			if (viewport) {
-				viewport.scrollTop = viewport.scrollHeight;
-			} else {
-				el.scrollIntoView({ behavior: "instant", block: "end" });
-			}
-			if (currConvId) {
+		const command = resolveVirtualizedScrollCommand({
+			intent,
+			rememberedIndex,
+		});
+		if (command && messageCount > 0) {
+			messageVirtuosoRef.current?.scrollToIndex({
+				index: command.index === "LAST" ? messageCount - 1 : command.index,
+				align: command.align,
+				behavior: "auto",
+			});
+			if (currConvId && intent === "bottom") {
 				conversationScrollPositionsRef.current.delete(currConvId);
-				restoredConversationIdRef.current = currConvId;
 			}
+			if (currConvId) restoredConversationIdRef.current = currConvId;
 		}
 
 		prevMessageCountRef.current = messageCount;
@@ -4289,50 +4260,52 @@ export const InboxWorkspace = ({
 										</div>
 									)}
 									<div className={INBOX_MESSAGES_SCROLL_REGION_CLASS}>
-										<ScrollArea className="h-full">
-											<div className="space-y-1 p-5">
-												{selectedConversation.attribution?.provider ===
-												"meta_whatsapp_cloud" ? (
-													<CtwaAttributionCard
-														attribution={selectedConversation.attribution}
-														conversationId={selectedConversation.id}
-													/>
-												) : null}
-												{(() => {
-													const renderModel = selectedMessageRenderModel;
-													if (!renderModel) return null;
-													const renderItems = renderModel.items;
-													const lightboxItems = renderModel.lightboxItems;
-													const lightboxIndex = lightboxMessageId
-														? lightboxItems.findIndex(
-																(m) => m.id === lightboxMessageId,
-															)
-														: -1;
-													return (
-														<>
-															{renderItems.map((item) => {
-																if (item.kind === "date-separator") {
-																	return (
+										{(() => {
+											const renderModel = selectedMessageRenderModel;
+											if (!renderModel) return null;
+											const renderItems = renderModel.items;
+											const lightboxItems = renderModel.lightboxItems;
+											const lightboxIndex = lightboxMessageId
+												? lightboxItems.findIndex(
+														(m) => m.id === lightboxMessageId,
+													)
+												: -1;
+											return (
+												<>
+													<Virtuoso
+														ref={messageVirtuosoRef}
+														className="h-full"
+														data={renderItems}
+														followOutput="smooth"
+														increaseViewportBy={{ top: 800, bottom: 800 }}
+														initialTopMostItemIndex={Math.max(
+															0,
+															renderItems.length - 1,
+														)}
+														itemContent={(index, item) => {
+															if (index === 0) {
+																// no-op hook point for react-virtuoso's first-row measurement
+															}
+															if (item.kind === "date-separator") {
+																return (
+																	<div className="px-5">
 																		<div
-																			key={`date-${item.key}`}
 																			className={
 																				INBOX_MESSAGE_DATE_SEPARATOR_CLASS
 																			}
 																		>
 																			{item.label}
 																		</div>
-																	);
-																}
-																if (item.kind === "group") {
-																	const group = item.group;
-																	// Render the run as a single outbound/inbound
-																	// bubble wrapping a media grid. Use the last
-																	// message in the run for status + timestamp.
-																	const last =
-																		group.messages[group.messages.length - 1];
-																	return (
+																	</div>
+																);
+															}
+															if (item.kind === "group") {
+																const group = item.group;
+																const last =
+																	group.messages[group.messages.length - 1];
+																return (
+																	<div className="px-5 py-0.5">
 																		<MessageBubble
-																			key={`group-${group.messages[0].id}`}
 																			message={last}
 																			isRunStart
 																			isRunEnd
@@ -4350,62 +4323,67 @@ export const InboxWorkspace = ({
 																				/>
 																			}
 																		/>
-																	);
-																}
-																const message = item.message;
-																const { isRunEnd, isRunStart } = item;
-																return (
-																	<div key={message.id} className="space-y-1">
-																		<MessageBubble
-																			message={message}
-																			isRunStart={isRunStart}
-																			isRunEnd={isRunEnd}
-																			onOpenLightbox={
-																				message.media?.url &&
-																				(message.media.type === "image" ||
-																					message.media.type === "sticker" ||
-																					message.media.type === "video" ||
-																					message.media.type === "audio")
-																					? openLightboxMessage
-																					: undefined
-																			}
-																			onApproveDraft={handleApproveDraft}
-																			onDismissDraft={handleDismissDraft}
-																			onReply={handleReplyToMessage}
-																			onCopy={handleCopyMessage}
-																			onReact={handleReactToMessage}
-																			onForward={handleForwardMessage}
-																			onSoftDelete={handleSoftDeleteMessage}
-																		/>
-																		{flowResponseBubbleEnabled ? (
-																			<FlowResponseBubble
-																				message={message}
-																				isRunStart={false}
-																				isRunEnd={isRunEnd}
-																			/>
-																		) : null}
 																	</div>
 																);
-															})}
-															<ImageLightbox
-																open={lightboxIndex >= 0}
-																items={lightboxItems}
-																index={lightboxIndex < 0 ? 0 : lightboxIndex}
-																onOpenChange={(open) => {
-																	if (!open) setLightboxMessageId(null);
-																}}
-																onIndexChange={(i) =>
-																	setLightboxMessageId(
-																		lightboxItems[i]?.id ?? null,
-																	)
-																}
-															/>
-														</>
-													);
-												})()}
-												<div ref={messagesEndRef} aria-hidden />
-											</div>
-										</ScrollArea>
+															}
+															const message = item.message;
+															const { isRunEnd, isRunStart } = item;
+															return (
+																<div className="space-y-1 px-5 py-0.5">
+																	<MessageBubble
+																		message={message}
+																		isRunStart={isRunStart}
+																		isRunEnd={isRunEnd}
+																		onOpenLightbox={
+																			message.media?.url &&
+																			(message.media.type === "image" ||
+																				message.media.type === "sticker" ||
+																				message.media.type === "video" ||
+																				message.media.type === "audio")
+																				? openLightboxMessage
+																				: undefined
+																		}
+																		onApproveDraft={handleApproveDraft}
+																		onDismissDraft={handleDismissDraft}
+																		onReply={handleReplyToMessage}
+																		onCopy={handleCopyMessage}
+																		onReact={handleReactToMessage}
+																		onForward={handleForwardMessage}
+																		onSoftDelete={handleSoftDeleteMessage}
+																	/>
+																	{flowResponseBubbleEnabled ? (
+																		<FlowResponseBubble
+																			message={message}
+																			isRunStart={false}
+																			isRunEnd={isRunEnd}
+																		/>
+																	) : null}
+																</div>
+															);
+														}}
+														rangeChanged={({ startIndex }) => {
+															if (selectedConversation?.id) {
+																conversationScrollPositionsRef.current.set(
+																	selectedConversation.id,
+																	startIndex,
+																);
+															}
+														}}
+													/>
+													<ImageLightbox
+														open={lightboxIndex >= 0}
+														items={lightboxItems}
+														index={lightboxIndex < 0 ? 0 : lightboxIndex}
+														onOpenChange={(open) => {
+															if (!open) setLightboxMessageId(null);
+														}}
+														onIndexChange={(i) =>
+															setLightboxMessageId(lightboxItems[i]?.id ?? null)
+														}
+													/>
+												</>
+											);
+										})()}
 									</div>
 									{pendingDrafts.length > 0 ? (
 										<div className="flex-none px-4 pb-0 pt-3 space-y-2">

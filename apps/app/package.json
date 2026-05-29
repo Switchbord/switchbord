@@ -1,6 +1,6 @@
 {
 	"name": "app",
-	"version": "0.16.53",
+	"version": "0.16.54",
 	"private": true,
 	"scripts": {
 		"dev": "next dev -p 3000",
@@ -52,6 +52,7 @@
 		"react": "19.2.5",
 		"react-dom": "19.2.5",
 		"react-resizable-panels": "^4.10.0",
+		"react-virtuoso": "^4.18.7",
 		"recharts": "^3.8.1",
 		"require-in-the-middle": "8.0.1",
 		"sharp": "^0.34.5",
