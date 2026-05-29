@@ -8,6 +8,7 @@
 
 import { resolveModel, splitModelRef } from "@repo/ai";
 import { createAdminClient } from "@repo/database";
+import { captureException } from "@repo/observability/error";
 import { streamText } from "ai";
 import { NextResponse } from "next/server";
 import { requireSettingsAccess } from "@/lib/settings-auth";
@@ -121,6 +122,7 @@ export async function POST(
 			return NextResponse.json({ error: "forbidden" }, { status: 403 });
 		}
 		console.error("[agent-chat] Error:", error);
+		captureException(error);
 		return NextResponse.json({ error: "internal_error" }, { status: 500 });
 	}
 }

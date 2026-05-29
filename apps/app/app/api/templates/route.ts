@@ -1,5 +1,6 @@
 import { createAdminClient } from "@repo/database";
 import type { ParameterFormat, WaTemplateCategory } from "@repo/domain";
+import { captureException } from "@repo/observability/error";
 import { NextResponse } from "next/server";
 import {
 	categoryWaToDb,
@@ -33,6 +34,7 @@ export const GET = async () => {
 	} catch (error) {
 		const handled = authError(error);
 		if (handled) return handled;
+		captureException(error);
 		return NextResponse.json({ error: "internal_error" }, { status: 500 });
 	}
 };

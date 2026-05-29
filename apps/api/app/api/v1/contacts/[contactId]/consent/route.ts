@@ -3,6 +3,7 @@ import {
 	recordConsentEvent,
 	validateApiKey,
 } from "@repo/database";
+import { captureException } from "@repo/observability/error";
 import { securePublicApi } from "@repo/security";
 import { NextResponse } from "next/server";
 import { z } from "zod";
@@ -67,6 +68,7 @@ export const GET = async (request: Request, context: RouteContext) => {
 
 		return NextResponse.json({ history });
 	} catch (error) {
+		captureException(error);
 		return NextResponse.json(
 			{ error: error instanceof Error ? error.message : "internal_error" },
 			{ status: 500 },
@@ -133,6 +135,7 @@ export const POST = async (request: Request, context: RouteContext) => {
 
 		return NextResponse.json({ data: event }, { status: 201 });
 	} catch (error) {
+		captureException(error);
 		return NextResponse.json(
 			{ error: error instanceof Error ? error.message : "internal_error" },
 			{ status: 500 },

@@ -7,6 +7,7 @@
 
 import { auth } from "@repo/auth/server";
 import { createAdminClient } from "@repo/database";
+import { captureException } from "@repo/observability/error";
 import { NextResponse } from "next/server";
 import { resolveOperatorWorkspaceAccessForRequest } from "@/lib/operator-access";
 
@@ -74,6 +75,7 @@ export async function GET(request: Request, { params }: ThreadParams) {
 
 		if (error) {
 			console.error("[margaret-messages] Query error:", error);
+			captureException(error);
 			return NextResponse.json(
 				{ error: "messages_query_failed" },
 				{ status: 500 },
@@ -89,6 +91,7 @@ export async function GET(request: Request, { params }: ThreadParams) {
 			return NextResponse.json({ error: "forbidden" }, { status: 403 });
 		}
 		console.error("[margaret-messages] GET error:", error);
+		captureException(error);
 		return NextResponse.json({ error: "internal_error" }, { status: 500 });
 	}
 }
@@ -141,6 +144,7 @@ export async function POST(request: Request, { params }: ThreadParams) {
 
 		if (error) {
 			console.error("[margaret-messages] Insert error:", error);
+			captureException(error);
 			return NextResponse.json(
 				{ error: "messages_save_failed" },
 				{ status: 500 },
@@ -172,6 +176,7 @@ export async function POST(request: Request, { params }: ThreadParams) {
 			return NextResponse.json({ error: "forbidden" }, { status: 403 });
 		}
 		console.error("[margaret-messages] POST error:", error);
+		captureException(error);
 		return NextResponse.json({ error: "internal_error" }, { status: 500 });
 	}
 }

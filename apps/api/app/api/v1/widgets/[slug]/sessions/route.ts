@@ -1,4 +1,5 @@
 import { createWebsiteWidgetSessionForWorkspace } from "@repo/database";
+import { captureException } from "@repo/observability/error";
 import { z } from "zod";
 import { loadPublicWidget, widgetJson } from "../shared";
 
@@ -47,7 +48,8 @@ export const POST = async (
 				slug: loaded.widget.websiteWidget?.slug,
 			},
 		});
-	} catch {
+	} catch (error) {
+		captureException(error);
 		return widgetJson({ error: "session_failed" }, { status: 500 });
 	}
 };

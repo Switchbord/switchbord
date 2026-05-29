@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { auth } from "@repo/auth/server";
 import { createAdminClient } from "@repo/database";
+import { captureException } from "@repo/observability/error";
 import {
 	isAllowedType,
 	isImageType,
@@ -167,6 +168,7 @@ export const POST = async (request: Request, context: RouteContext) => {
 			return NextResponse.json({ error: "forbidden" }, { status: 403 });
 		}
 		console.error("[attachment-upload]", error);
+		captureException(error);
 		return NextResponse.json({ error: "upload_failed" }, { status: 500 });
 	}
 };

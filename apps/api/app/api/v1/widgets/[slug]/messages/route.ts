@@ -3,6 +3,7 @@ import {
 	listWebsiteWidgetMessagesForWorkspace,
 	readWebsiteWidgetSessionByTokenForWorkspace,
 } from "@repo/database";
+import { captureException } from "@repo/observability/error";
 import { z } from "zod";
 import { loadPublicWidget, widgetJson } from "../shared";
 
@@ -72,7 +73,8 @@ export const POST = async (
 			return widgetJson({ error: "session_not_found" }, { status: 404 });
 		}
 		return widgetJson({ data: message }, { status: 201 });
-	} catch {
+	} catch (error) {
+		captureException(error);
 		return widgetJson({ error: "message_failed" }, { status: 500 });
 	}
 };
@@ -123,7 +125,8 @@ export const GET = async (
 				),
 			},
 		});
-	} catch {
+	} catch (error) {
+		captureException(error);
 		return widgetJson({ error: "messages_failed" }, { status: 500 });
 	}
 };

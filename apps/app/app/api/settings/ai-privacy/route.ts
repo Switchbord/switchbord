@@ -7,6 +7,7 @@
  */
 
 import { createAdminClient } from "@repo/database";
+import { captureException } from "@repo/observability/error";
 import { NextResponse } from "next/server";
 import { requireAiProviderConfigAccess } from "@/lib/settings-auth";
 
@@ -51,6 +52,7 @@ export const GET = async () => {
 		if (error instanceof Error && error.message === "forbidden") {
 			return NextResponse.json({ error: "forbidden" }, { status: 403 });
 		}
+		captureException(error);
 		return NextResponse.json(
 			{
 				error:
@@ -125,6 +127,7 @@ export const POST = async (request: Request) => {
 			.eq("id", workspaceId);
 
 		if (error) {
+			captureException(error);
 			return NextResponse.json(
 				{ error: "ai_privacy_save_failed" },
 				{ status: 500 },
@@ -139,6 +142,7 @@ export const POST = async (request: Request) => {
 		if (error instanceof Error && error.message === "forbidden") {
 			return NextResponse.json({ error: "forbidden" }, { status: 403 });
 		}
+		captureException(error);
 		return NextResponse.json(
 			{
 				error:

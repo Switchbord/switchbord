@@ -1,5 +1,6 @@
 import { auth } from "@repo/auth/server";
 import { getGbAgentAccessDecision, getSettingsOverview } from "@repo/database";
+import { captureException } from "@repo/observability/error";
 import { NextResponse } from "next/server";
 import { resolveOperatorWorkspaceAccessForRequest } from "@/lib/operator-access";
 
@@ -88,6 +89,7 @@ export const GET = async (request: Request) => {
 		if (error instanceof Error && error.message === "forbidden") {
 			return NextResponse.json({ error: "forbidden" }, { status: 403 });
 		}
+		captureException(error);
 		return NextResponse.json(
 			{ error: "gb_agent_access_failed" },
 			{ status: 500 },

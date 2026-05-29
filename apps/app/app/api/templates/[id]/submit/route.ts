@@ -1,6 +1,7 @@
 import { createAdminClient, resolveWorkspaceSecret } from "@repo/database";
 import type { WaComponent } from "@repo/domain";
 import { waTemplateSchema } from "@repo/domain";
+import { captureException } from "@repo/observability/error";
 import { NextResponse } from "next/server";
 import {
 	categoryWaToDb,
@@ -300,6 +301,7 @@ export const POST = async (_request: Request, { params }: Params) => {
 		const handled = authError(error);
 		if (handled) return handled;
 		const message = error instanceof Error ? error.message : "internal_error";
+		captureException(error);
 		return NextResponse.json(
 			{ error: "internal_error", message },
 			{ status: 500 },

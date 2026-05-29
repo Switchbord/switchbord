@@ -7,6 +7,7 @@
  */
 
 import { executeDailyRollup } from "@repo/database";
+import { captureException } from "@repo/observability/error";
 
 export const POST = async (request: Request) => {
 	// Validate cron secret
@@ -33,6 +34,7 @@ export const POST = async (request: Request) => {
 		console.error(
 			`[daily-rollup-cron] Failed: ${error instanceof Error ? error.message : String(error)}`,
 		);
+		captureException(error);
 		return Response.json(
 			{
 				success: false,

@@ -7,6 +7,7 @@ import {
 	type RoundRobinConfig,
 	updateAssignmentRuleInSupabase,
 } from "@repo/database";
+import { captureException } from "@repo/observability/error";
 import { NextResponse } from "next/server";
 import { requireWorkspaceSettingsAccess } from "@/lib/settings-auth";
 
@@ -25,6 +26,7 @@ export const GET = async () => {
 		if (error instanceof Error && error.message === "forbidden") {
 			return NextResponse.json({ error: "forbidden" }, { status: 403 });
 		}
+		captureException(error);
 		return NextResponse.json(
 			{ error: "list_assignment_rules_failed" },
 			{ status: 500 },
@@ -72,6 +74,7 @@ export const POST = async (request: Request) => {
 		if (error instanceof Error && error.message === "forbidden") {
 			return NextResponse.json({ error: "forbidden" }, { status: 403 });
 		}
+		captureException(error);
 		return NextResponse.json(
 			{ error: "create_assignment_rule_failed" },
 			{ status: 500 },
@@ -111,6 +114,7 @@ export const PATCH = async (request: Request) => {
 		if (error instanceof Error && error.message === "forbidden") {
 			return NextResponse.json({ error: "forbidden" }, { status: 403 });
 		}
+		captureException(error);
 		return NextResponse.json(
 			{ error: "update_assignment_rule_failed" },
 			{ status: 500 },
@@ -142,6 +146,7 @@ export const DELETE = async (request: Request) => {
 		if (error instanceof Error && error.message === "forbidden") {
 			return NextResponse.json({ error: "forbidden" }, { status: 403 });
 		}
+		captureException(error);
 		return NextResponse.json(
 			{ error: "delete_assignment_rule_failed" },
 			{ status: 500 },

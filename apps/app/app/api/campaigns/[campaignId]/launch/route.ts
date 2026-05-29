@@ -1,4 +1,5 @@
 import { launchCampaign } from "@repo/database";
+import { captureException } from "@repo/observability/error";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireCampaignLaunchAccess } from "@/lib/settings-auth";
@@ -35,6 +36,7 @@ export const POST = async (
 				{ status: 400 },
 			);
 		}
+		captureException(error);
 		return NextResponse.json(
 			{
 				error: "campaign_launch_failed",

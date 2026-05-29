@@ -1,4 +1,5 @@
 import { deleteApiKey, revokeApiKey, validateApiKey } from "@repo/database";
+import { captureException } from "@repo/observability/error";
 import { securePublicApi } from "@repo/security";
 import { NextResponse } from "next/server";
 
@@ -69,6 +70,7 @@ export const DELETE = async (
 		const revoked = await revokeApiKey(keyId, internalWorkspaceId);
 		return NextResponse.json({ key: revoked });
 	} catch (error) {
+		captureException(error);
 		return NextResponse.json(
 			{
 				error: error instanceof Error ? error.message : "internal_error",

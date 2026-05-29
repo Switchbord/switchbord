@@ -4,6 +4,7 @@ import {
 	createAdminClient,
 	getGbAgentAccessDecision,
 } from "@repo/database";
+import { captureException } from "@repo/observability/error";
 import { NextResponse } from "next/server";
 import {
 	type GbAgentDraftGateRecord,
@@ -211,6 +212,7 @@ export const POST = async (_request: Request, context: RouteContext) => {
 			return NextResponse.json({ error: error.message }, { status: 400 });
 		}
 		console.error("[drafts-accept] Error:", error);
+		captureException(error);
 		return NextResponse.json({ error: "draft_accept_failed" }, { status: 500 });
 	}
 };

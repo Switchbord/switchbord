@@ -1,4 +1,5 @@
 import { createAdminClient } from "@repo/database";
+import { captureException } from "@repo/observability/error";
 import { deleteFile } from "@repo/storage";
 import { NextResponse } from "next/server";
 import { requireWorkspaceSettingsAccess } from "@/lib/settings-auth";
@@ -41,6 +42,7 @@ export const DELETE = async (
 		if (error instanceof Error && error.message === "unauthenticated")
 			return NextResponse.json({ error: "unauthenticated" }, { status: 401 });
 		console.error("[asset-delete]", error);
+		captureException(error);
 		return NextResponse.json({ error: "delete_failed" }, { status: 500 });
 	}
 };

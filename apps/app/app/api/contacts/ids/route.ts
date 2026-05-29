@@ -1,4 +1,5 @@
 import { listContactIds } from "@repo/database";
+import { captureException } from "@repo/observability/error";
 import { NextResponse } from "next/server";
 import { requireContactManagementAccess } from "@/lib/settings-auth";
 
@@ -9,6 +10,7 @@ const errorResponse = (error: unknown) => {
 	if (error instanceof Error && error.message === "forbidden") {
 		return NextResponse.json({ error: "forbidden" }, { status: 403 });
 	}
+	captureException(error);
 	return NextResponse.json(
 		{
 			error: "request_failed",

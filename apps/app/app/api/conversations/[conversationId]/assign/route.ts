@@ -6,6 +6,7 @@ import {
 	removeConversationAssigneeFromOperator,
 	unassignConversationFromOperator,
 } from "@repo/database";
+import { captureException } from "@repo/observability/error";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { resolveOperatorWorkspaceAccessForRequest } from "@/lib/operator-access";
@@ -178,6 +179,7 @@ export const PATCH = async (request: Request, context: RouteContext) => {
 			);
 		}
 		console.error("[conversation-assign] Error:", error);
+		captureException(error);
 		return NextResponse.json({ error: "assignment_failed" }, { status: 500 });
 	}
 };

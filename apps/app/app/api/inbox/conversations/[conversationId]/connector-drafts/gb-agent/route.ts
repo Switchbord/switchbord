@@ -9,6 +9,7 @@ import {
 	queueOutboxJob,
 } from "@repo/database";
 import type { Conversation, Message } from "@repo/domain";
+import { captureException } from "@repo/observability/error";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { resolveOperatorWorkspaceAccessForRequest } from "@/lib/operator-access";
@@ -589,6 +590,7 @@ export const POST = async (request: Request, context: RouteContext) => {
 			);
 		}
 		console.error("[gb-agent-draft-run-enqueue] Error:", error);
+		captureException(error);
 		return NextResponse.json(
 			{ error: "gb_agent_connector_enqueue_failed" },
 			{ status: 500 },

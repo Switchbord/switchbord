@@ -3,6 +3,7 @@ import {
 	type UpsertWhatsappFlowInput,
 	upsertWhatsappFlow,
 } from "@repo/database";
+import { captureException } from "@repo/observability/error";
 import { NextResponse } from "next/server";
 import { requireSettingsAccess } from "@/lib/settings-auth";
 
@@ -72,6 +73,7 @@ export const GET = async (_request: Request, { params }: Params) => {
 	} catch (error) {
 		const handled = authError(error);
 		if (handled) return handled;
+		captureException(error);
 		return NextResponse.json({ error: "internal_error" }, { status: 500 });
 	}
 };

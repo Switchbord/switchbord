@@ -1,4 +1,5 @@
 import { eraseContactData, exportContactData } from "@repo/database";
+import { captureException } from "@repo/observability/error";
 import { NextResponse } from "next/server";
 import { requireCustomerDataAccess } from "@/lib/settings-auth";
 
@@ -45,6 +46,7 @@ export const GET = async (
 			return NextResponse.json({ error: "contact_not_found" }, { status: 404 });
 		}
 
+		captureException(error);
 		return NextResponse.json(
 			{
 				error: error instanceof Error ? error.message : "gdpr_export_failed",
@@ -91,6 +93,7 @@ export const DELETE = async (
 			return NextResponse.json({ error: "contact_not_found" }, { status: 404 });
 		}
 
+		captureException(error);
 		return NextResponse.json(
 			{
 				error: error instanceof Error ? error.message : "gdpr_erasure_failed",

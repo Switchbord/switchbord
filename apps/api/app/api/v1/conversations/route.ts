@@ -1,4 +1,5 @@
 import { listConversations, validateApiKey } from "@repo/database";
+import { captureException } from "@repo/observability/error";
 import { securePublicApi } from "@repo/security";
 import { NextResponse } from "next/server";
 
@@ -65,6 +66,7 @@ export const GET = async (request: Request) => {
 			pagination: { limit, offset },
 		});
 	} catch (error) {
+		captureException(error);
 		return NextResponse.json(
 			{ error: error instanceof Error ? error.message : "internal_error" },
 			{ status: 500 },

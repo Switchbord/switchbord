@@ -1,5 +1,6 @@
 import { createCampaign } from "@repo/database";
 import { campaignMetadataV1Schema } from "@repo/domain";
+import { captureException } from "@repo/observability/error";
 import type { TemplateComponent } from "@repo/whatsapp";
 import { NextResponse } from "next/server";
 import { z } from "zod";
@@ -94,6 +95,7 @@ export const POST = async (request: Request) => {
 				{ status: 400 },
 			);
 		}
+		captureException(error);
 		return NextResponse.json(
 			{
 				error: "campaign_create_failed",

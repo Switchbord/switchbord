@@ -6,6 +6,7 @@ import {
 	listConversationMessages,
 	markConversationRead,
 } from "@repo/database";
+import { captureException } from "@repo/observability/error";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { formatInboxServerTimingHeader } from "@/lib/inbox-performance";
@@ -407,6 +408,7 @@ export const GET = async (request: Request, context: RouteContext) => {
 				{ status: 400 },
 			);
 		}
+		captureException(error);
 		return NextResponse.json(
 			{ error: "inbox_message_sync_failed" },
 			{ status: 500 },
@@ -576,11 +578,13 @@ export const POST = async (request: Request, context: RouteContext) => {
 					{ status: 409 },
 				);
 			}
+			captureException(error);
 			return NextResponse.json(
 				{ error: "send_failed", reason: msg },
 				{ status: 500 },
 			);
 		}
+		captureException(error);
 		return NextResponse.json({ error: "inbox_send_failed" }, { status: 500 });
 	}
 };

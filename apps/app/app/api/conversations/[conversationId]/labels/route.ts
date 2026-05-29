@@ -4,6 +4,7 @@ import {
 	getConversationLabelsInWorkspace,
 	removeLabelFromConversationInWorkspace,
 } from "@repo/database";
+import { captureException } from "@repo/observability/error";
 import { NextResponse } from "next/server";
 import { resolveOperatorWorkspaceAccessForRequest } from "@/lib/operator-access";
 
@@ -73,6 +74,7 @@ export const GET = async (_request: Request, context: RouteContext) => {
 			return NextResponse.json({ error: "invalid_id" }, { status: 400 });
 		}
 		console.error("[conversation-labels-list] Error:", error);
+		captureException(error);
 		return NextResponse.json({ error: "labels_list_failed" }, { status: 500 });
 	}
 };
@@ -114,6 +116,7 @@ export const POST = async (request: Request, context: RouteContext) => {
 			return NextResponse.json({ error: error.message }, { status: 400 });
 		}
 		console.error("[conversation-labels-add] Error:", error);
+		captureException(error);
 		return NextResponse.json({ error: "label_add_failed" }, { status: 500 });
 	}
 };
@@ -152,6 +155,7 @@ export const DELETE = async (request: Request, context: RouteContext) => {
 			return NextResponse.json({ error: error.message }, { status: 400 });
 		}
 		console.error("[conversation-labels-remove] Error:", error);
+		captureException(error);
 		return NextResponse.json({ error: "label_remove_failed" }, { status: 500 });
 	}
 };

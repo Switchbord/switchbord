@@ -1,4 +1,5 @@
 import { createAdminClient } from "@repo/database";
+import { captureException } from "@repo/observability/error";
 import { NextResponse } from "next/server";
 import { requireOperationsAccess } from "@/lib/settings-auth";
 
@@ -186,6 +187,7 @@ export const POST = async () => {
 			return NextResponse.json({ error: "forbidden" }, { status: 403 });
 		}
 		console.error("[stop-ai] kill switch failed", error);
+		captureException(error);
 		return NextResponse.json({ error: "stop_ai_failed" }, { status: 500 });
 	}
 };
