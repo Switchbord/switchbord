@@ -8,6 +8,7 @@ import {
 } from "@repo/database";
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { formatInboxServerTimingHeader } from "@/lib/inbox-performance";
 import { resolveOperatorWorkspaceAccessForRequest } from "@/lib/operator-access";
 import { verifyWorkspaceImageHeaderLinks } from "@/lib/template-image-header-verification";
 
@@ -305,6 +306,8 @@ const parseJsonBody = async (request: Request) => {
 	}
 };
 
+const routeNowMs = () => globalThis.performance?.now?.() ?? Date.now();
+
 const parseMessageSyncQuery = (request: Request) => {
 	const url = new URL(request.url);
 	const parsed = messageSyncQuerySchema.safeParse({
@@ -351,25 +354,40 @@ const parseMessageSyncQuery = (request: Request) => {
 };
 
 export const GET = async (request: Request, context: RouteContext) => {
+	const routeStartedAt = routeNowMs();
 	try {
+		const accessStartedAt = routeNowMs();
 		const { workspaceId } = await resolveInboxAccess();
+		const accessMs = routeNowMs() - accessStartedAt;
 		const { conversationId } = await context.params;
 		const normalizedConversationId = validateConversationId(conversationId);
+		const queryStartedAt = routeNowMs();
 		const query = parseMessageSyncQuery(request);
+		const queryMs = routeNowMs() - queryStartedAt;
+		const listStartedAt = routeNowMs();
 		const page = await listConversationMessages(
 			normalizedConversationId,
 			workspaceId,
 			query,
 		);
+		const listMs = routeNowMs() - listStartedAt;
+		const serverTiming = formatInboxServerTimingHeader({
+			access: accessMs,
+			query: queryMs,
+			list: listMs,
+			total: routeNowMs() - routeStartedAt,
+		});
 
 		if (!page) {
 			return NextResponse.json(
 				{ error: "conversation_not_found" },
-				{ status: 404 },
+				{ status: 404, headers: { "Server-Timing": serverTiming } },
 			);
 		}
 
-		return NextResponse.json(page);
+		return NextResponse.json(page, {
+			headers: { "Server-Timing": serverTiming },
+		});
 	} catch (error) {
 		if (error instanceof Error && error.message === "unauthenticated") {
 			return NextResponse.json({ error: "unauthenticated" }, { status: 401 });
