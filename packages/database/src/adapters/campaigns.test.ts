@@ -181,14 +181,24 @@ const createFakeAdmin = (seed: Partial<FakeDb>) => {
 		) {
 			const inserted: Row[] = [];
 			for (const row of Array.isArray(rows) ? rows : [rows]) {
-				const duplicate =
-					options?.onConflict === "campaign_id,contact_id"
-						? db.campaign_recipients.some(
-								(existing) =>
-									existing.campaign_id === row.campaign_id &&
-									existing.contact_id === row.contact_id,
-							)
-						: false;
+				let duplicate = false;
+				if (options?.onConflict === "campaign_id,contact_id") {
+					duplicate = db.campaign_recipients.some(
+						(existing) =>
+							existing.campaign_id === row.campaign_id &&
+							existing.contact_id === row.contact_id,
+					);
+				} else if (
+					this.table === "outbox_jobs" &&
+					options?.onConflict === "workspace_id,dedupe_key" &&
+					row.dedupe_key
+				) {
+					duplicate = db.outbox_jobs.some(
+						(existing) =>
+							existing.workspace_id === row.workspace_id &&
+							existing.dedupe_key === row.dedupe_key,
+					);
+				}
 				if (duplicate && options?.ignoreDuplicates) continue;
 				const insertedRow = {
 					id: row.id ?? nextId(String(this.table)),

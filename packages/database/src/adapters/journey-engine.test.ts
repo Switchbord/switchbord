@@ -105,9 +105,28 @@ class QueryBuilder {
 		return {
 			select: (_columns = "*") => ({
 				single: () => Promise.resolve({ data: clone(next), error: null }),
+				// biome-ignore lint/suspicious/noThenProperty: Supabase queries are thenable and tests emulate that surface.
+				then: (
+					resolve: (value: {
+						data: Array<Record<string, unknown>>;
+						error: null;
+					}) => unknown,
+				) =>
+					Promise.resolve({ data: [clone(next)], error: null }).then(resolve),
 			}),
 			operation: Promise.resolve({ data: null, error: null }),
 		};
+	}
+
+	upsert(
+		row: Record<string, unknown>,
+		_options?: { onConflict?: string; ignoreDuplicates?: boolean },
+	) {
+		// Fake adapter does not simulate unique-constraint conflicts; treat
+		// upsert as insert so queueOutboxJob (which now uses upsert + ON
+		// CONFLICT DO NOTHING in real Postgres) keeps producing the same
+		// outbox_jobs rows in tests.
+		return this.insert(row);
 	}
 
 	update(patch: Record<string, unknown>) {

@@ -828,35 +828,74 @@ export const recordWebhookEventRowInSupabase = async (
 		workspaceId: resolvedWorkspaceId,
 		channelId: resolvedChannelId,
 	});
+	const insertPayload = {
+		workspace_id: context.workspaceId,
+		channel_id: context.channelId ?? null,
+		direction: input.direction ?? "inbound",
+		source: input.source,
+		topic: input.topic ?? null,
+		delivery_id: input.deliveryId ?? null,
+		dedupe_key: input.dedupeKey ?? null,
+		signature_header: input.signatureHeader ?? null,
+		signature_valid: input.signatureValid ?? false,
+		request_headers: input.requestHeaders ?? {},
+		raw_body: input.rawBody ?? null,
+		payload: input.payload,
+		processing_status:
+			input.processingStatus ?? (input.signatureValid ? "processed" : "failed"),
+		attempt_count: input.attemptCount ?? 1,
+		last_error:
+			input.lastError ??
+			((input.signatureValid ?? false) ? null : "invalid_signature"),
+		processed_at:
+			input.processingStatus === "processed" ||
+			(!input.processingStatus && input.signatureValid)
+				? nowIso()
+				: null,
+		trace_id: input.traceId ?? null, // BORD-207: correlation ID
+	};
+
+	// When we have a dedupe_key, use upsert(ignoreDuplicates) so two concurrent
+	// Meta retries for the same payload don't race past findExistingWebhookEvent
+	// and crash the second INSERT on the unique constraint. The race window is
+	// small but real under burst load — Meta will retry within seconds when we
+	// return >2xx. On duplicate hit, .select() returns an empty array; we then
+	// re-load the winning row by dedupe_key. delivery_id-only paths keep the
+	// plain insert because there is no unique index on delivery_id.
+	if (input.dedupeKey) {
+		const upsertResult = await admin
+			.from("webhook_events")
+			.upsert(insertPayload, {
+				onConflict: "dedupe_key",
+				ignoreDuplicates: true,
+			})
+			.select("*");
+
+		if (upsertResult.error) {
+			throw new Error(`insert webhook event: ${upsertResult.error.message}`);
+		}
+
+		const inserted = (upsertResult.data ?? [])[0] ?? null;
+		if (inserted) {
+			return inserted;
+		}
+
+		// Duplicate — load the row that won the race.
+		const racedResult = await admin
+			.from("webhook_events")
+			.select("*")
+			.eq("dedupe_key", input.dedupeKey)
+			.single();
+		return expectData(
+			racedResult.data,
+			racedResult.error,
+			"load webhook event after dedupe-key race",
+		);
+	}
+
 	const insertResult = await admin
 		.from("webhook_events")
-		.insert({
-			workspace_id: context.workspaceId,
-			channel_id: context.channelId ?? null,
-			direction: input.direction ?? "inbound",
-			source: input.source,
-			topic: input.topic ?? null,
-			delivery_id: input.deliveryId ?? null,
-			dedupe_key: input.dedupeKey ?? null,
-			signature_header: input.signatureHeader ?? null,
-			signature_valid: input.signatureValid ?? false,
-			request_headers: input.requestHeaders ?? {},
-			raw_body: input.rawBody ?? null,
-			payload: input.payload,
-			processing_status:
-				input.processingStatus ??
-				(input.signatureValid ? "processed" : "failed"),
-			attempt_count: input.attemptCount ?? 1,
-			last_error:
-				input.lastError ??
-				((input.signatureValid ?? false) ? null : "invalid_signature"),
-			processed_at:
-				input.processingStatus === "processed" ||
-				(!input.processingStatus && input.signatureValid)
-					? nowIso()
-					: null,
-			trace_id: input.traceId ?? null, // BORD-207: correlation ID
-		})
+		.insert(insertPayload)
 		.select("*")
 		.single();
 
