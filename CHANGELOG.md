@@ -8,6 +8,12 @@ All notable repository-level releases are tracked here. Dates are derived from t
 - **perf(api):** expose safe `Server-Timing` metrics for the inbox messages sync route so network traces can distinguish auth, query parsing, list, and total handler time.
 - **test(inbox):** cover performance payload sanitization, count bucketing, debug gating, and server-timing header formatting.
 
+## v0.16.52 — 2026-05-29
+
+- **perf(inbox):** memoize message bubbles with a focused comparator so composer, lightbox, and unrelated thread state changes avoid repainting unchanged rows.
+- **perf(inbox):** stabilize common desktop and mobile message-row handlers, including draft approve/dismiss and lightbox open callbacks.
+- **test(inbox):** cover message-bubble comparator invalidation for status, media, metadata, run-boundary, override, and handler changes.
+
 ## v0.16.51 — 2026-05-28
 
 - **fix(db):** swallow benign unique-constraint races at the database layer instead of letting them surface as `ERROR  duplicate key value violates unique constraint …` lines in the Supabase logs. The three hot paths involved — `conversation_label_links` (operator clicks a label twice / two tabs), `outbox_jobs(workspace_id, dedupe_key)` (Meta retries the same webhook before the previous response lands), and `webhook_events(dedupe_key)` (two concurrent Meta deliveries race past the SELECT-before-INSERT existence check) — now use `upsert(..., { onConflict, ignoreDuplicates: true })` so PostgREST emits `ON CONFLICT DO NOTHING` and Postgres never raises 23505 in the first place.

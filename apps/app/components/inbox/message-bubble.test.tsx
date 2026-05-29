@@ -10,7 +10,12 @@ import { NextIntlClientProvider } from "next-intl";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import messages from "../../messages/en.json";
-import { FlowResponseBubble, MessageBubble } from "./message-bubble";
+import {
+	areMessageBubblePropsEqual,
+	FlowResponseBubble,
+	MessageBubble,
+	type MessageBubbleProps,
+} from "./message-bubble";
 
 const renderWithIntl = (children: ReactNode) =>
 	render(
@@ -29,6 +34,165 @@ const baseMessage = (overrides: Partial<Message> = {}): Message => ({
 	body: "Hello",
 	createdAt: "2026-04-26T12:00:00Z",
 	...overrides,
+});
+
+const baseMessageBubbleProps = (
+	overrides: Partial<MessageBubbleProps> = {},
+): MessageBubbleProps => ({
+	message: baseMessage(),
+	isRunStart: true,
+	isRunEnd: true,
+	...overrides,
+});
+
+describe("areMessageBubblePropsEqual", () => {
+	it("treats equivalent message snapshots and stable handlers as equal", () => {
+		const onCopy = () => undefined;
+		const prev = baseMessageBubbleProps({
+			onCopy,
+			message: baseMessage({
+				media: {
+					type: "image",
+					url: "https://cdn.example.com/photo.jpg",
+					caption: "Trip photo",
+					mimeType: "image/jpeg",
+				},
+				meta: {
+					clientMessageId: "local-1",
+					flowResponseRedacted: { dates: "12-19 July" },
+					mediaType: "image",
+				},
+			}),
+		});
+		const next = {
+			...prev,
+			message: baseMessage({
+				media: {
+					type: "image",
+					url: "https://cdn.example.com/photo.jpg",
+					caption: "Trip photo",
+					mimeType: "image/jpeg",
+				},
+				meta: {
+					clientMessageId: "local-1",
+					flowResponseRedacted: { dates: "12-19 July" },
+					mediaType: "image",
+				},
+			}),
+		};
+
+		expect(areMessageBubblePropsEqual(prev, next)).toBe(true);
+	});
+
+	it.each([
+		["id", { id: "msg-2" }],
+		["body", { body: "Updated" }],
+		["direction", { direction: "outbound" as const }],
+		["deliveryStatus", { deliveryStatus: "read" as const }],
+		["sendMode", { sendMode: "template" as const }],
+		["authorLabel", { authorLabel: "Agent" }],
+		["createdAt", { createdAt: "2026-04-26T12:01:00Z" }],
+		["providerMessageId", { providerMessageId: "wamid.123" }],
+		["templateName", { templateName: "welcome" }],
+	])("re-renders when %s changes", (_field, messageOverrides) => {
+		const prev = baseMessageBubbleProps();
+		const next = baseMessageBubbleProps({
+			message: baseMessage(messageOverrides),
+		});
+
+		expect(areMessageBubblePropsEqual(prev, next)).toBe(false);
+	});
+
+	it.each([
+		["deletedAt", { deletedAt: "2026-04-28T10:05:00.000Z" }],
+		["deletedBy", { deletedBy: "operator-1" }],
+		["errorCode", { errorCode: "131047" }],
+		["interactiveReplyId", { interactiveReplyId: "button-1" }],
+		["mediaType", { mediaType: "unsupported" }],
+		["clientMessageId", { clientMessageId: "local-2" }],
+		["client_message_id", { client_message_id: "local-3" }],
+		["replyKind", { replyKind: "interactive_flow" }],
+		["flowResponseRedacted", { flowResponseRedacted: { party: "2 adults" } }],
+		["flowResponseParseError", { flowResponseParseError: "bad-json" }],
+		[
+			"reactionTargetProviderMessageId",
+			{ reactionTargetProviderMessageId: "wamid.target" },
+		],
+		["reactionEmoji", { reactionEmoji: "👍" }],
+	])("re-renders when meta.%s changes", (_field, meta) => {
+		const prev = baseMessageBubbleProps();
+		const next = baseMessageBubbleProps({
+			message: baseMessage({ meta }),
+		});
+
+		expect(areMessageBubblePropsEqual(prev, next)).toBe(false);
+	});
+
+	it.each([
+		["type", { type: "video" as const }],
+		["url", { url: "https://cdn.example.com/updated.jpg" }],
+		["s3Key", { s3Key: "media/updated" }],
+		["mimeType", { mimeType: "image/png" }],
+		["sha256", { sha256: "abc123" }],
+		["caption", { caption: "Updated caption" }],
+		["filename", { filename: "updated.pdf" }],
+		["sizeBytes", { sizeBytes: 1024 }],
+	])("re-renders when media.%s changes", (_field, mediaOverrides) => {
+		const prev = baseMessageBubbleProps({
+			message: baseMessage({
+				media: {
+					type: "image",
+					url: "https://cdn.example.com/photo.jpg",
+				},
+			}),
+		});
+		const next = baseMessageBubbleProps({
+			message: baseMessage({
+				media: {
+					type: "image",
+					url: "https://cdn.example.com/photo.jpg",
+					...mediaOverrides,
+				},
+			}),
+		});
+
+		expect(areMessageBubblePropsEqual(prev, next)).toBe(false);
+	});
+
+	it("re-renders when run flags, media override, or handler identities change", () => {
+		const handler = () => undefined;
+		const mediaOverride = <div>grid</div>;
+		const prev = baseMessageBubbleProps({
+			onApproveDraft: handler,
+			onDismissDraft: handler,
+			onReply: handler,
+			onCopy: handler,
+			onReact: handler,
+			onForward: handler,
+			onSoftDelete: handler,
+			onOpenLightbox: handler,
+			mediaOverride,
+		});
+
+		expect(
+			areMessageBubblePropsEqual(prev, { ...prev, isRunStart: false }),
+		).toBe(false);
+		expect(areMessageBubblePropsEqual(prev, { ...prev, isRunEnd: false })).toBe(
+			false,
+		);
+		expect(
+			areMessageBubblePropsEqual(prev, {
+				...prev,
+				mediaOverride: <div>grid</div>,
+			}),
+		).toBe(false);
+		expect(
+			areMessageBubblePropsEqual(prev, {
+				...prev,
+				onCopy: () => undefined,
+			}),
+		).toBe(false);
+	});
 });
 
 describe("MessageBubble", () => {

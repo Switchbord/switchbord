@@ -335,6 +335,9 @@ const MobileMessageList = ({
 	const [lightboxMessageId, setLightboxMessageId] = useState<string | null>(
 		null,
 	);
+	const openLightboxMessage = useCallback((messageId: string) => {
+		setLightboxMessageId(messageId);
+	}, []);
 	const renderModel = useMemo(
 		() => buildMessageRenderModel(conversation.messages, { sameRun }),
 		[conversation.messages],
@@ -369,7 +372,7 @@ const MobileMessageList = ({
 							mediaOverride={
 								<MediaGrid
 									messages={group.messages}
-									onOpenAt={(i) => setLightboxMessageId(group.messages[i].id)}
+									onOpenMessage={openLightboxMessage}
 								/>
 							}
 						/>
@@ -389,7 +392,7 @@ const MobileMessageList = ({
 									msg.media.type === "sticker" ||
 									msg.media.type === "video" ||
 									msg.media.type === "audio")
-									? () => setLightboxMessageId(msg.id)
+									? openLightboxMessage
 									: undefined
 							}
 						/>
