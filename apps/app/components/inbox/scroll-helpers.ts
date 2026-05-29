@@ -16,6 +16,10 @@ export interface ScrollViewportMetrics {
 
 export type MessagePaneScrollIntent = "bottom" | "preserve" | "restore";
 
+export type VirtualizedScrollCommand =
+	| { readonly align: "end"; readonly index: "LAST" }
+	| { readonly align: "start"; readonly index: number };
+
 export interface MessagePaneScrollIntentInput {
 	readonly previousConversationId: string | null;
 	readonly currentConversationId: string | null;
@@ -84,4 +88,18 @@ export const findRadixViewport = (node: Element | null): HTMLElement | null => {
 	if (!node) return null;
 	const el = node.closest("[data-radix-scroll-area-viewport]");
 	return (el as HTMLElement | null) ?? null;
+};
+
+export const resolveVirtualizedScrollCommand = ({
+	intent,
+	rememberedIndex,
+}: {
+	readonly intent: MessagePaneScrollIntent;
+	readonly rememberedIndex?: number;
+}): VirtualizedScrollCommand | null => {
+	if (intent === "bottom") return { index: "LAST", align: "end" };
+	if (intent === "restore" && typeof rememberedIndex === "number") {
+		return { index: Math.max(0, Math.floor(rememberedIndex)), align: "start" };
+	}
+	return null;
 };

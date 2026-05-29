@@ -3,6 +3,7 @@ import {
 	isWithinBottomThreshold,
 	NEAR_BOTTOM_THRESHOLD_PX,
 	resolveMessagePaneScrollIntent,
+	resolveVirtualizedScrollCommand,
 } from "./scroll-helpers";
 
 describe("isWithinBottomThreshold", () => {
@@ -139,5 +140,34 @@ describe("resolveMessagePaneScrollIntent", () => {
 				},
 			}),
 		).toBe("bottom");
+	});
+});
+
+describe("resolveVirtualizedScrollCommand", () => {
+	it("maps bottom intent to the virtualized last item", () => {
+		expect(resolveVirtualizedScrollCommand({ intent: "bottom" })).toEqual({
+			index: "LAST",
+			align: "end",
+		});
+	});
+
+	it("maps restore intent to a clamped remembered item index", () => {
+		expect(
+			resolveVirtualizedScrollCommand({
+				intent: "restore",
+				rememberedIndex: 12.8,
+			}),
+		).toEqual({ index: 12, align: "start" });
+		expect(
+			resolveVirtualizedScrollCommand({
+				intent: "restore",
+				rememberedIndex: -4,
+			}),
+		).toEqual({ index: 0, align: "start" });
+	});
+
+	it("does not issue a command for preserve intent or restore without memory", () => {
+		expect(resolveVirtualizedScrollCommand({ intent: "preserve" })).toBeNull();
+		expect(resolveVirtualizedScrollCommand({ intent: "restore" })).toBeNull();
 	});
 });

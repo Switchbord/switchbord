@@ -2,6 +2,12 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.16.54 — 2026-05-29
+
+- **perf(inbox):** virtualize the desktop selected conversation message history with `react-virtuoso`, rendering only the visible message rows plus overscan on long threads.
+- **perf(inbox):** preserve bottom-stick and remembered-position behavior with virtualized scroll commands while keeping lightbox and media-group rendering intact.
+- **test(inbox):** cover virtualized scroll-command mapping for bottom, restore, and preserve intents.
+
 ## v0.16.53 — 2026-05-29
 
 - **perf(inbox):** add opt-in debug timing for selected-thread render-model construction and cache-disabled direct message fetch/apply phases without logging workspace, conversation, contact, phone, email, name, or body values.
