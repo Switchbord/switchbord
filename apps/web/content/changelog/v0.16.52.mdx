@@ -1,0 +1,12 @@
+---
+title: v0.16.52
+date: 2026-05-29
+version: v0.16.52
+summary: Memoizes inbox message bubbles to reduce row render fan-out.
+---
+
+## Inbox responsiveness
+
+- Memoizes message bubbles with a focused comparator so unchanged rows avoid repainting during unrelated composer, lightbox, and realtime state changes.
+- Stabilizes common desktop and mobile row handlers for draft actions and lightbox opening.
+- Adds comparator coverage for delivery status, media, metadata, run-boundary, override, and handler changes.
