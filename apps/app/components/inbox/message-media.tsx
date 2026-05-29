@@ -331,10 +331,10 @@ export const MessageMedia = ({ media, onOpenLightbox }: MessageMediaProps) => {
 
 export interface MediaGridProps {
 	readonly messages: readonly Message[];
-	readonly onOpenAt?: (messageIndex: number) => void;
+	readonly onOpenMessage?: (messageId: string) => void;
 }
 
-export const MediaGrid = ({ messages, onOpenAt }: MediaGridProps) => {
+export const MediaGrid = ({ messages, onOpenMessage }: MediaGridProps) => {
 	// 2 images → 2 cols, 3 → 3 cols, 4+ → 4 cols.
 	const cols = messages.length === 2 ? 2 : messages.length === 3 ? 3 : 4;
 	const gridStyle = {
@@ -345,11 +345,14 @@ export const MediaGrid = ({ messages, onOpenAt }: MediaGridProps) => {
 			className="grid gap-0.5 overflow-hidden rounded-lg border border-border bg-border"
 			style={{ ...gridStyle, maxWidth: 320 }}
 		>
-			{messages.map((message, i) => {
+			{messages.map((message) => {
 				if (!message.media?.url) return null;
-				const Frame = onOpenAt ? "button" : "a";
-				const frameProps = onOpenAt
-					? ({ type: "button", onClick: () => onOpenAt(i) } as const)
+				const Frame = onOpenMessage ? "button" : "a";
+				const frameProps = onOpenMessage
+					? ({
+							type: "button",
+							onClick: () => onOpenMessage(message.id),
+						} as const)
 					: ({
 							href: message.media.url,
 							target: "_blank",

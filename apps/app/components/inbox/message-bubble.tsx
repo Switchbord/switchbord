@@ -46,7 +46,7 @@ import {
 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import type { ReactNode } from "react";
-import { useEffect, useState } from "react";
+import { memo, useEffect, useState } from "react";
 import { getFlowResponseEntries } from "@/lib/inbox-flow-response";
 import { MessageMedia } from "./message-media";
 
@@ -196,7 +196,7 @@ export interface MessageBubbleProps {
 	readonly isRunStart: boolean;
 	/** True if the next message in the list is from the same sender within a short window. */
 	readonly isRunEnd: boolean;
-	readonly onOpenLightbox?: () => void;
+	readonly onOpenLightbox?: (messageId: string) => void;
 	readonly onApproveDraft?: (messageId: string) => void;
 	readonly onDismissDraft?: (messageId: string) => void;
 	readonly onReply?: (message: Message) => void;
@@ -208,7 +208,81 @@ export interface MessageBubbleProps {
 	readonly mediaOverride?: ReactNode;
 }
 
-export const MessageBubble = ({
+type MessageMeta = NonNullable<Message["meta"]>;
+type MessageMediaValue = NonNullable<Message["media"]>;
+
+const stringifyComparableValue = (value: unknown): string => {
+	if (value === undefined) return "";
+	try {
+		return JSON.stringify(value) ?? "";
+	} catch {
+		return String(value);
+	}
+};
+
+const areMessageMetaFieldsEqual = (
+	prev?: MessageMeta,
+	next?: MessageMeta,
+): boolean =>
+	prev?.deletedAt === next?.deletedAt &&
+	prev?.deletedBy === next?.deletedBy &&
+	prev?.errorCode === next?.errorCode &&
+	prev?.interactiveReplyId === next?.interactiveReplyId &&
+	prev?.mediaType === next?.mediaType &&
+	prev?.clientMessageId === next?.clientMessageId &&
+	prev?.client_message_id === next?.client_message_id &&
+	prev?.replyKind === next?.replyKind &&
+	stringifyComparableValue(prev?.flowResponseRedacted) ===
+		stringifyComparableValue(next?.flowResponseRedacted) &&
+	prev?.flowResponseParseError === next?.flowResponseParseError &&
+	prev?.reactionTargetProviderMessageId ===
+		next?.reactionTargetProviderMessageId &&
+	prev?.reactionEmoji === next?.reactionEmoji;
+
+const areMessageMediaFieldsEqual = (
+	prev?: MessageMediaValue,
+	next?: MessageMediaValue,
+): boolean =>
+	prev?.type === next?.type &&
+	prev?.url === next?.url &&
+	prev?.s3Key === next?.s3Key &&
+	prev?.mimeType === next?.mimeType &&
+	prev?.sha256 === next?.sha256 &&
+	prev?.caption === next?.caption &&
+	prev?.filename === next?.filename &&
+	prev?.sizeBytes === next?.sizeBytes;
+
+const areMessageBubbleMessagesEqual = (prev: Message, next: Message): boolean =>
+	prev.id === next.id &&
+	prev.body === next.body &&
+	prev.direction === next.direction &&
+	prev.deliveryStatus === next.deliveryStatus &&
+	prev.sendMode === next.sendMode &&
+	prev.authorLabel === next.authorLabel &&
+	prev.createdAt === next.createdAt &&
+	prev.providerMessageId === next.providerMessageId &&
+	prev.templateName === next.templateName &&
+	areMessageMetaFieldsEqual(prev.meta, next.meta) &&
+	areMessageMediaFieldsEqual(prev.media, next.media);
+
+export const areMessageBubblePropsEqual = (
+	prev: MessageBubbleProps,
+	next: MessageBubbleProps,
+): boolean =>
+	prev.isRunStart === next.isRunStart &&
+	prev.isRunEnd === next.isRunEnd &&
+	prev.mediaOverride === next.mediaOverride &&
+	prev.onOpenLightbox === next.onOpenLightbox &&
+	prev.onApproveDraft === next.onApproveDraft &&
+	prev.onDismissDraft === next.onDismissDraft &&
+	prev.onReply === next.onReply &&
+	prev.onCopy === next.onCopy &&
+	prev.onReact === next.onReact &&
+	prev.onForward === next.onForward &&
+	prev.onSoftDelete === next.onSoftDelete &&
+	areMessageBubbleMessagesEqual(prev.message, next.message);
+
+const MessageBubbleComponent = ({
 	message,
 	isRunStart,
 	isRunEnd,
@@ -319,7 +393,9 @@ export const MessageBubble = ({
 					{message.media ? (
 						<MessageMedia
 							media={message.media}
-							onOpenLightbox={onOpenLightbox}
+							onOpenLightbox={
+								onOpenLightbox ? () => onOpenLightbox(message.id) : undefined
+							}
 						/>
 					) : null}
 					{isRunEnd ? (
@@ -461,7 +537,9 @@ export const MessageBubble = ({
 					<div className={textAfterMedia ? "mb-1.5" : ""}>
 						<MessageMedia
 							media={message.media}
-							onOpenLightbox={onOpenLightbox}
+							onOpenLightbox={
+								onOpenLightbox ? () => onOpenLightbox(message.id) : undefined
+							}
 						/>
 					</div>
 				) : null}
@@ -532,6 +610,12 @@ export const MessageBubble = ({
 		</div>
 	);
 };
+
+export const MessageBubble = memo(
+	MessageBubbleComponent,
+	areMessageBubblePropsEqual,
+);
+MessageBubble.displayName = "MessageBubble";
 
 // --- Run helpers --------------------------------------------------------
 

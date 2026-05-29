@@ -1306,6 +1306,9 @@ export const InboxWorkspace = ({
 	const [lightboxMessageId, setLightboxMessageId] = useState<string | null>(
 		null,
 	);
+	const openLightboxMessage = useCallback((messageId: string) => {
+		setLightboxMessageId(messageId);
+	}, []);
 
 	const visibleConversations = useMemo(
 		() => getInboxVisibleConversations(localConversations, { groupsOnly }),
@@ -3181,6 +3184,12 @@ export const InboxWorkspace = ({
 		},
 		[refreshConversations],
 	);
+	const handleApproveDraft = useCallback(
+		(messageId: string) => {
+			void approveDraft(messageId);
+		},
+		[approveDraft],
+	);
 
 	const dismissDraft = useCallback(
 		async (messageId: string) => {
@@ -3201,6 +3210,12 @@ export const InboxWorkspace = ({
 			}
 		},
 		[refreshConversations],
+	);
+	const handleDismissDraft = useCallback(
+		(messageId: string) => {
+			void dismissDraft(messageId);
+		},
+		[dismissDraft],
 	);
 
 	const _editDraft = useCallback(
@@ -4310,12 +4325,8 @@ export const InboxWorkspace = ({
 																			message={last}
 																			isRunStart
 																			isRunEnd
-																			onApproveDraft={(id) =>
-																				void approveDraft(id)
-																			}
-																			onDismissDraft={(id) =>
-																				void dismissDraft(id)
-																			}
+																			onApproveDraft={handleApproveDraft}
+																			onDismissDraft={handleDismissDraft}
 																			onReply={handleReplyToMessage}
 																			onCopy={handleCopyMessage}
 																			onReact={handleReactToMessage}
@@ -4324,11 +4335,7 @@ export const InboxWorkspace = ({
 																			mediaOverride={
 																				<MediaGrid
 																					messages={group.messages}
-																					onOpenAt={(i) =>
-																						setLightboxMessageId(
-																							group.messages[i].id,
-																						)
-																					}
+																					onOpenMessage={openLightboxMessage}
 																				/>
 																			}
 																		/>
@@ -4348,16 +4355,11 @@ export const InboxWorkspace = ({
 																					message.media.type === "sticker" ||
 																					message.media.type === "video" ||
 																					message.media.type === "audio")
-																					? () =>
-																							setLightboxMessageId(message.id)
+																					? openLightboxMessage
 																					: undefined
 																			}
-																			onApproveDraft={(id) =>
-																				void approveDraft(id)
-																			}
-																			onDismissDraft={(id) =>
-																				void dismissDraft(id)
-																			}
+																			onApproveDraft={handleApproveDraft}
+																			onDismissDraft={handleDismissDraft}
 																			onReply={handleReplyToMessage}
 																			onCopy={handleCopyMessage}
 																			onReact={handleReactToMessage}
