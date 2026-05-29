@@ -842,8 +842,7 @@ export const recordWebhookEventRowInSupabase = async (
 		raw_body: input.rawBody ?? null,
 		payload: input.payload,
 		processing_status:
-			input.processingStatus ??
-			(input.signatureValid ? "processed" : "failed"),
+			input.processingStatus ?? (input.signatureValid ? "processed" : "failed"),
 		attempt_count: input.attemptCount ?? 1,
 		last_error:
 			input.lastError ??
@@ -873,9 +872,7 @@ export const recordWebhookEventRowInSupabase = async (
 			.select("*");
 
 		if (upsertResult.error) {
-			throw new Error(
-				`insert webhook event: ${upsertResult.error.message}`,
-			);
+			throw new Error(`insert webhook event: ${upsertResult.error.message}`);
 		}
 
 		const inserted = (upsertResult.data ?? [])[0] ?? null;

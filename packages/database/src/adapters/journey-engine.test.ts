@@ -105,6 +105,7 @@ class QueryBuilder {
 		return {
 			select: (_columns = "*") => ({
 				single: () => Promise.resolve({ data: clone(next), error: null }),
+				// biome-ignore lint/suspicious/noThenProperty: Supabase queries are thenable and tests emulate that surface.
 				then: (
 					resolve: (value: {
 						data: Array<Record<string, unknown>>;

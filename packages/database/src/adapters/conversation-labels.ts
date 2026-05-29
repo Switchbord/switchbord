@@ -171,18 +171,16 @@ export const addLabelToConversation = async (
 	// the app then has to swallow. This keeps Postgres logs clean during the
 	// natural "click label twice / two tabs / retry" cases.
 	// biome-ignore lint/suspicious/noExplicitAny: Supabase dynamic query builder
-	const result = await (admin as any)
-		.from("conversation_label_links")
-		.upsert(
-			{
-				conversation_id: conversationId,
-				label_id: labelId,
-			},
-			{
-				onConflict: "conversation_id,label_id",
-				ignoreDuplicates: true,
-			},
-		);
+	const result = await (admin as any).from("conversation_label_links").upsert(
+		{
+			conversation_id: conversationId,
+			label_id: labelId,
+		},
+		{
+			onConflict: "conversation_id,label_id",
+			ignoreDuplicates: true,
+		},
+	);
 
 	if (result.error) {
 		throw new Error(`add label to conversation: ${result.error.message}`);
