@@ -2,6 +2,12 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.16.53 — 2026-05-29
+
+- **perf(inbox):** add opt-in debug timing for selected-thread render-model construction and cache-disabled direct message fetch/apply phases without logging workspace, conversation, contact, phone, email, name, or body values.
+- **perf(api):** expose safe `Server-Timing` metrics for the inbox messages sync route so network traces can distinguish auth, query parsing, list, and total handler time.
+- **test(inbox):** cover performance payload sanitization, count bucketing, debug gating, and server-timing header formatting.
+
 ## v0.16.52 — 2026-05-29
 
 - **perf(inbox):** memoize message bubbles with a focused comparator so composer, lightbox, and unrelated thread state changes avoid repainting unchanged rows.

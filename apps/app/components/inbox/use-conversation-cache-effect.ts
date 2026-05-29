@@ -22,6 +22,11 @@ import { getConversationMessagesFromCache } from "@/lib/inbox-cache/messages";
 import { captureCacheEvent } from "@/lib/inbox-cache/posthog";
 import type { InboxCacheStore } from "@/lib/inbox-cache/types";
 import { _internals as cachedConversationInternals } from "@/lib/inbox-cache/use-cached-conversation";
+import {
+	bucketInboxPerformanceCount,
+	captureInboxPerformance,
+	getInboxPerformanceNow,
+} from "@/lib/inbox-performance";
 
 const DIVERGENCE_THROTTLE_MS = 60_000;
 // BORD-512/BORD-513 P1: selection-effect freshness gate. If we last
@@ -79,10 +84,14 @@ const messagesPropertyBucket = (count: number): string => {
 	return "201+";
 };
 
-const nowMs = () =>
-	typeof performance !== "undefined" && typeof performance.now === "function"
-		? performance.now()
-		: Date.now();
+const nowMs = getInboxPerformanceNow;
+
+type FetchSelectedThreadMessagesResult = {
+	readonly messages: readonly Message[];
+	readonly fetchMs: number;
+	readonly jsonMs: number;
+	readonly totalMs: number;
+};
 
 const fetchSelectedThreadMessages = async ({
 	conversationId,
@@ -90,22 +99,50 @@ const fetchSelectedThreadMessages = async ({
 }: {
 	readonly conversationId: string;
 	readonly fetchImpl?: typeof fetch;
-}): Promise<readonly Message[]> => {
+}): Promise<FetchSelectedThreadMessagesResult> => {
+	const totalStartedAt = nowMs();
 	const url = `/api/inbox/conversations/${encodeURIComponent(
 		conversationId,
 	)}/messages?limit=${DEFAULT_THREAD_HISTORY_LIMIT}`;
 	let response: Response;
+	let fetchMs = 0;
 	try {
+		const fetchStartedAt = nowMs();
 		response = await (fetchImpl ?? fetch)(url, { cache: "no-store" });
+		fetchMs = nowMs() - fetchStartedAt;
 	} catch {
-		return [];
+		return {
+			messages: [],
+			fetchMs,
+			jsonMs: 0,
+			totalMs: nowMs() - totalStartedAt,
+		};
 	}
-	if (!response.ok) return [];
+	if (!response.ok) {
+		return {
+			messages: [],
+			fetchMs,
+			jsonMs: 0,
+			totalMs: nowMs() - totalStartedAt,
+		};
+	}
 	try {
+		const jsonStartedAt = nowMs();
 		const payload = (await response.json()) as MessageHistoryPayload;
-		return payload.messages ?? [];
+		const jsonMs = nowMs() - jsonStartedAt;
+		return {
+			messages: payload.messages ?? [],
+			fetchMs,
+			jsonMs,
+			totalMs: nowMs() - totalStartedAt,
+		};
 	} catch {
-		return [];
+		return {
+			messages: [],
+			fetchMs,
+			jsonMs: 0,
+			totalMs: nowMs() - totalStartedAt,
+		};
 	}
 };
 
@@ -408,12 +445,26 @@ export const useConversationCacheEffect = (
 			if (!isCurrent()) return;
 
 			if (!flags.enabled && !flags.metrics) {
-				const messages = await fetchSelectedThreadMessages({
+				const directFetch = await fetchSelectedThreadMessages({
 					conversationId: scope.conversationId,
 					fetchImpl,
 				});
+				const messages = directFetch.messages;
+				captureInboxPerformance("inbox_thread_direct_fetch", {
+					phase: "direct_network",
+					fetch_ms: Math.round(directFetch.fetchMs),
+					json_ms: Math.round(directFetch.jsonMs),
+					total_ms: Math.round(directFetch.totalMs),
+					message_count_bucket: bucketInboxPerformanceCount(messages.length),
+				});
 				if (!isCurrent() || messages.length === 0) return;
+				const applyStartedAt = nowMs();
 				applyRef.current(scope.conversationId, messages);
+				captureInboxPerformance("inbox_thread_state_apply", {
+					phase: "direct_network",
+					duration_ms: Math.round(nowMs() - applyStartedAt),
+					message_count_bucket: bucketInboxPerformanceCount(messages.length),
+				});
 				captureCacheEvent("inbox_thread_direct_network_apply", {
 					workspace_id: scope.workspaceId,
 					reason: "cache_disabled",

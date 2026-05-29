@@ -116,6 +116,11 @@ import {
 } from "@/lib/inbox-cache";
 import { useInboxShortcuts } from "@/lib/inbox-keyboard-shortcuts";
 import {
+	bucketInboxPerformanceCount,
+	captureInboxPerformance,
+	getInboxPerformanceNow,
+} from "@/lib/inbox-performance";
+import {
 	buildMsnPopupNotification,
 	buildNotificationConversationForRealtimeCandidate,
 	canNotifyOperatorForConversation,
@@ -1546,20 +1551,26 @@ export const InboxWorkspace = ({
 			),
 		[groupsOnly, localConversations, visibleConversations, selectedId],
 	);
-	const selectedMessageRenderModel = useMemo(
-		() =>
-			selectedConversation
-				? buildMessageRenderModel(
-						selectedConversation.messages.map(withLocalMessageMetadata),
-						{ sameRun },
-					)
-				: null,
-		[
-			selectedConversation?.id,
-			selectedConversation?.messages,
-			withLocalMessageMetadata,
-		],
-	);
+	const selectedMessageRenderModel = useMemo(() => {
+		if (!selectedConversation) return null;
+		const startedAt = getInboxPerformanceNow();
+		const model = buildMessageRenderModel(
+			selectedConversation.messages.map(withLocalMessageMetadata),
+			{ sameRun },
+		);
+		captureInboxPerformance("inbox_render_model", {
+			phase: "selected_thread",
+			duration_ms: Math.round(getInboxPerformanceNow() - startedAt),
+			message_count_bucket: bucketInboxPerformanceCount(
+				selectedConversation.messages.length,
+			),
+		});
+		return model;
+	}, [
+		selectedConversation?.id,
+		selectedConversation?.messages,
+		withLocalMessageMetadata,
+	]);
 	const selectedConversationAssigneeIds = useMemo(
 		() =>
 			selectedConversation?.assignees?.map((operator) => operator.id) ??
