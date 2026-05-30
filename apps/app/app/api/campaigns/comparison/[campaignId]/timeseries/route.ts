@@ -1,4 +1,5 @@
 import { getCampaignTimeSeries } from "@repo/database";
+import { captureException } from "@repo/observability/error";
 import { NextResponse } from "next/server";
 import { requireSettingsAccess } from "@/lib/settings-auth";
 
@@ -27,6 +28,7 @@ export const GET = async (
 				{ status: error.message === "unauthenticated" ? 401 : 403 },
 			);
 		}
+		captureException(error);
 		return NextResponse.json(
 			{
 				error: "campaign_timeseries_failed",

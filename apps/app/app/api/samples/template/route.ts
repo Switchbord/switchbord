@@ -4,6 +4,7 @@
 // Only inserts if the workspace has zero templates (idempotent).
 
 import { insertSampleTemplate } from "@repo/database";
+import { captureException } from "@repo/observability/error";
 import { NextResponse } from "next/server";
 import { requireSettingsAccess } from "@/lib/settings-auth";
 
@@ -21,6 +22,7 @@ export const POST = async () => {
 			return NextResponse.json({ error: "forbidden" }, { status: 403 });
 		}
 
+		captureException(error);
 		return NextResponse.json({ error: "sample_seed_failed" }, { status: 500 });
 	}
 };

@@ -6,6 +6,7 @@ import {
 	searchWorkspaceSavedReplies,
 	updateWorkspaceSavedReply,
 } from "@repo/database";
+import { captureException } from "@repo/observability/error";
 import { NextResponse } from "next/server";
 import { resolveOperatorWorkspaceAccessForRequest } from "@/lib/operator-access";
 
@@ -51,6 +52,7 @@ export const GET = async (request: Request) => {
 			return NextResponse.json({ error: "forbidden" }, { status: 403 });
 		}
 		console.error("[saved-replies-list] Error:", error);
+		captureException(error);
 		return NextResponse.json(
 			{ error: "saved_replies_list_failed" },
 			{ status: 500 },
@@ -121,6 +123,7 @@ export const POST = async (request: Request) => {
 			return NextResponse.json({ error: "shortcut_exists" }, { status: 409 });
 		}
 		console.error("[saved-replies-create] Error:", error);
+		captureException(error);
 		return NextResponse.json(
 			{ error: "saved_reply_create_failed" },
 			{ status: 500 },
@@ -202,6 +205,7 @@ export const PATCH = async (request: Request) => {
 			return NextResponse.json({ error: "shortcut_exists" }, { status: 409 });
 		}
 		console.error("[saved-replies-update] Error:", error);
+		captureException(error);
 		return NextResponse.json(
 			{ error: "saved_reply_update_failed" },
 			{ status: 500 },
@@ -237,6 +241,7 @@ export const DELETE = async (request: Request) => {
 			return NextResponse.json({ error: "forbidden" }, { status: 403 });
 		}
 		console.error("[saved-replies-delete] Error:", error);
+		captureException(error);
 		return NextResponse.json(
 			{ error: "saved_reply_delete_failed" },
 			{ status: 500 },

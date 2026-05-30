@@ -4,6 +4,7 @@
  * POST → saves groq-api-key to Vault, returns same shape
  */
 import { createAdminClient, updateWorkspaceSecrets } from "@repo/database";
+import { captureException } from "@repo/observability/error";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireAiProviderConfigAccess } from "@/lib/settings-auth";
@@ -60,6 +61,7 @@ export const GET = async () => {
 			return NextResponse.json({ error: "unauthenticated" }, { status: 401 });
 		if (error instanceof Error && error.message === "forbidden")
 			return NextResponse.json({ error: "forbidden" }, { status: 403 });
+		captureException(error);
 		return NextResponse.json(
 			{ error: "groq_settings_fetch_failed" },
 			{ status: 500 },
@@ -83,6 +85,7 @@ export const POST = async (request: Request) => {
 			return NextResponse.json({ error: "unauthenticated" }, { status: 401 });
 		if (error instanceof Error && error.message === "forbidden")
 			return NextResponse.json({ error: "forbidden" }, { status: 403 });
+		captureException(error);
 		return NextResponse.json(
 			{ error: "groq_settings_save_failed" },
 			{ status: 500 },

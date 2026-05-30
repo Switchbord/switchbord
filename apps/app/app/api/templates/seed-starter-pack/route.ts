@@ -19,6 +19,7 @@
 // ---------------------------------------------------------------------------
 
 import { createAdminClient, resolveWorkspaceSecret } from "@repo/database";
+import { captureException } from "@repo/observability/error";
 import {
 	createMetaTemplate,
 	MetaApiError,
@@ -321,6 +322,7 @@ export const POST = async () => {
 		const handled = authError(error);
 		if (handled) return handled;
 		const message = error instanceof Error ? error.message : "internal_error";
+		captureException(error);
 		return NextResponse.json(
 			{ error: "internal_error", message },
 			{ status: 500 },

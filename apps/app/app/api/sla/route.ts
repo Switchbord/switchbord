@@ -8,6 +8,7 @@ import {
 	listSLAPolicies,
 	markFirstResponseInWorkspace,
 } from "@repo/database";
+import { captureException } from "@repo/observability/error";
 import { NextResponse } from "next/server";
 import { resolveOperatorWorkspaceAccessForRequest } from "@/lib/operator-access";
 
@@ -63,6 +64,7 @@ export const GET = async (request: Request) => {
 			return NextResponse.json({ error: "forbidden" }, { status: 403 });
 		}
 		console.error("[sla-list] Error:", error);
+		captureException(error);
 		return NextResponse.json({ error: "sla_list_failed" }, { status: 500 });
 	}
 };
@@ -152,6 +154,7 @@ export const POST = async (request: Request) => {
 			return NextResponse.json({ error: "forbidden" }, { status: 403 });
 		}
 		console.error("[sla-create] Error:", error);
+		captureException(error);
 		return NextResponse.json(
 			{ error: "sla_operation_failed" },
 			{ status: 500 },
@@ -187,6 +190,7 @@ export const DELETE = async (request: Request) => {
 			return NextResponse.json({ error: "forbidden" }, { status: 403 });
 		}
 		console.error("[sla-delete] Error:", error);
+		captureException(error);
 		return NextResponse.json({ error: "sla_delete_failed" }, { status: 500 });
 	}
 };

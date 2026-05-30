@@ -6,6 +6,7 @@
  */
 
 import { createAdminClient, getSettingsOverview } from "@repo/database";
+import { captureException } from "@repo/observability/error";
 import { NextResponse } from "next/server";
 import { requireCustomerDataAccess } from "@/lib/settings-auth";
 
@@ -48,6 +49,7 @@ export const POST = async (request: Request) => {
 			.eq("id", workspaceId);
 
 		if (updateError) {
+			captureException(updateError);
 			return NextResponse.json({ error: updateError.message }, { status: 500 });
 		}
 

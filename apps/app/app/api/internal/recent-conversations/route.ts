@@ -1,5 +1,6 @@
 import { auth } from "@repo/auth/server";
 import { listConversations } from "@repo/database";
+import { captureException } from "@repo/observability/error";
 import { NextResponse } from "next/server";
 import { resolveOperatorWorkspaceAccessForRequest } from "@/lib/operator-access";
 
@@ -60,6 +61,7 @@ export const GET = async () => {
 		if (error instanceof Error && error.message === "forbidden") {
 			return NextResponse.json({ error: "forbidden" }, { status: 403 });
 		}
+		captureException(error);
 		return NextResponse.json(
 			{ error: "recent_conversations_failed" },
 			{ status: 500 },

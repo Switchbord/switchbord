@@ -4,6 +4,7 @@ import {
 	deleteWorkspaceLabel,
 	listWorkspaceLabels,
 } from "@repo/database";
+import { captureException } from "@repo/observability/error";
 import { NextResponse } from "next/server";
 import { resolveOperatorWorkspaceAccessForRequest } from "@/lib/operator-access";
 
@@ -43,6 +44,7 @@ export const GET = async () => {
 			return NextResponse.json({ error: "forbidden" }, { status: 403 });
 		}
 		console.error("[labels-list] Error:", error);
+		captureException(error);
 		return NextResponse.json({ error: "labels_list_failed" }, { status: 500 });
 	}
 };
@@ -98,6 +100,7 @@ export const POST = async (request: Request) => {
 			return NextResponse.json({ error: "label_name_exists" }, { status: 409 });
 		}
 		console.error("[labels-create] Error:", error);
+		captureException(error);
 		return NextResponse.json({ error: "label_create_failed" }, { status: 500 });
 	}
 };
@@ -130,6 +133,7 @@ export const DELETE = async (request: Request) => {
 			return NextResponse.json({ error: "forbidden" }, { status: 403 });
 		}
 		console.error("[labels-delete] Error:", error);
+		captureException(error);
 		return NextResponse.json({ error: "label_delete_failed" }, { status: 500 });
 	}
 };

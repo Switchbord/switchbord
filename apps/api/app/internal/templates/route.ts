@@ -13,6 +13,7 @@ import {
 	readPrimaryChannel,
 	resolveWorkspaceSecret,
 } from "@repo/database";
+import { captureException } from "@repo/observability/error";
 import { createMetaTemplate, deleteMetaTemplate } from "@repo/whatsapp";
 import type { NextRequest } from "next/server";
 import { resolveDefaultWorkspaceId } from "@/lib/workspace-resolver";
@@ -52,7 +53,7 @@ export const POST = async (req: NextRequest) => {
 	let body: unknown;
 	try {
 		body = await req.json();
-	} catch {
+	} catch (error) {
 		return Response.json({ error: "Invalid JSON body" }, { status: 400 });
 	}
 
@@ -140,6 +141,7 @@ export const POST = async (req: NextRequest) => {
 		.single();
 
 	if (insertResult.error) {
+		captureException(insertResult.error);
 		return Response.json(
 			{
 				error: `Failed to save template to database: ${insertResult.error.message}`,
@@ -258,6 +260,7 @@ export const DELETE = async (req: NextRequest) => {
 		.maybeSingle();
 
 	if (fetchResult.error) {
+		captureException(fetchResult.error);
 		return Response.json(
 			{ error: `Failed to fetch template: ${fetchResult.error.message}` },
 			{ status: 500 },
@@ -332,6 +335,7 @@ export const DELETE = async (req: NextRequest) => {
 		.eq("id", templateId);
 
 	if (deleteResult.error) {
+		captureException(deleteResult.error);
 		return Response.json(
 			{
 				error: `Failed to delete template from database: ${deleteResult.error.message}`,

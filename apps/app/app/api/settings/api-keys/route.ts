@@ -1,5 +1,6 @@
 import { createApiKey, listApiKeys } from "@repo/database";
 import type { ApiKeyScope } from "@repo/domain";
+import { captureException } from "@repo/observability/error";
 import { NextResponse } from "next/server";
 import {
 	API_KEYS_MIGRATION_REQUIRED_ERROR,
@@ -45,6 +46,7 @@ export const GET = async () => {
 			);
 		}
 
+		captureException(error);
 		return NextResponse.json(
 			{
 				error: "list_keys_failed",

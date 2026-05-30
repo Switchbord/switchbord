@@ -3,6 +3,7 @@ import {
 	getSettingsOverview,
 	patchBillingSettings,
 } from "@repo/database";
+import { captureException } from "@repo/observability/error";
 import {
 	constructStripeWebhookEvent,
 	getWebhookSecret,
@@ -270,6 +271,7 @@ export const POST = async (request: Request) => {
 		await completeWebhookEvent(event.id, workspaceId);
 		return NextResponse.json({ received: true, workspaceId });
 	} catch (error) {
+		captureException(error);
 		return NextResponse.json(
 			{
 				error: error instanceof Error ? error.message : "stripe_webhook_failed",

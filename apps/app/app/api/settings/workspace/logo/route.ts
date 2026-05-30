@@ -1,4 +1,5 @@
 import { createAdminClient } from "@repo/database";
+import { captureException } from "@repo/observability/error";
 import {
 	deleteFile,
 	IMAGE_SIZES,
@@ -86,6 +87,7 @@ export const POST = async (request: Request) => {
 		if (error instanceof Error && error.message === "unauthenticated")
 			return NextResponse.json({ error: "unauthenticated" }, { status: 401 });
 		console.error("[logo-upload]", error);
+		captureException(error);
 		return NextResponse.json({ error: "upload_failed" }, { status: 500 });
 	}
 };
@@ -130,6 +132,7 @@ export const DELETE = async () => {
 		if (error instanceof Error && error.message === "unauthenticated")
 			return NextResponse.json({ error: "unauthenticated" }, { status: 401 });
 		console.error("[logo-remove]", error);
+		captureException(error);
 		return NextResponse.json({ error: "remove_failed" }, { status: 500 });
 	}
 };
@@ -145,7 +148,8 @@ export const GET = async () => {
 			.eq("id", session.workspaceId)
 			.single();
 		return NextResponse.json(data ?? { logo_url: null, logo_thumb_url: null });
-	} catch {
+	} catch (error) {
+		captureException(error);
 		return NextResponse.json({ error: "internal_error" }, { status: 500 });
 	}
 };

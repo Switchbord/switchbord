@@ -8,6 +8,7 @@ import {
 	getOrCreateWorkspaceLabel,
 	requestConversationReview,
 } from "@repo/database";
+import { captureException } from "@repo/observability/error";
 import { NextResponse } from "next/server";
 import { resolveOperatorWorkspaceAccessForRequest } from "@/lib/operator-access";
 
@@ -78,6 +79,7 @@ const handleRouteError = (error: unknown, fallback: string) => {
 		return NextResponse.json({ error: error.message }, { status: 403 });
 	}
 	console.error(`[conversation-review-${fallback}] Error:`, error);
+	captureException(error);
 	return NextResponse.json({ error: fallback }, { status: 500 });
 };
 

@@ -6,6 +6,7 @@ import {
 	listFieldDefinitions,
 	updateCustomFieldDefinition,
 } from "@repo/database";
+import { captureException } from "@repo/observability/error";
 import { NextResponse } from "next/server";
 import { resolveOperatorWorkspaceAccessForRequest } from "@/lib/operator-access";
 
@@ -54,6 +55,7 @@ export const GET = async () => {
 			return NextResponse.json({ error: "forbidden" }, { status: 403 });
 		}
 		console.error("[contact-fields-list] Error:", error);
+		captureException(error);
 		return NextResponse.json(
 			{ error: "contact_fields_list_failed" },
 			{ status: 500 },
@@ -135,6 +137,7 @@ export const POST = async (request: Request) => {
 			return NextResponse.json({ error: "field_name_exists" }, { status: 409 });
 		}
 		console.error("[contact-fields-create] Error:", error);
+		captureException(error);
 		return NextResponse.json(
 			{ error: "contact_field_create_failed" },
 			{ status: 500 },
@@ -214,6 +217,7 @@ export const PATCH = async (request: Request) => {
 			return NextResponse.json({ error: "field_name_exists" }, { status: 409 });
 		}
 		console.error("[contact-fields-update] Error:", error);
+		captureException(error);
 		return NextResponse.json(
 			{ error: "contact_field_update_failed" },
 			{ status: 500 },
@@ -249,6 +253,7 @@ export const DELETE = async (request: Request) => {
 			return NextResponse.json({ error: "forbidden" }, { status: 403 });
 		}
 		console.error("[contact-fields-delete] Error:", error);
+		captureException(error);
 		return NextResponse.json(
 			{ error: "contact_field_delete_failed" },
 			{ status: 500 },

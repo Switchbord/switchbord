@@ -9,6 +9,7 @@
  */
 import { createHash } from "node:crypto";
 import { createAdminClient, queueOutboxJob } from "@repo/database";
+import { captureException } from "@repo/observability/error";
 import { NextResponse } from "next/server";
 import { requireAiProviderConfigAccess } from "@/lib/settings-auth";
 import {
@@ -79,6 +80,7 @@ export const GET = async () => {
 			return NextResponse.json({ error: "unauthenticated" }, { status: 401 });
 		if (error instanceof Error && error.message === "forbidden")
 			return NextResponse.json({ error: "forbidden" }, { status: 403 });
+		captureException(error);
 		return NextResponse.json(
 			{ error: "batch_estimate_failed" },
 			{ status: 500 },
@@ -127,6 +129,7 @@ export const POST = async () => {
 			return NextResponse.json({ error: "unauthenticated" }, { status: 401 });
 		if (error instanceof Error && error.message === "forbidden")
 			return NextResponse.json({ error: "forbidden" }, { status: 403 });
+		captureException(error);
 		return NextResponse.json(
 			{ error: "batch_transcribe_failed" },
 			{ status: 500 },

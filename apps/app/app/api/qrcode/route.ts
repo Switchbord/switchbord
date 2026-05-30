@@ -1,3 +1,4 @@
+import { captureException } from "@repo/observability/error";
 import { NextResponse } from "next/server";
 import QRCode from "qrcode";
 import { requireSettingsAccess } from "@/lib/settings-auth";
@@ -74,6 +75,7 @@ export const GET = async (request: Request) => {
 			return NextResponse.json({ error: "forbidden" }, { status: 403 });
 		}
 
+		captureException(error);
 		return NextResponse.json(
 			{ error: "qr_generation_failed" },
 			{ status: 500 },

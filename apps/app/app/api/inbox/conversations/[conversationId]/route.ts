@@ -1,5 +1,6 @@
 import { auth } from "@repo/auth/server";
 import { getConversationById, markConversationRead } from "@repo/database";
+import { captureException } from "@repo/observability/error";
 import { NextResponse } from "next/server";
 import { stripClientContextUnlessEnabled } from "@/lib/gb-travio-client-context";
 import { resolveOperatorWorkspaceAccessForRequest } from "@/lib/operator-access";
@@ -93,6 +94,7 @@ export const GET = async (_request: Request, context: RouteContext) => {
 				{ status: 400 },
 			);
 		}
+		captureException(error);
 		return NextResponse.json(
 			{ error: "inbox_conversation_failed" },
 			{ status: 500 },

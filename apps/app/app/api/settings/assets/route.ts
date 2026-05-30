@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import { createAdminClient } from "@repo/database";
+import { captureException } from "@repo/observability/error";
 import {
 	IMAGE_SIZES,
 	isAllowedType,
@@ -43,6 +44,7 @@ export const GET = async (request: Request) => {
 		if (error instanceof Error && error.message === "forbidden") {
 			return NextResponse.json({ error: "forbidden" }, { status: 403 });
 		}
+		captureException(error);
 		return NextResponse.json({ error: "internal_error" }, { status: 500 });
 	}
 };
@@ -147,6 +149,7 @@ export const POST = async (request: Request) => {
 		}
 		const message = error instanceof Error ? error.message : String(error);
 		console.error("[asset-upload]", message);
+		captureException(error);
 		return NextResponse.json({ error: "upload_failed" }, { status: 500 });
 	}
 };

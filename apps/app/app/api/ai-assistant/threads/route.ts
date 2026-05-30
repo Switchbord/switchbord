@@ -7,6 +7,7 @@
 
 import { auth } from "@repo/auth/server";
 import { createAdminClient } from "@repo/database";
+import { captureException } from "@repo/observability/error";
 import { NextResponse } from "next/server";
 import { resolveOperatorWorkspaceAccessForRequest } from "@/lib/operator-access";
 
@@ -50,6 +51,7 @@ export async function GET(request: Request) {
 
 		if (error) {
 			console.error("[margaret-threads] Query error:", error);
+			captureException(error);
 			return NextResponse.json(
 				{ error: "threads_query_failed" },
 				{ status: 500 },
@@ -65,6 +67,7 @@ export async function GET(request: Request) {
 			return NextResponse.json({ error: "forbidden" }, { status: 403 });
 		}
 		console.error("[margaret-threads] GET error:", error);
+		captureException(error);
 		return NextResponse.json({ error: "internal_error" }, { status: 500 });
 	}
 }
@@ -98,6 +101,7 @@ export async function POST(request: Request) {
 
 		if (error) {
 			console.error("[margaret-threads] Insert error:", error);
+			captureException(error);
 			return NextResponse.json(
 				{ error: "thread_create_failed" },
 				{ status: 500 },
@@ -113,6 +117,7 @@ export async function POST(request: Request) {
 			return NextResponse.json({ error: "forbidden" }, { status: 403 });
 		}
 		console.error("[margaret-threads] POST error:", error);
+		captureException(error);
 		return NextResponse.json({ error: "internal_error" }, { status: 500 });
 	}
 }

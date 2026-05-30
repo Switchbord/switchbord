@@ -1,5 +1,6 @@
 import { createAdminClient, getSegmentPreview } from "@repo/database";
 import type { SegmentDefinition } from "@repo/domain";
+import { captureException } from "@repo/observability/error";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireCustomerDataAccess } from "@/lib/settings-auth";
@@ -84,6 +85,7 @@ export const GET = async (
 				{ status: 400 },
 			);
 		}
+		captureException(error);
 		return NextResponse.json(
 			{
 				error: "segment_preview_failed",

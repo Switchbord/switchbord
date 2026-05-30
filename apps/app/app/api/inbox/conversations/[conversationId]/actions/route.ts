@@ -9,6 +9,7 @@
 
 import { auth } from "@repo/auth/server";
 import { createAdminClient } from "@repo/database";
+import { captureException } from "@repo/observability/error";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { resolveOperatorWorkspaceAccessForRequest } from "@/lib/operator-access";
@@ -85,6 +86,7 @@ export const PATCH = async (request: Request, context: RouteContext) => {
 			.maybeSingle();
 		if (conv.error) {
 			console.error("[conversation-action] load error", conv.error);
+			captureException(conv.error);
 			return NextResponse.json({ error: "load_failed" }, { status: 500 });
 		}
 		if (!conv.data) {
@@ -132,12 +134,14 @@ export const PATCH = async (request: Request, context: RouteContext) => {
 
 		if (updated.error) {
 			console.error("[conversation-action] update error", updated.error);
+			captureException(updated.error);
 			return NextResponse.json({ error: "update_failed" }, { status: 500 });
 		}
 
 		return NextResponse.json({ ok: true, conversation: updated.data });
 	} catch (error) {
 		console.error("[conversation-action] unhandled", error);
+		captureException(error);
 		return NextResponse.json({ error: "unhandled" }, { status: 500 });
 	}
 };
