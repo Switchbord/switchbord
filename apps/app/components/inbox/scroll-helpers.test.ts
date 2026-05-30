@@ -4,6 +4,7 @@ import {
 	NEAR_BOTTOM_THRESHOLD_PX,
 	resolveMessagePaneScrollIntent,
 	resolveVirtualizedScrollCommand,
+	shouldRenderVirtualizedThread,
 } from "./scroll-helpers";
 
 describe("isWithinBottomThreshold", () => {
@@ -140,6 +141,32 @@ describe("resolveMessagePaneScrollIntent", () => {
 				},
 			}),
 		).toBe("bottom");
+	});
+});
+
+describe("shouldRenderVirtualizedThread", () => {
+	it("defers virtualization until after hydration", () => {
+		expect(
+			shouldRenderVirtualizedThread({
+				mounted: false,
+				renderItemCount: 9,
+			}),
+		).toBe(false);
+		expect(
+			shouldRenderVirtualizedThread({
+				mounted: true,
+				renderItemCount: 9,
+			}),
+		).toBe(true);
+	});
+
+	it("does not virtualize an empty thread", () => {
+		expect(
+			shouldRenderVirtualizedThread({
+				mounted: true,
+				renderItemCount: 0,
+			}),
+		).toBe(false);
 	});
 });
 

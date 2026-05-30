@@ -1,0 +1,12 @@
+---
+title: v0.16.58
+date: 2026-05-30
+version: v0.16.58
+summary: Hardens inbox thread hydration after message virtualization.
+---
+
+## Inbox hydration hardening
+
+- Defers the desktop selected-thread `react-virtuoso` renderer until after the first client mount, so server-rendered `/inbox` markup and the initial client paint stay identical.
+- Keeps the fast virtualized renderer after hydration for long-running operator sessions, preserving attribution cards, date separators, media groups, lightbox support, and Flow response rows through the same render-item path.
+- Adds regression coverage for the mount gate to prevent future hydration mismatches from pre-hydration virtualization.

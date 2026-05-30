@@ -90,6 +90,14 @@ export const findRadixViewport = (node: Element | null): HTMLElement | null => {
 	return (el as HTMLElement | null) ?? null;
 };
 
+export const shouldRenderVirtualizedThread = ({
+	mounted,
+	renderItemCount,
+}: {
+	readonly mounted: boolean;
+	readonly renderItemCount: number;
+}): boolean => mounted && renderItemCount > 0;
+
 export const resolveVirtualizedScrollCommand = ({
 	intent,
 	rememberedIndex,

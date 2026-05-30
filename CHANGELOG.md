@@ -2,6 +2,12 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.16.58 — 2026-05-30
+
+- **fix(inbox):** defer the desktop selected-thread `react-virtuoso` renderer until after the first client mount, so the server and initial client paint use the same static message-list markup and avoid production hydration error events on `/inbox`.
+- **fix(inbox):** keep the post-hydration virtualized renderer for runtime scrolling/performance while preserving the CTWA attribution card, date separators, media groups, lightbox, and flow-response rows through one shared render-item path.
+- **test(inbox):** cover the virtualization mount gate so it cannot regress into pre-hydration virtualization.
+
 ## v0.16.57 — 2026-05-30
 
 - **fix(inbox):** restore the orange Meta/CTWA attribution card inside the virtualized inbox thread so operators can see which campaign/ad/post a customer clicked before asking for “this”.
