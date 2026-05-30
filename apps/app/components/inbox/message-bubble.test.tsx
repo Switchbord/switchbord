@@ -248,6 +248,29 @@ describe("MessageBubble", () => {
 		);
 		expect(screen.getByText("Bob (Agent)")).toBeTruthy();
 	});
+	it("styles outbound bubbles with theme token utilities instead of app-only palette utilities", () => {
+		const { container } = renderWithIntl(
+			<MessageBubble
+				message={baseMessage({
+					direction: "outbound",
+					deliveryStatus: "queued",
+					authorLabel: "Operator",
+					body: "Fresh optimistic outbound message",
+				})}
+				isRunStart
+				isRunEnd
+			/>,
+		);
+
+		const bubble = container.querySelector("[data-message-bubble]");
+		expect(bubble).toBeTruthy();
+		expect(bubble?.className).toContain("bg-primary/10");
+		expect(bubble?.className).toContain("dark:bg-primary/15");
+		expect(bubble?.className).toContain("border-primary/20");
+		expect(bubble?.className).toContain("text-foreground");
+		expect(bubble?.className).not.toContain("bg-emerald-100");
+		expect(screen.getByText("Fresh optimistic outbound message")).toBeTruthy();
+	});
 	it("does not show authorLabel on outbound mid-run bubbles", () => {
 		const { container } = renderWithIntl(
 			<MessageBubble

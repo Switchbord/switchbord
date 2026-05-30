@@ -2,6 +2,11 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.16.56 — 2026-05-30
+
+- **fix(inbox):** harden outbound chat bubbles by returning sent-message styling to theme-token `primary` tints instead of one-off emerald palette utilities, so optimistic/outbound rows retain visible paint across production bundle and theme variants.
+- **test(inbox):** add regression coverage proving outbound bubbles use the theme-token classes and still render freshly sent body text.
+
 ## v0.16.55 — 2026-05-30
 
 - **fix(observability):** capture server-side 500s in Sentry across all API routes. Sentry's `onRequestError` only fires for unhandled throws, but every route catches errors and maps them to a `NextResponse.json({...}, { status: 500 })` — so server 500s were invisible in Sentry while client-side render errors dominated the issue list. Added `captureException(error)` before every catch-all 500 return across 103 route handlers (156 sites) in `apps/app` and `apps/api`; known 4xx branches are left untouched.
