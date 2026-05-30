@@ -17,6 +17,7 @@
 		"@repo/observability": "workspace:*",
 		"@repo/storage": "workspace:*",
 		"@repo/whatsapp": "workspace:*",
+		"@sentry/node": "^10.50.0",
 		"dotenv": "^17.4.2"
 	},
 	"devDependencies": {

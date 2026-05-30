@@ -22,6 +22,7 @@ import {
 	parseResponseAiAgentJobPayload,
 	runResponseAiAgentJob,
 } from "./response-ai-runtime";
+import { Sentry } from "./sentry";
 
 // Worker build marker — bumped to force Railway redeploy when shared
 // packages (packages/database, packages/whatsapp, etc.) change code the
@@ -257,6 +258,22 @@ export const runWorkerCycle = async (
 				maxAttempts,
 				executionDurationMs,
 			});
+			// Permanently-failed jobs are real incidents (a message/campaign action
+			// never delivered) — surface to Sentry with full job context. Retries
+			// above this branch are NOT captured, to avoid noise from transient
+			// failures that ultimately succeed.
+			Sentry.captureException(
+				error instanceof Error ? error : new Error(errorMessage),
+				{
+					extra: {
+						...jobMetrics,
+						executionDurationMs,
+						attemptCount,
+						maxAttempts,
+					},
+					tags: { jobType: job.jobType, workspaceId: job.workspaceId },
+				},
+			);
 			await failOutboxJob(job.id, errorMessage);
 		}
 	}

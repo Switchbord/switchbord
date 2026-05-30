@@ -550,6 +550,9 @@ importers:
       '@repo/whatsapp':
         specifier: workspace:*
         version: link:../../packages/whatsapp
+      '@sentry/node':
+        specifier: ^10.50.0
+        version: 10.50.0
       dotenv:
         specifier: ^17.4.2
         version: 17.4.2
