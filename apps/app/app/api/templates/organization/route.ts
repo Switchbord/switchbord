@@ -1,4 +1,5 @@
 import { updateTemplateOrganization } from "@repo/database";
+import { captureException } from "@repo/observability/error";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireTemplateManagementAccess } from "@/lib/settings-auth";
@@ -56,6 +57,7 @@ export const PATCH = async (request: Request) => {
 		const handled = authError(error);
 		if (handled) return handled;
 		console.error("[templates/organization] update failed", error);
+		captureException(error);
 		return NextResponse.json(
 			{ error: "template_organization_update_failed" },
 			{ status: 500 },

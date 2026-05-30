@@ -1,4 +1,5 @@
 import { createAdminClient } from "@repo/database";
+import { captureException } from "@repo/observability/error";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireChannelConfigAccess } from "@/lib/settings-auth";
@@ -32,6 +33,7 @@ export const POST = async (request: Request) => {
 			});
 
 		if (error) {
+			captureException(error);
 			return NextResponse.json(
 				{ error: "onboarding_event_insert_failed", detail: error.message },
 				{ status: 500 },

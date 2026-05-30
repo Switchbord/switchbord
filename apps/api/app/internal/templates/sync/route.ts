@@ -1,4 +1,5 @@
 import { queueOutboxJob } from "@repo/database";
+import { captureException } from "@repo/observability/error";
 import { resolveDefaultWorkspaceId } from "@/lib/workspace-resolver";
 
 export const POST = async () => {
@@ -20,6 +21,7 @@ export const POST = async () => {
 		});
 	} catch (error) {
 		const message = error instanceof Error ? error.message : "Unknown error";
+		captureException(error);
 		return Response.json({ ok: false, error: message }, { status: 500 });
 	}
 };

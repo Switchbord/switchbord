@@ -1,5 +1,6 @@
 import type { CampaignComparisonSortKey } from "@repo/database";
 import { getCampaignComparisonV2 } from "@repo/database";
+import { captureException } from "@repo/observability/error";
 import { NextResponse } from "next/server";
 import { requireSettingsAccess } from "@/lib/settings-auth";
 
@@ -53,6 +54,7 @@ export const GET = async (request: Request) => {
 				{ status: error.message === "unauthenticated" ? 401 : 403 },
 			);
 		}
+		captureException(error);
 		return NextResponse.json(
 			{
 				error: "campaign_comparison_failed",

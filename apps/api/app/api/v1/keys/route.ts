@@ -1,5 +1,6 @@
 import { createApiKey, validateApiKey } from "@repo/database";
 import type { ApiKeyScope } from "@repo/domain";
+import { captureException } from "@repo/observability/error";
 import { secureApiWithWorkspaceLimit, securePublicApi } from "@repo/security";
 import { NextResponse } from "next/server";
 
@@ -54,6 +55,7 @@ export const GET = async (request: Request) => {
 
 		return NextResponse.json({ keys });
 	} catch (error) {
+		captureException(error);
 		return NextResponse.json(
 			{
 				error: error instanceof Error ? error.message : "internal_error",
@@ -130,6 +132,7 @@ export const POST = async (request: Request) => {
 			fullKey: result.fullKey,
 		});
 	} catch (error) {
+		captureException(error);
 		return NextResponse.json(
 			{
 				error: error instanceof Error ? error.message : "internal_error",

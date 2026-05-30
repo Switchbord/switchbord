@@ -1,4 +1,5 @@
 import { processInboundWebhook } from "@repo/database";
+import { captureException } from "@repo/observability/error";
 import { NextResponse } from "next/server";
 
 export const POST = async (
@@ -68,6 +69,7 @@ export const POST = async (
 			dryRun: result.config.dryRun,
 		});
 	} catch (error) {
+		captureException(error);
 		return NextResponse.json(
 			{
 				error: "inbound_webhook_failed",

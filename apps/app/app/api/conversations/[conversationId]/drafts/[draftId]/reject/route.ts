@@ -4,6 +4,7 @@ import {
 	getGbAgentAccessDecision,
 	rejectDraftInSupabase,
 } from "@repo/database";
+import { captureException } from "@repo/observability/error";
 import { NextResponse } from "next/server";
 import {
 	type GbAgentDraftGateRecord,
@@ -160,6 +161,7 @@ export const POST = async (request: Request, context: RouteContext) => {
 			return NextResponse.json({ error: error.message }, { status: 400 });
 		}
 		console.error("[drafts-reject] Error:", error);
+		captureException(error);
 		return NextResponse.json({ error: "draft_reject_failed" }, { status: 500 });
 	}
 };

@@ -1,4 +1,5 @@
 import { createAdminClient } from "@repo/database";
+import { captureException } from "@repo/observability/error";
 import { NextResponse } from "next/server";
 import { requireContactImportAccess } from "@/lib/settings-auth";
 
@@ -13,6 +14,7 @@ const errorResponse = (error: unknown) => {
 	if (error instanceof Error && error.message === "forbidden") {
 		return NextResponse.json({ error: "forbidden" }, { status: 403 });
 	}
+	captureException(error);
 	return NextResponse.json(
 		{
 			error: "contact_import_status_failed",
@@ -46,6 +48,7 @@ export const GET = async (
 			.maybeSingle();
 
 		if (result.error) {
+			captureException(result.error);
 			return NextResponse.json(
 				{ error: "contact_import_status_failed", detail: result.error.message },
 				{ status: 500 },

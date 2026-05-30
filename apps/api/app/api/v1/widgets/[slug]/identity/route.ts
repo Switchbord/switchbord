@@ -2,6 +2,7 @@ import {
 	readWorkspaceSecret,
 	updateWebsiteWidgetVisitorIdentityForWorkspace,
 } from "@repo/database";
+import { captureException } from "@repo/observability/error";
 import { z } from "zod";
 import { loadPublicWidget, widgetJson } from "../shared";
 import {
@@ -130,6 +131,7 @@ export const POST = async (
 		if (message.startsWith("identity_")) {
 			return widgetJson({ error: message }, { status: 401 });
 		}
+		captureException(error);
 		return widgetJson({ error: "identity_failed" }, { status: 500 });
 	}
 };

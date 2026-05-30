@@ -1,4 +1,5 @@
 import { getContactFields, setContactField } from "@repo/database";
+import { captureException } from "@repo/observability/error";
 import { NextResponse } from "next/server";
 import { requireContactManagementAccess } from "@/lib/settings-auth";
 
@@ -23,6 +24,7 @@ export const GET = async (
 			return NextResponse.json({ error: "forbidden" }, { status: 403 });
 		}
 		console.error("[contact-custom-fields-get] Error:", error);
+		captureException(error);
 		return NextResponse.json(
 			{ error: "contact_custom_fields_get_failed" },
 			{ status: 500 },
@@ -73,6 +75,7 @@ export const PATCH = async (
 			return NextResponse.json({ error: "forbidden" }, { status: 403 });
 		}
 		console.error("[contact-custom-fields-set] Error:", error);
+		captureException(error);
 		return NextResponse.json(
 			{ error: "contact_custom_fields_set_failed" },
 			{ status: 500 },

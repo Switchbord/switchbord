@@ -4,6 +4,7 @@ import {
 	createConversationNote,
 	getConversationNotes,
 } from "@repo/database";
+import { captureException } from "@repo/observability/error";
 import { NextResponse } from "next/server";
 import { resolveOperatorWorkspaceAccessForRequest } from "@/lib/operator-access";
 
@@ -75,6 +76,7 @@ export const GET = async (_request: Request, context: RouteContext) => {
 			return NextResponse.json({ error: "invalid_id" }, { status: 400 });
 		}
 		console.error("[conversation-notes-list] Error:", error);
+		captureException(error);
 		return NextResponse.json({ error: "notes_list_failed" }, { status: 500 });
 	}
 };
@@ -114,6 +116,7 @@ export const POST = async (request: Request, context: RouteContext) => {
 			return NextResponse.json({ error: error.message }, { status: 400 });
 		}
 		console.error("[conversation-notes-create] Error:", error);
+		captureException(error);
 		return NextResponse.json({ error: "note_create_failed" }, { status: 500 });
 	}
 };

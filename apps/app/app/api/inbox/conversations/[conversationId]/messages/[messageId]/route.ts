@@ -8,6 +8,7 @@
 import { analytics } from "@repo/analytics/server";
 import { auth } from "@repo/auth/server";
 import { createAdminClient, softDeleteMessageInSupabase } from "@repo/database";
+import { captureException } from "@repo/observability/error";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { resolveOperatorWorkspaceAccessForRequest } from "@/lib/operator-access";
@@ -189,6 +190,7 @@ export const PATCH = async (request: Request, context: RouteContext) => {
 			return NextResponse.json({ error: "forbidden" }, { status: 403 });
 		}
 		console.error("[draft-approve] Error:", error);
+		captureException(error);
 		return NextResponse.json({ error: "approve_failed" }, { status: 500 });
 	}
 };
@@ -227,6 +229,7 @@ export const DELETE = async (_request: Request, context: RouteContext) => {
 			return NextResponse.json({ error: "forbidden" }, { status: 403 });
 		}
 		console.error("[message-soft-delete] Error:", error);
+		captureException(error);
 		return NextResponse.json({ error: "soft_delete_failed" }, { status: 500 });
 	}
 };

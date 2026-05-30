@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { createAdminClient, resolveWorkspaceSecret } from "@repo/database";
+import { captureException } from "@repo/observability/error";
 import {
 	buildMetaSendPayload,
 	normalizeMetaRecipient,
@@ -350,6 +351,7 @@ export const POST = async (request: Request) => {
 		if (error instanceof Error && error.message === "forbidden") {
 			return NextResponse.json({ error: "forbidden" }, { status: 403 });
 		}
+		captureException(error);
 		return NextResponse.json(
 			{
 				error:

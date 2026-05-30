@@ -1,5 +1,6 @@
 import { auth } from "@repo/auth/server";
 import { createAdminClient, getGbAgentAccessDecision } from "@repo/database";
+import { captureException } from "@repo/observability/error";
 import { NextResponse } from "next/server";
 import {
 	type GbAgentDraftGateRecord,
@@ -118,6 +119,7 @@ export const GET = async (_request: Request, context: RouteContext) => {
 			);
 		}
 		console.error("[drafts-list] Error:", error);
+		captureException(error);
 		return NextResponse.json({ error: "drafts_list_failed" }, { status: 500 });
 	}
 };

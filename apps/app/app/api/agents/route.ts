@@ -1,4 +1,5 @@
 import { createAdminClient } from "@repo/database";
+import { captureException } from "@repo/observability/error";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { normalizeResponseAgentSettings } from "@/lib/response-agent-activation";
@@ -41,6 +42,7 @@ const errorResponse = (error: unknown) => {
 			{ status: 400 },
 		);
 	}
+	captureException(error);
 	return NextResponse.json(
 		{
 			error: "agent_request_failed",

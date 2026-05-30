@@ -11,6 +11,7 @@ import {
 	readWorkspaceSecret,
 	updateWorkspaceSecrets,
 } from "@repo/database";
+import { captureException } from "@repo/observability/error";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireAiProviderConfigAccess } from "@/lib/settings-auth";
@@ -137,6 +138,7 @@ export const GET = async () => {
 		if (error instanceof Error && error.message === "forbidden") {
 			return NextResponse.json({ error: "forbidden" }, { status: 403 });
 		}
+		captureException(error);
 		return NextResponse.json(
 			{ error: "elevenlabs_settings_fetch_failed" },
 			{ status: 500 },

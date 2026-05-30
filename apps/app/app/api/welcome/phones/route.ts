@@ -3,6 +3,7 @@ import {
 	resolveWorkspaceSecret,
 	updateChannelSettings,
 } from "@repo/database";
+import { captureException } from "@repo/observability/error";
 import { resolveProviderApiVersion } from "@repo/whatsapp";
 import { NextResponse } from "next/server";
 import { requireChannelConfigAccess } from "@/lib/settings-auth";
@@ -145,6 +146,7 @@ export const GET = async (request: Request) => {
 		if (error instanceof Error && error.message === "forbidden") {
 			return NextResponse.json({ error: "forbidden" }, { status: 403 });
 		}
+		captureException(error);
 		return NextResponse.json(
 			{
 				error: error instanceof Error ? error.message : "welcome_phones_failed",

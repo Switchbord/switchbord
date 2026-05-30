@@ -4,6 +4,7 @@ import {
 	normalizeUserSettingsPreferences,
 	updateUserSettingsProfile,
 } from "@repo/database";
+import { captureException } from "@repo/observability/error";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireAccessManagementAccess } from "@/lib/settings-auth";
@@ -69,6 +70,7 @@ export const PATCH = async (request: Request, context: RouteContext) => {
 		if (error instanceof Error && error.message === "forbidden") {
 			return NextResponse.json({ error: "forbidden" }, { status: 403 });
 		}
+		captureException(error);
 		return NextResponse.json(
 			{
 				error: error instanceof Error ? error.message : "profile_update_failed",

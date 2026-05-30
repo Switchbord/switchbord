@@ -5,6 +5,7 @@ import {
 	createAdminClient,
 	queueOutboxJob,
 } from "@repo/database";
+import { captureException } from "@repo/observability/error";
 import { uploadFile } from "@repo/storage";
 import { NextResponse } from "next/server";
 import { requireContactImportAccess } from "@/lib/settings-auth";
@@ -27,6 +28,7 @@ const errorResponse = (error: unknown) => {
 	if (error instanceof Error && error.message === "forbidden") {
 		return NextResponse.json({ error: "forbidden" }, { status: 403 });
 	}
+	captureException(error);
 	return NextResponse.json(
 		{
 			error: "contact_import_failed",
@@ -144,6 +146,7 @@ export const POST = async (request: Request) => {
 			.single();
 
 		if (insertResult.error) {
+			captureException(insertResult.error);
 			return NextResponse.json(
 				{
 					error: "contact_import_failed",

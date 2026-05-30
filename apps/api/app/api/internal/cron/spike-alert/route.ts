@@ -7,6 +7,7 @@
  */
 
 import { checkTokenSpendSpike } from "@repo/database";
+import { captureException } from "@repo/observability/error";
 
 export const POST = async (request: Request) => {
 	// Validate cron secret
@@ -35,6 +36,7 @@ export const POST = async (request: Request) => {
 		console.error(
 			`[spike-alert-cron] Failed: ${error instanceof Error ? error.message : String(error)}`,
 		);
+		captureException(error);
 		return Response.json(
 			{
 				success: false,

@@ -1,4 +1,11 @@
 import "./load-env";
+// Initialize Sentry as early as possible (right after env is loaded) so the
+// global error handlers below are registered before any job runs and the
+// @sentry/node integrations are active for the worker's lifetime.
+import { initWorkerSentry, Sentry } from "./sentry";
+
+initWorkerSentry();
+
 import { createAdminClient } from "@repo/database";
 import { createLogger } from "@repo/observability";
 import { runAutoArchiveSweep } from "./jobs/auto-archive-sweep";
@@ -84,6 +91,10 @@ const startRealtimeJobListener = (env = workerHandle?.env) => {
 				);
 			} else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
 				logger.warn("Realtime outbox job listener error/timeout", { status });
+				Sentry.captureMessage(`Realtime outbox job listener ${status}`, {
+					level: "warning",
+					extra: { status },
+				});
 			}
 		});
 
@@ -91,8 +102,16 @@ const startRealtimeJobListener = (env = workerHandle?.env) => {
 };
 
 let realtimeClient: ReturnType<typeof createAdminClient> | null = null;
+let shuttingDown = false;
 
-const gracefulShutdown = (signal: string) => {
+const gracefulShutdown = async (signal: string) => {
+	// Re-entrancy guard: SIGTERM/SIGINT plus a crash handler can all fire close
+	// together. Only the first caller runs the teardown; the rest are no-ops.
+	if (shuttingDown) {
+		return;
+	}
+	shuttingDown = true;
+
 	logger.info(`Received ${signal}, shutting down gracefully`);
 
 	if (schedulerInterval !== null) {
@@ -124,6 +143,10 @@ const gracefulShutdown = (signal: string) => {
 		realtimeClient = null;
 		logger.info("Realtime job listener stopped");
 	}
+
+	// Flush buffered Sentry events before the process exits — Sentry batches
+	// events, and a bare process.exit(0) would drop anything still in the queue.
+	await Sentry.flush(2000);
 
 	process.exit(0);
 };
@@ -170,6 +193,24 @@ logger.info("Stale outbox-lease sweep started", {
 	maxAgeMinutes: STALE_LEASE_MAX_AGE_MINUTES,
 });
 
+// Global crash handlers — without these, an error thrown outside any try/catch
+// kills the process silently from Sentry's perspective. Capture the error, then
+// hand off to gracefulShutdown which flushes Sentry and releases handles. The
+// lease sweep returns any in-flight jobs to the queue once this process is gone.
+process.on("uncaughtException", (error) => {
+	logger.error("Uncaught exception", { err: error });
+	Sentry.captureException(error);
+	void gracefulShutdown("uncaughtException");
+});
+
+process.on("unhandledRejection", (reason) => {
+	logger.error("Unhandled rejection", { reason });
+	Sentry.captureException(
+		reason instanceof Error ? reason : new Error(String(reason)),
+	);
+	void gracefulShutdown("unhandledRejection");
+});
+
 // Graceful shutdown handlers
-process.on("SIGTERM", () => gracefulShutdown("SIGTERM"));
-process.on("SIGINT", () => gracefulShutdown("SIGINT"));
+process.on("SIGTERM", () => void gracefulShutdown("SIGTERM"));
+process.on("SIGINT", () => void gracefulShutdown("SIGINT"));

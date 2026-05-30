@@ -2,6 +2,7 @@ import {
 	createAdminClient,
 	getResponderReviewMetricsInSupabase,
 } from "@repo/database";
+import { captureException } from "@repo/observability/error";
 import { NextResponse } from "next/server";
 import { requireOperationsAccess } from "@/lib/settings-auth";
 
@@ -44,6 +45,7 @@ export const GET = async (request: Request) => {
 			return NextResponse.json({ error: "forbidden" }, { status: 403 });
 		}
 		console.error("[responder-insights] Error:", error);
+		captureException(error);
 		return NextResponse.json(
 			{ error: "responder_metrics_failed" },
 			{ status: 500 },

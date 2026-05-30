@@ -19,6 +19,7 @@ import {
 } from "@repo/ai";
 import { auth } from "@repo/auth/server";
 import { createAdminClient, readWorkspaceSecret } from "@repo/database";
+import { captureException } from "@repo/observability/error";
 import { streamText } from "ai";
 import { NextResponse } from "next/server";
 import { resolveOperatorWorkspaceAccessForRequest } from "@/lib/operator-access";
@@ -228,6 +229,7 @@ export async function POST(request: Request) {
 			return NextResponse.json({ error: "forbidden" }, { status: 403 });
 		}
 		console.error("[margaret] Error:", error);
+		captureException(error);
 		return NextResponse.json({ error: "internal_error" }, { status: 500 });
 	}
 }

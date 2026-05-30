@@ -19,6 +19,7 @@
  * Keeps this ship safe to merge even if the remote API shape shifts.
  */
 import { createAdminClient, readWorkspaceSecret } from "@repo/database";
+import { captureException } from "@repo/observability/error";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireAiProviderConfigAccess } from "@/lib/settings-auth";
@@ -167,6 +168,7 @@ export const POST = async (request: Request) => {
 			.overlaps("tags", tagFilter);
 
 		if (rowsError) {
+			captureException(rowsError);
 			return NextResponse.json({ error: "kb_read_failed" }, { status: 500 });
 		}
 
@@ -261,6 +263,7 @@ export const POST = async (request: Request) => {
 		if (error instanceof z.ZodError) {
 			return NextResponse.json({ error: "invalid_payload" }, { status: 400 });
 		}
+		captureException(error);
 		return NextResponse.json(
 			{
 				error:

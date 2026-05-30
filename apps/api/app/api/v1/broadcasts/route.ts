@@ -1,4 +1,5 @@
 import { createCampaign, listCampaigns, validateApiKey } from "@repo/database";
+import { captureException } from "@repo/observability/error";
 import { secureApiWithWorkspaceLimit, securePublicApi } from "@repo/security";
 import { NextResponse } from "next/server";
 import { z } from "zod";
@@ -54,6 +55,7 @@ export const GET = async (request: Request) => {
 
 		return NextResponse.json({ data: broadcasts });
 	} catch (error) {
+		captureException(error);
 		return NextResponse.json(
 			{ error: error instanceof Error ? error.message : "internal_error" },
 			{ status: 500 },
@@ -86,7 +88,8 @@ export const POST = async (request: Request) => {
 	let caller: Awaited<ReturnType<typeof validateApiKey>>;
 	try {
 		caller = await validateApiKey(token);
-	} catch {
+	} catch (error) {
+		captureException(error);
 		return NextResponse.json({ error: "internal_error" }, { status: 500 });
 	}
 	if (!caller || caller.scope !== "data_write") {
@@ -130,6 +133,7 @@ export const POST = async (request: Request) => {
 
 		return NextResponse.json({ data: broadcast }, { status: 201 });
 	} catch (error) {
+		captureException(error);
 		return NextResponse.json(
 			{ error: error instanceof Error ? error.message : "internal_error" },
 			{ status: 500 },

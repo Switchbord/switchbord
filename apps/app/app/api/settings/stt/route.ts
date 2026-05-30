@@ -4,6 +4,7 @@
  * POST → saves config to workspaces.stt_config, returns { success: true, config }
  */
 import { createAdminClient } from "@repo/database";
+import { captureException } from "@repo/observability/error";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireAiProviderConfigAccess } from "@/lib/settings-auth";
@@ -79,6 +80,7 @@ export const POST = async (request: Request) => {
 			.single();
 
 		if (error || !updated) {
+			captureException(error);
 			return NextResponse.json(
 				{ error: "stt_config_save_failed" },
 				{ status: 500 },
@@ -90,6 +92,7 @@ export const POST = async (request: Request) => {
 			return NextResponse.json({ error: "unauthenticated" }, { status: 401 });
 		if (error instanceof Error && error.message === "forbidden")
 			return NextResponse.json({ error: "forbidden" }, { status: 403 });
+		captureException(error);
 		return NextResponse.json(
 			{ error: "stt_config_save_failed" },
 			{ status: 500 },

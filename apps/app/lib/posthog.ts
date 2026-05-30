@@ -20,6 +20,27 @@ export const initPostHog = (): void => {
 		// Auto-configure recommended settings for new projects (PostHog 2026-01-30 defaults)
 		defaults: "2026-01-30",
 	});
+
+	// PostHog <-> Sentry bridge. Registering these super-props attaches the
+	// PostHog session URL to every Sentry error event, so Sentry issues show a
+	// "View in PostHog" / session-replay link, and PostHog records a
+	// `$sentry_exception` event for sessions that hit a Sentry error. Requires
+	// the Sentry integration to also be enabled in the PostHog dashboard.
+	//
+	// Org slug is constant for this project; the numeric project id is parsed
+	// from the DSN path (https://<key>@<host>/<projectId>) so we don't depend on
+	// a separate NEXT_PUBLIC env var that would have to be kept in sync.
+	const sentryDsn = process.env.NEXT_PUBLIC_SENTRY_DSN;
+	if (sentryDsn) {
+		const projectId = sentryDsn.split("/").pop();
+		posthog.register({
+			$sentry_dsn: sentryDsn,
+			$sentry_organization: "switchbord",
+			...(projectId && /^\d+$/.test(projectId)
+				? { $sentry_project_id: projectId }
+				: {}),
+		});
+	}
 };
 
 /**

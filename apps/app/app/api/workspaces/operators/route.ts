@@ -1,5 +1,6 @@
 import { auth } from "@repo/auth/server";
 import { listWorkspaceOperators } from "@repo/database";
+import { captureException } from "@repo/observability/error";
 import { NextResponse } from "next/server";
 import { resolveOperatorWorkspaceAccessForRequest } from "@/lib/operator-access";
 
@@ -39,6 +40,7 @@ export const GET = async () => {
 			return NextResponse.json({ error: "forbidden" }, { status: 403 });
 		}
 		console.error("[workspace-operators] Error:", error);
+		captureException(error);
 		return NextResponse.json(
 			{ error: "operators_list_failed" },
 			{ status: 500 },
