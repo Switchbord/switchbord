@@ -1,5 +1,9 @@
 # BORD-780 P2-A — Pre-Compression Handoff (2026-05-30)
 
+> **Update 2026-05-30 18:00 UTC (post-rebase):** Resolution executed. PR #1353 closed. New PR opened on `feat/inbox-cache-bord-780-livequery-v2` → **#1379**. Rebase landed onto v0.16.57 (main moved one more commit, #1376 CTWA attribution card restore). Adversarial review against the rebased diff verdict: **SHIP**, zero BLOCKER/HIGH/MEDIUM findings. Gates green: 955/957 tests, 0 lint errors, release:hygiene PASS. BORD-780 Linear state moved to **In Progress**. CI completing as of writing — only the `verify` job still in flight. Next step is Vercel preview validation per §5.4 below.
+>
+> The rest of this document captures the conflict-shape analysis as it stood pre-rebase. It is preserved for audit; the actual resolution is recorded in #1379's description, the commits `7da95b5c` (Phase 1) + `d42b3822` (adversarial-review fixes squashed), and the BORD-780 Linear comment dated 2026-05-30.
+
 **Status of this doc:** supersedes `2026-05-27-bord-780-handoff.md` (filed in PR #1369). Main has moved another 8 commits since that handoff was written, including TWO new commits that touch `inbox-workspace.tsx` (`#1373` perf virtualize + `#1371` perf memoize bubbles) AND ONE that touches `use-conversation-cache-effect.ts` (`#1372` perf instrument). The merge conflict has GROWN from a single 12-line zone to a 79-line zone PLUS a now-auto-merged-but-needs-review change in the selection-effect.
 
 **Why this handoff exists:** I'm preparing for context compression. Whoever resumes this work — me in a fresh session, or another agent — needs everything below to pick up cleanly.
