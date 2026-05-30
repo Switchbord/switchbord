@@ -2,6 +2,12 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.16.57 — 2026-05-30
+
+- **fix(inbox):** restore the orange Meta/CTWA attribution card inside the virtualized inbox thread so operators can see which campaign/ad/post a customer clicked before asking for “this”.
+- **fix(inbox):** keep attribution cards in the shared desktop/mobile message render model and target virtualized bottom-scroll by render item count so prepended non-message rows do not break bottom positioning.
+- **test(inbox):** cover CTWA attribution card insertion ahead of virtualized message rows.
+
 ## v0.16.56 — 2026-05-30
 
 - **fix(inbox):** harden outbound chat bubbles by returning sent-message styling to theme-token `primary` tints instead of one-off emerald palette utilities, so optimistic/outbound rows retain visible paint across production bundle and theme variants.
