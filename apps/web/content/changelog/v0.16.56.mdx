@@ -1,0 +1,11 @@
+---
+title: v0.16.56
+date: 2026-05-30
+version: v0.16.56
+summary: Hardens outbound inbox bubbles so sent messages keep visible theme-token styling.
+---
+
+## Inbox bubble hardening
+
+- Restores outbound chat bubbles to theme-token color utilities (`primary` tint) instead of a one-off palette tint, reducing the chance that sent-message rows reserve space without visibly painting in production bundles or theme variants.
+- Adds regression coverage for optimistic outbound bubbles, including the visible body text and required theme-token classes.
