@@ -425,7 +425,7 @@ const MessageBubbleComponent = ({
 	const backgroundClass = isDraft
 		? "border-dashed border-amber-400/70 bg-amber-50 text-amber-950 dark:bg-amber-950 dark:text-amber-50"
 		: isOutbound
-			? "border-emerald-500/25 bg-emerald-100 text-foreground dark:bg-emerald-950 dark:text-emerald-50"
+			? "border-primary/20 bg-primary/10 text-foreground dark:bg-primary/15"
 			: "border-border/80 bg-card text-foreground dark:bg-card";
 
 	const textAfterMedia = message.media
