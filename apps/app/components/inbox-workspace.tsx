@@ -152,6 +152,7 @@ import { scheduleIdleAudioWarmup } from "./inbox/audio-warmup-scheduler";
 import { runBatchSend } from "./inbox/batch-send";
 import { CampaignClientContextCard } from "./inbox/campaign-client-context-card";
 import { ConversationActionsMenu } from "./inbox/conversation-actions-menu";
+import { CtwaAttributionCard } from "./inbox/ctwa-attribution-card";
 import { DropZoneOverlay } from "./inbox/drop-zone-overlay";
 import { EmojiPicker } from "./inbox/emoji-picker";
 import { GbAgentDraftRunAction } from "./inbox/gb-agent-draft-run-action";
@@ -1556,7 +1557,16 @@ export const InboxWorkspace = ({
 		const startedAt = getInboxPerformanceNow();
 		const model = buildMessageRenderModel(
 			selectedConversation.messages.map(withLocalMessageMetadata),
-			{ sameRun },
+			{
+				sameRun,
+				attributionCard:
+					selectedConversation.attribution?.provider === "meta_whatsapp_cloud"
+						? {
+								attribution: selectedConversation.attribution,
+								conversationId: selectedConversation.id,
+							}
+						: null,
+			},
 		);
 		captureInboxPerformance("inbox_render_model", {
 			phase: "selected_thread",
@@ -1569,6 +1579,7 @@ export const InboxWorkspace = ({
 	}, [
 		selectedConversation?.id,
 		selectedConversation?.messages,
+		selectedConversation?.attribution,
 		withLocalMessageMetadata,
 	]);
 	const selectedConversationAssigneeIds = useMemo(
@@ -3397,6 +3408,8 @@ export const InboxWorkspace = ({
 		const prevConvId = prevConversationIdRef.current;
 		const currConvId = selectedConversation?.id ?? null;
 		const messageCount = selectedConversation?.messages.length ?? 0;
+		const renderItemCount =
+			selectedMessageRenderModel?.items.length ?? messageCount;
 		const lastMessage =
 			messageCount > 0
 				? selectedConversation?.messages[messageCount - 1]
@@ -3425,9 +3438,9 @@ export const InboxWorkspace = ({
 			intent,
 			rememberedIndex,
 		});
-		if (command && messageCount > 0) {
+		if (command && renderItemCount > 0) {
 			messageVirtuosoRef.current?.scrollToIndex({
-				index: command.index === "LAST" ? messageCount - 1 : command.index,
+				index: command.index === "LAST" ? renderItemCount - 1 : command.index,
 				align: command.align,
 				behavior: "auto",
 			});
@@ -3443,6 +3456,7 @@ export const InboxWorkspace = ({
 		selectedConversation?.id,
 		selectedConversation?.messages.length,
 		selectedConversation?.messages,
+		selectedMessageRenderModel?.items.length,
 	]);
 
 	const acceptPendingDraft = useCallback(
@@ -4285,6 +4299,16 @@ export const InboxWorkspace = ({
 														itemContent={(index, item) => {
 															if (index === 0) {
 																// no-op hook point for react-virtuoso's first-row measurement
+															}
+															if (item.kind === "ctwa-attribution-card") {
+																return (
+																	<div className="px-5 pb-2 pt-5">
+																		<CtwaAttributionCard
+																			attribution={item.attribution}
+																			conversationId={item.conversationId}
+																		/>
+																	</div>
+																);
 															}
 															if (item.kind === "date-separator") {
 																return (

@@ -50,6 +50,7 @@ import {
 	isMutedAt,
 	sortConversationsByInboxPriority,
 } from "./inbox/conversation-actions-menu";
+import { CtwaAttributionCard } from "./inbox/ctwa-attribution-card";
 import { EmojiPicker } from "./inbox/emoji-picker";
 import { ImageLightbox } from "./inbox/image-lightbox";
 import {
@@ -339,8 +340,18 @@ const MobileMessageList = ({
 		setLightboxMessageId(messageId);
 	}, []);
 	const renderModel = useMemo(
-		() => buildMessageRenderModel(conversation.messages, { sameRun }),
-		[conversation.messages],
+		() =>
+			buildMessageRenderModel(conversation.messages, {
+				sameRun,
+				attributionCard:
+					conversation.attribution?.provider === "meta_whatsapp_cloud"
+						? {
+								attribution: conversation.attribution,
+								conversationId: conversation.id,
+							}
+						: null,
+			}),
+		[conversation.id, conversation.messages, conversation.attribution],
 	);
 	const renderItems = renderModel.items;
 	const lightboxItems = renderModel.lightboxItems;
@@ -350,6 +361,15 @@ const MobileMessageList = ({
 	return (
 		<>
 			{renderItems.map((item) => {
+				if (item.kind === "ctwa-attribution-card") {
+					return (
+						<CtwaAttributionCard
+							key="ctwa-attribution-card"
+							attribution={item.attribution}
+							conversationId={item.conversationId}
+						/>
+					);
+				}
 				if (item.kind === "date-separator") {
 					return (
 						<div

@@ -7,7 +7,7 @@
 // in isolation. Consumed by message-bubble.tsx.
 // ---------------------------------------------------------------------------
 
-import type { Message } from "@repo/domain";
+import type { ConversationAttributionSummary, Message } from "@repo/domain";
 
 export const IMAGE_GROUP_WINDOW_MS = 60_000;
 
@@ -79,6 +79,12 @@ export type MessageDateSeparatorItem = {
 	readonly label: string;
 };
 
+export type CtwaAttributionCardItem = {
+	readonly kind: "ctwa-attribution-card";
+	readonly conversationId: string;
+	readonly attribution: ConversationAttributionSummary;
+};
+
 export type MessageRenderMessageItem = {
 	readonly kind: "message";
 	readonly message: Message;
@@ -87,6 +93,7 @@ export type MessageRenderMessageItem = {
 };
 
 export type MessageRenderItem =
+	| CtwaAttributionCardItem
 	| MessageDateSeparatorItem
 	| MessageRenderMessageItem
 	| {
@@ -257,6 +264,7 @@ export const buildMessageRenderModel = (
 	options: {
 		readonly now?: Date;
 		readonly sameRun?: MessageRunBoundaryPredicate;
+		readonly attributionCard?: Omit<CtwaAttributionCardItem, "kind"> | null;
 	} = {},
 ): MessageRenderModel => {
 	const sameRun = options.sameRun ?? defaultSameRun;
@@ -275,18 +283,25 @@ export const buildMessageRenderModel = (
 		});
 	}
 
-	const items = addDateSeparators(groupMessages(messages), options.now).map(
-		(item): MessageRenderItem => {
-			if (item.kind !== "message") return item;
-			const boundaries = boundariesByMessage.get(item.message);
-			return {
-				kind: "message",
-				message: item.message,
-				isRunStart: boundaries?.isRunStart ?? true,
-				isRunEnd: boundaries?.isRunEnd ?? true,
-			};
-		},
-	);
+	const messageItems = addDateSeparators(
+		groupMessages(messages),
+		options.now,
+	).map((item): MessageRenderItem => {
+		if (item.kind !== "message") return item;
+		const boundaries = boundariesByMessage.get(item.message);
+		return {
+			kind: "message",
+			message: item.message,
+			isRunStart: boundaries?.isRunStart ?? true,
+			isRunEnd: boundaries?.isRunEnd ?? true,
+		};
+	});
+	const items: readonly MessageRenderItem[] = options.attributionCard
+		? [
+				{ kind: "ctwa-attribution-card", ...options.attributionCard },
+				...messageItems,
+			]
+		: messageItems;
 	const messageItemsById = new Map<string, MessageRenderMessageItem>();
 	for (const item of items) {
 		if (item.kind === "message") {

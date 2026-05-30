@@ -135,6 +135,35 @@ describe("groupMessages", () => {
 });
 
 describe("buildMessageRenderModel", () => {
+	it("can prepend a CTWA attribution card item before the virtualized message rows", () => {
+		const model = buildMessageRenderModel(
+			[makeText("m1", "inbound", "2026-05-30T07:25:26Z")],
+			{
+				attributionCard: {
+					conversationId: "conv-ctwa",
+					attribution: {
+						provider: "meta_whatsapp_cloud",
+						sourceType: "ad",
+						sourceId: "120246294693900050",
+						headline: "GB Viaggi",
+						adBodyPreview: "Promo body preview",
+					},
+				},
+			},
+		);
+
+		expect(model.items[0]).toMatchObject({
+			kind: "ctwa-attribution-card",
+			conversationId: "conv-ctwa",
+			attribution: { sourceId: "120246294693900050" },
+		});
+		expect(model.items.map((item) => item.kind)).toEqual([
+			"ctwa-attribution-card",
+			"date-separator",
+			"message",
+		]);
+	});
+
 	it("computes message run boundaries once without requiring per-row index lookup", () => {
 		const messages = [
 			makeText("a", "inbound", "2026-04-22T10:00:00Z"),
