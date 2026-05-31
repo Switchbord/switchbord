@@ -115,6 +115,8 @@ export {
 export {
 	buildConversationTagsFromLabels,
 	buildQuickActions,
+	type ConversationCursor,
+	computeNextConversationCursor,
 	createConversationTag,
 	fetchConversationLabelsByConversationIds,
 	filterConversationIdsByLabels,
@@ -124,9 +126,7 @@ export {
 	listConversationMessagesFromSupabase,
 	listConversationsByLabelsFromSupabase,
 	listConversationsFromSupabase,
-	type ConversationCursor,
 	listConversationsKeyset,
-	computeNextConversationCursor,
 	mapConversationStatus,
 	mapMessageDirection,
 	mapMessageRow,

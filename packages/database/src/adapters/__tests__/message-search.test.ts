@@ -707,7 +707,11 @@ describe("searchConversationsCombined (contact token + message token)", () => {
 
 	it("surfaces the combined hit at the top of the unioned searchConversations result", async () => {
 		const { admin } = createFakeAdmin(seed);
-		const { results } = await searchConversations(admin, "ws-1", "maria invoice");
+		const { results } = await searchConversations(
+			admin,
+			"ws-1",
+			"maria invoice",
+		);
 
 		expect(results[0].conversationId).toBe("conv-maria");
 		// Combined adds the strongest signal (+2), so it outranks single-signal hits.

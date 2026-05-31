@@ -271,7 +271,10 @@ export const deriveConversationCursorFrontier = (
 	for (const conversation of conversations) {
 		if (!conversation.lastMessageAt) continue;
 		if (frontier === null) {
-			frontier = { lastMessageAt: conversation.lastMessageAt, id: conversation.id };
+			frontier = {
+				lastMessageAt: conversation.lastMessageAt,
+				id: conversation.id,
+			};
 			continue;
 		}
 		if (
@@ -279,7 +282,10 @@ export const deriveConversationCursorFrontier = (
 			(conversation.lastMessageAt === frontier.lastMessageAt &&
 				conversation.id < frontier.id)
 		) {
-			frontier = { lastMessageAt: conversation.lastMessageAt, id: conversation.id };
+			frontier = {
+				lastMessageAt: conversation.lastMessageAt,
+				id: conversation.id,
+			};
 		}
 	}
 	return frontier;

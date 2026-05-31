@@ -52,8 +52,14 @@ describe("computeNextConversationCursor", () => {
 
 	it("uses the id tie-breaker so rows sharing a timestamp page deterministically", () => {
 		const rows = [
-			makeConversationRow({ id: "zzz", last_message_at: "2026-05-31T09:00:00Z" }),
-			makeConversationRow({ id: "mmm", last_message_at: "2026-05-31T09:00:00Z" }),
+			makeConversationRow({
+				id: "zzz",
+				last_message_at: "2026-05-31T09:00:00Z",
+			}),
+			makeConversationRow({
+				id: "mmm",
+				last_message_at: "2026-05-31T09:00:00Z",
+			}),
 		];
 		// Ordered (last_message_at DESC, id DESC) → last row in a full page is
 		// the lexicographically smaller id at that timestamp.

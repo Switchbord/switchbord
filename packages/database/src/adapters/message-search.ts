@@ -403,7 +403,7 @@ export const searchConversationsCombined = async (
 	admin: SupabaseClient<Database>,
 	workspaceId: string,
 	query: string,
-	options?: SearchOptions,
+	_options?: SearchOptions,
 ): Promise<{ results: ConversationSearchResult[]; total: number }> => {
 	const trimmed = query.trim();
 	const tokens = trimmed.split(/\s+/).filter((token) => token.length > 0);
