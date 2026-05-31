@@ -1216,10 +1216,11 @@
 					"unableToRejectWithReason": "Entwurf konnte nicht abgelehnt werden ({reason}).",
 					"unableToReject": "Entwurf konnte nicht abgelehnt werden."
 				},
-				"gbAgentDraftAction": "GB draft",
-				"gbAgentDraftQueueing": "Queueing…",
-				"gbAgentDraftQueued": "GB agent draft queued",
-				"gbAgentDraftAlreadyQueued": "GB agent draft already queued",
+				"gbAgentDraftAction": "Antwort mit GB-Agent entwerfen",
+				"gbAgentDraftQueueing": "Wird eingereiht…",
+				"gbAgentDraftThinking": "GB-Agent entwirft…",
+				"gbAgentDraftStaleContext": "Eine neuere Nachricht ist eingegangen — Entwurf möglicherweise veraltet.",
+				"gbAgentDraftTimeout": "GB-Agent-Entwurf abgelaufen — bitte erneut versuchen.",
 				"gbAgentDraftNoInbound": "No inbound message",
 				"gbAgentDraftPending": "Draft pending",
 				"gbAgentDraftQueueFailed": "Unable to queue GB agent draft"

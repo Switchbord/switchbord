@@ -1216,10 +1216,11 @@
 					"unableToRejectWithReason": "Não foi possível rejeitar o rascunho ({reason}).",
 					"unableToReject": "Não foi possível rejeitar o rascunho."
 				},
-				"gbAgentDraftAction": "GB draft",
-				"gbAgentDraftQueueing": "Queueing…",
-				"gbAgentDraftQueued": "GB agent draft queued",
-				"gbAgentDraftAlreadyQueued": "GB agent draft already queued",
+				"gbAgentDraftAction": "Rascunhar resposta com GB-Agent",
+				"gbAgentDraftQueueing": "Na fila…",
+				"gbAgentDraftThinking": "GB-Agent está a rascunhar…",
+				"gbAgentDraftStaleContext": "Chegou uma mensagem mais recente — o rascunho pode estar desatualizado.",
+				"gbAgentDraftTimeout": "O rascunho do GB-Agent expirou — tente novamente.",
 				"gbAgentDraftNoInbound": "No inbound message",
 				"gbAgentDraftPending": "Draft pending",
 				"gbAgentDraftQueueFailed": "Unable to queue GB agent draft"

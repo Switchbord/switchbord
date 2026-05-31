@@ -1221,10 +1221,11 @@
 					"unableToRejectWithReason": "Unable to reject draft ({reason}).",
 					"unableToReject": "Unable to reject draft."
 				},
-				"gbAgentDraftAction": "GB draft",
+				"gbAgentDraftAction": "Draft reply with GB-Agent",
 				"gbAgentDraftQueueing": "Queueing…",
-				"gbAgentDraftQueued": "GB agent draft queued",
-				"gbAgentDraftAlreadyQueued": "GB agent draft already queued",
+				"gbAgentDraftThinking": "GB-Agent is drafting…",
+				"gbAgentDraftStaleContext": "A newer message arrived — draft may be stale.",
+				"gbAgentDraftTimeout": "GB-Agent draft timed out — try again.",
 				"gbAgentDraftNoInbound": "No inbound message",
 				"gbAgentDraftPending": "Draft pending",
 				"gbAgentDraftQueueFailed": "Unable to queue GB agent draft"
