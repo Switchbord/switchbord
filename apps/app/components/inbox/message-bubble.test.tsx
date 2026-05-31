@@ -264,10 +264,14 @@ describe("MessageBubble", () => {
 
 		const bubble = container.querySelector("[data-message-bubble]");
 		expect(bubble).toBeTruthy();
-		expect(bubble?.className).toContain("bg-primary/10");
-		expect(bubble?.className).toContain("dark:bg-primary/15");
-		expect(bubble?.className).toContain("border-primary/20");
+		// Outbound bubbles use the emerald `success` theme token at low opacity:
+		// a translucent emerald tint that is always present in the production
+		// bundle (theme tokens are not purged, unlike one-off `emerald-100`).
+		expect(bubble?.className).toContain("bg-success/10");
+		expect(bubble?.className).toContain("dark:bg-success/20");
+		expect(bubble?.className).toContain("border-success/30");
 		expect(bubble?.className).toContain("text-foreground");
+		// Guard against regressing to a purge-prone one-off palette utility.
 		expect(bubble?.className).not.toContain("bg-emerald-100");
 		expect(screen.getByText("Fresh optimistic outbound message")).toBeTruthy();
 	});
