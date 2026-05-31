@@ -2372,6 +2372,10 @@ export const InboxWorkspace = ({
 		setHasMoreConversations(
 			initialConversations.length >= DEFAULT_INBOX_PAGE_SIZE,
 		);
+		// A fresh SSR snapshot resets the list to the top, so the keyset cursor
+		// must restart too (keep the "list reset ⟺ cursor reset" invariant); the
+		// next load-more re-seeds from the new frontier.
+		conversationCursorRef.current = null;
 		// Record hydration times for SSR-loaded conversations so the mount-time
 		// selection refresh can skip re-fetching conversations that were just loaded.
 		const now = Date.now();
