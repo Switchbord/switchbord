@@ -303,9 +303,21 @@ export const searchConversations = async (
 		query,
 		options,
 	);
+	// Combined "contact token + message token" pass (e.g. "Maria invoice"): a
+	// conversation whose CONTACT matches one token and whose MESSAGES match
+	// another. Neither the whole-query contact ilike nor the all-tokens message
+	// FTS can find these on their own.
+	const combinedResults = await searchConversationsCombined(
+		admin,
+		workspaceId,
+		query,
+		options,
+	);
 
 	// Union: prefer message-body entry; bump matchCount when a contact also
-	// matched. Contact-only matches keep their matchCount=1.
+	// matched. Contact-only matches keep their matchCount=1. Combined matches
+	// (contact token AND message token in the same conversation) are the
+	// strongest signal, so they bump matchCount the most.
 	const merged = new Map<string, ConversationSearchResult>();
 	for (const r of messageBodyResults.results) {
 		merged.set(r.conversationId, r);
@@ -316,6 +328,20 @@ export const searchConversations = async (
 			merged.set(r.conversationId, {
 				...existing,
 				matchCount: existing.matchCount + 1,
+			});
+		} else {
+			merged.set(r.conversationId, r);
+		}
+	}
+	for (const r of combinedResults.results) {
+		const existing = merged.get(r.conversationId);
+		if (existing) {
+			merged.set(r.conversationId, {
+				...existing,
+				// A combined hit is the highest-confidence match; surface the
+				// message body that matched and rank it above single-signal hits.
+				matchCount: existing.matchCount + 2,
+				topMatch: r.topMatch || existing.topMatch,
 			});
 		} else {
 			merged.set(r.conversationId, r);
@@ -332,6 +358,178 @@ export const searchConversations = async (
 	const total = ordered.length;
 	const paged = ordered.slice(offset, offset + limit);
 	return { results: paged, total };
+};
+
+// ─── searchConversationsCombined (internal) ─────────────────────────────────
+
+const COMBINED_CONVERSATION_ID_BATCH = 80;
+
+/**
+ * Combined "contact token + message token" search.
+ *
+ * For a multi-word query like "Maria invoice", find conversations where the
+ * CONTACT matches at least one token (name / phone / email) AND a MESSAGE body
+ * matches the full query. This is the case neither single-purpose path covers:
+ * the whole-query contact ilike won't match a contact named just "Maria", and
+ * the all-tokens message FTS would require both "maria" and "invoice" in one
+ * message.
+ *
+ * Strategy:
+ *   1. Tokenize on whitespace (ignore empty tokens). Only runs for 2+ tokens.
+ *   2. Find candidate contacts matching ANY token via name/phone/email ilike
+ *      (workspace-scoped, hard-capped).
+ *   3. Collect their non-archived conversation ids.
+ *   4. Full-text search message bodies (the full query, type:"plain")
+ *      CONSTRAINED to those conversation ids (batched to respect URL limits).
+ *   5. Return one result per matched conversation; topMatch is the message body.
+ *
+ * Returns empty when fewer than 2 tokens or nothing matched, so callers fall
+ * back cleanly to the existing single-signal behavior.
+ */
+export const searchConversationsCombined = async (
+	admin: SupabaseClient<Database>,
+	workspaceId: string,
+	query: string,
+	options?: SearchOptions,
+): Promise<{ results: ConversationSearchResult[]; total: number }> => {
+	const trimmed = query.trim();
+	const tokens = trimmed.split(/\s+/).filter((token) => token.length > 0);
+	// Combined search only makes sense with at least two tokens (one for the
+	// contact, one for the message). Single-token queries are fully handled by
+	// the contact + message-body paths.
+	if (tokens.length < 2) {
+		return { results: [], total: 0 };
+	}
+
+	// 1) Candidate contacts: match ANY token against name / phone / email.
+	const candidateContactIds = new Set<string>();
+	const contactNameById = new Map<string, string>();
+	for (const token of tokens) {
+		if (candidateContactIds.size >= CONTACT_HARD_CAP) break;
+		const escaped = escapeIlike(token);
+		const digits = digitsOnly(token);
+		// Build OR of name/email (and phone when the token has enough digits).
+		const orClauses = [`name.ilike.%${escaped}%`, `email.ilike.%${escaped}%`];
+		if (digits.length >= 4) {
+			orClauses.push(`phone_e164.ilike.%${escapeIlike(digits)}%`);
+		}
+		const { data, error } = await admin
+			.from("contacts")
+			.select("id, name, phone_e164")
+			.eq("workspace_id", workspaceId)
+			.or(orClauses.join(","))
+			.limit(CONTACT_HARD_CAP);
+		if (error) {
+			throw new Error(
+				`search conversations combined - fetch contacts: ${error.message}`,
+			);
+		}
+		for (const row of data ?? []) {
+			if (
+				candidateContactIds.size >= CONTACT_HARD_CAP &&
+				!candidateContactIds.has(row.id)
+			) {
+				continue;
+			}
+			candidateContactIds.add(row.id);
+			contactNameById.set(row.id, row.name ?? row.phone_e164);
+		}
+	}
+
+	if (candidateContactIds.size === 0) {
+		return { results: [], total: 0 };
+	}
+
+	// 2) Conversations for those contacts (non-archived), workspace-scoped.
+	// biome-ignore lint/suspicious/noExplicitAny: archived_at may lag generated types
+	const conversationsResult = await (admin as any)
+		.from("conversations")
+		.select("id, contact_id, last_message_at, archived_at")
+		.eq("workspace_id", workspaceId)
+		.in("contact_id", Array.from(candidateContactIds))
+		.is("archived_at", null);
+	if (conversationsResult.error) {
+		throw new Error(
+			`search conversations combined - fetch conversations: ${conversationsResult.error.message}`,
+		);
+	}
+	const candidateConversations = (conversationsResult.data ?? []) as Array<{
+		id: string;
+		contact_id: string;
+		last_message_at: string;
+	}>;
+	if (candidateConversations.length === 0) {
+		return { results: [], total: 0 };
+	}
+	const lastMessageAtByConversation = new Map<string, string>();
+	const contactIdByConversation = new Map<string, string>();
+	for (const conv of candidateConversations) {
+		lastMessageAtByConversation.set(conv.id, conv.last_message_at);
+		contactIdByConversation.set(conv.id, conv.contact_id);
+	}
+	const candidateConversationIds = candidateConversations.map((c) => c.id);
+
+	// 3) Message-body FTS constrained to candidate conversations. We OR the
+	// tokens (websearch syntax) rather than AND them: the contact already
+	// matched one token (e.g. "maria"), so a message only needs to match the
+	// OTHER token (e.g. "invoice"). plainto_tsquery would AND every token and
+	// miss "your invoice is ready". Batch the .in() to keep URLs bounded.
+	const websearchQuery = tokens.join(" OR ");
+	const topMatchByConversation = new Map<string, string>();
+	for (
+		let i = 0;
+		i < candidateConversationIds.length;
+		i += COMBINED_CONVERSATION_ID_BATCH
+	) {
+		const batch = candidateConversationIds.slice(
+			i,
+			i + COMBINED_CONVERSATION_ID_BATCH,
+		);
+		const { data, error } = await admin
+			.from("messages")
+			.select("id, conversation_id, body, created_at")
+			.eq("workspace_id", workspaceId)
+			.in("conversation_id", batch)
+			.textSearch("search_vector", websearchQuery, {
+				type: "websearch",
+				config: "english",
+			})
+			.order("created_at", { ascending: false });
+		if (error) {
+			throw new Error(
+				`search conversations combined - fetch messages: ${error.message}`,
+			);
+		}
+		for (const msg of data ?? []) {
+			if (!topMatchByConversation.has(msg.conversation_id)) {
+				topMatchByConversation.set(msg.conversation_id, msg.body ?? "");
+			}
+		}
+	}
+
+	if (topMatchByConversation.size === 0) {
+		return { results: [], total: 0 };
+	}
+
+	const results: ConversationSearchResult[] = [];
+	for (const [conversationId, topMatch] of topMatchByConversation) {
+		const contactId = contactIdByConversation.get(conversationId);
+		results.push({
+			conversationId,
+			contactName:
+				(contactId ? contactNameById.get(contactId) : undefined) ?? "Unknown",
+			lastMessageAt:
+				lastMessageAtByConversation.get(conversationId) ??
+				new Date(0).toISOString(),
+			// A combined hit carries two signals (contact token + message token),
+			// so it starts at matchCount 2 to outrank pure single-signal matches
+			// even when it is the only entry for this conversation.
+			matchCount: 2,
+			topMatch,
+		});
+	}
+
+	return { results, total: results.length };
 };
 
 // ─── searchConversationsByMessageBody (internal) ────────────────────────────
