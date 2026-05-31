@@ -737,6 +737,19 @@ describe("searchConversationsCombined (contact token + message token)", () => {
 		expect(total).toBe(0);
 	});
 
+	it("tolerates PostgREST or-grammar punctuation in tokens without erroring", async () => {
+		const { admin } = createFakeAdmin(seed);
+		// A query with a comma / parens must not break the .or() expression.
+		// "maria," sanitizes to "maria"; "invoice)" sanitizes to "invoice".
+		const { results } = await searchConversationsCombined(
+			admin,
+			"ws-1",
+			"maria, invoice)",
+		);
+		expect(results).toHaveLength(1);
+		expect(results[0].conversationId).toBe("conv-maria");
+	});
+
 	it("does not bleed across workspaces", async () => {
 		const { admin } = createFakeAdmin({
 			contacts: [

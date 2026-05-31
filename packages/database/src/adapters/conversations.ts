@@ -1147,7 +1147,8 @@ export const listConversationsFromSupabase = async (
 		.from("conversations")
 		.select("*")
 		.eq("workspace_id", resolvedWorkspaceId)
-		.order("last_message_at", { ascending: false });
+		.order("last_message_at", { ascending: false })
+		.order("id", { ascending: false });
 	if (constrainedConversationIds.length > 0) {
 		query = query.in("id", constrainedConversationIds);
 	}

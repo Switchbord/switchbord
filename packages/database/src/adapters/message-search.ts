@@ -61,6 +61,19 @@ export const isPhoneishQuery = (query: string): boolean => {
 const escapeIlike = (value: string): string =>
 	value.replace(/[\\%_]/g, (char) => `\\${char}`);
 
+/**
+ * Strip PostgREST `.or()` filter-grammar metacharacters from a token before it
+ * is interpolated into an `or=(...)` expression. Commas separate clauses and
+ * parentheses group them, so an un-stripped token like `acme, inc` or `a)`
+ * would either inject extra OR predicates or produce malformed syntax that
+ * PostgREST rejects with a 400 (turning a normal punctuated search into a 500).
+ * These characters carry no meaning for name/phone/email substring matching, so
+ * removing them is safe. Double quotes are also stripped to avoid opening a
+ * quoted-value context. Apply BEFORE escapeIlike.
+ */
+const sanitizeOrToken = (value: string): string =>
+	value.replace(/[(),"]/g, " ").trim();
+
 const CONTACT_HARD_CAP = 200;
 
 // ─── searchMessages ─────────────────────────────────────────────────────────
@@ -406,8 +419,13 @@ export const searchConversationsCombined = async (
 	const contactNameById = new Map<string, string>();
 	for (const token of tokens) {
 		if (candidateContactIds.size >= CONTACT_HARD_CAP) break;
-		const escaped = escapeIlike(token);
-		const digits = digitsOnly(token);
+		// Sanitize PostgREST or-grammar metacharacters BEFORE escaping ILIKE
+		// wildcards. A token like "acme," or "a)" would otherwise break the
+		// or=(...) expression. Skip tokens that sanitize to empty.
+		const safeToken = sanitizeOrToken(token);
+		if (!safeToken) continue;
+		const escaped = escapeIlike(safeToken);
+		const digits = digitsOnly(safeToken);
 		// Build OR of name/email (and phone when the token has enough digits).
 		const orClauses = [`name.ilike.%${escaped}%`, `email.ilike.%${escaped}%`];
 		if (digits.length >= 4) {
@@ -432,7 +450,7 @@ export const searchConversationsCombined = async (
 				continue;
 			}
 			candidateContactIds.add(row.id);
-			contactNameById.set(row.id, row.name ?? row.phone_e164);
+			contactNameById.set(row.id, row.name ?? row.phone_e164 ?? "Unknown");
 		}
 	}
 
@@ -473,8 +491,14 @@ export const searchConversationsCombined = async (
 	// tokens (websearch syntax) rather than AND them: the contact already
 	// matched one token (e.g. "maria"), so a message only needs to match the
 	// OTHER token (e.g. "invoice"). plainto_tsquery would AND every token and
-	// miss "your invoice is ready". Batch the .in() to keep URLs bounded.
-	const websearchQuery = tokens.join(" OR ");
+	// miss "your invoice is ready". Strip websearch operator characters from
+	// each token (leading "-" = negation, stray quotes = phrase) so user
+	// punctuation can't flip the query's meaning, then OR them. Batch the .in()
+	// to keep URLs bounded.
+	const websearchQuery = tokens
+		.map((token) => token.replace(/[^\p{L}\p{N}]+/gu, " ").trim())
+		.filter((token) => token.length > 0 && token.toUpperCase() !== "OR")
+		.join(" OR ");
 	const topMatchByConversation = new Map<string, string>();
 	for (
 		let i = 0;
