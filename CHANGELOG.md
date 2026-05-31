@@ -2,6 +2,12 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.16.59 — 2026-05-31
+
+- **feat(inbox):** Slice 2 of the GB-Agent operator-copilot roadmap — polish the inbox draft trigger UX. Rename the trigger to “Draft reply with GB-Agent” (localized across all 7 locales) and add inline run state: a `thinking` affordance after a successful queue or a soft `409 already_queued`, a 90s client-side `timeout` that re-enables the button so the operator can re-run, and a `staleContext` warning when a newer inbound message arrives mid-flight (warn-and-keep — the in-flight signal is no longer silently reset).
+- **feat(inbox):** auto-clear the in-flight trigger state once a pending draft lands, leaving the existing pending-draft banner as the authoritative “ready” surface. Purely client-side: no API, worker, connector-contract, or defense-in-depth-gate changes; the GBCA bearer stays server-side.
+- **test(inbox):** extend the GB-Agent draft trigger suite to cover thinking/timeout/stale-context/auto-clear states and the rename.
+
 ## v0.16.58 — 2026-05-30
 
 - **fix(inbox):** defer the desktop selected-thread `react-virtuoso` renderer until after the first client mount, so the server and initial client paint use the same static message-list markup and avoid production hydration error events on `/inbox`.
