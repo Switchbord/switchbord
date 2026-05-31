@@ -317,6 +317,7 @@ export {
 	getWorkspaceSLAMetrics,
 	listConversationsByLabels,
 	listConversationsFiltered,
+	listConversationsKeyset,
 	listSavedReplies,
 	listSLAPolicies,
 	listWhatsappFlows,

@@ -1,9 +1,7 @@
 import { auth } from "@repo/auth/server";
 import {
 	getConversationById,
-	listConversations,
-	listConversationsByLabels,
-	listConversationsFiltered,
+	listConversationsKeyset,
 	markConversationRead,
 	startConversationForContact,
 } from "@repo/database";
@@ -138,11 +136,6 @@ export const GET = async (request: Request) => {
 			min: 1,
 			max: MAX_INBOX_PAGE_SIZE,
 		});
-		const offset = parseBoundedInteger(url.searchParams.get("offset"), {
-			fallback: 0,
-			min: 0,
-			max: Number.MAX_SAFE_INTEGER,
-		});
 		const ids = parseConversationIds(url.searchParams.get("ids"));
 		const envelopeOnly = url.searchParams.get("envelopeOnly") === "1";
 		const markReadId = url.searchParams.get("markReadId")?.trim();
@@ -163,29 +156,36 @@ export const GET = async (request: Request) => {
 			"userId",
 			"userIds",
 		]);
+		// Keyset cursor: both halves of the (last_message_at, id) cursor must be
+		// present together. A list request opts into keyset paging by sending a
+		// cursor or `useKeyset=1`; we always return `nextCursor` on list responses
+		// so the client can page without the old offset window (which skipped/
+		// duplicated rows whenever realtime reordered the list).
+		const cursorLastMessageAt = url.searchParams
+			.get("cursorLastMessageAt")
+			?.trim();
+		const cursorId = url.searchParams.get("cursorId")?.trim();
+		const cursor =
+			cursorLastMessageAt && cursorId
+				? { lastMessageAt: cursorLastMessageAt, id: cursorId }
+				: null;
 
 		if (ids.length === 0) {
-			const options = {
-				includeArchived,
-				archivedOnly,
-				...(groupsOnly ? { groupsOnly } : {}),
-			};
 			const hasLabelFilter = labelIds.length > 0 || labelNames.length > 0;
 			const hasAssigneeFilter = assigneeIds.length > 0;
-			const conversations = hasAssigneeFilter
-				? await listConversationsFiltered(limit, offset, workspaceId, {
-						...options,
-						...(hasLabelFilter ? { labelIds, labelNames } : {}),
-						assigneeIds,
-					})
-				: hasLabelFilter
-					? await listConversationsByLabels(limit, offset, workspaceId, {
-							...options,
-							labelIds,
-							labelNames,
-						})
-					: await listConversations(limit, offset, workspaceId, options);
-			return NextResponse.json({ conversations });
+			const { conversations, nextCursor } = await listConversationsKeyset(
+				workspaceId,
+				{
+					limit,
+					cursor,
+					includeArchived,
+					archivedOnly,
+					...(groupsOnly ? { groupsOnly } : {}),
+					...(hasLabelFilter ? { labelIds, labelNames } : {}),
+					...(hasAssigneeFilter ? { assigneeIds } : {}),
+				},
+			);
+			return NextResponse.json({ conversations, nextCursor });
 		}
 
 		const requestedConversations = await Promise.all(
