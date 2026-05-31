@@ -1216,10 +1216,11 @@
 					"unableToRejectWithReason": "无法拒绝草稿（{reason}）。",
 					"unableToReject": "无法拒绝草稿。"
 				},
-				"gbAgentDraftAction": "GB draft",
-				"gbAgentDraftQueueing": "Queueing…",
-				"gbAgentDraftQueued": "GB agent draft queued",
-				"gbAgentDraftAlreadyQueued": "GB agent draft already queued",
+				"gbAgentDraftAction": "用 GB-Agent 起草回复",
+				"gbAgentDraftQueueing": "排队中…",
+				"gbAgentDraftThinking": "GB-Agent 正在起草…",
+				"gbAgentDraftStaleContext": "收到更新的消息 — 草稿可能已过时。",
+				"gbAgentDraftTimeout": "GB-Agent 草稿已超时 — 请重试。",
 				"gbAgentDraftNoInbound": "No inbound message",
 				"gbAgentDraftPending": "Draft pending",
 				"gbAgentDraftQueueFailed": "Unable to queue GB agent draft"

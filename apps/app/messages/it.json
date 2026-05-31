@@ -1216,10 +1216,11 @@
 					"unableToRejectWithReason": "Impossibile rifiutare la bozza ({reason}).",
 					"unableToReject": "Impossibile rifiutare la bozza."
 				},
-				"gbAgentDraftAction": "GB draft",
-				"gbAgentDraftQueueing": "Queueing…",
-				"gbAgentDraftQueued": "GB agent draft queued",
-				"gbAgentDraftAlreadyQueued": "GB agent draft already queued",
+				"gbAgentDraftAction": "Bozza risposta con GB-Agent",
+				"gbAgentDraftQueueing": "In coda…",
+				"gbAgentDraftThinking": "GB-Agent sta scrivendo…",
+				"gbAgentDraftStaleContext": "È arrivato un messaggio più recente — la bozza potrebbe essere obsoleta.",
+				"gbAgentDraftTimeout": "Bozza GB-Agent scaduta — riprova.",
 				"gbAgentDraftNoInbound": "No inbound message",
 				"gbAgentDraftPending": "Draft pending",
 				"gbAgentDraftQueueFailed": "Unable to queue GB agent draft"

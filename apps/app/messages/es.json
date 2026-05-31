@@ -1216,10 +1216,11 @@
 					"unableToRejectWithReason": "No se pudo rechazar el borrador ({reason}).",
 					"unableToReject": "No se pudo rechazar el borrador."
 				},
-				"gbAgentDraftAction": "GB draft",
-				"gbAgentDraftQueueing": "Queueing…",
-				"gbAgentDraftQueued": "GB agent draft queued",
-				"gbAgentDraftAlreadyQueued": "GB agent draft already queued",
+				"gbAgentDraftAction": "Redactar respuesta con GB-Agent",
+				"gbAgentDraftQueueing": "Encolando…",
+				"gbAgentDraftThinking": "GB-Agent está redactando…",
+				"gbAgentDraftStaleContext": "Llegó un mensaje más reciente — el borrador puede estar desactualizado.",
+				"gbAgentDraftTimeout": "El borrador de GB-Agent expiró — vuelve a intentarlo.",
 				"gbAgentDraftNoInbound": "No inbound message",
 				"gbAgentDraftPending": "Draft pending",
 				"gbAgentDraftQueueFailed": "Unable to queue GB agent draft"

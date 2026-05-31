@@ -1216,10 +1216,11 @@
 					"unableToRejectWithReason": "Impossible de rejeter le brouillon ({reason}).",
 					"unableToReject": "Impossible de rejeter le brouillon."
 				},
-				"gbAgentDraftAction": "GB draft",
-				"gbAgentDraftQueueing": "Queueing…",
-				"gbAgentDraftQueued": "GB agent draft queued",
-				"gbAgentDraftAlreadyQueued": "GB agent draft already queued",
+				"gbAgentDraftAction": "Rédiger une réponse avec GB-Agent",
+				"gbAgentDraftQueueing": "Mise en file…",
+				"gbAgentDraftThinking": "GB-Agent rédige…",
+				"gbAgentDraftStaleContext": "Un message plus récent est arrivé — le brouillon peut être obsolète.",
+				"gbAgentDraftTimeout": "Le brouillon GB-Agent a expiré — réessayez.",
 				"gbAgentDraftNoInbound": "No inbound message",
 				"gbAgentDraftPending": "Draft pending",
 				"gbAgentDraftQueueFailed": "Unable to queue GB agent draft"
