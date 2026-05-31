@@ -2468,19 +2468,28 @@ export const InboxWorkspace = ({
 	// OFF so we can flip it on per-environment without a code change.
 	// PostHog metrics for queue-drop and dispatch latency flow through
 	// the bridge's `onMetric` hook into the inbox-cache event sink.
-	const realtimeCacheBridgeRef = useRef<RealtimeCacheBridge | null>(null);
-	useEffect(() => {
-		if (!workspaceId || !currentOperator?.id) return undefined;
-		if (typeof window === "undefined") return undefined;
-		if (!isIndexedDBAvailable()) return undefined;
+	//
+	// BORD-781 P2-C-2: bridge is now memoized keyed on (workspaceId,
+	// operatorId) so it's stable at render time BEFORE the channel
+	// subscription effect re-runs. Previously the bridge useEffect and
+	// the channel useEffect re-ran independently — a rapid workspace
+	// switch could leave a window where the bridge ref was null but
+	// the channel still fired events, silently dropping the first
+	// event after switch. The dispose() lifecycle hook drains the
+	// pending queue and aborts in-flight syncs so workspace-switching
+	// no longer leaks "old" bridge work into the shared Dexie store.
+	const realtimeCacheBridge = useMemo<RealtimeCacheBridge | null>(() => {
+		if (!workspaceId || !currentOperator?.id) return null;
+		if (typeof window === "undefined") return null;
+		if (!isIndexedDBAvailable()) return null;
 		const flags = getInboxCacheFlags();
-		if (!flags.enabled && !flags.metrics) return undefined;
-		if (!flags.bridgeEnabled) return undefined;
+		if (!flags.enabled && !flags.metrics) return null;
+		if (!flags.bridgeEnabled) return null;
 		try {
 			const store = getInboxCacheStore();
 			const boundWorkspaceId = workspaceId;
 			const boundOperatorId = currentOperator.id;
-			realtimeCacheBridgeRef.current = bridgeRealtimeBroadcastsToCache({
+			return bridgeRealtimeBroadcastsToCache({
 				workspaceId: boundWorkspaceId,
 				cacheOwnerId: boundOperatorId,
 				store,
@@ -2506,18 +2515,37 @@ export const InboxWorkspace = ({
 								workspace_id: boundWorkspaceId,
 								conversation_id: metric.conversationId,
 								latency_ms: metric.latencyMs,
+								queue_wait_ms: metric.queueWaitMs,
+								sync_ms: metric.syncMs,
+								outcome: metric.outcome,
 							});
 							return;
 					}
 				},
 			});
 		} catch {
-			realtimeCacheBridgeRef.current = null;
+			return null;
 		}
-		return () => {
-			realtimeCacheBridgeRef.current = null;
-		};
 	}, [workspaceId, currentOperator?.id]);
+
+	// BORD-781 P2-C-2: keep the imperative ref in sync with the memoized
+	// bridge so the channel-subscription effect (which reads via the ref
+	// in its event handlers) sees a stable reference within a render.
+	const realtimeCacheBridgeRef = useRef<RealtimeCacheBridge | null>(null);
+	realtimeCacheBridgeRef.current = realtimeCacheBridge;
+
+	// BORD-781 P2-C-2: lifecycle. When the bridge identity changes
+	// (workspace / operator switch) or the component unmounts, dispose
+	// the OLD bridge: drains its pending queue, aborts in-flight syncs,
+	// and short-circuits late callbacks. Without this, old-scope syncs
+	// keep writing to Dexie under the OLD (workspaceId, cacheOwnerId)
+	// after a switch — the data-sovereignty regression P2-B closed.
+	useEffect(() => {
+		const current = realtimeCacheBridge;
+		return () => {
+			current?.dispose();
+		};
+	}, [realtimeCacheBridge]);
 
 	// Realtime subscription: Broadcast primary plus postgres_changes fallback.
 	//

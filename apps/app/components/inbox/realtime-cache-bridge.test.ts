@@ -417,4 +417,280 @@ describe("bridgeRealtimeBroadcastsToCache", () => {
 
 		await expect(bridge({ conversationId: "conv-1" })).resolves.toBeUndefined();
 	});
+
+	// BORD-781 P2-C-2: dispatch metric carries queueWaitMs + syncMs + outcome
+	// in addition to the legacy latencyMs. queueWaitMs is the time the
+	// lambda spent behind the semaphore; syncMs is the duration of the
+	// syncImpl call itself.
+	it("emits dispatch metric with queueWaitMs + syncMs + outcome=ok on success", async () => {
+		const store = createMemoryInboxCacheStore();
+		let now = 1_000;
+		const syncImpl = vi.fn(async () => {
+			now += 30; // simulate a 30ms sync
+			return { newMessages: [], cacheWriteMs: 0, status: "ok" as const };
+		});
+		const metrics: RealtimeCacheBridgeMetric[] = [];
+		const bridge = bridgeRealtimeBroadcastsToCache({
+			...SCOPE,
+			store,
+			nowMs: () => now,
+			onMetric: (m) => {
+				metrics.push(m);
+			},
+			syncImpl:
+				syncImpl as unknown as typeof import("../../lib/inbox-cache/conversation-sync")["syncConversationMessages"],
+		});
+
+		await bridge({ conversationId: "conv-1" });
+
+		const dispatches = metrics.filter((m) => m.kind === "dispatch");
+		expect(dispatches).toHaveLength(1);
+		const [d] = dispatches;
+		if (d.kind !== "dispatch") throw new Error("unreachable");
+		expect(d.outcome).toBe("ok");
+		// Cold path: queue was empty so wait should be 0 (or 1 due to
+		// our nowMs increments inside syncImpl).
+		expect(d.queueWaitMs).toBe(0);
+		expect(d.syncMs).toBeGreaterThanOrEqual(30);
+		expect(d.latencyMs).toBe(d.queueWaitMs + d.syncMs);
+	});
+
+	it("emits dispatch metric with outcome=error when syncImpl throws", async () => {
+		const store = createMemoryInboxCacheStore();
+		const syncImpl = vi.fn(async () => {
+			throw new Error("simulated network failure");
+		});
+		const metrics: RealtimeCacheBridgeMetric[] = [];
+		const bridge = bridgeRealtimeBroadcastsToCache({
+			...SCOPE,
+			store,
+			onMetric: (m) => {
+				metrics.push(m);
+			},
+			syncImpl:
+				syncImpl as unknown as typeof import("../../lib/inbox-cache/conversation-sync")["syncConversationMessages"],
+		});
+
+		await bridge({ conversationId: "conv-1" });
+
+		const dispatches = metrics.filter((m) => m.kind === "dispatch");
+		expect(dispatches).toHaveLength(1);
+		const [d] = dispatches;
+		if (d.kind !== "dispatch") throw new Error("unreachable");
+		expect(d.outcome).toBe("error");
+		expect(d.queueWaitMs).toBeGreaterThanOrEqual(0);
+		expect(d.syncMs).toBeGreaterThanOrEqual(0);
+	});
+
+	// BORD-781 P2-C-2: queueWaitMs is non-zero when the lambda actually
+	// waits behind the semaphore.
+	it("reports non-zero queueWaitMs when lambdas wait behind the semaphore", async () => {
+		const store = createMemoryInboxCacheStore();
+		let now = 1_000;
+		const pendingResolvers: Array<() => void> = [];
+		const syncImpl = vi.fn(async () => {
+			await new Promise<void>((resolve) => {
+				pendingResolvers.push(resolve);
+			});
+			return { newMessages: [], cacheWriteMs: 0, status: "ok" as const };
+		});
+		const metrics: RealtimeCacheBridgeMetric[] = [];
+		const bridge = bridgeRealtimeBroadcastsToCache({
+			...SCOPE,
+			store,
+			nowMs: () => now,
+			maxConcurrent: 1,
+			maxQueue: 8,
+			onMetric: (m) => {
+				metrics.push(m);
+			},
+			syncImpl:
+				syncImpl as unknown as typeof import("../../lib/inbox-cache/conversation-sync")["syncConversationMessages"],
+		});
+
+		// Fire 2 events; the second one queues behind the first.
+		const e1 = bridge({ conversationId: "conv-1" });
+		const e2 = bridge({ conversationId: "conv-2" });
+
+		// Advance time so the queued lambda will measure wait time.
+		now += 100;
+		// Resolve the first sync; the queued one will start now (after
+		// the 100ms wall-clock advance).
+		pendingResolvers.shift()?.();
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		// Resolve the second sync and drain.
+		pendingResolvers.shift()?.();
+		await Promise.all([e1, e2]);
+
+		const dispatches = metrics.filter((m) => m.kind === "dispatch");
+		expect(dispatches).toHaveLength(2);
+		const second = dispatches[1];
+		if (!second || second.kind !== "dispatch") throw new Error("unreachable");
+		// The queued event should have waited at least the 100ms we advanced.
+		expect(second.queueWaitMs).toBeGreaterThanOrEqual(100);
+		expect(second.outcome).toBe("ok");
+	});
+
+	// BORD-781 P2-C-2: dispose() drains pending lambdas so callers
+	// awaiting `bridge({...})` don't hang, and aborts in-flight syncs
+	// via the wrapped fetchImpl signal.
+	it("dispose() drains pending lambdas without invoking syncImpl", async () => {
+		const store = createMemoryInboxCacheStore();
+		const pendingResolvers: Array<() => void> = [];
+		const syncImpl = vi.fn(async () => {
+			await new Promise<void>((resolve) => {
+				pendingResolvers.push(resolve);
+			});
+			return { newMessages: [], cacheWriteMs: 0, status: "ok" as const };
+		});
+		const bridge = bridgeRealtimeBroadcastsToCache({
+			...SCOPE,
+			store,
+			maxConcurrent: 2,
+			maxQueue: 16,
+			syncImpl:
+				syncImpl as unknown as typeof import("../../lib/inbox-cache/conversation-sync")["syncConversationMessages"],
+		});
+
+		// Saturate in-flight (2) + queue 5 more.
+		const events: Promise<void>[] = [];
+		for (let i = 0; i < 7; i += 1) {
+			events.push(bridge({ conversationId: `conv-${i}` }));
+		}
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		// Should have 2 in-flight (syncImpl called twice) and 5 queued.
+		expect(syncImpl).toHaveBeenCalledTimes(2);
+
+		expect(bridge.disposed).toBe(false);
+		bridge.dispose();
+		expect(bridge.disposed).toBe(true);
+
+		// Resolve the 2 in-flight (post-dispose they should still finish).
+		pendingResolvers.shift()?.();
+		pendingResolvers.shift()?.();
+		await Promise.all(events);
+
+		// syncImpl was only called for the 2 in-flight lambdas — the 5
+		// queued ones never ran.
+		expect(syncImpl).toHaveBeenCalledTimes(2);
+	});
+
+	it("dispose() aborts in-flight fetches via AbortSignal threading", async () => {
+		const store = createMemoryInboxCacheStore();
+		let receivedSignal: AbortSignal | undefined;
+		const fetchImpl = vi.fn(async (_url, init?: RequestInit) => {
+			receivedSignal = init?.signal ?? undefined;
+			// Reject immediately if the signal is already aborted (e.g.
+			// the second pass after dispose). Otherwise hang until abort.
+			if (init?.signal?.aborted) {
+				throw new DOMException("aborted", "AbortError");
+			}
+			await new Promise<void>((_resolve, reject) => {
+				if (init?.signal) {
+					init.signal.addEventListener("abort", () => {
+						reject(new DOMException("aborted", "AbortError"));
+					});
+				}
+			});
+			return okPayload();
+		}) as unknown as typeof fetch;
+		const bridge = bridgeRealtimeBroadcastsToCache({
+			...SCOPE,
+			store,
+			fetchImpl,
+		});
+
+		// Kick off a sync but don't await — it would hang.
+		const pending = bridge({ conversationId: "conv-1" });
+		// Let the lambda start so fetchImpl gets called.
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		expect(receivedSignal).toBeDefined();
+		expect(receivedSignal?.aborted).toBe(false);
+
+		bridge.dispose();
+		expect(receivedSignal?.aborted).toBe(true);
+
+		// The bridge swallows the AbortError; the outer promise resolves.
+		await expect(pending).resolves.toBeUndefined();
+	});
+
+	it("dispose() ignores subsequent events (no syncImpl call)", async () => {
+		const store = createMemoryInboxCacheStore();
+		const fetchImpl = vi.fn(async () => okPayload()) as unknown as typeof fetch;
+		const syncImpl = vi.fn(async () => ({
+			newMessages: [],
+			cacheWriteMs: 0,
+			status: "ok" as const,
+		}));
+		const bridge = bridgeRealtimeBroadcastsToCache({
+			...SCOPE,
+			store,
+			fetchImpl,
+			syncImpl:
+				syncImpl as unknown as typeof import("../../lib/inbox-cache/conversation-sync")["syncConversationMessages"],
+		});
+
+		bridge.dispose();
+		await bridge({ conversationId: "conv-1" });
+		await bridge({ conversationId: "conv-2" });
+
+		expect(syncImpl).not.toHaveBeenCalled();
+	});
+
+	it("dispose() is idempotent", async () => {
+		const store = createMemoryInboxCacheStore();
+		const fetchImpl = vi.fn(async () => okPayload()) as unknown as typeof fetch;
+		const bridge = bridgeRealtimeBroadcastsToCache({
+			...SCOPE,
+			store,
+			fetchImpl,
+		});
+
+		bridge.dispose();
+		expect(() => bridge.dispose()).not.toThrow();
+		expect(bridge.disposed).toBe(true);
+	});
+
+	// BORD-781 P2-C-2: when dispose() fires mid-flight, the in-flight
+	// sync's `onCacheChanged` callback must NOT fire — the host has
+	// already torn down its consumers and reading from a disposed scope
+	// is the data-sovereignty regression we're guarding against.
+	it("dispose() suppresses onCacheChanged for in-flight syncs that resolve post-dispose", async () => {
+		const store = createMemoryInboxCacheStore();
+		let resolveFetch: ((value: Response) => void) | undefined;
+		// First call hangs (we hold the resolver). Subsequent calls
+		// resolve immediately so the sync completes its passes after
+		// dispose triggers abort.
+		let callCount = 0;
+		const fetchImpl = (async (_url: RequestInfo | URL, init?: RequestInit) => {
+			callCount += 1;
+			// On the second pass after dispose, the signal is already
+			// aborted; reject so fetchMessagesPage returns {error}.
+			if (init?.signal?.aborted) {
+				throw new DOMException("aborted", "AbortError");
+			}
+			if (callCount === 1) {
+				return new Promise<Response>((resolve) => {
+					resolveFetch = resolve;
+				});
+			}
+			return okPayload();
+		}) as unknown as typeof fetch;
+		const onCacheChanged = vi.fn();
+		const bridge = bridgeRealtimeBroadcastsToCache({
+			...SCOPE,
+			store,
+			fetchImpl,
+			onCacheChanged,
+		});
+
+		const pending = bridge({ conversationId: "conv-1" });
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		bridge.dispose();
+		// Now resolve the hanging fetch (post-dispose).
+		resolveFetch?.(okPayload());
+		await pending;
+
+		expect(onCacheChanged).not.toHaveBeenCalled();
+	});
 });
