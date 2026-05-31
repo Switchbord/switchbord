@@ -182,6 +182,7 @@ import { PresenceIndicator } from "./inbox/presence-indicator";
 import {
 	resolveMessagePaneScrollIntent,
 	resolveVirtualizedScrollCommand,
+	shouldRenderVirtualizedThread,
 } from "./inbox/scroll-helpers";
 import { SendModeHint } from "./inbox/send-mode-hint";
 import {
@@ -1582,6 +1583,13 @@ export const InboxWorkspace = ({
 		selectedConversation?.attribution,
 		withLocalMessageMetadata,
 	]);
+	const shouldVirtualizeSelectedThread = shouldRenderVirtualizedThread({
+		mounted,
+		renderItemCount: selectedMessageRenderModel?.items.length ?? 0,
+	});
+
+	const selectedThreadItemCount = selectedMessageRenderModel?.items.length ?? 0;
+
 	const selectedConversationAssigneeIds = useMemo(
 		() =>
 			selectedConversation?.assignees?.map((operator) => operator.id) ??
@@ -3408,8 +3416,7 @@ export const InboxWorkspace = ({
 		const prevConvId = prevConversationIdRef.current;
 		const currConvId = selectedConversation?.id ?? null;
 		const messageCount = selectedConversation?.messages.length ?? 0;
-		const renderItemCount =
-			selectedMessageRenderModel?.items.length ?? messageCount;
+		const renderItemCount = selectedThreadItemCount;
 		const lastMessage =
 			messageCount > 0
 				? selectedConversation?.messages[messageCount - 1]
@@ -3456,7 +3463,7 @@ export const InboxWorkspace = ({
 		selectedConversation?.id,
 		selectedConversation?.messages.length,
 		selectedConversation?.messages,
-		selectedMessageRenderModel?.items.length,
+		selectedThreadItemCount,
 	]);
 
 	const acceptPendingDraft = useCallback(
@@ -4284,116 +4291,138 @@ export const InboxWorkspace = ({
 														(m) => m.id === lightboxMessageId,
 													)
 												: -1;
+											const renderThreadItem = (
+												item: (typeof renderItems)[number],
+											) => {
+												if (item.kind === "ctwa-attribution-card") {
+													return (
+														<div className="px-5 pb-2 pt-5">
+															<CtwaAttributionCard
+																attribution={item.attribution}
+																conversationId={item.conversationId}
+															/>
+														</div>
+													);
+												}
+												if (item.kind === "date-separator") {
+													return (
+														<div className="px-5">
+															<div
+																className={INBOX_MESSAGE_DATE_SEPARATOR_CLASS}
+															>
+																{item.label}
+															</div>
+														</div>
+													);
+												}
+												if (item.kind === "group") {
+													const group = item.group;
+													const last =
+														group.messages[group.messages.length - 1];
+													return (
+														<div className="px-5 py-0.5">
+															<MessageBubble
+																message={last}
+																isRunStart
+																isRunEnd
+																onApproveDraft={handleApproveDraft}
+																onDismissDraft={handleDismissDraft}
+																onReply={handleReplyToMessage}
+																onCopy={handleCopyMessage}
+																onReact={handleReactToMessage}
+																onForward={handleForwardMessage}
+																onSoftDelete={handleSoftDeleteMessage}
+																mediaOverride={
+																	<MediaGrid
+																		messages={group.messages}
+																		onOpenMessage={openLightboxMessage}
+																	/>
+																}
+															/>
+														</div>
+													);
+												}
+												const message = item.message;
+												const { isRunEnd, isRunStart } = item;
+												return (
+													<div className="space-y-1 px-5 py-0.5">
+														<MessageBubble
+															message={message}
+															isRunStart={isRunStart}
+															isRunEnd={isRunEnd}
+															onOpenLightbox={
+																message.media?.url &&
+																(message.media.type === "image" ||
+																	message.media.type === "sticker" ||
+																	message.media.type === "video" ||
+																	message.media.type === "audio")
+																	? openLightboxMessage
+																	: undefined
+															}
+															onApproveDraft={handleApproveDraft}
+															onDismissDraft={handleDismissDraft}
+															onReply={handleReplyToMessage}
+															onCopy={handleCopyMessage}
+															onReact={handleReactToMessage}
+															onForward={handleForwardMessage}
+															onSoftDelete={handleSoftDeleteMessage}
+														/>
+														{flowResponseBubbleEnabled ? (
+															<FlowResponseBubble
+																message={message}
+																isRunStart={false}
+																isRunEnd={isRunEnd}
+															/>
+														) : null}
+													</div>
+												);
+											};
 											return (
 												<>
-													<Virtuoso
-														ref={messageVirtuosoRef}
-														className="h-full"
-														data={renderItems}
-														followOutput="smooth"
-														increaseViewportBy={{ top: 800, bottom: 800 }}
-														initialTopMostItemIndex={Math.max(
-															0,
-															renderItems.length - 1,
-														)}
-														itemContent={(index, item) => {
-															if (index === 0) {
-																// no-op hook point for react-virtuoso's first-row measurement
+													{shouldVirtualizeSelectedThread ? (
+														<Virtuoso
+															ref={messageVirtuosoRef}
+															className="h-full"
+															data={renderItems}
+															followOutput="smooth"
+															increaseViewportBy={{ top: 800, bottom: 800 }}
+															initialTopMostItemIndex={Math.max(
+																0,
+																renderItems.length - 1,
+															)}
+															itemContent={(_index, item) =>
+																renderThreadItem(item)
 															}
-															if (item.kind === "ctwa-attribution-card") {
-																return (
-																	<div className="px-5 pb-2 pt-5">
-																		<CtwaAttributionCard
-																			attribution={item.attribution}
-																			conversationId={item.conversationId}
-																		/>
-																	</div>
-																);
-															}
-															if (item.kind === "date-separator") {
-																return (
-																	<div className="px-5">
-																		<div
-																			className={
-																				INBOX_MESSAGE_DATE_SEPARATOR_CLASS
-																			}
-																		>
-																			{item.label}
+															rangeChanged={({ startIndex }) => {
+																if (selectedConversation?.id) {
+																	conversationScrollPositionsRef.current.set(
+																		selectedConversation.id,
+																		startIndex,
+																	);
+																}
+															}}
+														/>
+													) : (
+														<ScrollArea className="h-full">
+															<div className="space-y-1 py-5">
+																{renderItems.map((item) => {
+																	const key =
+																		item.kind === "ctwa-attribution-card"
+																			? "ctwa-attribution-card"
+																			: item.kind === "date-separator"
+																				? `date-${item.key}`
+																				: item.kind === "group"
+																					? `group-${item.group.messages[0]?.id ?? "empty"}`
+																					: item.message.id;
+																	return (
+																		<div key={key}>
+																			{renderThreadItem(item)}
 																		</div>
-																	</div>
-																);
-															}
-															if (item.kind === "group") {
-																const group = item.group;
-																const last =
-																	group.messages[group.messages.length - 1];
-																return (
-																	<div className="px-5 py-0.5">
-																		<MessageBubble
-																			message={last}
-																			isRunStart
-																			isRunEnd
-																			onApproveDraft={handleApproveDraft}
-																			onDismissDraft={handleDismissDraft}
-																			onReply={handleReplyToMessage}
-																			onCopy={handleCopyMessage}
-																			onReact={handleReactToMessage}
-																			onForward={handleForwardMessage}
-																			onSoftDelete={handleSoftDeleteMessage}
-																			mediaOverride={
-																				<MediaGrid
-																					messages={group.messages}
-																					onOpenMessage={openLightboxMessage}
-																				/>
-																			}
-																		/>
-																	</div>
-																);
-															}
-															const message = item.message;
-															const { isRunEnd, isRunStart } = item;
-															return (
-																<div className="space-y-1 px-5 py-0.5">
-																	<MessageBubble
-																		message={message}
-																		isRunStart={isRunStart}
-																		isRunEnd={isRunEnd}
-																		onOpenLightbox={
-																			message.media?.url &&
-																			(message.media.type === "image" ||
-																				message.media.type === "sticker" ||
-																				message.media.type === "video" ||
-																				message.media.type === "audio")
-																				? openLightboxMessage
-																				: undefined
-																		}
-																		onApproveDraft={handleApproveDraft}
-																		onDismissDraft={handleDismissDraft}
-																		onReply={handleReplyToMessage}
-																		onCopy={handleCopyMessage}
-																		onReact={handleReactToMessage}
-																		onForward={handleForwardMessage}
-																		onSoftDelete={handleSoftDeleteMessage}
-																	/>
-																	{flowResponseBubbleEnabled ? (
-																		<FlowResponseBubble
-																			message={message}
-																			isRunStart={false}
-																			isRunEnd={isRunEnd}
-																		/>
-																	) : null}
-																</div>
-															);
-														}}
-														rangeChanged={({ startIndex }) => {
-															if (selectedConversation?.id) {
-																conversationScrollPositionsRef.current.set(
-																	selectedConversation.id,
-																	startIndex,
-																);
-															}
-														}}
-													/>
+																	);
+																})}
+															</div>
+														</ScrollArea>
+													)}
 													<ImageLightbox
 														open={lightboxIndex >= 0}
 														items={lightboxItems}
