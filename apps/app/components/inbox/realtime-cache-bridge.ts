@@ -26,6 +26,19 @@
 // to keep the debounce map from growing without bound in long-lived tabs.
 // Host-supplied `onMetric` callback emits queue-drop and dispatch-latency
 // events for PostHog observability without coupling the bridge to PostHog.
+//
+// BORD-781 P2-C-2 (this revision):
+//   - Lifecycle: the bridge now exposes a `dispose()` method that drains
+//     pending lambdas (no-ops them), aborts in-flight syncs (via an
+//     internal AbortController threaded through `fetchImpl`), and sets
+//     an internal `disposed` flag checked at the top of every accepted
+//     event. Post-dispose calls are silently dropped.
+//   - Dispatch metric split: `queueWaitMs` (enqueue → start) is now
+//     captured separately from `syncMs` (start → end). The legacy
+//     `latencyMs` is preserved as `queueWaitMs + syncMs` for backwards
+//     compatibility with existing PostHog dashboards.
+//   - Dispatch metric `outcome`: success vs error syncs are now
+//     distinguishable in PostHog (`"ok"` | `"error"`).
 
 import {
 	type SyncConversationMessagesResult,
@@ -51,7 +64,17 @@ export type RealtimeCacheBridgeMetric =
 	| {
 			readonly kind: "dispatch";
 			readonly conversationId: string;
+			// BORD-781 P2-C-2: split metric.
+			//   - queueWaitMs: time from bridge invocation to start of sync
+			//     (i.e. how long the lambda sat behind the semaphore).
+			//   - syncMs: time from start to end of the syncImpl call.
+			//   - latencyMs: queueWaitMs + syncMs. Preserved for downstream
+			//     PostHog dashboards that key off `latency_ms`.
+			//   - outcome: "ok" if syncImpl resolved, "error" if it threw.
+			readonly queueWaitMs: number;
+			readonly syncMs: number;
 			readonly latencyMs: number;
+			readonly outcome: "ok" | "error";
 	  }
 	| {
 			// BORD-512 P2-C-1: emitted when `lastDispatchAt` overflows the LRU
@@ -88,9 +111,19 @@ export interface BridgeRealtimeBroadcastsToCacheInput {
 	readonly syncImpl?: typeof syncConversationMessages;
 }
 
-export type RealtimeCacheBridge = (
+// BORD-781 P2-C-2: the bridge is now a callable WITH attached lifecycle
+// methods. Existing call sites (`void bridge({...})`) work unchanged
+// because `bridge` is still a function — `dispose` is just an extra
+// property attached via `Object.assign`.
+//
+// `disposed` is a synchronous getter (the host should never need to
+// poll it, but the test suite uses it to verify the post-dispose state).
+export type RealtimeCacheBridge = ((
 	event: RealtimeBroadcastEvent,
-) => Promise<void>;
+) => Promise<void>) & {
+	readonly dispose: () => void;
+	readonly disposed: boolean;
+};
 
 const DEFAULT_DEBOUNCE_MS = 250;
 const DEFAULT_MAX_CONCURRENT = 4;
@@ -160,8 +193,57 @@ export const bridgeRealtimeBroadcastsToCache = (
 	// sync invocations; `pending` holds lambdas waiting to run. We do
 	// not attach the conversationId — once accepted, every event runs
 	// to completion in arrival order subject to the concurrency cap.
+	//
+	// BORD-781 P2-C-2: each pending entry pairs the `start` closure
+	// with its `resolve` handle so dispose() can drop queued work
+	// without spinning up runSync invocations.
+	type Pending = { readonly start: () => void; readonly resolve: () => void };
 	let inFlight = 0;
-	const pending: Array<() => void> = [];
+	const pending: Pending[] = [];
+
+	// BORD-781 P2-C-2: lifecycle state. Once `disposed` is true:
+	//   - bridge callable rejects new events silently
+	//   - runSync's top-of-function guard short-circuits any lambda
+	//     that already cleared the semaphore
+	//   - the AbortController signals abort on the wrapped fetchImpl,
+	//     causing in-flight syncs to reject with AbortError (swallowed
+	//     by the existing try/catch in runSync)
+	let disposed = false;
+	const abortController =
+		typeof AbortController !== "undefined" ? new AbortController() : null;
+
+	// Wrap fetchImpl so the AbortSignal threads through every sync call.
+	// `syncConversationMessages` doesn't accept `signal` directly, but
+	// it routes through `fetchImpl(url, init)` and standard `fetch`
+	// honours `init.signal`. We merge the bridge's signal with any
+	// caller-supplied signal so test seams keep working.
+	const baseFetchImpl: typeof fetch =
+		fetchImpl ??
+		(typeof fetch !== "undefined"
+			? (fetch as typeof fetch)
+			: ((async () => {
+					throw new Error("fetch is not available in this environment");
+				}) as unknown as typeof fetch));
+	const wrappedFetchImpl: typeof fetch = ((
+		input: RequestInfo | URL,
+		init?: RequestInit,
+	) => {
+		if (!abortController) return baseFetchImpl(input, init);
+		// If caller already passed a signal, AbortSignal.any (when
+		// available) gives us a merged signal; otherwise the bridge's
+		// signal takes precedence — caller can still observe their own
+		// signal via the init they constructed.
+		const callerSignal = init?.signal;
+		// biome-ignore lint/suspicious/noExplicitAny: AbortSignal.any is a recent runtime addition not always typed
+		const anyFn = (AbortSignal as any).any as
+			| ((signals: readonly AbortSignal[]) => AbortSignal)
+			| undefined;
+		const mergedSignal =
+			callerSignal && typeof anyFn === "function"
+				? anyFn([callerSignal, abortController.signal])
+				: abortController.signal;
+		return baseFetchImpl(input, { ...init, signal: mergedSignal });
+	}) as typeof fetch;
 
 	const emitMetric = (metric: RealtimeCacheBridgeMetric): void => {
 		if (!onMetric) return;
@@ -175,14 +257,32 @@ export const bridgeRealtimeBroadcastsToCache = (
 	const drain = () => {
 		while (inFlight < maxConcurrent && pending.length > 0) {
 			const next = pending.shift();
-			if (next) next();
+			if (next) next.start();
 		}
 	};
 
 	const runSync = async (
 		conversationId: string,
 		startedAtMs: number,
+		enqueuedAtMs: number,
 	): Promise<void> => {
+		// BORD-781 P2-C-2: guard against late dispose between schedule
+		// admission and runSync invocation. If we're disposed by the
+		// time the semaphore admits this lambda, emit a dispatch metric
+		// with outcome="error" so the dispose-induced drop is visible
+		// in PostHog, then return without touching the store.
+		if (disposed) {
+			emitMetric({
+				kind: "dispatch",
+				conversationId,
+				queueWaitMs: Math.max(0, startedAtMs - enqueuedAtMs),
+				syncMs: 0,
+				latencyMs: Math.max(0, startedAtMs - enqueuedAtMs),
+				outcome: "error",
+			});
+			return;
+		}
+
 		// We don't currently have a /messages?ids= endpoint — the
 		// cheapest correct option is a "both" sync call, which runs
 		// the delta pass (picks up new rows) followed by the
@@ -193,33 +293,46 @@ export const bridgeRealtimeBroadcastsToCache = (
 		// deferred to a follow-up PR. This stage keeps the existing
 		// "both" sync behaviour and only adds observability + LRU.
 		let result: SyncConversationMessagesResult;
+		let outcome: "ok" | "error" = "ok";
 		try {
 			result = await syncImpl({
 				workspaceId,
 				cacheOwnerId,
 				conversationId,
 				store,
-				fetchImpl,
+				fetchImpl: wrappedFetchImpl,
 				mode: "both",
 			});
 		} catch {
 			// Defensive: the bridge MUST NOT propagate errors into the
 			// realtime listener — that would tear down the subscription.
 			// Still emit a dispatch metric so the latency tail is observable.
+			outcome = "error";
+			const endedAt = nowMs();
 			emitMetric({
 				kind: "dispatch",
 				conversationId,
-				latencyMs: Math.max(0, nowMs() - startedAtMs),
+				queueWaitMs: Math.max(0, startedAtMs - enqueuedAtMs),
+				syncMs: Math.max(0, endedAt - startedAtMs),
+				latencyMs: Math.max(0, endedAt - enqueuedAtMs),
+				outcome,
 			});
 			return;
 		}
 
+		const endedAt = nowMs();
 		emitMetric({
 			kind: "dispatch",
 			conversationId,
-			latencyMs: Math.max(0, nowMs() - startedAtMs),
+			queueWaitMs: Math.max(0, startedAtMs - enqueuedAtMs),
+			syncMs: Math.max(0, endedAt - startedAtMs),
+			latencyMs: Math.max(0, endedAt - enqueuedAtMs),
+			outcome,
 		});
 
+		// BORD-781 P2-C-2: post-dispose, do not surface a cache-changed
+		// notification — the host has already torn down its consumers.
+		if (disposed) return;
 		try {
 			onCacheChanged?.(conversationId, result);
 		} catch {
@@ -227,12 +340,15 @@ export const bridgeRealtimeBroadcastsToCache = (
 		}
 	};
 
-	const schedule = (conversationId: string): Promise<void> =>
+	const schedule = (
+		conversationId: string,
+		enqueuedAt: number,
+	): Promise<void> =>
 		new Promise<void>((resolve) => {
 			const start = () => {
 				inFlight += 1;
 				const startedAt = nowMs();
-				runSync(conversationId, startedAt).finally(() => {
+				runSync(conversationId, startedAt, enqueuedAt).finally(() => {
 					inFlight -= 1;
 					drain();
 					resolve();
@@ -257,20 +373,72 @@ export const bridgeRealtimeBroadcastsToCache = (
 				return;
 			}
 
-			pending.push(start);
+			pending.push({ start, resolve });
 		});
 
-	return async (event: RealtimeBroadcastEvent) => {
+	const dispatch = async (event: RealtimeBroadcastEvent): Promise<void> => {
+		if (disposed) return;
 		const { conversationId } = event;
 		if (!conversationId) return;
-		const now = nowMs();
+		const enqueuedAt = nowMs();
 		const previous = lastDispatchAt.get(conversationId) ?? 0;
-		if (now - previous < debounceMs) {
+		if (enqueuedAt - previous < debounceMs) {
 			// Still refresh recency so the LRU keeps active conversations.
 			touchLastDispatch(conversationId, previous);
 			return;
 		}
-		touchLastDispatch(conversationId, now);
-		await schedule(conversationId);
+		touchLastDispatch(conversationId, enqueuedAt);
+		await schedule(conversationId, enqueuedAt);
 	};
+
+	// BORD-781 P2-C-2: tear-down primitive. After dispose():
+	//   - new events are dropped at the top of the callable
+	//   - any pending lambdas in the FIFO queue are drained as no-ops
+	//     (their schedule() promises resolve so callers awaiting them
+	//     don't hang)
+	//   - the AbortController signals all wrapped fetches; in-flight
+	//     syncs reject with AbortError and are caught by runSync's
+	//     try/catch
+	//   - the `disposed` short-circuit at the top of runSync covers
+	//     the race window between schedule() admission and runSync
+	//     entry (where the lambda already grabbed an inFlight slot)
+	const dispose = (): void => {
+		if (disposed) return;
+		disposed = true;
+		// Drain pending without spinning up runSync invocations: just
+		// resolve each waiter so callers awaiting `await bridge(...)`
+		// don't hang. inFlight does not change (these lambdas never
+		// ran).
+		const queued = pending.splice(0, pending.length);
+		for (const entry of queued) {
+			entry.resolve();
+		}
+		// BORD-781 P2-C-2 (review LOW-3): clear the per-conversation
+		// debounce map so the bridge releases its references promptly
+		// even if the host accidentally holds a stale pointer past
+		// dispose.
+		lastDispatchAt.clear();
+		// Abort any in-flight fetches. The wrapped fetchImpl will
+		// surface AbortError into syncImpl, which the existing
+		// try/catch in runSync swallows. runSync's post-await
+		// `disposed` check then suppresses the onCacheChanged
+		// notification, and a final "error" dispatch metric is
+		// emitted for observability.
+		abortController?.abort();
+	};
+
+	// Attach lifecycle properties to the dispatch callable.
+	const bridge = dispatch as RealtimeCacheBridge;
+	Object.defineProperty(bridge, "dispose", {
+		value: dispose,
+		writable: false,
+		configurable: false,
+		enumerable: false,
+	});
+	Object.defineProperty(bridge, "disposed", {
+		get: () => disposed,
+		configurable: false,
+		enumerable: false,
+	});
+	return bridge;
 };

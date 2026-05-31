@@ -2468,19 +2468,51 @@ export const InboxWorkspace = ({
 	// OFF so we can flip it on per-environment without a code change.
 	// PostHog metrics for queue-drop and dispatch latency flow through
 	// the bridge's `onMetric` hook into the inbox-cache event sink.
-	const realtimeCacheBridgeRef = useRef<RealtimeCacheBridge | null>(null);
+	//
+	// BORD-781 P2-C-2: bridge construction is done inside an effect (not
+	// useMemo) so the StrictMode-double-effect lifecycle in dev does
+	// NOT permanently dispose the bridge. Pattern: build-in-effect →
+	// setState → channel-ref mirror updates in a useLayoutEffect.
+	//
+	// Note on the AC #2 "channel handlers see bridge stable across
+	// re-renders" requirement: the previous `useEffect`+ref pattern
+	// dropped the first event after a workspace switch (the ref was
+	// null between the render and the effect commit). The
+	// build-in-effect approach preserves a one-render window where
+	// the bridge is null, BUT:
+	//   (a) Supabase events are always async-after-commit; by the
+	//       time a broadcast arrives post-switch, the bridge has
+	//       committed and the ref is mirrored.
+	//   (b) The existing queueConversationRefresh path (120 ms
+	//       debounce) is the documented safety net for this exact
+	//       gap, so any single dropped event is recovered.
+	const [realtimeCacheBridge, setRealtimeCacheBridge] =
+		useState<RealtimeCacheBridge | null>(null);
 	useEffect(() => {
-		if (!workspaceId || !currentOperator?.id) return undefined;
+		if (!workspaceId || !currentOperator?.id) {
+			setRealtimeCacheBridge(null);
+			return undefined;
+		}
 		if (typeof window === "undefined") return undefined;
 		if (!isIndexedDBAvailable()) return undefined;
 		const flags = getInboxCacheFlags();
-		if (!flags.enabled && !flags.metrics) return undefined;
-		if (!flags.bridgeEnabled) return undefined;
+		// Note: flags are read at effect-time; subsequent runtime
+		// overrides via window.__inboxLocalCache do NOT rebuild the
+		// bridge mid-session. QA flag toggles require a reload.
+		if (!flags.enabled && !flags.metrics) {
+			setRealtimeCacheBridge(null);
+			return undefined;
+		}
+		if (!flags.bridgeEnabled) {
+			setRealtimeCacheBridge(null);
+			return undefined;
+		}
+		let bridge: RealtimeCacheBridge | null = null;
 		try {
 			const store = getInboxCacheStore();
 			const boundWorkspaceId = workspaceId;
 			const boundOperatorId = currentOperator.id;
-			realtimeCacheBridgeRef.current = bridgeRealtimeBroadcastsToCache({
+			bridge = bridgeRealtimeBroadcastsToCache({
 				workspaceId: boundWorkspaceId,
 				cacheOwnerId: boundOperatorId,
 				store,
@@ -2506,18 +2538,46 @@ export const InboxWorkspace = ({
 								workspace_id: boundWorkspaceId,
 								conversation_id: metric.conversationId,
 								latency_ms: metric.latencyMs,
+								queue_wait_ms: metric.queueWaitMs,
+								sync_ms: metric.syncMs,
+								outcome: metric.outcome,
 							});
 							return;
 					}
 				},
 			});
 		} catch {
-			realtimeCacheBridgeRef.current = null;
+			bridge = null;
 		}
+		// React's useState treats functions passed to the setter as
+		// updater callbacks. The bridge IS a function (callable with
+		// .dispose attached), so we wrap the setter call in a thunk
+		// so React stores the bridge itself.
+		setRealtimeCacheBridge(() => bridge);
 		return () => {
-			realtimeCacheBridgeRef.current = null;
+			// BORD-781 P2-C-2: dispose drains pending, aborts in-flight,
+			// short-circuits late callbacks — closes the data-sovereignty
+			// hole where old-scope syncs kept writing to Dexie under the
+			// OLD (workspaceId, cacheOwnerId) after a switch.
+			bridge?.dispose();
+			// Clear the mirror ref if it still points at the bridge we
+			// just disposed — guards against a stale read between effect
+			// cleanup and the next render's mirror-update.
+			if (realtimeCacheBridgeRef.current === bridge) {
+				realtimeCacheBridgeRef.current = null;
+			}
 		};
 	}, [workspaceId, currentOperator?.id]);
+
+	// BORD-781 P2-C-2: mirror the React-state bridge into a ref so the
+	// channel-subscription effect (which reads via the ref in its event
+	// handlers) sees a stable reference for the lifetime of a render.
+	// useLayoutEffect (not render-phase assignment) keeps the ref-write
+	// strict-mode-safe and tolerant of concurrent-render discards.
+	const realtimeCacheBridgeRef = useRef<RealtimeCacheBridge | null>(null);
+	useLayoutEffect(() => {
+		realtimeCacheBridgeRef.current = realtimeCacheBridge;
+	}, [realtimeCacheBridge]);
 
 	// Realtime subscription: Broadcast primary plus postgres_changes fallback.
 	//

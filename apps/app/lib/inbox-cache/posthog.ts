@@ -42,7 +42,18 @@ export interface InboxCacheBridgeQueueDropProps {
 export interface InboxCacheBridgeDispatchProps {
 	readonly workspace_id: string;
 	readonly conversation_id: string;
+	// BORD-781 P2-C-2: legacy single-number latency. Preserved for
+	// existing dashboards. Now equal to `queue_wait_ms + sync_ms`.
 	readonly latency_ms: number;
+	// BORD-781 P2-C-2: split-phase latency + outcome. `queue_wait_ms`
+	// is the time the lambda spent behind the bridge's concurrency
+	// semaphore before runSync started; `sync_ms` is the time the
+	// syncConversationMessages call itself took. Together they sum
+	// to `latency_ms`. `outcome` distinguishes successful syncs
+	// from errors (network failures, AbortError on dispose, etc.).
+	readonly queue_wait_ms: number;
+	readonly sync_ms: number;
+	readonly outcome: "ok" | "error";
 }
 
 // BORD-512 P2-C-1: LRU eviction of an entry from the bridge's per-
