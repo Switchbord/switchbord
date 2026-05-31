@@ -111,4 +111,188 @@ describe("accept GB-Agent draft access gate", () => {
 		});
 		expect(claimAcceptDraftMock).not.toHaveBeenCalled();
 	});
+
+	it("blocks human_review even when a finalContent body is supplied, and never calls claim", async () => {
+		createAdminClientMock.mockReturnValue({
+			from: vi.fn(() => ({
+				select: vi.fn().mockReturnThis(),
+				eq: vi.fn().mockReturnThis(),
+				maybeSingle: vi.fn().mockResolvedValue({
+					data: {
+						route: "human_review",
+						metadata: {
+							connector: { id: "gb-customer-agent" },
+							status: "human_review",
+						},
+					},
+					error: null,
+				}),
+			})),
+		} as never);
+		getGbAgentAccessDecisionMock.mockResolvedValue({
+			allowed: true,
+			mode: "human_review_preview",
+		} as never);
+
+		const response = await POST(
+			new Request("http://localhost", {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({ finalContent: "Operator override text" }),
+			}),
+			{
+				params: Promise.resolve({
+					conversationId: "conv-1",
+					draftId: "draft-1",
+				}),
+			},
+		);
+
+		expect(response.status).toBe(409);
+		await expect(response.json()).resolves.toEqual({
+			error: "human_review_not_sendable",
+		});
+		expect(claimAcceptDraftMock).not.toHaveBeenCalled();
+	});
+
+	it("forwards finalContent to the claim adapter and returns the outcome", async () => {
+		getGbAgentAccessDecisionMock.mockResolvedValue({
+			allowed: true,
+			mode: "draft_reply",
+		} as never);
+		claimAcceptDraftMock.mockResolvedValue({
+			action: "accepted",
+			draftId: "draft-1",
+			messageId: "message-1",
+			outboxJobId: "job-1",
+			outcome: "accepted_edited",
+			edited: true,
+			editDistance: 4,
+			editDistanceRatio: 0.2,
+		} as never);
+
+		const response = await POST(
+			new Request("http://localhost", {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({ finalContent: "Edited final body" }),
+			}),
+			{
+				params: Promise.resolve({
+					conversationId: "conv-1",
+					draftId: "draft-1",
+				}),
+			},
+		);
+
+		expect(response.status).toBe(201);
+		await expect(response.json()).resolves.toEqual({
+			messageId: "message-1",
+			outcome: "accepted_edited",
+		});
+		expect(claimAcceptDraftMock).toHaveBeenCalledWith(
+			expect.anything(),
+			expect.objectContaining({ finalContent: "Edited final body" }),
+		);
+	});
+
+	it("does not forward blank finalContent", async () => {
+		getGbAgentAccessDecisionMock.mockResolvedValue({
+			allowed: true,
+			mode: "draft_reply",
+		} as never);
+		claimAcceptDraftMock.mockResolvedValue({
+			action: "accepted",
+			draftId: "draft-1",
+			messageId: "message-1",
+			outboxJobId: "job-1",
+			outcome: "accepted",
+			edited: false,
+		} as never);
+
+		await POST(
+			new Request("http://localhost", {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({ finalContent: "   " }),
+			}),
+			{
+				params: Promise.resolve({
+					conversationId: "conv-1",
+					draftId: "draft-1",
+				}),
+			},
+		);
+
+		const args = claimAcceptDraftMock.mock.calls[0]?.[1] as Record<
+			string,
+			unknown
+		>;
+		expect(args).not.toHaveProperty("finalContent");
+	});
+
+	it("does not forward oversized finalContent (> 8000 chars)", async () => {
+		getGbAgentAccessDecisionMock.mockResolvedValue({
+			allowed: true,
+			mode: "draft_reply",
+		} as never);
+		claimAcceptDraftMock.mockResolvedValue({
+			action: "accepted",
+			draftId: "draft-1",
+			messageId: "message-1",
+			outboxJobId: "job-1",
+			outcome: "accepted",
+			edited: false,
+		} as never);
+
+		await POST(
+			new Request("http://localhost", {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({ finalContent: "a".repeat(8001) }),
+			}),
+			{
+				params: Promise.resolve({
+					conversationId: "conv-1",
+					draftId: "draft-1",
+				}),
+			},
+		);
+
+		const args = claimAcceptDraftMock.mock.calls[0]?.[1] as Record<
+			string,
+			unknown
+		>;
+		expect(args).not.toHaveProperty("finalContent");
+	});
+
+	it("does not 500 on a bodyless POST and returns the accepted outcome", async () => {
+		getGbAgentAccessDecisionMock.mockResolvedValue({
+			allowed: true,
+			mode: "draft_reply",
+		} as never);
+		claimAcceptDraftMock.mockResolvedValue({
+			action: "accepted",
+			draftId: "draft-1",
+			messageId: "message-1",
+			outboxJobId: "job-1",
+			outcome: "accepted",
+			edited: false,
+		} as never);
+
+		const response = await POST(new Request("http://localhost"), {
+			params: Promise.resolve({ conversationId: "conv-1", draftId: "draft-1" }),
+		});
+
+		expect(response.status).toBe(201);
+		await expect(response.json()).resolves.toEqual({
+			messageId: "message-1",
+			outcome: "accepted",
+		});
+		const args = claimAcceptDraftMock.mock.calls[0]?.[1] as Record<
+			string,
+			unknown
+		>;
+		expect(args).not.toHaveProperty("finalContent");
+	});
 });

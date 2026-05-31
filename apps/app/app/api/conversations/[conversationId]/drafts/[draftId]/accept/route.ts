@@ -116,7 +116,7 @@ const validateId = (value: string, label: string) => {
 	return normalized;
 };
 
-export const POST = async (_request: Request, context: RouteContext) => {
+export const POST = async (request: Request, context: RouteContext) => {
 	try {
 		const { userId, workspaceId, authorLabel } = await resolveInboxAccess();
 		const { conversationId, draftId } = await context.params;
@@ -145,6 +145,23 @@ export const POST = async (_request: Request, context: RouteContext) => {
 			);
 		}
 
+		// B3: parse the operator's final content defensively and AFTER the
+		// human_review hard-block. Bodyless POSTs (and the existing gate tests)
+		// must NOT 500 here — a missing/invalid body simply means "send the
+		// stored draft body" (unmodified accept).
+		let finalContent: string | undefined;
+		try {
+			const body = await request.clone().json();
+			if (typeof body?.finalContent === "string") {
+				const value = body.finalContent;
+				if (value.trim() && value.length <= 8000) {
+					finalContent = value;
+				}
+			}
+		} catch {
+			// bodyless / invalid JSON POST — sent_unmodified
+		}
+
 		// Claim-safe accept: atomically check pending status and transition.
 		// Returns already_accepted if another concurrent call already accepted this draft,
 		// preventing duplicate outbound messages.
@@ -154,6 +171,7 @@ export const POST = async (_request: Request, context: RouteContext) => {
 			draftId: normalizedDraftId,
 			userId,
 			authorLabel,
+			...(finalContent !== undefined ? { finalContent } : {}),
 		});
 
 		if (claimResult.action === "not_found") {
@@ -186,9 +204,10 @@ export const POST = async (_request: Request, context: RouteContext) => {
 
 		// claimResult.action === "accepted" — the database RPC owns the entire
 		// transaction: draft transition, outbound message insert, outbox enqueue,
-		// and audit metadata. The route must not append/queue anything itself.
+		// audit metadata, AND outcome telemetry. The route must not append/queue
+		// anything itself; it only echoes the outcome the RPC computed.
 		return NextResponse.json(
-			{ messageId: claimResult.messageId },
+			{ messageId: claimResult.messageId, outcome: claimResult.outcome },
 			{ status: 201 },
 		);
 	} catch (error) {

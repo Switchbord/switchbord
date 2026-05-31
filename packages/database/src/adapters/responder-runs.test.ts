@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { recordResponderRunOutcomeInSupabase } from "./responder-run-outcome";
 import {
 	getResponderReviewMetricsInSupabase,
 	recordResponderRunProposalInSupabase,
@@ -34,6 +35,20 @@ const createFakeAdmin = (db: FakeDb) => {
 		}
 		eq(column: string, value: unknown) {
 			this.filters.push((row) => row[column] === value);
+			return this;
+		}
+		not(column: string, operator: string, value: unknown) {
+			// Only the `in` operator is used by the adapters under test. The value
+			// is a Postgres list literal like "(a,b,c)".
+			if (operator === "in") {
+				const list = String(value)
+					.replace(/^\(/, "")
+					.replace(/\)$/, "")
+					.split(",")
+					.map((entry) => entry.trim())
+					.filter(Boolean);
+				this.filters.push((row) => !list.includes(String(row[column])));
+			}
 			return this;
 		}
 		gte(column: string, value: unknown) {
@@ -317,5 +332,95 @@ describe("getResponderReviewMetricsInSupabase", () => {
 			{ reason: "consent_not_ok", count: 1 },
 			{ reason: "route_opt_out", count: 1 },
 		]);
+	});
+});
+
+describe("recordResponderRunOutcomeInSupabase", () => {
+	const baseRun = (overrides: Row = {}): Row => ({
+		id: "run-1",
+		workspace_id: "ws-1",
+		draft_id: "draft-1",
+		started_at: now,
+		review_outcome: "pending",
+		...overrides,
+	});
+
+	it("records a dismissed outcome and stamps time_to_action_ms server-side", async () => {
+		const db: FakeDb = {
+			responder_runs: [baseRun()],
+			message_drafts: [],
+			ai_agent_executions: [],
+			llm_usage_events: [],
+		};
+
+		const result = await recordResponderRunOutcomeInSupabase(
+			createFakeAdmin(db) as never,
+			{
+				workspaceId: "ws-1",
+				draftId: "draft-1",
+				outcome: "dismissed",
+				reviewedBy: "user-1",
+			},
+		);
+
+		expect(result).toEqual({ action: "recorded", outcome: "dismissed" });
+		expect(db.responder_runs[0]).toMatchObject({
+			review_outcome: "dismissed",
+			reviewed_by: "user-1",
+		});
+		expect(typeof db.responder_runs[0]?.time_to_action_ms).toBe("number");
+		expect(
+			db.responder_runs[0]?.time_to_action_ms as number,
+		).toBeGreaterThanOrEqual(0);
+	});
+
+	it("does not clobber an already-accepted outcome (S6 guard)", async () => {
+		const db: FakeDb = {
+			responder_runs: [baseRun({ review_outcome: "accepted_edited" })],
+			message_drafts: [],
+			ai_agent_executions: [],
+			llm_usage_events: [],
+		};
+
+		const result = await recordResponderRunOutcomeInSupabase(
+			createFakeAdmin(db) as never,
+			{ workspaceId: "ws-1", draftId: "draft-1", outcome: "dismissed" },
+		);
+
+		expect(result).toEqual({ action: "skipped_terminal" });
+		expect(db.responder_runs[0]?.review_outcome).toBe("accepted_edited");
+	});
+
+	it("does not clobber an already-rejected outcome (S6 guard)", async () => {
+		const db: FakeDb = {
+			responder_runs: [baseRun({ review_outcome: "rejected" })],
+			message_drafts: [],
+			ai_agent_executions: [],
+			llm_usage_events: [],
+		};
+
+		const result = await recordResponderRunOutcomeInSupabase(
+			createFakeAdmin(db) as never,
+			{ workspaceId: "ws-1", draftId: "draft-1", outcome: "dismissed" },
+		);
+
+		expect(result).toEqual({ action: "skipped_terminal" });
+		expect(db.responder_runs[0]?.review_outcome).toBe("rejected");
+	});
+
+	it("returns no_run when there is no responder run for the draft", async () => {
+		const db: FakeDb = {
+			responder_runs: [],
+			message_drafts: [],
+			ai_agent_executions: [],
+			llm_usage_events: [],
+		};
+
+		const result = await recordResponderRunOutcomeInSupabase(
+			createFakeAdmin(db) as never,
+			{ workspaceId: "ws-1", draftId: "draft-1", outcome: "dismissed" },
+		);
+
+		expect(result).toEqual({ action: "no_run" });
 	});
 });

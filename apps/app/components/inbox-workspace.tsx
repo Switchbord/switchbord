@@ -1024,6 +1024,12 @@ export const InboxWorkspace = ({
 	// Tracks the previously selected conversation id so we can fire
 	// mark-read when the operator moves away from a conversation.
 	const prevSelectedIdRef = useRef<string>(selectedId);
+	// Slice 4 (B2): tracks the draft id whose content was edit-seeded into the
+	// composer via editPendingDraft. Only when accept is invoked for that same
+	// draft AND the composer text differs do we forward finalContent; otherwise
+	// the composer may hold unrelated text and we let the RPC send the stored
+	// draft body (sent_unmodified).
+	const editSeededDraftIdRef = useRef<string | null>(null);
 	const {
 		getDraft,
 		setDraft: storeDraft,
@@ -3667,12 +3673,31 @@ export const InboxWorkspace = ({
 				),
 			);
 			try {
+				// Slice 4 (B2): forward the operator's final composed body only when
+				// this draft was edit-seeded into the composer AND the text actually
+				// changed. Otherwise the composer may hold unrelated text, so we omit
+				// finalContent and let the RPC send the stored draft body.
+				const composerText =
+					editSeededDraftIdRef.current === draft.id ? getDraft(cid) : "";
+				const includeFinalContent =
+					editSeededDraftIdRef.current === draft.id &&
+					composerText.trim().length > 0 &&
+					composerText !== draft.content;
 				const response = await fetch(
 					`/api/conversations/${cid}/drafts/${draft.id}/accept`,
-					{ method: "POST" },
+					includeFinalContent
+						? {
+								method: "POST",
+								headers: { "Content-Type": "application/json" },
+								body: JSON.stringify({ finalContent: composerText }),
+							}
+						: { method: "POST" },
 				);
 				if (!response.ok) {
 					throw new Error(`accept_failed_${response.status}`);
+				}
+				if (editSeededDraftIdRef.current === draft.id) {
+					editSeededDraftIdRef.current = null;
 				}
 				await fetchPendingDrafts(cid);
 				await refreshConversations([cid]);
@@ -3704,7 +3729,7 @@ export const InboxWorkspace = ({
 				);
 			}
 		},
-		[fetchPendingDrafts, refreshConversations],
+		[fetchPendingDrafts, refreshConversations, getDraft],
 	);
 
 	const rejectPendingDraft = useCallback(
@@ -3755,6 +3780,7 @@ export const InboxWorkspace = ({
 			const cid = selectedConversationIdRef.current;
 			if (!cid) return;
 			storeDraft(cid, draft.content);
+			editSeededDraftIdRef.current = draft.id;
 			// Leave the draft in "pending" state in the DB until operator sends or rejects.
 		},
 		[storeDraft],
