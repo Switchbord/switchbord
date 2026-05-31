@@ -5,6 +5,7 @@ import type {
 	GetMessagesPageResult,
 	InboxCacheConversationRecord,
 	InboxCacheMessageRecord,
+	InboxCacheMessageSubscription,
 	InboxCacheMetadataRecord,
 	InboxCacheOperatorRecord,
 	InboxCacheScope,
@@ -14,7 +15,14 @@ import type {
 	LatestMessageWatermark,
 	MessagePageCursor,
 	PruneForeignOwnersStoreResult,
+	SubscribeToConversationMessagesInput,
 } from "./types";
+
+// BORD-780 P2-A: subscriber-map key per ConversationScope. Matches the
+// shape used by `readyGates` in the Dexie store — `\u001f` is the ASCII
+// unit-separator, vanishingly unlikely to appear in any real id.
+const conversationSubscriberKey = (scope: ConversationScope): string =>
+	`${scope.cacheOwnerId}\u001f${scope.workspaceId}\u001f${scope.conversationId}`;
 
 export class MemoryInboxCacheStore implements InboxCacheStore {
 	readonly conversations = new Map<string, InboxCacheConversationRecord>();
@@ -22,6 +30,12 @@ export class MemoryInboxCacheStore implements InboxCacheStore {
 	readonly syncStates = new Map<string, InboxCacheSyncStateRecord>();
 	readonly metadata = new Map<string, InboxCacheMetadataRecord>();
 	readonly operators = new Map<string, InboxCacheOperatorRecord>();
+	// BORD-780 P2-A: per-conversation subscribers. Keyed by
+	// `conversationSubscriberKey(scope)`. The value is the set of
+	// callbacks registered for that exact (cacheOwnerId, workspaceId,
+	// conversationId) tuple — writes to OTHER scopes never touch
+	// these callbacks.
+	private readonly conversationSubscribers = new Map<string, Set<() => void>>();
 
 	async upsertConversations(
 		records: readonly InboxCacheConversationRecord[],
@@ -34,6 +48,12 @@ export class MemoryInboxCacheStore implements InboxCacheStore {
 	async upsertMessages(
 		records: readonly InboxCacheMessageRecord[],
 	): Promise<void> {
+		// BORD-780 P2-A: track which conversation scopes received writes
+		// so we can notify subscribers exactly once per scope at the end,
+		// even when a batch touches the same conversation multiple times
+		// (e.g. via clientMessageKey dedupe).
+		const touchedScopes = new Set<string>();
+		const scopeByKey = new Map<string, ConversationScope>();
 		for (const record of records) {
 			if (record.clientMessageKey) {
 				for (const [key, existing] of this.messages) {
@@ -49,6 +69,20 @@ export class MemoryInboxCacheStore implements InboxCacheStore {
 				}
 			}
 			this.messages.set(record.key, record);
+			const scope: ConversationScope = {
+				workspaceId: record.workspaceId,
+				cacheOwnerId: record.cacheOwnerId,
+				conversationId: record.conversationId,
+			};
+			const key = conversationSubscriberKey(scope);
+			if (!touchedScopes.has(key)) {
+				touchedScopes.add(key);
+				scopeByKey.set(key, scope);
+			}
+		}
+		for (const key of touchedScopes) {
+			const scope = scopeByKey.get(key);
+			if (scope) this.notifyConversationSubscribers(scope);
 		}
 	}
 
@@ -263,7 +297,27 @@ export class MemoryInboxCacheStore implements InboxCacheStore {
 	}
 
 	async deleteMessages(keys: readonly string[]): Promise<number> {
-		return deleteKeys(this.messages, keys);
+		// BORD-780 P2-A: capture the scopes of the rows about to be
+		// deleted so we can notify subscribers AFTER deletion. Lookup
+		// is O(keys × messages.size); for memory-store usage this is
+		// bounded by test sizes (< 1k) so it's fine. The Dexie impl
+		// uses liveQuery's transactional observability instead.
+		const touchedScopes = new Map<string, ConversationScope>();
+		for (const key of keys) {
+			const record = this.messages.get(key);
+			if (!record) continue;
+			const scope: ConversationScope = {
+				workspaceId: record.workspaceId,
+				cacheOwnerId: record.cacheOwnerId,
+				conversationId: record.conversationId,
+			};
+			touchedScopes.set(conversationSubscriberKey(scope), scope);
+		}
+		const deleted = deleteKeys(this.messages, keys);
+		for (const scope of touchedScopes.values()) {
+			this.notifyConversationSubscribers(scope);
+		}
+		return deleted;
 	}
 
 	async deleteConversations(keys: readonly string[]): Promise<number> {
@@ -318,6 +372,14 @@ export class MemoryInboxCacheStore implements InboxCacheStore {
 				this.operators.delete(key);
 			}
 		}
+		// BORD-780 P2-A: notify any subscribers whose scope falls under
+		// the cleared (workspaceId, cacheOwnerId) pair. The subscribers
+		// will see an empty message set on their next read.
+		this.notifyMatchingSubscribers(
+			(scope) =>
+				scope.workspaceId === workspaceId &&
+				scope.cacheOwnerId === cacheOwnerId,
+		);
 	}
 
 	// BORD-512 P2-D: parity implementation for the in-memory store.
@@ -346,6 +408,12 @@ export class MemoryInboxCacheStore implements InboxCacheStore {
 		const deletedSyncStates = deletedFromMap(this.syncStates);
 		const deletedOperators = deletedFromMap(this.operators);
 		const deletedMetadata = deletedFromMap(this.metadata);
+		// BORD-780 P2-A: notify any subscribers whose scope was just
+		// wiped (i.e. their cacheOwnerId is NOT the keep operator).
+		// Their next read will return [].
+		this.notifyMatchingSubscribers(
+			(scope) => scope.cacheOwnerId !== keepCacheOwnerId,
+		);
 		return {
 			deletedConversations,
 			deletedMessages,
@@ -353,6 +421,96 @@ export class MemoryInboxCacheStore implements InboxCacheStore {
 			deletedOperators,
 			deletedMetadata,
 		};
+	}
+
+	// BORD-780 P2-A: register a callback that fires on every write
+	// touching the queried scope. Fires once synchronously on subscribe
+	// so the consumer can populate its initial state from the same
+	// codepath as updates. Returns an `unsubscribe()` that removes the
+	// callback and cleans up empty subscriber sets.
+	subscribeToConversationMessages({
+		workspaceId,
+		cacheOwnerId,
+		conversationId,
+		onChange,
+	}: SubscribeToConversationMessagesInput): InboxCacheMessageSubscription {
+		const key = conversationSubscriberKey({
+			workspaceId,
+			cacheOwnerId,
+			conversationId,
+		});
+		let set = this.conversationSubscribers.get(key);
+		if (!set) {
+			set = new Set();
+			this.conversationSubscribers.set(key, set);
+		}
+		set.add(onChange);
+		// Initial emit. Wrapped in try/catch so a buggy subscriber doesn't
+		// crash the constructor caller.
+		try {
+			onChange();
+		} catch {
+			// Defensive: subscriber errors must never propagate.
+		}
+		return {
+			unsubscribe: () => {
+				const current = this.conversationSubscribers.get(key);
+				if (!current) return;
+				current.delete(onChange);
+				if (current.size === 0) {
+					this.conversationSubscribers.delete(key);
+				}
+			},
+		};
+	}
+
+	// BORD-780 P2-A: fire all callbacks registered for exactly this
+	// (cacheOwnerId, workspaceId, conversationId) tuple. Errors in any
+	// one callback are swallowed so writes never fail because of a
+	// buggy subscriber.
+	private notifyConversationSubscribers(scope: ConversationScope): void {
+		const set = this.conversationSubscribers.get(
+			conversationSubscriberKey(scope),
+		);
+		if (!set) return;
+		// Snapshot the set into an array — a subscriber that calls
+		// `unsubscribe()` from its own callback would otherwise
+		// mutate the live Set mid-iteration.
+		for (const cb of Array.from(set)) {
+			try {
+				cb();
+			} catch {
+				// Defensive: see above.
+			}
+		}
+	}
+
+	// BORD-780 P2-A: fire callbacks for every subscribed scope that
+	// matches the predicate. Used by clearWorkspace / pruneForeignOwners
+	// where the write touches multiple scopes at once.
+	private notifyMatchingSubscribers(
+		predicate: (scope: ConversationScope) => boolean,
+	): void {
+		for (const [key, set] of this.conversationSubscribers) {
+			// Reverse the key encoding to reconstruct the scope. Cheaper
+			// than tracking an inverse index because the subscriber map
+			// is bounded by mounted thread panes — typically 1.
+			const [cacheOwnerId, workspaceId, conversationId] = key.split("\u001f");
+			if (!cacheOwnerId || !workspaceId || !conversationId) continue;
+			const scope: ConversationScope = {
+				cacheOwnerId,
+				workspaceId,
+				conversationId,
+			};
+			if (!predicate(scope)) continue;
+			for (const cb of Array.from(set)) {
+				try {
+					cb();
+				} catch {
+					// Defensive.
+				}
+			}
+		}
 	}
 
 	async getSnapshot(): Promise<InboxCacheStoreSnapshot> {

@@ -24,12 +24,21 @@ export interface InboxCacheFlags {
 	readonly enabled: boolean;
 	readonly metrics: boolean;
 	readonly bridgeEnabled: boolean;
+	// BORD-780 P2-A: opt-in for the Dexie liveQuery thread pane. When
+	// `true`, the thread pane subscribes to the cache via
+	// `useLiveConversationMessages`, the selection-effect drops its
+	// re-read-after-write apply dance, and the React-state copy in
+	// `localConversations.messages` becomes the renderer fallback only
+	// (used when the flag is off OR the store has no observable). Off
+	// by default until dogfood signs off.
+	readonly liveQuery: boolean;
 }
 
 interface InboxCacheWindowOverride {
 	enable?: boolean;
 	metrics?: boolean;
 	bridgeEnabled?: boolean;
+	liveQuery?: boolean;
 }
 
 declare global {
@@ -90,6 +99,9 @@ export const getInboxCacheFlags = (): InboxCacheFlags => {
 	let bridgeEnabled = readDefaultOff(
 		process.env.NEXT_PUBLIC_INBOX_BRIDGE_ENABLED,
 	);
+	// BORD-780 P2-A: liveQuery is OFF by default. Set to "true" on the
+	// Vercel project to enable on preview / production.
+	let liveQuery = readDefaultOff(process.env.NEXT_PUBLIC_INBOX_LIVE_QUERY);
 
 	if (typeof window !== "undefined" && window.__inboxLocalCache) {
 		const override = window.__inboxLocalCache;
@@ -102,6 +114,9 @@ export const getInboxCacheFlags = (): InboxCacheFlags => {
 		if (typeof override.bridgeEnabled === "boolean") {
 			bridgeEnabled = override.bridgeEnabled;
 		}
+		if (typeof override.liveQuery === "boolean") {
+			liveQuery = override.liveQuery;
+		}
 	}
-	return { enabled, metrics, bridgeEnabled };
+	return { enabled, metrics, bridgeEnabled, liveQuery };
 };

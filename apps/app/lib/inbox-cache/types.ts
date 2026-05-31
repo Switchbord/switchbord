@@ -79,6 +79,18 @@ export interface LatestMessageWatermark {
 	readonly messageId: string;
 }
 
+// BORD-780 P2-A: observable contract for per-conversation message
+// subscriptions. Mirrors RxJS's `Unsubscribable` minus the rest of
+// the Observer<T> surface — we only need `next()` semantics today.
+export interface InboxCacheMessageSubscription {
+	unsubscribe(): void;
+}
+
+export interface SubscribeToConversationMessagesInput
+	extends ConversationScope {
+	readonly onChange: () => void;
+}
+
 export interface InboxCacheOperatorRecord extends InboxCacheScope {
 	readonly key: string;
 	readonly scopeKey: string;
@@ -131,6 +143,16 @@ export interface InboxCacheStore {
 	getSyncStateByConversation(
 		scope: ConversationScope,
 	): Promise<InboxCacheSyncStateRecord | null>;
+	// BORD-780 P2-A: subscribe to message-set changes for one conversation.
+	// Fires once on subscribe (initial state) and again on every write that
+	// affects the queried scope. The Dexie implementation is backed by
+	// `liveQuery`; the memory store fires from its `upsertMessages` /
+	// `clearWorkspace` / `pruneForeignOwners` write paths. Callers MUST
+	// call `unsubscribe()` on cleanup. Optional so legacy / partial stores
+	// can degrade gracefully (consumers fall back to one-shot reads).
+	subscribeToConversationMessages?(
+		input: SubscribeToConversationMessagesInput,
+	): InboxCacheMessageSubscription;
 	// BORD-513: transactional read-modify-write for sync_state so two
 	// concurrent watermark writers (delta + status-reconcile) cannot
 	// clobber each other.
