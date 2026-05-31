@@ -35,11 +35,18 @@ import {
 	markCampaignProcessing as markCampaignProcessingRaw,
 	markCampaignSent as markCampaignSentRaw,
 } from "./adapters/campaign-scheduler";
+import type {
+	ConversationCursor,
+	ListConversationsOptions,
+} from "./adapters/conversations";
 import {
 	importWorkspaceMetaPhoneNumber,
 	listWorkspaceMetaPhoneNumbers,
 } from "./adapters/meta-phone-numbers";
 import type { TemplateVersionPerformanceRollupOptions } from "./adapters/template-version-performance";
+
+export type { ConversationCursor } from "./adapters/conversations";
+
 import {
 	sendTransactionalTemplateInSupabase,
 	type TransactionalTemplateSendInput,
@@ -126,6 +133,7 @@ import {
 	listConversationMessagesFromSupabase,
 	listConversationsByLabelsFromSupabase,
 	listConversationsFromSupabase,
+	listConversationsKeyset as listConversationsKeysetFromSupabase,
 	listInboundWebhookConfigsFromSupabase,
 	listInboundWebhookRunsFromSupabase,
 	listJourneysFromSupabase,
@@ -972,6 +980,23 @@ export const listConversationsByLabels = async (
 		offset,
 		workspaceId,
 		options,
+	);
+};
+
+export const listConversationsKeyset = async (
+	workspaceId: string,
+	opts: {
+		readonly limit?: number;
+		readonly cursor?: ConversationCursor | null;
+	} & ListConversationsOptions = {},
+): Promise<{
+	conversations: Conversation[];
+	nextCursor: ConversationCursor | null;
+}> => {
+	return listConversationsKeysetFromSupabase(
+		createAdminClient(),
+		workspaceId,
+		opts,
 	);
 };
 

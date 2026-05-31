@@ -2,11 +2,18 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
-## v0.16.59 — 2026-05-31
+## v0.16.60 — 2026-05-31
 
 - **feat(inbox):** Slice 2 of the GB-Agent operator-copilot roadmap — polish the inbox draft trigger UX. Rename the trigger to “Draft reply with GB-Agent” (localized across all 7 locales) and add inline run state: a `thinking` affordance after a successful queue or a soft `409 already_queued`, a 90s client-side `timeout` that re-enables the button so the operator can re-run, and a `staleContext` warning when a newer inbound message arrives mid-flight (warn-and-keep — the in-flight signal is no longer silently reset).
 - **feat(inbox):** auto-clear the in-flight trigger state once a pending draft lands, leaving the existing pending-draft banner as the authoritative “ready” surface. Purely client-side: no API, worker, connector-contract, or defense-in-depth-gate changes; the GBCA bearer stays server-side.
 - **test(inbox):** extend the GB-Agent draft trigger suite to cover thinking/timeout/stale-context/auto-clear states and the rename.
+
+## v0.16.59 — 2026-05-31
+
+- **perf(inbox):** replace offset-based conversation-list pagination with keyset (cursor) pagination ordered by `(last_message_at DESC, id DESC)`. Offset paging re-fetched already-seen rows whenever realtime reordered the list (a new message bumps a conversation to the top), so "load more" merged duplicates and appeared to do nothing — worst under the "Mine" assignee filter — and nothing loaded past the 250-row window at all. Keyset paging continues strictly after the oldest loaded `(last_message_at, id)` frontier via a monotonic server cursor, so it is immune to reordering and has no ceiling. Adds a composite index `(workspace_id, archived_at, last_message_at DESC, id DESC)` and gives the SSR seed query the matching `id` tie-breaker.
+- **feat(inbox):** comprehensive inbox search. Operators can now search a person's name **and** words from the chat in one query (e.g. "Maria invoice"): a new combined path finds candidate contacts by any token (name/phone/email, fuzzy), then runs a websearch (token OR token) message full-text search constrained to those conversations and ranks combined hits highest. Multi-word queries auto-route to this path alongside phone/email. Workspace-scoped, hard-capped, `.in()` batched, and PostgREST or-grammar input sanitized so punctuated queries can't error.
+- **fix(inbox):** restore translucent emerald send-side bubbles using the `success` theme token at low opacity (`bg-success/10`, dark `/20`). `success` is a registered theme token, so unlike a one-off `emerald-*` palette utility it is always present in the production bundle and dark-mode safe.
+- **test(inbox):** keyset cursor math + frontier helper, route cursor contract, combined search (punctuation tolerance, cross-workspace isolation), and the updated outbound-bubble regression guard.
 
 ## v0.16.58 — 2026-05-30
 

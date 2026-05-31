@@ -425,7 +425,12 @@ const MessageBubbleComponent = ({
 	const backgroundClass = isDraft
 		? "border-dashed border-amber-400/70 bg-amber-50 text-amber-950 dark:bg-amber-950 dark:text-amber-50"
 		: isOutbound
-			? "border-primary/20 bg-primary/10 text-foreground dark:bg-primary/15"
+			? // Outbound (send-side) bubbles use the emerald `success` theme token
+				// at low opacity for a translucent emerald tint. `success` is a
+				// registered `@theme inline` token (--color-success), so unlike a
+				// one-off `emerald-100` palette utility it can never be purged from
+				// the production bundle and leave bubbles invisible (see #1376).
+				"border-success/30 bg-success/10 text-foreground dark:bg-success/20 dark:text-foreground"
 			: "border-border/80 bg-card text-foreground dark:bg-card";
 
 	const textAfterMedia = message.media
