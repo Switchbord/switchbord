@@ -476,6 +476,100 @@ describe("createWorkspaceInviteInSupabase — sendInviteEmail wiring (BORD-341)"
 			/^http:\/\/localhost:3000\/invite\/workspace_invites-\d+$/,
 		);
 	});
+
+	it("updates the existing pending invite in place when called twice for the same email and persists the new send outcome", async () => {
+		const { admin, db } = createFakeAdmin(
+			{
+				...seedWorkspace(),
+				workspace_invites: [
+					{
+						id: "invite-existing-pending",
+						workspace_id: WORKSPACE_ID,
+						email: INVITEE_EMAIL,
+						role: "agent",
+						status: "pending",
+						invited_by_user_id: ACTOR_USER_ID,
+						expires_at: "2026-06-01T00:00:00.000Z",
+						created_at: "2026-05-15T00:00:00.000Z",
+						updated_at: "2026-05-15T00:00:00.000Z",
+						accepted_by_user_id: null,
+						accepted_at: null,
+						revoked_at: null,
+						// Prior send was failed; this run should overwrite to queued.
+						email_provider_id: null,
+						email_status: "send_failed",
+						email_sent_at: null,
+						email_last_error: "previous_attempt_failed",
+					},
+				],
+			},
+			seedActor(),
+		);
+		sendInviteEmailMock.mockResolvedValue({ id: "resend_msg_update_branch" });
+
+		await createWorkspaceInviteInSupabase(
+			admin as never,
+			{
+				actorUserId: ACTOR_USER_ID,
+				email: INVITEE_EMAIL,
+				role: "admin", // role change exercises the UPDATE patch
+			},
+			WORKSPACE_ID,
+		);
+
+		// Still exactly ONE invite row — the existing pending invite was
+		// UPDATEd in place, not duplicated.
+		expect(db.workspace_invites).toHaveLength(1);
+		const invite = db.workspace_invites[0];
+		expect(invite.id).toBe("invite-existing-pending");
+		expect(invite.role).toBe("admin");
+		// New send outcome overwrites the prior failed attempt.
+		expect(invite.email_provider_id).toBe("resend_msg_update_branch");
+		expect(invite.email_status).toBe("queued");
+		expect(invite.email_last_error).toBeNull();
+		// inviteUrl uses the EXISTING invite id, not a freshly-generated one.
+		expect(sendInviteEmailMock.mock.calls[0][0].inviteUrl).toBe(
+			"https://app.switchbord.ai/invite/invite-existing-pending",
+		);
+	});
+
+	it("throws workspace_member_already_exists when the email matches an existing workspace_member and does NOT send", async () => {
+		const { admin } = createFakeAdmin(
+			{
+				...seedWorkspace(),
+				workspace_members: [
+					{
+						user_id: "user-existing",
+						workspace_id: WORKSPACE_ID,
+						role: "agent",
+						first_name: "Existing",
+						last_name: "Member",
+						created_at: "2026-05-01T00:00:00.000Z",
+					},
+				],
+			},
+			[
+				...seedActor(),
+				{ id: "user-existing", email: INVITEE_EMAIL, user_metadata: {} },
+			],
+		);
+		sendInviteEmailMock.mockResolvedValue({ id: "should-not-be-called" });
+
+		await expect(
+			createWorkspaceInviteInSupabase(
+				admin as never,
+				{
+					actorUserId: ACTOR_USER_ID,
+					email: INVITEE_EMAIL,
+					role: "agent",
+				},
+				WORKSPACE_ID,
+			),
+		).rejects.toThrow("workspace_member_already_exists");
+
+		// sendInviteEmail must NOT fire before the collision check passes.
+		expect(sendInviteEmailMock).not.toHaveBeenCalled();
+	});
 });
 
 describe("resendWorkspaceInviteInSupabase — sendInviteEmail wiring (BORD-341)", () => {
