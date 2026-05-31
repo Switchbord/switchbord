@@ -2,7 +2,7 @@ import { Button } from "@repo/design-system/components/ui/button";
 import type { Message } from "@repo/domain";
 import { SparklesIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 export const getLatestInboundMessageId = (
 	messages: readonly Message[],
@@ -21,12 +21,12 @@ export const getLatestInboundMessageId = (
 	return latest?.id ?? null;
 };
 
-type RequestStatus =
-	| "idle"
-	| "queueing"
-	| "queued"
-	| "already_queued"
-	| "error";
+// Client-side ceiling for how long we show the in-flight "thinking" state before
+// surfacing a timeout. The draft itself lands via the pending-draft realtime
+// banner; this is only the trigger button's local affordance.
+const DRAFT_RUN_TIMEOUT_MS = 90_000;
+
+type RequestStatus = "idle" | "queueing" | "thinking" | "timeout" | "error";
 
 export const GbAgentDraftRunAction = ({
 	conversationId,
@@ -41,11 +41,24 @@ export const GbAgentDraftRunAction = ({
 }) => {
 	const t = useTranslations("inbox.workspace.drafts");
 	const [status, setStatus] = useState<RequestStatus>("idle");
+	const [staleContext, setStaleContext] = useState(false);
 	const [accessAllowed, setAccessAllowed] = useState<boolean | null>(null);
+	// Inbound message id captured at queue time, used to detect mid-flight
+	// context drift without dropping the in-flight signal.
+	const inFlightInboundIdRef = useRef<string | null>(null);
+	const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 	const latestInboundMessageId = useMemo(
 		() => getLatestInboundMessageId(messages),
 		[messages],
 	);
+
+	const clearTimer = () => {
+		if (timeoutRef.current !== null) {
+			clearTimeout(timeoutRef.current);
+			timeoutRef.current = null;
+		}
+	};
+
 	useEffect(() => {
 		let cancelled = false;
 		setAccessAllowed(null);
@@ -70,18 +83,44 @@ export const GbAgentDraftRunAction = ({
 		};
 	}, [conversationId]);
 
+	// Reset everything when the operator switches conversations.
 	useEffect(() => {
 		setStatus("idle");
-	}, [conversationId, latestInboundMessageId, pendingDraftCount]);
+		setStaleContext(false);
+		inFlightInboundIdRef.current = null;
+		clearTimer();
+	}, [conversationId]);
+
+	// A pending draft landing is the authoritative "ready" signal (rendered by the
+	// pending-draft banner). When it appears, retire the in-flight state.
+	useEffect(() => {
+		if (pendingDraftCount > 0) {
+			setStatus("idle");
+			setStaleContext(false);
+			inFlightInboundIdRef.current = null;
+			clearTimer();
+		}
+	}, [pendingDraftCount]);
+
+	// While a run is in flight, a newer inbound message means the draft may answer
+	// stale context. Warn, but keep the run — the operator decides whether to re-run.
+	useEffect(() => {
+		if (status !== "thinking") return;
+		if (
+			inFlightInboundIdRef.current !== null &&
+			latestInboundMessageId !== inFlightInboundIdRef.current
+		) {
+			setStaleContext(true);
+		}
+	}, [latestInboundMessageId, status]);
+
+	useEffect(() => () => clearTimer(), []);
 
 	if (accessAllowed !== true) return null;
 
-	const disabled =
-		status === "queueing" ||
-		status === "queued" ||
-		status === "already_queued" ||
-		!latestInboundMessageId ||
-		pendingDraftCount > 0;
+	const inFlight = status === "queueing" || status === "thinking";
+	const disabled = inFlight || !latestInboundMessageId || pendingDraftCount > 0;
+
 	const label =
 		pendingDraftCount > 0
 			? t("gbAgentDraftPending")
@@ -94,6 +133,8 @@ export const GbAgentDraftRunAction = ({
 	const requestDraft = async () => {
 		if (!latestInboundMessageId || disabled) return;
 		setStatus("queueing");
+		setStaleContext(false);
+		clearTimer();
 		try {
 			const response = await fetch(
 				`/api/inbox/conversations/${encodeURIComponent(conversationId)}/connector-drafts/gb-agent`,
@@ -110,8 +151,18 @@ export const GbAgentDraftRunAction = ({
 				readonly error?: string;
 				readonly jobId?: string;
 			};
+			const enterThinking = () => {
+				inFlightInboundIdRef.current = latestInboundMessageId;
+				setStatus("thinking");
+				clearTimer();
+				timeoutRef.current = setTimeout(() => {
+					setStatus("timeout");
+					inFlightInboundIdRef.current = null;
+					timeoutRef.current = null;
+				}, DRAFT_RUN_TIMEOUT_MS);
+			};
 			if (response.ok) {
-				setStatus("queued");
+				enterThinking();
 				onQueued?.(body.jobId ?? null);
 				return;
 			}
@@ -119,7 +170,9 @@ export const GbAgentDraftRunAction = ({
 				response.status === 409 &&
 				body.error === "connector_draft_run_already_queued"
 			) {
-				setStatus("already_queued");
+				// A run is already in flight for this conversation; reflect it as
+				// thinking so the operator sees the same in-flight affordance.
+				enterThinking();
 				onQueued?.(null);
 				return;
 			}
@@ -143,14 +196,19 @@ export const GbAgentDraftRunAction = ({
 				<SparklesIcon className="size-3.5" />
 				{label}
 			</Button>
-			{status === "queued" ? (
+			{status === "thinking" ? (
 				<span className="text-xs text-muted-foreground">
-					{t("gbAgentDraftQueued")}
+					{t("gbAgentDraftThinking")}
 				</span>
 			) : null}
-			{status === "already_queued" ? (
-				<span className="text-xs text-muted-foreground">
-					{t("gbAgentDraftAlreadyQueued")}
+			{staleContext ? (
+				<span className="text-xs text-amber-600 dark:text-amber-400">
+					{t("gbAgentDraftStaleContext")}
+				</span>
+			) : null}
+			{status === "timeout" ? (
+				<span className="text-xs text-amber-600 dark:text-amber-400">
+					{t("gbAgentDraftTimeout")}
 				</span>
 			) : null}
 			{status === "error" ? (
