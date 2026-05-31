@@ -1,6 +1,6 @@
 # Supabase Auth email delivery
 
-Switchbord uses Supabase Auth for signup confirmation, password recovery, magic link, and email-change verification. App-level workspace invitations are separate and are still sent by `@repo/email` through the Resend API.
+Switchbord uses Supabase Auth for signup confirmation, password recovery, magic link, and email-change verification. App-level workspace invitations are separate and are still sent by `@repo/email` through the Resend API — see [WORKSPACE_INVITE_EMAIL.md](./WORKSPACE_INVITE_EMAIL.md).
 
 ## Current app callback contract
 
