@@ -2,6 +2,13 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.16.59 — 2026-05-31
+
+- **perf(inbox):** replace offset-based conversation-list pagination with keyset (cursor) pagination ordered by `(last_message_at DESC, id DESC)`. Offset paging re-fetched already-seen rows whenever realtime reordered the list (a new message bumps a conversation to the top), so "load more" merged duplicates and appeared to do nothing — worst under the "Mine" assignee filter — and nothing loaded past the 250-row window at all. Keyset paging continues strictly after the oldest loaded `(last_message_at, id)` frontier via a monotonic server cursor, so it is immune to reordering and has no ceiling. Adds a composite index `(workspace_id, archived_at, last_message_at DESC, id DESC)` and gives the SSR seed query the matching `id` tie-breaker.
+- **feat(inbox):** comprehensive inbox search. Operators can now search a person's name **and** words from the chat in one query (e.g. "Maria invoice"): a new combined path finds candidate contacts by any token (name/phone/email, fuzzy), then runs a websearch (token OR token) message full-text search constrained to those conversations and ranks combined hits highest. Multi-word queries auto-route to this path alongside phone/email. Workspace-scoped, hard-capped, `.in()` batched, and PostgREST or-grammar input sanitized so punctuated queries can't error.
+- **fix(inbox):** restore translucent emerald send-side bubbles using the `success` theme token at low opacity (`bg-success/10`, dark `/20`). `success` is a registered theme token, so unlike a one-off `emerald-*` palette utility it is always present in the production bundle and dark-mode safe.
+- **test(inbox):** keyset cursor math + frontier helper, route cursor contract, combined search (punctuation tolerance, cross-workspace isolation), and the updated outbound-bubble regression guard.
+
 ## v0.16.58 — 2026-05-30
 
 - **fix(inbox):** defer the desktop selected-thread `react-virtuoso` renderer until after the first client mount, so the server and initial client paint use the same static message-list markup and avoid production hydration error events on `/inbox`.

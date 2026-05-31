@@ -6,6 +6,7 @@ const getConversationByIdMock = vi.hoisted(() => vi.fn());
 const listConversationsMock = vi.hoisted(() => vi.fn());
 const listConversationsByLabelsMock = vi.hoisted(() => vi.fn());
 const listConversationsFilteredMock = vi.hoisted(() => vi.fn());
+const listConversationsKeysetMock = vi.hoisted(() => vi.fn());
 const markConversationReadMock = vi.hoisted(() => vi.fn());
 const startConversationForContactMock = vi.hoisted(() => vi.fn());
 
@@ -22,6 +23,7 @@ vi.mock("@repo/database", () => ({
 	listConversations: listConversationsMock,
 	listConversationsByLabels: listConversationsByLabelsMock,
 	listConversationsFiltered: listConversationsFilteredMock,
+	listConversationsKeyset: listConversationsKeysetMock,
 	markConversationRead: markConversationReadMock,
 	startConversationForContact: startConversationForContactMock,
 }));
@@ -71,6 +73,11 @@ describe("/api/inbox/conversations", () => {
 		listConversationsMock.mockReset();
 		listConversationsByLabelsMock.mockReset();
 		listConversationsFilteredMock.mockReset();
+		listConversationsKeysetMock.mockReset();
+		listConversationsKeysetMock.mockResolvedValue({
+			conversations: [],
+			nextCursor: null,
+		});
 		markConversationReadMock.mockReset();
 		startConversationForContactMock.mockReset();
 		process.env.GB_TRAVIO_CLIENT_CONTEXT_WORKSPACE_IDS = "ws-1";
@@ -159,21 +166,24 @@ describe("/api/inbox/conversations", () => {
 		await expect(response.json()).resolves.toMatchObject({ mode: "existing" });
 	});
 
-	it("passes label filters to the server-side conversation list", async () => {
-		listConversationsByLabelsMock.mockResolvedValue([
-			{ ...conversation, id: "labeled-conv" },
-		]);
+	it("passes label filters to the keyset conversation list", async () => {
+		listConversationsKeysetMock.mockResolvedValue({
+			conversations: [{ ...conversation, id: "labeled-conv" }],
+			nextCursor: null,
+		});
 		const { GET } = await import("./route");
 
 		const response = await GET(
 			new Request(
-				"http://localhost/api/inbox/conversations?labelId=label-1&label=Follow%20up&limit=25&offset=50",
+				"http://localhost/api/inbox/conversations?labelId=label-1&label=Follow%20up&limit=25",
 			),
 		);
 
 		expect(response.status).toBe(200);
-		expect(listConversationsMock).not.toHaveBeenCalled();
-		expect(listConversationsByLabelsMock).toHaveBeenCalledWith(25, 50, "ws-1", {
+		expect(listConversationsByLabelsMock).not.toHaveBeenCalled();
+		expect(listConversationsKeysetMock).toHaveBeenCalledWith("ws-1", {
+			limit: 25,
+			cursor: null,
 			labelIds: ["label-1"],
 			labelNames: ["Follow up"],
 			includeArchived: false,
@@ -181,38 +191,69 @@ describe("/api/inbox/conversations", () => {
 		});
 		await expect(response.json()).resolves.toMatchObject({
 			conversations: [{ id: "labeled-conv" }],
+			nextCursor: null,
 		});
 	});
 
-	it("passes assignee filters to the server-side conversation list", async () => {
-		listConversationsFilteredMock.mockResolvedValue([
-			{ ...conversation, id: "assigned-conv" },
-		]);
+	it("passes assignee filters to the keyset conversation list", async () => {
+		listConversationsKeysetMock.mockResolvedValue({
+			conversations: [{ ...conversation, id: "assigned-conv" }],
+			nextCursor: null,
+		});
 		const { GET } = await import("./route");
 
 		const response = await GET(
 			new Request(
-				"http://localhost/api/inbox/conversations?assigneeId=operator-1&assigneeIds=operator-2,operator-3&limit=30&offset=60",
+				"http://localhost/api/inbox/conversations?assigneeId=operator-1&assigneeIds=operator-2,operator-3&limit=30",
 			),
 		);
 
 		expect(response.status).toBe(200);
-		expect(listConversationsMock).not.toHaveBeenCalled();
-		expect(listConversationsByLabelsMock).not.toHaveBeenCalled();
-		expect(listConversationsFilteredMock).toHaveBeenCalledWith(30, 60, "ws-1", {
+		expect(listConversationsFilteredMock).not.toHaveBeenCalled();
+		expect(listConversationsKeysetMock).toHaveBeenCalledWith("ws-1", {
+			limit: 30,
+			cursor: null,
 			assigneeIds: ["operator-1", "operator-2", "operator-3"],
 			includeArchived: false,
 			archivedOnly: false,
 		});
 		await expect(response.json()).resolves.toMatchObject({
 			conversations: [{ id: "assigned-conv" }],
+			nextCursor: null,
 		});
 	});
 
-	it("combines label and assignee filters in the server-side conversation list", async () => {
-		listConversationsFilteredMock.mockResolvedValue([
-			{ ...conversation, id: "filtered-conv" },
-		]);
+	it("passes a keyset cursor through to the conversation list and returns nextCursor", async () => {
+		listConversationsKeysetMock.mockResolvedValue({
+			conversations: [{ ...conversation, id: "paged-conv" }],
+			nextCursor: { lastMessageAt: "2026-05-30T10:00:00Z", id: "paged-conv" },
+		});
+		const { GET } = await import("./route");
+
+		const response = await GET(
+			new Request(
+				"http://localhost/api/inbox/conversations?cursorLastMessageAt=2026-05-31T09:00:00Z&cursorId=conv-9&limit=40",
+			),
+		);
+
+		expect(response.status).toBe(200);
+		expect(listConversationsKeysetMock).toHaveBeenCalledWith("ws-1", {
+			limit: 40,
+			cursor: { lastMessageAt: "2026-05-31T09:00:00Z", id: "conv-9" },
+			includeArchived: false,
+			archivedOnly: false,
+		});
+		await expect(response.json()).resolves.toMatchObject({
+			conversations: [{ id: "paged-conv" }],
+			nextCursor: { lastMessageAt: "2026-05-30T10:00:00Z", id: "paged-conv" },
+		});
+	});
+
+	it("combines label and assignee filters in the keyset conversation list", async () => {
+		listConversationsKeysetMock.mockResolvedValue({
+			conversations: [{ ...conversation, id: "filtered-conv" }],
+			nextCursor: null,
+		});
 		const { GET } = await import("./route");
 
 		const response = await GET(
@@ -223,7 +264,9 @@ describe("/api/inbox/conversations", () => {
 
 		expect(response.status).toBe(200);
 		expect(listConversationsByLabelsMock).not.toHaveBeenCalled();
-		expect(listConversationsFilteredMock).toHaveBeenCalledWith(50, 0, "ws-1", {
+		expect(listConversationsKeysetMock).toHaveBeenCalledWith("ws-1", {
+			limit: 50,
+			cursor: null,
 			labelIds: ["label-1"],
 			labelNames: [],
 			assigneeIds: ["operator-1"],

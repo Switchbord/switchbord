@@ -1147,7 +1147,8 @@ export const listConversationsFromSupabase = async (
 		.from("conversations")
 		.select("*")
 		.eq("workspace_id", resolvedWorkspaceId)
-		.order("last_message_at", { ascending: false });
+		.order("last_message_at", { ascending: false })
+		.order("id", { ascending: false });
 	if (constrainedConversationIds.length > 0) {
 		query = query.in("id", constrainedConversationIds);
 	}
@@ -1174,6 +1175,19 @@ export const listConversationsFromSupabase = async (
 		"list conversations",
 	);
 
+	return hydrateConversationRows(admin, resolvedWorkspaceId, conversationRows);
+};
+
+// Shared hydration for the conversation-list paths (offset + keyset). Takes the
+// already-fetched, already-ordered conversation rows and enriches them with the
+// per-row message preview, assignees, attribution, labels, reviews, channels and
+// campaign summaries. Extracted so listConversationsFromSupabase (offset) and
+// listConversationsKeyset (cursor) share identical hydration behavior.
+const hydrateConversationRows = async (
+	admin: SupabaseClient<Database>,
+	resolvedWorkspaceId: string,
+	conversationRows: readonly Row<"conversations">[],
+): Promise<Conversation[]> => {
 	const contactsById = await fetchContactsByIds(
 		admin,
 		conversationRows.map((conversation) => conversation.contact_id),
@@ -1433,6 +1447,149 @@ export const listConversationsByLabelsFromSupabase = async (
 	options: ListConversationsOptions,
 ): Promise<Conversation[]> =>
 	listConversationsFromSupabase(admin, limit, offset, workspaceId, options);
+
+// ─── Keyset (cursor) pagination ─────────────────────────────────────────────
+//
+// BORD: the offset-based conversation list re-fetched already-seen rows whenever
+// realtime reordered the list (a new message bumps a conversation to the top),
+// so "load more" merged duplicates and appeared to load nothing — and nothing
+// loaded past the 250-row offset window at all. Keyset pagination orders by
+// (last_message_at DESC, id DESC) and pages with WHERE (last_message_at, id) <
+// (cursor.lastMessageAt, cursor.id), which is immune to reordering and has no
+// ceiling. All label / assignee / groups / archive filters are honored exactly
+// as in listConversationsFromSupabase.
+
+export type ConversationCursor = {
+	readonly lastMessageAt: string;
+	readonly id: string;
+};
+
+const DEFAULT_KEYSET_LIMIT = 40;
+const MAX_KEYSET_LIMIT = 500;
+
+export const listConversationsKeyset = async (
+	admin: SupabaseClient<Database>,
+	workspaceId: string,
+	opts: {
+		readonly limit?: number;
+		readonly cursor?: ConversationCursor | null;
+	} & ListConversationsOptions = {},
+): Promise<{
+	conversations: Conversation[];
+	nextCursor: ConversationCursor | null;
+}> => {
+	const safeLimit = Math.min(
+		Math.max(opts.limit ?? DEFAULT_KEYSET_LIMIT, 1),
+		MAX_KEYSET_LIMIT,
+	);
+	const { workspaceId: resolvedWorkspaceId } = await resolveWorkspaceContext(
+		admin,
+		{ workspaceId },
+	);
+
+	const labelFilteredConversationIds = await filterConversationIdsByLabels(
+		admin,
+		resolvedWorkspaceId,
+		{ labelIds: opts.labelIds, labelNames: opts.labelNames },
+	);
+	const hasLabelFilter =
+		uniqueNonEmpty(opts.labelIds).length > 0 ||
+		uniqueNonEmpty(opts.labelNames).length > 0;
+	if (hasLabelFilter && labelFilteredConversationIds.length === 0) {
+		return { conversations: [], nextCursor: null };
+	}
+	const assigneeIds = uniqueNonEmpty(opts.assigneeIds);
+	const hasAssigneeFilter = assigneeIds.length > 0;
+	const assigneeFilteredConversationIds = hasAssigneeFilter
+		? await filterConversationIdsByAssignees(
+				admin,
+				resolvedWorkspaceId,
+				assigneeIds,
+			)
+		: [];
+	if (hasAssigneeFilter && assigneeFilteredConversationIds.length === 0) {
+		return { conversations: [], nextCursor: null };
+	}
+	const constrainedConversationIds = (() => {
+		if (hasLabelFilter && hasAssigneeFilter) {
+			const assigneeSet = new Set(assigneeFilteredConversationIds);
+			return labelFilteredConversationIds.filter((id) => assigneeSet.has(id));
+		}
+		if (hasLabelFilter) return labelFilteredConversationIds;
+		if (hasAssigneeFilter) return assigneeFilteredConversationIds;
+		return [];
+	})();
+	if (
+		(hasLabelFilter || hasAssigneeFilter) &&
+		constrainedConversationIds.length === 0
+	) {
+		return { conversations: [], nextCursor: null };
+	}
+
+	let query = admin
+		.from("conversations")
+		.select("*")
+		.eq("workspace_id", resolvedWorkspaceId);
+	if (constrainedConversationIds.length > 0) {
+		query = query.in("id", constrainedConversationIds);
+	}
+
+	const archiveQuery = asConversationArchiveQuery(query);
+	if (opts.archivedOnly) {
+		query = archiveQuery.not("archived_at", "is", null);
+	} else if (!opts.includeArchived) {
+		query = archiveQuery.is("archived_at", null);
+	}
+	if (opts.groupsOnly) {
+		query = query.or(
+			"metadata->>chatType.eq.group,metadata->>conversationType.eq.group,metadata->>type.eq.group,metadata->>isGroup.eq.true",
+		);
+	}
+
+	// Keyset predicate: emulate the (last_message_at, id) < (cursor.last, cursor.id)
+	// row-value comparison with an .or() because Supabase JS has no native
+	// row-value comparator.
+	if (opts.cursor) {
+		query = query.or(
+			`last_message_at.lt.${opts.cursor.lastMessageAt},and(last_message_at.eq.${opts.cursor.lastMessageAt},id.lt.${opts.cursor.id})`,
+		);
+	}
+
+	query = query
+		.order("last_message_at", { ascending: false })
+		.order("id", { ascending: false })
+		.limit(safeLimit);
+
+	const conversationResult = await query;
+	const conversationRows = expectData(
+		conversationResult.data,
+		conversationResult.error,
+		"list conversations keyset",
+	);
+
+	const conversations = await hydrateConversationRows(
+		admin,
+		resolvedWorkspaceId,
+		conversationRows,
+	);
+
+	const nextCursor = computeNextConversationCursor(conversationRows, safeLimit);
+	return { conversations, nextCursor };
+};
+
+// Compute the next keyset cursor from a fetched page. The cursor is the last row
+// of the page IFF the page was full (row count === limit); a partial page means
+// the end was reached, so nextCursor is null.
+export const computeNextConversationCursor = (
+	rows: readonly Row<"conversations">[],
+	limit: number,
+): ConversationCursor | null => {
+	if (rows.length < limit || rows.length === 0) {
+		return null;
+	}
+	const last = rows[rows.length - 1];
+	return { lastMessageAt: last.last_message_at, id: last.id };
+};
 
 const normalizeMessageLimit = (limit: number | undefined) => {
 	if (!Number.isFinite(limit ?? 50)) return 50;

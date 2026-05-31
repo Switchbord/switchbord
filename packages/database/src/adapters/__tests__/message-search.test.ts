@@ -5,6 +5,7 @@ import {
 	isPhoneishQuery,
 	searchConversations,
 	searchConversationsByContact,
+	searchConversationsCombined,
 } from "../message-search";
 
 // ─── In-memory fake admin client ────────────────────────────────────────────
@@ -61,11 +62,24 @@ const createFakeAdmin = (seed: Partial<Tables>) => {
 		for (const f of state.filters) rows = rows.filter(f);
 		if (state.textSearch) {
 			const q = state.textSearch.query.toLowerCase();
-			const tokens = q.split(/\s+/).filter(Boolean);
-			rows = rows.filter((row) => {
-				const body = String(row.body ?? "").toLowerCase();
-				return tokens.every((tok) => body.includes(tok));
-			});
+			// Model websearch OR ("a or b") vs plain AND ("a b"). The combined
+			// search path ORs tokens; the single-purpose paths AND them.
+			if (q.includes(" or ")) {
+				const orTokens = q
+					.split(/\s+or\s+/)
+					.map((t) => t.trim())
+					.filter(Boolean);
+				rows = rows.filter((row) => {
+					const body = String(row.body ?? "").toLowerCase();
+					return orTokens.some((tok) => body.includes(tok));
+				});
+			} else {
+				const tokens = q.split(/\s+/).filter(Boolean);
+				rows = rows.filter((row) => {
+					const body = String(row.body ?? "").toLowerCase();
+					return tokens.every((tok) => body.includes(tok));
+				});
+			}
 		}
 		if (state.orderBy) {
 			const { column, ascending } = state.orderBy;
@@ -107,6 +121,22 @@ const createFakeAdmin = (seed: Partial<Tables>) => {
 		}
 		ilike(column: string, pattern: string) {
 			this.state.filters.push((row) => ilikeMatch(row[column], pattern));
+			return this;
+		}
+		or(expression: string) {
+			// Parse Supabase PostgREST `or` syntax: comma-separated
+			// "column.op.value" clauses, OR-combined. We only need the ilike op
+			// here (the combined contact search uses name/email/phone ilike).
+			const clauses = expression.split(",").map((clause) => clause.trim());
+			const predicates = clauses.map((clause) => {
+				const match = clause.match(/^([a-z_0-9]+)\.ilike\.(.*)$/i);
+				if (!match) {
+					return () => false;
+				}
+				const [, column, pattern] = match;
+				return (row: Row) => ilikeMatch(row[column], pattern);
+			});
+			this.state.filters.push((row) => predicates.some((p) => p(row)));
 			return this;
 		}
 		is(column: string, value: unknown) {
@@ -162,11 +192,22 @@ const createFakeAdmin = (seed: Partial<Tables>) => {
 			for (const f of this.state.filters) filtered = filtered.filter(f);
 			if (this.state.textSearch) {
 				const q = this.state.textSearch.query.toLowerCase();
-				const tokens = q.split(/\s+/).filter(Boolean);
-				filtered = filtered.filter((row) => {
-					const body = String(row.body ?? "").toLowerCase();
-					return tokens.every((tok) => body.includes(tok));
-				});
+				if (q.includes(" or ")) {
+					const orTokens = q
+						.split(/\s+or\s+/)
+						.map((t) => t.trim())
+						.filter(Boolean);
+					filtered = filtered.filter((row) => {
+						const body = String(row.body ?? "").toLowerCase();
+						return orTokens.some((tok) => body.includes(tok));
+					});
+				} else {
+					const tokens = q.split(/\s+/).filter(Boolean);
+					filtered = filtered.filter((row) => {
+						const body = String(row.body ?? "").toLowerCase();
+						return tokens.every((tok) => body.includes(tok));
+					});
+				}
 			}
 			const count = filtered.length;
 			const rows = buildRows(this.state);
@@ -588,5 +629,167 @@ describe("searchConversations (unioned)", () => {
 		);
 		expect(results).toEqual([]);
 		expect(total).toBe(0);
+	});
+});
+
+describe("searchConversationsCombined (contact token + message token)", () => {
+	const seed = {
+		contacts: [
+			{
+				id: "c-maria",
+				workspace_id: "ws-1",
+				name: "Maria",
+				phone_e164: "+393289214993",
+				email: "maria@example.com",
+			},
+			{
+				id: "c-bob",
+				workspace_id: "ws-1",
+				name: "Bob",
+				phone_e164: "+155****9999",
+				email: "bob@example.com",
+			},
+		],
+		conversations: [
+			{
+				id: "conv-maria",
+				workspace_id: "ws-1",
+				contact_id: "c-maria",
+				last_message_at: "2026-05-31T00:00:00Z",
+				archived_at: null,
+			},
+			{
+				id: "conv-bob",
+				workspace_id: "ws-1",
+				contact_id: "c-bob",
+				last_message_at: "2026-05-31T00:00:00Z",
+				archived_at: null,
+			},
+		],
+		messages: [
+			{
+				id: "m-maria",
+				workspace_id: "ws-1",
+				conversation_id: "conv-maria",
+				body: "your invoice is ready for pickup",
+				direction: "outbound",
+				created_at: "2026-05-30T12:00:00Z",
+			},
+			{
+				id: "m-bob",
+				workspace_id: "ws-1",
+				conversation_id: "conv-bob",
+				body: "see you tomorrow",
+				direction: "inbound",
+				created_at: "2026-05-30T12:00:00Z",
+			},
+		],
+	};
+
+	it("finds a conversation where the CONTACT matches one token and a MESSAGE matches another", async () => {
+		const { admin } = createFakeAdmin(seed);
+
+		// "Maria" matches contact c-maria; "invoice" matches a message in her
+		// conversation. Neither single-purpose path would find this:
+		//  - contact ilike "%maria invoice%" → no contact
+		//  - message plainto_tsquery("maria invoice") → no single message has both
+		const { results } = await searchConversationsCombined(
+			admin,
+			"ws-1",
+			"maria invoice",
+		);
+
+		expect(results).toHaveLength(1);
+		expect(results[0].conversationId).toBe("conv-maria");
+		expect(results[0].contactName).toBe("Maria");
+		expect(results[0].topMatch).toBe("your invoice is ready for pickup");
+	});
+
+	it("surfaces the combined hit at the top of the unioned searchConversations result", async () => {
+		const { admin } = createFakeAdmin(seed);
+		const { results } = await searchConversations(
+			admin,
+			"ws-1",
+			"maria invoice",
+		);
+
+		expect(results[0].conversationId).toBe("conv-maria");
+		// Combined adds the strongest signal (+2), so it outranks single-signal hits.
+		expect(results[0].matchCount).toBeGreaterThanOrEqual(2);
+	});
+
+	it("returns nothing for single-token queries (left to the single-purpose paths)", async () => {
+		const { admin } = createFakeAdmin(seed);
+		const { results, total } = await searchConversationsCombined(
+			admin,
+			"ws-1",
+			"maria",
+		);
+		expect(results).toEqual([]);
+		expect(total).toBe(0);
+	});
+
+	it("returns nothing when the contact token matches but no message matches another token", async () => {
+		const { admin } = createFakeAdmin(seed);
+		// "Maria" matches the contact, but no message contains "spaceship".
+		const { results, total } = await searchConversationsCombined(
+			admin,
+			"ws-1",
+			"maria spaceship",
+		);
+		expect(results).toEqual([]);
+		expect(total).toBe(0);
+	});
+
+	it("tolerates PostgREST or-grammar punctuation in tokens without erroring", async () => {
+		const { admin } = createFakeAdmin(seed);
+		// A query with a comma / parens must not break the .or() expression.
+		// "maria," sanitizes to "maria"; "invoice)" sanitizes to "invoice".
+		const { results } = await searchConversationsCombined(
+			admin,
+			"ws-1",
+			"maria, invoice)",
+		);
+		expect(results).toHaveLength(1);
+		expect(results[0].conversationId).toBe("conv-maria");
+	});
+
+	it("does not bleed across workspaces", async () => {
+		const { admin } = createFakeAdmin({
+			contacts: [
+				{
+					id: "c-maria",
+					workspace_id: "ws-OTHER",
+					name: "Maria",
+					phone_e164: "+393289214993",
+					email: "maria@example.com",
+				},
+			],
+			conversations: [
+				{
+					id: "conv-maria",
+					workspace_id: "ws-OTHER",
+					contact_id: "c-maria",
+					last_message_at: "2026-05-31T00:00:00Z",
+					archived_at: null,
+				},
+			],
+			messages: [
+				{
+					id: "m-maria",
+					workspace_id: "ws-OTHER",
+					conversation_id: "conv-maria",
+					body: "your invoice is ready",
+					direction: "outbound",
+					created_at: "2026-05-30T12:00:00Z",
+				},
+			],
+		});
+		const { results } = await searchConversationsCombined(
+			admin,
+			"ws-1",
+			"maria invoice",
+		);
+		expect(results).toEqual([]);
 	});
 });

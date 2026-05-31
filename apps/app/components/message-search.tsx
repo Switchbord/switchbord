@@ -221,10 +221,15 @@ export const MessageSearch = ({
 			return;
 		}
 
-		// Auto-route phone-like or email-like queries to conversations
-		// (contact field search) unless the operator manually picked a type.
+		// Auto-route phone-like, email-like, OR multi-word queries to the
+		// conversations path (contact + message-body + combined contact-token /
+		// message-token search) unless the operator manually picked a type. A
+		// multi-word query like "Maria invoice" is the combined-search case:
+		// part matches a contact, part matches a message in that conversation.
+		const isMultiWord = query.trim().split(/\s+/).filter(Boolean).length > 1;
 		const effectiveType: SearchType =
-			!userPickedType && (isPhoneishQuery(query) || isEmailishQuery(query))
+			!userPickedType &&
+			(isPhoneishQuery(query) || isEmailishQuery(query) || isMultiWord)
 				? "conversations"
 				: searchType;
 		if (effectiveType !== searchType) {

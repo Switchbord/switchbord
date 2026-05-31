@@ -245,7 +245,51 @@ const formatCurrency = (value: number) =>
 	}).format(value);
 
 const DEFAULT_INBOX_PAGE_SIZE = 250;
+// Keyset (cursor) page size for client-driven "load more". Smaller than the
+// SSR initial window because pages now append reliably via the
+// (last_message_at, id) cursor instead of an offset that drifts under realtime
+// reordering.
+const INBOX_KEYSET_PAGE_SIZE = 40;
 const NO_TEMPLATE_VALUE = "__none__";
+
+export type InboxConversationCursor = {
+	readonly lastMessageAt: string;
+	readonly id: string;
+};
+
+// The keyset frontier is the SMALLEST (last_message_at, id) pair across the
+// currently-loaded conversations — the boundary the next page must continue
+// after. We compute the minimum rather than taking the last rendered row
+// because the list is displayed in inbox-priority order (pinned/unread first),
+// not strictly by last_message_at, so the visually-last row is not necessarily
+// the oldest. Ordering matches the server: last_message_at DESC, then id DESC,
+// so "smallest" = oldest timestamp, then lexicographically smallest id.
+export const deriveConversationCursorFrontier = (
+	conversations: readonly { id: string; lastMessageAt: string }[],
+): InboxConversationCursor | null => {
+	let frontier: InboxConversationCursor | null = null;
+	for (const conversation of conversations) {
+		if (!conversation.lastMessageAt) continue;
+		if (frontier === null) {
+			frontier = {
+				lastMessageAt: conversation.lastMessageAt,
+				id: conversation.id,
+			};
+			continue;
+		}
+		if (
+			conversation.lastMessageAt < frontier.lastMessageAt ||
+			(conversation.lastMessageAt === frontier.lastMessageAt &&
+				conversation.id < frontier.id)
+		) {
+			frontier = {
+				lastMessageAt: conversation.lastMessageAt,
+				id: conversation.id,
+			};
+		}
+	}
+	return frontier;
+};
 
 const toTimestamp = (value: string | null | undefined) => {
 	if (!value) return 0;
@@ -1110,6 +1154,16 @@ export const InboxWorkspace = ({
 	const [hasMoreConversations, setHasMoreConversations] = useState(
 		initialConversations.length >= DEFAULT_INBOX_PAGE_SIZE,
 	);
+	// Monotonic server-provided keyset cursor for the next "load more" page.
+	// null means "no server page fetched yet" — the first keyset request seeds
+	// its cursor from the loaded-rows frontier (so it continues after the SSR
+	// snapshot). After that we page strictly by the server's nextCursor, which
+	// only ever advances, so concurrent realtime inserts of older rows can't
+	// rewind paging into an all-duplicate page. Reset to null on filter change.
+	const conversationCursorRef = useRef<{
+		lastMessageAt: string;
+		id: string;
+	} | null>(null);
 	const [isLoadingMore, setIsLoadingMore] = useState(false);
 	const [pendingSends, setPendingSends] = useState<
 		readonly PendingSendRequest[]
@@ -1398,9 +1452,22 @@ export const InboxWorkspace = ({
 		setIsLoadingMore(true);
 		try {
 			const params = new URLSearchParams({
-				limit: String(DEFAULT_INBOX_PAGE_SIZE),
-				offset: String(visibleConversations.length),
+				limit: String(INBOX_KEYSET_PAGE_SIZE),
 			});
+			// Keyset cursor: page by (last_message_at, id) instead of a numeric
+			// offset. Offset paging re-fetched already-seen rows whenever realtime
+			// reordered the list, so "load more" merged duplicates and appeared to
+			// do nothing (worst under the "Mine" assignee filter). We page by the
+			// monotonic server cursor once we have one; for the first keyset page
+			// (no server cursor yet) we seed from the oldest loaded frontier so it
+			// continues strictly after the SSR snapshot.
+			const cursor =
+				conversationCursorRef.current ??
+				deriveConversationCursorFrontier(localConversations);
+			if (cursor) {
+				params.set("cursorLastMessageAt", cursor.lastMessageAt);
+				params.set("cursorId", cursor.id);
+			}
 			appendConversationFilterParams(params, { includeArchived: true });
 			const response = await fetch(
 				`/api/inbox/conversations?${params.toString()}`,
@@ -1409,9 +1476,12 @@ export const InboxWorkspace = ({
 			if (!response.ok) return;
 			const payload = (await response.json()) as {
 				conversations?: Conversation[];
+				nextCursor?: { lastMessageAt: string; id: string } | null;
 			};
 			const incoming = payload.conversations ?? [];
-			setHasMoreConversations(incoming.length >= DEFAULT_INBOX_PAGE_SIZE);
+			const nextCursor = payload.nextCursor ?? null;
+			conversationCursorRef.current = nextCursor;
+			setHasMoreConversations(nextCursor !== null);
 			setLocalConversations((current) => mergeConversations(current, incoming));
 		} finally {
 			setIsLoadingMore(false);
@@ -1420,7 +1490,7 @@ export const InboxWorkspace = ({
 		appendConversationFilterParams,
 		hasMoreConversations,
 		isLoadingMore,
-		visibleConversations.length,
+		localConversations,
 	]);
 
 	// ── Keyboard shortcuts ────────────────────────────────────────────────
@@ -1959,6 +2029,7 @@ export const InboxWorkspace = ({
 
 				const payload = (await response.json()) as {
 					conversations?: Conversation[];
+					nextCursor?: { lastMessageAt: string; id: string } | null;
 				};
 				const refreshedConversations = payload.conversations ?? [];
 
@@ -2011,9 +2082,12 @@ export const InboxWorkspace = ({
 						setSelectedId(selectedConversationIdRef.current);
 					}
 				} else {
-					setHasMoreConversations(
-						refreshedConversations.length >= DEFAULT_INBOX_PAGE_SIZE,
-					);
+					// Broad refresh fetched the top page (no cursor); the server tells
+					// us via nextCursor whether older pages remain. Seed the keyset
+					// cursor from it so the next load-more continues after this page.
+					const broadNextCursor = payload.nextCursor ?? null;
+					conversationCursorRef.current = broadNextCursor;
+					setHasMoreConversations(broadNextCursor !== null);
 					// Broad refresh (no specific conversation IDs): replace the list
 					// ordering/membership from the server but preserve message histories
 					// for any conversation the user has already loaded. Using a plain
@@ -2185,6 +2259,9 @@ export const InboxWorkspace = ({
 	useEffect(() => {
 		if (lastServerFilterKeyRef.current === serverFilterKey) return;
 		lastServerFilterKeyRef.current = serverFilterKey;
+		// Filter changed → the list refetches from the top, so the keyset cursor
+		// must restart (the next load-more re-seeds from the new frontier).
+		conversationCursorRef.current = null;
 		void refreshConversations();
 		setHasMoreConversations(true);
 		setArchivedLoaded(false);
@@ -2295,6 +2372,10 @@ export const InboxWorkspace = ({
 		setHasMoreConversations(
 			initialConversations.length >= DEFAULT_INBOX_PAGE_SIZE,
 		);
+		// A fresh SSR snapshot resets the list to the top, so the keyset cursor
+		// must restart too (keep the "list reset ⟺ cursor reset" invariant); the
+		// next load-more re-seeds from the new frontier.
+		conversationCursorRef.current = null;
 		// Record hydration times for SSR-loaded conversations so the mount-time
 		// selection refresh can skip re-fetching conversations that were just loaded.
 		const now = Date.now();
