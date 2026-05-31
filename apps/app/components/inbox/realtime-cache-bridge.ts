@@ -413,6 +413,11 @@ export const bridgeRealtimeBroadcastsToCache = (
 		for (const entry of queued) {
 			entry.resolve();
 		}
+		// BORD-781 P2-C-2 (review LOW-3): clear the per-conversation
+		// debounce map so the bridge releases its references promptly
+		// even if the host accidentally holds a stale pointer past
+		// dispose.
+		lastDispatchAt.clear();
 		// Abort any in-flight fetches. The wrapped fetchImpl will
 		// surface AbortError into syncImpl, which the existing
 		// try/catch in runSync swallows. runSync's post-await
