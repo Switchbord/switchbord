@@ -755,6 +755,8 @@ describe("acceptDraftForDispatchInSupabase", () => {
 			draftId: "draft-1",
 			messageId: "message-1",
 			outboxJobId: "job-1",
+			outcome: "accepted",
+			edited: false,
 		});
 		expect(rpc).toHaveBeenCalledWith("accept_message_draft_for_dispatch", {
 			p_workspace_id: "ws-1",
@@ -812,6 +814,99 @@ describe("acceptDraftForDispatchInSupabase", () => {
 			draftId: "draft-1",
 			reason: "send_eligibility_failed: opted_out",
 		});
+	});
+
+	it("forwards p_final_content when finalContent is present", async () => {
+		const rpc = vi.fn().mockResolvedValue({
+			data: {
+				action: "accepted",
+				draft_id: "draft-1",
+				message_id: "message-1",
+				outbox_job_id: "job-1",
+				outcome: "accepted_edited",
+				edited: true,
+				edit_distance: 3,
+				edit_distance_ratio: 0.1,
+			},
+			error: null,
+		});
+
+		const result = await acceptDraftForDispatchInSupabase({ rpc } as never, {
+			workspaceId: "ws-1",
+			conversationId: "conversation-1",
+			draftId: "draft-1",
+			userId: "user-1",
+			finalContent: "Edited final body",
+		});
+
+		expect(rpc).toHaveBeenCalledWith("accept_message_draft_for_dispatch", {
+			p_workspace_id: "ws-1",
+			p_conversation_id: "conversation-1",
+			p_draft_id: "draft-1",
+			p_user_id: "user-1",
+			p_author_label: "Operator",
+			p_final_content: "Edited final body",
+		});
+		expect(result).toEqual({
+			action: "accepted",
+			draftId: "draft-1",
+			messageId: "message-1",
+			outboxJobId: "job-1",
+			outcome: "accepted_edited",
+			edited: true,
+			editDistance: 3,
+			editDistanceRatio: 0.1,
+		});
+	});
+
+	it("omits p_final_content when finalContent is undefined", async () => {
+		const rpc = vi.fn().mockResolvedValue({
+			data: {
+				action: "accepted",
+				draft_id: "draft-1",
+				message_id: "message-1",
+				outbox_job_id: "job-1",
+				outcome: "accepted",
+				edited: false,
+			},
+			error: null,
+		});
+
+		await acceptDraftForDispatchInSupabase({ rpc } as never, {
+			workspaceId: "ws-1",
+			conversationId: "conversation-1",
+			draftId: "draft-1",
+			userId: "user-1",
+		});
+
+		const args = rpc.mock.calls[0]?.[1] as Record<string, unknown>;
+		expect(args).not.toHaveProperty("p_final_content");
+	});
+
+	it("defaults outcome to 'accepted' when the RPC omits telemetry fields", async () => {
+		const rpc = vi.fn().mockResolvedValue({
+			data: {
+				action: "accepted",
+				draft_id: "draft-1",
+				message_id: "message-1",
+				outbox_job_id: "job-1",
+			},
+			error: null,
+		});
+
+		const result = await acceptDraftForDispatchInSupabase({ rpc } as never, {
+			workspaceId: "ws-1",
+			conversationId: "conversation-1",
+			draftId: "draft-1",
+			userId: "user-1",
+		});
+
+		expect(result.action).toBe("accepted");
+		if (result.action === "accepted") {
+			expect(result.outcome).toBe("accepted");
+			expect(result.edited).toBe(false);
+			expect(result).not.toHaveProperty("editDistance");
+		}
 	});
 });
 

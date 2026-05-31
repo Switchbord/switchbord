@@ -109,6 +109,10 @@ export type ClaimAcceptDraftInput = {
 	readonly draftId: string;
 	readonly userId: string;
 	readonly authorLabel?: string;
+	// Slice 4: operator's final composed body. Only forwarded to the RPC when
+	// present; the RPC falls back to the stored draft body otherwise (which maps
+	// to the unmodified 'accepted' outcome).
+	readonly finalContent?: string;
 };
 
 export type ClaimAcceptDraftResult =
@@ -118,6 +122,11 @@ export type ClaimAcceptDraftResult =
 			readonly content?: string;
 			readonly messageId: string;
 			readonly outboxJobId: string;
+			// Slice 4 outcome telemetry echoed back from the RPC.
+			readonly outcome: "accepted" | "accepted_edited";
+			readonly edited: boolean;
+			readonly editDistance?: number;
+			readonly editDistanceRatio?: number;
 	  }
 	| {
 			readonly action: "already_accepted";
@@ -621,7 +630,50 @@ const parseAcceptDraftRpcResult = (raw: unknown): ClaimAcceptDraftResult => {
 			reason: typeof row?.reason === "string" ? row.reason : "send_blocked",
 		};
 	}
-	if (action === "accepted" || action === "already_accepted") {
+	if (action === "accepted") {
+		const messageId =
+			typeof row?.message_id === "string" ? row.message_id : null;
+		const outboxJobId =
+			typeof row?.outbox_job_id === "string" ? row.outbox_job_id : null;
+		if (!messageId) {
+			throw new Error(`accept draft rpc: ${action} result missing message_id`);
+		}
+		// Slice 4: outcome telemetry. Default to the unmodified 'accepted' shape
+		// when older DBs omit the new fields (DB-first deploy compatibility).
+		const outcome =
+			row?.outcome === "accepted_edited" ? "accepted_edited" : "accepted";
+		const edited =
+			typeof row?.edited === "boolean"
+				? row.edited
+				: outcome === "accepted_edited";
+		const editDistance =
+			typeof row?.edit_distance === "number"
+				? row.edit_distance
+				: typeof row?.edit_distance === "string"
+					? Number(row.edit_distance)
+					: undefined;
+		const editDistanceRatio =
+			typeof row?.edit_distance_ratio === "number"
+				? row.edit_distance_ratio
+				: typeof row?.edit_distance_ratio === "string"
+					? Number(row.edit_distance_ratio)
+					: undefined;
+		return {
+			action,
+			draftId,
+			messageId,
+			outboxJobId: outboxJobId ?? "",
+			outcome,
+			edited,
+			...(editDistance !== undefined && Number.isFinite(editDistance)
+				? { editDistance }
+				: {}),
+			...(editDistanceRatio !== undefined && Number.isFinite(editDistanceRatio)
+				? { editDistanceRatio }
+				: {}),
+		};
+	}
+	if (action === "already_accepted") {
 		const messageId =
 			typeof row?.message_id === "string" ? row.message_id : null;
 		const outboxJobId =
@@ -630,7 +682,7 @@ const parseAcceptDraftRpcResult = (raw: unknown): ClaimAcceptDraftResult => {
 			throw new Error(`accept draft rpc: ${action} result missing message_id`);
 		}
 		return {
-			action,
+			action: "already_accepted",
 			draftId,
 			messageId,
 			outboxJobId: outboxJobId ?? "",
@@ -650,6 +702,11 @@ export const acceptDraftForDispatchInSupabase = async (
 		p_draft_id: input.draftId,
 		p_user_id: input.userId,
 		p_author_label: input.authorLabel ?? "Operator",
+		// Slice 4: only forward the operator's final body when present so the RPC
+		// falls back to the stored draft body (unmodified accept) otherwise.
+		...(input.finalContent !== undefined
+			? { p_final_content: input.finalContent }
+			: {}),
 	});
 	if (result.error) {
 		throw new Error(`accept draft rpc: ${result.error.message}`);

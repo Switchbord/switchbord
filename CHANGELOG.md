@@ -2,6 +2,13 @@
 
 All notable repository-level releases are tracked here. Dates are derived from the merge/commit dates of the work described in each section, not invented marketing buckets.
 
+## v0.16.61 — 2026-05-31
+
+- **feat(inbox):** Slice 4 of the GB-Agent operator-copilot roadmap — capture per-draft outcome telemetry on the existing `responder_runs` audit row when an operator acts on a GB-Agent draft. Distinguishes `sent_unmodified` (`accepted`) from `sent_modified` (`accepted_edited`) and records `dismissed`/`timeout`/`failed`, with SHA-256 content hashes, edit distance + clamped ratio, char counts, and server-computed time-to-action. No raw customer text enters analytics — only digests and metrics.
+- **feat(database):** the DB-owned accept RPC `accept_message_draft_for_dispatch` now takes the operator's final (possibly edited) content (`p_final_content`, 6-arg; the prior 5-arg signature is dropped in the same migration to avoid overload ambiguity), sends that content, and stamps the telemetry in-transaction so the accept stays a single owned transaction. `digest()` is schema-qualified (`extensions.digest`) for the RPC's pinned `search_path`.
+- **feat(inbox):** new dismiss route records an abandon outcome (telemetry-only — no send, no draft transition) behind the same GB-Agent access gate, via a TOCTOU-safe single guarded UPDATE that can never overwrite a terminal accept/reject. The accept route forwards `finalContent` parsed defensively after the `human_review` 409 hard-block, so bodyless accepts never 500.
+- **test:** database adapter + migration-integrity coverage (final-content forwarding, outcome parsing, non-send outcome recorder), accept-route finalContent/bodyless/gate-order cases, and dismiss-route access + recording.
+
 ## v0.16.60 — 2026-05-31
 
 - **feat(inbox):** Slice 2 of the GB-Agent operator-copilot roadmap — polish the inbox draft trigger UX. Rename the trigger to “Draft reply with GB-Agent” (localized across all 7 locales) and add inline run state: a `thinking` affordance after a successful queue or a soft `409 already_queued`, a 90s client-side `timeout` that re-enables the button so the operator can re-run, and a `staleContext` warning when a newer inbound message arrives mid-flight (warn-and-keep — the in-flight signal is no longer silently reset).
